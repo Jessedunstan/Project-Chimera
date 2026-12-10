@@ -1,0 +1,138 @@
+using Godot;
+using Chimera.Core.Ecology.Cycle;
+using Chimera.Core.Macro.Atmosphere;
+using Chimera.Core.WorldGen.CavernBiomes;
+using Chimera.Presentation.Godot.Camera;
+
+namespace Chimera.Presentation.Godot.World;
+
+/// <summary>
+/// Frame hooks for the cavern and surface atmosphere, fog and clouds.
+/// </summary>
+public partial class MainWorld
+{
+    /// <summary>Blends the cavern atmosphere, the hero lantern and the surface fog.</summary>
+    private void UpdateCavernAtmosphere()
+    {
+        // Phase 14.1: Continuous Subterranean Atmosphere & Hero Lantern Fill (CavernAtmosphereBlender, 0B GC)
+        if (_worldEnvironment?.Environment != null)
+        {
+            var hPos = _cameraController != null ? _cameraController.HeroPosition : Vector3.Zero;
+            float contSurfY = _stratigraphy != null
+                ? _stratigraphy.GetContinuousSurfaceElevation(hPos.X, hPos.Z)
+                : 60.0f;
+            var cavAtmo = CavernAtmosphereBlender.Evaluate(hPos.Y, contSurfY, in _currentCavernBiomeBlend);
+
+            if (_heroCavernLanternLight != null)
+            {
+                _heroCavernLanternLight.Position = hPos + new Vector3(0.0f, 1.45f, 0.0f);
+                _heroCavernLanternLight.LightColor = new Color(cavAtmo.LanternRgb.X, cavAtmo.LanternRgb.Y, cavAtmo.LanternRgb.Z);
+                _heroCavernLanternLight.LightEnergy = cavAtmo.LanternEnergy;
+                _heroCavernLanternLight.OmniRange = cavAtmo.LanternRangeMeters;
+                _heroCavernLanternLight.Visible = cavAtmo.LanternEnergy > 0.02f;
+            }
+
+            if (cavAtmo.IsSubterraneanDominant)
+            {
+                _worldEnvironment.Environment.BackgroundMode = global::Godot.Environment.BGMode.Color;
+                _worldEnvironment.Environment.BackgroundColor = new Color(cavAtmo.AmbientRgb.X * 0.30f, cavAtmo.AmbientRgb.Y * 0.30f, cavAtmo.AmbientRgb.Z * 0.30f, 1.0f);
+                _worldEnvironment.Environment.AmbientLightColor = new Color(cavAtmo.AmbientRgb.X, cavAtmo.AmbientRgb.Y, cavAtmo.AmbientRgb.Z, 1.0f);
+                _worldEnvironment.Environment.AmbientLightEnergy = cavAtmo.AmbientEnergy;
+                _worldEnvironment.Environment.FogEnabled = true;
+                _worldEnvironment.Environment.FogLightColor = new Color(cavAtmo.FogRgb.X, cavAtmo.FogRgb.Y, cavAtmo.FogRgb.Z);
+                _worldEnvironment.Environment.FogDensity = cavAtmo.FogDensity;
+                _worldEnvironment.Environment.FogSkyAffect = 0.0f;
+                if (_horizonSkirtRenderer != null) _horizonSkirtRenderer.Visible = false;
+                if (_cloudRenderer != null) _cloudRenderer.Visible = false;
+                if (_sunLight != null) _sunLight.Visible = false;
+                if (_apexEcologyPresenter != null) _apexEcologyPresenter.Visible = false;
+            }
+            else
+            {
+                _worldEnvironment.Environment.BackgroundMode = global::Godot.Environment.BGMode.Sky;
+                // Surface: the sun gives the contrast, the sky fills the shadows (P1-I). Underground value is unchanged (0.55).
+                _worldEnvironment.Environment.AmbientLightEnergy = Mathf.Lerp(0.60f, 0.55f, cavAtmo.UndergroundFactor01);
+                if (_horizonSkirtRenderer != null) _horizonSkirtRenderer.Visible = true;
+                if (_cloudRenderer != null) _cloudRenderer.Visible = true;
+                if (_sunLight != null)
+                {
+                    _sunLight.Visible = true;
+                    _sunLight.LightEnergy = 0.95f * cavAtmo.SunVisibility01;
+                }
+                if (_apexEcologyPresenter != null) _apexEcologyPresenter.Visible = true;
+
+                var env = _snapshotBuffer?.Current.Environment;
+                if (_autoCaptureAtmosfarProof || (_cameraController?.Camera?.GlobalPosition.Y ?? 0f) >= 120.0f)
+                {
+                    // High-altitude ATMOSFAR sky archipelago above cloud sea: crisp sunlit clarity
+                    _worldEnvironment.Environment.FogEnabled = true;
+                    _worldEnvironment.Environment.FogLightColor = new Color(0.74f, 0.85f, 0.96f);
+                    _worldEnvironment.Environment.FogDensity = 0.0009f;
+                    _worldEnvironment.Environment.FogSkyAffect = 0.12f;
+                }
+                else if (env.HasValue && env.Value.LethalCrushingRainActive)
+                {
+                    // Violent crushing downpour: dense dark slate storm fog (view distance drops to 18-24m)
+                    _worldEnvironment.Environment.FogEnabled = true;
+                    _worldEnvironment.Environment.FogLightColor = new Color(0.22f, 0.26f, 0.34f);
+                    _worldEnvironment.Environment.FogDensity = 0.038f;
+                    _worldEnvironment.Environment.FogSkyAffect = 0.85f;
+                }
+                else if (_hazardCycle != null && _hazardCycle.CurrentPhase == RainHazardPhase.WaterAccumulation)
+                {
+                    // Pre-flood accumulation storm: gray overcast fog
+                    _worldEnvironment.Environment.FogEnabled = true;
+                    _worldEnvironment.Environment.FogLightColor = new Color(0.42f, 0.48f, 0.58f);
+                    _worldEnvironment.Environment.FogDensity = 0.012f;
+                    _worldEnvironment.Environment.FogSkyAffect = 0.60f;
+                }
+                else if (_cameraController?.Mode == CameraMode.CommanderOrbit)
+                {
+                    float dist = _cameraController.CommanderDistance;
+                    float density = Mathf.Clamp(0.0035f + (dist / 160.0f) * 0.0055f, 0.0030f, 0.0090f);
+                    _worldEnvironment.Environment.FogEnabled = true;
+                    _worldEnvironment.Environment.FogLightColor = new Color(0.70f, 0.80f, 0.90f);
+                    _worldEnvironment.Environment.FogDensity = density;
+                    _worldEnvironment.Environment.FogSkyAffect = 0.50f;
+                }
+                else
+                {
+                    // Hero mode: cool blue-violet aerial perspective. Distant ridges lose colour, not contrast (P1-I).
+                    _worldEnvironment.Environment.FogEnabled = true;
+                    _worldEnvironment.Environment.FogLightColor = new Color(0.50f, 0.58f, 0.80f);
+                    _worldEnvironment.Environment.FogDensity = 0.00035f;
+                    _worldEnvironment.Environment.FogSkyAffect = 0.10f;
+                }
+            }
+        }
+    }
+
+    /// <summary>Updates the volumetric clouds, the surface atmosphere and the cloud dimming of the sun.</summary>
+    private void UpdateCloudAtmosphere(double delta)
+    {
+        // Continuous Volumetric Atmospheric Cloud Raymarcher Update (Sprint 10.2)
+        if (_cloudRenderer != null && _cameraController != null && _orographicWeatherEngine != null)
+        {
+            ref var weatherCell = ref _orographicWeatherEngine.GetCell(8, 2, 8);
+            var camPos = _cameraController.Camera?.GlobalPosition ?? _cameraController.HeroPosition;
+            // Direction to the sun: a DirectionalLight3D shines along its -Z axis, so the sun is along +Z.
+            Vector3 sunDir = _sunLight != null ? _sunLight.GlobalTransform.Basis.Z : new Vector3(0.45f, 0.75f, 0.48f);
+            Color sunCol = _sunLight != null ? _sunLight.LightColor : new Color(0.98f, 0.94f, 0.88f);
+            Color ambientCol = _worldEnvironment?.Environment?.AmbientLightColor ?? new Color(0.35f, 0.42f, 0.55f);
+            _cloudRenderer.UpdateAtmosphere(in weatherCell, camPos, sunDir, sunCol, ambientCol, (float)delta);
+            UpdateElvenPresentation(sunDir, camPos);
+
+            // Near and far terrain get the same cloud deck (cloud shadows) and the regional grass dryness (Core climate).
+            float steppeAridity = AlpineSurfaceClimate.SteppeAridity01(_config.Seed, camPos.X, camPos.Z);
+            _voxelPresentation?.SetSurfaceAtmosphere(steppeAridity, _cloudRenderer.WindOffset, _cloudRenderer.Coverage, _cloudRenderer.CloudAltitude, _cloudRenderer.CloudThickness, sunDir);
+            _horizonSkirtRenderer?.SetSurfaceAtmosphere(steppeAridity, _cloudRenderer.WindOffset, _cloudRenderer.Coverage, _cloudRenderer.CloudAltitude, _cloudRenderer.CloudThickness, sunDir);
+
+            if (_sunLight != null)
+            {
+                float cloudOcclusion = Mathf.Clamp(weatherCell.CloudDensity * 0.75f, 0.0f, 0.80f);
+                // Cloud shadows now fall on the terrain where the clouds are (terrain shaders), so the global dimming is mild.
+                _sunLight.LightEnergy = Mathf.Lerp(1.5f, 0.85f, cloudOcclusion);
+            }
+        }
+    }
+}
