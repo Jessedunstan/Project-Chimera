@@ -15,7 +15,7 @@ public static class DiplomacyRadarProjector
 
     /// <summary>
     /// Builds the radar beacons from the world history, zero allocation. Order: the present-day realms (a living realm is a capital,
-    /// a realm in ruins is a ruin marker), the spires, the frontier battles while the count is below <paramref name="battleLimit"/>,
+    /// a realm in ruins is a ruin marker), the spires, the newest frontier battles while the count is below <paramref name="battleLimit"/>,
     /// then the other ruin sites from the newest fall back. Returns the number of beacons written.
     /// </summary>
     public static int BuildHistoryBeacons(
@@ -44,7 +44,7 @@ public static class DiplomacyRadarProjector
 
         if (ledger != null)
         {
-            for (int i = 0; i < ledger.Count && n < Math.Min(battleLimit, output.Length); i++)
+            for (int i = ledger.Count - 1; i >= 0 && n < Math.Min(battleLimit, output.Length); i--) // the newest battles first
             {
                 ref readonly var evt = ref ledger.GetEvent(i);
                 if (evt.EventType == HistoricalEventType.FieldBattle)

@@ -204,6 +204,7 @@ public sealed class ProceduralHistoricalChronicleGenerator
     private int _nextPolityId;
     private int _riseCount;
     private int _fallCount;
+    private int _capitalFallbacks;
 
     /// <summary>The present-day realm of each lineage. CivilizationId is the lineage id (1..5). IsActive is 0 when the lineage is in ruins.</summary>
     public ReadOnlySpan<HistoricalCivilizationRecord> Civilizations => _civilizations;
@@ -231,6 +232,8 @@ public sealed class ProceduralHistoricalChronicleGenerator
     public int RiseCount => _riseCount;
     /// <summary>Realms that fell.</summary>
     public int FallCount => _fallCount;
+    /// <summary>Founding capitals that broke the land or spacing rule because no search sample met both.</summary>
+    public int CapitalPlacementFallbacks => _capitalFallbacks;
     /// <summary>The capitals of all fallen realms, in the order of the falls. Built at start-up; read-only after.</summary>
     public ReadOnlySpan<HistoricalRuinSite> RuinSites => _ruins.AsSpan(0, _ruinCount);
     /// <summary>Detail events that did not fit the ledger (the oldest ones are dropped first).</summary>
@@ -430,8 +433,20 @@ public sealed class ProceduralHistoricalChronicleGenerator
         // Conflicts & Wars: the yearly roll inside the war band picks the attacker; it fights its nearest living rival.
         if (roll < _settings.WarChancePerYear)
         {
-            int attackerIdx = Math.Min(SkyNomadLineageIndex - 1, (int)(roll / _settings.WarChancePerYear * SkyNomadLineageIndex));
-            ResolveBattle(attackerIdx, year, tick);
+            // The attacker is one of the LIVING ground realms, so the slider is the real yearly war chance while two realms stand.
+            int living = 0;
+            for (int i = 0; i < SkyNomadLineageIndex; i++) if (_lineages[i].Phase == LineagePhase.Reign) living++;
+            if (living >= 2)
+            {
+                int pick = Math.Min(living - 1, (int)(roll / _settings.WarChancePerYear * living));
+                int attackerIdx = 0;
+                for (int i = 0; i < SkyNomadLineageIndex; i++)
+                {
+                    if (_lineages[i].Phase != LineagePhase.Reign) continue;
+                    if (pick-- == 0) { attackerIdx = i; break; }
+                }
+                ResolveBattle(attackerIdx, year, tick);
+            }
         }
 
         // Sky Nomads Isolationism vs. Rare Seed-Emergent Malachor V Tech Leakage (Years 500..2000)
@@ -501,15 +516,16 @@ public sealed class ProceduralHistoricalChronicleGenerator
     private void PlaceFoundingCapitals(ulong seed)
     {
         ulong rng = SplitMix64(seed ^ 0x6A09E667F3BCC909UL);
+        _capitalFallbacks = 0;
         int radius = Math.Max(1, WorldBoundMeters - _settings.SuccessorCapitalDrift); // a successor capital also stays inside the bound
         float minSpacingSq = _settings.CapitalMinSpacing * _settings.CapitalMinSpacing;
 
         for (int i = 0; i < SkyNomadLineageIndex; i++)
         {
             byte species = _civilizations[i].SpeciesId;
-            bool haveValid = false;
-            float bestValidScore = float.MinValue, bestAnyScore = float.MinValue;
-            int vx = 0, vy = 0, vz = 0, ax = 0, ay = 0, az = 0;
+            bool haveValid = false, haveLand = false;
+            float bestValidScore = float.MinValue, bestLandScore = float.MinValue, bestAnyScore = float.MinValue;
+            int vx = 0, vy = 0, vz = 0, lx = 0, ly = 0, lz = 0, ax = 0, ay = 0, az = 0;
 
             for (int k = 0; k < CapitalSearchSamples; k++)
             {
@@ -528,10 +544,17 @@ public sealed class ProceduralHistoricalChronicleGenerator
                 }
 
                 if (score > bestAnyScore) { bestAnyScore = score; ax = x; ay = y; az = z; }
+                if (_terrain.IsLand(y) && score > bestLandScore) { bestLandScore = score; lx = x; ly = y; lz = z; haveLand = true; }
                 if (valid && score > bestValidScore) { bestValidScore = score; vx = x; vy = y; vz = z; haveValid = true; }
             }
 
-            if (!haveValid) { vx = ax; vy = ay; vz = az; }
+            // Fallback: first the best land point (the spacing rule is broken), then the best point at all (in the sea). Counted.
+            if (!haveValid)
+            {
+                _capitalFallbacks++;
+                if (haveLand) { vx = lx; vy = ly; vz = lz; }
+                else { vx = ax; vy = ay; vz = az; }
+            }
             ref readonly var civ = ref _civilizations[i];
             _civilizations[i] = new HistoricalCivilizationRecord(civ.CivilizationId, civ.SpeciesId, civ.FoundedYear, civ.Name, civ.RulerName, vx, vy, vz);
         }
@@ -674,6 +697,11 @@ public sealed class ProceduralHistoricalChronicleGenerator
         // The battlefield is the frontier: the middle point between the two capitals, on the surface.
         int bx = (_civilizations[attackerIdx].CapitalX + _civilizations[defenderIdx].CapitalX) / 2;
         int bz = (_civilizations[attackerIdx].CapitalZ + _civilizations[defenderIdx].CapitalZ) / 2;
+        if (!_terrain.IsLand(_terrain.Elevation(bx, bz)))
+        {
+            bx = _civilizations[defenderIdx].CapitalX; // a sea frontier: the battle is at the defender's capital
+            bz = _civilizations[defenderIdx].CapitalZ;
+        }
         Span<char> buffer = stackalloc char[128]; // text buffer capacity
         var w = new ChronicleTextWriter(buffer);
         w.Append("The Battle of Year ");

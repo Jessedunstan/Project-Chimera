@@ -426,12 +426,89 @@ public sealed class ChronicleHistoryScaleTests
             Assert.Contains(" fell to ", lines[i]);
         }
 
+        var marked = ChronicleHistoryText.BuildNearestRuins(generator, 0.0f, 0.0f, isStanding: id => id % 2 == 0);
+        for (int i = 1; i < 4; i++) Assert.True(marked[i].EndsWith(" A ruin stands there.") || marked[i].EndsWith(" Nothing remains."));
+
         Assert.Equal("north", ChronicleHistoryText.CompassWord(0, -10));
         Assert.Equal("east", ChronicleHistoryText.CompassWord(10, 0));
         Assert.Equal("south", ChronicleHistoryText.CompassWord(0, 10));
         Assert.Equal("west", ChronicleHistoryText.CompassWord(-10, 0));
         Assert.Equal("northeast", ChronicleHistoryText.CompassWord(10, -10));
         Assert.Equal("southwest", ChronicleHistoryText.CompassWord(-10, 10));
+    }
+
+    [Fact]
+    public void CapitalFallback_PrefersLand_AndIsCounted()
+    {
+        // Land only east of x = 0, and capitals 400 m apart: not all 4 fit, but every capital must stay on land.
+        var island = new ChronicleTerrainQuery((x, z) => x > 0 ? 70 : 30, seaLevelY: 56);
+        using var ledger = new HistoricalLedger(capacity: 2048);
+        var generator = new ProceduralHistoricalChronicleGenerator();
+        generator.BeginHistory(ledger, TestSeed, SettingsWith((SliderId.HistoryCapitalMinSpacing, 400.0f)), 80, 64, -120, island);
+        Assert.True(generator.CapitalPlacementFallbacks >= 1, $"fallbacks {generator.CapitalPlacementFallbacks}");
+        for (int i = 0; i < 4; i++) Assert.Equal(70, generator.Civilizations[i].CapitalY);
+
+        var sea = new ChronicleTerrainQuery((x, z) => 30, seaLevelY: 56);
+        generator.BeginHistory(ledger, TestSeed, ChronicleHistorySettings.Default, 80, 64, -120, sea);
+        Assert.Equal(4, generator.CapitalPlacementFallbacks);
+    }
+
+    [Fact]
+    public void RadarBeacons_ShowTheNewestBattles()
+    {
+        using var ledger = new HistoricalLedger(capacity: 4096);
+        var generator = new ProceduralHistoricalChronicleGenerator();
+        generator.GenerateWorldHistory(ledger, TestSeed, ChronicleHistorySettings.Default.WithDetailWindow(2000), 80, 64, -120);
+        var beacons = new DiplomacyRadarBeacon[DiplomacyRadarProjector.MaxProjectedBlips];
+        int count = DiplomacyRadarProjector.BuildHistoryBeacons(generator.Civilizations, generator.Spires, default, ledger, 16, beacons);
+        long newestBattle = 0;
+        foreach (var ev in ledger.AsSpan()) if (ev.EventType == HistoricalEventType.FieldBattle) newestBattle = Math.Max(newestBattle, ev.WorldTick);
+        var last = ledger.AsSpan();
+        int firstBattleBeacon = -1;
+        for (int i = 0; i < count; i++) if (beacons[i].Kind == RadarBeaconKind.FrontierBattlefield) { firstBattleBeacon = i; break; }
+        Assert.True(firstBattleBeacon >= 0);
+        // The first battle beacon is the newest battle of the ledger.
+        for (int i = last.Length - 1; i >= 0; i--)
+        {
+            if (last[i].EventType != HistoricalEventType.FieldBattle) continue;
+            Assert.Equal(newestBattle, last[i].WorldTick);
+            Assert.Equal(last[i].LocationX, beacons[firstBattleBeacon].WorldX);
+            Assert.Equal(last[i].LocationZ, beacons[firstBattleBeacon].WorldZ);
+            break;
+        }
+    }
+
+    [Fact]
+    public void WarChance_IsTheRealYearlyRate_WhileTwoRealmsStand()
+    {
+        using var ledger = new HistoricalLedger(capacity: 8192);
+        var generator = new ProceduralHistoricalChronicleGenerator();
+        var settings = ChronicleHistorySettings.Default.WithDetailWindow(2000);
+        generator.GenerateWorldHistory(ledger, TestSeed, settings, 80, 64, -120);
+        int battles = 0;
+        foreach (var ev in ledger.AsSpan()) if (ev.EventType == HistoricalEventType.FieldBattle) battles++;
+        float rate = battles / 2000.0f;
+        _output.WriteLine($"battles {battles}, rate {rate:F3}, slider {settings.WarChancePerYear}");
+        // Years with fewer than 2 living ground realms have no war, so the rate is a little below the slider (it was about half before the fix).
+        Assert.InRange(rate, settings.WarChancePerYear * 0.65f, settings.WarChancePerYear * 1.05f);
+    }
+
+    [Fact]
+    public void Battlefields_AreNeverInTheSea()
+    {
+        // A sea strip through the middle of the world: many capital pairs have their middle point in it.
+        var strip = new ChronicleTerrainQuery((x, z) => Math.Abs(x) < 60 ? 30 : 70, seaLevelY: 56);
+        using var ledger = new HistoricalLedger(capacity: 8192);
+        var generator = new ProceduralHistoricalChronicleGenerator();
+        generator.GenerateWorldHistory(ledger, TestSeed, ChronicleHistorySettings.Default.WithDetailWindow(2000), 80, 64, -120, strip);
+        int battles = 0;
+        foreach (var ev in ledger.AsSpan())
+        {
+            if (ev.EventType != HistoricalEventType.FieldBattle) continue;
+            battles++;
+            Assert.Equal(70, ev.LocationY);
+        }
+        Assert.True(battles > 50);
     }
 
     private static ulong HistoryHash(ProceduralHistoricalChronicleGenerator g, HistoricalLedger ledger)
