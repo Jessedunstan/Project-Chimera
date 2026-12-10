@@ -39,6 +39,8 @@ public partial class MainWorld
 
     private int _colonistPrayerTicksLeft; // simulation worker
     private int _heroPrayerTicksLeft;     // main thread sets it (Interlocked), the simulation worker counts it down
+    private int _faithLastHeroTicks;      // simulation worker: the Hero tick count after the last step (a larger count = a new session)
+    private FaithRitualSession _faithRitualSession; // simulation worker: the ritual blessings of the current prayer session
 
     private readonly record struct FaithSacrificeRequest(SimItemArchetypeId Item); // the worker takes the item from the backpack
     // Main thread -> simulation worker
@@ -192,6 +194,7 @@ public partial class MainWorld
             SVector3.Distance(_creatureAgents[4].Position, _faithAltarCenter) <= _faithSettings.AltarReachMeters)
         {
             _colonistPrayerTicksLeft = Mathf.CeilToInt(_faithSettings.PrayerSessionSeconds * 60.0f);
+            _faithRitualSession.Begin();
             _pendingSpeechBubbles.Enqueue(new SpeechBubbleEvent(ColonistEntityId, "🙏 \"Earth Forge, hear me. Keep the mountain strong.\"", "DogmaAligned", 3.5f));
             GD.Print($"[MainWorld] Faith: the colonist prays at the altar ({_creatureAgents[4].Position}), devotion {_colonistFaith.Devotion:F2}.");
         }
@@ -204,6 +207,7 @@ public partial class MainWorld
         ServiceFaithProofWound();
         bool heroAlive = !_heroHealth.IsDead;
         int heroTicks = System.Threading.Volatile.Read(ref _heroPrayerTicksLeft);
+        if (heroTicks > _faithLastHeroTicks) _faithRitualSession.Begin(); // the Hero started a prayer session
         if (heroTicks > 0)
         {
             if (!heroAlive || HeroDistanceToAltar() > _faithSettings.AltarReachMeters)
@@ -251,6 +255,7 @@ public partial class MainWorld
         }
 
         if ((IsColonistPraying || heroTicks > 0) && _currentSimMicroTick % 60 == 0) StepFaithRitual(heroTicks > 0); // 1 Hz
+        _faithLastHeroTicks = System.Threading.Volatile.Read(ref _heroPrayerTicksLeft);
 
         lock (_faithPublishLock) System.Array.Copy(_faithReservoirs, _faithReservoirsPublished, _faithReservoirs.Length);
     }
@@ -266,15 +271,12 @@ public partial class MainWorld
         float mending = 0.0f;
         if (_heroFaith.Meme == reservoir.Meme) mending = MathF.Max(mending, FaithPowerEngine.MendingUrgency(in _heroHealth));
         if (_colonistFaith.Meme == reservoir.Meme && _creatureAgents[4].IsAlive) mending = MathF.Max(mending, FaithPowerEngine.MendingUrgency(in _colonistHealth));
-        float serenity = _colonistFaith.Meme == reservoir.Meme && _creatureAgents[4].IsAlive ? FaithPowerEngine.SerenityUrgency(in _faithSettings, _colonistCurrentMood) : 0.0f;
+        // Serenity urgency from the mood target: a blessing that was just granted lowers it at once.
+        float blessingMood = _colonistMemoryPool.GetMoodOffsetOf(ThoughtMemoryDefId.DivineBlessing, _currentSimMicroTick);
+        float serenity = _colonistFaith.Meme == reservoir.Meme && _creatureAgents[4].IsAlive ? FaithPowerEngine.SerenityUrgencyFromTarget(in _faithSettings, _colonistCurrentMood, blessingMood) : 0.0f;
 
-        bool askMending = FaithPowerEngine.ShouldAskForBlessing(in reservoir, in _faithSettings, mending, out float mendingDesire);
-        bool askSerenity = FaithPowerEngine.ShouldAskForBlessing(in reservoir, in _faithSettings, serenity, out float serenityDesire);
-        if (!askMending && !askSerenity) return;
-
-        var kind = askMending && (!askSerenity || mendingDesire >= serenityDesire) ? FaithBlessingKind.Mending : FaithBlessingKind.Serenity;
-        float urgency = kind == FaithBlessingKind.Mending ? mending : serenity;
-        float desire = kind == FaithBlessingKind.Mending ? mendingDesire : serenityDesire;
+        var kind = FaithPowerEngine.ChooseRitualBlessing(in reservoir, in _faithSettings, ref _faithRitualSession, mending, serenity, out float urgency, out float desire);
+        if (kind == FaithBlessingKind.None) return;
         string who = IsColonistPraying ? (heroPrays ? "the colonist and the Hero" : "the colonist") : "the Hero";
         string line = $"Faith ritual: {who} at the altar ask for {kind} (urgency {urgency:P0}, power {reservoir.Power:F1}, desire {desire:F2} >= {_faithSettings.RitualAskThreshold:F2}).";
         GD.Print($"[MainWorld] {line}");

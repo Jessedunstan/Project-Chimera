@@ -159,6 +159,20 @@ public struct FaithPowerReservoir
     public readonly double TotalOutflow => TotalDecay + TotalSpent;
 }
 
+
+/// <summary>The ritual blessings of one prayer session (simulation worker). Clear it with <see cref="Begin"/> when a session starts.</summary>
+public struct FaithRitualSession
+{
+    public bool SerenityGranted;
+    public bool MendingGranted;
+
+    public void Begin()
+    {
+        SerenityGranted = false;
+        MendingGranted = false;
+    }
+}
+
 /// <summary>
 /// Steps faith power reservoirs, adds sacrifices and grants blessings. All curves are continuous (no tiers).
 /// Pure functions on structs: zero heap allocation.
@@ -294,6 +308,40 @@ public static class FaithPowerEngine
         return Math.Clamp((need - mood01) / need, 0.0f, 1.0f);
     }
 
+    /// <summary>Mood points for one unit of mood (ContinuousMoodModel.CalculateTargetMood divides the offsets by 100).</summary>
+    public const float MoodPointsPerUnit = 100.0f;
+
+    /// <summary>
+    /// The Serenity urgency from the mood TARGET: the current mood plus the mood offset of the active blessing memories.
+    /// The mood itself rises slowly, so a blessing that was just granted must lower the urgency at once through its offset.
+    /// </summary>
+    public static float SerenityUrgencyFromTarget(in FaithPowerSettings settings, float mood01, float blessingMoodOffsetPoints)
+        => SerenityUrgency(in settings, mood01 + (Math.Max(0.0f, blessingMoodOffsetPoints) / MoodPointsPerUnit));
+
+    /// <summary>
+    /// The ritual of one prayer session: each blessing kind is granted at most once in a session. The worker clears it
+    /// when a prayer session starts. Together with the urgency from the mood target this is the cool-down.
+    /// </summary>
+    public static FaithBlessingKind ChooseRitualBlessing(
+        in FaithPowerReservoir reservoir, in FaithPowerSettings settings, ref FaithRitualSession session,
+        float mendingUrgency, float serenityUrgency, out float urgency, out float desire)
+    {
+        bool askMending = ShouldAskForBlessing(in reservoir, in settings, mendingUrgency, out float mendingDesire) && !session.MendingGranted;
+        bool askSerenity = ShouldAskForBlessing(in reservoir, in settings, serenityUrgency, out float serenityDesire) && !session.SerenityGranted;
+        if (!askMending && !askSerenity)
+        {
+            urgency = 0.0f;
+            desire = 0.0f;
+            return FaithBlessingKind.None;
+        }
+        bool mending = askMending && (!askSerenity || mendingDesire >= serenityDesire);
+        urgency = mending ? mendingUrgency : serenityUrgency;
+        desire = mending ? mendingDesire : serenityDesire;
+        if (mending) session.MendingGranted = true;
+        else session.SerenityGranted = true;
+        return mending ? FaithBlessingKind.Mending : FaithBlessingKind.Serenity;
+    }
+
     /// <summary>
     /// True when a new job ends the prayer of a believer: an order (architect work), a need (food, bed) or a mental
     /// break. Only idle and recreation wait until the prayer ends.
@@ -304,7 +352,8 @@ public static class FaithPowerEngine
     /// The ritual rule. A praying believer asks for a blessing when desire = urgency x strength of the next blessing
     /// reaches the ask threshold. Strength comes from the power that the blessing would spend, so a full reservoir answers
     /// a small need and a low reservoir answers only a large need. Below the minimum spend nobody asks.
-    /// Each blessing spends power, so the next one needs new prayer (the cool-down).
+    /// This rule has no cool-down by itself: the ritual uses <see cref="ChooseRitualBlessing"/> (one blessing of a kind
+    /// for each prayer session).
     /// </summary>
     public static bool ShouldAskForBlessing(in FaithPowerReservoir reservoir, in FaithPowerSettings settings, float urgency, out float desire)
     {
