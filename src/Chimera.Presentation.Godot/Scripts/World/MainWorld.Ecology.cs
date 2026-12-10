@@ -4,6 +4,7 @@ using Godot;
 using Chimera.Core.Ecology.Appearance;
 using Chimera.Core.Ecology.Cycle;
 using Chimera.Core.Ecology.Shelter;
+using Chimera.Core.Macro.Atmosphere;
 using Chimera.Core.Navigation;
 using Chimera.Core.MathEngine;
 using Chimera.Core.Physics;
@@ -42,6 +43,10 @@ public partial class MainWorld
     private readonly bool[] _lizardDenSearched = new bool[3];
     private readonly SVector3[] _claimedLizardDens = new SVector3[3]; // the dens of the other lizards in this hazard
     private ulong _lastLizardDenSearchTick = ulong.MaxValue;
+    private StormWaterSettings _stormSettings = StormWaterSettings.FromBank(new ContinuousParameterBank());
+    private float _lastHazardCloudWater;
+    private int _hazardEndedByCommand;
+    private bool _naturalHazardEndSeen;
     private volatile bool _whiteLizardConcealed;
     private int _pendingHazardRequest;
     private RainHazardPhase _ecologyLastHazardPhase = RainHazardPhase.Clear;
@@ -101,6 +106,35 @@ public partial class MainWorld
     }
 
     /// <summary>
+    /// Worker thread, 1 Hz: steps the hazard cycle in its storm mode. The cloud water is the mean CloudDensity of the
+    /// 3 x 3 weather cells near the Hero. With no weather engine the cloud water is 1 (the budget builds at its full rate).
+    /// </summary>
+    private void StepHazardCycleFromWeather(ulong simTick, SVector3 heroPosition)
+    {
+        float cloud = 1.0f;
+        if (_weatherEngine != null)
+        {
+            int cx = (int)MathF.Floor(heroPosition.X / AtmosphericWeatherEngine.CellWidthM) + (_weatherEngine.Width / 2);
+            int cz = (int)MathF.Floor(heroPosition.Z / AtmosphericWeatherEngine.CellWidthM) + (_weatherEngine.Length / 2);
+            float sum = 0.0f;
+            int count = 0;
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    int x = Math.Clamp(cx + dx, 0, _weatherEngine.Width - 1);
+                    int z = Math.Clamp(cz + dz, 0, _weatherEngine.Length - 1);
+                    sum += _weatherEngine.GetCell(x, z).CloudDensity;
+                    count++;
+                }
+            }
+            cloud = sum / count;
+        }
+        _lastHazardCloudWater = cloud;
+        _hazardCycle.StepStormTick(simTick, cloud, in _stormSettings);
+    }
+
+    /// <summary>
     /// Worker thread, each tick: steps the den trip of one lizard and moves its body over the real voxels.
     /// Returns true when the den trip controls the lizard (its normal behaviour must not run in this tick).
     /// </summary>
@@ -146,7 +180,11 @@ public partial class MainWorld
     {
         var phase = _hazardCycle.CurrentPhase;
         if (phase == _ecologyLastHazardPhase) return;
-        _ecologyLogQueue.Enqueue($"Hazard phase {_ecologyLastHazardPhase} -> {phase} (dangerous for creatures: {CavernDenTrip.IsHazardDangerous(_hazardCycle)}, tremor {_hazardCycle.TremorIntensity:F2}, flood {_hazardCycle.FloodLevelMeters:F1} m)");
+        bool naturalEnd = _ecologyLastHazardPhase == RainHazardPhase.LethalDownpour && phase == RainHazardPhase.Clear && Volatile.Read(ref _hazardEndedByCommand) == 0;
+        if (naturalEnd) Volatile.Write(ref _naturalHazardEndSeen, true);
+        string end = naturalEnd ? ", natural end: the storm water is spent" : "";
+        _ecologyLogQueue.Enqueue($"Hazard phase {_ecologyLastHazardPhase} -> {phase} (dangerous for creatures: {CavernDenTrip.IsHazardDangerous(_hazardCycle)}, tremor {_hazardCycle.TremorIntensity:F2}, flood {_hazardCycle.FloodLevelMeters:F1} m, storm water {_hazardCycle.StormWaterBudget:F0}, cloud {_lastHazardCloudWater:F2}{end})");
+        Interlocked.Exchange(ref _hazardEndedByCommand, 0);
         _ecologyLastHazardPhase = phase;
     }
 
@@ -173,6 +211,7 @@ public partial class MainWorld
         }
         else if (request == HazardRequestEnd)
         {
+            Interlocked.Exchange(ref _hazardEndedByCommand, 1);
             _hazardCycle.ResetCycle(_hazardCycle.CycleDurationSeconds);
             _evacuationController?.Reset(); // the hazard ended: the dens open and the creatures leave
         }
@@ -246,7 +285,7 @@ public partial class MainWorld
         var tint = _whiteLizardCamo.CurrentSkinTintRgb;
         var below = _voxelWorld?.GetVoxel((int)MathF.Floor(p.X), (int)MathF.Floor(p.Y) - 1, (int)MathF.Floor(p.Z)) ?? Chimera.Core.Voxels.Voxel.Air;
         string material = below.IsAir ? "Air" : below.Material.ToString();
-        return $"White Lizard at ({p.X:F1}, {p.Y:F1}, {p.Z:F1}) on {material}, tint ({tint.X:F2}, {tint.Y:F2}, {tint.Z:F2}), stealth {_whiteLizardCamo.CamouflageStealthFactor * 100f:F0}%, {(_whiteLizardConcealed ? "HIDDEN" : "SEEN")}";
+        return $"White Lizard at ({p.X:F1}, {p.Y:F1}, {p.Z:F1}) on {material}, tint ({tint.X:F2}, {tint.Y:F2}, {tint.Z:F2}), stealth {_whiteLizardCamo.CamouflageStealthFactor * 100f:F0}%, {(_whiteLizardConcealed ? "HIDDEN" : "SEEN")}, grounded {_whiteLizardBody.IsGrounded}, velocity ({_whiteLizardBody.Velocity.X:F2}, {_whiteLizardBody.Velocity.Y:F2}, {_whiteLizardBody.Velocity.Z:F2})";
     }
 
     private string DescribeLizardDenTrip(int trip, SVector3 position)
@@ -283,6 +322,9 @@ public partial class MainWorld
             if (_beaconManager != null) _beaconManager.BeaconsVisible = false;
             if (_heroArm != null) _heroArm.Visible = false;
             if (_cameraController.Mode != CameraMode.HeroFirstPerson) _cameraController.Mode = CameraMode.HeroFirstPerson;
+            // Proof only: a fast downpour drain (slider 800 at 50 budget/s, the default is 2) so that the natural end comes in seconds.
+            _stormSettings = new StormWaterSettings(_stormSettings.BuildUpPerSecond, 50.0f, _stormSettings.CloudThreshold01, _stormSettings.StartBudget, _stormSettings.MaxBudget);
+            GD.Print("[MainWorld] Cavern ecology proof: storm water drain set to 50 per second for the proof only (default 2).");
             _ecologyProofStep = 0;
             return;
         }
@@ -322,6 +364,14 @@ public partial class MainWorld
                 _ecologyProofStep = 2;
                 break;
             case 2:
+                if (white != null && _lizardDenSearched[LizardDenTripWhite] && !white.HasDen)
+                {
+                    // The proof place comes from the lizards' real homes and the den search; with no den in reach it cannot go on.
+                    GD.PrintErr($"[MainWorld] Cavern ecology proof failed: no den in reach of the White Lizard home {white.HomePosition} (search radius {_naturalDenSettings.SearchRadius} blocks, {_naturalDenFinder.LastVisitedCells} cells searched).");
+                    _ecologyProofStep = 99;
+                    SafeQuitAutomatedCapture("[MainWorld] Automated cavern ecology proof capture failed. Quitting.");
+                    break;
+                }
                 if (_ecologyProofWaitSteps % 4 == 0) LogEcologyProofState("going to the den");
                 if (!WaitForEcologyProof(white == null || white.Phase == DenTripPhase.AtDen, "the White Lizard is at the den")) break;
                 LogEcologyProofState("at the den");
@@ -335,11 +385,13 @@ public partial class MainWorld
             case 4:
                 if (!WaitForEcologyProof(_whiteLizardConcealed, "the White Lizard is concealed at the den")) break;
                 SaveEcologyProofShot("4_white_lizard_at_den_concealed.png");
-                Interlocked.Exchange(ref _pendingHazardRequest, HazardRequestEnd);
+                Interlocked.Exchange(ref _pendingHazardRequest, HazardRequestNextPhase);
                 _ecologyProofStep = 5;
                 break;
-            case 5: // the hazard ends: the lizards come back
-                if (!WaitForEcologyProof(_hazardCycle.CurrentPhase == RainHazardPhase.Clear, "the hazard ends")) break;
+            case 5: // the storm goes on to the downpour, and the downpour ends by itself when the storm water is spent
+                if (_hazardCycle.CurrentPhase == RainHazardPhase.PrecycleTremor || _hazardCycle.CurrentPhase == RainHazardPhase.WaterAccumulation)
+                    Interlocked.CompareExchange(ref _pendingHazardRequest, HazardRequestNextPhase, HazardRequestNone);
+                if (!WaitForEcologyProof(Volatile.Read(ref _naturalHazardEndSeen), "the natural end of the hazard")) break;
                 LogEcologyProofState("hazard ended");
                 _ecologyProofStep = 6;
                 break;
@@ -384,10 +436,12 @@ public partial class MainWorld
         var p = _whiteLizardBody.Position;
         var h = _whiteLizardBody.HalfExtents;
         int y = (int)MathF.Floor(p.Y) - 1;
-        for (int i = 0; i < 5; i++)
+        for (int i = 0; i < 10; i++)
         {
-            float x = i == 0 ? p.X : p.X + ((i & 1) == 0 ? h.X : -h.X);
-            float z = i == 0 ? p.Z : p.Z + (i < 3 ? h.Z : -h.Z);
+            if (i == 5) y--; // the smooth surface can be up to one voxel above the voxel top: look one cell lower
+            int c = i % 5;
+            float x = c == 0 ? p.X : p.X + ((c & 1) == 0 ? h.X : -h.X);
+            float z = c == 0 ? p.Z : p.Z + (c < 3 ? h.Z : -h.Z);
             var below = _voxelWorld.GetVoxel((int)MathF.Floor(x), y, (int)MathF.Floor(z));
             if (below.IsAir) continue;
             var floorColour = VoxelChromaticCamouflageEngine.GetMaterialColorRgb(below.Material);
