@@ -12,6 +12,8 @@ This document triages the **106 Core-Orphaned**, **2 Tool-Only**, **62 Staging-L
 
 | Priority | System / File(s) | What It Already Does in Core | Missing Game Hook |
 |---|---|---|---|
+| **BM-1** | `src/Chimera.Core/Macro/Architecture/BlueprintConstructionSite.cs`, `BlueprintCatalog.cs`, `HolographicBlueprintProjector.cs`, `ArchitectMenu.cs` | Blueprint layout, placement check, bottom-up construction site, `ColonyConstructionLedger` | **DONE 2026-12-10 (PR `feat/building-mode-1`):** wired in `MainWorld.BuildingMode.cs`; Architect dock `[Blueprints]`, hologram, `/blueprint`, proof capture. |
+| **BM-2** | `PawnJobDriver3D`, `ColonistLogisticsEngine`, `SimItemContainer`, `ColonyConstructionLedger` | Single colonist job driver; `ConstructStructure` places a voxel with no material cost; hauling is cosmetic | Builders must fetch the blueprint materials from a stockpile and place each voxel of the active `BlueprintConstructionSite` (replaces the automatic assembly outside Creative mode). |
 | **P1-A** | `Macro/Beasts/DfBeastGenerator.cs` | Procedural Forgotten Beasts & Titans with anatomical/syndrome tensors | Spawn & render generated beasts in deep caverns via `MainWorld.cs` |
 | **P1-B** | `Macro/Brewing/DfBrewingEngine.cs` & `Macro/Crafting/DfArtifactWorkshopEngine.cs` | Dwarven brewing vats & Strange Mood artifact crafting | Wire in-world workshop stations + HUD/hotbar outputs |
 | **P1-C** | `Macro/Engineering/DfBridgeEngine.cs` & `Macro/Siege/DfSiegeBallisticsEngine.cs` | Raising/retracting drawbridges, atom-smashers, siege ballistics | Wire voxel bridge actuation & siege projectile entities |

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Chimera.Core.Macro.Architecture;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Micro.AI;
 using GColor = Godot.Color;
@@ -14,7 +15,8 @@ public enum ArchitectCategory
     Structure,
     Production,
     Zones,
-    Security
+    Security,
+    Blueprints
 }
 
 public struct ArchitectSelection
@@ -24,6 +26,9 @@ public struct ArchitectSelection
     public MaterialId Material;
     public bool IsOrder;
     public PawnJobKind JobKind;
+
+    /// <summary>Id of the selected <see cref="StructureBlueprint"/>, or null when the selection is not a blueprint.</summary>
+    public string? BlueprintId;
 
     public ArchitectSelection(
         string name,
@@ -36,12 +41,19 @@ public struct ArchitectSelection
         Category = category;
         Material = material;
         IsOrder = isOrder;
+        BlueprintId = null;
         JobKind = jobKind != PawnJobKind.Idle
             ? jobKind
             : material != MaterialId.None
                 ? PawnJobKind.ConstructStructure
                 : PawnJobKind.Idle;
     }
+
+    /// <summary>A whole-structure selection. The placement flow is: hologram preview, then a construction site.</summary>
+    public static ArchitectSelection ForBlueprint(StructureBlueprint blueprint) =>
+        new(blueprint.DisplayName, ArchitectCategory.Blueprints, MaterialId.None) { BlueprintId = blueprint.Id };
+
+    public readonly bool IsBlueprint => BlueprintId != null;
 }
 
 /// <summary>
@@ -75,16 +87,16 @@ public partial class ArchitectMenu : Control
         AnchorBottom = 1.0f;
         MouseFilter = MouseFilterEnum.Ignore; // Let clicks outside buttons pass to 3D world raycast
 
-        // Bottom dock container
+        // Dock container. It sits below the top status bar: the bottom band belongs to the Command Chat log
+        // and the Hero hotbar, which covered the dock buttons when the dock was at the bottom.
         var bottomDock = new VBoxContainer
         {
-            AnchorTop = 1.0f,
-            AnchorBottom = 1.0f,
             AnchorRight = 1.0f,
-            OffsetTop = -140,
-            OffsetBottom = -10,
-            OffsetLeft = 20,
-            OffsetRight = -20
+            OffsetTop = 84,
+            OffsetBottom = 214,
+            OffsetLeft = 150,
+            OffsetRight = -180,
+            MouseFilter = MouseFilterEnum.Ignore
         };
         bottomDock.AddThemeConstantOverride("separation", 6);
         AddChild(bottomDock);
@@ -155,7 +167,11 @@ public partial class ArchitectMenu : Control
             BorderWidthRight = 2
         };
         dockPanel.AddThemeStyleboxOverride("panel", dockStyle);
+        dockPanel.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
         bottomDock.AddChild(dockPanel);
+        // Order from the top: categories, sub-palette, active selection label.
+        bottomDock.MoveChild(dockPanel, 0);
+        bottomDock.MoveChild(_activeSelectionLabel, -1);
 
         _categoryBar = new HBoxContainer();
         _categoryBar.AddThemeConstantOverride("separation", 10);
@@ -166,6 +182,7 @@ public partial class ArchitectMenu : Control
         AddCategoryButton("⚙ [Production]", ArchitectCategory.Production);
         AddCategoryButton("📦 [Zones]", ArchitectCategory.Zones);
         AddCategoryButton("🛡 [Security]", ArchitectCategory.Security);
+        AddCategoryButton("📐 [Blueprints]", ArchitectCategory.Blueprints);
 
         var clearBtn = new Button { Text = "✕ Clear Tool" };
         clearBtn.Pressed += ClearSelection;
@@ -221,8 +238,26 @@ public partial class ArchitectMenu : Control
     private void SelectItem(ArchitectSelection item)
     {
         _currentSelection = item;
-        _activeSelectionLabel.Text = $"Active Tool: [{item.Name}] | Left-Click to apply/mine, Right-Click to place";
+        _activeSelectionLabel.Text = item.IsBlueprint
+            ? $"Blueprint: [{item.Name}] | Left-Click to place, [R] to rotate 90°, Right-Click to cancel"
+            : $"Active Tool: [{item.Name}] | Left-Click to apply/mine, Right-Click to place";
         OnSelectionChanged?.Invoke(item);
+    }
+
+    /// <summary>
+    /// Selects a blueprint by its catalog id (used by the Command Chat <c>/blueprint</c> command).
+    /// Returns false if the id is not in <see cref="BlueprintCatalog"/>.
+    /// </summary>
+    public bool SelectBlueprint(string blueprintId)
+    {
+        var blueprint = BlueprintCatalog.Get(blueprintId);
+        if (blueprint == null) return false;
+        if (_activeCategory != ArchitectCategory.Blueprints || !_subPalettePanel.Visible)
+        {
+            ToggleCategory(ArchitectCategory.Blueprints);
+        }
+        SelectItem(ArchitectSelection.ForBlueprint(blueprint));
+        return true;
     }
 
     public void ClearSelection()
@@ -271,6 +306,14 @@ public partial class ArchitectMenu : Control
                 list.Add(new ArchitectSelection("🌱 Growing Zone", cat, MaterialId.None, isOrder: true));
                 list.Add(new ArchitectSelection("🛏 Living Quarters", cat, MaterialId.None, isOrder: true));
                 list.Add(new ArchitectSelection("🛡 Shelter Bunker", cat, MaterialId.None, isOrder: true));
+                break;
+
+            case ArchitectCategory.Blueprints:
+                // The list comes from the Core catalog: a new blueprint there appears here with no UI change.
+                foreach (var blueprint in BlueprintCatalog.AllBlueprints)
+                {
+                    list.Add(ArchitectSelection.ForBlueprint(blueprint));
+                }
                 break;
 
             case ArchitectCategory.Security:

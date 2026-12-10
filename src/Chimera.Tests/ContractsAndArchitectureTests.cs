@@ -2279,6 +2279,40 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
     }
 
     [Fact]
+    public void Architecture_CommanderBuildingMode_MustHaveCoreGodotControlAndWikiCoverage()
+    {
+        string? dir = AppDomain.CurrentDomain.BaseDirectory;
+        while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir, "Chimera.sln")))
+            dir = System.IO.Directory.GetParent(dir)?.FullName;
+        Assert.NotNull(dir);
+
+        // 1. Core: the construction site writes voxels; the hologram node must not stamp voxels on the main thread.
+        string scriptsDir = System.IO.Path.Combine(dir, "src", "Chimera.Presentation.Godot", "Scripts");
+        string buildingModeText = System.IO.File.ReadAllText(System.IO.Path.Combine(scriptsDir, "World", "MainWorld.BuildingMode.cs"));
+        Assert.Contains("ColonyConstructionLedger", buildingModeText);
+        Assert.Contains("BlueprintConstructionSite.EvaluatePlacement", buildingModeText);
+        Assert.DoesNotContain("StampToWorld", buildingModeText);
+        Assert.DoesNotContain(".TryPlace(", buildingModeText);
+
+        // 2. Godot consumer: the simulation worker steps construction; input and chat reach the feature.
+        string mainWorldText = System.IO.File.ReadAllText(System.IO.Path.Combine(scriptsDir, "World", "MainWorld.cs"));
+        Assert.Contains("StepBlueprintConstruction(microTick)", mainWorldText);
+        Assert.Contains("HandleBuildingModeInput(@event)", mainWorldText);
+        Assert.Contains("\"/blueprint\"", mainWorldText);
+        Assert.Contains("--capture-building-mode-proof", mainWorldText);
+
+        // 3. Player control: the Architect dock lists the Core blueprint catalog (no second hard-coded list).
+        string architectMenuText = System.IO.File.ReadAllText(System.IO.Path.Combine(scriptsDir, "UI", "ArchitectMenu.cs"));
+        Assert.Contains("ArchitectCategory.Blueprints", architectMenuText);
+        Assert.Contains("BlueprintCatalog.AllBlueprints", architectMenuText);
+
+        // 4. Living wiki coverage.
+        string matrixContent = System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "wiki", "presentation", "presentation_coverage_matrix.md"));
+        Assert.Contains("Commander Building Mode (Blueprints)", matrixContent);
+        Assert.Contains("BlueprintConstructionSite.cs", matrixContent);
+    }
+
+    [Fact]
     public void Architecture_BiomeRegistry_TerrestrialSurfaceBiomes_MustHaveFertileSoilAndGrassTurf()
     {
         // Enforce that terrestrial habitable biomes do not assign igneous/metamorphic raw rock as top soil mantle,
