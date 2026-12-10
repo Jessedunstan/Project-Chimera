@@ -321,4 +321,22 @@ public enum SliderId : ushort
 
     EcologyHomeReturnTimeoutTicks = 804,
     EcologyDenSearchMaxCells = 805,
+
+    // --- Lineage Evolution: population genetics over centuries (830 - 845) ---
+    EvolutionSpanYears = 830,
+    EvolutionSelectionStrength = 831,
+    EvolutionSelectionWidth = 832,
+    EvolutionOptimumShift = 833,
+    EvolutionNeutralTemperatureK = 834,
+    EvolutionTemperatureSpanK = 835,
+    EvolutionAltitudeSpanM = 836,
+    EvolutionGenerationLifespanFraction = 837,
+    EvolutionDwarfLifespanYears = 838,
+    EvolutionEffectivePopulation = 839,
+    EvolutionMigrationRate = 840,
+    EvolutionContactDistanceM = 841,
+    EvolutionAtavismReactivationRate = 842,
+    EvolutionAtavismCost = 843,
+    EvolutionDwarfHoldCount = 844,
+    EvolutionDwarfHoldRingRadiusM = 845,
 }

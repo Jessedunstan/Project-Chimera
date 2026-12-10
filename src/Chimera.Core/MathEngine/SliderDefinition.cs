@@ -347,5 +347,22 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.SurfaceShadeSkyLightShare, SliderCategory.Thermodynamics, "SurfaceShadeSkyLightShare", "ratio", 0.0f, 1.0f, 0.45f));
         Register(new SliderDefinition(SliderId.EcologyHomeReturnTimeoutTicks, SliderCategory.Ecology, "EcologyHomeReturnTimeoutTicks", "ticks", 60.0f, 36000.0f, 1800.0f));
         Register(new SliderDefinition(SliderId.EcologyDenSearchMaxCells, SliderCategory.Ecology, "EcologyDenSearchMaxCells", "cells", 64.0f, 32768.0f, 4096.0f));
+        // --- Lineage Evolution (830 - 845): population genetics of the dwarf and elf lineages over centuries ---
+        Register(new SliderDefinition(SliderId.EvolutionSpanYears, SliderCategory.Biology, "EvolutionSpanYears", "years", 0.0f, 10000.0f, 2000.0f));
+        Register(new SliderDefinition(SliderId.EvolutionSelectionStrength, SliderCategory.Biology, "EvolutionSelectionStrength", "ratio", 0.0f, 4.0f, 1.0f));
+        Register(new SliderDefinition(SliderId.EvolutionSelectionWidth, SliderCategory.Biology, "EvolutionSelectionWidth", "fraction of gene range", 0.05f, 2.0f, 0.35f));
+        Register(new SliderDefinition(SliderId.EvolutionOptimumShift, SliderCategory.Biology, "EvolutionOptimumShift", "fraction of gene range", 0.0f, 1.0f, 0.35f));
+        Register(new SliderDefinition(SliderId.EvolutionNeutralTemperatureK, SliderCategory.Biology, "EvolutionNeutralTemperatureK", "K", 250.0f, 310.0f, 288.0f));
+        Register(new SliderDefinition(SliderId.EvolutionTemperatureSpanK, SliderCategory.Biology, "EvolutionTemperatureSpanK", "K", 5.0f, 60.0f, 25.0f));
+        Register(new SliderDefinition(SliderId.EvolutionAltitudeSpanM, SliderCategory.Biology, "EvolutionAltitudeSpanM", "m", 100.0f, 5000.0f, 1500.0f));
+        Register(new SliderDefinition(SliderId.EvolutionGenerationLifespanFraction, SliderCategory.Biology, "EvolutionGenerationLifespanFraction", "fraction of lifespan", 0.05f, 0.6f, 0.25f));
+        Register(new SliderDefinition(SliderId.EvolutionDwarfLifespanYears, SliderCategory.Biology, "EvolutionDwarfLifespanYears", "years", 40.0f, 400.0f, 150.0f));
+        Register(new SliderDefinition(SliderId.EvolutionEffectivePopulation, SliderCategory.Biology, "EvolutionEffectivePopulation", "individuals", 10.0f, 20000.0f, 400.0f));
+        Register(new SliderDefinition(SliderId.EvolutionMigrationRate, SliderCategory.Biology, "EvolutionMigrationRate", "fraction per generation", 0.0f, 0.5f, 0.02f));
+        Register(new SliderDefinition(SliderId.EvolutionContactDistanceM, SliderCategory.Biology, "EvolutionContactDistanceM", "m", 100.0f, 20000.0f, 2500.0f));
+        Register(new SliderDefinition(SliderId.EvolutionAtavismReactivationRate, SliderCategory.Biology, "EvolutionAtavismReactivationRate", "per locus per generation", 0.0f, 0.01f, 0.0002f));
+        Register(new SliderDefinition(SliderId.EvolutionAtavismCost, SliderCategory.Biology, "EvolutionAtavismCost", "selection coefficient", 0.0f, 0.5f, 0.02f));
+        Register(new SliderDefinition(SliderId.EvolutionDwarfHoldCount, SliderCategory.Biology, "EvolutionDwarfHoldCount", "populations", 1.0f, 16.0f, 4.0f));
+        Register(new SliderDefinition(SliderId.EvolutionDwarfHoldRingRadiusM, SliderCategory.Biology, "EvolutionDwarfHoldRingRadiusM", "m", 100.0f, 5000.0f, 1500.0f));
     }
 }

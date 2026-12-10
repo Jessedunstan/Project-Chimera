@@ -5,6 +5,7 @@ using Chimera.Core.Common;
 using Chimera.Core.MathEngine;
 using Chimera.Core.Micro.Races;
 using Chimera.Core.Voxels;
+using Chimera.Core.Macro.Evolution;
 
 namespace Chimera.Core.Macro.Settlements;
 
@@ -212,7 +213,13 @@ public sealed class ElvenSettlementEngine
     /// <summary>False until the heart tree is loaded and the foundation dwelling is grown. A dormant engine does nothing.</summary>
     public bool IsAwake => _elvesPlaced;
 
-    public ElvenSettlementEngine(ElvenCanopySettlement settlement, ContinuousParameterBank bank)
+    /// <param name="evolvedLineages">Optional. When given, each elf draws its genome from population
+    /// <paramref name="lineagePopulationId"/> after the evolved span, in place of a founder genome.</param>
+    public ElvenSettlementEngine(
+        ElvenCanopySettlement settlement,
+        ContinuousParameterBank bank,
+        LineageEvolutionEngine? evolvedLineages = null,
+        int lineagePopulationId = -1)
     {
         ArgumentNullException.ThrowIfNull(settlement);
         ArgumentNullException.ThrowIfNull(bank);
@@ -247,7 +254,10 @@ public sealed class ElvenSettlementEngine
             ulong needs = lineage;
             ref ElfState elf = ref _elves[i];
             elf.Lineage = lineage;
-            elf.Genome = ElvenGenome.CreateFounder(lineage, _traitVariation);
+            // With evolved lineages, a founder draws its genome from its population after the evolved span.
+            elf.Genome = evolvedLineages != null && lineagePopulationId >= 0
+                ? evolvedLineages.SampleElvenGenome(lineagePopulationId, lineage)
+                : ElvenGenome.CreateFounder(lineage, _traitVariation);
             elf.Phenotype = ElvenPhenotype.FromGenome(bank, in elf.Genome);
             elf.LifespanTicks = LifespanTicks(in elf.Phenotype);
 

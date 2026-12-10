@@ -71,7 +71,7 @@ public partial class MainWorld
             return;
         }
 
-        _elvenEngine = new ElvenSettlementEngine(_elvenSettlement, _elvenParameterBank);
+        _elvenEngine = CreateEvolvedElvenEngine(_elvenSettlement, buildLineagesFirst: true);
         var talan = _elvenSettlement.Nodes[_elvenSettlement.HeartTalanNode].Position;
         _elvenHeartTalanPos = new Vector3(talan.X, talan.Y, talan.Z);
 
@@ -108,7 +108,7 @@ public partial class MainWorld
         }
         if (slidersChanged)
         {
-            engine = new ElvenSettlementEngine(settlement, _elvenParameterBank);
+            engine = CreateEvolvedElvenEngine(settlement, buildLineagesFirst: false);
             _elvenEngine = engine;
             _elvenSeenBirths = 0;
             _elvenSeenDeaths = 0;
