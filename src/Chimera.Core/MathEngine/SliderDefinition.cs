@@ -264,5 +264,7 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.EcologyDenSearchRadius, SliderCategory.Ecology, "EcologyDenSearchRadius", "blocks", 2.0f, 48.0f, 20.0f));
         Register(new SliderDefinition(SliderId.EcologyDenMaxRoofHeight, SliderCategory.Ecology, "EcologyDenMaxRoofHeight", "blocks", 3.0f, 16.0f, 6.0f));
         Register(new SliderDefinition(SliderId.EcologyDenMinEnclosedSides, SliderCategory.Ecology, "EcologyDenMinEnclosedSides", "sides", 0.0f, 4.0f, 2.0f));
+        Register(new SliderDefinition(SliderId.EcologyHomeReturnTimeoutTicks, SliderCategory.Ecology, "EcologyHomeReturnTimeoutTicks", "ticks", 60.0f, 36000.0f, 1800.0f));
+        Register(new SliderDefinition(SliderId.EcologyDenSearchMaxCells, SliderCategory.Ecology, "EcologyDenSearchMaxCells", "cells", 64.0f, 32768.0f, 4096.0f));
     }
 }

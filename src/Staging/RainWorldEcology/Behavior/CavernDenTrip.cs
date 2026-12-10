@@ -34,13 +34,16 @@ public readonly struct CavernDenSettings
     public float MinimumUrgency { get; }
     /// <summary>The number of ticks between two path plans.</summary>
     public int RepathTicks { get; }
+    /// <summary>The most ticks of the walk home. After that the creature stops the trip and its present place is its home.</summary>
+    public int HomeReturnTimeoutTicks { get; }
 
-    public CavernDenSettings(float moveSpeedMs, float arrivalRadiusM, float minimumUrgency, int repathTicks)
+    public CavernDenSettings(float moveSpeedMs, float arrivalRadiusM, float minimumUrgency, int repathTicks, int homeReturnTimeoutTicks = 1800)
     {
         MoveSpeedMs = moveSpeedMs;
         ArrivalRadiusM = arrivalRadiusM;
         MinimumUrgency = minimumUrgency;
         RepathTicks = Math.Max(1, repathTicks);
+        HomeReturnTimeoutTicks = Math.Max(1, homeReturnTimeoutTicks);
     }
 
     public static CavernDenSettings FromBank(ContinuousParameterBank bank)
@@ -50,7 +53,8 @@ public readonly struct CavernDenSettings
             bank.GetSliderValue(SliderId.EcologyDenMoveSpeed),
             bank.GetSliderValue(SliderId.EcologyDenArrivalRadius),
             bank.GetSliderValue(SliderId.EcologyDenMinimumUrgency),
-            (int)MathF.Round(bank.GetSliderValue(SliderId.EcologyDenRepathTicks)));
+            (int)MathF.Round(bank.GetSliderValue(SliderId.EcologyDenRepathTicks)),
+            (int)MathF.Round(bank.GetSliderValue(SliderId.EcologyHomeReturnTimeoutTicks)));
     }
 }
 
@@ -95,7 +99,8 @@ public sealed class CavernDenTrip
         _steering.CancelPath(); _pathRequested = false;
     }
 
-    public Vector3 HomePosition { get; }
+    public Vector3 HomePosition { get; private set; }
+    private int _returnTicks;
     public Vector3 DenPosition { get; private set; }
     public DenTripPhase Phase { get; private set; } = DenTripPhase.Roaming;
     public RealizedBehaviorState Behavior => _behavior;
@@ -204,7 +209,10 @@ public sealed class CavernDenTrip
             case DenTripPhase.ReturningHome:
             {
                 LastHazardUrgency = 0.0f;
-                if (IsAt(position, HomePosition, settings.ArrivalRadiusM))
+                if (Phase != previous) _returnTicks = 0;
+                bool timedOut = ++_returnTicks > settings.HomeReturnTimeoutTicks;
+                if (timedOut) HomePosition = position; // home cannot be reached (no path, or the route is blocked): this place is the new home
+                if (timedOut || IsAt(position, HomePosition, settings.ArrivalRadiusM))
                 {
                     Phase = DenTripPhase.Roaming;
                     _behavior = RealizedBehaviorState.Idle;
