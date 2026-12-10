@@ -218,8 +218,8 @@ public class ThreadAffinityContractTests
 
         string step = MethodBody(world, "private void StartSimulationWorker(");
         int flora = step.IndexOf("ServiceHeroFloraRequestsOnWorker();", StringComparison.Ordinal);
-        int inventory = step.IndexOf("ServiceHeroInventoryOnWorker();", StringComparison.Ordinal);
-        Assert.True(flora >= 0 && flora < inventory, "The worker services the inventory after the harvest insert.");
+        int inventory = flora < 0 ? -1 : step.IndexOf("ServiceHeroInventoryOnWorker();", flora, StringComparison.Ordinal);
+        Assert.True(flora >= 0 && flora < inventory, "In the tick, the worker services the inventory after the harvest insert.");
 
         Assert.Contains("ApplyHeroInventoryResults();", MethodBody(world, "public override void _Process("));
         string malachor = MethodBody(world, "private float ComputeCarriedMalachorMassKg(");
@@ -262,6 +262,17 @@ public class ThreadAffinityContractTests
     {
         string worker = MethodBody(ReadMainWorld(), "private void StartSimulationWorker(");
         Assert.Contains("_voxelWorld.SetVoxelIfUnchanged(edit.X, edit.Y, edit.Z, edit.ExpectedVoxel, edit.ExactVoxel)", worker);
+    }
+
+    [Fact]
+    public void PausedWorker_StillServicesTheBackpackCommands()
+    {
+        // Review A2: while paused the worker skipped the step, so every backpack action waited with no feedback.
+        string worker = MethodBody(ReadMainWorld(), "private void StartSimulationWorker(");
+        int paused = worker.IndexOf("if (_isPaused)", StringComparison.Ordinal);
+        int service = worker.IndexOf("ServiceHeroInventoryOnWorker();", paused, StringComparison.Ordinal);
+        int skip = worker.IndexOf("continue;", paused, StringComparison.Ordinal);
+        Assert.True(paused >= 0 && service > paused && service < skip, "The paused branch services the backpack commands.");
     }
 
     private static int CountOccurrences(string text, string value)

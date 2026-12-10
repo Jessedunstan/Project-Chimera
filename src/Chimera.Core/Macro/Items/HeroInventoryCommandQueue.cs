@@ -34,11 +34,13 @@ public sealed class HeroInventoryCommandQueue
         public readonly SimItemContainer? Source;
         public readonly SimItemContainer? Target;
         public readonly int Slot;
+        public readonly ulong ExpectedInstanceId;
 
         public Command(HeroInventoryCommandKind kind, int tag, in SimItemInstanceRecord item, SimItemArchetypeId first,
-            SimItemArchetypeId second, SimItemContainer? source, SimItemContainer? target, int slot)
+            SimItemArchetypeId second, SimItemContainer? source, SimItemContainer? target, int slot, ulong expectedInstanceId = 0)
         {
             Kind = kind; Tag = tag; Item = item; First = first; Second = second; Source = source; Target = target; Slot = slot;
+            ExpectedInstanceId = expectedInstanceId;
         }
     }
 
@@ -55,12 +57,22 @@ public sealed class HeroInventoryCommandQueue
     public bool EnqueueTakeFirstOf(int tag, SimItemArchetypeId first, SimItemArchetypeId second = SimItemArchetypeId.None) =>
         Enqueue(new Command(HeroInventoryCommandKind.TakeFirstOf, tag, default, first, second, null, null, -1));
 
-    /// <summary>Any thread: moves the item in <paramref name="slot"/> of <paramref name="source"/> into <paramref name="target"/>.</summary>
-    public bool EnqueueTransfer(int tag, SimItemContainer source, int slot, SimItemContainer target)
+    /// <summary>
+    /// Any thread: moves the item in <paramref name="slot"/> of <paramref name="source"/> into <paramref name="target"/>,
+    /// only if that slot still holds the item <paramref name="expectedInstanceId"/> (the one the player saw and clicked).
+    /// Otherwise the result is <see cref="HeroInventoryRefusal.NotFound"/>.
+    /// </summary>
+    public bool EnqueueTransfer(int tag, SimItemContainer source, int slot, SimItemContainer target, ulong expectedInstanceId)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(target);
-        return Enqueue(new Command(HeroInventoryCommandKind.Transfer, tag, default, SimItemArchetypeId.None, SimItemArchetypeId.None, source, target, slot));
+        return Enqueue(new Command(HeroInventoryCommandKind.Transfer, tag, default, SimItemArchetypeId.None, SimItemArchetypeId.None, source, target, slot, expectedInstanceId));
+    }
+
+    /// <summary>True if <paramref name="commands"/> more commands fit now. With one sending thread they still fit when sent.</summary>
+    public bool HasRoomFor(int commands)
+    {
+        lock (_gate) return Capacity - _commandCount >= commands;
     }
 
     private bool Enqueue(in Command command)
@@ -121,7 +133,8 @@ public sealed class HeroInventoryCommandQueue
     private static HeroInventoryResult ApplyTransfer(in Command command)
     {
         SimItemContainer source = command.Source!;
-        if (command.Slot < 0 || command.Slot >= source.Capacity || !source.IsSlotOccupied(command.Slot))
+        if (command.Slot < 0 || command.Slot >= source.Capacity || !source.IsSlotOccupied(command.Slot) ||
+            source.GetSlot(command.Slot).InstanceId != command.ExpectedInstanceId)
         {
             return new HeroInventoryResult(command.Tag, command.Kind, false, HeroInventoryRefusal.NotFound, default);
         }

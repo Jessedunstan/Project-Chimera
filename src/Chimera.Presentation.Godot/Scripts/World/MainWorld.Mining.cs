@@ -352,11 +352,24 @@ public partial class MainWorld
             {
                 _cameraController.TriggerHeroActionSwing();
                 _heroArm?.TriggerSwing(0.18f);
+                const float CaveWheatSheafMassKg = 0.35f; // mass of one harvested Cave Wheat sheaf
+                if (!HeroBackpackViewHasRoomFor(CaveWheatSheafMassKg))
+                {
+                    _lastMiningFeedback = "[HARVEST] Backpack full: the Cave Wheat stays. Make room first.";
+                    _heroStrikeCooldownTimer = 0.25f;
+                    return;
+                }
+                if (!_heroInventoryCommands.HasRoomFor(1))
+                {
+                    ShowHeroInventoryBusy();
+                    _heroStrikeCooldownTimer = 0.25f;
+                    return;
+                }
                 EnqueueExactVoxelWrite(hit.VoxelX, hit.VoxelY, hit.VoxelZ, targetVoxel, Chimera.Core.Voxels.Voxel.Air); // the worker writes it
                 var cropItem = SimItemOwnershipEngine.CreateInstance(SimItemArchetypeId.CaveWheatSheaf, quality: SimItemQuality.Standard);
                 cropItem.Location = ItemSpatialLocationKind.InWorldVoxelGround;
                 cropItem.WorldPosition = new System.Numerics.Vector3(hit.VoxelX + 0.5f, hit.VoxelY + 0.1f, hit.VoxelZ + 0.5f);
-                cropItem.MassKg = 0.35f;
+                cropItem.MassKg = CaveWheatSheafMassKg;
                 // The worker owns the backpack: it inserts the sheaf; ApplyHeroInventoryResults shows the feedback.
                 _heroInventoryCommands.EnqueueInsert(InventoryTagCaveWheat, in cropItem);
                 _commandChat?.AddLogMessage("[color=#ffd54f]🌾 Cave Wheat Harvested![/color] Gathered golden subterranean wheat & viable seeds (0.35kg).");

@@ -186,6 +186,19 @@ public sealed class SimItemContainer
         return true;
     }
 
+    /// <summary>True if <paramref name="other"/> holds the same items in the same slots (same capacity). Allocates 0 bytes.</summary>
+    public bool ContentEquals(SimItemContainer other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        if (other.Capacity != Capacity || other._itemCount != _itemCount || other._totalMassKg != _totalMassKg) return false;
+        for (int i = 0; i < Capacity; i++)
+        {
+            if (_slotOccupied[i] != other._slotOccupied[i]) return false;
+            if (_slotOccupied[i] && !_slots[i].Equals(other._slots[i])) return false;
+        }
+        return true;
+    }
+
     /// <summary>
     /// Makes this container an exact copy of <paramref name="source"/> (slots, count, mass, name, weight limit).
     /// Both must have the same capacity. Allocates 0 bytes.

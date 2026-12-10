@@ -63,6 +63,11 @@ public partial class MainWorld
             {
                 if (_dfBrewingVats[i].IsCompleted)
                 {
+                    if (!_heroInventoryCommands.HasRoomFor(_dfBrewingVats[i].OutputDrinkUnits))
+                    {
+                        ShowHeroInventoryBusy(); // the vat keeps its drinks
+                        break;
+                    }
                     var arch = DfBrewingEngine.MapBeverageToArchetype(_dfBrewingVats[i].BeverageType);
                     for (int u = 0; u < _dfBrewingVats[i].OutputDrinkUnits; u++)
                     {

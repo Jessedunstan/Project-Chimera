@@ -43,6 +43,7 @@ public partial class MainWorld
 
                 if (_isPaused)
                 {
+                    ServiceHeroInventoryOnWorker(); // backpack actions need no simulation time; nothing else steps while paused
                     continue;
                 }
 

@@ -72,9 +72,9 @@ public class HeroInventoryCommandQueueTests
         backpack.TryInsertItem(ref wheat, out int wheatSlot);
         backpack.TryInsertItem(ref shard, out int shardSlot);
         var queue = new HeroInventoryCommandQueue();
-        queue.EnqueueTransfer(1, backpack, wheatSlot, crate);
-        queue.EnqueueTransfer(2, backpack, shardSlot, crate); // the crate has 1 slot
-        queue.EnqueueTransfer(3, backpack, wheatSlot, crate); // the slot is empty now
+        queue.EnqueueTransfer(1, backpack, wheatSlot, crate, wheat.InstanceId);
+        queue.EnqueueTransfer(2, backpack, shardSlot, crate, shard.InstanceId); // the crate has 1 slot
+        queue.EnqueueTransfer(3, backpack, wheatSlot, crate, wheat.InstanceId); // the slot is empty now
         queue.Service(backpack);
 
         queue.TryDequeueResult(out var moved);
@@ -86,6 +86,62 @@ public class HeroInventoryCommandQueueTests
         Assert.Equal(HeroInventoryRefusal.NotFound, empty.Reason);
         Assert.Equal(1, crate.ItemCount);
         Assert.Equal(1, backpack.ItemCount);
+    }
+
+    [Fact]
+    public void Transfer_IsRefused_WhenAnotherItemFilledTheClickedSlot()
+    {
+        // Review A1: the player clicks the torch in slot 0; before the worker serves the click, the torch leaves and a
+        // mined drop fills slot 0. The transfer must not move the drop, which the player never clicked.
+        var backpack = NewBackpack();
+        var crate = new SimItemContainer(102, new FixedString64("Crate"), capacity: 18, maxWeightKg: 100f, voxelX: 5, voxelY: 5, voxelZ: 5);
+        var torch = Item(SimItemArchetypeId.MinersSafetyTorch, 1f);
+        backpack.TryInsertItem(ref torch, out int slot);
+        var queue = new HeroInventoryCommandQueue();
+        queue.EnqueueTransfer(1, backpack, slot, crate, torch.InstanceId);
+        queue.EnqueueTransfer(2, backpack, slot, crate, torch.InstanceId); // the double click
+        queue.Service(backpack);
+        var drop = Item(SimItemArchetypeId.MalachorVShard, 2f);
+        backpack.TryInsertItem(ref drop, out int dropSlot);
+        Assert.Equal(slot, dropSlot);
+        queue.EnqueueTransfer(3, backpack, slot, crate, torch.InstanceId); // a third click, sent before the redraw
+        queue.Service(backpack);
+
+        queue.TryDequeueResult(out var first);
+        queue.TryDequeueResult(out var second);
+        queue.TryDequeueResult(out var third);
+        Assert.True(first.Done);
+        Assert.Equal(HeroInventoryRefusal.NotFound, second.Reason);
+        Assert.Equal(HeroInventoryRefusal.NotFound, third.Reason);
+        Assert.Equal(SimItemArchetypeId.MalachorVShard, backpack.GetSlot(slot).Archetype);
+        Assert.Equal(1, crate.ItemCount);
+    }
+
+    [Fact]
+    public void HasRoomFor_CountsTheWaitingCommands()
+    {
+        var queue = new HeroInventoryCommandQueue();
+        for (int i = 0; i < HeroInventoryCommandQueue.Capacity - 3; i++) queue.EnqueueTakeFirstOf(i, SimItemArchetypeId.CaveWheatSheaf);
+        Assert.True(queue.HasRoomFor(3));
+        Assert.False(queue.HasRoomFor(4));
+    }
+
+    [Fact]
+    public void PublishedCopy_ChangesVersion_OnlyWhenTheContentChanges()
+    {
+        var backpack = NewBackpack();
+        var published = new PublishedContainerCopy(backpack);
+        var view = published.CreateView();
+        int seen = 0;
+        published.Publish(backpack);
+        Assert.False(published.CopyToIfChanged(view, ref seen));
+        var wheat = Item(SimItemArchetypeId.CaveWheatSheaf, 0.35f);
+        backpack.TryInsertItem(ref wheat, out _);
+        published.Publish(backpack);
+        Assert.True(published.CopyToIfChanged(view, ref seen));
+        Assert.Equal(1, view.ItemCount);
+        published.Publish(backpack);
+        Assert.False(published.CopyToIfChanged(view, ref seen));
     }
 
     [Fact]
@@ -110,8 +166,8 @@ public class HeroInventoryCommandQueueTests
         {
             queue.EnqueueInsert(1, wheat);
             queue.Service(backpack);
-            queue.EnqueueTransfer(2, backpack, 0, crate);
-            queue.EnqueueTransfer(3, crate, 0, backpack);
+            queue.EnqueueTransfer(2, backpack, 0, crate, wheat.InstanceId);
+            queue.EnqueueTransfer(3, crate, 0, backpack, wheat.InstanceId);
             queue.EnqueueTakeFirstOf(4, SimItemArchetypeId.CaveWheatSheaf);
             queue.Service(backpack);
             published.Publish(backpack);

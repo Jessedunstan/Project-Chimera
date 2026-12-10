@@ -333,14 +333,14 @@ public partial class ContainerStorageMenu : Control
     {
         if (_activeContainer == null || _heroBackpack == null || _containerView == null || _commands == null) return;
         if (!_containerView.IsSlotOccupied(slotIndex)) return;
-        _commands.EnqueueTransfer(TagCrateToBackpack, _activeContainer, slotIndex, _heroBackpack);
+        _commands.EnqueueTransfer(TagCrateToBackpack, _activeContainer, slotIndex, _heroBackpack, _containerView.GetSlot(slotIndex).InstanceId);
     }
 
     private void OnHeroSlotClicked(int slotIndex)
     {
         if (_activeContainer == null || _heroBackpack == null || _backpackView == null || _commands == null) return;
         if (!_backpackView.IsSlotOccupied(slotIndex)) return;
-        _commands.EnqueueTransfer(TagBackpackToCrate, _heroBackpack, slotIndex, _activeContainer);
+        _commands.EnqueueTransfer(TagBackpackToCrate, _heroBackpack, slotIndex, _activeContainer, _backpackView.GetSlot(slotIndex).InstanceId);
     }
 
     private void StowAll()
@@ -349,7 +349,7 @@ public partial class ContainerStorageMenu : Control
         int sent = 0;
         for (int i = 0; i < _backpackView.Capacity; i++)
         {
-            if (_backpackView.IsSlotOccupied(i) && _commands.EnqueueTransfer(TagBackpackToCrate, _heroBackpack, i, _activeContainer)) sent++;
+            if (_backpackView.IsSlotOccupied(i) && _commands.EnqueueTransfer(TagBackpackToCrate, _heroBackpack, i, _activeContainer, _backpackView.GetSlot(i).InstanceId)) sent++;
         }
         if (sent == 0) _feedbackLabel.Text = "Nothing to stow.";
     }
@@ -360,7 +360,7 @@ public partial class ContainerStorageMenu : Control
         int sent = 0;
         for (int i = 0; i < _containerView.Capacity; i++)
         {
-            if (_containerView.IsSlotOccupied(i) && _commands.EnqueueTransfer(TagCrateToBackpack, _activeContainer, i, _heroBackpack)) sent++;
+            if (_containerView.IsSlotOccupied(i) && _commands.EnqueueTransfer(TagCrateToBackpack, _activeContainer, i, _heroBackpack, _containerView.GetSlot(i).InstanceId)) sent++;
         }
         if (sent == 0) _feedbackLabel.Text = "Nothing to retrieve.";
     }
@@ -377,6 +377,10 @@ public partial class ContainerStorageMenu : Control
         {
             _feedbackLabel.Text = toBackpack ? "Transferred item to Backpack." : "Stowed item in Storage Crate.";
             OnItemTransferred?.Invoke();
+        }
+        else if (result.Reason == HeroInventoryRefusal.NotFound)
+        {
+            _feedbackLabel.Text = "That item was already moved.";
         }
         else
         {
