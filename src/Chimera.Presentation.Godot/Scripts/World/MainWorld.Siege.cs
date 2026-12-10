@@ -112,7 +112,7 @@ public partial class MainWorld
 
             if (DfBridgeEngine.StepBridgeWorld(ref _shelterDrawbridge, _voxelWorld, effectiveSignal, 0.5f, _forgottenBeasts.AsSpan(0, _activeBeastCount), _creatureAgents))
             {
-                _needsRemesh = true;
+                RequestRemesh(RemeshWriter.Drawbridge);
             }
 
             DfSiegeBallisticsEngine.Windup(ref _catapultEngine);
@@ -120,7 +120,7 @@ public partial class MainWorld
             DfSiegeBallisticsEngine.StepWorld(_siegeProjectiles, _voxelWorld, _forgottenBeasts.AsSpan(0, _activeBeastCount), out int impacts, out int beastHits);
             if (impacts > 0)
             {
-                _needsRemesh = true;
+                RequestRemesh(RemeshWriter.SiegeImpact);
                 _lastMiningFeedback = $"SIEGE IMPACT! {impacts} terrain crater(s), {beastHits} beast hit(s)!";
             }
         }

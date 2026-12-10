@@ -23,7 +23,7 @@ public partial class MainWorld
     private const double TeleportWatchLogIntervalSeconds = 5.0; // progress log cadence
 
     private const int TeleportProofStableFrames = 240;     // frames with a constant chunk count before the first teleport
-    private const double TeleportProofStartTimeoutSeconds = 180.0; // start the first teleport after this time also when the streamer is not quiet
+    private const double TeleportProofStartTimeoutSeconds = 180.0; // the proof fails when the streamer is not quiet after this time
     private static readonly double[] TeleportProofShotSeconds = { 10.0, 30.0 }; // picture times after each teleport
     private const float TeleportProofViewHeightM = 24.0f;  // camera height above the Hero for the pictures
     private const float TeleportProofViewDistanceM = 78.0f; // look-at distance: the middle of the 60 m to 96 m ring
@@ -202,9 +202,11 @@ public partial class MainWorld
                 }
                 if (waited > TeleportProofStartTimeoutSeconds)
                 {
-                    GD.Print($"[MainWorld] Teleport streaming proof: the streamer is not quiet after {waited:F0} s. Start anyway.");
-                    StartTeleportProofLeg(0);
-                    break;
+                    // The streamer and the remesh flag must come to rest when nothing moves: if they do not, a system remeshes without a voxel change.
+                    GD.PushError($"[MainWorld] Teleport streaming proof FAILED: the streamer is not quiet after {waited:F0} s. Run with --log-remesh-writers to find the writer.");
+                    GetTree().Quit(1);
+                    _teleportProofStep = done;
+                    return;
                 }
                 if (_pendingChunkLoadCount > 0 || _needsRemesh || _loadedChunkCount != _teleportProofLastLoadedChunks)
                 {

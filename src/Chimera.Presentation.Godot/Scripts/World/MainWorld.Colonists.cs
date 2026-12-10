@@ -381,7 +381,7 @@ public partial class MainWorld
 
         if (worldModified)
         {
-            _needsRemesh = true;
+            RequestRemesh(RemeshWriter.Colonist);
             if (priorJob is PawnJobKind.MineVoxel or PawnJobKind.FellFlora)
             {
                 if (priorJob == PawnJobKind.FellFlora) _treesFelledCount++;

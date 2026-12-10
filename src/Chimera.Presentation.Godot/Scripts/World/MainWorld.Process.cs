@@ -17,6 +17,7 @@ public partial class MainWorld
         UpdateSporeLight();
         ProcessChunkMeshHandoff();
         UpdateTeleportStreamingWatch();
+        UpdateRemeshWriterLog();
         UpdatePawnRendersAndSpeechBubbles();
         ProcessHeroInputIntent();
         ProcessMinecartRiding(delta);

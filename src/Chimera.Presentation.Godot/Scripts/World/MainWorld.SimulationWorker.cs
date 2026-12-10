@@ -70,7 +70,7 @@ public partial class MainWorld
 
                     var previousCenter = _streamer.CurrentCenter;
                     _streamer.UpdateCenter(_streamingCenterChunkX, _streamingCenterChunkY, _streamingCenterChunkZ, minChunkY: minBandY, maxChunkY: maxBandY);
-                    if (_voxelWorld.DeferredDirtyCount > 0 && !_streamer.CurrentCenter.Equals(previousCenter)) _needsRemesh = true; // a moved center can free deferred chunks
+                    if (_voxelWorld.DeferredDirtyCount > 0 && !_streamer.CurrentCenter.Equals(previousCenter)) RequestRemesh(RemeshWriter.StreamingCenterMove); // a moved center can free deferred chunks
 
                     int unloadsThisTick = 0;
                     int maxUnloads = _streamingSettings.ChunkUnloadsPerTick;
@@ -112,7 +112,7 @@ public partial class MainWorld
                             ProceduralTreeGrowthEngine.TryGenerateBiomeVegetationAt(_voxelWorld, _config.Seed, columnX, surfY, columnZ, biome);
                         }
 
-                        _needsRemesh = true;
+                        RequestRemesh(RemeshWriter.ChunkStreaming);
                         loadsThisTick++;
                     }
 
@@ -424,7 +424,7 @@ public partial class MainWorld
                         if (newGrowth != curGrowth)
                         {
                             _voxelWorld.SetVoxel(hx, hy, hz, underfoot.WithFloraTurfGrowth(newGrowth));
-                            _needsRemesh = true;
+                            RequestRemesh(RemeshWriter.HeroTurfTrampling);
                         }
                     }
                 }
@@ -449,7 +449,7 @@ public partial class MainWorld
                             _voxelWorld.MarkChunkDirty(_newlyDiscoveredChunksScratch[c]);
                         }
                         _newlyDiscoveredChunksScratch.Clear();
-                        _needsRemesh = true;
+                        RequestRemesh(RemeshWriter.FogOfWarDiscovery);
                     }
                 }
 
@@ -464,13 +464,13 @@ public partial class MainWorld
                         int pumped = _mechanicalPresenter.PowerGrid.StepScrewPumps(_hydrologyEngine);
                         if (pumped > 0)
                         {
-                            _needsRemesh = true;
+                            RequestRemesh(RemeshWriter.ScrewPumps);
                         }
                     }
 
                     if (SubterraneanHydrologyCoupler.SynchronizeToVoxelWorld(_hydrologyEngine, _voxelWorld, _hydrologyOffsetX, _hydrologyOffsetY, _hydrologyOffsetZ) > 0)
                     {
-                        _needsRemesh = true;
+                        RequestRemesh(RemeshWriter.HydrologySync);
                     }
                 }
 
@@ -502,7 +502,7 @@ public partial class MainWorld
                         int mudSynced = _hydrologyEngine.SynchronizeMudSiltToVoxelWorld(_voxelWorld, _hydrologyOffsetX, _hydrologyOffsetY, _hydrologyOffsetZ);
                         if (mudSynced > 0)
                         {
-                            _needsRemesh = true;
+                            RequestRemesh(RemeshWriter.MudSiltSync);
                         }
                     }
                 }
@@ -534,7 +534,7 @@ public partial class MainWorld
                 _detonateEngine.StepMicroTick(microTick, _voxelWorld, ComputeAmbientWeatherMoisture01(moistureSamplePos));
                 if (_detonateEngine.WorldVoxelsMutatedCount != prevDetonateWorldMut)
                 {
-                    _needsRemesh = true;
+                    RequestRemesh(RemeshWriter.Detonate);
                 }
 
                 // If user mined, placed voxels, or uncovered new subterranean chunks via Fog of War, remesh dirty chunks
@@ -544,6 +544,7 @@ public partial class MainWorld
                     _needsRemesh = false;
                     dirtyMeshes = new List<ChunkMeshData>();
                     int count = _voxelWorld.RemeshDirty(_mesher, dirtyMeshes, _fogOfWar, _streamer);
+                    CountRemeshedChunks(count);
                     if (count > 0)
                     {
                         foreach (var m in dirtyMeshes)

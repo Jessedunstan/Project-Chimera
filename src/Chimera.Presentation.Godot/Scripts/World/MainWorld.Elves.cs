@@ -126,7 +126,7 @@ public partial class MainWorld
         if (_elvenRemeshPending && microTick % ConstructionRemeshIntervalTicks == 0)
         {
             _elvenRemeshPending = false;
-            _needsRemesh = true;
+            RequestRemesh(RemeshWriter.Elves);
         }
 
         // Harm to the trees becomes friction with the Elven nation (the same value that trade and war read).
