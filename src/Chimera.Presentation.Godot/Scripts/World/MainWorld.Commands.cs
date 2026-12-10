@@ -48,6 +48,7 @@ public partial class MainWorld
         string verb = parts[0].ToLowerInvariant();
 
         if (!cmd.StartsWith('/') && TryHandleVoiceDirective(cmd)) return;
+        if (TryHandleEcologyCommand(verb, parts)) return;
         if (TryHandleDialogueCommand(verb, parts)) return;
         if (TryHandleTeleportCommand(verb, parts)) return;
         if (TryHandleWorldCommand(verb, parts)) return;

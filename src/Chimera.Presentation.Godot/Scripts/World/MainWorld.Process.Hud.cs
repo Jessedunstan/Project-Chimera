@@ -112,6 +112,7 @@ public partial class MainWorld
                     _activeVisionCircles.AsSpan(0, _activeVisionCircleCount),
                     demotePreviousActive: true);
 
+                _activeVisionCircleCount = AppendVisibleLizardBlips(_activeVisionCircles, _activeVisionCircleCount);
                 _miniMapHud.UpdateUnitVisionCircles(_activeVisionCircles.AsSpan(0, _activeVisionCircleCount));
             }
 

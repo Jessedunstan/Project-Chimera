@@ -304,5 +304,15 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.CombatMaxGlancingAngle, SliderCategory.Biology, "CombatMaxGlancingAngle", "deg", 0.0f, 80.0f, 60.0f));
         Register(new SliderDefinition(SliderId.CombatExertionCardiacFactor, SliderCategory.Biology, "CombatExertionCardiacFactor", "x resting output", 1.0f, 4.0f, 3.0f));
         Register(new SliderDefinition(SliderId.CombatExertionSeconds, SliderCategory.Biology, "CombatExertionSeconds", "s", 1.0f, 120.0f, 10.0f));
+        // --- Cavern Ecology: Lizard Camouflage Concealment & Hazard Den Trips (790 - 798) ---
+        Register(new SliderDefinition(SliderId.EcologyCamouflageConcealThreshold, SliderCategory.Ecology, "EcologyCamouflageConcealThreshold", "stealth [0..1]", 0.05f, 1.0f, 0.6f));
+        Register(new SliderDefinition(SliderId.EcologyCamouflageStillSpeed, SliderCategory.Ecology, "EcologyCamouflageStillSpeed", "m/s", 0.0f, 2.0f, 0.1f));
+        Register(new SliderDefinition(SliderId.EcologyDenMoveSpeed, SliderCategory.Ecology, "EcologyDenMoveSpeed", "m/s", 0.5f, 10.0f, 3.0f));
+        Register(new SliderDefinition(SliderId.EcologyDenArrivalRadius, SliderCategory.Ecology, "EcologyDenArrivalRadius", "m", 0.5f, 6.0f, 1.5f));
+        Register(new SliderDefinition(SliderId.EcologyDenMinimumUrgency, SliderCategory.Ecology, "EcologyDenMinimumUrgency", "urgency [0..1]", 0.06f, 1.0f, 0.3f));
+        Register(new SliderDefinition(SliderId.EcologyDenRepathTicks, SliderCategory.Ecology, "EcologyDenRepathTicks", "ticks", 10.0f, 600.0f, 30.0f));
+        Register(new SliderDefinition(SliderId.EcologyDenSearchRadius, SliderCategory.Ecology, "EcologyDenSearchRadius", "blocks", 2.0f, 48.0f, 20.0f));
+        Register(new SliderDefinition(SliderId.EcologyDenMaxRoofHeight, SliderCategory.Ecology, "EcologyDenMaxRoofHeight", "blocks", 3.0f, 16.0f, 6.0f));
+        Register(new SliderDefinition(SliderId.EcologyDenMinEnclosedSides, SliderCategory.Ecology, "EcologyDenMinEnclosedSides", "sides", 0.0f, 4.0f, 2.0f));
     }
 }

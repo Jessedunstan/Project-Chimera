@@ -460,6 +460,14 @@ public partial class MainWorld
                 if (_hudLabel != null) _hudLabel.Visible = false;
                 break;
             }
+            if (arg == "--capture-cavern-ecology-proof")
+            {
+                _autoCaptureCavernEcologyProof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                break;
+            }
             if (arg == "--capture-combat-proof")
             {
                 _autoCaptureCombatProof = true;

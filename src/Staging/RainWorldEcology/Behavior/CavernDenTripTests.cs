@@ -1,0 +1,185 @@
+using System;
+using System.Numerics;
+using Chimera.Core.Ecology.Cycle;
+using Chimera.Core.Ecology.Realization;
+using Chimera.Core.Macro.Materials;
+using Chimera.Core.MathEngine;
+using Chimera.Core.Physics;
+using Chimera.Core.Voxels;
+using Xunit;
+
+namespace Chimera.Staging.RainWorldEcology.Behavior;
+
+public sealed class CavernDenTripTests
+{
+    private const int CycleSeconds = 400; // the shortest cycle that EnvironmentalHazardCycle accepts
+
+    private static readonly CavernDenSettings Settings = CavernDenSettings.FromBank(new ContinuousParameterBank());
+
+    private static EnvironmentalHazardCycle CycleAtPhase(RainHazardPhase phase)
+    {
+        var cycle = new EnvironmentalHazardCycle(CycleSeconds);
+        ulong tick = 0;
+        while (cycle.CurrentPhase != phase && tick < 2000)
+        {
+            cycle.StepSimulationTick(++tick);
+        }
+        Assert.Equal(phase, cycle.CurrentPhase);
+        return cycle;
+    }
+
+    [Fact]
+    public void DenDecision_FollowsTheHazardCycle_ToDenAtDenAndHomeAgain()
+    {
+        var home = new Vector3(0.5f, 1.0f, 0.5f);
+        var den = new Vector3(12.5f, 1.0f, 0.5f);
+        var trip = new CavernDenTrip(home, den);
+
+        var clear = new EnvironmentalHazardCycle(CycleSeconds);
+        Assert.False(trip.Step(1, clear, home, in Settings));
+        Assert.Equal(DenTripPhase.Roaming, trip.Phase);
+
+        var tremor = CycleAtPhase(RainHazardPhase.PrecycleTremor);
+        Assert.True(trip.Step(2, tremor, home, in Settings));
+        Assert.Equal(DenTripPhase.ToDen, trip.Phase);
+        Assert.Equal(RealizedBehaviorState.ShelterSeeking, trip.Behavior);
+        Assert.True(trip.DesiredVelocity.X > 0.0f, "The creature must move toward the den (+X).");
+        Assert.True(trip.LastHazardUrgency >= Settings.MinimumUrgency);
+
+        Assert.True(trip.Step(3, tremor, den, in Settings));
+        Assert.Equal(DenTripPhase.AtDen, trip.Phase);
+        Assert.Equal(RealizedBehaviorState.InShelter, trip.Behavior);
+
+        var downpour = CycleAtPhase(RainHazardPhase.LethalDownpour);
+        Assert.True(trip.Step(4, downpour, den, in Settings));
+        Assert.Equal(DenTripPhase.AtDen, trip.Phase);
+
+        downpour.ResetCycle(CycleSeconds);
+        Assert.True(trip.Step(5, downpour, den, in Settings));
+        Assert.Equal(DenTripPhase.ReturningHome, trip.Phase);
+        Assert.True(trip.DesiredVelocity.X < 0.0f, "The creature must walk back toward home (-X).");
+
+        Assert.False(trip.Step(6, downpour, home, in Settings));
+        Assert.Equal(DenTripPhase.Roaming, trip.Phase);
+    }
+
+    [Fact]
+    public void DenTrip_WithNoDen_DoesNotControlTheCreature_UntilADenIsAssigned()
+    {
+        var home = new Vector3(0.5f, 1.0f, 0.5f);
+        var trip = new CavernDenTrip(home);
+        var tremor = CycleAtPhase(RainHazardPhase.PrecycleTremor);
+
+        Assert.False(trip.HasDen);
+        Assert.False(trip.Step(1, tremor, home, in Settings));
+        Assert.Equal(DenTripPhase.Roaming, trip.Phase);
+
+        trip.AssignDen(new Vector3(-6.5f, 1.0f, 0.5f));
+        Assert.True(trip.Step(2, tremor, home, in Settings));
+        Assert.Equal(DenTripPhase.ToDen, trip.Phase);
+        Assert.True(trip.DesiredVelocity.X < 0.0f, "The creature must move toward the assigned den (-X).");
+    }
+
+    [Fact]
+    public void DenTrip_MovesABodyOverRealVoxels_ToTheDenAndStaysThere()
+    {
+        var world = new VoxelWorld();
+        for (int x = -2; x <= 24; x++)
+        {
+            for (int z = -2; z <= 3; z++)
+            {
+                world.SetVoxel(x, 0, z, new Voxel(MaterialId.RockGranite));
+            }
+        }
+        // One step of one block on the way: the collider steps up by itself
+        for (int x = 10; x <= 24; x++)
+        {
+            for (int z = -2; z <= 3; z++)
+            {
+                world.SetVoxel(x, 1, z, new Voxel(MaterialId.RockGranite));
+            }
+        }
+
+        var body = new KinematicBodyState { Position = new Vector3(1.5f, 1.0f, 0.5f), HalfExtents = new Vector3(0.35f, 0.30f, 0.35f) };
+        var den = new Vector3(18.5f, 2.0f, 0.5f);
+        var trip = new CavernDenTrip(body.Position, den);
+        var cycle = CycleAtPhase(RainHazardPhase.WaterAccumulation);
+
+        for (ulong t = 1; t <= 600 && trip.Phase != DenTripPhase.AtDen; t++)
+        {
+            Assert.True(trip.Step(t, cycle, body.Position, in Settings, world));
+            var input = trip.ToKinematicInput();
+            AabbVoxelCollider.Step(world, ref body, in input);
+        }
+
+        Assert.Equal(DenTripPhase.AtDen, trip.Phase);
+        Assert.InRange(MathF.Abs(body.Position.X - den.X), 0.0f, Settings.ArrivalRadiusM);
+
+        Vector3 atDen = body.Position;
+        for (ulong t = 601; t <= 720; t++)
+        {
+            trip.Step(t, cycle, body.Position, in Settings, world);
+            var input = trip.ToKinematicInput();
+            AabbVoxelCollider.Step(world, ref body, in input);
+        }
+        Assert.Equal(DenTripPhase.AtDen, trip.Phase);
+        Assert.True(Vector3.Distance(atDen, body.Position) < Settings.ArrivalRadiusM, "The creature must stay at the den while the hazard is dangerous.");
+    }
+
+    [Fact]
+    public void DenTrip_SwimsUpOntoTheBank_WhenThePathLeavesWater()
+    {
+        // A pool of water, one block deep, then a bank one block higher than the water. A floating body is not
+        // grounded, so the collider cannot step it up: the trip must climb (swim up) to the higher path step.
+        var world = new VoxelWorld();
+        for (int x = -2; x <= 20; x++)
+        {
+            for (int z = -2; z <= 3; z++)
+            {
+                world.SetVoxel(x, 0, z, new Voxel(MaterialId.RockGranite));
+                world.SetVoxel(x, 1, z, new Voxel(x < 8 ? MaterialId.LiquidWater : MaterialId.RockGranite));
+                if (x >= 8) world.SetVoxel(x, 2, z, new Voxel(MaterialId.RockGranite));
+            }
+        }
+
+        var body = new KinematicBodyState { Position = new Vector3(1.5f, 1.6f, 0.5f), HalfExtents = new Vector3(0.35f, 0.30f, 0.35f) };
+        var den = new Vector3(14.5f, 3.0f, 0.5f);
+        var trip = new CavernDenTrip(body.Position, den);
+        var pathfinder = new Chimera.Core.Navigation.VoxelPathfinder();
+        var cycle = CycleAtPhase(RainHazardPhase.WaterAccumulation);
+
+        for (ulong t = 1; t <= 900 && trip.Phase != DenTripPhase.AtDen; t++)
+        {
+            trip.Step(t, cycle, body.Position, in Settings, world, pathfinder);
+            var input = trip.ToKinematicInput();
+            AabbVoxelCollider.Step(world, ref body, in input);
+        }
+
+        Assert.Equal(DenTripPhase.AtDen, trip.Phase);
+        Assert.True(body.Position.Y >= 2.9f, $"The creature must stand on the bank, but its feet are at {body.Position.Y:F2}.");
+    }
+
+    [Fact]
+    public void DenTrip_Step_DoesNotAllocate()
+    {
+        var trip = new CavernDenTrip(new Vector3(0.5f, 1.0f, 0.5f), new Vector3(30.5f, 1.0f, 0.5f));
+        var cycle = CycleAtPhase(RainHazardPhase.PrecycleTremor);
+        var position = new Vector3(0.5f, 1.0f, 0.5f);
+
+        for (ulong t = 1; t <= 120; t++)
+        {
+            trip.Step(t, cycle, position, in Settings);
+            position += trip.DesiredVelocity * (1.0f / 60.0f);
+        }
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (ulong t = 121; t <= 1320; t++)
+        {
+            trip.Step(t, cycle, position, in Settings);
+            position += trip.DesiredVelocity * (1.0f / 60.0f);
+        }
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(0L, allocated);
+    }
+}

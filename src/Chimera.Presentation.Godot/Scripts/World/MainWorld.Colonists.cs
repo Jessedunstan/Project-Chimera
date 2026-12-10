@@ -133,7 +133,7 @@ public partial class MainWorld
             1.0f / 60.0f);
 
         // Step Rain World Cavern Lizard Dynamic Ecology, Chromatic Camouflage & Cyan Jet Impulse (60Hz AabbVoxelCollider)
-        if (_creatureAgents.Length > 1 && _creatureAgents[1].IsAlive)
+        if (!StepLizardDenTrip(LizardDenTripRed, ref _redLizardBody, 0, microTick, bodyDryMassKg: 38.0f) && _creatureAgents.Length > 1 && _creatureAgents[1].IsAlive)
         {
             SVector3 preyPos = _creatureAgents[1].Position;
             CavernLizardEcologyEngine.StepLizardMicroTick(ref _redApexLizard, in preyPos, hasValidPreyTarget: true, isNearVerticalWall: false, 1.0f / 60.0f);
@@ -159,15 +159,21 @@ public partial class MainWorld
 
         if (_creatureAgents.Length > 8 && _creatureAgents[8].IsAlive)
         {
-            var whiteInput = new KinematicInput(System.Numerics.Vector2.Zero, jump: false, moveSpeed: 0.0f, gravity: KinematicInput.DefaultGravity);
-            AabbVoxelCollider.Step(_voxelWorld, ref _whiteLizardBody, in whiteInput, _stratigraphy, bodyDryMassKg: 22.0f);
+            if (!StepLizardDenTrip(LizardDenTripWhite, ref _whiteLizardBody, 8, microTick, bodyDryMassKg: 22.0f))
+            {
+                var whiteInput = new KinematicInput(System.Numerics.Vector2.Zero, jump: false, moveSpeed: 0.0f, gravity: KinematicInput.DefaultGravity);
+                AabbVoxelCollider.Step(_voxelWorld, ref _whiteLizardBody, in whiteInput, _stratigraphy, bodyDryMassKg: 22.0f);
+            }
             _creatureAgents[8].Position = _whiteLizardBody.Position;
-            _whiteLizardCamo.StepCamouflage(microTick, _whiteLizardBody.Position, _whiteLizardBody.Velocity, _voxelWorld);
+            // Only a walk breaks the camouflage: the vertical speed of the grounded body (gravity each tick) is not a movement.
+            var whiteWalkVelocity = new SVector3(_whiteLizardBody.Velocity.X, 0.0f, _whiteLizardBody.Velocity.Z);
+            _whiteLizardCamo.StepCamouflage(microTick, _whiteLizardBody.Position, whiteWalkVelocity, _voxelWorld);
             _creatureAgents[8].BaseColorRgb = _whiteLizardCamo.CurrentSkinTintRgb;
             _creatureAgents[8].CamouflageStealth01 = _whiteLizardCamo.CamouflageStealthFactor;
+            UpdateWhiteLizardConcealment();
         }
 
-        if (_creatureAgents.Length > 9 && _creatureAgents[9].IsAlive)
+        if (_creatureAgents.Length > 9 && _creatureAgents[9].IsAlive && !StepLizardDenTrip(LizardDenTripCyan, ref _cyanLizardBody, 9, microTick, bodyDryMassKg: 20.0f))
         {
             bool leapRequested = _cyanJetLeapRequested;
             if (leapRequested)
