@@ -525,4 +525,6 @@ public enum SliderId : ushort
     CrabDeckWidth = 867,
     CrabDeckLength = 868,
     CrabSpawnAtStart = 869,
+
+    BuilderQuarryGiveUpFactor = 876,
 }

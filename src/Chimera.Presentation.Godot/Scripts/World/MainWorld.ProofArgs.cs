@@ -551,6 +551,16 @@ public partial class MainWorld
                 GD.Print("[MainWorld] Automated giant crab proof capture active!");
                 break;
             }
+            if (arg == "--capture-scaffold-proof")
+            {
+                _autoCaptureScaffoldProof = true;
+                GameManager.IsCreativeMode = false; // the builder crew works only in Survival
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                GD.Print("[MainWorld] Automated builder scaffold and quarry proof capture active!");
+                break;
+            }
         }
 
         // Process direct test scenario and spawn routing arguments

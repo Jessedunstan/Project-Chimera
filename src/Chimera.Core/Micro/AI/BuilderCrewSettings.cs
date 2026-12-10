@@ -21,8 +21,12 @@ public readonly struct BuilderCrewSettings
     /// <summary>Work cycles before the crew looks again for a source that it did not find.</summary>
     public int NoSourceRetryWorkCycles { get; }
 
-    public BuilderCrewSettings(int reachAboveFeetVoxels, bool scaffoldsEnabled, bool quarryEnabled, int quarrySearchRadiusVoxels, int noSourceRetryWorkCycles)
+    /// <summary>A quarrier gives up a voxel after this multiple of the strikes that the material needs (Hero pick).</summary>
+    public float QuarryGiveUpFactor { get; }
+
+    public BuilderCrewSettings(int reachAboveFeetVoxels, bool scaffoldsEnabled, bool quarryEnabled, int quarrySearchRadiusVoxels, int noSourceRetryWorkCycles, float quarryGiveUpFactor = 4.0f)
     {
+        QuarryGiveUpFactor = MathF.Max(1.0f, quarryGiveUpFactor);
         ReachAboveFeetVoxels = Math.Max(0, reachAboveFeetVoxels);
         ScaffoldsEnabled = scaffoldsEnabled;
         QuarryEnabled = quarryEnabled;
@@ -40,9 +44,10 @@ public readonly struct BuilderCrewSettings
             bank.GetSliderValue(SliderId.BuilderScaffoldsEnabled) >= 0.5f, // 0/1 switch
             bank.GetSliderValue(SliderId.BuilderQuarryEnabled) >= 0.5f, // 0/1 switch
             (int)MathF.Round(bank.GetSliderValue(SliderId.BuilderQuarrySearchRadius)),
-            (int)MathF.Round(bank.GetSliderValue(SliderId.BuilderNoSourceRetryCycles)));
+            (int)MathF.Round(bank.GetSliderValue(SliderId.BuilderNoSourceRetryCycles)),
+            bank.GetSliderValue(SliderId.BuilderQuarryGiveUpFactor));
     }
 
     public BuilderCrewSettings WithScaffolds(bool enabled) =>
-        new(ReachAboveFeetVoxels, enabled, QuarryEnabled, QuarrySearchRadiusVoxels, NoSourceRetryWorkCycles);
+        new(ReachAboveFeetVoxels, enabled, QuarryEnabled, QuarrySearchRadiusVoxels, NoSourceRetryWorkCycles, QuarryGiveUpFactor);
 }

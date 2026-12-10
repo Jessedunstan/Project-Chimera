@@ -137,6 +137,7 @@ The result: two agents that work on two features edit different files. They shar
 | File | Content |
 |---|---|
 | `MainWorld.CombatProof.cs` | Proof capture `--capture-combat-proof` |
+| `MainWorld.ScaffoldProof.cs` | Proof capture `--capture-scaffold-proof`: builders build higher than their reach with a scaffold, and quarry a short material |
 | `MainWorld.ElvesProof.cs` | Proof capture `--capture-elven-canopy-proof` |
 | `MainWorld.CompanionsProof.cs` | Proof capture `--capture-companions-proof` |
 | `MainWorld.FaithProof.cs` | Proof capture `--capture-faith-proof` |

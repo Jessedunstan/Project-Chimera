@@ -277,7 +277,9 @@ public partial class MainWorld
                 {
                     _constructionRemeshPending = true;
                 }
+                ApplyQuarryStrikeConsequences();
                 PublishBuilderCrewState(microTick);
+                StepScaffoldProofOnWorker();
             }
             return;
         }
@@ -292,7 +294,9 @@ public partial class MainWorld
         else if (_builderCrewReady)
         {
             changed = _builderCrew!.StepMicroTick(microTick, _voxelWorld, _constructionLedger, _constructionStockpile, _constructionModifiedScratch);
+            ApplyQuarryStrikeConsequences();
             PublishBuilderCrewState(microTick);
+            StepScaffoldProofOnWorker();
         }
         else
         {
@@ -382,6 +386,35 @@ public partial class MainWorld
         return (sx, _stratigraphy.GetSurfaceElevation(sx, sz), sz);
     }
 
+    private readonly StrikeRemovalEvent[] _quarryStrikeScratch = new StrikeRemovalEvent[BlueprintBuilderCrew.MaxStrikeRemovals];
+    private readonly Chimera.Core.Macro.Geology.DfCaveInEvent[] _quarryCaveInScratch = new Chimera.Core.Macro.Geology.DfCaveInEvent[32]; // same capacity as the worker loop
+
+    /// <summary>
+    /// Simulation worker: a voxel that a quarrier struck out has the same consequences as a Hero strike (the calls of the
+    /// mine edit in the worker loop): hydrology breach, cave-in scan, talus avalanche, debris, sound, cracks, ceiling check.
+    /// </summary>
+    private void ApplyQuarryStrikeConsequences()
+    {
+        int count = _builderCrew!.DrainStrikeRemovals(_quarryStrikeScratch);
+        for (int i = 0; i < count; i++)
+        {
+            var e = _quarryStrikeScratch[i];
+            _needsRemesh = true;
+            _microBrickPool.RemoveBrick(e.X, e.Y, e.Z);
+            _detonateEngine.EmitTerrainMicroDebris(new SVector3(e.X + 0.5f, e.Y + 0.5f, e.Z + 0.5f), new SVector3(0f, 1.8f, 0f), e.Material, 16);
+            bool breachedHydrology = _hydrologyEngine != null && SubterraneanHydrologyCoupler.NotifyVoxelMined(_hydrologyEngine, e.X, e.Y, e.Z, _hydrologyOffsetX, _hydrologyOffsetY, _hydrologyOffsetZ);
+            bool breachedLocal = SubterraneanHydrologyCoupler.PropagateLocalVoxelBreach(_voxelWorld, e.X, e.Y, e.Z, out float breachKPa);
+            int caveIns = Chimera.Core.Macro.Geology.DfStructuralIntegrityScanner.ScanAndExecuteCaveIns(_voxelWorld, e.X, e.Y, e.Z, _quarryCaveInScratch.AsSpan());
+            TriggerGranularAvalancheFromMining(e.X, e.Y, e.Z, e.Material);
+            NotifyElvesOfBrokenVoxel(e.X, e.Y, e.Z);
+            TriggerVolumetricAcousticImpulse(e.X, e.Y, e.Z, e.Material);
+            var pick = Chimera.Core.Macro.Materials.StrikerGeometry.CreatePickaxe();
+            TriggerStructuralCrackPropagation(e.X, e.Y, e.Z, in pick);
+            EvaluateCantileverCeilingSafety(e.X, e.Y, e.Z);
+            GD.Print($"[Chimera.Construction] Quarrier struck out {e.Material} at ({e.X},{e.Y},{e.Z}) | breach {(breachedHydrology || breachedLocal ? $"YES {breachKPa:F1} kPa" : "no")} | cave-ins {caveIns}");
+        }
+    }
+
     /// <summary>Simulation worker: copies the carried-block states into the back buffer and swaps the buffers.</summary>
     private void PublishBuilderCrewState(ulong microTick)
     {
@@ -396,9 +429,15 @@ public partial class MainWorld
             int placing = crew.CountActivity(BuilderActivity.Placing);
             int returning = crew.CountActivity(BuilderActivity.ReturningToStockpile);
             var site = crew.GetSiteStatus(_constructionLedger.GetActiveSite(0), _constructionStockpile);
-            string missing = site.MissingMaterial != MaterialId.None && _constructionLedger.ActiveSiteCount > 0
-                ? $" | missing {site.MissingUnits} {site.MissingMaterial}"
-                : string.Empty;
+            string missing = string.Empty;
+            if (_constructionLedger.ActiveSiteCount > 0)
+            {
+                for (int i = 0; i < site.MissingLines.Count; i++)
+                {
+                    var line = site.MissingLines[i];
+                    missing += (i == 0 ? " | missing " : ", ") + $"{line.Units} {line.Material}";
+                }
+            }
             string reason = site.Reason switch
             {
                 BuildWaitReason.MissingMaterial => $" | WAITING FOR {site.ReasonMaterial} ({site.QuarriersAtWork} quarrying; /stockpile add {site.ReasonMaterial} <units>)",

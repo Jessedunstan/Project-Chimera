@@ -18,6 +18,11 @@ public partial class MainWorld
             ProcessMainWorldBuildingModeProofCapture();
         }
 
+        if (_autoCaptureScaffoldProof)
+        {
+            ProcessMainWorldScaffoldProofCapture();
+        }
+
         if (_autoCaptureVisualParityProof)
         {
             ProcessMainWorldVisualParityProofCapture();

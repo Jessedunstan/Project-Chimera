@@ -97,6 +97,113 @@ public class BlueprintBuilderCrewSupplyTests
 
     private const int SlabX = 21;
 
+    // The quarry scenario with a different slab: player-built voxels, or natural granite with water on both open sides.
+    private static Scenario CreateQuarryScenario(Func<Voxel> slabVoxel, bool waterBesideSlab)
+    {
+        var s = CreateQuarryScenario();
+        for (int z = 2; z <= 9; z++)
+        {
+            for (int y = FloorY + 1; y <= FloorY + 4; y++)
+            {
+                s.World.SetVoxel(SlabX, y, z, slabVoxel());
+                if (waterBesideSlab)
+                {
+                    s.World.SetVoxel(SlabX - 1, y, z, Voxel.CreateFluid(MaterialId.LiquidWater));
+                    s.World.SetVoxel(SlabX + 1, y, z, Voxel.CreateFluid(MaterialId.LiquidWater));
+                    if (z == 2) s.World.SetVoxel(SlabX, y, 1, Voxel.CreateFluid(MaterialId.LiquidWater));
+                    if (z == 9) s.World.SetVoxel(SlabX, y, 10, Voxel.CreateFluid(MaterialId.LiquidWater));
+                }
+            }
+        }
+        return s;
+    }
+
+    [Fact]
+    public void Quarry_GiveUpLimit_IsAboveTheStrikesThatEachRegistrySolidNeeds()
+    {
+        // The give-up limit (expected strikes x slider 876) must never stop a quarrier on a voxel that the pick breaks.
+        // Probe of this evening: no registry material deflects the Hero pick, so the give-up path does not fire today.
+        var settings = BuilderCrewSettings.Default;
+        var pick = StrikerGeometry.CreatePickaxe();
+        foreach (MaterialId m in Enum.GetValues<MaterialId>())
+        {
+            if (m == MaterialId.None || !MaterialRegistry.TryGetProperties(m, out var props) || BlueprintLayout.ClassifyAction(m) != BlueprintBuildAction.PlaceSolid) continue;
+            var world = new VoxelWorld();
+            world.SetVoxel(0, 0, 0, Voxel.CreateSolid(m));
+            float scale = UniversalKineticStrikerEngine.CalculateMacroVoxelFractureModifier(in pick, in props);
+            float damage = 0f;
+            int strikes = 0;
+            bool excavated = false;
+            int limit = (int)MathF.Ceiling(UniversalKineticStrikerEngine.CalculateMacroVoxelStrikeCount(in props) * settings.QuarryGiveUpFactor);
+            while (!excavated && strikes < limit)
+            {
+                excavated = world.MineVoxelWithStriker(0, 0, 0, in pick, out _, out VoxelExcavationOutcome outcome, damage, macroWorkScale: scale);
+                damage += outcome.DamageDealt;
+                strikes++;
+            }
+            Assert.True(excavated, $"{m}: not broken in {limit} strikes.");
+        }
+    }
+
+    [Fact]
+    public void QuarrySearch_ReadsShellsOutward_AndStopsAtTheNearestSource()
+    {
+        var s = CreateQuarryScenario();
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        while (s.Crew.QuarrySearches == 0 && s.Tick < 5000) Step(s);
+        watch.Stop();
+        Assert.Equal(1, s.Crew.QuarrySearches);
+
+        // The source is 15 to 16 voxels from the stockpile: the search reads the shells to radius 16, not the full cube
+        // of radius 24 (49^3 = 117,649 voxels).
+        int r = s.Crew.Settings.QuarrySearchRadiusVoxels;
+        long fullCube = (long)((2 * r) + 1) * ((2 * r) + 1) * ((2 * r) + 1);
+        Assert.True(s.Crew.QuarryCellsRead <= 33L * 33 * 33, $"{s.Crew.QuarryCellsRead} cells read (full cube {fullCube}).");
+        Console.WriteLine($"[measure] first quarry search: {s.Crew.QuarryCellsRead} cells; ticks to it {s.Tick}, wall {watch.Elapsed.TotalMilliseconds:F1} ms for all ticks");
+    }
+
+    [Fact]
+    public void Quarry_NeverCutsFlora_ACropInRangeStaysAndTheReportComes()
+    {
+        var world = CreateFloorWorld(MaterialId.SoilLoam);
+        world.SetVoxel(10, FloorY + 1, 10, Voxel.CreateSolid(MaterialId.FloraPlumpHelmet));
+        var voxels = new List<BlueprintVoxel> { new(0, 0, 0, MaterialId.FloraPlumpHelmet), new(1, 0, 0, MaterialId.FloraPlumpHelmet) };
+        var blueprint = new StructureBlueprint("test_helmet_bed", "t", "Test", 2, 1, 1, "t", "t", voxels);
+        var s = CreateScenario(world, blueprint, 2, 16, stock: false, BuilderCrewSettings.Default);
+        for (int tick = 0; tick < 5000; tick++) Step(s);
+
+        Assert.Equal(MaterialId.FloraPlumpHelmet, s.World.GetVoxel(10, FloorY + 1, 10).Material);
+        Assert.Equal(0, s.Crew.UnitsQuarried);
+        Assert.Equal(BuildWaitReason.NoSourceInRange, s.Crew.WaitingReason);
+        Assert.Equal(MaterialId.FloraPlumpHelmet, s.Crew.WaitingMaterial);
+        Assert.Equal(1, s.Crew.NoSourceReports);
+        Assert.True(BlueprintBuilderCrew.IsQuarryable(MaterialId.RockGranite) && BlueprintBuilderCrew.IsQuarryable(MaterialId.WoodPine));
+        Assert.False(BlueprintBuilderCrew.IsQuarryable(MaterialId.FloraPlumpHelmet));
+    }
+
+    [Fact]
+    public void Quarry_RefusesPlayerBuiltVoxels()
+    {
+        var s = CreateQuarryScenario(() => Voxel.CreateSolid(MaterialId.RockGranite).WithPlayerBuilt(), waterBesideSlab: false);
+        for (int tick = 0; tick < 20_000; tick++) Step(s);
+
+        Assert.Equal(0, s.Crew.UnitsQuarried);
+        Assert.Equal(32, CountMaterial(s.World, MaterialId.RockGranite, SlabX, SlabX, FloorY + 1, FloorY + 4, 2, 9));
+        Assert.Equal(BuildWaitReason.NoSourceInRange, s.Crew.WaitingReason);
+    }
+
+    [Fact]
+    public void Quarry_RefusesAFaceThatOnlyWaterTouches_NoBuilderStandsInAFluid()
+    {
+        var s = CreateQuarryScenario(() => Voxel.CreateSolid(MaterialId.RockGranite), waterBesideSlab: true);
+        for (int tick = 0; tick < 20_000; tick++) Step(s);
+
+        // The top of the slab is open to the air, but no side face is: the slab is not a source.
+        Assert.Equal(0, s.Crew.UnitsQuarried);
+        Assert.Equal(32, CountMaterial(s.World, MaterialId.RockGranite, SlabX, SlabX, FloorY + 1, FloorY + 4, 2, 9));
+        Assert.Equal(BuildWaitReason.NoSourceInRange, s.Crew.WaitingReason);
+    }
+
     private static int Step(Scenario s) => s.Crew.StepMicroTick(++s.Tick, s.World, s.Ledger, s.Stockpile, s.Modified);
 
     private static int CountMaterial(VoxelWorld world, MaterialId material, int minX, int maxX, int minY, int maxY, int minZ, int maxZ)
@@ -122,6 +229,29 @@ public class BlueprintBuilderCrewSupplyTests
             if (carry[i].CarriedUnits != 0) return false;
         }
         return true;
+    }
+
+    [Fact(Skip = "Known gap (round 2 item 3, not done): no horizontal reach limit. A builder on the stair top places a voxel 6 m away (observed: voxel (28,15,22) from (22.3,12,21.0)). A fix needs scaffold walkways along the wall, not only one stair.")]
+    public void Wall6High_EachVoxelIsPlacedWithinArrivalDistancePlus1m()
+    {
+        var s = CreateWallScenario();
+        for (int tick = 0; tick < 80_000 && !s.Site.IsComplete; tick++)
+        {
+            int changed = Step(s);
+            for (int c = 0; c < changed; c++)
+            {
+                var m = s.Modified[c];
+                if (!s.World.GetVoxel(m.X, m.Y, m.Z).IsSolid || s.Crew.IsScaffoldCell(m.X, m.Y, m.Z)) continue;
+                bool inReach = false;
+                for (int b = 0; b < s.Crew.BuilderCount && !inReach; b++)
+                {
+                    var p = s.Crew.GetPosition(b);
+                    float dx = p.X - m.X - 0.5f, dz = p.Z - m.Z - 0.5f;
+                    inReach = MathF.Sqrt((dx * dx) + (dz * dz)) <= 1.20f + 1.0f;
+                }
+                Assert.True(inReach, $"Voxel ({m.X},{m.Y},{m.Z}) was placed from more than 2.2 m away.");
+            }
+        }
     }
 
     [Fact]
@@ -151,7 +281,9 @@ public class BlueprintBuilderCrewSupplyTests
                 var m = s.Modified[i];
                 if (m.Material == BlueprintBuilderCrew.ScaffoldMaterial) continue;
 
-                // A builder at the site (its trip can end in this tick) has the voxel in reach.
+                // A builder at the site (its trip can end in this tick) has the voxel in vertical reach. The horizontal
+                // check stays loose (10 m): the crew has no horizontal reach limit yet. See the skipped test
+                // Wall6High_EachVoxelIsPlacedWithinArrivalDistancePlus1m below.
                 bool inReach = false;
                 for (int b = 0; b < s.Crew.BuilderCount; b++)
                 {
@@ -300,6 +432,199 @@ public class BlueprintBuilderCrewSupplyTests
     }
 
     [Fact]
+    public void Wall6High_WithNoPineButOakInStock_UsesOakForTheScaffold_AndGetsItAllBack()
+    {
+        var s = CreateWallScenario();
+        Assert.Equal(ScaffoldStock, s.Stockpile.Withdraw(BlueprintBuilderCrew.ScaffoldMaterial, ScaffoldStock));
+        s.Stockpile.Deposit(MaterialId.WoodOak, 10);
+        for (int tick = 0; tick < 80_000 && !(s.Site.IsComplete && s.Crew.ScaffoldVoxelsUp == 0 && AllBuildersIdleAtHome(s)); tick++) Step(s);
+
+        Assert.True(s.Site.IsComplete);
+        Assert.True(s.Crew.ScaffoldUnitsPlaced > 0);
+        Assert.True(s.Crew.UnitsPlacedFromScaffold > 0);
+        Assert.Equal(10, s.Stockpile.GetUnits(MaterialId.WoodOak));
+        Assert.Equal(0, CountMaterial(s.World, MaterialId.WoodOak, 10, 40, FloorY - 8, FloorY + 12, 10, 40));
+    }
+
+    [Fact]
+    public void Quarry_StrikeRemovals_AreQueuedInOrder_ForTheStrikeConsequences()
+    {
+        var s = CreateQuarryScenario();
+        var drained = new StrikeRemovalEvent[BlueprintBuilderCrew.MaxStrikeRemovals];
+        var all = new List<StrikeRemovalEvent>();
+        for (int tick = 0; tick < 80_000 && !s.Site.IsComplete; tick++)
+        {
+            Step(s);
+            int n = s.Crew.DrainStrikeRemovals(drained);
+            for (int i = 0; i < n; i++) all.Add(drained[i]);
+        }
+
+        Assert.True(s.Site.IsComplete);
+        Assert.Equal(20, all.Count);
+        for (int i = 0; i < all.Count; i++)
+        {
+            Assert.Equal(MaterialId.RockGranite, all[i].Material);
+            Assert.Equal(SlabX, all[i].X);
+            Assert.True(s.World.GetVoxel(all[i].X, all[i].Y, all[i].Z).IsAir);
+            if (i > 0) Assert.True(all[i].Tick >= all[i - 1].Tick, "The queue is not in strike order.");
+        }
+        Assert.Equal(0, s.Crew.StrikeRemovalsDropped);
+        Assert.Equal(0, s.Crew.DrainStrikeRemovals(drained));
+    }
+
+    [Fact]
+    public void Quarry_StrikeRemovalQueue_IsBounded_KeepsTheNewest_AndDrainsWithNoAllocation()
+    {
+        // 20 removals with no drain, in a queue of 64: none is dropped. Then a small drain buffer gets them oldest first.
+        var s = CreateQuarryScenario();
+        for (int tick = 0; tick < 80_000 && !s.Site.IsComplete; tick++) Step(s);
+        Assert.Equal(0, s.Crew.StrikeRemovalsDropped);
+
+        var small = new StrikeRemovalEvent[8];
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        int first = s.Crew.DrainStrikeRemovals(small);
+        ulong lastTick = small[first - 1].Tick;
+        int second = s.Crew.DrainStrikeRemovals(small);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(8, first);
+        Assert.Equal(8, second);
+        Assert.True(small[0].Tick >= lastTick);
+        Assert.Equal(4, s.Crew.DrainStrikeRemovals(small));
+        Assert.Equal(0, allocated);
+        Assert.True(BlueprintBuilderCrew.MaxStrikeRemovals >= 20);
+    }
+
+    [Fact]
+    public void Status_ListsTheMissingMaterials_Top4ByUnits()
+    {
+        var voxels = new List<BlueprintVoxel>();
+        MaterialId[] mats = { MaterialId.RockGranite, MaterialId.RockBasalt, MaterialId.RockLimestone, MaterialId.WoodOak, MaterialId.MetalIron };
+        int[] counts = { 3, 7, 5, 1, 6 };
+        int x = 0;
+        for (int m = 0; m < mats.Length; m++)
+            for (int n = 0; n < counts[m]; n++)
+                voxels.Add(new BlueprintVoxel(x++, 0, 0, mats[m]));
+        var blueprint = new StructureBlueprint("test_mixed_row", "test", "Test", x, 1, 1, "test", "test", voxels);
+        var s = CreateScenario(CreateFloorWorld(MaterialId.RockGranite), blueprint, 2, 16, stock: false, BuilderCrewSettings.Default);
+        s.Stockpile.Deposit(MaterialId.MetalIron, 2); // iron: 6 needed, 4 short
+
+        var lines = s.Crew.GetSiteStatus(s.Site, s.Stockpile).MissingLines;
+        Assert.Equal(4, lines.Count);
+        Assert.Equal(new BlueprintMaterialRequirement(MaterialId.RockBasalt, 7), lines[0]);
+        Assert.Equal(new BlueprintMaterialRequirement(MaterialId.RockLimestone, 5), lines[1]);
+        Assert.Equal(new BlueprintMaterialRequirement(MaterialId.MetalIron, 4), lines[2]);
+        Assert.Equal(new BlueprintMaterialRequirement(MaterialId.RockGranite, 3), lines[3]);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        s.Crew.GetSiteStatus(s.Site, s.Stockpile);
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    [Fact]
+    public void Wall6High_OnASlope_GetsAScaffoldFromTheRealGround_AndCompletes()
+    {
+        // Generated slope: the ground rises 1 block for each block of z (from 8 below the floor to 8 above it).
+        var world = new VoxelWorld();
+        for (int x = -4; x <= 48; x++)
+            for (int z = -4; z <= 48; z++)
+            {
+                int top = FloorY + Math.Clamp(z - 22, -8, 8);
+                for (int y = FloorY - 10; y <= top; y++) world.SetVoxel(x, y, z, Voxel.CreateSolid(MaterialId.RockGranite));
+            }
+
+        var layout = BlueprintLayout.Resolve(Box("test_wall_on_slope", 8, 6, 1));
+        Assert.True(BlueprintConstructionSite.EvaluatePlacement(world, layout, 22, FloorY + 1, 22).IsValid);
+        var site = BlueprintConstructionSite.Create(world, layout, 22, FloorY + 1, 22);
+        var ledger = new ColonyConstructionLedger();
+        ledger.TryAddSite(site);
+        var stockFeet = new Vector3(6.5f, FloorY - 8 + 1, 6.5f);
+        var stockpile = new ConstructionMaterialStockpile { Position = stockFeet };
+        stockpile.DepositBillOfMaterials(layout);
+        stockpile.Deposit(BlueprintBuilderCrew.ScaffoldMaterial, ScaffoldStock);
+        var crew = new BlueprintBuilderCrew(BlueprintBuilderCrew.MaxBuilders, FirstBuilderId, BackpackCarryKg, Tunic);
+        crew.Muster(world, stockFeet);
+        var s = new Scenario { World = world, Site = site, Ledger = ledger, Stockpile = stockpile, Crew = crew };
+
+        bool sawNoRoom = false;
+        for (int tick = 0; tick < 120_000 && !(s.Site.IsComplete && s.Crew.ScaffoldVoxelsUp == 0 && AllBuildersIdleAtHome(s)); tick++)
+        {
+            Step(s);
+            if (s.Crew.WaitingReason == BuildWaitReason.NoRoomForScaffold) sawNoRoom = true;
+        }
+
+        Assert.False(sawNoRoom, "The stair planner found no room on the slope.");
+        Assert.True(s.Site.IsComplete, $"Wall on slope not complete: {s.Site.CompletedSteps}/{s.Site.TotalSteps}, reason {s.Crew.WaitingReason}.");
+        Assert.True(s.Crew.ScaffoldUnitsPlaced > 0);
+        Assert.Equal(s.Crew.ScaffoldUnitsPlaced, s.Crew.ScaffoldUnitsReturned);
+        Assert.Equal(ScaffoldStock, s.Stockpile.GetUnits(BlueprintBuilderCrew.ScaffoldMaterial));
+    }
+
+    [Fact]
+    public void ASiteOverAnotherSitesScaffold_WaitsForItsRemoval_NoUnitLost_NoHole()
+    {
+        var s = CreateWallScenario();
+        for (int tick = 0; tick < 80_000 && s.Crew.ScaffoldVoxelsUp == 0; tick++) Step(s);
+        Assert.True(s.Crew.ScaffoldVoxelsUp > 0);
+
+        // The player places a pine tower (site B) on a column of the scaffold of site A.
+        int bx = 0, bz = 0;
+        bool found = false;
+        for (int x = 18; x <= 34 && !found; x++)
+            for (int z = 18; z <= 26 && !found; z++)
+                if (s.Crew.IsScaffoldCell(x, FloorY + 1, z) && s.World.GetVoxel(x, FloorY + 1, z).IsSolid) { bx = x; bz = z; found = true; }
+        Assert.True(found);
+        var voxels = new List<BlueprintVoxel>();
+        for (int y = 0; y < 3; y++) voxels.Add(new BlueprintVoxel(0, y, 0, BlueprintBuilderCrew.ScaffoldMaterial));
+        var layoutB = BlueprintLayout.Resolve(new StructureBlueprint("test_pine_post", "t", "Test", 1, 3, 1, "t", "t", voxels));
+        var siteB = BlueprintConstructionSite.Create(s.World, layoutB, bx, FloorY + 1, bz);
+        Assert.True(s.Ledger.TryAddSite(siteB));
+        s.Stockpile.DepositBillOfMaterials(layoutB);
+
+        for (int tick = 0; tick < 150_000 && !(s.Site.IsComplete && siteB.IsComplete && s.Crew.ScaffoldVoxelsUp == 0 && AllBuildersIdleAtHome(s)); tick++) Step(s);
+
+        Assert.True(s.Site.IsComplete && siteB.IsComplete, $"A {s.Site.CompletedSteps}/{s.Site.TotalSteps}, B {siteB.CompletedSteps}/{siteB.TotalSteps}.");
+        Assert.Equal(8 * 6, CountMaterial(s.World, MaterialId.RockGranite, 22, 29, FloorY + 1, FloorY + 6, 22, 22));
+        Assert.Equal(3, CountMaterial(s.World, BlueprintBuilderCrew.ScaffoldMaterial, bx, bx, FloorY + 1, FloorY + 3, bz, bz)); // no hole in B
+        Assert.Equal(ScaffoldStock, s.Stockpile.GetUnits(BlueprintBuilderCrew.ScaffoldMaterial)); // all scaffold units back
+    }
+
+    [Fact]
+    public void DisablingABuilderOnTheScaffold_ItsClaimsReturn_TheSiteCompletes_TheScaffoldStaysUnderIt()
+    {
+        var s = CreateWallScenario();
+        int disabled = -1;
+        for (int tick = 0; tick < 80_000 && disabled < 0; tick++)
+        {
+            Step(s);
+            for (int b = 0; b < s.Crew.BuilderCount && disabled < 0; b++)
+            {
+                var p = s.Crew.GetPosition(b);
+                int fx = (int)MathF.Floor(p.X), fy = (int)MathF.Floor(p.Y + 0.01f), fz = (int)MathF.Floor(p.Z);
+                if (s.Crew.GetActivity(b) == BuilderActivity.Placing && s.Crew.IsScaffoldCell(fx, fy - 1, fz) && s.World.GetVoxel(fx, fy - 1, fz).IsSolid)
+                {
+                    s.Crew.SetBuilderEnabled(b, false);
+                    disabled = b;
+                }
+            }
+        }
+        Assert.True(disabled >= 0);
+
+        for (int tick = 0; tick < 150_000 && !s.Site.IsComplete; tick++) Step(s);
+        for (int tick = 0; tick < 40_000; tick++) Step(s);
+
+        // The site completes without it. The scaffold column under the disabled builder is not removed while it stands
+        // there; it is removed after the builder is enabled again.
+        Assert.True(s.Site.IsComplete);
+        var pos = s.Crew.GetPosition(disabled);
+        Assert.True(s.World.GetVoxel((int)MathF.Floor(pos.X), (int)MathF.Floor(pos.Y + 0.01f) - 1, (int)MathF.Floor(pos.Z)).IsSolid, "The cell under the disabled builder was removed.");
+        s.Crew.SetBuilderEnabled(disabled, true);
+        for (int tick = 0; tick < 80_000 && !(s.Crew.ScaffoldVoxelsUp == 0 && AllBuildersIdleAtHome(s)); tick++) Step(s);
+        Assert.Equal(0, s.Crew.ScaffoldVoxelsUp);
+        Assert.Equal(ScaffoldStock, s.Stockpile.GetUnits(BlueprintBuilderCrew.ScaffoldMaterial));
+    }
+
+    [Fact]
     public void Wall6High_WithScaffoldsOff_StopsAtTheReachHeight_WithTheReason()
     {
         var s = CreateWallScenario(scaffolds: false);
@@ -418,13 +743,16 @@ public class BlueprintBuilderCrewSupplyTests
             s.World.SetVoxel(31, 31, 31, Voxel.Air);
 
             for (int tick = 0; tick < 400; tick++) Step(s);
+
+            // The window runs to the end: completion, scaffold removal, plan release and the walk home.
             long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int tick = 0; tick < 6000; tick++)
+            for (int tick = 0; tick < 80_000 && !(s.Site.IsComplete && s.Crew.ScaffoldVoxelsUp == 0 && s.Crew.CountActivity(BuilderActivity.Idle) == s.Crew.BuilderCount); tick++)
             {
                 s.Crew.StepMicroTick(++s.Tick, s.World, s.Ledger, s.Stockpile, s.Modified);
                 s.Crew.GetSiteStatus(s.Site, s.Stockpile);
             }
             long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.True(s.Site.IsComplete && s.Crew.ScaffoldVoxelsUp == 0, $"Scenario {n} did not finish in the window.");
             Assert.True(allocated == 0, $"Scenario {n} allocated {allocated} bytes.");
         }
     }

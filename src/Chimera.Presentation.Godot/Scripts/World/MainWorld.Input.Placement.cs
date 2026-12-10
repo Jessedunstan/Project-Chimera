@@ -131,7 +131,7 @@ public partial class MainWorld
                     ? MaterialId.RockObsidian
                     : MaterialId.RockBasalt;
 
-                EnqueueExactVoxelWrite(hit.VoxelX, hit.VoxelY, hit.VoxelZ, targetV, Chimera.Core.Voxels.Voxel.CreateSolid(solidMat, 320)); // the worker writes it
+                EnqueueExactVoxelWrite(hit.VoxelX, hit.VoxelY, hit.VoxelZ, targetV, Chimera.Core.Voxels.Voxel.CreateSolid(solidMat, 320).WithPlayerBuilt()); // the worker writes it
                 _placementAudioPlayer?.Play();
                 _arcaneParticleEmitter?.TriggerQuenchSteamBurst(new Vector3(hit.VoxelX + 0.5f, hit.VoxelY + 1.0f, hit.VoxelZ + 0.5f), steamM3);
                 _lastMiningFeedback = $"🌋 RAPID THERMAL QUENCH! Magma solidified into {solidMat} ({steamM3:F1} m³ flash steam)!";
@@ -161,7 +161,7 @@ public partial class MainWorld
                     ? MaterialId.RockObsidian
                     : MaterialId.RockBasalt;
 
-                EnqueueExactVoxelWrite(placeX, placeY, placeZ, placeV, Chimera.Core.Voxels.Voxel.CreateSolid(solidMat, 320)); // the worker writes it
+                EnqueueExactVoxelWrite(placeX, placeY, placeZ, placeV, Chimera.Core.Voxels.Voxel.CreateSolid(solidMat, 320).WithPlayerBuilt()); // the worker writes it
                 _placementAudioPlayer?.Play();
                 _arcaneParticleEmitter?.TriggerQuenchSteamBurst(new Vector3(placeX + 0.5f, placeY + 1.0f, placeZ + 0.5f), steamM3);
                 _lastMiningFeedback = $"🌋 RAPID THERMAL QUENCH! Magma solidified into {solidMat} ({steamM3:F1} m³ flash steam)!";
@@ -243,7 +243,7 @@ public partial class MainWorld
                     ? MaterialId.RockObsidian
                     : MaterialId.RockBasalt;
 
-                EnqueueExactVoxelWrite(hit.VoxelX, hit.VoxelY, hit.VoxelZ, targetV, Chimera.Core.Voxels.Voxel.CreateSolid(solidMat, 380)); // the worker writes it
+                EnqueueExactVoxelWrite(hit.VoxelX, hit.VoxelY, hit.VoxelZ, targetV, Chimera.Core.Voxels.Voxel.CreateSolid(solidMat, 380).WithPlayerBuilt()); // the worker writes it
                 _placementAudioPlayer?.Play();
                 _arcaneParticleEmitter?.TriggerQuenchSteamBurst(new Vector3(hit.VoxelX + 0.5f, hit.VoxelY + 1.0f, hit.VoxelZ + 0.5f), steamM3);
                 _lastMiningFeedback = $"🔥 RAPID THERMAL QUENCH! Molten lava met water -> {solidMat} formed ({steamM3:F1} m³ flash steam)!";
@@ -273,7 +273,7 @@ public partial class MainWorld
                     ? MaterialId.RockObsidian
                     : MaterialId.RockBasalt;
 
-                EnqueueExactVoxelWrite(placeX, placeY, placeZ, placeV, Chimera.Core.Voxels.Voxel.CreateSolid(solidMat, 380)); // the worker writes it
+                EnqueueExactVoxelWrite(placeX, placeY, placeZ, placeV, Chimera.Core.Voxels.Voxel.CreateSolid(solidMat, 380).WithPlayerBuilt()); // the worker writes it
                 _placementAudioPlayer?.Play();
                 _arcaneParticleEmitter?.TriggerQuenchSteamBurst(new Vector3(placeX + 0.5f, placeY + 1.0f, placeZ + 0.5f), steamM3);
                 _lastMiningFeedback = $"🔥 RAPID THERMAL QUENCH! Molten lava met water -> {solidMat} formed ({steamM3:F1} m³ flash steam)!";
