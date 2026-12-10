@@ -195,6 +195,13 @@ public sealed class ChunkGenerationPoolTests
         }
 
         Cycle(); // warm up: the first buffers are new
+        // Warm up the recycling stack to its largest size too: hold all 16 buffers, then give them back together.
+        // Without this, the stack array can grow in the measured cycle (88 bytes), when more buffers wait in it
+        // than in the first cycle. That depends on the thread timing.
+        var held = new VoxelChunk[chunks.Count];
+        foreach (var c in chunks) pool.TrySubmit(c);
+        for (int taken = 0; taken < held.Length;) if (pool.TryTakeNext(out var chunk)) held[taken++] = chunk;
+        foreach (var chunk in held) world.ReturnDetachedChunk(chunk);
         long before = GC.GetAllocatedBytesForCurrentThread();
         Cycle();
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
