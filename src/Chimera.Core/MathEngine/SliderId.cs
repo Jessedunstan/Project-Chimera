@@ -296,7 +296,7 @@ public enum SliderId : ushort
     CloudHorizonFadeHighElevation = 693,
     WaterSkyReflectionStrength = 694,
 
-    // --- Pre-Play History: rise and fall of realms over 2,000+ years (810 - 826) ---
+    // --- Pre-Play History: rise and fall of realms over 2,000+ years (810 - 829) ---
     HistorySpanYears = 810,
     HistoryDetailWindowYears = 811,
     HistoryGrowthRate = 812,
@@ -314,4 +314,7 @@ public enum SliderId : ushort
     HistoryMeanReignYears = 824,
     HistoryMeanRuinsYears = 825,
     HistorySuccessorCapitalDrift = 826,
+    HistoryCapitalMinSpacing = 827,
+    HistoryWarChance = 828,
+    HistorySurvivorFraction = 829,
 }

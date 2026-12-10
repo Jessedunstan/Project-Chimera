@@ -70,12 +70,58 @@ public static class ChronicleHistoryText
         return lines;
     }
 
+    /// <summary>The <paramref name="count"/> ruin sites nearest to (x, z), nearest first, with compass direction and distance.</summary>
+    public static List<string> BuildNearestRuins(ProceduralHistoricalChronicleGenerator generator, float x, float z, int count = 3)
+    {
+        ArgumentNullException.ThrowIfNull(generator);
+        var sites = new List<HistoricalRuinSite>(generator.RuinSites.ToArray());
+        sites.Sort((a, b) => DistanceSq(a, x, z).CompareTo(DistanceSq(b, x, z)));
+        var lines = new List<string>(count + 1);
+        if (sites.Count == 0)
+        {
+            lines.Add("No realm fell in this history, so there are no ruins.");
+            return lines;
+        }
+
+        lines.Add($"The {Math.Min(count, sites.Count)} nearest ruins of {sites.Count}:");
+        for (int i = 0; i < Math.Min(count, sites.Count); i++)
+        {
+            var r = sites[i];
+            float dx = r.X - x, dz = r.Z - z;
+            int meters = (int)MathF.Round(MathF.Sqrt((dx * dx) + (dz * dz)));
+            lines.Add($"{meters} m {CompassWord(dx, dz)}: the ruins of {r.RealmName} ({SpeciesWord(r.SpeciesId)}), fell to {ProceduralHistoricalChronicleGenerator.CauseWord(r.FallCause)} in year {r.FallYear}, peak {r.PeakPopulation:N0} people.");
+        }
+        return lines;
+    }
+
+    /// <summary>8-point compass word for a world offset. North is -Z and east is +X, as on the minimap radar.</summary>
+    public static string CompassWord(float dx, float dz)
+    {
+        if (dx == 0.0f && dz == 0.0f) return "here";
+        float degrees = MathF.Atan2(dx, -dz) * (180.0f / MathF.PI); // 0 = north, 90 = east
+        if (degrees < 0.0f) degrees += 360.0f;
+        int sector = (int)MathF.Round(degrees / 45.0f) % 8; // 8 compass sectors of 45 degrees
+        return sector switch
+        {
+            0 => "north",
+            1 => "northeast",
+            2 => "east",
+            3 => "southeast",
+            4 => "south",
+            5 => "southwest",
+            6 => "west",
+            _ => "northwest"
+        };
+    }
+
+    private static float DistanceSq(in HistoricalRuinSite r, float x, float z) => ((r.X - x) * (r.X - x)) + ((r.Z - z) * (r.Z - z));
+
     /// <summary>One era as one line of text.</summary>
     public static string FormatEra(in CivilizationEraSummary era)
     {
         if (era.Kind == ChronicleEraKind.Ruins)
         {
-            return $"Years {era.StartYear}-{era.EndYear}: the ruins of {era.Name} stood empty.";
+            return $"Years {era.StartYear}-{era.EndYear}: {era.FoundingPopulation:N0} survived the fall of {era.Name} and grew to {era.PeakPopulation:N0} in the ruins.";
         }
 
         string end = era.FallCause == CivilizationFallCause.None

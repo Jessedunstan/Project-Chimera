@@ -330,7 +330,7 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.CloudHorizonFadeLowElevation, SliderCategory.Thermodynamics, "CloudHorizonFadeLowElevation", "deg", 0.0f, 30.0f, 3.0f));
         Register(new SliderDefinition(SliderId.CloudHorizonFadeHighElevation, SliderCategory.Thermodynamics, "CloudHorizonFadeHighElevation", "deg", 0.0f, 45.0f, 14.0f));
         Register(new SliderDefinition(SliderId.WaterSkyReflectionStrength, SliderCategory.Material, "WaterSkyReflectionStrength", "ratio", 0.0f, 2.0f, 1.0f));
-        // --- Pre-Play History: rise and fall of realms over 2,000+ years (810 - 826) ---
+        // --- Pre-Play History: rise and fall of realms over 2,000+ years (810 - 829) ---
         Register(new SliderDefinition(SliderId.HistorySpanYears, SliderCategory.Social, "HistorySpanYears", "years", 250f, 4000f, 2000f));
         Register(new SliderDefinition(SliderId.HistoryDetailWindowYears, SliderCategory.Social, "HistoryDetailWindowYears", "years", 0f, 4000f, 250f));
         Register(new SliderDefinition(SliderId.HistoryGrowthRate, SliderCategory.Social, "HistoryGrowthRate", "fraction per year", 0.001f, 0.2f, 0.05f));
@@ -348,5 +348,8 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.HistoryMeanReignYears, SliderCategory.Social, "HistoryMeanReignYears", "years", 1f, 200f, 28f));
         Register(new SliderDefinition(SliderId.HistoryMeanRuinsYears, SliderCategory.Social, "HistoryMeanRuinsYears", "years", 1f, 1000f, 40f));
         Register(new SliderDefinition(SliderId.HistorySuccessorCapitalDrift, SliderCategory.Social, "HistorySuccessorCapitalDrift", "m", 0f, 160f, 64f));
+        Register(new SliderDefinition(SliderId.HistoryCapitalMinSpacing, SliderCategory.Social, "HistoryCapitalMinSpacing", "m", 0f, 400f, 160f));
+        Register(new SliderDefinition(SliderId.HistoryWarChance, SliderCategory.Social, "HistoryWarChance", "chance per year", 0f, 1f, 0.17f));
+        Register(new SliderDefinition(SliderId.HistorySurvivorFraction, SliderCategory.Social, "HistorySurvivorFraction", "fraction", 0.01f, 1.0f, 0.3f));
     }
 }

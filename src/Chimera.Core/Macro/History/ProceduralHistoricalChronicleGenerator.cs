@@ -2,6 +2,7 @@ using System;
 using System.Runtime.InteropServices;
 using Chimera.Core.Macro.Items;
 using Chimera.Core.Macro.Materials;
+using Chimera.Core.Voxels;
 
 namespace Chimera.Core.Macro.History;
 
@@ -133,6 +134,13 @@ public sealed class ProceduralHistoricalChronicleGenerator
     public const int MaxErasPerLineage = 128;
     private const int YearsPerCentury = 100; // calendar constant
     private const int SkyNomadLineageIndex = 4;
+    private const int CapitalSearchSamples = 64; // search effort: candidate points for each founding capital
+    private const int SuccessorLandAttempts = 8; // search effort: draws for a successor capital on land
+    private const int RoughnessProbeMeters = 8; // half of a 16 m chunk: probe distance that measures broken ground
+    private const int WorldBoundMeters = 500; // project rule: spawns and landmarks stay within +/-500 m of the origin
+    /// <summary>Ledger capacity that the history leaves free for start-up and runtime events (buffer capacity).</summary>
+    public const int LedgerReserveEvents = 256;
+    private const int LandmarkEventMax = 5; // 3 spire events + at most 2 sky-tech leaks go to the ledger at any year
 
     private enum LineagePhase : byte { Unfounded, Reign, Ruins, SchismPending }
 
@@ -153,6 +161,9 @@ public sealed class ProceduralHistoricalChronicleGenerator
         public CivilizationFallCause LastShock;
         public int CenturyPeak;
         public int EraCount;
+        public int EraFounding;
+        public int SurvivorsAtFall;
+        public int CenturyMin;
     }
 
     private readonly HistoricalCivilizationRecord[] _civilizations = new HistoricalCivilizationRecord[LineageCount];
@@ -168,11 +179,20 @@ public sealed class ProceduralHistoricalChronicleGenerator
     private readonly LineageState[] _lineages = new LineageState[LineageCount];
     private readonly CivilizationEraSummary[] _eras = new CivilizationEraSummary[LineageCount * MaxErasPerLineage];
     private int _eraCount;
+    private readonly HistoricalRuinSite[] _ruins = new HistoricalRuinSite[LineageCount * MaxErasPerLineage];
+    private int _ruinCount;
+    // Detail events wait in this ring until the end, so that a full ring keeps the NEWEST years and the ledger keeps its reserve.
+    private HistoricalEvent[] _detailRing = Array.Empty<HistoricalEvent>();
+    private int _ringCapacity;
+    private int _ringHead;
+    private int _ringCount;
+    private int _detailDropped;
+    private int _oldestDetailYear;
     private CenturyPopulationSample[] _centuries = Array.Empty<CenturyPopulationSample>();
     private int _centuriesPerLineage;
 
     private HistoricalLedger? _ledger;
-    private Func<int, int, int>? _surfaceElevation;
+    private ChronicleTerrainQuery _terrain;
     private ChronicleHistorySettings _settings;
     private ulong _prng;
     private ulong _dynamicsPrng;
@@ -211,6 +231,12 @@ public sealed class ProceduralHistoricalChronicleGenerator
     public int RiseCount => _riseCount;
     /// <summary>Realms that fell.</summary>
     public int FallCount => _fallCount;
+    /// <summary>The capitals of all fallen realms, in the order of the falls. Built at start-up; read-only after.</summary>
+    public ReadOnlySpan<HistoricalRuinSite> RuinSites => _ruins.AsSpan(0, _ruinCount);
+    /// <summary>Detail events that did not fit the ledger (the oldest ones are dropped first).</summary>
+    public int DetailEventsDropped => _detailDropped;
+    /// <summary>The year of the oldest detail event in the ledger. 0 when there is none.</summary>
+    public int OldestDetailYear => _oldestDetailYear;
 
     /// <summary>Number of lineages that hold a living realm now.</summary>
     public int LivingRealmCount
@@ -240,8 +266,8 @@ public sealed class ProceduralHistoricalChronicleGenerator
     }
 
     /// <summary>
-    /// Generates the full history with the given settings. <paramref name="surfaceElevation"/> (x, z -> y) puts successor capitals on the terrain;
-    /// without it, a successor capital keeps the elevation of the founding capital.
+    /// Generates the full history with the given settings. <paramref name="terrain"/> puts the founding and successor capitals on land;
+    /// without a sampler, the land is flat (see <see cref="ChronicleTerrainQuery"/>).
     /// </summary>
     public void GenerateWorldHistory(
         HistoricalLedger ledger,
@@ -250,9 +276,9 @@ public sealed class ProceduralHistoricalChronicleGenerator
         int necromancerTowerX,
         int necromancerTowerY,
         int necromancerTowerZ,
-        Func<int, int, int>? surfaceElevation = null)
+        in ChronicleTerrainQuery terrain = default)
     {
-        BeginHistory(ledger, worldSeed, settings, necromancerTowerX, necromancerTowerY, necromancerTowerZ, surfaceElevation);
+        BeginHistory(ledger, worldSeed, settings, necromancerTowerX, necromancerTowerY, necromancerTowerZ, terrain);
         while (StepYear())
         {
         }
@@ -267,12 +293,12 @@ public sealed class ProceduralHistoricalChronicleGenerator
         int necromancerTowerX,
         int necromancerTowerY,
         int necromancerTowerZ,
-        Func<int, int, int>? surfaceElevation = null)
+        in ChronicleTerrainQuery terrain = default)
     {
         ArgumentNullException.ThrowIfNull(ledger);
         _ledger = ledger;
         _settings = settings;
-        _surfaceElevation = surfaceElevation;
+        _terrain = terrain;
         _necromancerTowerX = necromancerTowerX;
         _necromancerTowerY = necromancerTowerY;
         _necromancerTowerZ = necromancerTowerZ;
@@ -284,30 +310,30 @@ public sealed class ProceduralHistoricalChronicleGenerator
             1, speciesId: 1, foundedYear: 1,
             new FixedString64("The Iron Bastion of Granite"),
             new FixedString64("King Urist Hammergold"),
-            -180, 52, 220);
+            0, 0, 0); // placed from the seed and the terrain by PlaceFoundingCapitals
 
         _civilizations[1] = new HistoricalCivilizationRecord(
             2, speciesId: 2, foundedYear: 1,
             new FixedString64("The Emerald Canopy Realm"),
             new FixedString64("Queen Caerwen Starlight"),
-            310, 68, -140);
+            0, 0, 0); // placed from the seed and the terrain by PlaceFoundingCapitals
 
         _civilizations[2] = new HistoricalCivilizationRecord(
             3, speciesId: 3, foundedYear: 5,
             new FixedString64("The Kingdom of the Golden Plains"),
             new FixedString64("High Regent Brandon"),
-            0, 56, 0);
+            0, 0, 0); // placed from the seed and the terrain by PlaceFoundingCapitals
 
         _civilizations[3] = new HistoricalCivilizationRecord(
             4, speciesId: 4, foundedYear: 12,
             new FixedString64("The Ash Pit Legion"),
             new FixedString64("Warlord Snagtooth"),
-            -280, 24, -320);
+            0, 0, 0); // placed from the seed and the terrain by PlaceFoundingCapitals
 
         int nomadCellX = 1 + (int)(SplitMix64(prng ^ 0x5A70AAADUL) % 4);
         int nomadCellZ = 1 + (int)(SplitMix64(prng ^ 0xA3C5912BUL) % 4);
-        int nomadCapX = nomadCellX * 64 + 32;
-        int nomadCapZ = nomadCellZ * 64 + 32;
+        int nomadCapX = (nomadCellX * SkyArchipelagoGenerator.CellSpacingMeters) + (SkyArchipelagoGenerator.CellSpacingMeters / 2); // centre of an archipelago cell
+        int nomadCapZ = (nomadCellZ * SkyArchipelagoGenerator.CellSpacingMeters) + (SkyArchipelagoGenerator.CellSpacingMeters / 2);
         int nomadCapY = 148 + (int)(SplitMix64(prng ^ 0x19F3E7UL) % 36);
 
         _civilizations[4] = new HistoricalCivilizationRecord(
@@ -317,6 +343,7 @@ public sealed class ProceduralHistoricalChronicleGenerator
             nomadCapX, nomadCapY, nomadCapZ);
 
         _outsiderSkyTechMask = 0u;
+        PlaceFoundingCapitals(prng);
 
         for (int c = 0; c < _civilizations.Length; c++)
         {
@@ -337,6 +364,7 @@ public sealed class ProceduralHistoricalChronicleGenerator
         _artifactCount = 0;
         _spireCount = 0;
         _eraCount = 0;
+        _ruinCount = 0;
         _riseCount = 0;
         _fallCount = 0;
         _nextPolityId = LineageCount + 1;
@@ -345,6 +373,12 @@ public sealed class ProceduralHistoricalChronicleGenerator
         _dynamicsPrng = SplitMix64(prng ^ 0xC4A0_15D7_3E1B_9F25UL);
         _year = 1;
         _detailStartYear = Math.Max(2, _settings.SpanYears - _settings.DetailWindowYears + 1);
+        _ringCapacity = Math.Max(0, ledger.Capacity - ledger.Count - LedgerReserveEvents - LandmarkEventMax);
+        if (_detailRing.Length < _ringCapacity) _detailRing = new HistoricalEvent[_ringCapacity];
+        _ringHead = 0;
+        _ringCount = 0;
+        _detailDropped = 0;
+        _oldestDetailYear = 0;
 
         _centuriesPerLineage = (_settings.SpanYears + YearsPerCentury - 1) / YearsPerCentury;
         int centurySlots = LineageCount * _centuriesPerLineage;
@@ -357,6 +391,7 @@ public sealed class ProceduralHistoricalChronicleGenerator
             _lineages[i] = new LineageState
             {
                 Phase = LineagePhase.Unfounded,
+                CenturyMin = int.MaxValue,
                 FoundingYear = civ.FoundedYear,
                 FoundingX = civ.CapitalX,
                 FoundingZ = civ.CapitalZ
@@ -392,12 +427,11 @@ public sealed class ProceduralHistoricalChronicleGenerator
             }
         }
 
-        // Conflicts & Wars (Goblin Aggression vs Dwarves/Humans)
-        if ((year % 35 == 0) || (roll < 0.15f && year > 40))
+        // Conflicts & Wars: the yearly roll inside the war band picks the attacker; it fights its nearest living rival.
+        if (roll < _settings.WarChancePerYear)
         {
-            int attackerCiv = (roll < 0.5f) ? 4 : 3;
-            int defenderCiv = (attackerCiv == 4) ? 1 : 2;
-            ResolveBattle(attackerCiv - 1, defenderCiv - 1, year, tick, prng);
+            int attackerIdx = Math.Min(SkyNomadLineageIndex - 1, (int)(roll / _settings.WarChancePerYear * SkyNomadLineageIndex));
+            ResolveBattle(attackerIdx, year, tick);
         }
 
         // Sky Nomads Isolationism vs. Rare Seed-Emergent Malachor V Tech Leakage (Years 500..2000)
@@ -422,6 +456,11 @@ public sealed class ProceduralHistoricalChronicleGenerator
         for (int i = 0; i < LineageCount; i++)
         {
             StepLineage(i, year, tick);
+            ref var s = ref _lineages[i];
+            if (s.Phase == LineagePhase.Unfounded) continue;
+            int population = (int)s.Population;
+            if (population > s.CenturyPeak) s.CenturyPeak = population;
+            if (population < s.CenturyMin) s.CenturyMin = population;
         }
 
         if (year % YearsPerCentury == 0 || year == _settings.SpanYears)
@@ -442,8 +481,86 @@ public sealed class ProceduralHistoricalChronicleGenerator
             if (!s.EraOpen) continue;
             CloseEra(i, lastYear, s.Phase == LineagePhase.Reign ? ChronicleEraKind.Reign : ChronicleEraKind.Ruins, CivilizationFallCause.None);
         }
+        int start = _ringCapacity == 0 ? 0 : (_ringHead - _ringCount + _ringCapacity) % _ringCapacity;
+        for (int k = 0; k < _ringCount; k++)
+        {
+            ref readonly HistoricalEvent evt = ref _detailRing[(start + k) % _ringCapacity];
+            if (k == 0) _oldestDetailYear = (int)((ulong)evt.WorldTick / MicroTicksPerYear);
+            _ledger?.RecordEvent(in evt);
+        }
+        _ringCount = 0;
         _ledger = null;
-        _surfaceElevation = null;
+        _terrain = default;
+    }
+
+    /// <summary>
+    /// Places the 4 ground founding capitals from the seed, on land, inside the world radius and apart by the spacing slider.
+    /// Each people takes the candidate that fits it best: dwarves high ground, elves near the redwood grove,
+    /// humans flat ground, goblins low or broken ground. If no candidate meets the land and spacing rules, the best candidate is used.
+    /// </summary>
+    private void PlaceFoundingCapitals(ulong seed)
+    {
+        ulong rng = SplitMix64(seed ^ 0x6A09E667F3BCC909UL);
+        int radius = Math.Max(1, WorldBoundMeters - _settings.SuccessorCapitalDrift); // a successor capital also stays inside the bound
+        float minSpacingSq = _settings.CapitalMinSpacing * _settings.CapitalMinSpacing;
+
+        for (int i = 0; i < SkyNomadLineageIndex; i++)
+        {
+            byte species = _civilizations[i].SpeciesId;
+            bool haveValid = false;
+            float bestValidScore = float.MinValue, bestAnyScore = float.MinValue;
+            int vx = 0, vy = 0, vz = 0, ax = 0, ay = 0, az = 0;
+
+            for (int k = 0; k < CapitalSearchSamples; k++)
+            {
+                rng = SplitMix64(rng);
+                int x = (int)((rng & 0xFFFF) % (ulong)((2 * radius) + 1)) - radius;
+                int z = (int)(((rng >> 16) & 0xFFFF) % (ulong)((2 * radius) + 1)) - radius;
+                int y = _terrain.Elevation(x, z);
+                float score = ScoreCapitalSite(species, x, y, z);
+
+                bool valid = _terrain.IsLand(y);
+                for (int j = 0; j < i && valid; j++)
+                {
+                    float dx = x - _civilizations[j].CapitalX;
+                    float dz = z - _civilizations[j].CapitalZ;
+                    if ((dx * dx) + (dz * dz) < minSpacingSq) valid = false;
+                }
+
+                if (score > bestAnyScore) { bestAnyScore = score; ax = x; ay = y; az = z; }
+                if (valid && score > bestValidScore) { bestValidScore = score; vx = x; vy = y; vz = z; haveValid = true; }
+            }
+
+            if (!haveValid) { vx = ax; vy = ay; vz = az; }
+            ref readonly var civ = ref _civilizations[i];
+            _civilizations[i] = new HistoricalCivilizationRecord(civ.CivilizationId, civ.SpeciesId, civ.FoundedYear, civ.Name, civ.RulerName, vx, vy, vz);
+        }
+    }
+
+    private float ScoreCapitalSite(byte species, int x, int y, int z)
+    {
+        switch (species)
+        {
+            case 1: // dwarves: high ground
+                return y;
+            case 2: // elves: near the redwood grove when the terrain query knows one
+                if (!_terrain.HasElvenGrove) return 0.0f;
+                float gx = x - _terrain.ElvenGroveX;
+                float gz = z - _terrain.ElvenGroveZ;
+                return -MathF.Sqrt((gx * gx) + (gz * gz));
+            case 3: // humans: flat open ground
+                return -Roughness(x, y, z);
+            default: // goblins: low or broken ground (both in metres)
+                return Roughness(x, y, z) - (y - _terrain.SeaLevelY);
+        }
+    }
+
+    private int Roughness(int x, int y, int z)
+    {
+        int r = Math.Abs(_terrain.Elevation(x + RoughnessProbeMeters, z) - y);
+        r = Math.Max(r, Math.Abs(_terrain.Elevation(x - RoughnessProbeMeters, z) - y));
+        r = Math.Max(r, Math.Abs(_terrain.Elevation(x, z + RoughnessProbeMeters) - y));
+        return Math.Max(r, Math.Abs(_terrain.Elevation(x, z - RoughnessProbeMeters) - y));
     }
 
     private void FoundDueRealms(int year)
@@ -472,13 +589,17 @@ public sealed class ProceduralHistoricalChronicleGenerator
                 RiseSuccessor(i, year, tick, fromSchism: true);
                 return;
             case LineagePhase.Ruins:
+                // The survivors in the ruins grow back at the same logistic rate; no realm, so no famine, plague or war is recorded for them.
+                s.Population += s.Population * _settings.GrowthRatePerYear * (1.0f - (s.Population / _settings.CarryingCapacity));
+                if ((int)s.Population > s.CenturyPeak) s.CenturyPeak = (int)s.Population;
                 if (!s.EraOpen)
                 {
                     s.EraOpen = true;
                     s.EraStartYear = (ushort)year;
                     return;
                 }
-                if (NextUnit() < 1.0f / _settings.MeanRuinsYears)
+                // A successor rises only when the survivors have grown back to the collapse floor, so a new realm cannot fall at once.
+                if (NextUnit() < 1.0f / _settings.MeanRuinsYears && s.Population >= _settings.CollapsePopulationFraction * _settings.CarryingCapacity)
                 {
                     CloseEra(i, (ushort)(year - 1), ChronicleEraKind.Ruins, CivilizationFallCause.None);
                     RiseSuccessor(i, year, tick, fromSchism: false);
@@ -521,18 +642,21 @@ public sealed class ProceduralHistoricalChronicleGenerator
         }
     }
 
-    private void ResolveBattle(int attackerIdx, int defenderIdx, int year, ulong tick, ulong prng)
+    private void ResolveBattle(int attackerIdx, int year, ulong tick)
     {
         if (_lineages[attackerIdx].Phase != LineagePhase.Reign) return;
-        if (_lineages[defenderIdx].Phase != LineagePhase.Reign)
+        ref readonly var attackerCiv = ref _civilizations[attackerIdx];
+        int defenderIdx = -1;
+        long bestDistSq = long.MaxValue;
+        for (int i = 0; i < SkyNomadLineageIndex; i++)
         {
-            defenderIdx = -1;
-            for (int i = 0; i < SkyNomadLineageIndex; i++)
-            {
-                if (i != attackerIdx && _lineages[i].Phase == LineagePhase.Reign) { defenderIdx = i; break; }
-            }
-            if (defenderIdx < 0) return;
+            if (i == attackerIdx || _lineages[i].Phase != LineagePhase.Reign) continue;
+            long dx = _civilizations[i].CapitalX - attackerCiv.CapitalX;
+            long dz = _civilizations[i].CapitalZ - attackerCiv.CapitalZ;
+            long distSq = (dx * dx) + (dz * dz);
+            if (distSq < bestDistSq) { bestDistSq = distSq; defenderIdx = i; }
         }
+        if (defenderIdx < 0) return;
 
         ref var a = ref _lineages[attackerIdx];
         ref var d = ref _lineages[defenderIdx];
@@ -547,21 +671,15 @@ public sealed class ProceduralHistoricalChronicleGenerator
         d.Wars++;
 
         if (year < _detailStartYear) return;
+        // The battlefield is the frontier: the middle point between the two capitals, on the surface.
+        int bx = (_civilizations[attackerIdx].CapitalX + _civilizations[defenderIdx].CapitalX) / 2;
+        int bz = (_civilizations[attackerIdx].CapitalZ + _civilizations[defenderIdx].CapitalZ) / 2;
         Span<char> buffer = stackalloc char[128]; // text buffer capacity
         var w = new ChronicleTextWriter(buffer);
         w.Append("The Battle of Year ");
         w.Append(year);
         w.Append(" erupted over frontier borders.");
-        _ledger!.RecordEvent(
-            HistoricalEventType.FieldBattle,
-            (long)tick,
-            attackerIdx + 1,
-            defenderIdx + 1,
-            (int)((prng >> 8) % 200) - 100,
-            55,
-            (int)((prng >> 24) % 200) - 100,
-            w.Text,
-            metadataFlags: (uint)year);
+        RecordDetail(HistoricalEventType.FieldBattle, tick, attackerIdx + 1, defenderIdx + 1, bx, _terrain.Elevation(bx, bz), bz, w.Text, (uint)year);
     }
 
     private void ApplyLoss(ref LineageState s, float fraction, CivilizationFallCause cause)
@@ -584,9 +702,13 @@ public sealed class ProceduralHistoricalChronicleGenerator
         CloseEra(i, (ushort)year, ChronicleEraKind.Reign, cause);
         _fallCount++;
         s.Phase = cause == CivilizationFallCause.Schism ? LineagePhase.SchismPending : LineagePhase.Ruins;
-        if (s.Phase == LineagePhase.Ruins) s.Population = 0.0f;
+        // After a collapse only a fraction of the people survive. They wait in the ruins and found the successor (a bottleneck).
+        if (s.Phase == LineagePhase.Ruins) s.Population *= _settings.SurvivorFraction;
+        s.SurvivorsAtFall = (int)s.Population;
 
         ref readonly var civ = ref _civilizations[i];
+        _ruins[_ruinCount++] = new HistoricalRuinSite(
+            civ.CivilizationId, s.PolityId, civ.SpeciesId, cause, (ushort)year, s.EraPeak, civ.Name, civ.CapitalX, civ.CapitalY, civ.CapitalZ);
         _civilizations[i] = new HistoricalCivilizationRecord(
             civ.CivilizationId, civ.SpeciesId, civ.FoundedYear, civ.Name, civ.RulerName,
             civ.CapitalX, civ.CapitalY, civ.CapitalZ, isActive: false);
@@ -608,9 +730,20 @@ public sealed class ProceduralHistoricalChronicleGenerator
         byte species = old.SpeciesId;
 
         int drift = _settings.SuccessorCapitalDrift;
-        int x = s.FoundingX + (int)MathF.Round(((NextUnit() * 2.0f) - 1.0f) * drift);
-        int z = s.FoundingZ + (int)MathF.Round(((NextUnit() * 2.0f) - 1.0f) * drift);
-        int y = _surfaceElevation != null ? _surfaceElevation(x, z) : old.CapitalY;
+        int x = s.FoundingX, y = old.CapitalY, z = s.FoundingZ;
+        for (int attempt = 0; attempt < SuccessorLandAttempts; attempt++)
+        {
+            x = s.FoundingX + (int)MathF.Round(((NextUnit() * 2.0f) - 1.0f) * drift);
+            z = s.FoundingZ + (int)MathF.Round(((NextUnit() * 2.0f) - 1.0f) * drift);
+            y = _terrain.Elevation(x, z);
+            if (_terrain.IsLand(y)) break;
+        }
+        if (!_terrain.IsLand(y))
+        {
+            x = s.FoundingX;
+            z = s.FoundingZ;
+            y = _terrain.Elevation(x, z);
+        }
 
         Span<char> nameBuffer = stackalloc char[64]; // FixedString64 capacity
         var nameWriter = new ChronicleTextWriter(nameBuffer);
@@ -625,10 +758,8 @@ public sealed class ProceduralHistoricalChronicleGenerator
 
         s.Phase = LineagePhase.Reign;
         s.PolityId = _nextPolityId++;
-        if (!fromSchism || s.Population <= 0.0f)
-        {
-            s.Population = _settings.FoundingPopulationFraction * _settings.CarryingCapacity;
-        }
+        // A successor from the ruins starts with the survivors; a split-off realm keeps the people. At least one person founds it.
+        s.Population = MathF.Max(1.0f, s.Population);
         s.Stability = 1.0f;
         s.LastShock = CivilizationFallCause.None;
         OpenReignEra(ref s, year);
@@ -648,6 +779,7 @@ public sealed class ProceduralHistoricalChronicleGenerator
         s.EraOpen = true;
         s.EraStartYear = (ushort)year;
         s.EraPeak = (int)s.Population;
+        s.EraFounding = (int)s.Population;
         s.Rulers = 1;
         s.Wars = 0;
     }
@@ -662,7 +794,8 @@ public sealed class ProceduralHistoricalChronicleGenerator
             s.EraStartYear, endYear,
             reign ? s.Rulers : (ushort)0,
             reign ? s.Wars : (ushort)0,
-            reign ? s.EraPeak : 0,
+            reign ? s.EraPeak : (int)s.Population,
+            reign ? s.EraFounding : s.SurvivorsAtFall,
             civ.Name, civ.CapitalX, civ.CapitalY, civ.CapitalZ);
         s.EraCount++;
         s.EraOpen = false;
@@ -688,10 +821,12 @@ public sealed class ProceduralHistoricalChronicleGenerator
         {
             ref var s = ref _lineages[i];
             bool reign = s.Phase == LineagePhase.Reign;
+            int end = s.Phase == LineagePhase.Unfounded ? 0 : (int)s.Population; // realm people, or the survivors in the ruins
+            int min = s.Phase == LineagePhase.Unfounded ? 0 : Math.Min(s.CenturyMin, end);
             _centuries[(i * _centuriesPerLineage) + century - 1] = new CenturyPopulationSample(
-                i + 1, _civilizations[i].SpeciesId, (ushort)century, s.CenturyPeak,
-                reign ? (int)s.Population : 0, reign ? s.PolityId : 0);
-            s.CenturyPeak = reign ? (int)s.Population : 0;
+                i + 1, _civilizations[i].SpeciesId, (ushort)century, Math.Max(s.CenturyPeak, end), min, end, reign ? s.PolityId : 0);
+            s.CenturyPeak = end;
+            s.CenturyMin = s.Phase == LineagePhase.Unfounded ? int.MaxValue : end;
         }
     }
 
@@ -727,14 +862,7 @@ public sealed class ProceduralHistoricalChronicleGenerator
         w.Append(" forged the relic '");
         w.Append(name);
         w.Append("'.");
-        _ledger!.RecordEvent(
-            HistoricalEventType.ArtifactCreated,
-            (long)tick,
-            civ.CivilizationId,
-            _artifactCount,
-            civ.CapitalX, civ.CapitalY, civ.CapitalZ,
-            w.Text,
-            metadataFlags: (uint)mat);
+        RecordDetail(HistoricalEventType.ArtifactCreated, tick, civ.CivilizationId, _artifactCount, civ.CapitalX, civ.CapitalY, civ.CapitalZ, w.Text, (uint)mat);
     }
 
     private void RecordSkyTechLeak(int outsiderIdx, int year, ulong tick)
@@ -811,7 +939,17 @@ public sealed class ProceduralHistoricalChronicleGenerator
     private void RecordAt(int i, ulong tick, HistoricalEventType type, ReadOnlySpan<char> text, uint metadata)
     {
         ref readonly var civ = ref _civilizations[i];
-        _ledger!.RecordEvent(type, (long)tick, civ.CivilizationId, _lineages[i].PolityId, civ.CapitalX, civ.CapitalY, civ.CapitalZ, text, metadata);
+        RecordDetail(type, tick, civ.CivilizationId, _lineages[i].PolityId, civ.CapitalX, civ.CapitalY, civ.CapitalZ, text, metadata);
+    }
+
+    /// <summary>Puts a detail event in the ring. A full ring drops its oldest event, so the newest years stay.</summary>
+    private void RecordDetail(HistoricalEventType type, ulong tick, int primary, int secondary, int x, int y, int z, ReadOnlySpan<char> text, uint metadata)
+    {
+        if (_ringCapacity == 0) { _detailDropped++; return; }
+        if (_ringCount == _ringCapacity) _detailDropped++;
+        else _ringCount++;
+        _detailRing[_ringHead] = new HistoricalEvent(0, (long)tick, type, primary, secondary, x, y, z, new FixedString64(text), metadata);
+        _ringHead = (_ringHead + 1) % _ringCapacity;
     }
 
     /// <summary>The lower-case word for a fall cause, for chronicle text.</summary>
