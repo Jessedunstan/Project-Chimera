@@ -458,6 +458,7 @@ public partial class MainWorld
                 StepFaith();
                 StepHeroFoodRequests();
                 StepHeroTradeRequests();
+                StepHeroMarketTrades();
 
                 wt = MarkWorkerSection(WorkerSection.TroglodytesFaithFoodTrade, wt);
                 // 60 Hz Micro-tick continuous Cavern Flora & Agriculture (Plump Helmets, Tower Caps, Spore Dispersal)
@@ -556,6 +557,7 @@ public partial class MainWorld
                 if (microTick % 60 == 0)
                 {
                     simTick++;
+                    StepEconomyWorker(microTick);
                     StepHazardCycleFromWeather(simTick, currentHeroBody.Position);
                     ApplyPendingHazardRequest(simTick);
                     _evacuationController.StepSimulation(_creatureAgents.AsSpan(0, 4), _hazardCycle);

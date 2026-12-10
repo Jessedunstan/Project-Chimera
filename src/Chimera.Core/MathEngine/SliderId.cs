@@ -541,6 +541,28 @@ public enum SliderId : ushort
 
     FoveaBudgetHoldMargin = 926,
 
+    // --- NPC economy: markets, merchants, plots (1030 - 1049) ---
+    MarketProductionValuePerPerson = 1030,
+    MarketConsumptionValuePerPerson = 1031,
+    MarketPriceElasticity = 1032,
+    MarketPriceFloorFactor = 1033,
+    MarketPriceCeilingFactor = 1034,
+    MarketSpoilagePerYear = 1035,
+    MarketCoinPerPerson = 1036,
+    MarketPeoplePerMerchant = 1037,
+    MarketTradeRadius = 1038,
+    MarketLandSampleRadius = 1039,
+    MarketMineSampleDepth = 1040,
+    MerchantStartCapital = 1041,
+    MerchantCarryCapacityKg = 1042,
+    MerchantTravelSpeed = 1043,
+    MerchantTransportCostPerKgKm = 1044,
+    MerchantUpkeepPerYear = 1045,
+    MerchantPlotPrice = 1046,
+    MerchantCloseAfterLossYears = 1047,
+    MarketHistoryStepsPerYear = 1048,
+    MarketCoastPostPopulationShare = 1049,
+
     // --- Tree felling: chop notches, structural fall, push by big bodies, fluid displacement (1010 - 1016) ---
     TreeFellMaxBodyVoxels = 1010,
     TreeCanopyReachCells = 1011,
