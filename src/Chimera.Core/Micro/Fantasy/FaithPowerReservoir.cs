@@ -160,6 +160,17 @@ public struct FaithPowerReservoir
 }
 
 
+/// <summary>What one tick did to the prayer session of the Hero.</summary>
+public enum HeroPrayerTick : byte
+{
+    NotPraying = 0,
+    Prays = 1,
+    /// <summary>The Hero died or left the altar: the session stops, and the Hero does not pray in this tick.</summary>
+    Stopped = 2,
+    /// <summary>The last tick of the session: the Hero prays in this tick, then the session ends.</summary>
+    Ended = 3
+}
+
 /// <summary>The ritual blessings of one prayer session (simulation worker). Clear it with <see cref="Begin"/> when a session starts.</summary>
 public struct FaithRitualSession
 {
@@ -307,6 +318,32 @@ public static class FaithPowerEngine
         float need = Math.Clamp(settings.SerenityMoodNeed, 1e-3f, 1.0f);
         return Math.Clamp((need - mood01) / need, 0.0f, 1.0f);
     }
+
+    /// <summary>
+    /// One 60 Hz tick of the Hero prayer session. <paramref name="ticksLeft"/> is the count before the tick; the new
+    /// count is <paramref name="nextTicksLeft"/>. A Hero who is dead or out of reach stops at once and does not pray.
+    /// </summary>
+    public static HeroPrayerTick StepHeroPrayer(int ticksLeft, bool alive, bool inReach, out int nextTicksLeft)
+    {
+        if (ticksLeft <= 0)
+        {
+            nextTicksLeft = 0;
+            return HeroPrayerTick.NotPraying;
+        }
+        if (!alive || !inReach)
+        {
+            nextTicksLeft = 0;
+            return HeroPrayerTick.Stopped;
+        }
+        nextTicksLeft = ticksLeft - 1;
+        return nextTicksLeft == 0 ? HeroPrayerTick.Ended : HeroPrayerTick.Prays;
+    }
+
+    /// <summary>True when the Hero prays in this tick (counts as a praying believer and can start the ritual).</summary>
+    public static bool PraysThisTick(HeroPrayerTick tick) => tick is HeroPrayerTick.Prays or HeroPrayerTick.Ended;
+
+    /// <summary>The ritual runs once a second (every 60th micro-tick), and only while a believer prays.</summary>
+    public static bool IsRitualTick(bool anyBelieverPrays, ulong microTick) => anyBelieverPrays && microTick % 60UL == 0UL;
 
     /// <summary>Mood points for one unit of mood (ContinuousMoodModel.CalculateTargetMood divides the offsets by 100).</summary>
     public const float MoodPointsPerUnit = 100.0f;

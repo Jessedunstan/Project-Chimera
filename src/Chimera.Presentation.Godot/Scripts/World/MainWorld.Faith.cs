@@ -208,18 +208,18 @@ public partial class MainWorld
         bool heroAlive = !_heroHealth.IsDead;
         int heroTicks = System.Threading.Volatile.Read(ref _heroPrayerTicksLeft);
         if (heroTicks > _faithLastHeroTicks) _faithRitualSession.Begin(); // the Hero started a prayer session
-        if (heroTicks > 0)
+        bool inReach = heroTicks > 0 && HeroDistanceToAltar() <= _faithSettings.AltarReachMeters;
+        var heroPrayer = FaithPowerEngine.StepHeroPrayer(heroTicks, heroAlive, inReach, out int nextHeroTicks);
+        // A new /pray of the main thread in this tick wins over the count of the worker.
+        if (heroPrayer != HeroPrayerTick.NotPraying) System.Threading.Interlocked.CompareExchange(ref _heroPrayerTicksLeft, nextHeroTicks, heroTicks);
+        bool heroPrays = FaithPowerEngine.PraysThisTick(heroPrayer);
+        if (heroPrayer == HeroPrayerTick.Stopped)
         {
-            if (!heroAlive || HeroDistanceToAltar() > _faithSettings.AltarReachMeters)
-            {
-                System.Threading.Interlocked.Exchange(ref _heroPrayerTicksLeft, 0);
-                heroTicks = 0; // this tick the Hero no longer prays: no prayer inflow and no ritual blessing
-                _commandChat?.AddLogMessage("[color=#ffcc80]🙏 Your prayer stops:[/color] you left the altar.");
-            }
-            else if (System.Threading.Interlocked.Decrement(ref _heroPrayerTicksLeft) == 0)
-            {
-                _commandChat?.AddLogMessage($"[color=#ffe082]🙏 Your prayer ends.[/color] {_heroFaith.Meme} power: {ColonyFaithReservoir.Power:F1}.");
-            }
+            _commandChat?.AddLogMessage("[color=#ffcc80]🙏 Your prayer stops:[/color] you left the altar.");
+        }
+        else if (heroPrayer == HeroPrayerTick.Ended)
+        {
+            _commandChat?.AddLogMessage($"[color=#ffe082]🙏 Your prayer ends.[/color] {_heroFaith.Meme} power: {ColonyFaithReservoir.Power:F1}.");
         }
 
         bool colonistAlive = _creatureAgents[4].IsAlive;
@@ -228,7 +228,7 @@ public partial class MainWorld
             var faith = (FaithMemeKind)i;
             var congregation = new FaithCongregationSample();
             if (colonistAlive) congregation.AddBeliever(in _colonistFaith, faith, IsColonistPraying);
-            if (heroAlive) congregation.AddBeliever(in _heroFaith, faith, heroTicks > 0);
+            if (heroAlive) congregation.AddBeliever(in _heroFaith, faith, heroPrays);
             FaithPowerEngine.Step(ref _faithReservoirs[i], in _faithSettings, in congregation, 1);
         }
 
@@ -254,7 +254,7 @@ public partial class MainWorld
             ApplyFaithBlessing(kind);
         }
 
-        if ((IsColonistPraying || heroTicks > 0) && _currentSimMicroTick % 60 == 0) StepFaithRitual(heroTicks > 0); // 1 Hz
+        if (FaithPowerEngine.IsRitualTick(IsColonistPraying || heroPrays, (ulong)_currentSimMicroTick)) StepFaithRitual(heroPrays); // 1 Hz
         _faithLastHeroTicks = System.Threading.Volatile.Read(ref _heroPrayerTicksLeft);
 
         lock (_faithPublishLock) System.Array.Copy(_faithReservoirs, _faithReservoirsPublished, _faithReservoirs.Length);

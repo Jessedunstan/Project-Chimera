@@ -25,14 +25,14 @@ public class FaithInputContractTests
         return code[start..end];
     }
 
+    /// <summary>Wiring check (source text): the behaviour is tested in FaithPowerReservoirTests.HeroPrayer_*.</summary>
     [Fact]
-    public void HeroPrayerStop_ClearsTheLocalTickCount_SoNoBlessingFollows()
+    public void WiringCheck_StepFaith_UsesTheCoreHeroPrayerRule()
     {
         string step = Method(WorldScript("MainWorld.Faith.cs"), "private void StepFaith()");
-        int stop = step.IndexOf("Your prayer stops", System.StringComparison.Ordinal);
-        Assert.True(stop > 0);
-        string stopBranch = step[step.LastIndexOf("Interlocked.Exchange(ref _heroPrayerTicksLeft, 0)", stop, System.StringComparison.Ordinal)..stop];
-        Assert.Contains("heroTicks = 0;", stopBranch);
+        Assert.Contains("FaithPowerEngine.StepHeroPrayer(", step);
+        Assert.Contains("congregation.AddBeliever(in _heroFaith, faith, heroPrays)", step);
+        Assert.Contains("FaithPowerEngine.IsRitualTick(", step);
     }
 
     [Fact]
