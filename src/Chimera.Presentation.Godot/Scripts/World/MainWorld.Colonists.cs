@@ -414,6 +414,7 @@ public partial class MainWorld
         }
 
         _queuedColonistOrderCount = _colonistJobDriver.QueuedDesignationCount;
+        ReportColonistHaulResults();
 
         // 60Hz gravitational grounding: colonist falls if the ground beneath is mined away (never floats)
         float prevY = pos.Y; bool grounded = AgentGravityGrounding.Step(_voxelWorld, ref pos, ref _creatureAgents[4].VerticalVelocity); if (!grounded || MathF.Abs(pos.Y - prevY) > 0.05f) { _colonistJobDriver.Locomotion.CancelPath(); }

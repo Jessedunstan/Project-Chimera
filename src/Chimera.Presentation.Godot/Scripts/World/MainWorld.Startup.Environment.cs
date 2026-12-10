@@ -69,6 +69,11 @@ public partial class MainWorld
         InitializeBridgeAndSiegeEmplacements();
         _colonistLogistics = new ColonistLogisticsEngine(colonistCount: 256, stockpileCapacity: 256);
         _colonistLogistics.ReanchorSettlement(new SVector3(_shelterCenterPos.X, _shelterCenterPos.Y, _shelterCenterPos.Z));
+
+        // The colony stockpile has its position from the start (same cell as the builder crew muster), so a colonist
+        // can haul or harvest into it before the crew musters. The worker starts later: no other thread reads it yet.
+        var (stockX, stockSurfaceY, stockZ) = ResolveColonyStockpileCell();
+        _constructionStockpile.Position = new SVector3(stockX + 0.5f, stockSurfaceY + 1.0f, stockZ + 0.5f);
         _colonistLogisticsPresenter = new ColonistLogisticsPresenter { Name = "ColonistLogisticsPresenter" };
         AddChild(_colonistLogisticsPresenter);
     }

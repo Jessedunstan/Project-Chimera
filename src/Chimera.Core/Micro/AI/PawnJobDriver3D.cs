@@ -30,6 +30,18 @@ public enum PawnJobKind : byte
     HaulToStockpile = 12
 }
 
+/// <summary>Why a haul or harvest delivery did not start.</summary>
+public enum HaulRefusal : byte
+{
+    None = 0,
+    /// <summary>The order cell has no solid block (of the order material).</summary>
+    NoItem = 1,
+    /// <summary>The colony has no stockpile yet.</summary>
+    NoStockpile = 2,
+    /// <summary>The pawn has no path to the stockpile.</summary>
+    NoPathToStockpile = 3
+}
+
 /// <summary>
 /// 3D Voxel Job Driver connecting RimWorld psychological needs, mental break directives,
 /// and Dwarf Fortress / RimWorld Commander Mode Architect Designations (`MineVoxel`, `ClearSilt`, `FellFlora`, `SmoothRock`, `ConstructStructure`)
@@ -72,11 +84,23 @@ public sealed class PawnJobDriver3D
     /// </summary>
     public ConstructionMaterialStockpile? Stockpile { get; set; }
 
-    /// <summary>Material of the block that the pawn carries to the stockpile, or <see cref="MaterialId.None"/>.</summary>
+    /// <summary>Material of the load that the pawn carries to the stockpile (a hauled block or a harvested crop), or <see cref="MaterialId.None"/>.</summary>
     public MaterialId CarriedMaterial { get; private set; } = MaterialId.None;
 
-    /// <summary>Number of block units that this pawn put into the stockpile.</summary>
+    /// <summary>Number of units in the carried load (1 for a block; the crop yield for a harvest).</summary>
+    public int CarriedUnits { get; private set; }
+
+    /// <summary>Number of units that this pawn put into the stockpile.</summary>
     public int TotalUnitsHauled { get; private set; }
+
+    /// <summary>Number of loads that this pawn put down as a voxel because the delivery stopped (no path, or the order was cancelled).</summary>
+    public int TotalLoadsPutDown { get; private set; }
+
+    /// <summary>Why the last haul or harvest delivery did not start, or <see cref="HaulRefusal.None"/>.</summary>
+    public HaulRefusal LastHaulRefusal { get; private set; }
+
+    // The carried voxel (a hauled block keeps its data; it goes back into the world as the same voxel).
+    private Voxel _carriedVoxel;
 
     // Pathfinder of the active job: the haul job needs it for the second path (item cell to stockpile).
     private VoxelPathfinder? _jobPathfinder;
@@ -455,9 +479,13 @@ public sealed class PawnJobDriver3D
         CurrentJob = order.JobKind;
         IsInteractingAtGoal = false;
         JobStartTick = currentTick;
-        CarriedMaterial = MaterialId.None;
+        if (CarriedMaterial != MaterialId.None && volume is VoxelWorld startWorld)
+        {
+            PutDownLoad(startWorld, currentPosition); // a new job never loses the old load
+        }
         _jobPathfinder = pathfinder;
         _lastReplanPosition = new Vector2(float.NaN);
+        LastHaulRefusal = HaulRefusal.None;
 
         if (!TryResolveAdjacentStandPosition(volume, order.TargetX, order.TargetY, order.TargetZ, currentPosition, out Vector3 standPos))
         {
@@ -508,7 +536,8 @@ public sealed class PawnJobDriver3D
         return Locomotion.RequestPath(_jobPathfinder, volume, currentPosition, CurrentGoalPosition, currentTick);
     }
 
-    private bool IsDeliveringHaul => CurrentJob == PawnJobKind.HaulToStockpile && CarriedMaterial != MaterialId.None;
+    private bool IsDeliveringHaul =>
+        CarriedMaterial != MaterialId.None && CurrentJob is PawnJobKind.HaulToStockpile or PawnJobKind.HarvestCrop;
 
     private bool HasReachedArchitectWorkRange(Vector3 currentPosition, float interactionDistance)
     {
@@ -569,9 +598,13 @@ public sealed class PawnJobDriver3D
         IsInteractingAtGoal = false;
         JobStartTick = currentTick;
         ActiveJobAccumulatedDamage = 0.0f;
-        CarriedMaterial = MaterialId.None;
+        if (CarriedMaterial != MaterialId.None && volume is VoxelWorld startWorld)
+        {
+            PutDownLoad(startWorld, currentPosition); // a new job never loses the old load
+        }
         _jobPathfinder = pathfinder;
         _lastReplanPosition = new Vector2(float.NaN);
+        LastHaulRefusal = HaulRefusal.None;
 
         if (IsArchitectJobKind(job) && ActiveOrder.JobKind != job)
         {
@@ -606,6 +639,12 @@ public sealed class PawnJobDriver3D
     {
         legSwingAngleRad = 0.0f;
         armSwingAngleRad = 0.0f;
+
+        // The order was cancelled or the path to the stockpile failed: the load goes down as a voxel, it is never lost.
+        if (CarriedMaterial != MaterialId.None && !IsDeliveringHaul && volume is VoxelWorld loadWorld)
+        {
+            PutDownLoad(loadWorld, currentPosition);
+        }
 
         bool reachedGoal = IsArchitectWorkJob
             ? HasReachedArchitectWorkRange(currentPosition, interactionDistance)
@@ -684,6 +723,12 @@ public sealed class PawnJobDriver3D
         worldModified = false;
         legSwingAngleRad = 0.0f;
         armSwingAngleRad = 0.0f;
+
+        // The order was cancelled or the path to the stockpile failed: the load goes down as a voxel, it is never lost.
+        if (CarriedMaterial != MaterialId.None && !IsDeliveringHaul)
+        {
+            PutDownLoad(voxelWorld, currentPosition);
+        }
 
         bool reachedGoal = IsArchitectWorkJob
             ? HasReachedArchitectWorkRange(currentPosition, interactionDistance)
@@ -870,52 +915,142 @@ public sealed class PawnJobDriver3D
             }
 
             case PawnJobKind.HarvestCrop:
-            {
-                // The flora engine removes the crop voxel and its crop record. An immature crop stays: the job ends.
-                if (FloraEngine != null && FloraEngine.HarvestCrop(tx, ty, tz, voxelWorld, out _))
-                {
-                    worldModified = true;
-                }
-                CompleteCurrentJob(needTracker);
-                break;
-            }
-
             case PawnJobKind.HaulToStockpile:
             {
                 if (CarriedMaterial != MaterialId.None)
                 {
-                    // Delivery leg: the pawn stands at the stockpile and puts the carried block unit into it.
-                    Stockpile!.Deposit(CarriedMaterial, 1);
-                    TotalUnitsHauled++;
+                    // Delivery leg: the pawn stands at the stockpile and puts the carried load into it.
+                    Stockpile!.Deposit(CarriedMaterial, CarriedUnits);
+                    TotalUnitsHauled += CarriedUnits;
+                    LastDelivery = (CarriedMaterial, CarriedUnits);
                     CompleteCurrentJob(needTracker);
                     break;
                 }
 
-                // Pick-up leg: the item is the solid block at the order cell (of the order material, if the order names one).
+                // The yield or the item is a real load: the pawn carries it to the colony stockpile.
+                // Ask for the path to the stockpile first: without a path the crop or the item stays in place.
+                if (!TryRequestStockpilePath(voxelWorld, currentPosition, microTickIndex))
+                {
+                    CompleteCurrentJob(needTracker);
+                    break;
+                }
+
+                if (CurrentJob == PawnJobKind.HarvestCrop)
+                {
+                    // The flora engine removes the crop voxel and its crop record. An immature crop stays: the job ends.
+                    if (FloraEngine == null || !FloraEngine.HarvestCrop(tx, ty, tz, voxelWorld, out HarvestYield yield) || yield.PlumpHelmets == 0)
+                    {
+                        Locomotion.CancelPath();
+                        CompleteCurrentJob(needTracker);
+                        break;
+                    }
+
+                    worldModified = true;
+                    BeginCarry(Voxel.CreateSolid(MaterialId.FloraPlumpHelmet), (int)yield.PlumpHelmets);
+                    break;
+                }
+
+                // Haul pick-up leg: the item is the solid block at the order cell (of the order material, if the order names one).
                 Voxel item = voxelWorld.GetVoxel(tx, ty, tz);
                 bool isItem = item.IsSolid && (ActiveOrder.BuildMaterial == MaterialId.None || item.Material == ActiveOrder.BuildMaterial);
-                if (!isItem || Stockpile == null || _jobPathfinder == null ||
-                    !Locomotion.RequestPath(_jobPathfinder, voxelWorld, currentPosition, Stockpile.Position, microTickIndex))
+                if (!isItem)
                 {
-                    // No item, no stockpile or no path to the stockpile: leave the item in place.
+                    LastHaulRefusal = HaulRefusal.NoItem;
+                    Locomotion.CancelPath();
                     CompleteCurrentJob(needTracker);
                     break;
                 }
 
                 voxelWorld.SetVoxel(tx, ty, tz, Voxel.Air);
                 worldModified = true;
-                CarriedMaterial = item.Material;
-                CurrentGoalPosition = Stockpile.Position;
-                IsInteractingAtGoal = false;
+                BeginCarry(item, units: 1);
                 break;
             }
         }
     }
 
+    /// <summary>
+    /// Requests the path to the stockpile for the delivery leg. Returns false (and sets <see cref="LastHaulRefusal"/>)
+    /// when there is no stockpile or no path to it.
+    /// </summary>
+    private bool TryRequestStockpilePath(VoxelWorld voxelWorld, Vector3 currentPosition, ulong currentTick)
+    {
+        if (Stockpile == null || _jobPathfinder == null)
+        {
+            LastHaulRefusal = HaulRefusal.NoStockpile;
+            return false;
+        }
+
+        if (!Locomotion.RequestPath(_jobPathfinder, voxelWorld, currentPosition, Stockpile.Position, currentTick))
+        {
+            LastHaulRefusal = HaulRefusal.NoPathToStockpile;
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>Starts the delivery leg: the pawn carries <paramref name="load"/> to the stockpile on the requested path.</summary>
+    private void BeginCarry(in Voxel load, int units)
+    {
+        _carriedVoxel = load;
+        CarriedMaterial = load.Material;
+        CarriedUnits = units;
+        CurrentGoalPosition = Stockpile!.Position;
+        IsInteractingAtGoal = false;
+        _lastReplanPosition = new Vector2(float.NaN);
+    }
+
+    // Cells next to the feet where a load can go down, nearest first.
+    private static readonly (int dx, int dz)[] PutDownOffsets =
+    [
+        (1, 0), (-1, 0), (0, 1), (0, -1),
+        (1, 1), (1, -1), (-1, 1), (-1, -1)
+    ];
+
+    /// <summary>
+    /// Puts the carried load down as a real voxel: on the first free cell next to the feet that has solid ground
+    /// below. If no such cell exists, the load goes into the cell of the feet (the pawn then steps up onto it).
+    /// </summary>
+    private void PutDownLoad(VoxelWorld voxelWorld, Vector3 feet)
+    {
+        int fx = (int)MathF.Floor(feet.X);
+        int fy = (int)MathF.Floor(feet.Y + 1e-3f); // same foot-cell rule as AgentGravityGrounding
+        int fz = (int)MathF.Floor(feet.Z);
+        int cx = fx;
+        int cz = fz;
+        foreach (var (dx, dz) in PutDownOffsets)
+        {
+            if (voxelWorld.GetVoxel(fx + dx, fy, fz + dz).IsAir && voxelWorld.GetVoxel(fx + dx, fy - 1, fz + dz).IsSolid)
+            {
+                cx = fx + dx;
+                cz = fz + dz;
+                break;
+            }
+        }
+
+        voxelWorld.SetVoxel(cx, fy, cz, in _carriedVoxel);
+        LastPutDownCell = (cx, fy, cz);
+        LastPutDownMaterial = CarriedMaterial;
+        TotalLoadsPutDown++;
+        CarriedMaterial = MaterialId.None;
+        CarriedUnits = 0;
+    }
+
+    /// <summary>Cell of the last load that the pawn put down (see <see cref="TotalLoadsPutDown"/>). The caller remeshes it.</summary>
+    public (int X, int Y, int Z) LastPutDownCell { get; private set; }
+
+    /// <summary>Material of the last load that the pawn put down.</summary>
+    public MaterialId LastPutDownMaterial { get; private set; }
+
+    /// <summary>Material and units of the last delivery into the stockpile (see <see cref="TotalUnitsHauled"/>).</summary>
+    public (MaterialId Material, int Units) LastDelivery { get; private set; }
+
     private void CompleteCurrentJob(PawnNeedTracker needTracker)
     {
         needTracker.PhysicalExertion = 0.0f;
         CarriedMaterial = MaterialId.None;
+        CarriedUnits = 0;
         CurrentJob = PawnJobKind.Idle;
         IsInteractingAtGoal = false;
         ActiveOrder = default;

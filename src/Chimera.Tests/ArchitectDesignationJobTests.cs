@@ -331,7 +331,8 @@ public class ArchitectDesignationJobTests
         Assert.Equal(1, flora.ActiveCropCount);
         Assert.Equal(MaterialId.FloraPlumpHelmet, world.GetVoxel(6, 5, 3).Material);
 
-        var driver = new PawnJobDriver3D { FloraEngine = flora };
+        var stockpile = new ConstructionMaterialStockpile { Position = new Vector3(1.5f, 5.0f, 9.5f) };
+        var driver = new PawnJobDriver3D { FloraEngine = flora, Stockpile = stockpile };
         var pathfinder = new VoxelPathfinder();
         var needs = new PawnNeedTracker(201);
         var health = PawnHealthSet.CreateFresh();
@@ -343,17 +344,21 @@ public class ArchitectDesignationJobTests
         Assert.Equal(PawnJobKind.HarvestCrop, driver.CurrentJob);
 
         // The HUD message and the designation removal in MainWorld need the world-modified flag on the completion tick.
-        bool modifiedOnCompletion = false;
-        for (ulong tick = 1; tick <= 300 && driver.CurrentJob != PawnJobKind.Idle; tick++)
+        bool modifiedOnHarvest = false;
+        for (ulong tick = 1; tick <= 900 && driver.CurrentJob != PawnJobKind.Idle; tick++)
         {
+            bool cropBefore = !world.GetVoxel(6, 5, 3).IsAir;
             driver.StepJobMicroTick(tick, world, in health, needs, ref pawnPos, ref velocity, out _, out _, out bool modified);
-            modifiedOnCompletion = modified;
+            if (cropBefore && world.GetVoxel(6, 5, 3).IsAir) modifiedOnHarvest = modified;
         }
 
         Assert.Equal(PawnJobKind.Idle, driver.CurrentJob);
-        Assert.True(modifiedOnCompletion);
+        Assert.True(modifiedOnHarvest);
         Assert.True(world.GetVoxel(6, 5, 3).IsAir, "The colonist must harvest the crop voxel.");
         Assert.Equal(0, flora.ActiveCropCount); // The crop record goes too: the flora engine must not grow it again.
+        // The yield does not vanish: the colonist carries it into the colony stockpile.
+        Assert.Equal(1, stockpile.GetUnits(MaterialId.FloraPlumpHelmet));
+        Assert.True(Vector3.Distance(pawnPos, stockpile.Position) <= 1.25f, $"The colonist must carry the crop to the stockpile (at {pawnPos}).");
     }
 
     [Fact]
@@ -427,5 +432,88 @@ public class ArchitectDesignationJobTests
         Assert.True(pathCancels > 0, "The test must cross a step: the path must be cancelled at least one time.");
         Assert.Equal(PawnJobKind.Idle, driver.CurrentJob);
         Assert.True(world.GetVoxel(9, 5, 2).IsAir, "The colonist must keep the job after a path cancel and mine the block.");
+    }
+
+    private static int CountVoxels(VoxelWorld world, MaterialId material)
+    {
+        int count = 0;
+        for (int x = -2; x <= 12; x++)
+            for (int y = 3; y <= 8; y++)
+                for (int z = -2; z <= 12; z++)
+                    if (world.GetVoxel(x, y, z).Material == material) count++;
+        return count;
+    }
+
+    [Theory]
+    [InlineData(false)] // the path to the stockpile is walled off during the delivery
+    [InlineData(true)]  // the player cancels the order during the delivery
+    public void PawnJobDriver3D_HaulDeliveryStops_TheBlockIsPutDownAsAVoxel_NeverLost(bool cancelOrder)
+    {
+        var world = CreateFlatFloorWorld();
+        world.SetVoxel(6, 5, 2, Voxel.CreateSolid(MaterialId.RockLimestone));
+        var stockpile = new ConstructionMaterialStockpile { Position = new Vector3(2.5f, 5.0f, 10.5f) };
+        var driver = new PawnJobDriver3D { Stockpile = stockpile };
+        var pathfinder = new VoxelPathfinder();
+        var needs = new PawnNeedTracker(201);
+        var health = PawnHealthSet.CreateFresh();
+        Assert.True(driver.EnqueueDesignation(ArchitectDesignationOrder.CreateHaulToStockpile(6, 5, 2, MaterialId.RockLimestone)));
+        Vector3 pawnPos = new(1.5f, 5.0f, 2.5f);
+        Vector3 velocity = Vector3.Zero;
+        Assert.True(driver.TryStartNextQueuedDesignation(pathfinder, world, pawnPos, 1, out _));
+
+        bool stopped = false;
+        for (ulong tick = 1; tick <= 900; tick++)
+        {
+            driver.StepJobMicroTick(tick, world, in health, needs, ref pawnPos, ref velocity, out _, out _, out _);
+            if (!stopped && driver.CarriedMaterial == MaterialId.RockLimestone && Vector3.Distance(pawnPos, stockpile.Position) < 5.0f)
+            {
+                stopped = true;
+                if (cancelOrder)
+                {
+                    driver.CancelDesignationsInBox(6, 5, 2, 6, 5, 2);
+                }
+                else
+                {
+                    // A 3-block wall ring around the stockpile cell: no path; the current path stops.
+                    for (int dx = -1; dx <= 1; dx++)
+                        for (int dz = -1; dz <= 1; dz++)
+                            for (int y = 5; y <= 7; y++)
+                                if (dx != 0 || dz != 0) world.SetVoxel(2 + dx, y, 10 + dz, Voxel.CreateSolid(MaterialId.RockGranite));
+                    driver.Locomotion.CancelPath();
+                }
+            }
+
+            if (stopped && driver.CurrentJob == PawnJobKind.Idle && driver.CarriedMaterial == MaterialId.None) break;
+        }
+
+        Assert.True(stopped, "The test must stop the delivery while the colonist carries the block.");
+        Assert.Equal(MaterialId.None, driver.CarriedMaterial);
+        Assert.Equal(0, stockpile.GetUnits(MaterialId.RockLimestone));
+        Assert.True(world.GetVoxel(6, 5, 2).IsAir, "The block was picked up.");
+        Assert.Equal(1, CountVoxels(world, MaterialId.RockLimestone)); // the block is in the world again: mass is kept
+    }
+
+    [Fact]
+    public void PawnJobDriver3D_HaulWithoutStockpile_IsRefusedWithAReason_AndTheBlockStays()
+    {
+        var world = CreateFlatFloorWorld();
+        world.SetVoxel(6, 5, 2, Voxel.CreateSolid(MaterialId.RockLimestone));
+        var driver = new PawnJobDriver3D(); // no stockpile
+        var pathfinder = new VoxelPathfinder();
+        var needs = new PawnNeedTracker(201);
+        var health = PawnHealthSet.CreateFresh();
+        Assert.True(driver.EnqueueDesignation(ArchitectDesignationOrder.CreateHaulToStockpile(6, 5, 2, MaterialId.RockLimestone)));
+        Vector3 pawnPos = new(1.5f, 5.0f, 2.5f);
+        Vector3 velocity = Vector3.Zero;
+        Assert.True(driver.TryStartNextQueuedDesignation(pathfinder, world, pawnPos, 1, out _));
+
+        for (ulong tick = 1; tick <= 600 && driver.CurrentJob != PawnJobKind.Idle; tick++)
+        {
+            driver.StepJobMicroTick(tick, world, in health, needs, ref pawnPos, ref velocity, out _, out _, out _);
+        }
+
+        Assert.Equal(PawnJobKind.Idle, driver.CurrentJob);
+        Assert.Equal(HaulRefusal.NoStockpile, driver.LastHaulRefusal);
+        Assert.Equal(MaterialId.RockLimestone, world.GetVoxel(6, 5, 2).Material);
     }
 }
