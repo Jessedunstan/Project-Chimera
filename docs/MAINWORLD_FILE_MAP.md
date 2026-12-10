@@ -107,6 +107,8 @@ The result: two agents that work on two features edit different files. They shar
 |---|---|
 | `MainWorld.Beasts.cs` | Forgotten Beasts, Hero syndromes, necromantic thralls and the grimoire |
 | `MainWorld.BuildingMode.cs` | Commander Building Mode: blueprints, hologram, placement, builder crew |
+| `MainWorld.Crab.cs` | Giant crab: worker step of the walker and nomad route, published pose, deck replica, Hero riding, `/crab` commands |
+| `MainWorld.CrabProof.cs` | Proof capture `--capture-crab-proof`: the crab walks on real terrain, the Hero rides the deck, a block is built on the deck |
 | `MainWorld.ColonistHauling.cs` | Colonist haul and harvest results for the player: deliveries, loads put down, refusals |
 | `MainWorld.Combat.cs` | Anatomical combat damage on the Hero, bleeding, and the respawn |
 | `MainWorld.Creatures.cs` | Sky creatures, lizards and the evolution test creatures |
