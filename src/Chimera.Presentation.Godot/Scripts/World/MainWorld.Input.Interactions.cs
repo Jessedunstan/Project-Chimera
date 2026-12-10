@@ -176,6 +176,8 @@ public partial class MainWorld
     /// <summary>Right click on a crafting station, depot, sluice, waterwheel, crop soil or crate. True: the event is consumed.</summary>
     private bool TryHandleStationInteractionInput(VoxelRaycastHit hit)
     {
+        if (TryHandleFaithAltarInput(hit)) return true;
+
         // In-World Dark Slab Reading Priority (Law IV & XI)
         if (IsTargetingNecromancerDeathSlab(hit.VoxelX, hit.VoxelY, hit.VoxelZ, out var matchedSpire))
         {

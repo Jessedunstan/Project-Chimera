@@ -59,6 +59,7 @@ public partial class MainWorld
         if (TryHandleMachineCommand(verb, parts)) return;
         if (TryHandleAudioCommand(verb, parts)) return;
         if (TryHandleDebugCommand(verb, parts)) return;
+        if (TryHandleFaithCommand(verb, parts)) return;
 
         _commandChat?.AddLogMessage($"[color=#888888]Command '{verb}' dispatched. Type /help for directory.[/color]");
     }

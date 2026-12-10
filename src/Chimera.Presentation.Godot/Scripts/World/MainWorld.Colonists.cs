@@ -326,7 +326,7 @@ public partial class MainWorld
         }
 
         // 2. Job Evaluation if idle and no active path
-        if (_colonistJobDriver.CurrentJob == PawnJobKind.Idle && !_colonistJobDriver.Locomotion.HasActivePath)
+        if (_colonistJobDriver.CurrentJob == PawnJobKind.Idle && !_colonistJobDriver.Locomotion.HasActivePath && !IsColonistPraying)
         {
             var nextJob = _colonistJobDriver.EvaluateHighestPriorityJob(_colonistNeeds, _colonistMental, out _);
             if (PawnJobDriver3D.IsArchitectJobKind(nextJob))
@@ -424,6 +424,7 @@ public partial class MainWorld
         }
         _creatureAgents[4].LegSwingAngleRad = legSwing;
         _creatureAgents[4].ArmSwingAngleRad = armSwing;
+        StepColonistPrayer(priorJob);
 
         // 4. Tactical Combat Reaction & Armor Deflection against Cavern Troglodytes (Phase 9 Shift 11)
         if (_cavernTroglodytes != null && _cavernTroglodytes.Count > 0 && _creatureAgents.Length > 4 && _creatureAgents[4].IsAlive)
@@ -622,7 +623,7 @@ public partial class MainWorld
     {
         if (_tactileHotbarHud != null)
         {
-            var resolved = MicroVoxelItemCatalog.ResolveArchetype(_tactileHotbarHud.ActiveItem.Key);
+            var resolved = MicroVoxelItemCatalog.ResolveHotbarArchetype(_tactileHotbarHud.ActiveItem.Key);
             if (resolved != SimItemArchetypeId.None) return resolved;
         }
         return SimItemArchetypeId.IronPickaxe;

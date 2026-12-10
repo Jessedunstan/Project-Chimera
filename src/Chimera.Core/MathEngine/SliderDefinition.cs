@@ -253,5 +253,26 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.CombatBloodVolumePerBodyMass, SliderCategory.Biology, "CombatBloodVolumePerBodyMass", "ml/kg", 40.0f, 110.0f, 70.0f));
         Register(new SliderDefinition(SliderId.CombatHumanoidBodyMass, SliderCategory.Biology, "CombatHumanoidBodyMass", "kg", 30.0f, 200.0f, 70.0f));
         Register(new SliderDefinition(SliderId.CombatHeroRespawnDelay, SliderCategory.Biology, "CombatHeroRespawnDelay", "s", 0.0f, 120.0f, 5.0f));
+
+        // --- Faith Power Reservoir (740 - 758) ---
+        Register(new SliderDefinition(SliderId.FaithDevotionPowerRate, SliderCategory.Social, "FaithDevotionPowerRate", "power/s per believer", 0.0f, 1.0f, 0.02f));
+        Register(new SliderDefinition(SliderId.FaithPrayerPowerRate, SliderCategory.Social, "FaithPrayerPowerRate", "power/s per praying believer", 0.0f, 5.0f, 0.5f));
+        Register(new SliderDefinition(SliderId.FaithDecayHalfLife, SliderCategory.Social, "FaithDecayHalfLife", "s", 10.0f, 86400.0f, 1800.0f));
+        Register(new SliderDefinition(SliderId.FaithSacrificePowerCeiling, SliderCategory.Social, "FaithSacrificePowerCeiling", "power", 0.0f, 1000.0f, 60.0f));
+        Register(new SliderDefinition(SliderId.FaithSacrificeValueScale, SliderCategory.Social, "FaithSacrificeValueScale", "coins", 1.0f, 10000.0f, 40.0f));
+        Register(new SliderDefinition(SliderId.FaithSacrificeValuePerKg, SliderCategory.Social, "FaithSacrificeValuePerKg", "coins/kg", 0.0f, 100.0f, 2.0f));
+        Register(new SliderDefinition(SliderId.FaithBlessingMinimumSpend, SliderCategory.Social, "FaithBlessingMinimumSpend", "power", 0.0f, 1000.0f, 5.0f));
+        Register(new SliderDefinition(SliderId.FaithBlessingSpendFraction, SliderCategory.Social, "FaithBlessingSpendFraction", "ratio", 0.01f, 1.0f, 0.5f));
+        Register(new SliderDefinition(SliderId.FaithBlessingStrengthScale, SliderCategory.Social, "FaithBlessingStrengthScale", "power", 1.0f, 1000.0f, 25.0f));
+        Register(new SliderDefinition(SliderId.FaithSerenityMaxMoodPoints, SliderCategory.Social, "FaithSerenityMaxMoodPoints", "mood points", 0.0f, 50.0f, 15.0f));
+        Register(new SliderDefinition(SliderId.FaithSerenityHalfLife, SliderCategory.Social, "FaithSerenityHalfLife", "s", 10.0f, 86400.0f, 600.0f));
+        Register(new SliderDefinition(SliderId.FaithSerenityDuration, SliderCategory.Social, "FaithSerenityDuration", "s", 10.0f, 86400.0f, 2400.0f));
+        Register(new SliderDefinition(SliderId.FaithMendingMaxFraction, SliderCategory.Biology, "FaithMendingMaxFraction", "ratio", 0.0f, 1.0f, 0.6f));
+        Register(new SliderDefinition(SliderId.FaithPrayerSessionDuration, SliderCategory.Social, "FaithPrayerSessionDuration", "s", 1.0f, 600.0f, 20.0f));
+        Register(new SliderDefinition(SliderId.FaithAltarReach, SliderCategory.Social, "FaithAltarReach", "m", 0.5f, 10.0f, 3.5f));
+        Register(new SliderDefinition(SliderId.FaithBelieverDevotionMin, SliderCategory.Social, "FaithBelieverDevotionMin", "normalized [0..1]", 0.0f, 1.0f, 0.35f));
+        Register(new SliderDefinition(SliderId.FaithBelieverDevotionMax, SliderCategory.Social, "FaithBelieverDevotionMax", "normalized [0..1]", 0.0f, 1.0f, 0.95f));
+        Register(new SliderDefinition(SliderId.FaithRitualAskThreshold, SliderCategory.Social, "FaithRitualAskThreshold", "urgency x strength", 0.0f, 1.0f, 0.1f));
+        Register(new SliderDefinition(SliderId.FaithSerenityMoodNeed, SliderCategory.Social, "FaithSerenityMoodNeed", "mood [0..1]", 0.0f, 1.0f, 0.35f));
     }
 }
