@@ -523,6 +523,27 @@ public enum SliderId : ushort
     RuinSiteMargin = 987,
     RuinsPerWorldCap = 988,
 
+    // --- Creature possession: the player plays as a creature (990 - 1009) ---
+    PossessionTrotFroudeNumber = 990,
+    PossessionSprintFroudeNumber = 991,
+    PossessionJumpHeightPerBodyHeight = 992,
+    PossessionStepHeightPerBodyHeight = 993,
+    PossessionBodyWidthPerHeight = 994,
+    PossessionHungerPerSecond = 995,
+    PossessionGrowthSecondsToAdult = 996,
+    PossessionGrowthMaxHunger = 997,
+    PossessionHatchlingSizeFraction = 998,
+    PossessionPointsPerSurvivedMinute = 999,
+    PossessionPointsPerMeal = 1000,
+    PossessionAdaptCostPoints = 1001,
+    PossessionAdaptGeneStep = 1002,
+    PossessionBiteReachPerBodyHeight = 1003,
+    PossessionMealSatiationPerMassRatio = 1004,
+    PossessionEatMinHunger = 1005,
+    PossessionOffspringStartHunger = 1006,
+    PossessionCameraDistancePerBodyHeight = 1007,
+    PossessionCameraHeightPerBodyHeight = 1008,
+
     EcologyDenStartRetryTicks = 806,
     EcologyDenSearchCellsPerTick = 807,
 

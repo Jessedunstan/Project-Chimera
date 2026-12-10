@@ -522,6 +522,26 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.RuinTimberLifetimeYears, SliderCategory.Social, "RuinTimberLifetimeYears", "years", 10f, 2000f, 300f));
         Register(new SliderDefinition(SliderId.RuinSiteMargin, SliderCategory.Social, "RuinSiteMargin", "m", 0f, 256f, 48f));
         Register(new SliderDefinition(SliderId.RuinsPerWorldCap, SliderCategory.Social, "RuinsPerWorldCap", "ruins", 0f, 256f, 64f));
+        // --- Creature possession: the player plays as a creature (990 - 1009) ---
+        Register(new SliderDefinition(SliderId.PossessionTrotFroudeNumber, SliderCategory.Biology, "PossessionTrotFroudeNumber", "Froude number v^2/(g h) of the default gait, h = body height", 0.1f, 3f, 1f));
+        Register(new SliderDefinition(SliderId.PossessionSprintFroudeNumber, SliderCategory.Biology, "PossessionSprintFroudeNumber", "Froude number v^2/(g h) with Shift held", 0.5f, 6f, 3f));
+        Register(new SliderDefinition(SliderId.PossessionJumpHeightPerBodyHeight, SliderCategory.Biology, "PossessionJumpHeightPerBodyHeight", "jump height / body height", 0f, 5f, 2f));
+        Register(new SliderDefinition(SliderId.PossessionStepHeightPerBodyHeight, SliderCategory.Biology, "PossessionStepHeightPerBodyHeight", "step-up height / body height (the collider limits it to 1 voxel)", 0f, 5f, 2.5f));
+        Register(new SliderDefinition(SliderId.PossessionBodyWidthPerHeight, SliderCategory.Biology, "PossessionBodyWidthPerHeight", "collision box width / body height", 0.3f, 4f, 1.2f));
+        Register(new SliderDefinition(SliderId.PossessionHungerPerSecond, SliderCategory.Biology, "PossessionHungerPerSecond", "hunger fraction per s at body size 1 (Kleiber: x size^0.75)", 0f, 0.05f, 0.002f));
+        Register(new SliderDefinition(SliderId.PossessionGrowthSecondsToAdult, SliderCategory.Biology, "PossessionGrowthSecondsToAdult", "s from hatchling to adult while fed", 10f, 36000f, 600f));
+        Register(new SliderDefinition(SliderId.PossessionGrowthMaxHunger, SliderCategory.Biology, "PossessionGrowthMaxHunger", "hunger fraction above which growth stops", 0f, 1f, 0.8f));
+        Register(new SliderDefinition(SliderId.PossessionHatchlingSizeFraction, SliderCategory.Biology, "PossessionHatchlingSizeFraction", "hatchling body size / adult body size", 0.05f, 1f, 0.4f));
+        Register(new SliderDefinition(SliderId.PossessionPointsPerSurvivedMinute, SliderCategory.Biology, "PossessionPointsPerSurvivedMinute", "adaptation points per minute alive and not starving", 0f, 20f, 1f));
+        Register(new SliderDefinition(SliderId.PossessionPointsPerMeal, SliderCategory.Biology, "PossessionPointsPerMeal", "adaptation points per eaten prey", 0f, 20f, 2f));
+        Register(new SliderDefinition(SliderId.PossessionAdaptCostPoints, SliderCategory.Biology, "PossessionAdaptCostPoints", "adaptation points for one /adapt step", 0f, 50f, 2f));
+        Register(new SliderDefinition(SliderId.PossessionAdaptGeneStep, SliderCategory.Biology, "PossessionAdaptGeneStep", "change of the lineage gene for one /adapt step", 0.001f, 0.5f, 0.05f));
+        Register(new SliderDefinition(SliderId.PossessionBiteReachPerBodyHeight, SliderCategory.Biology, "PossessionBiteReachPerBodyHeight", "bite reach / body height", 0.5f, 10f, 3f));
+        Register(new SliderDefinition(SliderId.PossessionMealSatiationPerMassRatio, SliderCategory.Biology, "PossessionMealSatiationPerMassRatio", "hunger removed per (prey mass / own mass)", 0f, 5f, 1f));
+        Register(new SliderDefinition(SliderId.PossessionEatMinHunger, SliderCategory.Biology, "PossessionEatMinHunger", "hunger fraction below which the creature does not eat", 0f, 1f, 0.05f));
+        Register(new SliderDefinition(SliderId.PossessionOffspringStartHunger, SliderCategory.Biology, "PossessionOffspringStartHunger", "hunger fraction of a new hatchling", 0f, 1f, 0.3f));
+        Register(new SliderDefinition(SliderId.PossessionCameraDistancePerBodyHeight, SliderCategory.Biology, "PossessionCameraDistancePerBodyHeight", "third-person camera distance / body height", 1f, 30f, 7f));
+        Register(new SliderDefinition(SliderId.PossessionCameraHeightPerBodyHeight, SliderCategory.Biology, "PossessionCameraHeightPerBodyHeight", "camera pivot height above the feet / body height", 0.5f, 10f, 2.5f));
         Register(new SliderDefinition(SliderId.EcologyDenStartRetryTicks, SliderCategory.Ecology, "EcologyDenStartRetryTicks", "ticks", 0.0f, 3600.0f, 300.0f));
         Register(new SliderDefinition(SliderId.EcologyDenSearchCellsPerTick, SliderCategory.Ecology, "EcologyDenSearchCellsPerTick", "cells", 16.0f, 4096.0f, 256.0f));
         Register(new SliderDefinition(SliderId.CrabDeckWidth, SliderCategory.Biology, "CrabDeckWidth", "voxels", 8.0f, 32.0f, 16.0f));

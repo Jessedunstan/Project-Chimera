@@ -1,0 +1,67 @@
+using System;
+using Chimera.Core.MathEngine;
+
+namespace Chimera.Core.Ecology.Possession;
+
+/// <summary>
+/// The slider values of creature possession (sliders 990 - 1008), plus the legal body size range
+/// (<see cref="SliderId.BioBodySize"/>), the inheritance growth sensitivity (<see cref="SliderId.BioGenerationalGrowthFactor"/>)
+/// and the mutation standard deviation (<see cref="SliderId.BioMutationRate"/>).
+/// </summary>
+public readonly record struct CreaturePossessionSettings(
+    float TrotFroudeNumber,
+    float SprintFroudeNumber,
+    float JumpHeightPerBodyHeight,
+    float StepHeightPerBodyHeight,
+    float BodyWidthPerHeight,
+    float HungerPerSecond,
+    float GrowthSecondsToAdult,
+    float GrowthMaxHunger,
+    float HatchlingSizeFraction,
+    float PointsPerSurvivedMinute,
+    float PointsPerMeal,
+    float AdaptCostPoints,
+    float AdaptGeneStep,
+    float BiteReachPerBodyHeight,
+    float MealSatiationPerMassRatio,
+    float EatMinHunger,
+    float OffspringStartHunger,
+    float CameraDistancePerBodyHeight,
+    float CameraHeightPerBodyHeight,
+    float BodySizeMin,
+    float BodySizeMax,
+    float GenerationalGrowthFactor,
+    float MutationSigma)
+{
+    public static CreaturePossessionSettings Default { get; } = FromBank(new ContinuousParameterBank());
+
+    public static CreaturePossessionSettings FromBank(ContinuousParameterBank bank)
+    {
+        ArgumentNullException.ThrowIfNull(bank);
+        ContinuousParameterBank.TryGetDefinition(SliderId.BioBodySize, out SliderDefinition bodySize);
+        return new CreaturePossessionSettings(
+            bank.GetSliderValue(SliderId.PossessionTrotFroudeNumber),
+            bank.GetSliderValue(SliderId.PossessionSprintFroudeNumber),
+            bank.GetSliderValue(SliderId.PossessionJumpHeightPerBodyHeight),
+            bank.GetSliderValue(SliderId.PossessionStepHeightPerBodyHeight),
+            bank.GetSliderValue(SliderId.PossessionBodyWidthPerHeight),
+            bank.GetSliderValue(SliderId.PossessionHungerPerSecond),
+            bank.GetSliderValue(SliderId.PossessionGrowthSecondsToAdult),
+            bank.GetSliderValue(SliderId.PossessionGrowthMaxHunger),
+            bank.GetSliderValue(SliderId.PossessionHatchlingSizeFraction),
+            bank.GetSliderValue(SliderId.PossessionPointsPerSurvivedMinute),
+            bank.GetSliderValue(SliderId.PossessionPointsPerMeal),
+            bank.GetSliderValue(SliderId.PossessionAdaptCostPoints),
+            bank.GetSliderValue(SliderId.PossessionAdaptGeneStep),
+            bank.GetSliderValue(SliderId.PossessionBiteReachPerBodyHeight),
+            bank.GetSliderValue(SliderId.PossessionMealSatiationPerMassRatio),
+            bank.GetSliderValue(SliderId.PossessionEatMinHunger),
+            bank.GetSliderValue(SliderId.PossessionOffspringStartHunger),
+            bank.GetSliderValue(SliderId.PossessionCameraDistancePerBodyHeight),
+            bank.GetSliderValue(SliderId.PossessionCameraHeightPerBodyHeight),
+            bodySize.MinValue,
+            bodySize.MaxValue,
+            bank.GetSliderValue(SliderId.BioGenerationalGrowthFactor),
+            bank.GetSliderValue(SliderId.BioMutationRate));
+    }
+}
