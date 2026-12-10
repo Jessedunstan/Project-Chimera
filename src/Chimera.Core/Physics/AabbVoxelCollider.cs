@@ -30,6 +30,7 @@ public static class AabbVoxelCollider
 
     /// <summary>Matches DualContourMesher surface zero-crossing bias for intact natural terrain gliding.</summary>
     private const float DualContourSurfaceBias = 0.001f;
+    private const float MaxSurfaceAboveVoxelTop = 0.5f; // half a voxel: the largest gap that the smoothed mesh can show
 
     /// <summary>Static Coulomb friction coefficient mu_0 (tan(53.5°) ≈ 1.35) governing continuous slope traction vs slip.</summary>
     public const float DefaultSlopeFrictionMu0 = 1.35f;
@@ -534,6 +535,12 @@ public static class AabbVoxelCollider
         Voxel support = world.GetVoxel(ix, surfFloor, iz);
         Voxel below = world.GetVoxel(ix, surfFloor - 1, iz);
         if (!support.IsSolid && !below.IsSolid)
+            return false;
+
+        // The smooth surface must not float above the real voxels. When the support voxel is air, the top of the real
+        // ground is surfFloor; a body on a surface more than half a voxel above it would rest in the air (for example over
+        // a column that was dug or carved lower than the stratigraphy noise). Then the body falls onto the real voxels.
+        if (!support.IsSolid && continuousSurfaceY - surfFloor > MaxSurfaceAboveVoxelTop)
             return false;
 
         if (support.IsArchitectural || below.IsArchitectural)
