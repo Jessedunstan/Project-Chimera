@@ -135,7 +135,11 @@ public partial class MainWorld
             1.0f / 60.0f);
 
         // Step Rain World Cavern Lizard Dynamic Ecology, Chromatic Camouflage & Cyan Jet Impulse (60Hz AabbVoxelCollider)
-        if (!StepLizardDenTrip(LizardDenTripRed, ref _redLizardBody, 0, microTick, bodyDryMassKg: 38.0f) && _creatureAgents.Length > 1 && _creatureAgents[1].IsAlive)
+        if (StepPossessedBody(RedLizardSlot, ref _redLizardBody, microTick))
+        {
+            _redApexLizard.Position = _redLizardBody.Position; // the AI resumes from the body on release (no snap back)
+        }
+        else if (!StepLizardDenTrip(LizardDenTripRed, ref _redLizardBody, 0, microTick, bodyDryMassKg: 38.0f) && _creatureAgents.Length > 1 && _creatureAgents[1].IsAlive)
         {
             SVector3 preyPos = _creatureAgents[1].Position;
             CavernLizardEcologyEngine.StepLizardMicroTick(ref _redApexLizard, in preyPos, hasValidPreyTarget: true, isNearVerticalWall: false, 1.0f / 60.0f);
@@ -161,7 +165,7 @@ public partial class MainWorld
 
         if (_creatureAgents.Length > 8 && _creatureAgents[8].IsAlive)
         {
-            if (!StepPossessedBody(8, ref _whiteLizardBody, microTick) && !StepLizardDenTrip(LizardDenTripWhite, ref _whiteLizardBody, 8, microTick, bodyDryMassKg: 22.0f))
+            if (!StepPossessedBody(WhiteLizardSlot, ref _whiteLizardBody, microTick) && !StepLizardDenTrip(LizardDenTripWhite, ref _whiteLizardBody, 8, microTick, bodyDryMassKg: 22.0f))
             {
                 var whiteInput = new KinematicInput(System.Numerics.Vector2.Zero, jump: false, moveSpeed: 0.0f, gravity: KinematicInput.DefaultGravity);
                 AabbVoxelCollider.Step(_voxelWorld, ref _whiteLizardBody, in whiteInput, _stratigraphy, bodyDryMassKg: 22.0f);
@@ -175,7 +179,7 @@ public partial class MainWorld
             UpdateWhiteLizardConcealment();
         }
 
-        if (_creatureAgents.Length > 9 && _creatureAgents[9].IsAlive && !StepLizardDenTrip(LizardDenTripCyan, ref _cyanLizardBody, 9, microTick, bodyDryMassKg: 20.0f))
+        if (_creatureAgents.Length > 9 && _creatureAgents[9].IsAlive && !StepPossessedBody(CyanLizardSlot, ref _cyanLizardBody, microTick) && !StepLizardDenTrip(LizardDenTripCyan, ref _cyanLizardBody, 9, microTick, bodyDryMassKg: 20.0f))
         {
             bool leapRequested = _cyanJetLeapRequested;
             if (leapRequested)

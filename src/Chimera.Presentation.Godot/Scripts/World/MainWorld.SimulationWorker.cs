@@ -670,6 +670,7 @@ public partial class MainWorld
                 // Project creature agent states + Forgotten Beasts + Necromantic Thralls + Evo Robots into pre-allocated 0B-GC buffer
                 Array.Clear(_publishedPawnsScratch, 0, _publishedPawnsScratch.Length);
                 CreatureRenderProjector.Project(_creatureAgents, _publishedPawnsScratch, out int written);
+                _possession.ApplyOwnerView(_publishedPawnsScratch, written); // the player sees the own creature opaque
                 CreatureRenderProjector.ProjectBeasts(_forgottenBeasts.AsSpan(0, _activeBeastCount), _publishedPawnsScratch, written, out int bw);
                 CreatureRenderProjector.ProjectThralls(_necromanticThralls.AsSpan(0, _activeThrallCount), _publishedPawnsScratch, written + bw, out int tw);
                 if (_evoActive)

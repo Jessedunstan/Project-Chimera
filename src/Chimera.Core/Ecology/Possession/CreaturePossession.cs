@@ -7,6 +7,7 @@ using Chimera.Core.MathEngine;
 using Chimera.Core.MathEngine.Biology;
 using Chimera.Core.Micro.Races;
 using Chimera.Core.Physics;
+using Chimera.Core.Presentation;
 using Chimera.Core.Voxels;
 
 namespace Chimera.Core.Ecology.Possession;
@@ -19,6 +20,12 @@ public readonly record struct PossessionIntent(Vector2 MoveDirection, bool Jump,
 /// (relative: adult size = spawn size x (1 + gene)), the legal gene range of the genome, and the individual seed.
 /// </summary>
 public readonly record struct PossessionLineage(float SpawnBodySize, float BodySizeGene, float GeneMin, float GeneMax, ulong LineageSeed);
+
+/// <summary>
+/// The food that the controlled creature can walk to: the prey slot, the path length and the next waypoint (feet point).
+/// <see cref="PreyIndex"/> is -1 when no prey is reachable inside the search box.
+/// </summary>
+public readonly record struct FoodRoute(int PreyIndex, int PathCells, Vector3 NextWaypoint);
 
 /// <summary>The result of one <c>/adapt</c> step.</summary>
 public enum AdaptOutcome : byte
@@ -51,6 +58,12 @@ public struct PossessedCreatureState
     /// <summary>1 = the individual that the player possessed first; +1 for each <c>/offspring</c>.</summary>
     public uint Generation;
     public float SurvivedSeconds;
+    /// <summary>Seconds in a row at zero energy (hunger 100%).</summary>
+    public float StarvingSeconds;
+    /// <summary>True after the creature starved: the agent is dead and the caller ends the possession.</summary>
+    public bool StarvedToDeath;
+    /// <summary>The body colour that its own player sees (camouflage changes only what other creatures see).</summary>
+    public Vector3 TrueColorRgb;
 }
 
 /// <summary>
@@ -69,8 +82,11 @@ public sealed class CreaturePossession
     private const float KleiberExponent = 0.75f; // metabolic rate ∝ mass^0.75 (Kleiber 1932), as AbstractCreature
     private const float HeadingMinSpeedSq = 1e-4f;
     private const ulong OffspringSalt = 0x4F4646535052494EUL; // "OFFSPRIN": the offspring mutation seed stream
+    private const int MaxFoodTargets = 64;     // buffer capacity: prey candidates of one food search
+    private const int FoodSearchMaxNodes = 8192; // buffer capacity: cells one food search visits
 
     private readonly CreaturePossessionSettings _s;
+    private readonly SmallBodyPathSearch _foodSearch;
     private PossessedCreatureState _state;
     private PossessedCreatureState _lastReleased;
     private bool _active;
@@ -78,6 +94,7 @@ public sealed class CreaturePossession
     public CreaturePossession(in CreaturePossessionSettings settings)
     {
         _s = settings;
+        _foodSearch = new SmallBodyPathSearch((int)MathF.Ceiling(settings.FoodSearchRadiusMeters), (int)MathF.Ceiling(settings.FoodSearchHeightMeters), FoodSearchMaxNodes);
         _state.AgentIndex = -1;
         _lastReleased.AgentIndex = -1;
     }
@@ -107,8 +124,9 @@ public sealed class CreaturePossession
     /// <summary>
     /// Takes control of the agent in slot <paramref name="agentIndex"/>. An existing creature is an adult (growth 1),
     /// generation 1. If the player released this same individual before, its progress comes back.
+    /// <paramref name="trueColorRgb"/> is the body colour without camouflage (the player sees its own body clearly).
     /// </summary>
-    public void Begin(int agentIndex, in CreatureAgent agent, in PossessionLineage lineage)
+    public void Begin(int agentIndex, in CreatureAgent agent, in PossessionLineage lineage, Vector3 trueColorRgb)
     {
         if (_lastReleased.AgentIndex == agentIndex && _lastReleased.EntityId == agent.EntityId)
         {
@@ -128,6 +146,7 @@ public sealed class CreaturePossession
                 LineageSeed = lineage.LineageSeed,
                 GrowthStage01 = 1.0f,
                 Generation = 1,
+                TrueColorRgb = trueColorRgb,
             };
         }
         _active = true;
@@ -169,6 +188,18 @@ public sealed class CreaturePossession
         {
             _state.SurvivedSeconds += Dt;
             _state.AdaptationPoints += _s.PointsPerSurvivedMinute * Dt / SecondsPerMinute;
+            _state.StarvingSeconds = 0.0f;
+        }
+        else
+        {
+            // Zero energy: after the starvation time the creature dies.
+            _state.StarvingSeconds += Dt;
+            if (_state.StarvingSeconds >= _s.StarvationSeconds)
+            {
+                self.IsAlive = false;
+                _state.StarvedToDeath = true;
+                return -1;
+            }
         }
         if (self.Hunger <= _s.GrowthMaxHunger && _state.GrowthStage01 < 1.0f && _s.GrowthSecondsToAdult > 0.0f)
         {
@@ -210,6 +241,70 @@ public sealed class CreaturePossession
             }
         }
         return best;
+    }
+
+    /// <summary>
+    /// The nearest prey (by path) that the controlled body can walk, climb or swim to, with the creature's own body
+    /// height and climb (step-up or jump apex, whole cells). The goal is a cell in bite reach of the prey, so a prey on a
+    /// low ledge counts. Zero heap allocation.
+    /// </summary>
+    public FoodRoute FindFood(IVoxelVolume world, in KinematicBodyState body, ReadOnlySpan<CreatureAgent> agents, GeologicalStratigraphyGenerator? stratigraphy = null)
+    {
+        if (!_active || _state.AgentIndex < 0 || _state.AgentIndex >= agents.Length) return new FoodRoute(-1, 0, body.Position);
+        ref readonly CreatureAgent self = ref agents[_state.AgentIndex];
+        Span<Vector3> targets = stackalloc Vector3[MaxFoodTargets];
+        Span<int> slots = stackalloc int[MaxFoodTargets];
+        int n = 0;
+        for (int i = 0; i < agents.Length && n < MaxFoodTargets; i++)
+        {
+            if (i == _state.AgentIndex || !IsPrey(in self, in agents[i])) continue;
+            targets[n] = agents[i].Position;
+            slots[n++] = i;
+        }
+        return SearchFood(world, in body, targets[..n], slots[..n], stratigraphy);
+    }
+
+    /// <summary>The route to one prey slot (for a report of each prey), or PreyIndex -1. Zero heap allocation.</summary>
+    public FoodRoute FindRouteTo(IVoxelVolume world, in KinematicBodyState body, ReadOnlySpan<CreatureAgent> agents, int preySlot, GeologicalStratigraphyGenerator? stratigraphy = null)
+    {
+        if (!_active || preySlot < 0 || preySlot >= agents.Length) return new FoodRoute(-1, 0, body.Position);
+        Span<Vector3> target = stackalloc Vector3[1] { agents[preySlot].Position };
+        Span<int> slot = stackalloc int[1] { preySlot };
+        return SearchFood(world, in body, target, slot, stratigraphy);
+    }
+
+    private FoodRoute SearchFood(IVoxelVolume world, in KinematicBodyState body, ReadOnlySpan<Vector3> targets, ReadOnlySpan<int> slots, GeologicalStratigraphyGenerator? stratigraphy)
+    {
+        CreatureLocomotionProfile profile = Profile;
+        // The apex of the collider's discrete jump (60 Hz, gravity before the move): v^2 / 2g less half a tick of rise.
+        float jumpApex = profile.Gravity > 0.0f
+            ? MathF.Max(0.0f, (profile.JumpVelocity * profile.JumpVelocity / (2.0f * profile.Gravity)) - (0.5f * profile.JumpVelocity * AabbVoxelCollider.Dt))
+            : 0.0f;
+        int hit = _foodSearch.Search(world, body.Position, body.HalfExtents, profile.StepHeight, jumpApex, targets, profile.BodyHeight * _s.BiteReachPerBodyHeight, stratigraphy);
+        if (hit < 0) return new FoodRoute(-1, 0, body.Position);
+        ReadOnlySpan<Vector3> path = _foodSearch.Path;
+        // Steer up to three cells ahead on level ground; at a step up or down, only to the next cell (a straight line
+        // over the edge would cut the corner and could drop the body into a pit beside the route).
+        int ahead = Math.Min(1, path.Length - 1);
+        while (ahead < 3 && ahead + 1 < path.Length && path[ahead + 1].Y == path[0].Y && path[ahead].Y == path[0].Y) ahead++;
+        Vector3 next = path.Length > 1 ? path[ahead] : targets[hit];
+        return new FoodRoute(slots[hit], _foodSearch.PathCells, next);
+    }
+
+    /// <summary>
+    /// The player sees its own creature clearly: its render state is opaque with its true colours. The camouflage value
+    /// of the agent (what other creatures perceive) does not change. Zero heap allocation.
+    /// </summary>
+    public void ApplyOwnerView(Span<PawnRenderState> pawns, int count)
+    {
+        if (!_active) return;
+        for (int i = 0; i < count && i < pawns.Length; i++)
+        {
+            if (pawns[i].EntityId != _state.EntityId) continue;
+            Vector3 c = _state.TrueColorRgb;
+            pawns[i] = pawns[i] with { BaseColor = new Vector4(c.X, c.Y, c.Z, 1.0f) };
+            return;
+        }
     }
 
     /// <summary>
@@ -306,18 +401,86 @@ public sealed class CreaturePossession
 }
 
 /// <summary>
-/// The third-person camera boom: the camera stays at the wanted distance unless a solid voxel is between the pivot and
-/// the camera; then it comes in to the hit point minus a clearance (it does not go into the terrain).
+/// The third-person camera of a possessed creature. The camera wants the preferred offset from the target (the body
+/// centre). When a solid voxel is between them, it comes in to the hit point minus a clearance; if that is closer than
+/// the minimum distance, or the camera point has a solid voxel within the clearance (the near plane would cut into it),
+/// it rises and orbits around the target until the line to the target is clear. It never ends inside a voxel.
 /// </summary>
 public static class PossessionCameraBoom
 {
-    public static float Resolve(IVoxelVolume world, Vector3 pivot, Vector3 towardCamera, float desiredDistance, float minimumDistance, float clearance)
+    private const int RiseSteps = 6;                            // pitch steps upward
+    private static readonly float RiseStepRad = MathF.PI / 15f; // 12 degrees per rise step
+    private static readonly float MaxElevationRad = MathF.PI * 0.45f; // 81 degrees: not straight down (the look-at needs a horizontal part)
+    private static readonly float[] OrbitRad = { 0f, MathF.PI / 6f, -MathF.PI / 6f, MathF.PI / 3f, -MathF.PI / 3f, MathF.PI / 2f, -MathF.PI / 2f, MathF.PI * 0.75f, -MathF.PI * 0.75f, MathF.PI };
+
+    /// <summary>
+    /// The camera offset from <paramref name="target"/>. Returns false when no candidate reaches the minimum distance
+    /// (a tight cave): then the offset is the clear candidate with the longest distance, or, with none, the steepest
+    /// view (81 degrees) at the minimum distance on the preferred side.
+    /// Zero heap allocation.
+    /// </summary>
+    public static bool ResolveView(IVoxelVolume world, Vector3 target, Vector3 preferredOffset, float minimumDistance, float clearance, out Vector3 offset)
     {
-        if (desiredDistance <= 0.0f) return 0.0f;
-        if (VoxelRaycast.Cast(world, pivot, towardCamera, desiredDistance + clearance, out VoxelRaycastHit hit))
+        float length = preferredOffset.Length();
+        if (length < minimumDistance) length = minimumDistance;
+        Vector3 dir = preferredOffset.LengthSquared() > 1e-8f ? Vector3.Normalize(preferredOffset) : Vector3.UnitY;
+        float elevation = MathF.Asin(Math.Clamp(dir.Y, -1f, 1f));
+        float yaw = MathF.Atan2(dir.X, dir.Z);
+        Vector3 best = Vector3.Zero;
+        float bestDistance = 0f;
+        for (int rise = 0; rise <= RiseSteps; rise++)
         {
-            return MathF.Max(minimumDistance, MathF.Min(desiredDistance, hit.Distance - clearance));
+            float e = MathF.Min(MaxElevationRad, elevation + (rise * RiseStepRad));
+            for (int o = 0; o < OrbitRad.Length; o++)
+            {
+                float a = yaw + OrbitRad[o];
+                var d = new Vector3(MathF.Cos(e) * MathF.Sin(a), MathF.Sin(e), MathF.Cos(e) * MathF.Cos(a));
+                float distance = length;
+                if (VoxelRaycast.Cast(world, target, d, length + clearance, out VoxelRaycastHit hit)) distance = hit.Distance - clearance;
+                if (distance <= clearance) continue;
+                Vector3 camera = target + (d * distance);
+                if (!IsClear(world, camera, clearance)) continue;
+                if (distance >= minimumDistance)
+                {
+                    offset = d * distance;
+                    return true;
+                }
+                if (distance > bestDistance)
+                {
+                    bestDistance = distance;
+                    best = d * distance;
+                }
+            }
         }
-        return desiredDistance;
+        offset = bestDistance > 0f
+            ? best
+            : new Vector3(MathF.Cos(MaxElevationRad) * MathF.Sin(yaw), MathF.Sin(MaxElevationRad), MathF.Cos(MaxElevationRad) * MathF.Cos(yaw)) * minimumDistance;
+        return false;
     }
+
+    /// <summary>True when no solid voxel is at the corners or the centre of a cube of half size <paramref name="clearance"/>.</summary>
+    public static bool IsClear(IVoxelVolume world, Vector3 point, float clearance)
+    {
+        if (Solid(world, point)) return false;
+        for (int i = 0; i < 8; i++)
+        {
+            var corner = new Vector3(
+                point.X + ((i & 1) == 0 ? -clearance : clearance),
+                point.Y + ((i & 2) == 0 ? -clearance : clearance),
+                point.Z + ((i & 4) == 0 ? -clearance : clearance));
+            if (Solid(world, corner)) return false;
+        }
+        return true;
+    }
+
+    /// <summary>True when the straight line from <paramref name="from"/> to <paramref name="to"/> crosses no solid voxel.</summary>
+    public static bool LineIsClear(IVoxelVolume world, Vector3 from, Vector3 to)
+    {
+        Vector3 d = to - from;
+        float length = d.Length();
+        return length < 1e-4f || !VoxelRaycast.Cast(world, from, d / length, length, out _);
+    }
+
+    private static bool Solid(IVoxelVolume world, Vector3 p) =>
+        world.GetVoxel((int)MathF.Floor(p.X), (int)MathF.Floor(p.Y), (int)MathF.Floor(p.Z)).IsSolid;
 }

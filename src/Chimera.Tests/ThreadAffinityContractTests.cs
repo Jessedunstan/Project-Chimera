@@ -294,6 +294,35 @@ public class ThreadAffinityContractTests
         Assert.Equal(1, CountOccurrences(process, "_voxelWorld?.AdvanceReaderEpoch();"));
     }
 
+    [Theory]
+    [InlineData("private void UpdatePossessionFrame(")]
+    [InlineData("private bool PossessionCreatureVisible(")]
+    [InlineData("private void ProcessMainWorldPossessionProofCapture(")]
+    [InlineData("private void SteerPossessionProofAlongFoodRoute(")]
+    public void Possession_MainThreadMethods_OnlyReadVoxels_AndReadNoWorkerOwnedState(string signature)
+    {
+        // The main thread is the voxel reader (reader epoch above): it may read voxels (camera clearance, line of sight)
+        // but writes none. The food route search runs on the worker; the main thread reads the published view, not
+        // the creature agents or bodies that the worker steps.
+        string body = MethodBody(ReadMainWorld(), signature);
+        foreach (string forbidden in new[] { "SetVoxel", "TrySetVoxel", "FindFood(", "FindRouteTo(", "_creatureAgents", "_whiteLizardBody", "_redLizardBody", "_cyanLizardBody", "PossessableBody(" })
+            Assert.DoesNotContain(forbidden, body);
+    }
+
+    [Fact]
+    public void Possession_TheFoodRouteSearch_RunsOnTheSimulationWorker()
+    {
+        string world = ReadMainWorld();
+        Assert.Contains("FindFood(", MethodBody(world, "private bool StepPossessedBody("));
+        Assert.Contains("FindFood(", MethodBody(world, "private void BeginPossessionOnWorker("));
+        // Only those worker methods (and the worker survey at the start) search a route.
+        Assert.Equal(2, CountOccurrences(world, ".FindFood("));
+        Assert.Equal(2, CountOccurrences(world, ".FindRouteTo("));
+        Assert.Contains("FindRouteTo(", MethodBody(world, "private void LogPossessionFoodSurvey("));
+        Assert.Contains("FindRouteTo(", MethodBody(world, "private bool StepPossessedBody("));
+        Assert.Contains("LogPossessionFoodSurvey(", MethodBody(world, "private void BeginPossessionOnWorker("));
+    }
+
     private static int CountOccurrences(string text, string value)
     {
         int count = 0;

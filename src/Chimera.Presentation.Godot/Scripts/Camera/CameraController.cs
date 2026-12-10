@@ -121,12 +121,12 @@ public partial class CameraController : Node3D
     private const float SimTickDuration = 1.0f / 60.0f; // 0.0166667f
     private ulong _lastAppliedMicroTick;
 
-    // Creature possession: third-person follow camera. MainWorld.Possession.cs gives the pivot and the boom length.
+    // Creature possession: third-person follow camera. MainWorld.Possession.cs gives the pivot and the camera offset.
     private bool _possessionFollow;
     private Vector3 _possessionPrevPivot;
     private Vector3 _possessionTargetPivot;
     private Vector3 _possessionVisualPivot;
-    private float _possessionBoom;
+    private Vector3 _possessionOffset;
     private float _possessionTimeSinceTick;
     private ulong _possessionLastTick;
     private float _possessionHeroYaw;
@@ -147,10 +147,13 @@ public partial class CameraController : Node3D
         ApplyModeCursorAndAvatarVisibility();
     }
 
-    /// <summary>The pivot (above the creature) of simulation tick <paramref name="tick"/> and the boom length for this frame.</summary>
-    public void SetPossessionFollowTarget(Vector3 pivot, ulong tick, float boomDistance)
+    /// <summary>
+    /// The pivot (the creature's body centre) of simulation tick <paramref name="tick"/> and the camera offset from it for
+    /// this frame (resolved clear of voxels by PossessionCameraBoom.ResolveView).
+    /// </summary>
+    public void SetPossessionFollowTarget(Vector3 pivot, ulong tick, Vector3 cameraOffset)
     {
-        _possessionBoom = boomDistance;
+        _possessionOffset = cameraOffset;
         if (tick == _possessionLastTick) return;
         bool jump = _possessionLastTick == 0 || _possessionTargetPivot.DistanceSquaredTo(pivot) > 4.0f;
         _possessionPrevPivot = jump ? pivot : _possessionTargetPivot;
@@ -614,10 +617,9 @@ public partial class CameraController : Node3D
         }
         else if (Mode == CameraMode.HeroFirstPerson && _possessionFollow)
         {
-            // Third person behind a possessed creature: on the look direction, the boom length back from the pivot.
-            SVector3 look = LookDirection;
-            Camera.GlobalPosition = _possessionVisualPivot - (new Vector3(look.X, look.Y, look.Z) * _possessionBoom);
-            Camera.LookAt(_possessionVisualPivot, Vector3.Up);
+            // Third person: the resolved offset from the creature's body centre, looking at it.
+            Camera.GlobalPosition = _possessionVisualPivot + _possessionOffset;
+            if (_possessionOffset.LengthSquared() > 1e-6f) Camera.LookAt(_possessionVisualPivot, Vector3.Up); // no offset before the first frame of the follow
         }
         else if (Mode == CameraMode.HeroFirstPerson)
         {

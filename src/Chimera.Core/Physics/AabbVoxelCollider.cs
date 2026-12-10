@@ -541,6 +541,13 @@ public static class AabbVoxelCollider
     /// continuous elevation, unit analytical surface normal, and Coulomb slope traction.
     /// Returns false for architectural buildings, mined craters, overhangs, or caverns.
     /// </summary>
+    /// <summary>
+    /// The height of the smooth natural terrain surface at (x, z) that a body of these half extents glides on, or false
+    /// for buildings, mined ground, overhangs and caverns (there the voxel faces are the floor).
+    /// </summary>
+    public static bool TryGetNaturalSurfaceHeight(IVoxelVolume world, GeologicalStratigraphyGenerator stratigraphy, float x, float z, Vector3 halfExtents, out float surfaceY)
+        => TryEvaluateIntactNaturalSurface(world, stratigraphy, x, z, halfExtents, out surfaceY, out _, out _);
+
     private static bool TryEvaluateIntactNaturalSurface(
         IVoxelVolume world,
         GeologicalStratigraphyGenerator stratigraphy,

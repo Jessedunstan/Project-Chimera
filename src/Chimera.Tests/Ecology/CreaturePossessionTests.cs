@@ -15,6 +15,7 @@ public class CreaturePossessionTests
 {
     private const int LizardSlot = 1;
     private const ulong WorldSeed = 0x3249654F4F44954UL;
+    private static readonly Vector3 TrueWhite = new(0.85f, 0.85f, 0.85f);
 
     /// <summary>Solid floor at y &lt;= 0 (top face y = 1), plus extra solid cells.</summary>
     private sealed class FlatWorld : IVoxelVolume
@@ -55,7 +56,7 @@ public class CreaturePossessionTests
     private static CreaturePossession Possess(CreatureAgent[] agents, float gene = 0f, float spawnSize = 0.72f)
     {
         var p = new CreaturePossession(CreaturePossessionSettings.Default);
-        p.Begin(LizardSlot, in agents[LizardSlot], new PossessionLineage(spawnSize, gene, -0.5f, 0.5f, 77UL));
+        p.Begin(LizardSlot, in agents[LizardSlot], new PossessionLineage(spawnSize, gene, -0.5f, 0.5f, 77UL), TrueWhite);
         return p;
     }
 
@@ -170,7 +171,7 @@ public class CreaturePossessionTests
         Assert.False(p.Controls(LizardSlot));
         Assert.False(p.IsActive);
 
-        p.Begin(LizardSlot, in agents[LizardSlot], new PossessionLineage(0.72f, 0f, -0.5f, 0.5f, 77UL));
+        p.Begin(LizardSlot, in agents[LizardSlot], new PossessionLineage(0.72f, 0f, -0.5f, 0.5f, 77UL), TrueWhite);
         Assert.True(p.Controls(LizardSlot));
         Assert.Equal(points, p.State.AdaptationPoints);
         Assert.Equal(1, p.State.MealsEaten);
@@ -256,7 +257,7 @@ public class CreaturePossessionTests
         Assert.Equal(p.Profile.HalfExtents, body.HalfExtents);
 
         var atLimit = new CreaturePossession(s);
-        atLimit.Begin(LizardSlot, in agents[LizardSlot], new PossessionLineage(0.72f, 0.5f, -0.5f, 0.5f, 1UL));
+        atLimit.Begin(LizardSlot, in agents[LizardSlot], new PossessionLineage(0.72f, 0.5f, -0.5f, 0.5f, 1UL), TrueWhite);
         agents[0].IsAlive = true;
         agents[LizardSlot].Hunger = 0.5f;
         atLimit.Step(world, ref body, agents, default);
@@ -322,16 +323,280 @@ public class CreaturePossessionTests
     }
 
     [Fact]
-    public void CameraBoom_PullsInBeforeAWall_AndKeepsTheDistanceInTheOpen()
+    public void Camera_InTheOpen_KeepsThePreferredOffset()
     {
-        var wall = new FlatWorld((-3, 2, 0), (-3, 3, 0));
-        var open = new FlatWorld();
-        var pivot = new Vector3(0.5f, 2.5f, 0.5f);
+        var target = new Vector3(0.5f, 1.3f, 0.5f);
+        var preferred = new Vector3(-1.4f, 0.4f, 0f);
+        Assert.True(PossessionCameraBoom.ResolveView(new FlatWorld(), target, preferred, 0.6f, 0.1f, out Vector3 offset));
+        Assert.True(Vector3.Distance(preferred, offset) < 1e-3f);
+    }
 
-        float pulled = PossessionCameraBoom.Resolve(wall, pivot, -Vector3.UnitX, 6f, 0.4f, 0.1f);
-        float free = PossessionCameraBoom.Resolve(open, pivot, -Vector3.UnitX, 6f, 0.4f, 0.1f);
+    [Fact]
+    public void Camera_AgainstAWall_RisesOrOrbits_ToAClearLine_NeverInsideAVoxel_AndNotCloserThanTheMinimum()
+    {
+        // A wall right behind the creature (x = -1, two cells high) and a low roof over it: the straight pull-in would be
+        // closer than the minimum distance, so the camera must go around or over.
+        var blocks = new System.Collections.Generic.List<(int, int, int)>();
+        for (int z = -3; z <= 3; z++) { blocks.Add((-1, 1, z)); blocks.Add((-1, 2, z)); }
+        var world = new FlatWorld(blocks.ToArray());
+        var target = new Vector3(0.5f, 1.3f, 0.5f);
+        var preferred = new Vector3(-1.4f, 0.4f, 0f);
+        const float min = 0.6f, clearance = 0.1f;
 
-        Assert.InRange(pulled, 2.3f, 2.5f); // the wall face is at x = -2, 2.5 m from the pivot
-        Assert.Equal(6f, free);
+        Assert.True(PossessionCameraBoom.ResolveView(world, target, preferred, min, clearance, out Vector3 offset));
+        Vector3 camera = target + offset;
+        Assert.True(offset.Length() >= min - 1e-4f);
+        Assert.True(PossessionCameraBoom.IsClear(world, camera, clearance));
+        Assert.True(PossessionCameraBoom.LineIsClear(world, camera, target));
+    }
+
+    [Fact]
+    public void Camera_ResolveView_AllocatesNothing()
+    {
+        var world = new FlatWorld((-1, 1, 0), (-1, 2, 0));
+        var target = new Vector3(0.5f, 1.3f, 0.5f);
+        PossessionCameraBoom.ResolveView(world, target, new Vector3(-1.4f, 0.4f, 0f), 0.6f, 0.1f, out _);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 100; i++) PossessionCameraBoom.ResolveView(world, target, new Vector3(-1.4f, 0.4f, 0f), 0.6f, 0.1f, out _);
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    [Fact]
+    public void OwnerView_DrawsThePossessedBody_OpaqueInItsTrueColours_TheStealthValueStaysForTheAi()
+    {
+        var agents = World(new Vector3(0.5f, 1f, 0.5f));
+        agents[LizardSlot].CamouflageStealth01 = 1.0f;
+        agents[LizardSlot].BaseColorRgb = new Vector3(0.4f, 0.35f, 0.3f); // the tint of the ground under it
+        var p = Possess(agents);
+        var pawns = new Chimera.Core.Presentation.PawnRenderState[4];
+        CreatureRenderProjector.Project(agents, pawns, out int written);
+        int me = Array.FindIndex(pawns, x => x.EntityId == agents[LizardSlot].EntityId);
+        Assert.True(pawns[me].BaseColor.W < 0.5f); // the camouflaged render state before the owner view
+
+        p.ApplyOwnerView(pawns, written);
+
+        Assert.Equal(new Vector4(TrueWhite, 1.0f), pawns[me].BaseColor);
+        Assert.Equal(1.0f, agents[LizardSlot].CamouflageStealth01); // other creatures still perceive the camouflage
+    }
+
+    [Fact]
+    public void Starvation_AtZeroEnergy_ForTheSliderTime_KillsTheCreature_NotBefore()
+    {
+        var world = new FlatWorld();
+        var agents = World(new Vector3(0.5f, 1f, 0.5f), hunger: 1.0f);
+        var settings = CreaturePossessionSettings.Default with { StarvationSeconds = 2.0f };
+        var p = new CreaturePossession(settings);
+        p.Begin(LizardSlot, in agents[LizardSlot], new PossessionLineage(0.72f, 0f, -0.5f, 0.5f, 77UL), TrueWhite);
+        var body = Body(agents[LizardSlot].Position);
+
+        RunTicks(p, world, ref body, agents, default, 110); // 1.83 s
+        Assert.True(agents[LizardSlot].IsAlive);
+        Assert.False(p.State.StarvedToDeath);
+
+        RunTicks(p, world, ref body, agents, default, 12); // 2.03 s
+        Assert.False(agents[LizardSlot].IsAlive);
+        Assert.True(p.State.StarvedToDeath);
+    }
+
+    [Fact]
+    public void Starvation_TheTimerResets_WhenTheCreatureEats()
+    {
+        var world = new FlatWorld();
+        var agents = World(new Vector3(0.5f, 1f, 0.5f), hunger: 1.0f);
+        var settings = CreaturePossessionSettings.Default with { StarvationSeconds = 2.0f };
+        var p = new CreaturePossession(settings);
+        p.Begin(LizardSlot, in agents[LizardSlot], new PossessionLineage(0.72f, 0f, -0.5f, 0.5f, 77UL), TrueWhite);
+        var body = Body(agents[LizardSlot].Position);
+        RunTicks(p, world, ref body, agents, default, 100);
+
+        agents[0].Position = body.Position + new Vector3(0.5f, 0f, 0f); // prey in bite reach: a meal
+        RunTicks(p, world, ref body, agents, default, 1);
+        Assert.Equal(1, p.State.MealsEaten);
+        RunTicks(p, world, ref body, agents, default, 1); // the first tick with energy above zero
+        Assert.Equal(0f, p.State.StarvingSeconds);
+        RunTicks(p, world, ref body, agents, default, 100);
+        Assert.True(agents[LizardSlot].IsAlive);
+    }
+
+    [Fact]
+    public void FoodSearch_FindsTheWayAroundAWall_AndUpALedgeOfOneCell()
+    {
+        // A wall between the lizard and the prey (x = 3, z -4..4, two cells high), the prey on a ledge of one cell beyond it.
+        var blocks = new System.Collections.Generic.List<(int, int, int)>();
+        for (int z = -4; z <= 4; z++) { blocks.Add((3, 1, z)); blocks.Add((3, 2, z)); }
+        for (int x = 6; x <= 9; x++) for (int z = -1; z <= 1; z++) blocks.Add((x, 1, z));
+        var world = new FlatWorld(blocks.ToArray());
+        var agents = World(new Vector3(0.5f, 1f, 0.5f));
+        agents[0].Position = new Vector3(8.5f, 2f, 0.5f);
+        var p = Possess(agents);
+        var body = Body(agents[LizardSlot].Position);
+
+        FoodRoute route = p.FindFood(world, in body, agents);
+
+        Assert.Equal(0, route.PreyIndex);
+        Assert.True(route.PathCells > 9); // around the wall, not through it
+    }
+
+    [Fact]
+    public void FoodSearch_APreyOnAPerchHigherThanTheClimb_IsNotReachable()
+    {
+        var blocks = new System.Collections.Generic.List<(int, int, int)>();
+        for (int y = 1; y <= 4; y++) blocks.Add((8, y, 0)); // a pillar 4 cells high, the prey on top
+        var world = new FlatWorld(blocks.ToArray());
+        var agents = World(new Vector3(0.5f, 1f, 0.5f));
+        agents[0].Position = new Vector3(8.5f, 5f, 0.5f);
+        var p = Possess(agents);
+        var body = Body(agents[LizardSlot].Position);
+
+        Assert.Equal(-1, p.FindFood(world, in body, agents).PreyIndex);
+    }
+
+    [Fact]
+    public void FoodSearch_ALedgeTheSearchAccepts_TheColliderClimbs()
+    {
+        // A ledge one block high across the way (x >= 3): the search accepts it as a step-up, so the body must climb it.
+        var blocks = new System.Collections.Generic.List<(int, int, int)>();
+        for (int x = 3; x <= 12; x++) for (int z = -3; z <= 3; z++) blocks.Add((x, 1, z));
+        var world = new FlatWorld(blocks.ToArray());
+        var agents = World(new Vector3(0.5f, 1f, 0.5f));
+        agents[0].Position = new Vector3(10.5f, 2f, 0.5f);
+        var p = Possess(agents);
+        var body = Body(agents[LizardSlot].Position);
+        RunTicks(p, world, ref body, agents, default, 2);
+        Assert.Equal(0, p.FindFood(world, in body, agents).PreyIndex);
+
+        RunTicks(p, world, ref body, agents, new PossessionIntent(Vector2.UnitX, false, false, false), 120);
+        Assert.True(body.Position.X > 4f && body.Position.Y >= 1.99f, $"body at {body.Position}");
+    }
+
+    [Theory]
+    [InlineData(CreatureSpeciesId.WhiteLizard, 0.72f)]
+    [InlineData(CreatureSpeciesId.RedLizardApex, 1.6f)]
+    public void FoodSearch_TheClimbIsTheCollidersRealJump(CreatureSpeciesId species, float size)
+    {
+        // The real apex of the collider jump on flat ground.
+        var agents = World(new Vector3(0.5f, 1f, 0.5f), species: species);
+        var p = Possess(agents, spawnSize: size);
+        var body = Body(agents[LizardSlot].Position);
+        RunTicks(p, new FlatWorld(), ref body, agents, default, 2);
+        float rise = RunTicks(p, new FlatWorld(), ref body, agents, new PossessionIntent(Vector2.Zero, true, false, false), 1);
+        rise = MathF.Max(rise, RunTicks(p, new FlatWorld(), ref body, agents, default, 120)) - 1f;
+        float climb = MathF.Max(p.Profile.StepHeight, rise);
+
+        // A wide plateau at x >= 6 with the prey far on it (out of bite reach from its foot): reachable only when its
+        // height is within the real climb.
+        int below = (int)MathF.Floor(climb), above = below + 1;
+        foreach (int height in new[] { below, above })
+        {
+            var blocks = new System.Collections.Generic.List<(int, int, int)>();
+            for (int x = 6; x <= 22; x++) for (int z = -8; z <= 8; z++) for (int y = 1; y <= height; y++) blocks.Add((x, y, z));
+            agents[0].Position = new Vector3(14.5f, 1f + height, 0.5f);
+            var start = Body(new Vector3(0.5f, 1f, 0.5f));
+            int hit = p.FindFood(new FlatWorld(blocks.ToArray()), in start, agents).PreyIndex;
+            Assert.True(height <= climb ? hit == 0 : hit == -1, $"{species}: plateau {height} m, real climb {climb:F2} m, prey {(hit == 0 ? "reachable" : "not reachable")}");
+        }
+    }
+
+    /// <summary>A pool: water at y = 0 for x in 2..5 (the floor below is solid), and a bank of one block at x = 6.</summary>
+    private sealed class PoolWorld : IVoxelVolume
+    {
+        public Voxel GetVoxel(int x, int y, int z)
+        {
+            if (y == 0 && x >= 2 && x <= 5) return Voxel.CreateFluid(MaterialId.LiquidWater, 293, 7);
+            if (y <= 0) return Voxel.CreateSolid(MaterialId.RockLimestone);
+            if (y == 1 && x >= 6) return Voxel.CreateSolid(MaterialId.RockLimestone);
+            return Voxel.Air;
+        }
+    }
+
+    [Fact]
+    public void FoodSearch_ASwimmer_FloatsLow_ABankOfOneBlockAboveTheWaterIsTwoCellsUp()
+    {
+        // From the dry ground at x = 0 the body walks into the pool (down). The bank at x = 6 stands one block above the
+        // dry ground, so from the water it is two cells up: more than the White Lizard's climb of one metre.
+        var agents = World(new Vector3(0.5f, 1f, 0.5f));
+        agents[0].Position = new Vector3(8.5f, 2f, 0.5f);
+        var p = Possess(agents);
+        var body = Body(agents[LizardSlot].Position);
+        Assert.Equal(-1, p.FindFood(new PoolWorld(), in body, agents).PreyIndex);
+
+        // Without the pool (dry ground at y = 1), the same bank is one block up: reachable.
+        var blocks = new System.Collections.Generic.List<(int, int, int)>();
+        for (int x = 6; x <= 12; x++) for (int z = -3; z <= 3; z++) blocks.Add((x, 1, z));
+        Assert.Equal(0, p.FindFood(new FlatWorld(blocks.ToArray()), in body, agents).PreyIndex);
+    }
+
+    [Fact]
+    public void FoodSearch_ASwimmerLowInTheWater_GetsTheSameRouteAsOnTheSurface()
+    {
+        // Prey on the dry ground at x = -3: the route from a body floating low in the pool (feet inside the water cell)
+        // and from one at the surface is the same (one water layer, no second route along the pond bottom).
+        var agents = World(new Vector3(3.5f, 1f, 0.5f));
+        agents[0].Position = new Vector3(-3.5f, 1f, 0.5f);
+        var p = Possess(agents);
+        var surface = Body(new Vector3(3.5f, 1.0f, 0.5f));
+        var low = Body(new Vector3(3.5f, 0.6f, 0.5f));
+        FoodRoute a = p.FindFood(new PoolWorld(), in surface, agents);
+        FoodRoute b = p.FindFood(new PoolWorld(), in low, agents);
+        Assert.Equal(0, a.PreyIndex);
+        Assert.Equal(a.PathCells, b.PathCells);
+        Assert.Equal(a.NextWaypoint, b.NextWaypoint);
+    }
+
+    /// <summary>Flat ground at y = 0 with a wall across x = 4, open only in one cell (z = 0).</summary>
+    private sealed class NarrowGapWorld : IVoxelVolume
+    {
+        public Voxel GetVoxel(int x, int y, int z)
+        {
+            if (y < 0) return Voxel.CreateSolid(MaterialId.RockLimestone);
+            if (x == 4 && y <= 4 && z != 0) return Voxel.CreateSolid(MaterialId.RockLimestone);
+            return Voxel.Air;
+        }
+    }
+
+    [Fact]
+    public void FoodSearch_AWideBody_DoesNotFitThroughAOneCellGap_ASmallBodyDoes()
+    {
+        var agents = World(new Vector3(0.5f, 0f, 0.5f));
+        agents[0].Position = new Vector3(9.5f, 0f, 0.5f);
+        var p = Possess(agents);
+        var small = Body(agents[LizardSlot].Position);
+        Assert.Equal(0, p.FindFood(new NarrowGapWorld(), in small, agents).PreyIndex);
+
+        var wide = new KinematicBodyState(small.Position, new Vector3(0.91f, small.HalfExtents.Y, 0.91f)) { Flags = KinematicCollisionFlags.Grounded }; // the Red Lizard footprint, 1.82 m
+        Assert.Equal(-1, p.FindFood(new NarrowGapWorld(), in wide, agents).PreyIndex);
+    }
+
+    [Fact]
+    public void FoodSearch_AllocatesNothing()
+    {
+        var world = new FlatWorld((3, 1, 0), (3, 2, 0));
+        var agents = World(new Vector3(0.5f, 1f, 0.5f));
+        agents[0].Position = new Vector3(8.5f, 1f, 0.5f);
+        var p = Possess(agents);
+        var body = Body(agents[LizardSlot].Position);
+        p.FindFood(world, in body, agents);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 20; i++) p.FindFood(world, in body, agents);
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    [Fact]
+    public void RedAndCyanLizards_TakeTheirLimitsAndDietFromTheirOwnSpeciesData()
+    {
+        var red = CreatureSpeciesCatalog.GetRecord(CreatureSpeciesId.RedLizardApex);
+        var cyan = CreatureSpeciesCatalog.GetRecord(CreatureSpeciesId.CyanLizard);
+        var redProfile = CreatureLocomotionProfile.For(in red, 1.6f, CreaturePossessionSettings.Default);
+        var cyanProfile = CreatureLocomotionProfile.For(in cyan, 0.7f, CreaturePossessionSettings.Default);
+        Assert.Equal(red.AdultStatureMeters * 1.6f, redProfile.BodyHeight, 4);
+        Assert.Equal(cyan.AdultStatureMeters * 0.7f, cyanProfile.BodyHeight, 4);
+        Assert.True(redProfile.SprintSpeed > cyanProfile.SprintSpeed); // the larger body is faster (Froude)
+
+        // Diet: the apex Red Lizard eats the Green Lizard (primary consumer) and not another apex predator.
+        var redAgent = Agent(101, CreatureSpeciesId.RedLizardApex, TrophicLevel.ApexPredator, Vector3.Zero, 1.6f, 75f);
+        var green = Agent(102, CreatureSpeciesId.GreenLizard, TrophicLevel.PrimaryConsumer, Vector3.Zero, 0.6f, 12f);
+        var white = Agent(110, CreatureSpeciesId.WhiteLizard, TrophicLevel.ApexPredator, Vector3.Zero, 0.72f, 22f);
+        Assert.True(CreaturePossession.IsPrey(in redAgent, in green));
+        Assert.False(CreaturePossession.IsPrey(in redAgent, in white));
     }
 }

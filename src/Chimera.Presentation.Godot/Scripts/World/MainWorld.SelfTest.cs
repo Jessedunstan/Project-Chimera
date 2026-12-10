@@ -296,6 +296,10 @@ public partial class MainWorld
         ("possession_roundtrip_possess", "/possess", 30, (w, reply, ticks) => w.CheckPossessionBegins(ticks)),
         ("possession_roundtrip_move", null, 120, (w, reply, ticks) => w.CheckPossessionMoves(ticks)),
         ("possession_roundtrip", "/possess off", 30, (w, reply, ticks) => w.CheckPossessionReleased(ticks)),
+        ("possession_red_lizard", "/possess red", 30, (w, reply, ticks) => w.CheckPossessionSpecies(Chimera.Core.Ecology.CreatureSpeciesId.RedLizardApex, ticks)),
+        ("possession_red_lizard_off", "/possess off", 30, (w, reply, ticks) => w.CheckPossessionReleased(ticks)),
+        ("possession_cyan_lizard", "/possess cyan", 30, (w, reply, ticks) => w.CheckPossessionSpecies(Chimera.Core.Ecology.CreatureSpeciesId.CyanLizard, ticks)),
+        ("possession_cyan_lizard_off", "/possess off", 30, (w, reply, ticks) => w.CheckPossessionReleased(ticks)),
         ("hazard_next_moves_phase", "/hazard next", 60, (w, reply, ticks) =>
             (w._hazardCycle.CurrentPhase != w._selfTestHazardPhaseBefore,
              $"phase {w._selfTestHazardPhaseBefore} -> {w._hazardCycle.CurrentPhase} after {ticks} simulation ticks (not restored: the cycle moves on by itself)")),

@@ -65,7 +65,7 @@ public readonly struct SliderDefinition
 /// </summary>
 public sealed class ContinuousParameterBank : ISliderModifiable
 {
-    private const int MaxSliderCapacity = 1024;
+    private const int MaxSliderCapacity = 2048; // buffer capacity: every SliderId must be below it (SliderBankCapacityTests)
     private readonly float[] _values = new float[MaxSliderCapacity];
     private static readonly Dictionary<string, SliderId> StringToIdMap = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<SliderId, SliderDefinition> Registry = new();
@@ -540,8 +540,13 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.PossessionMealSatiationPerMassRatio, SliderCategory.Biology, "PossessionMealSatiationPerMassRatio", "hunger removed per (prey mass / own mass)", 0f, 5f, 1f));
         Register(new SliderDefinition(SliderId.PossessionEatMinHunger, SliderCategory.Biology, "PossessionEatMinHunger", "hunger fraction below which the creature does not eat", 0f, 1f, 0.05f));
         Register(new SliderDefinition(SliderId.PossessionOffspringStartHunger, SliderCategory.Biology, "PossessionOffspringStartHunger", "hunger fraction of a new hatchling", 0f, 1f, 0.3f));
-        Register(new SliderDefinition(SliderId.PossessionCameraDistancePerBodyHeight, SliderCategory.Biology, "PossessionCameraDistancePerBodyHeight", "third-person camera distance / body height", 1f, 30f, 7f));
-        Register(new SliderDefinition(SliderId.PossessionCameraHeightPerBodyHeight, SliderCategory.Biology, "PossessionCameraHeightPerBodyHeight", "camera pivot height above the feet / body height", 0.5f, 10f, 2.5f));
+        Register(new SliderDefinition(SliderId.PossessionCameraDistancePerBodyHeight, SliderCategory.Biology, "PossessionCameraDistancePerBodyHeight", "third-person camera distance / body height (3.5: the body fills about a fifth of a 75 degree view)", 1f, 30f, 3.5f));
+        Register(new SliderDefinition(SliderId.PossessionCameraHeightPerBodyHeight, SliderCategory.Biology, "PossessionCameraHeightPerBodyHeight", "camera height above the body centre / body height", 0f, 10f, 1f));
+        Register(new SliderDefinition(SliderId.PossessionStarvationSeconds, SliderCategory.Biology, "PossessionStarvationSeconds", "seconds at zero energy (hunger 100%) before the possessed creature dies", 1f, 3600f, 120f));
+        Register(new SliderDefinition(SliderId.PossessionCameraMinDistancePerBodyHeight, SliderCategory.Biology, "PossessionCameraMinDistancePerBodyHeight", "closest third-person camera distance / body height (the camera rises or orbits instead)", 0.5f, 10f, 1.5f));
+        Register(new SliderDefinition(SliderId.PossessionMinScreenHeightFraction, SliderCategory.Biology, "PossessionMinScreenHeightFraction", "smallest share of the view height the possessed body must fill to count as clearly visible", 0.01f, 0.9f, 0.08f));
+        Register(new SliderDefinition(SliderId.PossessionFoodSearchRadiusMeters, SliderCategory.Biology, "PossessionFoodSearchRadiusMeters", "horizontal reach of the possessed creature's search for food it can walk to (m)", 4f, 64f, 32f));
+        Register(new SliderDefinition(SliderId.PossessionFoodSearchHeightMeters, SliderCategory.Biology, "PossessionFoodSearchHeightMeters", "vertical reach of the food search above and below the creature (m)", 2f, 48f, 16f));
         Register(new SliderDefinition(SliderId.EcologyDenStartRetryTicks, SliderCategory.Ecology, "EcologyDenStartRetryTicks", "ticks", 0.0f, 3600.0f, 300.0f));
         Register(new SliderDefinition(SliderId.EcologyDenSearchCellsPerTick, SliderCategory.Ecology, "EcologyDenSearchCellsPerTick", "cells", 16.0f, 4096.0f, 256.0f));
         Register(new SliderDefinition(SliderId.CrabDeckWidth, SliderCategory.Biology, "CrabDeckWidth", "voxels", 8.0f, 32.0f, 16.0f));
