@@ -233,7 +233,7 @@ public partial class MainWorld
 
     /// <summary>The blood that the Hero loses now, ml/s: the open wounds, but not more than the heart flow.</summary>
     private float HeroBloodLossRateMlPerSecond() =>
-        System.MathF.Min(_heroCombatAnatomy.ActiveBleedMlPerTick * 60f, _combatSettings.CardiacOutputMlPerSecond);
+        System.MathF.Min(_heroCombatAnatomy.ActiveBleedMlPerTick * 60f, AnatomicalCombatResolver.HeartOutputMlPerSecond(_heroCombatAnatomy, in _combatSettings));
 
     /// <summary>Main thread: the state of each body region of the Hero for the HUD (from the Hero health set).</summary>
     private string BuildHeroBodyStatusText()
