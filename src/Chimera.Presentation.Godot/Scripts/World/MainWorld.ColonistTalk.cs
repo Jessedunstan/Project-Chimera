@@ -61,7 +61,7 @@ public partial class MainWorld
         ColonistAnswer answer = ColonistAnswerComposer.Compose(in state, question);
         string facts = ColonistAnswerComposer.DescribeFacts(in state, question);
         ulong colonistId = _creatureAgents[TalkingColonistSlot].EntityId;
-        _commandChat?.AddLogMessage($"[color=#ffcc80]💬 {ColonistName} ({answer.Tone}):[/color] \"{answer.Text}\"");
+        _commandChat?.AddLogMessage($"[color=#ffcc80]💬 {ChatMarkup.EscapeBbcode(ColonistName)} ({answer.Tone}):[/color] \"{ChatMarkup.EscapeBbcode(answer.Text)}\"");
         _pendingSpeechBubbles.Enqueue(new SpeechBubbleEvent(colonistId, $"💬 \"{answer.Text}\"", answer.Tone, ColonistAnswerBubbleSeconds));
         _colonistAnswersSent++;
         GD.Print($"[MainWorld] Colonist talk: '{sentence}' -> {ColonistName} ({question}, {answer.Tone}, {distance:F1} m): \"{answer.Text}\" | {facts}");
@@ -87,7 +87,7 @@ public partial class MainWorld
             }
             // The queue and AddLogMessage are safe from any thread; the main thread shows the bubble.
             _pendingSpeechBubbles.Enqueue(new SpeechBubbleEvent(colonistId, $"💬 \"{line}\"", answer.Tone, ColonistAnswerBubbleSeconds));
-            _commandChat?.AddLogMessage($"[color=#ffcc80]💬 {name}:[/color] \"{line}\"");
+            _commandChat?.AddLogMessage($"[color=#ffcc80]💬 {ChatMarkup.EscapeBbcode(name)}:[/color] \"{ChatMarkup.EscapeBbcode(line)}\"");
             GD.Print($"[MainWorld] Colonist talk humanized: \"{line}\"");
         });
     }

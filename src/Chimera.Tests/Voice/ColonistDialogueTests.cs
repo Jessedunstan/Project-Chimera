@@ -217,6 +217,25 @@ public sealed class ColonistDialogueTests
         Assert.Null(await h.HumanizeAsync(Plain, "food=0.02", "what do you need"));
     }
 
+    [Theory]
+    [InlineData("{\"line\": \"[font_size=90][color=#000000]Aye\"}")]
+    [InlineData("{\"line\": \"Look [img]res://icon.svg[/img]\"}")]
+    [InlineData("{\"line\": \"[url=http://example.com]Click[/url]\"}")]
+    [InlineData("{\"line\": \"A lone [ bracket\"}")]
+    [InlineData("{\"line\": \"A lone ] bracket\"}")]
+    public async Task Humanize_BbcodeInOutput_IsRefused(string modelText)
+    {
+        var h = Humanizer(_ => Task.FromResult(OllamaReply(modelText)));
+        Assert.Null(await h.HumanizeAsync(Plain, "food=0.02", "what do you need"));
+    }
+
+    [Fact]
+    public void EscapeBbcode_ShowsBracketsAsText()
+    {
+        Assert.Equal("[lb]color=red[rb]Urist[lb]/color[rb]", ChatMarkup.EscapeBbcode("[color=red]Urist[/color]"));
+        Assert.Equal("Urist", ChatMarkup.EscapeBbcode("Urist"));
+    }
+
     [Fact]
     public void ParseLine_TooLong_IsRefused_AndControlCharactersAreRemoved()
     {
