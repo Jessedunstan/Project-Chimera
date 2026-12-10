@@ -141,6 +141,11 @@ public partial class MainWorld
                 }
             }
         }
+
+        if (_foveaSelector != null && _foveatedMesher != null)
+        {
+            _foveaSelector.RetainOnly(_foveaChunks.AsSpan(0, _foveaChunkCount), _foveatedMesher);
+        }
     }
 
     /// <summary>Mesh handoff hook (main thread): keeps the triangle count of each chunk mesh that the presentation gets.</summary>
@@ -162,6 +167,7 @@ public partial class MainWorld
         }
 
         _foveaSelector?.Forget(coord);
+        _foveatedMesher?.ForgetChunk(coord);
     }
 
     /// <summary>

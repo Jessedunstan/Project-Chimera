@@ -19,7 +19,9 @@ public sealed class FoveatedChunkSelector
     private readonly byte[] _levels;
     private readonly int[] _order;
     private readonly ulong[] _scratch;
-    private readonly Dictionary<ChunkCoord, byte> _lastLevels = new();
+    private readonly Dictionary<ChunkCoord, byte> _lastLevels;
+    private readonly HashSet<ChunkCoord> _keepScratch;
+    private readonly List<ChunkCoord> _removeScratch;
     private bool _tableDirty;
 
     public FoveatedChunkSelector(int capacity)
@@ -29,6 +31,35 @@ public sealed class FoveatedChunkSelector
         _levels = new byte[Capacity];
         _order = new int[Capacity];
         _scratch = new ulong[Capacity];
+        _lastLevels = new Dictionary<ChunkCoord, byte>(Capacity);
+        _keepScratch = new HashSet<ChunkCoord>(Capacity);
+        _removeScratch = new List<ChunkCoord>(Capacity);
+    }
+
+    /// <summary>
+    /// Removes the levels of all chunks that are not in <paramref name="chunks"/> (call it after a new scan of the loaded chunks),
+    /// in the selector and in the mesher record.
+    /// </summary>
+    public void RetainOnly(ReadOnlySpan<ChunkCoord> chunks, FoveatedDetailMesher mesher)
+    {
+        _keepScratch.Clear();
+        for (int i = 0; i < chunks.Length; i++)
+        {
+            _keepScratch.Add(chunks[i]);
+        }
+
+        _removeScratch.Clear();
+        foreach (ChunkCoord coord in _lastLevels.Keys)
+        {
+            if (!_keepScratch.Contains(coord)) _removeScratch.Add(coord);
+        }
+
+        for (int i = 0; i < _removeScratch.Count; i++)
+        {
+            _lastLevels.Remove(_removeScratch[i]);
+            mesher.ForgetChunk(_removeScratch[i]);
+            _tableDirty = true;
+        }
     }
 
     /// <summary>The largest number of chunks in one selection. Chunks after it are not scored.</summary>
@@ -65,7 +96,16 @@ public sealed class FoveatedChunkSelector
         for (int i = 0; i < count; i++)
         {
             _targets[i] = FoveatedDetailMesher.ChunkTarget(chunks[i]);
-            _levels[i] = _lastLevels.TryGetValue(chunks[i], out byte last) ? last : ObserverDetailScorer.NoLastLevel;
+            if (!_lastLevels.TryGetValue(chunks[i], out byte last))
+            {
+                // A chunk new to the selector already has a mesh: start from the level of that mesh, so a chunk that
+                // wants the level it has is not meshed again.
+                last = mesher.MeshedLevel(chunks[i]);
+                _lastLevels[chunks[i]] = last;
+                _tableDirty = true;
+            }
+
+            _levels[i] = last;
         }
 
         ObserverDetailScorer.SelectBatch(in view, settled, in settings,

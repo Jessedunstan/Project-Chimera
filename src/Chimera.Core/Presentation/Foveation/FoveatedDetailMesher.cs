@@ -23,6 +23,8 @@ public sealed class FoveatedDetailMesher : IVoxelMesher
     private bool _hasObserver;
     private FoveationSettings _settings;
     private volatile FrozenDictionary<ChunkCoord, byte>? _assignedLevels;
+    private const int MeshedLevelCapacity = 4096; // buffer capacity: the scan bound of the chunk selection
+    private readonly System.Collections.Generic.Dictionary<ChunkCoord, byte> _meshedLevels = new(MeshedLevelCapacity);
 
     public FoveatedDetailMesher(DualContourMesher inner, in FoveationSettings settings)
     {
@@ -67,6 +69,27 @@ public sealed class FoveatedDetailMesher : IVoxelMesher
         _assignedLevels = levels;
     }
 
+    /// <summary>
+    /// The level of the last mesh of a chunk. A chunk with no record has the full mesh (level 0): the inner mesher made it,
+    /// or this mesher made it while it was off. Safe to call from any thread.
+    /// </summary>
+    public byte MeshedLevel(ChunkCoord coord)
+    {
+        lock (_observerLock)
+        {
+            return _meshedLevels.TryGetValue(coord, out byte level) ? level : (byte)0;
+        }
+    }
+
+    /// <summary>Removes the record of a chunk (for example when it unloads). Safe to call from any thread.</summary>
+    public void ForgetChunk(ChunkCoord coord)
+    {
+        lock (_observerLock)
+        {
+            _meshedLevels.Remove(coord);
+        }
+    }
+
     public void GenerateMesh(VoxelChunk chunk, ChunkMeshData outputMesh, IVoxelVolume? volume = null)
     {
         ArgumentNullException.ThrowIfNull(chunk);
@@ -89,6 +112,11 @@ public sealed class FoveatedDetailMesher : IVoxelMesher
 
         if (!active)
         {
+            lock (_observerLock)
+            {
+                _meshedLevels.Remove(chunk.Coord); // the full mesh: level 0
+            }
+
             Inner.GenerateMesh(chunk, outputMesh, volume);
             return;
         }
@@ -98,6 +126,12 @@ public sealed class FoveatedDetailMesher : IVoxelMesher
             ? assigned
             : ObserverDetailScorer.Score(in view, settled, in target, ObserverDetailScorer.NoLastLevel, in settings).Level;
         LastLevel = level;
+        lock (_observerLock)
+        {
+            if (level == 0) _meshedLevels.Remove(chunk.Coord);
+            else _meshedLevels[chunk.Coord] = level;
+        }
+
         Interlocked.Increment(ref LevelCounts[Math.Min(level, ObserverDetailScorer.CoarsestLevel)]);
 
         if (level == 0)

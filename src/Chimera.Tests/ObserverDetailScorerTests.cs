@@ -569,9 +569,10 @@ public sealed class ObserverDetailScorerTests
     [Fact]
     public void ChunkSelector_ReportsChangedChunksOnce_AndRespectsTheRemeshLimit()
     {
-        var front = new ChunkCoord(0, 0, 4);  // on the gaze axis
-        var behind = new ChunkCoord(0, 0, -6); // behind the observer
-        ChunkCoord[] chunks = { behind, front };
+        var front = new ChunkCoord(0, 0, 4);    // on the gaze axis: keeps the full mesh
+        var behind = new ChunkCoord(0, 0, -6);  // behind the observer: goes to level 2
+        var behind2 = new ChunkCoord(1, 0, -6); // behind the observer: goes to level 2
+        ChunkCoord[] chunks = { behind, front, behind2 };
         var changed = new ChunkCoord[chunks.Length];
         ObserverView view = ViewLookingAt(new Vector3(8f, 8f, 8f), FoveatedDetailMesher.ChunkTarget(front).Centre);
 
@@ -579,23 +580,63 @@ public sealed class ObserverDetailScorerTests
         var selector = new FoveatedChunkSelector(16);
         FoveationSettings all = SelectorSettings(16);
 
+        // The meshes that exist are full meshes: only the chunks that go coarser change.
         Assert.Equal(2, selector.Select(in view, true, in all, chunks, mesher, changed));
         Assert.Equal(1, selector.LevelCounts[0]);
-        Assert.Equal(1, selector.LevelCounts[2]);
+        Assert.Equal(2, selector.LevelCounts[2]);
         Assert.Equal(0, selector.Select(in view, true, in all, chunks, mesher, changed));
 
-        // With a limit of one remesh per call, the best-scored chunk changes first.
+        // With a limit of one remesh per call, the chunks change one at a time, in index order for equal scores.
         var limited = new FoveatedChunkSelector(16);
         FoveationSettings one = SelectorSettings(1);
         Assert.Equal(1, limited.Select(in view, true, in one, chunks, mesher, changed));
-        Assert.Equal(front, changed[0]);
-        Assert.Equal(1, limited.Select(in view, true, in one, chunks, mesher, changed));
         Assert.Equal(behind, changed[0]);
+        Assert.Equal(1, limited.PendingCount);
+        Assert.Equal(1, limited.Select(in view, true, in one, chunks, mesher, changed));
+        Assert.Equal(behind2, changed[0]);
         Assert.Equal(0, limited.Select(in view, true, in one, chunks, mesher, changed));
+        Assert.Equal(0, limited.PendingCount);
 
         // A fast turn lowers the level of the foveal chunk: it must get a new mesh.
         Assert.Equal(1, selector.Select(in view, false, in all, chunks, mesher, changed));
         Assert.Equal(front, changed[0]);
+    }
+
+    [Fact]
+    public void ChunkSelector_TurningOnWithAllTargetsAtLevel0_MarksZeroChunksDirty()
+    {
+        // Chunks in front of the observer, all inside the foveal cone and near: all want level 0.
+        ChunkCoord[] chunks = { new(0, 0, 3), new(0, 0, 4), new(0, 0, 5) };
+        var changed = new ChunkCoord[chunks.Length];
+        ObserverView view = ViewLookingAt(new Vector3(8f, 8f, 8f), FoveatedDetailMesher.ChunkTarget(chunks[1]).Centre);
+        var mesher = new FoveatedDetailMesher(new DualContourMesher(), SelectorSettings(16));
+        var selector = new FoveatedChunkSelector(16);
+        FoveationSettings settings = SelectorSettings(16);
+
+        Assert.Equal(0, selector.Select(in view, true, in settings, chunks, mesher, changed));
+        Assert.Equal(3, selector.LevelCounts[0]);
+    }
+
+    [Fact]
+    public void ChunkSelector_ChunkMeshedAtItsOwnScore_IsNotMeshedAgain()
+    {
+        VoxelChunk chunk = FlatSoilChunk(new ChunkCoord(0, 0, 0));
+        Vector3 centre = FoveatedDetailMesher.ChunkTarget(chunk.Coord).Centre;
+        Vector3 eye = centre + new Vector3(0f, 20f, -40f);
+        ObserverView away = ViewLookingAt(eye, eye + new Vector3(0f, 0f, -1f));
+        var mesher = new FoveatedDetailMesher(new DualContourMesher(), SelectorSettings(16));
+        mesher.PublishObserver(in away, settled: true);
+
+        // A new chunk streams in: the mesher meshes it at its own score (level 2, out of view) and records that.
+        mesher.GenerateMesh(chunk, new ChunkMeshData());
+        Assert.Equal(2, mesher.MeshedLevel(chunk.Coord));
+
+        var selector = new FoveatedChunkSelector(16);
+        FoveationSettings settings = SelectorSettings(16);
+        ChunkCoord[] chunks = { chunk.Coord };
+        var changed = new ChunkCoord[1];
+        Assert.Equal(0, selector.Select(in away, true, in settings, chunks, mesher, changed));
+        Assert.Equal(1, selector.LevelCounts[2]);
     }
 
     [Fact]
@@ -725,20 +766,26 @@ public sealed class ObserverDetailScorerTests
     }
 
     [Fact]
-    public void ChunkSelector_Forget_RemovesTheLevelOfAnUnloadedChunk()
+    public void ChunkSelector_ForgetAndRetainOnly_RemoveTheLevelsOfUnloadedChunks()
     {
-        var front = new ChunkCoord(0, 0, 4);
-        ChunkCoord[] chunks = { front };
-        var changed = new ChunkCoord[1];
-        ObserverView view = ViewLookingAt(new Vector3(8f, 8f, 8f), FoveatedDetailMesher.ChunkTarget(front).Centre);
+        var behind = new ChunkCoord(0, 0, -6);
+        var other = new ChunkCoord(0, 0, 4);
+        ChunkCoord[] chunks = { behind };
+        var changed = new ChunkCoord[2];
+        ObserverView view = ViewLookingAt(new Vector3(8f, 8f, 8f), FoveatedDetailMesher.ChunkTarget(other).Centre);
         var mesher = new FoveatedDetailMesher(new DualContourMesher(), SelectorSettings(16));
         var selector = new FoveatedChunkSelector(16);
         FoveationSettings settings = SelectorSettings(16);
 
         Assert.Equal(1, selector.Select(in view, true, in settings, chunks, mesher, changed));
-        selector.Forget(front);
+        Assert.Equal(0, selector.Select(in view, true, in settings, chunks, mesher, changed));
+        selector.Forget(behind);
 
-        // The chunk loads again: it is new to the selector, so it gets a level and a mesh again.
+        // The chunk loads again with a full mesh: it is new to the selector, so it goes coarser again.
+        Assert.Equal(1, selector.Select(in view, true, in settings, chunks, mesher, changed));
+
+        // A rescan without the chunk prunes it.
+        selector.RetainOnly(new[] { other }, mesher);
         Assert.Equal(1, selector.Select(in view, true, in settings, chunks, mesher, changed));
     }
 }
