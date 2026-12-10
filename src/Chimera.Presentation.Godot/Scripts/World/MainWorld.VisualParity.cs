@@ -162,19 +162,33 @@ public partial class MainWorld
     /// <summary>
     /// Proof runs only: <c>--visual-parity-spawn=x,y,z</c> replaces the saved session spawn. All game runs on this machine
     /// share one session file, so without it the shelter (the anchor of the three views) moves between runs.
+    /// The argument counts only with a visual parity proof flag (the startup reads it before the proof flags are
+    /// parsed), and only when the point passes the stand rule of a saved session (<see cref="IsStandableSpawn"/>).
     /// </summary>
-    private static bool TryGetVisualParitySpawnOverride(out Vector3 spawn)
+    private bool TryGetVisualParitySpawnOverride(out Vector3 spawn)
     {
         spawn = default;
-        foreach (string arg in OS.GetCmdlineUserArgs())
+        string[] args = OS.GetCmdlineUserArgs();
+        bool proofRun = Array.Exists(args, a => a == "--capture-visual-parity-proof" || a == "--capture-visual-parity-pass2-proof");
+        foreach (string arg in args)
         {
             if (!arg.StartsWith("--visual-parity-spawn=", StringComparison.Ordinal)) continue;
+            if (!proofRun)
+            {
+                GD.PrintErr($"[MainWorld] Ignored '{arg}': it works only with --capture-visual-parity-proof or --capture-visual-parity-pass2-proof.");
+                return false;
+            }
             string[] parts = arg["--visual-parity-spawn=".Length..].Split(',');
             var inv = System.Globalization.CultureInfo.InvariantCulture;
             if (parts.Length == 3 && float.TryParse(parts[0], System.Globalization.NumberStyles.Float, inv, out float x)
                 && float.TryParse(parts[1], System.Globalization.NumberStyles.Float, inv, out float y)
                 && float.TryParse(parts[2], System.Globalization.NumberStyles.Float, inv, out float z))
             {
+                if (!IsStandableSpawn(x, y, z))
+                {
+                    GD.PrintErr($"[MainWorld] Ignored '{arg}': the point is not within 24 m of the ground surface. Give a point on the surface.");
+                    return false;
+                }
                 spawn = new Vector3(x, y, z);
                 GD.Print($"[MainWorld] Visual parity spawn override: {spawn} (saved session ignored).");
                 return true;
