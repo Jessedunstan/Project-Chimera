@@ -205,6 +205,7 @@ public partial class MainWorld
     private void ShowCombatProofWoundList(string moment)
     {
         _commandChat.Visible = true;
+        _commandChat.ClearLog(); // the log shows its first lines: start with an empty log so the list is in the picture
         HandleChatCommand("/wounds");
         GD.Print($"[MainWorld] Combat proof wounds {moment}: {BuildHeroWoundReport().Replace("\n", " | ")}");
     }

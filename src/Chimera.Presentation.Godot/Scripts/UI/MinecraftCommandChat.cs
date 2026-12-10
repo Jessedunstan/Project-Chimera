@@ -521,8 +521,7 @@ public partial class MinecraftCommandChat : Control
         }
         if (raw.Equals("/clear", StringComparison.OrdinalIgnoreCase))
         {
-            _history.Clear();
-            _historyLabel.Text = "";
+            ClearLog();
             return;
         }
 
@@ -541,6 +540,13 @@ public partial class MinecraftCommandChat : Control
                 AddLogMessage($"  [b]{cmd.Usage}[/b] - [color=#aaaaaa]{cmd.Description}[/color]");
             }
         }
+    }
+
+    /// <summary>Removes all lines from the chat log (main thread).</summary>
+    public void ClearLog()
+    {
+        _history.Clear();
+        _historyLabel.Text = "";
     }
 
     public void AddLogMessage(string bbcodeMessage)
