@@ -113,6 +113,7 @@ void fragment() {
 
         // Rock: the same material colour and patina rule as the near terrain, with the same broad mottling.
         vec3 rock = weathered_rock_albedo(v_color.rgb, macro_biome) * mix(0.80, 1.10, mid_tuft);
+        rock = apply_surface_tone(rock, v_world_position, 0.0); // same tone as the near terrain, no 2.5 m scale
 
         float rock_w = max(1.0 - turf, smoothstep(0.30, 0.55, slope));
         col = mix(grass, rock, rock_w);

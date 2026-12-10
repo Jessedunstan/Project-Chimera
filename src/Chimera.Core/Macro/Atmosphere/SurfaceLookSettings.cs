@@ -7,7 +7,7 @@ namespace Chimera.Core.Macro.Atmosphere;
 /// <summary>
 /// Art values of the surface look (P1-I pass 2): bare rock, exposed ore, near-field grass, the cloud horizon fade
 /// and the water sky reflection. The terrain, cloud and water shaders get these values as uniforms.
-/// Read once from a <see cref="ContinuousParameterBank"/> (sliders 680 - 694).
+/// Read once from a <see cref="ContinuousParameterBank"/> (sliders 680 - 696).
 /// </summary>
 public readonly struct SurfaceLookSettings
 {
@@ -50,6 +50,12 @@ public readonly struct SurfaceLookSettings
     /// <summary>Multiplier of the Fresnel sky reflection on the water surface.</summary>
     public readonly float WaterSkyReflection;
 
+    /// <summary>Strength of the tone variation of bare ground and rock across a slope [0..1].</summary>
+    public readonly float SurfaceToneVariation;
+
+    /// <summary>Darkening at the centre of a damp patch on bare ground and rock [0..1].</summary>
+    public readonly float DampPatchShade;
+
     public SurfaceLookSettings(
         Vector3 rockPatinaColor,
         float rockPatinaCoverage,
@@ -63,7 +69,9 @@ public readonly struct SurfaceLookSettings
         float grassBladeFrequency,
         float cloudFadeLowDeg,
         float cloudFadeHighDeg,
-        float waterSkyReflection)
+        float waterSkyReflection,
+        float surfaceToneVariation,
+        float dampPatchShade)
     {
         RockPatinaColor = rockPatinaColor;
         RockPatinaCoverage = rockPatinaCoverage;
@@ -81,6 +89,8 @@ public readonly struct SurfaceLookSettings
         // The shader needs a fade band of non-zero width (smoothstep with equal edges is undefined).
         CloudFadeHighSin = MathF.Max(MathF.Sin(highDeg * (MathF.PI / 180f)), CloudFadeLowSin + 0.001f);
         WaterSkyReflection = waterSkyReflection;
+        SurfaceToneVariation = surfaceToneVariation;
+        DampPatchShade = dampPatchShade;
     }
 
     public static SurfaceLookSettings FromBank(ContinuousParameterBank bank) => new(
@@ -99,7 +109,9 @@ public readonly struct SurfaceLookSettings
         bank.GetSliderValue(SliderId.TerrainGrassBladeFrequency),
         bank.GetSliderValue(SliderId.CloudHorizonFadeLowElevation),
         bank.GetSliderValue(SliderId.CloudHorizonFadeHighElevation),
-        bank.GetSliderValue(SliderId.WaterSkyReflectionStrength));
+        bank.GetSliderValue(SliderId.WaterSkyReflectionStrength),
+        bank.GetSliderValue(SliderId.TerrainSurfaceToneVariation),
+        bank.GetSliderValue(SliderId.TerrainDampPatchShade));
 
     /// <summary>The settings from the registered slider defaults.</summary>
     public static SurfaceLookSettings Default { get; } = FromBank(new ContinuousParameterBank());

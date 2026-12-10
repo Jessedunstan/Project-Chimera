@@ -214,7 +214,7 @@ public enum SliderId : ushort
     CombatHumanoidBodyMass = 644,
     CombatHeroRespawnDelay = 645,
 
-    // --- Surface Look: Rock, Exposed Ore, Grass Detail, Clouds, Water (680 - 694) ---
+    // --- Surface Look: Rock, Exposed Ore, Grass Detail, Clouds, Water, Ground Tone (680 - 696) ---
     TerrainRockPatinaRed = 680,
     TerrainRockPatinaGreen = 681,
     TerrainRockPatinaBlue = 682,
@@ -229,5 +229,7 @@ public enum SliderId : ushort
     TerrainGrassBladeFrequency = 691,
     CloudHorizonFadeLowElevation = 692,
     CloudHorizonFadeHighElevation = 693,
-    WaterSkyReflectionStrength = 694
+    WaterSkyReflectionStrength = 694,
+    TerrainSurfaceToneVariation = 695,
+    TerrainDampPatchShade = 696
 }

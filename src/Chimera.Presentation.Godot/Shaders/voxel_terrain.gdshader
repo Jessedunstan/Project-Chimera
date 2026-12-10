@@ -361,6 +361,7 @@ void fragment() {
         // Bare soil weathers like the rock: the patina coverage also lowers its chroma (0.7: at full coverage 70 % grey).
         soil_base_tint = mix(soil_base_tint, vec3(dot(soil_base_tint, vec3(0.299, 0.587, 0.114))), u_rock_patina_coverage * 0.7);
         vec3 earth_loam = mix(soil_base_tint * 0.66, soil_base_tint * 1.14, dirt_clod);
+        earth_loam = apply_surface_tone(earth_loam, v_world_position, 1.0); // shared with the far terrain
         vec3 deep_moss = mix(vec3(0.10, 0.22, 0.08), vec3(0.20, 0.31, 0.11), mid_tuft);
         float moss_patch = smoothstep(0.38, 0.74, terrain_fbm2D(v_world_position.xz * 0.24 + vec2(v_world_position.y * 0.22)));
         vec3 slope_earth_moss = mix(earth_loam, deep_moss, moss_patch * 0.58);
@@ -388,6 +389,7 @@ void fragment() {
         // Broad tonal mottling from the triplanar noise (no stripes); thin bedding bands at the strata contrast slider.
         vec3 rock_col = phys_rock_albedo * mix(0.80, 1.10, smoothstep(0.16, 0.78, tri_mid)) * mix(0.92, 1.06, tri_macro);
         rock_col *= 1.0 + ((strata_band - 0.5) + strata_fine * 0.3) * u_rock_strata_contrast;
+        rock_col = apply_surface_tone(rock_col, v_world_position, 1.0); // shared with the far terrain
 
         // Cavity AO in deep tectonic fractures + weathered sun-bleached highlight along convex rock edges
         float joint_a = abs(triplanar_fbm(v_world_position + vec3(3.7, 0.0, 1.9), tri_w, 0.48) - 0.5) * 2.0;

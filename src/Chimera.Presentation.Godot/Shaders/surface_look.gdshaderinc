@@ -6,6 +6,9 @@
 uniform vec3 u_rock_patina_color = vec3(0.30, 0.24, 0.18);          // linear albedo of the weathered oxide/lichen patina
 uniform float u_rock_patina_coverage : hint_range(0.0, 1.0) = 0.50; // part of the rock albedo that the patina replaces
 uniform float u_rock_brightness : hint_range(0.3, 2.0) = 1.0;
+// Tone of bare ground and rock across a slope (sliders 695 - 696): one material is not one flat colour.
+uniform float u_surface_tone_variation : hint_range(0.0, 1.0) = 0.35; // strength of the 60 m / 12 m / 2.5 m tone
+uniform float u_damp_patch_shade : hint_range(0.0, 1.0) = 0.22;       // darkening at the centre of a damp patch
 // Aerial haze target: the horizon colour of the environment sky (set from the ProceduralSkyMaterial).
 uniform vec4 u_haze_sky_color : source_color = vec4(0.58, 0.73, 0.92, 1.0);
 
@@ -46,6 +49,23 @@ vec3 weathered_rock_albedo(vec3 material_srgb, float macro_biome) {
     vec3 rock_material = pow(clamp(material_srgb, vec3(0.04), vec3(0.95)), vec3(2.2)); // 2.2: sRGB to linear transfer
     vec3 albedo = mix(rock_material, u_rock_patina_color, u_rock_patina_coverage) * u_rock_brightness;
     return albedo * mix(vec3(0.94, 0.96, 0.98), vec3(1.06, 0.99, 0.92), smoothstep(0.25, 0.78, macro_biome));
+}
+
+// Bare soil or rock albedo with tone variation at three scales (about 60 m, 12 m and 2.5 m) and darker damp
+// patches. A hue-shifted ramp: the dark side is warmer, the light side paler and cooler. fine_fade [0..1] removes
+// the 2.5 m scale where a pixel covers more ground than that scale (the far terrain gives 0).
+vec3 apply_surface_tone(vec3 albedo, vec3 p, float fine_fade) {
+    float broad = terrain_fbm2D(p.xz * 0.016 + vec2(p.y * 0.008, 3.1)) - 0.5;
+    float mid = terrain_fbm2D(p.xz * 0.085 + vec2(5.7, p.y * 0.04)) - 0.5;
+    float fine = smooth_noise2D(p.xz * 0.40 + vec2(p.y * 0.35, 8.3)) - 0.5;
+    float tone = broad * 1.2 + mid * 0.8 + fine * 0.5 * fine_fade; // weights: broad > mid > fine
+    float luma = dot(albedo, vec3(0.299, 0.587, 0.114));
+    vec3 dark = albedo * vec3(0.74, 0.68, 0.66);
+    vec3 light = mix(albedo, vec3(luma), 0.30) * 1.24;
+    vec3 col = mix(albedo, tone < 0.0 ? dark : light, clamp(abs(tone) * 2.2, 0.0, 1.0) * u_surface_tone_variation);
+    // Damp patches (about 25 m) with an edge warped by the 12 m tone, so that no patch is a round blob.
+    float damp = smoothstep(0.55, 0.75, terrain_fbm2D(p.xz * 0.04 + vec2(1.9 + mid * 0.9, 7.4 - mid * 0.6)));
+    return col * (1.0 - damp * u_damp_patch_shade);
 }
 
 // Aerial perspective toward the horizon sky colour; it grows with distance and is darker at the sea-level horizon.
