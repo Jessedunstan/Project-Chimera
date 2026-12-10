@@ -61,7 +61,7 @@ public partial class MainWorld
     private double _teleportHandoffStreamingSumMs;
     private double _teleportHandoffStreamingWorstMs;
 
-    private readonly ChunkStreamingSettings _streamingSettings = ChunkStreamingSettings.Default;
+    private ChunkStreamingSettings _streamingSettings = ChunkStreamingSettings.Default; // command line overrides: MainWorld.SliderArgs.cs
 
     private bool _autoCaptureTeleportStreamingProof;
     private int _teleportProofStep = -1;

@@ -76,6 +76,7 @@ public partial class MainWorld
 
     public override void _Ready()
     {
+        ApplyCommandLineSliderOverrides();
         InitializeWorldConfigFromCommandLine();
 
         InitializeWorldGeneratorsAndHistory();
