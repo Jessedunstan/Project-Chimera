@@ -42,6 +42,22 @@ public partial class MainWorld
     private int _selfTestPassed;
     private int _selfTestFailed;
 
+    // The door approach results of the start-up shelter build (main room and brewery wing).
+    private VoxelShelterBuilder.DoorApproach _mainDoorApproach;
+    private VoxelShelterBuilder.DoorApproach _breweryDoorApproach;
+
+    /// <summary>Keeps the door approach results of the shelter build and prints one start-up line per door.</summary>
+    private void KeepDoorApproaches(VoxelShelterBuilder.DoorApproach main, VoxelShelterBuilder.DoorApproach brewery)
+    {
+        _mainDoorApproach = main;
+        _breweryDoorApproach = brewery;
+        GD.Print($"[MainWorld] Shelter main door: {DescribeDoorApproach(main)}");
+        GD.Print($"[MainWorld] Shelter brewery door: {DescribeDoorApproach(brewery)}");
+    }
+
+    private static string DescribeDoorApproach(VoxelShelterBuilder.DoorApproach d) =>
+        d.Open ? $"open, {d.DugCells.Count} cells dug ({d.Reason})" : $"CLOSED: {d.Reason}";
+
     /// <summary>The shelter waterworks cells, from the one layout function of the builder.</summary>
     private VoxelShelterBuilder.ShelterWaterworksLayout ShelterWaterworks =>
         VoxelShelterBuilder.ComputeWaterworksLayout((int)_shelterCenterPos.X, (int)_shelterCenterPos.Y, (int)_shelterCenterPos.Z);
@@ -357,6 +373,13 @@ public partial class MainWorld
         {
             // The same query as the Core door path test (Behaviour tests), on the live world: the first standable cell south of the main
             // doorway (within the approach bound) must reach the shelter floor centre on foot.
+            string report = $"report: main {DescribeDoorApproach(_mainDoorApproach)}; brewery {DescribeDoorApproach(_breweryDoorApproach)}";
+            if (!_mainDoorApproach.Open)
+            {
+                // The builder may not cut into water: a closed main door is a defect unless the reason is water at the doorstep.
+                bool water = _mainDoorApproach.Reason?.StartsWith("water at the doorstep", StringComparison.Ordinal) == true;
+                return (water, $"main door closed, path not checked; {report}");
+            }
             int ox = (int)_shelterCenterPos.X, oy = (int)_shelterCenterPos.Y, oz = (int)_shelterCenterPos.Z;
             int doorX = ox + 2, doorZ = oz + VoxelShelterBuilder.ShelterLength - 1;
             for (int z = doorZ + 1; z <= doorZ + VoxelShelterBuilder.DoorApproachMaxCells + 1; z++)
@@ -367,10 +390,10 @@ public partial class MainWorld
                     var from = Chimera.Core.Navigation.ZeroAllocPathfinderSteering.ResolveFootBlock(_voxelWorld, new System.Numerics.Vector3(doorX, y + 1, z));
                     var to = Chimera.Core.Navigation.ZeroAllocPathfinderSteering.ResolveFootBlock(_voxelWorld, new System.Numerics.Vector3(ox + 2, oy + 1, oz + 2));
                     bool ok = new Chimera.Core.Navigation.VoxelPathfinder().FindPath(_voxelWorld, from, to).Success;
-                    return (ok, $"first standable cell outside the main door ({doorX}, {y}, {z}); path to the floor centre {to}: {ok}");
+                    return (ok, $"first standable cell outside the main door ({doorX}, {y}, {z}); path to the floor centre {to}: {ok}; {report}");
                 }
             }
-            return (false, $"no standable cell within {VoxelShelterBuilder.DoorApproachMaxCells + 1} cells south of the main door ({doorX}, {doorZ})");
+            return (false, $"no standable cell within {VoxelShelterBuilder.DoorApproachMaxCells + 1} cells south of the main door ({doorX}, {doorZ}); {report}");
         });
 
         RunGuarded("hero_backpack_view", () =>

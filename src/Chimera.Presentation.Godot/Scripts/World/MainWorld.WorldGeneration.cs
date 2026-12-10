@@ -63,7 +63,8 @@ public partial class MainWorld
         }
 
         // 3. Construct Physical Voxel Shelter (5x5 granite walls, limestone floor, oak roof) directly in VoxelWorld before initial meshing
-        VoxelShelterBuilder.ConstructShelter(_voxelWorld, shelterX, shelterY, shelterZ);
+        var doorApproaches = VoxelShelterBuilder.ConstructShelter(_voxelWorld, shelterX, shelterY, shelterZ);
+        KeepDoorApproaches(doorApproaches.Main, doorApproaches.Brewery);
 
         // 3b. Statically evaluate and stamp biomatic procedural structures and flora across the initial region
         for (int cx = minCx; cx <= maxCx; cx++)
