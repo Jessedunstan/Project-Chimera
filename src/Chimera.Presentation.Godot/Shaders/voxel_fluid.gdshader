@@ -22,6 +22,7 @@ uniform vec4 water_shallow_color : source_color = vec4(0.10, 0.42, 0.58, 0.72);
 uniform float u_sky_reflection_strength : hint_range(0.0, 2.0) = 1.0;
 uniform vec4 u_sky_top_color : source_color = vec4(0.20, 0.42, 0.80, 1.0);
 uniform vec4 u_sky_horizon_color : source_color = vec4(0.58, 0.73, 0.92, 1.0);
+uniform float u_sky_visibility : hint_range(0.0, 1.0) = 1.0; // open-sky share at the eye (0 underground)
 uniform float depth_absorption_distance : hint_range(0.5, 20.0) = 2.6;
 uniform float refraction_strength : hint_range(0.0, 0.1) = 0.025;
 uniform float wave_speed : hint_range(0.1, 5.0) = 1.2;
@@ -225,7 +226,10 @@ void fragment() {
         float fresnel = 0.02 + 0.98 * pow(1.0 - cos_view, 5.0);
         vec3 reflect_ray = reflect(view_ray, water_n_world);
         vec3 sky_reflection = mix(u_sky_horizon_color.rgb, u_sky_top_color.rgb, smoothstep(0.0, 0.6, max(reflect_ray.y, 0.0)));
-        float reflect_w = clamp(fresnel * u_sky_reflection_strength, 0.0, 1.0) * clamp(v_normal.y, 0.0, 1.0);
+        // Only the top side reflects the sky (cull_disabled: from under water the back face is seen), and only under
+        // an open sky (a cave pool does not shine in the horizon sky colour).
+        float reflect_w = clamp(fresnel * u_sky_reflection_strength, 0.0, 1.0) * clamp(v_normal.y, 0.0, 1.0)
+                        * float(FRONT_FACING) * u_sky_visibility;
 
         // Soft shore fade: smoothly fade alpha near shallow wall intersections
         float shore_softness = smoothstep(0.0, 0.15, water_depth);

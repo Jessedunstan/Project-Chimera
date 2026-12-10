@@ -22,6 +22,8 @@ public partial class MainWorld
                 ? _stratigraphy.GetContinuousSurfaceElevation(hPos.X, hPos.Z)
                 : 60.0f;
             var cavAtmo = CavernAtmosphereBlender.Evaluate(hPos.Y, contSurfY, in _currentCavernBiomeBlend);
+            // The water reflects the sky only where the sky is open (no sky-coloured cave pools).
+            _voxelPresentation?.SetWaterSkyVisibility(1.0f - cavAtmo.UndergroundFactor01);
 
             if (_heroCavernLanternLight != null)
             {
