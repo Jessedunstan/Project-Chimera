@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -164,6 +164,21 @@ public sealed class FeatureGapHonestAuditTests
     }
 
     [Fact]
+    public void LiveRule_NeedsOneKeyTypeThatIsBothUsedByGodotAndTested_AndSkipsSharedAliasTargets()
+    {
+        var reports = FeatureGapHonestAudit.Run(FeatureGapHonestAudit.FindRepoRoot());
+
+        foreach (HonestModuleReport r in reports.Where(r => r.Status == HonestStatus.Live))
+        {
+            Assert.True(r.WiredAndTestedKeyTypes.Count > 0, $"{r.Name} is LIVE, but no key type is both used by Godot and tested.");
+        }
+        // ContinuousVoxelSliders forwards Chimera.Core.Voxels.Voxel, which many modules use: it is not a key type of one module.
+        Assert.DoesNotContain("Voxel", reports.Single(r => r.Name == "ContinuousVoxelSliders").KeyTypes);
+        // VoxelFracture forwards VoxelMiningCrackMath, which MinecraftVoxel also uses: it is MinecraftVoxel's evidence only.
+        Assert.DoesNotContain("VoxelMiningCrackMath", reports.Single(r => r.Name == "VoxelFracture").KeyTypes);
+    }
+
+    [Fact]
     public void TestMethodRule_IgnoresSkippedTests()
     {
         const string code = "[Fact(Skip = \"broken\")] public void A() { var e = new Engine(); }\n" +
@@ -172,16 +187,38 @@ public sealed class FeatureGapHonestAuditTests
         Assert.Equal(new[] { "B" }, methods);
     }
 
+    /// <summary>Names the key types that two or more LIVE modules share as evidence (the audit matches type names).</summary>
+    private static List<string> SharedEvidenceNotes(List<HonestModuleReport> reports)
+    {
+        var live = reports.Where(r => r.Status == HonestStatus.Live).ToList();
+        var shared = live.SelectMany(r => r.WiredAndTestedKeyTypes.Select(t => (Type: t, r.Name)))
+            .GroupBy(x => x.Type).Where(g => g.Count() > 1)
+            .Select(g => $"{g.Key} is evidence for {string.Join(" and ", g.Select(x => x.Name))}").ToList();
+        var sharedTypes = new HashSet<string>(shared.Select(n => n.Split(' ')[0]));
+        // A LIVE module has its own evidence when at least one of its wired-and-tested key types is not shared.
+        int own = live.Count(r => r.WiredAndTestedKeyTypes.Any(t => !sharedTypes.Contains(t)));
+        var notes = new List<string>
+        {
+            $"{own} of {live.Count} LIVE modules have a wired-and-tested key type that no other LIVE module shares; " +
+            $"{live.Count - own} rest only on shared key types.",
+        };
+        notes.AddRange(shared);
+        return notes;
+    }
+
     private static string ToStatusJson(List<HonestModuleReport> reports)
     {
         var options = new JsonSerializerOptions { WriteIndented = true };
         var doc = new
         {
             title = "Honest feature status (evidence-based)",
-            rules = "LIVE = key types exist + a code use in src/Chimera.Presentation.Godot/Scripts/ + a runtime test. " +
-                    "CORE-ONLY = key types + runtime test, no Godot consumer. UNTESTED = no runtime test. MISSING = no key type. " +
+            rules = "LIVE = one key type has a code use in src/Chimera.Presentation.Godot/Scripts/ and a call in a non-skipped test. " +
+                    "LIVE means wired and tested; it does not mean Law III done (a player-facing control or effect): a field, " +
+                    "a start-up registration, a debug overlay or a Command Chat readout is a code use too. " +
+                    "CORE-ONLY = key types + runtime test, but no key type that Godot uses and a test runs. UNTESTED = no runtime test. MISSING = no key type. " +
                     "Source: FeatureGapHonestAudit in src/Chimera.Tests/Telemetry/. The test compares only the status field; " +
                     "the evidence fields are for the reader and can be old.",
+            notes = SharedEvidenceNotes(reports),
             summary = Enum.GetValues<HonestStatus>().Reverse().ToDictionary(FeatureGapHonestAudit.ToWire, s => reports.Count(r => r.Status == s)),
             modules = reports.Select(r => new
             {

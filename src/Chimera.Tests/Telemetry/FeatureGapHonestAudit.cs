@@ -40,7 +40,8 @@ internal sealed record HonestModuleReport(
 ///     module's own test project, whose body (or a helper that the body calls, one level) constructs a key type
 ///     ("new T(...)"), invokes a static member ("T.M(...)"), or declares a variable of it and invokes a member of
 ///     that variable. A skipped test, a field initialiser, a constant read or a name in a string does not count.
-/// Status: LIVE = a + b + c. CORE-ONLY = a + c. UNTESTED = a without c. MISSING = no key type.
+/// Status: LIVE = a + b + c for the same key type. CORE-ONLY = a + c. UNTESTED = a without c. MISSING = no key type.
+/// A type-forward alias counts as a key type only when no other module declares, forwards or uses the target.
 /// </summary>
 internal static class FeatureGapHonestAudit
 {
@@ -89,11 +90,31 @@ internal static class FeatureGapHonestAudit
             foreach ((string keyword, string name) in Declarations(f.Tokens)) coreKinds.TryAdd(name, keyword);
         }
 
+        // The identifiers of each module's own non-test, non-scene code: an alias target that another module also
+        // declares, forwards or uses is a shared type (for example Chimera.Core.Voxels.Voxel), not a key type of one module.
+        var modules = ReadManifestModuleNames(repoRoot);
+        var moduleIdentifiers = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        foreach (string module in modules)
+        {
+            string dir = Path.Combine(repoRoot, "src", "Staging", module);
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            if (Directory.Exists(dir))
+            {
+                foreach (SourceFile f in LoadFiles(dir).Where(f => !IsTestOrSceneFile(f))) ids.UnionWith(f.Identifiers);
+            }
+            moduleIdentifiers[module] = ids;
+        }
+
         var reports = new List<HonestModuleReport>();
-        foreach (string module in ReadManifestModuleNames(repoRoot))
+        foreach (string module in modules)
         {
             string moduleDir = Path.Combine(repoRoot, "src", "Staging", module);
-            reports.Add(AuditModule(repoRoot, module, moduleDir, godotFiles, coreTestFiles, coreKinds));
+            var otherModulesUse = new HashSet<string>(StringComparer.Ordinal);
+            foreach ((string other, HashSet<string> ids) in moduleIdentifiers)
+            {
+                if (other != module) otherModulesUse.UnionWith(ids);
+            }
+            reports.Add(AuditModule(repoRoot, module, moduleDir, godotFiles, coreTestFiles, coreKinds, otherModulesUse));
         }
         return reports;
     }
@@ -104,7 +125,8 @@ internal static class FeatureGapHonestAudit
         string moduleDir,
         List<SourceFile> godotFiles,
         List<SourceFile> coreTestFiles,
-        Dictionary<string, string> coreKinds)
+        Dictionary<string, string> coreKinds,
+        HashSet<string> otherModulesUse)
     {
         var moduleFiles = Directory.Exists(moduleDir) ? LoadFiles(moduleDir) : new List<SourceFile>();
 
@@ -127,7 +149,7 @@ internal static class FeatureGapHonestAudit
             .Select(g => g.Key).FirstOrDefault();
         foreach ((string ns, string target) in aliasTargets)
         {
-            if (ns == home && coreKinds.TryGetValue(target, out string? kind) && kind is "class" or "struct" or "record") keyTypes.Add(target);
+            if (ns == home && !otherModulesUse.Contains(target) && coreKinds.TryGetValue(target, out string? kind) && kind is "class" or "struct" or "record") keyTypes.Add(target);
         }
 
         if (keyTypes.Count == 0)
@@ -169,7 +191,7 @@ internal static class FeatureGapHonestAudit
             }
         }
 
-        // Evidence: prefer a key type that is both used by Godot and tested at runtime.
+        // Evidence: LIVE needs one key type that is both used by Godot and tested at runtime (not two different types).
         var wiredAndTested = consumerOf.Keys.Where(testOf.ContainsKey).ToList();
         string? consumerType = wiredAndTested.FirstOrDefault() ?? consumerOf.Keys.FirstOrDefault();
         string? testType = wiredAndTested.FirstOrDefault() ?? testOf.Keys.FirstOrDefault();
@@ -189,6 +211,11 @@ internal static class FeatureGapHonestAudit
         {
             status = HonestStatus.CoreOnly;
             missing = "no code reference to any key type in src/Chimera.Presentation.Godot/Scripts/";
+        }
+        else if (wiredAndTested.Count == 0)
+        {
+            status = HonestStatus.CoreOnly;
+            missing = "Godot uses one key type and a test runs another: no key type is both used by Godot and tested";
         }
         else
         {

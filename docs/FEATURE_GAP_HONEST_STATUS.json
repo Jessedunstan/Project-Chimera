@@ -1,10 +1,14 @@
 ﻿{
   "title": "Honest feature status (evidence-based)",
-  "rules": "LIVE = key types exist + a code use in src/Chimera.Presentation.Godot/Scripts/ + a runtime test. CORE-ONLY = key types + runtime test, no Godot consumer. UNTESTED = no runtime test. MISSING = no key type. Source: FeatureGapHonestAudit in src/Chimera.Tests/Telemetry/. The test compares only the status field; the evidence fields are for the reader and can be old.",
+  "rules": "LIVE = one key type has a code use in src/Chimera.Presentation.Godot/Scripts/ and a call in a non-skipped test. LIVE means wired and tested; it does not mean Law III done (a player-facing control or effect): a field, a start-up registration, a debug overlay or a Command Chat readout is a code use too. CORE-ONLY = key types + runtime test, but no key type that Godot uses and a test runs. UNTESTED = no runtime test. MISSING = no key type. Source: FeatureGapHonestAudit in src/Chimera.Tests/Telemetry/. The test compares only the status field; the evidence fields are for the reader and can be old.",
+  "notes": [
+    "34 of 34 LIVE modules have a wired-and-tested key type that no other LIVE module shares; 0 rest only on shared key types.",
+    "GranularCellState is evidence for GranularAvalanche and GranularMechanics"
+  ],
   "summary": {
-    "LIVE": 35,
+    "LIVE": 34,
     "CORE-ONLY": 1,
-    "UNTESTED": 0,
+    "UNTESTED": 1,
     "MISSING": 0
   },
   "modules": [
@@ -72,11 +76,10 @@
     {
       "name": "ContinuousVoxelSliders",
       "status": "LIVE",
-      "keyTypesUsedByGodot": "3/13",
+      "keyTypesUsedByGodot": "2/11",
       "keyTypesUsedByGodotAndTested": [
         "ContinuousKinematicsModifier",
-        "ContinuousMaterialBlendEngine",
-        "Voxel"
+        "ContinuousMaterialBlendEngine"
       ],
       "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.HeroPhysics.cs uses ContinuousKinematicsModifier",
       "runtimeTest": "src/Chimera.Tests/Physics/FluvialHydrologyAndMudSiltTests.cs::ContinuousKinematicsModifier_MudSiltDragAndSinkage_ScalesMonotonically uses ContinuousKinematicsModifier",
@@ -347,7 +350,7 @@
     {
       "name": "RainWorldEcology",
       "status": "LIVE",
-      "keyTypesUsedByGodot": "10/34",
+      "keyTypesUsedByGodot": "9/33",
       "keyTypesUsedByGodotAndTested": [
         "AquaticCreatureKinematicsEngine",
         "CavernDenTrip",
@@ -356,8 +359,7 @@
         "DropbugAmbushEngine",
         "ScavengerTribeAndBallisticsEngine",
         "VoxelChromaticCamouflageEngine",
-        "VultureKinematicsAndHarpoonEngine",
-        "ZeroAllocPathfinderSteering"
+        "VultureKinematicsAndHarpoonEngine"
       ],
       "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs uses AquaticCreatureKinematicsEngine",
       "runtimeTest": "src/Chimera.Tests/Ecology/SunkenSeaAquaticPredatorTests.cs::SunkenSeaAquaticPredator_LateralLineSensing_TransitionsFromCruisingToStalkingAndLunge uses AquaticCreatureKinematicsEngine",
@@ -446,15 +448,12 @@
     },
     {
       "name": "VoxelFracture",
-      "status": "LIVE",
-      "keyTypesUsedByGodot": "2/3",
-      "keyTypesUsedByGodotAndTested": [
-        "VoxelMiningCrackMath",
-        "VoxelMiningOverlayState"
-      ],
-      "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/Voxel/MiningOverlayNode3D.cs uses VoxelMiningCrackMath",
-      "runtimeTest": "src/Chimera.Tests/VoxelFractureCoreTests.cs::CalculateDamageStage_MapsProgressCorrectlyTo10Stages uses VoxelMiningCrackMath",
-      "missingEvidence": null
+      "status": "UNTESTED",
+      "keyTypesUsedByGodot": "0/1",
+      "keyTypesUsedByGodotAndTested": [],
+      "godotConsumer": null,
+      "runtimeTest": null,
+      "missingEvidence": "no runtime test and no Godot consumer of any key type"
     },
     {
       "name": "VoxelTexturing",
