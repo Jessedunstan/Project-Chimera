@@ -172,7 +172,46 @@ public sealed class ChunkStreamingPriorityTests
         int meshed = world.RemeshDirty(mesher, meshes, null, streamer);
 
         Assert.Equal(0, meshed);
+        Assert.Equal(world.CountDirty(), world.DeferredDirtyCount); // retiring chunks keep their mark until they unload
+
+        while (streamer.TryGetNextChunkToUnload(out var unload))
+        {
+            world.UnloadChunk(unload);
+            streamer.MarkChunkUnloaded(unload);
+        }
         Assert.Equal(0, world.CountDirty());
+    }
+
+    [Fact]
+    public void TeleportPrewarm_ChunksLoadedBeforeTheCenterMoves_AreMeshedAfterTheCenterMoves()
+    {
+        ulong seed = WorldConfig.HashSeed("3249654f4f44954");
+        var strat = new GeologicalStratigraphyGenerator(seed);
+        var cavernGen = new DfCavernStratigraphyGenerator(worldSeed: seed);
+        var world = new VoxelWorld();
+        var mesher = new GreedyVoxelMesher();
+        var streamer = new VoxelChunkStreamer(new WorldConfig(seed, "3249654f4f44954", renderDistanceChunks: 3));
+        var meshes = new List<ChunkMeshData>();
+        streamer.UpdateCenter(0, 3, 0, minChunkY: 2, maxChunkY: 4);
+
+        // The prewarm loads the 3x3x3 collision chunks at the destination while the streamer center is still the old place.
+        var destination = new ChunkCoord(500, 3, 500);
+        for (int dx = -1; dx <= 1; dx++)
+            for (int dy = -1; dy <= 1; dy++)
+                for (int dz = -1; dz <= 1; dz++)
+                {
+                    var coord = destination.Step(dx, dy, dz);
+                    world.GenerateSingleChunk(strat, cavernGen, coord);
+                    streamer.MarkChunkLoaded(coord);
+                }
+        world.RemeshDirty(mesher, meshes, null, streamer);
+        Assert.DoesNotContain(meshes, m => m.Coord.Equals(destination));
+
+        // The center moves to the destination: the destination chunk (all neighbors loaded) must now get its mesh.
+        streamer.UpdateCenter(destination.X, destination.Y, destination.Z, minChunkY: 2, maxChunkY: 4);
+        meshes.Clear();
+        world.RemeshDirty(mesher, meshes, null, streamer);
+        Assert.Contains(meshes, m => m.Coord.Equals(destination));
     }
 
     [Fact]

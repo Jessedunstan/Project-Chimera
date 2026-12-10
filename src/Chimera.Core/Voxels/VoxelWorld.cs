@@ -851,7 +851,9 @@ public sealed class VoxelWorld : IVoxelVolume
                 {
                     if (streamer.IsRetiring(coord))
                     {
-                        chunk.IsDirty = false;
+                        // Do not mesh it now, but keep the dirty mark: an unload removes the chunk with its mark, and a
+                        // center move can bring it back in range (a teleport prewarm loads chunks before the center moves).
+                        DeferredDirtyCount++;
                         continue;
                     }
 
