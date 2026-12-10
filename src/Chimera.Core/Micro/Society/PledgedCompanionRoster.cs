@@ -219,7 +219,11 @@ public sealed class PledgedCompanionRoster
     }
 
     private readonly Companion[] _companions;
-    private int _foodSurplus; // pantry food units minus the units that active sites still need (once per second)
+    private int _foodSurplus;
+    private ulong _pathSearchTick = ulong.MaxValue; // the tick of the last path search (at most one in each tick)
+
+    /// <summary>The number of path searches since the start (at most one in each tick).</summary>
+    public int PathSearchCount { get; private set; } // pantry food units minus the units that active sites still need (once per second)
 
     /// <summary>The units of a material that the steps not yet done of the active sites still need. No allocation.</summary>
     public static int OpenDemand(ColonyConstructionLedger ledger, MaterialId material)
@@ -615,23 +619,30 @@ public sealed class PledgedCompanionRoster
             }
         }
 
-        if (microTick % MicroTicksPerSecond != 0) return;
-
-        ClaimRestPlaces(places, world);
+        if (microTick % MicroTicksPerSecond < (ulong)_companions.Length) ClaimRestPlaces(places, world); // before each choice
         for (int i = 0; i < _companions.Length; i++)
         {
+            // Once per second for each companion, on its own tick of the second (companion i on tick i): the choices,
+            // and so the path searches, are spread over the ticks.
+            if (microTick % MicroTicksPerSecond != (ulong)i) continue;
             var c = _companions[i];
             c.Needs.IsSleeping = c.Activity == CompanionActivity.Resting;
             c.Needs.StepSimulationTicks(microTick / MicroTicksPerSecond, 1);
             c.Opinion = EvaluateOpinion(c, tick);
             StepOath(c, places);
             ChooseActivity(c, places, groundPosition, world, pantry);
-            if (tick % (MicroTicksPerSecond * 500L) == 0) c.Memory.CleanExpired(tick); // same cadence as EntityPsychologyTracker
+            if ((tick - i) % (MicroTicksPerSecond * 500L) == 0) c.Memory.CleanExpired(tick); // same cadence as EntityPsychologyTracker
         }
     }
 
     private void WalkOnPath(Companion c, CompanionSettlementPlaces places, IVoxelVolume world, ConstructionMaterialStockpile? pantry, ulong microTick)
     {
+        if (!c.Locomotion.HasActivePath)
+        {
+            if (_pathSearchTick == microTick) return; // one path search in each tick: this companion waits one tick
+            _pathSearchTick = microTick;
+            PathSearchCount++;
+        }
         if (!c.Locomotion.HasActivePath
             && !c.Locomotion.RequestPath(_pathfinder, world, c.Position, c.Target, microTick, BlueprintBuilderCrew.PathSearchNodeBudget))
         {
@@ -644,7 +655,10 @@ public sealed class PledgedCompanionRoster
         c.Locomotion.StepMicroTick(microTick, world, in c.Health, ref c.Position, ref c.Velocity, out c.LegSwing, out c.ArmSwing);
         float beforeY = c.Position.Y;
         bool grounded = AgentGravityGrounding.Step(world, ref c.Position, ref c.VerticalVelocity);
-        if (!grounded || MathF.Abs(c.Position.Y - beforeY) > 0.05f) c.Locomotion.CancelPath(); // same rule as the crew
+        // A fall, or a height change that the path does not contain, makes the waypoints wrong: search again.
+        // A step up or down to the height of the next waypoint is part of the path.
+        bool offPathHeight = MathF.Abs(c.Position.Y - beforeY) > 0.05f && MathF.Abs(c.Position.Y - c.Locomotion.CurrentTarget.Y) > 0.5f;
+        if (!grounded || offPathHeight) c.Locomotion.CancelPath();
     }
 
     private void StepOath(Companion c, CompanionSettlementPlaces places)

@@ -649,4 +649,29 @@ public class PledgedCompanionRosterTests
 
         Assert.Equal(demand, pantry.GetUnits(PledgedCompanionRoster.FoodMaterial));
     }
+
+    [Fact]
+    public void PathSearches_AreSpreadOverTheTicks_AtMostOneInATick()
+    {
+        var world = FlatWorld();
+        var places = new CompanionSettlementPlaces();
+        int hut = places.AddBuilding("Hut");
+        for (int k = 0; k < 7; k++) places.AddPlace(CompanionPlaceKind.Rest, new Vector3(14.5f, FloorY + 1, 0.5f + 2 * k), hut);
+        var roster = Roster(PledgedCompanionSettings.Default);
+        for (int i = 0; i < 7; i++)
+        {
+            roster.SetWorkPosition(i, new Vector3(1.5f, FloorY + 1, 0.5f + 2 * i));
+            roster.GetNeeds(i).RestEnergy = 0.1f;
+        }
+        int maxInOneTick = 0;
+        for (ulong t = 1; t <= 60 * 20; t++)
+        {
+            int before = roster.PathSearchCount;
+            roster.Step(t, places, Stockpile, world);
+            maxInOneTick = Math.Max(maxInOneTick, roster.PathSearchCount - before);
+        }
+        Assert.True(roster.PathSearchCount >= 7);
+        Assert.Equal(1, maxInOneTick);
+        for (int i = 0; i < 7; i++) Assert.Equal(CompanionActivity.Resting, roster.GetActivity(i));
+    }
 }
