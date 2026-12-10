@@ -445,9 +445,24 @@ public class AnatomicalCombatResolverTests
         Assert.True(r.Max < BeastFightMaxStrikes, "The beast must kill the Hero in each fight.");
         Assert.InRange(r.Mean, 6.0, 10.0);
         Assert.InRange(r.P90, 6, 12);   // a beast stays deadly: under half a minute of fight in nine of ten fights
-        Assert.InRange(r.LimbSeverShare, 0.10, 0.25);
         Assert.True(r.FirstStrikeDeaths <= BeastFights / 20, $"{r.FirstStrikeDeaths} of {BeastFights} fights end at the first strike.");
         Assert.True(r.FirstStrikesOnALimb > 0 && r.FirstStrikeLimbSevers < r.FirstStrikesOnALimb, "A first strike on a free limb must not always sever it.");
+    }
+
+    // Design target (not physics): with the default CombatJointMassCoupling, a Forgotten Beast claw severs between one
+    // limb strike in ten and one in four. The physics (masses, tissue, reduced mass) gives the share for each coupling;
+    // the slider default is the tuning choice inside this band (see the comment at the slider in SliderDefinition.cs).
+    // If a physics fix moves the default outside the band, re-run JointMassCoupling_Sweep and re-tune the default.
+    private const double SeverShareTargetMin = 0.10;
+    private const double SeverShareTargetMax = 0.25;
+
+    [Fact]
+    public void TuningTarget_DefaultJointMassCoupling_SeversOneLimbStrikeInTenToOneInFour()
+    {
+        Assert.Equal(0.85f, Settings.JointMassCoupling); // the default that the band below was tuned for
+        BeastFightStats r = RunDefaultBeastFights(in Settings);
+        Print("tuning target (coupling 0.85)", in r);
+        Assert.InRange(r.LimbSeverShare, SeverShareTargetMin, SeverShareTargetMax);
     }
 
     [Fact]
