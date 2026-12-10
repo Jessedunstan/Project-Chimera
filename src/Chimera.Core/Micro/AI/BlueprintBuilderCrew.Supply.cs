@@ -38,7 +38,32 @@ public readonly record struct BuildSiteStatus(
     int QuarriersAtWork,
     BuildWaitReason Reason,
     MaterialId ReasonMaterial,
-    int DisabledBuilders);
+    int DisabledBuilders,
+    BuildSiteMissingLines MissingLines);
+
+/// <summary>
+/// The materials that a site needs and the stock does not hold, top 4 by units (more units first; equal units: lower
+/// material id first). Fixed size: no heap allocation.
+/// </summary>
+public readonly record struct BuildSiteMissingLines(
+    int Count,
+    BlueprintMaterialRequirement Line0,
+    BlueprintMaterialRequirement Line1,
+    BlueprintMaterialRequirement Line2,
+    BlueprintMaterialRequirement Line3)
+{
+    /// <summary>Buffer capacity: the number of lines.</summary>
+    public const int Capacity = 4;
+
+    public BlueprintMaterialRequirement this[int index] => index switch
+    {
+        0 => Line0,
+        1 => Line1,
+        2 => Line2,
+        3 => Line3,
+        _ => throw new ArgumentOutOfRangeException(nameof(index), index, "Use 0 to 3.")
+    };
+}
 
 /// <summary>A voxel that a quarrier removed with pick strikes (for the strike consequences on the Godot side).</summary>
 public readonly record struct StrikeRemovalEvent(int X, int Y, int Z, MaterialId Material, ulong Tick);
@@ -282,7 +307,60 @@ public sealed partial class BlueprintBuilderCrew
             QuarriersAtWork,
             WaitingReason,
             WaitingMaterial,
-            _builders.Length - CountEnabledBuilders());
+            _builders.Length - CountEnabledBuilders(),
+            CollectMissingLines(site, stockpile));
+    }
+
+    // Buffer capacity: the distinct materials of one site that the collection counts.
+    private const int MaxMissingMaterialsCounted = 32;
+
+    private BuildSiteMissingLines CollectMissingLines(BlueprintConstructionSite? site, ConstructionMaterialStockpile stockpile)
+    {
+        if (site == null) return default;
+        Span<MaterialId> materials = stackalloc MaterialId[MaxMissingMaterialsCounted];
+        Span<int> units = stackalloc int[MaxMissingMaterialsCounted];
+        int distinct = 0;
+
+        var steps = site.Steps;
+        for (int i = site.NextStepIndex; i < steps.Length; i++)
+        {
+            if (site.IsStepDone(i) || site.GetClaimOwner(i) != BlueprintConstructionSite.NoClaim || steps[i].Action == BlueprintBuildAction.ClearToAir) continue;
+            AddUnit(materials, units, ref distinct, steps[i].Material);
+        }
+        for (int i = 0; i < MaxScaffoldCells; i++)
+        {
+            if (_scaffoldState[i] == ScaffoldPlanned && _planSite[_scaffoldPlan[i]] == site) AddUnit(materials, units, ref distinct, CellMaterial(i));
+        }
+
+        Span<BlueprintMaterialRequirement> top = stackalloc BlueprintMaterialRequirement[BuildSiteMissingLines.Capacity];
+        int count = 0;
+        for (int i = 0; i < distinct; i++)
+        {
+            int short_ = units[i] - stockpile.GetUnits(materials[i]);
+            if (stockpile.IsUnlimited || short_ <= 0) continue;
+            var line = new BlueprintMaterialRequirement(materials[i], short_);
+
+            // Insertion into the sorted top list.
+            int at = count;
+            while (at > 0 && (top[at - 1].Units < line.Units || (top[at - 1].Units == line.Units && top[at - 1].Material > line.Material))) at--;
+            if (at >= BuildSiteMissingLines.Capacity) continue;
+            for (int j = Math.Min(count, BuildSiteMissingLines.Capacity - 1); j > at; j--) top[j] = top[j - 1];
+            top[at] = line;
+            count = Math.Min(count + 1, BuildSiteMissingLines.Capacity);
+        }
+
+        return new BuildSiteMissingLines(count, top[0], top[1], top[2], top[3]);
+    }
+
+    private static void AddUnit(Span<MaterialId> materials, Span<int> units, ref int distinct, MaterialId material)
+    {
+        for (int i = 0; i < distinct; i++)
+        {
+            if (materials[i] == material) { units[i]++; return; }
+        }
+        if (distinct == materials.Length) return;
+        materials[distinct] = material;
+        units[distinct++] = 1;
     }
 
     private int CountEnabledBuilders()

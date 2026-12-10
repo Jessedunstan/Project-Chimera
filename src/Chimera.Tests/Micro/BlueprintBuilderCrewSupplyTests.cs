@@ -364,6 +364,32 @@ public class BlueprintBuilderCrewSupplyTests
     }
 
     [Fact]
+    public void Status_ListsTheMissingMaterials_Top4ByUnits()
+    {
+        var voxels = new List<BlueprintVoxel>();
+        MaterialId[] mats = { MaterialId.RockGranite, MaterialId.RockBasalt, MaterialId.RockLimestone, MaterialId.WoodOak, MaterialId.MetalIron };
+        int[] counts = { 3, 7, 5, 1, 6 };
+        int x = 0;
+        for (int m = 0; m < mats.Length; m++)
+            for (int n = 0; n < counts[m]; n++)
+                voxels.Add(new BlueprintVoxel(x++, 0, 0, mats[m]));
+        var blueprint = new StructureBlueprint("test_mixed_row", "test", "Test", x, 1, 1, "test", "test", voxels);
+        var s = CreateScenario(CreateFloorWorld(MaterialId.RockGranite), blueprint, 2, 16, stock: false, BuilderCrewSettings.Default);
+        s.Stockpile.Deposit(MaterialId.MetalIron, 2); // iron: 6 needed, 4 short
+
+        var lines = s.Crew.GetSiteStatus(s.Site, s.Stockpile).MissingLines;
+        Assert.Equal(4, lines.Count);
+        Assert.Equal(new BlueprintMaterialRequirement(MaterialId.RockBasalt, 7), lines[0]);
+        Assert.Equal(new BlueprintMaterialRequirement(MaterialId.RockLimestone, 5), lines[1]);
+        Assert.Equal(new BlueprintMaterialRequirement(MaterialId.MetalIron, 4), lines[2]);
+        Assert.Equal(new BlueprintMaterialRequirement(MaterialId.RockGranite, 3), lines[3]);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        s.Crew.GetSiteStatus(s.Site, s.Stockpile);
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    [Fact]
     public void Wall6High_WithScaffoldsOff_StopsAtTheReachHeight_WithTheReason()
     {
         var s = CreateWallScenario(scaffolds: false);
