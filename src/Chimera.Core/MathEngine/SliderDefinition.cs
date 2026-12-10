@@ -314,5 +314,21 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.EcologyDenSearchRadius, SliderCategory.Ecology, "EcologyDenSearchRadius", "blocks", 2.0f, 48.0f, 20.0f));
         Register(new SliderDefinition(SliderId.EcologyDenMaxRoofHeight, SliderCategory.Ecology, "EcologyDenMaxRoofHeight", "blocks", 3.0f, 16.0f, 6.0f));
         Register(new SliderDefinition(SliderId.EcologyDenMinEnclosedSides, SliderCategory.Ecology, "EcologyDenMinEnclosedSides", "sides", 0.0f, 4.0f, 2.0f));
+        // --- Surface Look (680 - 694): art values of the terrain, cloud and water shaders (P1-I pass 2) ---
+        Register(new SliderDefinition(SliderId.TerrainRockPatinaRed, SliderCategory.Material, "TerrainRockPatinaRed", "linear albedo", 0.0f, 1.0f, 0.30f));
+        Register(new SliderDefinition(SliderId.TerrainRockPatinaGreen, SliderCategory.Material, "TerrainRockPatinaGreen", "linear albedo", 0.0f, 1.0f, 0.24f));
+        Register(new SliderDefinition(SliderId.TerrainRockPatinaBlue, SliderCategory.Material, "TerrainRockPatinaBlue", "linear albedo", 0.0f, 1.0f, 0.18f));
+        Register(new SliderDefinition(SliderId.TerrainRockPatinaCoverage, SliderCategory.Material, "TerrainRockPatinaCoverage", "ratio", 0.0f, 1.0f, 0.50f));
+        Register(new SliderDefinition(SliderId.TerrainRockBrightness, SliderCategory.Material, "TerrainRockBrightness", "ratio", 0.3f, 2.0f, 1.0f));
+        Register(new SliderDefinition(SliderId.TerrainRockStrataContrast, SliderCategory.Material, "TerrainRockStrataContrast", "ratio", 0.0f, 1.0f, 0.10f));
+        Register(new SliderDefinition(SliderId.TerrainRockCreviceShade, SliderCategory.Material, "TerrainRockCreviceShade", "ratio", 0.0f, 1.0f, 0.15f));
+        Register(new SliderDefinition(SliderId.TerrainRockReliefStrength, SliderCategory.Material, "TerrainRockReliefStrength", "ratio", 0.0f, 1.0f, 0.24f));
+        Register(new SliderDefinition(SliderId.TerrainOreSurfaceWeathering, SliderCategory.Material, "TerrainOreSurfaceWeathering", "ratio", 0.0f, 1.0f, 0.95f));
+        Register(new SliderDefinition(SliderId.TerrainGrassDetailStrength, SliderCategory.Ecology, "TerrainGrassDetailStrength", "ratio", 0.0f, 2.0f, 1.0f));
+        Register(new SliderDefinition(SliderId.TerrainGrassDetailRange, SliderCategory.Ecology, "TerrainGrassDetailRange", "m", 4.0f, 120.0f, 32.0f));
+        Register(new SliderDefinition(SliderId.TerrainGrassBladeFrequency, SliderCategory.Ecology, "TerrainGrassBladeFrequency", "1/m", 4.0f, 60.0f, 24.0f));
+        Register(new SliderDefinition(SliderId.CloudHorizonFadeLowElevation, SliderCategory.Thermodynamics, "CloudHorizonFadeLowElevation", "deg", 0.0f, 30.0f, 3.0f));
+        Register(new SliderDefinition(SliderId.CloudHorizonFadeHighElevation, SliderCategory.Thermodynamics, "CloudHorizonFadeHighElevation", "deg", 0.0f, 45.0f, 14.0f));
+        Register(new SliderDefinition(SliderId.WaterSkyReflectionStrength, SliderCategory.Material, "WaterSkyReflectionStrength", "ratio", 0.0f, 2.0f, 1.0f));
     }
 }

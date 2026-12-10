@@ -97,9 +97,10 @@ public partial class MainWorld
                 }
                 else
                 {
-                    // Hero mode: cool blue-violet aerial perspective. Distant ridges lose colour, not contrast (P1-I).
+                    // Hero mode: aerial perspective toward the sky horizon colour (P1-I). A blue-violet fog turned the
+                    // warm far rock mauve; the haze of the terrain shaders uses the same sky colour.
                     _worldEnvironment.Environment.FogEnabled = true;
-                    _worldEnvironment.Environment.FogLightColor = new Color(0.50f, 0.58f, 0.80f);
+                    _worldEnvironment.Environment.FogLightColor = (_worldEnvironment.Environment.Sky?.SkyMaterial as ProceduralSkyMaterial)?.SkyHorizonColor ?? new Color(0.58f, 0.73f, 0.92f);
                     _worldEnvironment.Environment.FogDensity = 0.00035f;
                     _worldEnvironment.Environment.FogSkyAffect = 0.10f;
                 }

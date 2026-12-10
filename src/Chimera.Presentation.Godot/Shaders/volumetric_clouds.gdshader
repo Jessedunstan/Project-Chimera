@@ -18,6 +18,9 @@ uniform vec4 u_sun_color : source_color = vec4(1.0, 0.95, 0.86, 1.0);
 uniform vec4 u_ambient_color : source_color = vec4(0.38, 0.50, 0.68, 1.0);
 uniform vec4 u_cloud_base_color : source_color = vec4(0.95, 0.96, 0.98, 1.0);
 uniform vec4 u_cloud_shadow_color : source_color = vec4(0.42, 0.50, 0.62, 1.0);
+// Horizon fade band as sines of the view elevation (Core SurfaceLookSettings, sliders 692 - 693).
+uniform float u_horizon_fade_low = 0.052;  // sin(3 deg): rays below this are fully faded
+uniform float u_horizon_fade_high = 0.242; // sin(14 deg): rays above this have full opacity
 
 varying vec3 v_world_position;
 varying vec3 v_camera_position;
@@ -87,11 +90,15 @@ float sampleCloudDensity(vec3 p, out float heightFraction) {
     float macroShape = fbm3D(advected * vec3(0.0028, 0.0055, 0.0028));
     float detailErosion = fbm3D(advected * vec3(0.0095, 0.014, 0.0095) + vec3(4.2, 1.9, 7.1));
     float sculpted = macroShape - (1.0 - detailErosion) * 0.24 * (0.4 + 0.6 * heightFraction);
+    // Fine 30 m billows erode the edges: crisp cumulus outlines in place of soft smeared sheets.
+    sculpted -= (1.0 - noise3D(advected * 0.034 + vec3(9.1, 3.7, 5.3))) * 0.07 * (0.3 + 0.7 * heightFraction);
 
     // Map coverage [0..1] into distinct puffy cloud formations with clear sky gaps
     float cov = clamp(u_cloud_coverage, 0.25, 0.88);
     float threshold = mix(0.56, 0.30, cov); // keep equal to cloud_shadow_at() in voxel_terrain.gdshader
-    float density = smoothstep(threshold, threshold + 0.14, sculpted) * verticalEnvelope * 2.2;
+    // The threshold rises with height: each cloud is a dome (wide flat base, narrow top), not a flat sheet of noise.
+    float domeThreshold = threshold + heightFraction * 0.10;
+    float density = smoothstep(domeThreshold, domeThreshold + 0.12, sculpted) * verticalEnvelope * 2.2;
     return density * u_cloud_density;
 }
 
@@ -104,8 +111,9 @@ void fragment() {
     vec3 rayOrigin = v_camera_position;
     vec3 rayDir = normalize(v_world_position - rayOrigin);
 
-    // Render cloud deck both from below (rayDir.y > 0.03) and from above (rayDir.y < -0.03, ATMOSFAR cloud sea)
-    if (abs(rayDir.y) <= 0.03) {
+    // Render cloud deck both from below and from above (ATMOSFAR cloud sea). Rays that are almost horizontal cross
+    // hundreds of metres of the thin layer and draw the noise as long streaks: they are faded out.
+    if (abs(rayDir.y) <= max(u_horizon_fade_low, 0.03)) {
         discard;
     }
 
@@ -125,17 +133,21 @@ void fragment() {
     // Radial horizon distance fade eliminates rectangular mesh edge cutoffs
     vec3 entryPos = rayOrigin + rayDir * tNear;
     float horizDist = length(entryPos.xz - rayOrigin.xz);
-    float horizonFade = (1.0 - smoothstep(420.0, 1080.0, horizDist)) * smoothstep(0.03, 0.14, abs(rayDir.y));
+    float horizonFade = (1.0 - smoothstep(420.0, 1080.0, horizDist)) * smoothstep(u_horizon_fade_low, u_horizon_fade_high, abs(rayDir.y));
     if (horizonFade < 0.01) {
         discard;
     }
 
     // Clamp ray segment length so low elevation rays do not explode step sizes
-    float marchLength = min(tFar - tNear, 240.0);
+    // The march is bounded by twice the layer thickness: a low-angle ray no longer sums a long flat path through the
+    // thin layer (that sum drew each cloud as a long streak). A steep ray crosses the layer in less than this bound.
+    float marchLength = min(tFar - tNear, min(240.0, u_cloud_thickness * 2.0));
     const int numSteps = 20;
     float stepSize = marchLength / float(numSteps);
     vec3 rayStep = rayDir * stepSize;
-    vec3 currentPos = rayOrigin + rayDir * (tNear + stepSize * 0.5);
+    // Interleaved gradient noise (Jimenez 2014) offsets the first sample per pixel: no step banding along the ray.
+    float jitter = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
+    vec3 currentPos = rayOrigin + rayDir * (tNear + stepSize * jitter);
 
     vec3 sunDir = normalize(u_sun_direction);
     float cosTheta = dot(rayDir, sunDir);

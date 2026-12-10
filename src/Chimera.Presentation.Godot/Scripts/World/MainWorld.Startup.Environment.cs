@@ -43,6 +43,8 @@ public partial class MainWorld
 
         _cloudRenderer = new VolumetricCloudRenderer();
         AddChild(_cloudRenderer);
+        var surfaceLook = SurfaceLookSettings.Default;
+        _cloudRenderer.SetHorizonFade(surfaceLook.CloudFadeLowSin, surfaceLook.CloudFadeHighSin);
     }
 
     /// <summary>Spawns the sky creatures near the hero and adds their presenter.</summary>

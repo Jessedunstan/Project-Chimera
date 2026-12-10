@@ -244,6 +244,30 @@ public sealed class DualContourMesher : IVoxelMesher
         cat == MaterialCategory.IgneousExtrusiveRock ||
         cat == MaterialCategory.IgneousIntrusiveRock;
 
+    /// <summary>
+    /// Finds a solid natural voxel around cell (x, y, z): the 4 x 4 x 4 block from -1 to +2 on each axis, the highest
+    /// layer first. Returns <see cref="Voxel.Air"/> (room temperature) if the block has no solid natural voxel.
+    /// </summary>
+    private static Voxel FindNearestNaturalSolid(IVoxelVolume volume, int x, int y, int z)
+    {
+        for (int dy = 2; dy >= -1; dy--)
+        {
+            for (int dz = -1; dz <= 2; dz++)
+            {
+                for (int dx = -1; dx <= 2; dx++)
+                {
+                    Voxel candidate = volume.GetVoxel(x + dx, y + dy, z + dz);
+                    if (candidate.IsSolid && !IsArchitecturalVoxel(in candidate))
+                    {
+                        return candidate;
+                    }
+                }
+            }
+        }
+
+        return Voxel.Air;
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool IsNaturalRockVoxel(in Voxel v)
     {
@@ -534,6 +558,13 @@ public sealed class DualContourMesher : IVoxelMesher
                             {
                                 sampleVoxel = belowCell;
                             }
+                        }
+
+                        if (sampleVoxel.IsAir || sampleVoxel.IsFluid || IsArchitecturalVoxel(in sampleVoxel))
+                        {
+                            // The continuous surface can cross a cell that holds no solid voxel. Without a material,
+                            // the vertex kept default(Voxel) at 0 K, and the cryogenic tint drew blue dots on cliffs.
+                            sampleVoxel = FindNearestNaturalSolid(queryVolume, x, y, z);
                         }
 
                         bool isArch = false; // Smooth pass exclusively meshes organic terrain and natural rock cliffs

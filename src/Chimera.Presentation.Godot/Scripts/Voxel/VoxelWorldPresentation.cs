@@ -185,6 +185,15 @@ public partial class VoxelWorldPresentation : Node3D
         SurfaceClimateShaderUniforms.ApplyClimate(_terrainMaterial, in settings);
     }
 
+    /// <summary>Surface look sliders (rock, exposed ore, grass detail, water reflection) and the sky colours for the water.</summary>
+    public void SetSurfaceLook(in Chimera.Core.Macro.Atmosphere.SurfaceLookSettings look, GColor skyTop, GColor skyHorizon)
+    {
+        EnsureMaterialLoaded();
+        SurfaceClimateShaderUniforms.ApplyTerrainLook(_terrainMaterial, in look);
+        _terrainMaterial.SetShaderParameter("u_haze_sky_color", skyHorizon);
+        SurfaceClimateShaderUniforms.ApplyWaterLook(_fluidMaterial, in look, skyTop, skyHorizon);
+    }
+
     /// <summary>Regional grass dryness and the cloud deck state for cloud shadows (each frame).</summary>
     public void SetSurfaceAtmosphere(float steppeAridity01, global::Godot.Vector3 cloudWindOffset, float cloudCoverage, float cloudAltitude, float cloudThickness, global::Godot.Vector3 sunDirection)
     {

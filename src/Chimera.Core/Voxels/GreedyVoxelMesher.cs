@@ -1,5 +1,7 @@
 using System;
 using System.Numerics;
+using Chimera.Core.Macro.Atmosphere;
+using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.Materials;
 
 namespace Chimera.Core.Voxels;
@@ -88,6 +90,43 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
 
     // Reusable 2D slice buffer (max 16x16 = 256 entries)
     private readonly FaceMask[] _mask = new FaceMask[VoxelChunk.SizeX * VoxelChunk.SizeY];
+
+    private readonly GeologicalStratigraphyGenerator? _stratigraphy;
+    private readonly AlpineClimateSettings _climate;
+
+    /// <summary>
+    /// Makes a greedy mesher. With a <paramref name="stratigraphy"/>, open-sky solid faces get the Core frost index
+    /// in UV2.x (a negative value), the same climate input as <see cref="DualContouring.DualContourMesher"/>.
+    /// </summary>
+    public GreedyVoxelMesher(GeologicalStratigraphyGenerator? stratigraphy = null, AlpineClimateSettings? climate = null)
+    {
+        _stratigraphy = stratigraphy;
+        _climate = climate ?? AlpineClimateSettings.Default;
+    }
+
+    /// <summary>
+    /// Frost index [0..1] of an open-sky natural face centre (chunk-local position). Caves, tunnels and the shore get 0,
+    /// as in the Dual Contouring mesher.
+    /// </summary>
+    private float SurfaceFrostIndex(ChunkCoord coord, Vector3 localCenter)
+    {
+        if (_stratigraphy == null) return 0.0f;
+        float wx = (coord.X * VoxelChunk.SizeX) + localCenter.X;
+        float wy = (coord.Y * VoxelChunk.SizeY) + localCenter.Y;
+        float wz = (coord.Z * VoxelChunk.SizeZ) + localCenter.Z;
+        float surfY = _stratigraphy.GetContinuousSurfaceElevation(wx, wz);
+        float openSky = SmoothStep(surfY - 4.5f, surfY - 2.5f, wy);
+        if (openSky <= 0.0f) return 0.0f;
+        float shoreWet = 1.0f - SmoothStep(_stratigraphy.SeaLevelY - 0.5f, _stratigraphy.SeaLevelY + 2.2f, wy);
+        float tempK = AlpineSurfaceClimate.SurfaceTemperatureK(_stratigraphy.WorldSeed, wx, wy, wz, _stratigraphy.SeaLevelY, in _climate);
+        return AlpineSurfaceClimate.FrostIndex01(tempK, in _climate) * openSky * (1.0f - shoreWet);
+    }
+
+    private static float SmoothStep(float edge0, float edge1, float x)
+    {
+        float t = Math.Clamp((x - edge0) / (edge1 - edge0), 0.0f, 1.0f);
+        return t * t * (3.0f - (2.0f * t));
+    }
 
     /// <summary>
     /// Identifies whether a solid voxel belongs to crisp 90-degree architectural geometry
@@ -504,7 +543,11 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                             float moisture01 = currentFace.Moisture / 255.0f;
                             float gravel01 = currentFace.AggregateGravel / 255.0f;
                             float packedY = currentFace.FloraGrowth + Math.Clamp(gravel01, 0.0f, 0.999f);
-                            Vector2 uv2 = new Vector2(moisture01, packedY);
+                            // UV2.X: moisture [0..1], or the frost index as a negative value [-1..0) on frosted ground.
+                            float frost = (currentFace.IsFluid || currentFace.IsArchitectural)
+                                ? 0.0f
+                                : SurfaceFrostIndex(chunk.Coord, (v0 + v2) * 0.5f);
+                            Vector2 uv2 = new Vector2(frost > 0.0f ? -frost : moisture01, packedY);
 
                             if (currentFace.IsFluid)
                             {

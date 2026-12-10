@@ -278,4 +278,21 @@ public enum SliderId : ushort
     EcologyDenSearchRadius = 796,
     EcologyDenMaxRoofHeight = 797,
     EcologyDenMinEnclosedSides = 798,
+
+    // --- Surface Look: Rock, Exposed Ore, Grass Detail, Clouds, Water (680 - 694) ---
+    TerrainRockPatinaRed = 680,
+    TerrainRockPatinaGreen = 681,
+    TerrainRockPatinaBlue = 682,
+    TerrainRockPatinaCoverage = 683,
+    TerrainRockBrightness = 684,
+    TerrainRockStrataContrast = 685,
+    TerrainRockCreviceShade = 686,
+    TerrainRockReliefStrength = 687,
+    TerrainOreSurfaceWeathering = 688,
+    TerrainGrassDetailStrength = 689,
+    TerrainGrassDetailRange = 690,
+    TerrainGrassBladeFrequency = 691,
+    CloudHorizonFadeLowElevation = 692,
+    CloudHorizonFadeHighElevation = 693,
+    WaterSkyReflectionStrength = 694,
 }

@@ -126,7 +126,7 @@ public partial class MainWorld
         _voxelWorld = new VoxelWorld();
         _mesher = _initialMesherSmooth
             ? new Chimera.Core.Voxels.DualContouring.DualContourMesher(_stratigraphy)
-            : new GreedyVoxelMesher();
+            : new GreedyVoxelMesher(_stratigraphy);
         _fogOfWar = new SubterraneanFogOfWarEngine(_voxelWorld, maxRayRadius: 14);
         _miniMapHud?.Initialize(_config.Seed, _cavernGen, _fogOfWar);
         _miniMapHud?.ConfigureDiplomacyRadar(_chronicleGenerator.Civilizations, _chronicleGenerator.Spires, _historicalLedger);
@@ -138,6 +138,7 @@ public partial class MainWorld
     /// <summary>Finds the player spawn point from the saved session or from a safe surface position. A capture run uses the seed only.</summary>
     private void InitializePlayerSpawnPoint(out Vector3 spawnPos)
     {
+        if (TryGetVisualParitySpawnOverride(out spawnPos)) return;
         if (!_isAutomatedCaptureRun && PlayerSessionPersistence.TryLoadSession(_config.Seed, out var savedSession))
         {
             int savedSurfaceY = _stratigraphy.GetSurfaceElevation((int)MathF.Floor(savedSession.PositionX), (int)MathF.Floor(savedSession.PositionZ));
