@@ -99,6 +99,13 @@ public sealed class CavernDenTrip
         _steering.CancelPath(); _pathRequested = false;
     }
 
+    /// <summary>
+    /// The stand point of a den given as a block corner (the convention of <c>ShelterDen.Position</c>: integer X and Z):
+    /// the centre of the cell whose corner it is. A trip to the corner itself ends with the body on the cell edge, and
+    /// it can rest on the furniture beside the den with air under its centre.
+    /// </summary>
+    public static Vector3 CellCentreOf(Vector3 denCorner) => new(MathF.Floor(denCorner.X) + 0.5f, denCorner.Y, MathF.Floor(denCorner.Z) + 0.5f);
+
     /// <summary>Removes the den (for example before a new den search). A trip with no den does not go to a den.</summary>
     public void ClearDen()
     {

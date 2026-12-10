@@ -97,7 +97,7 @@ public partial class MainWorld
             var to = ZeroAllocPathfinderSteering.ResolveFootBlock(_voxelWorld, shelterDen.Position);
             if (_pathfinder.FindPath(_voxelWorld, from, to).Success)
             {
-                denTrip.AssignDen(shelterDen.Position);
+                denTrip.AssignDen(CavernDenTrip.CellCentreOf(shelterDen.Position)); // the den position is a block corner
                 _ecologyLogQueue.Enqueue($"{LizardDenTripNames[trip]} Lizard den: no natural den in {_naturalDenSettings.SearchRadius} blocks; shelter den {shelterDen.DenId} at {shelterDen.Position} (voxel path found)");
                 return;
             }
