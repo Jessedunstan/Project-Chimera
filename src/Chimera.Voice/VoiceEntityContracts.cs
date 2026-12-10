@@ -66,7 +66,8 @@ public enum VoiceVerbClass : byte
     Dig = 4,
     Build = 5,
     Tell = 6,
-    Status = 7
+    Status = 7,
+    Pledge = 8 // ask a companion for the oath (MainWorld.Companions.cs)
 }
 
 /// <summary>A typed reference to one game thing, with the resolver confidence (0 to 1).</summary>

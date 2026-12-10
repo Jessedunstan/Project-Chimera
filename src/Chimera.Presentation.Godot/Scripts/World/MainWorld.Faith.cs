@@ -314,6 +314,7 @@ public partial class MainWorld
         string summary = $"{kind} blessing of {reservoir.Meme}: spent {spent:F1} of {powerBefore:F1} power, strength {strength:P0}. {effect}.";
         GD.Print($"[MainWorld] Faith: {summary}");
         _commandChat?.AddLogMessage($"[color=#fff59d]✨ {summary}[/color]");
+        NotifyCompanions(kind == FaithBlessingKind.Serenity ? Chimera.Core.Micro.Society.CompanionEvent.Blessed : Chimera.Core.Micro.Society.CompanionEvent.Mended);
         TriggerAlertBanner($"✨ BLESSING OF {kind.ToString().ToUpperInvariant()}: the {reservoir.Meme} faith answers (strength {strength:P0})", FaithBannerSeconds, new Color(1.0f, 0.92f, 0.55f));
     }
 

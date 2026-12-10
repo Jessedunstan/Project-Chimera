@@ -382,5 +382,26 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.HistoryMeanReignYears, SliderCategory.Social, "HistoryMeanReignYears", "years", 1f, 200f, 28f));
         Register(new SliderDefinition(SliderId.HistoryMeanRuinsYears, SliderCategory.Social, "HistoryMeanRuinsYears", "years", 1f, 1000f, 40f));
         Register(new SliderDefinition(SliderId.HistorySuccessorCapitalDrift, SliderCategory.Social, "HistorySuccessorCapitalDrift", "m", 0f, 160f, 64f));
+        // Pledged Companions (890 - 909)
+        Register(new SliderDefinition(SliderId.CompanionRosterCapacity, SliderCategory.Social, "CompanionRosterCapacity", "count", 1.0f, 7.0f, 7.0f));
+        Register(new SliderDefinition(SliderId.CompanionsPledgedAtStart, SliderCategory.Social, "CompanionsPledgedAtStart", "count", 0.0f, 7.0f, 7.0f));
+        Register(new SliderDefinition(SliderId.CompanionOpinionBaseline, SliderCategory.Social, "CompanionOpinionBaseline", "opinion", -100.0f, 100.0f, 10.0f));
+        Register(new SliderDefinition(SliderId.CompanionPledgeBaseThreshold, SliderCategory.Social, "CompanionPledgeBaseThreshold", "opinion", -100.0f, 100.0f, 30.0f));
+        Register(new SliderDefinition(SliderId.CompanionPledgePersonalityWeight, SliderCategory.Social, "CompanionPledgePersonalityWeight", "opinion", 0.0f, 100.0f, 25.0f));
+        Register(new SliderDefinition(SliderId.CompanionPledgeTraitWeight, SliderCategory.Social, "CompanionPledgeTraitWeight", "opinion", 0.0f, 50.0f, 12.0f));
+        Register(new SliderDefinition(SliderId.CompanionOathBreakThreshold, SliderCategory.Social, "CompanionOathBreakThreshold", "opinion", -100.0f, 100.0f, -20.0f));
+        Register(new SliderDefinition(SliderId.CompanionOathBreakSeconds, SliderCategory.Social, "CompanionOathBreakSeconds", "s", 1.0f, 3600.0f, 120.0f));
+        Register(new SliderDefinition(SliderId.CompanionOpinionChitchat, SliderCategory.Social, "CompanionOpinionChitchat", "opinion", -50.0f, 50.0f, 2.0f));
+        Register(new SliderDefinition(SliderId.CompanionOpinionDeepTalk, SliderCategory.Social, "CompanionOpinionDeepTalk", "opinion", -50.0f, 50.0f, 8.0f));
+        Register(new SliderDefinition(SliderId.CompanionOpinionKindWords, SliderCategory.Social, "CompanionOpinionKindWords", "opinion", -50.0f, 50.0f, 6.0f));
+        Register(new SliderDefinition(SliderId.CompanionOpinionSlighted, SliderCategory.Social, "CompanionOpinionSlighted", "opinion", -50.0f, 50.0f, -6.0f));
+        Register(new SliderDefinition(SliderId.CompanionOpinionInsulted, SliderCategory.Social, "CompanionOpinionInsulted", "opinion", -50.0f, 50.0f, -12.0f));
+        Register(new SliderDefinition(SliderId.CompanionOpinionSocialFight, SliderCategory.Social, "CompanionOpinionSocialFight", "opinion", -50.0f, 50.0f, -20.0f));
+        Register(new SliderDefinition(SliderId.CompanionOpinionBlessed, SliderCategory.Social, "CompanionOpinionBlessed", "opinion", -50.0f, 50.0f, 10.0f));
+        Register(new SliderDefinition(SliderId.CompanionOpinionMended, SliderCategory.Social, "CompanionOpinionMended", "opinion", -50.0f, 50.0f, 15.0f));
+        Register(new SliderDefinition(SliderId.CompanionOpinionHeroDefended, SliderCategory.Social, "CompanionOpinionHeroDefended", "opinion", -50.0f, 50.0f, 8.0f));
+        Register(new SliderDefinition(SliderId.CompanionOpinionWitnessedDeath, SliderCategory.Social, "CompanionOpinionWitnessedDeath", "opinion", -50.0f, 50.0f, -6.0f));
+        Register(new SliderDefinition(SliderId.CompanionNeedSeekThreshold, SliderCategory.Social, "CompanionNeedSeekThreshold", "ratio", 0.05f, 0.9f, 0.3f));
+        Register(new SliderDefinition(SliderId.CompanionWalkSpeed, SliderCategory.Social, "CompanionWalkSpeed", "m/s", 0.3f, 6.0f, 1.4f));
     }
 }

@@ -156,6 +156,7 @@ public partial class MainWorld
         SetupBuildingMode();
         SetupElvenSettlement();
         SetupEvolvedLineages();
+        SetupCompanions();
 
         InitializeCommandChat();
 
