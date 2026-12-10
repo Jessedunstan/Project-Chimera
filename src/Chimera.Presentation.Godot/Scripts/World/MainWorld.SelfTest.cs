@@ -376,9 +376,8 @@ public partial class MainWorld
             string report = $"report: main {DescribeDoorApproach(_mainDoorApproach)}; brewery {DescribeDoorApproach(_breweryDoorApproach)}";
             if (!_mainDoorApproach.Open)
             {
-                // The builder may not cut into water: a closed main door is a defect unless the reason is water at the doorstep.
-                bool water = _mainDoorApproach.Reason?.StartsWith("water at the doorstep", StringComparison.Ordinal) == true;
-                return (water, $"main door closed, path not checked; {report}");
+                // The site search (VoxelShelterBuilder.ChooseShelterOrigin) makes an open main door the rule: closed for any reason is a defect.
+                return (false, $"main door closed, path not checked; {report}");
             }
             int ox = (int)_shelterCenterPos.X, oy = (int)_shelterCenterPos.Y, oz = (int)_shelterCenterPos.Z;
             int doorX = ox + 2, doorZ = oz + VoxelShelterBuilder.ShelterLength - 1;

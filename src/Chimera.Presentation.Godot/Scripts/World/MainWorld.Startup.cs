@@ -9,6 +9,23 @@ namespace Chimera.Presentation.Godot.World;
 /// </summary>
 public partial class MainWorld
 {
+    /// <summary>
+    /// The Hero feet on the surface column (x, z), or on the nearest dry standable column if (x, z) is sea or lake water
+    /// (SpawnPointResolver.FindNearestDryStandable, the start position rule, at most the teleport search bound).
+    /// </summary>
+    private Vector3 DrySurfaceFeet(int x, int z)
+    {
+        var feet = SpawnPointResolver.FindNearestDryStandable(_stratigraphy, x, z, SpawnPointResolver.TeleportDryLandSearchRadiusMeters);
+        return new Vector3(feet.X, feet.Y, feet.Z);
+    }
+
+    /// <summary>The Hero feet on the main room floor centre of the shelter, standing with head room (VoxelShelterBuilder.FloorCentreFeet).</summary>
+    private Vector3 ShelterFloorCentre()
+    {
+        var feet = VoxelShelterBuilder.FloorCentreFeet((int)_shelterCenterPos.X, (int)_shelterCenterPos.Y, (int)_shelterCenterPos.Z);
+        return new Vector3(feet.X, feet.Y, feet.Z);
+    }
+
     public Vector3? ResolveTestScenarioSpawn(string testName)
     {
         float sx = _shelterCenterPos.X;
@@ -65,12 +82,12 @@ public partial class MainWorld
             "compute_cull" or "culling" => new Vector3(sx, sy + 8.0f, sz),
             "tree_notch" or "notch" => GroundedAnchor(-8.0f, -6.0f, 1.2f),
             "gaussian_foliage" or "foliage" => GroundedAnchor(-10.0f, -4.0f, 1.2f),
-            "lbm_wind" or "wind" => new Vector3(sx, sy + 3.0f, sz),
-            "sh_radiance" or "radiance" => new Vector3(sx, sy + 1.2f, sz),
-            "seismic_shock" or "shock" => new Vector3(sx, sy + 1.2f, sz),
+            "lbm_wind" or "wind" => ShelterFloorCentre(),
+            "sh_radiance" or "radiance" => ShelterFloorCentre(),
+            "seismic_shock" or "shock" => ShelterFloorCentre(),
             "spire" or "necromancer" or "tower" => _chronicleGenerator.Spires != null && _chronicleGenerator.Spires.Length > 0 ? new Vector3(_chronicleGenerator.Spires[0].LocationX, _chronicleGenerator.Spires[0].LocationY + 1.0f, _chronicleGenerator.Spires[0].LocationZ + 5.0f) : new Vector3(sx, sy + 20.0f, sz),
             "sky" or "atmosfar" or "malachor" or "leviathan" or "46" => FindNearestSkyIslandPoint() + new Vector3(-12f, 5f, -12f),
-            "spawn" or "colony" or "surface" or "shelter" => new Vector3(sx + 2.5f, sy + 1.2f, sz + 2.5f), // the main room floor centre (the origin is a wall corner)
+            "spawn" or "colony" or "surface" or "shelter" => ShelterFloorCentre(), // the origin is a wall corner
             _ => null
         };
     }
@@ -93,19 +110,18 @@ public partial class MainWorld
 
         InitializeVoxelWorldAndNavigation();
 
-        // 1. Resolve Player Spawn Point first so initial chunk generation & shelter construction center around the player
-        Vector3 spawnPos;
-        InitializePlayerSpawnPoint(out spawnPos);
+        // 1. Resolve the Hero spawn point and the world start. The first chunks, the shelter and the structures centre on the
+        // world start (the start position of the seed), so a saved session far away does not move them.
+        InitializePlayerSpawnPoint(out Vector3 spawnPos, out Vector3 worldStart);
 
-        int groundY = (int)MathF.Floor(spawnPos.Y) - 1;
-        int playerBaseX = (int)MathF.Floor(spawnPos.X);
-        int playerBaseZ = (int)MathF.Floor(spawnPos.Z);
-        int spawnChunkX = (int)MathF.Floor(spawnPos.X / 16.0f);
-        int spawnChunkY = (int)MathF.Floor(spawnPos.Y / 16.0f);
-        int spawnChunkZ = (int)MathF.Floor(spawnPos.Z / 16.0f);
-        _streamingCenterChunkX = spawnChunkX;
-        _streamingCenterChunkY = spawnChunkY;
-        _streamingCenterChunkZ = spawnChunkZ;
+        int groundY = (int)MathF.Floor(worldStart.Y) - 1;
+        int playerBaseX = (int)MathF.Floor(worldStart.X);
+        int playerBaseZ = (int)MathF.Floor(worldStart.Z);
+        int spawnChunkX = (int)MathF.Floor(worldStart.X / 16.0f);
+        int spawnChunkZ = (int)MathF.Floor(worldStart.Z / 16.0f);
+        _streamingCenterChunkX = (int)MathF.Floor(spawnPos.X / 16.0f);
+        _streamingCenterChunkY = (int)MathF.Floor(spawnPos.Y / 16.0f);
+        _streamingCenterChunkZ = (int)MathF.Floor(spawnPos.Z / 16.0f);
 
         _colonyExploration = new ColonyExplorationBitmask(playerBaseX, playerBaseZ, 256, 256);
         _miniMapHud?.ConfigureColonyExploration(_colonyExploration);
@@ -141,11 +157,11 @@ public partial class MainWorld
 
         InitializeWeatherAndClouds();
 
-        InitializeSkyCreatures(spawnPos);
+        InitializeSkyCreatures(worldStart);
 
         InitializeCavernBiomesAndColonistLogistics();
 
-        InitializeSimBotExplorer(spawnPos);
+        InitializeSimBotExplorer(worldStart);
 
         InitializeHeroKinematicsAndSnapshot(spawnPos, initialMeshes);
 
@@ -175,7 +191,10 @@ public partial class MainWorld
         InitializeSunkenSeaAndApexEcology(playerBaseX, playerBaseZ);
         InitializeCavernEcologyDens();
 
-        PlaceHistoricalRuins(shelterX, shelterZ, spawnPos);
+        PlaceHistoricalRuins(shelterX, shelterZ, worldStart);
+
+        // A saved Hero position away from the world start: load the collision chunks there, as a teleport does.
+        if (spawnPos != worldStart) TeleportHero(spawnPos);
 
         // 9. Start background deterministic simulation worker thread
         StartSimulationWorker();

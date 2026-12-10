@@ -94,7 +94,7 @@ public partial class MainWorld
             {
                 var stock = _constructionStockpile.Position;
                 int hx = (int)Mathf.Floor(stock.X) - 3, hz = (int)Mathf.Floor(stock.Z) - 3;
-                TeleportHero(new Vector3(hx + 0.5f, _stratigraphy.GetSurfaceElevation(hx, hz) + 1.0f, hz + 0.5f));
+                TeleportHero(DrySurfaceFeet(hx, hz));
                 HandleChatCommand("/companions");
                 HandleChatCommand($"{roster.GetName(1)}, how are you?");
                 _companionsProofStep = 1;

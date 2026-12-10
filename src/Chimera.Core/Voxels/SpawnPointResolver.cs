@@ -83,6 +83,37 @@ public static class SpawnPointResolver
         return new Vector3(startX + 0.5f, fallbackY + 1.0f, startZ + 0.5f);
     }
 
+    /// <summary>The Hero start and the world start of a session.</summary>
+    /// <param name="Hero">Where the Hero stands: the saved position, if it passes <see cref="IsStandableSavedPosition"/>, else the world start.</param>
+    /// <param name="World">The start position of the seed (<see cref="FindSafeSurfaceSpawn"/>): the shelter, the structures and the first chunks go here.</param>
+    public readonly record struct StartPositions(Vector3 Hero, Vector3 World, bool UsesSavedPosition);
+
+    /// <summary>
+    /// Resolves the start of a session. The world start depends on the seed only, so a saved Hero position far away does
+    /// not move the shelter or the structures. The Hero starts at the saved position when it is standable.
+    /// </summary>
+    public static StartPositions ResolveStartPositions(GeologicalStratigraphyGenerator stratigraphy, ulong worldSeed, Vector3? savedHeroPosition)
+    {
+        ArgumentNullException.ThrowIfNull(stratigraphy);
+        Vector3 world = FindSafeSurfaceSpawn(stratigraphy, worldSeed, DefaultSpawnRadiusMeters);
+        if (savedHeroPosition is { } saved && IsStandableSavedPosition(stratigraphy, saved))
+        {
+            return new StartPositions(saved, world, UsesSavedPosition: true);
+        }
+        return new StartPositions(world, world, UsesSavedPosition: false);
+    }
+
+    /// <summary>
+    /// The stand rule of a saved position: a dry standable column (not sea or lake water), the feet within 24 m of the
+    /// standing height over the ground surface, and above 8 m (a session saved while falling in unstreamed air fails).
+    /// </summary>
+    public static bool IsStandableSavedPosition(GeologicalStratigraphyGenerator stratigraphy, Vector3 feet)
+    {
+        ArgumentNullException.ThrowIfNull(stratigraphy);
+        if (!IsDryStandableColumn(stratigraphy, (int)MathF.Floor(feet.X), (int)MathF.Floor(feet.Z), out int surfaceY)) return false;
+        return MathF.Abs(feet.Y - (surfaceY + 1.0f)) <= 24.0f && feet.Y > 8.0f;
+    }
+
     /// <summary>The search bound for the dry arrival column of a surface teleport, in meters (a bound on the search).</summary>
     public const int TeleportDryLandSearchRadiusMeters = 64;
 
