@@ -45,6 +45,19 @@ public static class LineagePopulationHistory
         }
     }
 
+    /// <summary>
+    /// Census of one century for the drift: the harmonic mean of the lowest and the last population of the century.
+    /// The effective size over several generations is the harmonic mean of the sizes of the generations (Wright 1938),
+    /// so a bottleneck (the lowest population, for example the survivors of a fall) counts strongly but does not stand
+    /// for the whole century. Returns 0 (keep the size before) when the century has no population yet.
+    /// </summary>
+    public static int CenturyCensus(int minPopulation, int endPopulation)
+    {
+        if (minPopulation <= 0 || endPopulation <= 0) return 0;
+        double harmonic = 2.0 / ((1.0 / minPopulation) + (1.0 / endPopulation));
+        return (int)Math.Round(harmonic);
+    }
+
     /// <summary>The slider value of the Ne / N ratio.</summary>
     public static float EffectiveToCensusRatio(ContinuousParameterBank bank)
     {

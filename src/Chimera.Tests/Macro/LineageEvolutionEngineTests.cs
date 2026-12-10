@@ -468,6 +468,15 @@ public class LineageEvolutionEngineTests
     }
 
     [Fact]
+    public void CenturyCensus_IsTheHarmonicMeanOfMinAndEnd_AndZeroBeforeTheFounding()
+    {
+        Assert.Equal(20000, LineagePopulationHistory.CenturyCensus(20000, 20000));
+        Assert.Equal(396, LineagePopulationHistory.CenturyCensus(200, 20000)); // 2 / (1/200 + 1/20000) = 396.04: the bottleneck dominates
+        Assert.Equal(0, LineagePopulationHistory.CenturyCensus(0, 500));
+        Assert.Equal(0, LineagePopulationHistory.CenturyCensus(500, 0));
+    }
+
+    [Fact]
     public void PopulationHistory_RejectsAShortCensusTable()
     {
         var engine = Build(new[] { Pop("a", LineageSpecies.Dwarf, 288, 0), Pop("b", LineageSpecies.Dwarf, 288, FarApartM) }, DefaultSettings);
