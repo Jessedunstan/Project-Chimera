@@ -137,7 +137,7 @@ public sealed class CavernDenTripTests
             for (int z = -2; z <= 3; z++)
             {
                 world.SetVoxel(x, 0, z, new Voxel(MaterialId.RockGranite));
-                world.SetVoxel(x, 1, z, new Voxel(x < 8 ? MaterialId.LiquidWater : MaterialId.RockGranite));
+                world.SetVoxel(x, 1, z, x < 8 ? Voxel.CreateFluid(MaterialId.LiquidWater) : new Voxel(MaterialId.RockGranite));
                 if (x >= 8) world.SetVoxel(x, 2, z, new Voxel(MaterialId.RockGranite));
             }
         }
@@ -223,7 +223,7 @@ public sealed class CavernDenTripTests
             for (int z = -2; z <= 3; z++)
             {
                 world.SetVoxel(x, 0, z, new Voxel(MaterialId.RockGranite));
-                world.SetVoxel(x, 1, z, new Voxel(x < 8 ? MaterialId.LiquidWater : MaterialId.RockGranite));
+                world.SetVoxel(x, 1, z, x < 8 ? Voxel.CreateFluid(MaterialId.LiquidWater) : new Voxel(MaterialId.RockGranite));
                 if (x >= 8) world.SetVoxel(x, 2, z, new Voxel(MaterialId.RockGranite));
             }
         }
@@ -233,6 +233,79 @@ public sealed class CavernDenTripTests
         Assert.True(trip.Step(1, CycleAtPhase(RainHazardPhase.WaterAccumulation), floating, in Settings, world, new Chimera.Core.Navigation.VoxelPathfinder()));
 
         Assert.True(trip.ToKinematicInput().Jump, "The trip must ask for a climb on the tick when the next path step is the higher bank.");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ShelterDen_TheLizardRestsOnTheShelterFloor_OnlyWhenTheTripTargetsTheCellCentre(bool useCellCentre)
+    {
+        // The real shelter of the game (VoxelShelterBuilder) on flat granite, and its den position as the game makes it:
+        // (originX + 2, originY + 1, originZ + 2), a block corner between furniture blocks.
+        const int ox = 0, oy = 10, oz = 0;
+        var world = new VoxelWorld();
+        for (int x = -12; x <= 12; x++)
+            for (int z = -12; z <= 12; z++)
+                world.SetVoxel(x, oy, z, new Voxel(MaterialId.RockGranite));
+        VoxelShelterBuilder.ConstructShelter(world, ox, oy, oz);
+        var denCorner = new Vector3(ox + 2, oy + 1, oz + 2);
+        var den = useCellCentre ? CavernDenTrip.CellCentreOf(denCorner) : denCorner;
+
+        var body = new KinematicBodyState { Position = new Vector3(ox + 2.5f, oy + 1.0f, oz + 3.5f), HalfExtents = new Vector3(0.35f, 0.30f, 0.35f) };
+        var trip = new CavernDenTrip(body.Position, den);
+        var pathfinder = new Chimera.Core.Navigation.VoxelPathfinder();
+        var cycle = CycleAtPhase(RainHazardPhase.WaterAccumulation);
+        for (ulong t = 1; t <= 600 && trip.Phase != DenTripPhase.AtDen; t++)
+        {
+            trip.Step(t, cycle, body.Position, in Settings, world, pathfinder);
+            var input = trip.ToKinematicInput();
+            AabbVoxelCollider.Step(world, ref body, in input);
+        }
+        for (ulong t = 601; t <= 660; t++) // settle at the den
+        {
+            trip.Step(t, cycle, body.Position, in Settings, world, pathfinder);
+            var input = trip.ToKinematicInput();
+            AabbVoxelCollider.Step(world, ref body, in input);
+        }
+
+        var under = world.GetVoxel((int)MathF.Floor(body.Position.X), (int)MathF.Floor(body.Position.Y) - 1, (int)MathF.Floor(body.Position.Z));
+        if (useCellCentre)
+        {
+            Assert.Equal(DenTripPhase.AtDen, trip.Phase);
+            Assert.True(under.IsSolid, $"With the cell centre the lizard must stand on the shelter floor; it is at {body.Position} with {under.Material} under it.");
+        }
+        else
+        {
+            Assert.False(under.IsSolid && MathF.Abs(body.Position.Y - (oy + 1)) < 0.01f, $"Expected the corner target to fail as in proof run 12; the lizard is at {body.Position}.");
+        }
+    }
+
+    [Fact]
+    public void WalkHome_Timeout_InWater_EndsTheTrip_ButKeepsTheOldHome()
+    {
+        // The creature waits in a pool of water (y = 1) when the walk home times out: water is not a home.
+        var world = new VoxelWorld();
+        for (int x = -4; x <= 16; x++)
+            for (int z = -4; z <= 4; z++)
+            {
+                world.SetVoxel(x, 0, z, new Voxel(MaterialId.RockGranite));
+                world.SetVoxel(x, 1, z, Voxel.CreateFluid(MaterialId.LiquidWater));
+            }
+        var settings = new CavernDenSettings(Settings.MoveSpeedMs, Settings.ArrivalRadiusM, Settings.MinimumUrgency, Settings.RepathTicks, homeReturnTimeoutTicks: 60);
+        var home = new Vector3(40.5f, 1.0f, 0.5f); // outside the world: no path
+        var inWater = new Vector3(0.5f, 1.6f, 0.5f);
+        var trip = new CavernDenTrip(home, inWater);
+        trip.Step(1, CycleAtPhase(RainHazardPhase.WaterAccumulation), inWater, in settings, world);
+        Assert.Equal(DenTripPhase.AtDen, trip.Phase);
+
+        var clear = new EnvironmentalHazardCycle(CycleSeconds);
+        for (ulong t = 2; t < 200 && trip.Phase != DenTripPhase.Roaming; t++)
+        {
+            trip.Step(t, clear, inWater, in settings, world); // the creature does not move (it is held in the water)
+        }
+
+        Assert.Equal(DenTripPhase.Roaming, trip.Phase);
+        Assert.Equal(home, trip.HomePosition);
     }
 
     [Fact]

@@ -99,6 +99,13 @@ public sealed class CavernDenTrip
         _steering.CancelPath(); _pathRequested = false;
     }
 
+    /// <summary>
+    /// The stand point of a den given as a block corner (the convention of <c>ShelterDen.Position</c>: integer X and Z):
+    /// the centre of the cell whose corner it is. A trip to the corner itself ends with the body on the cell edge, and
+    /// it can rest on the furniture beside the den with air under its centre.
+    /// </summary>
+    public static Vector3 CellCentreOf(Vector3 denCorner) => new(MathF.Floor(denCorner.X) + 0.5f, denCorner.Y, MathF.Floor(denCorner.Z) + 0.5f);
+
     /// <summary>Removes the den (for example before a new den search). A trip with no den does not go to a den.</summary>
     public void ClearDen()
     {
@@ -218,7 +225,7 @@ public sealed class CavernDenTrip
                 LastHazardUrgency = 0.0f;
                 if (Phase != previous) _returnTicks = 0;
                 bool timedOut = ++_returnTicks > settings.HomeReturnTimeoutTicks;
-                if (timedOut) HomePosition = position; // home cannot be reached (no path, or the route is blocked): this place is the new home
+                if (timedOut && IsSafeHome(volume, position)) HomePosition = position; // home cannot be reached: this place is the new home if a creature can live there
                 if (timedOut || IsAt(position, HomePosition, settings.ArrivalRadiusM))
                 {
                     Phase = DenTripPhase.Roaming;
@@ -274,6 +281,20 @@ public sealed class CavernDenTrip
         // it must climb (swim up) to the next block.
         float climb = toward.Y >= 1.0f ? 1.0f : 0.0f;
         return new Vector3(toward.X / horizontalLength, climb, toward.Z / horizontalLength);
+    }
+
+    /// <summary>True when the creature stands on solid ground here with no fluid at its feet or body (not water, not air).</summary>
+    private static bool IsSafeHome(IVoxelVolume? volume, Vector3 position)
+    {
+        if (volume == null) return false;
+        Vector3 foot = ZeroAllocPathfinderSteering.ResolveFootBlock(volume, position);
+        int x = (int)foot.X, y = (int)foot.Y, z = (int)foot.Z;
+        if (MathF.Abs(position.Y - (y + 1)) > 1.0f) return false; // the ground is not under the feet: the creature is in the air
+        return VoxelPathfinder.IsValidStandPosition(volume, x, y, z)
+            && volume.GetVoxel(x, y, z).IsSolid
+            && !volume.GetVoxel(x, y, z).IsFluid
+            && !volume.GetVoxel(x, y + 1, z).IsFluid
+            && !volume.GetVoxel(x, y + 2, z).IsFluid;
     }
 
     private static bool IsAt(Vector3 position, Vector3 target, float radius)

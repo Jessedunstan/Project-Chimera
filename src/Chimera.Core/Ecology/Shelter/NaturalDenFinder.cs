@@ -17,9 +17,15 @@ public readonly struct NaturalDenSettings
     public int MinEnclosedSides { get; }
     /// <summary>The most standable cells that one search visits (the walking search stops after them).</summary>
     public int MaxCells { get; }
+    /// <summary>The most ticks in one hazard that a search that could not start (creature in the air) is tried again.</summary>
+    public int StartRetryTicks { get; }
+    /// <summary>The most cells that one search visits in one simulation tick; a larger search continues on the next ticks.</summary>
+    public int CellsPerTick { get; }
 
-    public NaturalDenSettings(int searchRadius, int maxRoofHeight, int minEnclosedSides, int maxCells = 4096)
+    public NaturalDenSettings(int searchRadius, int maxRoofHeight, int minEnclosedSides, int maxCells = 4096, int startRetryTicks = 300, int cellsPerTick = 256)
     {
+        CellsPerTick = Math.Max(1, cellsPerTick);
+        StartRetryTicks = Math.Max(0, startRetryTicks);
         SearchRadius = Math.Clamp(searchRadius, 1, NaturalDenFinder.MaxSearchRadius);
         MaxRoofHeight = Math.Max(3, maxRoofHeight);
         MinEnclosedSides = Math.Clamp(minEnclosedSides, 0, 4);
@@ -33,7 +39,9 @@ public readonly struct NaturalDenSettings
             (int)MathF.Round(bank.GetSliderValue(SliderId.EcologyDenSearchRadius)),
             (int)MathF.Round(bank.GetSliderValue(SliderId.EcologyDenMaxRoofHeight)),
             (int)MathF.Round(bank.GetSliderValue(SliderId.EcologyDenMinEnclosedSides)),
-            (int)MathF.Round(bank.GetSliderValue(SliderId.EcologyDenSearchMaxCells)));
+            (int)MathF.Round(bank.GetSliderValue(SliderId.EcologyDenSearchMaxCells)),
+            (int)MathF.Round(bank.GetSliderValue(SliderId.EcologyDenStartRetryTicks)),
+            (int)MathF.Round(bank.GetSliderValue(SliderId.EcologyDenSearchCellsPerTick)));
     }
 }
 
@@ -60,7 +68,18 @@ public sealed class NaturalDenFinder
     public int LastVisitedCells { get; private set; }
 
     /// <summary>
-    /// Searches the den nearest to <paramref name="creaturePosition"/> by walking steps. On success
+    /// False when the last search could not start: no standable cell under the creature (it was in the air, for
+    /// example in a jump or a fall). Then the caller must search again on a later tick, not give up for the hazard.
+    /// </summary>
+    public bool LastSearchStarted { get; private set; }
+
+    /// <summary>True while a search has started and has not ended (it continues with <see cref="ContinueSearch"/>).</summary>
+    public bool IsSearching { get; private set; }
+
+    private int _head, _tail, _sx, _sy, _sz;
+
+    /// <summary>
+    /// Searches the den nearest to <paramref name="creaturePosition"/> by walking steps, in one call. On success
     /// <paramref name="denPosition"/> is the feet position of the creature in the den (the centre of the air cell
     /// above the floor block).
     /// </summary>
@@ -78,8 +97,18 @@ public sealed class NaturalDenFinder
         ReadOnlySpan<Vector3> claimedDens,
         out Vector3 denPosition)
     {
-        ArgumentNullException.ThrowIfNull(volume);
         denPosition = default;
+        if (!BeginSearch(volume, creaturePosition, in settings)) return false;
+        return ContinueSearch(volume, in settings, claimedDens, int.MaxValue, out denPosition) == NaturalDenSearchStatus.Found;
+    }
+
+    /// <summary>
+    /// Starts a search from the creature's place. False when it cannot start (no standable cell under the creature);
+    /// then <see cref="LastSearchStarted"/> is false. A search that was in progress ends.
+    /// </summary>
+    public bool BeginSearch(IVoxelVolume volume, Vector3 creaturePosition, in NaturalDenSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(volume);
         if (_queueX.Length < settings.MaxCells)
         {
             _queueX = new int[settings.MaxCells];
@@ -93,39 +122,68 @@ public sealed class NaturalDenFinder
         }
 
         Vector3 startFoot = ZeroAllocPathfinderSteering.ResolveFootBlock(volume, creaturePosition);
-        int sx = (int)startFoot.X, sy = (int)startFoot.Y, sz = (int)startFoot.Z;
-        int r = settings.SearchRadius;
-        int head = 0, tail = 0;
+        _sx = (int)startFoot.X; _sy = (int)startFoot.Y; _sz = (int)startFoot.Z;
+        _head = 0; _tail = 0;
         LastVisitedCells = 0;
-        if (!VoxelPathfinder.IsValidStandPosition(volume, sx, sy, sz)) return false;
-        Visit(sx, sy, sz, sx, sy, sz);
-        _queueX[tail] = sx; _queueY[tail] = sy; _queueZ[tail] = sz; tail++;
+        LastSearchStarted = VoxelPathfinder.IsValidStandPosition(volume, _sx, _sy, _sz); // ResolveFootBlock looks 24 cells down
+        IsSearching = LastSearchStarted;
+        if (!LastSearchStarted) return false;
+        Visit(_sx, _sy, _sz, _sx, _sy, _sz);
+        _queueX[_tail] = _sx; _queueY[_tail] = _sy; _queueZ[_tail] = _sz; _tail++;
+        return true;
+    }
 
-        while (head < tail)
+    /// <summary>
+    /// Continues the started search for at most <paramref name="cellBudget"/> cells. The claims are read at each call,
+    /// so a den claimed while this search runs is not given.
+    /// </summary>
+    public NaturalDenSearchStatus ContinueSearch(
+        IVoxelVolume volume,
+        in NaturalDenSettings settings,
+        ReadOnlySpan<Vector3> claimedDens,
+        int cellBudget,
+        out Vector3 denPosition)
+    {
+        ArgumentNullException.ThrowIfNull(volume);
+        denPosition = default;
+        if (!IsSearching) return NaturalDenSearchStatus.NotFound;
+        int r = settings.SearchRadius;
+        int limit = Math.Min(settings.MaxCells, _queueX.Length);
+        for (int done = 0; _head < _tail; done++)
         {
-            int x = _queueX[head], y = _queueY[head], z = _queueZ[head];
-            head++;
+            if (done >= cellBudget)
+            {
+                LastVisitedCells = _tail;
+                return NaturalDenSearchStatus.InProgress;
+            }
+            int x = _queueX[_head], y = _queueY[_head], z = _queueZ[_head];
+            _head++;
             if (!IsClaimed(claimedDens, x, y, z) && IsDenCell(volume, x, y, z, in settings))
             {
-                LastVisitedCells = tail;
+                LastVisitedCells = _tail;
+                IsSearching = false;
                 denPosition = new Vector3(x + 0.5f, y + 1.0f, z + 0.5f);
-                return true;
+                return NaturalDenSearchStatus.Found;
             }
 
             for (int d = 0; d < 4; d++)
             {
                 int dx = d == 0 ? 1 : d == 1 ? -1 : 0;
                 int dz = d == 2 ? 1 : d == 3 ? -1 : 0;
-                if (tail >= settings.MaxCells) break;
+                if (_tail >= limit) break;
                 if (!VoxelPathfinder.TryGetTransition(volume, x, y, z, dx, dz, out int nx, out int ny, out int nz)) continue;
-                if (Math.Abs(nx - sx) > r || Math.Abs(ny - sy) > r || Math.Abs(nz - sz) > r) continue;
-                if (!Visit(nx, ny, nz, sx, sy, sz)) continue;
-                _queueX[tail] = nx; _queueY[tail] = ny; _queueZ[tail] = nz; tail++;
+                if (Math.Abs(nx - _sx) > r || Math.Abs(ny - _sy) > r || Math.Abs(nz - _sz) > r) continue;
+                if (!Visit(nx, ny, nz, _sx, _sy, _sz)) continue;
+                _queueX[_tail] = nx; _queueY[_tail] = ny; _queueZ[_tail] = nz; _tail++;
             }
         }
-        LastVisitedCells = tail;
-        return false;
+        LastVisitedCells = _tail;
+        IsSearching = false;
+        return NaturalDenSearchStatus.NotFound;
     }
+
+    /// <summary>Ends a search that is in progress (for example when the hazard ends).</summary>
+    public void CancelSearch() => IsSearching = false;
 
     /// <summary>Marks the cell visited. False when it was visited already in this search.</summary>
     private bool Visit(int x, int y, int z, int sx, int sy, int sz)
@@ -175,4 +233,15 @@ public sealed class NaturalDenFinder
         return sides >= settings.MinEnclosedSides;
     }
 
+}
+
+/// <summary>The result of one <see cref="NaturalDenFinder.ContinueSearch"/> call.</summary>
+public enum NaturalDenSearchStatus
+{
+    /// <summary>The search found a free den.</summary>
+    Found,
+    /// <summary>The search ended without a den (or no search was in progress).</summary>
+    NotFound,
+    /// <summary>The cell budget of this call is used: continue on a later tick.</summary>
+    InProgress,
 }

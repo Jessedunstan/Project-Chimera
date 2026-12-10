@@ -70,4 +70,25 @@ public sealed class StormWaterBudgetTests
         for (ulong t = 2; t < 3000; t++) cycle.StepStormTick(t, 0.9f, in settings);
         Assert.Equal(0L, GC.GetAllocatedBytesForCurrentThread() - before);
     }
+
+    [Fact]
+    public void ForcedStorm_UnderAClearSky_HasADownpourOfAtLeastStartBudgetOverDrainSeconds()
+    {
+        var cycle = new EnvironmentalHazardCycle(400);
+        ulong t = 0;
+        while (cycle.CurrentPhase != RainHazardPhase.LethalDownpour && t < 10)
+        {
+            cycle.ForceNextPhase(++t, in Settings); // the /hazard next command, three times
+        }
+        Assert.Equal(RainHazardPhase.LethalDownpour, cycle.CurrentPhase);
+
+        int downpourSeconds = 0;
+        while (cycle.CurrentPhase == RainHazardPhase.LethalDownpour && downpourSeconds < 100000)
+        {
+            cycle.StepStormTick(++t, cloudWater01: 0.0f, in Settings); // clear sky: no new storm water
+            if (cycle.CurrentPhase == RainHazardPhase.LethalDownpour) downpourSeconds++;
+        }
+        Assert.True(downpourSeconds >= (int)(Settings.StartBudget / Settings.DrainPerSecond) - 1,
+            $"The forced downpour lasted {downpourSeconds} s; it must last at least {Settings.StartBudget / Settings.DrainPerSecond:F0} s.");
+    }
 }

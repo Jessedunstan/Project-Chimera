@@ -523,5 +523,7 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.RuinTimberLifetimeYears, SliderCategory.Social, "RuinTimberLifetimeYears", "years", 10f, 2000f, 300f));
         Register(new SliderDefinition(SliderId.RuinSiteMargin, SliderCategory.Social, "RuinSiteMargin", "m", 0f, 256f, 48f));
         Register(new SliderDefinition(SliderId.RuinsPerWorldCap, SliderCategory.Social, "RuinsPerWorldCap", "ruins", 0f, 256f, 64f));
+        Register(new SliderDefinition(SliderId.EcologyDenStartRetryTicks, SliderCategory.Ecology, "EcologyDenStartRetryTicks", "ticks", 0.0f, 3600.0f, 300.0f));
+        Register(new SliderDefinition(SliderId.EcologyDenSearchCellsPerTick, SliderCategory.Ecology, "EcologyDenSearchCellsPerTick", "cells", 16.0f, 4096.0f, 256.0f));
     }
 }
