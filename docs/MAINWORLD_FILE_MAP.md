@@ -153,6 +153,7 @@ The result: two agents that work on two features edit different files. They shar
 | `MainWorld.FrameProfiler.cs` | Frame profiler for capture runs; `--log-frame-sections` logs the mean and worst time of each top-level `_Process` and `_PhysicsProcess` section, the voxel presentation, and the render time every 10 s, plus frames over budget, main thread allocation by section, GC counts and the slowest frame split |
 | `MainWorld.SliderArgs.cs` | `--slider=<SliderIdName>=<value>` command line overrides, read at the start of `_Ready`; the chunk streaming settings (sliders 701-707) read them |
 | `MainWorld.VisualParity.cs` | Proof capture `--capture-visual-parity-proof` (three fixed views) |
+| `MainWorld.VisualAuditProof.cs` | Proof capture `--capture-visual-audit-proof`: views of a tree, a sky island, the summit, the shelter, the castle keep, the barn, a shore and a cavern, found from the world; then a frame time hold |
 | `MainWorld.Proofs.Systems.cs` | Drainage, colonist thought, lizard, framing, mechanisms, spore light, runesmithing, minecart switch, cable hoist, gear assembly, steam vent, acoustics |
 | `MainWorld.Proofs.Workshops.cs` | Matrix relay, hotbar, minimap, container, forge, smelting, alembic, pharmacokinetics, spore mask, sunken sea, trade depot, thermocouple, crossbow |
 | `MainWorld.Proofs.World.cs` | Weather, clouds, sim bots, landscape, detonate, tornado, slurry, cavern reverb, geyser, talus avalanche, dual contour, magic sliders, history tour, micro voxels, atmosphere, horizon, fog of war |
