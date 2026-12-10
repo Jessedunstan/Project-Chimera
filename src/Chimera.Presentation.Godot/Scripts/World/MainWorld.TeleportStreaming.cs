@@ -72,6 +72,11 @@ public partial class MainWorld
     private double _teleportProofLastWaitLogSeconds;
     private readonly Vector3[] _teleportProofTargets = new Vector3[2];
 
+    // Picture pixels (1280 x 720) that the proof probes after the last picture of each leg: the lake shore band and the gorge.
+    private static readonly Vector2[] TeleportProofProbePixels = { new(980.0f, 450.0f), new(1040.0f, 440.0f), new(640.0f, 660.0f) };
+    private const float TeleportProofProbeMaxM = 400.0f;  // ray length
+    private const float TeleportProofProbeStepM = 0.25f;  // ray step (a quarter voxel)
+
     /// <summary>
     /// At world start: the streamer loads the terrain surface band first (from the stratigraphy surface elevation),
     /// so the terrain around a teleport destination appears ring by ring.
@@ -176,6 +181,7 @@ public partial class MainWorld
         if ((allRingsDone && _teleportWatchQueueEmptySeconds >= 0.0) || t > TeleportWatchTimeoutSeconds)
         {
             _teleportWatchActive = false;
+            if (!allRingsDone) LogMissingSurfaceColumns(0.0f, renderM);
             GD.Print($"[MainWorld] Teleport streaming result: rings 0-30 m {FormatWatchSeconds(0)}, 30-60 m {FormatWatchSeconds(1)}, 60-96 m {FormatWatchSeconds(2)}, " +
                      $"96-{renderM:F0} m {FormatWatchSeconds(3)}, load queue empty {(_teleportWatchQueueEmptySeconds >= 0.0 ? $"{_teleportWatchQueueEmptySeconds:F1} s" : "not reached")}.");
         }
@@ -207,6 +213,78 @@ public partial class MainWorld
             GD.Print($"[MainWorld] Teleport frame times in the first {TeleportFrameStreamingWindowSeconds:F0} s: mean {_teleportFrameStreamingSumMs / _teleportFrameStreamingCount:F1} ms, " +
                      $"worst {_teleportFrameStreamingWorstMs:F1} ms ({_teleportFrameStreamingCount} frames, budget 16.7 ms); " +
                      $"chunk mesh handoff mean {_teleportHandoffStreamingSumMs / _teleportFrameStreamingCount:F1} ms, worst {_teleportHandoffStreamingWorstMs:F1} ms.");
+        }
+    }
+
+    /// <summary>
+    /// Main thread, proof only: marches a ray from the camera through a picture pixel and logs the first solid or fluid voxel,
+    /// its chunk state (loaded, empty, mesh node) and each chunk on the way that is loaded with voxels but has no mesh node.
+    /// </summary>
+    private void ProbeTeleportProofPixel(Vector2 pixel)
+    {
+        var camera = _cameraController?.Camera;
+        if (camera == null || _voxelWorld == null || _voxelPresentation == null) return;
+        Vector2 size = GetViewport().GetVisibleRect().Size;
+        Vector2 screen = new(pixel.X / 1280.0f * size.X, pixel.Y / 720.0f * size.Y);
+        Vector3 origin = camera.ProjectRayOrigin(screen);
+        Vector3 dir = camera.ProjectRayNormal(screen);
+        var lastChunk = new ChunkCoord(int.MinValue, int.MinValue, int.MinValue);
+        var report = new System.Text.StringBuilder();
+        bool belowSurfaceLogged = false;
+        for (float d = 0.0f; d < TeleportProofProbeMaxM; d += TeleportProofProbeStepM)
+        {
+            Vector3 p = origin + (dir * d);
+            int x = (int)MathF.Floor(p.X), y = (int)MathF.Floor(p.Y), z = (int)MathF.Floor(p.Z);
+            ChunkCoord coord = VoxelWorld.WorldToChunk(x, y, z, out _, out _, out _);
+            bool loaded = _voxelWorld.TryGetChunk(coord, out var chunk);
+            if (!coord.Equals(lastChunk))
+            {
+                lastChunk = coord;
+                if (loaded && !chunk!.IsEmpty && !_voxelPresentation.HasChunkNode(coord))
+                    report.Append($" passes chunk {coord} with voxels and no mesh node at {d:F0} m;");
+            }
+            if (!belowSurfaceLogged && y < _stratigraphy.GetSurfaceElevation(x, z))
+            {
+                belowSurfaceLogged = true;
+                float horizontal = new Vector2(x - _teleportWatchCenter.X, z - _teleportWatchCenter.Z).Length();
+                report.Append($" goes below the stratigraphy surface at ({x}, {y}, {z}), {d:F0} m, {horizontal:F0} m from the Hero, chunk {coord} " +
+                              $"(in world {loaded}, streamer loaded {_streamer.IsChunkLoaded(coord)}, awaiting load {_streamer.IsAwaitingLoad(coord)}, retiring {_streamer.IsRetiring(coord)});");
+            }
+            var v = _voxelWorld.GetVoxel(x, y, z);
+            if (v.IsSolid || v.IsFluid)
+            {
+                GD.Print($"[MainWorld] Proof pixel probe {pixel}: first {(v.IsFluid ? "fluid" : "solid")} voxel {v.Material} at ({x}, {y}, {z}), {d:F0} m, chunk {coord} " +
+                         $"(streamer loaded {_streamer.IsChunkLoaded(coord)}, mesh node {_voxelPresentation.HasChunkNode(coord)}, surface y {_stratigraphy.GetSurfaceElevation(x, z)});{report}");
+                return;
+            }
+        }
+        GD.Print($"[MainWorld] Proof pixel probe {pixel}: no solid or fluid voxel in {TeleportProofProbeMaxM:F0} m from {origin} along {dir};{report}");
+    }
+
+    /// <summary>Logs each surface column of a ring that has no mesh node: its chunk, load state and voxel content.</summary>
+    private void LogMissingSurfaceColumns(float innerM, float outerM)
+    {
+        int centerChunkX = (int)MathF.Floor(_teleportWatchCenter.X / VoxelChunk.SizeX);
+        int centerChunkZ = (int)MathF.Floor(_teleportWatchCenter.Z / VoxelChunk.SizeZ);
+        int r = (int)MathF.Ceiling(outerM / VoxelChunk.SizeX) + 1;
+        for (int dx = -r; dx <= r; dx++)
+        {
+            for (int dz = -r; dz <= r; dz++)
+            {
+                int columnX = ((centerChunkX + dx) * VoxelChunk.SizeX) + (VoxelChunk.SizeX / 2);
+                int columnZ = ((centerChunkZ + dz) * VoxelChunk.SizeZ) + (VoxelChunk.SizeZ / 2);
+                float distance = new Vector2(columnX - _teleportWatchCenter.X, columnZ - _teleportWatchCenter.Z).Length();
+                if (distance < innerM || distance >= outerM) continue;
+                int surfaceY = _stratigraphy.GetSurfaceElevation(columnX, columnZ);
+                var surfaceChunk = new ChunkCoord(centerChunkX + dx, (int)MathF.Floor(surfaceY / (float)VoxelChunk.SizeY), centerChunkZ + dz);
+                if (_voxelPresentation.HasChunkNode(surfaceChunk)) continue;
+                bool inWorld = _voxelWorld.TryGetChunk(surfaceChunk, out var chunk);
+                int topSolidY = int.MinValue;
+                for (int y = surfaceY + 8; y >= surfaceY - 40 && topSolidY == int.MinValue; y--)
+                    if (_voxelWorld.GetVoxel(columnX, y, columnZ).IsSolid) topSolidY = y;
+                GD.Print($"[MainWorld] Teleport watch: column ({columnX}, {columnZ}) surface chunk {surfaceChunk} has no mesh node: streamer loaded {_streamer.IsChunkLoaded(surfaceChunk)}, " +
+                         $"in world {inWorld}, empty {(inWorld ? chunk!.IsEmpty.ToString() : "-")}, stratigraphy surface y {surfaceY}, top solid voxel y {(topSolidY == int.MinValue ? "none in 48 m" : topSolidY.ToString())}.");
+            }
         }
     }
 
@@ -298,6 +376,10 @@ public partial class MainWorld
                     if (TeleportWatchElapsedSeconds() < TeleportProofShotSeconds[_teleportProofShotIndex]) return;
                     AimTeleportProofView(_teleportProofTargets[leg]);
                     SaveTeleportProofScreenshot($"{leg + 1}_teleport_{leg + 1}_after_{TeleportProofShotSeconds[_teleportProofShotIndex]:F0}s.png");
+                    if (_teleportProofShotIndex == TeleportProofShotSeconds.Length - 1)
+                    {
+                        for (int p = 0; p < TeleportProofProbePixels.Length; p++) ProbeTeleportProofPixel(TeleportProofProbePixels[p]);
+                    }
                     _teleportProofShotIndex++;
                     return;
                 }
