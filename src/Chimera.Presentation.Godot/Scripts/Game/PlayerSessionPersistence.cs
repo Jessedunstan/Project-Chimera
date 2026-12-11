@@ -12,10 +12,32 @@ namespace Chimera.Presentation.Godot.Game;
 public static class PlayerSessionPersistence
 {
     private static string GetSavePath(ulong worldSeed) => $"user://player_session_{worldSeed:X16}.json";
+    private static string GetBackupPath(ulong worldSeed, int slot) => $"user://player_session_{worldSeed:X16}.backup{slot}.json";
 
-    public static bool TryLoadSession(ulong worldSeed, out PlayerSessionState state)
+    public static bool TryLoadSession(ulong worldSeed, out PlayerSessionState state) => TryLoadFrom(GetSavePath(worldSeed), worldSeed, out state);
+
+    /// <summary>Reads one auto-save backup (a copy of an earlier session save). False when the slot has no backup.</summary>
+    public static bool TryLoadBackup(ulong worldSeed, int slot, out PlayerSessionState state) => TryLoadFrom(GetBackupPath(worldSeed, slot), worldSeed, out state);
+
+    /// <summary>Copies the current session save into a backup slot. The oldest backup in that slot is replaced.</summary>
+    public static void CopySessionToBackup(ulong worldSeed, int slot)
     {
-        string path = GetSavePath(worldSeed);
+        string from = ProjectSettings.GlobalizePath(GetSavePath(worldSeed));
+        string to = ProjectSettings.GlobalizePath(GetBackupPath(worldSeed, slot));
+        if (!System.IO.File.Exists(from)) return;
+        System.IO.File.Copy(from, to, overwrite: true);
+        GD.Print($"[Chimera.Save] Auto-save backup {slot}: {to}.");
+    }
+
+    /// <summary>The last write time of the session save (UTC ticks), or 0 when there is no save. For the self-test.</summary>
+    public static long SessionWriteTimeTicks(ulong worldSeed)
+    {
+        string path = ProjectSettings.GlobalizePath(GetSavePath(worldSeed));
+        return System.IO.File.Exists(path) ? System.IO.File.GetLastWriteTimeUtc(path).Ticks : 0L;
+    }
+
+    private static bool TryLoadFrom(string path, ulong worldSeed, out PlayerSessionState state)
+    {
         if (!global::Godot.FileAccess.FileExists(path))
         {
             state = default;

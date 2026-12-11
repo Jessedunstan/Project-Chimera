@@ -164,5 +164,8 @@ public static class SimItemArchetypeRegistry
         Register(SimItemArchetypeId.DriedSeaFish, "dried_sea_fish", MaterialId.Bone, 0.60f, 0.00f, 60.0f, 90f, SimItemClassification.CropOrFood);
         // A waxed gut bladder with a bone mouthpiece: it holds one more lungful of air (MainWorld: +1 full breath while carried).
         Register(SimItemArchetypeId.DiverAirBladder, "diver_air_bladder", MaterialId.Bone, 0.90f, 0.00f, 140.0f, 900f, SimItemClassification.WearableContainer);
+
+        // 12. Hero fate: the amulet of the Earth Forge (worn on the neck; it mends a mortal wound)
+        Register(SimItemArchetypeId.EmberHeartAmulet, "ember_heart_amulet", MaterialId.MetalGold, 0.12f, 0.00f, 20.0f, 9000f, SimItemClassification.WearableContainer, SimItemCapabilityFlags.WearableApparel);
     }
 }

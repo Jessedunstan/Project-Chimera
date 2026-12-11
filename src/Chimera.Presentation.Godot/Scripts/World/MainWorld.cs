@@ -673,5 +673,8 @@ public partial class MainWorld : Node3D
             DateTimeOffset.UtcNow.ToUnixTimeSeconds()
         );
         PlayerSessionPersistence.SaveSession(in state);
+        // Auto-save backups (MainWorld.AutoSave.cs): a copy of this save when the ring wants one. Below the capture gate.
+        int backupSlot = _autoSaveRing?.RecordSave(AutoSaveNow) ?? -1;
+        if (backupSlot >= 0) PlayerSessionPersistence.CopySessionToBackup(_config.Seed, backupSlot);
     }
 }
