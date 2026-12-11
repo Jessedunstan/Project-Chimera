@@ -21,7 +21,7 @@ namespace Chimera.Presentation.Godot.World;
 /// Ember-Heart Amulet (the body mends and wakes where it fell) or the spirit (the body stays dead; the spirit floats and
 /// can enter a companion and walk in it). Both paths give the healing touch [H]. The simulation worker steps the machine;
 /// the main thread shows the encounter, the amulet, the corpse and the spirit, and drives the spirit body.
-/// Chat: /fate (status) | amulet | spirit | rest | enter [name] | leave | heal [name] | drop | take | wound (debug).
+/// Chat: /fate (status) | amulet | spirit | rest | enter [name] | leave | host [name] | heal [name] | drop | take | wound (debug).
 /// </summary>
 public partial class MainWorld
 {
@@ -98,14 +98,18 @@ public partial class MainWorld
         lock (_fateViewLock) return _fateView;
     }
 
-    /// <summary>_Ready, after the slider overrides: the fate settings (sliders 1090-1103 read the command line bank).</summary>
-    private void SetupHeroFate() => _fateSettings = HeroFateSettings.FromBank(_commandLineSliderBank);
+    /// <summary>_Ready, after the slider overrides: the fate settings (sliders 1090-1103 and 1017 read the command line bank).</summary>
+    private void SetupHeroFate()
+    {
+        _fateSettings = HeroFateSettings.FromBank(_commandLineSliderBank);
+        _hostSettings = HeroHostSettings.FromBank(_commandLineSliderBank);
+    }
 
     /// <summary>True when the Hero body (or the host body) can move and act. A dying, recovering or dead Hero lies still.</summary>
     private bool HeroBodyCanAct(in FateView fate) => fate.State == HeroFateState.Possessing || (fate.State == HeroFateState.Alive && !HeroHealthView().IsDead);
 
-    /// <summary>True when the Hero uses tools in its own body (mining, placing, items). A host only walks in this slice.</summary>
-    private bool HeroCanUseTools(in FateView fate) => fate.State == HeroFateState.Alive && !HeroHealthView().IsDead;
+    /// <summary>True when the player uses tools (mining, placing, items): in the living Hero body or in a host (Core rule).</summary>
+    private bool HeroCanUseTools(in FateView fate) => HeroHostRules.CanUseTools(fate.State, HeroHealthView().IsDead);
 
     private string FateVoiceName => _heroFaith.Meme == FaithMemeKind.EarthForge ? "the Earth Forge" : _heroFaith.Meme.ToString();
 
@@ -130,6 +134,7 @@ public partial class MainWorld
             _heroHealth.InflictDamage(PawnBodyPartIndex.Heart, PawnBodyPartRegistry.GetPart(PawnBodyPartIndex.Heart).MaxHp);
         }
 
+        StepCompanionBodies(); // the host's wounds bleed: a host can die or pass out in this tick
         int host = _fate.HostIndex;
         var roster = _companionRoster;
         var input = new HeroFateTickInput
@@ -140,10 +145,10 @@ public partial class MainWorld
             Choice = (HeroFateChoice)System.Threading.Interlocked.Exchange(ref _pendingFateChoice, 0),
             EnterHost = System.Threading.Interlocked.Exchange(ref _pendingFateEnterHost, -1),
             LeaveHost = _pendingFateLeaveHost,
-            HostAlive = host < 0 || roster == null || !roster.GetHealth(host).IsDead
+            HostAlive = host < 0 || roster == null || HeroHostRules.CanHoldSpirit(in roster.GetHealth(host), in _hostSettings)
         };
         _pendingFateLeaveHost = false;
-        if (input.EnterHost >= 0 && (roster == null || input.EnterHost >= roster.Count || roster.GetHealth(input.EnterHost).IsDead)) input.EnterHost = -1;
+        if (input.EnterHost >= 0 && (roster == null || input.EnterHost >= roster.Count || !HeroHostRules.CanHoldSpirit(in roster.GetHealth(input.EnterHost), in _hostSettings))) input.EnterHost = -1;
 
         HeroFateEvent e = _fate.Step(in _fateSettings, in input);
         if (e != HeroFateEvent.None) OnHeroFateEvent(e, input, host, microTick);
@@ -154,6 +159,7 @@ public partial class MainWorld
         if (microTick % (ulong)HeroFateSettings.TicksPerSecond == 0UL) StepAmuletThiefRule((long)microTick);
         StepAmuletOnPerson();
         PublishFateView();
+        PublishCompanionHealthViews();
     }
 
     private void OnHeroFateEvent(HeroFateEvent e, in HeroFateTickInput input, int previousHost, ulong microTick)
@@ -201,7 +207,7 @@ public partial class MainWorld
                 _autoSaveEventPending = e == HeroFateEvent.LeftHost;
                 FateLog(e == HeroFateEvent.LeftHost
                     ? $"👻 You leave {_companionRoster?.GetName(previousHost)}. They act on their own again."
-                    : $"👻 Your host {_companionRoster?.GetName(previousHost)} died. You are thrown out.", new Color(0.7f, 0.85f, 1.0f));
+                    : $"👻 Your host {_companionRoster?.GetName(previousHost)} {(_companionRoster != null && _companionRoster.GetHealth(previousHost).IsDead ? "died" : "was knocked out")}. You are thrown out; you can enter another person.", new Color(0.7f, 0.85f, 1.0f));
                 break;
             case HeroFateEvent.HostAttached:
                 FateLog($"👻 You and {_companionRoster?.GetName(_fate.HostIndex)} have grown together. You cannot leave this body now.", new Color(0.8f, 0.7f, 1.0f));
@@ -294,11 +300,11 @@ public partial class MainWorld
         string who;
         if (target < 0)
         {
-            // Self: the Hero's own body. In a host, the host body is the companion (no tissue model).
+            // Self: the Hero's own body. In a host, the host body is the companion (its own tissue model).
             if (_fate.State == HeroFateState.Possessing && _companionRoster != null)
             {
                 who = _companionRoster.GetName(_fate.HostIndex);
-                result = HeroFateRules.TryHealingTouch(_fate.CanUseHealingGift, ref _fateHealCooldownTicks, 0.0f, ref reservoir, in _fateSettings, in _faithSettings, ref _companionRoster.GetHealth(_fate.HostIndex), null, out healed);
+                result = HeroFateRules.TryHealingTouch(_fate.CanUseHealingGift, ref _fateHealCooldownTicks, 0.0f, ref reservoir, in _fateSettings, in _faithSettings, ref _companionRoster.GetHealth(_fate.HostIndex), _companionRoster.GetCombatAnatomy(_fate.HostIndex), out healed);
             }
             else
             {
@@ -310,7 +316,7 @@ public partial class MainWorld
         {
             who = _companionRoster.GetName(target);
             float distance = SVector3.Distance(hero, _companionRoster.GetPosition(target));
-            result = HeroFateRules.TryHealingTouch(_fate.CanUseHealingGift, ref _fateHealCooldownTicks, distance, ref reservoir, in _fateSettings, in _faithSettings, ref _companionRoster.GetHealth(target), null, out healed);
+            result = HeroFateRules.TryHealingTouch(_fate.CanUseHealingGift, ref _fateHealCooldownTicks, distance, ref reservoir, in _fateSettings, in _faithSettings, ref _companionRoster.GetHealth(target), _companionRoster.GetCombatAnatomy(target), out healed);
         }
         else return;
 
@@ -406,7 +412,7 @@ public partial class MainWorld
         if (roster == null || _fateAmulet.Holder != AmuletHolder.Person) return;
         ref PawnHealthSet health = ref roster.GetHealth(_fateAmulet.PersonIndex);
         if (!health.IsDead) return;
-        HeroFateRules.ApplyAmuletMend(ref health, null, in _fateSettings);
+        HeroFateRules.ApplyAmuletMend(ref health, roster.GetCombatAnatomy(_fateAmulet.PersonIndex), in _fateSettings);
         FateLog($"✦ The amulet burns on {roster.GetName(_fateAmulet.PersonIndex)}'s chest and mends a mortal wound.", new Color(1.0f, 0.8f, 0.4f));
     }
 
@@ -624,7 +630,7 @@ public partial class MainWorld
     private void UpdateFateStatusLine(in FateView fate)
     {
         if (_fateStatusLabel == null || _fateCanvas == null) return;
-        _fateCanvas.Visible = !_isAutomatedCaptureRun || _autoCaptureAfterlifeProof || _autoSelfTest;
+        _fateCanvas.Visible = !_isAutomatedCaptureRun || _autoCaptureAfterlifeProof || _autoCaptureAfterlifeHostProof || _autoSelfTest;
         float seconds = fate.TicksInState / (float)HeroFateSettings.TicksPerSecond;
         string gift = fate.Path != HeroFatePath.None
             ? fate.HealCooldownTicks > 0 ? $" · Healing touch [H]: {fate.HealCooldownTicks / (float)HeroFateSettings.TicksPerSecond:F0} s" : $" · Healing touch [H]: ready (power {fate.HeroFaithPower:F1})"
@@ -636,7 +642,7 @@ public partial class MainWorld
             HeroFateState.Encounter => $"🔥 {FateVoiceName} speaks.",
             HeroFateState.Recovering => $"✦ The amulet mends you: you wake in {(fate.RecoveryTicksTotal - fate.TicksInState) / (float)HeroFateSettings.TicksPerSecond:F0} s.",
             HeroFateState.Spirit => $"👻 Spirit · {SVector3.Distance(_heroKinematicBody.Position, fate.SpiritAnchor):F0} of {_fateSettings.SpiritLeashMeters:F0} m from your anchor · [G] enter a person within {_fateSettings.TouchReachMeters:F1} m",
-            HeroFateState.Possessing => $"👻 In {(_companionRoster != null && fate.HostIndex >= 0 ? _companionRoster.GetName(fate.HostIndex) : "?")}{(fate.HostAttached ? " (bound)" : " · [G] leave")}{gift}",
+            HeroFateState.Possessing => $"👻 In {(_companionRoster != null && fate.HostIndex >= 0 ? _companionRoster.GetName(fate.HostIndex) : "?")} · health {ControlledBodyHealthView().GetOverallHealthFraction():P0}{(fate.HostAttached ? " (bound)" : " · [G] leave")}{gift}",
             HeroFateState.TrueDeath => $"☠ Dead for good ({fate.Cause}). A new life starts at the shelter.",
             _ => fate.Path != HeroFatePath.None || fate.AmuletHolder == AmuletHolder.Hero ? $"{fate.Path} path{amulet}{gift}" : string.Empty
         };
@@ -728,7 +734,7 @@ public partial class MainWorld
             }
         }
         if (HeroCanUseTools(in fate)) return false;
-        // Dying, recovering, dead, a spirit (cannot touch the world) or in a host (walks only): no tool, item or block action.
+        // Dying, recovering, dead, or a free spirit (cannot touch the world): no tool, item or block action.
         return @event is InputEventMouseButton || (@event is InputEventKey k && k.Pressed && k.Keycode is >= Key.Key0 and <= Key.Key9 or Key.R or Key.F or Key.Q);
     }
 
@@ -756,6 +762,7 @@ public partial class MainWorld
             case "take": _pendingAmuletTake = true; break;
             case "wound": _pendingFateWound = true; break;
             case "backup": RequestBackupRestore(); break;
+            case "host": _commandChat?.AddLogMessage($"[color=#b3e5fc]{ChatMarkup.EscapeBbcode(BuildHostStatusText(arg))}[/color]"); break;
             default:
                 var f = ReadFateView();
                 string holder = f.AmuletHolder switch
@@ -766,7 +773,7 @@ public partial class MainWorld
                     _ => "not made yet"
                 };
                 _commandChat?.AddLogMessage($"[color=#ffcc80]🔥 Fate:[/color] {f.State}, path {f.Path}, mends {f.MendCount}, true deaths {f.TrueDeaths}, last killer {ChatMarkup.EscapeBbcode(f.Killer)} | amulet: {holder} | healing touch {(f.Path != HeroFatePath.None ? f.HealCooldownTicks > 0 ? $"in {f.HealCooldownTicks / 60f:F0} s" : "ready" : "not given")}, {FateVoiceName} power {f.HeroFaithPower:F1} | {DescribeBackupOffer()}");
-                _commandChat?.AddLogMessage("[color=#b0bec5]/fate amulet | spirit | rest | enter [name] | leave | heal [name] | drop | take | backup | wound (debug)[/color]");
+                _commandChat?.AddLogMessage("[color=#b0bec5]/fate amulet | spirit | rest | enter [name] | leave | host [name] | heal [name] | drop | take | backup | wound (debug)[/color]");
                 break;
         }
         return true;

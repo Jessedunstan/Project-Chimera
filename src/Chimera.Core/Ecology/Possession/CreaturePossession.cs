@@ -114,6 +114,11 @@ public sealed class CreaturePossession
     private Vector3 _passedHalfExtents; // the body box and gait the cached edges were checked with
     private bool _passedSprint;
 
+    // Wall and ceiling walking (SurfaceCling).
+    private SurfaceGrip _grip = SurfaceGrip.None;
+    private Vector3 _gripHalfExtents; // the body box of the last step (the model stands on the held face)
+    private bool _canCling;
+
     public CreaturePossession(in CreaturePossessionSettings settings)
     {
         _s = settings;
@@ -123,6 +128,15 @@ public sealed class CreaturePossession
     }
 
     public bool IsActive => _active;
+
+    /// <summary>The player (or <c>/cling off</c>) can switch wall and ceiling walking off; on by default.</summary>
+    public bool ClingEnabled { get; set; } = true;
+
+    /// <summary>The surface that the controlled body holds (no hold: <see cref="SurfaceGrip.IsHolding"/> is false).</summary>
+    public SurfaceGrip Grip => _grip;
+
+    /// <summary>The toe pads of the body carry its weight now (<see cref="SurfaceCling.CanCling"/>), from the last step.</summary>
+    public bool CanCling => _canCling;
     public ref readonly PossessedCreatureState State => ref _state;
     public CreaturePossessionSettings Settings => _s;
 
@@ -173,6 +187,9 @@ public sealed class CreaturePossession
             };
         }
         _active = true;
+        _grip = SurfaceGrip.None;
+        CreatureLocomotionProfile profile = Profile;
+        _canCling = SurfaceCling.CanCling(agent.MassKg, profile.HalfExtents, profile.Gravity, _s.ClingAdhesionPascals);
         ResetRoute();
     }
 
@@ -201,11 +218,15 @@ public sealed class CreaturePossession
         if (!_active) return;
         _lastReleased = _state;
         _active = false;
+        _grip = SurfaceGrip.None;
     }
 
     /// <summary>
     /// One 60 Hz tick of the controlled creature: body size and collision box, movement, metabolism, growth, points and
     /// eating. Returns the slot of the eaten prey, or -1. Zero heap allocation.
+    /// Movement: on the floor and in the air the collider step. With wall walking on and toe pads that carry the weight,
+    /// a walk into a wall (on the main key axis) takes hold of it, and a walk off a drop deeper than the step height holds
+    /// the drop face; on a wall or a ceiling <see cref="SurfaceCling.Step"/> moves the body. Jump (Space) lets go.
     /// </summary>
     public int Step(IVoxelVolume world, ref KinematicBodyState body, Span<CreatureAgent> agents, in PossessionIntent intent, GeologicalStratigraphyGenerator? stratigraphy = null)
     {
@@ -214,15 +235,16 @@ public sealed class CreaturePossession
 
         CreatureLocomotionProfile profile = Profile;
         TryResizeBody(world, ref body, profile.HalfExtents);
-        MoveBody(world, ref body, in profile, self.MassKg, intent.MoveDirection, intent.Jump, intent.Dive, intent.Sprint, stratigraphy);
+        Move(world, ref body, in profile, self.MassKg, in intent, stratigraphy);
         self.Position = body.Position;
         if (intent.MoveDirection.LengthSquared() > 0.0f) _lastSprint = intent.Sprint;
-        GuardRouteProgress(in intent);
+        if (!_grip.IsHolding) GuardRouteProgress(in intent); // the food route does not climb: no route progress on a wall
         float horizontalSq = (body.Velocity.X * body.Velocity.X) + (body.Velocity.Z * body.Velocity.Z);
         if (horizontalSq > HeadingMinSpeedSq) self.HeadingRadians = MathF.Atan2(body.Velocity.X, body.Velocity.Z);
 
-        // Metabolism: the burn grows with size^0.75 and with the activity (speed / sprint speed).
-        float activity = profile.SprintSpeed > 0.0f ? MathF.Min(1.0f, MathF.Sqrt(horizontalSq) / profile.SprintSpeed) : 0.0f;
+        // Metabolism: the burn grows with size^0.75 and with the activity (speed / sprint speed; a climb counts too).
+        float speedSq = _grip.IsHolding ? body.Velocity.LengthSquared() : horizontalSq;
+        float activity = profile.SprintSpeed > 0.0f ? MathF.Min(1.0f, MathF.Sqrt(speedSq) / profile.SprintSpeed) : 0.0f;
         float hungerBefore = self.Hunger;
         self.Hunger = MathF.Min(1.0f, self.Hunger + (_s.HungerPerSecond * MathF.Pow(CurrentBodySize, KleiberExponent) * (1.0f + activity) * Dt));
         _state.FoodBurned += self.Hunger - hungerBefore;
@@ -253,6 +275,42 @@ public sealed class CreaturePossession
         self.BodySizeSlider = CurrentBodySize;
         if (eaten >= 0) ResetRoute(); // a new place: every edge may be tried again
         return eaten;
+    }
+
+    /// <summary>The player move of one tick: on a held wall or ceiling the cling step, else the collider step (see <see cref="Step"/>).</summary>
+    private void Move(IVoxelVolume world, ref KinematicBodyState body, in CreatureLocomotionProfile profile, float massKg, in PossessionIntent intent, GeologicalStratigraphyGenerator? stratigraphy)
+    {
+        _canCling = SurfaceCling.CanCling(massKg, body.HalfExtents, profile.Gravity, _s.ClingAdhesionPascals);
+        _gripHalfExtents = body.HalfExtents;
+        bool cling = ClingEnabled && _canCling && !intent.Jump;
+        float reach = profile.BodyHeight * _s.GripReachPerBodyHeight;
+        if (_grip.IsHolding)
+        {
+            if (cling)
+            {
+                float speed = (intent.Sprint ? profile.SprintSpeed : profile.TrotSpeed) * _s.ClimbSpeedPerGaitSpeed;
+                SurfaceCling.Step(world, ref body, ref _grip, intent.MoveDirection, speed, reach);
+                return;
+            }
+            SurfaceCling.Release(ref body, ref _grip); // Space, /cling off, or a body too heavy for its toe pads
+        }
+
+        KinematicBodyState before = body;
+        MoveBody(world, ref body, in profile, massKg, intent.MoveDirection, intent.Jump, intent.Dive, intent.Sprint, stratigraphy);
+        Vector2 d = intent.MoveDirection;
+        if (!cling || !before.IsGrounded || body.InFluid || d.LengthSquared() == 0.0f) return;
+        bool alongX = MathF.Abs(d.X) >= MathF.Abs(d.Y);
+        if (alongX ? body.HitWallX : body.HitWallZ)
+        {
+            // Inside corner: the wall on the main key axis stopped the walk (higher than the step-up).
+            var normal = alongX ? new Vector3(-MathF.Sign(d.X), 0.0f, 0.0f) : new Vector3(0.0f, 0.0f, -MathF.Sign(d.Y));
+            SurfaceCling.TryGrab(world, ref body, ref _grip, normal, reach);
+        }
+        else if (!body.IsGrounded && !SurfaceCling.FloorWithin(world, in body, profile.StepHeight))
+        {
+            // Outside corner: the floor ended under the feet over a drop deeper than a step: hold the drop face.
+            SurfaceCling.TryGrabOverEdge(world, ref body, ref _grip, body.Position - before.Position, reach);
+        }
     }
 
     /// <summary>The one collider move of the controlled body (the player step and the route probe use it).</summary>
@@ -540,6 +598,15 @@ public sealed class CreaturePossession
             if (pawns[i].EntityId != _state.EntityId) continue;
             Vector3 c = _state.TrueColorRgb;
             pawns[i] = pawns[i] with { BaseColor = new Vector4(c.X, c.Y, c.Z, 1.0f) };
+            if (_grip.IsHolding)
+            {
+                // On a wall or a ceiling the model turns its feet to the held face.
+                pawns[i] = pawns[i] with
+                {
+                    Position = SurfaceCling.ModelFeet(pawns[i].Position, _gripHalfExtents, _grip.Normal),
+                    RotationEuler = SurfaceCling.ModelEulerYxz(in _grip),
+                };
+            }
             return;
         }
     }

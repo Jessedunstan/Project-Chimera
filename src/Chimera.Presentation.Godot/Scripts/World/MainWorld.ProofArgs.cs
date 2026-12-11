@@ -487,6 +487,7 @@ public partial class MainWorld
                 break;
             }
             if (arg == "--capture-afterlife-proof") { _autoCaptureAfterlifeProof = true; _debugOverlayVisible = false; _ttsAudioEnabled = false; if (_hudLabel != null) _hudLabel.Visible = false; break; }
+            if (arg == "--capture-afterlife-host-proof") { _autoCaptureAfterlifeHostProof = true; _debugOverlayVisible = false; _ttsAudioEnabled = false; if (_hudLabel != null) _hudLabel.Visible = false; break; }
             if (arg == "--capture-companions-proof") { _autoCaptureCompanionsProof = true; _debugOverlayVisible = false; _ttsAudioEnabled = false; if (_hudLabel != null) _hudLabel.Visible = false; break; }
             if (arg == "--capture-faith-proof")
             {
@@ -552,6 +553,15 @@ public partial class MainWorld
                 GD.Print("[MainWorld] Automated creature possession proof capture active!");
                 break;
             }
+            if (arg == "--capture-wall-walking-proof")
+            {
+                _autoCaptureWallWalkingProof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                GD.Print("[MainWorld] Automated wall walking proof capture active!");
+                break;
+            }
 
             if (arg == "--capture-economy-proof")
             {
@@ -560,6 +570,16 @@ public partial class MainWorld
                 _ttsAudioEnabled = false;
                 if (_hudLabel != null) _hudLabel.Visible = false;
                 GD.Print("[MainWorld] Automated market economy proof capture active!");
+                break;
+            }
+
+            if (arg == "--capture-voxel-stores-proof")
+            {
+                _autoCaptureVoxelStoresProof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                GD.Print("[MainWorld] Automated voxel stores proof capture active!");
                 break;
             }
 

@@ -117,6 +117,8 @@ public struct MerchantRecord
     /// <summary>Coin paid for the cargo, the carriage included.</summary>
     public double CargoCost;
     public int Plots;
+    /// <summary>Storeys built on its store where no free land was left near home; each adds capacity like a plot.</summary>
+    public int Storeys;
     /// <summary>The last load was as large as the store allows: a reason to buy a plot and expand.</summary>
     public bool LastLoadFull;
     public int LossYearsInARow;
@@ -214,6 +216,7 @@ public sealed class MarketEconomy
     public int MerchantsClosed { get; private set; }
     public int PlotsBought { get; private set; }
     public int StoresExpanded { get; private set; }
+    public int StoreysBuilt { get; private set; }
 
     // ------------------------------------------------------------------ markets
 
@@ -446,8 +449,8 @@ public sealed class MarketEconomy
         return -1;
     }
 
-    /// <summary>The goods load of a merchant: the carry capacity, plus one more for each store plot.</summary>
-    public float CapacityKg(in MerchantRecord merchant) => _s.MerchantCarryCapacityKg * (1 + merchant.Plots);
+    /// <summary>The goods load of a merchant: the carry capacity, plus one more for each store plot and each added storey.</summary>
+    public float CapacityKg(in MerchantRecord merchant) => _s.MerchantCarryCapacityKg * (1 + merchant.Plots + merchant.Storeys);
 
     private ulong TravelTicks(int a, int b) =>
         (ulong)MathF.Ceiling(DistanceBetween(a, b) / MathF.Max(0.01f, _s.MerchantTravelSpeed) * FixedTimeStep.MicroTicksPerSimulationTick);
@@ -539,6 +542,7 @@ public sealed class MarketEconomy
                 _merchantsAtHome[me.HomeMarket]--;
                 _merchantsAtHome[newHome]++;
                 me.HomeMarket = newHome;
+                ReleasePlots(k); // its store land stays at the fallen market: no store of a living merchant stands at a dead market
             }
 
             int at = me.AtMarket;
@@ -555,13 +559,9 @@ public sealed class MarketEconomy
             }
 
             // Growth: a merchant at home with coin above the plot price and its working capital buys a plot next to its
-            // market when the store can still grow usefully: the first plot adds a second good, later plots add capacity
-            // only when the last load filled the store.
-            if (at == me.HomeMarket && (me.LastLoadFull || !me.HasSecondGood) && !_noFreePlot[at] && me.Coin >= _s.PlotPrice + _s.MerchantStartCapital)
-            {
-                if (_plots.TryClaim(_markets[at].X, _markets[at].Z, _s.LandSampleRadius, at, k, CurrentYear, out _)) Expand(ref me, at);
-                else _noFreePlot[at] = true;
-            }
+            // market when the store can still grow usefully: a merchant without a store plot buys one, the first plot adds a
+            // second good, later plots add capacity only when the last load filled the store.
+            if (at == me.HomeMarket && (me.Plots == 0 || me.LastLoadFull || !me.HasSecondGood)) TryGrowStore(k);
 
             if (TryBestTrade(
 at, (int)me.Specialty, me.HasSecondGood ? (int)me.SecondGood : -1, ref me, elapsed, out int good, out int to2, out float units, out double cost, out _))
@@ -581,6 +581,41 @@ at, (int)me.Specialty, me.HasSecondGood ? (int)me.SecondGood : -1, ref me, elaps
             Depart(ref me, at, me.HomeMarket, clock);
         }
         AccountYear(k, years);
+    }
+
+    /// <summary>
+    /// The merchant grows its store when it can pay the plot price and keep its working capital (the start capital): it buys
+    /// the next free plot around its home market, or, where no free land is left, it builds one more storey on its store for
+    /// the same price. Returns false when it cannot pay, or it has no store and no land is free. The growth rule of the step
+    /// calls it; a chat test command calls it directly (it skips the reason to grow, not the price or the land).
+    /// </summary>
+    public bool TryGrowStore(int k)
+    {
+        if (TryBuyPlot(k)) return true;
+        ref var me = ref _merchants[k];
+        int home = me.HomeMarket;
+        if (!me.Active || me.Plots == 0 || !_markets[home].Alive || me.Coin < _s.PlotPrice + _s.MerchantStartCapital) return false;
+        me.Coin -= _s.PlotPrice; // the builders and the timber are paid at the home market
+        _markets[home].Coin += _s.PlotPrice;
+        me.Storeys++;
+        me.LastLoadFull = false;
+        StoreysBuilt++;
+        return true;
+    }
+
+    /// <summary>The merchant buys the next free plot around its home market (see <see cref="TryGrowStore"/>).</summary>
+    public bool TryBuyPlot(int k)
+    {
+        ref var me = ref _merchants[k];
+        int home = me.HomeMarket;
+        if (!me.Active || !_markets[home].Alive || _noFreePlot[home] || me.Coin < _s.PlotPrice + _s.MerchantStartCapital) return false;
+        if (!_plots.TryClaim(_markets[home].X, _markets[home].Z, _s.LandSampleRadius, home, k, CurrentYear, out _))
+        {
+            _noFreePlot[home] = true;
+            return false;
+        }
+        Expand(ref me, home);
+        return true;
     }
 
     private void Expand(ref MerchantRecord me, int at)
@@ -653,7 +688,7 @@ at, (int)me.Specialty, me.HasSecondGood ? (int)me.SecondGood : -1, ref me, elaps
         int wholeYears = (int)me.YearClock;
         if (wholeYears <= 0) return;
         me.YearClock -= wholeYears;
-        double worth = me.Coin + me.CargoCost + (me.Plots * (double)_s.PlotPrice);
+        double worth = me.Coin + me.CargoCost + ((me.Plots + me.Storeys) * (double)_s.PlotPrice);
         me.LossYearsInARow = worth < me.WorthAtYearMark ? me.LossYearsInARow + wholeYears : 0; // a step of many years counts them all
         me.WorthAtYearMark = worth;
         if (me.LossYearsInARow >= _s.CloseAfterLossYears) CloseMerchant(k);
@@ -672,12 +707,18 @@ at, (int)me.Specialty, me.HasSecondGood ? (int)me.SecondGood : -1, ref me, elaps
         me.CargoUnits = 0f;
         me.Active = false;
         _merchantsAtHome[me.HomeMarket]--;
-        if (me.Plots > 0)
-        {
-            _plots.ReleaseAllOf(k);
-            for (int m = 0; m < _marketCount; m++) _noFreePlot[m] = false; // freed land: search again
-        }
+        ReleasePlots(k);
         MerchantsClosed++;
+    }
+
+    /// <summary>Frees the store plots of a merchant (no coin moves: the land is left, not sold).</summary>
+    private void ReleasePlots(int k)
+    {
+        if (_merchants[k].Plots == 0) return;
+        _plots.ReleaseAllOf(k);
+        _merchants[k].Plots = 0;
+        _merchants[k].Storeys = 0; // the storeys stood on the plots
+        for (int m = 0; m < _marketCount; m++) _noFreePlot[m] = false; // freed land: search again
     }
 
     private int NearestLinked(int from)

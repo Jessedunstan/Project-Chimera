@@ -552,6 +552,9 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.PossessionFoodSearchHeightMeters, SliderCategory.Biology, "PossessionFoodSearchHeightMeters", "vertical reach of the food search above and below the creature (m)", 2f, 48f, 16f));
         Register(new SliderDefinition(SliderId.PossessionRouteStuckSeconds, SliderCategory.Biology, "PossessionRouteStuckSeconds", "walking time with no approach to the next food route node before that route edge counts as failed (s)", 0.5f, 30f, 3f));
         Register(new SliderDefinition(SliderId.PossessionRouteMaxFailedPlans, SliderCategory.Biology, "PossessionRouteMaxFailedPlans", "failed food routes before the HUD reports no route (count)", 1f, 20f, 4f));
+        Register(new SliderDefinition(SliderId.PossessionClingAdhesionPascals, SliderCategory.Biology, "PossessionClingAdhesionPascals", "toe pad adhesion per m2 of body footprint (Pa): a possessed body holds a wall or a ceiling when adhesion x footprint >= weight (m g); weight grows with size^3, the footprint with size^2, so a large body falls off", 0f, 20000f, 1800f));
+        Register(new SliderDefinition(SliderId.PossessionClimbSpeedPerGaitSpeed, SliderCategory.Biology, "PossessionClimbSpeedPerGaitSpeed", "speed on a wall or a ceiling / speed on the floor in the same gait (trot or sprint)", 0.05f, 1f, 0.6f));
+        Register(new SliderDefinition(SliderId.PossessionGripReachPerBodyHeight, SliderCategory.Biology, "PossessionGripReachPerBodyHeight", "how far the claws reach to a voxel face to hold it / body height (an edge is gone round, a face out of reach is let go)", 0.02f, 0.5f, 0.15f));
         Register(new SliderDefinition(SliderId.EcologyDenStartRetryTicks, SliderCategory.Ecology, "EcologyDenStartRetryTicks", "ticks", 0.0f, 3600.0f, 300.0f));
         Register(new SliderDefinition(SliderId.EcologyDenSearchCellsPerTick, SliderCategory.Ecology, "EcologyDenSearchCellsPerTick", "cells", 16.0f, 4096.0f, 256.0f));
         Register(new SliderDefinition(SliderId.CrabDeckWidth, SliderCategory.Biology, "CrabDeckWidth", "voxels", 8.0f, 32.0f, 16.0f));
@@ -593,6 +596,7 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.TreeFluidDisplaceSearchCells, SliderCategory.Material, "TreeFluidDisplaceSearchCells", "cells searched for room for displaced fluid", 4.0f, 512.0f, 64.0f));
         Register(new SliderDefinition(SliderId.TreeSectionMaxCells, SliderCategory.Material, "TreeSectionMaxCells", "1 m cells in one trunk section (buffer capacity)", 1.0f, 1024.0f, 256.0f));
         Register(new SliderDefinition(SliderId.TreeSplashFullEnergyJoules, SliderCategory.Material, "TreeSplashFullEnergyJoules", "J of impact energy for the full splash particle count", 1000.0f, 10000000.0f, 200000.0f));
+        Register(new SliderDefinition(SliderId.AfterlifeHostKnockoutConsciousness, SliderCategory.Biology, "AfterlifeHostKnockoutConsciousness", "consciousness of a host body below which the host is knocked out and the spirit is thrown out (0..1)", 0.0f, 1.0f, 0.25f));
         Register(new SliderDefinition(SliderId.AfterlifeEnabled, SliderCategory.Biology, "AfterlifeEnabled", "0 off (a dead Hero respawns at the shelter), 1 on (mortal wound, encounter, fate)", 0.0f, 1.0f, 1.0f));
         Register(new SliderDefinition(SliderId.AfterlifeDyingSeconds, SliderCategory.Biology, "AfterlifeDyingSeconds", "s the Hero lies dying before the encounter or the amulet mend", 1.0f, 120.0f, 8.0f));
         Register(new SliderDefinition(SliderId.AfterlifeChoiceSeconds, SliderCategory.Biology, "AfterlifeChoiceSeconds", "s the deity waits for a choice (then the Hero dies for good)", 5.0f, 1800.0f, 120.0f));
@@ -639,5 +643,12 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.VoxelLookBarkGrainStrength, SliderCategory.Material, "VoxelLookBarkGrainStrength", "strength of the bark furrows and wood grain", 0.0f, 1.0f, 0.75f));
         Register(new SliderDefinition(SliderId.VoxelLookMicroCellsPerMetre, SliderCategory.Material, "VoxelLookMicroCellsPerMetre", "micro-voxel cells of face detail for each metre", 2.0f, 16.0f, 8.0f));
         Register(new SliderDefinition(SliderId.VoxelLookDetailRange, SliderCategory.Material, "VoxelLookDetailRange", "m (the fine face detail has faded at this distance)", 8.0f, 200.0f, 60.0f));
+        Register(new SliderDefinition(SliderId.MerchantPlotSize, SliderCategory.Social, "MerchantPlotSize", "m (side of one store plot)", 7.0f, 31.0f, 9.0f));
+        Register(new SliderDefinition(SliderId.MerchantPlotMaxRise, SliderCategory.Social, "MerchantPlotMaxRise", "m (largest height difference of the plot corners; the store foundation levels it)", 0.0f, 8.0f, 2.0f));
+        Register(new SliderDefinition(SliderId.MerchantStoreStoreyHeight, SliderCategory.Social, "MerchantStoreStoreyHeight", "m (clear height of one storey: a 2 m door and the sign above it)", 3.0f, 6.0f, 3.0f));
+        Register(new SliderDefinition(SliderId.MerchantStoreMaxFloors, SliderCategory.Social, "MerchantStoreMaxFloors", "storeys (one for each plot and each storey the merchant bought, up to this)", 1.0f, 6.0f, 3.0f));
+        Register(new SliderDefinition(SliderId.MerchantStoreRichCoinPlots, SliderCategory.Social, "MerchantStoreRichCoinPlots", "plot prices of coin (a merchant this rich builds in stone, one metre taller)", 1.0f, 10000.0f, 20.0f));
+        Register(new SliderDefinition(SliderId.MerchantStoreBuildVoxelsPerSecond, SliderCategory.Social, "MerchantStoreBuildVoxelsPerSecond", "voxels per second (a store that grows near the Hero)", 1.0f, 600.0f, 60.0f));
+        Register(new SliderDefinition(SliderId.MerchantStoreTreeClearance, SliderCategory.Social, "MerchantStoreTreeClearance", "m (no tree grows this near a store plot)", 0.0f, 32.0f, 8.0f));
     }
 }

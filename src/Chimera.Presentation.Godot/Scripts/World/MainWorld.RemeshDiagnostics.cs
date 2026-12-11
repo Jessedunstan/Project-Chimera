@@ -29,6 +29,7 @@ public partial class MainWorld
         Construction,
         Castle,
         Fovea,
+        MerchantStores,
         Count // buffer capacity of the counters
     }
 
