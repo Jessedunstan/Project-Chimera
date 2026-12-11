@@ -39,8 +39,11 @@ public class VoxelSurfaceLookTests
     [InlineData(MaterialId.GemOpal, VoxelSurfaceKind.OreGem)]
     [InlineData(MaterialId.OreMalachite, VoxelSurfaceKind.OreGem)]
     [InlineData(MaterialId.WoodPine, VoxelSurfaceKind.Bark)]
-    [InlineData(MaterialId.FloraSporeCap, VoxelSurfaceKind.Foliage)]
-    [InlineData(MaterialId.FloraPlumpHelmet, VoxelSurfaceKind.Foliage)]
+    [InlineData(MaterialId.FloraLeaves, VoxelSurfaceKind.Foliage)]
+    [InlineData(MaterialId.FloraNeedleLeaves, VoxelSurfaceKind.Foliage)]
+    [InlineData(MaterialId.FloraSporeCap, VoxelSurfaceKind.Plain)]           // cave flora keeps its own colour
+    [InlineData(MaterialId.FloraPlumpHelmet, VoxelSurfaceKind.Plain)]
+    [InlineData(MaterialId.FloraBioluminescentFungus, VoxelSurfaceKind.Plain)]
     [InlineData(MaterialId.FloraVine, VoxelSurfaceKind.Foliage)]
     public void NaturalKindComesFromTheMaterialNotFromItsColour(MaterialId mat, VoxelSurfaceKind kind)
     {

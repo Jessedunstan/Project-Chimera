@@ -510,6 +510,7 @@ public sealed class VoxelWorld : IVoxelVolume
     private static bool IsArchitecturalPlacementMaterial(MaterialId material)
     {
         return material != MaterialId.FloraLeaves &&
+               material != MaterialId.FloraNeedleLeaves &&
                material != MaterialId.FloraVine &&
                material != MaterialId.FloraPlumpHelmet &&
                material != MaterialId.FloraCaveWheat &&

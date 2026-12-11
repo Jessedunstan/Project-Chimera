@@ -165,6 +165,11 @@ public partial class MainWorld
             ProcessTreeFallProofCapture();
         }
 
+        if (_autoCaptureTreeLeavesProof)
+        {
+            ProcessTreeLeavesProofCapture();
+        }
+
         if (_autoCaptureVisualAuditProof)
         {
             ProcessVisualAuditProofCapture();

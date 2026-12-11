@@ -32,7 +32,7 @@ public static class ElvenArborealComfort
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool IsLivingMaterial(MaterialId material) =>
         MaterialRegistry.IsWood(material) ||
-        material == MaterialId.FloraLeaves ||
+        MaterialRegistry.IsLeaf(material) ||
         material == MaterialId.FloraVine;
 
     /// <summary>
@@ -70,7 +70,7 @@ public static class ElvenArborealComfort
                     if (IsLivingMaterial(voxel.Material))
                     {
                         livingCount++;
-                        if (voxel.Material == MaterialId.FloraLeaves)
+                        if (MaterialRegistry.IsLeaf(voxel.Material))
                         {
                             leafCount++;
                         }
@@ -97,7 +97,7 @@ public static class ElvenArborealComfort
                 continue;
             }
 
-            if (voxel.Material == MaterialId.FloraLeaves)
+            if (MaterialRegistry.IsLeaf(voxel.Material))
             {
                 leafCells++;
                 continue;

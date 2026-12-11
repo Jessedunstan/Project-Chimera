@@ -1876,7 +1876,7 @@ public sealed class DetonateStructuralJointEngine : ISimulationTickable
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool IsTreeOrCanopyMaterial(MaterialId id) =>
         MaterialRegistry.IsWood(id) ||
-        id is MaterialId.FloraLeaves or MaterialId.FloraSporeCap or MaterialId.FloraPlumpHelmet or MaterialId.FloraVine;
+        id is MaterialId.FloraLeaves or MaterialId.FloraNeedleLeaves or MaterialId.FloraSporeCap or MaterialId.FloraPlumpHelmet or MaterialId.FloraVine;
 
     private static void MeasureTreeSailAreaAndLever(
         IVoxelVolume world, int wx, int wy, int wz, int exposedFaces,

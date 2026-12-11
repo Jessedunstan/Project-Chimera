@@ -48,6 +48,9 @@ public static class MaterialRegistry
     public static bool IsWood(MaterialId id) =>
         id is MaterialId.WoodOak or MaterialId.WoodPine or MaterialId.WoodRedwood or MaterialId.WoodTowerCap;
 
+    /// <summary>Tree leaves: broad leaves or needle leaves (not vines and not cave fungus).</summary>
+    public static bool IsLeaf(MaterialId id) => id is MaterialId.FloraLeaves or MaterialId.FloraNeedleLeaves;
+
     public static bool TryGetProperties(MaterialId id, out RawMaterialProperties properties)
     {
         ushort idx = (ushort)id;
@@ -808,6 +811,17 @@ public static class MaterialRegistry
             tensileYield: 150f, tensileFracture: 300f, tensileStrainAtYield: 6000f,
             shearYield: 100f, shearFracture: 200f, shearStrainAtYield: 6000f,
             maxEdge: 0f), "Canopy Leaves");
+
+        // Needle crowns hold more foliage mass per crown volume than broad crowns (2.5x the Canopy Leaves density); the
+        // same density as the spore cap that spruce crowns used before, so spruce felling keeps its mass and fall.
+        Register(new RawMaterialProperties(
+            MaterialId.FloraNeedleLeaves, MaterialCategory.Organic,
+            solidDensity: 300f, specificHeat: 3200f, meltingPointK: 350f, boilingPointK: 400f,
+            impactYield: 200f, impactFracture: 400f, impactStrainAtYield: 5000f,
+            compressiveYield: 200f, compressiveFracture: 400f, compressiveStrainAtYield: 5000f,
+            tensileYield: 150f, tensileFracture: 300f, tensileStrainAtYield: 6000f,
+            shearYield: 100f, shearFracture: 200f, shearStrainAtYield: 6000f,
+            maxEdge: 0f), "Needle Leaves");
 
         Register(new RawMaterialProperties(
             MaterialId.FloraVine, MaterialCategory.Organic,

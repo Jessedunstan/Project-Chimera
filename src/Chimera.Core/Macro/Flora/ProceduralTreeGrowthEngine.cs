@@ -441,6 +441,7 @@ public static class ProceduralTreeGrowthEngine
     // Oak: Branching trunk, rounded canopy
     private static int GenerateOak(VoxelWorld world, int ox, int oy, int oz, TreeGrowthStage stage, int hash)
     {
+        MaterialId leaf = GetLeafMaterial(UniversalTreeSpeciesId.Oak);
         int height = stage == TreeGrowthStage.Ancient ? 7 : (stage == TreeGrowthStage.Mature ? 5 : 2);
         height += (hash & 1);
         int placed = 0;
@@ -464,7 +465,7 @@ public static class ProceduralTreeGrowthEngine
                     if (Math.Abs(dx) == r && Math.Abs(dz) == r && (hash & 2) == 0) continue; // Rounded corners
                     if (world.GetVoxel(ox + dx, y, oz + dz).IsAir)
                     {
-                        world.SetVoxel(ox + dx, y, oz + dz, Voxel.CreateSolid(MaterialId.FloraPlumpHelmet));
+                        world.SetVoxel(ox + dx, y, oz + dz, Voxel.CreateSolid(leaf));
                         placed++;
                     }
                 }
@@ -477,6 +478,7 @@ public static class ProceduralTreeGrowthEngine
     // Birch: Slender white bark trunk, bright canopy
     private static int GenerateBirch(VoxelWorld world, int ox, int oy, int oz, TreeGrowthStage stage, int hash)
     {
+        MaterialId leaf = GetLeafMaterial(UniversalTreeSpeciesId.Birch);
         int height = stage == TreeGrowthStage.Ancient ? 8 : (stage == TreeGrowthStage.Mature ? 6 : 3);
         int placed = 0;
 
@@ -495,7 +497,7 @@ public static class ProceduralTreeGrowthEngine
                 {
                     if (world.GetVoxel(ox + dx, y, oz + dz).IsAir)
                     {
-                        world.SetVoxel(ox + dx, y, oz + dz, Voxel.CreateSolid(MaterialId.FloraSporeCap));
+                        world.SetVoxel(ox + dx, y, oz + dz, Voxel.CreateSolid(leaf));
                         placed++;
                     }
                 }
@@ -508,6 +510,7 @@ public static class ProceduralTreeGrowthEngine
     // Spruce: Towering straight conifer with horizontal stepped needle tiers
     private static int GenerateSpruce(VoxelWorld world, int ox, int oy, int oz, TreeGrowthStage stage, int hash)
     {
+        MaterialId leaf = GetLeafMaterial(UniversalTreeSpeciesId.Spruce);
         int height = stage == TreeGrowthStage.Ancient ? 11 : (stage == TreeGrowthStage.Mature ? 8 : 4);
         int placed = 0;
 
@@ -526,7 +529,7 @@ public static class ProceduralTreeGrowthEngine
                     {
                         if (Math.Abs(dx) + Math.Abs(dz) <= r && (dx != 0 || dz != 0))
                         {
-                            world.SetVoxel(ox + dx, oy + y, oz + dz, Voxel.CreateSolid(MaterialId.FloraSporeCap));
+                            world.SetVoxel(ox + dx, oy + y, oz + dz, Voxel.CreateSolid(leaf));
                             placed++;
                         }
                     }
@@ -535,7 +538,7 @@ public static class ProceduralTreeGrowthEngine
         }
 
         // Top spire needle
-        world.SetVoxel(ox, oy + height, oz, Voxel.CreateSolid(MaterialId.FloraSporeCap));
+        world.SetVoxel(ox, oy + height, oz, Voxel.CreateSolid(leaf));
         placed++;
 
         return placed;
@@ -544,6 +547,7 @@ public static class ProceduralTreeGrowthEngine
     // Dark Oak: Massive 2x2 thick trunk with wide sprawling roof canopy
     private static int GenerateDarkOak(VoxelWorld world, int ox, int oy, int oz, TreeGrowthStage stage, int hash)
     {
+        MaterialId leaf = GetLeafMaterial(UniversalTreeSpeciesId.DarkOak);
         int height = stage == TreeGrowthStage.Ancient ? 8 : (stage == TreeGrowthStage.Mature ? 6 : 2);
         int placed = 0;
 
@@ -565,7 +569,7 @@ public static class ProceduralTreeGrowthEngine
             {
                 if (dx * dx + dz * dz <= 18)
                 {
-                    world.SetVoxel(ox + dx, topY, oz + dz, Voxel.CreateSolid(MaterialId.FloraPlumpHelmet));
+                    world.SetVoxel(ox + dx, topY, oz + dz, Voxel.CreateSolid(leaf));
                     placed++;
                 }
             }
@@ -577,6 +581,7 @@ public static class ProceduralTreeGrowthEngine
     // Acacia: Diagonal crooked trunk with flat savanna plates
     private static int GenerateAcacia(VoxelWorld world, int ox, int oy, int oz, TreeGrowthStage stage, int hash)
     {
+        MaterialId leaf = GetLeafMaterial(UniversalTreeSpeciesId.Acacia);
         int height = stage == TreeGrowthStage.Ancient ? 7 : (stage == TreeGrowthStage.Mature ? 5 : 2);
         int placed = 0;
         int cx = ox, cz = oz;
@@ -601,7 +606,7 @@ public static class ProceduralTreeGrowthEngine
             {
                 if (Math.Abs(dx) + Math.Abs(dz) <= 3)
                 {
-                    world.SetVoxel(cx + dx, topY, cz + dz, Voxel.CreateSolid(MaterialId.FloraSporeCap));
+                    world.SetVoxel(cx + dx, topY, cz + dz, Voxel.CreateSolid(leaf));
                     placed++;
                 }
             }
@@ -613,6 +618,7 @@ public static class ProceduralTreeGrowthEngine
     // Jungle: Towering monumental trunk with vines
     private static int GenerateJungle(VoxelWorld world, int ox, int oy, int oz, TreeGrowthStage stage, int hash)
     {
+        MaterialId leaf = GetLeafMaterial(UniversalTreeSpeciesId.Jungle);
         int height = stage == TreeGrowthStage.Ancient ? 14 : (stage == TreeGrowthStage.Mature ? 10 : 4);
         int placed = 0;
 
@@ -623,8 +629,8 @@ public static class ProceduralTreeGrowthEngine
             // Hanging vines on flanks
             if (y >= 2 && y <= height - 2 && (y + hash) % 3 == 0)
             {
-                world.SetVoxel(ox + 1, oy + y, oz, Voxel.CreateSolid(MaterialId.FloraPlumpHelmet));
-                world.SetVoxel(ox, oy + y, oz - 1, Voxel.CreateSolid(MaterialId.FloraPlumpHelmet));
+                world.SetVoxel(ox + 1, oy + y, oz, Voxel.CreateSolid(leaf));
+                world.SetVoxel(ox, oy + y, oz - 1, Voxel.CreateSolid(leaf));
                 placed += 2;
             }
         }
@@ -637,7 +643,7 @@ public static class ProceduralTreeGrowthEngine
             {
                 if (dx * dx + dz * dz <= 5)
                 {
-                    world.SetVoxel(ox + dx, topY, oz + dz, Voxel.CreateSolid(MaterialId.FloraPlumpHelmet));
+                    world.SetVoxel(ox + dx, topY, oz + dz, Voxel.CreateSolid(leaf));
                     placed++;
                 }
             }
@@ -649,6 +655,7 @@ public static class ProceduralTreeGrowthEngine
     // Mangrove: Elevated stilt roots spanning mud/water with hanging foliage
     private static int GenerateMangrove(VoxelWorld world, int ox, int oy, int oz, TreeGrowthStage stage, int hash)
     {
+        MaterialId leaf = GetLeafMaterial(UniversalTreeSpeciesId.Mangrove);
         int height = stage == TreeGrowthStage.Ancient ? 8 : (stage == TreeGrowthStage.Mature ? 5 : 2);
         int placed = 0;
 
@@ -678,7 +685,7 @@ public static class ProceduralTreeGrowthEngine
             {
                 if (dx * dx + dz * dz <= 5)
                 {
-                    world.SetVoxel(ox + dx, topY, oz + dz, Voxel.CreateSolid(MaterialId.FloraSporeCap));
+                    world.SetVoxel(ox + dx, topY, oz + dz, Voxel.CreateSolid(leaf));
                     placed++;
                 }
             }
@@ -726,6 +733,7 @@ public static class ProceduralTreeGrowthEngine
     // Gauranlen Tree: Symbiotic dryad tree with warm amber-orange foliage
     private static int GenerateGauranlenTree(VoxelWorld world, int ox, int oy, int oz, TreeGrowthStage stage, int hash)
     {
+        MaterialId leaf = GetLeafMaterial(UniversalTreeSpeciesId.GauranlenTree);
         int height = stage == TreeGrowthStage.Ancient ? 7 : (stage == TreeGrowthStage.Mature ? 5 : 2);
         int placed = 0;
 
@@ -743,13 +751,13 @@ public static class ProceduralTreeGrowthEngine
             {
                 if (dx * dx + dz * dz <= 5)
                 {
-                    world.SetVoxel(ox + dx, topY, oz + dz, Voxel.CreateSolid(MaterialId.FloraPlumpHelmet));
+                    world.SetVoxel(ox + dx, topY, oz + dz, Voxel.CreateSolid(leaf));
                     placed++;
                 }
             }
         }
         // Immature Dryad Pod attached beneath
-        world.SetVoxel(ox + 1, topY - 1, oz, Voxel.CreateSolid(MaterialId.FloraSporeCap));
+        world.SetVoxel(ox + 1, topY - 1, oz, Voxel.CreateSolid(leaf));
         placed++;
 
         return placed;
@@ -758,13 +766,14 @@ public static class ProceduralTreeGrowthEngine
     // Saguaro Cactus: Succulent desert column with perpendicular arms
     private static int GenerateSaguaroCactus(VoxelWorld world, int ox, int oy, int oz, TreeGrowthStage stage, int hash)
     {
+        MaterialId leaf = GetLeafMaterial(UniversalTreeSpeciesId.SaguaroCactus);
         int height = stage == TreeGrowthStage.Ancient ? 7 : (stage == TreeGrowthStage.Mature ? 5 : 2);
         int placed = 0;
 
         // Main ribbed column
         for (int y = 0; y < height; y++)
         {
-            world.SetVoxel(ox, oy + y, oz, Voxel.CreateSolid(MaterialId.FloraPlumpHelmet));
+            world.SetVoxel(ox, oy + y, oz, Voxel.CreateSolid(leaf));
             placed++;
         }
 
@@ -772,11 +781,11 @@ public static class ProceduralTreeGrowthEngine
         if (stage >= TreeGrowthStage.Mature)
         {
             // Left arm
-            world.SetVoxel(ox - 1, oy + 2, oz, Voxel.CreateSolid(MaterialId.FloraPlumpHelmet));
-            world.SetVoxel(ox - 1, oy + 3, oz, Voxel.CreateSolid(MaterialId.FloraPlumpHelmet));
+            world.SetVoxel(ox - 1, oy + 2, oz, Voxel.CreateSolid(leaf));
+            world.SetVoxel(ox - 1, oy + 3, oz, Voxel.CreateSolid(leaf));
             // Right arm
-            world.SetVoxel(ox + 1, oy + 3, oz, Voxel.CreateSolid(MaterialId.FloraPlumpHelmet));
-            world.SetVoxel(ox + 1, oy + 4, oz, Voxel.CreateSolid(MaterialId.FloraPlumpHelmet));
+            world.SetVoxel(ox + 1, oy + 3, oz, Voxel.CreateSolid(leaf));
+            world.SetVoxel(ox + 1, oy + 4, oz, Voxel.CreateSolid(leaf));
             placed += 4;
         }
 
@@ -786,6 +795,7 @@ public static class ProceduralTreeGrowthEngine
     // Willow Tree: Weeping bowed crown with tendrils drooping toward floor
     private static int GenerateWillowTree(VoxelWorld world, int ox, int oy, int oz, TreeGrowthStage stage, int hash)
     {
+        MaterialId leaf = GetLeafMaterial(UniversalTreeSpeciesId.WillowTree);
         int height = stage == TreeGrowthStage.Ancient ? 8 : (stage == TreeGrowthStage.Mature ? 6 : 3);
         int placed = 0;
 
@@ -802,10 +812,10 @@ public static class ProceduralTreeGrowthEngine
             {
                 if (Math.Abs(dx) == 2 || Math.Abs(dz) == 2)
                 {
-                    world.SetVoxel(ox + dx, topY, oz + dz, Voxel.CreateSolid(MaterialId.FloraSporeCap));
+                    world.SetVoxel(ox + dx, topY, oz + dz, Voxel.CreateSolid(leaf));
                     // Weeping hanging tendrils down 2 blocks
-                    world.SetVoxel(ox + dx, topY - 1, oz + dz, Voxel.CreateSolid(MaterialId.FloraSporeCap));
-                    world.SetVoxel(ox + dx, topY - 2, oz + dz, Voxel.CreateSolid(MaterialId.FloraSporeCap));
+                    world.SetVoxel(ox + dx, topY - 1, oz + dz, Voxel.CreateSolid(leaf));
+                    world.SetVoxel(ox + dx, topY - 2, oz + dz, Voxel.CreateSolid(leaf));
                     placed += 3;
                 }
             }
@@ -817,6 +827,7 @@ public static class ProceduralTreeGrowthEngine
     // Cavern Bamboo: Segmented vertical green stalks in tight culm clusters
     private static int GenerateCavernBamboo(VoxelWorld world, int ox, int oy, int oz, TreeGrowthStage stage, int hash)
     {
+        MaterialId leaf = GetLeafMaterial(UniversalTreeSpeciesId.CavernBamboo);
         int height = stage == TreeGrowthStage.Ancient ? 9 : (stage == TreeGrowthStage.Mature ? 6 : 3);
         int placed = 0;
 
@@ -829,7 +840,7 @@ public static class ProceduralTreeGrowthEngine
             int stalkH = height - (s == 0 ? 0 : 1);
             for (int y = 0; y < stalkH; y++)
             {
-                world.SetVoxel(ox + offsetsX[s], oy + y, oz + offsetsZ[s], Voxel.CreateSolid(MaterialId.FloraPlumpHelmet));
+                world.SetVoxel(ox + offsetsX[s], oy + y, oz + offsetsZ[s], Voxel.CreateSolid(leaf));
                 placed++;
             }
         }
@@ -840,6 +851,7 @@ public static class ProceduralTreeGrowthEngine
     // Teak Tree: Heavy dense hardwood with broad tiered timber foliage
     private static int GenerateTeakTree(VoxelWorld world, int ox, int oy, int oz, TreeGrowthStage stage, int hash)
     {
+        MaterialId leaf = GetLeafMaterial(UniversalTreeSpeciesId.TeakTree);
         int height = stage == TreeGrowthStage.Ancient ? 8 : (stage == TreeGrowthStage.Mature ? 6 : 2);
         int placed = 0;
 
@@ -854,7 +866,7 @@ public static class ProceduralTreeGrowthEngine
         {
             for (int dz = -2; dz <= 2; dz++)
             {
-                world.SetVoxel(ox + dx, topY, oz + dz, Voxel.CreateSolid(MaterialId.FloraPlumpHelmet));
+                world.SetVoxel(ox + dx, topY, oz + dz, Voxel.CreateSolid(leaf));
                 placed++;
             }
         }
@@ -980,6 +992,23 @@ public static class ProceduralTreeGrowthEngine
         placed++;
 
         return placed;
+    }
+
+    /// <summary>
+    /// The leaf material of a surface species: needle leaves (cool blue-green) for the spruce, birch, acacia, mangrove and
+    /// willow crowns; broad leaves for the others (also the green cactus and bamboo bodies). <see cref="MaterialId.None"/>
+    /// for a cave or exotic species: its cap or crown is its own fungus material.
+    /// </summary>
+    public static MaterialId GetLeafMaterial(UniversalTreeSpeciesId species)
+    {
+        return species switch
+        {
+            UniversalTreeSpeciesId.Spruce or UniversalTreeSpeciesId.Birch or UniversalTreeSpeciesId.Acacia
+                or UniversalTreeSpeciesId.Mangrove or UniversalTreeSpeciesId.WillowTree => MaterialId.FloraNeedleLeaves,
+            UniversalTreeSpeciesId.Oak or UniversalTreeSpeciesId.DarkOak or UniversalTreeSpeciesId.Jungle or UniversalTreeSpeciesId.TeakTree
+                or UniversalTreeSpeciesId.GauranlenTree or UniversalTreeSpeciesId.SaguaroCactus or UniversalTreeSpeciesId.CavernBamboo => MaterialId.FloraLeaves,
+            _ => MaterialId.None
+        };
     }
 
     private static MaterialId GetSaplingMaterial(UniversalTreeSpeciesId species)

@@ -73,7 +73,7 @@ public static class TreeChopEngine
     /// <summary>A canopy voxel that grew in the world (leaves, vines, fungus caps).</summary>
     public static bool IsNaturalCanopy(in Voxel v) =>
         v.IsSolid && !v.IsArchitectural && !v.IsPlayerBuilt &&
-        v.Material is MaterialId.FloraLeaves or MaterialId.FloraVine or MaterialId.FloraPlumpHelmet or MaterialId.FloraSporeCap or MaterialId.FloraBioluminescentFungus;
+        v.Material is MaterialId.FloraLeaves or MaterialId.FloraNeedleLeaves or MaterialId.FloraVine or MaterialId.FloraPlumpHelmet or MaterialId.FloraSporeCap or MaterialId.FloraBioluminescentFungus;
 
     public static bool IsNaturalTree(in Voxel v) => IsNaturalWood(in v) || IsNaturalCanopy(in v);
 
