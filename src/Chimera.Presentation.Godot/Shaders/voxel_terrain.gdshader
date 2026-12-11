@@ -393,7 +393,13 @@ void fragment() {
             float thread = over > 0.5 ? smoothstep(0.0, 0.25, min(tf.y, 1.0 - tf.y)) : smoothstep(0.0, 0.25, min(tf.x, 1.0 - tf.x));
             vec3 weave = mix(ramp_mid, ramp_light, over * 0.35 + (micro_h - 0.5) * 0.25);
             weave *= mix(0.72, 1.0, thread);
-            c = mix(mix(ramp_mid, ramp_light, 0.12), weave, detail) * (1.0 + (voxel_h - 0.5) * var * 0.5);
+            c = mix(mix(ramp_mid, ramp_light, 0.12), weave, detail);
+            // Large forms that stay visible far away: soft folds that sag between the stitched panel seams (2 m panels),
+            // instead of a tone for each 1 m block (that would show the block grid on a sheet of cloth).
+            float fold = sin(face_p.x * 3.14159 + smooth_noise2D(face_p * 0.35) * 2.0);
+            c *= 0.90 + 0.12 * fold;
+            float seam = abs(fract(face_p.x * 0.5) - 0.5) * 2.0;
+            c = mix(c, ramp_dark, (1.0 - smoothstep(0.0, 0.04, 1.0 - seam)) * 0.6);
             if (look_an.z < 0.5) c = mix(c, ramp_dark, 0.55); // hem: the cloth is one block thick, its thin side reads as rope
             mat_roughness = 0.88;
         } else {
@@ -402,6 +408,17 @@ void fragment() {
             vec3 grain_c = g < 0.33 ? mix(ramp_dark, ramp_mid, 0.55) : (g < 0.80 ? ramp_mid : mix(ramp_mid, ramp_light, 0.7));
             c = mix(ramp_mid, grain_c, detail) * (1.0 + (voxel_h - 0.5) * var);
             c *= mix(1.0, edge_shade, 0.5);
+            if (up < -0.5) {
+                // Underside (overhangs, the keel of a sky island): damp dark stone with hanging drip tips.
+                float tip = look_hash(vec3(floor(face_p * cells * 0.5), plane * 3.0 + 91.0));
+                c = mix(c, ramp_dark, 0.40 + voxel_h * 0.20);
+                c *= mix(1.0, tip > 0.74 ? 0.42 : (tip > 0.55 ? 0.78 : 1.0), detail);
+            } else if (up < 0.5) {
+                // Side: dark seep streaks run down from cracks, in micro-voxel columns.
+                float col = look_hash(vec3(floor(face_p.x * cells), plane, face_id + 41.0));
+                float run = smooth_noise2D(vec2(floor(face_p.x * cells) * 0.71, face_p.y * 0.9 + col * 7.0));
+                c *= mix(1.0, 1.0 - 0.30 * step(0.62, col) * smoothstep(0.35, 0.65, run), detail);
+            }
             // Frost snow on natural stone tops (the same Core frost rule as the terrain).
             float snow_t = clamp((frost - u_frost_freeze_index) / max(1.0 - u_frost_freeze_index, 0.001), 0.0, 1.0);
             float snow_b = smoothstep(0.25, 0.55, snow_t * smoothstep(u_snow_shed_cos, u_snow_hold_cos, world_n.y));
