@@ -115,8 +115,9 @@ The result: two agents that work on two features edit different files. They shar
 | `MainWorld.MerchantStores.cs` | Merchant stores as real voxels: start-up plans the stores of the present-day plots and attaches them to chunk generation, the worker follows the economy each second and builds new or grown stores over ticks, no trees on store land, `/market stores`, `/market store <n>`, `/market expand <n>` |
 | `MainWorld.MerchantStoresProof.cs` | Proof capture `--capture-voxel-stores-proof`: a store from the economy state, its voxels against the plan, door and headroom, a purchase at the counter inside, an expansion that grows the store |
 | `MainWorld.CrabProof.cs` | Proof capture `--capture-crab-proof`: the crab walks on real terrain, the Hero rides the deck, a block is built on the deck |
-| `MainWorld.Possession.cs` | Creature possession: `/possess`, `/adapt`, `/offspring`; worker step of the controlled creature instead of its AI, key routing (the Hero stands idle), third-person follow camera and HUD strip |
+| `MainWorld.Possession.cs` | Creature possession: `/possess`, `/adapt`, `/offspring`, `/cling on\|off\|status` (wall and ceiling walking); worker step of the controlled creature instead of its AI, key routing (the Hero stands idle), third-person follow camera and HUD strip |
 | `MainWorld.PossessionProof.cs` | Proof capture `--capture-possession-proof` (possess, measured run, eat, adapt, offspring, release) and the self-test checks `possession_roundtrip*` |
+| `MainWorld.WallWalkingProof.cs` | Proof capture `--capture-wall-walking-proof` (a wall with a roof found near the White Lizard, walk there, floor to wall, wall to ceiling, hang, Space lets go, land, step cost) |
 | `MainWorld.SkyIsland.cs` | Sailing sky island: worker step of the free Malachor V island, published pose, replica grid, Hero riding and helm, `/island` commands |
 | `MainWorld.SkyIslandProof.cs` | Proof capture `--capture-sailing-island-proof`: board, sail, turn, build under way, jump off and land |
 | `MainWorld.TreeFelling.cs` | Tree felling: worker chop queue and fall step (`TreeFellingEngine`), crab push, Hero hit, falling-body presenter, splash on landing |
@@ -126,6 +127,8 @@ The result: two agents that work on two features edit different files. They shar
 | `MainWorld.Combat.cs` | Anatomical combat damage on the Hero, bleeding, and the respawn |
 | `MainWorld.Afterlife.cs` | The fate of the Hero: dying, the Earth Forge encounter, the Ember-Heart Amulet, the spirit and a companion host, the healing touch, amulet theft, `/fate` |
 | `MainWorld.AfterlifeProof.cs` | Proof capture `--capture-afterlife-proof`: mortal wounds, both fate paths, pause, healing touch, true death, backup offer |
+| `MainWorld.AfterlifeHost.cs` | The host body of the spirit path: strikes reach the Hero, the host or nobody; companion wounds bleed and heal; host health copies; `/fate host` |
+| `MainWorld.AfterlifeHostProof.cs` | Proof capture `--capture-afterlife-host-proof`: a free spirit has no tools, a host digs, a strike hurts the host, the wound stays, a downed host throws the spirit out |
 | `MainWorld.AutoSave.cs` | Auto-save only: interval and event saves, the backup ring, the offer after quick deaths or a sealed-in Hero |
 | `MainWorld.Companions.cs` | The 7 pledged companions: roster, oath, habitation, `/companions` and `/pledge` |
 | `MainWorld.Creatures.cs` | Sky creatures, lizards and the evolution test creatures |

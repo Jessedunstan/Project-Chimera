@@ -40,6 +40,7 @@ public partial class MainWorld
 
         if (_autoCaptureCompanionsProof) ProcessMainWorldCompanionsProofCapture();
         if (_autoCaptureAfterlifeProof) ProcessAfterlifeProofCapture();
+        if (_autoCaptureAfterlifeHostProof) ProcessAfterlifeHostProofCapture();
         if (_autoCaptureFaithProof)
         {
             ProcessMainWorldFaithProofCapture();
@@ -148,6 +149,11 @@ public partial class MainWorld
         if (_autoCaptureCreaturePossessionProof)
         {
             ProcessMainWorldPossessionProofCapture();
+        }
+
+        if (_autoCaptureWallWalkingProof)
+        {
+            ProcessMainWorldWallWalkingProofCapture();
         }
 
         if (_autoCaptureSkyIslandProof)

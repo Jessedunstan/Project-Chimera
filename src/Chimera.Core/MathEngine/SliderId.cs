@@ -550,6 +550,9 @@ public enum SliderId : ushort
     PossessionFoodSearchHeightMeters = 1053,
     PossessionRouteStuckSeconds = 1054,
     PossessionRouteMaxFailedPlans = 1055,
+    PossessionClingAdhesionPascals = 1056,
+    PossessionClimbSpeedPerGaitSpeed = 1057,
+    PossessionGripReachPerBodyHeight = 1058,
 
     EcologyDenStartRetryTicks = 806,
     EcologyDenSearchCellsPerTick = 807,
@@ -599,6 +602,9 @@ public enum SliderId : ushort
     TreeFluidDisplaceSearchCells = 1014,
     TreeSectionMaxCells = 1015,
     TreeSplashFullEnergyJoules = 1016,
+
+    // --- Afterlife host body: a spirit in a companion is hurt in the companion's body (1017 - 1029) ---
+    AfterlifeHostKnockoutConsciousness = 1017,
 
     // --- Hero fate: mortal wound, the Earth Forge encounter, amulet and spirit paths, auto-save backups (1090 - 1109) ---
     AfterlifeEnabled = 1090,
