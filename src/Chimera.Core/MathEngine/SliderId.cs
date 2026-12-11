@@ -603,6 +603,9 @@ public enum SliderId : ushort
     TreeSectionMaxCells = 1015,
     TreeSplashFullEnergyJoules = 1016,
 
+    // --- Afterlife host body: a spirit in a companion is hurt in the companion's body (1017 - 1029) ---
+    AfterlifeHostKnockoutConsciousness = 1017,
+
     // --- Hero fate: mortal wound, the Earth Forge encounter, amulet and spirit paths, auto-save backups (1090 - 1109) ---
     AfterlifeEnabled = 1090,
     AfterlifeDyingSeconds = 1091,

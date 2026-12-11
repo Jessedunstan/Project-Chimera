@@ -72,7 +72,7 @@ public partial class MainWorld
         _commandChat?.AddLogMessage($"[color=#ff8a65]👹 /beast strike {count}:[/color] Forgotten Beast #{_forgottenBeasts[0].EntityId} strikes the Hero. Each strike hits one body part.");
     }
 
-    /// <summary>Simulation worker: does the strikes that /beast strike asked for.</summary>
+    /// <summary>Simulation worker: does the strikes that /beast strike asked for, on the body that the player has (the Hero or a host).</summary>
     private void ServiceCommandedBeastStrikes(in DfBeastInstance beast, in System.Numerics.Vector3 heroPosition, ulong microTick)
     {
         int count = System.Threading.Interlocked.Exchange(ref _pendingCommandedBeastStrikes, 0);
@@ -82,10 +82,12 @@ public partial class MainWorld
         long fixedSeed = System.Threading.Interlocked.Exchange(ref _commandedStrikeSeed, NoCommandedSeed);
         int requiredPart = System.Threading.Interlocked.Exchange(ref _commandedStrikeRequiredPart, AnyCommandedStrikePart);
         var contact = new BeastAttackOutcome { Triggered = 1, AttackVector = DfBeastAttackVector.None };
-        for (int i = 0; i < count && !_heroHealth.IsDead; i++)
+        PlayerBodyKind body = PlayerBodyOnWorker();
+        ref PawnHealthSet target = ref PlayerBodyHealthOnWorker(body);
+        for (int i = 0; i < count && body != PlayerBodyKind.None && !target.IsDead; i++)
         {
             ulong seed = fixedSeed >= 0 ? (ulong)fixedSeed + (ulong)i : BeastStrikeSeed(in beast, microTick + (ulong)i);
-            if (requiredPart != AnyCommandedStrikePart && (int)AnatomicalCombatResolver.SelectStrikeZone(seed, in _heroHealth) != requiredPart)
+            if (requiredPart != AnyCommandedStrikePart && (int)AnatomicalCombatResolver.SelectStrikeZone(seed, in target) != requiredPart)
             {
                 GD.Print($"[MainWorld] Commanded strike not done: seed {seed} no longer hits {(PawnBodyPartIndex)requiredPart}.");
                 continue;
@@ -378,12 +380,13 @@ public partial class MainWorld
         if (!thrall.IsActive || thrall.IsDestroyed) return;
         var striker = AnatomicalCombatResolver.CreateThrallStriker(in thrall, in _combatSettings);
         NoteHeroStriker($"thrall #{thrall.ThrallId} ({thrall.Kind})", thrall.ThrallId);
-        AnatomicalStrikeReport report = AnatomicalCombatResolver.ResolveStrike(in striker, strikeSeed, in _combatSettings, _heroCombatAnatomy, ref _heroHealth);
+        PlayerBodyKind body = StrikePlayerBody(in striker, strikeSeed, false, out AnatomicalStrikeReport report);
+        if (body == PlayerBodyKind.None) return; // a free spirit has no body to strike
         string depth = WoundDepthNames[System.Math.Clamp(report.DeepestLayer + 1, 0, WoundDepthNames.Length - 1)];
         string bone = report.Severed ? ", SEVERED" : (report.BoneFractured ? ", bone broken" : string.Empty);
-        _lastMiningFeedback = $"NECROMANTIC THRALL #{thrall.ThrallId} ({thrall.Kind}) -> {report.Part}: {depth}{bone}{(report.OrganHit != PawnBodyPartIndex.Count ? $", {report.OrganHit} hit" : string.Empty)} | bleeds {report.BleedRateAddedMlPerTick * 60f:F0} ml/s | Hero Health: {_heroHealth.GetOverallHealthFraction():P0}";
+        _lastMiningFeedback = $"NECROMANTIC THRALL #{thrall.ThrallId} ({thrall.Kind}) -> {report.Part}: {depth}{bone}{(report.OrganHit != PawnBodyPartIndex.Count ? $", {report.OrganHit} hit" : string.Empty)} | bleeds {report.BleedRateAddedMlPerTick * 60f:F0} ml/s | {PlayerBodyName(body)} Health: {PlayerBodyHealthOnWorker(body).GetOverallHealthFraction():P0}";
 
-        byte rigLimb = report.Severed ? RigLimbIdFor(report.Part) : (byte)0;
+        byte rigLimb = report.Severed && body == PlayerBodyKind.Hero ? RigLimbIdFor(report.Part) : (byte)0; // the Hero rig: a host keeps its rig (follow-up)
         if (rigLimb != 0) _pendingHeroLimbLoss.Enqueue((rigLimb, Vector3.Zero, Vector3.Zero));
         if (report.Severed || report.PartDestroyed)
         {
@@ -402,14 +405,16 @@ public partial class MainWorld
 
         var striker = AnatomicalCombatResolver.CreateNaturalWeaponStriker(in beast.Descriptor, in _combatSettings);
         bool pinned = forcePinned || IsHeroPinnedAgainstVoxels(in heroPosition, in beast.Position);
-        AnatomicalStrikeReport report = AnatomicalCombatResolver.ResolveStrike(in striker, strikeSeed, in _combatSettings, _heroCombatAnatomy, ref _heroHealth, pinned);
+        PlayerBodyKind body = StrikePlayerBody(in striker, strikeSeed, pinned, out AnatomicalStrikeReport report);
+        if (body == PlayerBodyKind.None) return true; // a free spirit has no body to strike
 
         string depth = WoundDepthNames[System.Math.Clamp(report.DeepestLayer + 1, 0, WoundDepthNames.Length - 1)];
         string bone = report.Severed ? ", SEVERED" : (report.BoneFractured ? ", bone broken" : string.Empty);
         string vector = attack.AttackVector == DfBeastAttackVector.None ? "strike" : attack.AttackVector.ToString();
-        _lastMiningFeedback = $"FORGOTTEN BEAST #{beast.EntityId} {vector}{(pinned ? " (Hero pinned)" : string.Empty)} -> {report.Part}: {depth}{bone} | bleeds {report.BleedRateAddedMlPerTick * 60f:F0} ml/s | Hero Health: {_heroHealth.GetOverallHealthFraction():P0}";
+        string who = PlayerBodyName(body);
+        _lastMiningFeedback = $"FORGOTTEN BEAST #{beast.EntityId} {vector}{(pinned ? $" ({who} pinned)" : string.Empty)} -> {report.Part}: {depth}{bone} | bleeds {report.BleedRateAddedMlPerTick * 60f:F0} ml/s | {who} Health: {PlayerBodyHealthOnWorker(body).GetOverallHealthFraction():P0}";
 
-        byte rigLimb = report.Severed ? RigLimbIdFor(report.Part) : (byte)0;
+        byte rigLimb = report.Severed && body == PlayerBodyKind.Hero ? RigLimbIdFor(report.Part) : (byte)0; // the Hero rig: a host keeps its rig (follow-up)
         if (rigLimb != 0)
         {
             // The limb leaves in the direction of the strike. It turns about the horizontal axis across that direction.
@@ -429,7 +434,7 @@ public partial class MainWorld
         {
             // These two calls go to the main thread by themselves.
             TriggerAlertBanner($"☠ {report.Part} {(report.Severed ? "SEVERED" : "DESTROYED")} by Forgotten Beast #{beast.EntityId}!", WoundBannerSeconds, new Color(0.95f, 0.25f, 0.2f));
-            _commandChat?.AddLogMessage($"[color=#ff5252]☠ Forgotten Beast #{beast.EntityId} ({vector}): your {report.Part} is {(report.Severed ? "severed" : "destroyed")}.[/color]");
+            _commandChat?.AddLogMessage($"[color=#ff5252]☠ Forgotten Beast #{beast.EntityId} ({vector}): {(body == PlayerBodyKind.Host ? $"{who}'s" : "your")} {report.Part} is {(report.Severed ? "severed" : "destroyed")}.[/color]");
         }
         return true;
     }

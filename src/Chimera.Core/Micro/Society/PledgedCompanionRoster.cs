@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using Chimera.Core.Macro.Anatomy;
 using Chimera.Core.Macro.Architecture;
 using Chimera.Core.Macro.Flora;
 using Chimera.Core.Macro.Materials;
@@ -216,6 +217,7 @@ public sealed class PledgedCompanionRoster
         public float BedQuality;   // the need tracker default: the comfort of a real resting place
         public readonly UnifiedHumanoidLocomotionEngine Locomotion = new();
         public PawnHealthSet Health = PawnHealthSet.CreateFresh();
+        public readonly HumanoidCombatAnatomy Anatomy = new(); // the tissue layers and open wounds of the body
         public Vector3 Velocity;
         public float VerticalVelocity;
         public float LegSwing;
@@ -340,6 +342,9 @@ public sealed class PledgedCompanionRoster
     /// <summary>The body health of companion <paramref name="i"/> (a healing touch or an amulet mend changes it).</summary>
     public ref PawnHealthSet GetHealth(int i) => ref _companions[i].Health;
 
+    /// <summary>The tissue model of companion <paramref name="i"/>: the layers that a strike cuts and the open wounds that bleed.</summary>
+    public HumanoidCombatAnatomy GetCombatAnatomy(int i) => _companions[i].Anatomy;
+
     /// <summary>
     /// Holds companion <paramref name="i"/> at a place (a body that the player controls). The mind goes on: needs,
     /// memories and the opinion still step; only the place comes from outside.
@@ -437,7 +442,7 @@ public sealed class PledgedCompanionRoster
     public bool IsBuilderWorking(int builderIndex)
     {
         int i = BuilderToCompanion(builderIndex);
-        return i >= 0 && _companions[i].Oath == CompanionOathState.Pledged && _companions[i].Activity == CompanionActivity.Working;
+        return i >= 0 && _companions[i].Oath == CompanionOathState.Pledged && _companions[i].Activity == CompanionActivity.Working && !_companions[i].Health.IsDead; // the dead do not work
     }
 
     /// <summary>The number of builder slots whose companion works now.</summary>

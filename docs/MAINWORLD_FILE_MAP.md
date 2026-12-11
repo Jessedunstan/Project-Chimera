@@ -125,6 +125,8 @@ The result: two agents that work on two features edit different files. They shar
 | `MainWorld.Combat.cs` | Anatomical combat damage on the Hero, bleeding, and the respawn |
 | `MainWorld.Afterlife.cs` | The fate of the Hero: dying, the Earth Forge encounter, the Ember-Heart Amulet, the spirit and a companion host, the healing touch, amulet theft, `/fate` |
 | `MainWorld.AfterlifeProof.cs` | Proof capture `--capture-afterlife-proof`: mortal wounds, both fate paths, pause, healing touch, true death, backup offer |
+| `MainWorld.AfterlifeHost.cs` | The host body of the spirit path: strikes reach the Hero, the host or nobody; companion wounds bleed and heal; host health copies; `/fate host` |
+| `MainWorld.AfterlifeHostProof.cs` | Proof capture `--capture-afterlife-host-proof`: a free spirit has no tools, a host digs, a strike hurts the host, the wound stays, a downed host throws the spirit out |
 | `MainWorld.AutoSave.cs` | Auto-save only: interval and event saves, the backup ring, the offer after quick deaths or a sealed-in Hero |
 | `MainWorld.Companions.cs` | The 7 pledged companions: roster, oath, habitation, `/companions` and `/pledge` |
 | `MainWorld.Creatures.cs` | Sky creatures, lizards and the evolution test creatures |

@@ -1070,7 +1070,10 @@ public class AnatomicalCombatResolverTests
         string worldDir = System.IO.Path.Combine(dir, "src", "Chimera.Presentation.Godot", "Scripts", "World");
 
         string combat = System.IO.File.ReadAllText(System.IO.Path.Combine(worldDir, "MainWorld.Combat.cs"));
-        Assert.Contains("AnatomicalCombatResolver.ResolveStrike(", combat);
+        // The strike reaches the body that the player has (the Hero or a host): the Core router calls the resolver.
+        Assert.Contains("StrikePlayerBody(", combat);
+        Assert.Contains("HeroHostRules.ResolveStrikeOnPlayer(", System.IO.File.ReadAllText(System.IO.Path.Combine(worldDir, "MainWorld.AfterlifeHost.cs")));
+        Assert.Contains("AnatomicalCombatResolver.ResolveStrike(", System.IO.File.ReadAllText(System.IO.Path.Combine(dir, "src", "Chimera.Core", "Micro", "Fantasy", "HeroFateHost.cs")));
         Assert.Contains("AnatomicalCombatSettings.FromBank(", combat);        // Law V: parameters from sliders
         Assert.Contains("_pendingHeroLimbLoss.Enqueue(", combat);             // worker -> main thread
         Assert.Contains("SeverLimbOnRig(", combat);                           // the Hero rig loses the limb
