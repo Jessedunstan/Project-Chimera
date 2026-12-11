@@ -61,7 +61,7 @@ public enum HeroFateEvent : byte
     EnteredHost = 8,
     LeftHost = 9,
     HostAttached = 10,
-    /// <summary>The host died: the spirit is thrown out.</summary>
+    /// <summary>The host died or was knocked out: the spirit is thrown out (<see cref="HeroHostRules.CanHoldSpirit"/>).</summary>
     HostLost = 11,
     /// <summary>The body lives again before the choice (a debug heal or a healer): the Hero is alive.</summary>
     Revived = 12
@@ -147,7 +147,7 @@ public struct HeroFateTickInput
     public int EnterHost;
     /// <summary>The player asks to leave the host.</summary>
     public bool LeaveHost;
-    /// <summary>The current host is alive.</summary>
+    /// <summary>The current host can hold the spirit: alive and conscious (<see cref="HeroHostRules.CanHoldSpirit"/>).</summary>
     public bool HostAlive;
 
     public static HeroFateTickInput Living => new() { EnterHost = -1, HostAlive = true };
@@ -333,7 +333,7 @@ public static class HeroFateRules
     /// falls to the slider ceiling, and the body is alive. The wounds then heal through the normal wound model
     /// (<see cref="AnatomicalCombatResolver.StepHealing"/>): this is not a full heal.
     /// </summary>
-    /// <remarks>A body with no tissue model (<paramref name="anatomy"/> null, for example a companion) has no severed part.</remarks>
+    /// <remarks>A body with no tissue model (<paramref name="anatomy"/> null) has no severed part.</remarks>
     public static unsafe void ApplyAmuletMend(ref PawnHealthSet health, HumanoidCombatAnatomy? anatomy, in HeroFateSettings settings)
     {
         for (int i = 0; i < PawnBodyPartRegistry.TotalParts; i++)

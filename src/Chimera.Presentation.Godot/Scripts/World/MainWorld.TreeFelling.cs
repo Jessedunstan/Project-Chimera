@@ -86,9 +86,9 @@ public partial class MainWorld
         {
             // The falling voxel is the striker; a Hero on the ground is pinned under it (the existing strike path).
             ulong seed = _config.Seed ^ ((ulong)engine.FallSerial * 0x9E3779B97F4A7C15UL);
-            AnatomicalStrikeReport report = AnatomicalCombatResolver.ResolveStrike(in tick.BodyHitStriker, seed, in _combatSettings, _heroCombatAnatomy, ref _heroHealth, grounded);
+            Chimera.Core.Micro.Fantasy.PlayerBodyKind body = StrikePlayerBody(in tick.BodyHitStriker, seed, grounded, out AnatomicalStrikeReport report); // a free spirit is not hit
             _treeFallHeroHit = true;
-            _lastMiningFeedback = $"[TREE] The falling tree hits you ({tick.BodyHitStriker.MassKg:F0} kg at {tick.BodyHitStriker.VelocityMs:F1} m/s) -> {report.Part}, {report.DamageApplied:F1} damage | Hero Health: {_heroHealth.GetOverallHealthFraction():P0}";
+            _lastMiningFeedback = $"[TREE] The falling tree hits you ({tick.BodyHitStriker.MassKg:F0} kg at {tick.BodyHitStriker.VelocityMs:F1} m/s) -> {report.Part}, {report.DamageApplied:F1} damage | {PlayerBodyName(body)} Health: {PlayerBodyHealthOnWorker(body).GetOverallHealthFraction():P0}";
         }
         _publishedTreeFallPose.Publish(engine.Pose());
         if (tick.Landed)

@@ -6,6 +6,7 @@ using Chimera.Core.Macro.History;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Macro.Syndromes;
 using Chimera.Core.Micro.Anatomy;
+using Chimera.Core.Micro.Fantasy;
 using Chimera.Core.Voxels;
 using SVector3 = System.Numerics.Vector3;
 
@@ -89,7 +90,8 @@ public partial class MainWorld
                 bool struck = TryResolveBeastStrikeOnHero(in beast, in atk, in heroPos, BeastStrikeSeed(in beast, microTick));
                 if (!struck)
                 {
-                    _heroHealth.InflictDamage(PawnBodyPartIndex.Torso, atk.RawImpactDamage01 * 18.0f);
+                    PlayerBodyKind body = PlayerBodyOnWorker(); // the breath reaches the Hero, the host, or nobody (a free spirit)
+                    if (body != PlayerBodyKind.None) PlayerBodyHealthOnWorker(body).InflictDamage(PawnBodyPartIndex.Torso, atk.RawImpactDamage01 * 18.0f);
                 }
                 if (atk.SyndromeId != 0 && DfSyndromeDefinition.TryGetById(atk.SyndromeId, out var synDef))
                 {
@@ -172,7 +174,7 @@ public partial class MainWorld
 
     private float GetHeroWorkSpeedMultiplier()
     {
-        HeroHealthView().CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
+        ControlledBodyHealthView().CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _); // the host's own hands in a host
         float capMult = ContinuousCapacityCalculations.CalculateWorkSpeedMultiplier(manip, cons);
         float brewMult = DfBrewingEngine.CalculateDwarvenWorkModifier(_heroPharmacokinetics.BloodAlcoholConcentration, _heroSecondsSinceLastDrink);
         return Math.Clamp(capMult * brewMult, 0.25f, 2.5f);

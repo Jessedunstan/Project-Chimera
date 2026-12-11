@@ -222,6 +222,7 @@ public partial class MainWorld
     private void TryDeliverHeroMiningStrike()
     {
         if (_cameraController == null || _cameraController.Camera == null || _voxelWorld == null) return;
+        if (!HeroCanUseTools(ReadFateView())) { _isHeroMining = false; return; } // a held button: the body can stop acting (a host knocked out)
 
         var cam = _cameraController!.Camera;
         var camPos = cam.GlobalPosition;
@@ -245,7 +246,7 @@ public partial class MainWorld
             {
                 _cameraController.TriggerHeroActionSwing();
                 _heroArm?.TriggerSwing(0.18f);
-                HeroHealthView().CalculateCapacities(out float hCons, out _, out float hManip, out _, out _, out _, out _, out _);
+                ControlledBodyHealthView().CalculateCapacities(out float hCons, out _, out float hManip, out _, out _, out _, out _, out _);
                 float hWork = ContinuousCapacityCalculations.CalculateWorkSpeedMultiplier(hManip, hCons);
                 var (_, bStriker, _, _, _, _) = GetActiveStriker(hWork);
                 float bForce = MathF.Max(4200.0f, bStriker.MassKg * MathF.Max(12.0f, bStriker.VelocityMs) * 280.0f);
