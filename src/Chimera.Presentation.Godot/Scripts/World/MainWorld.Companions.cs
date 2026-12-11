@@ -161,6 +161,7 @@ public partial class MainWorld
         roster.Step(microTick, _companionPlaces, _constructionStockpile.Position, _voxelWorld, _constructionStockpile, _constructionLedger, _cavernFloraEngine);
         _companionBuilderGate ??= crew.SetBuilderEnabled;
         roster.SyncBuilderGate(crew.BuilderCount, _companionBuilderGate, sendAll: microTick % 60 == 0); // each second: a new crew gets the gate too
+        HoldPossessedHost(roster, crew); // a spirit in a companion walks it (MainWorld.Afterlife.cs)
         ServiceCompanionsProof(roster);
         for (int i = 0; i < roster.Count; i++)
         {
@@ -219,6 +220,7 @@ public partial class MainWorld
             if (!roster.TryGetOffWorkPose(b, out var position, out float leg, out float arm)) continue;
             pawns[first + b] = pawns[first + b] with { Position = position, LegSwingAngleRad = leg, ArmSwingAngleRad = arm };
         }
+        OverridePossessedHostPawn(pawns);
     }
 
     /// <summary>Main thread, each frame: a label with the name and oath state above each companion.</summary>

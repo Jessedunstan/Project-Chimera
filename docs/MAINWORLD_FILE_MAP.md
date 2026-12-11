@@ -120,6 +120,9 @@ The result: two agents that work on two features edit different files. They shar
 | `MainWorld.FoveaProof.cs` | Proof capture `--capture-fovea-proof`: triangle counts and pictures with foveated mesh detail on and off |
 | `MainWorld.ColonistHauling.cs` | Colonist haul and harvest results for the player: deliveries, loads put down, refusals |
 | `MainWorld.Combat.cs` | Anatomical combat damage on the Hero, bleeding, and the respawn |
+| `MainWorld.Afterlife.cs` | The fate of the Hero: dying, the Earth Forge encounter, the Ember-Heart Amulet, the spirit and a companion host, the healing touch, amulet theft, `/fate` |
+| `MainWorld.AfterlifeProof.cs` | Proof capture `--capture-afterlife-proof`: mortal wounds, both fate paths, pause, healing touch, true death, backup offer |
+| `MainWorld.AutoSave.cs` | Auto-save only: interval and event saves, the backup ring, the offer after quick deaths or a sealed-in Hero |
 | `MainWorld.Companions.cs` | The 7 pledged companions: roster, oath, habitation, `/companions` and `/pledge` |
 | `MainWorld.Creatures.cs` | Sky creatures, lizards and the evolution test creatures |
 | `MainWorld.Ecology.cs` | Cavern ecology: the hazard cycle, lizard den trips, camouflage, and the proof capture `--capture-cavern-ecology-proof` |
@@ -160,6 +163,7 @@ The result: two agents that work on two features edit different files. They shar
 | `MainWorld.Proofs.Workshops.cs` | Matrix relay, hotbar, minimap, container, forge, smelting, alembic, pharmacokinetics, spore mask, sunken sea, trade depot, thermocouple, crossbow |
 | `MainWorld.Proofs.World.cs` | Weather, clouds, sim bots, landscape, detonate, tornado, slurry, cavern reverb, geyser, talus avalanche, dual contour, magic sliders, history tour, micro voxels, atmosphere, horizon, fog of war |
 | `MainWorld.SelfTest.cs` | In-game self-test `--self-test`: runtime checks on live objects (ground, ticks, chunk meshes, shelter voxels, colonist, chat commands, pause), exit code 0 or 1 |
+| `MainWorld.SelfTest.Fate.cs` | Self-test check `mortal_wound_offers_fate`: a mortal wound, the encounter, [P] pause, the amulet, no write to the player's session |
 
 ## How the split was checked
 

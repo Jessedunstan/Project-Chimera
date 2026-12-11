@@ -67,12 +67,15 @@ public partial class MainWorld
                 if (!syn.IsActive || syn.IsResolved || syn.CurrentSeverity <= 0.05f) continue;
                 if (microTick % 60UL == 0UL)
                 {
+                    NoteHeroStriker($"syndrome #{syn.Definition.SyndromeId}", 0);
                     _heroHealth.InflictDamage(PawnBodyPartIndex.Torso, syn.CurrentSeverity * 1.5f);
                 }
             }
         }
 
         StepHeroBleeding();
+        StepHeroFate(microTick);
+        StepTrappedProbe(microTick);
         StepHeroRespawn();
 
         for (int i = 0; i < _activeBeastCount; i++)

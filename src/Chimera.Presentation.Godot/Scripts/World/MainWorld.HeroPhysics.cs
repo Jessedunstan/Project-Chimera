@@ -41,10 +41,17 @@ public partial class MainWorld
                     // The collision chunks at the teleport destination are not loaded yet: the Hero waits in place.
                     _heroKinematicBody.Velocity = SVector3.Zero;
                 }
+                else if (ReadFateView() is { State: Chimera.Core.Micro.Fantasy.HeroFateState.Spirit } spiritFate)
+                {
+                    StepSpiritBody(in intent, in spiritFate); // a spirit floats: no gravity, no collision (MainWorld.Afterlife.cs)
+                }
                 else
                 {
                     float carriedMalachorKg = ComputeCarriedMalachorMassKg();
-                    if (HeroHealthView().IsDead) intent = default; // a dead Hero does not move; gravity still acts
+                    // A dying, recovering or dead body does not move; gravity still acts. A spirit in a host walks the host body.
+                    var fate = ReadFateView();
+                    if (!HeroBodyCanAct(in fate)) intent = default;
+                    else if (_fateProofHostWalk != SVector3.Zero) intent = new KinematicInput(new System.Numerics.Vector2(_fateProofHostWalk.X, _fateProofHostWalk.Z), false, false);
                     intent = PrepareHeroTraversalStep(intent); // grapple rope and climbing (MainWorld.Grapple.cs)
                     if (!TryStepHeroOnCrabDeck(in intent) && !TryStepHeroOnSkyIsland(in intent)) AabbVoxelCollider.Step(_voxelWorld, ref _heroKinematicBody, in intent, _stratigraphy, carriedMalachorMassKg: carriedMalachorKg);
                 }

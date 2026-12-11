@@ -103,5 +103,8 @@ public enum SimItemArchetypeId : ushort
 
     // --- Sea trade goods of the NPC economy (coast markets) ---
     DriedSeaFish = 69,
-    DiverAirBladder = 70
+    DiverAirBladder = 70,
+
+    // --- Hero fate (the Earth Forge encounter) ---
+    EmberHeartAmulet = 71
 }

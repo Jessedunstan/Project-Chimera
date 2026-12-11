@@ -51,5 +51,9 @@ public enum HistoricalEventType : ushort
     // --- Excavation & Discoveries (250 - 299) ---
     VeinDiscovered = 250,
     AdamantineSpireBreached = 251,
-    AncientVaultUnsealed = 252
+    AncientVaultUnsealed = 252,
+
+    // --- The Hero's fate (300 - 349) ---
+    HeroMortallyWounded = 300,
+    HeroTrulyDied = 301
 }

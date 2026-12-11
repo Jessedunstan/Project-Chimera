@@ -67,6 +67,7 @@ public partial class MainWorld
         if (TryHandleDebugCommand(verb, parts)) return;
         if (TryHandleFaithCommand(verb, parts)) return;
         if (TryHandleCombatCommand(verb, parts)) return;
+        if (TryHandleFateCommand(verb, parts)) return;
         if (TryHandleCompanionCommand(verb, parts)) return;
         if (TryHandleGrappleCommand(verb, parts)) return;
         if (TryHandleCastleCommand(verb, parts)) return;
