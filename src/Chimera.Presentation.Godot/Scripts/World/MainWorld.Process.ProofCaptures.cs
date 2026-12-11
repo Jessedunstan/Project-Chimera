@@ -151,6 +151,11 @@ public partial class MainWorld
             ProcessMainWorldPossessionProofCapture();
         }
 
+        if (_autoCaptureWallWalkingProof)
+        {
+            ProcessMainWorldWallWalkingProofCapture();
+        }
+
         if (_autoCaptureSkyIslandProof)
         {
             ProcessSkyIslandProofCapture();
@@ -159,6 +164,11 @@ public partial class MainWorld
         if (_autoCaptureEconomyProof)
         {
             ProcessMainWorldEconomyProofCapture();
+        }
+
+        if (_autoCaptureVoxelStoresProof)
+        {
+            ProcessVoxelStoresProofCapture();
         }
 
         if (_autoCaptureTreeFallProof)

@@ -550,6 +550,9 @@ public enum SliderId : ushort
     PossessionFoodSearchHeightMeters = 1053,
     PossessionRouteStuckSeconds = 1054,
     PossessionRouteMaxFailedPlans = 1055,
+    PossessionClingAdhesionPascals = 1056,
+    PossessionClimbSpeedPerGaitSpeed = 1057,
+    PossessionGripReachPerBodyHeight = 1058,
 
     EcologyDenStartRetryTicks = 806,
     EcologyDenSearchCellsPerTick = 807,
@@ -654,4 +657,13 @@ public enum SliderId : ushort
     VoxelLookBarkGrainStrength = 1114,
     VoxelLookMicroCellsPerMetre = 1115,
     VoxelLookDetailRange = 1116,
+
+    // --- Merchant stores: real voxel stores on the market plots (1117 - 1139) ---
+    MerchantPlotSize = 1117,
+    MerchantPlotMaxRise = 1118,
+    MerchantStoreStoreyHeight = 1119,
+    MerchantStoreMaxFloors = 1120,
+    MerchantStoreRichCoinPlots = 1121,
+    MerchantStoreBuildVoxelsPerSecond = 1122,
+    MerchantStoreTreeClearance = 1123,
 }

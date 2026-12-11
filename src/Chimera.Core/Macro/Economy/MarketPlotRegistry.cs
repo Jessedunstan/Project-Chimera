@@ -4,8 +4,8 @@ namespace Chimera.Core.Macro.Economy;
 
 /// <summary>
 /// The store plots of the merchants on real terrain. A plot is a square of <see cref="PlotSize"/> metres on a grid around
-/// its market. A plot is valid only on dry land (all corners above the sea level), standable (corners at most one metre
-/// apart), outside every keep-out zone (ruins, the shelter) that exists in the year of the claim, and not on another plot.
+/// its market. A plot is valid only on dry land (all corners above the sea level), buildable (corners at most
+/// <see cref="MaxCornerRise"/> metres apart: the store foundation levels that slope), outside every keep-out zone (ruins, the shelter) that exists in the year of the claim, and not on another plot.
 /// Fixed capacity; a claim searches the grid rings from the market outward (deterministic order), with no heap allocation.
 /// </summary>
 public sealed class MarketPlotRegistry
@@ -17,6 +17,7 @@ public sealed class MarketPlotRegistry
     private readonly int _keepOutMargin;
     private readonly Func<int, int, int> _elevation;
     private readonly int _seaLevelY;
+    private readonly int _maxCornerRise;
     private int _count;
     private const int TerrainCacheSize = 4096; // buffer capacity: remembered terrain tests (the terrain does not change)
     private readonly long[] _terrainKey = new long[TerrainCacheSize];
@@ -27,8 +28,10 @@ public sealed class MarketPlotRegistry
     /// <param name="elevation">Surface elevation of a column (the terrain of the seed).</param>
     /// <param name="keepOut">Zones where no plot may lie. Copied.</param>
     /// <param name="keepOutMargin">Distance kept from each zone, m (the game uses RuinSiteMargin).</param>
-    public MarketPlotRegistry(int capacity, int plotSize, Func<int, int, int> elevation, int seaLevelY, ReadOnlySpan<PlotKeepOut> keepOut, int keepOutMargin)
+    /// <param name="maxCornerRise">The largest height difference of the plot corners, m (the game uses MerchantPlotMaxRise).</param>
+    public MarketPlotRegistry(int capacity, int plotSize, Func<int, int, int> elevation, int seaLevelY, ReadOnlySpan<PlotKeepOut> keepOut, int keepOutMargin, int maxCornerRise = 1)
     {
+        _maxCornerRise = Math.Max(0, maxCornerRise);
         _plots = new MarketPlot[Math.Max(1, capacity)];
         _used = new bool[_plots.Length];
         _keepOut = keepOut.ToArray();
@@ -40,6 +43,7 @@ public sealed class MarketPlotRegistry
     }
 
     public int PlotSize { get; }
+    public int MaxCornerRise => _maxCornerRise;
     public int Capacity => _plots.Length;
 
     /// <summary>Number of claimed plots.</summary>
@@ -84,7 +88,7 @@ public sealed class MarketPlotRegistry
         return false;
     }
 
-    /// <summary>True when a plot with its corner at (<paramref name="x"/>, <paramref name="z"/>) is dry, standable and free.</summary>
+    /// <summary>True when a plot with its corner at (<paramref name="x"/>, <paramref name="z"/>) is dry, buildable and free.</summary>
     public bool IsValid(int x, int z, int year)
     {
         // The cheap rules first (taken land, keep-out zones); the terrain samples last.
@@ -110,7 +114,7 @@ public sealed class MarketPlotRegistry
         int y00 = _elevation(x, z), y10 = _elevation(x + e, z), y01 = _elevation(x, z + e), y11 = _elevation(x + e, z + e);
         int lo = Math.Min(Math.Min(y00, y10), Math.Min(y01, y11));
         int hi = Math.Max(Math.Max(y00, y10), Math.Max(y01, y11));
-        bool dry = lo > _seaLevelY && hi - lo <= 1; // not water or shore; standable: no step of more than one block
+        bool dry = lo > _seaLevelY && hi - lo <= _maxCornerRise; // not water or shore; a foundation can level the slope
         _terrainKey[slot] = key;
         _terrainResult[slot] = (sbyte)(dry ? 1 : -1);
         if (!dry) return false;
