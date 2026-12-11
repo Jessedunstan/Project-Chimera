@@ -14,7 +14,7 @@ namespace Chimera.Presentation.Godot.World;
 /// energy before and after; spends the earned points on <c>/adapt size</c> and logs the measured change; continues as
 /// an offspring and logs its growth; releases, and checks that the Hero session did not move. One
 /// <c>[PossessionProof] PASS|FAIL step</c> line per step (9 steps); every wait has a time limit. 4 pictures in
-/// <c>TESTS/proofs/59_creature_possession</c>. Also the self-test checks <c>possession_roundtrip*</c>.
+/// <c>TESTS/proofs/63_creature_possession</c>. Also the self-test checks <c>possession_roundtrip*</c>.
 /// </summary>
 public partial class MainWorld
 {
@@ -341,7 +341,7 @@ public partial class MainWorld
             GD.PrintErr($"[PossessionProof] No viewport image for {fileName}.");
             return;
         }
-        string targetDir = ResolveProofOutputDirectory("59_creature_possession");
+        string targetDir = ResolveProofOutputDirectory("63_creature_possession");
         System.IO.Directory.CreateDirectory(targetDir);
         string targetFile = System.IO.Path.Combine(targetDir, fileName);
         GD.Print($"[PossessionProof] Screenshot {targetFile}: {img.SavePng(targetFile)}");
