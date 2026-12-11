@@ -407,6 +407,8 @@ public partial class MainWorld
             long seed = FindSeedOfAStrikeOn(PawnBodyPartIndex.Torso);
             if (Chimera.Core.Macro.Anatomy.AnatomicalCombatResolver.SelectStrikeZone((ulong)seed, HeroHealthView()) == PawnBodyPartIndex.Torso)
             {
+                // HeroHealthView() can be one tick old: the worker checks the body part again on the true health.
+                System.Threading.Interlocked.Exchange(ref _commandedStrikeRequiredPart, (int)PawnBodyPartIndex.Torso);
                 HandleBeastStrikeCommand(new[] { "/beast", "strike", "1", seed.ToString(), "pinned" });
             }
         }
