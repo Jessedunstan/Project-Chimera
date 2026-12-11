@@ -550,6 +550,9 @@ public enum SliderId : ushort
     PossessionFoodSearchHeightMeters = 1053,
     PossessionRouteStuckSeconds = 1054,
     PossessionRouteMaxFailedPlans = 1055,
+    PossessionClingAdhesionPascals = 1056,
+    PossessionClimbSpeedPerGaitSpeed = 1057,
+    PossessionGripReachPerBodyHeight = 1058,
 
     EcologyDenStartRetryTicks = 806,
     EcologyDenSearchCellsPerTick = 807,

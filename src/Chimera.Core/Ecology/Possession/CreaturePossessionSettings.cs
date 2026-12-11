@@ -4,7 +4,7 @@ using Chimera.Core.MathEngine;
 namespace Chimera.Core.Ecology.Possession;
 
 /// <summary>
-/// The slider values of creature possession (sliders 990 - 1009 and 1050 - 1055), plus the legal body size range
+/// The slider values of creature possession (sliders 990 - 1009 and 1050 - 1058), plus the legal body size range
 /// (<see cref="SliderId.BioBodySize"/>), the inheritance growth sensitivity (<see cref="SliderId.BioGenerationalGrowthFactor"/>)
 /// and the mutation standard deviation (<see cref="SliderId.BioMutationRate"/>).
 /// </summary>
@@ -38,7 +38,10 @@ public readonly record struct CreaturePossessionSettings(
     float FoodSearchRadiusMeters,
     float FoodSearchHeightMeters,
     float RouteStuckSeconds,
-    float RouteMaxFailedPlans)
+    float RouteMaxFailedPlans,
+    float ClingAdhesionPascals,
+    float ClimbSpeedPerGaitSpeed,
+    float GripReachPerBodyHeight)
 {
     public static CreaturePossessionSettings Default { get; } = FromBank(new ContinuousParameterBank());
 
@@ -76,6 +79,9 @@ public readonly record struct CreaturePossessionSettings(
             bank.GetSliderValue(SliderId.PossessionFoodSearchRadiusMeters),
             bank.GetSliderValue(SliderId.PossessionFoodSearchHeightMeters),
             bank.GetSliderValue(SliderId.PossessionRouteStuckSeconds),
-            bank.GetSliderValue(SliderId.PossessionRouteMaxFailedPlans));
+            bank.GetSliderValue(SliderId.PossessionRouteMaxFailedPlans),
+            bank.GetSliderValue(SliderId.PossessionClingAdhesionPascals),
+            bank.GetSliderValue(SliderId.PossessionClimbSpeedPerGaitSpeed),
+            bank.GetSliderValue(SliderId.PossessionGripReachPerBodyHeight));
     }
 }

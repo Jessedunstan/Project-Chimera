@@ -325,6 +325,28 @@ public static class AabbVoxelCollider
     }
 
     /// <summary>
+    /// Moves a body box along one world axis (0 = X, 1 = Y, 2 = Z) by <paramref name="delta"/> with the swept layer scan
+    /// of <see cref="Step"/>, without gravity and without step-up: the box stops exactly on the first solid voxel face.
+    /// Returns true when a face stopped it. A body that clings to a wall or a ceiling moves with it.
+    /// </summary>
+    public static bool MoveAlongAxis(IVoxelVolume world, ref Vector3 feet, Vector3 halfExtents, int axis, float delta)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        if (delta == 0f) return false;
+        Aabb box = Aabb.FromFeetCenter(feet, halfExtents);
+        float pa = Get(feet, axis);
+        if (!Sweep(world, box.Min, box.Max, axis, delta, out float face))
+        {
+            Set(ref feet, axis, pa + delta);
+            return false;
+        }
+        float below = axis == AxisY ? 0f : Get(halfExtents, axis);              // feet to the low box face
+        float above = axis == AxisY ? 2f * halfExtents.Y : Get(halfExtents, axis); // feet to the high box face
+        Set(ref feet, axis, delta > 0f ? MathF.Max(pa, face - above) : MathF.Min(pa, face + below));
+        return true;
+    }
+
+    /// <summary>
     /// Horizontal axis move with Minecraft-style auto step-up of at most <paramref name="stepHeight"/>. Returns true if motion was blocked.
     /// </summary>
     private static bool MoveHorizontal(

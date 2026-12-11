@@ -482,6 +482,7 @@ public class CreaturePossessionTests
         agents[0].Position = new Vector3(8.5f, 1f, 0.5f);
         var p = new CreaturePossession(CreaturePossessionSettings.Default with { RouteMaxFailedPlans = 2f });
         p.Begin(LizardSlot, in agents[LizardSlot], new PossessionLineage(0.72f, 0f, -0.5f, 0.5f, 77UL), TrueWhite);
+        p.ClingEnabled = false; // with wall walking on, the body climbs the wall instead of standing at it
         var body = Body(agents[LizardSlot].Position);
         var intoTheWall = new PossessionIntent(-Vector2.UnitX, false, false, false);
         int stuckTicks = (int)MathF.Ceiling(p.Settings.RouteStuckSeconds * 60f);

@@ -150,6 +150,11 @@ public partial class MainWorld
             ProcessMainWorldPossessionProofCapture();
         }
 
+        if (_autoCaptureWallWalkingProof)
+        {
+            ProcessMainWorldWallWalkingProofCapture();
+        }
+
         if (_autoCaptureSkyIslandProof)
         {
             ProcessSkyIslandProofCapture();
