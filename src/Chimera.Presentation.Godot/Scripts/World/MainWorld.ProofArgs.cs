@@ -553,6 +553,15 @@ public partial class MainWorld
                 GD.Print("[MainWorld] Automated creature possession proof capture active!");
                 break;
             }
+            if (arg == "--capture-wall-walking-proof")
+            {
+                _autoCaptureWallWalkingProof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                GD.Print("[MainWorld] Automated wall walking proof capture active!");
+                break;
+            }
 
             if (arg == "--capture-economy-proof")
             {

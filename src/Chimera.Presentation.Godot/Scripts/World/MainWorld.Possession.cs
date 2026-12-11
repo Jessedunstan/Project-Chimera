@@ -17,7 +17,7 @@ namespace Chimera.Presentation.Godot.World;
 /// <summary>
 /// Creature possession: the player plays as a creature (<see cref="CreaturePossession"/>). Commands: <c>/possess</c>
 /// (the nearest possessable creature), <c>/possess white|red|cyan</c>, <c>/possess off</c>, <c>/possess status</c>,
-/// <c>/adapt size</c>, <c>/adapt smaller</c>, <c>/offspring</c>.
+/// <c>/adapt size</c>, <c>/adapt smaller</c>, <c>/offspring</c>, <c>/cling on|off|status</c> (wall and ceiling walking, debug).
 /// One slot rule for every possessable creature: a slot with its own collision body (<see cref="PossessableBody"/>).
 /// Threads: the simulation worker owns the possession and the creature bodies; it serves the queued requests, steps the
 /// controlled body instead of the creature AI, searches the food route, and publishes a <see cref="PossessionView"/>.
@@ -31,7 +31,7 @@ public partial class MainWorld
     private const int CyanLizardSlot = 9;
     private const ulong PossessionFoodSearchIntervalTicks = 15; // the food route is searched again 4 times a second (60 Hz ticks)
 
-    private enum PossessionRequestKind : byte { Begin, Release, AdaptLarger, AdaptSmaller, Offspring }
+    private enum PossessionRequestKind : byte { Begin, Release, AdaptLarger, AdaptSmaller, Offspring, ClingOn, ClingOff }
 
     /// <summary>Main thread to worker. <see cref="Species"/> is 0 for "the nearest possessable creature".</summary>
     private readonly record struct PossessionRequest(PossessionRequestKind Kind, CreatureSpeciesId Species = 0);
@@ -39,7 +39,8 @@ public partial class MainWorld
     /// <summary>Worker to main thread: the state of the controlled creature after one tick.</summary>
     private readonly record struct PossessionView(
         bool Active, ulong Tick, PossessedCreatureState State, KinematicBodyState Body, CreatureLocomotionProfile Profile,
-        float BodySize, float AdultBodySize, float Hunger, int PreyIndex, float PreyDistance, SVector3 PreyPosition, FoodRoute Food, CreatureSpeciesId FoodSpecies);
+        float BodySize, float AdultBodySize, float Hunger, int PreyIndex, float PreyDistance, SVector3 PreyPosition, FoodRoute Food, CreatureSpeciesId FoodSpecies,
+        SurfaceGrip Grip, bool ClingEnabled, bool CanCling, float StepMaxMs, float StepMeanMs, int StepCount);
 
     private readonly CreaturePossession _possession = new(CreaturePossessionSettings.Default); // simulation worker only
     private readonly ConcurrentQueue<PossessionRequest> _possessionRequests = new();
@@ -48,6 +49,9 @@ public partial class MainWorld
     private FoodRoute _possessionFood = new(-1, 0, SVector3.Zero); // simulation worker only
     private ulong _possessionFoodTick;                              // simulation worker only
     private SVector3 _possessionAiHalfExtents;                      // simulation worker only: the AI collision box, back on release
+    private float _possessionStepMaxMs;                             // simulation worker only: the possession step cost since /possess or /cling on
+    private double _possessionStepSumMs;
+    private int _possessionStepCount;
 
     // Main thread only.
     private PossessionView _possessionView;
@@ -55,6 +59,7 @@ public partial class MainWorld
     private bool _possessionFateReleaseSent; // the Hero left the Alive state while a creature was possessed: release sent once
     private SVector3? _possessionScriptedTarget; // proof and self-test: steer toward this point instead of the keys
     private bool _possessionScriptedSprint;
+    private bool _possessionScriptedRelease; // proof: hold Space (a held wall or ceiling is let go)
 
     /// <summary>The slots that the possession can drive: each has its own collision body.</summary>
     private static bool IsPossessableSlot(int slot) => slot is RedLizardSlot or WhiteLizardSlot or CyanLizardSlot;
@@ -119,6 +124,14 @@ public partial class MainWorld
             case "/offspring":
                 _possessionRequests.Enqueue(new PossessionRequest(PossessionRequestKind.Offspring));
                 return true;
+            case "/cling":
+            {
+                string mode = parts.Length > 1 ? parts[1].ToLowerInvariant() : "status";
+                if (mode == "on") _possessionRequests.Enqueue(new PossessionRequest(PossessionRequestKind.ClingOn));
+                else if (mode == "off") _possessionRequests.Enqueue(new PossessionRequest(PossessionRequestKind.ClingOff));
+                else _commandChat?.AddLogMessage($"[color=#a5d6a7]🦎 Cling:[/color] {(_possessionView.Active ? ClingStatusText(in _possessionView) : "no creature is possessed. Type /possess first.")} Usage: /cling on|off|status.");
+                return true;
+            }
             default:
                 return false;
         }
@@ -166,6 +179,14 @@ public partial class MainWorld
                 case PossessionRequestKind.Offspring:
                     BecomeOffspringOnWorker();
                     break;
+                case PossessionRequestKind.ClingOn:
+                case PossessionRequestKind.ClingOff:
+                    _possession.ClingEnabled = request.Kind == PossessionRequestKind.ClingOn;
+                    _possessionStepMaxMs = 0f; // the cost is measured again from here
+                    _possessionStepSumMs = 0;
+                    _possessionStepCount = 0;
+                    PossessionReply($"wall and ceiling walking {(_possession.ClingEnabled ? "on: walk into a wall to climb it, Space lets go" : "off: walls stop the body, a held surface is let go")}.");
+                    break;
             }
         }
     }
@@ -202,13 +223,16 @@ public partial class MainWorld
         // The player sees the own body in its true colours: the White Lizard's skin before the camouflage tint.
         SVector3 trueColor = agent.SpeciesId == (ushort)CreatureSpeciesId.WhiteLizard ? VoxelChromaticCamouflageEngine.UntintedSkinRgb : agent.BaseColorRgb;
         _possession.Begin(slot, in agent, in lineage, trueColor);
+        _possessionStepMaxMs = 0f;
+        _possessionStepSumMs = 0;
+        _possessionStepCount = 0;
         ref KinematicBodyState body = ref PossessableBody(slot);
         _possessionAiHalfExtents = body.HalfExtents;
         _possessionFood = _possession.PlanFood(_voxelWorld, in body, _creatureAgents, _stratigraphy);
         _possessionFoodTick = microTick;
         PublishPossessionView(microTick, in body);
         var view = BuildPossessionView(microTick, in body);
-        PossessionReply($"now playing as the {(CreatureSpeciesId)agent.SpeciesId} {agent.EntityId} at ({body.Position.X:F1}, {body.Position.Y:F1}, {body.Position.Z:F1}). {PossessionStatusText(in view)} Keys: WASD move, Shift sprint, Space jump, V views. Eat prey by touch. /possess off returns to the Hero.");
+        PossessionReply($"now playing as the {(CreatureSpeciesId)agent.SpeciesId} {agent.EntityId} at ({body.Position.X:F1}, {body.Position.Y:F1}, {body.Position.Z:F1}). {PossessionStatusText(in view)} Keys: WASD move, Shift sprint, Space jump, V views. Walk into a wall to climb it (on to the ceiling); Space lets go. Eat prey by touch. /possess off returns to the Hero.");
         LogPossessionFoodSurvey(in body);
     }
 
@@ -283,7 +307,12 @@ public partial class MainWorld
         if (!_possession.Controls(slot)) return false;
         _possessionIntent.TryRead(out PossessionIntent intent);
         float energyBefore = 1f - _creatureAgents[slot].Hunger;
+        long stepStart = System.Diagnostics.Stopwatch.GetTimestamp();
         int eaten = _possession.Step(_voxelWorld, ref body, _creatureAgents, in intent, _stratigraphy);
+        float stepMs = (float)System.Diagnostics.Stopwatch.GetElapsedTime(stepStart).TotalMilliseconds;
+        _possessionStepMaxMs = System.MathF.Max(_possessionStepMaxMs, stepMs);
+        _possessionStepSumMs += stepMs;
+        _possessionStepCount++;
         if (eaten >= 0)
         {
             var prey = _creatureAgents[eaten];
@@ -313,7 +342,9 @@ public partial class MainWorld
         return new PossessionView(true, microTick + 1, _possession.State, body, _possession.Profile, _possession.CurrentBodySize,
             _possession.AdultBodySize, _creatureAgents[_possession.State.AgentIndex].Hunger, prey, preyDistance,
             prey >= 0 ? _creatureAgents[prey].Position : SVector3.Zero, _possessionFood,
-            _possessionFood.PreyIndex >= 0 ? (CreatureSpeciesId)_creatureAgents[_possessionFood.PreyIndex].SpeciesId : 0);
+            _possessionFood.PreyIndex >= 0 ? (CreatureSpeciesId)_creatureAgents[_possessionFood.PreyIndex].SpeciesId : 0,
+            _possession.Grip, _possession.ClingEnabled, _possession.CanCling, _possessionStepMaxMs,
+            _possessionStepCount > 0 ? (float)(_possessionStepSumMs / _possessionStepCount) : 0f, _possessionStepCount);
     }
 
     private void PublishPossessionView(ulong microTick, in KinematicBodyState body) => _publishedPossessionView.Publish(BuildPossessionView(microTick, in body));
@@ -322,6 +353,15 @@ public partial class MainWorld
     {
         GD.Print($"[MainWorld] Possession: {text}");
         _commandChat?.AddLogMessage($"[color=#a5d6a7]🦎 Possession:[/color] {text}");
+    }
+
+    /// <summary>The surface that the body holds, or why it holds none.</summary>
+    private static string ClingStatusText(in PossessionView v)
+    {
+        SVector3 n = v.Grip.Normal;
+        string surface = !v.Grip.IsHolding ? "no hold" : n.Y < 0f ? "ceiling" : "wall";
+        return $"wall walking {(v.ClingEnabled ? "on" : "off")}, toe pads {(v.CanCling ? "carry the body" : "too weak for this body")}, {surface}" +
+               (v.Grip.IsHolding ? $" (face normal {n.X:+0;-0;0}/{n.Y:+0;-0;0}/{n.Z:+0;-0;0})" : "") + ".";
     }
 
     private static string PossessionStatusText(in PossessionView v) =>
@@ -359,6 +399,7 @@ public partial class MainWorld
         {
             intent = new PossessionIntent(heroIntent.MoveDirection, heroIntent.Jump, heroIntent.Dive, _cameraController?.IsSprinting ?? false);
         }
+        if (_possessionScriptedRelease) intent = intent with { Jump = true };
         _possessionIntent.Publish(in intent);
         return KinematicInput.Idle;
     }
@@ -370,6 +411,9 @@ public partial class MainWorld
                @event is InputEventMouseButton { Pressed: true } mb &&
                (mb.ButtonIndex == MouseButton.Left || mb.ButtonIndex == MouseButton.Right);
     }
+
+    /// <summary>The up direction of the controlled body: the normal of the held wall or ceiling, else world up.</summary>
+    private static SVector3 PossessedBodyUp(in PossessionView v) => v.Grip.IsHolding ? v.Grip.Normal : SVector3.UnitY;
 
     /// <summary>The centre of the controlled body (the camera looks at it).</summary>
     private static SVector3 PossessedBodyCentre(in PossessionView v) => v.Body.Position + new SVector3(0f, 0.5f * v.Profile.BodyHeight, 0f);
@@ -409,7 +453,8 @@ public partial class MainWorld
         var s = _possession.Settings; // immutable after construction
         float h = view.Profile.BodyHeight;
         SVector3 centre = PossessedBodyCentre(in view);
-        SVector3 preferred = (-_cameraController.LookDirection * (h * s.CameraDistancePerBodyHeight)) + new SVector3(0f, h * s.CameraHeightPerBodyHeight, 0f);
+        // On a wall or under a ceiling the camera height is along the held face normal: out from the wall, below the ceiling.
+        SVector3 preferred = (-_cameraController.LookDirection * (h * s.CameraDistancePerBodyHeight)) + (PossessedBodyUp(in view) * (h * s.CameraHeightPerBodyHeight));
         PossessionCameraBoom.ResolveView(_voxelWorld, centre, preferred, h * s.CameraMinDistancePerBodyHeight, PossessionCameraClearance(), out SVector3 offset);
         _cameraController.SetPossessionFollowTarget(new Vector3(centre.X, centre.Y, centre.Z), view.Tick, new Vector3(offset.X, offset.Y, offset.Z));
 
@@ -419,7 +464,9 @@ public partial class MainWorld
                 ? $"Food: {view.FoodSpecies} {view.Food.PathCells} m walk"
                 : view.Food.FailedPlans >= (int)_possession.Settings.RouteMaxFailedPlans ? $"No route to food ({view.Food.FailedPlans} routes failed)"
                 : view.PreyIndex >= 0 ? $"No food in reach (prey {view.PreyDistance:F0} m, out of reach)" : "No prey left";
-            _landmarkCompassLabel.Text = $"🦎 {view.State.Species} (gen {view.State.Generation}) | Energy {(1f - view.Hunger) * 100f:F0}% | Growth {view.State.GrowthStage01 * 100f:F0}% | Adaptation {view.State.AdaptationPoints:F1} pts | {food} | /adapt size  /offspring  /possess off";
+            string cling = view.Grip.IsHolding ? (view.Grip.Normal.Y < 0f ? "On the ceiling (Space lets go)" : "On a wall (Space lets go)")
+                : !view.ClingEnabled ? "Climb off (/cling on)" : view.CanCling ? "Walk into a wall to climb" : "Too heavy to climb";
+            _landmarkCompassLabel.Text = $"🦎 {view.State.Species} (gen {view.State.Generation}) | Energy {(1f - view.Hunger) * 100f:F0}% | Growth {view.State.GrowthStage01 * 100f:F0}% | Adaptation {view.State.AdaptationPoints:F1} pts | {food} | {cling} | /adapt size  /offspring  /possess off";
         }
     }
 }
