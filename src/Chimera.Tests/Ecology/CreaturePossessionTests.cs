@@ -323,6 +323,23 @@ public class CreaturePossessionTests
     }
 
     [Fact]
+    public void TheBody_AgainstAWall_GrowsAndMovesAwayFromIt()
+    {
+        // The body stands with its box face on a wall face (x = 0, rock at x = -1): the larger box moves off the wall
+        // by the growth instead of waiting for ever (the possession proof stood still there after its meal).
+        var world = new FlatWorld((-1, 1, 0), (-1, 2, 0), (-1, 1, 1), (-1, 2, 1), (-1, 1, -1), (-1, 2, -1));
+        var small = new Vector3(0.30f, 0.20f, 0.30f);
+        var agents = World(new Vector3(small.X, 1f, 0.5f));
+        var p = Possess(agents, gene: 0.5f);
+        var body = new KinematicBodyState(agents[LizardSlot].Position, small) { Flags = KinematicCollisionFlags.Grounded };
+
+        p.Step(world, ref body, agents, default);
+
+        Assert.Equal(p.Profile.HalfExtents, body.HalfExtents);
+        Assert.True(body.Position.X - body.HalfExtents.X >= -0.001f, $"the box is inside the wall: x {body.Position.X}");
+    }
+
+    [Fact]
     public void Step_AllocatesNothing()
     {
         var world = new FlatWorld();

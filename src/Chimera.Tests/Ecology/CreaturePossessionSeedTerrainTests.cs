@@ -127,6 +127,46 @@ public class CreaturePossessionSeedTerrainTests
     }
 
     [Theory]
+    [InlineData(452.237f, 67.0f, -345.763f, true)] // the game proof: the box face on the wall of the next column
+    [InlineData(0f, 0f, 0f, false)]                 // every standing spot of the slope around the prey
+    public void AdaptSize_OnTheSlopeAroundThePrey_TheLiveBoxGrows(float gameX, float gameY, float gameZ, bool gameSpot)
+    {
+        // The proof eats on the natural slope around the CavernQuadruped, adapts the size and stands still: the live
+        // collision box must follow the gene there (a 1 cm wider box beside a slope voxel is no growth into rock).
+        var strata = new GeologicalStratigraphyGenerator(WorldConfig.HashSeed("3249654f4f44954"));
+        var world = new GameVoxelBox(FixturePath());
+        int spots = 0;
+        var refused = new System.Text.StringBuilder();
+        for (float x = 450.5f; x <= 457.0f; x += 0.25f)
+        {
+            for (float z = -351.0f; z <= -343.0f; z += 0.25f)
+            {
+                var drop = gameSpot ? new Vector3(gameX, gameY, gameZ) : new Vector3(x, 75.0f, z);
+                CreatureAgent[] agents = Agents(drop);
+                var p = new CreaturePossession(CreaturePossessionSettings.Default);
+                p.Begin(WhiteSlot, in agents[WhiteSlot], new PossessionLineage(0.72f, -0.053f, -0.5f, 0.5f, 77UL), new Vector3(0.85f));
+                agents[0].IsAlive = false; // the prey comes when the body stands
+                var body = new KinematicBodyState(drop, new Vector3(0.235f, 0.2f, 0.235f));
+                for (int t = 0; t < 240 && !gameSpot; t++) p.Step(world, ref body, agents, default, strata);
+                if (gameSpot) body.Flags = KinematicCollisionFlags.Grounded;
+                if (!body.IsGrounded || body.InFluid) continue;
+                agents[0].IsAlive = true;
+                agents[0].Position = body.Position;
+                if (p.Step(world, ref body, agents, default, strata) < 0) continue;
+                Assert.Equal(AdaptOutcome.Adapted, p.TryAdaptBodySize(+1));
+                for (int t = 0; t < 10; t++) p.Step(world, ref body, agents, default, strata);
+                spots++;
+                if (body.HalfExtents != p.Profile.HalfExtents) refused.Append($"({body.Position.X:F2},{body.Position.Y:F2},{body.Position.Z:F2}) ");
+                if (gameSpot) break;
+            }
+            if (gameSpot) break;
+        }
+        _out.WriteLine($"{spots} standing spots, growth refused at: {refused}");
+        Assert.True(spots > (gameSpot ? 0 : 100), $"only {spots} standing spots");
+        Assert.True(refused.Length == 0, $"the box did not grow at {refused}");
+    }
+
+    [Theory]
     [InlineData(463.0f, 58.0f, -341.0f)] // the game spawn of the White Lizard
     [InlineData(463.2f, 62.0f, -351.6f)] // the voxel edge beside the smooth surface where the old route swung
     public void PlanFood_OnTheGameTerrain_TheWhiteLizardEats_WhereTheOldRouteGotStuck(float x, float y, float z)

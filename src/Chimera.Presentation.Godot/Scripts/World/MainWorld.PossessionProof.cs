@@ -196,7 +196,7 @@ public partial class MainWorld
                 if ((v.State.BodySizeGene == _possessionProofGeneBefore || height <= _possessionProofHeightBefore) && now - _possessionProofWaitStartMs < PossessionProofReplyTimeoutMs) return;
                 bool changed = v.State.BodySizeGene > _possessionProofGeneBefore && height > _possessionProofHeightBefore && v.Profile.SprintSpeed > _possessionProofSprintBefore;
                 PossessionProofReport("adapt_size_measured", changed,
-                    $"gene {_possessionProofGeneBefore:+0.000;-0.000} -> {v.State.BodySizeGene:+0.000;-0.000} (legal {v.State.GeneMin:+0.00;-0.00} .. {v.State.GeneMax:+0.00;-0.00}); live collision box height {_possessionProofHeightBefore:F3} -> {height:F3} m; sprint limit {_possessionProofSprintBefore:F3} -> {v.Profile.SprintSpeed:F3} m/s; body size {v.BodySize:F3}.");
+                    $"gene {_possessionProofGeneBefore:+0.000;-0.000} -> {v.State.BodySizeGene:+0.000;-0.000} (legal {v.State.GeneMin:+0.00;-0.00} .. {v.State.GeneMax:+0.00;-0.00}); live collision box height {_possessionProofHeightBefore:F3} -> {height:F3} m; sprint limit {_possessionProofSprintBefore:F3} -> {v.Profile.SprintSpeed:F3} m/s; body size {v.BodySize:F3}; feet ({v.Body.Position.X:F3}, {v.Body.Position.Y:F3}, {v.Body.Position.Z:F3}) {v.Body.Flags}.");
                 _possessionProofGeneBefore = v.State.BodySizeGene; // the parent gene (adapted or not) that the child inherits
                 HandleChatCommand("/offspring");
                 _possessionProofWaitStartMs = now;

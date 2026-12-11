@@ -612,27 +612,43 @@ public sealed class CreaturePossession
         return -1;
     }
 
-    /// <summary>Applies a new collision box. A larger box waits until it fits (no growth into rock).</summary>
+    /// <summary>
+    /// Applies a new collision box. A larger box waits until it fits (no growth into rock). Against a wall the body
+    /// moves away from it by the growth (about 1 cm) when the box fits there.
+    /// </summary>
     private static void TryResizeBody(IVoxelVolume world, ref KinematicBodyState body, Vector3 half)
     {
         Vector3 old = body.HalfExtents;
         if (old == half) return;
         bool grows = half.X > old.X || half.Y > old.Y || half.Z > old.Z;
-        if (grows && !GrowsIntoNoNewRock(world, body.Position, old, half)) return;
+        if (grows)
+        {
+            float gx = MathF.Max(half.X - old.X, 0.0f), gz = MathF.Max(half.Z - old.Z, 0.0f);
+            for (int i = 0; i < 9; i++)
+            {
+                var feet = new Vector3(body.Position.X + ((i % 3) - 1) * gx, body.Position.Y, body.Position.Z + ((i / 3) - 1) * gz);
+                if (!GrowsIntoNoNewRock(world, body.Position, old, feet, half)) continue;
+                body.Position = feet;
+                body.HalfExtents = half;
+                return;
+            }
+            return;
+        }
         body.HalfExtents = half;
     }
 
     /// <summary>
-    /// True when the larger box at these feet overlaps no solid voxel that the current box does not overlap already.
+    /// True when the larger box at <paramref name="newFeet"/> overlaps no solid voxel that the current box (at
+    /// <paramref name="feet"/>) does not overlap already.
     /// On the smooth natural surface the collider lets the box stand a little inside the voxels of the slope: those
     /// voxels do not stop the growth, a ceiling or a wall that only the larger box reaches does.
     /// </summary>
-    private static bool GrowsIntoNoNewRock(IVoxelVolume world, Vector3 feet, Vector3 old, Vector3 half)
+    private static bool GrowsIntoNoNewRock(IVoxelVolume world, Vector3 feet, Vector3 old, Vector3 newFeet, Vector3 half)
     {
         const float skin = 0.001f; // a box face on a voxel face does not overlap the voxel
-        int x0 = (int)MathF.Floor(feet.X - half.X + skin), x1 = (int)MathF.Floor(feet.X + half.X - skin);
-        int y0 = (int)MathF.Floor(feet.Y + skin), y1 = (int)MathF.Floor(feet.Y + (2.0f * half.Y) - skin);
-        int z0 = (int)MathF.Floor(feet.Z - half.Z + skin), z1 = (int)MathF.Floor(feet.Z + half.Z - skin);
+        int x0 = (int)MathF.Floor(newFeet.X - half.X + skin), x1 = (int)MathF.Floor(newFeet.X + half.X - skin);
+        int y0 = (int)MathF.Floor(newFeet.Y + skin), y1 = (int)MathF.Floor(newFeet.Y + (2.0f * half.Y) - skin);
+        int z0 = (int)MathF.Floor(newFeet.Z - half.Z + skin), z1 = (int)MathF.Floor(newFeet.Z + half.Z - skin);
         int ox0 = (int)MathF.Floor(feet.X - old.X + skin), ox1 = (int)MathF.Floor(feet.X + old.X - skin);
         int oy1 = (int)MathF.Floor(feet.Y + (2.0f * old.Y) - skin);
         int oz0 = (int)MathF.Floor(feet.Z - old.Z + skin), oz1 = (int)MathF.Floor(feet.Z + old.Z - skin);
