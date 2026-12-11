@@ -46,6 +46,8 @@ public partial class MainWorld
     private void StartEconomyHistory(int shelterX, int shelterZ)
     {
         var settings = MarketEconomySettings.FromBank(_commandLineSliderBank);
+        _merchantStoreSettings = MerchantStoreSettings.FromBank(_commandLineSliderBank);
+        var stores = _merchantStoreSettings;
         var ruinSettings = HistoricalRuinSettings.Default;
         var sites = _chronicleGenerator.RuinSites;
         var zones = new PlotKeepOut[sites.Length + 1];
@@ -55,8 +57,8 @@ public partial class MainWorld
         var terrain = _stratigraphy;
         _economyHistoryTask = System.Threading.Tasks.Task.Run(() =>
         {
-            var world = MarketWorld.Build(settings, chronicle, terrain, zones, (2 * ruinSettings.MinHalfSize) + 1, ruinSettings.SiteMargin,
-                EconomyMerchantCapacity, EconomyPlotCapacity);
+            var world = MarketWorld.Build(settings, chronicle, terrain, zones, stores.PlotSize, ruinSettings.SiteMargin,
+                EconomyMerchantCapacity, EconomyPlotCapacity, stores.PlotMaxRise);
             world.RunHistory();
             return world;
         });
@@ -86,6 +88,7 @@ public partial class MainWorld
         GD.Print($"[Chimera.Economy] History summary: {_economySummary}");
         GD.Print($"[Chimera.Economy] Settings (sliders 1030-1049): production {settings.ProductionValuePerPerson}, consumption {settings.ConsumptionValuePerPerson}, elasticity {settings.PriceElasticity}, floor x{settings.PriceFloorFactor}, ceiling x{settings.PriceCeilingFactor}, spoilage {settings.SpoilagePerYear}/yr, coin per person {settings.CoinPerPerson}, people per merchant {settings.PeoplePerMerchant}, trade radius {settings.TradeRadius} m, land radius {settings.LandSampleRadius} m, mine depth {settings.MineSampleDepth} m, start capital {settings.MerchantStartCapital}, carry {settings.MerchantCarryCapacityKg} kg, speed {settings.MerchantTravelSpeed} m/s, carriage {settings.TransportCostPerKgKm}/kg/km, upkeep {settings.MerchantUpkeepPerYear}/yr, plot {settings.PlotPrice}, close after {settings.CloseAfterLossYears} loss years, history steps {settings.HistoryStepsPerYear}/yr, coast share {settings.CoastPostPopulationShare}.");
         GD.Print($"[Chimera.Economy] Colony depot market {market} at ({(int)depot.X}, {(int)depot.Z}) for {people} people; Hero coin {(_heroCoinAccount >= 0 ? economy.AccountCoin(_heroCoinAccount) : 0):F0}.");
+        InitializeMerchantStores(world);
     }
 
     /// <summary>
@@ -136,7 +139,7 @@ public partial class MainWorld
             if (richest < 0 || e.Merchants[k].Coin > e.Merchants[richest].Coin) richest = k;
         }
         var text = new StringBuilder();
-        text.Append($"{alive} markets alive, {dead} dead (fallen realms); {merchants} merchants active ({e.MerchantsOpened} opened, {e.MerchantsClosed} closed in history); {e.PlotsBought} plots bought ({e.Plots.Count} held), {e.StoresExpanded} stores expanded; {e.TradeCount} trades.");
+        text.Append($"{alive} markets alive, {dead} dead (fallen realms); {merchants} merchants active ({e.MerchantsOpened} opened, {e.MerchantsClosed} closed in history); {e.PlotsBought} plots bought ({e.Plots.Count} held), {e.StoresExpanded} stores expanded, {e.StoreysBuilt} storeys built; {e.TradeCount} trades.");
         if (richestMarket >= 0) text.Append($" Richest market: {e.Markets[richestMarket].Name} ({(e.Markets[richestMarket].Alive ? "alive" : "dead")}, {e.Markets[richestMarket].Coin:F0} coin).");
         if (richest >= 0)
         {
@@ -168,6 +171,7 @@ public partial class MainWorld
             var merchants = economy.Merchants;
             for (int k = 0; k < merchants.Length; k++) _economyInboundToDepot[k] = merchants[k].Active && merchants[k].Destination == _depotMarket;
             economy.Step(_marketWorld.HistoryEndTick + microTick);
+            SyncMerchantStores();
             for (int k = 0; k < merchants.Length; k++)
             {
                 if (!_economyInboundToDepot[k] || merchants[k].Destination == _depotMarket) continue;
@@ -277,13 +281,18 @@ public partial class MainWorld
         lock (_economyLock) return _marketWorld == null || m < 0 ? "no market" : _marketWorld.Economy.Markets[m].Name.ToString();
     }
 
-    /// <summary>The living market where the Hero stands (within the land radius of a market), or -1. The depot counts too.</summary>
+    /// <summary>
+    /// The living market where the Hero stands, or -1: inside a merchant store, the store's market; else the nearest market
+    /// within its land radius. The depot counts too.
+    /// </summary>
     private int MarketWithinReach()
     {
         lock (_economyLock)
         {
             if (_marketWorld == null) return -1;
             var e = _marketWorld.Economy;
+            int store = StoreUnderHeroLocked();
+            if (store >= 0 && e.Markets[_merchantStores!.MarketOf(store)].Alive) return _merchantStores.MarketOf(store);
             var hero = _cameraController?.HeroPosition ?? Vector3.Zero;
             int m = e.NearestMarket(hero.X, hero.Z, aliveOnly: true);
             if (m < 0) return -1;
@@ -371,8 +380,20 @@ public partial class MainWorld
                     return;
                 }
                 _pendingMarketTrades.Enqueue(new MarketTradeRequest(here, good, units, sub == "buy"));
+                string? storeLine = null;
+                lock (_economyLock)
+                {
+                    int store = StoreUnderHeroLocked();
+                    if (store >= 0) storeLine = $"You trade at store {store}, the counter of merchant #{_merchantStores!.MerchantOf(store)} of {_marketWorld.Economy.Markets[_merchantStores.MarketOf(store)].Name}.";
+                }
+                if (storeLine != null) _commandChat?.AddLogMessage($"[color=#ffd54f]🏪 Store:[/color] {storeLine}");
                 return;
             }
+            case "stores":
+            case "store":
+            case "expand":
+                HandleMerchantStoreCommand(sub, parts);
+                return;
             case "caravan":
             {
                 bool sea = parts.Length >= 3 && parts[2].Equals("sea", StringComparison.OrdinalIgnoreCase);
@@ -388,7 +409,7 @@ public partial class MainWorld
                     m = _marketWorld.Economy.NearestMarket(hero.X, hero.Z, aliveOnly: true);
                 }
                 _commandChat?.AddLogMessage($"[color=#ffd54f]⚖ Nearest market:[/color] {MarketBoard(m)}");
-                _commandChat?.AddLogMessage("[color=#b0bec5]Usage: /market [all | sell <good> [n] | buy <good> [n] | caravan [sea]][/color]");
+                _commandChat?.AddLogMessage("[color=#b0bec5]Usage: /market [all | sell <good> [n] | buy <good> [n] | caravan [sea] | stores | store <n> | expand <n>][/color]");
                 return;
             }
         }

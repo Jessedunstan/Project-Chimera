@@ -42,7 +42,7 @@ public partial class MainWorld
             int columnZ = (loadCoord.Z * VoxelChunk.SizeZ) + 8;
             int surfY = _stratigraphy.GetSurfaceElevation(columnX, columnZ);
             var biome = ContinuousBiomeBlender.GetBiomeAt(_config.Seed, columnX, columnZ);
-            ProceduralTreeGrowthEngine.TryGenerateBiomeVegetationAt(_voxelWorld, _config.Seed, columnX, surfY, columnZ, biome);
+            if (!IsNearMerchantStore(columnX, columnZ)) ProceduralTreeGrowthEngine.TryGenerateBiomeVegetationAt(_voxelWorld, _config.Seed, columnX, surfY, columnZ, biome);
         }
 
         RequestRemesh(RemeshWriter.ChunkStreaming);
@@ -462,6 +462,7 @@ public partial class MainWorld
                 StepHeroFoodRequests();
                 StepHeroTradeRequests();
                 StepHeroMarketTrades();
+                StepMerchantStoreConstruction(microTick);
 
                 wt = MarkWorkerSection(WorkerSection.TroglodytesFaithFoodTrade, wt);
                 // 60 Hz Micro-tick continuous Cavern Flora & Agriculture (Plump Helmets, Tower Caps, Spore Dispersal)
