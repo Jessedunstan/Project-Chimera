@@ -614,4 +614,13 @@ public enum SliderId : ushort
     SkyIslandHelmRudderRate = 1086,
     SkyIslandRideDriftBound = 1087,
     SkyIslandSailHeadroom = 1088,
+
+    // --- Voxel block face look: built blocks, leaves, bark (1110 - 1129) ---
+    VoxelLookFaceVariation = 1110,
+    VoxelLookEdgeDarkening = 1111,
+    VoxelLookEdgeWidth = 1112,
+    VoxelLookFoliageGapShade = 1113,
+    VoxelLookBarkGrainStrength = 1114,
+    VoxelLookMicroCellsPerMetre = 1115,
+    VoxelLookDetailRange = 1116,
 }

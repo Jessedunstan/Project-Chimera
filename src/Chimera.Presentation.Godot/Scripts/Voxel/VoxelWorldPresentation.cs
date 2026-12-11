@@ -123,6 +123,9 @@ public partial class VoxelWorldPresentation : Node3D
         _terrainMaterial.SetShaderParameter("u_focus_alpha", 0.0f);
         _terrainMaterial.SetShaderParameter("u_focus_radius", 12.0f);
         _terrainMaterial.SetShaderParameter("u_focus_height", 10.0f);
+        _surfaceLookTexture = CreateSurfaceLookTexture();
+        _terrainMaterial.SetShaderParameter("u_surface_looks", _surfaceLookTexture);
+        SetBlockLook(VoxelBlockLookSettings.FromBank(new Chimera.Core.MathEngine.ContinuousParameterBank()));
 
         var fluidShader = GD.Load<Shader>("res://Shaders/voxel_fluid.gdshader");
         _fluidMaterial = new ShaderMaterial
@@ -184,6 +187,59 @@ public partial class VoxelWorldPresentation : Node3D
         _terrainMaterial.SetShaderParameter("u_focus_radius", radius);
         _terrainMaterial.SetShaderParameter("u_focus_height", height);
         _terrainMaterial.SetShaderParameter("u_camera_pos", cameraPos);
+    }
+
+    /// <summary>
+    /// The block face look table (<see cref="VoxelSurfaceLookTable"/>) as a data texture: one column for each look code,
+    /// row 0 the shadow tone and the look kind (alpha), row 1 the mid tone, row 2 the light tone. Made from Core data at
+    /// start-up (no image file).
+    /// </summary>
+    private static ImageTexture CreateSurfaceLookTexture()
+    {
+        int width = VoxelSurfaceLookTable.CodeCount;
+        var bytes = new byte[width * 3 * 4];
+        static byte B(float v) => (byte)Math.Clamp((int)MathF.Round(v * 255f), 0, 255);
+        for (int code = 0; code < width; code++)
+        {
+            var look = VoxelSurfaceLookTable.Get(code);
+            ReadOnlySpan<System.Numerics.Vector3> tones = [look.Dark, look.Mid, look.Light];
+            for (int row = 0; row < 3; row++)
+            {
+                int o = ((row * width) + code) * 4;
+                bytes[o] = B(tones[row].X);
+                bytes[o + 1] = B(tones[row].Y);
+                bytes[o + 2] = B(tones[row].Z);
+                bytes[o + 3] = row == 0 ? (byte)look.Kind : (byte)255;
+            }
+        }
+        return ImageTexture.CreateFromImage(Image.CreateFromData(width, 3, false, Image.Format.Rgba8, bytes));
+    }
+
+    private ImageTexture? _surfaceLookTexture;
+    private ImageTexture? _plainLookTexture;
+
+    /// <summary>
+    /// Frame time measurement only: false gives every block face the plain kind (the older look), so that one run can
+    /// compare the frame time with and without the block looks on the same view.
+    /// </summary>
+    public void SetBlockLooksEnabled(bool enabled)
+    {
+        EnsureMaterialLoaded();
+        _plainLookTexture ??= ImageTexture.CreateFromImage(Image.CreateEmpty(VoxelSurfaceLookTable.CodeCount, 3, false, Image.Format.Rgba8));
+        _terrainMaterial.SetShaderParameter("u_surface_looks", enabled ? _surfaceLookTexture : _plainLookTexture);
+    }
+
+    /// <summary>Block face look sliders (1110 - 1116): edge darkening, tone variation, leaf gaps, bark grain, detail scale and range.</summary>
+    public void SetBlockLook(in VoxelBlockLookSettings look)
+    {
+        EnsureMaterialLoaded();
+        _terrainMaterial.SetShaderParameter("u_block_face_variation", look.FaceVariation);
+        _terrainMaterial.SetShaderParameter("u_block_edge_darkening", look.EdgeDarkening);
+        _terrainMaterial.SetShaderParameter("u_block_edge_width", look.EdgeWidth);
+        _terrainMaterial.SetShaderParameter("u_foliage_gap_shade", look.FoliageGapShade);
+        _terrainMaterial.SetShaderParameter("u_bark_grain_strength", look.BarkGrainStrength);
+        _terrainMaterial.SetShaderParameter("u_micro_cells_per_metre", look.MicroCellsPerMetre);
+        _terrainMaterial.SetShaderParameter("u_block_detail_range", look.DetailRangeM);
     }
 
     /// <summary>Core surface climate thresholds for snow (set once, or after a climate slider change).</summary>

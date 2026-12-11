@@ -32,6 +32,8 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
         public readonly byte FloraGrowth;
         public readonly byte AggregateGravel;
         public readonly bool IsArchitectural;
+        /// <summary>The voxel carries the architectural or player-built flag (built, not grown): it selects the built look.</summary>
+        public readonly bool IsBuilt;
 
         public FaceMask(
             bool exists,
@@ -47,7 +49,8 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
             byte moisture = 0,
             byte floraGrowth = 0,
             byte aggregateGravel = 0,
-            bool isArchitectural = false)
+            bool isArchitectural = false,
+            bool isBuilt = false)
         {
             Exists = exists;
             FacingPositive = facingPositive;
@@ -63,6 +66,7 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
             FloraGrowth = floraGrowth;
             AggregateGravel = aggregateGravel;
             IsArchitectural = isArchitectural;
+            IsBuilt = isBuilt;
         }
 
         public bool Equals(FaceMask other)
@@ -80,7 +84,8 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                    Moisture == other.Moisture &&
                    FloraGrowth == other.FloraGrowth &&
                    AggregateGravel == other.AggregateGravel &&
-                   IsArchitectural == other.IsArchitectural;
+                   IsArchitectural == other.IsArchitectural &&
+                   IsBuilt == other.IsBuilt;
         }
 
         public override bool Equals(object? obj) => obj is FaceMask other && Equals(other);
@@ -90,6 +95,9 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
 
     // Reusable 2D slice buffer (max 16x16 = 256 entries)
     private readonly FaceMask[] _mask = new FaceMask[VoxelChunk.SizeX * VoxelChunk.SizeY];
+
+    /// <summary>UV2.Y of a solid face holds 256 x the look code above the flora growth byte and the gravel fraction.</summary>
+    public const float LookCodeStride = 256f;
 
     private readonly GeologicalStratigraphyGenerator? _stratigraphy;
     private readonly AlpineClimateSettings _climate;
@@ -333,7 +341,8 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                                     moisture: voxelA.Sliders.MoistureByte,
                                     floraGrowth: turfA,
                                     aggregateGravel: voxelA.Sliders.AggregateGravelByte,
-                                    isArchitectural: isArchA
+                                    isArchitectural: isArchA,
+                                    isBuilt: voxelA.IsArchitectural || voxelA.IsPlayerBuilt
                                 );
                             }
                         }
@@ -365,7 +374,8 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                                     moisture: voxelB.Sliders.MoistureByte,
                                     floraGrowth: turfB,
                                     aggregateGravel: voxelB.Sliders.AggregateGravelByte,
-                                    isArchitectural: isArchB
+                                    isArchitectural: isArchB,
+                                    isBuilt: voxelB.IsArchitectural || voxelB.IsPlayerBuilt
                                 );
                             }
                         }
@@ -543,7 +553,10 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                                 : (currentFace.IsArchitectural ? (5000f + width) : width);
                             float moisture01 = currentFace.Moisture / 255.0f;
                             float gravel01 = currentFace.AggregateGravel / 255.0f;
-                            float packedY = currentFace.FloraGrowth + Math.Clamp(gravel01, 0.0f, 0.999f);
+                            // UV2.Y: flora growth (integer 0..255) + gravel fraction, plus 256 x the look code (VoxelSurfaceLookTable:
+                            // the material id, + 512 when built). The shader reads the code for the face look of the material.
+                            float packedY = currentFace.FloraGrowth + Math.Clamp(gravel01, 0.0f, 0.98f) // 0.98: the float step at the look code band must not round the fraction up to the next integer
+                                + (LookCodeStride * VoxelSurfaceLookTable.CodeOf(currentFace.Material, currentFace.IsBuilt));
                             // UV2.X: moisture [0..1], or the frost index as a negative value [-1..0) on frosted ground.
                             float frost = (currentFace.IsFluid || currentFace.IsArchitectural)
                                 ? 0.0f
