@@ -608,7 +608,7 @@ public partial class MainWorld
             GD.PrintErr($"[AfterlifeProof] No viewport image for {fileName}.");
             return;
         }
-        string dir = ResolveProofOutputDirectory("60_afterlife");
+        string dir = ResolveProofOutputDirectory("62_afterlife");
         System.IO.Directory.CreateDirectory(dir);
         string file = System.IO.Path.Combine(dir, fileName);
         GD.Print($"[AfterlifeProof] Screenshot {file}: {img.SavePng(file)}");

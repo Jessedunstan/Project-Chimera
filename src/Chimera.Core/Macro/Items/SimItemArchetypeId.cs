@@ -101,6 +101,10 @@ public enum SimItemArchetypeId : ushort
     WovenClothRoll = 67,
     ChitinShellPlate = 68,
 
+    // --- Sea trade goods of the NPC economy (coast markets) ---
+    DriedSeaFish = 69,
+    DiverAirBladder = 70,
+
     // --- Hero fate (the Earth Forge encounter) ---
-    EmberHeartAmulet = 69
+    EmberHeartAmulet = 71
 }

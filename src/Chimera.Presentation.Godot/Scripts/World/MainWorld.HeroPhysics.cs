@@ -26,7 +26,7 @@ public partial class MainWorld
         // 60 Hz Synchronous Hero Kinematics stepped on Presentation Thread (zero input latency)
         if (_cameraController != null && _voxelWorld != null && !_isPaused && !_autoCaptureMatrixRelayProof)
         {
-            var intent = ElvenProofStairIntent(_cameraController.GetHeroInputIntent());
+            var intent = SkyIslandProofIntent(ElvenProofStairIntent(_cameraController.GetHeroInputIntent()));
             lock (_heroInputLock)
             {
                 if (_mountedSkyCreatureId >= 0 && _mountedSkyCreatureId < _skyCreatureEngine.CreatureCount)
@@ -53,7 +53,7 @@ public partial class MainWorld
                     if (!HeroBodyCanAct(in fate)) intent = default;
                     else if (_fateProofHostWalk != SVector3.Zero) intent = new KinematicInput(new System.Numerics.Vector2(_fateProofHostWalk.X, _fateProofHostWalk.Z), false, false);
                     intent = PrepareHeroTraversalStep(intent); // grapple rope and climbing (MainWorld.Grapple.cs)
-                    if (!TryStepHeroOnCrabDeck(in intent)) AabbVoxelCollider.Step(_voxelWorld, ref _heroKinematicBody, in intent, _stratigraphy, carriedMalachorMassKg: carriedMalachorKg);
+                    if (!TryStepHeroOnCrabDeck(in intent) && !TryStepHeroOnSkyIsland(in intent)) AabbVoxelCollider.Step(_voxelWorld, ref _heroKinematicBody, in intent, _stratigraphy, carriedMalachorMassKg: carriedMalachorKg);
                 }
                 bool groundedOnDetonateBody = _heroKinematicBody.IsGrounded;
                 if (_detonateEngine.ResolveHeroCollision(
@@ -66,6 +66,7 @@ public partial class MainWorld
                     if (groundedOnDetonateBody)
                         _heroKinematicBody.Flags |= KinematicCollisionFlags.Grounded;
                 }
+                ApplyHeroBreathingAids();
                 _heroSubmersion.Step(in _heroKinematicBody);
 
                 // Continuous mud drag and emergent footpath wear (ContinuousKinematicsModifier)

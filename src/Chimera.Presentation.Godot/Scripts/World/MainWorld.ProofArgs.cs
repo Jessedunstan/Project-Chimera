@@ -543,6 +543,16 @@ public partial class MainWorld
                 GD.Print("[SelfTest] In-game self-test active: runtime checks on live objects, then quit with exit code 0 (all pass) or 1.");
                 break;
             }
+            if (arg == "--capture-economy-proof")
+            {
+                _autoCaptureEconomyProof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                GD.Print("[MainWorld] Automated market economy proof capture active!");
+                break;
+            }
+
             if (arg == "--capture-tree-fall-proof")
             {
                 _autoCaptureTreeFallProof = true;
@@ -550,6 +560,15 @@ public partial class MainWorld
                 _ttsAudioEnabled = false;
                 if (_hudLabel != null) _hudLabel.Visible = false;
                 GD.Print("[TreeProof] Automated tree fall proof capture active!");
+                break;
+            }
+            if (arg == "--capture-sailing-island-proof")
+            {
+                _autoCaptureSkyIslandProof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                GD.Print("[IslandProof] Automated sailing island proof capture active!");
                 break;
             }
             if (arg == "--capture-crab-proof")

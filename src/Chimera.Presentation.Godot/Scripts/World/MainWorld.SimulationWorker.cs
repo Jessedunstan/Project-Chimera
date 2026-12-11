@@ -449,6 +449,8 @@ public partial class MainWorld
                 wt = MarkWorkerSection(WorkerSection.Castle, wt);
                 StepCrab(microTick);
                 wt = MarkWorkerSection(WorkerSection.Crab, wt);
+                StepSkyIsland(microTick);
+                wt = MarkWorkerSection(WorkerSection.SkyIsland, wt);
 
                 // 60 Hz Micro-tick continuous RimWorld humanoid simulation (needs, jobs, 3D locomotion, & Architect designations)
                 StepColonistMicroTick(microTick, simTick, activeCaveIns, caveInEvents.AsSpan());
@@ -458,6 +460,7 @@ public partial class MainWorld
                 StepFaith();
                 StepHeroFoodRequests();
                 StepHeroTradeRequests();
+                StepHeroMarketTrades();
 
                 wt = MarkWorkerSection(WorkerSection.TroglodytesFaithFoodTrade, wt);
                 // 60 Hz Micro-tick continuous Cavern Flora & Agriculture (Plump Helmets, Tower Caps, Spore Dispersal)
@@ -556,6 +559,7 @@ public partial class MainWorld
                 if (microTick % 60 == 0)
                 {
                     simTick++;
+                    StepEconomyWorker(microTick);
                     StepHazardCycleFromWeather(simTick, currentHeroBody.Position);
                     ApplyPendingHazardRequest(simTick);
                     _evacuationController.StepSimulation(_creatureAgents.AsSpan(0, 4), _hazardCycle);

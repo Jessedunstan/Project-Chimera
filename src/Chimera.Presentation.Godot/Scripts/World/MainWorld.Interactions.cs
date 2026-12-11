@@ -404,6 +404,12 @@ public partial class MainWorld
     private void TriggerTradeDepotInteraction(bool offeredOnPurpose = false)
     {
         var held = GetActiveHeldSimItemArchetype();
+        ShowDepotMarketBoard();
+        if (!offeredOnPurpose && MarketGoods.TryFromArchetype(held, out var marketGood))
+        {
+            _pendingMarketTrades.Enqueue(new MarketTradeRequest(_depotMarket, marketGood, 1, Buy: false)); // the held good is sold to the colony market
+            return;
+        }
         if (held != SimItemArchetypeId.None)
         {
             DwarvenTradeDepotStation.ResolveCommodityFromArchetype(held, out _, out _, out bool isWood);

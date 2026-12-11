@@ -297,6 +297,29 @@ public partial class MainWorld
             return (gone && reply.Contains("is gone", StringComparison.Ordinal),
                 $"replica {(w._crabDeckReplica == null ? "none" : "PRESENT")}, presenter {(w._crabPresenter == null ? "none" : "PRESENT")}, walker {(w._crabNomad == null ? "none" : "PRESENT")} {ticks} simulation ticks after /crab remove");
         }),
+        ("sailing_island_spawn", "/island", 30, (w, reply, ticks) =>
+        {
+            SkyIslandPose p = w._skyIslandLatestPose;
+            return (w._skyIslandReplica != null && p.Tick != 0 && p.EquilibriumAltitudeM > 0f,
+                $"pose tick {p.Tick} after {ticks} simulation ticks, centre of mass {p.CenterOfMass}, float height {p.EquilibriumAltitudeM:F1} m, mass {p.MassKg:F0} kg");
+        }),
+        ("sailing_island_board", "/island board", 240, (w, reply, ticks) =>
+        {
+            bool grounded;
+            lock (w._heroInputLock) grounded = w._heroKinematicBody.IsGrounded;
+            w._selfTestIslandLocalStart = w.HeroIslandLocal();
+            w._selfTestIslandComStart = w._skyIslandLatestPose.CenterOfMass;
+            return (w._heroIslandRide.OnDeck && grounded, $"Hero on deck {w._heroIslandRide.OnDeck}, grounded {grounded}, deck-local {w._selfTestIslandLocalStart}, {ticks} simulation ticks after /island board");
+        }),
+        ("sailing_island_ride", "/island sail 1", 900, (w, reply, ticks) =>
+        {
+            SkyIslandPose p = w._skyIslandLatestPose;
+            float sailed = Horizontal(p.CenterOfMass - w._selfTestIslandComStart);
+            float drift = System.Numerics.Vector3.Distance(w.HeroIslandLocal(), w._selfTestIslandLocalStart);
+            float bound = w.SkyIslandSettingsNow.RideDriftBoundM;
+            return (w._heroIslandRide.OnDeck && sailed >= 1f && drift < bound,
+                $"island sailed {sailed:F1} m in {ticks} simulation ticks (speed {p.HorizontalSpeed:F2} m/s, sail {p.Sail01:F2}); Hero on deck {w._heroIslandRide.OnDeck}, drift {drift:F3} m (bound {bound:F2} m)");
+        }),
         ("hazard_next_moves_phase", "/hazard next", 60, (w, reply, ticks) =>
             (w._hazardCycle.CurrentPhase != w._selfTestHazardPhaseBefore,
              $"phase {w._selfTestHazardPhaseBefore} -> {w._hazardCycle.CurrentPhase} after {ticks} simulation ticks (not restored: the cycle moves on by itself)")),
@@ -307,6 +330,7 @@ public partial class MainWorld
     private int _selfTestCrabSpawnsBefore;
     private int _selfTestRuinsPlaced;
     private System.Numerics.Vector3 _selfTestCrabCenter;
+    private System.Numerics.Vector3 _selfTestIslandLocalStart, _selfTestIslandComStart;
 
     /// <summary>Runs one check; an exception is a FAIL with its message, so one lane cannot stop the others.</summary>
     private void RunGuarded(string name, Func<(bool Pass, string Detail)> check)
@@ -328,6 +352,8 @@ public partial class MainWorld
         _selfTestHazardPhaseBefore = _hazardCycle.CurrentPhase;
         _selfTestGrappleBefore = _heroGrapple.Phase;
         _selfTestCrabSpawnsBefore = _crabSpawnCount;
+
+        RunGuarded("market_prices_respond", CheckMarketPricesRespond);
 
         RunGuarded("companions_roster", () =>
         {
