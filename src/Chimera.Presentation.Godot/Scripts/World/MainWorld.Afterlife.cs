@@ -547,7 +547,7 @@ public partial class MainWorld
 
         _fateStatusLabel = new Label { Name = "FateStatus", HorizontalAlignment = HorizontalAlignment.Center, Visible = false };
         _fateStatusLabel.SetAnchorsPreset(Control.LayoutPreset.CenterTop);
-        _fateStatusLabel.Position = new Vector2(-420, 64);
+        _fateStatusLabel.Position = new Vector2(-420, 118);
         _fateStatusLabel.Size = new Vector2(840, 28);
         _fateStatusLabel.AddThemeFontSizeOverride("font_size", 16);
         _fateStatusLabel.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0));

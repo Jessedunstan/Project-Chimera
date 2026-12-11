@@ -12,6 +12,7 @@ namespace Chimera.Presentation.Godot.World;
 public partial class MainWorld
 {
     private const ulong SelfTestFateExtraWaitMs = 30000; // wall-clock margin over the slider times on a loaded machine
+    private const ulong SelfTestFateSlowLimitMs = 120000; // hard wall-clock limit of a wait that still makes progress
 
     private long _selfTestFateSessionTime;
     private bool _selfTestFateReachedEncounter;
@@ -32,14 +33,22 @@ public partial class MainWorld
                 _selfTestStep = 11;
                 return false;
             case 11:
-                if (fate.State != HeroFateState.Encounter && elapsed < (ulong)(_fateSettings.DyingTicks * 1000L / HeroFateSettings.TicksPerSecond) + SelfTestFateExtraWaitMs) return false;
+                if (fate.State != HeroFateState.Encounter && elapsed < (fate.State == HeroFateState.Dying ? SelfTestFateSlowLimitMs : (ulong)(_fateSettings.DyingTicks * 1000L / HeroFateSettings.TicksPerSecond) + SelfTestFateExtraWaitMs)) return false;
                 _selfTestFateReachedEncounter = fate.State == HeroFateState.Encounter;
-                _selfTestFateTicksMark = fate.TicksInState;
+                _selfTestFateTicksMark = -1;
                 PressKeyForSelfTest(Key.P); // pause through the real key path
                 _selfTestStepStartMs = now;
                 _selfTestStep = 12;
                 return false;
             case 12:
+                if (_selfTestFateTicksMark < 0)
+                {
+                    // The mark is taken once the pause is on: the key event and a running tick land first.
+                    if (elapsed < SelfTestPauseSettleMs || (!_isPaused && elapsed < SelfTestPauseWindowMs)) return false;
+                    _selfTestFateTicksMark = fate.TicksInState;
+                    _selfTestStepStartMs = now;
+                    return false;
+                }
                 if (elapsed < SelfTestPauseWindowMs) return false;
                 _selfTestFatePause = $"paused {_isPaused}, encounter clock {_selfTestFateTicksMark} -> {fate.TicksInState} ticks in {elapsed} ms";
                 bool held = _isPaused && fate.TicksInState == _selfTestFateTicksMark;
@@ -51,7 +60,7 @@ public partial class MainWorld
                 return false;
             case 13:
                 bool woke = fate.State == HeroFateState.Alive && fate.AmuletHolder == AmuletHolder.Hero && !HeroHealthView().IsDead;
-                if (!woke && elapsed < (ulong)(_fateSettings.RecoveryTicks * 1000L / HeroFateSettings.TicksPerSecond) + SelfTestFateExtraWaitMs) return false;
+                if (!woke && elapsed < (fate.State == HeroFateState.Recovering ? SelfTestFateSlowLimitMs : (ulong)(_fateSettings.RecoveryTicks * 1000L / HeroFateSettings.TicksPerSecond) + SelfTestFateExtraWaitMs)) return false;
                 long sessionTime = PlayerSessionPersistence.SessionWriteTimeTicks(_config.Seed);
                 bool pauseHeld = !_selfTestFatePause.StartsWith("FAILED", System.StringComparison.Ordinal);
                 SelfTestReport("mortal_wound_offers_fate", _selfTestFateReachedEncounter && pauseHeld && woke && sessionTime == _selfTestFateSessionTime,

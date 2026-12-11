@@ -23,12 +23,14 @@ public partial class MainWorld
     private const int AfterlifeProofStableFrames = 120;      // frames with a constant chunk count before the proof starts
     private const int AfterlifeProofSettleFrames = 20;       // drawn frames before a shot
     private const int AfterlifeProofStrikeFrames = 8;        // drawn frames between two strikes
-    private const int AfterlifeProofMaxStrikes = 160;        // strike budget for one mortal wound
+    private const int AfterlifeProofMaxStrikes = 160;        // strike and wait budget for one mortal wound
     private const ulong AfterlifeProofStreamTimeoutMs = 180000;
     private const ulong AfterlifeProofExtraWaitMs = 30000;   // wall-clock margin over the slider times on a loaded machine
+    private const ulong AfterlifeProofSlowLimitMs = 180000;  // hard wall-clock limit of a wait that still makes progress
     private const ulong AfterlifeProofPowerWaitMs = 120000;  // wait for the faith power of one healing touch
     private const float AfterlifeProofCompanionGap = 5.0f;   // metres between the Hero and the companion at a set-up teleport
     private const float AfterlifeProofFloatSeconds = 1.0f;   // the spirit rises this long
+    private const int AfterlifeProofFlatSearch = 24;         // cells searched around a point for flat dry ground
 
     private bool _autoCaptureAfterlifeProof;
     private int _afterlifeProofStep = -1;
@@ -50,6 +52,13 @@ public partial class MainWorld
         if (_cameraController == null || _afterlifeProofStep >= done) return;
         ulong now = Time.GetTicksMsec();
         var fate = ReadFateView();
+        // The Hero rig shows only in the Commander view; the proof shows it for the pictures (as the combat proof does).
+        // A spirit has no rig: its body is the corpse rig.
+        if (!fate.IsSpiritForm && _cameraController.HeroRig != null)
+        {
+            _cameraController.HeroAvatar.Visible = true; // the rig is a child of the avatar
+            _cameraController.HeroRig.Visible = true;
+        }
 
         if (_afterlifeProofStep < 0)
         {
@@ -80,22 +89,26 @@ public partial class MainWorld
                 return;
             }
             GD.Print($"[AfterlifeProof] Start: {_loadedChunkCount} chunks, Hero at {_cameraController.HeroPosition}, fate {fate.State}, settings dying {_fateSettings.DyingTicks} / recovery {_fateSettings.RecoveryTicks} / leash {_fateSettings.SpiritLeashMeters} m / reach {_fateSettings.TouchReachMeters} m.");
-            _afterlifeProofStep = 1;
+            // Set-up: flat dry ground near the stockpile, so the lying body is not hidden by a slope in the pictures.
+            TeleportHero(FlatDryFeetNear(_constructionStockpile.Position, 4, AfterlifeProofFlatSearch));
+            Next(1, AfterlifeProofSettleFrames * 3);
             return;
         }
 
         if (Engine.GetFramesDrawn() < _afterlifeProofNextFrame) return;
         ulong elapsed = now - _afterlifeProofWaitStartMs;
-        ulong dyingLimit = TicksToMs(_fateSettings.DyingTicks) + AfterlifeProofExtraWaitMs;
+        // The dying wait: the slider time plus a margin, and longer while the state is still Dying (a slow, shared machine
+        // runs the simulation below real time). The hard limit stays.
+        ulong dyingLimit = fate.State == HeroFateState.Dying ? AfterlifeProofSlowLimitMs : TicksToMs(_fateSettings.DyingTicks) + AfterlifeProofExtraWaitMs;
 
         switch (_afterlifeProofStep)
         {
             // ---- 1. Mortal wound by real torso strikes, then dying. Picture 1. [P] holds the dying clock.
             case 1:
-                if (!StrikeUntilMortal(fate)) return;
+                if (!_teleportPrewarm.IsDone || !StrikeUntilMortal(fate)) return;
                 CountAfterlifeProof(fate.State == HeroFateState.Dying && !HeroFateRules.IsDecapitated(_heroCombatAnatomy, HeroHealthView()),
                     $"mortal wound after {_afterlifeProofStrikes} torso strikes: state {fate.State}, killer '{fate.Killer}', not decapitated, the body lies down {fate.BodyLiesDown}");
-                AimCombatProofSideView();
+                AimAfterlifeView(_cameraController.HeroPosition + new Vector3(0, 0.3f, 0), CameraController.PlayerEyeHeight * 2.2f, CameraController.PlayerEyeHeight * 1.6f);
                 Next(2, AfterlifeProofSettleFrames);
                 break;
             case 2:
@@ -135,7 +148,8 @@ public partial class MainWorld
                 CountAfterlifeProof(fate.State == HeroFateState.Recovering && fate.AmuletHolder == AmuletHolder.Hero && !HeroHealthView().IsDead && fate.RecoveryTicksTotal == _fateSettings.RecoveryTicks && _fateWornAmulet is { Visible: true },
                     $"amulet chosen: state {fate.State}, amulet {fate.AmuletHolder} (worn model visible {_fateWornAmulet?.Visible}), body alive {!HeroHealthView().IsDead}, recovery {fate.RecoveryTicksTotal} ticks (slider {_fateSettings.RecoveryTicks}), health {HeroHealthView().GetOverallHealthFraction():P0}");
                 _commandChat.Visible = false;
-                AimAfterlifeView(_fateWornAmulet!.GlobalPosition, CameraController.PlayerEyeHeight * 0.8f, 0.5f);
+                AimAfterlifeView(_fateWornAmulet!.GlobalPosition, CameraController.PlayerEyeHeight * 0.6f, CameraController.PlayerEyeHeight * 0.7f);
+                GD.Print($"[AfterlifeProof] Amulet picture: amulet at {_fateWornAmulet.GlobalPosition}, rig at {_cameraController.HeroRig?.GlobalPosition} (visible {_cameraController.HeroRig?.Visible}, lying {_cameraController.HeroRig?.IsLyingDead}), amulet facing {_fateWornAmulet.GlobalTransform.Basis.Z}.");
                 Next(9, AfterlifeProofSettleFrames);
                 break;
             case 9:
@@ -145,7 +159,7 @@ public partial class MainWorld
 
             // ---- 4. Wake where the body fell; the wounds go on closing through the wound model.
             case 10:
-                if (fate.State != HeroFateState.Alive && elapsed < TicksToMs(_fateSettings.RecoveryTicks) + AfterlifeProofExtraWaitMs) return;
+                if (fate.State != HeroFateState.Alive && elapsed < (fate.State == HeroFateState.Recovering ? AfterlifeProofSlowLimitMs : TicksToMs(_fateSettings.RecoveryTicks) + AfterlifeProofExtraWaitMs)) return;
                 float fromBody = SVector3.Distance(ToS(_cameraController.HeroPosition), fate.BodyPosition);
                 _afterlifeProofValue = HeroHealthView().GetOverallHealthFraction();
                 CountAfterlifeProof(fate.State == HeroFateState.Alive && fromBody < 1.5f && _afterlifeProofValue < 1.0f && !_cameraController.IsHeroDeadView,
@@ -198,7 +212,7 @@ public partial class MainWorld
                 Next(17, 1);
                 break;
             case 17:
-                if (fate.State != HeroFateState.Alive && elapsed < TicksToMs(fate.RecoveryTicksTotal) + AfterlifeProofExtraWaitMs) return;
+                if (fate.State != HeroFateState.Alive && elapsed < (fate.State == HeroFateState.Recovering ? AfterlifeProofSlowLimitMs : TicksToMs(fate.RecoveryTicksTotal) + AfterlifeProofExtraWaitMs)) return;
                 if (fate.State != HeroFateState.Alive) { FailAfterlifeProof($"no wake after the second mend (state {fate.State})"); return; }
                 // Set-up: stand near a companion, so a witness can see the amulet.
                 _afterlifeProofTarget = NearestCompanionTo(ToS(_cameraController.HeroPosition));
@@ -243,7 +257,7 @@ public partial class MainWorld
 
             // ---- 9. The spirit path: a mortal wound, the spirit button, the body stays as a corpse.
             case 24:
-                if (!StrikeUntilMortal(fate)) return;
+                if (!_teleportPrewarm.IsDone || !StrikeUntilMortal(fate)) return;
                 Next(25, 1);
                 break;
             case 25:
@@ -269,7 +283,8 @@ public partial class MainWorld
                 float rose = _afterlifeProofValue - _afterlifeProofMark.Y;
                 CountAfterlifeProof(rose > 0.5f * _fateSettings.SpiritSpeedMs * AfterlifeProofFloatSeconds && System.Math.Abs(_cameraController.HeroPosition.Y - _afterlifeProofValue) < 0.05f,
                     $"the spirit floats: rose {rose:F2} m in {AfterlifeProofFloatSeconds} s (speed {_fateSettings.SpiritSpeedMs} m/s), then held {_cameraController.HeroPosition.Y - _afterlifeProofValue:+0.00;-0.00} m in 1 s (no gravity)");
-                AimAfterlifeView(_cameraController.HeroPosition.Lerp(ToG(fate.BodyPosition), 0.5f), CameraController.PlayerEyeHeight * 3.0f, CameraController.PlayerEyeHeight);
+                AimAfterlifeView(ToG(fate.BodyPosition) + new Vector3(0, 1.6f, 0), CameraController.PlayerEyeHeight * 4.0f, CameraController.PlayerEyeHeight * 0.8f);
+                GD.Print($"[AfterlifeProof] Spirit picture: corpse rig at {_fateCorpseRig?.GlobalPosition} (visible {_fateCorpseRig?.Visible}), spirit glow at {_fateSpiritGlow?.GlobalPosition} (visible {_fateSpiritGlow?.Visible}), spirit body {_cameraController.HeroPosition}.");
                 Next(29, AfterlifeProofSettleFrames);
                 break;
             case 29:
@@ -329,6 +344,15 @@ public partial class MainWorld
                 break;
             }
             case 34:
+            {
+                // Aim again on the live host position, then shoot a few frames later (the shot is the last drawn frame).
+                _companionStatus[_afterlifeProofTarget].TryRead(out var now34);
+                AimAfterlifeView(ToG(now34.Position) + new Vector3(0, 1.0f, 0), CameraController.PlayerEyeHeight * 2.5f, CameraController.PlayerEyeHeight * 0.8f);
+                Next(98, 4); // 98: the shot (below the done mark)
+                break;
+            }
+            case 98:
+                GD.Print($"[AfterlifeProof] Host picture: camera {_cameraController.Camera?.GlobalPosition} locked {_cameraController.IsCameraLocked}, Hero body {_cameraController.HeroPosition}, label {_companionLabels?[_afterlifeProofTarget].Position} visible {_companionLabels?[_afterlifeProofTarget].Visible}.");
                 SaveAfterlifeShot("5_walking_in_a_companion.png");
                 _fateProofHostWalk = SVector3.Zero;
                 _cameraController.IsCameraLocked = false;
@@ -357,7 +381,8 @@ public partial class MainWorld
                 int wounds = _historicalLedger.CopyEventsByType(HistoricalEventType.HeroMortallyWounded, events);
                 int deaths = _historicalLedger.CopyEventsByType(HistoricalEventType.HeroTrulyDied, events[wounds..]);
                 int stolen = _historicalLedger.CopyEventsByType(HistoricalEventType.ArtifactStolen, events[(wounds + deaths)..]);
-                CountAfterlifeProof(wounds >= 4 && deaths == 2, $"chronicle: {wounds} mortal wounds, {deaths} true deaths, {stolen} amulet thefts recorded");
+                // Mortal wounds: the first, the second (amulet on) and the spirit one. The wound without the amulet is a true death at once.
+                CountAfterlifeProof(wounds == 3 && deaths == 2 && stolen == (fate.AmuletHolder == AmuletHolder.Person ? 1 : 0), $"chronicle: {wounds} mortal wounds, {deaths} true deaths, {stolen} amulet thefts recorded");
                 for (int i = 0; i < wounds + deaths + stolen; i++) GD.Print($"[AfterlifeProof] Chronicle {events[i].EventType}: tick {events[i].WorldTick}, killer id {events[i].SecondaryEntityId}.");
                 FinishAfterlifeProof();
                 break;
@@ -374,10 +399,16 @@ public partial class MainWorld
             FailAfterlifeProof($"the Hero is not dead after {_afterlifeProofStrikes} torso strikes");
             return false;
         }
+        _afterlifeProofStrikes++; // a strike or a wait: both count against the budget
         if (!HeroHealthView().IsDead)
         {
-            _afterlifeProofStrikes++;
-            HandleBeastStrikeCommand(new[] { "/beast", "strike", "1", FindSeedOfAStrikeOn(PawnBodyPartIndex.Torso).ToString(), "pinned" });
+            // Only a seed that really hits the torso: when the torso is destroyed, no seed does (the search gives 0, which
+            // can hit the neck and cut the head off). Then the proof waits for the bleeding to end the life.
+            long seed = FindSeedOfAStrikeOn(PawnBodyPartIndex.Torso);
+            if (Chimera.Core.Macro.Anatomy.AnatomicalCombatResolver.SelectStrikeZone((ulong)seed, HeroHealthView()) == PawnBodyPartIndex.Torso)
+            {
+                HandleBeastStrikeCommand(new[] { "/beast", "strike", "1", seed.ToString(), "pinned" });
+            }
         }
         _afterlifeProofNextFrame = Engine.GetFramesDrawn() + AfterlifeProofStrikeFrames;
         return false;
@@ -386,17 +417,27 @@ public partial class MainWorld
     /// <summary>[P] in the dying or encounter state: the worker stops, so the fate clock holds. Then [P] again.</summary>
     private void CheckPauseHoldsFate(in FateView fate, int next)
     {
-        _afterlifeProofTicksMark = fate.TicksInState;
-        _afterlifeProofValue = (float)fate.State;
         PressKeyForSelfTest(Key.P);
+        _afterlifeProofTicksMark = -1;
         Next(next, 1);
     }
 
+    /// <summary>The clock mark is taken once the pause is on (the key event and the last worker tick land first).</summary>
     private void FinishPauseCheck(in FateView fate, int next)
     {
-        if (Time.GetTicksMsec() - _afterlifeProofWaitStartMs < SelfTestPauseWindowMs + 500) return;
+        ulong waited = Time.GetTicksMsec() - _afterlifeProofWaitStartMs;
+        if (_afterlifeProofTicksMark < 0)
+        {
+            if (!_isPaused && waited < SelfTestPauseWindowMs) return;
+            if (waited < SelfTestPauseSettleMs) return;
+            _afterlifeProofTicksMark = fate.TicksInState;
+            _afterlifeProofValue = (float)fate.State;
+            _afterlifeProofWaitStartMs = Time.GetTicksMsec();
+            return;
+        }
+        if (waited < SelfTestPauseWindowMs) return;
         CountAfterlifeProof(_isPaused && fate.TicksInState == _afterlifeProofTicksMark && (float)fate.State == _afterlifeProofValue,
-            $"[P] in {fate.State}: paused {_isPaused}, the fate clock {_afterlifeProofTicksMark} -> {fate.TicksInState} ticks in {Time.GetTicksMsec() - _afterlifeProofWaitStartMs} ms");
+            $"[P] in {fate.State}: paused {_isPaused}, the fate clock {_afterlifeProofTicksMark} -> {fate.TicksInState} ticks in {waited} ms");
         PressKeyForSelfTest(Key.P);
         Next(next, AfterlifeProofSettleFrames);
     }
@@ -455,9 +496,40 @@ public partial class MainWorld
     private void TeleportNearCompanion(int index)
     {
         _companionStatus[index].TryRead(out var s);
-        int x = (int)System.MathF.Floor(s.Position.X + AfterlifeProofCompanionGap), z = (int)System.MathF.Floor(s.Position.Z);
-        TeleportHero(DrySurfaceFeet(x, z));
-        GD.Print($"[AfterlifeProof] Set-up teleport near {s.Name} at {s.Position}: Hero to ({x}, {z}).");
+        Vector3 feet = FlatDryFeetNear(s.Position, (int)AfterlifeProofCompanionGap, AfterlifeProofFlatSearch);
+        TeleportHero(feet);
+        GD.Print($"[AfterlifeProof] Set-up teleport near {s.Name} at {s.Position}: Hero to {feet}.");
+    }
+
+    /// <summary>
+    /// Set-up: the nearest dry column at least <paramref name="minDistance"/> cells from <paramref name="centre"/> whose
+    /// 5 x 5 neighbourhood has one surface height (flat), so a lying body shows. Falls back to the dry column at the start.
+    /// </summary>
+    private Vector3 FlatDryFeetNear(SVector3 centre, int minDistance, int searchRadius)
+    {
+        int cx = (int)System.MathF.Floor(centre.X), cz = (int)System.MathF.Floor(centre.Z);
+        for (int r = minDistance; r <= searchRadius; r++)
+        {
+            for (int dx = -r; dx <= r; dx++)
+            {
+                for (int dz = -r; dz <= r; dz++)
+                {
+                    if (System.Math.Max(System.Math.Abs(dx), System.Math.Abs(dz)) != r) continue;
+                    int x = cx + dx, z = cz + dz;
+                    int e = _stratigraphy.GetSurfaceElevation(x, z);
+                    bool flat = true;
+                    for (int ax = -2; ax <= 2 && flat; ax++)
+                        for (int az = -2; az <= 2 && flat; az++)
+                            flat = _stratigraphy.GetSurfaceElevation(x + ax, z + az) == e;
+                    if (!flat) continue;
+                    Vector3 feet = DrySurfaceFeet(x, z);
+                    if (Mathf.FloorToInt(feet.X) != x || Mathf.FloorToInt(feet.Z) != z) continue; // water column: moved
+                    if (!_voxelWorld.GetVoxel(x, Mathf.FloorToInt(feet.Y), z).IsAir || !_voxelWorld.GetVoxel(x, Mathf.FloorToInt(feet.Y) + 1, z).IsAir) continue;
+                    return feet;
+                }
+            }
+        }
+        return DrySurfaceFeet(cx + minDistance, cz);
     }
 
     private SVector3 HorizontalAwayFromCompanion(int index, SVector3 from)
@@ -471,16 +543,27 @@ public partial class MainWorld
         return dir;
     }
 
+    /// <summary>A fixed camera at the given distance and height, from the first compass side with air and a clear line of sight.</summary>
     private void AimAfterlifeView(Vector3 target, float distance, float height)
     {
+        const int compassDirections = 16;
         Vector3 best = target + new Vector3(distance, height, 0);
-        for (int d = 0; d < 8; d++)
+        bool clear = false;
+        for (int lift = 0; lift < 3 && !clear; lift++)
         {
-            float a = d * Mathf.Tau / 8;
-            Vector3 eye = target + new Vector3(Mathf.Sin(a) * distance, height, Mathf.Cos(a) * distance);
-            if (_voxelWorld.GetVoxel(Mathf.FloorToInt(eye.X), Mathf.FloorToInt(eye.Y), Mathf.FloorToInt(eye.Z)).IsAir) { best = eye; break; }
+            for (int d = 0; d < compassDirections; d++)
+            {
+                float a = d * Mathf.Tau / compassDirections;
+                Vector3 eye = target + new Vector3(Mathf.Sin(a) * distance, height * (1 + lift), Mathf.Cos(a) * distance);
+                if (!_voxelWorld.GetVoxel(Mathf.FloorToInt(eye.X), Mathf.FloorToInt(eye.Y), Mathf.FloorToInt(eye.Z)).IsAir) continue;
+                if (!Chimera.Core.Micro.Society.PledgedCompanionRoster.HasLineOfSight(_voxelWorld, ToS(eye), ToS(target))) continue;
+                best = eye;
+                clear = true;
+                break;
+            }
         }
         _cameraController!.SetExplicitCameraView(best, target);
+        GD.Print($"[AfterlifeProof] View: eye {best}, target {target}, clear line of sight {clear}.");
     }
 
     private void Next(int step, int frames)
