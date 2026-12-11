@@ -42,6 +42,10 @@ public partial class MainWorld
     private int _pendingCommandedBeastStrikes; // Command Chat (main thread) -> simulation worker
     private long _commandedStrikeSeed = NoCommandedSeed; // optional seed of /beast strike, for a repeatable strike
     private volatile bool _commandedStrikePinned;           // /beast strike ... pinned: the Hero is held against a wall (test)
+    private const int AnyCommandedStrikePart = -1;
+    // Proof (main thread) -> simulation worker: the next commanded strike happens only if its seed still hits this body part.
+    // The main thread picks a seed from a health copy that can be one tick old; the worker owns the true health.
+    private int _commandedStrikeRequiredPart = AnyCommandedStrikePart;
 
     /// <summary>The seed of a strike in normal play: one value for each beast and tick.</summary>
     private static ulong BeastStrikeSeed(in DfBeastInstance beast, ulong microTick) => ((ulong)beast.EntityId << 32) ^ microTick;
@@ -76,10 +80,16 @@ public partial class MainWorld
         bool pinned = _commandedStrikePinned;
         _commandedStrikePinned = false;
         long fixedSeed = System.Threading.Interlocked.Exchange(ref _commandedStrikeSeed, NoCommandedSeed);
+        int requiredPart = System.Threading.Interlocked.Exchange(ref _commandedStrikeRequiredPart, AnyCommandedStrikePart);
         var contact = new BeastAttackOutcome { Triggered = 1, AttackVector = DfBeastAttackVector.None };
         for (int i = 0; i < count && !_heroHealth.IsDead; i++)
         {
             ulong seed = fixedSeed >= 0 ? (ulong)fixedSeed + (ulong)i : BeastStrikeSeed(in beast, microTick + (ulong)i);
+            if (requiredPart != AnyCommandedStrikePart && (int)AnatomicalCombatResolver.SelectStrikeZone(seed, in _heroHealth) != requiredPart)
+            {
+                GD.Print($"[MainWorld] Commanded strike not done: seed {seed} no longer hits {(PawnBodyPartIndex)requiredPart}.");
+                continue;
+            }
             TryResolveBeastStrikeOnHero(in beast, in contact, in heroPosition, seed, pinned);
             _commandChat?.AddLogMessage($"[color=#ffab91]{_lastMiningFeedback}[/color]");
         }
