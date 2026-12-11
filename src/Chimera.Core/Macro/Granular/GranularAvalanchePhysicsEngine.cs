@@ -94,6 +94,8 @@ namespace Chimera.Core.Macro.Granular
             apronCount = 0;
             voxelsDisplacedCount = 0;
             if (world == null) return false;
+            // A leaf hangs in a tree crown, not on a granular slope: the tree felling rule moves tree mass, not a slump.
+            if (MaterialRegistry.IsLeaf(minedMaterial)) return false;
 
             float frictionDeg = GetMaterialReposeAngleDeg(minedMaterial);
             float tanPhi = MathF.Tan(frictionDeg * (MathF.PI / 180.0f));

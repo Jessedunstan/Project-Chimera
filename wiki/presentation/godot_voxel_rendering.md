@@ -85,7 +85,7 @@ Terrain rendering utilizes a custom GLSL spatial shader that responds dynamicall
 
 ## 2.1a Block Face Looks (`VoxelSurfaceLookTable`, sliders 1110 - 1116)
 Greedy (block) faces carry a look code in `UV2.y` above 256: the material id, plus 512 when the voxel has the architectural or player-built flag. `VoxelWorldPresentation` uploads the Core table `VoxelSurfaceLookTable` once as a 1024 x 3 data texture (`u_surface_looks`: shadow tone + kind, mid tone, light tone). The shader draws the face by kind, not by a guess from the vertex colour:
-- **Foliage** (open sky, no glow): micro-voxel leaf cells in three ramp tones, dark gaps, light top faces, shadowed bottom faces. Surface trees use `FloraSporeCap` (needles) and `FloraPlumpHelmet` (broad leaves) as leaves; caves keep their own colours.
+- **Foliage** (no glow): micro-voxel leaf cells in three ramp tones, dark gaps, light top faces, shadowed bottom faces. Surface trees use `FloraNeedleLeaves` (spruce, birch, acacia, mangrove, willow: cool blue-green) and `FloraLeaves` (broad leaves: warm green) as leaves (`ProceduralTreeGrowthEngine.GetLeafMaterial`); cave flora (spore cap, plump helmet, fungus) keeps its own colours everywhere.
 - **Bark** (natural wood): vertical furrows per micro-voxel column, growth rings on cut faces. Each species has its own ramp.
 - **Masonry / Timber / Metal** (built stone, wood, metal): a tone for each block or plank from a position hash, soft edges (`VoxelLookEdgeDarkening`, `VoxelLookEdgeWidth`). This replaces the old dark 1 m grout grid on these faces.
 - **Snow / Ice / Rock** (natural blocks): soft drifts, fracture lines, micro-voxel tone grain. Rock undersides (the keel of a sky island) are dark with hanging drip tips; rock sides have seep streaks.

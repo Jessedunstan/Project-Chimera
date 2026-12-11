@@ -122,6 +122,7 @@ The result: two agents that work on two features edit different files. They shar
 | `MainWorld.SkyIslandProof.cs` | Proof capture `--capture-sailing-island-proof`: board, sail, turn, build under way, jump off and land |
 | `MainWorld.TreeFelling.cs` | Tree felling: worker chop queue and fall step (`TreeFellingEngine`), crab push, Hero hit, falling-body presenter, splash on landing |
 | `MainWorld.TreeFellProof.cs` | Proof capture `--capture-tree-fall-proof`: chop a real tree until it falls, crab push, a fall into water |
+| `MainWorld.TreeLeavesProof.cs` | Proof capture `--capture-tree-leaves-proof`: leaf materials of 2 surface tree species, mine a leaf (no mushroom), fell a tree (the crown comes down) |
 | `MainWorld.FoveaProof.cs` | Proof capture `--capture-fovea-proof`: triangle counts and pictures with foveated mesh detail on and off |
 | `MainWorld.ColonistHauling.cs` | Colonist haul and harvest results for the player: deliveries, loads put down, refusals |
 | `MainWorld.Combat.cs` | Anatomical combat damage on the Hero, bleeding, and the respawn |

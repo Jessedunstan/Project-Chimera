@@ -592,6 +592,15 @@ public partial class MainWorld
                 GD.Print("[TreeProof] Automated tree fall proof capture active!");
                 break;
             }
+            if (arg == "--capture-tree-leaves-proof")
+            {
+                _autoCaptureTreeLeavesProof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                GD.Print("[LeavesProof] Automated surface tree leaves proof capture active!");
+                break;
+            }
             if (arg == "--capture-visual-audit-proof")
             {
                 _autoCaptureVisualAuditProof = true;

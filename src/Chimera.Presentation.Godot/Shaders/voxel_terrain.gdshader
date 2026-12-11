@@ -280,10 +280,10 @@ void fragment() {
     float cam_dist = length(v_world_position - CAMERA_POSITION_WORLD);
     float micro_detail_fade = 1.0 - smoothstep(14.0, 58.0, cam_dist);
 
-    // Block face looks (Law X: discrete micro-voxel cells, hue-shifted ramps). Leaves only under open sky: cave flora
-    // keeps its own colour. Ore and gem faces keep the crystal effects below.
+    // Block face looks (Law X: discrete micro-voxel cells, hue-shifted ramps). Leaves are leaf materials only, so cave
+    // flora keeps its own colour everywhere. Ore and gem faces keep the crystal effects below.
     bool block_look = !is_dual_contour && look_kind != 0 && look_kind != 8 && !is_bioluminescent
-        && !(look_kind == 1 && is_subterranean) && v_world_position.y <= u_slice_y - 0.05;
+        && v_world_position.y <= u_slice_y - 0.05;
     if (block_look) {
         vec3 cell = floor(v_look_position - look_n * 0.5);             // the voxel behind this face
         float face_id = look_an.y > 0.5 ? 1.0 : (look_an.x > 0.5 ? 2.0 : 3.0);

@@ -106,6 +106,7 @@ public static class VoxelColorPalette
         Palette[(int)MaterialId.WoodPine] = new Vector3(0.68f, 0.52f, 0.32f); // Golden pine plank
         Palette[(int)MaterialId.WoodRedwood] = new Vector3(0.52f, 0.24f, 0.16f); // Deep mountain redwood timber
         Palette[(int)MaterialId.FloraLeaves] = new Vector3(0.18f, 0.55f, 0.18f); // Volumetric canopy leaves
+        Palette[(int)MaterialId.FloraNeedleLeaves] = new Vector3(0.12f, 0.42f, 0.30f); // Cool blue-green needle crowns
         Palette[(int)MaterialId.FloraVine] = new Vector3(0.22f, 0.65f, 0.42f); // Hanging sky roots & climbing vines
         Palette[(int)MaterialId.Bone] = new Vector3(0.92f, 0.90f, 0.82f); // Ivory bone
         Palette[(int)MaterialId.FloraPlumpHelmet] = new Vector3(0.52f, 0.16f, 0.58f); // Deep rich Dwarf Fortress purple plump helmet mushroom

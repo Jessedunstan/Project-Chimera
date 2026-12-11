@@ -107,6 +107,7 @@ public enum MaterialId : ushort
     FloraBioluminescentFungus = 408,
     FloraCaveWheat = 409,
     Bone = 410,
+    FloraNeedleLeaves = 411, // Needle and small-leaf tree crowns (spruce, birch, acacia, mangrove, willow)
     LiquidWater = 420,
     SolidIce = 421,
     SolidSnow = 422, // Compact glacial / tundra snow

@@ -23,7 +23,7 @@ public partial class MainWorld
             return;
 
         // Hide preview if modal menus are open
-        if ((_creativeMenu?.IsOpen ?? false) || (_heroInventoryMenu?.IsOpen ?? false) || _isPaused || _autoCaptureVisualParityProof || _autoCaptureElvenCanopyProof || _autoCaptureCombatProof || _autoCaptureCrabProof || _autoCaptureSkyIslandProof || _autoCaptureTreeFallProof || _autoCaptureFoveaProof || _autoCaptureVisualAuditProof || _autoCaptureAfterlifeHostProof || _possessionFollowOn
+        if ((_creativeMenu?.IsOpen ?? false) || (_heroInventoryMenu?.IsOpen ?? false) || _isPaused || _autoCaptureVisualParityProof || _autoCaptureElvenCanopyProof || _autoCaptureCombatProof || _autoCaptureCrabProof || _autoCaptureSkyIslandProof || _autoCaptureTreeFallProof || _autoCaptureTreeLeavesProof || _autoCaptureFoveaProof || _autoCaptureVisualAuditProof || _autoCaptureAfterlifeHostProof || _possessionFollowOn
             || !HeroCanUseTools(ReadFateView())) // a dying, dead or spirit Hero cannot touch a block
         {
             _placementPreviewBox.Visible = false;

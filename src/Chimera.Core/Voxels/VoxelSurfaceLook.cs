@@ -56,7 +56,7 @@ public readonly struct VoxelSurfaceLook
 /// least 3:1 contrast). A face carries a look code: the material id, plus <see cref="BuiltOffset"/> when the voxel was
 /// built (architectural or player-built flag). Natural and built voxels of one material can look different: a natural
 /// oak trunk shows bark, a built oak block shows timber planks. The ramps derive from <see cref="VoxelColorPalette"/>,
-/// except for open-sky leaves and bark, which have their own ramps here. Pure data: no gameplay value changes.
+/// except for leaves and bark, which have their own ramps here. Pure data: no gameplay value changes.
 /// </summary>
 public static class VoxelSurfaceLookTable
 {
@@ -82,12 +82,10 @@ public static class VoxelSurfaceLookTable
             Looks[BuiltOffset + id] = Derive(BuiltKind(mat, category), baseColor);
         }
 
-        // Open-sky foliage. The surface tree species use these flora materials as leaves (ProceduralTreeGrowthEngine);
-        // the shader shows them as leaves under open sky and with their own colour in caves or when they glow.
+        // Leaves (ProceduralTreeGrowthEngine.GetLeafMaterial). Cave flora (spore cap, plump helmet, fungus) keeps its own colour.
         // Needle leaves (spruce, birch, acacia, mangrove, willow crowns): cool blue-green.
-        SetNatural(MaterialId.FloraSporeCap, VoxelSurfaceKind.Foliage, new(0.03f, 0.085f, 0.07f), new(0.11f, 0.25f, 0.13f), new(0.30f, 0.44f, 0.17f));
-        // Broad leaves (oak, dark oak, jungle and teak crowns): warm green.
-        SetNatural(MaterialId.FloraPlumpHelmet, VoxelSurfaceKind.Foliage, new(0.045f, 0.11f, 0.06f), new(0.17f, 0.34f, 0.10f), new(0.42f, 0.53f, 0.16f));
+        SetNatural(MaterialId.FloraNeedleLeaves, VoxelSurfaceKind.Foliage, new(0.03f, 0.085f, 0.07f), new(0.11f, 0.25f, 0.13f), new(0.30f, 0.44f, 0.17f));
+        // Broad leaves (oak, dark oak, jungle and teak crowns, redwood and sky-island trees): warm green.
         SetNatural(MaterialId.FloraLeaves, VoxelSurfaceKind.Foliage, new(0.04f, 0.12f, 0.06f), new(0.15f, 0.38f, 0.13f), new(0.38f, 0.56f, 0.18f));
         // Hanging vines and sky roots: leafy dark green.
         SetNatural(MaterialId.FloraVine, VoxelSurfaceKind.Foliage, new(0.04f, 0.10f, 0.07f), new(0.14f, 0.30f, 0.16f), new(0.36f, 0.48f, 0.20f));

@@ -397,6 +397,33 @@ public class TreeFellingTests
         Assert.Equal(engine.FallStartMassKg, engine.FallLandedMassKg, engine.FallStartMassKg * 1e-5f);
     }
 
+    [Theory]
+    [InlineData(UniversalTreeSpeciesId.Oak)]
+    [InlineData(UniversalTreeSpeciesId.Spruce)]
+    public void GrownSurfaceTree_FellingFreesTheWholeLeafCrown(UniversalTreeSpeciesId species)
+    {
+        // A tree from the generator (broad leaves and needle leaves): every leaf cell leaves the grid with the falling body.
+        var world = new VoxelWorld();
+        var pool = new CopyOnWriteMicroBrickPool();
+        Ground(world, -8, 20);
+        ProceduralTreeGrowthEngine.GenerateTree(world, 4, 1, 4, species, TreeGrowthStage.Mature, 1234);
+        var crown = new System.Collections.Generic.List<(int X, int Y, int Z)>();
+        for (int x = -4; x <= 12; x++)
+            for (int y = 1; y <= 16; y++)
+                for (int z = -4; z <= 12; z++)
+                    if (MaterialRegistry.IsLeaf(world.GetVoxel(x, y, z).Material)) crown.Add((x, y, z));
+        Assert.NotEmpty(crown);
+        var engine = Engine();
+        var outcome = ChopUntilFall(engine, world, pool, 4, 4, out int strikes);
+        Assert.True(engine.IsFalling, $"{species}: the tree did not fall in {strikes} strikes; last state {outcome.Section.State}");
+        int left = 0;
+        foreach (var c in crown) if (!world.GetVoxel(c.X, c.Y, c.Z).IsAir) left++;
+        Assert.True(left == 0, $"{species}: {left} of {crown.Count} leaf cells stayed in the grid when the tree fell");
+        var landed = StepUntilLanded(engine, world, pool, new Vector3(-100f), new Vector3(-99f));
+        Assert.True(landed.Landed);
+        Assert.Equal(engine.FallStartMassKg, engine.FallLandedMassKg, engine.FallStartMassKg * 1e-5f);
+    }
+
     [Fact]
     public void TreeColumnRule_WithoutTheWorld_MatchesTheGenerator()
     {
