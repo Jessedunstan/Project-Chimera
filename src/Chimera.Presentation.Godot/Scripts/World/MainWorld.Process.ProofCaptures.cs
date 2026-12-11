@@ -164,6 +164,11 @@ public partial class MainWorld
         {
             ProcessTreeFallProofCapture();
         }
+
+        if (_autoCaptureVisualAuditProof)
+        {
+            ProcessVisualAuditProofCapture();
+        }
     }
 
     /// <summary>Runs the second group of automated proof captures (Thermocouple to Magic Sliders).</summary>
