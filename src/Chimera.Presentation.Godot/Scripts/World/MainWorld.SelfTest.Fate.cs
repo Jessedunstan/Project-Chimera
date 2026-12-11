@@ -8,6 +8,7 @@ namespace Chimera.Presentation.Godot.World;
 /// Self-test check <c>mortal_wound_offers_fate</c>: a mortal wound (/fate wound) leads to the dying state, then the
 /// encounter with the Forge; [P] stops the encounter clock; /fate amulet mends the Hero, who wakes with the amulet on.
 /// The player's session file must not change (a self-test never writes player files). Every wait has a time limit.
+/// Check <c>possess_refused_while_not_alive</c>: /possess in the encounter is refused (only a living Hero possesses).
 /// </summary>
 public partial class MainWorld
 {
@@ -35,6 +36,7 @@ public partial class MainWorld
             case 11:
                 if (fate.State != HeroFateState.Encounter && elapsed < (fate.State == HeroFateState.Dying ? SelfTestFateSlowLimitMs : (ulong)(_fateSettings.DyingTicks * 1000L / HeroFateSettings.TicksPerSecond) + SelfTestFateExtraWaitMs)) return false;
                 _selfTestFateReachedEncounter = fate.State == HeroFateState.Encounter;
+                _commandChat.ExecuteDirectly("/possess white"); // refused: only a living Hero possesses a creature
                 _selfTestFateTicksMark = -1;
                 PressKeyForSelfTest(Key.P); // pause through the real key path
                 _selfTestStepStartMs = now;
@@ -65,6 +67,9 @@ public partial class MainWorld
                 bool pauseHeld = !_selfTestFatePause.StartsWith("FAILED", System.StringComparison.Ordinal);
                 SelfTestReport("mortal_wound_offers_fate", _selfTestFateReachedEncounter && pauseHeld && woke && sessionTime == _selfTestFateSessionTime,
                     $"encounter {_selfTestFateReachedEncounter}; {_selfTestFatePause}; after the amulet: {fate.State}, amulet {fate.AmuletHolder}, mends {fate.MendCount}, dead {HeroHealthView().IsDead}; session file unchanged {sessionTime == _selfTestFateSessionTime}");
+                SelfTestReport("possess_refused_while_not_alive", _selfTestFateReachedEncounter && !_possessionView.Active,
+                    $"/possess white in the encounter: possession active {_possessionView.Active} (must stay off)");
+                if (_possessionView.Active) _commandChat.ExecuteDirectly("/possess off");
                 return true;
         }
         return true;

@@ -5,6 +5,7 @@ using Chimera.Core.Ecology.Agents;
 using Chimera.Core.Ecology.Appearance;
 using Chimera.Core.Ecology.Possession;
 using Chimera.Core.Macro.Evolution;
+using Chimera.Core.Micro.Fantasy;
 using Chimera.Core.Micro.Races;
 using Chimera.Core.Physics;
 using Chimera.Narrative;
@@ -51,6 +52,7 @@ public partial class MainWorld
     // Main thread only.
     private PossessionView _possessionView;
     private bool _possessionFollowOn;
+    private bool _possessionFateReleaseSent; // the Hero left the Alive state while a creature was possessed: release sent once
     private SVector3? _possessionScriptedTarget; // proof and self-test: steer toward this point instead of the keys
     private bool _possessionScriptedSprint;
 
@@ -86,6 +88,10 @@ public partial class MainWorld
                     _commandChat?.AddLogMessage(_possessionView.Active
                         ? $"[color=#a5d6a7]🦎 Possession:[/color] {PossessionStatusText(in _possessionView)}"
                         : "[color=#b0bec5]🦎 Possession: off. Type /possess to play as the nearest creature.[/color]");
+                }
+                else if (ReadFateView().State != HeroFateState.Alive)
+                {
+                    _commandChat?.AddLogMessage($"[color=#ffb74d]🦎 Possession refused: the Hero is {ReadFateView().State}. Only a living Hero can possess a creature; a spirit enters a companion with [G].[/color]");
                 }
                 else if (target.Contains("crab", System.StringComparison.Ordinal))
                 {
@@ -328,6 +334,19 @@ public partial class MainWorld
     private KinematicInput RoutePossessionIntent(KinematicInput heroIntent)
     {
         if (!_possessionFollowOn) return heroIntent;
+        if (ReadFateView().State != HeroFateState.Alive)
+        {
+            // The Hero is wounded, dying or a spirit: the player goes back to the Hero (the fate input is the Hero's).
+            if (!_possessionFateReleaseSent)
+            {
+                _possessionIntent.Publish(default);
+                _possessionRequests.Enqueue(new PossessionRequest(PossessionRequestKind.Release));
+                _commandChat?.AddLogMessage($"[color=#ffb74d]🦎 Possession ended: the Hero is {ReadFateView().State}.[/color]");
+                _possessionFateReleaseSent = true;
+            }
+            return heroIntent;
+        }
+        _possessionFateReleaseSent = false;
         PossessionIntent intent;
         if (_possessionScriptedTarget is SVector3 target)
         {
