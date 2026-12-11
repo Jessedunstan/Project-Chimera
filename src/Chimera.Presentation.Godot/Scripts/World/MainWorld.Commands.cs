@@ -72,6 +72,7 @@ public partial class MainWorld
         if (TryHandleGrappleCommand(verb, parts)) return;
         if (TryHandleCastleCommand(verb, parts)) return;
         if (TryHandleCrabCommand(verb, parts)) return;
+        if (TryHandlePossessionCommand(verb, parts)) return;
         if (TryHandleSkyIslandCommand(verb, parts)) return;
         if (TryAnswerUnknownVoiceLine(cmd)) return;
 

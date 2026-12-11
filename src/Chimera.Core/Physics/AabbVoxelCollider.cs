@@ -54,6 +54,8 @@ public static class AabbVoxelCollider
     /// When <paramref name="stratigraphy"/> is supplied, intact walkable natural terrain glides smoothly
     /// along the continuous Dual Contouring elevation while architectural structures, mined craters,
     /// overhangs, sheer cliffs, and underground caverns retain exact 1m AABB voxel collision.
+    /// <paramref name="stepHeight"/> is the highest automatic step-up of this body (a small creature steps less than
+    /// <see cref="StepHeight"/>); values above <see cref="StepHeight"/> are clamped to it.
     /// </summary>
     public static void Step(
         IVoxelVolume world,
@@ -61,11 +63,13 @@ public static class AabbVoxelCollider
         in KinematicInput input,
         GeologicalStratigraphyGenerator? stratigraphy = null,
         float carriedMalachorMassKg = 0f,
-        float bodyDryMassKg = 75.0f)
+        float bodyDryMassKg = 75.0f,
+        float stepHeight = StepHeight)
     {
         ArgumentNullException.ThrowIfNull(world);
 
         bool wasGrounded = body.IsGrounded;
+        stepHeight = Math.Clamp(stepHeight, 0f, StepHeight);
 
         // --- Velocity integration (semi-implicit Euler) ---
         Vector2 dir = input.MoveDirection;
@@ -157,7 +161,7 @@ public static class AabbVoxelCollider
         // --- Recipe 6: Continuous Slope-Tangent Projection & Coulomb Surface Walking (0B GC) ---
         if (stratigraphy != null && wasGrounded && !inFluid && !malachorFloating && !input.Jump &&
             TryEvaluateIntactNaturalSurface(world, stratigraphy, p.X, p.Z, h, out float curSurfY, out Vector3 surfNormal, out float effectiveTraction) &&
-            MathF.Abs(p.Y - curSurfY) <= StepHeight)
+            MathF.Abs(p.Y - curSurfY) <= stepHeight)
         {
             Vector3 desiredHoriz = new(v.X, 0f, v.Z);
             Vector3 vTangent = ProjectOntoSlopeTangent(in desiredHoriz, in surfNormal, effectiveTraction, DefaultSlopeFrictionMu0);
@@ -231,7 +235,7 @@ public static class AabbVoxelCollider
         bool canStep = grounded || inFluid;
 
         // --- X then Z ---
-        if (MoveHorizontal(world, ref p, h, AxisX, v.X * Dt, canStep, ref flags))
+        if (MoveHorizontal(world, ref p, h, AxisX, v.X * Dt, canStep, stepHeight, ref flags))
         {
             v.X = 0f;
             flags |= KinematicCollisionFlags.WallX;
@@ -240,7 +244,7 @@ public static class AabbVoxelCollider
         // Only allow step-up on Z if X did not already step up this micro-tick
         bool allowStepZ = canStep && (flags & KinematicCollisionFlags.SteppedUp) == 0;
 
-        if (MoveHorizontal(world, ref p, h, AxisZ, v.Z * Dt, allowStepZ, ref flags))
+        if (MoveHorizontal(world, ref p, h, AxisZ, v.Z * Dt, allowStepZ, stepHeight, ref flags))
         {
             v.Z = 0f;
             flags |= KinematicCollisionFlags.WallZ;
@@ -252,7 +256,7 @@ public static class AabbVoxelCollider
             landTraction > 0f)
         {
             bool crossedManifold = prevY >= landSurfY - Skin && p.Y <= landSurfY + Skin;
-            bool settledOnManifold = (flags & KinematicCollisionFlags.Grounded) != 0 && MathF.Abs(p.Y - landSurfY) <= StepHeight;
+            bool settledOnManifold = (flags & KinematicCollisionFlags.Grounded) != 0 && MathF.Abs(p.Y - landSurfY) <= stepHeight;
             if ((crossedManifold || settledOnManifold) && !OverlapsUpperBody(world, stratigraphy, p.X, landSurfY, p.Z, h, height))
             {
                 p.Y = landSurfY;
@@ -321,10 +325,10 @@ public static class AabbVoxelCollider
     }
 
     /// <summary>
-    /// Horizontal axis move with Minecraft-style 1-voxel auto step-up. Returns true if motion was blocked.
+    /// Horizontal axis move with Minecraft-style auto step-up of at most <paramref name="stepHeight"/>. Returns true if motion was blocked.
     /// </summary>
     private static bool MoveHorizontal(
-        IVoxelVolume world, ref Vector3 p, Vector3 h, int axis, float d, bool grounded, ref KinematicCollisionFlags flags)
+        IVoxelVolume world, ref Vector3 p, Vector3 h, int axis, float d, bool grounded, float stepHeight, ref KinematicCollisionFlags flags)
     {
         if (d == 0f) return false;
 
@@ -340,13 +344,13 @@ public static class AabbVoxelCollider
 
         float contact = d > 0f ? MathF.Max(pa, face - ext) : MathF.Min(pa, face + ext);
 
-        if (grounded && StepHeight > 0f)
+        if (grounded && stepHeight > 0f)
         {
-            // Headroom: can the body rise StepHeight in place?
-            if (!Sweep(world, box.Min, box.Max, AxisY, StepHeight, out _))
+            // Headroom: can the body rise stepHeight in place?
+            if (!Sweep(world, box.Min, box.Max, AxisY, stepHeight, out _))
             {
                 Vector3 raised = p;
-                raised.Y += StepHeight;
+                raised.Y += stepHeight;
                 Aabb rb = Aabb.FromFeetCenter(raised, h);
 
                 bool raisedBlocked = Sweep(world, rb.Min, rb.Max, axis, d, out float rFace);
@@ -360,13 +364,13 @@ public static class AabbVoxelCollider
 
                     // Settle back down onto the step top.
                     Aabb sb = Aabb.FromFeetCenter(raised, h);
-                    if (Sweep(world, sb.Min, sb.Max, AxisY, -StepHeight, out float floorFace))
+                    if (Sweep(world, sb.Min, sb.Max, AxisY, -stepHeight, out float floorFace))
                     {
                         raised.Y = MathF.Min(raised.Y, floorFace);
                     }
                     else
                     {
-                        raised.Y -= StepHeight;
+                        raised.Y -= stepHeight;
                     }
 
                     p = raised;
@@ -537,6 +541,13 @@ public static class AabbVoxelCollider
     /// continuous elevation, unit analytical surface normal, and Coulomb slope traction.
     /// Returns false for architectural buildings, mined craters, overhangs, or caverns.
     /// </summary>
+    /// <summary>
+    /// The height of the smooth natural terrain surface at (x, z) that a body of these half extents glides on, or false
+    /// for buildings, mined ground, overhangs and caverns (there the voxel faces are the floor).
+    /// </summary>
+    public static bool TryGetNaturalSurfaceHeight(IVoxelVolume world, GeologicalStratigraphyGenerator stratigraphy, float x, float z, Vector3 halfExtents, out float surfaceY)
+        => TryEvaluateIntactNaturalSurface(world, stratigraphy, x, z, halfExtents, out surfaceY, out _, out _);
+
     private static bool TryEvaluateIntactNaturalSurface(
         IVoxelVolume world,
         GeologicalStratigraphyGenerator stratigraphy,

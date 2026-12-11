@@ -145,6 +145,11 @@ public partial class MainWorld
             ProcessMainWorldCrabProofCapture();
         }
 
+        if (_autoCaptureCreaturePossessionProof)
+        {
+            ProcessMainWorldPossessionProofCapture();
+        }
+
         if (_autoCaptureSkyIslandProof)
         {
             ProcessSkyIslandProofCapture();
@@ -158,6 +163,11 @@ public partial class MainWorld
         if (_autoCaptureTreeFallProof)
         {
             ProcessTreeFallProofCapture();
+        }
+
+        if (_autoCaptureVisualAuditProof)
+        {
+            ProcessVisualAuditProofCapture();
         }
     }
 

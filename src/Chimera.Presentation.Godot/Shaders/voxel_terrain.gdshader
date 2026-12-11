@@ -46,7 +46,22 @@ uniform float u_grass_detail_strength : hint_range(0.0, 2.0) = 1.0;
 uniform float u_grass_detail_range = 32.0;                          // m: the blade and tuft detail is gone at this distance
 uniform float u_grass_blade_frequency = 24.0;                       // blades for each metre
 
+// Block face looks (Core VoxelSurfaceLookTable, sliders 1110 - 1116). A greedy face carries a look code in UV2.y above
+// 256 (material id, + 512 when built). The table texture holds per code: row 0 shadow tone + look kind (alpha, byte),
+// row 1 mid tone, row 2 light tone. Kinds: 0 plain, 1 foliage, 2 bark, 3 masonry, 4 timber, 5 metal, 6 snow, 7 ice,
+// 8 ore/gem, 9 rock, 10 cloth.
+uniform sampler2D u_surface_looks : filter_nearest, repeat_disable;
+uniform float u_block_face_variation : hint_range(0.0, 0.6) = 0.22;
+uniform float u_block_edge_darkening : hint_range(0.0, 0.8) = 0.38;
+uniform float u_block_edge_width : hint_range(0.01, 0.4) = 0.12;
+uniform float u_foliage_gap_shade : hint_range(0.0, 1.0) = 0.62;
+uniform float u_bark_grain_strength : hint_range(0.0, 1.0) = 0.75;
+uniform float u_micro_cells_per_metre = 8.0;   // micro-voxel cells of face detail for each metre
+uniform float u_block_detail_range = 60.0;     // m: the fine face detail has faded at this distance
+
 varying vec3 v_world_position;
+varying vec3 v_look_position;   // pattern space: world position on the static chunk grid, object position on a moving body
+varying vec3 v_look_normal;
 varying vec4 v_vertex_color;
 varying vec3 v_normal;
 varying vec2 v_uv;
@@ -100,8 +115,22 @@ float cloud_shadow_at(vec3 world_pos) {
     return cloud_shadow_from_field(world_pos, u_sun_direction, u_cloud_wind_offset, u_cloud_coverage, u_cloud_altitude, u_cloud_thickness);
 }
 
+// Hash without sine (stable at large coordinates).
+float look_hash(vec3 p) {
+    p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+    p += dot(p, p.yxz + 33.33);
+    return fract((p.x + p.y) * p.z);
+}
+
 void vertex() {
     v_world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+    // Static chunks sit on the 16 m grid without rotation: their face patterns use world cells (no repeat per chunk).
+    // A moving body (falling tree, deck, island) uses its own grid, so the pattern stays on the voxels while it moves.
+    vec3 node_origin = MODEL_MATRIX[3].xyz;
+    bool on_world_grid = abs(MODEL_MATRIX[0].x - 1.0) < 1e-4 && abs(MODEL_MATRIX[1].y - 1.0) < 1e-4
+        && all(lessThan(abs(node_origin / 16.0 - round(node_origin / 16.0)), vec3(1e-3)));
+    v_look_position = VERTEX + (on_world_grid ? node_origin : vec3(0.0));
+    v_look_normal = NORMAL;
     v_vertex_color = COLOR;
     v_normal = NORMAL;
     v_uv = UV;
@@ -159,6 +188,21 @@ void fragment() {
         v_uv.y);
     vec2 block_uv = is_dual_contour ? fract(v_world_position.xz) : fract(clean_uv);
 
+    // Block face look of a greedy face (code 0: a mesh without a code, the older look).
+    float look_code = is_dual_contour ? 0.0 : floor(v_uv2.y / 256.0);
+    float uv2y_rest = v_uv2.y - (look_code * 256.0); // flora growth byte + gravel fraction
+    vec4 look_row0 = texelFetch(u_surface_looks, ivec2(int(look_code), 0), 0);
+    vec3 ramp_dark = look_row0.rgb;
+    vec3 ramp_mid = texelFetch(u_surface_looks, ivec2(int(look_code), 1), 0).rgb;
+    vec3 ramp_light = texelFetch(u_surface_looks, ivec2(int(look_code), 2), 0).rgb;
+    int look_kind = is_dual_contour ? 0 : int(look_row0.a * 255.0 + 0.5);
+    // Face plane in pattern space: x across, y up on side faces (z on top and bottom faces). The pixel footprint
+    // (fwidth) is taken here, in uniform control flow.
+    vec3 look_n = normalize(v_look_normal);
+    vec3 look_an = abs(look_n);
+    vec2 face_p = look_an.y > 0.5 ? v_look_position.xz : (look_an.x > 0.5 ? v_look_position.zy : v_look_position.xy);
+    float face_px = length(fwidth(face_p));
+
     // Core-authoritative continuous material weights for Dual Contouring (100% sim-driven, zero RGB guessing!)
     float core_soil_w = is_dual_contour ? clamp(-v_uv.x - 2000.0, 0.0, 1.0) : 0.0;
     float core_turf_w = is_dual_contour ? clamp(-v_uv.y - 2000.0, 0.0, 1.0) : 0.0;
@@ -180,7 +224,8 @@ void fragment() {
     bool is_subterranean = (v_world_position.y < (u_sea_level_y - 42.0));
 
     // Mineral Ores & Gems: strictly gated on Core ore/gem channel for Dual Contouring (eliminates false opal/rainbow on chalk/snow!)
-    bool allow_ore_fx = (!is_dual_contour) || (core_ore_w > 0.5);
+    // Greedy faces: only the ore and gem look kind (snow, Malachor V and pale stone have opal-like colours).
+    bool allow_ore_fx = is_dual_contour ? (core_ore_w > 0.5) : (look_code < 0.5 || look_kind == 8);
     bool is_gold_ore = allow_ore_fx && (v_vertex_color.r > 0.88 && v_vertex_color.g > 0.75 && v_vertex_color.b < 0.35);
     bool is_malachite = allow_ore_fx && (v_vertex_color.g > 0.60 && v_vertex_color.r < 0.30 && v_vertex_color.b > 0.30 && v_vertex_color.b < 0.55);
     bool is_hematite = allow_ore_fx && (v_vertex_color.r > 0.48 && v_vertex_color.g < 0.26 && v_vertex_color.b < 0.25);
@@ -198,8 +243,8 @@ void fragment() {
     // Continuous Physical Sliders decoded from UV2:
     float moisture = clamp(v_uv2.x, 0.0, 1.0);
     float frost = is_architectural ? 0.0 : clamp(-v_uv2.x, 0.0, 1.0); // both meshers write the frost index as a negative UV2.x
-    float flora_growth_raw = is_dual_contour ? core_turf_w : (floor(v_uv2.y) / 255.0);
-    float gravel = is_dual_contour ? 0.0 : clamp(fract(v_uv2.y), 0.0, 1.0);
+    float flora_growth_raw = is_dual_contour ? core_turf_w : (floor(uv2y_rest) / 255.0);
+    float gravel = is_dual_contour ? 0.0 : clamp(fract(uv2y_rest), 0.0, 1.0);
     float flora_growth = (has_grass_turf && !is_architectural) ? (flora_growth_raw > 0.001 ? flora_growth_raw : 0.85) : 0.0;
 
     // Coarse Aggregate Gravel blending on Greedy soil (Contrast-preserving height-blend)
@@ -235,7 +280,154 @@ void fragment() {
     float cam_dist = length(v_world_position - CAMERA_POSITION_WORLD);
     float micro_detail_fade = 1.0 - smoothstep(14.0, 58.0, cam_dist);
 
-    if (is_dual_contour && !is_adamantine && !is_bioluminescent && !is_subterranean && v_world_position.y <= u_slice_y - 0.05) {
+    // Block face looks (Law X: discrete micro-voxel cells, hue-shifted ramps). Leaves only under open sky: cave flora
+    // keeps its own colour. Ore and gem faces keep the crystal effects below.
+    bool block_look = !is_dual_contour && look_kind != 0 && look_kind != 8 && !is_bioluminescent
+        && !(look_kind == 1 && is_subterranean) && v_world_position.y <= u_slice_y - 0.05;
+    if (block_look) {
+        vec3 cell = floor(v_look_position - look_n * 0.5);             // the voxel behind this face
+        float face_id = look_an.y > 0.5 ? 1.0 : (look_an.x > 0.5 ? 2.0 : 3.0);
+        float plane = floor(dot(v_look_position, look_an) + 0.5) + (dot(look_n, vec3(1.0)) > 0.0 ? 0.5 : 0.0);
+        vec2 in_block = fract(face_p);
+        vec2 edge2 = min(in_block, 1.0 - in_block);
+        float edge = min(edge2.x, edge2.y);
+        float cells = u_micro_cells_per_metre;
+        vec2 micro = floor(face_p * cells);
+        float micro_h = look_hash(vec3(micro, plane * 7.0 + face_id * 131.0));
+        float voxel_h = look_hash(cell * 1.37 + vec3(17.0));
+        // Fine detail fades where a micro cell is smaller than about one pixel, and beyond the detail range.
+        float detail = (1.0 - smoothstep(0.4, 1.0, face_px * cells)) * (1.0 - smoothstep(u_block_detail_range * 0.5, u_block_detail_range, cam_dist));
+        float edge_shade = 1.0 - u_block_edge_darkening * (1.0 - smoothstep(0.0, u_block_edge_width, edge));
+        float var = u_block_face_variation;
+        float up = look_n.y; // +1 top face, -1 bottom face (object space; a falling tree tilts its faces with it)
+        vec3 c = ramp_mid;
+        mat_metallic = 0.0;
+
+        if (look_kind == 1) {
+            // Leaf mass: clusters of micro-voxel leaves (three tones) with dark gaps that read as depth into the crown.
+            // Top faces catch the sky (light tone), bottom faces are in the crown shadow (shadow tone).
+            float cluster = smooth_noise2D(face_p * 2.6 + vec2(plane * 3.1, face_id * 5.7));
+            float leaf_pick = micro_h + (voxel_h - 0.5) * var * 2.0 + up * 0.28 + (cluster - 0.5) * 0.5;
+            vec3 leaf = leaf_pick < 0.26 ? ramp_dark : (leaf_pick < 0.76 ? ramp_mid : ramp_light);
+            leaf = mix(ramp_mid, leaf, 0.8);
+            float gap = step(cluster + (micro_h - 0.5) * 0.5, 0.27);
+            vec3 gap_col = ramp_dark * (1.0 - u_foliage_gap_shade * 0.45);
+            vec3 near_leaf = mix(leaf, gap_col, gap);
+            // Mean tone at range: mostly mid, with the gap share darkening it.
+            vec3 far_leaf = mix(ramp_mid, ramp_dark, 0.12 + u_foliage_gap_shade * 0.08) * (1.0 + (voxel_h - 0.5) * var);
+            c = mix(far_leaf, near_leaf, detail);
+            c *= up > 0.5 ? 1.12 : (up < -0.5 ? 0.62 : mix(0.80, 1.0, in_block.y)); // self-shadow inside the voxel, lit from above
+            mat_roughness = 0.82;
+        } else if (look_kind == 2) {
+            if (look_an.y > 0.5) {
+                // Cut end: growth rings in the sawn wood colour (the palette colour), bark around the rim.
+                float r = length(in_block - 0.5);
+                float ring = smoothstep(0.2, 0.8, sin(floor(r * cells * 2.0) * 2.4) * 0.5 + 0.5);
+                c = base_color * mix(0.78, 1.04, ring);
+                c = mix(c, ramp_dark, smoothstep(0.40, 0.46, r));
+            } else {
+                // Bark: vertical furrows and ridges in micro-voxel columns, plates broken along the trunk.
+                vec2 q = (floor(face_p * vec2(cells, cells * 0.5)) + 0.5) / vec2(cells, cells * 0.5);
+                float col_h = look_hash(vec3(floor(face_p.x * cells), plane, face_id + 3.0));
+                float ridge = smooth_noise2D(vec2(q.x * cells * 0.55 + col_h * 3.0, q.y * 1.6 + col_h * 9.0));
+                float furrow = smoothstep(0.38, 0.62, ridge);
+                vec3 bark = mix(ramp_dark, ramp_mid, furrow);
+                bark = mix(bark, ramp_light, smoothstep(0.70, 0.92, ridge + (micro_h - 0.5) * 0.3) * 0.55);
+                vec3 far_bark = mix(ramp_dark, ramp_mid, 0.62) * (1.0 + (voxel_h - 0.5) * var * 0.6);
+                c = mix(ramp_mid, mix(far_bark, bark, detail), u_bark_grain_strength);
+            }
+            mat_roughness = 0.9;
+        } else if (look_kind == 3) {
+            // Masonry: a tone for each block, fine chisel grain, chiselled edges.
+            float t = (voxel_h - 0.5) * var * 2.4;
+            c = t < 0.0 ? mix(ramp_mid, ramp_dark, -t) : mix(ramp_mid, ramp_light, t);
+            float mottle = smooth_noise2D(face_p * 2.3 + vec2(plane * 1.7, face_id * 3.1));
+            c *= 1.0 + (mottle - 0.5) * 0.22 + (micro_h - 0.5) * 0.16 * detail; // weathered patches and chisel grain
+            c *= mix(1.0, 1.04, smoothstep(0.15, 0.5, edge)); // slightly raised face centre
+            c *= edge_shade;
+            mat_roughness = 0.9;
+        } else if (look_kind == 4) {
+            // Timber: four planks for each metre along the face, a tone each, soft seams, grain along the plank.
+            float planks = 4.0;
+            float along_y = face_p.y;
+            float plank_i = floor(along_y * planks);
+            float plank_h = look_hash(vec3(plank_i, plane * 3.0 + face_id, floor(face_p.x) * 0.37));
+            float t = (plank_h - 0.5) * var * 2.4;
+            c = t < 0.0 ? mix(ramp_mid, ramp_dark, -t) : mix(ramp_mid, ramp_light, t);
+            float in_plank = fract(along_y * planks);
+            float seam = 1.0 - smoothstep(0.0, 0.10, min(in_plank, 1.0 - in_plank));
+            float grain = smooth_noise2D(vec2(face_p.x * 1.4 + plank_h * 13.0, along_y * planks * 9.0));
+            c *= 1.0 + (grain - 0.5) * 0.28 * u_bark_grain_strength * detail;
+            c *= 1.0 - seam * 0.32 * mix(0.4, 1.0, detail);
+            c *= mix(1.0, edge_shade, 0.7);
+            mat_roughness = 0.82;
+        } else if (look_kind == 5) {
+            // Worked metal: brushed streaks, a tone for each block, soft edges.
+            float streak = smooth_noise2D(vec2(face_p.x * cells * 2.0, face_p.y * 0.8 + voxel_h * 11.0));
+            c = mix(ramp_mid, ramp_light, (streak - 0.5) * 0.5 * detail + 0.15 + (voxel_h - 0.5) * var);
+            c *= edge_shade;
+            mat_metallic = 0.65;
+            mat_roughness = 0.38;
+        } else if (look_kind == 6) {
+            // Snow: soft drifts; the shadow tone on side and lower faces.
+            float drift = smooth_noise2D(face_p * 1.3 + vec2(plane * 0.7)) * 0.7 + micro_h * 0.3 * detail;
+            c = mix(ramp_mid, ramp_light, smoothstep(0.2, 0.8, drift));
+            c = mix(c, ramp_dark, (1.0 - max(up, 0.0)) * 0.22);
+            c *= mix(1.0, edge_shade, 0.35);
+            mat_roughness = 0.65;
+        } else if (look_kind == 7) {
+            // Ice: clear dark body with pale fracture lines.
+            float n1 = smooth_noise2D(face_p * 1.7 + vec2(plane));
+            float crack = 1.0 - smoothstep(0.0, 0.035, abs(n1 - 0.5));
+            c = mix(mix(ramp_dark, ramp_mid, 0.65), ramp_light, crack * 0.7 * detail);
+            c *= mix(1.0, edge_shade, 0.5);
+            mat_roughness = 0.08;
+            surface_specular = 0.6;
+        } else if (look_kind == 10) {
+            // Woven cloth: over and under threads at twice the micro-voxel scale, darker gaps between the threads.
+            // Faces across the thin side of the cloth (normal in the cloth plane) carry a darker rope hem.
+            vec2 t = face_p * cells * 2.0;
+            vec2 ti = floor(t);
+            float over = mod(ti.x + ti.y, 2.0);
+            vec2 tf = fract(t);
+            float thread = over > 0.5 ? smoothstep(0.0, 0.25, min(tf.y, 1.0 - tf.y)) : smoothstep(0.0, 0.25, min(tf.x, 1.0 - tf.x));
+            vec3 weave = mix(ramp_mid, ramp_light, over * 0.35 + (micro_h - 0.5) * 0.25);
+            weave *= mix(0.72, 1.0, thread);
+            c = mix(mix(ramp_mid, ramp_light, 0.12), weave, detail);
+            // Large forms that stay visible far away: soft folds that sag between the stitched panel seams (2 m panels),
+            // instead of a tone for each 1 m block (that would show the block grid on a sheet of cloth).
+            float fold = sin(face_p.x * 3.14159 + smooth_noise2D(face_p * 0.35) * 2.0);
+            c *= 0.90 + 0.12 * fold;
+            float seam = abs(fract(face_p.x * 0.5) - 0.5) * 2.0;
+            c = mix(c, ramp_dark, (1.0 - smoothstep(0.0, 0.04, 1.0 - seam)) * 0.6);
+            if (look_an.z < 0.5) c = mix(c, ramp_dark, 0.55); // hem: the cloth is one block thick, its thin side reads as rope
+            mat_roughness = 0.88;
+        } else {
+            // Natural stone blocks: micro-voxel tone grain across the ramp, a tone for each block, soft edges.
+            float g = micro_h * 0.55 + smooth_noise2D(face_p * 1.9 + vec2(plane * 1.3)) * 0.45;
+            vec3 grain_c = g < 0.33 ? mix(ramp_dark, ramp_mid, 0.55) : (g < 0.80 ? ramp_mid : mix(ramp_mid, ramp_light, 0.7));
+            c = mix(ramp_mid, grain_c, detail) * (1.0 + (voxel_h - 0.5) * var);
+            c *= mix(1.0, edge_shade, 0.5);
+            if (up < -0.5) {
+                // Underside (overhangs, the keel of a sky island): damp dark stone with hanging drip tips.
+                float tip = look_hash(vec3(floor(face_p * cells * 0.5), plane * 3.0 + 91.0));
+                c = mix(c, ramp_dark, 0.40 + voxel_h * 0.20);
+                c *= mix(1.0, tip > 0.74 ? 0.42 : (tip > 0.55 ? 0.78 : 1.0), detail);
+            } else if (up < 0.5) {
+                // Side: dark seep streaks run down from cracks, in micro-voxel columns.
+                float col = look_hash(vec3(floor(face_p.x * cells), plane, face_id + 41.0));
+                float run = smooth_noise2D(vec2(floor(face_p.x * cells) * 0.71, face_p.y * 0.9 + col * 7.0));
+                c *= mix(1.0, 1.0 - 0.30 * step(0.62, col) * smoothstep(0.35, 0.65, run), detail);
+            }
+            // Frost snow on natural stone tops (the same Core frost rule as the terrain).
+            float snow_t = clamp((frost - u_frost_freeze_index) / max(1.0 - u_frost_freeze_index, 0.001), 0.0, 1.0);
+            float snow_b = smoothstep(0.25, 0.55, snow_t * smoothstep(u_snow_shed_cos, u_snow_hold_cos, world_n.y));
+            c = mix(c, mix(vec3(0.72, 0.80, 0.93), vec3(0.90, 0.93, 0.97), micro_h), snow_b);
+            mat_roughness = 0.92;
+        }
+        base_color = c;
+    }
+    else if (is_dual_contour && !is_adamantine && !is_bioluminescent && !is_subterranean && v_world_position.y <= u_slice_y - 0.05) {
         vec3 tri_w = triplanar_weights(world_n);
         float tri_macro = triplanar_fbm(v_world_position, tri_w, 0.055);
         float tri_mid   = triplanar_fbm(v_world_position, tri_w, 0.28);
@@ -535,7 +727,7 @@ void fragment() {
     // --- Tactile Voxel Shading: Bevel Chamfers, Grout Seams & Masonry Bricks ---
     // Crafted architectural buildings (stone masonry, timber, worked metals) display crisp 1m geometric grout seams and bevel chamfers.
     // Natural terrain (grass turf, loam, raw stone cliffs, sand) retains organic continuous surfaces with zero artificial grid lines.
-    if (is_architectural || is_wood || is_adamantine) {
+    if (!block_look && (is_architectural || is_wood || is_adamantine)) {
         vec2 edge_dist = min(block_uv, 1.0 - block_uv);
         float min_edge = min(edge_dist.x, edge_dist.y);
 
@@ -551,7 +743,7 @@ void fragment() {
     }
 
     // 3. Natural Geological Rock Joint Striations on Cliff Faces (Greedy mode only; DC uses triplanar crevice AO above)
-    if (!is_architectural && !is_dual_contour && !is_soil && abs(v_normal.y) < 0.7) {
+    if (!block_look && !is_architectural && !is_dual_contour && !is_soil && abs(v_normal.y) < 0.7) {
         // Subtle vertical joint fractures and natural rock cleavage fissures (eliminates artificial brick tiling)
         float joint_noise = sin(v_world_position.x * 1.8 + v_world_position.z * 1.4) * 
                             cos(v_world_position.y * 0.35 + v_world_position.x * 0.6);
@@ -560,7 +752,9 @@ void fragment() {
     }
 
     // 4. Subtle Continuous Micro-Grain Noise (zero 1m integer floor() block patchwork on terrain!)
-    if (is_architectural || is_wood || is_adamantine) {
+    if (block_look) {
+        // The block looks carry their own grain.
+    } else if (is_architectural || is_wood || is_adamantine) {
         float grain = fract(sin(dot(floor(v_world_position), vec3(12.9898, 78.233, 45.164)) + dot(block_uv, vec2(26.65, 37.11))) * 43758.5453);
         base_color *= (0.93 + grain * 0.14);
     } else {
