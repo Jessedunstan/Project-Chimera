@@ -573,6 +573,16 @@ public partial class MainWorld
                 break;
             }
 
+            if (arg == "--capture-voxel-stores-proof")
+            {
+                _autoCaptureVoxelStoresProof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                GD.Print("[MainWorld] Automated voxel stores proof capture active!");
+                break;
+            }
+
             if (arg == "--capture-tree-fall-proof")
             {
                 _autoCaptureTreeFallProof = true;

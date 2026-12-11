@@ -643,5 +643,12 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.VoxelLookBarkGrainStrength, SliderCategory.Material, "VoxelLookBarkGrainStrength", "strength of the bark furrows and wood grain", 0.0f, 1.0f, 0.75f));
         Register(new SliderDefinition(SliderId.VoxelLookMicroCellsPerMetre, SliderCategory.Material, "VoxelLookMicroCellsPerMetre", "micro-voxel cells of face detail for each metre", 2.0f, 16.0f, 8.0f));
         Register(new SliderDefinition(SliderId.VoxelLookDetailRange, SliderCategory.Material, "VoxelLookDetailRange", "m (the fine face detail has faded at this distance)", 8.0f, 200.0f, 60.0f));
+        Register(new SliderDefinition(SliderId.MerchantPlotSize, SliderCategory.Social, "MerchantPlotSize", "m (side of one store plot)", 7.0f, 31.0f, 9.0f));
+        Register(new SliderDefinition(SliderId.MerchantPlotMaxRise, SliderCategory.Social, "MerchantPlotMaxRise", "m (largest height difference of the plot corners; the store foundation levels it)", 0.0f, 8.0f, 2.0f));
+        Register(new SliderDefinition(SliderId.MerchantStoreStoreyHeight, SliderCategory.Social, "MerchantStoreStoreyHeight", "m (clear height of one storey: a 2 m door and the sign above it)", 3.0f, 6.0f, 3.0f));
+        Register(new SliderDefinition(SliderId.MerchantStoreMaxFloors, SliderCategory.Social, "MerchantStoreMaxFloors", "storeys (one for each plot and each storey the merchant bought, up to this)", 1.0f, 6.0f, 3.0f));
+        Register(new SliderDefinition(SliderId.MerchantStoreRichCoinPlots, SliderCategory.Social, "MerchantStoreRichCoinPlots", "plot prices of coin (a merchant this rich builds in stone, one metre taller)", 1.0f, 10000.0f, 20.0f));
+        Register(new SliderDefinition(SliderId.MerchantStoreBuildVoxelsPerSecond, SliderCategory.Social, "MerchantStoreBuildVoxelsPerSecond", "voxels per second (a store that grows near the Hero)", 1.0f, 600.0f, 60.0f));
+        Register(new SliderDefinition(SliderId.MerchantStoreTreeClearance, SliderCategory.Social, "MerchantStoreTreeClearance", "m (no tree grows this near a store plot)", 0.0f, 32.0f, 8.0f));
     }
 }

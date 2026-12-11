@@ -166,6 +166,11 @@ public partial class MainWorld
             ProcessMainWorldEconomyProofCapture();
         }
 
+        if (_autoCaptureVoxelStoresProof)
+        {
+            ProcessVoxelStoresProofCapture();
+        }
+
         if (_autoCaptureTreeFallProof)
         {
             ProcessTreeFallProofCapture();

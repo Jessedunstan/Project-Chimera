@@ -657,4 +657,13 @@ public enum SliderId : ushort
     VoxelLookBarkGrainStrength = 1114,
     VoxelLookMicroCellsPerMetre = 1115,
     VoxelLookDetailRange = 1116,
+
+    // --- Merchant stores: real voxel stores on the market plots (1117 - 1139) ---
+    MerchantPlotSize = 1117,
+    MerchantPlotMaxRise = 1118,
+    MerchantStoreStoreyHeight = 1119,
+    MerchantStoreMaxFloors = 1120,
+    MerchantStoreRichCoinPlots = 1121,
+    MerchantStoreBuildVoxelsPerSecond = 1122,
+    MerchantStoreTreeClearance = 1123,
 }
