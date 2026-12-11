@@ -40,6 +40,7 @@ public partial class MainWorld
 
         if (_autoCaptureCompanionsProof) ProcessMainWorldCompanionsProofCapture();
         if (_autoCaptureAfterlifeProof) ProcessAfterlifeProofCapture();
+        if (_autoCaptureAfterlifeHostProof) ProcessAfterlifeHostProofCapture();
         if (_autoCaptureFaithProof)
         {
             ProcessMainWorldFaithProofCapture();
