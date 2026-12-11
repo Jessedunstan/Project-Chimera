@@ -13,12 +13,14 @@ namespace Chimera.Core.Ecology.Appearance;
 /// </summary>
 public sealed class VoxelChromaticCamouflageEngine
 {
-    public Vector3 CurrentSkinTintRgb { get; private set; } = new(0.85f, 0.85f, 0.85f); // Default white
+    /// <summary>The skin colour before any adaptation to the ground (the White Lizard's own colour).</summary>
+    public static readonly Vector3 UntintedSkinRgb = new(0.85f, 0.85f, 0.85f);
+    public Vector3 CurrentSkinTintRgb { get; private set; } = UntintedSkinRgb; // Default white
     public float CamouflageStealthFactor { get; private set; } // 0.0 = fully visible, 1.0 = completely blended into terrain
     public float AdaptationRateSlider { get; set; } = 1.0f; // SliderId.BioChromaticAdaptationRate (103)
 
-    private Vector3 _targetSkinTintRgb = new(0.85f, 0.85f, 0.85f);
-    private Vector3 _lastValidSurfaceTintRgb = new(0.85f, 0.85f, 0.85f);
+    private Vector3 _targetSkinTintRgb = UntintedSkinRgb;
+    private Vector3 _lastValidSurfaceTintRgb = UntintedSkinRgb;
     private float _stillnessTicks;
 
     /// <summary>

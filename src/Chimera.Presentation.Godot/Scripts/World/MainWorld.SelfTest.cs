@@ -297,6 +297,13 @@ public partial class MainWorld
             return (gone && reply.Contains("is gone", StringComparison.Ordinal),
                 $"replica {(w._crabDeckReplica == null ? "none" : "PRESENT")}, presenter {(w._crabPresenter == null ? "none" : "PRESENT")}, walker {(w._crabNomad == null ? "none" : "PRESENT")} {ticks} simulation ticks after /crab remove");
         }),
+        ("possession_roundtrip_possess", "/possess", 30, (w, reply, ticks) => w.CheckPossessionBegins(ticks)),
+        ("possession_roundtrip_move", null, 120, (w, reply, ticks) => w.CheckPossessionMoves(ticks)),
+        ("possession_roundtrip", "/possess off", 30, (w, reply, ticks) => w.CheckPossessionReleased(ticks)),
+        ("possession_red_lizard", "/possess red", 30, (w, reply, ticks) => w.CheckPossessionSpecies(Chimera.Core.Ecology.CreatureSpeciesId.RedLizardApex, ticks)),
+        ("possession_red_lizard_off", "/possess off", 30, (w, reply, ticks) => w.CheckPossessionReleased(ticks)),
+        ("possession_cyan_lizard", "/possess cyan", 30, (w, reply, ticks) => w.CheckPossessionSpecies(Chimera.Core.Ecology.CreatureSpeciesId.CyanLizard, ticks)),
+        ("possession_cyan_lizard_off", "/possess off", 30, (w, reply, ticks) => w.CheckPossessionReleased(ticks)),
         ("sailing_island_spawn", "/island", 30, (w, reply, ticks) =>
         {
             SkyIslandPose p = w._skyIslandLatestPose;
