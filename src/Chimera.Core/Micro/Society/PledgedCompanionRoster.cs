@@ -180,7 +180,7 @@ public sealed class PledgedCompanionRoster
 
     private const int MicroTicksPerSecond = 60; // fixed simulation rate
     private const float ArrivalRadius = 1.0f;   // one voxel
-    private const float EyeHeightMeters = 1.5f; // eye height of a humanoid pawn above its feet (body geometry)
+    public const float EyeHeightMeters = 1.5f; // eye height of a humanoid pawn above its feet (body geometry)
     private const float LineOfSightStepsPerMeter = 4.0f; // a quarter voxel: no voxel is skipped
     /// <summary>The food of a meal: one unit of the harvested crop of the colony from the stockpile.</summary>
     public const MaterialId FoodMaterial = MaterialId.FloraPlumpHelmet;
@@ -336,6 +336,22 @@ public sealed class PledgedCompanionRoster
     public ThoughtMemoryPool GetMemory(int i) => _companions[i].Memory;
     public CompanionActivity GetActivity(int i) => _companions[i].Activity;
     public Vector3 GetPosition(int i) => _companions[i].Position;
+
+    /// <summary>The body health of companion <paramref name="i"/> (a healing touch or an amulet mend changes it).</summary>
+    public ref PawnHealthSet GetHealth(int i) => ref _companions[i].Health;
+
+    /// <summary>
+    /// Holds companion <paramref name="i"/> at a place (a body that the player controls). The mind goes on: needs,
+    /// memories and the opinion still step; only the place comes from outside.
+    /// </summary>
+    public void HoldAt(int i, Vector3 position)
+    {
+        var c = _companions[i];
+        c.Position = position;
+        c.CrewPosition = position;
+        c.Velocity = Vector3.Zero;
+        c.VerticalVelocity = 0.0f;
+    }
     public int GetRestPlace(int i) => _companions[i].RestPlace;
     public StagedThoughtDefId GetLastRestThought(int i) => _companions[i].LastRestThought;
     public StagedThoughtDefId GetLastMealThought(int i) => _companions[i].LastMealThought;

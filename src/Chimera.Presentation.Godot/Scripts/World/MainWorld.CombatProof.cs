@@ -162,6 +162,8 @@ public partial class MainWorld
             case 12:
                 if (HeroHealthView().IsDead || _heroRespawnPending)
                 {
+                    // The fate of the Hero holds a mortal wound: this proof lets go when the Forge speaks, so the old respawn follows.
+                    if (ReadFateView().State == Chimera.Core.Micro.Fantasy.HeroFateState.Encounter) HandleChatCommand("/fate rest");
                     if (++_combatProofRespawnWaitSteps > MaxCommandedStrikes)
                     {
                         GD.PrintErr("[MainWorld] Combat proof: the Hero did not respawn.");

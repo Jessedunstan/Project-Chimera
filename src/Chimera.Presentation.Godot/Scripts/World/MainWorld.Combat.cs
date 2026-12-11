@@ -3,6 +3,7 @@ using Chimera.Core.Macro.Anatomy;
 using Chimera.Core.Macro.Beasts;
 using Chimera.Core.MathEngine;
 using Chimera.Core.Micro.Anatomy;
+using Chimera.Core.Micro.Fantasy;
 using Chimera.Presentation.Godot.Camera;
 
 namespace Chimera.Presentation.Godot.World;
@@ -126,6 +127,12 @@ public partial class MainWorld
     /// </summary>
     private void StepHeroRespawn()
     {
+        // The fate of the Hero (MainWorld.Afterlife.cs) holds a dead body until a true death: no respawn before that.
+        if (_heroHealth.IsDead && _fate.State != HeroFateState.TrueDeath)
+        {
+            PublishHeroHealthView();
+            return;
+        }
         if (_heroHealth.IsDead && _heroTicksDead == 0)
         {
             string notice = $"☠ You are dead. You respawn at the shelter in {_combatSettings.RespawnDelaySeconds:F0} s.";
@@ -133,7 +140,12 @@ public partial class MainWorld
             _commandChat?.AddLogMessage($"[color=#ff5252]{notice}[/color]");
         }
         bool respawned = AnatomicalCombatResolver.StepRespawn(in _combatSettings, _heroCombatAnatomy, ref _heroHealth, ref _heroTicksDead);
-        if (respawned) _activeHeroSyndromeCount = 0;
+        if (respawned)
+        {
+            _activeHeroSyndromeCount = 0;
+            _fate.BeginNewLife();
+            NoteHeroStriker("unknown", 0);
+        }
         PublishHeroHealthView(); // before the respawn flag: the main thread then sees the healed Hero
         if (respawned) _heroRespawnPending = true;
     }
@@ -322,7 +334,9 @@ public partial class MainWorld
     private void ApplyHeroDeathPose()
     {
         if (_cameraController == null) return;
-        bool dead = HeroHealthView().IsDead;
+        var fate = ReadFateView();
+        // A dying, recovering or truly dead body lies down. A spirit and a host do not (the corpse rig is the body then).
+        bool dead = fate.BodyLiesDown || (fate.State == HeroFateState.Alive && HeroHealthView().IsDead);
         _cameraController.IsHeroDeadView = dead;
         if (_cameraController.HeroRig is { } rig && IsInstanceValid(rig)) rig.IsLyingDead = dead;
     }
@@ -353,6 +367,7 @@ public partial class MainWorld
     {
         if (!thrall.IsActive || thrall.IsDestroyed) return;
         var striker = AnatomicalCombatResolver.CreateThrallStriker(in thrall, in _combatSettings);
+        NoteHeroStriker($"thrall #{thrall.ThrallId} ({thrall.Kind})", thrall.ThrallId);
         AnatomicalStrikeReport report = AnatomicalCombatResolver.ResolveStrike(in striker, strikeSeed, in _combatSettings, _heroCombatAnatomy, ref _heroHealth);
         string depth = WoundDepthNames[System.Math.Clamp(report.DeepestLayer + 1, 0, WoundDepthNames.Length - 1)];
         string bone = report.Severed ? ", SEVERED" : (report.BoneFractured ? ", bone broken" : string.Empty);
@@ -369,6 +384,7 @@ public partial class MainWorld
     /// <summary>Returns true when the attack was a physical strike and this method applied it.</summary>
     private bool TryResolveBeastStrikeOnHero(in DfBeastInstance beast, in BeastAttackOutcome attack, in System.Numerics.Vector3 heroPosition, ulong strikeSeed, bool forcePinned = false)
     {
+        NoteHeroStriker($"Forgotten Beast #{beast.EntityId}", beast.EntityId);
         if (attack.AttackVector is DfBeastAttackVector.FireBreath or DfBeastAttackVector.FrostBreath or DfBeastAttackVector.ParalyzingBreath)
         {
             return false; // breath attacks are not a contact strike

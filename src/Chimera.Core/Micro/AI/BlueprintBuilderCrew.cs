@@ -189,6 +189,18 @@ public sealed partial class BlueprintBuilderCrew
     public void SetBuilderEnabled(int builderIndex, bool enabled) => _builders[builderIndex].Enabled = enabled;
 
     public bool IsBuilderEnabled(int builderIndex) => _builders[builderIndex].Enabled;
+
+    /// <summary>
+    /// Puts one builder at a place and drops its path (a body that the player controlled walks back into the crew there).
+    /// </summary>
+    public void PlaceBuilder(int builderIndex, Vector3 position)
+    {
+        var b = _builders[builderIndex];
+        b.Position = position;
+        b.Velocity = Vector3.Zero;
+        b.VerticalVelocity = 0.0f;
+        b.Locomotion.CancelPath();
+    }
     public Vector3 GetPosition(int builderIndex) => _builders[builderIndex].Position;
     public int GetCarriedUnits(int builderIndex) => _builders[builderIndex].CarriedUnits;
 

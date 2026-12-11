@@ -23,6 +23,12 @@ public partial class MainWorld
             return;
         }
 
+        if (TryHandleFateInput(@event)) // [H] healing touch, [G] host; a body that cannot act takes no tool input
+        {
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+
         if (TryHandleHotbarKeyInput(@event))
         {
             return;

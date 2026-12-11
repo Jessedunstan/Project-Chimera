@@ -50,4 +50,22 @@ public class CaptureRunSessionIsolationTests
         Assert.Contains("if (_isAutomatedCaptureRun) return;", saveBody);
         Assert.DoesNotMatch(@"_autoCapture\w+", saveBody);
     }
+
+    [Fact]
+    public void AutoSaveBackups_AreWrittenOnlyBelowTheSaveGate_AndReadOnlyOutsideACaptureRun()
+    {
+        string code = ReadMainWorld();
+        // The one backup copy is inside SavePlayerSession, after the session save (so after the capture gate).
+        Assert.Equal(1, Count(code, "PlayerSessionPersistence.CopySessionToBackup("));
+        int saveMethod = code.IndexOf("private void SavePlayerSession()", System.StringComparison.Ordinal);
+        int saveCall = code.IndexOf("PlayerSessionPersistence.SaveSession(", saveMethod, System.StringComparison.Ordinal);
+        int copyCall = code.IndexOf("PlayerSessionPersistence.CopySessionToBackup(", System.StringComparison.Ordinal);
+        int methodEnd = code.IndexOf("\n    }", saveCall, System.StringComparison.Ordinal);
+        Assert.True(copyCall > saveCall && copyCall < methodEnd, "The backup copy must be in SavePlayerSession, after the session save.");
+
+        // Every backup read is gated like the session load.
+        int reads = Count(code, "PlayerSessionPersistence.TryLoadBackup(");
+        Assert.True(reads > 0);
+        Assert.Equal(reads, Count(code, "!_isAutomatedCaptureRun && PlayerSessionPersistence.TryLoadBackup("));
+    }
 }

@@ -39,6 +39,7 @@ public partial class MainWorld
         }
 
         if (_autoCaptureCompanionsProof) ProcessMainWorldCompanionsProofCapture();
+        if (_autoCaptureAfterlifeProof) ProcessAfterlifeProofCapture();
         if (_autoCaptureFaithProof)
         {
             ProcessMainWorldFaithProofCapture();
