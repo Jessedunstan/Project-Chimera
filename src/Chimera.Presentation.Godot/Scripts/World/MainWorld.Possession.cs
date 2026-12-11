@@ -198,7 +198,7 @@ public partial class MainWorld
         _possession.Begin(slot, in agent, in lineage, trueColor);
         ref KinematicBodyState body = ref PossessableBody(slot);
         _possessionAiHalfExtents = body.HalfExtents;
-        _possessionFood = _possession.FindFood(_voxelWorld, in body, _creatureAgents, _stratigraphy);
+        _possessionFood = _possession.PlanFood(_voxelWorld, in body, _creatureAgents, _stratigraphy);
         _possessionFoodTick = microTick;
         PublishPossessionView(microTick, in body);
         var view = BuildPossessionView(microTick, in body);
@@ -290,15 +290,11 @@ public partial class MainWorld
         }
         // In the air the route stays: the search starts from a floor, and a body in mid-jump cannot jump again.
         bool onFloor = body.IsGrounded || body.InFluid;
-        if (eaten >= 0 || (onFloor && microTick - _possessionFoodTick >= PossessionFoodSearchIntervalTicks))
+        if (eaten >= 0 || _possession.RouteReplanRequested || (onFloor && microTick - _possessionFoodTick >= PossessionFoodSearchIntervalTicks))
         {
-            // Keep tracking the same prey while the body can still reach it (no switching between two near prey);
-            // otherwise the nearest reachable prey by path.
-            int tracked = _possessionFood.PreyIndex;
-            FoodRoute route = tracked >= 0 && eaten < 0 && _creatureAgents[tracked].IsAlive
-                ? _possession.FindRouteTo(_voxelWorld, in body, _creatureAgents, tracked, _stratigraphy)
-                : new FoodRoute(-1, 0, body.Position);
-            _possessionFood = route.PreyIndex >= 0 ? route : _possession.FindFood(_voxelWorld, in body, _creatureAgents, _stratigraphy);
+            // The tracked prey while reachable, else the nearest; every edge the body steers along is checked with the
+            // collider, and a route the body cannot follow is replaced (CreaturePossession.PlanFood).
+            _possessionFood = _possession.PlanFood(_voxelWorld, in body, _creatureAgents, _stratigraphy);
             _possessionFoodTick = microTick;
         }
         PublishPossessionView(microTick, in body);
@@ -402,6 +398,7 @@ public partial class MainWorld
         {
             string food = view.Food.PreyIndex >= 0
                 ? $"Food: {view.FoodSpecies} {view.Food.PathCells} m walk"
+                : view.Food.FailedPlans >= (int)_possession.Settings.RouteMaxFailedPlans ? $"No route to food ({view.Food.FailedPlans} routes failed)"
                 : view.PreyIndex >= 0 ? $"No food in reach (prey {view.PreyDistance:F0} m, out of reach)" : "No prey left";
             _landmarkCompassLabel.Text = $"🦎 {view.State.Species} (gen {view.State.Generation}) | Energy {(1f - view.Hunger) * 100f:F0}% | Growth {view.State.GrowthStage01 * 100f:F0}% | Adaptation {view.State.AdaptationPoints:F1} pts | {food} | /adapt size  /offspring  /possess off";
         }

@@ -305,7 +305,7 @@ public class ThreadAffinityContractTests
         // but writes none. The food route search runs on the worker; the main thread reads the published view, not
         // the creature agents or bodies that the worker steps.
         string body = MethodBody(ReadMainWorld(), signature);
-        foreach (string forbidden in new[] { "SetVoxel", "TrySetVoxel", "FindFood(", "FindRouteTo(", "_creatureAgents", "_whiteLizardBody", "_redLizardBody", "_cyanLizardBody", "PossessableBody(" })
+        foreach (string forbidden in new[] { "SetVoxel", "TrySetVoxel", "FindFood(", "FindRouteTo(", "PlanFood(", "_creatureAgents", "_whiteLizardBody", "_redLizardBody", "_cyanLizardBody", "PossessableBody(" })
             Assert.DoesNotContain(forbidden, body);
     }
 
@@ -313,13 +313,13 @@ public class ThreadAffinityContractTests
     public void Possession_TheFoodRouteSearch_RunsOnTheSimulationWorker()
     {
         string world = ReadMainWorld();
-        Assert.Contains("FindFood(", MethodBody(world, "private bool StepPossessedBody("));
-        Assert.Contains("FindFood(", MethodBody(world, "private void BeginPossessionOnWorker("));
+        Assert.Contains("PlanFood(", MethodBody(world, "private bool StepPossessedBody("));
+        Assert.Contains("PlanFood(", MethodBody(world, "private void BeginPossessionOnWorker("));
         // Only those worker methods (and the worker survey at the start) search a route.
-        Assert.Equal(2, CountOccurrences(world, ".FindFood("));
-        Assert.Equal(2, CountOccurrences(world, ".FindRouteTo("));
+        Assert.Equal(2, CountOccurrences(world, ".PlanFood("));
+        Assert.Equal(0, CountOccurrences(world, ".FindFood("));
+        Assert.Equal(1, CountOccurrences(world, ".FindRouteTo("));
         Assert.Contains("FindRouteTo(", MethodBody(world, "private void LogPossessionFoodSurvey("));
-        Assert.Contains("FindRouteTo(", MethodBody(world, "private bool StepPossessedBody("));
         Assert.Contains("LogPossessionFoodSurvey(", MethodBody(world, "private void BeginPossessionOnWorker("));
     }
 

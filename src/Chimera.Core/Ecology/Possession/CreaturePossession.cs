@@ -23,9 +23,10 @@ public readonly record struct PossessionLineage(float SpawnBodySize, float BodyS
 
 /// <summary>
 /// The food that the controlled creature can walk to: the prey slot, the path length and the next waypoint (feet point).
-/// <see cref="PreyIndex"/> is -1 when no prey is reachable inside the search box.
+/// <see cref="PreyIndex"/> is -1 when no prey is reachable inside the search box. <see cref="FailedPlans"/> counts the
+/// routes that the body could not follow (no progress); at the slider limit the planner reports no route.
 /// </summary>
-public readonly record struct FoodRoute(int PreyIndex, int PathCells, Vector3 NextWaypoint);
+public readonly record struct FoodRoute(int PreyIndex, int PathCells, Vector3 NextWaypoint, int FailedPlans = 0);
 
 /// <summary>The result of one <c>/adapt</c> step.</summary>
 public enum AdaptOutcome : byte
@@ -84,12 +85,34 @@ public sealed class CreaturePossession
     private const ulong OffspringSalt = 0x4F4646535052494EUL; // "OFFSPRIN": the offspring mutation seed stream
     private const int MaxFoodTargets = 64;     // buffer capacity: prey candidates of one food search
     private const int FoodSearchMaxNodes = 8192; // buffer capacity: cells one food search visits
+    private const int MaxProbeReplans = 8;       // budget: searches again in one plan after a probed edge fails
+    private const int MaxProbedEdges = 32;       // budget: the route edges checked with the collider in one plan
+    private const int ChainedProbeEdges = 2;     // budget: the edges after the waypoint followed from the real arrival state
+    private const float ProbeCentreRadius = 0.15f; // m: the body stands at the centre of its cell
+    private const int ProbeCacheCapacity = 128;  // buffer capacity: route edges that passed the collider check
+    private const int ProbeSettleTicks = 20;     // idle collider ticks that put a probe body on the floor of a node
+    private const float ProbeArriveBelowFloor = 0.5f; // the feet at the node floor, or up to the node cell (a swimmer floats there)
+    private const float ProbeArriveAboveFloor = 0.5f;
 
     private readonly CreaturePossessionSettings _s;
     private readonly SmallBodyPathSearch _foodSearch;
     private PossessedCreatureState _state;
     private PossessedCreatureState _lastReleased;
     private bool _active;
+
+    // The food route that the player follows (PlanFood) and its no-progress guard (Step).
+    private FoodRoute _route = new(-1, 0, Vector3.Zero);
+    private Vector3 _routeFrom, _routeEdgeTo; // the first edge of the route (path nodes 0 and 1)
+    private bool _routeHasEdge;
+    private int _routeBestCells = int.MaxValue;
+    private float _routeStuckSeconds;
+    private int _failedPlans;
+    private bool _replanRequested;
+    private bool _lastSprint; // the player's last gait: the route probe moves with it
+    private readonly (int X, int Y, int Z, int Nx, int Ny, int Nz)[] _passedEdges = new (int, int, int, int, int, int)[ProbeCacheCapacity];
+    private int _passedCount, _passedNext;
+    private Vector3 _passedHalfExtents; // the body box and gait the cached edges were checked with
+    private bool _passedSprint;
 
     public CreaturePossession(in CreaturePossessionSettings settings)
     {
@@ -150,6 +173,26 @@ public sealed class CreaturePossession
             };
         }
         _active = true;
+        ResetRoute();
+    }
+
+    /// <summary>True when the guard failed the route edge: the caller plans the food route again now.</summary>
+    public bool RouteReplanRequested => _replanRequested;
+
+    /// <summary>The food route from the last <see cref="PlanFood"/>.</summary>
+    public FoodRoute Route => _route;
+
+    private void ResetRoute()
+    {
+        _passedCount = 0;
+        _passedNext = 0;
+        _foodSearch.ClearFailedEdges();
+        _route = new FoodRoute(-1, 0, Vector3.Zero);
+        _routeHasEdge = false;
+        _routeBestCells = int.MaxValue;
+        _routeStuckSeconds = 0.0f;
+        _failedPlans = 0;
+        _replanRequested = false;
     }
 
     /// <summary>Gives the creature back to its AI. The progress stays for a later <see cref="Begin"/> of the same individual.</summary>
@@ -171,10 +214,10 @@ public sealed class CreaturePossession
 
         CreatureLocomotionProfile profile = Profile;
         TryResizeBody(world, ref body, profile.HalfExtents);
-        float speed = intent.Sprint ? profile.SprintSpeed : profile.TrotSpeed;
-        var input = new KinematicInput(intent.MoveDirection, intent.Jump, intent.Dive, speed, profile.JumpVelocity, profile.Gravity);
-        AabbVoxelCollider.Step(world, ref body, in input, stratigraphy, bodyDryMassKg: self.MassKg, stepHeight: profile.StepHeight);
+        MoveBody(world, ref body, in profile, self.MassKg, intent.MoveDirection, intent.Jump, intent.Dive, intent.Sprint, stratigraphy);
         self.Position = body.Position;
+        if (intent.MoveDirection.LengthSquared() > 0.0f) _lastSprint = intent.Sprint;
+        GuardRouteProgress(in intent);
         float horizontalSq = (body.Velocity.X * body.Velocity.X) + (body.Velocity.Z * body.Velocity.Z);
         if (horizontalSq > HeadingMinSpeedSq) self.HeadingRadians = MathF.Atan2(body.Velocity.X, body.Velocity.Z);
 
@@ -208,7 +251,34 @@ public sealed class CreaturePossession
 
         int eaten = TryEat(agents, ref self, profile.BodyHeight);
         self.BodySizeSlider = CurrentBodySize;
+        if (eaten >= 0) ResetRoute(); // a new place: every edge may be tried again
         return eaten;
+    }
+
+    /// <summary>The one collider move of the controlled body (the player step and the route probe use it).</summary>
+    private static void MoveBody(IVoxelVolume world, ref KinematicBodyState body, in CreatureLocomotionProfile profile, float massKg,
+        Vector2 direction, bool jump, bool dive, bool sprint, GeologicalStratigraphyGenerator? stratigraphy)
+    {
+        float speed = sprint ? profile.SprintSpeed : profile.TrotSpeed;
+        var input = new KinematicInput(direction, jump, dive, speed, profile.JumpVelocity, profile.Gravity);
+        AabbVoxelCollider.Step(world, ref body, in input, stratigraphy, bodyDryMassKg: massKg, stepHeight: profile.StepHeight);
+    }
+
+    /// <summary>
+    /// No-progress guard: while the player walks, the route to the prey must get shorter (in cells). If it does not for
+    /// the slider time, the first route edge counts as failed and the caller plans again (<see cref="RouteReplanRequested"/>).
+    /// </summary>
+    private void GuardRouteProgress(in PossessionIntent intent)
+    {
+        if (!_routeHasEdge || intent.MoveDirection.LengthSquared() == 0.0f) return;
+        _routeStuckSeconds += Dt;
+        if (_routeStuckSeconds < _s.RouteStuckSeconds) return;
+        _foodSearch.FailEdge(_routeFrom, _routeEdgeTo);
+        _failedPlans++;
+        _replanRequested = true;
+        _routeHasEdge = false;
+        _routeBestCells = int.MaxValue; // the route around is longer: count progress from it
+        _routeStuckSeconds = 0.0f;
     }
 
     /// <summary>
@@ -273,6 +343,177 @@ public sealed class CreaturePossession
         return SearchFood(world, in body, target, slot, stratigraphy);
     }
 
+    /// <summary>
+    /// The food route that the player follows: the tracked prey while it is reachable, else the nearest reachable prey.
+    /// The route agrees with the collider: the real body is stepped from where it stands to the next waypoint, and the
+    /// next route edges are stepped from their nodes, with the same collider move and the player's jump rule (jump at a
+    /// wall). A failed edge is left out and the route is searched again. After the slider number of routes that the
+    /// body could not follow, the result is "no route" (<see cref="FoodRoute.FailedPlans"/>). Zero heap allocation.
+    /// </summary>
+    public FoodRoute PlanFood(IVoxelVolume world, in KinematicBodyState body, ReadOnlySpan<CreatureAgent> agents, GeologicalStratigraphyGenerator? stratigraphy = null)
+    {
+        _replanRequested = false;
+        if (!_active || _state.AgentIndex < 0 || _state.AgentIndex >= agents.Length) return _route = new FoodRoute(-1, 0, body.Position);
+        if (_failedPlans >= (int)_s.RouteMaxFailedPlans) return _route = new FoodRoute(-1, 0, body.Position, _failedPlans);
+
+        ref readonly CreatureAgent self = ref agents[_state.AgentIndex];
+        for (int attempt = 0; attempt <= MaxProbeReplans; attempt++)
+        {
+            int tracked = _route.PreyIndex;
+            FoodRoute r = tracked >= 0 && tracked < agents.Length && IsPrey(in self, in agents[tracked])
+                ? FindRouteTo(world, in body, agents, tracked, stratigraphy)
+                : new FoodRoute(-1, 0, body.Position);
+            if (r.PreyIndex < 0) r = FindFood(world, in body, agents, stratigraphy);
+            if (r.PreyIndex < 0) break;
+            int steer = ProbeRouteStart(world, in body, self.MassKg, stratigraphy);
+            if (steer < 0) continue; // a failed edge is now left out
+
+            ReadOnlySpan<Vector3> path = _foodSearch.Path;
+            if (r.PreyIndex != _route.PreyIndex) _routeBestCells = int.MaxValue;
+            if (r.PathCells < _routeBestCells)
+            {
+                _routeBestCells = r.PathCells;
+                _routeStuckSeconds = 0.0f;
+            }
+            _routeHasEdge = path.Length > 1;
+            if (_routeHasEdge)
+            {
+                _routeFrom = path[0];
+                _routeEdgeTo = path[1];
+            }
+            if (_routeHasEdge) r = r with { NextWaypoint = path[steer] };
+            return _route = r with { FailedPlans = _failedPlans };
+        }
+        _routeHasEdge = false;
+        return _route = new FoodRoute(-1, 0, body.Position, _failedPlans);
+    }
+
+    /// <summary>
+    /// Steps a copy of the body with the collider along the last path: from the body to the waypoint that the player
+    /// steers to (or, when that fails from where the body stands, first to the centre of its cell), then the next edges
+    /// from the state the body really arrives in, then every later edge from its node, up to the budget. Returns the
+    /// path index to steer to, or -1 after it marks the first edge that fails.
+    /// </summary>
+    private int ProbeRouteStart(IVoxelVolume world, in KinematicBodyState body, float massKg, GeologicalStratigraphyGenerator? stratigraphy)
+    {
+        ReadOnlySpan<Vector3> path = _foodSearch.Path;
+        ReadOnlySpan<float> floor = _foodSearch.PathFloor;
+        if (path.Length < 2) return 0; // the prey is in bite reach from here
+        CreatureLocomotionProfile profile = Profile;
+        int ahead = LookAhead(path);
+        int steer = ahead;
+        KinematicBodyState b = body;
+        if (!ProbeSegment(world, ref b, path[ahead], floor[ahead], false, in profile, massKg, _lastSprint, stratigraphy))
+        {
+            b = body;
+            if (!ProbeSegment(world, ref b, path[0], floor[0], true, in profile, massKg, _lastSprint, stratigraphy) ||
+                !ProbeSegment(world, ref b, path[ahead], floor[ahead], false, in profile, massKg, _lastSprint, stratigraphy))
+            {
+                _foodSearch.FailEdge(path[0], path[1]);
+                return -1;
+            }
+            steer = 0; // the way on starts at the cell centre
+        }
+
+        // The next edges from the state the body really arrives in, as the player follows the route.
+        int chainEnd = Math.Min(ahead + ChainedProbeEdges, path.Length - 1);
+        for (int k = ahead; k < chainEnd; k++)
+        {
+            if (!ProbeSegment(world, ref b, path[k + 1], floor[k + 1], false, in profile, massKg, _lastSprint, stratigraphy))
+            {
+                _foodSearch.FailEdge(path[k], path[k + 1]);
+                return -1;
+            }
+        }
+        // Every later edge (up to the budget) from its node: a route must not lead into a place the body cannot leave.
+        if (_passedHalfExtents != body.HalfExtents || _passedSprint != _lastSprint)
+        {
+            _passedCount = 0;
+            _passedNext = 0;
+            _passedHalfExtents = body.HalfExtents;
+            _passedSprint = _lastSprint;
+        }
+        int last = Math.Min(ahead + MaxProbedEdges, path.Length - 1);
+        for (int k = chainEnd; k < last; k++)
+        {
+            var edge = EdgeKey(path[k], path[k + 1]);
+            if (EdgePassed(edge)) continue;
+            KinematicBodyState start = BodyAtNode(world, path[k], body.HalfExtents, in profile, massKg, stratigraphy);
+            if (!ProbeSegment(world, ref start, path[k + 1], floor[k + 1], false, in profile, massKg, _lastSprint, stratigraphy))
+            {
+                _foodSearch.FailEdge(path[k], path[k + 1]);
+                return -1;
+            }
+            _passedEdges[_passedNext] = edge;
+            _passedNext = (_passedNext + 1) % ProbeCacheCapacity;
+            _passedCount = Math.Min(_passedCount + 1, ProbeCacheCapacity);
+        }
+        return steer;
+    }
+
+    private static (int, int, int, int, int, int) EdgeKey(Vector3 from, Vector3 to) =>
+        ((int)MathF.Floor(from.X), (int)MathF.Round(from.Y), (int)MathF.Floor(from.Z), (int)MathF.Floor(to.X), (int)MathF.Round(to.Y), (int)MathF.Floor(to.Z));
+
+    private bool EdgePassed((int, int, int, int, int, int) edge)
+    {
+        for (int i = 0; i < _passedCount; i++)
+        {
+            if (_passedEdges[i] == edge) return true;
+        }
+        return false;
+    }
+
+    /// <summary>A body that stands on the floor of a path node: dropped from the node cell and settled by the collider.</summary>
+    private static KinematicBodyState BodyAtNode(IVoxelVolume world, Vector3 node, Vector3 halfExtents, in CreatureLocomotionProfile profile, float massKg, GeologicalStratigraphyGenerator? stratigraphy)
+    {
+        var b = new KinematicBodyState(node, halfExtents);
+        for (int t = 0; t < ProbeSettleTicks && !(b.IsGrounded || b.InFluid); t++)
+        {
+            MoveBody(world, ref b, in profile, massKg, Vector2.Zero, false, false, false, stratigraphy);
+        }
+        return b;
+    }
+
+    /// <summary>
+    /// The player's way to a node (in the player's last gait): walk straight at it, jump when grounded (or swimming)
+    /// against a wall. True when the body centre stands in the node column on the node floor (or, with
+    /// <paramref name="toCentre"/>, at the column centre) within the time a trot and a few jumps take. The body state
+    /// is left where the walk ends.
+    /// </summary>
+    private static bool ProbeSegment(IVoxelVolume world, ref KinematicBodyState b, Vector3 node, float nodeFloor, bool toCentre, in CreatureLocomotionProfile profile, float massKg, bool sprint, GeologicalStratigraphyGenerator? stratigraphy)
+    {
+        int tx = (int)MathF.Floor(node.X), tz = (int)MathF.Floor(node.Z);
+        float distance = new Vector2(node.X - b.Position.X, node.Z - b.Position.Z).Length();
+        float airSeconds = profile.Gravity > 0.0f ? 2.0f * profile.JumpVelocity / profile.Gravity : 0.0f;
+        float seconds = ((distance + 1.0f) / MathF.Max(profile.TrotSpeed, 0.1f)) + (3.0f * airSeconds);
+        int ticks = (int)MathF.Ceiling(seconds / Dt);
+        for (int t = 0; t <= ticks; t++)
+        {
+            bool supported = b.IsGrounded || b.InFluid;
+            var d = new Vector2(node.X - b.Position.X, node.Z - b.Position.Z);
+            bool arrived = toCentre
+                ? d.LengthSquared() <= ProbeCentreRadius * ProbeCentreRadius
+                : (int)MathF.Floor(b.Position.X) == tx && (int)MathF.Floor(b.Position.Z) == tz &&
+                  b.Position.Y >= nodeFloor - ProbeArriveBelowFloor && b.Position.Y <= MathF.Max(nodeFloor + ProbeArriveAboveFloor, node.Y);
+            if (supported && arrived) return true;
+            Vector2 dir = d.LengthSquared() > 1e-6f ? Vector2.Normalize(d) : Vector2.Zero;
+            bool jump = supported && (b.HitWallX || b.HitWallZ);
+            MoveBody(world, ref b, in profile, massKg, dir, jump, false, sprint, stratigraphy);
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// The waypoint index the player steers to: up to three cells ahead on level ground; at a step up or down only the
+    /// next cell (a straight line over the edge would cut the corner and could drop the body into a pit beside the route).
+    /// </summary>
+    private static int LookAhead(ReadOnlySpan<Vector3> path)
+    {
+        int ahead = Math.Min(1, path.Length - 1);
+        while (ahead < 3 && ahead + 1 < path.Length && path[ahead + 1].Y == path[0].Y && path[ahead].Y == path[0].Y) ahead++;
+        return ahead;
+    }
+
     private FoodRoute SearchFood(IVoxelVolume world, in KinematicBodyState body, ReadOnlySpan<Vector3> targets, ReadOnlySpan<int> slots, GeologicalStratigraphyGenerator? stratigraphy)
     {
         CreatureLocomotionProfile profile = Profile;
@@ -283,11 +524,7 @@ public sealed class CreaturePossession
         int hit = _foodSearch.Search(world, body.Position, body.HalfExtents, profile.StepHeight, jumpApex, targets, profile.BodyHeight * _s.BiteReachPerBodyHeight, stratigraphy);
         if (hit < 0) return new FoodRoute(-1, 0, body.Position);
         ReadOnlySpan<Vector3> path = _foodSearch.Path;
-        // Steer up to three cells ahead on level ground; at a step up or down, only to the next cell (a straight line
-        // over the edge would cut the corner and could drop the body into a pit beside the route).
-        int ahead = Math.Min(1, path.Length - 1);
-        while (ahead < 3 && ahead + 1 < path.Length && path[ahead + 1].Y == path[0].Y && path[ahead].Y == path[0].Y) ahead++;
-        Vector3 next = path.Length > 1 ? path[ahead] : targets[hit];
+        Vector3 next = path.Length > 1 ? path[LookAhead(path)] : targets[hit];
         return new FoodRoute(slots[hit], _foodSearch.PathCells, next);
     }
 
@@ -381,22 +618,36 @@ public sealed class CreaturePossession
         Vector3 old = body.HalfExtents;
         if (old == half) return;
         bool grows = half.X > old.X || half.Y > old.Y || half.Z > old.Z;
-        if (grows && !FitsAtFeet(world, body.Position, half)) return;
+        if (grows && !GrowsIntoNoNewRock(world, body.Position, old, half)) return;
         body.HalfExtents = half;
     }
 
     /// <summary>
-    /// True when the box at these feet overlaps no solid voxel. A feet cell that is solid is the smooth terrain surface
-    /// under the body (the collider lets the feet sink into it), so the test starts one cell higher there.
+    /// True when the larger box at these feet overlaps no solid voxel that the current box does not overlap already.
+    /// On the smooth natural surface the collider lets the box stand a little inside the voxels of the slope: those
+    /// voxels do not stop the growth, a ceiling or a wall that only the larger box reaches does.
     /// </summary>
-    private static bool FitsAtFeet(IVoxelVolume world, Vector3 feet, Vector3 half)
+    private static bool GrowsIntoNoNewRock(IVoxelVolume world, Vector3 feet, Vector3 old, Vector3 half)
     {
-        bool feetCellSolid = world.GetVoxel((int)MathF.Floor(feet.X), (int)MathF.Floor(feet.Y), (int)MathF.Floor(feet.Z)).IsSolid;
-        float minY = feetCellSolid ? MathF.Floor(feet.Y) + 1.0f : feet.Y;
-        float maxY = feet.Y + (2.0f * half.Y);
-        if (maxY <= minY) return true;
-        var box = new Aabb(new Vector3(feet.X - half.X, minY, feet.Z - half.Z), new Vector3(feet.X + half.X, maxY, feet.Z + half.Z));
-        return !AabbVoxelCollider.Overlaps(world, in box);
+        const float skin = 0.001f; // a box face on a voxel face does not overlap the voxel
+        int x0 = (int)MathF.Floor(feet.X - half.X + skin), x1 = (int)MathF.Floor(feet.X + half.X - skin);
+        int y0 = (int)MathF.Floor(feet.Y + skin), y1 = (int)MathF.Floor(feet.Y + (2.0f * half.Y) - skin);
+        int z0 = (int)MathF.Floor(feet.Z - half.Z + skin), z1 = (int)MathF.Floor(feet.Z + half.Z - skin);
+        int ox0 = (int)MathF.Floor(feet.X - old.X + skin), ox1 = (int)MathF.Floor(feet.X + old.X - skin);
+        int oy1 = (int)MathF.Floor(feet.Y + (2.0f * old.Y) - skin);
+        int oz0 = (int)MathF.Floor(feet.Z - old.Z + skin), oz1 = (int)MathF.Floor(feet.Z + old.Z - skin);
+        for (int y = y0; y <= y1; y++)
+        {
+            for (int z = z0; z <= z1; z++)
+            {
+                for (int x = x0; x <= x1; x++)
+                {
+                    bool inOldBox = x >= ox0 && x <= ox1 && y <= oy1 && z >= oz0 && z <= oz1;
+                    if (!inOldBox && world.GetVoxel(x, y, z).IsSolid) return false;
+                }
+            }
+        }
+        return true;
     }
 }
 

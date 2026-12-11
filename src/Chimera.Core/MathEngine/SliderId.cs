@@ -548,6 +548,8 @@ public enum SliderId : ushort
     PossessionMinScreenHeightFraction = 1051,
     PossessionFoodSearchRadiusMeters = 1052,
     PossessionFoodSearchHeightMeters = 1053,
+    PossessionRouteStuckSeconds = 1054,
+    PossessionRouteMaxFailedPlans = 1055,
 
     EcologyDenStartRetryTicks = 806,
     EcologyDenSearchCellsPerTick = 807,

@@ -550,6 +550,8 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.PossessionMinScreenHeightFraction, SliderCategory.Biology, "PossessionMinScreenHeightFraction", "smallest share of the view height the possessed body must fill to count as clearly visible", 0.01f, 0.9f, 0.08f));
         Register(new SliderDefinition(SliderId.PossessionFoodSearchRadiusMeters, SliderCategory.Biology, "PossessionFoodSearchRadiusMeters", "horizontal reach of the possessed creature's search for food it can walk to (m)", 4f, 64f, 32f));
         Register(new SliderDefinition(SliderId.PossessionFoodSearchHeightMeters, SliderCategory.Biology, "PossessionFoodSearchHeightMeters", "vertical reach of the food search above and below the creature (m)", 2f, 48f, 16f));
+        Register(new SliderDefinition(SliderId.PossessionRouteStuckSeconds, SliderCategory.Biology, "PossessionRouteStuckSeconds", "walking time with no approach to the next food route node before that route edge counts as failed (s)", 0.5f, 30f, 3f));
+        Register(new SliderDefinition(SliderId.PossessionRouteMaxFailedPlans, SliderCategory.Biology, "PossessionRouteMaxFailedPlans", "failed food routes before the HUD reports no route (count)", 1f, 20f, 4f));
         Register(new SliderDefinition(SliderId.EcologyDenStartRetryTicks, SliderCategory.Ecology, "EcologyDenStartRetryTicks", "ticks", 0.0f, 3600.0f, 300.0f));
         Register(new SliderDefinition(SliderId.EcologyDenSearchCellsPerTick, SliderCategory.Ecology, "EcologyDenSearchCellsPerTick", "cells", 16.0f, 4096.0f, 256.0f));
         Register(new SliderDefinition(SliderId.CrabDeckWidth, SliderCategory.Biology, "CrabDeckWidth", "voxels", 8.0f, 32.0f, 16.0f));

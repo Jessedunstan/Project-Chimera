@@ -307,6 +307,22 @@ public class CreaturePossessionTests
     }
 
     [Fact]
+    public void TheBody_GrowsOnASlope_WhereTheFeetAlreadySinkIntoTheNextColumn()
+    {
+        // On the smooth natural surface the box can stand a little inside the higher next column (x = 1). The larger
+        // box adds no new rock there, so it must not wait for ever (the possession proof stood still on such a slope).
+        var world = new FlatWorld((1, 1, 0), (1, 1, 1), (1, 1, -1));
+        var agents = World(new Vector3(0.75f, 1f, 0.5f));
+        var p = Possess(agents, gene: 0.5f);
+        var body = new KinematicBodyState(agents[LizardSlot].Position, new Vector3(0.30f, 0.20f, 0.30f)) { Flags = KinematicCollisionFlags.Grounded };
+        Assert.True(p.Profile.HalfExtents.Y > body.HalfExtents.Y);
+
+        p.Step(world, ref body, agents, default);
+
+        Assert.Equal(p.Profile.HalfExtents, body.HalfExtents);
+    }
+
+    [Fact]
     public void Step_AllocatesNothing()
     {
         var world = new FlatWorld();
@@ -435,6 +451,36 @@ public class CreaturePossessionTests
 
         Assert.Equal(0, route.PreyIndex);
         Assert.True(route.PathCells > 9); // around the wall, not through it
+    }
+
+    [Fact]
+    public void FoodRoute_NoProgressForTheSliderTime_FailsTheEdgeAndReplans_AfterTheSliderCount_ReportsNoRoute()
+    {
+        // The player pushes into a wall (x = -1) away from the prey: the body moves no closer to the next route node.
+        // Two failed plans for the slider: the start cell has three exits, and each failed plan closes one.
+        var blocks = new System.Collections.Generic.List<(int, int, int)>();
+        for (int z = -4; z <= 4; z++) { blocks.Add((-1, 1, z)); blocks.Add((-1, 2, z)); }
+        var world = new FlatWorld(blocks.ToArray());
+        var agents = World(new Vector3(0.5f, 1f, 0.5f));
+        agents[0].Position = new Vector3(8.5f, 1f, 0.5f);
+        var p = new CreaturePossession(CreaturePossessionSettings.Default with { RouteMaxFailedPlans = 2f });
+        p.Begin(LizardSlot, in agents[LizardSlot], new PossessionLineage(0.72f, 0f, -0.5f, 0.5f, 77UL), TrueWhite);
+        var body = Body(agents[LizardSlot].Position);
+        var intoTheWall = new PossessionIntent(-Vector2.UnitX, false, false, false);
+        int stuckTicks = (int)MathF.Ceiling(p.Settings.RouteStuckSeconds * 60f);
+        int maxFailed = (int)p.Settings.RouteMaxFailedPlans;
+
+        Assert.Equal(0, p.PlanFood(world, in body, agents).PreyIndex);
+        RunTicks(p, world, ref body, agents, intoTheWall, stuckTicks - 2);
+        Assert.False(p.RouteReplanRequested); // not before the slider time
+        for (int failed = 1; failed <= maxFailed; failed++)
+        {
+            RunTicks(p, world, ref body, agents, intoTheWall, stuckTicks + 1);
+            Assert.True(p.RouteReplanRequested);
+            FoodRoute route = p.PlanFood(world, in body, agents);
+            Assert.Equal(failed, route.FailedPlans);
+            Assert.Equal(failed < maxFailed ? 0 : -1, route.PreyIndex); // a new route, then "no route" after the slider count
+        }
     }
 
     [Fact]
@@ -576,8 +622,10 @@ public class CreaturePossessionTests
         var p = Possess(agents);
         var body = Body(agents[LizardSlot].Position);
         p.FindFood(world, in body, agents);
+        p.PlanFood(world, in body, agents);
         long before = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 20; i++) p.FindFood(world, in body, agents);
+        for (int i = 0; i < 20; i++) p.PlanFood(world, in body, agents); // the collider probe of the route included
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
     }
 

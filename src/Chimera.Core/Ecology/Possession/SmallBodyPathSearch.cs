@@ -23,6 +23,12 @@ public sealed class SmallBodyPathSearch
     /// <summary>Buffer capacity: the waypoints kept from the start of a path.</summary>
     public const int MaxPathCells = 256;
 
+    /// <summary>The most cells that the start cell is lifted out of the ground (the feet sink under the smooth surface).</summary>
+    private const int MaxStartLiftCells = 3;
+
+    /// <summary>Buffer capacity: the route edges that the body failed to do (the oldest is replaced).</summary>
+    public const int MaxFailedEdges = 128;
+
     private static readonly (int X, int Z)[] Sides = { (1, 0), (-1, 0), (0, 1), (0, -1) };
 
     private readonly int _radius;
@@ -33,9 +39,12 @@ public sealed class SmallBodyPathSearch
     private readonly int[] _queue;    // box indices in breadth-first order
     private readonly float[] _floor;  // floor height (m) of each visited cell
     private readonly Vector3[] _path = new Vector3[MaxPathCells];
+    private readonly float[] _pathFloor = new float[MaxPathCells]; // the floor height (m) under each path node
     private int _currentStamp;
     private int _pathCells;
     private int _fx0, _fx1, _fz0, _fz1; // the body footprint: cell offsets from the centre cell (0..0 for a small body)
+    private readonly (int X, int Y, int Z, int Nx, int Ny, int Nz)[] _failed = new (int, int, int, int, int, int)[MaxFailedEdges];
+    private int _failedCount, _failedNext;
 
     /// <param name="radiusCells">Horizontal half-size of the search box around the start, in cells.</param>
     /// <param name="heightCells">Vertical half-size of the search box, in cells.</param>
@@ -53,8 +62,17 @@ public sealed class SmallBodyPathSearch
         _floor = new float[_stamp.Length];
     }
 
-    /// <summary>The waypoints (feet points, cell centre on the floor) of the last path found, from the start cell.</summary>
+    /// <summary>
+    /// The nodes of the last path found, from the start cell: the body cell centre in x and z, and the body cell y (the
+    /// voxel top under it; on the smooth surface the feet stand up to one cell lower).
+    /// </summary>
     public ReadOnlySpan<Vector3> Path => _path.AsSpan(0, Math.Min(_pathCells, MaxPathCells));
+
+    /// <summary>
+    /// The floor height (m) under each node of <see cref="Path"/>: the smooth natural surface where the collider walks
+    /// on it, the water cell bottom for a swimmer, else the voxel top.
+    /// </summary>
+    public ReadOnlySpan<float> PathFloor => _pathFloor.AsSpan(0, Math.Min(_pathCells, MaxPathCells));
 
     /// <summary>The length of the last path found, in cells (moves + 1).</summary>
     public int PathCells => _pathCells;
@@ -80,7 +98,9 @@ public sealed class SmallBodyPathSearch
         int climbCells = (int)MathF.Ceiling(climbMeters) + 1; // candidates; the rise in metres decides
 
         int ox = (int)MathF.Floor(feet.X), oy = (int)MathF.Floor(feet.Y + 0.05f), oz = (int)MathF.Floor(feet.Z);
-        if (!IsFree(world, ox, oy, oz, bodyCells) && IsFree(world, ox, oy + 1, oz, bodyCells)) oy++; // feet sunk into the smooth surface
+        // The feet sink into the voxels under the smooth surface (up to the collider step): the start cell is the first
+        // free cell above them.
+        for (int lift = 0; lift < MaxStartLiftCells && !IsFree(world, ox, oy, oz, bodyCells); lift++) oy++;
         oy = FloatToSurface(world, ox, oy, oz, oy + _height);                                           // a swimmer is at the water surface
 
         unchecked { _currentStamp++; }
@@ -131,7 +151,7 @@ public sealed class SmallBodyPathSearch
                         // because the collider meets the side of the block as a wall in the air.
                         bool stepUp = floor - _floor[cell] <= stepMeters + 0.01f;
                         bool jumpUp = fy - _floor[cell] <= jumpMeters + 0.01f;
-                        if (stepUp || jumpUp) Enqueue(nbx, fy - (oy - _height), nbz, cell, floor, ref tail);
+                        if ((stepUp || jumpUp) && !IsFailed(x, y, z, nx, fy, nz)) Enqueue(nbx, fy - (oy - _height), nbz, cell, floor, ref tail);
                     }
                     break;
                 }
@@ -139,6 +159,37 @@ public sealed class SmallBodyPathSearch
             }
         }
         return -1;
+    }
+
+    /// <summary>
+    /// The body could not do this route edge (between two nodes of <see cref="Path"/>): later searches leave it out
+    /// until <see cref="ClearFailedEdges"/>. The cell model and the collider differ there, for example where the smooth
+    /// natural surface meets a voxel ledge.
+    /// </summary>
+    public void FailEdge(Vector3 fromNode, Vector3 toNode)
+    {
+        int x = (int)MathF.Floor(fromNode.X), y = (int)MathF.Round(fromNode.Y), z = (int)MathF.Floor(fromNode.Z);
+        int nx = (int)MathF.Floor(toNode.X), ny = (int)MathF.Round(toNode.Y), nz = (int)MathF.Floor(toNode.Z);
+        if (IsFailed(x, y, z, nx, ny, nz)) return;
+        _failed[_failedNext] = (x, y, z, nx, ny, nz);
+        _failedNext = (_failedNext + 1) % MaxFailedEdges;
+        _failedCount = Math.Min(_failedCount + 1, MaxFailedEdges);
+    }
+
+    /// <summary>Forgets the failed edges (a new body, or a meal in a new place).</summary>
+    public void ClearFailedEdges()
+    {
+        _failedCount = 0;
+        _failedNext = 0;
+    }
+
+    private bool IsFailed(int x, int y, int z, int nx, int ny, int nz)
+    {
+        for (int i = 0; i < _failedCount; i++)
+        {
+            if (_failed[i] == (x, y, z, nx, ny, nz)) return true;
+        }
+        return false;
     }
 
     private void Enqueue(int bx, int by, int bz, int parent, float floor, ref int tail)
@@ -180,6 +231,7 @@ public sealed class SmallBodyPathSearch
             {
                 Decode(c, out int bx, out int by, out int bz);
                 _path[k] = new Vector3(ox + bx - _radius + 0.5f, oy + by - _height, oz + bz - _radius + 0.5f);
+                _pathFloor[k] = _floor[c];
             }
             if (_parent[c] == c) break;
         }
