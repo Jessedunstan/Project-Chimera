@@ -57,13 +57,14 @@ public sealed class MarketWorld
         int plotSize,
         int keepOutMargin,
         int merchantCapacity,
-        int plotCapacity)
+        int plotCapacity,
+        int plotMaxCornerRise = 1)
     {
         var watch = System.Diagnostics.Stopwatch.StartNew();
         int reigns = 0;
         foreach (ref readonly var e in chronicle.Eras) if (e.Kind == ChronicleEraKind.Reign) reigns++;
         int marketCapacity = (2 * reigns) + 1; // buffer capacity: a capital and a coast post for each reign, and the colony depot
-        var plots = new MarketPlotRegistry(plotCapacity, plotSize, terrain.GetSurfaceElevation, terrain.SeaLevelY, keepOut, keepOutMargin);
+        var plots = new MarketPlotRegistry(plotCapacity, plotSize, terrain.GetSurfaceElevation, terrain.SeaLevelY, keepOut, keepOutMargin, plotMaxCornerRise);
         var world = new MarketWorld(new MarketEconomy(settings, marketCapacity, merchantCapacity, plots), marketCapacity, chronicle);
         Span<float> shares = stackalloc float[G];
         ulong seed = terrain.WorldSeed;
