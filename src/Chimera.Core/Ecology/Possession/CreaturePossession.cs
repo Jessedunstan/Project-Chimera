@@ -35,6 +35,8 @@ public enum AdaptOutcome : byte
     NotPossessing = 1,
     NotEnoughPoints = 2,
     AtGeneLimit = 3,
+    /// <summary>The body has this trait already (<c>/adapt wings</c> on a winged body).</summary>
+    AlreadyHasTrait = 4,
 }
 
 /// <summary>The progress of the possessed individual: lineage, growth, adaptation points and food balance.</summary>
@@ -65,6 +67,8 @@ public struct PossessedCreatureState
     public bool StarvedToDeath;
     /// <summary>The body colour that its own player sees (camouflage changes only what other creatures see).</summary>
     public Vector3 TrueColorRgb;
+    /// <summary>The forelimbs are wings (<c>/adapt wings</c>). An offspring keeps the trait (<see cref="CreaturePossession.BecomeOffspring"/>).</summary>
+    public bool HasWings;
 }
 
 /// <summary>
@@ -114,6 +118,9 @@ public sealed class CreaturePossession
     private Vector3 _passedHalfExtents; // the body box and gait the cached edges were checked with
     private bool _passedSprint;
 
+    // Flight (CreatureFlight): the result of the last tick.
+    private FlightTick _flight;
+
     // Wall and ceiling walking (SurfaceCling).
     private SurfaceGrip _grip = SurfaceGrip.None;
     private Vector3 _gripHalfExtents; // the body box of the last step (the model stands on the held face)
@@ -138,6 +145,12 @@ public sealed class CreaturePossession
     /// <summary>The toe pads of the body carry its weight now (<see cref="SurfaceCling.CanCling"/>), from the last step.</summary>
     public bool CanCling => _canCling;
     public ref readonly PossessedCreatureState State => ref _state;
+
+    /// <summary>What the wings did in the last step (<see cref="FlightMode.None"/>: the walk step moved the body).</summary>
+    public FlightTick Flight => _flight;
+
+    /// <summary>The wings of the controlled body now, for its current mass (the agent's <see cref="CreatureAgent.MassKg"/>).</summary>
+    public WingProfile WingsFor(float massKg) => WingProfile.For(Profile.BodyHeight, massKg, Profile.Gravity, in _s);
     public CreaturePossessionSettings Settings => _s;
 
     /// <summary>True when the player controls this slot: the caller must not run the creature AI for it.</summary>
@@ -188,6 +201,7 @@ public sealed class CreaturePossession
         }
         _active = true;
         _grip = SurfaceGrip.None;
+        _flight = default;
         CreatureLocomotionProfile profile = Profile;
         _canCling = SurfaceCling.CanCling(agent.MassKg, profile.HalfExtents, profile.Gravity, _s.ClingAdhesionPascals);
         ResetRoute();
@@ -235,7 +249,7 @@ public sealed class CreaturePossession
 
         CreatureLocomotionProfile profile = Profile;
         TryResizeBody(world, ref body, profile.HalfExtents);
-        Move(world, ref body, in profile, self.MassKg, in intent, stratigraphy);
+        Move(world, ref body, in profile, self.MassKg, self.Hunger < 1.0f, in intent, stratigraphy);
         self.Position = body.Position;
         if (intent.MoveDirection.LengthSquared() > 0.0f) _lastSprint = intent.Sprint;
         if (!_grip.IsHolding) GuardRouteProgress(in intent); // the food route does not climb: no route progress on a wall
@@ -247,6 +261,11 @@ public sealed class CreaturePossession
         float activity = profile.SprintSpeed > 0.0f ? MathF.Min(1.0f, MathF.Sqrt(speedSq) / profile.SprintSpeed) : 0.0f;
         float hungerBefore = self.Hunger;
         self.Hunger = MathF.Min(1.0f, self.Hunger + (_s.HungerPerSecond * MathF.Pow(CurrentBodySize, KleiberExponent) * (1.0f + activity) * Dt));
+        // A flap costs food energy: the stroke work over the energy that a full stomach holds for this body mass.
+        if (_flight.StrokeWorkJoules > 0.0f && _s.FlightEnergyJoulesPerKg > 0.0f)
+        {
+            self.Hunger = MathF.Min(1.0f, self.Hunger + (_flight.StrokeWorkJoules / (MathF.Max(self.MassKg, float.Epsilon) * _s.FlightEnergyJoulesPerKg)));
+        }
         _state.FoodBurned += self.Hunger - hungerBefore;
 
         if (self.Hunger < 1.0f)
@@ -277,9 +296,13 @@ public sealed class CreaturePossession
         return eaten;
     }
 
-    /// <summary>The player move of one tick: on a held wall or ceiling the cling step, else the collider step (see <see cref="Step"/>).</summary>
-    private void Move(IVoxelVolume world, ref KinematicBodyState body, in CreatureLocomotionProfile profile, float massKg, in PossessionIntent intent, GeologicalStratigraphyGenerator? stratigraphy)
+    /// <summary>
+    /// The player move of one tick: on a held wall or ceiling the cling step; a winged body in the air the flight step
+    /// (Space flaps while the creature has food energy, the crouch key folds the wings); else the collider step (see <see cref="Step"/>).
+    /// </summary>
+    private void Move(IVoxelVolume world, ref KinematicBodyState body, in CreatureLocomotionProfile profile, float massKg, bool hasEnergy, in PossessionIntent intent, GeologicalStratigraphyGenerator? stratigraphy)
     {
+        _flight = default;
         _canCling = SurfaceCling.CanCling(massKg, body.HalfExtents, profile.Gravity, _s.ClingAdhesionPascals);
         _gripHalfExtents = body.HalfExtents;
         bool cling = ClingEnabled && _canCling && !intent.Jump;
@@ -293,6 +316,16 @@ public sealed class CreaturePossession
                 return;
             }
             SurfaceCling.Release(ref body, ref _grip); // Space, /cling off, or a body too heavy for its toe pads
+        }
+
+        if (_state.HasWings)
+        {
+            WingProfile wing = WingProfile.For(profile.BodyHeight, massKg, profile.Gravity, in _s);
+            if (CreatureFlight.CanFlyNow(world, in body, in wing))
+            {
+                _flight = CreatureFlight.Step(world, ref body, in wing, intent.MoveDirection, intent.Jump && hasEnergy, intent.Dive, profile.StepHeight, stratigraphy);
+                return;
+            }
         }
 
         KinematicBodyState before = body;
@@ -627,11 +660,32 @@ public sealed class CreaturePossession
     }
 
     /// <summary>
+    /// Spends the wing adaptation points: the forelimbs become wings (<see cref="PossessedCreatureState.HasWings"/>). The
+    /// walk gait stays. Whether the wings lift the body is the weight rule of <see cref="WingProfile.CanTakeOff"/>.
+    /// </summary>
+    public AdaptOutcome TryAdaptWings()
+    {
+        if (!_active) return AdaptOutcome.NotPossessing;
+        if (_state.HasWings) return AdaptOutcome.AlreadyHasTrait;
+        if (_state.AdaptationPoints < _s.WingAdaptCostPoints) return AdaptOutcome.NotEnoughPoints;
+        _state.HasWings = true;
+        _state.AdaptationPoints -= _s.WingAdaptCostPoints;
+        return AdaptOutcome.Adapted;
+    }
+
+    /// <summary>Debug override (Command Chat <c>/fly on|off</c>): gives or takes the wings without adaptation points.</summary>
+    public void SetWingsForDebug(bool hasWings)
+    {
+        if (_active) _state.HasWings = hasWings;
+    }
+
+    /// <summary>
     /// The player continues as a hatchling of the controlled creature in the same slot. The child's adult body size comes
     /// from the generational size loop (<see cref="MetabolismMath.CalculateNextGenerationSize"/>): the parent's adult
     /// size (with its adapted gene), the parent's caloric intake ratio (food eaten / food burned) and a mutation drawn
     /// from the world seed, the lineage seed and the generation. The child gene stays inside the legal gene range.
-    /// Unspent adaptation points stay with the player.
+    /// Unspent adaptation points stay with the player. The wing trait (<see cref="PossessedCreatureState.HasWings"/>) passes
+    /// to the child unchanged.
     /// </summary>
     public bool BecomeOffspring(ref CreatureAgent agent, ulong worldSeed)
     {

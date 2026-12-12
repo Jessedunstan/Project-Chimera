@@ -4,7 +4,7 @@ using Chimera.Core.MathEngine;
 namespace Chimera.Core.Ecology.Possession;
 
 /// <summary>
-/// The slider values of creature possession (sliders 990 - 1009 and 1050 - 1058), plus the legal body size range
+/// The slider values of creature possession (sliders 990 - 1009 and 1050 - 1066), plus the legal body size range
 /// (<see cref="SliderId.BioBodySize"/>), the inheritance growth sensitivity (<see cref="SliderId.BioGenerationalGrowthFactor"/>)
 /// and the mutation standard deviation (<see cref="SliderId.BioMutationRate"/>).
 /// </summary>
@@ -41,7 +41,15 @@ public readonly record struct CreaturePossessionSettings(
     float RouteMaxFailedPlans,
     float ClingAdhesionPascals,
     float ClimbSpeedPerGaitSpeed,
-    float GripReachPerBodyHeight)
+    float GripReachPerBodyHeight,
+    float WingAdaptCostPoints,
+    float WingSpanPerBodyHeight,
+    float WingChordPerBodyHeight,
+    float WingMaxLiftCoefficient,
+    float WingLiftToDragRatio,
+    float WingStrokeAirspeed,
+    float WingStallLiftFraction,
+    float FlightEnergyJoulesPerKg)
 {
     public static CreaturePossessionSettings Default { get; } = FromBank(new ContinuousParameterBank());
 
@@ -82,6 +90,14 @@ public readonly record struct CreaturePossessionSettings(
             bank.GetSliderValue(SliderId.PossessionRouteMaxFailedPlans),
             bank.GetSliderValue(SliderId.PossessionClingAdhesionPascals),
             bank.GetSliderValue(SliderId.PossessionClimbSpeedPerGaitSpeed),
-            bank.GetSliderValue(SliderId.PossessionGripReachPerBodyHeight));
+            bank.GetSliderValue(SliderId.PossessionGripReachPerBodyHeight),
+            bank.GetSliderValue(SliderId.PossessionWingAdaptCostPoints),
+            bank.GetSliderValue(SliderId.PossessionWingSpanPerBodyHeight),
+            bank.GetSliderValue(SliderId.PossessionWingChordPerBodyHeight),
+            bank.GetSliderValue(SliderId.PossessionWingMaxLiftCoefficient),
+            bank.GetSliderValue(SliderId.PossessionWingLiftToDragRatio),
+            bank.GetSliderValue(SliderId.PossessionWingStrokeAirspeed),
+            bank.GetSliderValue(SliderId.PossessionWingStallLiftFraction),
+            bank.GetSliderValue(SliderId.PossessionFlightEnergyJoulesPerKg));
     }
 }
