@@ -511,7 +511,7 @@ public sealed partial class MarketEconomy
         for (int k = 0; k < _merchants.Length; k++)
         {
             if (!_merchants[k].Active) continue;
-            if (_merchants[k].IsMage) StepMage(k, tickIndex, elapsed, years);
+            if (_merchants[k].IsMage) StepMage(k, tickIndex, elapsed);
             else StepMerchant(k, tickIndex, elapsed, years);
         }
 

@@ -7,8 +7,7 @@ namespace Chimera.Core.Macro.Economy;
 /// <summary>
 /// The wandering mages of the market economy. A mage is a <see cref="MerchantRecord"/> with <see cref="MerchantRecord.IsMage"/>:
 /// the living markets support one mage for each <see cref="MarketEconomySettings.MagePeoplePerMage"/> people (their people
-/// come from the chronicle), and a new mage starts at the most populous living market with the merchant start capital from
-/// its purse. A mage carves <see cref="MarketGoods"/> rune stones (<see cref="MarketGood.RuneStone"/>) at a slider rate up to
+/// come from the chronicle), and a new mage starts at the most populous living market. A mage carves <see cref="MarketGoods"/> rune stones (<see cref="MarketGood.RuneStone"/>) at a slider rate up to
 /// the merchant load, stays <see cref="MarketEconomySettings.MageStaySeconds"/> at each market and walks on to a linked market
 /// that the seed picks (the caravan travel time and trade radius). Where it stays it sells stones to the market while the
 /// market pays at least the price floor, so a market that a mage visits has stock (about two years of its need and one
@@ -25,20 +24,22 @@ public sealed partial class MarketEconomy
     public int MagesOpened { get; private set; }
     public int MagesClosed { get; private set; }
 
-    /// <summary>Opens a mage at <paramref name="market"/> with the merchant start capital from its purse. -1 if no slot or no coin.</summary>
+    /// <summary>
+    /// Opens a mage at <paramref name="market"/>. -1 if no slot. A mage takes the last free slot (the caravan merchants fill
+    /// the slots from the first), and it has no purse: it spends its takings where it stays. So the mages do not change the
+    /// order, the slots or the coin of the caravan merchants.
+    /// </summary>
     public int OpenMage(int market, ulong now)
     {
-        ref var home = ref _markets[market];
-        if (!home.Alive || home.Coin < _s.MerchantStartCapital) return -1;
-        for (int k = 0; k < _merchants.Length; k++)
+        if (!_markets[market].Alive) return -1;
+        for (int k = _merchants.Length - 1; k >= 0; k--)
         {
             if (_merchants[k].Active) continue;
-            home.Coin -= _s.MerchantStartCapital;
             _merchants[k] = new MerchantRecord
             {
                 Active = true, IsMage = true, HomeMarket = market, AtMarket = market, Destination = -1, ArriveTick = now,
                 CarvedUntilTick = now, Specialty = MarketGood.RuneStone, CargoGood = MarketGood.RuneStone,
-                Coin = _s.MerchantStartCapital, WorthAtYearMark = _s.MerchantStartCapital, OpenedYear = (ushort)Math.Max(0, CurrentYear),
+                OpenedYear = (ushort)Math.Max(0, CurrentYear),
             };
             _mageCount++;
             MagesOpened++;
@@ -73,13 +74,9 @@ public sealed partial class MarketEconomy
         }
     }
 
-    private void StepMage(int k, ulong now, ulong elapsed, float years)
+    private void StepMage(int k, ulong now, ulong elapsed)
     {
         ref var me = ref _merchants[k];
-        double upkeep = Math.Min(me.Coin, _s.MerchantUpkeepPerYear * (double)years); // the same living cost as a merchant
-        me.Coin -= upkeep;
-        _markets[me.AtMarket].Coin += upkeep;
-
         ulong stay = (ulong)(MathF.Max(0f, _s.MageStaySeconds) * FixedTimeStep.MicroTicksPerSimulationTick);
         for (int hop = 0; hop < MaxHopsPerStep; hop++)
         {
@@ -149,6 +146,8 @@ public sealed partial class MarketEconomy
         me.CargoUnits = units;
         SellCargo(ref me, at); // the market pays what its purse allows; an unpaid part stays in the cargo
         me.CargoUnits += kept;
+        _markets[at].Coin += me.Coin; // the mage spends its takings where it stays (lodging, food, reagents)
+        me.Coin = 0.0;
     }
 
     /// <summary>The rune stone price of the price rule before the floor clamp (the sale stops where it reaches the floor).</summary>
