@@ -650,5 +650,11 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.MerchantStoreRichCoinPlots, SliderCategory.Social, "MerchantStoreRichCoinPlots", "plot prices of coin (a merchant this rich builds in stone, one metre taller)", 1.0f, 10000.0f, 20.0f));
         Register(new SliderDefinition(SliderId.MerchantStoreBuildVoxelsPerSecond, SliderCategory.Social, "MerchantStoreBuildVoxelsPerSecond", "voxels per second (a store that grows near the Hero)", 1.0f, 600.0f, 60.0f));
         Register(new SliderDefinition(SliderId.MerchantStoreTreeClearance, SliderCategory.Social, "MerchantStoreTreeClearance", "m (no tree grows this near a store plot)", 0.0f, 32.0f, 8.0f));
+        Register(new SliderDefinition(SliderId.MagePeoplePerMage, SliderCategory.Social, "MagePeoplePerMage", "people of all living markets for each wandering mage (few: mages are rare)", 1000.0f, 10000000.0f, 10000.0f));
+        Register(new SliderDefinition(SliderId.MageStonesPerYear, SliderCategory.Social, "MageStonesPerYear", "rune stones that one mage carves in a year (it carries them up to the merchant load)", 0.0f, 1000.0f, 24.0f));
+        Register(new SliderDefinition(SliderId.MageStaySeconds, SliderCategory.Social, "MageStaySeconds", "s (a mage stays this long at each market of its route before it walks on)", 0.0f, 43200.0f, 1800.0f));
+        Register(new SliderDefinition(SliderId.RuneStoneNeedPerPerson, SliderCategory.Social, "RuneStoneNeedPerPerson", "rune stones per person per year (the demand of a market)", 0.0f, 1.0f, 0.002f));
+        Register(new SliderDefinition(SliderId.RuneDeepBreathFactor, SliderCategory.Social, "RuneDeepBreathFactor", "x the extra breath of a plain air bladder, for a bladder with the deep-breath rune", 1.0f, 10.0f, 3.0f));
+        Register(new SliderDefinition(SliderId.RuneEnchantSeconds, SliderCategory.Social, "RuneEnchantSeconds", "s (the Hero holds still this long to set a rune into an item)", 0.5f, 60.0f, 4.0f));
     }
 }

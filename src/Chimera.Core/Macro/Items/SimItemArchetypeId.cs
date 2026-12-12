@@ -106,5 +106,8 @@ public enum SimItemArchetypeId : ushort
     DiverAirBladder = 70,
 
     // --- Hero fate (the Earth Forge encounter) ---
-    EmberHeartAmulet = 71
+    EmberHeartAmulet = 71,
+
+    // --- Wandering mage merchants (ids 72 - 75): a carved Dwarven rune that enchants one item (RuneEnchanting) ---
+    RuneStone = 72
 }

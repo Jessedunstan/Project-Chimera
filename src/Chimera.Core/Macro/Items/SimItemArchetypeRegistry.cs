@@ -167,5 +167,8 @@ public static class SimItemArchetypeRegistry
 
         // 12. Hero fate: the amulet of the Earth Forge (worn on the neck; it mends a mortal wound)
         Register(SimItemArchetypeId.EmberHeartAmulet, "ember_heart_amulet", MaterialId.MetalGold, 0.12f, 0.00f, 20.0f, 9000f, SimItemClassification.WearableContainer, SimItemCapabilityFlags.WearableApparel);
+
+        // 13. A rune stone of a wandering mage: a slate disc with a cut Dwarven rune; applied to an item, it enchants it (RuneEnchanting).
+        Register(SimItemArchetypeId.RuneStone, "rune_stone", MaterialId.RockSlate, 0.40f, 0.00f, 60.0f, 4000f, SimItemClassification.RunicProsthetic);
     }
 }

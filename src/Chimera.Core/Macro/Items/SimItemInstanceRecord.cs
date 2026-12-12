@@ -74,6 +74,9 @@ public struct SimItemInstanceRecord : IEquatable<SimItemInstanceRecord>
     /// <summary>Simulation micro-tick when this item was created or forged.</summary>
     public ulong CreationMicroTick;
 
+    /// <summary>The rune set into this item by a rune stone (<see cref="RuneEnchanting"/>); None for a plain item.</summary>
+    public RuneEnchantment Enchantment;
+
     public SimItemInstanceRecord(
         ulong instanceId,
         SimItemArchetypeId archetype,
@@ -107,6 +110,7 @@ public struct SimItemInstanceRecord : IEquatable<SimItemInstanceRecord>
         ContainerInstanceId = 0;
         ContainerSlotIndex = 0;
         CreationMicroTick = creationMicroTick;
+        Enchantment = RuneEnchantment.None;
     }
 
     /// <summary>
@@ -128,7 +132,8 @@ public struct SimItemInstanceRecord : IEquatable<SimItemInstanceRecord>
         Archetype == other.Archetype &&
         Material == other.Material &&
         OwnerEntityId == other.OwnerEntityId &&
-        HolderEntityId == other.HolderEntityId;
+        HolderEntityId == other.HolderEntityId &&
+        Enchantment == other.Enchantment;
 
     public override bool Equals(object? obj) => obj is SimItemInstanceRecord other && Equals(other);
 

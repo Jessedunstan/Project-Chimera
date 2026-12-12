@@ -658,7 +658,7 @@ public enum SliderId : ushort
     VoxelLookMicroCellsPerMetre = 1115,
     VoxelLookDetailRange = 1116,
 
-    // --- Merchant stores: real voxel stores on the market plots (1117 - 1139) ---
+    // --- Merchant stores: real voxel stores on the market plots (1117 - 1123) ---
     MerchantPlotSize = 1117,
     MerchantPlotMaxRise = 1118,
     MerchantStoreStoreyHeight = 1119,
@@ -666,4 +666,12 @@ public enum SliderId : ushort
     MerchantStoreRichCoinPlots = 1121,
     MerchantStoreBuildVoxelsPerSecond = 1122,
     MerchantStoreTreeClearance = 1123,
+
+    // --- Wandering mage merchants, rune stones and rune enchantments (1124 - 1139) ---
+    MagePeoplePerMage = 1124,
+    MageStonesPerYear = 1125,
+    MageStaySeconds = 1126,
+    RuneStoneNeedPerPerson = 1127,
+    RuneDeepBreathFactor = 1128,
+    RuneEnchantSeconds = 1129,
 }
