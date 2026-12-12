@@ -55,6 +55,7 @@ public sealed class VoxelWorld : IVoxelVolume
     private long _droppedRetiredChunkCount, _droppedPooledChunkCount;
     private readonly List<ChunkCoord> _dirtyScratch = new();
     private readonly ChunkNeighborhood _remeshNeighborhood = new();
+    private int _structureStampThreadId; // managed thread id of the structure stage of InsertGeneratedChunk, 0 outside it
 
     /// <summary>Number of chunks currently resident in the world.</summary>
     public int ChunkCount
@@ -200,6 +201,7 @@ public sealed class VoxelWorld : IVoxelVolume
                 }
 
                 chunk = GetOrCreateChunk(coord);
+                if (_structureStampThreadId == Environment.CurrentManagedThreadId) chunk.IsAwaitingTerrain = true;
             }
         }
 
@@ -741,10 +743,19 @@ public sealed class VoxelWorld : IVoxelVolume
             lock (_chunkSyncLock) RetireChunkLocked(existing); // it was in the world: a reader may still hold it
         }
 
-        // Procedural structure placement check on surface slice
+        // Procedural structure placement check on surface slice. A chunk that the stamp creates is marked
+        // IsAwaitingTerrain until its own generation replaces it.
         if (coord.Y == 0)
         {
-            ProceduralStructurePlacer.TryGenerateStructureAt(this, stratigraphy, stratigraphy.WorldSeed, coord.X, coord.Z);
+            _structureStampThreadId = Environment.CurrentManagedThreadId;
+            try
+            {
+                ProceduralStructurePlacer.TryGenerateStructureAt(this, stratigraphy, stratigraphy.WorldSeed, coord.X, coord.Z);
+            }
+            finally
+            {
+                _structureStampThreadId = 0;
+            }
         }
         Chimera.Core.Macro.History.HistoricalRuinRegistry.ApplyToChunk(this, coord); // historical ruins: re-applied on every generation
         Chimera.Core.Macro.Economy.MerchantStoreRegistry.ApplyToChunk(this, coord); // merchant stores: the same path as the ruins
