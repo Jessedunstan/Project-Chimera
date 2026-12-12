@@ -494,12 +494,18 @@ public partial class VoxelWorldPresentation : Node3D
     /// </summary>
     public ulong AugmentedPawnEntityId { get; set; }
 
+    /// <summary>
+    /// The centre of the pawn draw range when the player views the world from another body (a possessed creature that
+    /// flew away from the Hero); null: the Hero. Main thread only.
+    /// </summary>
+    public System.Numerics.Vector3? PawnViewCentre { get; set; }
+
     private void SyncPawns(WorldRenderSnapshot snapshot)
     {
         IReadOnlyList<PawnRenderState> pawns = snapshot.Pawns;
         if (pawns == null) return;
 
-        var heroPos = snapshot.HeroKinematicState.Position;
+        var heroPos = PawnViewCentre ?? snapshot.HeroKinematicState.Position;
         _activePawnIds.Clear();
         for (int i = 0; i < pawns.Count; i++)
         {
@@ -696,6 +702,9 @@ public partial class VoxelWorldPresentation : Node3D
         _siegeBoltMesh = (ArrayMesh)VoxelToolMeshBuilder.BuildMesh(vox);
         return _siegeBoltMesh;
     }
+
+    /// <summary>The scene node of a pawn (a creature model) from the last snapshot, or false.</summary>
+    public bool TryGetPawnNode(ulong entityId, out Node3D? node) => _pawnNodes.TryGetValue(entityId, out node);
 
     public bool TryGetPawnRig(ulong entityId, out HumanoidVoxelRigNode? rig)
     {

@@ -17,7 +17,8 @@ namespace Chimera.Presentation.Godot.World;
 /// <summary>
 /// Creature possession: the player plays as a creature (<see cref="CreaturePossession"/>). Commands: <c>/possess</c>
 /// (the nearest possessable creature), <c>/possess white|red|cyan</c>, <c>/possess off</c>, <c>/possess status</c>,
-/// <c>/adapt size</c>, <c>/adapt smaller</c>, <c>/offspring</c>, <c>/cling on|off|status</c> (wall and ceiling walking, debug).
+/// <c>/adapt size</c>, <c>/adapt smaller</c>, <c>/adapt wings</c>, <c>/offspring</c>, <c>/cling on|off|status</c> (wall and ceiling walking, debug),
+/// <c>/fly status|on|off</c> (flight, MainWorld.CreatureFlight.cs).
 /// One slot rule for every possessable creature: a slot with its own collision body (<see cref="PossessableBody"/>).
 /// Threads: the simulation worker owns the possession and the creature bodies; it serves the queued requests, steps the
 /// controlled body instead of the creature AI, searches the food route, and publishes a <see cref="PossessionView"/>.
@@ -31,7 +32,7 @@ public partial class MainWorld
     private const int CyanLizardSlot = 9;
     private const ulong PossessionFoodSearchIntervalTicks = 15; // the food route is searched again 4 times a second (60 Hz ticks)
 
-    private enum PossessionRequestKind : byte { Begin, Release, AdaptLarger, AdaptSmaller, Offspring, ClingOn, ClingOff }
+    private enum PossessionRequestKind : byte { Begin, Release, AdaptLarger, AdaptSmaller, Offspring, ClingOn, ClingOff, AdaptWings, WingsOn, WingsOff }
 
     /// <summary>Main thread to worker. <see cref="Species"/> is 0 for "the nearest possessable creature".</summary>
     private readonly record struct PossessionRequest(PossessionRequestKind Kind, CreatureSpeciesId Species = 0);
@@ -40,7 +41,8 @@ public partial class MainWorld
     private readonly record struct PossessionView(
         bool Active, ulong Tick, PossessedCreatureState State, KinematicBodyState Body, CreatureLocomotionProfile Profile,
         float BodySize, float AdultBodySize, float Hunger, int PreyIndex, float PreyDistance, SVector3 PreyPosition, FoodRoute Food, CreatureSpeciesId FoodSpecies,
-        SurfaceGrip Grip, bool ClingEnabled, bool CanCling, float StepMaxMs, float StepMeanMs, int StepCount);
+        SurfaceGrip Grip, bool ClingEnabled, bool CanCling, float StepMaxMs, float StepMeanMs, int StepCount,
+        WingProfile Wings, FlightTick Flight, double FlapJoules);
 
     private readonly CreaturePossession _possession = new(CreaturePossessionSettings.Default); // simulation worker only
     private readonly ConcurrentQueue<PossessionRequest> _possessionRequests = new();
@@ -118,11 +120,15 @@ public partial class MainWorld
                 string trait = parts.Length > 1 ? parts[1].ToLowerInvariant() : "";
                 if (trait is "size" or "larger" or "bigger") _possessionRequests.Enqueue(new PossessionRequest(PossessionRequestKind.AdaptLarger));
                 else if (trait is "smaller") _possessionRequests.Enqueue(new PossessionRequest(PossessionRequestKind.AdaptSmaller));
-                else _commandChat?.AddLogMessage("[color=#b0bec5]🧬 Usage: /adapt size (larger body) or /adapt smaller. The evolved lineage genome of the White Lizards has one gene: BodySize.[/color]");
+                else if (trait is "wings" or "wing") _possessionRequests.Enqueue(new PossessionRequest(PossessionRequestKind.AdaptWings));
+                else _commandChat?.AddLogMessage("[color=#b0bec5]🧬 Usage: /adapt size (larger body), /adapt smaller, or /adapt wings (the forelimbs become wings). The evolved lineage genome of the White Lizards has one gene: BodySize.[/color]");
                 return true;
             }
             case "/offspring":
                 _possessionRequests.Enqueue(new PossessionRequest(PossessionRequestKind.Offspring));
+                return true;
+            case "/fly":
+                HandleFlyCommand(parts);
                 return true;
             case "/cling":
             {
@@ -187,6 +193,13 @@ public partial class MainWorld
                     _possessionStepCount = 0;
                     PossessionReply($"wall and ceiling walking {(_possession.ClingEnabled ? "on: walk into a wall to climb it, Space lets go" : "off: walls stop the body, a held surface is let go")}.");
                     break;
+                case PossessionRequestKind.AdaptWings:
+                    AdaptWingsOnWorker();
+                    break;
+                case PossessionRequestKind.WingsOn:
+                case PossessionRequestKind.WingsOff:
+                    SetWingsOnWorker(request.Kind == PossessionRequestKind.WingsOn);
+                    break;
             }
         }
     }
@@ -223,6 +236,7 @@ public partial class MainWorld
         // The player sees the own body in its true colours: the White Lizard's skin before the camouflage tint.
         SVector3 trueColor = agent.SpeciesId == (ushort)CreatureSpeciesId.WhiteLizard ? VoxelChromaticCamouflageEngine.UntintedSkinRgb : agent.BaseColorRgb;
         _possession.Begin(slot, in agent, in lineage, trueColor);
+        _possessionFlapJoules = 0;
         _possessionStepMaxMs = 0f;
         _possessionStepSumMs = 0;
         _possessionStepCount = 0;
@@ -232,7 +246,7 @@ public partial class MainWorld
         _possessionFoodTick = microTick;
         PublishPossessionView(microTick, in body);
         var view = BuildPossessionView(microTick, in body);
-        PossessionReply($"now playing as the {(CreatureSpeciesId)agent.SpeciesId} {agent.EntityId} at ({body.Position.X:F1}, {body.Position.Y:F1}, {body.Position.Z:F1}). {PossessionStatusText(in view)} Keys: WASD move, Shift sprint, Space jump, V views. Walk into a wall to climb it (on to the ceiling); Space lets go. Eat prey by touch. /possess off returns to the Hero.");
+        PossessionReply($"now playing as the {(CreatureSpeciesId)agent.SpeciesId} {agent.EntityId} at ({body.Position.X:F1}, {body.Position.Y:F1}, {body.Position.Z:F1}). {PossessionStatusText(in view)} Keys: WASD move, Shift sprint, Space jump (with wings: flap; the crouch key folds them), V views. Walk into a wall to climb it (on to the ceiling); Space lets go. Eat prey by touch. /possess off returns to the Hero.");
         LogPossessionFoodSurvey(in body);
     }
 
@@ -313,6 +327,7 @@ public partial class MainWorld
         _possessionStepMaxMs = System.MathF.Max(_possessionStepMaxMs, stepMs);
         _possessionStepSumMs += stepMs;
         _possessionStepCount++;
+        _possessionFlapJoules += _possession.Flight.StrokeWorkJoules;
         if (eaten >= 0)
         {
             var prey = _creatureAgents[eaten];
@@ -344,7 +359,8 @@ public partial class MainWorld
             prey >= 0 ? _creatureAgents[prey].Position : SVector3.Zero, _possessionFood,
             _possessionFood.PreyIndex >= 0 ? (CreatureSpeciesId)_creatureAgents[_possessionFood.PreyIndex].SpeciesId : 0,
             _possession.Grip, _possession.ClingEnabled, _possession.CanCling, _possessionStepMaxMs,
-            _possessionStepCount > 0 ? (float)(_possessionStepSumMs / _possessionStepCount) : 0f, _possessionStepCount);
+            _possessionStepCount > 0 ? (float)(_possessionStepSumMs / _possessionStepCount) : 0f, _possessionStepCount,
+            _possession.WingsFor(_creatureAgents[_possession.State.AgentIndex].MassKg), _possession.Flight, _possessionFlapJoules);
     }
 
     private void PublishPossessionView(ulong microTick, in KinematicBodyState body) => _publishedPossessionView.Publish(BuildPossessionView(microTick, in body));
@@ -437,6 +453,7 @@ public partial class MainWorld
         if (_cameraController == null) return;
         bool active = _publishedPossessionView.TryRead(out PossessionView view) && view.Active;
         _possessionView = view;
+        UpdatePossessedWingModel(in view); // the wings are voxels of the creature model (also removed after the possession)
         if (active != _possessionFollowOn)
         {
             _possessionFollowOn = active;
@@ -464,9 +481,10 @@ public partial class MainWorld
                 ? $"Food: {view.FoodSpecies} {view.Food.PathCells} m walk"
                 : view.Food.FailedPlans >= (int)_possession.Settings.RouteMaxFailedPlans ? $"No route to food ({view.Food.FailedPlans} routes failed)"
                 : view.PreyIndex >= 0 ? $"No food in reach (prey {view.PreyDistance:F0} m, out of reach)" : "No prey left";
-            string cling = view.Grip.IsHolding ? (view.Grip.Normal.Y < 0f ? "On the ceiling (Space lets go)" : "On a wall (Space lets go)")
+            string cling = view.State.HasWings && !view.Grip.IsHolding ? FlightHudText(in view)
+                : view.Grip.IsHolding ? (view.Grip.Normal.Y < 0f ? "On the ceiling (Space lets go)" : "On a wall (Space lets go)")
                 : !view.ClingEnabled ? "Climb off (/cling on)" : view.CanCling ? "Walk into a wall to climb" : "Too heavy to climb";
-            _landmarkCompassLabel.Text = $"🦎 {view.State.Species} (gen {view.State.Generation}) | Energy {(1f - view.Hunger) * 100f:F0}% | Growth {view.State.GrowthStage01 * 100f:F0}% | Adaptation {view.State.AdaptationPoints:F1} pts | {food} | {cling} | /adapt size  /offspring  /possess off";
+            _landmarkCompassLabel.Text = $"🦎 {view.State.Species} (gen {view.State.Generation}) | Energy {(1f - view.Hunger) * 100f:F0}% | Growth {view.State.GrowthStage01 * 100f:F0}% | Adaptation {view.State.AdaptationPoints:F1} pts | {food} | {cling} | /adapt size{(view.State.HasWings ? "" : "  /adapt wings")}  /offspring  /possess off";
         }
     }
 }
