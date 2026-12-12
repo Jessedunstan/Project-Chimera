@@ -55,7 +55,7 @@ public sealed class VoxelWorld : IVoxelVolume
     private long _droppedRetiredChunkCount, _droppedPooledChunkCount;
     private readonly List<ChunkCoord> _dirtyScratch = new();
     private readonly ChunkNeighborhood _remeshNeighborhood = new();
-    private int _structureStampThreadId; // managed thread id inside a BeginStructureStamp scope, 0 outside it
+    [ThreadStatic] private static VoxelWorld? t_structureStampWorld; // per thread: the world of the open BeginStructureStamp scope
 
     /// <summary>Number of chunks currently resident in the world.</summary>
     public int ChunkCount
@@ -201,7 +201,7 @@ public sealed class VoxelWorld : IVoxelVolume
                 }
 
                 chunk = GetOrCreateChunk(coord);
-                if (_structureStampThreadId == Environment.CurrentManagedThreadId) chunk.IsAwaitingTerrain = true;
+                if (ReferenceEquals(t_structureStampWorld, this)) chunk.IsAwaitingTerrain = true;
             }
         }
 
@@ -577,12 +577,13 @@ public sealed class VoxelWorld : IVoxelVolume
     /// Starts a structure or flora stamp (a giant redwood, a surface tree) that can write into chunks whose terrain is
     /// not generated yet. Until the returned scope is disposed, a chunk that a write of this thread creates gets
     /// <see cref="VoxelChunk.IsAwaitingTerrain"/>; its own generation (<see cref="InsertGeneratedChunk"/>) replaces it.
-    /// Use: <c>using (world.BeginStructureStamp()) { ... }</c>. Zero heap allocation.
+    /// Use: <c>using (world.BeginStructureStamp()) { ... }</c>. Zero heap allocation. The scope belongs to the thread
+    /// (a thread-static field), so stamps on other threads at the same time do not change it.
     /// </summary>
     public StructureStampScope BeginStructureStamp()
     {
-        int previous = _structureStampThreadId;
-        _structureStampThreadId = Environment.CurrentManagedThreadId;
+        VoxelWorld? previous = t_structureStampWorld;
+        t_structureStampWorld = this;
         return new StructureStampScope(this, previous);
     }
 
@@ -590,9 +591,9 @@ public sealed class VoxelWorld : IVoxelVolume
     public readonly struct StructureStampScope : IDisposable
     {
         private readonly VoxelWorld _world;
-        private readonly int _previous;
+        private readonly VoxelWorld? _previous;
 
-        internal StructureStampScope(VoxelWorld world, int previous)
+        internal StructureStampScope(VoxelWorld world, VoxelWorld? previous)
         {
             _world = world;
             _previous = previous;
@@ -600,7 +601,7 @@ public sealed class VoxelWorld : IVoxelVolume
 
         public void Dispose()
         {
-            if (_world != null) _world._structureStampThreadId = _previous;
+            if (_world != null) t_structureStampWorld = _previous;
         }
     }
 
