@@ -573,6 +573,16 @@ public partial class MainWorld
                 break;
             }
 
+            if (arg == "--capture-mage-merchant-proof")
+            {
+                _autoCaptureMageMerchantProof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                GD.Print("[MainWorld] Automated mage merchant proof capture active!");
+                break;
+            }
+
             if (arg == "--capture-voxel-stores-proof")
             {
                 _autoCaptureVoxelStoresProof = true;

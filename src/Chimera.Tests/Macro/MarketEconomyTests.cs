@@ -286,7 +286,7 @@ public sealed class MarketEconomyTests
         Assert.True(plots.IsValid(p.X + 1, p.Z + 1, 1));
     }
 
-    private static (MarketWorld World, ProceduralHistoricalChronicleGenerator Chronicle) BuildTestSeedWorld(GeologicalStratigraphyGenerator terrain)
+    internal static (MarketWorld World, ProceduralHistoricalChronicleGenerator Chronicle) BuildTestSeedWorld(GeologicalStratigraphyGenerator terrain)
     {
         int spireX = (int)((long)(TestSeed % 65UL) - 32L) + 48;
         int spireZ = (int)((long)((TestSeed >> 8) % 65UL) - 32L) - 48;

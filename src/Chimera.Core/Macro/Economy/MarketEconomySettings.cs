@@ -4,7 +4,7 @@ using Chimera.Core.MathEngine;
 namespace Chimera.Core.Macro.Economy;
 
 /// <summary>
-/// The sliders of the NPC market economy (1030 - 1049). Every number of <see cref="MarketEconomy"/> comes from here,
+/// The sliders of the NPC market economy (1030 - 1049) and of its wandering mages (1124 - 1127). Every number of <see cref="MarketEconomy"/> comes from here,
 /// from the seed, from the terrain or from the item data.
 /// </summary>
 public readonly struct MarketEconomySettings
@@ -49,6 +49,14 @@ public readonly struct MarketEconomySettings
     public int HistoryStepsPerYear { get; init; }
     /// <summary>Fraction of the people of a realm that live at its coast post.</summary>
     public float CoastPostPopulationShare { get; init; }
+    /// <summary>The living markets support one wandering mage for this many people (mages are few).</summary>
+    public float MagePeoplePerMage { get; init; }
+    /// <summary>Rune stones that one mage carves in a year.</summary>
+    public float MageStonesPerYear { get; init; }
+    /// <summary>Real seconds that a mage stays at each market of its route.</summary>
+    public float MageStaySeconds { get; init; }
+    /// <summary>Rune stones that one person of a market wants in a year.</summary>
+    public float RuneStoneNeedPerPerson { get; init; }
 
     public static MarketEconomySettings Default { get; } = FromBank(new ContinuousParameterBank());
 
@@ -77,6 +85,10 @@ public readonly struct MarketEconomySettings
             CloseAfterLossYears = bank.GetSliderValue(SliderId.MerchantCloseAfterLossYears),
             HistoryStepsPerYear = (int)bank.GetSliderValue(SliderId.MarketHistoryStepsPerYear),
             CoastPostPopulationShare = bank.GetSliderValue(SliderId.MarketCoastPostPopulationShare),
+            MagePeoplePerMage = bank.GetSliderValue(SliderId.MagePeoplePerMage),
+            MageStonesPerYear = bank.GetSliderValue(SliderId.MageStonesPerYear),
+            MageStaySeconds = bank.GetSliderValue(SliderId.MageStaySeconds),
+            RuneStoneNeedPerPerson = bank.GetSliderValue(SliderId.RuneStoneNeedPerPerson),
         };
     }
 }

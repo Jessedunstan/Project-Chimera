@@ -68,6 +68,7 @@ public sealed class MarketWorld
         var world = new MarketWorld(new MarketEconomy(settings, marketCapacity, merchantCapacity, plots), marketCapacity, chronicle);
         Span<float> shares = stackalloc float[G];
         ulong seed = terrain.WorldSeed;
+        world.Economy.RouteSeed = seed; // the mage routes
         for (int i = 0; i < world._eras.Length; i++)
         {
             ref readonly var era = ref world._eras[i];

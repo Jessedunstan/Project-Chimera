@@ -171,6 +171,11 @@ public partial class MainWorld
             ProcessVoxelStoresProofCapture();
         }
 
+        if (_autoCaptureMageMerchantProof)
+        {
+            ProcessMageMerchantProofCapture();
+        }
+
         if (_autoCaptureTreeFallProof)
         {
             ProcessTreeFallProofCapture();

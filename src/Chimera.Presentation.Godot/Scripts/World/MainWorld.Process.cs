@@ -73,6 +73,7 @@ public partial class MainWorld
         ApplyHeroDeathPose();
         ApplyHeroFloraResults();
         ApplyHeroInventoryResults();
+        UpdateHeroEnchanting((float)delta);
         UpdateBuildingMode();
         UpdateCompanionLabels();
         t = MarkFrameSection(FrameSection.PlacementAndBuilding, t);

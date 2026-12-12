@@ -4,7 +4,6 @@ using Godot;
 using Chimera.Core.Macro.Economy;
 using Chimera.Core.Macro.History;
 using Chimera.Core.Macro.Items;
-using Chimera.Core.Physics;
 
 namespace Chimera.Presentation.Godot.World;
 
@@ -35,7 +34,7 @@ public partial class MainWorld
     private readonly record struct MarketTradeRequest(int Market, MarketGood Good, int Units, bool Buy);
     private readonly System.Collections.Concurrent.ConcurrentQueue<MarketTradeRequest> _pendingMarketTrades = new();
     private int _marketTradesDone; // main thread reads it (proof waits)
-    private (float Before, float After, int Units) _lastMarketTrade; // the price before and after the last Hero trade (proof log)
+    private (float Before, float After, int Units, float StockBefore, float StockAfter) _lastMarketTrade; // price and stock before and after the last Hero trade (proof log)
 
     private System.Threading.Tasks.Task<MarketWorld>? _economyHistoryTask;
 
@@ -47,6 +46,7 @@ public partial class MainWorld
     {
         var settings = MarketEconomySettings.FromBank(_commandLineSliderBank);
         _merchantStoreSettings = MerchantStoreSettings.FromBank(_commandLineSliderBank);
+        _runeSettings = RuneEnchantSettings.FromBank(_commandLineSliderBank);
         var stores = _merchantStoreSettings;
         var ruinSettings = HistoricalRuinSettings.Default;
         var sites = _chronicleGenerator.RuinSites;
@@ -88,6 +88,7 @@ public partial class MainWorld
         GD.Print($"[Chimera.Economy] History summary: {_economySummary}");
         GD.Print($"[Chimera.Economy] Settings (sliders 1030-1049): production {settings.ProductionValuePerPerson}, consumption {settings.ConsumptionValuePerPerson}, elasticity {settings.PriceElasticity}, floor x{settings.PriceFloorFactor}, ceiling x{settings.PriceCeilingFactor}, spoilage {settings.SpoilagePerYear}/yr, coin per person {settings.CoinPerPerson}, people per merchant {settings.PeoplePerMerchant}, trade radius {settings.TradeRadius} m, land radius {settings.LandSampleRadius} m, mine depth {settings.MineSampleDepth} m, start capital {settings.MerchantStartCapital}, carry {settings.MerchantCarryCapacityKg} kg, speed {settings.MerchantTravelSpeed} m/s, carriage {settings.TransportCostPerKgKm}/kg/km, upkeep {settings.MerchantUpkeepPerYear}/yr, plot {settings.PlotPrice}, close after {settings.CloseAfterLossYears} loss years, history steps {settings.HistoryStepsPerYear}/yr, coast share {settings.CoastPostPopulationShare}.");
         GD.Print($"[Chimera.Economy] Colony depot market {market} at ({(int)depot.X}, {(int)depot.Z}) for {people} people; Hero coin {(_heroCoinAccount >= 0 ? economy.AccountCoin(_heroCoinAccount) : 0):F0}.");
+        LogMagesAtStart(world);
         InitializeMerchantStores(world);
     }
 
@@ -139,7 +140,7 @@ public partial class MainWorld
             if (richest < 0 || e.Merchants[k].Coin > e.Merchants[richest].Coin) richest = k;
         }
         var text = new StringBuilder();
-        text.Append($"{alive} markets alive, {dead} dead (fallen realms); {merchants} merchants active ({e.MerchantsOpened} opened, {e.MerchantsClosed} closed in history); {e.PlotsBought} plots bought ({e.Plots.Count} held), {e.StoresExpanded} stores expanded, {e.StoreysBuilt} storeys built; {e.TradeCount} trades.");
+        text.Append($"{alive} markets alive, {dead} dead (fallen realms); {merchants - e.MageCount} merchants active ({e.MerchantsOpened} opened, {e.MerchantsClosed} closed in history); {e.MageCount} wandering mages ({e.MagesOpened} opened, {e.MagesClosed} closed); {e.PlotsBought} plots bought ({e.Plots.Count} held), {e.StoresExpanded} stores expanded, {e.StoreysBuilt} storeys built; {e.TradeCount} trades.");
         if (richestMarket >= 0) text.Append($" Richest market: {e.Markets[richestMarket].Name} ({(e.Markets[richestMarket].Alive ? "alive" : "dead")}, {e.Markets[richestMarket].Coin:F0} coin).");
         if (richest >= 0)
         {
@@ -177,7 +178,8 @@ public partial class MainWorld
                 if (!_economyInboundToDepot[k] || merchants[k].Destination == _depotMarket) continue;
                 _economyCaravanArrivals++;
                 var me = merchants[k];
-                _commandChat?.AddLogMessage($"[color=#ffd54f]🐫 A caravan reached the depot:[/color] merchant #{k} of {economy.Markets[me.HomeMarket].Name} ({me.Specialty}). {DescribeMarketGood(economy, _depotMarket, me.Specialty)}");
+                if (me.IsMage) _commandChat?.AddLogMessage($"[color=#b39ddb]🔮 A wandering mage reached the depot:[/color] mage #{k}. {DescribeMarketGood(economy, _depotMarket, MarketGood.RuneStone)}");
+                else _commandChat?.AddLogMessage($"[color=#ffd54f]🐫 A caravan reached the depot:[/color] merchant #{k} of {economy.Markets[me.HomeMarket].Name} ({me.Specialty}). {DescribeMarketGood(economy, _depotMarket, me.Specialty)}");
                 GD.Print($"[Chimera.Economy] Caravan of merchant {k} ({me.Specialty}) from {economy.Markets[me.HomeMarket].Name} reached the depot at tick {microTick}; depot stock {me.Specialty} {economy.Stock(_depotMarket, me.Specialty):F1}, price {economy.Price(_depotMarket, me.Specialty):F1}.");
             }
         }
@@ -186,7 +188,10 @@ public partial class MainWorld
         CountHeroAirBladders();
     }
 
-    /// <summary>Simulation worker: the Hero carries one more lungful of air for each air bladder in the backpack.</summary>
+    /// <summary>
+    /// Simulation worker: the Hero carries one more lungful of air for each air bladder in the backpack, and more for a
+    /// bladder with the deep-breath rune (<see cref="RuneEnchanting.ExtraBreaths"/>).
+    /// </summary>
     private void CountHeroAirBladders()
     {
         if (_heroBackpack == null) return;
@@ -196,14 +201,11 @@ public partial class MainWorld
             if (_heroBackpack.IsSlotOccupied(i) && _heroBackpack.GetSlot(i).Archetype == SimItemArchetypeId.DiverAirBladder) n++;
         }
         _heroAirBladders = n;
+        _heroBreathAids = RuneEnchanting.ExtraBreaths(_heroBackpack, _runeSettings.DeepBreathFactor);
     }
 
-    /// <summary>Physics step, before the submersion step: an air bladder holds one more full breath.</summary>
-    private void ApplyHeroBreathingAids()
-    {
-        _heroSubmersion.MaxBreathSeconds = FluidSubmersionState.DefaultMaxBreathSeconds * (1 + _heroAirBladders);
-        _heroSubmersion.BreathRemainingSeconds = MathF.Min(_heroSubmersion.BreathRemainingSeconds, _heroSubmersion.MaxBreathSeconds);
-    }
+    /// <summary>Physics step, before the submersion step: each extra breath of the air bladders adds one full breath.</summary>
+    private void ApplyHeroBreathingAids() => _heroSubmersion.ApplyBreathingAids(_heroBreathAids);
 
     /// <summary>Simulation worker: the Hero's market trades at the depot move real backpack items and coin.</summary>
     private void StepHeroMarketTrades()
@@ -233,9 +235,10 @@ public partial class MainWorld
         {
             var e = _marketWorld!.Economy;
             before = e.Price(request.Market, request.Good);
+            float stockBefore = e.Stock(request.Market, request.Good);
             sold = e.SellToMarket(_heroCoinAccount, request.Market, request.Good, taken, out revenue);
             after = e.Price(request.Market, request.Good);
-            _lastMarketTrade = (before, after, sold);
+            _lastMarketTrade = (before, after, sold, stockBefore, e.Stock(request.Market, request.Good));
         }
         for (int i = sold; i < taken; i++)
         {
@@ -260,9 +263,10 @@ public partial class MainWorld
         {
             var e = _marketWorld!.Economy;
             before = e.Price(request.Market, request.Good);
+            float stockBefore = e.Stock(request.Market, request.Good);
             if (wanted > 0) bought = e.BuyFromMarket(_heroCoinAccount, request.Market, request.Good, wanted, out cost);
             after = e.Price(request.Market, request.Good);
-            _lastMarketTrade = (before, after, bought);
+            _lastMarketTrade = (before, after, bought, stockBefore, e.Stock(request.Market, request.Good));
         }
         for (int i = 0; i < bought; i++)
         {
@@ -325,6 +329,7 @@ public partial class MainWorld
             float d = new Vector2(r.X - hero.X, r.Z - hero.Z).Length();
             var text = new StringBuilder($"[b]{r.Name}[/b] ({r.Kind}, {(r.Alive ? "open" : $"dead since year {r.ClosedYear}")}, {d:F0} m away, {r.Population:F0} people, {r.Coin:F0} coin):");
             for (int g = 0; g < MarketGoods.Count; g++) text.Append(' ').Append(DescribeMarketGood(e, m, (MarketGood)g)).Append(';');
+            text.Append(MageBoardNote(e, m));
             if (_heroCoinAccount >= 0) text.Append($" Your coin {e.AccountCoin(_heroCoinAccount):F1}.");
             return text.ToString();
         }
@@ -394,6 +399,9 @@ public partial class MainWorld
             case "expand":
                 HandleMerchantStoreCommand(sub, parts);
                 return;
+            case "mage":
+                ShowNearestMage();
+                return;
             case "caravan":
             {
                 bool sea = parts.Length >= 3 && parts[2].Equals("sea", StringComparison.OrdinalIgnoreCase);
@@ -409,7 +417,7 @@ public partial class MainWorld
                     m = _marketWorld.Economy.NearestMarket(hero.X, hero.Z, aliveOnly: true);
                 }
                 _commandChat?.AddLogMessage($"[color=#ffd54f]⚖ Nearest market:[/color] {MarketBoard(m)}");
-                _commandChat?.AddLogMessage("[color=#b0bec5]Usage: /market [all | sell <good> [n] | buy <good> [n] | caravan [sea] | stores | store <n> | expand <n>][/color]");
+                _commandChat?.AddLogMessage("[color=#b0bec5]Usage: /market [all | sell <good> [n] | buy <good> [n] | caravan [sea] | mage | stores | store <n> | expand <n>]; /enchant <item>[/color]");
                 return;
             }
         }

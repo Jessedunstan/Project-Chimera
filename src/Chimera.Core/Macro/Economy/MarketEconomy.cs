@@ -14,7 +14,9 @@ public enum MarketGood : byte
     Metal = 3,
     Gems = 4,
     Fish = 5,
-    WaterGear = 6
+    WaterGear = 6,
+    /// <summary>Made only by wandering mages (<see cref="MerchantRecord.IsMage"/>); no land makes it and caravans do not carry it.</summary>
+    RuneStone = 7
 }
 
 /// <summary>The kind of a market.</summary>
@@ -31,7 +33,12 @@ public enum MarketKind : byte
 /// <summary>Item data of the goods: item kind, production cost (the price floor and ceiling come from it) and unit mass.</summary>
 public static class MarketGoods
 {
-    public const int Count = 7;
+    public const int Count = 8;
+    /// <summary>
+    /// The goods before this index come from the land: people make them, use them as an equal share of their consumption, and
+    /// caravan merchants carry them. The goods from this index on are made by mages only.
+    /// </summary>
+    public const int LandGoodCount = 7;
 
     private static readonly float[] Costs = new float[Count];
     private static readonly float[] Masses = new float[Count];
@@ -56,6 +63,7 @@ public static class MarketGoods
         MarketGood.Gems => SimItemArchetypeId.RoughGemstone,
         MarketGood.Fish => SimItemArchetypeId.DriedSeaFish,
         MarketGood.WaterGear => SimItemArchetypeId.DiverAirBladder,
+        MarketGood.RuneStone => SimItemArchetypeId.Runestone,
         _ => SimItemArchetypeId.None
     };
 
@@ -127,6 +135,10 @@ public struct MerchantRecord
     public double LifetimeProfit;
     public int Trips;
     public ushort OpenedYear;
+    /// <summary>A wandering mage: it carves rune stones, sells them where it stays and walks a route from the seed (no caravan trade).</summary>
+    public bool IsMage;
+    /// <summary>Mage: the tick up to which its rune stones are carved (they go into its cargo).</summary>
+    public ulong CarvedUntilTick;
 }
 
 /// <summary>A store plot of a merchant on real terrain.</summary>
@@ -146,7 +158,7 @@ public readonly record struct PlotKeepOut(int X, int Z, int Radius, int FromYear
 /// so the sum of all coin always equals <see cref="TotalMinted"/>.
 /// Fixed ticks (<c>ulong</c>), deterministic from the seed, and no heap allocation in <see cref="Step"/>.
 /// </summary>
-public sealed class MarketEconomy
+public sealed partial class MarketEconomy
 {
     private const int G = MarketGoods.Count;
     private const int BisectionSteps = 12; // resolution of the trade size search: 2^-12 of the largest load
@@ -285,8 +297,9 @@ public sealed class MarketEconomy
         {
             float cost = MarketGoods.UnitCost((MarketGood)g);
             _production[(market * G) + g] = r.Population * _s.ProductionValuePerPerson * _landShare[(market * G) + g] / cost;
-            float need = r.Population * _s.ConsumptionValuePerPerson / (G * cost);
-            if ((MarketGood)g == MarketGood.WaterGear) need *= _landShare[(market * G) + g] * G; // divers live where there is water: no need inland
+            float need = r.Population * _s.ConsumptionValuePerPerson / (MarketGoods.LandGoodCount * cost);
+            if ((MarketGood)g == MarketGood.WaterGear) need *= _landShare[(market * G) + g] * MarketGoods.LandGoodCount; // divers live where there is water: no need inland
+            if ((MarketGood)g == MarketGood.RuneStone) need = r.Population * _s.RuneStoneNeedPerPerson; // enchanters, not the common people
             _need[(market * G) + g] = need;
         }
     }
@@ -497,10 +510,13 @@ public sealed class MarketEconomy
 
         for (int k = 0; k < _merchants.Length; k++)
         {
-            if (_merchants[k].Active) StepMerchant(k, tickIndex, elapsed, years);
+            if (!_merchants[k].Active) continue;
+            if (_merchants[k].IsMage) StepMage(k, tickIndex, elapsed);
+            else StepMerchant(k, tickIndex, elapsed, years);
         }
 
         for (int a = 0; a < _aliveCount; a++) OpenMerchantFor(_alive[a]);
+        BalanceMages(tickIndex);
     }
 
     /// <summary>A market with fewer merchants than its people support opens one with the most profitable good (one in each step: no burst).</summary>
@@ -700,12 +716,13 @@ at, (int)me.Specialty, me.HasSecondGood ? (int)me.SecondGood : -1, ref me, elaps
         ref var me = ref _merchants[k];
         int at = me.Destination >= 0 ? me.Destination : me.AtMarket;
         int i = (at * G) + (int)me.CargoGood;
-        if (me.Destination >= 0) _inbound[i] = MathF.Max(0f, _inbound[i] - me.CargoUnits);
+        if (me.Destination >= 0 && !me.IsMage) _inbound[i] = MathF.Max(0f, _inbound[i] - me.CargoUnits); // a mage's stones are never inbound
         _markets[at].Coin += me.Coin;
         _stock[i] += me.CargoUnits;
         me.Coin = 0.0;
         me.CargoUnits = 0f;
         me.Active = false;
+        if (me.IsMage) { _mageCount--; MagesClosed++; return; } // a mage has no home slot and no plots
         _merchantsAtHome[me.HomeMarket]--;
         ReleasePlots(k);
         MerchantsClosed++;
@@ -755,7 +772,7 @@ at, (int)me.Specialty, me.HasSecondGood ? (int)me.SecondGood : -1, ref me, elaps
         float bestScore = float.MinValue;
         for (int g = 0; g < G; g++)
         {
-            if (g == (int)not) continue;
+            if (g == (int)not || g >= MarketGoods.LandGoodCount) continue;
             float score = 0f;
             for (int a = 0; a < _aliveCount; a++)
             {
@@ -776,7 +793,7 @@ at, (int)me.Specialty, me.HasSecondGood ? (int)me.SecondGood : -1, ref me, elaps
         good = default;
         double bestProfit = 0.0;
         bool any = false;
-        for (int g = 0; g < G; g++)
+        for (int g = 0; g < MarketGoods.LandGoodCount; g++)
         {
             if (!TryBestTrade(at, g, -1, ref _probe, elapsed: 0, out _, out _, out _, out _, out double profit) || profit <= bestProfit) continue;
             bestProfit = profit; any = true; good = (MarketGood)g;
@@ -794,7 +811,7 @@ at, (int)me.Specialty, me.HasSecondGood ? (int)me.SecondGood : -1, ref me, elaps
         {
             int n = _alive[a];
             if (!Linked(home, n)) continue;
-            for (int g = 0; g < G; g++)
+            for (int g = 0; g < MarketGoods.LandGoodCount; g++)
             {
                 if (!TryRoute(n, home, g, ref me, 1f, out _, out _, out double profit) || profit <= bestProfit) continue;
                 bestProfit = profit; best = n; good = (MarketGood)g;
@@ -876,7 +893,7 @@ at, (int)me.Specialty, me.HasSecondGood ? (int)me.SecondGood : -1, ref me, elaps
     {
         good = -1; units = 0f; cost = 0.0;
         double bestProfit = 0.0;
-        for (int g = 0; g < G; g++)
+        for (int g = 0; g < MarketGoods.LandGoodCount; g++)
         {
             if (!TryRoute(at, home, g, ref me, 1f, out float u, out double c, out double profit) || profit <= bestProfit) continue;
             bestProfit = profit; good = g; units = u; cost = c;
@@ -896,7 +913,7 @@ at, (int)me.Specialty, me.HasSecondGood ? (int)me.SecondGood : -1, ref me, elaps
         for (int k = 0; k < _merchants.Length; k++)
         {
             ref var me = ref _merchants[k];
-            if (!me.Active || me.Destination >= 0 || me.CargoUnits > 0f || me.AtMarket == target || !_markets[me.AtMarket].Alive) continue;
+            if (!me.Active || me.IsMage || me.Destination >= 0 || me.CargoUnits > 0f || me.AtMarket == target || !_markets[me.AtMarket].Alive) continue;
             if (seaGoodsOnly && !MarketGoods.IsSeaGood(me.Specialty)) continue;
             for (int pass = 0; pass < 2; pass++)
             {

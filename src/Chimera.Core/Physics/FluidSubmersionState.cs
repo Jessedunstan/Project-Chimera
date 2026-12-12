@@ -61,6 +61,16 @@ public struct FluidSubmersionState
     }
 
     /// <summary>
+    /// The breath with carried breathing aids: each extra breath adds one default breath (a plain air bladder is one; a
+    /// rune-enchanted bladder is more, see <c>RuneEnchanting.ExtraBreaths</c>). The air left is cut to the new maximum.
+    /// </summary>
+    public void ApplyBreathingAids(float extraBreaths)
+    {
+        MaxBreathSeconds = DefaultMaxBreathSeconds * (1f + MathF.Max(0f, extraBreaths));
+        BreathRemainingSeconds = MathF.Min(BreathRemainingSeconds, MaxBreathSeconds);
+    }
+
+    /// <summary>
     /// Discrete 60Hz simulation step evaluating respiratory and thermal hazards based on kinematic collision flags.
     /// Strictly discrete 60Hz time step (FixedDt = 1/60s).
     /// </summary>
