@@ -32,7 +32,8 @@ public partial class MainWorld
     private const float FlightProofSinkTolerance = 0.15f;      // measured glide sink within 15% of the model
     private const ulong FlightProofTakeOffTimeoutMs = 15000;
     private const ulong FlightProofClimbTimeoutMs = 40000;
-    private const ulong FlightProofFlyTimeoutMs = 120000;
+    private const ulong FlightProofFlyTimeoutMs = 600000;
+    private const ulong FlightProofFlyLimitTicks = 60 * 60;    // one minute of game time for the set distance
     private const ulong FlightProofLandTimeoutMs = 90000;
     private const float FlightProofBudgetMs = 2.0f;            // mean possession step budget (sub-simulation)
     private const float FlightProofFloorToleranceMeters = 1f;
@@ -152,7 +153,11 @@ public partial class MainWorld
             case 5: // the White Lizard hunts for the wing points
                 if (!v.Active && now - _flightProofWaitStartMs < PossessionProofReplyTimeoutMs) return;
                 if (!v.Active || v.State.Species != CreatureSpeciesId.WhiteLizard) { FlightProofReport("possess_white", false, "no White Lizard possession in time"); FinishCreatureFlightProof(); return; }
-                if (v.State.AdaptationPoints < _possession.Settings.WingAdaptCostPoints && now - _flightProofWaitStartMs < PossessionProofEatTimeoutMs)
+                // A meal or the survival points: the time limit is twice the simulation time that survival alone needs.
+                var ps = _possession.Settings;
+                float survivalSeconds = ps.PointsPerSurvivedMinute > 0f ? 60f * ps.WingAdaptCostPoints / ps.PointsPerSurvivedMinute : 0f;
+                bool waiting = v.State.SurvivedSeconds < 2f * survivalSeconds && now - _flightProofWaitStartMs < (ulong)(4000f * survivalSeconds) + PossessionProofEatTimeoutMs;
+                if (v.State.AdaptationPoints < ps.WingAdaptCostPoints && waiting)
                 {
                     SteerPossessionProofAlongFoodRoute(in v);
                     return;
@@ -254,7 +259,9 @@ public partial class MainWorld
                 float glideTop = FlightProofObstacleTopAhead(in v, v.Flight.Airspeed * glideSeconds);
                 bool clear = v.Body.Position.Y - (v.Wings.SinkRate(v.Flight.Airspeed) * glideSeconds) > glideTop + v.Profile.BodyHeight;
                 bool there = distance >= target && fast && clear && v.Flight.Mode != FlightMode.None;
-                if (!there && !(v.Body.IsGrounded && distance > 1f) && now - _flightProofWaitStartMs < FlightProofFlyTimeoutMs) return;
+                // The limit is game time (a loaded machine runs the game slower than real time), with a real-time safety net.
+                bool inTime = v.Tick - _flightProofTick < FlightProofFlyLimitTicks && now - _flightProofWaitStartMs < FlightProofFlyTimeoutMs;
+                if (!there && !(v.Body.IsGrounded && distance > 1f) && inTime) return;
                 float seconds = (v.Tick - _flightProofTick) / 60f;
                 bool pass = there && _flightProofMaxAirspeed <= v.Wings.TopAirspeed * 1.001f;
                 FlightProofReport("fly_distance", pass,
