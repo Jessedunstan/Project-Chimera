@@ -43,9 +43,10 @@ public sealed class VoxelChunk : IVoxelVolume
     public int FluidCount => _fluidCount;
 
     /// <summary>
-    /// True for a chunk that a structure stamp created before the chunk's own terrain was generated (the crown and
-    /// roots of a giant redwood above its surface slice). It holds only the stamped voxels. When the terrain generates,
-    /// <see cref="VoxelWorld.InsertGeneratedChunk"/> keeps them only where the terrain is open. Do not read it as the world.
+    /// True for a chunk that a structure or flora stamp created before the chunk's own terrain was generated (the roots
+    /// and crown of a giant redwood beside or above the chunk that stamped it; see <see cref="VoxelWorld.BeginStructureStamp"/>).
+    /// It holds only the stamped voxels. When the terrain generates, <see cref="VoxelWorld.InsertGeneratedChunk"/> keeps
+    /// them only where the terrain is open. Do not judge the world state from it.
     /// </summary>
     public bool IsAwaitingTerrain { get; internal set; }
 

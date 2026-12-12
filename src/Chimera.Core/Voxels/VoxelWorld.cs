@@ -55,7 +55,7 @@ public sealed class VoxelWorld : IVoxelVolume
     private long _droppedRetiredChunkCount, _droppedPooledChunkCount;
     private readonly List<ChunkCoord> _dirtyScratch = new();
     private readonly ChunkNeighborhood _remeshNeighborhood = new();
-    private int _structureStampThreadId; // managed thread id of the structure stage of InsertGeneratedChunk, 0 outside it
+    private int _structureStampThreadId; // managed thread id inside a BeginStructureStamp scope, 0 outside it
 
     /// <summary>Number of chunks currently resident in the world.</summary>
     public int ChunkCount
@@ -573,6 +573,37 @@ public sealed class VoxelWorld : IVoxelVolume
         return false;
     }
 
+    /// <summary>
+    /// Starts a structure or flora stamp (a giant redwood, a surface tree) that can write into chunks whose terrain is
+    /// not generated yet. Until the returned scope is disposed, a chunk that a write of this thread creates gets
+    /// <see cref="VoxelChunk.IsAwaitingTerrain"/>; its own generation (<see cref="InsertGeneratedChunk"/>) replaces it.
+    /// Use: <c>using (world.BeginStructureStamp()) { ... }</c>. Zero heap allocation.
+    /// </summary>
+    public StructureStampScope BeginStructureStamp()
+    {
+        int previous = _structureStampThreadId;
+        _structureStampThreadId = Environment.CurrentManagedThreadId;
+        return new StructureStampScope(this, previous);
+    }
+
+    /// <summary>The scope of <see cref="BeginStructureStamp"/>. Dispose it when the stamp is done.</summary>
+    public readonly struct StructureStampScope : IDisposable
+    {
+        private readonly VoxelWorld _world;
+        private readonly int _previous;
+
+        internal StructureStampScope(VoxelWorld world, int previous)
+        {
+            _world = world;
+            _previous = previous;
+        }
+
+        public void Dispose()
+        {
+            if (_world != null) _world._structureStampThreadId = _previous;
+        }
+    }
+
     /// <summary>Returns the chunk at <paramref name="coord"/>, creating or reusing a pooled chunk if absent.</summary>
     public VoxelChunk GetOrCreateChunk(ChunkCoord coord)
     {
@@ -743,18 +774,12 @@ public sealed class VoxelWorld : IVoxelVolume
             lock (_chunkSyncLock) RetireChunkLocked(existing); // it was in the world: a reader may still hold it
         }
 
-        // Procedural structure placement check on surface slice. A chunk that the stamp creates is marked
-        // IsAwaitingTerrain until its own generation replaces it.
+        // Procedural structure placement check on surface slice (a chunk that the stamp creates awaits its terrain)
         if (coord.Y == 0)
         {
-            _structureStampThreadId = Environment.CurrentManagedThreadId;
-            try
+            using (BeginStructureStamp())
             {
                 ProceduralStructurePlacer.TryGenerateStructureAt(this, stratigraphy, stratigraphy.WorldSeed, coord.X, coord.Z);
-            }
-            finally
-            {
-                _structureStampThreadId = 0;
             }
         }
         Chimera.Core.Macro.History.HistoricalRuinRegistry.ApplyToChunk(this, coord); // historical ruins: re-applied on every generation
@@ -900,7 +925,10 @@ public sealed class VoxelWorld : IVoxelVolume
         {
             for (int cz = minChunk.Z; cz <= maxChunk.Z; cz++)
             {
-                ProceduralStructurePlacer.TryGenerateStructureAt(this, stratigraphy, stratigraphy.WorldSeed, cx, cz);
+                using (BeginStructureStamp())
+                {
+                    ProceduralStructurePlacer.TryGenerateStructureAt(this, stratigraphy, stratigraphy.WorldSeed, cx, cz);
+                }
             }
         }
 
