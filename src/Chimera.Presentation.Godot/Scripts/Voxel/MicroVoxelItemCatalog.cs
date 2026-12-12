@@ -201,7 +201,7 @@ public static class MicroVoxelItemCatalog
         "dried_sea_fish" => SimItemArchetypeId.DriedSeaFish,
         "diver_air_bladder" => SimItemArchetypeId.DiverAirBladder,
         "ember_heart_amulet" => SimItemArchetypeId.EmberHeartAmulet,
-        "rune_stone" => SimItemArchetypeId.RuneStone,
+        "runestone" => SimItemArchetypeId.Runestone,
         _ => SimItemArchetypeId.None
     };
 
@@ -758,7 +758,7 @@ public static class MicroVoxelItemCatalog
         Register(new ItemDefinition("dried_sea_fish", "Dried Sea Fish", ItemCategory.Organics, MaterialId.Bone, 0.60f, 0.00f, 60.0f, 90f, "Salted and sun-dried sea fish from a coast market.", BuildRawMeat, "Chimera", "Coast markets dry the catch of their sea columns for the inland trade."));
         Register(new ItemDefinition("diver_air_bladder", "Diver Air Bladder", ItemCategory.Utility, MaterialId.MetalBronze, 0.90f, 0.00f, 140.0f, 900f, "Waxed sealskin bladder with a bronze mouthpiece: one more lungful of air under water.", BuildSporeGasMask, "Chimera", "Sea merchants sell it to divers; carried, it doubles the breath of the Hero under water."));
         Register(new ItemDefinition("ember_heart_amulet", "Ember-Heart Amulet", ItemCategory.Utility, MaterialId.MetalGold, 0.12f, 0.00f, 20.0f, 9000f, "A gold amulet on a chain. A coal from the Earth Forge glows in it. Worn on the neck, it mends a mortal wound.", BuildEmberHeartAmulet, "Chimera", "The Earth Forge gives it to a dying believer who still has a part to play."));
-        Register(new ItemDefinition("rune_stone", "Rune Stone", ItemCategory.Utility, MaterialId.RockSlate, 0.40f, 0.00f, 60.0f, 4000f, "A slate disc with a cut Dwarven rune that glows blue. Set into a Diver Air Bladder (/enchant bladder), it makes the bladder hold more breath.", BuildRuneStone, "Chimera", "Wandering mages carve them and sell them at the markets where they stay."));
+        Register(new ItemDefinition("runestone", "Rune Stone", ItemCategory.Utility, MaterialId.RockSlate, 0.40f, 0.00f, 60.0f, 4000f, "A slate disc with a cut Dwarven rune that glows blue. Set into a Diver Air Bladder (/enchant bladder), it makes the bladder hold more breath.", BuildRuneStone, "Chimera", "Wandering mages carve them and sell them at the markets where they stay."));
     }
 
     // =========================================================================

@@ -156,8 +156,8 @@ public partial class MainWorld
             {
                 if (CountBackpackArchetype(SimItemArchetypeId.DiverAirBladder) < 1 && now - _mageProofWaitStartMs < MageProofStepTimeoutMs) break;
                 HandleChatCommand("/enchant bladder"); // no rune stone yet: refused
-                bool refused = _enchantTarget == SimItemArchetypeId.None && CountBackpackArchetype(SimItemArchetypeId.RuneStone) == 0;
-                MageProofResult("no_stone_no_enchant", refused, $"/enchant bladder with {CountBackpackArchetype(SimItemArchetypeId.RuneStone)} rune stones and {CountBackpackArchetype(SimItemArchetypeId.DiverAirBladder)} bladder(s) in the backpack: {(refused ? "refused" : "started")}");
+                bool refused = _enchantTarget == SimItemArchetypeId.None && CountBackpackArchetype(SimItemArchetypeId.Runestone) == 0;
+                MageProofResult("no_stone_no_enchant", refused, $"/enchant bladder with {CountBackpackArchetype(SimItemArchetypeId.Runestone)} rune stones and {CountBackpackArchetype(SimItemArchetypeId.DiverAirBladder)} bladder(s) in the backpack: {(refused ? "refused" : "started")}");
                 _mageProofStep = 6;
                 break;
             }
@@ -192,7 +192,7 @@ public partial class MainWorld
                 break;
             }
             case 8:
-                if (CountBackpackArchetype(SimItemArchetypeId.RuneStone) < 1 && now - _mageProofWaitStartMs < MageProofStepTimeoutMs) break;
+                if (CountBackpackArchetype(SimItemArchetypeId.Runestone) < 1 && now - _mageProofWaitStartMs < MageProofStepTimeoutMs) break;
                 SaveMageProofScreenshot("02_rune_stone_bought.png");
                 _mageProofPlainMaxBreath = _heroSubmersion.MaxBreathSeconds; // one plain bladder in the backpack
                 GD.Print($"[Chimera.MageProof] Max breath with the plain bladder: {_mageProofPlainMaxBreath:F1} s (no bladder {FluidSubmersionState.DefaultMaxBreathSeconds:F0} s).");
@@ -204,11 +204,11 @@ public partial class MainWorld
                 break;
             case 9:
             {
-                bool viewDone = CountBackpackArchetype(SimItemArchetypeId.RuneStone) == 0 && !HasPlainItemInView(SimItemArchetypeId.DiverAirBladder);
+                bool viewDone = CountBackpackArchetype(SimItemArchetypeId.Runestone) == 0 && !HasPlainItemInView(SimItemArchetypeId.DiverAirBladder);
                 bool timedOut = now - _mageProofWaitStartMs > MageProofStepTimeoutMs + (ulong)(_runeSettings.EnchantSeconds * 1000f);
                 if ((_enchantsDone == _mageProofEnchantsBefore || !viewDone) && !timedOut) break;
                 MageProofResult("enchant_bladder", _enchantsDone > _mageProofEnchantsBefore && _lastEnchantSucceeded && viewDone,
-                    $"after {(now - _mageProofWaitStartMs) / 1000.0:F1} s: rune stones {CountBackpackArchetype(SimItemArchetypeId.RuneStone)}, plain bladders {(HasPlainItemInView(SimItemArchetypeId.DiverAirBladder) ? 1 : 0)}, extra breaths {_heroBreathAids:F1}");
+                    $"after {(now - _mageProofWaitStartMs) / 1000.0:F1} s: rune stones {CountBackpackArchetype(SimItemArchetypeId.Runestone)}, plain bladders {(HasPlainItemInView(SimItemArchetypeId.DiverAirBladder) ? 1 : 0)}, extra breaths {_heroBreathAids:F1}");
                 SaveMageProofScreenshot("03_bladder_enchanted.png");
                 _mageProofWaitStartMs = now;
                 _mageProofStep = 10;

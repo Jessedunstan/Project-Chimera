@@ -217,26 +217,26 @@ public sealed class MageMerchantTests
         Assert.False(RuneEnchanting.TryEnchant(bag, SimItemArchetypeId.DiverAirBladder, out _));
         Assert.Equal(RuneEnchantment.None, bag.GetSlot(0).Enchantment);
 
-        var noTarget = Bag(SimItemArchetypeId.RuneStone);
+        var noTarget = Bag(SimItemArchetypeId.Runestone);
         Assert.False(RuneEnchanting.TryEnchant(noTarget, SimItemArchetypeId.DiverAirBladder, out _));
-        Assert.Equal(1, Count(noTarget, SimItemArchetypeId.RuneStone)); // the stone is not used
+        Assert.Equal(1, Count(noTarget, SimItemArchetypeId.Runestone)); // the stone is not used
 
-        var cannotTake = Bag(SimItemArchetypeId.RuneStone, SimItemArchetypeId.TimberWoodLog);
+        var cannotTake = Bag(SimItemArchetypeId.Runestone, SimItemArchetypeId.TimberWoodLog);
         Assert.False(RuneEnchanting.TryEnchant(cannotTake, SimItemArchetypeId.TimberWoodLog, out _));
-        Assert.Equal(1, Count(cannotTake, SimItemArchetypeId.RuneStone));
+        Assert.Equal(1, Count(cannotTake, SimItemArchetypeId.Runestone));
     }
 
     [Fact]
     public void RuneStone_EnchantsTheBladder_AndTheBreathLastsLongerByTheSliderFactor()
     {
         float factor = RuneEnchantSettings.Default.DeepBreathFactor;
-        var bag = Bag(SimItemArchetypeId.DiverAirBladder, SimItemArchetypeId.RuneStone);
+        var bag = Bag(SimItemArchetypeId.DiverAirBladder, SimItemArchetypeId.Runestone);
         float plainBreaths = RuneEnchanting.ExtraBreaths(bag, factor);
         float plainSeconds = SecondsOfAir(plainBreaths);
 
         Assert.True(RuneEnchanting.TryEnchant(bag, SimItemArchetypeId.DiverAirBladder, out int slot));
         Assert.Equal(RuneEnchantment.DeepBreath, bag.GetSlot(slot).Enchantment);
-        Assert.Equal(0, Count(bag, SimItemArchetypeId.RuneStone)); // the stone is used up
+        Assert.Equal(0, Count(bag, SimItemArchetypeId.Runestone)); // the stone is used up
         Assert.False(RuneEnchanting.TryEnchant(bag, SimItemArchetypeId.DiverAirBladder, out _)); // one rune for each item
 
         float enchantedSeconds = SecondsOfAir(RuneEnchanting.ExtraBreaths(bag, factor));
@@ -252,7 +252,7 @@ public sealed class MageMerchantTests
     [Fact]
     public void TheRuneIsPartOfTheItem_SoTheMainThreadCopyOfTheBackpackShowsIt()
     {
-        var bag = Bag(SimItemArchetypeId.DiverAirBladder, SimItemArchetypeId.RuneStone);
+        var bag = Bag(SimItemArchetypeId.DiverAirBladder, SimItemArchetypeId.Runestone);
         var published = new PublishedContainerCopy(bag);
         var view = published.CreateView();
         Assert.True(RuneEnchanting.TryEnchant(bag, SimItemArchetypeId.DiverAirBladder, out int slot));
@@ -266,7 +266,7 @@ public sealed class MageMerchantTests
     [Fact]
     public void Enchant_AndBreathCount_HaveZeroHeapAllocation()
     {
-        var bag = Bag(SimItemArchetypeId.DiverAirBladder, SimItemArchetypeId.DiverAirBladder, SimItemArchetypeId.RuneStone);
+        var bag = Bag(SimItemArchetypeId.DiverAirBladder, SimItemArchetypeId.DiverAirBladder, SimItemArchetypeId.Runestone);
         RuneEnchanting.ExtraBreaths(bag, 3f); // warm-up
         long before = GC.GetAllocatedBytesForCurrentThread();
         bool done = RuneEnchanting.TryEnchant(bag, SimItemArchetypeId.DiverAirBladder, out _);

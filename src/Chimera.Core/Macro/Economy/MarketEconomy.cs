@@ -63,7 +63,7 @@ public static class MarketGoods
         MarketGood.Gems => SimItemArchetypeId.RoughGemstone,
         MarketGood.Fish => SimItemArchetypeId.DriedSeaFish,
         MarketGood.WaterGear => SimItemArchetypeId.DiverAirBladder,
-        MarketGood.RuneStone => SimItemArchetypeId.RuneStone,
+        MarketGood.RuneStone => SimItemArchetypeId.Runestone,
         _ => SimItemArchetypeId.None
     };
 

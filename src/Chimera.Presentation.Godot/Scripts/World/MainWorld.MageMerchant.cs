@@ -127,7 +127,7 @@ public partial class MainWorld
             return;
         }
         // The published backpack copy says if the Hero carries both; the worker checks again when it writes the backpack.
-        bool stone = CountBackpackArchetype(SimItemArchetypeId.RuneStone) > 0, item = HasPlainItemInView(target);
+        bool stone = CountBackpackArchetype(SimItemArchetypeId.Runestone) > 0, item = HasPlainItemInView(target);
         if (!stone || !item)
         {
             string why = !stone ? "You carry no rune stone. Buy one where a wandering mage sells them (/market mage)." : $"You carry no {target} without a rune.";

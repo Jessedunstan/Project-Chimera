@@ -109,5 +109,5 @@ public enum SimItemArchetypeId : ushort
     EmberHeartAmulet = 71,
 
     // --- Wandering mage merchants (ids 72 - 75): a carved Dwarven rune that enchants one item (RuneEnchanting) ---
-    RuneStone = 72
+    Runestone = 72
 }

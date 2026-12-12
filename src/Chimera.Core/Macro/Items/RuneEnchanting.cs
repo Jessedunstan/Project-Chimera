@@ -62,7 +62,7 @@ public static class RuneEnchanting
         {
             if (!bag.IsSlotOccupied(i)) continue;
             ref readonly var item = ref bag.GetSlot(i);
-            if (stone < 0 && item.Archetype == SimItemArchetypeId.RuneStone) stone = i;
+            if (stone < 0 && item.Archetype == SimItemArchetypeId.Runestone) stone = i;
             if (slot < 0 && item.Archetype == target && item.Enchantment == RuneEnchantment.None) slot = i;
         }
         if (stone < 0 || slot < 0)
