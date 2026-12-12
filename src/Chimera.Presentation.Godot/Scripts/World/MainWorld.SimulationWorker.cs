@@ -33,9 +33,11 @@ public partial class MainWorld
         }
         _streamer.MarkChunkLoaded(loadCoord);
 
-        // If chunk is at surface elevation level, attempt procedural structure and flora generation
+        // If chunk is at surface elevation level, attempt procedural structure and flora generation.
+        // The stamp scope marks the chunks that the stamp creates before their terrain (VoxelChunk.IsAwaitingTerrain).
         if (loadCoord.Y == 4)
         {
+            using var stamp = _voxelWorld.BeginStructureStamp();
             ProceduralStructurePlacer.TryGenerateStructureAt(_voxelWorld, _stratigraphy, _config.Seed, loadCoord.X, loadCoord.Z);
 
             int columnX = (loadCoord.X * VoxelChunk.SizeX) + 8;

@@ -153,7 +153,8 @@ public sealed class ElvenGroveWarden
     /// <summary>
     /// Checks the next wood voxel (or leaf voxel) of a tree against the world and moves the sweep cursor.
     /// Returns the change of the tree's deficit: positive for a new loss, negative for a recovery, 0 otherwise.
-    /// Voxels in chunks that are not resident are unknown and are skipped.
+    /// Voxels in chunks that are not resident, or whose terrain is not generated yet (<see cref="VoxelChunk.IsAwaitingTerrain"/>),
+    /// are unknown and are skipped.
     /// </summary>
     public float ObserveNext(VoxelWorld world, int tree, bool leafPass)
     {
@@ -228,7 +229,7 @@ public sealed class ElvenGroveWarden
     {
         Decode(tree, index, out int x, out int y, out int z);
         ChunkCoord coord = VoxelWorld.WorldToChunk(x, y, z, out int lx, out int ly, out int lz);
-        if (!world.TryGetChunk(coord, out VoxelChunk? chunk))
+        if (!world.TryGetChunk(coord, out VoxelChunk? chunk) || chunk.IsAwaitingTerrain)
         {
             return 0.0f;
         }
@@ -293,7 +294,7 @@ public sealed class ElvenGroveWarden
 
             Decode(tree, index, out int x, out int y, out int z);
             ChunkCoord coord = VoxelWorld.WorldToChunk(x, y, z, out int lx, out int ly, out int lz);
-            if (!world.TryGetChunk(coord, out VoxelChunk? chunk))
+            if (!world.TryGetChunk(coord, out VoxelChunk? chunk) || chunk.IsAwaitingTerrain)
             {
                 continue;
             }

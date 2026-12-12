@@ -73,6 +73,7 @@ public partial class MainWorld
             {
                 // Never stamp over player's immediate shelter chunk
                 if (cx == centerChunkX && cz == centerChunkZ) continue;
+                using var stamp = _voxelWorld.BeginStructureStamp(); // chunks created past the region edge await their terrain
                 ProceduralStructurePlacer.TryGenerateStructureAt(_voxelWorld, stratigraphy, _config.Seed, cx, cz);
 
                 // Scatter authentic biome vegetation across surface columns
