@@ -139,7 +139,7 @@ public partial class MainWorld
                 float jumpTop = v.Profile.Gravity > 0f ? v.Profile.JumpVelocity * v.Profile.JumpVelocity / (2f * v.Profile.Gravity) : 0f;
                 bool pass = v.State.HasWings && !v.Wings.CanTakeOff && !_flightProofEverFlew && _flightProofMaxRise <= jumpTop + FlightProofFloorToleranceMeters;
                 FlightProofReport("too_heavy_cannot_take_off", pass,
-                    $"{v.State.Species} {_creatureAgents[v.State.AgentIndex].MassKg:F0} kg with wings: {WingNumbersText(v.Wings)}. Space held {v.Tick - _flightProofTick} ticks: most air under the feet {_flightProofMaxRise:F2} m (one jump reaches {jumpTop:F2} m; + {FlightProofFloorToleranceMeters:F0} m: the feet stand up to one voxel inside the smooth ground), flight mode ever {(_flightProofEverFlew ? "FLAPPING" : "none")}, feet {Vec(v.Body.Position)} grounded {v.Body.IsGrounded}.");
+                    $"{v.State.Species} {_creatureAgents[v.State.AgentIndex].MassKg:F0} kg with wings: {WingNumbersText(v.Wings)}. Space held {v.Tick - _flightProofTick} ticks: most air under the body footprint {_flightProofMaxRise:F2} m (one jump reaches {jumpTop:F2} m; + {FlightProofFloorToleranceMeters:F0} m: the feet stand up to one voxel inside the smooth ground), flight mode ever {(_flightProofEverFlew ? "FLAPPING" : "none")}, feet {Vec(v.Body.Position)} grounded {v.Body.IsGrounded}.");
                 SaveFlightProofScreenshot("1_red_apex_too_heavy.png");
                 HandleChatCommand("/possess off");
                 _flightProofWaitStartMs = now;
@@ -240,9 +240,11 @@ public partial class MainWorld
                 float target = FlightProofDistance();
                 _possessionScriptedTarget = v.Body.Position + (_flightProofHeading * 1000f);
                 // The pilot looks ahead: it flaps while it is lower than the highest solid voxel (terrain, trees) of the
-                // next seconds of its path plus the clearance, and glides above that.
+                // next seconds of its path plus the clearance, and glides above that. Below the stall speed it keeps
+                // flapping (a glide there stalls; on a slow frame rate a stall lasts many ticks).
                 float aheadTop = FlightProofObstacleTopAhead(in v, MathF.Max(VoxelChunk.SizeX, v.Flight.Airspeed * FlightProofLookAheadSeconds));
-                _possessionScriptedRelease = v.Body.Position.Y < MathF.Max(_flightProofCruiseY, aheadTop + FlightProofClearanceMeters);
+                _possessionScriptedRelease = v.Body.Position.Y < MathF.Max(_flightProofCruiseY, aheadTop + FlightProofClearanceMeters)
+                    || v.Flight.Airspeed < v.Wings.StallSpeed;
                 if (now - _flightProofTraceMs >= PossessionProofTraceMs)
                 {
                     _flightProofTraceMs = now;
@@ -362,8 +364,17 @@ public partial class MainWorld
         if (!v.Active) return;
         if (_flightProofStep == 3)
         {
-            float floor = FloorTopBelow(v.Body.Position); // the air under the feet (the start can be sunk into soft ground)
-            if (!float.IsNaN(floor)) _flightProofMaxRise = MathF.Max(_flightProofMaxRise, v.Body.Position.Y - floor);
+            // The air under the feet (the start can be sunk into soft ground): the highest floor under the body footprint
+            // (centre and 4 corners), because a wide body can stand on a ledge with its centre over a drop.
+            SVector3 feet = v.Body.Position;
+            float floor = float.NaN;
+            for (int i = 0; i < 5; i++)
+            {
+                float sx = i == 0 ? 0f : ((i & 1) == 0 ? -1f : 1f), sz = i == 0 ? 0f : (i < 3 ? -1f : 1f);
+                float f = FloorTopBelow(feet + new SVector3(sx * v.Body.HalfExtents.X, 0f, sz * v.Body.HalfExtents.Z));
+                if (!float.IsNaN(f) && (float.IsNaN(floor) || f > floor)) floor = f;
+            }
+            if (!float.IsNaN(floor)) _flightProofMaxRise = MathF.Max(_flightProofMaxRise, feet.Y - floor);
             _flightProofEverFlew |= v.Flight.Mode != FlightMode.None;
         }
         if (_flightProofStep is 7 or 8 && v.Body.HitCeiling) _flightProofCeiling = true;
