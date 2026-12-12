@@ -201,6 +201,7 @@ public static class MicroVoxelItemCatalog
         "dried_sea_fish" => SimItemArchetypeId.DriedSeaFish,
         "diver_air_bladder" => SimItemArchetypeId.DiverAirBladder,
         "ember_heart_amulet" => SimItemArchetypeId.EmberHeartAmulet,
+        "rune_stone" => SimItemArchetypeId.RuneStone,
         _ => SimItemArchetypeId.None
     };
 
@@ -757,6 +758,7 @@ public static class MicroVoxelItemCatalog
         Register(new ItemDefinition("dried_sea_fish", "Dried Sea Fish", ItemCategory.Organics, MaterialId.Bone, 0.60f, 0.00f, 60.0f, 90f, "Salted and sun-dried sea fish from a coast market.", BuildRawMeat, "Chimera", "Coast markets dry the catch of their sea columns for the inland trade."));
         Register(new ItemDefinition("diver_air_bladder", "Diver Air Bladder", ItemCategory.Utility, MaterialId.MetalBronze, 0.90f, 0.00f, 140.0f, 900f, "Waxed sealskin bladder with a bronze mouthpiece: one more lungful of air under water.", BuildSporeGasMask, "Chimera", "Sea merchants sell it to divers; carried, it doubles the breath of the Hero under water."));
         Register(new ItemDefinition("ember_heart_amulet", "Ember-Heart Amulet", ItemCategory.Utility, MaterialId.MetalGold, 0.12f, 0.00f, 20.0f, 9000f, "A gold amulet on a chain. A coal from the Earth Forge glows in it. Worn on the neck, it mends a mortal wound.", BuildEmberHeartAmulet, "Chimera", "The Earth Forge gives it to a dying believer who still has a part to play."));
+        Register(new ItemDefinition("rune_stone", "Rune Stone", ItemCategory.Utility, MaterialId.RockSlate, 0.40f, 0.00f, 60.0f, 4000f, "A slate disc with a cut Dwarven rune that glows blue. Set into a Diver Air Bladder (/enchant bladder), it makes the bladder hold more breath.", BuildRuneStone, "Chimera", "Wandering mages carve them and sell them at the markets where they stay."));
     }
 
     // =========================================================================
@@ -1356,6 +1358,19 @@ public static class MicroVoxelItemCatalog
         // The ember heart: a glowing coal of the Forge
         voxels.Add(new ToolMicroVoxel(new Vector3(0, 0.040f, 0.010f), new Vector3(0.026f, 0.026f, 0.010f), 0xFFFF5A1F, MaterialId.RockGranite));
         voxels.Add(new ToolMicroVoxel(new Vector3(0, 0.044f, 0.014f), new Vector3(0.010f, 0.010f, 0.006f), 0xFFFFE08A, MaterialId.RockGranite));
+        return voxels.ToArray();
+    }
+
+    private static ToolMicroVoxel[] BuildRuneStone()
+    {
+        var voxels = new List<ToolMicroVoxel>(8);
+        // Slate disc (hue-shifted ramp: dark rim, lighter face)
+        voxels.Add(new ToolMicroVoxel(new Vector3(0, 0.040f, 0), new Vector3(0.070f, 0.070f, 0.020f), 0xFF37474F, MaterialId.RockSlate));
+        voxels.Add(new ToolMicroVoxel(new Vector3(0, 0.040f, 0.004f), new Vector3(0.056f, 0.056f, 0.016f), 0xFF607D8B, MaterialId.RockSlate));
+        // The cut rune: a staff with two branches, filled with a blue glow
+        voxels.Add(new ToolMicroVoxel(new Vector3(0, 0.040f, 0.012f), new Vector3(0.008f, 0.044f, 0.004f), 0xFF4FC3F7, MaterialId.GemCrystal));
+        voxels.Add(new ToolMicroVoxel(new Vector3(0.010f, 0.052f, 0.012f), new Vector3(0.020f, 0.006f, 0.004f), 0xFF4FC3F7, MaterialId.GemCrystal));
+        voxels.Add(new ToolMicroVoxel(new Vector3(-0.010f, 0.030f, 0.012f), new Vector3(0.020f, 0.006f, 0.004f), 0xFFB3E5FC, MaterialId.GemCrystal));
         return voxels.ToArray();
     }
 

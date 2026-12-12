@@ -4,11 +4,11 @@ using Chimera.Staging.ProceduralMagicSliders;
 namespace Chimera.Presentation.Godot.World;
 
 /// <summary>
-/// Command Chat: brewing, strange moods, Malachor V shards and spells.
+/// Command Chat: brewing, strange moods, Malachor V shards, spells and rune enchanting.
 /// </summary>
 public partial class MainWorld
 {
-    /// <summary>Chat commands for brewing, strange moods, Malachor V shards and spells. Returns true when the verb was one of them.</summary>
+    /// <summary>Chat commands for brewing, strange moods, Malachor V shards, spells and rune enchanting. Returns true when the verb was one of them.</summary>
     private bool TryHandleItemCommand(string verb, string[] parts)
     {
         switch (verb)
@@ -34,6 +34,10 @@ public partial class MainWorld
                     string name = ProceduralSpellTensorEngine.GenerateProceduralSpellName(in sp);
                     _commandChat?.AddLogMessage($"[color=#ba68c8]🔮 Procedural Magic Sliders:[/color] \"{name}\" | Thermodynamic Power: {pwr.ThermodynamicPowerWatts / 1000f:F1} kW | Draw: {pwr.InstantaneousManaPerSec:F2} mana/s | Hazard: {pwr.Hazard}");
                 }
+                break;
+
+            case "/enchant":
+                HandleEnchantCommand(parts);
                 break;
 
             case "/malachor":

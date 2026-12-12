@@ -462,6 +462,7 @@ public partial class MainWorld
                 StepHeroFoodRequests();
                 StepHeroTradeRequests();
                 StepHeroMarketTrades();
+                StepHeroEnchants();
                 StepMerchantStoreConstruction(microTick);
 
                 wt = MarkWorkerSection(WorkerSection.TroglodytesFaithFoodTrade, wt);
