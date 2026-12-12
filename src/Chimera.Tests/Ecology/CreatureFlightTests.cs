@@ -262,6 +262,30 @@ public class CreatureFlightTests
     }
 
     [Fact]
+    public void StepDown_AWalkOffALowLedge_DoesNotOpenTheWings_ADeepDropDoes()
+    {
+        var ledge = new FuncWorld((x, y, z) => y <= (x < 5 ? 0 : -1) ? Rock : Voxel.Air);
+        var (p, agents, body) = Possess(new Vector3(2.5f, 1f, 0.5f), hunger: 0f);
+        for (int t = 0; t < 180; t++)
+        {
+            p.Step(ledge, ref body, agents, in GlideEast);
+            Assert.Equal(FlightMode.None, p.Flight.Mode); // a step down of one voxel: the walk step, as without wings
+        }
+        Assert.True(body.Position.X > 6f && body.IsGrounded);
+
+        var cliff = new FuncWorld((x, y, z) => y <= (x < 5 ? 0 : -20) ? Rock : Voxel.Air);
+        (p, agents, body) = Possess(new Vector3(2.5f, 1f, 0.5f), hunger: 0f);
+        p.ClingEnabled = false; // with wall walking on, the toe pads take hold of the drop face first
+        bool opened = false;
+        for (int t = 0; t < 180 && !opened; t++)
+        {
+            p.Step(cliff, ref body, agents, in GlideEast);
+            opened = p.Flight.Mode != FlightMode.None;
+        }
+        Assert.True(opened, "over a drop deeper than a step the wings open");
+    }
+
+    [Fact]
     public void Flight_IsDeterministic()
     {
         Vector3 Path()

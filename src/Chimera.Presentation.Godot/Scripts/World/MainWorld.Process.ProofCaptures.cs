@@ -156,6 +156,11 @@ public partial class MainWorld
             ProcessMainWorldWallWalkingProofCapture();
         }
 
+        if (_autoCaptureCreatureFlightProof)
+        {
+            ProcessMainWorldCreatureFlightProofCapture();
+        }
+
         if (_autoCaptureSkyIslandProof)
         {
             ProcessSkyIslandProofCapture();

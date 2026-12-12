@@ -302,6 +302,7 @@ public sealed class CreaturePossession
     /// </summary>
     private void Move(IVoxelVolume world, ref KinematicBodyState body, in CreatureLocomotionProfile profile, float massKg, bool hasEnergy, in PossessionIntent intent, GeologicalStratigraphyGenerator? stratigraphy)
     {
+        bool wasFlying = _flight.Mode != FlightMode.None;
         _flight = default;
         _canCling = SurfaceCling.CanCling(massKg, body.HalfExtents, profile.Gravity, _s.ClingAdhesionPascals);
         _gripHalfExtents = body.HalfExtents;
@@ -321,7 +322,9 @@ public sealed class CreaturePossession
         if (_state.HasWings)
         {
             WingProfile wing = WingProfile.For(profile.BodyHeight, massKg, profile.Gravity, in _s);
-            if (CreatureFlight.CanFlyNow(world, in body, in wing))
+            // The wings open after Space, in flight, or over a drop deeper than a step (not for a step down or a slip on a slope).
+            bool opens = wasFlying || intent.Jump || !SurfaceCling.FloorWithin(world, in body, profile.StepHeight);
+            if (opens && CreatureFlight.CanFlyNow(world, in body, in wing))
             {
                 _flight = CreatureFlight.Step(world, ref body, in wing, intent.MoveDirection, intent.Jump && hasEnergy, intent.Dive, profile.StepHeight, stratigraphy);
                 return;

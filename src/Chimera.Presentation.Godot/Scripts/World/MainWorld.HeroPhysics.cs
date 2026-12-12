@@ -42,6 +42,11 @@ public partial class MainWorld
                     // The collision chunks at the teleport destination are not loaded yet: the Hero waits in place.
                     _heroKinematicBody.Velocity = SVector3.Zero;
                 }
+                else if (HeroWaitsForPossessionGround())
+                {
+                    // A possessed creature flew the chunk streaming away: the ground under the idle Hero is not loaded, it waits in place.
+                    _heroKinematicBody.Velocity = SVector3.Zero;
+                }
                 else if (ReadFateView() is { State: Chimera.Core.Micro.Fantasy.HeroFateState.Spirit } spiritFate)
                 {
                     StepSpiritBody(in intent, in spiritFate); // a spirit floats: no gravity, no collision (MainWorld.Afterlife.cs)

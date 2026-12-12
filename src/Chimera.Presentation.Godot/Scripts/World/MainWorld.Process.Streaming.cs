@@ -10,7 +10,7 @@ namespace Chimera.Presentation.Godot.World;
 /// </summary>
 public partial class MainWorld
 {
-    /// <summary>Moves the chunk streaming center to the hero or the Commander target.</summary>
+    /// <summary>Moves the chunk streaming center to the hero, the possessed creature or the Commander target.</summary>
     private void UpdateStreamingCenter()
     {
         // 0. Dynamic Minecraft-Scale Chunk Streaming around Hero/Camera position (thread-safe handoff to 60Hz worker)
@@ -22,7 +22,7 @@ public partial class MainWorld
                 // In Commander Orbit, center streaming directly on CommanderTarget on the ground to prevent voids
                 centerPos = _cameraController.CommanderTarget;
             }
-            else
+            else if (!TryGetPossessionStreamingAnchor(out centerPos))
             {
                 centerPos = _cameraController.HeroPosition;
             }
