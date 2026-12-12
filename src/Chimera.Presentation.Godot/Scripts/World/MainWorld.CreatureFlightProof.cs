@@ -38,6 +38,7 @@ public partial class MainWorld
     private const float FlightProofBudgetMs = 2.0f;            // mean possession step budget (sub-simulation)
     private const float FlightProofFloorToleranceMeters = 1f;
     private const float FlightProofGlideSpeedShare = 0.25f;    // the glide starts above stall + this share of (top - stall) airspeed
+    private const int FlightProofViewTurns = 8;                // camera directions tried round the landed creature
     private const float FlightProofSpotMeters = 0.3f;          // the body centre this close to the take-off cell centre
     private const ulong FlightProofWalkTimeoutMs = 30000;      // real time to walk to the take-off cell
     private const float FlightProofStepUpMeters = 2f;          // a take-off cell floor at most this far above or below the feet  // one voxel: the feet stand inside the top voxel of smooth ground
@@ -69,6 +70,7 @@ public partial class MainWorld
     private bool _flightProofCeiling;
     private SVector3 _flightProofSpot;        // the take-off cell (open to the sky)
     private ulong _flightProofTraceMs;
+    private int _flightProofViewTurns;
 
     private void FlightProofReport(string step, bool pass, string detail)
     {
@@ -326,6 +328,23 @@ public partial class MainWorld
                     $"energy {_flightProofEnergyAtTakeOff * 100f:F1}% -> {energy * 100f:F1}% (-{drop * 100f:F1} points); flap work {joules / 1000.0:F1} kJ = {flapShare * 100f:F1} points of a full stomach for {_creatureAgents[v.State.AgentIndex].MassKg:F2} kg at {_possession.Settings.FlightEnergyJoulesPerKg / 1000f:F0} kJ/kg, the rest is the metabolism.");
                 FlightProofReport("cost_under_budget", v.StepCount > 0 && v.StepMeanMs < FlightProofBudgetMs,
                     $"possession step (flight included), {v.StepCount} worker ticks since /possess: mean {v.StepMeanMs * 1000f:F1} µs, max {v.StepMaxMs * 1000f:F1} µs (mean budget {FlightProofBudgetMs:F1} ms).");
+                _flightProofViewTurns = 0;
+                _flightProofWaitStartMs = now;
+                _flightProofStep = 14;
+                return;
+            }
+            case 14: // picture 3: turn the camera round the landed creature until the view of it is clear (a slope can block it)
+            {
+                bool visible = PossessionCreatureVisible(in v, out string detail);
+                if (!visible && _flightProofViewTurns < FlightProofViewTurns && now - _flightProofWaitStartMs < PossessionProofVisibleTimeoutMs)
+                {
+                    _flightProofViewTurns++;
+                    float yaw = _flightProofViewTurns * MathF.Tau / FlightProofViewTurns;
+                    AimPossessionCameraAt(v.Body.Position, v.Body.Position + new SVector3(MathF.Sin(yaw), 0f, MathF.Cos(yaw)));
+                    _flightProofNextDrawnFrame = Engine.GetFramesDrawn() + PossessionProofSettleFrames;
+                    return;
+                }
+                FlightProofReport("landing_picture", visible, $"{_flightProofViewTurns} camera turns: {detail}");
                 SaveFlightProofScreenshot("3_landed_far_from_the_hero.png");
                 _flightProofStep = 12;
                 return;
