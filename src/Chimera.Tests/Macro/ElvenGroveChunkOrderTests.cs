@@ -46,6 +46,78 @@ public sealed class ElvenGroveChunkOrderTests
         });
     }
 
+    [Fact]
+    public void Settlement_WaitsForTheTerrain_OfAStampOnlyTrunkBaseChunk()
+    {
+        GiantRedwoodSite[] grove = ElvenTestGrove.FindTestSeedGrove();
+        var settlement = new ElvenCanopySettlement(TestSeed, grove, new ContinuousParameterBank());
+        var stratigraphy = new GeologicalStratigraphyGenerator(TestSeed);
+        var cavern = new DfCavernStratigraphyGenerator(worldSeed: TestSeed);
+        var world = new VoxelWorld();
+
+        // 1. The streamer loads chunk Y 4 of each redwood column and stamps the tree. The chunk above it that holds the
+        //    trunk base exists, but only as stamped voxels: the grove is not loaded and the elves grow nothing.
+        var baseChunks = new ChunkCoord[grove.Length];
+        for (int t = 0; t < grove.Length; t++)
+        {
+            GiantRedwoodSite site = grove[t];
+            world.GenerateSingleChunk(stratigraphy, cavern, new ChunkCoord(site.ChunkX, 4, site.ChunkZ));
+            using (world.BeginStructureStamp())
+            {
+                ProceduralStructurePlacer.TryGenerateStructureAt(world, stratigraphy, TestSeed, site.ChunkX, site.ChunkZ);
+            }
+            baseChunks[t] = VoxelWorld.WorldToChunk(site.OriginX, site.SurfaceY + 1, site.OriginZ, out _, out _, out _);
+            Assert.True(world.TryGetChunk(baseChunks[t], out VoxelChunk? stampOnly) && stampOnly.IsAwaitingTerrain);
+        }
+
+        for (int t = 0; t < grove.Length; t++) Assert.False(settlement.IsTreeLoaded(world, t));
+        Assert.False(settlement.GrowFoundation(world));
+        Assert.Equal(0, settlement.VoxelsGrown);
+
+        // 2. The streamer generates the trunk base chunks: now the grove is loaded and the foundation grows.
+        foreach (ChunkCoord coord in baseChunks) world.GenerateSingleChunk(stratigraphy, cavern, coord);
+        for (int t = 0; t < grove.Length; t++) Assert.True(settlement.IsTreeLoaded(world, t));
+        Assert.True(settlement.GrowFoundation(world));
+        Assert.True(settlement.VoxelsGrown > 0);
+    }
+
+    [Fact]
+    public void Settlement_KeepsAGrownJobDone_WhenItsChunkIsStampOnly()
+    {
+        GiantRedwoodSite[] grove = ElvenTestGrove.FindTestSeedGrove();
+        var settlement = new ElvenCanopySettlement(TestSeed, grove, new ContinuousParameterBank());
+        VoxelWorld world = ElvenTestGrove.BuildWorld(grove);
+        Assert.True(settlement.GrowFoundation(world));
+        int jobsDone = settlement.JobsDone;
+
+        // A chunk of the grown foundation leaves the world, and a later stamp of the heart tree creates it again before
+        // its terrain: it holds the tree voxels only, so the grown talan floor reads as air there.
+        ElvenVoxelOp floor = FirstFoundationFloorOp(settlement);
+        ChunkCoord coord = VoxelWorld.WorldToChunk(floor.X, floor.Y, floor.Z, out _, out _, out _);
+        Assert.True(world.UnloadChunk(coord));
+        GiantRedwoodSite heart = settlement.GetTree(settlement.HeartTreeIndex);
+        using (world.BeginStructureStamp())
+        {
+            ProceduralStructurePlacer.GenerateGiantRedwoodTree(world, heart.OriginX, heart.SurfaceY, heart.OriginZ, heart.Height);
+        }
+        Assert.True(world.TryGetChunk(coord, out VoxelChunk? stampOnly) && stampOnly.IsAwaitingTerrain);
+        Assert.True(world.GetVoxel(floor.X, floor.Y, floor.Z).IsAir);
+
+        // The check of the grown voxels must not take the stamp-only chunk as a loss and reopen the work.
+        settlement.MaintainGrownVoxels(world, verifyBudget: settlement.VoxelOps.Length + (2 * settlement.Jobs.Length));
+        Assert.Equal(jobsDone, settlement.JobsDone);
+    }
+
+    private static ElvenVoxelOp FirstFoundationFloorOp(ElvenCanopySettlement settlement)
+    {
+        foreach (ElvenGrowthJob job in settlement.Jobs)
+        {
+            if (!job.IsFoundation || job.Kind != ElvenGrowthJobKind.Talan) continue;
+            return settlement.VoxelOps[job.OpStart];
+        }
+        throw new Xunit.Sdk.XunitException("The heart tree must have a foundation talan.");
+    }
+
     private delegate void StampStep(VoxelWorld world, GeologicalStratigraphyGenerator stratigraphy, DfCavernStratigraphyGenerator cavern, GiantRedwoodSite site, HashSet<ChunkCoord> generated);
 
     private static void AssertNoLossAfterTheTerrainArrives(StampStep stamp)
