@@ -575,6 +575,7 @@ public partial class MainWorld
             if (arg == "--capture-economy-proof")
             {
                 _autoCaptureEconomyProof = true;
+                TakeEconomyProofCaravanAtPlayStart();
                 _debugOverlayVisible = false;
                 _ttsAudioEnabled = false;
                 if (_hudLabel != null) _hudLabel.Visible = false;

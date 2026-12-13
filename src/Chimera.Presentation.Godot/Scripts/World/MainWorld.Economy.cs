@@ -25,6 +25,7 @@ public partial class MainWorld
     private MarketWorld? _marketWorld;
     private int _depotMarket = -1;
     private int _heroCoinAccount = -1;
+    private int _lastSummonedCaravan = -1; // the merchant of the last summon, or -1 (economy proof)
     private string _economySummary = "not built";
     private double _economyStepWorstMs;
     private bool[] _economyInboundToDepot = Array.Empty<bool>();
@@ -431,6 +432,7 @@ public partial class MainWorld
             if (_marketWorld == null || _depotMarket < 0) return "No depot market.";
             var e = _marketWorld.Economy;
             int k = e.SummonCaravan(_depotMarket, e.LastTick, seaGoodsOnly);
+            _lastSummonedCaravan = k;
             if (k < 0) return seaGoodsOnly ? "No sea merchant is free with a load that earns at the depot now." : "No merchant is free with a load that earns at the depot now.";
             var me = e.Merchants[k];
             float seconds = e.DistanceBetween(me.AtMarket, _depotMarket) / MathF.Max(0.01f, e.Settings.MerchantTravelSpeed);
