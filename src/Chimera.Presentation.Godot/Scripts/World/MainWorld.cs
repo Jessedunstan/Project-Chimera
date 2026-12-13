@@ -672,7 +672,7 @@ public partial class MainWorld : Node3D
             _activeHotbarSlot,
             DateTimeOffset.UtcNow.ToUnixTimeSeconds()
         );
-        PlayerSessionPersistence.SaveSession(in state);
+        PlayerSessionPersistence.SaveSession(in state, _heroBackpackView); // the published copy: the worker owns the backpack
         // Auto-save backups (MainWorld.AutoSave.cs): a copy of this save when the ring wants one. Below the capture gate.
         int backupSlot = _autoSaveRing?.RecordSave(AutoSaveNow) ?? -1;
         if (backupSlot >= 0) PlayerSessionPersistence.CopySessionToBackup(_config.Seed, backupSlot);

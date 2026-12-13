@@ -14,8 +14,8 @@ namespace Chimera.Presentation.Godot.World;
 /// its stones and their price, and the <c>/teleport</c> line to its market), <c>/market buy runestone</c> (the existing buy
 /// path), <c>/enchant &lt;item&gt;</c> (the Hero holds still for <see cref="RuneEnchantSettings.EnchantSeconds"/> and sets a
 /// carried rune stone into a carried item; the worker writes the backpack). A deep-breath air bladder feeds the breath rule
-/// through <see cref="RuneEnchanting.ExtraBreaths"/>. The rune is part of the item record: it lives as long as the item in
-/// the backpack; the player session file does not hold the backpack, so it is not saved with the session.
+/// through <see cref="RuneEnchanting.ExtraBreaths"/>. The rune is part of the item record: the session file saves the backpack
+/// with each item's rune (<c>PlayerSessionFile</c>), so the rune lasts as long as the item.
 /// </summary>
 public partial class MainWorld
 {

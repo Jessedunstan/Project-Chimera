@@ -44,6 +44,27 @@ public partial class MainWorld
         _detonatePresenter.SyncFromEngine(_detonateEngine);
     }
 
+    private string? _savedHeroBackpackJson; // start-up: the backpack section of the loaded session (null: none or a capture run)
+
+    /// <summary>
+    /// Start-up, before the worker owns the backpack: the saved backpack replaces the start kit. A section that cannot be read
+    /// leaves the start kit and logs why; the position of the save is already loaded.
+    /// </summary>
+    private void LoadSavedHeroBackpack()
+    {
+        if (_savedHeroBackpackJson == null || _heroBackpack == null) return;
+        if (PlayerSessionFile.TryReadBackpack(_savedHeroBackpackJson, _heroBackpack, out string error))
+        {
+            global::Godot.GD.Print($"[Chimera.Save] Backpack loaded from the session: {_heroBackpack.ItemCount} items ({_heroBackpack.TotalMassKg:F1} kg).");
+        }
+        else
+        {
+            global::Godot.GD.PushWarning($"[Chimera.Save] The saved backpack could not be read ({error}). The Hero keeps the start kit; the rest of the session loaded.");
+            global::Godot.GD.Print($"[Chimera.Save] ERROR: the saved backpack could not be read ({error}). The Hero keeps the start kit; the rest of the session loaded.");
+        }
+        _savedHeroBackpackJson = null;
+    }
+
     /// <summary>Makes the shelter storage crate and the hero backpack with their first items.</summary>
     private void InitializeShelterCrateAndHeroBackpack(int shelterX, int shelterY, int shelterZ)
     {
@@ -86,6 +107,7 @@ public partial class MainWorld
             var cloth = SimItemOwnershipEngine.CreateInstance(Chimera.Core.Macro.Anatomy.AnatomicalCombatResolver.BandageItem, quality: SimItemQuality.Standard);
             _heroBackpack.TryInsertItem(ref cloth, out _);
         }
+        LoadSavedHeroBackpack();
         InitializeHeroInventoryPublishing(); // before the worker starts: the backpack and crate are worker-owned after this
     }
 

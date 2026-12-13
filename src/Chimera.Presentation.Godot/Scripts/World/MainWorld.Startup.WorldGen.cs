@@ -163,6 +163,7 @@ public partial class MainWorld
         if (!_isAutomatedCaptureRun && PlayerSessionPersistence.TryLoadSession(_config.Seed, out savedSession))
         {
             saved = new System.Numerics.Vector3(savedSession.PositionX, savedSession.PositionY, savedSession.PositionZ);
+            _savedHeroBackpackJson = savedSession.HeroBackpackJson; // InitializeShelterCrateAndHeroBackpack loads it
         }
         var start = SpawnPointResolver.ResolveStartPositions(_stratigraphy, _config.Seed, saved);
         spawnPos = new Vector3(start.Hero.X, start.Hero.Y, start.Hero.Z);

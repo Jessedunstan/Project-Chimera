@@ -18,6 +18,16 @@ public static class SimItemOwnershipEngine
 {
     private static ulong _instanceCounter = 1000;
 
+    /// <summary>A loaded save holds items with their ids: after this call, new items get ids above <paramref name="id"/>.</summary>
+    public static void ReserveInstanceIdsThrough(ulong id)
+    {
+        ulong seen;
+        while ((seen = System.Threading.Interlocked.Read(ref _instanceCounter)) < id
+            && System.Threading.Interlocked.CompareExchange(ref _instanceCounter, id, seen) != seen)
+        {
+        }
+    }
+
     /// <summary>
     /// Spawns a brand-new unique item instance from a canonical SimItemArchetypeId.
     /// Derives baseline physical parameters directly from the authoritative simulation registry.

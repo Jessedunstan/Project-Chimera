@@ -1,5 +1,6 @@
 using System;
 using Godot;
+using Chimera.Core.Macro.Items;
 using Chimera.Core.Voxels;
 
 namespace Chimera.Presentation.Godot.Game;
@@ -7,7 +8,8 @@ namespace Chimera.Presentation.Godot.Game;
 /// <summary>
 /// Manages player session persistence to disk (user://player_session_{seed}.json).
 /// Guarantees that when the player quits and loads back in, they resume at the exact coordinates,
-/// camera orientation, and hotbar state where they left off.
+/// camera orientation, and hotbar state where they left off, with the backpack items and their state (the text format is
+/// <see cref="PlayerSessionFile"/>; the auto-save backups are copies of this file).
 /// </summary>
 public static class PlayerSessionPersistence
 {
@@ -53,32 +55,8 @@ public static class PlayerSessionPersistence
 
         try
         {
-            string json = file.GetAsText();
-            var dict = Json.ParseString(json).AsGodotDictionary();
-            if (dict == null)
-            {
-                state = default;
-                return false;
-            }
-
-            string seedStr = dict["WorldSeed"].AsString();
-            ulong savedSeed = ulong.TryParse(seedStr, out var parsedSeed) ? parsedSeed : (ulong)dict["WorldSeed"].AsInt64();
-            if (savedSeed != worldSeed)
-            {
-                state = default;
-                return false;
-            }
-
-            float px = (float)dict["PositionX"].AsDouble();
-            float py = (float)dict["PositionY"].AsDouble();
-            float pz = (float)dict["PositionZ"].AsDouble();
-            float yaw = (float)dict["YawRadians"].AsDouble();
-            float pitch = (float)dict["PitchRadians"].AsDouble();
-            int slot = dict.ContainsKey("ActiveHotbarSlot") ? (int)dict["ActiveHotbarSlot"].AsInt64() : 1;
-            long time = dict.ContainsKey("SavedUnixSeconds") ? dict["SavedUnixSeconds"].AsInt64() : 0;
-
-            state = new PlayerSessionState(worldSeed, px, py, pz, yaw, pitch, slot, time);
-            GD.Print($"[Chimera.Save] Successfully loaded player session for seed 0x{worldSeed:X16} at ({px:F1}, {py:F1}, {pz:F1}).");
+            if (!PlayerSessionFile.TryRead(file.GetAsText(), worldSeed, out state)) return false;
+            GD.Print($"[Chimera.Save] Successfully loaded player session for seed 0x{worldSeed:X16} at ({state.PositionX:F1}, {state.PositionY:F1}, {state.PositionZ:F1}){(state.HeroBackpackJson == null ? " (no backpack in this save: the Hero keeps the start kit)" : "")}.");
             return true;
         }
         catch (Exception ex)
@@ -89,7 +67,8 @@ public static class PlayerSessionPersistence
         }
     }
 
-    public static void SaveSession(in PlayerSessionState state)
+    /// <summary>Writes the session and the backpack (<see cref="PlayerSessionFile"/>, version 2). <paramref name="backpack"/> is a main-thread copy.</summary>
+    public static void SaveSession(in PlayerSessionState state, SimItemContainer? backpack)
     {
         string path = GetSavePath(state.WorldSeed);
         using var file = global::Godot.FileAccess.Open(path, global::Godot.FileAccess.ModeFlags.Write);
@@ -99,20 +78,7 @@ public static class PlayerSessionPersistence
             return;
         }
 
-        var dict = new global::Godot.Collections.Dictionary
-        {
-            { "WorldSeed", state.WorldSeed.ToString() },
-            { "PositionX", state.PositionX },
-            { "PositionY", state.PositionY },
-            { "PositionZ", state.PositionZ },
-            { "YawRadians", state.YawRadians },
-            { "PitchRadians", state.PitchRadians },
-            { "ActiveHotbarSlot", state.ActiveHotbarSlot },
-            { "SavedUnixSeconds", DateTimeOffset.UtcNow.ToUnixTimeSeconds() }
-        };
-
-        string json = Json.Stringify(dict, "\t");
-        file.StoreString(json);
-        GD.Print($"[Chimera.Save] Saved player session to {path} at ({state.PositionX:F1}, {state.PositionY:F1}, {state.PositionZ:F1}).");
+        file.StoreString(PlayerSessionFile.Write(in state, backpack));
+        GD.Print($"[Chimera.Save] Saved player session to {path} at ({state.PositionX:F1}, {state.PositionY:F1}, {state.PositionZ:F1}) with {backpack?.ItemCount ?? 0} backpack items.");
     }
 }
