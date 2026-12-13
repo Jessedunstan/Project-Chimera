@@ -21,11 +21,13 @@ public static class AgentGravityGrounding
 
     /// <summary>
     /// Advances one micro-tick. <paramref name="feet"/> is the agent's feet position; <paramref name="verticalVelocity"/>
-    /// persists between ticks. Returns true if the agent is grounded after the step.
+    /// persists between ticks. Returns true if the agent is grounded after the step. While a chunk under the feet is not
+    /// resident (<see cref="BodyChunkResidency"/>), the agent waits: no step and no fall, and the result is false.
     /// </summary>
     public static bool Step(IVoxelVolume world, ref Vector3 feet, ref float verticalVelocity)
     {
         ArgumentNullException.ThrowIfNull(world);
+        if (BodyChunkResidency.MustWait(world, feet, Vector3.Zero)) return false;
         const float dt = SimulationConstants.FixedMicroDeltaTime;
 
         int x = (int)MathF.Floor(feet.X);

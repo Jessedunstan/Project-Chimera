@@ -67,7 +67,11 @@ public struct PossessedCreatureState
     public bool StarvedToDeath;
     /// <summary>The body colour that its own player sees (camouflage changes only what other creatures see).</summary>
     public Vector3 TrueColorRgb;
-    /// <summary>The forelimbs are wings (<c>/adapt wings</c>). An offspring keeps the trait (<see cref="CreaturePossession.BecomeOffspring"/>).</summary>
+    /// <summary>
+    /// The forelimbs are wings (<c>/adapt wings</c>). It mirrors the wing trait of the agent's genome (<see cref="CreatureAgent.Traits"/>):
+    /// <see cref="CreaturePossession.Begin"/> reads it, each step and <see cref="CreaturePossession.Release"/> write it back,
+    /// and an offspring draws it from the genome (<see cref="CreaturePossession.BecomeOffspring"/>).
+    /// </summary>
     public bool HasWings;
 }
 
@@ -199,11 +203,12 @@ public sealed class CreaturePossession
                 TrueColorRgb = trueColorRgb,
             };
         }
+        _state.HasWings = (agent.Traits & CreatureGenomeTraits.Wings) != 0; // the genome of the individual has the trait
         _active = true;
         _grip = SurfaceGrip.None;
         _flight = default;
         CreatureLocomotionProfile profile = Profile;
-        _canCling = SurfaceCling.CanCling(agent.MassKg, profile.HalfExtents, profile.Gravity, _s.ClingAdhesionPascals);
+        _canCling = CanClingNow(agent.MassKg, profile.HalfExtents, in profile);
         ResetRoute();
     }
 
@@ -226,13 +231,32 @@ public sealed class CreaturePossession
         _replanRequested = false;
     }
 
-    /// <summary>Gives the creature back to its AI. The progress stays for a later <see cref="Begin"/> of the same individual.</summary>
-    public void Release()
+    /// <summary>
+    /// Gives the creature back to its AI. The progress stays for a later <see cref="Begin"/> of the same individual. With
+    /// <paramref name="agents"/>, the traits of the body go into the agent's genome first (a trait bought in this tick).
+    /// </summary>
+    public void Release(Span<CreatureAgent> agents = default)
     {
         if (!_active) return;
+        if (_state.AgentIndex >= 0 && _state.AgentIndex < agents.Length) WriteGenome(ref agents[_state.AgentIndex]);
         _lastReleased = _state;
         _active = false;
         _grip = SurfaceGrip.None;
+    }
+
+    /// <summary>The wing trait of the controlled body goes into the agent's genome (<see cref="CreatureAgent.Traits"/>).</summary>
+    private void WriteGenome(ref CreatureAgent agent) =>
+        agent.Traits = _state.HasWings ? agent.Traits | CreatureGenomeTraits.Wings : agent.Traits & ~CreatureGenomeTraits.Wings;
+
+    /// <summary>
+    /// The toe pads, and with wings also the folded wing hands (<see cref="WingProfile.GripAreaM2"/>), carry the body and
+    /// the wing weight (<see cref="WingProfile.MassKg"/>).
+    /// </summary>
+    private bool CanClingNow(float bodyMassKg, Vector3 halfExtents, in CreatureLocomotionProfile profile)
+    {
+        if (!_state.HasWings) return SurfaceCling.CanCling(bodyMassKg, halfExtents, profile.Gravity, _s.ClingAdhesionPascals);
+        WingProfile wing = WingProfile.For(profile.BodyHeight, bodyMassKg, profile.Gravity, in _s);
+        return SurfaceCling.CanCling(wing.MassKg, halfExtents, profile.Gravity, _s.ClingAdhesionPascals, wing.GripAreaM2);
     }
 
     /// <summary>
@@ -241,10 +265,18 @@ public sealed class CreaturePossession
     /// Movement: on the floor and in the air the collider step. With wall walking on and toe pads that carry the weight,
     /// a walk into a wall (on the main key axis) takes hold of it, and a walk off a drop deeper than the step height holds
     /// the drop face; on a wall or a ceiling <see cref="SurfaceCling.Step"/> moves the body. Jump (Space) lets go.
+    /// While a chunk under the body is not resident (<see cref="BodyChunkResidency"/>) the creature waits: the body state,
+    /// the needs and the growth stay as they are until the chunk loads.
     /// </summary>
     public int Step(IVoxelVolume world, ref KinematicBodyState body, Span<CreatureAgent> agents, in PossessionIntent intent, GeologicalStratigraphyGenerator? stratigraphy = null)
     {
         if (!_active || _state.AgentIndex < 0 || _state.AgentIndex >= agents.Length) return -1;
+        WriteGenome(ref agents[_state.AgentIndex]);
+        if (BodyChunkResidency.MustWait(world, in body))
+        {
+            _flight = _flight with { StrokeWorkJoules = 0.0f }; // no flap work while it waits
+            return -1;
+        }
         ref CreatureAgent self = ref agents[_state.AgentIndex];
 
         CreatureLocomotionProfile profile = Profile;
@@ -304,7 +336,7 @@ public sealed class CreaturePossession
     {
         bool wasFlying = _flight.Mode != FlightMode.None;
         _flight = default;
-        _canCling = SurfaceCling.CanCling(massKg, body.HalfExtents, profile.Gravity, _s.ClingAdhesionPascals);
+        _canCling = CanClingNow(massKg, body.HalfExtents, in profile);
         _gripHalfExtents = body.HalfExtents;
         bool cling = ClingEnabled && _canCling && !intent.Jump;
         float reach = profile.BodyHeight * _s.GripReachPerBodyHeight;
@@ -687,12 +719,16 @@ public sealed class CreaturePossession
     /// from the generational size loop (<see cref="MetabolismMath.CalculateNextGenerationSize"/>): the parent's adult
     /// size (with its adapted gene), the parent's caloric intake ratio (food eaten / food burned) and a mutation drawn
     /// from the world seed, the lineage seed and the generation. The child gene stays inside the legal gene range.
-    /// Unspent adaptation points stay with the player. The wing trait (<see cref="PossessedCreatureState.HasWings"/>) passes
-    /// to the child unchanged.
+    /// Unspent adaptation points stay with the player. The child's genome traits are drawn from the parent's genome
+    /// (<see cref="CreatureAgent.Traits"/>): every trait passes, so the child of a winged parent has wings by its genome and
+    /// keeps them under its AI after the player leaves it.
     /// </summary>
     public bool BecomeOffspring(ref CreatureAgent agent, ulong worldSeed)
     {
         if (!_active) return false;
+        WriteGenome(ref agent);                       // the parent's genome
+        agent.Traits = InheritedTraits(agent.Traits); // the child's genome, in the same slot
+        _state.HasWings = (agent.Traits & CreatureGenomeTraits.Wings) != 0;
         float parentAdult = AdultBodySize;
         float intakeRatio = _state.FoodBurned > 0.0f ? _state.FoodEaten / _state.FoodBurned : 1.0f;
         ulong prng = ElvenGenome.Mix(worldSeed ^ OffspringSalt, _state.LineageSeed ^ _state.Generation);
@@ -714,6 +750,9 @@ public sealed class CreaturePossession
         agent.BodySizeSlider = CurrentBodySize;
         return true;
     }
+
+    /// <summary>The traits a child draws from its parent's genome: the wing trait is dominant, so it always passes.</summary>
+    public static CreatureGenomeTraits InheritedTraits(CreatureGenomeTraits parent) => parent & CreatureGenomeTraits.Wings;
 
     private int TryEat(Span<CreatureAgent> agents, ref CreatureAgent self, float bodyHeight)
     {

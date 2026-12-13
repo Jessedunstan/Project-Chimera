@@ -57,6 +57,13 @@ public sealed class VoxelWorld : IVoxelVolume
     private readonly ChunkNeighborhood _remeshNeighborhood = new();
     private int _structureStampThreadId; // managed thread id inside a BeginStructureStamp scope, 0 outside it
 
+    /// <summary>
+    /// True for a world whose chunks a streamer loads and unloads (the game world). Then a chunk that is not in the world
+    /// is unknown ground, not air: a body there waits (<see cref="Chimera.Core.Physics.BodyChunkResidency"/>). False (the
+    /// default): a missing chunk is air, as in a test world that holds only the chunks it wrote.
+    /// </summary>
+    public bool StreamsChunks { get; init; }
+
     /// <summary>Number of chunks currently resident in the world.</summary>
     public int ChunkCount
     {

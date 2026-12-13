@@ -5,6 +5,14 @@ using Chimera.Core.MathEngine.Biology;
 
 namespace Chimera.Core.Ecology.Agents;
 
+/// <summary>Heritable traits of a creature genome (flags). <see cref="Wings"/>: the forelimbs are wings (<c>/adapt wings</c>).</summary>
+[Flags]
+public enum CreatureGenomeTraits : byte
+{
+    None = 0,
+    Wings = 1 << 0,
+}
+
 /// <summary>
 /// Unmanaged, blittable state for a single spawned (on-screen / realized) 3D creature or pawn instance.
 /// Designed to live in contiguous arrays and be iterated via <see cref="Span{T}"/> by the simulation
@@ -86,6 +94,12 @@ public struct CreatureAgent
 
     /// <summary>False once the agent has died; dead agents are skipped by the render projector.</summary>
     public bool IsAlive;
+
+    /// <summary>
+    /// The heritable traits of this individual's genome. An offspring is drawn from it: every trait passes to the child
+    /// (<c>CreaturePossession.BecomeOffspring</c>), and the AI reads it (a winged body brakes a fall, <c>CreatureWingAi</c>).
+    /// </summary>
+    public CreatureGenomeTraits Traits;
 
     /// <summary>
     /// Builds a live creature agent from validated physiology sliders. Slider clamping is delegated to
