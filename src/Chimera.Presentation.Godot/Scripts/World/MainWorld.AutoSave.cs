@@ -97,7 +97,10 @@ public partial class MainWorld
         return $"{saves}; {why}: a backup from {System.Math.Max(0, now - time)} s ago is offered. /fate backup takes it";
     }
 
-    /// <summary>/fate backup: go back to the offered backup (the position and the hotbar of that save).</summary>
+    /// <summary>
+    /// /fate backup: go back to the offered backup (the position and the hotbar of that save). The backup file holds the backpack
+    /// too, but a restore does not take it: the world and the backpack keep what happened since (no item copies from a backup).
+    /// </summary>
     private void RequestBackupRestore()
     {
         if (_autoSaveRing == null) return;

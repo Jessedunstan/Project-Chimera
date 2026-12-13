@@ -64,7 +64,8 @@ public static class AabbVoxelCollider
         GeologicalStratigraphyGenerator? stratigraphy = null,
         float carriedMalachorMassKg = 0f,
         float bodyDryMassKg = 75.0f,
-        float stepHeight = StepHeight)
+        float stepHeight = StepHeight,
+        float liftMalachorMassKg = -1f)
     {
         ArgumentNullException.ThrowIfNull(world);
 
@@ -105,7 +106,7 @@ public static class AabbVoxelCollider
 
         if (carriedMalachorMassKg > 0.001f)
         {
-            var mag = MalachorMagneticBuoyancyEngine.EvaluateCarriedBuoyancy(bodyDryMassKg, carriedMalachorMassKg, body.Position.Y);
+            var mag = MalachorMagneticBuoyancyEngine.EvaluateCarriedBuoyancy(bodyDryMassKg, carriedMalachorMassKg, body.Position.Y, liftMalachorMassKg);
             gravity *= mag.EffectiveGravityScale;
             if (mag.EffectiveGravityScale <= 0.05f)
             {

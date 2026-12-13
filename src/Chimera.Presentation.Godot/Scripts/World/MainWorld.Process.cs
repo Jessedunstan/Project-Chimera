@@ -27,6 +27,7 @@ public partial class MainWorld
         UpdateCrabPresentation();
         UpdateSkyIslandPresentation();
         UpdateTreeFallPresentation();
+        UpdateMarketBodies();
         t = MarkFrameSection(FrameSection.SporeLight, t);
         long handoffStart = System.Diagnostics.Stopwatch.GetTimestamp();
         ProcessChunkMeshHandoff();

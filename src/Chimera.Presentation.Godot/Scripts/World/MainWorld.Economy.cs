@@ -25,6 +25,7 @@ public partial class MainWorld
     private MarketWorld? _marketWorld;
     private int _depotMarket = -1;
     private int _heroCoinAccount = -1;
+    private int _lastSummonedCaravan = -1; // the merchant of the last summon, or -1 (economy proof)
     private string _economySummary = "not built";
     private double _economyStepWorstMs;
     private bool[] _economyInboundToDepot = Array.Empty<bool>();
@@ -34,7 +35,7 @@ public partial class MainWorld
     private readonly record struct MarketTradeRequest(int Market, MarketGood Good, int Units, bool Buy);
     private readonly System.Collections.Concurrent.ConcurrentQueue<MarketTradeRequest> _pendingMarketTrades = new();
     private int _marketTradesDone; // main thread reads it (proof waits)
-    private (float Before, float After, int Units, float StockBefore, float StockAfter) _lastMarketTrade; // price and stock before and after the last Hero trade (proof log)
+    private (float Before, float After, int Units, float StockBefore, float StockAfter, int Market) _lastMarketTrade; // price and stock before and after the last Hero trade, and its market (proof log)
 
     private System.Threading.Tasks.Task<MarketWorld>? _economyHistoryTask;
 
@@ -238,7 +239,7 @@ public partial class MainWorld
             float stockBefore = e.Stock(request.Market, request.Good);
             sold = e.SellToMarket(_heroCoinAccount, request.Market, request.Good, taken, out revenue);
             after = e.Price(request.Market, request.Good);
-            _lastMarketTrade = (before, after, sold, stockBefore, e.Stock(request.Market, request.Good));
+            _lastMarketTrade = (before, after, sold, stockBefore, e.Stock(request.Market, request.Good), request.Market);
         }
         for (int i = sold; i < taken; i++)
         {
@@ -266,7 +267,7 @@ public partial class MainWorld
             float stockBefore = e.Stock(request.Market, request.Good);
             if (wanted > 0) bought = e.BuyFromMarket(_heroCoinAccount, request.Market, request.Good, wanted, out cost);
             after = e.Price(request.Market, request.Good);
-            _lastMarketTrade = (before, after, bought, stockBefore, e.Stock(request.Market, request.Good));
+            _lastMarketTrade = (before, after, bought, stockBefore, e.Stock(request.Market, request.Good), request.Market);
         }
         for (int i = 0; i < bought; i++)
         {
@@ -431,6 +432,7 @@ public partial class MainWorld
             if (_marketWorld == null || _depotMarket < 0) return "No depot market.";
             var e = _marketWorld.Economy;
             int k = e.SummonCaravan(_depotMarket, e.LastTick, seaGoodsOnly);
+            _lastSummonedCaravan = k;
             if (k < 0) return seaGoodsOnly ? "No sea merchant is free with a load that earns at the depot now." : "No merchant is free with a load that earns at the depot now.";
             var me = e.Merchants[k];
             float seconds = e.DistanceBetween(me.AtMarket, _depotMarket) / MathF.Max(0.01f, e.Settings.MerchantTravelSpeed);

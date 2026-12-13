@@ -584,6 +584,7 @@ public partial class MainWorld
             if (arg == "--capture-economy-proof")
             {
                 _autoCaptureEconomyProof = true;
+                TakeEconomyProofCaravanAtPlayStart();
                 _debugOverlayVisible = false;
                 _ttsAudioEnabled = false;
                 if (_hudLabel != null) _hudLabel.Visible = false;
@@ -598,6 +599,16 @@ public partial class MainWorld
                 _ttsAudioEnabled = false;
                 if (_hudLabel != null) _hudLabel.Visible = false;
                 GD.Print("[MainWorld] Automated mage merchant proof capture active!");
+                break;
+            }
+
+            if (arg == "--capture-economy-round4-proof")
+            {
+                _autoCaptureEconomyRound4Proof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                GD.Print("[MainWorld] Automated economy round 4 proof capture active!");
                 break;
             }
 

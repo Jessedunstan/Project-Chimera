@@ -186,6 +186,11 @@ public partial class MainWorld
             ProcessMageMerchantProofCapture();
         }
 
+        if (_autoCaptureEconomyRound4Proof)
+        {
+            ProcessEconomyRound4ProofCapture();
+        }
+
         if (_autoCaptureTreeFallProof)
         {
             ProcessTreeFallProofCapture();

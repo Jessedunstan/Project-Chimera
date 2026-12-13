@@ -420,4 +420,29 @@ public sealed class MarketEconomyTests
         _output.WriteLine($"worst play step of 600: {worst:F3} ms");
         Assert.True(worst < 2.0, $"a play step took {worst:F3} ms (budget 2 ms)");
     }
+
+    /// <summary>
+    /// The cause of the flaky economy proof step caravan_merchant_sets_out: a summon finds a merchant only while the new
+    /// depot has demand that no merchant answers yet. At the start of play a merchant is free with a load that earns at the
+    /// depot; a few seconds later the merchants' own loads are on the way and the summon correctly finds none.
+    /// </summary>
+    [Fact]
+    public void CaravanSummon_EarnsOnlyBeforeTheMerchantsAnswerTheNewDepot()
+    {
+        var terrain = new GeologicalStratigraphyGenerator(TestSeed);
+        var world = BuildTestSeedWorld(terrain).World;
+        world.RunHistory();
+        var e = world.Economy;
+        int depot = world.FoundColonyDepot(TestSeed, terrain, 461, terrain.GetSurfaceElevation(461, -341), -341, 8f, new FixedString64("Colony Trade Depot"));
+        ulong tick = world.HistoryEndTick;
+        e.Step(tick); // the first play step only sets the clock
+
+        int k = e.SummonCaravan(depot, e.LastTick, seaGoodsOnly: false);
+        Assert.True(k >= 0, "at the start of play a free merchant has a load that earns at the new depot");
+        Assert.Equal(depot, e.Merchants[k].Destination);
+        Assert.True(e.Merchants[k].CargoUnits > 0f);
+
+        for (int s = 0; s < 10; s++) e.Step(tick += 60); // 10 s of play: the merchants send their own loads
+        Assert.Equal(-1, e.SummonCaravan(depot, e.LastTick, seaGoodsOnly: false));
+    }
 }

@@ -1,6 +1,7 @@
 using Godot;
 using Chimera.Core.Ecology.Cycle;
 using Chimera.Core.Macro.Atmosphere;
+using Chimera.Core.Macro.Items;
 using Chimera.Core.WorldGen.CavernBiomes;
 using Chimera.Presentation.Godot.Camera;
 
@@ -11,6 +12,8 @@ namespace Chimera.Presentation.Godot.World;
 /// </summary>
 public partial class MainWorld
 {
+    private float _heroLanternBaseRangeM; // main thread: the lantern range of the atmosphere rule before the far-light rune factor
+
     /// <summary>Blends the cavern atmosphere, the hero lantern and the surface fog.</summary>
     private void UpdateCavernAtmosphere()
     {
@@ -30,7 +33,9 @@ public partial class MainWorld
                 _heroCavernLanternLight.Position = hPos + new Vector3(0.0f, 1.45f, 0.0f);
                 _heroCavernLanternLight.LightColor = new Color(cavAtmo.LanternRgb.X, cavAtmo.LanternRgb.Y, cavAtmo.LanternRgb.Z);
                 _heroCavernLanternLight.LightEnergy = cavAtmo.LanternEnergy;
-                _heroCavernLanternLight.OmniRange = cavAtmo.LanternRangeMeters;
+                // A far-light rune torch in the backpack makes the carried light reach further (RuneEnchanting.LightRangeFactor).
+                _heroLanternBaseRangeM = cavAtmo.LanternRangeMeters;
+                _heroCavernLanternLight.OmniRange = cavAtmo.LanternRangeMeters * (_heroBackpackView == null ? 1f : RuneEnchanting.LightRangeFactor(_heroBackpackView, _runeSettings.FarLightFactor));
                 _heroCavernLanternLight.Visible = cavAtmo.LanternEnergy > 0.02f;
             }
 
