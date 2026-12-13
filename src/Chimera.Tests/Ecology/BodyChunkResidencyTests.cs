@@ -21,9 +21,12 @@ public class BodyChunkResidencyTests
     private static readonly ChunkCoord Ground = new(0, 0, 0);
     private static readonly Vector3 Feet = new(8.5f, 4f, 8.5f);
 
-    /// <summary>Rock at y 0..3 over the whole chunk (0, 0, 0): the floor top is y = 4. SetVoxel creates the chunk.</summary>
+    /// <summary>
+    /// The chunk (0, 0, 0) loads (as the streamer loads it, with its terrain): rock at y 0..3, the floor top is y = 4.
+    /// </summary>
     private static void BuildFloor(VoxelWorld world)
     {
+        world.GetOrCreateChunk(Ground);
         var rock = Voxel.CreateSolid(MaterialId.RockLimestone);
         for (int x = 0; x < VoxelChunk.SizeX; x++)
             for (int z = 0; z < VoxelChunk.SizeZ; z++)
@@ -107,8 +110,28 @@ public class BodyChunkResidencyTests
         Assert.True(world.TryGetChunk(new ChunkCoord(1, 0, 0), out _));
         Assert.True(BodyChunkResidency.MustWait(world, in nearEdge));
         world.UnloadChunk(new ChunkCoord(1, 0, 0));
-        for (int y = 0; y < 4; y++) world.SetVoxel(16, y, 8, Voxel.CreateSolid(MaterialId.RockLimestone)); // a chunk with terrain
+        world.GetOrCreateChunk(new ChunkCoord(1, 0, 0)); // the chunk loads with its terrain
         Assert.False(BodyChunkResidency.MustWait(world, in nearEdge));
+    }
+
+    [Fact]
+    public void AWriteIntoAnUnloadedChunkOfAStreamedWorld_MakesAChunkWithoutTerrain_TheBodyStillWaits()
+    {
+        // In the game a writer (a structure, a store, a fluid) can write into a chunk that the streamer unloaded. The old
+        // code made a nearly empty chunk there that counted as loaded: a body on it fell through the holes.
+        var world = new VoxelWorld { StreamsChunks = true };
+        BuildFloor(world);
+        var body = new KinematicBodyState(Feet, new Vector3(0.25f, 0.2f, 0.25f));
+        world.UnloadChunk(Ground);
+        world.SetVoxel(2, 3, 2, Voxel.CreateSolid(MaterialId.RockLimestone));
+        Assert.True(world.TryGetChunk(Ground, out VoxelChunk? written));
+        Assert.True(written.IsAwaitingTerrain);
+        Assert.True(BodyChunkResidency.MustWait(world, in body));
+
+        var sparse = new VoxelWorld(); // a test world without streaming: a write makes an ordinary chunk
+        sparse.SetVoxel(2, 3, 2, Voxel.CreateSolid(MaterialId.RockLimestone));
+        Assert.True(sparse.TryGetChunk(Ground, out VoxelChunk? plain));
+        Assert.False(plain.IsAwaitingTerrain);
     }
 
     [Fact]

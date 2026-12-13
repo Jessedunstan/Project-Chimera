@@ -208,7 +208,9 @@ public sealed class VoxelWorld : IVoxelVolume
                 }
 
                 chunk = GetOrCreateChunk(coord);
-                if (_structureStampThreadId == Environment.CurrentManagedThreadId) chunk.IsAwaitingTerrain = true;
+                // A write into a chunk that is not loaded creates a chunk without its terrain (a stamp, or in a streamed world
+                // any write: the streamer unloaded it). Its own generation (InsertGeneratedChunk) keeps the written voxels.
+                if (StreamsChunks || _structureStampThreadId == Environment.CurrentManagedThreadId) chunk.IsAwaitingTerrain = true;
             }
         }
 
@@ -915,6 +917,7 @@ public sealed class VoxelWorld : IVoxelVolume
                     var chunk = GetOrCreateChunk(coord);
                     chunk.PopulateFromStratigraphy(stratigraphy);
                     SkyArchipelagoGenerator.PopulateChunk(chunk, stratigraphy.WorldSeed);
+                    chunk.IsAwaitingTerrain = false; // its terrain is generated now
                     generated++;
 
                     if (cx == minChunk.X) MarkDirtyIfPresent(coord.Step(-1, 0, 0));
