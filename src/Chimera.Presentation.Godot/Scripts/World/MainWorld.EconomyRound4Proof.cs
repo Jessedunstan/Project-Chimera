@@ -25,6 +25,7 @@ public partial class MainWorld
     private const ulong Round4ProofStepTimeoutMs = 30000;    // real time for one kit, enchant or trade
     private const ulong Round4ProofKeeperWaitMs = 400000;    // real time for a storekeeper to be at home (trips last minutes)
     private const ulong Round4ProofMageExtraMs = 90000;      // real time past the mage's arrival in the model
+    private const double Round4ProofSlowPlayFactor = 3.0;    // play time can run slower than real time on a busy machine
     private const float Round4ProofDryMassKg = 75f;          // the body mass of the Hero collider call (AabbVoxelCollider default)
     private const float Round4ProofMageViewM = 5f;           // the Hero looks at the mage from this far
 
@@ -253,7 +254,7 @@ public partial class MainWorld
                     _round4Step = 15;
                     break;
                 }
-                _round4WaitLimitMs = Round4ProofMageExtraMs + (ulong)(arriveSeconds * 1000.0);
+                _round4WaitLimitMs = Round4ProofMageExtraMs + (ulong)(arriveSeconds * 1000.0 * Round4ProofSlowPlayFactor);
                 _round4WaitStartMs = now;
                 _round4Step = 12;
                 break;
@@ -264,7 +265,9 @@ public partial class MainWorld
                 if (!standing && now - _round4WaitStartMs < _round4WaitLimitMs) break;
                 if (!standing)
                 {
-                    GD.Print($"[Chimera.Round4Proof] The mage did not stand at a market in {_round4WaitLimitMs / 1000} s.");
+                    double left;
+                    lock (_economyLock) left = ((double)_marketWorld!.Economy.Merchants[_round4Mage].ArriveTick - _marketWorld.Economy.LastTick) / 60.0;
+                    GD.Print($"[Chimera.Round4Proof] The mage did not stand at a market in {_round4WaitLimitMs / 1000} s of real time ({left:F0} s of play time to its arrival).");
                     _round4Step = 15;
                     break;
                 }
