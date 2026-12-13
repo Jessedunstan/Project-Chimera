@@ -221,7 +221,7 @@ public partial class MainWorld
         if (!owns) return false;
 
         var input = denTrip.ToKinematicInput();
-        AabbVoxelCollider.Step(_voxelWorld, ref body, in input, _stratigraphy, bodyDryMassKg: bodyDryMassKg);
+        StepAiLizardBody(agentIndex, ref body, in input, bodyDryMassKg);
         _creatureAgents[agentIndex].Position = body.Position;
         if (input.MoveSpeed > 0.05f)
         {

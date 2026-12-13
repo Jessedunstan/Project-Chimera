@@ -4,7 +4,7 @@ using Chimera.Core.MathEngine;
 namespace Chimera.Core.Ecology.Possession;
 
 /// <summary>
-/// The slider values of creature possession (sliders 990 - 1009 and 1050 - 1066), plus the legal body size range
+/// The slider values of creature possession (sliders 990 - 1009 and 1050 - 1068), plus the legal body size range
 /// (<see cref="SliderId.BioBodySize"/>), the inheritance growth sensitivity (<see cref="SliderId.BioGenerationalGrowthFactor"/>)
 /// and the mutation standard deviation (<see cref="SliderId.BioMutationRate"/>).
 /// </summary>
@@ -49,7 +49,9 @@ public readonly record struct CreaturePossessionSettings(
     float WingLiftToDragRatio,
     float WingStrokeAirspeed,
     float WingStallLiftFraction,
-    float FlightEnergyJoulesPerKg)
+    float FlightEnergyJoulesPerKg,
+    float WingGripAreaFraction,
+    float WingArealMassKgPerM2)
 {
     public static CreaturePossessionSettings Default { get; } = FromBank(new ContinuousParameterBank());
 
@@ -98,6 +100,8 @@ public readonly record struct CreaturePossessionSettings(
             bank.GetSliderValue(SliderId.PossessionWingLiftToDragRatio),
             bank.GetSliderValue(SliderId.PossessionWingStrokeAirspeed),
             bank.GetSliderValue(SliderId.PossessionWingStallLiftFraction),
-            bank.GetSliderValue(SliderId.PossessionFlightEnergyJoulesPerKg));
+            bank.GetSliderValue(SliderId.PossessionFlightEnergyJoulesPerKg),
+            bank.GetSliderValue(SliderId.PossessionWingGripAreaFraction),
+            bank.GetSliderValue(SliderId.PossessionWingArealMassKgPerM2));
     }
 }

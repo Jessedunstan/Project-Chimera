@@ -53,9 +53,14 @@ public static class SurfaceCling
     /// <summary>
     /// The toe pads carry the weight: adhesion stress x footprint area (the box base, 4 x half width x half depth) is at
     /// least m x g. The weight grows with body size cubed and the footprint with size squared, so a large body cannot cling.
+    /// <paramref name="extraGripAreaM2"/> is the grip of extra limbs (folded wings, <see cref="WingProfile.GripAreaM2"/>).
     /// </summary>
-    public static bool CanCling(float massKg, Vector3 halfExtents, float gravity, float adhesionPascals) =>
-        adhesionPascals * 4.0f * halfExtents.X * halfExtents.Z >= massKg * gravity;
+    public static bool CanCling(float massKg, Vector3 halfExtents, float gravity, float adhesionPascals, float extraGripAreaM2 = 0.0f) =>
+        GripForce(halfExtents, adhesionPascals, extraGripAreaM2) >= massKg * gravity;
+
+    /// <summary>The adhesion force of the toe pads (the box footprint) plus extra limbs: stress x area, N.</summary>
+    public static float GripForce(Vector3 halfExtents, float adhesionPascals, float extraGripAreaM2 = 0.0f) =>
+        adhesionPascals * ((4.0f * halfExtents.X * halfExtents.Z) + extraGripAreaM2);
 
     /// <summary>
     /// Takes hold of the voxel face whose outward normal is <paramref name="normal"/> (a world axis, not the floor): a solid

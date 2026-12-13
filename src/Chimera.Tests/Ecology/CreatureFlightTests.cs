@@ -77,12 +77,12 @@ public class CreatureFlightTests
 
         Assert.True(w.CanTakeOff, $"white: stroke force {w.StrokeForce} N, weight {w.Weight} N");
         Assert.False(r.CanTakeOff, $"red: stroke force {r.StrokeForce} N, weight {r.Weight} N");
-        // F = 1/2 rho S CLmax Vs^2 with S = span x chord, both from the body height; W = m g.
+        // F = 1/2 rho S CLmax Vs^2 with S = span x chord, both from the body height; W = (m + wing mass) g.
         float h = white.Profile.BodyHeight;
         float area = S.WingSpanPerBodyHeight * S.WingChordPerBodyHeight * h * h;
         Assert.Equal(area, w.AreaM2, 5);
         Assert.Equal(0.5f * 1.225f * area * S.WingMaxLiftCoefficient * S.WingStrokeAirspeed * S.WingStrokeAirspeed, w.StrokeForce, 2);
-        Assert.Equal(wa[LizardSlot].MassKg * white.Profile.Gravity, w.Weight, 3);
+        Assert.Equal((wa[LizardSlot].MassKg + (area * S.WingArealMassKgPerM2)) * white.Profile.Gravity, w.Weight, 3);
         // The weight grows with size^3, the wing area with size^2: the force per weight falls with size.
         Assert.True(w.StrokeForce / w.Weight > r.StrokeForce / r.Weight);
     }

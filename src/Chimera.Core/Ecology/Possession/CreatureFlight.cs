@@ -13,6 +13,9 @@ namespace Chimera.Core.Ecology.Possession;
 /// <see cref="LiftFactor"/> k = ½ ρ S C_Lmax (air density ρ, the SI value): the lift at airspeed V is at most k V².
 /// <see cref="StrokeForce"/> F = k V_s² is the force of one flap stroke at zero airspeed (V_s = the stroke air speed):
 /// a body takes off only when F &gt;= m g (<see cref="CanTakeOff"/>, the same style as the cling rule).
+/// The wings weigh: <see cref="WingMassKg"/> = S x the areal mass slider. <see cref="MassKg"/> and <see cref="Weight"/> are
+/// the body with its wings (body mass + wing mass), in the air and on a wall. On a wall or a ceiling the folded wings are
+/// extra limbs: their hands and membranes grip with <see cref="GripAreaM2"/> = S x the grip share slider (<see cref="SurfaceCling.CanCling"/>).
 /// </summary>
 public readonly record struct WingProfile(
     float AreaM2,
@@ -23,15 +26,20 @@ public readonly record struct WingProfile(
     float Gravity,
     float StrokeAirspeed,
     float LiftToDrag,
-    float StallLiftFraction)
+    float StallLiftFraction,
+    float WingMassKg,
+    float GripAreaM2)
 {
-    public static WingProfile For(float bodyHeight, float massKg, float gravity, in CreaturePossessionSettings s)
+    /// <summary>The wings of a body of height <paramref name="bodyHeight"/> and body mass <paramref name="bodyMassKg"/> (without the wings).</summary>
+    public static WingProfile For(float bodyHeight, float bodyMassKg, float gravity, in CreaturePossessionSettings s)
     {
         float h = MathF.Max(0.0f, bodyHeight);
         float area = s.WingSpanPerBodyHeight * h * s.WingChordPerBodyHeight * h;
         float k = 0.5f * AtmosphericWeatherEngine.AirDensityKgM3 * area * s.WingMaxLiftCoefficient;
+        float wingMass = area * s.WingArealMassKgPerM2;
+        float massKg = bodyMassKg + wingMass;
         return new WingProfile(area, k, k * s.WingStrokeAirspeed * s.WingStrokeAirspeed, massKg * gravity, massKg, gravity,
-            s.WingStrokeAirspeed, s.WingLiftToDragRatio, s.WingStallLiftFraction);
+            s.WingStrokeAirspeed, s.WingLiftToDragRatio, s.WingStallLiftFraction, wingMass, area * s.WingGripAreaFraction);
     }
 
     /// <summary>The flap stroke carries the weight: stroke force &gt;= m g.</summary>

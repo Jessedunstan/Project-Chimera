@@ -57,6 +57,13 @@ public sealed class VoxelWorld : IVoxelVolume
     private readonly ChunkNeighborhood _remeshNeighborhood = new();
     [ThreadStatic] private static VoxelWorld? t_structureStampWorld; // per thread: the world of the open BeginStructureStamp scope
 
+    /// <summary>
+    /// True for a world whose chunks a streamer loads and unloads (the game world). Then a chunk that is not in the world
+    /// is unknown ground, not air: a body there waits (<see cref="Chimera.Core.Physics.BodyChunkResidency"/>). False (the
+    /// default): a missing chunk is air, as in a test world that holds only the chunks it wrote.
+    /// </summary>
+    public bool StreamsChunks { get; init; }
+
     /// <summary>Number of chunks currently resident in the world.</summary>
     public int ChunkCount
     {
@@ -201,7 +208,9 @@ public sealed class VoxelWorld : IVoxelVolume
                 }
 
                 chunk = GetOrCreateChunk(coord);
-                if (ReferenceEquals(t_structureStampWorld, this)) chunk.IsAwaitingTerrain = true;
+                // A write into a chunk that is not loaded creates a chunk without its terrain (a stamp, or in a streamed world
+                // any write: the streamer unloaded it). Its own generation (InsertGeneratedChunk) keeps the written voxels.
+                if (StreamsChunks || ReferenceEquals(t_structureStampWorld, this)) chunk.IsAwaitingTerrain = true;
             }
         }
 
@@ -909,6 +918,7 @@ public sealed class VoxelWorld : IVoxelVolume
                     var chunk = GetOrCreateChunk(coord);
                     chunk.PopulateFromStratigraphy(stratigraphy);
                     SkyArchipelagoGenerator.PopulateChunk(chunk, stratigraphy.WorldSeed);
+                    chunk.IsAwaitingTerrain = false; // its terrain is generated now
                     generated++;
 
                     if (cx == minChunk.X) MarkDirtyIfPresent(coord.Step(-1, 0, 0));

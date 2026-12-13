@@ -561,6 +561,8 @@ public enum SliderId : ushort
     PossessionWingStrokeAirspeed = 1064,
     PossessionWingStallLiftFraction = 1065,
     PossessionFlightEnergyJoulesPerKg = 1066,
+    PossessionWingGripAreaFraction = 1067,
+    PossessionWingArealMassKgPerM2 = 1068,
 
     EcologyDenStartRetryTicks = 806,
     EcologyDenSearchCellsPerTick = 807,

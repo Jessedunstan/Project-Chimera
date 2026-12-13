@@ -571,6 +571,15 @@ public partial class MainWorld
                 GD.Print("[MainWorld] Automated creature flight proof capture active!");
                 break;
             }
+            if (arg == "--capture-creatures-round5-proof")
+            {
+                _autoCaptureCreaturesRound5Proof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                GD.Print("[MainWorld] Automated creatures round 5 proof capture active!");
+                break;
+            }
 
             if (arg == "--capture-economy-proof")
             {

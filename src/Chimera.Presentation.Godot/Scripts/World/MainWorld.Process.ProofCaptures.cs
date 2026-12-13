@@ -161,6 +161,11 @@ public partial class MainWorld
             ProcessMainWorldCreatureFlightProofCapture();
         }
 
+        if (_autoCaptureCreaturesRound5Proof)
+        {
+            ProcessCreaturesRound5ProofCapture();
+        }
+
         if (_autoCaptureSkyIslandProof)
         {
             ProcessSkyIslandProofCapture();
