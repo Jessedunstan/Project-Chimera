@@ -593,6 +593,16 @@ public partial class MainWorld
                 break;
             }
 
+            if (arg == "--capture-economy-round4-proof")
+            {
+                _autoCaptureEconomyRound4Proof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                GD.Print("[MainWorld] Automated economy round 4 proof capture active!");
+                break;
+            }
+
             if (arg == "--capture-voxel-stores-proof")
             {
                 _autoCaptureVoxelStoresProof = true;

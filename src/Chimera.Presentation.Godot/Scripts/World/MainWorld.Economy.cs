@@ -35,7 +35,7 @@ public partial class MainWorld
     private readonly record struct MarketTradeRequest(int Market, MarketGood Good, int Units, bool Buy);
     private readonly System.Collections.Concurrent.ConcurrentQueue<MarketTradeRequest> _pendingMarketTrades = new();
     private int _marketTradesDone; // main thread reads it (proof waits)
-    private (float Before, float After, int Units, float StockBefore, float StockAfter) _lastMarketTrade; // price and stock before and after the last Hero trade (proof log)
+    private (float Before, float After, int Units, float StockBefore, float StockAfter, int Market) _lastMarketTrade; // price and stock before and after the last Hero trade, and its market (proof log)
 
     private System.Threading.Tasks.Task<MarketWorld>? _economyHistoryTask;
 
@@ -239,7 +239,7 @@ public partial class MainWorld
             float stockBefore = e.Stock(request.Market, request.Good);
             sold = e.SellToMarket(_heroCoinAccount, request.Market, request.Good, taken, out revenue);
             after = e.Price(request.Market, request.Good);
-            _lastMarketTrade = (before, after, sold, stockBefore, e.Stock(request.Market, request.Good));
+            _lastMarketTrade = (before, after, sold, stockBefore, e.Stock(request.Market, request.Good), request.Market);
         }
         for (int i = sold; i < taken; i++)
         {
@@ -267,7 +267,7 @@ public partial class MainWorld
             float stockBefore = e.Stock(request.Market, request.Good);
             if (wanted > 0) bought = e.BuyFromMarket(_heroCoinAccount, request.Market, request.Good, wanted, out cost);
             after = e.Price(request.Market, request.Good);
-            _lastMarketTrade = (before, after, bought, stockBefore, e.Stock(request.Market, request.Good));
+            _lastMarketTrade = (before, after, bought, stockBefore, e.Stock(request.Market, request.Good), request.Market);
         }
         for (int i = 0; i < bought; i++)
         {

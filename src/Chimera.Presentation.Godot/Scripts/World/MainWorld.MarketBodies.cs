@@ -23,6 +23,7 @@ public partial class MainWorld
     private const float MarketBodyDrawRangeM = 65f;     // the pawn draw range of VoxelWorldPresentation.SyncPawns
     private const float MarketBodyDrawHeightM = 35f;
     private const float MarketBodyStrideM = 1.3f;       // rig stride for the walk swing (legs 0.65 m)
+    private const int MarketBodyClimbLimit = 48;        // voxels: the highest climb from the terrain noise to a free standing gap
     private const ulong MarketBodyEntityBase = 0x4D42_0000_0000UL; // pawn entity ids of market bodies (not simulation ids)
 
     private static readonly SVector4 MageRobeRgba = new(0.36f, 0.20f, 0.62f, 1f);
@@ -44,7 +45,7 @@ public partial class MainWorld
     {
         if (_marketWorld == null || _cameraController == null) return;
         long start = System.Diagnostics.Stopwatch.GetTimestamp();
-        _marketBodyFeet ??= (x, z) => Math.Max(_stratigraphy.GetSurfaceElevation(x, z), (int)_config.WaterSeaLevelY) + 1;
+        _marketBodyFeet ??= MarketBodyFeet;
         int n;
         lock (_economyLock)
         {
@@ -84,6 +85,17 @@ public partial class MainWorld
         for (int i = n; i < _marketBodyRigs.Count; i++) _marketBodyRigs[i].Visible = false;
         _marketBodyMsSum += (System.Diagnostics.Stopwatch.GetTimestamp() - start) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
         _marketBodyFrames++;
+    }
+
+    /// <summary>
+    /// Feet height of a body on column (x, z): the first gap of two non-solid voxels at or above the terrain surface. The
+    /// voxel world can stand higher than the terrain noise (a depot, a shelter, raised ground); a column not loaded yet gives the noise height.
+    /// </summary>
+    private int MarketBodyFeet(int x, int z)
+    {
+        int y = Math.Max(_stratigraphy.GetSurfaceElevation(x, z), (int)_config.WaterSeaLevelY) + 1;
+        for (int up = 0; up < MarketBodyClimbLimit && (_voxelWorld.GetVoxel(x, y, z).IsSolid || _voxelWorld.GetVoxel(x, y + 1, z).IsSolid); up++) y++;
+        return y;
     }
 
     private HumanoidVoxelRigNode MarketBodyRig(int i)
