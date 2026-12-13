@@ -133,19 +133,23 @@ public static class MalachorMagneticBuoyancyEngine
     /// Evaluates continuous buoyancy forces for an entity (player, colonist, or air creature) carrying
     /// <paramref name="carriedMalachorKg"/> at <paramref name="currentAltitudeM"/>.
     /// Small shards reduce weight; sufficient shards float or shoot the carrier upward until Y_eq.
+    /// <paramref name="liftMalachorKg"/>: the Malachor mass that pulls on the field (a lodestone rune shard pulls more than its
+    /// mass, <c>RuneEnchanting.MalachorLiftKg</c>); below 0 it is <paramref name="carriedMalachorKg"/>. The weight uses the real mass.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static MalachorBuoyancyState EvaluateCarriedBuoyancy(
         float carrierDryMassKg,
         float carriedMalachorKg,
-        float currentAltitudeM)
+        float currentAltitudeM,
+        float liftMalachorKg = -1f)
     {
         float safeDry = MathF.Max(1.0f, carrierDryMassKg);
         float safeMalachor = MathF.Max(0.0f, carriedMalachorKg);
         float totalMass = safeDry + safeMalachor;
+        float pulling = liftMalachorKg < 0f ? safeMalachor : liftMalachorKg;
 
         float bField = EvaluateMagneticFieldStrength01(currentAltitudeM);
-        float fLift = safeMalachor * SpecificMagneticLiftPerKg * bField;
+        float fLift = pulling * SpecificMagneticLiftPerKg * bField;
         float fGrav = totalMass * GravityMs2;
         float netAccel = (fLift - fGrav) / totalMass;
         float gravScale = 1.0f - (fLift / fGrav);

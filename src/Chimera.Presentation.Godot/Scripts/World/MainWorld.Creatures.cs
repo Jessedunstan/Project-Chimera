@@ -23,21 +23,10 @@ public partial class MainWorld
     }
 
     // Main thread (_PhysicsProcess, /malachor): reads the published backpack copy, not the worker-owned backpack.
-    private float ComputeCarriedMalachorMassKg()
-    {
-        if (_heroBackpackView == null) return 0f;
-        float massKg = 0f;
-        for (int i = 0; i < _heroBackpackView.Capacity; i++)
-        {
-            if (!_heroBackpackView.IsSlotOccupied(i)) continue;
-            ref readonly var slotItem = ref _heroBackpackView.GetSlot(i);
-            if (slotItem.Archetype == SimItemArchetypeId.MalachorVShard)
-            {
-                massKg += slotItem.MassKg;
-            }
-        }
-        return massKg;
-    }
+    private float ComputeCarriedMalachorMassKg() => _heroBackpackView == null ? 0f : RuneEnchanting.MalachorMassKg(_heroBackpackView);
+
+    /// <summary>Main thread: the carried Malachor V mass that pulls on the magnetic field (a lodestone rune shard pulls more).</summary>
+    private float ComputeMalachorLiftKg() => _heroBackpackView == null ? 0f : RuneEnchanting.MalachorLiftKg(_heroBackpackView, _runeSettings.LodestoneFactor);
 
     private Vector3 FindNearestSkyIslandPoint()
     {

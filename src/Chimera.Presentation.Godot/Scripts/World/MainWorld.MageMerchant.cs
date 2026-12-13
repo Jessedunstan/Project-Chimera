@@ -12,9 +12,10 @@ namespace Chimera.Presentation.Godot.World;
 /// (<see cref="MarketEconomy"/>, <c>MarketEconomy.Mages.cs</c>); merchants have no body in the game, so a mage shows on the
 /// market board of the market where it stays or that it walks to. Chat: <c>/market mage</c> (the nearest mage, its route,
 /// its stones and their price, and the <c>/teleport</c> line to its market), <c>/market buy runestone</c> (the existing buy
-/// path), <c>/enchant &lt;item&gt;</c> (the Hero holds still for <see cref="RuneEnchantSettings.EnchantSeconds"/> and sets a
-/// carried rune stone into a carried item; the worker writes the backpack). A deep-breath air bladder feeds the breath rule
-/// through <see cref="RuneEnchanting.ExtraBreaths"/>. The rune is part of the item record: the session file saves the backpack
+/// path), <c>/enchant &lt;item&gt;</c> (bladder, torch or shard: the Hero holds still for <see cref="RuneEnchantSettings.EnchantSeconds"/>
+/// and sets a carried rune stone into a carried item; the worker writes the backpack). A deep-breath air bladder feeds the
+/// breath rule through <see cref="RuneEnchanting.ExtraBreaths"/>, a far-light torch the Hero light range, a lodestone shard the
+/// Malachor magnetic buoyancy. The rune is part of the item record: the session file saves the backpack
 /// with each item's rune (<c>PlayerSessionFile</c>), so the rune lasts as long as the item.
 /// </summary>
 public partial class MainWorld
@@ -113,12 +114,14 @@ public partial class MainWorld
     {
         string name = parts.Length >= 2 ? parts[1].ToLowerInvariant() : "";
         var target = name is "bladder" or "airbladder" ? SimItemArchetypeId.DiverAirBladder
+            : name is "torch" ? SimItemArchetypeId.MinersSafetyTorch
+            : name is "shard" or "malachor" ? SimItemArchetypeId.MalachorVShard
             : MarketGoods.TryParse(name, out var good) ? MarketGoods.ArchetypeOf(good)
             : SimItemArchetypeRegistry.TryGetDefinition(name, out var def) ? def.ArchetypeId
             : SimItemArchetypeId.None;
         if (RuneEnchanting.EffectFor(target) == RuneEnchantment.None)
         {
-            _commandChat?.AddLogMessage("[color=#ffcc80]🔮 Enchant:[/color] Name an item that takes a rune: /enchant bladder (Diver Air Bladder: a deep-breath rune).");
+            _commandChat?.AddLogMessage("[color=#ffcc80]🔮 Enchant:[/color] Name an item that takes a rune: /enchant bladder (Diver Air Bladder: deep breath), /enchant torch (Miner's Safety Torch: far light), /enchant shard (Malachor V shard: lodestone).");
             return;
         }
         if (_enchantTarget != SimItemArchetypeId.None)
@@ -184,7 +187,7 @@ public partial class MainWorld
             _lastEnchantSucceeded = done;
             CountHeroAirBladders();
             string line = done
-                ? $"The rune glows in the {target}: {RuneEnchanting.EffectFor(target)}. Your air bladders now hold {_heroBreathAids:F1} extra breaths (a plain bladder holds 1; this one {_runeSettings.DeepBreathFactor:F1})."
+                ? $"The rune glows in the {target}: {RuneEnchanting.EffectFor(target)}. {DescribeRuneEffect(RuneEnchanting.EffectFor(target))}"
                 : $"The rune is not set: the backpack has no rune stone or no {target} without a rune now.";
             _commandChat?.AddLogMessage($"[color=#b39ddb]🔮 Enchant:[/color] {line}");
             GD.Print($"[Chimera.Mage] Enchant {(done ? "done" : "failed")}: {line}");
@@ -192,12 +195,21 @@ public partial class MainWorld
         }
     }
 
+    /// <summary>Simulation worker: what the new rune does, with the numbers of its rule.</summary>
+    private string DescribeRuneEffect(RuneEnchantment effect) => effect switch
+    {
+        RuneEnchantment.DeepBreath => $"Your air bladders now hold {_heroBreathAids:F1} extra breaths (a plain bladder holds 1; this one {_runeSettings.DeepBreathFactor:F1}).",
+        RuneEnchantment.FarLight => $"The light that you carry now reaches {_runeSettings.FarLightFactor:F1} times as far.",
+        RuneEnchantment.Lodestone => $"Your Malachor V pulls like {RuneEnchanting.MalachorLiftKg(_heroBackpack!, _runeSettings.LodestoneFactor):F2} kg of plain shards; it still weighs {RuneEnchanting.MalachorMassKg(_heroBackpack!):F2} kg.",
+        _ => ""
+    };
+
     /// <summary>Start-up log: the mage sliders and the mages of the present day.</summary>
     private void LogMagesAtStart(MarketWorld world)
     {
         var e = world.Economy;
         var s = e.Settings;
-        GD.Print($"[Chimera.Mage] Sliders 1124-1129: one mage for {s.MagePeoplePerMage} people, {s.MageStonesPerYear} stones a year, stay {s.MageStaySeconds} s, need {s.RuneStoneNeedPerPerson} stones per person a year, deep breath x{_runeSettings.DeepBreathFactor}, enchant {_runeSettings.EnchantSeconds} s. Rune stone cost {MarketGoods.UnitCost(MarketGood.RuneStone):F1}, ceiling {e.PriceCeiling(MarketGood.RuneStone):F1}.");
+        GD.Print($"[Chimera.Mage] Sliders 1124-1131: one mage for {s.MagePeoplePerMage} people, {s.MageStonesPerYear} stones a year, stay {s.MageStaySeconds} s, need {s.RuneStoneNeedPerPerson} stones per person a year, deep breath x{_runeSettings.DeepBreathFactor}, enchant {_runeSettings.EnchantSeconds} s, far light x{_runeSettings.FarLightFactor}, lodestone x{_runeSettings.LodestoneFactor}. Rune stone cost {MarketGoods.UnitCost(MarketGood.RuneStone):F1}, ceiling {e.PriceCeiling(MarketGood.RuneStone):F1}.");
         GD.Print($"[Chimera.Mage] {e.MageCount} wandering mage(s) at the present day ({e.MagesOpened} opened, {e.MagesClosed} closed in history).");
         for (int k = 0; k < e.Merchants.Length; k++)
         {

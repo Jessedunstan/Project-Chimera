@@ -682,4 +682,7 @@ public enum SliderId : ushort
     RuneStoneNeedPerPerson = 1127,
     RuneDeepBreathFactor = 1128,
     RuneEnchantSeconds = 1129,
+    // --- Economy round 4: more rune kinds (1130 - 1139) ---
+    RuneFarLightFactor = 1130,
+    RuneLodestoneFactor = 1131,
 }

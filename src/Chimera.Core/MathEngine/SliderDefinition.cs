@@ -664,5 +664,7 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.RuneStoneNeedPerPerson, SliderCategory.Social, "RuneStoneNeedPerPerson", "rune stones per person per year (the demand of a market)", 0.0f, 1.0f, 0.002f));
         Register(new SliderDefinition(SliderId.RuneDeepBreathFactor, SliderCategory.Social, "RuneDeepBreathFactor", "x the extra breath of a plain air bladder, for a bladder with the deep-breath rune", 1.0f, 10.0f, 3.0f));
         Register(new SliderDefinition(SliderId.RuneEnchantSeconds, SliderCategory.Social, "RuneEnchantSeconds", "s (the Hero holds still this long to set a rune into an item)", 0.5f, 60.0f, 4.0f));
+        Register(new SliderDefinition(SliderId.RuneFarLightFactor, SliderCategory.Social, "RuneFarLightFactor", "x the light range of the Hero, with a far-light rune torch in the backpack", 1.0f, 4.0f, 2.0f));
+        Register(new SliderDefinition(SliderId.RuneLodestoneFactor, SliderCategory.Social, "RuneLodestoneFactor", "x the magnetic lift of a plain Malachor V shard, for a shard with the lodestone rune (its mass stays)", 1.0f, 10.0f, 3.0f));
     }
 }
