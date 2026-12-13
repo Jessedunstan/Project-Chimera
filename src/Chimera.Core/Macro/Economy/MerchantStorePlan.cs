@@ -114,6 +114,9 @@ public sealed class MerchantStorePlan
     /// <summary>The cell in front of the counter (inside, on the ground floor) where a customer stands.</summary>
     public int CustomerX { get; private set; }
     public int CustomerZ { get; private set; }
+    /// <summary>The cell behind the counter (inside, on the ground floor, before the goods wall) where the merchant stands.</summary>
+    public int KeeperX { get; private set; }
+    public int KeeperZ { get; private set; }
     public int SolidCount { get; private set; }
     public int AirCount { get; private set; }
 
@@ -269,7 +272,7 @@ public sealed class MerchantStorePlan
             }
         }
 
-        // Fixed points for the game: the door, its outward direction, and the customer's place before the counter.
+        // Fixed points for the game: the door, its outward direction, the customer's place before the counter and the merchant's behind it.
         ToWorld(doorU, w, out int dx, out int dz);
         DoorX = dx;
         DoorZ = dz;
@@ -280,6 +283,9 @@ public sealed class MerchantStorePlan
         ToWorld(customerU, counterV - 1, out int qx, out int qz);
         CustomerX = qx;
         CustomerZ = qz;
+        ToWorld(customerU, counterV + 1, out int kx, out int kz);
+        KeeperX = kx;
+        KeeperZ = kz;
 
         Emit(topY);
         IsBuilt = true;
