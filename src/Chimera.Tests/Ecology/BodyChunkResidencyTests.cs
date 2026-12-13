@@ -150,6 +150,19 @@ public class BodyChunkResidencyTests
         Assert.False(wait);
     }
 
+    [Fact]
+    public void MissingChunks_NamesTheChunksTheBodyWaitsFor()
+    {
+        var world = new VoxelWorld { StreamsChunks = true };
+        BuildFloor(world);
+        var nearEdge = new Vector3(15.2f, 4f, 8.5f); // the margin reaches chunk (1, 0, 0)
+        Span<ChunkCoord> missing = stackalloc ChunkCoord[4];
+        Assert.Equal(1, BodyChunkResidency.MissingChunks(world, nearEdge, new Vector3(0.25f, 0.2f, 0.25f), missing));
+        Assert.Equal(new ChunkCoord(1, 0, 0), missing[0]);
+        Assert.Equal(0, BodyChunkResidency.MissingChunks(world, Feet, new Vector3(0.25f, 0.2f, 0.25f), missing));
+        Assert.Equal(0, BodyChunkResidency.MissingChunks(new VoxelWorld(), nearEdge, Vector3.Zero, missing)); // no streaming
+    }
+
     private sealed class AirVolume : IVoxelVolume
     {
         public Voxel GetVoxel(int x, int y, int z) => Voxel.Air;

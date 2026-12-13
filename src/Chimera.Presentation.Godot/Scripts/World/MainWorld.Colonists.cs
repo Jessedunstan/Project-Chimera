@@ -139,6 +139,10 @@ public partial class MainWorld
         {
             _redApexLizard.Position = _redLizardBody.Position; // the AI resumes from the body on release (no snap back)
         }
+        else if (BodyChunkResidency.MustWait(_voxelWorld, in _redLizardBody))
+        {
+            // A collision chunk of the body is not loaded (far from the streaming centre): the body and its AI wait.
+        }
         else if (!StepLizardDenTrip(LizardDenTripRed, ref _redLizardBody, 0, microTick, bodyDryMassKg: 38.0f) && _creatureAgents.Length > 1 && _creatureAgents[1].IsAlive)
         {
             SVector3 preyPos = _creatureAgents[1].Position;
@@ -146,13 +150,13 @@ public partial class MainWorld
             _redLizardBody.Velocity = (_redApexLizard.Position - _redLizardBody.Position) * 60.0f;
             var redHoriz = new System.Numerics.Vector2(_redLizardBody.Velocity.X, _redLizardBody.Velocity.Z);
             var redInput = new KinematicInput(redHoriz, jump: false, moveSpeed: redHoriz.Length(), gravity: KinematicInput.DefaultGravity);
-            AabbVoxelCollider.Step(_voxelWorld, ref _redLizardBody, in redInput, _stratigraphy, bodyDryMassKg: 38.0f);
+            StepAiLizardBody(0, ref _redLizardBody, in redInput, bodyDryMassKg: 38.0f);
             _redApexLizard.Position = _redLizardBody.Position;
             _creatureAgents[0].Position = _redLizardBody.Position;
             _creatureAgents[0].HeadingRadians = _redApexLizard.HeadingRad;
         }
 
-        if (_creatureAgents.Length > 2 && _creatureAgents[2].IsAlive)
+        if (_creatureAgents.Length > 2 && _creatureAgents[2].IsAlive && !BodyChunkResidency.MustWait(_voxelWorld, in _pinkLizardBody))
         {
             SVector3 elevatedPreyPos = new SVector3(_creatureAgents[2].Position.X, _creatureAgents[2].Position.Y + 2.5f, _creatureAgents[2].Position.Z);
             CavernLizardEcologyEngine.StepLizardMicroTick(ref _pinkClimberLizard, in elevatedPreyPos, hasValidPreyTarget: true, isNearVerticalWall: true, 1.0f / 60.0f);
@@ -165,10 +169,11 @@ public partial class MainWorld
 
         if (_creatureAgents.Length > 8 && _creatureAgents[8].IsAlive)
         {
-            if (!StepPossessedBody(WhiteLizardSlot, ref _whiteLizardBody, microTick) && !StepLizardDenTrip(LizardDenTripWhite, ref _whiteLizardBody, 8, microTick, bodyDryMassKg: 22.0f))
+            if (!StepPossessedBody(WhiteLizardSlot, ref _whiteLizardBody, microTick) && !BodyChunkResidency.MustWait(_voxelWorld, in _whiteLizardBody) &&
+                !StepLizardDenTrip(LizardDenTripWhite, ref _whiteLizardBody, 8, microTick, bodyDryMassKg: 22.0f))
             {
                 var whiteInput = new KinematicInput(System.Numerics.Vector2.Zero, jump: false, moveSpeed: 0.0f, gravity: KinematicInput.DefaultGravity);
-                AabbVoxelCollider.Step(_voxelWorld, ref _whiteLizardBody, in whiteInput, _stratigraphy, bodyDryMassKg: 22.0f);
+                StepAiLizardBody(WhiteLizardSlot, ref _whiteLizardBody, in whiteInput, bodyDryMassKg: 22.0f);
             }
             _creatureAgents[8].Position = _whiteLizardBody.Position;
             // Only a walk breaks the camouflage: the vertical speed of the grounded body (gravity each tick) is not a movement.
@@ -179,7 +184,8 @@ public partial class MainWorld
             UpdateWhiteLizardConcealment();
         }
 
-        if (_creatureAgents.Length > 9 && _creatureAgents[9].IsAlive && !StepPossessedBody(CyanLizardSlot, ref _cyanLizardBody, microTick) && !StepLizardDenTrip(LizardDenTripCyan, ref _cyanLizardBody, 9, microTick, bodyDryMassKg: 20.0f))
+        if (_creatureAgents.Length > 9 && _creatureAgents[9].IsAlive && !StepPossessedBody(CyanLizardSlot, ref _cyanLizardBody, microTick) &&
+            !BodyChunkResidency.MustWait(_voxelWorld, in _cyanLizardBody) && !StepLizardDenTrip(LizardDenTripCyan, ref _cyanLizardBody, 9, microTick, bodyDryMassKg: 20.0f))
         {
             bool leapRequested = _cyanJetLeapRequested;
             if (leapRequested)
@@ -206,7 +212,7 @@ public partial class MainWorld
             }
             var cyanHoriz = new System.Numerics.Vector2(_cyanLizardBody.Velocity.X, _cyanLizardBody.Velocity.Z);
             var cyanInput = new KinematicInput(cyanHoriz, jump: false, moveSpeed: cyanHoriz.Length(), gravity: KinematicInput.DefaultGravity);
-            AabbVoxelCollider.Step(_voxelWorld, ref _cyanLizardBody, in cyanInput, _stratigraphy, bodyDryMassKg: 20.0f);
+            StepAiLizardBody(CyanLizardSlot, ref _cyanLizardBody, in cyanInput, bodyDryMassKg: 20.0f);
             _creatureAgents[9].Position = _cyanLizardBody.Position;
             if (_cyanLizardBody.Velocity.X * _cyanLizardBody.Velocity.X + _cyanLizardBody.Velocity.Z * _cyanLizardBody.Velocity.Z > 0.05f)
             {
@@ -214,6 +220,8 @@ public partial class MainWorld
             }
             _creatureAgents[9].BioluminescenceSlider = (_cyanLizardJet.State == JetLeapState.Charging || _cyanLizardJet.State == JetLeapState.Leaping) ? 0.95f : 0.40f;
         }
+
+        PublishLizardBodiesForRound5Proof(microTick);
 
         // Step Structural Timber Framing & Stone Arch Masonry Stress Mechanics
         StructuralTimberFramingEngine.EvaluateJointStress(ref _timberCrossBeam, 2400.0f, hasDiagonalKneeBrace: true);

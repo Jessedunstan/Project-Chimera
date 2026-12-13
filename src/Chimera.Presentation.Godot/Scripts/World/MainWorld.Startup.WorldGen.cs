@@ -130,7 +130,7 @@ public partial class MainWorld
     /// <summary>Makes the voxel world, the mesher, the fog of war, the minimap data, the pathfinder and the cavern flora.</summary>
     private void InitializeVoxelWorldAndNavigation()
     {
-        _voxelWorld = new VoxelWorld();
+        _voxelWorld = new VoxelWorld { StreamsChunks = true }; // the streamer loads and unloads its chunks (BodyChunkResidency)
         _mesher = _initialMesherSmooth
             ? new Chimera.Core.Voxels.DualContouring.DualContourMesher(_stratigraphy)
             : new GreedyVoxelMesher(_stratigraphy);

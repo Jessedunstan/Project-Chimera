@@ -2,8 +2,9 @@ using System;
 using Godot;
 using Chimera.Core.Ecology;
 using Chimera.Core.Ecology.Possession;
+using Chimera.Core.Physics;
 using Chimera.Core.Presentation;
-using Chimera.Core.Voxels;
+using Chimera.Narrative;
 using Chimera.Presentation.Godot.Voxel;
 using SVector3 = System.Numerics.Vector3;
 
@@ -23,7 +24,12 @@ public partial class MainWorld
     private const float FlightWingLeadingShare = 0.3f;       // model shape: share of the chord in front of the shoulder
     private const float FlightWingStrokeAmplitudeRad = Mathf.Pi / 4f; // the flap stroke swings the wing 45 degrees up and down
 
+    /// <summary>Worker to main thread: the last landing of an AI lizard body, its fall speed and the wing brake ticks of that fall.</summary>
+    private readonly record struct AiLizardLanding(int AgentIndex, float FallSpeed, int WingBrakeTicks, ulong Tick);
+
     private double _possessionFlapJoules;  // simulation worker only: the flap work since /possess
+    private int _aiWingBrakeTicks;         // simulation worker only: wing brake ticks of the current AI fall
+    private readonly PublishedValue<AiLizardLanding> _aiLizardLanding = new();
     private bool _heroWaitsForPossessionGround; // main thread: the Hero waits until its ground chunk is loaded again
 
     // Main thread only: the wing model on the possessed creature's pawn node.
@@ -37,13 +43,34 @@ public partial class MainWorld
         string mode = parts.Length > 1 ? parts[1].ToLowerInvariant() : "status";
         if (mode == "on") _possessionRequests.Enqueue(new PossessionRequest(PossessionRequestKind.WingsOn));
         else if (mode == "off") _possessionRequests.Enqueue(new PossessionRequest(PossessionRequestKind.WingsOff));
-        else _commandChat?.AddLogMessage($"[color=#a5d6a7]🪽 Flight:[/color] {(_possessionView.Active ? FlyStatusText(in _possessionView) : "no creature is possessed. Type /possess first.")} Usage: /fly status, /fly on|off (debug: wings without points), /adapt wings.");
+        else _commandChat?.AddLogMessage($"[color=#a5d6a7]🪽 Flight:[/color] {(_possessionView.Active ? FlyStatusText(in _possessionView) : "no creature is possessed. Type /possess first.")} {WingGenomeText()} Usage: /fly status, /fly on|off (debug: wings without points), /adapt wings.");
+    }
+
+    /// <summary>The possessable lizards with the wing trait in their genome (their AI brakes a fall with the wings).</summary>
+    private string WingGenomeText()
+    {
+        var names = new System.Collections.Generic.List<string>(3);
+        foreach (int slot in new[] { RedLizardSlot, WhiteLizardSlot, CyanLizardSlot })
+        {
+            if (slot < _creatureAgents.Length && _creatureAgents[slot].IsAlive && (_creatureAgents[slot].Traits & Chimera.Core.Ecology.Agents.CreatureGenomeTraits.Wings) != 0) names.Add(((CreatureSpeciesId)_creatureAgents[slot].SpeciesId).ToString());
+        }
+        return names.Count == 0 ? "No lizard has wings in its genome." : $"Wings in the genome: {string.Join(", ", names)} (under the AI the wings brake a fall).";
+    }
+
+    /// <summary>Wings as extra legs (HUD): the grip of the toe pads and of the folded wing hands against the weight with the wings.</summary>
+    private string WingLegsHudText(in PossessionView v)
+    {
+        var s = _possession.Settings; // immutable after construction
+        float pads = SurfaceCling.GripForce(v.Body.HalfExtents, s.ClingAdhesionPascals);
+        float hands = SurfaceCling.GripForce(SVector3.Zero, s.ClingAdhesionPascals, v.Wings.GripAreaM2);
+        return $"Wing legs: grip {pads:F0} + {hands:F0} N vs {v.Wings.Weight:F0} N (wings {v.Wings.WingMassKg:F1} kg){(v.CanCling ? "" : ", too heavy to climb")}";
     }
 
     /// <summary>The wing numbers of the body: area, stroke force against the weight, stall speed, climb rate and top airspeed.</summary>
     private static string WingNumbersText(WingProfile w) =>
         $"wing area {w.AreaM2:F3} m², stroke force {w.StrokeForce:F0} N against weight {w.Weight:F0} N ({(w.CanTakeOff ? "it can take off" : "too heavy to take off")}), " +
-        $"stall speed {w.StallSpeed:F1} m/s, climb {w.ClimbRate:F1} m/s, top airspeed {w.TopAirspeed:F1} m/s, glide ratio {w.LiftToDrag:F0}:1, flap power {w.StrokePower:F0} W";
+        $"stall speed {w.StallSpeed:F1} m/s, climb {w.ClimbRate:F1} m/s, top airspeed {w.TopAirspeed:F1} m/s, glide ratio {w.LiftToDrag:F0}:1, flap power {w.StrokePower:F0} W, " +
+        $"wing mass {w.WingMassKg:F2} kg, wing hand grip {w.GripAreaM2:F3} m² (wings as extra legs on a wall)";
 
     private static string FlyStatusText(in PossessionView v) =>
         !v.State.HasWings ? $"the {v.State.Species} has no wings. /adapt wings costs {CreaturePossessionSettings.Default.WingAdaptCostPoints:F1} points (you have {v.State.AdaptationPoints:F1}). With wings: {WingNumbersText(v.Wings)}."
@@ -91,16 +118,35 @@ public partial class MainWorld
     }
 
     /// <summary>
-    /// Main thread, in the Hero step (under the Hero lock): true while the chunk under the idle Hero is not loaded during a
-    /// possession (the streaming follows the creature), and after it until that chunk is loaded again. Then the Hero waits.
+    /// Main thread, in the Hero step (under the Hero lock): true while a collision chunk of the idle Hero is not loaded during
+    /// a possession (the streaming follows the creature), and after it until that chunk is loaded again. Then the Hero waits.
+    /// The rule is the one of every body (<see cref="BodyChunkResidency"/>).
     /// </summary>
     private bool HeroWaitsForPossessionGround()
     {
         if (!_possessionFollowOn && !_heroWaitsForPossessionGround) return false;
-        SVector3 feet = _heroKinematicBody.Position;
-        ChunkCoord ground = VoxelWorld.WorldToChunk((int)MathF.Floor(feet.X), (int)MathF.Floor(feet.Y - 0.5f), (int)MathF.Floor(feet.Z), out _, out _, out _);
-        _heroWaitsForPossessionGround = !_voxelWorld.TryGetChunk(ground, out _);
+        _heroWaitsForPossessionGround = BodyChunkResidency.MustWait(_voxelWorld, in _heroKinematicBody);
         return _heroWaitsForPossessionGround;
+    }
+
+    /// <summary>
+    /// Simulation worker: the collider step of an AI lizard body (the caller skips it while the body waits for its chunks,
+    /// <see cref="BodyChunkResidency"/>). A body with the wing trait in its genome brakes a fall with its wings
+    /// (<see cref="CreatureWingAi"/>); else the collider step with the AI input. The last landing is published.
+    /// </summary>
+    private void StepAiLizardBody(int agentIndex, ref KinematicBodyState body, in KinematicInput input, float bodyDryMassKg)
+    {
+        bool airborne = !body.IsGrounded;
+        float fallSpeed = -body.Velocity.Y;
+        bool braked = agentIndex >= 0 && agentIndex < _creatureAgents.Length &&
+            CreatureWingAi.TryBrakeFall(_voxelWorld, ref body, ref _creatureAgents[agentIndex], input.MoveDirection, _possession.Settings, _stratigraphy, out _);
+        if (!braked) AabbVoxelCollider.Step(_voxelWorld, ref body, in input, _stratigraphy, bodyDryMassKg: bodyDryMassKg);
+        if (braked) _aiWingBrakeTicks++;
+        if (airborne && body.IsGrounded)
+        {
+            _aiLizardLanding.Publish(new AiLizardLanding(agentIndex, fallSpeed, _aiWingBrakeTicks, _currentSimMicroTick));
+            _aiWingBrakeTicks = 0;
+        }
     }
 
     /// <summary>

@@ -8,6 +8,7 @@ using Chimera.Core.Macro.Evolution;
 using Chimera.Core.Micro.Fantasy;
 using Chimera.Core.Micro.Races;
 using Chimera.Core.Physics;
+using Chimera.Core.Voxels;
 using Chimera.Narrative;
 using Chimera.Presentation.Godot.Camera;
 using SVector3 = System.Numerics.Vector3;
@@ -31,6 +32,7 @@ public partial class MainWorld
     private const int WhiteLizardSlot = 8;
     private const int CyanLizardSlot = 9;
     private const ulong PossessionFoodSearchIntervalTicks = 15; // the food route is searched again 4 times a second (60 Hz ticks)
+    private const int PossessionChunkLoadsPerTick = 8;          // buffer capacity: collision chunks of the controlled body loaded at once in one tick
 
     private enum PossessionRequestKind : byte { Begin, Release, AdaptLarger, AdaptSmaller, Offspring, ClingOn, ClingOff, AdaptWings, WingsOn, WingsOff }
 
@@ -207,7 +209,7 @@ public partial class MainWorld
     private void EndPossessionOnWorker(string reason)
     {
         PossessableBody(_possession.State.AgentIndex).HalfExtents = _possessionAiHalfExtents; // the AI steps its own box again
-        _possession.Release();
+        _possession.Release(_creatureAgents); // the traits of the body go into the agent's genome
         _publishedPossessionView.Publish(default);
         PossessionReply(reason);
     }
@@ -322,6 +324,7 @@ public partial class MainWorld
         _possessionIntent.TryRead(out PossessionIntent intent);
         float energyBefore = 1f - _creatureAgents[slot].Hunger;
         long stepStart = System.Diagnostics.Stopwatch.GetTimestamp();
+        LoadPossessedBodyChunksOnWorker(in body);
         int eaten = _possession.Step(_voxelWorld, ref body, _creatureAgents, in intent, _stratigraphy);
         float stepMs = (float)System.Diagnostics.Stopwatch.GetElapsedTime(stepStart).TotalMilliseconds;
         _possessionStepMaxMs = System.MathF.Max(_possessionStepMaxMs, stepMs);
@@ -349,6 +352,22 @@ public partial class MainWorld
         }
         PublishPossessionView(microTick, in body);
         return true;
+    }
+
+    /// <summary>
+    /// Simulation worker: the controlled body does not wait for the streamer. The streamer loads the air chunks above the
+    /// terrain last, so a flying body would wait in the air (<see cref="BodyChunkResidency"/>). The collision chunks of the
+    /// body that are missing load at once, as the streamer loads a chunk (at most <see cref="PossessionChunkLoadsPerTick"/>).
+    /// </summary>
+    private void LoadPossessedBodyChunksOnWorker(in KinematicBodyState body)
+    {
+        System.Span<ChunkCoord> missing = stackalloc ChunkCoord[PossessionChunkLoadsPerTick];
+        int n = System.Math.Min(missing.Length, BodyChunkResidency.MissingChunks(_voxelWorld, body.Position, body.HalfExtents, missing));
+        for (int i = 0; i < n; i++)
+        {
+            _voxelWorld.GenerateSingleChunk(_stratigraphy, _cavernGen, missing[i], _macroGeometryGen, _fluvialDrainageGraph, -256, -256);
+            FinishStreamedChunkLoad(missing[i]);
+        }
     }
 
     private PossessionView BuildPossessionView(ulong microTick, in KinematicBodyState body)
@@ -484,7 +503,7 @@ public partial class MainWorld
             string cling = view.State.HasWings && !view.Grip.IsHolding ? FlightHudText(in view)
                 : view.Grip.IsHolding ? (view.Grip.Normal.Y < 0f ? "On the ceiling (Space lets go)" : "On a wall (Space lets go)")
                 : !view.ClingEnabled ? "Climb off (/cling on)" : view.CanCling ? "Walk into a wall to climb" : "Too heavy to climb";
-            _landmarkCompassLabel.Text = $"🦎 {view.State.Species} (gen {view.State.Generation}) | Energy {(1f - view.Hunger) * 100f:F0}% | Growth {view.State.GrowthStage01 * 100f:F0}% | Adaptation {view.State.AdaptationPoints:F1} pts | {food} | {cling} | /adapt size{(view.State.HasWings ? "" : "  /adapt wings")}  /offspring  /possess off";
+            _landmarkCompassLabel.Text = $"🦎 {view.State.Species} (gen {view.State.Generation}) | Energy {(1f - view.Hunger) * 100f:F0}% | Growth {view.State.GrowthStage01 * 100f:F0}% | Adaptation {view.State.AdaptationPoints:F1} pts | {food} | {cling}{(view.State.HasWings ? $" | {WingLegsHudText(in view)}" : "")} | /adapt size{(view.State.HasWings ? "" : "  /adapt wings")}  /offspring  /possess off";
         }
     }
 }
