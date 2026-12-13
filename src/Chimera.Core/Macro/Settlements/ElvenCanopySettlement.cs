@@ -1393,12 +1393,15 @@ public sealed class ElvenCanopySettlement
     // World coupling (tick time, zero allocation)
     // ---------------------------------------------------------------------------------------------------------
 
-    /// <summary>True when the chunk that holds the trunk base of the tree is resident in the world.</summary>
+    /// <summary>
+    /// True when the chunk that holds the trunk base of the tree is resident in the world and its terrain is generated
+    /// (a stamp-only chunk, <see cref="VoxelChunk.IsAwaitingTerrain"/>, does not count).
+    /// </summary>
     public bool IsTreeLoaded(VoxelWorld world, int treeIndex)
     {
         GiantRedwoodSite site = _sites[treeIndex];
         ChunkCoord coord = VoxelWorld.WorldToChunk(site.OriginX, site.SurfaceY + 1, site.OriginZ, out _, out _, out _);
-        return world.TryGetChunk(coord, out _);
+        return world.TryGetChunk(coord, out VoxelChunk? chunk) && !chunk.IsAwaitingTerrain;
     }
 
     /// <summary>
@@ -1588,7 +1591,7 @@ public sealed class ElvenCanopySettlement
             if (!op.IsCarve)
             {
                 ChunkCoord coord = VoxelWorld.WorldToChunk(op.X, op.Y, op.Z, out int lx, out int ly, out int lz);
-                if (world.TryGetChunk(coord, out VoxelChunk? chunk) && chunk.GetVoxel(lx, ly, lz).IsAir)
+                if (world.TryGetChunk(coord, out VoxelChunk? chunk) && !chunk.IsAwaitingTerrain && chunk.GetVoxel(lx, ly, lz).IsAir)
                 {
                     job.IsDone = false;
                     job.OpCursor = _verifyOp;
