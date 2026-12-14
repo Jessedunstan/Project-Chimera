@@ -14,7 +14,7 @@ When the user says **"DO ALL"**, Antigravity executes an autonomous sprint relay
 2. **Sprint Formulation & Execution (TEST SEED `3249654f4f44954` Exclusive — Incident #067):**
    - Define a clear, scoped vertical sprint for Milestone $N$ targeting the real **TEST SEED (`3249654f4f44954`)** world (Design Labs are permanently eradicated and banned).
    - Implement the Core contract + unit tests (pure C#, 0 alloc).
-   - Implement the Godot presentation / consumer (`MainWorld.cs` + `/test <id>` waypoint if applicable).
+   - Implement the Godot presentation / consumer (`MainWorld*.cs` per `docs/MAINWORLD_FILE_MAP.md` + `/test <id>` waypoint if applicable).
    - Run tests (`dotnet test Chimera.sln`) and capture visual proof screenshot to `TESTS/proofs/<feature>/`.
 3. **Completion & Convergence Audit:**
    - Audit whether Milestone $N$ is 100% complete and satisfies its Definition of Done.

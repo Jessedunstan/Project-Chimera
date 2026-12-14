@@ -133,6 +133,12 @@ foreach ($mwFile in $mainWorldFiles) {
     for ($i = 0; $i -lt $mwLines.Count; $i++) {
         $line = $mwLines[$i]
         if ($line -match "Keycode\s*==\s*Key\.(G|H|F1|F2)\b" -or $line -match "hotbarKey\.Keycode\s*==\s*Key\.T\b") {
+            # Law VIII: Allow only explicitly state-gated Afterlife gameplay bindings in MainWorld.Afterlife.cs ([H] Healing Touch, [G] Spirit Host).
+            $isLegitAfterlifeGameplay = ($mwFile.Name -eq "MainWorld.Afterlife.cs") -and (
+                ($line -match "Key\.H\b" -and $line -match "fate\.Path\s*!=\s*HeroFatePath\.None") -or
+                ($line -match "Key\.G\b" -and $line -match "fate\.IsSpiritForm")
+            )
+            if ($isLegitAfterlifeGameplay) { continue }
             $violations += [PSCustomObject]@{
                 Category = "Banned Debug Hotkey"
                 Severity = "HIGH (Law VIII Violation)"

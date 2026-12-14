@@ -1,6 +1,6 @@
 ---
 name: chimera-relay-slice
-description: Paired-Relay Vertical Slice & No-Ghost-Feature Enforcer mined from past transcripts. Enforces Shift 1 (Pure C# Core contract + unmanaged struct + xUnit tests) followed immediately by Shift 2 (Godot Presentation consumer via DoubleBufferedSnapshot, shaders, controls, or Hook Request for MainWorld.cs), plus Voxel Primacy (no fake BoxMesh buildings).
+description: Paired-Relay Vertical Slice & No-Ghost-Feature Enforcer mined from past transcripts. Enforces Shift 1 (Pure C# Core contract + unmanaged struct + xUnit tests) followed immediately by Shift 2 (Godot Presentation consumer via DoubleBufferedSnapshot, shaders, controls, or Hook Request for MainWorld*.cs per docs/MAINWORLD_FILE_MAP.md), plus Voxel Primacy (no fake BoxMesh buildings).
 ---
 
 # Project Chimera — Paired-Relay Vertical Slice Skill (`chimera-relay-slice`)
@@ -26,7 +26,7 @@ No feature may ever be left as an invisible backend simulation or a hollow visua
 2. **Shift 2 — Godot Presentation Consumer & Tactile Controls:**
    - Consume the `DoubleBufferedSnapshot<WorldRenderSnapshot>` in `src/Chimera.Presentation.Godot/Scripts/` (in a dedicated presenter node/file whenever possible).
    - Wire shaders (`*.gdshader`), meshes, particles, or HUD/keybind controls so the player can **see and interact with** the mechanic immediately in-game.
-   - **Shared-File Hook Protocol:** If `MainWorld.cs` is owned by another active slice chat, place the new Godot presenter in its own `.cs` file and register a 1-line `Hook Request` in `HANDOFF_STATE.md` (e.g., `AddChild(new FluidImmersionPresenter { SnapshotBuffer = _snapshotBuffer });`).
+   - **Shared-File Hook Protocol:** If `MainWorld*.cs` (see `docs/MAINWORLD_FILE_MAP.md`) is owned by another active slice chat, place the new Godot presenter in its own `.cs` file and register a 1-line `Hook Request` in `HANDOFF_STATE.md` (e.g., `AddChild(new FluidImmersionPresenter { SnapshotBuffer = _snapshotBuffer });`).
 
 3. **Shift 3 — Voxel Primacy & Ground Clearance Check:**
    - Any physical structure (shelters, walls, anvils, workshops) MUST be constructed out of real discrete voxels in `VoxelWorld` with authentic `MaterialId`—never floating `BoxMesh` / `CylinderMesh` primitives.

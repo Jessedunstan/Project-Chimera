@@ -55,7 +55,7 @@ Project Chimera optimizes token efficiency and reasoning depth by matching the c
 | **Pre-planning & Brainstorming** | Breadth, fast ideation, structuring | `flash` (or Parent Flash) | Rapid synthesis without consuming heavy reasoning quotas. |
 | **Deep Architecture & Invariant Math** | Flawless logic, DoD struct layout, formal proofs | `pro` | Zero tolerance for memory leaks, heap allocations in simulation loops, or race conditions. |
 | **Simulation Core Codegen (`df-sim`, `slider-math`, `rainworld`, `rimworld`)** | Strict unmanaged structs, discrete 60Hz ticks, pointer/Span safety | `pro` | Complex algorithmic correctness (e.g., 3D A*, swept AABB, Kleiber's Law, yield tensors). |
-| **Presentation & UI (`MainWorld.cs`, Shaders, HUD)** | Godot node bindings, double buffer snapshot consumption | `flash` or `inherit` | Standard API glue code, high token volume, low algorithmic risk. |
+| **Presentation & UI (`MainWorld*.cs`, Shaders, HUD)** | Godot node bindings, double buffer snapshot consumption | `flash` or `inherit` | Standard API glue code, high token volume, low algorithmic risk. |
 | **Documentation & Reference Lookup (`reference-coordinator`, `rea-extractor`)** | Manifest extraction, markdown synthesis, wiki indexing | `flash` | Fast text processing, highly cost-efficient. |
 | **Independent Peer Review (`qa-peer-auditor`)** | Skeptical scrutiny, edge-case discovery, invariant auditing | `pro` | Auditing requires equal or higher cognitive capacity than the authoring agent. |
 

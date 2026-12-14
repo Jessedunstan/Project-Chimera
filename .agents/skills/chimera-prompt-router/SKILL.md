@@ -35,7 +35,7 @@ Sprint chats write formal hand-backs directly to `HANDOFF_STATE.md` under `## Ac
      - **(c) Prompt Adjustment:** How the task was updated to fit the current baseline.
 2. **Chat-Lane & Dirty-Tree Guard (`AGENTS.md` §16.1 & §18):**
    - Check `git status --porcelain` and `.agents/locks/`.
-   - If the prompt asks a non-owner chat to edit files owned by another active chat (e.g., editing `src/Chimera.Core/` or `MainWorld.cs` from `3 - SKILL UP & WATCHDOG`), **HALT** before editing, remind the user of the canonical chat topology, and output a ready-to-paste prompt for the owning chat.
+   - If the prompt asks a non-owner chat to edit files owned by another active chat (e.g., editing `src/Chimera.Core/` or `MainWorld*.cs` from `3 - SKILL UP & WATCHDOG`), **HALT** before editing, remind the user of the canonical chat topology, and output a ready-to-paste prompt for the owning chat.
 
 ## 4. Mandatory End-of-Reply Protocol (On Every Assistant Response)
 1. **Target Chat Stamp on Every Upgraded Prompt Candidate:**

@@ -16,8 +16,8 @@
 
 ## 2. Ingestion Status & Metrics
 
-- **Total Cataloged Incidents:** 75
-- **Processed by SKILL UP OPTIMIZATION:** 75
+- **Total Cataloged Incidents:** 76
+- **Processed by SKILL UP OPTIMIZATION:** 76
 - **Pending Analysis:** 0
 - **Active Invariants Enacted:** 50 (Dirty-Tree Collision Invariant, Sim-Presentation Dual-Pillar Gate, Turn Counter & Error Clustering Invariant, Retirement-Only Commit & Immediate Handoff Invariant, Temporal Drift & Stale-Prompt Audit Invariant, Anti-Bike-Shedding Playable Game Gate, Standalone Line 1 Prompt Counter & ALWAYS/REMEMBER Mandate, Canonical 3-Chat Studio Topology, Evidence-Before-Claims & Rules Size Budget, Autonomous Preemption & True-Optimum Benchmarking, 105-Line Tier-1 Rules Standard, Chunk Boundary Encapsulation Invariant, Strict YAML Frontmatter Standard, Single-Test-Seed World Testing Mandate, Permanent Design Lab Eradication & Single-Test-Seed Sovereignty Law [Incident #067], "Best Way" Research & Sleekness Invariant, Voxel Slicing Solid Cap Invariant, Natural Hazard Sensing & Anti-Den Mandate, Universal Kinematic Embodiment & Collision Integrity Mandate, Universal Avatar Kinematics & Anti-Fake-Control Mandate [Law VIII], Embodied Agency & Causal Grounding Invariant [Law IX], Voxel Asset Artistry & Pixel-Theory Standard [Law X], The DF TEST Universal Standard [Law XI], Autonomous Multi-Chat Blunder & Correction Harvester Mandate, Dwarf Subterranean Acclimation Invariant, Continuous Frame-Budget Regression Mandate, Dual-Registry Bidirectional Parity Invariant, Ghost Entity Kinematics & Swept Collision Mandate, Continuous Hydrology Pressure & Anti-Rectangular Fluid Invariant, Pre-Suggestion Feature & Existing-Capability Deduplication Mandate, Strict Anti-Redstone Invariant & Holographic Blueprint Placement, Mandatory Single-Test-Seed Whole-World Invariant & Anti-Boxed-Room Ban, Zero-Blind-Handoff & Presentation Eye-Verification Mandate [Law XII], Chat-Lane Immunity & Identity Cross-Check Invariant [§1 & §18], Safe Headless Capture & COM Thread Termination Invariant [Incident #059], Shared Phyllotaxis Canopy Scaffolding & Primitive CylinderMesh Ban [Incident #060], Negative Invariant Regex Lookbehind & Deep Worldgen Proof Timeout Invariant [Incident #061], Proactive Scenario Dossier Scaffolding Invariant [Incident #062], Main-Thread Presentation Mutation & Auto-Prepended Dashboard Path Invariant [Incident #063], Adversarial Panel of Experts Mandate & Anti-Rubber-Stamping Invariant [Incident #064], Anti-Hardcoded Hotbar Branch & Runic Mass-Conservation Invariant [Incident #065], Scoped Staging & Anti-Megacommit Invariant [Incident #066], 8-Seat Subagent Hostile Tribunal & Always-On Bullshit Shield [Incident #068], Anti-Identity-Amnesia & Incident #067 Follow-Up Hardening [Incident #069], Anti-Beetle Conjunctive Zero-Veto & Teleological N>=1000 Testing [Incident #070], Autonomous Continuous Relay Anti-Premature-Halt Law [Incident #071], Core Lane Guard & Batch Pre-Build Validation Invariant [Incident #072], Source-Grounding Law & Hardware-Gate-Before-Advice [Incident #073], Rule-Bloat Purge & 62% AGENTS.md Compression [Incident #074], No Unsolicited Delivery & Root-Cause Gate [Incident #075])
 
@@ -2328,3 +2328,23 @@
 
 #### C. Permanent Prevention System Enacted
 1. **Global & Local Contract Fix (`052b1aa2`):** Permanently disabled unsolicited email delivery, fixed the missing delivery contract in `BOOKS/`, and verified zero rule bloat via `audit_rule_bloat.ps1`.
+
+---
+
+### Incident #076: Separation of Test Design & Test Execution + Roslyn `SpanIndex` Token-Thrift (`403a1c24`)
+- **Date & Timestamp:** 2026-12-13T22:48:41+13:00
+- **Originating Workstream:** `1 - COMMANDER` / Global Invariant VI (`403a1c24`, Steps 35–37)
+- **Status:** `[CODIFIED & ACTIVE]`
+- **Tags:** `#test-separation #roslyn #span-index #token-thrift #incident-076`
+
+#### A. Exact Forensic Narrative (How Did This Happen?)
+1. **Self-Graded Subagent Canaries:**
+   - User intervened (`403a1c24` Steps 35 & 37): mandated that the party designing a test, canary, or acceptance check must NEVER be the party that runs it or is graded by it, and directed adopting `Microsoft.CodeAnalysis` (Roslyn) for symbol/span indexing (`tools/SpanIndex/`, `scripts/read_symbol.ps1`, `docs/COMMANDER_TOKEN_PROTOCOL.md`).
+
+#### B. Key Lessons Learned
+1. **Independent Test Design vs Execution:** Workers/implementers may never author their own pass criteria.
+2. **Compiler-Accurate Symbol Lookup:** Use Roslyn-backed `tools/SpanIndex` + `scripts/read_symbol.ps1` instead of whole-file `read_file` on large `MainWorld*.cs` or `Chimera.Core` files.
+
+#### C. Permanent Prevention System Enacted
+1. **Global & Local Law:** Codified Invariant VI in `GEMINI.md` and `AGENTS.md` §6 (`Token-Thrift` + `Test Separation Law`).
+2. **Tooling:** Deployed `docs/COMMANDER_TOKEN_PROTOCOL.md`, `scripts/read_symbol.ps1`, `scripts/run_capped.ps1`, and `tools/SpanIndex/`.

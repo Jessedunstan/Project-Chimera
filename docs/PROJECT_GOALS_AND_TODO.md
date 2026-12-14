@@ -9,11 +9,12 @@
 
 When automating (`/do-all`, `/goal`, or autonomous sprints) without the owner present, prioritize these **immediate short-term goals** in order:
 
-1. **Honest Telemetry & Behavioral Test Hardening:** Make `FEATURE_GAP_MANIFEST.json` require real `Chimera.Presentation.Godot` wiring + runtime tests for `LIVE` status; convert the 44 static source-scan tests in `Chimera.Tests` into runtime behavioral tests. **DONE 2026-12-10:** the 10,000-tick chaos fuzz test exists (`TenThousandTickChaosFuzzTests`).
-2. **Commander Building Mode (`[V]` Key) Vertical Slice:** Wire `BlueprintCatalog` + `ColonyDesignationRegistry` placement in `[V]` mode, then wire `PawnJobDriver3D` + `ColonistLogisticsEngine` so pledged companions haul materials and build blueprints in `TEST SEED 3249654f4f44954`.
-3. **Voice-to-Sim Foundation (DF Synonym Resolver + LLM NPC Humanizer):** Build the pure-C# Semantic Synonym & Entity Resolver (`SimItemArchetypeRegistry`, `MaterialRegistry`, `DfBodyPartAnatomy`), wire `VoiceCommandParser` into `MainWorld.cs`, and prototype the Ollama NPC humanizer weighted by personality trait sliders.
-4. **Wire Already-Built Core Modules into Gameplay:** **DONE 2026-12-10:** `DfAnatomicalDamageEvaluator` (combat/severed parts) is wired through `AnatomicalCombatResolver` in `MainWorld.Combat.cs`. Connect Rain World `VoxelChromaticCamouflageEngine` / `AntiDenDisasterBehavior` + `CavernFlora` harvest loops into Presentation.
-5. **Pre-Play History & Faith Power Foundations:** Scale `ProceduralHistoricalChronicleGenerator` beyond 250 years toward 2,000+ years and add a continuous Faith Power Reservoir (prayer/sacrifice scaling) to `IdeoligionDogmaAndRituals`.
+1. **Honest Telemetry & Behavioral Test Hardening:** Make `FEATURE_GAP_MANIFEST.json` require real `Chimera.Presentation.Godot` wiring + runtime tests for `LIVE` status; convert the 44 static source-scan tests in `Chimera.Tests` into runtime behavioral tests. **DONE 2026-12-10:** `FeatureGapHonestAudit` + `TenThousandTickChaosFuzzTests`.
+2. **Commander Building Mode (`[V]` Key) Vertical Slice:** **DONE 2026-12-11 (`feat/building-mode-1`, `feat/building-mode-2`, `feat/scaffold`, `feat/companions`):** blueprint placement, 7-builder crew, quarry/scaffold supply, and 7 pledged companions live in `TEST SEED 3249654f4f44954`.
+3. **Voice-to-Sim Foundation (DF Synonym Resolver + LLM NPC Humanizer):** **DONE 2026-12-10 (`feat/voice`):** `VoiceEntityIndex` + `VoiceIntentParser` + `ColonistAnswerComposer` + async Ollama `ColonistDialogueHumanizer` live in `MainWorld.Voice.cs`.
+4. **Wire Already-Built Core Modules into Gameplay:** **DONE 2026-12-10 (`feat/hardening-step7`, `feat/combat2`, `feat/ecology`):** `AnatomicalCombatResolver` + `VoxelChromaticCamouflageEngine` + `AntiDenDisasterBehavior` + `CavernFlora` harvest loops live.
+5. **Pre-Play History & Faith Power Foundations:** **DONE 2026-12-10 (`feat/history`, `feat/faith`):** 2,000+ year `ProceduralHistoricalChronicleGenerator` and continuous `FaithPowerReservoir` live.
+6. **Post-PR#32 Tribunal VETO Remediation (Active Unblocked Target):** Close the 7 open Tribunal VETO items in `docs/COMMANDER_INTEGRATION_BACKLOG.md` §1B (Castle worker rendering, Grapple 3D rope + input + backward-climb fix, `PlaceSkyIslandBlock` inventory consumption, Afterlife amulet `Person` rendering, `_orographicWeatherEngine` thread sync, `StoreMaterials` local geology, physical `/enchant` station).
 
 ---
 

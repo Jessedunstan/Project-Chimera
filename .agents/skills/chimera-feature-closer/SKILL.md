@@ -39,7 +39,7 @@ flowchart TD
 ## 1. The Sovereign User In/Out Gatekeeping Authority
 
 The USER holds absolute authority over what belongs in the game:
-- **`INGEST <ID>` / `IN <ID>`:** Explicitly marks a staged or partial feature as APPROVED for immediate completion and integration into `MainWorld.cs`.
+- **`INGEST <ID>` / `IN <ID>`:** Explicitly marks a staged or partial feature as APPROVED for immediate completion and integration into `MainWorld*.cs` (see `docs/MAINWORLD_FILE_MAP.md`).
 - **`REJECT <ID>` / `OUT <ID>`:** Marks a feature as DEFERRED or REJECTED. It is moved to cold staging, hidden from the active gap list, and will not be ingested.
 - **`FINISH ALL FEATURES`:** Instructs Commander to process all approved/un-rejected features sequentially from top to bottom.
 
@@ -50,11 +50,11 @@ The USER holds absolute authority over what belongs in the game:
 Every feature in `docs/FEATURE_GAP_MANIFEST.json` is categorized into one of three operational states:
 
 1. **Partial / Ghost Gaps (`[G1]..[Gk]`):**
-   - *Status:* Core C# simulation exists and passes unit tests, but is disconnected from `MainWorld.cs`.
+   - *Status:* Core C# simulation exists and passes unit tests, but is disconnected from `MainWorld*.cs`.
    - *Requirement:* Hook into the 60Hz worker loop, wire to `VoxelWorld` block edits or avatar state, and bind to player hotbar/controls or NPC hazard steering.
 2. **Staging Only — Un-promoted (`[S1]..[Sk]`):**
    - *Status:* Coded in `src/Staging/<Module>/` with isolated tests; never merged into Core by Commander.
-   - *Requirement:* Promote unmanaged contracts into `src/Chimera.Core/`, create presentation consumer, and hook into `MainWorld.cs`.
+   - *Requirement:* Promote unmanaged contracts into `src/Chimera.Core/`, create presentation consumer, and hook into `MainWorld*.cs` (see `docs/MAINWORLD_FILE_MAP.md`).
 3. **Live in Mainline:**
    - *Status:* Verified in Core, rendered in Godot, and interactable in authentic world seed `3249654f4f44954`.
 
@@ -66,7 +66,7 @@ When processing Feature $N$:
 
 ### Step 1: Gap Delta Identification
 Audit what links are missing across the three foundational pillars:
-- **Simulation Link:** Is the engine stepped in `MainWorld.cs` at 60Hz? Does `VoxelWorld` pass block modifications to it?
+- **Simulation Link:** Is the engine stepped in `MainWorld*.cs` (e.g. `MainWorld.SimulationWorker.cs`) at 60Hz? Does `VoxelWorld` pass block modifications to it?
 - **Presentation Link:** Is there a Godot node, mesh instance, or shader reading from `DoubleBufferedSnapshot`?
 - **Gameplay Link:** Can the player trigger or observe the effect? (e.g. pickaxe-mining an unstable cliff triggers `GranularAvalanche`; placing seeds on mud silt grows `CavernFlora`; striking with hammer shapes iron on `DwarvenAnvil`).
 

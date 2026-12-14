@@ -1,7 +1,7 @@
 ﻿{
   "activeChat": "1 - COMMANDER (Mainline & Gameplay)",
-  "lastPulse": "2026-12-09T07:04:00Z",
-  "stage": "PHASE_15_3_AND_P1_A_TO_H_COMPLETE_HANDOFF",
+  "lastPulse": "2026-12-14T23:35:00+13:00",
+  "stage": "WATCHDOG_PRECOMMIT_UNBLOCKED_PR32_SYNCED_READY_FOR_COMMANDER",
   "completedMilestones": [
     "CavernAcoustics",
     "FluvialHydrology",
@@ -57,8 +57,8 @@
     "P1_G_TraumaCatharsis_SocialWeb_And_StorytellerTension",
     "P1_H_EvolutionaryLevelTester_AabbVoxelPhysics"
   ],
-  "nextMilestone": "P1_I_VisualParity_And_P1_J_CartographerTiming",
-  "testsPassing": 1233,
+  "nextMilestone": "Watchdog_PreCommitHook_AfterlifeKeys_And_PR32_Tribunal_Remediation",
+  "testsPassing": 2389,
   "liveModules": 44,
   "ghostGaps": 0,
   "stagedRemaining": 0
