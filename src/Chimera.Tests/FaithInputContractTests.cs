@@ -12,7 +12,7 @@ public class FaithInputContractTests
     private static string WorldScript(string file)
     {
         string solutionDir = Path.GetFullPath(Path.Combine(System.AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
-        return File.ReadAllText(Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "World", file));
+        return File.ReadAllText(Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "World", file)).Replace("\r\n", "\n");
     }
 
     /// <summary>The text of one method: from the signature to its closing brace at class level ("\n    }\n").</summary>

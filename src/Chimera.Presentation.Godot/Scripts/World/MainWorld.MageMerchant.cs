@@ -26,9 +26,9 @@ public partial class MainWorld
     private int _enchantsDone; // worker increments; main thread reads it (proof waits)
     private volatile bool _lastEnchantSucceeded;
 
-    // Main thread: the Hero's enchanting action (it holds still while it sets the rune).
+    // Main thread: the Hero's enchanting action (it holds still while it sets the rune, stepped at fixed 60Hz).
     private SimItemArchetypeId _enchantTarget = SimItemArchetypeId.None;
-    private float _enchantSecondsLeft;
+    private int _enchantTicksLeft;
     private int _enchantColumnX, _enchantColumnZ;
 
     /// <summary>The market of a mage: where it stays, or where it walks to.</summary>
@@ -140,7 +140,7 @@ public partial class MainWorld
         }
         var hero = _cameraController?.HeroPosition ?? Vector3.Zero;
         _enchantTarget = target;
-        _enchantSecondsLeft = _runeSettings.EnchantSeconds;
+        _enchantTicksLeft = Math.Max(1, (int)MathF.Ceiling(_runeSettings.EnchantSeconds * 60f));
         _enchantColumnX = (int)MathF.Floor(hero.X);
         _enchantColumnZ = (int)MathF.Floor(hero.Z);
         string start = $"You cut the rune into the {target} with the rune stone. Hold still for {_runeSettings.EnchantSeconds:F0} s.";
@@ -159,8 +159,8 @@ public partial class MainWorld
         return false;
     }
 
-    /// <summary>Main thread, each frame: the enchanting action. A step off the voxel column where it started stops it.</summary>
-    private void UpdateHeroEnchanting(float delta)
+    /// <summary>Main thread, each 60Hz physics tick: the enchanting action. A step off the voxel column where it started stops it.</summary>
+    private void StepHeroEnchantingTick()
     {
         if (_enchantTarget == SimItemArchetypeId.None) return;
         var hero = _cameraController?.HeroPosition ?? Vector3.Zero;
@@ -171,8 +171,8 @@ public partial class MainWorld
             _enchantTarget = SimItemArchetypeId.None;
             return;
         }
-        _enchantSecondsLeft -= delta;
-        if (_enchantSecondsLeft > 0f) return;
+        _enchantTicksLeft--;
+        if (_enchantTicksLeft > 0) return;
         _pendingEnchants.Enqueue(_enchantTarget);
         _enchantTarget = SimItemArchetypeId.None;
     }

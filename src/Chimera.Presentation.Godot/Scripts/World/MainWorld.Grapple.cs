@@ -15,11 +15,17 @@ namespace Chimera.Presentation.Godot.World;
 /// </summary>
 public partial class MainWorld
 {
-    private readonly GrappleSettings _grappleSettings = GrappleSettings.FromBank(new ContinuousParameterBank());
-    private readonly ClimbSettings _climbSettings = ClimbSettings.FromBank(new ContinuousParameterBank());
+    private GrappleSettings _grappleSettings = GrappleSettings.FromBank(new ContinuousParameterBank());
+    private ClimbSettings _climbSettings = ClimbSettings.FromBank(new ContinuousParameterBank());
     private GrappleHookState _heroGrapple;
     private ClimberState _heroClimber = ClimberState.Fresh;
     private ClimbOutcome _lastHeroClimbOutcome;
+
+    private void SetupGrappleAndClimb()
+    {
+        _grappleSettings = GrappleSettings.FromBank(_commandLineSliderBank);
+        _climbSettings = ClimbSettings.FromBank(_commandLineSliderBank);
+    }
 
     private bool TryHandleGrappleCommand(string verb, string[] parts)
     {

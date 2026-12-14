@@ -52,12 +52,13 @@ public partial class MainWorld
         NoteStoreStepCost(start);
         if (changed == 0) return;
         var stores = _merchantStores;
+        System.Numerics.Vector3 hero;
+        lock (_heroInputLock) hero = _heroKinematicBody.Position;
         for (int i = 0; i < stores.Capacity; i++)
         {
             if (!stores.IsUnderConstruction(i)) continue;
             string line = DescribeStore(_marketWorld.Economy, stores, i);
             GD.Print($"[Chimera.Stores] Building: {line}");
-            var hero = _heroKinematicBody.Position;
             var p = stores.Plan(i);
             if (new Vector2(p.DoorX - hero.X, p.DoorZ - hero.Z).Length() <= _marketWorld.Economy.Settings.LandSampleRadius)
             {

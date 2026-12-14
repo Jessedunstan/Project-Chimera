@@ -25,7 +25,6 @@ namespace Chimera.Presentation.Godot.World;
 /// </summary>
 public partial class MainWorld
 {
-    private readonly ContinuousParameterBank _skyIslandParameterBank = new();
     private readonly PublishedValue<SkyIslandPose> _publishedSkyIslandPose = new();
     private readonly PublishedValue<SVector2> _publishedSkyIslandWind = new();
     private readonly ConcurrentQueue<(int X, int Y, int Z)> _pendingSkyIslandBlocks = new();
@@ -48,13 +47,13 @@ public partial class MainWorld
     private MobilePlatformRide _heroIslandRide;
     private bool _heroAtHelm;
 
-    private SkyIslandSettings SkyIslandSettingsNow => SkyIslandSettings.FromBank(_skyIslandParameterBank);
+    private SkyIslandSettings SkyIslandSettingsNow => SkyIslandSettings.FromBank(_commandLineSliderBank);
 
     /// <summary>Main thread: finds a free island near the Hero, builds the replica and asks the worker for the island.</summary>
     private bool SpawnSkyIslandNearHero(out SkyIslandSpawn spawn)
     {
         var settings = SkyIslandSettingsNow;
-        var platformSettings = MobilePlatformSettings.FromBank(_skyIslandParameterBank);
+        var platformSettings = MobilePlatformSettings.FromBank(_commandLineSliderBank);
         SVector3 hero;
         lock (_heroInputLock) hero = _heroKinematicBody.Position;
         var field = new SeededSkyObstacleField(_stratigraphy);
@@ -92,7 +91,7 @@ public partial class MainWorld
         {
             var settings = SkyIslandSettingsNow;
             _skyObstacleField ??= new SeededSkyObstacleField(_stratigraphy);
-            _skyIslandSim = SkyIslandSailer.Create(_config.Seed, in _skyIslandSpawn, in settings, MobilePlatformSettings.FromBank(_skyIslandParameterBank));
+            _skyIslandSim = SkyIslandSailer.Create(_config.Seed, in _skyIslandSpawn, in settings, MobilePlatformSettings.FromBank(_commandLineSliderBank));
             _pendingSkyIslandBlocks.Clear();
             _skyIslandSpawnRequested = false;
             GD.Print($"[SkyIsland] Island spawned on the worker: grid {_skyIslandSim.Body.SizeX}x{_skyIslandSim.Body.SizeY}x{_skyIslandSim.Body.SizeZ}, {_skyIslandSim.Body.SolidVoxelCount} voxels, float height {_skyIslandSim.EquilibriumAltitudeM:F1} m.");

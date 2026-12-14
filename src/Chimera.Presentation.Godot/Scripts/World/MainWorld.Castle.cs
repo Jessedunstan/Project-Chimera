@@ -16,7 +16,6 @@ namespace Chimera.Presentation.Godot.World;
 /// </summary>
 public partial class MainWorld
 {
-    private readonly ContinuousParameterBank _castleParameterBank = new();
     private volatile HumanCastlePlan? _castlePlan;
     private volatile HumanCastleSettlementEngine? _castleEngine; // stepped by the simulation worker only
     private volatile string _castleStatus = "Human castle: the site survey is in progress.";
@@ -27,7 +26,7 @@ public partial class MainWorld
     /// <summary>Main thread, at world start: starts the site survey and the plan on a background task.</summary>
     private void SetupHumanCastle()
     {
-        var settings = HumanCastleSettings.FromBank(_castleParameterBank);
+        var settings = HumanCastleSettings.FromBank(_commandLineSliderBank);
         if (!settings.Enabled)
         {
             _castleStatus = "Human castle: off (slider HumanCastleEnabled = 0). Type /castle on to survey a site.";
@@ -76,8 +75,8 @@ public partial class MainWorld
                 return;
             }
 
-            _castleEngine = new HumanCastleSettlementEngine(plan, settings);
             _castlePlan = plan;
+            _castleEngine = new HumanCastleSettlementEngine(plan, settings);
             float distance = new Vector2(plan.Site.CenterX - fromX, plan.Site.CenterZ - fromZ).Length();
             _castleStatus = $"Human castle: planned on a hill {plan.Site.HeightAboveRing:F1} m above its ring, {distance:F0} m from the shelter (builders work while it is loaded: /castle go).";
             GD.Print($"[Chimera.Castle] Site and plan in {watch.ElapsedMilliseconds} ms (background task): centre ({plan.Site.CenterX}, {plan.Site.SurfaceY}, {plan.Site.CenterZ}), " +
@@ -127,7 +126,7 @@ public partial class MainWorld
 
         if (parts.Length > 1 && parts[1].Equals("on", StringComparison.OrdinalIgnoreCase))
         {
-            _castleParameterBank.SetSliderValue(SliderId.HumanCastleEnabled, 1.0f);
+            _commandLineSliderBank.SetSliderValue(SliderId.HumanCastleEnabled, 1.0f);
             SetupHumanCastle();
             _commandChat?.AddLogMessage($"[color=#ffb74d]🏰 {_castleStatus}[/color]");
             return true;

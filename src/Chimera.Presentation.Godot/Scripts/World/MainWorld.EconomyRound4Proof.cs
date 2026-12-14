@@ -128,9 +128,10 @@ public partial class MainWorld
             }
             case 3:
             {
-                bool viewDone = !HasPlainItemInView(SimItemArchetypeId.MinersSafetyTorch);
-                if ((_enchantsDone == _round4EnchantsBefore || !viewDone) && now - _round4WaitStartMs < Round4ProofStepTimeoutMs + (ulong)(_runeSettings.EnchantSeconds * 1000f)) break;
                 float after = _heroCavernLanternLight?.OmniRange ?? 0f, baseNow = _heroLanternBaseRangeM;
+                bool viewDone = !HasPlainItemInView(SimItemArchetypeId.MinersSafetyTorch);
+                bool lightApplied = baseNow > 0f && MathF.Abs((after / baseNow) - _runeSettings.FarLightFactor) < 0.01f;
+                if ((_enchantsDone == _round4EnchantsBefore || !viewDone || !lightApplied) && now - _round4WaitStartMs < Round4ProofStepTimeoutMs + (ulong)(_runeSettings.EnchantSeconds * 1000f)) break;
                 float ratioBefore = _round4LightBefore / MathF.Max(0.001f, _round4LightBaseBefore), ratioAfter = after / MathF.Max(0.001f, baseNow);
                 bool pass = _enchantsDone > _round4EnchantsBefore && _lastEnchantSucceeded && viewDone && baseNow > 0f
                     && MathF.Abs(ratioBefore - 1f) < 0.01f && MathF.Abs(ratioAfter - _runeSettings.FarLightFactor) < 0.01f;

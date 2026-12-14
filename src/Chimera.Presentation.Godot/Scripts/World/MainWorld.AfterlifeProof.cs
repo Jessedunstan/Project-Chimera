@@ -125,8 +125,9 @@ public partial class MainWorld
                 if (fate.State != HeroFateState.Encounter) { FailAfterlifeProof($"no encounter after {elapsed} ms (state {fate.State})"); return; }
                 if (fate.TicksInState < (int)((EarthForgeLines.Length - 1) * FateLineSeconds * HeroFateSettings.TicksPerSecond) + HeroFateSettings.TicksPerSecond) return;
                 _commandChat.Visible = true;
-                CountAfterlifeProof(_fateEncounterPanel!.Visible && _fateLinesShown == EarthForgeLines.Length && _fateAmuletButton!.Visible && _fateSpiritButton!.Visible,
-                    $"encounter: panel {_fateEncounterPanel.Visible}, {_fateLinesShown} of {EarthForgeLines.Length} lines, buttons '{_fateAmuletButton.Text}' and '{_fateSpiritButton.Text}', mouse {Input.MouseMode}");
+                bool hasFateUi = _fateEncounterPanel != null && _fateAmuletButton != null && _fateSpiritButton != null;
+                CountAfterlifeProof(hasFateUi && _fateEncounterPanel!.Visible && _fateLinesShown == EarthForgeLines.Length && _fateAmuletButton!.Visible && _fateSpiritButton!.Visible,
+                    $"encounter: panel {_fateEncounterPanel?.Visible}, {_fateLinesShown} of {EarthForgeLines.Length} lines, buttons '{_fateAmuletButton?.Text}' and '{_fateSpiritButton?.Text}', mouse {Input.MouseMode}");
                 Next(5, AfterlifeProofSettleFrames);
                 break;
             case 5:

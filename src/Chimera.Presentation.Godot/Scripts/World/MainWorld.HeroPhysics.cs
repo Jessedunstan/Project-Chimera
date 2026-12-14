@@ -253,6 +253,7 @@ public partial class MainWorld
             _heroStaminaCurrent = Math.Min(_heroStaminaMax, _heroStaminaCurrent + 12.0f * (float)delta);
             ApplyEatenHeroFood();
             ApplyTakenTradeOffers();
+            StepHeroEnchantingTick();
 
             if (_orographicWeatherEngine != null)
             {

@@ -176,6 +176,7 @@ public partial class MainWorld
         SetupEvolvedLineages();
         SetupCompanions();
         SetupHeroFate();
+        SetupGrappleAndClimb();
         SetupAutoSave();
         SetupHumanCastle();
         SetupCrab();

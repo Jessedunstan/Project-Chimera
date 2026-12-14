@@ -83,7 +83,7 @@ public class HotbarArchetypeContractTests
     [Fact]
     public void WiringCheck_GetActiveHeldSimItemArchetype_ReturnsTheResolverResult_WithNoFallbackItem()
     {
-        string colonists = File.ReadAllText(ScriptPath("World", "MainWorld.Colonists.cs"));
+        string colonists = File.ReadAllText(ScriptPath("World", "MainWorld.Colonists.cs")).Replace("\r\n", "\n");
         string signature = "private SimItemArchetypeId GetActiveHeldSimItemArchetype()";
         int start = colonists.IndexOf(signature, System.StringComparison.Ordinal);
         Assert.True(start >= 0, $"'{signature}' is not in MainWorld.Colonists.cs.");

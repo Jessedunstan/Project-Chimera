@@ -30,7 +30,6 @@ public class SkyIslandGeneratorParityTests
     internal static ulong AreaChecksum(ulong seed)
     {
         ulong h = 0;
-        int nonEmpty = 0;
         for (int cx = -8; cx <= 8; cx++)
             for (int cy = 5; cy <= 14; cy++)
                 for (int cz = -8; cz <= 8; cz++)

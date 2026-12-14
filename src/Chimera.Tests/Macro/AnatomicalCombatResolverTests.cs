@@ -1011,7 +1011,7 @@ public class AnatomicalCombatResolverTests
             dir = System.IO.Directory.GetParent(dir)?.FullName;
         Assert.NotNull(dir);
         string worldDir = System.IO.Path.Combine(dir, "src", "Chimera.Presentation.Godot", "Scripts", "World");
-        string Read(string file) => System.IO.File.ReadAllText(System.IO.Path.Combine(worldDir, file));
+        string Read(string file) => System.IO.File.ReadAllText(System.IO.Path.Combine(worldDir, file)).Replace("\r\n", "\n");
         string combat = Read("MainWorld.Combat.cs");
 
         // Death by blood loss is decided on the worker tick, right after the bleeding step.
