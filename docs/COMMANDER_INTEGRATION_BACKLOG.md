@@ -43,6 +43,7 @@ Open Tribunal VETO items from Commander's PR #32 audit requiring real Core/Godot
 5. **`_orographicWeatherEngine` Thread Sync:** Move/synchronize `_orographicWeatherEngine` access strictly onto the simulation worker + snapshot boundary (zero cross-thread mutation).
 6. **`StoreMaterials` Local Geology (`MerchantStorePlan` / `MainWorld.MerchantStores.cs`):** Derive merchant store masonry/timber materials from local seed geology rather than fixed defaults.
 7. **Physical `/enchant` Station (`MainWorld.MageMerchant.cs`):** Replace chat-only `/enchant` with an in-world physical runic enchanting station / mage interaction.
+8. **Mac-Native `audit_hardcoding_and_randomness.ps1` Parity (`ContractsAndArchitectureTests.cs`):** Port the 5 checks from `scripts/audit_hardcoding_and_randomness.ps1` (non-deterministic RNGs, rigid timers, primitive mesh mockups, hardcoded air-pocket boxes, Law VIII debug hotkeys with state-gated Afterlife `[H]`/`[G]` carve-out, Anti-Redstone) into `ContractsAndArchitectureTests.cs` so macOS runs enforce them natively without PowerShell.
 
 ---
 

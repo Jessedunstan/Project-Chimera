@@ -3,11 +3,12 @@
 Baseline (10 runs, Nov 26 - Dec 10): ~1.3B cache-read tokens, ~63M fresh input, avg context ~160k, 2,000+ steps/run.
 Cost ~ steps x context, so long chats are quadratic. Targets: runs <= 60 steps / <= 80k context; read_file+run_command output share down from ~90%.
 
-## 1. Dispatcher loop (Issue 1)
-- Commander holds ONLY `docs/handoffs/commander_ledger.md` (goal, current milestone, verdicts, commit hashes, file paths).
+## 1. Dispatcher loop (Issue 1 — Zero-Source-Read Commander + Lazy Swarm)
+- **Zero-Source-Read Commander:** Commander holds ONLY `docs/handoffs/commander_ledger.md` (goal, current milestone, verdicts, commit hashes, file paths). Commander NEVER reads `src/` source files or raw logs directly; it dispatches `flash` / `flash_lite` workers and reads `<= 300`-token verdicts.
+- **Lazy Swarm:** Define swarm roles ONLY when needed or at session bootstrap, and spawn workers ONLY for the active milestone (never spawn idle or speculative workers in parallel).
 - Per milestone: write a self-contained brief -> `invoke_subagent` worker (`Model: "flash"`, write tools) -> worker reads/edits/tests/commits and returns <= 300 tokens: PASS/FAIL, commit hash, touched files, first failing `file:line`.
-- Commander does not read source. It reads verdicts and updates the ledger.
 - Hard stop: at 60 steps or ~80k context, update the ledger and retire the chat (replaces the old 150k threshold).
+- **Composite Gate:** Use `scripts/verify_all.ps1 [-Filter <expr>]` (or `scripts/run_capped.ps1`) so all builds, tests, `SimRunner`, `verify_seed_3249654f4f44954.ps1`, and audits run in one capped call (`scratch/logs/`).
 
 ## 2. Symbol-addressed reads (Issue 2-A)
 - Discover: `scripts/chimera_symbol_map.ps1 -Name X` / `-Outline file.cs`. Read: `scripts/read_symbol.ps1 -Name X [-File f]` (body + signature, file:line).

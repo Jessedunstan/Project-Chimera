@@ -1,0 +1,75 @@
+<#
+.SYNOPSIS
+  Single capped composite verification gate for Project Chimera.
+  Runs tests (targeted or full Chimera.sln), Chimera.SimRunner, verify_seed_3249654f4f44954.ps1,
+  and all Watchdog offline audits, shunting full logs to scratch/logs/ and printing a <=2k char summary.
+.EXAMPLE
+  powershell -ExecutionPolicy Bypass -File scripts/verify_all.ps1
+  powershell -ExecutionPolicy Bypass -File scripts/verify_all.ps1 -Filter "FullyQualifiedName~Afterlife"
+#>
+param(
+    [string]$Filter = "",
+    [int]$Tail = 15,
+    [int]$MaxChars = 2000
+)
+
+$ErrorActionPreference = "Continue"
+$repo = Split-Path -Parent $PSScriptRoot
+Set-Location $repo
+
+$dotnet = "C:\Users\para-\chimera_tools\dotnet\dotnet.exe"
+if (-not (Test-Path $dotnet)) { $dotnet = "dotnet" }
+
+$logDir = Join-Path $repo "scratch\logs"
+New-Item -ItemType Directory -Force $logDir | Out-Null
+$logPath = Join-Path $logDir ("verify_all_" + (Get-Date -Format "yyyyMMdd_HHmmss") + ".log")
+
+$sw = [Diagnostics.Stopwatch]::StartNew()
+$results = [System.Collections.Generic.List[string]]::new()
+$finalExit = 0
+
+function Invoke-GateStep {
+    param([string]$Label, [scriptblock]$Action)
+    Add-Content -Path $logPath -Value "=== [$Label] ==="
+    $out = & $Action *>&1 | Out-String
+    $code = $LASTEXITCODE
+    Add-Content -Path $logPath -Value $out
+    if ($code -ne 0) {
+        $script:finalExit = $code
+        $results.Add("[FAIL] $Label (exit=$code)")
+    } else {
+        $results.Add("[PASS] $Label")
+    }
+}
+
+$testCmd = if ($Filter) {
+    { & $dotnet test Chimera.sln --filter $Filter --verbosity minimal }
+} else {
+    { & $dotnet test Chimera.sln --verbosity minimal }
+}
+
+Invoke-GateStep "dotnet test Chimera.sln" $testCmd
+Invoke-GateStep "Chimera.SimRunner" { & $dotnet run --project tools/Chimera.SimRunner }
+Invoke-GateStep "verify_seed_3249654f4f44954" { powershell -ExecutionPolicy Bypass -File scripts/verify_seed_3249654f4f44954.ps1 }
+Invoke-GateStep "audit_hardcoding_and_randomness" { powershell -ExecutionPolicy Bypass -File scripts/audit_hardcoding_and_randomness.ps1 }
+Invoke-GateStep "audit_tactile_and_transcript_skills" { powershell -ExecutionPolicy Bypass -File scripts/audit_tactile_and_transcript_skills.ps1 }
+Invoke-GateStep "audit_full_job_bs_gate" { powershell -ExecutionPolicy Bypass -File scripts/audit_full_job_bs_gate.ps1 }
+
+$sw.Stop()
+$allLines = @(Get-Content $logPath)
+$errs = @($allLines | Select-String -Pattern "error|fail|exception|FAILED|VIOLATION|VETO" -CaseSensitive:$false | Select-Object -Unique -First 10 | ForEach-Object { $_.Line.Trim() })
+
+$summary = [System.Collections.Generic.List[string]]::new()
+$summary.Add("[VERIFY_ALL] exit=$finalExit secs=$([int]$sw.Elapsed.TotalSeconds) lines=$($allLines.Count) log=$($logPath.Replace($repo + '\', ''))")
+$summary.AddRange($results)
+if ($finalExit -ne 0 -and $errs.Count -gt 0) {
+    $summary.Add("-- first error matches --")
+    foreach ($e in $errs) { $summary.Add([string]$e) }
+}
+$summary.Add("-- tail --")
+foreach ($l in ($allLines | Select-Object -Last $Tail)) { $summary.Add([string]$l) }
+
+$text = $summary -join "`n"
+if ($text.Length -gt $MaxChars) { $text = $text.Substring(0, $MaxChars) + "`n...[cut; full log in file]" }
+Write-Output $text
+exit $finalExit
