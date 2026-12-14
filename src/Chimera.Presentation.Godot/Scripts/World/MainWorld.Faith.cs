@@ -25,7 +25,7 @@ public partial class MainWorld
     private const ulong ColonistEntityId = 201;  // the colonist entity id (the same id as in the social memory pool)
     private const float FaithBannerSeconds = 6.0f; // UI display time
 
-    private readonly FaithPowerSettings _faithSettings = FaithPowerSettings.FromBank(new ContinuousParameterBank());
+    private FaithPowerSettings _faithSettings = FaithPowerSettings.FromBank(new ContinuousParameterBank());
     private readonly FaithPowerReservoir[] _faithReservoirs = CreateFaithReservoirs(); // simulation worker only
     // Simulation worker -> main thread: a copy of the reservoirs after each step, for /faith, the overlay and the proof.
     private readonly FaithPowerReservoir[] _faithReservoirsPublished = CreateFaithReservoirs();
@@ -72,6 +72,7 @@ public partial class MainWorld
     /// </summary>
     private void SetupFaithAltar()
     {
+        _faithSettings = FaithPowerSettings.FromBank(_commandLineSliderBank);
         _heroFaith = new PawnFaithProfile { Meme = FaithMemeKind.EarthForge, Devotion = FaithPowerEngine.BelieverDevotion(in _faithSettings, DeterministicUnitFloat(_config.Seed, HeroFaithSalt)) };
         _colonistFaith = new PawnFaithProfile { Meme = FaithMemeKind.EarthForge, Devotion = FaithPowerEngine.BelieverDevotion(in _faithSettings, DeterministicUnitFloat(_config.Seed, ColonistFaithSalt)) };
 

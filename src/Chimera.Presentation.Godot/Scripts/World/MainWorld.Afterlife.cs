@@ -2,10 +2,13 @@ using Godot;
 using Chimera.Core.Macro.History;
 using Chimera.Core.Macro.Items;
 using Chimera.Core.MathEngine;
+using Chimera.Core.Micro.AI;
 using Chimera.Core.Micro.Anatomy;
 using Chimera.Core.Micro.Fantasy;
+using Chimera.Core.Micro.Kinematics;
 using Chimera.Core.Micro.Society;
 using Chimera.Core.Micro.Thoughts;
+using Chimera.Core.Physics;
 using Chimera.Core.Presentation;
 using Chimera.Narrative;
 using Chimera.Presentation.Godot.Camera;
@@ -64,6 +67,12 @@ public partial class MainWorld
     private string _fateKiller = "unknown";
     private ulong _fateKillerId;
     private float _fateHostWalkPhase;
+    private int _amuletThiefTargetIndex = -1;
+    private SVector3 _amuletThiefPosition;
+    private SVector3 _amuletThiefVelocity;
+    private float _amuletThiefVerticalVelocity;
+    private ulong _amuletThiefNextPathTick;
+    private readonly UnifiedHumanoidLocomotionEngine _amuletThiefLocomotion = new();
 
     // Main thread -> simulation worker
     private int _pendingFateChoice;          // HeroFateChoice (Interlocked)
@@ -86,6 +95,7 @@ public partial class MainWorld
     private int _fateLinesShown;
     private HumanoidVoxelRigNode? _fateCorpseRig;
     private MeshInstance3D? _fateWornAmulet;
+    private MeshInstance3D? _fatePersonAmulet;
     private Node3D? _fateGroundAmulet;
     private Node3D? _fateSpiritGlow;
     private int _fateSeenHost = -1;
@@ -156,7 +166,7 @@ public partial class MainWorld
         HeroFateRules.StepCooldown(ref _fateHealCooldownTicks);
         ServiceFateHealRequest();
         ServiceAmuletRequests();
-        if (microTick % (ulong)HeroFateSettings.TicksPerSecond == 0UL) StepAmuletThiefRule((long)microTick);
+        StepAmuletThiefRule((long)microTick);
         StepAmuletOnPerson();
         PublishFateView();
         PublishCompanionHealthViews();
@@ -374,35 +384,131 @@ public partial class MainWorld
     private bool HeroBodyCanActOnWorker() => !_heroHealth.IsDead && _fate.State == HeroFateState.Alive;
 
     /// <summary>
-    /// Simulation worker, once a second: when the Hero is dead for good or has left the body as a spirit, a companion who
-    /// sees the amulet on the ground may take it (Core thief rule: greed first, then dislike of the Hero). The thief
-    /// wears it from then on. The walk to the amulet is not shown in this slice.
+    /// Simulation worker: when the Hero is dead for good or has left the body as a spirit, a companion who sees the
+    /// amulet on the ground becomes the pending thief (<see cref="_amuletThiefTargetIndex"/>) and walks to it each tick
+    /// until within pickup reach (at most 2.0 m), then picks up and wears the amulet.
     /// </summary>
     private void StepAmuletThiefRule(long tick)
     {
         var roster = _companionRoster;
-        if (roster == null || _voxelWorld == null || _fateAmulet.Holder != AmuletHolder.Ground) return;
-        if (_fate.State != HeroFateState.TrueDeath && !_fate.IsSpiritForm) return;
-        float sight = _voiceParameterBank.GetSliderValue(SliderId.VoiceColonistTalkDistance);
-        System.Span<AmuletWitness> witnesses = stackalloc AmuletWitness[PledgedCompanionRoster.MaxCompanions];
-        int count = 0;
-        var eye = new SVector3(0.0f, PledgedCompanionRoster.EyeHeightMeters, 0.0f);
-        for (int i = 0; i < roster.Count && count < witnesses.Length; i++)
+        if (roster == null || _voxelWorld == null || _fateAmulet.Holder != AmuletHolder.Ground
+            || (_fate.State != HeroFateState.TrueDeath && !_fate.IsSpiritForm))
         {
-            if (_fate.State == HeroFateState.Possessing && i == _fate.HostIndex) continue; // the player's own host does not steal
-            if (roster.GetHealth(i).IsDead) continue;
-            SVector3 p = roster.GetPosition(i);
-            float d = SVector3.Distance(p, _fateAmulet.GroundPosition);
-            if (d > sight || !PledgedCompanionRoster.HasLineOfSight(_voxelWorld, p + eye, _fateAmulet.GroundPosition + eye)) continue;
-            witnesses[count++] = new AmuletWitness(i, d, roster.GetProfile(i).HasTrait(PawnTraitFlags.Greedy), roster.GetOpinion(i));
+            ClearAmuletThiefTarget();
+            return;
         }
-        int thief = FateAmulet.ChooseThief(witnesses[..count]);
-        if (thief < 0) return;
-        _fateAmulet.GiveToPerson(thief);
+
+        if (_amuletThiefTargetIndex < 0)
+        {
+            if ((ulong)tick % (ulong)HeroFateSettings.TicksPerSecond != 0UL) return;
+            float sight = _voiceParameterBank.GetSliderValue(SliderId.VoiceColonistTalkDistance);
+            System.Span<AmuletWitness> witnesses = stackalloc AmuletWitness[PledgedCompanionRoster.MaxCompanions];
+            int count = 0;
+            var eye = new SVector3(0.0f, PledgedCompanionRoster.EyeHeightMeters, 0.0f);
+            for (int i = 0; i < roster.Count && count < witnesses.Length; i++)
+            {
+                if (_fate.State == HeroFateState.Possessing && i == _fate.HostIndex) continue; // the player's own host does not steal
+                if (roster.GetHealth(i).IsDead) continue;
+                SVector3 p = roster.GetPosition(i);
+                float d = SVector3.Distance(p, _fateAmulet.GroundPosition);
+                if (d > sight || !PledgedCompanionRoster.HasLineOfSight(_voxelWorld, p + eye, _fateAmulet.GroundPosition + eye)) continue;
+                witnesses[count++] = new AmuletWitness(i, d, roster.GetProfile(i).HasTrait(PawnTraitFlags.Greedy), roster.GetOpinion(i));
+            }
+            int thief = FateAmulet.ChooseThief(witnesses[..count]);
+            if (thief < 0) return;
+            _amuletThiefTargetIndex = thief;
+            _amuletThiefPosition = roster.GetPosition(thief);
+            _amuletThiefVelocity = SVector3.Zero;
+            _amuletThiefVerticalVelocity = 0.0f;
+            _amuletThiefNextPathTick = 0UL;
+            _amuletThiefLocomotion.CancelPath();
+        }
+
+        int target = _amuletThiefTargetIndex;
+        if (target >= roster.Count
+            || (_fate.State == HeroFateState.Possessing && target == _fate.HostIndex)
+            || roster.GetHealth(target).IsDead)
+        {
+            ClearAmuletThiefTarget();
+            return;
+        }
+
+        float pickupReach = System.MathF.Min(_fateSettings.TouchReachMeters, FateAmulet.DefaultThiefPickupReachMeters);
+        if (_fateAmulet.TryPersonPickUp(target, _amuletThiefPosition, pickupReach))
+        {
+            CompleteAmuletTheft(roster, target);
+            return;
+        }
+
+        ulong microTick = (ulong)tick;
+        if (!_amuletThiefLocomotion.HasActivePath && _pathfinder != null && microTick >= _amuletThiefNextPathTick)
+        {
+            _amuletThiefNextPathTick = microTick + 15UL;
+            _amuletThiefLocomotion.RequestPath(_pathfinder, _voxelWorld, _amuletThiefPosition, _fateAmulet.GroundPosition, microTick, BlueprintBuilderCrew.PathSearchNodeBudget);
+        }
+
+        bool movedByPath = false;
+        if (_amuletThiefLocomotion.HasActivePath)
+        {
+            movedByPath = _amuletThiefLocomotion.StepMicroTick(microTick, _voxelWorld, in roster.GetHealth(target), ref _amuletThiefPosition, ref _amuletThiefVelocity, out _, out _);
+            AgentGravityGrounding.Step(_voxelWorld, ref _amuletThiefPosition, ref _amuletThiefVerticalVelocity);
+        }
+
+        if (!movedByPath && !_amuletThiefLocomotion.HasActivePath)
+        {
+            SVector3 nextPos = FateAmulet.StepHorizontalToward(_amuletThiefPosition, _fateAmulet.GroundPosition, roster.Settings.WalkSpeed / HeroFateSettings.TicksPerSecond);
+            int footX = (int)System.MathF.Floor(nextPos.X);
+            int footY = (int)System.MathF.Floor(_amuletThiefPosition.Y);
+            int footZ = (int)System.MathF.Floor(nextPos.Z);
+            if (_voxelWorld.GetVoxel(footX, footY, footZ).IsSolid)
+            {
+                if (!_voxelWorld.GetVoxel(footX, footY + 1, footZ).IsSolid && !_voxelWorld.GetVoxel(footX, footY + 2, footZ).IsSolid)
+                {
+                    nextPos.Y = footY + 1.0f;
+                }
+                else
+                {
+                    nextPos = _amuletThiefPosition;
+                }
+            }
+            _amuletThiefPosition = nextPos;
+            AgentGravityGrounding.Step(_voxelWorld, ref _amuletThiefPosition, ref _amuletThiefVerticalVelocity);
+        }
+
+        roster.HoldAt(target, _amuletThiefPosition);
+        if (_builderCrewReady && target < _builderCrew!.BuilderCount)
+        {
+            _builderCrew.SetBuilderEnabled(target, false);
+            _builderCrew.PlaceBuilder(target, _amuletThiefPosition);
+        }
+
+        if (_fateAmulet.TryPersonPickUp(target, _amuletThiefPosition, pickupReach))
+        {
+            CompleteAmuletTheft(roster, target);
+        }
+    }
+
+    private void CompleteAmuletTheft(PledgedCompanionRoster roster, int thief)
+    {
         string name = roster.GetName(thief);
         string motive = roster.GetProfile(thief).HasTrait(PawnTraitFlags.Greedy) ? "greed" : $"no love for you (opinion {roster.GetOpinion(thief):F0})";
+        ClearAmuletThiefTarget();
         RecordFateChronicle(HistoricalEventType.ArtifactStolen, $"{name} took the Ember-Heart Amulet");
         FateLog($"✦ {name} saw the amulet and took it, out of {motive}. {name} wears it now. (Hero killed by {_fateKiller}.)", new Color(1.0f, 0.6f, 0.3f));
+    }
+
+    private void ClearAmuletThiefTarget()
+    {
+        int previous = _amuletThiefTargetIndex;
+        _amuletThiefTargetIndex = -1;
+        _amuletThiefVelocity = SVector3.Zero;
+        _amuletThiefVerticalVelocity = 0.0f;
+        _amuletThiefNextPathTick = 0UL;
+        _amuletThiefLocomotion.CancelPath();
+        if (previous >= 0 && _companionRoster != null && _builderCrewReady && previous < _builderCrew!.BuilderCount)
+        {
+            _builderCrew.SetBuilderEnabled(previous, _companionRoster.IsBuilderWorking(previous));
+        }
     }
 
     /// <summary>Simulation worker: the amulet works for whoever wears it. A dead wearer is mended (Core rule).</summary>
@@ -678,6 +784,34 @@ public partial class MainWorld
         {
             _fateGroundAmulet.Visible = onGround;
             if (onGround) _fateGroundAmulet.Position = new Vector3(fate.AmuletPosition.X, GroundHeightBelow(new Vector3(fate.AmuletPosition.X, fate.AmuletPosition.Y + 0.5f, fate.AmuletPosition.Z)) + 0.02f, fate.AmuletPosition.Z);
+        }
+
+        bool onPerson = fate.AmuletHolder == AmuletHolder.Person && fate.AmuletPerson >= 0;
+        HumanoidVoxelRigNode? personRig = null;
+        bool hasPersonRig = onPerson
+            && _voxelPresentation != null
+            && _voxelPresentation.TryGetPawnRig(FirstBuilderEntityId + (ulong)fate.AmuletPerson, out personRig)
+            && personRig != null
+            && IsInstanceValid(personRig);
+        if (hasPersonRig)
+        {
+            if (_fatePersonAmulet == null || !IsInstanceValid(_fatePersonAmulet))
+            {
+                _fatePersonAmulet = new MeshInstance3D { Name = "PersonAmulet", Mesh = MicroVoxelItemCatalog.GetMesh("ember_heart_amulet"), Scale = Vector3.One * AmuletShowScale, Position = new Vector3(0.0f, 1.12f, 0.17f) };
+                _fatePersonAmulet.AddChild(new OmniLight3D { LightColor = new Color(1.0f, 0.45f, 0.15f), LightEnergy = 1.2f, OmniRange = AmuletGlowRange, Position = new Vector3(0.0f, 0.04f, 0.05f) });
+            }
+            if (_fatePersonAmulet.GetParent() != personRig)
+            {
+                _fatePersonAmulet.GetParent()?.RemoveChild(_fatePersonAmulet);
+                personRig!.AddChild(_fatePersonAmulet);
+                _fatePersonAmulet.Position = new Vector3(0.0f, 1.12f, 0.17f);
+                _fatePersonAmulet.Rotation = Vector3.Zero;
+            }
+            _fatePersonAmulet.Visible = true;
+        }
+        else if (_fatePersonAmulet != null && IsInstanceValid(_fatePersonAmulet))
+        {
+            _fatePersonAmulet.Visible = false;
         }
 
         bool floating = fate.State == HeroFateState.Spirit;

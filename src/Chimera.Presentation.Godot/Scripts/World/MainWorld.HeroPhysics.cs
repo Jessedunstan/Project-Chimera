@@ -257,7 +257,10 @@ public partial class MainWorld
 
             if (_orographicWeatherEngine != null)
             {
-                _orographicWeatherEngine.StepSimulation();
+                lock (_orographicWeatherLock)
+                {
+                    _orographicWeatherEngine.StepSimulation();
+                }
             }
 
             t = MarkFrameSection(FrameSection.PhysicsDrainageAndBiology, t);

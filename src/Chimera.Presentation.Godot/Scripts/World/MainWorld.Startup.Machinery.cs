@@ -37,7 +37,7 @@ public partial class MainWorld
         // The simulation worker steps the job driver, the flora engine and the stockpile: one owner thread.
         _colonistJobDriver.FloraEngine = _cavernFloraEngine;
         // The colonist rests at a stroll or need goal (and backs off after a failed path) before the next request.
-        _colonistJobDriver.IdleRestTicks = (ulong)(new Chimera.Core.MathEngine.ContinuousParameterBank().GetSliderValue(Chimera.Core.MathEngine.SliderId.ColonistIdleRestSeconds)
+        _colonistJobDriver.IdleRestTicks = (ulong)(_commandLineSliderBank.GetSliderValue(Chimera.Core.MathEngine.SliderId.ColonistIdleRestSeconds)
                                                    * Chimera.Core.Common.SimulationConstants.MicroTicksPerSecond);
         _colonistJobDriver.Stockpile = _constructionStockpile;
         _colonistVisualThought = ColonistVisualThoughtEngine.CreateDefault(201, new SVector3(shelterX + 2, shelterY + 2.2f, shelterZ + 2));

@@ -3,7 +3,11 @@ using System.Text;
 using Godot;
 using Chimera.Core.Macro.Economy;
 using Chimera.Core.Macro.Items;
+using Chimera.Core.Macro.Materials;
 using Chimera.Core.MathEngine;
+using Chimera.Core.Voxels;
+using CoreVoxel = Chimera.Core.Voxels.Voxel;
+using SVector3 = System.Numerics.Vector3;
 
 namespace Chimera.Presentation.Godot.World;
 
@@ -30,6 +34,11 @@ public partial class MainWorld
     private SimItemArchetypeId _enchantTarget = SimItemArchetypeId.None;
     private int _enchantTicksLeft;
     private int _enchantColumnX, _enchantColumnZ;
+
+    // Real-voxel Rune Enchanting Table placed near the shrine/shelter.
+    private bool _runeTablePlaced;
+    private int _runeTableX, _runeTableZ, _runeTableMinY, _runeTableMaxY;
+    private SVector3 _runeTableCenter;
 
     /// <summary>The market of a mage: where it stays, or where it walks to.</summary>
     private static int MageMarket(in MerchantRecord mage) => mage.Destination >= 0 ? mage.Destination : mage.AtMarket;
@@ -119,15 +128,108 @@ public partial class MainWorld
             : MarketGoods.TryParse(name, out var good) ? MarketGoods.ArchetypeOf(good)
             : SimItemArchetypeRegistry.TryGetDefinition(name, out var def) ? def.ArchetypeId
             : SimItemArchetypeId.None;
+        TryStartEnchant(target);
+    }
+
+    /// <summary>
+    /// Startup (main thread before worker starts): builds a small real-voxel Rune Enchanting Table near the shrine/shelter
+    /// out of marble, obsidian, and glowing lapis lazuli voxels (only air cells receive voxels).
+    /// </summary>
+    private void SetupRuneEnchantTable()
+    {
+        if (_runeTablePlaced || _voxelWorld == null || _stratigraphy == null) return;
+        _runeTableX = Mathf.FloorToInt(_shrinePos.X) + 3;
+        _runeTableZ = Mathf.FloorToInt(_shrinePos.Z);
+        _runeTableMinY = int.MaxValue;
+        _runeTableMaxY = int.MinValue;
+        for (int dx = -1; dx <= 1; dx++)
+        {
+            int x = _runeTableX + dx;
+            int baseY = _stratigraphy.GetSurfaceElevation(x, _runeTableZ) + 1;
+            PlaceRuneTableVoxel(x, baseY, _runeTableZ, MaterialId.RockMarble, bioluminescence: 0);
+            if (dx == 0)
+            {
+                PlaceRuneTableVoxel(x, baseY + 1, _runeTableZ, MaterialId.GemLapisLazuli, bioluminescence: 96);
+            }
+            else
+            {
+                PlaceRuneTableVoxel(x, baseY + 1, _runeTableZ, MaterialId.RockObsidian, bioluminescence: 0);
+            }
+        }
+        _runeTablePlaced = _runeTableMaxY >= _runeTableMinY;
+        if (_runeTablePlaced)
+        {
+            _runeTableCenter = new SVector3(_runeTableX + 0.5f, _runeTableMinY + 0.5f, _runeTableZ + 0.5f);
+            _needsRemesh = true;
+        }
+        GD.Print($"[Chimera.Mage] Rune Enchanting Table: {(_runeTablePlaced ? "built" : "no free cell")} at ({_runeTableX}, {_runeTableMinY}..{_runeTableMaxY}, {_runeTableZ}).");
+    }
+
+    private void PlaceRuneTableVoxel(int x, int y, int z, MaterialId material, byte bioluminescence)
+    {
+        if (!_voxelWorld.GetVoxel(x, y, z).IsAir) return;
+        _voxelWorld.SetVoxel(x, y, z, CoreVoxel.CreateArchitectural(material, bioluminescence: bioluminescence));
+        _runeTableMinY = System.Math.Min(_runeTableMinY, y);
+        _runeTableMaxY = System.Math.Max(_runeTableMaxY, y);
+    }
+
+    private bool IsTargetingRuneTable(int vx, int vy, int vz)
+    {
+        if (!_runeTablePlaced || vz != _runeTableZ || System.Math.Abs(vx - _runeTableX) > 1 || vy < _runeTableMinY || vy > _runeTableMaxY) return false;
+        var material = _voxelWorld.GetVoxel(vx, vy, vz).Material;
+        return material is MaterialId.RockMarble or MaterialId.RockObsidian or MaterialId.GemLapisLazuli;
+    }
+
+    /// <summary>Right click on the Rune Enchanting Table: triggers the same enchanting sequence as <c>/enchant</c>.</summary>
+    private bool TryHandleRuneTableInput(VoxelRaycastHit hit)
+    {
+        if (!IsTargetingRuneTable(hit.VoxelX, hit.VoxelY, hit.VoxelZ)) return false;
+
+        float distance = SVector3.Distance(_heroKinematicBody.Position, _runeTableCenter);
+        if (distance > _faithSettings.AltarReachMeters)
+        {
+            _commandChat?.AddLogMessage($"[color=#b39ddb]🔮 Rune Table:[/color] Move closer to the Rune Enchanting Table ({distance:F1} m away, reach {_faithSettings.AltarReachMeters:F1} m).");
+            return true;
+        }
+
+        SimItemArchetypeId held = GetActiveHeldSimItemArchetype();
+        SimItemArchetypeId target = RuneEnchanting.EffectFor(held) != RuneEnchantment.None
+            ? held
+            : FindCarriedPlainEnchantableInView();
+
+        if (target == SimItemArchetypeId.None)
+        {
+            string why = CountBackpackArchetype(SimItemArchetypeId.Runestone) <= 0
+                ? "Carry an unenchanted item (DiverAirBladder, MinersSafetyTorch, or MalachorVShard) and a Runestone (/market mage)."
+                : "You carry no unenchanted DiverAirBladder, MinersSafetyTorch, or MalachorVShard.";
+            _commandChat?.AddLogMessage($"[color=#ffcc80]🔮 Rune Table:[/color] {why}");
+            GD.Print($"[Chimera.Mage] Rune Table refused: {why}");
+            return true;
+        }
+
+        TryStartEnchant(target);
+        return true;
+    }
+
+    private SimItemArchetypeId FindCarriedPlainEnchantableInView()
+    {
+        if (HasPlainItemInView(SimItemArchetypeId.DiverAirBladder)) return SimItemArchetypeId.DiverAirBladder;
+        if (HasPlainItemInView(SimItemArchetypeId.MinersSafetyTorch)) return SimItemArchetypeId.MinersSafetyTorch;
+        if (HasPlainItemInView(SimItemArchetypeId.MalachorVShard)) return SimItemArchetypeId.MalachorVShard;
+        return SimItemArchetypeId.None;
+    }
+
+    private bool TryStartEnchant(SimItemArchetypeId target)
+    {
         if (RuneEnchanting.EffectFor(target) == RuneEnchantment.None)
         {
             _commandChat?.AddLogMessage("[color=#ffcc80]🔮 Enchant:[/color] Name an item that takes a rune: /enchant bladder (Diver Air Bladder: deep breath), /enchant torch (Miner's Safety Torch: far light), /enchant shard (Malachor V shard: lodestone).");
-            return;
+            return false;
         }
         if (_enchantTarget != SimItemArchetypeId.None)
         {
             _commandChat?.AddLogMessage("[color=#ffcc80]🔮 Enchant:[/color] You already set a rune. Hold still until it is done.");
-            return;
+            return false;
         }
         // The published backpack copy says if the Hero carries both; the worker checks again when it writes the backpack.
         bool stone = CountBackpackArchetype(SimItemArchetypeId.Runestone) > 0, item = HasPlainItemInView(target);
@@ -136,7 +238,7 @@ public partial class MainWorld
             string why = !stone ? "You carry no rune stone. Buy one where a wandering mage sells them (/market mage)." : $"You carry no {target} without a rune.";
             _commandChat?.AddLogMessage($"[color=#ffcc80]🔮 Enchant:[/color] {why}");
             GD.Print($"[Chimera.Mage] Enchant refused: {why}");
-            return;
+            return false;
         }
         var hero = _cameraController?.HeroPosition ?? Vector3.Zero;
         _enchantTarget = target;
@@ -146,6 +248,7 @@ public partial class MainWorld
         string start = $"You cut the rune into the {target} with the rune stone. Hold still for {_runeSettings.EnchantSeconds:F0} s.";
         _commandChat?.AddLogMessage($"[color=#b39ddb]🔮 Enchant:[/color] {start}");
         GD.Print($"[Chimera.Mage] Enchant started: {start}");
+        return true;
     }
 
     private bool HasPlainItemInView(SimItemArchetypeId target)
@@ -204,9 +307,10 @@ public partial class MainWorld
         _ => ""
     };
 
-    /// <summary>Start-up log: the mage sliders and the mages of the present day.</summary>
+    /// <summary>Start-up log: builds the Rune Enchanting Table and logs the mage sliders and mages of the present day.</summary>
     private void LogMagesAtStart(MarketWorld world)
     {
+        SetupRuneEnchantTable();
         var e = world.Economy;
         var s = e.Settings;
         GD.Print($"[Chimera.Mage] Sliders 1124-1131: one mage for {s.MagePeoplePerMage} people, {s.MageStonesPerYear} stones a year, stay {s.MageStaySeconds} s, need {s.RuneStoneNeedPerPerson} stones per person a year, deep breath x{_runeSettings.DeepBreathFactor}, enchant {_runeSettings.EnchantSeconds} s, far light x{_runeSettings.FarLightFactor}, lodestone x{_runeSettings.LodestoneFactor}. Rune stone cost {MarketGoods.UnitCost(MarketGood.RuneStone):F1}, ceiling {e.PriceCeiling(MarketGood.RuneStone):F1}.");

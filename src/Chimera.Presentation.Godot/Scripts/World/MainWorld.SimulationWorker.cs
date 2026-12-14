@@ -753,12 +753,17 @@ public partial class MainWorld
         }
         if (_orographicWeatherEngine != null)
         {
-            int ox = Math.Clamp((int)MathF.Floor(worldPos.X / AtmosphericWeatherEngine.CellWidthM) + (_orographicWeatherEngine.DimX / 2), 0, _orographicWeatherEngine.DimX - 1);
-            int oy = Math.Clamp((int)MathF.Floor(worldPos.Y / AtmosphericWeatherEngine.CellHeightM), 0, _orographicWeatherEngine.DimY - 1);
-            int oz = Math.Clamp((int)MathF.Floor(worldPos.Z / AtmosphericWeatherEngine.CellWidthM) + (_orographicWeatherEngine.DimZ / 2), 0, _orographicWeatherEngine.DimZ - 1);
-            ref readonly var oro = ref _orographicWeatherEngine.GetCell(ox, oy, oz);
-            float oroRain01 = Math.Clamp(oro.PrecipitationRateMmHr / 25.0f, 0.0f, 1.0f);
-            float oroCloud01 = Math.Clamp(oro.CloudDensity * 0.35f, 0.0f, 0.35f);
+            float oroRain01;
+            float oroCloud01;
+            lock (_orographicWeatherLock)
+            {
+                int ox = Math.Clamp((int)MathF.Floor(worldPos.X / AtmosphericWeatherEngine.CellWidthM) + (_orographicWeatherEngine.DimX / 2), 0, _orographicWeatherEngine.DimX - 1);
+                int oy = Math.Clamp((int)MathF.Floor(worldPos.Y / AtmosphericWeatherEngine.CellHeightM), 0, _orographicWeatherEngine.DimY - 1);
+                int oz = Math.Clamp((int)MathF.Floor(worldPos.Z / AtmosphericWeatherEngine.CellWidthM) + (_orographicWeatherEngine.DimZ / 2), 0, _orographicWeatherEngine.DimZ - 1);
+                ref readonly var oro = ref _orographicWeatherEngine.GetCell(ox, oy, oz);
+                oroRain01 = Math.Clamp(oro.PrecipitationRateMmHr / 25.0f, 0.0f, 1.0f);
+                oroCloud01 = Math.Clamp(oro.CloudDensity * 0.35f, 0.0f, 0.35f);
+            }
             m = MathF.Max(m, MathF.Max(oroRain01, oroCloud01));
         }
         if (_hazardCycle != null)

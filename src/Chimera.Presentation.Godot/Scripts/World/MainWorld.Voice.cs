@@ -16,7 +16,7 @@ public partial class MainWorld
 {
     private const int VoiceCandidateCapacity = 6; // buffer capacity: candidates in one "which one?" question
     private VoiceIntentParser? _voiceIntentParser;
-    private readonly ContinuousParameterBank _voiceParameterBank = new(); // sliders 720-726 (defaults)
+    private ContinuousParameterBank _voiceParameterBank => _commandLineSliderBank; // sliders 720-726
     private readonly VoiceEntityRef[] _voiceCandidates = new VoiceEntityRef[VoiceCandidateCapacity];
     private readonly VoiceEntityRef[] _voiceHotbarScratch = new VoiceEntityRef[2]; // buffer capacity: best hotbar name match
 

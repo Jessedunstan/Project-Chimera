@@ -34,6 +34,12 @@ public partial class MainWorld
             return;
         }
 
+        if (TryHandleGrappleInput(@event))
+        {
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+
         if (TryHandleCommanderDragMotionInput(@event))
         {
             return;
@@ -106,6 +112,11 @@ public partial class MainWorld
                                      heldArchetype == SimItemArchetypeId.RunicSpringBucket;
                     if (VoxelRaycast.Cast(_voxelWorld, origin, dir, maxDistance: maxDist, out var hit, hitFluids: hitFluids))
                     {
+                        if (TryHandleRuneTableInput(hit))
+                        {
+                            return;
+                        }
+
                         if (TryHandleStationInteractionInput(hit))
                         {
                             return;

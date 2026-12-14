@@ -2467,4 +2467,333 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         Assert.DoesNotContain("new SphereMesh", detPresenter);
         Assert.DoesNotContain("new CylinderMesh", detPresenter);
     }
+
+    private static string FindSolutionRoot()
+    {
+        string? dir = AppDomain.CurrentDomain.BaseDirectory;
+        while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir, "Chimera.sln")))
+        {
+            dir = System.IO.Directory.GetParent(dir)?.FullName;
+        }
+
+        Assert.NotNull(dir);
+        return dir!;
+    }
+
+    private static IEnumerable<string> EnumerateAuditSourceFiles(string rootDir, string relativeSubDir, bool excludeTestsAndTools)
+    {
+        string baseDir = System.IO.Path.Combine(rootDir, relativeSubDir);
+        if (!System.IO.Directory.Exists(baseDir))
+        {
+            yield break;
+        }
+
+        string[] files = System.IO.Directory.GetFiles(baseDir, "*.cs", System.IO.SearchOption.AllDirectories);
+        Array.Sort(files, StringComparer.Ordinal);
+        char[] separators = { System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar };
+
+        foreach (string file in files)
+        {
+            string relative = System.IO.Path.GetRelativePath(rootDir, file);
+            string[] segments = relative.Split(separators, StringSplitOptions.RemoveEmptyEntries);
+            bool excluded = false;
+            foreach (string segment in segments)
+            {
+                if (segment.Equals("bin", StringComparison.OrdinalIgnoreCase) ||
+                    segment.Equals("obj", StringComparison.OrdinalIgnoreCase) ||
+                    segment.Equals(".godot", StringComparison.OrdinalIgnoreCase) ||
+                    (excludeTestsAndTools && (segment.Equals("Tests", StringComparison.OrdinalIgnoreCase) || segment.Equals("tools", StringComparison.OrdinalIgnoreCase))))
+                {
+                    excluded = true;
+                    break;
+                }
+            }
+
+            if (!excluded)
+            {
+                yield return file;
+            }
+        }
+    }
+
+    [Fact]
+    public void Architecture_AuditParity_NoNonDeterministicRngOrWallClock()
+    {
+        string root = FindSolutionRoot();
+        var violations = new List<string>();
+
+        var newRandomRx = new System.Text.RegularExpressions.Regex(@"new\s+Random\s*\(");
+        var randomSharedRx = new System.Text.RegularExpressions.Regex(@"Random\.Shared");
+        var gdRandRx = new System.Text.RegularExpressions.Regex(@"\bGD\.Rand");
+        var dateTimeNowRx = new System.Text.RegularExpressions.Regex(@"\bDateTime\.(Utc)?Now\b");
+        var randomWordRx = new System.Text.RegularExpressions.Regex(@"\bRandom\b");
+        var nextCallRx = new System.Text.RegularExpressions.Regex(@"Next\(");
+        var deterministicNextRx = new System.Text.RegularExpressions.Regex(@"NextGaussian|NextPrng|NextFloat01");
+
+        string[] subDirs =
+        {
+            System.IO.Path.Combine("src", "Chimera.Core"),
+            System.IO.Path.Combine("src", "Chimera.Presentation.Godot", "Scripts")
+        };
+
+        foreach (string subDir in subDirs)
+        {
+            foreach (string file in EnumerateAuditSourceFiles(root, subDir, excludeTestsAndTools: true))
+            {
+                string[] lines = System.IO.File.ReadAllLines(file);
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    string line = lines[i];
+                    bool isRng = newRandomRx.IsMatch(line)
+                        || randomSharedRx.IsMatch(line)
+                        || gdRandRx.IsMatch(line)
+                        || dateTimeNowRx.IsMatch(line)
+                        || (randomWordRx.IsMatch(line) && nextCallRx.IsMatch(line) && !deterministicNextRx.IsMatch(line));
+
+                    if (isRng)
+                    {
+                        violations.Add($"{System.IO.Path.GetRelativePath(root, file)}:{i + 1}: {line.Trim()}");
+                    }
+                }
+            }
+        }
+
+        Assert.True(violations.Count == 0, "Non-deterministic RNG / wall-clock violations (Law I):\n" + string.Join("\n", violations));
+    }
+
+    [Fact]
+    public void Architecture_AuditParity_NoRigidCooldownTimers()
+    {
+        string root = FindSolutionRoot();
+        var violations = new List<string>();
+
+        var rigidTimerRx = new System.Text.RegularExpressions.Regex(@"_cooldownEndTick\s*=\s*currentTick\s*\+\s*\d+;");
+        var sliderModRx = new System.Text.RegularExpressions.Regex(@"MuscleFatigue|ChamberPressure|Slider");
+
+        string[] subDirs =
+        {
+            System.IO.Path.Combine("src", "Chimera.Core"),
+            System.IO.Path.Combine("src", "Chimera.Presentation.Godot", "Scripts")
+        };
+
+        foreach (string subDir in subDirs)
+        {
+            foreach (string file in EnumerateAuditSourceFiles(root, subDir, excludeTestsAndTools: true))
+            {
+                string[] lines = System.IO.File.ReadAllLines(file);
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    string line = lines[i];
+                    if (rigidTimerRx.IsMatch(line) && !sliderModRx.IsMatch(line))
+                    {
+                        violations.Add($"{System.IO.Path.GetRelativePath(root, file)}:{i + 1}: {line.Trim()}");
+                    }
+                }
+            }
+        }
+
+        Assert.True(violations.Count == 0, "Rigid discrete cooldown timer violations (Law V):\n" + string.Join("\n", violations));
+    }
+
+    [Fact]
+    public void Architecture_AuditParity_NoBannedPrimitiveMeshMockups()
+    {
+        string root = FindSolutionRoot();
+        var violations = new List<string>();
+
+        var excludedFileRx = new System.Text.RegularExpressions.Regex(
+            @"Debug|Gizmo|Wireframe|Preview|Particles|Marquee|Selection|VoxelRig|Limb|Beacon|MiningOverlay|Modal|ApexCavernEcologyPresenter|MechanicalAndMinecartPresenter");
+        var primitiveMeshRx = new System.Text.RegularExpressions.Regex(@"new\s+(BoxMesh|CylinderMesh|SphereMesh|PrismMesh)\s*[\(\{]");
+        var lineExclusionRx = new System.Text.RegularExpressions.Regex(@"Debug|Gizmo|Wireframe|Preview|Particles|Marquee|Selection");
+        var placementContextRx = new System.Text.RegularExpressions.Regex(@"SetupPlacementPreview|PlacementPreview");
+
+        string scriptsSubDir = System.IO.Path.Combine("src", "Chimera.Presentation.Godot", "Scripts");
+        foreach (string file in EnumerateAuditSourceFiles(root, scriptsSubDir, excludeTestsAndTools: false))
+        {
+            string fileName = System.IO.Path.GetFileName(file);
+            if (excludedFileRx.IsMatch(fileName)) continue;
+
+            string[] lines = System.IO.File.ReadAllLines(file);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i];
+                if (primitiveMeshRx.IsMatch(line) && !lineExclusionRx.IsMatch(line))
+                {
+                    int ctxStart = Math.Max(0, i - 25);
+                    string ctxText = string.Join("\n", lines, ctxStart, i - ctxStart + 1);
+                    if (placementContextRx.IsMatch(ctxText)) continue;
+
+                    violations.Add($"{System.IO.Path.GetRelativePath(root, file)}:{i + 1}: {line.Trim()}");
+                }
+            }
+        }
+
+        Assert.True(violations.Count == 0, "Banned primitive mesh mockup violations (Law IV):\n" + string.Join("\n", violations));
+    }
+
+    [Fact]
+    public void Architecture_AuditParity_NoHardcodedAirPocketOrBoundaryBoxes()
+    {
+        string root = FindSolutionRoot();
+        var violations = new List<string>();
+        var boxRx = new System.Text.RegularExpressions.Regex(@"IsInsideActiveAirPocket|Math\.Abs\(x\)\s*==\s*16");
+
+        string[] subDirs =
+        {
+            System.IO.Path.Combine("src", "Chimera.Core"),
+            System.IO.Path.Combine("src", "Chimera.Presentation.Godot", "Scripts")
+        };
+
+        foreach (string subDir in subDirs)
+        {
+            foreach (string file in EnumerateAuditSourceFiles(root, subDir, excludeTestsAndTools: true))
+            {
+                string[] lines = System.IO.File.ReadAllLines(file);
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    if (boxRx.IsMatch(lines[i]))
+                    {
+                        violations.Add($"{System.IO.Path.GetRelativePath(root, file)}:{i + 1}: {lines[i].Trim()}");
+                    }
+                }
+            }
+        }
+
+        Assert.True(violations.Count == 0, "Hardcoded air-pocket / boundary-box violations (Law XI / Law V):\n" + string.Join("\n", violations));
+    }
+
+    [Fact]
+    public void Architecture_AuditParity_LawVIII_NoBannedDebugHotkeysInMainWorld()
+    {
+        string root = FindSolutionRoot();
+        string worldDir = System.IO.Path.Combine(root, "src", "Chimera.Presentation.Godot", "Scripts", "World");
+        string[] mainWorldFiles = System.IO.Directory.GetFiles(worldDir, "MainWorld*.cs", System.IO.SearchOption.TopDirectoryOnly);
+        Array.Sort(mainWorldFiles, StringComparer.Ordinal);
+        Assert.NotEmpty(mainWorldFiles);
+
+        var keycodeRx = new System.Text.RegularExpressions.Regex(@"Keycode\s*==\s*Key\.(G|H|F1|F2)\b");
+        var hotbarKeyTRx = new System.Text.RegularExpressions.Regex(@"hotbarKey\.Keycode\s*==\s*Key\.T\b");
+        var keyHRx = new System.Text.RegularExpressions.Regex(@"Key\.H\b");
+        var keyGRx = new System.Text.RegularExpressions.Regex(@"Key\.G\b");
+        var fatePathRx = new System.Text.RegularExpressions.Regex(@"fate\.Path\s*!=\s*HeroFatePath\.None");
+        var fateSpiritRx = new System.Text.RegularExpressions.Regex(@"fate\.IsSpiritForm");
+
+        var violations = new List<string>();
+        foreach (string file in mainWorldFiles)
+        {
+            string fileName = System.IO.Path.GetFileName(file);
+            string[] lines = System.IO.File.ReadAllLines(file);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i];
+                if (keycodeRx.IsMatch(line) || hotbarKeyTRx.IsMatch(line))
+                {
+                    bool isLegitAfterlifeGameplay = fileName == "MainWorld.Afterlife.cs" && (
+                        (keyHRx.IsMatch(line) && fatePathRx.IsMatch(line)) ||
+                        (keyGRx.IsMatch(line) && fateSpiritRx.IsMatch(line)));
+                    if (isLegitAfterlifeGameplay) continue;
+
+                    violations.Add($"{System.IO.Path.GetRelativePath(root, file)}:{i + 1}: {line.Trim()}");
+                }
+            }
+        }
+
+        Assert.True(violations.Count == 0, "Law VIII banned debug hotkey violations:\n" + string.Join("\n", violations));
+    }
+
+    [Fact]
+    public void Architecture_AuditParity_AntiRedstoneInvariantAcrossCoreAndGodotScripts()
+    {
+        string root = FindSolutionRoot();
+        var violations = new List<string>();
+        var redstoneRx = new System.Text.RegularExpressions.Regex(@"(?<!Anti[-_])\bRedstone\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        string[] subDirs =
+        {
+            System.IO.Path.Combine("src", "Chimera.Core"),
+            System.IO.Path.Combine("src", "Chimera.Presentation.Godot", "Scripts")
+        };
+
+        foreach (string subDir in subDirs)
+        {
+            foreach (string file in EnumerateAuditSourceFiles(root, subDir, excludeTestsAndTools: true))
+            {
+                string[] lines = System.IO.File.ReadAllLines(file);
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    if (redstoneRx.IsMatch(lines[i]))
+                    {
+                        violations.Add($"{System.IO.Path.GetRelativePath(root, file)}:{i + 1}: {lines[i].Trim()}");
+                    }
+                }
+            }
+        }
+
+        Assert.True(violations.Count == 0, "Anti-Redstone invariant violations:\n" + string.Join("\n", violations));
+    }
+
+    [Fact]
+    public void Architecture_MainWorld_NoRogueContinuousParameterBankInstantiation()
+    {
+        string root = FindSolutionRoot();
+        string worldDir = System.IO.Path.Combine(root, "src", "Chimera.Presentation.Godot", "Scripts", "World");
+        string[] mainWorldFiles = System.IO.Directory.GetFiles(worldDir, "MainWorld*.cs", System.IO.SearchOption.TopDirectoryOnly);
+        Array.Sort(mainWorldFiles, StringComparer.Ordinal);
+        Assert.NotEmpty(mainWorldFiles);
+
+        string startupText = System.IO.File.ReadAllText(System.IO.Path.Combine(worldDir, "MainWorld.Startup.cs"));
+        var readyBodyMatch = System.Text.RegularExpressions.Regex.Match(
+            startupText,
+            @"public\s+override\s+void\s+_Ready\s*\(\s*\)\s*\{(?<body>.*?)\n\s*\}",
+            System.Text.RegularExpressions.RegexOptions.Singleline);
+        Assert.True(readyBodyMatch.Success, "Could not locate MainWorld._Ready() in MainWorld.Startup.cs");
+        string readyBody = readyBodyMatch.Groups["body"].Value;
+
+        var explicitNewBankRx = new System.Text.RegularExpressions.Regex(@"new\s+(?:[\w.]+\.)?ContinuousParameterBank\s*\(");
+        var targetTypedNewBankRx = new System.Text.RegularExpressions.Regex(@"\bContinuousParameterBank\s+\w+\s*=\s*new\s*\(");
+        var mutableFieldDeclRx = new System.Text.RegularExpressions.Regex(@"^\s*private\s+(?!readonly\b)[\w.<>?\[\]]+\s+(?<field>_\w+)\s*=");
+
+        var violations = new List<string>();
+        foreach (string file in mainWorldFiles)
+        {
+            string fileName = System.IO.Path.GetFileName(file);
+            if (fileName == "MainWorld.SliderArgs.cs") continue;
+
+            string fullText = System.IO.File.ReadAllText(file);
+            string[] lines = System.IO.File.ReadAllLines(file);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i];
+                if (!explicitNewBankRx.IsMatch(line) && !targetTypedNewBankRx.IsMatch(line)) continue;
+
+                // Allow mutable field defaults ONLY if overwritten from _commandLineSliderBank inside a method called by _Ready().
+                var fieldMatch = mutableFieldDeclRx.Match(line);
+                if (fieldMatch.Success)
+                {
+                    string fieldName = fieldMatch.Groups["field"].Value;
+                    var overwriteMatch = System.Text.RegularExpressions.Regex.Match(
+                        fullText,
+                        @"private\s+void\s+(?<method>\w+)\s*\(\s*\)\s*\{[^}]*\b" +
+                        System.Text.RegularExpressions.Regex.Escape(fieldName) +
+                        @"\s*=\s*[^;]*\b_commandLineSliderBank\b",
+                        System.Text.RegularExpressions.RegexOptions.Singleline);
+                    if (overwriteMatch.Success)
+                    {
+                        string methodName = overwriteMatch.Groups["method"].Value;
+                        if (System.Text.RegularExpressions.Regex.IsMatch(readyBody, @"\b" + System.Text.RegularExpressions.Regex.Escape(methodName) + @"\s*\("))
+                        {
+                            continue;
+                        }
+                    }
+                }
+
+                violations.Add($"{System.IO.Path.GetRelativePath(root, file)}:{i + 1}: {line.Trim()}");
+            }
+        }
+
+        Assert.True(
+            violations.Count == 0,
+            "Rogue ContinuousParameterBank instantiation in MainWorld*.cs (use _commandLineSliderBank from MainWorld.SliderArgs.cs):\n" +
+            string.Join("\n", violations));
+    }
 }

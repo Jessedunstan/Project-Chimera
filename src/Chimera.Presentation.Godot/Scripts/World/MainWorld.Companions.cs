@@ -26,7 +26,6 @@ public partial class MainWorld
     private const int AllCompanions = -1;                 // event queue index: each companion sees it
     private const int CompanionsNearAltarOrHero = -2;     // event queue index: within the altar reach of the altar or the Hero
 
-    private readonly ContinuousParameterBank _companionParameterBank = new(); // sliders 890-909 (defaults)
     private PledgedCompanionRoster? _companionRoster;                        // simulation worker steps it; names are read-only
     private readonly CompanionSettlementPlaces _companionPlaces = new();     // simulation worker
     private bool _companionColonistWasAlive = true;                          // simulation worker: death watch of colonist slot 4
@@ -52,7 +51,7 @@ public partial class MainWorld
     {
         string colonist = ColonistName;
         var names = VoiceParser.Index.PersonNames.Where(n => !string.Equals(n, colonist, StringComparison.OrdinalIgnoreCase)).ToArray();
-        var settings = PledgedCompanionSettings.FromBank(_companionParameterBank);
+        var settings = PledgedCompanionSettings.FromBank(_commandLineSliderBank);
         _companionRoster = new PledgedCompanionRoster(_config.Seed, names, in settings);
         GD.Print($"[MainWorld] Companions: {_companionRoster.Count} ({settings.PledgedAtStart} pledged at start): {string.Join(", ", Enumerable.Range(0, _companionRoster.Count).Select(_companionRoster.GetName))}");
     }

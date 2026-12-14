@@ -444,10 +444,55 @@ public struct FateAmulet
         return true;
     }
 
+    public const float DefaultThiefPickupReachMeters = 2.0f;
+
     public void GiveToPerson(int index)
     {
         Holder = AmuletHolder.Person;
         PersonIndex = index;
+    }
+
+    /// <summary>A person picks the amulet up from the ground: only by contact (within <paramref name="reachMeters"/>). Returns true on success.</summary>
+    public bool TryPersonPickUp(int personIndex, Vector3 personPosition, float reachMeters)
+    {
+        if (personIndex < 0 || Holder != AmuletHolder.Ground || Vector3.Distance(personPosition, GroundPosition) > reachMeters) return false;
+        GiveToPerson(personIndex);
+        return true;
+    }
+
+    /// <summary>Steps a horizontal position toward <paramref name="target"/> by at most <paramref name="maxStepMeters"/>, keeping Y unchanged.</summary>
+    public static Vector3 StepHorizontalToward(Vector3 current, Vector3 target, float maxStepMeters)
+    {
+        if (maxStepMeters <= 0.0f) return current;
+        float dx = target.X - current.X;
+        float dz = target.Z - current.Z;
+        float distSq = (dx * dx) + (dz * dz);
+        if (distSq <= 1e-10f) return current;
+        float dist = MathF.Sqrt(distSq);
+        float scale = MathF.Min(maxStepMeters, dist) / dist;
+        return new Vector3(current.X + (dx * scale), current.Y, current.Z + (dz * scale));
+    }
+
+    /// <summary>
+    /// Advances a pending thief one step toward <see cref="GroundPosition"/> (by at most <paramref name="maxStepMeters"/>)
+    /// and picks up the amulet once within <paramref name="pickupReachMeters"/>. Returns true on the tick the amulet is
+    /// picked up; false while still approaching or when preconditions are not met.
+    /// </summary>
+    public bool StepThiefApproach(int thiefIndex, ref Vector3 thiefPosition, float maxStepMeters, float pickupReachMeters)
+    {
+        if (thiefIndex < 0 || Holder != AmuletHolder.Ground) return false;
+        if (TryPersonPickUp(thiefIndex, thiefPosition, pickupReachMeters)) return true;
+        if (maxStepMeters > 0.0f)
+        {
+            Vector3 delta = GroundPosition - thiefPosition;
+            float distance = delta.Length();
+            if (distance > 1e-5f)
+            {
+                float step = MathF.Min(maxStepMeters, distance);
+                thiefPosition += delta * (step / distance);
+            }
+        }
+        return TryPersonPickUp(thiefIndex, thiefPosition, pickupReachMeters);
     }
 
     /// <summary>

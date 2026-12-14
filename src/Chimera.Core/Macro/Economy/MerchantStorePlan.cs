@@ -1,6 +1,8 @@
 using System;
 using System.Runtime.CompilerServices;
 using Chimera.Core.Macro.Architecture;
+using Chimera.Core.Macro.Biomes;
+using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.MathEngine;
 using Chimera.Core.Voxels;
@@ -97,6 +99,7 @@ public sealed class MerchantStorePlan
     public int Count => _count;
     public bool IsBuilt { get; private set; }
     public MerchantStoreTraits Traits { get; private set; }
+    public StoreMaterials Materials { get; private set; }
     public int Floors { get; private set; }
     public int StoreyHeight { get; private set; }
     public int PlotX { get; private set; }
@@ -128,6 +131,14 @@ public sealed class MerchantStorePlan
     /// Returns false (no plan) when the ground under the store drops more than the plot side (a cliff inside the plot).
     /// </summary>
     public bool Build(ulong seed, int plotX, int plotZ, int marketX, int marketZ, in MerchantStoreTraits traits, Func<int, int, int> elevation)
+        => Build(seed, plotX, plotZ, marketX, marketZ, in traits, elevation, elevation?.Target as GeologicalStratigraphyGenerator);
+
+    /// <summary>
+    /// Builds the plan of the store on the plot with its corner at (<paramref name="plotX"/>, <paramref name="plotZ"/>),
+    /// deriving building materials from the site's <paramref name="stratigraphy"/> and biome flora.
+    /// Returns false (no plan) when the ground under the store drops more than the plot side (a cliff inside the plot).
+    /// </summary>
+    public bool Build(ulong seed, int plotX, int plotZ, int marketX, int marketZ, in MerchantStoreTraits traits, Func<int, int, int> elevation, GeologicalStratigraphyGenerator? stratigraphy)
     {
         ArgumentNullException.ThrowIfNull(elevation);
         IsBuilt = false;
@@ -178,7 +189,8 @@ public sealed class MerchantStorePlan
         if (topY - _baseY + 1 > _gridHeight) return false;
         Array.Fill(_grid, Unset, 0, s * s * (topY - _baseY + 1));
 
-        var m = StoreMaterials.For(traits);
+        var m = StoreMaterials.For(traits, seed, plotX + (s / 2), plotZ + (s / 2), floorY, stratigraphy);
+        Materials = m;
 
         // Foundation and ground floor: each column filled from its ground up to the floor.
         for (int v = w; v <= s - 1 - w; v++)
@@ -376,12 +388,49 @@ public sealed class MerchantStorePlan
     }
 }
 
-/// <summary>The materials of a store from its merchant: timber for a poor merchant; stone of its trade and a copper roof for a rich one.</summary>
+/// <summary>The materials of a store from its merchant, site geology, and biome flora: timber for a poor merchant; local stone/trade stone and a copper roof for a rich one.</summary>
 public readonly record struct StoreMaterials(MaterialId Foundation, MaterialId Floor, MaterialId Wall, MaterialId Post, MaterialId Roof, MaterialId Counter)
 {
     public static StoreMaterials For(in MerchantStoreTraits traits) => traits.Rich
         ? new StoreMaterials(MaterialId.RockGranite, MaterialId.WoodOak, RichWallOf(traits.Trade), MaterialId.RockBasalt, MaterialId.MetalCopper, MaterialId.MetalBrass)
         : new StoreMaterials(MaterialId.RockLimestone, MaterialId.WoodOak, MaterialId.WoodPine, MaterialId.WoodOak, MaterialId.WoodRedwood, MaterialId.WoodOak);
+
+    /// <summary>
+    /// Derives deterministic store materials from the site's geological stratigraphy and biome flora
+    /// with zero heap allocations.
+    /// </summary>
+    public static StoreMaterials For(
+        in MerchantStoreTraits traits,
+        ulong seed,
+        int worldX,
+        int worldZ,
+        int surfaceY,
+        GeologicalStratigraphyGenerator? stratigraphy = null)
+    {
+        BiomeId biome = ContinuousBiomeBlender.GetBiomeAt(seed, worldX, worldZ);
+        ref readonly var biomeDef = ref BiomeRegistry.Get(biome);
+
+        MaterialId primaryWood = ResolveLocalWood(seed, worldX, worldZ, biomeDef.TreeWoodMaterial);
+        ulong siteHash = MixCoords(seed, worldX, worldZ);
+        PickTimberContrast(primaryWood, siteHash, out MaterialId wallWood, out MaterialId roofWood);
+
+        ResolveLocalStones(seed, worldX, worldZ, surfaceY, in biomeDef, stratigraphy, out MaterialId surfaceStone, out MaterialId quarryStone);
+
+        if (!traits.Rich)
+        {
+            return new StoreMaterials(surfaceStone, primaryWood, wallWood, primaryWood, roofWood, quarryStone);
+        }
+
+        MaterialId richWall = RichWallForSite(traits.Trade, surfaceStone, quarryStone, primaryWood);
+        MaterialId richFoundation = quarryStone != richWall ? quarryStone : surfaceStone;
+        if (richFoundation == richWall) richFoundation = MaterialId.RockGranite;
+
+        MaterialId richPost = surfaceStone != richFoundation && surfaceStone != richWall
+            ? surfaceStone
+            : PickContrastingPostStone(richFoundation, richWall);
+
+        return new StoreMaterials(richFoundation, primaryWood, richWall, richPost, MaterialId.MetalCopper, MaterialId.MetalBrass);
+    }
 
     /// <summary>The wall of a rich merchant: a stone that its trade brings.</summary>
     public static MaterialId RichWallOf(MarketGood trade) => trade switch
@@ -392,6 +441,172 @@ public readonly record struct StoreMaterials(MaterialId Foundation, MaterialId F
         MarketGood.Grain => MaterialId.RockSandstone,
         _ => MaterialId.RockLimestone,
     };
+
+    private static MaterialId RichWallForSite(MarketGood trade, MaterialId surfaceStone, MaterialId quarryStone, MaterialId primaryWood) => trade switch
+    {
+        MarketGood.Timber => primaryWood == MaterialId.WoodOak ? MaterialId.WoodRedwood : primaryWood,
+        MarketGood.Stone or MarketGood.Gems => MaterialId.RockMarble,
+        MarketGood.Metal => quarryStone,
+        MarketGood.Grain or MarketGood.Fish => surfaceStone,
+        _ => surfaceStone,
+    };
+
+    private static MaterialId ResolveLocalWood(ulong seed, int worldX, int worldZ, MaterialId biomeWood)
+    {
+        if (MaterialRegistry.IsWood(biomeWood)) return biomeWood;
+
+        var climate = ContinuousBiomeBlender.SampleClimate(seed, worldX, worldZ);
+        if (climate.Temperature < -0.25f) return MaterialId.WoodPine;
+        if (climate.Weirdness >= 0.55f) return MaterialId.WoodTowerCap;
+        return MaterialId.WoodOak;
+    }
+
+    private static void PickTimberContrast(MaterialId primaryWood, ulong siteHash, out MaterialId wallWood, out MaterialId roofWood)
+    {
+        bool flip = (siteHash & 1UL) == 0UL;
+        switch (primaryWood)
+        {
+            case MaterialId.WoodPine:
+                wallWood = flip ? MaterialId.WoodOak : MaterialId.WoodRedwood;
+                roofWood = flip ? MaterialId.WoodRedwood : MaterialId.WoodOak;
+                return;
+            case MaterialId.WoodRedwood:
+                wallWood = flip ? MaterialId.WoodPine : MaterialId.WoodOak;
+                roofWood = flip ? MaterialId.WoodOak : MaterialId.WoodPine;
+                return;
+            case MaterialId.WoodTowerCap:
+                wallWood = flip ? MaterialId.WoodPine : MaterialId.WoodRedwood;
+                roofWood = flip ? MaterialId.WoodRedwood : MaterialId.WoodPine;
+                return;
+            default:
+                wallWood = flip ? MaterialId.WoodPine : MaterialId.WoodRedwood;
+                roofWood = flip ? MaterialId.WoodRedwood : MaterialId.WoodPine;
+                return;
+        }
+    }
+
+    private static void ResolveLocalStones(
+        ulong seed,
+        int worldX,
+        int worldZ,
+        int surfaceY,
+        in BiomeDefinition biomeDef,
+        GeologicalStratigraphyGenerator? stratigraphy,
+        out MaterialId surfaceStone,
+        out MaterialId quarryStone)
+    {
+        int siteSurfaceY = stratigraphy != null ? stratigraphy.GetSurfaceElevation(worldX, worldZ) : surfaceY;
+        int shallowY = Math.Max(6, siteSurfaceY - 6);
+        int metaY = Math.Max(6, siteSurfaceY - 38);
+        int intrusiveY = Math.Max(6, siteSurfaceY - 70);
+
+        bool isVolcanic = DeterministicNoise3D.Noise2D(seed + 404UL, worldX * 0.005f, worldZ * 0.005f) > 0.45f;
+
+        MaterialId shallowSample = MaterialId.None;
+        MaterialId metaSample = MaterialId.None;
+        MaterialId intrusiveSample = MaterialId.None;
+
+        if (stratigraphy != null)
+        {
+            shallowSample = stratigraphy.SampleVoxel(worldX, shallowY, worldZ).PrimaryMaterial;
+            metaSample = stratigraphy.SampleVoxel(worldX, metaY, worldZ).PrimaryMaterial;
+            intrusiveSample = stratigraphy.SampleVoxel(worldX, intrusiveY, worldZ).PrimaryMaterial;
+        }
+
+        if (!IsBuildingStone(shallowSample))
+        {
+            shallowSample = isVolcanic
+                ? PickExtrusiveRock(seed, worldX, shallowY, worldZ)
+                : PickSedimentaryRock(seed, worldX, shallowY, worldZ);
+        }
+        if (!IsBuildingStone(metaSample))
+        {
+            metaSample = PickMetamorphicBuildingRock(seed, worldX, metaY, worldZ);
+        }
+        if (!IsBuildingStone(intrusiveSample))
+        {
+            intrusiveSample = PickIntrusiveRock(seed, worldX, intrusiveY, worldZ);
+        }
+
+        MaterialId biomeRock = biomeDef.DominantRockMaterial;
+        bool useBiomeRock = IsBuildingStone(biomeRock) && !isVolcanic && (
+            biomeRock is MaterialId.RockGranite or MaterialId.RockSlate or MaterialId.RockGneiss or MaterialId.RockQuartzite or MaterialId.RockBasalt or MaterialId.RockMudstone
+            || ContinuousBiomeBlender.SampleRockyOutcropIntensity(seed, worldX, worldZ) > 0.25f);
+
+        surfaceStone = useBiomeRock ? biomeRock : shallowSample;
+
+        quarryStone = intrusiveSample != surfaceStone ? intrusiveSample
+            : metaSample != surfaceStone ? metaSample
+            : shallowSample != surfaceStone ? shallowSample
+            : PickContrastingQuarryStone(surfaceStone);
+    }
+
+    private static MaterialId PickSedimentaryRock(ulong seed, int x, int y, int z)
+    {
+        float noise = DeterministicNoise3D.Noise3D(seed + 606UL, x * 0.018f, y * 0.055f, z * 0.018f);
+        if (noise > 0.35f) return MaterialId.RockLimestone;
+        if (noise > 0.02f) return MaterialId.RockSandstone;
+        if (noise > -0.32f) return MaterialId.RockShale;
+        if (noise > -0.68f) return MaterialId.RockDolomite;
+        return MaterialId.RockChalk;
+    }
+
+    private static MaterialId PickMetamorphicBuildingRock(ulong seed, int x, int y, int z)
+    {
+        float noise = DeterministicNoise3D.Noise3D(seed + 707UL, x * 0.02f, y * 0.05f, z * 0.02f);
+        if (noise > 0.1f) return MaterialId.RockQuartzite;
+        if (noise > -0.2f) return MaterialId.RockSlate;
+        if (noise > -0.5f) return MaterialId.RockGneiss;
+        return MaterialId.RockSchist;
+    }
+
+    private static MaterialId PickExtrusiveRock(ulong seed, int x, int y, int z)
+    {
+        float noise = DeterministicNoise3D.Noise3D(seed + 808UL, x * 0.03f, y * 0.05f, z * 0.03f);
+        if (noise > 0.3f) return MaterialId.RockObsidian;
+        if (noise > 0.0f) return MaterialId.RockBasalt;
+        if (noise > -0.3f) return MaterialId.RockAndesite;
+        return MaterialId.RockDacite;
+    }
+
+    private static MaterialId PickIntrusiveRock(ulong seed, int x, int y, int z)
+    {
+        float noise = DeterministicNoise3D.Noise3D(seed + 909UL, x * 0.02f, y * 0.05f, z * 0.02f);
+        if (noise > 0.2f) return MaterialId.RockGranite;
+        if (noise > -0.2f) return MaterialId.RockDiorite;
+        return MaterialId.RockGabbro;
+    }
+
+    private static MaterialId PickContrastingQuarryStone(MaterialId surfaceStone) => surfaceStone switch
+    {
+        MaterialId.RockGranite => MaterialId.RockBasalt,
+        MaterialId.RockBasalt => MaterialId.RockGranite,
+        MaterialId.RockSlate => MaterialId.RockGranite,
+        _ => MaterialId.RockGranite,
+    };
+
+    private static MaterialId PickContrastingPostStone(MaterialId foundation, MaterialId wall)
+    {
+        if (foundation != MaterialId.RockBasalt && wall != MaterialId.RockBasalt) return MaterialId.RockBasalt;
+        if (foundation != MaterialId.RockSlate && wall != MaterialId.RockSlate) return MaterialId.RockSlate;
+        if (foundation != MaterialId.RockGranite && wall != MaterialId.RockGranite) return MaterialId.RockGranite;
+        return MaterialId.RockDiorite;
+    }
+
+    private static bool IsBuildingStone(MaterialId m) => m is
+        MaterialId.RockLimestone or MaterialId.RockSandstone or MaterialId.RockShale or MaterialId.RockChalk or MaterialId.RockDolomite or MaterialId.RockChert or MaterialId.RockMudstone or
+        MaterialId.RockQuartzite or MaterialId.RockSlate or MaterialId.RockPhyllite or MaterialId.RockSchist or MaterialId.RockGneiss or
+        MaterialId.RockBasalt or MaterialId.RockObsidian or MaterialId.RockAndesite or MaterialId.RockDacite or MaterialId.RockRhyolite or
+        MaterialId.RockGranite or MaterialId.RockDiorite or MaterialId.RockGabbro;
+
+    private static ulong MixCoords(ulong seed, int x, int z)
+    {
+        ulong h = seed ^ ((ulong)(uint)x << 32) ^ (uint)z;
+        h += 0x9E3779B97F4A7C15UL;
+        h = (h ^ (h >> 30)) * 0xBF58476D1CE4E5B9UL;
+        h = (h ^ (h >> 27)) * 0x94D049BB133111EBUL;
+        return h ^ (h >> 31);
+    }
 
     /// <summary>The voxel that shows a good on the sign and the shelf.</summary>
     public static MaterialId GoodsOf(MarketGood good) => good switch

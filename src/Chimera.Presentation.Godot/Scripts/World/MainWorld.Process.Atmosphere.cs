@@ -129,7 +129,11 @@ public partial class MainWorld
         // Continuous Volumetric Atmospheric Cloud Raymarcher Update (Sprint 10.2)
         if (_cloudRenderer != null && _cameraController != null && _orographicWeatherEngine != null)
         {
-            ref var weatherCell = ref _orographicWeatherEngine.GetCell(8, 2, 8);
+            AtmosphericCellState weatherCell;
+            lock (_orographicWeatherLock)
+            {
+                weatherCell = _orographicWeatherEngine.GetCell(8, 2, 8);
+            }
             var camPos = _cameraController.Camera?.GlobalPosition ?? _cameraController.HeroPosition;
             // Direction to the sun: a DirectionalLight3D shines along its -Z axis, so the sun is along +Z.
             Vector3 sunDir = _sunLight != null ? _sunLight.GlobalTransform.Basis.Z : new Vector3(0.45f, 0.75f, 0.48f);

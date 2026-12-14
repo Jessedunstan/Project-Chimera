@@ -4,6 +4,7 @@ using Godot;
 using Chimera.Core.Macro.Settlements;
 using Chimera.Core.MathEngine;
 using Chimera.Presentation.Godot.Camera;
+using Chimera.Presentation.Godot.Voxel;
 
 namespace Chimera.Presentation.Godot.World;
 
@@ -11,13 +12,22 @@ namespace Chimera.Presentation.Godot.World;
 /// The Human castle. Core: <see cref="HumanCastleSiteLocator"/> (the site), <see cref="HumanCastlePlan"/> (the jobs of
 /// real voxels) and <see cref="HumanCastleSettlementEngine"/> (the builders). Sliders 930 - 949.
 /// Start-up: a background task locates the site and makes the plan, so the main thread does not wait for the scan.
-/// Simulation worker: engine step, voxel writes, remesh request. Main thread: <c>/castle</c>.
-/// The castle voxels are real and grow; the people are simulated but not drawn yet.
+/// Simulation worker: engine step, voxel writes, remesh request, double-buffered worker render states.
+/// Main thread: <see cref="CastleWorkerPresenter"/> (<see cref="HumanoidVoxelRigNode"/> builders + carried blocks) and <c>/castle</c>.
 /// </summary>
 public partial class MainWorld
 {
+    private readonly HumanCastleRenderState[][] _castleRenderBuffers =
+    {
+        new HumanCastleRenderState[HumanCastleSettlementEngine.MaxHumans],
+        new HumanCastleRenderState[HumanCastleSettlementEngine.MaxHumans]
+    };
+
     private volatile HumanCastlePlan? _castlePlan;
     private volatile HumanCastleSettlementEngine? _castleEngine; // stepped by the simulation worker only
+    private CastleWorkerPresenter? _castlePresenter;
+    private volatile int _castleRenderFrontIndex;
+    private volatile int _castleRenderCount;
     private volatile string _castleStatus = "Human castle: the site survey is in progress.";
     private volatile string _castleDetail = string.Empty;
     private bool _castleRemeshPending;                          // simulation worker only
@@ -35,6 +45,17 @@ public partial class MainWorld
         if (_castleSurveyStarted) return;
         _castleSurveyStarted = true;
         _castleStatus = "Human castle: the site survey is in progress.";
+
+        if (_castlePresenter == null)
+        {
+            _castlePresenter = new CastleWorkerPresenter
+            {
+                Name = "CastleWorkerPresenter",
+                VisibleRangeM = _config.RenderDistanceChunks * Chimera.Core.Voxels.VoxelChunk.SizeX,
+                FramePollCallback = UpdateCastlePresentation
+            };
+            AddChild(_castlePresenter);
+        }
 
         var stratigraphy = _stratigraphy;
         int fromX = (int)MathF.Round(_shelterCenterPos.X);
@@ -96,6 +117,10 @@ public partial class MainWorld
         if (engine == null) return;
 
         engine.StepMicroTick(microTick, _voxelWorld);
+        int back = _castleRenderFrontIndex ^ 1;
+        _castleRenderCount = engine.ProjectRenderStates(_castleRenderBuffers[back]);
+        _castleRenderFrontIndex = back;
+
         if (engine.WorldModifiedThisTick) _castleRemeshPending = true;
         if (_castleRemeshPending && microTick % ConstructionRemeshIntervalTicks == 0)
         {
@@ -160,9 +185,17 @@ public partial class MainWorld
         }
 
         _commandChat?.AddLogMessage($"[color=#ffb74d]🏰 {_castleStatus}[/color]");
-        _commandChat?.AddLogMessage($"Castle centre ({plan.Site.CenterX}, {plan.Site.SurfaceY}, {plan.Site.CenterZ}): {to.Length():F0} m {arrow} from the Hero. The people are simulated but not drawn yet.");
+        int visibleBuilders = _castlePresenter?.VisibleWorkerCount ?? 0;
+        _commandChat?.AddLogMessage($"Castle centre ({plan.Site.CenterX}, {plan.Site.SurfaceY}, {plan.Site.CenterZ}): {to.Length():F0} m {arrow} from the Hero ({visibleBuilders} builders rendered in range).");
         if (_castleDetail.Length > 0) _commandChat?.AddLogMessage(_castleDetail);
         _commandChat?.AddLogMessage("Commands: /castle | /castle go | /castle on");
         return true;
+    }
+
+    /// <summary>Main thread, each frame: projects castle worker snapshots onto articulated voxel rigs.</summary>
+    private void UpdateCastlePresentation(CastleWorkerPresenter presenter)
+    {
+        Vector3 camPos = _cameraController?.Camera?.GlobalPosition ?? _cameraController?.HeroPosition ?? Vector3.Zero;
+        presenter.UpdateFromStates(_castleRenderBuffers[_castleRenderFrontIndex], _castleRenderCount, camPos);
     }
 }

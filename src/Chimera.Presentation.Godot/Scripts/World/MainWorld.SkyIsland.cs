@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using Godot;
 using Chimera.Core.Macro.Atmosphere;
+using Chimera.Core.Macro.Items;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.MathEngine;
 using Chimera.Core.Physics;
@@ -27,7 +28,10 @@ public partial class MainWorld
 {
     private readonly PublishedValue<SkyIslandPose> _publishedSkyIslandPose = new();
     private readonly PublishedValue<SVector2> _publishedSkyIslandWind = new();
-    private readonly ConcurrentQueue<(int X, int Y, int Z)> _pendingSkyIslandBlocks = new();
+    private readonly object _orographicWeatherLock = new();
+    private readonly record struct SkyIslandBlockPlacement(int X, int Y, int Z, MaterialId Material, SimItemArchetypeId Archetype);
+    private readonly ConcurrentQueue<SkyIslandBlockPlacement> _pendingSkyIslandBlocks = new();
+    private readonly ConcurrentQueue<(int X, int Y, int Z)> _pendingSkyIslandBlockRollbacks = new();
 
     // Spawn request and helm settings, main thread -> simulation worker. The volatile spawn flag is written last.
     private SkyIslandSpawn _skyIslandSpawn;
@@ -93,13 +97,23 @@ public partial class MainWorld
             _skyObstacleField ??= new SeededSkyObstacleField(_stratigraphy);
             _skyIslandSim = SkyIslandSailer.Create(_config.Seed, in _skyIslandSpawn, in settings, MobilePlatformSettings.FromBank(_commandLineSliderBank));
             _pendingSkyIslandBlocks.Clear();
+            _pendingSkyIslandBlockRollbacks.Clear();
             _skyIslandSpawnRequested = false;
             GD.Print($"[SkyIsland] Island spawned on the worker: grid {_skyIslandSim.Body.SizeX}x{_skyIslandSim.Body.SizeY}x{_skyIslandSim.Body.SizeZ}, {_skyIslandSim.Body.SolidVoxelCount} voxels, float height {_skyIslandSim.EquilibriumAltitudeM:F1} m.");
         }
 
         var island = _skyIslandSim;
         if (island == null || _skyObstacleField == null) return;
-        while (_pendingSkyIslandBlocks.TryDequeue(out var b)) island.Body.SetVoxel(b.X, b.Y, b.Z, CoreVoxel.CreateArchitectural(MaterialId.WoodOak));
+        while (_pendingSkyIslandBlocks.TryDequeue(out var b))
+        {
+            if (_heroBackpack == null || !_heroBackpack.TryExtractFirstOf(b.Archetype, out _))
+            {
+                _pendingSkyIslandBlockRollbacks.Enqueue((b.X, b.Y, b.Z));
+                _commandChat?.AddLogMessage($"[color=#ef5350]⛵ Cannot place {MaterialRegistry.GetMaterialName(b.Material)} on the island: no {b.Archetype} left in backpack.[/color]");
+                continue;
+            }
+            island.Body.SetVoxel(b.X, b.Y, b.Z, CoreVoxel.CreateArchitectural(b.Material));
+        }
         if (island.Anchored != _skyIslandAnchorTarget) island.SetAnchored(_skyIslandAnchorTarget);
         island.SetSail(_skyIslandSailTarget);
         island.SetRudder(_skyIslandRudderTarget);
@@ -115,6 +129,10 @@ public partial class MainWorld
         var replica = _skyIslandReplica;
         if (replica == null) return;
         MobileVoxelPlatform body = replica.Body;
+        while (_pendingSkyIslandBlockRollbacks.TryDequeue(out var rb))
+        {
+            if (body.IsInBounds(rb.X, rb.Y, rb.Z)) body.SetVoxel(rb.X, rb.Y, rb.Z, CoreVoxel.Air);
+        }
         if (_publishedSkyIslandPose.TryRead(out SkyIslandPose pose) && pose.Tick != _skyIslandLatestPose.Tick)
         {
             _skyIslandLatestPose = pose;
@@ -132,10 +150,17 @@ public partial class MainWorld
 
         // Wind at the island for the next worker tick: the weather model cell at the island, plus the seeded sky current.
         SVector3 c = pose.Tick != 0 ? pose.CenterOfMass : body.CenterOfMassWorld;
-        int ox = Math.Clamp((int)MathF.Floor(c.X / AtmosphericWeatherEngine.CellWidthM) + (_orographicWeatherEngine.DimX / 2), 0, _orographicWeatherEngine.DimX - 1);
-        int oy = Math.Clamp((int)MathF.Floor(c.Y / AtmosphericWeatherEngine.CellHeightM), 0, _orographicWeatherEngine.DimY - 1);
-        int oz = Math.Clamp((int)MathF.Floor(c.Z / AtmosphericWeatherEngine.CellWidthM) + (_orographicWeatherEngine.DimZ / 2), 0, _orographicWeatherEngine.DimZ - 1);
-        SVector3 cellWind = _orographicWeatherEngine.GetCell(ox, oy, oz).WindVelocity;
+        SVector3 cellWind = default;
+        if (_orographicWeatherEngine != null)
+        {
+            lock (_orographicWeatherLock)
+            {
+                int ox = Math.Clamp((int)MathF.Floor(c.X / AtmosphericWeatherEngine.CellWidthM) + (_orographicWeatherEngine.DimX / 2), 0, _orographicWeatherEngine.DimX - 1);
+                int oy = Math.Clamp((int)MathF.Floor(c.Y / AtmosphericWeatherEngine.CellHeightM), 0, _orographicWeatherEngine.DimY - 1);
+                int oz = Math.Clamp((int)MathF.Floor(c.Z / AtmosphericWeatherEngine.CellWidthM) + (_orographicWeatherEngine.DimZ / 2), 0, _orographicWeatherEngine.DimZ - 1);
+                cellWind = _orographicWeatherEngine.GetCell(ox, oy, oz).WindVelocity;
+            }
+        }
         _publishedSkyIslandWind.Publish(new SVector2(cellWind.X, cellWind.Z) + SkyIslandSettingsNow.SkyCurrent(_config.Seed));
     }
 
@@ -222,7 +247,7 @@ public partial class MainWorld
 
     /// <summary>
     /// Main thread, right mouse button: a ray that hits the island grid before the world hits the helm (take or let go)
-    /// or places an oak block on the island. Returns true when the island took the click.
+    /// or places the held block item on the island. Returns true when the island took the click.
     /// </summary>
     private bool TryHandleSkyIslandClick(SVector3 origin, SVector3 dir, float maxDist)
     {
@@ -238,15 +263,62 @@ public partial class MainWorld
         return PlaceSkyIslandBlock(px, py, pz);
     }
 
-    /// <summary>Main thread: an oak block on the island grid (replica now; the worker grid next tick, for the mass).</summary>
+    /// <summary>
+    /// Main thread: resolves the Hero's active held hotbar item via <see cref="MicroVoxelItemCatalog"/> /
+    /// <see cref="SimItemArchetypeRegistry"/>, verifies the Hero carries one in <c>_heroBackpackView</c>,
+    /// places it on the replica, and enqueues consumption + placement on the simulation worker.
+    /// </summary>
     private bool PlaceSkyIslandBlock(int x, int y, int z)
     {
         var replica = _skyIslandReplica;
         if (replica == null || !replica.Body.IsInBounds(x, y, z) || !replica.Body.GetVoxel(x, y, z).IsAir) return false;
         if (replica.Layout.IsSailCell(x, y, z)) return false;
-        replica.Body.SetVoxel(x, y, z, CoreVoxel.CreateArchitectural(MaterialId.WoodOak));
-        _pendingSkyIslandBlocks.Enqueue((x, y, z));
-        _commandChat?.AddLogMessage($"[color=#80deea]⛵ Oak block placed on the island at local ({x}, {y}, {z}).[/color]");
+
+        var activeItem = _tactileHotbarHud?.ActiveItem;
+        if (activeItem == null || string.IsNullOrWhiteSpace(activeItem.Key))
+        {
+            _commandChat?.AddLogMessage("[color=#ef5350]Hold a placeable block item in your hotbar to build on the island.[/color]");
+            return false;
+        }
+
+        SimItemArchetypeId archetype = MicroVoxelItemCatalog.ResolveHotbarArchetype(activeItem.Key);
+        if (archetype == SimItemArchetypeId.None)
+        {
+            _commandChat?.AddLogMessage($"[color=#ef5350]{activeItem.Name} is not a placeable block item.[/color]");
+            return false;
+        }
+
+        var simDef = SimItemArchetypeRegistry.GetDefinition(archetype);
+        var catalogDef = MicroVoxelItemCatalog.Get(activeItem.Key);
+        MaterialId material = simDef.DefaultMaterial != MaterialId.None
+            ? simDef.DefaultMaterial
+            : (catalogDef?.Material ?? MaterialId.None);
+
+        bool isPlaceable = (simDef.Classification & SimItemClassification.SolidVoxelBlock) != 0
+            && (simDef.Capabilities & SimItemCapabilityFlags.VoxelPlacer) != 0
+            && material != MaterialId.None;
+        if (!isPlaceable)
+        {
+            _commandChat?.AddLogMessage($"[color=#ef5350]{activeItem.Name} cannot be placed as a voxel block on the island.[/color]");
+            return false;
+        }
+
+        int available = CountBackpackArchetype(archetype);
+        int pendingSame = 0;
+        foreach (var req in _pendingSkyIslandBlocks)
+        {
+            if (req.Archetype == archetype) pendingSame++;
+        }
+        if (available - pendingSame < 1)
+        {
+            _commandChat?.AddLogMessage($"[color=#ef5350]You carry no {activeItem.Name} ({archetype}) in your backpack.[/color]");
+            return false;
+        }
+
+        replica.Body.SetVoxel(x, y, z, CoreVoxel.CreateArchitectural(material));
+        _pendingSkyIslandBlocks.Enqueue(new SkyIslandBlockPlacement(x, y, z, material, archetype));
+        string matName = MaterialRegistry.GetMaterialName(material);
+        _commandChat?.AddLogMessage($"[color=#80deea]⛵ {matName} placed on the island at local ({x}, {y}, {z}).[/color]");
         return true;
     }
 

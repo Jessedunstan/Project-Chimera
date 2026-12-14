@@ -408,6 +408,41 @@ public class HeroFateTests
     }
 
     [Fact]
+    public void ThiefApproach_WalksUntilWithinPickupReach_BeforePickingUpAmulet()
+    {
+        var amulet = new FateAmulet();
+        amulet.PutOnGround(new Vector3(12.0f, 5.0f, 0.0f));
+        var thiefPos = new Vector3(0.0f, 5.0f, 0.0f);
+        const float reach = FateAmulet.DefaultThiefPickupReachMeters;
+        Assert.Equal(2.0f, reach);
+
+        // At 12 m away, direct pickup is refused and the amulet stays on the ground.
+        Assert.False(amulet.TryPersonPickUp(3, thiefPos, reach));
+        Assert.Equal(AmuletHolder.Ground, amulet.Holder);
+
+        // Stepping 1 m per tick approaches without picking up until distance <= 2.0 m.
+        int steps = 0;
+        while (!amulet.StepThiefApproach(3, ref thiefPos, maxStepMeters: 1.0f, pickupReachMeters: reach))
+        {
+            steps++;
+            Assert.Equal(AmuletHolder.Ground, amulet.Holder);
+            Assert.True(Vector3.Distance(thiefPos, amulet.GroundPosition) > reach);
+            Assert.True(steps < 20);
+        }
+
+        Assert.Equal(9, steps); // 12 -> 11 -> ... -> 2 m on step 10 (9 false iterations)
+        Assert.Equal(AmuletHolder.Person, amulet.Holder);
+        Assert.Equal(3, amulet.PersonIndex);
+        Assert.True(Vector3.Distance(thiefPos, amulet.GroundPosition) <= reach);
+
+        // Invalid index or non-Ground holder never picks up.
+        var worn = new FateAmulet();
+        worn.GiveToHero();
+        Assert.False(worn.StepThiefApproach(1, ref thiefPos, 1.0f, reach));
+        Assert.False(amulet.TryPersonPickUp(-1, amulet.GroundPosition, reach));
+    }
+
+    [Fact]
     public void AmuletArchetype_IsRegistered_AsAWearable()
     {
         var def = Chimera.Core.Macro.Items.SimItemArchetypeRegistry.GetDefinition(Chimera.Core.Macro.Items.SimItemArchetypeId.EmberHeartAmulet);

@@ -27,7 +27,6 @@ public partial class MainWorld
         float FallSeconds, int LandedVoxels, int PiledMicroVoxels, int FluidCellsEntered, float FluidMovedM3, float FluidNotMovedM3,
         SVector3 SplashPoint, float SplashEnergyJoules, float UnplacedMassKg, bool HeroHit);
 
-    private readonly ContinuousParameterBank _treeFellingBank = new();
     private TreeFellingEngine? _treeFelling;                                   // simulation worker only
     private readonly ConcurrentQueue<TreeChopRequest> _pendingTreeChops = new();
     private readonly ConcurrentQueue<TreeFellEvent> _treeFellEvents = new();
@@ -44,7 +43,7 @@ public partial class MainWorld
     /// <summary>Simulation worker, each tick: applies queued chops, then steps a running fall.</summary>
     private void StepTreeFelling()
     {
-        _treeFelling ??= new TreeFellingEngine(TreeFellingSettings.FromBank(_treeFellingBank));
+        _treeFelling ??= new TreeFellingEngine(TreeFellingSettings.FromBank(_commandLineSliderBank));
         var engine = _treeFelling;
         while (_pendingTreeChops.TryDequeue(out var c))
         {
@@ -106,7 +105,7 @@ public partial class MainWorld
     private void PushTreeWithCrab(GiantCrabWalker crab)
     {
         if (!crab.Blocked || crab.LastBlockReason != CrabBlockReason.DeckOverlap || crab.BlockedTicks != 1) return; // once per contact
-        _treeFelling ??= new TreeFellingEngine(TreeFellingSettings.FromBank(_treeFellingBank));
+        _treeFelling ??= new TreeFellingEngine(TreeFellingSettings.FromBank(_commandLineSliderBank));
         var forward = new SVector3(MathF.Sin(crab.Heading), 0f, MathF.Cos(crab.Heading));
         TreeSectionVerdict verdict = _treeFelling.PushByPlatform(_voxelWorld, _microBrickPool, crab.Deck, forward * crab.Speed);
         if (verdict.State == TreeSectionState.NotEvaluated) return;
@@ -127,7 +126,7 @@ public partial class MainWorld
         for (int y = 1; y <= 4; y++) world.SetVoxel(0, y, 0, Chimera.Core.Voxels.Voxel.CreateSolid(MaterialId.WoodOak));
         StrikerGeometry axe;
         lock (_hotbarLock) axe = _hotbarSlots[3].CurrentGeometry;
-        var engine = new TreeFellingEngine(TreeFellingSettings.FromBank(_treeFellingBank));
+        var engine = new TreeFellingEngine(TreeFellingSettings.FromBank(_commandLineSliderBank));
         double before = ScratchWoodMass(world, pool);
         int cut = 0;
         const int strikes = 12;
@@ -187,7 +186,7 @@ public partial class MainWorld
             GD.Print($"[TreeFelling] Fall {e.Serial} landed after {e.FallSeconds:F2} s: {e.LandedVoxels} voxels, {e.PiledMicroVoxels} micro-voxels in piles, {e.MassKg:F0} kg placed, {e.UnplacedMassKg:F1} kg unplaced, {e.FluidCellsEntered} water cells entered ({e.FluidMovedM3:F2} m3 moved, {e.FluidNotMovedM3:F2} m3 not moved), splash {e.SplashEnergyJoules:F0} J, Hero hit {e.HeroHit}.");
             if (e.SplashEnergyJoules > 0f)
             {
-                float full = _treeFellingBank.GetSliderValue(SliderId.TreeSplashFullEnergyJoules);
+                float full = _commandLineSliderBank.GetSliderValue(SliderId.TreeSplashFullEnergyJoules);
                 TriggerFluidSplash(e.SplashPoint, inMagma: false, size01: Math.Clamp(e.SplashEnergyJoules / full, 0f, 1f));
             }
         }

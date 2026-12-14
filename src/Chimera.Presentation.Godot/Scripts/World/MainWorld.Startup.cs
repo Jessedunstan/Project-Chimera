@@ -107,6 +107,7 @@ public partial class MainWorld
         SetupHud();
         SetupPauseMenu();
         SetupAudio();
+        SetupAnatomicalCombat();
 
         InitializeVoxelWorldAndNavigation();
 

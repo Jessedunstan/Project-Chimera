@@ -24,7 +24,7 @@ public partial class MainWorld
     private const float ElvenSpeechBubbleSeconds = 4.5f;   // time a speech bubble stays (UI bound)
     private const float ElvenSpeechPauseSeconds = 2.0f;    // quiet time between two lines (UI bound)
 
-    private readonly ContinuousParameterBank _elvenParameterBank = new();
+    private ContinuousParameterBank _elvenParameterBank => _commandLineSliderBank;
     private readonly ConcurrentQueue<(SliderId Id, float Value)> _pendingElvenSliderChanges = new();
     private readonly ElfRenderState[][] _elfRenderBuffers =
     {

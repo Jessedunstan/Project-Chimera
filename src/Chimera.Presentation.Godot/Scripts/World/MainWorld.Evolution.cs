@@ -27,7 +27,6 @@ public partial class MainWorld
     /// <summary>An evolved engine and the text that describes it. Immutable after construction.</summary>
     private sealed record EvolvedLineages(LineageEvolutionEngine Engine, int ElfPopulationId, string[] ReportLines);
 
-    private readonly ContinuousParameterBank _evolutionParameterBank = new();
     private volatile EvolvedLineages? _evolvedLineages;
     private LineagePopulationSpec[] _evolutionPopulations = Array.Empty<LineagePopulationSpec>(); // written once in _Ready
     private int[] _evolutionHistoryLineage = Array.Empty<int>(); // chronicle lineage index per population, -1 = none; written once in _Ready
@@ -39,7 +38,7 @@ public partial class MainWorld
         if (_evolvedLineages != null) return;
         ulong startMs = Time.GetTicksMsec();
 
-        var settings = LineageEvolutionSettings.FromBank(_evolutionParameterBank);
+        var settings = LineageEvolutionSettings.FromBank(_commandLineSliderBank);
         var climate = AlpineClimateSettings.Default;
         float groveX = float.NaN, groveZ = float.NaN;
         if (_elvenSettlement != null)
@@ -98,7 +97,7 @@ public partial class MainWorld
     /// <summary>Builds and evolves a new engine from the current sliders. Any thread; reads only immutable start-up data.</summary>
     private EvolvedLineages BuildEvolvedLineages()
     {
-        var settings = LineageEvolutionSettings.FromBank(_evolutionParameterBank);
+        var settings = LineageEvolutionSettings.FromBank(_commandLineSliderBank);
         var engine = new LineageEvolutionEngine(_config.Seed, _evolutionPopulations, in settings, _elvenParameterBank);
         int centuries = _chronicleGenerator.CenturiesPerLineage;
         ReadOnlySpan<Chimera.Core.Macro.History.CenturyPopulationSample> samples = _chronicleGenerator.CenturyPopulations;
@@ -109,7 +108,7 @@ public partial class MainWorld
             if (lineage < 0) continue; // no history: the planned size stays
             for (int c = 0; c < centuries; c++) { var s = samples[(lineage * centuries) + c]; census[(p * centuries) + c] = LineagePopulationHistory.CenturyCensus(s.MinPopulation, s.EndPopulation); }
         }
-        if (centuries > 0) LineagePopulationHistory.EvolveWithPopulationHistory(engine, census, centuries, _chronicleGenerator.SpanYears, LineagePopulationHistory.EffectiveToCensusRatio(_evolutionParameterBank));
+        if (centuries > 0) LineagePopulationHistory.EvolveWithPopulationHistory(engine, census, centuries, _chronicleGenerator.SpanYears, LineagePopulationHistory.EffectiveToCensusRatio(_commandLineSliderBank));
         else engine.EvolveYears(settings.SpanYears);
         int elfId = LineagePopulationPlanner.FindFirst(_evolutionPopulations, LineageSpecies.Elf);
         return new EvolvedLineages(engine, elfId, LineageEvolutionReport.BuildLines(engine, _evolutionPopulationUse));

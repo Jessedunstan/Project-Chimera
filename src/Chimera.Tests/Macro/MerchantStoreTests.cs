@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using Chimera.Core.Macro.Architecture;
+using Chimera.Core.Macro.Biomes;
 using Chimera.Core.Macro.Economy;
 using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.History;
@@ -432,5 +433,79 @@ public sealed class MerchantStoreTests
         long rebuild = GC.GetAllocatedBytesForCurrentThread() - before;
         Assert.Equal(0, steady);
         Assert.Equal(0, rebuild);
+    }
+
+    [Fact]
+    public void StoreMaterials_FollowLocalSiteGeologyAndBiomeFlora_Deterministically()
+    {
+        var terrain = new GeologicalStratigraphyGenerator(TestSeed);
+        var traits = Traits(1, rich: false);
+
+        // Find real world coordinates covering distinct biome wood types and rock outcrops.
+        var byWood = new Dictionary<MaterialId, (int X, int Z, BiomeId Biome)>();
+        var foundations = new HashSet<MaterialId>();
+        var floors = new HashSet<MaterialId>();
+
+        for (int gx = -3200; gx <= 3200; gx += 160)
+        {
+            for (int gz = -3200; gz <= 3200; gz += 160)
+            {
+                BiomeId biome = ContinuousBiomeBlender.GetBiomeAt(TestSeed, gx, gz);
+                ref readonly var def = ref BiomeRegistry.Get(biome);
+                if (MaterialRegistry.IsWood(def.TreeWoodMaterial) && !byWood.ContainsKey(def.TreeWoodMaterial))
+                {
+                    byWood[def.TreeWoodMaterial] = (gx, gz, biome);
+                }
+
+                int sy = terrain.GetSurfaceElevation(gx, gz);
+                var mats = StoreMaterials.For(traits, TestSeed, gx, gz, sy, terrain);
+                foundations.Add(mats.Foundation);
+                floors.Add(mats.Floor);
+            }
+        }
+
+        _output.WriteLine($"Sampled foundations ({foundations.Count}): {string.Join(", ", foundations)}");
+        _output.WriteLine($"Sampled floors ({floors.Count}): {string.Join(", ", floors)}");
+
+        Assert.True(foundations.Count >= 4, $"Expected >= 4 distinct local foundation stones across sites, got {foundations.Count}");
+        Assert.True(floors.Count >= 2, $"Expected >= 2 distinct local floor woods across sites, got {floors.Count}");
+
+        // Verify each discovered wood biome produces a plan whose floor/post uses that biome's local timber and matches determinism.
+        foreach (var (expectedWood, site) in byWood)
+        {
+            var planA = new MerchantStorePlan(Settings);
+            var planB = new MerchantStorePlan(Settings);
+            Func<int, int, int> flatAtSite = (_, _) => terrain.GetSurfaceElevation(site.X, site.Z);
+            int plotX = site.X - (Settings.PlotSize / 2);
+            int plotZ = site.Z - (Settings.PlotSize / 2);
+
+            Assert.True(planA.Build(TestSeed, plotX, plotZ, site.X + 40, site.Z, traits, flatAtSite, terrain));
+            Assert.True(planB.Build(TestSeed, plotX, plotZ, site.X + 40, site.Z, traits, flatAtSite, terrain));
+
+            Assert.Equal(expectedWood, planA.Materials.Floor);
+            Assert.Equal(expectedWood, planA.Materials.Post);
+            Assert.Equal(planA.Materials, planB.Materials);
+            Assert.Equal(planA.Count, planB.Count);
+            for (int i = 0; i < planA.Count; i++) Assert.Equal(planA.Cells[i], planB.Cells[i]);
+
+            bool hasFoundation = false, hasFloor = false, hasWall = false, hasRoof = false;
+            foreach (var c in planA.Cells)
+            {
+                if (c.Material == planA.Materials.Foundation) hasFoundation = true;
+                if (c.Material == planA.Materials.Floor) hasFloor = true;
+                if (c.Material == planA.Materials.Wall) hasWall = true;
+                if (c.Material == planA.Materials.Roof) hasRoof = true;
+            }
+            Assert.True(hasFoundation && hasFloor && hasWall && hasRoof, $"Plan at {site.Biome} missing expected derived materials");
+            _output.WriteLine($"Biome {site.Biome} ({site.X},{site.Z}): {planA.Materials}");
+        }
+
+        // Verify rich metal/grain merchants also adapt their stone walls to local site geology.
+        var richMetalA = StoreMaterials.For(new MerchantStoreTraits(MarketGood.Metal, false, MarketGood.Stone, Rich: true, Level: 1), TestSeed, 0, 0, terrain.GetSurfaceElevation(0, 0), terrain);
+        var richMetalB = StoreMaterials.For(new MerchantStoreTraits(MarketGood.Metal, false, MarketGood.Stone, Rich: true, Level: 1), TestSeed, 1280, -960, terrain.GetSurfaceElevation(1280, -960), terrain);
+        Assert.NotEqual(MaterialId.None, richMetalA.Wall);
+        Assert.NotEqual(MaterialId.None, richMetalB.Wall);
+        Assert.NotEqual(richMetalA.Foundation, richMetalA.Post);
+        Assert.NotEqual(richMetalB.Foundation, richMetalB.Post);
     }
 }

@@ -20,8 +20,13 @@ public partial class MainWorld
     private const float WoundBannerSeconds = 5.0f; // UI display time
     private const ulong HeroCombatEntityId = 1; // the Hero entity id (the same id as in the social memory pool)
 
-    private readonly AnatomicalCombatSettings _combatSettings = AnatomicalCombatSettings.FromBank(new ContinuousParameterBank());
+    private AnatomicalCombatSettings _combatSettings = AnatomicalCombatSettings.FromBank(new ContinuousParameterBank());
     private readonly HumanoidCombatAnatomy _heroCombatAnatomy = new();
+
+    private void SetupAnatomicalCombat()
+    {
+        _combatSettings = AnatomicalCombatSettings.FromBank(_commandLineSliderBank);
+    }
 
     // Simulation worker -> main thread: limbs that the Hero rig must lose.
     private readonly System.Collections.Concurrent.ConcurrentQueue<(byte RigPartId, Vector3 LinearVelocity, Vector3 AngularVelocity)> _pendingHeroLimbLoss = new();

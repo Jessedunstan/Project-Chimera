@@ -15,7 +15,7 @@ public partial class MainWorld
 {
     private const int FoveaMaxTargets = 4096; // buffer capacity: the most chunks that one selection scores
 
-    private readonly ContinuousParameterBank _foveaBank = new();
+    private ContinuousParameterBank _foveaBank => _commandLineSliderBank;
     private FoveatedDetailMesher? _foveatedMesher;
     private ObserverMotionState _foveaMotion;
     private ObserverView _foveaView;

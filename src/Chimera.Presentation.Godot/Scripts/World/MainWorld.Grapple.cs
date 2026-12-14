@@ -1,17 +1,22 @@
+using System;
 using Godot;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.MathEngine;
 using Chimera.Core.Physics;
 using Chimera.Core.Physics.Traversal;
+using Chimera.Presentation.Godot.Camera;
+using Chimera.Presentation.Godot.Voxel;
 using SVector3 = System.Numerics.Vector3;
 
 namespace Chimera.Presentation.Godot.World;
 
 /// <summary>
-/// Grapple hook and surface-friction climbing of the Hero (CD-1). Command Chat only: /grapple throw|reel|slack|hold|release, /climb.
+/// Grapple hook and surface-friction climbing of the Hero (CD-1).
+/// Bindings in Hero mode: [J] throw/release grapple, [K] reel in, [L] slack/pay out, [U] toggle climb.
+/// Command Chat: /grapple throw|reel|slack|hold|release, /climb.
 /// The hook, the rope and the climb step on the main thread in _PhysicsProcess, under _heroInputLock, just before
-/// the Hero's AabbVoxelCollider.Step (the same thread and lock as the Hero body). The rope is not drawn yet:
-/// chat lines report the state.
+/// the Hero's AabbVoxelCollider.Step (the same thread and lock as the Hero body). The rope renders via
+/// <see cref="GrappleRopePresenter"/> using ImmediateMesh triangle ribbons.
 /// </summary>
 public partial class MainWorld
 {
@@ -20,11 +25,117 @@ public partial class MainWorld
     private GrappleHookState _heroGrapple;
     private ClimberState _heroClimber = ClimberState.Fresh;
     private ClimbOutcome _lastHeroClimbOutcome;
+    private GrappleRopePresenter? _grappleRopePresenter;
 
     private void SetupGrappleAndClimb()
     {
         _grappleSettings = GrappleSettings.FromBank(_commandLineSliderBank);
         _climbSettings = ClimbSettings.FromBank(_commandLineSliderBank);
+
+        if (_grappleRopePresenter == null)
+        {
+            _grappleRopePresenter = new GrappleRopePresenter
+            {
+                Name = "GrappleRopePresenter",
+                FramePollCallback = UpdateGrappleRopePresentation
+            };
+            AddChild(_grappleRopePresenter);
+        }
+    }
+
+    private void UpdateGrappleRopePresentation(GrappleRopePresenter presenter)
+    {
+        presenter.UpdateFromState(in _heroGrapple, GrappleHookEngine.BodyRopePoint(in _heroKinematicBody));
+    }
+
+    /// <summary>
+    /// Physical Hero traversal bindings (Law VIII immutable keys preserved):
+    /// [J] or Middle Mouse throw/release grapple, [K] reel in (hold), [L] pay out slack (hold), [U] toggle wall climb.
+    /// </summary>
+    private bool TryHandleGrappleInput(InputEvent @event)
+    {
+        if (_cameraController?.Mode != CameraMode.HeroFirstPerson || !HeroBodyCanAct(ReadFateView()))
+        {
+            return false;
+        }
+
+        if (@event is InputEventMouseButton mb && mb.Pressed && mb.ButtonIndex == MouseButton.Middle)
+        {
+            ToggleHeroGrappleThrowOrRelease();
+            return true;
+        }
+
+        if (@event is not InputEventKey key)
+        {
+            return false;
+        }
+
+        if (key.Keycode == Key.J)
+        {
+            if (!key.Pressed || key.Echo) return false;
+            ToggleHeroGrappleThrowOrRelease();
+            return true;
+        }
+
+        if (key.Keycode == Key.K)
+        {
+            if (key.Pressed && !key.Echo)
+            {
+                lock (_heroInputLock) _heroGrapple.Command = RopeCommand.ReelIn;
+                return true;
+            }
+            if (!key.Pressed)
+            {
+                lock (_heroInputLock)
+                {
+                    if (_heroGrapple.Command == RopeCommand.ReelIn) _heroGrapple.Command = RopeCommand.Hold;
+                }
+                return true;
+            }
+            return false;
+        }
+
+        if (key.Keycode == Key.L)
+        {
+            if (key.Pressed && !key.Echo)
+            {
+                lock (_heroInputLock) _heroGrapple.Command = RopeCommand.PayOut;
+                return true;
+            }
+            if (!key.Pressed)
+            {
+                lock (_heroInputLock)
+                {
+                    if (_heroGrapple.Command == RopeCommand.PayOut) _heroGrapple.Command = RopeCommand.Hold;
+                }
+                return true;
+            }
+            return false;
+        }
+
+        if (key.Keycode == Key.U && key.Pressed && !key.Echo)
+        {
+            lock (_heroInputLock) ToggleHeroClimb();
+            return true;
+        }
+
+        return false;
+    }
+
+    private void ToggleHeroGrappleThrowOrRelease()
+    {
+        lock (_heroInputLock)
+        {
+            if (_heroGrapple.Phase == GrapplePhase.Stowed)
+            {
+                ThrowHeroGrapple();
+            }
+            else
+            {
+                GrappleHookEngine.Release(ref _heroGrapple);
+                _commandChat?.AddLogMessage("[color=#80cbc4]🪝 You let go of the rope.[/color]");
+            }
+        }
     }
 
     private bool TryHandleGrappleCommand(string verb, string[] parts)
@@ -99,7 +210,7 @@ public partial class MainWorld
         float ratio = SurfaceFrictionClimbEngine.EvaluateGripRatio(mu, _climbSettings.GripNormalForceN, HeroTotalMassKg(), normal);
         _heroClimber.IsClimbing = true;
         _lastHeroClimbOutcome = ClimbOutcome.NotClimbing;
-        _commandChat?.AddLogMessage($"[color=#a5d6a7]🧗 Climbing {MaterialRegistry.GetMaterialName(wall.Material)}: friction {mu:F2} (wet {wetness * 100f:F0}%), grip {ratio:F2} x your weight of {HeroTotalMassKg():F0} kg, stamina {_heroClimber.Stamina01 * 100f:F0}%. Move to climb up, dive to climb down, jump to let go.[/color]");
+        _commandChat?.AddLogMessage($"[color=#a5d6a7]🧗 Climbing {MaterialRegistry.GetMaterialName(wall.Material)}: friction {mu:F2} (wet {wetness * 100f:F0}%), grip {ratio:F2} x your weight of {HeroTotalMassKg():F0} kg, stamina {_heroClimber.Stamina01 * 100f:F0}%. Move forward to climb up, back or dive to climb down, jump to let go.[/color]");
     }
 
     /// <summary>Body mass of the Hero plus the mass of all items in the backpack, kg.</summary>
@@ -134,7 +245,15 @@ public partial class MainWorld
                 _commandChat?.AddLogMessage("[color=#a5d6a7]🧗 You jump off the wall.[/color]");
                 return intent;
             }
-            float climbInput = intent.MoveDirection.LengthSquared() > 0.01f ? 1f : intent.Dive ? -1f : 0f;
+            float forwardDot = 0f;
+            if (_cameraController != null)
+            {
+                float yaw = _cameraController.HeroYaw;
+                forwardDot = (intent.MoveDirection.X * -MathF.Sin(yaw)) + (intent.MoveDirection.Y * -MathF.Cos(yaw));
+            }
+            float climbInput = intent.Dive ? -1f
+                : MathF.Abs(forwardDot) > 0.1f ? Math.Clamp(forwardDot, -1f, 1f)
+                : 0f;
             var outcome = SurfaceFrictionClimbEngine.PrepareClimbStep(ref _heroClimber, ref _heroKinematicBody, _voxelWorld, massKg, climbInput, in _climbSettings, ref intent);
             if (outcome != _lastHeroClimbOutcome) ReportClimbOutcome(outcome);
             _lastHeroClimbOutcome = outcome;

@@ -34,13 +34,13 @@ public partial class MainWorld
     private static readonly string[] LizardDenTripNames = { "Red", "White", "Cyan" };
     private static readonly int[] LizardDenTripAgents = { 0, 8, 9 }; // the creature agent of each den trip (the worker step order)
 
-    private readonly CamouflageConcealmentSettings _camoConcealSettings = CamouflageConcealmentSettings.FromBank(new ContinuousParameterBank());
-    private readonly CavernDenSettings _lizardDenSettings = CavernDenSettings.FromBank(new ContinuousParameterBank());
+    private CamouflageConcealmentSettings _camoConcealSettings = CamouflageConcealmentSettings.FromBank(new ContinuousParameterBank());
+    private CavernDenSettings _lizardDenSettings = CavernDenSettings.FromBank(new ContinuousParameterBank());
     private readonly CavernDenTrip?[] _lizardDenTrips = new CavernDenTrip?[3];
     private readonly DenTripPhase[] _lizardDenTripLastPhase = new DenTripPhase[3];
     private readonly ConcurrentQueue<string> _ecologyLogQueue = new();
     private readonly NaturalDenFinder _naturalDenFinder = new();
-    private readonly NaturalDenSettings _naturalDenSettings = NaturalDenSettings.FromBank(new ContinuousParameterBank());
+    private NaturalDenSettings _naturalDenSettings = NaturalDenSettings.FromBank(new ContinuousParameterBank());
     private readonly bool[] _lizardDenSearched = new bool[3];
     private readonly SVector3[] _claimedLizardDens = new SVector3[3]; // the dens of the other lizards in this hazard
     private ulong _lastLizardDenSearchTick = ulong.MaxValue;
@@ -62,6 +62,10 @@ public partial class MainWorld
     /// <summary>Gives each lizard a den trip from its home (the spawn). The den is searched when a hazard starts.</summary>
     private void InitializeCavernEcologyDens()
     {
+        _camoConcealSettings = CamouflageConcealmentSettings.FromBank(_commandLineSliderBank);
+        _lizardDenSettings = CavernDenSettings.FromBank(_commandLineSliderBank);
+        _naturalDenSettings = NaturalDenSettings.FromBank(_commandLineSliderBank);
+        _stormSettings = StormWaterSettings.FromBank(_commandLineSliderBank);
         CreateLizardDenTrip(LizardDenTripRed, _redLizardBody.Position);
         CreateLizardDenTrip(LizardDenTripWhite, _whiteLizardBody.Position);
         CreateLizardDenTrip(LizardDenTripCyan, _cyanLizardBody.Position);

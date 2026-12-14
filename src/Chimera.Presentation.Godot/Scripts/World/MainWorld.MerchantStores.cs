@@ -124,7 +124,7 @@ public partial class MainWorld
         var me = e.Merchants[k];
         string goods = p.Traits.HasSecondGood ? $"{p.Traits.Trade} + {p.Traits.SecondGood}" : p.Traits.Trade.ToString();
         string state = stores.IsUnderConstruction(i) ? ", being built" : "";
-        return $"store {i}: merchant #{k} of {e.Markets[me.HomeMarket].Name}, {goods}, {(p.Traits.Rich ? "stone" : "timber")}, {p.Floors} floor(s), {p.SolidCount} voxels{state}, door at ({p.DoorX}, {p.FloorY + 1}, {p.DoorZ}); merchant coin {me.Coin:F0}, {me.Plots} plot(s), {me.Storeys} added storey(s)";
+        return $"store {i}: merchant #{k} of {e.Markets[me.HomeMarket].Name}, {goods}, {(p.Traits.Rich ? "stone" : "timber")} ({p.Materials.Foundation}/{p.Materials.Wall}/{p.Materials.Floor}), {p.Floors} floor(s), {p.SolidCount} voxels{state}, door at ({p.DoorX}, {p.FloorY + 1}, {p.DoorZ}); merchant coin {me.Coin:F0}, {me.Plots} plot(s), {me.Storeys} added storey(s)";
     }
 
     /// <summary>/market stores | store &lt;n&gt; | expand &lt;n&gt;.</summary>

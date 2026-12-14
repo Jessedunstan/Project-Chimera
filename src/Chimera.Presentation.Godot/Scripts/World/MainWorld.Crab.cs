@@ -22,7 +22,6 @@ namespace Chimera.Presentation.Godot.World;
 /// </summary>
 public partial class MainWorld
 {
-    private readonly ContinuousParameterBank _crabParameterBank = new();
     private readonly PublishedValue<GiantCrabPose> _publishedCrabPose = new();
     private readonly ConcurrentQueue<(int X, int Y, int Z)> _pendingCrabDeckBlocks = new();
     private readonly ConcurrentQueue<SVector3> _pendingCrabGoals = new(); // /crab goto: the worker sets the walk goal
@@ -46,16 +45,16 @@ public partial class MainWorld
     /// <summary>Main thread, at world start: spawns a crab only when the slider <c>CrabSpawnAtStart</c> is on.</summary>
     private void SetupCrab()
     {
-        if (_crabParameterBank.GetSliderValue(SliderId.CrabSpawnAtStart) >= 0.5f) SpawnCrabNearHero();
+        if (_commandLineSliderBank.GetSliderValue(SliderId.CrabSpawnAtStart) >= 0.5f) SpawnCrabNearHero();
     }
 
     /// <summary>Main thread: asks the worker for a new crab near the Hero and builds the main-thread deck replica.</summary>
     private void SpawnCrabNearHero()
     {
-        var platformSettings = MobilePlatformSettings.FromBank(_crabParameterBank);
-        var crabSettings = GiantCrabSettings.FromBank(_crabParameterBank);
-        int width = (int)MathF.Round(_crabParameterBank.GetSliderValue(SliderId.CrabDeckWidth));
-        int length = (int)MathF.Round(_crabParameterBank.GetSliderValue(SliderId.CrabDeckLength));
+        var platformSettings = MobilePlatformSettings.FromBank(_commandLineSliderBank);
+        var crabSettings = GiantCrabSettings.FromBank(_commandLineSliderBank);
+        int width = (int)MathF.Round(_commandLineSliderBank.GetSliderValue(SliderId.CrabDeckWidth));
+        int length = (int)MathF.Round(_commandLineSliderBank.GetSliderValue(SliderId.CrabDeckLength));
         float legLength = crabSettings.LegLengthRatio * width;
 
         // The spawn point: of 8 seeded directions from the Hero (two deck widths plus a leg length away), the one with
@@ -122,11 +121,11 @@ public partial class MainWorld
         }
         if (_crabSpawnRequested)
         {
-            var platformSettings = MobilePlatformSettings.FromBank(_crabParameterBank);
-            var crabSettings = GiantCrabSettings.FromBank(_crabParameterBank);
+            var platformSettings = MobilePlatformSettings.FromBank(_commandLineSliderBank);
+            var crabSettings = GiantCrabSettings.FromBank(_commandLineSliderBank);
             MobileVoxelPlatform deck = GiantCrabWalker.BuildDeck(_crabSpawnWidth, _crabSpawnLength, in platformSettings);
             var crab = new GiantCrabWalker(deck, in crabSettings, _voxelWorld, _crabSpawnHip, _crabSpawnHeading);
-            _crabNomad = new NomadRouteFollower(crab, _voxelWorld, _crabSpawnSeed, NomadRouteSettings.FromBank(_crabParameterBank));
+            _crabNomad = new NomadRouteFollower(crab, _voxelWorld, _crabSpawnSeed, NomadRouteSettings.FromBank(_commandLineSliderBank));
             _crabSpawnRequested = false;
             GD.Print($"[MainWorld] Crab spawned: body {crab.BodyCenter}, mass {deck.MassKg:F0} kg, speed {crab.Speed:F2} m/s, stride {crab.StrideLength:F2} m, {_crabNomad.WaypointCount} waypoints, first {_crabNomad.Waypoints[0]}.");
         }
