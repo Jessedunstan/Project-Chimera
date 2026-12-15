@@ -1,0 +1,58 @@
+<#
+.SYNOPSIS
+  Episodic-to-Semantic Learning Consolidator for Project Chimera & Global Antigravity.
+  Audits docs/PENDING_BLUNDERS_INGEST.md, docs/PREEMPTIVE_FORESIGHT_LEDGER.md, and global lessons.md
+  for pending blunders, rule bloat, and un-promoted prose lessons, writing docs/LEARNING_CONSOLIDATION_REPORT.md.
+#>
+param(
+    [int]$MaxLessonsLines = 150
+)
+
+$ErrorActionPreference = "Stop"
+$repo = Split-Path -Parent $PSScriptRoot
+Set-Location $repo
+
+$pendingPath = Join-Path $repo "docs\PENDING_BLUNDERS_INGEST.md"
+$ledgerPath = Join-Path $repo "docs\PREEMPTIVE_FORESIGHT_LEDGER.md"
+$globalLessonsPath = "C:\Users\para-\.gemini\config\lessons.md"
+$reportPath = Join-Path $repo "docs\LEARNING_CONSOLIDATION_REPORT.md"
+
+$pendingCount = 0
+if (Test-Path $pendingPath) {
+    $pendingCount = @(Get-Content $pendingPath | Select-String "^### \[ACTIVE\] Conversation").Count
+}
+
+$ledgerTotal = 0
+$ledgerPending = 0
+if (Test-Path $ledgerPath) {
+    $ledgerTxt = Get-Content $ledgerPath -Raw
+    if ($ledgerTxt -match "\*\*Total Cataloged Incidents:\*\*\s*(\d+)") { $ledgerTotal = [int]$Matches[1] }
+    if ($ledgerTxt -match "\*\*Pending Analysis:\*\*\s*(\d+)") { $ledgerPending = [int]$Matches[1] }
+}
+
+$lessonsLines = 0
+$lessonsStatus = "MISSING"
+if (Test-Path $globalLessonsPath) {
+    $lessonsLines = @(Get-Content $globalLessonsPath).Count
+    $lessonsStatus = if ($lessonsLines -le $MaxLessonsLines) { "HEALTHY ($lessonsLines / $MaxLessonsLines lines)" } else { "BLOAT_WARNING ($lessonsLines / $MaxLessonsLines lines)" }
+}
+
+$report = @"
+# Learning Consolidation & Episodic-to-Semantic Health Report
+
+> **Generated:** $(Get-Date -Format "yyyy-MM-dd HH:mm:ss") | **Generator:** `scripts/consolidate_learning.ps1`
+
+| Metric | Value | Status |
+|---|---|---|
+| **Global `lessons.md`** | $lessonsLines lines | $lessonsStatus |
+| **Foresight Ledger (`PREEMPTIVE_FORESIGHT_LEDGER.md`)** | $ledgerTotal total / $ledgerPending pending | $(if ($ledgerPending -eq 0) { "SYNCHRONIZED" } else { "PENDING_ANALYSIS" }) |
+| **Blunder Harvester (`PENDING_BLUNDERS_INGEST.md`)** | $pendingCount flagged conversations | $(if ($pendingCount -gt 0) { "REVIEW_AVAILABLE" } else { "CLEAR" }) |
+
+## Consolidation Rules
+1. **Tier 1 First:** Promote recurring blunders into deterministic `scripts/audit_*.ps1` or xUnit `ContractsAndArchitectureTests` gates rather than prose.
+2. **Memory Consolidation:** Keep `C:\Users\para-\.gemini\config\lessons.md` <= $MaxLessonsLines lines by merging duplicates and archiving superseded notes.
+"@
+
+[IO.File]::WriteAllText($reportPath, $report, [System.Text.UTF8Encoding]::new($true))
+Write-Host "[LEARN] Consolidated: lessons=$lessonsLines/$MaxLessonsLines | ledger=$ledgerTotal (pending=$ledgerPending) | flagged_convos=$pendingCount"
+exit 0

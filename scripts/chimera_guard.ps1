@@ -53,11 +53,19 @@ if ($LASTEXITCODE -ne 0) {
     exit 1
 }
 
-# 4. Blunder Harvesting Sweep
-Write-Host "`n[4/6] Incrementally Sweeping Recent Transcripts for Blunders..." -ForegroundColor Yellow
-& powershell.exe -ExecutionPolicy Bypass -NoProfile -File "$rootDir/scripts/harvest_chat_blunders.ps1"
+# 3b. Rule-Conflict & Size-Cap Audit
+Write-Host "`n[3b/6] Running Rule-Conflict & Size-Cap Audit..." -ForegroundColor Yellow
+& powershell.exe -ExecutionPolicy Bypass -NoProfile -File "$rootDir/scripts/audit_rule_conflicts.ps1"
 if ($LASTEXITCODE -ne 0) {
-    Write-Host "[FAIL] Transcript blunder harvesting failed!" -ForegroundColor Red
+    Write-Host "[FAIL] Rule-Conflict Audit detected stale terms, size-cap breach, or role/skill mismatch!" -ForegroundColor Red
+    exit 1
+}
+
+# 4. Learning Consolidation Health Check (fast, no commit-time watermark churn)
+Write-Host "`n[4/6] Running Learning Consolidation Health Check..." -ForegroundColor Yellow
+& powershell.exe -ExecutionPolicy Bypass -NoProfile -File "$rootDir/scripts/consolidate_learning.ps1"
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "[FAIL] Learning consolidation health check failed!" -ForegroundColor Red
     exit 1
 }
 
