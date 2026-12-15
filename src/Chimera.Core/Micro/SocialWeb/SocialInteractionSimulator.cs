@@ -1,5 +1,8 @@
 using System;
+using Chimera.Core.Macro.Anatomy;
+using Chimera.Core.Micro.Anatomy;
 using Chimera.Core.Micro.Psychology;
+using Chimera.Core.Micro.Social;
 using Chimera.Core.Micro.Thoughts;
 
 namespace Chimera.Core.Micro.SocialWeb;
@@ -180,4 +183,17 @@ public static class SocialInteractionSimulator
             TriggeredSocialFight = false
         };
     }
+
+    /// <summary>
+    /// Resolves a triggered social fight strike through <see cref="AnatomicalCombatResolver"/> so brawl wounds
+    /// use full tissue layers, pain, bleeding, and amputation rather than fixed damage.
+    /// </summary>
+    public static AnatomicalStrikeReport ResolveSocialBrawlStrike(
+        in BrawlStrikeAttempt strike,
+        ulong strikeSeed,
+        in AnatomicalCombatSettings combatSettings,
+        HumanoidCombatAnatomy defenderAnatomy,
+        ref PawnHealthSet defenderHealth,
+        bool victimPinned = false) =>
+        AnatomicalCombatResolver.ResolveSocialBrawlStrike(in strike, strikeSeed, in combatSettings, defenderAnatomy, ref defenderHealth, victimPinned);
 }

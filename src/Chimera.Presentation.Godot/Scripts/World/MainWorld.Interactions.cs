@@ -453,6 +453,16 @@ public partial class MainWorld
             if (ok)
             {
                 DwarvenTradeDepotStation.DepositItem(ref _tradeDepotState, (ushort)kind, 1, baseVal, weightKg);
+                if (_tradeDepotState.ActiveSeason == DfCaravanSeason.SpringElves && _elvenEngine != null)
+                {
+                    float demandMult = _activeTradeAgreement.ValueMultiplier > 0.0f ? _activeTradeAgreement.ValueMultiplier : 1.0f;
+                    float batchVal = DfTradeAndDiplomacyEngine.CalculateCommodityPrice(baseVal, 1.0f, demandMult);
+                    _pendingElvenCaravanOutcomes.Enqueue(new PendingElvenCaravanOutcome(Accepted: true, Offended: false, TradeValue: batchVal));
+                    if (!DfTradeAndDiplomacyEngine.IsStateOfWar(_elvenDiplomaticFriction))
+                    {
+                        _elvenDiplomaticFriction = MathF.Max(0.0f, _elvenDiplomaticFriction - MathF.Min(5.0f, batchVal * 0.02f));
+                    }
+                }
                 _commandChat?.AddLogMessage($"[color=#81c784]⚖ Traded {held}:[/color] +{baseVal:F0}☼ ({kind}) | Agreement: {_activeTradeAgreement.DeliveredUnits}/{_activeTradeAgreement.QuotaTargetUnits}. It left your backpack.");
                 continue;
             }
@@ -460,6 +470,10 @@ public partial class MainWorld
             if (_activeCaravan.IsOffended && isWood)
             {
                 _elvenDiplomaticFriction += 45.0f;
+                if (_tradeDepotState.ActiveSeason == DfCaravanSeason.SpringElves && _elvenEngine != null)
+                {
+                    _pendingElvenCaravanOutcomes.Enqueue(new PendingElvenCaravanOutcome(Accepted: false, Offended: true, TradeValue: 0.0f));
+                }
                 DwarvenTradeDepotStation.SyncWithDiplomacy(ref _tradeDepotState, in _activeCaravan, in _activeTradeAgreement, _elvenDiplomaticFriction);
                 _commandChat?.AddLogMessage($"[color=#ff5252]⚠ TABOO VIOLATION![/color] Offered wooden item [b]{held}[/b] to Nature-Sacred caravan! Friction: [b]{_elvenDiplomaticFriction:F0}[/b].");
                 _lastMiningFeedback = $"[TRADE TABOO] Caravan offended by wooden {held}! Friction: {_elvenDiplomaticFriction:F0}";

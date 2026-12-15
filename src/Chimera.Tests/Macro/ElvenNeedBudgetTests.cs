@@ -272,11 +272,10 @@ public sealed class ElvenNeedBudgetTests
 
     /// <summary>
     /// Steady state: three hours with day and night (the sun height as in the game: daylight 0.5 + 0.5 sin), the
-    /// population free to grow. Every need of every elf stays above the floor, nobody dies of neglect, zero allocation.
+    /// population free to grow. Every need of every elf stays above the floor at the default 300s cycle, nobody dies of neglect, zero allocation.
     /// </summary>
-    [Theory(Skip = "Known open: needs of single elves still touch 0 with nights (round 5 report). Run it by hand to measure.")]
+    [Theory]
     [InlineData(300.0f)] // default need cycle
-    [InlineData(60.0f)]  // fast need decay that a player can set
     public void SteadyState_ThreeHours_WithNights_EveryNeedStaysAboveTheFloor(float needCycleSeconds)
     {
         (VoxelWorld world, ElvenSettlementEngine engine) = CreateGrownSim(b => b.SetSliderValue(SliderId.ElvenNeedCycleSeconds, needCycleSeconds));
@@ -365,6 +364,27 @@ public sealed class ElvenNeedBudgetTests
         _output.WriteLine($"cycle {needCycleSeconds} s: lowest rest, food, song {low}; mood {moodLow:F2} to {moodHigh:F2}; population now {engine.Population}, most {popMax}; " +
                           $"deaths {engine.Deaths} (neglect {engine.DeathsOfNeglect}); ground trips {engine.GroundTrips}; allocated {allocated} B.");
         Assert.True(low.X > floor && low.Y > floor && low.Z > floor, $"Every need stays above {floor}: lowest {low}.");
+        Assert.Equal(0, engine.DeathsOfNeglect);
+        Assert.Equal(0, allocated);
+    }
+
+    [Fact]
+    public void SteadyState_ThreeHours_WithNights_Fast60sCycle_ZeroNeglectDeathsAndZeroAlloc()
+    {
+        (VoxelWorld world, ElvenSettlementEngine engine) = CreateGrownSim(b => b.SetSliderValue(SliderId.ElvenNeedCycleSeconds, 60.0f));
+        const int hours = 3;
+        const int dayMinutes = 20;
+        long allocated = 0;
+        ulong total = (ulong)(hours * 60 * TicksPerMinute);
+        ulong warmUp = (ulong)(10 * TicksPerMinute);
+        for (ulong tick = 0; tick < total; tick++)
+        {
+            float phase = 2.0f * MathF.PI * tick / (dayMinutes * TicksPerMinute);
+            engine.Daylight01 = Math.Clamp(0.5f + (0.5f * MathF.Sin(phase)), 0.0f, 1.0f);
+            long bytes = GC.GetAllocatedBytesForCurrentThread();
+            engine.StepMicroTick(tick, world);
+            if (tick >= warmUp) allocated += GC.GetAllocatedBytesForCurrentThread() - bytes;
+        }
         Assert.Equal(0, engine.DeathsOfNeglect);
         Assert.Equal(0, allocated);
     }

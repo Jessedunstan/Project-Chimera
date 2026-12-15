@@ -1,9 +1,13 @@
 using System;
+using System.Numerics;
 using Chimera.Core.Macro.Anatomy;
 using Chimera.Core.Macro.Beasts;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.MathEngine;
 using Chimera.Core.Micro.Anatomy;
+using Chimera.Core.Micro.Social;
+using Chimera.Core.Micro.SocialWeb;
+using Chimera.Core.Presentation;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -1082,5 +1086,100 @@ public class AnatomicalCombatResolverTests
         Assert.Contains("TryResolveBeastStrikeOnHero(in beast, in atk, in heroPos, BeastStrikeSeed(in beast, microTick));", world);
         Assert.Contains("ApplyPendingHeroLimbLoss();", world);
         Assert.Contains("HandleBeastStrikeCommand(parts);", world);          // Law VIII: test command in Command Chat
+    }
+
+    [Fact]
+    public void SocialBrawlStrike_RoutesThroughAnatomicalResolver_AppliesTissueWoundsAndZeroAllocations()
+    {
+        var heavyHook = new BrawlStrikeAttempt(201, 1, 0, BrawlStrikeType.HeavyHook, 78f, 1.35f, hasBrawlerTrait: true, hasBloodlustTrait: true);
+        var lightJab = new BrawlStrikeAttempt(201, 1, 0, BrawlStrikeType.JabPunch, 65f, 0.8f, hasBrawlerTrait: false, hasBloodlustTrait: false);
+
+        float heavyDmg = 0f, lightDmg = 0f;
+        int heavyDepth = 0;
+        for (ulong seed = 10; seed < 110; seed++)
+        {
+            var hA = PawnHealthSet.CreateFresh();
+            var aA = new HumanoidCombatAnatomy(in Settings);
+            var rHeavy = SocialInteractionSimulator.ResolveSocialBrawlStrike(in heavyHook, seed, in Settings, aA, ref hA, victimPinned: true);
+
+            var hB = PawnHealthSet.CreateFresh();
+            var aB = new HumanoidCombatAnatomy(in Settings);
+            var rLight = SocialInteractionSimulator.ResolveSocialBrawlStrike(in lightJab, seed, in Settings, aB, ref hB, victimPinned: false);
+
+            Assert.Equal(rHeavy.Part, rLight.Part);
+            heavyDmg += rHeavy.DamageApplied;
+            lightDmg += rLight.DamageApplied;
+            heavyDepth = Math.Max(heavyDepth, rHeavy.DeepestLayer);
+        }
+
+        Assert.True(heavyDepth >= 0);
+        Assert.True(heavyDmg > lightDmg, $"Heavy brawler hook ({heavyDmg:F1}) should deal more anatomical damage than light jab ({lightDmg:F1}).");
+
+        // Zero steady-state heap allocation check
+        var health = PawnHealthSet.CreateFresh();
+        var anatomy = new HumanoidCombatAnatomy(in Settings);
+        SocialInteractionSimulator.ResolveSocialBrawlStrike(in heavyHook, 1UL, in Settings, anatomy, ref health);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (ulong s = 2; s < 64; s++)
+        {
+            health = PawnHealthSet.CreateFresh();
+            anatomy.Reset();
+            SocialInteractionSimulator.ResolveSocialBrawlStrike(in heavyHook, s, in Settings, anatomy, ref health);
+        }
+        Assert.Equal(0L, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    [Fact]
+    public void ColonistAppendageAmputation_EmitsSeveredLimbRenderEvent_WithValidRigPartId()
+    {
+        var cleaver = new StrikerGeometry(massKg: 40.0f, velocityMs: 20.0f, contactAreaMm2: 30.0f, sharpnessRatio: 3.0f);
+        bool emitted = false;
+        var colonistPos = new Vector3(12.5f, 5.0f, 18.5f);
+        var attackerPos = new Vector3(11.0f, 5.0f, 18.5f);
+        var color = new Vector4(0.25f, 0.45f, 0.85f, 1.0f);
+
+        for (ulong seed = 0; seed < 500; seed++)
+        {
+            var health = PawnHealthSet.CreateFresh();
+            var anatomy = new HumanoidCombatAnatomy(in Settings);
+            var report = AnatomicalCombatResolver.ResolveStrike(in cleaver, seed, in Settings, anatomy, ref health, victimPinned: true);
+            if (report.Severed && AnatomicalCombatResolver.RigLimbIdFor(report.Part) != 0)
+            {
+                Assert.True(AnatomicalCombatResolver.TryCreateSeveredLimbEvent(201UL, in report, colonistPos, attackerPos, cleaver.VelocityMs, color, out var evt));
+                Assert.Equal(201UL, evt.VictimEntityId);
+                Assert.InRange(evt.PartId, (byte)1, (byte)7);
+                Assert.Equal(colonistPos, evt.WorldPosition);
+                Assert.True(evt.LinearVelocity.Length() > 0.1f);
+                Assert.True(evt.Dimensions.X > 0f && evt.Dimensions.Y > 0f);
+                emitted = true;
+                break;
+            }
+        }
+
+        Assert.True(emitted, "Expected at least one colonist appendage amputation to emit SeveredLimbRenderEvent.");
+    }
+
+    [Fact]
+    public void Architecture_SocialBrawlAndColonistSeveredLimb_WiredIntoMainWorldCombat()
+    {
+        string? dir = AppDomain.CurrentDomain.BaseDirectory;
+        while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir, "Chimera.sln")))
+            dir = System.IO.Directory.GetParent(dir)?.FullName;
+        Assert.NotNull(dir);
+        string worldDir = System.IO.Path.Combine(dir, "src", "Chimera.Presentation.Godot", "Scripts", "World");
+
+        string combat = System.IO.File.ReadAllText(System.IO.Path.Combine(worldDir, "MainWorld.Combat.cs"));
+        string colonists = System.IO.File.ReadAllText(System.IO.Path.Combine(worldDir, "MainWorld.Colonists.cs"));
+        string worker = System.IO.File.ReadAllText(System.IO.Path.Combine(worldDir, "MainWorld.SimulationWorker.cs"));
+        string process = System.IO.File.ReadAllText(System.IO.Path.Combine(worldDir, "MainWorld.Process.cs"));
+
+        Assert.Contains("ResolveSocialBrawlExchangeOnWorker(", colonists);
+        Assert.DoesNotContain("outcome.WoundSeverity.PainInflicted * 0.25f", colonists);
+        Assert.Contains("SocialInteractionSimulator.ResolveSocialBrawlStrike(", combat);
+        Assert.Contains("EmitColonistSeveredLimb(", combat);
+        Assert.Contains("ApplyPendingColonistLimbLoss(", combat);
+        Assert.Contains("HumanoidVoxelRigNode", combat);
+        Assert.Contains("ApplyPendingColonistLimbLoss();", process);
+        Assert.Contains("severedLimbs:", worker);
     }
 }

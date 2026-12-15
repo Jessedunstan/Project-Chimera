@@ -53,6 +53,8 @@ public partial class MainWorld
     private ulong _elvenNextSpeechTick;                 // simulation worker only
     private Vector3 _elvenListenerPos;                  // main thread writes, simulation worker reads
     private readonly ConcurrentQueue<(int Elf, ElvenSpeechTopic Topic)> _pendingElvenSpeech = new(); // Elf = stable elf id
+    private readonly record struct PendingElvenCaravanOutcome(bool Accepted, bool Offended, float TradeValue);
+    private readonly ConcurrentQueue<PendingElvenCaravanOutcome> _pendingElvenCaravanOutcomes = new();
 
     /// <summary>Main thread, at world start: finds the nearest grove and plans the settlement in it.</summary>
     private void SetupElvenSettlement()
@@ -150,6 +152,7 @@ public partial class MainWorld
             _elvenDiplomaticFriction += grievance;
             _lastMiningFeedback = $"The elves of the grove saw the harm to their trees. Elven friction: {_elvenDiplomaticFriction:F0}";
         }
+        DrainElvenCaravanOutcomes(engine);
 
         ReportElvenBirthsAndDeaths(engine);
         ChooseElvenSpeech(engine, microTick);
@@ -167,6 +170,15 @@ public partial class MainWorld
             _elvenHudStatus = $"Elves: {t.Population} in the grove (room for {t.HousingCapacity}, {t.Births} born, {t.Deaths} died) | mood {t.MeanMood01 * 100f:F0}% | grown {t.GrowthJobsDone}/{t.GrowthJobsTotal} works, {t.BridgesComplete}/{t.BridgesTotal} bridges | tree health {t.MeanTreeHealth01 * 100f:F0}%{(settlement.StairJob < 0 ? " | no stair: every side of the heart tree meets a deck" : "")}";
             _elvenDetailStatus = $"{t.Resting} rest, {t.Foraging} forage, {t.SongShaping} sing the wood, {t.Tending} tend, {t.Watching} watch, {t.Mourning} mourn | {engine.GroundTrips} trips down the stair to forage | grief {t.Grief01 * 100f:F0}% | {t.VoxelsGrown} voxels grown | missing {t.KnownMissingVoxels}";
         }
+    }
+
+    private void DrainElvenCaravanOutcomes(ElvenSettlementEngine engine)
+    {
+        while (_pendingElvenCaravanOutcomes.TryDequeue(out var outcome))
+        {
+            engine.ApplyCaravanDiplomacyExchange(outcome.Accepted, outcome.Offended, outcome.TradeValue);
+        }
+        engine.DrainDiplomaticGrievance(); // keep friction synchronized without double-counting caravan spikes
     }
 
     /// <summary>Simulation worker: tells the player about each birth and death in the grove.</summary>

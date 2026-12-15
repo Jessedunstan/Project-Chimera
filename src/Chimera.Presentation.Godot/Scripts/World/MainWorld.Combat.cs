@@ -1,10 +1,18 @@
+using System;
+using System.Collections.Generic;
 using Godot;
 using Chimera.Core.Macro.Anatomy;
 using Chimera.Core.Macro.Beasts;
 using Chimera.Core.MathEngine;
 using Chimera.Core.Micro.Anatomy;
 using Chimera.Core.Micro.Fantasy;
+using Chimera.Core.Micro.Psychology;
+using Chimera.Core.Micro.Social;
+using Chimera.Core.Micro.SocialWeb;
+using Chimera.Core.Micro.Thoughts;
+using Chimera.Core.Presentation;
 using Chimera.Presentation.Godot.Camera;
+using Chimera.Presentation.Godot.Voxel;
 
 namespace Chimera.Presentation.Godot.World;
 
@@ -22,25 +30,22 @@ public partial class MainWorld
 
     private AnatomicalCombatSettings _combatSettings = AnatomicalCombatSettings.FromBank(new ContinuousParameterBank());
     private readonly HumanoidCombatAnatomy _heroCombatAnatomy = new();
+    private HumanoidCombatAnatomy _colonistCombatAnatomy = new();
 
     private void SetupAnatomicalCombat()
     {
         _combatSettings = AnatomicalCombatSettings.FromBank(_commandLineSliderBank);
+        _colonistCombatAnatomy = new HumanoidCombatAnatomy(in _combatSettings);
     }
 
-    // Simulation worker -> main thread: limbs that the Hero rig must lose.
+    // Simulation worker -> main thread: limbs that the Hero rig or colonist/companion rigs must lose.
     private readonly System.Collections.Concurrent.ConcurrentQueue<(byte RigPartId, Vector3 LinearVelocity, Vector3 AngularVelocity)> _pendingHeroLimbLoss = new();
+    private readonly System.Collections.Concurrent.ConcurrentQueue<SeveredLimbRenderEvent> _pendingColonistLimbLoss = new();
+    private readonly System.Collections.Concurrent.ConcurrentQueue<(ulong ColonistEntityId, BrawlStrikeType StrikeType, ulong Seed)> _pendingDialogueBrawlStrikes = new();
+    private readonly List<SeveredLimbRenderEvent> _workerSeveredLimbsScratch = new();
 
-    /// <summary>The rig limb that goes with a body part (HumanoidVoxelRigNode: 1 head, 2/3 arms, 4/5 legs). 0 = the rig has no such limb.</summary>
-    private static byte RigLimbIdFor(PawnBodyPartIndex part) => part switch
-    {
-        PawnBodyPartIndex.Neck or PawnBodyPartIndex.Head => 1,
-        PawnBodyPartIndex.LeftClavicle or PawnBodyPartIndex.LeftArm => 2,
-        PawnBodyPartIndex.RightClavicle or PawnBodyPartIndex.RightArm => 3,
-        PawnBodyPartIndex.LeftLeg => 4,
-        PawnBodyPartIndex.RightLeg => 5,
-        _ => 0
-    };
+    /// <summary>The rig limb that goes with a body part (HumanoidVoxelRigNode: 1 head, 2/3 arms, 4/5 legs, 6/7 ears). 0 = not mapped.</summary>
+    private static byte RigLimbIdFor(PawnBodyPartIndex part) => AnatomicalCombatResolver.RigLimbIdFor(part);
 
     private const int MaxCommandedStrikes = 64; // UI bound for one /beast strike command
     private const long NoCommandedSeed = -1;
@@ -113,6 +118,126 @@ public partial class MainWorld
                 {
                     _heroRigLimbsLost++;
                 }
+            }
+        }
+    }
+
+    /// <summary>Main thread: applies severed-limb dismemberment events to colonist/companion HumanoidVoxelRigNodes.</summary>
+    private void ApplyPendingColonistLimbLoss()
+    {
+        if (_voxelPresentation == null) return;
+        while (_pendingColonistLimbLoss.TryDequeue(out var evt))
+        {
+            ApplySeveredLimbToColonistRig(in evt);
+        }
+    }
+
+    private void ApplySeveredLimbToColonistRig(in SeveredLimbRenderEvent evt)
+    {
+        if (_voxelPresentation != null && _voxelPresentation.TryGetPawnRig(evt.VictimEntityId, out var rigNode) && rigNode is HumanoidVoxelRigNode rig && IsInstanceValid(rig))
+        {
+            _voxelPresentation.SeverLimbOnRig(
+                rig,
+                evt.VictimEntityId,
+                evt.PartId,
+                new Vector3(evt.LinearVelocity.X, evt.LinearVelocity.Y, evt.LinearVelocity.Z),
+                new Vector3(evt.AngularVelocity.X, evt.AngularVelocity.Y, evt.AngularVelocity.Z));
+        }
+    }
+
+    /// <summary>Simulation worker: emits a <see cref="SeveredLimbRenderEvent"/> for a colonist/companion appendage amputation.</summary>
+    private void EmitColonistSeveredLimb(
+        ulong victimEntityId,
+        in AnatomicalStrikeReport report,
+        in System.Numerics.Vector3 victimPosition,
+        in System.Numerics.Vector3 strikerPosition,
+        float strikeSpeedMs,
+        in System.Numerics.Vector4 limbColor)
+    {
+        if (AnatomicalCombatResolver.TryCreateSeveredLimbEvent(victimEntityId, in report, victimPosition, strikerPosition, strikeSpeedMs, limbColor, out var evt))
+        {
+            _workerSeveredLimbsScratch.Add(evt);
+            _pendingColonistLimbLoss.Enqueue(evt);
+        }
+    }
+
+    /// <summary>
+    /// Simulation worker: routes a social brawl strike (and optional Hero counter-strike) through
+    /// <see cref="AnatomicalCombatResolver"/> rather than fixed damage, emitting <see cref="SeveredLimbRenderEvent"/>
+    /// on appendage amputation.
+    /// </summary>
+    private void ResolveSocialBrawlExchangeOnWorker(ulong colonistEntityId, BrawlStrikeType strikeType, ulong strikeSeed, bool heroCounterStrikes)
+    {
+        float colonistMass = _creatureAgents.Length > 4 ? _creatureAgents[4].BaseMassKg : 70.0f;
+        var colPos = _creatureAgents.Length > 4 ? _creatureAgents[4].Position : _heroKinematicBody.Position;
+        var heroPos = _heroKinematicBody.Position;
+
+        var brawl = new BrawlStrikeAttempt(
+            attackerId: colonistEntityId,
+            defenderId: HeroCombatEntityId,
+            targetPartId: 0,
+            strikeType: strikeType,
+            attackerMassKg: colonistMass,
+            attackerPhysicalProwess: 1.0f,
+            hasBrawlerTrait: _colonistProfile.HasTrait(PawnTraitFlags.Brawler),
+            hasBloodlustTrait: _colonistProfile.HasTrait(PawnTraitFlags.Bloodlust));
+
+        var striker = AnatomicalCombatResolver.CreateBrawlStriker(in brawl);
+        NoteHeroStriker($"Colonist #{colonistEntityId} (brawl)", colonistEntityId);
+        PlayerBodyKind body = StrikePlayerBody(in striker, strikeSeed, pinned: false, out AnatomicalStrikeReport heroReport);
+        if (body != PlayerBodyKind.None)
+        {
+            string depth = WoundDepthNames[System.Math.Clamp(heroReport.DeepestLayer + 1, 0, WoundDepthNames.Length - 1)];
+            string bone = heroReport.Severed ? ", SEVERED" : (heroReport.BoneFractured ? ", bone broken" : string.Empty);
+            _lastMiningFeedback = $"[BRAWL] Colonist #{colonistEntityId} {strikeType} -> {heroReport.Part}: {depth}{bone} | {PlayerBodyName(body)} Health: {PlayerBodyHealthOnWorker(body).GetOverallHealthFraction():P0}";
+
+            if (heroReport.Severed)
+            {
+                if (body == PlayerBodyKind.Hero)
+                {
+                    byte rigLimb = RigLimbIdFor(heroReport.Part);
+                    if (rigLimb != 0)
+                    {
+                        var away = heroPos - colPos;
+                        away = away.LengthSquared() > float.Epsilon ? System.Numerics.Vector3.Normalize(away) : System.Numerics.Vector3.UnitZ;
+                        float limbLengthM = System.MathF.Max(0.1f, PawnBodyPartRegistry.GetPart(heroReport.Part).LocalBoxSize.Y);
+                        var spinAxis = System.Numerics.Vector3.Cross(System.Numerics.Vector3.UnitY, away);
+                        _pendingHeroLimbLoss.Enqueue((rigLimb, new Vector3(away.X, away.Y, away.Z) * striker.VelocityMs, new Vector3(spinAxis.X, spinAxis.Y, spinAxis.Z) * (striker.VelocityMs / limbLengthM)));
+                        if (AnatomicalCombatResolver.TryCreateSeveredLimbEvent(HeroCombatEntityId, in heroReport, heroPos, colPos, striker.VelocityMs, new System.Numerics.Vector4(0.85f, 0.72f, 0.62f, 1.0f), out var heroEvt))
+                        {
+                            _workerSeveredLimbsScratch.Add(heroEvt);
+                        }
+                    }
+                }
+                else if (body == PlayerBodyKind.Host)
+                {
+                    ulong hostEntityId = FirstBuilderEntityId + (ulong)_fate.HostIndex;
+                    EmitColonistSeveredLimb(hostEntityId, in heroReport, in heroPos, in colPos, striker.VelocityMs, new System.Numerics.Vector4(BuilderTunicColorRgb, 1.0f));
+                }
+            }
+        }
+
+        if (heroCounterStrikes && body != PlayerBodyKind.None && !_heroHealth.IsDead && _creatureAgents.Length > 4 && _creatureAgents[4].IsAlive)
+        {
+            var counterAttempt = new BrawlStrikeAttempt(
+                attackerId: HeroCombatEntityId,
+                defenderId: colonistEntityId,
+                targetPartId: 0,
+                strikeType: BrawlStrikeType.HeavyHook,
+                attackerMassKg: _combatSettings.HumanoidBodyMassKg,
+                attackerPhysicalProwess: 1.05f,
+                hasBrawlerTrait: _heroProfile.HasTrait(PawnTraitFlags.Brawler),
+                hasBloodlustTrait: _heroProfile.HasTrait(PawnTraitFlags.Bloodlust));
+            var colReport = SocialInteractionSimulator.ResolveSocialBrawlStrike(
+                in counterAttempt,
+                strikeSeed ^ 0x9E3779B97F4A7C15UL,
+                in _combatSettings,
+                _colonistCombatAnatomy,
+                ref _colonistHealth);
+            if (colReport.Severed)
+            {
+                var colColor = new System.Numerics.Vector4(_creatureAgents[4].BaseColorRgb, 1.0f);
+                EmitColonistSeveredLimb(colonistEntityId, in colReport, in colPos, in heroPos, AnatomicalCombatResolver.CreateBrawlStriker(in counterAttempt).VelocityMs, in colColor);
             }
         }
     }
@@ -391,8 +516,26 @@ public partial class MainWorld
         string bone = report.Severed ? ", SEVERED" : (report.BoneFractured ? ", bone broken" : string.Empty);
         _lastMiningFeedback = $"NECROMANTIC THRALL #{thrall.ThrallId} ({thrall.Kind}) -> {report.Part}: {depth}{bone}{(report.OrganHit != PawnBodyPartIndex.Count ? $", {report.OrganHit} hit" : string.Empty)} | bleeds {report.BleedRateAddedMlPerTick * 60f:F0} ml/s | {PlayerBodyName(body)} Health: {PlayerBodyHealthOnWorker(body).GetOverallHealthFraction():P0}";
 
-        byte rigLimb = report.Severed && body == PlayerBodyKind.Hero ? RigLimbIdFor(report.Part) : (byte)0; // the Hero rig: a host keeps its rig (follow-up)
-        if (rigLimb != 0) _pendingHeroLimbLoss.Enqueue((rigLimb, Vector3.Zero, Vector3.Zero));
+        if (report.Severed)
+        {
+            if (body == PlayerBodyKind.Hero)
+            {
+                byte rigLimb = RigLimbIdFor(report.Part);
+                if (rigLimb != 0)
+                {
+                    _pendingHeroLimbLoss.Enqueue((rigLimb, Vector3.Zero, Vector3.Zero));
+                    if (AnatomicalCombatResolver.TryCreateSeveredLimbEvent(HeroCombatEntityId, in report, _heroKinematicBody.Position, thrall.Position, striker.VelocityMs, new System.Numerics.Vector4(0.85f, 0.72f, 0.62f, 1.0f), out var heroEvt))
+                    {
+                        _workerSeveredLimbsScratch.Add(heroEvt);
+                    }
+                }
+            }
+            else if (body == PlayerBodyKind.Host)
+            {
+                ulong hostEntityId = FirstBuilderEntityId + (ulong)_fate.HostIndex;
+                EmitColonistSeveredLimb(hostEntityId, in report, _heroKinematicBody.Position, thrall.Position, striker.VelocityMs, new System.Numerics.Vector4(BuilderTunicColorRgb, 1.0f));
+            }
+        }
         if (report.Severed || report.PartDestroyed)
         {
             TriggerAlertBanner($"☠ {report.Part} {(report.Severed ? "SEVERED" : "DESTROYED")} by Thrall #{thrall.ThrallId}!", WoundBannerSeconds, new Color(0.95f, 0.25f, 0.2f));
@@ -419,20 +562,35 @@ public partial class MainWorld
         string who = PlayerBodyName(body);
         _lastMiningFeedback = $"FORGOTTEN BEAST #{beast.EntityId} {vector}{(pinned ? $" ({who} pinned)" : string.Empty)} -> {report.Part}: {depth}{bone} | bleeds {report.BleedRateAddedMlPerTick * 60f:F0} ml/s | {who} Health: {PlayerBodyHealthOnWorker(body).GetOverallHealthFraction():P0}";
 
-        byte rigLimb = report.Severed && body == PlayerBodyKind.Hero ? RigLimbIdFor(report.Part) : (byte)0; // the Hero rig: a host keeps its rig (follow-up)
-        if (rigLimb != 0)
+        if (report.Severed)
         {
-            // The limb leaves in the direction of the strike. It turns about the horizontal axis across that direction.
-            var heroPos = new System.Numerics.Vector3(heroPosition.X, heroPosition.Y, heroPosition.Z);
-            var away = heroPos - beast.Position;
-            away = away.LengthSquared() > float.Epsilon ? System.Numerics.Vector3.Normalize(away) : System.Numerics.Vector3.UnitZ;
-            float limbLengthM = PawnBodyPartRegistry.GetPart(report.Part).LocalBoxSize.Y;
-            var spinAxis = System.Numerics.Vector3.Cross(System.Numerics.Vector3.UnitY, away);
-            float spinRate = striker.VelocityMs / limbLengthM;
-            _pendingHeroLimbLoss.Enqueue((
-                rigLimb,
-                new Vector3(away.X, away.Y, away.Z) * striker.VelocityMs,
-                new Vector3(spinAxis.X, spinAxis.Y, spinAxis.Z) * spinRate));
+            if (body == PlayerBodyKind.Hero)
+            {
+                byte rigLimb = RigLimbIdFor(report.Part);
+                if (rigLimb != 0)
+                {
+                    // The limb leaves in the direction of the strike. It turns about the horizontal axis across that direction.
+                    var heroPos = new System.Numerics.Vector3(heroPosition.X, heroPosition.Y, heroPosition.Z);
+                    var away = heroPos - beast.Position;
+                    away = away.LengthSquared() > float.Epsilon ? System.Numerics.Vector3.Normalize(away) : System.Numerics.Vector3.UnitZ;
+                    float limbLengthM = PawnBodyPartRegistry.GetPart(report.Part).LocalBoxSize.Y;
+                    var spinAxis = System.Numerics.Vector3.Cross(System.Numerics.Vector3.UnitY, away);
+                    float spinRate = striker.VelocityMs / limbLengthM;
+                    _pendingHeroLimbLoss.Enqueue((
+                        rigLimb,
+                        new Vector3(away.X, away.Y, away.Z) * striker.VelocityMs,
+                        new Vector3(spinAxis.X, spinAxis.Y, spinAxis.Z) * spinRate));
+                    if (AnatomicalCombatResolver.TryCreateSeveredLimbEvent(HeroCombatEntityId, in report, heroPos, beast.Position, striker.VelocityMs, new System.Numerics.Vector4(0.85f, 0.72f, 0.62f, 1.0f), out var heroEvt))
+                    {
+                        _workerSeveredLimbsScratch.Add(heroEvt);
+                    }
+                }
+            }
+            else if (body == PlayerBodyKind.Host)
+            {
+                ulong hostEntityId = FirstBuilderEntityId + (ulong)_fate.HostIndex;
+                EmitColonistSeveredLimb(hostEntityId, in report, in heroPosition, in beast.Position, striker.VelocityMs, new System.Numerics.Vector4(BuilderTunicColorRgb, 1.0f));
+            }
         }
 
         if (report.Severed || report.PartDestroyed)

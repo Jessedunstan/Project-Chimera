@@ -125,7 +125,7 @@ public partial class MainWorld
             case "fracture":
             case "/microfracture":
             case "microfracture":
-                _commandChat?.AddLogMessage($"[color=#ffab91]⛏️ Voxel Fracture & 12.5cm Micro-Voxel Destruction:[/color] Version: {VoxelFractureContracts.ModuleVersion} | Active CoW Bricks: {_microBrickPool.ActiveBrickCount} | Carved 12.5cm Voxels: {_detonateEngine.TotalMicroVoxelsCarved} | Active Debris: {_detonateEngine.ActiveDebrisCount} (0-Byte GC).");
+                _commandChat?.AddLogMessage($"[color=#ffab91]⛏️ Voxel Fracture & 12.5cm Micro-Voxel Destruction:[/color] Version: {VoxelFractureContracts.ModuleVersion} | Last Stage: {_lastVoxelFractureOverlay.DamageStage} | Strain: {_lastVoxelFractureOverlay.ResidualStrain6Bit}/63 | Active CoW Bricks: {_microBrickPool.ActiveBrickCount} | Carved 12.5cm Voxels: {_detonateEngine.TotalMicroVoxelsCarved} | Active Debris: {_detonateEngine.ActiveDebrisCount} (0-Byte GC).");
                 TriggerAlertBanner($"⛏️ Micro-Voxel Destruction: {_microBrickPool.ActiveBrickCount} CoW bricks | {_detonateEngine.TotalMicroVoxelsCarved} carved", 3.0f, new Color(0.9f, 0.6f, 0.4f));
                 break;
 

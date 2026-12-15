@@ -1,9 +1,11 @@
 using Godot;
 using Chimera.Core.Ecology;
 using Chimera.Core.Ecology.Kinematics;
+using Chimera.Core.Macro.Anatomy;
 using Chimera.Core.Macro.Flora;
 using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.Items;
+using Chimera.Core.Macro.Materials;
 using Chimera.Core.Macro.Mechanisms;
 using Chimera.Core.Construction;
 using Chimera.Core.Micro.AI;
@@ -31,6 +33,15 @@ public partial class MainWorld
 
     private void StepColonistMicroTick(ulong microTick, ulong simTick, List<DfCaveInEvent> activeCaveIns, Span<DfCaveInEvent> caveInScratch)
     {
+        while (_pendingDialogueBrawlStrikes.TryDequeue(out var queuedBrawl))
+        {
+            ResolveSocialBrawlExchangeOnWorker(queuedBrawl.ColonistEntityId, queuedBrawl.StrikeType, queuedBrawl.Seed, heroCounterStrikes: true);
+        }
+
+        AnatomicalCombatResolver.StepBleeding(_colonistCombatAnatomy, in _combatSettings, ref _colonistHealth);
+        _colonistHealth.CalculateCapacities(out _, out _, out _, out _, out _, out _, out _, out _);
+        AnatomicalCombatResolver.StepHealing(_colonistCombatAnatomy, in _combatSettings, ref _colonistHealth);
+
         // 1. Advance needs every second (60 micro-ticks)
         if (microTick % 60 == 0)
         {
@@ -107,9 +118,8 @@ public partial class MainWorld
 
                     if (socialResult.TriggeredSocialFight)
                     {
-                        var brawl = new BrawlStrikeAttempt(201, 1, 1, BrawlStrikeType.JabPunch, 70.0f, 1.0f, false, false);
-                        var outcome = SocialBrawlCombatResolver.ResolveBrawlStrike(in brawl, 80.0f, 4.0f, 6.0f);
-                        _heroHealth.InflictDamage(PawnBodyPartIndex.Torso, outcome.WoundSeverity.PainInflicted * 0.25f);
+                        var strikeType = (BrawlStrikeType)(microTick % 4UL);
+                        ResolveSocialBrawlExchangeOnWorker(201UL, strikeType, _config.Seed ^ microTick, heroCounterStrikes: true);
                         _pendingSpeechBubbles.Enqueue(new SpeechBubbleEvent(201, "⚔️ Social Fight!", "BrawlInitiated", 3.5f));
                     }
 
@@ -494,8 +504,14 @@ public partial class MainWorld
 
                         if (!defenseOutcome.IsDeflected)
                         {
-                            _colonistHealth.InflictDamage(PawnBodyPartIndex.Torso, defenseOutcome.HealthDamageDealt);
-                            if (defenseOutcome.HealthDamageDealt >= 15.0f)
+                            var clawStriker = new StrikerGeometry(massKg: 6.0f, velocityMs: 8.0f, contactAreaMm2: 35.0f, sharpnessRatio: 0.75f, Chimera.Core.Macro.Materials.MaterialId.Bone);
+                            var colReport = AnatomicalCombatResolver.ResolveStrike(in clawStriker, microTick ^ (ulong)t, in _combatSettings, _colonistCombatAnatomy, ref _colonistHealth);
+                            if (colReport.Severed)
+                            {
+                                var colPos = _creatureAgents[4].Position;
+                                EmitColonistSeveredLimb(201UL, in colReport, in colPos, in trogPos, clawStriker.VelocityMs, new System.Numerics.Vector4(_creatureAgents[4].BaseColorRgb, 1.0f));
+                            }
+                            if (colReport.DamageApplied >= 15.0f || colReport.Severed)
                             {
                                 TraumaAndCatharsisSystem.RecordTrauma(_colonistTraumas, ChronicTraumaKind.SevereMutilation, in _colonistProfile, (long)microTick);
                             }
@@ -638,18 +654,8 @@ public partial class MainWorld
 
         if (result.IsViolentEscalation)
         {
-            var strike = new BrawlStrikeAttempt(
-                attackerId: pawnId,
-                defenderId: 1,
-                targetPartId: 1,
-                strikeType: BrawlStrikeType.JabPunch,
-                attackerMassKg: 75.0f,
-                attackerPhysicalProwess: 1.1f,
-                hasBrawlerTrait: false,
-                hasBloodlustTrait: false);
-
-            var outcome = SocialBrawlCombatResolver.ResolveBrawlStrike(in strike, defenderMassKg: 80.0f, targetPartBoneThicknessMm: 4.0f, targetPartMuscleThicknessMm: 6.0f);
-            _lastMiningFeedback = $"[BRAWL] Colonist #{pawnId} strikes you in retaliation! ({outcome.WoundSeverity.PainInflicted:F0} Pain, Bruise: {outcome.CausedBruising})";
+            _pendingDialogueBrawlStrikes.Enqueue((pawnId, BrawlStrikeType.JabPunch, _config.Seed ^ currentTick));
+            _lastMiningFeedback = $"[BRAWL] Colonist #{pawnId} strikes you in retaliation!";
             _pendingSpeechBubbles.Enqueue(new SpeechBubbleEvent(pawnId, $"⚔️ [BRAWL] \"{speech}\"", "BrawlInitiated", 3.5f));
         }
     }

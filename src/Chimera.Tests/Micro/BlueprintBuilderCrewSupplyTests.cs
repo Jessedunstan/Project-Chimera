@@ -231,7 +231,7 @@ public class BlueprintBuilderCrewSupplyTests
         return true;
     }
 
-    [Fact(Skip = "Known gap (round 2 item 3, not done): no horizontal reach limit. A builder on the stair top places a voxel 6 m away (observed: voxel (28,15,22) from (22.3,12,21.0)). A fix needs scaffold walkways along the wall, not only one stair.")]
+    [Fact]
     public void Wall6High_EachVoxelIsPlacedWithinArrivalDistancePlus1m()
     {
         var s = CreateWallScenario();
@@ -436,13 +436,13 @@ public class BlueprintBuilderCrewSupplyTests
     {
         var s = CreateWallScenario();
         Assert.Equal(ScaffoldStock, s.Stockpile.Withdraw(BlueprintBuilderCrew.ScaffoldMaterial, ScaffoldStock));
-        s.Stockpile.Deposit(MaterialId.WoodOak, 10);
+        s.Stockpile.Deposit(MaterialId.WoodOak, ScaffoldStock);
         for (int tick = 0; tick < 80_000 && !(s.Site.IsComplete && s.Crew.ScaffoldVoxelsUp == 0 && AllBuildersIdleAtHome(s)); tick++) Step(s);
 
         Assert.True(s.Site.IsComplete);
         Assert.True(s.Crew.ScaffoldUnitsPlaced > 0);
         Assert.True(s.Crew.UnitsPlacedFromScaffold > 0);
-        Assert.Equal(10, s.Stockpile.GetUnits(MaterialId.WoodOak));
+        Assert.Equal(ScaffoldStock, s.Stockpile.GetUnits(MaterialId.WoodOak));
         Assert.Equal(0, CountMaterial(s.World, MaterialId.WoodOak, 10, 40, FloorY - 8, FloorY + 12, 10, 40));
     }
 

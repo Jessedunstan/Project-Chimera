@@ -8,6 +8,7 @@ using Chimera.Core.Macro.Materials;
 using Chimera.Core.Macro.Structural;
 using Chimera.Core.Macro.Interiors;
 using Chimera.Core.Micro.Anatomy;
+using Chimera.Core.Presentation;
 using Chimera.Core.Voxels;
 using Chimera.Presentation.Godot.Game;
 using Chimera.Staging.GranularMechanics;
@@ -410,7 +411,20 @@ public partial class MainWorld
 
                 _pendingEdits.Enqueue(new VoxelEditAction(hit.VoxelX, hit.VoxelY, hit.VoxelZ, MaterialId.None, IsMine: true, Striker: toolStriker, SlotIndex: slotIdx, IsInstant: false));
 
-                float currentProgress = PredictMiningProgress(hitCoord, targetVoxel.Material, in toolStriker, includeNextStrike: true);
+                float priorProgress = PredictMiningProgress(hitCoord, targetVoxel.Material, in toolStriker, includeNextStrike: false);
+                _lastVoxelFractureOverlay = VoxelFractureContracts.EvaluateStrikeOverlay(
+                    hit.VoxelX,
+                    hit.VoxelY,
+                    hit.VoxelZ,
+                    in toolStriker,
+                    targetVoxel.Material,
+                    priorProgress,
+                    new SVector3(hit.Normal.X, hit.Normal.Y, hit.Normal.Z),
+                    _currentSimMicroTick,
+                    out float fractureDelta01);
+
+                float predictedProgress = PredictMiningProgress(hitCoord, targetVoxel.Material, in toolStriker, includeNextStrike: true);
+                float currentProgress = Math.Clamp(MathF.Max(predictedProgress, _lastVoxelFractureOverlay.ExcavationProgress), 0.0f, 1.0f);
 
                 var targetProps = MaterialRegistry.GetProperties(targetVoxel.Material);
                 float dt = UniversalKineticStrikerEngine.CalculateContactDurationSeconds(in toolStriker, in targetProps);
@@ -436,11 +450,14 @@ public partial class MainWorld
 
                 float critReposeDelta = GranularAvalanchePhysicsEngine.CalculateCriticalReposeElevationDelta(35.0f);
 
-                DfStrikeResultType strikeResult = appliedShear < targetProps.ShearYield
+                DfStrikeResultType strikeResult = appliedShear < targetProps.ShearYield && _lastVoxelFractureOverlay.StrikeResult == DfStrikeResultType.Deflected
                     ? DfStrikeResultType.Deflected
                     : (currentProgress >= 1.0f ? DfStrikeResultType.Shattered : DfStrikeResultType.PlasticDeformation);
 
                 _miningOverlay?.TriggerStrike(hit.VoxelX, hit.VoxelY, hit.VoxelZ, hitNormal, targetVoxel.Material, currentProgress, exposedMask, strikeResult);
+                _lastMiningFeedback = strikeResult == DfStrikeResultType.Deflected
+                    ? $"Deflected off {targetVoxel.Material} (Shear: {_lastVoxelFractureOverlay.AppliedShearStressKpa:N0} kPa < Yield)"
+                    : $"Fracture {targetVoxel.Material}: Stage {Math.Max(0, _lastVoxelFractureOverlay.DamageStage) + 1}/10 | Strain {_lastVoxelFractureOverlay.ResidualStrain6Bit}/63 (+{fractureDelta01 * 100f:F1}% Δ, Chips: {_lastVoxelFractureOverlay.ParticleChipCount})";
 
                 float cadence = Math.Max(0.10f, 0.22f / Math.Max(0.5f, workSpeed));
                 _heroStrikeCooldownTimer = cadence;

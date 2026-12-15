@@ -1,7 +1,7 @@
 ﻿{
   "activeChat": "1 - COMMANDER (Mainline & Gameplay)",
-  "lastPulse": "2026-12-15T00:22:30+13:00",
-  "stage": "POST_PR32_1B_1_TO_8_TRIBUNAL_REMEDIATION_COMPLETE",
+  "lastPulse": "2026-12-15T03:55:00+13:00",
+  "stage": "ALL_TRACKED_HONEST_AND_P1_OPEN_GAPS_CLOSED_36_OF_36_LIVE",
   "completedMilestones": [
     "CavernAcoustics",
     "FluvialHydrology",
@@ -58,8 +58,8 @@
     "P1_H_EvolutionaryLevelTester_AabbVoxelPhysics"
   ],
   "nextMilestone": "P1_I_VisualPass3_Or_Pillar7_CD2",
-  "testsPassing": 2389,
-  "liveModules": 44,
+  "testsPassing": 2398,
+  "liveModules": 36,
   "ghostGaps": 0,
   "stagedRemaining": 0
 }

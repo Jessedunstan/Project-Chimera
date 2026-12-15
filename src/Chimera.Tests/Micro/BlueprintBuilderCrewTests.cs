@@ -373,4 +373,73 @@ public class BlueprintBuilderCrewTests
         Assert.True(s.Crew.UnitsPlaced > 0);
         Assert.Equal(0, allocated);
     }
+
+    [Fact]
+    public void Crew_HorizontalReachLimit_NeverPlacesOutOfReach_AndWalksCloserToPlace()
+    {
+        // A 12-block long, 1-high wall: a single builder cannot place the whole row from one spot;
+        // every placed voxel must have the builder within Settings.ReachHorizontalMeters horizontally.
+        var voxels = new List<BlueprintVoxel>();
+        for (int x = 0; x < 12; x++) voxels.Add(new BlueprintVoxel(x, 0, 0, MaterialId.RockGranite));
+        var blueprint = new StructureBlueprint("test_long_row_12", "Long Row", "Test", 12, 1, 1, "test", "test", voxels);
+
+        var world = CreateFlatFloorWorld();
+        var layout = BlueprintLayout.Resolve(blueprint);
+        var site = BlueprintConstructionSite.Create(world, layout, 20, FloorY + 1, 22);
+        var ledger = new ColonyConstructionLedger();
+        Assert.True(ledger.TryAddSite(site));
+
+        var stockpile = new ConstructionMaterialStockpile { Position = StockpileFeet };
+        stockpile.DepositBillOfMaterials(layout);
+
+        var crew = new BlueprintBuilderCrew(1, FirstBuilderId, BackpackCarryKg * 4f, Tunic);
+        crew.Muster(world, StockpileFeet);
+        float maxReach = crew.Settings.ReachHorizontalMeters;
+        var modified = new BlueprintBuildStep[BlueprintBuilderCrew.MaxBuilders];
+
+        for (int tick = 1; tick <= 60_000 && !site.IsComplete; tick++)
+        {
+            int changed = crew.StepMicroTick((ulong)tick, world, ledger, stockpile, modified);
+            for (int i = 0; i < changed; i++)
+            {
+                var m = modified[i];
+                var p = crew.GetPosition(0);
+                float dx = p.X - (m.X + 0.5f);
+                float dz = p.Z - (m.Z + 0.5f);
+                float horiz = MathF.Sqrt((dx * dx) + (dz * dz));
+                Assert.True(horiz <= maxReach + 1e-3f, $"Placed ({m.X},{m.Y},{m.Z}) from {horiz:F2}m > reach {maxReach:F2}m.");
+            }
+        }
+
+        Assert.True(site.IsComplete);
+
+        // If every stand cell in horizontal reach of a target is removed (chasm around an island voxel),
+        // the builder does not place across the chasm even though vertical reach matches.
+        var chasmWorld = new VoxelWorld();
+        for (int x = -4; x <= 48; x++)
+        {
+            for (int z = -4; z <= 48; z++)
+            {
+                if (x >= 20 && x <= 26 && z >= 20 && z <= 26) continue; // 7x7 pit around (23, FloorY, 23)
+                chasmWorld.SetVoxel(x, FloorY, z, Voxel.CreateSolid(MaterialId.RockGranite));
+            }
+        }
+        var islandBp = new StructureBlueprint("test_island", "Island", "Test", 1, 1, 1, "test", "test", new List<BlueprintVoxel> { new(0, 0, 0, MaterialId.RockGranite) });
+        var islandLayout = BlueprintLayout.Resolve(islandBp);
+        var islandSite = BlueprintConstructionSite.Create(chasmWorld, islandLayout, 23, FloorY + 1, 23);
+        var islandLedger = new ColonyConstructionLedger();
+        islandLedger.TryAddSite(islandSite);
+        var islandStock = new ConstructionMaterialStockpile { Position = StockpileFeet };
+        islandStock.DepositBillOfMaterials(islandLayout);
+        var islandCrew = new BlueprintBuilderCrew(1, FirstBuilderId, BackpackCarryKg, Tunic);
+        islandCrew.Muster(chasmWorld, StockpileFeet);
+
+        for (int tick = 1; tick <= 2000; tick++)
+        {
+            islandCrew.StepMicroTick((ulong)tick, chasmWorld, islandLedger, islandStock, modified);
+        }
+
+        Assert.False(islandSite.IsComplete);
+        Assert.Equal(0, islandCrew.UnitsPlaced);
+    }
 }

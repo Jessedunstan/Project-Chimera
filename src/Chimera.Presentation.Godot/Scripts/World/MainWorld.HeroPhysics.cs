@@ -8,6 +8,7 @@ using Chimera.Core.Macro.Minecarts;
 using Chimera.Core.Micro.Physiology;
 using Chimera.Core.Micro.Psychology;
 using Chimera.Core.Physics;
+using Chimera.Core.Physics.Hydrology;
 using Chimera.Core.Voxels;
 using Chimera.Presentation.Godot.Camera;
 using ContinuousKinematicsModifier = Chimera.Core.Physics.ContinuousKinematicsModifier;
@@ -214,18 +215,6 @@ public partial class MainWorld
                 out _shelterBinauralAcoustics);
 
             t = MarkFrameSection(FrameSection.PhysicsSpineAndAcoustics, t);
-            if (_fluvialDrainageGraph != null)
-            {
-                FluidSlurryErosionEngine.StepCellErosionDeposition(
-                    ref _fluvialSlurrySample,
-                    particleRadiusMeters: 0.00003f,
-                    dtSeconds: (float)delta,
-                    out float deltaEroded,
-                    out float deltaDeposited);
-                _fluvialSlurryTelemetry.TotalErodedMassKg += deltaEroded;
-                _fluvialSlurryTelemetry.TotalDepositedMassKg += deltaDeposited;
-                _fluvialSlurryTelemetry.MeanViscosityPaS = _fluvialSlurrySample.DynamicViscosityPaS;
-            }
 
             _heroPharmacokinetics.StepSimulation((float)delta);
             _colonistPharmacokinetics.StepSimulation((float)delta);

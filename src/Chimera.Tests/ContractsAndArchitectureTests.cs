@@ -428,7 +428,7 @@ public class ContractsAndArchitectureTests
 
         string agentsContent = System.IO.File.ReadAllText(agentsPath);
         var skillDirs = System.IO.Directory.GetDirectories(skillsDir);
-        Assert.Equal(28, skillDirs.Length);
+        Assert.Equal(31, skillDirs.Length);
 
         foreach (var dir in skillDirs)
         {

@@ -14,6 +14,7 @@ using Chimera.Core.Micro.Needs;
 using Chimera.Core.Micro.Psychology;
 using Chimera.Core.Navigation;
 using Chimera.Core.Physics;
+using Chimera.Core.Physics.Hydrology;
 using Chimera.Core.Voxels;
 using Chimera.Presentation.Godot.Voxel;
 using Chimera.Staging.GranularMechanics;
@@ -156,6 +157,8 @@ public partial class MainWorld
         _universalPhysicsEngine.SetCell(8, 5, 8, new UniversalCellState((ushort)MaterialId.LiquidWater, UniversalCellPhase.Liquid, UniversalCellState.MaxMass, 293));
         _universalPhysicsEngine.SetCell(8, 4, 8, new UniversalCellState((ushort)MaterialId.LiquidWater, UniversalCellPhase.Liquid, UniversalCellState.MaxMass, 293));
         _microSeismicEngine.AddSensor(new RunicResonatorSensor(new System.Numerics.Vector3(8, 2, 8)));
+
+        InitializeFluvialHydrologyFromWorld(shelterX, shelterY, shelterZ);
     }
 
     /// <summary>Registers the chunk portals and the vertical shafts below the shelter.</summary>

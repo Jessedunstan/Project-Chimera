@@ -572,6 +572,7 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.CrabSpawnAtStart, SliderCategory.Biology, "CrabSpawnAtStart", "0 off, 1 on", 0.0f, 1.0f, 0.0f));
         Register(new SliderDefinition(SliderId.BuilderQuarryGiveUpFactor, SliderCategory.Social, "BuilderQuarryGiveUpFactor", "x expected strikes", 1.5f, 20.0f, 4.0f));
         Register(new SliderDefinition(SliderId.BuilderStockpileDrySearchRadius, SliderCategory.Social, "BuilderStockpileDrySearchRadius", "blocks", 2.0f, 48.0f, 16.0f));
+        Register(new SliderDefinition(SliderId.BuilderReachHorizontalMeters, SliderCategory.Social, "BuilderReachHorizontalMeters", "m", 1.2f, 6.0f, 2.2f));
         Register(new SliderDefinition(SliderId.ElvenNeedUrgencyFloor, SliderCategory.Biology, "ElvenNeedUrgencyFloor", "need fraction (below it the need comes first)", 0.0f, 0.9f, 0.25f));
         Register(new SliderDefinition(SliderId.ElvenNightSongDrainRatio, SliderCategory.Biology, "ElvenNightSongDrainRatio", "ratio of the day drain in full darkness", 0.0f, 1.0f, 0.25f));
         Register(new SliderDefinition(SliderId.ElvenBirthFoodMealsPerElf, SliderCategory.Biology, "ElvenBirthFoodMealsPerElf", "stored meals per elf for a birth", 0.0f, 20.0f, 2.0f));

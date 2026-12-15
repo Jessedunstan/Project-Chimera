@@ -30,9 +30,13 @@ public readonly struct BuilderCrewSettings
     /// </summary>
     public int StockpileDrySearchRadiusVoxels { get; }
 
-    public BuilderCrewSettings(int reachAboveFeetVoxels, bool scaffoldsEnabled, bool quarryEnabled, int quarrySearchRadiusVoxels, int noSourceRetryWorkCycles, float quarryGiveUpFactor = 4.0f, int stockpileDrySearchRadiusVoxels = 16)
+    /// <summary>Maximum horizontal distance (m) between a builder's feet and a voxel centre when placing or stripping.</summary>
+    public float ReachHorizontalMeters { get; }
+
+    public BuilderCrewSettings(int reachAboveFeetVoxels, bool scaffoldsEnabled, bool quarryEnabled, int quarrySearchRadiusVoxels, int noSourceRetryWorkCycles, float quarryGiveUpFactor = 4.0f, int stockpileDrySearchRadiusVoxels = 16, float reachHorizontalMeters = 2.2f)
     {
         StockpileDrySearchRadiusVoxels = Math.Max(0, stockpileDrySearchRadiusVoxels);
+        ReachHorizontalMeters = MathF.Max(1.2f, reachHorizontalMeters);
         QuarryGiveUpFactor = MathF.Max(1.0f, quarryGiveUpFactor);
         ReachAboveFeetVoxels = Math.Max(0, reachAboveFeetVoxels);
         ScaffoldsEnabled = scaffoldsEnabled;
@@ -53,9 +57,13 @@ public readonly struct BuilderCrewSettings
             (int)MathF.Round(bank.GetSliderValue(SliderId.BuilderQuarrySearchRadius)),
             (int)MathF.Round(bank.GetSliderValue(SliderId.BuilderNoSourceRetryCycles)),
             bank.GetSliderValue(SliderId.BuilderQuarryGiveUpFactor),
-            (int)MathF.Round(bank.GetSliderValue(SliderId.BuilderStockpileDrySearchRadius)));
+            (int)MathF.Round(bank.GetSliderValue(SliderId.BuilderStockpileDrySearchRadius)),
+            bank.GetSliderValue(SliderId.BuilderReachHorizontalMeters));
     }
 
     public BuilderCrewSettings WithScaffolds(bool enabled) =>
-        new(ReachAboveFeetVoxels, enabled, QuarryEnabled, QuarrySearchRadiusVoxels, NoSourceRetryWorkCycles, QuarryGiveUpFactor, StockpileDrySearchRadiusVoxels);
+        new(ReachAboveFeetVoxels, enabled, QuarryEnabled, QuarrySearchRadiusVoxels, NoSourceRetryWorkCycles, QuarryGiveUpFactor, StockpileDrySearchRadiusVoxels, ReachHorizontalMeters);
+
+    public BuilderCrewSettings WithReachHorizontal(float meters) =>
+        new(ReachAboveFeetVoxels, ScaffoldsEnabled, QuarryEnabled, QuarrySearchRadiusVoxels, NoSourceRetryWorkCycles, QuarryGiveUpFactor, StockpileDrySearchRadiusVoxels, meters);
 }

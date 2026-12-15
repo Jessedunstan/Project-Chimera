@@ -1,4 +1,5 @@
 using System;
+using Chimera.Core.Macro.Settlements;
 
 namespace Chimera.Core.Macro.Diplomacy;
 
@@ -123,5 +124,82 @@ public static class DfTradeAndDiplomacyEngine
     public static bool IsStateOfWar(float diplomaticFriction)
     {
         return diplomaticFriction >= WarThresholdFriction;
+    }
+
+    /// <summary>
+    /// Synchronizes an elven grove's live grievance, tree health, and population with an active
+    /// <see cref="DfCaravanSeason.SpringElves"/> caravan and trade agreement (0-byte steady-state GC).
+    /// </summary>
+    public static void SyncElvenGroveCaravan(
+        ElvenSettlementEngine grove,
+        ref DfCaravanRecord caravan,
+        ref DfTradeAgreement agreement,
+        ref float externalFriction)
+    {
+        ArgumentNullException.ThrowIfNull(grove);
+        float newGrievance = grove.DrainDiplomaticGrievance();
+        if (newGrievance > 0.0f)
+        {
+            externalFriction += newGrievance;
+        }
+
+        if (caravan.Season != DfCaravanSeason.SpringElves || !caravan.IsActive)
+        {
+            return;
+        }
+
+        float totalFriction = externalFriction + caravan.DiplomaticFriction;
+        if (grove.Population <= 0 || IsStateOfWar(totalFriction))
+        {
+            caravan.Flags |= 0x2; // Offended / hostile: caravan packs up
+            return;
+        }
+
+        float health01 = grove.GetTelemetry().MeanTreeHealth01;
+        float frictionRatio = Math.Clamp(totalFriction / WarThresholdFriction, 0.0f, 1.0f);
+        agreement.ValueMultiplier = Math.Clamp(0.90f + (0.40f * health01) - (0.50f * frictionRatio), 0.50f, 1.50f);
+    }
+
+    /// <summary>
+    /// Executes a caravan trade against a linked elven grove using the grove's slider-derived ethics
+    /// (<see cref="ElvenSettlementEngine.Culture"/>) and feeds goodwill or taboo offense back into the grove.
+    /// </summary>
+    public static bool TryExecuteGroveCaravanTrade(
+        ElvenSettlementEngine grove,
+        ref DfCaravanRecord caravan,
+        ref DfTradeAgreement agreement,
+        ref float externalFriction,
+        float itemBaseValue,
+        float itemWeightKg,
+        uint itemUnits,
+        bool isWoodenGood)
+    {
+        ArgumentNullException.ThrowIfNull(grove);
+        SyncElvenGroveCaravan(grove, ref caravan, ref agreement, ref externalFriction);
+
+        float frictionBefore = caravan.DiplomaticFriction;
+        bool ok = TryExecuteTrade(ref caravan, ref agreement, grove.Culture.Ethics, itemBaseValue, itemWeightKg, itemUnits, isWoodenGood);
+        if (ok)
+        {
+            float demandMult = agreement.ValueMultiplier > 0.0f ? agreement.ValueMultiplier : 1.0f;
+            float batchValue = CalculateCommodityPrice(itemBaseValue, 1.0f, demandMult) * itemUnits;
+            grove.ApplyCaravanDiplomacyExchange(accepted: true, offended: false, batchValue);
+            if (!IsStateOfWar(externalFriction))
+            {
+                externalFriction = MathF.Max(0.0f, externalFriction - MathF.Min(5.0f, batchValue * 0.02f));
+            }
+            return true;
+        }
+
+        if (caravan.IsOffended && isWoodenGood)
+        {
+            float frictionDelta = MathF.Max(0.0f, caravan.DiplomaticFriction - frictionBefore);
+            externalFriction += frictionDelta;
+            grove.ApplyCaravanDiplomacyExchange(accepted: false, offended: true, 0.0f);
+            // Keep drain pointer synchronized so the offense spike isn't double-counted on the next sync.
+            grove.DrainDiplomaticGrievance();
+        }
+
+        return false;
     }
 }

@@ -24,6 +24,15 @@ public partial class MainWorld
             _lastEvaluatedTreesFelled = _treesFelledCount;
         }
 
+        if (_elvenEngine != null)
+        {
+            DrainElvenCaravanOutcomes(_elvenEngine);
+            if (_tradeDepotState.ActiveSeason == DfCaravanSeason.SpringElves)
+            {
+                DfTradeAndDiplomacyEngine.SyncElvenGroveCaravan(_elvenEngine, ref _activeCaravan, ref _activeTradeAgreement, ref _elvenDiplomaticFriction);
+            }
+        }
+
         if (_tradeDepotState.ActiveSeason == DfCaravanSeason.SpringElves)
         {
             DwarvenTradeDepotStation.SyncWithDiplomacy(ref _tradeDepotState, in _activeCaravan, in _activeTradeAgreement, _elvenDiplomaticFriction);
@@ -47,10 +56,15 @@ public partial class MainWorld
                 _commandChat?.AddLogMessage("[color=#ff5252]⚔ STATE OF WAR:[/color] Elven Retreat refuses all caravans while at war!");
                 return;
             }
+            if (_elvenEngine != null && _elvenEngine.Population <= 0)
+            {
+                _commandChat?.AddLogMessage("[color=#ff5252]🌿 Elven Grove:[/color] No living elves remain in the grove to dispatch a caravan.");
+                return;
+            }
             DwarvenTradeDepotStation.ArriveCaravan(ref _tradeDepotState, DfCaravanSeason.SpringElves);
-            _activeCaravan = new DfCaravanRecord(2, DfCaravanSeason.SpringElves, 3500.0f);
-            _activeMerchantEthics = DfEntityEthicProfile.CreateElvenEthics();
-            _commandChat?.AddLogMessage("[color=#81c784]🌿 Elven Caravan Arrived:[/color] NatureSanctity = 1.0 (Wood goods strictly taboo!).");
+            _activeCaravan = new DfCaravanRecord(2, DfCaravanSeason.SpringElves, 3500.0f) { DiplomaticFriction = _elvenDiplomaticFriction };
+            _activeMerchantEthics = _elvenEngine?.Culture.Ethics ?? DfEntityEthicProfile.CreateElvenEthics();
+            _commandChat?.AddLogMessage($"[color=#81c784]🌿 Elven Caravan Arrived:[/color] NatureSanctity = {_activeMerchantEthics.NatureSanctity:F2} (Wood goods strictly taboo! Grove friction: {_elvenDiplomaticFriction:F1}).");
             return;
         }
         if (sub == "dwarf")

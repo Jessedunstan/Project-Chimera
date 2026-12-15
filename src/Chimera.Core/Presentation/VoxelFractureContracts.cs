@@ -224,26 +224,17 @@ public static class VoxelMiningCrackMath
     }
 
     /// <summary>
-    /// Maps a <see cref="MaterialId"/> to its authoritative Dwarf Fortress physical yield tensor.
+    /// Maps a <see cref="MaterialId"/> to its authoritative Dwarf Fortress physical yield tensor
+    /// directly via <see cref="MaterialRegistry.TryGetProperties"/> (zero hardcoded material switch).
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static DfMaterialTensor GetMaterialTensor(MaterialId materialId)
     {
-        ushort code = materialId switch
+        if (MaterialRegistry.TryGetProperties(materialId, out var props))
         {
-            MaterialId.RockGranite => DfMaterialManifest.MatGranite,
-            MaterialId.RockLimestone => DfMaterialManifest.MatLimestone,
-            MaterialId.RockBasalt => DfMaterialManifest.MatBasalt,
-            MaterialId.RockObsidian => DfMaterialManifest.MatObsidian,
-            MaterialId.MetalIron => DfMaterialManifest.MatIron,
-            MaterialId.MetalSteel => DfMaterialManifest.MatSteel,
-            MaterialId.MetalBronze => DfMaterialManifest.MatBronze,
-            MaterialId.MetalCopper => DfMaterialManifest.MatCopper,
-            MaterialId.MetalAdamantine => DfMaterialManifest.MatAdamantine,
-            MaterialId.SoilLoam or MaterialId.SoilSand or MaterialId.SoilClay => DfMaterialManifest.MatSandstone,
-            _ => DfMaterialManifest.MatGranite
-        };
-        return DfMaterialManifest.Get(code);
+            return props.ToDfMaterialTensor();
+        }
+        return MaterialRegistry.GetProperties(MaterialId.RockGranite).ToDfMaterialTensor();
     }
 
     /// <summary>
@@ -251,8 +242,8 @@ public static class VoxelMiningCrackMath
     /// Bridges micro-tip contact mechanics with macro-voxel volumetric excavation resistance:
     /// - Evaluates tip contact shear stress (<c>tau = F / A_tip</c>) against material yield.
     /// - If deflected (bare hands or blunt tool on hard rock), returns 0 progress and <see cref="DfStrikeResultType.Deflected"/>.
-    /// - If shear exceeds yield, chipping work accumulates toward block destruction (typically 2-3 hits for soil,
-    ///   4-6 hits for limestone, 8-12 hits for basalt/granite, 14-16 hits for obsidian).
+    /// - If shear exceeds yield, chipping work accumulates toward block destruction using volumetric fracture
+    ///   energy derived directly from <see cref="MaterialRegistry"/> mechanical fracture tensors.
     /// </summary>
     public static float CalculateIncrementalExcavationDamage(
         in StrikerGeometry striker,
@@ -271,16 +262,19 @@ public static class VoxelMiningCrackMath
             return 0.0f;
         }
 
-        // 2. Volumetric fracture capacity in Joules (scaled to 1 cubic meter voxel):
-        float blockExcavationJoules = targetMaterialId switch
+        // 2. Volumetric fracture capacity in Joules (scaled to 1 cubic meter voxel) derived directly
+        // from MaterialRegistry shear & impact fracture tensors (zero hardcoded material switch).
+        float shearFractureKpa = targetMaterial.ShearFracture;
+        float impactFractureKpa = targetMaterial.ImpactFracture;
+        if (MaterialRegistry.TryGetProperties(targetMaterialId, out var registryProps))
         {
-            MaterialId.SoilLoam or MaterialId.SoilSand or MaterialId.SoilClay => 320.0f, // 2-3 hits
-            MaterialId.RockLimestone or MaterialId.RockSandstone => 650.0f,             // 4-6 hits
-            MaterialId.RockGranite => 1350.0f,                                          // 8-10 hits
-            MaterialId.RockBasalt => 1550.0f,                                           // 10-12 hits
-            MaterialId.RockObsidian => 2100.0f,                                         // 14-16 hits
-            _ => 1200.0f
-        };
+            shearFractureKpa = registryProps.ShearFracture;
+            impactFractureKpa = registryProps.ImpactFracture;
+        }
+
+        float blockExcavationJoules = MathF.Max(
+            180.0f,
+            240.0f + shearFractureKpa * 0.19f + impactFractureKpa * 0.0016f);
 
         // Striker effective chipping energy: sharper tips concentrate fracture energy more efficiently
         float effectiveChippingWork = striker.KineticEnergyJoules * MathF.Sqrt(Math.Clamp(striker.SharpnessRatio, 0.1f, 4.0f));
@@ -297,4 +291,53 @@ public static class VoxelMiningCrackMath
 public static class VoxelFractureContracts
 {
     public const string ModuleVersion = "1.0.0-Live";
+
+    /// <summary>
+    /// Evaluates a kinetic mining strike against a target voxel material and builds an unmanaged
+    /// <see cref="VoxelMiningOverlayState"/> snapshot for presentation and acoustic synthesis.
+    /// Zero steady-state heap allocations.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static VoxelMiningOverlayState EvaluateStrikeOverlay(
+        int targetX,
+        int targetY,
+        int targetZ,
+        in StrikerGeometry striker,
+        MaterialId targetMaterial,
+        float priorProgress01,
+        Vector3 hitNormal,
+        uint strikeSequenceNumber,
+        out float progressDelta01)
+    {
+        var tensor = VoxelMiningCrackMath.GetMaterialTensor(targetMaterial);
+        progressDelta01 = VoxelMiningCrackMath.CalculateIncrementalExcavationDamage(
+            in striker,
+            in tensor,
+            targetMaterial,
+            out var strikeResult,
+            out float appliedShearKpa);
+
+        float nextProgress = Math.Clamp(priorProgress01 + progressDelta01, 0.0f, 1.0f);
+        if (strikeResult != DfStrikeResultType.Deflected && nextProgress >= 1.0f)
+        {
+            strikeResult = DfStrikeResultType.Shattered;
+        }
+
+        byte residualStrain6Bit = (byte)Math.Clamp((int)(nextProgress * 63.0f), 0, 63);
+        float acousticSpeedMs = VoxelMiningCrackMath.CalculateAcousticSpeedMs(targetMaterial);
+
+        return new VoxelMiningOverlayState(
+            TargetX: targetX,
+            TargetY: targetY,
+            TargetZ: targetZ,
+            ExcavationProgress: nextProgress,
+            ResidualStrain6Bit: residualStrain6Bit,
+            TargetMaterial: targetMaterial,
+            StrikeResult: strikeResult,
+            AppliedShearStressKpa: appliedShearKpa,
+            AcousticSpeedMs: acousticSpeedMs,
+            HitNormal: hitNormal,
+            StrikeSequenceNumber: strikeSequenceNumber,
+            HasActiveTarget: true);
+    }
 }

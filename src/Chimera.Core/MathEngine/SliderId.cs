@@ -573,6 +573,7 @@ public enum SliderId : ushort
 
     BuilderQuarryGiveUpFactor = 876,
     BuilderStockpileDrySearchRadius = 877,
+    BuilderReachHorizontalMeters = 878,
 
     ElvenNeedUrgencyFloor = 674,
     ElvenNightSongDrainRatio = 675,

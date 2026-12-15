@@ -205,6 +205,11 @@ public sealed class ElvenSettlementEngine
     public int DeathsOfAge { get; private set; }
     public int DeathsOfNeglect { get; private set; }
 
+    /// <summary>Caravan exchange counters linked with <c>DfTradeAndDiplomacyEngine</c>.</summary>
+    public int CaravanTradesCompleted { get; private set; }
+    public float CaravanTradeValueTotal { get; private set; }
+    public int CaravanOffenses { get; private set; }
+
     /// <summary>The latest birth or death, and the tick when it happened.</summary>
     public ElvenLifeEvent LastLifeEvent { get; private set; }
     public ulong LastLifeEventTick { get; private set; }
@@ -443,7 +448,13 @@ public sealed class ElvenSettlementEngine
             }
         }
 
-        // 3. Choice.
+        // 3. Choice (interrupt idle/watching work immediately below effectiveFloor; interrupt active recovery
+        //    only when another need drops to a critical/travel-safe level and is strictly worse or current is safe,
+        //    so an elf never starves mid-rest/mid-meal without ping-ponging across canopy bridges).
+        if (arrived && tick < elf.NextDecisionTick && ShouldInterruptActivity(in elf, tick))
+        {
+            elf.NextDecisionTick = tick;
+        }
         if (tick >= elf.NextDecisionTick)
         {
             Decide(ref elf, index, tick);
@@ -543,15 +554,54 @@ public sealed class ElvenSettlementEngine
         float tendShare = _reachableMissing > 0 ? (float)_reachableMissing / (_reachableMissing + tenders) : 0.0f;
 
         float songDrive = MathF.Max(1.0f - elf.Communion01, _availableJobs > 0 ? phenotype.CanopyAffinity01 * elf.Mood01 : 0.0f);
+        float lightForSong = day + twilight;
 
         // A need below the urgency floor comes first, whatever the hour: its weight grows without bound as it empties.
+        // In twilight (lightForSong > 0), urgent communion keeps full urgency so fast-decaying elves do not starve for song;
+        // in full darkness (lightForSong == 0), elves do not sing at all.
+        float effectiveFloor = EffectiveUrgencyFloor();
+        float walkPerTickUtil = MathF.Max(phenotype.WalkSpeedMps, float.Epsilon) / SimulationConstants.MicroTicksPerSecond;
+        float toHomeTicksUtil;
+        if (elf.Node == _settlement.StairGroundNode && _settlement.StairEdge >= 0)
+        {
+            ref readonly ElvenNavEdge stairUtil = ref _settlement.Edges[_settlement.StairEdge];
+            toHomeTicksUtil = (stairUtil.Length / walkPerTickUtil) + EstimateTravelTicks(_settlement.Nodes[stairUtil.NodeB].Position, _settlement.Nodes[elf.HomeNode].Position, in phenotype);
+        }
+        else
+        {
+            toHomeTicksUtil = EstimateTravelTicks(elf.Position, _settlement.Nodes[elf.HomeNode].Position, in phenotype);
+        }
+        float restAtHome = MathF.Max(0.0f, elf.Rest01 - (toHomeTicksUtil * _needDecayPerTick));
+        float restUrgency = MathF.Max(Urgency(elf.Rest01, effectiveFloor), Urgency(restAtHome, _needUrgencyFloor01));
+
+        float foodUrgency = Urgency(elf.Satiety01, effectiveFloor);
+        if (elf.Satiety01 < 0.55f)
+        {
+            int canopyProbe = PickForageNode(ElvenGenome.Mix(elf.Lineage, tick), in elf);
+            if (IsForestFloorFaster(in elf, canopyProbe, out _, out float oneWayFoodTicks))
+            {
+                float foodAtFloor = MathF.Max(0.0f, elf.Satiety01 - (oneWayFoodTicks * _needDecayPerTick * phenotype.MetabolicPaceScale));
+                foodUrgency = MathF.Max(foodUrgency, Urgency(foodAtFloor, _needUrgencyFloor01 * 0.75f));
+            }
+        }
+
         Span<float> utility = stackalloc float[ActivityCount];
-        utility[(int)ElvenActivity.Rest] = (1.0f - elf.Rest01) * ((1.0f + night) + Urgency(elf.Rest01));
-        utility[(int)ElvenActivity.Forage] = (1.0f - elf.Satiety01) * (((1.0f + day) * (1.0f - (grief * phenotype.Vigilance01))) + Urgency(elf.Satiety01));
-        utility[(int)ElvenActivity.SongShape] = ((songDrive * (1.0f - grief)) + ((1.0f - elf.Communion01) * Urgency(elf.Communion01))) * (day + twilight); // no song in full darkness
+        utility[(int)ElvenActivity.Rest] = (1.0f - elf.Rest01) * ((1.0f + night) + restUrgency);
+        utility[(int)ElvenActivity.Forage] = (1.0f - elf.Satiety01) * (((1.0f + day) * (1.0f - (grief * phenotype.Vigilance01))) + foodUrgency);
+        float urgentSong = lightForSong > 0.0f ? (1.0f - elf.Communion01) * Urgency(elf.Communion01, effectiveFloor) : 0.0f;
+        utility[(int)ElvenActivity.SongShape] = (songDrive * (1.0f - grief) * lightForSong) + urgentSong; // no song in full darkness
         utility[(int)ElvenActivity.Tend] = _natureSanctity01 * (1.0f + grief) * tendShare;
         utility[(int)ElvenActivity.Watch] = phenotype.Vigilance01 * (grief + (night * (1.0f - grief))) / (1 + watchers);
         utility[(int)ElvenActivity.Mourn] = grief * (1.0f - tendShare);
+
+        // Phase-desynchronize Rest and Satiety before they drain in lockstep to the floor together.
+        if (elf.Rest01 >= effectiveFloor && elf.Satiety01 >= effectiveFloor + 0.12f
+            && (lightForSong <= 0.0f || elf.Communion01 >= 0.55f)
+            && MathF.Abs(elf.Rest01 - elf.Satiety01) < 0.22f
+            && MathF.Min(elf.Rest01, elf.Satiety01) < 0.58f)
+        {
+            utility[(int)ElvenActivity.Rest] += 1.0f;
+        }
 
         // A child does no adult work (no song-shaping, tending or sentry duty). It eats, rests and mourns.
         bool child = IsChild(in elf);
@@ -587,27 +637,54 @@ public sealed class ElvenSettlementEngine
             case ElvenActivity.Forage:
                 // The canopy near the elf, or the forest floor down the stair: the elf goes where it is fed soonest.
                 targetNode = PickForageNode(pick, in elf);
-                if (IsForestFloorFaster(in elf, targetNode, out float floorTripTicks))
+                if (IsForestFloorFaster(in elf, targetNode, out float floorTripTicksForage, out _))
                 {
                     targetNode = _settlement.StairGroundNode;
 
-                    // Trip guard: a floor trip is long. When rest or song is lower than food and would fall below the
-                    // urgency floor before the elf is back, the elf serves that need first (song only in light).
-                    float tripDrain = floorTripTicks * _needDecayPerTick;
-                    bool songFirst = !child && (day + twilight) > 0.0f && elf.Communion01 < elf.Rest01;
-                    float other = songFirst ? elf.Communion01 : elf.Rest01;
-                    if (other < elf.Satiety01 && other - tripDrain < _needUrgencyFloor01)
+                    // Trip guard: a floor trip is long. When rest or song would fall below the urgency floor before the elf
+                    // is back and satiety can survive walking to that recovery node, topping it off, and walking down
+                    // the stair to the forest floor, serve that need first.
+                    float walkPerTick = MathF.Max(phenotype.WalkSpeedMps, float.Epsilon) / SimulationConstants.MicroTicksPerSecond;
+                    ref readonly ElvenNavEdge stair = ref _settlement.Edges[_settlement.StairEdge];
+                    Vector3 stairTopPos = _settlement.Nodes[stair.NodeB].Position;
+                    float stairWalkTicks = stair.Length / walkPerTick;
+                    float homeToStairTicks = EstimateTravelTicks(_settlement.Nodes[elf.HomeNode].Position, stairTopPos, in phenotype);
+                    float tripDrain = (floorTripTicksForage + homeToStairTicks) * _needDecayPerTick;
+                    float songTripDrain = lightForSong > 0.0f ? tripDrain : tripDrain * _nightSongDrainRatio;
+
+                    float toHomeTicks = EstimateTravelTicks(elf.Position, _settlement.Nodes[elf.HomeNode].Position, in phenotype);
+                    float oneWayAfterRestFood = (toHomeTicks + homeToStairTicks + stairWalkTicks) * _needDecayPerTick * phenotype.MetabolicPaceScale;
+                    float restTopOffFood = ((1.0f - elf.Rest01) / (_needRecoveryRatio * MathF.Max(0.25f, elf.Comfort01))) * phenotype.MetabolicPaceScale;
+
+                    int songJobCandidate = !child && lightForSong > 0.0f ? FindNearestAvailableJob(elf.Position) : -1;
+                    int songNodeCandidate = songJobCandidate >= 0 ? _settlement.Jobs[songJobCandidate].AnchorNode : SongNode(index, in elf, pick);
+                    float toSongTicks = songNodeCandidate >= 0 ? EstimateTravelTicks(elf.Position, _settlement.Nodes[songNodeCandidate].Position, in phenotype) : 0.0f;
+                    float songToStairTicks = songNodeCandidate >= 0 ? EstimateTravelTicks(_settlement.Nodes[songNodeCandidate].Position, stairTopPos, in phenotype) : 0.0f;
+                    float oneWayAfterSongFood = (toSongTicks + songToStairTicks + stairWalkTicks) * _needDecayPerTick * phenotype.MetabolicPaceScale;
+                    float songTopOffFood = ((1.0f - elf.Communion01) / _needRecoveryRatio) * phenotype.MetabolicPaceScale;
+
+                    bool canWaitForRest = elf.Satiety01 > oneWayAfterRestFood + restTopOffFood + 0.05f;
+                    bool canWaitForSong = elf.Satiety01 > oneWayAfterSongFood + songTopOffFood + 0.05f;
+                    bool needRestFirst = canWaitForRest && (elf.Rest01 < elf.Satiety01 || elf.Rest01 < 0.71f) && elf.Rest01 - tripDrain < effectiveFloor;
+                    bool needSongFirst = canWaitForSong && !child && lightForSong > 0.0f && (elf.Communion01 < elf.Satiety01 || elf.Communion01 < 0.71f) && elf.Communion01 - songTripDrain < effectiveFloor;
+                    if (needRestFirst && (!needSongFirst || elf.Rest01 <= elf.Communion01))
                     {
-                        choice = songFirst ? ElvenActivity.SongShape : ElvenActivity.Rest;
-                        targetJob = songFirst ? FindNearestAvailableJob(elf.Position) : -1;
-                        targetNode = songFirst ? (targetJob >= 0 ? _settlement.Jobs[targetJob].AnchorNode : GatherNode(index)) : elf.HomeNode;
+                        choice = ElvenActivity.Rest;
+                        targetJob = -1;
+                        targetNode = elf.HomeNode;
+                    }
+                    else if (needSongFirst)
+                    {
+                        choice = ElvenActivity.SongShape;
+                        targetJob = songJobCandidate;
+                        targetNode = songNodeCandidate;
                     }
                 }
                 break;
 
             case ElvenActivity.SongShape:
                 targetJob = FindNearestAvailableJob(elf.Position);
-                targetNode = targetJob >= 0 ? _settlement.Jobs[targetJob].AnchorNode : GatherNode(index);
+                targetNode = targetJob >= 0 ? _settlement.Jobs[targetJob].AnchorNode : SongNode(index, in elf, pick);
                 break;
 
             case ElvenActivity.Tend:
@@ -617,7 +694,7 @@ public sealed class ElvenSettlementEngine
                 break;
 
             default:
-                targetNode = PickTalanNode(pick, elf.Position, float.MaxValue);
+                targetNode = PickTalanNode(pick, elf.Position, grief > 0.0f ? float.MaxValue : 16.0f);
                 break;
         }
 
@@ -646,10 +723,98 @@ public sealed class ElvenSettlementEngine
         elf.NextDecisionTick = mustTravel ? ulong.MaxValue : tick + _decisionPeriodTicks;
     }
 
+    /// <summary>Proactive urgency floor scaled up by travel-time decay budget (~27s stair/climb margin).</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private float EffectiveUrgencyFloor() =>
+        Math.Clamp(_needUrgencyFloor01 + (1620.0f * _needDecayPerTick), _needUrgencyFloor01, 0.45f);
+
     /// <summary>Extra weight of a need below the urgency floor: 0 at the floor, without bound toward empty.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private float Urgency(float need01) =>
-        need01 >= _needUrgencyFloor01 ? 0.0f : (_needUrgencyFloor01 / (need01 + _needDecayPerTick)) - 1.0f; // decay step keeps the division finite
+    private float Urgency(float need01, float floor) =>
+        need01 >= floor ? 0.0f : (floor / (need01 + _needDecayPerTick)) - 1.0f; // decay step keeps the division finite
+
+    /// <summary>Local singing talan on the elf's current (or home) tree when no growth job calls.</summary>
+    private int SongNode(int elfIndex, in ElfState elf, ulong pick)
+    {
+        int currentTree = elf.Node >= 0 ? _settlement.Nodes[elf.Node].Tree : -1;
+        if (currentTree >= 0)
+        {
+            int here = FindNearestOpenNodeOnTree(currentTree, elf.Position);
+            if (here >= 0)
+            {
+                return here;
+            }
+        }
+        int homeTree = _settlement.Nodes[elf.HomeNode].Tree;
+        int local = FindNearestOpenNodeOnTree(homeTree, elf.Position);
+        return local >= 0 ? local : GatherNode(elfIndex);
+    }
+
+    private bool ShouldInterruptActivity(in ElfState elf, ulong tick)
+    {
+        float effectiveFloor = EffectiveUrgencyFloor();
+        float day = Math.Clamp(Daylight01, 0.0f, 1.0f);
+        float lightForSong = day + (4.0f * day * (1.0f - day));
+        bool child = IsChild(in elf);
+        bool urgentRest = elf.Rest01 < effectiveFloor;
+        bool floorFoodUrgent = false;
+        if (elf.Satiety01 < 0.55f && elf.Node != _settlement.StairGroundNode)
+        {
+            int canopyProbe = PickForageNode(ElvenGenome.Mix(elf.Lineage, tick), in elf);
+            if (IsForestFloorFaster(in elf, canopyProbe, out _, out float oneWayFoodTicks))
+            {
+                float foodAtFloor = elf.Satiety01 - (oneWayFoodTicks * _needDecayPerTick * elf.Phenotype.MetabolicPaceScale);
+                floorFoodUrgent = foodAtFloor < _needUrgencyFloor01 * 0.65f;
+            }
+        }
+        bool urgentFood = elf.Satiety01 < effectiveFloor;
+        bool urgentSong = !child && lightForSong > 0.0f && elf.Communion01 < effectiveFloor;
+
+        bool desyncRestFood = elf.Rest01 >= effectiveFloor && elf.Satiety01 >= effectiveFloor + 0.12f
+            && MathF.Abs(elf.Rest01 - elf.Satiety01) < 0.22f
+            && MathF.Min(elf.Rest01, elf.Satiety01) < 0.58f;
+
+        switch (elf.Activity)
+        {
+            case ElvenActivity.Watch:
+            case ElvenActivity.Tend:
+            case ElvenActivity.Mourn:
+                return urgentRest || urgentFood || floorFoodUrgent || urgentSong || desyncRestFood;
+
+            case ElvenActivity.Rest:
+            {
+                bool foodCrit = urgentFood && elf.Rest01 >= 0.72f;
+                bool songCrit = !child && lightForSong > 0.0f && elf.Communion01 < _needUrgencyFloor01 * 0.90f && elf.Rest01 >= effectiveFloor + 0.08f;
+                return foodCrit || songCrit;
+            }
+
+            case ElvenActivity.Forage:
+            {
+                if (elf.Node == _settlement.StairGroundNode)
+                {
+                    return false;
+                }
+                float critical = _needUrgencyFloor01 * 0.60f;
+                bool restCrit = elf.Rest01 < critical && elf.Satiety01 >= effectiveFloor;
+                bool songCrit = !child && lightForSong > 0.0f && elf.Communion01 < critical && elf.Satiety01 >= effectiveFloor;
+                return restCrit || songCrit;
+            }
+
+            case ElvenActivity.SongShape:
+            {
+                bool restCrit = (elf.Rest01 < effectiveFloor && elf.Communion01 >= 0.75f)
+                             || (elf.Rest01 < effectiveFloor * 0.90f && elf.Communion01 >= effectiveFloor);
+                bool foodCrit = (urgentFood && elf.Communion01 >= 0.75f)
+                             || (elf.Satiety01 < effectiveFloor * 0.90f && elf.Communion01 >= effectiveFloor);
+                bool staggerNeeds = (elf.TargetJob < 0 && elf.Communion01 >= 0.75f && (elf.Rest01 < 0.50f || elf.Satiety01 < 0.50f))
+                                 || (elf.Communion01 >= 0.90f && desyncRestFood);
+                return restCrit || foodCrit || staggerNeeds;
+            }
+
+            default:
+                return false;
+        }
+    }
 
     /// <summary>Place of an elf in the circle on the heart tree's lowest talan (choir and lament without a wounded tree).</summary>
     private int GatherNode(int elfIndex)
@@ -757,10 +922,14 @@ public sealed class ElvenSettlementEngine
         Vector3 home = nodes[elf.HomeNode].Position;
         float rangeSq = elf.Phenotype.ForageRangeM * elf.Phenotype.ForageRangeM;
         float hunger = 1.0f - elf.Satiety01;
+        int currentTree = elf.Node >= 0 ? nodes[elf.Node].Tree : -1;
+        float quickBite = MathF.Min(hunger, 0.25f);
         int nearest = -1;
         int nearestStocked = -1;
+        int nearestLocal = -1;
         float nearestDistSq = float.MaxValue;
         float nearestStockedDistSq = float.MaxValue;
+        float nearestLocalDistSq = float.MaxValue;
         for (int n = 0; n < nodes.Length; n++)
         {
             if (!nodes[n].IsOpen || nodes[n].Kind != ElvenNavNodeKind.Talan || Vector3.DistanceSquared(home, nodes[n].Position) > rangeSq)
@@ -775,6 +944,12 @@ public sealed class ElvenSettlementEngine
                 nearest = n;
             }
 
+            if (nodes[n].Tree == currentTree && distSq < nearestLocalDistSq && FoodLeft(currentTree) >= quickBite)
+            {
+                nearestLocalDistSq = distSq;
+                nearestLocal = n;
+            }
+
             if (distSq < nearestStockedDistSq && FoodLeft(nodes[n].Tree) >= hunger)
             {
                 nearestStockedDistSq = distSq;
@@ -782,7 +957,7 @@ public sealed class ElvenSettlementEngine
             }
         }
 
-        nearest = nearestStocked >= 0 ? nearestStocked : nearest;
+        nearest = nearestLocal >= 0 ? nearestLocal : (nearestStocked >= 0 ? nearestStocked : nearest);
         if (nearest < 0)
         {
             return -1;
@@ -890,7 +1065,7 @@ public sealed class ElvenSettlementEngine
             elf.Position = StandPosition(in elf, elf.Node);
             if (elf.Node == elf.TargetNode)
             {
-                elf.NextDecisionTick = tick + _decisionPeriodTicks;
+                elf.NextDecisionTick = ShouldInterruptActivity(in elf, tick) ? tick + 1 : tick + _decisionPeriodTicks;
             }
         }
         else
@@ -962,6 +1137,10 @@ public sealed class ElvenSettlementEngine
                         elf.TargetJob = -1;
                         elf.NextDecisionTick = tick + 1;
                     }
+                }
+                else if (elf.Communion01 >= 1.0f)
+                {
+                    elf.NextDecisionTick = tick + 1;
                 }
                 break;
 
@@ -1073,13 +1252,37 @@ public sealed class ElvenSettlementEngine
 
     private float FoodLeft(int tree) => tree < 0 ? _groundFood : _canopyFood[tree];
 
+    private float EstimateTravelTicks(int fromNode, int toNode, in ElvenPhenotype phenotype)
+    {
+        if (fromNode < 0 || toNode < 0 || fromNode == toNode)
+        {
+            return 0.0f;
+        }
+
+        Vector3 a = _settlement.Nodes[fromNode].Position;
+        Vector3 b = _settlement.Nodes[toNode].Position;
+        return EstimateTravelTicks(a, b, in phenotype);
+    }
+
+    private float EstimateTravelTicks(Vector3 a, Vector3 b, in ElvenPhenotype phenotype)
+    {
+        float walkPerTick = MathF.Max(phenotype.WalkSpeedMps, float.Epsilon) / SimulationConstants.MicroTicksPerSecond;
+        float climbPerTick = MathF.Max(phenotype.ClimbSpeedMps, float.Epsilon) / SimulationConstants.MicroTicksPerSecond;
+        Vector3 delta = b - a;
+        float horiz = MathF.Sqrt((delta.X * delta.X) + (delta.Z * delta.Z));
+        float vert = MathF.Abs(delta.Y);
+        float laneDetour = vert > 0.5f ? 10.0f : 0.0f; // horizontal offset to/from the climbing lane
+        return ((horiz + laneDetour) / walkPerTick) + (vert / climbPerTick);
+    }
+
     /// <summary>
     /// True when the forest floor feeds the elf sooner than the canopy node: the walk down the stair and back up plus
     /// the time to eat its fill there, against the walk to the canopy node plus the time to eat its fill there.
     /// </summary>
-    private bool IsForestFloorFaster(in ElfState elf, int canopyNode, out float floorTripTicks)
+    private bool IsForestFloorFaster(in ElfState elf, int canopyNode, out float floorTripTicks, out float oneWayFloorTicks)
     {
         floorTripTicks = 0.0f;
+        oneWayFloorTicks = 0.0f;
         int ground = _settlement.StairGroundNode;
         if (ground < 0 || !_settlement.Nodes[ground].IsOpen || !IsStairWhole() || elf.Node == ground)
         {
@@ -1096,8 +1299,14 @@ public sealed class ElvenSettlementEngine
         }
 
         ref readonly ElvenNavEdge stair = ref _settlement.Edges[_settlement.StairEdge];
-        float toStair = Vector3.Distance(elf.Position, _settlement.Nodes[stair.NodeB].Position);
-        float groundTicks = ((toStair + (2.0f * stair.Length)) / metresPerTick) + (need / groundRate);
+        Vector3 stairTop = _settlement.Nodes[stair.NodeB].Position;
+        Vector3 delta = stairTop - elf.Position;
+        float horizToStair = MathF.Sqrt((delta.X * delta.X) + (delta.Z * delta.Z));
+        float vertToStair = MathF.Abs(delta.Y);
+        float climbPerTick = MathF.Max(elf.Phenotype.ClimbSpeedMps, float.Epsilon) / SimulationConstants.MicroTicksPerSecond;
+        float toStairTicks = (horizToStair / metresPerTick) + (vertToStair / climbPerTick);
+        oneWayFloorTicks = toStairTicks + (stair.Length / metresPerTick);
+        float groundTicks = toStairTicks + ((2.0f * stair.Length) / metresPerTick) + (need / groundRate);
         floorTripTicks = groundTicks;
         if (canopyNode < 0)
         {
@@ -1106,9 +1315,11 @@ public sealed class ElvenSettlementEngine
 
         int canopyTree = _settlement.Nodes[canopyNode].Tree;
         float canopyRate = recovery * ForageYield(canopyTree);
-        if (canopyRate <= 0.0f || FoodLeft(canopyTree) < need)
+        int currentTree = elf.Node >= 0 ? _settlement.Nodes[elf.Node].Tree : -1;
+        float canopyMeal = MathF.Min(need, currentTree == canopyTree ? 0.20f : 0.25f);
+        if (canopyRate <= 0.0f || FoodLeft(canopyTree) < canopyMeal)
         {
-            return true; // the canopy near the elf has too little food left for this meal
+            return true; // the canopy near the elf has too little food left for even a quick bite
         }
 
         float canopyTicks = (Vector3.Distance(elf.Position, _settlement.Nodes[canopyNode].Position) / metresPerTick) + (need / canopyRate);
@@ -1458,6 +1669,35 @@ public sealed class ElvenSettlementEngine
         float delta = DiplomaticGrievance - _grievanceDrained;
         _grievanceDrained = DiplomaticGrievance;
         return delta;
+    }
+
+    /// <summary>
+    /// Applies the outcome of a <c>DfTradeAndDiplomacyEngine</c> caravan exchange to the grove:
+    /// an offended caravan (e.g. wooden taboo) adds diplomatic grievance and grief; peaceful trade
+    /// raises communion and eases lingering grief once trees are healthy.
+    /// </summary>
+    public void ApplyCaravanDiplomacyExchange(bool accepted, bool offended, float tradeValue)
+    {
+        if (offended)
+        {
+            CaravanOffenses++;
+            float spike = MathF.Max(10.0f, Culture.WoodTabooStrength01 * 45.0f);
+            DiplomaticGrievance += spike;
+            Grief01 = MathF.Min(1.0f, Grief01 + (0.15f * Culture.WoodTabooStrength01));
+            return;
+        }
+
+        if (accepted && tradeValue > 0.0f)
+        {
+            CaravanTradesCompleted++;
+            CaravanTradeValueTotal += tradeValue;
+            float justifiedGrief = Math.Clamp(Culture.GriefPerLostTreeHealth * _warden.TotalDeficit, 0.0f, 1.0f);
+            Grief01 = MathF.Max(justifiedGrief, Grief01 - 0.05f);
+            for (int i = 0; i < _population; i++)
+            {
+                _elves[i].Communion01 = MathF.Min(1.0f, _elves[i].Communion01 + 0.04f);
+            }
+        }
     }
 
     public float GetTreeHealth01(int treeIndex) => _warden.GetHealth01(treeIndex);

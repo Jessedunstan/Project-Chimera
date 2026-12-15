@@ -2,6 +2,7 @@ using System;
 using System.Numerics;
 using Chimera.Core.Macro.Architecture;
 using Chimera.Core.Macro.Materials;
+using Chimera.Core.Navigation;
 using Chimera.Core.Voxels;
 
 namespace Chimera.Core.Micro.AI;
@@ -450,21 +451,6 @@ public sealed partial class BlueprintBuilderCrew
         z = maxZ - 1 - i;
     }
 
-    /// <summary>The highest voxel that a builder can reach from a work cell on the ring of the site, or int.MinValue.</summary>
-    private int ResolveMaxReachY(VoxelWorld world, BlueprintConstructionSite site, ulong tick)
-    {
-        int best = int.MinValue;
-        int ring = RingLength(site);
-        for (int r = 0; r < ring; r++)
-        {
-            RingCell(site, r, out int x, out int z);
-            if (!TryResolveStandCell(world, x, site.OriginY, z, site.Layout.DimY, out var stand)) continue;
-            if (IsBlockedStand(stand, tick)) continue;
-            best = Math.Max(best, (int)MathF.Floor(stand.Y) + Settings.ReachAboveFeetVoxels);
-        }
-        return best;
-    }
-
     // ---------------------------------------------------------------- scaffold plan
 
     private int FindScaffoldCell(int x, int y, int z)
@@ -484,6 +470,25 @@ public sealed partial class BlueprintBuilderCrew
             if (_scaffoldState[i] == state) count++;
         }
         return count;
+    }
+
+    private bool ColumnHasScaffold(int x, int z)
+    {
+        for (int i = 0; i < MaxScaffoldCells; i++)
+        {
+            if (_scaffoldState[i] != ScaffoldFree && _scaffoldX[i] == x && _scaffoldZ[i] == z) return true;
+        }
+        return false;
+    }
+
+    private bool HasPlannedScaffoldCells(int plan)
+    {
+        for (int i = 0; i < MaxScaffoldCells; i++)
+        {
+            byte state = _scaffoldState[i];
+            if ((state == ScaffoldPlanned || state == ScaffoldBuildClaimed) && _scaffoldPlan[i] == plan) return true;
+        }
+        return false;
     }
 
     private int CountPlannedScaffoldCells(MaterialId material)
@@ -507,8 +512,9 @@ public sealed partial class BlueprintBuilderCrew
     }
 
     /// <summary>
-    /// Makes sure that the stair of the site has the steps for a builder with feet at <paramref name="neededFeetY"/>.
-    /// Returns false if no stair fits (a non-air cell in the way, a fluid below, or a full registry).
+    /// Makes sure that the scaffold stair and walkway of the site reach every pending out-of-reach step on the active
+    /// layer for a builder with feet at <paramref name="neededFeetY"/>.
+    /// Returns false if no scaffold fits (a non-air cell in the way, a fluid below, or a full registry).
     /// </summary>
     private bool TryPlanScaffold(VoxelWorld world, ColonyConstructionLedger ledger, ConstructionMaterialStockpile stockpile, BlueprintConstructionSite site, int neededFeetY, ulong tick)
     {
@@ -520,88 +526,302 @@ public sealed partial class BlueprintBuilderCrew
             if (_planSite[p] == null && freePlan < 0) freePlan = p;
         }
 
+        int targetPlan = plan >= 0 ? plan : freePlan;
+        if (targetPlan < 0) return false;
+        if (plan >= 0 && HasPlannedScaffoldCells(plan)) return true;
+
         int ring = RingLength(site);
-        if (plan >= 0)
+        int freeCells = CountScaffoldCells(ScaffoldFree);
+        Span<int> outOfReachSteps = stackalloc int[64];
+        int totalOutOfReach = CollectOutOfReachSteps(world, site, tick, outOfReachSteps);
+        if (totalOutOfReach == 0) return true;
+
+        var best = FindBestScaffoldCandidate(world, ledger, site, plan, ring, freeCells, neededFeetY, outOfReachSteps[..totalOutOfReach], allowStructureAccess: false, tick);
+
+        // If a direct ring walkway at neededFeetY - 1 cannot cover every out-of-reach step (for example interior steps
+        // more than ReachHorizontalMeters from the ring), compare against raising a stair onto built walls/decks.
+        if (best.Covered < totalOutOfReach)
         {
-            int neededSteps = neededFeetY - _planBaseY[plan];
-            if (_planSteps[plan] >= neededSteps) return true;
-            if (neededSteps + 1 > ring) return false;
-            if (!ValidateStair(world, ledger, site, _planStart[plan], _planBaseY[plan], _planSteps[plan] + 1, neededSteps, out int cells) || cells > CountScaffoldCells(ScaffoldFree)) return false;
-            AddStairCells(world, site, plan, _planSteps[plan] + 1, neededSteps);
-            return true;
+            int maxTryFeetY = site.ActiveLayerY + 1;
+            for (int tryFeetY = neededFeetY + 1; tryFeetY <= maxTryFeetY; tryFeetY++)
+            {
+                var alt = FindBestScaffoldCandidate(world, ledger, site, plan, ring, freeCells, tryFeetY, outOfReachSteps[..totalOutOfReach], allowStructureAccess: true, tick);
+                if (alt.Start >= 0 && (alt.Covered > best.Covered || (alt.Covered == best.Covered && alt.NewCells < best.NewCells)))
+                {
+                    best = alt;
+                }
+            }
         }
 
-        if (freePlan < 0) return false;
+        if (best.Start < 0) return false;
+        if (best.NewCells == 0) return true; // already planned and waiting to be built
 
-        // The smallest stair: each ring cell is a possible base, at the real ground level of its column. On a slope the
-        // uphill side needs fewer steps; a column on the downhill side gets a post of scaffold voxels down to the ground.
-        int bestStart = -1, bestBase = 0, bestSteps = 0, bestCells = int.MaxValue;
-        int freeCells = CountScaffoldCells(ScaffoldFree);
+        if (plan < 0)
+        {
+            _planSite[targetPlan] = site;
+            _planStart[targetPlan] = best.Start;
+            _planBaseY[targetPlan] = best.Base;
+            _planSteps[targetPlan] = 0;
+            _planMaterial[targetPlan] = ChooseScaffoldMaterial(world, ledger, stockpile, best.NewCells, tick);
+        }
+
+        AddWalkwayCells(world, site, targetPlan, best.Start, best.Dir, best.Len, best.Base, best.Ramp, best.TargetTopY);
+        return true;
+    }
+
+    private readonly record struct ScaffoldCandidate(int Start, int Dir, int Len, int Base, int Ramp, int TargetTopY, int Covered, int NewCells);
+
+    private ScaffoldCandidate FindBestScaffoldCandidate(
+        VoxelWorld world,
+        ColonyConstructionLedger ledger,
+        BlueprintConstructionSite site,
+        int plan,
+        int ring,
+        int freeCells,
+        int neededFeetY,
+        ReadOnlySpan<int> outOfReachSteps,
+        bool allowStructureAccess,
+        ulong tick)
+    {
+        int targetTopY = neededFeetY - 1;
+        int totalOutOfReach = outOfReachSteps.Length;
+        Span<ulong> ringCoverMask = allowStructureAccess ? stackalloc ulong[ring] : Span<ulong>.Empty;
+        if (allowStructureAccess)
+        {
+            BuildRingStructureAccessMasks(world, site, targetTopY, outOfReachSteps, ringCoverMask);
+        }
+
+        int bestStart = -1, bestDir = 1, bestLen = 0, bestBase = 0, bestRamp = 0;
+        int bestCovered = 0, bestNewCells = int.MaxValue;
+
         for (int start = 0; start < ring; start++)
         {
             RingCell(site, start, out int bx, out int bz);
+            if (ColumnHasScaffold(bx, bz)) continue;
             if (!TryResolveStandCell(world, bx, site.OriginY, bz, site.Layout.DimY, out var baseStand) || IsBlockedStand(baseStand, tick)) continue;
             int baseY = (int)MathF.Floor(baseStand.Y);
-            int steps = neededFeetY - baseY;
-            if (steps <= 0 || steps + 1 > ring) continue;
-            if (!ValidateStair(world, ledger, site, start, baseY, 1, steps, out int cells) || cells > freeCells || cells >= bestCells) continue;
-            bestStart = start; bestBase = baseY; bestSteps = steps; bestCells = cells;
-        }
-        if (bestStart < 0) return false;
+            int rampSteps = Math.Max(0, neededFeetY - baseY);
+            if (rampSteps >= ring) continue;
 
-        _planSite[freePlan] = site;
-        _planStart[freePlan] = bestStart;
-        _planBaseY[freePlan] = bestBase;
-        _planSteps[freePlan] = 0;
-        _planMaterial[freePlan] = ChooseScaffoldMaterial(world, ledger, stockpile, bestCells, tick);
-        AddStairCells(world, site, freePlan, 1, bestSteps);
-        return true;
+            for (int dir = 1; dir >= -1; dir -= 2)
+            {
+                int runningNewCells = 0;
+                ulong accessMask = 0;
+                bool valid = true;
+                for (int len = 1; len < ring && valid; len++)
+                {
+                    int ringIndex = (((start + (dir * len)) % ring) + ring) % ring;
+                    RingCell(site, ringIndex, out int x, out int z);
+                    int colTopY = len <= rampSteps ? (baseY + len - 1) : targetTopY;
+                    if (!ValidateScaffoldColumn(world, ledger, site, plan, x, z, colTopY, baseY, out int colNewCells))
+                    {
+                        valid = false;
+                        break;
+                    }
+
+                    runningNewCells += colNewCells;
+                    if (runningNewCells > freeCells)
+                    {
+                        valid = false;
+                        break;
+                    }
+
+                    if (len < rampSteps) continue;
+
+                    int covered;
+                    if (allowStructureAccess)
+                    {
+                        accessMask |= ringCoverMask[ringIndex];
+                        covered = System.Numerics.BitOperations.PopCount(accessMask);
+                    }
+                    else
+                    {
+                        covered = CountCoveredOutOfReachSteps(site, outOfReachSteps, start, dir, len, baseY, rampSteps, targetTopY);
+                    }
+                    if (covered == 0) continue;
+
+                    if (covered > bestCovered || (covered == bestCovered && runningNewCells < bestNewCells))
+                    {
+                        bestCovered = covered;
+                        bestNewCells = runningNewCells;
+                        bestStart = start;
+                        bestDir = dir;
+                        bestLen = len;
+                        bestBase = baseY;
+                        bestRamp = rampSteps;
+                    }
+
+                    if (covered == totalOutOfReach) break;
+                }
+            }
+        }
+
+        return new ScaffoldCandidate(bestStart, bestDir, bestLen, bestBase, bestRamp, targetTopY, bestCovered, bestNewCells);
     }
 
-    /// <summary>
-    /// Checks the stair steps <paramref name="fromStep"/> to <paramref name="toStep"/>: each column top is free to stand on
-    /// (2 air cells above it) and the air cells below the top rest on solid ground. A scaffold never replaces a non-air voxel.
-    /// </summary>
-    private bool ValidateStair(VoxelWorld world, ColonyConstructionLedger ledger, BlueprintConstructionSite site, int start, int groundFeetY, int fromStep, int toStep, out int newCells)
+    private void BuildRingStructureAccessMasks(VoxelWorld world, BlueprintConstructionSite site, int targetTopY, ReadOnlySpan<int> outOfReachSteps, Span<ulong> ringCoverMask)
+    {
+        var steps = site.Steps;
+        int minX = site.OriginX, maxX = site.OriginX + site.Layout.DimX - 1;
+        int minZ = site.OriginZ, maxZ = site.OriginZ + site.Layout.DimZ - 1;
+        const int MaxVisited = 96;
+        Span<int> qx = stackalloc int[MaxVisited];
+        Span<int> qy = stackalloc int[MaxVisited];
+        Span<int> qz = stackalloc int[MaxVisited];
+
+        for (int r = 0; r < ringCoverMask.Length; r++)
+        {
+            RingCell(site, r, out int rx, out int rz);
+            if (!world.GetVoxel(rx, targetTopY + 1, rz).IsAir || !world.GetVoxel(rx, targetTopY + 2, rz).IsAir) continue;
+
+            ulong mask = 0;
+            var ringStand = new Vector3(rx + 0.5f, targetTopY + 1.0f, rz + 0.5f);
+            for (int o = 0; o < outOfReachSteps.Length; o++)
+            {
+                ref readonly BlueprintBuildStep step = ref steps[outOfReachSteps[o]];
+                if (CanStandCellReach(ringStand, step.X, step.Y, step.Z)) mask |= 1UL << o;
+            }
+
+            int count = 0;
+            for (int d = 0; d < 4; d++)
+            {
+                int dx = d == 0 ? 1 : d == 1 ? -1 : 0;
+                int dz = d == 2 ? 1 : d == 3 ? -1 : 0;
+                int nx = rx + dx, nz = rz + dz;
+                if (nx < minX || nx > maxX || nz < minZ || nz > maxZ) continue;
+                if (!VoxelPathfinder.TryGetTransition(world, rx, targetTopY, rz, dx, dz, out int ix, out int iy, out int iz)) continue;
+                if (!world.GetVoxel(ix, iy, iz).IsSolid || world.GetVoxel(ix, iy + 1, iz).IsFluid || world.GetVoxel(ix, iy + 2, iz).IsFluid) continue;
+                if (count < MaxVisited)
+                {
+                    qx[count] = ix; qy[count] = iy; qz[count] = iz; count++;
+                }
+            }
+
+            for (int head = 0; head < count; head++)
+            {
+                int cx = qx[head], cy = qy[head], cz = qz[head];
+                for (int d = 0; d < 4; d++)
+                {
+                    int dx = d == 0 ? 1 : d == 1 ? -1 : 0;
+                    int dz = d == 2 ? 1 : d == 3 ? -1 : 0;
+                    if (!VoxelPathfinder.TryGetTransition(world, cx, cy, cz, dx, dz, out int nx, out int ny, out int nz)) continue;
+                    if (nx < minX || nx > maxX || nz < minZ || nz > maxZ) continue;
+                    if (!world.GetVoxel(nx, ny, nz).IsSolid || world.GetVoxel(nx, ny + 1, nz).IsFluid || world.GetVoxel(nx, ny + 2, nz).IsFluid) continue;
+
+                    bool seen = false;
+                    for (int v = 0; v < count; v++)
+                    {
+                        if (qx[v] == nx && qy[v] == ny && qz[v] == nz) { seen = true; break; }
+                    }
+                    if (!seen && count < MaxVisited)
+                    {
+                        qx[count] = nx; qy[count] = ny; qz[count] = nz; count++;
+                    }
+                }
+            }
+
+            for (int v = 0; v < count; v++)
+            {
+                var stand = new Vector3(qx[v] + 0.5f, qy[v] + 1.0f, qz[v] + 0.5f);
+                for (int o = 0; o < outOfReachSteps.Length; o++)
+                {
+                    if ((mask & (1UL << o)) != 0) continue;
+                    ref readonly BlueprintBuildStep step = ref steps[outOfReachSteps[o]];
+                    if (CanStandCellReach(stand, step.X, step.Y, step.Z)) mask |= 1UL << o;
+                }
+            }
+            ringCoverMask[r] = mask;
+        }
+    }
+
+    private int CollectOutOfReachSteps(VoxelWorld world, BlueprintConstructionSite site, ulong tick, Span<int> outSteps)
+    {
+        int layerY = site.ActiveLayerY;
+        var steps = site.Steps;
+        int count = 0;
+        for (int i = site.NextStepIndex; i < steps.Length && count < outSteps.Length; i++)
+        {
+            if (site.IsStepDone(i) || site.GetClaimOwner(i) != BlueprintConstructionSite.NoClaim) continue;
+            ref readonly BlueprintBuildStep step = ref steps[i];
+            if (step.Y > layerY) continue;
+            if (!HasReachableStandCell(world, site, step.X, step.Y, step.Z, tick))
+            {
+                outSteps[count++] = i;
+            }
+        }
+        return count;
+    }
+
+    private int CountCoveredOutOfReachSteps(BlueprintConstructionSite site, ReadOnlySpan<int> outSteps, int start, int dir, int len, int baseY, int rampSteps, int targetTopY)
+    {
+        var steps = site.Steps;
+        int covered = 0;
+        for (int o = 0; o < outSteps.Length; o++)
+        {
+            ref readonly BlueprintBuildStep step = ref steps[outSteps[o]];
+
+            for (int k = 1; k <= len; k++)
+            {
+                RingCell(site, start + (dir * k), out int sx, out int sz);
+                int colTopY = k <= rampSteps ? (baseY + k - 1) : targetTopY;
+                var candidate = new Vector3(sx + 0.5f, colTopY + 1.0f, sz + 0.5f);
+                if (CanStandCellReach(candidate, step.X, step.Y, step.Z))
+                {
+                    covered++;
+                    break;
+                }
+            }
+        }
+        return covered;
+    }
+
+    private bool ValidateScaffoldColumn(VoxelWorld world, ColonyConstructionLedger ledger, BlueprintConstructionSite site, int existingPlan, int x, int z, int topY, int groundFeetY, out int newCells)
     {
         newCells = 0;
         int lowestY = groundFeetY - site.Layout.DimY - 1;
-        for (int k = fromStep; k <= toStep; k++)
+        if (!world.GetVoxel(x, topY + 1, z).IsAir || !world.GetVoxel(x, topY + 2, z).IsAir) return false;
+        if (IsReservedByOther(ledger, existingPlan, x, topY + 1, z) || IsReservedByOther(ledger, existingPlan, x, topY + 2, z)) return false;
+
+        int y = topY;
+        while (y >= lowestY)
         {
-            RingCell(site, start + k, out int x, out int z);
-            int topY = groundFeetY + k - 1;
-            if (!world.GetVoxel(x, topY + 1, z).IsAir || !world.GetVoxel(x, topY + 2, z).IsAir) return false;
-
-            // A stair cell or its head room must not be a cell of another stair or of a blueprint (this or another site).
-            if (IsReservedCell(ledger, x, topY + 1, z) || IsReservedCell(ledger, x, topY + 2, z)) return false;
-
-            int y = topY;
-            while (y >= lowestY && world.GetVoxel(x, y, z).IsAir)
+            int existingCell = FindScaffoldCell(x, y, z);
+            if (existingCell >= 0)
             {
-                if (IsReservedCell(ledger, x, y, z)) return false;
-                newCells++;
+                if (existingPlan < 0 || _scaffoldPlan[existingCell] != existingPlan) return false;
                 y--;
+                continue;
             }
-            if (y < lowestY || !world.GetVoxel(x, y, z).IsSolid) return false;
+
+            if (world.GetVoxel(x, y, z).IsSolid) return true;
+            if (!world.GetVoxel(x, y, z).IsAir) return false;
+            if (IsBlueprintCell(ledger, x, y, z)) return false;
+            newCells++;
+            y--;
         }
-        return true;
+        return false;
     }
 
-    private bool IsReservedCell(ColonyConstructionLedger ledger, int x, int y, int z) =>
-        FindScaffoldCell(x, y, z) >= 0 || IsBlueprintCell(ledger, x, y, z);
-
-    private void AddStairCells(VoxelWorld world, BlueprintConstructionSite site, int plan, int fromStep, int toStep)
+    private bool IsReservedByOther(ColonyConstructionLedger ledger, int existingPlan, int x, int y, int z)
     {
-        int groundFeetY = _planBaseY[plan];
+        int cell = FindScaffoldCell(x, y, z);
+        if (cell >= 0 && (existingPlan < 0 || _scaffoldPlan[cell] != existingPlan)) return true;
+        return IsBlueprintCell(ledger, x, y, z);
+    }
+
+    private void AddWalkwayCells(VoxelWorld world, BlueprintConstructionSite site, int plan, int start, int dir, int len, int baseY, int rampSteps, int targetTopY)
+    {
         int slot = 0;
-        for (int k = fromStep; k <= toStep; k++)
+        for (int k = 1; k <= len; k++)
         {
-            RingCell(site, _planStart[plan] + k, out int x, out int z);
-            int topY = groundFeetY + k - 1;
+            RingCell(site, start + (dir * k), out int x, out int z);
+            int topY = k <= rampSteps ? (baseY + k - 1) : targetTopY;
             int bottom = topY;
-            while (world.GetVoxel(x, bottom - 1, z).IsAir) bottom--;
+            int minBottom = baseY - site.Layout.DimY - 2;
+            while (bottom > minBottom && world.GetVoxel(x, bottom - 1, z).IsAir && FindScaffoldCell(x, bottom - 1, z) < 0) bottom--;
             for (int y = bottom; y <= topY; y++)
             {
+                if (FindScaffoldCell(x, y, z) >= 0 || world.GetVoxel(x, y, z).IsSolid) continue;
                 while (_scaffoldState[slot] != ScaffoldFree) slot++;
                 _scaffoldX[slot] = x;
                 _scaffoldY[slot] = y;
@@ -610,7 +830,7 @@ public sealed partial class BlueprintBuilderCrew
                 _scaffoldState[slot] = ScaffoldPlanned;
             }
         }
-        _planSteps[plan] = toStep;
+        _planSteps[plan] = Math.Max(_planSteps[plan], len);
     }
 
     // ---------------------------------------------------------------- scaffold trips
@@ -625,13 +845,15 @@ public sealed partial class BlueprintBuilderCrew
         float loadKg = 0f;
         float unitKg = 0f;
 
-        // Removal: the highest placed cells of a complete site first.
+        // Removal: the highest placed cells of a complete site first (wait until enabled builders descend from the site).
         while (claims < MaxClaimsPerTrip && (claims == 0 || loadKg + unitKg <= _carryCapacityKg))
         {
             int best = -1;
             for (int i = 0; i < MaxScaffoldCells; i++)
             {
-                if (_scaffoldState[i] != ScaffoldPlaced || !_planSite[_scaffoldPlan[i]]!.IsComplete) continue;
+                if (_scaffoldState[i] != ScaffoldPlaced) continue;
+                var planSite = _planSite[_scaffoldPlan[i]];
+                if (planSite == null || !planSite.IsComplete || HasEnabledBuilderOnUpperSite(planSite, b)) continue;
                 if (best < 0 || _scaffoldY[i] > _scaffoldY[best]) best = i;
             }
             if (best < 0) break;
@@ -677,6 +899,27 @@ public sealed partial class BlueprintBuilderCrew
         return true;
     }
 
+    private bool HasEnabledBuilderOnUpperSite(BlueprintConstructionSite site, Builder self)
+    {
+        float minX = site.OriginX - 1.5f;
+        float maxX = site.OriginX + site.Layout.DimX + 1.5f;
+        float minZ = site.OriginZ - 1.5f;
+        float maxZ = site.OriginZ + site.Layout.DimZ + 1.5f;
+        float groundThresholdY = site.OriginY + 2.5f;
+        for (int i = 0; i < _builders.Length; i++)
+        {
+            var other = _builders[i];
+            if (other == self || !other.Enabled || other.Kind == CrewTripKind.ScaffoldStrip) continue;
+            if (other.Position.X >= minX && other.Position.X <= maxX
+                && other.Position.Z >= minZ && other.Position.Z <= maxZ
+                && other.Position.Y > groundThresholdY)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static void StartScaffoldTrip(Builder b, CrewTripKind kind, int claims, int units)
     {
         b.Kind = kind;
@@ -692,11 +935,8 @@ public sealed partial class BlueprintBuilderCrew
     {
         int first = b.Claims[b.NextClaim];
         var site = _planSite[_scaffoldPlan[first]]!;
-        int maxY = _scaffoldY[first];
-        for (int c = b.NextClaim; c < b.ClaimCount; c++) maxY = Math.Max(maxY, _scaffoldY[b.Claims[c]]);
-
         bool building = b.Kind == CrewTripKind.ScaffoldBuild;
-        return TryResolveSiteStandPosition(world, site, _scaffoldX[first], _scaffoldZ[first], maxY, _scaffoldX[first], _scaffoldZ[first], avoidScaffoldWork: building, b, tick, out b.StandPosition);
+        return TryResolveSiteStandPosition(world, site, _scaffoldX[first], _scaffoldZ[first], _scaffoldY[first], _scaffoldX[first], _scaffoldZ[first], avoidScaffoldWork: building, allowOuterScaffoldRing: true, b, tick, out b.StandPosition);
     }
 
     private void StepScaffoldWork(Builder b, ulong tick, VoxelWorld world, ConstructionMaterialStockpile stockpile, Span<BlueprintBuildStep> modified, ref int modifiedCount)
@@ -712,6 +952,7 @@ public sealed partial class BlueprintBuilderCrew
         int x = _scaffoldX[cell];
         int y = _scaffoldY[cell];
         int z = _scaffoldZ[cell];
+        var site = _planSite[_scaffoldPlan[cell]]!;
         FaceToward(b, new Vector3(x + 0.5f, b.Position.Y, z + 0.5f));
 
         bool strip = b.Kind == CrewTripKind.ScaffoldStrip;
@@ -723,6 +964,19 @@ public sealed partial class BlueprintBuilderCrew
         {
             if (b.Activity != BuilderActivity.WaitingForLayer) SetActivity(b, BuilderActivity.WaitingForLayer, tick);
             b.ArmSwing = 0f;
+            return;
+        }
+
+        bool standingOnTargetColumn = (int)MathF.Floor(b.Position.X) == x && (int)MathF.Floor(b.Position.Z) == z;
+        if (standingOnTargetColumn || !IsInPlacementReach(b.Position, x, y, z))
+        {
+            if (EnsureWithinStepReach(b, site, x, y, z, x, z, avoidScaffoldWork: !strip, tick, world))
+            {
+                b.ArmSwing = 0f;
+                return;
+            }
+
+            AbandonTrip(b, tick, stockpile);
             return;
         }
 

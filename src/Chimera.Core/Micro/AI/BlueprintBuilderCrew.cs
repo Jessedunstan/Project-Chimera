@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using Chimera.Core.Common;
 using Chimera.Core.Ecology;
 using Chimera.Core.Macro.Architecture;
 using Chimera.Core.Macro.Materials;
@@ -130,6 +131,21 @@ public sealed partial class BlueprintBuilderCrew
     private readonly Vector3[] _blockedStands = new Vector3[MaxBlockedStands];
     private readonly ulong[] _blockedStandExpiryTicks = new ulong[MaxBlockedStands];
     private int _blockedStandCursor;
+
+    private const int InteriorReachCacheSize = 64;
+    private readonly int[] _interiorCacheX = new int[InteriorReachCacheSize];
+    private readonly int[] _interiorCacheY = new int[InteriorReachCacheSize];
+    private readonly int[] _interiorCacheZ = new int[InteriorReachCacheSize];
+    private readonly bool[] _interiorCacheResult = new bool[InteriorReachCacheSize];
+    private readonly ulong[] _interiorCacheSiteId = new ulong[InteriorReachCacheSize];
+    private int _interiorCacheCount;
+    private ulong _interiorCacheGeneration = 1;
+
+    private void InvalidateInteriorReachCache()
+    {
+        _interiorCacheCount = 0;
+        _interiorCacheGeneration++;
+    }
 
     private readonly VoxelPathfinder _pathfinder = new(PathSearchNodeBudget);
     private readonly Builder[] _builders;
@@ -297,6 +313,7 @@ public sealed partial class BlueprintBuilderCrew
         {
             StepBuilder(_builders[i], microTick, world, ledger, stockpile, modified, ref modifiedCount);
         }
+        if (modifiedCount > 0) InvalidateInteriorReachCache();
 
         if (CountEnabledBuilders() == 0)
         {
@@ -454,6 +471,18 @@ public sealed partial class BlueprintBuilderCrew
             return;
         }
 
+        if (!IsInPlacementReach(b.Position, step.X, step.Y, step.Z))
+        {
+            if (EnsureWithinStepReach(b, site, step.X, step.Y, step.Z, excludeX: int.MinValue, excludeZ: int.MinValue, avoidScaffoldWork: false, tick, world))
+            {
+                b.ArmSwing = 0f;
+                return;
+            }
+
+            AbandonTrip(b, tick, stockpile);
+            return;
+        }
+
         if (b.Activity != BuilderActivity.Placing) SetActivity(b, BuilderActivity.Placing, tick);
         b.ArmSwing = WorkSwing(tick);
         if (tick - b.ActivityTick < (ulong)WorkCycleTicks) return;
@@ -508,12 +537,13 @@ public sealed partial class BlueprintBuilderCrew
             if (site.IsComplete) continue;
 
             int layerY = site.ActiveLayerY;
-            int maxReachY = ResolveMaxReachY(world, site, tick);
             int lowestOutOfReachY = int.MaxValue;
             var steps = site.Steps;
             float loadKg = 0f;
             int claims = 0;
             int units = 0;
+            bool hasAnchorStand = false;
+            Vector3 anchorStand = default;
 
             for (int i = site.NextStepIndex; i < steps.Length && claims < MaxClaimsPerTrip; i++)
             {
@@ -536,7 +566,12 @@ public sealed partial class BlueprintBuilderCrew
                     continue;
                 }
 
-                if (step.Y > maxReachY)
+                if (claims > 0 && hasAnchorStand && !CanStandCellReach(anchorStand, step.X, step.Y, step.Z))
+                {
+                    continue;
+                }
+
+                if (!HasReachableStandCell(world, site, step.X, step.Y, step.Z, tick))
                 {
                     lowestOutOfReachY = Math.Min(lowestOutOfReachY, step.Y);
                     continue;
@@ -556,6 +591,11 @@ public sealed partial class BlueprintBuilderCrew
 
                     loadKg += unitKg;
                     units++;
+                }
+
+                if (!hasAnchorStand)
+                {
+                    hasAnchorStand = TryResolveSiteStandPosition(world, site, step.X, step.Z, step.Y, int.MinValue, int.MinValue, avoidScaffoldWork: false, allowOuterScaffoldRing: false, b, tick, out anchorStand);
                 }
 
                 site.TryClaimStep(i, b.Index);
@@ -598,9 +638,7 @@ public sealed partial class BlueprintBuilderCrew
         {
             var site = b.Site!;
             ref readonly BlueprintBuildStep first = ref site.Steps[b.Claims[b.NextClaim]];
-            int maxY = first.Y;
-            for (int c = b.NextClaim; c < b.ClaimCount; c++) maxY = Math.Max(maxY, site.Steps[b.Claims[c]].Y);
-            resolved = TryResolveSiteStandPosition(world, site, first.X, first.Z, maxY, int.MinValue, int.MinValue, avoidScaffoldWork: false, b, tick, out b.StandPosition);
+            resolved = TryResolveSiteStandPosition(world, site, first.X, first.Z, first.Y, int.MinValue, int.MinValue, avoidScaffoldWork: false, allowOuterScaffoldRing: false, b, tick, out b.StandPosition);
         }
         else
         {
@@ -682,13 +720,27 @@ public sealed partial class BlueprintBuilderCrew
     }
 
     /// <summary>Walks the builder to <paramref name="target"/> (feet position). Returns true when the builder is there.</summary>
-    private bool AdvanceTo(Builder b, Vector3 target, ulong tick, VoxelWorld world)
+    private bool AdvanceTo(Builder b, Vector3 target, ulong tick, VoxelWorld world, float arrivalRadius = ArrivalDistanceMeters)
     {
         float dx = target.X - b.Position.X;
         float dz = target.Z - b.Position.Z;
         // The builder must also be on the floor of the target (a work cell on a scaffold is above the ground beside it).
         bool sameFloor = MathF.Abs(target.Y - b.Position.Y) < SameFloorToleranceMeters;
-        if ((dx * dx) + (dz * dz) <= ArrivalDistanceMeters * ArrivalDistanceMeters && sameFloor)
+        if (!sameFloor && (dx * dx) + (dz * dz) <= arrivalRadius * arrivalRadius && b.Position.Y > target.Y && b.Kind == CrewTripKind.Blueprint && b.Site != null)
+        {
+            // If another builder placed a floor block on this interior stand cell while we walked here, step onto the raised floor.
+            if (TryResolveStandCell(world, (int)MathF.Floor(target.X), (int)MathF.Floor(target.Y), (int)MathF.Floor(target.Z), 2, out var refreshed)
+                && MathF.Abs(refreshed.Y - b.Position.Y) < SameFloorToleranceMeters)
+            {
+                ref readonly BlueprintBuildStep curStep = ref b.Site.Steps[b.Claims[b.NextClaim]];
+                if (CanStandCellReach(refreshed, curStep.X, curStep.Y, curStep.Z))
+                {
+                    b.StandPosition = refreshed;
+                    sameFloor = true;
+                }
+            }
+        }
+        if ((dx * dx) + (dz * dz) <= arrivalRadius * arrivalRadius && sameFloor)
         {
             b.Locomotion.CancelPath();
             b.Velocity = Vector3.Zero;
@@ -811,17 +863,171 @@ public sealed partial class BlueprintBuilderCrew
         _blockedStandCursor = (_blockedStandCursor + 1) % MaxBlockedStands;
     }
 
-    /// <summary>
-    /// Finds the work cell on the ring nearest to the target column, from which the builder reaches
-    /// <paramref name="maxTargetY"/>. The column (<paramref name="excludeX"/>, <paramref name="excludeZ"/>) is not used,
-    /// and with <paramref name="avoidScaffoldWork"/> no column with scaffold cells still to place is used.
-    /// </summary>
-    private bool TryResolveSiteStandPosition(VoxelWorld world, BlueprintConstructionSite site, int targetX, int targetZ, int maxTargetY, int excludeX, int excludeZ, bool avoidScaffoldWork, Builder self, ulong tick, out Vector3 standPosition)
+    private bool IsInPlacementReach(Vector3 builderPosition, int targetX, int targetY, int targetZ)
     {
-        int minX = site.OriginX - 1;
-        int maxX = site.OriginX + site.Layout.DimX;
-        int minZ = site.OriginZ - 1;
-        int maxZ = site.OriginZ + site.Layout.DimZ;
+        int footY = (int)MathF.Floor(builderPosition.Y + 0.01f);
+        if (targetY > footY + Settings.ReachAboveFeetVoxels) return false;
+        float dx = builderPosition.X - (targetX + 0.5f);
+        float dz = builderPosition.Z - (targetZ + 0.5f);
+        return (dx * dx) + (dz * dz) <= Settings.ReachHorizontalMeters * Settings.ReachHorizontalMeters;
+    }
+
+    private bool CanStandCellReach(Vector3 standPosition, int targetX, int targetY, int targetZ)
+    {
+        int footY = (int)MathF.Floor(standPosition.Y);
+        if (targetY > footY + Settings.ReachAboveFeetVoxels) return false;
+
+        int sx = (int)MathF.Floor(standPosition.X);
+        int sz = (int)MathF.Floor(standPosition.Z);
+        if (sx == targetX && sz == targetZ && targetY >= footY && targetY <= footY + 1) return false;
+
+        float maxStandHoriz = Settings.ReachHorizontalMeters;
+        float dx = standPosition.X - (targetX + 0.5f);
+        float dz = standPosition.Z - (targetZ + 0.5f);
+        return (dx * dx) + (dz * dz) <= maxStandHoriz * maxStandHoriz;
+    }
+
+    private bool HasReachableStandCell(VoxelWorld world, BlueprintConstructionSite site, int targetX, int targetY, int targetZ, ulong tick)
+    {
+        int siteMinX = site.OriginX - 1;
+        int siteMaxX = site.OriginX + site.Layout.DimX;
+        int siteMinZ = site.OriginZ - 1;
+        int siteMaxZ = site.OriginZ + site.Layout.DimZ;
+        int horizCells = (int)MathF.Ceiling(Settings.ReachHorizontalMeters);
+        int minX = Math.Max(siteMinX, targetX - horizCells);
+        int maxX = Math.Min(siteMaxX, targetX + horizCells);
+        int minZ = Math.Max(siteMinZ, targetZ - horizCells);
+        int maxZ = Math.Min(siteMaxZ, targetZ + horizCells);
+        int verticalSearch = site.Layout.DimY;
+
+        for (int pass = 0; pass < 2; pass++)
+        {
+            bool wantRing = pass == 0;
+            for (int x = minX; x <= maxX; x++)
+            {
+                for (int z = minZ; z <= maxZ; z++)
+                {
+                    bool onRing = x == siteMinX || x == siteMaxX || z == siteMinZ || z == siteMaxZ;
+                    if (onRing != wantRing) continue;
+                    if (TryResolveSiteStandCellInColumn(world, site, x, z, site.OriginY, verticalSearch, targetX, targetY, targetZ, onRing, checkBlocked: true, tick, out _))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Ensures the builder moves into horizontal + vertical reach of (<paramref name="targetX"/>, <paramref name="targetY"/>, <paramref name="targetZ"/>).
+    /// Returns true if the builder is moving into reach (caller should wait); returns false if no valid stand cell exists.
+    /// </summary>
+    private bool EnsureWithinStepReach(
+        Builder b,
+        BlueprintConstructionSite site,
+        int targetX,
+        int targetY,
+        int targetZ,
+        int excludeX,
+        int excludeZ,
+        bool avoidScaffoldWork,
+        ulong tick,
+        VoxelWorld world)
+    {
+        bool standCanReach = CanStandCellReach(b.StandPosition, targetX, targetY, targetZ)
+            && !(excludeX == (int)MathF.Floor(b.StandPosition.X) && excludeZ == (int)MathF.Floor(b.StandPosition.Z))
+            && MathF.Abs(b.StandPosition.Y - b.Position.Y) < SameFloorToleranceMeters;
+
+        if (standCanReach)
+        {
+            float dx = b.StandPosition.X - b.Position.X;
+            float dz = b.StandPosition.Z - b.Position.Z;
+            if ((dx * dx) + (dz * dz) > 0.05f * 0.05f)
+            {
+                // Walk directly closer to the centre of the stand cell so even tight horizontal reach is met,
+                // only when staying on valid standable cells (never clipping into an adjacent wall).
+                float dist = MathF.Sqrt((dx * dx) + (dz * dz));
+                float stepDist = MathF.Min(dist, 4.0f * SimulationConstants.FixedMicroDeltaTime);
+                if (dist > 1e-4f)
+                {
+                    float nextX = b.Position.X + (dx / dist) * stepDist;
+                    float nextZ = b.Position.Z + (dz / dist) * stepDist;
+                    int curFootY = (int)MathF.Floor(b.Position.Y + 0.01f) - 1;
+                    if (VoxelPathfinder.IsValidStandPosition(world, (int)MathF.Floor(nextX), curFootY, (int)MathF.Floor(nextZ)))
+                    {
+                        b.Position = new Vector3(nextX, b.Position.Y, nextZ);
+                        b.Heading = MathF.Atan2(dx, dz);
+                        Ground(b, world);
+                        return true;
+                    }
+                }
+            }
+        }
+
+        if (TryResolveSiteStandPosition(world, site, targetX, targetZ, targetY, excludeX, excludeZ, avoidScaffoldWork, allowOuterScaffoldRing: b.Kind != CrewTripKind.Blueprint, b, tick, out var nextStand))
+        {
+            // Only sidestep directly without A* when nextStand is an unobstructed neighbor cell on the same floor
+            // (so builders never cut across solid walls or drops).
+            float ndx = nextStand.X - b.Position.X;
+            float ndz = nextStand.Z - b.Position.Z;
+            float nHorizSq = (ndx * ndx) + (ndz * ndz);
+            int curX = (int)MathF.Floor(b.Position.X);
+            int curZ = (int)MathF.Floor(b.Position.Z);
+            int curFoot = (int)MathF.Floor(b.Position.Y + 0.01f) - 1;
+            int nx = (int)MathF.Floor(nextStand.X);
+            int ny = (int)MathF.Floor(nextStand.Y + 0.01f) - 1;
+            int nz = (int)MathF.Floor(nextStand.Z);
+            bool sameOrOpenAdj = Math.Abs(nx - curX) <= 1 && Math.Abs(nz - curZ) <= 1
+                && VoxelPathfinder.IsValidStandPosition(world, nx, ny, nz)
+                && VoxelPathfinder.IsValidStandPosition(world, nx, curFoot, curZ)
+                && VoxelPathfinder.IsValidStandPosition(world, curX, curFoot, nz);
+            if (MathF.Abs(nextStand.Y - b.Position.Y) <= 0.25f && nHorizSq <= 1.25f * 1.25f && nHorizSq > 1e-4f && sameOrOpenAdj)
+            {
+                float dist = MathF.Sqrt(nHorizSq);
+                float stepDist = MathF.Min(dist, 4.0f * SimulationConstants.FixedMicroDeltaTime);
+                float nextX = b.Position.X + (ndx / dist) * stepDist;
+                float nextZ = b.Position.Z + (ndz / dist) * stepDist;
+                if (VoxelPathfinder.IsValidStandPosition(world, (int)MathF.Floor(nextX), curFoot, (int)MathF.Floor(nextZ)))
+                {
+                    b.Position = new Vector3(nextX, b.Position.Y, nextZ);
+                    b.Heading = MathF.Atan2(ndx, ndz);
+                    b.StandPosition = nextStand;
+                    Ground(b, world);
+                    return true;
+                }
+            }
+
+            b.StandPosition = nextStand;
+            b.PathFailures = 0;
+            SetActivity(b, BuilderActivity.HaulingToSite, tick);
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Finds the work cell on the ring or inside the site footprint nearest to the target column, from which the builder
+    /// reaches <paramref name="maxTargetY"/> vertically and (<paramref name="targetX"/>, <paramref name="targetZ"/>) horizontally.
+    /// The column (<paramref name="excludeX"/>, <paramref name="excludeZ"/>) is not used, and with <paramref name="avoidScaffoldWork"/>
+    /// no column with scaffold cells still to place is used.
+    /// </summary>
+    private bool TryResolveSiteStandPosition(VoxelWorld world, BlueprintConstructionSite site, int targetX, int targetZ, int maxTargetY, int excludeX, int excludeZ, bool avoidScaffoldWork, bool allowOuterScaffoldRing, Builder self, ulong tick, out Vector3 standPosition)
+    {
+        int siteMinX = site.OriginX - 1;
+        int siteMaxX = site.OriginX + site.Layout.DimX;
+        int siteMinZ = site.OriginZ - 1;
+        int siteMaxZ = site.OriginZ + site.Layout.DimZ;
+        int boundMinX = allowOuterScaffoldRing ? siteMinX - 1 : siteMinX;
+        int boundMaxX = allowOuterScaffoldRing ? siteMaxX + 1 : siteMaxX;
+        int boundMinZ = allowOuterScaffoldRing ? siteMinZ - 1 : siteMinZ;
+        int boundMaxZ = allowOuterScaffoldRing ? siteMaxZ + 1 : siteMaxZ;
+        int horizCells = (int)MathF.Ceiling(Settings.ReachHorizontalMeters);
+        int minX = Math.Max(boundMinX, targetX - horizCells);
+        int maxX = Math.Min(boundMaxX, targetX + horizCells);
+        int minZ = Math.Max(boundMinZ, targetZ - horizCells);
+        int maxZ = Math.Min(boundMaxZ, targetZ + horizCells);
         int verticalSearch = site.Layout.DimY;
 
         float bestScore = float.MaxValue;
@@ -831,17 +1037,15 @@ public sealed partial class BlueprintBuilderCrew
         {
             for (int z = minZ; z <= maxZ; z++)
             {
-                bool onRing = x == minX || x == maxX || z == minZ || z == maxZ;
-                if (!onRing) continue;
+                bool outsideRing = x < siteMinX || x > siteMaxX || z < siteMinZ || z > siteMaxZ;
+                bool onRing = outsideRing || x == siteMinX || x == siteMaxX || z == siteMinZ || z == siteMaxZ;
                 if (x == excludeX && z == excludeZ) continue;
                 if (avoidScaffoldWork && IsColumnUnderScaffoldWork(x, z)) continue;
-                if (!TryResolveStandCell(world, x, site.OriginY, z, verticalSearch, out var candidate)) continue;
-                if (maxTargetY > (int)MathF.Floor(candidate.Y) + Settings.ReachAboveFeetVoxels) continue;
-                if (IsBlockedStand(candidate, tick)) continue;
+                if (!TryResolveSiteStandCellInColumn(world, site, x, z, site.OriginY, verticalSearch, targetX, maxTargetY, targetZ, onRing, checkBlocked: true, tick, out var candidate)) continue;
 
                 float dx = (x + 0.5f) - (targetX + 0.5f);
                 float dz = (z + 0.5f) - (targetZ + 0.5f);
-                float score = (dx * dx) + (dz * dz);
+                float score = (dx * dx) + (dz * dz) + (outsideRing ? 10f : (onRing ? 0f : 100f));
 
                 for (int o = 0; o < _builders.Length; o++)
                 {
@@ -863,6 +1067,177 @@ public sealed partial class BlueprintBuilderCrew
         }
 
         return bestScore != float.MaxValue;
+    }
+
+    private bool TryResolveSiteStandCellInColumn(
+        VoxelWorld world,
+        BlueprintConstructionSite site,
+        int x,
+        int z,
+        int originY,
+        int verticalSearch,
+        int targetX,
+        int maxTargetY,
+        int targetZ,
+        bool onRing,
+        bool checkBlocked,
+        ulong tick,
+        out Vector3 candidate)
+    {
+        int minFoot = Math.Max(originY - verticalSearch - 1, maxTargetY - Settings.ReachAboveFeetVoxels - 1);
+        int maxFoot = originY + verticalSearch;
+
+        if (!onRing)
+        {
+            // For interior cells, allow ground, floors, scaffolds, or walkable upper decks/walls that have a path out to the ring.
+            int cap = Math.Min(maxFoot, maxTargetY);
+            for (int footY = Math.Max(minFoot, originY - 1); footY <= cap; footY++)
+            {
+                if (!TryValidStandCandidate(world, site, x, footY, z, targetX, maxTargetY, targetZ, onRing: false, checkBlocked, tick, out var c)) continue;
+                candidate = c;
+                return true;
+            }
+            for (int footY = Math.Min(maxFoot, originY - 2); footY >= minFoot; footY--)
+            {
+                if (TryValidStandCandidate(world, site, x, footY, z, targetX, maxTargetY, targetZ, onRing: false, checkBlocked, tick, out candidate)) return true;
+            }
+            candidate = default;
+            return false;
+        }
+
+        for (int footY = maxFoot; footY >= minFoot; footY--)
+        {
+            if (TryValidStandCandidate(world, site, x, footY, z, targetX, maxTargetY, targetZ, onRing: true, checkBlocked, tick, out candidate)) return true;
+        }
+
+        candidate = default;
+        return false;
+    }
+
+    private bool TryValidStandCandidate(
+        VoxelWorld world,
+        BlueprintConstructionSite site,
+        int x,
+        int footY,
+        int z,
+        int targetX,
+        int maxTargetY,
+        int targetZ,
+        bool onRing,
+        bool checkBlocked,
+        ulong tick,
+        out Vector3 candidate)
+    {
+        if (!VoxelPathfinder.IsValidStandPosition(world, x, footY, z) || !world.GetVoxel(x, footY, z).IsSolid
+            || world.GetVoxel(x, footY + 1, z).IsFluid || world.GetVoxel(x, footY + 2, z).IsFluid)
+        {
+            candidate = default;
+            return false;
+        }
+
+        candidate = new Vector3(x + 0.5f, footY + 1.0f, z + 0.5f);
+        if (!CanStandCellReach(candidate, targetX, maxTargetY, targetZ)
+            || (checkBlocked && IsBlockedStand(candidate, tick))
+            || (!onRing && !CanInteriorCellReachRingCached(world, site, x, footY, z)))
+        {
+            candidate = default;
+            return false;
+        }
+        return true;
+    }
+
+    private bool CanInteriorCellReachRingCached(VoxelWorld world, BlueprintConstructionSite site, int x, int footY, int z)
+    {
+        ulong siteGen = _interiorCacheGeneration ^ ((ulong)(uint)site.OriginX << 32) ^ ((ulong)(uint)site.OriginZ << 48);
+        for (int i = 0; i < _interiorCacheCount; i++)
+        {
+            if (_interiorCacheSiteId[i] == siteGen && _interiorCacheX[i] == x && _interiorCacheY[i] == footY && _interiorCacheZ[i] == z)
+            {
+                return _interiorCacheResult[i];
+            }
+        }
+
+        bool result = CanInteriorCellReachRing(world, site, x, footY, z);
+        if (_interiorCacheCount < InteriorReachCacheSize)
+        {
+            int idx = _interiorCacheCount++;
+            _interiorCacheSiteId[idx] = siteGen;
+            _interiorCacheX[idx] = x;
+            _interiorCacheY[idx] = footY;
+            _interiorCacheZ[idx] = z;
+            _interiorCacheResult[idx] = result;
+        }
+        return result;
+    }
+
+    private static bool CanInteriorCellReachRing(VoxelWorld world, BlueprintConstructionSite site, int x, int footY, int z)
+    {
+        int minX = site.OriginX;
+        int maxX = site.OriginX + site.Layout.DimX - 1;
+        int minZ = site.OriginZ;
+        int maxZ = site.OriginZ + site.Layout.DimZ - 1;
+        if (x < minX || x > maxX || z < minZ || z > maxZ) return true;
+
+        // Require a two-way walkable path between (x, footY, z) and the outer ring so builders neither
+        // claim unreachable upper ledges nor drop into one-way walled pits/attics they cannot climb out of.
+        return CanInteriorCellTraverseToRing(world, minX, maxX, minZ, maxZ, x, footY, z, reverseFromRing: true)
+            && CanInteriorCellTraverseToRing(world, minX, maxX, minZ, maxZ, x, footY, z, reverseFromRing: false);
+    }
+
+    private static bool CanInteriorCellTraverseToRing(VoxelWorld world, int minX, int maxX, int minZ, int maxZ, int x, int footY, int z, bool reverseFromRing)
+    {
+        const int MaxVisited = 96;
+        Span<int> qx = stackalloc int[MaxVisited];
+        Span<int> qy = stackalloc int[MaxVisited];
+        Span<int> qz = stackalloc int[MaxVisited];
+        qx[0] = x;
+        qy[0] = footY;
+        qz[0] = z;
+        int count = 1;
+
+        for (int head = 0; head < count; head++)
+        {
+            int cx = qx[head], cy = qy[head], cz = qz[head];
+            for (int d = 0; d < 4; d++)
+            {
+                int dx = d == 0 ? 1 : d == 1 ? -1 : 0;
+                int dz = d == 2 ? 1 : d == 3 ? -1 : 0;
+                if (reverseFromRing)
+                {
+                    int nx = cx + dx, nz = cz + dz;
+                    for (int ny = cy - 1; ny <= cy + 3; ny++)
+                    {
+                        if (!world.GetVoxel(nx, ny, nz).IsSolid) continue;
+                        if (world.GetVoxel(nx, ny + 1, nz).IsFluid || world.GetVoxel(nx, ny + 2, nz).IsFluid) continue;
+                        if (!VoxelPathfinder.TryGetTransition(world, nx, ny, nz, -dx, -dz, out int bx, out int by, out int bz) || bx != cx || by != cy || bz != cz) continue;
+                        if (nx < minX || nx > maxX || nz < minZ || nz > maxZ) return true;
+                        EnqueueIfNew(qx, qy, qz, ref count, MaxVisited, nx, ny, nz);
+                    }
+                }
+                else
+                {
+                    if (!VoxelPathfinder.TryGetTransition(world, cx, cy, cz, dx, dz, out int nx, out int ny, out int nz)) continue;
+                    if (!world.GetVoxel(nx, ny, nz).IsSolid || world.GetVoxel(nx, ny + 1, nz).IsFluid || world.GetVoxel(nx, ny + 2, nz).IsFluid) continue;
+                    if (nx < minX || nx > maxX || nz < minZ || nz > maxZ) return true;
+                    EnqueueIfNew(qx, qy, qz, ref count, MaxVisited, nx, ny, nz);
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static void EnqueueIfNew(Span<int> qx, Span<int> qy, Span<int> qz, ref int count, int maxVisited, int nx, int ny, int nz)
+    {
+        if (count >= maxVisited) return;
+        for (int v = 0; v < count; v++)
+        {
+            if (qx[v] == nx && qy[v] == ny && qz[v] == nz) return;
+        }
+        qx[count] = nx;
+        qy[count] = ny;
+        qz[count] = nz;
+        count++;
     }
 
     /// <summary>

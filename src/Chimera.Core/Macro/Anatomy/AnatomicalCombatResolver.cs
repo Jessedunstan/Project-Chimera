@@ -5,6 +5,8 @@ using Chimera.Core.Macro.Items;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.MathEngine;
 using Chimera.Core.Micro.Anatomy;
+using Chimera.Core.Micro.Social;
+using Chimera.Core.Presentation;
 using Chimera.Core.Voxels;
 
 namespace Chimera.Core.Macro.Anatomy;
@@ -479,6 +481,97 @@ public static class AnatomicalCombatResolver
             contactAreaMm2: thrall.NaturalContactAreaMm2,
             sharpnessRatio: thrall.StrikeSharpnessRatio,
             strikerMaterial: MaterialId.Bone);
+
+    /// <summary>Builds an unarmed striker geometry for a social brawl punch, kick, headbutt, or grapple.</summary>
+    public static StrikerGeometry CreateBrawlStriker(in BrawlStrikeAttempt strike)
+    {
+        float strikeSpeedMs = strike.StrikeType switch
+        {
+            BrawlStrikeType.JabPunch => 9.5f * strike.AttackerPhysicalProwess,
+            BrawlStrikeType.HeavyHook => 12.0f * strike.AttackerPhysicalProwess,
+            BrawlStrikeType.RecklessKick => 14.0f * strike.AttackerPhysicalProwess,
+            BrawlStrikeType.Headbutt => 7.0f * strike.AttackerPhysicalProwess,
+            BrawlStrikeType.WildGrapple => 5.0f * strike.AttackerPhysicalProwess,
+            _ => 8.0f * strike.AttackerPhysicalProwess
+        };
+        if (strike.HasBrawlerTrait) strikeSpeedMs *= 1.25f;
+        if (strike.HasBloodlustTrait) strikeSpeedMs *= 1.15f;
+
+        float limbFraction = strike.StrikeType == BrawlStrikeType.RecklessKick ? 0.12f : 0.045f;
+        float contactAreaMm2 = strike.StrikeType == BrawlStrikeType.RecklessKick ? 4500.0f : 1200.0f;
+        float sharpnessRatio = strike.HasBloodlustTrait ? 0.06f : 0.04f;
+        return new StrikerGeometry(
+            massKg: strike.AttackerMassKg * limbFraction,
+            velocityMs: strikeSpeedMs,
+            contactAreaMm2: contactAreaMm2,
+            sharpnessRatio: sharpnessRatio,
+            strikerMaterial: MaterialId.Bone);
+    }
+
+    /// <summary>
+    /// Routes a social brawl strike through <see cref="ResolveStrike"/> (anatomical tissue layers, part damage,
+    /// bleeding, and amputation) instead of fixed damage.
+    /// </summary>
+    public static AnatomicalStrikeReport ResolveSocialBrawlStrike(
+        in BrawlStrikeAttempt strike,
+        ulong strikeSeed,
+        in AnatomicalCombatSettings settings,
+        HumanoidCombatAnatomy defenderAnatomy,
+        ref PawnHealthSet defenderHealth,
+        bool victimPinned = false)
+    {
+        StrikerGeometry striker = CreateBrawlStriker(in strike);
+        return ResolveStrike(in striker, strikeSeed, in settings, defenderAnatomy, ref defenderHealth, victimPinned);
+    }
+
+    /// <summary>Maps an anatomical body part to its <c>HumanoidVoxelRigNode</c> limb id (1..7), or 0 if not mapped.</summary>
+    public static byte RigLimbIdFor(PawnBodyPartIndex part) => part switch
+    {
+        PawnBodyPartIndex.Neck or PawnBodyPartIndex.Head => 1,
+        PawnBodyPartIndex.LeftClavicle or PawnBodyPartIndex.LeftArm or PawnBodyPartIndex.LeftHand => 2,
+        PawnBodyPartIndex.RightClavicle or PawnBodyPartIndex.RightArm or PawnBodyPartIndex.RightHand => 3,
+        PawnBodyPartIndex.LeftLeg or PawnBodyPartIndex.LeftFoot => 4,
+        PawnBodyPartIndex.RightLeg or PawnBodyPartIndex.RightFoot => 5,
+        PawnBodyPartIndex.LeftEar => 6,
+        PawnBodyPartIndex.RightEar => 7,
+        _ => 0
+    };
+
+    /// <summary>
+    /// Emits a <see cref="SeveredLimbRenderEvent"/> when a strike amputates a rig-visible appendage.
+    /// Zero heap allocations.
+    /// </summary>
+    public static bool TryCreateSeveredLimbEvent(
+        ulong victimEntityId,
+        in AnatomicalStrikeReport report,
+        Vector3 victimPosition,
+        Vector3 strikerPosition,
+        float strikeSpeedMs,
+        Vector4 limbColor,
+        out SeveredLimbRenderEvent limbEvent)
+    {
+        limbEvent = default;
+        if (!report.Severed) return false;
+        byte rigPartId = RigLimbIdFor(report.Part);
+        if (rigPartId == 0) return false;
+
+        Vector3 away = victimPosition - strikerPosition;
+        away = away.LengthSquared() > float.Epsilon ? Vector3.Normalize(away) : Vector3.UnitZ;
+        Vector3 dimensions = PawnBodyPartRegistry.GetPart(report.Part).LocalBoxSize;
+        float limbLengthM = MathF.Max(0.1f, dimensions.Y);
+        Vector3 spinAxis = Vector3.Cross(Vector3.UnitY, away);
+        float spinRate = strikeSpeedMs / limbLengthM;
+
+        limbEvent = new SeveredLimbRenderEvent(
+            VictimEntityId: victimEntityId,
+            PartId: rigPartId,
+            WorldPosition: victimPosition,
+            LinearVelocity: away * strikeSpeedMs,
+            AngularVelocity: spinAxis * spinRate,
+            Dimensions: dimensions,
+            BaseColor: limbColor);
+        return true;
+    }
 
     /// <summary>
     /// Resolves one strike: selects the body part, runs the tissue layer physics, and applies the wound to the

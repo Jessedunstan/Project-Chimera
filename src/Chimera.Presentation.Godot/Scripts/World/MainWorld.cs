@@ -39,6 +39,7 @@ using Chimera.Core.Micro.Storyteller;
 using Chimera.Core.Micro.Thoughts;
 using Chimera.Core.Navigation;
 using Chimera.Core.Physics;
+using Chimera.Core.Physics.Hydrology;
 using Chimera.Core.Presentation;
 using Chimera.Core.Voxels;
 using Chimera.Core.WorldGen.CavernBiomes;
@@ -312,6 +313,8 @@ public partial class MainWorld : Node3D
     private readonly GeothermalGeyserEngine _geothermalGeyserEngine = new(16, 16, 16);
     private readonly ThermalThermodynamicsEngine _thermalThermodynamicsEngine = new(16, 8, 16);
     private readonly UniversalPhysicsEngine _universalPhysicsEngine = new(16, 16, 16);
+    private readonly FluvialHydrologyEngine _fluvialHydrologyEngine = new(16, 8, 16);
+    private VoxelMiningOverlayState _lastVoxelFractureOverlay = VoxelMiningOverlayState.Inactive;
     private bool _autoCaptureGeothermalGeyserProof;
     private BinauralSpatialAudioProfile _shelterBinauralAcoustics;
     private MeshCompressionStats _simdMesherStats;

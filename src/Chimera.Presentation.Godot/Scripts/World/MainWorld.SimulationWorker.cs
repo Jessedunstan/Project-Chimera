@@ -5,12 +5,15 @@ using Chimera.Core.Macro.Atmosphere;
 using Chimera.Core.Macro.Biomes;
 using Chimera.Core.Macro.Flora;
 using Chimera.Core.Macro.Geology;
+using Chimera.Core.Macro.Hydrology;
 using Chimera.Core.Macro.Items;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Macro.Structures;
 using Chimera.Core.Physics;
+using Chimera.Core.Physics.Hydrology;
 using Chimera.Core.Presentation;
 using Chimera.Core.Voxels;
+using Chimera.Core.WorldGen.MacroGeometry;
 using SVector3 = System.Numerics.Vector3;
 
 namespace Chimera.Presentation.Godot.World;
@@ -85,6 +88,7 @@ public partial class MainWorld
                 microTick++;
                 _currentSimMicroTick = (uint)microTick;
                 activeCaveIns.Clear();
+                _workerSeveredLimbsScratch.Clear();
                 long tickStart = BeginWorkerTick(); // worker profiler (--log-frame-sections)
                 long wt = tickStart;
 
@@ -549,6 +553,8 @@ public partial class MainWorld
                     }
                 }
 
+                StepFluvialHydrologyFromWorld(microTick, FluvialHydrologyEngine.DeltaTime, allowHeroFollow: true);
+
                 wt = MarkWorkerSection(WorkerSection.Hydrology, wt);
                 // 30 Hz Cavern Layer 2 Sunken Sea Hydraulic Flow & Aquatic Predator Simulation
                 if (microTick % 2 == 0)
@@ -714,6 +720,7 @@ public partial class MainWorld
                     pawns: _publishedPawnsScratch,
                     environment: projectedEnv,
                     heroKinematicState: currentHeroBody,
+                    severedLimbs: _workerSeveredLimbsScratch.Count > 0 ? _workerSeveredLimbsScratch.ToArray() : null,
                     caveInEvents: activeCaveIns.Count > 0 ? activeCaveIns.ToArray() : null,
                     heroSubmersionState: _heroSubmersion,
                     skyCreatures: skyBuf,
@@ -778,5 +785,471 @@ public partial class MainWorld
             m = MathF.Max(m, hazardMoisture);
         }
         return Math.Clamp(m, 0.0f, 1.0f);
+    }
+
+    private int _fluvialDefaultOriginX;
+    private int _fluvialDefaultOriginY;
+    private int _fluvialDefaultOriginZ;
+    private int _fluvialSampleOriginX;
+    private int _fluvialSampleOriginY;
+    private int _fluvialSampleOriginZ;
+    private bool _fluvialGridInitialized;
+
+    /// <summary>
+    /// Anchors the 16x8x16 fluvial hydrology window onto the nearest real river/fluid channel in
+    /// <see cref="_fluvialDrainageGraph"/> and <see cref="_voxelWorld"/> around the shelter, registers
+    /// the mechanical waterwheel on the real channel cell, and performs the initial 0B-GC sample.
+    /// </summary>
+    private void InitializeFluvialHydrologyFromWorld(int shelterX, int shelterY, int shelterZ)
+    {
+        if (_voxelWorld == null) return;
+
+        int anchorX = shelterX - 7;
+        int anchorY = shelterY + 1;
+        int anchorZ = shelterZ + 4;
+        bool found = false;
+
+        // 1. Prefer an active river or lake cell in _fluvialDrainageGraph that has real fluid voxels in _voxelWorld.
+        if (_fluvialDrainageGraph != null)
+        {
+            const int graphOriginX = -256;
+            const int graphOriginZ = -256;
+            int minWx = Math.Max(graphOriginX, shelterX - 96);
+            int maxWx = Math.Min(graphOriginX + _fluvialDrainageGraph.Width - 1, shelterX + 96);
+            int minWz = Math.Max(graphOriginZ, shelterZ - 96);
+            int maxWz = Math.Min(graphOriginZ + _fluvialDrainageGraph.Length - 1, shelterZ + 96);
+            int bestDistSq = int.MaxValue;
+
+            for (int wz = minWz; wz <= maxWz; wz += 2)
+            {
+                int gz = wz - graphOriginZ;
+                for (int wx = minWx; wx <= maxWx; wx += 2)
+                {
+                    int gx = wx - graphOriginX;
+                    ref readonly var cell = ref _fluvialDrainageGraph.GetCell(gx, gz);
+                    if (!cell.IsRiver && !cell.IsLake) continue;
+
+                    int dx = wx - shelterX;
+                    int dz = wz - shelterZ;
+                    int distSq = dx * dx + dz * dz;
+                    if (distSq >= bestDistSq) continue;
+
+                    int waterY = (int)MathF.Floor(cell.WaterSurfaceElevation);
+                    for (int dy = 2; dy >= -3; dy--)
+                    {
+                        if (_voxelWorld.GetVoxel(wx, waterY + dy, wz).IsFluid)
+                        {
+                            anchorX = wx;
+                            anchorY = waterY + dy;
+                            anchorZ = wz;
+                            bestDistSq = distSq;
+                            found = true;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Otherwise scan loaded VoxelWorld columns around the shelter (sea level / springs / flume).
+        if (!found)
+        {
+            int minY = Math.Max(2, shelterY - 16);
+            int maxY = Math.Max(shelterY + 12, (int)MacroGeometryVolumeGenerator.SeaLevelElevation + 4);
+            int bestDistSq = int.MaxValue;
+
+            for (int dz = -32; dz <= 32; dz += 2)
+            {
+                int wz = shelterZ + dz;
+                for (int dx = -32; dx <= 32; dx += 2)
+                {
+                    int distSq = dx * dx + dz * dz;
+                    if (distSq >= bestDistSq) continue;
+
+                    int wx = shelterX + dx;
+                    for (int wy = maxY; wy >= minY; wy--)
+                    {
+                        if (_voxelWorld.GetVoxel(wx, wy, wz).IsFluid)
+                        {
+                            anchorX = wx;
+                            anchorY = wy;
+                            anchorZ = wz;
+                            bestDistSq = distSq;
+                            found = true;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Fallback to nearest drainage channel anywhere in the 512x512 graph, else shelter flume channel.
+        if (!found && _fluvialDrainageGraph != null)
+        {
+            const int graphOriginX = -256;
+            const int graphOriginZ = -256;
+            int bestDistSq = int.MaxValue;
+
+            for (int gz = 0; gz < _fluvialDrainageGraph.Length; gz += 4)
+            {
+                int wz = graphOriginZ + gz;
+                for (int gx = 0; gx < _fluvialDrainageGraph.Width; gx += 4)
+                {
+                    ref readonly var cell = ref _fluvialDrainageGraph.GetCell(gx, gz);
+                    if (!cell.IsRiver && !cell.IsLake) continue;
+
+                    int wx = graphOriginX + gx;
+                    int dx = wx - shelterX;
+                    int dz = wz - shelterZ;
+                    int distSq = dx * dx + dz * dz;
+                    if (distSq < bestDistSq)
+                    {
+                        anchorX = wx;
+                        anchorY = (int)MathF.Floor(cell.WaterSurfaceElevation);
+                        anchorZ = wz;
+                        bestDistSq = distSq;
+                        found = true;
+                    }
+                }
+            }
+        }
+
+        _fluvialDefaultOriginX = anchorX - (_fluvialHydrologyEngine.DimX / 2);
+        _fluvialDefaultOriginY = Math.Max(0, anchorY - 2);
+        _fluvialDefaultOriginZ = anchorZ - (_fluvialHydrologyEngine.DimZ / 2);
+        _fluvialSampleOriginX = _fluvialDefaultOriginX;
+        _fluvialSampleOriginY = _fluvialDefaultOriginY;
+        _fluvialSampleOriginZ = _fluvialDefaultOriginZ;
+
+        SampleVoxelWorldIntoFluvialGrid(
+            _fluvialSampleOriginX,
+            _fluvialSampleOriginY,
+            _fluvialSampleOriginZ,
+            preserveDynamicState: false,
+            out int wheelLx,
+            out int wheelLy,
+            out int wheelLz);
+
+        if (_fluvialHydrologyEngine.WaterwheelCount == 0)
+        {
+            _fluvialHydrologyEngine.AddWaterwheel(
+                new MechanicalWaterwheel(
+                    new SVector3(wheelLx + 0.5f, wheelLy + 0.8f, wheelLz + 0.5f),
+                    radius: 1.5f,
+                    width: 0.8f));
+        }
+
+        _fluvialSlurryTelemetry = default;
+        _fluvialGridInitialized = true;
+        StepFluvialHydrologyFromWorld(microTick: 0, dtSeconds: FluvialHydrologyEngine.DeltaTime, allowHeroFollow: false);
+    }
+
+    /// <summary>
+    /// Zero-allocation helper sampling real <see cref="VoxelWorld"/> terrain/fluid cells and
+    /// <see cref="HydrologicalDrainageGraph"/> runoff slopes into <see cref="_fluvialHydrologyEngine"/>.
+    /// </summary>
+    private void SampleVoxelWorldIntoFluvialGrid(
+        int originX,
+        int originY,
+        int originZ,
+        bool preserveDynamicState,
+        out int bestWheelX,
+        out int bestWheelY,
+        out int bestWheelZ)
+    {
+        int dimX = _fluvialHydrologyEngine.DimX;
+        int dimY = _fluvialHydrologyEngine.DimY;
+        int dimZ = _fluvialHydrologyEngine.DimZ;
+        bestWheelX = dimX / 2;
+        bestWheelY = 2;
+        bestWheelZ = dimZ / 2;
+        float bestWaterScore = -1.0f;
+
+        bool flumeActive = _flumeEngineState.IsBladeLifted != 0;
+        float flumeFlowSpeed = flumeActive && _flumeSegments.Length > 1
+            ? MathF.Max(0.4f, _flumeSegments[1].FlowVelocityMetersPerSecond)
+            : 0.0f;
+
+        for (int lz = 0; lz < dimZ; lz++)
+        {
+            int wz = originZ + lz;
+            for (int lx = 0; lx < dimX; lx++)
+            {
+                int wx = originX + lx;
+
+                float colVx = 0.0f;
+                float colVz = 0.0f;
+                float colAccumFlow = 1.0f;
+                bool isDrainageChannel = false;
+
+                if (_fluvialDrainageGraph != null)
+                {
+                    int gx = wx + 256;
+                    int gz = wz + 256;
+                    if (gx >= 0 && gx < _fluvialDrainageGraph.Width && gz >= 0 && gz < _fluvialDrainageGraph.Length)
+                    {
+                        ref readonly var dCell = ref _fluvialDrainageGraph.GetCell(gx, gz);
+                        colAccumFlow = dCell.AccumulatedFlow;
+                        isDrainageChannel = dCell.IsRiver || dCell.IsLake;
+
+                        if (dCell.DownhillIndex >= 0)
+                        {
+                            (int dx, int dz) = _fluvialDrainageGraph.FromIndex(dCell.DownhillIndex);
+                            float dirX = dx - gx;
+                            float dirZ = dz - gz;
+                            float len = MathF.Sqrt(dirX * dirX + dirZ * dirZ);
+                            if (len > 0.001f)
+                            {
+                                dirX /= len;
+                                dirZ /= len;
+                            }
+                            float speed = Math.Clamp(0.45f + MathF.Sqrt(MathF.Max(1.0f, colAccumFlow)) * 0.12f + dCell.SlopeGradient * 1.4f, 0.35f, 3.2f);
+                            colVx = dirX * speed;
+                            colVz = dirZ * speed;
+                        }
+                    }
+                }
+
+                for (int ly = 0; ly < dimY; ly++)
+                {
+                    int wy = originY + ly;
+                    var v = _voxelWorld.GetVoxel(wx, wy, wz);
+
+                    if (v.IsFluid)
+                    {
+                        byte depth = v.FluidVolume > 0 ? v.FluidVolume : (byte)200;
+                        float vx = colVx;
+                        float vz = colVz;
+
+                        if (MathF.Abs(vx) < 0.05f && MathF.Abs(vz) < 0.05f)
+                        {
+                            var east = _voxelWorld.GetVoxel(wx + 1, wy, wz);
+                            var west = _voxelWorld.GetVoxel(wx - 1, wy, wz);
+                            var south = _voxelWorld.GetVoxel(wx, wy, wz + 1);
+                            var north = _voxelWorld.GetVoxel(wx, wy, wz - 1);
+                            float eastD = east.IsFluid ? (east.FluidVolume > 0 ? east.FluidVolume : 200) / 255.0f : 0.0f;
+                            float westD = west.IsFluid ? (west.FluidVolume > 0 ? west.FluidVolume : 200) / 255.0f : 0.0f;
+                            float southD = south.IsFluid ? (south.FluidVolume > 0 ? south.FluidVolume : 200) / 255.0f : 0.0f;
+                            float northD = north.IsFluid ? (north.FluidVolume > 0 ? north.FluidVolume : 200) / 255.0f : 0.0f;
+                            vx = (westD - eastD) * 1.6f;
+                            vz = (northD - southD) * 1.6f;
+
+                            if (flumeActive &&
+                                MathF.Abs(wx - (_shelterCenterPos.X - 7.0f)) <= 4.0f &&
+                                MathF.Abs(wz - (_shelterCenterPos.Z + 4.0f)) <= 2.0f)
+                            {
+                                vx = -flumeFlowSpeed;
+                                vz = MathF.Abs(vz) > 0.1f ? vz : flumeFlowSpeed * 0.35f;
+                            }
+                        }
+
+                        byte silt = (byte)Math.Clamp((int)(24.0f + colAccumFlow * 0.5f), 16, 180);
+                        if (preserveDynamicState)
+                        {
+                            ref readonly var existing = ref _fluvialHydrologyEngine.GetVoxel(lx, ly, lz);
+                            if (existing.IsWater && existing.FluidDepthByte > 0)
+                            {
+                                silt = existing.SuspendedSiltByte;
+                                vx = existing.VelocityX * 0.7f + vx * 0.3f;
+                                vz = existing.VelocityZ * 0.7f + vz * 0.3f;
+                            }
+                        }
+
+                        _fluvialHydrologyEngine.SetVoxel(lx, ly, lz, new FluvialVoxelState(
+                            (ushort)v.Material,
+                            fluidDepth: depth,
+                            suspendedSilt: silt,
+                            bedGravel: 0,
+                            bedSilt: 0,
+                            isWater: true,
+                            vx: vx,
+                            vz: vz));
+
+                        float score = (depth / 255.0f) + MathF.Sqrt(vx * vx + vz * vz) * 0.5f;
+                        if (score > bestWaterScore)
+                        {
+                            bestWaterScore = score;
+                            bestWheelX = lx;
+                            bestWheelY = ly;
+                            bestWheelZ = lz;
+                        }
+                    }
+                    else if (v.IsSolid)
+                    {
+                        bool hasFluidAbove = _voxelWorld.GetVoxel(wx, wy + 1, wz).IsFluid;
+                        bool isBed = hasFluidAbove || isDrainageChannel;
+                        byte gravel = v.Sliders.AggregateGravelByte;
+                        byte bedSilt = (byte)Math.Clamp(v.CustomData.MudSiltLevel * 48 + (isBed ? 40 : 0), 0, 255);
+
+                        if (preserveDynamicState)
+                        {
+                            ref readonly var existing = ref _fluvialHydrologyEngine.GetVoxel(lx, ly, lz);
+                            if (existing.IsSolid && existing.MaterialCode == (ushort)v.Material)
+                            {
+                                gravel = existing.BedGravelByte;
+                                bedSilt = existing.BedSiltDepositByte;
+                            }
+                        }
+
+                        _fluvialHydrologyEngine.SetVoxel(lx, ly, lz, new FluvialVoxelState(
+                            (ushort)v.Material,
+                            fluidDepth: 0,
+                            suspendedSilt: 0,
+                            bedGravel: gravel,
+                            bedSilt: bedSilt,
+                            isSolid: true,
+                            isRiverbed: isBed));
+                    }
+                    else
+                    {
+                        _fluvialHydrologyEngine.SetVoxel(lx, ly, lz, new FluvialVoxelState(
+                            (ushort)MaterialId.None,
+                            fluidDepth: 0));
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Steps the 60 Hz fluvial hydrology lattice on the simulation worker using real
+    /// <see cref="VoxelWorld"/> cells around Hero (when in/near fluid) or the drainage channel,
+    /// and couples hydraulic flow, silt, and <see cref="MechanicalWaterwheel"/> torque into
+    /// <see cref="_fluvialSlurrySample"/> and F3 telemetry (0B steady-state GC).
+    /// </summary>
+    private void StepFluvialHydrologyFromWorld(ulong microTick, float dtSeconds, bool allowHeroFollow)
+    {
+        if (!_fluvialGridInitialized || _voxelWorld == null) return;
+
+        int targetOriginX = _fluvialDefaultOriginX;
+        int targetOriginY = _fluvialDefaultOriginY;
+        int targetOriginZ = _fluvialDefaultOriginZ;
+
+        if (allowHeroFollow)
+        {
+            var heroPos = _heroKinematicBody.Position;
+            int hx = (int)MathF.Floor(heroPos.X);
+            int hy = (int)MathF.Floor(heroPos.Y);
+            int hz = (int)MathF.Floor(heroPos.Z);
+            bool foundHeroFluid = false;
+
+            for (int dy = -1; dy <= 1 && !foundHeroFluid; dy++)
+            {
+                for (int dz = -1; dz <= 1 && !foundHeroFluid; dz++)
+                {
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        if (_voxelWorld.GetVoxel(hx + dx, hy + dy, hz + dz).IsFluid)
+                        {
+                            targetOriginX = (hx + dx) - (_fluvialHydrologyEngine.DimX / 2);
+                            targetOriginY = Math.Max(0, (hy + dy) - 2);
+                            targetOriginZ = (hz + dz) - (_fluvialHydrologyEngine.DimZ / 2);
+                            foundHeroFluid = true;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        bool originMoved = targetOriginX != _fluvialSampleOriginX ||
+                           targetOriginY != _fluvialSampleOriginY ||
+                           targetOriginZ != _fluvialSampleOriginZ;
+
+        if (originMoved || (microTick > 0 && microTick % 6 == 0))
+        {
+            _fluvialSampleOriginX = targetOriginX;
+            _fluvialSampleOriginY = targetOriginY;
+            _fluvialSampleOriginZ = targetOriginZ;
+
+            SampleVoxelWorldIntoFluvialGrid(
+                targetOriginX,
+                targetOriginY,
+                targetOriginZ,
+                preserveDynamicState: !originMoved,
+                out int wheelLx,
+                out int wheelLy,
+                out int wheelLz);
+
+            if (_fluvialHydrologyEngine.WaterwheelCount > 0)
+            {
+                ref var wheel = ref _fluvialHydrologyEngine.GetWaterwheel(0);
+                wheel.Position = new SVector3(wheelLx + 0.5f, wheelLy + 0.8f, wheelLz + 0.5f);
+            }
+        }
+
+        _fluvialHydrologyEngine.StepSimulationTick(microTick);
+
+        int dimX = _fluvialHydrologyEngine.DimX;
+        int dimY = _fluvialHydrologyEngine.DimY;
+        int dimZ = _fluvialHydrologyEngine.DimZ;
+        int waterCount = 0;
+        int depositionFanCells = 0;
+        float sumSpeed = 0.0f;
+        float sumDepth = 0.0f;
+        float sumSilt = 0.0f;
+        float sumBedY = 0.0f;
+
+        for (int ly = 0; ly < dimY; ly++)
+        {
+            for (int lz = 0; lz < dimZ; lz++)
+            {
+                for (int lx = 0; lx < dimX; lx++)
+                {
+                    ref readonly var cell = ref _fluvialHydrologyEngine.GetVoxel(lx, ly, lz);
+                    if (cell.IsWater && cell.FluidDepthByte > 0)
+                    {
+                        waterCount++;
+                        float speed = MathF.Sqrt((cell.VelocityX * cell.VelocityX) + (cell.VelocityZ * cell.VelocityZ));
+                        sumSpeed += speed;
+                        sumDepth += cell.FluidDepth;
+                        sumSilt += cell.SuspendedSilt;
+                        sumBedY += _fluvialSampleOriginY + ly;
+                    }
+                    else if (cell.IsRiverbed && cell.BedSiltDepositByte > 16)
+                    {
+                        depositionFanCells++;
+                    }
+                }
+            }
+        }
+
+        SlurryCellState sample = _fluvialSlurrySample;
+        if (waterCount > 0)
+        {
+            float invCount = 1.0f / waterCount;
+            sample.FluidVolumeMeters3 = sumDepth * invCount;
+            sample.FlowVelocityMps = sumSpeed * invCount;
+            sample.SuspendedSiltMassKg = MathF.Max(0.25f, (sumSilt * invCount) * 40.0f);
+            sample.BedrockElevationMeters = sumBedY * invCount;
+            sample.IsSaturated = 1;
+        }
+        else
+        {
+            sample.FluidVolumeMeters3 = 0.0f;
+            sample.FlowVelocityMps = 0.0f;
+            sample.IsSaturated = 0;
+        }
+
+        FluidSlurryErosionEngine.StepCellErosionDeposition(
+            ref sample,
+            particleRadiusMeters: 0.00003f,
+            dtSeconds: dtSeconds,
+            out float deltaEroded,
+            out float deltaDeposited);
+
+        _fluvialSlurrySample = sample;
+        _fluvialSlurryTelemetry.TotalErodedMassKg += deltaEroded;
+        _fluvialSlurryTelemetry.TotalDepositedMassKg += deltaDeposited;
+        _fluvialSlurryTelemetry.MeanViscosityPaS = sample.DynamicViscosityPaS;
+        _fluvialSlurryTelemetry.ActiveFlowCellCount = (ushort)Math.Min(ushort.MaxValue, waterCount);
+        _fluvialSlurryTelemetry.DepositionFanCount = (ushort)Math.Min(ushort.MaxValue, depositionFanCells);
+        float suspensionRatio = sample.FluidVolumeMeters3 > 0.01f
+            ? sample.SuspendedSiltMassKg / (sample.FluidVolumeMeters3 * 1000.0f)
+            : 0.0f;
+        if (suspensionRatio > _fluvialSlurryTelemetry.PeakSuspensionRatio)
+        {
+            _fluvialSlurryTelemetry.PeakSuspensionRatio = suspensionRatio;
+        }
     }
 }

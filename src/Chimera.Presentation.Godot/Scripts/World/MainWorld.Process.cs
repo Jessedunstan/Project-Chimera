@@ -68,6 +68,7 @@ public partial class MainWorld
             _designationOverlay?.Redraw();
         }
         ApplyPendingHeroLimbLoss();
+        ApplyPendingColonistLimbLoss();
         ApplyPendingHeroRespawn();
         UpdateHeroFate();
         UpdateAutoSave();
