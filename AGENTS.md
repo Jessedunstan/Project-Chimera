@@ -22,11 +22,11 @@
 3. **`3 - SKILL UP & WATCHDOG (Meta, Wiki & Audit)`:** Owns `AGENTS.md`, `.agents/skills/`, `docs/`, `wiki/`, `scripts/`.
 - **Lane Guard & Anti-Usurpation Invariant:** Non-Commander chats cannot edit `Chimera.Core` or `MainWorld*.cs` (unless explicitly authorized by user). **Anti-Identity-Amnesia:** Verify identity from `transcript.jsonl` step 0 after compaction.
 
-## 2. Session Bootstrap & Toolchain
-1. Read `docs/handoffs/<your-chat>.md`, `docs/CHAT_ROSTER.md`, `HANDOFF_PROTOCOL.md`, `docs/PRD_MASTER.md`, `docs/PROJECT_GOALS_AND_TODO.md`, `wiki/README.md`.
-2. Call `define_subagent` for all 12 roles in `docs/SWARM_ROSTER.md` ("Swarm initiated: 12/12 roles defined").
-3. Run `powershell -ExecutionPolicy Bypass -File scripts/run_tests_compact.ps1` (instead of raw `dotnet test` output) and `scripts/chimera_symbol_map.ps1` for symbol lookups; Watchdog chats run `scripts/harvest_chat_blunders.ps1`.
-- **Toolchain:** Tools in `C:\Users\para-\chimera_tools\` (.NET 8, Godot 4.7.2 Mono, git, ollama, blockbench); UTF-8 BOM on `.ps1`/`.html`/`.md`/`.json`.
+## 2. Lazy Session Bootstrap & Toolchain (Token-Thrift)
+1. **Lazy Bootstrap:** Read **ONLY** `docs/handoffs/<your-chat>.md` + top unblocked task in `docs/PROJECT_GOALS_AND_TODO.md` (`StartLine: 1, EndLine: 80`). Read `CHAT_ROSTER.md`, `HANDOFF_PROTOCOL.md`, `PRD_MASTER.md`, or `wiki/README.md` **only** when directly needed.
+2. **Lazy Subagents:** Define **only** the 1–2 subagent roles needed for this sprint from `docs/SWARM_ROSTER.md` (never all 12 upfront).
+3. Run `powershell -ExecutionPolicy Bypass -File scripts/run_tests_compact.ps1` and `scripts/chimera_symbol_map.ps1` / `scripts/read_symbol.ps1` (no whole-file `read_file` on files >300 lines).
+- **Toolchain:** `C:\Users\para-\chimera_tools\` (.NET 8, Godot 4.7.2 Mono, git, ollama, blockbench); UTF-8 BOM on `.ps1`/`.html`/`.md`/`.json`.
 
 ## 3. Reply Structure & Concurrency
 1. **Header (Lines 1â€“4):**
@@ -36,17 +36,16 @@
 2. **Zero Numbered-List Collision Rule & Pre-Suggestion Deduplication Mandate:** Use bullets (`-`) for critiques and `[1]`, `[2]` strictly for user options; audit existing scripts/tools/docs before suggesting options.
 3. **Concluding Blocks:** Safety Assessment, 8-Seat Read-Only Tribunal (`EnableWriteTools: false`, incl. **Prerequisite & Gap-Blocker Specialist**, `file:line`, `SATISFIED` required before turn exit), Summary, Next Steps, and `ðŸ‘‰ WHAT I EXPECT FROM YOU NEXT` (omitted mid-relay in `/chimera-do-all`). Side-chats auto-commit verified sprints and write hand-backs to `HANDOFF_STATE.md` (`READY FOR COMMANDER ARCHIVE`); only `1 - COMMANDER` prompts for mainline integration. Pulse `docs/STUDIO_RADAR.json` (<50 tokens).
 
-## 4. Permanent Codification Mandate & System Invariants
-- **Always-On `bullshit` Shield, Recursive Gap-Analysis & 8-Seat Subagent Hostile Tribunal:** Non-trivial sprints run read-only Tribunal seats (**BS Prosecutor**, **Registry/Full-Job Auditor**, **Prerequisite & Gap-Blocker Specialist**) + `scripts/audit_full_job_bs_gate.ps1` before turn exit. Whenever the Panel of Experts / Tribunal flags a gap or issue, it MUST run **Always-On Recursive Prerequisite Gap-Analysis** (`R0 -> R1 -> R2...` until zero holes remain) and lock downstream tasks in `docs/PROJECT_GOALS_AND_TODO.md` behind their prerequisites so `1 - COMMANDER` only reads and executes one unblocked task at a time.
-- **Root-Cause Forensics ("How Did This Happen?"):** Deliver Exact Chronology, Root Cause, and Permanent Prevention on disk.
-- **"Best Way" & Tri-Council:** Live SOTA search, repo cross-check, 8-Seat Tribunal sign-off, zero hardcoding.
-- **Multi-Benefit Parity & Frame Budgets:** Every feature wires into `MainWorld` TEST SEED `3249654f4f44954` (`wiki/presentation/presentation_coverage_matrix.md`), enforces `<16.66ms` total / `<2.0ms` per sub-sim / 0B GC, mutual swept `AabbVoxelCollider.Step` ($g \ge 9.81\text{ m/s}^2$), Dwarf subterranean acclimation (no claustrophobia in vaulted caverns), and exact Coreâ†”`MicroVoxelItemCatalog` bidirectional parity.
-- **Quantum Observer Perception:** Keep simulation state as compact continuous tensors; instantiate high-frequency micro-detail/POM/QEF collapse within the observer's foveal cone ($< 5^\circ$, low velocity) without mutating simulation ground truth.
-- **Anti-Redstone & Scoped Staging:** Automation uses Dwarven Runes/hydraulics exclusively (anti-Redstone enforced in `ContractsAndArchitectureTests` & `audit_hardcoding_and_randomness.ps1`). Stage strictly by sprint lane path (`git add <lane-path>/`) rather than root wildcards, committing code/assets/docs atomically (`audit_studio_concurrency.ps1`).
+## 4. Permanent Codification Mandate & 8-Seat Subagent Hostile Tribunal
+- **Always-On `bullshit` Shield, Recursive Gap-Analysis & 8-Seat Subagent Hostile Tribunal:** Non-trivial sprints run **2–3 targeted read-only Tribunal seats** (`EnableWriteTools: false`, `Model: "flash_lite"`/`"flash"`, max 2 cycles: **BS Prosecutor**, **Registry/Full-Job Auditor**, **Prerequisite & Gap-Blocker Specialist**, optional Domain seat) + `scripts/audit_full_job_bs_gate.ps1` before turn exit. Flagged gaps trigger **Recursive Prerequisite Gap-Analysis** (`R0 -> R1 -> R2...`) and lock downstream tasks in `docs/PROJECT_GOALS_AND_TODO.md`.
+- **Multi-Benefit Parity & Frame Budgets:** Wire into `MainWorld` TEST SEED `3249654f4f44954` (`wiki/presentation/presentation_coverage_matrix.md`), `<16.66ms` total / `<2.0ms` per sub-sim / 0B GC, mutual swept `AabbVoxelCollider.Step` ($g \ge 9.81\text{ m/s}^2$), Dwarf subterranean acclimation, exact Core↔`MicroVoxelItemCatalog` parity, continuous latent tensors (Quantum Observer foveal cone < 5^\circ), Dwarven Runes/hydraulics only (anti-Redstone), and scoped lane staging (`git add <lane-path>/`).
 
-## 5. Skill Directory (`.agents/skills/<skill>/SKILL.md`)
-- **Gates:** `chimera-invariants`, `chimera-bridge-sentinel`, `chimera-benchmark-guard`, `chimera-spatial-profiler`, `chimera-structural-guard`, `chimera-chaos-fuzzer`, `chimera-prioritizer`, `chimera-visual-sentinel`, `chimera-voxel-artistry`.
-- **Lifecycle:** `chimera-flow`, `chimera-do-all`, `chimera-feature-closer`, `chimera-prompt-router`, `chimera-traffic-controller`, `chimera-relay-slice`, `chimera-swarm-protocol`, `chimera-checkpoint-handoff`, `chimera-wiki-manager`, `chimera-best-way`, `chimera-assessor`, `chimera-ideator`, `chimera-researcher`, `chimera-core-integrator`, `chimera-tactile-parity`, `chimera-sentinel`, `chimera-toolchain`, `chimera-gap-analysis`, `chimera-voice-narrator`.
+## 5. Chimera Goal Packs (`.agents/skills/<pack>/SKILL.md`)
+- **`chimera-ship`**: Vertical-slice shipping (Core→Snapshot→Godot in TEST SEED `3249654f4f44954`, `chimera-relay-slice`, `chimera-voxel-artistry`).
+- **`chimera-verify`**: 2–3 seat Read-Only Tribunal, `run_tests_compact.ps1`, frame-budget/GC/chaos/visual gates, `Invariant VI` test separation.
+- **`chimera-meta`**: Watchdog blunder harvesting, wiki/backlog sync, `HANDOFF_STATE.md` & `STUDIO_RADAR.json` (<50 tokens).
+- **All 31 Workspace Skills (`.agents/skills/`):** `chimera-assessor`, `chimera-benchmark-guard`, `chimera-best-way`, `chimera-bridge-sentinel`, `chimera-chaos-fuzzer`, `chimera-checkpoint-handoff`, `chimera-core-integrator`, `chimera-do-all`, `chimera-feature-closer`, `chimera-flow`, `chimera-gap-analysis`, `chimera-ideator`, `chimera-invariants`, `chimera-meta`, `chimera-prioritizer`, `chimera-prompt-router`, `chimera-relay-slice`, `chimera-researcher`, `chimera-sentinel`, `chimera-ship`, `chimera-spatial-profiler`, `chimera-structural-guard`, `chimera-swarm-protocol`, `chimera-tactile-parity`, `chimera-toolchain`, `chimera-traffic-controller`, `chimera-verify`, `chimera-visual-sentinel`, `chimera-voice-narrator`, `chimera-voxel-artistry`, `chimera-wiki-manager`.
+- *(Global `goal-packs` handles `THRIFT`, `RESEARCH`, `CONVERGE`, `WEB-CRAFT`, `FORENSICS`.)*
 
 ## 6. Token-Thrift (COMMANDER)
 - Follow [docs/COMMANDER_TOKEN_PROTOCOL.md](docs/COMMANDER_TOKEN_PROTOCOL.md): Commander is a dispatcher (ledger + lash workers, retire at 60 steps/80k ctx); no whole-file `read_file` on `MainWorld*.cs` or `Chimera.Core` files >300 lines (use `scripts/read_symbol.ps1` / `chimera_symbol_map.ps1` / `symbol-reader` flash_lite subagent); run long commands via `scripts/run_capped.ps1`.
