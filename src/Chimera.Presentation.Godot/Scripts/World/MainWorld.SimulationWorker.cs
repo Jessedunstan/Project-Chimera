@@ -48,6 +48,7 @@ public partial class MainWorld
             int surfY = _stratigraphy.GetSurfaceElevation(columnX, columnZ);
             var biome = ContinuousBiomeBlender.GetBiomeAt(_config.Seed, columnX, columnZ);
             if (!IsNearMerchantStore(columnX, columnZ)) ProceduralTreeGrowthEngine.TryGenerateBiomeVegetationAt(_voxelWorld, _config.Seed, columnX, surfY, columnZ, biome);
+            _microVoxelForestPresenter?.QueueChunkPopulate(loadCoord.X, loadCoord.Z);
         }
 
         RequestRemesh(RemeshWriter.ChunkStreaming);

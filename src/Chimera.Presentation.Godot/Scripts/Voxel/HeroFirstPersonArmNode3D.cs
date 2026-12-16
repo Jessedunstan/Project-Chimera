@@ -1,8 +1,10 @@
 using System;
 using Godot;
 using Chimera.Core.Macro.Materials;
+using Chimera.Core.Physics;
 using Chimera.Core.Presentation;
 using Chimera.Staging.AssetStudio.SplattingAvatar;
+using SVector3 = System.Numerics.Vector3;
 
 namespace Chimera.Presentation.Godot.Voxel;
 
@@ -78,7 +80,20 @@ public partial class HeroFirstPersonArmNode3D : Node3D
     private ShaderMaterial _toolSplatMaterial = null!;
     private GaussianSplatAnchorTable _splatAnchorTable = null!;
 
-    // Procedural swing state
+    // Procedural swing state + ActiveRagdollLimbEngine PD-torque solver
+    private readonly ActiveRagdollLimbEngine _ragdollEngine = new();
+    public ActiveRagdollArmSnapshot LatestRagdollSnapshot { get; private set; }
+    public HeldItemPhysicsProfile HeldProfile => _ragdollEngine.HeldItem;
+
+    private Vector3 _latestHeroVelocity;
+    private Vector3 _latestHeroForward = Vector3.Forward;
+    private bool _latestIsGrounded = true;
+    private float _cameraYawRateRadS;
+    private float _cameraPitchRateRadS;
+    private float _lastCamYaw;
+    private float _lastCamPitch;
+    private bool _hasLastCamAngles;
+
     private float _swingProgress = 1.0f; // 1.0 = idle, 0.0..1.0 = actively swinging
     private float _swingDurationSeconds = 0.18f;
     private float _idleTime = 0.0f;
@@ -178,6 +193,8 @@ public partial class HeroFirstPersonArmNode3D : Node3D
     public void UpdateLocomotion(Vector3 heroVelocity, bool isGrounded, bool isSprinting, double delta)
     {
         float dt = (float)delta;
+        _latestHeroVelocity = heroVelocity;
+        _latestIsGrounded = isGrounded;
         float horizontalSpeed = new Vector2(heroVelocity.X, heroVelocity.Z).Length();
         _currentSpeed = Mathf.Lerp(_currentSpeed, horizontalSpeed, Math.Min(1.0f, dt * 8.0f));
 
@@ -186,6 +203,27 @@ public partial class HeroFirstPersonArmNode3D : Node3D
             float strideFreq = (isSprinting ? 12.0f : 8.5f) * Math.Clamp(_currentSpeed / 4.3f, 0.4f, 2.0f);
             _bobbingPhase += strideFreq * dt;
         }
+
+        if (GetParent() is Node3D camNode && dt > 0.0005f)
+        {
+            _latestHeroForward = -camNode.GlobalTransform.Basis.Z;
+            Vector3 rot = camNode.GlobalRotation;
+            if (_hasLastCamAngles)
+            {
+                float dYaw = Mathf.Wrap(rot.Y - _lastCamYaw, -MathF.PI, MathF.PI);
+                float dPitch = Mathf.Wrap(rot.X - _lastCamPitch, -MathF.PI, MathF.PI);
+                _cameraYawRateRadS = Math.Clamp(dYaw / dt, -14.0f, 14.0f);
+                _cameraPitchRateRadS = Math.Clamp(dPitch / dt, -14.0f, 14.0f);
+            }
+            _lastCamYaw = rot.Y;
+            _lastCamPitch = rot.X;
+            _hasLastCamAngles = true;
+        }
+    }
+
+    public void ApplyPhysicalImpactRecoil(float materialHardness01, float impactVelocityMs)
+    {
+        _ragdollEngine.ApplyImpactRecoilImpulse(materialHardness01, impactVelocityMs);
     }
 
     /// <summary>
@@ -284,6 +322,8 @@ public partial class HeroFirstPersonArmNode3D : Node3D
     {
         ToolDisplayName = displayName;
         EquippedStriker = striker;
+        float massKg = striker.StrikerMaterial == MaterialId.Bone ? 0.0f : striker.MassKg;
+        _ragdollEngine.SetHeldItem(new HeldItemPhysicsProfile(massKg, 0.55f, 1.0f, striker.SharpnessRatio, ItemQualityTier.Ordinary));
 
         if (_toolRoot != null)
         {
@@ -300,6 +340,7 @@ public partial class HeroFirstPersonArmNode3D : Node3D
     {
         ToolDisplayName = displayName;
         EquippedStriker = striker;
+        _ragdollEngine.SetHeldItem(new HeldItemPhysicsProfile(striker.MassKg, 0.55f, 1.0f, striker.SharpnessRatio, ItemQualityTier.Ordinary));
 
         if (_toolRoot != null)
         {
@@ -370,12 +411,24 @@ public partial class HeroFirstPersonArmNode3D : Node3D
     {
         _swingDurationSeconds = MathF.Max(0.08f, durationSeconds);
         _swingProgress = 0.0f; // start swing
+        _ragdollEngine.RequestPhysicalSwing();
     }
 
     public override void _Process(double delta)
     {
         float dt = (float)delta;
         _idleTime += dt;
+
+        LatestRagdollSnapshot = _ragdollEngine.Step(
+            dt,
+            new SVector3(_latestHeroVelocity.X, _latestHeroVelocity.Y, _latestHeroVelocity.Z),
+            new SVector3(_latestHeroForward.X, 0f, _latestHeroForward.Z),
+            _cameraYawRateRadS,
+            _cameraPitchRateRadS,
+            _latestIsGrounded,
+            swingHeld: false);
+        _cameraYawRateRadS = Mathf.Lerp(_cameraYawRateRadS, 0f, MathF.Min(1.0f, dt * 14.0f));
+        _cameraPitchRateRadS = Mathf.Lerp(_cameraPitchRateRadS, 0f, MathF.Min(1.0f, dt * 14.0f));
 
         // Dynamic locomotion bobbing
         float bobX = 0f;

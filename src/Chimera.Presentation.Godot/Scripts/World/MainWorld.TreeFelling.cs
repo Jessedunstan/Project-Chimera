@@ -191,4 +191,28 @@ public partial class MainWorld
             }
         }
     }
+
+    private void UpdateMicroVoxelForestPresentation(float dt)
+    {
+        if (_microVoxelForestPresenter == null) return;
+        if (_orographicWeatherEngine != null && _cameraController != null)
+        {
+            var hPos = _cameraController.HeroPosition;
+            Vector2 wind = new Vector2(4.2f, 1.4f);
+            lock (_orographicWeatherLock)
+            {
+                int ox = Math.Clamp((int)MathF.Floor(hPos.X / Chimera.Core.Macro.Atmosphere.AtmosphericWeatherEngine.CellWidthM) + (_orographicWeatherEngine.DimX / 2), 0, _orographicWeatherEngine.DimX - 1);
+                int oy = Math.Clamp((int)MathF.Floor(hPos.Y / Chimera.Core.Macro.Atmosphere.AtmosphericWeatherEngine.CellHeightM), 0, _orographicWeatherEngine.DimY - 1);
+                int oz = Math.Clamp((int)MathF.Floor(hPos.Z / Chimera.Core.Macro.Atmosphere.AtmosphericWeatherEngine.CellWidthM) + (_orographicWeatherEngine.DimZ / 2), 0, _orographicWeatherEngine.DimZ - 1);
+                ref readonly var cell = ref _orographicWeatherEngine.GetCell(ox, oy, oz);
+                float speedSq = (cell.WindVelocity.X * cell.WindVelocity.X) + (cell.WindVelocity.Z * cell.WindVelocity.Z);
+                if (speedSq > 0.04f)
+                {
+                    wind = new Vector2(cell.WindVelocity.X, cell.WindVelocity.Z);
+                }
+            }
+            _microVoxelForestPresenter.SetWindVelocity(wind);
+        }
+        _microVoxelForestPresenter.UpdateFrame(dt, _currentSliceY);
+    }
 }

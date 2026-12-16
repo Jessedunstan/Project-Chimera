@@ -64,6 +64,10 @@ public partial class MainWorld
         {
             _voxelPresentation.UnloadChunkMesh(unloadCoord);
             OnFoveaChunkUnloaded(unloadCoord);
+            if (unloadCoord.Y == 4)
+            {
+                _microVoxelForestPresenter?.QueueChunkUnload(unloadCoord.X, unloadCoord.Z);
+            }
         }
 
         // Lossless Chunk Mesh Handoff: Drain all remeshed chunk meshes from the 60Hz worker thread.

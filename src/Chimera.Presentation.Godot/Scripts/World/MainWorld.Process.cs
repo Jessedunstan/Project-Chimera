@@ -27,6 +27,7 @@ public partial class MainWorld
         UpdateCrabPresentation();
         UpdateSkyIslandPresentation();
         UpdateTreeFallPresentation();
+        UpdateMicroVoxelForestPresentation((float)delta);
         UpdateMarketBodies();
         t = MarkFrameSection(FrameSection.SporeLight, t);
         long handoffStart = System.Diagnostics.Stopwatch.GetTimestamp();

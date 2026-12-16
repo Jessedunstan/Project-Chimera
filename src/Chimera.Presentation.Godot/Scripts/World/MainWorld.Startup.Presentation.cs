@@ -79,6 +79,19 @@ public partial class MainWorld
         {
             _voxelPresentation.ApplyChunkMesh(initialMeshes[i]);
         }
+
+        _microVoxelForestPresenter = new MicroVoxelForestPresenter { Name = "MicroVoxelForestPresenter" };
+        AddChild(_microVoxelForestPresenter);
+        _microVoxelForestPresenter.Initialize(_stratigraphy, _voxelWorld, new SVector3(_shelterCenterPos.X, _shelterCenterPos.Y, _shelterCenterPos.Z), IsNearMerchantStore);
+        var seenColumns = new HashSet<(int Cx, int Cz)>();
+        for (int i = 0; i < initialMeshes.Count; i++)
+        {
+            var c = initialMeshes[i].Coord;
+            if (c.Y >= 2 && c.Y <= 7 && seenColumns.Add((c.X, c.Z)))
+            {
+                _microVoxelForestPresenter.QueueChunkPopulate(c.X, c.Z);
+            }
+        }
     }
 
     /// <summary>Adds the camera, the hero arm, the mining and selection overlays, and sets the first Z-slice.</summary>

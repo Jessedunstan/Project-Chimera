@@ -316,6 +316,32 @@ public partial class MainWorld
             }
         }
 
+        // Priority 1b: Physical [LMB] Axe Strike on Micro-Voxel Genome Forest Trees (inverse wind-deflection carving + ActiveRagdollLimbEngine recoil)
+        if (_microVoxelForestPresenter != null)
+        {
+            float workSpeed = GetHeroWorkSpeedMultiplier();
+            var (_, toolStriker, _, _, _, _) = GetActiveStriker(workSpeed);
+            float tipVel = MathF.Max(toolStriker.VelocityMs, _heroArm?.LatestRagdollSnapshot.LiveTipVelocityMs ?? toolStriker.VelocityMs);
+            float qualityFactor = _heroArm?.HeldProfile.QualityFactor ?? 1.0f;
+            if (_microVoxelForestPresenter.TryApplyPhysicalAxeSwing(
+                camPos,
+                camFwd,
+                terrainLimitDist,
+                tipVel,
+                qualityFactor,
+                out string forestFeedback,
+                out float struckHardness01))
+            {
+                _cameraController.TriggerHeroActionSwing();
+                _heroArm?.TriggerSwing(0.18f);
+                _heroArm?.ApplyPhysicalImpactRecoil(struckHardness01, tipVel);
+                _placementAudioPlayer?.Play();
+                _lastMiningFeedback = forestFeedback;
+                _heroStrikeCooldownTimer = Math.Max(0.10f, 0.22f / Math.Max(0.5f, workSpeed));
+                return;
+            }
+        }
+
         if (hitTerrain)
         {
             var hit = terrainProbe;

@@ -74,6 +74,7 @@ public partial class MainWorld : Node3D
     private bool _initialMesherSmooth = true;
     private DoubleBufferedSnapshot<WorldRenderSnapshot> _snapshotBuffer = null!;
     private VoxelWorldPresentation _voxelPresentation = null!;
+    private MicroVoxelForestPresenter? _microVoxelForestPresenter;
     private CameraController _cameraController = null!;
     private HeroFirstPersonArmNode3D _heroArm = null!;
     private MiningOverlayNode3D _miningOverlay = null!;
