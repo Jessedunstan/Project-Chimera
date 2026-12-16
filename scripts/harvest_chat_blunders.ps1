@@ -86,7 +86,7 @@ Write-Host "Evaluating $($transcriptFiles.Count) transcripts..." -ForegroundColo
 
 $correctionsFound = [System.Collections.Generic.List[PSCustomObject]]::new()
 
-$userCorrectionRegex = '(?i)\b(why did you|how did this happen|blunder|wrong|broken|don''t|stop doing|stop these|bug|error|mistake|failed|always|remember|never|bullshit|lazy)\b'
+$userCorrectionRegex = '(?i)(\bno,\s|\bnot\s+[^,\r\n]{1,40},|\bactually,\s|\binstead of\b|\bi meant\b|\bstill broken\b|\bstill happens\b|\bstill happening\b|\bdidn''t fix\b|\bsame issue\b|\bcheat\b|\bfake\b|\bhardcoded\b|\bhard-coded\b|\bproxy\b|\bstub\b|\bnot emerging\b|\bnaturally emerge\b|\byou skipped\b|\byou didn''t\b|\bwhy isn''t\b|\bshould have been attached\b|\bdon''t touch\b|\bstop doing\b|\bstop these\b|\byou were supposed to\b|\bundo\b|\brevert\b|\bredo\b|\btry again\b|\bstart over\b|\bdon''t see\b|\bdoesn''t show\b|\bit crashed\b|\bwrong output\b|\byou said you couldnt\b|\balways\b|\bnever\b|\bremember\b|\bmake sure\b|\bfrom now on\b|\bwhy did you\b|\bhow did this happen\b|\bblunder\b|\bwrong\b|\bbroken\b|\bmistake\b|\bfailed\b|\bbullshit\b|\blazy\b|\bdon''t\b|\bbug\b|\berror\b)'
 $assistantAuditRegex = '(?i)\b(forensic|root-cause|lessons learned|how did this happen|prevention system)\b'
 
 foreach ($tf in $transcriptFiles) {
@@ -108,11 +108,12 @@ foreach ($tf in $transcriptFiles) {
         }
 
         if ($step.type -eq "USER_INPUT") {
-            $txt = $step.content
+            $rawTxt = [string]$step.content
+            $txt = $rawTxt -replace '<ADDITIONAL_METADATA>[\s\S]*?</ADDITIONAL_METADATA>', '' `
+                           -replace '<USER_SETTINGS_CHANGE>[\s\S]*?</USER_SETTINGS_CHANGE>', '' `
+                           -replace '</?USER_REQUEST>', ''
             if ($txt -match $userCorrectionRegex) {
-                $clean = $txt -replace '<ADDITIONAL_METADATA>[\s\S]*?</ADDITIONAL_METADATA>', '' `
-                              -replace '</?USER_REQUEST>', '' `
-                              -replace '\r?\n', ' '
+                $clean = $txt -replace '\r?\n', ' '
                 $clean = $clean.Trim()
                 if ($clean.Length -gt 240) { $clean = $clean.Substring(0, 240) + "..." }
 

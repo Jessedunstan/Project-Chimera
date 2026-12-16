@@ -19,7 +19,7 @@ $reportPath = Join-Path $repo "docs\LEARNING_CONSOLIDATION_REPORT.md"
 
 $pendingCount = 0
 if (Test-Path $pendingPath) {
-    $pendingCount = @(Get-Content $pendingPath | Select-String "^### \[ACTIVE\] Conversation").Count
+    $pendingCount = @(Get-Content $pendingPath | Select-String "^### \[(ACTIVE|ARCHIVED)\] Conversation").Count
 }
 
 $ledgerTotal = 0

@@ -33,9 +33,19 @@ ROUTING_NOISE_RE = re.compile(
     r"(?i)^\s*(you are `[123] -|hand back to|paste this prompt|continue\s*$)"
 )
 
+SIGNAL_BUCKETS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("negation_pivot", re.compile(r"(?i)(\bno,\s|\bnot\s+[^,\n]{1,40},|\bactually,\s|\binstead of\b|\bi meant\b)")),
+    ("persistence", re.compile(r"(?i)(\bstill broken\b|\bstill happens\b|\bstill happening\b|\bdidn't fix\b|\bsame issue\b)")),
+    ("proxy_hardcode", re.compile(r"(?i)(\bcheat\b|\bfake\b|\bhardcoded\b|\bhard-coded\b|\bproxy\b|\bstub\b|\bnot emerging\b|\bnaturally emerge\b)")),
+    ("omission", re.compile(r"(?i)(\byou skipped\b|\byou didn't\b|\bwhy isn't\b|\bshould have been attached\b)")),
+    ("scope_constraint", re.compile(r"(?i)(\bdon't touch\b|\bnever\b|\bstop doing\b|\bstop these\b|\byou were supposed to\b)")),
+    ("redo_mismatch", re.compile(r"(?i)(\bundo\b|\brevert\b|\bredo\b|\btry again\b|\bstart over\b|\bdon't see\b|\bdoesn't show\b|\bit crashed\b|\bwrong output\b|\byou said you couldnt\b)")),
+    ("standing_blunder", re.compile(r"(?i)(\balways\b|\bremember\b|\bmake sure\b|\bfrom now on\b|\bwhy did you\b|\bhow did this happen\b|\bblunder\b|\bwrong\b|\bbroken\b|\bmistake\b|\bfailed\b|\bbullshit\b|\blazy\b|\bdon't\b|\bbug\b|\berror\b)")),
+)
+
 
 def parse_pending_blunders(pending_path: Path) -> list[dict]:
-    """Parse ### [ACTIVE] conversations, transcript paths, and flagged steps."""
+    """Parse ### [ACTIVE|ARCHIVED] conversations, transcript paths, and flagged steps."""
     if not pending_path.exists():
         return []
     text = pending_path.read_text(encoding="utf-8-sig", errors="replace")
@@ -44,13 +54,17 @@ def parse_pending_blunders(pending_path: Path) -> list[dict]:
 
     for raw_line in text.splitlines():
         line = raw_line.strip()
-        m_head = re.match(r"^###\s+\[ACTIVE\]\s+Conversation\s+(\S+)\s*\(([^)]+)\)", line)
+        m_head = re.match(
+            r"^###\s+\[(ACTIVE|ARCHIVED)\]\s+Conversation\s+(\S+).*?\((\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})\)\s*$",
+            line,
+        )
         if m_head:
             if cur:
                 convos.append(cur)
             cur = {
-                "short_id": m_head.group(1),
-                "timestamp": m_head.group(2),
+                "state": m_head.group(1),
+                "short_id": m_head.group(2),
+                "timestamp": m_head.group(3),
                 "full_id": "",
                 "transcript_path": "",
                 "events": [],
@@ -211,6 +225,8 @@ def write_outputs(
     ollama_status: str,
     model_used: str,
     scanned_convos: int,
+    total_events: int,
+    signal_summary: dict[str, int],
     items: list[dict],
 ) -> None:
     now_iso = datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
@@ -222,15 +238,19 @@ def write_outputs(
         "ollama_status": ollama_status,
         "model": model_used,
         "scanned_conversations": scanned_convos,
+        "total_events_parsed": total_events,
+        "signal_summary": signal_summary,
         "item_count": len(items),
         "items": items,
     }
     json_path.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8-sig")
 
+    sig_line = ", ".join(f"{k}={v}" for k, v in signal_summary.items()) if signal_summary else "none"
     lines = [
         "# Local Ollama Compacted Blunder & Research Digest",
         "",
-        f"> **Generated:** {now_iso} | **Status:** `{ollama_status}` | **Model:** `{model_used}` | **Items:** {len(items)}",
+        f"> **Generated:** {now_iso} | **Status:** `{ollama_status}` | **Model:** `{model_used}` | **Convos:** {scanned_convos} | **Events:** {total_events} | **Compacted:** {len(items)}",
+        f"> **8-Signal Totals:** {sig_line}",
         "> **Auto-Ingest Contract:** Next Watchdog/agent run reads this compact digest first instead of raw `transcript.jsonl` files.",
         "",
     ]
@@ -261,10 +281,15 @@ def write_outputs(
     md_path.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8-sig")
 
 
+def classify_signals(text: str) -> list[str]:
+    return [name for name, pat in SIGNAL_BUCKETS if pat.search(text)]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Local Ollama blunder researcher & compactor.")
     parser.add_argument("--repo", default=str(Path(__file__).resolve().parent.parent))
     parser.add_argument("--skip-web", action="store_true", help="Disable DuckDuckGo Lite web lookup.")
+    parser.add_argument("--max-items", type=int, default=15, help="Max prioritized events sent to Ollama.")
     args = parser.parse_args()
 
     repo = Path(args.repo).resolve()
@@ -273,9 +298,36 @@ def main() -> int:
 
     convos = parse_pending_blunders(pending_path)
     if not convos:
-        write_outputs(repo, "NO_PENDING_BLUNDERS", "none", 0, [])
+        write_outputs(repo, "NO_PENDING_BLUNDERS", "none", 0, 0, {}, [])
         print("[OLLAMA-LEARN] status=NO_PENDING_BLUNDERS items=0")
         return 0
+
+    signal_summary: dict[str, int] = {name: 0 for name, _ in SIGNAL_BUCKETS}
+    total_events = 0
+    candidates: list[tuple[int, dict, dict]] = []
+    seen_snippets: set[str] = set()
+
+    for convo in convos:
+        for ev in convo["events"]:
+            total_events += 1
+            hits = classify_signals(ev["snippet"])
+            for h in hits:
+                signal_summary[h] += 1
+            if ROUTING_NOISE_RE.search(ev["snippet"]):
+                continue
+            norm = re.sub(r"\W+", " ", ev["snippet"].lower()).strip()[:90]
+            if norm in seen_snippets:
+                continue
+            seen_snippets.add(norm)
+            score = (
+                (3 if ev["kind"] == "USER CORRECTION" else 1)
+                + 2 * sum(1 for h in hits if h in ("proxy_hardcode", "persistence", "omission", "redo_mismatch", "negation_pivot"))
+                + (2 if TECH_ERROR_RE.search(ev["snippet"]) else 0)
+            )
+            candidates.append((score, convo, ev))
+
+    candidates.sort(key=lambda x: (x[0], x[1]["timestamp"]), reverse=True)
+    selected = candidates[: max(1, args.max_items)]
 
     existing_titles = load_existing_incident_titles(ledger_path)
     existing_block = "\n".join(f"- {t}" for t in existing_titles)
@@ -283,64 +335,63 @@ def main() -> int:
     model_used = "none"
     final_status = "OK"
 
-    for convo in convos:
-        for ev in convo["events"]:
-            ctx = extract_surrounding_turns(convo["transcript_path"], ev["step_index"], radius=2)
-            query = None if args.skip_web else build_research_query(ev["snippet"], ctx)
-            web_status = "skipped"
-            snippets: list[str] = []
-            if query:
-                web_status, snippets = duckduckgo_lite_search(query)
+    for _, convo, ev in selected:
+        ctx = extract_surrounding_turns(convo["transcript_path"], ev["step_index"], radius=2)
+        query = None if args.skip_web else build_research_query(ev["snippet"], ctx)
+        web_status = "skipped"
+        snippets: list[str] = []
+        if query:
+            web_status, snippets = duckduckgo_lite_search(query)
 
-            web_block = "\n".join(f"- {s}" for s in snippets) if snippets else "(none)"
-            prompt = (
-                "You are Watchdog's offline blunder compactor for Project Chimera.\n"
-                "Analyze this flagged transcript event and return STRICT JSON ONLY with keys:\n"
-                '{"is_real_blunder": bool, "topic": "<=8 words", "root_cause": "<=25 words", '
-                '"research_summary": "<=35 words", "tier1_gate_proposal": "<=25 words", '
-                '"rule_delta": "<=25 words or none", "already_covered": bool}\n'
-                "Note: Pure chat-routing prompts (e.g. assigning chat role or handing back to Commander) "
-                "with no mistake should have is_real_blunder=false and rule_delta='none'.\n"
-                f"Flagged event ({ev['kind']} step {ev['step_index']}): {ev['snippet']}\n"
-                f"Surrounding context (+/-2 turns):\n{ctx or '(unavailable)'}\n"
-                f"Web research snippets ({web_status}):\n{web_block}\n"
-                f"Recent existing ledger incidents:\n{existing_block}\n"
-            )
+        web_block = "\n".join(f"- {s}" for s in snippets) if snippets else "(none)"
+        prompt = (
+            "You are Watchdog's offline blunder compactor for Project Chimera.\n"
+            "Analyze this flagged transcript event and return STRICT JSON ONLY with keys:\n"
+            '{"is_real_blunder": bool, "topic": "<=8 words", "root_cause": "<=25 words", '
+            '"research_summary": "<=35 words", "tier1_gate_proposal": "<=25 words", '
+            '"rule_delta": "<=25 words or none", "already_covered": bool}\n'
+            "Note: Pure chat-routing prompts (e.g. assigning chat role or handing back to Commander) "
+            "with no mistake should have is_real_blunder=false and rule_delta='none'.\n"
+            f"Flagged event ({ev['kind']} step {ev['step_index']}): {ev['snippet']}\n"
+            f"Surrounding context (+/-2 turns):\n{ctx or '(unavailable)'}\n"
+            f"Web research snippets ({web_status}):\n{web_block}\n"
+            f"Recent existing ledger incidents:\n{existing_block}\n"
+        )
 
-            model_or_err, parsed = call_ollama_compact(prompt)
-            if parsed is None:
-                final_status = model_or_err
-                print(f"[WARN] [OLLAMA-LEARN] {model_or_err} on {convo['short_id']} step {ev['step_index']}")
-                items.append({
-                    "conversation": convo["short_id"],
-                    "step_index": ev["step_index"],
-                    "is_real_blunder": False,
-                    "already_covered": False,
-                    "topic": clamp_words(ev["snippet"], 8, "Pending review"),
-                    "root_cause": "Ollama unavailable; raw snippet preserved in PENDING_BLUNDERS_INGEST.md",
-                    "research_summary": "none",
-                    "tier1_gate_proposal": "Re-run ollama_blunder_researcher.py when Ollama is running",
-                    "rule_delta": "none",
-                    "web_status": web_status,
-                })
-                continue
-
-            model_used = model_or_err
+        model_or_err, parsed = call_ollama_compact(prompt)
+        if parsed is None:
+            final_status = model_or_err
+            print(f"[WARN] [OLLAMA-LEARN] {model_or_err} on {convo['short_id']} step {ev['step_index']}")
             items.append({
                 "conversation": convo["short_id"],
                 "step_index": ev["step_index"],
-                "is_real_blunder": bool(parsed.get("is_real_blunder", False)),
-                "already_covered": bool(parsed.get("already_covered", False)),
-                "topic": clamp_words(parsed.get("topic"), 8, "Untagged event"),
-                "root_cause": clamp_words(parsed.get("root_cause"), 25, "Unspecified"),
-                "research_summary": clamp_words(parsed.get("research_summary"), 35, "none"),
-                "tier1_gate_proposal": clamp_words(parsed.get("tier1_gate_proposal"), 25, "none"),
-                "rule_delta": clamp_words(parsed.get("rule_delta"), 25, "none"),
+                "is_real_blunder": False,
+                "already_covered": False,
+                "topic": clamp_words(ev["snippet"], 8, "Pending review"),
+                "root_cause": "Ollama unavailable; raw snippet preserved in PENDING_BLUNDERS_INGEST.md",
+                "research_summary": "none",
+                "tier1_gate_proposal": "Re-run ollama_blunder_researcher.py when Ollama is running",
+                "rule_delta": "none",
                 "web_status": web_status,
             })
+            continue
 
-    write_outputs(repo, final_status, model_used, len(convos), items)
-    print(f"[OLLAMA-LEARN] status={final_status} model={model_used} convos={len(convos)} items={len(items)}")
+        model_used = model_or_err
+        items.append({
+            "conversation": convo["short_id"],
+            "step_index": ev["step_index"],
+            "is_real_blunder": bool(parsed.get("is_real_blunder", False)),
+            "already_covered": bool(parsed.get("already_covered", False)),
+            "topic": clamp_words(parsed.get("topic"), 8, "Untagged event"),
+            "root_cause": clamp_words(parsed.get("root_cause"), 25, "Unspecified"),
+            "research_summary": clamp_words(parsed.get("research_summary"), 35, "none"),
+            "tier1_gate_proposal": clamp_words(parsed.get("tier1_gate_proposal"), 25, "none"),
+            "rule_delta": clamp_words(parsed.get("rule_delta"), 25, "none"),
+            "web_status": web_status,
+        })
+
+    write_outputs(repo, final_status, model_used, len(convos), total_events, signal_summary, items)
+    print(f"[OLLAMA-LEARN] status={final_status} model={model_used} convos={len(convos)} events={total_events} items={len(items)}")
     return 0
 
 
