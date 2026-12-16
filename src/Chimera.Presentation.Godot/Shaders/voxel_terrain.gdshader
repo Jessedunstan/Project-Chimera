@@ -268,7 +268,7 @@ void fragment() {
         base_color *= (1.0 - (0.42 * moisture));
         mat_roughness = mix(mat_roughness, 0.16, moisture * moisture);
     }
-    float surface_specular = mix(0.14, 0.74, moisture);
+    float surface_specular = mix(0.14, 0.42, moisture);
 
     // -------------------------------------------------------------------------
     // SIM-DRIVEN AAA NATURAL TERRAIN SHADING (100% Core-Material Grounded!)
@@ -542,8 +542,8 @@ void fragment() {
         // An ore vertex carries the ore colour (lapis ultramarine, hematite red), and it is interpolated into the host
         // rock triangles around it: that drew navy and dark red patches on bare slopes. The host rock takes the ore
         // colour without its hue where the Core ore channel is above zero; the soft stain below gives the ore hue.
-        float ore_bleed = clamp(core_ore_w * 2.0, 0.0, 1.0); // 2.0: the hue is gone at half ore weight
-        vec3 host_srgb = mix(base_color, vec3(max(dot(base_color, vec3(0.299, 0.587, 0.114)), 0.40)), ore_bleed); // 0.40: no near-black host
+        float ore_bleed = clamp(core_ore_w * 5.0, 0.0, 1.0); // eliminate dark/saturated ore tint bleeding into adjacent cliff triangles
+        vec3 host_srgb = mix(base_color, vec3(max(dot(base_color, vec3(0.299, 0.587, 0.114)), 0.48)), ore_bleed); // 0.48: prevent dark blotch host
         vec3 phys_rock_albedo = weathered_rock_albedo(host_srgb, macro_biome); // shared with the far terrain
 
         float strata_warp = terrain_fbm2D(v_world_position.xz * 0.08) * 3.6;
@@ -552,17 +552,17 @@ void fragment() {
         float strata_band = smoothstep(-0.30, 0.38, strata_wave);
 
         // Broad tonal mottling from the triplanar noise (no stripes); thin bedding bands at the strata contrast slider.
-        vec3 rock_col = phys_rock_albedo * mix(0.80, 1.10, smoothstep(0.16, 0.78, tri_mid)) * mix(0.92, 1.06, tri_macro);
+        vec3 rock_col = phys_rock_albedo * mix(0.86, 1.08, smoothstep(0.16, 0.78, tri_mid)) * mix(0.94, 1.05, tri_macro);
         rock_col *= 1.0 + ((strata_band - 0.5) + strata_fine * 0.3) * u_rock_strata_contrast;
-        rock_col = apply_surface_tone(rock_col, v_world_position, 1.0); // shared with the far terrain
+        rock_col = apply_surface_tone_sloped(rock_col, v_world_position, 1.0, smoothstep(0.35, 0.85, world_n.y)); // suppress steep cliff damp blotches
 
         // Cavity AO in deep tectonic fractures + weathered sun-bleached highlight along convex rock edges
         float joint_a = abs(triplanar_fbm(v_world_position + vec3(3.7, 0.0, 1.9), tri_w, 0.48) - 0.5) * 2.0;
         float crevice = 1.0 - smoothstep(0.0, 0.16, joint_a);
-        float cavity_ao = mix(1.0, 1.0 - u_rock_crevice_shade, crevice) * mix(0.90, 1.04, smoothstep(0.18, 0.82, h_rock));
+        float cavity_ao = clamp(mix(1.0, 1.0 - u_rock_crevice_shade, crevice) * mix(0.92, 1.04, smoothstep(0.18, 0.82, h_rock)), 0.78, 1.06);
         float edge_wear = smoothstep(0.68, 0.92, h_rock) * 0.14;
         rock_col = rock_col * cavity_ao + vec3(edge_wear * 0.28);
-        rock_col *= (0.94 + (micro_grit - 0.5) * 0.12 * micro_detail_fade);
+        rock_col *= (0.95 + (micro_grit - 0.5) * 0.10 * micro_detail_fade * (1.0 - moisture * 0.70));
 
         // Luminous pale-white Malachor V magnetic limestone/cliff preserve (ATMOSFAR silhouette)
         float is_malachor = smoothstep(0.86, 0.92, min(base_color.r, min(base_color.g, base_color.b)));
@@ -601,7 +601,7 @@ void fragment() {
 
         // Composite final Core-authoritative terrain surface
         base_color = soil_final * w_soil + rock_col * w_rock + sed_snow_col * w_sedsnow;
-        mat_roughness = (mix(0.86, 0.18, moisture * moisture) * w_soil) + (mix(0.92, 0.32, moisture * moisture) * w_rock) + (sed_rough * w_sedsnow);
+        mat_roughness = (mix(0.86, 0.38, moisture * moisture) * w_soil) + (mix(0.92, 0.44, moisture * moisture) * w_rock) + (mix(0.84, 0.38, moisture * moisture) * w_sedsnow);
 
         // 4b. Slope- and temperature-coupled snow (Core frost index; zero flat altitude cutoffs).
         // Snow stays on gentle ground and in hollows, slides off steep faces, and rock ribs break through first.
@@ -625,9 +625,9 @@ void fragment() {
         // 6. Aerial perspective: cool blue-violet haze that grows with distance (depth separation, no whiteout).
         base_color = apply_aerial_haze(base_color, cam_dist, v_world_position.y, u_sea_level_y);
 
-        // Dual-scale analytical micro-normal bump strength weighted strictly by Core material class
+        // Dual-scale analytical micro-normal bump strength weighted strictly by Core material class (damped on wet shorelines to prevent specular speckle)
         bump_strength = (w_rock * u_rock_relief_strength) + (w_soil * mix(0.20, 0.07, turf_w)) + (w_sedsnow * 0.06);
-        bump_strength *= (1.0 - snow_w * 0.72);
+        bump_strength *= (1.0 - snow_w * 0.72) * (1.0 - moisture * 0.60);
     }
     else if (!is_architectural && !is_wood && !is_adamantine && !is_bioluminescent && !is_subterranean && v_world_position.y <= u_slice_y - 0.05) {
         // Fallback shading path for GreedyVoxelMesher organic terrain mode

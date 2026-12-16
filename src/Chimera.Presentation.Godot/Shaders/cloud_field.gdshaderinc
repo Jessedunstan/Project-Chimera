@@ -23,18 +23,19 @@ float cloud_noise2D(vec2 p) {
 
 // Cloud cover [0..1] at a wind-advected world position (x, z).
 float cloud_cover(vec2 xz) {
-    vec2 q = xz * 0.0042;                                   // about 240 m between cloud centres
-    vec2 warp = vec2(cloud_noise2D(q * 0.6 + vec2(1.3, 7.1)), cloud_noise2D(q * 0.6 + vec2(8.2, 2.4))) - 0.5;
-    q += warp * 1.4;                                        // domain warp: rounded, curled outlines, no streaks
-    return cloud_noise2D(q) * 0.60
-         + cloud_noise2D(q * 2.07 + vec2(3.9, 1.7)) * 0.27
-         + cloud_noise2D(q * 4.13 + vec2(6.1, 9.4)) * 0.13; // octave weights sum to 1
+    vec2 q = xz * 0.0082;                                   // ~120 m cumulus puffs with crisp sky gaps
+    vec2 warp = vec2(cloud_noise2D(q * 0.70 + vec2(1.3, 7.1)), cloud_noise2D(q * 0.70 + vec2(8.2, 2.4))) - 0.5;
+    q += warp * 1.35;                                       // domain warp: sculpted cumulus outlines, zero streaks
+    return cloud_noise2D(q) * 0.50
+         + cloud_noise2D(q * 2.13 + vec2(3.9, 1.7)) * 0.27
+         + cloud_noise2D(q * 4.29 + vec2(6.1, 9.4)) * 0.15
+         + cloud_noise2D(q * 8.17 + vec2(2.7, 4.3)) * 0.08; // octave weights sum to 1
 }
 
 // Column strength [0..1] of the cloud above (x, z): 0 at the cloud edge, 1 at the thickest centre.
-// Coverage 0.25 gives few small clouds (threshold 0.66), coverage 0.88 an almost closed deck (threshold 0.40).
+// Coverage 0.25 gives scattered cumulus (threshold 0.68), coverage 0.88 an almost closed deck (threshold 0.44).
 float cloud_column(vec2 xz, float coverage) {
-    float threshold = mix(0.66, 0.40, (clamp(coverage, 0.25, 0.88) - 0.25) / 0.63);
+    float threshold = mix(0.68, 0.44, (clamp(coverage, 0.25, 0.88) - 0.25) / 0.63);
     return clamp((cloud_cover(xz) - threshold) / (1.0 - threshold), 0.0, 1.0);
 }
 

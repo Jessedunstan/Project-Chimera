@@ -34,6 +34,7 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
     private AlpineClimateSettings _climate = AlpineClimateSettings.Default;
     private SurfaceLookSettings _look = SurfaceLookSettings.Default;
     private Color _hazeSkyColor = new(0.58f, 0.73f, 0.92f); // default ProceduralSkyMaterial horizon of SetupEnvironment
+    private Color _skyTopColor = new(0.20f, 0.42f, 0.80f);
     private Task<SkirtArrays?>? _pendingBuild; // the background rebuild in flight, if any
 
     /// <summary>The vertex data of one skirt build. Built off the main thread; the mesh is created on the main thread.</summary>
@@ -50,14 +51,18 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
     }
 
     /// <summary>Regional grass dryness and the cloud deck state for cloud shadows (each frame).</summary>
-    /// <summary>Rock look sliders (680 - 684) and the sky horizon colour for the haze: the same values as the near terrain.</summary>
-    public void SetSurfaceLook(in SurfaceLookSettings look, Color skyHorizon)
+    /// <summary>Rock look sliders (680 - 684), sky horizon haze, and sky colours for far-LOD water Fresnel reflection.</summary>
+    public void SetSurfaceLook(in SurfaceLookSettings look, Color skyHorizon, Color? skyTop = null)
     {
         _look = look;
         _hazeSkyColor = skyHorizon;
+        if (skyTop.HasValue) _skyTopColor = skyTop.Value;
         if (_material == null) return;
         SurfaceClimateShaderUniforms.ApplyTerrainLook(_material, in look);
         _material.SetShaderParameter("u_haze_sky_color", skyHorizon);
+        _material.SetShaderParameter("u_sky_horizon_color", skyHorizon);
+        _material.SetShaderParameter("u_sky_top_color", _skyTopColor);
+        _material.SetShaderParameter("u_sky_reflection_strength", look.WaterSkyReflection);
     }
 
     public void SetSurfaceAtmosphere(float steppeAridity01, Vector3 cloudWindOffset, float cloudCoverage, float cloudAltitude, float cloudThickness, Vector3 sunDirection)
@@ -154,6 +159,7 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
     {
         int n = GridHalfCells * 2 + 1;
         var heights = new float[n * n];
+        var trueHeights = new float[n * n];
         var smoothNormals = new Vector3[n * n];
         var vertexColors = new Color[n * n];
         var turfWeights = new float[n * n];
@@ -166,8 +172,9 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
                 int wx = centerX + (ix - GridHalfCells) * CellSizeMeters;
                 int wz = centerZ + (iz - GridHalfCells) * CellSizeMeters;
                 float h = strat.GetContinuousSurfaceElevation(wx, wz);
-                // Without the ring sink: normals, slope and colour use the true surface; the sink moves only the vertex.
-                heights[iz * n + ix] = MathF.Max(h, waterLevel) - SinkMeters;
+                trueHeights[iz * n + ix] = h;
+                // Keep water flush just below near-chunk water (SeaLevelY) without sinking dry hollows below sea_level_y.
+                heights[iz * n + ix] = h < waterLevel ? (waterLevel - 0.04f) : (h - SinkMeters);
             }
         }
 
@@ -190,7 +197,7 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
 
                 int wx = centerX + (ix - GridHalfCells) * CellSizeMeters;
                 int wz = centerZ + (iz - GridHalfCells) * CellSizeMeters;
-                float worldY = heights[iz * n + ix] + SinkMeters;
+                float worldY = trueHeights[iz * n + ix];
                 float slope = 1.0f - Math.Clamp(norm.Y, 0.0f, 1.0f);
                 // Core-authoritative ground class: bedrock shows where the soil layer is stripped (cliffs, outcrops, peaks).
                 int surfaceY = strat.GetSurfaceElevation(wx, wz);
@@ -203,7 +210,7 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
                 // Core frost index (air temperature from climate and altitude) in the alpha channel: the shader
                 // derives cured alpine grass and slope-coupled snow from it. No fixed snow altitude.
                 float tempK = AlpineSurfaceClimate.SurfaceTemperatureK(seed, wx, worldY, wz, waterLevel, in climate);
-                ground.A = worldY <= waterLevel + 0.45f ? 0.0f : AlpineSurfaceClimate.FrostIndex01(tempK, in climate);
+                ground.A = worldY < waterLevel ? 0.0f : AlpineSurfaceClimate.FrostIndex01(tempK, in climate);
                 vertexColors[iz * n + ix] = ground;
                 turfWeights[iz * n + ix] = bedrock ? 0.0f : 1.0f;
             }
@@ -235,15 +242,15 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
                 int i01 = (iz + 1) * n + ix;
                 int i11 = (iz + 1) * n + ix + 1;
 
-                var a = new Vector3(x0, heights[i00] - OverlapRingSink(ix, iz, innerCells), z0);
-                var b = new Vector3(x1, heights[i10] - OverlapRingSink(ix + 1, iz, innerCells), z0);
-                var c = new Vector3(x0, heights[i01] - OverlapRingSink(ix, iz + 1, innerCells), z1);
-                var d = new Vector3(x1, heights[i11] - OverlapRingSink(ix + 1, iz + 1, innerCells), z1);
+                var a = new Vector3(x0, heights[i00] - (trueHeights[i00] < waterLevel ? 0f : OverlapRingSink(ix, iz, innerCells)), z0);
+                var b = new Vector3(x1, heights[i10] - (trueHeights[i10] < waterLevel ? 0f : OverlapRingSink(ix + 1, iz, innerCells)), z0);
+                var c = new Vector3(x0, heights[i01] - (trueHeights[i01] < waterLevel ? 0f : OverlapRingSink(ix, iz + 1, innerCells)), z1);
+                var d = new Vector3(x1, heights[i11] - (trueHeights[i11] < waterLevel ? 0f : OverlapRingSink(ix + 1, iz + 1, innerCells)), z1);
 
                 AddSmoothTri(verts, colors, normals, a, b, c, smoothNormals[i00], smoothNormals[i10], smoothNormals[i01], vertexColors[i00], vertexColors[i10], vertexColors[i01]);
-                uvs.Add(new Vector2(turfWeights[i00], 0f)); uvs.Add(new Vector2(turfWeights[i10], 0f)); uvs.Add(new Vector2(turfWeights[i01], 0f));
+                uvs.Add(new Vector2(turfWeights[i00], trueHeights[i00])); uvs.Add(new Vector2(turfWeights[i10], trueHeights[i10])); uvs.Add(new Vector2(turfWeights[i01], trueHeights[i01]));
                 AddSmoothTri(verts, colors, normals, b, d, c, smoothNormals[i10], smoothNormals[i11], smoothNormals[i01], vertexColors[i10], vertexColors[i11], vertexColors[i01]);
-                uvs.Add(new Vector2(turfWeights[i10], 0f)); uvs.Add(new Vector2(turfWeights[i11], 0f)); uvs.Add(new Vector2(turfWeights[i01], 0f));
+                uvs.Add(new Vector2(turfWeights[i10], trueHeights[i10])); uvs.Add(new Vector2(turfWeights[i11], trueHeights[i11])); uvs.Add(new Vector2(turfWeights[i01], trueHeights[i01]));
             }
         }
 
@@ -281,9 +288,9 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
 
     private static Color ColorForTerrain(float y, float slope, Color rockMaterial, int waterLevel)
     {
-        if (y <= waterLevel + 0.45f)
+        if (y < waterLevel)
         {
-            return new Color(0.07f, 0.25f, 0.38f);          // lake and ocean water
+            return new Color(0.04f, 0.22f, 0.36f);          // lake and ocean water (matches voxel_fluid water_deep_color)
         }
         if (y <= waterLevel + 2.6f && slope < 0.25f)
         {

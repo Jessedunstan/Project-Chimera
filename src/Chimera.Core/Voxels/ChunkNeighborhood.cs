@@ -78,6 +78,20 @@ public sealed class ChunkNeighborhood : IVoxelVolume
         return false;
     }
 
+    /// <summary>Returns true if the chunk slot containing local-relative coordinate (x, y, z) is loaded.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool HasChunkForVoxel(int x, int y, int z)
+    {
+        if ((uint)x < VoxelChunk.SizeX && (uint)y < VoxelChunk.SizeY && (uint)z < VoxelChunk.SizeZ)
+        {
+            return _chunks[13] != null;
+        }
+        int dx = x < 0 ? 0 : (x >= VoxelChunk.SizeX ? 2 : 1);
+        int dy = y < 0 ? 0 : (y >= VoxelChunk.SizeY ? 2 : 1);
+        int dz = z < 0 ? 0 : (z >= VoxelChunk.SizeZ ? 2 : 1);
+        return _chunks[dx + 3 * (dy + 3 * dz)] != null;
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Voxel GetVoxel(int x, int y, int z)
     {

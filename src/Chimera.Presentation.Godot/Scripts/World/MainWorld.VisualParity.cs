@@ -169,13 +169,13 @@ public partial class MainWorld
     {
         spawn = default;
         string[] args = OS.GetCmdlineUserArgs();
-        bool proofRun = Array.Exists(args, a => a == "--capture-visual-parity-proof" || a == "--capture-visual-parity-pass2-proof");
+        bool proofRun = Array.Exists(args, a => a == "--capture-visual-parity-proof" || a == "--capture-visual-parity-pass2-proof" || a == "--capture-visual-parity-pass3-proof");
         foreach (string arg in args)
         {
             if (!arg.StartsWith("--visual-parity-spawn=", StringComparison.Ordinal)) continue;
             if (!proofRun)
             {
-                GD.PrintErr($"[MainWorld] Ignored '{arg}': it works only with --capture-visual-parity-proof or --capture-visual-parity-pass2-proof.");
+                GD.PrintErr($"[MainWorld] Ignored '{arg}': it works only with --capture-visual-parity-proof, --capture-visual-parity-pass2-proof, or --capture-visual-parity-pass3-proof.");
                 return false;
             }
             string[] parts = arg["--visual-parity-spawn=".Length..].Split(',');

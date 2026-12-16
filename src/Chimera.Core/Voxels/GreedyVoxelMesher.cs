@@ -254,7 +254,8 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                         }
                         else if (fluidA && !solidB)
                         {
-                            if (!meshFluids || q < 0)
+                            bool unloadedNeighbor = d != 1 && queryVolume is ChunkNeighborhood cn && !cn.HasChunkForVoxel(bx, by, bz);
+                            if (!meshFluids || q < 0 || unloadedNeighbor)
                             {
                                 _mask[maskIndex++] = default;
                             }
@@ -280,7 +281,8 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                         }
                         else if (fluidB && !solidA)
                         {
-                            if (!meshFluids || q >= dimD - 1)
+                            bool unloadedNeighbor = d != 1 && queryVolume is ChunkNeighborhood cn && !cn.HasChunkForVoxel(ax, ay, az);
+                            if (!meshFluids || q >= dimD - 1 || unloadedNeighbor)
                             {
                                 _mask[maskIndex++] = default;
                             }

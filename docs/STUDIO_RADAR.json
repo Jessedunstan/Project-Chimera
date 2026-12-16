@@ -1,7 +1,7 @@
 ﻿{
   "activeChat": "1 - COMMANDER (Mainline & Gameplay)",
-  "lastPulse": "2026-12-15T03:55:00+13:00",
-  "stage": "ALL_TRACKED_HONEST_AND_P1_OPEN_GAPS_CLOSED_36_OF_36_LIVE",
+  "lastPulse": "2026-12-16T14:25:00+13:00",
+  "stage": "P1_I_VISUAL_PARITY_PASS3_VERIFIED_36_OF_36_LIVE",
   "completedMilestones": [
     "CavernAcoustics",
     "FluvialHydrology",
@@ -55,9 +55,10 @@
     "P1_E_DfNecromancerGrimoire_And_Reanimation",
     "P1_F_WhiteLizardCamouflage_And_CyanLizardJetImpulse",
     "P1_G_TraumaCatharsis_SocialWeb_And_StorytellerTension",
-    "P1_H_EvolutionaryLevelTester_AabbVoxelPhysics"
+    "P1_H_EvolutionaryLevelTester_AabbVoxelPhysics",
+    "P1_I_VisualParity_Pass3"
   ],
-  "nextMilestone": "P1_I_VisualPass3_Or_Pillar7_CD2",
+  "nextMilestone": "Pillar7_CD2_ThermalGliding_Or_ProofCaptures",
   "testsPassing": 2398,
   "liveModules": 36,
   "ghostGaps": 0,

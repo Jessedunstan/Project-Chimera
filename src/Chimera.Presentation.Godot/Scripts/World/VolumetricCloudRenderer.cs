@@ -12,8 +12,8 @@ namespace Chimera.Presentation.Godot.World;
 /// </summary>
 public partial class VolumetricCloudRenderer : Node3D
 {
-    private const float DefaultCloudAltitudeM = 108.0f;
-    private const float DefaultCloudThicknessM = 38.0f;
+    private const float DefaultCloudAltitudeM = 114.0f;
+    private const float DefaultCloudThicknessM = 44.0f;
     private const float MeshSizeM = 2400.0f;
 
     private MeshInstance3D? _meshInstance;

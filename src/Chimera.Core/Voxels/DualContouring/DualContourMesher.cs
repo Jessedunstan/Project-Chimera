@@ -803,6 +803,32 @@ public sealed class DualContourMesher : IVoxelMesher
         if (chunk.HasFluids)
         {
             _fluidMesher.GenerateFluidMeshOnly(chunk, outputMesh, queryVolume);
+            if (useContinuousSdf && outputMesh.FluidVertexCount > 0)
+            {
+                // Seat natural sea/lake water surface at continuous SeaLevelY (instead of SeaLevelY + 1.0) so it meets
+                // the Dual Contouring shore smoothly along the exact SeaLevelY contour with zero 1m stair-stepping.
+                int seaTopWorldY = _stratigraphy!.SeaLevelY + 1;
+                float seaTopLocalY = seaTopWorldY - chunkWorldY;
+                if (seaTopLocalY >= 0f && seaTopLocalY <= sizeY)
+                {
+                    int aboveLocalY = seaTopWorldY - chunkWorldY;
+                    Vector3[] fVerts = outputMesh.FluidVertices;
+                    Vector4[] fColors = outputMesh.FluidColors;
+                    int fCount = outputMesh.FluidVertexCount;
+                    for (int i = 0; i < fCount; i++)
+                    {
+                        if (MathF.Abs(fVerts[i].Y - seaTopLocalY) < 0.005f && fColors[i].Z > fColors[i].X)
+                        {
+                            int vx = Math.Clamp((int)MathF.Floor(fVerts[i].X), 0, sizeX - 1);
+                            int vz = Math.Clamp((int)MathF.Floor(fVerts[i].Z), 0, sizeZ - 1);
+                            if (!queryVolume.GetVoxel(vx, aboveLocalY, vz).IsFluid)
+                            {
+                                fVerts[i].Y = seaTopLocalY - 1.00f;
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 

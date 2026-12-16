@@ -62,6 +62,21 @@ float bayer4x4(vec2 screen_pos) {
     return bayer_table[idx];
 }
 
+// Dave Hoskins hash12 + smooth 2D noise for organic non-grid capillary wind ripples
+float fluid_hash2D(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+}
+
+float fluid_noise2D(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(fluid_hash2D(i), fluid_hash2D(i + vec2(1.0, 0.0)), u.x),
+               mix(fluid_hash2D(i + vec2(0.0, 1.0)), fluid_hash2D(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+
 void vertex() {
     v_world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
     v_vertex_color = COLOR;
@@ -71,19 +86,16 @@ void vertex() {
     // Determine if magma (temperature/red vertex color)
     bool is_magma = (COLOR.r > 0.75 && COLOR.b < 0.35) || (COLOR.a > 0.85 && COLOR.r > COLOR.b);
 
-    // Surface wave displacement on upward-facing fluid voxels
+    // Surface wave displacement on upward-facing fluid voxels (gentle amplitude on water prevents shoreline Z-fighting)
     if (NORMAL.y > 0.7) {
         if (is_magma) {
-            // Slower, thick undulating convective magma heave
             float m_wave1 = sin(v_world_position.x * 1.5 + TIME * (wave_speed * 0.4));
             float m_wave2 = cos(v_world_position.z * 1.8 + TIME * (wave_speed * 0.35));
             VERTEX.y += (m_wave1 + m_wave2) * 0.5 * (wave_amplitude * 0.6);
         } else {
-            // Flowing sinusoidal surface ripple waves for water
-            float w1 = sin(v_world_position.x * wave_frequency + TIME * wave_speed);
-            float w2 = cos(v_world_position.z * (wave_frequency * 1.25) + TIME * (wave_speed * 0.85));
-            float w3 = sin((v_world_position.x + v_world_position.z) * (wave_frequency * 0.7) + TIME * (wave_speed * 1.15));
-            VERTEX.y += (w1 + w2 + w3) * 0.333 * wave_amplitude;
+            float w1 = sin(dot(v_world_position.xz, vec2(0.89, 0.45)) * wave_frequency * 0.65 + TIME * wave_speed);
+            float w2 = sin(dot(v_world_position.xz, vec2(-0.62, 0.78)) * wave_frequency * 0.91 + TIME * (wave_speed * 0.83));
+            VERTEX.y += (w1 + w2) * 0.5 * (wave_amplitude * 0.25);
         }
     }
 }
@@ -158,53 +170,67 @@ void fragment() {
         // ==========================================
         // SUBTERRANEAN TRANSLUCENT WATER (MaterialId.LiquidWater)
         // ==========================================
-        // 1. Dual-direction flow coordinate distortion
-        float t = TIME * 0.4;
-        vec2 flow_dir1 = vec2(1.0, 0.6);
-        vec2 flow_dir2 = vec2(-0.7, 0.8);
-        vec2 flow_uv1 = (v_world_position.xz * 0.4) + flow_dir1 * (t * wave_speed);
-        vec2 flow_uv2 = (v_world_position.xz * 0.3) + flow_dir2 * (t * wave_speed * 0.85);
-
-        // Wave derivatives for normal perturbation and refraction
-        vec2 d1 = vec2(cos(flow_uv1.x * 5.0 + flow_uv1.y * 2.5), sin(flow_uv1.y * 5.0 + flow_uv1.x * 2.0));
-        vec2 d2 = vec2(sin(flow_uv2.x * 6.0 - flow_uv2.y * 3.0), cos(flow_uv2.y * 6.0 + flow_uv2.x * 2.5));
-        vec2 flow_distortion = (d1 + d2) * 0.5;
-
-        // Wind-driven capillary ripples: two fine wave trains along the flow directions (fade with distance)
-        float ripple_fade = 1.0 - smoothstep(30.0, 140.0, length(v_world_position - CAMERA_POSITION_WORLD));
-        vec2 cap1 = v_world_position.xz * 2.6 + flow_dir1 * (t * wave_speed * 3.2);
-        vec2 cap2 = v_world_position.xz * 3.7 + flow_dir2 * (t * wave_speed * 2.7);
-        vec2 capillary = vec2(cos(cap1.x + cap1.y * 0.6) + sin(cap2.x * 1.3 - cap2.y), sin(cap1.y + cap1.x * 0.4) + cos(cap2.y * 1.1 + cap2.x)) * 0.5;
-        flow_distortion += capillary * 0.45 * ripple_fade;
-
-        // Perturb normal on upward water faces. The wave normal is in world space; NORMAL is in view space.
-        // The wave tilt falls with distance (0.20 near, 0.05 beyond 120 m): far away, many tilted facets in one pixel
-        // each caught the sun or a grazing Fresnel reflection and the lake looked like white ice speckle.
+        // 1. Multi-directional non-orthogonal wind waves + fwidth-filtered organic capillary ripples (zero grid, zero speckle)
         float water_dist = length(v_world_position - CAMERA_POSITION_WORLD);
-        float wave_tilt = mix(0.20, 0.05, smoothstep(15.0, 120.0, water_dist));
+        float px_footprint = length(fwidth(v_world_position.xz));
+        float t = TIME * 0.38 * wave_speed;
+        vec2 wp = v_world_position.xz;
+
+        // 4 non-orthogonal wave trains with irrational frequency ratios (no 2D waffle grid)
+        vec2 d0 = vec2(0.8944, 0.4472);
+        vec2 d1 = vec2(-0.6247, 0.7809);
+        vec2 d2 = vec2(0.3714, -0.9285);
+        vec2 d3 = vec2(-0.9487, -0.3162);
+        float ph0 = dot(wp, d0) * 0.78 + t * 1.10;
+        float ph1 = dot(wp, d1) * 1.23 + t * 0.87;
+        float ph2 = dot(wp, d2) * 1.97 + t * 1.31;
+        float ph3 = dot(wp, d3) * 2.89 - t * 1.05;
+        vec2 wave_grad = d0 * cos(ph0) * 0.40
+                       + d1 * cos(ph1) * 0.32
+                       + d2 * cos(ph2) * 0.18
+                       + d3 * cos(ph3) * 0.10;
+
+        // Organic FBM capillary ripples filtered by pixel footprint & distance so sub-pixel facets never speckle
+        float ripple_fade = (1.0 - smoothstep(0.05, 0.38, px_footprint)) * (1.0 - smoothstep(22.0, 95.0, water_dist));
+        if (ripple_fade > 0.005) {
+            vec2 rp = wp * 1.45 + vec2(t * 0.9, -t * 0.65);
+            float eps = 0.08;
+            float r0 = fluid_noise2D(rp) * 0.6 + fluid_noise2D(rp * 2.13 + vec2(4.7, 2.3)) * 0.4;
+            float rx = fluid_noise2D(rp + vec2(eps, 0.0)) * 0.6 + fluid_noise2D((rp + vec2(eps, 0.0)) * 2.13 + vec2(4.7, 2.3)) * 0.4;
+            float rz = fluid_noise2D(rp + vec2(0.0, eps)) * 0.6 + fluid_noise2D((rp + vec2(0.0, eps)) * 2.13 + vec2(4.7, 2.3)) * 0.4;
+            vec2 cap_grad = vec2(rx - r0, rz - r0) / eps;
+            wave_grad += cap_grad * 0.18 * ripple_fade;
+        }
+        vec2 flow_distortion = wave_grad;
+
+        // Gentle normal tilt with distance attenuation prevents aliased white specular pinpricks
+        float wave_tilt = mix(0.075, 0.020, smoothstep(12.0, 95.0, water_dist));
         vec3 perturbed_normal = normalize(v_normal + vec3(flow_distortion.x, 0.0, flow_distortion.y) * wave_tilt);
         vec3 water_n_world = normalize(mix(v_normal, perturbed_normal, clamp(v_normal.y, 0.0, 1.0)));
         NORMAL = normalize((VIEW_MATRIX * vec4(water_n_world, 0.0)).xyz);
 
-        // 2. Depth-Fade Absorption using hint_depth_texture
-        vec2 refracted_screen_uv = SCREEN_UV + flow_distortion * refraction_strength;
+        // 2. Depth-Fade Absorption using hint_depth_texture (unrefracted depth pre-check avoids shoreline refraction pop)
+        float raw_depth0 = texture(depth_texture, SCREEN_UV).r;
+        vec3 ndc0 = vec3(SCREEN_UV * 2.0 - 1.0, raw_depth0);
+        vec4 view_coords0 = INV_PROJECTION_MATRIX * vec4(ndc0, 1.0);
+        view_coords0.xyz /= view_coords0.w;
+        float linear_depth0 = -view_coords0.z;
+        float surface_depth = -VERTEX.z;
+        float base_water_depth = max(0.0, linear_depth0 - surface_depth);
 
-        // Sample background depth at refracted screen coordinates
+        // Damp refraction smoothly near shallow shore edges so underwater outlines never jitter or speckle
+        float refract_damp = smoothstep(0.06, 0.85, base_water_depth);
+        vec2 refracted_screen_uv = SCREEN_UV + flow_distortion * (refraction_strength * refract_damp);
+
         float raw_depth = texture(depth_texture, refracted_screen_uv).r;
         vec3 ndc = vec3(refracted_screen_uv * 2.0 - 1.0, raw_depth);
         vec4 view_coords = INV_PROJECTION_MATRIX * vec4(ndc, 1.0);
         view_coords.xyz /= view_coords.w;
         float linear_depth = -view_coords.z;
-        float surface_depth = -VERTEX.z;
 
-        // If refraction samples geometry in front of water, fall back to unrefracted SCREEN_UV
-        if (linear_depth < surface_depth) {
+        if (linear_depth < surface_depth + 0.01) {
             refracted_screen_uv = SCREEN_UV;
-            raw_depth = texture(depth_texture, SCREEN_UV).r;
-            ndc = vec3(SCREEN_UV * 2.0 - 1.0, raw_depth);
-            view_coords = INV_PROJECTION_MATRIX * vec4(ndc, 1.0);
-            view_coords.xyz /= view_coords.w;
-            linear_depth = -view_coords.z;
+            linear_depth = linear_depth0;
         }
 
         float water_depth = max(0.0, linear_depth - surface_depth);
@@ -215,37 +241,28 @@ void fragment() {
         // 3. Screen Color & Underwater Filtration
         vec3 bg_color = texture(screen_texture, refracted_screen_uv).rgb;
         vec3 water_tint = mix(water_shallow_color.rgb, water_deep_color.rgb, absorption);
-
-        // Transmitted background light is absorbed and tinted by water depth
         vec3 absorbed_screen = mix(bg_color * water_tint * 1.15, water_tint, absorption * 0.65);
 
-        // 4. Fresnel sky reflection: Schlick with F0 = 0.02 (water, refractive index 1.33). The reflected ray samples
-        // the sky gradient of the environment (horizon colour low, zenith colour high).
+        // 4. Fresnel sky reflection: Schlick with F0 = 0.02 (water, refractive index 1.33).
         vec3 view_ray = normalize(v_world_position - CAMERA_POSITION_WORLD);
         float cos_view = clamp(dot(-view_ray, water_n_world), 0.0, 1.0);
         float fresnel = 0.02 + 0.98 * pow(1.0 - cos_view, 5.0);
         vec3 reflect_ray = reflect(view_ray, water_n_world);
         vec3 sky_reflection = mix(u_sky_horizon_color.rgb, u_sky_top_color.rgb, smoothstep(0.0, 0.6, max(reflect_ray.y, 0.0)));
-        // Only the top side reflects the sky (cull_disabled: from under water the back face is seen), and only under
-        // an open sky (a cave pool does not shine in the horizon sky colour).
         float reflect_w = clamp(fresnel * u_sky_reflection_strength, 0.0, 1.0) * clamp(v_normal.y, 0.0, 1.0)
                         * float(FRONT_FACING) * u_sky_visibility;
 
-        // Soft shore fade: smoothly fade alpha near shallow wall intersections
-        float shore_softness = smoothstep(0.0, 0.15, water_depth);
+        // Soft shore fade: smoothly fade BOTH alpha and additive sky emission near shallow wall intersections
+        float shore_softness = smoothstep(0.02, 0.45, water_depth);
 
-        // The transmitted water colour gives way to the reflected sky (emission: the reflection is not lit again).
         ALBEDO = absorbed_screen * (1.0 - reflect_w);
-        // A little rougher with distance (0.10 to 0.18): the sun glint is one soft highlight, not single bright pixels.
-        ROUGHNESS = mix(0.10, 0.18, smoothstep(15.0, 120.0, water_dist));
+        ROUGHNESS = mix(0.18, 0.28, smoothstep(12.0, 100.0, water_dist));
         METALLIC = 0.02;
-        SPECULAR = 0.50;
+        SPECULAR = 0.45;
 
-        // Alpha blends from shallow transparency to deep opacity; the reflected part is opaque.
         float base_alpha = mix(water_shallow_color.a, water_deep_color.a, absorption);
         ALPHA = clamp(mix(base_alpha, 1.0, reflect_w) * shore_softness, 0.0, 0.97);
 
-        // Subtle cavern bioluminescent scattering emission + the sky reflection
-        EMISSION = water_tint * 0.06 + sky_reflection * reflect_w;
+        EMISSION = (water_tint * 0.06 + sky_reflection * reflect_w) * shore_softness;
     }
 }

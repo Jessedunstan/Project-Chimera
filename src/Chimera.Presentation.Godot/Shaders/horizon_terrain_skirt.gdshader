@@ -6,8 +6,11 @@ render_mode blend_mix, depth_draw_opaque, cull_disabled, diffuse_burley, specula
 // Core frost index (vertex colour alpha), drifting cloud shadows, and blue-violet aerial perspective.
 // Vertex data: COLOR.rgb = ground class colour (land: the Core palette colour of the bedrock material), COLOR.a = frost index [0..1], UV.x = turf weight [0..1].
 
-uniform vec4 water_color : source_color = vec4(0.07, 0.25, 0.38, 1.0);
+uniform vec4 water_color : source_color = vec4(0.04, 0.22, 0.36, 1.0);
 uniform float sea_level_y = 56.0;
+uniform float u_sky_reflection_strength : hint_range(0.0, 2.0) = 1.0;
+uniform vec4 u_sky_top_color : source_color = vec4(0.20, 0.42, 0.80, 1.0);
+uniform vec4 u_sky_horizon_color : source_color = vec4(0.58, 0.73, 0.92, 1.0);
 
 // Surface climate (Core AlpineSurfaceClimate); same names as in voxel_terrain.gdshader.
 uniform float u_frost_freeze_index : hint_range(0.0, 1.0) = 0.75;
@@ -43,23 +46,36 @@ void vertex() {
 }
 
 void fragment() {
-    bool is_water = (v_world_position.y <= sea_level_y + 0.5);
+    // True unsunk surface elevation arrives in v_uv.y (eliminates fake lakes in sunk dry inland hollows).
+    bool is_water = (v_uv.y < sea_level_y);
     float cam_dist = length(v_world_position - CAMERA_POSITION_WORLD);
     // A cloud shadow only takes away sunlight: no cloud darkening on a face that is turned away from the sun.
     float cloud_shade = cloud_shadow_at(v_world_position) * smoothstep(0.0, 0.25, dot(normalize(v_normal), normalize(u_sun_direction)));
     vec3 n = normalize(v_normal);
 
     vec3 col;
+    vec3 water_emission = vec3(0.0);
     if (is_water) {
-        // Wind ripple shimmer in the distance
-        float t = TIME * 0.5;
-        float wave = sin(v_world_position.x * 0.15 + t) * cos(v_world_position.z * 0.15 + t * 0.8) * 0.05;
-        NORMAL = (VIEW_MATRIX * vec4(normalize(n + vec3(wave, 0.0, wave)), 0.0)).xyz;
+        // Non-orthogonal wind ripple shimmer matching voxel_fluid.gdshader Fresnel sky reflection
+        float t = TIME * 0.45;
+        vec2 wp = v_world_position.xz;
+        float w1 = cos(dot(wp, vec2(0.89, 0.45)) * 0.12 + t);
+        float w2 = cos(dot(wp, vec2(-0.62, 0.78)) * 0.19 + t * 0.83);
+        vec3 water_n = normalize(vec3((w1 + w2) * 0.025, 1.0, (w1 - w2) * 0.025));
+        NORMAL = (VIEW_MATRIX * vec4(water_n, 0.0)).xyz;
 
-        col = water_color.rgb;
-        ROUGHNESS = 0.10;
+        vec3 view_ray = normalize(v_world_position - CAMERA_POSITION_WORLD);
+        float cos_view = clamp(dot(-view_ray, water_n), 0.0, 1.0);
+        float fresnel = 0.02 + 0.98 * pow(1.0 - cos_view, 5.0);
+        vec3 reflect_ray = reflect(view_ray, water_n);
+        vec3 sky_reflection = mix(u_sky_horizon_color.rgb, u_sky_top_color.rgb, smoothstep(0.0, 0.6, max(reflect_ray.y, 0.0)));
+        float reflect_w = clamp(fresnel * u_sky_reflection_strength, 0.0, 1.0);
+
+        col = water_color.rgb * (1.0 - reflect_w);
+        water_emission = water_color.rgb * 0.06 + sky_reflection * reflect_w;
+        ROUGHNESS = 0.24;
         METALLIC = 0.02;
-        SPECULAR = 0.5;
+        SPECULAR = 0.45;
     } else {
         float slope = 1.0 - clamp(n.y, 0.0, 1.0);
         float frost = clamp(v_color.a, 0.0, 1.0);
@@ -78,16 +94,18 @@ void fragment() {
         vec3 grass = mix(lush, steppe, smoothstep(0.22, 0.60, dryness));
 
         // Rock: the same material colour and patina rule as the near terrain, with the same broad mottling.
-        vec3 rock = weathered_rock_albedo(v_color.rgb, macro_biome) * mix(0.80, 1.10, mid_tuft);
-        rock = apply_surface_tone(rock, v_world_position, 0.0); // same tone as the near terrain, no 2.5 m scale
+        vec3 rock = weathered_rock_albedo(v_color.rgb, macro_biome) * mix(0.86, 1.08, mid_tuft);
+        rock = (n.y >= 0.85)
+            ? apply_surface_tone(rock, v_world_position, 0.0)
+            : apply_surface_tone_sloped(rock, v_world_position, 0.0, smoothstep(0.35, 0.85, n.y));
 
         float rock_w = max(1.0 - turf, smoothstep(0.30, 0.55, slope));
         col = mix(grass, rock, rock_w);
         // Scree apron where grass meets rock
         col = mix(col, vec3(0.38, 0.35, 0.31), smoothstep(0.16, 0.30, slope) * (1.0 - smoothstep(0.30, 0.50, slope)) * 0.55);
 
-        // Sandy shore
-        float shore_blend = 1.0 - smoothstep(sea_level_y + 0.5, sea_level_y + 3.0, v_world_position.y);
+        // Sandy shore (use true elevation v_uv.y so sunk skirt rings do not paint upland hills sandy)
+        float shore_blend = 1.0 - smoothstep(sea_level_y + 0.5, sea_level_y + 3.0, v_uv.y);
         col = mix(col, mix(v_color.rgb, vec3(0.52, 0.47, 0.36), 0.6), shore_blend * (1.0 - smoothstep(0.18, 0.35, slope)));
 
         // Slope- and temperature-coupled snow (Core frost index)
@@ -107,4 +125,5 @@ void fragment() {
     col *= mix(1.04, 0.68, cloud_shade);
     col = mix(col, col * vec3(0.90, 0.95, 1.08), cloud_shade * 0.5);
     ALBEDO = apply_aerial_haze(col, cam_dist, v_world_position.y, sea_level_y);
+    EMISSION = apply_aerial_haze(water_emission, cam_dist, v_world_position.y, sea_level_y) * float(is_water);
 }

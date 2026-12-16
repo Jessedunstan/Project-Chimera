@@ -505,10 +505,11 @@ public partial class MainWorld
                 if (_hudLabel != null) _hudLabel.Visible = false;
                 break;
             }
-            if (arg == "--capture-visual-parity-proof" || arg == "--capture-visual-parity-pass2-proof")
+            if (arg == "--capture-visual-parity-proof" || arg == "--capture-visual-parity-pass2-proof" || arg == "--capture-visual-parity-pass3-proof")
             {
                 _autoCaptureVisualParityProof = true;
                 if (arg == "--capture-visual-parity-pass2-proof") _visualParityProofFolder = "49_visual_parity_pass2";
+                else if (arg == "--capture-visual-parity-pass3-proof") _visualParityProofFolder = "50_visual_parity_pass3";
                 _debugOverlayVisible = false;
                 _ttsAudioEnabled = false;
                 if (_hudLabel != null) _hudLabel.Visible = false;

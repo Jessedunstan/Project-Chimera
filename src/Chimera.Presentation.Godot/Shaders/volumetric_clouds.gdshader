@@ -29,11 +29,11 @@ uniform sampler2D depth_texture : hint_depth_texture, filter_nearest;
 varying vec3 v_world_position;
 varying vec3 v_camera_position;
 
-// --- Procedural 3D Noise Primitives (Deterministic & 0-Texture Dependency) ---
-float hash3D(vec3 p) {
-    p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3));
-    p *= 17.0;
-    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+// --- Procedural 3D Noise Primitives (Dave Hoskins hash13: precision-stable at any world coordinate) ---
+float hash3D(vec3 p3) {
+    p3 = fract(p3 * 0.1031);
+    p3 += dot(p3, p3.zyx + 31.32);
+    return fract((p3.x + p3.y) * p3.z);
 }
 
 float noise3D(vec3 x) {
@@ -57,14 +57,21 @@ float noise3D(vec3 x) {
     );
 }
 
+float fbm3D(vec3 p) {
+    float v = noise3D(p) * 0.56;
+    v += noise3D(p * 2.07 + vec3(13.1, 7.7, 5.3)) * 0.29;
+    v += noise3D(p * 4.21 + vec3(3.9, 19.4, 11.2)) * 0.15;
+    return v;
+}
+
 // Henyey-Greenstein phase function for forward-scattering silver linings
 float henyeyGreenstein(float cosTheta, float g) {
     float g2 = g * g;
     return (1.0 - g2) / (4.0 * 3.14159265 * pow(max(0.001, 1.0 + g2 - 2.0 * g * cosTheta), 1.5));
 }
 
-// Cloud density at world position p. The 2D cloud field gives each cloud a column (shared with the terrain cloud
-// shadows); the column has a flat base and a rounded top; 3D noise of 2 octaves erodes the outline.
+// Cloud density at world position p. Sculpted 3D cumulus puffs with tapered bases, cauliflower turrets,
+// and 3-octave 3D FBM billow erosion (eliminates flat-sheet bottoms and harsh cutouts).
 float sampleCloudDensity(vec3 p, out float heightFraction, bool withErosion) {
     float layerBottom = u_cloud_altitude;
     float layerTop = u_cloud_altitude + u_cloud_thickness;
@@ -74,17 +81,21 @@ float sampleCloudDensity(vec3 p, out float heightFraction, bool withErosion) {
     vec3 advected = p + u_wind_offset;
     float column = cloud_column(advected.xz, u_cloud_coverage);
     if (column <= 0.0) return 0.0;
-    // Rounded top: the top height rises with the square root of the column strength (a dome over the cover field).
-    float top = sqrt(column) * 1.05;
-    float body = smoothstep(0.0, 0.06, heightFraction) * smoothstep(0.0, 0.25, top - heightFraction); // 0.25: soft thin edge
-    // Outline erosion (about 45 m and 20 m billows), stronger at the top than at the flat base.
-    // The 2 light samples toward the sun skip it (frame cost: 2 noise3D for each main sample only).
+
+    // Tapered rounded base + rising dome top so thin edges lift smoothly and never form a flat ceiling sheet.
+    float base = 0.04 + (1.0 - column) * 0.18;
+    float top = 0.34 + pow(column, 0.60) * 0.72;
+    float body = smoothstep(base, base + 0.16, heightFraction) * smoothstep(top, top - 0.28, heightFraction);
+    if (body <= 0.001) return 0.0;
+
     float density = body;
     if (withErosion) {
-        float detail = noise3D(advected * 0.022 + vec3(9.1, 3.7, 5.3)) * 0.65 + noise3D(advected * 0.05 + vec3(2.3, 8.1, 4.4)) * 0.35;
-        density -= (1.0 - detail) * 0.55 * (0.5 + 0.5 * heightFraction); // 0.55: billows break the smooth body
+        float billow = fbm3D(advected * 0.034 + vec3(9.1, 3.7, 5.3));
+        float wisp = noise3D(advected * 0.145 + vec3(2.3, 8.1, 4.4));
+        float erosion = (1.0 - billow) * 0.58 * (0.35 + 0.65 * heightFraction) + (1.0 - wisp) * 0.18;
+        density = smoothstep(0.06, 0.62, density - erosion);
     }
-    return clamp(density, 0.0, 1.0) * 2.2 * u_cloud_density;
+    return clamp(density, 0.0, 1.0) * 2.3 * u_cloud_density;
 }
 
 void vertex() {
@@ -96,8 +107,6 @@ void fragment() {
     vec3 rayOrigin = v_camera_position;
     vec3 rayDir = normalize(v_world_position - rayOrigin);
 
-    // Render cloud deck both from below and from above (ATMOSFAR cloud sea). Rays that are almost horizontal cross
-    // hundreds of metres of the thin layer and draw the noise as long streaks: they are faded out.
     if (abs(rayDir.y) <= max(u_horizon_fade_low, 0.03)) {
         discard;
     }
@@ -111,8 +120,6 @@ void fragment() {
 
     float tNear = max(0.0, min(tBottom, tTop));
     float tFar = max(tBottom, tTop);
-    // The march stops at the opaque scene: a peak or a floating rock inside the cloud layer is in front of the cloud
-    // behind it. Before, the march went through it and the rock showed as a pale ghost shape under a cloud veil.
     float sceneDepth = texture(depth_texture, SCREEN_UV).r;
     vec4 sceneView = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, sceneDepth, 1.0);
     vec3 sceneWorld = (INV_VIEW_MATRIX * vec4(sceneView.xyz / sceneView.w, 1.0)).xyz;
@@ -121,28 +128,25 @@ void fragment() {
         discard;
     }
 
-    // Radial horizon distance fade eliminates rectangular mesh edge cutoffs
+    // Radial horizon distance + view elevation fade eliminates rectangular mesh edge cutoffs
     vec3 entryPos = rayOrigin + rayDir * tNear;
     float horizDist = length(entryPos.xz - rayOrigin.xz);
-    float horizonFade = (1.0 - smoothstep(420.0, 1080.0, horizDist)) * smoothstep(u_horizon_fade_low, u_horizon_fade_high, abs(rayDir.y));
+    float horizonFade = (1.0 - smoothstep(380.0, 1020.0, horizDist)) * smoothstep(u_horizon_fade_low, u_horizon_fade_high, abs(rayDir.y));
     if (horizonFade < 0.01) {
         discard;
     }
 
-    // Clamp ray segment length so low elevation rays do not explode step sizes
-    // The march is bounded by twice the layer thickness: a low-angle ray no longer sums a long flat path through the
-    // thin layer (that sum drew each cloud as a long streak). A steep ray crosses the layer in less than this bound.
-    float marchLength = min(tFar - tNear, min(240.0, u_cloud_thickness * 2.0));
-    const int numSteps = 20;
+    // Allow oblique rays to traverse the full billowing cumulus depth without premature clipping
+    float marchLength = min(tFar - tNear, max(200.0, u_cloud_thickness * 4.5));
+    const int numSteps = 28;
     float stepSize = marchLength / float(numSteps);
     vec3 rayStep = rayDir * stepSize;
-    // Interleaved gradient noise (Jimenez 2014) offsets the first sample per pixel: no step banding along the ray.
     float jitter = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
     vec3 currentPos = rayOrigin + rayDir * (tNear + stepSize * jitter);
 
     vec3 sunDir = normalize(u_sun_direction);
     float cosTheta = dot(rayDir, sunDir);
-    float hgScatter = clamp(henyeyGreenstein(cosTheta, 0.58), 0.0, 0.45);
+    float hgScatter = clamp(henyeyGreenstein(cosTheta, 0.62) * 0.75 + henyeyGreenstein(cosTheta, -0.25) * 0.25, 0.0, 0.55);
 
     vec3 accumColor = vec3(0.0);
     float accumAlpha = 0.0;
@@ -151,30 +155,32 @@ void fragment() {
         float hFrac = 0.0;
         float density = sampleCloudDensity(currentPos, hFrac, true);
 
-        if (density > 0.01) {
-            // Secondary light sample toward sun for Beer-Lambert optical extinction
+        if (density > 0.008) {
+            // 3-sample Beer-Powder light marching toward sun for billowing self-shadow & bright crests
             float dummyH = 0.0;
-            float shadowD1 = sampleCloudDensity(currentPos + sunDir * (u_cloud_thickness * 0.22), dummyH, false);
-            float shadowD2 = sampleCloudDensity(currentPos + sunDir * (u_cloud_thickness * 0.55), dummyH, false);
-            float opticalDepth = (shadowD1 * 0.6 + shadowD2 * 0.4) * 2.8;
-            float lightTransmittance = exp(-opticalDepth);
+            float shadowD1 = sampleCloudDensity(currentPos + sunDir * (u_cloud_thickness * 0.14), dummyH, true);
+            float shadowD2 = sampleCloudDensity(currentPos + sunDir * (u_cloud_thickness * 0.36), dummyH, false);
+            float shadowD3 = sampleCloudDensity(currentPos + sunDir * (u_cloud_thickness * 0.70), dummyH, false);
+            float opticalDepth = (shadowD1 * 0.45 + shadowD2 * 0.35 + shadowD3 * 0.20) * 3.6;
+            float beer = exp(-opticalDepth);
+            float powder = 1.0 - 0.58 * exp(-opticalDepth * 2.4);
+            float lightTransmittance = clamp(beer * powder * 1.40, 0.0, 1.0);
 
-            // Vertical self-shadowing: darker cool undersides, sunlit warm cloud tops
-            float heightLight = mix(0.45, 1.0, smoothstep(0.05, 0.85, hFrac));
+            // Vertical self-shadowing: cool blue-grey undersides, sunlit warm cloud tops
+            float heightLight = mix(0.28, 1.0, smoothstep(0.06, 0.82, hFrac));
             float directFactor = clamp(lightTransmittance * heightLight, 0.0, 1.0);
 
-            // Physically bounded shading (prevents HDR tonemapper pure-white blowout)
-            vec3 shadowTint = mix(u_cloud_shadow_color.rgb, u_ambient_color.rgb, 0.35);
-            vec3 litTint = mix(u_cloud_base_color.rgb, u_sun_color.rgb, 0.25);
+            vec3 shadowTint = mix(u_cloud_shadow_color.rgb, u_ambient_color.rgb, 0.30) * 0.92;
+            vec3 litTint = mix(u_cloud_base_color.rgb, u_sun_color.rgb, 0.15) * 1.04;
             vec3 stepColor = mix(shadowTint, litTint, directFactor);
-            stepColor += u_sun_color.rgb * hgScatter * lightTransmittance * 0.35;
-            stepColor = clamp(stepColor, vec3(0.25), vec3(1.05));
+            stepColor += u_sun_color.rgb * hgScatter * beer * 0.42;
+            stepColor = clamp(stepColor, vec3(0.28), vec3(1.05));
 
-            float stepAlpha = 1.0 - exp(-density * stepSize * 0.085);
+            float stepAlpha = 1.0 - exp(-density * stepSize * 0.075);
             accumColor += (1.0 - accumAlpha) * stepColor * stepAlpha;
             accumAlpha += (1.0 - accumAlpha) * stepAlpha;
 
-            if (accumAlpha > 0.94) {
+            if (accumAlpha > 0.95) {
                 break;
             }
         }
@@ -183,12 +189,12 @@ void fragment() {
     }
 
     float finalAlpha = clamp(accumAlpha * horizonFade, 0.0, 0.92);
-    if (finalAlpha < 0.01) {
+    if (finalAlpha < 0.008) {
         discard;
     }
 
-    // Premultiplied-safe un-premultiply so blend_mix preserves soft translucent edges cleanly
+    // Premultiplied-safe un-premultiply so blend_mix preserves soft translucent wisps cleanly
     vec3 finalColor = accumAlpha > 0.001 ? (accumColor / accumAlpha) : u_cloud_base_color.rgb;
-    ALBEDO = clamp(finalColor, vec3(0.25), vec3(1.05));
+    ALBEDO = clamp(finalColor, vec3(0.28), vec3(1.04));
     ALPHA = finalAlpha;
 }
