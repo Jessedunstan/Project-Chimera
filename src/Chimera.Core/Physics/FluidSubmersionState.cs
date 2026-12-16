@@ -16,6 +16,9 @@ public struct FluidSubmersionState
     public const float DrowningDamageRatePerSecond = 10.0f;
     public const float MagmaBurnRatePerSecond = 40.0f;
     public const float BreathRecoveryRatePerSecond = 3.0f;
+    public const float AtmosphericSeaLevelPressureMPa = 0.101325f;
+    public const float SeawaterDensityKgM3 = 1025.0f;
+    public const float BarotraumaDamageRatePerSecondPerMPa = 12.0f;
 
     /// <summary>Remaining breath in seconds before drowning begins.</summary>
     public float BreathRemainingSeconds;
@@ -32,6 +35,18 @@ public struct FluidSubmersionState
     /// <summary>Continuous duration in seconds that the head has been submerged.</summary>
     public float SubmergedDurationSeconds;
 
+    /// <summary>Vertical depth below ocean sea level in meters (0 at or above sea level).</summary>
+    public float DepthBelowSeaLevelMeters;
+
+    /// <summary>Absolute hydrostatic pressure P = P0 + rho * g * h in MPa.</summary>
+    public float HydrostaticPressureMPa;
+
+    /// <summary>Active crush tolerance threshold in MPa (SliderId 1146).</summary>
+    public float CrushToleranceMPa;
+
+    /// <summary>Accumulated barotrauma crush damage when exceeding HydrostaticCrushTolerance.</summary>
+    public float BarotraumaDamageAccumulator;
+
     /// <summary>Body is touching at least one fluid voxel.</summary>
     public bool IsInFluid;
 
@@ -40,6 +55,9 @@ public struct FluidSubmersionState
 
     /// <summary>Fluid touched is molten magma.</summary>
     public bool IsInMagma;
+
+    /// <summary>True when submerged below safe hydrostatic crush depth.</summary>
+    public bool IsUnderCrushPressure;
 
     public readonly bool IsDrowning => IsSubmerged && BreathRemainingSeconds <= 0f;
 
@@ -54,11 +72,24 @@ public struct FluidSubmersionState
             DrowningDamageAccumulator = 0f,
             BurnDamageAccumulator = 0f,
             SubmergedDurationSeconds = 0f,
+            DepthBelowSeaLevelMeters = 0f,
+            HydrostaticPressureMPa = AtmosphericSeaLevelPressureMPa,
+            CrushToleranceMPa = 1.2f,
+            BarotraumaDamageAccumulator = 0f,
             IsInFluid = false,
             IsSubmerged = false,
-            IsInMagma = false
+            IsInMagma = false,
+            IsUnderCrushPressure = false
         };
     }
+
+    public static float ComputeHydrostaticPressureMPa(float depthMeters)
+    {
+        float d = MathF.Max(0f, depthMeters);
+        return AtmosphericSeaLevelPressureMPa + (SeawaterDensityKgM3 * 9.81f * d) * 1e-6f;
+    }
+
+    public readonly float CrushRatio => CrushToleranceMPa > 0.01f ? HydrostaticPressureMPa / CrushToleranceMPa : 0f;
 
     /// <summary>
     /// The breath with carried breathing aids: each extra breath adds one default breath (a plain air bladder is one; a
@@ -103,6 +134,39 @@ public struct FluidSubmersionState
             float rate = IsSubmerged ? MagmaBurnRatePerSecond * 1.5f : MagmaBurnRatePerSecond;
             BurnDamageAccumulator += rate * FixedDt;
         }
+    }
+
+    /// <summary>
+    /// Discrete 60Hz step evaluating respiratory/thermal hazards plus deep-ocean hydrostatic crush pressure.
+    /// </summary>
+    public void StepWithDepth(in KinematicBodyState kinematic, float seaLevelY, float crushToleranceMPa = 1.2f)
+    {
+        Step(in kinematic);
+        CrushToleranceMPa = MathF.Max(0.15f, crushToleranceMPa);
+        if (IsInFluid && !IsInMagma && kinematic.Position.Y < seaLevelY)
+        {
+            DepthBelowSeaLevelMeters = seaLevelY - kinematic.Position.Y;
+            HydrostaticPressureMPa = ComputeHydrostaticPressureMPa(DepthBelowSeaLevelMeters);
+            IsUnderCrushPressure = IsSubmerged && HydrostaticPressureMPa > CrushToleranceMPa;
+            if (IsUnderCrushPressure)
+            {
+                float overpressure = HydrostaticPressureMPa - CrushToleranceMPa;
+                BarotraumaDamageAccumulator += overpressure * BarotraumaDamageRatePerSecondPerMPa * FixedDt;
+            }
+        }
+        else
+        {
+            DepthBelowSeaLevelMeters = 0f;
+            HydrostaticPressureMPa = AtmosphericSeaLevelPressureMPa;
+            IsUnderCrushPressure = false;
+        }
+    }
+
+    public float DrainBarotraumaDamage()
+    {
+        float dmg = BarotraumaDamageAccumulator;
+        BarotraumaDamageAccumulator = 0f;
+        return dmg;
     }
 
     /// <summary>

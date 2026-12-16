@@ -32,18 +32,29 @@ public partial class FluidImmersionPresenter : CanvasLayer
     ];
 
     private ColorRect _tint = null!;
+    private ShaderMaterial? _abyssMaterial;
     private Label _indicatorLabel = null!;
     private float _current;
+    private float _currentDepthMeters;
+    private float _currentCrushRatio;
+    private float _currentIsMagma;
     private Color _activeTint = WaterTint;
 
+    public float ExtinctionK { get; set; } = 0.06f;
     public DoubleBufferedSnapshot<WorldRenderSnapshot>? SnapshotBuffer { get; set; }
 
     public override void _Ready()
     {
         Layer = 5;
+        var shader = GD.Load<Shader>("res://Shaders/underwater_abyss_overlay.gdshader");
+        if (shader != null)
+        {
+            _abyssMaterial = new ShaderMaterial { Shader = shader };
+        }
         _tint = new ColorRect
         {
             Color = new Color(0.05f, 0.25f, 0.5f, 0f),
+            Material = _abyssMaterial,
             MouseFilter = Control.MouseFilterEnum.Ignore
         };
         _tint.SetAnchorsPreset(Control.LayoutPreset.FullRect);
@@ -79,8 +90,11 @@ public partial class FluidImmersionPresenter : CanvasLayer
             bool submerged = snap.HeroKinematicState.HeadSubmerged;
             var subState = snap.HeroSubmersionState;
 
-            target = submerged ? (inMagma ? 0.85f : 0.45f) : (inMagma ? 0.30f : 0.12f);
+            target = submerged ? (inMagma ? 0.85f : 0.48f) : (inMagma ? 0.30f : 0.14f);
             _activeTint = inMagma ? MagmaTint : WaterTint;
+            _currentDepthMeters = subState.DepthBelowSeaLevelMeters;
+            _currentCrushRatio = subState.CrushRatio;
+            _currentIsMagma = inMagma ? 1.0f : 0.0f;
 
             if (inMagma)
             {
@@ -97,17 +111,26 @@ public partial class FluidImmersionPresenter : CanvasLayer
             }
             else if (submerged)
             {
-                if (subState.IsDrowning)
+                string depthTag = subState.DepthBelowSeaLevelMeters > 2.0f
+                    ? $" | Depth {subState.DepthBelowSeaLevelMeters:F1}m ({subState.HydrostaticPressureMPa:F2} MPa)"
+                    : "";
+                if (subState.IsUnderCrushPressure)
+                {
+                    bool flash = ((ulong)(Time.GetTicksMsec() / 220) % 2) == 0;
+                    _indicatorLabel.Text = $"⚠️ EXTREME WATER PRESSURE! ({subState.HydrostaticPressureMPa:F2} / {subState.CrushToleranceMPa:F2} MPa) | Breath {subState.BreathRemainingSeconds:F1}s";
+                    _indicatorLabel.AddThemeColorOverride("font_color", flash ? new Color(1f, 0.2f, 0.25f) : new Color(1f, 0.78f, 0.35f));
+                }
+                else if (subState.IsDrowning)
                 {
                     bool flash = ((ulong)(Time.GetTicksMsec() / 250) % 2) == 0;
-                    _indicatorLabel.Text = $"⚠️ DROWNING! NO BREATH! (-{FluidSubmersionState.DrowningDamageRatePerSecond:F0} HP/s) ⚠️";
+                    _indicatorLabel.Text = $"⚠️ DROWNING! NO BREATH! (-{FluidSubmersionState.DrowningDamageRatePerSecond:F0} HP/s){depthTag} ⚠️";
                     _indicatorLabel.AddThemeColorOverride("font_color", flash ? new Color(1f, 0.2f, 0.2f) : new Color(1f, 0.8f, 0.8f));
                 }
                 else
                 {
                     float breath = subState.BreathRemainingSeconds;
                     int bubbleIndex = Math.Clamp((int)Mathf.Round(subState.BreathFraction * 10f), 0, 10);
-                    _indicatorLabel.Text = $"🫧 Breath: [{BubbleBars[bubbleIndex]}] {breath:F1}s";
+                    _indicatorLabel.Text = $"🫧 Breath: [{BubbleBars[bubbleIndex]}] {breath:F1}s{depthTag}";
                     _indicatorLabel.AddThemeColorOverride("font_color", new Color(0.3f, 0.9f, 1f));
                 }
             }
@@ -140,5 +163,13 @@ public partial class FluidImmersionPresenter : CanvasLayer
         }
 
         _tint.Color = new Color(_activeTint.R, _activeTint.G, _activeTint.B, _current);
+        if (_abyssMaterial != null)
+        {
+            _abyssMaterial.SetShaderParameter("u_alpha", _current);
+            _abyssMaterial.SetShaderParameter("u_depth_meters", _currentDepthMeters);
+            _abyssMaterial.SetShaderParameter("u_extinction_k", ExtinctionK);
+            _abyssMaterial.SetShaderParameter("u_crush_ratio", _currentCrushRatio);
+            _abyssMaterial.SetShaderParameter("u_is_magma", _currentIsMagma);
+        }
     }
 }

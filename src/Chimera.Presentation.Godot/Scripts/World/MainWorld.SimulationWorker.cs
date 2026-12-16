@@ -715,6 +715,7 @@ public partial class MainWorld
                 _siegeSnapshotBufIdx ^= 1;
                 var siegeBuf = _siegeSnapshotBuffers[_siegeSnapshotBufIdx];
                 CopySiegeProjectilesToSnapshot(siegeBuf);
+                var marineBuf = StepMarineEcologyAndCopy(microTick);
 
                 // Publish snapshot atomically
                 var updated = new WorldRenderSnapshot(
@@ -729,7 +730,8 @@ public partial class MainWorld
                     heroSubmersionState: _heroSubmersion,
                     skyCreatures: skyBuf,
                     colonists: colBuf,
-                    siegeProjectiles: siegeBuf);
+                    siegeProjectiles: siegeBuf,
+                    marineCreatures: marineBuf);
 
                 _snapshotBuffer.Publish(updated);
                 MarkWorkerSection(WorkerSection.EvolutionAndPublish, wt);

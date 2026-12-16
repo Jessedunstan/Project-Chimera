@@ -62,16 +62,17 @@ public sealed class ContinentalNoiseEngine
     private readonly ulong _worldSeed;
 
     // Fixed Hermite spline knots for Continentalness -> Base Elevation (Meters)
-    // Sea level is fixed at Y = 40.0m. High mountain massifs reach Y = 120m - 240m.
+    // Sea level is unified at Y = 56.0m. Deep ocean trenches descend to Y = -164m (220m deep); massifs reach Y = 210m+.
     private static readonly HermiteKnot[] ContinentalSplineKnots = new HermiteKnot[]
     {
-        new(-1.00f,  16.0f,  12.0f), // Deep Ocean Abyssal Trench
-        new(-0.35f,  30.0f,  18.0f), // Continental Shelf
-        new(-0.05f,  38.5f,  20.0f), // Coastal Shoreline (Sea Level Y = 40m)
-        new( 0.20f,  50.0f,  35.0f), // Alluvial Coastal Plains
-        new( 0.45f,  85.0f,  70.0f), // Rolling Midland Hills & Plateaus
-        new( 0.70f, 135.0f, 120.0f), // Sub-Alpine Mountain Foothills
-        new( 1.00f, 195.0f, 160.0f)  // Giant Continental Massif Summit Core (120m - 240m)
+        new(-1.00f, -164.0f,  95.0f), // Deep Abyssal Trench (220m depth below Y = 56m)
+        new(-0.65f,  -88.0f, 145.0f), // Bathyal Continental Drop-Off (144m depth)
+        new(-0.35f,   30.0f,  60.0f), // Continental Shelf
+        new(-0.05f,   54.5f,  22.0f), // Coastal Shoreline (Sea Level Y = 56m)
+        new( 0.20f,   66.0f,  35.0f), // Alluvial Coastal Plains
+        new( 0.45f,  100.0f,  70.0f), // Rolling Midland Hills & Plateaus
+        new( 0.70f,  150.0f, 120.0f), // Sub-Alpine Mountain Foothills
+        new( 1.00f,  210.0f, 160.0f)  // Giant Continental Massif Summit Core
     };
 
     // Fixed Hermite spline knots for Erosion -> Relief Roughness Multiplier
@@ -134,15 +135,32 @@ public sealed class ContinentalNoiseEngine
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public float SampleContinentalness(float x, float z)
     {
-        // Macro continental gradient across ~250m - 600m features
+        // Super-continental tectonic octave (~1.5–4 km ocean basins) + macro continental features
         ulong seed = _worldSeed ^ 0x9E3779B97F4A7C15UL;
+        float n0 = DeterministicNoise3D.Noise2D(seed ^ 0xA24BAED4963EE407UL, x * 0.00055f, z * 0.00055f);
         float n1 = DeterministicNoise3D.Noise2D(seed, x * 0.0035f, z * 0.0035f);
         float n2 = DeterministicNoise3D.Noise2D(seed ^ 0x517CC1B727220A95UL, x * 0.0080f, z * 0.0080f);
         float n3 = DeterministicNoise3D.Noise2D(seed ^ 0x3141592653589793UL, x * 0.0180f, z * 0.0180f);
         float n4 = DeterministicNoise3D.Noise2D(seed ^ 0x2718281828459045UL, x * 0.0400f, z * 0.0400f);
 
-        float combined = n1 * 0.65f + n2 * 0.28f + n3 * 0.12f + n4 * 0.05f;
+        float combined = n0 * 0.36f + n1 * 0.44f + n2 * 0.16f + n3 * 0.08f + n4 * 0.04f;
         return Math.Clamp(combined * 1.75f, -1.0f, 1.0f);
+    }
+
+    /// <summary>
+    /// Evaluates wavelength-selective Beer-Lambert RGB underwater light transmittance at depth.
+    /// Red attenuates fastest (4.5*k), green intermediate (1.4*k), blue deepest (0.75*k).
+    /// Zero heap allocations.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static System.Numerics.Vector3 EvaluateBeerLambertUnderwaterLight(float depthMeters, float extinctionK = 0.06f)
+    {
+        float d = MathF.Max(0.0f, depthMeters);
+        float k = Math.Clamp(extinctionK, 0.005f, 0.5f);
+        return new System.Numerics.Vector3(
+            MathF.Exp(-4.5f * k * d),
+            MathF.Exp(-1.4f * k * d),
+            MathF.Exp(-0.75f * k * d));
     }
 
     /// <summary>

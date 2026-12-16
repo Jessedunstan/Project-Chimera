@@ -74,7 +74,7 @@ public partial class MainWorld
                         _heroKinematicBody.Flags |= KinematicCollisionFlags.Grounded;
                 }
                 ApplyHeroBreathingAids();
-                _heroSubmersion.Step(in _heroKinematicBody);
+                _heroSubmersion.StepWithDepth(in _heroKinematicBody, _config.WaterSeaLevelY, _commandLineSliderBank.GetSliderValue(Chimera.Core.MathEngine.SliderId.HydrostaticCrushTolerance));
                 StepHeroOceanWaveBuoyancy();
 
                 // Continuous mud drag and emergent footpath wear (ContinuousKinematicsModifier)

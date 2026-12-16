@@ -146,6 +146,7 @@ public sealed class WorldRenderSnapshot : IRenderSnapshot
     public IReadOnlyList<Chimera.Core.Ecology.SkyCreatureState> SkyCreatures { get; }
     public IReadOnlyList<ColonistRenderState> Colonists { get; }
     public IReadOnlyList<SiegeProjectileRenderState> SiegeProjectiles { get; }
+    public IReadOnlyList<Chimera.Core.Ecology.MarineCreatureRenderState> MarineCreatures { get; }
 
     public WorldRenderSnapshot(
         ulong microTickIndex,
@@ -160,7 +161,8 @@ public sealed class WorldRenderSnapshot : IRenderSnapshot
         FluidSubmersionState heroSubmersionState = default,
         IReadOnlyList<Chimera.Core.Ecology.SkyCreatureState>? skyCreatures = null,
         IReadOnlyList<ColonistRenderState>? colonists = null,
-        IReadOnlyList<SiegeProjectileRenderState>? siegeProjectiles = null)
+        IReadOnlyList<SiegeProjectileRenderState>? siegeProjectiles = null,
+        IReadOnlyList<Chimera.Core.Ecology.MarineCreatureRenderState>? marineCreatures = null)
     {
         MicroTickIndex = microTickIndex;
         SimulationTickIndex = simulationTickIndex;
@@ -175,5 +177,6 @@ public sealed class WorldRenderSnapshot : IRenderSnapshot
         SkyCreatures = skyCreatures ?? System.Array.Empty<Chimera.Core.Ecology.SkyCreatureState>();
         Colonists = colonists ?? System.Array.Empty<ColonistRenderState>();
         SiegeProjectiles = siegeProjectiles ?? System.Array.Empty<SiegeProjectileRenderState>();
+        MarineCreatures = marineCreatures ?? System.Array.Empty<Chimera.Core.Ecology.MarineCreatureRenderState>();
     }
 }

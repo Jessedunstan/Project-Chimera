@@ -72,7 +72,11 @@ public partial class MainWorld
             skyMaterial?.SkyTopColor ?? new Color(0.20f, 0.42f, 0.80f));
         // Block face looks: leaves, bark, built blocks (sliders 1110 - 1116, command line overrides apply).
         _voxelPresentation.SetBlockLook(Chimera.Core.Voxels.VoxelBlockLookSettings.FromBank(_commandLineSliderBank));
-        AddChild(new FluidImmersionPresenter { SnapshotBuffer = _snapshotBuffer });
+        AddChild(new FluidImmersionPresenter
+        {
+            SnapshotBuffer = _snapshotBuffer,
+            ExtinctionK = _commandLineSliderBank.GetSliderValue(Chimera.Core.MathEngine.SliderId.AbyssalLightExtinctionK)
+        });
 
         // Pre-apply initial chunk meshes so all terrain quads are attached and visible on frame 0
         for (int i = 0; i < initialMeshes.Count; i++)

@@ -16,7 +16,7 @@ namespace Chimera.Core.WorldGen.MacroGeometry;
 /// </summary>
 public sealed class MacroGeometryVolumeGenerator
 {
-    public const float SeaLevelElevation = 40.0f;
+    public const float SeaLevelElevation = 56.0f;
 
     private readonly ulong _seed;
     private readonly ContinentalNoiseEngine _noiseEngine;
@@ -64,8 +64,8 @@ public sealed class MacroGeometryVolumeGenerator
         int graphOriginX,
         int graphOriginZ)
     {
-        // 1. Bedrock base foundation (Y <= 1 is always solid rock foundation)
-        if (worldY <= 1)
+        // 1. Bedrock base foundation (Y <= -256 allows deep abyssal ocean trenches down to -220m below sea level)
+        if (worldY <= -256)
         {
             return Voxel.CreateSolid(MaterialId.RockGranite);
         }

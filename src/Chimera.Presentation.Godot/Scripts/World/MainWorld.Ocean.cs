@@ -6,24 +6,54 @@ using Chimera.Core.Ecology;
 using Chimera.Core.Ecology.Anatomy;
 using Chimera.Core.Macro.Atmosphere;
 using Chimera.Core.MathEngine;
+using Chimera.Core.Physics;
 using Chimera.Core.Physics.Hydrology;
 using Chimera.Core.Presentation;
+using Chimera.Presentation.Godot.Voxel;
 using SVector3 = System.Numerics.Vector3;
 
 namespace Chimera.Presentation.Godot.World;
 
 /// <summary>
-/// Weather-coupled Spectral Ocean Waves, Hero wave-riding buoyancy, and /ocean + /creatures inspection commands.
-/// Consumes SliderIds 1140..1144 and live AtmosphericWeatherEngine telemetry.
+/// Weather-coupled Spectral Ocean Waves, Deep Abyssal Marine Ecology, Hero wave-riding buoyancy,
+/// and /ocean + /creatures inspection commands.
+/// Consumes SliderIds 1140..1151 and live AtmosphericWeatherEngine telemetry.
 /// </summary>
 public partial class MainWorld
 {
     private readonly SpectralOceanField _spectralOceanField = new();
+    private readonly MarineEcologyEngine _marineEcology = new(64);
+    private readonly MarineCreatureRenderState[][] _marineSnapshotBuffers =
+    {
+        new MarineCreatureRenderState[16],
+        new MarineCreatureRenderState[16]
+    };
+    private int _marineSnapshotBufIdx;
+    private MarineCreaturePresenter? _marineCreaturePresenter;
     private ulong _oceanLastSimTick;
 
     private void InitializeSpectralOcean()
     {
         UpdateSpectralOceanFromWeatherLocked();
+        var oceanOrigin = ResolveOceanVantageSpawn() ?? new Vector3(_shelterCenterPos.X + 48f, _config.WaterSeaLevelY, _shelterCenterPos.Z + 48f);
+        _marineEcology.SpawnDefaultMarineEcosystem(
+            new SVector3(oceanOrigin.X, _config.WaterSeaLevelY, oceanOrigin.Z),
+            _config.WaterSeaLevelY,
+            _config.Seed);
+        _marineCreaturePresenter = new MarineCreaturePresenter { Name = "MarineCreaturePresenter" };
+        AddChild(_marineCreaturePresenter);
+    }
+
+    private MarineCreatureRenderState[] StepMarineEcologyAndCopy(ulong microTick)
+    {
+        float scale = _commandLineSliderBank.GetSliderValue(SliderId.CreatureAllometricScale);
+        float biolum = _commandLineSliderBank.GetSliderValue(SliderId.MarineBioluminescenceDensity);
+        _marineEcology.StepMicroTick(microTick, _config.WaterSeaLevelY, scale, biolum);
+
+        _marineSnapshotBufIdx ^= 1;
+        var buf = _marineSnapshotBuffers[_marineSnapshotBufIdx];
+        _marineEcology.ProjectRenderStates(buf, _config.WaterSeaLevelY, scale, biolum, out _);
+        return buf;
     }
 
     private EnvironmentalRenderState StepSpectralOceanAndEnrichEnv(ulong microTick, in EnvironmentalRenderState baseEnv)
@@ -78,6 +108,10 @@ public partial class MainWorld
     private void UpdateOceanShaders()
     {
         if (_snapshotBuffer == null) return;
+        if (_marineCreaturePresenter != null && _marineCreaturePresenter.SnapshotBuffer == null)
+        {
+            _marineCreaturePresenter.SnapshotBuffer = _snapshotBuffer;
+        }
         var snap = _snapshotBuffer.Current;
         var env = snap.Environment;
         float simTime = snap.MicroTickIndex * SimulationConstants.FixedMicroDeltaTime;
@@ -238,6 +272,21 @@ public partial class MainWorld
                     TeleportHero(oceanPos.Value);
                     _commandChat?.AddLogMessage($"[color=#4fc3f7]🌊 Teleported to open water vantage ({oceanPos.Value.X:F0}, {oceanPos.Value.Y:F0}, {oceanPos.Value.Z:F0}).[/color]");
                 }
+                break;
+
+            case "dive":
+            case "abyss":
+                var diveBase = ResolveOceanVantageSpawn() ?? _shelterCenterPos;
+                float diveY = _config.WaterSeaLevelY - 45.0f;
+                TeleportHero(new Vector3(diveBase.X, diveY, diveBase.Z));
+                _commandChat?.AddLogMessage($"[color=#26c6da]🤿 Deep Abyss Dive:[/color] Descending to 45m depth ({FluidSubmersionState.ComputeHydrostaticPressureMPa(45f):F2} MPa) with live Reef Rays, Abyssal Anglers, Leviathans & Trench Crabs!");
+                break;
+
+            case "creatures":
+            case "fauna":
+                var marine = _snapshotBuffer?.Current.MarineCreatures;
+                int mCount = marine?.Count ?? 0;
+                _commandChat?.AddLogMessage($"[color=#26c6da]🦈 Marine Ecology:[/color] {mCount} active depth-stratified rigged creatures (ReefMantaRay, AbyssalAngler, AbyssalLeviathan, ArmoredTrenchCrab).");
                 break;
 
             case "status":
