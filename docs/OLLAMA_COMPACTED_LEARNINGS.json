@@ -1,0 +1,33 @@
+﻿{
+  "generated_at": "2026-12-16T16:26:10+13:00",
+  "ollama_status": "OK",
+  "model": "qwen2.5-coder:7b",
+  "scanned_conversations": 1,
+  "item_count": 2,
+  "items": [
+    {
+      "conversation": "dba9c111",
+      "step_index": 0,
+      "is_real_blunder": false,
+      "already_covered": false,
+      "topic": "Role Assignment",
+      "root_cause": "Incorrect role assignment",
+      "research_summary": "The user was assigned to a role that was not within their designated lane.",
+      "tier1_gate_proposal": "Reassign the user to the correct role within their designated lane.",
+      "rule_delta": "none",
+      "web_status": "skipped"
+    },
+    {
+      "conversation": "dba9c111",
+      "step_index": 117,
+      "is_real_blunder": false,
+      "already_covered": false,
+      "topic": "Hand back to Commander",
+      "root_cause": "User requested to hand back to Commander",
+      "research_summary": "User needs to communicate with Commander and review his input",
+      "tier1_gate_proposal": "none",
+      "rule_delta": "none",
+      "web_status": "skipped"
+    }
+  ]
+}

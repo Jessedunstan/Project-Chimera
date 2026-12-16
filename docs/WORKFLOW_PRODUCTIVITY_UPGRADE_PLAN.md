@@ -16,7 +16,7 @@ Usage rule (cheap by default): run tests through `run_tests_compact.ps1`, find c
 ## 2. What the two videos actually give us (page metadata read this turn)
 
 - `19bPFaUszM0` "This Is What \$6,528 of Claude Fable 5.2 Tokens Can Create in ONE Week": 1 week, final meter **12.66 billion tokens = \$6,528 at API prices**, Unreal Engine **5.9**, cloud PC with 24 GB VRAM, five Claude Ultra subscriptions, a second model (GPT-6.2 Astra in Codex) used for second opinions `[MEASURED]`.
-  - Arithmetic: \$6,528 / 12,660 M tokens = **~\$0.52 per million tokens blended** `[INFER]`. That is far below a typical fresh-input price, which suggests most tokens were cheap cached re-reads. Lesson for us: **stable prefixes and short sessions matter more than shaving words** (we already retire chats at turn 25-30 and keep `AGENTS.md` stable).
+  - Arithmetic: \$6,528 / 12,660 M tokens = **~\$0.52 per million tokens blended** `[INFER]`. That is far below a typical fresh-input price, which suggests most tokens were cheap cached re-reads. Lesson for us: **stable prefixes and short sessions matter more than shaving words** (we already retire chats at turn 13-15 and keep `AGENTS.md` stable).
   - "Five subscriptions for a \$6.5K API-equivalent" `[MEASURED]` implies subscription capacity is the cheaper way to buy volume than API billing - **if** your plan's limits allow it `[INFER]`; check your own plan limits.
   - A second model reviewing the first = what our read-only Tribunal does; keep it.
 - `VI8JvxE0hfk` "This Cost 20x Less Than Fable 5.2 and Looks the Same?": same three games (2D slingshot, 3D lava surf, survival sandbox), about 3 hours each; Stefan's stack (Claude Fable 5.2 + paid 3D/image/audio tools) cost **\$522 more** than Max's (Gemini 4 Neon + cheaper tools) `[MEASURED]`. `[MEASURED]` Transcript details (read via the on-page transcript, host-verified): totals were **\$558 vs \$37 across the three games**, Hunyuan3D was Max's free asset generator and needed Blender/Mixamo cleanup - see `docs/AI_ASSET_PIPELINE_BLUEPRINT.md` section 5.
@@ -27,7 +27,7 @@ Usage rule (cheap by default): run tests through `run_tests_compact.ps1`, find c
 |---|---|---|
 | Godot MCP live-inspection server | **Deferred** | Lives in `src/Presentation.Godot` (Commander lane), real engineering cost, and the existing headless capture scripts + compact test output already cover most of the need. Revisit only if measured token logs show scene-state dumps dominating. |
 | "Prefix caching / KV cache saves 80-90%" | **Dropped as a claim** | Cannot verify Antigravity internals; the only evidence is the \$0.52/M blended figure above. |
-| "Retire chats at turn 25-30" | **Already in place** | `AGENTS.md` + `HANDOFF_PROTOCOL.md`. |
+| "Retire chats at turn 13-15" | **Already in place** | `AGENTS.md` + `HANDOFF_PROTOCOL.md`. |
 | "Add MCP client / context compaction to Antimatter" | **Wrong - already exist** | `agent/skills/mcp_bridge.py:18`, `agent/compactor.py:14`. The real gap is that several are unwired (see the Antimatter prompt). |
 | `qwen2.5-coder:32b` "sweet spot" | **Wrong for your hardware** | 8 GB VRAM; stay on 7B and fix context settings. |
 | Recipe 6 (slope walking) "coming next" in my physics summary | **Wrong - already landed** | `AabbVoxelCollider.EvaluateCoulombSlopeTraction` and `ProjectOntoSlopeTangent` exist in `src/Chimera.Core/Physics/AabbVoxelCollider.cs` (find them with `scripts/chimera_symbol_map.ps1 -Name SlopeTangent`); commit `88f8c2f` `[MEASURED]`. |

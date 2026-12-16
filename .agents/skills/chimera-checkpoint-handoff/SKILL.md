@@ -16,7 +16,7 @@ This skill provides the standard workflow for checkpointing progress, closing ou
 
 A checkpoint and close-out sequence must be initiated when:
 1. **Milestone Completion:** A phase or functional subsystem (e.g. Phase 7 Realized Ecology) is implemented and verified.
-2. **Context Window Saturation:** 25–35 conversational turns have elapsed with multi-file edits.
+2. **Context Window Saturation:** 12–15 conversational turns have elapsed with multi-file edits.
 3. **Orchestrator Handoff:** An orchestrating agent or parent workflow requests a status payload to assign the next work package.
 
 ---
@@ -98,7 +98,7 @@ I am continuing development on Project Chimera. Please read AGENTS.md, HANDOFF_S
 ---
 
 ## 4. The One-Key Checkpoint Protocol ("Press 1 to Commit")
-**Anti-Spam Policy:** This banner is triggered ONLY at significant milestone boundaries (end of a 5–10 step sprint, major phase completion, or 25+ turn handoff). NEVER trigger it on routine conversational turns or single-file edits.
+**Anti-Spam Policy:** This banner is triggered ONLY at significant milestone boundaries (end of a 5–10 step sprint, major phase completion, or 13+ turn handoff). NEVER trigger it on routine conversational turns or single-file edits.
 
 When a genuine milestone is reached:
 ```text

@@ -37,6 +37,19 @@ if (Test-Path $globalLessonsPath) {
     $lessonsStatus = if ($lessonsLines -le $MaxLessonsLines) { "HEALTHY ($lessonsLines / $MaxLessonsLines lines)" } else { "BLOAT_WARNING ($lessonsLines / $MaxLessonsLines lines)" }
 }
 
+$ollamaDigestPath = Join-Path $repo "docs\OLLAMA_COMPACTED_LEARNINGS.json"
+$ollamaCount = 0
+$ollamaStatus = "NOT_RUN"
+if (Test-Path $ollamaDigestPath) {
+    try {
+        $ollamaObj = Get-Content $ollamaDigestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($null -ne $ollamaObj.item_count) { $ollamaCount = [int]$ollamaObj.item_count }
+        if ($ollamaObj.ollama_status) { $ollamaStatus = [string]$ollamaObj.ollama_status }
+    } catch {
+        $ollamaStatus = "PARSE_ERROR"
+    }
+}
+
 $report = @"
 # Learning Consolidation & Episodic-to-Semantic Health Report
 
@@ -47,6 +60,7 @@ $report = @"
 | **Global `lessons.md`** | $lessonsLines lines | $lessonsStatus |
 | **Foresight Ledger (`PREEMPTIVE_FORESIGHT_LEDGER.md`)** | $ledgerTotal total / $ledgerPending pending | $(if ($ledgerPending -eq 0) { "SYNCHRONIZED" } else { "PENDING_ANALYSIS" }) |
 | **Blunder Harvester (`PENDING_BLUNDERS_INGEST.md`)** | $pendingCount flagged conversations | $(if ($pendingCount -gt 0) { "REVIEW_AVAILABLE" } else { "CLEAR" }) |
+| **Ollama Compacted Digest (`OLLAMA_COMPACTED_LEARNINGS.md`)** | $ollamaCount items | $ollamaStatus |
 
 ## Consolidation Rules
 1. **Tier 1 First:** Promote recurring blunders into deterministic `scripts/audit_*.ps1` or xUnit `ContractsAndArchitectureTests` gates rather than prose.
@@ -54,5 +68,5 @@ $report = @"
 "@
 
 [IO.File]::WriteAllText($reportPath, $report, [System.Text.UTF8Encoding]::new($true))
-Write-Host "[LEARN] Consolidated: lessons=$lessonsLines/$MaxLessonsLines | ledger=$ledgerTotal (pending=$ledgerPending) | flagged_convos=$pendingCount"
+Write-Host "[LEARN] Consolidated: lessons=$lessonsLines/$MaxLessonsLines | ledger=$ledgerTotal (pending=$ledgerPending) | flagged_convos=$pendingCount | ollama_digest=$ollamaCount ($ollamaStatus)"
 exit 0

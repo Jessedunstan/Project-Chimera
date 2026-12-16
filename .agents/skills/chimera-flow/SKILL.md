@@ -138,7 +138,7 @@ Code and documentation must never drift across conversation sessions.
 Conversations degrade past ~25-35 turns or when context memory exceeds comfortable thresholds.
 - **Standalone High-Visibility Prompt Counter (Line 1 of Every Reply):**
   Every response MUST open with a standalone, bold Prompt Counter line so it is never buried inside a dense tag banner:
-  `🔢 **PROMPT COUNTER: [Prompt <CurrentTurn> / 30]** — <30 - CurrentTurn> prompts remaining before recommended handoff (<HealthStatus>)`
+  `🔢 **PROMPT COUNTER: [Prompt <CurrentTurn> / 15]** — <15 - CurrentTurn> prompts remaining before recommended handoff (<HealthStatus>)`
 - **Short Chat Identity & Core Mission (Lines 3–4 of Every Reply):**
   Immediately below the FLOW-Tier banner, state `**Chat Identity:**` and `**Core Mission:**` in 2 concise lines.
 - **Zero Numbered-List Collision Rule:**
@@ -146,7 +146,7 @@ Conversations degrade past ~25-35 turns or when context memory exceeds comfortab
 - **The "ALWAYS" & "REMEMBER" Permanent Codification Mandate:**
   Whenever the user says **"ALWAYS"** or **"REMEMBER"**, immediately write that rule into `AGENTS.md`, `HANDOFF_STATE.md`, and `docs/PREEMPTIVE_FORESIGHT_LEDGER.md` in the same turn.
 - **Retirement / Explicit-Request One-Key Checkpoint ("Press 1 to Commit & Handoff"):**
-  Triggered ONLY at conversation retirement (~Prompt 25–30), epic completion archival, or when the user explicitly asks for a `CHECKPOINT`:
+  Triggered ONLY at conversation retirement (~Prompt 13–15), epic completion archival, or when the user explicitly asks for a `CHECKPOINT`:
   1. Compile snapshot into `HANDOFF_STATE.md` and `docs/MASTER_PLAN_SYNC.json`.
   2. Issue the checkpoint banner (`Reply with 1 to commit and generate the fresh-boot handoff package`).
   3. When the user inputs `1`, run tests, stage and commit to Git, and immediately output the complete Handoff Summary and fresh-boot prompt.

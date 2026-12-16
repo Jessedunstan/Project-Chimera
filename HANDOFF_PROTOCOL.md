@@ -1,7 +1,7 @@
 ﻿# Project Chimera — Conversation Lifecycle & Handoff Protocol
 
 ## 1. Purpose & Core Principle
-Conversations with LLM assistants have an optimal context window. As conversations stretch past ~30-40 turns or accumulate extensive code and logs, context degradation ("drift") can cause hallucinations, forgotten invariants, or regression of previously verified code.
+Conversations with LLM assistants have an optimal context window. As conversations stretch past ~15 turns or accumulate extensive code and logs, context degradation ("drift") can cause hallucinations, forgotten invariants, or regression of previously verified code.
 
 To prevent this, Project Chimera operates under a **Strict Continuous Handoff Protocol**:
 1. When approaching context boundaries or finishing a key phase milestone, the AI initiates an immediate Handoff State Snapshot.
@@ -13,7 +13,7 @@ To prevent this, Project Chimera operates under a **Strict Continuous Handoff Pr
 ## 2. Conversation "Best-By" Trigger Indicators
 A conversation reaches its Best-By date when any of the following occur:
 - **Milestone Completion:** A distinct phase module (e.g., Phase 1 Macro-Sim Foundation) is fully implemented and passes all unit tests.
-- **Turn Density:** 25–35 conversational turns have elapsed with multi-file modifications.
+- **Turn Density:** 12–15 conversational turns have elapsed with multi-file modifications.
 - **Context Compaction Signal:** When tool execution history or debug logs begin dominating context memory.
 
 ---
@@ -30,9 +30,9 @@ The active AI updates its dedicated handoff file in `docs/handoffs/` and synchro
 * Ready-to-use Prompt for the Next Session
 
 ### Step 2: Retirement Notification & The "Press 1 to Commit & Handoff" Option
-When a conversation reaches its retirement limit (Turn 25–30) or completes a major milestone intended to close out the session, the AI notifies the user with the retirement prompt:
+When a conversation reaches its retirement limit (Turn 13–15) or completes a major milestone intended to close out the session, the AI notifies the user with the retirement prompt:
 > 📦 **[CONVERSATION RETIREMENT & HANDOFF READY]**
-> This conversation has reached its retirement boundary (Turn [X / 30]). All tests are verified (100% green).
+> This conversation has reached its retirement boundary (Turn [X / 15]). All tests are verified (100% green).
 > Reply with `1` to commit and close out:
 > `[1] Run tests, update HANDOFF_STATE.md, commit all changes to Git, and generate the handoff package now.`
 

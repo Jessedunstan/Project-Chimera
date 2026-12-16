@@ -40,7 +40,7 @@ Sprint chats write formal hand-backs directly to `HANDOFF_STATE.md` under `## Ac
 ## 4. Mandatory End-of-Reply Protocol (On Every Assistant Response)
 1. **Target Chat Stamp on Every Upgraded Prompt Candidate:**
    - Every copyable prompt block MUST begin with a bold target header:
-     `🎯 **PASTE THIS PROMPT INTO CHAT:** [1 - COMMANDER / 2 - STAGING R&D / 3 - SKILL UP & WATCHDOG / THIS CHAT]`
+     `🎯 **PASTE THIS PROMPT INTO CHAT:** [1 - COMMANDER / 2 - TEST SEED & R&D / 3 - SKILL UP & WATCHDOG / THIS CHAT]`
 2. **Zero Numbered-List Collision (`AGENTS.md` §7.2):**
    - Expert Panel critiques MUST use bullet points (`•` or `-`).
    - Numbers (`[1]`, `[2]`, `[3]`) are reserved **exclusively** for the user's actionable choices.

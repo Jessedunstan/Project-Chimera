@@ -14,7 +14,8 @@ When automating (`/do-all`, `/goal`, or autonomous sprints) without the owner pr
 3. **Voice-to-Sim Foundation (DF Synonym Resolver + LLM NPC Humanizer):** **DONE 2026-12-10 (`feat/voice`):** `VoiceEntityIndex` + `VoiceIntentParser` + `ColonistAnswerComposer` + async Ollama `ColonistDialogueHumanizer` live in `MainWorld.Voice.cs`.
 4. **Wire Already-Built Core Modules into Gameplay:** **DONE 2026-12-10 (`feat/hardening-step7`, `feat/combat2`, `feat/ecology`):** `AnatomicalCombatResolver` + `VoxelChromaticCamouflageEngine` + `AntiDenDisasterBehavior` + `CavernFlora` harvest loops live.
 5. **Pre-Play History & Faith Power Foundations:** **DONE 2026-12-10 (`feat/history`, `feat/faith`):** 2,000+ year `ProceduralHistoricalChronicleGenerator` and continuous `FaithPowerReservoir` live.
-6. **Post-PR#32 Tribunal VETO Remediation (Active Unblocked Target):** Close the 7 open Tribunal VETO items in `docs/COMMANDER_INTEGRATION_BACKLOG.md` §1B (Castle worker rendering, Grapple 3D rope + input + backward-climb fix, `PlaceSkyIslandBlock` inventory consumption, Afterlife amulet `Person` rendering, `_orographicWeatherEngine` thread sync, `StoreMaterials` local geology, physical `/enchant` station).
+6. **Post-PR#32 Tribunal VETO Remediation:** **DONE 2026-12-15 (`fea7612`):** closed §1B-1..1B-8 in `docs/COMMANDER_INTEGRATION_BACKLOG.md` (Castle worker rendering, Grapple 3D rope + input + backward-climb fix, `PlaceSkyIslandBlock` inventory consumption, Afterlife amulet `Person` rendering, `_orographicWeatherEngine` thread sync, `StoreMaterials` local geology, physical `/enchant` station, and Mac-native `ContractsAndArchitectureTests.cs` hardcoding parity).
+7. **Next Unblocked Target (`P1-I` Visual Pass 2 / Pillar 7):** Close remaining `P1-I` visual parity items (rock crags, foreground grass detail, cloud quality, water reflection, streaming gap after teleport) or begin Pillar 7 (`CD-1`–`CD-4`) per `docs/STUDIO_RADAR.json`.
 
 ---
 

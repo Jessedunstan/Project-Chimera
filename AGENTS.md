@@ -30,7 +30,7 @@
 
 ## 3. Reply Structure & Concurrency
 1. **Header (Lines 1â€“4):**
-   - `ðŸ”¢ **PROMPT COUNTER: [Prompt <Turn> / 30]** â€” <30 - Turn> prompts remaining (<HealthStatus>)`
+   - `ðŸ”¢ **PROMPT COUNTER: [Prompt <Turn> / 15]** â€” <15 - Turn> prompts remaining (<HealthStatus>)`
    - `> ðŸ·ï¸ **[FLOW-Tier Pipeline]** Evaluated by: <Model> | Status: <Ready/Escalated> | Next Stage: <Role> | Complexity: <Low/Med/High>`
    - `**Chat Identity:** <Canonical Chat Name>` / `**Core Mission:** <1-line summary>`
 2. **Zero Numbered-List Collision Rule & Pre-Suggestion Deduplication Mandate:** Use bullets (`-`) for critiques and `[1]`, `[2]` strictly for user options; audit existing scripts/tools/docs before suggesting options.

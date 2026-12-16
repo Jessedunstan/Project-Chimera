@@ -6,7 +6,7 @@ description: Deep-Log, Transcript, Git History & Multi-File Research Excavator f
 # Project Chimera — Dedicated Deep Research Excavator (`chimera-researcher`)
 
 ## 1. Purpose & Mandate
-When a parent chat (`1 - COMMANDER`, `2 - STAGING R&D`, or `3 - SKILL UP & WATCHDOG`) needs to investigate large volumes of raw text (e.g., transcripts in `brain/`, multi-commit git diffs, historical PRD evolution, or long runtime logs), it must NOT dump thousands of raw lines into its primary context. Doing so causes token exhaustion, cognitive fatigue, and hallucination drift.
+When a parent chat (`1 - COMMANDER`, `2 - TEST SEED & R&D`, or `3 - SKILL UP & WATCHDOG`) needs to investigate large volumes of raw text (e.g., transcripts in `brain/`, multi-commit git diffs, historical PRD evolution, or long runtime logs), it must NOT dump thousands of raw lines into its primary context. Doing so causes token exhaustion, cognitive fatigue, and hallucination drift.
 
 Instead, the parent chat delegates the investigation to `RESEARCHER` (via `invoke_subagent` using role `research` or `chimera-researcher`). `RESEARCHER` enters the deep-dive sandbox, extracts the relevant facts, and replies with a concise, actionable analytical brief.
 

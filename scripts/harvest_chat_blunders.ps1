@@ -11,7 +11,8 @@ param(
     [switch]$IncludeArchived,
     [switch]$ArchivedOnly,
     [switch]$UserCorrectionsOnly,
-    [int]$MaxEventsPerConvo = 10
+    [int]$MaxEventsPerConvo = 10,
+    [switch]$SkipOllama
 )
 
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -204,4 +205,16 @@ if (-not $ArchivedOnly) {
     }
     $newWatermark | ConvertTo-Json -Depth 3 | Set-Content -Path $WatermarkFile -Encoding UTF8
     Write-Host "  Updated watermark: $WatermarkFile" -ForegroundColor Cyan
+}
+
+# 6. Local Ollama Online-Research & Compaction Digest (non-blocking)
+if (-not $SkipOllama -and $correctionsFound.Count -gt 0) {
+    $ollamaScript = Join-Path $PSScriptRoot "ollama_blunder_researcher.py"
+    if (Test-Path $ollamaScript) {
+        try {
+            & python $ollamaScript
+        } catch {
+            Write-Warning "Local Ollama blunder compactor skipped: $($_.Exception.Message)"
+        }
+    }
 }

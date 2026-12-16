@@ -130,8 +130,8 @@ All actions follow the 8-stage FLOW sequence (.agents/skills/chimera-flow/SKILL.
 Every assistant response across ALL conversations MUST:
 1. **START with the Standalone High-Visibility Prompt Counter, Pipeline Banner, and Short Chat Identity:**
    - **Line 1 (Standalone Prompt Counter — NEVER bury inside another line):**
-     `🔢 **PROMPT COUNTER: [Prompt <CurrentTurn> / 30]** — <30 - CurrentTurn> prompts remaining before recommended handoff (<HealthStatus>)`
-     *(Note: When Prompt >= 25, this line MUST switch to `⚠️ 🔢 **PROMPT COUNTER: [Prompt X / 30] — HANDOFF IMMINENT**` to alert the user before context degradation).*
+     `🔢 **PROMPT COUNTER: [Prompt <CurrentTurn> / 15]** — <15 - CurrentTurn> prompts remaining before recommended handoff (<HealthStatus>)`
+     *(Note: When Prompt >= 13, this line MUST switch to `⚠️ 🔢 **PROMPT COUNTER: [Prompt X / 15] — HANDOFF IMMINENT**` to alert the user before context degradation).*
    - **Line 2 (FLOW-Tier Pipeline Banner):**
      `> 🏷️ **[FLOW-Tier Pipeline]** Evaluated by: <Model> | Status: <Ready for Execution / Escalated for Review> | Next Stage: To be processed by <Model/Role> next | Complexity: <Low / Medium / High>`
    - **Lines 3–4 (Short Chat Identity & Core Mission — Mandatory in ALL Chats):**
@@ -240,7 +240,7 @@ All conversations operate under the Hub-and-Spoke model governed by `1 - COMMAND
 **ANTI-SPAM & RETIREMENT-ONLY POLICY:** Reserve commit prompts exclusively for the retirement/epic triggers below; green tests are the baseline state rather than a commit trigger.
 
 The "Press 1 to Commit" prompt is triggered **EXCLUSIVELY** when:
-- The conversation reaches its retirement/handoff boundary (~25–30 turns) and should be closed out.
+- The conversation reaches its retirement/handoff boundary (~13–15 turns) and should be closed out.
 - A critical phase epic is 100% completed, verified, and the conversation is ready to be archived.
 - The user explicitly asks to retire, hand off, or checkpoint the chat.
 
@@ -248,7 +248,7 @@ The "Press 1 to Commit" prompt is triggered **EXCLUSIVELY** when:
    ```text
    📦 **[CONVERSATION RETIREMENT & HANDOFF READY]**
    - Status: All tests passing (100% green). Working tree verified.
-   - Conversation Age: Turn [X / 30] (Retirement Boundary Reached).
+   - Conversation Age: Turn [X / 15] (Retirement Boundary Reached).
    - Action: Reply with `1` to commit and generate the fresh-boot handoff package:
      [1] Run tests, update HANDOFF_STATE.md, commit all changes to Git, and output the new chat bootstrap prompt.
    ```
@@ -320,7 +320,7 @@ All agents in Project Chimera practice proactive foresight, anticipatory risk id
 
 ## 17. The "ALWAYS" & "REMEMBER" Permanent Codification Mandate
 Whenever the USER uses the words **"ALWAYS"** or **"REMEMBER"** (or instructs any agent to "never forget" a rule, behavior, formatting requirement, or skill):
-1. **Zero Ephemeral Memory Reliance:** Context rotates at Turn 25–30. Agreeing verbally without writing to disk is a critical protocol violation.
+1. **Zero Ephemeral Memory Reliance:** Context rotates at Turn 13–15. Agreeing verbally without writing to disk is a critical protocol violation.
 2. **Immediate Atomic Codification:** Within the very same turn, write the rule into:
    - `AGENTS.md` (so every session loads it automatically).
    - `docs/PREEMPTIVE_FORESIGHT_LEDGER.md` (cataloging rationale and safeguard).

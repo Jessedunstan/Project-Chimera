@@ -1,0 +1,33 @@
+﻿{
+  "_purpose": "Single canon for rule-conflict auditing. To RETIRE or RENAME a rule: add its old wording to stale_terms in the SAME change. Any live rule file still using it then fails scripts/audit_rule_conflicts.ps1 (supersede, never append).",
+  "agents_md_max_kb": 12,
+  "chat_names": [
+    "1 - COMMANDER",
+    "2 - TEST SEED & R&D",
+    "3 - SKILL UP & WATCHDOG"
+  ],
+  "live_files": [
+    "AGENTS.md",
+    "HANDOFF_PROTOCOL.md",
+    "docs/CHAT_ROSTER.md",
+    "docs/SWARM_ROSTER.md",
+    "docs/COMMANDER_TOKEN_PROTOCOL.md",
+    "docs/MASTER_PLAN_SYNC_PROTOCOL.md",
+    "docs/RULES_REFERENCE.md"
+  ],
+  "live_globs": [
+    ".agents/skills/*/SKILL.md"
+  ],
+  "history_line_allow": "replaces the old|^\\s*- 20\\d\\d-\\d\\d-\\d\\d:|Superseded|formerly",
+  "stale_terms": [
+    { "term": "STAGING R&D", "reason": "Chat 2 was renamed to '2 - TEST SEED & R&D'" },
+    { "term": "9-role", "reason": "Swarm is 12 roles (9 builders + 3 read-only Tribunal)" },
+    { "term": "9/9 roles", "reason": "Swarm is 12 roles" },
+    { "term": "all 9 roles", "reason": "Swarm is 12 roles" },
+    { "term": "Design Lab Eradication is pending", "reason": "Design Labs are eradicated (Law XII)" },
+    { "term": "/ 30]", "reason": "Prompt cap shrunk from 30 to 15 to save tokens" },
+    { "term": "30-prompt", "reason": "Prompt cap shrunk from 30 to 15 to save tokens" },
+    { "term": "25–30", "reason": "Handoff band shrunk to 13–15 (max 15 prompts)" },
+    { "term": "25-30", "reason": "Handoff band shrunk to 13–15 (max 15 prompts)" }
+  ]
+}
