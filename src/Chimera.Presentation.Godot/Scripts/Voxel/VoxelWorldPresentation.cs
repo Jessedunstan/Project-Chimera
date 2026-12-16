@@ -723,9 +723,13 @@ public partial class VoxelWorldPresentation : Node3D
     /// </summary>
     public void EnqueueMeshUpload(ChunkMeshData meshData)
     {
-        if (!_pendingMeshUploads.ContainsKey(meshData.Coord))
+        if (!_pendingMeshUploads.TryGetValue(meshData.Coord, out var oldPending))
         {
             _uploadQueue.Enqueue(meshData.Coord);
+        }
+        else if (!ReferenceEquals(oldPending, meshData))
+        {
+            oldPending.ReturnToPool();
         }
         _pendingMeshUploads[meshData.Coord] = meshData;
     }
@@ -755,6 +759,7 @@ public partial class VoxelWorldPresentation : Node3D
             {
                 var chunkNode = GetOrCreateChunkNode(coord);
                 chunkNode.UpdateMesh(meshData, _terrainMaterial, _fluidMaterial);
+                meshData.ReturnToPool();
                 uploadsThisFrame++;
                 _uploadsThisFrame++;
                 ProfiledMeshesApplied++;
@@ -775,9 +780,13 @@ public partial class VoxelWorldPresentation : Node3D
     {
         ProfiledMeshesApplied++;
         EnsureMaterialLoaded();
-        _pendingMeshUploads.Remove(meshData.Coord);
+        if (_pendingMeshUploads.Remove(meshData.Coord, out var superseded) && !ReferenceEquals(superseded, meshData))
+        {
+            superseded.ReturnToPool();
+        }
         var chunkNode = GetOrCreateChunkNode(meshData.Coord);
         chunkNode.UpdateMesh(meshData, customTerrainMaterial ?? _terrainMaterial, _fluidMaterial);
+        meshData.ReturnToPool();
         InvalidateSliceCap();
     }
 
@@ -786,15 +795,17 @@ public partial class VoxelWorldPresentation : Node3D
     /// </summary>
     public void UnloadChunkMesh(ChunkCoord coord)
     {
-        _pendingMeshUploads.Remove(coord);
+        if (_pendingMeshUploads.Remove(coord, out var pending))
+        {
+            pending.ReturnToPool();
+        }
         if (_chunkNodes.TryGetValue(coord, out VoxelChunkNode? node))
         {
             _chunkNodes.Remove(coord);
             if (node != null && IsInstanceValid(node))
             {
                 node.Visible = false;
-                node.MeshInstance.Mesh = null;
-                node.FluidMeshInstance.Mesh = null;
+                node.ClearMeshes();
                 node.CollisionShape.Shape = null;
                 _recycledNodes.Enqueue(node);
                 InvalidateSliceCap();
@@ -804,6 +815,10 @@ public partial class VoxelWorldPresentation : Node3D
 
     public override void _ExitTree()
     {
+        foreach (var pending in _pendingMeshUploads.Values)
+        {
+            pending.ReturnToPool();
+        }
         _pendingMeshUploads.Clear();
         _uploadQueue.Clear();
         while (_recycledNodes.Count > 0)

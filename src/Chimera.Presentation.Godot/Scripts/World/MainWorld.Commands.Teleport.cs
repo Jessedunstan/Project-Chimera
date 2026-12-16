@@ -77,6 +77,10 @@ public partial class MainWorld
                     if (spawn.HasValue)
                     {
                         TeleportHero(spawn.Value);
+                        if (targetName is "sky" or "atmosfar" or "malachor" or "leviathan" or "46")
+                        {
+                            EnsureSkyIslandActiveForSkyScenario();
+                        }
                         _commandChat?.AddLogMessage($"[color=#00e676]★ Teleported to {targetName.ToUpperInvariant()} at ({spawn.Value.X:F0}, {spawn.Value.Y:F0}, {spawn.Value.Z:F0})[/color]");
                         TriggerAlertBanner($"★ Teleported to {targetName.ToUpperInvariant()}", 3.0f, new Color(0.18f, 0.85f, 1.0f));
                     }
@@ -126,6 +130,10 @@ public partial class MainWorld
                     if (spawn.HasValue)
                     {
                         TeleportHero(spawn.Value);
+                        if (target is "sky" or "atmosfar" or "malachor" or "leviathan" or "46")
+                        {
+                            EnsureSkyIslandActiveForSkyScenario();
+                        }
                         if (target is "smooth" or "dualcontour" or "dc" or "mesher" or "44")
                         {
                             SwitchToMesher(true);

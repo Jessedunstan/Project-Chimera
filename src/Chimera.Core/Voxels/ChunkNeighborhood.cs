@@ -52,6 +52,64 @@ public sealed class ChunkNeighborhood : IVoxelVolume
         _chunks[SlotIndex(dx, dy, dz)] = chunk;
     }
 
+    /// <summary>Clears all 27 neighborhood slot references so unloaded chunks are never pinned.</summary>
+    public void Clear() => Array.Clear(_chunks);
+
+    /// <summary>
+    /// Copies the 20x20x20 voxel slab covering local coordinates [-1..18]^3 into <paramref name="dest"/>
+    /// (indexed as <c>(x + 1) + 20 * ((y + 1) + 20 * (z + 1))</c>) using contiguous Span copies,
+    /// eliminating virtual <see cref="GetVoxel"/> dispatch in Dual Contouring inner loops.
+    /// </summary>
+    public void CopySlab20(Span<Voxel> dest)
+    {
+        const int SlabStride = 20;
+        if (dest.Length < SlabStride * SlabStride * SlabStride)
+        {
+            throw new ArgumentException("Destination span must hold at least 20^3 = 8000 voxels.", nameof(dest));
+        }
+
+        dest = dest.Slice(0, SlabStride * SlabStride * SlabStride);
+        dest.Fill(Voxel.Air);
+
+        // Iterate the 27 neighborhood slots in [0..2]^3 and copy only the sub-slice overlapping [-1..18]^3
+        for (int sdz = 0; sdz < 3; sdz++)
+        {
+            int lzStart = sdz == 0 ? 15 : 0;
+            int lzEnd = sdz == 0 ? 15 : (sdz == 1 ? 15 : 2);
+            int dstZBase = sdz == 0 ? 0 : (sdz == 1 ? 1 : 17);
+
+            for (int sdy = 0; sdy < 3; sdy++)
+            {
+                int lyStart = sdy == 0 ? 15 : 0;
+                int lyEnd = sdy == 0 ? 15 : (sdy == 1 ? 15 : 2);
+                int dstYBase = sdy == 0 ? 0 : (sdy == 1 ? 1 : 17);
+
+                for (int sdx = 0; sdx < 3; sdx++)
+                {
+                    VoxelChunk? chunk = _chunks[sdx + 3 * (sdy + 3 * sdz)];
+                    if (chunk == null || chunk.IsEmpty) continue;
+
+                    int lxStart = sdx == 0 ? 15 : 0;
+                    int countX = sdx == 0 ? 1 : (sdx == 1 ? 16 : 3);
+                    int dstX = sdx == 0 ? 0 : (sdx == 1 ? 1 : 17);
+
+                    ReadOnlySpan<Voxel> src = chunk.AsSpan();
+                    for (int ly = lyStart; ly <= lyEnd; ly++)
+                    {
+                        int dstY = dstYBase + (ly - lyStart);
+                        for (int lz = lzStart; lz <= lzEnd; lz++)
+                        {
+                            int dstZ = dstZBase + (lz - lzStart);
+                            int srcIdx = VoxelChunk.GetIndex(lxStart, ly, lz);
+                            int dstIdx = dstX + SlabStride * (dstY + SlabStride * dstZ);
+                            src.Slice(srcIdx, countX).CopyTo(dest.Slice(dstIdx, countX));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /// <summary>
     /// Returns true if the center chunk or any of its 7 positive-boundary neighbors
     /// (+X, +Y, +Z, +XY, +XZ, +YZ, +XYZ) contains non-air voxels.

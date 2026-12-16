@@ -218,6 +218,268 @@ public sealed class GeologicalStratigraphyGenerator
     }
 
     /// <summary>
+    /// Precomputed per-(worldX, worldZ) column stratigraphy state so chunk generation hoists all
+    /// 2D elevation, biome, soil, and strata-boundary noise lookups out of the 16-layer Y loop (16^3 -> 16^2).
+    /// </summary>
+    public readonly struct StratigraphyColumnContext
+    {
+        public readonly int WorldX;
+        public readonly int WorldZ;
+        public readonly int SurfaceY;
+        public readonly int SoilThickness;
+        public readonly MaterialId SoilMaterial;
+        public readonly bool IsVolcanicRegion;
+        public readonly int SedimentaryBottom;
+        public readonly int MetamorphicBottom;
+        public readonly float DistSqFromPipe;
+
+        public StratigraphyColumnContext(
+            int worldX,
+            int worldZ,
+            int surfaceY,
+            int soilThickness,
+            MaterialId soilMaterial,
+            bool isVolcanicRegion,
+            int sedimentaryBottom,
+            int metamorphicBottom,
+            float distSqFromPipe)
+        {
+            WorldX = worldX;
+            WorldZ = worldZ;
+            SurfaceY = surfaceY;
+            SoilThickness = soilThickness;
+            SoilMaterial = soilMaterial;
+            IsVolcanicRegion = isVolcanicRegion;
+            SedimentaryBottom = sedimentaryBottom;
+            MetamorphicBottom = metamorphicBottom;
+            DistSqFromPipe = distSqFromPipe;
+        }
+    }
+
+    /// <summary>
+    /// Computes the per-(worldX, worldZ) column header once for a 16-voxel vertical column.
+    /// Zero heap allocations.
+    /// </summary>
+    public StratigraphyColumnContext PrepareColumnContext(int worldX, int worldZ, int chunkOriginY, int chunkSizeY)
+    {
+        ref ColumnCacheEntry col = ref GetOrComputeColumn(worldX, worldZ, needSoilThickness: false);
+        int surfaceY = col.SurfaceY;
+
+        // If the entire chunk column is strictly above the terrain surface, only SurfaceY & SeaLevelY matter.
+        if (chunkOriginY > surfaceY)
+        {
+            return new StratigraphyColumnContext(worldX, worldZ, surfaceY, 0, MaterialId.None, false, 0, 0, float.MaxValue);
+        }
+
+        if (col.HasSoil == 0)
+        {
+            col.SoilThickness = ComputeSoilThicknessInternal(worldX, worldZ, surfaceY, col.ContSurfaceY);
+            col.HasSoil = 1;
+        }
+        int soilThickness = col.SoilThickness;
+
+        int maxWorldY = chunkOriginY + chunkSizeY - 1;
+        bool mayHitSoil = maxWorldY > surfaceY - soilThickness;
+        MaterialId soilMat = mayHitSoil ? PickSoilMaterial(worldX, worldZ, surfaceY) : MaterialId.None;
+
+        bool mayHitRock = chunkOriginY <= surfaceY - soilThickness;
+        bool isVolcanicRegion = false;
+        int sedimentaryBottom = 0;
+        int metamorphicBottom = 0;
+        float distSqFromPipe = float.MaxValue;
+
+        if (mayHitRock)
+        {
+            float kimberliteX = (worldX % 256) - 128;
+            float kimberliteZ = (worldZ % 256) - 128;
+            distSqFromPipe = (kimberliteX * kimberliteX) + (kimberliteZ * kimberliteZ);
+
+            float volcanicActivity = DeterministicNoise3D.Noise2D(_worldSeed + 404UL, worldX * 0.005f, worldZ * 0.005f);
+            isVolcanicRegion = volcanicActivity > 0.45f;
+            int sedimentaryThickness = isVolcanicRegion ? 6 : 28;
+            sedimentaryBottom = surfaceY - soilThickness - sedimentaryThickness;
+            metamorphicBottom = sedimentaryBottom - 32;
+        }
+
+        return new StratigraphyColumnContext(
+            worldX,
+            worldZ,
+            surfaceY,
+            soilThickness,
+            soilMat,
+            isVolcanicRegion,
+            sedimentaryBottom,
+            metamorphicBottom,
+            distSqFromPipe);
+    }
+
+    /// <summary>
+    /// Samples a single voxel at <paramref name="worldY"/> using a precomputed <see cref="StratigraphyColumnContext"/>,
+    /// avoiding repeated 2D column/biome/soil lookups across the Y axis. Bit-for-bit identical to <see cref="SampleVoxel"/>.
+    /// </summary>
+    public StratumSample SampleVoxelInColumn(in StratigraphyColumnContext col, int worldY)
+    {
+        int worldX = col.WorldX;
+        int worldZ = col.WorldZ;
+        int surfaceY = col.SurfaceY;
+
+        if (worldY > surfaceY)
+        {
+            if (worldY <= _seaLevelY)
+            {
+                var waterProps = MaterialRegistry.GetProperties(MaterialId.LiquidWater);
+                return new StratumSample(
+                    StratigraphicLayerType.Air,
+                    MaterialId.LiquidWater,
+                    MaterialId.None,
+                    oreGrade: 0.0f,
+                    isVein: false,
+                    density: waterProps.SolidDensity,
+                    compressiveYieldKpa: waterProps.CompressiveYield,
+                    tensileYieldKpa: waterProps.TensileYield
+                );
+            }
+
+            return new StratumSample(
+                StratigraphicLayerType.Air,
+                MaterialId.None,
+                MaterialId.None,
+                oreGrade: 0.0f,
+                isVein: false,
+                density: 1.2f,
+                compressiveYieldKpa: 0.0f,
+                tensileYieldKpa: 0.0f
+            );
+        }
+
+        int depthBelowSurface = surfaceY - worldY;
+        int soilThickness = col.SoilThickness;
+
+        if (depthBelowSurface < soilThickness)
+        {
+            MaterialId soilMat = col.SoilMaterial;
+            var soilProps = MaterialRegistry.GetProperties(soilMat);
+
+            return new StratumSample(
+                StratigraphicLayerType.Soil,
+                soilMat,
+                MaterialId.None,
+                oreGrade: 0.0f,
+                isVein: false,
+                density: soilProps.SolidDensity,
+                compressiveYieldKpa: soilProps.CompressiveYield,
+                tensileYieldKpa: soilProps.TensileYield
+            );
+        }
+
+        if (depthBelowSurface >= 8 && worldY > 8 && worldY < _seaLevelY - 4)
+        {
+            float caveNoise = DeterministicNoise3D.Noise3D(_worldSeed + 888UL, worldX * 0.035f, worldY * 0.045f, worldZ * 0.035f);
+            if (caveNoise > 0.42f)
+            {
+                return new StratumSample(
+                    StratigraphicLayerType.Air,
+                    MaterialId.None,
+                    MaterialId.None,
+                    oreGrade: 0.0f,
+                    isVein: false,
+                    density: 1.2f,
+                    compressiveYieldKpa: 0.0f,
+                    tensileYieldKpa: 0.0f
+                );
+            }
+        }
+
+        if (worldY <= 5)
+        {
+            float adamantineNoise = DeterministicNoise3D.Noise2D(_worldSeed + 999UL, worldX * 0.05f, worldZ * 0.05f);
+            if (adamantineNoise > 0.85f)
+            {
+                var adamantineProps = MaterialRegistry.GetProperties(MaterialId.MetalAdamantine);
+                return new StratumSample(
+                    StratigraphicLayerType.PlutonicCore,
+                    MaterialId.MetalAdamantine,
+                    MaterialId.MetalAdamantine,
+                    oreGrade: 1.0f,
+                    isVein: true,
+                    density: adamantineProps.SolidDensity,
+                    compressiveYieldKpa: adamantineProps.CompressiveYield,
+                    tensileYieldKpa: adamantineProps.TensileYield
+                );
+            }
+
+            var plutonicProps = MaterialRegistry.GetProperties(MaterialId.RockGabbro);
+            return new StratumSample(
+                StratigraphicLayerType.PlutonicCore,
+                MaterialId.RockGabbro,
+                MaterialId.None,
+                oreGrade: 0.0f,
+                isVein: false,
+                density: plutonicProps.SolidDensity,
+                compressiveYieldKpa: plutonicProps.CompressiveYield,
+                tensileYieldKpa: plutonicProps.TensileYield
+            );
+        }
+
+        if (col.DistSqFromPipe < 16.0f)
+        {
+            float diamondRoll = DeterministicNoise3D.Noise3D(_worldSeed + 777UL, worldX * 0.4f, worldY * 0.4f, worldZ * 0.4f);
+            bool isDiamond = diamondRoll > 0.65f;
+            MaterialId pipeMat = isDiamond ? MaterialId.GemDiamond : MaterialId.OreKimberlite;
+            var props = MaterialRegistry.GetProperties(pipeMat);
+
+            return new StratumSample(
+                StratigraphicLayerType.IgneousIntrusive,
+                MaterialId.OreKimberlite,
+                pipeMat,
+                oreGrade: isDiamond ? 0.95f : 0.3f,
+                isVein: isDiamond,
+                density: props.SolidDensity,
+                compressiveYieldKpa: props.CompressiveYield,
+                tensileYieldKpa: props.TensileYield
+            );
+        }
+
+        StratigraphicLayerType currentLayer;
+        MaterialId hostRock;
+
+        if (col.IsVolcanicRegion && depthBelowSurface < (soilThickness + 12))
+        {
+            currentLayer = StratigraphicLayerType.IgneousExtrusive;
+            hostRock = PickExtrusiveRock(worldX, worldY, worldZ);
+        }
+        else if (worldY > col.SedimentaryBottom)
+        {
+            currentLayer = StratigraphicLayerType.Sedimentary;
+            hostRock = PickSedimentaryRock(worldX, worldY, worldZ);
+        }
+        else if (worldY > col.MetamorphicBottom)
+        {
+            currentLayer = StratigraphicLayerType.Metamorphic;
+            hostRock = PickMetamorphicRock(worldX, worldY, worldZ);
+        }
+        else
+        {
+            currentLayer = StratigraphicLayerType.IgneousIntrusive;
+            hostRock = PickIntrusiveRock(worldX, worldY, worldZ);
+        }
+
+        bool hasVein = CheckMineralVein(currentLayer, hostRock, worldX, worldY, worldZ, out MaterialId veinMaterial, out float oreGrade);
+        var effectiveProps = hasVein ? MaterialRegistry.GetProperties(veinMaterial) : MaterialRegistry.GetProperties(hostRock);
+
+        return new StratumSample(
+            currentLayer,
+            hostRock,
+            veinMaterial,
+            oreGrade,
+            hasVein,
+            effectiveProps.SolidDensity,
+            effectiveProps.CompressiveYield,
+            effectiveProps.TensileYield
+        );
+    }
+
+    /// <summary>
     /// Samples a single voxel at (worldX, worldY, worldZ) with zero heap allocations.
     /// Returns the exact stratum type, primary host rock, mineral vein intrusion (if any), and physical strength.
     /// Supports atmospheric floating islands (Pandora) and subterranean cavern chambers.

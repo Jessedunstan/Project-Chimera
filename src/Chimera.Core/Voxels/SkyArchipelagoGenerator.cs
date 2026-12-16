@@ -179,6 +179,147 @@ public static class SkyArchipelagoGenerator
         return false;
     }
 
+    /// <summary>
+    /// Resolves a safe Hero arrival feet position on the top surface of the nearest anchored sky island
+    /// (with at least 2-block air headroom and zero tree-trunk obstruction).
+    /// Prioritizes an island directly overhead if (<paramref name="nearX"/>, <paramref name="nearZ"/>) is beneath its footprint.
+    /// Zero heap allocation.
+    /// </summary>
+    public static bool TryResolveSafeDeckArrival(
+        ulong worldSeed,
+        float nearX,
+        float nearZ,
+        out Vector3 feetWorldPos,
+        VoxelWorld? loadedWorld = null,
+        int maxCellRing = 4)
+    {
+        feetWorldPos = default;
+        int hx = FloorDiv((int)MathF.Floor(nearX), CellSpacingMeters);
+        int hz = FloorDiv((int)MathF.Floor(nearZ), CellSpacingMeters);
+
+        SkyIslandShape bestIsland = default;
+        bool foundOverhead = false;
+        float bestOverheadDistSq = float.MaxValue;
+        bool foundAny = false;
+        float bestDistSq = float.MaxValue;
+
+        for (int ring = 0; ring <= maxCellRing; ring++)
+        {
+            for (int dz = -ring; dz <= ring; dz++)
+            {
+                for (int dx = -ring; dx <= ring; dx++)
+                {
+                    if (ring > 0 && Math.Abs(dx) != ring && Math.Abs(dz) != ring) continue;
+                    if (!TryGetAnchoredIsland(worldSeed, hx + dx, hz + dz, out SkyIslandShape candidate)) continue;
+
+                    float cdx = candidate.CenterX - nearX;
+                    float cdz = candidate.CenterZ - nearZ;
+                    float distSq = (cdx * cdx) + (cdz * cdz);
+
+                    bool isOverhead = TryGetIslandColumn(worldSeed, in candidate, nearX, nearZ, out _, out _, out _) ||
+                                      distSq <= (candidate.Radius + 2.0f) * (candidate.Radius + 2.0f);
+                    if (isOverhead)
+                    {
+                        if (!foundOverhead || distSq < bestOverheadDistSq)
+                        {
+                            foundOverhead = true;
+                            bestOverheadDistSq = distSq;
+                            bestIsland = candidate;
+                        }
+                    }
+                    else if (!foundOverhead && (!foundAny || distSq < bestDistSq))
+                    {
+                        foundAny = true;
+                        bestDistSq = distSq;
+                        bestIsland = candidate;
+                    }
+                }
+            }
+
+            if (foundOverhead) break;
+        }
+
+        if (!foundOverhead && !foundAny) return false;
+
+        int centerX = (int)MathF.Floor(bestIsland.CenterX);
+        int centerZ = (int)MathF.Floor(bestIsland.CenterZ);
+
+        // Two passes: prefer columns clear of any 3x3 sky-tree canopy, then fall back to any trunk-free solid column.
+        for (int pass = 0; pass < 2; pass++)
+        {
+            bool requireCanopyClear = pass == 0;
+            for (int r = 0; r <= 6; r++)
+            {
+                for (int oz = -r; oz <= r; oz++)
+                {
+                    for (int ox = -r; ox <= r; ox++)
+                    {
+                        if (r > 0 && Math.Abs(ox) != r && Math.Abs(oz) != r) continue;
+                        int wx = centerX + ox;
+                        int wz = centerZ + oz;
+
+                        if (!TryGetIslandColumn(worldSeed, in bestIsland, wx + 0.5f, wz + 0.5f, out _, out int maxSolidY, out _)) continue;
+                        if (IsSkyTreeColumn(worldSeed, wx, wz)) continue;
+
+                        if (requireCanopyClear)
+                        {
+                            bool nearTree = false;
+                            for (int tz = -1; tz <= 1 && !nearTree; tz++)
+                            {
+                                for (int tx = -1; tx <= 1; tx++)
+                                {
+                                    if (IsSkyTreeColumn(worldSeed, wx + tx, wz + tz))
+                                    {
+                                        nearTree = true;
+                                        break;
+                                    }
+                                }
+                            }
+                            if (nearTree) continue;
+                        }
+
+                        if (loadedWorld != null && IsColumnLoadedAt(loadedWorld, wx, maxSolidY, wz))
+                        {
+                            if (!TryFindLoadedSurfaceInColumn(loadedWorld, wx, maxSolidY, wz, out int surfaceY)) continue;
+                            feetWorldPos = new Vector3(wx + 0.5f, surfaceY + 1.05f, wz + 0.5f);
+                            return true;
+                        }
+
+                        feetWorldPos = new Vector3(wx + 0.5f, maxSolidY + 1.05f, wz + 0.5f);
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsColumnLoadedAt(VoxelWorld world, int wx, int wy, int wz)
+    {
+        ChunkCoord c0 = VoxelWorld.WorldToChunk(wx, wy, wz, out _, out _, out _);
+        ChunkCoord c1 = VoxelWorld.WorldToChunk(wx, wy + 2, wz, out _, out _, out _);
+        return world.TryGetChunk(c0, out _) && world.TryGetChunk(c1, out _);
+    }
+
+    private static bool TryFindLoadedSurfaceInColumn(VoxelWorld world, int wx, int expectedTopY, int wz, out int surfaceY)
+    {
+        for (int dy = 2; dy >= -4; dy--)
+        {
+            int y = expectedTopY + dy;
+            if (world.GetVoxel(wx, y, wz).IsSolid &&
+                world.GetVoxel(wx, y + 1, wz).IsAir &&
+                world.GetVoxel(wx, y + 2, wz).IsAir)
+            {
+                surfaceY = y;
+                return true;
+            }
+        }
+
+        surfaceY = 0;
+        return false;
+    }
+
     /// <summary>Rows of hanging roots below and sky-tree canopy above the island rock (the stamp rule's reach).</summary>
     public const int IslandFringeRows = 6;
 

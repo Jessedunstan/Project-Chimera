@@ -1,10 +1,11 @@
 ﻿# COMMANDER Ledger
-Goal: Execute P1-I Visual Parity Pass 3 on `d2fc896`, verify `verify_all.ps1` + Law XII eye-verification + Tribunal, and prepare Pillar 7 (`CD-2`) / proof captures.
-Current milestone: `P1-I` Visual Parity Pass 3 (DONE — ready for Pillar 7 `CD-2` or in-game proof captures)
+Goal: Phase 0 complete (P1-I Pass 3 + Meshing/Streaming Speedup + Narrator/Sky Fixes + Option 1 Proofs + Master Game Plan); next unblocked sprint is Phase 1A/1B (Sim <-> Presentation Smooth SDF Sync & Micro-Voxel Carving).
+Current milestone: Phase 0 Complete (ready for `git push` review & Phase 1A/1B dispatch)
 Step budget: 60 steps / ~80k context, then retire.
 
 | # | Milestone | Worker verdict | Commit | Files |
 |---|---|---|---|---|
 | 3 | Section `1B-1..1B-8` Tribunal Remediation | PASS (`verify_all.ps1` 6/6 green) | `fea7612` | `src/Chimera.Core/`, `src/Chimera.Presentation.Godot/`, `src/Chimera.Tests/` |
 | 4 | Close `FluvialHydrology`, `VoxelFracture`, `BM-3`, `ELF-2`, `COMBAT-2`, and 31-skill parity | PASS (`verify_all.ps1` 7/7 green, `36/36 LIVE`, Tribunal `SATISFIED`) | `d2fc896` | `docs/FEATURE_GAP_HONEST_STATUS.json`, `docs/COMMANDER_INTEGRATION_BACKLOG.md`, `MainWorld.*.cs`, `Chimera.Core/`, `Chimera.Tests/` |
-| 5 | `P1-I` Visual Parity Pass 3 (cliff blotches, volumetric clouds, near-water speckle, far-hollow lakes) | PASS (`verify_all.ps1` 7/7 green, 40/40 targeted tests, 3/3 `50_visual_parity_pass3` PNGs eye-verified, 2-seat Tribunal `SATISFIED`) | (pending commit) | `src/Chimera.Core/Voxels/`, `src/Chimera.Presentation.Godot/Shaders/`, `src/Chimera.Presentation.Godot/Scripts/`, `TESTS/proofs/50_visual_parity_pass3/` |
+| 5 | `P1-I` Visual Parity Pass 3 (cliff blotches, volumetric clouds, near-water speckle, far-hollow lakes) | PASS (`verify_all.ps1` 7/7 green, 40/40 targeted tests, 3/3 `50_visual_parity_pass3` PNGs eye-verified, 2-seat Tribunal `SATISFIED`) | `61dbe58` | `src/Chimera.Core/Voxels/`, `src/Chimera.Presentation.Godot/Shaders/`, `src/Chimera.Presentation.Godot/Scripts/`, `TESTS/proofs/50_visual_parity_pass3/` |
+| 6 | Phase 0: Meshing/Streaming Speedup (`9.66x` DCM, `3.35x` Stratigraphy, RID reuse, 0B GC), Narrator & Travel-to-Sky fixes, `--capture-castle-proof` + Option 1 proofs, `GAME_PLAN_SIM_SYNC_AND_VOXEL_OVERHAUL.md` | PASS (`verify_all.ps1` 7/7 green, `195/195` targeted xUnit, Castle/Afterlife/Economy4 PNGs eye-verified, 2-seat Tribunal `SATISFIED`; Economy4 `8/10` pre-existing `far_light_torch`/`backpack_save_round_trip`) | (pending local commit) | `src/Chimera.Core/`, `src/Chimera.Presentation.Godot/`, `src/Chimera.Tests/`, `docs/GAME_PLAN_SIM_SYNC_AND_VOXEL_OVERHAUL.md`, `TESTS/proofs/72_castle_workers/`, `TESTS/proofs/62_afterlife/`, `TESTS/proofs/71_economy_round_4/` |

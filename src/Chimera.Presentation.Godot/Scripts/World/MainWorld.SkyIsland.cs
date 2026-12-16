@@ -53,6 +53,16 @@ public partial class MainWorld
 
     private SkyIslandSettings SkyIslandSettingsNow => SkyIslandSettings.FromBank(_commandLineSliderBank);
 
+    /// <summary>Ensures the sailing sky island and volumetric cloud sea are active when travelling to the sky.</summary>
+    private void EnsureSkyIslandActiveForSkyScenario()
+    {
+        _cloudRenderer?.SetCloudLayer(108.0f, 38.0f);
+        if (_skyIslandReplica == null)
+        {
+            SpawnSkyIslandNearHero(out _);
+        }
+    }
+
     /// <summary>Main thread: finds a free island near the Hero, builds the replica and asks the worker for the island.</summary>
     private bool SpawnSkyIslandNearHero(out SkyIslandSpawn spawn)
     {

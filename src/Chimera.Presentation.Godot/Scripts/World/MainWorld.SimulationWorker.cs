@@ -625,21 +625,23 @@ public partial class MainWorld
 
                 wt = MarkWorkerSection(WorkerSection.Detonate, wt);
                 // If user mined, placed voxels, or uncovered new subterranean chunks via Fog of War, remesh dirty chunks
-                List<ChunkMeshData>? dirtyMeshes = null;
                 if (_needsRemesh)
                 {
                     _needsRemesh = false;
-                    dirtyMeshes = new List<ChunkMeshData>();
-                    int count = _voxelWorld.RemeshDirty(_mesher, dirtyMeshes, _fogOfWar, _streamer);
+                    var dirtyMeshes = _workerDirtyMeshesScratch;
+                    dirtyMeshes.Clear();
+                    int count = _voxelWorld.RemeshDirty(_mesher, dirtyMeshes, _fogOfWar, _streamer, ChunkMeshDataPool.Shared);
                     CountRemeshedChunks(count);
                     if (count > 0)
                     {
-                        foreach (var m in dirtyMeshes)
+                        for (int mi = 0; mi < dirtyMeshes.Count; mi++)
                         {
+                            var m = dirtyMeshes[mi];
                             _chunkQuadCounts[m.Coord] = m.QuadCount;
                             _chunkTriCounts[m.Coord] = m.TriangleCount;
                             _completedChunkMeshes.Enqueue(m);
                         }
+                        dirtyMeshes.Clear();
                         int totalQ = 0;
                         int totalT = 0;
                         foreach (var q in _chunkQuadCounts.Values) totalQ += q;

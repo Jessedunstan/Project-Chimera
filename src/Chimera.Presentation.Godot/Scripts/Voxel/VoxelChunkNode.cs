@@ -16,14 +16,33 @@ namespace Chimera.Presentation.Godot.Voxel;
 /// </summary>
 public partial class VoxelChunkNode : StaticBody3D
 {
+    private static readonly global::Godot.Collections.Array SharedSolidArrays = CreateMeshArrayBuffer();
+    private static readonly global::Godot.Collections.Array SharedFluidArrays = CreateMeshArrayBuffer();
+
+    private Rid _solidMeshRid;
+    private Rid _fluidMeshRid;
+
     public ChunkCoord Coord { get; private set; }
     public MeshInstance3D MeshInstance { get; private set; } = new MeshInstance3D();
     public MeshInstance3D FluidMeshInstance { get; private set; } = new MeshInstance3D();
     public CollisionShape3D CollisionShape { get; private set; } = new CollisionShape3D();
 
+    private static global::Godot.Collections.Array CreateMeshArrayBuffer()
+    {
+        var arr = new global::Godot.Collections.Array();
+        arr.Resize((int)Mesh.ArrayType.Max);
+        return arr;
+    }
+
     public override void _Ready()
     {
         EnsureChildrenAttached();
+    }
+
+    public override void _ExitTree()
+    {
+        FreeMeshRids();
+        base._ExitTree();
     }
 
     private void EnsureChildrenAttached()
@@ -43,7 +62,52 @@ public partial class VoxelChunkNode : StaticBody3D
     }
 
     /// <summary>
-    /// Uploads CPU greedy mesh data into GPU ArrayMesh and builds the trimesh collision shape.
+    /// Clears solid and fluid surfaces from this node without freeing its pooled <see cref="RenderingServer"/> mesh RIDs.
+    /// </summary>
+    public void ClearMeshes()
+    {
+        if (IsInstanceValid(MeshInstance))
+        {
+            RenderingServer.InstanceSetBase(MeshInstance.GetInstance(), default);
+        }
+        if (_solidMeshRid.IsValid)
+        {
+            RenderingServer.MeshClear(_solidMeshRid);
+        }
+        if (IsInstanceValid(FluidMeshInstance))
+        {
+            RenderingServer.InstanceSetBase(FluidMeshInstance.GetInstance(), default);
+        }
+        if (_fluidMeshRid.IsValid)
+        {
+            RenderingServer.MeshClear(_fluidMeshRid);
+        }
+    }
+
+    private void FreeMeshRids()
+    {
+        if (_solidMeshRid.IsValid)
+        {
+            if (IsInstanceValid(MeshInstance))
+            {
+                RenderingServer.InstanceSetBase(MeshInstance.GetInstance(), default);
+            }
+            RenderingServer.FreeRid(_solidMeshRid);
+            _solidMeshRid = default;
+        }
+        if (_fluidMeshRid.IsValid)
+        {
+            if (IsInstanceValid(FluidMeshInstance))
+            {
+                RenderingServer.InstanceSetBase(FluidMeshInstance.GetInstance(), default);
+            }
+            RenderingServer.FreeRid(_fluidMeshRid);
+            _fluidMeshRid = default;
+        }
+    }
+
+    /// <summary>
+    /// Uploads CPU mesh data into reused <see cref="RenderingServer"/> mesh RIDs (zero ArrayMesh/Array allocations per rebuild).
     /// Supports dual surface rendering: solid opaque terrain and translucent animated fluids.
     /// </summary>
     public void UpdateMesh(ChunkMeshData data, Material material, Material? fluidMaterial = null)
@@ -61,8 +125,7 @@ public partial class VoxelChunkNode : StaticBody3D
 
         if (!hasSolid && !hasFluid)
         {
-            MeshInstance.Mesh = null;
-            FluidMeshInstance.Mesh = null;
+            ClearMeshes();
             CollisionShape.Shape = null;
             Visible = false;
             return;
@@ -73,20 +136,27 @@ public partial class VoxelChunkNode : StaticBody3D
         // 1. Solid Terrain Mesh & Collision
         if (hasSolid)
         {
-            // The Core spans go straight into the Godot packed arrays: no managed copy (was 5 arrays per chunk, often on the large object heap).
-            var arrays = new global::Godot.Collections.Array();
-            arrays.Resize((int)Mesh.ArrayType.Max);
-            arrays[(int)Mesh.ArrayType.Vertex] = Variant.CreateFrom(AsGodot<System.Numerics.Vector3, GVector3>(data.VerticesSpan));
-            arrays[(int)Mesh.ArrayType.Normal] = Variant.CreateFrom(AsGodot<System.Numerics.Vector3, GVector3>(data.NormalsSpan));
-            arrays[(int)Mesh.ArrayType.Color] = Variant.CreateFrom(AsGodot<System.Numerics.Vector4, GColor>(data.ColorsSpan));
-            arrays[(int)Mesh.ArrayType.TexUV] = Variant.CreateFrom(AsGodot<System.Numerics.Vector2, GVector2>(data.UVsSpan));
-            arrays[(int)Mesh.ArrayType.TexUV2] = Variant.CreateFrom(AsGodot<System.Numerics.Vector2, GVector2>(data.UV2sSpan));
-            arrays[(int)Mesh.ArrayType.Index] = Variant.CreateFrom(AsGodot<int, int>(data.IndicesSpan));
+            if (!_solidMeshRid.IsValid)
+            {
+                _solidMeshRid = RenderingServer.MeshCreate();
+            }
+            else
+            {
+                RenderingServer.MeshClear(_solidMeshRid);
+            }
 
-            var arrayMesh = new ArrayMesh();
-            arrayMesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            // The Core spans go straight into the Godot packed arrays: no managed Array/ArrayMesh allocation per rebuild.
+            SharedSolidArrays[(int)Mesh.ArrayType.Vertex] = Variant.CreateFrom(AsGodot<System.Numerics.Vector3, GVector3>(data.VerticesSpan));
+            SharedSolidArrays[(int)Mesh.ArrayType.Normal] = Variant.CreateFrom(AsGodot<System.Numerics.Vector3, GVector3>(data.NormalsSpan));
+            SharedSolidArrays[(int)Mesh.ArrayType.Color] = Variant.CreateFrom(AsGodot<System.Numerics.Vector4, GColor>(data.ColorsSpan));
+            SharedSolidArrays[(int)Mesh.ArrayType.TexUV] = Variant.CreateFrom(AsGodot<System.Numerics.Vector2, GVector2>(data.UVsSpan));
+            SharedSolidArrays[(int)Mesh.ArrayType.TexUV2] = Variant.CreateFrom(AsGodot<System.Numerics.Vector2, GVector2>(data.UV2sSpan));
+            SharedSolidArrays[(int)Mesh.ArrayType.Index] = Variant.CreateFrom(AsGodot<int, int>(data.IndicesSpan));
 
-            MeshInstance.Mesh = arrayMesh;
+            RenderingServer.MeshAddSurfaceFromArrays(_solidMeshRid, RenderingServer.PrimitiveType.Triangles, SharedSolidArrays);
+            ClearArraySlots(SharedSolidArrays);
+
+            RenderingServer.InstanceSetBase(MeshInstance.GetInstance(), _solidMeshRid);
             MeshInstance.MaterialOverride = material;
 
             // Note: Concave trimesh physics shapes are completely skipped.
@@ -97,31 +167,50 @@ public partial class VoxelChunkNode : StaticBody3D
         }
         else
         {
-            MeshInstance.Mesh = null;
+            RenderingServer.InstanceSetBase(MeshInstance.GetInstance(), default);
+            if (_solidMeshRid.IsValid) RenderingServer.MeshClear(_solidMeshRid);
             CollisionShape.Shape = null;
         }
 
         // 2. Translucent Fluid Mesh (Water & Magma)
         if (hasFluid)
         {
-            var fArrays = new global::Godot.Collections.Array();
-            fArrays.Resize((int)Mesh.ArrayType.Max);
-            fArrays[(int)Mesh.ArrayType.Vertex] = Variant.CreateFrom(AsGodot<System.Numerics.Vector3, GVector3>(data.FluidVerticesSpan));
-            fArrays[(int)Mesh.ArrayType.Normal] = Variant.CreateFrom(AsGodot<System.Numerics.Vector3, GVector3>(data.FluidNormalsSpan));
-            fArrays[(int)Mesh.ArrayType.Color] = Variant.CreateFrom(AsGodot<System.Numerics.Vector4, GColor>(data.FluidColorsSpan));
-            fArrays[(int)Mesh.ArrayType.TexUV] = Variant.CreateFrom(AsGodot<System.Numerics.Vector2, GVector2>(data.FluidUVsSpan));
-            fArrays[(int)Mesh.ArrayType.Index] = Variant.CreateFrom(AsGodot<int, int>(data.FluidIndicesSpan));
+            if (!_fluidMeshRid.IsValid)
+            {
+                _fluidMeshRid = RenderingServer.MeshCreate();
+            }
+            else
+            {
+                RenderingServer.MeshClear(_fluidMeshRid);
+            }
 
-            var fArrayMesh = new ArrayMesh();
-            fArrayMesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, fArrays);
+            SharedFluidArrays[(int)Mesh.ArrayType.Vertex] = Variant.CreateFrom(AsGodot<System.Numerics.Vector3, GVector3>(data.FluidVerticesSpan));
+            SharedFluidArrays[(int)Mesh.ArrayType.Normal] = Variant.CreateFrom(AsGodot<System.Numerics.Vector3, GVector3>(data.FluidNormalsSpan));
+            SharedFluidArrays[(int)Mesh.ArrayType.Color] = Variant.CreateFrom(AsGodot<System.Numerics.Vector4, GColor>(data.FluidColorsSpan));
+            SharedFluidArrays[(int)Mesh.ArrayType.TexUV] = Variant.CreateFrom(AsGodot<System.Numerics.Vector2, GVector2>(data.FluidUVsSpan));
+            SharedFluidArrays[(int)Mesh.ArrayType.Index] = Variant.CreateFrom(AsGodot<int, int>(data.FluidIndicesSpan));
 
-            FluidMeshInstance.Mesh = fArrayMesh;
+            RenderingServer.MeshAddSurfaceFromArrays(_fluidMeshRid, RenderingServer.PrimitiveType.Triangles, SharedFluidArrays);
+            ClearArraySlots(SharedFluidArrays);
+
+            RenderingServer.InstanceSetBase(FluidMeshInstance.GetInstance(), _fluidMeshRid);
             FluidMeshInstance.MaterialOverride = fluidMaterial ?? material;
         }
         else
         {
-            FluidMeshInstance.Mesh = null;
+            RenderingServer.InstanceSetBase(FluidMeshInstance.GetInstance(), default);
+            if (_fluidMeshRid.IsValid) RenderingServer.MeshClear(_fluidMeshRid);
         }
+    }
+
+    private static void ClearArraySlots(global::Godot.Collections.Array arrays)
+    {
+        arrays[(int)Mesh.ArrayType.Vertex] = default;
+        arrays[(int)Mesh.ArrayType.Normal] = default;
+        arrays[(int)Mesh.ArrayType.Color] = default;
+        arrays[(int)Mesh.ArrayType.TexUV] = default;
+        arrays[(int)Mesh.ArrayType.TexUV2] = default;
+        arrays[(int)Mesh.ArrayType.Index] = default;
     }
 
     /// <summary>

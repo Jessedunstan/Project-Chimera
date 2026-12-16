@@ -29,7 +29,31 @@ namespace Chimera.Presentation.Godot.World;
 /// </summary>
 public partial class MainWorld
 {
+    private const ulong AmbientChatterMinIntervalTicks = 3600UL;   // >= 60s between autonomous ambient bubbles
+    private const ulong AmbientSameLineCooldownTicks = 18000UL;    // >= 5min before repeating identical ambient chatter
     private readonly AgentLandingDetector _colonistLandingDetector = new(); // simulation worker only
+    private ulong _lastAmbientBubbleTick;
+    private ulong _lastAmbientSameLineTick;
+    private string _lastAmbientBubbleText = string.Empty;
+
+    private void TryEnqueueAmbientSpeechBubble(ulong entityId, string text, string tone, float duration, ulong microTick, bool speakTts)
+    {
+        if (_lastAmbientBubbleTick != 0 && (microTick - _lastAmbientBubbleTick) < AmbientChatterMinIntervalTicks)
+        {
+            return;
+        }
+        if (string.Equals(text, _lastAmbientBubbleText, StringComparison.Ordinal) &&
+            _lastAmbientSameLineTick != 0 &&
+            (microTick - _lastAmbientSameLineTick) < AmbientSameLineCooldownTicks)
+        {
+            return;
+        }
+
+        _lastAmbientBubbleTick = microTick;
+        _lastAmbientSameLineTick = microTick;
+        _lastAmbientBubbleText = text;
+        _pendingSpeechBubbles.Enqueue(new SpeechBubbleEvent(entityId, text, tone, duration, speakTts));
+    }
 
     private void StepColonistMicroTick(ulong microTick, ulong simTick, List<DfCaveInEvent> activeCaveIns, Span<DfCaveInEvent> caveInScratch)
     {
@@ -301,35 +325,35 @@ public partial class MainWorld
         }
 
         // 1d. Autonomous Colonist Ambient Social Expressions & Peer Dialogue (RimWorld / DF Standard)
+        // Rate-limited with strict same-line cooldown and bubble-only output (no repetitive idle greeting TTS spam).
         if (microTick % 360 == 0 && _creatureAgents.Length > 4 && _creatureAgents[4].IsAlive)
         {
             var col = _creatureAgents[4];
             if (_colonistMental != null && _colonistMental.IsInMentalBreak)
             {
-                string breakRemark = "💥 \"I can't take this anymore! Leave me alone!\"";
-                _pendingSpeechBubbles.Enqueue(new SpeechBubbleEvent(col.EntityId, breakRemark, "Insult", 3.5f));
+                TryEnqueueAmbientSpeechBubble(col.EntityId, "💥 \"I can't take this anymore! Leave me alone!\"", "Insult", 3.5f, microTick, speakTts: true);
             }
             else if (_colonistJobDriver.CurrentJob == PawnJobKind.SeekFood)
             {
-                _pendingSpeechBubbles.Enqueue(new SpeechBubbleEvent(col.EntityId, "🍲 \"Plump helmet stew tastes good after a hard shift.\"", "Friendly", 3.5f));
+                TryEnqueueAmbientSpeechBubble(col.EntityId, "🍲 \"Plump helmet stew tastes good after a hard shift.\"", "Friendly", 3.5f, microTick, speakTts: false);
             }
             else if (_colonistJobDriver.CurrentJob == PawnJobKind.SeekRecreation)
             {
-                _pendingSpeechBubbles.Enqueue(new SpeechBubbleEvent(col.EntityId, "✨ \"Praise be to the deep mountain and our ancestors.\"", "DogmaAligned", 3.5f));
+                TryEnqueueAmbientSpeechBubble(col.EntityId, "✨ \"Praise be to the deep mountain and our ancestors.\"", "DogmaAligned", 3.5f, microTick, speakTts: false);
             }
             else if (_colonistJobDriver.CurrentJob == PawnJobKind.Idle && (microTick / 360) % 3 == 0)
             {
                 if (_colonistNeeds.SpatialComfort.State == SpatialPsychologyState.DeepStoneJoy)
                 {
-                    _pendingSpeechBubbles.Enqueue(new SpeechBubbleEvent(col.EntityId, "⛏️ \"Ah, the vast vaulted stone! The mountain's roots bring peace to my soul.\"", "JoyOfDeepStone", 3.5f));
+                    TryEnqueueAmbientSpeechBubble(col.EntityId, "⛏️ \"Ah, the vast vaulted stone! The mountain's roots bring peace to my soul.\"", "JoyOfDeepStone", 3.5f, microTick, speakTts: false);
                 }
                 else if (_colonistNeeds.SpatialComfort.IsConfined)
                 {
-                    _pendingSpeechBubbles.Enqueue(new SpeechBubbleEvent(col.EntityId, "⚠️ \"These walls are pressing in... not enough room to swing a pick!\"", "Confined", 3.5f));
+                    TryEnqueueAmbientSpeechBubble(col.EntityId, "⚠️ \"These walls are pressing in... not enough room to swing a pick!\"", "Confined", 3.5f, microTick, speakTts: false);
                 }
                 else
                 {
-                    _pendingSpeechBubbles.Enqueue(new SpeechBubbleEvent(col.EntityId, "💬 \"The deep caverns are calm today. Time to check the tools.\"", "ReservedGreeting", 3.5f));
+                    TryEnqueueAmbientSpeechBubble(col.EntityId, "💬 \"The deep caverns are calm today. Time to check the tools.\"", "ReservedGreeting", 3.5f, microTick, speakTts: false);
                 }
             }
         }
@@ -343,7 +367,7 @@ public partial class MainWorld
                 1 => "📜 \"A dwarf who respects the rock never fears a cave-in.\"",
                 _ => "📜 \"Measure twice, chisel once; the mountain remembers.\""
             };
-            _pendingSpeechBubbles.Enqueue(new SpeechBubbleEvent(_creatureAgents[4].EntityId, lesson, "Teaching", 4.0f));
+            TryEnqueueAmbientSpeechBubble(_creatureAgents[4].EntityId, lesson, "Teaching", 4.0f, microTick, speakTts: false);
         }
 
         // 1b. If an Architect designation is queued while colonist is merely strolling (Idle or SeekRecreation), preempt immediately

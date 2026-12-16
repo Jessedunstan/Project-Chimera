@@ -3,6 +3,8 @@ using System;
 using System.Buffers;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 using Chimera.Core.Macro.Biomes;
 using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.Materials;
@@ -17,20 +19,53 @@ namespace Chimera.Core.Voxels.DualContouring;
 /// hillside terrace ripples while preserving mountain peak character), while cleanly decoupling
 /// crisp 90-degree architectural buildings (<see cref="VoxelFlags.Architectural"/>, timber, metals)
 /// via a separate zero-allocation greedy architectural pass.
-/// Zero steady-state heap allocations.
+/// Thread-safe via per-thread preallocated workspaces; zero steady-state heap allocations.
 /// </summary>
 public sealed class DualContourMesher : IVoxelMesher
 {
     private const int CellStride = VoxelChunk.SizeX + 1;    // 17 cells [0..16] per axis
     private const int CornerStride = VoxelChunk.SizeX + 2;  // 18 corners [0..17] per axis
+    private const int SlabStride = VoxelChunk.SizeX + 4;    // 20 voxels [-1..18] per axis
+    private const int SlabVolume = SlabStride * SlabStride * SlabStride; // 8,000 voxels
+
+    private sealed class MesherWorkspace
+    {
+        public readonly Voxel[] VoxelSlab = new Voxel[SlabVolume];
+        public readonly float[] RawDensities = new float[SlabVolume];
+        public readonly float[] TempX = new float[CornerStride * SlabStride * SlabStride];
+        public readonly float[] TempXY = new float[CornerStride * CornerStride * SlabStride];
+        public readonly float[] CornerDensities = new float[CornerStride * CornerStride * CornerStride];
+        public readonly float[] ColumnSurfaceY = new float[CornerStride * CornerStride];
+        public readonly int[] CellVertexMap = new int[CellStride * CellStride * CellStride];
+        public DualContourVertex[] VertexBuffer = new DualContourVertex[8192];
+        public int[] IndexBuffer = new int[16384];
+        public readonly GreedyVoxelMesher FluidMesher = new();
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void EnsureVertexCapacity(int minCap)
+        {
+            if (VertexBuffer.Length < minCap)
+            {
+                Array.Resize(ref VertexBuffer, Math.Max(minCap, VertexBuffer.Length * 2));
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void EnsureIndexCapacity(int minCap)
+        {
+            if (IndexBuffer.Length < minCap)
+            {
+                Array.Resize(ref IndexBuffer, Math.Max(minCap, IndexBuffer.Length * 2));
+            }
+        }
+    }
+
+    [ThreadStatic]
+    private static MesherWorkspace? t_workspace;
+
+    private static MesherWorkspace GetWorkspace() => t_workspace ??= new MesherWorkspace();
 
     private readonly GeologicalStratigraphyGenerator? _stratigraphy;
-    private DualContourVertex[] _vertexBuffer = new DualContourVertex[8192];
-    private int[] _indexBuffer = new int[16384];
-    private readonly int[] _cellVertexMap = new int[CellStride * CellStride * CellStride];
-    private readonly float[] _cornerDensities = new float[CornerStride * CornerStride * CornerStride];
-    private readonly float[] _columnSurfaceY = new float[CornerStride * CornerStride];
-    private readonly GreedyVoxelMesher _fluidMesher = new();
 
     /// <summary>
     /// Enables Phase 13.4 bottom-up 2x2x2 interior QEF octree simplification on smooth untouched terrain waveforms
@@ -66,6 +101,9 @@ public sealed class DualContourMesher : IVoxelMesher
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int CellIdx(int x, int y, int z) => x + CellStride * (y + CellStride * z);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int SlabIdx(int x, int y, int z) => (x + 1) + SlabStride * ((y + 1) + SlabStride * (z + 1));
 
     /// <summary>
     /// Identifies whether a material is architectural (worked stone, masonry, timber, metals)
@@ -275,6 +313,29 @@ public sealed class DualContourMesher : IVoxelMesher
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Voxel FindNearestNaturalSolidSlab(ReadOnlySpan<Voxel> slab, int x, int y, int z)
+    {
+        for (int iy = 0; iy < NearestDy.Length; iy++)
+        {
+            int sy = y + NearestDy[iy];
+            for (int iz = 0; iz < NearestDxz.Length; iz++)
+            {
+                int sz = z + NearestDxz[iz];
+                for (int ix = 0; ix < NearestDxz.Length; ix++)
+                {
+                    Voxel candidate = slab[SlabIdx(x + NearestDxz[ix], sy, sz)];
+                    if (candidate.IsSolid && !IsArchitecturalVoxel(in candidate))
+                    {
+                        return candidate;
+                    }
+                }
+            }
+        }
+
+        return Voxel.Air;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool IsNaturalRockVoxel(in Voxel v)
     {
         if (!v.IsSolid || IsArchitecturalVoxel(in v)) return false;
@@ -283,11 +344,11 @@ public sealed class DualContourMesher : IVoxelMesher
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool IsNaturalExposedRockCorner(IVoxelVolume volume, int cx, int cy, int cz, in Voxel centerVoxel)
+    private static bool IsNaturalExposedRockCornerSlab(ReadOnlySpan<Voxel> slab, int cx, int cy, int cz, in Voxel centerVoxel)
     {
         if (IsNaturalRockVoxel(in centerVoxel)) return true;
         if (!centerVoxel.IsAir) return false;
-        Voxel below = volume.GetVoxel(cx, cy - 1, cz);
+        Voxel below = slab[SlabIdx(cx, cy - 1, cz)];
         return IsNaturalRockVoxel(in below);
     }
 
@@ -327,7 +388,7 @@ public sealed class DualContourMesher : IVoxelMesher
     /// using exact cell-local [0..1] coordinates for bit-for-bit identical seam normals across chunk borders.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private Vector3 EvaluateTrilinearNormalLocal(int cellX, int cellY, int cellZ, Vector3 localPos)
+    private static Vector3 EvaluateTrilinearNormalLocal(ReadOnlySpan<float> cornerDensities, int cellX, int cellY, int cellZ, Vector3 localPos)
     {
         float fx = Math.Clamp(localPos.X, 0f, 1f);
         float fy = Math.Clamp(localPos.Y, 0f, 1f);
@@ -337,14 +398,14 @@ public sealed class DualContourMesher : IVoxelMesher
         float omy = 1f - fy;
         float omz = 1f - fz;
 
-        float d000 = _cornerDensities[CornerIdx(cellX, cellY, cellZ)];
-        float d100 = _cornerDensities[CornerIdx(cellX + 1, cellY, cellZ)];
-        float d010 = _cornerDensities[CornerIdx(cellX, cellY + 1, cellZ)];
-        float d110 = _cornerDensities[CornerIdx(cellX + 1, cellY + 1, cellZ)];
-        float d001 = _cornerDensities[CornerIdx(cellX, cellY, cellZ + 1)];
-        float d101 = _cornerDensities[CornerIdx(cellX + 1, cellY, cellZ + 1)];
-        float d011 = _cornerDensities[CornerIdx(cellX, cellY + 1, cellZ + 1)];
-        float d111 = _cornerDensities[CornerIdx(cellX + 1, cellY + 1, cellZ + 1)];
+        float d000 = cornerDensities[CornerIdx(cellX, cellY, cellZ)];
+        float d100 = cornerDensities[CornerIdx(cellX + 1, cellY, cellZ)];
+        float d010 = cornerDensities[CornerIdx(cellX, cellY + 1, cellZ)];
+        float d110 = cornerDensities[CornerIdx(cellX + 1, cellY + 1, cellZ)];
+        float d001 = cornerDensities[CornerIdx(cellX, cellY, cellZ + 1)];
+        float d101 = cornerDensities[CornerIdx(cellX + 1, cellY, cellZ + 1)];
+        float d011 = cornerDensities[CornerIdx(cellX, cellY + 1, cellZ + 1)];
+        float d111 = cornerDensities[CornerIdx(cellX + 1, cellY + 1, cellZ + 1)];
 
         float dx =
             (d100 - d000) * omy * omz +
@@ -380,6 +441,26 @@ public sealed class DualContourMesher : IVoxelMesher
     /// </summary>
     public void GenerateMesh(VoxelChunk chunk, ChunkMeshData outputMesh, IVoxelVolume? volume = null)
     {
+        GenerateMesh(
+            chunk,
+            outputMesh,
+            volume,
+            EnableAdaptiveOctreeCollapse,
+            AdaptiveCollapseResidualThreshold,
+            EnableDistantLevel2OctreeCollapse);
+    }
+
+    /// <summary>
+    /// Thread-safe entry point accepting explicit collapse parameters on the stack (used by <see cref="FoveatedDetailMesher"/>).
+    /// </summary>
+    public void GenerateMesh(
+        VoxelChunk chunk,
+        ChunkMeshData outputMesh,
+        IVoxelVolume? volume,
+        bool enableAdaptiveCollapse,
+        float adaptiveCollapseThreshold,
+        bool enableDistantLevel2Collapse)
+    {
         ArgumentNullException.ThrowIfNull(chunk);
         ArgumentNullException.ThrowIfNull(outputMesh);
 
@@ -398,19 +479,22 @@ public sealed class DualContourMesher : IVoxelMesher
             return;
         }
 
+        MesherWorkspace ws = GetWorkspace();
         IVoxelVolume queryVolume = volume ?? chunk;
-        int sizeX = VoxelChunk.SizeX;
-        int sizeY = VoxelChunk.SizeY;
-        int sizeZ = VoxelChunk.SizeZ;
+        const int sizeX = VoxelChunk.SizeX;
+        const int sizeY = VoxelChunk.SizeY;
+        const int sizeZ = VoxelChunk.SizeZ;
 
         // Reset preallocated 17x17x17 spatial index table mapping (x, y, z) cell to dual vertex index (-1 if none)
-        Array.Fill(_cellVertexMap, -1);
+        Array.Fill(ws.CellVertexMap, -1);
 
         int chunkWorldX = chunk.Coord.X * sizeX;
         int chunkWorldY = chunk.Coord.Y * sizeY;
         int chunkWorldZ = chunk.Coord.Z * sizeZ;
         bool useContinuousSdf = _stratigraphy != null;
 
+        float minSurfY = float.MaxValue;
+        float maxSurfY = float.MinValue;
         if (useContinuousSdf)
         {
             for (int cz = 0; cz <= sizeZ + 1; cz++)
@@ -418,61 +502,62 @@ public sealed class DualContourMesher : IVoxelMesher
                 float wz = chunkWorldZ + cz;
                 for (int cx = 0; cx <= sizeX + 1; cx++)
                 {
-                    _columnSurfaceY[cx + (CornerStride * cz)] = _stratigraphy!.GetContinuousSurfaceElevation(chunkWorldX + cx, wz);
+                    float sy = _stratigraphy!.GetContinuousSurfaceElevation(chunkWorldX + cx, wz);
+                    ws.ColumnSurfaceY[cx + (CornerStride * cz)] = sy;
+                    if (sy < minSurfY) minSurfY = sy;
+                    if (sy > maxSurfY) maxSurfY = sy;
                 }
             }
         }
 
-        bool hasArchitectural = false;
+        // Copy volume into a flat 20^3 slab covering [-1..18]^3 and convert to raw densities in one pass.
+        Span<Voxel> slab = ws.VoxelSlab.AsSpan();
+        Span<float> rawDensities = ws.RawDensities.AsSpan();
+        bool hasArchitectural = PopulateSlabAndRawDensities(queryVolume, slab, rawDensities);
 
-        // Pre-compute corner grid densities (18 x 18 x 18 = 5,832 samples covering [0..17]^3).
-        // Cell [16] evaluates corners [16..17], producing bit-for-bit identical vertices to Cell [0] of the +1 neighbor chunk.
-        for (int cz = 0; cz <= sizeZ + 1; cz++)
+        // Vectorized separable 27-tap [1, 2, 1]^3 / 64 density evaluation across all 18^3 corners (Vector256/Vector128 + scalar fallback).
+        Span<float> cornerDensities = ws.CornerDensities.AsSpan();
+        Evaluate27TapDensitySimd(rawDensities, ws.TempX.AsSpan(), ws.TempXY.AsSpan(), cornerDensities);
+
+        // Apply continuous stratigraphy SDF on intact natural surface corners within +/-4.5m of surface elevation.
+        if (useContinuousSdf && (chunkWorldY + sizeY + 1) >= (minSurfY - 4.5f) && chunkWorldY <= (maxSurfY + 4.5f))
         {
-            for (int cy = 0; cy <= sizeY + 1; cy++)
+            ReadOnlySpan<float> colSurf = ws.ColumnSurfaceY;
+            for (int cz = 0; cz <= sizeZ + 1; cz++)
             {
-                int worldY = chunkWorldY + cy;
-                for (int cx = 0; cx <= sizeX + 1; cx++)
+                for (int cy = 0; cy <= sizeY + 1; cy++)
                 {
-                    Voxel centerVoxel = queryVolume.GetVoxel(cx, cy, cz);
-                    if (!hasArchitectural && cx < sizeX && cy < sizeY && cz < sizeZ && IsArchitecturalVoxel(in centerVoxel))
-                    {
-                        hasArchitectural = true;
-                    }
+                    int worldY = chunkWorldY + cy;
+                    if (worldY < (minSurfY - 4.5f) || worldY > (maxSurfY + 4.5f)) continue;
 
-                    if (useContinuousSdf)
+                    for (int cx = 0; cx <= sizeX + 1; cx++)
                     {
-                        float surfY = _columnSurfaceY[cx + (CornerStride * cz)];
-                        if (MathF.Abs(worldY - surfY) <= 4.5f && IsIntactNaturalSurfaceCorner(queryVolume, cx, cy, cz, chunkWorldX, chunkWorldZ, worldY, surfY))
+                        float surfY = colSurf[cx + (CornerStride * cz)];
+                        if (MathF.Abs(worldY - surfY) <= 4.5f &&
+                            IsIntactNaturalSurfaceCornerSlab(slab, colSurf, cx, cy, cz, chunkWorldX, chunkWorldZ, worldY, surfY))
                         {
-                            // Exact continuous floating-point terrain SDF: eliminates 1m hillside terrace ripples
-                            // while keeping the zero-crossing anchored to solid terrain voxels.
                             float density = (surfY + 0.001f) - worldY;
-
-                            // Exposed natural bedrock (non-soil, non-architectural): inject world-space 3D crag/strata
-                            // micro-displacement (+/-0.22m) so rock outcrops and cliffs sculpt genuine angular rock geometry
-                            // while staying bit-exact across 17x17x17 chunk seams and aligned with AABB physics.
-                            if (MathF.Abs(density) < 1.15f && IsNaturalExposedRockCorner(queryVolume, cx, cy, cz, in centerVoxel))
+                            if (MathF.Abs(density) < 1.15f)
                             {
-                                float crag = ContinuousBiomeBlender.SampleRockCragFracture3D(
-                                    _stratigraphy!.WorldSeed, chunkWorldX + cx, worldY, chunkWorldZ + cz);
-                                density += crag * 0.22f;
+                                Voxel centerVoxel = slab[SlabIdx(cx, cy, cz)];
+                                if (IsNaturalExposedRockCornerSlab(slab, cx, cy, cz, in centerVoxel))
+                                {
+                                    float crag = ContinuousBiomeBlender.SampleRockCragFracture3D(
+                                        _stratigraphy!.WorldSeed, chunkWorldX + cx, worldY, chunkWorldZ + cz);
+                                    density += crag * 0.22f;
+                                }
                             }
-
-                            _cornerDensities[CornerIdx(cx, cy, cz)] = Math.Clamp(density, -1.0f, 1.0f);
-                            continue;
+                            cornerDensities[CornerIdx(cx, cy, cz)] = Math.Clamp(density, -1.0f, 1.0f);
                         }
                     }
-
-                    _cornerDensities[CornerIdx(cx, cy, cz)] = EvaluateDensity(queryVolume, cx, cy, cz, sizeX, sizeY, sizeZ);
                 }
             }
         }
 
         int vertexCount = 0;
         int indexCount = 0;
-        LastCollapsedOctants = 0;
-        LastEliminatedTriangles = 0;
+        int collapsedOctants = 0;
+        int eliminatedTriangles = 0;
 
         Span<Vector3> edgeIntersections = stackalloc Vector3[12];
         Span<Vector3> edgeNormals = stackalloc Vector3[12];
@@ -486,16 +571,16 @@ public sealed class DualContourMesher : IVoxelMesher
                 for (int x = 0; x <= sizeX; x++)
                 {
                     // Quick 8-corner sign homogeneity rejection (skips ~92% of empty/solid interior cells in O(1))
-                    float c000 = _cornerDensities[CornerIdx(x, y, z)];
+                    float c000 = cornerDensities[CornerIdx(x, y, z)];
                     bool firstPositive = c000 > 0f;
                     bool hasSignChange =
-                        (_cornerDensities[CornerIdx(x + 1, y, z)] > 0f) != firstPositive ||
-                        (_cornerDensities[CornerIdx(x, y + 1, z)] > 0f) != firstPositive ||
-                        (_cornerDensities[CornerIdx(x + 1, y + 1, z)] > 0f) != firstPositive ||
-                        (_cornerDensities[CornerIdx(x, y, z + 1)] > 0f) != firstPositive ||
-                        (_cornerDensities[CornerIdx(x + 1, y, z + 1)] > 0f) != firstPositive ||
-                        (_cornerDensities[CornerIdx(x, y + 1, z + 1)] > 0f) != firstPositive ||
-                        (_cornerDensities[CornerIdx(x + 1, y + 1, z + 1)] > 0f) != firstPositive;
+                        (cornerDensities[CornerIdx(x + 1, y, z)] > 0f) != firstPositive ||
+                        (cornerDensities[CornerIdx(x, y + 1, z)] > 0f) != firstPositive ||
+                        (cornerDensities[CornerIdx(x + 1, y + 1, z)] > 0f) != firstPositive ||
+                        (cornerDensities[CornerIdx(x, y, z + 1)] > 0f) != firstPositive ||
+                        (cornerDensities[CornerIdx(x + 1, y, z + 1)] > 0f) != firstPositive ||
+                        (cornerDensities[CornerIdx(x, y + 1, z + 1)] > 0f) != firstPositive ||
+                        (cornerDensities[CornerIdx(x + 1, y + 1, z + 1)] > 0f) != firstPositive;
 
                     if (!hasSignChange)
                     {
@@ -507,28 +592,25 @@ public sealed class DualContourMesher : IVoxelMesher
 
                     // Check 12 edges of this cell
                     // 4 X-edges:
-                    CheckCellEdge(queryVolume, x, y, z, x, y, z, 1, 0, 0, ref crossingCount, edgeIntersections, edgeNormals);
-                    CheckCellEdge(queryVolume, x, y, z, x, y + 1, z, 1, 0, 0, ref crossingCount, edgeIntersections, edgeNormals);
-                    CheckCellEdge(queryVolume, x, y, z, x, y, z + 1, 1, 0, 0, ref crossingCount, edgeIntersections, edgeNormals);
-                    CheckCellEdge(queryVolume, x, y, z, x, y + 1, z + 1, 1, 0, 0, ref crossingCount, edgeIntersections, edgeNormals);
+                    CheckCellEdgeSlab(slab, cornerDensities, x, y, z, x, y, z, 1, 0, 0, ref crossingCount, edgeIntersections, edgeNormals);
+                    CheckCellEdgeSlab(slab, cornerDensities, x, y, z, x, y + 1, z, 1, 0, 0, ref crossingCount, edgeIntersections, edgeNormals);
+                    CheckCellEdgeSlab(slab, cornerDensities, x, y, z, x, y, z + 1, 1, 0, 0, ref crossingCount, edgeIntersections, edgeNormals);
+                    CheckCellEdgeSlab(slab, cornerDensities, x, y, z, x, y + 1, z + 1, 1, 0, 0, ref crossingCount, edgeIntersections, edgeNormals);
 
                     // 4 Y-edges:
-                    CheckCellEdge(queryVolume, x, y, z, x, y, z, 0, 1, 0, ref crossingCount, edgeIntersections, edgeNormals);
-                    CheckCellEdge(queryVolume, x, y, z, x + 1, y, z, 0, 1, 0, ref crossingCount, edgeIntersections, edgeNormals);
-                    CheckCellEdge(queryVolume, x, y, z, x, y, z + 1, 0, 1, 0, ref crossingCount, edgeIntersections, edgeNormals);
-                    CheckCellEdge(queryVolume, x, y, z, x + 1, y, z + 1, 0, 1, 0, ref crossingCount, edgeIntersections, edgeNormals);
+                    CheckCellEdgeSlab(slab, cornerDensities, x, y, z, x, y, z, 0, 1, 0, ref crossingCount, edgeIntersections, edgeNormals);
+                    CheckCellEdgeSlab(slab, cornerDensities, x, y, z, x + 1, y, z, 0, 1, 0, ref crossingCount, edgeIntersections, edgeNormals);
+                    CheckCellEdgeSlab(slab, cornerDensities, x, y, z, x, y, z + 1, 0, 1, 0, ref crossingCount, edgeIntersections, edgeNormals);
+                    CheckCellEdgeSlab(slab, cornerDensities, x, y, z, x + 1, y, z + 1, 0, 1, 0, ref crossingCount, edgeIntersections, edgeNormals);
 
                     // 4 Z-edges:
-                    CheckCellEdge(queryVolume, x, y, z, x, y, z, 0, 0, 1, ref crossingCount, edgeIntersections, edgeNormals);
-                    CheckCellEdge(queryVolume, x, y, z, x + 1, y, z, 0, 0, 1, ref crossingCount, edgeIntersections, edgeNormals);
-                    CheckCellEdge(queryVolume, x, y, z, x, y + 1, z, 0, 0, 1, ref crossingCount, edgeIntersections, edgeNormals);
-                    CheckCellEdge(queryVolume, x, y, z, x + 1, y + 1, z, 0, 0, 1, ref crossingCount, edgeIntersections, edgeNormals);
+                    CheckCellEdgeSlab(slab, cornerDensities, x, y, z, x, y, z, 0, 0, 1, ref crossingCount, edgeIntersections, edgeNormals);
+                    CheckCellEdgeSlab(slab, cornerDensities, x, y, z, x + 1, y, z, 0, 0, 1, ref crossingCount, edgeIntersections, edgeNormals);
+                    CheckCellEdgeSlab(slab, cornerDensities, x, y, z, x, y + 1, z, 0, 0, 1, ref crossingCount, edgeIntersections, edgeNormals);
+                    CheckCellEdgeSlab(slab, cornerDensities, x, y, z, x + 1, y + 1, z, 0, 0, 1, ref crossingCount, edgeIntersections, edgeNormals);
 
                     if (crossingCount > 0)
                     {
-                        // Select the topmost surface-exposed solid natural voxel inside the cell [x..x+1, y..y+1, z..z+1]
-                        // (preferring cy=1 over cy=0, and solid voxels adjacent to air) so thin 2m soil slopes
-                        // never accidentally sample subsurface bedrock 1m below the surface!
                         Voxel sampleVoxel = default;
                         bool foundExposed = false;
                         for (int cy = 1; cy >= 0 && !foundExposed; cy--)
@@ -537,14 +619,14 @@ public sealed class DualContourMesher : IVoxelMesher
                             {
                                 for (int cx = 0; cx <= 1; cx++)
                                 {
-                                    Voxel candidate = queryVolume.GetVoxel(x + cx, y + cy, z + cz);
+                                    Voxel candidate = slab[SlabIdx(x + cx, y + cy, z + cz)];
                                     if (candidate.IsSolid && !IsArchitecturalVoxel(in candidate))
                                     {
                                         if (sampleVoxel.IsAir)
                                         {
                                             sampleVoxel = candidate;
                                         }
-                                        Voxel above = queryVolume.GetVoxel(x + cx, y + cy + 1, z + cz);
+                                        Voxel above = slab[SlabIdx(x + cx, y + cy + 1, z + cz)];
                                         if (above.IsAir || above.IsFluid || IsArchitecturalVoxel(in above))
                                         {
                                             sampleVoxel = candidate;
@@ -558,8 +640,7 @@ public sealed class DualContourMesher : IVoxelMesher
 
                         if (sampleVoxel.IsAir || sampleVoxel.IsFluid || IsArchitecturalVoxel(in sampleVoxel))
                         {
-                            // Belt-and-suspenders fallback: probe directly below cell if 27-tap blur lifted surface above solid row
-                            Voxel belowCell = queryVolume.GetVoxel(x, y - 1, z);
+                            Voxel belowCell = slab[SlabIdx(x, y - 1, z)];
                             if (belowCell.IsSolid && !IsArchitecturalVoxel(in belowCell))
                             {
                                 sampleVoxel = belowCell;
@@ -568,14 +649,10 @@ public sealed class DualContourMesher : IVoxelMesher
 
                         if (sampleVoxel.IsAir || sampleVoxel.IsFluid || IsArchitecturalVoxel(in sampleVoxel))
                         {
-                            // The continuous surface can cross a cell that holds no solid voxel. Without a material,
-                            // the vertex kept default(Voxel) at 0 K, and the cryogenic tint drew blue dots on cliffs.
-                            sampleVoxel = FindNearestNaturalSolid(queryVolume, x, y, z);
+                            sampleVoxel = FindNearestNaturalSolidSlab(slab, x, y, z);
                         }
 
-                        bool isArch = false; // Smooth pass exclusively meshes organic terrain and natural rock cliffs
-                        // edgeIntersections are already in exact cell-local [0..1] coordinates so boundary cell x=16
-                        // executes bit-for-bit identical floating-point math to neighbor chunk cell x=0 (0.0m seam error!)
+                        bool isArch = false;
                         Vector3 localOptimalPos = QefSolver.Solve(
                             edgeIntersections, edgeNormals, crossingCount, Vector3.Zero, cellSize: 1.0f, isArchitectural: isArch);
                         Vector3 optimalPos = cellMin + localOptimalPos;
@@ -589,15 +666,11 @@ public sealed class DualContourMesher : IVoxelMesher
                                            mat == MaterialId.SoilHumus;
                         bool isNaturalRock = IsRockCategory(matCat);
 
-                        Vector3 smoothNormal = EvaluateTrilinearNormalLocal(x, y, z, localOptimalPos);
-                        // Faceted lighting cleavage on exposed natural rock crags; silky smooth normals on soil/meadows
+                        Vector3 smoothNormal = EvaluateTrilinearNormalLocal(cornerDensities, x, y, z, localOptimalPos);
                         Vector3 normal = isNaturalRock
                             ? Vector3.Normalize(Vector3.Lerp(smoothNormal, QuantizeToCleavageFacet(smoothNormal, mat), 0.42f))
                             : smoothNormal;
 
-                        // Core-authoritative continuous material weights [0..1] in dedicated Dual Contouring UV band [-2001..-2000]
-                        // (disjoint from Greedy [0..16], Greedy Grass [-1000..-984], and Architectural [5000..5016],
-                        // while satisfying legacy grass UV < -10 contract and interpolating smoothly with zero seam lines!).
                         float aboveShore = useContinuousSdf
                             ? SmoothStep(_stratigraphy!.SeaLevelY + 0.5f, _stratigraphy.SeaLevelY + 2.5f, chunkWorldY + optimalPos.Y)
                             : 1.0f;
@@ -615,10 +688,10 @@ public sealed class DualContourMesher : IVoxelMesher
                             sampleVoxel.TemperatureK,
                             sampleVoxel.Bioluminescence);
 
-                        EnsureVertexCapacity(vertexCount + 1);
-                        _vertexBuffer[vertexCount] = vertex;
+                        ws.EnsureVertexCapacity(vertexCount + 1);
+                        ws.VertexBuffer[vertexCount] = vertex;
 
-                        _cellVertexMap[CellIdx(x, y, z)] = vertexCount;
+                        ws.CellVertexMap[CellIdx(x, y, z)] = vertexCount;
                         vertexCount++;
                     }
                 }
@@ -626,101 +699,94 @@ public sealed class DualContourMesher : IVoxelMesher
         }
 
         // Pass 1.5 (Phase 13.4): Bottom-up interior 2x2x2 QEF octree collapse on smooth terrain waveforms.
-        // Strictly excludes chunk boundary cells [0, 1, 15, 16] so 17x17x17 seam stitching remains 100% bit-exact.
-        if (EnableAdaptiveOctreeCollapse && vertexCount > 0)
+        if (enableAdaptiveCollapse && vertexCount > 0)
         {
-            ApplyInteriorAdaptiveOctreeQefCollapse();
+            collapsedOctants = ApplyInteriorAdaptiveOctreeQefCollapse(ws, adaptiveCollapseThreshold, enableDistantLevel2Collapse);
         }
 
         // Pass 2: Connect quads for crossing edges along X, Y, and Z axes.
-        // Exact spatial partition of Z^3: every edge in the infinite world is emitted by EXACTLY ONE chunk
-        // (including positive boundaries x=16, y=16, z=16 and 3D chunk corners), eliminating ALL chunk cracks.
-
-        // 1. X-axis edge crossing: from (x, y, z) to (x+1, y, z), owned for x in [0..15], y in [1..16], z in [1..16]
         for (int z = 1; z <= sizeZ; z++)
         {
             for (int y = 1; y <= sizeY; y++)
             {
                 for (int x = 0; x < sizeX; x++)
                 {
-                    float d0 = _cornerDensities[CornerIdx(x, y, z)];
-                    float d1 = _cornerDensities[CornerIdx(x + 1, y, z)];
+                    float d0 = cornerDensities[CornerIdx(x, y, z)];
+                    float d1 = cornerDensities[CornerIdx(x + 1, y, z)];
 
                     if ((d0 > 0f) != (d1 > 0f))
                     {
-                        int c0 = _cellVertexMap[CellIdx(x, y, z)];
-                        int c1 = _cellVertexMap[CellIdx(x, y - 1, z)];
-                        int c2 = _cellVertexMap[CellIdx(x, y - 1, z - 1)];
-                        int c3 = _cellVertexMap[CellIdx(x, y, z - 1)];
+                        int c0 = ws.CellVertexMap[CellIdx(x, y, z)];
+                        int c1 = ws.CellVertexMap[CellIdx(x, y - 1, z)];
+                        int c2 = ws.CellVertexMap[CellIdx(x, y - 1, z - 1)];
+                        int c3 = ws.CellVertexMap[CellIdx(x, y, z - 1)];
 
                         if (c0 >= 0 && c1 >= 0 && c2 >= 0 && c3 >= 0)
                         {
-                            bool solidToAir = d0 > 0f;
-                            EmitQuad(c0, c1, c2, c3, solidToAir, ref indexCount);
+                            EmitQuad(ws, c0, c1, c2, c3, d0 > 0f, enableAdaptiveCollapse, enableDistantLevel2Collapse, ref indexCount, ref eliminatedTriangles);
                         }
                     }
                 }
             }
         }
 
-        // 2. Y-axis edge crossing: from (x, y, z) to (x, y+1, z), owned for x in [1..16], y in [0..15], z in [1..16]
         for (int z = 1; z <= sizeZ; z++)
         {
             for (int y = 0; y < sizeY; y++)
             {
                 for (int x = 1; x <= sizeX; x++)
                 {
-                    float dy0 = _cornerDensities[CornerIdx(x, y, z)];
-                    float dy1 = _cornerDensities[CornerIdx(x, y + 1, z)];
+                    float dy0 = cornerDensities[CornerIdx(x, y, z)];
+                    float dy1 = cornerDensities[CornerIdx(x, y + 1, z)];
 
                     if ((dy0 > 0f) != (dy1 > 0f))
                     {
-                        int c0 = _cellVertexMap[CellIdx(x, y, z)];
-                        int c1 = _cellVertexMap[CellIdx(x - 1, y, z)];
-                        int c2 = _cellVertexMap[CellIdx(x - 1, y, z - 1)];
-                        int c3 = _cellVertexMap[CellIdx(x, y, z - 1)];
+                        int c0 = ws.CellVertexMap[CellIdx(x, y, z)];
+                        int c1 = ws.CellVertexMap[CellIdx(x - 1, y, z)];
+                        int c2 = ws.CellVertexMap[CellIdx(x - 1, y, z - 1)];
+                        int c3 = ws.CellVertexMap[CellIdx(x, y, z - 1)];
 
                         if (c0 >= 0 && c1 >= 0 && c2 >= 0 && c3 >= 0)
                         {
-                            bool solidToAir = dy0 > 0f;
-                            EmitQuad(c0, c3, c2, c1, solidToAir, ref indexCount);
+                            EmitQuad(ws, c0, c3, c2, c1, dy0 > 0f, enableAdaptiveCollapse, enableDistantLevel2Collapse, ref indexCount, ref eliminatedTriangles);
                         }
                     }
                 }
             }
         }
 
-        // 3. Z-axis edge crossing: from (x, y, z) to (x, y, z+1), owned for x in [1..16], y in [1..16], z in [0..15]
         for (int z = 0; z < sizeZ; z++)
         {
             for (int y = 1; y <= sizeY; y++)
             {
                 for (int x = 1; x <= sizeX; x++)
                 {
-                    float dz0 = _cornerDensities[CornerIdx(x, y, z)];
-                    float dz1 = _cornerDensities[CornerIdx(x, y, z + 1)];
+                    float dz0 = cornerDensities[CornerIdx(x, y, z)];
+                    float dz1 = cornerDensities[CornerIdx(x, y, z + 1)];
 
                     if ((dz0 > 0f) != (dz1 > 0f))
                     {
-                        int c0 = _cellVertexMap[CellIdx(x, y, z)];
-                        int c1 = _cellVertexMap[CellIdx(x - 1, y, z)];
-                        int c2 = _cellVertexMap[CellIdx(x - 1, y - 1, z)];
-                        int c3 = _cellVertexMap[CellIdx(x, y - 1, z)];
+                        int c0 = ws.CellVertexMap[CellIdx(x, y, z)];
+                        int c1 = ws.CellVertexMap[CellIdx(x - 1, y, z)];
+                        int c2 = ws.CellVertexMap[CellIdx(x - 1, y - 1, z)];
+                        int c3 = ws.CellVertexMap[CellIdx(x, y - 1, z)];
 
                         if (c0 >= 0 && c1 >= 0 && c2 >= 0 && c3 >= 0)
                         {
-                            bool solidToAir = dz0 > 0f;
-                            EmitQuad(c0, c1, c2, c3, solidToAir, ref indexCount);
+                            EmitQuad(ws, c0, c1, c2, c3, dz0 > 0f, enableAdaptiveCollapse, enableDistantLevel2Collapse, ref indexCount, ref eliminatedTriangles);
                         }
                     }
                 }
             }
         }
 
+        LastCollapsedOctants = collapsedOctants;
+        LastEliminatedTriangles = eliminatedTriangles;
+
         // Populate outputMesh (ChunkMeshData) with generated vertices and indices
         for (int i = 0; i < vertexCount; i++)
         {
-            ref readonly DualContourVertex v = ref _vertexBuffer[i];
+            ref readonly DualContourVertex v = ref ws.VertexBuffer[i];
             MaterialId mat = (MaterialId)v.MaterialId;
             MaterialCategory matCat = MaterialRegistry.GetCategory(mat);
 
@@ -729,44 +795,36 @@ public sealed class DualContourMesher : IVoxelMesher
                 mat,
                 v.TemperatureK,
                 v.Bioluminescence,
-                0, // MudSilt default
+                0,
                 isUpward);
 
-            // Core-authoritative rock/ore indicator in UV2.Y for Dual Contouring:
-            // 0.0 = Soil / Sand / Snow / Ice; 1.0 = Natural Bedrock (Rock*); 2.0 = Ore / Gem
-            // Shoreline wetness smoothly boosts moisture near SeaLevelY.
             float coreRockOreW = (matCat == MaterialCategory.Ore || matCat == MaterialCategory.Gem)
                 ? 2.0f
                 : (IsRockCategory(matCat) ? 1.0f : 0.0f);
             float moisture = v.Moisture01;
             float frost = 0.0f;
-            float vertexOpenSky = useContinuousSdf ? 0.0f : 1.0f; // no stratigraphy: no surface height, old default (open)
+            float vertexOpenSky = useContinuousSdf ? 0.0f : 1.0f;
             if (useContinuousSdf)
             {
                 float worldVertY = chunkWorldY + v.Position.Y;
                 float shoreWet = 1.0f - SmoothStep(_stratigraphy!.SeaLevelY - 0.5f, _stratigraphy.SeaLevelY + 2.2f, worldVertY);
                 moisture = MathF.Max(moisture, shoreWet * 0.82f);
 
-                // Core-authoritative frost index (air temperature from climate and altitude) on open-sky terrain only:
-                // caves and tunnels below the natural surface keep no frost. The shader derives dry alpine grass and
-                // slope-coupled snow from it (zero flat altitude cutoffs).
                 int colX = Math.Clamp((int)v.Position.X, 0, sizeX + 1);
                 int colZ = Math.Clamp((int)v.Position.Z, 0, sizeZ + 1);
-                float surfY = _columnSurfaceY[colX + (CornerStride * colZ)];
+                float surfY = ws.ColumnSurfaceY[colX + (CornerStride * colZ)];
                 float openSky = SmoothStep(surfY - 4.5f, surfY - 2.5f, worldVertY);
-                // Ore: the lowest surface of the 3 x 3 columns around the vertex. A cliff face is below its own column top
-                // but level with the foot of the next column, so cliff ore is open sky; ore in a cave is below them all.
                 if (coreRockOreW >= 2.0f)
                 {
-                    float minSurfY = surfY;
+                    float localMinSurfY = surfY;
                     for (int nz = Math.Max(0, colZ - 1); nz <= Math.Min(CornerStride - 1, colZ + 1); nz++)
                     {
                         for (int nx = Math.Max(0, colX - 1); nx <= Math.Min(CornerStride - 1, colX + 1); nx++)
                         {
-                            minSurfY = MathF.Min(minSurfY, _columnSurfaceY[nx + (CornerStride * nz)]);
+                            localMinSurfY = MathF.Min(localMinSurfY, ws.ColumnSurfaceY[nx + (CornerStride * nz)]);
                         }
                     }
-                    vertexOpenSky = SmoothStep(minSurfY - 4.5f, minSurfY - 2.5f, worldVertY);
+                    vertexOpenSky = SmoothStep(localMinSurfY - 4.5f, localMinSurfY - 2.5f, worldVertY);
                 }
                 if (openSky > 0.0f)
                 {
@@ -776,12 +834,8 @@ public sealed class DualContourMesher : IVoxelMesher
                 }
             }
 
-            // Ore and gem: the closed-sky part goes into the free half band above 2.0 (2.0 under open sky, 2.5 in a
-            // cave; 0.5 keeps the band below 3). A border vertex mixed with rock reads as open sky, the old default.
-            // The shader weathers only exposed surface ore; cave ore keeps its crystal flecks.
             if (coreRockOreW >= 2.0f) coreRockOreW += 0.5f * (1.0f - vertexOpenSky);
 
-            // UV2.X: moisture [0..1], or the frost index as a negative value [-1..0) on frosted ground.
             Vector2 uv2 = new(frost > 0.0f ? -frost : moisture, coreRockOreW);
 
             outputMesh.AddVertex(v.Position, v.Normal, color, v.UV, uv2);
@@ -789,24 +843,19 @@ public sealed class DualContourMesher : IVoxelMesher
 
         for (int i = 0; i < indexCount; i++)
         {
-            outputMesh.AddIndex(_indexBuffer[i]);
+            outputMesh.AddIndex(ws.IndexBuffer[i]);
         }
 
-        // Crisp 90-degree architectural buildings, walls, dams, timber, and metals
-        // (completely separated from smooth organic terrain so buildings never melt into blobs)
         if (hasArchitectural)
         {
-            _fluidMesher.GenerateArchitecturalMeshOnly(chunk, outputMesh, queryVolume);
+            ws.FluidMesher.GenerateArchitecturalMeshOnly(chunk, outputMesh, queryVolume);
         }
 
-        // Subterranean & surface fluids (rivers, sluice flumes, magma channels)
         if (chunk.HasFluids)
         {
-            _fluidMesher.GenerateFluidMeshOnly(chunk, outputMesh, queryVolume);
+            ws.FluidMesher.GenerateFluidMeshOnly(chunk, outputMesh, queryVolume);
             if (useContinuousSdf && outputMesh.FluidVertexCount > 0)
             {
-                // Seat natural sea/lake water surface at continuous SeaLevelY (instead of SeaLevelY + 1.0) so it meets
-                // the Dual Contouring shore smoothly along the exact SeaLevelY contour with zero 1m stair-stepping.
                 int seaTopWorldY = _stratigraphy!.SeaLevelY + 1;
                 float seaTopLocalY = seaTopWorldY - chunkWorldY;
                 if (seaTopLocalY >= 0f && seaTopLocalY <= sizeY)
@@ -821,7 +870,7 @@ public sealed class DualContourMesher : IVoxelMesher
                         {
                             int vx = Math.Clamp((int)MathF.Floor(fVerts[i].X), 0, sizeX - 1);
                             int vz = Math.Clamp((int)MathF.Floor(fVerts[i].Z), 0, sizeZ - 1);
-                            if (!queryVolume.GetVoxel(vx, aboveLocalY, vz).IsFluid)
+                            if (!slab[SlabIdx(vx, aboveLocalY, vz)].IsFluid)
                             {
                                 fVerts[i].Y = seaTopLocalY - 1.00f;
                             }
@@ -832,53 +881,315 @@ public sealed class DualContourMesher : IVoxelMesher
         }
     }
 
+    private static bool PopulateSlabAndRawDensities(IVoxelVolume queryVolume, Span<Voxel> slab, Span<float> rawDensities)
+    {
+        if (queryVolume is ChunkNeighborhood cn)
+        {
+            cn.CopySlab20(slab);
+        }
+        else if (queryVolume is VoxelChunk singleChunk)
+        {
+            slab.Fill(Voxel.Air);
+            ReadOnlySpan<Voxel> src = singleChunk.AsSpan();
+            for (int y = 0; y < VoxelChunk.SizeY; y++)
+            {
+                for (int z = 0; z < VoxelChunk.SizeZ; z++)
+                {
+                    int srcIdx = VoxelChunk.GetIndex(0, y, z);
+                    int dstIdx = SlabIdx(0, y, z);
+                    src.Slice(srcIdx, VoxelChunk.SizeX).CopyTo(slab.Slice(dstIdx, VoxelChunk.SizeX));
+                }
+            }
+        }
+        else
+        {
+            for (int z = -1; z <= VoxelChunk.SizeZ + 2; z++)
+            {
+                for (int y = -1; y <= VoxelChunk.SizeY + 2; y++)
+                {
+                    int baseIdx = SlabIdx(-1, y, z);
+                    for (int x = -1; x <= VoxelChunk.SizeX + 2; x++)
+                    {
+                        slab[baseIdx + (x + 1)] = queryVolume.GetVoxel(x, y, z);
+                    }
+                }
+            }
+        }
+
+        bool hasArchitectural = false;
+        for (int i = 0; i < SlabVolume; i++)
+        {
+            ref readonly Voxel v = ref slab[i];
+            if (v.IsAir)
+            {
+                rawDensities[i] = -1.0f;
+            }
+            else if (IsArchitecturalVoxel(in v))
+            {
+                rawDensities[i] = -1.0f;
+                hasArchitectural = true;
+            }
+            else if (v.IsFluid)
+            {
+                rawDensities[i] = -1.0f + (v.FluidVolume / 255.0f);
+            }
+            else if (v.IsSolid)
+            {
+                rawDensities[i] = 1.0f - (v.Sliders.StrainNormalized * 0.3f);
+            }
+            else
+            {
+                rawDensities[i] = -1.0f;
+            }
+        }
+
+        return hasArchitectural;
+    }
+
+    /// <summary>
+    /// Evaluates the separable 27-tap [1, 2, 1]^3 / 64 Gaussian density stencil over the 20^3 raw density slab
+    /// into the 18^3 corner grid using .NET 8 SIMD (<see cref="Vector256{T}"/> / <see cref="Vector128{T}"/>) with scalar fallback.
+    /// Zero heap allocations.
+    /// </summary>
+    private static void Evaluate27TapDensitySimd(
+        ReadOnlySpan<float> raw,
+        Span<float> tempX,
+        Span<float> tempXY,
+        Span<float> cornerDensities)
+    {
+        const int xCount = CornerStride; // 18
+        const int planeX = CornerStride * SlabStride; // 18 * 20 = 360
+        const int planeXY = CornerStride * CornerStride; // 18 * 18 = 324
+        const float inv64 = 1.0f / 64.0f;
+
+        ref float rawRef = ref MemoryMarshal.GetReference(raw);
+        ref float txRef = ref MemoryMarshal.GetReference(tempX);
+        ref float txyRef = ref MemoryMarshal.GetReference(tempXY);
+        ref float outRef = ref MemoryMarshal.GetReference(cornerDensities);
+
+        // Pass 1 (X): 20 * 20 rows of 18 elements -> tempX[cx, y, z] = raw[cx] + 2*raw[cx+1] + raw[cx+2]
+        if (Vector256.IsHardwareAccelerated)
+        {
+            Vector256<float> two256 = Vector256.Create(2.0f);
+            for (int row = 0; row < SlabStride * SlabStride; row++)
+            {
+                int srcBase = row * SlabStride;
+                int dstBase = row * xCount;
+
+                var a0 = Vector256.LoadUnsafe(ref Unsafe.Add(ref rawRef, srcBase));
+                var b0 = Vector256.LoadUnsafe(ref Unsafe.Add(ref rawRef, srcBase + 1));
+                var c0 = Vector256.LoadUnsafe(ref Unsafe.Add(ref rawRef, srcBase + 2));
+                (a0 + (b0 * two256) + c0).StoreUnsafe(ref Unsafe.Add(ref txRef, dstBase));
+
+                var a1 = Vector256.LoadUnsafe(ref Unsafe.Add(ref rawRef, srcBase + 8));
+                var b1 = Vector256.LoadUnsafe(ref Unsafe.Add(ref rawRef, srcBase + 9));
+                var c1 = Vector256.LoadUnsafe(ref Unsafe.Add(ref rawRef, srcBase + 10));
+                (a1 + (b1 * two256) + c1).StoreUnsafe(ref Unsafe.Add(ref txRef, dstBase + 8));
+
+                tempX[dstBase + 16] = raw[srcBase + 16] + (2.0f * raw[srcBase + 17]) + raw[srcBase + 18];
+                tempX[dstBase + 17] = raw[srcBase + 17] + (2.0f * raw[srcBase + 18]) + raw[srcBase + 19];
+            }
+
+            // Pass 2 (Y): z in [0..19], cy in [0..17], 18 elements per row
+            for (int z = 0; z < SlabStride; z++)
+            {
+                int srcZ = z * planeX;
+                int dstZ = z * planeXY;
+                for (int cy = 0; cy < CornerStride; cy++)
+                {
+                    int r0 = srcZ + (cy * xCount);
+                    int r1 = r0 + xCount;
+                    int r2 = r1 + xCount;
+                    int dst = dstZ + (cy * xCount);
+
+                    var y0a = Vector256.LoadUnsafe(ref Unsafe.Add(ref txRef, r0));
+                    var y1a = Vector256.LoadUnsafe(ref Unsafe.Add(ref txRef, r1));
+                    var y2a = Vector256.LoadUnsafe(ref Unsafe.Add(ref txRef, r2));
+                    (y0a + (y1a * two256) + y2a).StoreUnsafe(ref Unsafe.Add(ref txyRef, dst));
+
+                    var y0b = Vector256.LoadUnsafe(ref Unsafe.Add(ref txRef, r0 + 8));
+                    var y1b = Vector256.LoadUnsafe(ref Unsafe.Add(ref txRef, r1 + 8));
+                    var y2b = Vector256.LoadUnsafe(ref Unsafe.Add(ref txRef, r2 + 8));
+                    (y0b + (y1b * two256) + y2b).StoreUnsafe(ref Unsafe.Add(ref txyRef, dst + 8));
+
+                    tempXY[dst + 16] = tempX[r0 + 16] + (2.0f * tempX[r1 + 16]) + tempX[r2 + 16];
+                    tempXY[dst + 17] = tempX[r0 + 17] + (2.0f * tempX[r1 + 17]) + tempX[r2 + 17];
+                }
+            }
+
+            // Pass 3 (Z): cz in [0..17], 324 contiguous floats per plane
+            Vector256<float> scale256 = Vector256.Create(inv64);
+            for (int cz = 0; cz < CornerStride; cz++)
+            {
+                int p0 = cz * planeXY;
+                int p1 = p0 + planeXY;
+                int p2 = p1 + planeXY;
+                int k = 0;
+                for (; k <= planeXY - 8; k += 8)
+                {
+                    var z0 = Vector256.LoadUnsafe(ref Unsafe.Add(ref txyRef, p0 + k));
+                    var z1 = Vector256.LoadUnsafe(ref Unsafe.Add(ref txyRef, p1 + k));
+                    var z2 = Vector256.LoadUnsafe(ref Unsafe.Add(ref txyRef, p2 + k));
+                    ((z0 + (z1 * two256) + z2) * scale256).StoreUnsafe(ref Unsafe.Add(ref outRef, p0 + k));
+                }
+                for (; k < planeXY; k++)
+                {
+                    cornerDensities[p0 + k] = (tempXY[p0 + k] + (2.0f * tempXY[p1 + k]) + tempXY[p2 + k]) * inv64;
+                }
+            }
+            return;
+        }
+
+        if (Vector128.IsHardwareAccelerated)
+        {
+            Vector128<float> two128 = Vector128.Create(2.0f);
+            for (int row = 0; row < SlabStride * SlabStride; row++)
+            {
+                int srcBase = row * SlabStride;
+                int dstBase = row * xCount;
+                for (int cx = 0; cx < 16; cx += 4)
+                {
+                    var a = Vector128.LoadUnsafe(ref Unsafe.Add(ref rawRef, srcBase + cx));
+                    var b = Vector128.LoadUnsafe(ref Unsafe.Add(ref rawRef, srcBase + cx + 1));
+                    var c = Vector128.LoadUnsafe(ref Unsafe.Add(ref rawRef, srcBase + cx + 2));
+                    (a + (b * two128) + c).StoreUnsafe(ref Unsafe.Add(ref txRef, dstBase + cx));
+                }
+                tempX[dstBase + 16] = raw[srcBase + 16] + (2.0f * raw[srcBase + 17]) + raw[srcBase + 18];
+                tempX[dstBase + 17] = raw[srcBase + 17] + (2.0f * raw[srcBase + 18]) + raw[srcBase + 19];
+            }
+
+            for (int z = 0; z < SlabStride; z++)
+            {
+                int srcZ = z * planeX;
+                int dstZ = z * planeXY;
+                for (int cy = 0; cy < CornerStride; cy++)
+                {
+                    int r0 = srcZ + (cy * xCount);
+                    int r1 = r0 + xCount;
+                    int r2 = r1 + xCount;
+                    int dst = dstZ + (cy * xCount);
+                    for (int cx = 0; cx < 16; cx += 4)
+                    {
+                        var y0 = Vector128.LoadUnsafe(ref Unsafe.Add(ref txRef, r0 + cx));
+                        var y1 = Vector128.LoadUnsafe(ref Unsafe.Add(ref txRef, r1 + cx));
+                        var y2 = Vector128.LoadUnsafe(ref Unsafe.Add(ref txRef, r2 + cx));
+                        (y0 + (y1 * two128) + y2).StoreUnsafe(ref Unsafe.Add(ref txyRef, dst + cx));
+                    }
+                    tempXY[dst + 16] = tempX[r0 + 16] + (2.0f * tempX[r1 + 16]) + tempX[r2 + 16];
+                    tempXY[dst + 17] = tempX[r0 + 17] + (2.0f * tempX[r1 + 17]) + tempX[r2 + 17];
+                }
+            }
+
+            Vector128<float> scale128 = Vector128.Create(inv64);
+            for (int cz = 0; cz < CornerStride; cz++)
+            {
+                int p0 = cz * planeXY;
+                int p1 = p0 + planeXY;
+                int p2 = p1 + planeXY;
+                for (int k = 0; k < planeXY; k += 4)
+                {
+                    var z0 = Vector128.LoadUnsafe(ref Unsafe.Add(ref txyRef, p0 + k));
+                    var z1 = Vector128.LoadUnsafe(ref Unsafe.Add(ref txyRef, p1 + k));
+                    var z2 = Vector128.LoadUnsafe(ref Unsafe.Add(ref txyRef, p2 + k));
+                    ((z0 + (z1 * two128) + z2) * scale128).StoreUnsafe(ref Unsafe.Add(ref outRef, p0 + k));
+                }
+            }
+            return;
+        }
+
+        // Scalar fallback
+        for (int row = 0; row < SlabStride * SlabStride; row++)
+        {
+            int srcBase = row * SlabStride;
+            int dstBase = row * xCount;
+            for (int cx = 0; cx < CornerStride; cx++)
+            {
+                tempX[dstBase + cx] = raw[srcBase + cx] + (2.0f * raw[srcBase + cx + 1]) + raw[srcBase + cx + 2];
+            }
+        }
+        for (int z = 0; z < SlabStride; z++)
+        {
+            int srcZ = z * planeX;
+            int dstZ = z * planeXY;
+            for (int cy = 0; cy < CornerStride; cy++)
+            {
+                int r0 = srcZ + (cy * xCount);
+                int r1 = r0 + xCount;
+                int r2 = r1 + xCount;
+                int dst = dstZ + (cy * xCount);
+                for (int cx = 0; cx < CornerStride; cx++)
+                {
+                    tempXY[dst + cx] = tempX[r0 + cx] + (2.0f * tempX[r1 + cx]) + tempX[r2 + cx];
+                }
+            }
+        }
+        for (int cz = 0; cz < CornerStride; cz++)
+        {
+            int p0 = cz * planeXY;
+            int p1 = p0 + planeXY;
+            int p2 = p1 + planeXY;
+            for (int k = 0; k < planeXY; k++)
+            {
+                cornerDensities[p0 + k] = (tempXY[p0 + k] + (2.0f * tempXY[p1 + k]) + tempXY[p2 + k]) * inv64;
+            }
+        }
+    }
+
     /// <summary>
     /// Verifies that a surface corner represents intact, unmodified natural terrain (not a player-mined crater,
     /// cave breach, or building footprint). Uses strictly local 6-neighbor checks plus continuous elevation
     /// so neighboring chunks evaluate bit-for-bit identically across all chunk seams.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private bool IsIntactNaturalSurfaceCorner(IVoxelVolume volume, int cx, int cy, int cz, int chunkWorldX, int chunkWorldZ, int worldY, float surfY)
+    private bool IsIntactNaturalSurfaceCornerSlab(
+        ReadOnlySpan<Voxel> slab,
+        ReadOnlySpan<float> columnSurfaceY,
+        int cx, int cy, int cz,
+        int chunkWorldX, int chunkWorldZ, int worldY, float surfY)
     {
         int floorSurf = (int)MathF.Floor(surfY);
 
-        Voxel vHere = volume.GetVoxel(cx, cy, cz);
+        Voxel vHere = slab[SlabIdx(cx, cy, cz)];
         if (IsArchitecturalVoxel(in vHere)) return false;
         if (vHere.IsSolid != (worldY <= floorSurf)) return false;
 
-        Voxel vBelow = volume.GetVoxel(cx, cy - 1, cz);
+        Voxel vBelow = slab[SlabIdx(cx, cy - 1, cz)];
         if (IsArchitecturalVoxel(in vBelow)) return false;
         if (vBelow.IsSolid != ((worldY - 1) <= floorSurf)) return false;
 
-        Voxel vAbove = volume.GetVoxel(cx, cy + 1, cz);
+        Voxel vAbove = slab[SlabIdx(cx, cy + 1, cz)];
         if (IsArchitecturalVoxel(in vAbove)) return false;
         if (vAbove.IsSolid != ((worldY + 1) <= floorSurf)) return false;
 
-        // Check 4 cardinal neighbors for architectural footprints or freshly carved craters (bit-exact across chunk seams)
-        if (IsArchitecturalOrCarvedNeighbor(volume, cx - 1, cy, cz, chunkWorldX, chunkWorldZ, worldY)) return false;
-        if (IsArchitecturalOrCarvedNeighbor(volume, cx + 1, cy, cz, chunkWorldX, chunkWorldZ, worldY)) return false;
-        if (IsArchitecturalOrCarvedNeighbor(volume, cx, cy, cz - 1, chunkWorldX, chunkWorldZ, worldY)) return false;
-        if (IsArchitecturalOrCarvedNeighbor(volume, cx, cy, cz + 1, chunkWorldX, chunkWorldZ, worldY)) return false;
+        if (IsArchitecturalOrCarvedNeighborSlab(slab, columnSurfaceY, cx - 1, cy, cz, chunkWorldX, chunkWorldZ, worldY)) return false;
+        if (IsArchitecturalOrCarvedNeighborSlab(slab, columnSurfaceY, cx + 1, cy, cz, chunkWorldX, chunkWorldZ, worldY)) return false;
+        if (IsArchitecturalOrCarvedNeighborSlab(slab, columnSurfaceY, cx, cy, cz - 1, chunkWorldX, chunkWorldZ, worldY)) return false;
+        if (IsArchitecturalOrCarvedNeighborSlab(slab, columnSurfaceY, cx, cy, cz + 1, chunkWorldX, chunkWorldZ, worldY)) return false;
 
         return true;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private bool IsArchitecturalOrCarvedNeighbor(IVoxelVolume volume, int nx, int ny, int nz, int chunkWorldX, int chunkWorldZ, int worldY)
+    private bool IsArchitecturalOrCarvedNeighborSlab(
+        ReadOnlySpan<Voxel> slab,
+        ReadOnlySpan<float> columnSurfaceY,
+        int nx, int ny, int nz,
+        int chunkWorldX, int chunkWorldZ, int worldY)
     {
-        Voxel nb = volume.GetVoxel(nx, ny, nz);
+        Voxel nb = slab[SlabIdx(nx, ny, nz)];
         if (IsArchitecturalVoxel(in nb)) return true;
 
         int nbFloor = ((uint)nx < CornerStride && (uint)nz < CornerStride)
-            ? (int)MathF.Floor(_columnSurfaceY[nx + (CornerStride * nz)])
+            ? (int)MathF.Floor(columnSurfaceY[nx + (CornerStride * nz)])
             : _stratigraphy!.GetSurfaceElevation(chunkWorldX + nx, chunkWorldZ + nz);
 
         return nb.IsSolid != (worldY <= nbFloor);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void CheckCellEdge(
-        IVoxelVolume volume,
+    private static void CheckCellEdgeSlab(
+        ReadOnlySpan<Voxel> slab,
+        ReadOnlySpan<float> cornerDensities,
         int cellX, int cellY, int cellZ,
         int x, int y, int z,
         int dx, int dy, int dz,
@@ -888,22 +1199,21 @@ public sealed class DualContourMesher : IVoxelMesher
     {
         if (count >= 12) return;
 
-        float d0 = _cornerDensities[CornerIdx(x, y, z)];
-        float d1 = _cornerDensities[CornerIdx(x + dx, y + dy, z + dz)];
+        float d0 = cornerDensities[CornerIdx(x, y, z)];
+        float d1 = cornerDensities[CornerIdx(x + dx, y + dy, z + dz)];
 
         if ((d0 > 0f) != (d1 > 0f))
         {
             float denom = d1 - d0;
             float t = MathF.Abs(denom) > 1e-5f ? Math.Clamp(-d0 / denom, 0.05f, 0.95f) : 0.5f;
 
-            // Compute directly in cell-local [0..1] space to eliminate 16.0f float mantissa drift across seams
             Vector3 localP0 = new(x - cellX, y - cellY, z - cellZ);
             Vector3 localIntersection = localP0 + t * new Vector3(dx, dy, dz);
 
             intersections[count] = localIntersection;
-            Vector3 rawNormal = EvaluateTrilinearNormalLocal(cellX, cellY, cellZ, localIntersection);
-            Voxel sampleVoxel = volume.GetVoxel(x, y, z);
-            if (sampleVoxel.IsAir) sampleVoxel = volume.GetVoxel(x + dx, y + dy, z + dz);
+            Vector3 rawNormal = EvaluateTrilinearNormalLocal(cornerDensities, cellX, cellY, cellZ, localIntersection);
+            Voxel sampleVoxel = slab[SlabIdx(x, y, z)];
+            if (sampleVoxel.IsAir) sampleVoxel = slab[SlabIdx(x + dx, y + dy, z + dz)];
             normals[count] = QuantizeToCleavageFacet(rawNormal, sampleVoxel.Material);
             count++;
         }
@@ -911,17 +1221,16 @@ public sealed class DualContourMesher : IVoxelMesher
 
     /// <summary>
     /// Phase 13.4: Unifies interior 2x2x2 smooth terrain octants whose additive QEF residual error
-    /// falls below <see cref="AdaptiveCollapseResidualThreshold"/> and share a homogeneous material.
+    /// falls below <paramref name="threshold"/> and share a homogeneous material.
     /// Zero steady-state GC allocation; leaves boundary cells [0, 1, 15, 16] untouched for watertight seams.
     /// </summary>
-    private void ApplyInteriorAdaptiveOctreeQefCollapse()
+    private static int ApplyInteriorAdaptiveOctreeQefCollapse(MesherWorkspace ws, float threshold, bool enableLevel2)
     {
         Span<QefOctreeCell> octantQefs = stackalloc QefOctreeCell[8];
         Span<int> activeVertIndices = stackalloc int[8];
         Span<int> activeCellIndices = stackalloc int[8];
 
         int collapsedOctants = 0;
-        float threshold = AdaptiveCollapseResidualThreshold;
 
         for (int oz = 2; oz <= 12; oz += 2)
         {
@@ -942,10 +1251,10 @@ public sealed class DualContourMesher : IVoxelMesher
                             for (int dx = 0; dx < 2; dx++)
                             {
                                 int cIdx = CellIdx(ox + dx, oy + dy, oz + dz);
-                                int vIdx = _cellVertexMap[cIdx];
+                                int vIdx = ws.CellVertexMap[cIdx];
                                 if (vIdx < 0) continue;
 
-                                ref readonly DualContourVertex v = ref _vertexBuffer[vIdx];
+                                ref readonly DualContourVertex v = ref ws.VertexBuffer[vIdx];
                                 if (activeCount == 0)
                                 {
                                     sharedMat = v.MaterialId;
@@ -979,18 +1288,16 @@ public sealed class DualContourMesher : IVoxelMesher
                         continue;
                     }
 
-                    // Clamp collapsed vertex strictly within the 2x2x2 octant bounds to prevent needle/sliver spikes
                     collapsedPos = new Vector3(
                         Math.Clamp(collapsedPos.X, ox, ox + 2.0f),
                         Math.Clamp(collapsedPos.Y, oy, oy + 2.0f),
                         Math.Clamp(collapsedPos.Z, oz, oz + 2.0f));
 
-                    // Average smooth normals & UVs across unified children so shading remains continuous
                     Vector3 normalSum = Vector3.Zero;
                     Vector2 uvSum = Vector2.Zero;
                     for (int k = 0; k < activeCount; k++)
                     {
-                        ref readonly DualContourVertex v = ref _vertexBuffer[activeVertIndices[k]];
+                        ref readonly DualContourVertex v = ref ws.VertexBuffer[activeVertIndices[k]];
                         normalSum += v.Normal;
                         uvSum += v.UV;
                     }
@@ -1000,8 +1307,8 @@ public sealed class DualContourMesher : IVoxelMesher
                     Vector2 mergedUv = uvSum / activeCount;
 
                     int keeperVertIdx = activeVertIndices[0];
-                    ref readonly DualContourVertex first = ref _vertexBuffer[keeperVertIdx];
-                    _vertexBuffer[keeperVertIdx] = new DualContourVertex(
+                    ref readonly DualContourVertex first = ref ws.VertexBuffer[keeperVertIdx];
+                    ws.VertexBuffer[keeperVertIdx] = new DualContourVertex(
                         collapsedPos,
                         mergedNormal,
                         mergedUv,
@@ -1013,7 +1320,7 @@ public sealed class DualContourMesher : IVoxelMesher
 
                     for (int k = 1; k < activeCount; k++)
                     {
-                        _cellVertexMap[activeCellIndices[k]] = keeperVertIdx;
+                        ws.CellVertexMap[activeCellIndices[k]] = keeperVertIdx;
                     }
 
                     collapsedOctants++;
@@ -1021,8 +1328,7 @@ public sealed class DualContourMesher : IVoxelMesher
             }
         }
 
-        // Optional Level-2 (4x4x4) interior QEF collapse for distant LOD chunks (strictly interior 2..13)
-        if (EnableDistantLevel2OctreeCollapse)
+        if (enableLevel2)
         {
             Span<int> l2Verts = stackalloc int[64];
             Span<int> l2Cells = stackalloc int[64];
@@ -1045,9 +1351,9 @@ public sealed class DualContourMesher : IVoxelMesher
                                 for (int dx = 0; dx < 4; dx++)
                                 {
                                     int cIdx = CellIdx(ox + dx, oy + dy, oz + dz);
-                                    int vIdx = _cellVertexMap[cIdx];
+                                    int vIdx = ws.CellVertexMap[cIdx];
                                     if (vIdx < 0) continue;
-                                    ref readonly DualContourVertex v = ref _vertexBuffer[vIdx];
+                                    ref readonly DualContourVertex v = ref ws.VertexBuffer[vIdx];
                                     if (count == 0)
                                     {
                                         sharedMat = v.MaterialId;
@@ -1077,43 +1383,46 @@ public sealed class DualContourMesher : IVoxelMesher
                             Math.Clamp(l2Pos.Z, oz, oz + 4.0f));
 
                         int keeper = l2Verts[0];
-                        ref readonly DualContourVertex f = ref _vertexBuffer[keeper];
-                        _vertexBuffer[keeper] = new DualContourVertex(
+                        ref readonly DualContourVertex f = ref ws.VertexBuffer[keeper];
+                        ws.VertexBuffer[keeper] = new DualContourVertex(
                             l2Pos, firstNorm, f.UV, (MaterialId)f.MaterialId,
                             f.MoistureByte, f.GravelByte, f.TemperatureK, f.Bioluminescence);
                         for (int k = 1; k < count; k++)
-                            _cellVertexMap[l2Cells[k]] = keeper;
+                            ws.CellVertexMap[l2Cells[k]] = keeper;
                         collapsedOctants++;
                     }
                 }
             }
         }
 
-        LastCollapsedOctants = collapsedOctants;
+        return collapsedOctants;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void EmitQuad(int c0, int c1, int c2, int c3, bool solidToAir, ref int indexCount)
+    private static void EmitQuad(
+        MesherWorkspace ws,
+        int c0, int c1, int c2, int c3,
+        bool solidToAir,
+        bool enableAdaptiveCollapse,
+        bool enableLevel2,
+        ref int indexCount,
+        ref int eliminatedTriangles)
     {
-        // Watertight QEF Octree Collapse Triangle Reduction:
-        // When interior 2x2x2 octants share a unified vertex index, degenerate triangles (2 identical indices)
-        // are skipped cleanly while boundary-straddling quads emit 1 watertight fan triangle (0 T-junctions!).
         bool tri1Valid = c0 != c1 && c1 != c2 && c2 != c0;
         bool tri2Valid = c0 != c2 && c2 != c3 && c3 != c0;
 
         if (!tri1Valid && !tri2Valid)
         {
-            LastEliminatedTriangles += 2;
+            eliminatedTriangles += 2;
             return;
         }
 
-        ref readonly DualContourVertex v0 = ref _vertexBuffer[c0];
-        ref readonly DualContourVertex v1 = ref _vertexBuffer[c1];
-        ref readonly DualContourVertex v2 = ref _vertexBuffer[c2];
-        ref readonly DualContourVertex v3 = ref _vertexBuffer[c3];
+        ref readonly DualContourVertex v0 = ref ws.VertexBuffer[c0];
+        ref readonly DualContourVertex v1 = ref ws.VertexBuffer[c1];
+        ref readonly DualContourVertex v2 = ref ws.VertexBuffer[c2];
+        ref readonly DualContourVertex v3 = ref ws.VertexBuffer[c3];
 
-        // Anti-Sliver Sanity Guard (tightened to 2.6m for 2x2x2 and 4.6m for Level-2 4x4x4 to eliminate sky needle slivers)
-        float maxEdge = EnableDistantLevel2OctreeCollapse ? 4.6f : (EnableAdaptiveOctreeCollapse ? 2.6f : 2.4f);
+        float maxEdge = enableLevel2 ? 4.6f : (enableAdaptiveCollapse ? 2.6f : 2.4f);
         float maxEdgeDistSq = maxEdge * maxEdge;
         if (Vector3.DistanceSquared(v0.Position, v1.Position) > maxEdgeDistSq ||
             Vector3.DistanceSquared(v1.Position, v2.Position) > maxEdgeDistSq ||
@@ -1123,74 +1432,55 @@ public sealed class DualContourMesher : IVoxelMesher
             return;
         }
 
-        EnsureIndexCapacity(indexCount + 6);
+        ws.EnsureIndexCapacity(indexCount + 6);
 
-        // Strict Godot CW front-facing winding for cull_back
         if (solidToAir)
         {
             if (tri1Valid)
             {
-                _indexBuffer[indexCount++] = c0;
-                _indexBuffer[indexCount++] = c2;
-                _indexBuffer[indexCount++] = c1;
+                ws.IndexBuffer[indexCount++] = c0;
+                ws.IndexBuffer[indexCount++] = c2;
+                ws.IndexBuffer[indexCount++] = c1;
             }
             else
             {
-                LastEliminatedTriangles++;
+                eliminatedTriangles++;
             }
 
             if (tri2Valid)
             {
-                _indexBuffer[indexCount++] = c0;
-                _indexBuffer[indexCount++] = c3;
-                _indexBuffer[indexCount++] = c2;
+                ws.IndexBuffer[indexCount++] = c0;
+                ws.IndexBuffer[indexCount++] = c3;
+                ws.IndexBuffer[indexCount++] = c2;
             }
             else
             {
-                LastEliminatedTriangles++;
+                eliminatedTriangles++;
             }
         }
         else
         {
             if (tri1Valid)
             {
-                _indexBuffer[indexCount++] = c0;
-                _indexBuffer[indexCount++] = c1;
-                _indexBuffer[indexCount++] = c2;
+                ws.IndexBuffer[indexCount++] = c0;
+                ws.IndexBuffer[indexCount++] = c1;
+                ws.IndexBuffer[indexCount++] = c2;
             }
             else
             {
-                LastEliminatedTriangles++;
+                eliminatedTriangles++;
             }
 
             if (tri2Valid)
             {
-                _indexBuffer[indexCount++] = c0;
-                _indexBuffer[indexCount++] = c2;
-                _indexBuffer[indexCount++] = c3;
+                ws.IndexBuffer[indexCount++] = c0;
+                ws.IndexBuffer[indexCount++] = c2;
+                ws.IndexBuffer[indexCount++] = c3;
             }
             else
             {
-                LastEliminatedTriangles++;
+                eliminatedTriangles++;
             }
-        }
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void EnsureVertexCapacity(int minCap)
-    {
-        if (_vertexBuffer.Length < minCap)
-        {
-            Array.Resize(ref _vertexBuffer, Math.Max(minCap, _vertexBuffer.Length * 2));
-        }
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void EnsureIndexCapacity(int minCap)
-    {
-        if (_indexBuffer.Length < minCap)
-        {
-            Array.Resize(ref _indexBuffer, Math.Max(minCap, _indexBuffer.Length * 2));
         }
     }
 }

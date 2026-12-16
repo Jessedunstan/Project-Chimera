@@ -295,13 +295,19 @@ public partial class MainWorld
         _scenarioNavigator = new ScenarioNavigatorModal();
         _scenarioNavigator.OnScenarioTeleportRequested += (pos, title) =>
         {
-            TeleportHero(pos);
+            bool isSkyScenario = title.Contains("Sky Archipelago", StringComparison.OrdinalIgnoreCase);
+            Vector3 destination = isSkyScenario ? FindNearestSkyIslandPoint() : pos;
+            TeleportHero(destination);
+            if (isSkyScenario)
+            {
+                EnsureSkyIslandActiveForSkyScenario();
+            }
             if (title.Contains("Smooth", StringComparison.OrdinalIgnoreCase) || title.Contains("Dual Contouring", StringComparison.OrdinalIgnoreCase))
             {
                 SwitchToMesher(true);
             }
-            TriggerAlertBanner($"★ Teleported to {title} ({pos.X:F0}, {pos.Y:F0}, {pos.Z:F0})", 4.0f, new Color(0.18f, 0.85f, 1.0f));
-            _commandChat?.AddLogMessage($"[color=#00e676]★ Teleported to {title} at ({pos.X:F0}, {pos.Y:F0}, {pos.Z:F0}).[/color]");
+            TriggerAlertBanner($"★ Teleported to {title} ({destination.X:F0}, {destination.Y:F0}, {destination.Z:F0})", 4.0f, new Color(0.18f, 0.85f, 1.0f));
+            _commandChat?.AddLogMessage($"[color=#00e676]★ Teleported to {title} at ({destination.X:F0}, {destination.Y:F0}, {destination.Z:F0}).[/color]");
         };
         _scenarioNavigator.OnModalToggled += (isOpen) =>
         {

@@ -125,18 +125,21 @@ public partial class MainWorld : Node3D
     }
     private readonly System.Collections.Concurrent.ConcurrentQueue<ChunkCoord> _retiredChunkMeshes = new();
     private readonly System.Collections.Concurrent.ConcurrentQueue<ChunkMeshData> _completedChunkMeshes = new();
+    private readonly List<ChunkMeshData> _workerDirtyMeshesScratch = new(128);
     private readonly struct SpeechBubbleEvent
     {
         public readonly ulong EntityId;
         public readonly string Text;
         public readonly string Tone;
         public readonly float Duration;
-        public SpeechBubbleEvent(ulong entityId, string text, string tone, float duration = 4.0f)
+        public readonly bool SpeakTts;
+        public SpeechBubbleEvent(ulong entityId, string text, string tone, float duration = 4.0f, bool speakTts = true)
         {
             EntityId = entityId;
             Text = text;
             Tone = tone;
             Duration = duration;
+            SpeakTts = speakTts;
         }
     }
     private readonly System.Collections.Concurrent.ConcurrentQueue<SpeechBubbleEvent> _pendingSpeechBubbles = new();

@@ -93,8 +93,11 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
         public override int GetHashCode() => HashCode.Combine(Exists, FacingPositive, IsFluid, (ushort)Material, TemperatureK, Bioluminescence, MudSilt, HasGrassTurf);
     }
 
-    // Reusable 2D slice buffer (max 16x16 = 256 entries)
-    private readonly FaceMask[] _mask = new FaceMask[VoxelChunk.SizeX * VoxelChunk.SizeY];
+    // Reusable per-thread 2D slice buffer (max 16x16 = 256 entries) so parallel chunk meshing is 100% thread-safe
+    [ThreadStatic]
+    private static FaceMask[]? t_mask;
+
+    private static FaceMask[] GetMaskBuffer() => t_mask ??= new FaceMask[VoxelChunk.SizeX * VoxelChunk.SizeY];
 
     /// <summary>UV2.Y of a solid face holds 256 x the look code above the flora growth byte and the gravel fraction.</summary>
     public const float LookCodeStride = 256f;
@@ -210,6 +213,7 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
         }
 
         IVoxelVolume queryVolume = volume ?? chunk;
+        FaceMask[] mask = GetMaskBuffer();
         bool isWorldVolume = volume is VoxelWorld;
         int offsetX = isWorldVolume ? chunk.Coord.X * VoxelChunk.SizeX : 0;
         int offsetY = isWorldVolume ? chunk.Coord.Y * VoxelChunk.SizeY : 0;
@@ -250,14 +254,14 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                         if (fluidA && fluidB)
                         {
                             // Internal fluid-to-fluid boundary -> culled
-                            _mask[maskIndex++] = default;
+                            mask[maskIndex++] = default;
                         }
                         else if (fluidA && !solidB)
                         {
                             bool unloadedNeighbor = d != 1 && queryVolume is ChunkNeighborhood cn && !cn.HasChunkForVoxel(bx, by, bz);
                             if (!meshFluids || q < 0 || unloadedNeighbor)
                             {
-                                _mask[maskIndex++] = default;
+                                mask[maskIndex++] = default;
                             }
                             else
                             {
@@ -266,7 +270,7 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                                 (int vx, int vy, int vz) = MapAxes(d, u, v, q, i, j);
                                 bool isFrac = depth < 7 || HasUnequalFluidNeighbor(queryVolume, vx + offsetX, vy + offsetY, vz + offsetZ, depth);
 
-                                _mask[maskIndex++] = new FaceMask(
+                                mask[maskIndex++] = new FaceMask(
                                     exists: true,
                                     facingPositive: true,
                                     material: voxelA.Material,
@@ -284,7 +288,7 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                             bool unloadedNeighbor = d != 1 && queryVolume is ChunkNeighborhood cn && !cn.HasChunkForVoxel(ax, ay, az);
                             if (!meshFluids || q >= dimD - 1 || unloadedNeighbor)
                             {
-                                _mask[maskIndex++] = default;
+                                mask[maskIndex++] = default;
                             }
                             else
                             {
@@ -294,7 +298,7 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                                 // Bottom face (d == 1) of fluid B is always flat floor at q+1
                                 bool isFrac = d != 1 && (depth < 7 || HasUnequalFluidNeighbor(queryVolume, vx + offsetX, vy + offsetY, vz + offsetZ, depth));
 
-                                _mask[maskIndex++] = new FaceMask(
+                                mask[maskIndex++] = new FaceMask(
                                     exists: true,
                                     facingPositive: false,
                                     material: voxelB.Material,
@@ -309,12 +313,12 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                         }
                         else if (!meshSolids)
                         {
-                            _mask[maskIndex++] = default;
+                            mask[maskIndex++] = default;
                         }
                         else if (solidA == solidB)
                         {
                             // Both solid (internal occluded boundary) or both air -> culled
-                            _mask[maskIndex++] = default;
+                            mask[maskIndex++] = default;
                         }
                         else if (solidA)
                         {
@@ -322,7 +326,7 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                             // voxelA is at q. Only emit if voxelA is inside this chunk (q >= 0).
                             if (q < 0)
                             {
-                                _mask[maskIndex++] = default;
+                                mask[maskIndex++] = default;
                             }
                             else
                             {
@@ -331,7 +335,7 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                                 bool hasGrassA = !isArchA && IsGrassEligibleSoil(voxelA.Material, chunk.Coord.Y * VoxelChunk.SizeY + ay) &&
                                                  (d == 1 ? (!solidB && !fluidB) : (!queryVolume.GetVoxel(ax + offsetX, ay + 1 + offsetY, az + offsetZ).IsSolid && !queryVolume.GetVoxel(ax + offsetX, ay + 1 + offsetY, az + offsetZ).IsFluid));
                                 byte turfA = hasGrassA ? (voxelA.Sliders.FloraTurfGrowthByte > 0 ? voxelA.Sliders.FloraTurfGrowthByte : (byte)217) : (byte)0;
-                                _mask[maskIndex++] = new FaceMask(
+                                mask[maskIndex++] = new FaceMask(
                                     exists: true,
                                     facingPositive: true,
                                     material: voxelA.Material,
@@ -354,7 +358,7 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                             // voxelB is at q+1. Only emit if voxelB is inside this chunk (q < dimD - 1).
                             if (q >= dimD - 1)
                             {
-                                _mask[maskIndex++] = default;
+                                mask[maskIndex++] = default;
                             }
                             else
                             {
@@ -364,7 +368,7 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                                                  !queryVolume.GetVoxel(bx + offsetX, by + 1 + offsetY, bz + offsetZ).IsSolid &&
                                                  !queryVolume.GetVoxel(bx + offsetX, by + 1 + offsetY, bz + offsetZ).IsFluid;
                                 byte turfB = hasGrassB ? (voxelB.Sliders.FloraTurfGrowthByte > 0 ? voxelB.Sliders.FloraTurfGrowthByte : (byte)217) : (byte)0;
-                                _mask[maskIndex++] = new FaceMask(
+                                mask[maskIndex++] = new FaceMask(
                                     exists: true,
                                     facingPositive: false,
                                     material: voxelB.Material,
@@ -390,7 +394,7 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                 {
                     for (int i = 0; i < dimU;)
                     {
-                        FaceMask currentFace = _mask[j * dimU + i];
+                        FaceMask currentFace = mask[j * dimU + i];
                         if (!currentFace.Exists)
                         {
                             i++;
@@ -401,7 +405,7 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                         int width = 1;
                         if (!currentFace.IsFractional)
                         {
-                            while (i + width < dimU && _mask[j * dimU + (i + width)].Equals(currentFace))
+                            while (i + width < dimU && mask[j * dimU + (i + width)].Equals(currentFace))
                             {
                                 width++;
                             }
@@ -417,7 +421,7 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                             {
                                 for (int k = 0; k < width; k++)
                                 {
-                                    if (!_mask[(j + height) * dimU + (i + k)].Equals(currentFace))
+                                    if (!mask[(j + height) * dimU + (i + k)].Equals(currentFace))
                                     {
                                         rowMatches = false;
                                         break;
@@ -438,7 +442,7 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                         {
                             for (int dx = 0; dx < width; dx++)
                             {
-                                _mask[(j + dy) * dimU + (i + dx)] = default;
+                                mask[(j + dy) * dimU + (i + dx)] = default;
                             }
                         }
 

@@ -687,6 +687,17 @@ public partial class MainWorld
                 GD.Print("[MainWorld] Automated foveated mesh detail proof capture active!");
                 break;
             }
+            if (arg == "--capture-castle-proof")
+            {
+                _autoCaptureCastleProof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                _commandLineSliderBank.SetSliderValue(Chimera.Core.MathEngine.SliderId.HumanCastleEnabled, 1.0f);
+                SetupHumanCastle();
+                GD.Print("[MainWorld] Automated Human Castle workers & masonry proof capture active!");
+                break;
+            }
         }
 
         // Process direct test scenario and spawn routing arguments

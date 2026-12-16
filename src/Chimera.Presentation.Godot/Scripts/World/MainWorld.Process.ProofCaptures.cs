@@ -205,6 +205,11 @@ public partial class MainWorld
         {
             ProcessVisualAuditProofCapture();
         }
+
+        if (_autoCaptureCastleProof)
+        {
+            ProcessCastleProofCapture();
+        }
     }
 
     /// <summary>Runs the second group of automated proof captures (Thermocouple to Magic Sliders).</summary>

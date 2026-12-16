@@ -127,7 +127,10 @@ public partial class MainWorld
             while (_pendingSpeechBubbles.TryDequeue(out var bubble))
             {
                 _voxelPresentation.DisplaySpeechBubble(bubble.EntityId, bubble.Text, bubble.Tone, bubble.Duration);
-                PlaySpeechAudioForBubble(bubble.Text, bubble.Tone);
+                if (bubble.SpeakTts)
+                {
+                    PlaySpeechAudioForBubble(bubble.Text, bubble.Tone);
+                }
             }
         }
     }

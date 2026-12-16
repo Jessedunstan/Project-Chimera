@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
 using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Macro.Structures;
@@ -36,7 +37,7 @@ public sealed class VoxelWorld : IVoxelVolume
     private const int ChunkMask = VoxelChunk.SizeX - 1;
     private const int MaxLocal = VoxelChunk.SizeX - 1;
 
-    private static readonly Comparison<ChunkCoord> DirtyOrderComparison = CompareXZY;
+    private static readonly IComparer<ChunkCoord> DirtyOrderComparer = Comparer<ChunkCoord>.Create(CompareXZY);
 
     private readonly object _chunkSyncLock = new();
     private readonly Dictionary<ChunkCoord, VoxelChunk> _chunks = new();
@@ -55,6 +56,9 @@ public sealed class VoxelWorld : IVoxelVolume
     private long _droppedRetiredChunkCount, _droppedPooledChunkCount;
     private readonly List<ChunkCoord> _dirtyScratch = new();
     private readonly ChunkNeighborhood _remeshNeighborhood = new();
+    private readonly List<VoxelChunk> _parallelChunks = new();
+    private readonly List<ChunkNeighborhood> _parallelNeighborhoods = new();
+    private readonly List<ChunkMeshData> _parallelMeshes = new();
     [ThreadStatic] private static VoxelWorld? t_structureStampWorld; // per thread: the world of the open BeginStructureStamp scope
 
     /// <summary>
@@ -1021,6 +1025,22 @@ public sealed class VoxelWorld : IVoxelVolume
     /// </summary>
     public int RemeshDirty(IVoxelMesher mesher, List<ChunkMeshData> output, SubterraneanFogOfWarEngine? fogOfWar, VoxelChunkStreamer? streamer)
     {
+        return RemeshDirty(mesher, output, fogOfWar, streamer, meshPool: null);
+    }
+
+    private static bool IsParallelThreadSafeMesher(IVoxelMesher mesher) =>
+        mesher is DualContouring.DualContourMesher ||
+        mesher is GreedyVoxelMesher ||
+        mesher is Presentation.Foveation.FoveatedDetailMesher;
+
+    /// <summary>
+    /// Re-meshes dirty chunks with optional <see cref="ChunkMeshDataPool"/> buffer pooling and deterministic
+    /// parallel execution for thread-safe meshers (<see cref="DualContouring.DualContourMesher"/>,
+    /// <see cref="GreedyVoxelMesher"/>, <see cref="Presentation.Foveation.FoveatedDetailMesher"/>).
+    /// Output list ordering matches the sorted <see cref="ChunkCoord"/> order bit-for-bit.
+    /// </summary>
+    public int RemeshDirty(IVoxelMesher mesher, List<ChunkMeshData> output, SubterraneanFogOfWarEngine? fogOfWar, VoxelChunkStreamer? streamer, ChunkMeshDataPool? meshPool)
+    {
         ArgumentNullException.ThrowIfNull(mesher);
         ArgumentNullException.ThrowIfNull(output);
 
@@ -1042,69 +1062,147 @@ public sealed class VoxelWorld : IVoxelVolume
             return 0;
         }
 
-        _dirtyScratch.Sort(DirtyOrderComparison);
-
-        int remeshedCount = 0;
-        for (int i = 0; i < _dirtyScratch.Count; i++)
+        if (_dirtyScratch.Count > 1)
         {
-            ChunkCoord coord = _dirtyScratch[i];
-            VoxelChunk? chunk;
-            lock (_chunkSyncLock)
+            _dirtyScratch.Sort(DirtyOrderComparer);
+        }
+
+        // Single-chunk or custom non-thread-safe mesher fast path
+        if (_dirtyScratch.Count == 1 || !IsParallelThreadSafeMesher(mesher))
+        {
+            int remeshedCount = 0;
+            for (int i = 0; i < _dirtyScratch.Count; i++)
             {
-                if (!_chunks.TryGetValue(coord, out chunk))
+                ChunkCoord coord = _dirtyScratch[i];
+                VoxelChunk? chunk;
+                lock (_chunkSyncLock)
+                {
+                    if (!_chunks.TryGetValue(coord, out chunk))
+                    {
+                        continue;
+                    }
+
+                    if (fogOfWar != null && !fogOfWar.ShouldMeshChunk(coord))
+                    {
+                        chunk.IsDirty = false;
+                        continue;
+                    }
+
+                    if (streamer != null)
+                    {
+                        if (streamer.IsRetiring(coord) || HasNeighborAwaitingLoad(coord, streamer))
+                        {
+                            DeferredDirtyCount++;
+                            continue;
+                        }
+                    }
+
+                    PopulateNeighborhoodLocked(coord, chunk, _remeshNeighborhood);
+                }
+
+                var mesh = meshPool != null ? meshPool.Rent(coord) : new ChunkMeshData();
+                mesher.GenerateMesh(chunk, mesh, _remeshNeighborhood);
+                _remeshNeighborhood.Clear();
+                chunk.IsDirty = false;
+                output.Add(mesh);
+                remeshedCount++;
+            }
+
+            _dirtyScratch.Clear();
+            return remeshedCount;
+        }
+
+        // Deterministic parallel batch path: snapshot neighborhoods under lock once, mesh in parallel, emit in sorted order.
+        _parallelChunks.Clear();
+        _parallelMeshes.Clear();
+        int activeCount = 0;
+
+        lock (_chunkSyncLock)
+        {
+            for (int i = 0; i < _dirtyScratch.Count; i++)
+            {
+                ChunkCoord coord = _dirtyScratch[i];
+                if (!_chunks.TryGetValue(coord, out VoxelChunk? chunk))
                 {
                     continue;
                 }
 
                 if (fogOfWar != null && !fogOfWar.ShouldMeshChunk(coord))
                 {
-                    // 100% Undiscovered subterranean chunk: skip greedy meshing and GPU upload.
-                    // When Line-of-Sight reaches this chunk, DrainNewlyDiscoveredChunks marks it dirty on demand.
                     chunk.IsDirty = false;
                     continue;
                 }
 
                 if (streamer != null)
                 {
-                    if (streamer.IsRetiring(coord))
-                    {
-                        // Do not mesh it now, but keep the dirty mark: an unload removes the chunk with its mark, and a
-                        // center move can bring it back in range (a teleport prewarm loads chunks before the center moves).
-                        DeferredDirtyCount++;
-                        continue;
-                    }
-
-                    if (HasNeighborAwaitingLoad(coord, streamer))
+                    if (streamer.IsRetiring(coord) || HasNeighborAwaitingLoad(coord, streamer))
                     {
                         DeferredDirtyCount++;
                         continue;
                     }
                 }
 
-                for (int dz = -1; dz <= 1; dz++)
+                if (activeCount >= _parallelNeighborhoods.Count)
                 {
-                    for (int dy = -1; dy <= 1; dy++)
-                    {
-                        for (int dx = -1; dx <= 1; dx++)
-                        {
-                            VoxelChunk? slotChunk = (dx == 0 && dy == 0 && dz == 0)
-                                ? chunk
-                                : FindChunk(coord.Step(dx, dy, dz));
-                            _remeshNeighborhood.SetNeighbor(dx, dy, dz, slotChunk);
-                        }
-                    }
+                    _parallelNeighborhoods.Add(new ChunkNeighborhood());
                 }
-            }
+                ChunkNeighborhood neighborhood = _parallelNeighborhoods[activeCount];
+                PopulateNeighborhoodLocked(coord, chunk, neighborhood);
 
-            var mesh = new ChunkMeshData();
-            mesher.GenerateMesh(chunk, mesh, _remeshNeighborhood);
-            chunk.IsDirty = false;
-            output.Add(mesh);
-            remeshedCount++;
+                _parallelChunks.Add(chunk);
+                _parallelMeshes.Add(meshPool != null ? meshPool.Rent(coord) : new ChunkMeshData());
+                activeCount++;
+            }
         }
 
+        if (activeCount == 1)
+        {
+            mesher.GenerateMesh(_parallelChunks[0], _parallelMeshes[0], _parallelNeighborhoods[0]);
+            _parallelNeighborhoods[0].Clear();
+            _parallelChunks[0].IsDirty = false;
+            output.Add(_parallelMeshes[0]);
+        }
+        else if (activeCount > 1)
+        {
+            ExecuteParallelRemesh(mesher, activeCount);
+
+            for (int i = 0; i < activeCount; i++)
+            {
+                _parallelNeighborhoods[i].Clear();
+                _parallelChunks[i].IsDirty = false;
+                output.Add(_parallelMeshes[i]);
+            }
+        }
+
+        _parallelChunks.Clear();
+        _parallelMeshes.Clear();
         _dirtyScratch.Clear();
-        return remeshedCount;
+        return activeCount;
+    }
+
+    private void ExecuteParallelRemesh(IVoxelMesher mesher, int activeCount)
+    {
+        Parallel.For(0, activeCount, i =>
+        {
+            mesher.GenerateMesh(_parallelChunks[i], _parallelMeshes[i], _parallelNeighborhoods[i]);
+        });
+    }
+
+    private void PopulateNeighborhoodLocked(ChunkCoord coord, VoxelChunk centerChunk, ChunkNeighborhood dest)
+    {
+        for (int dz = -1; dz <= 1; dz++)
+        {
+            for (int dy = -1; dy <= 1; dy++)
+            {
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    VoxelChunk? slotChunk = (dx == 0 && dy == 0 && dz == 0)
+                        ? centerChunk
+                        : FindChunk(coord.Step(dx, dy, dz));
+                    dest.SetNeighbor(dx, dy, dz, slotChunk);
+                }
+            }
+        }
     }
 
     /// <summary>True when one of the 26 neighbors is not resident and the streamer will load it. Call inside the chunk lock.</summary>

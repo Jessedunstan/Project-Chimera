@@ -86,7 +86,7 @@ public partial class MainWorld
             "sh_radiance" or "radiance" => ShelterFloorCentre(),
             "seismic_shock" or "shock" => ShelterFloorCentre(),
             "spire" or "necromancer" or "tower" => _chronicleGenerator.Spires != null && _chronicleGenerator.Spires.Length > 0 ? new Vector3(_chronicleGenerator.Spires[0].LocationX, _chronicleGenerator.Spires[0].LocationY + 1.0f, _chronicleGenerator.Spires[0].LocationZ + 5.0f) : new Vector3(sx, sy + 20.0f, sz),
-            "sky" or "atmosfar" or "malachor" or "leviathan" or "46" => FindNearestSkyIslandPoint() + new Vector3(-12f, 5f, -12f),
+            "sky" or "atmosfar" or "malachor" or "leviathan" or "46" => FindNearestSkyIslandPoint(),
             "spawn" or "colony" or "surface" or "shelter" => ShelterFloorCentre(), // the origin is a wall corner
             _ => null
         };

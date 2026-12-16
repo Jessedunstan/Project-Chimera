@@ -1,7 +1,60 @@
 using System;
+using System.Collections.Concurrent;
 using System.Numerics;
+using System.Threading;
 
 namespace Chimera.Core.Voxels;
+
+/// <summary>
+/// Thread-safe lock-free pool of reusable <see cref="ChunkMeshData"/> instances and their backing
+/// vertex/normal/color/UV/index buffers, eliminating steady-state GC allocations during chunk streaming.
+/// </summary>
+public sealed class ChunkMeshDataPool
+{
+    public static readonly ChunkMeshDataPool Shared = new(maxCapacity: 512);
+
+    private readonly ConcurrentQueue<ChunkMeshData> _pool = new();
+    private readonly int _maxCapacity;
+    private int _approxCount;
+
+    public ChunkMeshDataPool(int maxCapacity = 512)
+    {
+        _maxCapacity = Math.Max(16, maxCapacity);
+    }
+
+    public int PooledCount => Volatile.Read(ref _approxCount);
+
+    public ChunkMeshData Rent(ChunkCoord coord)
+    {
+        if (_pool.TryDequeue(out ChunkMeshData? mesh))
+        {
+            Interlocked.Decrement(ref _approxCount);
+            mesh.Reset(coord);
+            return mesh;
+        }
+
+        return new ChunkMeshData(initialVertexCapacity: 1024, initialIndexCapacity: 1536)
+        {
+            OwnerPool = this,
+            Coord = coord
+        };
+    }
+
+    public void Return(ChunkMeshData mesh)
+    {
+        if (mesh == null) return;
+        mesh.Reset(default);
+
+        if (Volatile.Read(ref _approxCount) >= _maxCapacity)
+        {
+            return;
+        }
+
+        mesh.OwnerPool = this;
+        Interlocked.Increment(ref _approxCount);
+        _pool.Enqueue(mesh);
+    }
+}
 
 /// <summary>
 /// Contiguous unmanaged mesh buffer representing the greedy-meshed geometry of a voxel chunk.
@@ -9,6 +62,8 @@ namespace Chimera.Core.Voxels;
 /// </summary>
 public sealed class ChunkMeshData
 {
+    internal ChunkMeshDataPool? OwnerPool { get; set; }
+
     public ChunkCoord Coord { get; set; }
 
     private Vector3[] _vertices;
@@ -76,6 +131,14 @@ public sealed class ChunkMeshData
         IndexCount = 0;
         FluidVertexCount = 0;
         FluidIndexCount = 0;
+    }
+
+    /// <summary>
+    /// Returns this <see cref="ChunkMeshData"/> and its backing arrays to its owning <see cref="ChunkMeshDataPool"/> (if pooled).
+    /// </summary>
+    public void ReturnToPool()
+    {
+        OwnerPool?.Return(this);
     }
 
     public void EnsureCapacity(int additionalVertices, int additionalIndices)

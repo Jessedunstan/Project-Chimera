@@ -554,7 +554,7 @@ public class ContractsAndArchitectureTests
         // 2. MainWorld must integrate SubterraneanFogOfWarEngine into RemeshDirty and VoxelWorldPresentation
         Assert.Contains("SubterraneanFogOfWarEngine", mainWorldCode);
         // The remesh wiring is also covered at runtime by --self-test chunk_meshes_around_hero (not the fog of war part).
-        Assert.Contains("_voxelWorld.RemeshDirty(_mesher, dirtyMeshes, _fogOfWar, _streamer)", mainWorldCode);
+        Assert.Contains("_voxelWorld.RemeshDirty(_mesher, dirtyMeshes, _fogOfWar, _streamer", mainWorldCode);
         Assert.Contains("_voxelPresentation.FogOfWarEngine = _fogOfWar", mainWorldCode);
 
         // 3. VoxelSliceCapRenderer must enforce #08080A anti-cheat blackout on Undiscovered voxels

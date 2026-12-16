@@ -30,32 +30,55 @@ public partial class MainWorld
 
     private Vector3 FindNearestSkyIslandPoint()
     {
-        var heroPos = _cameraController?.HeroPosition ?? Vector3.Zero;
-        int hx = (int)MathF.Floor(heroPos.X);
-        int hz = (int)MathF.Floor(heroPos.Z);
-        if (_voxelWorld == null) return new Vector3(hx + 18f, 158f, hz + 18f);
+        var heroPos = _cameraController?.HeroPosition ?? _shelterCenterPos;
+        float hx = heroPos.X;
+        float hz = heroPos.Z;
 
-        Vector3 best = new Vector3(hx + 18f, 158f, hz + 18f);
-        float bestDistSq = float.MaxValue;
-        for (int y = 210; y >= 115; y -= 2)
+        // 1. Check active sailing sky island if directly overhead or closer than the nearest anchored island.
+        SVector3? sailingBoard = null;
+        float sailingDistSq = float.MaxValue;
+        bool sailingOverhead = false;
+        var replica = _skyIslandReplica;
+        if (replica != null && _skyIslandLatestPose.Tick != 0)
         {
-            for (int x = hx - 80; x <= hx + 80; x += 4)
+            SVector3 com = _skyIslandLatestPose.CenterOfMass;
+            float dx = com.X - hx;
+            float dz = com.Z - hz;
+            sailingDistSq = (dx * dx) + (dz * dz);
+            float halfSpan = MathF.Max(replica.Body.SizeX, replica.Body.SizeZ) * 0.55f;
+            sailingOverhead = sailingDistSq <= (halfSpan * halfSpan);
+            SVector3 board = SkyIslandBoardPointWorld();
+            sailingBoard = new SVector3(board.X, board.Y + 0.15f, board.Z);
+        }
+
+        if (sailingOverhead && sailingBoard.HasValue)
+        {
+            return new Vector3(sailingBoard.Value.X, sailingBoard.Value.Y, sailingBoard.Value.Z);
+        }
+
+        // 2. Resolve nearest anchored Malachor V island top deck (prioritizing any island directly overhead).
+        if (Chimera.Core.Voxels.SkyArchipelagoGenerator.TryResolveSafeDeckArrival(
+                _config.Seed, hx, hz, out SVector3 anchoredFeet, _voxelWorld))
+        {
+            if (sailingBoard.HasValue)
             {
-                for (int z = hz - 80; z <= hz + 80; z += 4)
+                float adx = anchoredFeet.X - hx;
+                float adz = anchoredFeet.Z - hz;
+                float anchoredDistSq = (adx * adx) + (adz * adz);
+                if (sailingDistSq < anchoredDistSq)
                 {
-                    if (_voxelWorld.GetVoxel(x, y, z).Material == MaterialId.MalachorV)
-                    {
-                        float d2 = (x - hx) * (x - hx) + (z - hz) * (z - hz);
-                        if (d2 < bestDistSq)
-                        {
-                            bestDistSq = d2;
-                            best = new Vector3(x, y, z);
-                        }
-                    }
+                    return new Vector3(sailingBoard.Value.X, sailingBoard.Value.Y, sailingBoard.Value.Z);
                 }
             }
+            return new Vector3(anchoredFeet.X, anchoredFeet.Y, anchoredFeet.Z);
         }
-        return best;
+
+        if (sailingBoard.HasValue)
+        {
+            return new Vector3(sailingBoard.Value.X, sailingBoard.Value.Y, sailingBoard.Value.Z);
+        }
+
+        return new Vector3(hx, 160f, hz);
     }
 
     private void HandleLizardCommand(string[] parts)

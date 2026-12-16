@@ -439,12 +439,21 @@ public partial class ScenarioNavigatorModal : Control
         )
     };
 
+    private Func<string, Vector3?>? _dynamicSpawnResolver;
+
     public void ConfigureDynamicSpawns(Func<string, Vector3?> spawnResolver)
     {
+        _dynamicSpawnResolver = spawnResolver;
+        RefreshDynamicSpawns();
+    }
+
+    private void RefreshDynamicSpawns()
+    {
+        if (_dynamicSpawnResolver == null) return;
         for (int i = 0; i < Scenarios.Count; i++)
         {
             var s = Scenarios[i];
-            var resolved = spawnResolver(s.Id);
+            var resolved = _dynamicSpawnResolver(s.Id);
             if (resolved.HasValue)
             {
                 Scenarios[i] = s with { Position = resolved.Value };
@@ -785,6 +794,7 @@ public partial class ScenarioNavigatorModal : Control
     {
         _isOpen = true;
         Visible = true;
+        RefreshDynamicSpawns();
         ShowListView();
         _searchEdit.Text = "";
         PopulateScenarioCards("");

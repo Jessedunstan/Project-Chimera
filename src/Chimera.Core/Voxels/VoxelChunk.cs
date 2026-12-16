@@ -138,22 +138,48 @@ public sealed class VoxelChunk : IVoxelVolume
         int originX = Coord.X * SizeX;
         int originY = Coord.Y * SizeY;
         int originZ = Coord.Z * SizeZ;
+        int seaLevelY = stratigraphy.SeaLevelY;
 
         _nonAirCount = 0;
         _fluidCount = 0;
 
-        for (int y = 0; y < SizeY; y++)
+        const int yIndexStride = SizeX * SizeZ;
+        for (int z = 0; z < SizeZ; z++)
         {
-            int worldY = originY + y;
-            for (int z = 0; z < SizeZ; z++)
+            int worldZ = originZ + z;
+            for (int x = 0; x < SizeX; x++)
             {
-                int worldZ = originZ + z;
-                for (int x = 0; x < SizeX; x++)
-                {
-                    int worldX = originX + x;
-                    int index = GetIndex(x, y, z);
+                int worldX = originX + x;
+                var col = stratigraphy.PrepareColumnContext(worldX, worldZ, originY, SizeY);
+                int index = (z * SizeX) + x;
 
-                    StratumSample sample = stratigraphy.SampleVoxel(worldX, worldY, worldZ);
+                // Fast path: entire vertical column is open sky above terrain and sea level
+                if (originY > col.SurfaceY && originY > seaLevelY)
+                {
+                    for (int y = 0; y < SizeY; y++, index += yIndexStride)
+                    {
+                        _voxels[index] = Voxel.Air;
+                    }
+                    continue;
+                }
+
+                // Fast path: entire vertical column is open ocean above terrain and at/below sea level
+                if (originY > col.SurfaceY && (originY + SizeY - 1) <= seaLevelY)
+                {
+                    Voxel seaWater = Voxel.CreateFluid(MaterialId.LiquidWater, temperatureK: Voxel.StandardRoomTemperatureK, bioluminescence: 0, fluidDepth: 7);
+                    for (int y = 0; y < SizeY; y++, index += yIndexStride)
+                    {
+                        _voxels[index] = seaWater;
+                        _nonAirCount++;
+                        _fluidCount++;
+                    }
+                    continue;
+                }
+
+                for (int y = 0; y < SizeY; y++, index += yIndexStride)
+                {
+                    int worldY = originY + y;
+                    StratumSample sample = stratigraphy.SampleVoxelInColumn(in col, worldY);
                     // Sea and lake water above the surface up to sea level has the Air layer and the LiquidWater
                     // material, so test it before the Air test. The far terrain draws the same water.
                     if (sample.EffectiveMaterial == MaterialId.LiquidWater)
@@ -193,8 +219,8 @@ public sealed class VoxelChunk : IVoxelVolume
                         VoxelSliderVector sliders = default;
                         if (sample.LayerType == StratigraphicLayerType.Soil)
                         {
-                            int surfaceY = stratigraphy.GetSurfaceElevation(worldX, worldZ);
-                            bool isTop = (worldY == surfaceY - 1) || (sample.EffectiveMaterial == MaterialId.SoilLoam && stratigraphy.SampleVoxel(worldX, worldY + 1, worldZ).IsAir);
+                            bool isTop = (worldY == col.SurfaceY - 1) ||
+                                         (sample.EffectiveMaterial == MaterialId.SoilLoam && (worldY + 1) > col.SurfaceY && (worldY + 1) > seaLevelY);
                             float turf = isTop ? 0.85f : 0.0f;
                             float moisture = 0.35f;
                             float gravel = sample.EffectiveMaterial == MaterialId.SoilSand ? 0.35f : 0.05f;

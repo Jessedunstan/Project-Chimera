@@ -118,15 +118,35 @@ public partial class MainWorld
         });
     }
 
+    private const ulong TtsBubbleGlobalCooldownMs = 3500UL;
+    private const ulong TtsBubbleSamePhraseCooldownMs = 120000UL;
+    private ulong _lastTtsBubbleSpokenMs;
+    private readonly System.Collections.Generic.Dictionary<string, ulong> _ttsBubbleSpokenAtMs = new(StringComparer.OrdinalIgnoreCase);
+
     private static string CleanSpeechForTts(string raw) => SpeechNarrationFormatter.CleanSpeechForSynthesis(raw);
 
-    private void PlaySpeechAudioForBubble(string text, string tone)
+    private void PlaySpeechAudioForBubble(string text, string tone, bool bypassRateLimit = false)
     {
         if (!_ttsAudioEnabled) return;
         try
         {
             string clean = CleanSpeechForTts(text);
             if (string.IsNullOrWhiteSpace(clean)) return;
+
+            if (!bypassRateLimit)
+            {
+                ulong nowMs = Time.GetTicksMsec();
+                if (_lastTtsBubbleSpokenMs != 0 && (nowMs - _lastTtsBubbleSpokenMs) < TtsBubbleGlobalCooldownMs)
+                {
+                    return;
+                }
+                if (_ttsBubbleSpokenAtMs.TryGetValue(clean, out ulong lastSameMs) && (nowMs - lastSameMs) < TtsBubbleSamePhraseCooldownMs)
+                {
+                    return;
+                }
+                _lastTtsBubbleSpokenMs = nowMs;
+                _ttsBubbleSpokenAtMs[clean] = nowMs;
+            }
 
             float pitch = tone switch
             {
@@ -249,7 +269,7 @@ public partial class MainWorld
         _lastNarratorNarration = $"[{script.SpeakerRoleOrId}] \"{script.DialogueText}\"";
         _lastNarratorEmotion = script.EmotionTag;
         GD.Print($"[Chimera.Narrator] Spoken ({script.EmotionTag}): \"{script.DialogueText}\"");
-        PlaySpeechAudioForBubble(script.DialogueText, script.EmotionTag);
+        PlaySpeechAudioForBubble(script.DialogueText, script.EmotionTag, bypassRateLimit: true);
     }
 
     private static float DeterministicUnitFloat(ulong seed, ulong salt)

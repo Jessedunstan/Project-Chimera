@@ -140,22 +140,9 @@ public sealed class FoveatedDetailMesher : IVoxelMesher
             return;
         }
 
-        float threshold = Inner.AdaptiveCollapseResidualThreshold;
-        bool adaptive = Inner.EnableAdaptiveOctreeCollapse;
-        bool level2 = Inner.EnableDistantLevel2OctreeCollapse;
-        try
-        {
-            Inner.EnableAdaptiveOctreeCollapse = true;
-            Inner.AdaptiveCollapseResidualThreshold = threshold * MathF.Max(1f, settings.CoarseResidualScale);
-            Inner.EnableDistantLevel2OctreeCollapse = level2 || level >= ObserverDetailScorer.CoarsestLevel;
-            Inner.GenerateMesh(chunk, outputMesh, volume);
-        }
-        finally
-        {
-            Inner.AdaptiveCollapseResidualThreshold = threshold;
-            Inner.EnableAdaptiveOctreeCollapse = adaptive;
-            Inner.EnableDistantLevel2OctreeCollapse = level2;
-        }
+        float threshold = Inner.AdaptiveCollapseResidualThreshold * MathF.Max(1f, settings.CoarseResidualScale);
+        bool level2 = Inner.EnableDistantLevel2OctreeCollapse || level >= ObserverDetailScorer.CoarsestLevel;
+        Inner.GenerateMesh(chunk, outputMesh, volume, enableAdaptiveCollapse: true, adaptiveCollapseThreshold: threshold, enableDistantLevel2Collapse: level2);
     }
 
     /// <summary>The bounding sphere of a chunk in world metres.</summary>
