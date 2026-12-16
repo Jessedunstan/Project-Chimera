@@ -33,21 +33,35 @@ public sealed class VoiceIntentParser
 {
     private const int MaxNumbers = 3; // buffer capacity: x, y, z
     private readonly VoiceEntityIndex _index;
-    private readonly VoiceCommandParser _legacy = new();
+    private readonly VoiceTranscriptCleaner _cleaner;
+    private readonly VoiceCommandParser _legacy;
     private readonly VoiceEntityRef[] _targetScratch = new VoiceEntityRef[4]; // buffer capacity: target candidates
 
-    public VoiceIntentParser(VoiceEntityIndex index)
+    public VoiceIntentParser(VoiceEntityIndex index, VoiceTranscriptCleaner? cleaner = null)
     {
         _index = index ?? throw new ArgumentNullException(nameof(index));
+        _cleaner = cleaner ?? VoiceTranscriptCleaner.Default;
+        _legacy = new VoiceCommandParser(_cleaner);
     }
 
     public VoiceEntityIndex Index => _index;
+    public VoiceTranscriptCleaner Cleaner => _cleaner;
 
     /// <summary>Parses one sentence. Writes the ranked candidates of the primary entity into <paramref name="candidates"/>.</summary>
     public VoiceDirective Parse(string sentence, Span<VoiceEntityRef> candidates)
+        => Parse((sentence ?? string.Empty).AsSpan(), candidates);
+
+    /// <summary>Zero-allocation <see cref="ReadOnlySpan{T}"/> overload parsing one sentence after pre-parser cleanup.</summary>
+    public VoiceDirective Parse(ReadOnlySpan<char> sentence, Span<VoiceEntityRef> candidates)
     {
+        Span<char> cleanBuffer = stackalloc char[VoiceTranscriptCleaner.DefaultBufferCapacity];
+        int cleanLen = sentence.Length <= cleanBuffer.Length
+            ? _cleaner.CleanInto(sentence, cleanBuffer)
+            : _cleaner.CleanInto(sentence[..cleanBuffer.Length], cleanBuffer);
+        ReadOnlySpan<char> clean = cleanBuffer[..cleanLen];
+
         Span<VoiceToken> tokens = stackalloc VoiceToken[VoiceEntityIndex.MaxTokens];
-        int count = _index.Tokenize(sentence.AsSpan(), tokens);
+        int count = _index.Tokenize(clean, tokens);
         tokens = tokens[..count];
 
         // 1. Verb: a status word wins ("tell me how hurt I am"); otherwise the first verb phrase.
@@ -109,7 +123,7 @@ public sealed class VoiceIntentParser
             }
             else
             {
-                legacy = _legacy.Parse(sentence).Action;
+                legacy = _legacy.ParsePreCleaned(clean, string.Empty).Action;
                 verb = FromLegacy(legacy);
                 if (verb == VoiceVerbClass.Tell && primary.Kind == VoiceEntityKind.Actor)
                 {

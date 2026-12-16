@@ -506,8 +506,22 @@ public static class DfStructuralIntegrityScanner
             // Remove from ceiling / floating location
             world.SetVoxel(item.X, item.Y, item.Z, Voxel.Air);
 
-            // Place as impact debris at floor level
-            world.SetVoxel(item.X, landingY, item.Z, new Voxel(item.Material));
+            // Compute impact shatter strain & gravel fragmentation continuously from kinetic energy vs ImpactFracture
+            float fractureRefJ = MathF.Max(1000.0f, props.ImpactFracture * 4.0f);
+            float shatter01 = Math.Clamp(kineticEnergy / fractureRefJ, 0.15f, 1.0f);
+            var impactSliders = new VoxelSliderVector(
+                currentVoxel.Sliders.MoistureSlider,
+                floraGrowth01: 0.0f,
+                aggregateGravel01: Math.Clamp(currentVoxel.Sliders.AggregateGravelSlider + (shatter01 * 0.75f), 0.0f, 1.0f),
+                strain01: MathF.Max(currentVoxel.Sliders.StrainNormalized, shatter01),
+                siltLevel03: currentVoxel.Sliders.MudSiltLevel);
+
+            // Place physically fractured impact debris at floor level
+            world.SetVoxel(
+                item.X,
+                landingY,
+                item.Z,
+                Voxel.CreateSolid(item.Material, currentVoxel.TemperatureK, currentVoxel.Bioluminescence, impactSliders));
 
             if (eventsWritten < eventsBuffer.Length)
             {

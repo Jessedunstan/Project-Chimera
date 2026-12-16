@@ -164,65 +164,43 @@ public readonly struct RawMaterialProperties : IEquatable<RawMaterialProperties>
         float youngsGpa = MathF.Max(TensileYoungsModulusPa, CompressiveYoungsModulusPa) / 1e9f;
         float rigidity = Math.Clamp(youngsGpa / 350.0f, 0.05f, 1.0f);
 
-        // Brittleness is the discrepancy between compressive and tensile yield,
-        // and low strain at yield (e.g. stone shatters under tension, metals stretch).
+        // Continuous phase-solidness factor from compressive yield: liquids have <= 10 kPa yield -> 0.0, solids -> 1.0.
+        float solidness = Math.Clamp((CompressiveYield - 5.0f) / 50.0f, 0.0f, 1.0f);
+
+        // Brittleness emerges continuously from lack of plastic elongation reserve (Fracture vs Yield),
+        // compressive/tensile asymmetry, and stiffness-to-compliance balance — zero category switches.
         float yieldRatio = CompressiveYield / MathF.Max(1.0f, TensileYield);
-        float brittleness = Category switch
-        {
-            MaterialCategory.Soil => 0.05f,
-            MaterialCategory.SedimentaryRock => Math.Clamp(0.70f + (yieldRatio * 0.01f), 0.70f, 0.98f),
-            MaterialCategory.MetamorphicRock => Math.Clamp(0.65f + (yieldRatio * 0.01f), 0.65f, 0.95f),
-            MaterialCategory.IgneousExtrusiveRock => 0.85f,
-            MaterialCategory.IgneousIntrusiveRock => 0.80f,
-            MaterialCategory.Gem => 0.95f,
-            MaterialCategory.Metal => Math.Clamp(0.10f + (TensileYield / 2_000_000.0f) * 0.2f, 0.05f, 0.40f),
-            MaterialCategory.Organic => 0.30f,
-            MaterialCategory.Liquid => 0.0f,
-            _ => 0.5f
-        };
+        float plasticMargin = MathF.Max(0.0f, TensileFracture - TensileYield) / MathF.Max(1.0f, TensileYield);
+        float elasticCleavage = 1.0f / (1.0f + (plasticMargin * 3.0f));
+        float asym = Math.Clamp(MathF.Log10(MathF.Max(1.0f, yieldRatio)) * 0.45f, 0.0f, 0.65f);
+        float strainCompliancePenalty = Math.Clamp(TensileStrainAtYield / 6000.0f, 0.0f, 0.45f);
+        float rawBrittleness = (elasticCleavage * 0.62f)
+            + (asym * 0.42f)
+            + (rigidity * (1.0f - Math.Clamp(plasticMargin, 0.0f, 1.0f)) * 0.38f)
+            - strainCompliancePenalty;
+        float brittleness = solidness * Math.Clamp(rawBrittleness, 0.02f, 0.98f);
 
-        // Malleability is high in ductile metals (gold, copper, lead) and low in ceramics/rocks
-        float malleability = Category switch
-        {
-            MaterialCategory.Metal => Math.Clamp(1.0f - (TensileYield / 1_500_000.0f), 0.3f, 0.95f),
-            MaterialCategory.Soil => 0.60f,
-            MaterialCategory.Organic => 0.50f,
-            _ => 0.05f
-        };
+        // Malleability emerges inversely to brittleness and increases with plastic strain-hardening reserve.
+        float malleability = solidness * Math.Clamp(
+            (1.0f - brittleness)
+            * (0.65f + Math.Clamp(plasticMargin * 0.45f, 0.0f, 0.35f))
+            * Math.Clamp(1.10f - (TensileYield / 2_500_000.0f), 0.25f, 1.0f),
+            0.03f,
+            0.95f);
 
-        // Thermal conductivity normalized [0..1] where 1.0 is Copper (~400 W/m*K)
-        float thermalConductivity = Category switch
-        {
-            MaterialCategory.Metal => Id switch
-            {
-                MaterialId.MetalCopper => 1.0f,
-                MaterialId.MetalGold => 0.78f,
-                MaterialId.MetalSilver => 0.95f,
-                MaterialId.MetalBronze => 0.28f,
-                MaterialId.MetalIron => 0.20f,
-                MaterialId.MetalSteel => 0.12f,
-                MaterialId.MetalPlatinum => 0.18f,
-                MaterialId.MetalAdamantine => 1.0f,
-                _ => 0.20f
-            },
-            MaterialCategory.Gem => Id == MaterialId.GemDiamond ? 1.0f : 0.08f,
-            MaterialCategory.SedimentaryRock => 0.015f,
-            MaterialCategory.MetamorphicRock => 0.025f,
-            MaterialCategory.IgneousExtrusiveRock => 0.018f,
-            MaterialCategory.IgneousIntrusiveRock => 0.035f,
-            MaterialCategory.Liquid => Id == MaterialId.LiquidWater ? 0.005f : 0.05f,
-            MaterialCategory.Soil => 0.008f,
-            _ => 0.01f
-        };
+        // Thermal conductivity combines Debye lattice-phonon baseline (acoustic speed & density),
+        // diamond/adamantine high-frequency phonon transport (c_s > 9 km/s), and metallic free-electron mobility.
+        float basePhonon = Math.Clamp((TensileYoungsModulusPa / 3.5e12f) + (SolidDensity / 2.5e5f), 0.004f, 0.08f);
+        float phononLatticeBoost = Math.Clamp((AcousticSpeedMs - 9000.0f) / 6000.0f, 0.0f, 1.0f);
+        float metallicElectronBoost = solidness
+            * Math.Clamp((SolidDensity - 3500.0f) / 6000.0f, 0.0f, 1.0f)
+            * Math.Clamp(1.0f - (brittleness * 1.4f), 0.0f, 1.0f)
+            * Math.Clamp(400.0f / MathF.Max(120.0f, SpecificHeat), 0.15f, 1.0f);
+        float thermalConductivity = Math.Clamp(basePhonon + (phononLatticeBoost * 0.92f) + (metallicElectronBoost * 0.85f), 0.004f, 1.0f);
 
-        float friction = Category switch
-        {
-            MaterialCategory.Liquid => 0.05f,
-            MaterialCategory.Metal => 0.45f,
-            MaterialCategory.Gem => 0.25f,
-            MaterialCategory.Soil => 0.70f,
-            _ => 0.65f
-        };
+        // Surface friction derives from phase solidness, surface compliance (1 - rigidity), and polish/edge acuity (MaxEdge).
+        float polishSlip = Math.Clamp((MaxEdge - 10000.0f) / 300000.0f, 0.0f, 0.25f);
+        float friction = 0.05f + (solidness * Math.Clamp(0.72f - (rigidity * 0.22f) - polishSlip, 0.15f, 0.72f));
 
         return new PhysicalMaterialParameters(
             SolidDensity,

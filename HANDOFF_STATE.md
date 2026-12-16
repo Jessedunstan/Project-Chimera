@@ -9,6 +9,31 @@
 
 ## 0. Active Sprint Hand-Back Queue & Strategic Directives (File-Backed Bus)
 
+### `READY FOR COMMANDER INGESTION` — `4 - LANDSCAPE & WORLDGEN` Law XIII + Sprints 4, 5 & 6 (`/do-all` Autonomous Relay)
+- **Status:** `READY FOR COMMANDER INGESTION` (Law XIII codified in `AGENTS.md`, `109 / 109` targeted xUnit tests green, `0 B` GC, BS gate passed, RTX 3060 Ti Forward+ Vulkan proof eye-verified on TEST SEED `3249654f4f44954`).
+- **New Core Law Codified:**
+  - `AGENTS.md`: Added **Law XIII (Sim-First Visual Goal & Presentation-Sim Sync Law)** — visual goals described from the presentation layer MUST be implemented first in `Chimera.Core` and then represented/presented accurately in `Chimera.Presentation.Godot` so presentation and simulation never drift out of sync (`audit_rule_bloat.ps1`: `[PASS]`).
+- **Modified Owned Files (Scoped Lane — Zero `MainWorld*.cs` Edits):**
+  - `src/Chimera.Core/Voxels/DualContouring/DualContourMesher.cs` (Sprint 4):
+    - Added `IsDegenerateSliver(in Vector3 a, in Vector3 b, in Vector3 c)` inside `EmitQuad` to reject needle-thin slivers (aspect ratio `> ~200:1`) and zero-area triangles with `0 B` GC.
+  - `src/Chimera.Presentation.Godot/Shaders/voxel_terrain.gdshader` (Sprint 4):
+    - Added physical wet-shoreline & riverbank capillary darkening (`0.72x` albedo) and low-roughness (`0.18`) water-edge sheen along `u_sea_level_y` on Dual Contouring terrain (`is_dual_contour && !is_architectural`).
+  - `src/Chimera.Core/Macro/Biomes/ContinuousBiomeBlender.cs` (Sprints 5 & 6):
+    - Added `SampleAlpineTarnBasin(worldSeed, worldX, worldZ, out int tarnWaterLevelY)` (`0 B` GC) + cirque basin depression in `CalculateContinuousSurfaceElevation`.
+    - Added coastal sea-stack pillars (`inland in [-0.12..0.14], rockMask > 0.42`) and arid flat-topped sandstone mesas/buttes (`temp > 0.25, moist < -0.25`).
+  - `src/Chimera.Core/Macro/Geology/GeologicalStratigraphyGenerator.cs` (Sprints 5 & 6):
+    - Wired enclosed bank-clamped `MaterialId.LiquidWater` alpine tarn lakes (`surfaceY < tarnWaterY`, zero floating water) and Core-solid surface boulders (`rockyOutcrop > 0.58`) into `SampleVoxel`.
+  - `src/Chimera.Tests/DualContourHybridMesherTests.cs`:
+    - Added `AlpineTarnsAndNaturalLandforms_DeterministicZeroAllocAndBounded` (`0 B` GC, deterministic, bounded `[16..220]`).
+- **Verification Proof:**
+  - `dotnet build Chimera.sln`: **0 Error(s)**.
+  - Targeted 109-test terrain/river/landform/DualContouring/shader suite: **109 / 109 PASSED, 0 FAILED, 0 SKIPPED**.
+  - `Core using Godot count: 0` | `scripts/audit_full_job_bs_gate.ps1`: **`[PASS] ZERO BS VIOLATIONS`**.
+  - **Law XII Forward+ Vulkan Eye-Verification:** Captured & inspected `TESTS/proofs/landscape_refinement/screenshot_landscape_and_buildings.png` on RTX 3060 Ti (`TEST SEED 3249654f4f44954`).
+- **Commander 1-Line Ingest Command:** `git add AGENTS.md src/Chimera.Core/Voxels/DualContouring/DualContourMesher.cs src/Chimera.Core/Macro/Biomes/ContinuousBiomeBlender.cs src/Chimera.Core/Macro/Geology/GeologicalStratigraphyGenerator.cs src/Chimera.Presentation.Godot/Shaders/voxel_terrain.gdshader src/Chimera.Tests/DualContourHybridMesherTests.cs TESTS/proofs/landscape_refinement/screenshot_landscape_and_buildings.png && dotnet test src/Chimera.Tests/Chimera.Tests.csproj --filter "FullyQualifiedName~DualContourHybridMesherTests|FullyQualifiedName~BiomeAwareElevationTests|FullyQualifiedName~VoxelTerrainShader_MustUseCullBackAndDepthDrawOpaque"`
+
+---
+
 *(Queue clear — `4 - LANDSCAPE & WORLDGEN` Sprints 2 & 3 verified, eye-checked, and ingested by `1 - COMMANDER`.)*
 
 ---
@@ -72,25 +97,7 @@
   - **UI upgrades:** Architect dock moved below the top status bar (the Command Chat log and the Hero hotbar covered it at the bottom); the hologram tag has a constant screen size and shows the placement verdict.
   - **Proof:** `--capture-building-mode-proof` -> `TESTS/proofs/45_commander_building_mode/` (3 screenshots). Tests: 10 new Core tests + 1 contract test; full suite 1,653 / 1,653.
   - **Found, not fixed here:** the narrative director touches Godot nodes from the simulation worker (`ApplyNarrativeDirective`, `GetCurrentCharacterSensory`); chunk streaming remesh takes 300-500 ms per tick while new chunks load.
-- **Test-Suite Repair + `P1-J` (2026-12-10, first macOS / Apple Silicon session, base `e26f34b`):** The full solution run on `e26f34b` had 7 failures. Fixes:
-  - **Wiki link:** `wiki/rain_world/dropbug_and_centipede_kinematics.md` had an absolute `file:///c:/Users/...` link. It is now a relative link.
-  - **Deleted folder:** `Architecture_PresentationScenes_MustUseAuthoritativeAabbColliderForEntities` required `Scripts/Scenes` (removed in `922ad25`). The guard now scans all of `Scripts/`.
-  - **Species count:** `SplattingAvatarTests` pinned 11 species (enum has 22 + `None`). The count pin is gone; the test now checks each species. This exposed that Forgotten Beast and Thrall sculpts have 36 to 259 voxels, below the old 150-voxel floor. They now have a floor of 30. **Art debt:** raise the detail of these sculpts, then raise the floor.
-  - **Timing tests (`P1-J` and 20 more):** Wall-clock tests failed at random when 35 test assemblies ran in parallel (worse on Apple Silicon efficiency cores). All `Chimera.Tests` timing classes are now in `[Collection(PerfTestCollection.Name)]` (`src/Chimera.Tests/PerfTestCollection.cs`, `DisableParallelization = true`), so xUnit runs them after the parallel tests. Staging timing tests retry up to 6 times with a wait and keep the fastest result. No budget was changed. **Rule:** put each new Stopwatch test class in the `Perf` collection.
-  - **Non-deterministic `.bbmodel` UUIDs:** `BlockbenchModelExporter.GenerateDeterministicUuid` used `string.GetHashCode` (randomized per process), so each test run rewrote 63 tracked files. It now uses FNV-1a; the regenerated files are committed and stay stable.
-  - **Known rare flake (not fixed):** a zero-allocation test can report about 1.8 KB once in about 10 full runs (seen in `Atmospheric_VolumetricCloudTensorCoupling_ZeroAlloc`; the engine has no allocation). Probable cause: tiered JIT activity on the test thread.
-  - **Known proof flake (not fixed, 2026-12-13):** `--capture-economy-round4-proof` step `far_light_torch` can fail (seen in 1 of 10 runs: light range 14 m, expected 28 m). Probable cause: step 3 of `MainWorld.EconomyRound4Proof.cs` reads `_heroCavernLanternLight.OmniRange` in the frame in which the rune arrives; `UpdateCavernAtmosphere` sets the range in the next frame. The game rule is correct. Fix: in step 3, wait until the range ratio equals `FarLightFactor` (or the time limit) before the check.
-- **Phase 15.3 + Priority 1 Integration (`P1-A` through `P1-H`, Commits `19fcaee`..`e5d882c`, `1,233/1,233` tests green):**
-  - **`Phase 15.3` (`19fcaee`):** Fixed `DetonateDestructionPresenter` 0B-GC `SyncDamagedTerrainBricks`, extended `CavernRegionCarver` to Cavern 3 (`Y = -68..-44`), world-coupled `SporeBioluminescenceEngine.ScanActiveWorldEmitters` + dynamic cave light, unified `ResolveProofOutputDirectory` paths, and fixed `CaveWheatSheaf` material parity.
-  - **`P1-A` (`66aa48f`):** Grounded `DfBeastGenerator` in `MaterialRegistry`, mapped all 6 `DfBeastAttackVector`s to `DfSyndromeDefinition` (`101..106`), added `DfBeastSimulationEngine`, sculpted 6 `ForgottenBeast*` species, and wired `_heroHealth` + `_heroSyndromes` + `/beast` + melee raycast in `MainWorld.cs`.
-  - **`P1-B` (`c35faa0`):** Added 10 item archetypes with 1:1 `SimItemArchetypeRegistry` <-> `MicroVoxelItemCatalog` parity, fixed `DfArtifactWorkshopEngine` `MaterialId`, added `MasterworkArtifact` trade slot, unified Hero `workSpeed` across all 6 callsites, and wired `/brew` + `/mood`.
-  - **`P1-C` (`023d8f6`):** Wired `DfBridgeEngine.StepBridgeWorld` (architectural voxel drawbridges + Atom-Smasher), swept `DfSiegeBallisticsEngine.StepWorld` + `DoubleBufferedSnapshot` projectiles, entity-mass pressure plates, and `/bridge` + `/siege`.
-  - **`P1-D` (`4d2da32`):** Wired `DfTradeAndDiplomacyEngine` Elven wood taboo across all 9 `MaterialRegistry.IsWood` items, tree-felling counters across all 3 mining paths, 60Hz `DwarvenTradeDepotStation.StepSimulation`, `/trade`, and `WarDeclared`.
-  - **`P1-E` (`a4fb574`):** Fixed `DfBodyPartAnatomy` `HasBone` flag, unified `DfNecromancerGrimoireEngine` onto live `HistoricalLedger`, graduated `DfNecromancyCoreEngine` (`VoxelWorld` collision/gravity), sculpted 3 thrall species (`ThrallSeveredHand/Head/SkeletalRemains`), seed-derived spire placement, and `/grimoire`.
-  - **`P1-F` (`8417881`):** Completed `VoxelColorPalette` (`RockSlade`, `OreSphalerite`, `OreCinnabar`, `MineralSlag`), routed `VoxelChromaticCamouflageEngine` via palette + wall probes, added `WhiteLizard` & `CyanLizard` sculpts/species + alpha stealth tinting, fixed `AabbVoxelCollider.Step` horizontal `KinematicInput` + gravity for lizards, and wired `/lizard`.
-  - **`P1-G` (`cd82327`):** Ported `TraumaAndCatharsisSystem.CreateTrauma`/`RecordTrauma` + `ThoughtMemoryDefId.SocialFight`, fixed `AdvancedMentalBreakSystem.RecoverFromBreak` so post-break `Catharsis` actually injects, unified `SocialInteractionSimulator` + `UnmanagedSocialMatrix` + `ContinuousMoodModel`, wired 1Hz `StorytellerTensionEngine` (`TimeScaleMultiplier = 40f`) + `DwarvenTradeDepotStation.CalculateColonyWealth` + `/storyteller`.
-  - **`P1-H` (`e5d882c`):** Replaced `EvolutionaryRobotState` ghost Euler motion with 60Hz `AabbVoxelCollider.Step` physics + `MaterialRegistry`/magma/fluid hazards + `TryAdvanceOrRecoverGeneration`, sculpted `CreatureSpeciesId.EvolutionaryRobot`, pre-allocated `_publishedPawnsScratch` (0B GC), wired `/evo` + `Chimera.SimRunner` `[5/5]` (`0B GC`), and verified `verify_seed_3249654f4f44954.ps1` (`[3/3]` green).
-- **Sprints from Phase 10 to Wave 2 Presentation Closure (36 entries):** moved on 2026-12-10 to [docs/archive/HANDOFF_STATE_ARCHIVE_2026-12-10.md](docs/archive/HANDOFF_STATE_ARCHIVE_2026-12-10.md).
+- **Sprints from Phase 10 to Priority 1 (`P1-A`..`P1-J`) & Test-Suite Repair (38 entries):** moved to [docs/archive/HANDOFF_STATE_ARCHIVE_2026-12-10.md](docs/archive/HANDOFF_STATE_ARCHIVE_2026-12-10.md).
 
 ---
 

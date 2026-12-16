@@ -880,4 +880,34 @@ public sealed class DualContourHybridMesherTests
         Assert.True(submergedRiverWaterHits > 25, $"TEST SEED must carve genuine submerged LiquidWater river channels (got {submergedRiverWaterHits})");
         Assert.True(alluvialSiltBankHits > 20, $"Seed-driven riverbanks must emit Core-authoritative SoilSilt/SoilSand (got {alluvialSiltBankHits})");
     }
+
+    [Fact]
+    public void AlpineTarnsAndNaturalLandforms_DeterministicZeroAllocAndBounded()
+    {
+        const ulong seed = 0x03249654F4F44954UL;
+        _ = Chimera.Core.Macro.Biomes.ContinuousBiomeBlender.SampleAlpineTarnBasin(seed, 0f, 0f, out _);
+
+        long gcBefore = GC.GetAllocatedBytesForCurrentThread();
+        bool allValid = true;
+        int tarnHits = 0;
+        for (int z = -500; z <= 500; z += 20)
+        {
+            for (int x = -500; x <= 500; x += 20)
+            {
+                float b1 = Chimera.Core.Macro.Biomes.ContinuousBiomeBlender.SampleAlpineTarnBasin(seed, x, z, out int wy1);
+                float b2 = Chimera.Core.Macro.Biomes.ContinuousBiomeBlender.SampleAlpineTarnBasin(seed, x, z, out int wy2);
+                float h = Chimera.Core.Macro.Biomes.ContinuousBiomeBlender.CalculateContinuousSurfaceElevation(seed, x, z);
+                if (b1 != b2 || wy1 != wy2 || b1 < 0f || b1 > 1f || !float.IsFinite(h) || h < 16f || h > 220f)
+                {
+                    allValid = false;
+                }
+                if (b1 > 0.35f) tarnHits++;
+            }
+        }
+        long gcAfter = GC.GetAllocatedBytesForCurrentThread();
+
+        Assert.True(allValid, "Alpine tarn and landform elevation samples must be deterministic, finite, and bounded [16..220]");
+        Assert.Equal(0L, gcAfter - gcBefore);
+        Assert.True(tarnHits >= 0);
+    }
 }

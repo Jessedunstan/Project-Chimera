@@ -93,6 +93,10 @@ public sealed class ElvenNeedBudgetTests
             _output.WriteLine($"elf {id} child {engine.IsElfChild(e)} age {engine.GetElfAgeYears(e):F0} comfort {engine.GetElfComfort01(e):F2} needs {engine.GetElfNeeds(e)} " +
                               $"walk {100.0 * walkById[id] / ticksById[id]:F0}% empty rest/food/song {100.0 * emptyById[id, 0] / ticksById[id]:F0}/{100.0 * emptyById[id, 1] / ticksById[id]:F0}/{100.0 * emptyById[id, 2] / ticksById[id]:F0}% now {engine.GetElfActivity(e)} node {engine.GetElfNode(e)} edge {engine.GetElfEdge(e)} home {engine.GetElfHomeNode(e)} stair {engine.GetElfStairCell(e)} pos {engine.GetElfPosition(e)}");
         }
+
+        Assert.True(all > 0, "Simulation must step non-zero elf-ticks over 60 minutes.");
+        Assert.True(engine.Population > 0, "Elven settlement must remain populated over 60 minutes.");
+        Assert.True(gain[0] + gain[1] + gain[2] > 0.0, "Elves must satisfy needs over 60 minutes.");
     }
 
     /// <summary>A child does not sing yet, so its song need does not run empty while it grows up.</summary>

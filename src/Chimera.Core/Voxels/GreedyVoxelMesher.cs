@@ -334,7 +334,7 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                                 bool isArchA = architecturalOnly || IsArchitecturalVoxel(voxelA);
                                 bool hasGrassA = !isArchA && IsGrassEligibleSoil(voxelA.Material, chunk.Coord.Y * VoxelChunk.SizeY + ay) &&
                                                  (d == 1 ? (!solidB && !fluidB) : (!queryVolume.GetVoxel(ax + offsetX, ay + 1 + offsetY, az + offsetZ).IsSolid && !queryVolume.GetVoxel(ax + offsetX, ay + 1 + offsetY, az + offsetZ).IsFluid));
-                                byte turfA = hasGrassA ? (voxelA.Sliders.FloraTurfGrowthByte > 0 ? voxelA.Sliders.FloraTurfGrowthByte : (byte)217) : (byte)0;
+                                byte turfA = hasGrassA ? voxelA.Sliders.FloraTurfGrowthByte : (byte)0;
                                 mask[maskIndex++] = new FaceMask(
                                     exists: true,
                                     facingPositive: true,
@@ -367,7 +367,7 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                                                  IsGrassEligibleSoil(voxelB.Material, chunk.Coord.Y * VoxelChunk.SizeY + by) &&
                                                  !queryVolume.GetVoxel(bx + offsetX, by + 1 + offsetY, bz + offsetZ).IsSolid &&
                                                  !queryVolume.GetVoxel(bx + offsetX, by + 1 + offsetY, bz + offsetZ).IsFluid;
-                                byte turfB = hasGrassB ? (voxelB.Sliders.FloraTurfGrowthByte > 0 ? voxelB.Sliders.FloraTurfGrowthByte : (byte)217) : (byte)0;
+                                byte turfB = hasGrassB ? voxelB.Sliders.FloraTurfGrowthByte : (byte)0;
                                 mask[maskIndex++] = new FaceMask(
                                     exists: true,
                                     facingPositive: false,

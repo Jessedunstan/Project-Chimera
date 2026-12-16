@@ -169,6 +169,7 @@ public class SpawnPointResolverTests
         var strata = new GeologicalStratigraphyGenerator(seed);
         var spawn = SpawnPointResolver.FindSafeSurfaceSpawn(strata, seed);
         AssertDryAndStanding(strata, seed, spawn);
+        Assert.True(SpawnPointResolver.IsDryStandableColumn(strata, (int)MathF.Floor(spawn.X), (int)MathF.Floor(spawn.Z), out _));
     }
 
     [Fact]

@@ -22,18 +22,19 @@ public sealed class ElvenGroveChunkOrderTests
     [Fact]
     public void Warden_SeesNoLoss_WhenTheTerrainArrivesAfterTheSurfaceSliceStamp()
     {
-        AssertNoLossAfterTheTerrainArrives((world, stratigraphy, cavern, site, generated) =>
+        int missing = AssertNoLossAfterTheTerrainArrives((world, stratigraphy, cavern, site, generated) =>
         {
             var surfaceSlice = new ChunkCoord(site.ChunkX, 0, site.ChunkZ);
             world.GenerateSingleChunk(stratigraphy, cavern, surfaceSlice); // its structure stage stamps the tree
             generated.Add(surfaceSlice);
         });
+        Assert.Equal(1, missing);
     }
 
     [Fact]
     public void Warden_SeesNoLoss_WhenTheTerrainArrivesAfterTheStreamerStamp()
     {
-        AssertNoLossAfterTheTerrainArrives((world, stratigraphy, cavern, site, generated) =>
+        int missing = AssertNoLossAfterTheTerrainArrives((world, stratigraphy, cavern, site, generated) =>
         {
             // The streamer (MainWorld.FinishStreamedChunkLoad): the chunk Y 4 loads, then the stamp runs in its scope.
             var loaded = new ChunkCoord(site.ChunkX, 4, site.ChunkZ);
@@ -44,6 +45,7 @@ public sealed class ElvenGroveChunkOrderTests
                 ProceduralStructurePlacer.TryGenerateStructureAt(world, stratigraphy, TestSeed, site.ChunkX, site.ChunkZ);
             }
         });
+        Assert.Equal(1, missing);
     }
 
     [Fact]
@@ -120,7 +122,7 @@ public sealed class ElvenGroveChunkOrderTests
 
     private delegate void StampStep(VoxelWorld world, GeologicalStratigraphyGenerator stratigraphy, DfCavernStratigraphyGenerator cavern, GiantRedwoodSite site, HashSet<ChunkCoord> generated);
 
-    private static void AssertNoLossAfterTheTerrainArrives(StampStep stamp)
+    private static int AssertNoLossAfterTheTerrainArrives(StampStep stamp)
     {
         GiantRedwoodSite[] grove = ElvenTestGrove.FindTestSeedGrove();
         var settlement = new ElvenCanopySettlement(TestSeed, grove, new ContinuousParameterBank());
@@ -175,5 +177,6 @@ public sealed class ElvenGroveChunkOrderTests
         Assert.True(warden.ObserveAt(world, trunkX, trunkY, trunkZ, out float deficitDelta));
         Assert.True(deficitDelta > 0.0f);
         Assert.Equal(1, warden.TotalKnownMissing);
+        return warden.TotalKnownMissing;
     }
 }

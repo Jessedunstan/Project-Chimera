@@ -160,6 +160,34 @@ public partial class MainWorld
                 TriggerAlertBanner($"🦴 Spine Stability: {_heroSpineBalance.PosturalStability * 100f:F1}% | IK Reachable: {_heroLegIkResult.IsReachable}", 3.0f, new Color(0.25f, 0.65f, 1.0f));
                 break;
 
+            case "/vfx_heat":
+            case "/vfx_cold":
+            case "/vfx_blast":
+            case "/vfx_rain":
+            case "/vfx_wind":
+            case "/cast":
+                if (_fluidVfxSite != null)
+                {
+                    string fullCmd = string.Join(' ', parts);
+                    var heroPos = _cameraController?.HeroPosition ?? new Vector3(_heroKinematicBody.Position.X, _heroKinematicBody.Position.Y, _heroKinematicBody.Position.Z);
+                    var aimForward = _cameraController?.Camera != null ? -_cameraController.Camera.GlobalBasis.Z : new Vector3(0.0f, -0.2f, -1.0f);
+                    string vfxResult = _fluidVfxSite.ExecuteVfxCommand(fullCmd, heroPos, aimForward);
+                    if (!string.IsNullOrEmpty(vfxResult))
+                    {
+                        _activeFluidVfxSiteId = "fluid_vfx";
+                        _commandChat?.AddLogMessage($"[color=#4fc3f7]🌊 FluidVfx / Spell:[/color] {vfxResult}");
+                    }
+                    else if (verb == "/cast")
+                    {
+                        return false;
+                    }
+                }
+                else
+                {
+                    return false;
+                }
+                break;
+
             default:
                 return false;
         }

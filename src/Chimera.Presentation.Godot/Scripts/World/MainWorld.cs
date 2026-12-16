@@ -351,6 +351,9 @@ public partial class MainWorld : Node3D
     private int _autoQuitAfterFrames;
     private readonly AquaticCreatureKinematicsEngine _aquaticKinematics = new();
     private ApexCavernEcologyPresenter? _apexEcologyPresenter;
+    private TestSeedFluidVfxSite? _fluidVfxSite;
+    private ulong _lastFluidVfxCaveInTick = ulong.MaxValue;
+    private string _activeFluidVfxSiteId = string.Empty;
     private MiniMapHudNode2D _miniMapHud = null!;
     private ContainerStorageMenu _containerStorageMenu = null!;
     private SimItemContainer? _shelterStorageCrate;

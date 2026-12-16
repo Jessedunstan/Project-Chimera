@@ -508,6 +508,48 @@ public sealed class GeologicalStratigraphyGenerator
                 );
             }
 
+            // Seed-driven alpine tarn / mountain lake water (strictly bank-clamped: only where surfaceY < tarnWaterY)
+            float tarnBasin = ContinuousBiomeBlender.SampleAlpineTarnBasin(_worldSeed, worldX, worldZ, out int tarnWaterY);
+            if (tarnBasin > 0.35f && worldY <= tarnWaterY && surfaceY < tarnWaterY)
+            {
+                var waterProps = MaterialRegistry.GetProperties(MaterialId.LiquidWater);
+                return new StratumSample(
+                    StratigraphicLayerType.Air,
+                    MaterialId.LiquidWater,
+                    MaterialId.None,
+                    oreGrade: 0.0f,
+                    isVein: false,
+                    density: waterProps.SolidDensity,
+                    compressiveYieldKpa: waterProps.CompressiveYield,
+                    tensileYieldKpa: waterProps.TensileYield
+                );
+            }
+
+            // Core-solid surface boulders in rocky outcrop zones (Law XIII: Sim-First)
+            if (worldY <= surfaceY + 2 && surfaceY > _seaLevelY + 1)
+            {
+                float rockyOutcrop = ContinuousBiomeBlender.SampleRockyOutcropIntensity(_worldSeed, worldX, worldZ);
+                if (rockyOutcrop > 0.58f)
+                {
+                    float boulderNoise = DeterministicNoise3D.Noise3D(_worldSeed + 6601UL, worldX * 0.24f, worldY * 0.24f, worldZ * 0.24f);
+                    if (boulderNoise > 0.84f)
+                    {
+                        MaterialId boulderMat = PickSedimentaryRock(worldX, worldY, worldZ);
+                        var boulderProps = MaterialRegistry.GetProperties(boulderMat);
+                        return new StratumSample(
+                            StratigraphicLayerType.Sedimentary,
+                            boulderMat,
+                            MaterialId.None,
+                            oreGrade: 0.0f,
+                            isVein: false,
+                            density: boulderProps.SolidDensity,
+                            compressiveYieldKpa: boulderProps.CompressiveYield,
+                            tensileYieldKpa: boulderProps.TensileYield
+                        );
+                    }
+                }
+            }
+
             return new StratumSample(
                 StratigraphicLayerType.Air,
                 MaterialId.None,

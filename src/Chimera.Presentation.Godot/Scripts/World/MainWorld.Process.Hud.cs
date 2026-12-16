@@ -22,6 +22,10 @@ public partial class MainWorld
         if (_architectMenu != null && _cameraController != null)
         {
             _architectMenu.Visible = _cameraController.Mode == CameraMode.CommanderOrbit && !(_creativeMenu?.IsOpen ?? false) && !_isPaused;
+            if (_architectMenu.Visible)
+            {
+                SyncChoreCouncilHud();
+            }
         }
     }
 

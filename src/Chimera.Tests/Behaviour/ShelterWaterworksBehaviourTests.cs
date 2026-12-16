@@ -42,6 +42,7 @@ public sealed class ShelterWaterworksBehaviourTests
 
         AssertMaterial(world, layout.SluiceGateX, Oy, layout.SluiceGateZ, MaterialId.RockGranite, "sump basin under the gate");
         AssertMaterial(world, layout.SluiceGateX, Oy + 1, layout.SluiceGateZ, MaterialId.MetalBronze, "sluice gate blade");
+        Assert.Equal(MaterialId.MetalBronze, world.GetVoxel(layout.SluiceGateX, Oy + 1, layout.SluiceGateZ).Material);
     }
 
     [Fact]
@@ -154,6 +155,7 @@ public sealed class ShelterWaterworksBehaviourTests
         AssertMaterial(world, wx, Oy + 2, wz - 4, MaterialId.MetalBronze, "gearbox");
         AssertMaterial(world, wx, Oy + 1, wz - 4, MaterialId.MetalIron, "clutch dog");
         AssertMaterial(world, wx, Oy + 2, wz - 5, MaterialId.RockGranite, "millstone runner");
+        Assert.Equal(MaterialId.RockGranite, world.GetVoxel(wx, Oy + 2, wz - 5).Material);
     }
 
     internal static readonly string[] Seeds =

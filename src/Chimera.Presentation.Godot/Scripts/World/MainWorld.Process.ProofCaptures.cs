@@ -1,3 +1,8 @@
+using System;
+using System.Threading;
+using Godot;
+using Chimera.Presentation.Godot.Camera;
+
 namespace Chimera.Presentation.Godot.World;
 
 /// <summary>
@@ -347,9 +352,136 @@ public partial class MainWorld
             ProcessMainWorldMagicSlidersProofCapture();
         }
 
+        EnsureChoreCouncilProofArgsChecked();
+        if (_autoCaptureChoreCouncilProof)
+        {
+            ProcessChoreCouncilProofCapture();
+        }
+
         if (_autoSelfTest)
         {
             ProcessMainWorldSelfTest();
+        }
+    }
+
+    private bool _choreCouncilArgsChecked;
+    private bool _autoCaptureChoreCouncilProof;
+    private int _choreCouncilProofStep = -1;
+    private int _choreCouncilProofSettleFrames;
+    private ulong _choreCouncilProofStartMs;
+
+    private void EnsureChoreCouncilProofArgsChecked()
+    {
+        if (_choreCouncilArgsChecked) return;
+        _choreCouncilArgsChecked = true;
+
+        foreach (string arg in OS.GetCmdlineArgs())
+        {
+            if (arg == "--capture-chore-council-proof")
+            {
+                _autoCaptureChoreCouncilProof = true;
+                _ttsAudioEnabled = false;
+                _debugOverlayVisible = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                GD.Print("[MainWorld] Automated Chore Barn & Town Hall Council proof capture active!");
+                return;
+            }
+        }
+        foreach (string arg in OS.GetCmdlineUserArgs())
+        {
+            if (arg == "--capture-chore-council-proof")
+            {
+                _autoCaptureChoreCouncilProof = true;
+                _ttsAudioEnabled = false;
+                _debugOverlayVisible = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                GD.Print("[MainWorld] Automated Chore Barn & Town Hall Council proof capture active!");
+                return;
+            }
+        }
+    }
+
+    private void ProcessChoreCouncilProofCapture()
+    {
+        const int done = 99;
+        if (_cameraController == null || _architectMenu == null || _choreCouncilProofStep >= done) return;
+
+        ulong now = Time.GetTicksMsec();
+        if (_choreCouncilProofStartMs == 0) _choreCouncilProofStartMs = now;
+        if (now - _choreCouncilProofStartMs > 60_000UL)
+        {
+            GD.PrintErr($"[MainWorld] Chore Barn & Council proof timed out at step {_choreCouncilProofStep}.");
+            _choreCouncilProofStep = done;
+            SafeQuitAutomatedCapture("[MainWorld] Chore Barn & Council proof capture timed out. Quitting.");
+            return;
+        }
+
+        switch (_choreCouncilProofStep)
+        {
+            case -1:
+                if (_hudCanvas != null) _hudCanvas.Visible = false;
+                if (_commandChat != null) _commandChat.Visible = false;
+                if (_beaconManager != null) _beaconManager.BeaconsVisible = false;
+                if (_heroArm != null) _heroArm.Visible = false;
+                _cameraController.SetCommanderOrbitView(_shelterCenterPos, distance: 26.0f);
+                _architectMenu.Visible = true;
+                _architectMenu.OpenChoreCouncilPanel();
+                _choreCouncilProofStep = 0;
+                break;
+
+            case 0:
+                if (++_choreCouncilProofSettleFrames < 45) return;
+                if (_loadedChunkCount == 0 && now - _choreCouncilProofStartMs < 15_000UL) return;
+                _pendingChoreCouncilCommands.Enqueue(new ChoreCouncilCommand(ChoreCouncilCommandKind.SeedProofScenario));
+                _choreCouncilProofSettleFrames = 0;
+                _choreCouncilProofStep = 1;
+                break;
+
+            case 1:
+            {
+                int front = _choreCouncilFrontIndex;
+                var tel = _choreTelemetrySnapshots[front];
+                if ((tel.SeatedCount < 7 || _choreSnapshotCount < 4 || _decisionSnapshotCount < 2) &&
+                    now - _choreCouncilProofStartMs < 25_000UL)
+                {
+                    return;
+                }
+                _architectMenu.Visible = true;
+                _architectMenu.OpenChoreCouncilPanel();
+                SyncChoreCouncilHud();
+                if (++_choreCouncilProofSettleFrames < 25) return;
+
+                SaveChoreCouncilProofScreenshot("chore_council_proof.png");
+                GD.Print($"[MainWorld] Chore Barn & Council proof RESULT: PASS (seated={tel.SeatedCount}/7, chores={_choreSnapshotCount}, pendingDecisions={tel.PendingDecisionCount})");
+                _choreCouncilProofStep = done;
+                SafeQuitAutomatedCapture("[MainWorld] Automated Chore Barn & Town Hall Council proof capture complete. Quitting.");
+                break;
+            }
+        }
+    }
+
+    private void SaveChoreCouncilProofScreenshot(string fileName)
+    {
+        try
+        {
+            var img = GetViewport()?.GetTexture()?.GetImage();
+            if (img == null || img.IsEmpty()) return;
+
+            string targetDir = ResolveProofOutputDirectory("chore_barn_council");
+            if (!System.IO.Directory.Exists(targetDir))
+            {
+                System.IO.Directory.CreateDirectory(targetDir);
+            }
+
+            string targetFile = System.IO.Path.Combine(targetDir, fileName);
+            if (img.SavePng(targetFile) == Error.Ok)
+            {
+                GD.Print($"[MainWorld] Saved Chore Barn & Town Hall Council proof screenshot: {targetFile}");
+            }
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[MainWorld] Chore Barn & Council proof screenshot error: {ex.Message}");
         }
     }
 

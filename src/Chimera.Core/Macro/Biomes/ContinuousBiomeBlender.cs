@@ -160,6 +160,25 @@ public static class ContinuousBiomeBlender
     }
 
     /// <summary>
+    /// Evaluates enclosed high-altitude alpine tarn / mountain lake basins [0..1] at (worldX, worldZ)
+    /// with a deterministic bank-clamped water level. Zero heap allocations.
+    /// </summary>
+    public static float SampleAlpineTarnBasin(ulong worldSeed, float worldX, float worldZ, out int tarnWaterLevelY)
+    {
+        tarnWaterLevelY = GeologicalStratigraphyGenerator.DefaultSeaLevelY;
+        float tarnNoise = DeterministicNoise3D.Noise2D(worldSeed + 6503UL, worldX * 0.0052f, worldZ * 0.0052f);
+        if (tarnNoise < 0.58f)
+        {
+            return 0.0f;
+        }
+
+        float basin = SmoothStep(0.58f, 0.86f, tarnNoise);
+        float elevBand = DeterministicNoise3D.Noise2D(worldSeed + 6517UL, worldX * 0.0018f, worldZ * 0.0018f);
+        tarnWaterLevelY = GeologicalStratigraphyGenerator.DefaultSeaLevelY + 16 + (int)(Math.Clamp((elevBand + 1.0f) * 0.5f, 0.0f, 1.0f) * 14.0f);
+        return basin;
+    }
+
+    /// <summary>
     /// Fast elevation-only climate sampler extracting bit-exact Continentalness, Erosion,
     /// and the domain-warped tectonic shear vector without computing unused Temperature, Moisture, or Weirdness.
     /// </summary>
@@ -275,6 +294,43 @@ public static class ContinuousBiomeBlender
                         float neededDrop = MathF.Min(h - targetBedY, 13.5f);
                         h -= neededDrop * bedBlend;
                     }
+                }
+            }
+        }
+
+        // Seed-driven alpine tarn / glacial cirque lake basins (strictly bank-clamped above sea level)
+        if (inland > 0.30f && h > seaLevelF + 14.0f)
+        {
+            float tarnBasin = SampleAlpineTarnBasin(worldSeed, worldX, worldZ, out int tarnWaterY);
+            if (tarnBasin > 0.05f && h > tarnWaterY - 3.5f)
+            {
+                float drop = MathF.Min(h - (tarnWaterY - 3.5f), 8.0f);
+                h -= drop * tarnBasin * 0.85f;
+            }
+        }
+
+        // Coastal sea-stack pillars rising out of rocky surf zones
+        if (inland > -0.12f && inland < 0.14f && rockMask > 0.42f)
+        {
+            float stackNoise = DeterministicNoise3D.Noise2D(worldSeed + 6619UL, mwx * 0.042f, mwz * 0.042f);
+            if (stackNoise > 0.66f)
+            {
+                h += SmoothStep(0.66f, 0.92f, stackNoise) * 10.5f * rockMask;
+            }
+        }
+
+        // Arid flat-topped sandstone mesas & buttes in warm/dry inland provinces
+        if (inland > 0.25f && h > seaLevelF + 4.0f)
+        {
+            float temp = DeterministicNoise3D.Noise2D(worldSeed + TemperatureSeedOffset, (worldX + warpX) * 0.0008f, (worldZ + warpZ) * 0.0008f) * ClimateContrast;
+            float moist = DeterministicNoise3D.Noise2D(worldSeed + MoistureSeedOffset, (worldX + warpX) * 0.0010f, (worldZ + warpZ) * 0.0010f) * ClimateContrast;
+            if (temp > 0.25f && moist < -0.25f)
+            {
+                float mesaNoise = DeterministicNoise3D.Noise2D(worldSeed + 6637UL, mwx * 0.013f, mwz * 0.013f);
+                if (mesaNoise > 0.42f)
+                {
+                    float aridMask = SmoothStep(0.25f, 0.60f, temp) * SmoothStep(-0.25f, -0.60f, moist);
+                    h += SmoothStep(0.42f, 0.68f, mesaNoise) * 11.5f * aridMask;
                 }
             }
         }

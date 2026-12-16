@@ -4,7 +4,8 @@
   "notes": [
     "36 of 36 LIVE modules have a wired-and-tested key type that no other LIVE module shares; 0 rest only on shared key types.",
     "GranularCellState is evidence for GranularAvalanche and GranularMechanics",
-    "Manual scan 2026-12-10 (not enforced by a test): 4 LIVE modules have no gameplay use in Godot. VerticalShaftNavigation: a field, start-up registration and a Command Chat readout; no player movement uses the router. GpuVoxelPipeline: one start-up call of SimdGreedyVoxelMesher on test data; the real chunk mesher does not use it. ProceduralMagicSliders: a Command Chat readout and the debug overlay. VoxelTexturing: a Command Chat readout and the debug overlay. Code inside #if blocks still counts as a code use."
+    "Manual scan 2026-12-10 (not enforced by a test): 4 LIVE modules have no gameplay use in Godot. VerticalShaftNavigation: a field, start-up registration and a Command Chat readout; no player movement uses the router. GpuVoxelPipeline: one start-up call of SimdGreedyVoxelMesher on test data; the real chunk mesher does not use it. ProceduralMagicSliders: a Command Chat readout and the debug overlay. VoxelTexturing: a Command Chat readout and the debug overlay. Code inside #if blocks still counts as a code use.",
+    "Mainline non-staging Priority 1 (VoiceTranscriptCleaner + VoiceDomainDictionary) and Priority 2 (ChoreBarnAndCouncilEngine / ChoreBarnCouncilBoard) are tracked as LIVE under mainlineFeatures below (modules[] remains 1:1 with docs/FEATURE_GAP_MANIFEST.json staging folders)."
   ],
   "summary": {
     "LIVE": 36,
@@ -485,6 +486,37 @@
       ],
       "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs uses HydrologicalDrainageGraph",
       "runtimeTest": "src/Staging/WorldGen/MacroGeometry/Tests/MacroGeometryTests.cs::HydrologicalDrainage_RunoffConservation uses HydrologicalDrainageGraph",
+      "missingEvidence": null
+    }
+  ],
+  "mainlineFeatures": [
+    {
+      "name": "PreParserVoiceCleanupAndDomainDictionary",
+      "priority": 1,
+      "status": "LIVE",
+      "keyTypesUsedByGodotAndTested": [
+        "VoiceTranscriptCleaner",
+        "VoiceDomainDictionary",
+        "VoiceCommandParser"
+      ],
+      "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Commands.cs (HandleChatCommand uses VoiceTranscriptCleaner.DefaultBufferCapacity and _voiceCommandParser.CleanInto)",
+      "runtimeTest": "src/Chimera.Tests/Voice/VoiceCommandParserTests.cs::DomainDictionary_IndexesAllCoreRegistries uses VoiceDomainDictionary; CleanIntoAndParseSpan_SteadyState_ZeroBytesAllocated uses VoiceCommandParser/VoiceTranscriptCleaner",
+      "missingEvidence": null
+    },
+    {
+      "name": "ChoreBarnAndTownHallCouncilSummon",
+      "priority": 2,
+      "status": "LIVE",
+      "keyTypesUsedByGodotAndTested": [
+        "ChoreBarnCouncilBoard",
+        "ChoreBarnBoardTelemetry",
+        "ChoreBarnItem",
+        "CompanionChoreSlotState",
+        "CouncilDecisionEntry"
+      ],
+      "sourceFile": "src/Chimera.Core/Micro/AI/ChoreBarnAndCouncilEngine.cs",
+      "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/UI/ArchitectMenu.cs ([V] Mode) and src/Chimera.Presentation.Godot/Scripts/World/MainWorld.BuildingMode.cs (StepChoreBarnAndCouncil); proof flag --capture-chore-council-proof in MainWorld.Process.ProofCaptures.cs -> TESTS/proofs/chore_barn_council/chore_council_proof.png",
+      "runtimeTest": "src/Chimera.Tests/ChoreBarnAndCouncilTests.cs::ChoreBarn_AssignReorderUnassignAndComplete_TracksStatusesAndSlots and TownHallCouncil_SummonAndStep_SeatsAllSevenCompanions",
       "missingEvidence": null
     }
   ]

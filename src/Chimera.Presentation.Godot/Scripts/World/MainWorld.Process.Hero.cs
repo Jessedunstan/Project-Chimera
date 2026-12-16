@@ -86,10 +86,18 @@ public partial class MainWorld
             // Cave-In Telemetry & Alert Banner
             if (snapshot.CaveInEvents.Count > 0)
             {
+                bool emitClasts = snapshot.MicroTickIndex != _lastFluidVfxCaveInTick;
+                _lastFluidVfxCaveInTick = snapshot.MicroTickIndex;
+                var heroClastPos = _cameraController?.HeroPosition ?? new Vector3(_heroKinematicBody.Position.X, _heroKinematicBody.Position.Y, _heroKinematicBody.Position.Z);
                 float totalJoules = 0;
                 for (int i = 0; i < snapshot.CaveInEvents.Count; i++)
                 {
-                    totalJoules += snapshot.CaveInEvents[i].KineticEnergyJoules;
+                    var ev = snapshot.CaveInEvents[i];
+                    totalJoules += ev.KineticEnergyJoules;
+                    if (emitClasts)
+                    {
+                        _fluidVfxSite?.EmitCaveInRockfall(in ev, heroClastPos);
+                    }
                 }
 
                 if (_alertBanner != null)

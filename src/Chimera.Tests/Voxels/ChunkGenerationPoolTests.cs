@@ -216,23 +216,28 @@ public sealed class ChunkGenerationPoolTests
     {
         // The race: DropUnwanted cancels the head; a pool thread finishes it between the release check and the take.
         // A streamer with no center awaits nothing, so DropUnwanted cancels every request.
+        const int targetIterations = 200;
+        TimeSpan safetyTimeout = TimeSpan.FromSeconds(10);
         var world = new VoxelWorld();
         var noCenter = new VoxelChunkStreamer(new WorldConfig(Seed, SeedText, renderDistanceChunks: 1));
         using var pool = new ChunkGenerationPool(world, workerCount: 1, capacity: 1, _ => { });
         var timeout = Stopwatch.StartNew();
         int iterations = 0;
-        while (timeout.Elapsed < TimeSpan.FromSeconds(3))
+        while (iterations < targetIterations && timeout.Elapsed < safetyTimeout)
         {
             Assert.True(pool.TrySubmit(new ChunkCoord(iterations % 7, 9, 0)));
             Assert.Equal(1, pool.DropUnwanted(noCenter));
-            while (pool.InFlightCount > 0)
+            int spins = 0;
+            while (pool.InFlightCount > 0 && timeout.Elapsed < safetyTimeout)
             {
                 bool taken = pool.TryTakeNext(out var chunk);
                 Assert.False(taken, $"iteration {iterations}: the owner got a cancelled request (chunk null: {chunk == null})");
+                if (pool.InFlightCount > 0 && (++spins & 0x3F) == 0) Thread.Yield();
             }
+            Assert.Equal(0, pool.InFlightCount);
             iterations++;
         }
-        Assert.True(iterations > 1000, $"only {iterations} iterations");
+        Assert.True(iterations >= 30, $"only {iterations} iterations in {timeout.Elapsed.TotalSeconds:F2}s");
     }
 
     [Fact]

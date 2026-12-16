@@ -1,5 +1,5 @@
 using System;
-using System.Text.RegularExpressions;
+using System.Globalization;
 using Chimera.Core.Director;
 
 namespace Chimera.Voice;
@@ -7,15 +7,33 @@ namespace Chimera.Voice;
 /// <summary>
 /// High-speed deterministic voice command parser bridging transcribed speech (Whisper STT output)
 /// into actionable simulation directives for Chimera.Core without GC allocations.
-/// Handles colloquial phrasing, spatial keywords, colonist targeting, and fallback fuzzy matching.
+/// Handles colloquial phrasing, filler stripping, self-correction resolution, domain dictionary normalization,
+/// spatial keywords, colonist targeting, and fallback fuzzy matching.
 /// </summary>
 public sealed class VoiceCommandParser
 {
-    private static readonly Regex NumberRegex = new(@"\b(?:at|coords?|position|target)?\s*(-?\d+)[,\s]+(-?\d+)[,\s]+(-?\d+)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
-    private static readonly Regex ColonistRegex = new(@"\b(?:colonist|pawn|dwarf|unit|hero)\s*(\d+)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private readonly VoiceTranscriptCleaner _cleaner;
+    private readonly char[] _longScratch = new char[2048];
+
+    public VoiceCommandParser() : this(VoiceTranscriptCleaner.Default)
+    {
+    }
+
+    public VoiceCommandParser(VoiceTranscriptCleaner cleaner)
+    {
+        _cleaner = cleaner ?? throw new ArgumentNullException(nameof(cleaner));
+    }
+
+    public VoiceTranscriptCleaner Cleaner => _cleaner;
 
     /// <summary>
-    /// Parses raw speech text into a structured <see cref="ParsedVoiceCommand"/>.
+    /// Cleans <paramref name="input"/> into <paramref name="destination"/> with zero heap allocations.
+    /// </summary>
+    public int CleanInto(ReadOnlySpan<char> input, Span<char> destination) => _cleaner.CleanInto(input, destination);
+
+    /// <summary>
+    /// Parses raw speech text into a structured <see cref="ParsedVoiceCommand"/> after pre-parser cleanup
+    /// and domain dictionary normalization.
     /// </summary>
     /// <param name="transcript">Raw text transcribed by Whisper STT or entered via console.</param>
     /// <returns>Structured command with action, parameters, and confidence score.</returns>
@@ -26,100 +44,224 @@ public sealed class VoiceCommandParser
             return new ParsedVoiceCommand(VoiceCommandAction.Unknown, "EmptyTranscript", Confidence: 0.0f, RawTranscript: transcript ?? "");
         }
 
-        string clean = transcript.Trim().ToLowerInvariant();
+        return ParseInternal(transcript.AsSpan(), transcript);
+    }
 
-        // 1. Coordinates extraction (e.g., "mine at 10 5 -4" or "build at 0, 2, 0")
-        int tx = 0, ty = 0, tz = 0;
-        var coordMatch = NumberRegex.Match(clean);
-        if (coordMatch.Success &&
-            int.TryParse(coordMatch.Groups[1].Value, out tx) &&
-            int.TryParse(coordMatch.Groups[2].Value, out ty) &&
-            int.TryParse(coordMatch.Groups[3].Value, out tz))
+    /// <summary>
+    /// Zero-allocation <see cref="ReadOnlySpan{T}"/> overload parsing raw speech text after pre-parser cleanup
+    /// and domain dictionary normalization.
+    /// </summary>
+    public ParsedVoiceCommand Parse(ReadOnlySpan<char> transcript)
+    {
+        if (transcript.IsEmpty || transcript.IsWhiteSpace())
         {
-            // Extracted coordinates
+            return new ParsedVoiceCommand(VoiceCommandAction.Unknown, "EmptyTranscript", Confidence: 0.0f, RawTranscript: string.Empty);
         }
+
+        return ParseInternal(transcript, string.Empty);
+    }
+
+    private ParsedVoiceCommand ParseInternal(ReadOnlySpan<char> transcript, string rawTranscript)
+    {
+        Span<char> cleanBuffer = transcript.Length <= VoiceTranscriptCleaner.DefaultBufferCapacity
+            ? stackalloc char[VoiceTranscriptCleaner.DefaultBufferCapacity]
+            : _longScratch.AsSpan(0, Math.Min(transcript.Length + 64, _longScratch.Length));
+
+        int cleanLen = _cleaner.CleanInto(transcript, cleanBuffer);
+        if (cleanLen == 0)
+        {
+            return new ParsedVoiceCommand(VoiceCommandAction.Unknown, "EmptyTranscript", Confidence: 0.0f, RawTranscript: rawTranscript);
+        }
+
+        return ParsePreCleaned(cleanBuffer[..cleanLen], rawTranscript);
+    }
+
+    internal ParsedVoiceCommand ParsePreCleaned(ReadOnlySpan<char> clean, string rawTranscript)
+    {
+        if (clean.IsEmpty)
+        {
+            return new ParsedVoiceCommand(VoiceCommandAction.Unknown, "EmptyTranscript", Confidence: 0.0f, RawTranscript: rawTranscript);
+        }
+
+        // 1. Coordinates extraction (e.g., "mine at 10 5 -4" or "build at 0 2 0")
+        TryExtractCoordinates(clean, out int tx, out int ty, out int tz);
 
         // 2. Colonist ID extraction (e.g., "draft colonist 1", "retreat pawn 201")
-        uint colonistId = 0;
-        var colonistMatch = ColonistRegex.Match(clean);
-        if (colonistMatch.Success && uint.TryParse(colonistMatch.Groups[1].Value, out uint parsedId))
-        {
-            colonistId = parsedId;
-        }
+        TryExtractColonistId(clean, out uint colonistId);
 
         // 3. Keyword Pattern Matching
 
         // --- Fortress & Mining Commands ---
-        if (clean.Contains("mine") || clean.Contains("dig") || clean.Contains("excavate"))
+        if (ContainsKeyword(clean, "mine") || ContainsKeyword(clean, "dig") || ContainsKeyword(clean, "excavate"))
         {
-            return new ParsedVoiceCommand(VoiceCommandAction.MineVoxelArea, "Mine", colonistId, tx, ty, tz, 0.95f, transcript);
+            return new ParsedVoiceCommand(VoiceCommandAction.MineVoxelArea, "Mine", colonistId, tx, ty, tz, 0.95f, rawTranscript);
         }
 
-        if (clean.Contains("build") || clean.Contains("construct") || clean.Contains("place wall") || clean.Contains("fortify"))
+        if (ContainsKeyword(clean, "build") || ContainsKeyword(clean, "construct") || ContainsKeyword(clean, "place wall") || ContainsKeyword(clean, "fortify"))
         {
-            return new ParsedVoiceCommand(VoiceCommandAction.ConstructWall, "Construct", colonistId, tx, ty, tz, 0.92f, transcript);
+            return new ParsedVoiceCommand(VoiceCommandAction.ConstructWall, "Construct", colonistId, tx, ty, tz, 0.92f, rawTranscript);
         }
 
-        if (clean.Contains("plant") || clean.Contains("crop") || clean.Contains("sow") || clean.Contains("plump helmet") || clean.Contains("seed"))
+        if (ContainsKeyword(clean, "plant") || ContainsKeyword(clean, "crop") || ContainsKeyword(clean, "sow") || ContainsKeyword(clean, "plump helmet") || ContainsKeyword(clean, "seed"))
         {
-            return new ParsedVoiceCommand(VoiceCommandAction.PlantCrops, "Plant", colonistId, tx, ty, tz, 0.90f, transcript);
+            return new ParsedVoiceCommand(VoiceCommandAction.PlantCrops, "Plant", colonistId, tx, ty, tz, 0.90f, rawTranscript);
         }
 
-        if (clean.Contains("hone") || clean.Contains("sharpen") || clean.Contains("whetstone"))
+        if (ContainsKeyword(clean, "hone") || ContainsKeyword(clean, "sharpen") || ContainsKeyword(clean, "whetstone"))
         {
-            return new ParsedVoiceCommand(VoiceCommandAction.HoneTool, "Hone", colonistId, tx, ty, tz, 0.95f, transcript);
+            return new ParsedVoiceCommand(VoiceCommandAction.HoneTool, "Hone", colonistId, tx, ty, tz, 0.95f, rawTranscript);
         }
 
-        if (clean.Contains("reforge") || clean.Contains("anvil") || clean.Contains("repair tool") || clean.Contains("restore mass"))
+        if (ContainsKeyword(clean, "reforge") || ContainsKeyword(clean, "anvil") || ContainsKeyword(clean, "repair tool") || ContainsKeyword(clean, "restore mass"))
         {
-            return new ParsedVoiceCommand(VoiceCommandAction.ReforgeAnvil, "Reforge", colonistId, tx, ty, tz, 0.95f, transcript);
+            return new ParsedVoiceCommand(VoiceCommandAction.ReforgeAnvil, "Reforge", colonistId, tx, ty, tz, 0.95f, rawTranscript);
         }
 
         // --- Colonist & Tactical Commands ---
-        if (clean.Contains("retreat") || clean.Contains("shelter") || clean.Contains("evacuate") || clean.Contains("take cover") || clean.Contains("bunker"))
+        if (ContainsKeyword(clean, "retreat") || ContainsKeyword(clean, "shelter") || ContainsKeyword(clean, "evacuate") || ContainsKeyword(clean, "take cover") || ContainsKeyword(clean, "bunker"))
         {
-            return new ParsedVoiceCommand(VoiceCommandAction.OrderRetreatToShelter, "Retreat", colonistId, tx, ty, tz, 0.96f, transcript);
+            return new ParsedVoiceCommand(VoiceCommandAction.OrderRetreatToShelter, "Retreat", colonistId, tx, ty, tz, 0.96f, rawTranscript);
         }
 
-        if (clean.Contains("draft") || clean.Contains("arm colonist") || clean.Contains("arm pawn") || clean.Contains("conscript"))
+        if (ContainsKeyword(clean, "release draft") || ContainsKeyword(clean, "stand down") || ContainsKeyword(clean, "undraft"))
         {
-            return new ParsedVoiceCommand(VoiceCommandAction.DraftColonist, "Draft", colonistId, tx, ty, tz, 0.94f, transcript);
+            return new ParsedVoiceCommand(VoiceCommandAction.ReleaseDraft, "Undraft", colonistId, tx, ty, tz, 0.94f, rawTranscript);
         }
 
-        if (clean.Contains("release draft") || clean.Contains("stand down") || clean.Contains("undraft"))
+        if (ContainsKeyword(clean, "draft") || ContainsKeyword(clean, "arm colonist") || ContainsKeyword(clean, "arm pawn") || ContainsKeyword(clean, "conscript"))
         {
-            return new ParsedVoiceCommand(VoiceCommandAction.ReleaseDraft, "Undraft", colonistId, tx, ty, tz, 0.94f, transcript);
+            return new ParsedVoiceCommand(VoiceCommandAction.DraftColonist, "Draft", colonistId, tx, ty, tz, 0.94f, rawTranscript);
         }
 
-        if (clean.Contains("attack") || clean.Contains("kill") || clean.Contains("strike target") || clean.Contains("engage"))
+        if (ContainsKeyword(clean, "attack") || ContainsKeyword(clean, "kill") || ContainsKeyword(clean, "strike target") || ContainsKeyword(clean, "engage"))
         {
-            return new ParsedVoiceCommand(VoiceCommandAction.AttackTarget, "Attack", colonistId, tx, ty, tz, 0.88f, transcript);
+            return new ParsedVoiceCommand(VoiceCommandAction.AttackTarget, "Attack", colonistId, tx, ty, tz, 0.88f, rawTranscript);
         }
 
         // --- Soundtrack & Audio Controls ---
-        if (clean.Contains("next song") || clean.Contains("next track") || clean.Contains("skip track") || clean.Contains("change music"))
+        if (ContainsKeyword(clean, "next song") || ContainsKeyword(clean, "next track") || ContainsKeyword(clean, "skip track") || ContainsKeyword(clean, "change music"))
         {
-            return new ParsedVoiceCommand(VoiceCommandAction.TriggerSoundtrackNext, "NextTrack", colonistId, tx, ty, tz, 0.98f, transcript);
+            return new ParsedVoiceCommand(VoiceCommandAction.TriggerSoundtrackNext, "NextTrack", colonistId, tx, ty, tz, 0.98f, rawTranscript);
         }
 
-        if (clean.Contains("mute music") || clean.Contains("silence") || clean.Contains("toggle music") || clean.Contains("unmute"))
+        if (ContainsKeyword(clean, "mute music") || ContainsKeyword(clean, "silence") || ContainsKeyword(clean, "toggle music") || ContainsKeyword(clean, "unmute"))
         {
-            return new ParsedVoiceCommand(VoiceCommandAction.ToggleMuteSoundtrack, "ToggleMute", colonistId, tx, ty, tz, 0.98f, transcript);
+            return new ParsedVoiceCommand(VoiceCommandAction.ToggleMuteSoundtrack, "ToggleMute", colonistId, tx, ty, tz, 0.98f, rawTranscript);
         }
 
         // --- Storyteller & Intelligence ---
-        if (clean.Contains("status report") || clean.Contains("tactical report") || clean.Contains("how is the fort") || clean.Contains("colony status"))
+        if (ContainsKeyword(clean, "status report") || ContainsKeyword(clean, "tactical report") || ContainsKeyword(clean, "how is the fort") || ContainsKeyword(clean, "colony status"))
         {
-            return new ParsedVoiceCommand(VoiceCommandAction.RequestTacticalReport, "Report", colonistId, tx, ty, tz, 0.92f, transcript);
+            return new ParsedVoiceCommand(VoiceCommandAction.RequestTacticalReport, "Report", colonistId, tx, ty, tz, 0.92f, rawTranscript);
         }
 
-        if (clean.Contains("cassandra") || clean.Contains("randy") || clean.Contains("phoebe") || clean.Contains("storyteller"))
+        if (ContainsKeyword(clean, "cassandra") || ContainsKeyword(clean, "randy") || ContainsKeyword(clean, "phoebe") || ContainsKeyword(clean, "storyteller"))
         {
-            return new ParsedVoiceCommand(VoiceCommandAction.SetStorytellerPacing, "Pacing", colonistId, tx, ty, tz, 0.90f, transcript);
+            return new ParsedVoiceCommand(VoiceCommandAction.SetStorytellerPacing, "Pacing", colonistId, tx, ty, tz, 0.90f, rawTranscript);
         }
 
         // Fallback: low confidence unknown
-        return new ParsedVoiceCommand(VoiceCommandAction.Unknown, "Unrecognized", 0, 0, 0, 0, 0.20f, transcript);
+        return new ParsedVoiceCommand(VoiceCommandAction.Unknown, "Unrecognized", 0, 0, 0, 0, 0.20f, rawTranscript);
+    }
+
+    private static bool ContainsKeyword(ReadOnlySpan<char> clean, string keyword) =>
+        clean.IndexOf(keyword.AsSpan(), StringComparison.OrdinalIgnoreCase) >= 0;
+
+    private static void TryExtractCoordinates(ReadOnlySpan<char> clean, out int tx, out int ty, out int tz)
+    {
+        tx = 0;
+        ty = 0;
+        tz = 0;
+
+        int consecutiveNumbers = 0;
+        int n0 = 0, n1 = 0;
+        int i = 0;
+
+        while (i < clean.Length)
+        {
+            while (i < clean.Length && (clean[i] == ' ' || clean[i] == ',')) i++;
+            if (i >= clean.Length) break;
+
+            int start = i;
+            while (i < clean.Length && clean[i] != ' ' && clean[i] != ',') i++;
+            ReadOnlySpan<char> token = clean[start..i];
+
+            if (int.TryParse(token, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int val))
+            {
+                if (consecutiveNumbers == 0) n0 = val;
+                else if (consecutiveNumbers == 1) n1 = val;
+                else
+                {
+                    tx = n0;
+                    ty = n1;
+                    tz = val;
+                    return;
+                }
+                consecutiveNumbers++;
+            }
+            else
+            {
+                consecutiveNumbers = 0;
+            }
+        }
+    }
+
+    private static void TryExtractColonistId(ReadOnlySpan<char> clean, out uint colonistId)
+    {
+        colonistId = 0;
+        int i = 0;
+        bool expectId = false;
+
+        while (i < clean.Length)
+        {
+            while (i < clean.Length && (clean[i] == ' ' || clean[i] == ',')) i++;
+            if (i >= clean.Length) break;
+
+            int start = i;
+            while (i < clean.Length && clean[i] != ' ' && clean[i] != ',') i++;
+            ReadOnlySpan<char> token = clean[start..i];
+
+            if (expectId)
+            {
+                if (uint.TryParse(token, NumberStyles.None, CultureInfo.InvariantCulture, out uint parsed))
+                {
+                    colonistId = parsed;
+                    return;
+                }
+                expectId = false;
+            }
+
+            if (IsColonistKeyword(token))
+            {
+                expectId = true;
+            }
+            else if (TryParseAttachedColonistId(token, out uint attachedId))
+            {
+                colonistId = attachedId;
+                return;
+            }
+        }
+    }
+
+    private static bool IsColonistKeyword(ReadOnlySpan<char> token) =>
+        token.Equals("colonist", StringComparison.OrdinalIgnoreCase)
+        || token.Equals("pawn", StringComparison.OrdinalIgnoreCase)
+        || token.Equals("dwarf", StringComparison.OrdinalIgnoreCase)
+        || token.Equals("unit", StringComparison.OrdinalIgnoreCase)
+        || token.Equals("hero", StringComparison.OrdinalIgnoreCase);
+
+    private static bool TryParseAttachedColonistId(ReadOnlySpan<char> token, out uint id)
+    {
+        id = 0;
+        ReadOnlySpan<char> rest;
+        if (token.StartsWith("colonist", StringComparison.OrdinalIgnoreCase)) rest = token["colonist".Length..];
+        else if (token.StartsWith("pawn", StringComparison.OrdinalIgnoreCase)) rest = token["pawn".Length..];
+        else if (token.StartsWith("dwarf", StringComparison.OrdinalIgnoreCase)) rest = token["dwarf".Length..];
+        else if (token.StartsWith("unit", StringComparison.OrdinalIgnoreCase)) rest = token["unit".Length..];
+        else if (token.StartsWith("hero", StringComparison.OrdinalIgnoreCase)) rest = token["hero".Length..];
+        else return false;
+
+        return !rest.IsEmpty && uint.TryParse(rest, NumberStyles.None, CultureInfo.InvariantCulture, out id);
     }
 
     /// <summary>

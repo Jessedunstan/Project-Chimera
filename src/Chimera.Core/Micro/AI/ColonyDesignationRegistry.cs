@@ -365,6 +365,58 @@ public sealed class ColonyDesignationRegistry
         return false;
     }
 
+    /// <summary>
+    /// Reads the entry at <paramref name="index"/> without heap allocation.
+    /// </summary>
+    public bool TryGetEntry(int index, out ColonyDesignationEntry entry)
+    {
+        if ((uint)index >= (uint)_entryCount)
+        {
+            entry = default;
+            return false;
+        }
+
+        entry = _entries[index];
+        return true;
+    }
+
+    /// <summary>
+    /// Updates an entry's state and claimed pawn slot by order coordinates without heap allocation.
+    /// </summary>
+    public bool TrySetOrderState(in ArchitectDesignationOrder order, DesignationState state, byte pawnId, ushort tick)
+    {
+        for (int i = 0; i < _entryCount; i++)
+        {
+            if (_entries[i].Order.TargetX == order.TargetX &&
+                _entries[i].Order.TargetY == order.TargetY &&
+                _entries[i].Order.TargetZ == order.TargetZ)
+            {
+                _entries[i].State = state;
+                _entries[i].ClaimedPawnId = pawnId;
+                _entries[i].ClaimTick = tick;
+                if (state == DesignationState.Completed)
+                {
+                    _entries[i].Progress = 1.0f;
+                }
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Counts entries matching <paramref name="state"/> with zero allocations.
+    /// </summary>
+    public int CountByState(DesignationState state)
+    {
+        int count = 0;
+        for (int i = 0; i < _entryCount; i++)
+        {
+            if (_entries[i].State == state) count++;
+        }
+        return count;
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void RemoveAt(int index)
     {

@@ -45,6 +45,12 @@ public partial class MainWorld
         ProcessMinecartRiding(delta);
         t = MarkFrameSection(FrameSection.MinecartRiding, t);
         ProcessHeroFluidAndCaveInEvents();
+        if (_fluidVfxSite != null)
+        {
+            var hPos = _cameraController?.HeroPosition ?? new global::Godot.Vector3(_heroKinematicBody.Position.X, _heroKinematicBody.Position.Y, _heroKinematicBody.Position.Z);
+            var hVel = new global::Godot.Vector3(_heroKinematicBody.Velocity.X, _heroKinematicBody.Velocity.Y, _heroKinematicBody.Velocity.Z);
+            _fluidVfxSite.UpdateFrame((float)delta, hPos, hVel, _heroKinematicBody.IsGrounded, 80.0f, _voxelWorld, _activeFluidVfxSiteId);
+        }
         t = MarkFrameSection(FrameSection.HeroFluidAndCaveIn, t);
         UpdateCutawayAndSlice();
         t = MarkFrameSection(FrameSection.CutawayAndSlice, t);

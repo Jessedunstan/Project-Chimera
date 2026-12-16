@@ -506,6 +506,10 @@ public partial class MainWorld
                             RequestRemesh(RemeshWriter.HeroTurfTrampling);
                         }
                     }
+                    if (_fluidVfxSite != null && _fluidVfxSite.ApplyPendingVoxelWearOnSimThread(_voxelWorld))
+                    {
+                        RequestRemesh(RemeshWriter.HeroTurfTrampling);
+                    }
                 }
 
                 // 10 Hz Subterranean Fog of War Line-of-Sight & Multi-Benefit Chunk Discovery Step

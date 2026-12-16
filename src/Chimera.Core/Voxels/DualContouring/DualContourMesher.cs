@@ -1399,6 +1399,21 @@ public sealed class DualContourMesher : IVoxelMesher
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsDegenerateSliver(in Vector3 a, in Vector3 b, in Vector3 c)
+    {
+        Vector3 ab = b - a;
+        Vector3 ac = c - a;
+        float crossLenSq = Vector3.Cross(ab, ac).LengthSquared();
+        if (crossLenSq < 1e-7f)
+        {
+            return true;
+        }
+        float maxLenSq = MathF.Max(ab.LengthSquared(), MathF.Max(ac.LengthSquared(), Vector3.DistanceSquared(b, c)));
+        // Reject needle-thin slivers (aspect ratio > ~200:1) that cause dark grazing artifacts
+        return crossLenSq < (maxLenSq * maxLenSq * 2.5e-5f);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void EmitQuad(
         MesherWorkspace ws,
         int c0, int c1, int c2, int c3,
@@ -1429,6 +1444,20 @@ public sealed class DualContourMesher : IVoxelMesher
             Vector3.DistanceSquared(v2.Position, v3.Position) > maxEdgeDistSq ||
             Vector3.DistanceSquared(v3.Position, v0.Position) > maxEdgeDistSq)
         {
+            return;
+        }
+
+        if (tri1Valid && IsDegenerateSliver(in v0.Position, in v1.Position, in v2.Position))
+        {
+            tri1Valid = false;
+        }
+        if (tri2Valid && IsDegenerateSliver(in v0.Position, in v2.Position, in v3.Position))
+        {
+            tri2Valid = false;
+        }
+        if (!tri1Valid && !tri2Valid)
+        {
+            eliminatedTriangles += 2;
             return;
         }
 

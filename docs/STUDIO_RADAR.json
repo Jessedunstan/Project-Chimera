@@ -1,7 +1,7 @@
 ﻿{
   "activeChat": "1 - COMMANDER (Mainline & Gameplay)",
-  "lastPulse": "2026-12-16T21:50:00+13:00",
-  "stage": "NATURAL_FOREST_AND_ECONOMY_ROUND4_10_OF_10_PUSHED_READY_FOR_PHASE_1",
+  "lastPulse": "2026-12-17T00:05:00+13:00",
+  "stage": "TRISTEN_DIRECTIVE_P1_VOICE_CLEANUP_AND_P2_CHORE_COUNCIL_GREEN",
   "completedMilestones": [
     "CavernAcoustics",
     "FluvialHydrology",
@@ -58,10 +58,11 @@
     "P1_H_EvolutionaryLevelTester_AabbVoxelPhysics",
     "P1_I_VisualParity_Pass3",
     "Phase0_MeshingSpeedup_NarratorSkyFixes_Option1Proofs",
-    "NaturalForestPlacement_ProceduralTreeGenomeEngine_EconomyRound4_10of10"
+    "NaturalForestPlacement_ProceduralTreeGenomeEngine_EconomyRound4_10of10",
+    "ProjectGodPhysicsBridge_ComputeFluid_Spells_ClastTurfWear"
   ],
   "nextMilestone": "Phase1_SimPresentationSmoothSdfSync_And_MicroVoxelCarving",
-  "testsPassing": 2398,
+  "testsPassing": 2436,
   "liveModules": 36,
   "ghostGaps": 0,
   "stagedRemaining": 0

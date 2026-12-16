@@ -426,7 +426,13 @@
       scanRegionClient(randSeed, 16);
     }
 
-    document.getElementById('seedInput').addEventListener('keydown', e => { if (e.key === 'Enter') applyCustomSeed(); });
+    document.getElementById('seedInput').addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (e.isComposing || e.keyCode === 229) return;
+        applyCustomSeed();
+      }
+    });
 
     // ----------------------------------------------------
     // Viewport Panning & Zoom Controls (Unconstrained Infinite World)
@@ -871,7 +877,7 @@
 
     function populateList(query = '') {
       const container = document.getElementById('list-container');
-      container.innerHTML = '';
+      container.replaceChildren();
       for (const f of formations) {
         if (!activeFilters.has(f.type)) continue;
         if (query) {
@@ -979,7 +985,7 @@
     function renderWaypoints() {
       const el = document.getElementById('waypoint-list');
       if (!el) return;
-      el.innerHTML = '';
+      el.replaceChildren();
       waypoints.forEach((wp, idx) => {
         const row = document.createElement('div');
         row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; background:#1e293b; padding:4px 8px; border-radius:4px; border:1px solid #334155; font-size:11px; cursor:pointer;';

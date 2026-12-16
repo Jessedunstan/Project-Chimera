@@ -1,5 +1,7 @@
+using System;
 using Godot;
 using Chimera.Core.Voxels;
+using Chimera.Voice;
 
 namespace Chimera.Presentation.Godot.World;
 
@@ -8,6 +10,8 @@ namespace Chimera.Presentation.Godot.World;
 /// </summary>
 public partial class MainWorld
 {
+    private readonly VoiceCommandParser _voiceCommandParser = new();
+    private readonly char[] _voicePreParserBuffer = new char[VoiceTranscriptCleaner.DefaultBufferCapacity];
     /// <summary>
     /// Switches the active terrain mesher between DualContourMesher (smooth isosurfaces)
     /// and GreedyVoxelMesher (blocky 1m³), triggering an immediate remesh of all active chunks.
@@ -43,12 +47,27 @@ public partial class MainWorld
     {
         if (string.IsNullOrWhiteSpace(command)) return;
         string cmd = command.Trim();
-        string[] parts = cmd.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        bool isSlashCommand = cmd.StartsWith('/');
+        string dispatchCmd = cmd;
+
+        if (!isSlashCommand)
+        {
+            int cleanLen = _voiceCommandParser.CleanInto(cmd.AsSpan(), _voicePreParserBuffer);
+            if (cleanLen == 0)
+            {
+                TryAnswerUnknownVoiceLine(cmd);
+                return;
+            }
+            ReadOnlySpan<char> cleanedSpan = _voicePreParserBuffer.AsSpan(0, cleanLen);
+            dispatchCmd = cleanedSpan.SequenceEqual(cmd.AsSpan()) ? cmd : new string(cleanedSpan);
+        }
+
+        string[] parts = dispatchCmd.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length == 0) return;
 
         string verb = parts[0].ToLowerInvariant();
 
-        if (!cmd.StartsWith('/') && TryHandleVoiceDirective(cmd)) return;
+        if (!isSlashCommand && TryHandleVoiceDirective(dispatchCmd)) return;
         if (TryHandleEcologyCommand(verb, parts)) return;
         if (TryHandleEvolutionCommand(verb, parts)) return;
         if (TryHandleHistoryCommand(verb, parts)) return;
@@ -75,8 +94,43 @@ public partial class MainWorld
         if (TryHandlePossessionCommand(verb, parts)) return;
         if (TryHandleSkyIslandCommand(verb, parts)) return;
         if (TryHandleOceanCommand(verb, parts)) return;
+        if (!isSlashCommand && TryHandleVoiceCommandFallback(dispatchCmd)) return;
         if (TryAnswerUnknownVoiceLine(cmd)) return;
 
         _commandChat?.AddLogMessage($"[color=#888888]Command '{verb}' dispatched. Type /help for directory.[/color]");
+    }
+
+    private bool TryHandleVoiceCommandFallback(string cleanedCmd)
+    {
+        ParsedVoiceCommand parsed = _voiceCommandParser.Parse(cleanedCmd);
+        if (!parsed.IsRecognized) return false;
+
+        if (TryHandleVoiceAudioCommand(in parsed)) return true;
+
+        switch (parsed.Action)
+        {
+            case VoiceCommandAction.OrderRetreatToShelter:
+                HandleChatCommand("/teleport shelter");
+                return true;
+
+            case VoiceCommandAction.RequestTacticalReport:
+                HandleChatCommand("/logistics");
+                return true;
+
+            case VoiceCommandAction.SetStorytellerPacing:
+                HandleChatCommand("/storyteller");
+                return true;
+
+            default:
+            {
+                ulong microTick = _snapshotBuffer?.Current?.MicroTickIndex ?? (ulong)_currentSimMicroTick;
+                if (_voiceCommandParser.TryTranslateToDirective(parsed, microTick, out var directive))
+                {
+                    _narrativeEventSink?.EnqueueDirective(in directive);
+                }
+                _commandChat?.AddLogMessage($"[color=#b388ff]🗣 Voice Command:[/color] {parsed.IntentKey} ({parsed.Action}) <- \"{cleanedCmd}\"");
+                return true;
+            }
+        }
     }
 }

@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Concurrent;
+using System.Threading;
 using Godot;
 using Chimera.Core.Macro.Architecture;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Micro.AI;
+using Chimera.Core.Micro.Society;
 using Chimera.Core.Voxels;
 using Chimera.Presentation.Godot.Camera;
 using Chimera.Presentation.Godot.Game;
@@ -71,6 +73,62 @@ public partial class MainWorld
     private int _buildingProofSettleFrames;
     private bool _blueprintCursorLockedForCapture;
 
+    // --- Priority 2: Chore Barn & Town Hall Council Summon bridge (simulation worker owns board) ---
+    private enum ChoreCouncilCommandKind : byte
+    {
+        AssignChore = 0,
+        UnassignChore = 1,
+        PrioritizeChore = 2,
+        SetChoreStatus = 3,
+        EnqueueDefaultChore = 4,
+        SummonCouncil = 5,
+        SeatAllAndBrief = 6,
+        AdjournCouncil = 7,
+        ApproveDecision = 8,
+        RejectDecision = 9,
+        SeedProofScenario = 10
+    }
+
+    private readonly record struct ChoreCouncilCommand(
+        ChoreCouncilCommandKind Kind,
+        uint TargetId = 0,
+        byte CompanionSlot = 0,
+        int IntArg = 0,
+        ChoreStatus StatusArg = ChoreStatus.Idle);
+
+    private ChoreBarnCouncilBoard? _choreBarnBoard;
+    private readonly ConcurrentQueue<ChoreCouncilCommand> _pendingChoreCouncilCommands = new();
+    private readonly ChoreBarnItem[][] _choreSnapshotBuffers =
+    {
+        new ChoreBarnItem[ChoreBarnCouncilBoard.MaxChores],
+        new ChoreBarnItem[ChoreBarnCouncilBoard.MaxChores]
+    };
+    private readonly CompanionChoreSlotState[][] _companionSlotSnapshotBuffers =
+    {
+        new CompanionChoreSlotState[ChoreBarnCouncilBoard.CompanionCount],
+        new CompanionChoreSlotState[ChoreBarnCouncilBoard.CompanionCount]
+    };
+    private readonly CouncilDecisionEntry[][] _decisionSnapshotBuffers =
+    {
+        new CouncilDecisionEntry[ChoreBarnCouncilBoard.MaxCouncilDecisions],
+        new CouncilDecisionEntry[ChoreBarnCouncilBoard.MaxCouncilDecisions]
+    };
+    private readonly string[][] _companionNameSnapshotBuffers =
+    {
+        new string[ChoreBarnCouncilBoard.CompanionCount],
+        new string[ChoreBarnCouncilBoard.CompanionCount]
+    };
+    private readonly CompanionOathState[][] _companionOathSnapshotBuffers =
+    {
+        new CompanionOathState[ChoreBarnCouncilBoard.CompanionCount],
+        new CompanionOathState[ChoreBarnCouncilBoard.CompanionCount]
+    };
+    private readonly ChoreBarnBoardTelemetry[] _choreTelemetrySnapshots = new ChoreBarnBoardTelemetry[2];
+    private volatile int _choreCouncilFrontIndex;
+    private volatile int _choreSnapshotCount;
+    private volatile int _decisionSnapshotCount;
+    private long _choreCouncilStateVersion;
+
     private void SetupBuildingMode()
     {
         _blueprintProjector = new HolographicBlueprintProjector { Name = "BlueprintProjector" };
@@ -100,6 +158,25 @@ public partial class MainWorld
                     _blueprintProjector.CancelPlacement();
                 }
             };
+
+            _architectMenu.OnChoreAssignRequested += (choreId, slot) =>
+                _pendingChoreCouncilCommands.Enqueue(new ChoreCouncilCommand(ChoreCouncilCommandKind.AssignChore, choreId, slot));
+            _architectMenu.OnChoreUnassignRequested += choreId =>
+                _pendingChoreCouncilCommands.Enqueue(new ChoreCouncilCommand(ChoreCouncilCommandKind.UnassignChore, choreId));
+            _architectMenu.OnChorePrioritizeRequested += (choreId, delta) =>
+                _pendingChoreCouncilCommands.Enqueue(new ChoreCouncilCommand(ChoreCouncilCommandKind.PrioritizeChore, choreId, IntArg: delta));
+            _architectMenu.OnChoreStatusRequested += (choreId, status) =>
+                _pendingChoreCouncilCommands.Enqueue(new ChoreCouncilCommand(ChoreCouncilCommandKind.SetChoreStatus, choreId, StatusArg: status));
+            _architectMenu.OnChoreEnqueueForCompanionRequested += slot =>
+                _pendingChoreCouncilCommands.Enqueue(new ChoreCouncilCommand(ChoreCouncilCommandKind.EnqueueDefaultChore, CompanionSlot: slot));
+            _architectMenu.OnCouncilSummonRequested += () =>
+                _pendingChoreCouncilCommands.Enqueue(new ChoreCouncilCommand(ChoreCouncilCommandKind.SummonCouncil));
+            _architectMenu.OnCouncilAdjournRequested += () =>
+                _pendingChoreCouncilCommands.Enqueue(new ChoreCouncilCommand(ChoreCouncilCommandKind.AdjournCouncil));
+            _architectMenu.OnCouncilDecisionApproved += decisionId =>
+                _pendingChoreCouncilCommands.Enqueue(new ChoreCouncilCommand(ChoreCouncilCommandKind.ApproveDecision, decisionId));
+            _architectMenu.OnCouncilDecisionRejected += decisionId =>
+                _pendingChoreCouncilCommands.Enqueue(new ChoreCouncilCommand(ChoreCouncilCommandKind.RejectDecision, decisionId));
         }
 
         if (_cameraController != null)
@@ -107,9 +184,13 @@ public partial class MainWorld
             _cameraController.ModeChanged += mode =>
             {
                 // The hologram is a Commander tool. Leave it when the player goes back to the Hero.
-                if (mode != CameraMode.CommanderOrbit && _blueprintProjector != null && _blueprintProjector.HasActiveBlueprint)
+                if (mode != CameraMode.CommanderOrbit)
                 {
-                    _architectMenu?.ClearSelection();
+                    if (_blueprintProjector != null && _blueprintProjector.HasActiveBlueprint)
+                    {
+                        _architectMenu?.ClearSelection();
+                    }
+                    _architectMenu?.CloseChoreCouncilPanel();
                 }
             };
         }
@@ -249,6 +330,8 @@ public partial class MainWorld
         {
             _constructionStockpile.Deposit(deposit.Material, deposit.Units);
         }
+
+        StepChoreBarnAndCouncil(microTick);
 
         bool creative = GameManager.IsCreativeMode;
         if (!_builderCrewReady)
@@ -776,5 +859,181 @@ public partial class MainWorld
         {
             GD.PrintErr($"[MainWorld] Building Mode proof capture error: {ex.Message}");
         }
+    }
+
+    /// <summary>
+    /// Simulation worker, 60 Hz: steps <see cref="ChoreBarnCouncilBoard"/>, processes queued UI commands,
+    /// syncs companion somatic state from <see cref="PledgedCompanionRoster"/>, and publishes lock-free UI snapshots.
+    /// </summary>
+    private void StepChoreBarnAndCouncil(ulong microTick)
+    {
+        _choreBarnBoard ??= new ChoreBarnCouncilBoard(_colonyRegistry, _colonistLogistics);
+        var board = _choreBarnBoard;
+        var roster = _companionRoster;
+
+        if (roster != null)
+        {
+            int count = Math.Min(ChoreBarnCouncilBoard.CompanionCount, roster.Count);
+            for (int i = 0; i < count; i++)
+            {
+                var needs = roster.GetNeeds(i);
+                float morale = Math.Clamp((needs.FoodSaturation + needs.RestEnergy + needs.JoyLevel) / 3.0f, 0.0f, 1.0f);
+                float fatigue = Math.Clamp(1.0f - needs.RestEnergy, 0.0f, 1.0f);
+                board.SyncCompanionSomatic((byte)i, morale, fatigue);
+            }
+        }
+
+        bool stateChanged = false;
+        while (_pendingChoreCouncilCommands.TryDequeue(out var cmd))
+        {
+            stateChanged = true;
+            switch (cmd.Kind)
+            {
+                case ChoreCouncilCommandKind.AssignChore:
+                    board.AssignCompanion(cmd.TargetId, cmd.CompanionSlot, microTick);
+                    _designationOverlayDirty = true;
+                    break;
+
+                case ChoreCouncilCommandKind.UnassignChore:
+                    board.UnassignCompanion(cmd.TargetId);
+                    _designationOverlayDirty = true;
+                    break;
+
+                case ChoreCouncilCommandKind.PrioritizeChore:
+                    board.PrioritizeChore(cmd.TargetId, cmd.IntArg);
+                    break;
+
+                case ChoreCouncilCommandKind.SetChoreStatus:
+                    board.SetChoreStatus(cmd.TargetId, cmd.StatusArg, cmd.StatusArg == ChoreStatus.Done ? 1.0f : 0.5f, microTick);
+                    _designationOverlayDirty = true;
+                    break;
+
+                case ChoreCouncilCommandKind.EnqueueDefaultChore:
+                {
+                    int bx = (int)MathF.Floor(_shelterCenterPos.X) + ((board.ActiveChoreCount % 7) - 3) * 2;
+                    int bz = (int)MathF.Floor(_shelterCenterPos.Z) + ((board.ActiveChoreCount / 7) - 1) * 2;
+                    int by = _stratigraphy != null ? _stratigraphy.GetSurfaceElevation(bx, bz) + 1 : 60;
+                    var cat = ChoreBarnCouncilBoard.DefaultCategoryForSlot(cmd.CompanionSlot);
+                    var job = cat switch
+                    {
+                        ChoreCategory.ConstructStructure => PawnJobKind.ConstructStructure,
+                        ChoreCategory.HaulToStockpile => PawnJobKind.HaulToStockpile,
+                        ChoreCategory.HarvestCrop => PawnJobKind.HarvestCrop,
+                        _ => PawnJobKind.MineVoxel
+                    };
+                    var order = new ArchitectDesignationOrder(job, bx, by, bz, job == PawnJobKind.ConstructStructure ? MaterialId.RockGranite : MaterialId.None);
+                    board.EnqueueChore(in order, cat, out _, cmd.CompanionSlot, microTick);
+                    _designationOverlayDirty = true;
+                    break;
+                }
+
+                case ChoreCouncilCommandKind.SummonCouncil:
+                    board.SummonCouncil(microTick);
+                    if (board.GetTelemetry().PendingDecisionCount == 0)
+                    {
+                        int sx = (int)MathF.Floor(_shelterCenterPos.X);
+                        int sy = (int)MathF.Floor(_shelterCenterPos.Y);
+                        int sz = (int)MathF.Floor(_shelterCenterPos.Z);
+                        board.QueueDecision(CouncilDecisionKind.ReallocateFoodRations, 3, false, sx, sy, sz, microTick, out _);
+                        board.QueueDecision(CouncilDecisionKind.ApproveMassExcavation, 1, true, sx + 8, sy - 4, sz - 6, microTick, out _);
+                    }
+                    _lastMiningFeedback = "Town Hall Council summoned: 7 companions taking seats for briefing.";
+                    break;
+
+                case ChoreCouncilCommandKind.SeatAllAndBrief:
+                    board.SeatAllReadyCompanions(microTick);
+                    break;
+
+                case ChoreCouncilCommandKind.AdjournCouncil:
+                    board.AdjournCouncil(microTick);
+                    _lastMiningFeedback = "Town Hall Council adjourned.";
+                    break;
+
+                case ChoreCouncilCommandKind.ApproveDecision:
+                    if (board.ApproveDecision(cmd.TargetId, microTick))
+                    {
+                        _lastMiningFeedback = $"Council Decision #{cmd.TargetId} APPROVED and executed by Commander.";
+                        GD.Print($"[MainWorld] {_lastMiningFeedback}");
+                    }
+                    break;
+
+                case ChoreCouncilCommandKind.RejectDecision:
+                    if (board.RejectDecision(cmd.TargetId, microTick))
+                    {
+                        _lastMiningFeedback = $"Council Decision #{cmd.TargetId} REJECTED by Commander.";
+                        GD.Print($"[MainWorld] {_lastMiningFeedback}");
+                    }
+                    break;
+
+                case ChoreCouncilCommandKind.SeedProofScenario:
+                {
+                    int sx = (int)MathF.Floor(_shelterCenterPos.X);
+                    int sz = (int)MathF.Floor(_shelterCenterPos.Z);
+                    int sy = _stratigraphy != null ? _stratigraphy.GetSurfaceElevation(sx, sz) + 1 : 60;
+
+                    var o0 = ArchitectDesignationOrder.CreateConstructStructure(sx + 2, sy, sz + 2, MaterialId.RockGranite);
+                    var o1 = ArchitectDesignationOrder.CreateMineVoxel(sx + 4, sy - 1, sz - 2);
+                    var o2 = ArchitectDesignationOrder.CreateHaulToStockpile(sx - 2, sy, sz + 3, MaterialId.RockLimestone);
+                    var o3 = ArchitectDesignationOrder.CreateHarvestCrop(sx - 4, sy, sz - 3);
+                    var o4 = ArchitectDesignationOrder.CreateSmoothRock(sx + 6, sy, sz + 1);
+
+                    board.EnqueueChore(in o0, ChoreCategory.ConstructStructure, out _, 0, microTick);
+                    board.EnqueueChore(in o1, ChoreCategory.MineVoxel, out uint mineId, 1, microTick);
+                    board.EnqueueChore(in o2, ChoreCategory.HaulToStockpile, out _, 2, microTick);
+                    board.EnqueueChore(in o3, ChoreCategory.HarvestCrop, out _, 3, microTick);
+                    board.EnqueueChore(in o4, ChoreCategory.SmoothRock, out _, ChoreBarnCouncilBoard.UnassignedSlot, microTick);
+                    board.SetChoreStatus(mineId, ChoreStatus.Working, 0.45f, microTick);
+
+                    board.SeatAllReadyCompanions(microTick);
+                    board.QueueDecision(CouncilDecisionKind.ApproveMassExcavation, 1, isDestructiveOrExternal: true, sx + 12, sy - 6, sz - 8, microTick, out _);
+                    board.QueueDecision(CouncilDecisionKind.ReallocateFoodRations, 3, isDestructiveOrExternal: false, sx, sy, sz, microTick, out _);
+                    _designationOverlayDirty = true;
+                    break;
+                }
+            }
+        }
+
+        board.StepMicroTick(microTick);
+
+        if (stateChanged || microTick % HudStatusIntervalTicks == 0)
+        {
+            int back = _choreCouncilFrontIndex ^ 1;
+            int choreCount = board.CopyChores(_choreSnapshotBuffers[back]);
+            board.CopyCompanionSlots(_companionSlotSnapshotBuffers[back]);
+            int decCount = board.CopyDecisions(_decisionSnapshotBuffers[back]);
+            _choreTelemetrySnapshots[back] = board.GetTelemetry();
+
+            for (int i = 0; i < ChoreBarnCouncilBoard.CompanionCount; i++)
+            {
+                string nextName = roster != null && i < roster.Count ? roster.GetName(i) : $"Companion #{i + 1}";
+                if (!string.Equals(_companionNameSnapshotBuffers[back][i], nextName, StringComparison.Ordinal))
+                {
+                    _companionNameSnapshotBuffers[back][i] = nextName;
+                }
+                _companionOathSnapshotBuffers[back][i] = roster != null && i < roster.Count
+                    ? roster.GetOath(i)
+                    : CompanionOathState.Pledged;
+            }
+
+            _choreSnapshotCount = choreCount;
+            _decisionSnapshotCount = decCount;
+            _choreCouncilFrontIndex = back;
+            Interlocked.Increment(ref _choreCouncilStateVersion);
+        }
+    }
+
+    private void SyncChoreCouncilHud()
+    {
+        if (_architectMenu == null || !_architectMenu.IsChoreCouncilOpen) return;
+        int front = _choreCouncilFrontIndex;
+        long version = Interlocked.Read(ref _choreCouncilStateVersion);
+        _architectMenu.UpdateChoreCouncilState(
+            version,
+            in _choreTelemetrySnapshots[front],
+            _companionSlotSnapshotBuffers[front],
+            _companionNameSnapshotBuffers[front],
+            _companionOathSnapshotBuffers[front],
+            _choreSnapshotBuffers[front].AsSpan(0, Math.Min(_choreSnapshotCount, _choreSnapshotBuffers[front].Length)),
+            _decisionSnapshotBuffers[front].AsSpan(0, Math.Min(_decisionSnapshotCount, _decisionSnapshotBuffers[front].Length)));
     }
 }

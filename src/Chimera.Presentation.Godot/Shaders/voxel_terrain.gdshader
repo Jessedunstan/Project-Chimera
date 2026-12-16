@@ -792,6 +792,16 @@ void fragment() {
     vec3 view_normal = (VIEW_MATRIX * vec4(final_world_normal, 0.0)).xyz;
     NORMAL = view_normal;
 
+    // Physical wet-shoreline & riverbank capillary darkening + water-edge sheen
+    if (is_dual_contour && !is_architectural) {
+        float shore_band = 1.0 - smoothstep(0.0, 1.35, abs(v_world_position.y - u_sea_level_y));
+        if (shore_band > 0.001) {
+            base_color *= mix(1.0, 0.72, shore_band);
+            mat_roughness = mix(mat_roughness, 0.18, shore_band * 0.85);
+            surface_specular = mix(surface_specular, 0.68, shore_band * 0.65);
+        }
+    }
+
     // Continuous Chromatic Adaptation: pawns and terrain blend subtly into ambient palette
     vec3 adapted_albedo = mix(base_color, global_ambient_color.rgb, chromatic_adaptation * 0.3);
     ALBEDO = adapted_albedo;

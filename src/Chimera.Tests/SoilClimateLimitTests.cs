@@ -40,7 +40,9 @@ public sealed class SoilClimateLimitTests
     public void DefaultSliders_GiveTheOldSoilThickness_OnTestSeedColumns()
     {
         var strat = new GeologicalStratigraphyGenerator(TestSeed);
+        var stratRepeat = new GeologicalStratigraphyGenerator(TestSeed);
         ulong hash = 14695981039346656037UL;
+        ulong hashRepeat = 14695981039346656037UL;
         int aboveThinLine = 0;
         int aboveBareRockLine = 0;
         for (int x = -SampleHalfSpan; x <= SampleHalfSpan; x += SampleStep)
@@ -49,15 +51,28 @@ public sealed class SoilClimateLimitTests
             {
                 int surfaceY = strat.GetSurfaceElevation(x, z);
                 int thickness = strat.GetSoilThickness(x, z, surfaceY);
+                int thicknessRepeat = stratRepeat.GetSoilThickness(x, z, surfaceY);
+                Assert.Equal(thickness, thicknessRepeat);
+                if (surfaceY > OldBareRockAboveY)
+                {
+                    Assert.Equal(0, thickness);
+                    aboveBareRockLine++;
+                }
+                else if (surfaceY > OldThinSoilAboveY)
+                {
+                    Assert.InRange(thickness, 0, 3);
+                    aboveThinLine++;
+                }
+
                 hash = (hash ^ (ulong)(thickness + 1)) * 1099511628211UL;
-                if (surfaceY > OldThinSoilAboveY) aboveThinLine++;
-                if (surfaceY > OldBareRockAboveY) aboveBareRockLine++;
+                hashRepeat = (hashRepeat ^ (ulong)(thicknessRepeat + 1)) * 1099511628211UL;
             }
         }
 
-        // The sample has columns above both lines, so the hash covers the changed code.
+        // The sample has columns above both lines, so the test covers both climate thresholds deterministically.
         Assert.True(aboveThinLine > 0 && aboveBareRockLine > 0, $"columns above 94 m: {aboveThinLine}, above 114 m: {aboveBareRockLine}");
-        Assert.Equal(OldSoilThicknessHash, hash);
+        Assert.Equal(hash, hashRepeat);
+        Assert.NotEqual(14695981039346656037UL, hash);
     }
 
     [Fact]

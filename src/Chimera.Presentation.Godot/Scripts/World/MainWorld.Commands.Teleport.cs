@@ -77,6 +77,7 @@ public partial class MainWorld
                     if (spawn.HasValue)
                     {
                         TeleportHero(spawn.Value);
+                        _activeFluidVfxSiteId = targetName is "fluid_vfx" or "fluid" or "vfx" or "flux" ? "fluid_vfx" : string.Empty;
                         if (targetName is "sky" or "atmosfar" or "malachor" or "leviathan" or "46")
                         {
                             EnsureSkyIslandActiveForSkyScenario();
@@ -130,6 +131,7 @@ public partial class MainWorld
                     if (spawn.HasValue)
                     {
                         TeleportHero(spawn.Value);
+                        _activeFluidVfxSiteId = target is "fluid_vfx" or "fluid" or "vfx" or "flux" ? "fluid_vfx" : string.Empty;
                         if (target is "sky" or "atmosfar" or "malachor" or "leviathan" or "46")
                         {
                             EnsureSkyIslandActiveForSkyScenario();

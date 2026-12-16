@@ -89,6 +89,7 @@ public partial class MainWorld
             "sky" or "atmosfar" or "malachor" or "leviathan" or "46" => FindNearestSkyIslandPoint(),
             "ocean" or "ocean_waves" or "waves" => ResolveOceanVantageSpawn(),
             "deep_ocean" or "abyss" or "dive" => ResolveOceanVantageSpawn() is { } ov ? new Vector3(ov.X, _config.WaterSeaLevelY - 45.0f, ov.Z) : null,
+            "fluid_vfx" or "fluid" or "vfx" or "flux" => GroundedAnchor(-28.0f, -34.0f),
             "spawn" or "colony" or "surface" or "shelter" => ShelterFloorCentre(), // the origin is a wall corner
             _ => null
         };
@@ -110,6 +111,9 @@ public partial class MainWorld
         SetupPauseMenu();
         SetupAudio();
         SetupAnatomicalCombat();
+
+        _fluidVfxSite = new Chimera.Presentation.Godot.Voxel.TestSeedFluidVfxSite { Name = "TestSeedFluidVfxSite" };
+        AddChild(_fluidVfxSite);
 
         InitializeVoxelWorldAndNavigation();
 
@@ -134,6 +138,7 @@ public partial class MainWorld
         var (shelterX, shelterY, shelterZ) = VoxelShelterBuilder.ChooseShelterOrigin(_stratigraphy, playerBaseX, playerBaseZ);
         _shelterCenterPos = new Vector3(shelterX, shelterY, shelterZ);
         RefreshDynamicScenarioAnchorsAndBeacons();
+        InitializeFluidVfxSite();
         StartEconomyHistory(shelterX, shelterZ); // runs beside the world generation; InitializeEconomy joins it
 
         var initialMeshes = GenerateInitialWorld(_stratigraphy, spawnChunkX, spawnChunkZ, shelterX, shelterY, shelterZ);
@@ -212,6 +217,16 @@ public partial class MainWorld
         CheckMainWorldAutoCaptureArgs();
 
         GD.Print($"[Chimera] Voxel World Ready! Total Greedy Quads: {_totalQuads}, Triangles: {_totalTriangles}");
+    }
+
+    private void InitializeFluidVfxSite()
+    {
+        if (_fluidVfxSite == null || _voxelWorld == null || _stratigraphy == null) return;
+        Vector3? fluidVfxSpawn = ResolveTestScenarioSpawn("fluid_vfx");
+        if (fluidVfxSpawn.HasValue)
+        {
+            _fluidVfxSite.EnsureSiteBuilt((int)MathF.Floor(fluidVfxSpawn.Value.X), (int)MathF.Floor(fluidVfxSpawn.Value.Z), _voxelWorld, _stratigraphy);
+        }
     }
 
     private void RefreshDynamicScenarioAnchorsAndBeacons()

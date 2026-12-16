@@ -1,5 +1,7 @@
+using System;
 using Godot;
 using Chimera.Presentation.Godot.Game;
+using Chimera.Voice;
 
 namespace Chimera.Presentation.Godot.World;
 
@@ -112,5 +114,41 @@ public partial class MainWorld
         }
 
         return true;
+    }
+
+    /// <summary>Executes natural-language audio commands parsed by <see cref="VoiceCommandParser"/> after pre-parser cleanup.</summary>
+    private bool TryHandleVoiceAudioCommand(in ParsedVoiceCommand parsed)
+    {
+        switch (parsed.Action)
+        {
+            case VoiceCommandAction.TriggerSoundtrackNext:
+                if (_musicManager != null)
+                {
+                    _musicManager.TriggerPhraseNow();
+                    _commandChat?.AddLogMessage("[color=#80d8ff]♫ Voice: Triggered new ambient musical phrase.[/color]");
+                    TriggerAlertBanner("♫ Musical Phrase Triggered", 2.0f, new Color(0.4f, 0.8f, 1.0f));
+                }
+                return true;
+
+            case VoiceCommandAction.ToggleMuteSoundtrack:
+                if (_musicManager != null)
+                {
+                    if (parsed.RawTranscript.Contains("unmute", StringComparison.OrdinalIgnoreCase))
+                    {
+                        _musicManager.SetMuted(false);
+                    }
+                    else
+                    {
+                        _musicManager.ToggleMute();
+                    }
+                    string musicTxt = _musicManager.IsMuted ? "[color=#ff5252]MUTED[/color]" : $"[color=#80d8ff]ON ({_musicManager.VolumeLinear * 100:F0}%)[/color]";
+                    _commandChat?.AddLogMessage($"♫ Music is now: {musicTxt}");
+                    TriggerAlertBanner($"♫ Music: {(_musicManager.IsMuted ? "MUTED" : "ON")}", 2.5f, new Color(0.4f, 0.8f, 1.0f));
+                }
+                return true;
+
+            default:
+                return false;
+        }
     }
 }

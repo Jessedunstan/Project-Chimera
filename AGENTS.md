@@ -2,7 +2,7 @@
 
 > **Full Reference:** [docs/RULES_REFERENCE.md](docs/RULES_REFERENCE.md)
 
-## 0. CRITICAL CORE & 12 Unbreakable Laws
+## 0. CRITICAL CORE & 13 Unbreakable Laws
 - **Law I (Model-View):** Pure C# `Chimera.Core` (ZERO `Godot.*` or audio refs, `System.Numerics` only); fixed 60Hz ticks (`ulong microTickIndex`, zero float `deltaTime`); 0-byte steady-state GC in inner loops (`Span<T>`, unmanaged structs); lock-free `DoubleBufferedSnapshot<T>` boundary.
 - **Law II (Tactile Primacy):** 3D voxel gameplay/caverns/placement/fluids always precede narrative/voice polish.
 - **Law III (Definition of Done & Paired Relays):** Every feature requires: (a) Core + unit tests (0 alloc), (b) Godot consumer via snapshot, (c) player-facing control/effect, (d) green `dotnet test Chimera.sln` + headless boot, (e) wiki + handoff sync. Never stop at backend-only or visual-only.
@@ -14,7 +14,8 @@
 - **Law IX (Embodied Agency & Causal Mass):** Interactions require physical contact/animation; excavation derives from `UniversalKineticStrikerEngine` (no magical block deletion).
 - **Law X (Voxel Artistry & Mass Conservation):** Discrete micro-voxels, hue-shifted ramps (3:1 contrast), mass $m = \sum V_i \rho_i$, sharpening reduces $A_{\text{tip}}$ ($45\text{mm}^2 \rightarrow 12\text{mm}^2$), 35Â°â€“45Â° canted viewmodels.
 - **Law XI (The DF TEST):** Authentic anatomy/tissues, burrowing restricted to `MaterialCategory.Soil`, inverted U-bend siphon air traps (zero hardcoded `IsInsideActiveAirPocket` boxes), natural hazard sensing (no fixed rain/den clocks).
-- **Law XII (Eye-Verification & Permanent Design Lab Eradication & Single-Test-Seed Sovereignty Law â€” Incident #067):** Visually inspect shader/render captures via `read_file` at 100% production fidelity inside **TEST SEED `3249654f4f44954`** (`MainWorld*.cs` `/test <id>`). Design Labs (`LAB: *`, `design_lab.html`, `DesignLabWorld`, `Launch_DesignLab_*`) are eradicated and machine-blocked by `audit_tactile_and_transcript_skills.ps1` and `ContractsAndArchitectureTests`.
+- **Law XII (Eye-Verification & Permanent Design Lab Eradication & Single-Test-Seed Sovereignty Law — Incident #067):** Visually inspect shader/render captures via `read_file` at 100% production fidelity inside **TEST SEED `3249654f4f44954`** (`MainWorld*.cs` `/test <id>`). Design Labs (`LAB: *`, `design_lab.html`, `DesignLabWorld`, `Launch_DesignLab_*`) are eradicated and machine-blocked by `audit_tactile_and_transcript_skills.ps1` and `ContractsAndArchitectureTests`.
+- **Law XIII (Sim-First Visual Goal & Presentation-Sim Sync Law):** Visual goals described from the presentation layer MUST be implemented **first in the simulation layer (`Chimera.Core`)** and then represented and presented accurately in `Chimera.Presentation.Godot` so presentation and simulation never drift out of sync.
 
 ## 1. Canonical 3-Chat Studio Topology & Lane Ownership
 1. **`1 - COMMANDER (Mainline & Gameplay)`:** Owns `src/Chimera.Core/`, `src/Chimera.Presentation.Godot/` (`MainWorld*.cs`: one partial class in many files, map in `docs/MAINWORLD_FILE_MAP.md`), `src/Chimera.Tests/`, `docs/MASTER_PLAN_SYNC.json`. Integrates & verifies in TEST SEED `3249654f4f44954` (`dotnet build Chimera.sln --no-incremental`).

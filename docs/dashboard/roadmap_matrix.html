@@ -878,7 +878,7 @@
 
     function renderSprints(filter) {
       const container = document.getElementById('matrixContainer');
-      container.innerHTML = '';
+      container.replaceChildren();
 
       const filtered = SPRINTS_DATA.filter(s => {
         if (filter === 'all') return true;

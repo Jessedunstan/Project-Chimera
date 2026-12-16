@@ -121,7 +121,7 @@ public class VoxelSurfaceLookTests
     public void TurfGrowthByteSurvivesTheLookCode()
     {
         var chunk = new VoxelChunk(new ChunkCoord(0, 4, 0));
-        chunk.SetVoxel(4, 3, 4, Voxel.CreateSolid(MaterialId.SoilLoam));
+        chunk.SetVoxel(4, 3, 4, Voxel.CreateSolid(MaterialId.SoilLoam).WithFloraTurfGrowth(217f / 255f));
         var mesh = new ChunkMeshData(4096, 8192);
         new GreedyVoxelMesher().GenerateMesh(chunk, mesh);
         bool sawTurf = false;

@@ -1,0 +1,228 @@
+using System;
+using System.Numerics;
+using System.Runtime.InteropServices;
+using Chimera.Core.MathEngine.Thermodynamics;
+
+namespace Chimera.Core.Physics;
+
+public enum SpellCastKind : byte
+{
+    PyreBolt = 0,       // High HeatSlider (+440K) ember bolt
+    RimeLance = 1,      // Cryogenic (-115K) frost lance + moisture condensation
+    ConcussiveOrb = 2,  // High kinetic blast (+320K, 12 m/s shockwave, ground crater)
+    CloudburstCall = 3, // Saturated water deluge bomb (+0.45m water depth)
+    GaleSurge = 4       // Aerodynamic wind wave (13 m/s horizontal gust, dust/ripple scours)
+}
+
+/// <summary>
+/// Unmanaged real-time physical spell projectile state. Zero heap allocations.
+/// Color and thermodynamic reactivity come directly from SpellPhysicsMath.
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+public struct ActiveSpellProjectile
+{
+    public SpellCastKind Kind;
+    public Vector3 Position;
+    public Vector3 VelocityMs;
+    public float RadiusMeters;
+    public float DeltaTempK;
+    public float DeltaWaterH;
+    public float RadialBlastSpeedMs;
+    public float ImpactDeformationD;
+    public float CoreTemperatureK;
+    public Vector4 ColorRgba;
+    public float RemainingLifetimeS;
+    public bool IsActive;
+}
+
+/// <summary>
+/// Pure C# Core Physical Spell Engine:
+/// Every heat/cold/blast/rain/wind command or cast launches a real ballistic spell entity
+/// that sweeps trails through air, collides with solid voxels, and emits emergent FluidVfxImpulseGpu
+/// packets (shared identically with both CPU and Vulkan GPU Compute fluid solvers).
+/// </summary>
+public sealed class PhysicalSpellEngine
+{
+    public const int MaxActiveProjectiles = 32;
+    public const int MaxEmittedImpulsesPerTick = 32;
+
+    private readonly ActiveSpellProjectile[] _projectiles = new ActiveSpellProjectile[MaxActiveProjectiles];
+    private readonly FluidVfxImpulseGpu[] _pendingImpulses = new FluidVfxImpulseGpu[MaxEmittedImpulsesPerTick];
+    private int _pendingImpulseCount;
+
+    public ReadOnlySpan<ActiveSpellProjectile> Projectiles => _projectiles;
+
+    public bool CastSpell(SpellCastKind kind, Vector3 origin, Vector3 aimDirection)
+    {
+        Vector3 dir = aimDirection.LengthSquared() > 1e-5f
+            ? Vector3.Normalize(aimDirection)
+            : new Vector3(0.0f, -0.15f, -1.0f);
+
+        int freeIdx = -1;
+        for (int i = 0; i < MaxActiveProjectiles; i++)
+        {
+            if (!_projectiles[i].IsActive)
+            {
+                freeIdx = i;
+                break;
+            }
+        }
+        if (freeIdx < 0) freeIdx = 0;
+
+        float speed;
+        float coreTempK;
+        float deltaTempK;
+        float deltaWaterH;
+        float blastSpeed;
+        float deform;
+        float radius;
+
+        switch (kind)
+        {
+            case SpellCastKind.PyreBolt:
+                speed = 18.0f;
+                coreTempK = 1450.0f;
+                deltaTempK = 440.0f;
+                deltaWaterH = 0.0f;
+                blastSpeed = 4.5f;
+                deform = 0.12f;
+                radius = 3.8f;
+                break;
+            case SpellCastKind.RimeLance:
+                speed = 20.0f;
+                coreTempK = 140.0f;
+                deltaTempK = -115.0f;
+                deltaWaterH = 0.14f;
+                blastSpeed = 0.6f;
+                deform = 0.05f;
+                radius = 3.8f;
+                break;
+            case SpellCastKind.ConcussiveOrb:
+                speed = 14.0f;
+                coreTempK = 980.0f;
+                deltaTempK = 320.0f;
+                deltaWaterH = 0.0f;
+                blastSpeed = 12.0f;
+                deform = 0.65f;
+                radius = 4.8f;
+                break;
+            case SpellCastKind.CloudburstCall:
+                speed = 15.0f;
+                coreTempK = 282.0f;
+                deltaTempK = -12.0f;
+                deltaWaterH = 0.42f;
+                blastSpeed = 2.8f;
+                deform = 0.10f;
+                radius = 4.5f;
+                break;
+            case SpellCastKind.GaleSurge:
+            default:
+                speed = 22.0f;
+                coreTempK = 290.0f;
+                deltaTempK = -6.0f;
+                deltaWaterH = 0.0f;
+                blastSpeed = 13.0f;
+                deform = 0.18f;
+                radius = 5.0f;
+                break;
+        }
+
+        _projectiles[freeIdx] = new ActiveSpellProjectile
+        {
+            Kind = kind,
+            Position = origin + dir * 0.65f,
+            VelocityMs = dir * speed,
+            RadiusMeters = radius,
+            DeltaTempK = deltaTempK,
+            DeltaWaterH = deltaWaterH,
+            RadialBlastSpeedMs = blastSpeed,
+            ImpactDeformationD = deform,
+            CoreTemperatureK = coreTempK,
+            ColorRgba = SpellPhysicsMath.MapTemperatureToParticleColor(coreTempK),
+            RemainingLifetimeS = 2.6f,
+            IsActive = true
+        };
+        return true;
+    }
+
+    public int Step(float dt, Func<int, int, int, bool>? isSolidVoxel, UnifiedFluidVfxFieldEngine? cpuField = null)
+    {
+        float clampedDt = Math.Clamp(dt, 0.001f, 0.05f);
+        int detonatedCount = 0;
+
+        for (int i = 0; i < MaxActiveProjectiles; i++)
+        {
+            ref var p = ref _projectiles[i];
+            if (!p.IsActive) continue;
+
+            // Gentle ballistic arc gravity
+            p.VelocityMs.Y -= 4.2f * clampedDt;
+            p.Position += p.VelocityMs * clampedDt;
+            p.RemainingLifetimeS -= clampedDt;
+
+            // Subtle wake over the surface directly beneath the flight path (zero crater deformation while airborne!)
+            float wakeTemp = p.DeltaTempK * 0.06f;
+            float wakeVel = p.Kind == SpellCastKind.GaleSurge ? 5.5f : 1.1f;
+            EmitImpulse(p.Position.X, p.Position.Z, p.RadiusMeters * 0.48f, wakeTemp, p.DeltaWaterH * 0.03f, wakeVel, deltaSediment: 0.0f, deltaDeform: 0.0f, kind: 0.0f, cpuField);
+
+            bool hitSolid = false;
+            if (isSolidVoxel != null)
+            {
+                int vx = (int)MathF.Floor(p.Position.X);
+                int vy = (int)MathF.Floor(p.Position.Y);
+                int vz = (int)MathF.Floor(p.Position.Z);
+                hitSolid = isSolidVoxel(vx, vy, vz);
+            }
+
+            if (hitSolid || p.RemainingLifetimeS <= 0.0f)
+            {
+                detonatedCount++;
+                EmitImpulse(p.Position.X, p.Position.Z, p.RadiusMeters, p.DeltaTempK, p.DeltaWaterH, p.RadialBlastSpeedMs, p.ImpactDeformationD > 0.25f ? 0.22f : 0.0f, p.ImpactDeformationD, 0.0f, cpuField);
+                p.IsActive = false;
+            }
+        }
+
+        return detonatedCount;
+    }
+
+    public int DrainImpulses(Span<FluidVfxImpulseGpu> dest)
+    {
+        int count = Math.Min(_pendingImpulseCount, dest.Length);
+        for (int i = 0; i < count; i++)
+        {
+            dest[i] = _pendingImpulses[i];
+        }
+        _pendingImpulseCount = 0;
+        return count;
+    }
+
+    private void EmitImpulse(
+        float x,
+        float z,
+        float radiusOrArea,
+        float deltaTempK,
+        float deltaWaterH,
+        float radialSpeedMs,
+        float deltaSediment,
+        float deltaDeform,
+        float kind,
+        UnifiedFluidVfxFieldEngine? cpuField)
+    {
+        cpuField?.InjectSliderImpulse(x, z, radiusOrArea, deltaTempK, deltaWaterH, radialSpeedMs, deltaSediment, deltaDeform);
+
+        if (_pendingImpulseCount < MaxEmittedImpulsesPerTick)
+        {
+            _pendingImpulses[_pendingImpulseCount++] = new FluidVfxImpulseGpu
+            {
+                WorldX = x,
+                WorldZ = z,
+                RadiusOrArea = radiusOrArea,
+                ForceOrDeltaH = deltaWaterH,
+                DeltaTempK = deltaTempK,
+                VelX = radialSpeedMs,
+                VelZ = deltaDeform,
+                Kind = kind
+            };
+        }
+    }
+}
