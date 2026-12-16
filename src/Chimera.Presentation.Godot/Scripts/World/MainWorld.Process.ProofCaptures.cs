@@ -358,6 +358,12 @@ public partial class MainWorld
             ProcessChoreCouncilProofCapture();
         }
 
+        EnsureChronicleProofArgsChecked();
+        if (_autoCaptureChronicleProof)
+        {
+            ProcessChronicleProofCapture();
+        }
+
         if (_autoSelfTest)
         {
             ProcessMainWorldSelfTest();
@@ -482,6 +488,127 @@ public partial class MainWorld
         catch (Exception ex)
         {
             GD.PrintErr($"[MainWorld] Chore Barn & Council proof screenshot error: {ex.Message}");
+        }
+    }
+
+    private bool _chronicleProofArgsChecked;
+    private bool _autoCaptureChronicleProof;
+    private int _chronicleProofStep = -1;
+    private int _chronicleProofSettleFrames;
+    private ulong _chronicleProofStartMs;
+
+    private void EnsureChronicleProofArgsChecked()
+    {
+        if (_chronicleProofArgsChecked) return;
+        _chronicleProofArgsChecked = true;
+
+        foreach (string arg in OS.GetCmdlineArgs())
+        {
+            if (arg == "--capture-chronicle-proof")
+            {
+                _autoCaptureChronicleProof = true;
+                _ttsAudioEnabled = false;
+                _debugOverlayVisible = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                GD.Print("[MainWorld] Automated Diegetic Chronicle Broadsheet proof capture active!");
+                return;
+            }
+        }
+        foreach (string arg in OS.GetCmdlineUserArgs())
+        {
+            if (arg == "--capture-chronicle-proof")
+            {
+                _autoCaptureChronicleProof = true;
+                _ttsAudioEnabled = false;
+                _debugOverlayVisible = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                GD.Print("[MainWorld] Automated Diegetic Chronicle Broadsheet proof capture active!");
+                return;
+            }
+        }
+    }
+
+    private void ProcessChronicleProofCapture()
+    {
+        const int done = 99;
+        if (_cameraController == null || _architectMenu == null || _chronicleProofStep >= done) return;
+
+        ulong now = Time.GetTicksMsec();
+        if (_chronicleProofStartMs == 0) _chronicleProofStartMs = now;
+        if (now - _chronicleProofStartMs > 60_000UL)
+        {
+            GD.PrintErr($"[MainWorld] Diegetic Chronicle proof timed out at step {_chronicleProofStep}.");
+            _chronicleProofStep = done;
+            SafeQuitAutomatedCapture("[MainWorld] Diegetic Chronicle proof capture timed out. Quitting.");
+            return;
+        }
+
+        switch (_chronicleProofStep)
+        {
+            case -1:
+                if (_hudCanvas != null) _hudCanvas.Visible = false;
+                if (_commandChat != null) _commandChat.Visible = false;
+                if (_beaconManager != null) _beaconManager.BeaconsVisible = false;
+                if (_heroArm != null) _heroArm.Visible = false;
+                _cameraController.SetCommanderOrbitView(_shelterCenterPos, distance: 26.0f);
+                _architectMenu.Visible = true;
+                _architectMenu.OpenChroniclePanel();
+                _chronicleProofStep = 0;
+                break;
+
+            case 0:
+                if (++_chronicleProofSettleFrames < 45) return;
+                if (_loadedChunkCount == 0 && now - _chronicleProofStartMs < 15_000UL) return;
+                _pendingChronicleCommands.Enqueue(new ChronicleSimCommand(ChronicleSimCommandKind.SeedProofScenario));
+                _chronicleProofSettleFrames = 0;
+                _chronicleProofStep = 1;
+                break;
+
+            case 1:
+            {
+                int front = _chronicleFrontIndex;
+                var hdr = _chronicleHeaderSnapshots[front];
+                if ((hdr.TotalNotesExchanged < 3 || _chronicleLiveCount < 3 || hdr.CultureSeekingCount < 1) &&
+                    now - _chronicleProofStartMs < 25_000UL)
+                {
+                    return;
+                }
+                _architectMenu.Visible = true;
+                _architectMenu.OpenChroniclePanel();
+                SyncChronicleBroadsheetHud();
+                if (++_chronicleProofSettleFrames < 25) return;
+
+                SaveChronicleProofScreenshot("chronicle_proof.png");
+                GD.Print($"[MainWorld] Diegetic Chronicle proof RESULT: PASS (notes={hdr.TotalNotesExchanged}, liveEntries={_chronicleLiveCount}, cultureSeeking={hdr.CultureSeekingCount})");
+                _chronicleProofStep = done;
+                SafeQuitAutomatedCapture("[MainWorld] Automated Diegetic Chronicle Broadsheet proof capture complete. Quitting.");
+                break;
+            }
+        }
+    }
+
+    private void SaveChronicleProofScreenshot(string fileName)
+    {
+        try
+        {
+            var img = GetViewport()?.GetTexture()?.GetImage();
+            if (img == null || img.IsEmpty()) return;
+
+            string targetDir = ResolveProofOutputDirectory("diegetic_chronicle");
+            if (!System.IO.Directory.Exists(targetDir))
+            {
+                System.IO.Directory.CreateDirectory(targetDir);
+            }
+
+            string targetFile = System.IO.Path.Combine(targetDir, fileName);
+            if (img.SavePng(targetFile) == Error.Ok)
+            {
+                GD.Print($"[MainWorld] Saved Diegetic Chronicle proof screenshot: {targetFile}");
+            }
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[MainWorld] Diegetic Chronicle proof screenshot error: {ex.Message}");
         }
     }
 

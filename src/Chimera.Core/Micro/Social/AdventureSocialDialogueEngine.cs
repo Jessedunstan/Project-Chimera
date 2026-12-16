@@ -70,6 +70,11 @@ public readonly struct DialogueEvaluationContext
     public float IdeologicalCompatibility { get; init; } // [-1.0, +1.0]
     public float RomanceAttraction { get; init; }        // [0.0, 1.0]
     public long CurrentTick { get; init; }
+    public byte HasPeerGossip { get; init; }
+    public PeerNoteCategory PeerGossipCategory { get; init; }
+    private readonly byte _pad0;
+    private readonly byte _pad1;
+    public float PeerGossipTrustDelta { get; init; }     // [-1.0, +1.0]
 
     public DialogueEvaluationContext(
         ulong heroId,
@@ -89,7 +94,29 @@ public readonly struct DialogueEvaluationContext
         IdeologicalCompatibility = Math.Clamp(ideologicalCompatibility, -1.0f, 1.0f);
         RomanceAttraction = Math.Clamp(romanceAttraction, 0.0f, 1.0f);
         CurrentTick = currentTick;
+        HasPeerGossip = 0;
+        PeerGossipCategory = PeerNoteCategory.TrustBond;
+        _pad0 = 0;
+        _pad1 = 0;
+        PeerGossipTrustDelta = 0.0f;
     }
+
+    public DialogueEvaluationContext WithPeerNote(in PeerObservationNote note) => note.NoteId == 0
+        ? this
+        : new DialogueEvaluationContext
+        {
+            HeroId = HeroId,
+            NpcId = NpcId,
+            Topic = Topic,
+            HeroCharisma = HeroCharisma,
+            NpcOpinionOfHero = NpcOpinionOfHero,
+            IdeologicalCompatibility = IdeologicalCompatibility,
+            RomanceAttraction = RomanceAttraction,
+            CurrentTick = CurrentTick,
+            HasPeerGossip = 1,
+            PeerGossipCategory = note.Category,
+            PeerGossipTrustDelta = Math.Clamp(note.TrustDelta, -1.0f, 1.0f)
+        };
 }
 
 /// <summary>
@@ -136,6 +163,81 @@ public readonly struct DialogueInteractionResult
 public static class AdventureSocialDialogueEngine
 {
     /// <summary>
+    /// Resolves an emergent dialogue topic influenced by a recent peer observation/gossip note (0B GC).
+    /// </summary>
+    public static DialogueTopicKind ResolveTopicWithPeerNote(
+        DialogueTopicKind requestedTopic,
+        in PeerObservationNote recentPeerNote)
+    {
+        if (recentPeerNote.NoteId == 0) return requestedTopic;
+
+        if (requestedTopic == DialogueTopicKind.Greeting)
+        {
+            return recentPeerNote.Category switch
+            {
+                PeerNoteCategory.RumorDiscovery => DialogueTopicKind.InquireRumors,
+                PeerNoteCategory.MoraleWarning => DialogueTopicKind.AskForAid,
+                PeerNoteCategory.IsolationConcern => DialogueTopicKind.AskForAid,
+                PeerNoteCategory.TrustBond => DialogueTopicKind.PraiseVirtues,
+                _ => requestedTopic
+            };
+        }
+
+        return requestedTopic;
+    }
+
+    /// <summary>
+    /// Evaluates social dialogue while incorporating a recent peer gossip note from <see cref="PeerNoteAndMoraleEngine"/> (0B GC).
+    /// </summary>
+    public static DialogueInteractionResult EvaluateDialogue(
+        in DialogueEvaluationContext ctx,
+        in TraitPsychologyProfile npcProfile,
+        in PeerObservationNote recentPeerNote)
+    {
+        if (recentPeerNote.NoteId == 0)
+        {
+            return EvaluateDialogue(in ctx, in npcProfile);
+        }
+
+        var enriched = ctx.WithPeerNote(in recentPeerNote);
+        if (enriched.Topic == DialogueTopicKind.Greeting)
+        {
+            enriched = new DialogueEvaluationContext
+            {
+                HeroId = enriched.HeroId,
+                NpcId = enriched.NpcId,
+                Topic = ResolveTopicWithPeerNote(enriched.Topic, in recentPeerNote),
+                HeroCharisma = enriched.HeroCharisma,
+                NpcOpinionOfHero = enriched.NpcOpinionOfHero,
+                IdeologicalCompatibility = enriched.IdeologicalCompatibility,
+                RomanceAttraction = enriched.RomanceAttraction,
+                CurrentTick = enriched.CurrentTick,
+                HasPeerGossip = 1,
+                PeerGossipCategory = recentPeerNote.Category,
+                PeerGossipTrustDelta = Math.Clamp(recentPeerNote.TrustDelta, -1.0f, 1.0f)
+            };
+        }
+
+        return EvaluateDialogue(in enriched, in npcProfile);
+    }
+
+    /// <summary>
+    /// Evaluates social dialogue using the latest peer note recorded for <paramref name="npcPeerIndex"/> (0B GC).
+    /// </summary>
+    public static DialogueInteractionResult EvaluateDialogueWithPeerNotes(
+        in DialogueEvaluationContext ctx,
+        in TraitPsychologyProfile npcProfile,
+        PeerNoteAndMoraleEngine? peerEngine,
+        int npcPeerIndex)
+    {
+        if (peerEngine != null && peerEngine.TryGetLatestNoteForPeer(npcPeerIndex, out var note))
+        {
+            return EvaluateDialogue(in ctx, in npcProfile, in note);
+        }
+        return EvaluateDialogue(in ctx, in npcProfile);
+    }
+
+    /// <summary>
     /// Evaluates a hero's conversational action towards an NPC and returns the deterministic result.
     /// Operates with zero heap allocations.
     /// </summary>
@@ -143,9 +245,76 @@ public static class AdventureSocialDialogueEngine
         in DialogueEvaluationContext ctx,
         in TraitPsychologyProfile npcProfile)
     {
-        float opinion = ctx.NpcOpinionOfHero;
+        float gossipOpinionShift = ctx.HasPeerGossip != 0
+            ? (ctx.PeerGossipCategory is PeerNoteCategory.MoraleWarning or PeerNoteCategory.IsolationConcern
+                ? -10.0f
+                : ctx.PeerGossipTrustDelta * 45.0f)
+            : 0.0f;
+        float opinion = Math.Clamp(ctx.NpcOpinionOfHero + gossipOpinionShift, -100.0f, 100.0f);
         float charisma = ctx.HeroCharisma;
         float ideoCompat = ctx.IdeologicalCompatibility;
+
+        DialogueInteractionResult baseResult = EvaluateDialogueCore(in ctx, in npcProfile, opinion, charisma, ideoCompat);
+
+        if (ctx.HasPeerGossip == 0)
+        {
+            return baseResult;
+        }
+
+        return ApplyPeerGossipToneShift(in baseResult, ctx.PeerGossipCategory, ctx.PeerGossipTrustDelta);
+    }
+
+    private static DialogueInteractionResult ApplyPeerGossipToneShift(
+        in DialogueInteractionResult r,
+        PeerNoteCategory category,
+        float trustDelta)
+    {
+        DialogueResponseTone tone = r.ResponseTone;
+        float opinionBoost = trustDelta * 12.0f;
+        float riskDelta = 0.0f;
+
+        if (category == PeerNoteCategory.MoraleWarning || category == PeerNoteCategory.IsolationConcern || trustDelta < 0.0f)
+        {
+            tone = r.ResponseTone switch
+            {
+                DialogueResponseTone.WarmlyWelcoming => DialogueResponseTone.ReservedPolite,
+                DialogueResponseTone.ReservedPolite => DialogueResponseTone.SkepticalCautious,
+                DialogueResponseTone.SkepticalCautious => DialogueResponseTone.ColdDismissive,
+                _ => r.ResponseTone
+            };
+            opinionBoost -= 1.5f;
+            riskDelta = category == PeerNoteCategory.MoraleWarning ? 0.05f : 0.0f;
+        }
+        else if (category == PeerNoteCategory.TrustBond || category == PeerNoteCategory.WorkProgress || category == PeerNoteCategory.TavernInvite)
+        {
+            tone = r.ResponseTone switch
+            {
+                DialogueResponseTone.ColdDismissive => DialogueResponseTone.SkepticalCautious,
+                DialogueResponseTone.SkepticalCautious => DialogueResponseTone.ReservedPolite,
+                DialogueResponseTone.ReservedPolite => DialogueResponseTone.WarmlyWelcoming,
+                _ => r.ResponseTone
+            };
+            opinionBoost += 1.5f;
+        }
+
+        return new DialogueInteractionResult(
+            tone,
+            r.DirectiveToken,
+            r.OpinionDeltaToHero + opinionBoost,
+            r.OpinionDeltaToNpc + (opinionBoost * 0.5f),
+            r.FightEscalationRisk + riskDelta,
+            r.TriggeredThoughtForNpc,
+            r.TriggeredThoughtForHero,
+            r.IsViolentEscalation);
+    }
+
+    private static DialogueInteractionResult EvaluateDialogueCore(
+        in DialogueEvaluationContext ctx,
+        in TraitPsychologyProfile npcProfile,
+        float opinion,
+        float charisma,
+        float ideoCompat)
+    {
 
         switch (ctx.Topic)
         {

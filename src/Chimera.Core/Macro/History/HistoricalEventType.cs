@@ -31,6 +31,9 @@ public enum HistoricalEventType : ushort
     TradeAccordEstablished = 102,
     GuildFormed = 103,
     NecromancerTowerErected = 104,
+    ColonyBroadsheet = 105,
+    PeerObservation = 106,
+    MoraleShift = 107,
 
     // --- Artifacts & Masterpieces (150 - 199) ---
     ArtifactCreated = 150,

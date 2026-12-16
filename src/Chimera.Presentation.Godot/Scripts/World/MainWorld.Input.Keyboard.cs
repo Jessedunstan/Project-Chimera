@@ -78,6 +78,12 @@ public partial class MainWorld
                     GetViewport().SetInputAsHandled();
                     return true;
                 }
+                if (modalKey.Keycode == Key.Escape && _architectMenu != null && _architectMenu.IsChronicleOpen)
+                {
+                    _architectMenu.CloseChroniclePanel();
+                    GetViewport().SetInputAsHandled();
+                    return true;
+                }
             }
         }
 

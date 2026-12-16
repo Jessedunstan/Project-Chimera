@@ -21,10 +21,14 @@ public partial class MainWorld
 
         if (_architectMenu != null && _cameraController != null)
         {
-            _architectMenu.Visible = _cameraController.Mode == CameraMode.CommanderOrbit && !(_creativeMenu?.IsOpen ?? false) && !_isPaused;
+            bool commanderOrbit = _cameraController.Mode == CameraMode.CommanderOrbit;
+            bool showChronicle = _architectMenu.IsChronicleOpen;
+            _architectMenu.Visible = (commanderOrbit || showChronicle) && !(_creativeMenu?.IsOpen ?? false) && !_isPaused;
+            _architectMenu.SetCommanderDockVisible(commanderOrbit);
             if (_architectMenu.Visible)
             {
                 SyncChoreCouncilHud();
+                SyncChronicleBroadsheetHud();
             }
         }
     }

@@ -54,6 +54,15 @@ public unsafe struct FixedString64 : IEquatable<FixedString64>
         }
     }
 
+    public int CopyTo(Span<char> destination)
+    {
+        if (_length == 0 || destination.IsEmpty) return 0;
+        fixed (byte* ptr = _buffer)
+        {
+            return Encoding.UTF8.GetChars(new ReadOnlySpan<byte>(ptr, _length), destination);
+        }
+    }
+
     public override string ToString()
     {
         if (_length == 0) return string.Empty;

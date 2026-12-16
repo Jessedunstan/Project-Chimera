@@ -92,11 +92,13 @@ public partial class ArchitectMenu : Control
     public event Action<uint>? OnCouncilDecisionApproved;
     public event Action<uint>? OnCouncilDecisionRejected;
 
+    private VBoxContainer _bottomDock = null!;
     private HBoxContainer _categoryBar = null!;
     private PanelContainer _subPalettePanel = null!;
     private HBoxContainer _subPaletteContainer = null!;
     private Label _activeSelectionLabel = null!;
     private Button _choreCouncilToggleBtn = null!;
+    private Button _chronicleToggleBtn = null!;
 
     // Chore Barn & Town Hall Council Panel
     private PanelContainer _choreCouncilPanel = null!;
@@ -176,7 +178,7 @@ public partial class ArchitectMenu : Control
         MouseFilter = MouseFilterEnum.Ignore; // Let clicks outside buttons pass to 3D world raycast
 
         // Dock container below top status bar
-        var bottomDock = new VBoxContainer
+        _bottomDock = new VBoxContainer
         {
             AnchorRight = 1.0f,
             OffsetTop = 48,
@@ -185,8 +187,9 @@ public partial class ArchitectMenu : Control
             OffsetRight = -24,
             MouseFilter = MouseFilterEnum.Ignore
         };
-        bottomDock.AddThemeConstantOverride("separation", GridUnit);
-        AddChild(bottomDock);
+        _bottomDock.AddThemeConstantOverride("separation", GridUnit);
+        AddChild(_bottomDock);
+        var bottomDock = _bottomDock;
 
         // Active Selection Feedback Label (subtle dark pill for contrast over bright terrain)
         var selectionPill = new PanelContainer
@@ -253,6 +256,15 @@ public partial class ArchitectMenu : Control
         _choreCouncilToggleBtn.Pressed += ToggleChoreCouncilPanel;
         _categoryBar.AddChild(_choreCouncilToggleBtn);
 
+        _chronicleToggleBtn = new Button
+        {
+            Text = "📰 Chronicle",
+            CustomMinimumSize = new Vector2(128, 36)
+        };
+        StyleButton(_chronicleToggleBtn, ColorElevated, ColorAction, ColorAction);
+        _chronicleToggleBtn.Pressed += ToggleChroniclePanel;
+        _categoryBar.AddChild(_chronicleToggleBtn);
+
         var clearBtn = new Button
         {
             Text = "✕ Clear",
@@ -263,6 +275,7 @@ public partial class ArchitectMenu : Control
         _categoryBar.AddChild(clearBtn);
 
         BuildChoreCouncilPanel();
+        BuildChroniclePanel();
     }
 
     private void BuildChoreCouncilPanel()
@@ -464,9 +477,16 @@ public partial class ArchitectMenu : Control
         rightScrollInner.AddChild(_councilBriefingsContainer);
     }
 
+    public void SetCommanderDockVisible(bool visible)
+    {
+        if (_bottomDock != null) _bottomDock.Visible = visible;
+        if (!visible && _subPalettePanel != null) _subPalettePanel.Visible = false;
+    }
+
     public void OpenChoreCouncilPanel()
     {
         if (_choreCouncilPanel == null) return;
+        CloseChroniclePanel();
         _subPalettePanel.Visible = false;
         _activeCategory = ArchitectCategory.None;
         _choreCouncilPanel.Visible = true;
@@ -874,6 +894,7 @@ public partial class ArchitectMenu : Control
         }
 
         CloseChoreCouncilPanel();
+        CloseChroniclePanel();
         _activeCategory = category;
         _subPalettePanel.Visible = true;
         PopulateSubPalette(category);

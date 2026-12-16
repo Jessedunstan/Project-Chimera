@@ -2,6 +2,7 @@ using System;
 using System.Runtime.InteropServices;
 using Chimera.Core.Macro.Items;
 using Chimera.Core.Macro.Materials;
+using Chimera.Core.Micro.Social;
 using Chimera.Core.Voxels;
 
 namespace Chimera.Core.Macro.History;
@@ -116,6 +117,45 @@ public readonly struct NecromancerSpireRecord
     }
 }
 
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+public readonly struct LiveChronicleEntry
+{
+    public readonly uint EntryId;
+    public readonly ulong MicroTick;
+    public readonly int Year;
+    public readonly uint DayIndex;
+    public readonly HistoricalEventType EventType;
+    public readonly byte IsPeerNote;
+    public readonly byte Severity; // 0 = Info, 1 = Positive, 2 = Alert
+    public readonly int PrimaryId;
+    public readonly int SecondaryId;
+    public readonly FixedString64 Headline;
+
+    public LiveChronicleEntry(
+        uint entryId,
+        ulong microTick,
+        int year,
+        uint dayIndex,
+        HistoricalEventType eventType,
+        bool isPeerNote,
+        byte severity,
+        int primaryId,
+        int secondaryId,
+        FixedString64 headline)
+    {
+        EntryId = entryId;
+        MicroTick = microTick;
+        Year = year;
+        DayIndex = dayIndex;
+        EventType = eventType;
+        IsPeerNote = (byte)(isPeerNote ? 1 : 0);
+        Severity = severity;
+        PrimaryId = primaryId;
+        SecondaryId = secondaryId;
+        Headline = headline;
+    }
+}
+
 /// <summary>
 /// Deterministic procedural world history chronicle generator.
 /// Simulates 2,000+ years (a slider) before play starts. Realms grow, and they fall to famine, war, plague or schism.
@@ -206,6 +246,13 @@ public sealed class ProceduralHistoricalChronicleGenerator
     private int _fallCount;
     private int _capitalFallbacks;
 
+    public const int MaxLiveEntries = 64;
+    private readonly LiveChronicleEntry[] _liveRing = new LiveChronicleEntry[MaxLiveEntries];
+    private int _liveHead;
+    private int _liveCount;
+    private uint _nextLiveEntryId = 1;
+    private ulong _liveVersion;
+
     /// <summary>The present-day realm of each lineage. CivilizationId is the lineage id (1..5). IsActive is 0 when the lineage is in ruins.</summary>
     public ReadOnlySpan<HistoricalCivilizationRecord> Civilizations => _civilizations;
     public ReadOnlySpan<HistoricalArtifactRecord> Artifacts => _artifacts.AsSpan(0, _artifactCount);
@@ -240,6 +287,124 @@ public sealed class ProceduralHistoricalChronicleGenerator
     public int DetailEventsDropped => _detailDropped;
     /// <summary>The year of the oldest detail event in the ledger. 0 when there is none.</summary>
     public int OldestDetailYear => _oldestDetailYear;
+    public int LiveEntryCount => _liveCount;
+    public ulong LiveEntryVersion => _liveVersion;
+
+    /// <summary>
+    /// Records a live peer observation/gossip note from <see cref="PeerNoteAndMoraleEngine"/> into
+    /// the fixed-capacity live colony chronicle ring buffer and optional <see cref="HistoricalLedger"/> (0B GC).
+    /// </summary>
+    public uint RecordLivePeerNote(
+        in PeerObservationNote note,
+        ulong microTick,
+        HistoricalLedger? ledger = null)
+    {
+        byte severity = note.Category switch
+        {
+            PeerNoteCategory.MoraleWarning or PeerNoteCategory.IsolationConcern => 2,
+            PeerNoteCategory.TrustBond or PeerNoteCategory.WorkProgress or PeerNoteCategory.TavernInvite => 1,
+            _ => 0
+        };
+
+        int year = _year > 0 ? _year + (int)(microTick / MicroTicksPerYear) : 1 + (int)(microTick / MicroTicksPerYear);
+        uint entryId = _nextLiveEntryId++;
+        var entry = new LiveChronicleEntry(
+            entryId,
+            microTick,
+            year,
+            note.DayIndex,
+            HistoricalEventType.PeerObservation,
+            isPeerNote: true,
+            severity,
+            note.ObserverId,
+            note.SubjectId,
+            note.Summary);
+
+        _liveRing[_liveHead] = entry;
+        _liveHead = (_liveHead + 1) % MaxLiveEntries;
+        if (_liveCount < MaxLiveEntries) _liveCount++;
+        _liveVersion++;
+
+        var targetLedger = ledger ?? _ledger;
+        if (targetLedger != null)
+        {
+            Span<char> charBuf = stackalloc char[FixedString64.MaxCapacity];
+            int charLen = note.Summary.CopyTo(charBuf);
+            targetLedger.RecordEvent(
+                HistoricalEventType.PeerObservation,
+                (long)microTick,
+                note.ObserverId,
+                note.SubjectId,
+                0, 0, 0,
+                charBuf[..charLen],
+                (uint)note.Category);
+        }
+
+        return entryId;
+    }
+
+    /// <summary>
+    /// Records a live colony milestone or broadsheet headline into the fixed-capacity ring buffer (0B GC).
+    /// </summary>
+    public uint RecordLiveColonyMilestone(
+        HistoricalEventType eventType,
+        int primaryId,
+        int secondaryId,
+        ReadOnlySpan<char> headline,
+        ulong microTick,
+        byte severity = 0,
+        int x = 0,
+        int y = 0,
+        int z = 0,
+        uint metadata = 0,
+        HistoricalLedger? ledger = null)
+    {
+        int year = _year > 0 ? _year + (int)(microTick / MicroTicksPerYear) : 1 + (int)(microTick / MicroTicksPerYear);
+        uint dayIndex = PeerNoteAndMoraleEngine.GetDayIndex(microTick);
+        uint entryId = _nextLiveEntryId++;
+        var fs = new FixedString64(headline);
+
+        _liveRing[_liveHead] = new LiveChronicleEntry(
+            entryId,
+            microTick,
+            year,
+            dayIndex,
+            eventType,
+            isPeerNote: false,
+            severity,
+            primaryId,
+            secondaryId,
+            fs);
+
+        _liveHead = (_liveHead + 1) % MaxLiveEntries;
+        if (_liveCount < MaxLiveEntries) _liveCount++;
+        _liveVersion++;
+
+        (ledger ?? _ledger)?.RecordEvent(
+            eventType,
+            (long)microTick,
+            primaryId,
+            secondaryId,
+            x, y, z,
+            headline,
+            metadata);
+
+        return entryId;
+    }
+
+    /// <summary>
+    /// Copies up to <paramref name="dest"/>.Length live colony chronicle entries newest-first (0B GC).
+    /// </summary>
+    public int CopyLiveEntries(Span<LiveChronicleEntry> dest)
+    {
+        int n = Math.Min(_liveCount, dest.Length);
+        for (int k = 0; k < n; k++)
+        {
+            int idx = (_liveHead - 1 - k + MaxLiveEntries) % MaxLiveEntries;
+            dest[k] = _liveRing[idx];
+        }
+        return n;
+    }
 
     /// <summary>Number of lineages that hold a living realm now.</summary>
     public int LivingRealmCount

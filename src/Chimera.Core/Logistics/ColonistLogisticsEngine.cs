@@ -228,6 +228,9 @@ public sealed class ColonistLogisticsEngine
     private readonly float[] _soaUtilEat;
     private readonly float[] _soaUtilDrink;
     private readonly float[] _soaUtilRest;
+    private readonly float[] _socialSeekBias;
+    private readonly float[] _taskOutputDelta;
+    private readonly float[] _tavernSocialDelta;
 
     // Shared settlement landmarks (derived procedurally from world seed / shelter coordinates)
     public Vector3 DiningStockpilePos { get; set; }
@@ -255,6 +258,9 @@ public sealed class ColonistLogisticsEngine
         _soaUtilEat = new float[_count];
         _soaUtilDrink = new float[_count];
         _soaUtilRest = new float[_count];
+        _socialSeekBias = new float[_count];
+        _taskOutputDelta = new float[_count];
+        _tavernSocialDelta = new float[_count];
 
         DiningStockpilePos = new Vector3(12f, 60f, 12f);
         WellWaterPos = new Vector3(20f, 60f, 10f);
@@ -289,6 +295,45 @@ public sealed class ColonistLogisticsEngine
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref ColonistLogisticsRecord GetColonist(int index) => ref _colonists[index];
+
+    /// <summary>
+    /// Sets the emergent social/culture-seeking utility bias for a colonist (0 = baseline, &gt; 0 biases toward <see cref="ColonistUtilityAction.SocializeAtTavern"/>).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void SetSocialSeekBias(int index, float bias)
+    {
+        if ((uint)index < (uint)_count)
+        {
+            _socialSeekBias[index] = Math.Clamp(bias, 0.0f, 1.5f);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public float GetSocialSeekBias(int index) => (uint)index < (uint)_count ? _socialSeekBias[index] : 0.0f;
+
+    /// <summary>
+    /// Atomically reads and clears accumulated productive task output for <paramref name="index"/> since the last poll (0B GC).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public float ConsumeTaskOutputDelta(int index)
+    {
+        if ((uint)index >= (uint)_count) return 0.0f;
+        float val = _taskOutputDelta[index];
+        _taskOutputDelta[index] = 0.0f;
+        return val;
+    }
+
+    /// <summary>
+    /// Atomically reads and clears accumulated tavern socializing ticks/progress for <paramref name="index"/> since the last poll (0B GC).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public float ConsumeTavernSocialDelta(int index)
+    {
+        if ((uint)index >= (uint)_count) return 0.0f;
+        float val = _tavernSocialDelta[index];
+        _tavernSocialDelta[index] = 0.0f;
+        return val;
+    }
 
     /// <summary>
     /// Re-anchors all settlement landmarks and colonist starting positions around <paramref name="settlementCenter"/>
@@ -388,11 +433,37 @@ public sealed class ColonistLogisticsEngine
     }
 
     /// <summary>
+    /// Selects the highest-utility action for a colonist by index, incorporating emergent social-seeking bias (0B GC).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ColonistUtilityAction EvaluateOptimalAction(
+        int colonistIndex,
+        out Vector3 bestTarget,
+        out float bestScore)
+    {
+        float extraBias = (uint)colonistIndex < (uint)_count ? _socialSeekBias[colonistIndex] : 0.0f;
+        return EvaluateOptimalAction(ref _colonists[colonistIndex], extraBias, out bestTarget, out bestScore);
+    }
+
+    /// <summary>
     /// Selects the highest-utility action for a single colonist via continuous utility gradient evaluation.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ColonistUtilityAction EvaluateOptimalAction(
         ref ColonistLogisticsRecord colonist,
+        out Vector3 bestTarget,
+        out float bestScore)
+    {
+        float momentumBias = colonist.Somatic.MoraleMomentum < -0.15f
+            ? MathF.Min(0.85f, -colonist.Somatic.MoraleMomentum * 0.75f)
+            : 0.0f;
+        return EvaluateOptimalAction(ref colonist, momentumBias, out bestTarget, out bestScore);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private ColonistUtilityAction EvaluateOptimalAction(
+        ref ColonistLogisticsRecord colonist,
+        float socialSeekBias,
         out Vector3 bestTarget,
         out float bestScore)
     {
@@ -402,7 +473,9 @@ public sealed class ColonistLogisticsEngine
         float uDrink = EvaluateActionUtility(colonist.Somatic.Thirst, 1.45f, Vector3.Distance(pos, WellWaterPos));
         float uRest = EvaluateActionUtility(colonist.Somatic.Fatigue, 1.15f, Vector3.Distance(pos, DormitoryPos));
         float uCraft = EvaluateActionUtility(colonist.Somatic.CraftAffiliation, 0.85f, Vector3.Distance(pos, WorkshopPos));
-        float uSocial = EvaluateActionUtility(colonist.Somatic.SocialBonding + colonist.Somatic.CognitiveStress * 0.5f, 0.80f, Vector3.Distance(pos, TavernPos));
+        float socialDrive = colonist.Somatic.SocialBonding + (colonist.Somatic.CognitiveStress * 0.5f) + socialSeekBias;
+        float socialWeight = 0.80f + (socialSeekBias > 0.01f ? 0.55f * MathF.Min(1.0f, socialSeekBias) : 0.0f);
+        float uSocial = EvaluateActionUtility(socialDrive, socialWeight, Vector3.Distance(pos, TavernPos));
         float uHaul = EvaluateActionUtility(0.65f, 0.78f, Vector3.Distance(pos, OreStockpilePos));
 
         ColonistUtilityAction bestAction = ColonistUtilityAction.EatRation;
@@ -551,7 +624,10 @@ public sealed class ColonistLogisticsEngine
                 float uDrink = _soaUtilDrink[i];
                 float uRest = _soaUtilRest[i];
                 float uCraft = EvaluateActionUtility(col.Somatic.CraftAffiliation, 0.85f, Vector3.Distance(pos, WorkshopPos));
-                float uSocial = EvaluateActionUtility(col.Somatic.SocialBonding + col.Somatic.CognitiveStress * 0.5f, 0.80f, Vector3.Distance(pos, TavernPos));
+                float seekBias = _socialSeekBias[i];
+                float socialDrive = col.Somatic.SocialBonding + (col.Somatic.CognitiveStress * 0.5f) + seekBias;
+                float socialWeight = 0.80f + (seekBias > 0.01f ? 0.55f * MathF.Min(1.0f, seekBias) : 0.0f);
+                float uSocial = EvaluateActionUtility(socialDrive, socialWeight, Vector3.Distance(pos, TavernPos));
                 float uHaul = EvaluateActionUtility(0.65f, 0.78f, Vector3.Distance(pos, OreStockpilePos));
 
                 ColonistUtilityAction chosen = ColonistUtilityAction.EatRation;
@@ -615,13 +691,19 @@ public sealed class ColonistLogisticsEngine
                     case ColonistUtilityAction.RestInBed:
                         col.Somatic.Fatigue = MathF.Max(0.0f, col.Somatic.Fatigue - 0.12f * DiscreteDt);
                         break;
+                    case ColonistUtilityAction.CraftAtWorkshop:
+                        _taskOutputDelta[i] += 1.0f * DiscreteDt;
+                        break;
                     case ColonistUtilityAction.SocializeAtTavern:
                         col.Somatic.CognitiveStress = MathF.Max(0.0f, col.Somatic.CognitiveStress - 0.10f * DiscreteDt);
                         col.Somatic.SocialBonding = MathF.Max(0.0f, col.Somatic.SocialBonding - 0.10f * DiscreteDt);
+                        col.Somatic.MoraleMomentum = MathF.Min(1.0f, col.Somatic.MoraleMomentum + 0.12f * DiscreteDt);
+                        _tavernSocialDelta[i] += 1.0f * DiscreteDt;
                         break;
                     case ColonistUtilityAction.HaulStockpilePayload:
                         if (col.Payload.IsCarrying)
                         {
+                            _taskOutputDelta[i] += 0.35f;
                             col.Payload.CarriedMassKg = 0f;
                             col.Payload.ActiveFlag = 0;
                             if (col.Somatic.ReservedBinId != ushort.MaxValue)

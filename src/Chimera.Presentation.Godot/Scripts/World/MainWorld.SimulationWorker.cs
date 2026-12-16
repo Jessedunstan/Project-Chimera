@@ -712,6 +712,7 @@ public partial class MainWorld
                 // Wave 2 Recipe 8: Project SIMD ColonistLogisticsEngine transforms & haul states into DoubleBufferedSnapshot (0B GC)
                 // The worker is the only thread that steps the logistics engine. The main thread reads the snapshot.
                 _colonistLogistics?.StepMicroTick(microTick);
+                StepPeerNotesAndChronicle(microTick);
                 _colonistSnapshotBufIdx ^= 1;
                 var colBuf = _colonistSnapshotBuffers[_colonistSnapshotBufIdx];
                 _colonistLogistics?.ProjectRenderStates(colBuf, _stratigraphy);

@@ -647,7 +647,14 @@ public partial class MainWorld
             romanceAttraction: 0.10f,
             currentTick: (long)currentTick);
 
-        var result = AdventureSocialDialogueEngine.EvaluateDialogue(in ctx, in _colonistProfile);
+        var result = TryGetLatestPublishedPeerNote((int)(pawnId % 256UL), out var recentPeerNote)
+            ? AdventureSocialDialogueEngine.EvaluateDialogue(in ctx, in _colonistProfile, in recentPeerNote)
+            : AdventureSocialDialogueEngine.EvaluateDialogue(in ctx, in _colonistProfile);
+
+        _pendingChronicleCommands.Enqueue(new ChronicleSimCommand(
+            ChronicleSimCommandKind.RecordHeroDialogue,
+            PeerIndex: (int)(pawnId % 256UL),
+            TrustDelta: Math.Clamp(result.OpinionDeltaToHero * 0.01f, -0.25f, 0.25f)));
 
         ref var colRel = ref _colonistSocialMatrix.GetOrCreateRecord(1);
         colRel.BaseOpinion = Math.Clamp(colRel.BaseOpinion + result.OpinionDeltaToHero, -100.0f, 100.0f);
