@@ -75,6 +75,7 @@ public partial class MainWorld
                 }
                 ApplyHeroBreathingAids();
                 _heroSubmersion.Step(in _heroKinematicBody);
+                StepHeroOceanWaveBuoyancy();
 
                 // Continuous mud drag and emergent footpath wear (ContinuousKinematicsModifier)
                 if (_heroKinematicBody.IsGrounded)

@@ -152,22 +152,22 @@ To preserve Project Chimera's unbreakable laws and Dwarf Fortress / RimWorld / R
 
 ---
 
-## 4. Proposed Reserved `SliderId` Expansion Block (Zero Collision with Current Max `556`)
-
-When `1 - COMMANDER` or a Mini Design Lab begins implementing these modules, reserve `SliderId` slots **561–570** in `src/Chimera.Core/MathEngine/SliderId.cs`:
+## 4. Reserved `SliderId` Expansion Block (`1140–1151` — Registered in `SliderId.cs` & `SliderDefinition.cs`)
 
 | SliderId | Constant Name | Physical Domain & Continuous Range |
 | :--- | :--- | :--- |
-| `561` | `OceanWindFetchKm` | Open-water fetch distance ($0.01\text{–}50.0\text{ km}$) controlling wave buildup energy |
-| `562` | `OceanWaveSteepness` | Trochoidal Gerstner/FFT steepness ($0.0\text{–}0.85$) controlling sharp crests & foam breaking |
-| `563` | `OceanSwellAmplitude` | Weather-coupled macro swell multiplier ($0.0\text{–}12.0\text{ m}$) |
-| `564` | `OceanShoreShoalingFactor` | Depth-attenuation & breaking-surf intensity ($0.0\text{–}2.0$) |
-| `565` | `AbyssalLightExtinctionK` | Beer-Lambert underwater attenuation coefficient ($0.01\text{–}0.25\text{ m}^{-1}$) |
-| `566` | `HydrostaticCrushTolerance` | Hull/tissue pressure yield scaling ($0.1\text{–}50.0\text{ MPa}$) |
-| `567` | `MarineBioluminescenceDensity` | Deep-sea flora & fauna luminous flux scaling ($0.0\text{–}5.0$) |
-| `568` | `CreatureAllometricScale` | Continuous body-mass/stature scalar ($0.1\text{–}25.0$) driving Kleiber's Law metabolism & gait |
-| `569` | `CreatureMorphologyVariance` | Procedural part-proportion & limb-ratio divergence ($0.0\text{–}1.0$) |
-| `570` | `AtmosphericScatteringHaze` | Rayleigh/Mie aerial perspective & horizon scale intensity ($0.0\text{–}3.0$) |
+| `1140` | `OceanWindFetchKm` | Open-water fetch distance ($0.01\text{–}50.0\text{ km}$) controlling wave buildup energy |
+| `1141` | `OceanWaveSteepness` | Trochoidal Gerstner/FFT steepness ($0.0\text{–}0.90$) controlling sharp crests & foam breaking |
+| `1142` | `OceanSwellAmplitude` | Weather-coupled macro swell multiplier ($0.0\text{–}12.0\text{ m}$) |
+| `1143` | `OceanRogueSolitonIntensity` | Nonlinear KdV rogue soliton wave packet amplitude ($0.0\text{–}1.0$) |
+| `1144` | `OceanShoreShoalingFactor` | Depth-attenuation & breaking-surf intensity ($0.0\text{–}2.0$) |
+| `1145` | `AbyssalLightExtinctionK` | Beer-Lambert underwater attenuation coefficient ($0.01\text{–}0.25\text{ m}^{-1}$) |
+| `1146` | `HydrostaticCrushTolerance` | Hull/tissue pressure yield scaling ($0.1\text{–}50.0\text{ MPa}$) |
+| `1147` | `MarineBioluminescenceDensity` | Deep-sea flora & fauna luminous flux scaling ($0.0\text{–}5.0$) |
+| `1148` | `CreatureAllometricScale` | Continuous body-mass/stature scalar ($0.1\text{–}25.0$) driving Kleiber's Law metabolism & gait |
+| `1149` | `CreatureMorphologyVariance` | Procedural part-proportion & limb-ratio divergence ($0.0\text{–}1.0$) |
+| `1150` | `CreatureTendonElasticity` | Tendon spring elasticity multiplier ($0.1\text{–}5.0$) |
+| `1151` | `CreatureDecapitationShearMultiplier` | Anatomical sever/decapitation shear yield multiplier ($0.05\text{–}5.0$) |
 
 ---
 

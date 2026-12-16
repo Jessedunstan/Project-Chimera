@@ -29,6 +29,14 @@ uniform float wave_speed : hint_range(0.1, 5.0) = 1.2;
 uniform float wave_amplitude : hint_range(0.005, 0.15) = 0.035;
 uniform float wave_frequency : hint_range(0.5, 10.0) = 3.5;
 
+// --- Weather-Coupled Spectral Ocean Waves (Core SpectralOceanField parity) ---
+uniform float u_sim_time = 0.0;
+uniform float u_sea_level_y = 56.0;
+uniform vec2 u_wind_dir = vec2(1.0, 0.0);
+uniform float u_ocean_swell_amp : hint_range(0.0, 14.0) = 0.35;
+uniform float u_ocean_steepness : hint_range(0.0, 0.90) = 0.40;
+uniform float u_ocean_rogue_amp : hint_range(0.0, 24.0) = 0.0;
+
 // --- Magma Parameters ---
 uniform vec4 magma_core_color : source_color = vec4(1.0, 0.45, 0.08, 1.0);
 uniform vec4 magma_crust_color : source_color = vec4(0.18, 0.08, 0.06, 1.0);
@@ -47,6 +55,11 @@ varying vec3 v_world_position;
 varying vec4 v_vertex_color;
 varying vec3 v_normal;
 varying vec2 v_uv;
+varying vec3 v_wave_normal;
+varying float v_wave_foam;
+varying float v_wave_sss;
+
+#include "res://Shaders/ocean_waves.gdshaderinc"
 
 // 4x4 Ordered Bayer Matrix for screen-door cutaway
 float bayer4x4(vec2 screen_pos) {
@@ -82,20 +95,44 @@ void vertex() {
     v_vertex_color = COLOR;
     v_normal = NORMAL;
     v_uv = UV;
+    v_wave_normal = NORMAL;
+    v_wave_foam = 0.0;
+    v_wave_sss = 0.0;
 
     // Determine if magma (temperature/red vertex color)
     bool is_magma = (COLOR.r > 0.75 && COLOR.b < 0.35) || (COLOR.a > 0.85 && COLOR.r > COLOR.b);
 
-    // Surface wave displacement on upward-facing fluid voxels (gentle amplitude on water prevents shoreline Z-fighting)
+    // Surface wave displacement on upward-facing fluid voxels
     if (NORMAL.y > 0.7) {
         if (is_magma) {
             float m_wave1 = sin(v_world_position.x * 1.5 + TIME * (wave_speed * 0.4));
             float m_wave2 = cos(v_world_position.z * 1.8 + TIME * (wave_speed * 0.35));
             VERTEX.y += (m_wave1 + m_wave2) * 0.5 * (wave_amplitude * 0.6);
         } else {
+            vec3 wn;
+            float wf;
+            float wsss;
+            vec3 disp = compute_spectral_ocean_wave(
+                v_world_position.xz,
+                v_world_position.y,
+                u_sim_time,
+                u_sea_level_y,
+                u_wind_dir,
+                u_ocean_swell_amp,
+                u_ocean_steepness,
+                u_ocean_rogue_amp,
+                wn,
+                wf,
+                wsss);
+            // Blend subtle cavern ripples when below sea level
             float w1 = sin(dot(v_world_position.xz, vec2(0.89, 0.45)) * wave_frequency * 0.65 + TIME * wave_speed);
             float w2 = sin(dot(v_world_position.xz, vec2(-0.62, 0.78)) * wave_frequency * 0.91 + TIME * (wave_speed * 0.83));
-            VERTEX.y += (w1 + w2) * 0.5 * (wave_amplitude * 0.25);
+            float cavern_ripple = (w1 + w2) * 0.5 * (wave_amplitude * 0.25);
+            VERTEX += disp + vec3(0.0, cavern_ripple, 0.0);
+            v_world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+            v_wave_normal = wn;
+            v_wave_foam = wf;
+            v_wave_sss = wsss;
         }
     }
 }
@@ -203,10 +240,11 @@ void fragment() {
         }
         vec2 flow_distortion = wave_grad;
 
-        // Gentle normal tilt with distance attenuation prevents aliased white specular pinpricks
+        // Gentle normal tilt blended with spectral Gerstner crest normal
         float wave_tilt = mix(0.075, 0.020, smoothstep(12.0, 95.0, water_dist));
-        vec3 perturbed_normal = normalize(v_normal + vec3(flow_distortion.x, 0.0, flow_distortion.y) * wave_tilt);
-        vec3 water_n_world = normalize(mix(v_normal, perturbed_normal, clamp(v_normal.y, 0.0, 1.0)));
+        vec3 base_wave_n = normalize(mix(v_normal, v_wave_normal, clamp(v_normal.y, 0.0, 1.0)));
+        vec3 perturbed_normal = normalize(base_wave_n + vec3(flow_distortion.x, 0.0, flow_distortion.y) * wave_tilt);
+        vec3 water_n_world = normalize(mix(base_wave_n, perturbed_normal, clamp(v_normal.y, 0.0, 1.0)));
         NORMAL = normalize((VIEW_MATRIX * vec4(water_n_world, 0.0)).xyz);
 
         // 2. Depth-Fade Absorption using hint_depth_texture (unrefracted depth pre-check avoids shoreline refraction pop)
@@ -252,17 +290,21 @@ void fragment() {
         float reflect_w = clamp(fresnel * u_sky_reflection_strength, 0.0, 1.0) * clamp(v_normal.y, 0.0, 1.0)
                         * float(FRONT_FACING) * u_sky_visibility;
 
-        // Soft shore fade: smoothly fade BOTH alpha and additive sky emission near shallow wall intersections
+        // Soft shore fade + crest SSS + Jacobian whitecap foam
         float shore_softness = smoothstep(0.02, 0.45, water_depth);
+        float shore_break = (1.0 - smoothstep(0.10, 1.45, water_depth)) * shore_softness * 0.55 * u_sky_visibility;
+        float foam_mask = clamp(v_wave_foam + shore_break, 0.0, 1.0);
+        vec3 sss_glow = vec3(0.06, 0.62, 0.66) * (v_wave_sss * 0.38 * u_sky_visibility);
+        vec3 foam_col = vec3(0.90, 0.96, 1.0);
 
-        ALBEDO = absorbed_screen * (1.0 - reflect_w);
-        ROUGHNESS = mix(0.18, 0.28, smoothstep(12.0, 100.0, water_dist));
+        ALBEDO = mix(absorbed_screen * (1.0 - reflect_w) + sss_glow, foam_col, foam_mask * 0.85);
+        ROUGHNESS = mix(mix(0.18, 0.28, smoothstep(12.0, 100.0, water_dist)), 0.72, foam_mask);
         METALLIC = 0.02;
         SPECULAR = 0.45;
 
         float base_alpha = mix(water_shallow_color.a, water_deep_color.a, absorption);
-        ALPHA = clamp(mix(base_alpha, 1.0, reflect_w) * shore_softness, 0.0, 0.97);
+        ALPHA = clamp(mix(max(base_alpha, foam_mask * 0.92), 1.0, reflect_w) * shore_softness, 0.0, 0.98);
 
-        EMISSION = (water_tint * 0.06 + sky_reflection * reflect_w) * shore_softness;
+        EMISSION = (water_tint * 0.06 + sss_glow * 0.55 + sky_reflection * reflect_w) * shore_softness;
     }
 }

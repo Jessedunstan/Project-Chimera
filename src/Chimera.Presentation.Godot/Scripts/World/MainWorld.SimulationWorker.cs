@@ -698,6 +698,7 @@ public partial class MainWorld
                 ProjectBuilderCrewPawns(_publishedPawnsScratch);
 
                 var projectedEnv = CreatureRenderProjector.ProjectEnvironment(_hazardCycle, _weatherEngine, 8, 8);
+                projectedEnv = StepSpectralOceanAndEnrichEnv(microTick, in projectedEnv);
 
                 // Step Sky Creature Ecology on 60Hz Core Worker Thread & project into DoubleBufferedSnapshot
                 _skySnapshotBufIdx ^= 1;

@@ -70,6 +70,16 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
         if (_material != null) SurfaceClimateShaderUniforms.ApplyAtmosphere(_material, steppeAridity01, cloudWindOffset, cloudCoverage, cloudAltitude, cloudThickness, sunDirection);
     }
 
+    public void SetOceanWaveUniforms(float simTimeSeconds, Vector2 windDir, float swellAmp, float steepness, float rogueAmp)
+    {
+        if (_material == null) return;
+        _material.SetShaderParameter("u_sim_time", simTimeSeconds);
+        _material.SetShaderParameter("u_wind_dir", windDir);
+        _material.SetShaderParameter("u_ocean_swell_amp", swellAmp);
+        _material.SetShaderParameter("u_ocean_steepness", steepness);
+        _material.SetShaderParameter("u_ocean_rogue_amp", rogueAmp);
+    }
+
     public void Configure(GeologicalStratigraphyGenerator strat, int renderDistanceChunks, int seaLevelY)
     {
         _strat = strat;

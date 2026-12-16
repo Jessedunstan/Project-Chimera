@@ -46,7 +46,13 @@ public enum CreatureSpeciesId : byte
     ThrallSkeletalRemains = 39,
 
     // Clockwork Evolutionary Level-Tester Automaton (P1-H)
-    EvolutionaryRobot = 40
+    EvolutionaryRobot = 40,
+
+    // Marine & Deep Abyssal Fauna (NMS-Inspired Ocean Expansion)
+    ReefMantaRay = 41,
+    AbyssalAngler = 42,
+    AbyssalLeviathan = 43,
+    ArmoredTrenchCrab = 44
 }
 
 /// <summary>
@@ -247,6 +253,12 @@ public static class CreatureSpeciesCatalog
 
         // 40. Evolutionary Clockwork Automaton (P1-H)
         Records[(int)CreatureSpeciesId.EvolutionaryRobot] = new CreatureSpeciesRecord(CreatureSpeciesId.EvolutionaryRobot, 45.0f, 0.90f, 2, 10, 220, 293, false, false);
+
+        // 41-44. Marine & Deep Abyssal Fauna
+        Records[(int)CreatureSpeciesId.ReefMantaRay] = new CreatureSpeciesRecord(CreatureSpeciesId.ReefMantaRay, 420.0f, 2.40f, 2, 14, 75, 286, false, true);
+        Records[(int)CreatureSpeciesId.AbyssalAngler] = new CreatureSpeciesRecord(CreatureSpeciesId.AbyssalAngler, 68.0f, 1.15f, 3, 12, 95, 276, false, true);
+        Records[(int)CreatureSpeciesId.AbyssalLeviathan] = new CreatureSpeciesRecord(CreatureSpeciesId.AbyssalLeviathan, 14500.0f, 14.0f, 4, 24, 240, 276, false, true);
+        Records[(int)CreatureSpeciesId.ArmoredTrenchCrab] = new CreatureSpeciesRecord(CreatureSpeciesId.ArmoredTrenchCrab, 185.0f, 1.35f, 2, 18, 230, 278, false, false);
     }
 
     public static ref readonly CreatureSpeciesRecord GetRecord(CreatureSpeciesId speciesId)

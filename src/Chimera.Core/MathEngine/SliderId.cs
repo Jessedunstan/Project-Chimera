@@ -688,4 +688,18 @@ public enum SliderId : ushort
     // --- Economy round 4: more rune kinds (1130 - 1139) ---
     RuneFarLightFactor = 1130,
     RuneLodestoneFactor = 1131,
+
+    // --- Spectral Ocean Waves, Deep Abyss & Creature Rigging Criteria (1140 - 1155) ---
+    OceanWindFetchKm = 1140,
+    OceanWaveSteepness = 1141,
+    OceanSwellAmplitude = 1142,
+    OceanRogueSolitonIntensity = 1143,
+    OceanShoreShoalingFactor = 1144,
+    AbyssalLightExtinctionK = 1145,
+    HydrostaticCrushTolerance = 1146,
+    MarineBioluminescenceDensity = 1147,
+    CreatureAllometricScale = 1148,
+    CreatureMorphologyVariance = 1149,
+    CreatureTendonElasticity = 1150,
+    CreatureDecapitationShearMultiplier = 1151,
 }

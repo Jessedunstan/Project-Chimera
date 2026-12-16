@@ -265,6 +265,18 @@ public partial class VoxelWorldPresentation : Node3D
         _fluidMaterial.SetShaderParameter("u_sky_visibility", skyVisibility01);
     }
 
+    /// <summary>Updates weather-coupled spectral ocean wave parameters on the fluid shader (each frame).</summary>
+    public void SetOceanWaveUniforms(float simTimeSeconds, float seaLevelY, global::Godot.Vector2 windDir, float swellAmp, float steepness, float rogueAmp)
+    {
+        EnsureMaterialLoaded();
+        _fluidMaterial.SetShaderParameter("u_sim_time", simTimeSeconds);
+        _fluidMaterial.SetShaderParameter("u_sea_level_y", seaLevelY);
+        _fluidMaterial.SetShaderParameter("u_wind_dir", windDir);
+        _fluidMaterial.SetShaderParameter("u_ocean_swell_amp", swellAmp);
+        _fluidMaterial.SetShaderParameter("u_ocean_steepness", steepness);
+        _fluidMaterial.SetShaderParameter("u_ocean_rogue_amp", rogueAmp);
+    }
+
     /// <summary>Regional grass dryness and the cloud deck state for cloud shadows (each frame).</summary>
     public void SetSurfaceAtmosphere(float steppeAridity01, global::Godot.Vector3 cloudWindOffset, float cloudCoverage, float cloudAltitude, float cloudThickness, global::Godot.Vector3 sunDirection)
     {

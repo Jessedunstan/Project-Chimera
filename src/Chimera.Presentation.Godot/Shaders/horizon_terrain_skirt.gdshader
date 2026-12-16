@@ -24,14 +24,26 @@ uniform float u_cloud_altitude = 108.0;
 uniform float u_cloud_thickness = 38.0;
 uniform vec3 u_sun_direction = vec3(0.45, 0.75, 0.48);
 
+// Weather-coupled spectral ocean waves (shared with voxel_fluid.gdshader & Core SpectralOceanField)
+uniform float u_sim_time = 0.0;
+uniform vec2 u_wind_dir = vec2(1.0, 0.0);
+uniform float u_ocean_swell_amp : hint_range(0.0, 14.0) = 0.35;
+uniform float u_ocean_steepness : hint_range(0.0, 0.90) = 0.40;
+uniform float u_ocean_rogue_amp : hint_range(0.0, 24.0) = 0.0;
+
 varying vec3 v_world_position;
 varying vec3 v_normal;
 varying vec4 v_color;
 varying vec2 v_uv;
+varying vec3 v_wave_normal;
+varying float v_wave_foam;
+varying float v_wave_sss;
 
 #include "res://Shaders/surface_look.gdshaderinc"
 
 #include "res://Shaders/cloud_field.gdshaderinc"
+
+#include "res://Shaders/ocean_waves.gdshaderinc"
 
 // Sun shadow [0..1] of the cloud deck at a world position (the same cloud field as volumetric_clouds.gdshader).
 float cloud_shadow_at(vec3 world_pos) {
@@ -43,6 +55,32 @@ void vertex() {
     v_normal = NORMAL;
     v_color = COLOR;
     v_uv = UV;
+    v_wave_normal = NORMAL;
+    v_wave_foam = 0.0;
+    v_wave_sss = 0.0;
+
+    if (UV.y < sea_level_y && u_ocean_swell_amp > 0.01) {
+        vec3 wn;
+        float wf;
+        float wsss;
+        vec3 disp = compute_spectral_ocean_wave(
+            v_world_position.xz,
+            sea_level_y,
+            u_sim_time,
+            sea_level_y,
+            u_wind_dir,
+            u_ocean_swell_amp,
+            u_ocean_steepness,
+            u_ocean_rogue_amp,
+            wn,
+            wf,
+            wsss);
+        VERTEX += disp;
+        v_world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+        v_wave_normal = wn;
+        v_wave_foam = wf;
+        v_wave_sss = wsss;
+    }
 }
 
 void fragment() {
@@ -56,12 +94,12 @@ void fragment() {
     vec3 col;
     vec3 water_emission = vec3(0.0);
     if (is_water) {
-        // Non-orthogonal wind ripple shimmer matching voxel_fluid.gdshader Fresnel sky reflection
+        // Spectral wave normal blended with directional shimmer
         float t = TIME * 0.45;
         vec2 wp = v_world_position.xz;
         float w1 = cos(dot(wp, vec2(0.89, 0.45)) * 0.12 + t);
         float w2 = cos(dot(wp, vec2(-0.62, 0.78)) * 0.19 + t * 0.83);
-        vec3 water_n = normalize(vec3((w1 + w2) * 0.025, 1.0, (w1 - w2) * 0.025));
+        vec3 water_n = normalize(v_wave_normal + vec3((w1 + w2) * 0.025, 0.0, (w1 - w2) * 0.025));
         NORMAL = (VIEW_MATRIX * vec4(water_n, 0.0)).xyz;
 
         vec3 view_ray = normalize(v_world_position - CAMERA_POSITION_WORLD);
@@ -71,9 +109,11 @@ void fragment() {
         vec3 sky_reflection = mix(u_sky_horizon_color.rgb, u_sky_top_color.rgb, smoothstep(0.0, 0.6, max(reflect_ray.y, 0.0)));
         float reflect_w = clamp(fresnel * u_sky_reflection_strength, 0.0, 1.0);
 
-        col = water_color.rgb * (1.0 - reflect_w);
-        water_emission = water_color.rgb * 0.06 + sky_reflection * reflect_w;
-        ROUGHNESS = 0.24;
+        vec3 sss_glow = vec3(0.06, 0.62, 0.66) * (v_wave_sss * 0.35);
+        vec3 base_sea = water_color.rgb * (1.0 - reflect_w) + sss_glow;
+        col = mix(base_sea, vec3(0.90, 0.96, 1.0), v_wave_foam * 0.80);
+        water_emission = water_color.rgb * 0.06 + sss_glow * 0.45 + sky_reflection * reflect_w;
+        ROUGHNESS = mix(0.24, 0.70, v_wave_foam);
         METALLIC = 0.02;
         SPECULAR = 0.45;
     } else {

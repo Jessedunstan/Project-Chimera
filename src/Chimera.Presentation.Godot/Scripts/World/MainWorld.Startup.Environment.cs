@@ -45,6 +45,7 @@ public partial class MainWorld
         AddChild(_cloudRenderer);
         var surfaceLook = SurfaceLookSettings.Default;
         _cloudRenderer.SetHorizonFade(surfaceLook.CloudFadeLowSin, surfaceLook.CloudFadeHighSin);
+        InitializeSpectralOcean();
     }
 
     /// <summary>Spawns the sky creatures near the hero and adds their presenter.</summary>

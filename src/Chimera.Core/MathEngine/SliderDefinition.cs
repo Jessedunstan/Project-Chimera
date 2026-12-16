@@ -669,5 +669,19 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.RuneEnchantSeconds, SliderCategory.Social, "RuneEnchantSeconds", "s (the Hero holds still this long to set a rune into an item)", 0.5f, 60.0f, 4.0f));
         Register(new SliderDefinition(SliderId.RuneFarLightFactor, SliderCategory.Social, "RuneFarLightFactor", "x the light range of the Hero, with a far-light rune torch in the backpack", 1.0f, 4.0f, 2.0f));
         Register(new SliderDefinition(SliderId.RuneLodestoneFactor, SliderCategory.Social, "RuneLodestoneFactor", "x the magnetic lift of a plain Malachor V shard, for a shard with the lodestone rune (its mass stays)", 1.0f, 10.0f, 3.0f));
+
+        // --- Spectral Ocean Waves, Deep Abyss & Creature Rigging Criteria (1140 - 1151) ---
+        Register(new SliderDefinition(SliderId.OceanWindFetchKm, SliderCategory.Thermodynamics, "OceanWindFetchKm", "km of open water fetch driving wave energy", 0.01f, 50.0f, 12.0f));
+        Register(new SliderDefinition(SliderId.OceanWaveSteepness, SliderCategory.Thermodynamics, "OceanWaveSteepness", "trochoidal Gerstner crest steepness [0..0.90]", 0.0f, 0.90f, 0.45f));
+        Register(new SliderDefinition(SliderId.OceanSwellAmplitude, SliderCategory.Thermodynamics, "OceanSwellAmplitude", "m multiplier for weather-driven ocean swell height", 0.0f, 12.0f, 1.0f));
+        Register(new SliderDefinition(SliderId.OceanRogueSolitonIntensity, SliderCategory.Thermodynamics, "OceanRogueSolitonIntensity", "normalized [0..1] nonlinear KdV rogue soliton wave packet amplitude", 0.0f, 1.0f, 0.0f));
+        Register(new SliderDefinition(SliderId.OceanShoreShoalingFactor, SliderCategory.Thermodynamics, "OceanShoreShoalingFactor", "depth shoaling & surf foam multiplier", 0.0f, 2.0f, 1.0f));
+        Register(new SliderDefinition(SliderId.AbyssalLightExtinctionK, SliderCategory.Thermodynamics, "AbyssalLightExtinctionK", "1/m Beer-Lambert underwater attenuation coefficient", 0.01f, 0.25f, 0.06f));
+        Register(new SliderDefinition(SliderId.HydrostaticCrushTolerance, SliderCategory.Material, "HydrostaticCrushTolerance", "MPa hull or tissue crush resistance under depth pressure", 0.1f, 50.0f, 1.2f));
+        Register(new SliderDefinition(SliderId.MarineBioluminescenceDensity, SliderCategory.Ecology, "MarineBioluminescenceDensity", "multiplier for deep-sea flora & fauna bioluminescence", 0.0f, 5.0f, 1.5f));
+        Register(new SliderDefinition(SliderId.CreatureAllometricScale, SliderCategory.Biology, "CreatureAllometricScale", "linear length scale factor driving M ~ s^3 and Kleiber M^0.75 metabolism", 0.1f, 25.0f, 1.0f));
+        Register(new SliderDefinition(SliderId.CreatureMorphologyVariance, SliderCategory.Biology, "CreatureMorphologyVariance", "normalized [0..1] procedural limb/appendage proportion variance", 0.0f, 1.0f, 0.2f));
+        Register(new SliderDefinition(SliderId.CreatureTendonElasticity, SliderCategory.Biology, "CreatureTendonElasticity", "elasticity multiplier scaling tendon spring stiffness (k_eff = k_0 / e)", 0.1f, 5.0f, 1.0f));
+        Register(new SliderDefinition(SliderId.CreatureDecapitationShearMultiplier, SliderCategory.Biology, "CreatureDecapitationShearMultiplier", "multiplier scaling anatomical decapitation/sever fracture threshold", 0.05f, 5.0f, 1.0f));
     }
 }

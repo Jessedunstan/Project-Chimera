@@ -1,0 +1,294 @@
+using System;
+using System.Globalization;
+using Godot;
+using Chimera.Core.Common;
+using Chimera.Core.Ecology;
+using Chimera.Core.Ecology.Anatomy;
+using Chimera.Core.Macro.Atmosphere;
+using Chimera.Core.MathEngine;
+using Chimera.Core.Physics.Hydrology;
+using Chimera.Core.Presentation;
+using SVector3 = System.Numerics.Vector3;
+
+namespace Chimera.Presentation.Godot.World;
+
+/// <summary>
+/// Weather-coupled Spectral Ocean Waves, Hero wave-riding buoyancy, and /ocean + /creatures inspection commands.
+/// Consumes SliderIds 1140..1144 and live AtmosphericWeatherEngine telemetry.
+/// </summary>
+public partial class MainWorld
+{
+    private readonly SpectralOceanField _spectralOceanField = new();
+    private ulong _oceanLastSimTick;
+
+    private void InitializeSpectralOcean()
+    {
+        UpdateSpectralOceanFromWeatherLocked();
+    }
+
+    private EnvironmentalRenderState StepSpectralOceanAndEnrichEnv(ulong microTick, in EnvironmentalRenderState baseEnv)
+    {
+        _oceanLastSimTick = microTick;
+        UpdateSpectralOceanFromWeatherLocked();
+        var p = _spectralOceanField.CurrentParameters;
+        return baseEnv with
+        {
+            WindVelocityX = p.WindDirection.X * p.WindSpeedMs,
+            WindVelocityZ = p.WindDirection.Y * p.WindSpeedMs,
+            OceanSwellAmplitude = p.SwellAmplitudeM,
+            OceanWaveSteepness = p.Steepness01,
+            OceanRogueIntensity = p.RogueSolitonAmplitudeM
+        };
+    }
+
+    private void UpdateSpectralOceanFromWeatherLocked()
+    {
+        SVector3 wind = new(2.5f, 0f, 0f);
+        float pressure = SpectralOceanField.StandardSeaLevelPressureHPa;
+        float rain01 = 0f;
+
+        if (_orographicWeatherEngine != null)
+        {
+            lock (_orographicWeatherLock)
+            {
+                ref readonly var cell = ref _orographicWeatherEngine.GetCell(8, 1, 8);
+                wind = cell.WindVelocity;
+                pressure = cell.PressureHPa;
+                rain01 = Math.Clamp(cell.PrecipitationRateMmHr / 25.0f, 0f, 1f);
+            }
+        }
+
+        float fetchKm = _commandLineSliderBank.GetSliderValue(SliderId.OceanWindFetchKm);
+        float steepness = _commandLineSliderBank.GetSliderValue(SliderId.OceanWaveSteepness);
+        float swellMult = _commandLineSliderBank.GetSliderValue(SliderId.OceanSwellAmplitude);
+        float rogue = _commandLineSliderBank.GetSliderValue(SliderId.OceanRogueSolitonIntensity);
+        float shoal = _commandLineSliderBank.GetSliderValue(SliderId.OceanShoreShoalingFactor);
+
+        _spectralOceanField.UpdateFromWeather(
+            wind,
+            pressure,
+            rain01,
+            fetchKm,
+            steepness,
+            swellMult,
+            rogue,
+            shoal);
+    }
+
+    private void UpdateOceanShaders()
+    {
+        if (_snapshotBuffer == null) return;
+        var snap = _snapshotBuffer.Current;
+        var env = snap.Environment;
+        float simTime = snap.MicroTickIndex * SimulationConstants.FixedMicroDeltaTime;
+        Vector2 windDir = new(env.WindVelocityX, env.WindVelocityZ);
+        if (windDir.LengthSquared() > 1e-4f) windDir = windDir.Normalized();
+        else windDir = new Vector2(1.0f, 0.0f);
+
+        _voxelPresentation?.SetOceanWaveUniforms(
+            simTime,
+            _config.WaterSeaLevelY,
+            windDir,
+            env.OceanSwellAmplitude,
+            env.OceanWaveSteepness,
+            env.OceanRogueIntensity);
+
+        _horizonSkirtRenderer?.SetOceanWaveUniforms(
+            simTime,
+            windDir,
+            env.OceanSwellAmplitude,
+            env.OceanWaveSteepness,
+            env.OceanRogueIntensity);
+    }
+
+    private void StepHeroOceanWaveBuoyancy()
+    {
+        if (!_heroKinematicBody.InFluid || _heroKinematicBody.InMagma || _voxelWorld == null) return;
+        float seaY = _config.WaterSeaLevelY;
+        float posY = _heroKinematicBody.Position.Y;
+        if (MathF.Abs(posY - seaY) > 12.0f) return;
+
+        int hx = (int)MathF.Floor(_heroKinematicBody.Position.X);
+        int hy = (int)MathF.Floor(posY);
+        int hz = (int)MathF.Floor(_heroKinematicBody.Position.Z);
+        if (_voxelWorld.IsUnderSolidRoof(hx, hy, hz, maxScanDistance: 32)) return;
+
+        float seabedY = _stratigraphy != null ? _stratigraphy.GetSurfaceElevation(hx, hz) : seaY - 24f;
+        float depth = MathF.Max(1.0f, seaY - seabedY);
+        var sample = _spectralOceanField.SampleSurface(
+            _heroKinematicBody.Position.X,
+            _heroKinematicBody.Position.Z,
+            _oceanLastSimTick,
+            depth,
+            isUnderRoof: false);
+
+        float targetSurfaceY = seaY + sample.Displacement.Y;
+        float immersion = targetSurfaceY - posY;
+        if (immersion > -0.25f && immersion < 2.5f)
+        {
+            float bobImpulse = Math.Clamp(sample.OrbitalVelocity.Y * 0.25f + immersion * 1.4f, -4.0f, 6.0f);
+            _heroKinematicBody.Velocity = new SVector3(
+                _heroKinematicBody.Velocity.X + sample.OrbitalVelocity.X * 0.015f,
+                _heroKinematicBody.Velocity.Y + bobImpulse * SimulationConstants.FixedMicroDeltaTime,
+                _heroKinematicBody.Velocity.Z + sample.OrbitalVelocity.Z * 0.015f);
+        }
+    }
+
+    private Vector3? ResolveOceanVantageSpawn()
+    {
+        float seaY = _config.WaterSeaLevelY;
+        if (_stratigraphy == null) return new Vector3(_shelterCenterPos.X, seaY + 2f, _shelterCenterPos.Z);
+
+        // Find the nearest shoreline/ocean basin around shelter within 450m
+        for (int r = 16; r <= 480; r += 16)
+        {
+            for (int a = 0; a < 16; a++)
+            {
+                float ang = a * (MathF.PI * 2f / 16f);
+                int wx = (int)(_shelterCenterPos.X + MathF.Cos(ang) * r);
+                int wz = (int)(_shelterCenterPos.Z + MathF.Sin(ang) * r);
+                int elev = _stratigraphy.GetSurfaceElevation(wx, wz);
+                if (elev <= seaY - 4)
+                {
+                    return new Vector3(wx + 0.5f, seaY + 3.0f, wz + 0.5f);
+                }
+            }
+        }
+        return new Vector3(_shelterCenterPos.X + 48f, seaY + 3.0f, _shelterCenterPos.Z + 48f);
+    }
+
+    private void InjectOceanWindAndPressure(float windX, float windZ, float pressureHPa, float rainMmHr)
+    {
+        if (_orographicWeatherEngine == null) return;
+        lock (_orographicWeatherLock)
+        {
+            for (int y = 0; y < _orographicWeatherEngine.DimY; y++)
+            {
+                for (int z = 0; z < _orographicWeatherEngine.DimZ; z++)
+                {
+                    for (int x = 0; x < _orographicWeatherEngine.DimX; x++)
+                    {
+                        ref var cell = ref _orographicWeatherEngine.GetCell(x, y, z);
+                        cell.WindVelocity = new SVector3(windX, cell.WindVelocity.Y, windZ);
+                        cell.PressureHPa = pressureHPa;
+                        cell.PrecipitationRateMmHr = rainMmHr;
+                    }
+                }
+            }
+        }
+    }
+
+    private bool TryHandleOceanCommand(string verb, string[] parts)
+    {
+        if (verb is "/creatures" or "creatures")
+        {
+            return HandleCreaturesInspectionCommand(parts);
+        }
+
+        if (verb is not ("/ocean" or "ocean")) return false;
+
+        string sub = parts.Length > 1 ? parts[1].ToLowerInvariant() : "status";
+        switch (sub)
+        {
+            case "calm":
+                InjectOceanWindAndPressure(2.0f, 0.5f, 1015.0f, 0.0f);
+                _commandLineSliderBank.SetSliderValue(SliderId.OceanSwellAmplitude, 0.4f);
+                _commandLineSliderBank.SetSliderValue(SliderId.OceanWaveSteepness, 0.25f);
+                _commandLineSliderBank.SetSliderValue(SliderId.OceanRogueSolitonIntensity, 0.0f);
+                _commandChat?.AddLogMessage("[color=#4fc3f7]🌊 Ocean set to CALM (2.1 m/s breeze, 1015 hPa).[/color]");
+                break;
+
+            case "storm":
+                InjectOceanWindAndPressure(24.0f, 8.0f, 968.0f, 22.0f);
+                _commandLineSliderBank.SetSliderValue(SliderId.OceanWindFetchKm, 35.0f);
+                _commandLineSliderBank.SetSliderValue(SliderId.OceanSwellAmplitude, 2.2f);
+                _commandLineSliderBank.SetSliderValue(SliderId.OceanWaveSteepness, 0.78f);
+                _commandLineSliderBank.SetSliderValue(SliderId.OceanRogueSolitonIntensity, 0.25f);
+                _commandChat?.AddLogMessage("[color=#4fc3f7]⛈️ Ocean STORM active (25.3 m/s gale, 968 hPa low pressure, heavy swells + whitecaps).[/color]");
+                break;
+
+            case "rogue":
+                InjectOceanWindAndPressure(28.0f, 10.0f, 956.0f, 28.0f);
+                _commandLineSliderBank.SetSliderValue(SliderId.OceanWindFetchKm, 45.0f);
+                _commandLineSliderBank.SetSliderValue(SliderId.OceanSwellAmplitude, 3.0f);
+                _commandLineSliderBank.SetSliderValue(SliderId.OceanWaveSteepness, 0.85f);
+                _commandLineSliderBank.SetSliderValue(SliderId.OceanRogueSolitonIntensity, 0.90f);
+                _commandChat?.AddLogMessage("[color=#ff8a65]🌊⚠️ ROGUE SOLITON SWELL active (29.7 m/s cyclone, traveling KdV sech² crest!).[/color]");
+                break;
+
+            case "wind":
+                if (parts.Length > 2 && float.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out float spd))
+                {
+                    spd = Math.Clamp(spd, 0.0f, 60.0f);
+                    float pressure = Math.Clamp(1013.25f - spd * 1.4f, 940.0f, 1020.0f);
+                    InjectOceanWindAndPressure(spd * 0.94f, spd * 0.34f, pressure, spd > 15f ? 15f : 0f);
+                    _commandChat?.AddLogMessage($"[color=#4fc3f7]💨 Wind set to {spd:F1} m/s ({pressure:F0} hPa) — wave height coupled via SpectralOceanField.[/color]");
+                }
+                else
+                {
+                    _commandChat?.AddLogMessage("[color=#ffeb3b]Usage: /ocean wind <m/s>[/color]");
+                }
+                break;
+
+            case "go":
+            case "visit":
+                var oceanPos = ResolveOceanVantageSpawn();
+                if (oceanPos.HasValue)
+                {
+                    TeleportHero(oceanPos.Value);
+                    _commandChat?.AddLogMessage($"[color=#4fc3f7]🌊 Teleported to open water vantage ({oceanPos.Value.X:F0}, {oceanPos.Value.Y:F0}, {oceanPos.Value.Z:F0}).[/color]");
+                }
+                break;
+
+            case "status":
+            default:
+                UpdateSpectralOceanFromWeatherLocked();
+                var p = _spectralOceanField.CurrentParameters;
+                _commandChat?.AddLogMessage(
+                    $"[color=#4fc3f7]🌊 Ocean State:[/color] Wind={p.WindSpeedMs:F1}m/s | Hs={p.SignificantWaveHeightM:F2}m | SwellAmp={p.SwellAmplitudeM:F2}m | Steepness={p.Steepness01:F2} | Rogue={p.RogueSolitonAmplitudeM:F2}m | Fetch={_commandLineSliderBank.GetSliderValue(SliderId.OceanWindFetchKm):F1}km");
+                break;
+        }
+        return true;
+    }
+
+    private bool HandleCreaturesInspectionCommand(string[] parts)
+    {
+        string sub = parts.Length > 1 ? parts[1].ToLowerInvariant() : "criteria";
+        if (sub == "criteria")
+        {
+            var all = BasicCreatureRigCatalog.AllBlueprints;
+            int validCount = 0;
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (CreatureRigCriteriaValidator.Validate(in all[i]).IsValid) validCount++;
+            }
+            _commandChat?.AddLogMessage($"[color=#80cbc4]🧬 Creature Rig Criteria:[/color] {validCount}/{all.Length} foundational archetypes pass all 12 mandatory rules (Bones, Tendons, RigSockets, Decapitation, DF Tissue, Sliders 1148-1151). Type `/creatures inspect <slug>` to view details.");
+            return true;
+        }
+
+        if (sub == "inspect" && parts.Length > 2)
+        {
+            string query = parts[2].ToLowerInvariant();
+            var all = BasicCreatureRigCatalog.AllBlueprints;
+            for (int i = 0; i < all.Length; i++)
+            {
+                ref readonly var bp = ref all[i];
+                if (bp.AssetId.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                    bp.SpeciesId.ToString().Contains(query, StringComparison.OrdinalIgnoreCase))
+                {
+                    float scale = _commandLineSliderBank.GetSliderValue(SliderId.CreatureAllometricScale);
+                    float elast = _commandLineSliderBank.GetSliderValue(SliderId.CreatureTendonElasticity);
+                    float shear = _commandLineSliderBank.GetSliderValue(SliderId.CreatureDecapitationShearMultiplier);
+                    var scaled = CreatureRigCriteriaValidator.EvaluateScaledRig(in bp, scale, elast, shear);
+                    _commandChat?.AddLogMessage(
+                        $"[color=#80cbc4]🦴 {bp.AssetId}[/color] ({bp.SpeciesId}): Bones={bp.Bones.Length}, Tendons={bp.Tendons.Length}, Sockets={bp.Sockets.Length}, Decap/SeverPts={bp.SeverPoints.Length} | Mass={scaled.ScaledMassKg:F1}kg, Kleiber={scaled.KleiberMetabolicPowerW:F1}W, NeckShear={scaled.EffectivePrimaryDecapitationShearKPa:F0}kPa");
+                    return true;
+                }
+            }
+            _commandChat?.AddLogMessage($"[color=#ffeb3b]No creature rig matching '{query}'.[/color]");
+            return true;
+        }
+
+        return false;
+    }
+}

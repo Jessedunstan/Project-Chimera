@@ -35,7 +35,12 @@ public readonly record struct EnvironmentalRenderState(
     float HazardTimeRemainingSeconds,
     byte PrecipitationType = 0,
     float SurfaceAccumulationMm = 0.0f,
-    float EvilTaint = 0.0f);
+    float EvilTaint = 0.0f,
+    float WindVelocityX = 2.5f,
+    float WindVelocityZ = 0.0f,
+    float OceanSwellAmplitude = 0.35f,
+    float OceanWaveSteepness = 0.40f,
+    float OceanRogueIntensity = 0.0f);
 
 /// <summary>
 /// Standard anatomical socket identifiers for procedural contact combat IK and dismemberment targeting.

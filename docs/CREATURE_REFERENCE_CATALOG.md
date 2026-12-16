@@ -1,0 +1,128 @@
+﻿# Project Chimera — Master Creature Reference Catalog & Bestiary (ChimeraForge Edition)
+
+> **Document Class:** Authoritative Creature Taxonomy, Visual Reference Index & Rigging Criteria Registry  
+> **Governing Standard:** [STUDIO_ASSET_AND_CREATURE_REGULATIONS.md](STUDIO_ASSET_AND_CREATURE_REGULATIONS.md)  
+> **Machine Manifest (ChimeraForge):** `ChimeraForge/workspace/reference_sheets/creatures/creatures_manifest.json`  
+> **Machine Manifest (Project Chimera):** `docs/assets/creatures/references/creatures_manifest.json`
+
+---
+
+## 1. Mandatory 12-Point Creature Criteria Summary (Required for Every ChimeraForge & Sim Asset)
+
+1. **Canonical Asset ID:** `cre_<class>_<biome>_<slug>_v<N>` (`category: "creatures"`).
+2. **Species Record:** Registered `CreatureSpeciesId`, `BaseMassKg > 0`, `AdultStatureMeters > 0`, `TrophicLevel`.
+3. **Acyclic Hierarchical Bones:** `BoneJointDef[]` with **exactly 1 root** (`ParentBoneId = -1`), positive mass & length.
+4. **Explicit Tendons & Ligaments:** `TendonConnectorDef[]` linking valid bones with `StiffnessNPerM > 0`, `TearStressKPa > 0`, `RestLengthMeters > 0`.
+5. **Rigging Sockets:** `RigSocketDef[]` (`Jaw`, `WeaponHand`, `MountSaddle`, `SensoryLure`, `FinPropulsor`, `BackpackCargo`, `ClawPincer`).
+6. **Decapitation & Sever Points:** `SeverDecapitationPointDef[]` with **at least 1 fatal decapitation or vital sever point** (`ShearFractureKPa`, `ArterialBleedMlPerTick`, `GibVolumeCm3`).
+7. **DF Concentric Tissue Layers:** `Skin -> Fat/Blubber -> Muscle -> Bone/Cartilage`.
+8. **Continuous `SliderId` Bindings:** `CreatureAllometricScale` (`1148`), `CreatureMorphologyVariance` (`1149`), `CreatureTendonElasticity` (`1150`), `CreatureDecapitationShearMultiplier` (`1151`).
+9. **60Hz Kinematics Engine:** `AabbVoxelCollider`, `VertebralSpineKinematicEngine`, `AquaticCreatureKinematicsEngine`, or `SkyCreatureEcologyEngine`.
+10. **Biome & Depth Pressure Envelope:** Allowed `BiomeId`, `MinDepthMeters..MaxDepthMeters`, `HydrostaticCrushTolerance` MPa.
+11. **Orthographic Reference Sheet:** `.png` at `docs/assets/creatures/references/<asset_id>.png` & mirrored in `ChimeraForge/workspace/reference_sheets/creatures/`.
+12. **Dual-Workspace Validation:** Passes C# `CreatureRigCriteriaValidator` + Python `validate_creature_asset_spec()` + Blind Grader `creature.json`.
+
+---
+
+## 2. Foundational Basic Rigged Archetypes (Complete Bones, Tendons, Sockets, Decapitation & Sliders)
+
+### 2.1 `cre_humanoid_universal_biped_standard_v1` — Canonical Humanoid Biped
+![Canonical Humanoid Biped Reference](assets/creatures/references/cre_humanoid_universal_biped_standard_v1.png)
+- **Species Covered:** `Dwarf` (1), `HighElf` (2), `Human` (3), `Goblin` (4), `SubterraneanTroglodyte` (10)
+- **Base Mass / Stature:** `75.0 kg` / `1.35 m` (Dwarf base; morphed continuously via `1148`, `1149`)
+- **Bones (7 core + 51 full DF parts):** `Torso` (`-1`), `Neck` (`0`), `SkullHead` (`1`), `ArmL` (`0`), `ArmR` (`0`), `LegL` (`0`), `LegR` (`0`)
+- **Tendons (6):** `cervical_flexor` (`24 kN/m`), `atlanto_occipital` (`22 kN/m`), `rotator_cuff_l/r` (`19.5 kN/m`), `achilles_l/r` (`31 kN/m`)
+- **Rigging Sockets (4):** `WeaponHand` (R/L), `BackpackCargo` (`Torso`, `32,000 cm³`), `Jaw` (`SkullHead`)
+- **Decapitation & Sever Points (3):**
+  - `cervical_decapitation` (`Neck`, **Fatal Decapitation**, `7,200 kPa`, `4.5 ml/tick`, `5,200 cm³`)
+  - `left_arm_sever` / `right_arm_sever` (`5,100 kPa`, `1.8 ml/tick`, `4,100 cm³`)
+
+### 2.2 `cre_terrestrial_subterranean_cavern_stalker_v1` — Subterranean Quadruped & Lizard Stalker
+![Subterranean Cavern Stalker Reference](assets/creatures/references/cre_terrestrial_subterranean_cavern_stalker_v1.png)
+- **Species Covered:** `CavernQuadruped` (11), `GreenLizard` (20), `PinkLizard` (21), `RedLizardApex` (22), `WhiteLizard` (23), `CyanLizard` (24)
+- **Base Mass / Stature:** `180.0 kg` / `1.45 m` | **Kinematics:** `VertebralSpineKinematicEngine`
+- **Bones (8):** `ThoracicSpine` (`-1`), `CervicalNeck` (`0`), `ArmoredSkull` (`1`), `WhipTail` (`0`), `ForelegL/R` (`0`), `HindlegL/R` (`0`)
+- **Tendons (7):** `cervical_nuchal` (`28 kN/m`), `jaw_masseter` (`34 kN/m`), `caudal_flexor` (`21 kN/m`), 4× limb flexor/extensors (`26–28 kN/m`)
+- **Rigging Sockets (2):** `Jaw` (`ArmoredSkull`), `MountSaddle` (`ThoracicSpine`, `45,000 cm³`)
+- **Decapitation & Sever Points (2):**
+  - `cervical_decapitation` (`CervicalNeck`, **Fatal Decapitation**, `8,800 kPa`, `6.0 ml/tick`, `16,500 cm³`)
+  - `tail_sever` (`WhipTail`, `4,800 kPa`, `1.4 ml/tick`, `9,800 cm³`)
+
+### 2.3 `cre_marine_epipelagic_reef_manta_ray_v1` — Epipelagic Reef Manta Ray
+![Epipelagic Reef Manta Ray Reference](assets/creatures/references/cre_marine_epipelagic_reef_manta_ray_v1.png)
+- **Species ID:** `ReefMantaRay` (41) | **Biome:** `Ocean` (`0–140 m`, `1.80 MPa` crush tolerance)
+- **Base Mass / Stature:** `420.0 kg` / `2.40 m` | **Kinematics:** `AquaticCreatureKinematicsEngine`
+- **Bones (5):** `CoreDisc` (`-1`), `CephalicHead` (`0`), `WingFinL` (`0`), `WingFinR` (`0`), `WhipTail` (`0`)
+- **Tendons (4):** `cervical_flexor` (`18 kN/m`), `pectoral_l/r` (`22 kN/m`), `caudal_tendon` (`15 kN/m`)
+- **Rigging Sockets (3):** `MountSaddle` (`CoreDisc`, `25,000 cm³`), `Jaw` (`CephalicHead`), `FinPropulsor` (`WingFinL`)
+- **Decapitation & Sever Points (3):**
+  - `cervical_decapitation` (`CephalicHead`, **Fatal Decapitation**, `6,400 kPa`, `7.5 ml/tick`, `24,000 cm³`)
+  - `wing_sever_l` (`4,200 kPa`), `tail_sever` (`3,100 kPa`)
+
+### 2.4 `cre_marine_bathypelagic_abyssal_angler_v1` — Bathypelagic Bioluminescent Angler
+![Bathypelagic Abyssal Angler Reference](assets/creatures/references/cre_marine_bathypelagic_abyssal_angler_v1.png)
+- **Species ID:** `AbyssalAngler` (42) | **Biome:** `DeepOcean` (`60–320 m`, `4.50 MPa` crush tolerance)
+- **Base Mass / Stature:** `68.0 kg` / `1.15 m` | **Kinematics:** `AquaticCreatureKinematicsEngine`
+- **Bones (5):** `BulbousTorso` (`-1`), `Cranium` (`0`), `HingedMandible` (`1`), `IlliciumLureStalk` (`1`), `CaudalTail` (`0`)
+- **Tendons (4):** `cervical_trunk` (`21 kN/m`), `snap_jaw_masseter` (`32 kN/m`), `lure_stalk_tendon` (`9.5 kN/m`), `caudal_propulsor` (`18.5 kN/m`)
+- **Rigging Sockets (2):** `Jaw` (`HingedMandible`), `SensoryLure` (`IlliciumLureStalk`, driven by `MarineBioluminescenceDensity` `1147`)
+- **Decapitation & Sever Points (2):**
+  - `cervical_decapitation` (`Cranium`, **Fatal Decapitation**, `5,900 kPa`, `3.8 ml/tick`, `11,000 cm³`)
+  - `lure_sever` (`IlliciumLureStalk`, `1,800 kPa`, extinguishes lure light!)
+
+### 2.5 `cre_marine_abyssal_leviathan_v1` — Colossal Abyssal Trench Leviathan
+![Colossal Abyssal Leviathan Reference](assets/creatures/references/cre_marine_abyssal_leviathan_v1.png)
+- **Species ID:** `AbyssalLeviathan` (43) | **Biome:** `DeepOcean` (`100–450 m`, `12.0 MPa` crush tolerance)
+- **Base Mass / Stature:** `14,500.0 kg` / `14.0 m` | **Kinematics:** `AquaticCreatureKinematicsEngine`
+- **Bones (8):** `ThoraxCore` (`-1`), `CervicalNeck` (`0`), `ArmoredCranium` (`1`), `LowerMandible` (`2`), `MidSpine` (`0`), `CaudalFluke` (`4`), `FlipperL/R` (`0`)
+- **Tendons (7):** `cervical_cable` (`145 kN/m`), `cranial_ligament` (`160 kN/m`), `jaw_crusher` (`210 kN/m`), `spinal_dorsal` (`155 kN/m`), `fluke_tendon` (`130 kN/m`), `flipper_l/r` (`85 kN/m`)
+- **Rigging Sockets (3):** `Jaw` (`LowerMandible`), `MountSaddle` (`ThoraxCore`, `120,000 cm³`), `SensoryLure` (`ArmoredCranium`)
+- **Decapitation & Sever Points (2):**
+  - `cervical_decapitation` (`CervicalNeck`, **Fatal Decapitation**, `38,000 kPa`, `42.0 ml/tick`, `950,000 cm³`)
+  - `fluke_sever` (`CaudalFluke`, `22,000 kPa`, `11.5 ml/tick`, `480,000 cm³`)
+
+### 2.6 `cre_marine_benthic_trench_crab_v1` — Armored Benthic Trench Crab
+![Armored Benthic Trench Crab Reference](assets/creatures/references/cre_marine_benthic_trench_crab_v1.png)
+- **Species ID:** `ArmoredTrenchCrab` (44) | **Biome:** `DeepOcean` / `Ocean` (`20–420 m`, `10.5 MPa`)
+- **Base Mass / Stature:** `185.0 kg` / `1.35 m` | **Kinematics:** `AabbVoxelCollider`
+- **Bones (8):** `ChitinCarapace` (`-1`), `EyestalkHead` (`0`), `CrusherClawL` (`0`), `CutterClawR` (`0`), 4× walking legs (`0`)
+- **Tendons (7):** `ocular_stalk_retractor` (`24 kN/m`), `apodeme_crusher_l/r` (`42 kN/m`), 4× leg flexors (`26 kN/m`)
+- **Rigging Sockets (3):** `ClawPincer` (L/R), `BackpackCargo` (`ChitinCarapace`, `60,000 cm³` buildable/cargo shell)
+- **Decapitation & Sever Points (3):**
+  - `head_decapitation` (`EyestalkHead`, **Fatal Decapitation**, `12,500 kPa`, `2.8 ml/tick`, `9,500 cm³`)
+  - `claw_sever_l/r` (`9,800 kPa`, `1.9 ml/tick`, `14,000 cm³`)
+
+---
+
+## 3. Complete Project Chimera Species Directory (All Registered Species & Canonical Labels)
+
+| `CreatureSpeciesId` | Enum | Canonical Asset ID | Archetype Sheet | Mass (kg) | Stature (m) | Trophic | Biome / Domain |
+|---|---|---|---|---|---|---|---|
+| `Dwarf` | 1 | `cre_humanoid_universal_biped_standard_v1` | [Humanoid Sheet](assets/creatures/references/cre_humanoid_universal_biped_standard_v1.png) | 75.0 | 1.35 | 2 | Subterranean / Colony |
+| `HighElf` | 2 | `cre_humanoid_universal_biped_standard_v1` | [Humanoid Sheet](assets/creatures/references/cre_humanoid_universal_biped_standard_v1.png) | 58.0 | 1.88 | 2 | Giant Redwood / Canopy |
+| `Human` | 3 | `cre_humanoid_universal_biped_standard_v1` | [Humanoid Sheet](assets/creatures/references/cre_humanoid_universal_biped_standard_v1.png) | 78.0 | 1.78 | 2 | Plains / Castles |
+| `Goblin` | 4 | `cre_humanoid_universal_biped_standard_v1` | [Humanoid Sheet](assets/creatures/references/cre_humanoid_universal_biped_standard_v1.png) | 46.0 | 1.25 | 2 | Caves / Raider Camps |
+| `SubterraneanTroglodyte` | 10 | `cre_humanoid_universal_biped_standard_v1` | [Humanoid Sheet](assets/creatures/references/cre_humanoid_universal_biped_standard_v1.png) | 65.0 | 1.45 | 3 | Cavern Layer 1–2 |
+| `CavernQuadruped` | 11 | `cre_terrestrial_subterranean_cavern_stalker_v1` | [Stalker Sheet](assets/creatures/references/cre_terrestrial_subterranean_cavern_stalker_v1.png) | 320.0 | 1.65 | 1 | Cavern Pack Herbivore |
+| `GreenLizard` | 20 | `cre_terrestrial_subterranean_cavern_stalker_v1` | [Stalker Sheet](assets/creatures/references/cre_terrestrial_subterranean_cavern_stalker_v1.png) | 38.0 | 0.70 | 3 | Cavern Ambush |
+| `PinkLizard` | 21 | `cre_terrestrial_subterranean_cavern_stalker_v1` | [Stalker Sheet](assets/creatures/references/cre_terrestrial_subterranean_cavern_stalker_v1.png) | 24.0 | 0.60 | 3 | Cavern Climber |
+| `RedLizardApex` | 22 | `cre_terrestrial_subterranean_cavern_stalker_v1` | [Stalker Sheet](assets/creatures/references/cre_terrestrial_subterranean_cavern_stalker_v1.png) | 85.0 | 0.95 | 4 | Deep Cavern Apex |
+| `WhiteLizard` | 23 | `cre_terrestrial_subterranean_cavern_stalker_v1` | [Stalker Sheet](assets/creatures/references/cre_terrestrial_subterranean_cavern_stalker_v1.png) | 22.0 | 0.58 | 3 | Chameleon Ambush |
+| `CyanLizard` | 24 | `cre_terrestrial_subterranean_cavern_stalker_v1` | [Stalker Sheet](assets/creatures/references/cre_terrestrial_subterranean_cavern_stalker_v1.png) | 20.0 | 0.56 | 3 | Jet-Leap Aerial Cavern |
+| `Batfly` | 30 | `cre_sky_subterranean_batfly_v1` | *Mini-winged swarmer (0.15 kg)* | 0.15 | 0.22 | 1 | Cavern Swarm Prey |
+| `ForgottenBeastQuadruped` | 31 | `cre_terrestrial_subterranean_cavern_stalker_v1` | [Stalker Sheet](assets/creatures/references/cre_terrestrial_subterranean_cavern_stalker_v1.png) | 4200.0 | 3.40 | 4 | DF Cavern Titan |
+| `ForgottenBeastSerpent` | 32 | `cre_marine_abyssal_leviathan_v1` | [Leviathan Sheet](assets/creatures/references/cre_marine_abyssal_leviathan_v1.png) | 3600.0 | 4.20 | 4 | DF Serpent Titan |
+| `ForgottenBeastBlob` | 33 | `cre_abyssal_subterranean_amorphous_titan_v1` | *Procedural blob morphology* | 2800.0 | 2.80 | 4 | DF Amorphous Titan |
+| `ForgottenBeastArthropod` | 34 | `cre_marine_benthic_trench_crab_v1` | [Trench Crab Sheet](assets/creatures/references/cre_marine_benthic_trench_crab_v1.png) | 3100.0 | 3.10 | 4 | DF Arthropod Titan |
+| `ForgottenBeastAvian` | 35 | `cre_sky_subterranean_avian_titan_v1` | *Winged titan morphology* | 2600.0 | 3.60 | 4 | DF Avian Titan |
+| `ForgottenBeastHumanoid` | 36 | `cre_humanoid_universal_biped_standard_v1` | [Humanoid Sheet](assets/creatures/references/cre_humanoid_universal_biped_standard_v1.png) | 3900.0 | 3.80 | 4 | DF Humanoid Titan |
+| `ThrallSeveredHand` | 37 | `cre_undead_universal_severed_hand_v1` | *Necromantic gib rig* | 1.8 | 0.35 | 3 | Necromantic Thrall |
+| `ThrallSeveredHead` | 38 | `cre_undead_universal_severed_head_v1` | *Necromantic gib rig* | 4.2 | 0.42 | 3 | Necromantic Thrall |
+| `ThrallSkeletalRemains` | 39 | `cre_humanoid_universal_biped_standard_v1` | [Humanoid Sheet](assets/creatures/references/cre_humanoid_universal_biped_standard_v1.png) | 18.0 | 1.45 | 3 | Necromantic Thrall |
+| `EvolutionaryRobot` | 40 | `cre_clockwork_universal_evo_automaton_v1` | *P1-H Clockwork Automaton* | 45.0 | 0.90 | 2 | Clockwork Tester |
+| `ReefMantaRay` | 41 | `cre_marine_epipelagic_reef_manta_ray_v1` | [Manta Ray Sheet](assets/creatures/references/cre_marine_epipelagic_reef_manta_ray_v1.png) | 420.0 | 2.40 | 2 | Epipelagic Ocean |
+| `AbyssalAngler` | 42 | `cre_marine_bathypelagic_abyssal_angler_v1` | [Abyssal Angler Sheet](assets/creatures/references/cre_marine_bathypelagic_abyssal_angler_v1.png) | 68.0 | 1.15 | 3 | Bathypelagic Ocean |
+| `AbyssalLeviathan` | 43 | `cre_marine_abyssal_leviathan_v1` | [Leviathan Sheet](assets/creatures/references/cre_marine_abyssal_leviathan_v1.png) | 14500.0 | 14.0 | 4 | Abyssal Trench |
+| `ArmoredTrenchCrab` | 44 | `cre_marine_benthic_trench_crab_v1` | [Trench Crab Sheet](assets/creatures/references/cre_marine_benthic_trench_crab_v1.png) | 185.0 | 1.35 | 2 | Benthic Seafloor |
+| `SoarManta` *(Sky)* | — | `cre_marine_epipelagic_reef_manta_ray_v1` | [Manta Ray Sheet](assets/creatures/references/cre_marine_epipelagic_reef_manta_ray_v1.png) | — | — | — | Sky Archipelago Glider |
+| `SkyLeviathan` *(Sky)* | — | `cre_marine_abyssal_leviathan_v1` | [Leviathan Sheet](assets/creatures/references/cre_marine_abyssal_leviathan_v1.png) | — | — | — | Sky Archipelago Colossus |

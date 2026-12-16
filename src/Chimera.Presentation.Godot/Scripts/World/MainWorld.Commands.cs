@@ -74,6 +74,7 @@ public partial class MainWorld
         if (TryHandleCrabCommand(verb, parts)) return;
         if (TryHandlePossessionCommand(verb, parts)) return;
         if (TryHandleSkyIslandCommand(verb, parts)) return;
+        if (TryHandleOceanCommand(verb, parts)) return;
         if (TryAnswerUnknownVoiceLine(cmd)) return;
 
         _commandChat?.AddLogMessage($"[color=#888888]Command '{verb}' dispatched. Type /help for directory.[/color]");

@@ -1,0 +1,1431 @@
+﻿{
+  "schema_version": "1.0.0",
+  "creatures": [
+    {
+      "schema_version": "1.0.0",
+      "asset_id": "cre_humanoid_universal_biped_standard_v1",
+      "category": "creatures",
+      "species_id": "Dwarf / Human / HighElf / Goblin",
+      "display_name": "Canonical Humanoid Biped",
+      "base_mass_kg": 75.0,
+      "adult_stature_meters": 1.35,
+      "biome": [
+        "Plains",
+        "Forest",
+        "Subterranean"
+      ],
+      "biome_envelope": {
+        "biomes": [
+          "Plains",
+          "Forest",
+          "Subterranean"
+        ],
+        "min_depth_m": -120,
+        "max_depth_m": 220
+      },
+      "material_ids": [
+        "OrganicFlesh",
+        "Bone"
+      ],
+      "slider_ids": {
+        "CreatureAllometricScale": 1148,
+        "CreatureMorphologyVariance": 1149,
+        "CreatureTendonElasticity": 1150,
+        "CreatureDecapitationShearMultiplier": 1151
+      },
+      "slider_bindings": {
+        "CreatureAllometricScale": 1148,
+        "CreatureMorphologyVariance": 1149,
+        "CreatureTendonElasticity": 1150,
+        "CreatureDecapitationShearMultiplier": 1151
+      },
+      "kinematics_engine": "AabbVoxelCollider",
+      "tissue_layers": [
+        "Skin",
+        "Fat",
+        "Muscle",
+        "Bone"
+      ],
+      "bones": [
+        {
+          "bone_id": 0,
+          "parent_bone_id": -1,
+          "name": "torso",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "mass_kg": 32.0,
+          "length_meters": 0.45,
+          "radius_meters": 0.22
+        },
+        {
+          "bone_id": 1,
+          "parent_bone_id": 0,
+          "name": "neck",
+          "offset": [
+            0.0,
+            0.48,
+            0.0
+          ],
+          "mass_kg": 2.2,
+          "length_meters": 0.14,
+          "radius_meters": 0.09,
+          "is_accent": true
+        },
+        {
+          "bone_id": 2,
+          "parent_bone_id": 1,
+          "name": "skull_head",
+          "offset": [
+            0.0,
+            0.22,
+            0.0
+          ],
+          "mass_kg": 5.2,
+          "length_meters": 0.26,
+          "radius_meters": 0.14,
+          "is_accent": true
+        },
+        {
+          "bone_id": 3,
+          "parent_bone_id": 0,
+          "name": "arm_left",
+          "offset": [
+            -0.34,
+            -0.15,
+            0.05
+          ],
+          "mass_kg": 5.0,
+          "length_meters": 0.55,
+          "radius_meters": 0.08
+        },
+        {
+          "bone_id": 4,
+          "parent_bone_id": 0,
+          "name": "arm_right",
+          "offset": [
+            0.34,
+            -0.15,
+            0.05
+          ],
+          "mass_kg": 5.0,
+          "length_meters": 0.55,
+          "radius_meters": 0.08
+        },
+        {
+          "bone_id": 5,
+          "parent_bone_id": 0,
+          "name": "leg_left",
+          "offset": [
+            -0.14,
+            -0.65,
+            0.0
+          ],
+          "mass_kg": 12.8,
+          "length_meters": 0.65,
+          "radius_meters": 0.11
+        },
+        {
+          "bone_id": 6,
+          "parent_bone_id": 0,
+          "name": "leg_right",
+          "offset": [
+            0.14,
+            -0.65,
+            0.0
+          ],
+          "mass_kg": 12.8,
+          "length_meters": 0.65,
+          "radius_meters": 0.11
+        }
+      ],
+      "tendons": [
+        {
+          "name": "cervical_flexor",
+          "origin_bone_id": 0,
+          "insertion_bone_id": 1,
+          "stiffness_n_per_m": 24000,
+          "tear_stress_kpa": 6200
+        },
+        {
+          "name": "atlanto_occipital",
+          "origin_bone_id": 1,
+          "insertion_bone_id": 2,
+          "stiffness_n_per_m": 22000,
+          "tear_stress_kpa": 5800
+        },
+        {
+          "name": "rotator_cuff_l",
+          "origin_bone_id": 0,
+          "insertion_bone_id": 3,
+          "stiffness_n_per_m": 19500,
+          "tear_stress_kpa": 5400
+        },
+        {
+          "name": "rotator_cuff_r",
+          "origin_bone_id": 0,
+          "insertion_bone_id": 4,
+          "stiffness_n_per_m": 19500,
+          "tear_stress_kpa": 5400
+        },
+        {
+          "name": "achilles_l",
+          "origin_bone_id": 0,
+          "insertion_bone_id": 5,
+          "stiffness_n_per_m": 31000,
+          "tear_stress_kpa": 7500
+        },
+        {
+          "name": "achilles_r",
+          "origin_bone_id": 0,
+          "insertion_bone_id": 6,
+          "stiffness_n_per_m": 31000,
+          "tear_stress_kpa": 7500
+        }
+      ],
+      "rigging_sockets": [
+        {
+          "name": "socket_weapon_r",
+          "parent_bone_id": 4,
+          "kind": "WeaponHand",
+          "offset": [
+            0.05,
+            -0.2,
+            0.1
+          ]
+        },
+        {
+          "name": "socket_weapon_l",
+          "parent_bone_id": 3,
+          "kind": "WeaponHand",
+          "offset": [
+            -0.05,
+            -0.2,
+            0.1
+          ]
+        },
+        {
+          "name": "socket_backpack",
+          "parent_bone_id": 0,
+          "kind": "BackpackCargo",
+          "offset": [
+            0.0,
+            0.1,
+            -0.2
+          ]
+        },
+        {
+          "name": "socket_jaw",
+          "parent_bone_id": 2,
+          "kind": "Jaw",
+          "offset": [
+            0.0,
+            -0.08,
+            0.12
+          ]
+        }
+      ],
+      "decapitation_points": [
+        {
+          "name": "cervical_decapitation",
+          "target_bone_id": 1,
+          "is_decapitation": true,
+          "is_fatal_on_sever": true,
+          "shear_fracture_kpa": 7200,
+          "gib_volume_cm3": 5200
+        },
+        {
+          "name": "left_arm_sever",
+          "target_bone_id": 3,
+          "is_decapitation": false,
+          "is_fatal_on_sever": false,
+          "shear_fracture_kpa": 5100,
+          "gib_volume_cm3": 4100
+        },
+        {
+          "name": "right_arm_sever",
+          "target_bone_id": 4,
+          "is_decapitation": false,
+          "is_fatal_on_sever": false,
+          "shear_fracture_kpa": 5100,
+          "gib_volume_cm3": 4100
+        }
+      ],
+      "reference_image": "workspace/reference_sheets/creatures/cre_humanoid_universal_biped_standard_v1.png",
+      "chimera_reference_image": "docs/assets/creatures/references/cre_humanoid_universal_biped_standard_v1.png",
+      "provenance": {
+        "author_chat": "Project Chimera /do-all",
+        "source_spec": "docs/STUDIO_ASSET_AND_CREATURE_REGULATIONS.md"
+      }
+    },
+    {
+      "schema_version": "1.0.0",
+      "asset_id": "cre_terrestrial_subterranean_cavern_stalker_v1",
+      "category": "creatures",
+      "species_id": "CavernQuadruped / Lizards",
+      "display_name": "Subterranean Quadruped & Lizard Stalker",
+      "base_mass_kg": 180.0,
+      "adult_stature_meters": 1.45,
+      "biome": [
+        "DfTowerCapForest",
+        "SubterraneanLushCaves"
+      ],
+      "biome_envelope": {
+        "biomes": [
+          "DfTowerCapForest",
+          "SubterraneanLushCaves"
+        ],
+        "min_depth_m": -220,
+        "max_depth_m": 180
+      },
+      "material_ids": [
+        "OrganicFlesh",
+        "Bone"
+      ],
+      "slider_ids": {
+        "CreatureAllometricScale": 1148,
+        "CreatureMorphologyVariance": 1149,
+        "CreatureTendonElasticity": 1150,
+        "CreatureDecapitationShearMultiplier": 1151
+      },
+      "slider_bindings": {
+        "CreatureAllometricScale": 1148,
+        "CreatureMorphologyVariance": 1149,
+        "CreatureTendonElasticity": 1150,
+        "CreatureDecapitationShearMultiplier": 1151
+      },
+      "kinematics_engine": "VertebralSpineKinematicEngine",
+      "tissue_layers": [
+        "Skin",
+        "Fat",
+        "Muscle",
+        "Bone"
+      ],
+      "bones": [
+        {
+          "bone_id": 0,
+          "parent_bone_id": -1,
+          "name": "thoracic_spine",
+          "offset": [
+            0.0,
+            0.1,
+            0.0
+          ],
+          "mass_kg": 76.0,
+          "length_meters": 0.85,
+          "radius_meters": 0.3
+        },
+        {
+          "bone_id": 1,
+          "parent_bone_id": 0,
+          "name": "cervical_neck",
+          "offset": [
+            0.0,
+            0.16,
+            0.65
+          ],
+          "mass_kg": 12.0,
+          "length_meters": 0.35,
+          "radius_meters": 0.14
+        },
+        {
+          "bone_id": 2,
+          "parent_bone_id": 1,
+          "name": "armored_skull",
+          "offset": [
+            0.0,
+            0.05,
+            0.45
+          ],
+          "mass_kg": 18.0,
+          "length_meters": 0.42,
+          "radius_meters": 0.18,
+          "is_accent": true
+        },
+        {
+          "bone_id": 3,
+          "parent_bone_id": 0,
+          "name": "whip_tail",
+          "offset": [
+            0.0,
+            -0.06,
+            -0.95
+          ],
+          "mass_kg": 16.0,
+          "length_meters": 1.1,
+          "radius_meters": 0.12
+        },
+        {
+          "bone_id": 4,
+          "parent_bone_id": 0,
+          "name": "foreleg_l",
+          "offset": [
+            -0.36,
+            -0.45,
+            0.35
+          ],
+          "mass_kg": 14.5,
+          "length_meters": 0.65,
+          "radius_meters": 0.1
+        },
+        {
+          "bone_id": 5,
+          "parent_bone_id": 0,
+          "name": "foreleg_r",
+          "offset": [
+            0.36,
+            -0.45,
+            0.35
+          ],
+          "mass_kg": 14.5,
+          "length_meters": 0.65,
+          "radius_meters": 0.1
+        },
+        {
+          "bone_id": 6,
+          "parent_bone_id": 0,
+          "name": "hindleg_l",
+          "offset": [
+            -0.36,
+            -0.45,
+            -0.38
+          ],
+          "mass_kg": 14.5,
+          "length_meters": 0.68,
+          "radius_meters": 0.11
+        },
+        {
+          "bone_id": 7,
+          "parent_bone_id": 0,
+          "name": "hindleg_r",
+          "offset": [
+            0.36,
+            -0.45,
+            -0.38
+          ],
+          "mass_kg": 14.5,
+          "length_meters": 0.68,
+          "radius_meters": 0.11
+        }
+      ],
+      "tendons": [
+        {
+          "name": "cervical_nuchal",
+          "origin_bone_id": 0,
+          "insertion_bone_id": 1,
+          "stiffness_n_per_m": 28000,
+          "tear_stress_kpa": 7200
+        },
+        {
+          "name": "jaw_masseter",
+          "origin_bone_id": 1,
+          "insertion_bone_id": 2,
+          "stiffness_n_per_m": 34000,
+          "tear_stress_kpa": 8400
+        },
+        {
+          "name": "caudal_flexor",
+          "origin_bone_id": 0,
+          "insertion_bone_id": 3,
+          "stiffness_n_per_m": 21000,
+          "tear_stress_kpa": 5200
+        },
+        {
+          "name": "fore_l",
+          "origin_bone_id": 0,
+          "insertion_bone_id": 4,
+          "stiffness_n_per_m": 26000,
+          "tear_stress_kpa": 6800
+        },
+        {
+          "name": "fore_r",
+          "origin_bone_id": 0,
+          "insertion_bone_id": 5,
+          "stiffness_n_per_m": 26000,
+          "tear_stress_kpa": 6800
+        },
+        {
+          "name": "hind_l",
+          "origin_bone_id": 0,
+          "insertion_bone_id": 6,
+          "stiffness_n_per_m": 28000,
+          "tear_stress_kpa": 7000
+        },
+        {
+          "name": "hind_r",
+          "origin_bone_id": 0,
+          "insertion_bone_id": 7,
+          "stiffness_n_per_m": 28000,
+          "tear_stress_kpa": 7000
+        }
+      ],
+      "rigging_sockets": [
+        {
+          "name": "socket_jaw",
+          "parent_bone_id": 2,
+          "kind": "Jaw",
+          "offset": [
+            0.0,
+            -0.05,
+            0.25
+          ]
+        },
+        {
+          "name": "socket_dorsal_saddle",
+          "parent_bone_id": 0,
+          "kind": "MountSaddle",
+          "offset": [
+            0.0,
+            0.3,
+            0.0
+          ]
+        }
+      ],
+      "decapitation_points": [
+        {
+          "name": "cervical_decapitation",
+          "target_bone_id": 1,
+          "is_decapitation": true,
+          "is_fatal_on_sever": true,
+          "shear_fracture_kpa": 8800,
+          "gib_volume_cm3": 16500
+        },
+        {
+          "name": "tail_sever",
+          "target_bone_id": 3,
+          "is_decapitation": false,
+          "is_fatal_on_sever": false,
+          "shear_fracture_kpa": 4800,
+          "gib_volume_cm3": 9800
+        }
+      ],
+      "reference_image": "workspace/reference_sheets/creatures/cre_terrestrial_subterranean_cavern_stalker_v1.png",
+      "chimera_reference_image": "docs/assets/creatures/references/cre_terrestrial_subterranean_cavern_stalker_v1.png",
+      "provenance": {
+        "author_chat": "Project Chimera /do-all",
+        "source_spec": "docs/STUDIO_ASSET_AND_CREATURE_REGULATIONS.md"
+      }
+    },
+    {
+      "schema_version": "1.0.0",
+      "asset_id": "cre_marine_epipelagic_reef_manta_ray_v1",
+      "category": "creatures",
+      "species_id": "ReefMantaRay",
+      "display_name": "Epipelagic Reef Manta Ray",
+      "base_mass_kg": 420.0,
+      "adult_stature_meters": 2.4,
+      "biome": [
+        "Ocean"
+      ],
+      "biome_envelope": {
+        "biomes": [
+          "Ocean"
+        ],
+        "min_depth_m": 0,
+        "max_depth_m": 140
+      },
+      "material_ids": [
+        "OrganicFlesh",
+        "Bone"
+      ],
+      "slider_ids": {
+        "CreatureAllometricScale": 1148,
+        "CreatureMorphologyVariance": 1149,
+        "CreatureTendonElasticity": 1150,
+        "CreatureDecapitationShearMultiplier": 1151
+      },
+      "slider_bindings": {
+        "CreatureAllometricScale": 1148,
+        "CreatureMorphologyVariance": 1149,
+        "CreatureTendonElasticity": 1150,
+        "CreatureDecapitationShearMultiplier": 1151
+      },
+      "kinematics_engine": "AquaticCreatureKinematicsEngine",
+      "tissue_layers": [
+        "Skin",
+        "Fat",
+        "Muscle",
+        "Cartilage"
+      ],
+      "bones": [
+        {
+          "bone_id": 0,
+          "parent_bone_id": -1,
+          "name": "core_disc",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "mass_kg": 210.0,
+          "length_meters": 1.35,
+          "radius_meters": 0.38
+        },
+        {
+          "bone_id": 1,
+          "parent_bone_id": 0,
+          "name": "cephalic_head",
+          "offset": [
+            0.0,
+            0.03,
+            0.72
+          ],
+          "mass_kg": 48.0,
+          "length_meters": 0.52,
+          "radius_meters": 0.24,
+          "is_accent": true
+        },
+        {
+          "bone_id": 2,
+          "parent_bone_id": 0,
+          "name": "wing_fin_l",
+          "offset": [
+            -1.15,
+            0.05,
+            -0.05
+          ],
+          "mass_kg": 68.0,
+          "length_meters": 1.45,
+          "radius_meters": 0.14
+        },
+        {
+          "bone_id": 3,
+          "parent_bone_id": 0,
+          "name": "wing_fin_r",
+          "offset": [
+            1.15,
+            0.05,
+            -0.05
+          ],
+          "mass_kg": 68.0,
+          "length_meters": 1.45,
+          "radius_meters": 0.14
+        },
+        {
+          "bone_id": 4,
+          "parent_bone_id": 0,
+          "name": "whip_tail",
+          "offset": [
+            0.0,
+            -0.04,
+            -1.1
+          ],
+          "mass_kg": 26.0,
+          "length_meters": 1.25,
+          "radius_meters": 0.06
+        }
+      ],
+      "tendons": [
+        {
+          "name": "cervical_flexor",
+          "origin_bone_id": 0,
+          "insertion_bone_id": 1,
+          "stiffness_n_per_m": 18000,
+          "tear_stress_kpa": 4800
+        },
+        {
+          "name": "pectoral_l",
+          "origin_bone_id": 0,
+          "insertion_bone_id": 2,
+          "stiffness_n_per_m": 22000,
+          "tear_stress_kpa": 5200
+        },
+        {
+          "name": "pectoral_r",
+          "origin_bone_id": 0,
+          "insertion_bone_id": 3,
+          "stiffness_n_per_m": 22000,
+          "tear_stress_kpa": 5200
+        },
+        {
+          "name": "caudal_tendon",
+          "origin_bone_id": 0,
+          "insertion_bone_id": 4,
+          "stiffness_n_per_m": 15000,
+          "tear_stress_kpa": 3600
+        }
+      ],
+      "rigging_sockets": [
+        {
+          "name": "socket_dorsal_saddle",
+          "parent_bone_id": 0,
+          "kind": "MountSaddle",
+          "offset": [
+            0.0,
+            0.25,
+            0.0
+          ]
+        },
+        {
+          "name": "socket_jaw",
+          "parent_bone_id": 1,
+          "kind": "Jaw",
+          "offset": [
+            0.0,
+            -0.05,
+            0.3
+          ]
+        },
+        {
+          "name": "socket_fin_l",
+          "parent_bone_id": 2,
+          "kind": "FinPropulsor",
+          "offset": [
+            -0.4,
+            0.0,
+            0.0
+          ]
+        }
+      ],
+      "decapitation_points": [
+        {
+          "name": "cervical_decapitation",
+          "target_bone_id": 1,
+          "is_decapitation": true,
+          "is_fatal_on_sever": true,
+          "shear_fracture_kpa": 6400,
+          "gib_volume_cm3": 24000
+        },
+        {
+          "name": "wing_sever_l",
+          "target_bone_id": 2,
+          "is_decapitation": false,
+          "is_fatal_on_sever": false,
+          "shear_fracture_kpa": 4200,
+          "gib_volume_cm3": 32000
+        },
+        {
+          "name": "tail_sever",
+          "target_bone_id": 4,
+          "is_decapitation": false,
+          "is_fatal_on_sever": false,
+          "shear_fracture_kpa": 3100,
+          "gib_volume_cm3": 8500
+        }
+      ],
+      "reference_image": "workspace/reference_sheets/creatures/cre_marine_epipelagic_reef_manta_ray_v1.png",
+      "chimera_reference_image": "docs/assets/creatures/references/cre_marine_epipelagic_reef_manta_ray_v1.png",
+      "provenance": {
+        "author_chat": "Project Chimera /do-all",
+        "source_spec": "docs/STUDIO_ASSET_AND_CREATURE_REGULATIONS.md"
+      }
+    },
+    {
+      "schema_version": "1.0.0",
+      "asset_id": "cre_marine_bathypelagic_abyssal_angler_v1",
+      "category": "creatures",
+      "species_id": "AbyssalAngler",
+      "display_name": "Bathypelagic Bioluminescent Angler",
+      "base_mass_kg": 68.0,
+      "adult_stature_meters": 1.15,
+      "biome": [
+        "DeepOcean"
+      ],
+      "biome_envelope": {
+        "biomes": [
+          "DeepOcean"
+        ],
+        "min_depth_m": 60,
+        "max_depth_m": 320
+      },
+      "material_ids": [
+        "OrganicFlesh",
+        "Bone"
+      ],
+      "slider_ids": {
+        "CreatureAllometricScale": 1148,
+        "CreatureMorphologyVariance": 1149,
+        "CreatureTendonElasticity": 1150,
+        "CreatureDecapitationShearMultiplier": 1151
+      },
+      "slider_bindings": {
+        "CreatureAllometricScale": 1148,
+        "CreatureMorphologyVariance": 1149,
+        "CreatureTendonElasticity": 1150,
+        "CreatureDecapitationShearMultiplier": 1151
+      },
+      "kinematics_engine": "AquaticCreatureKinematicsEngine",
+      "tissue_layers": [
+        "Skin",
+        "Fat",
+        "Muscle",
+        "Bone"
+      ],
+      "bones": [
+        {
+          "bone_id": 0,
+          "parent_bone_id": -1,
+          "name": "bulbous_torso",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "mass_kg": 32.0,
+          "length_meters": 0.65,
+          "radius_meters": 0.28
+        },
+        {
+          "bone_id": 1,
+          "parent_bone_id": 0,
+          "name": "cranium",
+          "offset": [
+            0.0,
+            0.06,
+            0.45
+          ],
+          "mass_kg": 18.0,
+          "length_meters": 0.42,
+          "radius_meters": 0.24,
+          "is_accent": true
+        },
+        {
+          "bone_id": 2,
+          "parent_bone_id": 1,
+          "name": "hinged_mandible",
+          "offset": [
+            0.0,
+            -0.22,
+            0.22
+          ],
+          "mass_kg": 8.0,
+          "length_meters": 0.36,
+          "radius_meters": 0.12,
+          "is_accent": true
+        },
+        {
+          "bone_id": 3,
+          "parent_bone_id": 1,
+          "name": "illicium_lure_stalk",
+          "offset": [
+            0.0,
+            0.36,
+            0.32
+          ],
+          "mass_kg": 1.5,
+          "length_meters": 0.48,
+          "radius_meters": 0.04,
+          "is_lure": true
+        },
+        {
+          "bone_id": 4,
+          "parent_bone_id": 0,
+          "name": "caudal_tail",
+          "offset": [
+            0.0,
+            0.0,
+            -0.58
+          ],
+          "mass_kg": 8.5,
+          "length_meters": 0.55,
+          "radius_meters": 0.11
+        }
+      ],
+      "tendons": [
+        {
+          "name": "cervical_trunk",
+          "origin_bone_id": 0,
+          "insertion_bone_id": 1,
+          "stiffness_n_per_m": 21000,
+          "tear_stress_kpa": 5400
+        },
+        {
+          "name": "snap_jaw_masseter",
+          "origin_bone_id": 1,
+          "insertion_bone_id": 2,
+          "stiffness_n_per_m": 32000,
+          "tear_stress_kpa": 7800
+        },
+        {
+          "name": "lure_stalk_tendon",
+          "origin_bone_id": 1,
+          "insertion_bone_id": 3,
+          "stiffness_n_per_m": 9500,
+          "tear_stress_kpa": 2100
+        },
+        {
+          "name": "caudal_propulsor",
+          "origin_bone_id": 0,
+          "insertion_bone_id": 4,
+          "stiffness_n_per_m": 18500,
+          "tear_stress_kpa": 4600
+        }
+      ],
+      "rigging_sockets": [
+        {
+          "name": "socket_jaw",
+          "parent_bone_id": 2,
+          "kind": "Jaw",
+          "offset": [
+            0.0,
+            0.04,
+            0.22
+          ]
+        },
+        {
+          "name": "socket_esca_lure",
+          "parent_bone_id": 3,
+          "kind": "SensoryLure",
+          "offset": [
+            0.0,
+            0.1,
+            0.15
+          ]
+        }
+      ],
+      "decapitation_points": [
+        {
+          "name": "cervical_decapitation",
+          "target_bone_id": 1,
+          "is_decapitation": true,
+          "is_fatal_on_sever": true,
+          "shear_fracture_kpa": 5900,
+          "gib_volume_cm3": 11000
+        },
+        {
+          "name": "lure_sever",
+          "target_bone_id": 3,
+          "is_decapitation": false,
+          "is_fatal_on_sever": false,
+          "shear_fracture_kpa": 1800,
+          "gib_volume_cm3": 800
+        }
+      ],
+      "reference_image": "workspace/reference_sheets/creatures/cre_marine_bathypelagic_abyssal_angler_v1.png",
+      "chimera_reference_image": "docs/assets/creatures/references/cre_marine_bathypelagic_abyssal_angler_v1.png",
+      "provenance": {
+        "author_chat": "Project Chimera /do-all",
+        "source_spec": "docs/STUDIO_ASSET_AND_CREATURE_REGULATIONS.md"
+      }
+    },
+    {
+      "schema_version": "1.0.0",
+      "asset_id": "cre_marine_abyssal_leviathan_v1",
+      "category": "creatures",
+      "species_id": "AbyssalLeviathan",
+      "display_name": "Colossal Abyssal Trench Leviathan",
+      "base_mass_kg": 14500.0,
+      "adult_stature_meters": 14.0,
+      "biome": [
+        "DeepOcean"
+      ],
+      "biome_envelope": {
+        "biomes": [
+          "DeepOcean"
+        ],
+        "min_depth_m": 100,
+        "max_depth_m": 450
+      },
+      "material_ids": [
+        "OrganicFlesh",
+        "Bone"
+      ],
+      "slider_ids": {
+        "CreatureAllometricScale": 1148,
+        "CreatureMorphologyVariance": 1149,
+        "CreatureTendonElasticity": 1150,
+        "CreatureDecapitationShearMultiplier": 1151
+      },
+      "slider_bindings": {
+        "CreatureAllometricScale": 1148,
+        "CreatureMorphologyVariance": 1149,
+        "CreatureTendonElasticity": 1150,
+        "CreatureDecapitationShearMultiplier": 1151
+      },
+      "kinematics_engine": "AquaticCreatureKinematicsEngine",
+      "tissue_layers": [
+        "Skin",
+        "Fat",
+        "Muscle",
+        "Bone"
+      ],
+      "bones": [
+        {
+          "bone_id": 0,
+          "parent_bone_id": -1,
+          "name": "thorax_core",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "mass_kg": 4800.0,
+          "length_meters": 3.6,
+          "radius_meters": 1.35
+        },
+        {
+          "bone_id": 1,
+          "parent_bone_id": 0,
+          "name": "cervical_neck",
+          "offset": [
+            0.0,
+            0.15,
+            2.8
+          ],
+          "mass_kg": 1800.0,
+          "length_meters": 1.4,
+          "radius_meters": 0.95
+        },
+        {
+          "bone_id": 2,
+          "parent_bone_id": 1,
+          "name": "armored_cranium",
+          "offset": [
+            0.0,
+            0.1,
+            2.3
+          ],
+          "mass_kg": 2400.0,
+          "length_meters": 2.8,
+          "radius_meters": 1.15,
+          "is_accent": true,
+          "is_lure": true
+        },
+        {
+          "bone_id": 3,
+          "parent_bone_id": 2,
+          "name": "lower_mandible",
+          "offset": [
+            0.0,
+            -0.85,
+            0.9
+          ],
+          "mass_kg": 950.0,
+          "length_meters": 2.1,
+          "radius_meters": 0.7,
+          "is_accent": true
+        },
+        {
+          "bone_id": 4,
+          "parent_bone_id": 0,
+          "name": "mid_spine",
+          "offset": [
+            0.0,
+            0.0,
+            -3.2
+          ],
+          "mass_kg": 2400.0,
+          "length_meters": 3.4,
+          "radius_meters": 1.05
+        },
+        {
+          "bone_id": 5,
+          "parent_bone_id": 4,
+          "name": "caudal_fluke",
+          "offset": [
+            0.0,
+            0.0,
+            -3.4
+          ],
+          "mass_kg": 1350.0,
+          "length_meters": 3.8,
+          "radius_meters": 0.65,
+          "is_accent": true
+        },
+        {
+          "bone_id": 6,
+          "parent_bone_id": 0,
+          "name": "flipper_l",
+          "offset": [
+            -1.8,
+            -0.6,
+            0.9
+          ],
+          "mass_kg": 400.0,
+          "length_meters": 2.2,
+          "radius_meters": 0.35
+        },
+        {
+          "bone_id": 7,
+          "parent_bone_id": 0,
+          "name": "flipper_r",
+          "offset": [
+            1.8,
+            -0.6,
+            0.9
+          ],
+          "mass_kg": 400.0,
+          "length_meters": 2.2,
+          "radius_meters": 0.35
+        }
+      ],
+      "tendons": [
+        {
+          "name": "cervical_cable",
+          "origin_bone_id": 0,
+          "insertion_bone_id": 1,
+          "stiffness_n_per_m": 145000,
+          "tear_stress_kpa": 22000
+        },
+        {
+          "name": "cranial_ligament",
+          "origin_bone_id": 1,
+          "insertion_bone_id": 2,
+          "stiffness_n_per_m": 160000,
+          "tear_stress_kpa": 26000
+        },
+        {
+          "name": "jaw_crusher",
+          "origin_bone_id": 2,
+          "insertion_bone_id": 3,
+          "stiffness_n_per_m": 210000,
+          "tear_stress_kpa": 31000
+        },
+        {
+          "name": "spinal_dorsal",
+          "origin_bone_id": 0,
+          "insertion_bone_id": 4,
+          "stiffness_n_per_m": 155000,
+          "tear_stress_kpa": 24000
+        },
+        {
+          "name": "fluke_tendon",
+          "origin_bone_id": 4,
+          "insertion_bone_id": 5,
+          "stiffness_n_per_m": 130000,
+          "tear_stress_kpa": 19500
+        },
+        {
+          "name": "flipper_l_tendon",
+          "origin_bone_id": 0,
+          "insertion_bone_id": 6,
+          "stiffness_n_per_m": 85000,
+          "tear_stress_kpa": 14000
+        },
+        {
+          "name": "flipper_r_tendon",
+          "origin_bone_id": 0,
+          "insertion_bone_id": 7,
+          "stiffness_n_per_m": 85000,
+          "tear_stress_kpa": 14000
+        }
+      ],
+      "rigging_sockets": [
+        {
+          "name": "socket_jaw",
+          "parent_bone_id": 3,
+          "kind": "Jaw",
+          "offset": [
+            0.0,
+            0.25,
+            1.4
+          ]
+        },
+        {
+          "name": "socket_dorsal_saddle",
+          "parent_bone_id": 0,
+          "kind": "MountSaddle",
+          "offset": [
+            0.0,
+            1.35,
+            0.0
+          ]
+        },
+        {
+          "name": "socket_crown_lure",
+          "parent_bone_id": 2,
+          "kind": "SensoryLure",
+          "offset": [
+            0.0,
+            0.85,
+            1.6
+          ]
+        }
+      ],
+      "decapitation_points": [
+        {
+          "name": "cervical_decapitation",
+          "target_bone_id": 1,
+          "is_decapitation": true,
+          "is_fatal_on_sever": true,
+          "shear_fracture_kpa": 38000,
+          "gib_volume_cm3": 950000
+        },
+        {
+          "name": "fluke_sever",
+          "target_bone_id": 5,
+          "is_decapitation": false,
+          "is_fatal_on_sever": false,
+          "shear_fracture_kpa": 22000,
+          "gib_volume_cm3": 480000
+        }
+      ],
+      "reference_image": "workspace/reference_sheets/creatures/cre_marine_abyssal_leviathan_v1.png",
+      "chimera_reference_image": "docs/assets/creatures/references/cre_marine_abyssal_leviathan_v1.png",
+      "provenance": {
+        "author_chat": "Project Chimera /do-all",
+        "source_spec": "docs/STUDIO_ASSET_AND_CREATURE_REGULATIONS.md"
+      }
+    },
+    {
+      "schema_version": "1.0.0",
+      "asset_id": "cre_marine_benthic_trench_crab_v1",
+      "category": "creatures",
+      "species_id": "ArmoredTrenchCrab",
+      "display_name": "Armored Benthic Trench Crab",
+      "base_mass_kg": 185.0,
+      "adult_stature_meters": 1.35,
+      "biome": [
+        "DeepOcean",
+        "Ocean"
+      ],
+      "biome_envelope": {
+        "biomes": [
+          "DeepOcean",
+          "Ocean"
+        ],
+        "min_depth_m": 20,
+        "max_depth_m": 420
+      },
+      "material_ids": [
+        "OrganicFlesh",
+        "Bone"
+      ],
+      "slider_ids": {
+        "CreatureAllometricScale": 1148,
+        "CreatureMorphologyVariance": 1149,
+        "CreatureTendonElasticity": 1150,
+        "CreatureDecapitationShearMultiplier": 1151
+      },
+      "slider_bindings": {
+        "CreatureAllometricScale": 1148,
+        "CreatureMorphologyVariance": 1149,
+        "CreatureTendonElasticity": 1150,
+        "CreatureDecapitationShearMultiplier": 1151
+      },
+      "kinematics_engine": "AabbVoxelCollider",
+      "tissue_layers": [
+        "Skin",
+        "Fat",
+        "Muscle",
+        "Bone"
+      ],
+      "bones": [
+        {
+          "bone_id": 0,
+          "parent_bone_id": -1,
+          "name": "chitin_carapace",
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "mass_kg": 105.0,
+          "length_meters": 1.1,
+          "radius_meters": 0.45
+        },
+        {
+          "bone_id": 1,
+          "parent_bone_id": 0,
+          "name": "eyestalk_head",
+          "offset": [
+            0.0,
+            0.12,
+            0.55
+          ],
+          "mass_kg": 16.0,
+          "length_meters": 0.3,
+          "radius_meters": 0.18,
+          "is_lure": true
+        },
+        {
+          "bone_id": 2,
+          "parent_bone_id": 0,
+          "name": "crusher_claw_l",
+          "offset": [
+            -0.72,
+            -0.06,
+            0.52
+          ],
+          "mass_kg": 16.0,
+          "length_meters": 0.78,
+          "radius_meters": 0.16,
+          "is_accent": true
+        },
+        {
+          "bone_id": 3,
+          "parent_bone_id": 0,
+          "name": "cutter_claw_r",
+          "offset": [
+            0.72,
+            -0.06,
+            0.52
+          ],
+          "mass_kg": 16.0,
+          "length_meters": 0.78,
+          "radius_meters": 0.13,
+          "is_accent": true
+        },
+        {
+          "bone_id": 4,
+          "parent_bone_id": 0,
+          "name": "leg_l1",
+          "offset": [
+            -0.78,
+            -0.32,
+            0.05
+          ],
+          "mass_kg": 8.0,
+          "length_meters": 0.72,
+          "radius_meters": 0.07
+        },
+        {
+          "bone_id": 5,
+          "parent_bone_id": 0,
+          "name": "leg_r1",
+          "offset": [
+            0.78,
+            -0.32,
+            0.05
+          ],
+          "mass_kg": 8.0,
+          "length_meters": 0.72,
+          "radius_meters": 0.07
+        },
+        {
+          "bone_id": 6,
+          "parent_bone_id": 0,
+          "name": "leg_l2",
+          "offset": [
+            -0.68,
+            -0.32,
+            -0.45
+          ],
+          "mass_kg": 8.0,
+          "length_meters": 0.72,
+          "radius_meters": 0.07
+        },
+        {
+          "bone_id": 7,
+          "parent_bone_id": 0,
+          "name": "leg_r2",
+          "offset": [
+            0.68,
+            -0.32,
+            -0.45
+          ],
+          "mass_kg": 8.0,
+          "length_meters": 0.72,
+          "radius_meters": 0.07
+        }
+      ],
+      "tendons": [
+        {
+          "name": "ocular_stalk_retractor",
+          "origin_bone_id": 0,
+          "insertion_bone_id": 1,
+          "stiffness_n_per_m": 24000,
+          "tear_stress_kpa": 6500
+        },
+        {
+          "name": "apodeme_crusher_l",
+          "origin_bone_id": 0,
+          "insertion_bone_id": 2,
+          "stiffness_n_per_m": 42000,
+          "tear_stress_kpa": 11500
+        },
+        {
+          "name": "apodeme_cutter_r",
+          "origin_bone_id": 0,
+          "insertion_bone_id": 3,
+          "stiffness_n_per_m": 42000,
+          "tear_stress_kpa": 11500
+        },
+        {
+          "name": "leg_flexor_l1",
+          "origin_bone_id": 0,
+          "insertion_bone_id": 4,
+          "stiffness_n_per_m": 26000,
+          "tear_stress_kpa": 7200
+        },
+        {
+          "name": "leg_flexor_r1",
+          "origin_bone_id": 0,
+          "insertion_bone_id": 5,
+          "stiffness_n_per_m": 26000,
+          "tear_stress_kpa": 7200
+        },
+        {
+          "name": "leg_flexor_l2",
+          "origin_bone_id": 0,
+          "insertion_bone_id": 6,
+          "stiffness_n_per_m": 26000,
+          "tear_stress_kpa": 7200
+        },
+        {
+          "name": "leg_flexor_r2",
+          "origin_bone_id": 0,
+          "insertion_bone_id": 7,
+          "stiffness_n_per_m": 26000,
+          "tear_stress_kpa": 7200
+        }
+      ],
+      "rigging_sockets": [
+        {
+          "name": "socket_claw_l",
+          "parent_bone_id": 2,
+          "kind": "ClawPincer",
+          "offset": [
+            -0.25,
+            0.0,
+            0.45
+          ]
+        },
+        {
+          "name": "socket_claw_r",
+          "parent_bone_id": 3,
+          "kind": "ClawPincer",
+          "offset": [
+            0.25,
+            0.0,
+            0.45
+          ]
+        },
+        {
+          "name": "socket_carapace_cargo",
+          "parent_bone_id": 0,
+          "kind": "BackpackCargo",
+          "offset": [
+            0.0,
+            0.46,
+            0.0
+          ]
+        }
+      ],
+      "decapitation_points": [
+        {
+          "name": "head_decapitation",
+          "target_bone_id": 1,
+          "is_decapitation": true,
+          "is_fatal_on_sever": true,
+          "shear_fracture_kpa": 12500,
+          "gib_volume_cm3": 9500
+        },
+        {
+          "name": "claw_sever_l",
+          "target_bone_id": 2,
+          "is_decapitation": false,
+          "is_fatal_on_sever": false,
+          "shear_fracture_kpa": 9800,
+          "gib_volume_cm3": 14000
+        },
+        {
+          "name": "claw_sever_r",
+          "target_bone_id": 3,
+          "is_decapitation": false,
+          "is_fatal_on_sever": false,
+          "shear_fracture_kpa": 9800,
+          "gib_volume_cm3": 14000
+        }
+      ],
+      "reference_image": "workspace/reference_sheets/creatures/cre_marine_benthic_trench_crab_v1.png",
+      "chimera_reference_image": "docs/assets/creatures/references/cre_marine_benthic_trench_crab_v1.png",
+      "provenance": {
+        "author_chat": "Project Chimera /do-all",
+        "source_spec": "docs/STUDIO_ASSET_AND_CREATURE_REGULATIONS.md"
+      }
+    }
+  ]
+}

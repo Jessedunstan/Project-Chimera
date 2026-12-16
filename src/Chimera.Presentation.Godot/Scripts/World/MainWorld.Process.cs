@@ -49,6 +49,7 @@ public partial class MainWorld
         UpdateCutawayAndSlice();
         t = MarkFrameSection(FrameSection.CutawayAndSlice, t);
         UpdateWeatherParticles();
+        UpdateOceanShaders();
         t = MarkFrameSection(FrameSection.WeatherParticles, t);
         UpdateHazardLighting();
         t = MarkFrameSection(FrameSection.HazardLighting, t);
