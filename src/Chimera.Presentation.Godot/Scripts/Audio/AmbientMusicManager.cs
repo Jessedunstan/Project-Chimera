@@ -103,6 +103,9 @@ public partial class AmbientMusicManager : Node
     private readonly Random _rng = new(1337);
     private float _timeUntilNextPhrase = 1.0f;
     private float _ambientBreathPhase;
+    private float _coprimeCavernMod = 1.0f;
+    private float _coprimeWaterfallMod = 0.0f;
+    private float _coprimeCampfireMod = 0.0f;
 
     // Musical scales (Hz)
     private static readonly float[] SurfaceScale = new float[]
@@ -241,6 +244,15 @@ public partial class AmbientMusicManager : Node
         }
     }
 
+    /// <summary>Updates coprime ambient audio phase modulations (0B GC).</summary>
+    public void SetCoprimeAmbiencePhases(float cavernAudioPhase01, float waterfallAudioPhase01, float campfireAudioPhase01)
+    {
+        const float TwoPi = MathF.PI * 2.0f;
+        _coprimeCavernMod = 0.85f + 0.15f * MathF.Sin(cavernAudioPhase01 * TwoPi);
+        _coprimeWaterfallMod = 0.5f + 0.5f * MathF.Sin(waterfallAudioPhase01 * TwoPi);
+        _coprimeCampfireMod = 0.5f + 0.5f * MathF.Sin(campfireAudioPhase01 * TwoPi);
+    }
+
     public override void _Process(double delta)
     {
         float dt = (float)delta;
@@ -301,14 +313,15 @@ public partial class AmbientMusicManager : Node
             float left = 0.0f;
             float right = 0.0f;
 
-            // Soft continuous cavern/wind breath pad in background
+            // Soft continuous cavern/wind breath pad in background (coprime-modulated so audio never repeats identically)
             if (ContinuousDroneEnabled)
             {
                 _ambientBreathPhase += 55.0f * (float)Math.PI * 2.0f / DefaultMixRate;
                 if (_ambientBreathPhase > (float)Math.PI * 2.0f) _ambientBreathPhase -= (float)Math.PI * 2.0f;
-                float breath = (MathF.Sin(_ambientBreathPhase) * 0.035f) + (MathF.Sin(_ambientBreathPhase * 1.5f) * 0.018f);
-                left += breath;
-                right += breath;
+                float breath = ((MathF.Sin(_ambientBreathPhase) * 0.035f) + (MathF.Sin(_ambientBreathPhase * 1.5f) * (0.014f + 0.008f * _coprimeCampfireMod))) * _coprimeCavernMod;
+                float shimmer = MathF.Sin(_ambientBreathPhase * 2.0f) * (0.004f * _coprimeWaterfallMod);
+                left += breath + shimmer;
+                right += breath - shimmer;
             }
 
             // Accumulate active polyphonic voices

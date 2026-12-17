@@ -117,7 +117,7 @@ public partial class ArchitectMenu
 
         var headlinesHdr = new Label { Text = "LIVE COLONY BROADSHEET & MILESTONES" };
         headlinesHdr.AddThemeFontSizeOverride("font_size", 12);
-        headlinesHdr.AddThemeColorOverride("font_color", ColorAction);
+        headlinesHdr.AddThemeColorOverride("font_color", ColorText);
         leftVbox.AddChild(headlinesHdr);
 
         var headlinesScroll = new ScrollContainer
@@ -169,7 +169,7 @@ public partial class ArchitectMenu
 
         var notesHdr = new Label { Text = "DAILY PEER OBSERVATION & GOSSIP RING (<= 1/DAY PER PAIR)" };
         notesHdr.AddThemeFontSizeOverride("font_size", 12);
-        notesHdr.AddThemeColorOverride("font_color", ColorAction);
+        notesHdr.AddThemeColorOverride("font_color", ColorText);
         rightVbox.AddChild(notesHdr);
 
         var notesScroll = new ScrollContainer
@@ -504,7 +504,7 @@ public partial class ArchitectMenu
             _chronicleMoraleContainer.AddChild(row);
 
             var vbox = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-            vbox.AddThemeConstantOverride("separation", 4);
+            vbox.AddThemeConstantOverride("separation", GridUnit);
             row.AddChild(vbox);
 
             var topLine = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };

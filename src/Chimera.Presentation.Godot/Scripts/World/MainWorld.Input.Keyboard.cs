@@ -191,6 +191,14 @@ public partial class MainWorld
                 {
                     _hudLabel.Visible = _debugOverlayVisible;
                 }
+                if (_walkabilityOverlayPanel != null)
+                {
+                    _walkabilityOverlayPanel.Visible = _debugOverlayVisible;
+                }
+                if (_debugOverlayVisible)
+                {
+                    UpdateWalkabilityOverlay(forceRefresh: true);
+                }
                 GetViewport().SetInputAsHandled();
                 return true;
             }

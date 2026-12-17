@@ -27,12 +27,18 @@ public partial class MainWorld
             var cavAtmo = CavernAtmosphereBlender.Evaluate(hPos.Y, contSurfY, in _currentCavernBiomeBlend);
             // The water reflects the sky only where the sky is open (no sky-coloured cave pools).
             _voxelPresentation?.SetWaterSkyVisibility(1.0f - cavAtmo.UndergroundFactor01);
+            _voxelPresentation?.SetCoprimeAmbientPhases(
+                _coprimeAmbientScheduler.Torch.VisualPhase01,
+                _coprimeAmbientScheduler.Campfire.VisualPhase01,
+                _coprimeAmbientScheduler.Waterfall.VisualPhase01,
+                _coprimeAmbientScheduler.CavernAmbience.VisualPhase01);
 
             if (_heroCavernLanternLight != null)
             {
+                float torchFlicker = 0.96f + 0.04f * _coprimeAmbientScheduler.Torch.VisualModulation01;
                 _heroCavernLanternLight.Position = hPos + new Vector3(0.0f, 1.45f, 0.0f);
                 _heroCavernLanternLight.LightColor = new Color(cavAtmo.LanternRgb.X, cavAtmo.LanternRgb.Y, cavAtmo.LanternRgb.Z);
-                _heroCavernLanternLight.LightEnergy = cavAtmo.LanternEnergy;
+                _heroCavernLanternLight.LightEnergy = cavAtmo.LanternEnergy * torchFlicker;
                 // A far-light rune torch in the backpack makes the carried light reach further (RuneEnchanting.LightRangeFactor).
                 _heroLanternBaseRangeM = cavAtmo.LanternRangeMeters;
                 _heroCavernLanternLight.OmniRange = cavAtmo.LanternRangeMeters * (_heroBackpackView == null ? 1f : RuneEnchanting.LightRangeFactor(_heroBackpackView, _runeSettings.FarLightFactor));

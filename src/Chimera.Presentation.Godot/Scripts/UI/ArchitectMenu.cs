@@ -182,7 +182,7 @@ public partial class ArchitectMenu : Control
         {
             AnchorRight = 1.0f,
             OffsetTop = 48,
-            OffsetBottom = 132,
+            OffsetBottom = 128,
             OffsetLeft = 24,
             OffsetRight = -24,
             MouseFilter = MouseFilterEnum.Ignore
@@ -197,7 +197,7 @@ public partial class ArchitectMenu : Control
             SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
             MouseFilter = MouseFilterEnum.Ignore
         };
-        selectionPill.AddThemeStyleboxOverride("panel", MakePanelStyle(ColorSurface, ColorBorder, 1, GridPad, 4, 4));
+        selectionPill.AddThemeStyleboxOverride("panel", MakePanelStyle(ColorSurface, ColorBorder, 1, GridPad, GridUnit, 4));
         _activeSelectionLabel = new Label
         {
             Text = "Architect Mode: None | Select a tool or open Chore Barn & Council",
@@ -250,7 +250,7 @@ public partial class ArchitectMenu : Control
         _choreCouncilToggleBtn = new Button
         {
             Text = "🏛 Chore Barn & Council",
-            CustomMinimumSize = new Vector2(176, 36)
+            CustomMinimumSize = new Vector2(176, 40)
         };
         StyleButton(_choreCouncilToggleBtn, ColorElevated, ColorAction, ColorAction);
         _choreCouncilToggleBtn.Pressed += ToggleChoreCouncilPanel;
@@ -259,7 +259,7 @@ public partial class ArchitectMenu : Control
         _chronicleToggleBtn = new Button
         {
             Text = "📰 Chronicle",
-            CustomMinimumSize = new Vector2(128, 36)
+            CustomMinimumSize = new Vector2(128, 40)
         };
         StyleButton(_chronicleToggleBtn, ColorElevated, ColorAction, ColorAction);
         _chronicleToggleBtn.Pressed += ToggleChroniclePanel;
@@ -268,7 +268,7 @@ public partial class ArchitectMenu : Control
         var clearBtn = new Button
         {
             Text = "✕ Clear",
-            CustomMinimumSize = new Vector2(88, 36)
+            CustomMinimumSize = new Vector2(88, 40)
         };
         StyleButton(clearBtn, ColorElevated, ColorBorder, ColorMuted);
         clearBtn.Pressed += ClearSelection;
@@ -394,7 +394,7 @@ public partial class ArchitectMenu : Control
         leftScroll.AddChild(leftScrollInner);
 
         _companionRowsContainer = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        _companionRowsContainer.AddThemeConstantOverride("separation", 4);
+        _companionRowsContainer.AddThemeConstantOverride("separation", GridUnit);
         leftScrollInner.AddChild(_companionRowsContainer);
 
         var queueLabel = new Label { Text = "DESIGNATION PRIORITY QUEUE (TOP = HIGHEST)" };
@@ -403,7 +403,7 @@ public partial class ArchitectMenu : Control
         leftScrollInner.AddChild(queueLabel);
 
         _choreQueueContainer = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        _choreQueueContainer.AddThemeConstantOverride("separation", 4);
+        _choreQueueContainer.AddThemeConstantOverride("separation", GridUnit);
         leftScrollInner.AddChild(_choreQueueContainer);
 
         // Right Column: Town Hall Council Summon & Commander Sign-Off Gate
@@ -443,7 +443,7 @@ public partial class ArchitectMenu : Control
         rightVbox.AddChild(safetyNotice);
 
         _councilSeatingStrip = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        _councilSeatingStrip.AddThemeConstantOverride("separation", 4);
+        _councilSeatingStrip.AddThemeConstantOverride("separation", GridUnit);
         rightVbox.AddChild(_councilSeatingStrip);
 
         var rightScroll = new ScrollContainer
@@ -473,7 +473,7 @@ public partial class ArchitectMenu : Control
         rightScrollInner.AddChild(briefingsHdr);
 
         _councilBriefingsContainer = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        _councilBriefingsContainer.AddThemeConstantOverride("separation", 4);
+        _councilBriefingsContainer.AddThemeConstantOverride("separation", GridUnit);
         rightScrollInner.AddChild(_councilBriefingsContainer);
     }
 
@@ -667,11 +667,11 @@ public partial class ArchitectMenu : Control
             };
 
             var rowPanel = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-            rowPanel.AddThemeStyleboxOverride("panel", MakePanelStyle(ColorElevated, ColorBorder, 1, GridUnit, 4, 4));
+            rowPanel.AddThemeStyleboxOverride("panel", MakePanelStyle(ColorElevated, ColorBorder, 1, GridPad, GridUnit, 4));
             _choreQueueContainer.AddChild(rowPanel);
 
             var hbox = new HBoxContainer();
-            hbox.AddThemeConstantOverride("separation", 4);
+            hbox.AddThemeConstantOverride("separation", GridUnit);
             rowPanel.AddChild(hbox);
 
             var label = new Label

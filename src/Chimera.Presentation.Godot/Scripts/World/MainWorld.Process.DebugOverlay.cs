@@ -1,3 +1,6 @@
+using System;
+using System.IO;
+using System.Text.Json;
 using Godot;
 using Chimera.Core.Macro.Atmosphere;
 using Chimera.Core.Macro.Geology;
@@ -5,6 +8,7 @@ using Chimera.Core.Macro.Items;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Macro.Minecarts;
 using Chimera.Core.Micro.Psychology;
+using Chimera.Core.Navigation;
 using Chimera.Core.Presentation;
 using Chimera.Core.Voxels;
 using Chimera.Presentation.Godot.UI;
@@ -14,15 +18,181 @@ using Chimera.Staging.ProceduralMagicSliders;
 namespace Chimera.Presentation.Godot.World;
 
 /// <summary>
-/// Frame hooks for the F3 debug overlay text.
+/// Frame hooks for the F3 debug overlay text, Software-for-One telemetry, and Walkability slice overlay.
 /// </summary>
 public partial class MainWorld
 {
+    private const int WalkabilitySliceCells = 48;
+    private const int WalkabilityDisplayPx = 192; // 48 * 4 (multiple of 8)
+
+    private PanelContainer? _walkabilityOverlayPanel;
+    private TextureRect? _walkabilityTextureRect;
+    private Label? _walkabilityLegendLabel;
+    private readonly byte[] _walkabilityRgbaBuffer = new byte[WalkabilitySliceCells * WalkabilitySliceCells * 4];
+    private global::Godot.Image? _walkabilityImage;
+    private ImageTexture? _walkabilityTexture;
+    private WalkabilitySliceSummary _lastWalkabilitySummary;
+    private int _lastWalkabilityHeroX = int.MinValue;
+    private int _lastWalkabilityHeroY = int.MinValue;
+    private int _lastWalkabilityHeroZ = int.MinValue;
+    private ulong _lastWalkabilityRefreshTick;
+    private string? _cachedStudioRadarStage;
+
+    /// <summary>Creates the 8px-grid Walkability Debug Overlay widget inside the HUD CanvasLayer (hidden until F3).</summary>
+    private void SetupWalkabilityOverlay(CanvasLayer canvas)
+    {
+        var panelStyle = new StyleBoxFlat
+        {
+            BgColor = new Color(0.067f, 0.075f, 0.090f, 0.90f), // #111317
+            BorderColor = new Color(0.176f, 0.208f, 0.259f, 1.0f), // #2D3542
+            BorderWidthTop = 1,
+            BorderWidthBottom = 1,
+            BorderWidthLeft = 1,
+            BorderWidthRight = 1,
+            CornerRadiusTopLeft = 8,
+            CornerRadiusTopRight = 8,
+            CornerRadiusBottomLeft = 8,
+            CornerRadiusBottomRight = 8,
+            ContentMarginLeft = 16,
+            ContentMarginRight = 16,
+            ContentMarginTop = 16,
+            ContentMarginBottom = 16
+        };
+
+        _walkabilityOverlayPanel = new PanelContainer
+        {
+            AnchorLeft = 1.0f,
+            AnchorRight = 1.0f,
+            AnchorTop = 0.0f,
+            AnchorBottom = 0.0f,
+            OffsetLeft = -(WalkabilityDisplayPx + 48),
+            OffsetRight = -16,
+            OffsetTop = 240,
+            OffsetBottom = 240 + WalkabilityDisplayPx + 80,
+            Visible = false,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        _walkabilityOverlayPanel.AddThemeStyleboxOverride("panel", panelStyle);
+
+        var vbox = new VBoxContainer();
+        vbox.AddThemeConstantOverride("separation", 8);
+        _walkabilityOverlayPanel.AddChild(vbox);
+
+        var title = new Label
+        {
+            Text = "WALKABILITY SLICE [F3]"
+        };
+        title.AddThemeFontSizeOverride("font_size", 12);
+        title.AddThemeColorOverride("font_color", new Color(0.929f, 0.937f, 0.949f)); // #EDEFF2
+        vbox.AddChild(title);
+
+        _walkabilityImage = global::Godot.Image.CreateEmpty(WalkabilitySliceCells, WalkabilitySliceCells, false, global::Godot.Image.Format.Rgba8);
+        _walkabilityTexture = ImageTexture.CreateFromImage(_walkabilityImage);
+        _walkabilityTextureRect = new TextureRect
+        {
+            Texture = _walkabilityTexture,
+            CustomMinimumSize = new Vector2(WalkabilityDisplayPx, WalkabilityDisplayPx),
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        vbox.AddChild(_walkabilityTextureRect);
+
+        _walkabilityLegendLabel = new Label
+        {
+            Text = "Green: Passable | Red: Blocked"
+        };
+        _walkabilityLegendLabel.AddThemeFontSizeOverride("font_size", 11);
+        _walkabilityLegendLabel.AddThemeColorOverride("font_color", new Color(0.604f, 0.643f, 0.698f)); // #9AA4B2
+        vbox.AddChild(_walkabilityLegendLabel);
+
+        canvas.AddChild(_walkabilityOverlayPanel);
+    }
+
+    /// <summary>Evaluates the 2D walkability slice around the hero and updates the GPU texture when needed.</summary>
+    private void UpdateWalkabilityOverlay(bool forceRefresh = false)
+    {
+        if (_voxelWorld == null || _cameraController == null) return;
+
+        int heroX = (int)MathF.Floor(_cameraController.HeroPosition.X);
+        int heroFloorY = (int)MathF.Floor(_cameraController.HeroPosition.Y) - 1;
+        int heroZ = (int)MathF.Floor(_cameraController.HeroPosition.Z);
+        ulong curTick = _snapshotBuffer?.Current?.MicroTickIndex ?? (ulong)_currentSimMicroTick;
+
+        bool moved = heroX != _lastWalkabilityHeroX || heroFloorY != _lastWalkabilityHeroY || heroZ != _lastWalkabilityHeroZ;
+        if (!forceRefresh && !moved && (curTick - _lastWalkabilityRefreshTick) < 30)
+        {
+            return;
+        }
+
+        _lastWalkabilityHeroX = heroX;
+        _lastWalkabilityHeroY = heroFloorY;
+        _lastWalkabilityHeroZ = heroZ;
+        _lastWalkabilityRefreshTick = curTick;
+
+        _lastWalkabilitySummary = WalkabilitySliceExporter.ExportSliceRgba(
+            _voxelWorld,
+            heroX,
+            heroFloorY,
+            heroZ,
+            WalkabilitySliceCells,
+            WalkabilitySliceCells,
+            _walkabilityRgbaBuffer,
+            verticalSearchRadius: 2);
+
+        if (_walkabilityImage != null && _walkabilityTexture != null)
+        {
+            _walkabilityImage.SetData(WalkabilitySliceCells, WalkabilitySliceCells, false, global::Godot.Image.Format.Rgba8, _walkabilityRgbaBuffer);
+            _walkabilityTexture.Update(_walkabilityImage);
+        }
+
+        if (_walkabilityLegendLabel != null)
+        {
+            string centerTag = _lastWalkabilitySummary.CenterPassable ? "CENTER OK" : "CENTER TRAPPED";
+            _walkabilityLegendLabel.Text = $"Passable: {_lastWalkabilitySummary.PassableCells}/{_lastWalkabilitySummary.TotalCells} | {centerTag}";
+            _walkabilityLegendLabel.AddThemeColorOverride(
+                "font_color",
+                _lastWalkabilitySummary.CenterPassable
+                    ? new Color(0.247f, 0.639f, 0.486f) // #3FA37C
+                    : new Color(0.851f, 0.325f, 0.310f)); // #D9534F
+        }
+    }
+
+    private string GetStudioRadarStageCached()
+    {
+        if (_cachedStudioRadarStage != null) return _cachedStudioRadarStage;
+        try
+        {
+            string globalRes = ProjectSettings.GlobalizePath("res://");
+            string radarPath = Path.GetFullPath(Path.Combine(globalRes, "../../docs/STUDIO_RADAR.json"));
+            if (File.Exists(radarPath))
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(radarPath));
+                if (doc.RootElement.TryGetProperty("stage", out var stageEl))
+                {
+                    _cachedStudioRadarStage = stageEl.GetString() ?? "UNKNOWN";
+                    return _cachedStudioRadarStage;
+                }
+            }
+        }
+        catch
+        {
+        }
+        _cachedStudioRadarStage = "UNAVAILABLE";
+        return _cachedStudioRadarStage;
+    }
+
     /// <summary>Builds the F3 debug overlay text.</summary>
     private void UpdateDebugOverlay(string activeName, StrikerGeometry activeStriker, float condPct, float pristineSharpness, float massPct, float pristineMass)
     {
+        if (_walkabilityOverlayPanel != null && _walkabilityOverlayPanel.Visible != _debugOverlayVisible)
+        {
+            _walkabilityOverlayPanel.Visible = _debugOverlayVisible;
+        }
+
         if (_debugOverlayVisible && _hudLabel != null && _snapshotBuffer != null)
         {
+            UpdateWalkabilityOverlay();
             int fps = (int)Engine.GetFramesPerSecond();
             string modeStr = _cameraController != null ? _cameraController.Mode.ToString() : "N/A";
             var env = _snapshotBuffer.Current.Environment;
@@ -96,7 +266,11 @@ public partial class MainWorld
             ref var oroCell = ref _orographicWeatherEngine.GetCell(8, 2, 8);
             string weatherTelemetry = $"Weather: {weatherDesc} (Intensity: {env.RainIntensity * 100:F0}%, Film: {env.SurfaceAccumulationMm:F1}mm) | Orographic: {oroCell.Phenomenon} ({oroCell.TemperatureCelsius:F1}°C, Rain: {oroCell.PrecipitationRateMmHr:F1} mm/hr, Cloud: {oroCell.CloudDensity * 100:F0}%, Wind: {oroCell.WindVelocity.X:F1} m/s) [/weather in chat]";
 
+            string radarStage = GetStudioRadarStageCached();
             _hudLabel.Text =
+                $"Software for One | SimTick: {_sfoLastWorkerTickMs:F2}ms (Worker GC Δ: {_sfoLastWorkerTickAllocBytes} B/tick) | Frame: {_sfoLastFrameMs:F2}ms ({fps} FPS) | Main GC Δ: {_sfoMainAllocBytesPerSec} B/s (G0:{_sfoGen0DeltaPerSec}, G2:{_sfoGen2DeltaPerSec})\n" +
+                $"Radar: {radarStage} | Walkability: {_lastWalkabilitySummary.PassableCells}/{_lastWalkabilitySummary.TotalCells} ({(_lastWalkabilitySummary.CenterPassable ? "OK" : "BLOCKED")})\n" +
+                $"Coprime (gcd=1): Torch[97s:{_coprimeAmbientScheduler.Torch.AudioPhase01:F2}/44s:{_coprimeAmbientScheduler.Torch.VisualPhase01:F2}] | Campfire[89s:{_coprimeAmbientScheduler.Campfire.AudioPhase01:F2}/37s:{_coprimeAmbientScheduler.Campfire.VisualPhase01:F2}] | Waterfall[103s:{_coprimeAmbientScheduler.Waterfall.AudioPhase01:F2}/53s:{_coprimeAmbientScheduler.Waterfall.VisualPhase01:F2}]\n" +
                 $"Project Chimera — Infinite 3D Voxel Engine & Realized Ecosystem (Seed: {_config.SeedString} [0x{_config.Seed:X16}])\n" +
                 $"FPS: {fps} | Camera: {modeStr} (Press [V] or [F5] to toggle) | Active Chunks: {_loadedChunkCount} (r={_config.RenderDistanceChunks})\n" +
                 $"Greedy Quads: {_totalQuads:N0} | Triangles: {_totalTriangles:N0} | Z-Slice: {_currentSliceY:F0} (Q/E or Ctrl+Wheel) | Fog of War: {_fogOfWar.DiscoveredChunkCount}/{_loadedChunkCount} Chunks Discovered ({_fogOfWar.ActiveVoxelCount} LOS Voxels)\n" +

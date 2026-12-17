@@ -31,6 +31,7 @@ uniform float wave_frequency : hint_range(0.5, 10.0) = 3.5;
 
 // --- Weather-Coupled Spectral Ocean Waves (Core SpectralOceanField parity) ---
 uniform float u_sim_time = 0.0;
+uniform vec4 u_coprime_phases = vec4(0.0); // x=torch(44s), y=campfire(37s), z=waterfall(53s), w=cavern(47s)
 uniform float u_sea_level_y = 56.0;
 uniform vec2 u_wind_dir = vec2(1.0, 0.0);
 uniform float u_ocean_swell_amp : hint_range(0.0, 14.0) = 0.35;
@@ -124,9 +125,11 @@ void vertex() {
                 wn,
                 wf,
                 wsss);
-            // Blend subtle cavern ripples when below sea level
-            float w1 = sin(dot(v_world_position.xz, vec2(0.89, 0.45)) * wave_frequency * 0.65 + TIME * wave_speed);
-            float w2 = sin(dot(v_world_position.xz, vec2(-0.62, 0.78)) * wave_frequency * 0.91 + TIME * (wave_speed * 0.83));
+            // Blend subtle cavern ripples when below sea level (coprime phase-shifted so visuals never lock to audio)
+            float cp_water = u_coprime_phases.z * 6.2831853;
+            float cp_cavern = u_coprime_phases.w * 6.2831853;
+            float w1 = sin(dot(v_world_position.xz, vec2(0.89, 0.45)) * wave_frequency * 0.65 + TIME * wave_speed + cp_water);
+            float w2 = sin(dot(v_world_position.xz, vec2(-0.62, 0.78)) * wave_frequency * 0.91 + TIME * (wave_speed * 0.83) + cp_cavern);
             float cavern_ripple = (w1 + w2) * 0.5 * (wave_amplitude * 0.25);
             VERTEX += disp + vec3(0.0, cavern_ripple, 0.0);
             v_world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -190,8 +193,8 @@ void fragment() {
         float fissure_heat = smoothstep(-0.15, 0.45, crust_density);
         vec3 magma_col = mix(magma_core_color.rgb, magma_crust_color.rgb, fissure_heat);
 
-        // Core thermal pulsations (geothermal breathing)
-        float thermal_pulse = sin(TIME * 1.8 + v_world_position.x * 0.7 + v_world_position.z * 0.7) * 0.25 + 0.75;
+        // Core thermal pulsations (geothermal breathing + coprime campfire/cavern phase drift)
+        float thermal_pulse = sin(TIME * 1.8 + u_coprime_phases.y * 6.2831853 + v_world_position.x * 0.7 + v_world_position.z * 0.7) * 0.25 + 0.75;
         vec3 core_glow = magma_core_color.rgb * (1.0 - fissure_heat) * magma_emission_boost * thermal_pulse;
 
         // Crust also has subtle dark red hot-edge glow

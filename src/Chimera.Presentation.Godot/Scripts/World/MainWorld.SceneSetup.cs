@@ -123,30 +123,31 @@ public partial class MainWorld
     {
         var canvas = new CanvasLayer();
 
-        // 0. Proving Grounds Quick-Access Button [F4] (Top-Left)
+        // 0. Proving Grounds Quick-Access Button [F4] (Top-Left, 8px grid)
         _scenarioNavButton = new Button
         {
-            Position = new Vector2(20, 20),
+            Position = new Vector2(16, 16),
             Text = " 🧭 Scenarios [F4] "
         };
         _scenarioNavButton.AddThemeFontSizeOverride("font_size", 12);
+        _scenarioNavButton.AddThemeColorOverride("font_color", new Color(0.88f, 0.62f, 0.24f)); // Bold accent for interactive control
         _scenarioNavButton.Pressed += () => _scenarioNavigator?.Toggle();
         canvas.AddChild(_scenarioNavButton);
 
-        // 0b. Persistent Compass & Proximity Navigation Ribbon (Top-Center)
+        // 0b. Persistent Compass & Proximity Navigation Ribbon (Top-Center, 8px grid)
         var compassBg = new StyleBoxFlat
         {
-            BgColor = new Color(0.05f, 0.08f, 0.13f, 0.72f),
+            BgColor = new Color(0.067f, 0.075f, 0.090f, 0.82f), // #111317
             CornerRadiusTopLeft = 8,
             CornerRadiusTopRight = 8,
             CornerRadiusBottomLeft = 8,
             CornerRadiusBottomRight = 8,
-            ContentMarginLeft = 14,
-            ContentMarginRight = 14,
-            ContentMarginTop = 4,
-            ContentMarginBottom = 4,
+            ContentMarginLeft = 16,
+            ContentMarginRight = 16,
+            ContentMarginTop = 8,
+            ContentMarginBottom = 8,
             BorderWidthBottom = 1,
-            BorderColor = new Color(0.35f, 0.55f, 0.78f, 0.35f)
+            BorderColor = new Color(0.176f, 0.208f, 0.259f, 0.85f) // #2D3542
         };
         _landmarkCompassLabel = new Label
         {
@@ -154,36 +155,59 @@ public partial class MainWorld
             AnchorRight = 0.5f,
             AnchorTop = 0.0f,
             AnchorBottom = 0.0f,
-            OffsetLeft = -390,
-            OffsetRight = 360,
-            OffsetTop = 12,
-            OffsetBottom = 42,
+            OffsetLeft = -384,
+            OffsetRight = 384,
+            OffsetTop = 16,
+            OffsetBottom = 48,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             Visible = true
         };
         _landmarkCompassLabel.AddThemeFontSizeOverride("font_size", 12);
-        _landmarkCompassLabel.AddThemeColorOverride("font_color", new Color(0.92f, 0.96f, 1.0f, 1.0f));
+        _landmarkCompassLabel.AddThemeColorOverride("font_color", new Color(0.929f, 0.937f, 0.949f, 1.0f)); // #EDEFF2
         _landmarkCompassLabel.AddThemeColorOverride("font_outline_color", new Color(0.02f, 0.04f, 0.07f, 0.9f));
         _landmarkCompassLabel.AddThemeConstantOverride("outline_size", 2);
         _landmarkCompassLabel.AddThemeStyleboxOverride("normal", compassBg);
         canvas.AddChild(_landmarkCompassLabel);
 
-        // 1. Diagnostic F3 Overlay (hidden by default like Minecraft)
+        // 1. Diagnostic F3 Overlay (hidden by default like Minecraft, 8px grid)
+        var debugBg = new StyleBoxFlat
+        {
+            BgColor = new Color(0.067f, 0.075f, 0.090f, 0.86f), // #111317
+            BorderColor = new Color(0.176f, 0.208f, 0.259f, 0.90f), // #2D3542
+            BorderWidthTop = 1,
+            BorderWidthBottom = 1,
+            BorderWidthLeft = 1,
+            BorderWidthRight = 1,
+            CornerRadiusTopLeft = 8,
+            CornerRadiusTopRight = 8,
+            CornerRadiusBottomLeft = 8,
+            CornerRadiusBottomRight = 8,
+            ContentMarginLeft = 16,
+            ContentMarginRight = 16,
+            ContentMarginTop = 8,
+            ContentMarginBottom = 8
+        };
         _hudLabel = new Label
         {
-            Position = new Vector2(20, 56),
+            Position = new Vector2(16, 56),
+            CustomMinimumSize = new Vector2(960, 0),
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
             Text = "Project Chimera Voxel Engine",
             Visible = false
         };
-        _hudLabel.AddThemeColorOverride("font_color", new Color(1.0f, 1.0f, 0.9f));
-        _hudLabel.AddThemeFontSizeOverride("font_size", 13);
+        _hudLabel.AddThemeColorOverride("font_color", new Color(0.929f, 0.937f, 0.949f)); // #EDEFF2
+        _hudLabel.AddThemeFontSizeOverride("font_size", 12);
+        _hudLabel.AddThemeStyleboxOverride("normal", debugBg);
         canvas.AddChild(_hudLabel);
 
-        // 2. Tactical Emergency Alert Banner (Top-Center)
+        // 1b. Walkability 2D Slice Overlay (toggled with F3)
+        SetupWalkabilityOverlay(canvas);
+
+        // 2. Tactical Emergency Alert Banner (Top-Center, 8px grid)
         _alertBanner = new Label
         {
-            Position = new Vector2(240, 48),
+            Position = new Vector2(240, 56),
             Size = new Vector2(800, 32),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
@@ -202,32 +226,32 @@ public partial class MainWorld
             AnchorTop = 0.5f,
             AnchorRight = 0.5f,
             AnchorBottom = 0.5f,
-            OffsetLeft = -12,
-            OffsetTop = -14,
-            OffsetRight = 12,
-            OffsetBottom = 14,
+            OffsetLeft = -16,
+            OffsetTop = -16,
+            OffsetRight = 16,
+            OffsetBottom = 16,
             Visible = false
         };
         _crosshairLabel.AddThemeFontSizeOverride("font_size", 22);
-        _crosshairLabel.AddThemeColorOverride("font_color", new Color(1.0f, 1.0f, 1.0f, 0.85f));
+        _crosshairLabel.AddThemeColorOverride("font_color", new Color(0.929f, 0.937f, 0.949f, 0.85f));
         canvas.AddChild(_crosshairLabel);
 
-        // 4. Clean Immersive Bottom Hotbar HUD
+        // 4. Clean Immersive Bottom Hotbar HUD (8px grid)
         _minimalHotbarLabel = new Label
         {
             AnchorLeft = 0.5f,
             AnchorRight = 0.5f,
             AnchorTop = 1.0f,
             AnchorBottom = 1.0f,
-            OffsetLeft = -500,
-            OffsetRight = 500,
-            OffsetTop = -58,
-            OffsetBottom = -10,
+            OffsetLeft = -496,
+            OffsetRight = 496,
+            OffsetTop = -56,
+            OffsetBottom = -8,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center
         };
         _minimalHotbarLabel.AddThemeFontSizeOverride("font_size", 13);
-        _minimalHotbarLabel.AddThemeColorOverride("font_color", new Color(1.0f, 1.0f, 0.95f));
+        _minimalHotbarLabel.AddThemeColorOverride("font_color", new Color(0.929f, 0.937f, 0.949f));
         _minimalHotbarLabel.Visible = false; // Superseded by Tactile 9-slot Hotbar HUD
         canvas.AddChild(_minimalHotbarLabel);
 

@@ -364,6 +364,12 @@ public partial class MainWorld
             ProcessChronicleProofCapture();
         }
 
+        EnsureWalkabilityProofArgsChecked();
+        if (_autoCaptureWalkabilityProof)
+        {
+            ProcessWalkabilityProofCapture();
+        }
+
         if (_autoSelfTest)
         {
             ProcessMainWorldSelfTest();
@@ -622,6 +628,111 @@ public partial class MainWorld
             {
                 SafeQuitAutomatedCapture($"[MainWorld] Automated headless simulation completed {_autoQuitAfterFrames} ticks. Quitting.");
             }
+        }
+    }
+
+    private bool _walkabilityProofArgsChecked;
+    private bool _autoCaptureWalkabilityProof;
+    private int _walkabilityProofStep = -1;
+    private int _walkabilityProofSettleFrames;
+    private ulong _walkabilityProofStartMs;
+
+    private void EnsureWalkabilityProofArgsChecked()
+    {
+        if (_walkabilityProofArgsChecked) return;
+        _walkabilityProofArgsChecked = true;
+
+        foreach (string arg in OS.GetCmdlineArgs())
+        {
+            if (arg == "--capture-walkability-proof")
+            {
+                _autoCaptureWalkabilityProof = true;
+                _ttsAudioEnabled = false;
+                GD.Print("[MainWorld] Automated Walkability Overlay proof capture active!");
+                return;
+            }
+        }
+        foreach (string arg in OS.GetCmdlineUserArgs())
+        {
+            if (arg == "--capture-walkability-proof")
+            {
+                _autoCaptureWalkabilityProof = true;
+                _ttsAudioEnabled = false;
+                GD.Print("[MainWorld] Automated Walkability Overlay proof capture active!");
+                return;
+            }
+        }
+    }
+
+    private void ProcessWalkabilityProofCapture()
+    {
+        const int done = 99;
+        if (_cameraController == null || _walkabilityProofStep >= done) return;
+
+        ulong now = Time.GetTicksMsec();
+        if (_walkabilityProofStartMs == 0) _walkabilityProofStartMs = now;
+        if (now - _walkabilityProofStartMs > 60_000UL)
+        {
+            GD.PrintErr($"[MainWorld] Walkability proof timed out at step {_walkabilityProofStep}.");
+            _walkabilityProofStep = done;
+            SafeQuitAutomatedCapture("[MainWorld] Walkability proof capture timed out. Quitting.");
+            return;
+        }
+
+        switch (_walkabilityProofStep)
+        {
+            case -1:
+                if (_hudCanvas != null) _hudCanvas.Visible = true;
+                if (_commandChat != null) _commandChat.Visible = false;
+                if (_alertBanner != null) { _alertBanner.Visible = false; _alertBannerTimer = 0f; }
+                _debugOverlayVisible = true;
+                if (_hudLabel != null) _hudLabel.Visible = true;
+                if (_walkabilityOverlayPanel != null) _walkabilityOverlayPanel.Visible = true;
+                _walkabilityProofStep = 0;
+                break;
+
+            case 0:
+                if (_loadedChunkCount == 0 && now - _walkabilityProofStartMs < 20_000UL) return;
+                if (++_walkabilityProofSettleFrames < 45) return;
+                UpdateWalkabilityOverlay(forceRefresh: true);
+                _walkabilityProofSettleFrames = 0;
+                _walkabilityProofStep = 1;
+                break;
+
+            case 1:
+                if (++_walkabilityProofSettleFrames < 20) return;
+                UpdateWalkabilityOverlay(forceRefresh: true);
+                SaveWalkabilityProofScreenshot("walkability_proof.png");
+                string resultTag = _lastWalkabilitySummary.PassableCells > 0 ? "PASS" : "FAIL";
+                GD.Print($"[MainWorld] Walkability proof RESULT: {resultTag} (passable={_lastWalkabilitySummary.PassableCells}/{_lastWalkabilitySummary.TotalCells}, centerPassable={_lastWalkabilitySummary.CenterPassable}, seed={_config.SeedString})");
+                _walkabilityProofStep = done;
+                SafeQuitAutomatedCapture("[MainWorld] Automated Walkability Overlay proof capture complete. Quitting.");
+                break;
+        }
+    }
+
+    private void SaveWalkabilityProofScreenshot(string fileName)
+    {
+        try
+        {
+            var img = GetViewport()?.GetTexture()?.GetImage();
+            if (img == null || img.IsEmpty()) return;
+
+            string targetDir = ResolveProofOutputDirectory("walkability_overlay");
+            if (!System.IO.Directory.Exists(targetDir))
+            {
+                System.IO.Directory.CreateDirectory(targetDir);
+            }
+
+            string targetFile = System.IO.Path.Combine(targetDir, fileName);
+            if (img.SavePng(targetFile) == Error.Ok)
+            {
+                GD.Print($"[MainWorld] Saved Walkability Overlay proof screenshot: {targetFile}");
+            }
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[MainWorld] Walkability Overlay proof screenshot error: {ex.Message}");
         }
     }
 }

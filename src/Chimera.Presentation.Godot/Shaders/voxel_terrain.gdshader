@@ -10,6 +10,7 @@ uniform vec4 global_ambient_color : source_color = vec4(0.2, 0.25, 0.35, 1.0);
 uniform float chromatic_adaptation : hint_range(0.0, 1.0) = 0.0;
 uniform float bioluminescence_boost : hint_range(0.0, 5.0) = 2.0;
 uniform float grid_line_intensity : hint_range(0.0, 1.0) = 0.08;
+uniform vec4 u_coprime_phases = vec4(0.0); // x=torch(44s), y=campfire(37s), z=waterfall(53s), w=cavern(47s)
 
 // --- Z-Level Slicing, Sea Level & Cap Darkening ---
 uniform float u_slice_y = 256.0;
@@ -806,8 +807,9 @@ void fragment() {
     vec3 adapted_albedo = mix(base_color, global_ambient_color.rgb, chromatic_adaptation * 0.3);
     ALBEDO = adapted_albedo;
 
-    // Bioluminescence & Thermal Incandescent Glow encoded in Vertex Color Alpha
-    float emission_strength = v_vertex_color.a * bioluminescence_boost + mat_emission;
+    // Bioluminescence & Thermal Incandescent Glow encoded in Vertex Color Alpha (modulated by coprime cavern/torch visual phases)
+    float coprime_bio = 1.0 + 0.08 * sin(u_coprime_phases.w * 6.2831853 + u_coprime_phases.x * 3.1415926 + v_world_position.x * 0.17 + v_world_position.z * 0.13);
+    float emission_strength = v_vertex_color.a * bioluminescence_boost * coprime_bio + mat_emission;
     EMISSION = (mat_emission > 0.0 ? vec3(0.8, 0.95, 1.0) : base_color) * emission_strength;
 
     // Physical material surface response

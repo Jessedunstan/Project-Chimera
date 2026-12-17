@@ -89,6 +89,20 @@ public partial class MainWorld
     private int _windowGen0Start;
     private int _windowGen2Start;
 
+    // Always-on lightweight "Software for One" telemetry (0B steady-state GC)
+    private long _sfoLastFrameStart;
+    private double _sfoLastFrameMs;
+    private long _sfoAllocWindowStart;
+    private long _sfoAllocWindowBytes;
+    private long _sfoMainAllocBytesPerSec;
+    private int _sfoLastGen0;
+    private int _sfoLastGen2;
+    private int _sfoGen0DeltaPerSec;
+    private int _sfoGen2DeltaPerSec;
+    private double _sfoLastWorkerTickMs;
+    private long _sfoLastWorkerTickAllocBytes;
+    private long _sfoWorkerAllocStart;
+
     private static long MsToTicks(double ms) => (long)(ms * Stopwatch.Frequency / 1000.0);
 
     /// <summary>Adds the time since <paramref name="start"/> to a section and returns the current timestamp for the next section.</summary>
@@ -106,6 +120,33 @@ public partial class MainWorld
     /// <summary>Main thread, start of <c>_Process</c>: closes the previous frame and adds it to the window.</summary>
     private long BeginFrameSections()
     {
+        long sfoNow = Stopwatch.GetTimestamp();
+        if (_sfoLastFrameStart != 0)
+        {
+            _sfoLastFrameMs = (sfoNow - _sfoLastFrameStart) * 1000.0 / Stopwatch.Frequency;
+        }
+        _sfoLastFrameStart = sfoNow;
+        if (_sfoAllocWindowStart == 0)
+        {
+            _sfoAllocWindowStart = sfoNow;
+            _sfoAllocWindowBytes = GC.GetAllocatedBytesForCurrentThread();
+            _sfoLastGen0 = GC.CollectionCount(0);
+            _sfoLastGen2 = GC.CollectionCount(2);
+        }
+        else if ((sfoNow - _sfoAllocWindowStart) >= Stopwatch.Frequency)
+        {
+            long curBytes = GC.GetAllocatedBytesForCurrentThread();
+            int curGen0 = GC.CollectionCount(0);
+            int curGen2 = GC.CollectionCount(2);
+            _sfoMainAllocBytesPerSec = Math.Max(0, curBytes - _sfoAllocWindowBytes);
+            _sfoGen0DeltaPerSec = Math.Max(0, curGen0 - _sfoLastGen0);
+            _sfoGen2DeltaPerSec = Math.Max(0, curGen2 - _sfoLastGen2);
+            _sfoAllocWindowStart = sfoNow;
+            _sfoAllocWindowBytes = curBytes;
+            _sfoLastGen0 = curGen0;
+            _sfoLastGen2 = curGen2;
+        }
+
         if (!_logFrameSections) return 0;
         long now = Stopwatch.GetTimestamp();
         if (_frameSectionLastProcessEnd != 0)
@@ -291,14 +332,19 @@ public partial class MainWorld
     /// <summary>Simulation worker, start of a tick: returns the tick start timestamp, or 0 when the profiler is off.</summary>
     private long BeginWorkerTick()
     {
-        if (!_logFrameSections) return 0;
-        _workerTickAllocatedStart = GC.GetAllocatedBytesForCurrentThread();
-        return Stopwatch.GetTimestamp();
+        _sfoWorkerAllocStart = GC.GetAllocatedBytesForCurrentThread();
+        long sfoTickStart = Stopwatch.GetTimestamp();
+        if (!_logFrameSections) return sfoTickStart;
+        _workerTickAllocatedStart = _sfoWorkerAllocStart;
+        return sfoTickStart;
     }
 
     /// <summary>Simulation worker, end of a tick: adds the whole tick and logs the window every <see cref="WorkerLogWindowTicks"/> ticks.</summary>
     private void EndWorkerTick(long tickStart)
     {
+        long sfoEnd = Stopwatch.GetTimestamp();
+        _sfoLastWorkerTickMs = (sfoEnd - tickStart) * 1000.0 / Stopwatch.Frequency;
+        _sfoLastWorkerTickAllocBytes = Math.Max(0, GC.GetAllocatedBytesForCurrentThread() - _sfoWorkerAllocStart);
         if (!_logFrameSections) return;
         MarkWorkerSection(WorkerSection.WholeTick, tickStart);
         _workerAllocatedSum += GC.GetAllocatedBytesForCurrentThread() - _workerTickAllocatedStart;

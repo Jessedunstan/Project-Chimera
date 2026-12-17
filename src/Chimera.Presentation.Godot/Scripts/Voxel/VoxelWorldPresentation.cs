@@ -277,6 +277,15 @@ public partial class VoxelWorldPresentation : Node3D
         _fluidMaterial.SetShaderParameter("u_ocean_rogue_amp", rogueAmp);
     }
 
+    /// <summary>Applies non-repeating coprime visual cycle phases [0..1) to terrain and fluid shaders.</summary>
+    public void SetCoprimeAmbientPhases(float torchPhase01, float campfirePhase01, float waterfallPhase01, float cavernPhase01)
+    {
+        EnsureMaterialLoaded();
+        var phases = new global::Godot.Vector4(torchPhase01, campfirePhase01, waterfallPhase01, cavernPhase01);
+        _terrainMaterial.SetShaderParameter("u_coprime_phases", phases);
+        _fluidMaterial.SetShaderParameter("u_coprime_phases", phases);
+    }
+
     /// <summary>Regional grass dryness and the cloud deck state for cloud shadows (each frame).</summary>
     public void SetSurfaceAtmosphere(float steppeAridity01, global::Godot.Vector3 cloudWindOffset, float cloudCoverage, float cloudAltitude, float cloudThickness, global::Godot.Vector3 sunDirection)
     {

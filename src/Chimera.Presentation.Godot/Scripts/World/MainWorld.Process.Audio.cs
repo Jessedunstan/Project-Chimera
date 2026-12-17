@@ -1,4 +1,6 @@
 using Godot;
+using Chimera.Core.Audio;
+using Chimera.Core.Common;
 using Chimera.Core.Ecology.Cycle;
 using Chimera.Presentation.Godot.Audio;
 
@@ -9,12 +11,21 @@ namespace Chimera.Presentation.Godot.World;
 /// </summary>
 public partial class MainWorld
 {
-    /// <summary>Sets the background music context.</summary>
+    private CoprimeAmbientLoopScheduler _coprimeAmbientScheduler = CoprimeAmbientLoopScheduler.CreateDefault();
+
+    /// <summary>Sets the background music context and updates coprime ambient audio phases.</summary>
     private void UpdateMusicContext()
     {
+        ulong simTick = _snapshotBuffer?.Current?.MicroTickIndex ?? (ulong)_currentSimMicroTick;
+        _coprimeAmbientScheduler.SyncToTick(simTick);
+
         // Update contextual background music state
         if (_musicManager != null)
         {
+            _musicManager.SetCoprimeAmbiencePhases(
+                _coprimeAmbientScheduler.CavernAmbience.AudioPhase01,
+                _coprimeAmbientScheduler.Waterfall.AudioPhase01,
+                _coprimeAmbientScheduler.Campfire.AudioPhase01);
             var musicCtx = MusicContext.SurfaceDay;
             if (_hazardCycle != null && _hazardCycle.CurrentPhase == RainHazardPhase.LethalDownpour)
             {
@@ -43,6 +54,7 @@ public partial class MainWorld
             {
                 intensity = 1.0f;
             }
+            float coprimeRumbleMod = 0.88f + 0.12f * _coprimeAmbientScheduler.CavernAmbience.AudioModulation01;
 
             int framesAvailable = _rumblePlayback.GetFramesAvailable();
             if (intensity > 0.02f)
@@ -54,7 +66,7 @@ public partial class MainWorld
 
                     float sine = MathF.Sin(_rumblePhase);
                     float noise = (float)(_audioRng.NextDouble() * 2.0 - 1.0);
-                    float sample = (sine * 0.6f + noise * 0.4f) * intensity * 0.35f;
+                    float sample = (sine * 0.6f + noise * 0.4f) * intensity * 0.35f * coprimeRumbleMod;
 
                     _rumblePlayback.PushFrame(new Vector2(sample, sample));
                 }
