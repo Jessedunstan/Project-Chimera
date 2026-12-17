@@ -30,6 +30,22 @@ public static class SmoothVoxelSdfEvaluator
     public const float ContinuousSurfaceBias = 0.001f;
     public const float RockCragBandMeters = 1.15f;
     public const float RockCragFractureScale = 0.22f;
+    public const float ExcavatedTroughMaxDensity = -0.12f;
+    public const float SolidPeakMinDensity = 0.18f;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static float ApplyPhase1DPeakTroughPreservation(float d27, float rawCenter)
+    {
+        if (rawCenter <= -0.99f)
+        {
+            return d27 > ExcavatedTroughMaxDensity ? ExcavatedTroughMaxDensity : d27;
+        }
+        if (rawCenter > 0.0f)
+        {
+            return d27 < SolidPeakMinDensity ? SolidPeakMinDensity : d27;
+        }
+        return d27;
+    }
 
     private const int ChunkCellStride = VoxelChunk.SizeX + 1;   // 17
     private const int ChunkCornerStride = VoxelChunk.SizeX + 2; // 18
@@ -108,6 +124,7 @@ public static class SmoothVoxelSdfEvaluator
     public static float Evaluate27TapCornerDensity(IVoxelVolume volume, int x, int y, int z)
     {
         float weightedSum = 0.0f;
+        float rawCenter = 0.0f;
         for (int dz = -1; dz <= 1; dz++)
         {
             int az = dz == 0 ? 1 : 0;
@@ -118,12 +135,17 @@ public static class SmoothVoxelSdfEvaluator
                 {
                     int ax = dx == 0 ? 1 : 0;
                     float w = (float)(1 << (ax + ay + az));
-                    weightedSum += EvaluateRawDensity(volume, x + dx, y + dy, z + dz) * w;
+                    float raw = EvaluateRawDensity(volume, x + dx, y + dy, z + dz);
+                    if (dx == 0 && dy == 0 && dz == 0)
+                    {
+                        rawCenter = raw;
+                    }
+                    weightedSum += raw * w;
                 }
             }
         }
 
-        return weightedSum * (1.0f / 64.0f);
+        return ApplyPhase1DPeakTroughPreservation(weightedSum * (1.0f / 64.0f), rawCenter);
     }
 
     /// <summary>
@@ -317,10 +339,8 @@ public static class SmoothVoxelSdfEvaluator
                     cornerDensities[p0 + k] = (tempXY[p0 + k] + (2.0f * tempXY[p1 + k]) + tempXY[p2 + k]) * inv64;
                 }
             }
-            return;
         }
-
-        if (Vector128.IsHardwareAccelerated)
+        else if (Vector128.IsHardwareAccelerated)
         {
             Vector128<float> two128 = Vector128.Create(2.0f);
             for (int row = 0; row < ChunkSlabStride * ChunkSlabStride; row++)
@@ -374,42 +394,61 @@ public static class SmoothVoxelSdfEvaluator
                     ((z0 + (z1 * two128) + z2) * scale128).StoreUnsafe(ref Unsafe.Add(ref outRef, p0 + k));
                 }
             }
-            return;
         }
-
-        for (int row = 0; row < ChunkSlabStride * ChunkSlabStride; row++)
+        else
         {
-            int srcBase = row * ChunkSlabStride;
-            int dstBase = row * xCount;
-            for (int cx = 0; cx < ChunkCornerStride; cx++)
+            for (int row = 0; row < ChunkSlabStride * ChunkSlabStride; row++)
             {
-                tempX[dstBase + cx] = raw[srcBase + cx] + (2.0f * raw[srcBase + cx + 1]) + raw[srcBase + cx + 2];
-            }
-        }
-        for (int z = 0; z < ChunkSlabStride; z++)
-        {
-            int srcZ = z * planeX;
-            int dstZ = z * planeXY;
-            for (int cy = 0; cy < ChunkCornerStride; cy++)
-            {
-                int r0 = srcZ + (cy * xCount);
-                int r1 = r0 + xCount;
-                int r2 = r1 + xCount;
-                int dst = dstZ + (cy * xCount);
+                int srcBase = row * ChunkSlabStride;
+                int dstBase = row * xCount;
                 for (int cx = 0; cx < ChunkCornerStride; cx++)
                 {
-                    tempXY[dst + cx] = tempX[r0 + cx] + (2.0f * tempX[r1 + cx]) + tempX[r2 + cx];
+                    tempX[dstBase + cx] = raw[srcBase + cx] + (2.0f * raw[srcBase + cx + 1]) + raw[srcBase + cx + 2];
+                }
+            }
+            for (int z = 0; z < ChunkSlabStride; z++)
+            {
+                int srcZ = z * planeX;
+                int dstZ = z * planeXY;
+                for (int cy = 0; cy < ChunkCornerStride; cy++)
+                {
+                    int r0 = srcZ + (cy * xCount);
+                    int r1 = r0 + xCount;
+                    int r2 = r1 + xCount;
+                    int dst = dstZ + (cy * xCount);
+                    for (int cx = 0; cx < ChunkCornerStride; cx++)
+                    {
+                        tempXY[dst + cx] = tempX[r0 + cx] + (2.0f * tempX[r1 + cx]) + tempX[r2 + cx];
+                    }
+                }
+            }
+            for (int cz = 0; cz < ChunkCornerStride; cz++)
+            {
+                int p0 = cz * planeXY;
+                int p1 = p0 + planeXY;
+                int p2 = p1 + planeXY;
+                for (int k = 0; k < planeXY; k++)
+                {
+                    cornerDensities[p0 + k] = (tempXY[p0 + k] + (2.0f * tempXY[p1 + k]) + tempXY[p2 + k]) * inv64;
                 }
             }
         }
+
+        // Phase 1D: Peak & trough preservation using exact center tap (x+1, y+1, z+1) in the 20^3 raw slab.
         for (int cz = 0; cz < ChunkCornerStride; cz++)
         {
-            int p0 = cz * planeXY;
-            int p1 = p0 + planeXY;
-            int p2 = p1 + planeXY;
-            for (int k = 0; k < planeXY; k++)
+            int rawZ = (cz + 1) * ChunkSlabStride * ChunkSlabStride;
+            int outZ = cz * planeXY;
+            for (int cy = 0; cy < ChunkCornerStride; cy++)
             {
-                cornerDensities[p0 + k] = (tempXY[p0 + k] + (2.0f * tempXY[p1 + k]) + tempXY[p2 + k]) * inv64;
+                int rawRow = rawZ + ((cy + 1) * ChunkSlabStride) + 1;
+                int outRow = outZ + (cy * xCount);
+                for (int cx = 0; cx < ChunkCornerStride; cx++)
+                {
+                    ref float dst = ref Unsafe.Add(ref outRef, outRow + cx);
+                    float rawCenter = Unsafe.Add(ref rawRef, rawRow + cx);
+                    dst = ApplyPhase1DPeakTroughPreservation(dst, rawCenter);
+                }
             }
         }
     }
@@ -475,7 +514,9 @@ public static class SmoothVoxelSdfEvaluator
                     int p0 = cx + 2 * (cy + (2 * cz));
                     int p1 = cx + 2 * (cy + (2 * (cz + 1)));
                     int p2 = cx + 2 * (cy + (2 * (cz + 2)));
-                    corners8[cx + (2 * cy) + (4 * cz)] = (tempXY[p0] + (2.0f * tempXY[p1]) + tempXY[p2]) * inv64;
+                    float d27 = (tempXY[p0] + (2.0f * tempXY[p1]) + tempXY[p2]) * inv64;
+                    float rawCenter = raw[(cx + 1) + 4 * ((cy + 1) + (4 * (cz + 1)))];
+                    corners8[cx + (2 * cy) + (4 * cz)] = ApplyPhase1DPeakTroughPreservation(d27, rawCenter);
                 }
             }
         }
@@ -692,7 +733,9 @@ public static class SmoothVoxelSdfEvaluator
                         int p0 = cx + 2 * (cy + (cornerStrideY * cz));
                         int p1 = cx + 2 * (cy + (cornerStrideY * (cz + 1)));
                         int p2 = cx + 2 * (cy + (cornerStrideY * (cz + 2)));
-                        corners[cx + 2 * (cy + (cornerStrideY * cz))] = (tempXY[p0] + (2.0f * tempXY[p1]) + tempXY[p2]) * inv64;
+                        float d27 = (tempXY[p0] + (2.0f * tempXY[p1]) + tempXY[p2]) * inv64;
+                        float rawCenter = raw[(cx + 1) + 4 * ((cy + 1) + (slabY * (cz + 1)))];
+                        corners[cx + 2 * (cy + (cornerStrideY * cz))] = ApplyPhase1DPeakTroughPreservation(d27, rawCenter);
                     }
                 }
             }

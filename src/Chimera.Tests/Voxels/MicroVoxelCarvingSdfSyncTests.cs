@@ -160,15 +160,23 @@ public sealed class MicroVoxelCarvingSdfSyncTests
     [Fact]
     public void MineVoxelWithStriker_EmptyInitializedSdfBrick_ClearsToAirRemovesBrickAndDirtiesChunk()
     {
-        var world = new VoxelWorld();
-        // Flat floor at y=4 and a single narrow 1-voxel spike at (6, 5, 6):
-        // Has solid neighbor below, yet 27-tap SDF inside (6, 5, 6) is < IsoLevel at all 512 sub-voxels.
+        // Part 1: Under Phase 1D peak preservation, a single placed SoilClay spike (6, 5, 6)
+        // on a solid y<=4 floor retains a positive peak (occupiedCount > 0).
+        var floorWorld = new VoxelWorld();
         for (int z = 2; z <= 10; z++)
             for (int x = 2; x <= 10; x++)
                 for (int y = 0; y <= 4; y++)
-                    world.SetVoxel(x, y, z, Voxel.CreateSolid(MaterialId.RockGranite));
+                    floorWorld.SetVoxel(x, y, z, Voxel.CreateSolid(MaterialId.RockGranite));
 
         const int tx = 6, ty = 5, tz = 6;
+        floorWorld.SetVoxel(tx, ty, tz, Voxel.CreateSolid(MaterialId.SoilClay));
+        MicroVoxelBrick8x8x8.CreateFromSdf(floorWorld, null, tx, ty, tz, out int floorSpikePop);
+        Assert.True(floorSpikePop > 0, "Phase 1D peak preservation must keep a single placed voxel on a floor non-empty.");
+
+        // Part 2: A diagonal 26-neighbor spur ((5, 4, 5) solid, (6, 5, 6) SoilClay) passes HasAnySolid26Neighbor
+        // yet trilinearly evaluates < IsoLevel at all 512 sub-voxels, exercising the empty-SDF clearing path.
+        var world = new VoxelWorld();
+        world.SetVoxel(tx - 1, ty - 1, tz - 1, Voxel.CreateSolid(MaterialId.RockGranite));
         world.SetVoxel(tx, ty, tz, Voxel.CreateSolid(MaterialId.SoilClay));
 
         // Clear dirty state prior to strike so we prove strike marks chunk dirty
