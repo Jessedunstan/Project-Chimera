@@ -125,6 +125,11 @@ public static class ProceduralStructurePlacer
                 world.PlaceVoxel(originX, flareY + dy, originZ + r + 3, MaterialId.WoodRedwood);
                 world.PlaceVoxel(originX, flareY + dy, originZ - r - 3, MaterialId.WoodRedwood);
             }
+
+            TerrainGroundingUtility.GroundFoundationColumn(world, originX + r + 3, flareY, originZ, MaterialId.WoodRedwood, isArchitectural: false, maxDepth: 18);
+            TerrainGroundingUtility.GroundFoundationColumn(world, originX - r - 3, flareY, originZ, MaterialId.WoodRedwood, isArchitectural: false, maxDepth: 18);
+            TerrainGroundingUtility.GroundFoundationColumn(world, originX, flareY, originZ + r + 3, MaterialId.WoodRedwood, isArchitectural: false, maxDepth: 18);
+            TerrainGroundingUtility.GroundFoundationColumn(world, originX, flareY, originZ - r - 3, MaterialId.WoodRedwood, isArchitectural: false, maxDepth: 18);
         }
 
         // 2. Hollow Trunk and internal spiral climbing vines
@@ -145,6 +150,10 @@ public static class ProceduralStructurePlacer
                         {
                             // Outer bark and sapwood
                             world.PlaceVoxel(originX + dx, y, originZ + dz, MaterialId.WoodRedwood);
+                            if (y == surfaceY)
+                            {
+                                TerrainGroundingUtility.GroundFoundationColumn(world, originX + dx, surfaceY, originZ + dz, MaterialId.WoodRedwood, isArchitectural: false, maxDepth: 18);
+                            }
                         }
                         else
                         {
@@ -229,6 +238,7 @@ public static class ProceduralStructurePlacer
             for (int x = -size / 2; x <= size / 2; x++)
             {
                 world.PlaceOrSealVoxel(cx + x, surfaceY, cz + z, MaterialId.RockLimestone, out _);
+                TerrainGroundingUtility.GroundFoundationColumn(world, cx + x, surfaceY, cz + z, MaterialId.RockLimestone, isArchitectural: true, maxDepth: 16);
             }
         }
 
@@ -284,6 +294,7 @@ public static class ProceduralStructurePlacer
                 if ((dx * dx) + (dz * dz) <= floorRadius * floorRadius)
                 {
                     world.PlaceOrSealVoxel(cx + dx, surfaceY, cz + dz, MaterialId.RockLimestone, out _);
+                    TerrainGroundingUtility.GroundFoundationColumn(world, cx + dx, surfaceY, cz + dz, MaterialId.RockLimestone, isArchitectural: true, maxDepth: 16);
                 }
             }
         }
@@ -294,6 +305,7 @@ public static class ProceduralStructurePlacer
         {
             foreach (int pz in pillarOffsets)
             {
+                TerrainGroundingUtility.GroundFoundationColumn(world, cx + px, surfaceY, cz + pz, MaterialId.RockLimestone, isArchitectural: true, maxDepth: 16);
                 for (int py = 1; py <= 6; py++)
                 {
                     world.PlaceVoxel(cx + px, surfaceY + py, cz + pz, MaterialId.RockSandstone);
@@ -315,6 +327,7 @@ public static class ProceduralStructurePlacer
             world.SetVoxel(cx, stepY + 1, stepZ, Voxel.Air);
             world.SetVoxel(cx, stepY + 2, stepZ, Voxel.Air);
             world.PlaceOrSealVoxel(cx, stepY - 1, stepZ, MaterialId.RockLimestone, out _);
+            TerrainGroundingUtility.GroundFoundationColumn(world, cx, stepY - 1, stepZ, MaterialId.RockLimestone, isArchitectural: true, maxDepth: 12);
         }
     }
 
@@ -347,6 +360,10 @@ public static class ProceduralStructurePlacer
                     else
                     {
                         world.PlaceOrSealVoxel(cx + dx, y, cz + dz, MaterialId.RockSandstone, out _);
+                        if (layer == 0)
+                        {
+                            TerrainGroundingUtility.GroundFoundationColumn(world, cx + dx, surfaceY, cz + dz, MaterialId.RockSandstone, isArchitectural: true, maxDepth: 16);
+                        }
                     }
                 }
             }
@@ -441,6 +458,7 @@ public static class ProceduralStructurePlacer
         for (int z = -hullLength / 2; z <= hullLength / 2; z++)
         {
             world.PlaceOrSealVoxel(cx, seabedY, cz + z, MaterialId.WoodOak, out _);
+            TerrainGroundingUtility.GroundFoundationColumn(world, cx, seabedY, cz + z, MaterialId.WoodOak, isArchitectural: true, maxDepth: 12);
             world.PlaceOrSealVoxel(cx, seabedY + 1, cz + z, MaterialId.WoodOak, out _);
 
             // Ribs curving upward
@@ -476,6 +494,7 @@ public static class ProceduralStructurePlacer
             for (int dx = -halfSize; dx <= halfSize; dx++)
             {
                 world.PlaceOrSealVoxel(cx + dx, surfaceY, cz + dz, MaterialId.RockLimestone, out _);
+                TerrainGroundingUtility.GroundFoundationColumn(world, cx + dx, surfaceY, cz + dz, MaterialId.RockLimestone, isArchitectural: true, maxDepth: 16);
 
                 // Clear interior air
                 for (int y = 1; y <= 3; y++)
@@ -543,6 +562,16 @@ public static class ProceduralStructurePlacer
         int towerRadius = 3;
         int towerHeight = 12;
 
+        // Granite stone foundation floor + sloped terrain grounding
+        for (int dz = -towerRadius; dz <= towerRadius; dz++)
+        {
+            for (int dx = -towerRadius; dx <= towerRadius; dx++)
+            {
+                world.PlaceOrSealVoxel(cx + dx, surfaceY, cz + dz, MaterialId.RockGranite, out _);
+                TerrainGroundingUtility.GroundFoundationColumn(world, cx + dx, surfaceY, cz + dz, MaterialId.RockGranite, isArchitectural: true, maxDepth: 16);
+            }
+        }
+
         for (int y = 1; y <= towerHeight; y++)
         {
             for (int dz = -towerRadius; dz <= towerRadius; dz++)
@@ -609,7 +638,7 @@ public static class ProceduralStructurePlacer
                     if (isPillarBase || (dx + dz) % 3 != 0) // weathering gaps everywhere except under load-bearing pillars
                     {
                         world.PlaceOrSealVoxel(cx + dx, surfaceY, cz + dz, MaterialId.RockGranite, out _);
-                        VoxelShelterBuilder.GroundFoundationColumn(world, cx + dx, surfaceY, cz + dz, MaterialId.RockGranite, maxDepth: 12);
+                        TerrainGroundingUtility.GroundFoundationColumn(world, cx + dx, surfaceY, cz + dz, MaterialId.RockGranite, isArchitectural: true, maxDepth: 12);
                     }
                 }
             }
@@ -666,6 +695,7 @@ public static class ProceduralStructurePlacer
                         {
                             // Crypt floor of smooth basalt
                             world.PlaceOrSealVoxel(cx + dx, y, cz + dz, MaterialId.RockBasalt, out _);
+                            TerrainGroundingUtility.GroundFoundationColumn(world, cx + dx, y, cz + dz, MaterialId.RockBasalt, isArchitectural: true, maxDepth: 16);
                         }
                         else if (distSq >= innerRadSq + 2)
                         {

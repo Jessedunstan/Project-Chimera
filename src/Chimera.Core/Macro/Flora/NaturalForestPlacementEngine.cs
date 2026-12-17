@@ -212,14 +212,11 @@ public static class NaturalForestPlacementEngine
         int rootIntZ = (int)MathF.Floor(worldZ);
         TreeGenomeParams genome = ProceduralTreeGenomeEngine.GenerateGenome(seed, rootIntX, rootIntZ, in soil);
 
-        // Seat roots firmly into sloped ground (sample center + 4 root-spread points so downhill roots never float)
-        float probeR = MathF.Min(0.85f, genome.RootSpreadMeters * 0.5f);
-        float eN = stratigraphy.GetContinuousSurfaceElevation(worldX, worldZ - probeR);
-        float eS = stratigraphy.GetContinuousSurfaceElevation(worldX, worldZ + probeR);
-        float eW = stratigraphy.GetContinuousSurfaceElevation(worldX - probeR, worldZ);
-        float eE = stratigraphy.GetContinuousSurfaceElevation(worldX + probeR, worldZ);
-        float minCorner = MathF.Min(elev, MathF.Min(MathF.Min(eN, eS), MathF.Min(eW, eE)));
-        float seatDrop = Math.Clamp((elev - minCorner) + 0.125f, 0.125f, 0.65f);
+        // Seat roots firmly into sloped ground (9-point footprint probe scaled by root spread so downhill roots never float)
+        float probeR = MathF.Max(0.5f, genome.RootSpreadMeters * 0.75f);
+        float minCorner = TerrainGroundingUtility.SampleMinFootprintElevation(stratigraphy, worldX, worldZ, probeR);
+        float maxSeatDrop = MathF.Max(1.5f, genome.RootSpreadMeters * 1.75f);
+        float seatDrop = Math.Clamp((elev - minCorner) + 0.15f, 0.125f, maxSeatDrop);
         float rootSeatY = elev - seatDrop;
 
         candidate = new NaturalTreePlacement(worldX, worldZ, elev, rootSeatY, slopeDeg, standSuitability, isRiparian, in soil, in genome);

@@ -86,20 +86,7 @@ public static class VoxelShelterBuilder
         MaterialId pierMaterial = MaterialId.RockLimestone,
         int maxDepth = 14)
     {
-        for (int dy = 1; dy <= maxDepth; dy++)
-        {
-            int py = floorY - dy;
-            if (py < 2) break;
-            Voxel below = world.GetVoxel(x, py, z);
-            if (below.IsSolid && !below.IsArchitectural)
-            {
-                break;
-            }
-            if (!below.IsSolid)
-            {
-                world.SetVoxel(x, py, z, Voxel.CreateArchitectural(pierMaterial));
-            }
-        }
+        TerrainGroundingUtility.GroundFoundationColumn(world, x, floorY, z, pierMaterial, isArchitectural: true, maxDepth: maxDepth);
     }
 
     /// <summary>
@@ -286,6 +273,7 @@ public static class VoxelShelterBuilder
         world.SetVoxel(originX - 3, originY + 1, originZ - 2, Voxel.CreateArchitectural(MaterialId.WoodOak));
         world.SetVoxel(originX - 3, originY + 2, originZ - 2, Voxel.CreateArchitectural(MaterialId.WoodOak));
         world.SetVoxel(originX - 3, originY + 3, originZ - 2, Voxel.CreateArchitectural(MaterialId.WoodOak));
+        GroundFoundationColumn(world, originX - 3, originY + 1, originZ - 2, MaterialId.RockGranite);
 
         // Cantilever Timber Cross-Beam spanning eastward (originX - 2..0, originY + 3, originZ - 2)
         world.SetVoxel(originX - 2, originY + 3, originZ - 2, Voxel.CreateArchitectural(MaterialId.WoodOak));
@@ -299,9 +287,11 @@ public static class VoxelShelterBuilder
         // West Abutment Pier
         world.SetVoxel(originX - 3, originY + 1, originZ - 3, Voxel.CreateArchitectural(MaterialId.RockGranite));
         world.SetVoxel(originX - 3, originY + 2, originZ - 3, Voxel.CreateArchitectural(MaterialId.RockGranite));
+        GroundFoundationColumn(world, originX - 3, originY + 1, originZ - 3, MaterialId.RockGranite);
         // East Abutment Pier
         world.SetVoxel(originX - 3, originY + 1, originZ - 1, Voxel.CreateArchitectural(MaterialId.RockGranite));
         world.SetVoxel(originX - 3, originY + 2, originZ - 1, Voxel.CreateArchitectural(MaterialId.RockGranite));
+        GroundFoundationColumn(world, originX - 3, originY + 1, originZ - 1, MaterialId.RockGranite);
         // Springing stones & Voussoirs
         world.SetVoxel(originX - 3, originY + 3, originZ - 3, Voxel.CreateArchitectural(MaterialId.RockGranite));
         world.SetVoxel(originX - 3, originY + 3, originZ - 1, Voxel.CreateArchitectural(MaterialId.RockGranite));
@@ -311,12 +301,15 @@ public static class VoxelShelterBuilder
         // 9. Dwarven Runic Mechanical Networks & Perimeter Defense (Law IV, VIII, IX & Anti-Redstone Invariant)
         // Granite Pressure Plate at entrance portal (originX + 2, originY, originZ + 5)
         world.SetVoxel(originX + 2, originY, originZ + 5, Voxel.CreateArchitectural(MaterialId.RockGranite));
+        GroundFoundationColumn(world, originX + 2, originY, originZ + 5, MaterialId.RockGranite);
 
         // Sprung Steel Spike Trap adjacent in perimeter defense flume (originX + 2, originY, originZ + 6)
         world.SetVoxel(originX + 2, originY, originZ + 6, Voxel.CreateArchitectural(MaterialId.MetalSteel));
+        GroundFoundationColumn(world, originX + 2, originY, originZ + 6, MaterialId.RockGranite);
 
         // Bronze Mechanical Linkage Lever on wall pier (originX + 3, originY + 1, originZ + 5)
         world.SetVoxel(originX + 3, originY + 1, originZ + 5, Voxel.CreateArchitectural(MaterialId.MetalBronze));
+        GroundFoundationColumn(world, originX + 3, originY + 1, originZ + 5, MaterialId.RockGranite);
 
         // 10. Multi-Level Vertical Mine Shaft & Headframe Cable Hoist (Scenario 33 & Karst Navigation)
         ConstructVerticalMineShaftAndHoist(world, originX + 2, originY, originZ - 3, bottomY: Math.Max(18, originY - 46));
@@ -364,6 +357,10 @@ public static class VoxelShelterBuilder
         }
 
         // 2. Timber Headframe Winch Tower above ground (surfaceY + 1 to surfaceY + 4)
+        GroundFoundationColumn(world, shaftCenterX - 1, surfaceY + 1, shaftCenterZ - 1, MaterialId.RockGranite);
+        GroundFoundationColumn(world, shaftCenterX + 1, surfaceY + 1, shaftCenterZ - 1, MaterialId.RockGranite);
+        GroundFoundationColumn(world, shaftCenterX - 1, surfaceY + 1, shaftCenterZ + 1, MaterialId.RockGranite);
+        GroundFoundationColumn(world, shaftCenterX + 1, surfaceY + 1, shaftCenterZ + 1, MaterialId.RockGranite);
         for (int dy = 1; dy <= 3; dy++)
         {
             // 4 Corner Oak upright stanchions
@@ -394,12 +391,17 @@ public static class VoxelShelterBuilder
 
         // Subterranean high-enthalpy magma thermal bedrock at surfaceY - 1
         world.SetVoxel(ventCenterX, surfaceY - 1, ventCenterZ, Voxel.CreateFluid(MaterialId.LiquidMagma, temperatureK: 1350, fluidDepth: 7));
+        GroundFoundationColumn(world, ventCenterX, surfaceY - 1, ventCenterZ, MaterialId.RockBasalt);
 
         // Basalt crater collar rim around sonic vent nozzle
         world.SetVoxel(ventCenterX - 1, surfaceY, ventCenterZ, Voxel.CreateArchitectural(MaterialId.RockBasalt));
         world.SetVoxel(ventCenterX + 1, surfaceY, ventCenterZ, Voxel.CreateArchitectural(MaterialId.RockBasalt));
         world.SetVoxel(ventCenterX, surfaceY, ventCenterZ - 1, Voxel.CreateArchitectural(MaterialId.RockBasalt));
         world.SetVoxel(ventCenterX, surfaceY, ventCenterZ + 1, Voxel.CreateArchitectural(MaterialId.RockBasalt));
+        GroundFoundationColumn(world, ventCenterX - 1, surfaceY, ventCenterZ, MaterialId.RockBasalt);
+        GroundFoundationColumn(world, ventCenterX + 1, surfaceY, ventCenterZ, MaterialId.RockBasalt);
+        GroundFoundationColumn(world, ventCenterX, surfaceY, ventCenterZ - 1, MaterialId.RockBasalt);
+        GroundFoundationColumn(world, ventCenterX, surfaceY, ventCenterZ + 1, MaterialId.RockBasalt);
 
         // Open vent throat for choked sonic steam jet
         world.SetVoxel(ventCenterX, surfaceY, ventCenterZ, Voxel.Air);
@@ -552,6 +554,9 @@ public static class VoxelShelterBuilder
         world.SetVoxel(gateX, surfaceY, gateZ - 1, Voxel.CreateArchitectural(MaterialId.RockGranite));
         world.SetVoxel(gateX, surfaceY, gateZ, Voxel.CreateArchitectural(MaterialId.RockGranite));
         world.SetVoxel(gateX, surfaceY, gateZ + 1, Voxel.CreateArchitectural(MaterialId.RockGranite));
+        GroundFoundationColumn(world, gateX, surfaceY, gateZ - 1, MaterialId.RockGranite);
+        GroundFoundationColumn(world, gateX, surfaceY, gateZ, MaterialId.RockGranite);
+        GroundFoundationColumn(world, gateX, surfaceY, gateZ + 1, MaterialId.RockGranite);
 
         // Bronze sluice gate blade on the sump, and a bronze crank lever on a granite post
         world.SetVoxel(gateX, surfaceY + 1, gateZ, Voxel.CreateArchitectural(MaterialId.MetalBronze));
@@ -578,9 +583,12 @@ public static class VoxelShelterBuilder
             world.SetVoxel(damX, surfaceY + dy, damZ - 1, Voxel.CreateArchitectural(MaterialId.RockGranite));
             world.SetVoxel(damX, surfaceY + dy, damZ + 1, Voxel.CreateArchitectural(MaterialId.RockGranite));
         }
+        GroundFoundationColumn(world, damX, surfaceY, damZ - 1, MaterialId.RockGranite);
+        GroundFoundationColumn(world, damX, surfaceY, damZ + 1, MaterialId.RockGranite);
 
         // 2. Sluice Gate Throat: Bed sill at surfaceY, Bronze gate blade at surfaceY + 1
         world.SetVoxel(damX, surfaceY, damZ, Voxel.CreateArchitectural(MaterialId.RockGranite));
+        GroundFoundationColumn(world, damX, surfaceY, damZ, MaterialId.RockGranite);
         world.SetVoxel(damX, surfaceY + 1, damZ, Voxel.CreateArchitectural(MaterialId.MetalBronze));
 
         // 3. Actuator Bridge & Steel Lift Wheel atop dam crown (surfaceY + 2)
@@ -590,6 +598,7 @@ public static class VoxelShelterBuilder
         for (int dx = 1; dx <= 3; dx++)
         {
             world.SetVoxel(damX + dx, surfaceY, damZ, Voxel.CreateArchitectural(MaterialId.RockLimestone));
+            GroundFoundationColumn(world, damX + dx, surfaceY, damZ, MaterialId.RockLimestone);
             world.SetVoxel(damX + dx, surfaceY + 1, damZ, Voxel.CreateFluid(MaterialId.LiquidWater, 293, fluidDepth: 7));
         }
 
@@ -597,6 +606,7 @@ public static class VoxelShelterBuilder
         for (int dx = 1; dx <= 3; dx++)
         {
             world.SetVoxel(damX - dx, surfaceY, damZ, Voxel.CreateArchitectural(MaterialId.WoodOak));
+            GroundFoundationColumn(world, damX - dx, surfaceY, damZ, MaterialId.RockGranite);
             world.SetVoxel(damX - dx, surfaceY + 1, damZ, Voxel.Air);
         }
     }
@@ -620,6 +630,7 @@ public static class VoxelShelterBuilder
                 // Bedrock foundation with thick mineral silt (MudSiltDepth.ArableSporeSoil)
                 var siltBed = Voxel.CreateSolid(MaterialId.SoilSilt, 293).WithMudSilt(MudSiltDepth.ArableSporeSoil);
                 world.SetVoxel(x, surfaceY, z, siltBed);
+                GroundFoundationColumn(world, x, surfaceY, z, MaterialId.RockLimestone);
 
                 // Open headroom for crop growth
                 world.SetVoxel(x, surfaceY + 1, z, Voxel.Air);
@@ -650,9 +661,11 @@ public static class VoxelShelterBuilder
 
         // 1. Granite Bearing Stanchion Piers (North and South flanks of the flume chute)
         world.SetVoxel(wheelCenterX, surfaceY, wheelCenterZ - 1, Voxel.CreateArchitectural(MaterialId.RockGranite));
+        GroundFoundationColumn(world, wheelCenterX, surfaceY, wheelCenterZ - 1, MaterialId.RockGranite);
         world.SetVoxel(wheelCenterX, surfaceY + 1, wheelCenterZ - 1, Voxel.CreateArchitectural(MaterialId.MetalIron)); // Iron pillow block bearing
 
         world.SetVoxel(wheelCenterX, surfaceY, wheelCenterZ + 1, Voxel.CreateArchitectural(MaterialId.RockGranite));
+        GroundFoundationColumn(world, wheelCenterX, surfaceY, wheelCenterZ + 1, MaterialId.RockGranite);
         world.SetVoxel(wheelCenterX, surfaceY + 1, wheelCenterZ + 1, Voxel.CreateArchitectural(MaterialId.MetalIron)); // Iron pillow block bearing
 
         // 2. Waterwheel Hub & Axle Spanning Flume Chute
@@ -671,6 +684,7 @@ public static class VoxelShelterBuilder
             int az = wheelCenterZ + dz;
             // Granite support pier foundation
             world.SetVoxel(wheelCenterX, surfaceY,     az, Voxel.CreateArchitectural(MaterialId.RockGranite));
+            GroundFoundationColumn(world, wheelCenterX, surfaceY, az, MaterialId.RockGranite);
             // Granite pier post
             world.SetVoxel(wheelCenterX, surfaceY + 1, az, Voxel.CreateArchitectural(MaterialId.RockGranite));
             // Horizontal oak drive shaft axle
@@ -683,6 +697,7 @@ public static class VoxelShelterBuilder
 
         // 6. Workshop Mechanical Millstone at wheelCenterZ - 5
         world.SetVoxel(wheelCenterX, surfaceY,     wheelCenterZ - 5, Voxel.CreateArchitectural(MaterialId.RockGranite)); // Millstone foundation bed
+        GroundFoundationColumn(world, wheelCenterX, surfaceY, wheelCenterZ - 5, MaterialId.RockGranite);
         world.SetVoxel(wheelCenterX, surfaceY + 1, wheelCenterZ - 5, Voxel.CreateArchitectural(MaterialId.RockGranite)); // Lower bedstone
         world.SetVoxel(wheelCenterX, surfaceY + 2, wheelCenterZ - 5, Voxel.CreateArchitectural(MaterialId.RockGranite)); // Rotating runner stone with grain eye
     }

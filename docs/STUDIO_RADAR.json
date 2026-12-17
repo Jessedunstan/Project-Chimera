@@ -1,7 +1,7 @@
 ﻿{
   "activeChat": "1 - COMMANDER (Mainline & Gameplay)",
-  "lastPulse": "2026-12-17T20:20:00+13:00",
-  "stage": "PHASE_1AB_SMOOTH_SDF_SYNC_AND_MICROVOXEL_CARVING_COMPLETE",
+  "lastPulse": "2026-12-17T22:03:00+13:00",
+  "stage": "PHASE_2B_ZERO_FLOATING_ROOTS_SUPPORTS_AND_FOUNDATIONS_COMPLETE",
   "completedMilestones": [
     "CavernAcoustics",
     "FluvialHydrology",
@@ -60,10 +60,11 @@
     "Phase0_MeshingSpeedup_NarratorSkyFixes_Option1Proofs",
     "NaturalForestPlacement_ProceduralTreeGenomeEngine_EconomyRound4_10of10",
     "ProjectGodPhysicsBridge_ComputeFluid_Spells_ClastTurfWear",
-    "Phase1_SimPresentationSmoothSdfSync_And_MicroVoxelCarving"
+    "Phase1_SimPresentationSmoothSdfSync_And_MicroVoxelCarving",
+    "Phase2B_ZeroFloatingRootsSupportsAndFoundations"
   ],
-  "nextMilestone": "Phase2_GamePlanSimSyncAndVoxelOverhaul",
-  "testsPassing": 2487,
+  "nextMilestone": "Phase3_DirtTownMaterialFractureAndPersistence",
+  "testsPassing": 2498,
   "liveModules": 36,
   "ghostGaps": 0,
   "stagedRemaining": 0
