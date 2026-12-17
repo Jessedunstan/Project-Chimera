@@ -30,6 +30,8 @@ public partial class MainWorld
     };
     private int _marineSnapshotBufIdx;
     private MarineCreaturePresenter? _marineCreaturePresenter;
+    private readonly OceanVesselEngine _oceanVesselEngine = new();
+    private OceanVesselPresenter? _oceanVesselPresenter;
     private ulong _oceanLastSimTick;
 
     private void InitializeSpectralOcean()
@@ -42,6 +44,8 @@ public partial class MainWorld
             _config.Seed);
         _marineCreaturePresenter = new MarineCreaturePresenter { Name = "MarineCreaturePresenter" };
         AddChild(_marineCreaturePresenter);
+        _oceanVesselPresenter = new OceanVesselPresenter { Name = "OceanVesselPresenter" };
+        AddChild(_oceanVesselPresenter);
     }
 
     private MarineCreatureRenderState[] StepMarineEcologyAndCopy(ulong microTick)
@@ -133,10 +137,28 @@ public partial class MainWorld
             env.OceanSwellAmplitude,
             env.OceanWaveSteepness,
             env.OceanRogueIntensity);
+
+        _oceanVesselPresenter?.UpdateVessel(in _oceanVesselEngine.State);
     }
 
     private void StepHeroOceanWaveBuoyancy()
     {
+        if (_oceanVesselEngine.State.Kind != OceanVesselKind.None && _oceanVesselEngine.State.IsPiloted)
+        {
+            float throttle = (Input.IsKeyPressed(Key.W) ? 1f : 0f) - (Input.IsKeyPressed(Key.S) ? 1f : 0f);
+            float steer = (Input.IsKeyPressed(Key.A) ? 1f : 0f) - (Input.IsKeyPressed(Key.D) ? 1f : 0f);
+            float dive = (Input.IsKeyPressed(Key.Ctrl) || Input.IsKeyPressed(Key.C) ? 1f : 0f) - (Input.IsKeyPressed(Key.Space) ? 1f : 0f);
+            _oceanVesselEngine.StepMicroTick(_oceanLastSimTick, _spectralOceanField, _config.WaterSeaLevelY, throttle, steer, dive);
+            _heroKinematicBody.Position = _oceanVesselEngine.State.Position + new SVector3(0f, 0.9f, 0f);
+            _heroKinematicBody.Velocity = _oceanVesselEngine.State.Velocity;
+            if (_oceanVesselEngine.ProtectsOccupantFromPressure)
+            {
+                _heroSubmersion.BreathRemainingSeconds = _heroSubmersion.MaxBreathSeconds;
+                _heroSubmersion.IsUnderCrushPressure = false;
+            }
+            return;
+        }
+
         if (!_heroKinematicBody.InFluid || _heroKinematicBody.InMagma || _voxelWorld == null) return;
         float seaY = _config.WaterSeaLevelY;
         float posY = _heroKinematicBody.Position.Y;
@@ -287,6 +309,34 @@ public partial class MainWorld
                 var marine = _snapshotBuffer?.Current.MarineCreatures;
                 int mCount = marine?.Count ?? 0;
                 _commandChat?.AddLogMessage($"[color=#26c6da]🦈 Marine Ecology:[/color] {mCount} active depth-stratified rigged creatures (ReefMantaRay, AbyssalAngler, AbyssalLeviathan, ArmoredTrenchCrab).");
+                break;
+
+            case "boat":
+                var boatPos = ResolveOceanVantageSpawn() ?? _shelterCenterPos;
+                _oceanVesselEngine.SpawnVessel(OceanVesselKind.WoodenBoat, new SVector3(boatPos.X, _config.WaterSeaLevelY, boatPos.Z));
+                TeleportHero(new Vector3(boatPos.X, _config.WaterSeaLevelY + 1.0f, boatPos.Z));
+                _commandChat?.AddLogMessage("[color=#ffb74d]⛵ Wooden Boat launched![/color] Steer with WASD; type `/ocean exit` to disembark.");
+                break;
+
+            case "sub":
+            case "bathyscaphe":
+                var subPos = ResolveOceanVantageSpawn() ?? _shelterCenterPos;
+                _oceanVesselEngine.SpawnVessel(OceanVesselKind.DwarvenBathyscaphe, new SVector3(subPos.X, _config.WaterSeaLevelY - 2.0f, subPos.Z));
+                TeleportHero(new Vector3(subPos.X, _config.WaterSeaLevelY - 1.0f, subPos.Z));
+                _commandChat?.AddLogMessage("[color=#4fc3f7]🤿 Dwarven Bathyscaphe launched![/color] WASD to pilot, Ctrl/Space to dive/surface (rated 6.50 MPa / ~630m). Type `/ocean exit` to disembark.");
+                break;
+
+            case "ballast":
+                if (parts.Length > 2 && float.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out float targetD))
+                {
+                    _oceanVesselEngine.State.BallastDepthMeters = Math.Clamp(targetD, 0.0f, 650.0f);
+                    _commandChat?.AddLogMessage($"[color=#4fc3f7]⚙️ Bathyscaphe ballast set to {targetD:F1}m.[/color]");
+                }
+                break;
+
+            case "exit":
+                _oceanVesselEngine.SetPiloted(false);
+                _commandChat?.AddLogMessage("[color=#ffd54f]Disembarked ocean vessel.[/color]");
                 break;
 
             case "status":

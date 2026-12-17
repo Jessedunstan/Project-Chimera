@@ -291,6 +291,7 @@ public partial class VoxelWorldPresentation : Node3D
     {
         EnsureMaterialLoaded();
         SurfaceClimateShaderUniforms.ApplyAtmosphere(_terrainMaterial, steppeAridity01, cloudWindOffset, cloudCoverage, cloudAltitude, cloudThickness, sunDirection);
+        SurfaceClimateShaderUniforms.ApplyAtmosphere(_fluidMaterial, steppeAridity01, cloudWindOffset, cloudCoverage, cloudAltitude, cloudThickness, sunDirection);
     }
 
     public override void _Process(double delta)

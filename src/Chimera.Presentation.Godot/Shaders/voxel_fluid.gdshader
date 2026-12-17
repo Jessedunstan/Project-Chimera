@@ -38,6 +38,13 @@ uniform float u_ocean_swell_amp : hint_range(0.0, 14.0) = 0.35;
 uniform float u_ocean_steepness : hint_range(0.0, 0.90) = 0.40;
 uniform float u_ocean_rogue_amp : hint_range(0.0, 24.0) = 0.0;
 
+// --- Volumetric Cloud Shadows on Ocean Waves ---
+uniform vec3 u_cloud_wind_offset = vec3(0.0);
+uniform float u_cloud_coverage : hint_range(0.0, 1.0) = 0.4;
+uniform float u_cloud_altitude = 108.0;
+uniform float u_cloud_thickness = 38.0;
+uniform vec3 u_sun_direction = vec3(0.45, 0.75, 0.48);
+
 // --- Magma Parameters ---
 uniform vec4 magma_core_color : source_color = vec4(1.0, 0.45, 0.08, 1.0);
 uniform vec4 magma_crust_color : source_color = vec4(0.18, 0.08, 0.06, 1.0);
@@ -61,6 +68,7 @@ varying float v_wave_foam;
 varying float v_wave_sss;
 
 #include "res://Shaders/ocean_waves.gdshaderinc"
+#include "res://Shaders/cloud_field.gdshaderinc"
 
 // 4x4 Ordered Bayer Matrix for screen-door cutaway
 float bayer4x4(vec2 screen_pos) {
@@ -300,7 +308,9 @@ void fragment() {
         vec3 sss_glow = vec3(0.06, 0.62, 0.66) * (v_wave_sss * 0.38 * u_sky_visibility);
         vec3 foam_col = vec3(0.90, 0.96, 1.0);
 
-        ALBEDO = mix(absorbed_screen * (1.0 - reflect_w) + sss_glow, foam_col, foam_mask * 0.85);
+        float cloud_shade = cloud_shadow_from_field(v_world_position, u_sun_direction, u_cloud_wind_offset, u_cloud_coverage, u_cloud_altitude, u_cloud_thickness) * u_sky_visibility;
+        vec3 base_albedo = mix(absorbed_screen * (1.0 - reflect_w) + sss_glow, foam_col, foam_mask * 0.85);
+        ALBEDO = base_albedo * mix(1.02, 0.68, cloud_shade);
         ROUGHNESS = mix(mix(0.18, 0.28, smoothstep(12.0, 100.0, water_dist)), 0.72, foam_mask);
         METALLIC = 0.02;
         SPECULAR = 0.45;
@@ -308,6 +318,6 @@ void fragment() {
         float base_alpha = mix(water_shallow_color.a, water_deep_color.a, absorption);
         ALPHA = clamp(mix(max(base_alpha, foam_mask * 0.92), 1.0, reflect_w) * shore_softness, 0.0, 0.98);
 
-        EMISSION = (water_tint * 0.06 + sss_glow * 0.55 + sky_reflection * reflect_w) * shore_softness;
+        EMISSION = (water_tint * 0.06 + sss_glow * 0.55 * (1.0 - cloud_shade * 0.5) + sky_reflection * reflect_w) * shore_softness;
     }
 }
