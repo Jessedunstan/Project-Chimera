@@ -9,6 +9,7 @@ using Chimera.Core.MathEngine;
 using Chimera.Core.Physics;
 using Chimera.Core.Physics.Hydrology;
 using Chimera.Core.Presentation;
+using Chimera.Presentation.Godot.Camera;
 using Chimera.Presentation.Godot.Voxel;
 using SVector3 = System.Numerics.Vector3;
 
@@ -341,7 +342,11 @@ public partial class MainWorld
                 var boatPos = ResolveOceanVantageSpawn() ?? _shelterCenterPos;
                 _oceanVesselEngine.SpawnVessel(OceanVesselKind.WoodenBoat, new SVector3(boatPos.X, _config.WaterSeaLevelY, boatPos.Z));
                 TeleportHero(new Vector3(boatPos.X, _config.WaterSeaLevelY + 1.0f, boatPos.Z));
-                _commandChat?.AddLogMessage("[color=#ffb74d]⛵ Wooden Boat launched![/color] Steer with WASD; type `/ocean exit` to disembark.");
+                if (_cameraController != null && _cameraController.Mode == CameraMode.HeroFirstPerson)
+                {
+                    _cameraController.CycleMode();
+                }
+                _commandChat?.AddLogMessage("[color=#ffb74d]⛵ Wooden Boat launched (3rd-person camera)![/color] Steer with WASD; type `/ocean exit` to disembark.");
                 break;
 
             case "sub":
@@ -349,7 +354,11 @@ public partial class MainWorld
                 var subPos = ResolveOceanVantageSpawn() ?? _shelterCenterPos;
                 _oceanVesselEngine.SpawnVessel(OceanVesselKind.DwarvenBathyscaphe, new SVector3(subPos.X, _config.WaterSeaLevelY - 2.0f, subPos.Z));
                 TeleportHero(new Vector3(subPos.X, _config.WaterSeaLevelY - 1.0f, subPos.Z));
-                _commandChat?.AddLogMessage("[color=#4fc3f7]🤿 Dwarven Bathyscaphe launched![/color] WASD to pilot, Ctrl/Space to dive/surface (rated 6.50 MPa / ~630m). Type `/ocean exit` to disembark.");
+                if (_cameraController != null && _cameraController.Mode == CameraMode.HeroFirstPerson)
+                {
+                    _cameraController.CycleMode();
+                }
+                _commandChat?.AddLogMessage("[color=#4fc3f7]🤿 Dwarven Bathyscaphe launched (3rd-person camera)![/color] WASD to pilot, Ctrl/Space to dive/surface (rated 6.50 MPa / ~630m). Type `/ocean exit` to disembark.");
                 break;
 
             case "ballast":
@@ -362,7 +371,11 @@ public partial class MainWorld
 
             case "exit":
                 _oceanVesselEngine.SetPiloted(false);
-                _commandChat?.AddLogMessage("[color=#ffd54f]Disembarked ocean vessel.[/color]");
+                if (_cameraController != null && _cameraController.Mode == CameraMode.CommanderOrbit)
+                {
+                    _cameraController.CycleMode();
+                }
+                _commandChat?.AddLogMessage("[color=#ffd54f]Disembarked ocean vessel (1st-person camera).[/color]");
                 break;
 
             case "vents":

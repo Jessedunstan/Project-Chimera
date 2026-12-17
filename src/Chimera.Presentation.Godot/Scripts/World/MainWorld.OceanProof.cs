@@ -1,6 +1,7 @@
 using System;
 using Godot;
 using Chimera.Core.Physics.Hydrology;
+using Chimera.Core.Presentation;
 using SVector3 = System.Numerics.Vector3;
 
 namespace Chimera.Presentation.Godot.World;
@@ -14,6 +15,7 @@ public partial class MainWorld
     private bool _autoCaptureOceanProof;
     private int _oceanProofStep;
     private int _oceanProofFrames;
+    private readonly FlyingPhotographerEngine _flyingPhotographer = new();
 
     private void ProcessOceanProofCapture()
     {
@@ -57,6 +59,28 @@ public partial class MainWorld
             case 2:
                 if (++_oceanProofFrames < 45) return;
                 SaveOceanProofScreenshot("2_abyss_bathyscaphe_dive.png");
+
+                // Step 3: Collision-free FlyingPhotographerEngine 3rd-person 3/4 hero close-up of Bathyscaphe
+                var target = _oceanVesselEngine.State.Position;
+                _flyingPhotographer.ResetAt(target + new SVector3(4.5f, 2.2f, 4.5f));
+                for (int i = 0; i < 20; i++)
+                {
+                    _flyingPhotographer.StepMicroTick(target, 5.2f, 1.8f, p =>
+                        _voxelWorld != null && _voxelWorld.GetVoxel((int)MathF.Floor(p.X), (int)MathF.Floor(p.Y), (int)MathF.Floor(p.Z)).IsSolid);
+                }
+                if (_cameraController?.Camera != null)
+                {
+                    var camPos = _flyingPhotographer.Position;
+                    _cameraController.Camera.GlobalPosition = new Vector3(camPos.X, camPos.Y, camPos.Z);
+                    _cameraController.Camera.LookAt(new Vector3(target.X, target.Y, target.Z), Vector3.Up);
+                }
+                _oceanProofFrames = 0;
+                _oceanProofStep = 3;
+                break;
+
+            case 3:
+                if (++_oceanProofFrames < 10) return;
+                SaveOceanProofScreenshot("3_bathyscaphe_3rd_person_closeup.png");
                 _oceanProofStep = done;
                 SafeQuitAutomatedCapture("[MainWorld] Automated Ocean & Abyssal Vessels proof capture complete. Quitting.");
                 break;
