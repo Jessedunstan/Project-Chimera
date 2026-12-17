@@ -280,7 +280,7 @@ public sealed class CreaturePossession
         ref CreatureAgent self = ref agents[_state.AgentIndex];
 
         CreatureLocomotionProfile profile = Profile;
-        TryResizeBody(world, ref body, profile.HalfExtents);
+        TryResizeBody(world, ref body, profile.HalfExtents, stratigraphy);
         Move(world, ref body, in profile, self.MassKg, self.Hunger < 1.0f, in intent, stratigraphy);
         self.Position = body.Position;
         if (intent.MoveDirection.LengthSquared() > 0.0f) _lastSprint = intent.Sprint;
@@ -779,7 +779,7 @@ public sealed class CreaturePossession
     /// Applies a new collision box. A larger box waits until it fits (no growth into rock). Against a wall the body
     /// moves away from it by the growth (about 1 cm) when the box fits there.
     /// </summary>
-    private static void TryResizeBody(IVoxelVolume world, ref KinematicBodyState body, Vector3 half)
+    private static void TryResizeBody(IVoxelVolume world, ref KinematicBodyState body, Vector3 half, GeologicalStratigraphyGenerator? stratigraphy)
     {
         Vector3 old = body.HalfExtents;
         if (old == half) return;
@@ -790,7 +790,7 @@ public sealed class CreaturePossession
             for (int i = 0; i < 9; i++)
             {
                 var feet = new Vector3(body.Position.X + ((i % 3) - 1) * gx, body.Position.Y, body.Position.Z + ((i / 3) - 1) * gz);
-                if (!GrowsIntoNoNewRock(world, body.Position, old, feet, half)) continue;
+                if (!GrowsIntoNoNewRock(world, body.Position, old, feet, half, stratigraphy)) continue;
                 body.Position = feet;
                 body.HalfExtents = half;
                 return;
@@ -806,7 +806,7 @@ public sealed class CreaturePossession
     /// On the smooth natural surface the collider lets the box stand a little inside the voxels of the slope: those
     /// voxels do not stop the growth, a ceiling or a wall that only the larger box reaches does.
     /// </summary>
-    private static bool GrowsIntoNoNewRock(IVoxelVolume world, Vector3 feet, Vector3 old, Vector3 newFeet, Vector3 half)
+    private static bool GrowsIntoNoNewRock(IVoxelVolume world, Vector3 feet, Vector3 old, Vector3 newFeet, Vector3 half, GeologicalStratigraphyGenerator? stratigraphy)
     {
         const float skin = 0.001f; // a box face on a voxel face does not overlap the voxel
         int x0 = (int)MathF.Floor(newFeet.X - half.X + skin), x1 = (int)MathF.Floor(newFeet.X + half.X - skin);
@@ -822,7 +822,18 @@ public sealed class CreaturePossession
                 for (int x = x0; x <= x1; x++)
                 {
                     bool inOldBox = x >= ox0 && x <= ox1 && y <= oy1 && z >= oz0 && z <= oz1;
-                    if (!inOldBox && world.GetVoxel(x, y, z).IsSolid) return false;
+                    if (inOldBox) continue;
+                    Voxels.Voxel v = world.GetVoxel(x, y, z);
+                    if (!v.IsSolid) continue;
+                    if (stratigraphy == null || Voxels.GreedyVoxelMesher.IsArchitecturalVoxel(in v)) return false;
+
+                    // On smooth stratigraphy terrain, sample the SDF at the new-box intersection (above ankle height)
+                    // so sub-surface slope voxels do not falsely block growth while real walls/ceilings still do.
+                    float sx = Math.Clamp(newFeet.X, x + skin, x + 1f - skin);
+                    float sy = Math.Clamp(newFeet.Y + MathF.Max(half.Y, 0.15f), y + skin, y + 1f - skin);
+                    float sz = Math.Clamp(newFeet.Z, z + skin, z + 1f - skin);
+                    if (Voxels.SmoothVoxelSdfEvaluator.SampleDensity(world, stratigraphy, sx, sy, sz) > Voxels.SmoothVoxelSdfEvaluator.IsoLevel)
+                        return false;
                 }
             }
         }

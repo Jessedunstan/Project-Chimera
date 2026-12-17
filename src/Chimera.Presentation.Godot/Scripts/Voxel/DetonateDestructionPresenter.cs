@@ -309,6 +309,7 @@ public partial class DetonateDestructionPresenter : Node3D
         for (int i = 0; i < count; i++)
         {
             ref readonly var rec = ref _terrainBrickSnapshotBuf[i];
+            if (rec.Brick.IsEmpty) continue;
             var key = (rec.X, rec.Y, rec.Z);
             _activeBrickKeys.Add(key);
 

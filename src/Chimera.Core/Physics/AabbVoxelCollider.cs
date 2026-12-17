@@ -28,9 +28,6 @@ public static class AabbVoxelCollider
     /// <summary>Maximum automatic step-up height (voxel units).</summary>
     public const float StepHeight = 1.0f;
 
-    /// <summary>Matches DualContourMesher surface zero-crossing bias for intact natural terrain gliding.</summary>
-    private const float DualContourSurfaceBias = 0.001f;
-
     /// <summary>Static Coulomb friction coefficient mu_0 (tan(53.5°) ≈ 1.35) governing continuous slope traction vs slip.</summary>
     public const float DefaultSlopeFrictionMu0 = 1.35f;
 
@@ -51,11 +48,9 @@ public static class AabbVoxelCollider
 
     /// <summary>
     /// Advances <paramref name="body"/> by exactly one 60 Hz micro-tick against <paramref name="world"/>.
-    /// When <paramref name="stratigraphy"/> is supplied, intact walkable natural terrain glides smoothly
-    /// along the continuous Dual Contouring elevation while architectural structures, mined craters,
-    /// overhangs, sheer cliffs, and underground caverns retain exact 1m AABB voxel collision.
-    /// <paramref name="stepHeight"/> is the highest automatic step-up of this body (a small creature steps less than
-    /// <see cref="StepHeight"/>); values above <see cref="StepHeight"/> are clamped to it.
+    /// Ground, slope, wall, and step resolution query <see cref="SmoothVoxelSdfEvaluator"/> for exact parity
+    /// with <see cref="Voxels.DualContouring.DualContourMesher"/> while preserving discrete 1m AABB collision
+    /// for architectural structures, <paramref name="stepHeight"/> ledges, fluid immersion, and 0-byte steady-state GC.
     /// </summary>
     public static void Step(
         IVoxelVolume world,
@@ -159,70 +154,224 @@ public static class AabbVoxelCollider
         float height = 2f * h.Y;
         var flags = KinematicCollisionFlags.None;
 
-        // --- Recipe 6: Continuous Slope-Tangent Projection & Coulomb Surface Walking (0B GC) ---
-        if (stratigraphy != null && wasGrounded && !inFluid && !malachorFloating && !input.Jump &&
-            TryEvaluateIntactNaturalSurface(world, stratigraphy, p.X, p.Z, h, out float curSurfY, out Vector3 surfNormal, out float effectiveTraction) &&
-            MathF.Abs(p.Y - curSurfY) <= stepHeight)
+        bool useSmoothSdf = ShouldUseSmoothSdf(world, stratigraphy, p, v.Y * Dt, stepHeight);
+        if (!useSmoothSdf)
         {
-            Vector3 desiredHoriz = new(v.X, 0f, v.Z);
-            Vector3 vTangent = ProjectOntoSlopeTangent(in desiredHoriz, in surfNormal, effectiveTraction, DefaultSlopeFrictionMu0);
-
-            // Steep-cliff Coulomb gravity slip when effective traction approaches zero
-            if (effectiveTraction <= 0f)
+            float dyDisc = v.Y * Dt;
+            if (wasGrounded && dyDisc < 0f && TrySettleOnFeetLayer(world, ref p, h))
             {
-                Vector3 gravVec = new(0f, -gravity * Dt, 0f);
-                vTangent += gravVec - Vector3.Dot(gravVec, surfNormal) * surfNormal;
+                v.Y = 0f;
+                flags |= KinematicCollisionFlags.Grounded;
+            }
+            else if (dyDisc != 0f)
+            {
+                Aabb box = Aabb.FromFeetCenter(p, h);
+                if (Sweep(world, box.Min, box.Max, AxisY, dyDisc, out float face))
+                {
+                    if (dyDisc < 0f)
+                    {
+                        p.Y = MathF.Min(p.Y, face);
+                        flags |= KinematicCollisionFlags.Grounded;
+                    }
+                    else
+                    {
+                        p.Y = MathF.Max(p.Y, face - height);
+                        flags |= KinematicCollisionFlags.Ceiling;
+                    }
+                    v.Y = 0f;
+                }
+                else
+                {
+                    p.Y += dyDisc;
+                }
             }
 
-            float nx = p.X + vTangent.X * Dt;
-            float nz = p.Z + vTangent.Z * Dt;
-            if (TryEvaluateIntactNaturalSurface(world, stratigraphy, nx, nz, h, out float nextSurfY, out _, out float nextTraction) &&
-                nextTraction > 0f &&
-                !OverlapsUpperBody(world, stratigraphy, nx, nextSurfY, nz, h, height))
-            {
-                p.X = nx;
-                p.Z = nz;
-                p.Y = nextSurfY;
-                v.X = vTangent.X;
-                v.Y = 0f;
-                v.Z = vTangent.Z;
-                flags |= KinematicCollisionFlags.Grounded;
+            bool groundedDisc = (flags & KinematicCollisionFlags.Grounded) != 0;
+            bool canStepDisc = groundedDisc || inFluid;
 
-                body.Position = p;
-                body.Velocity = v;
-                body.Flags = flags;
-                return;
+            if (MoveHorizontal(world, ref p, h, AxisX, v.X * Dt, canStepDisc, stepHeight, ref flags))
+            {
+                v.X = 0f;
+                flags |= KinematicCollisionFlags.WallX;
+            }
+
+            bool allowStepZDisc = canStepDisc && (flags & KinematicCollisionFlags.SteppedUp) == 0;
+            if (MoveHorizontal(world, ref p, h, AxisZ, v.Z * Dt, allowStepZDisc, stepHeight, ref flags))
+            {
+                v.Z = 0f;
+                flags |= KinematicCollisionFlags.WallZ;
+            }
+
+            body.Position = p;
+            body.Velocity = v;
+            if (inFluid) flags |= KinematicCollisionFlags.InFluid;
+            if (headUnder) flags |= KinematicCollisionFlags.HeadSubmerged;
+            if (inFluid && fluidDensity >= MagmaDensityKgPerM3) flags |= KinematicCollisionFlags.InMagma;
+            body.Flags = flags;
+            return;
+        }
+
+        // --- Authoritative Smooth SDF Slope-Tangent Projection & Coulomb Surface Walking (0B GC) ---
+        if (wasGrounded && !inFluid && !malachorFloating && !input.Jump &&
+            TryEvaluateSmoothSurfaceAt(world, stratigraphy, p.X, p.Z, p.Y - 0.55f, p.Y + 0.55f, p.Y, out float curSurfY, out Vector3 surfNormal, out float effectiveTraction))
+        {
+            Aabb curBox = Aabb.FromFeetCenter(p, h);
+            bool onDiscreteFloor = p.Y >= curSurfY - 0.05f && SweepDiscrete(world, curBox.Min, curBox.Max, AxisY, -0.05f, out _);
+            if (!onDiscreteFloor || curSurfY > p.Y + 0.02f)
+            {
+                Vector3 desiredHoriz = new(v.X, 0f, v.Z);
+                if (desiredHoriz.LengthSquared() < 1e-8f && effectiveTraction > 0f)
+                {
+                    if (!OverlapsDiscrete(world, Aabb.FromFeetCenter(new Vector3(p.X, curSurfY, p.Z), h), stratigraphy == null) &&
+                        !OverlapsSmoothSdfUpperBody(world, stratigraphy, p.X, curSurfY, p.Z, h, height))
+                    {
+                        p.Y = curSurfY;
+                        v.X = 0f;
+                        v.Y = 0f;
+                        v.Z = 0f;
+                        flags |= KinematicCollisionFlags.Grounded;
+
+                        body.Position = p;
+                        body.Velocity = v;
+                        body.Flags = flags;
+                        return;
+                    }
+                }
+                else
+                {
+                    Vector3 vTangent = ProjectOntoSlopeTangent(in desiredHoriz, in surfNormal, effectiveTraction, DefaultSlopeFrictionMu0);
+
+                    // Steep-cliff Coulomb gravity slip when effective traction approaches zero
+                    if (effectiveTraction <= 0f)
+                    {
+                        Vector3 gravVec = new(0f, -gravity * Dt, 0f);
+                        vTangent += gravVec - Vector3.Dot(gravVec, surfNormal) * surfNormal;
+                    }
+
+                    float nx = p.X + vTangent.X * Dt;
+                    float nz = p.Z + vTangent.Z * Dt;
+                    if (TryEvaluateSmoothSurfaceAt(world, stratigraphy, nx, nz, curSurfY - stepHeight, curSurfY + stepHeight, curSurfY, out float nextSurfY, out Vector3 nextNormal, out float nextTraction) &&
+                        (nextTraction > 0f || nextSurfY <= curSurfY) &&
+                        nextNormal.Y > 0.15f &&
+                        !OverlapsDiscrete(world, Aabb.FromFeetCenter(new Vector3(nx, nextSurfY, nz), h), stratigraphy == null) &&
+                        !OverlapsDiscrete(world, Aabb.FromFeetCenter(new Vector3(nx, MathF.Max(curSurfY, nextSurfY), nz), h), stratigraphy == null) &&
+                        !OverlapsSmoothSdfUpperBody(world, stratigraphy, nx, nextSurfY, nz, h, height, vTangent.X, vTangent.Z))
+                    {
+                        p.X = nx;
+                        p.Z = nz;
+                        p.Y = nextSurfY;
+                        v.X = vTangent.X;
+                        v.Y = 0f;
+                        v.Z = vTangent.Z;
+                        flags |= KinematicCollisionFlags.Grounded;
+
+                        body.Position = p;
+                        body.Velocity = v;
+                        body.Flags = flags;
+                        return;
+                    }
+                }
             }
         }
 
         float prevY = p.Y;
 
-        // --- Y axis ---
+        // --- Y axis (Discrete blockers + Smooth SDF surface/ceiling) ---
         float dy = v.Y * Dt;
-        if (wasGrounded && dy < 0f && TrySettleOnFeetLayer(world, ref p, h))
-        {
-            // The slope walk above holds the feet inside the top natural voxel layer (the smooth surface is below the voxel
-            // top). When it does not apply, the sweep below skips the layer that the feet are already in: the body fell
-            // through it and was held in the solid ground (the red lizard of the TEST SEED, 2 m down in silt).
-            v.Y = 0f;
-            flags |= KinematicCollisionFlags.Grounded;
-        }
-        else if (dy != 0f)
+        if (dy < 0f)
         {
             Aabb box = Aabb.FromFeetCenter(p, h);
-            if (Sweep(world, box.Min, box.Max, AxisY, dy, out float face))
+            bool hitDiscreteY = SweepDiscrete(world, box.Min, box.Max, AxisY, dy, out float discreteFace, stratigraphy == null);
+            bool hitAllSolidY = Sweep(world, box.Min, box.Max, AxisY, dy, out float allSolidFace);
+
+            float sdfSearchMin = p.Y + dy - Skin;
+            float sdfSearchMax = p.Y + (wasGrounded ? 0.35f : 0.05f);
+            bool hitSdfY = SmoothVoxelSdfEvaluator.TryFindSurfaceInColumn(
+                               world, stratigraphy, p.X, p.Z, sdfSearchMin, sdfSearchMax, p.Y,
+                               out float sdfFace, out Vector3 sdfNorm) &&
+                           sdfNorm.Y > 0.1f;
+
+            if (!hitSdfY && !hitDiscreteY &&
+                SmoothVoxelSdfEvaluator.SampleDensity(world, stratigraphy, p.X, p.Y + Skin, p.Z) > SmoothVoxelSdfEvaluator.IsoLevel)
             {
-                if (dy < 0f)
-                {
-                    p.Y = MathF.Min(p.Y, face);
-                    flags |= KinematicCollisionFlags.Grounded;
-                }
-                else
-                {
-                    p.Y = MathF.Max(p.Y, face - height);
-                    flags |= KinematicCollisionFlags.Ceiling;
-                }
+                hitSdfY = SmoothVoxelSdfEvaluator.TryFindSurfaceInColumn(
+                              world, stratigraphy, p.X, p.Z, p.Y - 0.5f, p.Y + stepHeight + 0.25f, p.Y,
+                              out sdfFace, out sdfNorm) &&
+                          sdfNorm.Y > 0.1f;
+            }
+
+            if (!hitSdfY && hitAllSolidY &&
+                (stratigraphy != null || !world.GetVoxel(FloorToInt(p.X), FloorToInt(allSolidFace), FloorToInt(p.Z)).IsSolid) &&
+                SmoothVoxelSdfEvaluator.TryFindSurfaceInColumn(
+                    world, stratigraphy, p.X, p.Z, allSolidFace - stepHeight, allSolidFace, allSolidFace,
+                    out float sdfBelow, out Vector3 normBelow) &&
+                normBelow.Y > 0.1f &&
+                !OverlapsDiscrete(world, Aabb.FromFeetCenter(new Vector3(p.X, sdfBelow, p.Z), h), stratigraphy == null) &&
+                !OverlapsSmoothSdfUpperBody(world, stratigraphy, p.X, sdfBelow, p.Z, h, height))
+            {
+                hitAllSolidY = false;
+            }
+
+            if (hitSdfY && hitAllSolidY &&
+                (allSolidFace - sdfFace > stepHeight ||
+                 (stratigraphy == null && world.GetVoxel(FloorToInt(p.X), FloorToInt(allSolidFace), FloorToInt(p.Z)).IsSolid) ||
+                 OverlapsSmoothSdfUpperBody(world, stratigraphy, p.X, sdfFace, p.Z, h, height)))
+            {
+                hitSdfY = false;
+            }
+
+            if (!hitSdfY && hitAllSolidY && (!hitDiscreteY || allSolidFace > discreteFace))
+            {
+                hitDiscreteY = true;
+                discreteFace = allSolidFace;
+            }
+
+            if (hitDiscreteY || hitSdfY)
+            {
+                float bestFloor = hitDiscreteY && hitSdfY
+                    ? MathF.Max(discreteFace, sdfFace)
+                    : (hitDiscreteY ? discreteFace : sdfFace);
+                p.Y = bestFloor;
                 v.Y = 0f;
+                flags |= KinematicCollisionFlags.Grounded;
+            }
+            else
+            {
+                p.Y += dy;
+            }
+        }
+        else if (dy > 0f)
+        {
+            Aabb box = Aabb.FromFeetCenter(p, h);
+            bool hitDiscreteCeil = SweepDiscrete(world, box.Min, box.Max, AxisY, dy, out float discreteCeil, stratigraphy == null);
+            float bestCeil = hitDiscreteCeil ? discreteCeil : float.MaxValue;
+
+            float headTopNew = p.Y + height + dy;
+            SmoothVoxelSdfEvaluator.SampleDensityAndNormal(world, stratigraphy, p.X, headTopNew, p.Z, out float ceilDens, out Vector3 ceilNorm);
+            if (ceilDens > SmoothVoxelSdfEvaluator.IsoLevel && ceilNorm.Y < -0.1f)
+            {
+                float lo = p.Y + height;
+                float hi = headTopNew;
+                for (int it = 0; it < 5; it++)
+                {
+                    float mid = 0.5f * (lo + hi);
+                    if (SmoothVoxelSdfEvaluator.SampleDensity(world, stratigraphy, p.X, mid, p.Z) > SmoothVoxelSdfEvaluator.IsoLevel)
+                    {
+                        hi = mid;
+                    }
+                    else
+                    {
+                        lo = mid;
+                    }
+                }
+                bestCeil = MathF.Min(bestCeil, lo);
+            }
+
+            if (bestCeil < float.MaxValue)
+            {
+                p.Y = MathF.Max(p.Y, bestCeil - height);
+                v.Y = 0f;
+                flags |= KinematicCollisionFlags.Ceiling;
             }
             else
             {
@@ -236,7 +385,7 @@ public static class AabbVoxelCollider
         bool canStep = grounded || inFluid;
 
         // --- X then Z ---
-        if (MoveHorizontal(world, ref p, h, AxisX, v.X * Dt, canStep, stepHeight, ref flags))
+        if (MoveHorizontalUnified(world, stratigraphy, ref p, h, AxisX, v.X * Dt, canStep, wasGrounded, inFluid, stepHeight, v.Y, ref flags))
         {
             v.X = 0f;
             flags |= KinematicCollisionFlags.WallX;
@@ -245,20 +394,25 @@ public static class AabbVoxelCollider
         // Only allow step-up on Z if X did not already step up this micro-tick
         bool allowStepZ = canStep && (flags & KinematicCollisionFlags.SteppedUp) == 0;
 
-        if (MoveHorizontal(world, ref p, h, AxisZ, v.Z * Dt, allowStepZ, stepHeight, ref flags))
+        if (MoveHorizontalUnified(world, stratigraphy, ref p, h, AxisZ, v.Z * Dt, allowStepZ, wasGrounded, inFluid, stepHeight, v.Y, ref flags))
         {
             v.Z = 0f;
             flags |= KinematicCollisionFlags.WallZ;
         }
 
-        // Recipe 6: Continuous manifold landing / settling onto intact natural terrain (no discrete snap cutoffs)
-        if (stratigraphy != null && !inFluid && !input.Jump && v.Y <= 0f &&
-            TryEvaluateIntactNaturalSurface(world, stratigraphy, p.X, p.Z, h, out float landSurfY, out _, out float landTraction) &&
-            landTraction > 0f)
+        // Continuous Smooth SDF manifold settling after horizontal step/fall
+        if (!inFluid && !input.Jump && v.Y <= 0f &&
+            SmoothVoxelSdfEvaluator.TryFindSurfaceInColumn(
+                world, stratigraphy, p.X, p.Z, p.Y - 0.15f, p.Y + 0.15f, p.Y,
+                out float landSurfY, out Vector3 landNorm) &&
+            landNorm.Y > 0.1f)
         {
             bool crossedManifold = prevY >= landSurfY - Skin && p.Y <= landSurfY + Skin;
-            bool settledOnManifold = (flags & KinematicCollisionFlags.Grounded) != 0 && MathF.Abs(p.Y - landSurfY) <= stepHeight;
-            if ((crossedManifold || settledOnManifold) && !OverlapsUpperBody(world, stratigraphy, p.X, landSurfY, p.Z, h, height))
+            bool settledOnManifold = (flags & KinematicCollisionFlags.Grounded) != 0 && MathF.Abs(p.Y - landSurfY) <= 0.15f;
+            if ((crossedManifold || settledOnManifold) &&
+                MathF.Abs(p.Y - landSurfY) <= stepHeight &&
+                !OverlapsDiscrete(world, Aabb.FromFeetCenter(new Vector3(p.X, landSurfY, p.Z), h), stratigraphy == null) &&
+                !OverlapsSmoothSdfUpperBody(world, stratigraphy, p.X, landSurfY, p.Z, h, height))
             {
                 p.Y = landSurfY;
                 v.Y = 0f;
@@ -348,8 +502,155 @@ public static class AabbVoxelCollider
     }
 
     /// <summary>
-    /// Horizontal axis move with Minecraft-style auto step-up of at most <paramref name="stepHeight"/>. Returns true if motion was blocked.
+    /// Horizontal axis move resolving both discrete architectural blockers (with auto step-up up to
+    /// <paramref name="stepHeight"/>) and the authoritative Smooth SDF surface/walls/slopes.
+    /// Returns true if horizontal motion was blocked.
     /// </summary>
+    private static bool MoveHorizontalUnified(
+        IVoxelVolume world,
+        GeologicalStratigraphyGenerator? stratigraphy,
+        ref Vector3 p,
+        Vector3 h,
+        int axis,
+        float d,
+        bool canStep,
+        bool wasGrounded,
+        bool inFluid,
+        float stepHeight,
+        float velocityY,
+        ref KinematicCollisionFlags flags)
+    {
+        if (d == 0f) return false;
+
+        float oldCoord = Get(p, axis);
+        Vector3 startP = p;
+        float tx = axis == AxisX ? oldCoord + d : p.X;
+        float tz = axis == AxisZ ? oldCoord + d : p.Z;
+        bool hasSmoothSupport =
+            (SmoothVoxelSdfEvaluator.TryFindSurfaceInColumn(world, stratigraphy, p.X, p.Z, p.Y - stepHeight, p.Y + stepHeight, p.Y, out _, out Vector3 curNorm) && curNorm.Y > 0.25f) ||
+            (SmoothVoxelSdfEvaluator.TryFindSurfaceInColumn(world, stratigraphy, tx, tz, p.Y - stepHeight, p.Y + stepHeight, p.Y, out _, out Vector3 targetNorm) && targetNorm.Y > 0.25f);
+
+        bool discreteBlocked = MoveHorizontalDiscrete(world, stratigraphy, ref p, h, axis, d, canStep, stepHeight, discreteOnlySolids: hasSmoothSupport, ref flags);
+        float newCoord = Get(p, axis);
+        float movedDelta = newCoord - oldCoord;
+
+        if (MathF.Abs(movedDelta) <= 1e-6f)
+        {
+            return discreteBlocked;
+        }
+
+        float height = 2f * h.Y;
+        if (TryResolveSmoothHorizontal(world, stratigraphy, ref p, h, height, axis, movedDelta, canStep, wasGrounded, inFluid, stepHeight, velocityY, ref flags))
+        {
+            return discreteBlocked;
+        }
+
+        // Smooth SDF blocked or hit an unclimbable cliff: bisect [oldCoord, newCoord] to stop flush without tunneling.
+        float lo = oldCoord;
+        float hi = newCoord;
+        Vector3 bestP = startP;
+        bool climbed = false;
+        float bestRise = 0f;
+
+        for (int it = 0; it < 5; it++)
+        {
+            float mid = 0.5f * (lo + hi);
+            Vector3 trial = startP;
+            Set(ref trial, axis, mid);
+            KinematicCollisionFlags trialFlags = flags;
+            if (TryResolveSmoothHorizontal(world, stratigraphy, ref trial, h, height, axis, mid - oldCoord, canStep, wasGrounded, inFluid, stepHeight, velocityY, ref trialFlags))
+            {
+                lo = mid;
+                bestP = trial;
+                climbed = (trialFlags & KinematicCollisionFlags.SteppedUp) != 0;
+                bestRise = trial.Y - startP.Y;
+            }
+            else
+            {
+                hi = mid;
+            }
+        }
+
+        p = bestP;
+        if (climbed && bestRise > 0.35f) flags |= KinematicCollisionFlags.SteppedUp;
+        if (bestRise != 0f && velocityY <= 0f) flags |= KinematicCollisionFlags.Grounded;
+        return true;
+    }
+
+    private static bool TryResolveSmoothHorizontal(
+        IVoxelVolume world,
+        GeologicalStratigraphyGenerator? stratigraphy,
+        ref Vector3 p,
+        Vector3 h,
+        float height,
+        int axis,
+        float movedDelta,
+        bool canStep,
+        bool wasGrounded,
+        bool inFluid,
+        float stepHeight,
+        float velocityY,
+        ref KinematicCollisionFlags flags)
+    {
+        bool hasNextSdf = SmoothVoxelSdfEvaluator.TryFindSurfaceInColumn(
+            world, stratigraphy, p.X, p.Z, p.Y - stepHeight, p.Y + stepHeight, p.Y,
+            out float nextSurfY, out Vector3 nextNorm);
+
+        float dirX = axis == AxisX ? movedDelta : 0f;
+        float dirZ = axis == AxisZ ? movedDelta : 0f;
+
+        if (hasNextSdf && nextSurfY > p.Y)
+        {
+            float rise = nextSurfY - p.Y;
+            if (rise > stepHeight) return false;
+            if (!canStep && rise > 0.35f) return false;
+            if (nextNorm.Y <= 0.25f)
+            {
+                if (!canStep) return false;
+                // Steep 1m voxel riser on carved/natural terrain: allow step-up if upper body and discrete blockers clear
+                if (OverlapsDiscrete(world, Aabb.FromFeetCenter(new Vector3(p.X, nextSurfY, p.Z), h), stratigraphy == null)) return false;
+                if (OverlapsSmoothSdfUpperBody(world, stratigraphy, p.X, nextSurfY, p.Z, h, height, dirX, dirZ)) return false;
+                p.Y = nextSurfY;
+                if (rise > 0.35f) flags |= KinematicCollisionFlags.SteppedUp;
+                if (velocityY <= 0f) flags |= KinematicCollisionFlags.Grounded;
+                return true;
+            }
+            if (OverlapsDiscrete(world, Aabb.FromFeetCenter(new Vector3(p.X, nextSurfY, p.Z), h), stratigraphy == null)) return false;
+            if (OverlapsSmoothSdfUpperBody(world, stratigraphy, p.X, nextSurfY, p.Z, h, height, dirX, dirZ)) return false;
+
+            p.Y = nextSurfY;
+            if (rise > 0.35f) flags |= KinematicCollisionFlags.SteppedUp;
+            if (velocityY <= 0f) flags |= KinematicCollisionFlags.Grounded;
+            return true;
+        }
+
+        if (hasNextSdf && nextSurfY <= p.Y)
+        {
+            if (OverlapsSmoothSdfUpperBody(world, stratigraphy, p.X, p.Y, p.Z, h, height, dirX, dirZ))
+            {
+                return false;
+            }
+
+            if (wasGrounded && !inFluid && velocityY <= 0f &&
+                (p.Y - nextSurfY) <= MathF.Max(0.35f, MathF.Abs(movedDelta) * 1.5f) &&
+                !OverlapsDiscrete(world, Aabb.FromFeetCenter(new Vector3(p.X, nextSurfY, p.Z), h), stratigraphy == null))
+            {
+                p.Y = nextSurfY;
+                flags |= KinematicCollisionFlags.Grounded;
+            }
+            return true;
+        }
+
+        // No surface crossing in [p.Y - stepHeight, p.Y + stepHeight]: check for tall Smooth SDF cliffs/walls.
+        if (OverlapsSmoothSdfUpperBody(world, stratigraphy, p.X, p.Y, p.Z, h, height, dirX, dirZ) ||
+            LeadingFootHitsSmoothSdfWall(world, stratigraphy, p, h, axis, movedDelta))
+        {
+            return false;
+        }
+
+        return true;
+    }
+
     private static bool MoveHorizontal(
         IVoxelVolume world, ref Vector3 p, Vector3 h, int axis, float d, bool grounded, float stepHeight, ref KinematicCollisionFlags flags)
     {
@@ -369,7 +670,6 @@ public static class AabbVoxelCollider
 
         if (grounded && stepHeight > 0f)
         {
-            // Headroom: can the body rise stepHeight in place?
             if (!Sweep(world, box.Min, box.Max, AxisY, stepHeight, out _))
             {
                 Vector3 raised = p;
@@ -385,7 +685,6 @@ public static class AabbVoxelCollider
                 {
                     Set(ref raised, axis, target);
 
-                    // Settle back down onto the step top.
                     Aabb sb = Aabb.FromFeetCenter(raised, h);
                     if (Sweep(world, sb.Min, sb.Max, AxisY, -stepHeight, out float floorFace))
                     {
@@ -407,12 +706,115 @@ public static class AabbVoxelCollider
         return true;
     }
 
+    private static bool TrySettleOnFeetLayer(IVoxelVolume world, ref Vector3 p, Vector3 h)
+    {
+        int layer = FloorToInt(p.Y + Skin);
+        if (p.Y - layer <= Skin) return false;
+        int xMin = FloorToInt(p.X - h.X + Skin), xMax = FloorToInt(p.X + h.X - Skin);
+        int zMin = FloorToInt(p.Z - h.Z + Skin), zMax = FloorToInt(p.Z + h.Z - Skin);
+        if (!LayerSolid(world, AxisY, layer, AxisX, xMin, xMax, zMin, zMax)) return false;
+        var lifted = new Vector3(p.X, layer + 1f, p.Z);
+        if (!Overlaps(world, Aabb.FromFeetCenter(lifted, h))) p = lifted;
+        return true;
+    }
+
+    private static bool MoveHorizontalDiscrete(
+        IVoxelVolume world,
+        GeologicalStratigraphyGenerator? stratigraphy,
+        ref Vector3 p,
+        Vector3 h,
+        int axis,
+        float d,
+        bool grounded,
+        float stepHeight,
+        bool discreteOnlySolids,
+        ref KinematicCollisionFlags flags)
+    {
+        if (d == 0f) return false;
+
+        float ext = axis == AxisX ? h.X : h.Z;
+        float pa = Get(p, axis);
+        Aabb box = Aabb.FromFeetCenter(p, h);
+
+        bool allowThinSheet = stratigraphy == null;
+        if (!SweepCore(world, box.Min, box.Max, axis, d, discreteOnlySolids, allowThinSheet, out float face))
+        {
+            Set(ref p, axis, pa + d);
+            return false;
+        }
+
+        float contact = d > 0f ? MathF.Max(pa, face - ext) : MathF.Min(pa, face + ext);
+
+        if (grounded && stepHeight > 0f)
+        {
+            // Headroom: can the body rise stepHeight in place?
+            if (!SweepCore(world, box.Min, box.Max, AxisY, stepHeight, discreteOnlySolids, allowThinSheet, out _) &&
+                (!discreteOnlySolids || SmoothVoxelSdfEvaluator.SampleDensity(world, stratigraphy, p.X, p.Y + (2f * h.Y) + stepHeight - Skin, p.Z) <= SmoothVoxelSdfEvaluator.IsoLevel))
+            {
+                Vector3 raised = p;
+                raised.Y += stepHeight;
+                Aabb rb = Aabb.FromFeetCenter(raised, h);
+
+                bool raisedBlocked = SweepCore(world, rb.Min, rb.Max, axis, d, discreteOnlySolids, allowThinSheet, out float rFace);
+                float target = raisedBlocked
+                    ? (d > 0f ? MathF.Max(pa, rFace - ext) : MathF.Min(pa, rFace + ext))
+                    : pa + d;
+
+                if (MathF.Abs(target - pa) > MathF.Abs(contact - pa) + Skin)
+                {
+                    Set(ref raised, axis, target);
+
+                    // Settle back down onto the highest discrete or smooth step top.
+                    Aabb sb = Aabb.FromFeetCenter(raised, h);
+                    bool hitDisc = SweepCore(world, sb.Min, sb.Max, AxisY, -stepHeight, discreteOnlySolids, allowThinSheet, out float floorFace);
+                    float sdfFloor = 0f;
+                    bool hitSdf = discreteOnlySolids && SmoothVoxelSdfEvaluator.TryFindSurfaceInColumn(
+                        world, stratigraphy, raised.X, raised.Z, raised.Y - stepHeight, raised.Y, raised.Y,
+                        out sdfFloor, out Vector3 sdfNorm) && sdfNorm.Y > 0.1f;
+
+                    if (hitDisc && hitSdf)
+                    {
+                        raised.Y = MathF.Min(raised.Y, MathF.Max(floorFace, sdfFloor));
+                    }
+                    else if (hitDisc)
+                    {
+                        raised.Y = MathF.Min(raised.Y, floorFace);
+                    }
+                    else if (hitSdf)
+                    {
+                        raised.Y = MathF.Min(raised.Y, sdfFloor);
+                    }
+                    else
+                    {
+                        raised.Y -= stepHeight;
+                    }
+
+                    p = raised;
+                    flags |= KinematicCollisionFlags.SteppedUp;
+                    return raisedBlocked;
+                }
+            }
+        }
+
+        Set(ref p, axis, contact);
+        return true;
+    }
+
+    private static bool Sweep(IVoxelVolume world, Vector3 min, Vector3 max, int axis, float delta, out float face)
+        => SweepCore(world, min, max, axis, delta, discreteOnly: false, allowThinSheet: true, out face);
+
+    private static bool SweepDiscrete(IVoxelVolume world, Vector3 min, Vector3 max, int axis, float delta, out float face, bool allowThinSheet = true)
+        => SweepCore(world, min, max, axis, delta, discreteOnly: true, allowThinSheet, out face);
+
     /// <summary>
     /// Swept layer scan along <paramref name="axis"/>. Scans integer voxel layers crossed by the leading
     /// face over displacement <paramref name="delta"/>. Returns true with the blocking face coordinate in
     /// <paramref name="face"/> on the first solid voxel within the perpendicular footprint.
     /// </summary>
-    private static bool Sweep(IVoxelVolume world, Vector3 min, Vector3 max, int axis, float delta, out float face)
+    private static bool SweepCore(IVoxelVolume world, Vector3 min, Vector3 max, int axis, float delta, bool discreteOnly, out float face)
+        => SweepCore(world, min, max, axis, delta, discreteOnly, allowThinSheet: true, out face);
+
+    private static bool SweepCore(IVoxelVolume world, Vector3 min, Vector3 max, int axis, float delta, bool discreteOnly, bool allowThinSheet, out float face)
     {
         face = 0f;
         if (delta == 0f) return false;
@@ -432,7 +834,7 @@ public static class AabbVoxelCollider
             int last = CeilToInt(hi + delta) - 1;
             for (int layer = first; layer <= last; layer++)
             {
-                if (LayerSolid(world, axis, layer, a1, aStart, aEnd, bStart, bEnd))
+                if (LayerSolid(world, axis, layer, a1, aStart, aEnd, bStart, bEnd, discreteOnly, allowThinSheet))
                 {
                     face = layer;
                     return true;
@@ -446,7 +848,7 @@ public static class AabbVoxelCollider
             int last = FloorToInt(lo + delta);
             for (int layer = first; layer >= last; layer--)
             {
-                if (LayerSolid(world, axis, layer, a1, aStart, aEnd, bStart, bEnd))
+                if (LayerSolid(world, axis, layer, a1, aStart, aEnd, bStart, bEnd, discreteOnly, allowThinSheet))
                 {
                     face = layer + 1;
                     return true;
@@ -457,24 +859,8 @@ public static class AabbVoxelCollider
         return false;
     }
 
-    /// <summary>
-    /// If the feet are inside a solid voxel layer under the footprint, lifts them onto the top of that layer when the body
-    /// fits there. Returns true when the feet are inside a solid layer (lifted or not): the body must not fall in this tick.
-    /// </summary>
-    private static bool TrySettleOnFeetLayer(IVoxelVolume world, ref Vector3 p, Vector3 h)
-    {
-        int layer = FloorToInt(p.Y + Skin);
-        if (p.Y - layer <= Skin) return false; // the feet are on the top face of the layer below: a normal fall or contact
-        int xMin = FloorToInt(p.X - h.X + Skin), xMax = FloorToInt(p.X + h.X - Skin);
-        int zMin = FloorToInt(p.Z - h.Z + Skin), zMax = FloorToInt(p.Z + h.Z - Skin);
-        if (!LayerSolid(world, AxisY, layer, AxisX, xMin, xMax, zMin, zMax)) return false;
-        var lifted = new Vector3(p.X, layer + 1f, p.Z);
-        if (!Overlaps(world, Aabb.FromFeetCenter(lifted, h))) p = lifted;
-        return true;
-    }
-
     private static bool LayerSolid(
-        IVoxelVolume world, int axis, int layer, int a1, int aStart, int aEnd, int bStart, int bEnd)
+        IVoxelVolume world, int axis, int layer, int a1, int aStart, int aEnd, int bStart, int bEnd, bool discreteOnly = false, bool allowThinSheet = true)
     {
         for (int a = aStart; a <= aEnd; a++)
         {
@@ -487,9 +873,33 @@ public static class AabbVoxelCollider
                     case AxisY: x = a; y = layer; z = b; break;           // a1 = X, a2 = Z
                     default: x = a; y = b; z = layer; break;              // a1 = X, a2 = Y
                 }
-                if (world.GetVoxel(x, y, z).IsSolid) return true;
+                if (discreteOnly ? IsDiscreteBlockingVoxel(world, x, y, z, allowThinSheet) : world.GetVoxel(x, y, z).IsSolid) return true;
             }
         }
+        return false;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsDiscreteBlockingVoxel(IVoxelVolume world, int x, int y, int z, bool allowThinSheet = true)
+    {
+        Voxel v = world.GetVoxel(x, y, z);
+        if (!v.IsSolid) return false;
+        if (GreedyVoxelMesher.IsArchitecturalVoxel(in v)) return true;
+        if (!allowThinSheet) return false;
+        // Preserve exact 1m AABB collision for isolated 1-voxel-thick non-architectural sheets/floors
+        // (which vanish in 27-tap Smooth SDF density).
+        return !world.GetVoxel(x, y - 1, z).IsSolid && !world.GetVoxel(x, y + 1, z).IsSolid;
+    }
+
+    private static bool OverlapsDiscrete(IVoxelVolume world, in Aabb bounds, bool allowThinSheet = true)
+    {
+        int x0 = FloorToInt(bounds.Min.X + Skin), x1 = FloorToInt(bounds.Max.X - Skin);
+        int y0 = FloorToInt(bounds.Min.Y + Skin), y1 = FloorToInt(bounds.Max.Y - Skin);
+        int z0 = FloorToInt(bounds.Min.Z + Skin), z1 = FloorToInt(bounds.Max.Z - Skin);
+        for (int y = y0; y <= y1; y++)
+            for (int z = z0; z <= z1; z++)
+                for (int x = x0; x <= x1; x++)
+                    if (IsDiscreteBlockingVoxel(world, x, y, z, allowThinSheet)) return true;
         return false;
     }
 
@@ -560,111 +970,234 @@ public static class AabbVoxelCollider
     }
 
     /// <summary>
-    /// Evaluates whether (x, z) sits on intact, non-architectural natural terrain and outputs its
-    /// continuous elevation, unit analytical surface normal, and Coulomb slope traction.
-    /// Returns false for architectural buildings, mined craters, overhangs, or caverns.
-    /// </summary>
-    /// <summary>
     /// The height of the smooth natural terrain surface at (x, z) that a body of these half extents glides on, or false
-    /// for buildings, mined ground, overhangs and caverns (there the voxel faces are the floor).
+    /// when blocked or absent (buildings, overhangs, or caverns). Queries <see cref="SmoothVoxelSdfEvaluator"/>.
     /// </summary>
-    public static bool TryGetNaturalSurfaceHeight(IVoxelVolume world, GeologicalStratigraphyGenerator stratigraphy, float x, float z, Vector3 halfExtents, out float surfaceY)
-        => TryEvaluateIntactNaturalSurface(world, stratigraphy, x, z, halfExtents, out surfaceY, out _, out _);
-
-    private static bool TryEvaluateIntactNaturalSurface(
+    public static bool TryGetNaturalSurfaceHeight(
         IVoxelVolume world,
-        GeologicalStratigraphyGenerator stratigraphy,
+        GeologicalStratigraphyGenerator? stratigraphy,
         float x,
         float z,
         Vector3 halfExtents,
-        out float continuousSurfaceY,
-        out Vector3 unitNormal,
-        out float effectiveTraction)
+        out float surfaceY)
     {
-        continuousSurfaceY = stratigraphy.GetContinuousSurfaceElevation(x, z) + DualContourSurfaceBias;
-        unitNormal = Vector3.UnitY;
-        effectiveTraction = DefaultSlopeFrictionMu0;
-
-        int ix = FloorToInt(x);
-        int iz = FloorToInt(z);
-        int surfFloor = FloorToInt(continuousSurfaceY);
-
-        Voxel support = world.GetVoxel(ix, surfFloor, iz);
-        Voxel below = world.GetVoxel(ix, surfFloor - 1, iz);
-        if (!support.IsSolid && !below.IsSolid)
-            return false;
-
-        if (support.IsArchitectural || below.IsArchitectural)
-            return false;
-
-        int headroomVoxels = CeilToInt(2f * halfExtents.Y) + 1;
-        for (int dy = 1; dy <= headroomVoxels; dy++)
+        ArgumentNullException.ThrowIfNull(world);
+        if (stratigraphy != null)
         {
-            Voxel above = world.GetVoxel(ix, surfFloor + dy, iz);
-            if (above.IsSolid || above.IsArchitectural)
-                return false;
-        }
-
-        int xMin = FloorToInt(x - halfExtents.X + Skin);
-        int xMax = FloorToInt(x + halfExtents.X - Skin);
-        int zMin = FloorToInt(z - halfExtents.Z + Skin);
-        int zMax = FloorToInt(z + halfExtents.Z - Skin);
-        for (int cz = zMin; cz <= zMax; cz++)
-        {
-            for (int cx = xMin; cx <= xMax; cx++)
+            float approxY = stratigraphy.GetContinuousSurfaceElevation(x, z);
+            if (TryEvaluateSmoothSurfaceAt(
+                    world, stratigraphy, x, z, approxY - 3.0f, approxY + 3.0f, approxY,
+                    out surfaceY, out Vector3 normal, out _) &&
+                normal.Y > 0.05f &&
+                !OverlapsDiscrete(world, Aabb.FromFeetCenter(new Vector3(x, surfaceY, z), halfExtents), allowThinSheet: false) &&
+                !OverlapsSmoothSdfUpperBody(world, stratigraphy, x, surfaceY, z, halfExtents, 2f * halfExtents.Y))
             {
-                if (world.GetVoxel(cx, surfFloor, cz).IsArchitectural ||
-                    world.GetVoxel(cx, surfFloor + 1, cz).IsArchitectural ||
-                    world.GetVoxel(cx, surfFloor + 2, cz).IsArchitectural)
-                    return false;
+                return true;
             }
         }
 
-        float gx = stratigraphy.GetContinuousSurfaceElevation(x + 0.5f, z) -
-                   stratigraphy.GetContinuousSurfaceElevation(x - 0.5f, z);
-        float gz = stratigraphy.GetContinuousSurfaceElevation(x, z + 0.5f) -
-                   stratigraphy.GetContinuousSurfaceElevation(x, z - 0.5f);
-        float invLen = 1.0f / MathF.Sqrt(1.0f + gx * gx + gz * gz);
-        unitNormal = new Vector3(-gx * invLen, invLen, -gz * invLen);
-        effectiveTraction = EvaluateCoulombSlopeTraction(in unitNormal, DefaultSlopeFrictionMu0);
+        surfaceY = 0f;
+        return false;
+    }
 
-        return true;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool TryEvaluateSmoothSurfaceAt(
+        IVoxelVolume world,
+        GeologicalStratigraphyGenerator? stratigraphy,
+        float x,
+        float z,
+        float minY,
+        float maxY,
+        float? preferredY,
+        out float surfaceY,
+        out Vector3 unitNormal,
+        out float effectiveTraction)
+    {
+        if (SmoothVoxelSdfEvaluator.TryFindSurfaceInColumn(
+                world, stratigraphy, x, z, minY, maxY, preferredY,
+                out surfaceY, out unitNormal))
+        {
+            effectiveTraction = EvaluateCoulombSlopeTraction(in unitNormal, DefaultSlopeFrictionMu0);
+            return true;
+        }
+
+        unitNormal = Vector3.UnitY;
+        effectiveTraction = 0f;
+        return false;
+    }
+
+    private static bool ShouldUseSmoothSdf(
+        IVoxelVolume world,
+        GeologicalStratigraphyGenerator? stratigraphy,
+        Vector3 p,
+        float dy,
+        float stepHeight)
+    {
+        if (stratigraphy != null)
+        {
+            return true;
+        }
+
+        float searchMin = dy < 0f ? p.Y + dy - 0.5f : p.Y - 0.55f;
+        float searchMax = p.Y + stepHeight + 0.35f;
+        if (!SmoothVoxelSdfEvaluator.TryFindSurfaceInColumn(
+                world, null, p.X, p.Z, searchMin, searchMax, p.Y,
+                out float probeY, out Vector3 probeNorm) ||
+            probeNorm.Y <= 0.1f)
+        {
+            return false;
+        }
+
+        return IsSmooth27TapRampAt(world, p.X, probeY, p.Z);
+    }
+
+    private static bool IsSmooth27TapRampAt(IVoxelVolume world, float x, float surfaceY, float z)
+    {
+        int ix = FloorToInt(x);
+        int iy = FloorToInt(surfaceY);
+        int iz = FloorToInt(z);
+
+        // Reject if architectural voxels or low ceilings/overhangs sit in the immediate 3x3 footprint.
+        for (int dz = -1; dz <= 1; dz++)
+        {
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                for (int dy = -1; dy <= 2; dy++)
+                {
+                    Voxel v = world.GetVoxel(ix + dx, iy + dy, iz + dz);
+                    if (GreedyVoxelMesher.IsArchitecturalVoxel(in v))
+                    {
+                        return false;
+                    }
+                    if (dy >= 2 && v.IsSolid)
+                    {
+                        return false;
+                    }
+                }
+            }
+        }
+
+        // Check X and Z cardinal profiles over [-4..+4]: a genuine 27-tap slope ramp has >= 3 distinct
+        // elevation tiers (span >= 2m) with no sheer >= 2m vertical cliff risers.
+        return HasGentleMultiTierSlopeAlongAxis(world, ix, iy, iz, alongX: true) ||
+               HasGentleMultiTierSlopeAlongAxis(world, ix, iy, iz, alongX: false);
+    }
+
+    private static bool HasGentleMultiTierSlopeAlongAxis(IVoxelVolume world, int ix, int iy, int iz, bool alongX)
+    {
+        int minH = int.MaxValue;
+        int maxH = int.MinValue;
+        int prevH = int.MinValue;
+
+        for (int k = -4; k <= 4; k++)
+        {
+            int cx = alongX ? ix + k : ix;
+            int cz = alongX ? iz : iz + k;
+
+            int top = int.MinValue;
+            for (int y = iy + 4; y >= iy - 4; y--)
+            {
+                Voxel v = world.GetVoxel(cx, y, cz);
+                if (v.IsSolid)
+                {
+                    if (GreedyVoxelMesher.IsArchitecturalVoxel(in v)) return false;
+                    top = y;
+                    break;
+                }
+            }
+
+            if (top == int.MinValue) return false;
+            if (prevH != int.MinValue && Math.Abs(top - prevH) > 1) return false;
+
+            prevH = top;
+            if (top < minH) minH = top;
+            if (top > maxH) maxH = top;
+        }
+
+        return (maxH - minH) >= 2;
     }
 
     /// <summary>
-    /// Checks whether the upper body (above knee clearance +0.55m) overlaps any architectural voxel or
-    /// non-surface solid obstruction (walls, ceilings, overhangs) at the candidate continuous position,
-    /// while ignoring the walkable natural hill surface voxel of each column itself.
+    /// Checks whether the body's torso/head intersects solid Smooth SDF geometry (walls, steep cliffs,
+    /// cave ceilings, or overhangs) at candidate feet position (<paramref name="x"/>, <paramref name="surfaceY"/>, <paramref name="z"/>).
+    /// When a movement direction is supplied, trailing corners behind the move are ignored so bodies sliding
+    /// downhill away from a steep cliff are not pinned by their trailing shoulder.
     /// </summary>
-    private static bool OverlapsUpperBody(
+    private static bool OverlapsSmoothSdfUpperBody(
         IVoxelVolume world,
-        GeologicalStratigraphyGenerator stratigraphy,
+        GeologicalStratigraphyGenerator? stratigraphy,
         float x,
         float surfaceY,
         float z,
         Vector3 halfExtents,
-        float height)
+        float height,
+        float moveDirX = 0f,
+        float moveDirZ = 0f)
     {
-        int xMin = FloorToInt(x - halfExtents.X + Skin);
-        int xMax = FloorToInt(x + halfExtents.X - Skin);
-        int zMin = FloorToInt(z - halfExtents.Z + Skin);
-        int zMax = FloorToInt(z + halfExtents.Z - Skin);
-        int yMin = FloorToInt(surfaceY + 0.55f);
-        int yMax = FloorToInt(surfaceY + height - Skin);
-        for (int cz = zMin; cz <= zMax; cz++)
+        float yLow = surfaceY + MathF.Min(0.55f, height * 0.45f);
+        float yMid = surfaceY + height * 0.65f;
+        float yHigh = surfaceY + MathF.Max(yLow - surfaceY + 0.05f, height - Skin);
+
+        if (SmoothVoxelSdfEvaluator.SampleDensity(world, stratigraphy, x, yLow, z) > SmoothVoxelSdfEvaluator.IsoLevel ||
+            SmoothVoxelSdfEvaluator.SampleDensity(world, stratigraphy, x, yMid, z) > SmoothVoxelSdfEvaluator.IsoLevel ||
+            SmoothVoxelSdfEvaluator.SampleDensity(world, stratigraphy, x, yHigh, z) > SmoothVoxelSdfEvaluator.IsoLevel)
         {
-            for (int cx = xMin; cx <= xMax; cx++)
+            return true;
+        }
+
+        if (stratigraphy == null && height > 0.5f)
+        {
+            int bx = FloorToInt(x);
+            int by = FloorToInt(surfaceY + 0.15f);
+            int bz = FloorToInt(z);
+            if (world.GetVoxel(bx, by, bz).IsSolid && world.GetVoxel(bx, by + 1, bz).IsSolid)
             {
-                int colSurfFloor = FloorToInt(stratigraphy.GetContinuousSurfaceElevation(cx + 0.5f, cz + 0.5f) + DualContourSurfaceBias);
-                for (int y = yMin; y <= yMax; y++)
+                return true;
+            }
+        }
+
+        bool hasDir = (moveDirX * moveDirX + moveDirZ * moveDirZ) > 1e-10f;
+        float rx = MathF.Max(0f, halfExtents.X - Skin);
+        float rz = MathF.Max(0f, halfExtents.Z - Skin);
+        for (int sx = -1; sx <= 1; sx += 2)
+        {
+            float ox = sx * rx;
+            float cx = x + ox;
+            for (int sz = -1; sz <= 1; sz += 2)
+            {
+                float oz = sz * rz;
+                if (hasDir && (ox * moveDirX + oz * moveDirZ) < -1e-6f)
                 {
-                    Voxel vx = world.GetVoxel(cx, y, cz);
-                    if (!vx.IsSolid) continue;
-                    if (vx.IsArchitectural || y > colSurfFloor)
-                        return true;
+                    continue;
+                }
+                float cz = z + oz;
+                if (SmoothVoxelSdfEvaluator.SampleDensity(world, stratigraphy, cx, yHigh, cz) > SmoothVoxelSdfEvaluator.IsoLevel)
+                {
+                    return true;
+                }
+                if (height > 0.8f && SmoothVoxelSdfEvaluator.SampleDensity(world, stratigraphy, cx, yMid, cz) > SmoothVoxelSdfEvaluator.IsoLevel)
+                {
+                    return true;
                 }
             }
         }
+
         return false;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool LeadingFootHitsSmoothSdfWall(
+        IVoxelVolume world,
+        GeologicalStratigraphyGenerator? stratigraphy,
+        Vector3 p,
+        Vector3 h,
+        int axis,
+        float movedDelta)
+    {
+        float sign = movedDelta > 0f ? 1f : -1f;
+        float checkX = axis == AxisX ? p.X + sign * h.X * 0.9f : p.X;
+        float checkZ = axis == AxisZ ? p.Z + sign * h.Z * 0.9f : p.Z;
+        float checkY = p.Y + MathF.Min(0.45f, h.Y);
+        return SmoothVoxelSdfEvaluator.SampleDensity(world, stratigraphy, checkX, checkY, checkZ) > SmoothVoxelSdfEvaluator.IsoLevel;
     }
 }

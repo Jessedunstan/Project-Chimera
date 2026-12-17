@@ -307,7 +307,8 @@ public partial class MainWorld
                     var (_, toolStriker, _, _, _, _) = GetActiveStriker(workSpeed);
                     int slotIdx = Math.Clamp(_activeHotbarSlot - 1, 0, 3);
 
-                    _pendingEdits.Enqueue(new VoxelEditAction(hit.VoxelX, hit.VoxelY, hit.VoxelZ, MaterialId.None, IsMine: true, Striker: toolStriker, SlotIndex: slotIdx, IsInstant: false));
+                    var localHit = Chimera.Core.Macro.Flora.TreeChopEngine.LocalHitPoint(origin, dir, hit.Distance, hit.VoxelX, hit.VoxelY, hit.VoxelZ);
+                    _pendingEdits.Enqueue(new VoxelEditAction(hit.VoxelX, hit.VoxelY, hit.VoxelZ, MaterialId.None, IsMine: true, Striker: toolStriker, SlotIndex: slotIdx, IsInstant: false, LocalHit: localHit, StrikeDir: dir));
 
                     var hitCoord = (hit.VoxelX, hit.VoxelY, hit.VoxelZ);
                     float currentProgress = PredictMiningProgress(hitCoord, targetVoxel.Material, in toolStriker, includeNextStrike: true);

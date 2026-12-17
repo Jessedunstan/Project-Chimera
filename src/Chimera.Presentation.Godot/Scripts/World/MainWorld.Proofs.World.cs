@@ -943,16 +943,35 @@ public partial class MainWorld
             int cx = (int)MathF.Floor(_showcaseBarnOrigin.X);
             int cy = (int)MathF.Floor(_showcaseBarnOrigin.Y);
             int cz = (int)MathF.Floor(_showcaseBarnOrigin.Z) + 3;
-            _microBrickPool.CarveAtWorldHit(
-                cx, cy, cz,
-                new System.Numerics.Vector3(0.5f, 0.65f, 0.5f),
-                System.Numerics.Vector3.UnitY,
-                0.36f,
-                MaterialId.RockGranite,
-                _detachedIslandScratch.AsSpan(),
-                out int carved,
-                out _,
-                out _);
+            int carved;
+            if (_voxelWorld != null)
+            {
+                _microBrickPool.CarveAtWorldHit(
+                    _voxelWorld,
+                    cx, cy, cz,
+                    new System.Numerics.Vector3(0.5f, 0.65f, 0.5f),
+                    System.Numerics.Vector3.UnitY,
+                    0.36f,
+                    MaterialId.RockGranite,
+                    _detachedIslandScratch.AsSpan(),
+                    out carved,
+                    out _,
+                    out bool proofEmptied);
+                if (proofEmptied) _needsRemesh = true;
+            }
+            else
+            {
+                _microBrickPool.CarveAtWorldHit(
+                    cx, cy, cz,
+                    new System.Numerics.Vector3(0.5f, 0.65f, 0.5f),
+                    System.Numerics.Vector3.UnitY,
+                    0.36f,
+                    MaterialId.RockGranite,
+                    _detachedIslandScratch.AsSpan(),
+                    out carved,
+                    out _,
+                    out _);
+            }
             _detonateEngine.EmitTerrainMicroDebris(
                 new System.Numerics.Vector3(cx + 0.5f, cy + 0.65f, cz + 0.5f),
                 new System.Numerics.Vector3(0f, 2.0f, 0.6f),

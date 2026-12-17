@@ -115,5 +115,23 @@ When scaling any creature or weather-driven system via `SliderId`:
 |---|---|---|
 | **Project Chimera Core** | `src/Chimera.Core/Ecology/Anatomy/CreatureSkeletonRigSpec.cs` (`CreatureRigCriteriaValidator`) | Rejects cyclic bones, missing tendons, missing decapitation points, invalid asset IDs, zero mass |
 | **Project Chimera Tests** | `src/Chimera.Tests/CreatureRigAndAnatomyCriteriaTests.cs` & `SpectralOceanWaveTests.cs` | Blocks PRs/commits if any catalog creature fails the 12 criteria or allocates GC bytes |
-| **ChimeraForge Checklists** | `ChimeraForge/chimera_forge/checklists.py` (`validate_creature_asset_spec`, `validate_asset_manifest_labeling`) | Blocks unlabelled, uncategorized, or anatomically incomplete creature exports |
+| **ChimeraForge Checklists** | `ChimeraForge/chimera_forge/checklists.py` (`validate_creature_asset_spec`, `validate_asset_manifest_labeling`, `validate_material_spec`, `validate_non_creature_voxel_grid`) | Blocks unlabelled, uncategorized, or anatomically incomplete creature exports, materials missing `single_voxel_break_shape`, and non-creature assets missing a material-mapped local voxel grid |
 | **ChimeraForge Blind Grader** | `ChimeraForge/chimera_forge/grader.py` & `workspace/grader_rubrics/creature.json` | Rejects creature meshes missing bones, tendons, rigging sockets, decapitation points, or reference match |
+
+---
+
+## 5. Smooth-Mesh Fracture, Local Voxel Grids & Single-Voxel Break Shapes
+
+Every non-creature item (`props`, `weapons`, `vessels`, `building_parts`, `flora`, `furniture`) and every `MaterialId` MUST obey the following fracture and representation contract:
+
+1. **Corresponding Material-Mapped Local Voxel Grid (Non-Creatures):**
+   - Every non-creature item MUST ship with a local voxel grid (`.vox` + `.microvoxel.json`) whose voxel slots map directly to the overlapping `MaterialId`s.
+   - Voxels remain **hidden** during normal rendering; the item renders in its **smooth mesh form** at all times.
+2. **Smooth-Mesh Preservation During Partial Destruction:**
+   - Even when an item is half-destroyed or severed (e.g., a tree chopped in half), both the remaining rooted/attached portion and any large severed pieces MUST remain in their **smooth mesh form**—never reverting the whole item to blocky cubes.
+3. **Multi-Voxel Detached Chunks (`>= 2` linked voxels):**
+   - Any detached cluster of 2 or more linked voxels MUST undergo a fast, **non-self-intersecting remesh** (clean manifold surface / cap generation with zero self-intersecting faces) so the broken chunk reads as a solid smooth fragment.
+4. **Single-Voxel Detached Bits (`1` voxel) — Material Break Shapes:**
+   - Single-voxel detached debris MUST NOT render as a plain square block or trigger expensive per-voxel remeshing.
+   - Instead, single-voxel debris swaps to the material's declared `single_voxel_break_shape` (e.g., `wood_chip` for wood/timber, `stone_chunk` for granite, `slate_flake` for slate, `crystal_splinter` for gems, `metal_shard` for metals, `leaf_cluster` for foliage, `soil_clod` / `clay_lump` / `sand_clump` for soils).
+   - **Mandatory Material Requirement:** Every `MaterialId` (existing and future) MUST declare a valid `single_voxel_break_shape` (never `"box"`, `"cube"`, or `"square"`), enforced by `chimera_forge/checklists.py` (`validate_material_spec`) and `chimera_forge/geometry/voxel_debris.py`.

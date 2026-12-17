@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.Materials;
 
 namespace Chimera.Core.Voxels;
@@ -379,6 +380,89 @@ public unsafe struct MicroVoxelBrick8x8x8 : IEquatable<MicroVoxelBrick8x8x8>
         for (int y = 0; y < 8; y++) hc.Add(SliceMask[y]);
         return hc.ToHashCode();
     }
+
+    /// <summary>
+    /// Initializes an 8x8x8 micro-voxel brick by sampling <see cref="SmoothVoxelSdfEvaluator"/> at every
+    /// 12.5cm sub-voxel center inside cell (<paramref name="voxelX"/>, <paramref name="voxelY"/>, <paramref name="voxelZ"/>).
+    /// Occupies sub-voxel (sx, sy, sz) iff <c>density >= SmoothVoxelSdfEvaluator.IsoLevel</c>.
+    /// Architectural voxels and isolated 1m non-terrain blocks (when <paramref name="stratigraphy"/> is null)
+    /// initialize as <see cref="Full"/> to match <see cref="GreedyVoxelMesher"/> and <see cref="Physics.AabbVoxelCollider"/>.
+    /// Zero heap allocations.
+    /// </summary>
+    public static MicroVoxelBrick8x8x8 CreateFromSdf(
+        IVoxelVolume volume,
+        GeologicalStratigraphyGenerator? stratigraphy,
+        int voxelX,
+        int voxelY,
+        int voxelZ,
+        out int occupiedCount)
+    {
+        ArgumentNullException.ThrowIfNull(volume);
+
+        Voxel voxel = volume.GetVoxel(voxelX, voxelY, voxelZ);
+        if (voxel.IsAir || !voxel.IsSolid)
+        {
+            occupiedCount = 0;
+            return Empty;
+        }
+
+        if (GreedyVoxelMesher.IsArchitecturalVoxel(in voxel))
+        {
+            occupiedCount = TotalSubVoxels;
+            return Full;
+        }
+
+        if (stratigraphy == null && !HasAnySolid26Neighbor(volume, voxelX, voxelY, voxelZ))
+        {
+            occupiedCount = TotalSubVoxels;
+            return Full;
+        }
+
+        Span<float> corners8 = stackalloc float[8];
+        SmoothVoxelSdfEvaluator.EvaluateCellCorners(volume, stratigraphy, voxelX, voxelY, voxelZ, corners8);
+
+        var brick = new MicroVoxelBrick8x8x8();
+        int count = 0;
+        for (int sy = 0; sy < SubDim; sy++)
+        {
+            float fy = (voxelY + (sy + 0.5f) * SubVoxelSizeMeters) - voxelY;
+            ulong slice = 0UL;
+            for (int sz = 0; sz < SubDim; sz++)
+            {
+                float fz = (voxelZ + (sz + 0.5f) * SubVoxelSizeMeters) - voxelZ;
+                for (int sx = 0; sx < SubDim; sx++)
+                {
+                    float fx = (voxelX + (sx + 0.5f) * SubVoxelSizeMeters) - voxelX;
+                    if (SmoothVoxelSdfEvaluator.EvaluateTrilinearDensity(corners8, fx, fy, fz) >= SmoothVoxelSdfEvaluator.IsoLevel)
+                    {
+                        slice |= 1UL << BitIndex(sx, sz);
+                        count++;
+                    }
+                }
+            }
+            brick.SliceMask[sy] = slice;
+        }
+
+        occupiedCount = count;
+        return brick;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool HasAnySolid26Neighbor(IVoxelVolume volume, int vx, int vy, int vz)
+    {
+        for (int dz = -1; dz <= 1; dz++)
+        {
+            for (int dy = -1; dy <= 1; dy++)
+            {
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    if (dx == 0 && dy == 0 && dz == 0) continue;
+                    if (volume.GetVoxel(vx + dx, vy + dy, vz + dz).IsSolid) return true;
+                }
+            }
+        }
+        return false;
+    }
 }
 
 /// <summary>
@@ -400,9 +484,14 @@ public struct DamagedMicroBrickRecord
 /// </summary>
 public sealed class CopyOnWriteMicroBrickPool
 {
-    private readonly Dictionary<(int X, int Y, int Z), DamagedMicroBrickRecord> _damagedBricks = new(64);
+    private readonly Dictionary<(int X, int Y, int Z), DamagedMicroBrickRecord> _damagedBricks;
     private readonly object _syncLock = new();
     private int _version;
+
+    public CopyOnWriteMicroBrickPool(int initialCapacity = 512)
+    {
+        _damagedBricks = new Dictionary<(int X, int Y, int Z), DamagedMicroBrickRecord>(initialCapacity);
+    }
 
     public int ActiveBrickCount
     {
@@ -500,6 +589,74 @@ public sealed class CopyOnWriteMicroBrickPool
     }
 
     /// <summary>
+    /// Ensures a micro-voxel brick for (<paramref name="voxelX"/>, <paramref name="voxelY"/>, <paramref name="voxelZ"/>)
+    /// is initialized from <see cref="SmoothVoxelSdfEvaluator"/> if not already present.
+    /// Returns false (and cleanly clears the voxel to <see cref="Voxel.Air"/> and removes any empty brick)
+    /// if the initialized brick has 0 occupied sub-voxels. Zero steady-state heap allocations.
+    /// </summary>
+    public bool TryInitializeOrGetSdfBrick(
+        VoxelWorld world,
+        GeologicalStratigraphyGenerator? stratigraphy,
+        int voxelX,
+        int voxelY,
+        int voxelZ,
+        MaterialId material,
+        out MicroVoxelBrick8x8x8 brick)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        var key = (voxelX, voxelY, voxelZ);
+
+        lock (_syncLock)
+        {
+            if (_damagedBricks.TryGetValue(key, out var existing))
+            {
+                if (!existing.Brick.IsEmpty)
+                {
+                    brick = existing.Brick;
+                    return true;
+                }
+
+                _damagedBricks.Remove(key);
+                _version++;
+                brick = default;
+                // Clear empty brick below after releasing _syncLock
+            }
+        }
+
+        brick = MicroVoxelBrick8x8x8.CreateFromSdf(world, stratigraphy, voxelX, voxelY, voxelZ, out int occupiedCount);
+        if (occupiedCount == 0)
+        {
+            RemoveBrick(voxelX, voxelY, voxelZ);
+            world.SetVoxel(voxelX, voxelY, voxelZ, Voxel.Air);
+            return false;
+        }
+
+        if (occupiedCount < MicroVoxelBrick8x8x8.TotalSubVoxels)
+        {
+            lock (_syncLock)
+            {
+                if (_damagedBricks.TryGetValue(key, out var existing))
+                {
+                    brick = existing.Brick;
+                    return !brick.IsEmpty;
+                }
+
+                _damagedBricks[key] = new DamagedMicroBrickRecord
+                {
+                    X = voxelX,
+                    Y = voxelY,
+                    Z = voxelZ,
+                    Material = material,
+                    Brick = brick
+                };
+                _version++;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// Material-aware physical micro-voxel carving on a 1m terrain cell:
     /// - Wood/Timber -> anisotropic grain splinters (2.4x stretch)
     /// - Layered sedimentary stone -> flat cleavage slabs (1.8x horizontal stretch)
@@ -526,56 +683,174 @@ public sealed class CopyOnWriteMicroBrickPool
                 ? existing.Brick
                 : MicroVoxelBrick8x8x8.Full;
 
-            // Clamp hit inside [0..1] local brick space
-            var clampedHit = new Vector3(
-                Math.Clamp(localHitMeters.X, 0.0f, 1.0f),
-                Math.Clamp(localHitMeters.Y, 0.0f, 1.0f),
-                Math.Clamp(localHitMeters.Z, 0.0f, 1.0f));
+            CarveBrickInternal(
+                ref brick,
+                localHitMeters,
+                strikeDirection,
+                radiusMeters,
+                material,
+                anchorTop: false,
+                outDetachedIslands,
+                out carvedCount,
+                out detachedIslandCount,
+                out brickEmptied);
 
-            // Material-driven fracture morphology derived from MaterialRegistry (Law V: zero hardcoded material lists)
-            var category = MaterialRegistry.GetCategory(material);
-            if (category == MaterialCategory.Organic)
-            {
-                carvedCount = brick.CarveAnisotropicFracture(clampedHit, Vector3.UnitY, radiusMeters, anisotropyRatio: 2.4f);
-            }
-            else if (category == MaterialCategory.SedimentaryRock)
-            {
-                Vector3 strataAxis = MathF.Abs(strikeDirection.X) > MathF.Abs(strikeDirection.Z) ? Vector3.UnitZ : Vector3.UnitX;
-                carvedCount = brick.CarveAnisotropicFracture(clampedHit, strataAxis, radiusMeters, anisotropyRatio: 1.8f);
-            }
-            else
-            {
-                carvedCount = brick.CarveSphere(clampedHit, radiusMeters);
-            }
+            CommitCarvedBrickLocked(key, in brick, material, brickEmptied);
+        }
+    }
 
+    /// <summary>
+    /// Authoritative <see cref="VoxelWorld"/>-coupled micro-voxel carving:
+    /// initializes any new terrain brick from <see cref="SmoothVoxelSdfEvaluator"/> instead of a solid 8x8x8 cube,
+    /// carves at <paramref name="localHitMeters"/>, splits detached islands, and cleanly clears empty cells to
+    /// <see cref="Voxel.Air"/> (removing the brick and dirtying chunk/meshing state) with zero heap allocations.
+    /// </summary>
+    public void CarveAtWorldHit(
+        VoxelWorld world,
+        int voxelX,
+        int voxelY,
+        int voxelZ,
+        Vector3 localHitMeters,
+        Vector3 strikeDirection,
+        float radiusMeters,
+        MaterialId material,
+        Span<MicroVoxelBrick8x8x8> outDetachedIslands,
+        out int carvedCount,
+        out int detachedIslandCount,
+        out bool brickEmptied)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+
+        Voxel target = world.GetVoxel(voxelX, voxelY, voxelZ);
+        if (target.IsAir)
+        {
+            RemoveBrick(voxelX, voxelY, voxelZ);
+            carvedCount = 0;
             detachedIslandCount = 0;
-            if (carvedCount > 0 && !brick.IsEmpty && outDetachedIslands.Length > 0)
-            {
-                detachedIslandCount = brick.SplitDisconnectedIslands(
-                    outDetachedIslands,
-                    anchorBottom: true,
-                    anchorTop: false,
-                    anchorSides: true);
-            }
+            brickEmptied = true;
+            return;
+        }
 
-            brickEmptied = brick.IsEmpty;
-            if (brickEmptied || brick.IsFull)
+        var key = (voxelX, voxelY, voxelZ);
+        bool hasExisting;
+        lock (_syncLock)
+        {
+            hasExisting = _damagedBricks.ContainsKey(key);
+        }
+
+        MicroVoxelBrick8x8x8 sdfSeedBrick = default;
+        if (!hasExisting)
+        {
+            sdfSeedBrick = MicroVoxelBrick8x8x8.CreateFromSdf(world, world.Stratigraphy, voxelX, voxelY, voxelZ, out int initialOccupied);
+            if (initialOccupied == 0)
             {
-                if (_damagedBricks.Remove(key))
-                    _version++;
+                RemoveBrick(voxelX, voxelY, voxelZ);
+                world.SetVoxel(voxelX, voxelY, voxelZ, Voxel.Air);
+                carvedCount = 0;
+                detachedIslandCount = 0;
+                brickEmptied = true;
+                return;
             }
-            else
-            {
-                _damagedBricks[key] = new DamagedMicroBrickRecord
-                {
-                    X = voxelX,
-                    Y = voxelY,
-                    Z = voxelZ,
-                    Material = material,
-                    Brick = brick
-                };
+        }
+
+        bool anchorTop = world.GetVoxel(voxelX, voxelY + 1, voxelZ).IsSolid;
+
+        lock (_syncLock)
+        {
+            MicroVoxelBrick8x8x8 brick = _damagedBricks.TryGetValue(key, out var existing)
+                ? existing.Brick
+                : (!hasExisting
+                    ? sdfSeedBrick
+                    : MicroVoxelBrick8x8x8.Full);
+
+            CarveBrickInternal(
+                ref brick,
+                localHitMeters,
+                strikeDirection,
+                radiusMeters,
+                material,
+                anchorTop,
+                outDetachedIslands,
+                out carvedCount,
+                out detachedIslandCount,
+                out brickEmptied);
+
+            CommitCarvedBrickLocked(key, in brick, material, brickEmptied);
+        }
+
+        if (brickEmptied)
+        {
+            world.SetVoxel(voxelX, voxelY, voxelZ, Voxel.Air);
+        }
+    }
+
+    private static void CarveBrickInternal(
+        ref MicroVoxelBrick8x8x8 brick,
+        Vector3 localHitMeters,
+        Vector3 strikeDirection,
+        float radiusMeters,
+        MaterialId material,
+        bool anchorTop,
+        Span<MicroVoxelBrick8x8x8> outDetachedIslands,
+        out int carvedCount,
+        out int detachedIslandCount,
+        out bool brickEmptied)
+    {
+        var clampedHit = new Vector3(
+            Math.Clamp(localHitMeters.X, 0.0f, 1.0f),
+            Math.Clamp(localHitMeters.Y, 0.0f, 1.0f),
+            Math.Clamp(localHitMeters.Z, 0.0f, 1.0f));
+
+        var category = MaterialRegistry.GetCategory(material);
+        if (category == MaterialCategory.Organic)
+        {
+            carvedCount = brick.CarveAnisotropicFracture(clampedHit, Vector3.UnitY, radiusMeters, anisotropyRatio: 2.4f);
+        }
+        else if (category == MaterialCategory.SedimentaryRock)
+        {
+            Vector3 strataAxis = MathF.Abs(strikeDirection.X) > MathF.Abs(strikeDirection.Z) ? Vector3.UnitZ : Vector3.UnitX;
+            carvedCount = brick.CarveAnisotropicFracture(clampedHit, strataAxis, radiusMeters, anisotropyRatio: 1.8f);
+        }
+        else
+        {
+            carvedCount = brick.CarveSphere(clampedHit, radiusMeters);
+        }
+
+        detachedIslandCount = 0;
+        if (carvedCount > 0 && !brick.IsEmpty && outDetachedIslands.Length > 0)
+        {
+            detachedIslandCount = brick.SplitDisconnectedIslands(
+                outDetachedIslands,
+                anchorBottom: true,
+                anchorTop: anchorTop,
+                anchorSides: true);
+        }
+
+        brickEmptied = brick.IsEmpty;
+    }
+
+    private void CommitCarvedBrickLocked(
+        (int X, int Y, int Z) key,
+        in MicroVoxelBrick8x8x8 brick,
+        MaterialId material,
+        bool brickEmptied)
+    {
+        if (brickEmptied || brick.IsFull)
+        {
+            if (_damagedBricks.Remove(key))
                 _version++;
-            }
+        }
+        else
+        {
+            _damagedBricks[key] = new DamagedMicroBrickRecord
+            {
+                X = key.X,
+                Y = key.Y,
+                Z = key.Z,
+                Material = material,
+                Brick = brick
+            };
+            _version++;
         }
     }
 

@@ -68,6 +68,18 @@ public sealed class VoxelWorld : IVoxelVolume
     /// </summary>
     public bool StreamsChunks { get; init; }
 
+    /// <summary>
+    /// Authoritative Copy-on-Write 8x8x8 (12.5cm) micro-voxel brick pool for damaged terrain and carved blocks.
+    /// Shared between Core mining/collision and Godot presentation with 0-byte steady-state GC.
+    /// </summary>
+    public CopyOnWriteMicroBrickPool MicroBricks { get; } = new();
+
+    /// <summary>
+    /// Optional continuous geological stratigraphy generator used by <see cref="SmoothVoxelSdfEvaluator"/>
+    /// when initializing <see cref="MicroVoxelBrick8x8x8"/> sub-voxel occupancy on terrain fracture.
+    /// </summary>
+    public GeologicalStratigraphyGenerator? Stratigraphy { get; set; }
+
     /// <summary>Number of chunks currently resident in the world.</summary>
     public int ChunkCount
     {
@@ -177,6 +189,122 @@ public sealed class VoxelWorld : IVoxelVolume
     }
 
     /// <summary>
+    /// Copies a contiguous world-space box [minX..minX+sizeX-1] x [minY..minY+sizeY-1] x [minZ..minZ+sizeZ-1]
+    /// into <paramref name="dest"/> (indexed as <c>dx + sizeX * (dy + sizeY * dz)</c>) under a single chunk lock.
+    /// Outputs <paramref name="hasNaturalNonAir"/> when any copied voxel is non-air and non-architectural.
+    /// Zero heap allocations.
+    /// </summary>
+    public void CopyVoxelRegion(
+        int minX, int minY, int minZ,
+        int sizeX, int sizeY, int sizeZ,
+        Span<Voxel> dest,
+        out bool hasNaturalNonAir)
+    {
+        int total = sizeX * sizeY * sizeZ;
+        if (total <= 0)
+        {
+            hasNaturalNonAir = false;
+            return;
+        }
+
+        dest = dest.Slice(0, total);
+        hasNaturalNonAir = false;
+
+        int cMinX = minX >> ChunkShift;
+        int cMaxX = (minX + sizeX - 1) >> ChunkShift;
+        int cMinY = minY >> ChunkShift;
+        int cMaxY = (minY + sizeY - 1) >> ChunkShift;
+        int cMinZ = minZ >> ChunkShift;
+        int cMaxZ = (minZ + sizeZ - 1) >> ChunkShift;
+
+        lock (_chunkSyncLock)
+        {
+            if (cMinX == cMaxX && cMinY == cMaxY && cMinZ == cMaxZ)
+            {
+                if (!_chunks.TryGetValue(new ChunkCoord(cMinX, cMinY, cMinZ), out VoxelChunk? chunk) || chunk.IsEmpty)
+                {
+                    dest.Fill(Voxel.Air);
+                    return;
+                }
+
+                ReadOnlySpan<Voxel> src = chunk.AsSpan();
+                int lx0 = minX & ChunkMask;
+                int ly0 = minY & ChunkMask;
+                int lz0 = minZ & ChunkMask;
+
+                for (int dz = 0; dz < sizeZ; dz++)
+                {
+                    int lz = lz0 + dz;
+                    int dstZBase = dz * sizeY * sizeX;
+                    for (int dy = 0; dy < sizeY; dy++)
+                    {
+                        int srcIdx = VoxelChunk.GetIndex(lx0, ly0 + dy, lz);
+                        int dstIdx = dstZBase + (dy * sizeX);
+                        src.Slice(srcIdx, sizeX).CopyTo(dest.Slice(dstIdx, sizeX));
+                    }
+                }
+            }
+            else
+            {
+                dest.Fill(Voxel.Air);
+                for (int cz = cMinZ; cz <= cMaxZ; cz++)
+                {
+                    int chunkWorldZ = cz << ChunkShift;
+                    int wzStart = Math.Max(minZ, chunkWorldZ);
+                    int wzEnd = Math.Min(minZ + sizeZ - 1, chunkWorldZ + MaxLocal);
+
+                    for (int cy = cMinY; cy <= cMaxY; cy++)
+                    {
+                        int chunkWorldY = cy << ChunkShift;
+                        int wyStart = Math.Max(minY, chunkWorldY);
+                        int wyEnd = Math.Min(minY + sizeY - 1, chunkWorldY + MaxLocal);
+
+                        for (int cx = cMinX; cx <= cMaxX; cx++)
+                        {
+                            if (!_chunks.TryGetValue(new ChunkCoord(cx, cy, cz), out VoxelChunk? chunk) || chunk.IsEmpty)
+                            {
+                                continue;
+                            }
+
+                            int chunkWorldX = cx << ChunkShift;
+                            int wxStart = Math.Max(minX, chunkWorldX);
+                            int wxEnd = Math.Min(minX + sizeX - 1, chunkWorldX + MaxLocal);
+                            int runX = wxEnd - wxStart + 1;
+                            int lxStart = wxStart - chunkWorldX;
+                            int dxStart = wxStart - minX;
+
+                            ReadOnlySpan<Voxel> src = chunk.AsSpan();
+                            for (int wz = wzStart; wz <= wzEnd; wz++)
+                            {
+                                int lz = wz - chunkWorldZ;
+                                int dz = wz - minZ;
+                                for (int wy = wyStart; wy <= wyEnd; wy++)
+                                {
+                                    int ly = wy - chunkWorldY;
+                                    int dy = wy - minY;
+                                    int srcIdx = VoxelChunk.GetIndex(lxStart, ly, lz);
+                                    int dstIdx = dxStart + sizeX * (dy + sizeY * dz);
+                                    src.Slice(srcIdx, runX).CopyTo(dest.Slice(dstIdx, runX));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        for (int i = 0; i < total; i++)
+        {
+            ref readonly Voxel v = ref dest[i];
+            if (!v.IsAir && !GreedyVoxelMesher.IsArchitecturalVoxel(in v))
+            {
+                hasNaturalNonAir = true;
+                break;
+            }
+        }
+    }
+
+    /// <summary>
     /// Checks whether the voxel column directly above (wx, wy, wz) contains a solid voxel within maxScanDistance blocks.
     /// Returns true if shielded by an overhead cave roof, canopy, or engineered shelter ceiling; false if open to sky.
     /// Zero heap allocations.
@@ -221,6 +349,11 @@ public sealed class VoxelWorld : IVoxelVolume
         if (!chunk.SetVoxel(lx, ly, lz, voxel))
         {
             return false;
+        }
+
+        if (voxel.IsAir)
+        {
+            MicroBricks.RemoveBrick(worldX, worldY, worldZ);
         }
 
         // VoxelChunk.SetVoxel already marked the owner dirty; now dirty border neighbors
@@ -281,9 +414,48 @@ public sealed class VoxelWorld : IVoxelVolume
         float shearThresholdModifier = 1.0f,
         float macroWorkScale = 1.0f)
     {
+        return MineVoxelWithStrikerCore(
+            worldX, worldY, worldZ,
+            in striker,
+            carveBrick: false,
+            localHitMeters: default,
+            strikeDirection: default,
+            carveRadiusMeters: 0.0f,
+            outDetachedIslands: Span<MicroVoxelBrick8x8x8>.Empty,
+            out minedMaterial,
+            out outcome,
+            out _,
+            out _,
+            priorAccumulatedDamage,
+            shearThresholdModifier,
+            macroWorkScale);
+    }
+
+    private bool MineVoxelWithStrikerCore(
+        int worldX,
+        int worldY,
+        int worldZ,
+        in StrikerGeometry striker,
+        bool carveBrick,
+        System.Numerics.Vector3 localHitMeters,
+        System.Numerics.Vector3 strikeDirection,
+        float carveRadiusMeters,
+        Span<MicroVoxelBrick8x8x8> outDetachedIslands,
+        out MaterialId minedMaterial,
+        out VoxelExcavationOutcome outcome,
+        out int carvedMicroVoxels,
+        out int detachedIslandCount,
+        float priorAccumulatedDamage,
+        float shearThresholdModifier,
+        float macroWorkScale)
+    {
+        carvedMicroVoxels = 0;
+        detachedIslandCount = 0;
+
         Voxel current = GetVoxel(worldX, worldY, worldZ);
         if (current.IsAir)
         {
+            MicroBricks.RemoveBrick(worldX, worldY, worldZ);
             minedMaterial = MaterialId.None;
             outcome = default;
             return false;
@@ -340,9 +512,111 @@ public sealed class VoxelWorld : IVoxelVolume
             {
                 SetVoxel(worldX, worldY, worldZ, updated);
             }
+
+            if (carveBrick)
+            {
+                MicroBricks.CarveAtWorldHit(
+                    this,
+                    worldX, worldY, worldZ,
+                    localHitMeters,
+                    strikeDirection,
+                    carveRadiusMeters,
+                    current.Material,
+                    outDetachedIslands,
+                    out carvedMicroVoxels,
+                    out detachedIslandCount,
+                    out bool brickEmptied);
+
+                if (brickEmptied)
+                {
+                    outcome = new VoxelExcavationOutcome(
+                        isExcavated: true,
+                        DfStrikeResultType.Shattered,
+                        outcome.AppliedShearStressKpa,
+                        outcome.EffectiveShearFractureKpa,
+                        1.0f,
+                        outcome.DamageDealt,
+                        outcome.TransferredMomentum,
+                        outcome.KineticEnergyJoules);
+                    return true;
+                }
+            }
+            else if (!MicroBricks.TryInitializeOrGetSdfBrick(this, Stratigraphy, worldX, worldY, worldZ, current.Material, out _))
+            {
+                // Initialized SDF brick had 0 occupied sub-voxels -> already cleared to Air and removed brick
+                outcome = new VoxelExcavationOutcome(
+                    isExcavated: true,
+                    DfStrikeResultType.Shattered,
+                    outcome.AppliedShearStressKpa,
+                    outcome.EffectiveShearFractureKpa,
+                    1.0f,
+                    outcome.DamageDealt,
+                    outcome.TransferredMomentum,
+                    outcome.KineticEnergyJoules);
+                return true;
+            }
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Evaluates voxel excavation, applies Newton's third law dulling, and on sub-fracture plastic deformation
+    /// initializes any new <see cref="MicroVoxelBrick8x8x8"/> from <see cref="SmoothVoxelSdfEvaluator"/> and carves
+    /// 12.5cm sub-voxels at <paramref name="localHitMeters"/>. Clears empty cells cleanly to <see cref="Voxel.Air"/>.
+    /// Zero steady-state heap allocations.
+    /// </summary>
+    public bool MineVoxelWithStriker(
+        int worldX,
+        int worldY,
+        int worldZ,
+        in StrikerGeometry striker,
+        System.Numerics.Vector3 localHitMeters,
+        System.Numerics.Vector3 strikeDirection,
+        float carveRadiusMeters,
+        Span<MicroVoxelBrick8x8x8> outDetachedIslands,
+        out MaterialId minedMaterial,
+        out VoxelExcavationOutcome outcome,
+        out StrikerGeometry resultingStriker,
+        out int carvedMicroVoxels,
+        out int detachedIslandCount,
+        float priorAccumulatedDamage = 0.0f,
+        float shearThresholdModifier = 1.0f,
+        float dullingCoefficient = UniversalKineticStrikerEngine.DefaultDullingCoefficient,
+        float macroWorkScale = 1.0f)
+    {
+        bool mined = MineVoxelWithStrikerCore(
+            worldX, worldY, worldZ,
+            in striker,
+            carveBrick: true,
+            localHitMeters,
+            strikeDirection,
+            carveRadiusMeters,
+            outDetachedIslands,
+            out minedMaterial,
+            out outcome,
+            out carvedMicroVoxels,
+            out detachedIslandCount,
+            priorAccumulatedDamage,
+            shearThresholdModifier,
+            macroWorkScale);
+
+        if (minedMaterial != MaterialId.None)
+        {
+            var targetProps = MaterialRegistry.GetProperties(minedMaterial);
+            resultingStriker = UniversalKineticStrikerEngine.ApplyNewtonThirdLawDulling(
+                in striker,
+                in targetProps,
+                outcome.TransferredMomentum,
+                dullingCoefficient
+            );
+        }
+        else
+        {
+            resultingStriker = striker;
+        }
+
+        return mined;
     }
 
     /// <summary>
@@ -767,6 +1041,7 @@ public sealed class VoxelWorld : IVoxelVolume
     {
         ArgumentNullException.ThrowIfNull(generated);
         ArgumentNullException.ThrowIfNull(stratigraphy);
+        Stratigraphy ??= stratigraphy;
         ChunkCoord coord = generated.Coord;
 
         VoxelChunk? existing;
@@ -905,6 +1180,7 @@ public sealed class VoxelWorld : IVoxelVolume
     public int GenerateRegion(GeologicalStratigraphyGenerator stratigraphy, ChunkCoord minChunk, ChunkCoord maxChunk)
     {
         ArgumentNullException.ThrowIfNull(stratigraphy);
+        Stratigraphy ??= stratigraphy;
 
         if (minChunk.X > maxChunk.X || minChunk.Y > maxChunk.Y || minChunk.Z > maxChunk.Z)
         {

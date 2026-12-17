@@ -491,14 +491,16 @@ public partial class MainWorld : Node3D
 
     // WriteExact: the worker writes ExactVoxel only if the cell still holds ExpectedVoxel (main-thread pours, harvests, wear).
     private readonly record struct VoxelEditAction(int X, int Y, int Z, MaterialId Material, bool IsMine, StrikerGeometry Striker = default, int SlotIndex = 0, bool IsInstant = false,
-        bool WriteExact = false, Chimera.Core.Voxels.Voxel ExactVoxel = default, Chimera.Core.Voxels.Voxel ExpectedVoxel = default);
+        bool WriteExact = false, Chimera.Core.Voxels.Voxel ExactVoxel = default, Chimera.Core.Voxels.Voxel ExpectedVoxel = default,
+        System.Numerics.Vector3? LocalHit = null, System.Numerics.Vector3? StrikeDir = null);
 
     /// <summary>Main thread: asks the worker (the only voxel writer) to change one cell from <paramref name="expected"/> to <paramref name="exact"/>.</summary>
     private void EnqueueExactVoxelWrite(int x, int y, int z, in Chimera.Core.Voxels.Voxel expected, in Chimera.Core.Voxels.Voxel exact) =>
         _pendingEdits.Enqueue(new VoxelEditAction(x, y, z, exact.Material, IsMine: false, WriteExact: true, ExactVoxel: exact, ExpectedVoxel: expected));
     private readonly Dictionary<(int X, int Y, int Z), float> _accumulatedMiningDamage = new();
     private volatile string _lastMiningFeedback = "Ready (Pickaxe: 12.5cm Micro-Voxel Carving | [T] /detonate | /barn)";
-    private readonly CopyOnWriteMicroBrickPool _microBrickPool = new();
+    private readonly CopyOnWriteMicroBrickPool _fallbackMicroBrickPool = new();
+    private CopyOnWriteMicroBrickPool _microBrickPool => _voxelWorld?.MicroBricks ?? _fallbackMicroBrickPool;
     private readonly MicroVoxelBrick8x8x8[] _detachedIslandScratch = new MicroVoxelBrick8x8x8[4];
     private readonly DetonateStructuralJointEngine _detonateEngine = new();
     private DetonateDestructionPresenter? _detonatePresenter;

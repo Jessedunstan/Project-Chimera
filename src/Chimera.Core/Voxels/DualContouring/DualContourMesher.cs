@@ -1,10 +1,7 @@
 using Chimera.Core.Macro.Atmosphere;
 using System;
-using System.Buffers;
 using System.Numerics;
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
-using System.Runtime.Intrinsics;
 using Chimera.Core.Macro.Biomes;
 using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.Materials;
@@ -133,32 +130,7 @@ public sealed class DualContourMesher : IVoxelMesher
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static float EvaluateRawDensity(IVoxelVolume volume, int x, int y, int z, int sizeX = 16, int sizeY = 16, int sizeZ = 16)
-    {
-        Voxel v = volume.GetVoxel(x, y, z);
-        if (v.IsAir)
-        {
-            return -1.0f;
-        }
-
-        if (IsArchitecturalVoxel(in v))
-        {
-            return -1.0f;
-        }
-
-        if (v.IsFluid)
-        {
-            // Fractional fluid volume: -1.0 (empty) to 0.0 (full 1m fluid surface)
-            return -1.0f + (v.FluidVolume / 255.0f);
-        }
-
-        if (v.IsSolid)
-        {
-            float strainPenalty = v.Sliders.StrainNormalized * 0.3f;
-            return 1.0f - strainPenalty;
-        }
-
-        return -1.0f;
-    }
+        => SmoothVoxelSdfEvaluator.EvaluateRawDensity(volume, x, y, z);
 
     /// <summary>
     /// Evaluates the continuous spatial density field via a 27-tap (3x3x3) Gaussian-weighted stencil
@@ -166,26 +138,7 @@ public sealed class DualContourMesher : IVoxelMesher
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static float EvaluateDensity(IVoxelVolume volume, int x, int y, int z, int sizeX = 16, int sizeY = 16, int sizeZ = 16)
-    {
-        float weightedSum = 0.0f;
-        for (int dz = -1; dz <= 1; dz++)
-        {
-            int az = dz == 0 ? 1 : 0;
-            for (int dy = -1; dy <= 1; dy++)
-            {
-                int ay = dy == 0 ? 1 : 0;
-                for (int dx = -1; dx <= 1; dx++)
-                {
-                    int ax = dx == 0 ? 1 : 0;
-                    // Separable 3D binomial weights [1, 2, 1]^3: center=8, face=4, edge=2, corner=1 (sum=64)
-                    float w = (float)(1 << (ax + ay + az));
-                    weightedSum += EvaluateRawDensity(volume, x + dx, y + dy, z + dz, sizeX, sizeY, sizeZ) * w;
-                }
-            }
-        }
-
-        return weightedSum * (1.0f / 64.0f);
-    }
+        => SmoothVoxelSdfEvaluator.Evaluate27TapCornerDensity(volume, x, y, z);
 
     /// <summary>
     /// Enforces crystallographic cleavage facets for exposed natural rock (igneous, sedimentary, metamorphic)
@@ -276,11 +229,7 @@ public sealed class DualContourMesher : IVoxelMesher
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool IsRockCategory(MaterialCategory cat) =>
-        cat == MaterialCategory.SedimentaryRock ||
-        cat == MaterialCategory.MetamorphicRock ||
-        cat == MaterialCategory.IgneousExtrusiveRock ||
-        cat == MaterialCategory.IgneousIntrusiveRock;
+    private static bool IsRockCategory(MaterialCategory cat) => SmoothVoxelSdfEvaluator.IsRockCategory(cat);
 
     // Search order of FindNearestNaturalSolid: the cell's own layer, then the floor below, then the layers above;
     // in each layer the cell corners (0, +1) before the outer ring (-1, +2).
@@ -336,23 +285,6 @@ public sealed class DualContourMesher : IVoxelMesher
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool IsNaturalRockVoxel(in Voxel v)
-    {
-        if (!v.IsSolid || IsArchitecturalVoxel(in v)) return false;
-        MaterialCategory cat = MaterialRegistry.GetCategory(v.Material);
-        return IsRockCategory(cat) || cat == MaterialCategory.Ore || cat == MaterialCategory.Gem;
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool IsNaturalExposedRockCornerSlab(ReadOnlySpan<Voxel> slab, int cx, int cy, int cz, in Voxel centerVoxel)
-    {
-        if (IsNaturalRockVoxel(in centerVoxel)) return true;
-        if (!centerVoxel.IsAir) return false;
-        Voxel below = slab[SlabIdx(cx, cy - 1, cz)];
-        return IsNaturalRockVoxel(in below);
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static float SmoothStep(float edge0, float edge1, float x)
     {
         float t = Math.Clamp((x - edge0) / (edge1 - edge0), 0.0f, 1.0f);
@@ -390,49 +322,16 @@ public sealed class DualContourMesher : IVoxelMesher
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Vector3 EvaluateTrilinearNormalLocal(ReadOnlySpan<float> cornerDensities, int cellX, int cellY, int cellZ, Vector3 localPos)
     {
-        float fx = Math.Clamp(localPos.X, 0f, 1f);
-        float fy = Math.Clamp(localPos.Y, 0f, 1f);
-        float fz = Math.Clamp(localPos.Z, 0f, 1f);
-
-        float omx = 1f - fx;
-        float omy = 1f - fy;
-        float omz = 1f - fz;
-
-        float d000 = cornerDensities[CornerIdx(cellX, cellY, cellZ)];
-        float d100 = cornerDensities[CornerIdx(cellX + 1, cellY, cellZ)];
-        float d010 = cornerDensities[CornerIdx(cellX, cellY + 1, cellZ)];
-        float d110 = cornerDensities[CornerIdx(cellX + 1, cellY + 1, cellZ)];
-        float d001 = cornerDensities[CornerIdx(cellX, cellY, cellZ + 1)];
-        float d101 = cornerDensities[CornerIdx(cellX + 1, cellY, cellZ + 1)];
-        float d011 = cornerDensities[CornerIdx(cellX, cellY + 1, cellZ + 1)];
-        float d111 = cornerDensities[CornerIdx(cellX + 1, cellY + 1, cellZ + 1)];
-
-        float dx =
-            (d100 - d000) * omy * omz +
-            (d110 - d010) * fy * omz +
-            (d101 - d001) * omy * fz +
-            (d111 - d011) * fy * fz;
-
-        float dy =
-            (d010 - d000) * omx * omz +
-            (d110 - d100) * fx * omz +
-            (d011 - d001) * omx * fz +
-            (d111 - d101) * fx * fz;
-
-        float dz =
-            (d001 - d000) * omx * omy +
-            (d101 - d100) * fx * omy +
-            (d011 - d010) * omx * fy +
-            (d111 - d110) * fx * fy;
-
-        Vector3 grad = new(-dx, -dy, -dz);
-        float lenSq = grad.LengthSquared();
-        if (lenSq < 1e-6f)
-        {
-            return Vector3.UnitY;
-        }
-
-        return grad / MathF.Sqrt(lenSq);
+        Span<float> c = stackalloc float[8];
+        c[0] = cornerDensities[CornerIdx(cellX, cellY, cellZ)];
+        c[1] = cornerDensities[CornerIdx(cellX + 1, cellY, cellZ)];
+        c[2] = cornerDensities[CornerIdx(cellX, cellY + 1, cellZ)];
+        c[3] = cornerDensities[CornerIdx(cellX + 1, cellY + 1, cellZ)];
+        c[4] = cornerDensities[CornerIdx(cellX, cellY, cellZ + 1)];
+        c[5] = cornerDensities[CornerIdx(cellX + 1, cellY, cellZ + 1)];
+        c[6] = cornerDensities[CornerIdx(cellX, cellY + 1, cellZ + 1)];
+        c[7] = cornerDensities[CornerIdx(cellX + 1, cellY + 1, cellZ + 1)];
+        return SmoothVoxelSdfEvaluator.EvaluateTrilinearNormal(c, localPos.X, localPos.Y, localPos.Z);
     }
 
     /// <summary>
@@ -515,39 +414,50 @@ public sealed class DualContourMesher : IVoxelMesher
         Span<float> rawDensities = ws.RawDensities.AsSpan();
         bool hasArchitectural = PopulateSlabAndRawDensities(queryVolume, slab, rawDensities);
 
-        // Vectorized separable 27-tap [1, 2, 1]^3 / 64 density evaluation across all 18^3 corners (Vector256/Vector128 + scalar fallback).
+        // Vectorized separable 27-tap [1, 2, 1]^3 / 64 density evaluation across all 18^3 corners (shared with SmoothVoxelSdfEvaluator).
         Span<float> cornerDensities = ws.CornerDensities.AsSpan();
-        Evaluate27TapDensitySimd(rawDensities, ws.TempX.AsSpan(), ws.TempXY.AsSpan(), cornerDensities);
+        SmoothVoxelSdfEvaluator.Evaluate27TapDensitySimd(rawDensities, ws.TempX.AsSpan(), ws.TempXY.AsSpan(), cornerDensities);
 
         // Apply continuous stratigraphy SDF on intact natural surface corners within +/-4.5m of surface elevation.
-        if (useContinuousSdf && (chunkWorldY + sizeY + 1) >= (minSurfY - 4.5f) && chunkWorldY <= (maxSurfY + 4.5f))
+        if (useContinuousSdf && (chunkWorldY + sizeY + 1) >= (minSurfY - SmoothVoxelSdfEvaluator.ContinuousSurfaceBandMeters) &&
+            chunkWorldY <= (maxSurfY + SmoothVoxelSdfEvaluator.ContinuousSurfaceBandMeters))
         {
             ReadOnlySpan<float> colSurf = ws.ColumnSurfaceY;
             for (int cz = 0; cz <= sizeZ + 1; cz++)
             {
+                int worldZ = chunkWorldZ + cz;
                 for (int cy = 0; cy <= sizeY + 1; cy++)
                 {
                     int worldY = chunkWorldY + cy;
-                    if (worldY < (minSurfY - 4.5f) || worldY > (maxSurfY + 4.5f)) continue;
+                    if (worldY < (minSurfY - SmoothVoxelSdfEvaluator.ContinuousSurfaceBandMeters) ||
+                        worldY > (maxSurfY + SmoothVoxelSdfEvaluator.ContinuousSurfaceBandMeters)) continue;
 
                     for (int cx = 0; cx <= sizeX + 1; cx++)
                     {
                         float surfY = colSurf[cx + (CornerStride * cz)];
-                        if (MathF.Abs(worldY - surfY) <= 4.5f &&
-                            IsIntactNaturalSurfaceCornerSlab(slab, colSurf, cx, cy, cz, chunkWorldX, chunkWorldZ, worldY, surfY))
+                        if (MathF.Abs(worldY - surfY) > SmoothVoxelSdfEvaluator.ContinuousSurfaceBandMeters) continue;
+
+                        int worldX = chunkWorldX + cx;
+                        ref readonly Voxel center = ref slab[SlabIdx(cx, cy, cz)];
+                        ref readonly Voxel below = ref slab[SlabIdx(cx, cy - 1, cz)];
+                        ref readonly Voxel above = ref slab[SlabIdx(cx, cy + 1, cz)];
+                        ref readonly Voxel nbNegX = ref slab[SlabIdx(cx - 1, cy, cz)];
+                        ref readonly Voxel nbPosX = ref slab[SlabIdx(cx + 1, cy, cz)];
+                        ref readonly Voxel nbNegZ = ref slab[SlabIdx(cx, cy, cz - 1)];
+                        ref readonly Voxel nbPosZ = ref slab[SlabIdx(cx, cy, cz + 1)];
+
+                        int fNegX = GetColumnFloor(colSurf, cx - 1, cz, worldX - 1, worldZ);
+                        int fPosX = GetColumnFloor(colSurf, cx + 1, cz, worldX + 1, worldZ);
+                        int fNegZ = GetColumnFloor(colSurf, cx, cz - 1, worldX, worldZ - 1);
+                        int fPosZ = GetColumnFloor(colSurf, cx, cz + 1, worldX, worldZ + 1);
+
+                        if (SmoothVoxelSdfEvaluator.TryComputeIntactNaturalSurfaceCornerDensity(
+                                _stratigraphy!.WorldSeed, worldX, worldY, worldZ, surfY,
+                                in center, in below, in above,
+                                in nbNegX, fNegX, in nbPosX, fPosX, in nbNegZ, fNegZ, in nbPosZ, fPosZ,
+                                out float density))
                         {
-                            float density = (surfY + 0.001f) - worldY;
-                            if (MathF.Abs(density) < 1.15f)
-                            {
-                                Voxel centerVoxel = slab[SlabIdx(cx, cy, cz)];
-                                if (IsNaturalExposedRockCornerSlab(slab, cx, cy, cz, in centerVoxel))
-                                {
-                                    float crag = ContinuousBiomeBlender.SampleRockCragFracture3D(
-                                        _stratigraphy!.WorldSeed, chunkWorldX + cx, worldY, chunkWorldZ + cz);
-                                    density += crag * 0.22f;
-                                }
-                            }
-                            cornerDensities[CornerIdx(cx, cy, cz)] = Math.Clamp(density, -1.0f, 1.0f);
+                            cornerDensities[CornerIdx(cx, cy, cz)] = density;
                         }
                     }
                 }
@@ -920,270 +830,26 @@ public sealed class DualContourMesher : IVoxelMesher
         for (int i = 0; i < SlabVolume; i++)
         {
             ref readonly Voxel v = ref slab[i];
-            if (v.IsAir)
-            {
-                rawDensities[i] = -1.0f;
-            }
-            else if (IsArchitecturalVoxel(in v))
+            if (!v.IsAir && IsArchitecturalVoxel(in v))
             {
                 rawDensities[i] = -1.0f;
                 hasArchitectural = true;
             }
-            else if (v.IsFluid)
-            {
-                rawDensities[i] = -1.0f + (v.FluidVolume / 255.0f);
-            }
-            else if (v.IsSolid)
-            {
-                rawDensities[i] = 1.0f - (v.Sliders.StrainNormalized * 0.3f);
-            }
             else
             {
-                rawDensities[i] = -1.0f;
+                rawDensities[i] = SmoothVoxelSdfEvaluator.EvaluateRawDensity(in v);
             }
         }
 
         return hasArchitectural;
     }
 
-    /// <summary>
-    /// Evaluates the separable 27-tap [1, 2, 1]^3 / 64 Gaussian density stencil over the 20^3 raw density slab
-    /// into the 18^3 corner grid using .NET 8 SIMD (<see cref="Vector256{T}"/> / <see cref="Vector128{T}"/>) with scalar fallback.
-    /// Zero heap allocations.
-    /// </summary>
-    private static void Evaluate27TapDensitySimd(
-        ReadOnlySpan<float> raw,
-        Span<float> tempX,
-        Span<float> tempXY,
-        Span<float> cornerDensities)
-    {
-        const int xCount = CornerStride; // 18
-        const int planeX = CornerStride * SlabStride; // 18 * 20 = 360
-        const int planeXY = CornerStride * CornerStride; // 18 * 18 = 324
-        const float inv64 = 1.0f / 64.0f;
-
-        ref float rawRef = ref MemoryMarshal.GetReference(raw);
-        ref float txRef = ref MemoryMarshal.GetReference(tempX);
-        ref float txyRef = ref MemoryMarshal.GetReference(tempXY);
-        ref float outRef = ref MemoryMarshal.GetReference(cornerDensities);
-
-        // Pass 1 (X): 20 * 20 rows of 18 elements -> tempX[cx, y, z] = raw[cx] + 2*raw[cx+1] + raw[cx+2]
-        if (Vector256.IsHardwareAccelerated)
-        {
-            Vector256<float> two256 = Vector256.Create(2.0f);
-            for (int row = 0; row < SlabStride * SlabStride; row++)
-            {
-                int srcBase = row * SlabStride;
-                int dstBase = row * xCount;
-
-                var a0 = Vector256.LoadUnsafe(ref Unsafe.Add(ref rawRef, srcBase));
-                var b0 = Vector256.LoadUnsafe(ref Unsafe.Add(ref rawRef, srcBase + 1));
-                var c0 = Vector256.LoadUnsafe(ref Unsafe.Add(ref rawRef, srcBase + 2));
-                (a0 + (b0 * two256) + c0).StoreUnsafe(ref Unsafe.Add(ref txRef, dstBase));
-
-                var a1 = Vector256.LoadUnsafe(ref Unsafe.Add(ref rawRef, srcBase + 8));
-                var b1 = Vector256.LoadUnsafe(ref Unsafe.Add(ref rawRef, srcBase + 9));
-                var c1 = Vector256.LoadUnsafe(ref Unsafe.Add(ref rawRef, srcBase + 10));
-                (a1 + (b1 * two256) + c1).StoreUnsafe(ref Unsafe.Add(ref txRef, dstBase + 8));
-
-                tempX[dstBase + 16] = raw[srcBase + 16] + (2.0f * raw[srcBase + 17]) + raw[srcBase + 18];
-                tempX[dstBase + 17] = raw[srcBase + 17] + (2.0f * raw[srcBase + 18]) + raw[srcBase + 19];
-            }
-
-            // Pass 2 (Y): z in [0..19], cy in [0..17], 18 elements per row
-            for (int z = 0; z < SlabStride; z++)
-            {
-                int srcZ = z * planeX;
-                int dstZ = z * planeXY;
-                for (int cy = 0; cy < CornerStride; cy++)
-                {
-                    int r0 = srcZ + (cy * xCount);
-                    int r1 = r0 + xCount;
-                    int r2 = r1 + xCount;
-                    int dst = dstZ + (cy * xCount);
-
-                    var y0a = Vector256.LoadUnsafe(ref Unsafe.Add(ref txRef, r0));
-                    var y1a = Vector256.LoadUnsafe(ref Unsafe.Add(ref txRef, r1));
-                    var y2a = Vector256.LoadUnsafe(ref Unsafe.Add(ref txRef, r2));
-                    (y0a + (y1a * two256) + y2a).StoreUnsafe(ref Unsafe.Add(ref txyRef, dst));
-
-                    var y0b = Vector256.LoadUnsafe(ref Unsafe.Add(ref txRef, r0 + 8));
-                    var y1b = Vector256.LoadUnsafe(ref Unsafe.Add(ref txRef, r1 + 8));
-                    var y2b = Vector256.LoadUnsafe(ref Unsafe.Add(ref txRef, r2 + 8));
-                    (y0b + (y1b * two256) + y2b).StoreUnsafe(ref Unsafe.Add(ref txyRef, dst + 8));
-
-                    tempXY[dst + 16] = tempX[r0 + 16] + (2.0f * tempX[r1 + 16]) + tempX[r2 + 16];
-                    tempXY[dst + 17] = tempX[r0 + 17] + (2.0f * tempX[r1 + 17]) + tempX[r2 + 17];
-                }
-            }
-
-            // Pass 3 (Z): cz in [0..17], 324 contiguous floats per plane
-            Vector256<float> scale256 = Vector256.Create(inv64);
-            for (int cz = 0; cz < CornerStride; cz++)
-            {
-                int p0 = cz * planeXY;
-                int p1 = p0 + planeXY;
-                int p2 = p1 + planeXY;
-                int k = 0;
-                for (; k <= planeXY - 8; k += 8)
-                {
-                    var z0 = Vector256.LoadUnsafe(ref Unsafe.Add(ref txyRef, p0 + k));
-                    var z1 = Vector256.LoadUnsafe(ref Unsafe.Add(ref txyRef, p1 + k));
-                    var z2 = Vector256.LoadUnsafe(ref Unsafe.Add(ref txyRef, p2 + k));
-                    ((z0 + (z1 * two256) + z2) * scale256).StoreUnsafe(ref Unsafe.Add(ref outRef, p0 + k));
-                }
-                for (; k < planeXY; k++)
-                {
-                    cornerDensities[p0 + k] = (tempXY[p0 + k] + (2.0f * tempXY[p1 + k]) + tempXY[p2 + k]) * inv64;
-                }
-            }
-            return;
-        }
-
-        if (Vector128.IsHardwareAccelerated)
-        {
-            Vector128<float> two128 = Vector128.Create(2.0f);
-            for (int row = 0; row < SlabStride * SlabStride; row++)
-            {
-                int srcBase = row * SlabStride;
-                int dstBase = row * xCount;
-                for (int cx = 0; cx < 16; cx += 4)
-                {
-                    var a = Vector128.LoadUnsafe(ref Unsafe.Add(ref rawRef, srcBase + cx));
-                    var b = Vector128.LoadUnsafe(ref Unsafe.Add(ref rawRef, srcBase + cx + 1));
-                    var c = Vector128.LoadUnsafe(ref Unsafe.Add(ref rawRef, srcBase + cx + 2));
-                    (a + (b * two128) + c).StoreUnsafe(ref Unsafe.Add(ref txRef, dstBase + cx));
-                }
-                tempX[dstBase + 16] = raw[srcBase + 16] + (2.0f * raw[srcBase + 17]) + raw[srcBase + 18];
-                tempX[dstBase + 17] = raw[srcBase + 17] + (2.0f * raw[srcBase + 18]) + raw[srcBase + 19];
-            }
-
-            for (int z = 0; z < SlabStride; z++)
-            {
-                int srcZ = z * planeX;
-                int dstZ = z * planeXY;
-                for (int cy = 0; cy < CornerStride; cy++)
-                {
-                    int r0 = srcZ + (cy * xCount);
-                    int r1 = r0 + xCount;
-                    int r2 = r1 + xCount;
-                    int dst = dstZ + (cy * xCount);
-                    for (int cx = 0; cx < 16; cx += 4)
-                    {
-                        var y0 = Vector128.LoadUnsafe(ref Unsafe.Add(ref txRef, r0 + cx));
-                        var y1 = Vector128.LoadUnsafe(ref Unsafe.Add(ref txRef, r1 + cx));
-                        var y2 = Vector128.LoadUnsafe(ref Unsafe.Add(ref txRef, r2 + cx));
-                        (y0 + (y1 * two128) + y2).StoreUnsafe(ref Unsafe.Add(ref txyRef, dst + cx));
-                    }
-                    tempXY[dst + 16] = tempX[r0 + 16] + (2.0f * tempX[r1 + 16]) + tempX[r2 + 16];
-                    tempXY[dst + 17] = tempX[r0 + 17] + (2.0f * tempX[r1 + 17]) + tempX[r2 + 17];
-                }
-            }
-
-            Vector128<float> scale128 = Vector128.Create(inv64);
-            for (int cz = 0; cz < CornerStride; cz++)
-            {
-                int p0 = cz * planeXY;
-                int p1 = p0 + planeXY;
-                int p2 = p1 + planeXY;
-                for (int k = 0; k < planeXY; k += 4)
-                {
-                    var z0 = Vector128.LoadUnsafe(ref Unsafe.Add(ref txyRef, p0 + k));
-                    var z1 = Vector128.LoadUnsafe(ref Unsafe.Add(ref txyRef, p1 + k));
-                    var z2 = Vector128.LoadUnsafe(ref Unsafe.Add(ref txyRef, p2 + k));
-                    ((z0 + (z1 * two128) + z2) * scale128).StoreUnsafe(ref Unsafe.Add(ref outRef, p0 + k));
-                }
-            }
-            return;
-        }
-
-        // Scalar fallback
-        for (int row = 0; row < SlabStride * SlabStride; row++)
-        {
-            int srcBase = row * SlabStride;
-            int dstBase = row * xCount;
-            for (int cx = 0; cx < CornerStride; cx++)
-            {
-                tempX[dstBase + cx] = raw[srcBase + cx] + (2.0f * raw[srcBase + cx + 1]) + raw[srcBase + cx + 2];
-            }
-        }
-        for (int z = 0; z < SlabStride; z++)
-        {
-            int srcZ = z * planeX;
-            int dstZ = z * planeXY;
-            for (int cy = 0; cy < CornerStride; cy++)
-            {
-                int r0 = srcZ + (cy * xCount);
-                int r1 = r0 + xCount;
-                int r2 = r1 + xCount;
-                int dst = dstZ + (cy * xCount);
-                for (int cx = 0; cx < CornerStride; cx++)
-                {
-                    tempXY[dst + cx] = tempX[r0 + cx] + (2.0f * tempX[r1 + cx]) + tempX[r2 + cx];
-                }
-            }
-        }
-        for (int cz = 0; cz < CornerStride; cz++)
-        {
-            int p0 = cz * planeXY;
-            int p1 = p0 + planeXY;
-            int p2 = p1 + planeXY;
-            for (int k = 0; k < planeXY; k++)
-            {
-                cornerDensities[p0 + k] = (tempXY[p0 + k] + (2.0f * tempXY[p1 + k]) + tempXY[p2 + k]) * inv64;
-            }
-        }
-    }
-
-    /// <summary>
-    /// Verifies that a surface corner represents intact, unmodified natural terrain (not a player-mined crater,
-    /// cave breach, or building footprint). Uses strictly local 6-neighbor checks plus continuous elevation
-    /// so neighboring chunks evaluate bit-for-bit identically across all chunk seams.
-    /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private bool IsIntactNaturalSurfaceCornerSlab(
-        ReadOnlySpan<Voxel> slab,
-        ReadOnlySpan<float> columnSurfaceY,
-        int cx, int cy, int cz,
-        int chunkWorldX, int chunkWorldZ, int worldY, float surfY)
+    private int GetColumnFloor(ReadOnlySpan<float> columnSurfaceY, int nx, int nz, int worldX, int worldZ)
     {
-        int floorSurf = (int)MathF.Floor(surfY);
-
-        Voxel vHere = slab[SlabIdx(cx, cy, cz)];
-        if (IsArchitecturalVoxel(in vHere)) return false;
-        if (vHere.IsSolid != (worldY <= floorSurf)) return false;
-
-        Voxel vBelow = slab[SlabIdx(cx, cy - 1, cz)];
-        if (IsArchitecturalVoxel(in vBelow)) return false;
-        if (vBelow.IsSolid != ((worldY - 1) <= floorSurf)) return false;
-
-        Voxel vAbove = slab[SlabIdx(cx, cy + 1, cz)];
-        if (IsArchitecturalVoxel(in vAbove)) return false;
-        if (vAbove.IsSolid != ((worldY + 1) <= floorSurf)) return false;
-
-        if (IsArchitecturalOrCarvedNeighborSlab(slab, columnSurfaceY, cx - 1, cy, cz, chunkWorldX, chunkWorldZ, worldY)) return false;
-        if (IsArchitecturalOrCarvedNeighborSlab(slab, columnSurfaceY, cx + 1, cy, cz, chunkWorldX, chunkWorldZ, worldY)) return false;
-        if (IsArchitecturalOrCarvedNeighborSlab(slab, columnSurfaceY, cx, cy, cz - 1, chunkWorldX, chunkWorldZ, worldY)) return false;
-        if (IsArchitecturalOrCarvedNeighborSlab(slab, columnSurfaceY, cx, cy, cz + 1, chunkWorldX, chunkWorldZ, worldY)) return false;
-
-        return true;
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private bool IsArchitecturalOrCarvedNeighborSlab(
-        ReadOnlySpan<Voxel> slab,
-        ReadOnlySpan<float> columnSurfaceY,
-        int nx, int ny, int nz,
-        int chunkWorldX, int chunkWorldZ, int worldY)
-    {
-        Voxel nb = slab[SlabIdx(nx, ny, nz)];
-        if (IsArchitecturalVoxel(in nb)) return true;
-
-        int nbFloor = ((uint)nx < CornerStride && (uint)nz < CornerStride)
+        return ((uint)nx < CornerStride && (uint)nz < CornerStride)
             ? (int)MathF.Floor(columnSurfaceY[nx + (CornerStride * nz)])
-            : _stratigraphy!.GetSurfaceElevation(chunkWorldX + nx, chunkWorldZ + nz);
-
-        return nb.IsSolid != (worldY <= nbFloor);
+            : (int)MathF.Floor(_stratigraphy!.GetContinuousSurfaceElevation(worldX, worldZ));
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

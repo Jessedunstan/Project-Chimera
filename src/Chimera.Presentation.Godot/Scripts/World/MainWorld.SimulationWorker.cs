@@ -333,15 +333,16 @@ public partial class MainWorld
                                     : 1.0f;
                                 float carveRadius = Math.Clamp((0.18f + outcome.ExcavationProgress * 0.24f) * moistureSofteningScale, 0.18f, 0.48f);
                                 _microBrickPool.CarveAtWorldHit(
+                                    _voxelWorld,
                                     edit.X, edit.Y, edit.Z,
-                                    localHitMeters: new System.Numerics.Vector3(0.5f, 0.55f, 0.5f),
-                                    strikeDirection: System.Numerics.Vector3.UnitY,
+                                    localHitMeters: edit.LocalHit ?? new System.Numerics.Vector3(0.5f, 0.55f, 0.5f),
+                                    strikeDirection: edit.StrikeDir ?? System.Numerics.Vector3.UnitY,
                                     radiusMeters: carveRadius,
                                     material: minedMaterial,
                                     outDetachedIslands: _detachedIslandScratch.AsSpan(),
                                     out int carvedMicroVoxels,
                                     out int detachedCount,
-                                    out _);
+                                    out bool brickEmptied);
 
                                 if (carvedMicroVoxels > 0)
                                 {
@@ -373,9 +374,25 @@ public partial class MainWorld
                                     }
                                 }
 
-                                TriggerStructuralCrackPropagation(edit.X, edit.Y, edit.Z, in striker);
-                                EvaluateCantileverCeilingSafety(edit.X, edit.Y, edit.Z);
-                                if (deltaSharpness > 0.0001f)
+                                if (brickEmptied)
+                                {
+                                    _needsRemesh = true;
+                                    _accumulatedMiningDamage.Remove(key);
+                                    bool breachedHydrology = _hydrologyEngine != null && SubterraneanHydrologyCoupler.NotifyVoxelMined(_hydrologyEngine, edit.X, edit.Y, edit.Z, _hydrologyOffsetX, _hydrologyOffsetY, _hydrologyOffsetZ);
+                                    bool breachedLocal = SubterraneanHydrologyCoupler.PropagateLocalVoxelBreach(_voxelWorld, edit.X, edit.Y, edit.Z, out float breachKPa);
+                                    int caveInCount = DfStructuralIntegrityScanner.ScanAndExecuteCaveIns(_voxelWorld, edit.X, edit.Y, edit.Z, caveInEvents.AsSpan());
+                                    for (int i = 0; i < caveInCount; i++)
+                                    {
+                                        activeCaveIns.Add(caveInEvents[i]);
+                                    }
+                                    TriggerGranularAvalancheFromMining(edit.X, edit.Y, edit.Z, minedMaterial);
+                                    NotifyElvesOfBrokenVoxel(edit.X, edit.Y, edit.Z);
+                                    TriggerVolumetricAcousticImpulse(edit.X, edit.Y, edit.Z, minedMaterial);
+                                    _lastMiningFeedback = (breachedHydrology || breachedLocal)
+                                        ? $"[HYDROLOGY BREACH] Carved through {minedMaterial} ({breachKPa:F1} kPa head)!"
+                                        : $"Carved {minedMaterial} cleanly to Air!";
+                                }
+                                else if (deltaSharpness > 0.0001f)
                                 {
                                     _lastMiningFeedback = $"Chipped {minedMaterial} (Stress: {outcome.AppliedShearStressKpa:N0} kPa, Progress: {outcome.ExcavationProgress * 100:F0}%, S={resultingStriker.SharpnessRatio:F3}, -{deltaSharpness:F4} wear)";
                                 }
@@ -383,6 +400,8 @@ public partial class MainWorld
                                 {
                                     _lastMiningFeedback = $"Chipped {minedMaterial} (Stress: {outcome.AppliedShearStressKpa:N0} kPa, Progress: {outcome.ExcavationProgress * 100:F0}%)";
                                 }
+                                TriggerStructuralCrackPropagation(edit.X, edit.Y, edit.Z, in striker);
+                                EvaluateCantileverCeilingSafety(edit.X, edit.Y, edit.Z);
                                 GD.Print($"[Chimera.Mining] Chipped {minedMaterial} at ({edit.X},{edit.Y},{edit.Z}) (Progress: {outcome.ExcavationProgress * 100:F0}%) | Dulling: S={resultingStriker.SharpnessRatio:F3}");
                             }
                         }

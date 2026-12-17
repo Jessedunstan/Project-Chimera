@@ -94,7 +94,7 @@ $entryMd = @"
 - **Commit:** ``$headCommit`` | **Ollama Polish:** $ollamaUsed (``$Model``)
 - **Summary:** $polishedSummary
 $(if ($TestSummary) { "- **Verification:** $TestSummary" })
-- **Files Touched ($($changedFiles.Count)):** $($changedFiles | Select-Object -First 12 | ForEach-Object { "``$_``" } | Join-String -Separator ", ")
+- **Files Touched ($($changedFiles.Count)):** $(($changedFiles | Select-Object -First 12 | ForEach-Object { "``$_``" }) -join ", ")
 - **Screenshots:**
 $shotLines
 

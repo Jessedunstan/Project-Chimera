@@ -426,16 +426,16 @@ public partial class MainWorld
                 var (_, toolStriker, _, _, _, _) = GetActiveStriker(workSpeed);
                 int slotIdx = Math.Clamp(_activeHotbarSlot - 1, 0, 3);
 
+                SVector3 localHit = TreeChopEngine.LocalHitPoint(origin, dir, hit.Distance, hit.VoxelX, hit.VoxelY, hit.VoxelZ);
                 if (TreeChopEngine.IsNaturalWood(in targetVoxel))
                 {
                     // A living tree: the worker carves a notch where the blade lands (MainWorld.TreeFelling.cs).
-                    SVector3 localHit = TreeChopEngine.LocalHitPoint(origin, dir, hit.Distance, hit.VoxelX, hit.VoxelY, hit.VoxelZ);
                     _pendingTreeChops.Enqueue(new TreeChopRequest(hit.VoxelX, hit.VoxelY, hit.VoxelZ, localHit, hit.Normal, toolStriker));
                     _heroStrikeCooldownTimer = Math.Max(0.10f, 0.22f / Math.Max(0.5f, workSpeed));
                     return;
                 }
 
-                _pendingEdits.Enqueue(new VoxelEditAction(hit.VoxelX, hit.VoxelY, hit.VoxelZ, MaterialId.None, IsMine: true, Striker: toolStriker, SlotIndex: slotIdx, IsInstant: false));
+                _pendingEdits.Enqueue(new VoxelEditAction(hit.VoxelX, hit.VoxelY, hit.VoxelZ, MaterialId.None, IsMine: true, Striker: toolStriker, SlotIndex: slotIdx, IsInstant: false, LocalHit: localHit, StrikeDir: dir));
 
                 float priorProgress = PredictMiningProgress(hitCoord, targetVoxel.Material, in toolStriker, includeNextStrike: false);
                 _lastVoxelFractureOverlay = VoxelFractureContracts.EvaluateStrikeOverlay(
