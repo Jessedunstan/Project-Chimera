@@ -35,6 +35,20 @@ public struct ActiveSpellProjectile
     public bool IsActive;
 }
 
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+public struct SpellImpactEvent
+{
+    public SpellCastKind Kind;
+    public Vector3 Position;
+    public Vector3 VelocityMs;
+    public float RadiusMeters;
+    public float DeltaTempK;
+    public float DeltaWaterH;
+    public float RadialBlastSpeedMs;
+    public float ImpactDeformationD;
+    public bool HitSolid;
+}
+
 /// <summary>
 /// Pure C# Core Physical Spell Engine:
 /// Every heat/cold/blast/rain/wind command or cast launches a real ballistic spell entity
@@ -45,10 +59,14 @@ public sealed class PhysicalSpellEngine
 {
     public const int MaxActiveProjectiles = 32;
     public const int MaxEmittedImpulsesPerTick = 32;
+    public const int MaxSpellImpactEvents = 32;
 
     private readonly ActiveSpellProjectile[] _projectiles = new ActiveSpellProjectile[MaxActiveProjectiles];
     private readonly FluidVfxImpulseGpu[] _pendingImpulses = new FluidVfxImpulseGpu[MaxEmittedImpulsesPerTick];
+    private readonly SpellImpactEvent[] _impactEvents = new SpellImpactEvent[MaxSpellImpactEvents];
     private int _pendingImpulseCount;
+    private int _impactHead;
+    private int _impactCount;
 
     public ReadOnlySpan<ActiveSpellProjectile> Projectiles => _projectiles;
 
@@ -178,6 +196,7 @@ public sealed class PhysicalSpellEngine
             {
                 detonatedCount++;
                 EmitImpulse(p.Position.X, p.Position.Z, p.RadiusMeters, p.DeltaTempK, p.DeltaWaterH, p.RadialBlastSpeedMs, p.ImpactDeformationD > 0.25f ? 0.22f : 0.0f, p.ImpactDeformationD, 0.0f, cpuField);
+                EnqueueImpactEvent(in p, hitSolid);
                 p.IsActive = false;
             }
         }
@@ -194,6 +213,44 @@ public sealed class PhysicalSpellEngine
         }
         _pendingImpulseCount = 0;
         return count;
+    }
+
+    public bool TryDequeueSpellImpact(out SpellImpactEvent impact)
+    {
+        if (_impactCount <= 0)
+        {
+            impact = default;
+            return false;
+        }
+
+        impact = _impactEvents[_impactHead];
+        _impactHead = (_impactHead + 1) % MaxSpellImpactEvents;
+        _impactCount--;
+        return true;
+    }
+
+    private void EnqueueImpactEvent(in ActiveSpellProjectile p, bool hitSolid)
+    {
+        if (_impactCount == MaxSpellImpactEvents)
+        {
+            _impactHead = (_impactHead + 1) % MaxSpellImpactEvents;
+            _impactCount--;
+        }
+
+        int tail = (_impactHead + _impactCount) % MaxSpellImpactEvents;
+        _impactEvents[tail] = new SpellImpactEvent
+        {
+            Kind = p.Kind,
+            Position = p.Position,
+            VelocityMs = p.VelocityMs,
+            RadiusMeters = p.RadiusMeters,
+            DeltaTempK = p.DeltaTempK,
+            DeltaWaterH = p.DeltaWaterH,
+            RadialBlastSpeedMs = p.RadialBlastSpeedMs,
+            ImpactDeformationD = p.ImpactDeformationD,
+            HitSolid = hitSolid
+        };
+        _impactCount++;
     }
 
     private void EmitImpulse(

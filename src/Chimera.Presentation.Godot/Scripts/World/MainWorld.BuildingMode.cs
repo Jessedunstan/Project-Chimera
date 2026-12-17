@@ -499,7 +499,9 @@ public partial class MainWorld
             var e = _quarryStrikeScratch[i];
             _needsRemesh = true;
             _microBrickPool.RemoveBrick(e.X, e.Y, e.Z);
-            _detonateEngine.EmitTerrainMicroDebris(new SVector3(e.X + 0.5f, e.Y + 0.5f, e.Z + 0.5f), new SVector3(0f, 1.8f, 0f), e.Material, 16);
+            var cellCenter = new SVector3(e.X + 0.5f, e.Y + 0.5f, e.Z + 0.5f);
+            _detonateEngine.EmitTerrainMicroDebris(cellCenter, new SVector3(0f, 1.8f, 0f), e.Material, 16);
+            _detonateEngine.WakeDebrisNear(cellCenter, 2.5f);
             bool breachedHydrology = _hydrologyEngine != null && SubterraneanHydrologyCoupler.NotifyVoxelMined(_hydrologyEngine, e.X, e.Y, e.Z, _hydrologyOffsetX, _hydrologyOffsetY, _hydrologyOffsetZ);
             bool breachedLocal = SubterraneanHydrologyCoupler.PropagateLocalVoxelBreach(_voxelWorld, e.X, e.Y, e.Z, out float breachKPa);
             int caveIns = Chimera.Core.Macro.Geology.DfStructuralIntegrityScanner.ScanAndExecuteCaveIns(_voxelWorld, e.X, e.Y, e.Z, _quarryCaveInScratch.AsSpan());

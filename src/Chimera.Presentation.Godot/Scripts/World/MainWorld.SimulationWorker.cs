@@ -205,6 +205,7 @@ public partial class MainWorld
                                 if (!targetVoxel.IsArchitectural && MaterialRegistry.IsWood(targetVoxel.Material))
                                     _treesFelledCount++;
                                 _voxelWorld.SetVoxel(edit.X, edit.Y, edit.Z, Chimera.Core.Voxels.Voxel.Air);
+                                _detonateEngine.WakeDebrisNear(new System.Numerics.Vector3(edit.X + 0.5f, edit.Y + 0.5f, edit.Z + 0.5f), 2.5f);
                                 _needsRemesh = true;
                                 _accumulatedMiningDamage.Remove(key);
                                 TriggerGranularAvalancheFromMining(edit.X, edit.Y, edit.Z, targetVoxel.Material);
@@ -245,6 +246,7 @@ public partial class MainWorld
                                 new System.Numerics.Vector3(0f, 1.8f, 0f),
                                 minedMaterial,
                                 16);
+                            _detonateEngine.WakeDebrisNear(new System.Numerics.Vector3(edit.X + 0.5f, edit.Y + 0.5f, edit.Z + 0.5f), 2.5f);
                             bool breachedHydrology = _hydrologyEngine != null && SubterraneanHydrologyCoupler.NotifyVoxelMined(_hydrologyEngine, edit.X, edit.Y, edit.Z, _hydrologyOffsetX, _hydrologyOffsetY, _hydrologyOffsetZ);
                             bool breachedLocal = SubterraneanHydrologyCoupler.PropagateLocalVoxelBreach(_voxelWorld, edit.X, edit.Y, edit.Z, out float breachKPa);
                             bool breachedFluid = breachedHydrology || breachedLocal;
@@ -351,6 +353,7 @@ public partial class MainWorld
                                         new System.Numerics.Vector3(0f, 1.4f, 0f),
                                         minedMaterial,
                                         Math.Clamp(carvedMicroVoxels / 2, 4, 18));
+                                    _detonateEngine.WakeDebrisNear(worldCellCenter, 2.5f);
                                 }
                                 for (int isl = 0; isl < detachedCount; isl++)
                                 {
@@ -433,6 +436,7 @@ public partial class MainWorld
                             }
 
                             _needsRemesh = true;
+                            _detonateEngine.WakeDebrisNear(new System.Numerics.Vector3(edit.X + 0.5f, edit.Y + 0.5f, edit.Z + 0.5f), 2.0f);
                             int caveInCount = DfStructuralIntegrityScanner.ScanAndExecuteCaveIns(_voxelWorld, edit.X, edit.Y, edit.Z, caveInEvents.AsSpan(), scanRadius: 4, scanHeight: 4);
                             for (int i = 0; i < caveInCount; i++)
                             {
@@ -633,6 +637,19 @@ public partial class MainWorld
                 // Step Detonate x Teardown Destruction Engine exclusively on Simulation Worker Thread
                 // so VoxelWorld removals are 100% thread-safe and trigger immediate chunk remeshing.
                 wt = MarkWorkerSection(WorkerSection.WeatherAndNarrative, wt);
+                StepPhysicalSpellsOnWorker();
+                while (_pendingDebrisWakes.TryDequeue(out var wakeReq))
+                {
+                    _detonateEngine.WakeDebrisNear(wakeReq.Pos, wakeReq.Radius);
+                }
+                System.Numerics.Vector3 observerPos;
+                lock (_detonateObserverLock)
+                {
+                    observerPos = _hasDetonateObserverPos
+                        ? _detonateObserverPos
+                        : new System.Numerics.Vector3(_heroKinematicBody.Position.X, _heroKinematicBody.Position.Y, _heroKinematicBody.Position.Z);
+                }
+                _detonateEngine.SetObserverPosition(observerPos);
                 long prevDetonateWorldMut = _detonateEngine.WorldVoxelsMutatedCount;
                 while (_pendingBlastShockwaves.TryDequeue(out var blast))
                 {
@@ -642,7 +659,13 @@ public partial class MainWorld
                     ? _detonateEngine.TornadoPosition
                     : new System.Numerics.Vector3(_heroKinematicBody.Position.X, _heroKinematicBody.Position.Y, _heroKinematicBody.Position.Z);
                 _detonateEngine.StepMicroTick(microTick, _voxelWorld, ComputeAmbientWeatherMoisture01(moistureSamplePos));
-                if (_detonateEngine.WorldVoxelsMutatedCount != prevDetonateWorldMut)
+                bool hasCompactedChunks = false;
+                while (_detonateEngine.TryDequeueCompactedChunk(out int ccx, out int ccy, out int ccz))
+                {
+                    _voxelWorld.MarkChunkDirty(new ChunkCoord(ccx, ccy, ccz));
+                    hasCompactedChunks = true;
+                }
+                if (_detonateEngine.WorldVoxelsMutatedCount != prevDetonateWorldMut || hasCompactedChunks)
                 {
                     RequestRemesh(RemeshWriter.Detonate);
                 }

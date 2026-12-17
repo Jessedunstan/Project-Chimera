@@ -27,8 +27,9 @@ public partial class DetonateDestructionPresenter : Node3D
     private readonly List<(int X, int Y, int Z)> _removeBrickKeys = new();
     private DamagedMicroBrickRecord[] _terrainBrickSnapshotBuf = new DamagedMicroBrickRecord[128];
 
-    private MultiMeshInstance3D _debrisMultiMesh = null!;
-    private MultiMesh _multiMeshResource = null!;
+    private readonly MultiMeshInstance3D[] _debrisMultiMeshes = new MultiMeshInstance3D[4];
+    private readonly MultiMesh[] _debrisMultiMeshResources = new MultiMesh[4];
+    private readonly int[] _debrisVisibleCounts = new int[4];
     private StandardMaterial3D _vertexColorMat = null!;
     private StandardMaterial3D _hingeMat = null!;
     private Label3D _barnBeaconLabel = null!;
@@ -77,27 +78,43 @@ public partial class DetonateDestructionPresenter : Node3D
         _boltJointMesh = BuildJointMicroVoxelMesh(StructuralJointType.SteelBolt);
         _timberJointMesh = BuildJointMicroVoxelMesh(StructuralJointType.MortiseTenonTimber);
 
-        // Single-draw-call GPU instanced micro-voxel debris pool using procedural CW-wound ArrayMesh (zero BoxMesh!)
-        _multiMeshResource = new MultiMesh
+        // 4 material-specific GPU instanced micro-voxel debris pools using procedural CW-wound ArrayMeshes (Law IV & X)
+        var debrisMat = new StandardMaterial3D
         {
-            TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
-            UseColors = true,
-            InstanceCount = 2048,
-            VisibleInstanceCount = 0,
-            Mesh = BuildUnitVoxelArrayMesh()
+            VertexColorUseAsAlbedo = true,
+            Roughness = 0.85f,
+            CullMode = BaseMaterial3D.CullModeEnum.Back
         };
 
-        _debrisMultiMesh = new MultiMeshInstance3D
+        for (int s = 0; s < 4; s++)
         {
-            Name = "MicroVoxelDebrisMultiMesh",
-            Multimesh = _multiMeshResource,
-            MaterialOverride = new StandardMaterial3D
+            var shape = (DebrisFractureShape)s;
+            ArrayMesh shapeMesh = shape switch
             {
-                VertexColorUseAsAlbedo = true,
-                Roughness = 0.85f
-            }
-        };
-        AddChild(_debrisMultiMesh);
+                DebrisFractureShape.PlasticClump => BuildPlasticClumpArrayMesh(),
+                DebrisFractureShape.AnisotropicSplinter => BuildAnisotropicSplinterArrayMesh(),
+                DebrisFractureShape.AngularShard => BuildAngularShardArrayMesh(),
+                _ => BuildBrittleShatterArrayMesh()
+            };
+
+            var mm = new MultiMesh
+            {
+                TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+                UseColors = true,
+                InstanceCount = 2048,
+                VisibleInstanceCount = 0,
+                Mesh = shapeMesh
+            };
+            var mmi = new MultiMeshInstance3D
+            {
+                Name = $"MicroVoxelDebris_{shape}",
+                Multimesh = mm,
+                MaterialOverride = debrisMat
+            };
+            _debrisMultiMeshResources[s] = mm;
+            _debrisMultiMeshes[s] = mmi;
+            AddChild(mmi);
+        }
 
         _barnBeaconLabel = new Label3D
         {
@@ -266,22 +283,47 @@ public partial class DetonateDestructionPresenter : Node3D
         }
 
         var debris = engine.Debris;
-        int vis = 0;
-        for (int d = 0; d < debris.Length && vis < _multiMeshResource.InstanceCount; d++)
+        _debrisVisibleCounts[0] = 0;
+        _debrisVisibleCounts[1] = 0;
+        _debrisVisibleCounts[2] = 0;
+        _debrisVisibleCounts[3] = 0;
+
+        for (int d = 0; d < debris.Length; d++)
         {
             ref readonly var p = ref debris[d];
             if (!p.IsActive) continue;
 
-            var tPos = new Vector3(p.Position.X, p.Position.Y, p.Position.Z);
-            float spin = p.AgeSeconds * 4.5f;
-            var basis = Basis.FromEuler(new Vector3(spin, spin * 1.3f, spin * 0.7f))
-                .Scaled(new Vector3(p.ScaleMeters, p.ScaleMeters, p.ScaleMeters));
+            int shapeIdx = Math.Clamp((int)p.ShapeKind, 0, 3);
+            var mm = _debrisMultiMeshResources[shapeIdx];
+            int vis = _debrisVisibleCounts[shapeIdx];
+            if (vis >= mm.InstanceCount) continue;
 
-            _multiMeshResource.SetInstanceTransform(vis, new Transform3D(basis, tPos));
-            _multiMeshResource.SetInstanceColor(vis, GetAuthoritativeColor(p.Material, 0f));
-            vis++;
+            var tPos = new Vector3(p.Position.X, p.Position.Y, p.Position.Z);
+            var rot = new Quaternion(p.Orientation.X, p.Orientation.Y, p.Orientation.Z, p.Orientation.W);
+            rot = rot.LengthSquared() > 1e-6f ? rot.Normalized() : Quaternion.Identity;
+
+            float fallbackHalf = MathF.Max(0.015f, p.ScaleMeters * 0.5f);
+            var half = new Vector3(
+                p.HalfExtents.X > 0.005f ? p.HalfExtents.X : fallbackHalf,
+                p.HalfExtents.Y > 0.005f ? p.HalfExtents.Y : fallbackHalf,
+                p.HalfExtents.Z > 0.005f ? p.HalfExtents.Z : fallbackHalf);
+
+            var basis = new Basis(rot).ScaledLocal(half);
+            Color col = GetAuthoritativeColor(p.Material, p.WasInFluid ? 0.8f : 0f);
+            if (p.ShapeKind == DebrisFractureShape.PlasticClump && p.CompressionStrain01 > 0.01f)
+            {
+                col = col.Darkened(Math.Clamp(p.CompressionStrain01 * 0.16f, 0.0f, 0.18f));
+            }
+
+            mm.SetInstanceTransform(vis, new Transform3D(basis, tPos));
+            mm.SetInstanceColor(vis, col);
+            _debrisVisibleCounts[shapeIdx] = vis + 1;
         }
-        _multiMeshResource.VisibleInstanceCount = vis;
+
+        for (int s = 0; s < 4; s++)
+        {
+            _debrisMultiMeshResources[s].VisibleInstanceCount = _debrisVisibleCounts[s];
+        }
     }
 
     public void SyncDamagedTerrainBricks(CopyOnWriteMicroBrickPool pool)
@@ -478,14 +520,196 @@ public partial class DetonateDestructionPresenter : Node3D
     }
 
     /// <summary>
-    /// Procedural CW-wound 1x1x1 unit voxel ArrayMesh for MultiMeshInstance3D debris (replaces banned BoxMesh).
+    /// Procedural CW-wound faceted chamfered organic clump ArrayMesh normalized to [-1, 1] for PlasticClump debris.
     /// </summary>
-    private static ArrayMesh BuildUnitVoxelArrayMesh()
+    private static ArrayMesh BuildPlasticClumpArrayMesh()
     {
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
-        EmitMicroCube(st, Vector3.Zero, new Vector3(1f, 1f, 1f), Colors.White);
+
+        const float t = 1.61803399f;
+        Vector3[] raw =
+        {
+            new(-1f,  t,  0f), new( 1f,  t,  0f), new(-1f, -t,  0f), new( 1f, -t,  0f),
+            new( 0f, -1f,  t), new( 0f,  1f,  t), new( 0f, -1f, -t), new( 0f,  1f, -t),
+            new( t,  0f, -1f), new( t,  0f,  1f), new(-t,  0f, -1f), new(-t,  0f,  1f)
+        };
+        var verts = new Vector3[raw.Length];
+        for (int i = 0; i < raw.Length; i++)
+        {
+            Vector3 v = raw[i].Normalized();
+            // Subtle organic chamfered lump profile normalized to fit [-1, 1]
+            v = new Vector3(v.X * 1.0f, v.Y * 0.92f, v.Z * 0.96f);
+            float nudge = (i % 3 == 0 ? 0.95f : (i % 3 == 1 ? 1.0f : 0.89f));
+            verts[i] = v * nudge;
+        }
+
+        int[] faces =
+        {
+            0, 11, 5,   0, 5, 1,    0, 1, 7,    0, 7, 10,   0, 10, 11,
+            1, 5, 9,    5, 11, 4,   11, 10, 2,  10, 7, 6,   7, 1, 8,
+            3, 9, 4,    3, 4, 2,    3, 2, 6,    3, 6, 8,    3, 8, 9,
+            4, 9, 5,    2, 4, 11,   6, 2, 10,   8, 6, 7,    9, 8, 1
+        };
+
+        for (int i = 0; i < faces.Length; i += 3)
+        {
+            Vector3 a = verts[faces[i]];
+            Vector3 b = verts[faces[i + 1]];
+            Vector3 c = verts[faces[i + 2]];
+            Vector3 hint = (a + b + c) / 3.0f;
+            float shade = Math.Clamp(hint.Y * 0.14f, -0.18f, 0.14f);
+            EmitTriCw(st, a, b, c, hint, ShiftTone(new Color(0.92f, 0.92f, 0.92f), shade));
+        }
+
         return st.Commit();
+    }
+
+    /// <summary>
+    /// Procedural CW-wound tapered wood/bark splinter ArrayMesh normalized to [-1, 1] along local Z grain axis.
+    /// </summary>
+    private static ArrayMesh BuildAnisotropicSplinterArrayMesh()
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+
+        // Butt end at z = -1.0 (chiseled), broad mid-section at z = -0.20, tapering to sharp splinter tip at z = +1.0
+        Vector3 buttTip = new(0.05f, -0.05f, -1.0f);
+        Vector3[] ringA =
+        {
+            new(-0.62f,  0.58f, -0.78f),
+            new( 0.68f,  0.48f, -0.72f),
+            new( 0.72f, -0.52f, -0.80f),
+            new(-0.56f, -0.60f, -0.75f)
+        };
+        Vector3[] ringB =
+        {
+            new(-0.92f,  0.84f, -0.12f),
+            new( 0.98f,  0.76f, -0.08f),
+            new( 0.94f, -0.82f, -0.14f),
+            new(-0.88f, -0.86f, -0.10f)
+        };
+        Vector3[] ringC =
+        {
+            new(-0.42f,  0.34f, 0.56f),
+            new( 0.44f,  0.28f, 0.58f),
+            new( 0.38f, -0.36f, 0.54f),
+            new(-0.36f, -0.34f, 0.55f)
+        };
+        Vector3 sharpTip = new(0.04f, 0.06f, 1.0f);
+
+        for (int i = 0; i < 4; i++)
+        {
+            int next = (i + 1) & 3;
+            Color faceTone = i == 0 ? new Color(1.0f, 1.0f, 1.0f) : (i == 2 ? new Color(0.80f, 0.80f, 0.80f) : new Color(0.92f, 0.92f, 0.92f));
+            // Butt pyramid cap
+            Vector3 h0 = (buttTip + ringA[i] + ringA[next]) / 3.0f;
+            EmitTriCw(st, buttTip, ringA[next], ringA[i], h0, faceTone.Darkened(0.12f));
+            // Ring A -> Ring B
+            EmitPanelCw(st, ringA[i], ringA[next], ringB[next], ringB[i], faceTone);
+            // Ring B -> Ring C
+            EmitPanelCw(st, ringB[i], ringB[next], ringC[next], ringC[i], faceTone);
+            // Ring C -> Sharp tip
+            Vector3 h3 = (ringC[i] + ringC[next] + sharpTip) / 3.0f;
+            EmitTriCw(st, ringC[i], ringC[next], sharpTip, h3, faceTone.Lightened(0.08f));
+        }
+
+        return st.Commit();
+    }
+
+    /// <summary>
+    /// Procedural CW-wound faceted angular stone/ore shard ArrayMesh normalized to [-1, 1].
+    /// </summary>
+    private static ArrayMesh BuildAngularShardArrayMesh()
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+
+        Vector3 topPeak = new(-0.16f, 1.0f, 0.14f);
+        Vector3 botKeel = new(0.18f, -1.0f, -0.18f);
+        Vector3[] girdle =
+        {
+            new(-0.98f,  0.18f,  0.42f),
+            new(-0.28f,  0.34f,  0.96f),
+            new( 0.88f,  0.12f,  0.54f),
+            new( 0.96f, -0.22f, -0.44f),
+            new( 0.14f, -0.32f, -0.96f),
+            new(-0.82f, -0.14f, -0.58f)
+        };
+
+        for (int i = 0; i < girdle.Length; i++)
+        {
+            int next = (i + 1) % girdle.Length;
+            Vector3 topHint = (topPeak + girdle[i] + girdle[next]) / 3.0f;
+            Color topCol = ShiftTone(new Color(0.96f, 0.96f, 0.96f), (i % 2 == 0 ? 0.04f : -0.06f));
+            EmitTriCw(st, topPeak, girdle[i], girdle[next], topHint, topCol);
+
+            Vector3 botHint = (botKeel + girdle[i] + girdle[next]) / 3.0f;
+            Color botCol = ShiftTone(new Color(0.78f, 0.78f, 0.78f), (i % 2 == 0 ? -0.04f : 0.03f));
+            EmitTriCw(st, botKeel, girdle[next], girdle[i], botHint, botCol);
+        }
+
+        return st.Commit();
+    }
+
+    /// <summary>
+    /// Procedural CW-wound thin sharp wedge ArrayMesh normalized to [-1, 1] for BrittleShatter debris.
+    /// </summary>
+    private static ArrayMesh BuildBrittleShatterArrayMesh()
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+
+        // Chiseled triangular blade: thick fractured spine at z = -0.95, razor edge along z = +1.0
+        Vector3 spineTopL = new(-0.92f,  0.88f, -0.92f);
+        Vector3 spineTopR = new( 0.86f,  0.82f, -0.86f);
+        Vector3 spineBotL = new(-0.88f, -0.88f, -0.90f);
+        Vector3 spineBotR = new( 0.90f, -0.84f, -0.84f);
+        Vector3 edgeL = new(-0.74f,  0.04f,  0.96f);
+        Vector3 edgeC = new( 0.12f, -0.06f,  1.00f);
+        Vector3 edgeR = new( 0.82f,  0.08f,  0.86f);
+
+        // Back fracture face
+        EmitPanelCw(st, spineTopR, spineTopL, spineBotL, spineBotR, new Color(0.84f, 0.84f, 0.84f));
+
+        // Top beveled facets
+        EmitTriCw(st, spineTopL, spineTopR, edgeC, new Vector3(0f, 0.8f, 0.2f), new Color(1.0f, 1.0f, 1.0f));
+        EmitTriCw(st, spineTopL, edgeC, edgeL, new Vector3(-0.3f, 0.8f, 0.3f), new Color(0.95f, 0.95f, 0.95f));
+        EmitTriCw(st, spineTopR, edgeR, edgeC, new Vector3(0.3f, 0.8f, 0.3f), new Color(0.94f, 0.94f, 0.94f));
+
+        // Bottom beveled facets
+        EmitTriCw(st, spineBotR, spineBotL, edgeC, new Vector3(0f, -0.8f, 0.2f), new Color(0.76f, 0.76f, 0.76f));
+        EmitTriCw(st, spineBotL, edgeL, edgeC, new Vector3(-0.3f, -0.8f, 0.3f), new Color(0.78f, 0.78f, 0.78f));
+        EmitTriCw(st, spineBotR, edgeC, edgeR, new Vector3(0.3f, -0.8f, 0.3f), new Color(0.74f, 0.74f, 0.74f));
+
+        // Side tapered facets
+        EmitTriCw(st, spineTopL, edgeL, spineBotL, new Vector3(-1f, 0f, 0f), new Color(0.88f, 0.88f, 0.88f));
+        EmitTriCw(st, spineTopR, spineBotR, edgeR, new Vector3(1f, 0f, 0f), new Color(0.86f, 0.86f, 0.86f));
+
+        return st.Commit();
+    }
+
+    private static void EmitPanelCw(SurfaceTool st, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color color)
+    {
+        Vector3 hint = (a + b + c + d) * 0.25f;
+        EmitTriCw(st, a, b, c, hint, color);
+        EmitTriCw(st, a, c, d, hint, color);
+    }
+
+    private static void EmitTriCw(SurfaceTool st, Vector3 a, Vector3 b, Vector3 c, Vector3 outwardHint, Color color)
+    {
+        Vector3 cross = (b - a).Cross(c - a);
+        if (cross.LengthSquared() < 1e-10f) return;
+        // Godot ArrayMesh CW front-facing convention: (v1 - v0).Cross(v2 - v0).Dot(outwardNormal) < 0
+        if (cross.Dot(outwardHint) > 0.0f)
+        {
+            (b, c) = (c, b);
+            cross = -cross;
+        }
+        Vector3 n = (-cross).Normalized();
+        st.SetNormal(n); st.SetColor(color); st.AddVertex(a);
+        st.SetNormal(n); st.SetColor(color); st.AddVertex(b);
+        st.SetNormal(n); st.SetColor(color); st.AddVertex(c);
     }
 
     /// <summary>

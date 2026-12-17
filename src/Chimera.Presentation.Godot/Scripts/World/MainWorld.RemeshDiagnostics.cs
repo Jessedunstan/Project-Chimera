@@ -30,6 +30,7 @@ public partial class MainWorld
         Castle,
         Fovea,
         MerchantStores,
+        Spells,
         Count // buffer capacity of the counters
     }
 

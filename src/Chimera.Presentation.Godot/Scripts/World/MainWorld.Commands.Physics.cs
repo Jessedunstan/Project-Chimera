@@ -166,25 +166,24 @@ public partial class MainWorld
             case "/vfx_rain":
             case "/vfx_wind":
             case "/cast":
-                if (_fluidVfxSite != null)
                 {
                     string fullCmd = string.Join(' ', parts);
                     var heroPos = _cameraController?.HeroPosition ?? new Vector3(_heroKinematicBody.Position.X, _heroKinematicBody.Position.Y, _heroKinematicBody.Position.Z);
                     var aimForward = _cameraController?.Camera != null ? -_cameraController.Camera.GlobalBasis.Z : new Vector3(0.0f, -0.2f, -1.0f);
-                    string vfxResult = _fluidVfxSite.ExecuteVfxCommand(fullCmd, heroPos, aimForward);
-                    if (!string.IsNullOrEmpty(vfxResult))
+                    bool enqueued = TryEnqueueSpellCastCommand(fullCmd, heroPos, aimForward, out string spellFeedback);
+                    string vfxResult = _fluidVfxSite != null
+                        ? _fluidVfxSite.ExecuteVfxCommand(fullCmd, heroPos, aimForward, spawnProjectile: false)
+                        : string.Empty;
+                    string msg = !string.IsNullOrEmpty(vfxResult) ? vfxResult : spellFeedback;
+                    if (!string.IsNullOrEmpty(msg))
                     {
-                        _activeFluidVfxSiteId = "fluid_vfx";
-                        _commandChat?.AddLogMessage($"[color=#4fc3f7]🌊 FluidVfx / Spell:[/color] {vfxResult}");
+                        if (_fluidVfxSite != null) _activeFluidVfxSiteId = "fluid_vfx";
+                        _commandChat?.AddLogMessage($"[color=#4fc3f7]🌊 FluidVfx / Spell:[/color] {msg}");
                     }
-                    else if (verb == "/cast")
+                    else if (!enqueued && verb == "/cast")
                     {
                         return false;
                     }
-                }
-                else
-                {
-                    return false;
                 }
                 break;
 

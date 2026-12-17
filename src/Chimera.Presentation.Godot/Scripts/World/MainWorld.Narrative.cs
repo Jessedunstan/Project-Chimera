@@ -238,14 +238,25 @@ public partial class MainWorld
 
         // User Mandate: Narrator needs a cooldown of at least 10 minutes (36,000 micro-ticks)
         // and must only be in direct reference to what your character sees or feels.
-        if (!_narratorGuard.IsOffCooldown(themeKey, script.DialogueText, currentTick))
+        string groundedObservation;
+        bool isGrounded;
+        lock (_narratorGuard)
         {
-            GD.Print($"[Chimera.Narrator] Suppressed narration on 10-minute cooldown: \"{script.DialogueText}\"");
-            return;
+            if (!_narratorGuard.IsOffCooldown(themeKey, script.DialogueText, currentTick))
+            {
+                GD.Print($"[Chimera.Narrator] Suppressed narration on 10-minute cooldown: \"{script.DialogueText}\"");
+                return;
+            }
+
+            var sensory = GetCurrentCharacterSensory();
+            isGrounded = _narratorGuard.ValidateSensoryGrounding(themeKey, in sensory, out groundedObservation);
+            if (isGrounded || !string.IsNullOrWhiteSpace(groundedObservation))
+            {
+                _narratorGuard.RecordSpoken(themeKey, script.DialogueText, currentTick);
+            }
         }
 
-        var sensory = GetCurrentCharacterSensory();
-        if (!_narratorGuard.ValidateSensoryGrounding(themeKey, in sensory, out string groundedObservation))
+        if (!isGrounded)
         {
             if (!string.IsNullOrWhiteSpace(groundedObservation))
             {
@@ -265,7 +276,6 @@ public partial class MainWorld
             }
         }
 
-        _narratorGuard.RecordSpoken(themeKey, script.DialogueText, currentTick);
         _lastNarratorNarration = $"[{script.SpeakerRoleOrId}] \"{script.DialogueText}\"";
         _lastNarratorEmotion = script.EmotionTag;
         GD.Print($"[Chimera.Narrator] Spoken ({script.EmotionTag}): \"{script.DialogueText}\"");

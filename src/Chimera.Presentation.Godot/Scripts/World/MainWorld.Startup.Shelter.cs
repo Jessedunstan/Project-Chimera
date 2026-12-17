@@ -30,6 +30,7 @@ public partial class MainWorld
         int barnZ = playerBaseZ + 5;
         int barnY = _stratigraphy.GetSurfaceElevation(barnX, barnZ) + 1;
         _showcaseBarnOrigin = new System.Numerics.Vector3(barnX, barnY, barnZ);
+        _detonateEngine.BindVoxelWorld(_voxelWorld);
         _detonateEngine.SetGroundPlaneY(barnY);
         _detonateEngine.SpawnShowcaseBarn(_showcaseBarnOrigin, _voxelWorld, initialWeatherMoisture);
 

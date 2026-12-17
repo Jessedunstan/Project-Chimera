@@ -47,6 +47,8 @@ public struct StructuralBody
     public int InitialMicroVoxelCount;  // Exact isotropic cell count at creation (e.g. 160 for 4x1x40 plank, 512 for 1m block)
     public int MicroVoxelCount;
     public uint BodyGeneration;         // Incremented on spawn / ring-recycle so presenters never serve stale meshes
+    public byte SleepTicks;
+    public bool IsSleeping;
     public IsotropicMicroVoxelGrid MicroGrid;
 
     public readonly float EffectiveMassKg =>
@@ -103,10 +105,17 @@ public struct MicroDebrisParticle
     public Vector3 Position;
     public Vector3 Velocity;
     public Vector3 AngularVelocity;
+    public Vector3 HalfExtents;
+    public Quaternion Orientation;
     public MaterialId Material;
+    public DebrisFractureShape ShapeKind;
     public float ScaleMeters;
+    public float MassKg;
+    public float CompressionStrain01;
     public float AgeSeconds;
+    public byte SleepTicks;
     public bool IsActive;
+    public bool IsSleeping;
     public bool WasInFluid;
 }
 
@@ -131,10 +140,15 @@ public struct FluidSplashEvent
 ///   when flying bodies slam into terrain or sustain direct explosive trauma.
 /// Zero steady-state heap allocations; pure C# Model-View isolated.
 /// </summary>
-public sealed class DetonateStructuralJointEngine : ISimulationTickable
+public sealed partial class DetonateStructuralJointEngine : ISimulationTickable
 {
     public const float GravityMs2 = 9.81f;
     public const float FixedDeltaSeconds = 1.0f / 60.0f;
+    private const int HashTableSize = 4096;
+    private const int HashMask = HashTableSize - 1;
+    private const int CompactedChunkRingCapacity = 512;
+    private const int MaxArchivedDebris = 4096;
+    private const int MaxArchivedBodies = 256;
 
     private readonly StructuralBody[] _bodies;
     private readonly StructuralJoint[] _joints;
@@ -147,18 +161,48 @@ public sealed class DetonateStructuralJointEngine : ISimulationTickable
     private readonly (int X, int Y, int Z)[] _treeBfsQueue = new (int, int, int)[256];
     private readonly System.Collections.Generic.HashSet<(int X, int Y, int Z)> _treeVisited = new(256);
 
+    // Phase 3A/3B pre-allocated zero-GC solver, spatial hash, compaction & archive buffers
+    private readonly ContactConstraint[] _contacts;
+    private readonly int[] _hashHeads = new int[HashTableSize];
+    private readonly int[] _hashNext;
+    private readonly int[] _largeBodyIndices;
+    private readonly bool[] _bodySupported;
+    private readonly bool[] _debrisSupported;
+    private readonly float[] _debrisPeakImpactSpeed;
+    private readonly byte[] _debrisShatteredThisTick;
+    private readonly CompactedChunkCoord[] _compactedChunks = new CompactedChunkCoord[CompactedChunkRingCapacity];
+    private readonly ArchivedDebrisRecord[] _archivedDebris = new ArchivedDebrisRecord[MaxArchivedDebris];
+    private readonly ArchivedBodyRecord[] _archivedBodies = new ArchivedBodyRecord[MaxArchivedBodies];
+
     private int _bodyCount;
     private int _jointCount;
     private int _debrisCursor;
+    private int _debrisCompactCursor;
     private int _splashCount;
+    private int _contactCount;
+    private int _largeBodyCount;
+    private int _compactedChunkHead;
+    private int _compactedChunkCount;
+    private int _archivedDebrisCursor;
+    private int _archivedBodyCursor;
     private float _groundPlaneY;
     private uint _bodyGenerationCounter;
+    private VoxelWorld? _boundVoxelWorld;
+    private IVoxelVolume? _lastStepWorld;
+    private Vector3 _observerPosition;
+    private bool _hasObserverPosition;
 
     public int BodyCount => _bodyCount;
     public int JointCount => _jointCount;
     public int BrokenJointCount { get; private set; }
     public int TotalMicroVoxelsCarved { get; private set; }
     public int ActiveDebrisCount { get; private set; }
+    public int SleepingDebrisCount { get; private set; }
+    public int ArchivedDebrisCount { get; private set; }
+    public int TotalDebrisMergedCount { get; private set; }
+    public int TotalDebrisCompactedCount { get; private set; }
+    public int TotalBrittleShatters { get; private set; }
+    public int LastContactCount { get; private set; }
     public int MicroMeshRevision { get; private set; }
     public int TotalFluidSplashes { get; private set; }
     public int TotalTerrainBounces { get; private set; }
@@ -195,7 +239,15 @@ public sealed class DetonateStructuralJointEngine : ISimulationTickable
         _bfsQueue = new int[maxBodies];
         _visited = new bool[maxBodies];
         _accumulatedLoadN = new float[maxBodies];
+        _contacts = new ContactConstraint[Math.Max(2048, maxBodies * 8 + maxDebris * 2)];
+        _hashNext = new int[maxBodies + maxDebris];
+        _largeBodyIndices = new int[maxBodies];
+        _bodySupported = new bool[maxBodies];
+        _debrisSupported = new bool[maxDebris];
+        _debrisPeakImpactSpeed = new float[maxDebris];
+        _debrisShatteredThisTick = new byte[maxDebris];
         _groundPlaneY = groundPlaneY;
+        Array.Fill(_hashHeads, -1);
     }
 
     public void SetGroundPlaneY(float y) => _groundPlaneY = y;
@@ -207,6 +259,12 @@ public sealed class DetonateStructuralJointEngine : ISimulationTickable
         BrokenJointCount = 0;
         TotalMicroVoxelsCarved = 0;
         ActiveDebrisCount = 0;
+        SleepingDebrisCount = 0;
+        ArchivedDebrisCount = 0;
+        TotalDebrisMergedCount = 0;
+        TotalDebrisCompactedCount = 0;
+        TotalBrittleShatters = 0;
+        LastContactCount = 0;
         CenterFlexSplitCount = 0;
         IntactPlanksDetachedCount = 0;
         CustomMicroDamageBodyCount = 0;
@@ -214,7 +272,17 @@ public sealed class DetonateStructuralJointEngine : ISimulationTickable
         _tornadoElapsedSeconds = 0.0f;
         MicroMeshRevision++;
         _debrisCursor = 0;
+        _debrisCompactCursor = 0;
+        _contactCount = 0;
+        _largeBodyCount = 0;
+        _compactedChunkHead = 0;
+        _compactedChunkCount = 0;
+        _archivedDebrisCursor = 0;
+        _archivedBodyCursor = 0;
         Array.Clear(_debris);
+        Array.Clear(_archivedDebris);
+        Array.Clear(_archivedBodies);
+        Array.Fill(_hashHeads, -1);
     }
 
     public int AddBody(
@@ -501,6 +569,8 @@ public sealed class DetonateStructuralJointEngine : ISimulationTickable
             // Apply kinetic impulse to non-static bodies (or newly detached doors/beams!)
             if (!body.IsStaticAnchor)
             {
+                body.IsSleeping = false;
+                body.SleepTicks = 0;
                 // Friedlander positive-phase shock duration ~0.14s for high-explosive blast front
                 float impulseNs = blastForceN * 0.14f;
                 Vector3 deltaV = dir * (impulseNs / body.EffectiveMassKg);
@@ -523,6 +593,8 @@ public sealed class DetonateStructuralJointEngine : ISimulationTickable
         {
             newlyBrokenJoints += ApplyBlastToVoxelWorldWood(world, blastOrigin, peakOverpressurePa, fireballRadiusMeters);
         }
+
+        WakeDebrisNear(blastOrigin, MathF.Max(fireballRadiusMeters * 2.5f, 4.0f));
 
         return newlyBrokenJoints;
     }
@@ -969,6 +1041,9 @@ public sealed class DetonateStructuralJointEngine : ISimulationTickable
         }
 
         EvaluateStructuralIntegrityGraph();
+        body.IsSleeping = false;
+        body.SleepTicks = 0;
+        WakeDebrisNear(hitWorldPos, 2.0f);
         MicroMeshRevision++;
         return true;
     }
@@ -1346,192 +1421,21 @@ public sealed class DetonateStructuralJointEngine : ISimulationTickable
         }
 
         // 0b. Continuously synchronize real world moisture onto ALL wood bodies (0.5Hz cadence = 0 overhead)
-        if (world != null && (microTickIndex % 30 == 0))
+        IVoxelVolume? activeWorld = world ?? _boundVoxelWorld;
+        _lastStepWorld = activeWorld;
+        if (activeWorld != null && (microTickIndex % 30 == 0))
         {
             for (int i = 0; i < _bodyCount; i++)
             {
                 ref var b = ref _bodies[i];
                 if (!b.IsActive || !MaterialRegistry.IsWood(b.Material)) continue;
-                float targetMoisture = SampleWorldMoisture01(world, b.Position, ambientWeatherMoisture01);
+                float targetMoisture = SampleWorldMoisture01(activeWorld, b.Position, ambientWeatherMoisture01);
                 // Smooth capillary absorption / evaporative drying (zero sudden snaps)
                 b.Moisture01 += (targetMoisture - b.Moisture01) * 0.15f;
             }
         }
-        for (int i = 0; i < _bodyCount; i++)
-        {
-            ref var body = ref _bodies[i];
-            if (!body.IsActive || body.IsStaticAnchor) continue;
 
-            // Supported intact structures remain anchored cleanly until joints break
-            if (body.IsSupportedByGraph)
-            {
-                body.Velocity = Vector3.Zero;
-                body.AngularVelocity = Vector3.Zero;
-                continue;
-            }
-
-            Vector3 prevPos = body.Position;
-
-            // 1. Live Fluid Buoyancy, Hydrodynamic Drag & Splash Detection
-            bool inFluid = false;
-            if (world != null)
-            {
-                int fx = (int)MathF.Floor(body.Position.X);
-                int fy = (int)MathF.Floor(body.Position.Y);
-                int fz = (int)MathF.Floor(body.Position.Z);
-                Voxel fluidCell = world.GetVoxel(fx, fy, fz);
-                if (fluidCell.IsFluid)
-                {
-                    inFluid = true;
-                    bool isMagma = fluidCell.Material == MaterialId.LiquidMagma;
-                    float fluidDensity = isMagma ? 2700.0f : 1000.0f;
-                    float bodyDensity = MathF.Max(200.0f, MaterialRegistry.GetProperties(body.Material).SolidDensity);
-
-                    // Archimedean net buoyancy acceleration: g * (rho_fluid / rho_body - 1)
-                    // Wood (~650 kg/m^3) floats & bobs smoothly in water; Granite (~2700 kg/m^3) sinks with drag.
-                    float buoyancyAccel = Math.Clamp(GravityMs2 * ((fluidDensity / bodyDensity) - 1.0f), -GravityMs2, GravityMs2 * 1.4f);
-                    body.Velocity.Y += buoyancyAccel * FixedDeltaSeconds;
-                    body.Velocity.X *= 0.90f;
-                    body.Velocity.Y *= 0.86f;
-                    body.Velocity.Z *= 0.90f;
-                    body.AngularVelocity *= 0.85f;
-
-                    if (!body.WasInFluid)
-                    {
-                        float splashSpeed = body.Velocity.Length();
-                        if (splashSpeed > 1.2f)
-                        {
-                            float vol = body.HalfExtents.X * body.HalfExtents.Y * body.HalfExtents.Z * 8.0f;
-                            RecordFluidSplash(body.Position, splashSpeed, vol, isMagma);
-                        }
-                    }
-                }
-            }
-            body.WasInFluid = inFluid;
-
-            // Free-flying detached rigid body (gravity applies outside fluid; buoyancy handled net gravity inside fluid)
-            if (!inFluid)
-            {
-                body.Velocity.Y -= GravityMs2 * FixedDeltaSeconds;
-            }
-            body.Position += body.Velocity * FixedDeltaSeconds;
-
-            // Integrate quaternion spin
-            float angSpeed = body.AngularVelocity.Length();
-            if (angSpeed > 1e-4f)
-            {
-                Quaternion dq = Quaternion.CreateFromAxisAngle(body.AngularVelocity / angSpeed, angSpeed * FixedDeltaSeconds);
-                body.Orientation = Quaternion.Normalize(dq * body.Orientation);
-            }
-
-            // 2. Live VoxelWorld Terrain & Wall Collision (or flat fallback plane when world == null)
-            if (world != null)
-            {
-                ResolveBodyVoxelWorldCollision(ref body, prevPos, world);
-            }
-            else
-            {
-                float minY = _groundPlaneY + body.HalfExtents.Y;
-                if (body.Position.Y < minY)
-                {
-                    float impactSpeed = MathF.Abs(body.Velocity.Y);
-                    body.Position.Y = minY;
-                    body.Velocity.Y = -body.Velocity.Y * 0.25f;
-                    body.Velocity.X *= 0.72f;
-                    body.Velocity.Z *= 0.72f;
-                    body.AngularVelocity *= 0.65f;
-                    TotalTerrainBounces++;
-                    TryShatterBodyOnImpact(ref body, impactSpeed);
-                }
-            }
-        }
-
-        // Update GPU-ready ballistic 12.5cm debris particles
-        int activeDebris = 0;
-        for (int d = 0; d < _debris.Length; d++)
-        {
-            ref var p = ref _debris[d];
-            if (!p.IsActive) continue;
-
-            p.AgeSeconds += FixedDeltaSeconds;
-            if (p.AgeSeconds > 12.0f)
-            {
-                p.IsActive = false;
-                continue;
-            }
-
-            Vector3 prevDebrisPos = p.Position;
-            bool debrisInFluid = false;
-            if (world != null)
-            {
-                int dfx = (int)MathF.Floor(p.Position.X);
-                int dfy = (int)MathF.Floor(p.Position.Y);
-                int dfz = (int)MathF.Floor(p.Position.Z);
-                Voxel fCell = world.GetVoxel(dfx, dfy, dfz);
-                if (fCell.IsFluid)
-                {
-                    debrisInFluid = true;
-                    bool isMagma = fCell.Material == MaterialId.LiquidMagma;
-                    float fluidDensity = isMagma ? 2700.0f : 1000.0f;
-                    float matDensity = MathF.Max(200.0f, MaterialRegistry.GetProperties(p.Material).SolidDensity);
-                    float buoy = Math.Clamp(GravityMs2 * ((fluidDensity / matDensity) - 1.0f), -GravityMs2, GravityMs2 * 1.2f);
-                    p.Velocity.Y += buoy * FixedDeltaSeconds;
-                    p.Velocity *= 0.88f;
-
-                    if (!p.WasInFluid)
-                    {
-                        float spd = p.Velocity.Length();
-                        if (spd > 3.2f)
-                        {
-                            RecordFluidSplash(p.Position, spd, 0.002f, isMagma);
-                        }
-                    }
-                }
-            }
-            p.WasInFluid = debrisInFluid;
-
-            if (!debrisInFluid)
-            {
-                p.Velocity.Y -= GravityMs2 * FixedDeltaSeconds;
-            }
-            p.Position += p.Velocity * FixedDeltaSeconds;
-
-            if (world != null)
-            {
-                int vx = (int)MathF.Floor(p.Position.X);
-                int vy = (int)MathF.Floor(p.Position.Y - p.ScaleMeters * 0.5f);
-                int vz = (int)MathF.Floor(p.Position.Z);
-                if (world.GetVoxel(vx, vy, vz).IsSolid)
-                {
-                    int prevVy = (int)MathF.Floor(prevDebrisPos.Y - p.ScaleMeters * 0.5f);
-                    if (prevVy > vy)
-                    {
-                        // Top surface bounce
-                        p.Position.Y = (vy + 1.0f) + p.ScaleMeters * 0.5f;
-                        p.Velocity.Y = -p.Velocity.Y * 0.30f;
-                        p.Velocity.X *= 0.65f;
-                        p.Velocity.Z *= 0.65f;
-                    }
-                    else
-                    {
-                        // Side wall deflection
-                        p.Position.X = prevDebrisPos.X;
-                        p.Position.Z = prevDebrisPos.Z;
-                        p.Velocity.X = -p.Velocity.X * 0.35f;
-                        p.Velocity.Z = -p.Velocity.Z * 0.35f;
-                    }
-                }
-            }
-            else if (p.Position.Y < _groundPlaneY + p.ScaleMeters * 0.5f)
-            {
-                p.Position.Y = _groundPlaneY + p.ScaleMeters * 0.5f;
-                p.Velocity.Y = -p.Velocity.Y * 0.3f;
-                p.Velocity.X *= 0.65f;
-                p.Velocity.Z *= 0.65f;
-            }
-            activeDebris++;
-        }
-        ActiveDebrisCount = activeDebris;
+        StepBodiesAndDebrisSolver(activeWorld);
     }
 
     /// <summary>
@@ -2058,6 +1962,14 @@ public sealed class DetonateStructuralJointEngine : ISimulationTickable
         EmitDebrisBurst(worldOrigin, impulseVelocity, material, clamped);
     }
 
+    public void EmitTerrainMicroDebris(Vector3 worldOrigin, Vector3 impulseVelocity, MaterialId material, int count, Quaternion orientation)
+    {
+        int clamped = Math.Clamp(count, 0, 32);
+        if (clamped <= 0) return;
+        TotalMicroVoxelsCarved += clamped;
+        EmitDebrisBurst(worldOrigin, impulseVelocity, material, clamped, orientation);
+    }
+
     /// <summary>
     /// Spawns a detached dynamic OBB rigid body carrying a severed 8x8x8 micro-voxel island (13+ sub-voxels).
     /// Conserves mass via PopCount() and derives spin torque from ComputeLocalCenterOfMass().
@@ -2129,20 +2041,43 @@ public sealed class DetonateStructuralJointEngine : ISimulationTickable
 
     private void EmitDebrisBurst(Vector3 origin, Vector3 baseVelocity, MaterialId material, int count)
     {
+        EmitDebrisBurst(origin, baseVelocity, material, count, orientationOverride: null);
+    }
+
+    private void EmitDebrisBurst(Vector3 origin, Vector3 baseVelocity, MaterialId material, int count, Quaternion? orientationOverride)
+    {
+        MaterialFractureProfile profile = MaterialFractureProfile.FromMaterial(material);
+        float solidDensity = MathF.Max(100.0f, MaterialRegistry.GetProperties(material).SolidDensity);
+        Vector3 half = profile.BaseHalfExtents;
+        float volumeM3 = half.X * half.Y * half.Z * 8.0f;
+        float massKg = MathF.Max(0.15f, volumeM3 * solidDensity);
+        float scaleMeters = MathF.Max(half.X, MathF.Max(half.Y, half.Z)) * 2.0f;
+
         for (int k = 0; k < count; k++)
         {
-            int idx = _debrisCursor++ % _debris.Length;
+            int idx = AllocDebrisSlot();
             float angle = k * 2.39996f; // Golden-angle deterministic spread (0 RNG allocs)
             float radial = 1.2f + (k % 5) * 0.65f;
+            Quaternion ori = orientationOverride ?? Quaternion.Normalize(
+                Quaternion.CreateFromYawPitchRoll(angle, (k % 3 - 1) * 0.35f, (k % 4 - 1.5f) * 0.25f));
+
             _debris[idx] = new MicroDebrisParticle
             {
                 Position = origin + new Vector3(MathF.Cos(angle) * 0.25f, (k % 3) * 0.15f, MathF.Sin(angle) * 0.25f),
                 Velocity = baseVelocity + new Vector3(MathF.Cos(angle) * radial, 1.5f + (k % 4) * 0.75f, MathF.Sin(angle) * radial),
                 AngularVelocity = new Vector3(3.0f, 5.0f, -2.5f),
+                HalfExtents = half,
+                Orientation = ori,
                 Material = material,
-                ScaleMeters = MicroVoxelBrick8x8x8.SubVoxelSizeMeters,
+                ShapeKind = profile.ShapeKind,
+                ScaleMeters = scaleMeters,
+                MassKg = massKg,
+                CompressionStrain01 = 0.0f,
                 AgeSeconds = 0.0f,
-                IsActive = true
+                SleepTicks = 0,
+                IsActive = true,
+                IsSleeping = false,
+                WasInFluid = false
             };
         }
     }

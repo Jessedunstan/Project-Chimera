@@ -40,6 +40,7 @@ public partial class MainWorld
             float ambientTemp = 293.15f;
             float ambientHum = 0.75f;
             var tel = _arcaneHotbarController.CastActiveSpell(ambientTemp, ambientHum, 1.0f / 60.0f);
+            EnqueueHeroArcaneSpellProjectile(origin, dir, in activeSpell);
 
             // Gap G7 / NODE_DYNAMIC_ARCANE_VOXEL_IMPACT: Evaluate CPU integer DDA raycast for voxel interaction & phase transmutations
             if (VoxelRaycast.Cast(_voxelWorld, origin, dir, maxDistance: 32.0f, out var arcHit, hitFluids: true))

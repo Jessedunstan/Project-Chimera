@@ -23,6 +23,8 @@ namespace Chimera.Presentation.Godot.World;
 /// </summary>
 public partial class MainWorld
 {
+    private readonly System.Collections.Concurrent.ConcurrentQueue<(SVector3 Pos, float Radius)> _pendingDebrisWakes = new();
+
     private (string Name, StrikerGeometry Striker, float ConditionPct, float PristineSharpness, float MassPct, float PristineMass) GetActiveStriker(float workSpeed)
     {
         float velScale = MathF.Max(0.2f, workSpeed);
@@ -306,6 +308,7 @@ public partial class MainWorld
             float strikeForceN = MathF.Max(3400.0f, toolStriker.MassKg * MathF.Max(10.0f, toolStriker.VelocityMs) * 240.0f);
             if (_detonateEngine.ApplyPlayerToolStrike(struckBodyId, struckPos, dir, strikeForceN, out int carved, out bool split, out bool shattered))
             {
+                _pendingDebrisWakes.Enqueue((struckPos, 3.0f));
                 _detonatePresenter?.SyncFromEngine(_detonateEngine);
                 _placementAudioPlayer?.Play();
                 string outcome = shattered ? "SHATTERED into 12.5cm splinters!"
@@ -415,6 +418,7 @@ public partial class MainWorld
             if (GameManager.IsCreativeMode)
             {
                 _pendingEdits.Enqueue(new VoxelEditAction(hit.VoxelX, hit.VoxelY, hit.VoxelZ, MaterialId.None, IsMine: true, default, 0, IsInstant: true));
+                _pendingDebrisWakes.Enqueue((new SVector3(hit.VoxelX + 0.5f, hit.VoxelY + 0.5f, hit.VoxelZ + 0.5f), 2.5f));
                 _lastMiningFeedback = $"Instant Mined ({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) [Creative Mode]";
                 _miningOverlay?.TriggerStrike(hit.VoxelX, hit.VoxelY, hit.VoxelZ, hitNormal, targetVoxel.Material, 1.0f, exposedMask, DfStrikeResultType.Shattered);
                 _heroStrikeCooldownTimer = 0.15f;
@@ -436,6 +440,7 @@ public partial class MainWorld
                 }
 
                 _pendingEdits.Enqueue(new VoxelEditAction(hit.VoxelX, hit.VoxelY, hit.VoxelZ, MaterialId.None, IsMine: true, Striker: toolStriker, SlotIndex: slotIdx, IsInstant: false, LocalHit: localHit, StrikeDir: dir));
+                _pendingDebrisWakes.Enqueue((new SVector3(hit.VoxelX + 0.5f, hit.VoxelY + 0.5f, hit.VoxelZ + 0.5f), 2.5f));
 
                 float priorProgress = PredictMiningProgress(hitCoord, targetVoxel.Material, in toolStriker, includeNextStrike: false);
                 _lastVoxelFractureOverlay = VoxelFractureContracts.EvaluateStrikeOverlay(

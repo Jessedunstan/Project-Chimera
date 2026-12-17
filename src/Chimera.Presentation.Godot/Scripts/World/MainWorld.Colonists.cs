@@ -36,23 +36,24 @@ public partial class MainWorld
     private ulong _lastAmbientSameLineTick;
     private string _lastAmbientBubbleText = string.Empty;
 
-    private void TryEnqueueAmbientSpeechBubble(ulong entityId, string text, string tone, float duration, ulong microTick, bool speakTts)
+    private bool TryEnqueueAmbientSpeechBubble(ulong entityId, string text, string tone, float duration, ulong microTick, bool speakTts)
     {
         if (_lastAmbientBubbleTick != 0 && (microTick - _lastAmbientBubbleTick) < AmbientChatterMinIntervalTicks)
         {
-            return;
+            return false;
         }
         if (string.Equals(text, _lastAmbientBubbleText, StringComparison.Ordinal) &&
             _lastAmbientSameLineTick != 0 &&
             (microTick - _lastAmbientSameLineTick) < AmbientSameLineCooldownTicks)
         {
-            return;
+            return false;
         }
 
         _lastAmbientBubbleTick = microTick;
         _lastAmbientSameLineTick = microTick;
         _lastAmbientBubbleText = text;
         _pendingSpeechBubbles.Enqueue(new SpeechBubbleEvent(entityId, text, tone, duration, speakTts));
+        return true;
     }
 
     private void StepColonistMicroTick(ulong microTick, ulong simTick, List<DfCaveInEvent> activeCaveIns, Span<DfCaveInEvent> caveInScratch)
@@ -353,7 +354,19 @@ public partial class MainWorld
                 }
                 else
                 {
-                    TryEnqueueAmbientSpeechBubble(col.EntityId, "💬 \"The deep caverns are calm today. Time to check the tools.\"", "ReservedGreeting", 3.5f, microTick, speakTts: false);
+                    const string greetingText = "💬 \"The deep caverns are calm today. Time to check the tools.\"";
+                    bool offCooldown;
+                    lock (_narratorGuard)
+                    {
+                        offCooldown = _narratorGuard.IsOffCooldown("ReservedGreeting", greetingText, microTick);
+                    }
+                    if (offCooldown && TryEnqueueAmbientSpeechBubble(col.EntityId, greetingText, "ReservedGreeting", 3.5f, microTick, speakTts: false))
+                    {
+                        lock (_narratorGuard)
+                        {
+                            _narratorGuard.RecordSpoken("ReservedGreeting", greetingText, microTick);
+                        }
+                    }
                 }
             }
         }

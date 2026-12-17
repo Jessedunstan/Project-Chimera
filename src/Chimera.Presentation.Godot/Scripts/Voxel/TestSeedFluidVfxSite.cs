@@ -749,7 +749,10 @@ public partial class TestSeedFluidVfxSite : Node3D
         return _clastEngine.EmitCaveInRockfallClasts(in caveIn, heroPos.X, heroPos.Z);
     }
 
-    public string ExecuteVfxCommand(string cmd, GVector3 heroPos, GVector3 aimForward)
+    public void EnqueueExternalImpulse(in FluidVfxImpulseGpu impulse) =>
+        _computeRunner.EnqueueImpulse(in impulse);
+
+    public string ExecuteVfxCommand(string cmd, GVector3 heroPos, GVector3 aimForward, bool spawnProjectile = true)
     {
         SVector3 castOrigin = new(heroPos.X, heroPos.Y + 1.25f, heroPos.Z);
         SVector3 castDir = aimForward.LengthSquared() > 0.01f
@@ -758,28 +761,28 @@ public partial class TestSeedFluidVfxSite : Node3D
 
         if (cmd.Equals("/vfx_heat", StringComparison.OrdinalIgnoreCase) || cmd.Equals("/cast pyre_bolt", StringComparison.OrdinalIgnoreCase))
         {
-            _spellEngine.CastSpell(SpellCastKind.PyreBolt, castOrigin, castDir);
+            if (spawnProjectile) _spellEngine.CastSpell(SpellCastKind.PyreBolt, castOrigin, castDir);
             return "Cast [Pyre Bolt] (+440K HeatSlider): ignites dry ground & boils nearby moisture into steam!";
         }
         if (cmd.Equals("/vfx_cold", StringComparison.OrdinalIgnoreCase) || cmd.Equals("/cast rime_lance", StringComparison.OrdinalIgnoreCase))
         {
-            _spellEngine.CastSpell(SpellCastKind.RimeLance, castOrigin, castDir);
+            if (spawnProjectile) _spellEngine.CastSpell(SpellCastKind.RimeLance, castOrigin, castDir);
             return "Cast [Rime Lance] (-115K Cryo + Moisture): crystallizes frost & freezes shallow water!";
         }
         if (cmd.Equals("/vfx_blast", StringComparison.OrdinalIgnoreCase) || cmd.Equals("/cast concussive_orb", StringComparison.OrdinalIgnoreCase))
         {
-            _spellEngine.CastSpell(SpellCastKind.ConcussiveOrb, castOrigin, castDir);
+            if (spawnProjectile) _spellEngine.CastSpell(SpellCastKind.ConcussiveOrb, castOrigin, castDir);
             return "Cast [Concussive Orb] (+320K, 12 m/s blast): carves shock crater & kicks up dust plumes!";
         }
         if (cmd.Equals("/vfx_rain", StringComparison.OrdinalIgnoreCase) || cmd.Equals("/cast cloudburst_call", StringComparison.OrdinalIgnoreCase))
         {
-            _spellEngine.CastSpell(SpellCastKind.CloudburstCall, castOrigin, castDir);
+            if (spawnProjectile) _spellEngine.CastSpell(SpellCastKind.CloudburstCall, castOrigin, castDir);
             _rainRate = _rainRate > 0.01f ? 0.0f : 0.075f;
             return $"Cast [Cloudburst Call] + FluidFlux Rain {(_rainRate > 0.0f ? "ON" : "OFF")}: bare dirt washes into muddy silt while grass locks soil!";
         }
         if (cmd.Equals("/vfx_wind", StringComparison.OrdinalIgnoreCase) || cmd.Equals("/cast gale_surge", StringComparison.OrdinalIgnoreCase))
         {
-            _spellEngine.CastSpell(SpellCastKind.GaleSurge, castOrigin, castDir);
+            if (spawnProjectile) _spellEngine.CastSpell(SpellCastKind.GaleSurge, castOrigin, castDir);
             _ambientWind = _ambientWind.Length() > 4.0f ? new GVector2(1.8f, 0.4f) : new GVector2(6.5f, 1.5f);
             return $"Cast [Gale Surge] + Desert Wind ({_ambientWind.X:F1}, {_ambientWind.Y:F1}) m/s: lifts dry dust & etches sand ripples!";
         }

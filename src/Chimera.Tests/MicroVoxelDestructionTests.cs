@@ -95,7 +95,7 @@ public sealed class MicroVoxelDestructionTests
     }
 
     [Fact]
-    public void EmitTerrainMicroDebris_PopulatesSingleDrawCallRingBuffer_AndDecaysCleanly()
+    public void EmitTerrainMicroDebris_PopulatesSingleDrawCallRingBuffer_AndSettlesToSleepWithoutDisappearing()
     {
         var engine = new DetonateStructuralJointEngine(groundPlaneY: 0.0f);
         engine.EmitTerrainMicroDebris(new Vector3(1f, 3f, 1f), new Vector3(0f, 2f, 0f), MaterialId.RockSandstone, 16);
@@ -104,12 +104,28 @@ public sealed class MicroVoxelDestructionTests
         Assert.Equal(16, engine.ActiveDebrisCount);
         Assert.Equal(16, engine.TotalMicroVoxelsCarved);
 
-        // Advance >12 seconds (750 ticks @ 60Hz) so debris decays back to 0 active
+        // Phase 3B ("Nothing Ever Disappears"): advance >12 seconds (760 ticks @ 60Hz).
+        // Without a VoxelWorld to compact into or an observer outside archive radius,
+        // settled debris must transition to sleeping and persist cleanly rather than expiring to 0.
         for (ulong t = 2; t <= 760; t++)
         {
             engine.StepMicroTick(t);
         }
-        Assert.Equal(0, engine.ActiveDebrisCount);
+
+        Assert.Equal(16, engine.ActiveDebrisCount);
+        Assert.Equal(16, engine.SleepingDebrisCount);
+        Assert.Equal(0, engine.ArchivedDebrisCount);
+
+        int sleepingVerified = 0;
+        foreach (ref readonly var p in engine.Debris)
+        {
+            if (!p.IsActive) continue;
+            Assert.True(p.IsSleeping);
+            Assert.True(float.IsFinite(p.Position.X) && float.IsFinite(p.Position.Y) && float.IsFinite(p.Position.Z));
+            Assert.True(p.Position.Y >= 0.0f);
+            sleepingVerified++;
+        }
+        Assert.Equal(16, sleepingVerified);
     }
 
     [Fact]

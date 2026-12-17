@@ -131,6 +131,7 @@ public partial class MainWorld
     private void InitializeVoxelWorldAndNavigation()
     {
         _voxelWorld = new VoxelWorld { StreamsChunks = true, Stratigraphy = _stratigraphy }; // the streamer loads and unloads its chunks (BodyChunkResidency)
+        _detonateEngine.BindVoxelWorld(_voxelWorld);
         _mesher = _initialMesherSmooth
             ? new Chimera.Core.Voxels.DualContouring.DualContourMesher(_stratigraphy)
             : new GreedyVoxelMesher(_stratigraphy);

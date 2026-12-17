@@ -10,6 +10,10 @@ namespace Chimera.Presentation.Godot.World;
 /// </summary>
 public partial class MainWorld
 {
+    private readonly object _detonateObserverLock = new();
+    private System.Numerics.Vector3 _detonateObserverPos;
+    private bool _hasDetonateObserverPos;
+
     /// <summary>Moves the chunk streaming center to the hero, the possessed creature or the Commander target.</summary>
     private void UpdateStreamingCenter()
     {
@@ -25,6 +29,11 @@ public partial class MainWorld
             else if (!TryGetPossessionStreamingAnchor(out centerPos))
             {
                 centerPos = _cameraController.HeroPosition;
+            }
+            lock (_detonateObserverLock)
+            {
+                _detonateObserverPos = new System.Numerics.Vector3(centerPos.X, centerPos.Y, centerPos.Z);
+                _hasDetonateObserverPos = true;
             }
             _streamingCenterChunkX = (int)MathF.Floor(centerPos.X / 16.0f);
             _streamingCenterChunkY = (int)MathF.Floor(centerPos.Y / 16.0f);
