@@ -32,16 +32,23 @@ public partial class MainWorld
     private MarineCreaturePresenter? _marineCreaturePresenter;
     private readonly OceanVesselEngine _oceanVesselEngine = new();
     private OceanVesselPresenter? _oceanVesselPresenter;
+    private readonly HydrothermalVentEngine _hydrothermalVents = new();
+    private readonly BoidSchoolEngine _boidSchool = new();
+    private readonly BioScannerCodexEngine _bioScannerCodex = new();
+    private SVector3 _oceanAnchorOrigin;
     private ulong _oceanLastSimTick;
 
     private void InitializeSpectralOcean()
     {
         UpdateSpectralOceanFromWeatherLocked();
         var oceanOrigin = ResolveOceanVantageSpawn() ?? new Vector3(_shelterCenterPos.X + 48f, _config.WaterSeaLevelY, _shelterCenterPos.Z + 48f);
+        _oceanAnchorOrigin = new SVector3(oceanOrigin.X, _config.WaterSeaLevelY, oceanOrigin.Z);
         _marineEcology.SpawnDefaultMarineEcosystem(
-            new SVector3(oceanOrigin.X, _config.WaterSeaLevelY, oceanOrigin.Z),
+            _oceanAnchorOrigin,
             _config.WaterSeaLevelY,
             _config.Seed);
+        _hydrothermalVents.SpawnDefaultVents(_oceanAnchorOrigin, _config.WaterSeaLevelY, _config.Seed);
+        _boidSchool.SpawnSchool(_oceanAnchorOrigin, _config.WaterSeaLevelY, _config.Seed, 128);
         _marineCreaturePresenter = new MarineCreaturePresenter { Name = "MarineCreaturePresenter" };
         AddChild(_marineCreaturePresenter);
         _oceanVesselPresenter = new OceanVesselPresenter { Name = "OceanVesselPresenter" };
@@ -123,26 +130,35 @@ public partial class MainWorld
         if (windDir.LengthSquared() > 1e-4f) windDir = windDir.Normalized();
         else windDir = new Vector2(1.0f, 0.0f);
 
+        float stormWetness01 = Math.Clamp(env.OceanWaveSteepness * 0.65f + (env.OceanSwellAmplitude > 1.2f ? 0.35f : 0f), 0f, 1f);
+
         _voxelPresentation?.SetOceanWaveUniforms(
             simTime,
             _config.WaterSeaLevelY,
             windDir,
             env.OceanSwellAmplitude,
             env.OceanWaveSteepness,
-            env.OceanRogueIntensity);
+            env.OceanRogueIntensity,
+            stormWetness01);
 
         _horizonSkirtRenderer?.SetOceanWaveUniforms(
             simTime,
             windDir,
             env.OceanSwellAmplitude,
             env.OceanWaveSteepness,
-            env.OceanRogueIntensity);
+            env.OceanRogueIntensity,
+            stormWetness01);
 
         _oceanVesselPresenter?.UpdateVessel(in _oceanVesselEngine.State);
+        _marineCreaturePresenter?.ApplyHydrothermalVents(_hydrothermalVents.Vents);
+        _marineCreaturePresenter?.ApplyBoids(_boidSchool.Boids);
     }
 
     private void StepHeroOceanWaveBuoyancy()
     {
+        _hydrothermalVents.StepMicroTick(_oceanLastSimTick);
+        _boidSchool.StepMicroTick(_oceanLastSimTick, _oceanAnchorOrigin, _heroKinematicBody.Position, _config.WaterSeaLevelY);
+
         if (_oceanVesselEngine.State.Kind != OceanVesselKind.None && _oceanVesselEngine.State.IsPiloted)
         {
             float throttle = (Input.IsKeyPressed(Key.W) ? 1f : 0f) - (Input.IsKeyPressed(Key.S) ? 1f : 0f);
@@ -239,6 +255,16 @@ public partial class MainWorld
         if (verb is "/creatures" or "creatures")
         {
             return HandleCreaturesInspectionCommand(parts);
+        }
+
+        if (verb is "/scan" or "scan")
+        {
+            return HandleBioScannerCommand();
+        }
+
+        if (verb is "/codex" or "codex")
+        {
+            return HandleCodexCommand();
         }
 
         if (verb is not ("/ocean" or "ocean")) return false;
@@ -339,6 +365,19 @@ public partial class MainWorld
                 _commandChat?.AddLogMessage("[color=#ffd54f]Disembarked ocean vessel.[/color]");
                 break;
 
+            case "vents":
+                if (_hydrothermalVents.VentCount > 0)
+                {
+                    var v0 = _hydrothermalVents.Vents[0];
+                    TeleportHero(new Vector3(v0.BasePosition.X + 4f, v0.BasePosition.Y + 3f, v0.BasePosition.Z + 4f));
+                    _commandChat?.AddLogMessage($"[color=#ff8a65]🌋 Hydrothermal Vents:[/color] {_hydrothermalVents.VentCount} active black smokers ({v0.CoreTemperatureKelvin:F0}K, {v0.AccumulatedSulfideOreKg:F2}kg sulfide precipitated).");
+                }
+                break;
+
+            case "boids":
+                _commandChat?.AddLogMessage($"[color=#4fc3f7]🐟 Marine Boid School:[/color] {_boidSchool.BoidCount} active Reef Fish & Abyssal Krill rendered via 1-draw-call MultiMesh.");
+                break;
+
             case "status":
             default:
                 UpdateSpectralOceanFromWeatherLocked();
@@ -389,5 +428,48 @@ public partial class MainWorld
         }
 
         return false;
+    }
+
+    private bool HandleBioScannerCommand()
+    {
+        var list = _snapshotBuffer?.Current.MarineCreatures;
+        if (list == null || list.Count == 0)
+        {
+            _commandChat?.AddLogMessage("[color=#ffeb3b]📡 Bio-Scanner: No marine creatures within telemetry range.[/color]");
+            return true;
+        }
+
+        Span<MarineCreatureRenderState> span = list.Count <= 32
+            ? stackalloc MarineCreatureRenderState[list.Count]
+            : new MarineCreatureRenderState[list.Count];
+        for (int i = 0; i < list.Count; i++) span[i] = list[i];
+
+        if (_bioScannerCodex.TryScanNearest(_heroKinematicBody.Position, span, 120.0f, out var entry, out bool newlyDiscovered))
+        {
+            string tag = newlyDiscovered ? "NEW DISCOVERY" : "UPDATED";
+            _commandChat?.AddLogMessage(
+                $"[color=#26c6da]📡 Bio-Scanner [{tag}]:[/color] {entry.DisplayName} (`{entry.CanonicalAssetId}`) | Depth={entry.RecordedDepthMeters:F1}m | Mass={entry.BaseMassKg:F0}kg | Bones={entry.BoneCount}, Tendons={entry.TendonCount}, SeverPts={entry.SeverPointCount} | Codex={_bioScannerCodex.DiscoveredCount}/{BasicCreatureRigCatalog.AllBlueprints.Length}");
+        }
+        else
+        {
+            _commandChat?.AddLogMessage("[color=#ffeb3b]📡 Bio-Scanner: Move within 120m of a marine creature (try `/ocean dive`).[/color]");
+        }
+        return true;
+    }
+
+    private bool HandleCodexCommand()
+    {
+        if (_bioScannerCodex.DiscoveredCount == 0)
+        {
+            _commandChat?.AddLogMessage("[color=#80cbc4]📘 Marine Discovery Codex:[/color] Empty. Use `/scan` near marine life to catalog species.");
+            return true;
+        }
+
+        foreach (var kv in _bioScannerCodex.Discovered)
+        {
+            var e = kv.Value;
+            _commandChat?.AddLogMessage($"[color=#80cbc4]📘 {e.DisplayName}[/color] (`{e.CanonicalAssetId}`) — Depth {e.RecordedDepthMeters:F1}m, {e.BoneCount} bones, {e.TendonCount} tendons");
+        }
+        return true;
     }
 }

@@ -36,6 +36,7 @@ uniform float u_cloud_coverage : hint_range(0.0, 1.0) = 0.4;
 uniform float u_cloud_altitude = 108.0;
 uniform float u_cloud_thickness = 38.0;
 uniform vec3 u_sun_direction = vec3(0.45, 0.75, 0.48);
+uniform float u_storm_wetness : hint_range(0.0, 1.0) = 0.0;
 
 // Surface look (Core SurfaceLookSettings, sliders 680 - 691): bare rock, exposed ore and near-field grass.
 #include "res://Shaders/surface_look.gdshaderinc"
@@ -801,6 +802,14 @@ void fragment() {
             mat_roughness = mix(mat_roughness, 0.18, shore_band * 0.85);
             surface_specular = mix(surface_specular, 0.68, shore_band * 0.65);
         }
+    }
+
+    // Storm rain-wetness darkening & specular sheen on exposed terrain
+    if (u_storm_wetness > 0.001 && !is_architectural) {
+        float rain_mask = u_storm_wetness * smoothstep(-0.2, 0.65, world_n.y);
+        base_color *= mix(1.0, 0.68, rain_mask);
+        mat_roughness = mix(mat_roughness, 0.16, rain_mask * 0.85);
+        surface_specular = mix(surface_specular, 0.72, rain_mask * 0.75);
     }
 
     // Continuous Chromatic Adaptation: pawns and terrain blend subtly into ambient palette

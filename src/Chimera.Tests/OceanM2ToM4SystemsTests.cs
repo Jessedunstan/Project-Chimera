@@ -1,0 +1,94 @@
+using System;
+using System.Numerics;
+using Chimera.Core.Ecology;
+using Chimera.Core.Ecology.Anatomy;
+using Xunit;
+
+namespace Chimera.Tests;
+
+public class OceanM2ToM4SystemsTests
+{
+    [Fact]
+    public void HydrothermalVentEngine_AccumulatesSulfideOre_AndWarmsLocalWater()
+    {
+        var vents = new HydrothermalVentEngine();
+        var origin = new Vector3(120f, 56f, -80f);
+        vents.SpawnDefaultVents(origin, 56f, 0x3249654F4F44954UL);
+
+        Assert.True(vents.VentCount >= 4);
+        for (ulong t = 0; t < 180; t++)
+        {
+            vents.StepMicroTick(t);
+        }
+
+        ref readonly var v0 = ref vents.Vents[0];
+        Assert.True(v0.AccumulatedSulfideOreKg > 0.05f, "Vent should precipitate sulfide ore over time.");
+
+        float nearWarmth = vents.SampleThermalWarmthKelvin(v0.BasePosition + new Vector3(0.5f, 2.0f, 0.5f));
+        float farWarmth = vents.SampleThermalWarmthKelvin(v0.BasePosition + new Vector3(60f, 2.0f, 60f));
+        Assert.True(nearWarmth > 10.0f, $"Expected significant thermal plume warmth near vent, got {nearWarmth}");
+        Assert.True(farWarmth < 0.01f, $"Expected negligible warmth 85m away, got {farWarmth}");
+    }
+
+    [Fact]
+    public void BoidSchoolEngine_Steps128BoidsWithZeroSteadyStateAllocation()
+    {
+        var boids = new BoidSchoolEngine(192);
+        var center = new Vector3(200f, 56f, 200f);
+        boids.SpawnSchool(center, 56f, 42UL, 128);
+        Assert.Equal(128, boids.BoidCount);
+
+        var hero = new Vector3(205f, 44f, 205f);
+        boids.StepMicroTick(0, center, hero, 56f);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (ulong t = 1; t <= 120; t++)
+        {
+            boids.StepMicroTick(t, center, hero, 56f);
+        }
+        long after = GC.GetAllocatedBytesForCurrentThread();
+
+        Assert.Equal(0L, after - before);
+        Assert.True(boids.Boids[0].Position.Y < 56f, "Boids should remain submerged below sea level.");
+    }
+
+    [Fact]
+    public void BioScannerCodexEngine_DiscoversNearestCreature_AndPopulatesRigTelemetry()
+    {
+        var codex = new BioScannerCodexEngine();
+        var creatures = new MarineCreatureRenderState[]
+        {
+            new()
+            {
+                EntityId = 1,
+                SpeciesId = CreatureSpeciesId.ReefMantaRay,
+                Position = new Vector3(10f, 40f, 10f),
+                DepthMeters = 16f,
+                Scale = 1f
+            },
+            new()
+            {
+                EntityId = 2,
+                SpeciesId = CreatureSpeciesId.AbyssalAngler,
+                Position = new Vector3(80f, 10f, 80f),
+                DepthMeters = 46f,
+                Scale = 1f
+            }
+        };
+
+        bool found = codex.TryScanNearest(new Vector3(12f, 40f, 11f), creatures, 50f, out var entry, out bool newlyDiscovered);
+        Assert.True(found);
+        Assert.True(newlyDiscovered);
+        Assert.Equal(CreatureSpeciesId.ReefMantaRay, entry.SpeciesId);
+        Assert.True(entry.BoneCount > 0);
+        Assert.True(entry.TendonCount > 0);
+        Assert.True(entry.SeverPointCount > 0);
+        Assert.Equal(1, codex.DiscoveredCount);
+
+        // Rescanning same species updates entry without incrementing discovery count
+        bool foundAgain = codex.TryScanNearest(new Vector3(12f, 40f, 11f), creatures, 50f, out _, out bool newlyAgain);
+        Assert.True(foundAgain);
+        Assert.False(newlyAgain);
+        Assert.Equal(1, codex.DiscoveredCount);
+    }
+}

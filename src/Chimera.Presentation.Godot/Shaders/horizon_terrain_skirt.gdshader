@@ -23,6 +23,7 @@ uniform float u_cloud_coverage : hint_range(0.0, 1.0) = 0.4;
 uniform float u_cloud_altitude = 108.0;
 uniform float u_cloud_thickness = 38.0;
 uniform vec3 u_sun_direction = vec3(0.45, 0.75, 0.48);
+uniform float u_storm_wetness : hint_range(0.0, 1.0) = 0.0;
 
 // Weather-coupled spectral ocean waves (shared with voxel_fluid.gdshader & Core SpectralOceanField)
 uniform float u_sim_time = 0.0;
@@ -161,9 +162,18 @@ void fragment() {
         SPECULAR = 0.14;
     }
 
-    // Cloud shadows and aerial perspective
+    // Cloud shadows, storm wetness & Rayleigh/Mie sun-angle aerial perspective
+    if (!is_water && u_storm_wetness > 0.001) {
+        col *= mix(1.0, 0.72, u_storm_wetness);
+        ROUGHNESS = mix(ROUGHNESS, 0.22, u_storm_wetness * 0.75);
+    }
     col *= mix(1.04, 0.68, cloud_shade);
     col = mix(col, col * vec3(0.90, 0.95, 1.08), cloud_shade * 0.5);
-    ALBEDO = apply_aerial_haze(col, cam_dist, v_world_position.y, sea_level_y);
+    vec3 view_dir_h = normalize(v_world_position - CAMERA_POSITION_WORLD);
+    float mie_cos = max(dot(view_dir_h, normalize(u_sun_direction)), 0.0);
+    float mie_halo = pow(mie_cos, 6.0) * smoothstep(25.0, 400.0, cam_dist) * (1.0 - u_storm_wetness * 0.65);
+    vec3 hazed = apply_aerial_haze(col, cam_dist, v_world_position.y, sea_level_y);
+    hazed = mix(hazed, vec3(0.98, 0.84, 0.64), mie_halo * 0.28);
+    ALBEDO = hazed;
     EMISSION = apply_aerial_haze(water_emission, cam_dist, v_world_position.y, sea_level_y) * float(is_water);
 }

@@ -266,7 +266,7 @@ public partial class VoxelWorldPresentation : Node3D
     }
 
     /// <summary>Updates weather-coupled spectral ocean wave parameters on the fluid shader (each frame).</summary>
-    public void SetOceanWaveUniforms(float simTimeSeconds, float seaLevelY, global::Godot.Vector2 windDir, float swellAmp, float steepness, float rogueAmp)
+    public void SetOceanWaveUniforms(float simTimeSeconds, float seaLevelY, global::Godot.Vector2 windDir, float swellAmp, float steepness, float rogueAmp, float stormWetness01 = 0f)
     {
         EnsureMaterialLoaded();
         _fluidMaterial.SetShaderParameter("u_sim_time", simTimeSeconds);
@@ -275,6 +275,7 @@ public partial class VoxelWorldPresentation : Node3D
         _fluidMaterial.SetShaderParameter("u_ocean_swell_amp", swellAmp);
         _fluidMaterial.SetShaderParameter("u_ocean_steepness", steepness);
         _fluidMaterial.SetShaderParameter("u_ocean_rogue_amp", rogueAmp);
+        _terrainMaterial.SetShaderParameter("u_storm_wetness", Math.Clamp(stormWetness01, 0f, 1f));
     }
 
     /// <summary>Applies non-repeating coprime visual cycle phases [0..1) to terrain and fluid shaders.</summary>

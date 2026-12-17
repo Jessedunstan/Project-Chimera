@@ -78,6 +78,15 @@ public partial class MainWorld
                 GD.Print("[MainWorld] Automated Far-LOD Horizon Mountain Impostor proof capture active!");
                 break;
             }
+            if (arg == "--capture-ocean-proof")
+            {
+                _autoCaptureOceanProof = true;
+                _autoCaptureFrameCountdown = 240;
+                _debugOverlayVisible = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                GD.Print("[MainWorld] Automated Ocean Waves, Vessels & Deep Abyss proof capture active!");
+                break;
+            }
             if (arg == "--capture-minimap-proof")
             {
                 _autoCaptureMinimapProof = true;

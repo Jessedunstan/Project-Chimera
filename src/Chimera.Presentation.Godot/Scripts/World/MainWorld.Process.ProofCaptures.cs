@@ -75,6 +75,10 @@ public partial class MainWorld
         {
             ProcessAtmosfarProofCapture();
         }
+        if (_autoCaptureOceanProof)
+        {
+            ProcessOceanProofCapture();
+        }
 
         if (_autoCaptureHorizonProof)
         {

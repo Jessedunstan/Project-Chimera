@@ -231,4 +231,158 @@ public partial class MarineCreaturePresenter : Node3D
         }
         return all[2]; // ReefMantaRay fallback
     }
+
+    // =========================================================================
+    // M2: Abyssal Hydrothermal Vents (Micro-Voxel Black Smokers + Plume)
+    // =========================================================================
+    private sealed class VentVisual
+    {
+        public Node3D Root = null!;
+        public CpuParticles3D Plume = null!;
+    }
+
+    private readonly Dictionary<uint, VentVisual> _ventVisuals = new();
+    private ArrayMesh? _ventChimneyMesh;
+
+    public void ApplyHydrothermalVents(ReadOnlySpan<HydrothermalVentState> vents)
+    {
+        if (vents.IsEmpty) return;
+        _ventChimneyMesh ??= BuildVentChimneyMesh();
+
+        for (int i = 0; i < vents.Length; i++)
+        {
+            ref readonly var v = ref vents[i];
+            if (!_ventVisuals.TryGetValue(v.VentId, out var vis))
+            {
+                vis = BuildVentVisual(in v);
+                _ventVisuals[v.VentId] = vis;
+                AddChild(vis.Root);
+            }
+            vis.Root.Position = new GVector3(v.BasePosition.X, v.BasePosition.Y, v.BasePosition.Z);
+            float pulse = 0.8f + 0.35f * MathF.Sin(v.EruptionPhaseRad);
+            vis.Plume.InitialVelocityMin = 2.0f * pulse;
+            vis.Plume.InitialVelocityMax = 4.6f * pulse;
+        }
+    }
+
+    private VentVisual BuildVentVisual(in HydrothermalVentState v)
+    {
+        var root = new Node3D { Name = $"HydrothermalVent_{v.VentId}" };
+        var chimney = new MeshInstance3D
+        {
+            Mesh = _ventChimneyMesh,
+            MaterialOverride = new StandardMaterial3D
+            {
+                VertexColorUseAsAlbedo = true,
+                Roughness = 0.82f,
+                EmissionEnabled = true,
+                Emission = new GColor(1.0f, 0.36f, 0.08f),
+                EmissionEnergyMultiplier = 0.55f
+            }
+        };
+        root.AddChild(chimney);
+
+        var plumeVoxels = new ToolMicroVoxel[]
+        {
+            new(SVector3.Zero, new SVector3(0.32f, 0.32f, 0.32f), 0xFF3A444Eu, 0)
+        };
+        var plume = new CpuParticles3D
+        {
+            Name = "ThermalPlume",
+            Position = new GVector3(0f, 2.8f, 0f),
+            Amount = 24,
+            Lifetime = Math.Clamp(v.PlumeHeightMeters * 0.25f, 1.5f, 4.5f),
+            Direction = new GVector3(0f, 1f, 0f),
+            Spread = 16.0f,
+            Gravity = new GVector3(0f, 0.65f, 0f),
+            Mesh = VoxelToolMeshBuilder.BuildMesh(plumeVoxels),
+            MaterialOverride = new StandardMaterial3D
+            {
+                VertexColorUseAsAlbedo = true,
+                Roughness = 0.9f,
+                EmissionEnabled = true,
+                Emission = new GColor(0.95f, 0.45f, 0.14f),
+                EmissionEnergyMultiplier = 0.35f
+            }
+        };
+        root.AddChild(plume);
+        return new VentVisual { Root = root, Plume = plume };
+    }
+
+    private static ArrayMesh BuildVentChimneyMesh()
+    {
+        var voxels = new List<ToolMicroVoxel>(12);
+        voxels.Add(new ToolMicroVoxel(new SVector3(0f, 0.45f, 0f), new SVector3(1.8f, 0.9f, 1.8f), 0xFF2B2428u, 0));
+        voxels.Add(new ToolMicroVoxel(new SVector3(0f, 1.35f, 0f), new SVector3(1.25f, 0.95f, 1.25f), 0xFF3D332Eu, 0));
+        voxels.Add(new ToolMicroVoxel(new SVector3(0f, 2.20f, 0f), new SVector3(0.82f, 0.85f, 0.82f), 0xFF6B4C2Cu, 0));
+        voxels.Add(new ToolMicroVoxel(new SVector3(0f, 2.75f, 0f), new SVector3(0.55f, 0.35f, 0.55f), 0xFFB87828u, 0));
+        return VoxelToolMeshBuilder.BuildMesh(voxels.ToArray());
+    }
+
+    // =========================================================================
+    // M3: High-Density MultiMesh Boids (Reef Fish & Bioluminescent Krill)
+    // =========================================================================
+    private MultiMeshInstance3D? _boidsMultiMeshInstance;
+    private MultiMesh? _boidsMultiMesh;
+
+    public void ApplyBoids(ReadOnlySpan<BoidAgentState> boids)
+    {
+        if (boids.IsEmpty) return;
+        EnsureBoidsMultiMesh(Math.Max(192, boids.Length));
+        if (_boidsMultiMesh == null) return;
+
+        int count = Math.Min(boids.Length, _boidsMultiMesh.InstanceCount);
+        _boidsMultiMesh.VisibleInstanceCount = count;
+
+        for (int i = 0; i < count; i++)
+        {
+            ref readonly var b = ref boids[i];
+            GVector3 pos = new(b.Position.X, b.Position.Y, b.Position.Z);
+            GVector3 vel = new(b.Velocity.X, b.Velocity.Y, b.Velocity.Z);
+            float yaw = vel.LengthSquared() > 1e-4f ? MathF.Atan2(vel.X, vel.Z) : 0f;
+            float wag = MathF.Sin(b.PhaseRad) * 0.14f;
+            float sc = b.Kind == 1 ? 0.45f : 0.72f;
+            var basis = Basis.FromEuler(new GVector3(0f, yaw + wag, 0f)).Scaled(new GVector3(sc, sc, sc));
+            _boidsMultiMesh.SetInstanceTransform(i, new Transform3D(basis, pos));
+            _boidsMultiMesh.SetInstanceColor(i, b.Kind == 1
+                ? new GColor(0.28f, 0.92f, 1.0f)
+                : new GColor(0.76f, 0.90f, 0.98f));
+        }
+    }
+
+    private void EnsureBoidsMultiMesh(int capacity)
+    {
+        if (_boidsMultiMeshInstance != null && _boidsMultiMesh != null && _boidsMultiMesh.InstanceCount >= capacity)
+        {
+            return;
+        }
+
+        var fishVoxels = new ToolMicroVoxel[]
+        {
+            new(new SVector3(0f, 0f, 0.08f), new SVector3(0.14f, 0.16f, 0.34f), 0xFFFFFFFFu, 0),
+            new(new SVector3(0f, 0.02f, -0.18f), new SVector3(0.06f, 0.22f, 0.16f), 0xFFCFE8F8u, 0)
+        };
+        _boidsMultiMesh = new MultiMesh
+        {
+            TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+            UseColors = true,
+            InstanceCount = capacity,
+            VisibleInstanceCount = 0,
+            Mesh = VoxelToolMeshBuilder.BuildMesh(fishVoxels)
+        };
+        _boidsMultiMeshInstance = new MultiMeshInstance3D
+        {
+            Name = "MarineBoidsMultiMesh",
+            Multimesh = _boidsMultiMesh,
+            MaterialOverride = new StandardMaterial3D
+            {
+                VertexColorUseAsAlbedo = true,
+                Roughness = 0.35f,
+                EmissionEnabled = true,
+                Emission = new GColor(0.12f, 0.45f, 0.58f),
+                EmissionEnergyMultiplier = 0.40f
+            }
+        };
+        AddChild(_boidsMultiMeshInstance);
+    }
 }
