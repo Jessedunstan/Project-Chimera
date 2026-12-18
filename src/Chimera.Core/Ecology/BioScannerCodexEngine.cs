@@ -78,4 +78,37 @@ public sealed class BioScannerCodexEngine
         _discovered[c.SpeciesId] = entry;
         return true;
     }
+
+    /// <summary>
+    /// Evaluates whether an applied shear force (kPa) severs a creature's anatomical decapitation/sever point
+    /// and computes the resulting physical tissue/trophy mass drop.
+    /// </summary>
+    public static bool TryEvaluateSeverYield(
+        CreatureSpeciesId speciesId,
+        int severPointIndex,
+        float appliedShearKPa,
+        out string severedPartName,
+        out float yieldMassKg)
+    {
+        var all = BasicCreatureRigCatalog.AllBlueprints;
+        for (int i = 0; i < all.Length; i++)
+        {
+            if (all[i].SpeciesId != speciesId) continue;
+            var bp = all[i];
+            if ((uint)severPointIndex < (uint)bp.SeverPoints.Length)
+            {
+                var sp = bp.SeverPoints[severPointIndex];
+                if (appliedShearKPa >= sp.ShearFractureKPa)
+                {
+                    severedPartName = sp.IsDecapitation ? "SeveredHead" : $"SeveredBone_{sp.TargetBoneId}";
+                    yieldMassKg = MathF.Max(0.5f, bp.BaseMassKg * 0.12f);
+                    return true;
+                }
+            }
+            break;
+        }
+        severedPartName = string.Empty;
+        yieldMassKg = 0f;
+        return false;
+    }
 }

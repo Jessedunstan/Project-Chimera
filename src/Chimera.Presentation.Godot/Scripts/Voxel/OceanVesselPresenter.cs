@@ -57,6 +57,8 @@ public partial class OceanVesselPresenter : Node3D
         AddChild(_subMesh);
     }
 
+    public bool FloodlightEnabled { get; set; } = true;
+
     public void UpdateVessel(in OceanVesselState state)
     {
         if (_boatMesh == null || _subMesh == null) return;
@@ -65,6 +67,18 @@ public partial class OceanVesselPresenter : Node3D
         bool showSub = state.Kind == OceanVesselKind.DwarvenBathyscaphe;
         _boatMesh.Visible = showBoat;
         _subMesh.Visible = showSub;
+
+        if (_subSpotlight != null)
+        {
+            _subSpotlight.Visible = showSub && FloodlightEnabled;
+            float stress = state.HullCrushToleranceMPa > 0.01f
+                ? System.Math.Clamp(state.CurrentPressureMPa / state.HullCrushToleranceMPa, 0f, 1f)
+                : 0f;
+            _subSpotlight.LightColor = (stress > 0.75f || state.IsHullBreached)
+                ? new GColor(1.0f, 0.45f, 0.22f)
+                : new GColor(0.45f, 0.92f, 1.0f);
+            _subSpotlight.LightEnergy = (stress > 0.75f || state.IsHullBreached) ? 6.0f : 4.5f;
+        }
 
         var active = showBoat ? _boatMesh : (showSub ? _subMesh : null);
         if (active != null)

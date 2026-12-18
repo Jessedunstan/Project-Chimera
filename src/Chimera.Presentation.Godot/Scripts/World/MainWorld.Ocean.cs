@@ -268,6 +268,11 @@ public partial class MainWorld
             return HandleCodexCommand();
         }
 
+        if (verb is "/sonar" or "sonar")
+        {
+            return HandleRuneSonarCommand();
+        }
+
         if (verb is not ("/ocean" or "ocean")) return false;
 
         string sub = parts.Length > 1 ? parts[1].ToLowerInvariant() : "status";
@@ -342,10 +347,7 @@ public partial class MainWorld
                 var boatPos = ResolveOceanVantageSpawn() ?? _shelterCenterPos;
                 _oceanVesselEngine.SpawnVessel(OceanVesselKind.WoodenBoat, new SVector3(boatPos.X, _config.WaterSeaLevelY, boatPos.Z));
                 TeleportHero(new Vector3(boatPos.X, _config.WaterSeaLevelY + 1.0f, boatPos.Z));
-                if (_cameraController != null && _cameraController.Mode == CameraMode.HeroFirstPerson)
-                {
-                    _cameraController.CycleMode();
-                }
+                SetRidingThirdPersonCamera(true);
                 _commandChat?.AddLogMessage("[color=#ffb74d]⛵ Wooden Boat launched (3rd-person camera)![/color] Steer with WASD; type `/ocean exit` to disembark.");
                 break;
 
@@ -354,10 +356,7 @@ public partial class MainWorld
                 var subPos = ResolveOceanVantageSpawn() ?? _shelterCenterPos;
                 _oceanVesselEngine.SpawnVessel(OceanVesselKind.DwarvenBathyscaphe, new SVector3(subPos.X, _config.WaterSeaLevelY - 2.0f, subPos.Z));
                 TeleportHero(new Vector3(subPos.X, _config.WaterSeaLevelY - 1.0f, subPos.Z));
-                if (_cameraController != null && _cameraController.Mode == CameraMode.HeroFirstPerson)
-                {
-                    _cameraController.CycleMode();
-                }
+                SetRidingThirdPersonCamera(true);
                 _commandChat?.AddLogMessage("[color=#4fc3f7]🤿 Dwarven Bathyscaphe launched (3rd-person camera)![/color] WASD to pilot, Ctrl/Space to dive/surface (rated 6.50 MPa / ~630m). Type `/ocean exit` to disembark.");
                 break;
 
@@ -371,10 +370,7 @@ public partial class MainWorld
 
             case "exit":
                 _oceanVesselEngine.SetPiloted(false);
-                if (_cameraController != null && _cameraController.Mode == CameraMode.CommanderOrbit)
-                {
-                    _cameraController.CycleMode();
-                }
+                SetRidingThirdPersonCamera(false);
                 _commandChat?.AddLogMessage("[color=#ffd54f]Disembarked ocean vessel (1st-person camera).[/color]");
                 break;
 
@@ -383,12 +379,32 @@ public partial class MainWorld
                 {
                     var v0 = _hydrothermalVents.Vents[0];
                     TeleportHero(new Vector3(v0.BasePosition.X + 4f, v0.BasePosition.Y + 3f, v0.BasePosition.Z + 4f));
-                    _commandChat?.AddLogMessage($"[color=#ff8a65]🌋 Hydrothermal Vents:[/color] {_hydrothermalVents.VentCount} active black smokers ({v0.CoreTemperatureKelvin:F0}K, {v0.AccumulatedSulfideOreKg:F2}kg sulfide precipitated).");
+                    _commandChat?.AddLogMessage($"[color=#ff8a65]🌋 Hydrothermal Vents:[/color] {_hydrothermalVents.VentCount} active black smokers ({v0.CoreTemperatureKelvin:F0}K, {v0.AccumulatedSulfideOreKg:F2}kg sulfide precipitated). Type `/ocean harvest` to collect ore.");
+                }
+                break;
+
+            case "harvest":
+                if (_hydrothermalVents.TryHarvestNearestVent(_heroKinematicBody.Position, 16.0f, out var matId, out float kg))
+                {
+                    _commandChat?.AddLogMessage($"[color=#ffd54f]⛏️ Vent Harvest:[/color] Extracted {kg:F2} kg of {matId} from the black smoker chimney!");
+                }
+                else
+                {
+                    _commandChat?.AddLogMessage("[color=#ffeb3b]⛏️ Vent Harvest:[/color] Move within 16m of an active vent (`/ocean vents`) with precipitated ore.");
                 }
                 break;
 
             case "boids":
                 _commandChat?.AddLogMessage($"[color=#4fc3f7]🐟 Marine Boid School:[/color] {_boidSchool.BoidCount} active Reef Fish & Abyssal Krill rendered via 1-draw-call MultiMesh.");
+                break;
+
+            case "light":
+            case "lights":
+                if (_oceanVesselPresenter != null)
+                {
+                    _oceanVesselPresenter.FloodlightEnabled = !_oceanVesselPresenter.FloodlightEnabled;
+                    _commandChat?.AddLogMessage($"[color=#80e5ff]💡 Bathyscaphe Rune-Quartz Floodlight:[/color] {(_oceanVesselPresenter.FloodlightEnabled ? "ON" : "OFF")}");
+                }
                 break;
 
             case "status":
@@ -484,5 +500,38 @@ public partial class MainWorld
             _commandChat?.AddLogMessage($"[color=#80cbc4]📘 {e.DisplayName}[/color] (`{e.CanonicalAssetId}`) — Depth {e.RecordedDepthMeters:F1}m, {e.BoneCount} bones, {e.TendonCount} tendons");
         }
         return true;
+    }
+
+    private bool HandleRuneSonarCommand()
+    {
+        var origin = _heroKinematicBody.Position;
+        float depth = MathF.Max(0f, _config.WaterSeaLevelY - origin.Y);
+        float pressure = FluidSubmersionState.ComputeHydrostaticPressureMPa(depth);
+        float nearestVentDist = float.MaxValue;
+        for (int i = 0; i < _hydrothermalVents.VentCount; i++)
+        {
+            float d = SVector3.Distance(origin, _hydrothermalVents.Vents[i].BasePosition);
+            if (d < nearestVentDist) nearestVentDist = d;
+        }
+        string ventTxt = nearestVentDist < float.MaxValue ? $"{nearestVentDist:F1}m" : "none";
+        float hullPct = _oceanVesselEngine.State.Kind == OceanVesselKind.DwarvenBathyscaphe
+            ? (_oceanVesselEngine.State.IsHullBreached ? 0f : Math.Clamp((1f - _oceanVesselEngine.State.CurrentPressureMPa / Math.Max(0.01f, _oceanVesselEngine.State.HullCrushToleranceMPa)) * 100f, 0f, 100f))
+            : 100f;
+        _commandChat?.AddLogMessage(
+            $"[color=#26c6da]📡 Dwarven Rune-Sonar Ping:[/color] Depth={depth:F1}m ({pressure:F2}/6.50 MPa) | Hull={hullPct:F0}% | Nearest Black Smoker={ventTxt} | Boids={_boidSchool.BoidCount}");
+        return true;
+    }
+
+    internal void SetRidingThirdPersonCamera(bool isRiding)
+    {
+        if (_cameraController == null) return;
+        if (isRiding && _cameraController.Mode == CameraMode.HeroFirstPerson)
+        {
+            _cameraController.CycleMode();
+        }
+        else if (!isRiding && _cameraController.Mode == CameraMode.CommanderOrbit)
+        {
+            _cameraController.CycleMode();
+        }
     }
 }

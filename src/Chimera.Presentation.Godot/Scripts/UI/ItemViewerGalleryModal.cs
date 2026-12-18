@@ -709,9 +709,11 @@ public partial class ItemViewerGalleryModal : Control
         _selectedBlueprint = null;
 
         var mesh = MicroVoxelItemCatalog.GetMesh(item.Key);
+        var mat = MicroVoxelItemCatalog.GetMaterial(item.Key);
         if (_displayMeshInstance != null)
         {
             _displayMeshInstance.Mesh = mesh;
+            _displayMeshInstance.MaterialOverride = mat;
             _displayMeshInstance.Position = Vector3.Zero;
             _cameraDist = 0.45f;
         }

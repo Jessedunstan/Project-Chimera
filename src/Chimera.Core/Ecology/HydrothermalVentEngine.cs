@@ -97,4 +97,35 @@ public sealed class HydrothermalVentEngine
         }
         return warmth;
     }
+
+    /// <summary>
+    /// Harvests precipitated sulfide/obsidian ore from the nearest hydrothermal vent within range.
+    /// Zero allocations.
+    /// </summary>
+    public bool TryHarvestNearestVent(Vector3 harvesterPos, float maxRangeMeters, out MaterialId material, out float harvestedKg)
+    {
+        float bestDistSq = maxRangeMeters * maxRangeMeters;
+        int bestIdx = -1;
+        for (int i = 0; i < _count; i++)
+        {
+            float dSq = Vector3.DistanceSquared(harvesterPos, _vents[i].BasePosition);
+            if (dSq < bestDistSq)
+            {
+                bestDistSq = dSq;
+                bestIdx = i;
+            }
+        }
+
+        if (bestIdx < 0 || _vents[bestIdx].AccumulatedSulfideOreKg < 0.05f)
+        {
+            material = MaterialId.None;
+            harvestedKg = 0f;
+            return false;
+        }
+
+        material = _vents[bestIdx].PrecipitatedMaterial;
+        harvestedKg = _vents[bestIdx].AccumulatedSulfideOreKg;
+        _vents[bestIdx].AccumulatedSulfideOreKg = 0f;
+        return true;
+    }
 }

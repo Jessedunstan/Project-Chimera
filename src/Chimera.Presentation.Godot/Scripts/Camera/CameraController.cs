@@ -61,6 +61,9 @@ public partial class CameraController : Node3D
     public Camera3D Camera { get; private set; } = null!;
     public CharacterBody3D HeroAvatar { get; private set; } = null!;
     public HumanoidVoxelRigNode HeroRig => _heroRig;
+    private Node3D? _heroMorphRoot;
+    private MeshInstance3D? _heroMorphMesh;
+    private StandardMaterial3D? _heroMorphSkinMat;
 
     private const float DeadEyeHeight = 0.2f;              // eye height of a body that lies on the ground, m (view bound)
     private const float DeadViewRoll = Mathf.Pi * 0.45f;   // the view of a body on its side, rad (view bound)
@@ -194,6 +197,17 @@ public partial class CameraController : Node3D
             Name = "HeroVoxelRig"
         };
         HeroAvatar.AddChild(_heroRig);
+
+        // CC0 MakeHuman Morphable Humanoid Mesh for HeroAvatar
+        _heroMorphRoot = Chimera.Presentation.Godot.Voxel.Cc0PbrAssetLibrary.InstantiateHumanoid(
+            out _heroMorphMesh,
+            out _heroMorphSkinMat);
+        if (_heroMorphRoot != null)
+        {
+            _heroMorphRoot.Name = "HeroCc0MorphMesh";
+            HeroAvatar.AddChild(_heroMorphRoot);
+            _heroRig.Visible = false;
+        }
 
         var colShape = new CollisionShape3D
         {
@@ -566,6 +580,40 @@ public partial class CameraController : Node3D
             halfExtents: new SVector3(PlayerWidth * 0.5f, PlayerHeight * 0.5f, PlayerWidth * 0.5f)
         );
         UpdateCameraTransform();
+    }
+
+    public void ApplyHeroMorphWeights(in Chimera.Core.Macro.Anatomy.HumanoidMorphWeights weights)
+    {
+        if (_heroMorphRoot != null && IsInstanceValid(_heroMorphRoot))
+        {
+            if (_heroMorphSkinMat != null)
+            {
+                _heroMorphSkinMat.AlbedoColor = weights.Race switch
+                {
+                    Chimera.Core.Macro.Anatomy.HumanoidRace.Elf => new Color(0.92f, 0.85f, 0.76f),
+                    Chimera.Core.Macro.Anatomy.HumanoidRace.Dwarf => new Color(0.84f, 0.64f, 0.50f),
+                    Chimera.Core.Macro.Anatomy.HumanoidRace.Goblin => new Color(0.45f, 0.64f, 0.36f),
+                    Chimera.Core.Macro.Anatomy.HumanoidRace.Giant => new Color(0.70f, 0.68f, 0.72f),
+                    _ => new Color(0.86f, 0.69f, 0.56f)
+                };
+            }
+            if (_heroMorphMesh != null)
+            {
+                Chimera.Presentation.Godot.Voxel.HumanoidMorphPresenter.ApplyToMesh(_heroMorphMesh, _heroMorphRoot, in weights);
+            }
+        }
+
+        if (_heroRig == null || !IsInstanceValid(_heroRig)) return;
+        float yScale = weights.HeightMeters / 1.75f;
+        float xzScale = (weights.ShoulderScale + weights.HipScale) * 0.5f;
+        _heroRig.Scale = new Vector3(xzScale, yScale, xzScale);
+        foreach (Node child in _heroRig.GetChildren())
+        {
+            if (child is MeshInstance3D mi)
+            {
+                Chimera.Presentation.Godot.Voxel.HumanoidMorphPresenter.ApplyToMesh(mi, null, in weights);
+            }
+        }
     }
 
     public void SetHeroOrientation(float yawRad, float pitchRad = 0.0f)

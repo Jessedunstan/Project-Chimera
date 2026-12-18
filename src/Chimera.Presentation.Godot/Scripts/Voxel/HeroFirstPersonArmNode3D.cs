@@ -336,7 +336,7 @@ public partial class HeroFirstPersonArmNode3D : Node3D
     /// <summary>
     /// Equips a discrete micro-voxel mesh from the master item catalog directly into the avatar's hand.
     /// </summary>
-    public void SetCustomToolMesh(string displayName, ArrayMesh mesh, in StrikerGeometry striker)
+    public void SetCustomToolMesh(string displayName, ArrayMesh mesh, in StrikerGeometry striker, Material? materialOverride = null)
     {
         ToolDisplayName = displayName;
         EquippedStriker = striker;
@@ -350,6 +350,7 @@ public partial class HeroFirstPersonArmNode3D : Node3D
         if (_voxelToolMeshInstance != null)
         {
             _voxelToolMeshInstance.Mesh = mesh;
+            _voxelToolMeshInstance.MaterialOverride = materialOverride;
         }
     }
 
@@ -363,6 +364,7 @@ public partial class HeroFirstPersonArmNode3D : Node3D
         if (def != null)
         {
             var mesh = MicroVoxelItemCatalog.GetMesh(itemKey);
+            var mat = MicroVoxelItemCatalog.GetMaterial(itemKey);
             var striker = new StrikerGeometry(
                 def.MassKg,
                 14.0f,
@@ -370,7 +372,7 @@ public partial class HeroFirstPersonArmNode3D : Node3D
                 def.Sharpness,
                 def.Material
             );
-            SetCustomToolMesh(def.DisplayName, mesh, striker);
+            SetCustomToolMesh(def.DisplayName, mesh, striker, mat);
 
             var voxels = def.VoxelBuilder?.Invoke();
             UpdateSplatCloud(voxels);

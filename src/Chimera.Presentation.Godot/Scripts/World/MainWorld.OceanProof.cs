@@ -62,10 +62,10 @@ public partial class MainWorld
 
                 // Step 3: Collision-free FlyingPhotographerEngine 3rd-person 3/4 hero close-up of Bathyscaphe
                 var target = _oceanVesselEngine.State.Position;
-                _flyingPhotographer.ResetAt(target + new SVector3(4.5f, 2.2f, 4.5f));
-                for (int i = 0; i < 20; i++)
+                _flyingPhotographer.ResetAt(target + new SVector3(4.2f, 1.6f, 4.2f));
+                for (int i = 0; i < 45; i++)
                 {
-                    _flyingPhotographer.StepMicroTick(target, 5.2f, 1.8f, p =>
+                    _flyingPhotographer.StepMicroTick(target, 4.5f, 1.4f, p =>
                         _voxelWorld != null && _voxelWorld.GetVoxel((int)MathF.Floor(p.X), (int)MathF.Floor(p.Y), (int)MathF.Floor(p.Z)).IsSolid);
                 }
                 if (_cameraController?.Camera != null)

@@ -2,6 +2,8 @@ using System;
 using System.Numerics;
 using Chimera.Core.Ecology;
 using Chimera.Core.Ecology.Anatomy;
+using Chimera.Core.Macro.Materials;
+using Chimera.Core.Presentation;
 using Xunit;
 
 namespace Chimera.Tests;
@@ -90,5 +92,52 @@ public class OceanM2ToM4SystemsTests
         Assert.True(foundAgain);
         Assert.False(newlyAgain);
         Assert.Equal(1, codex.DiscoveredCount);
+    }
+
+    [Fact]
+    public void HydrothermalVentEngine_TryHarvestNearestVent_ExtractsPrecipitatedOre()
+    {
+        var vents = new HydrothermalVentEngine();
+        var origin = new Vector3(50f, 56f, 50f);
+        vents.SpawnDefaultVents(origin, 56f, 99UL);
+        for (ulong t = 0; t < 180; t++) vents.StepMicroTick(t);
+
+        var v0Pos = vents.Vents[0].BasePosition;
+        bool harvested = vents.TryHarvestNearestVent(v0Pos + new Vector3(1f, 1f, 1f), 10f, out var mat, out float kg);
+        Assert.True(harvested);
+        Assert.NotEqual(MaterialId.None, mat);
+        Assert.True(kg > 0.05f);
+        Assert.Equal(0f, vents.Vents[0].AccumulatedSulfideOreKg);
+    }
+
+    [Fact]
+    public void BioScannerCodexEngine_TryEvaluateSeverYield_SeversWhenShearExceedsThreshold()
+    {
+        bool severed = BioScannerCodexEngine.TryEvaluateSeverYield(
+            CreatureSpeciesId.ReefMantaRay,
+            0,
+            50000f,
+            out string partName,
+            out float massKg);
+        Assert.True(severed);
+        Assert.False(string.IsNullOrWhiteSpace(partName));
+        Assert.True(massKg > 0f);
+    }
+
+    [Fact]
+    public void FlyingPhotographerEngine_NeverEntersSolidObstacle()
+    {
+        var cam = new FlyingPhotographerEngine();
+        var target = new Vector3(10f, 10f, 10f);
+        cam.ResetAt(new Vector3(15f, 11f, 15f));
+
+        // Solid wall box around x in [12, 14]
+        static bool IsSolidWall(Vector3 p) => p.X >= 12f && p.X <= 14f && p.Y <= 15f;
+
+        for (int i = 0; i < 60; i++)
+        {
+            cam.StepMicroTick(target, 4f, 1.5f, IsSolidWall);
+            Assert.False(IsSolidWall(cam.Position), $"Camera clipped into solid wall at {cam.Position}");
+        }
     }
 }

@@ -36,6 +36,7 @@ public partial class MainWorld
                     _skyCreatureEngine.TryMountRider(0, true);
                     var deckPos = _skyCreatureEngine.Creatures[0].DorsalDeckAnchor;
                     TeleportHero(new Vector3(deckPos.X, deckPos.Y, deckPos.Z));
+                    SetRidingThirdPersonCamera(true);
                 }
                 _commandChat?.AddLogMessage($"[color=#80e5ff]☁️ Sky Archipelago:[/color] Mounted SkyLeviathan Nomad Deck above cloud sea (108m). Sky Nomads 2000-yr outsiders w/ Malachor tech: [b]{_chronicleGenerator?.OutsidersWithSkyTechCount ?? 0}[/b].");
                 break;
@@ -45,7 +46,8 @@ public partial class MainWorld
                 {
                     _skyCreatureEngine.TryMountRider(_mountedSkyCreatureId, false);
                     _mountedSkyCreatureId = -1;
-                    _commandChat?.AddLogMessage("[color=#ffd54f]🦅 Dismounted sky creature.[/color]");
+                    SetRidingThirdPersonCamera(false);
+                    _commandChat?.AddLogMessage("[color=#ffd54f]🦅 Dismounted sky creature (1st-person camera).[/color]");
                 }
                 else
                 {
@@ -56,8 +58,9 @@ public partial class MainWorld
                     {
                         _mountedSkyCreatureId = nearestId;
                         _skyCreatureEngine.TryMountRider(nearestId, true);
+                        SetRidingThirdPersonCamera(true);
                         var kind = _skyCreatureEngine.Creatures[nearestId].Kind;
-                        _commandChat?.AddLogMessage($"[color=#80e5ff]🦅 Mounted {kind} #{nearestId}![/color]");
+                        _commandChat?.AddLogMessage($"[color=#80e5ff]🦅 Mounted {kind} #{nearestId} (3rd-person camera)![/color]");
                     }
                 }
                 break;

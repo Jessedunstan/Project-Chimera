@@ -79,6 +79,7 @@ public static class MicroVoxelItemCatalog
 
     private static readonly Dictionary<string, ItemDefinition> _registry = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<string, ArrayMesh> _meshCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, Material?> _pbrMatCache = new(StringComparer.OrdinalIgnoreCase);
     private static readonly List<ItemDefinition> _allList = new();
 
     static MicroVoxelItemCatalog()
@@ -118,6 +119,13 @@ public static class MicroVoxelItemCatalog
         if (_meshCache.TryGetValue(key, out var cachedMesh))
             return cachedMesh;
 
+        if (Cc0PbrAssetLibrary.TryGetItemMesh(key, out var cc0Mesh, out var cc0Mat) && cc0Mesh != null)
+        {
+            _meshCache[key] = cc0Mesh;
+            _pbrMatCache[key] = cc0Mat;
+            return cc0Mesh;
+        }
+
         var def = Get(key);
         if (def == null)
             def = _allList[0];
@@ -126,6 +134,14 @@ public static class MicroVoxelItemCatalog
         var mesh = VoxelToolMeshBuilder.BuildMesh(voxels);
         _meshCache[key] = mesh;
         return mesh;
+    }
+
+    public static Material? GetMaterial(string key)
+    {
+        if (_pbrMatCache.TryGetValue(key, out var mat))
+            return mat;
+        GetMesh(key);
+        return _pbrMatCache.GetValueOrDefault(key);
     }
 
     public static SimItemArchetypeId ResolveArchetype(string key) => key switch
