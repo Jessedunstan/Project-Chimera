@@ -49,6 +49,7 @@ public partial class HistomapOverlay : CanvasLayer
 
     private SynopticStreamSample[] _samples = Array.Empty<SynopticStreamSample>();
     private HistoricalPersonCandidate[] _candidates = Array.Empty<HistoricalPersonCandidate>();
+    private ProceduralHistoricalChronicleGenerator? _generator;
     private int _selectedIndex = -1;
     private int _spanYears = 2000;
     private ulong _worldSeed = 3249654UL;
@@ -69,6 +70,7 @@ public partial class HistomapOverlay : CanvasLayer
         ulong worldSeed,
         int spanYears)
     {
+        _generator = generator;
         _worldSeed = worldSeed;
         _spanYears = Math.Max(1, spanYears);
 
@@ -135,11 +137,14 @@ public partial class HistomapOverlay : CanvasLayer
         if (idx < 0 || idx >= _candidates.Length) return;
         _selectedIndex = idx;
         ref readonly var c = ref _candidates[idx];
+        var era = _generator != null
+            ? SynopticHistomapProjector.ReconstructEraAtYear(_generator, _worldSeed, c.ActiveYear)
+            : default;
         _selectedBioLabel.Text =
             $"Name: {c.Name}\n" +
             $"Race: {SpeciesName(c.SpeciesId)} | {c.RoleTitle}\n" +
-            $"Active Year: {c.ActiveYear} | Realm Pos: ({c.LocationX}, {c.LocationY}, {c.LocationZ})\n" +
-            $"Deterministic GenomeSeed: 0x{c.GenomeSeed:X16}";
+            $"Active Year: {c.ActiveYear} ({era.EraAgeLabel}) | Dominant: {era.DominantCivName}\n" +
+            $"Era State: {era.ActiveCivilizations} Civs, {era.LivingSpires} Spires, {era.ForgedArtifacts} Artifacts | Realm Pos: ({c.LocationX}, {c.LocationY}, {c.LocationZ})";
         _possessBtn.Disabled = false;
         _canvas?.SetSelectedIndex(idx);
 

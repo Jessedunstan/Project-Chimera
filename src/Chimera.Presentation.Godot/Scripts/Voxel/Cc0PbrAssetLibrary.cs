@@ -123,6 +123,18 @@ public static class Cc0PbrAssetLibrary
             }
             meshInstance.MaterialOverride = skinMaterial;
         }
+
+        var animPlayer = FindFirstNode<AnimationPlayer>(instance);
+        if (animPlayer != null && animPlayer.HasAnimation("Idle"))
+        {
+            var anim = animPlayer.GetAnimation("Idle");
+            if (anim != null)
+            {
+                anim.LoopMode = Animation.LoopModeEnum.Linear;
+            }
+            animPlayer.Play("Idle");
+        }
+
         return instance;
     }
 
@@ -183,6 +195,17 @@ public static class Cc0PbrAssetLibrary
         foreach (Node child in root.GetChildren())
         {
             var found = FindFirstMeshInstance(child);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    private static T? FindFirstNode<T>(Node root) where T : Node
+    {
+        if (root is T match) return match;
+        foreach (Node child in root.GetChildren())
+        {
+            var found = FindFirstNode<T>(child);
             if (found != null) return found;
         }
         return null;

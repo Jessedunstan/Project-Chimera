@@ -9,20 +9,19 @@
 
 ## 1. Current Verified State
 - **CC0 1.0 PBR Asset Pipeline (`src/Chimera.Presentation.Godot/Assets/` + `Cc0PbrAssetLibrary.cs`):**
-  - **MakeHuman CC0 Morphable Humanoid (`Assets/Models/Characters/humanoid_base.glb`):** 14,517 vertices, 26,756 triangles, 8 glTF morph targets (`brow_ridge`, `nose_bridge`, `jaw_width`, `cheekbones`, `ear_point`, `muscularity`, `age`, `female`).
+  - **MakeHuman CC0 Morphable & Rigged Humanoid (`Assets/Models/Characters/humanoid_base.glb`):** 14,517 vertices, 26,756 triangles, 8 glTF morph targets (`brow_ridge`, `nose_bridge`, `jaw_width`, `cheekbones`, `ear_point`, `muscularity`, `age`, `female`), 13-bone `Skeleton3D`, and looping `Idle` `AnimationPlayer` clip.
   - **Poly Haven CC0 1K PBR Models (`Assets/Models/PolyHaven/`):** `ornate_medieval_dagger`, `ornate_war_hammer`, `kite_shield`, `Lantern_01`.
   - **TheBaseMesh CC0 GLBs (`Assets/Models/Items/`):** 17 tools, weapons, flasks, shield, anvil, and breastplate armor.
   - **AmbientCG CC0 1K PBR Materials (`Assets/Materials/`):** `Metal049A`, `Wood066`, `Leather037`, `Fabric060`.
-  - **Presentation Wiring:** Wired into `HistomapOverlay.cs` (3D Character Studio), `CameraController.cs` (`HeroAvatar`), `MicroVoxelItemCatalog.cs`, `ItemViewerGalleryModal.cs`, and `HeroFirstPersonArmNode3D.cs`.
-  - **Preview Captures:** `TESTS/proofs/cc0_pbr_preview/1_histomap_character_studio.png` and `2_cc0_pbr_assets_showcase.png`.
+  - **Presentation Wiring:** Wired into `HistomapOverlay.cs`, `CameraController.cs` (`HeroAvatar`), `MicroVoxelItemCatalog.cs`, `ItemViewerGalleryModal.cs`, and `HeroFirstPersonArmNode3D.cs`.
+- **True Historical Time-Point Spawning (Timeline Travel):**
+  - `SynopticHistomapProjector.ReconstructEraAtYear` (`Chimera.Core`) + `HistoricalEraSnapshot` wired into `HistomapOverlay.cs` and `MainWorld.Histomap.cs` (`PossessHistoricalFigureRequested`).
 
 ---
 
 ## 2. What Is Left To Do
-1. **True Historical Time-Point Spawning (Timeline Travel):**
-   - Allow `ProceduralHistoricalChronicleGenerator` / `MainWorld` to reconstruct/snapshot world state at `candidate.ActiveYear` when possessing a past historical figure.
-2. **Rigged Skeletal Animation & UniRig / CMU Mocap Integration:**
-   - Add skeletal bone retargeting / `AnimationPlayer` idle & swing clips onto `humanoid_base.glb` for `HeroAvatar` and NPCs.
+1. **Next Backlog Target (`P1-I` Visual Pass 2 / Pillar 7):**
+   - Inspect `docs/PROJECT_GOALS_AND_TODO.md` §0 item 7 and `docs/STUDIO_RADAR.json` for remaining `P1-I` visual parity items or Pillar 7 (`CD-1`–`CD-4`).
 
 ---
 
