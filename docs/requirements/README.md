@@ -19,6 +19,7 @@
 | `08_PRESENTATION` | Shaders, Camera & Controls | [REQ_PRESENTATION.md](REQ_PRESENTATION.md) | `DoubleBufferedSnapshot<T>`, CW winding, `cull_back`, Z-slicing, audio playback, immutable controls |
 | `09_VOICE_AI` | Voice-to-Sim & LLM Dialogue | [REQ_VOICE_AI.md](REQ_VOICE_AI.md) | `VoiceIntentParser`, `VoiceEntityIndex`, `VoiceSynonyms.txt`, Ollama NPC humanizer, deterministic fallback |
 | `10_VECTOR_SDF` | Vector Graphics, MSDF & SDFs | [REQ_VECTOR_GRAPHICS_AND_SDF.md](REQ_VECTOR_GRAPHICS_AND_SDF.md) | Hidden SDF primitives, SDF ground-contact shadows, MSDF diegetic text/UI, parametric anatomy/cuts |
+| `11_TURN_COOP` | Isometric Turn-Mode & Co-op Pause | [REQ_ISOMETRIC_TURN_AND_COOP_PAUSE.md](REQ_ISOMETRIC_TURN_AND_COOP_PAUSE.md) | Turn-mode auto-pause/unpause, BG3 min-distance approach, Host authority, proximity pause bubble |
 
 ---
 

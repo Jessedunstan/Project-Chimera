@@ -474,6 +474,43 @@ $checks = @{
             return @{ Pass = $ok; Note = if ($ok) { "Vector/SDF anatomy & cuts xUnit tests present" } else { "Missing Vector/SDF anatomy & cuts xUnit tests (REQ-VEC-04)" } }
         }
     }
+
+    # 11_TURN_COOP
+    "REQ-TURN-01" = @{
+        Watch = @("src\Chimera.Core")
+        Verify = {
+            $ok = Test-PatternInFiles @("src\Chimera.Core") "IsometricTurnMode|TurnModePauseState|AutoUnpauseOnAction"
+            return @{ Pass = $ok; Note = if ($ok) { "Isometric turn-mode pause/unpause state machine in Core" } else { "Missing IsometricTurnMode state machine in Core (REQ-TURN-01)" } }
+        }
+    }
+    "REQ-TURN-02" = @{
+        Watch = @("src\Chimera.Core")
+        Verify = {
+            $ok = Test-PatternInFiles @("src\Chimera.Core") "MinimumAttackRangeApproach|ApproachToEffectiveRange"
+            return @{ Pass = $ok; Note = if ($ok) { "BG3 minimum-distance approach solver present in Core" } else { "Missing BG3 minimum-distance approach solver (REQ-TURN-02)" } }
+        }
+    }
+    "REQ-TURN-03" = @{
+        Watch = @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts")
+        Verify = {
+            $ok = Test-PatternInFiles @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts") "HostForceUnpause|CanManualPause|IsHostAuthoritative"
+            return @{ Pass = $ok; Note = if ($ok) { "Co-op Host authority & failsafe unpause wired" } else { "Missing Co-op Host authority & failsafe unpause (REQ-TURN-03)" } }
+        }
+    }
+    "REQ-TURN-04" = @{
+        Watch = @("src\Chimera.Core")
+        Verify = {
+            $ok = Test-PatternInFiles @("src\Chimera.Core") "CoopTurnBubbleRadius|IsWithinHostPauseBubble"
+            return @{ Pass = $ok; Note = if ($ok) { "Proximity-gated Co-op pause bubble enforced in Core" } else { "Missing proximity-gated Co-op pause bubble (REQ-TURN-04)" } }
+        }
+    }
+    "REQ-TURN-05" = @{
+        Watch = @("src\Chimera.Tests", "src\Chimera.Presentation.Godot\Scripts")
+        Verify = {
+            $ok = (Test-PatternInFiles @("src\Chimera.Tests") "IsometricTurnMode|CoopTurnBubble") -and (Test-PatternInFiles @("src\Chimera.Presentation.Godot\Scripts") "IsometricTurnMode|TurnMode")
+            return @{ Pass = $ok; Note = if ($ok) { "Turn-mode xUnit tests & Godot isometric wiring present" } else { "Missing turn-mode xUnit tests or Godot wiring (REQ-TURN-05)" } }
+        }
+    }
 }
 
 # Load existing cache
