@@ -52,6 +52,7 @@ public partial class MainWorld
             && (question == ColonistQuestion.Greeting || ContainsWord(sentence, "you") || ContainsWord(sentence, "your"))
             && d.Verb is VoiceVerbClass.Unknown or VoiceVerbClass.Status or VoiceVerbClass.Tell;
         if (!toColonistActor && !byName && !spokenNear) return false;
+        if (TryComposePhase4RumorReply(sentence, _creatureAgents[TalkingColonistSlot].EntityId, ColonistName)) return true;
 
         if (!_colonistSpeechState.TryRead(out var published)) return false; // the worker has not stepped the colonist yet
         var state = published with { Name = ColonistName };

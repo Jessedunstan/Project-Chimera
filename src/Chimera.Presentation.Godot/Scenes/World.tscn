@@ -1,6 +1,13 @@
-[gd_scene load_steps=2 format=3 uid="uid://bchimeramain01"]
+[gd_scene format=3 uid="uid://botr280c6or65"]
 
-[ext_resource type="Script" path="res://Scripts/World/MainWorld.cs" id="1_main"]
+[ext_resource type="Script" uid="uid://bnwxsuqkc4qfv" path="res://Scripts/World/MainWorld.cs" id="1_main"]
+[ext_resource type="Script" uid="uid://bvompd605wuo0" path="res://addons/humanizer/scripts/core/humanizer_mesh_instance.gd" id="2_j0p05"]
 
-[node name="World" type="Node3D"]
+[node name="World" type="Node3D" unique_id=1233411685]
 script = ExtResource("1_main")
+
+[node name="HeroVisualRig" type="Node3D" parent="." unique_id=1929186822]
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="HeroVisualRig" unique_id=1448888215]
+script = ExtResource("2_j0p05")
+metadata/_custom_type_script = "uid://bvompd605wuo0"

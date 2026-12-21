@@ -238,6 +238,35 @@ public static class AdventureSocialDialogueEngine
     }
 
     /// <summary>
+    /// Evaluates social dialogue and, when <see cref="DialogueTopicKind.InquireRumors"/> grants information,
+    /// queries a location-grounded <see cref="TownRumorRecord"/> from <paramref name="rumorEngine"/> (0B GC).
+    /// </summary>
+    public static DialogueInteractionResult EvaluateDialogueWithRumor(
+        in DialogueEvaluationContext ctx,
+        in TraitPsychologyProfile npcProfile,
+        LegendaryMasterRumorEngine? rumorEngine,
+        int originBubbleId,
+        float listenerX,
+        float listenerZ,
+        out TownRumorRecord rumor,
+        out bool hasRumor)
+    {
+        var result = EvaluateDialogue(in ctx, in npcProfile);
+        if (ctx.Topic == DialogueTopicKind.InquireRumors &&
+            result.DirectiveToken == DialogueDirectiveToken.InformationGranted &&
+            rumorEngine != null &&
+            rumorEngine.TryGetLocationGroundedRumor(originBubbleId, listenerX, listenerZ, (ulong)Math.Max(0L, ctx.CurrentTick), out rumor))
+        {
+            hasRumor = true;
+            return result;
+        }
+
+        rumor = default;
+        hasRumor = false;
+        return result;
+    }
+
+    /// <summary>
     /// Evaluates a hero's conversational action towards an NPC and returns the deterministic result.
     /// Operates with zero heap allocations.
     /// </summary>

@@ -168,6 +168,7 @@ public partial class MainWorld
 
     private void TriggerGrindstoneHoning()
     {
+        if (TryInteractPhase4Workstation(_forgeStation.GrindstoneX, _forgeStation.GrindstoneY, _forgeStation.GrindstoneZ)) return;
         _cameraController.TriggerHeroActionSwing();
         _heroArm?.TriggerSwing(0.20f);
 
@@ -208,6 +209,7 @@ public partial class MainWorld
 
     private void TriggerFurnaceCrucibleInteraction()
     {
+        if (TryInteractPhase4Workstation(_blastFurnaceStation.CrucibleX, _blastFurnaceStation.CrucibleY, _blastFurnaceStation.CrucibleZ)) return;
         _cameraController.TriggerHeroActionSwing();
         _heroArm?.TriggerSwing(0.20f);
         _placementAudioPlayer?.Play();

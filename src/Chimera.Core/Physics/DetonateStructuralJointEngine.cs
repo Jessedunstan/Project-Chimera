@@ -2081,4 +2081,66 @@ public sealed partial class DetonateStructuralJointEngine : ISimulationTickable
             };
         }
     }
+
+    public bool TryGetActiveDebris(int index, out Vector3 position, out MaterialId material)
+    {
+        if ((uint)index < (uint)_debris.Length && _debris[index].IsActive)
+        {
+            position = _debris[index].Position;
+            material = _debris[index].Material;
+            return true;
+        }
+        position = Vector3.Zero;
+        material = MaterialId.None;
+        return false;
+    }
+
+    public int FindNearestCollectibleDebris(
+        Vector3 origin,
+        float maxRadiusM,
+        out Vector3 debrisPos,
+        out MaterialId material)
+    {
+        float bestDistSq = maxRadiusM * maxRadiusM;
+        int bestIdx = -1;
+        debrisPos = Vector3.Zero;
+        material = MaterialId.None;
+
+        for (int i = 0; i < _debris.Length; i++)
+        {
+            ref readonly MicroDebrisParticle p = ref _debris[i];
+            if (!p.IsActive || p.Material == MaterialId.None) continue;
+            if (p.Material == MaterialId.LiquidWater || p.Material == MaterialId.LiquidMagma) continue;
+
+            float dSq = Vector3.DistanceSquared(origin, p.Position);
+            if (dSq <= bestDistSq)
+            {
+                bestDistSq = dSq;
+                bestIdx = i;
+                debrisPos = p.Position;
+                material = p.Material;
+            }
+        }
+
+        return bestIdx;
+    }
+
+    public bool TryConsumeDebris(int index, out MaterialId material, out Vector3 position)
+    {
+        if ((uint)index >= (uint)_debris.Length || !_debris[index].IsActive)
+        {
+            material = MaterialId.None;
+            position = Vector3.Zero;
+            return false;
+        }
+
+        ref MicroDebrisParticle p = ref _debris[index];
+        material = p.Material;
+        position = p.Position;
+        if (p.IsSleeping && SleepingDebrisCount > 0) SleepingDebrisCount--;
+        if (ActiveDebrisCount > 0) ActiveDebrisCount--;
+        p.IsActive = false;
+        p.IsSleeping = false;
+        return true;
+    }
 }

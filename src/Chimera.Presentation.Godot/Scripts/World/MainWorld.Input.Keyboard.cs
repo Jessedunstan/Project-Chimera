@@ -170,6 +170,18 @@ public partial class MainWorld
             return true;
         }
 
+        // 0d-1. Giant Timeline / Synoptic Histomap Overlay ([F8])
+        if (@event is InputEventKey histKey && histKey.Pressed && !histKey.Echo && histKey.Keycode == Key.F8 && !_isPaused)
+        {
+            ToggleHistomapOverlay();
+            if (_cameraController != null)
+            {
+                _cameraController.IsUiModalOpen = (_histomapOverlay?.IsOpen ?? false) || _isPaused;
+            }
+            GetViewport().SetInputAsHandled();
+            return true;
+        }
+
         // 0d-2. Commander Building Mode: while a blueprint hologram is active, Left-Click places, [R] rotates, Right-Click cancels
         if (HandleBuildingModeInput(@event))
         {

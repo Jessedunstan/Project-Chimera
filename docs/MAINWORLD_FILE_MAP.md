@@ -156,6 +156,7 @@ The result: two agents that work on two features edit different files. They shar
 | `MainWorld.Trade.cs` | Trade and diplomacy |
 | `MainWorld.Voice.cs` | Voice and plain-sentence input: intent to Command Chat command, and spoken answers |
 | `MainWorld.Workshops.cs` | Brewing and artifact workshops, and the mood command |
+| `MainWorld.Phase4RefinedMarkets.cs` | Phase 4 refined material pipeline, minimal workstations, Golden-Angle spiral market bubbles, and grounded Legendary Master rumors (`/refine`, `/bubbles`, `/rumor`, `/masters`, `/master learn`) |
 
 ### Proof captures
 

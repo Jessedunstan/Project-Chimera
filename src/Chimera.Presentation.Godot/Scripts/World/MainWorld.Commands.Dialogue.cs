@@ -67,6 +67,12 @@ public partial class MainWorld
                 }
                 break;
 
+            case "/histomap":
+            case "histomap":
+                ToggleHistomapOverlay();
+                _commandChat?.AddLogMessage("[color=#ffd54f]Synoptic Histomap (2,000+ Year Giant Timeline) toggled.[/color]");
+                break;
+
             case "/chronicle":
             case "/history":
             case "chronicle":

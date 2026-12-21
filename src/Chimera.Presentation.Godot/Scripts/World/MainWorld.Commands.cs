@@ -94,6 +94,8 @@ public partial class MainWorld
         if (TryHandlePossessionCommand(verb, parts)) return;
         if (TryHandleSkyIslandCommand(verb, parts)) return;
         if (TryHandleOceanCommand(verb, parts)) return;
+        if (TryHandlePhase4Command(verb, parts)) return;
+        if (TryHandleCollectorOrbCommand(verb, parts)) return;
         if (!isSlashCommand && TryHandleVoiceCommandFallback(dispatchCmd)) return;
         if (TryAnswerUnknownVoiceLine(cmd)) return;
 

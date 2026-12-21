@@ -28,6 +28,7 @@ public partial class HeroInventoryMenu : Control
     private Label _healthTelemetryLabel = null!;
     private Label _needsTelemetryLabel = null!;
     private Label _toolConditionLabel = null!;
+    private Label _materialBagTelemetryLabel = null!;
     private Button _honeButton = null!;
     private Button _reforgeButton = null!;
     private readonly Button[] _hotbarButtons = new Button[9];
@@ -199,6 +200,20 @@ public partial class HeroInventoryMenu : Control
         toolBtnRow.AddChild(_reforgeButton);
         col1.AddChild(toolBtnRow);
 
+        var bagTitle = new Label { Text = "🕳️ Material Bag of Holding (∞ Unlimited — Materials Only)" };
+        bagTitle.AddThemeFontSizeOverride("font_size", 12);
+        bagTitle.AddThemeColorOverride("font_color", new GColor(0.50f, 0.90f, 0.92f));
+        col1.AddChild(bagTitle);
+
+        _materialBagTelemetryLabel = new Label
+        {
+            Text = "Orb Familiar: ACTIVE | Total Mined: 0 (0 types)\nEmpty — mine terrain and the orb will vacuum up debris.",
+            HorizontalAlignment = HorizontalAlignment.Left
+        };
+        _materialBagTelemetryLabel.AddThemeFontSizeOverride("font_size", 10);
+        _materialBagTelemetryLabel.AddThemeColorOverride("font_color", new GColor(0.75f, 0.92f, 0.88f));
+        col1.AddChild(_materialBagTelemetryLabel);
+
         // --- Column 2: Minecraft Paper-Doll Equipment & DF Anatomical Health ---
         var col2 = new VBoxContainer { CustomMinimumSize = new Vector2(250, 360) };
         col2.AddThemeConstantOverride("separation", 6);
@@ -281,7 +296,7 @@ public partial class HeroInventoryMenu : Control
         else Open();
     }
 
-    public void UpdateTelemetry(string toolTelemetry, string healthTelemetry, string needsTelemetry)
+    public void UpdateTelemetry(string toolTelemetry, string healthTelemetry, string needsTelemetry, string? materialBagTelemetry = null)
     {
         if (!string.IsNullOrEmpty(toolTelemetry) && _toolConditionLabel != null)
         {
@@ -294,6 +309,10 @@ public partial class HeroInventoryMenu : Control
         if (!string.IsNullOrEmpty(needsTelemetry) && _needsTelemetryLabel != null)
         {
             _needsTelemetryLabel.Text = needsTelemetry;
+        }
+        if (!string.IsNullOrEmpty(materialBagTelemetry) && _materialBagTelemetryLabel != null)
+        {
+            _materialBagTelemetryLabel.Text = materialBagTelemetry;
         }
     }
 

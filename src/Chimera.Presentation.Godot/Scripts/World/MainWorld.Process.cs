@@ -29,6 +29,7 @@ public partial class MainWorld
         UpdateTreeFallPresentation();
         UpdateMicroVoxelForestPresentation((float)delta);
         UpdateMarketBodies();
+        UpdatePhase4RefinedMarketsPresentation();
         t = MarkFrameSection(FrameSection.SporeLight, t);
         long handoffStart = System.Diagnostics.Stopwatch.GetTimestamp();
         ProcessChunkMeshHandoff();
@@ -52,6 +53,7 @@ public partial class MainWorld
             _fluidVfxSite.UpdateFrame((float)delta, hPos, hVel, _heroKinematicBody.IsGrounded, 80.0f, _voxelWorld, _activeFluidVfxSiteId);
         }
         UpdateGlobalSpellOrbs((float)delta);
+        UpdateCollectorOrbPresentation();
         t = MarkFrameSection(FrameSection.HeroFluidAndCaveIn, t);
         UpdateCutawayAndSlice();
         t = MarkFrameSection(FrameSection.CutawayAndSlice, t);

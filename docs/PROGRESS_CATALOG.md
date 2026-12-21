@@ -50,3 +50,27 @@ Notes: Completed Ocean & Vessel tests, Godot build with no errors, and updated v
   - *(none attached this entry)*
 
 ---
+## [2026-12-18 13:32:08 +13:00] Roadmap Milestones 1-6: Auto 3rd-Person Mounts, Bathyscaphe Floodlight/Sonar, .bbmodel Parity, Live Vision Scorer, Vent Harvest & Sever Drops
+- **Commit:** `3fc20bb Phase 3: Dirt Town material fracture, HJas6mdFDqI non-clipping solver, persistent continuity, and narrator/CloudburstCall quick-wins` | **Ollama Polish:** True (`llama3.2:1b`)
+- **Summary:** Here is a rewritten version of the software engineering progress update in 2-3 crisp, clear, and readable sentences for a game studio progress log:
+
+Milestone: Roadmap Milestones 1-6 have been completed, with significant progress made on Auto 3rd-Person Mounts, Bathyscaphe Floodlight/Sonar, and other key features. The team has also made significant strides in the development of the .bbmodel Parity, Live Vision Scorer, Vent Harvest, and Sever Drops systems. Additionally, the team has completed testing for Ocean & Photographer, Godot build, and Oracle clean, with all tests passing.
+- **Verification:** 9/9 Ocean & Photographer tests passed; Godot build 0 errors; 6/6 Oracle clean
+- **Files Touched (25):** `HANDOFF_STATE.md`, `docs/STUDIO_RADAR.json`, `docs/dashboard/seed_3249654f4f44954_health.md`, `docs/handoffs/commander_ledger.md`, `src/Chimera.Core/Physics/DetonateStructuralJointEngine.Solver.cs`, `src/Chimera.Core/Physics/DetonateStructuralJointEngine.cs`, `src/Chimera.Core/Physics/MaterialFractureProfiles.cs`, `src/Chimera.Core/Physics/PhysicalSpellEngine.cs`, `src/Chimera.Presentation.Godot/Scripts/Voxel/DetonateDestructionPresenter.cs`, `src/Chimera.Presentation.Godot/Scripts/Voxel/TestSeedFluidVfxSite.cs`, `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.BuildingMode.cs`, `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Colonists.cs`
+- **Screenshots:**
+  - *(none attached this entry)*
+
+---
+## [2026-12-18 14:12:14 +13:00] REQ_*.md UTF-8 Mojibake Fix & 3/4 Hero Angle Bathyscaphe Proof
+- **Commit:** `3fc20bb Phase 3: Dirt Town material fracture, HJas6mdFDqI non-clipping solver, persistent continuity, and narrator/CloudburstCall quick-wins` | **Ollama Polish:** True (`llama3.2:1b`)
+- **Summary:** Here is a rewritten version of the software engineering progress update in 2-3 crisp, clear, and readable sentences for a game studio progress log:
+
+**Milestone:** Successfully implemented a major overhaul of the game's physics engine, including a new material fracture system, a non-clipping solver, and persistent continuity, with all tests passing.
+
+**Notes:** The update also included significant improvements to the game's narrator and cloud-based system, including a quick-win feature that demonstrates the system's capabilities.
+- **Verification:** RepositoryIntegrity_NoMojibakeOrCorruptedEncodingInDocsOrWeb 1/1 passed; 9/9 Ocean tests passed; Godot build 0 errors
+- **Files Touched (25):** `HANDOFF_STATE.md`, `docs/STUDIO_RADAR.json`, `docs/dashboard/seed_3249654f4f44954_health.md`, `docs/handoffs/commander_ledger.md`, `src/Chimera.Core/Physics/DetonateStructuralJointEngine.Solver.cs`, `src/Chimera.Core/Physics/DetonateStructuralJointEngine.cs`, `src/Chimera.Core/Physics/MaterialFractureProfiles.cs`, `src/Chimera.Core/Physics/PhysicalSpellEngine.cs`, `src/Chimera.Presentation.Godot/Scripts/Voxel/DetonateDestructionPresenter.cs`, `src/Chimera.Presentation.Godot/Scripts/Voxel/TestSeedFluidVfxSite.cs`, `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.BuildingMode.cs`, `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Colonists.cs`
+- **Screenshots:**
+  - *(none attached this entry)*
+
+---

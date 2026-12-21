@@ -51,7 +51,7 @@ public partial class MainWorld
             string breakText = _colonistMental != null && _colonistMental.IsInMentalBreak ? _colonistMental.CurrentDirective.Kind.ToString() : "None";
             string needsTel = $"Needs:\n  Food / Hunger: {hunger * 100:F0}%\n  Rest / Energy: {rest * 100:F0}%\n  Recreation:    {joy * 100:F0}%\n  Mood:          {mood * 100:F0}%\n  Mental Break:  {breakText}\n\nSkills:\n  Mining:        Level 8 (Skilled Striker)\n  Masonry:       Level 6 (Fortification Builder)\n  Blacksmithing: Level 5 (Anvil Reforging)\n  Agriculture:   Level 4 (Spore Cultivator)";
 
-            _heroInventoryMenu.UpdateTelemetry(toolTel, healthTel, needsTel);
+            _heroInventoryMenu.UpdateTelemetry(toolTel, healthTel, needsTel, BuildMaterialBagSummaryText());
         }
     }
 

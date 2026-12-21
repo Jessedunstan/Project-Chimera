@@ -113,3 +113,13 @@ When automating (`/do-all`, `/goal`, or autonomous sprints) without the owner pr
   - *Hole Check `R1` (Zero-Fake Enterprise Supply Chain):* Wire real agricultural/foraged inventory + thermodynamic hearth cooking + room beauty/warmth scoring + `1–5` star renown tensor before opening Restaurants, Tailor Shops, or Forges.
 - **Queued Tasks (Execute in Order Only After `R0–R1`):**
   1. **Stronghold Renovation, Live Businesses & Romance/Weddings (`CD-10`):** Micro-voxel interior/fort customization, staff uniforms, real-ingredient Restaurants/Tailors/Forges, organic ally camp visits, and wedding ceremonies (`/test stronghold_tycoon`).
+
+---
+
+### Pillar 8: Vector Graphics, MSDF & Hidden SDF Primitives
+> **Full Specification:** [docs/requirements/REQ_VECTOR_GRAPHICS_AND_SDF.md](requirements/REQ_VECTOR_GRAPHICS_AND_SDF.md)
+- **Queued Tasks:**
+  - `[ ]` **Hidden SDF Primitives for Cloth, Hair & Snow/Mud Deformation:** Wrap spheres, capsules, or low-res SDFs inside characters, creatures, and props so cloth, hair, water ripples, and footsteps in mud/snow deform smoothly without triangle collision.
+  - `[ ]` **SDF Proximity Ground-Contact Blending & Soft Contact Shadows:** Extend `VoxelSliderVector` cavity/curvature shader to blend dirt/grime/dampness into ground seams and cast cheap soft contact shadows under feet and debris.
+  - `[ ]` **Expand MSDF Beyond Heraldry to Diegetic World Text & UI:** Reuse `heraldry.py` MSDF pipeline for all in-world signage, stone inscriptions, and crisp zoom-independent UI/minimap icons.
+  - `[ ]` **Vector-Graphics Living Anatomy (Muscles, Tendons & Cuts):** Render muscles, tendons, and cuts on living creatures and trees with vector graphics / parametric SDFs so they flex, stretch, and scale in size with zero pixelation and low memory overhead.

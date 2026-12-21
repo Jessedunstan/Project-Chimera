@@ -1,5 +1,5 @@
 ﻿{
-    "totalEntries":  3,
+    "totalEntries":  5,
     "entries":  [
                     {
                         "timestamp":  "2026-12-17 19:25:55 +13:00",
@@ -90,7 +90,85 @@
                         "screenshots":  [
 
                                         ]
+                    },
+                    {
+                        "timestamp":  "2026-12-18 13:32:08 +13:00",
+                        "milestone":  "Roadmap Milestones 1-6: Auto 3rd-Person Mounts, Bathyscaphe Floodlight/Sonar, .bbmodel Parity, Live Vision Scorer, Vent Harvest \u0026 Sever Drops",
+                        "headCommit":  "3fc20bb Phase 3: Dirt Town material fracture, HJas6mdFDqI non-clipping solver, persistent continuity, and narrator/CloudburstCall quick-wins",
+                        "ollamaPolished":  true,
+                        "model":  "llama3.2:1b",
+                        "summary":  "Here is a rewritten version of the software engineering progress update in 2-3 crisp, clear, and readable sentences for a game studio progress log:\n\nMilestone: Roadmap Milestones 1-6 have been completed, with significant progress made on Auto 3rd-Person Mounts, Bathyscaphe Floodlight/Sonar, and other key features. The team has also made significant strides in the development of the .bbmodel Parity, Live Vision Scorer, Vent Harvest, and Sever Drops systems. Additionally, the team has completed testing for Ocean \u0026 Photographer, Godot build, and Oracle clean, with all tests passing.",
+                        "testSummary":  "9/9 Ocean \u0026 Photographer tests passed; Godot build 0 errors; 6/6 Oracle clean",
+                        "changedFiles":  [
+                                             "HANDOFF_STATE.md",
+                                             "docs/STUDIO_RADAR.json",
+                                             "docs/dashboard/seed_3249654f4f44954_health.md",
+                                             "docs/handoffs/commander_ledger.md",
+                                             "src/Chimera.Core/Physics/DetonateStructuralJointEngine.Solver.cs",
+                                             "src/Chimera.Core/Physics/DetonateStructuralJointEngine.cs",
+                                             "src/Chimera.Core/Physics/MaterialFractureProfiles.cs",
+                                             "src/Chimera.Core/Physics/PhysicalSpellEngine.cs",
+                                             "src/Chimera.Presentation.Godot/Scripts/Voxel/DetonateDestructionPresenter.cs",
+                                             "src/Chimera.Presentation.Godot/Scripts/Voxel/TestSeedFluidVfxSite.cs",
+                                             "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.BuildingMode.cs",
+                                             "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Colonists.cs",
+                                             "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Commands.Physics.cs",
+                                             "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Input.Interactions.cs",
+                                             "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Mining.cs",
+                                             "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Narrative.cs",
+                                             "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Process.Streaming.cs",
+                                             "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Process.cs",
+                                             "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.RemeshDiagnostics.cs",
+                                             "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.SimulationWorker.cs",
+                                             "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Spells.cs",
+                                             "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Startup.Shelter.cs",
+                                             "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Startup.WorldGen.cs",
+                                             "src/Chimera.Tests/MicroVoxelDestructionTests.cs",
+                                             "src/Chimera.Tests/Phase3DirtTownFractureAndPersistenceTests.cs"
+                                         ],
+                        "screenshots":  [
+
+                                        ]
+                    },
+                    {
+                        "timestamp":  "2026-12-18 14:12:14 +13:00",
+                        "milestone":  "REQ_*.md UTF-8 Mojibake Fix \u0026 3/4 Hero Angle Bathyscaphe Proof",
+                        "headCommit":  "3fc20bb Phase 3: Dirt Town material fracture, HJas6mdFDqI non-clipping solver, persistent continuity, and narrator/CloudburstCall quick-wins",
+                        "ollamaPolished":  true,
+                        "model":  "llama3.2:1b",
+                        "summary":  "Here is a rewritten version of the software engineering progress update in 2-3 crisp, clear, and readable sentences for a game studio progress log:\n\n**Milestone:** Successfully implemented a major overhaul of the game\u0027s physics engine, including a new material fracture system, a non-clipping solver, and persistent continuity, with all tests passing.\n\n**Notes:** The update also included significant improvements to the game\u0027s narrator and cloud-based system, including a quick-win feature that demonstrates the system\u0027s capabilities.",
+                        "testSummary":  "RepositoryIntegrity_NoMojibakeOrCorruptedEncodingInDocsOrWeb 1/1 passed; 9/9 Ocean tests passed; Godot build 0 errors",
+                        "changedFiles":  [
+                                             "HANDOFF_STATE.md",
+                                             "docs/STUDIO_RADAR.json",
+                                             "docs/dashboard/seed_3249654f4f44954_health.md",
+                                             "docs/handoffs/commander_ledger.md",
+                                             "src/Chimera.Core/Physics/DetonateStructuralJointEngine.Solver.cs",
+                                             "src/Chimera.Core/Physics/DetonateStructuralJointEngine.cs",
+                                             "src/Chimera.Core/Physics/MaterialFractureProfiles.cs",
+                                             "src/Chimera.Core/Physics/PhysicalSpellEngine.cs",
+                                             "src/Chimera.Presentation.Godot/Scripts/Voxel/DetonateDestructionPresenter.cs",
+                                             "src/Chimera.Presentation.Godot/Scripts/Voxel/TestSeedFluidVfxSite.cs",
+                                             "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.BuildingMode.cs",
+                                             "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Colonists.cs",
+                                             "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Commands.Physics.cs",
+                                             "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Input.Interactions.cs",
+                                             "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Mining.cs",
+                                             "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Narrative.cs",
+                                             "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Process.Streaming.cs",
+                                             "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Process.cs",
+                                             "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.RemeshDiagnostics.cs",
+                                             "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.SimulationWorker.cs",
+                                             "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Spells.cs",
+                                             "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Startup.Shelter.cs",
+                                             "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Startup.WorldGen.cs",
+                                             "src/Chimera.Tests/MicroVoxelDestructionTests.cs",
+                                             "src/Chimera.Tests/Phase3DirtTownFractureAndPersistenceTests.cs"
+                                         ],
+                        "screenshots":  [
+
+                                        ]
                     }
                 ],
-    "updated":  "2026-12-17 19:51:04 +13:00"
+    "updated":  "2026-12-18 14:12:14 +13:00"
 }

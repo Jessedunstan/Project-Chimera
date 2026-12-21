@@ -177,6 +177,7 @@ public partial class MainWorld
         InitializeVoxelPresentation(initialMeshes);
 
         InitializeCameraAndOverlays(spawnPos);
+        InitializeHistomapOverlay();
 
         InitializeHeroMenus();
         SetupBuildingMode();
@@ -205,6 +206,7 @@ public partial class MainWorld
 
         PlaceHistoricalRuins(shelterX, shelterZ, worldStart);
         InitializeEconomy();
+        InitPhase4RefinedMarkets();
 
         // A saved Hero position away from the world start: load the collision chunks there, as a teleport does.
         if (spawnPos != worldStart) TeleportHero(spawnPos);

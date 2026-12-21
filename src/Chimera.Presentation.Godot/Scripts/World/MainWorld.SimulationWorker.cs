@@ -494,6 +494,7 @@ public partial class MainWorld
                 StepHeroMarketTrades();
                 StepHeroEnchants();
                 StepMerchantStoreConstruction(microTick);
+                StepPhase4RefinedMarkets(microTick);
 
                 wt = MarkWorkerSection(WorkerSection.TroglodytesFaithFoodTrade, wt);
                 // 60 Hz Micro-tick continuous Cavern Flora & Agriculture (Plump Helmets, Tower Caps, Spore Dispersal)
@@ -659,6 +660,7 @@ public partial class MainWorld
                     ? _detonateEngine.TornadoPosition
                     : new System.Numerics.Vector3(_heroKinematicBody.Position.X, _heroKinematicBody.Position.Y, _heroKinematicBody.Position.Z);
                 _detonateEngine.StepMicroTick(microTick, _voxelWorld, ComputeAmbientWeatherMoisture01(moistureSamplePos));
+                StepCollectorOrbOnWorker(microTick, new System.Numerics.Vector3(_heroKinematicBody.Position.X, _heroKinematicBody.Position.Y, _heroKinematicBody.Position.Z));
                 bool hasCompactedChunks = false;
                 while (_detonateEngine.TryDequeueCompactedChunk(out int ccx, out int ccy, out int ccz))
                 {
