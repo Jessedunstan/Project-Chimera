@@ -45,6 +45,7 @@ The result: two agents that work on two features edit different files. They shar
 | `MainWorld.Startup.Menus.cs` | The hero menus, the command chat and the narrative director |
 | `MainWorld.Startup.Presentation.cs` | The hero kinematics, the first render snapshot, the voxel presentation and the camera |
 | `MainWorld.Startup.Shelter.cs` | The showcase barn, the shelter crate, the hero backpack, the shelter workstations and the hydrology anchors |
+| `MainWorld.Phase5SheathProps.cs` | Phase 5 hybrid AAA sheath + destructible micro-voxel props and `/sheath` Command Chat spawner |
 | `MainWorld.Startup.WorldGen.cs` | The world config, the world generators, the voxel world and the player spawn point |
 
 ### Each frame (`_Process`, `_PhysicsProcess`)
