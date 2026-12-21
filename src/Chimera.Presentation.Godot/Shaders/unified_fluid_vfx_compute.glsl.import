@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://wexoll4d8cak"
+path="res://.godot/imported/unified_fluid_vfx_compute.glsl-891a395ba70e3627ca492cc9738647cb.res"
+
+[deps]
+
+source_file="res://Shaders/unified_fluid_vfx_compute.glsl"
+dest_files=["res://.godot/imported/unified_fluid_vfx_compute.glsl-891a395ba70e3627ca492cc9738647cb.res"]
+
+[params]
+

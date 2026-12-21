@@ -12,7 +12,8 @@ param(
     [switch]$ArchivedOnly,
     [switch]$UserCorrectionsOnly,
     [int]$MaxEventsPerConvo = 10,
-    [switch]$SkipOllama
+    [switch]$SkipOllama,
+    [switch]$AllWorkspaces
 )
 
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -95,6 +96,7 @@ foreach ($tf in $transcriptFiles) {
     if (-not $lines) { continue }
 
     $convoItems = [System.Collections.Generic.List[PSCustomObject]]::new()
+    $isExternalProject = $false
 
     for ($i = 0; $i -lt $lines.Count; $i++) {
         if ($convoItems.Count -ge $MaxEventsPerConvo) { break }
@@ -112,6 +114,19 @@ foreach ($tf in $transcriptFiles) {
             $txt = $rawTxt -replace '<ADDITIONAL_METADATA>[\s\S]*?</ADDITIONAL_METADATA>', '' `
                            -replace '<USER_SETTINGS_CHANGE>[\s\S]*?</USER_SETTINGS_CHANGE>', '' `
                            -replace '</?USER_REQUEST>', ''
+
+            # Workspace isolation: skip external-only project transcripts (unless -AllWorkspaces)
+            if ((-not $AllWorkspaces) -and ($i -eq 0)) {
+                if (($txt -match '(?i)(PROJECT GOD|CHIMERA FORGE|The_AI_Leverage_Masterclass|Project Antimatter)') -and ($txt -notmatch '(?i)Project Chimera')) {
+                    $isExternalProject = $true
+                    break
+                }
+            }
+            # Skip Step-0 system/bootstrap handoff prompts (not user corrections)
+            if ($i -eq 0 -and $txt -match '^(?i)\s*(You are `|Chat Identity:|\*\*From:\*\*|Read HANDOFF_STATE|# CLAUDE BUILD BRIEF)') {
+                continue
+            }
+
             if ($txt -match $userCorrectionRegex) {
                 $clean = $txt -replace '\r?\n', ' '
                 $clean = $clean.Trim()

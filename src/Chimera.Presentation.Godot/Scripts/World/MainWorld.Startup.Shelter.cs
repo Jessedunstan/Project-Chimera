@@ -40,6 +40,8 @@ public partial class MainWorld
         _plankDeckOrigin = new System.Numerics.Vector3(deckX, deckY, deckZ);
         _detonateEngine.SpawnCommanderPlankDeck(_plankDeckOrigin, _voxelWorld, initialWeatherMoisture);
 
+        SpawnShowcaseSheathProps(playerBaseX, playerBaseZ);
+
         _detonatePresenter = new DetonateDestructionPresenter();
         AddChild(_detonatePresenter);
         _detonatePresenter.SyncFromEngine(_detonateEngine);

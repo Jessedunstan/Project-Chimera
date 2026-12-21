@@ -1,0 +1,9 @@
+# Project Chimera — Cline Rules (.clinerules)
+
+Follow `AGENTS.md`, `docs/CORE_LAWS_AND_TENETS.md`, and `docs/requirements/` on every task:
+
+1. **Model-View Isolation:** `src/Chimera.Core/` must have ZERO `Godot.*` references (`System.Numerics` only), fixed 60Hz `ulong microTickIndex` ticks, and 0-byte steady-state GC in inner loops.
+2. **Determinism (No RNG):** NEVER use `System.Random` or `Random.Shared` in `Chimera.Core/` or `Staging/`. Use deterministic seeded hashing `(WorldSeed, EntityId, Tick)` so simulation state is 100% predictable for pre-loading and the 2,000-year Synoptic Histomap.
+3. **Zero Faking:** No `BoxMesh`/`SphereMesh`/`CylinderMesh` terrain/building mockups, no `MaterialRegistry` bypasses, no hardcoded `if/else` ladders where `SliderId` tensors belong.
+4. **Full-Job Definition of Done:** Never stop at backend-only or UI-only. Wire Core -> `DoubleBufferedSnapshot<T>` -> Godot Presentation (`MainWorld*.cs`) -> xUnit runtime tests, and run a hostile read-only gap check so every prerequisite (e.g., bow->arrow->quiver->equip) is complete.
+5. **Verify Before Claiming:** Run `powershell -ExecutionPolicy Bypass -File scripts/audit_requirements_watchdog.ps1` and `powershell -ExecutionPolicy Bypass -File scripts/run_tests_compact.ps1` after edits.

@@ -54,6 +54,8 @@ Invoke-GateStep "verify_seed_3249654f4f44954" { powershell -ExecutionPolicy Bypa
 Invoke-GateStep "audit_hardcoding_and_randomness" { powershell -ExecutionPolicy Bypass -File scripts/audit_hardcoding_and_randomness.ps1 }
 Invoke-GateStep "audit_tactile_and_transcript_skills" { powershell -ExecutionPolicy Bypass -File scripts/audit_tactile_and_transcript_skills.ps1 }
 Invoke-GateStep "audit_full_job_bs_gate" { powershell -ExecutionPolicy Bypass -File scripts/audit_full_job_bs_gate.ps1 }
+Invoke-GateStep "audit_rule_conflicts" { powershell -ExecutionPolicy Bypass -File scripts/audit_rule_conflicts.ps1 }
+Invoke-GateStep "audit_requirements_watchdog" { powershell -ExecutionPolicy Bypass -File scripts/audit_requirements_watchdog.ps1 -UpdateDocs $false }
 Invoke-GateStep "consolidate_learning" { powershell -ExecutionPolicy Bypass -File scripts/consolidate_learning.ps1 }
 
 $sw.Stop()

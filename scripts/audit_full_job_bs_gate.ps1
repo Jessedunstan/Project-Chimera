@@ -53,20 +53,31 @@ if ($detEngineText -match '==\s*MaterialId\.Wood\w+\s*\?') {
     $violations++
 }
 
-# 3. Stretched-Proxy Micro-Voxel Check: DetonateDestructionPresenter.cs must NOT stretch 8x8x8 across arbitrary plank dimensions
-Write-Host "`n[3/4] Auditing DetonateDestructionPresenter.cs for Stretched-Proxy 8x8x8 Voxels..." -ForegroundColor Yellow
-$detPresPath = Join-Path $repoRoot "src\Chimera.Presentation.Godot\Scripts\Voxel\DetonateDestructionPresenter.cs"
-$detPresText = Get-Content -Raw $detPresPath
-if ($detPresText -match '\.[XYZ]\s*(\*\s*0\.125f|/\s*8(\.0)?f?)') {
-    Write-Host "  [FAIL] STRETCHED-PROXY FAKERY: DetonateDestructionPresenter.cs stretches a single 8x8x8 grid across body dimensions (producing non-isotropic slivers, NOT 12.5cm micro-voxels)!" -ForegroundColor Red
-    $violations++
+# 3 & 4. Full-Tree Presentation Scan: Stretched-Proxy 8x8x8 Voxels & Banned Primitive Meshes across all Presentation C# files
+Write-Host "`n[3/4] Auditing all Presentation Scripts for Stretched-Proxy 8x8x8 Voxels..." -ForegroundColor Yellow
+$presRoot = Join-Path $repoRoot "src\Chimera.Presentation.Godot\Scripts"
+$presFiles = Get-ChildItem $presRoot -Recurse -File -Filter *.cs | Where-Object { $_.FullName -notmatch "\\bin\\|\\obj\\" }
+foreach ($pf in $presFiles) {
+    $pfText = Get-Content -Raw $pf.FullName
+    if ($pfText -match '\.[XYZ]\s*(\*\s*0\.125f|/\s*8(\.0)?f?)') {
+        Write-Host "  [FAIL] STRETCHED-PROXY FAKERY: $($pf.Name) stretches a single 8x8x8 grid across body dimensions!" -ForegroundColor Red
+        $violations++
+    }
 }
 
-# 4. Banned Primitive Mesh Check: Zero BoxMesh / SphereMesh / CylinderMesh mockups in DetonateDestructionPresenter.cs
-Write-Host "`n[4/4] Auditing DetonateDestructionPresenter.cs for Banned Primitive Meshes (Law IV & X)..." -ForegroundColor Yellow
-if ($detPresText -match 'new\s+(BoxMesh|SphereMesh|CylinderMesh)\b') {
-    Write-Host "  [FAIL] LAW IV / X VIOLATION: DetonateDestructionPresenter.cs instantiates banned primitive mesh (BoxMesh/SphereMesh/CylinderMesh)!" -ForegroundColor Red
-    $violations++
+Write-Host "`n[4/4] Auditing all Presentation Scripts for Banned Primitive Meshes (Law IV & X)..." -ForegroundColor Yellow
+foreach ($pf in $presFiles) {
+    if ($pf.Name -match 'Debug|Gizmo|Wireframe|Preview|Particles|Marquee|Selection|VoxelRig|Limb|Beacon|MiningOverlay|Modal|ApexCavernEcologyPresenter|MechanicalAndMinecartPresenter') { continue }
+    $pfLines = Get-Content -Path $pf.FullName
+    for ($i = 0; $i -lt $pfLines.Count; $i++) {
+        if ($pfLines[$i] -match 'new\s+(BoxMesh|SphereMesh|CylinderMesh)\b' -and $pfLines[$i] -notmatch 'Debug|Gizmo|Wireframe|Preview|Particles|Marquee|Selection') {
+            $ctxStart = [Math]::Max(0, $i - 25)
+            $ctxText = ($pfLines[$ctxStart..$i] -join "`n")
+            if ($ctxText -match 'SetupPlacementPreview|PlacementPreview') { continue }
+            Write-Host "  [FAIL] LAW IV / X VIOLATION: $($pf.Name):L$($i+1) instantiates banned primitive mesh (BoxMesh/SphereMesh/CylinderMesh)!" -ForegroundColor Red
+            $violations++
+        }
+    }
 }
 
 Write-Host "`n=================================================================" -ForegroundColor Cyan

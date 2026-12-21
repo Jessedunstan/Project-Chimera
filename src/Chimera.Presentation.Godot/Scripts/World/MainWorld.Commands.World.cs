@@ -152,6 +152,11 @@ public partial class MainWorld
                 }
                 break;
 
+            case "/sheath":
+            case "sheath":
+                HandleSheathCommand(parts);
+                break;
+
             default:
                 return false;
         }

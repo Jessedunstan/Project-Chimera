@@ -49,6 +49,8 @@ public struct StructuralBody
     public uint BodyGeneration;         // Incremented on spawn / ring-recycle so presenters never serve stale meshes
     public byte SleepTicks;
     public bool IsSleeping;
+    public SheathPropArchetype SheathArchetype;
+    public float SheathCurvature01;
     public IsotropicMicroVoxelGrid MicroGrid;
 
     public readonly float EffectiveMassKg =>
@@ -209,6 +211,7 @@ public sealed partial class DetonateStructuralJointEngine : ISimulationTickable
     public int CenterFlexSplitCount { get; private set; }
     public int IntactPlanksDetachedCount { get; private set; }
     public int CustomMicroDamageBodyCount { get; private set; }
+    public int ShatteredSheathPropCount { get; private set; }
     public long WorldVoxelsMutatedCount { get; private set; }
 
     // Live Rankine Vortex Tornado state (0-alloc pure C# aerodynamics)
@@ -268,6 +271,7 @@ public sealed partial class DetonateStructuralJointEngine : ISimulationTickable
         CenterFlexSplitCount = 0;
         IntactPlanksDetachedCount = 0;
         CustomMicroDamageBodyCount = 0;
+        ShatteredSheathPropCount = 0;
         IsTornadoActive = false;
         _tornadoElapsedSeconds = 0.0f;
         MicroMeshRevision++;
@@ -324,6 +328,79 @@ public sealed partial class DetonateStructuralJointEngine : ISimulationTickable
             BodyGeneration = ++_bodyGenerationCounter,
             MicroGrid = grid
         };
+        if (_bodyCount < 0) { } // no-op anchor
+        return id;
+    }
+
+    /// <summary>
+    /// Phase 5A: Spawns a dynamic or anchored hybrid AAA sheath + destructible micro-voxel body.
+    /// </summary>
+    public int SpawnSheathPropBody(
+        SheathPropArchetype archetype,
+        Vector3 worldCenterPos,
+        Quaternion orientation,
+        Vector3 initialVelocity,
+        MaterialId materialOverride = MaterialId.None,
+        bool isStaticAnchor = false)
+    {
+        if (archetype == SheathPropArchetype.None) return -1;
+
+        HybridSheathProfile prof = HybridSheathVoxelRegistry.GetProfile(archetype);
+        IsotropicMicroVoxelGrid isoGrid = HybridSheathVoxelRegistry.BuildMicroGrid(archetype);
+        int popCount = isoGrid.PopCount();
+        if (popCount <= 0) return -1;
+
+        int id;
+        if (_bodyCount < _bodies.Length)
+        {
+            id = _bodyCount++;
+        }
+        else
+        {
+            id = -1;
+            for (int i = 0; i < _bodies.Length; i++)
+            {
+                if (!_bodies[i].IsStaticAnchor)
+                {
+                    id = i;
+                    break;
+                }
+            }
+            if (id < 0) return -1;
+        }
+
+        MaterialId mat = materialOverride != MaterialId.None ? materialOverride : prof.DefaultMaterial;
+        Vector3 halfExt = prof.HalfExtents;
+        float baseMassKg = ComputeAuthoritativeMassKg(halfExt, mat, 0.0f);
+
+        _bodies[id] = new StructuralBody
+        {
+            Id = id,
+            Position = worldCenterPos,
+            Velocity = initialVelocity,
+            Orientation = orientation == default ? Quaternion.Identity : Quaternion.Normalize(orientation),
+            AngularVelocity = Vector3.Zero,
+            HalfExtents = halfExt,
+            PrimaryNormal = Vector3.UnitY,
+            GrainAxis = Vector3.UnitY,
+            BaseMassKg = baseMassKg,
+            Moisture01 = 0.0f,
+            MaxFlexMomentNm = ComputeAuthoritativeFlexMomentNm(halfExt, mat),
+            CenterFlexStressRatio = 0.0f,
+            Material = mat,
+            IsStaticAnchor = isStaticAnchor,
+            IsActive = true,
+            IsSupportedByGraph = isStaticAnchor,
+            HasSplitFromFlex = false,
+            HasCustomMicroDamage = false,
+            InitialMicroVoxelCount = popCount,
+            MicroVoxelCount = popCount,
+            BodyGeneration = ++_bodyGenerationCounter,
+            SheathArchetype = archetype,
+            SheathCurvature01 = prof.SheathCurvature01,
+            MicroGrid = isoGrid
+        };
+        MicroMeshRevision++;
         return id;
     }
 
@@ -1011,9 +1088,29 @@ public sealed partial class DetonateStructuralJointEngine : ISimulationTickable
             }
         }
 
-        // 4. Split long plank cleanly into 2 exact isotropic halves when chopped, OR shatter small/damaged board!
+        // 4. Split long plank OR Phase 5 sheath prop cleanly into 2 exact isotropic halves when chopped, OR shatter small/brittle piece!
         float spanLengthM = MathF.Max(body.HalfExtents.X, MathF.Max(body.HalfExtents.Y, body.HalfExtents.Z)) * 2.0f;
-        if (!body.IsStaticAnchor && !body.HasSplitFromFlex && spanLengthM >= 1.8f && fillFrac <= 0.90f)
+        bool isSheathProp = body.SheathArchetype != SheathPropArchetype.None;
+        if (isSheathProp && impactForceN >= 250f)
+        {
+            var sheathProf = HybridSheathVoxelRegistry.GetProfile(body.SheathArchetype);
+            var fracProf = MaterialFractureProfile.FromMaterial(body.Material);
+            if (sheathProf.IsBrittleShatter || fracProf.ShapeKind == DebrisFractureShape.BrittleShatter)
+            {
+                int shards = Math.Clamp(body.MicroVoxelCount / 2, 12, 32);
+                EmitDebrisBurst(body.Position, strikeDirNormalized * 2.4f + Vector3.UnitY * 2.6f, body.Material, shards);
+                TotalMicroVoxelsCarved += body.MicroVoxelCount;
+                body.MicroVoxelCount = 0;
+                body.IsActive = false;
+                bodyShattered = true;
+                ShatteredSheathPropCount++;
+                MicroMeshRevision++;
+                return true;
+            }
+        }
+
+        if (!body.IsStaticAnchor && !body.HasSplitFromFlex &&
+            ((spanLengthM >= 1.8f && fillFrac <= 0.90f) || (isSheathProp && fillFrac <= 0.85f && body.MicroVoxelCount >= 16)))
         {
             bodySplit = SplitPlankAtCenterFlex(bodyId, strikeDirNormalized + Vector3.UnitY * 0.6f, MathF.Max(impactForceN, 3200f));
             if (bodySplit) CenterFlexSplitCount++;
@@ -1910,6 +2007,29 @@ public sealed partial class DetonateStructuralJointEngine : ISimulationTickable
 
     private void TryShatterBodyOnImpact(ref StructuralBody body, float impactSpeed)
     {
+        if (body.SheathArchetype != SheathPropArchetype.None && body.MicroVoxelCount > 0)
+        {
+            var sheathProf = HybridSheathVoxelRegistry.GetProfile(body.SheathArchetype);
+            var fracProf = MaterialFractureProfile.FromMaterial(body.Material);
+            bool isBrittle = sheathProf.IsBrittleShatter || fracProf.ShapeKind == DebrisFractureShape.BrittleShatter;
+            float impactEnergyJ = 0.5f * body.EffectiveMassKg * impactSpeed * impactSpeed;
+            if (isBrittle && impactEnergyJ >= sheathProf.ShatterEnergyThresholdJ)
+            {
+                int shards = Math.Clamp(body.MicroVoxelCount / 2, 12, 32);
+                EmitDebrisBurst(
+                    body.Position,
+                    new Vector3(body.Velocity.X * 0.45f, impactSpeed * 0.45f + 1.2f, body.Velocity.Z * 0.45f),
+                    body.Material,
+                    shards);
+                TotalMicroVoxelsCarved += body.MicroVoxelCount;
+                body.MicroVoxelCount = 0;
+                body.IsActive = false;
+                ShatteredSheathPropCount++;
+                MicroMeshRevision++;
+                return;
+            }
+        }
+
         if (impactSpeed > 4.5f && body.MicroVoxelCount > 12)
         {
             int carved = body.MicroGrid.CarveAnisotropicMeters(

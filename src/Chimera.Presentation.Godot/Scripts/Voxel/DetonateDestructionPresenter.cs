@@ -254,7 +254,10 @@ public partial class DetonateDestructionPresenter : Node3D
                 MathF.Abs(_bodyMeshedMoistures[i] - b.Moisture01) >= 0.05f;
             if (needsRebuild)
             {
-                node.Mesh = BuildIsotropicMicroGridMesh(in b.MicroGrid, GetAuthoritativeColor(b.Material, b.Moisture01));
+                Color bodyCol = GetAuthoritativeColor(b.Material, b.Moisture01);
+                node.Mesh = b.SheathArchetype != SheathPropArchetype.None
+                    ? HybridSheathMeshBuilder.BuildHybridMesh(in b.MicroGrid, b.SheathArchetype, b.SheathCurvature01, bodyCol)
+                    : BuildIsotropicMicroGridMesh(in b.MicroGrid, bodyCol);
                 _bodyMeshedVoxelCounts[i] = b.MicroVoxelCount;
                 _bodyMeshedGenerations[i] = b.BodyGeneration;
                 _bodyMeshedMoistures[i] = b.Moisture01;
@@ -406,7 +409,9 @@ public partial class DetonateDestructionPresenter : Node3D
             var mi = new MeshInstance3D
             {
                 Name = $"StructuralBody_{i}",
-                Mesh = BuildIsotropicMicroGridMesh(in b.MicroGrid, baseCol),
+                Mesh = b.SheathArchetype != SheathPropArchetype.None
+                    ? HybridSheathMeshBuilder.BuildHybridMesh(in b.MicroGrid, b.SheathArchetype, b.SheathCurvature01, baseCol)
+                    : BuildIsotropicMicroGridMesh(in b.MicroGrid, baseCol),
                 MaterialOverride = _vertexColorMat
             };
             AddChild(mi);

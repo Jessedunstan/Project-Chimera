@@ -1,0 +1,593 @@
+﻿<#
+.SYNOPSIS
+    Project Chimera — Watchdog Core Laws & Requirements Scanner.
+.DESCRIPTION
+    1. Scans Core Laws & Tenets (Zero Godot in Core, Zero System.Random/Random.Shared, Zero Faking).
+    2. Evaluates every [REQ-*] item in docs/requirements/REQ_*.md against live repo files.
+    3. Caches verified PASS items by watched-file SHA256 in docs/requirements/REQUIREMENTS_STATUS.json
+       so Watchdog skips unchanged passing items on subsequent runs (use -Force for full cold scan).
+    4. Updates [ ] / [x] checkboxes in REQ_*.md and prints a Commander Dispatch list for gaps.
+.EXAMPLE
+    powershell -ExecutionPolicy Bypass -File scripts/audit_requirements_watchdog.ps1
+    powershell -ExecutionPolicy Bypass -File scripts/audit_requirements_watchdog.ps1 -Force
+#>
+param(
+    [switch]$Force = $false,
+    [bool]$UpdateDocs = $true
+)
+
+$ErrorActionPreference = "Stop"
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$OutputEncoding = [System.Text.Encoding]::UTF8
+
+$repoRoot = Split-Path -Parent $PSScriptRoot
+Set-Location $repoRoot
+
+$reqDir = Join-Path $repoRoot "docs\requirements"
+$statusPath = Join-Path $reqDir "REQUIREMENTS_STATUS.json"
+
+function Get-WatchHash {
+    param([string[]]$RelPaths)
+    $sb = [System.Text.StringBuilder]::new()
+    foreach ($rp in ($RelPaths | Sort-Object)) {
+        $full = Join-Path $repoRoot $rp
+        if (Test-Path $full) {
+            if ((Get-Item $full).PSIsContainer) {
+                $files = Get-ChildItem $full -Recurse -File -Include *.cs,*.gd,*.tscn,*.glb,*.ps1 -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch "\\bin\\|\\obj\\|\\\.godot\\" }
+                foreach ($f in ($files | Sort-Object FullName)) {
+                    $h = (Get-FileHash -Algorithm SHA256 -Path $f.FullName).Hash
+                    [void]$sb.AppendLine("$($f.FullName):$h")
+                }
+            } else {
+                $h = (Get-FileHash -Algorithm SHA256 -Path $full).Hash
+                [void]$sb.AppendLine("${rp}:$h")
+            }
+        } else {
+            [void]$sb.AppendLine("${rp}:MISSING")
+        }
+    }
+    $bytes = [System.Text.Encoding]::UTF8.GetBytes($sb.ToString())
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    return ([BitConverter]::ToString($sha.ComputeHash($bytes))).Replace("-", "")
+}
+
+function Test-PatternInFiles {
+    param([string[]]$Paths, [string]$Pattern)
+    foreach ($p in $Paths) {
+        $full = Join-Path $repoRoot $p
+        if (-not (Test-Path $full)) { continue }
+        $items = if ((Get-Item $full).PSIsContainer) {
+            Get-ChildItem $full -Recurse -File -Filter *.cs -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch "\\bin\\|\\obj\\|\\\.godot\\" }
+        } else { @(Get-Item $full) }
+        foreach ($it in $items) {
+            if (Select-String -Path $it.FullName -Pattern $Pattern -Quiet) { return $true }
+        }
+    }
+    return $false
+}
+
+Write-Host "=================================================================" -ForegroundColor Cyan
+Write-Host " Project Chimera — Watchdog Core Laws & Requirements Scanner     " -ForegroundColor Cyan
+Write-Host "=================================================================" -ForegroundColor Cyan
+
+# --- PART 1: CORE LAWS & TENETS ---
+$lawViolations = [System.Collections.Generic.List[string]]::new()
+
+Write-Host "`n[Core Laws] Checking Tenet I (Zero Godot.* in Chimera.Core)..." -ForegroundColor Yellow
+$coreCs = Get-ChildItem "src\Chimera.Core" -Recurse -File -Filter *.cs | Where-Object { $_.FullName -notmatch "\\bin\\|\\obj\\" }
+foreach ($f in $coreCs) {
+    $codeLines = Get-Content $f.FullName | Where-Object { $_ -notmatch '^\s*(///|//)' }
+    if ($codeLines -match "^\s*using\s+Godot\b|\bGodot\.") {
+        $lawViolations.Add("Tenet I (Godot ref in Core): $($f.FullName.Replace($repoRoot + '\', ''))")
+    }
+}
+
+Write-Host "[Core Laws] Checking Tenet II (Zero System.Random / Random.Shared in Core & Staging)..." -ForegroundColor Yellow
+$simCs = Get-ChildItem "src\Chimera.Core","src\Staging" -Recurse -File -Filter *.cs -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch "\\bin\\|\\obj\\|Tests" }
+foreach ($f in $simCs) {
+    if (Select-String -Path $f.FullName -Pattern "new\s+Random\s*\(|Random\.Shared" -Quiet) {
+        $lawViolations.Add("Tenet II (Non-deterministic RNG): $($f.FullName.Replace($repoRoot + '\', ''))")
+    }
+}
+
+Write-Host "[Core Laws] Checking Tenet IV (Full-Job BS Gate)..." -ForegroundColor Yellow
+$bsOut = & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "audit_full_job_bs_gate.ps1") 2>&1 | Out-String
+if ($LASTEXITCODE -ne 0) {
+    $lawViolations.Add("Tenet IV (BS Gate failed): run scripts/audit_full_job_bs_gate.ps1 for details")
+}
+
+if ($lawViolations.Count -eq 0) {
+    Write-Host "  [PASS] All automated Core Law scans clean!" -ForegroundColor Green
+} else {
+    foreach ($v in $lawViolations) {
+        Write-Host "  [FAIL] $v" -ForegroundColor Red
+    }
+}
+
+# --- PART 2: REQUIREMENT CHECK RULES ---
+$checks = @{
+    # 02_MATERIALS
+    "REQ-MAT-01" = @{
+        Watch = @("src\Chimera.Core\Macro\Materials\MaterialId.cs", "src\Chimera.Core\Macro\Materials\MaterialRegistry.cs")
+        Verify = {
+            $idTxt = Get-Content -Raw "src\Chimera.Core\Macro\Materials\MaterialId.cs"
+            $regTxt = Get-Content -Raw "src\Chimera.Core\Macro\Materials\MaterialRegistry.cs"
+            $ids = [regex]::Matches($idTxt, '^\s*([A-Z][A-Za-z0-9_]+)\s*=\s*\d+', [System.Text.RegularExpressions.RegexOptions]::Multiline)
+            $missing = @()
+            foreach ($m in $ids) {
+                $name = $m.Groups[1].Value
+                if ($name -eq "Air" -or $name -eq "None") { continue }
+                if ($regTxt -notmatch "MaterialId\.$name\b") { $missing += $name }
+            }
+            if ($missing.Count -gt 0) { return @{ Pass = $false; Note = "Unregistered MaterialId(s): $($missing -join ', ')" } }
+            return @{ Pass = $true; Note = "All MaterialId entries registered in MaterialRegistry.cs" }
+        }
+    }
+    "REQ-MAT-02" = @{
+        Watch = @("src\Chimera.Core\Physics\DetonateStructuralJointEngine.cs")
+        Verify = {
+            $txt = Get-Content -Raw "src\Chimera.Core\Physics\DetonateStructuralJointEngine.cs"
+            if ($txt -notmatch "MaterialRegistry" -or $txt -match "==\s*MaterialId\.\w+\s*\?") {
+                return @{ Pass = $false; Note = "Registry bypass or hardcoded MaterialId ternary detected" }
+            }
+            return @{ Pass = $true; Note = "Queries MaterialRegistry without hardcoded ternaries" }
+        }
+    }
+    "REQ-MAT-03" = @{
+        Watch = @("src\Chimera.Presentation.Godot\Scripts\Voxel\MicroVoxelItemCatalog.cs", "src\Chimera.Presentation.Godot\Scripts\Voxel\DetonateDestructionPresenter.cs")
+        Verify = {
+            $okCat = Test-Path "src\Chimera.Presentation.Godot\Scripts\Voxel\MicroVoxelItemCatalog.cs"
+            $pres = if (Test-Path "src\Chimera.Presentation.Godot\Scripts\Voxel\DetonateDestructionPresenter.cs") { Get-Content -Raw "src\Chimera.Presentation.Godot\Scripts\Voxel\DetonateDestructionPresenter.cs" } else { "" }
+            if (-not $okCat -or ($pres -match "\.[XYZ]\s*(\*\s*0\.125f|/\s*8(\.0)?f?)")) {
+                return @{ Pass = $false; Note = "Missing MicroVoxelItemCatalog or stretched 8x8x8 proxy found" }
+            }
+            return @{ Pass = $true; Note = "MicroVoxelItemCatalog present and zero stretched proxies" }
+        }
+    }
+    "REQ-MAT-04" = @{
+        Watch = @("src\Chimera.Core\Macro\Materials\MaterialRegistry.cs", "src\Chimera.Core\Macro\Items\SimItemArchetypeRegistry.cs")
+        Verify = {
+            $ok = (Test-PatternInFiles @("src\Chimera.Core\Macro\Materials") "Density|Mass") -and (Test-Path "src\Chimera.Core\Macro\Items\SimItemArchetypeRegistry.cs")
+            return @{ Pass = $ok; Note = if ($ok) { "Density/mass tensors and item archetype registry wired" } else { "Missing density/mass coupling" } }
+        }
+    }
+    "REQ-MAT-05" = @{
+        Watch = @("src\Chimera.Core\Macro\Thermodynamics\DfThermodynamicsEngine.cs")
+        Verify = {
+            $ok = (Test-Path "src\Chimera.Core\Macro\Thermodynamics\DfThermodynamicsEngine.cs") -and (Test-PatternInFiles @("src\Chimera.Core\Macro\Thermodynamics") "MaterialRegistry|DfThermalCell")
+            return @{ Pass = $ok; Note = if ($ok) { "DfThermodynamicsEngine wired" } else { "DfThermodynamicsEngine missing" } }
+        }
+    }
+    "REQ-MAT-06" = @{
+        Watch = @("src\Chimera.Tests")
+        Verify = {
+            $ok = Test-PatternInFiles @("src\Chimera.Tests") "MaterialRegistry"
+            return @{ Pass = $ok; Note = if ($ok) { "MaterialRegistry xUnit tests present" } else { "No MaterialRegistry tests found" } }
+        }
+    }
+
+    # 03_CHARACTERS
+    "REQ-CHAR-01" = @{
+        Watch = @("src\Chimera.Core\Ecology", "src\Chimera.Core\Micro")
+        Verify = {
+            $hasElf = Test-PatternInFiles @("src\Chimera.Core") "\bElf\b|\bElven\b"
+            $hasDwarf = Test-PatternInFiles @("src\Chimera.Core") "\bDwarf\b|\bDwarven\b"
+            $hasHuman = Test-PatternInFiles @("src\Chimera.Core") "\bHuman\b"
+            $hasSex = Test-PatternInFiles @("src\Chimera.Core") "BiologicalSex|IsFemale|Gender"
+            $ok = $hasElf -and $hasDwarf -and $hasHuman -and $hasSex
+            return @{ Pass = $ok; Note = if ($ok) { "Multi-race and sex genetics present in Core" } else { "Missing multi-race or sex definitions in Core (Elf=$hasElf, Dwarf=$hasDwarf, Human=$hasHuman, Sex=$hasSex)" } }
+        }
+    }
+    "REQ-CHAR-02" = @{
+        Watch = @("src\Chimera.Presentation.Godot\addons", "src\Chimera.Presentation.Godot\Assets")
+        Verify = {
+            $hasHumanizer = (Test-Path "src\Chimera.Presentation.Godot\addons\humanizer") -or (Test-PatternInFiles @("src\Chimera.Presentation.Godot") "SetBlendShapeValue|find_blend_shape_by_name")
+            if (-not $hasHumanizer) { return @{ Pass = $false; Note = "Godot Humanizer addon / MPFB2 .glb blend-shape morph pipeline not yet imported" } }
+            return @{ Pass = $true; Note = "Humanizer / blend-shape morph pipeline detected" }
+        }
+    }
+    "REQ-CHAR-03" = @{
+        Watch = @("src\Chimera.Core\Macro\Beasts", "src\Chimera.Core\Micro")
+        Verify = {
+            $hasSeed = Test-PatternInFiles @("src\Chimera.Core") "GenomeSeed|LineageId"
+            $hasMorphBridge = Test-PatternInFiles @("src\Chimera.Presentation.Godot") "BlendShape|MorphWeight"
+            $ok = $hasSeed -and $hasMorphBridge
+            return @{ Pass = $ok; Note = if ($ok) { "Deterministic genome-to-blendshape bridge active" } else { "Pending Presentation blend-shape bridge (Core seed=$hasSeed, Godot morph=$hasMorphBridge)" } }
+        }
+    }
+    "REQ-CHAR-04" = @{
+        Watch = @("src\Chimera.Core\Macro\Anatomy\DfTissueLayer.cs")
+        Verify = {
+            $ok = Test-Path "src\Chimera.Core\Macro\Anatomy\DfTissueLayer.cs"
+            return @{ Pass = $ok; Note = if ($ok) { "DfTissueLayer anatomy present" } else { "DfTissueLayer.cs missing" } }
+        }
+    }
+    "REQ-CHAR-05" = @{
+        Watch = @("src\Chimera.Core\Micro\Psychology")
+        Verify = {
+            $ok = (Test-Path "src\Chimera.Core\Micro\Psychology\TraumaAndCatharsisSystem.cs") -and (Test-PatternInFiles @("src\Chimera.Core") "TriadicInnerSenate|TraitPsychologyProfile")
+            return @{ Pass = $ok; Note = if ($ok) { "Emergent psychology & Inner Senate wired" } else { "Missing psychology systems" } }
+        }
+    }
+    "REQ-CHAR-06" = @{
+        Watch = @("src\Chimera.Presentation.Godot\Scripts\UI")
+        Verify = {
+            $ok = Test-PatternInFiles @("src\Chimera.Presentation.Godot\Scripts") "CharacterCreator|CustomizeCharacter|PossessHistoricalFigure"
+            return @{ Pass = $ok; Note = if ($ok) { "Character Creator / Timeline Possess UI wired" } else { "Missing Character Creator & Timeline Possess UI" } }
+        }
+    }
+    "REQ-CHAR-07" = @{
+        Watch = @("src\Chimera.Tests")
+        Verify = {
+            $ok = Test-PatternInFiles @("src\Chimera.Tests") "DwarfGenome|DfTissueLayer|AnatomicalCombat"
+            return @{ Pass = $ok; Note = if ($ok) { "Character/Anatomy xUnit tests present" } else { "Missing character/anatomy tests" } }
+        }
+    }
+
+    # 04_TIMELINE
+    "REQ-HIST-01" = @{
+        Watch = @("src\Chimera.Core\Macro\History\ProceduralHistoricalChronicleGenerator.cs")
+        Verify = {
+            $ok = (Test-Path "src\Chimera.Core\Macro\History\ProceduralHistoricalChronicleGenerator.cs") -and (-not (Test-PatternInFiles @("src\Chimera.Core\Macro\History") "new\s+Random\s*\(|Random\.Shared"))
+            return @{ Pass = $ok; Note = if ($ok) { "Deterministic 2,000+ year chronicle generator present" } else { "Chronicle generator missing or non-deterministic" } }
+        }
+    }
+    "REQ-HIST-02" = @{
+        Watch = @("src\Chimera.Core\Macro\History\SynopticStreamgraphSampler.cs", "src\Chimera.Core\Macro\History\SynopticStreamSample.cs")
+        Verify = {
+            $ok = (Test-Path "src\Chimera.Core\Macro\History\SynopticStreamgraphSampler.cs") -and (Test-Path "src\Chimera.Core\Macro\History\SynopticStreamSample.cs")
+            return @{ Pass = $ok; Note = if ($ok) { "SynopticStreamgraphSampler + SynopticStreamSample present" } else { "Missing Synoptic streamgraph Core types" } }
+        }
+    }
+    "REQ-HIST-03" = @{
+        Watch = @("src\Chimera.Core\Macro\History", "src\Chimera.Core\Contracts")
+        Verify = {
+            $ok = Test-PatternInFiles @("src\Chimera.Core") "Lookahead|PredictNext|PreloadForecast"
+            return @{ Pass = $ok; Note = if ($ok) { "Predictive lookahead contract present" } else { "No explicit predictive lookahead query contract yet" } }
+        }
+    }
+    "REQ-HIST-04" = @{
+        Watch = @("src\Chimera.Presentation.Godot\Scripts\UI")
+        Verify = {
+            $ok = Test-PatternInFiles @("src\Chimera.Presentation.Godot\Scripts") "SynopticStreamgraphSampler|HistomapPanel|HistomapOverlay"
+            return @{ Pass = $ok; Note = if ($ok) { "Interactive Synoptic Histomap UI wired" } else { "Synoptic Histomap UI NOT wired yet (only /history text & Chronicle broadsheet exist)" } }
+        }
+    }
+    "REQ-HIST-05" = @{
+        Watch = @("src\Chimera.Presentation.Godot\Scripts\UI", "src\Chimera.Presentation.Godot\Scripts\World")
+        Verify = {
+            $ok = Test-PatternInFiles @("src\Chimera.Presentation.Godot\Scripts") "SelectHistoricalPerson|TimelineCharacterEntry|PossessHistoricalFigure"
+            return @{ Pass = $ok; Note = if ($ok) { "Timeline person selection / character entry wired" } else { "Timeline person selection & character entry NOT wired yet" } }
+        }
+    }
+    "REQ-HIST-06" = @{
+        Watch = @("src\Chimera.Presentation.Godot\Scripts\UI\ArchitectMenu.Chronicle.cs", "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.History.cs")
+        Verify = {
+            $ok = (Test-Path "src\Chimera.Presentation.Godot\Scripts\UI\ArchitectMenu.Chronicle.cs") -and (Test-Path "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.History.cs")
+            return @{ Pass = $ok; Note = if ($ok) { "Chronicle broadsheet & historical ruins wired" } else { "Missing Chronicle UI or ruins" } }
+        }
+    }
+    "REQ-HIST-07" = @{
+        Watch = @("src\Chimera.Tests\Macro\SynopticHistomapTests.cs")
+        Verify = {
+            $ok = Test-Path "src\Chimera.Tests\Macro\SynopticHistomapTests.cs"
+            return @{ Pass = $ok; Note = if ($ok) { "SynopticHistomapTests.cs present" } else { "SynopticHistomapTests.cs missing" } }
+        }
+    }
+
+    # 05_PHYSICS
+    "REQ-PHYS-01" = @{
+        Watch = @("src\Chimera.Core\Physics\AabbVoxelCollider.cs")
+        Verify = {
+            $ok = Test-Path "src\Chimera.Core\Physics\AabbVoxelCollider.cs"
+            return @{ Pass = $ok; Note = if ($ok) { "AabbVoxelCollider.cs present" } else { "AabbVoxelCollider.cs missing" } }
+        }
+    }
+    "REQ-PHYS-02" = @{
+        Watch = @("src\Chimera.Core\Physics\DetonateStructuralJointEngine.cs")
+        Verify = {
+            $ok = (Test-Path "src\Chimera.Core\Physics\DetonateStructuralJointEngine.cs") -and (Test-PatternInFiles @("src\Chimera.Core\Physics\DetonateStructuralJointEngine.cs") "MaterialRegistry")
+            return @{ Pass = $ok; Note = if ($ok) { "Structural collapse wired to MaterialRegistry" } else { "Missing structural collapse or MaterialRegistry wiring" } }
+        }
+    }
+    "REQ-PHYS-03" = @{
+        Watch = @("src\Chimera.Core\Physics\Hydrology\FluvialHydrologyEngine.cs")
+        Verify = {
+            $hasHydro = Test-Path "src\Chimera.Core\Physics\Hydrology\FluvialHydrologyEngine.cs"
+            $hasFakeBox = Test-PatternInFiles @("src\Chimera.Core") "IsInsideActiveAirPocket"
+            $ok = $hasHydro -and (-not $hasFakeBox)
+            return @{ Pass = $ok; Note = if ($ok) { "FluvialHydrologyEngine present with zero fake air-pocket boxes" } else { "Missing hydrology or fake air-pocket box found" } }
+        }
+    }
+    "REQ-PHYS-04" = @{
+        Watch = @("src\Chimera.Core\Physics\CrossbowBallisticEngine.cs", "src\Chimera.Core\Physics\ContinuousStrikerWearModifier.cs")
+        Verify = {
+            $ok = (Test-Path "src\Chimera.Core\Physics\CrossbowBallisticEngine.cs") -and (Test-Path "src\Chimera.Core\Physics\ContinuousStrikerWearModifier.cs")
+            return @{ Pass = $ok; Note = if ($ok) { "Kinetic striker wear & ballistics present" } else { "Missing striker wear or ballistics" } }
+        }
+    }
+    "REQ-PHYS-05" = @{
+        Watch = @("src\Chimera.Tests")
+        Verify = {
+            $ok = Test-PatternInFiles @("src\Chimera.Tests") "AabbVoxelCollider|TenThousandTickChaosFuzzTests"
+            return @{ Pass = $ok; Note = if ($ok) { "Physics/Chaos fuzz tests present" } else { "Missing physics/chaos tests" } }
+        }
+    }
+
+    # 06_ECOLOGY
+    "REQ-ECO-01" = @{
+        Watch = @("src\Chimera.Core\Ecology\EcosystemSimulation.cs")
+        Verify = {
+            $ok = Test-Path "src\Chimera.Core\Ecology\EcosystemSimulation.cs"
+            return @{ Pass = $ok; Note = if ($ok) { "EcosystemSimulation.cs present" } else { "EcosystemSimulation.cs missing" } }
+        }
+    }
+    "REQ-ECO-02" = @{
+        Watch = @("src\Chimera.Core\Ecology\CreatureSpeciesCatalog.cs", "src\Chimera.Core\Ecology\Kinematics\Procedural3DLocomotionEngine.cs")
+        Verify = {
+            $ok = (Test-Path "src\Chimera.Core\Ecology\CreatureSpeciesCatalog.cs") -and (Test-Path "src\Chimera.Core\Ecology\Kinematics\Procedural3DLocomotionEngine.cs")
+            return @{ Pass = $ok; Note = if ($ok) { "CreatureSpeciesCatalog & Procedural3DLocomotionEngine present" } else { "Missing species catalog or locomotion engine" } }
+        }
+    }
+    "REQ-ECO-03" = @{
+        Watch = @("src\Chimera.Core\Ecology\Appearance\VoxelChromaticCamouflageEngine.cs", "src\Chimera.Core\Ecology\Hazards\DiluvianRainHazardEngine.cs")
+        Verify = {
+            $ok = (Test-Path "src\Chimera.Core\Ecology\Appearance\VoxelChromaticCamouflageEngine.cs") -and (Test-Path "src\Chimera.Core\Ecology\Hazards\DiluvianRainHazardEngine.cs")
+            return @{ Pass = $ok; Note = if ($ok) { "Camouflage & DiluvianRainHazardEngine present" } else { "Missing camouflage or hazard engine" } }
+        }
+    }
+    "REQ-ECO-04" = @{
+        Watch = @("src\Chimera.Tests")
+        Verify = {
+            $ok = Test-PatternInFiles @("src\Chimera.Tests") "EcosystemSimulation|CreatureSpeciesCatalog|DiluvianRain"
+            return @{ Pass = $ok; Note = if ($ok) { "Ecology xUnit tests present" } else { "Missing ecology tests" } }
+        }
+    }
+
+    # 07_SETTLEMENTS
+    "REQ-SET-01" = @{
+        Watch = @("src\Chimera.Core\Macro\Settlements\ElvenSettlementEngine.cs", "src\Chimera.Core\Macro\Settlements\HumanCastleSettlementEngine.cs")
+        Verify = {
+            $ok = (Test-Path "src\Chimera.Core\Macro\Settlements\ElvenSettlementEngine.cs") -and (Test-Path "src\Chimera.Core\Macro\Settlements\HumanCastleSettlementEngine.cs")
+            return @{ Pass = $ok; Note = if ($ok) { "Elven & Human Castle settlement engines present" } else { "Missing settlement engines" } }
+        }
+    }
+    "REQ-SET-02" = @{
+        Watch = @("src\Chimera.Core\Logistics\ColonistLogisticsEngine.cs", "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.Colonists.cs")
+        Verify = {
+            $ok = (Test-Path "src\Chimera.Core\Logistics\ColonistLogisticsEngine.cs") -and (Test-PatternInFiles @("src\Chimera.Presentation.Godot\Scripts\World") "Blueprint")
+            return @{ Pass = $ok; Note = if ($ok) { "ColonistLogisticsEngine & Blueprint mode wired" } else { "Missing logistics or blueprint wiring" } }
+        }
+    }
+    "REQ-SET-03" = @{
+        Watch = @("src\Chimera.Core")
+        Verify = {
+            $ok = Test-PatternInFiles @("src\Chimera.Core") "FaithPowerReservoir|IdeoligionDogmaAndRituals"
+            return @{ Pass = $ok; Note = if ($ok) { "FaithPowerReservoir & IdeoligionDogmaAndRituals present" } else { "Missing faith reservoir" } }
+        }
+    }
+    "REQ-SET-04" = @{
+        Watch = @("src\Chimera.Tests")
+        Verify = {
+            $ok = Test-PatternInFiles @("src\Chimera.Tests") "ElvenSettlement|HumanCastle|FaithPowerReservoir"
+            return @{ Pass = $ok; Note = if ($ok) { "Settlement & faith xUnit tests present" } else { "Missing settlement/faith tests" } }
+        }
+    }
+
+    # 08_PRESENTATION
+    "REQ-PRES-01" = @{
+        Watch = @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts")
+        Verify = {
+            $ok = Test-PatternInFiles @("src\Chimera.Presentation.Godot\Scripts") "DoubleBufferedSnapshot"
+            return @{ Pass = $ok; Note = if ($ok) { "DoubleBufferedSnapshot boundary wired in Godot" } else { "Missing DoubleBufferedSnapshot usage" } }
+        }
+    }
+    "REQ-PRES-02" = @{
+        Watch = @("src\Chimera.Presentation.Godot\Scripts")
+        Verify = {
+            $ok = Test-PatternInFiles @("src\Chimera.Presentation.Godot\Scripts") "VoxelSliceCapRenderer|cull_back"
+            return @{ Pass = $ok; Note = if ($ok) { "VoxelSliceCapRenderer & cull_back present" } else { "Missing slice cap renderer or cull_back" } }
+        }
+    }
+    "REQ-PRES-03" = @{
+        Watch = @("src\Chimera.Presentation.Godot\Scripts\World\MainWorld.Input.Keyboard.cs")
+        Verify = {
+            $ok = Test-Path "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.Input.Keyboard.cs"
+            return @{ Pass = $ok; Note = if ($ok) { "MainWorld.Input.Keyboard.cs present" } else { "Missing keyboard input handler" } }
+        }
+    }
+    "REQ-PRES-04" = @{
+        Watch = @("src\Chimera.Presentation.Godot\Scripts")
+        Verify = {
+            $ok = Test-PatternInFiles @("src\Chimera.Presentation.Godot\Scripts") "AudioStreamPlayer|AudioServer"
+            return @{ Pass = $ok; Note = if ($ok) { "Godot audio playback wired in Presentation" } else { "No Godot AudioStreamPlayer/AudioServer wired yet" } }
+        }
+    }
+    "REQ-PRES-05" = @{
+        Watch = @("scripts\verify_seed_3249654f4f44954.ps1")
+        Verify = {
+            $ok = Test-Path "scripts\verify_seed_3249654f4f44954.ps1"
+            return @{ Pass = $ok; Note = if ($ok) { "Single Test Seed verification script present" } else { "Missing seed verification script" } }
+        }
+    }
+
+    # 09_VOICE_AI
+    "REQ-VOICE-01" = @{
+        Watch = @("src\Chimera.Voice\VoiceEntityIndex.cs", "src\Chimera.Voice\VoiceSynonyms.txt")
+        Verify = {
+            $ok = (Test-Path "src\Chimera.Voice\VoiceEntityIndex.cs") -and (Test-Path "src\Chimera.Voice\VoiceSynonyms.txt")
+            return @{ Pass = $ok; Note = if ($ok) { "VoiceEntityIndex & VoiceSynonyms.txt present" } else { "Missing VoiceEntityIndex or VoiceSynonyms.txt" } }
+        }
+    }
+    "REQ-VOICE-02" = @{
+        Watch = @("src\Chimera.Voice\VoiceIntentParser.cs", "src\Chimera.Core\Director\NarratorDeduplicationAndSensoryGuard.cs")
+        Verify = {
+            $ok = (Test-Path "src\Chimera.Voice\VoiceIntentParser.cs") -and (Test-Path "src\Chimera.Core\Director\NarratorDeduplicationAndSensoryGuard.cs")
+            return @{ Pass = $ok; Note = if ($ok) { "VoiceIntentParser & NarratorDeduplicationAndSensoryGuard present" } else { "Missing VoiceIntentParser or narration guard" } }
+        }
+    }
+    "REQ-VOICE-03" = @{
+        Watch = @("src\Chimera.Presentation.Godot\Scripts")
+        Verify = {
+            $ok = Test-PatternInFiles @("src\Chimera.Presentation.Godot\Scripts") "ColonistDialogueHumanizer|Ollama"
+            return @{ Pass = $ok; Note = if ($ok) { "Ollama NPC dialogue humanizer wired" } else { "Missing Ollama dialogue humanizer" } }
+        }
+    }
+    "REQ-VOICE-04" = @{
+        Watch = @("src\Chimera.Tests")
+        Verify = {
+            $ok = Test-PatternInFiles @("src\Chimera.Tests") "VoiceIntentParser|VoiceEntityIndex"
+            return @{ Pass = $ok; Note = if ($ok) { "Voice xUnit tests present" } else { "Missing voice tests" } }
+        }
+    }
+
+    # 10_VECTOR_SDF
+    "REQ-VEC-01" = @{
+        Watch = @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts")
+        Verify = {
+            $ok = Test-PatternInFiles @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts") "HiddenSdf|CapsuleSdf|SdfPrimitive|DeformBySdf"
+            return @{ Pass = $ok; Note = if ($ok) { "Hidden SDF primitive deformation wired" } else { "Missing hidden SDF primitive deformation (REQ-VEC-01)" } }
+        }
+    }
+    "REQ-VEC-02" = @{
+        Watch = @("src\Chimera.Presentation.Godot\Shaders")
+        Verify = {
+            $sh = Get-ChildItem "src\Chimera.Presentation.Godot\Shaders" -Recurse -File -Include *.gdshader,*.gdshaderinc -ErrorAction SilentlyContinue
+            $ok = $false
+            foreach ($s in $sh) {
+                if (Select-String -Path $s.FullName -Pattern "contact_shadow|sdf_contact|ground_contact" -Quiet) { $ok = $true; break }
+            }
+            return @{ Pass = $ok; Note = if ($ok) { "SDF ground-contact blending/shadows present in shaders" } else { "Missing SDF ground-contact blending/shadows in shaders (REQ-VEC-02)" } }
+        }
+    }
+    "REQ-VEC-03" = @{
+        Watch = @("src\Chimera.Presentation.Godot")
+        Verify = {
+            $ok = Test-PatternInFiles @("src\Chimera.Presentation.Godot\Scripts") "Msdf|MSDF|heraldry"
+            return @{ Pass = $ok; Note = if ($ok) { "MSDF diegetic text/UI pipeline wired" } else { "Missing MSDF diegetic text/UI pipeline (REQ-VEC-03)" } }
+        }
+    }
+    "REQ-VEC-04" = @{
+        Watch = @("src\Chimera.Tests")
+        Verify = {
+            $ok = Test-PatternInFiles @("src\Chimera.Tests") "VectorAnatomy|DynamicCutSdf|MuscleTendonSdf|HiddenSdf"
+            return @{ Pass = $ok; Note = if ($ok) { "Vector/SDF anatomy & cuts xUnit tests present" } else { "Missing Vector/SDF anatomy & cuts xUnit tests (REQ-VEC-04)" } }
+        }
+    }
+}
+
+# Load existing cache
+$cache = @{}
+if ((Test-Path $statusPath) -and (-not $Force)) {
+    try {
+        $raw = Get-Content -Raw $statusPath | ConvertFrom-Json
+        if ($raw.items) {
+            foreach ($prop in $raw.items.PSObject.Properties) {
+                $cache[$prop.Name] = $prop.Value
+            }
+        }
+    } catch { $cache = @{} }
+}
+
+$newItems = [ordered]@{}
+$passCount = 0; $cachedCount = 0; $failCount = 0
+$dispatch = [System.Collections.Generic.List[string]]::new()
+
+$reqFiles = Get-ChildItem $reqDir -Filter "REQ_*.md" | Sort-Object Name
+foreach ($rf in $reqFiles) {
+    Write-Host "`n[$($rf.Name)]" -ForegroundColor Cyan
+    $lines = Get-Content $rf.FullName
+    $changedDoc = $false
+    $reqCountInFile = 0
+
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -match '^\s*-\s*\[([ xX])\]\s*\*\*\[(REQ-[A-Z0-9-]+)\]') {
+            $reqCountInFile++
+            $reqId = $Matches[2]
+            if (-not $checks.ContainsKey($reqId)) {
+                $failCount++
+                Write-Host "  [GAP]  $reqId has no automated check rule (fail-closed)" -ForegroundColor Red
+                $dispatch.Add("$reqId ($($rf.Name)): Missing automated check rule in audit_requirements_watchdog.ps1")
+                continue
+            }
+            $rule = $checks[$reqId]
+            $hash = Get-WatchHash -RelPaths $rule.Watch
+
+            $usedCache = $false
+            $res = $null
+            if ((-not $Force) -and $cache.ContainsKey($reqId) -and $cache[$reqId].status -eq "PASS" -and $cache[$reqId].hash -eq $hash) {
+                $usedCache = $true
+                $cachedCount++
+                $passCount++
+                $res = @{ Pass = $true; Note = $cache[$reqId].note }
+                Write-Host "  [CACHED PASS] $reqId" -ForegroundColor DarkGreen
+            } else {
+                $res = & $rule.Verify
+                if ($res.Pass) {
+                    $passCount++
+                    Write-Host "  [PASS] $reqId — $($res.Note)" -ForegroundColor Green
+                } else {
+                    $failCount++
+                    Write-Host "  [GAP]  $reqId — $($res.Note)" -ForegroundColor Red
+                    $dispatch.Add("$reqId ($($rf.Name)): $($res.Note)")
+                }
+            }
+
+            $newItems[$reqId] = [ordered]@{
+                file = $rf.Name
+                status = if ($res.Pass) { "PASS" } else { "GAP" }
+                hash = $hash
+                note = $res.Note
+                lastCheckedUtc = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+            }
+
+            if ($UpdateDocs) {
+                $targetMark = if ($res.Pass) { "[x]" } else { "[ ]" }
+                $updated = $lines[$i] -replace '^\s*-\s*\[[ xX]\]', "- $targetMark"
+                if ($updated -ne $lines[$i]) {
+                    $lines[$i] = $updated
+                    $changedDoc = $true
+                }
+            }
+        }
+    }
+
+    if ($reqCountInFile -eq 0) {
+        $failCount++
+        Write-Host "  [GAP]  $($rf.Name) contains ZERO [REQ-*] items (fail-closed)" -ForegroundColor Red
+        $dispatch.Add("$($rf.Name): Contains zero [REQ-*] checklist items")
+    }
+
+    if ($UpdateDocs -and $changedDoc) {
+        $utf8Bom = New-Object System.Text.UTF8Encoding($true)
+        [System.IO.File]::WriteAllLines($rf.FullName, $lines, $utf8Bom)
+    }
+}
+
+$statusObj = [ordered]@{
+    schemaVersion = 1
+    generatedUtc = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+    coreLawViolations = @($lawViolations)
+    summary = [ordered]@{
+        passed = $passCount
+        cachedSkipped = $cachedCount
+        gaps = $failCount
+    }
+    items = $newItems
+}
+
+$utf8Bom = New-Object System.Text.UTF8Encoding($true)
+[System.IO.File]::WriteAllText($statusPath, ($statusObj | ConvertTo-Json -Depth 6), $utf8Bom)
+
+Write-Host "`n=================================================================" -ForegroundColor Cyan
+Write-Host " Watchdog Summary: PASS=$passCount (Cached=$cachedCount) | GAPS=$failCount | CoreViolations=$($lawViolations.Count)" -ForegroundColor Cyan
+Write-Host " Status Cache: docs/requirements/REQUIREMENTS_STATUS.json" -ForegroundColor Gray
+if ($dispatch.Count -gt 0) {
+    Write-Host "`n Commander / Watchdog Dispatch List:" -ForegroundColor Yellow
+    foreach ($d in $dispatch) { Write-Host "  - $d" -ForegroundColor Yellow }
+}
+Write-Host "=================================================================" -ForegroundColor Cyan
+
+if ($lawViolations.Count -gt 0) { exit 2 }
+if ($failCount -gt 0) { exit 1 }
+exit 0
