@@ -125,6 +125,37 @@ public static class AdaptiveOctreeQefCollapser
     }
 
     /// <summary>
+    /// Evaluates whether a pre-merged QEF cell can collapse into 1 parent polygon vertex
+    /// without exceeding <paramref name="maxResidualError"/>. Architectural cells NEVER collapse.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool TryCollapseCell(
+        in QefOctreeCell cell,
+        float maxResidualError,
+        out Vector3 collapsedVertex,
+        out float residualError)
+    {
+        if (cell.IsActive == 0 || cell.SampleCount == 0)
+        {
+            collapsedVertex = Vector3.Zero;
+            residualError = 0f;
+            return false;
+        }
+
+        // Law IV & Architectural Decoupling: never simplify architectural masonry/buildings
+        if (cell.IsArchitectural != 0)
+        {
+            collapsedVertex = cell.MassPoint;
+            residualError = float.PositiveInfinity;
+            return false;
+        }
+
+        collapsedVertex = cell.MassPoint;
+        residualError = cell.EvaluateResidualError(in collapsedVertex) / cell.SampleCount;
+        return residualError <= MathF.Max(0f, maxResidualError);
+    }
+
+    /// <summary>
     /// Evaluates whether an octant of child QEF cells can collapse into 1 parent polygon vertex
     /// without exceeding <paramref name="maxResidualError"/>. Architectural cells NEVER collapse.
     /// </summary>
@@ -136,23 +167,6 @@ public static class AdaptiveOctreeQefCollapser
         out float residualError)
     {
         parentCell = MergeChildren(children);
-        if (parentCell.IsActive == 0 || parentCell.SampleCount == 0)
-        {
-            collapsedVertex = Vector3.Zero;
-            residualError = 0f;
-            return false;
-        }
-
-        // Law IV & Architectural Decoupling: never simplify architectural masonry/buildings
-        if (parentCell.IsArchitectural != 0)
-        {
-            collapsedVertex = parentCell.MassPoint;
-            residualError = float.PositiveInfinity;
-            return false;
-        }
-
-        collapsedVertex = parentCell.MassPoint;
-        residualError = parentCell.EvaluateResidualError(in collapsedVertex) / parentCell.SampleCount;
-        return residualError <= MathF.Max(0f, maxResidualError);
+        return TryCollapseCell(in parentCell, maxResidualError, out collapsedVertex, out residualError);
     }
 }

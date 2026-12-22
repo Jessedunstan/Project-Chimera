@@ -57,8 +57,8 @@ public partial class MainWorld
         int length = (int)MathF.Round(_commandLineSliderBank.GetSliderValue(SliderId.CrabDeckLength));
         float legLength = crabSettings.LegLengthRatio * width;
 
-        // The spawn point: of 8 seeded directions from the Hero (two deck widths plus a leg length away), the one with
-        // the smallest surface height range over the crab footprint, so the crab starts on walkable ground.
+        // The spawn point: of seeded directions & rings around the Hero, pick the driest, flattest walkable ground
+        // (never spawning in water or on a cliff) so the crab can stride freely.
         _crabSpawnCount++;
         ulong seed = _config.Seed ^ (0x9E3779B97F4A7C15UL * (ulong)_crabSpawnCount);
         var rng = new DeterministicPrng(seed);
@@ -66,25 +66,38 @@ public partial class MainWorld
         lock (_heroInputLock) hero = _heroKinematicBody.Position;
         float distance = (2f * width) + legLength;
         float reachX = (0.5f * width) + legLength, reachZ = 0.5f * length;
-        float angle = 0f, bestRange = float.MaxValue;
+        float angle = 0f, bestRange = float.MaxValue, bestScore = float.MaxValue;
         int x = 0, z = 0;
-        const int spawnCandidates = 8; // search budget
+        const int spawnCandidates = 48;
         for (int c = 0; c < spawnCandidates; c++)
         {
             float a = rng.NextFloat01() * MathF.Tau;
-            int cx = (int)MathF.Floor(hero.X + (MathF.Sin(a) * distance));
-            int cz = (int)MathF.Floor(hero.Z + (MathF.Cos(a) * distance));
+            float ringMult = (c & 3) switch { 0 => 0.8f, 1 => 1.2f, 2 => 1.6f, _ => 2.0f };
+            float ringDist = distance * ringMult;
+            int cx = (int)MathF.Floor(hero.X + (MathF.Sin(a) * ringDist));
+            int cz = (int)MathF.Floor(hero.Z + (MathF.Cos(a) * ringDist));
             float lo = float.MaxValue, hi = float.MinValue;
+            bool hasWater = false;
             for (int i = -2; i <= 2; i++)
                 for (int k = -2; k <= 2; k++)
                 {
-                    float h = _stratigraphy.GetSurfaceElevation(cx + (int)(i * 0.5f * reachX), cz + (int)(k * 0.5f * reachZ));
+                    int sx = cx + (int)(i * 0.5f * reachX);
+                    int sz = cz + (int)(k * 0.5f * reachZ);
+                    float h = _stratigraphy.GetSurfaceElevation(sx, sz);
                     lo = MathF.Min(lo, h);
                     hi = MathF.Max(hi, h);
+                    if (h <= _config.WaterSeaLevelY ||
+                        (_voxelWorld != null && (_voxelWorld.GetVoxel(sx, (int)MathF.Floor(h), sz).IsFluid || _voxelWorld.GetVoxel(sx, (int)MathF.Floor(h) + 1, sz).IsFluid)))
+                    {
+                        hasWater = true;
+                    }
                 }
-            if (hi - lo < bestRange)
+            float range = hi - lo;
+            float score = range + (hasWater ? 100f : 0f);
+            if (score < bestScore)
             {
-                bestRange = hi - lo;
+                bestScore = score;
+                bestRange = range;
                 angle = a;
                 x = cx;
                 z = cz;

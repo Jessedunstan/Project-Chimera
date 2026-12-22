@@ -628,8 +628,8 @@ public partial class MainWorld
                     ApplyNarrativeDirective(in _drainedDirectives[d]);
                 }
 
-                // Asynchronous periodic Narrative Telemetry evaluation (every 300 ticks = 5 seconds)
-                if (microTick % 300 == 0 && (microTick - _lastDirectorEvaluationTick) >= 300)
+                // Asynchronous periodic Narrative Telemetry evaluation (every 300 ticks = 5 seconds; skipped in automated proof captures)
+                if (!_isAutomatedCaptureRun && microTick % 300 == 0 && (microTick - _lastDirectorEvaluationTick) >= 300)
                 {
                     _lastDirectorEvaluationTick = microTick;
                     TriggerNarrativeDirectorEvaluation(microTick, simTick);

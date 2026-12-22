@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Godot;
 using Chimera.Core.Ecology;
 using Chimera.Core.Presentation;
+using Chimera.Core.Presentation.Foveation;
 using Chimera.Core.Voxels;
 using Chimera.Core.Micro.Anatomy;
 using Chimera.Core.Micro.Fantasy;
@@ -21,7 +22,16 @@ public partial class VoxelWorldPresentation : Node3D
     private readonly Dictionary<ChunkCoord, VoxelChunkNode> _chunkNodes = new();
     private readonly Queue<VoxelChunkNode> _recycledNodes = new();
     private readonly Dictionary<ChunkCoord, ChunkMeshData> _pendingMeshUploads = new();
-    private readonly Queue<ChunkCoord> _uploadQueue = new();
+    private readonly List<ChunkCoord> _uploadQueue = new();
+    private DetailTarget[] _foveaTargets = new DetailTarget[256];
+    private byte[] _foveaLevels = new byte[256];
+    private int[] _foveaOrder = new int[256];
+    private ulong[] _foveaSortScratch = new ulong[256];
+    private bool _hasFoveaObserver;
+    private ObserverView _foveaView;
+    private bool _foveaSettled = true;
+    private FoveationSettings _foveaSettings;
+    private VoxelBlockLookSettings _baseBlockLook = VoxelBlockLookSettings.FromBank(new Chimera.Core.MathEngine.ContinuousParameterBank());
     private readonly Dictionary<ulong, Node3D> _pawnNodes = new();
     private readonly HashSet<ulong> _activePawnIds = new();
     private readonly List<ulong> _pawnIdsToRemove = new();
@@ -233,6 +243,7 @@ public partial class VoxelWorldPresentation : Node3D
     public void SetBlockLook(in VoxelBlockLookSettings look)
     {
         EnsureMaterialLoaded();
+        _baseBlockLook = look;
         _terrainMaterial.SetShaderParameter("u_block_face_variation", look.FaceVariation);
         _terrainMaterial.SetShaderParameter("u_block_edge_darkening", look.EdgeDarkening);
         _terrainMaterial.SetShaderParameter("u_block_edge_width", look.EdgeWidth);
@@ -240,6 +251,26 @@ public partial class VoxelWorldPresentation : Node3D
         _terrainMaterial.SetShaderParameter("u_bark_grain_strength", look.BarkGrainStrength);
         _terrainMaterial.SetShaderParameter("u_micro_cells_per_metre", look.MicroCellsPerMetre);
         _terrainMaterial.SetShaderParameter("u_block_detail_range", look.DetailRangeM);
+    }
+
+    /// <summary>
+    /// Updates the observer gaze-cone and angular-velocity state used by <see cref="ProcessQueuedMeshUploads"/>
+    /// to upload foveal chunks to the GPU before peripheral chunks, and scales 12.5 cm micro-detail range during fast saccades.
+    /// </summary>
+    public void SetFoveaObserver(in ObserverView view, bool settled, in FoveationSettings settings)
+    {
+        _foveaView = view;
+        _foveaSettled = settled;
+        _foveaSettings = settings;
+        _hasFoveaObserver = true;
+
+        if (_terrainMaterial != null)
+        {
+            float range = settings.Enabled && !settled
+                ? _baseBlockLook.DetailRangeM * 0.35f
+                : _baseBlockLook.DetailRangeM;
+            _terrainMaterial.SetShaderParameter("u_block_detail_range", range);
+        }
     }
 
     /// <summary>Core surface climate thresholds for snow (set once, or after a climate slider change).</summary>
@@ -748,7 +779,7 @@ public partial class VoxelWorldPresentation : Node3D
     {
         if (!_pendingMeshUploads.TryGetValue(meshData.Coord, out var oldPending))
         {
-            _uploadQueue.Enqueue(meshData.Coord);
+            _uploadQueue.Add(meshData.Coord);
         }
         else if (!ReferenceEquals(oldPending, meshData))
         {
@@ -757,10 +788,20 @@ public partial class VoxelWorldPresentation : Node3D
         _pendingMeshUploads[meshData.Coord] = meshData;
     }
 
+    private void EnsureFoveaUploadScratch(int count)
+    {
+        if (_foveaTargets.Length >= count) return;
+        int newCap = Math.Max(count, _foveaTargets.Length * 2);
+        _foveaTargets = new DetailTarget[newCap];
+        _foveaLevels = new byte[newCap];
+        _foveaOrder = new int[newCap];
+        _foveaSortScratch = new ulong[newCap];
+    }
+
     /// <summary>
     /// Processes up to <see cref="MaxGpuUploadsPerFrame"/> chunk mesh uploads to the GPU scene graph.
-    /// Prevents GPU upload bottlenecks and frame hitching when streaming large volumes of terrain.
-    /// The budget is for the whole frame: MainWorld and this node both call it in one frame (it was 2 to 3 budgets, up to 72 uploads).
+    /// When foveated presentation is active, <see cref="ObserverDetailScorer.PrioritizeChunkCoords"/> scores queued
+    /// chunks by gaze-cone eccentricity, screen-space voxel size, and angular velocity so foveal chunks upload first.
     /// </summary>
     public void ProcessQueuedMeshUploads()
     {
@@ -774,18 +815,72 @@ public partial class VoxelWorldPresentation : Node3D
         }
         EnsureMaterialLoaded();
         int uploadsThisFrame = 0;
-        while (_uploadQueue.Count > 0 && _uploadsThisFrame < MaxGpuUploadsPerFrame)
-        {
-            ChunkCoord coord = _uploadQueue.Dequeue();
+        int remainingBudget = MaxGpuUploadsPerFrame - _uploadsThisFrame;
+        if (remainingBudget <= 0) return;
 
-            if (_pendingMeshUploads.Remove(coord, out ChunkMeshData? meshData))
+        if (_hasFoveaObserver && _foveaSettings.Enabled && _uploadQueue.Count > 1)
+        {
+            int pendingCount = _uploadQueue.Count;
+            EnsureFoveaUploadScratch(pendingCount);
+            Span<ChunkCoord> queueSpan = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_uploadQueue);
+            ObserverDetailScorer.PrioritizeChunkCoords(
+                in _foveaView,
+                _foveaSettled,
+                in _foveaSettings,
+                queueSpan,
+                _foveaTargets.AsSpan(0, pendingCount),
+                _foveaLevels.AsSpan(0, pendingCount),
+                _foveaOrder.AsSpan(0, pendingCount),
+                _foveaSortScratch.AsSpan(0, pendingCount));
+
+            int uploadCount = Math.Min(remainingBudget, pendingCount);
+            for (int k = 0; k < uploadCount; k++)
             {
-                var chunkNode = GetOrCreateChunkNode(coord);
-                chunkNode.UpdateMesh(meshData, _terrainMaterial, _fluidMaterial);
-                meshData.ReturnToPool();
-                uploadsThisFrame++;
-                _uploadsThisFrame++;
-                ProfiledMeshesApplied++;
+                ChunkCoord coord = queueSpan[_foveaOrder[k]];
+                if (_pendingMeshUploads.Remove(coord, out ChunkMeshData? meshData))
+                {
+                    var chunkNode = GetOrCreateChunkNode(coord);
+                    chunkNode.UpdateMesh(meshData, _terrainMaterial, _fluidMaterial);
+                    meshData.ReturnToPool();
+                    uploadsThisFrame++;
+                    _uploadsThisFrame++;
+                    ProfiledMeshesApplied++;
+                }
+            }
+
+            // Compact remaining non-uploaded chunks in-place without heap allocation.
+            int writeIdx = 0;
+            for (int i = 0; i < pendingCount; i++)
+            {
+                ChunkCoord coord = _uploadQueue[i];
+                if (_pendingMeshUploads.ContainsKey(coord))
+                {
+                    _uploadQueue[writeIdx++] = coord;
+                }
+            }
+            _uploadQueue.RemoveRange(writeIdx, pendingCount - writeIdx);
+        }
+        else
+        {
+            int processed = 0;
+            while (processed < _uploadQueue.Count && _uploadsThisFrame < MaxGpuUploadsPerFrame)
+            {
+                ChunkCoord coord = _uploadQueue[processed++];
+
+                if (_pendingMeshUploads.Remove(coord, out ChunkMeshData? meshData))
+                {
+                    var chunkNode = GetOrCreateChunkNode(coord);
+                    chunkNode.UpdateMesh(meshData, _terrainMaterial, _fluidMaterial);
+                    meshData.ReturnToPool();
+                    uploadsThisFrame++;
+                    _uploadsThisFrame++;
+                    ProfiledMeshesApplied++;
+                }
+            }
+
+            if (processed > 0)
+            {
+                _uploadQueue.RemoveRange(0, processed);
             }
         }
 

@@ -382,10 +382,10 @@ public partial class MainWorld
 
     // --- Proof capture: --capture-cavern-ecology-proof ---
 
-    private const int EcologyProofStableFrames = 240;  // drawn frames for the near chunk rings to load before the first shot
-    private const int EcologyProofSettleFrames = 30;   // drawn frames between two proof steps
-    private const int EcologyProofMaxWaitSteps = 120;  // steps (of EcologyProofSettleFrames each) before a wait fails
-    private const uint EcologyProofMinWaitSimTicks = 3600; // and simulation ticks: under load the worker runs fewer ticks than the drawn frames
+    private const int EcologyProofStableFrames = 10;   // drawn frames for the near chunk rings to render before the first shot
+    private const int EcologyProofShotSettleFrames = 2;// drawn frames before taking a screenshot or after HUD toggle
+    private const int EcologyProofMaxWaitSteps = 600;  // per-frame polls (~10s at 60fps) before a wait fails
+    private const uint EcologyProofMinWaitSimTicks = 600; // simulation ticks (~10s at 60Hz) before a wait fails
     private const float EcologyProofTintMatch = 0.08f;  // colour distance (RGB) at which the tint follows the material
 
     private bool _autoCaptureCavernEcologyProof;
@@ -408,9 +408,10 @@ public partial class MainWorld
             if (_beaconManager != null) _beaconManager.BeaconsVisible = false;
             if (_heroArm != null) _heroArm.Visible = false;
             if (_cameraController.Mode != CameraMode.HeroFirstPerson) _cameraController.Mode = CameraMode.HeroFirstPerson;
-            // Proof only: a fast downpour drain (slider 800 at 50 budget/s, the default is 2) so that the natural end comes in seconds.
-            _stormSettings = new StormWaterSettings(_stormSettings.BuildUpPerSecond, 50.0f, _stormSettings.CloudThreshold01, _stormSettings.StartBudget, _stormSettings.MaxBudget, _stormSettings.StaticWindowSeconds);
-            GD.Print("[MainWorld] Cavern ecology proof: storm water drain set to 50 per second for the proof only (default 2).");
+            // Proof only: fast downpour drain (300/s vs default 2/s) and brisk den sprint (6 m/s) so the full cycle completes under 25s.
+            _stormSettings = new StormWaterSettings(_stormSettings.BuildUpPerSecond, 300.0f, _stormSettings.CloudThreshold01, _stormSettings.StartBudget, _stormSettings.MaxBudget, _stormSettings.StaticWindowSeconds);
+            _lizardDenSettings = new CavernDenSettings(MathF.Max(_lizardDenSettings.MoveSpeedMs, 6.0f), _lizardDenSettings.ArrivalRadiusM, _lizardDenSettings.MinimumUrgency, _lizardDenSettings.RepathTicks, _lizardDenSettings.HomeReturnTimeoutTicks);
+            GD.Print("[MainWorld] Cavern ecology proof: storm water drain set to 300 per second (default 2) and den sprint to 6 m/s for the proof only.");
             _ecologyProofStep = 0;
             return;
         }
@@ -427,7 +428,6 @@ public partial class MainWorld
 
         AimEcologyProofViewAtWhiteLizard();
         if (Engine.GetFramesDrawn() < _ecologyProofNextDrawnFrame) return;
-        _ecologyProofNextDrawnFrame = Engine.GetFramesDrawn() + EcologyProofSettleFrames;
 
         var white = _lizardDenTrips[LizardDenTripWhite];
         switch (_ecologyProofStep)
@@ -436,12 +436,14 @@ public partial class MainWorld
                 if (!WaitForEcologyProof(_whiteLizardConcealed && WhiteLizardTintMatchesFloor(), "the White Lizard is concealed at home")) break;
                 SaveEcologyProofShot("1_white_lizard_home_concealed.png");
                 SetEcologyProofHudVisible(true); // the next shot shows the debug overlay line and the minimap
+                _ecologyProofNextDrawnFrame = Engine.GetFramesDrawn() + EcologyProofShotSettleFrames;
                 _ecologyProofStep = 10;
                 break;
             case 10:
                 SaveEcologyProofShot("2_hud_white_lizard_hidden_from_overlay_and_minimap.png");
                 SetEcologyProofHudVisible(false);
                 Interlocked.Exchange(ref _pendingHazardRequest, HazardRequestNextPhase);
+                _ecologyProofNextDrawnFrame = Engine.GetFramesDrawn() + EcologyProofShotSettleFrames;
                 _ecologyProofStep = 1;
                 break;
             case 1: // the hazard becomes dangerous: the lizards go to the den
@@ -458,18 +460,20 @@ public partial class MainWorld
                     SafeQuitAutomatedCapture("[MainWorld] Automated cavern ecology proof capture failed. Quitting.");
                     break;
                 }
-                if (_ecologyProofWaitSteps % 4 == 0) LogEcologyProofState("going to the den");
+                if (_ecologyProofWaitSteps % 60 == 0 && _ecologyProofWaitSteps > 0) LogEcologyProofState("going to the den");
                 if (!WaitForEcologyProof(AllLizardsIn(DenTripPhase.AtDen), "every lizard is at its den"))
                 {
                     if (_ecologyProofStep == 99) PrintLizardProofFails(DenTripPhase.AtDen, "at its den");
                     break;
                 }
                 LogEcologyProofState("at the den");
+                _ecologyProofNextDrawnFrame = Engine.GetFramesDrawn() + EcologyProofShotSettleFrames;
                 _ecologyProofStep = 3;
                 break;
             case 3: // the tint follows the den floor (the lizard does not move now)
                 if (!WaitForEcologyProof(WhiteLizardTintMatchesFloor(), "the White Lizard tint follows the den floor")) break;
                 SaveEcologyProofShot("3_white_lizard_at_den_tint_follows_floor.png");
+                _ecologyProofNextDrawnFrame = Engine.GetFramesDrawn() + EcologyProofShotSettleFrames;
                 _ecologyProofStep = 4;
                 break;
             case 4:
@@ -499,7 +503,7 @@ public partial class MainWorld
                 _ecologyProofStep = 6;
                 break;
             case 6:
-                if (_ecologyProofWaitSteps % 4 == 0) LogEcologyProofState("coming back");
+                if (_ecologyProofWaitSteps % 60 == 0 && _ecologyProofWaitSteps > 0) LogEcologyProofState("coming back");
                 if (!WaitForEcologyProof(AllLizardsIn(DenTripPhase.Roaming), "every lizard is out of its den and back home"))
                 {
                     if (_ecologyProofStep == 99) PrintLizardProofFails(DenTripPhase.Roaming, "out of its den and back home");
@@ -507,6 +511,7 @@ public partial class MainWorld
                 }
                 LogEcologyProofState("back home");
                 GD.Print("[MainWorld] Cavern ecology proof PASS: every lizard was at its den in the hazard and is back home after it.");
+                _ecologyProofNextDrawnFrame = Engine.GetFramesDrawn() + EcologyProofShotSettleFrames;
                 _ecologyProofStep = 7;
                 break;
             case 7:

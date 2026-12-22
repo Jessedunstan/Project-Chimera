@@ -69,6 +69,8 @@ public partial class MainWorld
             PixelsPerDegree = screen.Y / verticalFovDeg,
         };
         _foveaHasView = true;
+        _voxelPresentation?.SetFoveaObserver(in _foveaView, _foveaSettled, in settings);
+        _detonatePresenter?.UpdateDamagedBrickFoveation(in _foveaView, _foveaSettled, in settings);
 
         if (_foveatedMesher != null && ReferenceEquals(_mesher, _foveatedMesher))
         {

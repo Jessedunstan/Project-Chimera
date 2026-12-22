@@ -839,4 +839,89 @@ public sealed class ObserverDetailScorerTests
             return swaps;
         }
     }
+
+    [Fact]
+    public void FoveatedMesher_MicroVoxelBricks_Emit125mmDetailInFovea_AndCoarseQefOutsideWithZeroGc()
+    {
+        VoxelChunk chunk = FlatSoilChunk(new ChunkCoord(0, 0, 0));
+        var pool = new CopyOnWriteMicroBrickPool();
+
+        // Carve a 12.5cm micro-voxel notch in a surface cell inside the chunk.
+        chunk.SetVoxel(8, 7, 8, Voxel.CreateSolid(MaterialId.RockGranite).WithMicroCarved());
+        var brick = MicroVoxelBrick8x8x8.Full;
+        for (int sy = 4; sy < 8; sy++)
+            for (int sz = 0; sz < 4; sz++)
+                for (int sx = 0; sx < 8; sx++)
+                    brick.SetSubVoxel(sx, sy, sz, false);
+        pool.UpdateBrick(8, 7, 8, in brick, MaterialId.RockGranite);
+
+        var inner = new DualContourMesher { MicroBrickPool = pool };
+        var foveated = new FoveatedDetailMesher(inner, EnabledSettings());
+        Vector3 chunkCentre = FoveatedDetailMesher.ChunkTarget(chunk.Coord).Centre;
+        Vector3 eye = chunkCentre + new Vector3(0f, 20f, -40f);
+
+        // Inside the foveal cone (settled): Level 0 emits full QEF + 12.5cm micro-voxel faces.
+        foveated.PublishObserver(ViewLookingAt(eye, chunkCentre), settled: true);
+        var fovealMesh = new ChunkMeshData();
+        foveated.GenerateMesh(chunk, fovealMesh);
+        Assert.Equal(0, foveated.LastLevel);
+
+        // Outside the foveal cone: Level 2 emits coarse QEF collapse without 12.5cm micro-voxel subdivision.
+        foveated.PublishObserver(ViewLookingAt(eye, eye + new Vector3(0f, 0f, -1f)), settled: true);
+        var peripheralMesh = new ChunkMeshData();
+        foveated.GenerateMesh(chunk, peripheralMesh);
+        Assert.Equal(ObserverDetailScorer.CoarsestLevel, foveated.LastLevel);
+        Assert.True(fovealMesh.IndexCount > peripheralMesh.IndexCount,
+            $"Foveal mesh with 12.5cm micro-voxels ({fovealMesh.IndexCount / 3} tris) must exceed coarse peripheral mesh ({peripheralMesh.IndexCount / 3} tris).");
+
+        // Zero steady-state GC allocations in both foveal (Level 0) and peripheral (Level 2) passes.
+        for (int i = 0; i < 4; i++)
+        {
+            foveated.PublishObserver(ViewLookingAt(eye, chunkCentre), settled: true);
+            foveated.GenerateMesh(chunk, fovealMesh);
+            foveated.PublishObserver(ViewLookingAt(eye, eye + new Vector3(0f, 0f, -1f)), settled: true);
+            foveated.GenerateMesh(chunk, peripheralMesh);
+        }
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 20; i++)
+        {
+            foveated.PublishObserver(ViewLookingAt(eye, chunkCentre), settled: true);
+            foveated.GenerateMesh(chunk, fovealMesh);
+            foveated.PublishObserver(ViewLookingAt(eye, eye + new Vector3(0f, 0f, -1f)), settled: true);
+            foveated.GenerateMesh(chunk, peripheralMesh);
+        }
+        long after = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(0L, after - before);
+    }
+
+    [Fact]
+    public void PrioritizeChunkCoords_OrdersFovealChunksFirst_WithZeroGc()
+    {
+        var behind = new ChunkCoord(0, 0, -6);
+        var peripheral = new ChunkCoord(4, 0, 4);
+        var foveal = new ChunkCoord(0, 0, 4);
+        ChunkCoord[] coords = { behind, peripheral, foveal };
+
+        var targets = new DetailTarget[coords.Length];
+        var levels = new byte[coords.Length];
+        var order = new int[coords.Length];
+        var scratch = new ulong[coords.Length];
+
+        ObserverView view = ViewLookingAt(new Vector3(8f, 8f, 8f), FoveatedDetailMesher.ChunkTarget(foveal).Centre);
+        FoveationSettings settings = EnabledSettings();
+
+        for (int i = 0; i < 3; i++)
+            ObserverDetailScorer.PrioritizeChunkCoords(in view, true, in settings, coords, targets, levels, order, scratch);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 20; i++)
+            ObserverDetailScorer.PrioritizeChunkCoords(in view, true, in settings, coords, targets, levels, order, scratch);
+        long after = GC.GetAllocatedBytesForCurrentThread();
+
+        Assert.Equal(0L, after - before);
+        Assert.Equal(2, order[0]); // foveal chunk first
+        Assert.Equal(0, levels[2]);
+        Assert.Equal(ObserverDetailScorer.CoarsestLevel, levels[0]);
+    }
 }

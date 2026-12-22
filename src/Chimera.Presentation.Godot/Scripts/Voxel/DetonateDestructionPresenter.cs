@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Physics;
+using Chimera.Core.Presentation.Foveation;
 using Chimera.Core.Voxels;
 using Godot;
 
@@ -391,6 +392,40 @@ public partial class DetonateDestructionPresenter : Node3D
             _damagedTerrainMeshes[k].QueueFree();
             _damagedTerrainMeshes.Remove(k);
             _syncedBrickStates.Remove(k);
+        }
+    }
+
+    /// <summary>
+    /// Applies Quantum Foveated Presentation gating to 12.5 cm damaged terrain micro-voxel bricks:
+    /// foveal bricks (Level 0) stay visible while peripheral/saccade bricks yield to coarse terrain meshes.
+    /// </summary>
+    public void UpdateDamagedBrickFoveation(in ObserverView view, bool settled, in FoveationSettings settings)
+    {
+        if (_damagedTerrainMeshes.Count == 0) return;
+
+        if (!settings.Enabled)
+        {
+            foreach (var mi in _damagedTerrainMeshes.Values)
+            {
+                if (!mi.Visible) mi.Visible = true;
+            }
+            return;
+        }
+
+        foreach (var kv in _damagedTerrainMeshes)
+        {
+            var target = new DetailTarget
+            {
+                Centre = new System.Numerics.Vector3(kv.Key.X + 0.5f, kv.Key.Y + 0.5f, kv.Key.Z + 0.5f),
+                Radius = 0.8660254f,
+                VoxelSize = MicroVoxelBrick8x8x8.SubVoxelSizeMeters,
+            };
+            DetailScore score = ObserverDetailScorer.Score(in view, settled, in target, ObserverDetailScorer.NoLastLevel, in settings);
+            bool visible = score.Level == 0;
+            if (kv.Value.Visible != visible)
+            {
+                kv.Value.Visible = visible;
+            }
         }
     }
 

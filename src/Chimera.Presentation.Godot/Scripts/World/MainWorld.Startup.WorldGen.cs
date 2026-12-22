@@ -135,6 +135,7 @@ public partial class MainWorld
         _mesher = _initialMesherSmooth
             ? new Chimera.Core.Voxels.DualContouring.DualContourMesher(_stratigraphy)
             : new GreedyVoxelMesher(_stratigraphy);
+        RewrapFoveatedMesherAfterSwitch();
         _fogOfWar = new SubterraneanFogOfWarEngine(_voxelWorld, maxRayRadius: 14);
         _miniMapHud?.Initialize(_config.Seed, _cavernGen, _fogOfWar);
         _miniMapHud?.ConfigureDiplomacyRadar(_chronicleGenerator.Civilizations, _chronicleGenerator.Spires, _historicalLedger, _chronicleGenerator.RuinSites);

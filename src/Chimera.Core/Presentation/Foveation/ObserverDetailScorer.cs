@@ -348,4 +348,33 @@ public static class ObserverDetailScorer
 
         return count;
     }
+
+    /// <summary>
+    /// Orders <paramref name="coords"/> from highest foveated presentation priority (gaze cone, screen size,
+    /// settled motion) to lowest, writing the permutation indices into <paramref name="order"/> with zero heap allocations.
+    /// </summary>
+    public static int PrioritizeChunkCoords(
+        in ObserverView view,
+        bool settled,
+        in FoveationSettings settings,
+        ReadOnlySpan<Chimera.Core.Voxels.ChunkCoord> coords,
+        Span<DetailTarget> targets,
+        Span<byte> levels,
+        Span<int> order,
+        Span<ulong> sortScratch)
+    {
+        int count = coords.Length;
+        if (targets.Length < count || levels.Length < count || order.Length < count || sortScratch.Length < count)
+        {
+            throw new ArgumentException("PrioritizeChunkCoords: scratch spans must hold one entry for each coord.");
+        }
+
+        for (int i = 0; i < count; i++)
+        {
+            targets[i] = FoveatedDetailMesher.ChunkTarget(coords[i]);
+            levels[i] = NoLastLevel;
+        }
+
+        return SelectBatch(in view, settled, in settings, targets[..count], levels[..count], order[..count], sortScratch[..count]);
+    }
 }

@@ -426,9 +426,11 @@ public static class VoxelShelterBuilder
     /// <summary>
     /// Digs a walkable approach outside a south doorway, outward (+Z) from the door cell (doorX, floorY, doorZ).
     /// Each tread is a solid floor cell with 2 free cells above it; where the ground is higher, the cut rises one step per
-    /// cell (and clears the third cell above the tread before it, the head room of the step up). It stops at the first
-    /// cell with free walking space (a water surface counts: the path swims), or returns Open = false (and digs nothing) when the cut would reach water, a cell next
-    /// to water, a built voxel, a waterworks or farm footprint, or more than <see cref="DoorApproachMaxCells"/> cells.
+    /// cell (and clears the third cell above the tread before it, the head room of the step up). Where the ground drops
+    /// more than 1 cell, it builds a 1-3 step stone stair/ramp (<see cref="MaterialId.RockLimestone"/>) down to solid ground.
+    /// It stops at the first cell with free walking space (a water surface counts: the path swims), or returns Open = false
+    /// (and mutates nothing) when the approach would reach water, a cell next to water, a built voxel, a waterworks or farm
+    /// footprint, an unbridged drop, or more than <see cref="DoorApproachMaxCells"/> cells.
     /// </summary>
     public static DoorApproach DigDoorApproach(VoxelWorld world, int doorX, int floorY, int doorZ, ShelterWaterworksLayout waterworks)
     {
@@ -450,9 +452,9 @@ public static class VoxelShelterBuilder
             }
             if (!world.GetVoxel(doorX, tread, z).IsSolid)
             {
-                // Lower ground: one cell down is a step both ways; a walker cannot step back up a deeper drop.
+                // Lower ground: one cell down is a step both ways; a deeper drop gets a 1-3 step stone ramp if grounded.
                 if (world.GetVoxel(doorX, tread - 1, z).IsSolid) return Finish(world, cells, waterworks, (doorX, tread - 1, z), "lower ground: one step down");
-                return Closed($"a drop of more than 1 cell at ({doorX}, {z}): a walker cannot step back up");
+                return TryBuildDoorRamp(world, doorX, tread, z, waterworks, cells);
             }
             bool free = !world.GetVoxel(doorX, tread + 1, z).IsSolid && !world.GetVoxel(doorX, tread + 2, z).IsSolid;
             if (free)
@@ -465,23 +467,172 @@ public static class VoxelShelterBuilder
         return new DoorApproach(false, $"the cut would be longer than {DoorApproachMaxCells} cells", Array.Empty<(int, int, int)>(), default);
     }
 
+    private const int DoorRampMaxSteps = 3;
+    private const int DoorRampMaxSupportDepth = 4;
+
+    private static DoorApproach TryBuildDoorRamp(
+        VoxelWorld world,
+        int doorX,
+        int tread,
+        int startZ,
+        ShelterWaterworksLayout waterworks,
+        List<(int X, int Y, int Z)> digCells)
+    {
+        var rampBlocks = new List<(int X, int Y, int Z)>();
+        int stepsPlaced = 0;
+        (int X, int Y, int Z) outsideFoot = default;
+        bool landed = false;
+
+        for (int step = 1; step <= DoorRampMaxSteps; step++)
+        {
+            int stepY = tread - step;
+            int stepZ = startZ + (step - 1);
+
+            if (step >= 2)
+            {
+                // Check if the terrain at stepZ already provides walkable ground at stepY + 1 or stepY.
+                if (CanStepOntoGround(world, doorX, stepY + 1, stepZ))
+                {
+                    outsideFoot = (doorX, stepY + 1, stepZ);
+                    landed = true;
+                    break;
+                }
+                if (CanStepOntoGround(world, doorX, stepY, stepZ) &&
+                    !world.GetVoxel(doorX, stepY + 3, stepZ).IsSolid)
+                {
+                    outsideFoot = (doorX, stepY, stepZ);
+                    landed = true;
+                    break;
+                }
+            }
+
+            if (InWaterworks(waterworks, doorX, stepZ))
+            {
+                return Closed($"the waterworks or farm footprint at ({doorX}, {stepZ})");
+            }
+
+            Voxel stepCell = world.GetVoxel(doorX, stepY, stepZ);
+            if (stepCell.IsFluid) return Closed($"water at ({doorX}, {stepY}, {stepZ})");
+            if (stepCell.IsArchitectural) return Closed($"a built voxel at ({doorX}, {stepY}, {stepZ})");
+            if (NextToWater(world, doorX, stepY, stepZ)) return Closed($"water next to ({doorX}, {stepY}, {stepZ})");
+
+            // Ensure 2-block standing headroom plus y+3 ascent clearance above the step.
+            for (int hy = 1; hy <= 3; hy++)
+            {
+                Voxel head = world.GetVoxel(doorX, stepY + hy, stepZ);
+                if (head.IsFluid) return Closed($"water at ({doorX}, {stepY + hy}, {stepZ})");
+                if (head.IsSolid)
+                {
+                    if (head.IsArchitectural) return Closed($"a built voxel at ({doorX}, {stepY + hy}, {stepZ})");
+                    if (NextToWater(world, doorX, stepY + hy, stepZ)) return Closed($"water next to ({doorX}, {stepY + hy}, {stepZ})");
+                    digCells.Add((doorX, stepY + hy, stepZ));
+                }
+            }
+
+            rampBlocks.Add((doorX, stepY, stepZ));
+
+            // Ground the step down to existing solid terrain so the stair has zero floating blocks.
+            bool grounded = false;
+            for (int d = 1; d <= DoorRampMaxSupportDepth; d++)
+            {
+                int py = stepY - d;
+                Voxel support = world.GetVoxel(doorX, py, stepZ);
+                if (support.IsFluid) return Closed($"water at ({doorX}, {py}, {stepZ})");
+                if (support.IsSolid)
+                {
+                    grounded = true;
+                    break;
+                }
+                if (NextToWater(world, doorX, py, stepZ)) return Closed($"water next to ({doorX}, {py}, {stepZ})");
+                rampBlocks.Add((doorX, py, stepZ));
+            }
+
+            if (!grounded)
+            {
+                return Closed($"a drop of more than 1 cell at ({doorX}, {startZ}): a walker cannot step back up");
+            }
+
+            stepsPlaced++;
+        }
+
+        if (!landed)
+        {
+            int landingZ = startZ + stepsPlaced;
+            int lastStepY = tread - stepsPlaced;
+            if (CanStepOntoGround(world, doorX, lastStepY, landingZ))
+            {
+                outsideFoot = (doorX, lastStepY, landingZ);
+                landed = true;
+            }
+            else if (CanStepOntoGround(world, doorX, lastStepY - 1, landingZ) &&
+                     !world.GetVoxel(doorX, lastStepY + 2, landingZ).IsSolid)
+            {
+                outsideFoot = (doorX, lastStepY - 1, landingZ);
+                landed = true;
+            }
+        }
+
+        if (!landed)
+        {
+            return Closed($"a drop of more than 1 cell at ({doorX}, {startZ}): a walker cannot step back up");
+        }
+
+        if (!TryValidateDigCells(world, digCells, waterworks, out List<(int X, int Y, int Z)> dig, out string failReason))
+        {
+            return Closed(failReason);
+        }
+
+        foreach (var c in dig)
+        {
+            world.SetVoxel(c.X, c.Y, c.Z, Voxel.Air);
+        }
+        foreach (var b in rampBlocks)
+        {
+            world.SetVoxel(b.X, b.Y, b.Z, Voxel.CreateArchitectural(MaterialId.RockLimestone));
+        }
+
+        return new DoorApproach(true, $"stone stair ramp ({stepsPlaced} steps)", dig, outsideFoot);
+    }
+
+    private static bool CanStepOntoGround(VoxelWorld world, int x, int y, int z) =>
+        world.GetVoxel(x, y, z).IsSolid &&
+        !world.GetVoxel(x, y + 1, z).IsSolid &&
+        !world.GetVoxel(x, y + 1, z).IsFluid &&
+        !world.GetVoxel(x, y + 2, z).IsSolid &&
+        !world.GetVoxel(x, y + 2, z).IsFluid;
+
     private static bool IsPlannedAir(List<(int X, int Y, int Z)> cells, int x, int y, int z) => cells.Contains((x, y, z));
 
     private static DoorApproach Finish(VoxelWorld world, List<(int X, int Y, int Z)> cells, ShelterWaterworksLayout w, (int X, int Y, int Z) foot, string reason)
     {
-        var dig = new List<(int X, int Y, int Z)>();
-        foreach (var c in cells)
+        if (!TryValidateDigCells(world, cells, w, out List<(int X, int Y, int Z)> dig, out string failReason))
         {
-            Voxel v = world.GetVoxel(c.X, c.Y, c.Z);
-            if (v.IsFluid) return Closed($"water at ({c.X}, {c.Y}, {c.Z})");
-            if (!v.IsSolid) continue;
-            if (v.IsArchitectural) return Closed($"a built voxel at ({c.X}, {c.Y}, {c.Z})");
-            if (InWaterworks(w, c.X, c.Z)) return Closed($"the waterworks or farm footprint at ({c.X}, {c.Z})");
-            if (NextToWater(world, c.X, c.Y, c.Z)) return Closed($"water next to ({c.X}, {c.Y}, {c.Z})");
-            dig.Add(c);
+            return Closed(failReason);
         }
         foreach (var c in dig) world.SetVoxel(c.X, c.Y, c.Z, Voxel.Air);
         return new DoorApproach(true, reason, dig, foot);
+    }
+
+    private static bool TryValidateDigCells(
+        VoxelWorld world,
+        List<(int X, int Y, int Z)> cells,
+        ShelterWaterworksLayout w,
+        out List<(int X, int Y, int Z)> dig,
+        out string failReason)
+    {
+        dig = new List<(int X, int Y, int Z)>();
+        foreach (var c in cells)
+        {
+            Voxel v = world.GetVoxel(c.X, c.Y, c.Z);
+            if (v.IsFluid) { failReason = $"water at ({c.X}, {c.Y}, {c.Z})"; return false; }
+            if (!v.IsSolid) continue;
+            if (v.IsArchitectural) { failReason = $"a built voxel at ({c.X}, {c.Y}, {c.Z})"; return false; }
+            if (InWaterworks(w, c.X, c.Z)) { failReason = $"the waterworks or farm footprint at ({c.X}, {c.Z})"; return false; }
+            if (NextToWater(world, c.X, c.Y, c.Z)) { failReason = $"water next to ({c.X}, {c.Y}, {c.Z})"; return false; }
+            dig.Add(c);
+        }
+        failReason = string.Empty;
+        return true;
     }
 
     private static DoorApproach Closed(string reason) => new(false, reason, Array.Empty<(int, int, int)>(), default);

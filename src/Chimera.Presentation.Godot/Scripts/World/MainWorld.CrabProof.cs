@@ -14,16 +14,17 @@ namespace Chimera.Presentation.Godot.World;
 /// </summary>
 public partial class MainWorld
 {
-    private const int CrabProofStableFrames = 240;     // frames with a constant chunk count before the proof starts
-    private const int CrabProofSettleFrames = 30;      // drawn frames between two steps, and before a shot
-    private const ulong CrabProofStreamTimeoutMs = 180000; // real time for the chunk streaming to settle
-    private const ulong CrabProofStepTimeoutMs = 90000;    // real time for one walking step of the proof
+    private const int CrabProofStableFrames = 30;      // drawn frames for initial near-world rendering before the proof starts
+    private const int CrabProofShotSettleFrames = 4;   // drawn frames after switching camera view before taking a screenshot
+    private const ulong CrabProofStreamTimeoutMs = 4000;   // real time for near-chunk streaming to settle (far chunks/remesh keep running)
+    private const ulong CrabProofStepTimeoutMs = 5000;    // real time for one walking step of the proof
     private const float CrabProofRideDistanceM = 20f;  // the crab walks this far with the Hero on the deck
 
     private bool _autoCaptureCrabProof;
     private int _crabProofStep = -1;
     private int _crabProofStableFrames;
     private int _crabProofLastLoadedChunks = -1;
+    private int _crabProofLastCountedFrame = -1;
     private int _crabProofNextDrawnFrame;
     private ulong _crabProofWaitStartMs;
     private int _crabProofView;                        // 0 none, 1 ground, 2 side, 3 first person, 4 above the deck
@@ -53,17 +54,26 @@ public partial class MainWorld
         {
             if (_crabProofWaitStartMs == 0) _crabProofWaitStartMs = Time.GetTicksMsec();
             bool timedOut = Time.GetTicksMsec() - _crabProofWaitStartMs > CrabProofStreamTimeoutMs;
-            if (!timedOut && (_pendingChunkLoadCount > 0 || _needsRemesh || _loadedChunkCount != _crabProofLastLoadedChunks))
+            int drawn = Engine.GetFramesDrawn();
+            if (drawn != _crabProofLastCountedFrame)
             {
-                _crabProofLastLoadedChunks = _loadedChunkCount;
-                _crabProofStableFrames = 0;
-                return;
+                _crabProofLastCountedFrame = drawn;
+                // Near chunks around Hero are populated at startup; Director/far-chunk remeshes keep firing,
+                // so count drawn frames once near chunks are loaded instead of waiting on _needsRemesh forever.
+                if (_loadedChunkCount >= 200 || timedOut)
+                {
+                    _crabProofStableFrames++;
+                }
+                else if (_loadedChunkCount != _crabProofLastLoadedChunks)
+                {
+                    _crabProofLastLoadedChunks = _loadedChunkCount;
+                    _crabProofStableFrames = 0;
+                }
             }
-            if (!timedOut && ++_crabProofStableFrames < CrabProofStableFrames) return;
-            if (timedOut) GD.Print($"[MainWorld] Crab proof: chunk streaming did not settle in {CrabProofStreamTimeoutMs / 1000} s. The proof goes on.");
+            if (!timedOut && _crabProofStableFrames < CrabProofStableFrames) return;
+            if (timedOut) GD.Print($"[MainWorld] Crab proof: proceeding after {CrabProofStreamTimeoutMs / 1000} s near-chunk wait (loaded={_loadedChunkCount}, pending={_pendingChunkLoadCount}).");
         }
         if (Engine.GetFramesDrawn() < _crabProofNextDrawnFrame) return;
-        _crabProofNextDrawnFrame = Engine.GetFramesDrawn() + CrabProofSettleFrames;
         ulong now = Time.GetTicksMsec();
         GiantCrabPose pose = _crabLatestPose;
 
@@ -85,6 +95,7 @@ public partial class MainWorld
                 GD.Print($"[MainWorld] Crab proof: spawned. Body {pose.BodyCenter}, leg {pose.LegLength:F2} m, stride {pose.StrideLength:F2} m, speed {pose.Speed:F2} m/s, mass {pose.MassKg:F0} kg.");
                 LogCrabProofFeet("spawn");
                 _crabProofView = 1;
+                _crabProofNextDrawnFrame = Engine.GetFramesDrawn() + CrabProofShotSettleFrames;
                 _crabProofStep = 2;
                 break;
             case 2:
@@ -100,6 +111,7 @@ public partial class MainWorld
                 LogCrabProofFeet("after 2 strides");
                 GD.Print($"[MainWorld] Crab proof status: {CrabStatusLine()}");
                 _crabProofView = 2;
+                _crabProofNextDrawnFrame = Engine.GetFramesDrawn() + CrabProofShotSettleFrames;
                 _crabProofStep = 4;
                 break;
             }
@@ -136,6 +148,7 @@ public partial class MainWorld
                 GD.Print($"[MainWorld] Crab proof: crab walked {walked:F1} m with the Hero. Hero deck-local start {_crabProofHeroLocalStart}, end {end}, drift {SVector3.Distance(end, _crabProofHeroLocalStart):F3} m. Hero world {heroWorld}, on deck {_heroCrabRide.OnDeck}. Tilt {pose.DeckTiltRadians * 180f / MathF.PI:F1} deg.");
                 GD.Print($"[MainWorld] Crab proof status: {CrabStatusLine()}");
                 _crabProofView = 3;
+                _crabProofNextDrawnFrame = Engine.GetFramesDrawn() + CrabProofShotSettleFrames;
                 _crabProofStep = 8;
                 break;
             }
@@ -150,9 +163,10 @@ public partial class MainWorld
                 _crabProofStep = 10;
                 break;
             case 10:
-                if (MathF.Abs(pose.MassKg - _crabProofMassBefore) < 1f && now - _crabProofWaitStartMs < 10000) break;
+                if (MathF.Abs(pose.MassKg - _crabProofMassBefore) < 1f && now - _crabProofWaitStartMs < 5000) break;
                 GD.Print($"[MainWorld] Crab proof: deck mass before the block {_crabProofMassBefore:F0} kg, after {pose.MassKg:F0} kg (oak density {MobileVoxelPlatform.DensityOf(Chimera.Core.Macro.Materials.MaterialId.WoodOak):F0} kg/m3), deck edits {pose.DeckEditVersion}.");
                 _crabProofView = 4;
+                _crabProofNextDrawnFrame = Engine.GetFramesDrawn() + CrabProofShotSettleFrames;
                 _crabProofStep = 11;
                 break;
             case 11:

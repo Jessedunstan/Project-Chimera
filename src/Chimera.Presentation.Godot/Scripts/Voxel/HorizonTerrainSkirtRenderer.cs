@@ -116,10 +116,11 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
         _erdtreeLodMaterial = new StandardMaterial3D
         {
             VertexColorUseAsAlbedo = true,
-            Roughness = 0.78f,
+            VertexColorIsSrgb = true,
+            Roughness = 0.82f,
             EmissionEnabled = false,
             CullMode = BaseMaterial3D.CullModeEnum.Back,
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.PerVertex
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.PerPixel
         };
         _erdtreeLodMeshInstance = new MeshInstance3D
         {
@@ -188,7 +189,8 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
             return;
         }
 
-        const int sides = 8;
+        const int trunkSides = 16;
+        const int boughCount = 8;
         var verts = new System.Collections.Generic.List<Vector3>();
         var cols = new System.Collections.Generic.List<Color>();
         var norms = new System.Collections.Generic.List<Vector3>();
@@ -199,43 +201,7 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
             float dz = d.OriginZ - snapZ;
             if ((dx * dx) + (dz * dz) < minDistSq) continue;
 
-            Color barkCol = new(0.28f, 0.17f, 0.10f);
-            Color crownCol = d.IsGoldenErdtree ? new Color(0.95f, 0.78f, 0.25f) : new Color(0.18f, 0.42f, 0.20f);
-            float baseR = d.TrunkRadiusMeters * 1.15f;
-            float topR = d.TrunkRadiusMeters * 0.45f;
-            float trunkTopY = d.BaseY + (d.HeightMeters * 0.78f);
-            float crownTopY = d.BaseY + d.HeightMeters;
-
-            for (int s = 0; s < sides; s++)
-            {
-                float a0 = (s / (float)sides) * MathF.PI * 2f;
-                float a1 = ((s + 1) / (float)sides) * MathF.PI * 2f;
-                Vector3 n0 = new(MathF.Cos(a0), 0f, MathF.Sin(a0));
-                Vector3 n1 = new(MathF.Cos(a1), 0f, MathF.Sin(a1));
-                Vector3 b0 = new(d.OriginX + (n0.X * baseR), d.BaseY - 4f, d.OriginZ + (n0.Z * baseR));
-                Vector3 b1 = new(d.OriginX + (n1.X * baseR), d.BaseY - 4f, d.OriginZ + (n1.Z * baseR));
-                Vector3 t0 = new(d.OriginX + (n0.X * topR), trunkTopY, d.OriginZ + (n0.Z * topR));
-                Vector3 t1 = new(d.OriginX + (n1.X * topR), trunkTopY, d.OriginZ + (n1.Z * topR));
-                // Godot CW front-facing winding (verified: (v2 - v0) x (v1 - v0) = +outward normal)
-                verts.Add(b0); verts.Add(b1); verts.Add(t1);
-                verts.Add(b0); verts.Add(t1); verts.Add(t0);
-                for (int k = 0; k < 6; k++) cols.Add(barkCol);
-                norms.Add(n0); norms.Add(n1); norms.Add(n1);
-                norms.Add(n0); norms.Add(n1); norms.Add(n0);
-
-                // Crown silhouette cone/dome (CW outer face + CW flat underside cap)
-                float cr = d.CanopyRadiusMeters;
-                Vector3 c0 = new(d.OriginX + (n0.X * cr), trunkTopY, d.OriginZ + (n0.Z * cr));
-                Vector3 c1 = new(d.OriginX + (n1.X * cr), trunkTopY, d.OriginZ + (n1.Z * cr));
-                Vector3 apex = new(d.OriginX, crownTopY, d.OriginZ);
-                Vector3 baseCenter = new(d.OriginX, trunkTopY, d.OriginZ);
-                verts.Add(c0); verts.Add(c1); verts.Add(apex);
-                verts.Add(c0); verts.Add(baseCenter); verts.Add(c1);
-                for (int k = 0; k < 6; k++) cols.Add(crownCol);
-                Vector3 cn = new Vector3((n0.X + n1.X) * 0.5f, 0.7f, (n0.Z + n1.Z) * 0.5f).Normalized();
-                norms.Add(cn); norms.Add(cn); norms.Add(Vector3.Up);
-                norms.Add(Vector3.Down); norms.Add(Vector3.Down); norms.Add(Vector3.Down);
-            }
+            AppendErdtreeFarLodMesh(in d, trunkSides, boughCount, verts, cols, norms);
         }
 
         if (verts.Count == 0)
@@ -254,6 +220,300 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
         _erdtreeLodMeshInstance.Mesh = mesh;
         GD.Print($"[ErdtreeFarLod] snap=({snapX},{snapZ}) found={count} verts={verts.Count} first=({landmarks[0].OriginX},{landmarks[0].BaseY},{landmarks[0].OriginZ}) H={landmarks[0].HeightMeters}m");
+    }
+
+    /// <summary>
+    /// Builds an organic Far-LOD Erdtree silhouette: flaring buttress roots &amp; spurs, tapered fluted trunk,
+    /// golden-angle cantilevered boughs, and multi-tier sculpted canopy clusters with deep sRGB vertex-color contrast.
+    /// All triangles enforce strict Godot CW front-facing winding.
+    /// </summary>
+    private static void AppendErdtreeFarLodMesh(
+        in ErdtreeLandmarkDescriptor d,
+        int trunkSides,
+        int boughCount,
+        System.Collections.Generic.List<Vector3> verts,
+        System.Collections.Generic.List<Color> cols,
+        System.Collections.Generic.List<Vector3> norms)
+    {
+        float height = d.HeightMeters;
+        float baseR = MathF.Max(6f, d.TrunkRadiusMeters * 1.15f);
+        float cr = MathF.Max(24f, d.CanopyRadiusMeters);
+        float seedAngle = ((d.OriginX * 73856093 ^ d.OriginZ * 19349663) & 1023) * (MathF.Tau / 1024f);
+
+        Color barkCrevice = d.IsGoldenErdtree ? new Color(0.16f, 0.09f, 0.04f) : new Color(0.08f, 0.04f, 0.02f);
+        Color barkRidge = d.IsGoldenErdtree ? new Color(0.34f, 0.21f, 0.08f) : new Color(0.22f, 0.11f, 0.05f);
+        Color barkUpper = d.IsGoldenErdtree ? new Color(0.42f, 0.27f, 0.10f) : new Color(0.28f, 0.15f, 0.07f);
+
+        Color canopyShadow = d.IsGoldenErdtree ? new Color(0.44f, 0.26f, 0.03f) : new Color(0.02f, 0.10f, 0.03f);
+        Color canopyMid = d.IsGoldenErdtree ? new Color(0.84f, 0.62f, 0.11f) : new Color(0.06f, 0.26f, 0.08f);
+        Color canopyHighlight = d.IsGoldenErdtree ? new Color(1.00f, 0.87f, 0.34f) : new Color(0.18f, 0.42f, 0.13f);
+
+        // 1. Multi-ring tapered fluted trunk with flaring buttress base
+        ReadOnlySpan<float> ringT = stackalloc float[] { 0.00f, 0.06f, 0.15f, 0.32f, 0.56f, 0.78f, 0.90f };
+        float trunkBaseY = d.BaseY - 10f;
+        float trunkHeightSpan = (height * 0.86f) + 10f;
+        const int buttressCount = 7;
+
+        var prevRingPos = new Vector3[trunkSides];
+        var prevRingNorm = new Vector3[trunkSides];
+        var prevRingCol = new Color[trunkSides];
+        var curRingPos = new Vector3[trunkSides];
+        var curRingNorm = new Vector3[trunkSides];
+        var curRingCol = new Color[trunkSides];
+
+        for (int rIdx = 0; rIdx < ringT.Length; rIdx++)
+        {
+            float t = ringT[rIdx];
+            float y = trunkBaseY + (t * trunkHeightSpan);
+            float taper = MathF.Max(0.26f, 1.0f - (t * 0.64f));
+            float flare = t < 0.26f ? MathF.Pow(1.0f - (t / 0.26f), 1.65f) : 0.0f;
+            float crownCollar = t > 0.76f ? ((t - 0.76f) / 0.14f) * 0.16f : 0.0f;
+
+            for (int s = 0; s < trunkSides; s++)
+            {
+                float a = (s / (float)trunkSides) * MathF.Tau;
+                float fluteCos = MathF.Cos((a * buttressCount) + seedAngle + (t * 1.1f));
+                float fluteRidge01 = 0.5f + (0.5f * fluteCos);
+                float buttressBoost = flare * (0.35f + (0.90f * MathF.Pow(fluteRidge01, 1.4f)));
+                float fluteDetail = 0.07f * fluteCos;
+                float r = baseR * (taper + buttressBoost + crownCollar) * (1.0f + fluteDetail);
+
+                float nx = MathF.Cos(a);
+                float nz = MathF.Sin(a);
+                curRingPos[s] = new Vector3(d.OriginX + (nx * r), y, d.OriginZ + (nz * r));
+                curRingNorm[s] = new Vector3(nx, flare * 0.28f, nz).Normalized();
+
+                Color baseTone = barkCrevice.Lerp(barkRidge, 0.25f + (0.75f * fluteRidge01));
+                curRingCol[s] = baseTone.Lerp(barkUpper, Math.Clamp(t * 1.15f, 0f, 1f));
+            }
+
+            if (rIdx > 0)
+            {
+                for (int s = 0; s < trunkSides; s++)
+                {
+                    int sNext = (s + 1) % trunkSides;
+                    AddOutwardQuad(
+                        verts, cols, norms,
+                        prevRingPos[s], prevRingPos[sNext], curRingPos[sNext], curRingPos[s],
+                        prevRingCol[s], prevRingCol[sNext], curRingCol[sNext], curRingCol[s],
+                        prevRingNorm[s], prevRingNorm[sNext], curRingNorm[sNext], curRingNorm[s]);
+                }
+            }
+
+            Array.Copy(curRingPos, prevRingPos, trunkSides);
+            Array.Copy(curRingNorm, prevRingNorm, trunkSides);
+            Array.Copy(curRingCol, prevRingCol, trunkSides);
+        }
+
+        // 2. Seven spreading buttress root spurs anchoring the base
+        for (int b = 0; b < buttressCount; b++)
+        {
+            float a = ((b / (float)buttressCount) * MathF.Tau) - (seedAngle / buttressCount);
+            float ca = MathF.Cos(a);
+            float sa = MathF.Sin(a);
+            Vector3 rootStart = new(d.OriginX + (ca * baseR * 0.72f), d.BaseY + (height * 0.14f), d.OriginZ + (sa * baseR * 0.72f));
+            Vector3 rootEnd = new(d.OriginX + (ca * baseR * 2.35f), d.BaseY - 12f, d.OriginZ + (sa * baseR * 2.35f));
+            AppendTaperedLimb(verts, cols, norms, rootStart, rootEnd, baseR * 0.34f, baseR * 0.14f, sides: 6, barkRidge, barkCrevice);
+        }
+
+        // 3. Cantilevered golden-angle primary boughs + tiered canopy clusters
+        const float goldenAngle = 2.39996323f;
+        float crownStartY = d.BaseY + (height * 0.65f);
+        for (int b = 0; b < boughCount; b++)
+        {
+            float angle = (b * goldenAngle) + seedAngle;
+            float ca = MathF.Cos(angle);
+            float sa = MathF.Sin(angle);
+            float tierFrac = (b % 3) * 0.32f;
+            float boughStartY = crownStartY + (height * (0.04f + (tierFrac * 0.16f)));
+            float reachFrac = 0.62f + ((b % 4) * 0.09f);
+            float boughReach = cr * reachFrac;
+            float boughEndY = boughStartY + (boughReach * (0.34f + ((b % 2) * 0.10f)));
+
+            Vector3 pStart = new(d.OriginX + (ca * baseR * 0.25f), boughStartY, d.OriginZ + (sa * baseR * 0.25f));
+            Vector3 pMid = new(d.OriginX + (ca * boughReach * 0.55f), MathF.Min(d.BaseY + (height * 0.92f), boughStartY + ((boughEndY - boughStartY) * 0.62f)), d.OriginZ + (sa * boughReach * 0.55f));
+            Vector3 pEnd = new(d.OriginX + (ca * boughReach), MathF.Min(d.BaseY + (height * 0.95f), boughEndY), d.OriginZ + (sa * boughReach));
+
+            float r0 = MathF.Max(2.6f, baseR * 0.32f);
+            float r1 = MathF.Max(1.8f, baseR * 0.20f);
+            float r2 = MathF.Max(1.1f, baseR * 0.12f);
+            AppendTaperedLimb(verts, cols, norms, pStart, pMid, r0, r1, sides: 6, barkUpper, barkCrevice);
+            AppendTaperedLimb(verts, cols, norms, pMid, pEnd, r1, r2, sides: 6, barkUpper, barkRidge);
+
+            // Outer bough-tip canopy cluster
+            float clusterRadiusXZ = cr * (0.36f + ((b % 3) * 0.05f));
+            float clusterRadiusY = height * (0.085f + ((b % 2) * 0.02f));
+            Vector3 clusterCenter = pEnd + new Vector3(0f, clusterRadiusY * 0.25f, 0f);
+            AppendCanopyCluster(verts, cols, norms, clusterCenter, clusterRadiusXZ, clusterRadiusY, sides: 10, seedAngle + b, canopyShadow, canopyMid, canopyHighlight);
+
+            // Secondary inner-mid cluster on every other bough for lush multi-tier volume
+            if ((b & 1) == 0)
+            {
+                Vector3 innerCenter = pMid + new Vector3(0f, height * 0.055f, 0f);
+                AppendCanopyCluster(verts, cols, norms, innerCenter, cr * 0.34f, height * 0.085f, sides: 10, seedAngle + (b * 1.7f), canopyShadow, canopyMid, canopyHighlight);
+            }
+        }
+
+        // 4. Grand central upper crown dome uniting all bough tiers
+        Vector3 crownCenter = new(d.OriginX, d.BaseY + (height * 0.89f), d.OriginZ);
+        AppendCanopyCluster(verts, cols, norms, crownCenter, cr * 0.66f, height * 0.145f, sides: 12, seedAngle + 0.5f, canopyShadow, canopyMid, canopyHighlight);
+    }
+
+    private static void AppendTaperedLimb(
+        System.Collections.Generic.List<Vector3> verts,
+        System.Collections.Generic.List<Color> cols,
+        System.Collections.Generic.List<Vector3> norms,
+        Vector3 p0,
+        Vector3 p1,
+        float r0,
+        float r1,
+        int sides,
+        Color topCol,
+        Color bottomCol)
+    {
+        Vector3 delta = p1 - p0;
+        if (delta.LengthSquared() < 0.001f) return;
+        Vector3 axis = delta.Normalized();
+        Vector3 refUp = MathF.Abs(axis.Y) > 0.92f ? Vector3.Right : Vector3.Up;
+        Vector3 uAxis = axis.Cross(refUp).Normalized();
+        Vector3 vAxis = uAxis.Cross(axis).Normalized();
+
+        for (int s = 0; s < sides; s++)
+        {
+            float a0 = (s / (float)sides) * MathF.Tau;
+            float a1 = ((s + 1) / (float)sides) * MathF.Tau;
+            Vector3 d0 = (uAxis * MathF.Cos(a0)) + (vAxis * MathF.Sin(a0));
+            Vector3 d1 = (uAxis * MathF.Cos(a1)) + (vAxis * MathF.Sin(a1));
+
+            Vector3 b0 = p0 + (d0 * r0);
+            Vector3 b1 = p0 + (d1 * r0);
+            Vector3 t0 = p1 + (d0 * r1);
+            Vector3 t1 = p1 + (d1 * r1);
+
+            Color c0 = bottomCol.Lerp(topCol, Math.Clamp((d0.Y * 0.5f) + 0.5f, 0f, 1f));
+            Color c1 = bottomCol.Lerp(topCol, Math.Clamp((d1.Y * 0.5f) + 0.5f, 0f, 1f));
+            AddOutwardQuad(verts, cols, norms, b0, b1, t1, t0, c0, c1, c1, c0, d0, d1, d1, d0);
+        }
+    }
+
+    private static void AppendCanopyCluster(
+        System.Collections.Generic.List<Vector3> verts,
+        System.Collections.Generic.List<Color> cols,
+        System.Collections.Generic.List<Vector3> norms,
+        Vector3 center,
+        float radiusXZ,
+        float radiusY,
+        int sides,
+        float phase,
+        Color shadowCol,
+        Color midCol,
+        Color highlightCol)
+    {
+        // 4 latitude rings from underside skirt to upper crown, closed with bottom & top poles
+        ReadOnlySpan<float> ringYFrac = stackalloc float[] { -0.52f, -0.10f, 0.38f, 0.78f };
+        ReadOnlySpan<float> ringRFrac = stackalloc float[] { 0.68f, 1.00f, 0.86f, 0.48f };
+        ReadOnlySpan<float> ringShade = stackalloc float[] { 0.08f, 0.45f, 0.78f, 0.96f };
+
+        var ringPos = new Vector3[ringYFrac.Length, sides];
+        var ringNorm = new Vector3[ringYFrac.Length, sides];
+        var ringCol = new Color[ringYFrac.Length, sides];
+
+        for (int r = 0; r < ringYFrac.Length; r++)
+        {
+            float yf = ringYFrac[r];
+            float rf = ringRFrac[r];
+            float shadeBase = ringShade[r];
+            for (int s = 0; s < sides; s++)
+            {
+                float a = (s / (float)sides) * MathF.Tau;
+                float lobe = 1.0f + (0.14f * MathF.Cos((a * 5f) + phase + (r * 0.7f)));
+                float nx = MathF.Cos(a);
+                float nz = MathF.Sin(a);
+                float px = center.X + (nx * radiusXZ * rf * lobe);
+                float py = center.Y + (yf * radiusY);
+                float pz = center.Z + (nz * radiusXZ * rf * lobe);
+
+                ringPos[r, s] = new Vector3(px, py, pz);
+                ringNorm[r, s] = new Vector3(nx * rf, yf * 1.15f, nz * rf).Normalized();
+
+                float shade = Math.Clamp(shadeBase + (0.08f * MathF.Sin((a * 3f) + phase)), 0f, 1f);
+                ringCol[r, s] = shade < 0.5f
+                    ? shadowCol.Lerp(midCol, shade * 2f)
+                    : midCol.Lerp(highlightCol, (shade - 0.5f) * 2f);
+            }
+        }
+
+        Vector3 bottomPole = center + new Vector3(0f, -0.68f * radiusY, 0f);
+        Vector3 topPole = center + new Vector3(0f, 1.00f * radiusY, 0f);
+
+        for (int s = 0; s < sides; s++)
+        {
+            int sNext = (s + 1) % sides;
+
+            // Underside cap (dark shaded interior foliage)
+            AddOutwardTri(
+                verts, cols, norms,
+                ringPos[0, s], bottomPole, ringPos[0, sNext],
+                ringCol[0, s], shadowCol, ringCol[0, sNext],
+                ringNorm[0, s], Vector3.Down, ringNorm[0, sNext],
+                ringPos[0, s] - center + Vector3.Down);
+
+            // Middle latitude bands
+            for (int r = 0; r < ringYFrac.Length - 1; r++)
+            {
+                AddOutwardQuad(
+                    verts, cols, norms,
+                    ringPos[r, s], ringPos[r, sNext], ringPos[r + 1, sNext], ringPos[r + 1, s],
+                    ringCol[r, s], ringCol[r, sNext], ringCol[r + 1, sNext], ringCol[r + 1, s],
+                    ringNorm[r, s], ringNorm[r, sNext], ringNorm[r + 1, sNext], ringNorm[r + 1, s]);
+            }
+
+            // Sunlit upper crown cap
+            int last = ringYFrac.Length - 1;
+            AddOutwardTri(
+                verts, cols, norms,
+                ringPos[last, s], ringPos[last, sNext], topPole,
+                ringCol[last, s], ringCol[last, sNext], highlightCol,
+                ringNorm[last, s], ringNorm[last, sNext], Vector3.Up,
+                ringPos[last, s] - center + Vector3.Up);
+        }
+    }
+
+    private static void AddOutwardQuad(
+        System.Collections.Generic.List<Vector3> verts,
+        System.Collections.Generic.List<Color> cols,
+        System.Collections.Generic.List<Vector3> norms,
+        Vector3 b0, Vector3 b1, Vector3 t1, Vector3 t0,
+        Color cb0, Color cb1, Color ct1, Color ct0,
+        Vector3 nb0, Vector3 nb1, Vector3 nt1, Vector3 nt0)
+    {
+        Vector3 expected = nb0 + nb1 + nt1 + nt0;
+        AddOutwardTri(verts, cols, norms, b0, b1, t1, cb0, cb1, ct1, nb0, nb1, nt1, expected);
+        AddOutwardTri(verts, cols, norms, b0, t1, t0, cb0, ct1, ct0, nb0, nt1, nt0, expected);
+    }
+
+    private static void AddOutwardTri(
+        System.Collections.Generic.List<Vector3> verts,
+        System.Collections.Generic.List<Color> cols,
+        System.Collections.Generic.List<Vector3> norms,
+        Vector3 v0, Vector3 v1, Vector3 v2,
+        Color c0, Color c1, Color c2,
+        Vector3 n0, Vector3 n1, Vector3 n2,
+        Vector3 expectedOutward)
+    {
+        // Enforce strict Godot CW front-facing winding: (v2 - v0) x (v1 - v0) must align with outward direction.
+        if ((v2 - v0).Cross(v1 - v0).Dot(expectedOutward) >= 0f)
+        {
+            verts.Add(v0); verts.Add(v1); verts.Add(v2);
+            cols.Add(c0); cols.Add(c1); cols.Add(c2);
+            norms.Add(n0); norms.Add(n1); norms.Add(n2);
+        }
+        else
+        {
+            verts.Add(v0); verts.Add(v2); verts.Add(v1);
+            cols.Add(c0); cols.Add(c2); cols.Add(c1);
+            norms.Add(n0); norms.Add(n2); norms.Add(n1);
+        }
     }
 
     private void ApplyArrays(SkirtArrays? built)

@@ -1,7 +1,7 @@
 ﻿{
   "activeChat": "1 - COMMANDER (Mainline & Gameplay)",
-  "lastPulse": "2026-12-22T21:08:00+13:00",
-  "stage": "PHASE_16_NATURAL_LAW_WORLDGEN_ERDTREE_GREEN",
+  "lastPulse": "2026-12-22T22:33:00+13:00",
+  "stage": "PILLAR_6_FOVEATED_AND_ERDTREE_LOD_GREEN",
   "completedMilestones": [
     "CavernAcoustics",
     "FluvialHydrology",
@@ -71,10 +71,13 @@
     "Pillar7A_R1_GrappleThrowReleaseAndWallImpact",
     "Pillar7A_R2_R3_CD2_ThermalGlider_SkyStone_ElementalCoupler",
     "Pillar7A_CD3_CD4_MomentumParry_BossGauntlet_CombinatorialRuneCores",
-    "Phase_16_NaturalLawWorldgen_ErdtreeFarLod_And_CavernHalls"
+    "Phase_16_NaturalLawWorldgen_ErdtreeFarLod_And_CavernHalls",
+    "Pillar7B_CD5_CD6_LivingCrimes_Bounties_And_AllometricMounts",
+    "Pillar7C_7D_ObbVehicles_StrongholdEnterprises_And_VerifyAll_9of9_Green",
+    "Pillar6_QuantumFoveatedPresentation_BreweryAutoRamp_ErdtreeFarLod"
   ],
-  "nextMilestone": "Pillar7B_CD5_CD6_LivingCrimes_Bounties_And_AllometricMounts",
-  "testsPassing": 2591,
+  "nextMilestone": "Online_Git_Push_And_Next_Sprint",
+  "testsPassing": 2601,
   "liveModules": 36,
   "ghostGaps": 0,
   "stagedRemaining": 0

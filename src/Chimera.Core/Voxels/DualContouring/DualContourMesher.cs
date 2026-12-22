@@ -79,6 +79,18 @@ public sealed class DualContourMesher : IVoxelMesher
     /// </summary>
     public bool EnableDistantLevel2OctreeCollapse { get; set; } = false;
 
+    /// <summary>
+    /// Enables 12.5 cm (<see cref="MicroVoxelBrick8x8x8"/>) micro-voxel detail meshing on foveal Level-0 chunks
+    /// when <see cref="MicroBrickPool"/> is attached. Coarse peripheral chunks skip micro-voxel subdivision.
+    /// </summary>
+    public bool EnableMicroVoxelDetail { get; set; } = true;
+
+    /// <summary>
+    /// Optional sparse Copy-on-Write 12.5 cm micro-voxel pool used to emit fine micro-voxel faces on
+    /// <see cref="VoxelFlags.MicroCarved"/> cells in foveal Level-0 chunks.
+    /// </summary>
+    public CopyOnWriteMicroBrickPool? MicroBrickPool { get; set; }
+
     /// <summary>Number of interior 2x2x2 smooth octants collapsed during the most recent <see cref="GenerateMesh"/> call.</summary>
     public int LastCollapsedOctants { get; private set; }
 
@@ -346,7 +358,8 @@ public sealed class DualContourMesher : IVoxelMesher
             volume,
             EnableAdaptiveOctreeCollapse,
             AdaptiveCollapseResidualThreshold,
-            EnableDistantLevel2OctreeCollapse);
+            EnableDistantLevel2OctreeCollapse,
+            EnableMicroVoxelDetail);
     }
 
     /// <summary>
@@ -359,6 +372,30 @@ public sealed class DualContourMesher : IVoxelMesher
         bool enableAdaptiveCollapse,
         float adaptiveCollapseThreshold,
         bool enableDistantLevel2Collapse)
+    {
+        GenerateMesh(
+            chunk,
+            outputMesh,
+            volume,
+            enableAdaptiveCollapse,
+            adaptiveCollapseThreshold,
+            enableDistantLevel2Collapse,
+            EnableMicroVoxelDetail);
+    }
+
+    /// <summary>
+    /// Thread-safe entry point accepting explicit collapse and 12.5 cm micro-voxel detail parameters on the stack
+    /// (used by <see cref="FoveatedDetailMesher"/> so foveal chunks keep full QEF + 12.5 cm micro-voxel detail while
+    /// peripheral chunks stay at coarse <see cref="AdaptiveOctreeQefCollapser"/> LODs).
+    /// </summary>
+    public void GenerateMesh(
+        VoxelChunk chunk,
+        ChunkMeshData outputMesh,
+        IVoxelVolume? volume,
+        bool enableAdaptiveCollapse,
+        float adaptiveCollapseThreshold,
+        bool enableDistantLevel2Collapse,
+        bool enableMicroVoxelDetail)
     {
         ArgumentNullException.ThrowIfNull(chunk);
         ArgumentNullException.ThrowIfNull(outputMesh);
@@ -412,7 +449,8 @@ public sealed class DualContourMesher : IVoxelMesher
         // Copy volume into a flat 20^3 slab covering [-1..18]^3 and convert to raw densities in one pass.
         Span<Voxel> slab = ws.VoxelSlab.AsSpan();
         Span<float> rawDensities = ws.RawDensities.AsSpan();
-        bool hasArchitectural = PopulateSlabAndRawDensities(queryVolume, slab, rawDensities);
+        bool decoupleMicroCarved = enableMicroVoxelDetail && MicroBrickPool != null;
+        bool hasArchitectural = PopulateSlabAndRawDensities(queryVolume, slab, rawDensities, decoupleMicroCarved, out bool hasMicroCarved);
 
         // Vectorized separable 27-tap [1, 2, 1]^3 / 64 density evaluation across all 18^3 corners (shared with SmoothVoxelSdfEvaluator).
         Span<float> cornerDensities = ws.CornerDensities.AsSpan();
@@ -761,6 +799,11 @@ public sealed class DualContourMesher : IVoxelMesher
             ws.FluidMesher.GenerateArchitecturalMeshOnly(chunk, outputMesh, queryVolume);
         }
 
+        if (hasMicroCarved && decoupleMicroCarved && MicroBrickPool != null)
+        {
+            EmitMicroVoxelBricksMesh(chunk, outputMesh, MicroBrickPool);
+        }
+
         if (chunk.HasFluids)
         {
             ws.FluidMesher.GenerateFluidMeshOnly(chunk, outputMesh, queryVolume);
@@ -791,7 +834,12 @@ public sealed class DualContourMesher : IVoxelMesher
         }
     }
 
-    private static bool PopulateSlabAndRawDensities(IVoxelVolume queryVolume, Span<Voxel> slab, Span<float> rawDensities)
+    private static bool PopulateSlabAndRawDensities(
+        IVoxelVolume queryVolume,
+        Span<Voxel> slab,
+        Span<float> rawDensities,
+        bool decoupleMicroCarved,
+        out bool hasMicroCarved)
     {
         if (queryVolume is ChunkNeighborhood cn)
         {
@@ -827,9 +875,19 @@ public sealed class DualContourMesher : IVoxelMesher
         }
 
         bool hasArchitectural = false;
+        hasMicroCarved = false;
         for (int i = 0; i < SlabVolume; i++)
         {
             ref readonly Voxel v = ref slab[i];
+            if (!v.IsAir && v.IsMicroCarved)
+            {
+                hasMicroCarved = true;
+                if (decoupleMicroCarved)
+                {
+                    rawDensities[i] = -1.0f;
+                    continue;
+                }
+            }
             if (!v.IsAir && IsArchitecturalVoxel(in v))
             {
                 rawDensities[i] = -1.0f;
@@ -842,6 +900,90 @@ public sealed class DualContourMesher : IVoxelMesher
         }
 
         return hasArchitectural;
+    }
+
+    /// <summary>
+    /// Emits true 12.5 cm (<see cref="MicroVoxelBrick8x8x8"/>) culled sub-voxel geometry directly into
+    /// <paramref name="outputMesh"/> for foveal Level-0 chunks with zero steady-state GC allocation.
+    /// </summary>
+    private static void EmitMicroVoxelBricksMesh(VoxelChunk chunk, ChunkMeshData outputMesh, CopyOnWriteMicroBrickPool pool)
+    {
+        const float s = MicroVoxelBrick8x8x8.SubVoxelSizeMeters;
+        const float uvWidth = 5000.0f + s;
+        int worldBaseX = chunk.Coord.X * VoxelChunk.SizeX;
+        int worldBaseY = chunk.Coord.Y * VoxelChunk.SizeY;
+        int worldBaseZ = chunk.Coord.Z * VoxelChunk.SizeZ;
+
+        for (int y = 0; y < VoxelChunk.SizeY; y++)
+        {
+            for (int z = 0; z < VoxelChunk.SizeZ; z++)
+            {
+                for (int x = 0; x < VoxelChunk.SizeX; x++)
+                {
+                    Voxel v = chunk.GetVoxel(x, y, z);
+                    if (!v.IsSolid || !v.IsMicroCarved)
+                    {
+                        continue;
+                    }
+
+                    if (!pool.TryGetBrick(worldBaseX + x, worldBaseY + y, worldBaseZ + z, out MicroVoxelBrick8x8x8 brick, out MaterialId brickMat))
+                    {
+                        continue;
+                    }
+
+                    MaterialId mat = brickMat != MaterialId.None ? brickMat : v.Material;
+                    Vector4 sideColor = VoxelColorPalette.GetVoxelVertexColor(mat, v.TemperatureK, v.Bioluminescence, 0, false);
+                    Vector4 topColor = VoxelColorPalette.GetVoxelVertexColor(mat, v.TemperatureK, v.Bioluminescence, 0, true);
+                    Vector2 uv2 = new(0f, 256.0f * VoxelSurfaceLookTable.CodeOf(mat, v.IsArchitectural));
+
+                    for (int sy = 0; sy < MicroVoxelBrick8x8x8.SubDim; sy++)
+                    {
+                        float y0 = y + (sy * s);
+                        float y1 = y0 + s;
+                        for (int sz = 0; sz < MicroVoxelBrick8x8x8.SubDim; sz++)
+                        {
+                            float z0 = z + (sz * s);
+                            float z1 = z0 + s;
+                            for (int sx = 0; sx < MicroVoxelBrick8x8x8.SubDim; sx++)
+                            {
+                                if (!brick.GetSubVoxel(sx, sy, sz))
+                                {
+                                    continue;
+                                }
+
+                                float x0 = x + (sx * s);
+                                float x1 = x0 + s;
+
+                                if (!brick.GetSubVoxel(sx + 1, sy, sz))
+                                {
+                                    outputMesh.AddQuad(new(x1, y0, z0), new(x1, y1, z0), new(x1, y1, z1), new(x1, y0, z1), Vector3.UnitX, sideColor, uvWidth, s, uv2);
+                                }
+                                if (!brick.GetSubVoxel(sx - 1, sy, sz))
+                                {
+                                    outputMesh.AddQuad(new(x0, y0, z0), new(x0, y0, z1), new(x0, y1, z1), new(x0, y1, z0), -Vector3.UnitX, sideColor, uvWidth, s, uv2);
+                                }
+                                if (!brick.GetSubVoxel(sx, sy + 1, sz))
+                                {
+                                    outputMesh.AddQuad(new(x0, y1, z0), new(x0, y1, z1), new(x1, y1, z1), new(x1, y1, z0), Vector3.UnitY, topColor, uvWidth, s, uv2);
+                                }
+                                if (!brick.GetSubVoxel(sx, sy - 1, sz))
+                                {
+                                    outputMesh.AddQuad(new(x0, y0, z0), new(x1, y0, z0), new(x1, y0, z1), new(x0, y0, z1), -Vector3.UnitY, sideColor, uvWidth, s, uv2);
+                                }
+                                if (!brick.GetSubVoxel(sx, sy, sz + 1))
+                                {
+                                    outputMesh.AddQuad(new(x0, y0, z1), new(x1, y0, z1), new(x1, y1, z1), new(x0, y1, z1), Vector3.UnitZ, sideColor, uvWidth, s, uv2);
+                                }
+                                if (!brick.GetSubVoxel(sx, sy, sz - 1))
+                                {
+                                    outputMesh.AddQuad(new(x0, y0, z0), new(x0, y1, z0), new(x1, y1, z0), new(x1, y0, z0), -Vector3.UnitZ, sideColor, uvWidth, s, uv2);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1039,9 +1181,7 @@ public sealed class DualContourMesher : IVoxelMesher
                         }
 
                         if (!ok || count < 3) continue;
-                        Vector3 l2Pos = merged.MassPoint;
-                        float residual = merged.EvaluateResidualError(in l2Pos) / merged.SampleCount;
-                        if (residual > threshold) continue;
+                        if (!AdaptiveOctreeQefCollapser.TryCollapseCell(in merged, threshold, out Vector3 l2Pos, out _)) continue;
 
                         l2Pos = new Vector3(
                             Math.Clamp(l2Pos.X, ox, ox + 4.0f),

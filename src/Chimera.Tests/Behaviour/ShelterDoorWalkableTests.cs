@@ -118,4 +118,98 @@ public sealed class ShelterDoorWalkableTests
             Assert.True(new VoxelPathfinder().FindPath(world, from, to).Success, $"seed {seedText}: the brewery door reports open, but no path reaches the doorway");
         }
     }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void DoorFacingTwoOrThreeMeterDrop_BuildsWalkableStoneRamp_AndReportsOpen(int dropMeters)
+    {
+        var world = new VoxelWorld();
+        const int ox = 32;
+        const int oy = 20;
+        const int oz = 32;
+
+        // Solid terrain shelf under the shelter, dropping by 2m or 3m immediately south of the south wall.
+        for (int x = ox - 12; x <= ox + 12; x++)
+        {
+            for (int z = oz - 6; z <= oz + 16; z++)
+            {
+                int topY = z <= oz + VoxelShelterBuilder.ShelterLength - 1 ? oy : oy - dropMeters;
+                for (int y = oy - 6; y <= topY; y++)
+                {
+                    world.SetVoxel(x, y, z, Voxel.CreateSolid(Chimera.Core.Macro.Materials.MaterialId.SoilLoam));
+                }
+            }
+        }
+
+        // Test DigDoorApproach directly (e.g. brewery-style door outside waterworks bounds) AND full ConstructShelter main door.
+        var noOverlapWaterworks = new VoxelShelterBuilder.ShelterWaterworksLayout(
+            SurfaceY: oy, SluiceGateX: ox - 30, SluiceGateZ: oz + 30,
+            DamX: ox - 30, DamZ: oz + 30, FarmX: ox - 30, FarmZ: oz + 30,
+            WaterwheelX: ox - 30, WaterwheelZ: oz + 30);
+
+        // Place a shelter floor & doorway cell at (ox - 2, oy, oz + 4) with 2 free cells above.
+        world.SetVoxel(ox - 2, oy, oz + 4, Voxel.CreateArchitectural(Chimera.Core.Macro.Materials.MaterialId.RockLimestone));
+        world.SetVoxel(ox - 2, oy + 1, oz + 4, Voxel.Air);
+        world.SetVoxel(ox - 2, oy + 2, oz + 4, Voxel.Air);
+
+        var approach = VoxelShelterBuilder.DigDoorApproach(world, ox - 2, oy, oz + 4, noOverlapWaterworks);
+        Assert.True(approach.Open, $"Drop of {dropMeters}m should build a ramp and open: {approach.Reason}");
+        Assert.Equal(oy - dropMeters, approach.OutsideFoot.Y);
+
+        // Verify the first ramp step outside the door is real architectural Limestone.
+        Voxel step1 = world.GetVoxel(ox - 2, oy - 1, oz + 5);
+        Assert.True(step1.IsSolid && step1.IsArchitectural);
+        Assert.Equal(Chimera.Core.Macro.Materials.MaterialId.RockLimestone, step1.Material);
+
+        // Verify bidirectional walkability via VoxelPathfinder (down to OutsideFoot and back up to the doorway).
+        var pathfinder = new VoxelPathfinder();
+        var doorFoot = new Vector3(ox - 2, oy, oz + 4);
+        var outsideFoot = new Vector3(approach.OutsideFoot.X, approach.OutsideFoot.Y, approach.OutsideFoot.Z);
+        Assert.True(pathfinder.FindPath(world, doorFoot, outsideFoot).Success, $"No path down {dropMeters}m ramp.");
+        Assert.True(pathfinder.FindPath(world, outsideFoot, doorFoot).Success, $"No path back up {dropMeters}m ramp.");
+    }
+
+    [Fact]
+    public void DoorFacingDeepCliffWaterOrWaterworks_DoesNotBuildRamp_AndReportsClosed()
+    {
+        // 1. Deep 6m cliff (> 3 steps / max support depth)
+        var cliffWorld = new VoxelWorld();
+        for (int z = 0; z <= 20; z++)
+        {
+            int topY = z <= 10 ? 20 : 14;
+            for (int y = 10; y <= topY; y++)
+                cliffWorld.SetVoxel(10, y, z, Voxel.CreateSolid(Chimera.Core.Macro.Materials.MaterialId.SoilLoam));
+        }
+        var farWaterworks = new VoxelShelterBuilder.ShelterWaterworksLayout(20, -50, -50, -50, -50, -50, -50, -50, -50);
+        var cliffResult = VoxelShelterBuilder.DigDoorApproach(cliffWorld, 10, 20, 10, farWaterworks);
+        Assert.False(cliffResult.Open);
+        Assert.True(cliffWorld.GetVoxel(10, 19, 11).IsAir, "Failed ramp must leave zero blocks behind.");
+
+        // 2. Drop into water
+        var waterWorld = new VoxelWorld();
+        for (int z = 0; z <= 20; z++)
+        {
+            int topY = z <= 10 ? 20 : 18;
+            for (int y = 14; y <= topY; y++)
+                waterWorld.SetVoxel(10, y, z, Voxel.CreateSolid(Chimera.Core.Macro.Materials.MaterialId.SoilLoam));
+        }
+        waterWorld.SetVoxel(10, 19, 11, Voxel.CreateFluid(Chimera.Core.Macro.Materials.MaterialId.LiquidWater, 293, fluidDepth: 7));
+        var waterResult = VoxelShelterBuilder.DigDoorApproach(waterWorld, 10, 20, 10, farWaterworks);
+        Assert.False(waterResult.Open);
+        Assert.True(waterWorld.GetVoxel(10, 19, 11).IsFluid);
+
+        // 3. Drop overlapping waterworks footprint
+        var wwWorld = new VoxelWorld();
+        for (int z = 0; z <= 20; z++)
+        {
+            int topY = z <= 10 ? 20 : 18;
+            for (int y = 14; y <= topY; y++)
+                wwWorld.SetVoxel(10, y, z, Voxel.CreateSolid(Chimera.Core.Macro.Materials.MaterialId.SoilLoam));
+        }
+        var overlappingWaterworks = new VoxelShelterBuilder.ShelterWaterworksLayout(20, 10, 11, -50, -50, -50, -50, -50, -50);
+        var wwResult = VoxelShelterBuilder.DigDoorApproach(wwWorld, 10, 20, 10, overlappingWaterworks);
+        Assert.False(wwResult.Open);
+        Assert.True(wwWorld.GetVoxel(10, 19, 11).IsAir);
+    }
 }
