@@ -69,9 +69,10 @@
     "REQ_VEC_01_04_VectorGraphicsAndSdf",
     "REQ_TURN_01_05_IsometricTurnModeAndCoopPause",
     "Pillar7A_R1_GrappleThrowReleaseAndWallImpact",
-    "Pillar7A_R2_R3_CD2_ThermalGlider_SkyStone_ElementalCoupler"
+    "Pillar7A_R2_R3_CD2_ThermalGlider_SkyStone_ElementalCoupler",
+    "Pillar7A_CD3_CD4_MomentumParry_BossGauntlet_CombinatorialRuneCores"
   ],
-  "nextMilestone": "Pillar7A_CD3_CD4_CombatBossGauntlet_And_CombinatorialRuneCores",
+  "nextMilestone": "Pillar7B_CD5_CD6_LivingCrimes_Bounties_And_AllometricMounts",
   "testsPassing": 2539,
   "liveModules": 36,
   "ghostGaps": 0,
