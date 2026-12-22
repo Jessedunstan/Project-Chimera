@@ -126,7 +126,7 @@ public partial class MainWorld
             {
                 var capAnchor = _cameraController.Mode == CameraMode.CommanderOrbit
                     ? _cameraController.CommanderTarget
-                    : _cameraController.HeroPosition;
+                    : (_thirdPersonSimBotFollow && TryGetObservedSimBotPosition(out var botCapPos) ? botCapPos : _cameraController.HeroPosition);
                 _voxelPresentation.UpdateSliceCap(_currentSliceY, capAnchor);
             }
         }

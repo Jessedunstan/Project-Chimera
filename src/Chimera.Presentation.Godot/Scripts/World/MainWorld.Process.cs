@@ -22,6 +22,7 @@ public partial class MainWorld
         UpdateSnapshotPresenters();
         t = MarkFrameSection(FrameSection.SnapshotPresenters, t);
         UpdateSimBotRigs();
+        UpdateThirdPersonSimBotObserverFollow();
         t = MarkFrameSection(FrameSection.SimBotRigs, t);
         UpdateSporeLight();
         UpdateCrabPresentation();

@@ -120,7 +120,16 @@ public partial class MainWorld
         {
             if (_heroArm != null)
             {
-                _heroArm.Visible = (mode == CameraMode.HeroFirstPerson);
+                bool isArcane = _arcaneHotbarController?.IsArcaneModeActive ?? false;
+                _heroArm.Visible = !isArcane && (mode == CameraMode.HeroFirstPerson) && !_thirdPersonSimBotFollow && !_possessionFollowOn;
+            }
+        };
+
+        _cameraController.ThirdPersonSimBotFollowChanged += (active) =>
+        {
+            if (!active && _thirdPersonSimBotFollow)
+            {
+                SetThirdPersonSimBotFollow(false);
             }
         };
 

@@ -12,4 +12,4 @@
 - [x] **[REQ-PRES-03] Immutable Controls & Camera Modes:** WASD, Space, Shift, Ctrl, LMB, RMB, 1–9, `[V]`/`[F5]` (Hero↔Commander), `[P]` (Pause), and `[T]`/`[/]` (Command Chat) remain intact.
 - [x] **[REQ-PRES-04] Godot Audio Playback from Core Acoustic Physics:** Sound and audio playback live in `Chimera.Presentation.Godot` driven by Core acoustic/event snapshots (never inside `Chimera.Core`).
 - [x] **[REQ-PRES-05] Single Test Seed Sovereignty (`3249654f4f44954`):** All features verify inside `TEST SEED 3249654f4f44954` with zero Design Lab remnants.
-- [ ] **[REQ-PRES-06] Non-Interrupting Hero 3rd-Person SimBot Observer Follow:** Allow following the active SimBot in Hero 3rd-person camera mode on load/command without interrupting or overriding autonomous bot control (`7d53368b:106`).
+- [x] **[REQ-PRES-06] Non-Interrupting Hero 3rd-Person SimBot Observer Follow:** Allow following the active SimBot in Hero 3rd-person camera mode on load/command without interrupting or overriding autonomous bot control (`7d53368b:106`).

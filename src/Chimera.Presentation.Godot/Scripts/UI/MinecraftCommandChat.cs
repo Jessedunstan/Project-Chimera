@@ -93,6 +93,7 @@ public partial class MinecraftCommandChat : Control
 
         // 👤 Avatar & Kinematics
         new("/camera", "/camera <fp|orbit>", "Swap between Hero First-Person and Commander Orbit [V]", "👤 Avatar & Kinematics", "/camera fp"),
+        new("/follow_bot", "/follow_bot [on|off|index]", "Follow active SimBot in Hero 3rd-person observer mode (WASD/V/F5 exits)", "👤 Avatar & Kinematics", "/follow_bot"),
         new("/speed", "/speed <multiplier>", "Adjust avatar walking locomotion speed multiplier", "👤 Avatar & Kinematics", "/speed 2.0"),
         new("/tp", "/tp <x> <y> <z>", "Teleport avatar to authoritative world coordinates", "👤 Avatar & Kinematics", "/tp 0 75 0"),
         new("/spawn", "/spawn", "Reset avatar to surface elevation with 2-block clearance", "👤 Avatar & Kinematics"),

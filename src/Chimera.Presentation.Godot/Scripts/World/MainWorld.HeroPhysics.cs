@@ -101,7 +101,7 @@ public partial class MainWorld
             _cameraController.ApplyAuthoritativeHeroState(in _heroKinematicBody);
 
             // Continuous Holding-to-Mine cadence in Hero First-Person mode
-            if (_isHeroMining && _cameraController.Mode == CameraMode.HeroFirstPerson)
+            if (_isHeroMining && _cameraController.Mode == CameraMode.HeroFirstPerson && !_thirdPersonSimBotFollow)
             {
                 _heroStrikeCooldownTimer -= (float)delta;
                 if (_heroStrikeCooldownTimer <= 0.0f)

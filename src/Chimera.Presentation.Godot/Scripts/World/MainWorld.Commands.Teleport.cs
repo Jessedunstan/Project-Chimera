@@ -115,6 +115,16 @@ public partial class MainWorld
                 if (parts.Length > 1)
                 {
                     string target = parts[1].ToLowerInvariant();
+                    if (target is "follow_bot" or "follow-bot" or "followbot" or "follow_simbot")
+                    {
+                        bool nextState = parts.Length > 2
+                            ? !parts[2].Equals("off", StringComparison.OrdinalIgnoreCase) && !parts[2].Equals("false", StringComparison.OrdinalIgnoreCase)
+                            : !_thirdPersonSimBotFollow;
+                        if (!nextState) _observedSimBotIndex = -1;
+                        SetThirdPersonSimBotFollow(nextState);
+                        ReportSimBotObserverChatStatus(nextState);
+                        break;
+                    }
                     if (target is "bots" or "simbots" or "bot")
                     {
                         if (_simBotSquadHarnesses.Count == 0)

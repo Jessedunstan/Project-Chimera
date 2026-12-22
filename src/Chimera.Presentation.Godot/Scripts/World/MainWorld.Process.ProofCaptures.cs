@@ -374,6 +374,11 @@ public partial class MainWorld
             ProcessWalkabilityProofCapture();
         }
 
+        if (_autoCapturePillar7Proof)
+        {
+            ProcessPillar7ProofCapture();
+        }
+
         if (_autoSelfTest)
         {
             ProcessMainWorldSelfTest();

@@ -80,7 +80,7 @@ public partial class MainWorld
         ConfigureChunkStreamingPriority();
 
         _horizonSkirtRenderer = new HorizonTerrainSkirtRenderer();
-        _horizonSkirtRenderer.Configure(_stratigraphy, _config.RenderDistanceChunks, _config.WaterSeaLevelY);
+        _horizonSkirtRenderer.Configure(_stratigraphy, _config.RenderDistanceChunks, _config.WaterSeaLevelY, _chronicleGenerator.Spires);
         AddChild(_horizonSkirtRenderer);
     }
 

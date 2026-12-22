@@ -18,6 +18,8 @@ public partial class MainWorld
             return;
         }
 
+        HandleSimBotObserverExitOnMovementInput(@event);
+
         if (TryHandleGlobalShortcutInput(@event))
         {
             return;

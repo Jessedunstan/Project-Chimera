@@ -92,6 +92,7 @@ public partial class MainWorld
         if (TryHandleCastleCommand(verb, parts)) return;
         if (TryHandleCrabCommand(verb, parts)) return;
         if (TryHandlePossessionCommand(verb, parts)) return;
+        if (TryHandleSimBotObserverCommand(verb, parts)) return;
         if (TryHandleSkyIslandCommand(verb, parts)) return;
         if (TryHandleOceanCommand(verb, parts)) return;
         if (TryHandlePhase4Command(verb, parts)) return;

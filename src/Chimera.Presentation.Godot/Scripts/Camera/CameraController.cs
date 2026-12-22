@@ -137,6 +137,56 @@ public partial class CameraController : Node3D
     /// <summary>True while the camera follows a possessed creature (third person) instead of the Hero eye.</summary>
     public bool IsPossessionFollowActive => _possessionFollow;
 
+    // SimBot observer: non-interrupting Hero third-person follow camera.
+    private bool _simBotObserverFollow;
+    private Vector3 _simBotObserverPrevPivot;
+    private Vector3 _simBotObserverTargetPivot;
+    private Vector3 _simBotObserverVisualPivot;
+    private Vector3 _simBotObserverOffset;
+    private float _simBotObserverTimeSinceTick;
+    private ulong _simBotObserverLastTick;
+
+    /// <summary>True while the camera follows an autonomous SimBot in Hero 3rd-person observer mode.</summary>
+    public bool IsThirdPersonSimBotFollowActive => _simBotObserverFollow;
+
+    /// <summary>Fired when Hero 3rd-person SimBot observer follow starts or stops (e.g. via [V] or [F5]).</summary>
+    public event Action<bool>? ThirdPersonSimBotFollowChanged;
+
+    /// <summary>Starts or stops non-interrupting Hero 3rd-person SimBot observer follow.</summary>
+    public void SetThirdPersonSimBotFollow(bool active)
+    {
+        if (_simBotObserverFollow == active) return;
+        _simBotObserverFollow = active;
+        _simBotObserverLastTick = 0;
+        if (active)
+        {
+            IsCameraLocked = false;
+            if (Mode != CameraMode.HeroFirstPerson)
+            {
+                Mode = CameraMode.HeroFirstPerson;
+                FollowingAI = false;
+            }
+        }
+        ApplyModeCursorAndAvatarVisibility();
+        UpdateCameraTransform();
+        ThirdPersonSimBotFollowChanged?.Invoke(active);
+    }
+
+    /// <summary>
+    /// Updates the read-only SimBot pivot and voxel-resolved 3rd-person camera offset for tick <paramref name="tick"/>.
+    /// </summary>
+    public void SetThirdPersonSimBotFollowTarget(Vector3 pivot, ulong tick, Vector3 cameraOffset)
+    {
+        _simBotObserverOffset = cameraOffset;
+        if (tick == _simBotObserverLastTick) return;
+        bool jump = _simBotObserverLastTick == 0 || _simBotObserverTargetPivot.DistanceSquaredTo(pivot) > 4.0f;
+        _simBotObserverPrevPivot = jump ? pivot : _simBotObserverTargetPivot;
+        _simBotObserverTargetPivot = pivot;
+        if (jump) _simBotObserverVisualPivot = pivot;
+        _simBotObserverTimeSinceTick = 0f;
+        _simBotObserverLastTick = tick;
+    }
+
     /// <summary>The look direction of the mouse yaw and pitch (the possession camera sits behind the pivot on it).</summary>
     public SVector3 LookDirection => new(-MathF.Sin(_heroYaw) * MathF.Cos(_heroPitch), MathF.Sin(_heroPitch), -MathF.Cos(_heroYaw) * MathF.Cos(_heroPitch));
 
@@ -259,6 +309,11 @@ public partial class CameraController : Node3D
         {
             if (keyEvent.Keycode == Key.V || keyEvent.Keycode == Key.F5)
             {
+                if (keyEvent.Keycode == Key.F5 && _simBotObserverFollow)
+                {
+                    SetThirdPersonSimBotFollow(false);
+                    return;
+                }
                 CycleMode();
                 return;
             }
@@ -304,6 +359,10 @@ public partial class CameraController : Node3D
 
     public void CycleMode()
     {
+        bool wasObserver = _simBotObserverFollow;
+        _simBotObserverFollow = false;
+        _simBotObserverLastTick = 0;
+
         Mode = Mode == CameraMode.HeroFirstPerson ? CameraMode.CommanderOrbit : CameraMode.HeroFirstPerson;
         FollowingAI = false;
 
@@ -313,6 +372,10 @@ public partial class CameraController : Node3D
         }
 
         ApplyModeCursorAndAvatarVisibility();
+        if (wasObserver)
+        {
+            ThirdPersonSimBotFollowChanged?.Invoke(false);
+        }
         GD.Print($"Camera Mode switched to: {Mode}");
     }
 
@@ -329,11 +392,11 @@ public partial class CameraController : Node3D
 
         if (_heroRig != null)
         {
-            _heroRig.Visible = Mode == CameraMode.CommanderOrbit || _possessionFollow;
+            _heroRig.Visible = Mode == CameraMode.CommanderOrbit || _possessionFollow || _simBotObserverFollow;
         }
         if (HeroAvatar != null)
         {
-            HeroAvatar.Visible = Mode == CameraMode.CommanderOrbit || _possessionFollow;
+            HeroAvatar.Visible = Mode == CameraMode.CommanderOrbit || _possessionFollow || _simBotObserverFollow;
         }
 
         ModeChanged?.Invoke(Mode);
@@ -478,6 +541,11 @@ public partial class CameraController : Node3D
         {
             _possessionTimeSinceTick += dt;
             _possessionVisualPivot = _possessionPrevPivot.Lerp(_possessionTargetPivot, Mathf.Clamp(_possessionTimeSinceTick / SimTickDuration, 0.0f, 1.0f));
+        }
+        if (_simBotObserverFollow)
+        {
+            _simBotObserverTimeSinceTick += dt;
+            _simBotObserverVisualPivot = _simBotObserverPrevPivot.Lerp(_simBotObserverTargetPivot, Mathf.Clamp(_simBotObserverTimeSinceTick / SimTickDuration, 0.0f, 1.0f));
         }
 
         if (!IsUiModalOpen && Mode == CameraMode.CommanderOrbit)
@@ -625,12 +693,19 @@ public partial class CameraController : Node3D
 
     public void SetCommanderOrbitView(Vector3 target, float distance = 32.0f)
     {
+        bool wasObserver = _simBotObserverFollow;
+        _simBotObserverFollow = false;
+        _simBotObserverLastTick = 0;
         IsCameraLocked = false;
         Mode = CameraMode.CommanderOrbit;
         _commanderTarget = target;
         _orbitDistance = distance;
         ApplyModeCursorAndAvatarVisibility();
         UpdateCameraTransform();
+        if (wasObserver)
+        {
+            ThirdPersonSimBotFollowChanged?.Invoke(false);
+        }
     }
 
     public void SetExplicitCameraView(Vector3 eyePos, Vector3 lookTarget)
@@ -668,6 +743,12 @@ public partial class CameraController : Node3D
             // Third person: the resolved offset from the creature's body centre, looking at it.
             Camera.GlobalPosition = _possessionVisualPivot + _possessionOffset;
             if (_possessionOffset.LengthSquared() > 1e-6f) Camera.LookAt(_possessionVisualPivot, Vector3.Up); // no offset before the first frame of the follow
+        }
+        else if (Mode == CameraMode.HeroFirstPerson && _simBotObserverFollow && _simBotObserverLastTick != 0)
+        {
+            // Third-person SimBot observer: camera orbits behind LookDirection at the voxel-safe boom offset.
+            Camera.GlobalPosition = _simBotObserverVisualPivot + _simBotObserverOffset;
+            if (_simBotObserverOffset.LengthSquared() > 1e-6f) Camera.LookAt(_simBotObserverVisualPivot, Vector3.Up);
         }
         else if (Mode == CameraMode.HeroFirstPerson)
         {

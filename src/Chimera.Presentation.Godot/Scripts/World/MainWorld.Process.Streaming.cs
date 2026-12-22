@@ -26,7 +26,7 @@ public partial class MainWorld
                 // In Commander Orbit, center streaming directly on CommanderTarget on the ground to prevent voids
                 centerPos = _cameraController.CommanderTarget;
             }
-            else if (!TryGetPossessionStreamingAnchor(out centerPos))
+            else if (!TryGetPossessionStreamingAnchor(out centerPos) && !TryGetSimBotObserverStreamingAnchor(out centerPos))
             {
                 centerPos = _cameraController.HeroPosition;
             }

@@ -4,6 +4,7 @@ using Godot;
 using Chimera.Core.Macro.Atmosphere;
 using Chimera.Core.Macro.Biomes;
 using Chimera.Core.Macro.Geology;
+using Chimera.Core.Macro.History;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Macro.Structures;
 using Chimera.Core.Voxels;
@@ -11,24 +12,31 @@ using Chimera.Core.Voxels;
 namespace Chimera.Presentation.Godot.Voxel;
 
 /// <summary>
-/// Far-LOD continuous terrain skirt. Fills the gap between the streamed voxel radius and the horizon
-/// with a coarse heightfield sampled from <see cref="GeologicalStratigraphyGenerator.GetSurfaceElevation"/>
-/// (Law V: every height derives from the world seed). Rebuilt only when the snapped centre changes.
-/// The first build runs on the main thread; later rebuilds sample the terrain on a thread-pool task (6561 columns
-/// took up to 172 ms, a stall every 32 m of travel) and the main thread only creates the mesh from the result.
+/// Far-LOD continuous terrain skirt and mega-monument silhouette renderer. Fills the gap between the streamed voxel
+/// radius and the 3,840 m horizon with two concentric heightfield rings (16 m inner ring to 640 m; 64 m outer ring
+/// to 3,840 m matching Camera3D.Far = 4,000 m, with a 1-cell overlap so there are zero seams) sampled from
+/// <see cref="GeologicalStratigraphyGenerator.GetSurfaceElevation"/> (Law V: every height derives from the world seed),
+/// plus Far-LOD silhouettes for Erdtrees and Necromancer Spires beyond the active voxel perimeter.
 /// </summary>
 public partial class HorizonTerrainSkirtRenderer : Node3D
 {
-    private const int GridHalfCells = 40;          // 80x80 cells
-    private const int CellSizeMeters = 16;         // one chunk per cell
-    private const int SnapMeters = 32;             // recentre granularity (no shimmer)
-    private const float SinkMeters = 1.0f;         // sit slightly below voxel surface to avoid z-fighting
+    private const int GridHalfCells = 40;              // 80x80 cells (16 m -> 640 m radius)
+    private const int CellSizeMeters = 16;             // one chunk per cell
+    private const int OuterGridHalfCells = 60;         // 120x120 cells (64 m -> 3,840 m radius)
+    private const int OuterCellSizeMeters = 64;        // four chunks per cell
+    private const int SnapMeters = 32;                 // recentre granularity (no shimmer)
+    private const float SinkMeters = 1.0f;             // sit slightly below voxel surface to avoid z-fighting
+    private const float OuterSinkMeters = 1.5f;        // sit 0.5 m below inner skirt at 640 m boundary
+    private const float InnerWaterSinkMeters = 0.04f;
+    private const float OuterWaterSinkMeters = 0.12f;
 
     private GeologicalStratigraphyGenerator? _strat;
     private MeshInstance3D? _meshInstance;
+    private MeshInstance3D? _outerMeshInstance;
     private MeshInstance3D? _erdtreeLodMeshInstance;
     private StandardMaterial3D? _erdtreeLodMaterial;
     private ShaderMaterial? _material;
+    private NecromancerSpireRecord[] _farSpires = Array.Empty<NecromancerSpireRecord>();
     private int _innerCells;
     private int _snapX = int.MinValue;
     private int _snapZ = int.MinValue;
@@ -42,8 +50,11 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
     private Color _skyTopColor = new(0.20f, 0.42f, 0.80f);
     private Task<SkirtArrays?>? _pendingBuild; // the background rebuild in flight, if any
 
-    /// <summary>The vertex data of one skirt build. Built off the main thread; the mesh is created on the main thread.</summary>
-    private sealed record SkirtArrays(Vector3[] Vertices, Color[] Colors, Vector3[] Normals, Vector2[] Uvs);
+    /// <summary>The vertex data of one concentric skirt ring. Built off the main thread; the mesh is created on the main thread.</summary>
+    private sealed record RingArrays(Vector3[] Vertices, Color[] Colors, Vector3[] Normals, Vector2[] Uvs);
+
+    /// <summary>Combined vertex data of both concentric skirt rings (inner 640 m + outer 3,840 m).</summary>
+    private sealed record SkirtArrays(RingArrays? Inner, RingArrays? Outer);
 
     public int RebuildCount { get; private set; }
 
@@ -86,15 +97,31 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
         _material.SetShaderParameter("u_storm_wetness", Math.Clamp(stormWetness01, 0f, 1f));
     }
 
-    public void Configure(GeologicalStratigraphyGenerator strat, int renderDistanceChunks, int seaLevelY)
+    public void Configure(
+        GeologicalStratigraphyGenerator strat,
+        int renderDistanceChunks,
+        int seaLevelY,
+        ReadOnlySpan<NecromancerSpireRecord> spires = default)
     {
         _strat = strat;
         _innerCells = Math.Max(1, renderDistanceChunks - 2); // Overlap outer chunk ring to eliminate edge voids
         _waterLevel = seaLevelY;
+        if (!spires.IsEmpty)
+        {
+            SetFarMonuments(spires);
+        }
         if (_material != null)
         {
             _material.SetShaderParameter("sea_level_y", (float)seaLevelY);
         }
+    }
+
+    /// <summary>Registers macro historical monuments (Necromancer Spires) for Far-LOD silhouette rendering.</summary>
+    public void SetFarMonuments(ReadOnlySpan<NecromancerSpireRecord> spires)
+    {
+        _farSpires = spires.IsEmpty ? Array.Empty<NecromancerSpireRecord>() : spires.ToArray();
+        _erdtreeSnapX = int.MinValue;
+        _erdtreeSnapZ = int.MinValue;
     }
 
     public override void _Ready()
@@ -112,6 +139,15 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
             ExtraCullMargin = 4096.0f
         };
         AddChild(_meshInstance);
+
+        _outerMeshInstance = new MeshInstance3D
+        {
+            Name = "OuterSkirtMesh",
+            MaterialOverride = _material,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            ExtraCullMargin = 4096.0f
+        };
+        AddChild(_outerMeshInstance);
 
         _erdtreeLodMaterial = new StandardMaterial3D
         {
@@ -146,7 +182,21 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
         {
             _erdtreeSnapX = sx;
             _erdtreeSnapZ = sz;
-            UpdateErdtreeFarLod(_strat, sx, sz, _innerCells);
+            UpdateFarMonuments(_strat, sx, sz, _innerCells, _farSpires);
+        }
+
+        bool firstBuild = _meshInstance.Mesh == null || (_outerMeshInstance != null && _outerMeshInstance.Mesh == null);
+        bool largeJump = !firstBuild &&
+            (Math.Abs(sx - _snapX) > (GridHalfCells * CellSizeMeters) ||
+             Math.Abs(sz - _snapZ) > (GridHalfCells * CellSizeMeters));
+
+        if (firstBuild || largeJump)
+        {
+            _pendingBuild = null; // supersede any stale in-flight build on startup or >640m teleport
+            _snapX = sx;
+            _snapZ = sz;
+            ApplyArrays(BuildArrays(_strat, sx, sz, _waterLevel, _innerCells, in _climate));
+            return;
         }
 
         if (_pendingBuild != null)
@@ -161,40 +211,36 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
             return;
         }
 
-        bool firstBuild = _meshInstance.Mesh == null;
         _snapX = sx;
         _snapZ = sz;
         var strat = _strat;
         int waterLevel = _waterLevel;
         int innerCells = _innerCells;
         var climate = _climate;
-        if (firstBuild)
-        {
-            ApplyArrays(BuildArrays(strat, sx, sz, waterLevel, innerCells, in climate)); // the horizon is there in the first frame
-            return;
-        }
         _pendingBuild = Task.Run(() => BuildArrays(strat, sx, sz, waterLevel, innerCells, in climate));
     }
 
-    private void UpdateErdtreeFarLod(GeologicalStratigraphyGenerator strat, int snapX, int snapZ, int innerCells)
+    private void UpdateFarMonuments(
+        GeologicalStratigraphyGenerator strat,
+        int snapX,
+        int snapZ,
+        int innerCells,
+        NecromancerSpireRecord[] spires)
     {
         if (_erdtreeLodMeshInstance == null) return;
-        Span<ErdtreeLandmarkDescriptor> landmarks = stackalloc ErdtreeLandmarkDescriptor[16];
-        float maxRadius = GridHalfCells * CellSizeMeters * 1.4f;
+        Span<ErdtreeLandmarkDescriptor> landmarks = stackalloc ErdtreeLandmarkDescriptor[32];
+        float maxRadius = OuterGridHalfCells * OuterCellSizeMeters;
+        float maxDistSq = maxRadius * maxRadius;
         float minDistSq = (innerCells * CellSizeMeters) * (float)(innerCells * CellSizeMeters);
-        int count = ErdtreeLandmarkLocator.FindErdtreesNear(strat.WorldSeed, strat, snapX, snapZ, maxRadius, landmarks);
-        if (count == 0)
-        {
-            _erdtreeLodMeshInstance.Mesh = null;
-            return;
-        }
+        int erdCount = ErdtreeLandmarkLocator.FindErdtreesNear(strat.WorldSeed, strat, snapX, snapZ, maxRadius, landmarks);
 
         const int trunkSides = 16;
         const int boughCount = 8;
         var verts = new System.Collections.Generic.List<Vector3>();
         var cols = new System.Collections.Generic.List<Color>();
         var norms = new System.Collections.Generic.List<Vector3>();
-        for (int i = 0; i < count; i++)
+        int drawnErdtrees = 0;
+        for (int i = 0; i < erdCount; i++)
         {
             ref readonly var d = ref landmarks[i];
             float dx = d.OriginX - snapX;
@@ -202,12 +248,26 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
             if ((dx * dx) + (dz * dz) < minDistSq) continue;
 
             AppendErdtreeFarLodMesh(in d, trunkSides, boughCount, verts, cols, norms);
+            drawnErdtrees++;
+        }
+
+        int drawnSpires = 0;
+        for (int i = 0; i < spires.Length; i++)
+        {
+            ref readonly var spire = ref spires[i];
+            float dx = spire.LocationX - snapX;
+            float dz = spire.LocationZ - snapZ;
+            float dSq = (dx * dx) + (dz * dz);
+            if (dSq < minDistSq || dSq > maxDistSq) continue;
+
+            AppendNecromancerSpireFarLodMesh(in spire, verts, cols, norms);
+            drawnSpires++;
         }
 
         if (verts.Count == 0)
         {
             _erdtreeLodMeshInstance.Mesh = null;
-            GD.Print($"[ErdtreeFarLod] snap=({snapX},{snapZ}) found={count} drawn=0 (all within minDist={innerCells * CellSizeMeters}m)");
+            GD.Print($"[FarMonumentsLod] snap=({snapX},{snapZ}) erdtrees={erdCount} spires={spires.Length} drawn=0 (all within minDist={innerCells * CellSizeMeters}m or out of {maxRadius:F0}m range)");
             return;
         }
 
@@ -219,7 +279,8 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
         var mesh = new ArrayMesh();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
         _erdtreeLodMeshInstance.Mesh = mesh;
-        GD.Print($"[ErdtreeFarLod] snap=({snapX},{snapZ}) found={count} verts={verts.Count} first=({landmarks[0].OriginX},{landmarks[0].BaseY},{landmarks[0].OriginZ}) H={landmarks[0].HeightMeters}m");
+        string firstErd = erdCount > 0 ? $"firstErd=({landmarks[0].OriginX},{landmarks[0].BaseY},{landmarks[0].OriginZ}) H={landmarks[0].HeightMeters}m" : "firstErd=none";
+        GD.Print($"[FarMonumentsLod] snap=({snapX},{snapZ}) erdtrees={drawnErdtrees}/{erdCount} spires={drawnSpires}/{spires.Length} verts={verts.Count} {firstErd}");
     }
 
     /// <summary>
@@ -479,6 +540,110 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
         }
     }
 
+    /// <summary>
+    /// Builds a Far-LOD Necromancer Spire silhouette matching <see cref="ProceduralStructurePlacer.GenerateNecromancerSpireTower"/>:
+    /// grounded basalt plinth, fluted obsidian tower shaft, jagged parapet battlements, and central arcane pinnacle.
+    /// All triangles enforce strict Godot CW front-facing winding.
+    /// </summary>
+    private static void AppendNecromancerSpireFarLodMesh(
+        in NecromancerSpireRecord spire,
+        System.Collections.Generic.List<Vector3> verts,
+        System.Collections.Generic.List<Color> cols,
+        System.Collections.Generic.List<Vector3> norms)
+    {
+        float cx = spire.LocationX;
+        float baseY = spire.LocationY;
+        float cz = spire.LocationZ;
+
+        var basaltVec = VoxelColorPalette.GetBaseColor(MaterialId.RockBasalt);
+        var obsidianVec = VoxelColorPalette.GetBaseColor(MaterialId.RockObsidian);
+        Color basaltDark = new(basaltVec.X * 0.78f, basaltVec.Y * 0.78f, basaltVec.Z * 0.82f);
+        Color basaltLight = new(basaltVec.X * 1.12f, basaltVec.Y * 1.12f, basaltVec.Z * 1.18f);
+        Color obsidianShadow = new(obsidianVec.X * 0.85f, obsidianVec.Y * 0.85f, obsidianVec.Z * 0.95f);
+        Color obsidianRidge = new(obsidianVec.X * 1.65f, obsidianVec.Y * 1.55f, obsidianVec.Z * 2.05f);
+
+        // 1. Stepped basalt plinth + fluted obsidian tower shaft (grounded 6m below surfaceY)
+        const int sides = 10;
+        ReadOnlySpan<float> ringY = stackalloc float[] { -6.0f, 0.0f, 4.0f, 12.0f, 19.0f, 22.0f };
+        ReadOnlySpan<float> ringR = stackalloc float[] { 5.8f, 5.2f, 4.4f, 3.8f, 4.1f, 4.5f };
+
+        var prevPos = new Vector3[sides];
+        var prevNorm = new Vector3[sides];
+        var prevCol = new Color[sides];
+        var curPos = new Vector3[sides];
+        var curNorm = new Vector3[sides];
+        var curCol = new Color[sides];
+
+        for (int r = 0; r < ringY.Length; r++)
+        {
+            float y = baseY + ringY[r];
+            float rad = ringR[r];
+            bool isPlinth = r <= 1;
+            Color darkCol = isPlinth ? basaltDark : obsidianShadow;
+            Color brightCol = isPlinth ? basaltLight : obsidianRidge;
+
+            for (int s = 0; s < sides; s++)
+            {
+                float a = (s / (float)sides) * MathF.Tau;
+                float nx = MathF.Cos(a);
+                float nz = MathF.Sin(a);
+                float flute = 1.0f + (0.06f * MathF.Cos(a * 5.0f));
+                curPos[s] = new Vector3(cx + (nx * rad * flute), y, cz + (nz * rad * flute));
+                curNorm[s] = new Vector3(nx, r == 0 ? 0.2f : 0.05f, nz).Normalized();
+                curCol[s] = darkCol.Lerp(brightCol, 0.35f + (0.65f * (0.5f + (0.5f * MathF.Cos(a * 5.0f)))));
+            }
+
+            if (r > 0)
+            {
+                for (int s = 0; s < sides; s++)
+                {
+                    int sNext = (s + 1) % sides;
+                    AddOutwardQuad(
+                        verts, cols, norms,
+                        prevPos[s], prevPos[sNext], curPos[sNext], curPos[s],
+                        prevCol[s], prevCol[sNext], curCol[sNext], curCol[s],
+                        prevNorm[s], prevNorm[sNext], curNorm[sNext], curNorm[s]);
+                }
+            }
+
+            Array.Copy(curPos, prevPos, sides);
+            Array.Copy(curNorm, prevNorm, sides);
+            Array.Copy(curCol, prevCol, sides);
+        }
+
+        // Parapet roof cap at baseY + 22m
+        Vector3 roofCenter = new(cx, baseY + 22.0f, cz);
+        for (int s = 0; s < sides; s++)
+        {
+            int sNext = (s + 1) % sides;
+            AddOutwardTri(
+                verts, cols, norms,
+                prevPos[s], prevPos[sNext], roofCenter,
+                prevCol[s], prevCol[sNext], basaltDark,
+                Vector3.Up, Vector3.Up, Vector3.Up,
+                Vector3.Up);
+        }
+
+        // 2. Jagged obsidian parapet crenellations around the rim
+        const int merlonCount = 8;
+        for (int m = 0; m < merlonCount; m++)
+        {
+            float a = (m / (float)merlonCount) * MathF.Tau;
+            float mx = cx + (MathF.Cos(a) * 3.9f);
+            float mz = cz + (MathF.Sin(a) * 3.9f);
+            Vector3 mBase = new(mx, baseY + 21.5f, mz);
+            Vector3 mTop = new(mx + (MathF.Cos(a) * 0.45f), baseY + 25.2f, mz + (MathF.Sin(a) * 0.45f));
+            AppendTaperedLimb(verts, cols, norms, mBase, mTop, 0.85f, 0.22f, sides: 4, obsidianRidge, obsidianShadow);
+        }
+
+        // 3. Central Arcane Spire Pinnacle (basalt collar -> sharp obsidian needle)
+        Vector3 pinBase = new(cx, baseY + 21.8f, cz);
+        Vector3 pinMid = new(cx, baseY + 25.5f, cz);
+        Vector3 pinTip = new(cx, baseY + 30.5f, cz);
+        AppendTaperedLimb(verts, cols, norms, pinBase, pinMid, 1.55f, 0.95f, sides: 6, basaltLight, basaltDark);
+        AppendTaperedLimb(verts, cols, norms, pinMid, pinTip, 0.95f, 0.08f, sides: 6, obsidianRidge, obsidianShadow);
+    }
+
     private static void AddOutwardQuad(
         System.Collections.Generic.List<Vector3> verts,
         System.Collections.Generic.List<Color> cols,
@@ -523,22 +688,102 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
             return;
         }
 
-        var arrays = new global::Godot.Collections.Array();
-        arrays.Resize((int)Mesh.ArrayType.Max);
-        arrays[(int)Mesh.ArrayType.Vertex] = built.Vertices;
-        arrays[(int)Mesh.ArrayType.Color] = built.Colors;
-        arrays[(int)Mesh.ArrayType.Normal] = built.Normals;
-        arrays[(int)Mesh.ArrayType.TexUV] = built.Uvs;
-        var mesh = new ArrayMesh();
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-        _meshInstance!.Mesh = mesh;
+        if (_meshInstance != null)
+        {
+            _meshInstance.Mesh = CreateArrayMesh(built.Inner);
+        }
+        if (_outerMeshInstance != null)
+        {
+            _outerMeshInstance.Mesh = CreateArrayMesh(built.Outer);
+        }
         RebuildCount++;
     }
 
-    /// <summary>Any thread: samples the terrain around the centre and builds the skirt vertex data. Reads no field.</summary>
-    private static SkirtArrays? BuildArrays(GeologicalStratigraphyGenerator strat, int centerX, int centerZ, int waterLevel, int innerCells, in AlpineClimateSettings climate)
+    private static ArrayMesh? CreateArrayMesh(RingArrays? ring)
     {
-        int n = GridHalfCells * 2 + 1;
+        if (ring == null)
+        {
+            return null;
+        }
+
+        var arrays = new global::Godot.Collections.Array();
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = ring.Vertices;
+        arrays[(int)Mesh.ArrayType.Color] = ring.Colors;
+        arrays[(int)Mesh.ArrayType.Normal] = ring.Normals;
+        arrays[(int)Mesh.ArrayType.TexUV] = ring.Uvs;
+        var mesh = new ArrayMesh();
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        return mesh;
+    }
+
+    /// <summary>Any thread: samples the terrain around the centre for both concentric rings. Reads no field.</summary>
+    private static SkirtArrays? BuildArrays(
+        GeologicalStratigraphyGenerator strat,
+        int centerX,
+        int centerZ,
+        int waterLevel,
+        int innerCells,
+        in AlpineClimateSettings climate)
+    {
+        int innerRadiusMeters = GridHalfCells * CellSizeMeters; // 640 m
+        RingArrays? inner = BuildSkirtRing(
+            strat,
+            centerX,
+            centerZ,
+            waterLevel,
+            in climate,
+            gridHalfCells: GridHalfCells,
+            cellSizeMeters: CellSizeMeters,
+            innerSkipCells: innerCells,
+            skipBoxHalfMeters: -1,
+            sinkInsideMeters: (innerCells + 1) * CellSizeMeters,
+            baseSinkMeters: SinkMeters,
+            waterSinkMeters: InnerWaterSinkMeters,
+            overlapLandSinkMeters: CellSizeMeters,
+            overlapWaterSinkMeters: 0.0f);
+
+        RingArrays? outer = BuildSkirtRing(
+            strat,
+            centerX,
+            centerZ,
+            waterLevel,
+            in climate,
+            gridHalfCells: OuterGridHalfCells,
+            cellSizeMeters: OuterCellSizeMeters,
+            innerSkipCells: -1,
+            skipBoxHalfMeters: innerRadiusMeters - OuterCellSizeMeters, // 640 - 64 = 576 m (1-cell overlap)
+            sinkInsideMeters: innerRadiusMeters - 1,                  // sink 576 m perimeter under inner skirt
+            baseSinkMeters: OuterSinkMeters,
+            waterSinkMeters: OuterWaterSinkMeters,
+            overlapLandSinkMeters: CellSizeMeters,
+            overlapWaterSinkMeters: 0.4f);
+
+        if (inner == null && outer == null)
+        {
+            return null;
+        }
+
+        return new SkirtArrays(inner, outer);
+    }
+
+    private static RingArrays? BuildSkirtRing(
+        GeologicalStratigraphyGenerator strat,
+        int centerX,
+        int centerZ,
+        int waterLevel,
+        in AlpineClimateSettings climate,
+        int gridHalfCells,
+        int cellSizeMeters,
+        int innerSkipCells,
+        int skipBoxHalfMeters,
+        int sinkInsideMeters,
+        float baseSinkMeters,
+        float waterSinkMeters,
+        float overlapLandSinkMeters,
+        float overlapWaterSinkMeters)
+    {
+        int n = (gridHalfCells * 2) + 1;
         var heights = new float[n * n];
         var trueHeights = new float[n * n];
         var smoothNormals = new Vector3[n * n];
@@ -546,21 +791,22 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
         var turfWeights = new float[n * n];
         ulong seed = strat.WorldSeed;
 
-        for (int iz = 0; iz < n; iz++)
+        var climateCopy = climate;
+        Parallel.For(0, n, iz =>
         {
             for (int ix = 0; ix < n; ix++)
             {
-                int wx = centerX + (ix - GridHalfCells) * CellSizeMeters;
-                int wz = centerZ + (iz - GridHalfCells) * CellSizeMeters;
+                int wx = centerX + ((ix - gridHalfCells) * cellSizeMeters);
+                int wz = centerZ + ((iz - gridHalfCells) * cellSizeMeters);
                 float h = strat.GetContinuousSurfaceElevation(wx, wz);
-                trueHeights[iz * n + ix] = h;
+                trueHeights[(iz * n) + ix] = h;
                 // Keep water flush just below near-chunk water (SeaLevelY) without sinking dry hollows below sea_level_y.
-                heights[iz * n + ix] = h < waterLevel ? (waterLevel - 0.04f) : (h - SinkMeters);
+                heights[(iz * n) + ix] = h < waterLevel ? (waterLevel - waterSinkMeters) : (h - baseSinkMeters);
             }
-        }
+        });
 
         // Compute smooth per-vertex central-difference normals & PBR terrain colors (eliminates low-poly faceting)
-        for (int iz = 0; iz < n; iz++)
+        Parallel.For(0, n, iz =>
         {
             int zPrev = Math.Max(0, iz - 1);
             int zNext = Math.Min(n - 1, iz + 1);
@@ -568,17 +814,17 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
             {
                 int xPrev = Math.Max(0, ix - 1);
                 int xNext = Math.Min(n - 1, ix + 1);
-                float hL = heights[iz * n + xPrev];
-                float hR = heights[iz * n + xNext];
-                float hD = heights[zPrev * n + ix];
-                float hU = heights[zNext * n + ix];
+                float hL = heights[(iz * n) + xPrev];
+                float hR = heights[(iz * n) + xNext];
+                float hD = heights[(zPrev * n) + ix];
+                float hU = heights[(zNext * n) + ix];
 
-                var norm = new Vector3(hL - hR, 2.0f * CellSizeMeters, hD - hU).Normalized();
-                smoothNormals[iz * n + ix] = norm;
+                var norm = new Vector3(hL - hR, 2.0f * cellSizeMeters, hD - hU).Normalized();
+                smoothNormals[(iz * n) + ix] = norm;
 
-                int wx = centerX + (ix - GridHalfCells) * CellSizeMeters;
-                int wz = centerZ + (iz - GridHalfCells) * CellSizeMeters;
-                float worldY = trueHeights[iz * n + ix];
+                int wx = centerX + ((ix - gridHalfCells) * cellSizeMeters);
+                int wz = centerZ + ((iz - gridHalfCells) * cellSizeMeters);
+                float worldY = trueHeights[(iz * n) + ix];
                 float slope = 1.0f - Math.Clamp(norm.Y, 0.0f, 1.0f);
                 // Core-authoritative ground class: bedrock shows where the soil layer is stripped (cliffs, outcrops, peaks).
                 int surfaceY = strat.GetSurfaceElevation(wx, wz);
@@ -590,12 +836,12 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
                 Color ground = ColorForTerrain(worldY, slope, new Color(rockRgb.X, rockRgb.Y, rockRgb.Z), waterLevel);
                 // Core frost index (air temperature from climate and altitude) in the alpha channel: the shader
                 // derives cured alpine grass and slope-coupled snow from it. No fixed snow altitude.
-                float tempK = AlpineSurfaceClimate.SurfaceTemperatureK(seed, wx, worldY, wz, waterLevel, in climate);
-                ground.A = worldY < waterLevel ? 0.0f : AlpineSurfaceClimate.FrostIndex01(tempK, in climate);
-                vertexColors[iz * n + ix] = ground;
-                turfWeights[iz * n + ix] = bedrock ? 0.0f : 1.0f;
+                float tempK = AlpineSurfaceClimate.SurfaceTemperatureK(seed, wx, worldY, wz, waterLevel, in climateCopy);
+                ground.A = worldY < waterLevel ? 0.0f : AlpineSurfaceClimate.FrostIndex01(tempK, in climateCopy);
+                vertexColors[(iz * n) + ix] = ground;
+                turfWeights[(iz * n) + ix] = bedrock ? 0.0f : 1.0f;
             }
-        }
+        });
 
         var verts = new System.Collections.Generic.List<Vector3>(n * n * 4);
         var colors = new System.Collections.Generic.List<Color>(n * n * 4);
@@ -606,27 +852,41 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
         {
             for (int ix = 0; ix < n - 1; ix++)
             {
-                int dx = Math.Abs(ix - GridHalfCells);
-                int dz = Math.Abs(iz - GridHalfCells);
-                if (Math.Max(dx, dz) < innerCells)
+                int relX0 = (ix - gridHalfCells) * cellSizeMeters;
+                int relZ0 = (iz - gridHalfCells) * cellSizeMeters;
+                int relX1 = relX0 + cellSizeMeters;
+                int relZ1 = relZ0 + cellSizeMeters;
+
+                if (innerSkipCells > 0)
                 {
-                    continue; // covered by real voxel chunks
+                    int dx = Math.Abs(ix - gridHalfCells);
+                    int dz = Math.Abs(iz - gridHalfCells);
+                    if (Math.Max(dx, dz) < innerSkipCells)
+                    {
+                        continue; // covered by real voxel chunks
+                    }
+                }
+                else if (skipBoxHalfMeters > 0 &&
+                    relX0 >= -skipBoxHalfMeters && relX1 <= skipBoxHalfMeters &&
+                    relZ0 >= -skipBoxHalfMeters && relZ1 <= skipBoxHalfMeters)
+                {
+                    continue; // covered by inner 16 m skirt (leaving a 1-cell overlap band)
                 }
 
-                float x0 = centerX + (ix - GridHalfCells) * CellSizeMeters;
-                float z0 = centerZ + (iz - GridHalfCells) * CellSizeMeters;
-                float x1 = x0 + CellSizeMeters;
-                float z1 = z0 + CellSizeMeters;
+                float x0 = centerX + relX0;
+                float z0 = centerZ + relZ0;
+                float x1 = x0 + cellSizeMeters;
+                float z1 = z0 + cellSizeMeters;
 
-                int i00 = iz * n + ix;
-                int i10 = iz * n + ix + 1;
-                int i01 = (iz + 1) * n + ix;
-                int i11 = (iz + 1) * n + ix + 1;
+                int i00 = (iz * n) + ix;
+                int i10 = (iz * n) + ix + 1;
+                int i01 = ((iz + 1) * n) + ix;
+                int i11 = ((iz + 1) * n) + ix + 1;
 
-                var a = new Vector3(x0, heights[i00] - (trueHeights[i00] < waterLevel ? 0f : OverlapRingSink(ix, iz, innerCells)), z0);
-                var b = new Vector3(x1, heights[i10] - (trueHeights[i10] < waterLevel ? 0f : OverlapRingSink(ix + 1, iz, innerCells)), z0);
-                var c = new Vector3(x0, heights[i01] - (trueHeights[i01] < waterLevel ? 0f : OverlapRingSink(ix, iz + 1, innerCells)), z1);
-                var d = new Vector3(x1, heights[i11] - (trueHeights[i11] < waterLevel ? 0f : OverlapRingSink(ix + 1, iz + 1, innerCells)), z1);
+                var a = new Vector3(x0, heights[i00] - OverlapRingSink(relX0, relZ0, sinkInsideMeters, trueHeights[i00] < waterLevel, overlapLandSinkMeters, overlapWaterSinkMeters), z0);
+                var b = new Vector3(x1, heights[i10] - OverlapRingSink(relX1, relZ0, sinkInsideMeters, trueHeights[i10] < waterLevel, overlapLandSinkMeters, overlapWaterSinkMeters), z0);
+                var c = new Vector3(x0, heights[i01] - OverlapRingSink(relX0, relZ1, sinkInsideMeters, trueHeights[i01] < waterLevel, overlapLandSinkMeters, overlapWaterSinkMeters), z1);
+                var d = new Vector3(x1, heights[i11] - OverlapRingSink(relX1, relZ1, sinkInsideMeters, trueHeights[i11] < waterLevel, overlapLandSinkMeters, overlapWaterSinkMeters), z1);
 
                 AddSmoothTri(verts, colors, normals, a, b, c, smoothNormals[i00], smoothNormals[i10], smoothNormals[i01], vertexColors[i00], vertexColors[i10], vertexColors[i01]);
                 uvs.Add(new Vector2(turfWeights[i00], trueHeights[i00])); uvs.Add(new Vector2(turfWeights[i10], trueHeights[i10])); uvs.Add(new Vector2(turfWeights[i01], trueHeights[i01]));
@@ -640,7 +900,7 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
             return null;
         }
 
-        return new SkirtArrays(verts.ToArray(), colors.ToArray(), normals.ToArray(), uvs.ToArray());
+        return new RingArrays(verts.ToArray(), colors.ToArray(), normals.ToArray(), uvs.ToArray());
     }
 
     private static void AddSmoothTri(
@@ -657,14 +917,24 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
     }
 
     /// <summary>
-    /// Extra sink of the vertices in the ring that overlaps the voxel chunks. A 16 m cell cannot follow a gorge, an arch
-    /// or a lake bowl: there the coarse surface stood above the real terrain and showed as flat triangles. One cell of
-    /// sink hides it under the voxel terrain; where a chunk is not loaded yet, the lower skirt still fills the gap.
+    /// Extra sink of the vertices in the overlap ring against the finer inner layer (voxel chunks for the 16 m ring,
+    /// or the 16 m ring for the 64 m outer ring), preventing coarse triangles from poking above finer geometry while
+    /// still filling any unstreamed edge.
     /// </summary>
-    private static float OverlapRingSink(int ix, int iz, int innerCells)
+    private static float OverlapRingSink(
+        int relX,
+        int relZ,
+        int sinkInsideMeters,
+        bool isWater,
+        float overlapLandSinkMeters,
+        float overlapWaterSinkMeters)
     {
-        int ring = Math.Max(Math.Abs(ix - GridHalfCells), Math.Abs(iz - GridHalfCells));
-        return ring <= innerCells + 1 ? CellSizeMeters : 0.0f;
+        int dist = Math.Max(Math.Abs(relX), Math.Abs(relZ));
+        if (dist > sinkInsideMeters)
+        {
+            return 0.0f;
+        }
+        return isWater ? overlapWaterSinkMeters : overlapLandSinkMeters;
     }
 
     private static Color ColorForTerrain(float y, float slope, Color rockMaterial, int waterLevel)

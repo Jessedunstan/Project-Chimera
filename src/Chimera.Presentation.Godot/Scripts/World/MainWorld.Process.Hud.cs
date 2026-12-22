@@ -16,7 +16,7 @@ public partial class MainWorld
     {
         if (_crosshairLabel != null && _cameraController != null)
         {
-            _crosshairLabel.Visible = _cameraController.Mode != CameraMode.CommanderOrbit && !(_creativeMenu?.IsOpen ?? false) && !(_heroInventoryMenu?.IsOpen ?? false) && !_isPaused;
+            _crosshairLabel.Visible = _cameraController.Mode != CameraMode.CommanderOrbit && !_thirdPersonSimBotFollow && !_possessionFollowOn && !(_creativeMenu?.IsOpen ?? false) && !(_heroInventoryMenu?.IsOpen ?? false) && !_isPaused;
         }
 
         if (_architectMenu != null && _cameraController != null)

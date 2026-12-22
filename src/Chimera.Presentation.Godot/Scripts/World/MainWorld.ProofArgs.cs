@@ -707,6 +707,15 @@ public partial class MainWorld
                 GD.Print("[MainWorld] Automated Human Castle workers & masonry proof capture active!");
                 break;
             }
+            if (arg == "--capture-pillar7-proof")
+            {
+                _autoCapturePillar7Proof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                GD.Print("[MainWorld] Automated Pillar 7 (Glider, Bounty/Mount, OBB Vehicle & Enterprise) proof capture active!");
+                break;
+            }
         }
 
         // Process direct test scenario and spawn routing arguments
@@ -764,6 +773,13 @@ public partial class MainWorld
                     TeleportHero(new Vector3(x, y, z));
                     GD.Print($"[MainWorld.CommandLine] Spawned hero at coordinates ({x:F1}, {y:F1}, {z:F1})");
                 }
+            }
+            else if (a.Equals("--follow-simbot", StringComparison.OrdinalIgnoreCase) ||
+                     a.Equals("--follow_simbot", StringComparison.OrdinalIgnoreCase) ||
+                     a.Equals("--follow-bot", StringComparison.OrdinalIgnoreCase))
+            {
+                SetThirdPersonSimBotFollow(true);
+                GD.Print("[MainWorld.CommandLine] Hero 3rd-person SimBot observer follow active (--follow-simbot).");
             }
         }
     }
