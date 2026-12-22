@@ -82,6 +82,7 @@ public enum MaterialId : ushort
     OreKimberlite = 311,
     OreSphalerite = 312, // Zinc ore
     OreCinnabar = 313, // Mercury ore
+    OreSkyStone = 314, // Altitude-locked magnetic sky-stone ore (subterranean diamagnetic vein)
     MineralSlag = 320, // Smelting byproduct: Calcium silicate glassy slag
 
     // --- Gems (350 - 399) ---

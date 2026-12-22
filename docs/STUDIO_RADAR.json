@@ -64,9 +64,14 @@
     "Phase2B_ZeroFloatingRootsSupportsAndFoundations",
     "Phase1D_NaturalDiggingDepthAndNeighborRidgelineContract",
     "Phase3_DirtTownMaterialFracture_HJas6mdFDqI_NonClipping_Persistence",
-    "Phase4_RefinedMaterials_Workstations_MarketBubbles_LegendaryMasters"
+    "Phase4_RefinedMaterials_Workstations_MarketBubbles_LegendaryMasters",
+    "Phase5_HybridAaaSheathMesh_And_FormPreservingBreakage",
+    "REQ_VEC_01_04_VectorGraphicsAndSdf",
+    "REQ_TURN_01_05_IsometricTurnModeAndCoopPause",
+    "Pillar7A_R1_GrappleThrowReleaseAndWallImpact",
+    "Pillar7A_R2_R3_CD2_ThermalGlider_SkyStone_ElementalCoupler"
   ],
-  "nextMilestone": "Phase5_HybridAaaSheathMesh_And_FormPreservingBreakage",
+  "nextMilestone": "Pillar7A_CD3_CD4_CombatBossGauntlet_And_CombinatorialRuneCores",
   "testsPassing": 2539,
   "liveModules": 36,
   "ghostGaps": 0,

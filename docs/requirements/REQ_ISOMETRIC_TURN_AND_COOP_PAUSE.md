@@ -1,6 +1,6 @@
-# Requirement Specification: Isometric Turn-Mode, BG3 Auto-Approach & Co-op Pause Authority
+﻿# Requirement Specification: Isometric Turn-Mode, BG3 Auto-Approach & Co-op Pause Authority
 
-> **Status:** Authoritative Requirement (`Written in Stone` — formalized from Owner `/SOC` 2026-12-21)
+> **Status:** Authoritative Requirement (`Written in Stone` -- formalized from Owner `/SOC` 2026-12-21)
 > **Scope:** `Chimera.Core` (turn/pause state machine, range-approach solver, co-op authority) + `Chimera.Presentation.Godot` (2D-sprite isometric Commander view, spell/attack targeting, hotkey fallback).
 
 ---
@@ -31,8 +31,8 @@
 ---
 
 ## Verification Checklist
-- [ ] **[REQ-TURN-01]** Pure C# turn-mode pause/auto-unpause state machine (`IsometricTurnModeController` / `TurnModeState`) in `Chimera.Core` (zero `Godot.*`, deterministic 60Hz tick).
-- [ ] **[REQ-TURN-02]** BG3-style minimum-distance approach solver (`MinimumAttackRangeApproach` / range-stop pathing) wired before spell/attack execution.
-- [ ] **[REQ-TURN-03]** Co-op Host-authoritative tick + Host failsafe force-unpause + public-server hotkey-only mode (`CanManualPause = false`).
-- [ ] **[REQ-TURN-04]** Proximity-gated `CoopTurnBubbleRadius` disabling turn-pause for distant peers + auto-release on bubble exit/disconnect.
-- [ ] **[REQ-TURN-05]** xUnit behavioral tests in `src/Chimera.Tests/` (with real `Assert.*` checks) + Godot 2D-sprite isometric Commander UI wiring.
+- [x] **[REQ-TURN-01]** Pure C# turn-mode pause/auto-unpause state machine (`IsometricTurnModeController` / `TurnModeState`) in `Chimera.Core` (zero `Godot.*`, deterministic 60Hz tick).
+- [x] **[REQ-TURN-02]** BG3-style minimum-distance approach solver (`MinimumAttackRangeApproach` / range-stop pathing) wired before spell/attack execution.
+- [x] **[REQ-TURN-03]** Co-op Host-authoritative tick + Host failsafe force-unpause + public-server hotkey-only mode (`CanManualPause = false`).
+- [x] **[REQ-TURN-04]** Proximity-gated `CoopTurnBubbleRadius` disabling turn-pause for distant peers + auto-release on bubble exit/disconnect.
+- [x] **[REQ-TURN-05]** xUnit behavioral tests in `src/Chimera.Tests/` (with real `Assert.*` checks) + Godot 2D-sprite isometric Commander UI wiring.

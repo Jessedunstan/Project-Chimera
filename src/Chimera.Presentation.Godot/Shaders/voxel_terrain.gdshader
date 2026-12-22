@@ -38,6 +38,12 @@ uniform float u_cloud_thickness = 38.0;
 uniform vec3 u_sun_direction = vec3(0.45, 0.75, 0.48);
 uniform float u_storm_wetness : hint_range(0.0, 1.0) = 0.0;
 
+// --- SDF Proximity Ground-Contact Blending & Soft Contact Shadows (REQ-VEC-02) ---
+uniform vec4 u_sdf_contact_spheres[8];
+uniform int u_sdf_contact_count = 0;
+uniform float u_sdf_contact_shadow_strength : hint_range(0.0, 1.0) = 0.52;
+uniform float u_sdf_ground_contact_blend : hint_range(0.0, 1.0) = 0.38;
+
 // Surface look (Core SurfaceLookSettings, sliders 680 - 691): bare rock, exposed ore and near-field grass.
 #include "res://Shaders/surface_look.gdshaderinc"
 uniform float u_rock_strata_contrast : hint_range(0.0, 1.0) = 0.10;
@@ -528,14 +534,18 @@ void fragment() {
         float moss_patch = smoothstep(0.38, 0.74, terrain_fbm2D(v_world_position.xz * 0.24 + vec2(v_world_position.y * 0.22)));
         vec3 slope_earth_moss = mix(earth_loam, deep_moss, moss_patch * 0.58);
 
-        // Authentic talus scree / angular gravel apron strictly where Core Soil physically borders Core Bedrock
-        float scree_border = clamp(core_soil_w * core_rock_w * 4.5, 0.0, 1.0);
+        // Sharp height-modulated soil-over-rock contact edge (distinct 1-2 tile spread, never blurry fade)
+        float soil_rock_sum = max(core_soil_w + core_rock_w, 0.001);
+        float soil_share = core_soil_w / soil_rock_sum;
+        float contact_height = 0.48 + (tri_mid - 0.5) * 0.28 + (fine_grain - 0.5) * 0.14;
+        float sharp_dirt_mask = smoothstep(contact_height - 0.045, contact_height + 0.045, soil_share);
+        float scree_lip = smoothstep(0.06, 0.14, core_soil_w) * smoothstep(0.06, 0.14, core_rock_w) * (1.0 - abs(sharp_dirt_mask * 2.0 - 1.0));
         float pebble_speck = smooth_noise2D(v_world_position.xz * 5.2 + vec2(v_world_position.y * 3.4));
         vec3 scree_col = mix(vec3(0.26, 0.24, 0.21), vec3(0.44, 0.41, 0.37), pebble_speck);
-        slope_earth_moss = mix(slope_earth_moss, scree_col, scree_border * 0.78);
+        slope_earth_moss = mix(slope_earth_moss, scree_col, scree_lip * 0.55);
 
         float turf_w = clamp(core_turf_w + (mid_tuft - 0.5) * 0.24, 0.0, 1.0);
-        turf_w = smoothstep(0.14, 0.76, turf_w) * (1.0 - scree_border * 0.88);
+        turf_w = smoothstep(0.14, 0.76, turf_w) * (1.0 - scree_lip * 0.65);
         vec3 soil_final = mix(slope_earth_moss, lush_grass, turf_w);
         soil_final *= (1.0 - (0.38 * moisture));
 
@@ -601,9 +611,12 @@ void fragment() {
         sed_snow_col *= (1.0 - (0.44 * moisture));
         float sed_rough = mix(0.84, 0.18, moisture * moisture);
 
-        // Composite final Core-authoritative terrain surface
-        base_color = soil_final * w_soil + rock_col * w_rock + sed_snow_col * w_sedsnow;
-        mat_roughness = (mix(0.86, 0.38, moisture * moisture) * w_soil) + (mix(0.92, 0.44, moisture * moisture) * w_rock) + (mix(0.84, 0.38, moisture * moisture) * w_sedsnow);
+        // Composite final Core-authoritative terrain surface with crisp height-modulated soil-over-rock boundary
+        float soil_rock_pair = w_soil + w_rock;
+        float sharp_soil_w = soil_rock_pair * sharp_dirt_mask;
+        float sharp_rock_w = soil_rock_pair * (1.0 - sharp_dirt_mask);
+        base_color = soil_final * sharp_soil_w + rock_col * sharp_rock_w + sed_snow_col * w_sedsnow;
+        mat_roughness = (mix(0.86, 0.38, moisture * moisture) * sharp_soil_w) + (mix(0.92, 0.44, moisture * moisture) * sharp_rock_w) + (mix(0.84, 0.38, moisture * moisture) * w_sedsnow);
 
         // 4b. Slope- and temperature-coupled snow (Core frost index; zero flat altitude cutoffs).
         // Snow stays on gentle ground and in hollows, slides off steep faces, and rock ribs break through first.
@@ -811,6 +824,24 @@ void fragment() {
         mat_roughness = mix(mat_roughness, 0.16, rain_mask * 0.85);
         surface_specular = mix(surface_specular, 0.72, rain_mask * 0.75);
     }
+
+    // SDF Proximity Ground-Contact Blending & Soft Contact Shadows (REQ-VEC-02)
+    float sdf_contact_shadow = 1.0;
+    float ground_contact_seam = 0.0;
+    int active_sdf = min(u_sdf_contact_count, 8);
+    for (int s_idx = 0; s_idx < active_sdf; s_idx++) {
+        vec4 sp = u_sdf_contact_spheres[s_idx];
+        float r = max(0.05, sp.w);
+        vec3 delta = v_world_position - sp.xyz;
+        float horiz_dist = length(delta.xz);
+        float vert_gap = sp.y - v_world_position.y;
+        float prox = 1.0 - smoothstep(0.0, r * 2.2, length(delta) - r * 0.35);
+        float under_foot = smoothstep(-0.25, r * 1.4, vert_gap) * (1.0 - smoothstep(r * 0.4, r * 2.0, horiz_dist));
+        sdf_contact_shadow = min(sdf_contact_shadow, 1.0 - under_foot * u_sdf_contact_shadow_strength);
+        ground_contact_seam = max(ground_contact_seam, prox * smoothstep(-0.2, 0.7, world_n.y));
+    }
+    base_color *= sdf_contact_shadow;
+    base_color = mix(base_color, base_color * vec3(0.76, 0.71, 0.66), ground_contact_seam * u_sdf_ground_contact_blend);
 
     // Continuous Chromatic Adaptation: pawns and terrain blend subtly into ambient palette
     vec3 adapted_albedo = mix(base_color, global_ambient_color.rgb, chromatic_adaptation * 0.3);

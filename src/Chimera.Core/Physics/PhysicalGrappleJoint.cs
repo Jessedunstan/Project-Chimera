@@ -134,6 +134,38 @@ public struct PhysicalGrappleJoint : IEquatable<PhysicalGrappleJoint>
         dispAttacker = -forceOnDefender * (attackerWeight * (dtSq / MathF.Max(0.1f, massAttackerKg)));
     }
 
+    /// <summary>
+    /// Releases an active entity-to-entity grapple with a momentum-conserving throw impulse (7A.R1).
+    /// Deactivates the joint and returns recoil/throw velocity deltas.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void ReleaseThrowImpulse(
+        float throwImpulseNs,
+        in Vector3 throwDirection,
+        float massAttackerKg,
+        float massDefenderKg,
+        out Vector3 attackerRecoilVel,
+        out Vector3 defenderThrowVel)
+    {
+        IsActive = 0;
+        CurrentTensionMagnitude = 0.0f;
+
+        float dirLenSq = throwDirection.LengthSquared();
+        if (throwImpulseNs <= 0.0f || dirLenSq <= 1e-8f)
+        {
+            attackerRecoilVel = Vector3.Zero;
+            defenderThrowVel = Vector3.Zero;
+            return;
+        }
+
+        Vector3 dir = throwDirection / MathF.Sqrt(dirLenSq);
+        float safeAttackerMass = MathF.Max(1.0f, massAttackerKg);
+        float safeDefenderMass = MathF.Max(1.0f, massDefenderKg);
+
+        defenderThrowVel = dir * (throwImpulseNs / safeDefenderMass);
+        attackerRecoilVel = -dir * (throwImpulseNs / safeAttackerMass);
+    }
+
     public bool Equals(PhysicalGrappleJoint other) =>
         AttackerEntityId == other.AttackerEntityId &&
         DefenderEntityId == other.DefenderEntityId &&

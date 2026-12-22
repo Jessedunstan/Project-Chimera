@@ -40,7 +40,11 @@ public readonly record struct EnvironmentalRenderState(
     float WindVelocityZ = 0.0f,
     float OceanSwellAmplitude = 0.35f,
     float OceanWaveSteepness = 0.40f,
-    float OceanRogueIntensity = 0.0f);
+    float OceanRogueIntensity = 0.0f,
+    float ThermalUpdraftVelocityY = 0.0f)
+{
+    public Vector3 WindVelocity => new(WindVelocityX, ThermalUpdraftVelocityY, WindVelocityZ);
+}
 
 /// <summary>
 /// Standard anatomical socket identifiers for procedural contact combat IK and dismemberment targeting.

@@ -66,7 +66,7 @@ public sealed class TerrainGroundingTests
     /// until reaching natural solid terrain whose smooth SDF density meets <see cref="SmoothVoxelSdfEvaluator.IsoLevel"/>.
     /// Fails if any air or fluid gap exists beneath the base/floor/buttress/pier voxel.
     /// </summary>
-    private static void AssertColumnGroundedToSmoothSdf(
+    private static int AssertColumnGroundedToSmoothSdf(
         VoxelWorld world,
         int x,
         int baseY,
@@ -97,6 +97,7 @@ public sealed class TerrainGroundingTests
         }
 
         Assert.True(anchorY >= minScanY, $"{context}: column ({x}, {z}) from baseY={baseY} never reached smooth-SDF solid natural terrain within {maxScanDepth}m.");
+        return anchorY;
     }
 
     [Fact]
@@ -262,6 +263,8 @@ public sealed class TerrainGroundingTests
 
         ProceduralStructurePlacer.GenerateGiantRedwoodTree(world, cx, surfaceY, cz, height: 70);
 
+        int groundedColumns = 0;
+
         // 4 cardinal root buttresses (r = 0..8)
         for (int r = 0; r <= 8; r++)
         {
@@ -270,6 +273,7 @@ public sealed class TerrainGroundingTests
             AssertColumnGroundedToSmoothSdf(world, cx - r - 3, flareY, cz, 22, $"Redwood -X buttress r={r}");
             AssertColumnGroundedToSmoothSdf(world, cx, flareY, cz + r + 3, 22, $"Redwood +Z buttress r={r}");
             AssertColumnGroundedToSmoothSdf(world, cx, flareY, cz - r - 3, 22, $"Redwood -Z buttress r={r}");
+            groundedColumns += 4;
         }
 
         // Solid trunk ring at surfaceY
@@ -281,9 +285,12 @@ public sealed class TerrainGroundingTests
                 if (v.Material == MaterialId.WoodRedwood)
                 {
                     AssertColumnGroundedToSmoothSdf(world, cx + dx, surfaceY, cz + dz, 22, $"Redwood trunk ({dx},{dz})");
+                    groundedColumns++;
                 }
             }
         }
+
+        Assert.True(groundedColumns > 36, "Expected root buttresses and trunk ring columns to be grounded.");
     }
 
     [Fact]
@@ -296,13 +303,17 @@ public sealed class TerrainGroundingTests
 
         ProceduralStructurePlacer.GenerateDwarvenFortress(world, cx, surfaceY, cz);
 
+        int groundedColumns = 0;
         for (int dz = -6; dz <= 6; dz++)
         {
             for (int dx = -6; dx <= 6; dx++)
             {
                 AssertColumnGroundedToSmoothSdf(world, cx + dx, surfaceY, cz + dz, 20, $"DwarvenFortress ({dx},{dz})");
+                groundedColumns++;
             }
         }
+
+        Assert.Equal(13 * 13, groundedColumns);
     }
 
     [Fact]
@@ -315,6 +326,7 @@ public sealed class TerrainGroundingTests
 
         ProceduralStructurePlacer.GenerateAncientShrine(world, cx, surfaceY, cz);
 
+        int groundedColumns = 0;
         for (int dz = -5; dz <= 5; dz++)
         {
             for (int dx = -5; dx <= 5; dx++)
@@ -324,6 +336,7 @@ public sealed class TerrainGroundingTests
                 if (dx == 0 && dz >= 3) continue;
 
                 AssertColumnGroundedToSmoothSdf(world, cx + dx, surfaceY, cz + dz, 20, $"AncientShrine platform ({dx},{dz})");
+                groundedColumns++;
             }
         }
 
@@ -333,7 +346,10 @@ public sealed class TerrainGroundingTests
             int stepY = surfaceY - step;
             int stepZ = cz + 3 + step;
             AssertColumnGroundedToSmoothSdf(world, cx, stepY - 1, stepZ, 16, $"AncientShrine crypt step={step}");
+            groundedColumns++;
         }
+
+        Assert.True(groundedColumns > 70);
     }
 
     [Fact]
@@ -346,13 +362,17 @@ public sealed class TerrainGroundingTests
 
         ProceduralStructurePlacer.GenerateDesertSunPyramid(world, cx, surfaceY, cz);
 
+        int groundedColumns = 0;
         for (int dz = -7; dz <= 7; dz++)
         {
             for (int dx = -7; dx <= 7; dx++)
             {
                 AssertColumnGroundedToSmoothSdf(world, cx + dx, surfaceY, cz + dz, 20, $"DesertSunPyramid ({dx},{dz})");
+                groundedColumns++;
             }
         }
+
+        Assert.Equal(15 * 15, groundedColumns);
     }
 
     [Fact]
@@ -365,13 +385,17 @@ public sealed class TerrainGroundingTests
 
         ProceduralStructurePlacer.GenerateAgriculturalOutpost(world, cx, surfaceY, cz);
 
+        int groundedColumns = 0;
         for (int dz = -4; dz <= 4; dz++)
         {
             for (int dx = -4; dx <= 4; dx++)
             {
                 AssertColumnGroundedToSmoothSdf(world, cx + dx, surfaceY, cz + dz, 20, $"AgriculturalOutpost ({dx},{dz})");
+                groundedColumns++;
             }
         }
+
+        Assert.Equal(9 * 9, groundedColumns);
     }
 
     [Fact]
@@ -384,13 +408,17 @@ public sealed class TerrainGroundingTests
 
         ProceduralStructurePlacer.GenerateFrontierWatchtower(world, cx, surfaceY, cz);
 
+        int groundedColumns = 0;
         for (int dz = -3; dz <= 3; dz++)
         {
             for (int dx = -3; dx <= 3; dx++)
             {
                 AssertColumnGroundedToSmoothSdf(world, cx + dx, surfaceY, cz + dz, 20, $"FrontierWatchtower ({dx},{dz})");
+                groundedColumns++;
             }
         }
+
+        Assert.Equal(7 * 7, groundedColumns);
     }
 
     [Fact]
@@ -408,6 +436,7 @@ public sealed class TerrainGroundingTests
             (0.45f, 0.45f, "Downhill -X/-Z"),
         };
 
+        int groundedColumns = 0;
         foreach (var (sx, sz, label) in slopes)
         {
             var world = CreateSlopedNaturalTerrainWorld(
@@ -426,17 +455,20 @@ public sealed class TerrainGroundingTests
                 for (int dx = -4; dx <= 8; dx++)
                 {
                     AssertColumnGroundedToSmoothSdf(world, originX + dx, originY, originZ + dz, 20, $"Shelter [{label}] floor ({dx},{dz})");
+                    groundedColumns++;
                 }
             }
 
             // 2. Entrance pressure plate & spike trap (originX + 2, originY, originZ + 5..6)
             AssertColumnGroundedToSmoothSdf(world, originX + 2, originY, originZ + 5, 20, $"Shelter [{label}] pressure plate");
             AssertColumnGroundedToSmoothSdf(world, originX + 2, originY, originZ + 6, 20, $"Shelter [{label}] spike trap");
+            groundedColumns += 2;
 
             // 3. Structural timber post & stone arch abutment piers (originX - 3, originY + 1, originZ - 3..-1)
             for (int az = originZ - 3; az <= originZ - 1; az++)
             {
                 AssertColumnGroundedToSmoothSdf(world, originX - 3, originY + 1, az, 20, $"Shelter [{label}] arch/colonnade pier z={az - originZ}");
+                groundedColumns++;
             }
 
             // 4. Waterworks foundations & piers at originY
@@ -446,14 +478,17 @@ public sealed class TerrainGroundingTests
             for (int gz = ww.SluiceGateZ - 1; gz <= ww.SluiceGateZ + 1; gz++)
             {
                 AssertColumnGroundedToSmoothSdf(world, ww.SluiceGateX, originY, gz, 20, $"Shelter [{label}] sluice gate z={gz}");
+                groundedColumns++;
             }
 
             // Hydrostatic dam piers, sill, reservoir bed, and flume chute
             AssertColumnGroundedToSmoothSdf(world, ww.DamX, originY, ww.DamZ - 1, 20, $"Shelter [{label}] dam north pier");
             AssertColumnGroundedToSmoothSdf(world, ww.DamX, originY, ww.DamZ + 1, 20, $"Shelter [{label}] dam south pier");
+            groundedColumns += 2;
             for (int dx = -3; dx <= 3; dx++)
             {
                 AssertColumnGroundedToSmoothSdf(world, ww.DamX + dx, originY, ww.DamZ, 20, $"Shelter [{label}] dam/flume bed dx={dx}");
+                groundedColumns++;
             }
 
             // Alluvial farm terrace (3x3)
@@ -462,17 +497,22 @@ public sealed class TerrainGroundingTests
                 for (int fx = -2; fx <= 0; fx++)
                 {
                     AssertColumnGroundedToSmoothSdf(world, ww.FarmX + fx, originY, ww.FarmZ + fz, 20, $"Shelter [{label}] farm ({fx},{fz})");
+                    groundedColumns++;
                 }
             }
 
             // Overshot waterwheel stanchion piers & transverse axle/millstone piers
             AssertColumnGroundedToSmoothSdf(world, ww.WaterwheelX, originY, ww.WaterwheelZ - 1, 20, $"Shelter [{label}] waterwheel north pier");
             AssertColumnGroundedToSmoothSdf(world, ww.WaterwheelX, originY, ww.WaterwheelZ + 1, 20, $"Shelter [{label}] waterwheel south pier");
+            groundedColumns += 2;
             for (int az = -5; az <= -2; az++)
             {
                 AssertColumnGroundedToSmoothSdf(world, ww.WaterwheelX, originY, ww.WaterwheelZ + az, 20, $"Shelter [{label}] axle/millstone pier dz={az}");
+                groundedColumns++;
             }
         }
+
+        Assert.True(groundedColumns > 150);
     }
 
     [Fact]

@@ -1,4 +1,4 @@
-# Requirement Specification: Vector Graphics, MSDF & Hidden SDF Primitives
+﻿# Requirement Specification: Vector Graphics, MSDF & Hidden SDF Primitives
 
 > **Status:** Authoritative Requirement (`Written in Stone`)
 > **Primary Goal:** Save VRAM/RAM and achieve crisp, scale-independent visual fidelity wherever practical by using **vector graphics, MSDF, and analytical/low-res SDF primitives** instead of heavy high-res textures or expensive triangle collision.
@@ -33,7 +33,7 @@
 ---
 
 ## Verification Checklist
-- [ ] **[REQ-VEC-01]** Analytical/low-res hidden SDF primitives (spheres/capsules/local SDFs) for cloth, hair, mud/snow deformation in Core/Presentation.
-- [ ] **[REQ-VEC-02]** SDF proximity ground-contact blending and soft contact shadows in terrain/prop shaders.
-- [ ] **[REQ-VEC-03]** MSDF pipeline (`heraldry.py` / MSDF shaders) wired for diegetic world text, signage, runes, and crisp UI icons.
-- [ ] **[REQ-VEC-04]** Parametric vector/SDF living anatomy, muscle/tendon flex, and dynamic cuts with xUnit coverage.
+- [x] **[REQ-VEC-01]** Analytical/low-res hidden SDF primitives (spheres/capsules/local SDFs) for cloth, hair, mud/snow deformation in Core/Presentation.
+- [x] **[REQ-VEC-02]** SDF proximity ground-contact blending and soft contact shadows in terrain/prop shaders.
+- [x] **[REQ-VEC-03]** MSDF pipeline (`heraldry.py` / MSDF shaders) wired for diegetic world text, signage, runes, and crisp UI icons.
+- [x] **[REQ-VEC-04]** Parametric vector/SDF living anatomy, muscle/tendon flex, and dynamic cuts with xUnit coverage.

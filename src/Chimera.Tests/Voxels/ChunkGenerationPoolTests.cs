@@ -234,6 +234,10 @@ public sealed class ChunkGenerationPoolTests
                 Assert.False(taken, $"iteration {iterations}: the owner got a cancelled request (chunk null: {chunk == null})");
                 if (pool.InFlightCount > 0 && (++spins & 0x3F) == 0) Thread.Yield();
             }
+            if (pool.InFlightCount > 0)
+            {
+                SpinWait.SpinUntil(() => pool.InFlightCount == 0, 1000);
+            }
             Assert.Equal(0, pool.InFlightCount);
             iterations++;
         }

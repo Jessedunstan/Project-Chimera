@@ -654,6 +654,15 @@ public static class MaterialRegistry
             maxEdge: 5000f), "Cinnabar");
 
         Register(new RawMaterialProperties(
+            MaterialId.OreSkyStone, MaterialCategory.Ore,
+            solidDensity: 2150f, specificHeat: 740f, meltingPointK: 1850f, boilingPointK: 3100f,
+            impactYield: 180000f, impactFracture: 260000f, impactStrainAtYield: 120f,
+            compressiveYield: 220000f, compressiveFracture: 310000f, compressiveStrainAtYield: 120f,
+            tensileYield: 14000f, tensileFracture: 22000f, tensileStrainAtYield: 120f,
+            shearYield: 16000f, shearFracture: 24000f, shearStrainAtYield: 120f,
+            maxEdge: 7000f), "Magnetic Sky-Stone Ore");
+
+        Register(new RawMaterialProperties(
             MaterialId.MineralSlag, MaterialCategory.Ore,
             solidDensity: 2500f, specificHeat: 850f, meltingPointK: 1550f, boilingPointK: 2400f,
             impactYield: 50000f, impactFracture: 50000f, impactStrainAtYield: 160f,

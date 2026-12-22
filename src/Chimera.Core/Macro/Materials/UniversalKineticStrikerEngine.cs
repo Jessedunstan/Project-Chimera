@@ -882,4 +882,24 @@ public static class UniversalKineticStrikerEngine
             momentumNs,
             (byte)(margin >= 1.0f ? 1 : 0));
     }
+
+    /// <summary>
+    /// Evaluates wall-slam voxel fracture when a grappled entity is thrown into a voxel face (7A.R1 / CD-3).
+    /// Uses the continuous Cauchy strain-energy yield tensor with zero hardcoded material switches.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static KineticStrainYieldTensor EvaluateGrappleThrowWallImpact(
+        float thrownMassKg,
+        float impactSpeedMs,
+        float bodyContactAreaMm2,
+        in RawMaterialProperties wallMaterial)
+    {
+        var bodyStriker = new StrikerGeometry(
+            massKg: MathF.Max(1.0f, thrownMassKg),
+            velocityMs: MathF.Max(0.0f, impactSpeedMs),
+            contactAreaMm2: MathF.Max(100.0f, bodyContactAreaMm2),
+            sharpnessRatio: 0.25f);
+
+        return EvaluateKineticStrainYieldTensor(in bodyStriker, in wallMaterial);
+    }
 }
