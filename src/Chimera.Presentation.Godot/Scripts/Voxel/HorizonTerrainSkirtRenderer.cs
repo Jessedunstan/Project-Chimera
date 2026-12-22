@@ -5,6 +5,7 @@ using Chimera.Core.Macro.Atmosphere;
 using Chimera.Core.Macro.Biomes;
 using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.Materials;
+using Chimera.Core.Macro.Structures;
 using Chimera.Core.Voxels;
 
 namespace Chimera.Presentation.Godot.Voxel;
@@ -25,6 +26,8 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
 
     private GeologicalStratigraphyGenerator? _strat;
     private MeshInstance3D? _meshInstance;
+    private MeshInstance3D? _erdtreeLodMeshInstance;
+    private StandardMaterial3D? _erdtreeLodMaterial;
     private ShaderMaterial? _material;
     private int _innerCells;
     private int _snapX = int.MinValue;
@@ -107,6 +110,24 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
             ExtraCullMargin = 4096.0f
         };
         AddChild(_meshInstance);
+
+        _erdtreeLodMaterial = new StandardMaterial3D
+        {
+            VertexColorUseAsAlbedo = true,
+            Roughness = 0.78f,
+            EmissionEnabled = true,
+            Emission = new Color(0.85f, 0.68f, 0.22f),
+            EmissionEnergyMultiplier = 0.35f,
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.PerVertex
+        };
+        _erdtreeLodMeshInstance = new MeshInstance3D
+        {
+            Name = "ErdtreeFarLodMesh",
+            MaterialOverride = _erdtreeLodMaterial,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            ExtraCullMargin = 4096.0f
+        };
+        AddChild(_erdtreeLodMeshInstance);
     }
 
     /// <summary>Call every frame with the camera world position; rebuilds only on snapped-centre change.</summary>
@@ -141,9 +162,86 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
         if (firstBuild)
         {
             ApplyArrays(BuildArrays(strat, sx, sz, waterLevel, innerCells, in climate)); // the horizon is there in the first frame
+            UpdateErdtreeFarLod(strat, sx, sz, innerCells);
             return;
         }
+        UpdateErdtreeFarLod(strat, sx, sz, innerCells);
         _pendingBuild = Task.Run(() => BuildArrays(strat, sx, sz, waterLevel, innerCells, in climate));
+    }
+
+    private void UpdateErdtreeFarLod(GeologicalStratigraphyGenerator strat, int snapX, int snapZ, int innerCells)
+    {
+        if (_erdtreeLodMeshInstance == null) return;
+        Span<ErdtreeLandmarkDescriptor> landmarks = stackalloc ErdtreeLandmarkDescriptor[16];
+        float maxRadius = GridHalfCells * CellSizeMeters * 1.4f;
+        float minDistSq = (innerCells * CellSizeMeters) * (float)(innerCells * CellSizeMeters);
+        int count = ErdtreeLandmarkLocator.FindErdtreesNear(strat.WorldSeed, strat, snapX, snapZ, maxRadius, landmarks);
+        if (count == 0)
+        {
+            _erdtreeLodMeshInstance.Mesh = null;
+            return;
+        }
+
+        const int sides = 8;
+        var verts = new System.Collections.Generic.List<Vector3>();
+        var cols = new System.Collections.Generic.List<Color>();
+        var norms = new System.Collections.Generic.List<Vector3>();
+        for (int i = 0; i < count; i++)
+        {
+            ref readonly var d = ref landmarks[i];
+            float dx = d.OriginX - snapX;
+            float dz = d.OriginZ - snapZ;
+            if ((dx * dx) + (dz * dz) < minDistSq) continue;
+
+            Color barkCol = new(0.28f, 0.17f, 0.10f);
+            Color crownCol = d.IsGoldenErdtree ? new Color(0.95f, 0.78f, 0.25f) : new Color(0.18f, 0.42f, 0.20f);
+            float baseR = d.TrunkRadiusMeters * 1.15f;
+            float topR = d.TrunkRadiusMeters * 0.45f;
+            float trunkTopY = d.BaseY + (d.HeightMeters * 0.78f);
+            float crownTopY = d.BaseY + d.HeightMeters;
+
+            for (int s = 0; s < sides; s++)
+            {
+                float a0 = (s / (float)sides) * MathF.PI * 2f;
+                float a1 = ((s + 1) / (float)sides) * MathF.PI * 2f;
+                Vector3 n0 = new(MathF.Cos(a0), 0f, MathF.Sin(a0));
+                Vector3 n1 = new(MathF.Cos(a1), 0f, MathF.Sin(a1));
+                Vector3 b0 = new(d.OriginX + (n0.X * baseR), d.BaseY - 4f, d.OriginZ + (n0.Z * baseR));
+                Vector3 b1 = new(d.OriginX + (n1.X * baseR), d.BaseY - 4f, d.OriginZ + (n1.Z * baseR));
+                Vector3 t0 = new(d.OriginX + (n0.X * topR), trunkTopY, d.OriginZ + (n0.Z * topR));
+                Vector3 t1 = new(d.OriginX + (n1.X * topR), trunkTopY, d.OriginZ + (n1.Z * topR));
+                verts.Add(b0); verts.Add(b1); verts.Add(t1);
+                verts.Add(b0); verts.Add(t1); verts.Add(t0);
+                for (int k = 0; k < 6; k++) cols.Add(barkCol);
+                norms.Add(n0); norms.Add(n1); norms.Add(n1);
+                norms.Add(n0); norms.Add(n1); norms.Add(n0);
+
+                // Crown silhouette cone/dome
+                float cr = d.CanopyRadiusMeters;
+                Vector3 c0 = new(d.OriginX + (n0.X * cr), trunkTopY, d.OriginZ + (n0.Z * cr));
+                Vector3 c1 = new(d.OriginX + (n1.X * cr), trunkTopY, d.OriginZ + (n1.Z * cr));
+                Vector3 apex = new(d.OriginX, crownTopY, d.OriginZ);
+                verts.Add(c0); verts.Add(c1); verts.Add(apex);
+                for (int k = 0; k < 3; k++) cols.Add(crownCol);
+                Vector3 cn = new Vector3((n0.X + n1.X) * 0.5f, 0.7f, (n0.Z + n1.Z) * 0.5f).Normalized();
+                norms.Add(cn); norms.Add(cn); norms.Add(Vector3.Up);
+            }
+        }
+
+        if (verts.Count == 0)
+        {
+            _erdtreeLodMeshInstance.Mesh = null;
+            return;
+        }
+
+        var arrays = new global::Godot.Collections.Array();
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = verts.ToArray();
+        arrays[(int)Mesh.ArrayType.Color] = cols.ToArray();
+        arrays[(int)Mesh.ArrayType.Normal] = norms.ToArray();
+        var mesh = new ArrayMesh();
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        _erdtreeLodMeshInstance.Mesh = mesh;
     }
 
     private void ApplyArrays(SkirtArrays? built)

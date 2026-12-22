@@ -72,14 +72,14 @@ public sealed class VoxelStreamingBehaviourTests
             streamer.MarkChunkLoaded(next);
         }
 
-        var fullColumn = Enumerable.Range(-6, 21).ToArray(); // chunk Y -6 to 14
+        var fullColumn = Enumerable.Range(-12, 53).ToArray(); // chunk Y -12 to 40 (-192m..655m for deep trenches & 500m+ mega-trees)
         Assert.Contains((0, 0), columns.Keys);
         Assert.Contains((3, 0), columns.Keys);   // a column at the render distance
         Assert.DoesNotContain((3, 3), columns.Keys); // outside the render disc
         foreach (KeyValuePair<(int X, int Z), SortedSet<int>> column in columns)
         {
             Assert.True(fullColumn.SequenceEqual(column.Value),
-                $"column {column.Key} loads chunk Y [{string.Join(", ", column.Value)}], expected -6 to 14");
+                $"column {column.Key} loads chunk Y [{string.Join(", ", column.Value)}], expected -12 to 40");
         }
     }
 }

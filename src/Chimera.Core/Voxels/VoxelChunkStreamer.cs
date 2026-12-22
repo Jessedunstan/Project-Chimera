@@ -81,7 +81,7 @@ public sealed class VoxelChunkStreamer
                 int horizDistSq = (dx * dx) + (dz * dz);
                 if (horizDistSq <= rSq)
                 {
-                    for (int cy = -6; cy <= 14; cy++)
+                    for (int cy = -12; cy <= 40; cy++)
                     {
                         int metric = (horizDistSq * 100) + Math.Abs(cy - 4);
                         offsetsList.Add(new RelativeChunkOffset(dx, cy, dz, metric));
@@ -172,7 +172,15 @@ public sealed class VoxelChunkStreamer
         int dx = coord.X - CurrentCenter.X;
         int dz = coord.Z - CurrentCenter.Z;
         int r = _config.RenderDistanceChunks;
-        return (dx * dx) + (dz * dz) <= r * r && !_loadedChunks.Contains(coord);
+        if ((dx * dx) + (dz * dz) > r * r || _loadedChunks.Contains(coord)) return false;
+        if (_hasColumnSurface)
+        {
+            int colIdx = ColumnIndex(dx, dz);
+            bool farAboveSurface = coord.Y > _columnSurfaceBandMax[colIdx] + 2 && coord.Y > CurrentCenter.Y + 4;
+            bool farBelowSurface = coord.Y < _columnSurfaceBandMin[colIdx] - 3 && coord.Y < CurrentCenter.Y - 4;
+            if (farAboveSurface || farBelowSurface) return false;
+        }
+        return true;
     }
 
     private bool IsInsideKeepRange(ChunkCoord coord)
@@ -248,10 +256,27 @@ public sealed class VoxelChunkStreamer
             }
 
             var coord = new ChunkCoord(CurrentCenter.X + offset.Dx, offset.Dy, CurrentCenter.Z + offset.Dz);
-            if (!_loadedChunks.Contains(coord))
+            if (_loadedChunks.Contains(coord))
             {
-                _pendingLoadList.Add(coord);
+                continue;
             }
+
+            // Sparse surface-band culling: skip empty sky chunks well above terrain and deep uncarved rock
+            // so expanding vertical ceiling to cy=24 (399m) has ~zero RAM/CPU impact over plains.
+            if (_hasColumnSurface)
+            {
+                int colIdx = ColumnIndex(offset.Dx, offset.Dz);
+                int colMin = _columnSurfaceBandMin[colIdx];
+                int colMax = _columnSurfaceBandMax[colIdx];
+                bool farAboveSurface = offset.Dy > colMax + 2 && offset.Dy > CurrentCenter.Y + 4;
+                bool farBelowSurface = offset.Dy < colMin - 3 && offset.Dy < CurrentCenter.Y - 4;
+                if (farAboveSurface || farBelowSurface)
+                {
+                    continue;
+                }
+            }
+
+            _pendingLoadList.Add(coord);
         }
 
         _pendingLoadList.Sort(_loadDistanceComparison);

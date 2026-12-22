@@ -41,8 +41,8 @@ public static class DfStructuralIntegrityScanner
 {
     public const float EarthGravity = 9.81f;
 
-    // Fixed capacity buffer for multi-source BFS structural scanning
-    private const int MaxScanBufferSize = 8192;
+    // Fixed capacity buffer for multi-source BFS structural scanning (scaled for macro-structures & mega-trees)
+    private const int MaxScanBufferSize = 65536;
 
     private static readonly ThreadLocal<StructuralScanBuffers> ScanBuffers = new(() => new StructuralScanBuffers(MaxScanBufferSize));
 
@@ -60,7 +60,7 @@ public static class DfStructuralIntegrityScanner
             QueueX = new short[capacity];
             QueueY = new short[capacity];
             QueueZ = new short[capacity];
-            Collapsing = new CollapsingVoxelRecord[1024];
+            Collapsing = new CollapsingVoxelRecord[8192];
         }
     }
 
@@ -111,9 +111,10 @@ public static class DfStructuralIntegrityScanner
         in DfMaterialTensor ceilingMaterial,
         int x, int y, int z,
         int distanceToPillarVoxels,
-        float fallHeightMeters = 5.0f)
+        float fallHeightMeters = 5.0f,
+        float beamThicknessMeters = 1.0f)
     {
-        float maxSpan = CalculateMaxUnsupportedSpan(ceilingMaterial, beamThicknessMeters: 1.0f);
+        float maxSpan = CalculateMaxUnsupportedSpan(ceilingMaterial, beamThicknessMeters);
 
         // If span distance exceeds structural capacity, the roof collapses
         if ((float)distanceToPillarVoxels > maxSpan)

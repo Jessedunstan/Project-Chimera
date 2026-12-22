@@ -153,10 +153,13 @@ public class MacroSimulationTests
         int coalCount = 0;
         int hematiteCount = 0;
 
-        // Sample a 40x40 column slice down through sedimentary layers
-        for (int x = -20; x <= 20; x++)
+        // Sample a 40x40 dry continental column slice down through sedimentary layers
+        var spawn = Chimera.Core.Voxels.SpawnPointResolver.FindSafeSurfaceSpawn(gen, 42UL);
+        int cx = (int)MathF.Floor(spawn.X);
+        int cz = (int)MathF.Floor(spawn.Z);
+        for (int x = cx - 20; x <= cx + 20; x++)
         {
-            for (int z = -20; z <= 20; z++)
+            for (int z = cz - 20; z <= cz + 20; z++)
             {
                 int surface = gen.GetSurfaceElevation(x, z);
                 for (int y = surface - 30; y < surface; y++)

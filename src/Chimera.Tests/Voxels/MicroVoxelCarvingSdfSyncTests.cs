@@ -17,11 +17,13 @@ public sealed class MicroVoxelCarvingSdfSyncTests
 
     private static (int X, int Y, int Z) FindSlopedStratigraphySurfaceCell(
         VoxelWorld world,
-        GeologicalStratigraphyGenerator stratigraphy)
+        GeologicalStratigraphyGenerator stratigraphy,
+        int baseX,
+        int baseZ)
     {
-        for (int z = 2; z <= 28; z++)
+        for (int z = baseZ - 16; z <= baseZ + 32; z++)
         {
-            for (int x = 2; x <= 28; x++)
+            for (int x = baseX - 16; x <= baseX + 32; x++)
             {
                 float surfY = stratigraphy.GetContinuousSurfaceElevation(x, z);
                 int wy = (int)MathF.Floor(surfY);
@@ -81,9 +83,11 @@ public sealed class MicroVoxelCarvingSdfSyncTests
     {
         var stratigraphy = new GeologicalStratigraphyGenerator(CanonicalTestSeed);
         var world = new VoxelWorld();
-        world.GenerateRegion(stratigraphy, new ChunkCoord(0, 3, 0), new ChunkCoord(1, 5, 1));
+        var spawn = SpawnPointResolver.FindSafeSurfaceSpawn(stratigraphy, WorldConfig.HashSeed("3249654f4f44954"));
+        var sc = VoxelWorld.WorldToChunk((int)spawn.X, (int)spawn.Y, (int)spawn.Z, out _, out _, out _);
+        world.GenerateRegion(stratigraphy, new ChunkCoord(sc.X - 1, sc.Y - 1, sc.Z - 1), new ChunkCoord(sc.X + 2, sc.Y + 2, sc.Z + 2));
 
-        var (tx, ty, tz) = FindSlopedStratigraphySurfaceCell(world, stratigraphy);
+        var (tx, ty, tz) = FindSlopedStratigraphySurfaceCell(world, stratigraphy, (int)MathF.Floor(spawn.X), (int)MathF.Floor(spawn.Z));
         Voxel target = world.GetVoxel(tx, ty, tz);
         Assert.True(target.IsSolid);
 
@@ -201,9 +205,11 @@ public sealed class MicroVoxelCarvingSdfSyncTests
     {
         var stratigraphy = new GeologicalStratigraphyGenerator(CanonicalTestSeed);
         var world = new VoxelWorld();
-        world.GenerateRegion(stratigraphy, new ChunkCoord(0, 3, 0), new ChunkCoord(1, 5, 1));
+        var spawn = SpawnPointResolver.FindSafeSurfaceSpawn(stratigraphy, WorldConfig.HashSeed("3249654f4f44954"));
+        var sc = VoxelWorld.WorldToChunk((int)spawn.X, (int)spawn.Y, (int)spawn.Z, out _, out _, out _);
+        world.GenerateRegion(stratigraphy, new ChunkCoord(sc.X - 1, sc.Y - 1, sc.Z - 1), new ChunkCoord(sc.X + 2, sc.Y + 2, sc.Z + 2));
 
-        var (tx, ty, tz) = FindSlopedStratigraphySurfaceCell(world, stratigraphy);
+        var (tx, ty, tz) = FindSlopedStratigraphySurfaceCell(world, stratigraphy, (int)MathF.Floor(spawn.X), (int)MathF.Floor(spawn.Z));
         MaterialId mat = world.GetVoxel(tx, ty, tz).Material;
 
         // Clear initial dirty flags
@@ -284,9 +290,11 @@ public sealed class MicroVoxelCarvingSdfSyncTests
     {
         var stratigraphy = new GeologicalStratigraphyGenerator(CanonicalTestSeed);
         var world = new VoxelWorld();
-        world.GenerateRegion(stratigraphy, new ChunkCoord(0, 3, 0), new ChunkCoord(1, 5, 1));
+        var spawn = SpawnPointResolver.FindSafeSurfaceSpawn(stratigraphy, WorldConfig.HashSeed("3249654f4f44954"));
+        var sc = VoxelWorld.WorldToChunk((int)spawn.X, (int)spawn.Y, (int)spawn.Z, out _, out _, out _);
+        world.GenerateRegion(stratigraphy, new ChunkCoord(sc.X - 1, sc.Y - 1, sc.Z - 1), new ChunkCoord(sc.X + 2, sc.Y + 2, sc.Z + 2));
 
-        var (tx, ty, tz) = FindSlopedStratigraphySurfaceCell(world, stratigraphy);
+        var (tx, ty, tz) = FindSlopedStratigraphySurfaceCell(world, stratigraphy, (int)MathF.Floor(spawn.X), (int)MathF.Floor(spawn.Z));
         Voxel origVoxel = world.GetVoxel(tx, ty, tz);
         var striker = CreateSubFractureStrikerFor(origVoxel.Material);
         Span<MicroVoxelBrick8x8x8> detached = stackalloc MicroVoxelBrick8x8x8[4];

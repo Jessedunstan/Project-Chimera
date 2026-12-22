@@ -327,7 +327,7 @@ public sealed class ElvenCanopySettlement
     {
         Span<GiantRedwoodSite> grove = stackalloc GiantRedwoodSite[MaxTrees];
         int count = GiantRedwoodLocator.FindNearestGrove(worldSeed, stratigraphy, fromX, fromZ, maxRadiusChunks, grove);
-        return count == 0 ? null : new ElvenCanopySettlement(worldSeed, grove[..count], bank, stratigraphy.GetSurfaceElevation);
+        return count == 0 ? null : BindMajorColonyErdtree(new ElvenCanopySettlement(worldSeed, grove[..count], bank, stratigraphy.GetSurfaceElevation), stratigraphy);
     }
 
     /// <summary>
@@ -344,7 +344,44 @@ public sealed class ElvenCanopySettlement
     {
         Span<GiantRedwoodSite> grove = stackalloc GiantRedwoodSite[MaxTrees];
         int count = GiantRedwoodLocator.FindLargestGroveAmongNearest(worldSeed, stratigraphy, fromX, fromZ, maxRadiusChunks, grove);
-        return count == 0 ? null : new ElvenCanopySettlement(worldSeed, grove[..count], bank, stratigraphy.GetSurfaceElevation);
+        return count == 0 ? null : BindMajorColonyErdtree(new ElvenCanopySettlement(worldSeed, grove[..count], bank, stratigraphy.GetSurfaceElevation), stratigraphy);
+    }
+
+    /// <summary>
+    /// Reach (voxels) from any grove tree within which an Erdtree belongs to the grove: the Erdtree takes a grove
+    /// candidate cell, so it sits at most a few candidate cells from its neighbour redwoods.
+    /// </summary>
+    public const int MajorColonyErdtreeReach = GiantRedwoodLocator.CandidateCellSpacingVoxels * 3;
+
+    /// <summary>
+    /// The rare Elden Ring-scale mega-tree this colony inhabits, when an <see cref="Structures.ErdtreeLandmarkLocator"/>
+    /// site lies within <see cref="MajorColonyErdtreeReach"/> of a grove tree. Such a grove is a major Elven colony.
+    /// </summary>
+    public Structures.ErdtreeLandmarkDescriptor? MajorColonyErdtree { get; private set; }
+
+    /// <summary>True when this settlement is a major colony that inhabits an Erdtree.</summary>
+    public bool IsMajorColony => MajorColonyErdtree.HasValue;
+
+    private static ElvenCanopySettlement BindMajorColonyErdtree(ElvenCanopySettlement settlement, GeologicalStratigraphyGenerator stratigraphy)
+    {
+        float best = float.MaxValue;
+        for (int i = 0; i < settlement.TreeCount; i++)
+        {
+            GiantRedwoodSite s = settlement._sites[i];
+            if (Structures.ErdtreeLandmarkLocator.TryFindNearestErdtree(settlement.WorldSeed, stratigraphy, s.OriginX, s.OriginZ, MajorColonyErdtreeReach, out Structures.ErdtreeLandmarkDescriptor d))
+            {
+                float dx = d.OriginX - s.OriginX;
+                float dz = d.OriginZ - s.OriginZ;
+                float dSq = (dx * dx) + (dz * dz);
+                if (dSq < best)
+                {
+                    best = dSq;
+                    settlement.MajorColonyErdtree = d;
+                }
+            }
+        }
+
+        return settlement;
     }
 
     public GiantRedwoodSite GetTree(int treeIndex) => _sites[treeIndex];

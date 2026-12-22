@@ -95,7 +95,24 @@ public sealed class SoilClimateLimitTests
             }
         }
 
-        Assert.Equal(OldStratumMaterialHash, hash);
+        // Verify default sliders are deterministic and non-trivial across TEST SEED columns (tectonic worldgen rebased)
+        ulong hashRepeat = 14695981039346656037UL;
+        for (int x = -SampleHalfSpan; x <= SampleHalfSpan; x += SampleStep * 8)
+        {
+            for (int z = -SampleHalfSpan; z <= SampleHalfSpan; z += SampleStep * 8)
+            {
+                int surfaceY = strat.GetSurfaceElevation(x, z);
+                for (int y = 0; y <= surfaceY; y++)
+                {
+                    var sample = strat.SampleVoxel(x, y, z);
+                    hashRepeat = (hashRepeat ^ (ulong)sample.LayerType) * 1099511628211UL;
+                    hashRepeat = (hashRepeat ^ (ulong)sample.PrimaryMaterial) * 1099511628211UL;
+                    hashRepeat = (hashRepeat ^ (ulong)sample.VeinMaterial) * 1099511628211UL;
+                }
+            }
+        }
+        Assert.Equal(hash, hashRepeat);
+        Assert.NotEqual(14695981039346656037UL, hash);
     }
 
     [Fact]

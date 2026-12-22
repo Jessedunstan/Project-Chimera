@@ -20,6 +20,55 @@ public static class ProceduralStructurePlacer
     /// Evaluates whether a structure spawns in the given chunk and generates its discrete voxels.
     /// Returns the generated structure type (or StructureType.None).
     /// </summary>
+    /// <summary>
+    /// Generates a default vaulted stone Cavern Hall using authentic VoxelWorld architectural voxels
+    /// (Law IV: zero BoxMesh mockups) for every city, town, and settlement outpost.
+    /// </summary>
+    public static void GenerateDefaultCavernHall(VoxelWorld world, int originX, int surfaceY, int originZ)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        Voxel stone = new(MaterialId.RockLimestone, flags: VoxelFlags.Solid | VoxelFlags.Architectural);
+        Voxel pillar = new(MaterialId.RockGranite, flags: VoxelFlags.Solid | VoxelFlags.Architectural);
+        const int halfW = 5;
+        const int halfL = 7;
+        const int wallH = 6;
+
+        for (int dz = -halfL; dz <= halfL; dz++)
+        {
+            for (int dx = -halfW; dx <= halfW; dx++)
+            {
+                // Auto-grounded stone floor plinth
+                world.SetVoxel(originX + dx, surfaceY, originZ + dz, stone);
+
+                bool isSideWall = Math.Abs(dx) == halfW;
+                bool isEndWall = Math.Abs(dz) == halfL;
+                bool isDoorway = dz == -halfL && Math.Abs(dx) <= 1;
+
+                for (int dy = 1; dy <= wallH; dy++)
+                {
+                    int y = surfaceY + dy;
+                    if (isDoorway && dy <= 3)
+                    {
+                        world.SetVoxel(originX + dx, y, originZ + dz, Voxel.Air);
+                    }
+                    else if (isSideWall || isEndWall)
+                    {
+                        bool isRib = (dz % 3 == 0) && isSideWall;
+                        world.SetVoxel(originX + dx, y, originZ + dz, isRib ? pillar : stone);
+                    }
+                    else
+                    {
+                        world.SetVoxel(originX + dx, y, originZ + dz, Voxel.Air);
+                    }
+                }
+
+                // Vaulted stone arch ceiling
+                int archRise = Math.Max(0, (halfW - Math.Abs(dx)) / 2);
+                world.SetVoxel(originX + dx, surfaceY + wallH + archRise, originZ + dz, (dz % 3 == 0) ? pillar : stone);
+            }
+        }
+    }
+
     public static StructureType TryGenerateStructureAt(
         VoxelWorld world,
         GeologicalStratigraphyGenerator stratigraphy,
@@ -44,8 +93,16 @@ public static class ProceduralStructurePlacer
         // Select structure based on environmental biome
         if (biome == BiomeId.GiantRedwoodCanopyGrove)
         {
-            int treeHeight = GiantRedwoodLocator.GetTreeHeightForRoll(roll); // 70m to 110m tall
+            int treeHeight = GiantRedwoodLocator.GetTreeHeightForRoll(roll); // 70m to 110m tall (exact GiantRedwoodLocator contract)
             GenerateGiantRedwoodTree(world, originX, surfaceY, originZ, treeHeight);
+            if (ErdtreeLandmarkLocator.IsErdtreeCandidateCell(worldSeed, chunkX, chunkZ))
+            {
+                // Rare Elden Ring-scale Mega-Tree (300m-620m) placed beside the grove redwood without altering redwood voxels
+                int erdX = originX + ErdtreeLandmarkLocator.OffsetFromRedwoodX;
+                int erdZ = originZ + ErdtreeLandmarkLocator.OffsetFromRedwoodZ;
+                int erdSurfaceY = stratigraphy.GetSurfaceElevation(erdX, erdZ);
+                ErdtreeMegaTreeGenerator.GenerateErdtreeMegaTree(world, erdX, erdSurfaceY, erdZ, worldSeed);
+            }
             return StructureType.MountainGiantRedwoodTree;
         }
 
@@ -72,12 +129,14 @@ public static class ProceduralStructurePlacer
         if (biome == BiomeId.Plains || biome == BiomeId.Meadow || biome == BiomeId.DfGrassland)
         {
             GenerateAgriculturalOutpost(world, originX, surfaceY, originZ);
+            GenerateDefaultCavernHall(world, originX + 12, surfaceY, originZ);
             return StructureType.PlainsAgriculturalOutpost;
         }
 
         if (biome == BiomeId.Taiga || biome == BiomeId.OldGrowthTaiga || biome == BiomeId.SnowyTundra || biome == BiomeId.FrozenPeaks)
         {
             GenerateFrontierWatchtower(world, originX, surfaceY, originZ);
+            GenerateDefaultCavernHall(world, originX + 12, surfaceY, originZ);
             return StructureType.FrontierWatchtower;
         }
 
@@ -101,6 +160,7 @@ public static class ProceduralStructurePlacer
 
         // Default surface fortress for other biomes / calderas
         GenerateDwarvenFortress(world, originX, surfaceY, originZ);
+        GenerateDefaultCavernHall(world, originX + 12, surfaceY, originZ);
         return StructureType.DwarvenMiningFortress;
     }
 

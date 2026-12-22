@@ -29,9 +29,9 @@ public partial class MainWorld
         int maxCz = centerChunkZ + r;
 
         // 1. Generate solid surface geological stratigraphy across render distance centered on player spawn
-        // cy spans -6..14 (-96m..239m) so subterranean mantle, mountain peaks, and Pandora sky islands are completely generated
+        // cy spans -6..24 (-96m..399m) so subterranean mantle, mountain peaks, sky islands, and mega-trees are generated
         var minRegion = new ChunkCoord(minCx, -6, minCz);
-        var maxRegion = new ChunkCoord(maxCx, 14, maxCz);
+        var maxRegion = new ChunkCoord(maxCx, 24, maxCz);
         _voxelWorld.GenerateRegion(stratigraphy, minRegion, maxRegion);
 
         // 2. Carve subterranean cavern systems beneath the surface
@@ -96,7 +96,7 @@ public partial class MainWorld
         {
             for (int cz = minCz; cz <= maxCz; cz++)
             {
-                for (int cy = -6; cy <= 14; cy++)
+                for (int cy = -6; cy <= 24; cy++)
                 {
                     var coord = new ChunkCoord(cx, cy, cz);
                     _streamer.MarkChunkLoaded(coord);
@@ -117,7 +117,7 @@ public partial class MainWorld
         _newlyDiscoveredChunksScratch.Clear();
 
         int centerChunkY = (int)MathF.Floor(shelterY / 16.0f);
-        _streamer.UpdateCenter(centerChunkX, centerChunkY, centerChunkZ, minChunkY: -6, maxChunkY: 14);
+        _streamer.UpdateCenter(centerChunkX, centerChunkY, centerChunkZ, minChunkY: -6, maxChunkY: 24);
         _loadedChunkCount = _streamer.LoadedCount; _pendingChunkLoadCount = _streamer.PendingLoadCount;
 
         var meshList = new List<ChunkMeshData>();

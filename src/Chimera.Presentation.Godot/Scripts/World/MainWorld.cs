@@ -376,8 +376,8 @@ public partial class MainWorld : Node3D
     private FluidContainerStateRecord _heroWaterBucketState = FluidContainerStateRecord.CreateFullWaterBucket();
     private FluidContainerStateRecord _heroMagmaCrucibleState = FluidContainerStateRecord.CreateFullMagmaCrucible();
 
-    // Z-Level Slicing & Focus Cutaway Uniforms
-    private float _currentSliceY = 256.0f;
+    // Z-Level Slicing & Focus Cutaway Uniforms (disabled sentinel allows slicing inside 500m+ mega-trees)
+    private float _currentSliceY = Chimera.Presentation.Godot.Voxel.VoxelSliceCapRenderer.SliceDisabledSentinel;
     private float _focusAlpha = 0.0f;
 
     // Ecology & Hazard Simulation components

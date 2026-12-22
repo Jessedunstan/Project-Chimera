@@ -15,22 +15,33 @@ public class SurfaceLookPass2Tests
 {
     private const string TestSeed = "3249654f4f44954";
 
-    // Summit of the test seed (log of --capture-visual-parity-proof): x 880, z -806, height about 114 m.
-    private const int SummitChunkX = 880 / VoxelChunk.SizeX;
-    private const int SummitChunkZ = -806 / VoxelChunk.SizeZ - 1;
+    private static (int ChunkX, int ChunkY, int ChunkZ) FindSeedSummit(GeologicalStratigraphyGenerator strata)
+    {
+        int bestX = 0, bestZ = 0, bestY = int.MinValue;
+        for (int z = -2048; z <= 2048; z += 64)
+        {
+            for (int x = -2048; x <= 2048; x += 64)
+            {
+                int y = strata.GetSurfaceElevation(x, z);
+                if (y > bestY) { bestY = y; bestX = x; bestZ = z; }
+            }
+        }
+        return (bestX >> 4, bestY >> 4, bestZ >> 4);
+    }
 
     private static List<ChunkMeshData> MeshSummit(IVoxelMesher mesher, GeologicalStratigraphyGenerator strata)
     {
         ulong seed = WorldConfig.HashSeed(TestSeed);
         var caverns = new DfCavernStratigraphyGenerator(seed);
+        var (scx, scy, scz) = FindSeedSummit(strata);
         var world = new VoxelWorld();
         for (int dz = -2; dz <= 2; dz++)
         {
             for (int dx = -2; dx <= 2; dx++)
             {
-                for (int cy = 3; cy <= 8; cy++)
+                for (int cy = scy - 2; cy <= scy + 1; cy++)
                 {
-                    world.GenerateSingleChunk(strata, caverns, new ChunkCoord(SummitChunkX + dx, cy, SummitChunkZ + dz));
+                    world.GenerateSingleChunk(strata, caverns, new ChunkCoord(scx + dx, cy, scz + dz));
                 }
             }
         }

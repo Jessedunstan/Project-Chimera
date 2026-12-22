@@ -83,7 +83,7 @@ public sealed class GeologicalStratigraphyGenerator
             entry.BareRockLineY = _bareRockLineY;
             entry.ThinSoilLineY = _thinSoilLineY;
             entry.ContSurfaceY = contY;
-            entry.SurfaceY = Math.Clamp((int)MathF.Floor(contY), 16, 220);
+            entry.SurfaceY = Math.Clamp((int)MathF.Floor(contY), (int)ContinuousBiomeBlender.MinWorldElevationY, (int)ContinuousBiomeBlender.MaxWorldElevationY);
             entry.HasSoil = 0;
             entry.Valid = 1;
         }
@@ -183,18 +183,18 @@ public sealed class GeologicalStratigraphyGenerator
         if (surfaceElevation >= _seaLevelY)
         {
             float slope = GetSurfaceSlopeFromKnown(worldX, worldZ, contSurfaceY);
-            if (slope > 0.58f)
+            if (slope > 0.64f)
             {
                 return 0;
             }
             // Carved river gorge walls expose stratified bedrock at steeper cutbanks (~23+ deg)
             float riverValley = ContinuousBiomeBlender.SampleWatershedValleyFactor(_worldSeed, worldX, worldZ);
-            if (riverValley > 0.30f && slope > 0.42f && surfaceElevation >= _seaLevelY + 2)
+            if (riverValley > 0.30f && slope > 0.44f && surfaceElevation >= _seaLevelY + 2)
             {
                 return 0;
             }
             // Rocky upland flanks strip topsoil at gentler slopes (~16+ deg) without stripping flat valley floors
-            if (rockyOutcrop > 0.46f && slope > 0.28f && surfaceElevation >= _seaLevelY + 3)
+            if (rockyOutcrop > 0.50f && slope > 0.32f && surfaceElevation >= _seaLevelY + 3)
             {
                 return 0;
             }
@@ -296,9 +296,10 @@ public sealed class GeologicalStratigraphyGenerator
 
             float volcanicActivity = DeterministicNoise3D.Noise2D(_worldSeed + 404UL, worldX * 0.005f, worldZ * 0.005f);
             isVolcanicRegion = volcanicActivity > 0.45f;
-            int sedimentaryThickness = isVolcanicRegion ? 6 : 28;
-            sedimentaryBottom = surfaceY - soilThickness - sedimentaryThickness;
-            metamorphicBottom = sedimentaryBottom - 32;
+            // World-Y-anchored dipping tectonic beds (independent of surfaceY so hard caprock resists erosion!)
+            int foldOffset = (int)(DeterministicNoise3D.Noise2D(_worldSeed + 419UL, worldX * 0.0025f, worldZ * 0.0025f) * 20.0f);
+            sedimentaryBottom = (isVolcanicRegion ? 42 : 18) + foldOffset;
+            metamorphicBottom = sedimentaryBottom - 36;
         }
 
         return new StratigraphyColumnContext(
@@ -338,6 +339,65 @@ public sealed class GeologicalStratigraphyGenerator
                     compressiveYieldKpa: waterProps.CompressiveYield,
                     tensileYieldKpa: waterProps.TensileYield
                 );
+            }
+
+            // Seed-driven spillway lake water table from Priority-Flood depression filling (parity with SampleVoxel)
+            MacroGeomorphologyTileCache.Sample(_worldSeed, worldX, worldZ, out _, out _, out _, out float spillwayLakeY);
+            if (spillwayLakeY >= _seaLevelY + 3.0f && worldY <= spillwayLakeY && surfaceY < spillwayLakeY)
+            {
+                var waterProps = MaterialRegistry.GetProperties(MaterialId.LiquidWater);
+                return new StratumSample(
+                    StratigraphicLayerType.Air,
+                    MaterialId.LiquidWater,
+                    MaterialId.None,
+                    oreGrade: 0.0f,
+                    isVein: false,
+                    density: waterProps.SolidDensity,
+                    compressiveYieldKpa: waterProps.CompressiveYield,
+                    tensileYieldKpa: waterProps.TensileYield
+                );
+            }
+
+            // Seed-driven alpine tarn / mountain lake water (parity with SampleVoxel)
+            float tarnBasin = ContinuousBiomeBlender.SampleAlpineTarnBasin(_worldSeed, worldX, worldZ, out int tarnWaterY);
+            if (tarnBasin > 0.35f && worldY <= tarnWaterY && surfaceY < tarnWaterY)
+            {
+                var waterProps = MaterialRegistry.GetProperties(MaterialId.LiquidWater);
+                return new StratumSample(
+                    StratigraphicLayerType.Air,
+                    MaterialId.LiquidWater,
+                    MaterialId.None,
+                    oreGrade: 0.0f,
+                    isVein: false,
+                    density: waterProps.SolidDensity,
+                    compressiveYieldKpa: waterProps.CompressiveYield,
+                    tensileYieldKpa: waterProps.TensileYield
+                );
+            }
+
+            // Core-solid surface boulders in rocky outcrop zones (parity with SampleVoxel)
+            if (worldY <= surfaceY + 2 && surfaceY > _seaLevelY + 1)
+            {
+                float rockyOutcrop = ContinuousBiomeBlender.SampleRockyOutcropIntensity(_worldSeed, worldX, worldZ);
+                if (rockyOutcrop > 0.58f)
+                {
+                    float boulderNoise = DeterministicNoise3D.Noise3D(_worldSeed + 6601UL, worldX * 0.24f, worldY * 0.24f, worldZ * 0.24f);
+                    if (boulderNoise > 0.84f)
+                    {
+                        MaterialId boulderMat = PickSedimentaryRock(worldX, worldY, worldZ);
+                        var boulderProps = MaterialRegistry.GetProperties(boulderMat);
+                        return new StratumSample(
+                            StratigraphicLayerType.Sedimentary,
+                            boulderMat,
+                            MaterialId.None,
+                            oreGrade: 0.0f,
+                            isVein: false,
+                            density: boulderProps.SolidDensity,
+                            compressiveYieldKpa: boulderProps.CompressiveYield,
+                            tensileYieldKpa: boulderProps.TensileYield
+                        );
+                    }
+                }
             }
 
             return new StratumSample(
@@ -494,6 +554,23 @@ public sealed class GeologicalStratigraphyGenerator
         {
             // Natural surface water basin / ocean filling up to Sea Level (56m)
             if (worldY <= _seaLevelY)
+            {
+                var waterProps = MaterialRegistry.GetProperties(MaterialId.LiquidWater);
+                return new StratumSample(
+                    StratigraphicLayerType.Air,
+                    MaterialId.LiquidWater,
+                    MaterialId.None,
+                    oreGrade: 0.0f,
+                    isVein: false,
+                    density: waterProps.SolidDensity,
+                    compressiveYieldKpa: waterProps.CompressiveYield,
+                    tensileYieldKpa: waterProps.TensileYield
+                );
+            }
+
+            // Seed-driven spillway lake water table from Priority-Flood depression filling (MacroGeomorphologyTileCache)
+            MacroGeomorphologyTileCache.Sample(_worldSeed, worldX, worldZ, out _, out _, out _, out float spillwayLakeY);
+            if (spillwayLakeY >= _seaLevelY + 3.0f && worldY <= spillwayLakeY && surfaceY < spillwayLakeY)
             {
                 var waterProps = MaterialRegistry.GetProperties(MaterialId.LiquidWater);
                 return new StratumSample(
@@ -668,12 +745,10 @@ public sealed class GeologicalStratigraphyGenerator
         float volcanicActivity = DeterministicNoise3D.Noise2D(_worldSeed + 404UL, worldX * 0.005f, worldZ * 0.005f);
         bool isVolcanicRegion = volcanicActivity > 0.45f;
 
-        // Stratum thickness modulations
-        int sedimentaryThickness = isVolcanicRegion ? 6 : 28;
-        int metamorphicThickness = 32;
-
-        int sedimentaryBottom = surfaceY - soilThickness - sedimentaryThickness;
-        int metamorphicBottom = sedimentaryBottom - metamorphicThickness;
+        // Stratum thresholds anchored to world-Y dipping tectonic beds (independent of surfaceY!)
+        int foldOffset = (int)(DeterministicNoise3D.Noise2D(_worldSeed + 419UL, worldX * 0.0025f, worldZ * 0.0025f) * 20.0f);
+        int sedimentaryBottom = (isVolcanicRegion ? 42 : 18) + foldOffset;
+        int metamorphicBottom = sedimentaryBottom - 36;
 
         StratigraphicLayerType currentLayer;
         MaterialId hostRock;
@@ -722,9 +797,62 @@ public sealed class GeologicalStratigraphyGenerator
         );
     }
 
+    /// <summary>
+    /// Samples the world-Y-anchored host rock material (strictly independent of surfaceY) for
+    /// Stream Power differential erosion and weathering calculations. Zero heap allocations.
+    /// </summary>
+    public static MaterialId SampleWorldAnchoredRockStatic(ulong worldSeed, int worldX, int worldY, int worldZ)
+    {
+        float volcanicActivity = DeterministicNoise3D.Noise2D(worldSeed + 404UL, worldX * 0.005f, worldZ * 0.005f);
+        if (volcanicActivity > 0.45f)
+        {
+            float en = DeterministicNoise3D.Noise3D(worldSeed + 808UL, worldX * 0.03f, worldY * 0.05f, worldZ * 0.03f);
+            if (en > 0.3f) return MaterialId.RockObsidian;
+            if (en > 0.0f) return MaterialId.RockBasalt;
+            return en > -0.3f ? MaterialId.RockAndesite : MaterialId.RockDacite;
+        }
+
+        int foldOffset = (int)(DeterministicNoise3D.Noise2D(worldSeed + 419UL, worldX * 0.0025f, worldZ * 0.0025f) * 20.0f);
+        int sedBottom = 18 + foldOffset;
+        int metBottom = sedBottom - 36;
+        if (worldY > sedBottom)
+        {
+            float sn = DeterministicNoise3D.Noise3D(worldSeed + 606UL, worldX * 0.018f, worldY * 0.055f, worldZ * 0.018f);
+            if (sn > 0.35f) return MaterialId.RockLimestone;
+            if (sn > 0.02f) return MaterialId.RockSandstone;
+            if (sn > -0.32f) return MaterialId.RockShale;
+            return sn > -0.68f ? MaterialId.RockDolomite : MaterialId.RockChalk;
+        }
+        if (worldY > metBottom)
+        {
+            float mn = DeterministicNoise3D.Noise3D(worldSeed + 707UL, worldX * 0.02f, worldY * 0.05f, worldZ * 0.02f);
+            if (mn > 0.35f) return MaterialId.RockMarble;
+            if (mn > 0.1f) return MaterialId.RockQuartzite;
+            return mn > -0.2f ? MaterialId.RockSlate : MaterialId.RockGneiss;
+        }
+        float gn = DeterministicNoise3D.Noise3D(worldSeed + 909UL, worldX * 0.02f, worldY * 0.05f, worldZ * 0.02f);
+        if (gn > 0.2f) return MaterialId.RockGranite;
+        return gn > -0.2f ? MaterialId.RockDiorite : MaterialId.RockGabbro;
+    }
+
+    /// <summary>
+    /// Returns fluvial erodibility K(M) inversely proportional to MaterialRegistry.ShearFracture
+    /// of the world-Y-anchored rock at (worldX, worldY, worldZ). Zero heap allocations.
+    /// </summary>
+    public float SampleBedrockErodibility(int worldX, int worldY, int worldZ)
+    {
+        MaterialId rock = SampleWorldAnchoredRockStatic(_worldSeed, worldX, worldY, worldZ);
+        return MacroGeomorphologyTileCache.ComputeErodibilityFromMaterial(rock);
+    }
+
     private MaterialId PickSoilMaterial(int worldX, int worldZ, int surfaceY)
     {
         float shoreNoise = DeterministicNoise3D.Noise2D(_worldSeed + 509UL, worldX * 0.025f, worldZ * 0.025f);
+        MacroGeomorphologyTileCache.Sample(_worldSeed, worldX, worldZ, out _, out _, out float sedimentDepth, out _);
+        if (sedimentDepth > 0.35f)
+        {
+            return shoreNoise > 0.38f ? MaterialId.SoilSand : MaterialId.SoilSilt;
+        }
         float riverChannel = ContinuousBiomeBlender.SampleRiverChannelFactor(_worldSeed, worldX, worldZ, inland: 0.5f);
 
         // Authentic fluvial riverbeds & fertile alluvial silt floodplains along seed-driven river corridors

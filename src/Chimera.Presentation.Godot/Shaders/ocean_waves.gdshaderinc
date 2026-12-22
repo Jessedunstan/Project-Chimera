@@ -5,7 +5,7 @@ vec3 compute_spectral_ocean_wave(
     vec2 wp,
     float world_y,
     float sim_time,
-    float sea_level_y,
+    float p_sea_level_y,
     vec2 wind_dir,
     float swell_amp,
     float steepness,
@@ -15,7 +15,7 @@ vec3 compute_spectral_ocean_wave(
     out float out_sss)
 {
     // Subterranean pools well below sea level stay calm; open surface sea chunks roll freely.
-    float open_sea_mask = smoothstep(sea_level_y - 3.5, sea_level_y - 0.35, world_y);
+    float open_sea_mask = smoothstep(p_sea_level_y - 3.5, p_sea_level_y - 0.35, world_y);
     float eff_swell = swell_amp * open_sea_mask;
     float eff_rogue = rogue_amp * open_sea_mask;
 

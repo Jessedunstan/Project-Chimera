@@ -73,7 +73,9 @@ public partial class MainWorld
         {
             _voxelPresentation.UnloadChunkMesh(unloadCoord);
             OnFoveaChunkUnloaded(unloadCoord);
-            if (unloadCoord.Y == 4)
+            int colX = (unloadCoord.X * VoxelChunk.SizeX) + 8;
+            int colZ = (unloadCoord.Z * VoxelChunk.SizeZ) + 8;
+            if (_stratigraphy != null && unloadCoord.Y == (_stratigraphy.GetSurfaceElevation(colX, colZ) >> 4))
             {
                 _microVoxelForestPresenter?.QueueChunkUnload(unloadCoord.X, unloadCoord.Z);
             }

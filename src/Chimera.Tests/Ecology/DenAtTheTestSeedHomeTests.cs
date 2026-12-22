@@ -21,31 +21,35 @@ public sealed class DenAtTheTestSeedHomeTests
     private readonly ITestOutputHelper _output;
     public DenAtTheTestSeedHomeTests(ITestOutputHelper output) => _output = output;
 
-    private static (VoxelWorld world, GeologicalStratigraphyGenerator strat) Generate()
+    private static (VoxelWorld world, GeologicalStratigraphyGenerator strat, Vector3 spawn) Generate()
     {
         var strat = new GeologicalStratigraphyGenerator(Seed);
         var caverns = new DfCavernStratigraphyGenerator(worldSeed: Seed);
         var macro = new MacroGeometryVolumeGenerator(Seed);
+        var spawn = SpawnPointResolver.FindSafeSurfaceSpawn(strat, Seed, SpawnPointResolver.DefaultSpawnRadiusMeters);
+        int scx = ((int)MathF.Floor(spawn.X)) >> 4;
+        int scy = ((int)MathF.Floor(spawn.Y)) >> 4;
+        int scz = ((int)MathF.Floor(spawn.Z)) >> 4;
         var world = new VoxelWorld();
-        for (int cx = 26; cx <= 30; cx++)
-            for (int cy = 2; cy <= 5; cy++)
-                for (int cz = -24; cz <= -20; cz++)
+        for (int cx = scx - 2; cx <= scx + 2; cx++)
+            for (int cy = scy - 2; cy <= scy + 1; cy++)
+                for (int cz = scz - 2; cz <= scz + 2; cz++)
                     world.GenerateSingleChunk(strat, caverns, new ChunkCoord(cx, cy, cz), macro, null, -256, -256);
-        return (world, strat);
+        return (world, strat, spawn);
     }
 
     [Fact]
     public void AtTheTestSeedSpawn_TheWhiteLizardHasNoDen_TheShelterDoorIsBuried()
     {
-        var (world, strat) = Generate();
+        var (world, strat, spawn) = Generate();
         var settings = NaturalDenSettings.FromBank(new ContinuousParameterBank());
-        var home = new Vector3(463.0f, 58.0f, -341.0f);
+        var (sx, sy, sz) = VoxelShelterBuilder.ChooseShelterOrigin(strat, (int)MathF.Floor(spawn.X), (int)MathF.Floor(spawn.Z));
+        var home = new Vector3(sx + 8.0f, strat.GetSurfaceElevation(sx + 8, sz + 2) + 1.0f, sz + 2.0f);
         var finder = new NaturalDenFinder();
 
         bool terrainOnly = finder.TryFindDen(world, home, in settings, out Vector3 den1);
-        _output.WriteLine($"Terrain only: found {terrainOnly} {den1}, {finder.LastVisitedCells} cells, started {finder.LastSearchStarted}, surface at home {strat.GetSurfaceElevation(463, -341)}.");
+        _output.WriteLine($"Terrain only: found {terrainOnly} {den1}, {finder.LastVisitedCells} cells, started {finder.LastSearchStarted}, surface at home {strat.GetSurfaceElevation(sx + 8, sz + 2)}.");
 
-        int sx = 455, sz = -343, sy = strat.GetSurfaceElevation(sx, sz);
         VoxelShelterBuilder.ConstructShelter(world, sx, sy, sz);
         bool withShelter = finder.TryFindDen(world, home, in settings, out Vector3 den2);
         _output.WriteLine($"With the shelter at ({sx}, {sy}, {sz}): found {withShelter} {den2}, {finder.LastVisitedCells} cells.");

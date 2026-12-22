@@ -38,14 +38,14 @@ public partial class MainWorld
 
         // If chunk is at surface elevation level, attempt procedural structure and flora generation.
         // The stamp scope marks the chunks that the stamp creates before their terrain (VoxelChunk.IsAwaitingTerrain).
-        if (loadCoord.Y == 4)
+        int columnX = (loadCoord.X * VoxelChunk.SizeX) + 8;
+        int columnZ = (loadCoord.Z * VoxelChunk.SizeZ) + 8;
+        int surfY = _stratigraphy.GetSurfaceElevation(columnX, columnZ);
+        if (loadCoord.Y == (surfY >> 4))
         {
             using var stamp = _voxelWorld.BeginStructureStamp();
             ProceduralStructurePlacer.TryGenerateStructureAt(_voxelWorld, _stratigraphy, _config.Seed, loadCoord.X, loadCoord.Z);
 
-            int columnX = (loadCoord.X * VoxelChunk.SizeX) + 8;
-            int columnZ = (loadCoord.Z * VoxelChunk.SizeZ) + 8;
-            int surfY = _stratigraphy.GetSurfaceElevation(columnX, columnZ);
             var biome = ContinuousBiomeBlender.GetBiomeAt(_config.Seed, columnX, columnZ);
             if (!IsNearMerchantStore(columnX, columnZ)) ProceduralTreeGrowthEngine.TryGenerateBiomeVegetationAt(_voxelWorld, _config.Seed, columnX, surfY, columnZ, biome);
             _microVoxelForestPresenter?.QueueChunkPopulate(loadCoord.X, loadCoord.Z);
@@ -102,7 +102,7 @@ public partial class MainWorld
                     bool isHeroUnderground = _heroKinematicBody.Position.Y < (heroSurfY - 6.0f);
 
                     int minBandY = -6;
-                    int maxBandY = 14;
+                    int maxBandY = 24;
                     if (isHeroUnderground)
                     {
                         int playerChunkY = (int)MathF.Floor(_heroKinematicBody.Position.Y / 16.0f);

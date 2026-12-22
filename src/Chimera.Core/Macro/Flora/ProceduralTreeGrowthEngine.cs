@@ -1103,6 +1103,12 @@ public static class ProceduralTreeGrowthEngine
         // Above space must have clear open-air headroom
         if (!world.GetVoxel(worldX, surfaceY + 1, worldZ).IsAir) return false;
 
+        // Giant Biome standard trees are ~20x larger (50m-236m macro-voxel structures, outside ProceduralTreeGenomeEngine's 11.8m cap)
+        if (biome == BiomeId.GiantRedwoodCanopyGrove)
+        {
+            return Structures.ErdtreeMegaTreeGenerator.GenerateGiantBiomeTree(world, worldX, surfaceY + 1, worldZ, worldSeed) > 0;
+        }
+
         int blocksPlaced = GenerateTree(world, worldX, surfaceY + 1, worldZ, species, TreeGrowthStage.Mature, (int)worldSeed);
         return blocksPlaced > 0;
     }

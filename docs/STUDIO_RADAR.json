@@ -1,7 +1,7 @@
 ﻿{
   "activeChat": "1 - COMMANDER (Mainline & Gameplay)",
-  "lastPulse": "2026-12-21T22:35:00+13:00",
-  "stage": "PHASE_5_COMPLETE_ALL_SIM_SYNC_PHASES_GREEN",
+  "lastPulse": "2026-12-22T21:08:00+13:00",
+  "stage": "PHASE_16_NATURAL_LAW_WORLDGEN_ERDTREE_GREEN",
   "completedMilestones": [
     "CavernAcoustics",
     "FluvialHydrology",
@@ -70,10 +70,11 @@
     "REQ_TURN_01_05_IsometricTurnModeAndCoopPause",
     "Pillar7A_R1_GrappleThrowReleaseAndWallImpact",
     "Pillar7A_R2_R3_CD2_ThermalGlider_SkyStone_ElementalCoupler",
-    "Pillar7A_CD3_CD4_MomentumParry_BossGauntlet_CombinatorialRuneCores"
+    "Pillar7A_CD3_CD4_MomentumParry_BossGauntlet_CombinatorialRuneCores",
+    "Phase_16_NaturalLawWorldgen_ErdtreeFarLod_And_CavernHalls"
   ],
   "nextMilestone": "Pillar7B_CD5_CD6_LivingCrimes_Bounties_And_AllometricMounts",
-  "testsPassing": 2539,
+  "testsPassing": 2591,
   "liveModules": 36,
   "ghostGaps": 0,
   "stagedRemaining": 0

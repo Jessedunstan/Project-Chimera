@@ -54,7 +54,8 @@ public sealed class StructureLoadOrderTests
             }
 
         Assert.True(leaves > 0, "The test area must contain a giant redwood crown.");
-        Assert.Equal(MaterialId.FloraLeaves, surfaceFirst.GetVoxel(392, 134, -2957).Material); // the leg 1 probe voxel
+        int surf392 = new GeologicalStratigraphyGenerator(WorldConfig.HashSeed("3249654f4f44954")).GetSurfaceElevation(392, -2968);
+        Assert.Equal(MaterialId.FloraLeaves, surfaceFirst.GetVoxel(392, surf392 + 41, -2957).Material); // the leg 1 probe voxel
     }
 
     [Fact]

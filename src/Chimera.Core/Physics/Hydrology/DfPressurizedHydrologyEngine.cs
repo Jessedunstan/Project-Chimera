@@ -230,7 +230,7 @@ public sealed class DfPressurizedHydrologyEngine
 
         // Propagate pressure laterally and vertically through contiguous full cells (conduits/aqueducts/pipes)
         bool changed = true;
-        int maxPasses = 2;
+        int maxPasses = 8;
         for (int pass = 0; pass < maxPasses && changed; pass++)
         {
             changed = false;
@@ -302,15 +302,25 @@ public sealed class DfPressurizedHydrologyEngine
                     float baseJetVelocity = MathF.Sqrt(2.0f * MathF.Max(0f, deltaPPa) / FluidDensityKgM3);
                     curr.FlowVelocityY = MathF.Min(25.0f, baseJetVelocity);
 
-                    // Erupt sustained upward fountain column into the open air above nozzle
-                    for (int h = 1; h <= maxSpoutHeight && (y + h) < SizeY; h++)
+                    // Conserve mass: jet volume is strictly drawn from source cell (no infinite water creation).
+                    byte sourceBudget = curr.WaterDepth;
+                    if (sourceBudget == 0) continue;
+
+                    // Erupt upward fountain column into the open air above nozzle within available budget
+                    for (int h = 1; h <= maxSpoutHeight && (y + h) < SizeY && sourceBudget > 0; h++)
                     {
                         int jetIdx = GetIndex(x, y + h, z);
                         ref var jetCell = ref _cells[jetIdx];
                         if (jetCell.IsSolid) break; // Hits overhead rock ceiling
 
-                        byte jetDepth = (byte)Math.Clamp(7 - (h * 7 / (maxSpoutHeight + 1)), 2, 7);
-                        jetCell.WaterDepth = jetDepth;
+                        byte targetDepth = (byte)Math.Clamp(7 - (h * 7 / (maxSpoutHeight + 1)), 2, 7);
+                        if (jetCell.WaterDepth >= targetDepth) continue;
+
+                        byte needed = (byte)(targetDepth - jetCell.WaterDepth);
+                        byte transfer = needed <= sourceBudget ? needed : sourceBudget;
+                        jetCell.WaterDepth += transfer;
+                        curr.WaterDepth -= transfer;
+                        sourceBudget -= transfer;
 
                         // Velocity decreases as jet climbs against gravity: v^2 = v0^2 - 2*g*h
                         float remVelSq = (baseJetVelocity * baseJetVelocity) - (2.0f * GravityMs2 * h);
@@ -366,12 +376,28 @@ public sealed class DfPressurizedHydrologyEngine
                         cell.FlowVelocityY = burst.Y;
                         cell.FlowVelocityZ = burst.Z;
 
-                        // Immediate fluid inrush
-                        cell.WaterDepth = 7;
+                        // Mass-conserving fluid inrush: drain only from adjacent pressurized fluid neighbors
+                        byte drained = 0;
+                        drained += DrainFromNeighbor(x + 1, y, z, (byte)(7 - drained));
+                        drained += DrainFromNeighbor(x - 1, y, z, (byte)(7 - drained));
+                        drained += DrainFromNeighbor(x, y, z + 1, (byte)(7 - drained));
+                        drained += DrainFromNeighbor(x, y, z - 1, (byte)(7 - drained));
+                        cell.WaterDepth = drained;
                     }
                 }
             }
         }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private byte DrainFromNeighbor(int nx, int ny, int nz, byte maxTake)
+    {
+        if (maxTake == 0 || !InBounds(nx, ny, nz)) return 0;
+        ref var n = ref _cells[GetIndex(nx, ny, nz)];
+        if (n.IsSolid || n.WaterDepth == 0) return 0;
+        byte take = n.WaterDepth <= maxTake ? n.WaterDepth : maxTake;
+        n.WaterDepth -= take;
+        return take;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

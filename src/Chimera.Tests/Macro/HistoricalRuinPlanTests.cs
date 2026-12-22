@@ -177,7 +177,8 @@ public sealed class HistoricalRuinPlanTests
         var strat = new GeologicalStratigraphyGenerator(Seed);
         var caverns = new DfCavernStratigraphyGenerator(Seed);
         var terrain = new ChronicleTerrainQuery(strat.GetSurfaceElevation, strat.SeaLevelY);
-        var site = Site(1, 8000, 1990, x: 24, z: 24);
+        var spawn = SpawnPointResolver.FindSafeSurfaceSpawn(strat, Seed);
+        var site = Site(1, 8000, 1990, x: (int)MathF.Floor(spawn.X), z: (int)MathF.Floor(spawn.Z));
         var world = new VoxelWorld();
         var registry = new HistoricalRuinRegistry(1, 4096);
         var plan = registry.NextFreePlan()!;

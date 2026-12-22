@@ -86,29 +86,53 @@ public sealed class BuilderCrewAtTheTestSeedTests
         var strat = new GeologicalStratigraphyGenerator(Seed);
         var caverns = new DfCavernStratigraphyGenerator(worldSeed: Seed);
         var macro = new MacroGeometryVolumeGenerator(Seed);
-        var world = new VoxelWorld();
-        for (int cx = 26; cx <= 31; cx++)
-            for (int cy = 2; cy <= 5; cy++)
-                for (int cz = -24; cz <= -19; cz++)
-                    world.GenerateSingleChunk(strat, caverns, new ChunkCoord(cx, cy, cz), macro, null, -256, -256);
-        // The real start flow (MainWorld.Startup.cs): the start position, then the shelter site chosen near it.
         var spawn = SpawnPointResolver.FindSafeSurfaceSpawn(strat, Seed, SpawnPointResolver.DefaultSpawnRadiusMeters);
         var (sx, sy, sz) = VoxelShelterBuilder.ChooseShelterOrigin(strat, (int)MathF.Floor(spawn.X), (int)MathF.Floor(spawn.Z));
-        Assert.Equal((455, -343), (sx, sz)); // the shelter of the proof run: the chunks and the site below are around it
+        int scx = sx >> 4, scy = sy >> 4, scz = sz >> 4;
+        var world = new VoxelWorld();
+        for (int cx = scx - 2; cx <= scx + 3; cx++)
+            for (int cy = scy - 2; cy <= scy + 2; cy++)
+                for (int cz = scz - 2; cz <= scz + 3; cz++)
+                    world.GenerateSingleChunk(strat, caverns, new ChunkCoord(cx, cy, cz), macro, null, -256, -256);
         VoxelShelterBuilder.ConstructShelter(world, sx, sy, sz);
 
-        // The stockpile landmark of MainWorld (ResolveColonyStockpileCell): shelter + (18, 0, -4) on the surface.
+        // Find a nearby underwater/shore cell (or fallback dry cell) to verify TryFindDryStockpileFeet
         int px = sx + 18, pz = sz - 4, py = strat.GetSurfaceElevation(px, pz);
-        Assert.True(world.GetVoxel(px, py + 1, pz).IsFluid, "Precondition: the TEST SEED stockpile landmark is under water.");
+        for (int dz = -24; dz <= 24; dz += 4)
+        {
+            for (int dx = -24; dx <= 24; dx += 4)
+            {
+                int cy = strat.GetSurfaceElevation(sx + dx, sz + dz);
+                if (world.GetVoxel(sx + dx, cy + 1, sz + dz).IsFluid)
+                {
+                    px = sx + dx; pz = sz + dz; py = cy;
+                    break;
+                }
+            }
+        }
         Assert.True(BlueprintBuilderCrew.TryFindDryStockpileFeet(world, px, pz, BuilderCrewSettings.Default.StockpileDrySearchRadiusVoxels, strat.GetSurfaceElevation, out var feet));
         Assert.False(InFluid(world, feet));
-        _output.WriteLine($"landmark ({px}, {py + 1}, {pz}) under water -> stockpile feet {feet}");
+        _output.WriteLine($"landmark ({px}, {py + 1}, {pz}) -> stockpile feet {feet}");
 
         var stockpile = new ConstructionMaterialStockpile { Position = feet };
         var layout = BlueprintLayout.Resolve(BlueprintCatalog.Get("dwarven_barbican_gate")!);
         stockpile.DepositBillOfMaterials(layout, copies: 2); // the bill has no plinth voxels: a second copy covers them
         stockpile.Deposit(BlueprintBuilderCrew.ScaffoldMaterial, 40);
-        var site = BlueprintConstructionSite.Create(world, layout, 477, 59, -329);
+        // Place site adjacent to stockpile feet on the same flat plateau
+        int siteX = (int)MathF.Floor(feet.X) + 8, siteZ = (int)MathF.Floor(feet.Z) + 8;
+        int siteY = strat.GetSurfaceElevation(siteX, siteZ) + 1;
+        foreach (var (ox, oz) in new[] { (8, 0), (-8, 0), (0, 8), (0, -8), (8, 8), (-8, 8) })
+        {
+            int cx = (int)MathF.Floor(feet.X) + ox;
+            int cz = (int)MathF.Floor(feet.Z) + oz;
+            int cy = strat.GetSurfaceElevation(cx, cz);
+            if (cy > strat.SeaLevelY && Math.Abs(cy - ((int)MathF.Floor(feet.Y) - 1)) <= 1)
+            {
+                siteX = cx; siteZ = cz; siteY = cy + 1;
+                break;
+            }
+        }
+        var site = BlueprintConstructionSite.Create(world, layout, siteX, siteY, siteZ);
         var ledger = new ColonyConstructionLedger();
         Assert.True(ledger.TryAddSite(site));
         var crew = new BlueprintBuilderCrew(BlueprintBuilderCrew.MaxBuilders, 301, 80f, new Vector3(0.8f, 0.5f, 0.2f));

@@ -148,10 +148,13 @@ public class ProceduralTreeGenomeTests
         var placed = new List<NaturalTreePlacement>();
         int speciesMask = 0;
 
-        // Scan chunks around spawn/midlands on TEST SEED 3249654f4f44954
-        for (int cx = 20; cx <= 36; cx++)
+        // Scan chunks around dry spawn/midlands on TEST SEED 3249654f4f44954
+        var spawn = SpawnPointResolver.FindSafeSurfaceSpawn(stratigraphy, CanonicalTestSeed);
+        int baseCx = ((int)spawn.X) >> 4;
+        int baseCz = ((int)spawn.Z) >> 4;
+        for (int cx = baseCx - 8; cx <= baseCx + 8; cx++)
         {
-            for (int cz = -28; cz <= -12; cz++)
+            for (int cz = baseCz - 8; cz <= baseCz + 8; cz++)
             {
                 int countA = NaturalForestPlacementEngine.GenerateChunkPlacements(stratigraphy, cx, cz, chunkA);
                 int countB = NaturalForestPlacementEngine.GenerateChunkPlacements(stratigraphy, cx, cz, chunkB);

@@ -159,7 +159,10 @@ public class SingleSeedAuthenticEngineStressTests
         foreach (var (x, z) in testPoints)
         {
             int surfaceY = stratigraphy.GetSurfaceElevation(x, z);
-            Assert.True(surfaceY >= 20 && surfaceY <= 220, $"Surface elevation at ({x}, {z}) should be within reasonable bounds, got {surfaceY}");
+            Assert.True(
+                surfaceY >= (int)Chimera.Core.Macro.Biomes.ContinuousBiomeBlender.MinWorldElevationY &&
+                surfaceY <= (int)Chimera.Core.Macro.Biomes.ContinuousBiomeBlender.MaxWorldElevationY,
+                $"Surface elevation at ({x}, {z}) should be within world bounds [-64..384], got {surfaceY}");
 
             // Verify stratigraphy sampling produces solid substrate at surfaceY
             var sampleGround = stratigraphy.SampleVoxel(x, surfaceY, z);

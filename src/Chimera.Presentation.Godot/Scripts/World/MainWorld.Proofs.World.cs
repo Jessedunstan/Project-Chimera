@@ -1086,13 +1086,28 @@ public partial class MainWorld
             var hPos = _cameraController.HeroPosition;
             _cameraController.SetCommanderOrbitView(new Vector3(hPos.X, hPos.Y + 20.0f, hPos.Z), distance: 45.0f);
         }
-        else if (_autoCaptureFrameCountdown == 20)
+        else if (_autoCaptureFrameCountdown == 26)
         {
             CaptureHorizonProofScreenshot("screenshot_horizon_mountains.png");
+            if (_cameraController != null && _stratigraphy != null &&
+                Chimera.Core.Macro.Structures.ErdtreeLandmarkLocator.TryFindNearestErdtree(_config.Seed, _stratigraphy, 344f, -2968f, 12000f, out var erd))
+            {
+                // Place camera ~360m south of the nearest Erdtree (beyond RenderDistanceChunks) so its far-LOD silhouette frames cleanly
+                var camPos = new Vector3(erd.OriginX, erd.BaseY + 120f, erd.OriginZ + 360f);
+                var target = new Vector3(erd.OriginX, erd.BaseY + (erd.HeightMeters * 0.55f), erd.OriginZ);
+                _cameraController.SetProcess(false);
+                _cameraController.SetPhysicsProcess(false);
+                _cameraController.SetExplicitCameraView(camPos, target);
+                _horizonSkirtRenderer?.UpdateCenter(camPos);
+            }
+        }
+        else if (_autoCaptureFrameCountdown == 10)
+        {
+            CaptureHorizonProofScreenshot("screenshot_horizon_erdtree.png");
         }
         else if (_autoCaptureFrameCountdown <= 0)
         {
-            SafeQuitAutomatedCapture("[MainWorld] Automated horizon mountain capture complete. Quitting.");
+            SafeQuitAutomatedCapture("[MainWorld] Automated horizon mountain & Erdtree capture complete. Quitting.");
         }
     }
 

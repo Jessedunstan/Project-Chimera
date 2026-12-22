@@ -38,8 +38,13 @@ public static class SpawnPointResolver
             }
         }
 
-        // Fallback: the nearest dry column to the origin, then the origin.
-        return FindNearestDryStandable(stratigraphy, 0, 0, maxRadiusMeters);
+        // Fallback: the nearest dry column to the origin; expand search to 2048m so oceanic plates never spawn underwater.
+        var near = FindNearestDryStandable(stratigraphy, 0, 0, maxRadiusMeters);
+        if (near.Y > stratigraphy.SeaLevelY)
+        {
+            return near;
+        }
+        return FindNearestDryStandable(stratigraphy, 0, 0, Math.Max(maxRadiusMeters, 2048));
     }
 
     /// <summary>

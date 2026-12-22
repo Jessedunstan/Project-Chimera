@@ -58,14 +58,21 @@ public static class ContinuousBiomeBlender
         // Low spatial frequencies (~0.0006f to 0.0015f) for realistic biome scale spanning 600-1500 meters
         float temp = DeterministicNoise3D.Noise2D(worldSeed + TemperatureSeedOffset, wx * 0.0008f, wz * 0.0008f);
         float moist = DeterministicNoise3D.Noise2D(worldSeed + MoistureSeedOffset, wx * 0.0010f, wz * 0.0010f);
-        float cont = DeterministicNoise3D.OctaveNoise2D(worldSeed + ContinentalnessSeedOffset, wx * 0.0006f, wz * 0.0006f, 2, 0.5f);
+        TectonicPlateSample plate = TectonicPlateField.SamplePlate(worldSeed, worldX, worldZ);
+        // Single source of continentalness: the exact crustal factor CalculateTectonicBaseElevation uses for
+        // bathymetry/land (same warp, same coastal detail), so ocean/shore biomes cannot sit on dry land or
+        // land biomes 60m under the sea (biome <-> elevation coherence).
+        float cont = SampleCrustalContinentalness(worldSeed, plate, wx, wz);
         float eros = DeterministicNoise3D.Noise2D(worldSeed + ErosionSeedOffset, wx * 0.0012f, wz * 0.0012f);
         float weird = DeterministicNoise3D.Noise2D(worldSeed + WeirdnessSeedOffset, wx * 0.0015f, wz * 0.0015f);
 
+        // Leeward rain shadow behind convergent continental mountain arcs
+        float shadowedMoist = Math.Clamp((moist * ClimateContrast) - (plate.RainShadow * 0.65f), -1.0f, 1.0f);
+
         return new BiomeClimateParameters(
             Math.Clamp(temp * ClimateContrast, -1.0f, 1.0f),
-            Math.Clamp(moist * ClimateContrast, -1.0f, 1.0f),
-            Math.Clamp(cont * ClimateContrast, -1.0f, 1.0f),
+            shadowedMoist,
+            cont,
             Math.Clamp(eros * ClimateContrast, -1.0f, 1.0f),
             Math.Clamp(weird, -1.0f, 1.0f)
         );
@@ -205,26 +212,47 @@ public static class ContinuousBiomeBlender
     }
 
     /// <summary>
-    /// Computes exact continuous floating-point surface elevation (meters) without integer quantization.
-    /// Combines Quilez tectonic domain warping, elevation-weighted erosion fBm (sweeping alluvial valleys +
-    /// sharp upland ridge spurs), quadratic ridged mountain spines, asymmetric cliff escarpments,
-    /// coherent watershed valley corridors (pre-river seed foundation), and localized sedimentary benches.
-    /// Strictly continuous (1m column deltas stay well within &lt;= 8m). Ranges between 16.0m and 220.0m with zero heap allocations.
+    /// Computes the tectonic + ocean bathymetry + convergent orogeny base elevation (meters) in [-64..384]
+    /// BEFORE macro stream-power fluvial erosion. Shared by MacroGeomorphologyTileCache and CalculateContinuousSurfaceElevation.
+    /// Zero heap allocations.
     /// </summary>
-    public static float CalculateContinuousSurfaceElevation(ulong worldSeed, float worldX, float worldZ)
+    public static float CalculateTectonicBaseElevation(ulong worldSeed, float worldX, float worldZ, out TectonicPlateSample plate)
     {
-        // Elevation is driven by the same continuous climate fields that select biomes, so oceans are
-        // genuinely low, plains sit on gentle lowland, and rugged peaks/rocky wastelands rise where erosion is low.
-        SampleElevationClimate(worldSeed, worldX, worldZ, out float c, out float erosion, out float warpX, out float warpZ);
+        plate = TectonicPlateField.SamplePlate(worldSeed, worldX, worldZ);
 
-        float inland = SmoothStep(-0.45f, 0.15f, c);
-        float oceanDepth = Math.Clamp((-0.45f - c) / 0.55f, 0.0f, 1.0f);
-        float oceanFloor = OceanShelfY - (OceanAbyssDrop * oceanDepth);
+        float warpX = DeterministicNoise3D.Noise2D(worldSeed + 9991UL, worldX * 0.035f, worldZ * 0.035f) * 16.0f;
+        float warpZ = DeterministicNoise3D.Noise2D(worldSeed + 9992UL, worldX * 0.035f, worldZ * 0.035f) * 16.0f;
+        float wx = worldX + warpX;
+        float wz = worldZ + warpZ;
+
+        // Bimodal crustal factor drives real ocean basins (~45-50%) vs continents (~50-55%)
+        float c = SampleCrustalContinentalness(worldSeed, plate, wx, wz);
+        float eros = Math.Clamp(DeterministicNoise3D.Noise2D(worldSeed + ErosionSeedOffset, wx * 0.0012f, wz * 0.0012f) * ClimateContrast, -1.0f, 1.0f);
+
+        float inland = SmoothStep(-0.30f, 0.30f, c);
+        float deepOceanT = SmoothStep(-0.18f, -0.78f, c);
+        // Bathymetry: shelf at ~42-50m, abyssal plains at -22..-34m (78-90m below SeaLevel 56m)
+        float oceanFloor = OceanShelfY - (OceanAbyssDrop * deepOceanT);
+        // Subduction trenches on convergent oceanic boundaries drop down to ~-52m (108m below sea level)
+        float trenchMask = SmoothStep(0.05f, -0.20f, c) * SmoothStep(0.12f, 0.35f, plate.Convergence);
+        oceanFloor -= plate.BoundaryProximity * trenchMask * 28.0f;
+
+        // Divergent mid-ocean ridges & volcanic island arcs
+        float ridgeMask = SmoothStep(0.10f, -0.15f, c) * SmoothStep(-0.15f, -0.40f, plate.Convergence);
+        if (ridgeMask > 0.001f)
+        {
+            float arcNoise = 1.0f - MathF.Abs(DeterministicNoise3D.Noise2D(worldSeed + 6701UL, wx * 0.004f, wz * 0.004f));
+            oceanFloor += plate.BoundaryProximity * ridgeMask * 42.0f * (0.45f + (0.55f * arcNoise * arcNoise));
+        }
+        // Isolated volcanic oceanic archipelago islands (hotspot chains rising cleanly from deep ocean)
+        float islandN = DeterministicNoise3D.Noise2D(worldSeed + 6733UL, wx * 0.0055f, wz * 0.0055f);
+        float islandLift = SmoothStep(0.66f, 0.90f, islandN) * SmoothStep(-0.05f, -0.30f, c) * 95.0f;
+        oceanFloor += islandLift;
+
         float landBase = LandBaseY + (LandInlandRise * Math.Clamp(c, 0.0f, 1.0f));
         float baseY = oceanFloor + ((landBase - oceanFloor) * inland);
 
-        // Quilez Tectonic Domain-Warped & Elevation-Weighted Erosion fBm (3 inline octaves):
-        // Sweeping alluvial valley floors stay smooth and river-ready while rising uplands carve eroded spurs.
+        // Quilez Tectonic Domain-Warped & Elevation-Weighted Erosion fBm (3 inline octaves)
         float mwx = worldX + (warpX * 1.45f);
         float mwz = worldZ + (warpZ * 1.45f);
         float o0 = DeterministicNoise3D.Noise2D(worldSeed + 202UL, mwx * 0.0085f, mwz * 0.0085f);
@@ -233,61 +261,63 @@ public static class ContinuousBiomeBlender
         float o2 = DeterministicNoise3D.Noise2D(worldSeed + 223UL, mwx * 0.041f, mwz * 0.041f);
         float mountains = (o0 * 0.62f) + (o1 * 0.27f * uplandWeight) + (o2 * 0.11f * uplandWeight * uplandWeight);
 
-        float rugged = Math.Clamp((1.0f - erosion) * 0.5f, 0.0f, 1.0f);
+        float rugged = Math.Clamp((1.0f - eros) * 0.5f, 0.0f, 1.0f);
         float relief = mountains * (BaseRelief + (PeakRelief * rugged * rugged)) * inland;
 
-        // Ridged multifractal mountain spines, steep cliff escarpments, and craggy rocky outcrops
-        // sampled in domain-warped tectonic space for sweeping natural arcs rather than isotropic blobs.
-        float rockMask = inland > 0.05f ? SampleRockyOutcropIntensity(worldSeed, mwx, mwz) : 0.0f;
+        // Towering convergent plate orogeny: positive-definite uplift up to 310..365m on continental collision arcs
+        // Uses inland*inland directly (no nested SmoothStep derivative amplification -> provably smooth <= 5m/m).
+        float convFactor = SmoothStep(0.05f, 0.72f, plate.Convergence);
+        float tectonicUplift = 0.0f;
+        if (inland > 0.01f && convFactor > 0.001f)
+        {
+            float spineN = DeterministicNoise3D.Noise2D(worldSeed + 6719UL, mwx * 0.0038f, mwz * 0.0038f);
+            float spineRidge = 1.0f - MathF.Abs(spineN);
+            tectonicUplift = plate.BoundaryProximity * convFactor * inland * inland * (155.0f + (95.0f * spineRidge * spineRidge));
+        }
+
+        // Secondary alpine spine + rocky outcrops (directly scaled by inland with zero nested cliff steps)
+        float rockMask = inland > 0.01f ? SampleRockyOutcropIntensity(worldSeed, mwx, mwz) * inland : 0.0f;
         float cragLift = 0.0f;
         float escarpmentDrop = 0.0f;
-        if (rockMask > 0.01f || rugged > 0.30f)
+        if (rockMask > 0.01f || rugged > 0.30f || tectonicUplift > 1.0f)
         {
             float n1 = DeterministicNoise3D.Noise2D(worldSeed + 6113UL, mwx * 0.0115f, mwz * 0.0115f);
             float n2 = DeterministicNoise3D.Noise2D(worldSeed + 6121UL, mwx * 0.0285f, mwz * 0.0285f);
             float r1 = 1.0f - MathF.Abs(n1);
             float r2 = 1.0f - MathF.Abs(n2);
-            // Elevation-weighted secondary crest octave gains strength along primary spine crests
             float ridgedCrest = (r1 * r1 * 0.66f) + (r2 * r2 * (0.20f + 0.22f * r1));
 
-            // Bold alpine peaks + protruding craggy bedrock knolls
-            cragLift = ridgedCrest * ((16.5f * rockMask) + (30.0f * rugged * rugged)) * inland;
+            cragLift = ridgedCrest * ((16.5f * rockMask) + (38.0f * rugged * rugged) + (0.22f * tectonicUplift)) * inland;
 
-            // Asymmetric cliff escarpment / geological fault scarp (~55-72 deg sharp cliff walls while keeping 1m step <= 4.5m)
-            if (rockMask > 0.18f || rugged > 0.45f)
+            float faultStrength = MathF.Max(SmoothStep(0.14f, 0.42f, rockMask), SmoothStep(0.42f, 0.85f, rugged));
+            if (faultStrength > 0.001f)
             {
-                float faultStrength = MathF.Max(rockMask, SmoothStep(0.45f, 0.85f, rugged));
                 float scarpStep = SmoothStep(-0.15f, 0.15f, n1);
                 float cragBluff = SmoothStep(0.38f, 0.66f, r2) * 5.2f * rockMask;
                 escarpmentDrop = (((scarpStep - 0.5f) * 14.5f * faultStrength) + cragBluff) * inland;
             }
         }
 
-        float h = baseY + relief + cragLift + escarpmentDrop;
+        float h = baseY + relief + tectonicUplift + cragLift + escarpmentDrop;
 
-        // Seed-driven fluvial river networks, alluvial floodplains & coastal estuaries:
-        // Lowland/midland channels incise smoothly below sea level for 100% hydrostatic, zero-floating-water
-        // navigable rivers that connect seamlessly to oceans, while highlands carve coherent alpine valleys.
+        // Seed-driven fluvial valley corridor & climate-gated channel incision
         float seaLevelF = GeologicalStratigraphyGenerator.DefaultSeaLevelY;
         if (inland > 0.04f && h > seaLevelF - 2.0f)
         {
             float riverFactor = SampleRiverChannelFactor(worldSeed, worldX, worldZ, inland);
             if (riverFactor > 0.001f)
             {
-                // 1) Broad alluvial valley / mountain pass depression
                 float valleyScale = SmoothStep(seaLevelF - 1.0f, seaLevelF + 18.0f, h) * inland;
-                h -= riverFactor * 4.5f * valleyScale;
+                h -= riverFactor * 9.5f * valleyScale;
 
-                // 2) Active submerged river channel incision (climate-gated so ultra-arid deserts stay dry wadis).
-                // Bounded-derivative formulation: dh_final/dh <= 1.0 everywhere (zero slope amplification / zero vertical seams).
                 if (riverFactor > 0.36f && h > seaLevelF - 4.5f)
                 {
                     float moisture = Math.Clamp(
-                        DeterministicNoise3D.Noise2D(worldSeed + MoistureSeedOffset, (worldX + warpX) * 0.0010f, (worldZ + warpZ) * 0.0010f) * ClimateContrast,
+                        DeterministicNoise3D.Noise2D(worldSeed + MoistureSeedOffset, wx * 0.0010f, wz * 0.0010f) * ClimateContrast,
                         -1.0f, 1.0f);
                     float wetClimate = SmoothStep(-0.68f, -0.28f, moisture);
                     float channelProfile = SmoothStep(0.36f, 0.90f, riverFactor);
-                    float targetBedY = seaLevelF - 1.2f - (3.3f * channelProfile); // 54.8m banks -> 51.5m thalweg
+                    float targetBedY = seaLevelF - 1.2f - (3.3f * channelProfile);
                     float bedBlend = channelProfile * wetClimate * SmoothStep(0.04f, 0.22f, inland);
                     if (bedBlend > 0.001f && h > targetBedY)
                     {
@@ -298,7 +328,7 @@ public static class ContinuousBiomeBlender
             }
         }
 
-        // Seed-driven alpine tarn / glacial cirque lake basins (strictly bank-clamped above sea level)
+        // Seed-driven alpine tarn / glacial cirque lake basins
         if (inland > 0.30f && h > seaLevelF + 14.0f)
         {
             float tarnBasin = SampleAlpineTarnBasin(worldSeed, worldX, worldZ, out int tarnWaterY);
@@ -309,34 +339,29 @@ public static class ContinuousBiomeBlender
             }
         }
 
-        // Coastal sea-stack pillars rising out of rocky surf zones
-        if (inland > -0.12f && inland < 0.14f && rockMask > 0.42f)
+        // Coastal sea-stack pillars rising out of rocky surf zones (smooth envelope)
+        float stackZone = SmoothStep(-0.14f, -0.02f, inland) * (1.0f - SmoothStep(0.06f, 0.16f, inland));
+        if (stackZone > 0.001f && rockMask > 0.42f)
         {
             float stackNoise = DeterministicNoise3D.Noise2D(worldSeed + 6619UL, mwx * 0.042f, mwz * 0.042f);
-            if (stackNoise > 0.66f)
-            {
-                h += SmoothStep(0.66f, 0.92f, stackNoise) * 10.5f * rockMask;
-            }
+            h += SmoothStep(0.66f, 0.92f, stackNoise) * 10.5f * rockMask * stackZone;
         }
 
-        // Arid flat-topped sandstone mesas & buttes in warm/dry inland provinces
-        if (inland > 0.25f && h > seaLevelF + 4.0f)
+        // Arid flat-topped sandstone mesas & buttes in warm/dry inland provinces (smooth envelope)
+        float mesaInland = SmoothStep(0.22f, 0.42f, inland);
+        if (mesaInland > 0.001f && h > seaLevelF + 4.0f)
         {
-            float temp = DeterministicNoise3D.Noise2D(worldSeed + TemperatureSeedOffset, (worldX + warpX) * 0.0008f, (worldZ + warpZ) * 0.0008f) * ClimateContrast;
-            float moist = DeterministicNoise3D.Noise2D(worldSeed + MoistureSeedOffset, (worldX + warpX) * 0.0010f, (worldZ + warpZ) * 0.0010f) * ClimateContrast;
-            if (temp > 0.25f && moist < -0.25f)
+            float temp = DeterministicNoise3D.Noise2D(worldSeed + TemperatureSeedOffset, wx * 0.0008f, wz * 0.0008f) * ClimateContrast;
+            float moist = DeterministicNoise3D.Noise2D(worldSeed + MoistureSeedOffset, wx * 0.0010f, wz * 0.0010f) * ClimateContrast;
+            float aridMask = SmoothStep(0.25f, 0.60f, temp) * SmoothStep(-0.25f, -0.60f, moist) * mesaInland;
+            if (aridMask > 0.001f)
             {
                 float mesaNoise = DeterministicNoise3D.Noise2D(worldSeed + 6637UL, mwx * 0.013f, mwz * 0.013f);
-                if (mesaNoise > 0.42f)
-                {
-                    float aridMask = SmoothStep(0.25f, 0.60f, temp) * SmoothStep(-0.25f, -0.60f, moist);
-                    h += SmoothStep(0.42f, 0.68f, mesaNoise) * 11.5f * aridMask;
-                }
+                h += SmoothStep(0.42f, 0.68f, mesaNoise) * 11.5f * aridMask;
             }
         }
 
-        // Occasional localized natural sedimentary shelves / benches (~18% of inland hillsides, spaced ~5.5m vertically)
-        // preserving sweeping smooth mountain flanks while creating authentic layered geological ledges.
+        // Occasional localized natural sedimentary shelves / benches
         if (inland > 0.12f && h > seaLevelF + 7.0f)
         {
             float terraceRaw = DeterministicNoise3D.Noise2D(worldSeed + 6202UL, mwx * 0.011f, mwz * 0.011f);
@@ -344,30 +369,53 @@ public static class ContinuousBiomeBlender
             {
                 float terraceMask = SmoothStep(0.40f, 0.78f, terraceRaw) * inland;
                 float phase = (h / 5.5f) * (MathF.PI * 2.0f);
-                // Mild second harmonic flattens shelf treads and sharpens bench risers naturally without 1m staircases
                 float shelfWave = MathF.Sin(phase) + (0.28f * MathF.Sin(phase * 2.0f));
                 h -= shelfWave * (0.60f * terraceMask);
             }
         }
 
-        return Math.Clamp(h, 16.0f, 220.0f);
+        return Math.Clamp(h, MinWorldElevationY, MaxWorldElevationY);
     }
 
     /// <summary>
-    /// Computes discrete integer surface elevation influenced by continentalness and mountain relief.
-    /// Bit-exact with Dwarf Fortress 4-tier stratigraphy and formation scanner. Ranges between 16m and 220m.
+    /// Computes exact continuous floating-point surface elevation (meters) combining Voronoi plate tectonics,
+    /// bimodal ocean bathymetry, towering convergent mountain orogeny, and infinite pooled Stream Power Law
+    /// macro-tile fluvial erosion. Ranges between -64.0m and 384.0m with zero steady-state heap allocations.
+    /// </summary>
+    public static float CalculateContinuousSurfaceElevation(ulong worldSeed, float worldX, float worldZ)
+    {
+        float baseH = CalculateTectonicBaseElevation(worldSeed, worldX, worldZ, out _);
+        MacroGeomorphologyTileCache.Sample(worldSeed, worldX, worldZ, out float erodedDelta, out _, out _, out _);
+        return Math.Clamp(baseH + erodedDelta, MinWorldElevationY, MaxWorldElevationY);
+    }
+
+    /// <summary>
+    /// Computes discrete integer surface elevation influenced by plate tectonics, oceans, and Stream Power erosion.
+    /// Ranges between -64m and 384m.
     /// </summary>
     public static int CalculateSurfaceElevation(ulong worldSeed, int worldX, int worldZ)
     {
-        return Math.Clamp((int)MathF.Floor(CalculateContinuousSurfaceElevation(worldSeed, worldX, worldZ)), 16, 220);
+        return Math.Clamp((int)MathF.Floor(CalculateContinuousSurfaceElevation(worldSeed, worldX, worldZ)), (int)MinWorldElevationY, (int)MaxWorldElevationY);
     }
 
-    private const float OceanShelfY = 52.0f;
-    private const float OceanAbyssDrop = 34.0f;
+    /// <summary>
+    /// Shared continentalness in [-1..1]: tectonic crustal factor + domain-warped coastal detail.
+    /// Used by both the climate/biome sampler and the elevation model. Zero heap allocations.
+    /// </summary>
+    private static float SampleCrustalContinentalness(ulong worldSeed, in TectonicPlateSample plate, float warpedX, float warpedZ)
+    {
+        float coastalDetail = DeterministicNoise3D.Noise2D(worldSeed + ContinentalnessSeedOffset, warpedX * 0.0014f, warpedZ * 0.0014f) * 0.14f;
+        return Math.Clamp(plate.CrustalFactor + coastalDetail, -1.0f, 1.0f);
+    }
+
+    public const float MinWorldElevationY = -64.0f;
+    public const float MaxWorldElevationY = 384.0f;
+    private const float OceanShelfY = 50.0f;
+    private const float OceanAbyssDrop = 76.0f;
     private const float LandBaseY = 60.0f;
     private const float LandInlandRise = 26.0f;
-    private const float BaseRelief = 24.0f;
-    private const float PeakRelief = 110.0f;
+    private const float BaseRelief = 26.0f;
+    private const float PeakRelief = 118.0f;
 
     private static float SmoothStep(float edge0, float edge1, float x)
     {

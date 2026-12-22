@@ -1,4 +1,4 @@
-﻿namespace Chimera.Tests;
+namespace Chimera.Tests;
 
 using System.Numerics;
 using System.Threading.Tasks;
@@ -251,8 +251,10 @@ public class VoxelEngineTests
     public void VoxelChunk_PopulateFromStratigraphy_GeneratesDwarfFortressStrata()
     {
         var stratigraphy = new GeologicalStratigraphyGenerator(worldSeed: 42UL);
-        int surfaceY = stratigraphy.GetSurfaceElevation(8, 8);
-        var chunk = new VoxelChunk(new ChunkCoord(0, surfaceY >> 4, 0)); // chunk straddling the biome-driven surface at this column
+        var spawn = SpawnPointResolver.FindSafeSurfaceSpawn(stratigraphy, 42UL);
+        int sx = (int)MathF.Floor(spawn.X); int sz = (int)MathF.Floor(spawn.Z);
+        int surfaceY = stratigraphy.GetSurfaceElevation(sx, sz);
+        var chunk = new VoxelChunk(new ChunkCoord(sx >> 4, surfaceY >> 4, sz >> 4)); // chunk straddling the biome-driven surface at this column
 
         chunk.PopulateFromStratigraphy(stratigraphy);
 

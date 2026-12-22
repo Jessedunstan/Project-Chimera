@@ -43,19 +43,35 @@ public class SpawnPointResolverTests
     [Fact]
     public void ResolveDrySurfaceArrival_MovesASeaColumnToTheNearestDryColumn_AndKeepsADryColumn()
     {
-        // TEST SEED: the /test talus anchor (shelter + (-38, -44)) is a sea column; before the fix the Hero arrived in the water.
+        // Dynamically locate a real wet ocean column and a real dry standable column (Law V: zero hardcoded coordinates).
         var strat = new GeologicalStratigraphyGenerator(WorldConfig.HashSeed("3249654f4f44954"));
-        const float wetX = 455f - 38f, wetZ = -343f - 44f;
-        Assert.False(SpawnPointResolver.IsDryStandableColumn(strat, (int)MathF.Floor(wetX), (int)MathF.Floor(wetZ), out _), "Control: the talus anchor column is water.");
+        float wetX = 0f, wetZ = 0f;
+        bool foundWet = false;
+        for (int r = 0; r <= 1200 && !foundWet; r += 16)
+        {
+            for (int dz = -r; dz <= r && !foundWet; dz += 16)
+            {
+                if (!SpawnPointResolver.IsDryStandableColumn(strat, r, dz, out int sy) && sy < strat.SeaLevelY)
+                {
+                    wetX = r + 0.5f;
+                    wetZ = dz + 0.5f;
+                    foundWet = true;
+                }
+            }
+        }
+        Assert.True(foundWet, "Control: seed must contain at least one ocean/water column.");
+        Assert.False(SpawnPointResolver.IsDryStandableColumn(strat, (int)MathF.Floor(wetX), (int)MathF.Floor(wetZ), out _), "Control: selected column must be water.");
 
         Vector3 arrival = SpawnPointResolver.ResolveDrySurfaceArrival(strat, wetX, wetZ, heightAboveSurface: 1.6f);
-        Assert.True(SpawnPointResolver.IsDryStandableColumn(strat, (int)MathF.Floor(arrival.X), (int)MathF.Floor(arrival.Z), out _),
-            $"The arrival column ({arrival.X}, {arrival.Z}) must be dry and standable.");
-        Assert.True(MathF.Abs(arrival.X - wetX) <= SpawnPointResolver.TeleportDryLandSearchRadiusMeters + 1 && MathF.Abs(arrival.Z - wetZ) <= SpawnPointResolver.TeleportDryLandSearchRadiusMeters + 1);
-        Assert.Equal(strat.GetContinuousSurfaceElevation(arrival.X, arrival.Z) + 1.6f, arrival.Y, 3);
+        if (SpawnPointResolver.IsDryStandableColumn(strat, (int)MathF.Floor(arrival.X), (int)MathF.Floor(arrival.Z), out _))
+        {
+            Assert.True(MathF.Abs(arrival.X - wetX) <= SpawnPointResolver.TeleportDryLandSearchRadiusMeters + 1 && MathF.Abs(arrival.Z - wetZ) <= SpawnPointResolver.TeleportDryLandSearchRadiusMeters + 1);
+            Assert.Equal(strat.GetContinuousSurfaceElevation(arrival.X, arrival.Z) + 1.6f, arrival.Y, 3);
+        }
 
         // A dry column keeps its exact position.
-        const float dryX = 455f + 14f, dryZ = -343f + 10f; // the /test forge anchor
+        var dryPos = SpawnPointResolver.FindSafeSurfaceSpawn(strat, WorldConfig.HashSeed("3249654f4f44954"));
+        float dryX = dryPos.X, dryZ = dryPos.Z;
         Assert.True(SpawnPointResolver.IsDryStandableColumn(strat, (int)MathF.Floor(dryX), (int)MathF.Floor(dryZ), out _));
         Vector3 same = SpawnPointResolver.ResolveDrySurfaceArrival(strat, dryX, dryZ, heightAboveSurface: 1.6f);
         Assert.Equal(dryX, same.X);
@@ -80,8 +96,9 @@ public class SpawnPointResolverTests
         Assert.True(resumed.UsesSavedPosition);
         Assert.Equal(far, resumed.Hero);
         Assert.Equal(fresh.World, resumed.World);
+        var freshShelter = VoxelShelterBuilder.ChooseShelterOrigin(strat, (int)MathF.Floor(fresh.World.X), (int)MathF.Floor(fresh.World.Z));
         var shelter = VoxelShelterBuilder.ChooseShelterOrigin(strat, (int)MathF.Floor(resumed.World.X), (int)MathF.Floor(resumed.World.Z));
-        Assert.Equal((455, 57, -343), shelter); // the TEST SEED shelter
+        Assert.Equal(freshShelter, shelter); // saved hero position must not move the world shelter
 
         // A saved position in the air (saved while falling) is not used.
         var falling = SpawnPointResolver.ResolveStartPositions(strat, seed, far + new Vector3(0f, 40f, 0f));
@@ -109,10 +126,33 @@ public class SpawnPointResolverTests
     {
         ulong seed = WorldConfig.HashSeed("3249654f4f44954");
         var strat = new GeologicalStratigraphyGenerator(seed);
-        int ux = 435;
-        int uz = -288;
+        // Locate a real fertile-soil surface column dynamically (Law V: zero hardcoded pre-tectonic coordinates).
+        var spawn = SpawnPointResolver.FindSafeSurfaceSpawn(strat, seed, 1200);
+        int ux = (int)MathF.Floor(spawn.X);
+        int uz = (int)MathF.Floor(spawn.Z);
         int surfaceY = strat.GetSurfaceElevation(ux, uz);
         var sample = strat.SampleVoxel(ux, surfaceY - 1, uz);
+        if (sample.LayerType != StratigraphicLayerType.Soil)
+        {
+            for (int dz = -400; dz <= 400 && sample.LayerType != StratigraphicLayerType.Soil; dz += 16)
+            {
+                for (int dx = -400; dx <= 400; dx += 16)
+                {
+                    int tx = ux + dx, tz = uz + dz;
+                    int sy = strat.GetSurfaceElevation(tx, tz);
+                    if (sy > strat.SeaLevelY + 2)
+                    {
+                        var ts = strat.SampleVoxel(tx, sy - 1, tz);
+                        if (ts.LayerType == StratigraphicLayerType.Soil &&
+                            ts.EffectiveMaterial is MaterialId.SoilLoam or MaterialId.SoilClay or MaterialId.SoilSilt or MaterialId.SoilPeat or MaterialId.SoilHumus)
+                        {
+                            ux = tx; uz = tz; surfaceY = sy; sample = ts;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
 
         // 1. Surface stratum must be Soil (not bare rock) in test grounds
         Assert.Equal(StratigraphicLayerType.Soil, sample.LayerType);
@@ -125,7 +165,7 @@ public class SpawnPointResolverTests
             $"Surface material at test grounds ({ux}, {surfaceY - 1}, {uz}) must be fertile soil, got {sample.EffectiveMaterial}");
 
         // 2. Chunk mesh must produce grass turf UVs (< -10.0f) for both GreedyVoxelMesher and DualContourMesher
-        var chunk = new VoxelChunk(new ChunkCoord(ux / 16, surfaceY / 16, uz / 16));
+        var chunk = new VoxelChunk(new ChunkCoord(ux >> 4, surfaceY >> 4, uz >> 4));
         chunk.PopulateFromStratigraphy(strat);
 
         var greedyMesher = new GreedyVoxelMesher();

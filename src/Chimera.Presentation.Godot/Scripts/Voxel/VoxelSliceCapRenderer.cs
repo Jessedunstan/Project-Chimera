@@ -86,16 +86,19 @@ public sealed class VoxelSliceCapRenderer
         _lastSliceY = int.MinValue;
     }
 
+    /// <summary>Explicit sentinel indicating Z-slicing is disabled (allows slicing up through 500m+ mega-trees).</summary>
+    public const float SliceDisabledSentinel = 1e6f;
+
     /// <summary>
     /// Updates the slice cap mesh for the active cut plane.
-    /// When slicing is inactive (currentSliceY >= 200.0f), hides the cap mesh.
+    /// When slicing is inactive (currentSliceY >= SliceDisabledSentinel), hides the cap mesh.
     /// When <paramref name="fogOfWar"/> is provided, undiscovered interior mountain &amp; subterranean voxels
     /// render as solid pitch-black (#08080A) anti-cheat cutaway stone, preventing players from Z-slicing into
     /// unmined mountains to scout hidden caverns or ore veins!
     /// </summary>
     public void UpdateCap(IVoxelVolume? volume, float currentSliceY, Vector3 centerPos, SubterraneanFogOfWarEngine? fogOfWar = null)
     {
-        if (volume == null || currentSliceY >= 200.0f)
+        if (volume == null || currentSliceY >= SliceDisabledSentinel)
         {
             if (_meshInstance.Visible)
             {

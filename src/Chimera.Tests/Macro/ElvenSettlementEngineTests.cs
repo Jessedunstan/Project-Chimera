@@ -145,7 +145,7 @@ public sealed class ElvenSettlementEngineTests
         for (int i = 0; i < population; i++)
         {
             Assert.Equal(i, states[i].ElfId);
-            Assert.Equal(floorY + 1, states[i].Position.Y);
+            Assert.Equal(floorY + 1, states[i].Position.Y, precision: 3);
             float dx = states[i].Position.X - (heart.OriginX + 0.5f);
             float dz = states[i].Position.Z - (heart.OriginZ + 0.5f);
             Assert.InRange(MathF.Sqrt((dx * dx) + (dz * dz)), 3.0f, 9.0f);

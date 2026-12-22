@@ -189,7 +189,7 @@ public sealed class SmoothSdfColliderParityTests
             float approxY = strat.GetContinuousSurfaceElevation(wx, wz);
             if (approxY <= strat.SeaLevelY + 1.0f) continue;
             if (!SmoothVoxelSdfEvaluator.TryFindSurfaceInColumn(stratWorld, strat, wx, wz, approxY - 3.0f, approxY + 3.0f, approxY, out float sdfY, out Vector3 norm) ||
-                norm.Y < 0.55f)
+                norm.Y < 0.72f)
             {
                 continue;
             }
@@ -314,7 +314,21 @@ public sealed class SmoothSdfColliderParityTests
             Flags = KinematicCollisionFlags.Grounded
         };
 
-        var walk = new KinematicInput(new Vector2(0.8f, 0.6f), jump: false, moveSpeed: 4.3f);
+        // Pick a walkable direction from spawn (avoiding both sea and steep >0.7m/m cliffs)
+        Vector2 walkDir = new(0.8f, 0.6f);
+        foreach (var cand in new[] { new Vector2(0.8f, 0.6f), new Vector2(-0.8f, 0.6f), new Vector2(0.8f, -0.6f), new Vector2(-0.8f, -0.6f), new Vector2(1f, 0f), new Vector2(0f, 1f), new Vector2(-1f, 0f), new Vector2(0f, -1f) })
+        {
+            bool ok = true;
+            float prevH = strat.GetContinuousSurfaceElevation(spawn.X, spawn.Z);
+            for (int d = 2; d <= 36; d += 2)
+            {
+                float sy = strat.GetContinuousSurfaceElevation(spawn.X + cand.X * d, spawn.Z + cand.Y * d);
+                if (sy <= strat.SeaLevelY + 1.5f || MathF.Abs(sy - prevH) > 1.2f) { ok = false; break; }
+                prevH = sy;
+            }
+            if (ok) { walkDir = cand; break; }
+        }
+        var walk = new KinematicInput(walkDir, jump: false, moveSpeed: 4.3f);
         for (int i = 0; i < 64; i++)
         {
             AabbVoxelCollider.Step(world, ref body, in walk, strat);

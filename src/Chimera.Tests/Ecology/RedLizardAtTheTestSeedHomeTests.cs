@@ -24,13 +24,14 @@ public sealed class RedLizardAtTheTestSeedHomeTests
         var strat = new GeologicalStratigraphyGenerator(Seed);
         var caverns = new DfCavernStratigraphyGenerator(worldSeed: Seed);
         var macro = new MacroGeometryVolumeGenerator(Seed);
-        var world = new VoxelWorld();
-        for (int cx = 26; cx <= 30; cx++)
-            for (int cy = 2; cy <= 5; cy++)
-                for (int cz = -24; cz <= -20; cz++)
-                    world.GenerateSingleChunk(strat, caverns, new ChunkCoord(cx, cy, cz), macro, null, -256, -256);
         var spawn = SpawnPointResolver.FindSafeSurfaceSpawn(strat, Seed, SpawnPointResolver.DefaultSpawnRadiusMeters);
         int baseX = (int)MathF.Floor(spawn.X), baseZ = (int)MathF.Floor(spawn.Z);
+        int scx = baseX >> 4, scy = (int)MathF.Floor(spawn.Y) >> 4, scz = baseZ >> 4;
+        var world = new VoxelWorld();
+        for (int cx = scx - 2; cx <= scx + 2; cx++)
+            for (int cy = scy - 2; cy <= scy + 1; cy++)
+                for (int cz = scz - 2; cz <= scz + 2; cz++)
+                    world.GenerateSingleChunk(strat, caverns, new ChunkCoord(cx, cy, cz), macro, null, -256, -256);
         var (ox, oy, oz) = VoxelShelterBuilder.ChooseShelterOrigin(strat, baseX, baseZ);
         VoxelShelterBuilder.ConstructShelter(world, ox, oy, oz);
         return (world, strat, baseX, baseZ);

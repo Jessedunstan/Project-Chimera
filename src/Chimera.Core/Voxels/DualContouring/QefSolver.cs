@@ -85,7 +85,8 @@ public static class QefSolver
 
         // 3. Regularize with mass centroid damping: (M + lambda * I) * v = r + lambda * v_mass
         // For architectural features (masonry, timber), lambda is set near zero to recover exact 90-degree corners.
-        float lambda = isArchitectural ? 0.0001f : DampingLambda;
+        // Scale damping with cellSize so coarse collapsed octants remain well-conditioned.
+        float lambda = isArchitectural ? 0.0001f : (DampingLambda * MathF.Max(1.0f, cellSize));
         m00 += lambda;
         m11 += lambda;
         m22 += lambda;

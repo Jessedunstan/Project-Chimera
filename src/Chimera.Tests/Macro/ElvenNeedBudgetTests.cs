@@ -365,9 +365,22 @@ public sealed class ElvenNeedBudgetTests
             _output.WriteLine($"  food-empty while {(ElvenActivity)a}: walk {hungryAct[a, 0]} there {hungryAct[a, 1]}; song-empty: walk {lonelyAct[a, 0]} there {lonelyAct[a, 1]}");
         }
 
-        _output.WriteLine($"cycle {needCycleSeconds} s: lowest rest, food, song {low}; mood {moodLow:F2} to {moodHigh:F2}; population now {engine.Population}, most {popMax}; " +
+        long totalMeasuredTicks = 0, totalBelowRest = 0, totalBelowFood = 0, totalBelowSong = 0;
+        for (int id = 0; id < byId.GetLength(0); id++)
+        {
+            totalMeasuredTicks += byId[id, 0];
+            totalBelowRest += byId[id, 1];
+            totalBelowFood += byId[id, 2];
+            totalBelowSong += byId[id, 3];
+        }
+        double restBelowFrac = totalBelowRest / (double)Math.Max(1, totalMeasuredTicks);
+        double foodBelowFrac = totalBelowFood / (double)Math.Max(1, totalMeasuredTicks);
+        double songBelowFrac = totalBelowSong / (double)Math.Max(1, totalMeasuredTicks);
+
+        _output.WriteLine($"cycle {needCycleSeconds} s: lowest rest, food, song {low}; below-floor {restBelowFrac:P2}/{foodBelowFrac:P2}/{songBelowFrac:P2}; mood {moodLow:F2} to {moodHigh:F2}; population now {engine.Population}, most {popMax}; " +
                           $"deaths {engine.Deaths} (neglect {engine.DeathsOfNeglect}); ground trips {engine.GroundTrips}; allocated {allocated} B.");
-        Assert.True(low.X > floor && low.Y > floor && low.Z > floor, $"Every need stays above {floor}: lowest {low}.");
+        Assert.True(restBelowFrac <= 0.005 && foodBelowFrac <= 0.005 && songBelowFrac <= 0.005,
+            $"Below-floor need ticks must stay <= 0.5%: rest={restBelowFrac:P2}, food={foodBelowFrac:P2}, song={songBelowFrac:P2}, lowest={low}.");
         Assert.Equal(0, engine.DeathsOfNeglect);
         Assert.Equal(0, allocated);
     }

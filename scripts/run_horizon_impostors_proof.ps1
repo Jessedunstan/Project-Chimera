@@ -13,7 +13,7 @@ $OutputEncoding = [System.Text.Encoding]::UTF8
 
 $GodotExe = "C:\Users\para-\chimera_tools\godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64.exe"
 $ProjectDir = "$PSScriptRoot\..\src\Chimera.Presentation.Godot"
-$TargetDir = "$PSScriptRoot\..\docs\dashboard\design_lab\testing\horizon_impostors"
+$TargetDir = "$PSScriptRoot\..\TESTS\proofs\horizon_impostors"
 
 if (-not (Test-Path $TargetDir)) {
     New-Item -ItemType Directory -Path $TargetDir -Force | Out-Null

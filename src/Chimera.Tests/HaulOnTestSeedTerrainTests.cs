@@ -31,24 +31,44 @@ public class HaulOnTestSeedTerrainTests
         var stratigraphy = new GeologicalStratigraphyGenerator(seed);
         var cavernGen = new DfCavernStratigraphyGenerator(seed);
         var world = new VoxelWorld();
-        const int chunk = 16; // chunk edge in cells
-        for (int cy = 2; cy <= 4; cy++)
-            for (int cz = (int)MathF.Floor(-372 / (float)chunk); cz <= (int)MathF.Floor(-336 / (float)chunk); cz++)
-                for (int cx = (int)MathF.Floor(470 / (float)chunk); cx <= (int)MathF.Floor(522 / (float)chunk); cx++)
+        var spawn = SpawnPointResolver.FindSafeSurfaceSpawn(stratigraphy, seed);
+        int bx = (int)MathF.Floor(spawn.X);
+        int bz = (int)MathF.Floor(spawn.Z);
+        int scy = (int)MathF.Floor(spawn.Y) >> 4;
+        for (int cy = scy - 1; cy <= scy + 1; cy++)
+            for (int cz = ((bz - 20) >> 4); cz <= ((bz + 20) >> 4); cz++)
+                for (int cx = ((bx - 20) >> 4); cx <= ((bx + 24) >> 4); cx++)
                     world.GenerateSingleChunk(stratigraphy, cavernGen, new ChunkCoord(cx, cy, cz));
 
-        int stockSurface = stratigraphy.GetSurfaceElevation(510, -358);
-        var stockpile = new ConstructionMaterialStockpile { Position = new Vector3(510.5f, stockSurface + 1.0f, -357.5f) };
+        // Pick a walkable stockpile offset within 4m elevation of pawn so no cliff blocks the haul
+        int stockX = bx + 18, stockZ = bz;
+        int pawnSurface = stratigraphy.GetSurfaceElevation(bx, bz);
+        int stockSurface = stratigraphy.GetSurfaceElevation(stockX, stockZ);
+        foreach (var (ox, oz) in new[] { (18, 0), (-18, 0), (0, 18), (0, -18), (14, 14), (-14, 14), (14, -14), (-14, -14) })
+        {
+            int sy = stratigraphy.GetSurfaceElevation(bx + ox, bz + oz);
+            if (sy > stratigraphy.SeaLevelY && Math.Abs(sy - pawnSurface) <= 4)
+            {
+                stockX = bx + ox; stockZ = bz + oz; stockSurface = sy;
+                break;
+            }
+        }
+        var stockpile = new ConstructionMaterialStockpile { Position = new Vector3(stockX + 0.5f, stockSurface + 1.0f, stockZ + 0.5f) };
 
-        // The colonist stands on the surface near the shelter; the loose block lies 2 cells away.
-        int pawnSurface = stratigraphy.GetSurfaceElevation(489, -358);
-        int blockSurface = stratigraphy.GetSurfaceElevation(491, -359);
-        world.SetVoxel(491, blockSurface + 1, -359, Voxel.CreateSolid(MaterialId.RockLimestone));
+        // The colonist stands on the surface near the spawn; pick an adjacent flat cell for the loose block.
+        int blockX = bx + 1, blockZ = bz;
+        int blockSurface = stratigraphy.GetSurfaceElevation(blockX, blockZ);
+        foreach (var (dx, dz) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1), (2, 0), (0, 2) })
+        {
+            int sy = stratigraphy.GetSurfaceElevation(bx + dx, bz + dz);
+            if (Math.Abs(sy - pawnSurface) <= 1) { blockX = bx + dx; blockZ = bz + dz; blockSurface = sy; break; }
+        }
+        world.SetVoxel(blockX, blockSurface + 1, blockZ, Voxel.CreateSolid(MaterialId.RockLimestone));
         var driver = new PawnJobDriver3D { Stockpile = stockpile };
         var needs = new PawnNeedTracker(201);
         var health = PawnHealthSet.CreateFresh();
-        Assert.True(driver.EnqueueDesignation(ArchitectDesignationOrder.CreateHaulToStockpile(491, blockSurface + 1, -359, MaterialId.RockLimestone)));
-        Vector3 pawnPos = new(489.5f, pawnSurface + 1.0f, -357.5f);
+        Assert.True(driver.EnqueueDesignation(ArchitectDesignationOrder.CreateHaulToStockpile(blockX, blockSurface + 1, blockZ, MaterialId.RockLimestone)));
+        Vector3 pawnPos = new(bx + 0.5f, pawnSurface + 1.0f, bz + 0.5f);
         Vector3 velocity = Vector3.Zero;
         float verticalVelocity = 0.0f;
         var landing = new AgentLandingDetector();
