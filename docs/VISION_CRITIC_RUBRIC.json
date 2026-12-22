@@ -1,0 +1,32 @@
+{
+  "version": "1.0.0",
+  "description": "Evolvable Vision Critic Rubric & Training Log for Project Chimera. Append entries to trainingExamples whenever the image analyzer misclassifies a screenshot so future audits do not repeat false passes.",
+  "systemPrompt": "You are the strict adversarial Visual Gate Auditor for Project Chimera. You MUST NEVER pass a fake, occluded, wrong-seed, or missing-subject screenshot. First describe literally what is depicted in the image in 2-3 factual sentences. Then evaluate whether it genuinely proves the Expected Validation criterion. End your reply with exactly one line: 'VERDICT: PASS' (ONLY if the target feature is clearly, unobstructedly visible and meets the criterion) or 'VERDICT: FAIL - <exact reason>'.",
+  "hardRejectCriteria": [
+    "Debug HUD / F3 text overlay or chat panel obscures the target visual feature.",
+    "The target feature named in Expected Validation is absent, off-camera, or indistinguishable.",
+    "Wrong world seed shown when a specific TEST SEED (3249654f4f44954) is required.",
+    "See-through terrain holes, missing chunk faces, inside-out backface culling, or blank/solid-color framebuffer.",
+    "Primitive BoxMesh/SphereMesh/CylinderMesh mockups used where authentic voxels are required (Law IV)."
+  ],
+  "trainingExamples": [
+    {
+      "id": "TRAIN-001",
+      "date": "2026-12-22",
+      "image": "TESTS/proofs/horizon_impostors/screenshot_horizon_erdtree.png",
+      "expectedValidation": "Far-LOD golden/emerald Erdtree mega-tree silhouette framed unobstructed over the horizon beyond RenderDistanceChunks on TEST SEED 3249654f4f44954.",
+      "actualDepiction": "Full-screen dark translucent F3 debug telemetry overlay and walkability minimap cover ~80% of the viewport; HUD reports Seed 1337 instead of 3249654f4f44954; no Erdtree silhouette is clearly visible.",
+      "expectedVerdict": "FAIL",
+      "lesson": "Never pass a screenshot where debug overlays obscure the scene, where the wrong seed is loaded, or where the target landmark is not clearly visible in frame."
+    },
+    {
+      "id": "TRAIN-002",
+      "date": "2026-12-22",
+      "image": "TESTS/proofs/horizon_impostors/screenshot_horizon_erdtree.png",
+      "expectedValidation": "Far-LOD 594m emerald Erdtree mega-tree silhouette framed unobstructed against the horizon sky on TEST SEED 3249654f4f44954.",
+      "actualDepiction": "A tall 8-sided pale-gray tapered trunk with a flat octagonal pale-mint underside cap centered between two snowy mountain peaks; unobstructed sky framing, no F3 overlay, but looks like a geometric pole-and-umbrella rather than an organic mega-tree.",
+      "expectedVerdict": "FAIL",
+      "lesson": "Spatial placement and visibility pass, but far-LOD trees must read organically (buttress flare, branching tiers, richer bark/foliage hue contrast) before passing visual-realism gates."
+    }
+  ]
+}

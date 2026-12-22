@@ -38,7 +38,8 @@ public partial class MainWorld
             _streamingCenterChunkX = (int)MathF.Floor(centerPos.X / 16.0f);
             _streamingCenterChunkY = (int)MathF.Floor(centerPos.Y / 16.0f);
             _streamingCenterChunkZ = (int)MathF.Floor(centerPos.Z / 16.0f);
-            _horizonSkirtRenderer?.UpdateCenter(centerPos);
+            var activeCamPos = GetViewport()?.GetCamera3D()?.GlobalPosition ?? centerPos;
+            _horizonSkirtRenderer?.UpdateCenter(activeCamPos);
         }
     }
 

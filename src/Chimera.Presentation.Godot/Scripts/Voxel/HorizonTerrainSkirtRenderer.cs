@@ -32,6 +32,8 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
     private int _innerCells;
     private int _snapX = int.MinValue;
     private int _snapZ = int.MinValue;
+    private int _erdtreeSnapX = int.MinValue;
+    private int _erdtreeSnapZ = int.MinValue;
     private int _waterLevel = 56;
 
     private AlpineClimateSettings _climate = AlpineClimateSettings.Default;
@@ -115,9 +117,8 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
         {
             VertexColorUseAsAlbedo = true,
             Roughness = 0.78f,
-            EmissionEnabled = true,
-            Emission = new Color(0.85f, 0.68f, 0.22f),
-            EmissionEnergyMultiplier = 0.35f,
+            EmissionEnabled = false,
+            CullMode = BaseMaterial3D.CullModeEnum.Back,
             ShadingMode = BaseMaterial3D.ShadingModeEnum.PerVertex
         };
         _erdtreeLodMeshInstance = new MeshInstance3D
@@ -138,6 +139,15 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
             return;
         }
 
+        int sx = (int)MathF.Floor(cameraPos.X / SnapMeters) * SnapMeters;
+        int sz = (int)MathF.Floor(cameraPos.Z / SnapMeters) * SnapMeters;
+        if (sx != _erdtreeSnapX || sz != _erdtreeSnapZ)
+        {
+            _erdtreeSnapX = sx;
+            _erdtreeSnapZ = sz;
+            UpdateErdtreeFarLod(_strat, sx, sz, _innerCells);
+        }
+
         if (_pendingBuild != null)
         {
             if (!_pendingBuild.IsCompleted) return; // one build at a time; a newer centre is picked up after it
@@ -145,8 +155,6 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
             _pendingBuild = null;
         }
 
-        int sx = (int)MathF.Floor(cameraPos.X / SnapMeters) * SnapMeters;
-        int sz = (int)MathF.Floor(cameraPos.Z / SnapMeters) * SnapMeters;
         if (sx == _snapX && sz == _snapZ)
         {
             return;
@@ -162,10 +170,8 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
         if (firstBuild)
         {
             ApplyArrays(BuildArrays(strat, sx, sz, waterLevel, innerCells, in climate)); // the horizon is there in the first frame
-            UpdateErdtreeFarLod(strat, sx, sz, innerCells);
             return;
         }
-        UpdateErdtreeFarLod(strat, sx, sz, innerCells);
         _pendingBuild = Task.Run(() => BuildArrays(strat, sx, sz, waterLevel, innerCells, in climate));
     }
 
@@ -210,27 +216,32 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
                 Vector3 b1 = new(d.OriginX + (n1.X * baseR), d.BaseY - 4f, d.OriginZ + (n1.Z * baseR));
                 Vector3 t0 = new(d.OriginX + (n0.X * topR), trunkTopY, d.OriginZ + (n0.Z * topR));
                 Vector3 t1 = new(d.OriginX + (n1.X * topR), trunkTopY, d.OriginZ + (n1.Z * topR));
+                // Godot CW front-facing winding (verified: (v2 - v0) x (v1 - v0) = +outward normal)
                 verts.Add(b0); verts.Add(b1); verts.Add(t1);
                 verts.Add(b0); verts.Add(t1); verts.Add(t0);
                 for (int k = 0; k < 6; k++) cols.Add(barkCol);
                 norms.Add(n0); norms.Add(n1); norms.Add(n1);
                 norms.Add(n0); norms.Add(n1); norms.Add(n0);
 
-                // Crown silhouette cone/dome
+                // Crown silhouette cone/dome (CW outer face + CW flat underside cap)
                 float cr = d.CanopyRadiusMeters;
                 Vector3 c0 = new(d.OriginX + (n0.X * cr), trunkTopY, d.OriginZ + (n0.Z * cr));
                 Vector3 c1 = new(d.OriginX + (n1.X * cr), trunkTopY, d.OriginZ + (n1.Z * cr));
                 Vector3 apex = new(d.OriginX, crownTopY, d.OriginZ);
+                Vector3 baseCenter = new(d.OriginX, trunkTopY, d.OriginZ);
                 verts.Add(c0); verts.Add(c1); verts.Add(apex);
-                for (int k = 0; k < 3; k++) cols.Add(crownCol);
+                verts.Add(c0); verts.Add(baseCenter); verts.Add(c1);
+                for (int k = 0; k < 6; k++) cols.Add(crownCol);
                 Vector3 cn = new Vector3((n0.X + n1.X) * 0.5f, 0.7f, (n0.Z + n1.Z) * 0.5f).Normalized();
                 norms.Add(cn); norms.Add(cn); norms.Add(Vector3.Up);
+                norms.Add(Vector3.Down); norms.Add(Vector3.Down); norms.Add(Vector3.Down);
             }
         }
 
         if (verts.Count == 0)
         {
             _erdtreeLodMeshInstance.Mesh = null;
+            GD.Print($"[ErdtreeFarLod] snap=({snapX},{snapZ}) found={count} drawn=0 (all within minDist={innerCells * CellSizeMeters}m)");
             return;
         }
 
@@ -242,6 +253,7 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
         var mesh = new ArrayMesh();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
         _erdtreeLodMeshInstance.Mesh = mesh;
+        GD.Print($"[ErdtreeFarLod] snap=({snapX},{snapZ}) found={count} verts={verts.Count} first=({landmarks[0].OriginX},{landmarks[0].BaseY},{landmarks[0].OriginZ}) H={landmarks[0].HeightMeters}m");
     }
 
     private void ApplyArrays(SkirtArrays? built)

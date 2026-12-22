@@ -1083,22 +1083,36 @@ public partial class MainWorld
 
         if (_autoCaptureFrameCountdown == 40 && _cameraController != null)
         {
+            _debugOverlayVisible = false;
+            if (_hudLabel != null) _hudLabel.Visible = false;
+            if (_walkabilityOverlayPanel != null) _walkabilityOverlayPanel.Visible = false;
+            if (_beaconManager != null) _beaconManager.BeaconsVisible = false;
             var hPos = _cameraController.HeroPosition;
             _cameraController.SetCommanderOrbitView(new Vector3(hPos.X, hPos.Y + 20.0f, hPos.Z), distance: 45.0f);
         }
         else if (_autoCaptureFrameCountdown == 26)
         {
             CaptureHorizonProofScreenshot("screenshot_horizon_mountains.png");
+            _debugOverlayVisible = false;
+            if (_hudLabel != null) _hudLabel.Visible = false;
+            if (_walkabilityOverlayPanel != null) _walkabilityOverlayPanel.Visible = false;
+            if (_beaconManager != null) _beaconManager.BeaconsVisible = false;
+            if (_commandChat != null) _commandChat.Visible = false;
             if (_cameraController != null && _stratigraphy != null &&
                 Chimera.Core.Macro.Structures.ErdtreeLandmarkLocator.TryFindNearestErdtree(_config.Seed, _stratigraphy, 344f, -2968f, 12000f, out var erd))
             {
-                // Place camera ~360m south of the nearest Erdtree (beyond RenderDistanceChunks) so its far-LOD silhouette frames cleanly
-                var camPos = new Vector3(erd.OriginX, erd.BaseY + 120f, erd.OriginZ + 360f);
+                // Place camera ~380m south of the nearest Erdtree (beyond RenderDistanceChunks) so its far-LOD silhouette frames cleanly against the sky
+                var camPos = new Vector3(erd.OriginX, erd.BaseY + 140f, erd.OriginZ + 380f);
                 var target = new Vector3(erd.OriginX, erd.BaseY + (erd.HeightMeters * 0.55f), erd.OriginZ);
                 _cameraController.SetProcess(false);
                 _cameraController.SetPhysicsProcess(false);
                 _cameraController.SetExplicitCameraView(camPos, target);
                 _horizonSkirtRenderer?.UpdateCenter(camPos);
+                GD.Print($"[ErdtreeProof] Framed Erdtree at ({erd.OriginX}, {erd.BaseY}, {erd.OriginZ}) H={erd.HeightMeters}m golden={erd.IsGoldenErdtree} from {camPos} -> {target}");
+            }
+            else
+            {
+                GD.Print("[ErdtreeProof] WARNING: TryFindNearestErdtree returned false!");
             }
         }
         else if (_autoCaptureFrameCountdown == 10)

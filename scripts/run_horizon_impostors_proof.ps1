@@ -25,7 +25,7 @@ Write-Host "==================================================================="
 Write-Host "Launching Godot to verify Far-LOD horizon mountain silhouettes..." -ForegroundColor Yellow
 
 $proc = Start-Process -FilePath $GodotExe `
-    -ArgumentList "--path `"$ProjectDir`" res://Scenes/World.tscn -- --capture-horizon-proof" `
+    -ArgumentList "--path `"$ProjectDir`" res://Scenes/World.tscn -- --seed=3249654f4f44954 --capture-horizon-proof" `
     -PassThru -Wait
 
 Write-Host "Godot finished with exit code: $($proc.ExitCode)" -ForegroundColor $(if ($proc.ExitCode -eq 0) { "Green" } else { "Red" })

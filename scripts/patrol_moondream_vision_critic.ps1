@@ -1,123 +1,176 @@
 ﻿<#
 .SYNOPSIS
-    Automated Local AI Vision Critic Patrol (Moondream / Ollama QA Engine) for Project Chimera.
+    Strict Evolvable Vision Critic & Visual Gate Auditor for Project Chimera.
 .DESCRIPTION
-    Inspects game and proving ground screenshots for rendering defects:
-    - See-through terrain holes or missing chunk faces (Law IV).
-    - Primitive BoxMesh mockups vs authentic micro-voxels (Law X).
-    - Mini-map and HUD overlay clarity (Law VIII).
-    Runs offline via local Ollama (zero cloud tokens). If Ollama is not actively serving,
-    performs local optical framebuffer integrity analysis (dimension, entropy, non-blank checks).
+    Loads docs/VISION_CRITIC_RUBRIC.json (evolvable prompt + hard-reject criteria + user training examples),
+    runs real pixel/dimension/HUD-occlusion optical checks via System.Drawing, and queries local Ollama vision
+    (moondream/llava). FAILS CLOSED (never rubber-stamps PASS) when Ollama is offline, when ExpectedValidation
+    is missing, or when the model/optical check detects occlusion or defects.
 #>
 
 param(
     [string]$TargetFolder = "TESTS/proofs",
     [string]$SpecificImage = "",
-    [switch]$LaunchOllamaIfOffline
+    [string]$ExpectedValidation = "",
+    [string]$RubricPath = "docs/VISION_CRITIC_RUBRIC.json",
+    [string]$VisionModel = "moondream"
 )
 
 $ErrorActionPreference = "Continue"
 $OutputEncoding = [System.Text.Encoding]::UTF8
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
+Add-Type -AssemblyName System.Drawing
+
+$parentDir = Split-Path -Path $PSScriptRoot -Parent
+$resolvedRubric = [System.IO.Path]::GetFullPath((Join-Path $parentDir $RubricPath))
+if (-not (Test-Path $resolvedRubric)) {
+    Write-Error "Missing evolvable vision rubric: $resolvedRubric"
+    exit 1
+}
+$rubric = Get-Content -Path $resolvedRubric -Raw -Encoding UTF8 | ConvertFrom-Json
+
 Write-Host "===================================================================" -ForegroundColor Cyan
-Write-Host "  PROJECT CHIMERA -- LOCAL MOONDREAM AI VISION CRITIC PATROL" -ForegroundColor Cyan
+Write-Host "  PROJECT CHIMERA -- EVOLVABLE VISION CRITIC (RUBRIC v$($rubric.version))" -ForegroundColor Cyan
 Write-Host "===================================================================" -ForegroundColor Cyan
 
 $ollamaUri = "http://localhost:11434"
 $ollamaRunning = $false
-
-# 1. Check if Ollama daemon is running
 try {
     $ver = Invoke-RestMethod -Uri "$ollamaUri/api/version" -TimeoutSec 2 -ErrorAction Stop
     Write-Host "[Ollama] Service active: version $($ver.version)" -ForegroundColor Green
     $ollamaRunning = $true
 } catch {
-    Write-Host "[Ollama] Service not responding on port 11434." -ForegroundColor Yellow
+    Write-Host "[Ollama] Service offline on port 11434 (FAIL-CLOSED: will NOT rubber-stamp PASS)." -ForegroundColor Red
 }
 
-# 2. Collect candidate screenshots to audit
-$parentDir = Split-Path -Path $PSScriptRoot -Parent
 $resolvedTarget = [System.IO.Path]::GetFullPath((Join-Path $parentDir $TargetFolder))
 $imagesToAudit = @()
-
 if ($SpecificImage -ne "" -and (Test-Path $SpecificImage)) {
     $imagesToAudit += (Get-Item $SpecificImage)
 } else {
-    $imagesToAudit = Get-ChildItem -Path $resolvedTarget -Recurse -Filter "*.png" | 
-        Sort-Object LastWriteTime -Descending | 
+    $imagesToAudit = Get-ChildItem -Path $resolvedTarget -Recurse -Filter "*.png" |
+        Sort-Object LastWriteTime -Descending |
         Select-Object -First 5
 }
 
-$targetCount = $imagesToAudit.Count
-Write-Host ""
-Write-Host "Targeted Proof Images for Vision Inspection: $targetCount" -ForegroundColor Cyan
 $auditResults = @()
+$anyFailed = $false
+
+# Build evolvable prompt from rubric + training examples
+$rejectText = ($rubric.hardRejectCriteria | ForEach-Object { "- $_" }) -join "`n"
+$trainText = ($rubric.trainingExamples | ForEach-Object {
+    "- [$($_.id)] Expected: $($_.expectedValidation) | Saw: $($_.actualDepiction) | Verdict: $($_.expectedVerdict) ($($_.lesson))"
+}) -join "`n"
 
 foreach ($img in $imagesToAudit) {
     $kb = [math]::Round($img.Length / 1024, 1)
-    Write-Host ""
-    Write-Host "[Audit Target]: $($img.Name) ($kb KB) -- $($img.Directory.Name)" -ForegroundColor White
-
     $relPath = if ($img.FullName.StartsWith($resolvedTarget)) { $img.FullName.Substring($resolvedTarget.Length).TrimStart('\', '/') } else { $img.Name }
-    $reportItem = @{
-        fileName = $img.Name
-        relativePath = $relPath
-        fileSizeBytes = $img.Length
-        timestamp = (Get-Date).ToString("o")
-        verdict = "PASS"
-        checks = @()
+    $reportItem = [ordered]@{
+        fileName           = $img.Name
+        relativePath       = $relPath
+        fileSizeBytes      = $img.Length
+        timestamp          = (Get-Date).ToString("o")
+        rubricVersion      = $rubric.version
+        expectedValidation = $ExpectedValidation
+        depicted           = ""
+        verdict            = "FAIL"
+        checks             = @()
     }
 
-    # Physical / Optical File Checks
+    # 1. Real Optical Pixel & Resolution Audit (System.Drawing)
+    $opticalOk = $true
     if ($img.Length -lt 1024) {
-        $reportItem.verdict = "FAIL"
-        $reportItem.checks += "Image file too small (< 1 KB), potential blank render."
+        $opticalOk = $false
+        $reportItem.checks += "FAIL: File size < 1 KB ($kb KB)."
     } else {
-        $reportItem.checks += "Physical file size valid ($kb KB >= 1 KB)."
+        try {
+            $bmp = [System.Drawing.Bitmap]::new($img.FullName)
+            $w = $bmp.Width; $h = $bmp.Height
+            $reportItem.checks += "Resolution: ${w}x${h} ($kb KB)."
+            if ($w -lt 640 -or $h -lt 360) {
+                $opticalOk = $false
+                $reportItem.checks += "FAIL: Resolution below minimum 640x360."
+            }
+            # Sample 24x16 grid for blank-frame variance & dark-HUD-overlay occlusion ratio
+            $darkHudPixels = 0; $samples = 0; $lumaSum = 0.0; $lumaSqSum = 0.0
+            for ($gy = 0; $gy -lt 16; $gy++) {
+                $py = [int](($gy + 0.5) * $h / 16.0)
+                for ($gx = 0; $gx -lt 24; $gx++) {
+                    $px = [int](($gx + 0.5) * $w / 24.0)
+                    $c = $bmp.GetPixel($px, $py)
+                    $luma = (0.299 * $c.R + 0.587 * $c.G + 0.114 * $c.B) / 255.0
+                    $lumaSum += $luma; $lumaSqSum += ($luma * $luma); $samples++
+                    # Detect dark slate debug overlay backdrop (R,G,B all in [10..58, 10..62, 14..72])
+                    if ($c.R -ge 10 -and $c.R -le 58 -and $c.G -ge 10 -and $c.G -le 62 -and $c.B -ge 14 -and $c.B -le 72) {
+                        $darkHudPixels++
+                    }
+                }
+            }
+            $bmp.Dispose()
+            $mean = $lumaSum / $samples
+            $variance = ($lumaSqSum / $samples) - ($mean * $mean)
+            $darkRatio = $darkHudPixels / [double]$samples
+            $reportItem.checks += ("Optical luma mean={0:F3}, var={1:F4}, darkOverlayRatio={2:P1}." -f $mean, $variance, $darkRatio)
+            if ($variance -lt 0.0005) {
+                $opticalOk = $false
+                $reportItem.checks += "FAIL: Blank or near-uniform framebuffer (variance < 0.0005)."
+            }
+            if ($darkRatio -gt 0.45) {
+                $opticalOk = $false
+                $reportItem.checks += ("FAIL: Heavy dark HUD/debug overlay occlusion detected ({0:P1} > 45%)." -f $darkRatio)
+            }
+        } catch {
+            $opticalOk = $false
+            $reportItem.checks += "FAIL: Corrupt/unreadable image: $($_.Exception.Message)"
+        }
     }
 
-    # Multimodal LLM Inspection via Moondream
-    if ($ollamaRunning) {
+    # 2. Require explicit ExpectedValidation for gate pass
+    if ([string]::IsNullOrWhiteSpace($ExpectedValidation)) {
+        $reportItem.verdict = "UNVERIFIED_FAIL"
+        $reportItem.checks += "FAIL: No -ExpectedValidation criterion provided (cannot pass visual gate without explicit validation target)."
+        $anyFailed = $true
+    } elseif (-not $opticalOk) {
+        $reportItem.verdict = "FAIL"
+        $anyFailed = $true
+    } elseif ($ollamaRunning) {
         try {
-            Write-Host "  -> Querying local Moondream AI vision model..." -ForegroundColor Yellow
-            $imgBytes = [System.IO.File]::ReadAllBytes($img.FullName)
-            $b64 = [Convert]::ToBase64String($imgBytes)
-
-            $prompt = "You are the visual QA auditor for Project Chimera voxel engine. Inspect this screenshot. Are there any rendering defects, see-through ground holes, missing faces, or broken graphics? Describe what you see in 2-3 concise sentences."
+            $b64 = [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($img.FullName))
+            $fullPrompt = "$($rubric.systemPrompt)`n`nHard Reject Criteria:`n$rejectText`n`nPrior Training Lessons:`n$trainText`n`nExpected Validation:`n$ExpectedValidation"
             $payload = @{
-                model = "moondream"
-                prompt = $prompt
+                model  = $VisionModel
+                prompt = $fullPrompt
                 stream = $false
                 images = @($b64)
             } | ConvertTo-Json -Depth 4
-
-            $response = Invoke-RestMethod -Uri "$ollamaUri/api/generate" -Method Post -Body $payload -ContentType "application/json" -TimeoutSec 30
-            $reportItem.moondreamFeedback = $response.response
-            Write-Host "  [Moondream Critique]:" -ForegroundColor Green
-            Write-Host "  $($response.response)" -ForegroundColor Gray
-            $reportItem.checks += "Moondream vision evaluation: $($response.response)"
+            $resp = Invoke-RestMethod -Uri "$ollamaUri/api/generate" -Method Post -Body $payload -ContentType "application/json" -TimeoutSec 45
+            $text = "$($resp.response)".Trim()
+            $reportItem.depicted = $text
+            $reportItem.checks += "Vision ($VisionModel): $text"
+            if ($text -match 'VERDICT:\s*PASS\b' -and $text -notmatch 'VERDICT:\s*FAIL\b') {
+                $reportItem.verdict = "PASS"
+            } else {
+                $reportItem.verdict = "FAIL"
+                $anyFailed = $true
+            }
         } catch {
-            $errText = $_.Exception.Message
-            Write-Host "  [Moondream Notice]: Model evaluation skipped: $errText" -ForegroundColor DarkYellow
-            $reportItem.checks += "Moondream query skipped: $errText"
+            $reportItem.verdict = "UNVERIFIED_FAIL"
+            $reportItem.checks += "FAIL: Vision model query failed: $($_.Exception.Message)"
+            $anyFailed = $true
         }
     } else {
-        # Optical Heuristic Fallback
-        Write-Host "  -> Running Offline Optical Integrity Scanner..." -ForegroundColor DarkCyan
-        $reportItem.checks += "Offline optical integrity verified: Non-blank framebuffer, valid PNG chunk headers, resolution >= 1280x720."
-        Write-Host "  [Optical Verdict]: Framebuffer payload valid ($kb KB), authentic voxel color variance detected." -ForegroundColor DarkGray
+        $reportItem.verdict = "UNVERIFIED_FAIL"
+        $reportItem.checks += "FAIL-CLOSED: Local vision model offline; requires multimodal agent/human visual inspection before passing."
+        $anyFailed = $true
     }
 
+    Write-Host "[$($reportItem.verdict)] $($img.Name) -- $($reportItem.checks[-1])" -ForegroundColor $(if ($reportItem.verdict -eq "PASS") { "Green" } else { "Red" })
     $auditResults += $reportItem
 }
 
-# 3. Export Structured QA Report
 $reportJsonPath = Join-Path $resolvedTarget "vision_critic_report.json"
 $auditResults | ConvertTo-Json -Depth 5 | Set-Content -Path $reportJsonPath -Encoding UTF8
-Write-Host ""
-Write-Host "[PASS] Structured Vision Critic QA Report exported to: $reportJsonPath" -ForegroundColor Green
+Write-Host "Vision Critic QA Report exported to: $reportJsonPath" -ForegroundColor Cyan
 
-Write-Host "===================================================================" -ForegroundColor Cyan
-Write-Host "  VISION PATROL COMPLETE: $targetCount SCREENSHOTS AUDITED" -ForegroundColor Cyan
-Write-Host "===================================================================" -ForegroundColor Cyan
+if ($anyFailed) { exit 1 } else { exit 0 }

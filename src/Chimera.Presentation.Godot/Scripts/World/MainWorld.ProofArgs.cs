@@ -73,8 +73,8 @@ public partial class MainWorld
             {
                 _autoCaptureHorizonProof = true;
                 _autoCaptureFrameCountdown = 90;
-                _debugOverlayVisible = true;
-                if (_hudLabel != null) _hudLabel.Visible = true;
+                _debugOverlayVisible = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
                 GD.Print("[MainWorld] Automated Far-LOD Horizon Mountain Impostor proof capture active!");
                 break;
             }
