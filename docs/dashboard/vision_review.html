@@ -1,322 +1,1984 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Project Chimera — Visual Recognition Review & Calibration Suite</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Project Chimera — Visual Evolution Chronicle &amp; Vision Gate</title>
   <style>
     :root {
-      --bg: #090d16;
-      --card-bg: #121826;
-      --border: #23304a;
+      color-scheme: dark;
+      --bg: #080c14;
+      --surface: #111826;
+      --surface-alt: #161f31;
+      --border: #25324a;
       --accent: #00e5ff;
       --success: #00e676;
-      --warning: #ffb300;
+      --warn: #ffb300;
       --danger: #ff5252;
       --text: #e6edf3;
-      --text-muted: #8b949e;
+      --muted: #8b949e;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    * { box-sizing: border-box; }
     body {
+      margin: 0;
       background: var(--bg);
       color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      padding: 24px;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
       line-height: 1.5;
     }
-    header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding-bottom: 20px;
-      border-bottom: 1px solid var(--border);
-      margin-bottom: 24px;
+    .wrap { max-width: 1440px; margin: 0 auto; padding: 24px; }
+    header.top {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px;
+      padding-bottom: 18px; border-bottom: 1px solid var(--border); margin-bottom: 20px;
     }
-    h1 { font-size: 24px; font-weight: 700; color: var(--accent); }
-    .subtitle { font-size: 14px; color: var(--text-muted); margin-top: 4px; }
+    h1 { margin: 0; font-size: 24px; color: var(--accent); }
+    .sub { color: var(--muted); font-size: 13px; margin-top: 4px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
     .btn {
-      background: #1f6feb;
-      color: #fff;
-      border: none;
-      padding: 10px 18px;
-      border-radius: 6px;
-      font-weight: 600;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      transition: background 0.15s ease;
+      display: inline-flex; align-items: center; gap: 6px; padding: 9px 14px; border-radius: 6px;
+      font-size: 13px; font-weight: 600; text-decoration: none; cursor: pointer;
+      border: 1px solid var(--border); background: var(--surface); color: var(--text);
     }
-    .btn:hover { background: #388bfd; }
-    .btn-success { background: #238636; }
-    .btn-success:hover { background: #2ea043; }
-    .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text); }
-    .btn-outline:hover { background: var(--border); }
-    
+    .btn:hover { border-color: var(--accent); }
+    .btn-primary { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+    .btn-success { background: #1f7a38; border-color: #2ea043; color: #fff; }
+    .stats {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 20px;
+    }
+    .stat {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px;
+    }
+    .stat .k { font-size: 11px; text-transform: uppercase; color: var(--muted); letter-spacing: 0.05em; }
+    .stat .v { font-size: 22px; font-weight: 700; margin-top: 2px; color: var(--accent); }
+    search.toolbar {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 20px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px;
+    }
+    search.toolbar input, search.toolbar select {
+      background: var(--bg); color: var(--text); border: 1px solid var(--border);
+      border-radius: 6px; padding: 8px 10px; font-size: 13px;
+    }
+    search.toolbar input { flex: 1 1 240px; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start; }
+    @media (max-width: 1080px) { .layout { grid-template-columns: 1fr; } }
     .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
-      gap: 24px;
-      margin-bottom: 30px;
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 16px;
     }
-    .card {
-      background: var(--card-bg);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      overflow: hidden;
-      display: flex;
-      flex-direction: column;
+    article.card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+      overflow: hidden; display: flex; flex-direction: column;
     }
-    .card-header {
-      padding: 14px 18px;
-      background: rgba(255, 255, 255, 0.02);
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
+    article.card img {
+      width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #04070d; cursor: zoom-in; display: block;
     }
-    .card-title { font-size: 16px; font-weight: 600; }
-    .tag {
-      font-size: 11px;
-      padding: 2px 8px;
-      border-radius: 12px;
-      background: rgba(0, 229, 255, 0.15);
-      color: var(--accent);
-      border: 1px solid rgba(0, 229, 255, 0.3);
+    article.card header {
+      padding: 12px 14px 6px; display: flex; justify-content: space-between; align-items: start; gap: 8px;
     }
-    .card-img-container {
-      position: relative;
-      background: #000;
-      height: 240px;
-      overflow: hidden;
-      cursor: pointer;
+    article.card h2 { margin: 0; font-size: 14px; word-break: break-word; }
+    .badge {
+      font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; white-space: nowrap;
+      border: 1px solid var(--border); background: var(--surface-alt); color: var(--muted);
     }
-    .card-img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      transition: transform 0.2s ease;
+    .badge.PASS { color: var(--success); border-color: rgba(0,230,118,0.4); background: rgba(0,230,118,0.1); }
+    .badge.FAIL, .badge.UNVERIFIED_FAIL { color: var(--danger); border-color: rgba(255,82,82,0.4); background: rgba(255,82,82,0.1); }
+    .card-body { padding: 4px 14px 12px; font-size: 12px; color: var(--muted); flex: 1; }
+    .card-body .meta { color: var(--text); font-family: ui-monospace, Consolas, monospace; font-size: 11px; margin-bottom: 6px; }
+    .card-body .note { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 8px; margin-bottom: 8px; color: var(--text); }
+    .calib-row { display: flex; gap: 6px; margin-bottom: 6px; }
+    .calib-row label {
+      flex: 1; font-size: 11px; padding: 5px 8px; border-radius: 5px; border: 1px solid var(--border);
+      background: var(--bg); cursor: pointer; display: flex; align-items: center; gap: 5px;
     }
-    .card-img:hover { transform: scale(1.02); }
-    .card-body { padding: 18px; flex: 1; display: flex; flex-direction: column; gap: 14px; }
-    
-    .prediction-box {
-      background: rgba(0, 0, 0, 0.35);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 12px;
-      font-size: 13px;
+    .calib-row label:has(:checked) { outline: 2px solid var(--accent); }
+    article.card textarea {
+      width: 100%; min-height: 44px; background: var(--bg); color: var(--text);
+      border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; font-size: 12px; resize: vertical;
     }
-    .pred-row { display: flex; margin-bottom: 6px; }
-    .pred-row:last-child { margin-bottom: 0; }
-    .pred-label { width: 110px; color: var(--text-muted); font-weight: 500; }
-    .pred-val { flex: 1; color: var(--text); }
-    
-    .feedback-section {
-      border-top: 1px solid var(--border);
-      padding-top: 14px;
+    aside.rail { display: flex; flex-direction: column; gap: 16px; position: sticky; top: 16px; }
+    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 14px; }
+    .panel h2 { margin: 0 0 10px; font-size: 15px; color: var(--accent); }
+    .list-item { padding: 8px 0; border-top: 1px solid var(--border); font-size: 12px; }
+    .list-item:first-of-type { border-top: none; padding-top: 0; }
+    .mono { font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: var(--accent); }
+    dialog#lightbox {
+      max-width: 94vw; max-height: 92vh; background: var(--surface); color: var(--text);
+      border: 1px solid var(--border); border-radius: 10px; padding: 12px;
     }
-    .options-title { font-size: 12px; text-transform: uppercase; color: var(--text-muted); font-weight: 700; margin-bottom: 8px; letter-spacing: 0.5px; }
-    .option-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
-    .option-item {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 13px;
-      cursor: pointer;
-      padding: 6px 10px;
-      border-radius: 4px;
-      background: rgba(255, 255, 255, 0.02);
-      border: 1px solid transparent;
-    }
-    .option-item:hover { background: rgba(255, 255, 255, 0.05); }
-    .option-item input[type="radio"], .option-item input[type="checkbox"] { cursor: pointer; accent-color: var(--accent); }
-    .option-item.correct { color: var(--success); }
-    .option-item.error { color: var(--danger); }
-    .option-item.warning { color: var(--warning); }
-    
-    textarea {
-      width: 100%;
-      background: #0d1117;
-      border: 1px solid var(--border);
-      border-radius: 4px;
-      color: #fff;
-      padding: 8px 10px;
-      font-size: 12px;
-      resize: vertical;
-      min-height: 48px;
-      font-family: inherit;
-    }
-    textarea:focus { outline: none; border-color: var(--accent); }
-    
-    .bottom-bar {
-      position: sticky;
-      bottom: 16px;
-      background: rgba(18, 24, 38, 0.95);
-      backdrop-filter: blur(8px);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 16px 24px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      box-shadow: 0 8px 24px rgba(0,0,0,0.5);
-    }
-    .copy-banner { font-size: 13px; color: var(--text-muted); }
+    dialog#lightbox::backdrop { background: rgba(0, 0, 0, 0.85); }
+    dialog#lightbox img { max-width: 90vw; max-height: 80vh; display: block; border-radius: 6px; }
     .toast {
-      position: fixed;
-      top: 24px;
-      right: 24px;
-      background: var(--success);
-      color: #000;
-      padding: 10px 18px;
-      border-radius: 6px;
-      font-weight: 700;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.4);
-      display: none;
-      z-index: 1000;
+      position: fixed; bottom: 20px; right: 20px; background: var(--success); color: #000;
+      padding: 10px 16px; border-radius: 6px; font-weight: 700; display: none; z-index: 99;
     }
   </style>
 </head>
 <body>
+  <div class="wrap">
+    <header class="top">
+      <div>
+        <h1>Project Chimera — Visual Evolution Chronicle &amp; Vision Gate</h1>
+        <div class="sub">Single canonical timeline of real Vulkan screenshots, Vision Critic audits, rubric training lessons &amp; git evolution.</div>
+      </div>
+      <div class="actions">
+        <a href="index.html" class="btn">&#8592; Studio Hub</a>
+        <a href="test_grounds.html" class="btn">Test Grounds</a>
+        <button type="button" class="btn btn-success" id="exportBtn">&#128190; Export Critic Training Feedback</button>
+      </div>
+    </header>
 
-  <header>
-    <div>
-      <h1>Visual Recognition Calibration & Feedback Suite</h1>
-      <div class="subtitle">Human-in-the-Loop Vision Verification for Project Chimera (Law XII Multi-Probe Standard)</div>
-    </div>
-    <div style="display:flex; gap:12px;">
-      <a href="test_grounds.html" class="btn btn-outline">← Back to Test Grounds</a>
-      <button class="btn btn-success" onclick="exportFeedback()">💾 Export & Copy Feedback</button>
-    </div>
-  </header>
+    <section class="stats" id="statsBar"></section>
 
-  <div class="grid" id="probesGrid">
-    <!-- Probe 1 -->
-    <div class="card" id="card-probe-eye">
-      <div class="card-header">
-        <span class="card-title">Probe 1: Eye-Level Forward View</span>
-        <span class="tag">Hero First-Person</span>
-      </div>
-      <div class="card-img-container" onclick="openFull('design_lab/testing/44_dual_contour_smooth/screenshot_probe_eye.png')">
-        <img class="card-img" src="design_lab/testing/44_dual_contour_smooth/screenshot_probe_eye.png" alt="Probe 1 Eye-Level" onerror="this.onerror=null; this.src='design_lab/testing/44_dual_contour_smooth/screenshot_dual_contour_smooth.png';">
-      </div>
-      <div class="card-body">
-        <div class="prediction-box">
-          <div class="pred-row"><span class="pred-label">Clearance:</span><span class="pred-val">Hero Eye Level (Y=59.8m) looking forward.</span></div>
-          <div class="pred-row"><span class="pred-label">Topology:</span><span class="pred-val">Smooth Dual Contouring loam surface.</span></div>
-          <div class="pred-row"><span class="pred-label">Horizon:</span><span class="pred-val">Waypoints & sky visible in upper quadrant.</span></div>
-        </div>
-        <div class="feedback-section">
-          <div class="options-title">Your Verdict (Select One)</div>
-          <div class="option-list">
-            <label class="option-item correct"><input type="radio" name="verdict-probe-eye" value="verified_correct"> ✅ View is Open & Correct</label>
-            <label class="option-item error"><input type="radio" name="verdict-probe-eye" value="in_wall"> ❌ Inside Wall / Facing Loam Hill 1m Away</label>
-            <label class="option-item warning"><input type="radio" name="verdict-probe-eye" value="artifacted"> ⚠️ Geometry Artifacted / Jagged Slivers</label>
-            <label class="option-item warning"><input type="radio" name="verdict-probe-eye" value="blocky"> ⚠️ Blocky Step Staircase (Not Smooth)</label>
-          </div>
-          <textarea id="notes-probe-eye" placeholder="Additional notes or guidance..."></textarea>
-        </div>
-      </div>
-    </div>
+    <search class="toolbar">
+      <label for="searchInput" style="font-size:12px; color:var(--muted);">Filter:</label>
+      <input id="searchInput" type="search" placeholder="Search milestone folder, filename, or critic notes...">
+      <select id="folderFilter" aria-label="Filter by proof folder">
+        <option value="ALL">All Milestone Folders</option>
+      </select>
+      <select id="verdictFilter" aria-label="Filter by critic verdict">
+        <option value="ALL">All Verdicts</option>
+        <option value="PASS">PASS</option>
+        <option value="FAIL">FAIL / UNVERIFIED_FAIL</option>
+        <option value="UNAUDITED">UNAUDITED</option>
+      </select>
+    </search>
 
-    <!-- Probe 2 -->
-    <div class="card" id="card-probe-footing">
-      <div class="card-header">
-        <span class="card-title">Probe 2: 45° Pitch Down at Footing</span>
-        <span class="tag">Ground Clearance</span>
-      </div>
-      <div class="card-img-container" onclick="openFull('design_lab/testing/44_dual_contour_smooth/screenshot_probe_footing.png')">
-        <img class="card-img" src="design_lab/testing/44_dual_contour_smooth/screenshot_probe_footing.png" alt="Probe 2 Footing" onerror="this.onerror=null; this.src='design_lab/testing/44_dual_contour_smooth/screenshot_dual_contour_smooth.png';">
-      </div>
-      <div class="card-body">
-        <div class="prediction-box">
-          <div class="pred-row"><span class="pred-label">Clearance:</span><span class="pred-val">Pitch -45° downward at feet contact plane.</span></div>
-          <div class="pred-row"><span class="pred-label">Grounding:</span><span class="pred-val">Solid contact with continuous loam mesh.</span></div>
-          <div class="pred-row"><span class="pred-label">Texturing:</span><span class="pred-val">Moisture & pebble aggregate shading active.</span></div>
-        </div>
-        <div class="feedback-section">
-          <div class="options-title">Your Verdict (Select One)</div>
-          <div class="option-list">
-            <label class="option-item correct"><input type="radio" name="verdict-probe-footing" value="verified_correct"> ✅ Footing Grounded & Open</label>
-            <label class="option-item error"><input type="radio" name="verdict-probe-footing" value="in_wall"> ❌ Embedded Inside Ground Geometry</label>
-            <label class="option-item warning"><input type="radio" name="verdict-probe-footing" value="floating"> ⚠️ Floating in Thin Air (Hollow Seam)</label>
-          </div>
-          <textarea id="notes-probe-footing" placeholder="Additional notes or guidance..."></textarea>
-        </div>
-      </div>
-    </div>
-
-    <!-- Probe 3 -->
-    <div class="card" id="card-probe-overview">
-      <div class="card-header">
-        <span class="card-title">Probe 3: 3rd-Person Macro Overhead</span>
-        <span class="tag">Landscape Curvature</span>
-      </div>
-      <div class="card-img-container" onclick="openFull('design_lab/testing/44_dual_contour_smooth/screenshot_probe_overview.png')">
-        <img class="card-img" src="design_lab/testing/44_dual_contour_smooth/screenshot_probe_overview.png" alt="Probe 3 Overview" onerror="this.onerror=null; this.src='design_lab/testing/44_dual_contour_smooth/screenshot_dual_contour_smooth.png';">
-      </div>
-      <div class="card-body">
-        <div class="prediction-box">
-          <div class="pred-row"><span class="pred-label">Clearance:</span><span class="pred-val">Overhead 3rd-person isometric camera.</span></div>
-          <div class="pred-row"><span class="pred-label">Curvature:</span><span class="pred-val">Continuous smooth diagonal ridges and slopes.</span></div>
-          <div class="pred-row"><span class="pred-label">Artifacts:</span><span class="pred-val">Stretched boundary quads / timber framing.</span></div>
-        </div>
-        <div class="feedback-section">
-          <div class="options-title">Your Verdict (Select One)</div>
-          <div class="option-list">
-            <label class="option-item correct"><input type="radio" name="verdict-probe-overview" value="verified_correct"> ✅ Macro Curvature Verified Smooth</label>
-            <label class="option-item warning"><input type="radio" name="verdict-probe-overview" value="artifacted"> ⚠️ Artifacted: Stretched Shards / Sky Ribbons</label>
-            <label class="option-item error"><input type="radio" name="verdict-probe-overview" value="blocky"> ❌ Blocky Step Staircases Present</label>
-          </div>
-          <textarea id="notes-probe-overview" placeholder="Additional notes or guidance..."></textarea>
-        </div>
-      </div>
+    <div class="layout">
+      <main>
+        <div class="grid" id="proofGrid"></div>
+      </main>
+      <aside class="rail">
+        <section class="panel" id="rubricPanel">
+          <h2>Evolvable Vision Rubric</h2>
+          <div id="rubricContent"></div>
+        </section>
+        <section class="panel" id="gitPanel">
+          <h2>Recent Git Evolution</h2>
+          <div id="gitContent"></div>
+        </section>
+      </aside>
     </div>
   </div>
 
-  <div class="bottom-bar">
-    <div class="copy-banner">
-      <strong>Feedback Output:</strong> Clicking "Export & Copy" generates <code>docs/vision_eval/CALIBRATION_FEEDBACK.json</code> and copies the 1-line summary to your clipboard.
+  <dialog id="lightbox">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:12px;">
+      <strong id="lbTitle" style="font-size:13px;"></strong>
+      <button type="button" class="btn" id="lbClose">Close [Esc]</button>
     </div>
-    <button class="btn btn-success" onclick="exportFeedback()">💾 Export & Copy Feedback</button>
-  </div>
+    <img id="lbImg" src="" alt="Full resolution proof screenshot">
+  </dialog>
 
-  <div class="toast" id="toast">Feedback Copied to Clipboard!</div>
+  <div class="toast" id="toast">Copied Vision Critic calibration payload to clipboard!</div>
 
   <script>
-    function openFull(url) {
-      window.open(url, '_blank');
+    const DATA = {
+    "generatedAt":  "2026-12-22 22:13:05 +13:00",
+    "totalProofs":  142,
+    "entries":  [
+                    {
+                        "id":  "60_sailing_island_2_on_deck_under_sail_png",
+                        "file":  "2_on_deck_under_sail.png",
+                        "relPath":  "60_sailing_island/2_on_deck_under_sail.png",
+                        "imgSrc":  "../../TESTS/proofs/60_sailing_island/2_on_deck_under_sail.png",
+                        "folder":  "60_sailing_island",
+                        "date":  "2026-12-22 22:07",
+                        "kb":  913.6,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "60_sailing_island_1_island_from_ground_png",
+                        "file":  "1_island_from_ground.png",
+                        "relPath":  "60_sailing_island/1_island_from_ground.png",
+                        "imgSrc":  "../../TESTS/proofs/60_sailing_island/1_island_from_ground.png",
+                        "folder":  "60_sailing_island",
+                        "date":  "2026-12-22 22:07",
+                        "kb":  504.6,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "ocean_abyss_vessels_3_bathyscaphe_3rd_person_closeup_png",
+                        "file":  "3_bathyscaphe_3rd_person_closeup.png",
+                        "relPath":  "ocean_abyss_vessels/3_bathyscaphe_3rd_person_closeup.png",
+                        "imgSrc":  "../../TESTS/proofs/ocean_abyss_vessels/3_bathyscaphe_3rd_person_closeup.png",
+                        "folder":  "ocean_abyss_vessels",
+                        "date":  "2026-12-22 22:06",
+                        "kb":  554.6,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "ocean_abyss_vessels_2_abyss_bathyscaphe_dive_png",
+                        "file":  "2_abyss_bathyscaphe_dive.png",
+                        "relPath":  "ocean_abyss_vessels/2_abyss_bathyscaphe_dive.png",
+                        "imgSrc":  "../../TESTS/proofs/ocean_abyss_vessels/2_abyss_bathyscaphe_dive.png",
+                        "folder":  "ocean_abyss_vessels",
+                        "date":  "2026-12-22 22:06",
+                        "kb":  580.3,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "ocean_abyss_vessels_1_ocean_storm_boat_png",
+                        "file":  "1_ocean_storm_boat.png",
+                        "relPath":  "ocean_abyss_vessels/1_ocean_storm_boat.png",
+                        "imgSrc":  "../../TESTS/proofs/ocean_abyss_vessels/1_ocean_storm_boat.png",
+                        "folder":  "ocean_abyss_vessels",
+                        "date":  "2026-12-22 22:06",
+                        "kb":  311.5,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "horizon_impostors_screenshot_horizon_erdtree_png",
+                        "file":  "screenshot_horizon_erdtree.png",
+                        "relPath":  "horizon_impostors/screenshot_horizon_erdtree.png",
+                        "imgSrc":  "../../TESTS/proofs/horizon_impostors/screenshot_horizon_erdtree.png",
+                        "folder":  "horizon_impostors",
+                        "date":  "2026-12-22 21:45",
+                        "kb":  319.1,
+                        "verdict":  "UNVERIFIED_FAIL",
+                        "notes":  "FAIL-CLOSED: Local vision model offline; requires multimodal agent/human visual inspection before passing."
+                    },
+                    {
+                        "id":  "horizon_impostors_screenshot_horizon_mountains_png",
+                        "file":  "screenshot_horizon_mountains.png",
+                        "relPath":  "horizon_impostors/screenshot_horizon_mountains.png",
+                        "imgSrc":  "../../TESTS/proofs/horizon_impostors/screenshot_horizon_mountains.png",
+                        "folder":  "horizon_impostors",
+                        "date":  "2026-12-22 21:45",
+                        "kb":  508.5,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "53_cavern_ecology_2_hud_white_lizard_hidden_from_overlay_and_minimap_png",
+                        "file":  "2_hud_white_lizard_hidden_from_overlay_and_minimap.png",
+                        "relPath":  "53_cavern_ecology/2_hud_white_lizard_hidden_from_overlay_and_minimap.png",
+                        "imgSrc":  "../../TESTS/proofs/53_cavern_ecology/2_hud_white_lizard_hidden_from_overlay_and_minimap.png",
+                        "folder":  "53_cavern_ecology",
+                        "date":  "2026-12-22 21:44",
+                        "kb":  607,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "53_cavern_ecology_1_white_lizard_home_concealed_png",
+                        "file":  "1_white_lizard_home_concealed.png",
+                        "relPath":  "53_cavern_ecology/1_white_lizard_home_concealed.png",
+                        "imgSrc":  "../../TESTS/proofs/53_cavern_ecology/1_white_lizard_home_concealed.png",
+                        "folder":  "53_cavern_ecology",
+                        "date":  "2026-12-22 21:44",
+                        "kb":  1025.2,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "55_giant_crab_1_crab_from_ground_png",
+                        "file":  "1_crab_from_ground.png",
+                        "relPath":  "55_giant_crab/1_crab_from_ground.png",
+                        "imgSrc":  "../../TESTS/proofs/55_giant_crab/1_crab_from_ground.png",
+                        "folder":  "55_giant_crab",
+                        "date":  "2026-12-22 21:42",
+                        "kb":  1054.8,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "landscape_refinement_screenshot_landscape_and_buildings_png",
+                        "file":  "screenshot_landscape_and_buildings.png",
+                        "relPath":  "landscape_refinement/screenshot_landscape_and_buildings.png",
+                        "imgSrc":  "../../TESTS/proofs/landscape_refinement/screenshot_landscape_and_buildings.png",
+                        "folder":  "landscape_refinement",
+                        "date":  "2026-12-22 20:48",
+                        "kb":  704.7,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "cc0_pbr_preview_1_histomap_character_studio_png",
+                        "file":  "1_histomap_character_studio.png",
+                        "relPath":  "cc0_pbr_preview/1_histomap_character_studio.png",
+                        "imgSrc":  "../../TESTS/proofs/cc0_pbr_preview/1_histomap_character_studio.png",
+                        "folder":  "cc0_pbr_preview",
+                        "date":  "2026-12-19 12:23",
+                        "kb":  173.8,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "cc0_pbr_preview_2_cc0_pbr_assets_showcase_png",
+                        "file":  "2_cc0_pbr_assets_showcase.png",
+                        "relPath":  "cc0_pbr_preview/2_cc0_pbr_assets_showcase.png",
+                        "imgSrc":  "../../TESTS/proofs/cc0_pbr_preview/2_cc0_pbr_assets_showcase.png",
+                        "folder":  "cc0_pbr_preview",
+                        "date":  "2026-12-19 12:23",
+                        "kb":  94,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "walkability_overlay_walkability_proof_png",
+                        "file":  "walkability_proof.png",
+                        "relPath":  "walkability_overlay/walkability_proof.png",
+                        "imgSrc":  "../../TESTS/proofs/walkability_overlay/walkability_proof.png",
+                        "folder":  "walkability_overlay",
+                        "date":  "2026-12-17 13:09",
+                        "kb":  683.9,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "diegetic_chronicle_chronicle_proof_png",
+                        "file":  "chronicle_proof.png",
+                        "relPath":  "diegetic_chronicle/chronicle_proof.png",
+                        "imgSrc":  "../../TESTS/proofs/diegetic_chronicle/chronicle_proof.png",
+                        "folder":  "diegetic_chronicle",
+                        "date":  "2026-12-17 00:47",
+                        "kb":  390.1,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "chore_barn_council_chore_council_proof_png",
+                        "file":  "chore_council_proof.png",
+                        "relPath":  "chore_barn_council/chore_council_proof.png",
+                        "imgSrc":  "../../TESTS/proofs/chore_barn_council/chore_council_proof.png",
+                        "folder":  "chore_barn_council",
+                        "date":  "2026-12-17 00:01",
+                        "kb":  336.7,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "67_surface_tree_leaves_4_felled_crown_down_png",
+                        "file":  "4_felled_crown_down.png",
+                        "relPath":  "67_surface_tree_leaves/4_felled_crown_down.png",
+                        "imgSrc":  "../../TESTS/proofs/67_surface_tree_leaves/4_felled_crown_down.png",
+                        "folder":  "67_surface_tree_leaves",
+                        "date":  "2026-12-16 21:47",
+                        "kb":  626,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "67_surface_tree_leaves_3_forest_view_png",
+                        "file":  "3_forest_view.png",
+                        "relPath":  "67_surface_tree_leaves/3_forest_view.png",
+                        "imgSrc":  "../../TESTS/proofs/67_surface_tree_leaves/3_forest_view.png",
+                        "folder":  "67_surface_tree_leaves",
+                        "date":  "2026-12-16 21:46",
+                        "kb":  993.1,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "67_surface_tree_leaves_2_crown_close_Oak_png",
+                        "file":  "2_crown_close_Oak.png",
+                        "relPath":  "67_surface_tree_leaves/2_crown_close_Oak.png",
+                        "imgSrc":  "../../TESTS/proofs/67_surface_tree_leaves/2_crown_close_Oak.png",
+                        "folder":  "67_surface_tree_leaves",
+                        "date":  "2026-12-16 21:46",
+                        "kb":  926.1,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "67_surface_tree_leaves_1_crown_close_Spruce_png",
+                        "file":  "1_crown_close_Spruce.png",
+                        "relPath":  "67_surface_tree_leaves/1_crown_close_Spruce.png",
+                        "imgSrc":  "../../TESTS/proofs/67_surface_tree_leaves/1_crown_close_Spruce.png",
+                        "folder":  "67_surface_tree_leaves",
+                        "date":  "2026-12-16 21:46",
+                        "kb":  932.3,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "71_economy_round_4_02_mage_at_its_market_png",
+                        "file":  "02_mage_at_its_market.png",
+                        "relPath":  "71_economy_round_4/02_mage_at_its_market.png",
+                        "imgSrc":  "../../TESTS/proofs/71_economy_round_4/02_mage_at_its_market.png",
+                        "folder":  "71_economy_round_4",
+                        "date":  "2026-12-16 21:45",
+                        "kb":  704.7,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "71_economy_round_4_01_storekeeper_in_store_png",
+                        "file":  "01_storekeeper_in_store.png",
+                        "relPath":  "71_economy_round_4/01_storekeeper_in_store.png",
+                        "imgSrc":  "../../TESTS/proofs/71_economy_round_4/01_storekeeper_in_store.png",
+                        "folder":  "71_economy_round_4",
+                        "date":  "2026-12-16 21:36",
+                        "kb":  497.1,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "62_afterlife_5_walking_in_a_companion_png",
+                        "file":  "5_walking_in_a_companion.png",
+                        "relPath":  "62_afterlife/5_walking_in_a_companion.png",
+                        "imgSrc":  "../../TESTS/proofs/62_afterlife/5_walking_in_a_companion.png",
+                        "folder":  "62_afterlife",
+                        "date":  "2026-12-16 20:24",
+                        "kb":  865.8,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "62_afterlife_4_spirit_above_its_body_png",
+                        "file":  "4_spirit_above_its_body.png",
+                        "relPath":  "62_afterlife/4_spirit_above_its_body.png",
+                        "imgSrc":  "../../TESTS/proofs/62_afterlife/4_spirit_above_its_body.png",
+                        "folder":  "62_afterlife",
+                        "date":  "2026-12-16 20:24",
+                        "kb":  771.2,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "62_afterlife_3_amulet_worn_while_the_body_mends_png",
+                        "file":  "3_amulet_worn_while_the_body_mends.png",
+                        "relPath":  "62_afterlife/3_amulet_worn_while_the_body_mends.png",
+                        "imgSrc":  "../../TESTS/proofs/62_afterlife/3_amulet_worn_while_the_body_mends.png",
+                        "folder":  "62_afterlife",
+                        "date":  "2026-12-16 20:23",
+                        "kb":  717.6,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "62_afterlife_2_the_earth_forge_speaks_png",
+                        "file":  "2_the_earth_forge_speaks.png",
+                        "relPath":  "62_afterlife/2_the_earth_forge_speaks.png",
+                        "imgSrc":  "../../TESTS/proofs/62_afterlife/2_the_earth_forge_speaks.png",
+                        "folder":  "62_afterlife",
+                        "date":  "2026-12-16 20:23",
+                        "kb":  730.2,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "62_afterlife_1_hero_lies_dying_png",
+                        "file":  "1_hero_lies_dying.png",
+                        "relPath":  "62_afterlife/1_hero_lies_dying.png",
+                        "imgSrc":  "../../TESTS/proofs/62_afterlife/1_hero_lies_dying.png",
+                        "folder":  "62_afterlife",
+                        "date":  "2026-12-16 20:22",
+                        "kb":  796.9,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "72_castle_workers_castle_workers_png",
+                        "file":  "castle_workers.png",
+                        "relPath":  "72_castle_workers/castle_workers.png",
+                        "imgSrc":  "../../TESTS/proofs/72_castle_workers/castle_workers.png",
+                        "folder":  "72_castle_workers",
+                        "date":  "2026-12-16 20:10",
+                        "kb":  1062.5,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "50_visual_parity_pass3_view_3_steppe_foreground_png",
+                        "file":  "view_3_steppe_foreground.png",
+                        "relPath":  "50_visual_parity_pass3/view_3_steppe_foreground.png",
+                        "imgSrc":  "../../TESTS/proofs/50_visual_parity_pass3/view_3_steppe_foreground.png",
+                        "folder":  "50_visual_parity_pass3",
+                        "date":  "2026-12-16 14:22",
+                        "kb":  882.1,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "50_visual_parity_pass3_view_2_summit_slopes_png",
+                        "file":  "view_2_summit_slopes.png",
+                        "relPath":  "50_visual_parity_pass3/view_2_summit_slopes.png",
+                        "imgSrc":  "../../TESTS/proofs/50_visual_parity_pass3/view_2_summit_slopes.png",
+                        "folder":  "50_visual_parity_pass3",
+                        "date":  "2026-12-16 14:21",
+                        "kb":  851.5,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "50_visual_parity_pass3_view_1_lake_and_summit_png",
+                        "file":  "view_1_lake_and_summit.png",
+                        "relPath":  "50_visual_parity_pass3/view_1_lake_and_summit.png",
+                        "imgSrc":  "../../TESTS/proofs/50_visual_parity_pass3/view_1_lake_and_summit.png",
+                        "folder":  "50_visual_parity_pass3",
+                        "date":  "2026-12-16 14:21",
+                        "kb":  706.2,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "70_creatures_round_5_3_back_at_the_hero_png",
+                        "file":  "3_back_at_the_hero.png",
+                        "relPath":  "70_creatures_round_5/3_back_at_the_hero.png",
+                        "imgSrc":  "../../TESTS/proofs/70_creatures_round_5/3_back_at_the_hero.png",
+                        "folder":  "70_creatures_round_5",
+                        "date":  "2026-12-13 19:21",
+                        "kb":  664.9,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "70_creatures_round_5_2_red_apex_climbs_with_wings_png",
+                        "file":  "2_red_apex_climbs_with_wings.png",
+                        "relPath":  "70_creatures_round_5/2_red_apex_climbs_with_wings.png",
+                        "imgSrc":  "../../TESTS/proofs/70_creatures_round_5/2_red_apex_climbs_with_wings.png",
+                        "folder":  "70_creatures_round_5",
+                        "date":  "2026-12-13 19:21",
+                        "kb":  917.4,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "70_creatures_round_5_1_far_from_the_hero_png",
+                        "file":  "1_far_from_the_hero.png",
+                        "relPath":  "70_creatures_round_5/1_far_from_the_hero.png",
+                        "imgSrc":  "../../TESTS/proofs/70_creatures_round_5/1_far_from_the_hero.png",
+                        "folder":  "70_creatures_round_5",
+                        "date":  "2026-12-13 19:21",
+                        "kb":  1611.6,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "69_mage_merchant_04_deep_breath_dive_png",
+                        "file":  "04_deep_breath_dive.png",
+                        "relPath":  "69_mage_merchant/04_deep_breath_dive.png",
+                        "imgSrc":  "../../TESTS/proofs/69_mage_merchant/04_deep_breath_dive.png",
+                        "folder":  "69_mage_merchant",
+                        "date":  "2026-12-13 19:21",
+                        "kb":  491.7,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "69_mage_merchant_03_bladder_enchanted_png",
+                        "file":  "03_bladder_enchanted.png",
+                        "relPath":  "69_mage_merchant/03_bladder_enchanted.png",
+                        "imgSrc":  "../../TESTS/proofs/69_mage_merchant/03_bladder_enchanted.png",
+                        "folder":  "69_mage_merchant",
+                        "date":  "2026-12-13 19:21",
+                        "kb":  821.7,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "69_mage_merchant_02_rune_stone_bought_png",
+                        "file":  "02_rune_stone_bought.png",
+                        "relPath":  "69_mage_merchant/02_rune_stone_bought.png",
+                        "imgSrc":  "../../TESTS/proofs/69_mage_merchant/02_rune_stone_bought.png",
+                        "folder":  "69_mage_merchant",
+                        "date":  "2026-12-13 19:21",
+                        "kb":  833.5,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "69_mage_merchant_01_mage_at_market_board_png",
+                        "file":  "01_mage_at_market_board.png",
+                        "relPath":  "69_mage_merchant/01_mage_at_market_board.png",
+                        "imgSrc":  "../../TESTS/proofs/69_mage_merchant/01_mage_at_market_board.png",
+                        "folder":  "69_mage_merchant",
+                        "date":  "2026-12-13 19:21",
+                        "kb":  834.4,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "68_creature_flight_3_landed_far_from_the_hero_png",
+                        "file":  "3_landed_far_from_the_hero.png",
+                        "relPath":  "68_creature_flight/3_landed_far_from_the_hero.png",
+                        "imgSrc":  "../../TESTS/proofs/68_creature_flight/3_landed_far_from_the_hero.png",
+                        "folder":  "68_creature_flight",
+                        "date":  "2026-12-13 19:21",
+                        "kb":  1833.8,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "68_creature_flight_2_white_lizard_flying_png",
+                        "file":  "2_white_lizard_flying.png",
+                        "relPath":  "68_creature_flight/2_white_lizard_flying.png",
+                        "imgSrc":  "../../TESTS/proofs/68_creature_flight/2_white_lizard_flying.png",
+                        "folder":  "68_creature_flight",
+                        "date":  "2026-12-13 19:21",
+                        "kb":  1013.3,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "68_creature_flight_1_red_apex_too_heavy_png",
+                        "file":  "1_red_apex_too_heavy.png",
+                        "relPath":  "68_creature_flight/1_red_apex_too_heavy.png",
+                        "imgSrc":  "../../TESTS/proofs/68_creature_flight/1_red_apex_too_heavy.png",
+                        "folder":  "68_creature_flight",
+                        "date":  "2026-12-13 19:21",
+                        "kb":  655.8,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "61_visual_audit_04_sky_island_side_png",
+                        "file":  "04_sky_island_side.png",
+                        "relPath":  "61_visual_audit/04_sky_island_side.png",
+                        "imgSrc":  "../../TESTS/proofs/61_visual_audit/04_sky_island_side.png",
+                        "folder":  "61_visual_audit",
+                        "date":  "2026-12-13 19:21",
+                        "kb":  689.6,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "66_voxel_stores_04_store_after_growth_png",
+                        "file":  "04_store_after_growth.png",
+                        "relPath":  "66_voxel_stores/04_store_after_growth.png",
+                        "imgSrc":  "../../TESTS/proofs/66_voxel_stores/04_store_after_growth.png",
+                        "folder":  "66_voxel_stores",
+                        "date":  "2026-12-11 17:21",
+                        "kb":  1147.6,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "66_voxel_stores_03_store_growing_png",
+                        "file":  "03_store_growing.png",
+                        "relPath":  "66_voxel_stores/03_store_growing.png",
+                        "imgSrc":  "../../TESTS/proofs/66_voxel_stores/03_store_growing.png",
+                        "folder":  "66_voxel_stores",
+                        "date":  "2026-12-11 17:21",
+                        "kb":  1146.2,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "66_voxel_stores_02_store_inside_png",
+                        "file":  "02_store_inside.png",
+                        "relPath":  "66_voxel_stores/02_store_inside.png",
+                        "imgSrc":  "../../TESTS/proofs/66_voxel_stores/02_store_inside.png",
+                        "folder":  "66_voxel_stores",
+                        "date":  "2026-12-11 17:21",
+                        "kb":  450.5,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "66_voxel_stores_01_store_outside_png",
+                        "file":  "01_store_outside.png",
+                        "relPath":  "66_voxel_stores/01_store_outside.png",
+                        "imgSrc":  "../../TESTS/proofs/66_voxel_stores/01_store_outside.png",
+                        "folder":  "66_voxel_stores",
+                        "date":  "2026-12-11 17:21",
+                        "kb":  1098.5,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "65_afterlife_host_4_spirit_thrown_out_of_its_host_png",
+                        "file":  "4_spirit_thrown_out_of_its_host.png",
+                        "relPath":  "65_afterlife_host/4_spirit_thrown_out_of_its_host.png",
+                        "imgSrc":  "../../TESTS/proofs/65_afterlife_host/4_spirit_thrown_out_of_its_host.png",
+                        "folder":  "65_afterlife_host",
+                        "date":  "2026-12-11 17:21",
+                        "kb":  1114.4,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "65_afterlife_host_3_companion_keeps_its_wound_png",
+                        "file":  "3_companion_keeps_its_wound.png",
+                        "relPath":  "65_afterlife_host/3_companion_keeps_its_wound.png",
+                        "imgSrc":  "../../TESTS/proofs/65_afterlife_host/3_companion_keeps_its_wound.png",
+                        "folder":  "65_afterlife_host",
+                        "date":  "2026-12-11 17:21",
+                        "kb":  925.8,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "65_afterlife_host_2_host_struck_status_png",
+                        "file":  "2_host_struck_status.png",
+                        "relPath":  "65_afterlife_host/2_host_struck_status.png",
+                        "imgSrc":  "../../TESTS/proofs/65_afterlife_host/2_host_struck_status.png",
+                        "folder":  "65_afterlife_host",
+                        "date":  "2026-12-11 17:21",
+                        "kb":  1036.8,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "65_afterlife_host_1_host_dug_a_voxel_with_a_pick_png",
+                        "file":  "1_host_dug_a_voxel_with_a_pick.png",
+                        "relPath":  "65_afterlife_host/1_host_dug_a_voxel_with_a_pick.png",
+                        "imgSrc":  "../../TESTS/proofs/65_afterlife_host/1_host_dug_a_voxel_with_a_pick.png",
+                        "folder":  "65_afterlife_host",
+                        "date":  "2026-12-11 17:21",
+                        "kb":  936.2,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "64_wall_walking_2_ceiling_view_png",
+                        "file":  "2_ceiling_view.png",
+                        "relPath":  "64_wall_walking/2_ceiling_view.png",
+                        "imgSrc":  "../../TESTS/proofs/64_wall_walking/2_ceiling_view.png",
+                        "folder":  "64_wall_walking",
+                        "date":  "2026-12-11 17:21",
+                        "kb":  541.3,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "64_wall_walking_1_wall_view_png",
+                        "file":  "1_wall_view.png",
+                        "relPath":  "64_wall_walking/1_wall_view.png",
+                        "imgSrc":  "../../TESTS/proofs/64_wall_walking/1_wall_view.png",
+                        "folder":  "64_wall_walking",
+                        "date":  "2026-12-11 17:21",
+                        "kb":  414.7,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "63_creature_possession_4_back_to_hero_first_person_png",
+                        "file":  "4_back_to_hero_first_person.png",
+                        "relPath":  "63_creature_possession/4_back_to_hero_first_person.png",
+                        "imgSrc":  "../../TESTS/proofs/63_creature_possession/4_back_to_hero_first_person.png",
+                        "folder":  "63_creature_possession",
+                        "date":  "2026-12-11 17:21",
+                        "kb":  988.8,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "63_creature_possession_3_offspring_hatchling_png",
+                        "file":  "3_offspring_hatchling.png",
+                        "relPath":  "63_creature_possession/3_offspring_hatchling.png",
+                        "imgSrc":  "../../TESTS/proofs/63_creature_possession/3_offspring_hatchling.png",
+                        "folder":  "63_creature_possession",
+                        "date":  "2026-12-11 17:21",
+                        "kb":  502.3,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "63_creature_possession_2_lizard_hud_after_meal_png",
+                        "file":  "2_lizard_hud_after_meal.png",
+                        "relPath":  "63_creature_possession/2_lizard_hud_after_meal.png",
+                        "imgSrc":  "../../TESTS/proofs/63_creature_possession/2_lizard_hud_after_meal.png",
+                        "folder":  "63_creature_possession",
+                        "date":  "2026-12-11 17:21",
+                        "kb":  575,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "63_creature_possession_1_third_person_white_lizard_png",
+                        "file":  "1_third_person_white_lizard.png",
+                        "relPath":  "63_creature_possession/1_third_person_white_lizard.png",
+                        "imgSrc":  "../../TESTS/proofs/63_creature_possession/1_third_person_white_lizard.png",
+                        "folder":  "63_creature_possession",
+                        "date":  "2026-12-11 17:21",
+                        "kb":  1171.4,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "61_visual_audit_07_built_sample_wall_looks_off_png",
+                        "file":  "07_built_sample_wall_looks_off.png",
+                        "relPath":  "61_visual_audit/07_built_sample_wall_looks_off.png",
+                        "imgSrc":  "../../TESTS/proofs/61_visual_audit/07_built_sample_wall_looks_off.png",
+                        "folder":  "61_visual_audit",
+                        "date":  "2026-12-11 17:21",
+                        "kb":  1159.7,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "61_visual_audit_07_built_sample_wall_png",
+                        "file":  "07_built_sample_wall.png",
+                        "relPath":  "61_visual_audit/07_built_sample_wall.png",
+                        "imgSrc":  "../../TESTS/proofs/61_visual_audit/07_built_sample_wall.png",
+                        "folder":  "61_visual_audit",
+                        "date":  "2026-12-11 17:21",
+                        "kb":  816.4,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "61_visual_audit_05_summit_snow_png",
+                        "file":  "05_summit_snow.png",
+                        "relPath":  "61_visual_audit/05_summit_snow.png",
+                        "imgSrc":  "../../TESTS/proofs/61_visual_audit/05_summit_snow.png",
+                        "folder":  "61_visual_audit",
+                        "date":  "2026-12-11 17:21",
+                        "kb":  692.7,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "61_visual_audit_02_tree_30m_png",
+                        "file":  "02_tree_30m.png",
+                        "relPath":  "61_visual_audit/02_tree_30m.png",
+                        "imgSrc":  "../../TESTS/proofs/61_visual_audit/02_tree_30m.png",
+                        "folder":  "61_visual_audit",
+                        "date":  "2026-12-11 17:21",
+                        "kb":  953.5,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "61_visual_audit_01_tree_close_png",
+                        "file":  "01_tree_close.png",
+                        "relPath":  "61_visual_audit/01_tree_close.png",
+                        "imgSrc":  "../../TESTS/proofs/61_visual_audit/01_tree_close.png",
+                        "folder":  "61_visual_audit",
+                        "date":  "2026-12-11 17:21",
+                        "kb":  767.3,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "60_sailing_island_4_the_jump_png",
+                        "file":  "4_the_jump.png",
+                        "relPath":  "60_sailing_island/4_the_jump.png",
+                        "imgSrc":  "../../TESTS/proofs/60_sailing_island/4_the_jump.png",
+                        "folder":  "60_sailing_island",
+                        "date":  "2026-12-11 17:21",
+                        "kb":  365.9,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "60_sailing_island_3_the_helm_png",
+                        "file":  "3_the_helm.png",
+                        "relPath":  "60_sailing_island/3_the_helm.png",
+                        "imgSrc":  "../../TESTS/proofs/60_sailing_island/3_the_helm.png",
+                        "folder":  "60_sailing_island",
+                        "date":  "2026-12-11 17:21",
+                        "kb":  672.7,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "59_tree_felling_6_crab_pushes_tree_png",
+                        "file":  "6_crab_pushes_tree.png",
+                        "relPath":  "59_tree_felling/6_crab_pushes_tree.png",
+                        "imgSrc":  "../../TESTS/proofs/59_tree_felling/6_crab_pushes_tree.png",
+                        "folder":  "59_tree_felling",
+                        "date":  "2026-12-11 17:21",
+                        "kb":  1124.3,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "59_tree_felling_5_logs_and_chip_piles_png",
+                        "file":  "5_logs_and_chip_piles.png",
+                        "relPath":  "59_tree_felling/5_logs_and_chip_piles.png",
+                        "imgSrc":  "../../TESTS/proofs/59_tree_felling/5_logs_and_chip_piles.png",
+                        "folder":  "59_tree_felling",
+                        "date":  "2026-12-11 17:21",
+                        "kb":  1305.7,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "59_tree_felling_4_landed_in_water_splash_png",
+                        "file":  "4_landed_in_water_splash.png",
+                        "relPath":  "59_tree_felling/4_landed_in_water_splash.png",
+                        "imgSrc":  "../../TESTS/proofs/59_tree_felling/4_landed_in_water_splash.png",
+                        "folder":  "59_tree_felling",
+                        "date":  "2026-12-11 17:21",
+                        "kb":  1173.6,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "59_tree_felling_3_tree_falling_png",
+                        "file":  "3_tree_falling.png",
+                        "relPath":  "59_tree_felling/3_tree_falling.png",
+                        "imgSrc":  "../../TESTS/proofs/59_tree_felling/3_tree_falling.png",
+                        "folder":  "59_tree_felling",
+                        "date":  "2026-12-11 17:21",
+                        "kb":  1175.4,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "59_tree_felling_2_gouge_close_png",
+                        "file":  "2_gouge_close.png",
+                        "relPath":  "59_tree_felling/2_gouge_close.png",
+                        "imgSrc":  "../../TESTS/proofs/59_tree_felling/2_gouge_close.png",
+                        "folder":  "59_tree_felling",
+                        "date":  "2026-12-11 17:21",
+                        "kb":  1379.8,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "59_tree_felling_1_tree_before_png",
+                        "file":  "1_tree_before.png",
+                        "relPath":  "59_tree_felling/1_tree_before.png",
+                        "imgSrc":  "../../TESTS/proofs/59_tree_felling/1_tree_before.png",
+                        "folder":  "59_tree_felling",
+                        "date":  "2026-12-11 17:21",
+                        "kb":  1177.6,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "59_market_economy_05_diving_with_air_bladder_png",
+                        "file":  "05_diving_with_air_bladder.png",
+                        "relPath":  "59_market_economy/05_diving_with_air_bladder.png",
+                        "imgSrc":  "../../TESTS/proofs/59_market_economy/05_diving_with_air_bladder.png",
+                        "folder":  "59_market_economy",
+                        "date":  "2026-12-11 17:21",
+                        "kb":  501.1,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "59_market_economy_04_market_all_summary_png",
+                        "file":  "04_market_all_summary.png",
+                        "relPath":  "59_market_economy/04_market_all_summary.png",
+                        "imgSrc":  "../../TESTS/proofs/59_market_economy/04_market_all_summary.png",
+                        "folder":  "59_market_economy",
+                        "date":  "2026-12-11 17:21",
+                        "kb":  538.7,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "59_market_economy_03_sea_merchant_gear_png",
+                        "file":  "03_sea_merchant_gear.png",
+                        "relPath":  "59_market_economy/03_sea_merchant_gear.png",
+                        "imgSrc":  "../../TESTS/proofs/59_market_economy/03_sea_merchant_gear.png",
+                        "folder":  "59_market_economy",
+                        "date":  "2026-12-11 17:21",
+                        "kb":  902,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "59_market_economy_02_depot_after_sale_png",
+                        "file":  "02_depot_after_sale.png",
+                        "relPath":  "59_market_economy/02_depot_after_sale.png",
+                        "imgSrc":  "../../TESTS/proofs/59_market_economy/02_depot_after_sale.png",
+                        "folder":  "59_market_economy",
+                        "date":  "2026-12-11 17:21",
+                        "kb":  1163.7,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "59_market_economy_01_depot_market_board_png",
+                        "file":  "01_depot_market_board.png",
+                        "relPath":  "59_market_economy/01_depot_market_board.png",
+                        "imgSrc":  "../../TESTS/proofs/59_market_economy/01_depot_market_board.png",
+                        "folder":  "59_market_economy",
+                        "date":  "2026-12-11 17:21",
+                        "kb":  1170.5,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "57_builder_scaffold_quarry_screenshot_3_complete_no_scaffold_png",
+                        "file":  "screenshot_3_complete_no_scaffold.png",
+                        "relPath":  "57_builder_scaffold_quarry/screenshot_3_complete_no_scaffold.png",
+                        "imgSrc":  "../../TESTS/proofs/57_builder_scaffold_quarry/screenshot_3_complete_no_scaffold.png",
+                        "folder":  "57_builder_scaffold_quarry",
+                        "date":  "2026-12-11 17:21",
+                        "kb":  1082.2,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "57_builder_scaffold_quarry_screenshot_1_scaffold_with_builder_png",
+                        "file":  "screenshot_1_scaffold_with_builder.png",
+                        "relPath":  "57_builder_scaffold_quarry/screenshot_1_scaffold_with_builder.png",
+                        "imgSrc":  "../../TESTS/proofs/57_builder_scaffold_quarry/screenshot_1_scaffold_with_builder.png",
+                        "folder":  "57_builder_scaffold_quarry",
+                        "date":  "2026-12-11 17:21",
+                        "kb":  1053.6,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "58_foveated_detail_3_fovea_off_again_png",
+                        "file":  "3_fovea_off_again.png",
+                        "relPath":  "58_foveated_detail/3_fovea_off_again.png",
+                        "imgSrc":  "../../TESTS/proofs/58_foveated_detail/3_fovea_off_again.png",
+                        "folder":  "58_foveated_detail",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  1029.4,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "58_foveated_detail_2_fovea_on_png",
+                        "file":  "2_fovea_on.png",
+                        "relPath":  "58_foveated_detail/2_fovea_on.png",
+                        "imgSrc":  "../../TESTS/proofs/58_foveated_detail/2_fovea_on.png",
+                        "folder":  "58_foveated_detail",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  1036.3,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "58_foveated_detail_1_fovea_off_png",
+                        "file":  "1_fovea_off.png",
+                        "relPath":  "58_foveated_detail/1_fovea_off.png",
+                        "imgSrc":  "../../TESTS/proofs/58_foveated_detail/1_fovea_off.png",
+                        "folder":  "58_foveated_detail",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  1017.5,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "55_pledged_companions_3_companion_rests_at_its_place_png",
+                        "file":  "3_companion_rests_at_its_place.png",
+                        "relPath":  "55_pledged_companions/3_companion_rests_at_its_place.png",
+                        "imgSrc":  "../../TESTS/proofs/55_pledged_companions/3_companion_rests_at_its_place.png",
+                        "folder":  "55_pledged_companions",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  1247.7,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "55_pledged_companions_2_companion_walks_to_bed_png",
+                        "file":  "2_companion_walks_to_bed.png",
+                        "relPath":  "55_pledged_companions/2_companion_walks_to_bed.png",
+                        "imgSrc":  "../../TESTS/proofs/55_pledged_companions/2_companion_walks_to_bed.png",
+                        "folder":  "55_pledged_companions",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  1192.1,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "55_pledged_companions_1_labels_at_stockpile_png",
+                        "file":  "1_labels_at_stockpile.png",
+                        "relPath":  "55_pledged_companions/1_labels_at_stockpile.png",
+                        "imgSrc":  "../../TESTS/proofs/55_pledged_companions/1_labels_at_stockpile.png",
+                        "folder":  "55_pledged_companions",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  1058.2,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "55_history_ruins_ruin_nearest_shelter_png",
+                        "file":  "ruin_nearest_shelter.png",
+                        "relPath":  "55_history_ruins/ruin_nearest_shelter.png",
+                        "imgSrc":  "../../TESTS/proofs/55_history_ruins/ruin_nearest_shelter.png",
+                        "folder":  "55_history_ruins",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  1220.4,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "55_giant_crab_4_block_built_on_deck_png",
+                        "file":  "4_block_built_on_deck.png",
+                        "relPath":  "55_giant_crab/4_block_built_on_deck.png",
+                        "imgSrc":  "../../TESTS/proofs/55_giant_crab/4_block_built_on_deck.png",
+                        "folder":  "55_giant_crab",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  1366.2,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "55_giant_crab_3_first_person_on_deck_png",
+                        "file":  "3_first_person_on_deck.png",
+                        "relPath":  "55_giant_crab/3_first_person_on_deck.png",
+                        "imgSrc":  "../../TESTS/proofs/55_giant_crab/3_first_person_on_deck.png",
+                        "folder":  "55_giant_crab",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  974.4,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "55_giant_crab_2_crab_side_walking_png",
+                        "file":  "2_crab_side_walking.png",
+                        "relPath":  "55_giant_crab/2_crab_side_walking.png",
+                        "imgSrc":  "../../TESTS/proofs/55_giant_crab/2_crab_side_walking.png",
+                        "folder":  "55_giant_crab",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  1121.2,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "54_haul_and_harvest_3_colonist_at_the_stockpile_after_both_deliveries_png",
+                        "file":  "3_colonist_at_the_stockpile_after_both_deliveries.png",
+                        "relPath":  "54_haul_and_harvest/3_colonist_at_the_stockpile_after_both_deliveries.png",
+                        "imgSrc":  "../../TESTS/proofs/54_haul_and_harvest/3_colonist_at_the_stockpile_after_both_deliveries.png",
+                        "folder":  "54_haul_and_harvest",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  744,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "54_haul_and_harvest_2_colonist_carries_a_load_to_the_stockpile_png",
+                        "file":  "2_colonist_carries_a_load_to_the_stockpile.png",
+                        "relPath":  "54_haul_and_harvest/2_colonist_carries_a_load_to_the_stockpile.png",
+                        "imgSrc":  "../../TESTS/proofs/54_haul_and_harvest/2_colonist_carries_a_load_to_the_stockpile.png",
+                        "folder":  "54_haul_and_harvest",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  988.9,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "54_haul_and_harvest_1_orders_block_and_crop_near_the_colonist_png",
+                        "file":  "1_orders_block_and_crop_near_the_colonist.png",
+                        "relPath":  "54_haul_and_harvest/1_orders_block_and_crop_near_the_colonist.png",
+                        "imgSrc":  "../../TESTS/proofs/54_haul_and_harvest/1_orders_block_and_crop_near_the_colonist.png",
+                        "folder":  "54_haul_and_harvest",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  987.8,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "53_cavern_ecology_4_white_lizard_at_den_concealed_png",
+                        "file":  "4_white_lizard_at_den_concealed.png",
+                        "relPath":  "53_cavern_ecology/4_white_lizard_at_den_concealed.png",
+                        "imgSrc":  "../../TESTS/proofs/53_cavern_ecology/4_white_lizard_at_den_concealed.png",
+                        "folder":  "53_cavern_ecology",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  502.3,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "53_cavern_ecology_3_white_lizard_at_den_tint_follows_floor_png",
+                        "file":  "3_white_lizard_at_den_tint_follows_floor.png",
+                        "relPath":  "53_cavern_ecology/3_white_lizard_at_den_tint_follows_floor.png",
+                        "imgSrc":  "../../TESTS/proofs/53_cavern_ecology/3_white_lizard_at_den_tint_follows_floor.png",
+                        "folder":  "53_cavern_ecology",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  508.9,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "52_faith_power_3_ritual_mending_without_bless_png",
+                        "file":  "3_ritual_mending_without_bless.png",
+                        "relPath":  "52_faith_power/3_ritual_mending_without_bless.png",
+                        "imgSrc":  "../../TESTS/proofs/52_faith_power/3_ritual_mending_without_bless.png",
+                        "folder":  "52_faith_power",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  747.4,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "52_faith_power_2_blessing_banner_png",
+                        "file":  "2_blessing_banner.png",
+                        "relPath":  "52_faith_power/2_blessing_banner.png",
+                        "imgSrc":  "../../TESTS/proofs/52_faith_power/2_blessing_banner.png",
+                        "folder":  "52_faith_power",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  764.7,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "52_faith_power_1_altar_colonist_prays_png",
+                        "file":  "1_altar_colonist_prays.png",
+                        "relPath":  "52_faith_power/1_altar_colonist_prays.png",
+                        "imgSrc":  "../../TESTS/proofs/52_faith_power/1_altar_colonist_prays.png",
+                        "folder":  "52_faith_power",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  725.2,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "51_voice_to_sim_2_colonist_speech_bubble_png",
+                        "file":  "2_colonist_speech_bubble.png",
+                        "relPath":  "51_voice_to_sim/2_colonist_speech_bubble.png",
+                        "imgSrc":  "../../TESTS/proofs/51_voice_to_sim/2_colonist_speech_bubble.png",
+                        "folder":  "51_voice_to_sim",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  509.7,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "51_voice_to_sim_1_voice_chat_log_png",
+                        "file":  "1_voice_chat_log.png",
+                        "relPath":  "51_voice_to_sim/1_voice_chat_log.png",
+                        "imgSrc":  "../../TESTS/proofs/51_voice_to_sim/1_voice_chat_log.png",
+                        "folder":  "51_voice_to_sim",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  699.2,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "50_teleport_streaming_before_2_teleport_2_after_30s_png",
+                        "file":  "before_2_teleport_2_after_30s.png",
+                        "relPath":  "50_teleport_streaming/before_2_teleport_2_after_30s.png",
+                        "imgSrc":  "../../TESTS/proofs/50_teleport_streaming/before_2_teleport_2_after_30s.png",
+                        "folder":  "50_teleport_streaming",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  201.6,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "50_teleport_streaming_before_2_teleport_2_after_10s_png",
+                        "file":  "before_2_teleport_2_after_10s.png",
+                        "relPath":  "50_teleport_streaming/before_2_teleport_2_after_10s.png",
+                        "imgSrc":  "../../TESTS/proofs/50_teleport_streaming/before_2_teleport_2_after_10s.png",
+                        "folder":  "50_teleport_streaming",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  340.8,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "50_teleport_streaming_before_1_teleport_1_after_30s_png",
+                        "file":  "before_1_teleport_1_after_30s.png",
+                        "relPath":  "50_teleport_streaming/before_1_teleport_1_after_30s.png",
+                        "imgSrc":  "../../TESTS/proofs/50_teleport_streaming/before_1_teleport_1_after_30s.png",
+                        "folder":  "50_teleport_streaming",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  796.5,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "50_teleport_streaming_before_1_teleport_1_after_10s_png",
+                        "file":  "before_1_teleport_1_after_10s.png",
+                        "relPath":  "50_teleport_streaming/before_1_teleport_1_after_10s.png",
+                        "imgSrc":  "../../TESTS/proofs/50_teleport_streaming/before_1_teleport_1_after_10s.png",
+                        "folder":  "50_teleport_streaming",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  834.6,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "50_teleport_streaming_2_teleport_2_after_30s_png",
+                        "file":  "2_teleport_2_after_30s.png",
+                        "relPath":  "50_teleport_streaming/2_teleport_2_after_30s.png",
+                        "imgSrc":  "../../TESTS/proofs/50_teleport_streaming/2_teleport_2_after_30s.png",
+                        "folder":  "50_teleport_streaming",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  692.4,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "50_teleport_streaming_2_teleport_2_after_10s_png",
+                        "file":  "2_teleport_2_after_10s.png",
+                        "relPath":  "50_teleport_streaming/2_teleport_2_after_10s.png",
+                        "imgSrc":  "../../TESTS/proofs/50_teleport_streaming/2_teleport_2_after_10s.png",
+                        "folder":  "50_teleport_streaming",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  645.1,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "50_teleport_streaming_1_teleport_1_after_30s_png",
+                        "file":  "1_teleport_1_after_30s.png",
+                        "relPath":  "50_teleport_streaming/1_teleport_1_after_30s.png",
+                        "imgSrc":  "../../TESTS/proofs/50_teleport_streaming/1_teleport_1_after_30s.png",
+                        "folder":  "50_teleport_streaming",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  703.7,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "50_teleport_streaming_1_teleport_1_after_10s_png",
+                        "file":  "1_teleport_1_after_10s.png",
+                        "relPath":  "50_teleport_streaming/1_teleport_1_after_10s.png",
+                        "imgSrc":  "../../TESTS/proofs/50_teleport_streaming/1_teleport_1_after_10s.png",
+                        "folder":  "50_teleport_streaming",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  508.7,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "49_visual_parity_pass2_view_3_steppe_foreground_png",
+                        "file":  "view_3_steppe_foreground.png",
+                        "relPath":  "49_visual_parity_pass2/view_3_steppe_foreground.png",
+                        "imgSrc":  "../../TESTS/proofs/49_visual_parity_pass2/view_3_steppe_foreground.png",
+                        "folder":  "49_visual_parity_pass2",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  1028.8,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "49_visual_parity_pass2_view_2_summit_slopes_png",
+                        "file":  "view_2_summit_slopes.png",
+                        "relPath":  "49_visual_parity_pass2/view_2_summit_slopes.png",
+                        "imgSrc":  "../../TESTS/proofs/49_visual_parity_pass2/view_2_summit_slopes.png",
+                        "folder":  "49_visual_parity_pass2",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  914.3,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "49_visual_parity_pass2_view_1_lake_and_summit_png",
+                        "file":  "view_1_lake_and_summit.png",
+                        "relPath":  "49_visual_parity_pass2/view_1_lake_and_summit.png",
+                        "imgSrc":  "../../TESTS/proofs/49_visual_parity_pass2/view_1_lake_and_summit.png",
+                        "folder":  "49_visual_parity_pass2",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  837.5,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "49_visual_parity_pass2_before_view_3_steppe_foreground_png",
+                        "file":  "before_view_3_steppe_foreground.png",
+                        "relPath":  "49_visual_parity_pass2/before_view_3_steppe_foreground.png",
+                        "imgSrc":  "../../TESTS/proofs/49_visual_parity_pass2/before_view_3_steppe_foreground.png",
+                        "folder":  "49_visual_parity_pass2",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  284.7,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "49_visual_parity_pass2_before_view_2_summit_slopes_png",
+                        "file":  "before_view_2_summit_slopes.png",
+                        "relPath":  "49_visual_parity_pass2/before_view_2_summit_slopes.png",
+                        "imgSrc":  "../../TESTS/proofs/49_visual_parity_pass2/before_view_2_summit_slopes.png",
+                        "folder":  "49_visual_parity_pass2",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  738.5,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "49_visual_parity_pass2_before_view_1_lake_and_summit_png",
+                        "file":  "before_view_1_lake_and_summit.png",
+                        "relPath":  "49_visual_parity_pass2/before_view_1_lake_and_summit.png",
+                        "imgSrc":  "../../TESTS/proofs/49_visual_parity_pass2/before_view_1_lake_and_summit.png",
+                        "folder":  "49_visual_parity_pass2",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  359.9,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "48_anatomical_combat_4_hero_respawned_at_the_shelter_png",
+                        "file":  "4_hero_respawned_at_the_shelter.png",
+                        "relPath":  "48_anatomical_combat/4_hero_respawned_at_the_shelter.png",
+                        "imgSrc":  "../../TESTS/proofs/48_anatomical_combat/4_hero_respawned_at_the_shelter.png",
+                        "folder":  "48_anatomical_combat",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  1014.6,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "48_anatomical_combat_3_hero_dead_png",
+                        "file":  "3_hero_dead.png",
+                        "relPath":  "48_anatomical_combat/3_hero_dead.png",
+                        "imgSrc":  "../../TESTS/proofs/48_anatomical_combat/3_hero_dead.png",
+                        "folder":  "48_anatomical_combat",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  556,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "48_anatomical_combat_2c_wounds_after_healing_png",
+                        "file":  "2c_wounds_after_healing.png",
+                        "relPath":  "48_anatomical_combat/2c_wounds_after_healing.png",
+                        "imgSrc":  "../../TESTS/proofs/48_anatomical_combat/2c_wounds_after_healing.png",
+                        "folder":  "48_anatomical_combat",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  383.8,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "48_anatomical_combat_2b_wounds_after_the_bandage_png",
+                        "file":  "2b_wounds_after_the_bandage.png",
+                        "relPath":  "48_anatomical_combat/2b_wounds_after_the_bandage.png",
+                        "imgSrc":  "../../TESTS/proofs/48_anatomical_combat/2b_wounds_after_the_bandage.png",
+                        "folder":  "48_anatomical_combat",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  405.8,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "48_anatomical_combat_2a_wounds_before_the_bandage_png",
+                        "file":  "2a_wounds_before_the_bandage.png",
+                        "relPath":  "48_anatomical_combat/2a_wounds_before_the_bandage.png",
+                        "imgSrc":  "../../TESTS/proofs/48_anatomical_combat/2a_wounds_before_the_bandage.png",
+                        "folder":  "48_anatomical_combat",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  412.8,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "48_anatomical_combat_2_hero_after_the_strike_png",
+                        "file":  "2_hero_after_the_strike.png",
+                        "relPath":  "48_anatomical_combat/2_hero_after_the_strike.png",
+                        "imgSrc":  "../../TESTS/proofs/48_anatomical_combat/2_hero_after_the_strike.png",
+                        "folder":  "48_anatomical_combat",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  409.2,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "48_anatomical_combat_1_hero_before_the_strike_png",
+                        "file":  "1_hero_before_the_strike.png",
+                        "relPath":  "48_anatomical_combat/1_hero_before_the_strike.png",
+                        "imgSrc":  "../../TESTS/proofs/48_anatomical_combat/1_hero_before_the_strike.png",
+                        "folder":  "48_anatomical_combat",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  456.4,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "47_elven_canopy_settlement_9_child_next_to_adult_png",
+                        "file":  "9_child_next_to_adult.png",
+                        "relPath":  "47_elven_canopy_settlement/9_child_next_to_adult.png",
+                        "imgSrc":  "../../TESTS/proofs/47_elven_canopy_settlement/9_child_next_to_adult.png",
+                        "folder":  "47_elven_canopy_settlement",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  849.5,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "47_elven_canopy_settlement_8_elf_speaks_png",
+                        "file":  "8_elf_speaks.png",
+                        "relPath":  "47_elven_canopy_settlement/8_elf_speaks.png",
+                        "imgSrc":  "../../TESTS/proofs/47_elven_canopy_settlement/8_elf_speaks.png",
+                        "folder":  "47_elven_canopy_settlement",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  842.5,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "47_elven_canopy_settlement_7_stair_from_the_talan_png",
+                        "file":  "7_stair_from_the_talan.png",
+                        "relPath":  "47_elven_canopy_settlement/7_stair_from_the_talan.png",
+                        "imgSrc":  "../../TESTS/proofs/47_elven_canopy_settlement/7_stair_from_the_talan.png",
+                        "folder":  "47_elven_canopy_settlement",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  1088.5,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "47_elven_canopy_settlement_6_climbing_the_stair_png",
+                        "file":  "6_climbing_the_stair.png",
+                        "relPath":  "47_elven_canopy_settlement/6_climbing_the_stair.png",
+                        "imgSrc":  "../../TESTS/proofs/47_elven_canopy_settlement/6_climbing_the_stair.png",
+                        "folder":  "47_elven_canopy_settlement",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  997.4,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "47_elven_canopy_settlement_5_stair_from_below_png",
+                        "file":  "5_stair_from_below.png",
+                        "relPath":  "47_elven_canopy_settlement/5_stair_from_below.png",
+                        "imgSrc":  "../../TESTS/proofs/47_elven_canopy_settlement/5_stair_from_below.png",
+                        "folder":  "47_elven_canopy_settlement",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  739.6,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "47_elven_canopy_settlement_4_elves_in_the_grown_grove_png",
+                        "file":  "4_elves_in_the_grown_grove.png",
+                        "relPath":  "47_elven_canopy_settlement/4_elves_in_the_grown_grove.png",
+                        "imgSrc":  "../../TESTS/proofs/47_elven_canopy_settlement/4_elves_in_the_grown_grove.png",
+                        "folder":  "47_elven_canopy_settlement",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  681.9,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "47_elven_canopy_settlement_3_grove_fully_grown_png",
+                        "file":  "3_grove_fully_grown.png",
+                        "relPath":  "47_elven_canopy_settlement/3_grove_fully_grown.png",
+                        "imgSrc":  "../../TESTS/proofs/47_elven_canopy_settlement/3_grove_fully_grown.png",
+                        "folder":  "47_elven_canopy_settlement",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  685.2,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "47_elven_canopy_settlement_2_elves_on_the_heart_talan_png",
+                        "file":  "2_elves_on_the_heart_talan.png",
+                        "relPath":  "47_elven_canopy_settlement/2_elves_on_the_heart_talan.png",
+                        "imgSrc":  "../../TESTS/proofs/47_elven_canopy_settlement/2_elves_on_the_heart_talan.png",
+                        "folder":  "47_elven_canopy_settlement",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  433.1,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "47_elven_canopy_settlement_1_grove_at_the_start_png",
+                        "file":  "1_grove_at_the_start.png",
+                        "relPath":  "47_elven_canopy_settlement/1_grove_at_the_start.png",
+                        "imgSrc":  "../../TESTS/proofs/47_elven_canopy_settlement/1_grove_at_the_start.png",
+                        "folder":  "47_elven_canopy_settlement",
+                        "date":  "2026-12-10 23:41",
+                        "kb":  447.5,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "46_visual_parity_p1i_view_3_steppe_foreground_png",
+                        "file":  "view_3_steppe_foreground.png",
+                        "relPath":  "46_visual_parity_p1i/view_3_steppe_foreground.png",
+                        "imgSrc":  "../../TESTS/proofs/46_visual_parity_p1i/view_3_steppe_foreground.png",
+                        "folder":  "46_visual_parity_p1i",
+                        "date":  "2026-12-10 23:09",
+                        "kb":  229.6,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "46_visual_parity_p1i_view_2_summit_slopes_png",
+                        "file":  "view_2_summit_slopes.png",
+                        "relPath":  "46_visual_parity_p1i/view_2_summit_slopes.png",
+                        "imgSrc":  "../../TESTS/proofs/46_visual_parity_p1i/view_2_summit_slopes.png",
+                        "folder":  "46_visual_parity_p1i",
+                        "date":  "2026-12-10 23:09",
+                        "kb":  594.2,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "46_visual_parity_p1i_view_1_lake_and_summit_png",
+                        "file":  "view_1_lake_and_summit.png",
+                        "relPath":  "46_visual_parity_p1i/view_1_lake_and_summit.png",
+                        "imgSrc":  "../../TESTS/proofs/46_visual_parity_p1i/view_1_lake_and_summit.png",
+                        "folder":  "46_visual_parity_p1i",
+                        "date":  "2026-12-10 23:09",
+                        "kb":  397.3,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "46_visual_parity_p1i_before_view_3_steppe_foreground_png",
+                        "file":  "before_view_3_steppe_foreground.png",
+                        "relPath":  "46_visual_parity_p1i/before_view_3_steppe_foreground.png",
+                        "imgSrc":  "../../TESTS/proofs/46_visual_parity_p1i/before_view_3_steppe_foreground.png",
+                        "folder":  "46_visual_parity_p1i",
+                        "date":  "2026-12-10 23:09",
+                        "kb":  145,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "46_visual_parity_p1i_before_view_2_summit_slopes_png",
+                        "file":  "before_view_2_summit_slopes.png",
+                        "relPath":  "46_visual_parity_p1i/before_view_2_summit_slopes.png",
+                        "imgSrc":  "../../TESTS/proofs/46_visual_parity_p1i/before_view_2_summit_slopes.png",
+                        "folder":  "46_visual_parity_p1i",
+                        "date":  "2026-12-10 23:09",
+                        "kb":  462.1,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "46_visual_parity_p1i_before_view_1_lake_and_summit_png",
+                        "file":  "before_view_1_lake_and_summit.png",
+                        "relPath":  "46_visual_parity_p1i/before_view_1_lake_and_summit.png",
+                        "imgSrc":  "../../TESTS/proofs/46_visual_parity_p1i/before_view_1_lake_and_summit.png",
+                        "folder":  "46_visual_parity_p1i",
+                        "date":  "2026-12-10 23:09",
+                        "kb":  252.5,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "45_commander_building_mode_screenshot_6_built_by_builders_png",
+                        "file":  "screenshot_6_built_by_builders.png",
+                        "relPath":  "45_commander_building_mode/screenshot_6_built_by_builders.png",
+                        "imgSrc":  "../../TESTS/proofs/45_commander_building_mode/screenshot_6_built_by_builders.png",
+                        "folder":  "45_commander_building_mode",
+                        "date":  "2026-12-10 23:09",
+                        "kb":  618.1,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "45_commander_building_mode_screenshot_5_builders_at_work_png",
+                        "file":  "screenshot_5_builders_at_work.png",
+                        "relPath":  "45_commander_building_mode/screenshot_5_builders_at_work.png",
+                        "imgSrc":  "../../TESTS/proofs/45_commander_building_mode/screenshot_5_builders_at_work.png",
+                        "folder":  "45_commander_building_mode",
+                        "date":  "2026-12-10 23:09",
+                        "kb":  609.6,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "45_commander_building_mode_screenshot_4_builders_haul_blocks_png",
+                        "file":  "screenshot_4_builders_haul_blocks.png",
+                        "relPath":  "45_commander_building_mode/screenshot_4_builders_haul_blocks.png",
+                        "imgSrc":  "../../TESTS/proofs/45_commander_building_mode/screenshot_4_builders_haul_blocks.png",
+                        "folder":  "45_commander_building_mode",
+                        "date":  "2026-12-10 23:09",
+                        "kb":  573.5,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "45_commander_building_mode_screenshot_3_structure_complete_png",
+                        "file":  "screenshot_3_structure_complete.png",
+                        "relPath":  "45_commander_building_mode/screenshot_3_structure_complete.png",
+                        "imgSrc":  "../../TESTS/proofs/45_commander_building_mode/screenshot_3_structure_complete.png",
+                        "folder":  "45_commander_building_mode",
+                        "date":  "2026-12-10 23:09",
+                        "kb":  486.6,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "45_commander_building_mode_screenshot_2_construction_in_work_png",
+                        "file":  "screenshot_2_construction_in_work.png",
+                        "relPath":  "45_commander_building_mode/screenshot_2_construction_in_work.png",
+                        "imgSrc":  "../../TESTS/proofs/45_commander_building_mode/screenshot_2_construction_in_work.png",
+                        "folder":  "45_commander_building_mode",
+                        "date":  "2026-12-10 23:09",
+                        "kb":  479.9,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "45_commander_building_mode_screenshot_1_blueprint_hologram_png",
+                        "file":  "screenshot_1_blueprint_hologram.png",
+                        "relPath":  "45_commander_building_mode/screenshot_1_blueprint_hologram.png",
+                        "imgSrc":  "../../TESTS/proofs/45_commander_building_mode/screenshot_1_blueprint_hologram.png",
+                        "folder":  "45_commander_building_mode",
+                        "date":  "2026-12-10 23:09",
+                        "kb":  454.4,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "atmosfar_sky_archipelago_proof_png",
+                        "file":  "atmosfar_sky_archipelago_proof.png",
+                        "relPath":  "atmosfar_sky_archipelago_proof.png",
+                        "imgSrc":  "../../TESTS/proofs/atmosfar_sky_archipelago_proof.png",
+                        "folder":  "root",
+                        "date":  "2026-12-06 04:53",
+                        "kb":  361,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "microvoxel_destruction_proof_png",
+                        "file":  "microvoxel_destruction_proof.png",
+                        "relPath":  "microvoxel_destruction_proof.png",
+                        "imgSrc":  "../../TESTS/proofs/microvoxel_destruction_proof.png",
+                        "folder":  "root",
+                        "date":  "2026-12-04 07:05",
+                        "kb":  1031.9,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "detonate_destruction_screenshot_detonate_blast_png",
+                        "file":  "screenshot_detonate_blast.png",
+                        "relPath":  "detonate_destruction/screenshot_detonate_blast.png",
+                        "imgSrc":  "../../TESTS/proofs/detonate_destruction/screenshot_detonate_blast.png",
+                        "folder":  "detonate_destruction",
+                        "date":  "2026-12-03 01:36",
+                        "kb":  637.6,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    },
+                    {
+                        "id":  "simbot_playtest_screenshot_simbot_playtest_png",
+                        "file":  "screenshot_simbot_playtest.png",
+                        "relPath":  "simbot_playtest/screenshot_simbot_playtest.png",
+                        "imgSrc":  "../../TESTS/proofs/simbot_playtest/screenshot_simbot_playtest.png",
+                        "folder":  "simbot_playtest",
+                        "date":  "2026-12-02 01:49",
+                        "kb":  464.8,
+                        "verdict":  "UNAUDITED",
+                        "notes":  "Not yet audited by patrol_moondream_vision_critic.ps1."
+                    }
+                ],
+    "commits":  [
+                    {
+                        "hash":  "b4d8026",
+                        "date":  "2026-12-22",
+                        "msg":  "fix(tests,physics,sim): 9/9 verify_all green (Law XII wording, -UpdateDocs, RedLizard 1-block SDF clearance, SimRunner dry-land spawn)"
+                    },
+                    {
+                        "hash":  "685e2f1",
+                        "date":  "2026-12-22",
+                        "msg":  "feat(qa,godot): fail-closed evolvable vision critic, Law XII visual gate rules \u0026 Erdtree far-LOD camera sync fix"
+                    },
+                    {
+                        "hash":  "4664667",
+                        "date":  "2026-12-22",
+                        "msg":  "feat(core,godot): Pillar 7C (OBB voxel ships/subs/airships) \u0026 Pillar 7D (CD-10 businesses/romance)"
+                    },
+                    {
+                        "hash":  "f2fe577",
+                        "date":  "2026-12-22",
+                        "msg":  "feat(core,godot): Pillar 7B (CD-5 bounties/voxel jails, CD-6 allometric mounts/automata)"
+                    },
+                    {
+                        "hash":  "a2078f7",
+                        "date":  "2026-12-22",
+                        "msg":  "feat(worldgen,godot): natural-law tectonics, Erdtree far-LOD silhouettes, Giant 20x trees, Cavern Halls \u0026 2591/2591 green"
+                    },
+                    {
+                        "hash":  "4caa5d3",
+                        "date":  "2026-12-22",
+                        "msg":  "feat(core,godot): Pillar 7A.CD-3 parry/boss gauntlet, CD-4 combinatorial rune-cores, fix verify_all -UpdateDocs"
+                    },
+                    {
+                        "hash":  "a5626c9",
+                        "date":  "2026-12-22",
+                        "msg":  "feat(core,godot): REQ-VEC-01..04, REQ-TURN-01..05, tactical stealth/evade, Pillar 7A.R1-R3 \u0026 CD-2"
+                    },
+                    {
+                        "hash":  "c393e03",
+                        "date":  "2026-12-21",
+                        "msg":  "docs(watchdog): formalize isometric turn-mode, BG3 min-approach \u0026 co-op pause bubble (REQ-TURN-01..05)"
+                    },
+                    {
+                        "hash":  "624b1f2",
+                        "date":  "2026-12-21",
+                        "msg":  "Phase 5: hybrid AAA sheath mesh + underlying destructible micro-voxel grid"
+                    },
+                    {
+                        "hash":  "8975ad0",
+                        "date":  "2026-12-21",
+                        "msg":  "chore(watchdog): Task 70 Chimera-scoped harvester, fail-closed REQ_VEC gates, full-tree BS gate"
+                    },
+                    {
+                        "hash":  "22a0b12",
+                        "date":  "2026-12-21",
+                        "msg":  "Phase 4: refined material pipeline, spiral market bubbles, and legendary master rumors"
+                    },
+                    {
+                        "hash":  "246ce1a",
+                        "date":  "2026-12-19",
+                        "msg":  "feat(timeline+rig): add HistoricalEraSnapshot time-point spawning and 13-bone Idle rig on humanoid_base.glb"
+                    },
+                    {
+                        "hash":  "f4ac03b",
+                        "date":  "2026-12-19",
+                        "msg":  "feat(assets): import CC0 PBR models/materials and wire into Character Studio, HeroAvatar \u0026 ItemCatalog"
+                    },
+                    {
+                        "hash":  "3fc20bb",
+                        "date":  "2026-12-18",
+                        "msg":  "Phase 3: Dirt Town material fracture, HJas6mdFDqI non-clipping solver, persistent continuity, and narrator/CloudburstCall quick-wins"
+                    },
+                    {
+                        "hash":  "c02af34",
+                        "date":  "2026-12-18",
+                        "msg":  "Docs: Grand Research, Existing-System Audit \u0026 Phase 3+ Assimilation Synthesis"
+                    },
+                    {
+                        "hash":  "53f171c",
+                        "date":  "2026-12-17",
+                        "msg":  "Phase 1D: Natural Digging Depth \u0026 Neighbor Ridgeline Contract in SmoothVoxelSdfEvaluator"
+                    },
+                    {
+                        "hash":  "ae8ff50",
+                        "date":  "2026-12-17",
+                        "msg":  "Phase 2B: Zero-Floating Roots, Supports \u0026 Foundations (TerrainGroundingUtility + structures + steep-slope flora)"
+                    },
+                    {
+                        "hash":  "f07767b",
+                        "date":  "2026-12-17",
+                        "msg":  "Phase 1A/1B: SmoothVoxelSdfEvaluator + AabbVoxelCollider parity + MicroVoxelBrick8x8x8.CreateFromSdf"
+                    }
+                ],
+    "rubric":  {
+                   "version":  "1.0.0",
+                   "description":  "Evolvable Vision Critic Rubric \u0026 Training Log for Project Chimera. Append entries to trainingExamples whenever the image analyzer misclassifies a screenshot so future audits do not repeat false passes.",
+                   "systemPrompt":  "You are the strict adversarial Visual Gate Auditor for Project Chimera. You MUST NEVER pass a fake, occluded, wrong-seed, or missing-subject screenshot. First describe literally what is depicted in the image in 2-3 factual sentences. Then evaluate whether it genuinely proves the Expected Validation criterion. End your reply with exactly one line: \u0027VERDICT: PASS\u0027 (ONLY if the target feature is clearly, unobstructedly visible and meets the criterion) or \u0027VERDICT: FAIL - \u003cexact reason\u003e\u0027.",
+                   "hardRejectCriteria":  [
+                                              "Debug HUD / F3 text overlay or chat panel obscures the target visual feature.",
+                                              "The target feature named in Expected Validation is absent, off-camera, or indistinguishable.",
+                                              "Wrong world seed shown when a specific TEST SEED (3249654f4f44954) is required.",
+                                              "See-through terrain holes, missing chunk faces, inside-out backface culling, or blank/solid-color framebuffer.",
+                                              "Primitive BoxMesh/SphereMesh/CylinderMesh mockups used where authentic voxels are required (Law IV)."
+                                          ],
+                   "trainingExamples":  [
+                                            {
+                                                "id":  "TRAIN-001",
+                                                "date":  "2026-12-22",
+                                                "image":  "TESTS/proofs/horizon_impostors/screenshot_horizon_erdtree.png",
+                                                "expectedValidation":  "Far-LOD golden/emerald Erdtree mega-tree silhouette framed unobstructed over the horizon beyond RenderDistanceChunks on TEST SEED 3249654f4f44954.",
+                                                "actualDepiction":  "Full-screen dark translucent F3 debug telemetry overlay and walkability minimap cover ~80% of the viewport; HUD reports Seed 1337 instead of 3249654f4f44954; no Erdtree silhouette is clearly visible.",
+                                                "expectedVerdict":  "FAIL",
+                                                "lesson":  "Never pass a screenshot where debug overlays obscure the scene, where the wrong seed is loaded, or where the target landmark is not clearly visible in frame."
+                                            },
+                                            {
+                                                "id":  "TRAIN-002",
+                                                "date":  "2026-12-22",
+                                                "image":  "TESTS/proofs/horizon_impostors/screenshot_horizon_erdtree.png",
+                                                "expectedValidation":  "Far-LOD 594m emerald Erdtree mega-tree silhouette framed unobstructed against the horizon sky on TEST SEED 3249654f4f44954.",
+                                                "actualDepiction":  "A tall 8-sided pale-gray tapered trunk with a flat octagonal pale-mint underside cap centered between two snowy mountain peaks; unobstructed sky framing, no F3 overlay, but looks like a geometric pole-and-umbrella rather than an organic mega-tree.",
+                                                "expectedVerdict":  "FAIL",
+                                                "lesson":  "Spatial placement and visibility pass, but far-LOD trees must read organically (buttress flare, branching tiers, richer bark/foliage hue contrast) before passing visual-realism gates."
+                                            }
+                                        ]
+               }
+};
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
     }
 
-    function exportFeedback() {
-      const probes = ['probe-eye', 'probe-footing', 'probe-overview'];
-      const data = {
-        timestamp: new Date().toISOString(),
-        probes: {}
-      };
-      let summaryText = "[FEEDBACK] ";
-
-      probes.forEach(p => {
-        const selected = document.querySelector(`input[name="verdict-${p}"]:checked`);
-        const val = selected ? selected.value : 'unrated';
-        const notes = document.getElementById(`notes-${p}`).value.trim();
-        data.probes[p] = { verdict: val, notes: notes };
-        summaryText += `${p.replace('probe-', '').toUpperCase()}: ${val} ${notes ? '(' + notes + ')' : ''} | `;
-      });
-
-      summaryText = summaryText.replace(/\|\s*$/, '').trim();
-
-      // Copy to clipboard
-      navigator.clipboard.writeText(summaryText).then(() => {
-        const toast = document.getElementById('toast');
-        toast.style.display = 'block';
-        setTimeout(() => { toast.style.display = 'none'; }, 2500);
-      });
-
-      // Save to localStorage
-      localStorage.setItem('chimera_vision_feedback', JSON.stringify(data));
-      console.log("Saved feedback:", data);
+    function renderStats() {
+      const passCount = DATA.entries.filter(e => e.verdict === "PASS").length;
+      const failCount = DATA.entries.filter(e => e.verdict === "FAIL" || e.verdict === "UNVERIFIED_FAIL").length;
+      const trainCount = DATA.rubric?.trainingExamples?.length ?? 0;
+      document.getElementById("statsBar").innerHTML = [
+        { k: "Total Proof Captures", v: DATA.totalProofs },
+        { k: "Critic PASS", v: passCount },
+        { k: "Critic FAIL / Unverified", v: failCount },
+        { k: "Rubric Training Cases", v: trainCount },
+        { k: "Last Generated", v: DATA.generatedAt.slice(0, 16) }
+      ].map(s => '<div class="stat"><div class="k">' + esc(s.k) + '</div><div class="v">' + esc(s.v) + '</div></div>').join("");
     }
+
+    function populateFilters() {
+      const folders = [...new Set(DATA.entries.map(e => e.folder))].sort();
+      const sel = document.getElementById("folderFilter");
+      for (const f of folders) {
+        const opt = document.createElement("option");
+        opt.value = f; opt.textContent = f;
+        sel.appendChild(opt);
+      }
+    }
+
+    function renderGrid() {
+      const q = document.getElementById("searchInput").value.trim().toLowerCase();
+      const f = document.getElementById("folderFilter").value;
+      const v = document.getElementById("verdictFilter").value;
+      const filtered = DATA.entries.filter(e => {
+        if (f !== "ALL" && e.folder !== f) return false;
+        if (v === "PASS" && e.verdict !== "PASS") return false;
+        if (v === "FAIL" && !(e.verdict === "FAIL" || e.verdict === "UNVERIFIED_FAIL")) return false;
+        if (v === "UNAUDITED" && e.verdict !== "UNAUDITED") return false;
+        if (q && !(e.relPath.toLowerCase().includes(q) || e.notes.toLowerCase().includes(q))) return false;
+        return true;
+      });
+      const grid = document.getElementById("proofGrid");
+      if (filtered.length === 0) {
+        grid.innerHTML = '<div class="panel">No matching screenshots found.</div>';
+        return;
+      }
+      grid.innerHTML = filtered.map((e, idx) => {
+        const loadAttr = idx < 4 ? 'fetchpriority="high"' : 'loading="lazy"';
+        return '<article class="card" data-id="' + esc(e.id) + '">' +
+          '<img src="' + esc(e.imgSrc) + '" alt="' + esc(e.relPath) + '" ' + loadAttr + ' data-full="' + esc(e.imgSrc) + '" data-title="' + esc(e.relPath) + '">' +
+          '<header><h2>' + esc(e.file) + '</h2><span class="badge ' + esc(e.verdict) + '">' + esc(e.verdict) + '</span></header>' +
+          '<div class="card-body">' +
+            '<div class="meta">' + esc(e.folder) + ' &bull; ' + esc(e.date) + ' &bull; ' + esc(e.kb) + ' KB</div>' +
+            '<div class="note">' + esc(e.notes) + '</div>' +
+            '<div class="calib-row">' +
+              '<label><input type="radio" name="fb-' + esc(e.id) + '" value="PASS"> &#9989; True Pass</label>' +
+              '<label><input type="radio" name="fb-' + esc(e.id) + '" value="FAIL"> &#10060; Reject / Train</label>' +
+            '</div>' +
+            '<textarea id="txt-' + esc(e.id) + '" placeholder="Depiction / correction note for VISION_CRITIC_RUBRIC.json..."></textarea>' +
+          '</div>' +
+        '</article>';
+      }).join("");
+    }
+
+    function renderRail() {
+      const r = DATA.rubric;
+      const rEl = document.getElementById("rubricContent");
+      if (!r) {
+        rEl.innerHTML = '<div class="list-item">No rubric loaded.</div>';
+      } else {
+        const trains = (r.trainingExamples || []).map(t =>
+          '<div class="list-item"><div class="mono">' + esc(t.id) + ' (' + esc(t.expectedVerdict) + ')</div>' +
+          '<div><strong>' + esc(t.image) + '</strong></div>' +
+          '<div style="color:var(--muted);">' + esc(t.lesson) + '</div></div>'
+        ).join("");
+        rEl.innerHTML = '<div class="mono" style="margin-bottom:8px;">Rubric v' + esc(r.version) + ' &bull; Fail-Closed</div>' + trains;
+      }
+
+      document.getElementById("gitContent").innerHTML = DATA.commits.map(c =>
+        '<div class="list-item"><span class="mono">' + esc(c.hash) + '</span> <span style="color:var(--muted);">' + esc(c.date) + '</span><div>' + esc(c.msg) + '</div></div>'
+      ).join("");
+    }
+
+    const lb = document.getElementById("lightbox");
+    document.getElementById("proofGrid").addEventListener("click", ev => {
+      const img = ev.target.closest("img[data-full]");
+      if (!img) return;
+      document.getElementById("lbImg").src = img.dataset.full;
+      document.getElementById("lbTitle").textContent = img.dataset.title;
+      lb.showModal();
+    });
+    document.getElementById("lbClose").addEventListener("click", () => lb.close());
+    lb.addEventListener("click", ev => { if (ev.target === lb) lb.close(); });
+
+    document.getElementById("searchInput").addEventListener("input", renderGrid);
+    document.getElementById("folderFilter").addEventListener("change", renderGrid);
+    document.getElementById("verdictFilter").addEventListener("change", renderGrid);
+
+    document.getElementById("exportBtn").addEventListener("click", async () => {
+      const lines = ["### Vision Critic Training Feedback (from Visual Evolution Chronicle)"];
+      for (const e of DATA.entries) {
+        const checked = document.querySelector('input[name="fb-' + e.id + '"]:checked');
+        const note = document.getElementById("txt-" + e.id)?.value.trim() || "";
+        if (checked || note) {
+          lines.push("- **" + e.relPath + "** | Human Verdict: " + (checked ? checked.value : "NOTE") + " | Note: " + (note || "(none)"));
+        }
+      }
+      const payload = lines.length > 1 ? lines.join("\n") : "No screenshots marked yet. Select True Pass / Reject or add a note on any card.";
+      try { await navigator.clipboard.writeText(payload); } catch {}
+      const toast = document.getElementById("toast");
+      toast.style.display = "block";
+      setTimeout(() => { toast.style.display = "none"; }, 2600);
+    });
+
+    renderStats();
+    populateFilters();
+    renderGrid();
+    renderRail();
   </script>
 </body>
 </html>
