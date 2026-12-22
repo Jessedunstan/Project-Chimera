@@ -33,13 +33,19 @@ public sealed class RedLizardDenTripAtTheTestSeedHomeTests
         var caverns = new DfCavernStratigraphyGenerator(worldSeed: Seed);
         var macro = new MacroGeometryVolumeGenerator(Seed);
         var world = new VoxelWorld();
-        for (int cx = 26; cx <= 30; cx++)
-            for (int cy = 2; cy <= 5; cy++)
-                for (int cz = -24; cz <= -20; cz++)
-                    world.GenerateSingleChunk(strat, caverns, new ChunkCoord(cx, cy, cz), macro, null, -256, -256);
         var spawn = SpawnPointResolver.FindSafeSurfaceSpawn(strat, Seed, SpawnPointResolver.DefaultSpawnRadiusMeters);
         int bx = (int)MathF.Floor(spawn.X), bz = (int)MathF.Floor(spawn.Z);
         var (ox, oy, oz) = VoxelShelterBuilder.ChooseShelterOrigin(strat, bx, bz);
+        int minCx = (Math.Min(bx, ox) >> 4) - 1;
+        int maxCx = (Math.Max(bx + 16, ox + 16) >> 4) + 1;
+        int minCy = Math.Max(0, (oy >> 4) - 1);
+        int maxCy = (oy >> 4) + 2;
+        int minCz = (Math.Min(bz, oz) >> 4) - 1;
+        int maxCz = (Math.Max(bz + 16, oz + 16) >> 4) + 1;
+        for (int cx = minCx; cx <= maxCx; cx++)
+            for (int cy = minCy; cy <= maxCy; cy++)
+                for (int cz = minCz; cz <= maxCz; cz++)
+                    world.GenerateSingleChunk(strat, caverns, new ChunkCoord(cx, cy, cz), macro, null, -256, -256);
         VoxelShelterBuilder.ConstructShelter(world, ox, oy, oz);
 
         // Roaming: the prey chase of MainWorld.Colonists.cs, from the start places of MainWorld.Startup.Creatures.

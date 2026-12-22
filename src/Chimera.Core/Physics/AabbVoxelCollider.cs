@@ -289,7 +289,8 @@ public static class AabbVoxelCollider
             bool hitSdfY = SmoothVoxelSdfEvaluator.TryFindSurfaceInColumn(
                                world, stratigraphy, p.X, p.Z, sdfSearchMin, sdfSearchMax, p.Y,
                                out float sdfFace, out Vector3 sdfNorm) &&
-                           sdfNorm.Y > 0.1f;
+                           sdfNorm.Y > 0.1f &&
+                           HasSolidSupportNearSurface(world, p.X, sdfFace, p.Z);
 
             if (!hitSdfY && !hitDiscreteY &&
                 SmoothVoxelSdfEvaluator.SampleDensity(world, stratigraphy, p.X, p.Y + Skin, p.Z) > SmoothVoxelSdfEvaluator.IsoLevel)
@@ -297,7 +298,8 @@ public static class AabbVoxelCollider
                 hitSdfY = SmoothVoxelSdfEvaluator.TryFindSurfaceInColumn(
                               world, stratigraphy, p.X, p.Z, p.Y - 0.5f, p.Y + stepHeight + 0.25f, p.Y,
                               out sdfFace, out sdfNorm) &&
-                          sdfNorm.Y > 0.1f;
+                          sdfNorm.Y > 0.1f &&
+                          HasSolidSupportNearSurface(world, p.X, sdfFace, p.Z);
             }
 
             if (!hitSdfY && hitAllSolidY &&
@@ -405,7 +407,8 @@ public static class AabbVoxelCollider
             SmoothVoxelSdfEvaluator.TryFindSurfaceInColumn(
                 world, stratigraphy, p.X, p.Z, p.Y - 0.15f, p.Y + 0.15f, p.Y,
                 out float landSurfY, out Vector3 landNorm) &&
-            landNorm.Y > 0.1f)
+            landNorm.Y > 0.1f &&
+            HasSolidSupportNearSurface(world, p.X, landSurfY, p.Z))
         {
             bool crossedManifold = prevY >= landSurfY - Skin && p.Y <= landSurfY + Skin;
             bool settledOnManifold = (flags & KinematicCollisionFlags.Grounded) != 0 && MathF.Abs(p.Y - landSurfY) <= 0.15f;
@@ -594,7 +597,8 @@ public static class AabbVoxelCollider
     {
         bool hasNextSdf = SmoothVoxelSdfEvaluator.TryFindSurfaceInColumn(
             world, stratigraphy, p.X, p.Z, p.Y - stepHeight, p.Y + stepHeight, p.Y,
-            out float nextSurfY, out Vector3 nextNorm);
+            out float nextSurfY, out Vector3 nextNorm) &&
+            HasSolidSupportNearSurface(world, p.X, nextSurfY, p.Z);
 
         float dirX = axis == AxisX ? movedDelta : 0f;
         float dirZ = axis == AxisZ ? movedDelta : 0f;
@@ -1138,9 +1142,9 @@ public static class AabbVoxelCollider
         float yMid = surfaceY + height * 0.65f;
         float yHigh = surfaceY + MathF.Max(yLow - surfaceY + 0.05f, height - Skin);
 
-        if (SmoothVoxelSdfEvaluator.SampleDensity(world, stratigraphy, x, yLow, z) > SmoothVoxelSdfEvaluator.IsoLevel ||
-            SmoothVoxelSdfEvaluator.SampleDensity(world, stratigraphy, x, yMid, z) > SmoothVoxelSdfEvaluator.IsoLevel ||
-            SmoothVoxelSdfEvaluator.SampleDensity(world, stratigraphy, x, yHigh, z) > SmoothVoxelSdfEvaluator.IsoLevel)
+        if ((SmoothVoxelSdfEvaluator.SampleDensity(world, stratigraphy, x, yLow, z) > SmoothVoxelSdfEvaluator.IsoLevel && !IsArchitecturalAirClearance(world, x, yLow, z)) ||
+            (SmoothVoxelSdfEvaluator.SampleDensity(world, stratigraphy, x, yMid, z) > SmoothVoxelSdfEvaluator.IsoLevel && !IsArchitecturalAirClearance(world, x, yMid, z)) ||
+            (SmoothVoxelSdfEvaluator.SampleDensity(world, stratigraphy, x, yHigh, z) > SmoothVoxelSdfEvaluator.IsoLevel && !IsArchitecturalAirClearance(world, x, yHigh, z)))
         {
             return true;
         }
@@ -1171,11 +1175,14 @@ public static class AabbVoxelCollider
                     continue;
                 }
                 float cz = z + oz;
-                if (SmoothVoxelSdfEvaluator.SampleDensity(world, stratigraphy, cx, yHigh, cz) > SmoothVoxelSdfEvaluator.IsoLevel)
+                if (SmoothVoxelSdfEvaluator.SampleDensity(world, stratigraphy, cx, yHigh, cz) > SmoothVoxelSdfEvaluator.IsoLevel &&
+                    !IsArchitecturalAirClearance(world, cx, yHigh, cz))
                 {
                     return true;
                 }
-                if (height > 0.8f && SmoothVoxelSdfEvaluator.SampleDensity(world, stratigraphy, cx, yMid, cz) > SmoothVoxelSdfEvaluator.IsoLevel)
+                if (height > 0.8f &&
+                    SmoothVoxelSdfEvaluator.SampleDensity(world, stratigraphy, cx, yMid, cz) > SmoothVoxelSdfEvaluator.IsoLevel &&
+                    !IsArchitecturalAirClearance(world, cx, yMid, cz))
                 {
                     return true;
                 }
@@ -1198,6 +1205,29 @@ public static class AabbVoxelCollider
         float checkX = axis == AxisX ? p.X + sign * h.X * 0.9f : p.X;
         float checkZ = axis == AxisZ ? p.Z + sign * h.Z * 0.9f : p.Z;
         float checkY = p.Y + MathF.Min(0.45f, h.Y);
-        return SmoothVoxelSdfEvaluator.SampleDensity(world, stratigraphy, checkX, checkY, checkZ) > SmoothVoxelSdfEvaluator.IsoLevel;
+        return SmoothVoxelSdfEvaluator.SampleDensity(world, stratigraphy, checkX, checkY, checkZ) > SmoothVoxelSdfEvaluator.IsoLevel
+            && !IsArchitecturalAirClearance(world, checkX, checkY, checkZ);
+    }
+
+    private static bool HasSolidSupportNearSurface(IVoxelVolume world, float x, float surfY, float z)
+    {
+        int bx = FloorToInt(x);
+        int bz = FloorToInt(z);
+        int by = FloorToInt(surfY - 0.05f);
+        return world.GetVoxel(bx, by, bz).IsSolid || world.GetVoxel(bx, by - 1, bz).IsSolid;
+    }
+
+    private static bool IsArchitecturalAirClearance(IVoxelVolume world, float x, float y, float z)
+    {
+        int bx = FloorToInt(x);
+        int by = FloorToInt(y);
+        int bz = FloorToInt(z);
+        if (world.GetVoxel(bx, by, bz).IsSolid) return false;
+        if (!world.GetVoxel(bx, by + 1, bz).IsSolid) return true;
+        return world.GetVoxel(bx + 1, by, bz).IsArchitectural
+            || world.GetVoxel(bx - 1, by, bz).IsArchitectural
+            || world.GetVoxel(bx, by, bz + 1).IsArchitectural
+            || world.GetVoxel(bx, by, bz - 1).IsArchitectural
+            || world.GetVoxel(bx, by - 1, bz).IsArchitectural;
     }
 }

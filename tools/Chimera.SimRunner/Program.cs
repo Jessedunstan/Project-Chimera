@@ -112,12 +112,18 @@ public static class Program
         Console.ResetColor();
 
         var evoEngine = new EvolutionaryLevelTesterEngine(capacity: 16);
-        int evoSpawnY = stratigraphy.GetSurfaceElevation(-10, -10);
-        int evoGoalY = stratigraphy.GetSurfaceElevation(10, 10);
-        Vector3 evoSpawn = new(-9.5f, evoSpawnY + 1.05f, -9.5f);
-        Vector3 evoGoal = new(10.5f, evoGoalY + 1.05f, 10.5f);
+        Vector3 safeSpawn = SpawnPointResolver.FindSafeSurfaceSpawn(stratigraphy, TestSeed, SpawnPointResolver.DefaultSpawnRadiusMeters);
+        int evoGoalX = (int)MathF.Floor(safeSpawn.X) + 12;
+        int evoGoalZ = (int)MathF.Floor(safeSpawn.Z) + 12;
+        int evoGoalY = stratigraphy.GetSurfaceElevation(evoGoalX, evoGoalZ);
+        Vector3 evoSpawn = new(MathF.Floor(safeSpawn.X) + 0.5f, safeSpawn.Y + 0.05f, MathF.Floor(safeSpawn.Z) + 0.5f);
+        Vector3 evoGoal = new(evoGoalX + 0.5f, evoGoalY + 1.05f, evoGoalZ + 0.5f);
+        var evoMin = VoxelWorld.WorldToChunk((int)MathF.Floor(evoSpawn.X) - 16, Math.Min((int)evoSpawn.Y, evoGoalY) - 16, (int)MathF.Floor(evoSpawn.Z) - 16, out _, out _, out _);
+        var evoMax = VoxelWorld.WorldToChunk(evoGoalX + 16, Math.Max((int)evoSpawn.Y, evoGoalY) + 16, evoGoalZ + 16, out _, out _, out _);
+        world.GenerateRegion(stratigraphy, evoMin, evoMax);
         evoEngine.InitializeWorldPopulation(12, evoSpawn, world, stratigraphy, TestSeed);
         evoEngine.StepWorldSimulation(world, evoGoal, 0UL, stratigraphy); // warmup
+        _ = evoEngine.TryAdvanceOrRecoverGeneration(evoSpawn, TestSeed, world, stratigraphy); // warmup
 
         long evoGcBefore = GC.GetAllocatedBytesForCurrentThread();
         bool evoEvolved = false;
