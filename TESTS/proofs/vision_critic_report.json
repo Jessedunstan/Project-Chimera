@@ -1,0 +1,15 @@
+﻿{
+    "fileName":  "screenshot_horizon_erdtree.png",
+    "relativePath":  "horizon_impostors\\screenshot_horizon_erdtree.png",
+    "fileSizeBytes":  337794,
+    "timestamp":  "2026-12-22T22:23:02.9687570+13:00",
+    "rubricVersion":  "1.0.0",
+    "expectedValidation":  "Far-LOD 594m emerald Erdtree mega-tree silhouette with fluted trunk, cantilevered boughs, and multi-tier branching canopy clusters framed unobstructed against the horizon sky on TEST SEED 3249654f4f44954.",
+    "depicted":  "",
+    "verdict":  "UNVERIFIED_FAIL",
+    "checks":  [
+                   "Resolution: 1152x648 (329.9 KB).",
+                   "Optical luma mean=0.593, var=0.0769, darkOverlayRatio=25.0%.",
+                   "FAIL-CLOSED: Local vision model offline; requires multimodal agent/human visual inspection before passing."
+               ]
+}
