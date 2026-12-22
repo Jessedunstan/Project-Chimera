@@ -384,6 +384,7 @@ $html = @"
     renderGrid();
     renderRail();
   </script>
+  <script src="chimera_visual_feedback.js" defer></script>
 </body>
 </html>
 "@
