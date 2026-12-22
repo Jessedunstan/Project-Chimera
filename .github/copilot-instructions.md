@@ -1,6 +1,6 @@
 # Project Chimera — GitHub Copilot Instructions
 
-Follow `AGENTS.md` and `docs/RULES_REFERENCE.md` at all times:
+Follow `AGENTS.md`, `docs/CORE_LAWS_AND_TENETS.md`, `docs/RULES_REFERENCE.md`, and `docs/requirements/` at all times:
 
 1. **Model-View Isolation (Law I):**
    - `src/Chimera.Core/` must remain pure C# with **zero** `Godot.*` or audio references (`System.Numerics` only).

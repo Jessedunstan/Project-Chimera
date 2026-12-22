@@ -411,6 +411,14 @@ $checks = @{
             return @{ Pass = $ok; Note = if ($ok) { "Single Test Seed verification script present" } else { "Missing seed verification script" } }
         }
     }
+    "REQ-PRES-06" = @{
+        Watch = @("src\Chimera.Presentation.Godot\Scripts")
+        Verify = {
+            $files = Get-ChildItem "src\Chimera.Presentation.Godot\Scripts" -Recurse -Filter *.cs -ErrorAction SilentlyContinue
+            $hasObserver = ($files | Select-String -Pattern "FollowSimBot|SimBotObserver|ThirdPersonSimBotFollow" -ErrorAction SilentlyContinue | Measure-Object).Count -gt 0
+            return @{ Pass = $hasObserver; Note = if ($hasObserver) { "Non-interrupting Hero 3rd-person SimBot observer follow wired" } else { "Missing non-interrupting Hero 3rd-person SimBot observer follow (7d53368b:106)" } }
+        }
+    }
 
     # 09_VOICE_AI
     "REQ-VOICE-01" = @{
