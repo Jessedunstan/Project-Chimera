@@ -1,12 +1,12 @@
 # HANDOFF_STATE — 1 - COMMANDER (Mainline & Gameplay)
 
-- **From:** `1 - COMMANDER (Mainline & Gameplay)` (Active Session, Prompt 7/15)
+- **From:** `1 - COMMANDER (Mainline & Gameplay)` (Active Session, Prompt 10/15)
 - **Target Chat:** `1 - COMMANDER (Mainline & Gameplay)` (Current / Successor)
-- **Date:** 2026-12-22T16:40:00+13:00
+- **Date:** 2026-12-22T21:20:00+13:00
 - **Status:**
-  - **Local Commit `a5626c9` on `main`:** Committed 29 owned files (`REQ-VEC-01..04`, `REQ-TURN-01..05`, tactical stealth/evade/party-plan `/SOC`, `TerrainGroundingTests.cs`, `ChunkGenerationPoolTests.cs`, Pillar `7A.R1–R3 & CD-2`). Pre-commit guard passed `6/6` + `83/83` architecture tests. Did NOT push online or touch unowned worldgen-lane files.
-  - **`verify_all.ps1` Findings:** `audit_hardcoding_and_randomness`, `audit_tactile_and_transcript_skills`, `audit_full_job_bs_gate`, `audit_rule_conflicts`, `consolidate_learning` ALL PASSED. The 23 worldgen/stratigraphy failures in `dotnet test Chimera.sln` trace to another lane's uncommitted worldgen files (`GeologicalStratigraphyGenerator.cs`, `ContinuousBiomeBlender.cs`, `TectonicPlateField.cs`). `scripts/verify_all.ps1:58` also has a pre-existing PowerShell `-File ... -UpdateDocs $false` string-to-bool bug.
-  - **Pillar `7A.CD-3` & `CD-4` (Uncommitted — Ready to Commit):** Implemented `MomentumParryAndBossGauntletEngine.cs`, `SimRuneCoreEngine.cs`, `MainWorld.CombatAndRunes.cs`, and `CombatParryBossAndRuneCoreTests.cs` (0-byte GC).
+  - **Worldgen / Erdtree Ingest:** Already committed on `main` at `a2078f7` (`feat(worldgen,godot): natural-law tectonics, Erdtree far-LOD silhouettes, Giant 20x trees, Cavern Halls & 2591/2591 green`); `ocean_waves.gdshaderinc:8` already fixed (`p_sea_level_y`); stale `.agents/inbox/commander_isometric_turn_mode_and_coop_pause.md` deleted.
+  - **Pillar `7B` (`CD-5` & `CD-6`):** Implemented & verified (`BountyAndVoxelJailEngine.cs`, `AllometricMountAndAutomataEngine.cs`, `MainWorld.BountyAndMounts.cs`, `Pillar7BCrimeAndAllometricTests.cs`, 0-byte GC).
+  - **Verification:** `Chimera.sln` built with 0 errors; `Pillar7BCrimeAndAllometricTests` green; `scripts/audit_requirements_watchdog.ps1` `PASS=51 | GAPS=0 | CoreViolations=0`; Read-Only Tribunal `SATISFIED`.
 - **Next Unblocked Action:**
-  - Optionally commit `CD-3`/`CD-4` locally, fix the 1-line `-UpdateDocs` call in `scripts/verify_all.ps1:58`, or advance to **Pillar `7B` (`CD-5`–`CD-6`: Living Crimes, Bounties & Allometric Mounts)**.
+  - Optionally commit Pillar `7B` (`CD-5` & `CD-6`) locally on `main`, or advance to **Pillar `7C` (`CD-7`–`CD-9`: Isolated OBB Voxel Vehicles, Ships, Submarines & Sky Airships)**.
 - **Self-Cleaning & Archive Rule:** Never delete `HANDOFF_STATE.md` permanently without replacing it. Retired handoffs archive to `docs/archive/`.
