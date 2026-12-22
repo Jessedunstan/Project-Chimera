@@ -123,7 +123,7 @@ foreach ($tf in $transcriptFiles) {
                 }
             }
             # Skip Step-0 system/bootstrap handoff prompts (not user corrections)
-            if ($i -eq 0 -and $txt -match '^(?i)\s*(You are `|Chat Identity:|\*\*From:\*\*|Read HANDOFF_STATE|# CLAUDE BUILD BRIEF)') {
+            if ($i -eq 0 -and $txt -match '^(?i)\s*(You are `|Chat Identity:|\*\*From:\*\*|From:\s|rom:\s|Read HANDOFF_STATE|# CLAUDE BUILD BRIEF|Don''t read whole large files)') {
                 continue
             }
 

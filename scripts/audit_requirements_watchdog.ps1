@@ -13,8 +13,9 @@
 #>
 param(
     [switch]$Force = $false,
-    [bool]$UpdateDocs = $true
+    [object]$UpdateDocs = $true
 )
+$doUpdateDocs = ($UpdateDocs -eq $true -or "$UpdateDocs" -match '^(?i)(true|1|\$true)$')
 
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -578,7 +579,7 @@ foreach ($rf in $reqFiles) {
                 lastCheckedUtc = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
             }
 
-            if ($UpdateDocs) {
+            if ($doUpdateDocs) {
                 $targetMark = if ($res.Pass) { "[x]" } else { "[ ]" }
                 $updated = $lines[$i] -replace '^\s*-\s*\[[ xX]\]', "- $targetMark"
                 if ($updated -ne $lines[$i]) {
@@ -595,7 +596,7 @@ foreach ($rf in $reqFiles) {
         $dispatch.Add("$($rf.Name): Contains zero [REQ-*] checklist items")
     }
 
-    if ($UpdateDocs -and $changedDoc) {
+    if ($doUpdateDocs -and $changedDoc) {
         $utf8Bom = New-Object System.Text.UTF8Encoding($true)
         [System.IO.File]::WriteAllLines($rf.FullName, $lines, $utf8Bom)
     }

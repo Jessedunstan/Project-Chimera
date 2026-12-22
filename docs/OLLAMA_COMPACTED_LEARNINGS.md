@@ -1,37 +1,37 @@
 ﻿# Local Ollama Compacted Blunder & Research Digest
 
-> **Generated:** 2026-12-21T22:34:44+13:00 | **Status:** `OK` | **Model:** `qwen2.5-coder:7b` | **Convos:** 21 | **Events:** 66 | **Compacted:** 15
-> **8-Signal Totals:** negation_pivot=1, persistence=0, proxy_hardcode=0, omission=0, scope_constraint=6, redo_mismatch=1, standing_blunder=20
+> **Generated:** 2026-12-22T22:17:18+13:00 | **Status:** `OK` | **Model:** `qwen2.5-coder:7b` | **Convos:** 9 | **Events:** 24 | **Compacted:** 15
+> **8-Signal Totals:** negation_pivot=1, persistence=0, proxy_hardcode=0, omission=0, scope_constraint=0, redo_mismatch=0, standing_blunder=5
 > **Auto-Ingest Contract:** Next Watchdog/agent run reads this compact digest first instead of raw `transcript.jsonl` files.
 
 | Convo | Step | Real Blunder | Covered | Topic | Root Cause | Tier-1 Gate / Rule Delta |
 |---|---:|:---:|:---:|---|---|---|
-| `b61dbcb3` | 1061 | yes | no | Godot Engine Upgrade | Mate purged upgrades from GitHub, possibly due to confusion with game engine duplicates. | Re-download and verify upgrades from GitHub. |
-| `39e4a664` | 0 | no | yes | Handoff State Verification | None | none |
-| `a3b330db` | 37 | yes | no | Test Suite Verification | Incorrect interpretation of test results | Re-run the test suite with a different set of tests to ensure consistency. |
-| `f7ec77f4` | 0 | no | no | Script Execution | Incorrect script execution policy | Review script requirements and ensure proper execution policy settings. |
-| `11bb6a72` | 0 | yes | no | Project Chimera collaboration | Unclear communication on project laws and collaboration method | Establish clear communication protocols and project laws before proceeding with collaboration. |
-| `11bb6a72` | 63 | yes | no | Definition of Done | Lack of clear guidelines on gap analysis and iterative improvement | Integrate gap analysis as a mandatory step in the Definition of Done for all features. This should include a comparison against goals and continuous iteration (Rule: Add a new rule: 'Gap Analysis and Iterative Improvement'. This rule mandates that every feature must undergo a gap analysis, comparing against goals, and iterating) |
-| `11bb6a72` | 189 | yes | no | Godot Script Error | HumanizerAPI not declared | Enable Humanizer plugin in Project Settings |
-| `aa8d5cec` | 418 | yes | no | Book Maker Cleanup | User wants a cleaned-up version of the document for reading. | None |
-| `7d53368b` | 0 | no | no | Project God Frontiers | None identified | none |
-| `7d53368b` | 106 | yes | no | Bot Interference | Bot not functioning as expected | Review bot control flow and ensure it respects user input in 3rd person mode. |
-| `8b47acb8` | 242 | yes | no | 3D Viewport During Build | User request for real-time 3D viewport during build process. | Implement real-time 3D viewport for build monitoring with chat interaction. |
-| `8ac74de0` | 0 | no | no | Git repository error | Git command executed outside a git repository | None |
-| `8ac74de0` | 200 | yes | no | User Interface | Lack of a user-friendly interface for launching the studio and managing sub-agents. | Develop a graphical user interface (GUI) for launching the studio and managing sub-agents. |
-| `b61dbcb3` | 0 | no | no | Project God Frontiers | None | none |
-| `a3b330db` | 171 | yes | no | Big boulders and ground interaction | Lack of clear design for how big objects should interact with the ground | Define a new rule for big objects to remain as top-layer objects unless interacted with by a projectile or explosion (Rule: New rule: Big objects (boulders) should remain as top-layer objects unless interacted with by a projectile or explosion) |
+| `0d9e2a7b` | 0 | no | no | Git Handoff | Incorrect command syntax | none |
+| `9a44c02e` | 444 | no | no | Visual & Gate Verification | None identified | none |
+| `c88e2363` | 0 | no | no | None | None | none |
+| `c88e2363` | 454 | yes | no | Git commit automation | Lack of communication and oversight | Implement a new rule for automated git commits that requires prior approval and notification. (Rule: New rule: 'Automated git commits must be approved by a designated reviewer before execution. Notify all relevant chats before making commits.') |
+| `7d53368b` | 106 | yes | no | Bot Interference | Bot not functioning as expected | Review bot control flow and ensure it respects user input. |
+| `a3b330db` | 37 | yes | no | Test Suite Verification | Incorrect interpretation of test results | Re-run the test suite with a different set of tests to ensure the results are accurate. |
+| `21267c61` | 162 | yes | no | Game Pause and Character Movement | Game logic error in handling spell and attack actions | Review game logic for spell and attack actions to ensure proper un-pause and character movement |
+| `0d9e2a7b` | 286 | no | no | Commit and edits | No specific issue identified | none |
+| `9a44c02e` | 0 | yes | no | Large File Reading | Reading entire large files can be inefficient and resource-intensive. | Implement targeted file reading and script usage for compact test runners. |
+| `9a44c02e` | 618 | yes | no | Visual Gate Process | Lack of clear guidelines for visual gate process | Implement a rule that mandates images for all visual tasks and GAP analyses to ensure progress tracking. (Rule: Add a new rule: 'All visual tasks and GAP analyses must include images for progress tracking.') |
+| `c88e2363` | 280 | yes | no | Combat Pause and Movement | Unclear rules on movement during combat pause | Implement a rule that defines movement during combat pause and its duration. (Rule: Define movement rules during combat pause.) |
+| `7d53368b` | 232 | yes | no | Smooth Mesh Voxel Fracture | Incorrect task execution and missing categorization | Re-execute the task and ensure all deliverables are completed. Categorize scenarios properly. |
+| `7d53368b` | 346 | no | no | User Confirmation | User asking for confirmation | none |
+| `b77b95a8` | 0 | no | no | Chat Routing Prompt | None | none |
+| `b77b95a8` | 3 | yes | no | User Feedback | User requested improvement | Re-run the current task with improved parameters or algorithms. |
 
-- **`b61dbcb3` step 1061 (offline):** Investigate and confirm if upgrades were indeed purged and if they are necessary for the project.
-- **`a3b330db` step 37 (offline):** The user incorrectly interpreted the test results as a failure when they were actually successful. The test suite passed all 32 tests with no failures, indicating that the system is working as expected.
-- **`f7ec77f4` step 0 (offline):** The script requires bypassing the execution policy to run, which is not recommended for security reasons.
-- **`11bb6a72` step 0 (offline):** The user is unsure about the best method for collaboration with Cline, Claud, and Copilot, and wants to ensure they adopt the laws of Project Chimera.
-- **`11bb6a72` step 63 (offline):** Gap analysis is a critical process for ensuring completeness and functionality. It involves identifying missing features or requirements and iteratively closing these gaps until the system meets all necessary criteria.
-- **`11bb6a72` step 189 (offline):** HumanizerAPI is an Autoload that needs to be enabled in Project Settings.
-- **`aa8d5cec` step 418 (offline):** User needs a readable version of the document without formulas for audio playback.
-- **`7d53368b` step 0 (offline):** None applicable
+- **`0d9e2a7b` step 0 (offline):** The user attempted to run a git command but used an incorrect syntax.
+- **`9a44c02e` step 444 (offline):** No specific research needed
+- **`c88e2363` step 454 (offline):** The user wants to automate local git commits without prior approval, which could lead to unreviewed changes and potential issues.
 - **`7d53368b` step 106 (offline):** Investigate bot behavior in 3rd person mode and ensure it does not interfere with user control.
-- **`8b47acb8` step 242 (offline):** User wants to monitor build progress in a 3D viewport while it's running, with the ability to interact via chat and stop the build if needed.
-- **`8ac74de0` step 0 (offline):** The user attempted to run a git command in a directory that is not a git repository.
-- **`8ac74de0` step 200 (offline):** The user is seeking a streamlined method to launch the studio and manage sub-agents without using command-line interfaces.
-- **`a3b330db` step 171 (skipped):** Need to define rules for how big objects (like boulders) should interact with the ground without deforming or disappearing
+- **`a3b330db` step 37 (offline):** The user incorrectly interpreted the test results as a failure when they were actually successful. The test suite passed all 32 tests with no failures.
+- **`21267c61` step 162 (offline):** The game pauses when a spell or attack is launched, causing the character to move unexpectedly. This is inconsistent with the expected behavior in Baldur's Gate.
+- **`0d9e2a7b` step 286 (offline):** No relevant research available
+- **`9a44c02e` step 0 (offline):** Optimize file reading by using targeted line-ranged reads and scripts for compact test runners.
+- **`9a44c02e` step 618 (offline):** The visual gate process needs a clear rule that requires images for tracking progress, especially during visual tasks and GAP analyses.
+- **`c88e2363` step 280 (skipped):** The system needs a clear rule on whether movement is allowed during combat pause and if so, for how long.
+- **`7d53368b` step 232 (offline):** The user did not execute all deliverables as specified and did not categorize the scenarios correctly.
+- **`7d53368b` step 346 (skipped):** User wants to know if they have completed certain questions.
+- **`b77b95a8` step 3 (offline):** User is dissatisfied with the current output and requests a better version.

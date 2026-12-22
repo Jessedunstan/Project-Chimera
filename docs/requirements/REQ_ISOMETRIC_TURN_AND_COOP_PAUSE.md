@@ -9,6 +9,7 @@
 - When **Turn Mode** is active in the 2D-sprite isometric Commander view, the simulation pauses (`IsTurnPaused = true`) at the start of the active character's turn.
 - While paused, the player may select a spell or attack and aim it over an actionable area or target.
 - Clicking to launch the spell/attack on an actionable area **immediately un-pauses** the simulation (`IsTurnPaused = false`) so the character performs the spell/attack in real time.
+- **Full Movement Control After Unpause:** Once un-paused by clicking an action (spell, arrow, or melee), the player retains **full movement/repositioning control** (never locking movement during action execution).
 
 ## 2. BG3-Style Minimum-Distance Approach
 - If the character is outside the effective range of the selected spell/attack when the player clicks an actionable target/area, the character must automatically move the **minimum distance required** to enter effective range, then immediately execute the spell/attack (never failing silently or walking onto the target's exact tile if ranged).
