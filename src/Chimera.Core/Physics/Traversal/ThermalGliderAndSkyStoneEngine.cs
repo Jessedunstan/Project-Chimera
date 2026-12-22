@@ -47,10 +47,11 @@ public static class ThermalGliderAndSkyStoneEngine
         {
             float shutter = Math.Clamp(state.ShutterOpen01, 0.0f, 1.0f);
             float effectiveBallast = state.SkyStoneBallastKg * shutter;
+            float dryMass = MathF.Max(1.0f, state.BodyMassKg);
             var mag = MalachorMagneticBuoyancyEngine.EvaluateCarriedBuoyancy(
-                state.Position.Y,
+                dryMass,
                 effectiveBallast,
-                totalMass);
+                state.Position.Y);
             netForce.Y += mag.UpwardMagneticLiftNewtons;
         }
 
