@@ -1,4 +1,5 @@
 using Godot;
+using Chimera.Core.Macro.Anatomy;
 using Chimera.Core.Macro.History;
 using Chimera.Core.Macro.Items;
 using Chimera.Core.MathEngine;
@@ -839,6 +840,14 @@ public partial class MainWorld
         var state = new PawnRenderState(0, at, new SVector3(0.0f, _cameraController!.HeroYaw + System.MathF.PI, 0.0f), new SVector3(0.92f, 0.92f, 0.92f),
             new System.Numerics.Vector4(0.15f, 0.68f, 0.88f, 1.0f), 0.0f, 0.0f, false, IsHumanoid: true);
         _fateCorpseRig.UpdateFromRenderState(in state);
+        PawnHealthSet health = HeroHealthView();
+        for (int i = 0; i < PawnBodyPartRegistry.TotalParts; i++)
+        {
+            var part = (PawnBodyPartIndex)i;
+            if (AnatomicalCombatResolver.GetPartCondition(_heroCombatAnatomy, in health, part) != HumanoidPartCondition.Severed) continue;
+            byte rigPartId = RigLimbIdFor(part);
+            if (rigPartId != 0) _fateCorpseRig.TrySeverLimb(rigPartId, out _, out _, out _);
+        }
         GD.Print($"[Fate] The Hero body lies at {at}: a corpse rig (lying {_fateCorpseRig.IsLyingDead}).");
     }
 
