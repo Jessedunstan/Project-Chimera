@@ -61,6 +61,7 @@ public struct DfReanimatedThrall
 public static class DfNecromancyCoreEngine
 {
     public const float MinReanimationVolumeM3 = 0.0004f;
+    public const float HumanBoneFractureKPa = 130000.0f;
 
     public static bool CanReanimateLimb(in DfBodyPartAnatomy bodyPart, float volumeM3)
     {
@@ -79,7 +80,18 @@ public static class DfNecromancyCoreEngine
         Vector3 position,
         float massKg = 2.5f,
         float volumeM3 = 0.002f,
-        float speedMultiplier = 1.0f)
+        float speedMultiplier = 1.0f) =>
+        ReanimateLimb(thrallId, sourcePawnId, in bodyPart, position, massKg, volumeM3, speedMultiplier, durabilityMultiplier: 1.0f);
+
+    public static DfReanimatedThrall ReanimateLimb(
+        uint thrallId,
+        uint sourcePawnId,
+        in DfBodyPartAnatomy bodyPart,
+        Vector3 position,
+        float massKg,
+        float volumeM3,
+        float speedMultiplier,
+        float durabilityMultiplier)
     {
         DfThrallKind kind = bodyPart.PartId == 1 ? DfThrallKind.SeveredHead
             : (bodyPart.PartId >= 4 ? DfThrallKind.SeveredHandOrFoot : DfThrallKind.SkeletalRemains);
@@ -95,6 +107,7 @@ public static class DfNecromancyCoreEngine
         };
 
         var boneProps = MaterialRegistry.GetProperties(MaterialId.Bone);
+        float durMult = Math.Clamp(durabilityMultiplier, 0.5f, 5.0f);
         return new DfReanimatedThrall
         {
             ThrallId = thrallId,
@@ -108,11 +121,58 @@ public static class DfNecromancyCoreEngine
             MassKg = MathF.Max(0.25f, massKg),
             VolumeM3 = MathF.Max(0.0004f, volumeM3),
             StructuralIntegrity = 1.0f,
-            BoneFractureThresholdKPa = MathF.Max(40000f, boneProps.ShearFracture),
+            BoneFractureThresholdKPa = MathF.Max(40000f, boneProps.ShearFracture * durMult),
             NaturalContactAreaMm2 = kind == DfThrallKind.SeveredHead ? 35.0f : 120.0f,
             StrikeSharpnessRatio = kind == DfThrallKind.SeveredHead ? 0.90f : 0.45f,
             AttackCooldownSeconds = 0.5f
         };
+    }
+
+    /// <summary>
+    /// Simple 3D kinematic steering tick for reanimated thralls (0-byte GC allocation).
+    /// </summary>
+    public static void StepThrall(
+        ref DfReanimatedThrall thrall,
+        Vector3 targetPos,
+        float dtSeconds = 1.0f / 60.0f)
+    {
+        if (!thrall.IsActive || thrall.IsDestroyed) return;
+
+        Vector3 toTarget = targetPos - thrall.Position;
+        float distSq = toTarget.LengthSquared();
+
+        if (distSq > 0.04f)
+        {
+            Vector3 dir = Vector3.Normalize(toTarget);
+            thrall.HeadingRadians = MathF.Atan2(dir.X, dir.Z);
+            thrall.Velocity = dir * thrall.MovementSpeedMps;
+            thrall.Position += thrall.Velocity * dtSeconds;
+        }
+        else
+        {
+            thrall.Velocity = Vector3.Zero;
+        }
+    }
+
+    /// <summary>
+    /// Evaluates a physical bite/grasp strike against a target <see cref="DfBodyPartAnatomy"/>
+    /// using <see cref="MaterialRegistry"/> bone properties and <see cref="DfAnatomicalDamageEvaluator"/>.
+    /// </summary>
+    public static DfWoundOutcome ExecuteThrallStrike(
+        in DfReanimatedThrall thrall,
+        ref DfBodyPartAnatomy targetPart)
+    {
+        var boneProps = MaterialRegistry.GetProperties(MaterialId.Bone);
+        float strikingVelocity = MathF.Max(6.0f, thrall.MovementSpeedMps * 4.0f);
+        float areaMm2 = MathF.Min(thrall.NaturalContactAreaMm2, 25.0f);
+        float sharpness = thrall.HasBiteAttack ? thrall.StrikeSharpnessRatio : 0.02f;
+        var striker = new StrikerGeometry(thrall.MassKg, strikingVelocity, areaMm2, sharpness, MaterialId.Bone);
+
+        return DfAnatomicalDamageEvaluator.EvaluateStrike(
+            bodyPart: ref targetPart,
+            striker: in striker,
+            tissueToughnessModifier: 1.0f,
+            strikerDensityKgM3: boneProps.SolidDensity);
     }
 
     public static CreatureSpeciesId GetSpeciesId(DfThrallKind kind) => kind switch

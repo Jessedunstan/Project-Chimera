@@ -37,3 +37,17 @@
 
 ## Sprint 4 — Full Test-Seed Feature Parity, 0-Byte GC & 1,000-Tick Chaos Fuzz (`IN PROGRESS`)
 - Dispatched `hollow-earth-builder` (`flash`) to implement `HollowEarthSimulationLoop.cs` and `HollowEarthChaosFuzzTests.cs`.
+
+## Sprint 4 — Full Test-Seed Feature Parity, 0-Byte GC & 1,000-Tick Chaos Fuzz (`SATISFIED`)
+- Implemented `HollowEarthSimulationLoop.cs` (60Hz radial locomotion, kinetic mining via `MineVoxelWithStriker`, placement, Mana-Grazer/Predator ecology, combat impulse, radial fluids & cave-ins, 0-byte steady-state GC).
+- `dotnet test`: 19/19 passed in Debug & Release, 0 bytes GC over 1,000 chaos ticks.
+- Read-Only `/bullshit` Prosecutor: `VERDICT: SATISFIED`.
+
+## Sprint 5 — Visual Audit, Mainline Sync Check & Final Handoff (`IN PROGRESS`)
+- Dispatched `hollow-earth-builder` (`flash`) to capture floor, wall, and ceiling SubViewport PNGs and verify mainline sync parity.
+
+## Sprint 5 — Visual Audit, Mainline Sync Check & Final Handoff (`SATISFIED`)
+- Captured 3 headless 1280x720 Godot SubViewport screenshots (`sprint5_floor.png`, `sprint5_wall.png`, `sprint5_ceiling.png`) in `scratch/hollow_earth_screens/`.
+- Verified mainline sync parity (`b60c167`, `TEST SEED 3249654f4f44954`) with `dotnet test TESTS/HollowEarthRadial.Tests/HollowEarthRadial.Tests.csproj -c Release` (`19/19` passed).
+- Final Read-Only `/bullshit` Prosecutor: `VERDICT: SATISFIED`.
+- Wrote `HANDOFF_STATE.md` (`READY FOR COMMANDER REVIEW`) and deleted `.agents/inbox/hollow_earth_radial_test.md`.

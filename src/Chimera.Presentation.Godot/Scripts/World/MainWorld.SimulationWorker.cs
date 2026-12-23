@@ -764,6 +764,8 @@ public partial class MainWorld
                 StepGraduatedGenetics(microTick);
                 StepGraduatedUnifiedPhysics(microTick);
                 StepGraduatedAssetStudio(microTick);
+                StepGraduatedThermalNecro(microTick);
+                StepGraduatedProvingGrounds(microTick);
                 _heroDiluvianCrushForceNewtons = _diluvianHazardEngine != null
                     ? _diluvianHazardEngine.CalculateHydraulicCrushForce(currentHeroBody.Position, _voxelWorld)
                     : 0.0f;

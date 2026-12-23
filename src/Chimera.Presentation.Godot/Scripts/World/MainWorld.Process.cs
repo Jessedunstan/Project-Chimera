@@ -36,6 +36,8 @@ public partial class MainWorld
         RenderGraduatedGenetics();
         RenderGraduatedUnifiedPhysics();
         RenderGraduatedAssetStudio();
+        RenderGraduatedThermalNecro();
+        RenderGraduatedProvingGrounds();
         t = MarkFrameSection(FrameSection.SporeLight, t);
         long handoffStart = System.Diagnostics.Stopwatch.GetTimestamp();
         ProcessChunkMeshHandoff();

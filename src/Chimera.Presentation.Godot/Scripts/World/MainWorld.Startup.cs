@@ -213,6 +213,8 @@ public partial class MainWorld
         InitGraduatedGenetics();
         InitGraduatedUnifiedPhysics();
         InitGraduatedAssetStudio();
+        InitGraduatedThermalNecro();
+        InitGraduatedProvingGrounds();
 
         // A saved Hero position away from the world start: load the collision chunks there, as a teleport does.
         if (spawnPos != worldStart) TeleportHero(spawnPos);

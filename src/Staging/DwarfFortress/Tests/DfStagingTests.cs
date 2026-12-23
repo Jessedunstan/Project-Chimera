@@ -1332,60 +1332,60 @@ public sealed class DfStagingTests
     [Fact]
     public void Necromancy_CanReanimate_RequiresStructuralBoneMatrixAndVolume()
     {
-        var limbWithBone = DfBodyPartAnatomy.CreateStandardHumanoidLimb(partId: 2, parentPartId: 0);
-        var fleshySkinFlap = new DfBodyPartAnatomy(
+        var limbWithBone = Chimera.Core.Macro.Anatomy.DfBodyPartAnatomy.CreateStandardHumanoidLimb(partId: 2, parentPartId: 0);
+        var fleshySkinFlap = new Chimera.Core.Macro.Anatomy.DfBodyPartAnatomy(
             partId: 99,
             parentPartId: 0,
-            skin: new DfTissueLayer(DfTissueType.Skin, thicknessMm: 2.0f, vascularity: 0.1f, materialCode: 201),
-            fat: new DfTissueLayer(DfTissueType.Fat, thicknessMm: 1.0f, vascularity: 0.05f, materialCode: 202),
-            muscle: new DfTissueLayer(DfTissueType.Muscle, thicknessMm: 0.0f, vascularity: 0.0f, materialCode: 0),
-            bone: new DfTissueLayer(DfTissueType.Skin, thicknessMm: 0.0f, vascularity: 0.0f, materialCode: 0)
+            skin: new Chimera.Core.Macro.Anatomy.DfTissueLayer(Chimera.Core.Macro.Anatomy.DfTissueType.Skin, thicknessMm: 2.0f, vascularity: 0.1f, materialCode: 201),
+            fat: new Chimera.Core.Macro.Anatomy.DfTissueLayer(Chimera.Core.Macro.Anatomy.DfTissueType.Fat, thicknessMm: 1.0f, vascularity: 0.05f, materialCode: 202),
+            muscle: new Chimera.Core.Macro.Anatomy.DfTissueLayer(Chimera.Core.Macro.Anatomy.DfTissueType.Muscle, thicknessMm: 0.0f, vascularity: 0.0f, materialCode: 0),
+            bone: new Chimera.Core.Macro.Anatomy.DfTissueLayer(Chimera.Core.Macro.Anatomy.DfTissueType.Skin, thicknessMm: 0.0f, vascularity: 0.0f, materialCode: 0)
         );
 
         // Limb with bone has structural matrix
-        Assert.True(DfNecromancyEngine.CanReanimateLimb(in limbWithBone, volumeM3: 0.0025f));
+        Assert.True(Chimera.Core.Macro.History.DfNecromancyCoreEngine.CanReanimateLimb(in limbWithBone, volumeM3: 0.0025f));
 
         // Tiny volume fails threshold (< 0.0004 m3)
-        Assert.False(DfNecromancyEngine.CanReanimateLimb(in limbWithBone, volumeM3: 0.0001f));
+        Assert.False(Chimera.Core.Macro.History.DfNecromancyCoreEngine.CanReanimateLimb(in limbWithBone, volumeM3: 0.0001f));
 
         // Flesh without bone/chitin fails
-        Assert.False(DfNecromancyEngine.CanReanimateLimb(in fleshySkinFlap, volumeM3: 0.0010f));
+        Assert.False(Chimera.Core.Macro.History.DfNecromancyCoreEngine.CanReanimateLimb(in fleshySkinFlap, volumeM3: 0.0010f));
     }
 
     [Fact]
     public void Necromancy_SeveredHeadAndHand_ReanimateWithSpecializedAttacks()
     {
-        var headPart = DfBodyPartAnatomy.CreateStandardHumanoidLimb(partId: 1, parentPartId: 0);
-        var handPart = DfBodyPartAnatomy.CreateStandardHumanoidLimb(partId: 4, parentPartId: 2);
+        var headPart = Chimera.Core.Macro.Anatomy.DfBodyPartAnatomy.CreateStandardHumanoidLimb(partId: 1, parentPartId: 0);
+        var handPart = Chimera.Core.Macro.Anatomy.DfBodyPartAnatomy.CreateStandardHumanoidLimb(partId: 4, parentPartId: 2);
 
-        var thrallHead = DfNecromancyEngine.ReanimateLimb(
+        var thrallHead = Chimera.Core.Macro.History.DfNecromancyCoreEngine.ReanimateLimb(
             thrallId: 10,
             sourcePawnId: 100,
             bodyPart: in headPart,
             position: new Vector3(0, 0, 0)
         );
 
-        var thrallHand = DfNecromancyEngine.ReanimateLimb(
+        var thrallHand = Chimera.Core.Macro.History.DfNecromancyCoreEngine.ReanimateLimb(
             thrallId: 11,
             sourcePawnId: 100,
             bodyPart: in handPart,
             position: new Vector3(0, 0, 0)
         );
 
-        Assert.Equal(DfThrallKind.SeveredHead, thrallHead.Kind);
+        Assert.Equal(Chimera.Core.Macro.History.DfThrallKind.SeveredHead, thrallHead.Kind);
         Assert.True(thrallHead.HasBiteAttack);
-        Assert.Equal(DfThrallKind.SeveredHandOrFoot, thrallHand.Kind);
-        Assert.True(thrallHand.HasGraspAttack);
+        Assert.Equal(Chimera.Core.Macro.History.DfThrallKind.SeveredHandOrFoot, thrallHand.Kind);
+        Assert.True((thrallHand.Flags & Chimera.Core.Macro.History.DfUndeadFlags.HasGraspAttack) != 0);
         Assert.True(thrallHand.MovementSpeedMps > thrallHead.MovementSpeedMps, "Crawling hands should skitter faster than rolling heads");
 
         // Step hand toward living target at (3, 0, 4)
         Vector3 target = new Vector3(3, 0, 4);
-        DfNecromancyEngine.StepThrall(ref thrallHand, target, dtSeconds: 1.0f);
+        Chimera.Core.Macro.History.DfNecromancyCoreEngine.StepThrall(ref thrallHand, target, dtSeconds: 1.0f);
         Assert.True(thrallHand.Position.Length() > 0.5f, "Active thrall must crawl toward target!");
 
         // Head delivers biting attack to pawn limb
-        var livingLimb = DfBodyPartAnatomy.CreateStandardHumanoidLimb(partId: 3, parentPartId: 0);
-        var wound = DfNecromancyEngine.ExecuteThrallStrike(in thrallHead, ref livingLimb);
+        var livingLimb = Chimera.Core.Macro.Anatomy.DfBodyPartAnatomy.CreateStandardHumanoidLimb(partId: 3, parentPartId: 0);
+        var wound = Chimera.Core.Macro.History.DfNecromancyCoreEngine.ExecuteThrallStrike(in thrallHead, ref livingLimb);
         Assert.True(wound.PainInflicted > 0.0f);
         Assert.True(wound.BleedRateAddedMlPerTick > 0.0f);
     }
@@ -1393,8 +1393,8 @@ public sealed class DfStagingTests
     [Fact]
     public void Necromancy_UndeadImmunity_DestroyedOnlyByStructuralPulverization()
     {
-        var limb = DfBodyPartAnatomy.CreateStandardHumanoidLimb(partId: 2, parentPartId: 0);
-        var thrall = DfNecromancyEngine.ReanimateLimb(
+        var limb = Chimera.Core.Macro.Anatomy.DfBodyPartAnatomy.CreateStandardHumanoidLimb(partId: 2, parentPartId: 0);
+        var thrall = Chimera.Core.Macro.History.DfNecromancyCoreEngine.ReanimateLimb(
             thrallId: 20,
             sourcePawnId: 101,
             bodyPart: in limb,
@@ -1404,16 +1404,19 @@ public sealed class DfStagingTests
         Assert.True(thrall.IsActive);
         Assert.False(thrall.IsDestroyed);
 
-        // Strike 1: Insufficient stress to fracture bone (< 130 MPa)
-        bool destroyed = thrall.ApplyKineticStrike(appliedStressKPa: 50000.0f, transferredJoules: 100.0f);
-        Assert.False(destroyed);
+        // Strike 1: Insufficient strike to shatter bone completely
+        bool applied = Chimera.Core.Macro.History.DfNecromancyCoreEngine.ApplyKineticStrikeToThrall(
+            ref thrall, strikeForceN: 200.0f, contactAreaMm2: 500.0f, sharpness: 0.25f, out _);
+        Assert.True(applied);
         Assert.True(thrall.IsActive);
-        Assert.Equal(1.0f, thrall.StructuralIntegrity);
+        Assert.False(thrall.IsDestroyed);
+        Assert.True(thrall.StructuralIntegrity < 1.0f);
 
-        // Strike 2: Massive blunt war hammer blow exceeding bone fracture threshold (350 MPa, 2500 J)
-        destroyed = thrall.ApplyKineticStrike(appliedStressKPa: 350000.0f, transferredJoules: 2500.0f);
-        Assert.True(destroyed, "Catastrophic crushing strike must pulverize reanimated limb!");
-        Assert.True(thrall.IsDestroyed);
+        // Strike 2: Massive blunt war hammer blow exceeding bone fracture threshold
+        applied = Chimera.Core.Macro.History.DfNecromancyCoreEngine.ApplyKineticStrikeToThrall(
+            ref thrall, strikeForceN: 500000.0f, contactAreaMm2: 50.0f, sharpness: 0.90f, out _);
+        Assert.True(applied);
+        Assert.True(thrall.IsDestroyed, "Catastrophic crushing strike must pulverize reanimated limb!");
         Assert.False(thrall.IsActive);
     }
 

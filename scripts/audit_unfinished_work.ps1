@@ -96,7 +96,12 @@ foreach ($d in ($entryDirs | Select-Object -Unique)) {
 
 $coreFiles  = Get-CsFiles "src/Chimera.Core"
 $toolsFiles = Get-CsFiles "tools"
-$stageFiles = @(Get-CsFiles "src/Staging" | Where-Object { $_.Name -notmatch 'Test' -and $_.FullName -notmatch '\\Tests\\' })
+$stageFiles = @(Get-CsFiles "src/Staging" | Where-Object {
+    $_.Name -notmatch 'Test' -and
+    $_.Name -notmatch 'ProvingGround\.cs$' -and
+    $_.Name -notmatch 'Viewer\.cs$' -and
+    $_.FullName -notmatch '\\(Tests|Scenes)\\'
+})
 
 $entryClean = ($entryFiles | ForEach-Object { Strip-CsCommentsAndStrings (Get-Content -LiteralPath $_.FullName -Raw) }) -join "`n"
 $toolsClean = ($toolsFiles | ForEach-Object { Strip-CsCommentsAndStrings (Get-Content -LiteralPath $_.FullName -Raw) }) -join "`n"

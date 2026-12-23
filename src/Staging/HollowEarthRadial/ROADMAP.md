@@ -31,12 +31,12 @@
   - Verify with xUnit tests for radial fluid pooling/flow and radial cave-in triggers on floor, wall, and ceiling.
   - **Gate:** Read-Only `/bullshit` Prosecutor returns `SATISFIED`.
 
-- [ ] **Sprint 4 — Full Test-Seed Feature Parity, 0-Byte GC & 1,000-Tick Chaos Fuzz**
+- [x] **Sprint 4 — Full Test-Seed Feature Parity, 0-Byte GC & 1,000-Tick Chaos Fuzz**
   - Implement `HollowEarthSimulationLoop.cs` integrating mining, block placement, NPC radial locomotion, combat, mana-grazers/predators, Dragon Sun lighting, radial fluids, and radial cave-ins at fixed 60Hz (`ulong microTickIndex`).
   - Run `HollowEarthChaosFuzzTests.cs` (1,000+ discrete ticks with extreme seeded inputs, zero `NaN`/`Infinity`, zero OOB) and `GC.GetAllocatedBytesForCurrentThread()` 0-byte steady-state allocation verification.
   - **Gate:** Read-Only `/bullshit` Prosecutor returns `SATISFIED`.
 
-- [ ] **Sprint 5 — Visual Audit, Mainline Sync Check & Final Handoff**
+- [x] **Sprint 5 — Visual Audit, Mainline Sync Check & Final Handoff**
   - Run headless Godot SubViewport capture across floor, wall, and ceiling orientations in `scratch/hollow_earth_screens/`.
   - Check `git status` and mainline `TEST SEED 3249654f4f44954` sync parity.
   - **Gate:** Read-Only `/bullshit` Prosecutor inspects code, tests, GC, chaos fuzz, and PNG screenshots via `read_file` and returns `SATISFIED`.
