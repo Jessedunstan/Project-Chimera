@@ -702,7 +702,7 @@ public partial class MainWorld
                 _debugOverlayVisible = false;
                 _ttsAudioEnabled = false;
                 if (_hudLabel != null) _hudLabel.Visible = false;
-                _commandLineSliderBank.SetSliderValue(Chimera.Core.MathEngine.SliderId.HumanCastleEnabled, 1.0f);
+                ApplyCastleProofSliders();
                 SetupHumanCastle();
                 GD.Print("[MainWorld] Automated Human Castle workers & masonry proof capture active!");
                 break;
