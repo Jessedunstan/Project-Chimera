@@ -492,6 +492,7 @@ public partial class MainWorld
 
                 // 60 Hz Micro-tick continuous RimWorld humanoid simulation (needs, jobs, 3D locomotion, & Architect designations)
                 StepColonistMicroTick(microTick, simTick, activeCaveIns, caveInEvents.AsSpan());
+                StepPawnMind(microTick, simTick, activeCaveIns);
                 PublishColonistSpeechState(microTick);
                 wt = MarkWorkerSection(WorkerSection.Colonists, wt);
                 StepTroglodyteMicroTick(microTick);
@@ -757,6 +758,7 @@ public partial class MainWorld
                 _diluvianHazardEngine?.SyncFromHazardCycle(_hazardCycle, microTick);
                 StepDynamicEcology(microTick);
                 StepEcosystemFoodWeb(microTick);
+                StepPhysicsAndMath(microTick);
                 _heroDiluvianCrushForceNewtons = _diluvianHazardEngine != null
                     ? _diluvianHazardEngine.CalculateHydraulicCrushForce(currentHeroBody.Position, _voxelWorld)
                     : 0.0f;

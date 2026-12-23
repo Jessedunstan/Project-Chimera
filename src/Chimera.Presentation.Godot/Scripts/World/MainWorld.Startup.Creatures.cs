@@ -307,6 +307,8 @@ public partial class MainWorld
         _apexEcologyPresenter.InitializeAtPosition(new Vector3(playerBaseX + 10, ecoY, playerBaseZ - 6));
         InitializeDynamicEcology(playerBaseX, playerBaseZ);
         InitializeEcosystemFoodWeb(playerBaseX, playerBaseZ);
+        InitializePawnMind(playerBaseX, playerBaseZ);
+        InitializePhysicsAndMath(playerBaseX, playerBaseZ);
 
         _cameraController.HeroRig?.ApplyRunicGraftAndAlchemy(
             Chimera.Core.Micro.Anatomy.RunicAugmentationKind.DwarvenClockworkArm,
