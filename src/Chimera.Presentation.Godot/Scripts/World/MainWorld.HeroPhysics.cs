@@ -100,6 +100,43 @@ public partial class MainWorld
             }
             _cameraController.ApplyAuthoritativeHeroState(in _heroKinematicBody);
 
+            if (GroundVibrationPhysicsEngine.TryEvaluateFootstepImpulse(
+                    _voxelWorld,
+                    _heroKinematicBody.Position,
+                    _heroKinematicBody.Velocity,
+                    entityMassKg: 75.0f,
+                    wasGrounded: _heroWasGrounded,
+                    isGrounded: _heroKinematicBody.IsGrounded,
+                    entityId: 1UL,
+                    tickIndex: _currentSimMicroTick,
+                    out var groundPulse))
+            {
+                _lastHeroGroundPulse = groundPulse;
+                int gx = (int)MathF.Floor(groundPulse.Origin.X) - (int)_shelterCenterPos.X + 8;
+                int gy = (int)MathF.Floor(groundPulse.Origin.Y) - (int)_shelterCenterPos.Y + 8;
+                int gz = (int)MathF.Floor(groundPulse.Origin.Z) - (int)_shelterCenterPos.Z + 8;
+                if (_volumetricAcoustics != null &&
+                    gx >= 0 && gx < _volumetricAcoustics.DimX &&
+                    gy >= 0 && gy < _volumetricAcoustics.DimY &&
+                    gz >= 0 && gz < _volumetricAcoustics.DimZ)
+                {
+                    _lastSoundSourceGridX = gx;
+                    _lastSoundSourceGridY = gy;
+                    _lastSoundSourceGridZ = gz;
+                    _volumetricAcoustics.InjectImpulse(gx, gy, gz, groundPulse.AmplitudePa * 0.5f);
+                }
+                if (gx >= 0 && gx < _microSeismicEngine.DimX &&
+                    gy >= 0 && gy < _microSeismicEngine.DimY &&
+                    gz >= 0 && gz < _microSeismicEngine.DimZ)
+                {
+                    _microSeismicEngine.InjectMicroSeismicPulse(
+                        gx, gy, gz,
+                        groundPulse.AmplitudePa,
+                        (byte)Math.Clamp((int)groundPulse.FrequencyHz, 1, 255));
+                }
+            }
+            _heroWasGrounded = _heroKinematicBody.IsGrounded;
+
             // Continuous Holding-to-Mine cadence in Hero First-Person mode
             if (_isHeroMining && _cameraController.Mode == CameraMode.HeroFirstPerson && !_thirdPersonSimBotFollow)
             {

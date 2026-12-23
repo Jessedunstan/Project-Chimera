@@ -101,8 +101,9 @@ public static class GroundVibrationPhysicsEngine
             var groundVoxel = world.GetVoxel(bx, by, bz);
             if (groundVoxel.IsSolid)
             {
-                // Rock conducts crisply; soil/mud attenuates
-                substrateTransmission = groundVoxel.Material.ToString().StartsWith("Rock") ? 1.4f : 0.65f;
+                // Rock conducts crisply; soil/mud attenuates (0-alloc MaterialId range check)
+                ushort matId = (ushort)groundVoxel.Material;
+                substrateTransmission = (matId is >= 50 and <= 249) ? 1.4f : 0.65f;
             }
         }
 

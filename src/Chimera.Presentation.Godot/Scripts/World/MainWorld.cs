@@ -324,6 +324,8 @@ public partial class MainWorld : Node3D
     private BinauralSpatialAudioProfile _shelterBinauralAcoustics;
     private MeshCompressionStats _simdMesherStats;
     private readonly MicroSeismicAcousticsEngine _microSeismicEngine = new(16, 8, 16);
+    private bool _heroWasGrounded;
+    private GroundVibrationPulse _lastHeroGroundPulse;
     private readonly SubterraneanChunkPortalGraph _chunkPortalGraph = new();
     private readonly MultiLevelShaftPortalRouter _verticalShaftRouter = new();
     private VerticalTransitResult _shelterShaftTransit;
