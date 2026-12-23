@@ -19,4 +19,6 @@ Use this pack for auditing, testing, benchmarking, or visually verifying Project
 - `powershell -ExecutionPolicy Bypass -File scripts/audit_full_job_bs_gate.ps1`
 - `powershell -ExecutionPolicy Bypass -File scripts/audit_hardcoding_and_randomness.ps1`
 - `powershell -ExecutionPolicy Bypass -File scripts/audit_tactile_and_transcript_skills.ps1`
+- `powershell -ExecutionPolicy Bypass -File scripts/audit_harness_integrity.ps1`
+- **Brain / Hands Conjecture Gate:** Grade against explicit pre-edit falsifiable assertions (`expected >= N tests`, `0B GC`, `TEST SEED 3249654f4f44954` check) rather than exit-code `0` alone.
 - **Test Separation (Invariant VI):** Never let the worker that wrote a feature author or run its own acceptance canary.

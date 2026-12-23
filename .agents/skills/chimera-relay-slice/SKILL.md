@@ -18,6 +18,9 @@ Synthesized directly from recurring user interventions across transcripts `e7ba6
 ## 3. The 4-Step Paired-Relay Loop (Mandatory for Every Feature)
 No feature may ever be left as an invisible backend simulation or a hollow visual mockup:
 
+0. **Pre-Edit Conjecture Gate (Brain / Hands Verification):**
+   - Before multi-file `Chimera.Core` + `MainWorld*.cs` edits, state explicit falsifiable assertions (e.g., `expected >= N xUnit tests`, `0B steady-state GC`, `TEST SEED 3249654f4f44954` visual/runtime check) so verification grades on real assertions rather than exit-code `0` alone.
+
 1. **Shift 1 — Pure C# Core Contract & Simulation:**
    - Implement the unmanaged struct (`[StructLayout(LayoutKind.Sequential, Pack = 4)]`), `SliderId` math, and 60Hz discrete tick logic in `src/Chimera.Core/`.
    - Expose the render state in `WorldRenderSnapshot` (`src/Chimera.Core/Presentation/`).
