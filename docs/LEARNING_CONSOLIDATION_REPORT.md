@@ -1,12 +1,12 @@
 ﻿# Learning Consolidation & Episodic-to-Semantic Health Report
 
-> **Generated:** 2026-12-23 04:43:46 | **Generator:** scripts/consolidate_learning.ps1
+> **Generated:** 2026-12-23 19:02:34 | **Generator:** scripts/consolidate_learning.ps1
 
 | Metric | Value | Status |
 |---|---|---|
 | **Global lessons.md** | 46 lines | HEALTHY (46 / 150 lines) |
 | **Foresight Ledger (PREEMPTIVE_FORESIGHT_LEDGER.md)** | 76 total / 0 pending | SYNCHRONIZED |
-| **Blunder Harvester (PENDING_BLUNDERS_INGEST.md)** | 9 flagged conversations | REVIEW_AVAILABLE |
+| **Blunder Harvester (PENDING_BLUNDERS_INGEST.md)** | 8 flagged conversations | REVIEW_AVAILABLE |
 | **Ollama Compacted Digest (OLLAMA_COMPACTED_LEARNINGS.md)** | 15 items | OK |
 
 ## Consolidation Rules
