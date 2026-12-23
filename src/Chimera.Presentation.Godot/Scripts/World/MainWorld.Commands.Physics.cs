@@ -77,6 +77,11 @@ public partial class MainWorld
                 }
                 break;
 
+            case "/basin":
+            case "/fluvial":
+                TryHandleFluvialCommand(verb, parts);
+                break;
+
             case "/somatic":
                 {
                     var testField = new SomaticSensoryField(

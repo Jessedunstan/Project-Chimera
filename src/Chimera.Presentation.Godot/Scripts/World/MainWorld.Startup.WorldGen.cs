@@ -76,6 +76,7 @@ public partial class MainWorld
         _cavernGen = new DfCavernStratigraphyGenerator(worldSeed: _config.Seed, cavernScale: _config.CavernScale);
         _macroGeometryGen = new MacroGeometryVolumeGenerator(_config.Seed);
         _fluvialDrainageGraph = _macroGeometryGen.CreateAndSolveDrainageGraph(-256, -256, 512, 512);
+        InitializeFluvialBasin(-128, -128);
         _streamer = new VoxelChunkStreamer(_config);
         ConfigureChunkStreamingPriority();
 
