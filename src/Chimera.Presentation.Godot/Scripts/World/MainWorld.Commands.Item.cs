@@ -40,6 +40,11 @@ public partial class MainWorld
                 HandleEnchantCommand(parts);
                 break;
 
+            case "/smelt":
+            case "/alloy":
+                TryHandleSmeltCommand(verb, parts);
+                break;
+
             case "/malachor":
                 // The worker inserts the shards; the mass message shows when the last result arrives (MainWorld.HeroInventory.cs).
                 const int MalachorShardsGiven = 4; // shards that the debug command gives

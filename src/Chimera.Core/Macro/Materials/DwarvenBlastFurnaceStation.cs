@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
+using Chimera.Core.Macro.Metallurgy;
 
 namespace Chimera.Core.Macro.Materials;
 
@@ -28,6 +29,8 @@ public struct DwarvenBlastFurnaceStation
     public int MoldBedZ;
 
     public BlastFurnaceState State;
+    public DfSmeltingCrucible AlloyCrucible;
+    private uint _nextCrucibleId;
     public int CastIngotsAvailable;
     public MaterialId CastIngotMetal;
 
@@ -167,10 +170,47 @@ public struct DwarvenBlastFurnaceStation
     }
 
     /// <summary>
+    /// Charges the secondary DF alloy smelting crucible inside the blast furnace hearth.
+    /// </summary>
+    public bool TryChargeAlloyCrucible(DfAlloyType alloy, float fluxPurity = 1.0f, float baseRatePerSecond = 0.08f)
+    {
+        if (AlloyCrucible.IsActive && !AlloyCrucible.IsCompleted)
+            return false;
+
+        if (State.FuelMassKg < 1.0f)
+        {
+            State.FuelMassKg += 4.0f;
+            State.Stage = SmeltingStage.CombustionActive;
+            if (State.TemperatureKelvin < 650.0f)
+                State.TemperatureKelvin = 650.0f;
+        }
+
+        _nextCrucibleId++;
+        AlloyCrucible = DfMetallurgyEngine.CreateCrucible(
+            _nextCrucibleId,
+            alloy,
+            DfMetallurgyEngine.KelvinToUrist(State.TemperatureKelvin),
+            fluxPurity,
+            baseRatePerSecond);
+        return true;
+    }
+
+    /// <summary>
     /// Steps furnace combustion kinetics, flux calcination, slag separation, and decarburization across 60Hz micro-ticks.
     /// </summary>
     public void StepTick(float dt = 1.0f / 60.0f)
     {
         SmeltingThermodynamicsEngine.StepTick(ref State, dt);
+
+        if (AlloyCrucible.IsActive && !AlloyCrucible.IsCompleted)
+        {
+            AlloyCrucible.CurrentTemperatureUrist = DfMetallurgyEngine.KelvinToUrist(State.TemperatureKelvin);
+            DfMetallurgyEngine.StepCrucible(ref AlloyCrucible, dt);
+            if (AlloyCrucible.IsCompleted)
+            {
+                CastIngotsAvailable += AlloyCrucible.OutputBarYield;
+                CastIngotMetal = DfMetallurgyEngine.GetOutputMaterial(AlloyCrucible.TargetAlloy);
+            }
+        }
     }
 }

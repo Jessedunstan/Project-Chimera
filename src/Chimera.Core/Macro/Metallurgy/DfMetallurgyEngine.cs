@@ -2,6 +2,8 @@ using System;
 
 namespace Chimera.Core.Macro.Metallurgy;
 
+using Chimera.Core.Macro.Materials;
+
 /// <summary>
 /// Unmanaged metallurgical smelting and alloy stoichiometry engine for Dwarf Fortress.
 /// Evaluates continuous thermal kinetics, flux catalysis, and ingot production.
@@ -9,6 +11,53 @@ namespace Chimera.Core.Macro.Metallurgy;
 /// </summary>
 public static class DfMetallurgyEngine
 {
+    /// <summary>Converts SI Kelvin temperature to Dwarf Fortress Urist scale (273.15K = 10,000°U).</summary>
+    public static float KelvinToUrist(float kelvin) => 10000.0f + (kelvin - 273.15f) * 1.8f;
+
+    /// <summary>Maps a smelted DF alloy type to its authoritative MaterialId.</summary>
+    public static MaterialId GetOutputMaterial(DfAlloyType alloy) => alloy switch
+    {
+        DfAlloyType.RawCopperSmelt => MaterialId.MetalCopper,
+        DfAlloyType.RawIronSmelt => MaterialId.MetalIron,
+        DfAlloyType.Bronze => MaterialId.MetalBronze,
+        DfAlloyType.BismuthBronze => MaterialId.MetalBismuthBronze,
+        DfAlloyType.Brass => MaterialId.MetalBrass,
+        DfAlloyType.Electrum => MaterialId.MetalElectrum,
+        DfAlloyType.PigIron => MaterialId.MetalPigIron,
+        DfAlloyType.Steel => MaterialId.MetalSteel,
+        DfAlloyType.RoseGold => MaterialId.MetalGold,
+        DfAlloyType.SterlingSilver => MaterialId.MetalSilver,
+        _ => MaterialId.MetalCopper
+    };
+
+    /// <summary>Parses a chat/CLI alloy token without heap allocations.</summary>
+    public static bool TryParseAlloy(ReadOnlySpan<char> token, out DfAlloyType alloy)
+    {
+        if (token.Equals("copper", StringComparison.OrdinalIgnoreCase) || token.Equals("rawcoppersmelt", StringComparison.OrdinalIgnoreCase))
+        { alloy = DfAlloyType.RawCopperSmelt; return true; }
+        if (token.Equals("iron", StringComparison.OrdinalIgnoreCase) || token.Equals("rawironsmelt", StringComparison.OrdinalIgnoreCase))
+        { alloy = DfAlloyType.RawIronSmelt; return true; }
+        if (token.Equals("bronze", StringComparison.OrdinalIgnoreCase))
+        { alloy = DfAlloyType.Bronze; return true; }
+        if (token.Equals("bismuthbronze", StringComparison.OrdinalIgnoreCase) || token.Equals("bismuth", StringComparison.OrdinalIgnoreCase))
+        { alloy = DfAlloyType.BismuthBronze; return true; }
+        if (token.Equals("brass", StringComparison.OrdinalIgnoreCase))
+        { alloy = DfAlloyType.Brass; return true; }
+        if (token.Equals("electrum", StringComparison.OrdinalIgnoreCase))
+        { alloy = DfAlloyType.Electrum; return true; }
+        if (token.Equals("pigiron", StringComparison.OrdinalIgnoreCase) || token.Equals("pig", StringComparison.OrdinalIgnoreCase))
+        { alloy = DfAlloyType.PigIron; return true; }
+        if (token.Equals("steel", StringComparison.OrdinalIgnoreCase))
+        { alloy = DfAlloyType.Steel; return true; }
+        if (token.Equals("rosegold", StringComparison.OrdinalIgnoreCase))
+        { alloy = DfAlloyType.RoseGold; return true; }
+        if (token.Equals("sterlingsilver", StringComparison.OrdinalIgnoreCase) || token.Equals("silver", StringComparison.OrdinalIgnoreCase))
+        { alloy = DfAlloyType.SterlingSilver; return true; }
+
+        alloy = default;
+        return false;
+    }
+
     public static void GetAlloySpecs(DfAlloyType alloy, out float minTempUrist, out byte barYield, out bool requiresFlux)
     {
         switch (alloy)
