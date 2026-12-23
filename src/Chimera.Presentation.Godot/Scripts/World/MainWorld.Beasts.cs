@@ -6,6 +6,7 @@ using Chimera.Core.Macro.History;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Macro.Syndromes;
 using Chimera.Core.Micro.Anatomy;
+using Chimera.Core.Micro.Combat;
 using Chimera.Core.Micro.Fantasy;
 using Chimera.Core.Voxels;
 using SVector3 = System.Numerics.Vector3;
@@ -17,6 +18,8 @@ namespace Chimera.Presentation.Godot.World;
 /// </summary>
 public partial class MainWorld
 {
+    private readonly EnemyDetectionRecord[] _beastDetectionRecords = new EnemyDetectionRecord[4];
+
     private void InitializeCavernForgottenBeasts()
     {
         uint baseSeed = (uint)(_config.Seed ^ (_config.Seed >> 32));
@@ -79,10 +82,31 @@ public partial class MainWorld
         StepTrappedProbe(microTick);
         StepHeroRespawn();
 
+        Span<SVector3> partyEye = stackalloc SVector3[1];
+        partyEye[0] = heroPos + new SVector3(0f, 1.4f, 0f);
         for (int i = 0; i < _activeBeastCount; i++)
         {
             ref var beast = ref _forgottenBeasts[i];
             DfBeastSimulationEngine.StepMicroTick(ref beast, _voxelWorld, in heroPos, 1.0f / 60.0f, microTick, out var atk);
+
+            if (i < _beastDetectionRecords.Length && _voxelWorld != null && beast.IsAlive == 1)
+            {
+                SVector3 beastEye = beast.Position + new SVector3(0f, 1.2f, 0f);
+                SVector3 toBeast = beastEye - partyEye[0];
+                float dist = toBeast.Length();
+                bool hasLoS = dist < 48.0f && (dist < 0.5f || !VoxelRaycast.Cast(_voxelWorld, partyEye[0], toBeast / dist, dist - 0.5f, out _));
+                float noiseRadiusM = atk.Triggered == 1 ? 22.0f : 12.0f;
+                ref var det = ref _beastDetectionRecords[i];
+                det.EnemyEntityId = beast.EntityId;
+                TacticalStealthDetectionEngine.EvaluatePartyEnemyDetection(
+                    partyEye,
+                    partyHearingRadiusM: 10.0f,
+                    beast.Position,
+                    enemyStealthedOrInvisible: false,
+                    hasLineOfSightToAnyPartyMember: hasLoS,
+                    enemyNoiseRadiusM: noiseRadiusM,
+                    ref det);
+            }
             if (i == 0) ServiceCommandedBeastStrikes(in beast, in heroPos, microTick);
             if (atk.Triggered == 1)
             {
