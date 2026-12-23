@@ -30,9 +30,11 @@ flowchart TD
 1. **Reference Vision Ingestion:**
    - Ingest the authoritative source: hand-crafted 32x32 pixel art (`PixelArtToolIconGenerator`), PRD specifications (`docs/PRD_MASTER.md`), or Dwarf Fortress / RimWorld reference tables.
 
-2. **Current State Audit & Headless Capture:**
-   - Execute Godot headless `--capture-proof-and-exit` on the target scenario.
-   - Read the output proof PNGs directly using `read_file`.
+2. **Current State Audit & Mandatory Visual Gate Start Trigger (Law XII):**
+   - For **all visual tasks** (including `/gap-analysis`, `/goal`, and `/do-all` visual sprints), **start the Visual Gate process immediately at task onset** before editing presentation/shader code:
+     1. Execute Godot headless `--capture-proof-and-exit` on the target scenario in `TEST SEED 3249654f4f44954` to capture a baseline screenshot in `TESTS/proofs/<feature>/`.
+     2. Inspect the output proof PNGs directly using `read_file` and explicitly state **(1) depicted pixels** and **(2) validation goal**.
+     3. Run `scripts/patrol_moondream_vision_critic.ps1` (fail-closed against `VISION_CRITIC_RUBRIC.json`) on both baseline and post-fix captures.
 
 3. **Visual & Architectural Gap Identification:**
    - Quantify differences in:

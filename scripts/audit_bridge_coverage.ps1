@@ -46,7 +46,7 @@ $mainWorldPath = Join-Path $presDir "World\MainWorld.cs"
 if (Test-Path $mainWorldPath) {
     # MainWorld is a partial class in many files (MainWorld.cs, MainWorld.<Area>.cs): read all of them.
     $mwText = ((Get-ChildItem -Path (Split-Path $mainWorldPath) -Filter 'MainWorld*.cs' | Sort-Object Name | ForEach-Object { [System.IO.File]::ReadAllText($_.FullName) }) -join "`n")
-    if ($mwText -match "VoxelShelterBuilder\.BuildStarterShelter") {
+    if ($mwText -match "VoxelShelterBuilder\.(ConstructShelter|BuildStarterShelter)") {
         Write-Host "-> Gate 2 (Voxel Primacy): PASS (VoxelShelterBuilder constructs real discrete voxels)" -ForegroundColor Green
     } else {
         Write-Host "-> Gate 2 (Voxel Primacy): WARN (Check VoxelShelterBuilder invocation in MainWorld.cs)" -ForegroundColor Yellow
