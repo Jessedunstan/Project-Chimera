@@ -33,6 +33,50 @@ public sealed class MinecartRailPhysicsEngine
         _railNetwork[(track.X, track.Y, track.Z)] = track;
     }
 
+    public DfTrackType ResolveAndAddTrack(int x, int y, int z)
+    {
+        DfTrackType resolved = DynamicTrackConnectionEngine.ResolveTrackTypeAt(x, y, z, HasTrack);
+        TrackDirection dir = resolved switch
+        {
+            DfTrackType.FlatNorthSouth => TrackDirection.NorthSouth,
+            DfTrackType.FlatEastWest => TrackDirection.EastWest,
+            DfTrackType.TurnNorthEast => TrackDirection.CurveNorthEast,
+            DfTrackType.TurnNorthWest => TrackDirection.CurveNorthWest,
+            DfTrackType.TurnSouthEast => TrackDirection.CurveSouthEast,
+            DfTrackType.TurnSouthWest => TrackDirection.CurveSouthWest,
+            DfTrackType.SlopeDownNorth => TrackDirection.SlopeSouthUp,
+            DfTrackType.SlopeDownSouth => TrackDirection.SlopeNorthUp,
+            DfTrackType.SlopeDownEast => TrackDirection.SlopeWestUp,
+            DfTrackType.SlopeDownWest => TrackDirection.SlopeEastUp,
+            _ => TrackDirection.EastWest
+        };
+        AddTrack(RailTrackPiece.CreateStandard(x, y, z, dir));
+        return resolved;
+    }
+
+    public float EvaluateCartElevation(int cartIndex, out Vector3 slopeNormal)
+    {
+        ref readonly var cart = ref GetCart(cartIndex);
+        int tx = (int)MathF.Floor(cart.Position.X);
+        int ty = (int)MathF.Floor(cart.Position.Y);
+        int tz = (int)MathF.Floor(cart.Position.Z);
+        if (!TryGetTrack(tx, ty, tz, out var track))
+        {
+            slopeNormal = Vector3.UnitY;
+            return cart.Position.Y;
+        }
+        DfTrackType dfType = track.Direction switch
+        {
+            TrackDirection.SlopeSouthUp => DfTrackType.SlopeDownNorth,
+            TrackDirection.SlopeNorthUp => DfTrackType.SlopeDownSouth,
+            TrackDirection.SlopeWestUp => DfTrackType.SlopeDownEast,
+            TrackDirection.SlopeEastUp => DfTrackType.SlopeDownWest,
+            _ => DfTrackType.FlatEastWest
+        };
+        return DynamicTrackConnectionEngine.CalculateCartElevationOnTrack(
+            dfType, ty, cart.Position.X - tx, cart.Position.Z - tz, out slopeNormal);
+    }
+
     public bool HasTrack(int x, int y, int z) => _railNetwork.ContainsKey((x, y, z));
 
     public bool TryGetTrack(int x, int y, int z, out RailTrackPiece track) => _railNetwork.TryGetValue((x, y, z), out track);

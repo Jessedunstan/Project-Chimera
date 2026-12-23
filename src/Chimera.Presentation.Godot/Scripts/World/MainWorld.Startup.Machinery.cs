@@ -308,6 +308,9 @@ public partial class MainWorld
         _railPhysicsEngine.AddTrack(RailTrackPiece.CreateStandard(baseTrackX + 6, mechY, baseTrackZ, TrackDirection.CurveNorthWest));
         _railPhysicsEngine.AddTrack(RailTrackPiece.CreateStandard(baseTrackX + 6, mechY, baseTrackZ + 6, TrackDirection.CurveSouthWest));
         _railPhysicsEngine.AddTrack(RailTrackPiece.CreateStandard(baseTrackX, mechY, baseTrackZ + 6, TrackDirection.CurveSouthEast));
+        // Auto-resolved +1 incline spur connected via DynamicTrackConnectionEngine
+        _railPhysicsEngine.AddTrack(RailTrackPiece.CreateStandard(baseTrackX + 8, mechY + 1, baseTrackZ, TrackDirection.EastWest));
+        _railPhysicsEngine.ResolveAndAddTrack(baseTrackX + 7, mechY, baseTrackZ);
 
         _activeRailCartIndex = _railPhysicsEngine.RegisterCart(new System.Numerics.Vector3(baseTrackX + 1.5f, mechY + 0.5f, baseTrackZ + 0.5f), baseMassKg: 150.0f);
         if (_activeRailCartIndex >= 0)
