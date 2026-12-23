@@ -205,6 +205,119 @@ public static class Program
                 return;
             }
 
+            if (path == "/lattice" || path == "/lattice.html")
+            {
+                string latticeHtmlPath = Path.Combine(Path.GetDirectoryName(indexPath) ?? ".", "lattice.html");
+                if (!File.Exists(latticeHtmlPath))
+                    latticeHtmlPath = Path.Combine(Directory.GetCurrentDirectory(), "tools", "Chimera.Observatory", "wwwroot", "lattice.html");
+                string html = File.Exists(latticeHtmlPath)
+                    ? File.ReadAllText(latticeHtmlPath)
+                    : "<h1>Chimera Observatory: lattice.html not found</h1>";
+                WriteBytes(res, Encoding.UTF8.GetBytes(html), "text/html; charset=utf-8");
+                return;
+            }
+
+            if (path == "/roadmap" || path == "/roadmap.html")
+            {
+                string roadmapHtmlPath = Path.Combine(Path.GetDirectoryName(indexPath) ?? ".", "roadmap.html");
+                if (!File.Exists(roadmapHtmlPath))
+                    roadmapHtmlPath = Path.Combine(Directory.GetCurrentDirectory(), "tools", "Chimera.Observatory", "wwwroot", "roadmap.html");
+                string html = File.Exists(roadmapHtmlPath)
+                    ? File.ReadAllText(roadmapHtmlPath)
+                    : "<h1>Chimera Observatory: roadmap.html not found</h1>";
+                WriteBytes(res, Encoding.UTF8.GetBytes(html), "text/html; charset=utf-8");
+                return;
+            }
+
+            if (path == "/api/roadmap")
+            {
+                string repoRoot = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(indexPath) ?? ".", "..", "..", ".."));
+                string boardPath = Path.Combine(repoRoot, "docs", "architecture", "BRANCH_ROADMAP_BOARD.json");
+                if (!File.Exists(boardPath))
+                    boardPath = Path.Combine(Directory.GetCurrentDirectory(), "docs", "architecture", "BRANCH_ROADMAP_BOARD.json");
+                if (File.Exists(boardPath))
+                    WriteBytes(res, File.ReadAllBytes(boardPath), "application/json; charset=utf-8");
+                else
+                {
+                    res.StatusCode = 404;
+                    WriteBytes(res, Encoding.UTF8.GetBytes("{\"error\":\"BRANCH_ROADMAP_BOARD.json not found\"}"), "application/json; charset=utf-8");
+                }
+                return;
+            }
+
+            if (path == "/api/lattice")
+            {
+                string repoRoot = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(indexPath) ?? ".", "..", "..", ".."));
+                string latticeJsonPath = Path.Combine(repoRoot, "docs", "architecture", "causal_lattice.json");
+                if (!File.Exists(latticeJsonPath))
+                    latticeJsonPath = Path.Combine(Directory.GetCurrentDirectory(), "docs", "architecture", "causal_lattice.json");
+                if (File.Exists(latticeJsonPath))
+                {
+                    WriteBytes(res, File.ReadAllBytes(latticeJsonPath), "application/json; charset=utf-8");
+                }
+                else
+                {
+                    res.StatusCode = 404;
+                    WriteBytes(res, Encoding.UTF8.GetBytes("{\"error\":\"causal_lattice.json not found\"}"), "application/json; charset=utf-8");
+                }
+                return;
+            }
+
+            if (path == "/api/lattice/live")
+            {
+                int slot = 0;
+                string? botParam = req.QueryString["bot"];
+                if (!string.IsNullOrEmpty(botParam) && int.TryParse(botParam, out int parsedSlot))
+                    slot = parsedSlot;
+
+                object payload;
+                lock (StateLock)
+                {
+                    bool ok = engine.TryGetBotBrainSnapshot(slot, out var b, out var g);
+                    payload = new
+                    {
+                        tick = engine.CurrentTick,
+                        botCount = engine.ActiveBotCount,
+                        slot,
+                        valid = ok,
+                        dominantWant = b.DominantWant.ToString(),
+                        genes = new
+                        {
+                            metabolicRate = g.MetabolicRate,
+                            painSensitivity = g.PainSensitivity,
+                            dopamineSensitivity = g.DopamineSensitivity,
+                            empathy = g.Empathy,
+                            neuroticism = g.Neuroticism,
+                            curiosity = g.Curiosity,
+                            conformity = g.ConformityWeight
+                        },
+                        values = new Dictionary<string, float>
+                        {
+                            ["brain_hunger"] = b.Hunger01,
+                            ["brain_want_eat"] = b.WantEat01,
+                            ["brain_fatigue"] = b.Fatigue01,
+                            ["brain_want_sleep"] = b.WantSleep01,
+                            ["brain_fear"] = b.Fear01,
+                            ["brain_want_safety"] = b.WantSafety01,
+                            ["brain_empathy"] = b.EmpathyDistress01,
+                            ["brain_want_bond_help"] = b.WantBondHelp01,
+                            ["brain_curiosity"] = b.CuriosityDrive01,
+                            ["brain_want_explore"] = b.WantExplore01,
+                            ["brain_beauty_comfort"] = b.Discomfort01,
+                            ["brain_want_comfort"] = b.WantComfort01,
+                            ["brain_pain"] = b.Pain01,
+                            ["brain_want_heal"] = b.WantHeal01,
+                            ["brain_want_ritual"] = b.WantRitual01,
+                            ["brain_dopamine_reward"] = b.DopamineLevel01,
+                            ["brain_mood"] = b.Mood01,
+                            ["brain_triadic_senate"] = b.InnerSenate.CognitiveStability
+                        }
+                    };
+                }
+                WriteJson(res, payload);
+                return;
+            }
+
             if (path == "/api/terrain")
             {
                 object payload;

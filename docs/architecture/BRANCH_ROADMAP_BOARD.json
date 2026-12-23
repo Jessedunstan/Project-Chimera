@@ -1,0 +1,171 @@
+{
+  "schemaVersion": "1.0.0",
+  "updatedAt": "2026-12-23T23:55:00+13:00",
+  "shaunQuickstart": "Run `git pull`, pick any branch with status `OPEN_FOR_SHAUN` (never touch `IN_PROGRESS_LOCAL` or `LOCKED_BY_PREREQ`), checkout `branchName`, execute all `milestones` under AGENTS.md, pass `scripts/verify_all.ps1` + 2-seat Read-Only Tribunal, and push the branch.",
+  "branches": [
+    {
+      "id": "trunk_main",
+      "branchName": "main",
+      "title": "Mainline Game (TEST SEED 3249654f4f44954)",
+      "status": "MERGED_ON_MAIN",
+      "owner": "1 - COMMANDER",
+      "prerequisites": [],
+      "unlocks": [
+        "branch_p9_brain_bubble",
+        "branch_shaun_hospital",
+        "branch_shaun_workorders",
+        "branch_shaun_ecology_orphans"
+      ],
+      "lanePaths": [
+        "src/Chimera.Core/",
+        "src/Chimera.Presentation.Godot/"
+      ],
+      "milestones": [
+        "Pillars 1-8 verified baseline (2,600+ tests)"
+      ],
+      "exitGate": "scripts/verify_all.ps1"
+    },
+    {
+      "id": "branch_p9_brain_bubble",
+      "branchName": "feat/pillar9-brain-bubble",
+      "title": "Pillar 9: Brain-Bubble Engine, 3D Causal Lattice & Live Observatory",
+      "status": "MERGED_ON_MAIN",
+      "owner": "1 - COMMANDER",
+      "prerequisites": ["trunk_main"],
+      "unlocks": ["branch_mainworld_brain_wiring"],
+      "lanePaths": [
+        "src/Chimera.Core/Micro/Psychology/BrainBubbleClosedLoopEngine.cs",
+        "tools/Chimera.Observatory/"
+      ],
+      "milestones": [
+        "Phase 1: 205-node causal_lattice.json + audit_causal_lattice.ps1",
+        "Phase 2: BrainBubbleClosedLoopEngine + 0-GC tests",
+        "Phase 3: 3D Spherical Orbit split-pane lattice.html",
+        "Phase 4: Live 60Hz SimBot brain telemetry"
+      ],
+      "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
+    },
+    {
+      "id": "branch_mainworld_brain_wiring",
+      "branchName": "feat/mainworld-brain-wiring",
+      "title": "Wire BrainBubbleClosedLoopEngine into MainWorld Colonists & Pawns",
+      "status": "IN_PROGRESS_LOCAL",
+      "owner": "Local (Off-Limits to Shaun)",
+      "prerequisites": ["branch_p9_brain_bubble"],
+      "unlocks": ["branch_shaun_mental_breaks_and_senate"],
+      "lanePaths": [
+        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Colonists.cs"
+      ],
+      "milestones": [
+        "Project BrainBubbleState into WorldRenderSnapshot",
+        "Bind live fortress dwarf sensory inputs from VoxelWorld"
+      ],
+      "exitGate": "scripts/verify_all.ps1 + Godot headless proof"
+    },
+    {
+      "id": "branch_shaun_hospital",
+      "branchName": "feat/shaun-df-hospital-medical",
+      "title": "DF Hospital Diagnosis, Triage, Splints, Sutures & RimWorld Infection/Immunity",
+      "status": "OPEN_FOR_SHAUN",
+      "owner": "Shaun (Available Now)",
+      "prerequisites": ["trunk_main"],
+      "unlocks": ["branch_shaun_bionics_surgery"],
+      "lanePaths": [
+        "src/Staging/MedicalTriage/"
+      ],
+      "milestones": [
+        "M1: Pure C# 0-GC HospitalTriageEngine (diagnosis, bone-setting, sutures, crutches)",
+        "M2: Continuous Wound Infection vs. Immunity race & disease progression",
+        "M3: Stress tests (1,000 ticks, 0B GC) + causal_lattice.json update"
+      ],
+      "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
+    },
+    {
+      "id": "branch_shaun_workorders",
+      "branchName": "feat/shaun-df-workorders-stockpiles",
+      "title": "DF Conditional Work Orders (q/j/o), Nested Bins/Barrels & RimWorld 1-4 Priorities",
+      "status": "OPEN_FOR_SHAUN",
+      "owner": "Shaun (Available Now)",
+      "prerequisites": ["trunk_main"],
+      "unlocks": ["branch_shaun_hvac_spoilage"],
+      "lanePaths": [
+        "src/Staging/LogisticsOrders/"
+      ],
+      "milestones": [
+        "M1: Conditional WorkOrderRule engine ('Make X if count < Y' with material/quality filters)",
+        "M2: Nested Container/Bin/Barrel hauling & RimWorld 1-4 priority + 24h schedule matrix",
+        "M3: Behavioral tests + causal_lattice.json update"
+      ],
+      "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
+    },
+    {
+      "id": "branch_shaun_ecology_orphans",
+      "branchName": "feat/shaun-core-orphan-ecology",
+      "title": "Graduate & Unify 26 Core-Orphaned Ecology/FoodWeb Systems",
+      "status": "OPEN_FOR_SHAUN",
+      "owner": "Shaun (Available Now)",
+      "prerequisites": ["trunk_main"],
+      "unlocks": [],
+      "lanePaths": [
+        "src/Staging/EcologyGraduation/"
+      ],
+      "milestones": [
+        "M1: Wire FoodWebEcosystem, TrophicBiomassRegister & AutonomousOffscreenEcosystem",
+        "M2: Couple TerritoryGrid & ShelterDenRefugeController with DiluvianRainHazardEngine",
+        "M3: 1,000-tick chaos fuzz test (0B GC)"
+      ],
+      "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
+    },
+    {
+      "id": "branch_shaun_bionics_surgery",
+      "branchName": "feat/shaun-rw-bionics-surgery",
+      "title": "RimWorld Bionics, Organ Transplants & Surgical Failure Risk",
+      "status": "LOCKED_BY_PREREQ",
+      "owner": "Shaun (Unlocks after Hospital & Medical)",
+      "prerequisites": ["branch_shaun_hospital"],
+      "unlocks": [],
+      "lanePaths": [
+        "src/Staging/BionicsSurgery/"
+      ],
+      "milestones": [
+        "M1: Surgical bill operations, anesthesia & skill-gated failure table",
+        "M2: Bionic & RunicProsthetics integration with DfBodyPartAnatomy"
+      ],
+      "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
+    },
+    {
+      "id": "branch_shaun_hvac_spoilage",
+      "branchName": "feat/shaun-rw-hvac-spoilage",
+      "title": "RimWorld Room HVAC (Coolers/Vents/Heaters) & Food Spoilage",
+      "status": "LOCKED_BY_PREREQ",
+      "owner": "Shaun (Unlocks after Work Orders & Stockpiles)",
+      "prerequisites": ["branch_shaun_workorders"],
+      "unlocks": [],
+      "lanePaths": [
+        "src/Staging/RoomClimateSpoilage/"
+      ],
+      "milestones": [
+        "M1: Room thermal exchange, coolers/heaters/vents coupled to DfThermodynamicsEngine",
+        "M2: Temperature-dependent food rot & freezer stockpile preservation"
+      ],
+      "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
+    },
+    {
+      "id": "branch_shaun_mental_breaks_and_senate",
+      "branchName": "feat/shaun-mental-breaks-senate",
+      "title": "Wire TriadicInnerSenate, Curiosity & MentalBreakStateMachine into Live Brain",
+      "status": "LOCKED_BY_PREREQ",
+      "owner": "Shaun (Unlocks after MainWorld Brain Wiring)",
+      "prerequisites": ["branch_mainworld_brain_wiring"],
+      "unlocks": [],
+      "lanePaths": [
+        "src/Staging/MindIntegration/"
+      ],
+      "milestones": [
+        "M1: Connect MentalBreakStateMachine + TriadicInnerSenate to BrainBubbleClosedLoopEngine",
+        "M2: Add DF Strange Moods & artifact-claiming break tier"
+      ],
+      "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
+    }
+  ]
+}

@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Chimera — Fork-and-Merge Branch Roadmap</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #080c14;
+    --panel: #101724;
+    --border: #233046;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    min-block-size: 100dvb;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: safe center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 18px;
+    background: #0f1623;
+    border-block-end: 1px solid var(--border);
+  }
+  .btn {
+    background: #1a2538; color: var(--text); border: 1px solid #32435f;
+    padding: 6px 11px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+  .btn:hover { border-color: var(--accent); }
+  .banner {
+    margin: 14px 18px 0;
+    padding: 10px 14px;
+    border-radius: 8px;
+    background: rgba(34, 197, 94, 0.08);
+    border: 1px solid rgba(34, 197, 94, 0.35);
+    font-size: 12px;
+    line-height: 1.45;
+  }
+  .legend {
+    display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 18px 0; font-size: 11px;
+  }
+  .pill {
+    padding: 3px 9px; border-radius: 999px; border: 1px solid currentColor; font-weight: 600;
+  }
+  .lanes {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+    gap: 14px;
+    padding: 14px 18px 24px;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-inline-start: 5px solid var(--muted);
+    border-radius: 9px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .card-top { display: flex; justify-content: space-between; align-items: start; gap: 8px; }
+  .card h2 { font-size: 14px; line-height: 1.3; }
+  .branch-tag {
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 11px; color: var(--accent); background: #0a101a;
+    padding: 2px 7px; border-radius: 5px; border: 1px solid #1e2d44;
+    align-self: flex-start;
+  }
+  .meta-row { font-size: 11px; color: var(--muted); }
+  ul.ms { padding-inline-start: 18px; font-size: 12px; color: #cbd5e1; display: flex; flex-direction: column; gap: 3px; }
+  .deps { display: flex; flex-wrap: wrap; gap: 5px; font-size: 11px; }
+  .chip { background: #162235; border: 1px solid #2b3e5c; padding: 2px 6px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+    <h1 style="font-size:16px;">🗺️ Fork-and-Merge Branch Roadmap</h1>
+    <span class="pill" id="boardSummary" style="color:#38bdf8;">Loading...</span>
+  </div>
+  <div style="display:flex; gap:8px;">
+    <a href="/lattice" style="text-decoration:none;"><button class="btn" type="button">🧠 3D Causal Lattice</button></a>
+    <a href="/" style="text-decoration:none;"><button class="btn" type="button">🔭 Observatory</button></a>
+  </div>
+</header>
+
+<div class="banner" id="shaunGuide"></div>
+
+<div class="legend">
+  <span class="pill" style="color:#22c55e;">OPEN_FOR_SHAUN (Pick &amp; Fork)</span>
+  <span class="pill" style="color:#38bdf8;">DONE_LOCAL_UNPUSHED</span>
+  <span class="pill" style="color:#f59e0b;">IN_PROGRESS_LOCAL (Off-Limits)</span>
+  <span class="pill" style="color:#a855f7;">LOCKED_BY_PREREQ (Unlocks Later)</span>
+  <span class="pill" style="color:#94a3b8;">MERGED_ON_MAIN</span>
+</div>
+
+<section class="lanes" id="cards"></section>
+
+<script>
+const STATUS_COLOR = {
+  OPEN_FOR_SHAUN: '#22c55e',
+  DONE_LOCAL_UNPUSHED: '#38bdf8',
+  IN_PROGRESS_LOCAL: '#f59e0b',
+  LOCKED_BY_PREREQ: '#a855f7',
+  MERGED_ON_MAIN: '#94a3b8'
+};
+
+fetch('/api/roadmap')
+  .then(r => r.json())
+  .then(data => {
+    const branches = data.branches || [];
+    const byId = new Map(branches.map(b => [b.id, b]));
+    const openCount = branches.filter(b => b.status === 'OPEN_FOR_SHAUN').length;
+    document.getElementById('boardSummary').textContent = `${branches.length} branches · ${openCount} OPEN FOR SHAUN`;
+    document.getElementById('shaunGuide').innerHTML = `<strong>Shaun Overnight Protocol:</strong> ${data.shaunQuickstart || ''}`;
+
+    const container = document.getElementById('cards');
+    container.innerHTML = '';
+    for (const b of branches) {
+      const col = STATUS_COLOR[b.status] || '#94a3b8';
+      const card = document.createElement('article');
+      card.className = 'card';
+      card.style.borderInlineStartColor = col;
+
+      const prereqs = (b.prerequisites || []).map(id => `<span class="chip">⬅ Prereq: ${byId.get(id)?.branchName || id}</span>`).join('');
+      const unlocks = (b.unlocks || []).map(id => `<span class="chip">➡ Unlocks: ${byId.get(id)?.branchName || id}</span>`).join('');
+      const lanes = (b.lanePaths || []).map(p => `<code>${p}</code>`).join(', ');
+      const ms = (b.milestones || []).map(m => `<li>${m}</li>`).join('');
+
+      card.innerHTML = `
+        <div class="card-top">
+          <h2>${b.title}</h2>
+          <span class="pill" style="color:${col}; font-size:10px;">${b.status}</span>
+        </div>
+        <div class="branch-tag">${b.branchName}</div>
+        <div class="meta-row"><strong>Owner:</strong> ${b.owner} · <strong>Lane:</strong> ${lanes}</div>
+        <ul class="ms">${ms}</ul>
+        <div class="deps">${prereqs}${unlocks}</div>
+        <div class="meta-row"><strong>Exit Gate:</strong> ${b.exitGate}</div>
+      `;
+      container.appendChild(card);
+    }
+  });
+</script>
+</body>
+</html>

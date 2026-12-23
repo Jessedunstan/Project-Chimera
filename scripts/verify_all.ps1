@@ -56,6 +56,8 @@ Invoke-GateStep "audit_tactile_and_transcript_skills" { powershell -ExecutionPol
 Invoke-GateStep "audit_full_job_bs_gate" { powershell -ExecutionPolicy Bypass -File scripts/audit_full_job_bs_gate.ps1 }
 Invoke-GateStep "audit_rule_conflicts" { powershell -ExecutionPolicy Bypass -File scripts/audit_rule_conflicts.ps1 }
 Invoke-GateStep "audit_requirements_watchdog" { powershell -ExecutionPolicy Bypass -Command "& 'scripts/audit_requirements_watchdog.ps1' -UpdateDocs:`$false" }
+Invoke-GateStep "audit_causal_lattice" { powershell -ExecutionPolicy Bypass -File scripts/audit_causal_lattice.ps1 }
+Invoke-GateStep "audit_branch_board" { powershell -ExecutionPolicy Bypass -File scripts/audit_branch_board.ps1 }
 Invoke-GateStep "consolidate_learning" { powershell -ExecutionPolicy Bypass -File scripts/consolidate_learning.ps1 }
 
 $sw.Stop()

@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Numerics;
 using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.Materials;
+using Chimera.Core.Micro.Psychology;
+using Chimera.Core.Micro.Thoughts;
 using Chimera.Core.Navigation;
 using Chimera.Core.Physics;
 using Chimera.Core.Voxels;
@@ -90,6 +92,8 @@ public sealed class ChimeraObservatoryEngine
     private readonly int[] _botConsecutiveStuckTicks = new int[MaxBots];
     private readonly int[] _botStuckEvents = new int[MaxBots];
     private readonly bool[] _botActive = new bool[MaxBots];
+    private readonly BrainBubbleGenomeTraits[] _botBrainTraits = new BrainBubbleGenomeTraits[MaxBots];
+    private readonly BrainBubbleState[] _botBrainStates = new BrainBubbleState[MaxBots];
     private int _botCount;
     private int _nextBotId = 1;
 
@@ -241,6 +245,14 @@ public sealed class ChimeraObservatoryEngine
         _botStuckEvents[slot] = 0;
         _botActive[slot] = true;
 
+        var genome = DwarfGenome.CreateDefault(Seed ^ (ulong)(slot + 1));
+        var profile = TraitPsychologyProfile.CreateDefault();
+        profile.Openness = Math.Clamp(0.35f + clampedArch * 0.20f, 0.1f, 0.95f);
+        profile.Neuroticism = Math.Clamp(0.25f + (clampedArch == 2 ? 0.35f : 0.10f), 0.1f, 0.9f);
+        profile.Agreeableness = Math.Clamp(0.75f - clampedArch * 0.10f, 0.2f, 0.9f);
+        _botBrainTraits[slot] = BrainBubbleGenomeTraits.FromGenomeAndTraits(in genome, in profile);
+        _botBrainStates[slot] = BrainBubbleState.CreateDefault(in _botBrainTraits[slot]);
+
         int botId = _nextBotId++;
         string archName = GetArchetypeName(clampedArch);
         RecordEvent("INFO", $"Spawned {archName} SimBot #{botId} (patrol {effectiveRadius:F0}m) at ({worldX:F1}, {groundY + 1}, {worldZ:F1}).", worldX, worldZ);
@@ -389,6 +401,25 @@ public sealed class ChimeraObservatoryEngine
             {
                 IncrementHeatmap(pos.X, pos.Z, hazard: 1);
             }
+
+            // Step closed-loop Brain Bubble at 60 Hz with 0-byte GC allocation
+            float speed01 = Math.Clamp(bot.Velocity.Length() / 6.0f, 0.0f, 1.0f);
+            float tornadoDist = Detonate.IsTornadoActive ? Vector3.Distance(pos, Detonate.TornadoPosition) : 999.0f;
+            float threat01 = Detonate.IsTornadoActive ? Math.Clamp(1.0f - tornadoDist / 35.0f, 0.0f, 1.0f) : (bot.InFluid ? 0.45f : 0.0f);
+            var sensory = new SensoryMembraneInput
+            {
+                Exertion01 = speed01,
+                SightThreat01 = threat01,
+                SoundAlarm01 = threat01 * 0.8f,
+                TouchPain01 = _botConsecutiveStuckTicks[i] > 60 ? 0.25f : 0.0f,
+                TouchComfort01 = (bot.IsGrounded && !bot.InFluid) ? 0.65f : 0.15f,
+                SightBeauty01 = 0.55f,
+                ExplorationNovelty01 = speed01 > 0.35f ? 0.015f : 0.0f,
+                CaloricIntake01 = (_botBrainStates[i].WantEat01 > 0.68f && bot.IsGrounded) ? 0.75f : 0.0f,
+                RestGain01 = (_botBrainStates[i].WantSleep01 > 0.72f && speed01 < 0.15f) ? 0.70f : 0.0f,
+                SafetyCleared01 = (threat01 < 0.05f && _botBrainStates[i].WantSafety01 > 0.20f) ? 0.45f : 0.0f
+            };
+            BrainBubbleClosedLoopEngine.StepTick(ref _botBrainStates[i], in _botBrainTraits[i], in sensory, 1.0f / 60.0f);
         }
 
         // Track destruction milestones cleanly without per-tick allocations
@@ -454,6 +485,19 @@ public sealed class ChimeraObservatoryEngine
     public ReadOnlySpan<ObservatoryHeatmapCell> GetHeatmapGrid() => _heatmap;
     public ReadOnlySpan<int> GetSurfaceElevations() => _surfaceY;
     public ReadOnlySpan<ushort> GetSurfaceMaterials() => _surfaceMat;
+
+    public bool TryGetBotBrainSnapshot(int slotIndex, out BrainBubbleState state, out BrainBubbleGenomeTraits traits)
+    {
+        if (slotIndex < 0 || slotIndex >= _botCount || !_botActive[slotIndex])
+        {
+            state = default;
+            traits = default;
+            return false;
+        }
+        state = _botBrainStates[slotIndex];
+        traits = _botBrainTraits[slotIndex];
+        return true;
+    }
 
     public void CopyRecentEvents(List<ObservatoryEvent> dest)
     {

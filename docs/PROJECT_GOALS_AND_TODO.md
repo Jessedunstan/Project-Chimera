@@ -123,3 +123,14 @@ When automating (`/do-all`, `/goal`, or autonomous sprints) without the owner pr
   - `[x]` **SDF Proximity Ground-Contact Blending & Soft Contact Shadows:** Extend `VoxelSliderVector` cavity/curvature shader to blend dirt/grime/dampness into ground seams and cast cheap soft contact shadows under feet and debris.
   - `[x]` **Expand MSDF Beyond Heraldry to Diegetic World Text & UI:** Reuse `heraldry.py` MSDF pipeline for all in-world signage, stone inscriptions, and crisp zoom-independent UI/minimap icons.
   - `[x]` **Vector-Graphics Living Anatomy (Muscles, Tendons & Cuts):** Render muscles, tendons, and cuts on living creatures and trees with vector graphics / parametric SDFs so they flex, stretch, and scale in size with zero pixelation and low memory overhead.
+
+---
+
+### Pillar 9: Brain-Bubble Causal Lattice, Closed-Loop Physiology & DF/RimWorld Parity Workbench
+> **Specification & Live Data:** [BRAIN_BUBBLE_AND_LATTICE_SPEC.md](architecture/BRAIN_BUBBLE_AND_LATTICE_SPEC.md) | [causal_lattice.json](architecture/causal_lattice.json) | [BRANCH_ROADMAP_BOARD.json](architecture/BRANCH_ROADMAP_BOARD.json) *(Shaun / overnight agents: `git pull`, pick any `OPEN_FOR_SHAUN` branch, never touch `IN_PROGRESS_LOCAL` or `LOCKED_BY_PREREQ`)*
+> **Automated Phase-Boundary Gate (Mandatory on Every Phase Close):** Every phase below MUST pass: (1) `scripts/verify_all.ps1` (incl. `audit_causal_lattice.ps1`), (2) `/bullshit` anti-stub/anti-proxy audit, (3) 2–3 seat Read-Only Tribunal (`EnableWriteTools: false`), and (4) `~5`-turn chat cap with `HANDOFF_STATE.md` auto-resume.
+
+- **Phase 1 — Master Inventory & Causal Schema (`DONE`):** Generated `docs/architecture/causal_lattice.json` + `scripts/build_causal_lattice.ps1` + `scripts/audit_causal_lattice.ps1` (6 color-coded status buckets, Brain Bubble, Sensory Membrane, and missing DF/RimWorld parity items).
+- **Phase 2 — Closed-Loop Brain & Gene Wiring in `Chimera.Core` (`DONE`):** Unified `DwarfGenome` + `ContinuousNeedCurves` + `ActiveInferenceCuriosityEngine` + `TriadicInnerSenate` + satiation-gated dopamine in `BrainBubbleClosedLoopEngine.cs` with 0-GC tests (`BrainBubbleClosedLoopTests.cs`).
+- **Phase 3 — Interactive Split-Pane Lattice Workbench (`tools/Chimera.Observatory`) (`DONE`):** Resizable left inventory sidebar (word-wrapping, 6 color-coded statuses) + filterable right causal lattice (stretchy Brain Bubble + sensory membrane + upstream/downstream highlight) at `/lattice` + `/api/lattice`.
+- **Phase 4 — Live Fortress NPC Telemetry (`DONE`):** Wired 60Hz 0-GC `BrainBubbleState` per SimBot into `ChimeraObservatoryEngine`, exposed `/api/lattice/live`, and added live NPC brain polling & node glow in `lattice.html`.

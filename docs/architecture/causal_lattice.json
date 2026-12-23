@@ -1,0 +1,4646 @@
+﻿{
+    "schemaVersion":  "1.0.0",
+    "generatedAt":  "2026-12-23T19:47:01.2153450+13:00",
+    "summary":  {
+                    "totalNodes":  205,
+                    "wiredRunning":  40,
+                    "wiredPartial":  6,
+                    "coreUnwired":  67,
+                    "stagedRd":  70,
+                    "dfMissing":  11,
+                    "rimworldMissing":  11
+                },
+    "nodes":  [
+                  {
+                      "id":  "gene_dwarf_genome",
+                      "label":  "DwarfGenome \u0026 Meiosis Inheritance",
+                      "status":  "wired_running",
+                      "zone":  "internal_brain",
+                      "group":  "genetics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+                                      "brain_metabolism",
+                                      "brain_pain",
+                                      "brain_dopamine_sens",
+                                      "brain_empathy",
+                                      "brain_neuroticism",
+                                      "brain_curiosity",
+                                      "brain_conformity"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Psychology/DwarfGenome.cs",
+                      "notes":  "52-byte unmanaged genome; deterministic parent crossover + pleiotropic coupling."
+                  },
+                  {
+                      "id":  "gene_personality_traits",
+                      "label":  "TraitPsychologyProfile (Temperaments)",
+                      "status":  "wired_running",
+                      "zone":  "internal_brain",
+                      "group":  "genetics",
+                      "inputs":  [
+                                     "gene_dwarf_genome"
+                                 ],
+                      "outputs":  [
+                                      "brain_empathy",
+                                      "brain_neuroticism",
+                                      "brain_social_drive",
+                                      "brain_triadic_senate"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Thoughts/TraitPsychologyProfile.cs",
+                      "notes":  "Governs Big-5/trait flags, agreeableness, abrasiveness, and social biases."
+                  },
+                  {
+                      "id":  "sense_sight",
+                      "label":  "Sight \u0026 Foveal Gaze Transducer",
+                      "status":  "wired_partial",
+                      "zone":  "sensory_membrane",
+                      "group":  "sensory",
+                      "inputs":  [
+                                     "ext_voxel_world",
+                                     "ext_spore_light",
+                                     "ext_social_web",
+                                     "ext_anatomical_combat"
+                                 ],
+                      "outputs":  [
+                                      "brain_fear",
+                                      "brain_curiosity",
+                                      "brain_empathy",
+                                      "brain_beauty_comfort"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Perception/PawnSensoryPerception.cs",
+                      "notes":  "Core PawnSensoryPerception is currently Core-Orphaned; needs full wiring to MainWorld snapshot."
+                  },
+                  {
+                      "id":  "sense_sound",
+                      "label":  "Acoustic \u0026 Seismic Sound Transducer",
+                      "status":  "wired_running",
+                      "zone":  "sensory_membrane",
+                      "group":  "sensory",
+                      "inputs":  [
+                                     "ext_acoustics",
+                                     "ext_structural_cavein",
+                                     "ext_social_web"
+                                 ],
+                      "outputs":  [
+                                      "brain_fear",
+                                      "brain_empathy",
+                                      "brain_curiosity"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Macro/Acoustics/MicroSeismicAcousticsEngine.cs",
+                      "notes":  "Cavern acoustics \u0026 shockwave arousal."
+                  },
+                  {
+                      "id":  "sense_touch_pain",
+                      "label":  "Nociception, Touch \u0026 Comfort Transducer",
+                      "status":  "wired_running",
+                      "zone":  "sensory_membrane",
+                      "group":  "sensory",
+                      "inputs":  [
+                                     "ext_df_anatomy",
+                                     "ext_aabb_physics",
+                                     "ext_fluid_immersion"
+                                 ],
+                      "outputs":  [
+                                      "brain_pain",
+                                      "brain_beauty_comfort",
+                                      "brain_fear"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Macro/Anatomy/DfAnatomicalDamageEvaluator.cs",
+                      "notes":  "Concentric tissue damage, kinetic hits, and surface contact."
+                  },
+                  {
+                      "id":  "sense_taste_smell",
+                      "label":  "Chemosensory (Taste, Miasma \u0026 Spores)",
+                      "status":  "wired_partial",
+                      "zone":  "sensory_membrane",
+                      "group":  "sensory",
+                      "inputs":  [
+                                     "ext_spore_inhalation",
+                                     "ext_brewing_food",
+                                     "ext_hydrology"
+                                 ],
+                      "outputs":  [
+                                      "brain_hunger",
+                                      "brain_want_eat",
+                                      "brain_pain",
+                                      "brain_fear"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Physiology/SubterraneanSporeInhalationEngine.cs",
+                      "notes":  "Spore inhalation live; miasma/palatability taste feedback partial."
+                  },
+                  {
+                      "id":  "sense_thermo_atmo",
+                      "label":  "Thermal \u0026 Atmospheric Transducer",
+                      "status":  "wired_running",
+                      "zone":  "sensory_membrane",
+                      "group":  "sensory",
+                      "inputs":  [
+                                     "ext_thermodynamics",
+                                     "ext_weather",
+                                     "ext_respiration"
+                                 ],
+                      "outputs":  [
+                                      "brain_beauty_comfort",
+                                      "brain_pain",
+                                      "brain_fear"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Macro/Atmosphere/AlpineSurfaceClimate.cs",
+                      "notes":  "Ambient temperature, wind chill, and atmospheric pressure."
+                  },
+                  {
+                      "id":  "sense_interoception",
+                      "label":  "Internal Interoception (Caloric/Fatigue/Tox)",
+                      "status":  "wired_running",
+                      "zone":  "sensory_membrane",
+                      "group":  "sensory",
+                      "inputs":  [
+                                     "ext_pharmacokinetics",
+                                     "ext_respiration"
+                                 ],
+                      "outputs":  [
+                                      "brain_metabolism",
+                                      "brain_hunger",
+                                      "brain_fatigue",
+                                      "brain_pain"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Physiology/ColonistPharmacokineticsRecord.cs",
+                      "notes":  "Tracks internal blood/toxin/metabolic state."
+                  },
+                  {
+                      "id":  "brain_metabolism",
+                      "label":  "Metabolism \u0026 Energy Expenditure",
+                      "status":  "wired_running",
+                      "zone":  "internal_brain",
+                      "group":  "brain_loop",
+                      "inputs":  [
+                                     "gene_dwarf_genome",
+                                     "sense_interoception",
+                                     "ext_job_driver"
+                                 ],
+                      "outputs":  [
+                                      "brain_hunger",
+                                      "brain_fatigue"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+                                          "MetabolicRate",
+                                          "CaloricEfficiency"
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Needs/PawnNeedTracker.cs",
+                      "notes":  ""
+                  },
+                  {
+                      "id":  "brain_hunger",
+                      "label":  "Hunger Homeostatic Signal",
+                      "status":  "wired_running",
+                      "zone":  "internal_brain",
+                      "group":  "brain_loop",
+                      "inputs":  [
+                                     "brain_metabolism",
+                                     "sense_interoception",
+                                     "sense_taste_smell"
+                                 ],
+                      "outputs":  [
+                                      "brain_want_eat",
+                                      "brain_mood"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+                                          "MetabolicRate"
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Needs/ContinuousNeedCurves.cs",
+                      "notes":  ""
+                  },
+                  {
+                      "id":  "brain_want_eat",
+                      "label":  "Want / Goal: Eat",
+                      "status":  "wired_running",
+                      "zone":  "internal_brain",
+                      "group":  "brain_loop",
+                      "inputs":  [
+                                     "brain_hunger"
+                                 ],
+                      "outputs":  [
+                                      "ext_job_driver",
+                                      "brain_dopamine_reward"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Needs/PawnNeedTracker.cs",
+                      "notes":  ""
+                  },
+                  {
+                      "id":  "brain_fatigue",
+                      "label":  "Fatigue \u0026 Rest Signal",
+                      "status":  "wired_running",
+                      "zone":  "internal_brain",
+                      "group":  "brain_loop",
+                      "inputs":  [
+                                     "brain_metabolism",
+                                     "sense_interoception"
+                                 ],
+                      "outputs":  [
+                                      "brain_want_sleep",
+                                      "brain_mood"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Needs/NeedDef.cs",
+                      "notes":  ""
+                  },
+                  {
+                      "id":  "brain_want_sleep",
+                      "label":  "Want / Goal: Sleep",
+                      "status":  "wired_running",
+                      "zone":  "internal_brain",
+                      "group":  "brain_loop",
+                      "inputs":  [
+                                     "brain_fatigue"
+                                 ],
+                      "outputs":  [
+                                      "ext_job_driver",
+                                      "brain_dopamine_reward"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Needs/PawnNeedTracker.cs",
+                      "notes":  ""
+                  },
+                  {
+                      "id":  "brain_fear",
+                      "label":  "Threat Appraisal \u0026 Fear",
+                      "status":  "wired_running",
+                      "zone":  "internal_brain",
+                      "group":  "brain_loop",
+                      "inputs":  [
+                                     "sense_sight",
+                                     "sense_sound",
+                                     "sense_touch_pain",
+                                     "sense_thermo_atmo",
+                                     "brain_neuroticism"
+                                 ],
+                      "outputs":  [
+                                      "brain_want_safety",
+                                      "brain_mood"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+                                          "PainSensitivity"
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Psychology/TraumaAndCatharsisSystem.cs",
+                      "notes":  ""
+                  },
+                  {
+                      "id":  "brain_want_safety",
+                      "label":  "Want / Goal: Safety \u0026 Cover",
+                      "status":  "wired_running",
+                      "zone":  "internal_brain",
+                      "group":  "brain_loop",
+                      "inputs":  [
+                                     "brain_fear"
+                                 ],
+                      "outputs":  [
+                                      "ext_job_driver",
+                                      "brain_dopamine_reward"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Combat/ColonistTacticalCombatEngine.cs",
+                      "notes":  ""
+                  },
+                  {
+                      "id":  "brain_empathy",
+                      "label":  "Empathy \u0026 Peer Affect Mirroring",
+                      "status":  "wired_partial",
+                      "zone":  "internal_brain",
+                      "group":  "brain_loop",
+                      "inputs":  [
+                                     "gene_dwarf_genome",
+                                     "gene_personality_traits",
+                                     "sense_sight",
+                                     "sense_sound"
+                                 ],
+                      "outputs":  [
+                                      "brain_want_bond_help",
+                                      "brain_mood"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+                                          "SocialMimicryDrive",
+                                          "TeachingWillingness"
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Social/SocialAffinityEvaluator.cs",
+                      "notes":  "Social affinity exists; explicit mirror-empathy loop needs Phase 2 unification."
+                  },
+                  {
+                      "id":  "brain_want_bond_help",
+                      "label":  "Want / Goal: Social Bond / Teach / Help",
+                      "status":  "wired_partial",
+                      "zone":  "internal_brain",
+                      "group":  "brain_loop",
+                      "inputs":  [
+                                     "brain_empathy",
+                                     "brain_social_drive"
+                                 ],
+                      "outputs":  [
+                                      "ext_social_web",
+                                      "brain_dopamine_reward"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+                                          "TeachingJoyBonus",
+                                          "ConformityWeight"
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Social/ElderTeachingState.cs",
+                      "notes":  ""
+                  },
+                  {
+                      "id":  "brain_curiosity",
+                      "label":  "Active Inference Curiosity",
+                      "status":  "core_unwired",
+                      "zone":  "internal_brain",
+                      "group":  "brain_loop",
+                      "inputs":  [
+                                     "gene_dwarf_genome",
+                                     "sense_sight",
+                                     "sense_sound"
+                                 ],
+                      "outputs":  [
+                                      "brain_want_explore"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Psychology/ActiveInferenceCuriosityEngine.cs",
+                      "notes":  "Core-Orphaned: built in Core, not yet wired into MainWorld."
+                  },
+                  {
+                      "id":  "brain_want_explore",
+                      "label":  "Want / Goal: Explore \u0026 Learn",
+                      "status":  "core_unwired",
+                      "zone":  "internal_brain",
+                      "group":  "brain_loop",
+                      "inputs":  [
+                                     "brain_curiosity"
+                                 ],
+                      "outputs":  [
+                                      "ext_job_driver",
+                                      "brain_dopamine_reward"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Psychology/ActiveInferenceCuriosityEngine.cs",
+                      "notes":  ""
+                  },
+                  {
+                      "id":  "brain_beauty_comfort",
+                      "label":  "Spatial Comfort \u0026 Beauty Appraisal",
+                      "status":  "wired_running",
+                      "zone":  "internal_brain",
+                      "group":  "brain_loop",
+                      "inputs":  [
+                                     "sense_sight",
+                                     "sense_touch_pain",
+                                     "sense_thermo_atmo"
+                                 ],
+                      "outputs":  [
+                                      "brain_want_comfort",
+                                      "brain_mood"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+                                          "ThermalToleranceWidth"
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Psychology/SubterraneanPsychologyEngine.cs",
+                      "notes":  ""
+                  },
+                  {
+                      "id":  "brain_want_comfort",
+                      "label":  "Want / Goal: Shelter \u0026 Comfort",
+                      "status":  "wired_running",
+                      "zone":  "internal_brain",
+                      "group":  "brain_loop",
+                      "inputs":  [
+                                     "brain_beauty_comfort"
+                                 ],
+                      "outputs":  [
+                                      "ext_job_driver",
+                                      "brain_dopamine_reward"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Needs/PawnNeedTracker.cs",
+                      "notes":  ""
+                  },
+                  {
+                      "id":  "brain_pain",
+                      "label":  "Pain \u0026 Nociceptive Distress",
+                      "status":  "wired_running",
+                      "zone":  "internal_brain",
+                      "group":  "brain_loop",
+                      "inputs":  [
+                                     "gene_dwarf_genome",
+                                     "sense_touch_pain",
+                                     "sense_taste_smell",
+                                     "sense_thermo_atmo",
+                                     "sense_interoception"
+                                 ],
+                      "outputs":  [
+                                      "brain_want_heal",
+                                      "brain_mood"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+                                          "PainSensitivity"
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Anatomy/PawnHealthSet.cs",
+                      "notes":  ""
+                  },
+                  {
+                      "id":  "brain_want_heal",
+                      "label":  "Want / Goal: Treat Wounds / Rest",
+                      "status":  "wired_partial",
+                      "zone":  "internal_brain",
+                      "group":  "brain_loop",
+                      "inputs":  [
+                                     "brain_pain"
+                                 ],
+                      "outputs":  [
+                                      "ext_job_driver",
+                                      "brain_dopamine_reward"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Fantasy/AlchemicalFlaskAndSurgeryEngine.cs",
+                      "notes":  ""
+                  },
+                  {
+                      "id":  "brain_neuroticism",
+                      "label":  "Neuroticism \u0026 Stress Amplifier",
+                      "status":  "wired_running",
+                      "zone":  "internal_brain",
+                      "group":  "brain_loop",
+                      "inputs":  [
+                                     "gene_dwarf_genome",
+                                     "gene_personality_traits"
+                                 ],
+                      "outputs":  [
+                                      "brain_fear",
+                                      "brain_mental_break"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Thoughts/TraitPsychologyProfile.cs",
+                      "notes":  ""
+                  },
+                  {
+                      "id":  "brain_conformity",
+                      "label":  "Conformity \u0026 Norm Pressure",
+                      "status":  "wired_running",
+                      "zone":  "internal_brain",
+                      "group":  "brain_loop",
+                      "inputs":  [
+                                     "gene_dwarf_genome",
+                                     "ext_faith_ideoligion"
+                                 ],
+                      "outputs":  [
+                                      "brain_want_ritual",
+                                      "brain_mood"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+                                          "ConformityWeight"
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Fantasy/IdeoligionDogmaAndRituals.cs",
+                      "notes":  ""
+                  },
+                  {
+                      "id":  "brain_want_ritual",
+                      "label":  "Want / Goal: Prayer \u0026 Ritual",
+                      "status":  "wired_running",
+                      "zone":  "internal_brain",
+                      "group":  "brain_loop",
+                      "inputs":  [
+                                     "brain_conformity"
+                                 ],
+                      "outputs":  [
+                                      "ext_faith_ideoligion",
+                                      "brain_dopamine_reward"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Fantasy/FaithPowerReservoir.cs",
+                      "notes":  ""
+                  },
+                  {
+                      "id":  "brain_social_drive",
+                      "label":  "Social Need \u0026 Companionship",
+                      "status":  "wired_running",
+                      "zone":  "internal_brain",
+                      "group":  "brain_loop",
+                      "inputs":  [
+                                     "gene_personality_traits"
+                                 ],
+                      "outputs":  [
+                                      "brain_want_bond_help",
+                                      "brain_mood"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/SocialWeb/SocialInteractionSimulator.cs",
+                      "notes":  ""
+                  },
+                  {
+                      "id":  "brain_dopamine_sens",
+                      "label":  "Genetic Dopamine Sensitivity",
+                      "status":  "wired_partial",
+                      "zone":  "internal_brain",
+                      "group":  "genetics",
+                      "inputs":  [
+                                     "gene_dwarf_genome"
+                                 ],
+                      "outputs":  [
+                                      "brain_dopamine_reward"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+                                          "TeachingJoyBonus"
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Psychology/DwarfGenome.cs",
+                      "notes":  "Unifies satiation-gated dopamine reward scaling across all wants."
+                  },
+                  {
+                      "id":  "brain_dopamine_reward",
+                      "label":  "Satiation-Gated Dopamine Reward",
+                      "status":  "wired_running",
+                      "zone":  "internal_brain",
+                      "group":  "brain_loop",
+                      "inputs":  [
+                                     "brain_dopamine_sens",
+                                     "brain_want_eat",
+                                     "brain_want_sleep",
+                                     "brain_want_safety",
+                                     "brain_want_bond_help",
+                                     "brain_want_explore",
+                                     "brain_want_comfort",
+                                     "brain_want_heal",
+                                     "brain_want_ritual"
+                                 ],
+                      "outputs":  [
+                                      "brain_mood",
+                                      "brain_want_eat",
+                                      "brain_want_sleep",
+                                      "brain_want_safety",
+                                      "brain_want_bond_help",
+                                      "brain_want_explore",
+                                      "brain_want_comfort",
+                                      "brain_want_heal",
+                                      "brain_want_ritual"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Psychology/BrainBubbleClosedLoopEngine.cs",
+                      "notes":  "dDopamine = sensitivity * Want * Satisfaction * (1 - Tolerance). Drops Want on completion."
+                  },
+                  {
+                      "id":  "brain_triadic_senate",
+                      "label":  "Triadic Inner Senate (Impulse/Reason/Conscience)",
+                      "status":  "core_unwired",
+                      "zone":  "internal_brain",
+                      "group":  "brain_loop",
+                      "inputs":  [
+                                     "gene_personality_traits",
+                                     "brain_mood"
+                                 ],
+                      "outputs":  [
+                                      "brain_mental_break",
+                                      "ext_job_driver"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Psychology/TriadicInnerSenate.cs",
+                      "notes":  "Core-Orphaned: built in Core, not yet wired into live pawn decision loop."
+                  },
+                  {
+                      "id":  "brain_mood",
+                      "label":  "Continuous Mood \u0026 Thought Memory",
+                      "status":  "wired_running",
+                      "zone":  "internal_brain",
+                      "group":  "brain_loop",
+                      "inputs":  [
+                                     "brain_hunger",
+                                     "brain_fatigue",
+                                     "brain_fear",
+                                     "brain_empathy",
+                                     "brain_beauty_comfort",
+                                     "brain_pain",
+                                     "brain_conformity",
+                                     "brain_social_drive",
+                                     "brain_dopamine_reward"
+                                 ],
+                      "outputs":  [
+                                      "brain_mental_break",
+                                      "brain_triadic_senate"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Psychology/ContinuousMoodModel.cs",
+                      "notes":  ""
+                  },
+                  {
+                      "id":  "brain_mental_break",
+                      "label":  "Mental Break State Machine",
+                      "status":  "core_unwired",
+                      "zone":  "internal_brain",
+                      "group":  "brain_loop",
+                      "inputs":  [
+                                     "brain_mood",
+                                     "brain_neuroticism",
+                                     "brain_triadic_senate"
+                                 ],
+                      "outputs":  [
+                                      "ext_job_driver",
+                                      "ext_social_web"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Mental/MentalBreakStateMachine.cs",
+                      "notes":  "Core-Orphaned: built in Core, not yet wired into MainWorld."
+                  },
+                  {
+                      "id":  "ext_voxel_world",
+                      "label":  "VoxelWorld \u0026 3D Caverns",
+                      "status":  "wired_running",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+                                      "sense_sight",
+                                      "ext_structural_cavein",
+                                      "ext_hydrology"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Voxels/VoxelWorld.cs",
+                      "notes":  ""
+                  },
+                  {
+                      "id":  "ext_aabb_physics",
+                      "label":  "Swept AABB \u0026 Kinetic Physics",
+                      "status":  "wired_running",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+                                     "ext_voxel_world"
+                                 ],
+                      "outputs":  [
+                                      "sense_touch_pain"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Physics/AabbVoxelCollider.cs",
+                      "notes":  ""
+                  },
+                  {
+                      "id":  "ext_structural_cavein",
+                      "label":  "DF Structural Integrity \u0026 Cave-Ins",
+                      "status":  "wired_running",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+                                     "ext_voxel_world"
+                                 ],
+                      "outputs":  [
+                                      "sense_sound",
+                                      "sense_touch_pain"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Macro/Structural/DfStructuralIntegrityScanner.cs",
+                      "notes":  ""
+                  },
+                  {
+                      "id":  "ext_hydrology",
+                      "label":  "DF Subterranean Hydrology \u0026 Silt",
+                      "status":  "wired_running",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+                                     "ext_voxel_world"
+                                 ],
+                      "outputs":  [
+                                      "sense_taste_smell",
+                                      "ext_fluid_immersion"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Macro/Hydrology/DfSubterraneanHydrologyEngine.cs",
+                      "notes":  ""
+                  },
+                  {
+                      "id":  "ext_fluid_immersion",
+                      "label":  "Fluid Submersion \u0026 Buoyancy",
+                      "status":  "wired_running",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+                                     "ext_hydrology"
+                                 ],
+                      "outputs":  [
+                                      "sense_touch_pain",
+                                      "ext_respiration"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Physics/FluidSubmersionState.cs",
+                      "notes":  ""
+                  },
+                  {
+                      "id":  "ext_thermodynamics",
+                      "label":  "DF Thermodynamics \u0026 Heat Diffusion",
+                      "status":  "wired_running",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+                                      "sense_thermo_atmo"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Macro/Thermodynamics/DfThermodynamicsEngine.cs",
+                      "notes":  ""
+                  },
+                  {
+                      "id":  "ext_weather",
+                      "label":  "Atmospheric Weather \u0026 Precipitation",
+                      "status":  "wired_running",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+                                      "sense_thermo_atmo"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Macro/Atmosphere/DfAtmosphericWeatherEngine.cs",
+                      "notes":  ""
+                  },
+                  {
+                      "id":  "ext_acoustics",
+                      "label":  "Micro-Seismic \u0026 Cavern Acoustics",
+                      "status":  "wired_running",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+                                      "sense_sound"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Macro/Acoustics/MicroSeismicAcousticsEngine.cs",
+                      "notes":  ""
+                  },
+                  {
+                      "id":  "ext_spore_light",
+                      "label":  "Spore Bioluminescence",
+                      "status":  "wired_running",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+                                      "sense_sight"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Macro/Flora/SporeBioluminescenceEngine.cs",
+                      "notes":  ""
+                  },
+                  {
+                      "id":  "ext_df_anatomy",
+                      "label":  "DF Tissue Anatomy \u0026 Severed Gibs",
+                      "status":  "wired_running",
+                      "zone":  "external_world",
+                      "group":  "anatomy_medical",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+                                      "sense_touch_pain"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Macro/Anatomy/DfBodyPartAnatomy.cs",
+                      "notes":  ""
+                  },
+                  {
+                      "id":  "ext_anatomical_combat",
+                      "label":  "Anatomical Combat Resolver",
+                      "status":  "wired_running",
+                      "zone":  "external_world",
+                      "group":  "anatomy_medical",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+                                      "sense_sight",
+                                      "ext_df_anatomy"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Macro/Anatomy/AnatomicalCombatResolver.cs",
+                      "notes":  ""
+                  },
+                  {
+                      "id":  "ext_pharmacokinetics",
+                      "label":  "Colonist Pharmacokinetics",
+                      "status":  "wired_running",
+                      "zone":  "external_world",
+                      "group":  "anatomy_medical",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+                                      "sense_interoception"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Physiology/ColonistPharmacokineticsRecord.cs",
+                      "notes":  ""
+                  },
+                  {
+                      "id":  "ext_respiration",
+                      "label":  "Colonist Respiratory State",
+                      "status":  "wired_running",
+                      "zone":  "external_world",
+                      "group":  "anatomy_medical",
+                      "inputs":  [
+                                     "ext_fluid_immersion"
+                                 ],
+                      "outputs":  [
+                                      "sense_interoception",
+                                      "sense_thermo_atmo"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Physiology/ColonistRespiratoryState.cs",
+                      "notes":  ""
+                  },
+                  {
+                      "id":  "ext_spore_inhalation",
+                      "label":  "Subterranean Spore Inhalation",
+                      "status":  "wired_running",
+                      "zone":  "external_world",
+                      "group":  "anatomy_medical",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+                                      "sense_taste_smell"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Physiology/SubterraneanSporeInhalationEngine.cs",
+                      "notes":  ""
+                  },
+                  {
+                      "id":  "ext_social_web",
+                      "label":  "Unmanaged Social Matrix \u0026 Romance",
+                      "status":  "wired_running",
+                      "zone":  "external_world",
+                      "group":  "social_culture",
+                      "inputs":  [
+                                     "brain_want_bond_help",
+                                     "brain_mental_break"
+                                 ],
+                      "outputs":  [
+                                      "sense_sight",
+                                      "sense_sound"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/SocialWeb/SocialInteractionSimulator.cs",
+                      "notes":  ""
+                  },
+                  {
+                      "id":  "ext_faith_ideoligion",
+                      "label":  "Ideoligion Dogma \u0026 Faith Power",
+                      "status":  "wired_running",
+                      "zone":  "external_world",
+                      "group":  "social_culture",
+                      "inputs":  [
+                                     "brain_want_ritual"
+                                 ],
+                      "outputs":  [
+                                      "sense_sight",
+                                      "sense_sound"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Fantasy/FaithPowerReservoir.cs",
+                      "notes":  ""
+                  },
+                  {
+                      "id":  "ext_job_driver",
+                      "label":  "PawnJobDriver3D \u0026 Blueprint Crew",
+                      "status":  "wired_running",
+                      "zone":  "external_world",
+                      "group":  "economy_work",
+                      "inputs":  [
+                                     "brain_want_eat",
+                                     "brain_want_sleep",
+                                     "brain_want_safety",
+                                     "brain_want_explore",
+                                     "brain_want_comfort",
+                                     "brain_want_heal",
+                                     "brain_triadic_senate",
+                                     "brain_mental_break"
+                                 ],
+                      "outputs":  [
+                                      "brain_metabolism",
+                                      "ext_brewing_food"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/AI/PawnJobDriver3D.cs",
+                      "notes":  ""
+                  },
+                  {
+                      "id":  "ext_brewing_food",
+                      "label":  "Brewing, Crops \u0026 Hearth Cooking",
+                      "status":  "wired_running",
+                      "zone":  "external_world",
+                      "group":  "economy_work",
+                      "inputs":  [
+                                     "ext_job_driver"
+                                 ],
+                      "outputs":  [
+                                      "sense_taste_smell"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Macro/Brewing/DfBrewingEngine.cs",
+                      "notes":  ""
+                  },
+                  {
+                      "id":  "core_unwired_contiguousbuffer",
+                      "label":  "ContiguousBuffer",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Common/ContiguousBuffer.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_dynamiccreaturestatemachine",
+                      "label":  "DynamicCreatureStateMachine",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Ecology/Behavior/DynamicCreatureStateMachine.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_dynamicrelationshipmatrix",
+                      "label":  "DynamicRelationshipMatrix",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Ecology/Behavior/DynamicRelationshipMatrix.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_sliderdrivencreatureai",
+                      "label":  "SliderDrivenCreatureAI",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Ecology/Behavior/SliderDrivenCreatureAI.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_unmanagedrelationshipmatrix",
+                      "label":  "UnmanagedRelationshipMatrix",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Ecology/Behavior/UnmanagedRelationshipMatrix.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_lizardgraspkineticengine",
+                      "label":  "LizardGraspKineticEngine",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Ecology/Combat/LizardGraspKineticEngine.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_abstractcreature",
+                      "label":  "AbstractCreature",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Ecology/Cycle/AbstractCreature.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_lineagenode",
+                      "label":  "LineageNode",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Ecology/Cycle/LineageNode.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_roompreference",
+                      "label":  "RoomPreference",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Ecology/Cycle/RoomPreference.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_ecosystemsimulation",
+                      "label":  "EcosystemSimulation",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Ecology/EcosystemSimulation.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_autonomousoffscreenecosystem",
+                      "label":  "AutonomousOffscreenEcosystem",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Ecology/FoodWeb/AutonomousOffscreenEcosystem.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_foodwebecosystem",
+                      "label":  "FoodWebEcosystem",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Ecology/FoodWeb/FoodWebEcosystem.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_swarmdepletiontracker",
+                      "label":  "SwarmDepletionTracker",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Ecology/FoodWeb/SwarmDepletionTracker.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_trophicbiomassnode",
+                      "label":  "TrophicBiomassNode",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Ecology/FoodWeb/TrophicBiomassNode.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_trophicbiomassregister",
+                      "label":  "TrophicBiomassRegister",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Ecology/FoodWeb/TrophicBiomassRegister.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_diluvianrainhazardengine",
+                      "label":  "DiluvianRainHazardEngine",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Ecology/Hazards/DiluvianRainHazardEngine.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_procedural3dlocomotionengine",
+                      "label":  "Procedural3DLocomotionEngine",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Ecology/Kinematics/Procedural3DLocomotionEngine.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_creaturesocialmemory",
+                      "label":  "CreatureSocialMemory",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Ecology/Memory/CreatureSocialMemory.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_territorydisputeresolver",
+                      "label":  "TerritoryDisputeResolver",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Ecology/Memory/TerritoryDisputeResolver.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_territoryzone",
+                      "label":  "TerritoryZone",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Ecology/Memory/TerritoryZone.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_unmanagedcreaturememory",
+                      "label":  "UnmanagedCreatureMemory",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Ecology/Memory/UnmanagedCreatureMemory.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_voxelsensoryperceptionengine",
+                      "label":  "VoxelSensoryPerceptionEngine",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Ecology/Perception/VoxelSensoryPerceptionEngine.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_shelterdenrefugecontroller",
+                      "label":  "ShelterDenRefugeController",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Ecology/Shelter/ShelterDenRefugeController.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_ecologysliderdefinitions",
+                      "label":  "EcologySliderDefinitions",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Ecology/Sliders/EcologySliderDefinitions.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_territorycell",
+                      "label":  "TerritoryCell",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Ecology/Territory/TerritoryCell.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_territorygrid",
+                      "label":  "TerritoryGrid",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Ecology/Territory/TerritoryGrid.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_dftwistingbiteevaluator",
+                      "label":  "DfTwistingBiteEvaluator",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "anatomy_medical",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Macro/Anatomy/DfTwistingBiteEvaluator.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_dfcivilizationdiplomacygraph",
+                      "label":  "DfCivilizationDiplomacyGraph",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "social_culture",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Macro/Diplomacy/DfCivilizationDiplomacyGraph.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_synopticstreamgraphsampler",
+                      "label":  "SynopticStreamgraphSampler",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "social_culture",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Macro/History/SynopticStreamgraphSampler.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_synopticstreamsample",
+                      "label":  "SynopticStreamSample",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "social_culture",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Macro/History/SynopticStreamSample.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_dffluvialbasinengine",
+                      "label":  "DfFluvialBasinEngine",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Macro/Hydrology/DfFluvialBasinEngine.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_granulardisplacementpipeline",
+                      "label":  "GranularDisplacementPipeline",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Macro/Interiors/GranularDisplacementPipeline.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_inworldworkstationmanager",
+                      "label":  "InWorldWorkstationManager",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "economy_work",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Macro/Materials/InWorldWorkstationManager.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_dfmetallurgyengine",
+                      "label":  "DfMetallurgyEngine",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "economy_work",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Macro/Metallurgy/DfMetallurgyEngine.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_dfsmeltingcrucible",
+                      "label":  "DfSmeltingCrucible",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "economy_work",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Macro/Metallurgy/DfSmeltingCrucible.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_dynamictrackconnectionengine",
+                      "label":  "DynamicTrackConnectionEngine",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "economy_work",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Macro/Minecarts/DynamicTrackConnectionEngine.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_dfuniversalslideradapter",
+                      "label":  "DfUniversalSliderAdapter",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Macro/Sliders/DfUniversalSliderAdapter.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_materialmath",
+                      "label":  "MaterialMath",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/MathEngine/Materials/MaterialMath.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_socialmath",
+                      "label":  "SocialMath",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "social_culture",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/MathEngine/Social/SocialMath.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_socialopinionparameters",
+                      "label":  "SocialOpinionParameters",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "social_culture",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/MathEngine/Social/SocialOpinionParameters.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_reactionmatrix",
+                      "label":  "ReactionMatrix",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/MathEngine/Thermodynamics/ReactionMatrix.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_pawnvoxelrigdescriptor",
+                      "label":  "PawnVoxelRigDescriptor",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "anatomy_medical",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Anatomy/PawnVoxelRigDescriptor.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_mentalbreakstatemachine",
+                      "label":  "MentalBreakStateMachine",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "social_culture",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Mental/MentalBreakStateMachine.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_mentalbreakthresholds",
+                      "label":  "MentalBreakThresholds",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "social_culture",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Mental/MentalBreakThresholds.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_pawnsensoryperception",
+                      "label":  "PawnSensoryPerception",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Perception/PawnSensoryPerception.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_pawntoxicokineticprofile",
+                      "label":  "PawnToxicoKineticProfile",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "anatomy_medical",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Physiology/PawnToxicoKineticProfile.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_activeinferencecuriosityengine",
+                      "label":  "ActiveInferenceCuriosityEngine",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "social_culture",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Psychology/ActiveInferenceCuriosityEngine.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_affordanceconceptclassifier",
+                      "label":  "AffordanceConceptClassifier",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "social_culture",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Psychology/AffordanceConceptClassifier.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_colonywisdomledger",
+                      "label":  "ColonyWisdomLedger",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "social_culture",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Psychology/ColonyWisdomLedger.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_entitypsychologytracker",
+                      "label":  "EntityPsychologyTracker",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "social_culture",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Psychology/EntityPsychologyTracker.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_triadicinnersenate",
+                      "label":  "TriadicInnerSenate",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "social_culture",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Micro/Psychology/TriadicInnerSenate.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_physicalaffordancetarget",
+                      "label":  "PhysicalAffordanceTarget",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Physics/Affordance/PhysicalAffordanceTarget.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_proceduralaffordanceengine",
+                      "label":  "ProceduralAffordanceEngine",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Physics/Affordance/ProceduralAffordanceEngine.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_continuousstrikerwearmodifier",
+                      "label":  "ContinuousStrikerWearModifier",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Physics/ContinuousStrikerWearModifier.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_groundvibrationphysicsengine",
+                      "label":  "GroundVibrationPhysicsEngine",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Physics/GroundVibrationPhysicsEngine.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_continuoushydrologyengine",
+                      "label":  "ContinuousHydrologyEngine",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Physics/Hydrology/ContinuousHydrologyEngine.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_dfpressurizedfluidcell",
+                      "label":  "DfPressurizedFluidCell",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Physics/Hydrology/DfPressurizedFluidCell.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_dfpressurizedhydrologyengine",
+                      "label":  "DfPressurizedHydrologyEngine",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Physics/Hydrology/DfPressurizedHydrologyEngine.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_fluvialhydrologyengine",
+                      "label":  "FluvialHydrologyEngine",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Physics/Hydrology/FluvialHydrologyEngine.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_severedvoxelgibentity",
+                      "label":  "SeveredVoxelGibEntity",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Physics/SeveredVoxelGibEntity.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_continuousvoxelvolume",
+                      "label":  "ContinuousVoxelVolume",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Voxels/ContinuousVoxelVolume.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_voxelcompareandset",
+                      "label":  "VoxelCompareAndSet",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/Voxels/VoxelCompareAndSet.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "core_unwired_landmarkdeclusteringengine",
+                      "label":  "LandmarkDeClusteringEngine",
+                      "status":  "core_unwired",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Chimera.Core/WorldGen/LandmarkDeClusteringEngine.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (core_unwired)."
+                  },
+                  {
+                      "id":  "staged_rd_apparelcontainers",
+                      "label":  "ApparelContainers",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "anatomy_medical",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/AssetStudio/HumanoidAnatomy/ApparelContainers.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_facialsensoryfeatures",
+                      "label":  "FacialSensoryFeatures",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "anatomy_medical",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/AssetStudio/HumanoidAnatomy/FacialSensoryFeatures.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_handandextremities",
+                      "label":  "HandAndExtremities",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "anatomy_medical",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/AssetStudio/HumanoidAnatomy/HandAndExtremities.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_internalvitalsgore",
+                      "label":  "InternalVitalsGore",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "anatomy_medical",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/AssetStudio/HumanoidAnatomy/InternalVitalsGore.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_blockbenchmodelexporter",
+                      "label":  "BlockbenchModelExporter",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/AssetStudio/SplattingAvatar/BlockbenchModelExporter.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_dwarvenarmamentsculptor",
+                      "label":  "DwarvenArmamentSculptor",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "economy_work",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/AssetStudio/SplattingAvatar/DwarvenArmamentSculptor.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_dwarvenbattleaxesculptor",
+                      "label":  "DwarvenBattleaxeSculptor",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/AssetStudio/SplattingAvatar/DwarvenBattleaxeSculptor.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_dwarvenpickaxesculptor",
+                      "label":  "DwarvenPickaxeSculptor",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/AssetStudio/SplattingAvatar/DwarvenPickaxeSculptor.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_dwarvenrelicssculptor",
+                      "label":  "DwarvenRelicsSculptor",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/AssetStudio/SplattingAvatar/DwarvenRelicsSculptor.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_dwarvenswordsculptor",
+                      "label":  "DwarvenSwordSculptor",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/AssetStudio/SplattingAvatar/DwarvenSwordSculptor.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_dwarvenwarhammersculptor",
+                      "label":  "DwarvenWarhammerSculptor",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/AssetStudio/SplattingAvatar/DwarvenWarhammerSculptor.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_gaussiansplatassetviewer",
+                      "label":  "GaussianSplatAssetViewer",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/AssetStudio/SplattingAvatar/Scenes/GaussianSplatAssetViewer.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_continuoushydrologyengine",
+                      "label":  "ContinuousHydrologyEngine",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/ContinuousVoxelSliders/ContinuousHydrologyEngine.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_continuousstrikerwearmodifier",
+                      "label":  "ContinuousStrikerWearModifier",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/ContinuousVoxelSliders/ContinuousStrikerWearModifier.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_continuousvoxelvolume",
+                      "label":  "ContinuousVoxelVolume",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/ContinuousVoxelSliders/ContinuousVoxelVolume.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_continuousvoxelslidersprovingground",
+                      "label":  "ContinuousVoxelSlidersProvingGround",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/ContinuousVoxelSliders/Scenes/ContinuousVoxelSlidersProvingGround.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_granularcontinuumgrid",
+                      "label":  "GranularContinuumGrid",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/GranularMechanics/GranularContinuumGrid.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_granularmeshbridge",
+                      "label":  "GranularMeshBridge",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/GranularMechanics/GranularMeshBridge.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_epigeneticstate",
+                      "label":  "EpigeneticState",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/HypergraphGenetics/EpigeneticState.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_evolutionaryphenotypecreatureai",
+                      "label":  "EvolutionaryPhenotypeCreatureAI",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/HypergraphGenetics/EvolutionaryPhenotypeCreatureAI.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_morphologicalflags",
+                      "label":  "MorphologicalFlags",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/HypergraphGenetics/MorphologicalFlags.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_multispeciesgenome",
+                      "label":  "MultiSpeciesGenome",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/HypergraphGenetics/MultiSpeciesGenome.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_multispeciessensoryperceptionengine",
+                      "label":  "MultiSpeciesSensoryPerceptionEngine",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/HypergraphGenetics/MultiSpeciesSensoryPerceptionEngine.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_mutagenradiationfield",
+                      "label":  "MutagenRadiationField",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/HypergraphGenetics/MutagenRadiationField.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_pleiotropiccouplingtensor",
+                      "label":  "PleiotropicCouplingTensor",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/HypergraphGenetics/PleiotropicCouplingTensor.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_antidendisasterbehavior",
+                      "label":  "AntiDenDisasterBehavior",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/RainWorldEcology/Behavior/AntiDenDisasterBehavior.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_dynamiccreaturestatemachine",
+                      "label":  "DynamicCreatureStateMachine",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/RainWorldEcology/Behavior/DynamicCreatureStateMachine.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_sliderdrivencreatureai",
+                      "label":  "SliderDrivenCreatureAI",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/RainWorldEcology/Behavior/SliderDrivenCreatureAI.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_unmanagedrelationshipmatrix",
+                      "label":  "UnmanagedRelationshipMatrix",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/RainWorldEcology/Behavior/UnmanagedRelationshipMatrix.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_lizardgraspkineticengine",
+                      "label":  "LizardGraspKineticEngine",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/RainWorldEcology/Combat/LizardGraspKineticEngine.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_trophicbiomassregister",
+                      "label":  "TrophicBiomassRegister",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/RainWorldEcology/FoodWeb/TrophicBiomassRegister.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_creaturehazardsensor",
+                      "label":  "CreatureHazardSensor",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/RainWorldEcology/Hazards/CreatureHazardSensor.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_diluvianrainhazardengine",
+                      "label":  "DiluvianRainHazardEngine",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/RainWorldEcology/Hazards/DiluvianRainHazardEngine.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_invertedubendburrow",
+                      "label":  "InvertedUBendBurrow",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/RainWorldEcology/Hazards/InvertedUBendBurrow.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_naturaldisasterengine",
+                      "label":  "NaturalDisasterEngine",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/RainWorldEcology/Hazards/NaturalDisasterEngine.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_procedural3dlocomotionengine",
+                      "label":  "Procedural3DLocomotionEngine",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/RainWorldEcology/Kinematics/Procedural3DLocomotionEngine.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_unmanagedcreaturememory",
+                      "label":  "UnmanagedCreatureMemory",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/RainWorldEcology/Memory/UnmanagedCreatureMemory.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_voxelsensoryperceptionengine",
+                      "label":  "VoxelSensoryPerceptionEngine",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/RainWorldEcology/Perception/VoxelSensoryPerceptionEngine.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_shelterdenrefugecontroller",
+                      "label":  "ShelterDenRefugeController",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/RainWorldEcology/Shelter/ShelterDenRefugeController.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_ecologysliderdefinitions",
+                      "label":  "EcologySliderDefinitions",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/RainWorldEcology/Sliders/EcologySliderDefinitions.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_territorycell",
+                      "label":  "TerritoryCell",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/RainWorldEcology/Territory/TerritoryCell.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_territorygrid",
+                      "label":  "TerritoryGrid",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "ecology_fauna",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/RainWorldEcology/Territory/TerritoryGrid.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_fantasyprostheticcraftingrecipes",
+                      "label":  "FantasyProstheticCraftingRecipes",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "anatomy_medical",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/RimWorldPsychology/Anatomy/FantasyProstheticCraftingRecipes.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_alchemicalpharmacokineticsengine",
+                      "label":  "AlchemicalPharmacokineticsEngine",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "social_culture",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/RimWorldPsychology/Fantasy/AlchemicalPharmacokineticsEngine.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_pawnsensoryperception",
+                      "label":  "PawnSensoryPerception",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "social_culture",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/RimWorldPsychology/Perception/PawnSensoryPerception.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_ideoligionstorytellercoupler",
+                      "label":  "IdeoligionStorytellerCoupler",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "social_culture",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/RimWorldPsychology/Storyteller/IdeoligionStorytellerCoupler.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_troglodytesensoryevaluator",
+                      "label":  "TroglodyteSensoryEvaluator",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/SubterraneanFauna/TroglodyteSensoryEvaluator.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_materialyieldtensor",
+                      "label":  "MaterialYieldTensor",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/UnifiedPhysics/Core/MaterialYieldTensor.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_unifiedcellularautomatonengine",
+                      "label":  "UnifiedCellularAutomatonEngine",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/UnifiedPhysics/Core/UnifiedCellularAutomatonEngine.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_voxelphysicsstate",
+                      "label":  "VoxelPhysicsState",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/UnifiedPhysics/Core/VoxelPhysicsState.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_deformablevoxelsleevesolver",
+                      "label":  "DeformableVoxelSleeveSolver",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/UnifiedPhysics/Rendering/DeformableVoxelSleeveSolver.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_slopedsurfacemesher",
+                      "label":  "SlopedSurfaceMesher",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/UnifiedPhysics/Rendering/SlopedSurfaceMesher.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_atmosphericweatherprovingground",
+                      "label":  "AtmosphericWeatherProvingGround",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/AtmosphericWeather/Scenes/AtmosphericWeatherProvingGround.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_dualcontourmesh",
+                      "label":  "DualContourMesh",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/DualContouring/DualContourMesh.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_thermalchimneyprovingground",
+                      "label":  "ThermalChimneyProvingGround",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/DwarfFortress/Atmosphere/Scenes/ThermalChimneyProvingGround.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_thermalstackairwaysolver",
+                      "label":  "ThermalStackAirwaySolver",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/DwarfFortress/Atmosphere/ThermalStackAirwaySolver.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_dffluvialbasinengine",
+                      "label":  "DfFluvialBasinEngine",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/DwarfFortress/Hydrology/DfFluvialBasinEngine.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_dfpressurizedfluidcell",
+                      "label":  "DfPressurizedFluidCell",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/DwarfFortress/Hydrology/DfPressurizedFluidCell.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_dfpressurizedhydrologyengine",
+                      "label":  "DfPressurizedHydrologyEngine",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/DwarfFortress/Hydrology/DfPressurizedHydrologyEngine.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_dfmetallurgyengine",
+                      "label":  "DfMetallurgyEngine",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "economy_work",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/DwarfFortress/Metallurgy/DfMetallurgyEngine.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_dfsmeltingcrucible",
+                      "label":  "DfSmeltingCrucible",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "economy_work",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/DwarfFortress/Metallurgy/DfSmeltingCrucible.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_dfnecromancyengine",
+                      "label":  "DfNecromancyEngine",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/DwarfFortress/Necromancy/DfNecromancyEngine.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_dfuniversalslideradapter",
+                      "label":  "DfUniversalSliderAdapter",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/DwarfFortress/Sliders/DfUniversalSliderAdapter.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_geothermalthermodynamicsengine",
+                      "label":  "GeothermalThermodynamicsEngine",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/DwarfFortress/Thermal/GeothermalThermodynamicsEngine.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_phasechangerule",
+                      "label":  "PhaseChangeRule",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/DwarfFortress/Thermal/PhaseChangeRule.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_steamexplosionevent",
+                      "label":  "SteamExplosionEvent",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/DwarfFortress/Thermal/SteamExplosionEvent.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_voxelthermalstate",
+                      "label":  "VoxelThermalState",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/DwarfFortress/Thermal/VoxelThermalState.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_fluvialhydrologyprovingground",
+                      "label":  "FluvialHydrologyProvingGround",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/FluvialHydrology/Scenes/FluvialHydrologyProvingGround.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_geothermalgeyserprovingground",
+                      "label":  "GeothermalGeyserProvingGround",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/GeothermalGeyser/Scenes/GeothermalGeyserProvingGround.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "staged_rd_thermalthermodynamicsprovingground",
+                      "label":  "ThermalThermodynamicsProvingGround",
+                      "status":  "staged_rd",
+                      "zone":  "external_world",
+                      "group":  "voxel_physics",
+                      "inputs":  [
+
+                                 ],
+                      "outputs":  [
+
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "src/Staging/ThermalThermodynamics/Scenes/ThermalThermodynamicsProvingGround.cs",
+                      "notes":  "Auto-ingested from UNFINISHED_WORK_TRACKER (staged_rd)."
+                  },
+                  {
+                      "id":  "df_miss_work_orders",
+                      "label":  "DF Conditional Work Orders (Manager q/j/o)",
+                      "status":  "df_missing",
+                      "zone":  "external_world",
+                      "group":  "df_rimworld_missing",
+                      "inputs":  null,
+                      "outputs":  [
+                                      "ext_job_driver"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "",
+                      "notes":  "Rule-based production quotas: \u0027Make X if count \u003c Y\u0027 with material/quality filters."
+                  },
+                  {
+                      "id":  "df_miss_nested_stockpiles",
+                      "label":  "DF Nested Stockpiles, Bins \u0026 Barrels",
+                      "status":  "df_missing",
+                      "zone":  "external_world",
+                      "group":  "df_rimworld_missing",
+                      "inputs":  null,
+                      "outputs":  [
+                                      "ext_job_driver"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "",
+                      "notes":  "Hierarchical container hauling, stockpile links, and quantum stockpile prevention."
+                  },
+                  {
+                      "id":  "df_miss_nobles_mandates",
+                      "label":  "DF Noble Mandates, Demands \u0026 Room Tiers",
+                      "status":  "df_missing",
+                      "zone":  "external_world",
+                      "group":  "df_rimworld_missing",
+                      "inputs":  null,
+                      "outputs":  [
+                                      "sense_sight",
+                                      "sense_sound",
+                                      "ext_job_driver"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "",
+                      "notes":  "Barons/Mayor mandates, export bans, royal bedroom/dining/tomb value requirements."
+                  },
+                  {
+                      "id":  "df_miss_hospital_surgery",
+                      "label":  "DF Hospital Diagnosis, Splints, Sutures \u0026 Crutches",
+                      "status":  "df_missing",
+                      "zone":  "external_world",
+                      "group":  "df_rimworld_missing",
+                      "inputs":  [
+                                     "ext_df_anatomy"
+                                 ],
+                      "outputs":  [
+                                      "sense_interoception",
+                                      "sense_touch_pain"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "",
+                      "notes":  "Full triage: diagnosis -\u003e traction -\u003e setting bones -\u003e sutures -\u003e crutches."
+                  },
+                  {
+                      "id":  "df_miss_traps_levers",
+                      "label":  "DF Mechanical Traps, Drawbridges \u0026 Lever Links",
+                      "status":  "df_missing",
+                      "zone":  "external_world",
+                      "group":  "df_rimworld_missing",
+                      "inputs":  null,
+                      "outputs":  [
+                                      "ext_structural_cavein",
+                                      "ext_anatomical_combat"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "",
+                      "notes":  "Pressure plates, weapon traps, cage traps, and lever-linked floodgates/bridges."
+                  },
+                  {
+                      "id":  "df_miss_books_arts",
+                      "label":  "DF Procedural Books, Poetry, Music \u0026 Dance",
+                      "status":  "df_missing",
+                      "zone":  "external_world",
+                      "group":  "df_rimworld_missing",
+                      "inputs":  null,
+                      "outputs":  [
+                                      "sense_sight",
+                                      "sense_sound"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "",
+                      "notes":  "Written codices, libraries, taverns, and cultural performance forms."
+                  },
+                  {
+                      "id":  "df_miss_curses_vampires",
+                      "label":  "DF Syndromes, Vampires, Werebeasts \u0026 Investigations",
+                      "status":  "df_missing",
+                      "zone":  "external_world",
+                      "group":  "df_rimworld_missing",
+                      "inputs":  null,
+                      "outputs":  [
+                                      "sense_sight",
+                                      "ext_social_web"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "",
+                      "notes":  "Covert curses, witness interrogation, and justice/accusing loops."
+                  },
+                  {
+                      "id":  "df_miss_eyelid_blink",
+                      "label":  "DF/Core Eyelid Protection \u0026 Blink Reflex",
+                      "status":  "df_missing",
+                      "zone":  "external_world",
+                      "group":  "df_rimworld_missing",
+                      "inputs":  [
+                                     "sense_thermo_atmo"
+                                 ],
+                      "outputs":  [
+                                      "sense_sight"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "",
+                      "notes":  "Corneal moisture, dust/smoke irritant blink reflex, and eyelid injury exposure."
+                  },
+                  {
+                      "id":  "df_miss_aquifers_wells",
+                      "label":  "DF Aquifers, Wells, Cisterns \u0026 Water Filtration",
+                      "status":  "df_missing",
+                      "zone":  "external_world",
+                      "group":  "df_rimworld_missing",
+                      "inputs":  [
+                                     "ext_hydrology"
+                                 ],
+                      "outputs":  [
+                                      "sense_taste_smell",
+                                      "ext_job_driver"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "",
+                      "notes":  "Heavy/light aquifers, bucket-chain wells, and clean vs. stagnant/muddy drinking water."
+                  },
+                  {
+                      "id":  "df_miss_strange_moods",
+                      "label":  "DF Strange Moods, Artifact Claiming \u0026 Insanity",
+                      "status":  "df_missing",
+                      "zone":  "external_world",
+                      "group":  "df_rimworld_missing",
+                      "inputs":  [
+                                     "ext_job_driver"
+                                 ],
+                      "outputs":  [
+                                      "sense_sight",
+                                      "sense_sound"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "",
+                      "notes":  "Fey/secretive/possessed workshop claims, legendary artifact crafting, or melancholy."
+                  },
+                  {
+                      "id":  "df_miss_taverns_temples",
+                      "label":  "DF Taverns, Temples, Libraries \u0026 Guildhalls",
+                      "status":  "df_missing",
+                      "zone":  "external_world",
+                      "group":  "df_rimworld_missing",
+                      "inputs":  null,
+                      "outputs":  [
+                                      "sense_sight",
+                                      "sense_sound",
+                                      "ext_social_web"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "",
+                      "notes":  "Dedicated cultural zones driving socialization, prayer, scholarly study, and demonstrations."
+                  },
+                  {
+                      "id":  "rw_miss_work_priorities",
+                      "label":  "RimWorld 1-4 Work Priorities \u0026 24h Schedule",
+                      "status":  "rimworld_missing",
+                      "zone":  "external_world",
+                      "group":  "df_rimworld_missing",
+                      "inputs":  null,
+                      "outputs":  [
+                                      "ext_job_driver"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "",
+                      "notes":  "Per-pawn 1..4 priority grid and hourly Work/Rec/Sleep/Anything timetable."
+                  },
+                  {
+                      "id":  "rw_miss_zones_areas",
+                      "label":  "RimWorld Allowed Areas \u0026 Home/Stockpile Zones",
+                      "status":  "rimworld_missing",
+                      "zone":  "external_world",
+                      "group":  "df_rimworld_missing",
+                      "inputs":  null,
+                      "outputs":  [
+                                      "ext_job_driver"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "",
+                      "notes":  "Zone masks restricting colonists/pets during raids or toxic fallout."
+                  },
+                  {
+                      "id":  "rw_miss_hediff_infection",
+                      "label":  "RimWorld Infection vs. Immunity Race \u0026 Diseases",
+                      "status":  "rimworld_missing",
+                      "zone":  "external_world",
+                      "group":  "df_rimworld_missing",
+                      "inputs":  [
+                                     "ext_df_anatomy"
+                                 ],
+                      "outputs":  [
+                                      "sense_interoception"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "",
+                      "notes":  "Wound infection progression vs. immunity %, tending quality, plague/malaria/flu."
+                  },
+                  {
+                      "id":  "rw_miss_power_spoilage",
+                      "label":  "RimWorld Power Grid, Freezers \u0026 Food Spoilage",
+                      "status":  "rimworld_missing",
+                      "zone":  "external_world",
+                      "group":  "df_rimworld_missing",
+                      "inputs":  [
+                                     "ext_thermodynamics"
+                                 ],
+                      "outputs":  [
+                                      "ext_brewing_food",
+                                      "sense_taste_smell"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "",
+                      "notes":  "Electrical generation/batteries, room cooling, and temperature-dependent rot."
+                  },
+                  {
+                      "id":  "rw_miss_world_caravans",
+                      "label":  "RimWorld World-Map Caravans \u0026 Ambushes",
+                      "status":  "rimworld_missing",
+                      "zone":  "external_world",
+                      "group":  "df_rimworld_missing",
+                      "inputs":  null,
+                      "outputs":  [
+                                      "ext_social_web",
+                                      "ext_job_driver"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "",
+                      "notes":  "Multi-day overland trade/raid travel, pack animals, and dynamic ambushes."
+                  },
+                  {
+                      "id":  "rw_miss_pregnancy_childcare",
+                      "label":  "RimWorld Pregnancy, Birth \u0026 Childcare",
+                      "status":  "rimworld_missing",
+                      "zone":  "external_world",
+                      "group":  "df_rimworld_missing",
+                      "inputs":  [
+                                     "ext_social_web",
+                                     "gene_dwarf_genome"
+                                 ],
+                      "outputs":  [
+                                      "sense_sight",
+                                      "sense_touch_pain"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "",
+                      "notes":  "Gestation, infant feeding/learning, and generational colony growth."
+                  },
+                  {
+                      "id":  "rw_miss_raid_archetypes",
+                      "label":  "RimWorld Wealth-Scaled Raid Archetypes (Sappers/Siege/Drop)",
+                      "status":  "rimworld_missing",
+                      "zone":  "external_world",
+                      "group":  "df_rimworld_missing",
+                      "inputs":  null,
+                      "outputs":  [
+                                      "sense_sight",
+                                      "ext_anatomical_combat"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "",
+                      "notes":  "Breachers, sappers, mortar sieges, and drop-pod assaults."
+                  },
+                  {
+                      "id":  "rw_miss_bionics_surgery",
+                      "label":  "RimWorld Bionics, Organ Transplants \u0026 Surgical Failure",
+                      "status":  "rimworld_missing",
+                      "zone":  "external_world",
+                      "group":  "df_rimworld_missing",
+                      "inputs":  [
+                                     "ext_df_anatomy"
+                                 ],
+                      "outputs":  [
+                                      "sense_interoception",
+                                      "sense_touch_pain"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "",
+                      "notes":  "Medical bill operations, anesthesia, surgeon skill failure risk, and bionic part swaps."
+                  },
+                  {
+                      "id":  "rw_miss_room_hvac",
+                      "label":  "RimWorld Room Thermodynamics (Vents, Coolers \u0026 Heaters)",
+                      "status":  "rimworld_missing",
+                      "zone":  "external_world",
+                      "group":  "df_rimworld_missing",
+                      "inputs":  [
+                                     "ext_thermodynamics"
+                                 ],
+                      "outputs":  [
+                                      "sense_thermo_atmo"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "",
+                      "notes":  "Active room climate control, heat-wave/cold-snap insulation, and exhaust vents."
+                  },
+                  {
+                      "id":  "rw_miss_drug_policies",
+                      "label":  "RimWorld Drug Policies, Tolerance \u0026 Withdrawal Schedules",
+                      "status":  "rimworld_missing",
+                      "zone":  "external_world",
+                      "group":  "df_rimworld_missing",
+                      "inputs":  [
+                                     "ext_pharmacokinetics"
+                                 ],
+                      "outputs":  [
+                                      "sense_interoception",
+                                      "ext_job_driver"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "",
+                      "notes":  "Scheduled social/mood/addiction dosing policies and chemical withdrawal cascades."
+                  },
+                  {
+                      "id":  "rw_miss_bill_filters",
+                      "label":  "RimWorld Workbench Bills (Do Until X, Skill \u0026 Radius)",
+                      "status":  "rimworld_missing",
+                      "zone":  "external_world",
+                      "group":  "df_rimworld_missing",
+                      "inputs":  null,
+                      "outputs":  [
+                                      "ext_job_driver"
+                                  ],
+                      "conflicts":  [
+
+                                    ],
+                      "geneDrivers":  [
+
+                                      ],
+                      "sensoryGate":  "",
+                      "filePath":  "",
+                      "notes":  "Fine-grained workbench bill quotas, ingredient radius limits, and crafter skill bounds."
+                  }
+              ]
+}

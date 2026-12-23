@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Chimera Observatory — Brain-Bubble &amp; Causal Lattice</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #080c14;
+    --panel: #101724;
+    --border: #233046;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --c-wired-running: #22c55e;
+    --c-wired-partial: #38bdf8;
+    --c-core-unwired: #f59e0b;
+    --c-staged-rd: #a855f7;
+    --c-df-missing: #fb923c;
+    --c-rw-missing: #f43f5e;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    block-size: 100dvb;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: safe center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 16px;
+    background: #0f1623;
+    border-block-end: 1px solid var(--border);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .brand h1 { font-size: 16px; font-weight: 700; }
+  .pill {
+    font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 999px;
+    border: 1px solid var(--border); background: #151f30; color: var(--muted);
+  }
+  .btn {
+    background: #1a2538; color: var(--text); border: 1px solid #32435f;
+    padding: 5px 10px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+  .btn:hover { border-color: var(--accent); }
+  .btn.active { background: var(--accent); color: #06101d; border-color: var(--accent); }
+
+  /* Split-pane workbench: resizable left sidebar + flexible right lattice */
+  .workspace {
+    display: flex;
+    flex: 1;
+    min-block-size: 0;
+    inline-size: 100%;
+  }
+  .left-pane {
+    inline-size: 320px;
+    min-inline-size: 180px;
+    max-inline-size: 60vw;
+    display: flex;
+    flex-direction: column;
+    background: var(--panel);
+    border-inline-end: 1px solid var(--border);
+    min-block-size: 0;
+  }
+  .splitter {
+    inline-size: 6px;
+    cursor: col-resize;
+    background: #162033;
+    border-inline-end: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .splitter:hover, .splitter.dragging { background: var(--accent); }
+
+  .left-controls {
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    border-block-end: 1px solid var(--border);
+  }
+  .search-input {
+    inline-size: 100%;
+    padding: 6px 9px;
+    border-radius: 6px;
+    border: 1px solid #334155;
+    background: #0a101a;
+    color: var(--text);
+    font-size: 12px;
+  }
+  .filter-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .cat-pill {
+    font-size: 11px; font-weight: 600; padding: 3px 7px; border-radius: 5px;
+    border: 1px solid transparent; cursor: pointer; opacity: 0.45;
+    background: #0c1320; color: var(--text);
+  }
+  .cat-pill.on { opacity: 1; border-color: currentColor; }
+
+  .item-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  /* Word-conforming wrap on resize */
+  .list-item {
+    padding: 7px 9px;
+    border-radius: 6px;
+    background: #0b111c;
+    border: 1px solid #1b273b;
+    border-inline-start: 4px solid var(--muted);
+    cursor: pointer;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    white-space: normal;
+  }
+  .list-item:hover, .list-item.selected { background: #162338; border-color: var(--accent); }
+  .item-title { font-size: 12px; font-weight: 600; line-height: 1.3; }
+  .item-meta { font-size: 10px; color: var(--muted); margin-block-start: 2px; line-height: 1.25; }
+
+  .right-pane {
+    flex: 1;
+    min-inline-size: 0;
+    display: flex;
+    flex-direction: column;
+    min-block-size: 0;
+    position: relative;
+  }
+  .domain-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: safe center;
+    gap: 6px;
+    padding: 8px 12px;
+    background: #0d1421;
+    border-block-end: 1px solid var(--border);
+  }
+  .canvas-wrap {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+    background: radial-gradient(circle at 50% 50%, #111b2e 0%, #070b12 75%);
+  }
+  svg#latticeSvg {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    cursor: grab;
+  }
+  svg#latticeSvg:active { cursor: grabbing; }
+
+  .inspector {
+    padding: 10px 14px;
+    background: #0d1421;
+    border-block-start: 1px solid var(--border);
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 10px;
+    font-size: 12px;
+    max-block-size: 160px;
+    overflow-y: auto;
+  }
+  .insp-box h3 { font-size: 11px; text-transform: uppercase; color: var(--muted); margin-block-end: 3px; }
+  .insp-box p, .insp-box code { font-size: 12px; overflow-wrap: anywhere; }
+  .chip {
+    display: inline-block; padding: 2px 6px; margin: 2px 3px 0 0;
+    border-radius: 4px; background: #182438; border: 1px solid #2c3f5e;
+    font-size: 11px; cursor: pointer;
+  }
+  .chip:hover { border-color: var(--accent); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <h1>🧠 Brain-Bubble &amp; Causal Lattice</h1>
+    <span class="pill" id="statsPill">Loading lattice...</span>
+  </div>
+  <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+    <label style="font-size:12px; color:var(--muted); display:flex; align-items:center; gap:5px;">
+      Live NPC:
+      <select id="botSelect" style="background:#162033; color:var(--text); border:1px solid #32435f; border-radius:6px; padding:4px 8px; font-size:12px;">
+        <option value="0">SimBot #1</option>
+      </select>
+    </label>
+    <span class="pill" id="liveBadge" style="color:#22c55e; border-color:rgba(34,197,94,0.4);">Live: connecting...</span>
+    <button class="btn" onclick="resetView()">🎯 Reset Orbit</button>
+    <a href="/roadmap" style="text-decoration:none;"><button class="btn" type="button">🗺️ Fork Roadmap</button></a>
+    <a href="/" style="text-decoration:none;"><button class="btn" type="button">🔭 Back to Observatory</button></a>
+  </div>
+</header>
+
+<div class="workspace">
+  <aside class="left-pane" id="leftPane">
+    <div class="left-controls">
+      <input class="search-input" id="searchBox" type="search" placeholder="Filter nodes, files, or notes..." />
+      <div class="filter-pills" id="statusFilters"></div>
+    </div>
+    <div class="item-list" id="itemList"></div>
+  </aside>
+
+  <div class="splitter" id="splitter" title="Drag to resize sidebar"></div>
+
+  <main class="right-pane">
+    <div class="domain-bar" id="domainBar">
+      <span style="font-size:11px; color:var(--muted); font-weight:700;">EXTERNAL GROUPS:</span>
+    </div>
+    <div class="canvas-wrap">
+      <svg id="latticeSvg" viewBox="-700 -480 1400 960">
+        <g id="viewport">
+          <g id="bubbleLayer"></g>
+          <g id="edgesLayer"></g>
+          <g id="nodesLayer"></g>
+        </g>
+      </svg>
+      <div style="position:absolute; inset-block-end:8px; inset-inline-end:12px; font-size:11px; color:var(--muted); pointer-events:none; background:rgba(8,12,20,0.75); padding:3px 8px; border-radius:6px; border:1px solid var(--border);">
+        Middle-Mouse Drag: 3D Spherical Orbit around selected node · Wheel: Distance Zoom
+      </div>
+    </div>
+    <section class="inspector" id="inspector">
+      <div class="insp-box">
+        <h3>Selected Node</h3>
+        <p id="inspTitle">Click any item on the left or in the lattice.</p>
+        <p id="inspNotes" style="color:var(--muted); margin-block-start:4px;"></p>
+      </div>
+      <div class="insp-box">
+        <h3>Relies On (Inputs)</h3>
+        <div id="inspInputs">—</div>
+      </div>
+      <div class="insp-box">
+        <h3>Drives / Modulates (Outputs)</h3>
+        <div id="inspOutputs">—</div>
+      </div>
+      <div class="insp-box">
+        <h3>Source &amp; Gene Drivers</h3>
+        <code id="inspFile">—</code>
+        <div id="inspGenes" style="margin-block-start:4px;"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+const STATUS_META = {
+  wired_running:    { label: 'Wired & Running',   color: '#22c55e' },
+  wired_partial:    { label: 'Wired Partial',     color: '#38bdf8' },
+  core_unwired:     { label: 'Core Unwired',      color: '#f59e0b' },
+  staged_rd:        { label: 'Staged R&D',        color: '#a855f7' },
+  df_missing:       { label: 'DF Missing',        color: '#fb923c' },
+  rimworld_missing: { label: 'RimWorld Missing',  color: '#f43f5e' }
+};
+
+const DOMAIN_META = {
+  voxel_physics:       { label: 'Voxel & Physics',   color: '#38bdf8' },
+  anatomy_medical:     { label: 'Anatomy & Medical', color: '#f43f5e' },
+  social_culture:      { label: 'Social & Faith',    color: '#a855f7' },
+  economy_work:        { label: 'Economy & Work',    color: '#22c55e' },
+  ecology_fauna:       { label: 'Ecology & Fauna',   color: '#10b981' },
+  df_rimworld_missing: { label: 'DF/RW Candidates',  color: '#fb923c' }
+};
+
+let allNodes = [];
+let byId = new Map();
+let activeStatuses = new Set(Object.keys(STATUS_META));
+let activeDomains = new Set(Object.keys(DOMAIN_META));
+let selectedId = null;
+let cam = { yaw: 0.35, pitch: 0.28, radius: 760 };
+let liveState = null;
+
+// Resizable split-pane
+const splitter = document.getElementById('splitter');
+const leftPane = document.getElementById('leftPane');
+let resizing = false;
+splitter.addEventListener('pointerdown', e => {
+  resizing = true;
+  splitter.classList.add('dragging');
+  splitter.setPointerCapture(e.pointerId);
+});
+window.addEventListener('pointermove', e => {
+  if (!resizing) return;
+  const w = Math.max(180, Math.min(window.innerWidth * 0.6, e.clientX));
+  leftPane.style.inlineSize = w + 'px';
+});
+window.addEventListener('pointerup', () => {
+  resizing = false;
+  splitter.classList.remove('dragging');
+});
+
+// 3D Spherical Orbit (Middle-Mouse Drag around selected node, or origin if none; Wheel = radius)
+const svg = document.getElementById('latticeSvg');
+let orbiting = false, orbitStart = { x: 0, y: 0, yaw: 0, pitch: 0 };
+svg.addEventListener('mousedown', e => {
+  if (e.button === 1) {
+    e.preventDefault();
+    orbiting = true;
+    orbitStart = { x: e.clientX, y: e.clientY, yaw: cam.yaw, pitch: cam.pitch };
+  }
+});
+svg.addEventListener('auxclick', e => { if (e.button === 1) e.preventDefault(); });
+window.addEventListener('mousemove', e => {
+  if (!orbiting) return;
+  cam.yaw = orbitStart.yaw + (e.clientX - orbitStart.x) * 0.007;
+  cam.pitch = Math.max(-1.45, Math.min(1.45, orbitStart.pitch + (e.clientY - orbitStart.y) * 0.007));
+  renderGraph();
+});
+window.addEventListener('mouseup', e => { if (e.button === 1) orbiting = false; });
+svg.addEventListener('wheel', e => {
+  e.preventDefault();
+  const factor = e.deltaY < 0 ? 0.90 : 1.11;
+  cam.radius = Math.max(200, Math.min(2200, cam.radius * factor));
+  renderGraph();
+}, { passive: false });
+
+function resetView() { cam = { yaw: 0.35, pitch: 0.28, radius: 760 }; renderGraph(); }
+
+function layoutNodes(nodes) {
+  const internal = nodes.filter(n => n.zone === 'internal_brain');
+  const sensory = nodes.filter(n => n.zone === 'sensory_membrane');
+  const external = nodes.filter(n => n.zone === 'external_world');
+
+  const pos = new Map();
+  // Fibonacci sphere distribution in 3D for Brain Bubble
+  const phiG = Math.PI * (3 - Math.sqrt(5));
+  internal.forEach((n, i) => {
+    const y = 1 - (i / Math.max(1, internal.length - 1)) * 2;
+    const rAtY = Math.sqrt(Math.max(0, 1 - y * y));
+    const theta = phiG * i;
+    const rad = (i % 2 === 0 ? 155 : 95);
+    pos.set(n.id, { x: Math.cos(theta) * rAtY * rad, y: y * rad, z: Math.sin(theta) * rAtY * rad });
+  });
+  sensory.forEach((n, i) => {
+    const a = (i / Math.max(1, sensory.length)) * Math.PI * 2;
+    const elev = ((i % 3) - 1) * 70;
+    pos.set(n.id, { x: Math.cos(a) * 235, y: elev, z: Math.sin(a) * 235 });
+  });
+  external.forEach((n, i) => {
+    const y = 1 - (i / Math.max(1, external.length - 1)) * 2;
+    const rAtY = Math.sqrt(Math.max(0, 1 - y * y));
+    const theta = phiG * i;
+    const rad = 360 + (i % 3) * 55;
+    pos.set(n.id, { x: Math.cos(theta) * rAtY * rad, y: y * rad * 0.85, z: Math.sin(theta) * rAtY * rad });
+  });
+  return pos;
+}
+
+function project3D(p3, target) {
+  const dx = p3.x - target.x;
+  const dy = p3.y - target.y;
+  const dz = p3.z - target.z;
+  const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
+  const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+  // Rotate around Y (yaw) then X (pitch)
+  const x1 = dx * cy - dz * sy;
+  const z1 = dx * sy + dz * cy;
+  const y2 = dy * cp - z1 * sp;
+  const z2 = dy * sp + z1 * cp;
+  const depth = cam.radius + z2;
+  if (depth < 40) return null;
+  const fov = 760;
+  const scale = fov / depth;
+  return { x: x1 * scale, y: y2 * scale, scale, z: z2 };
+}
+
+function renderFilters() {
+  const sf = document.getElementById('statusFilters');
+  sf.innerHTML = '';
+  for (const [k, meta] of Object.entries(STATUS_META)) {
+    const count = allNodes.filter(n => n.status === k).length;
+    const btn = document.createElement('button');
+    btn.className = 'cat-pill' + (activeStatuses.has(k) ? ' on' : '');
+    btn.style.color = meta.color;
+    btn.textContent = `${meta.label} (${count})`;
+    btn.onclick = () => {
+      if (activeStatuses.has(k)) activeStatuses.delete(k); else activeStatuses.add(k);
+      renderFilters(); renderList(); renderGraph();
+    };
+    sf.appendChild(btn);
+  }
+
+  const db = document.getElementById('domainBar');
+  db.querySelectorAll('button').forEach(b => b.remove());
+  for (const [k, meta] of Object.entries(DOMAIN_META)) {
+    const btn = document.createElement('button');
+    btn.className = 'cat-pill' + (activeDomains.has(k) ? ' on' : '');
+    btn.style.color = meta.color;
+    btn.textContent = meta.label;
+    btn.onclick = () => {
+      if (activeDomains.has(k)) activeDomains.delete(k); else activeDomains.add(k);
+      renderFilters(); renderList(); renderGraph();
+    };
+    db.appendChild(btn);
+  }
+}
+
+function getVisibleNodes() {
+  const q = document.getElementById('searchBox').value.trim().toLowerCase();
+  return allNodes.filter(n => {
+    if (!activeStatuses.has(n.status)) return false;
+    if (n.zone === 'external_world' && !activeDomains.has(n.group)) return false;
+    if (!q) return true;
+    return n.label.toLowerCase().includes(q) || n.id.toLowerCase().includes(q) ||
+           (n.filePath || '').toLowerCase().includes(q) || (n.notes || '').toLowerCase().includes(q);
+  });
+}
+
+function renderList() {
+  const list = document.getElementById('itemList');
+  const visible = getVisibleNodes();
+  list.innerHTML = '';
+  for (const n of visible) {
+    const meta = STATUS_META[n.status] || { color: '#94a3b8', label: n.status };
+    const div = document.createElement('div');
+    div.className = 'list-item' + (n.id === selectedId ? ' selected' : '');
+    div.style.borderInlineStartColor = meta.color;
+    div.innerHTML = `<div class="item-title">${escapeHtml(n.label)}</div>
+      <div class="item-meta">${meta.label} · ${n.zone.replace('_',' ')}</div>`;
+    div.onclick = () => selectNode(n.id);
+    list.appendChild(div);
+  }
+}
+
+let nodePositions = new Map();
+function renderGraph() {
+  const visible = getVisibleNodes();
+  const visibleSet = new Set(visible.map(n => n.id));
+  const bubbleLayer = document.getElementById('bubbleLayer');
+  const edgesLayer = document.getElementById('edgesLayer');
+  const nodesLayer = document.getElementById('nodesLayer');
+  bubbleLayer.innerHTML = '';
+  edgesLayer.innerHTML = '';
+  nodesLayer.innerHTML = '';
+
+  const target = (selectedId && nodePositions.get(selectedId)) || { x: 0, y: 0, z: 0 };
+  const originProj = project3D({ x: 0, y: 0, z: 0 }, target);
+  if (originProj) {
+    const bR = 200 * originProj.scale;
+    const mR = 265 * originProj.scale;
+    const bEl = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    bEl.setAttribute('cx', originProj.x); bEl.setAttribute('cy', originProj.y); bEl.setAttribute('r', bR);
+    bEl.setAttribute('fill', 'rgba(56,189,248,0.05)'); bEl.setAttribute('stroke', '#38bdf8');
+    bEl.setAttribute('stroke-width', '2'); bEl.setAttribute('stroke-dasharray', '8 5');
+    bubbleLayer.appendChild(bEl);
+
+    const mEl = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    mEl.setAttribute('cx', originProj.x); mEl.setAttribute('cy', originProj.y); mEl.setAttribute('r', mR);
+    mEl.setAttribute('fill', 'none'); mEl.setAttribute('stroke', 'rgba(168,85,247,0.45)');
+    mEl.setAttribute('stroke-width', '1.5'); mEl.setAttribute('stroke-dasharray', '3 5');
+    bubbleLayer.appendChild(mEl);
+  }
+
+  const sel = selectedId ? byId.get(selectedId) : null;
+  const related = new Set();
+  if (sel) {
+    related.add(sel.id);
+    (sel.inputs || []).forEach(id => related.add(id));
+    (sel.outputs || []).forEach(id => related.add(id));
+  }
+
+  const projected = new Map();
+  for (const n of visible) {
+    const p3 = nodePositions.get(n.id);
+    if (!p3) continue;
+    const p2 = project3D(p3, target);
+    if (p2) projected.set(n.id, p2);
+  }
+
+  for (const n of visible) {
+    const p1 = projected.get(n.id);
+    if (!p1) continue;
+    for (const outId of (n.outputs || [])) {
+      if (!visibleSet.has(outId)) continue;
+      const p2 = projected.get(outId);
+      if (!p2) continue;
+      const isHi = sel && (n.id === sel.id || outId === sel.id);
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      line.setAttribute('x1', p1.x); line.setAttribute('y1', p1.y);
+      line.setAttribute('x2', p2.x); line.setAttribute('y2', p2.y);
+      line.setAttribute('stroke', isHi ? (n.id === sel.id ? '#22c55e' : '#38bdf8') : 'rgba(148,163,184,0.14)');
+      line.setAttribute('stroke-width', isHi ? '2.2' : '0.8');
+      edgesLayer.appendChild(line);
+    }
+  }
+
+  // Painter's algorithm depth sort (back-to-front)
+  const sorted = visible
+    .filter(n => projected.has(n.id))
+    .sort((a, b) => projected.get(b.id).z - projected.get(a.id).z);
+
+  for (const n of sorted) {
+    const p = projected.get(n.id);
+    const meta = STATUS_META[n.status] || { color: '#94a3b8' };
+    const dim = sel && !related.has(n.id);
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    g.setAttribute('data-node-id', n.id);
+    g.setAttribute('transform', `translate(${p.x},${p.y})`);
+    g.style.cursor = 'pointer';
+    g.style.opacity = dim ? '0.20' : '1';
+
+    const rBase = (n.zone === 'internal_brain' ? 8.5 : (n.zone === 'sensory_membrane' ? 7.5 : 5.2)) * p.scale;
+    const liveVal = liveState?.values?.[n.id];
+    const r = (typeof liveVal === 'number') ? (rBase + liveVal * 4.5 * p.scale) : rBase;
+    const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    c.setAttribute('r', Math.max(2, n.id === selectedId ? r + 3 : r));
+    c.setAttribute('fill', meta.color);
+    c.setAttribute('stroke', n.id === selectedId ? '#ffffff' : (typeof liveVal === 'number' && liveVal > 0.65 ? '#fde047' : '#080c14'));
+    c.setAttribute('stroke-width', n.id === selectedId ? '2.5' : (typeof liveVal === 'number' && liveVal > 0.65 ? '2.0' : '1.1'));
+    g.appendChild(c);
+
+    if (n.zone !== 'external_world' || n.id === selectedId || (sel && related.has(n.id))) {
+      const t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      t.setAttribute('y', -r - 4);
+      t.setAttribute('text-anchor', 'middle');
+      t.setAttribute('fill', '#e2e8f0');
+      t.setAttribute('font-size', Math.max(8, Math.min(28, (n.zone === 'internal_brain' ? 10.5 : 9.0) * p.scale)));
+      const shortLbl = n.label.length > 24 ? n.label.slice(0, 22) + '…' : n.label;
+      t.textContent = (typeof liveVal === 'number') ? `${shortLbl} [${liveVal.toFixed(2)}]` : shortLbl;
+      g.appendChild(t);
+    }
+
+    g.onclick = () => selectNode(n.id);
+    nodesLayer.appendChild(g);
+  }
+}
+
+function selectNode(id) {
+  selectedId = id;
+  const n = byId.get(id);
+  if (!n) return;
+  document.getElementById('inspTitle').textContent = `${n.label} [${STATUS_META[n.status]?.label || n.status}]`;
+  document.getElementById('inspNotes').textContent = n.notes || '';
+  document.getElementById('inspFile').textContent = n.filePath || '—';
+
+  const mkChips = (elId, ids) => {
+    const el = document.getElementById(elId);
+    el.innerHTML = '';
+    if (!ids || !ids.length) { el.textContent = '—'; return; }
+    for (const cid of ids) {
+      const target = byId.get(cid);
+      const span = document.createElement('span');
+      span.className = 'chip';
+      span.textContent = target ? target.label : cid;
+      span.onclick = () => selectNode(cid);
+      el.appendChild(span);
+    }
+  };
+  mkChips('inspInputs', n.inputs);
+  mkChips('inspOutputs', n.outputs);
+
+  const gEl = document.getElementById('inspGenes');
+  gEl.innerHTML = (n.geneDrivers || []).map(g => `<span class="chip">${escapeHtml(g)}</span>`).join('');
+
+  renderList();
+  renderGraph();
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+document.getElementById('searchBox').addEventListener('input', () => { renderList(); renderGraph(); });
+
+function pollLiveBrain() {
+  const botSlot = document.getElementById('botSelect').value || '0';
+  fetch('/api/lattice/live?bot=' + encodeURIComponent(botSlot))
+    .then(r => r.json())
+    .then(data => {
+      liveState = data;
+      const selEl = document.getElementById('botSelect');
+      if (data.botCount && selEl.options.length !== data.botCount) {
+        const cur = selEl.value;
+        selEl.innerHTML = '';
+        for (let i = 0; i < data.botCount; i++) {
+          const opt = document.createElement('option');
+          opt.value = String(i);
+          opt.textContent = `SimBot #${i + 1}`;
+          selEl.appendChild(opt);
+        }
+        if (Number(cur) < data.botCount) selEl.value = cur;
+      }
+      const dop = data.values?.brain_dopamine_reward?.toFixed(2) ?? '—';
+      const mood = data.values?.brain_mood?.toFixed(2) ?? '—';
+      document.getElementById('liveBadge').textContent =
+        `Tick ${data.tick} · Want: ${data.dominantWant} · Dopamine: ${dop} · Mood: ${mood}`;
+      renderGraph();
+    })
+    .catch(() => {
+      document.getElementById('liveBadge').textContent = 'Live: offline (static view)';
+    });
+}
+
+setInterval(pollLiveBrain, 300);
+pollLiveBrain();
+
+fetch('/api/lattice')
+  .then(r => r.json())
+  .then(data => {
+    allNodes = data.nodes || [];
+    byId = new Map(allNodes.map(n => [n.id, n]));
+    nodePositions = layoutNodes(allNodes);
+    document.getElementById('statsPill').textContent =
+      `${allNodes.length} nodes · ${data.summary?.wiredRunning || 0} wired · ${data.summary?.coreUnwired || 0} unwired · ${data.summary?.dfMissing || 0} DF missing · ${data.summary?.rimworldMissing || 0} RW missing`;
+    renderFilters();
+    renderList();
+    renderGraph();
+  })
+  .catch(err => {
+    document.getElementById('statsPill').textContent = 'Failed to load /api/lattice';
+    console.error(err);
+  });
+</script>
+</body>
+</html>

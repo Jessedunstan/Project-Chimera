@@ -39,6 +39,7 @@
 
 ## 4. Permanent Codification Mandate & 8-Seat Subagent Hostile Tribunal
 - **Always-On `bullshit` Shield, Recursive Gap-Analysis & 8-Seat Subagent Hostile Tribunal:** Non-trivial sprints run **2–3 targeted read-only Tribunal seats** (`EnableWriteTools: false`, `Model: "flash_lite"`/`"flash"`, max 2 cycles: **BS Prosecutor**, **Registry/Full-Job Auditor**, **Prerequisite & Gap-Blocker Specialist**, optional Domain seat) + `scripts/audit_full_job_bs_gate.ps1` before turn exit. Flagged gaps trigger **Recursive Prerequisite Gap-Analysis** (`R0 -> R1 -> R2...`) and lock downstream tasks in `docs/PROJECT_GOALS_AND_TODO.md`.
+- **Automated Phase-Boundary Gate (Quality Cadence):** Run `/goal` (`gap-analysis`) at phase start; run `scripts/verify_all.ps1` + `/bullshit` + Read-Only Tribunal at **phase boundaries** (not every micro-step), keeping multi-phase work capped at ~5 turns per chat with `HANDOFF_STATE.md`.
 - **Multi-Benefit Parity & Frame Budgets:** Wire into `MainWorld` TEST SEED `3249654f4f44954` (`wiki/presentation/presentation_coverage_matrix.md`), `<16.66ms` total / `<2.0ms` per sub-sim / 0B GC, mutual swept `AabbVoxelCollider.Step` ($g \ge 9.81\text{ m/s}^2$), Dwarf subterranean acclimation, exact Core↔`MicroVoxelItemCatalog` parity, continuous latent tensors (Quantum Observer foveal cone < 5^\circ), Dwarven Runes/hydraulics only (anti-Redstone), and scoped lane staging (`git add <lane-path>/`).
 
 ## 5. Skill Directory & Chimera Goal Packs (`.agents/skills/<pack>/SKILL.md`)
