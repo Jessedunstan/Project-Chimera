@@ -219,8 +219,14 @@ public partial class CameraController : Node3D
     // Camera Trauma & Screen Shake (Continuous polynomial stress model)
     private float _trauma;
     private float _shakeTime;
+    private float _seismicTremorIntensity;
 
     public float Trauma => _trauma;
+    public float SeismicTremorIntensity
+    {
+        get => _seismicTremorIntensity;
+        set => _seismicTremorIntensity = Mathf.Clamp(value, 0.0f, 1.0f);
+    }
 
     public void AddTrauma(float amount)
     {
@@ -553,9 +559,12 @@ public partial class CameraController : Node3D
             ProcessCommanderMovement(dt);
         }
 
-        if (_trauma > 0.0f)
+        if (_trauma > 0.0f || _seismicTremorIntensity > 0.01f)
         {
-            _trauma = Mathf.Max(0.0f, _trauma - (dt * 0.9f));
+            if (_trauma > 0.0f)
+            {
+                _trauma = Mathf.Max(0.0f, _trauma - (dt * 0.9f));
+            }
             _shakeTime += dt * 25.0f;
         }
 
@@ -764,8 +773,9 @@ public partial class CameraController : Node3D
             }
         }
 
-        // Apply dynamic trauma shake to final camera transform
-        float shake = _trauma * _trauma;
+        // Apply dynamic trauma shake + subtle continuous seismic tremor micro-shake to final camera transform
+        float microShake = _seismicTremorIntensity * _seismicTremorIntensity * 0.14f;
+        float shake = Mathf.Clamp((_trauma * _trauma) + microShake, 0.0f, 1.0f);
         if (shake > 0.0001f)
         {
             float yawShake = Mathf.Sin(_shakeTime * 1.3f) * 0.045f * shake;

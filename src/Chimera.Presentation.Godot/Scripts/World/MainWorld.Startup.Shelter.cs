@@ -1,4 +1,5 @@
 using Chimera.Core.Ecology.Cycle;
+using Chimera.Core.Ecology.Hazards;
 using Chimera.Core.Ecology.Realization;
 using Chimera.Core.Macro.Brewing;
 using Chimera.Core.Macro.Diplomacy;
@@ -168,6 +169,8 @@ public partial class MainWorld
         _evacuationController.RegisterDen(_surfaceDen);
 
         _hazardCycle = new EnvironmentalHazardCycle(cycleDurationSeconds: 600);
+        _diluvianHazardEngine = new DiluvianRainHazardEngine();
+        _diluvianHazardEngine.SyncFromHazardCycle(_hazardCycle, 0);
         _ecologyRealizer = new EcologyRealizer();
     }
 }

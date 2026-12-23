@@ -602,6 +602,7 @@ public partial class MainWorld
                     StepEconomyWorker(microTick);
                     StepHazardCycleFromWeather(simTick, currentHeroBody.Position);
                     ApplyPendingHazardRequest(simTick);
+                    LogHazardPhaseChange();
                     _evacuationController.StepSimulation(_creatureAgents.AsSpan(0, 4), _hazardCycle);
                     _subterraneanFlora?.StepGrowth(_voxelWorld, offsetX: _floraOffsetX, offsetY: _floraOffsetY, offsetZ: _floraOffsetZ, growthMultiplier: 1.0f, dtSeconds: 1.0f);
 
@@ -745,7 +746,11 @@ public partial class MainWorld
                 }
                 ProjectBuilderCrewPawns(_publishedPawnsScratch);
 
-                var projectedEnv = CreatureRenderProjector.ProjectEnvironment(_hazardCycle, _weatherEngine, 8, 8);
+                _diluvianHazardEngine?.SyncFromHazardCycle(_hazardCycle, microTick);
+                _heroDiluvianCrushForceNewtons = _diluvianHazardEngine != null
+                    ? _diluvianHazardEngine.CalculateHydraulicCrushForce(currentHeroBody.Position, _voxelWorld)
+                    : 0.0f;
+                var projectedEnv = CreatureRenderProjector.ProjectEnvironment(_hazardCycle, _weatherEngine, 8, 8, _diluvianHazardEngine);
                 projectedEnv = StepSpectralOceanAndEnrichEnv(microTick, in projectedEnv);
 
                 // Step Sky Creature Ecology on 60Hz Core Worker Thread & project into DoubleBufferedSnapshot

@@ -26,7 +26,7 @@ public partial class MainWorld
             halfExtents: new SVector3(CameraController.PlayerWidth * 0.5f, CameraController.PlayerHeight * 0.5f, CameraController.PlayerWidth * 0.5f)
         );
 
-        var initialEnv = CreatureRenderProjector.ProjectEnvironment(_hazardCycle, _weatherEngine, 8, 8);
+        var initialEnv = CreatureRenderProjector.ProjectEnvironment(_hazardCycle, _weatherEngine, 8, 8, _diluvianHazardEngine);
         var initialPawns = new PawnRenderState[_creatureAgents.Length + _activeBeastCount + _activeThrallCount];
         CreatureRenderProjector.Project(_creatureAgents, initialPawns, out int written);
         CreatureRenderProjector.ProjectBeasts(_forgottenBeasts.AsSpan(0, _activeBeastCount), initialPawns, written, out int bw);

@@ -404,7 +404,29 @@ public sealed class ShelterEvacuationController
         {
             LockdownAllDens();
         }
+        else if (cycle.CurrentPhase == RainHazardPhase.Clear && cycle.TremorIntensity <= 0.05f)
+        {
+            // Natural hazard cycle end: unlock sealed dens and allow sheltered creatures to exit and roam again.
+            bool anySealed = false;
+            for (int i = 0; i < _dens.Count; i++)
+            {
+                if (_dens[i].IsSealed)
+                {
+                    anySealed = true;
+                    break;
+                }
+            }
+            if (anySealed)
+            {
+                OpenAllDens();
+            }
+            for (int i = _shelteredEntitiesList.Count - 1; i >= 0; i--)
+            {
+                TryExit(_shelteredEntitiesList[i]);
+            }
+        }
 
+        bool hazardSeeking = EcologyRealizer.IsShelterSeekingPhase(cycle);
         bool isLethalDownpour = cycle.CurrentPhase == RainHazardPhase.LethalDownpour 
             || cycle.KineticCrushForceNewtons >= LethalCrushThresholdNewtons;
 
@@ -418,7 +440,7 @@ public sealed class ShelterEvacuationController
             ulong entityId = agent.EntityId;
             bool inShelter = IsCreatureInShelter(entityId);
 
-            if (!inShelter && !shouldSeal)
+            if (hazardSeeking && !inShelter && !shouldSeal)
             {
                 for (int d = 0; d < _dens.Count; d++)
                 {

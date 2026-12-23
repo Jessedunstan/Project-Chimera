@@ -1,6 +1,7 @@
 using System;
 using System.Numerics;
 using Chimera.Core.Ecology.Cycle;
+using Chimera.Core.Ecology.Hazards;
 using Chimera.Core.Macro.Beasts;
 using Chimera.Core.Macro.History;
 using Chimera.Core.MathEngine.Biology;
@@ -188,13 +189,15 @@ public static class CreatureRenderProjector
     /// </list>
     /// </summary>
     /// <summary>
-    /// Projects the combined state of <see cref="EnvironmentalHazardCycle"/> and <see cref="Chimera.Core.Macro.Atmosphere.DfAtmosphericWeatherEngine"/>.
+    /// Projects the combined state of <see cref="EnvironmentalHazardCycle"/>, optional <see cref="DiluvianRainHazardEngine"/>,
+    /// and <see cref="Chimera.Core.Macro.Atmosphere.DfAtmosphericWeatherEngine"/>.
     /// </summary>
     public static EnvironmentalRenderState ProjectEnvironment(
         EnvironmentalHazardCycle cycle,
         Chimera.Core.Macro.Atmosphere.DfAtmosphericWeatherEngine? weatherEngine = null,
         int sampleX = 0,
-        int sampleZ = 0)
+        int sampleZ = 0,
+        DiluvianRainHazardEngine? diluvianEngine = null)
     {
         ArgumentNullException.ThrowIfNull(cycle);
 
@@ -205,6 +208,13 @@ public static class CreatureRenderProjector
         float accumulation = 0.0f;
         float evilTaint = 0.0f;
         float rainIntensity = Clamp01(cycle.KineticCrushForceNewtons / FullRainCrushForceNewtons);
+        float tremorIntensity = Clamp01(cycle.TremorIntensity);
+
+        if (diluvianEngine != null)
+        {
+            tremorIntensity = MathF.Max(tremorIntensity, Clamp01(diluvianEngine.TremorIntensity));
+            rainIntensity = MathF.Max(rainIntensity, Clamp01(diluvianEngine.RainIntensity));
+        }
 
         if (weatherEngine != null && sampleX >= 0 && sampleX < weatherEngine.Width && sampleZ >= 0 && sampleZ < weatherEngine.Length)
         {
@@ -218,8 +228,11 @@ public static class CreatureRenderProjector
             }
         }
 
+        bool lethalActive = cycle.CurrentPhase == RainHazardPhase.LethalDownpour
+            || (diluvianEngine != null && diluvianEngine.CurrentPhase == RainHazardPhase.LethalDownpour);
+
         // Diluvian Emergency Coupling: Guarantee precipitation is active and intense during flood and downpour phases
-        if (cycle.CurrentPhase == RainHazardPhase.LethalDownpour)
+        if (lethalActive)
         {
             if (precipType == (byte)Chimera.Core.Macro.Atmosphere.DfPrecipitationType.None)
             {
@@ -240,8 +253,8 @@ public static class CreatureRenderProjector
             AmbientTemperatureK: cycle.AmbientTemperatureKelvin,
             RainIntensity: rainIntensity,
             FloodWaterLevel: cycle.FloodLevelMeters,
-            TremorIntensity: Clamp01(cycle.TremorIntensity),
-            LethalCrushingRainActive: cycle.CurrentPhase == RainHazardPhase.LethalDownpour,
+            TremorIntensity: tremorIntensity,
+            LethalCrushingRainActive: lethalActive,
             HazardTimeRemainingSeconds: remaining,
             PrecipitationType: precipType,
             SurfaceAccumulationMm: accumulation,

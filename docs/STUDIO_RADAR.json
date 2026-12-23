@@ -1,7 +1,7 @@
 ﻿{
   "activeChat": "1 - COMMANDER (Mainline & Gameplay)",
-  "lastPulse": "2026-12-23T03:27:00+13:00",
-  "stage": "DO_ALL_M1_M4_AND_REQ_PRES_06_GREEN",
+  "lastPulse": "2026-12-23T01:51:00+13:00",
+  "stage": "BRIDGE_22_OF_22_EVOLUTION_PROOF_AND_VERIFY_ALL_9_OF_9_GREEN",
   "completedMilestones": [
     "CavernAcoustics",
     "FluvialHydrology",
@@ -75,10 +75,11 @@
     "Pillar7B_CD5_CD6_LivingCrimes_Bounties_And_AllometricMounts",
     "Pillar7C_7D_ObbVehicles_StrongholdEnterprises_And_VerifyAll_9of9_Green",
     "Pillar6_QuantumFoveatedPresentation_BreweryAutoRamp_ErdtreeFarLod",
-    "Outer3840mHorizonSkirt_Pillar7Proofs_And_REQ_PRES_06_SimBotObserver"
+    "Outer3840mHorizonSkirt_Pillar7Proofs_And_REQ_PRES_06_SimBotObserver",
+    "DiluvianRainHazardAudio_EvolutionProof_Bridge22of22_VerifyAll9of9"
   ],
-  "nextMilestone": "Pillar8_VectorGraphics_MSDF_And_HiddenSdfPrimitives",
-  "testsPassing": 2601,
+  "nextMilestone": "Afterlife_SpawnFateCorpse_LimbParity_Or_Online_Push",
+  "testsPassing": 2604,
   "liveModules": 36,
   "ghostGaps": 0,
   "stagedRemaining": 0

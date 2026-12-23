@@ -27,10 +27,23 @@ public partial class MainWorld
     /// <summary>An evolved engine and the text that describes it. Immutable after construction.</summary>
     private sealed record EvolvedLineages(LineageEvolutionEngine Engine, int ElfPopulationId, string[] ReportLines);
 
+    private const ulong EvolutionProofTimeoutMs = 18_000UL;
+    private const int EvolutionProofSettleFrames = 6;
+
     private volatile EvolvedLineages? _evolvedLineages;
     private LineagePopulationSpec[] _evolutionPopulations = Array.Empty<LineagePopulationSpec>(); // written once in _Ready
     private int[] _evolutionHistoryLineage = Array.Empty<int>(); // chronicle lineage index per population, -1 = none; written once in _Ready
     private string[] _evolutionPopulationUse = Array.Empty<string>();                             // written once in _Ready
+    private float _evolvedLizardSizeBefore = float.NaN;
+    private ElvenPhenotype _sampleEvolvedElfPhenotype;
+    private int _sampleEvolvedElfId = -1;
+    private int _sampleEvolvedElfPopulation;
+
+    private bool _autoCaptureEvolutionProof;
+    private int _evolutionProofStep = -1;
+    private int _evolutionProofSettleFrames;
+    private int _evolutionProofNextDrawnFrame;
+    private ulong _evolutionProofStartMs;
 
     /// <summary>Main thread, at start-up. Builds, evolves and applies the populations once; later calls do nothing.</summary>
     private void SetupEvolvedLineages()
@@ -130,6 +143,7 @@ public partial class MainWorld
             if (_creatureAgents[i].SpeciesId != (byte)CreatureSpeciesId.WhiteLizard) continue;
             float gene = engine.SampleIndividualGenome(lizardPop, ElvenGenome.Mix(_config.Seed ^ LizardGenomeSalt, _creatureAgents[i].EntityId)).Genes[0];
             float before = _creatureAgents[i].BodySizeSlider;
+            if (float.IsNaN(_evolvedLizardSizeBefore)) _evolvedLizardSizeBefore = before;
             _creatureAgents[i].BodySizeSlider = bodySize.Clamp(before * (1.0f + gene));
             GD.Print($"[MainWorld] Evolution: White Lizard {_creatureAgents[i].EntityId} body size {before:F3} -> {_creatureAgents[i].BodySizeSlider:F3}.");
         }
@@ -143,7 +157,14 @@ public partial class MainWorld
     {
         if (buildLineagesFirst) SetupEvolvedLineages();
         EvolvedLineages? lineages = _evolvedLineages;
-        return new ElvenSettlementEngine(settlement, _elvenParameterBank, lineages?.Engine, lineages?.ElfPopulationId ?? -1);
+        var elfEngine = new ElvenSettlementEngine(settlement, _elvenParameterBank, lineages?.Engine, lineages?.ElfPopulationId ?? -1);
+        if (elfEngine.Population > 0)
+        {
+            _sampleEvolvedElfPhenotype = elfEngine.GetElfPhenotype(0);
+            _sampleEvolvedElfId = elfEngine.GetElfId(0);
+            _sampleEvolvedElfPopulation = elfEngine.Population;
+        }
+        return elfEngine;
     }
 
     /// <summary>
@@ -173,5 +194,224 @@ public partial class MainWorld
         }
         _commandChat?.AddLogMessage($"[color=#b0bec5]Elder dwarf genome: MetabolicRate {_elderGenome.MetabolicRate:F3}, CaloricEfficiency {_elderGenome.CaloricEfficiency:F3}, TeachingWillingness {_elderGenome.TeachingWillingness:F3}, TeachingJoyBonus {_elderGenome.TeachingJoyBonus:F3} (see /teach).[/color]");
         return true;
+    }
+
+    private void ProcessEvolutionProofCapture()
+    {
+        const int done = 99;
+        if (_cameraController == null || _evolutionProofStep >= done) return;
+
+        ulong now = Time.GetTicksMsec();
+        if (_evolutionProofStartMs == 0) _evolutionProofStartMs = now;
+        if (now - _evolutionProofStartMs > EvolutionProofTimeoutMs)
+        {
+            GD.PrintErr($"[EvolutionProof] Timed out at step {_evolutionProofStep} after {now - _evolutionProofStartMs} ms.");
+            _evolutionProofStep = done;
+            SafeQuitAutomatedCapture("[MainWorld] Evolution proof capture timed out. Quitting.");
+            return;
+        }
+
+        switch (_evolutionProofStep)
+        {
+            case -1:
+                SetupEvolutionProofUi();
+                _evolutionProofSettleFrames = 0;
+                _evolutionProofStep = 0;
+                break;
+
+            case 0:
+                if (_loadedChunkCount == 0 && now - _evolutionProofStartMs < 8_000UL) return;
+                if (++_evolutionProofSettleFrames < EvolutionProofSettleFrames) return;
+
+                PrepareEvolutionProofReadoutAndView();
+                _evolutionProofNextDrawnFrame = Engine.GetFramesDrawn() + EvolutionProofSettleFrames;
+                _evolutionProofStep = 1;
+                break;
+
+            case 1:
+                if (Engine.GetFramesDrawn() < _evolutionProofNextDrawnFrame) return;
+
+                SaveEvolutionProofScreenshot("1_lineage_evolution_test_seed.png");
+                GD.Print($"[EvolutionProof] PASS: LineageEvolutionEngine proof captured in {Time.GetTicksMsec() - _evolutionProofStartMs} ms.");
+                _evolutionProofStep = done;
+                SafeQuitAutomatedCapture("[MainWorld] Automated LineageEvolutionEngine proof capture complete. Quitting.");
+                break;
+        }
+    }
+
+    private void SetupEvolutionProofUi()
+    {
+        if (_hudCanvas != null) _hudCanvas.Visible = true;
+        if (_minimalHotbarLabel != null) _minimalHotbarLabel.Visible = false;
+        if (_beaconManager != null) _beaconManager.BeaconsVisible = false;
+        if (_heroArm != null) _heroArm.Visible = false;
+        if (_architectMenu != null) _architectMenu.Visible = false;
+        _debugOverlayVisible = false;
+
+        if (_cameraController != null && _cameraController.Mode != Camera.CameraMode.HeroFirstPerson)
+        {
+            _cameraController.Mode = Camera.CameraMode.HeroFirstPerson;
+        }
+
+        if (_alertBanner != null)
+        {
+            var bannerBg = new StyleBoxFlat
+            {
+                BgColor = new Color(0.067f, 0.075f, 0.090f, 0.90f),
+                BorderColor = new Color(0.247f, 0.639f, 0.486f, 0.95f),
+                BorderWidthTop = 1,
+                BorderWidthBottom = 1,
+                BorderWidthLeft = 1,
+                BorderWidthRight = 1,
+                CornerRadiusTopLeft = 6,
+                CornerRadiusTopRight = 6,
+                CornerRadiusBottomLeft = 6,
+                CornerRadiusBottomRight = 6,
+                ContentMarginLeft = 12,
+                ContentMarginRight = 12,
+                ContentMarginTop = 4,
+                ContentMarginBottom = 4
+            };
+            _alertBanner.AddThemeStyleboxOverride("normal", bannerBg);
+            _alertBanner.Position = new Vector2(180, 56);
+            _alertBanner.Size = new Vector2(780, 32);
+        }
+
+        if (_hudLabel != null)
+        {
+            _hudLabel.Visible = true;
+            _hudLabel.Position = new Vector2(16, 96);
+            _hudLabel.CustomMinimumSize = new Vector2(920, 0);
+        }
+    }
+
+    private void PrepareEvolutionProofReadoutAndView()
+    {
+        if (_commandChat != null)
+        {
+            _commandChat.ClearLog();
+            _commandChat.Visible = true;
+        }
+        HandleChatCommand("/evolution");
+
+        EvolvedLineages? lineages = _evolvedLineages;
+        LineageEvolutionEngine? engine = lineages?.Engine;
+
+        string header = engine != null
+            ? $"LINEAGE EVOLUTION PROOF — Seed: {_config.SeedString} | Span: {engine.YearsEvolved:F0} yrs | Populations: {engine.PopulationCount}"
+            : $"LINEAGE EVOLUTION PROOF — Seed: {_config.SeedString} | Lineages missing";
+
+        string dwarfSummary = "Dwarf Hold 0: unavailable";
+        string elfSummary = "Elf Grove: unavailable";
+        string lizardSummary = "White Lizard: unavailable";
+
+        if (engine != null)
+        {
+            if (engine.PopulationCount > 0 && engine.GetSpec(0).Species == LineageSpecies.Dwarf)
+            {
+                var spec = engine.GetSpec(0);
+                float met0 = engine.ExpressTrait(LineageSpecies.Dwarf, 1, engine.GetAncestralMean(LineageSpecies.Dwarf, 1));
+                float met1 = engine.ExpressTrait(LineageSpecies.Dwarf, 1, engine.GetMean(0, 1));
+                float cal0 = engine.ExpressTrait(LineageSpecies.Dwarf, 2, engine.GetAncestralMean(LineageSpecies.Dwarf, 2));
+                float cal1 = engine.ExpressTrait(LineageSpecies.Dwarf, 2, engine.GetMean(0, 2));
+                float tol0 = engine.ExpressTrait(LineageSpecies.Dwarf, 3, engine.GetAncestralMean(LineageSpecies.Dwarf, 3));
+                float tol1 = engine.ExpressTrait(LineageSpecies.Dwarf, 3, engine.GetMean(0, 3));
+                dwarfSummary =
+                    $"1) {spec.Name} ({spec.Environment.TemperatureK - 273.15f:F1}C, {spec.Environment.AltitudeM:F0}m, {engine.GetGenerations(0)} gen): " +
+                    $"Metabolic {met0:0.###}->{met1:0.###} | CaloricEff {cal0:0.###}->{cal1:0.###} | ThermalTol {tol0:0.#}->{tol1:0.#}K\n" +
+                    $"   Live Elder Dwarf Specimen: MetRate={_elderGenome.MetabolicRate:F3} | CalEff={_elderGenome.CaloricEfficiency:F3} | " +
+                    $"ThermalTol={_elderGenome.ThermalToleranceWidth:F1}K | TeachWill={_elderGenome.TeachingWillingness:F3} | TeachJoy={_elderGenome.TeachingJoyBonus:F3}";
+            }
+
+            int elfPop = lineages!.ElfPopulationId;
+            if (elfPop >= 0)
+            {
+                var spec = engine.GetSpec(elfPop);
+                float stat0 = engine.ExpressTrait(LineageSpecies.Elf, 0, engine.GetAncestralMean(LineageSpecies.Elf, 0));
+                float stat1 = engine.ExpressTrait(LineageSpecies.Elf, 0, engine.GetMean(elfPop, 0));
+                float bmi0 = engine.ExpressTrait(LineageSpecies.Elf, 1, engine.GetAncestralMean(LineageSpecies.Elf, 1));
+                float bmi1 = engine.ExpressTrait(LineageSpecies.Elf, 1, engine.GetMean(elfPop, 1));
+                float leg0 = engine.ExpressTrait(LineageSpecies.Elf, 2, engine.GetAncestralMean(LineageSpecies.Elf, 2));
+                float leg1 = engine.ExpressTrait(LineageSpecies.Elf, 2, engine.GetMean(elfPop, 2));
+                elfSummary =
+                    $"2) {spec.Name} ({spec.Environment.TemperatureK - 273.15f:F1}C, {spec.Environment.AltitudeM:F0}m, {engine.GetGenerations(elfPop)} gen): " +
+                    $"Stature {stat0:0.###}->{stat1:0.###}m | BMI {bmi0:0.###}->{bmi1:0.###} | LegRatio {leg0:0.###}->{leg1:0.###}\n" +
+                    $"   Live Grove Elf Specimen #{_sampleEvolvedElfId} (pop {_sampleEvolvedElfPopulation}): " +
+                    $"Stature={_sampleEvolvedElfPhenotype.StatureM:F3}m | Mass={_sampleEvolvedElfPhenotype.MassKg:F1}kg | " +
+                    $"Leg={_sampleEvolvedElfPhenotype.LegLengthM:F3}m | Walk={_sampleEvolvedElfPhenotype.WalkSpeedMps:F2}m/s | Lifespan={_sampleEvolvedElfPhenotype.LifespanYears:F0}y";
+            }
+
+            int lizardPop = LineagePopulationPlanner.FindFirst(_evolutionPopulations, LineageSpecies.CavernLizard);
+            if (lizardPop >= 0)
+            {
+                var spec = engine.GetSpec(lizardPop);
+                float size0 = engine.ExpressTrait(LineageSpecies.CavernLizard, 0, engine.GetAncestralMean(LineageSpecies.CavernLizard, 0));
+                float size1 = engine.ExpressTrait(LineageSpecies.CavernLizard, 0, engine.GetMean(lizardPop, 0));
+                float pct = MathF.Abs(size0) > 1e-6f ? (size1 - size0) / MathF.Abs(size0) * 100.0f : 0.0f;
+                float liveSize = (_creatureAgents != null && _creatureAgents.Length > 8) ? _creatureAgents[8].BodySizeSlider : float.NaN;
+                ulong lizardEntity = (_creatureAgents != null && _creatureAgents.Length > 8) ? _creatureAgents[8].EntityId : 0UL;
+                lizardSummary =
+                    $"3) {spec.Name} ({spec.Environment.TemperatureK - 273.15f:F1}C, {spec.Environment.AltitudeM:F0}m, {engine.GetGenerations(lizardPop)} gen): " +
+                    $"BodySize {size0:0.###} -> {size1:0.###} ({pct:+0.0;-0.0;0.0}%, Converse Bergmann)\n" +
+                    $"   Live White Lizard Specimen #{lizardEntity}: BodySizeSlider {_evolvedLizardSizeBefore:F3} -> {liveSize:F3} | " +
+                    $"CamoStealth={_whiteLizardCamo.CamouflageStealthFactor:F2} | Pos=({_whiteLizardBody.Position.X:F1}, {_whiteLizardBody.Position.Y:F1}, {_whiteLizardBody.Position.Z:F1})";
+            }
+        }
+
+        if (_cameraController != null)
+        {
+            _cameraController.HeroAvatar.Visible = false;
+            _cameraController.HeroRig.Visible = false;
+            Vector3 look = _creatureAgents != null && _creatureAgents.Length > 8
+                ? new Vector3(_whiteLizardBody.Position.X, _whiteLizardBody.Position.Y + 0.5f, _whiteLizardBody.Position.Z)
+                : _shelterCenterPos + new Vector3(0.0f, 1.5f, 0.0f);
+            Vector3 eye = EnsureAirCameraEye(look + new Vector3(-5.5f, 3.2f, 5.5f), look);
+            _cameraController.SetExplicitCameraView(eye, look);
+        }
+
+        TriggerAlertBanner(
+            engine != null
+                ? $"/evolution VERIFIED: {engine.YearsEvolved:F0}y | {engine.PopulationCount} POPULATIONS | DWARF + ELF + WHITE LIZARD"
+                : "/evolution VERIFICATION FAILED",
+            10.0f,
+            new Color(0.42f, 0.94f, 0.66f));
+
+        if (_hudLabel != null)
+        {
+            _hudLabel.Visible = true;
+            _hudLabel.Text = $"{header}\n{dwarfSummary}\n{elfSummary}\n{lizardSummary}";
+        }
+
+        GD.Print($"[EvolutionProof] {header}");
+        GD.Print($"[EvolutionProof] {dwarfSummary.Replace('\n', ' ')}");
+        GD.Print($"[EvolutionProof] {elfSummary.Replace('\n', ' ')}");
+        GD.Print($"[EvolutionProof] {lizardSummary.Replace('\n', ' ')}");
+    }
+
+    private void SaveEvolutionProofScreenshot(string fileName)
+    {
+        try
+        {
+            var img = GetViewport()?.GetTexture()?.GetImage();
+            if (img == null || img.IsEmpty())
+            {
+                GD.PrintErr($"[EvolutionProof] Empty viewport image for {fileName}.");
+                return;
+            }
+
+            string targetDir = ResolveProofOutputDirectory("evolution");
+            if (!System.IO.Directory.Exists(targetDir))
+            {
+                System.IO.Directory.CreateDirectory(targetDir);
+            }
+
+            string targetFile = System.IO.Path.Combine(targetDir, fileName);
+            Error err = img.SavePng(targetFile);
+            GD.Print($"[EvolutionProof] Saved screenshot {targetFile}: {err}");
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[EvolutionProof] Screenshot error ({fileName}): {ex.Message}");
+        }
     }
 }

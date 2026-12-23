@@ -112,6 +112,77 @@ public sealed class DiluvianRainHazardEngine
     }
 
     /// <summary>
+    /// Synchronizes this 60 Hz hazard engine with an authoritative <see cref="EnvironmentalHazardCycle"/>
+    /// so weather-driven storm budgets, manual phase advances, and natural storm endings produce
+    /// continuous 60 Hz tremor, barometric pressure, rain intensity, and crush-force telemetry
+    /// with zero heap allocations.
+    /// </summary>
+    public void SyncFromHazardCycle(EnvironmentalHazardCycle cycle, ulong microTickIndex)
+    {
+        ArgumentNullException.ThrowIfNull(cycle);
+
+        ulong durationSecs = (ulong)Math.Max(1, cycle.CycleDurationSeconds);
+        CycleDurationTicks = durationSecs * 60UL;
+        CurrentCycleTick = Math.Min(CycleDurationTicks, ((ulong)Math.Max(0, cycle.CurrentCycleTimerSeconds) * 60UL) + (microTickIndex % 60UL));
+        CycleProgress = Math.Clamp((float)CurrentCycleTick / Math.Max(1UL, CycleDurationTicks), 0.0f, 1.0f);
+        CurrentPhase = cycle.CurrentPhase;
+        SheltersLocked = cycle.SheltersLocked;
+
+        switch (cycle.CurrentPhase)
+        {
+            case RainHazardPhase.Clear:
+                BarometricPressureKpa = BaselineBarometricKpa;
+                TremorIntensity = 0.0f;
+                RainIntensity = 0.0f;
+                FloodWaterDepth = 0.0f;
+                SheltersLocked = false;
+                break;
+
+            case RainHazardPhase.PrecycleTremor:
+            {
+                float baseTremor = Math.Clamp(MathF.Max(0.05f, cycle.TremorIntensity), 0.0f, 1.0f);
+                float microPulse = 0.90f + (0.10f * MathF.Sin(microTickIndex * 0.25f));
+                BarometricPressureKpa = MathF.Max(StormBarometricKpa, BaselineBarometricKpa - (baseTremor * 8.0f));
+                TremorIntensity = Math.Clamp(baseTremor * microPulse, 0.0f, 1.0f);
+                RainIntensity = 0.0f;
+                FloodWaterDepth = MathF.Max(0.0f, cycle.FloodLevelMeters);
+                break;
+            }
+
+            case RainHazardPhase.WaterAccumulation:
+            {
+                float accumProgress = Math.Clamp(cycle.FloodLevelMeters / 3.5f, 0.0f, 1.0f);
+                float baseTremor = Math.Clamp(MathF.Max(0.60f, cycle.TremorIntensity), 0.0f, 1.0f);
+                float microPulse = 0.92f + (0.08f * MathF.Sin(microTickIndex * 0.42f));
+                BarometricPressureKpa = MathF.Max(StormBarometricKpa, 93.3f - (accumProgress * 4.0f));
+                TremorIntensity = Math.Clamp(baseTremor * microPulse, 0.0f, 1.0f);
+                RainIntensity = Math.Clamp(MathF.Max(0.15f, accumProgress * 0.50f), 0.0f, 0.50f);
+                FloodWaterDepth = MathF.Max(0.0f, cycle.FloodLevelMeters);
+                break;
+            }
+
+            case RainHazardPhase.LethalDownpour:
+            {
+                float microPulse = 0.85f + (0.15f * (0.5f + (0.5f * MathF.Sin(microTickIndex * 0.53f))));
+                BarometricPressureKpa = StormBarometricKpa;
+                TremorIntensity = Math.Clamp(microPulse, 0.0f, 1.0f);
+                RainIntensity = Math.Clamp(MathF.Max(0.85f, cycle.KineticCrushForceNewtons / TerminalCrushForceNewtons), 0.50f, 1.0f);
+                FloodWaterDepth = MathF.Max(1.5f, cycle.FloodLevelMeters);
+                SheltersLocked = true;
+                break;
+            }
+
+            case RainHazardPhase.ShelterHibernation:
+                BarometricPressureKpa = StormBarometricKpa;
+                TremorIntensity = 0.0f;
+                RainIntensity = 0.0f;
+                FloodWaterDepth = MathF.Max(0.0f, cycle.FloodLevelMeters);
+                SheltersLocked = true;
+                break;
+        }
+    }
+
+    /// <summary>
     /// Force reset the cycle to starting calm phase.
     /// </summary>
     public void ResetCycle()

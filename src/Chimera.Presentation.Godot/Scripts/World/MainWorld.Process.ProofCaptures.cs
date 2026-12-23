@@ -379,6 +379,11 @@ public partial class MainWorld
             ProcessPillar7ProofCapture();
         }
 
+        if (_autoCaptureEvolutionProof)
+        {
+            ProcessEvolutionProofCapture();
+        }
+
         if (_autoSelfTest)
         {
             ProcessMainWorldSelfTest();

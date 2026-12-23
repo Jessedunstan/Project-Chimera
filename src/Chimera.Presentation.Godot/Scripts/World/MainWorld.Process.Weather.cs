@@ -114,11 +114,16 @@ public partial class MainWorld
         }
     }
 
-    /// <summary>Applies the lethal downpour crush to the hero when no roof is above.</summary>
+    /// <summary>Applies the lethal downpour crush to the hero when no roof is above and drives subtle seismic camera micro-shake.</summary>
     private void ProcessDiluvianCrush(double delta)
     {
         // Diluvian Lethal Crush Force & Physical Shelter Enforcement
-        if (_hazardCycle != null && _cameraController != null)
+        if (_cameraController == null) return;
+
+        var env = _snapshotBuffer?.Current?.Environment ?? default;
+        _cameraController.SeismicTremorIntensity = Math.Clamp(env.TremorIntensity, 0.0f, 1.0f);
+
+        if (_hazardCycle != null)
         {
             var hPos = _cameraController.HeroPosition;
             int hx = (int)MathF.Floor(hPos.X);
@@ -126,9 +131,10 @@ public partial class MainWorld
             int hz = (int)MathF.Floor(hPos.Z);
 
             bool underRoof = _voxelWorld.IsUnderSolidRoof(hx, hy, hz, maxScanDistance: 32);
-            if (!underRoof)
+            float crushForce = _heroDiluvianCrushForceNewtons;
+            if (!underRoof && (crushForce > 0.0f || env.LethalCrushingRainActive || _hazardCycle.CurrentPhase == RainHazardPhase.LethalDownpour))
             {
-                if (_hazardCycle.CurrentPhase == RainHazardPhase.LethalDownpour)
+                if (env.LethalCrushingRainActive || _hazardCycle.CurrentPhase == RainHazardPhase.LethalDownpour)
                 {
                     // Camera trauma & violent screen shake from >15,000 N kinetic impact
                     _cameraController.AddTrauma(0.35f * (float)delta);
@@ -141,10 +147,10 @@ public partial class MainWorld
                     _colonistHealth.InflictDamage(PawnBodyPartIndex.Head, 6.0f * (float)delta);
                     _colonistHealth.InflictDamage(PawnBodyPartIndex.Torso, 10.0f * (float)delta);
                 }
-                else if (_hazardCycle.CurrentPhase == RainHazardPhase.WaterAccumulation)
-                {
-                    _cameraController.AddTrauma(0.08f * (float)delta);
-                }
+            }
+            else if (!underRoof && _hazardCycle.CurrentPhase == RainHazardPhase.WaterAccumulation)
+            {
+                _cameraController.AddTrauma(0.08f * (float)delta);
             }
         }
     }

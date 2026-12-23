@@ -716,6 +716,15 @@ public partial class MainWorld
                 GD.Print("[MainWorld] Automated Pillar 7 (Glider, Bounty/Mount, OBB Vehicle & Enterprise) proof capture active!");
                 break;
             }
+            if (arg == "--capture-evolution-proof")
+            {
+                _autoCaptureEvolutionProof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = true;
+                GD.Print("[EvolutionProof] Automated LineageEvolutionEngine (/evolution) proof capture active!");
+                break;
+            }
         }
 
         // Process direct test scenario and spawn routing arguments

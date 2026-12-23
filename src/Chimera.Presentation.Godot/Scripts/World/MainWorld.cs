@@ -3,6 +3,7 @@ using Chimera.Core.Ecology;
 using Chimera.Core.Ecology.Agents;
 using Chimera.Core.Ecology.Appearance;
 using Chimera.Core.Ecology.Cycle;
+using Chimera.Core.Ecology.Hazards;
 using Chimera.Core.Ecology.Kinematics;
 using Chimera.Core.Ecology.Realization;
 using Chimera.Core.Macro.Acoustics;
@@ -383,6 +384,8 @@ public partial class MainWorld : Node3D
     // Ecology & Hazard Simulation components
     private HorizonTerrainSkirtRenderer? _horizonSkirtRenderer;
     private EnvironmentalHazardCycle _hazardCycle = null!;
+    private DiluvianRainHazardEngine _diluvianHazardEngine = null!;
+    private volatile float _heroDiluvianCrushForceNewtons;
     private ShelterEvacuationController _evacuationController = null!;
     private EcologyRealizer _ecologyRealizer = null!;
     private VoxelPathfinder _pathfinder = null!;
@@ -472,6 +475,8 @@ public partial class MainWorld : Node3D
     private AudioStreamPlayer? _rumblePlayer;
     private AudioStreamGeneratorPlayback? _rumblePlayback;
     private float _rumblePhase;
+    private float _rumbleSubPhase;
+    private float _rumbleFilteredNoise;
     private readonly Random _audioRng = new(42);
     private AmbientMusicManager _musicManager = null!;
 

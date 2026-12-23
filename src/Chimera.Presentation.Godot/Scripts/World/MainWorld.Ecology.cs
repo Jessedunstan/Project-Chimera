@@ -266,11 +266,13 @@ public partial class MainWorld
         if (request == HazardRequestNextPhase)
         {
             _hazardCycle.ForceNextPhase(simTick, in _stormSettings);
+            _diluvianHazardEngine?.SyncFromHazardCycle(_hazardCycle, simTick * 60UL);
         }
         else if (request == HazardRequestEnd)
         {
             Interlocked.Exchange(ref _hazardEndedByCommand, 1);
             _hazardCycle.ResetCycle(_hazardCycle.CycleDurationSeconds);
+            _diluvianHazardEngine?.ResetCycle();
             _evacuationController?.Reset(); // the hazard ended: the dens open and the creatures leave
         }
         _commandChat?.AddLogMessage($"[color=#4fc3f7]🌧 Hazard:[/color] phase {_hazardCycle.CurrentPhase}, cycle timer {_hazardCycle.CurrentCycleTimerSeconds} s of {_hazardCycle.CycleDurationSeconds} s.");

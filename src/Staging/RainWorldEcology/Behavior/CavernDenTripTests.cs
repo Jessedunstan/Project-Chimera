@@ -331,4 +331,58 @@ public sealed class CavernDenTripTests
 
         Assert.Equal(0L, allocated);
     }
+
+    [Fact]
+    public void DenTrip_FullWeatherHazardCycleEnd_ReturnsLizardHomeToRoaming()
+    {
+        var world = new VoxelWorld();
+        for (int x = -4; x <= 20; x++)
+            for (int z = -4; z <= 4; z++)
+                world.SetVoxel(x, 0, z, new Voxel(MaterialId.RockGranite));
+
+        var storm = StormWaterSettings.FromBank(new ContinuousParameterBank());
+        var cycle = new EnvironmentalHazardCycle(CycleSeconds);
+        var pathfinder = new Chimera.Core.Navigation.VoxelPathfinder();
+        var home = new Vector3(1.5f, 1.0f, 0.5f);
+        var den = new Vector3(12.5f, 1.0f, 0.5f);
+        var pos = home;
+        var trip = new CavernDenTrip(home, den);
+
+        bool reachedDen = false;
+        bool returnedToClear = false;
+        ulong microTick = 0;
+
+        for (int sec = 1; sec <= 1200; sec++)
+        {
+            var prev = cycle.CurrentPhase;
+            cycle.StepWeatherTick((ulong)sec, cloudWater01: 0.5f, in storm);
+            for (int f = 0; f < 60; f++)
+            {
+                microTick++;
+                if (trip.Step(microTick, cycle, pos, in Settings, world, pathfinder))
+                    pos += new Vector3(trip.DesiredVelocity.X, 0.0f, trip.DesiredVelocity.Z) * (1.0f / 60.0f);
+                if (trip.Phase == DenTripPhase.AtDen) reachedDen = true;
+            }
+            if (prev == RainHazardPhase.LethalDownpour && cycle.CurrentPhase == RainHazardPhase.Clear)
+            {
+                returnedToClear = true;
+                for (int afterSec = 1; afterSec <= 20; afterSec++)
+                {
+                    cycle.StepWeatherTick((ulong)(sec + afterSec), cloudWater01: 0.5f, in storm);
+                    for (int f = 0; f < 60; f++)
+                    {
+                        microTick++;
+                        if (trip.Step(microTick, cycle, pos, in Settings, world, pathfinder))
+                            pos += new Vector3(trip.DesiredVelocity.X, 0.0f, trip.DesiredVelocity.Z) * (1.0f / 60.0f);
+                    }
+                }
+                break;
+            }
+        }
+
+        Assert.True(reachedDen, "Lizard must reach its den during the hazard.");
+        Assert.True(returnedToClear, "Hazard must end naturally back to Clear.");
+        Assert.Equal(DenTripPhase.Roaming, trip.Phase);
+        Assert.InRange(Vector3.Distance(pos, home), 0.0f, Settings.ArrivalRadiusM + 0.1f);
+    }
 }
