@@ -112,6 +112,7 @@ public partial class MainWorld
                     out var groundPulse))
             {
                 _lastHeroGroundPulse = groundPulse;
+                EvaluateHeroGranularFootprint(in groundPulse);
                 int gx = (int)MathF.Floor(groundPulse.Origin.X) - (int)_shelterCenterPos.X + 8;
                 int gy = (int)MathF.Floor(groundPulse.Origin.Y) - (int)_shelterCenterPos.Y + 8;
                 int gz = (int)MathF.Floor(groundPulse.Origin.Z) - (int)_shelterCenterPos.Z + 8;

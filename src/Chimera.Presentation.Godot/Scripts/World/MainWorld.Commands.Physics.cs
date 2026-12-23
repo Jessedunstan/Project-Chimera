@@ -82,6 +82,11 @@ public partial class MainWorld
                 TryHandleFluvialCommand(verb, parts);
                 break;
 
+            case "/footprint":
+            case "/granular":
+                TryHandleGranularFootprintCommand(verb);
+                break;
+
             case "/somatic":
                 {
                     var testField = new SomaticSensoryField(
