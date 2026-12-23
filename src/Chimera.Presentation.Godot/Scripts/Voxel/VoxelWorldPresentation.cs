@@ -974,6 +974,7 @@ public partial class VoxelWorldPresentation : Node3D
         {
             var flyingLimb = new SeveredVoxelLimbNode();
             flyingLimb.Initialize(victimEntityId, rigPartId, detachedPos, linearVelocity, angularVelocity, detachedExtents, limbColor, _severedCapShader);
+            flyingLimb.VoxelWorld = VoxelWorldVolume;
             flyingLimb.GroundHeightAt = GroundHeightAt;
             AddChild(flyingLimb);
         }

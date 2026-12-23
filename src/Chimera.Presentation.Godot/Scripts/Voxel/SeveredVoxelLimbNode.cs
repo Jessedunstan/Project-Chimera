@@ -3,6 +3,8 @@ using Godot;
 using GColor = Godot.Color;
 using GVector3 = Godot.Vector3;
 using GBasis = Godot.Basis;
+using SVector3 = System.Numerics.Vector3;
+using Chimera.Core.Physics;
 using Chimera.Core.Voxels;
 
 namespace Chimera.Presentation.Godot.Voxel;
@@ -20,6 +22,7 @@ public partial class SeveredVoxelLimbNode : Node3D
     private StandardMaterial3D _skinMaterial = null!;
     private ShaderMaterial _capMaterial = null!;
 
+    private SeveredVoxelGibEntity _gib;
     private GVector3 _linearVelocity = GVector3.Zero;
     private GVector3 _angularVelocity = GVector3.Zero;
     private GVector3 _extents = new GVector3(0.2f, 0.7f, 0.25f);
@@ -33,7 +36,10 @@ public partial class SeveredVoxelLimbNode : Node3D
 
     public byte PartId { get; private set; }
 
-    /// <summary>Top of the ground (world Y) below a point, from the real voxels. Null: the ground is at Y = 0.</summary>
+    /// <summary>Authoritative Core voxel volume for swept AABB gib collision.</summary>
+    public IVoxelVolume? VoxelWorld { get; set; }
+
+    /// <summary>Fallback ground height (world Y) when VoxelWorld is unavailable.</summary>
     public System.Func<GVector3, float>? GroundHeightAt { get; set; }
     public ulong VictimEntityId { get; private set; }
 
@@ -53,6 +59,16 @@ public partial class SeveredVoxelLimbNode : Node3D
         _linearVelocity = linearVelocity;
         _angularVelocity = angularVelocity;
         _extents = extents;
+        _gib = new SeveredVoxelGibEntity(
+            victimId,
+            partId,
+            new SVector3(position.X, position.Y, position.Z),
+            new SVector3(linearVelocity.X, linearVelocity.Y, linearVelocity.Z),
+            new SVector3(extents.X * 0.5f, extents.Y * 0.5f, extents.Z * 0.5f));
+        if (angularVelocity.LengthSquared() > 1e-4f)
+        {
+            _gib.AngularVelocity = new SVector3(angularVelocity.X, angularVelocity.Y, angularVelocity.Z);
+        }
 
         // 1. Limb Body Material
         _skinMaterial = new StandardMaterial3D
@@ -102,7 +118,28 @@ public partial class SeveredVoxelLimbNode : Node3D
             return;
         }
 
-        // If at rest on solid terrain, stop physics integration
+        if (VoxelWorld != null)
+        {
+            if (_gib.IsSettled == 1)
+                return;
+
+            float bloodMl = _gib.StepPhysics(VoxelWorld, dt, Gravity);
+            Position = new GVector3(_gib.Position.X, _gib.Position.Y, _gib.Position.Z);
+            if (bloodMl > 0f && _capMaterial != null)
+            {
+                _capMaterial.SetShaderParameter("u_bleed_intensity", 0.4f + Math.Clamp(_gib.RemainingBloodMl / 120.0f, 0f, 1f) * 1.4f);
+            }
+            var ang = _gib.AngularVelocity;
+            float angLen = ang.Length();
+            if (angLen > 1e-4f)
+            {
+                var axis = new GVector3(ang.X / angLen, ang.Y / angLen, ang.Z / angLen);
+                Basis = Basis.Rotated(axis, angLen * dt);
+            }
+            return;
+        }
+
+        // Fallback when VoxelWorld is unavailable
         if (_isGrounded && _linearVelocity.LengthSquared() < 0.01f && _angularVelocity.LengthSquared() < 0.01f)
         {
             return;
