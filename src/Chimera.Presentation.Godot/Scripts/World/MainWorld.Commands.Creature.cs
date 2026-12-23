@@ -28,6 +28,11 @@ public partial class MainWorld
                 HandleEvoCommand(parts);
                 break;
 
+            case "/anatomy":
+            case "/bite":
+                TryHandleAnatomyCommand(verb, parts);
+                break;
+
             case "/sky":
                 _cloudRenderer?.SetCloudLayer(108.0f, 38.0f);
                 if (_skyCreatureEngine.CreatureCount > 0)
