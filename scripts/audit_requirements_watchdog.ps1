@@ -520,6 +520,197 @@ $checks = @{
             return @{ Pass = $ok; Note = if ($ok) { "Turn-mode xUnit tests & Godot isometric wiring present" } else { "Missing turn-mode xUnit tests or Godot wiring (REQ-TURN-05)" } }
         }
     }
+
+    # 12_ORB_POSSESSION
+    "REQ-ORB-01" = @{
+        Watch = @("src\Chimera.Core\Voxels\WorldConfig.cs", "src\Chimera.Core\MathEngine\SliderId.cs", "src\Chimera.Presentation.Godot\Scripts")
+        Verify = {
+            $hasConfig = (Test-PatternInFiles @("src\Chimera.Core\Voxels\WorldConfig.cs", "src\Chimera.Core\MathEngine\SliderId.cs") "AgeBond") -and (Test-PatternInFiles @("src\Chimera.Core\Voxels\WorldConfig.cs", "src\Chimera.Core\MathEngine\SliderId.cs") "AgeOpenWorld")
+            $hasIntro = Test-PatternInFiles @("src\Chimera.Presentation.Godot\Scripts") "BirthIntro|AgeUpSlideshow"
+            $ok = $hasConfig -and $hasIntro
+            return @{ Pass = $ok; Note = if ($ok) { "Mandatory fresh birth intro & AgeBond/AgeOpenWorld wired" } else { "Missing fresh birth age-up intro & AgeBond/AgeOpenWorld config (Config=$hasConfig, IntroUI=$hasIntro)" } }
+        }
+    }
+    "REQ-ORB-02" = @{
+        Watch = @("src\Chimera.Core\Micro\AI\CollectorOrbFamiliarEngine.cs", "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.CollectorOrb.cs", "src\Chimera.Core\MathEngine\SliderId.cs")
+        Verify = {
+            $hasOrb = (Test-Path "src\Chimera.Core\Micro\AI\CollectorOrbFamiliarEngine.cs") -and (Test-Path "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.CollectorOrb.cs")
+            $hasBond = Test-PatternInFiles @("src\Chimera.Core\Micro\AI\CollectorOrbFamiliarEngine.cs", "src\Chimera.Core\MathEngine\SliderId.cs", "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.CollectorOrb.cs") "OrbBond|AgeBond|TameOrb"
+            $ok = $hasOrb -and $hasBond
+            return @{ Pass = $ok; Note = if ($ok) { "Orb manifestation at birth & age-16 bonding wired" } else { "CollectorOrbFamiliarEngine exists ($hasOrb), missing birth manifestation & age-16 orb bonding (OrbBond=$hasBond)" } }
+        }
+    }
+    "REQ-ORB-03" = @{
+        Watch = @("src\Chimera.Core\Micro\AI\CollectorOrbFamiliarEngine.cs", "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.CollectorOrb.cs")
+        Verify = {
+            $hasFilter = Test-PatternInFiles @("src\Chimera.Core\Micro\AI\CollectorOrbFamiliarEngine.cs", "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.CollectorOrb.cs") "KeepFilter|OrbKeepFilter"
+            $hasCliffDump = Test-PatternInFiles @("src\Chimera.Core\Micro\AI\CollectorOrbFamiliarEngine.cs", "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.CollectorOrb.cs") "CliffDump|DumpPortal"
+            $ok = $hasFilter -and $hasCliffDump
+            return @{ Pass = $ok; Note = if ($ok) { "Filtered cliff-dump portal & idle-tick ejection wired" } else { "Missing orb keep-filters & idle-tick cliff-dump portal (Filter=$hasFilter, CliffDump=$hasCliffDump)" } }
+        }
+    }
+    "REQ-ORB-04" = @{
+        Watch = @("src\Chimera.Core\Physics\PhysicalSpellEngine.cs", "src\Chimera.Presentation.Godot\Scripts\Magic\SpellcraftingMatrixModal.cs", "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.Spells.cs")
+        Verify = {
+            $hasBase = (Test-Path "src\Chimera.Core\Physics\PhysicalSpellEngine.cs") -and (Test-Path "src\Chimera.Presentation.Godot\Scripts\Magic\SpellcraftingMatrixModal.cs")
+            $hasOrbSpellcraft = Test-PatternInFiles @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts") "OrbSpellcraft|NpcWizardSpell|SpellcraftEfficiency"
+            $ok = $hasBase -and $hasOrbSpellcraft
+            return @{ Pass = $ok; Note = if ($ok) { "Orb combinatorial spellcraft & NPC wizard efficiency disparity wired" } else { "PhysicalSpellEngine/SpellcraftingMatrixModal exist ($hasBase), missing orb-granted descendant spellcraft & NPC wizard disparity (OrbSpellcraft=$hasOrbSpellcraft)" } }
+        }
+    }
+    "REQ-ORB-05" = @{
+        Watch = @("src\Chimera.Core\Micro\AI\CollectorOrbFamiliarEngine.cs", "src\Chimera.Core\Micro\Fantasy\HeroFate.cs")
+        Verify = {
+            $hasRegen = Test-PatternInFiles @("src\Chimera.Core") "NonCombatRegen|OrbRegen|IsOutOfCombat"
+            $hasStabilize = Test-PatternInFiles @("src\Chimera.Core") "StabilizeWound|WoundStabiliz"
+            $ok = $hasRegen -and $hasStabilize
+            return @{ Pass = $ok; Note = if ($ok) { "Orb non-combat non-jumping regeneration & wound stabilization wired" } else { "Missing orb out-of-combat non-jumping regeneration & wound stabilization (Regen=$hasRegen, Stabilize=$hasStabilize)" } }
+        }
+    }
+    "REQ-ORB-06" = @{
+        Watch = @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts")
+        Verify = {
+            $ok = Test-PatternInFiles @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts") "OrbImageComm|ImageOnlyOrb|OrbSpeechImage"
+            return @{ Pass = $ok; Note = if ($ok) { "Image-only AI orb communication pipeline wired" } else { "Missing curated image-only VLM/image orb communication pipeline (REQ-ORB-06)" } }
+        }
+    }
+    "REQ-ORB-07" = @{
+        Watch = @("src\Chimera.Core\Micro\Fantasy\HeroFate.cs", "src\Chimera.Core\Ecology\Possession\CreaturePossession.cs", "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.Afterlife.cs")
+        Verify = {
+            $hasFate = Test-Path "src\Chimera.Core\Micro\Fantasy\HeroFate.cs"
+            $hasRescue = Test-PatternInFiles @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts") "FetchHealer|RescueMonk|OrbPossessOnDeath"
+            $ok = $hasFate -and $hasRescue
+            return @{ Pass = $ok; Note = if ($ok) { "Orb death rescue (40m healer fetch & host possession) wired" } else { "HeroFate/CreaturePossession exist ($hasFate), missing 40m orb healer/Monk fetch & auto-possess on death (Rescue=$hasRescue)" } }
+        }
+    }
+    "REQ-ORB-08" = @{
+        Watch = @("src\Chimera.Core\Voxels\WorldConfig.cs", "src\Chimera.Core\MathEngine\SliderId.cs", "src\Chimera.Core\Micro\Fantasy\HeroFate.cs")
+        Verify = {
+            $hasSliders = (Test-PatternInFiles @("src\Chimera.Core\Voxels\WorldConfig.cs", "src\Chimera.Core\MathEngine\SliderId.cs") "LeapRadiusM") -and (Test-PatternInFiles @("src\Chimera.Core\Voxels\WorldConfig.cs", "src\Chimera.Core\MathEngine\SliderId.cs") "HardLeashM")
+            $hasFastFwd = Test-PatternInFiles @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts") "EmptyRadiusFastForward|HostlessTimeout|SkyTimelinePull"
+            $ok = $hasSliders -and $hasFastFwd
+            return @{ Pass = $ok; Note = if ($ok) { "40m leap, 60m hard leash & empty-radius 2.5D fast-forward wired" } else { "Missing LeapRadiusM/HardLeashM & empty-radius 2.5D Commander fast-forward (Sliders=$hasSliders, FastFwd=$hasFastFwd)" } }
+        }
+    }
+    "REQ-ORB-09" = @{
+        Watch = @("src\Chimera.Core\Micro\Fantasy\HeroFate.cs", "src\Chimera.Core\MathEngine\SliderId.cs", "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.Afterlife.cs")
+        Verify = {
+            $hasLockSlider = Test-PatternInFiles @("src\Chimera.Core\Voxels\WorldConfig.cs", "src\Chimera.Core\MathEngine\SliderId.cs") "HostLockSec"
+            $hasStayPrompt = Test-PatternInFiles @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts") "StayAsHost|PrimaryHostLock"
+            $hasResRip = Test-PatternInFiles @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts") "ResurrectionRip|RipBackToReincarnation"
+            $ok = $hasLockSlider -and $hasStayPrompt -and $hasResRip
+            return @{ Pass = $ok; Note = if ($ok) { "40-min host lock-in popup & resurrection rip wired" } else { "HeroFate.HostAttached exists, missing HostLockSec, Stay-as-host prompt, and resurrection rip (LockSlider=$hasLockSlider, StayPrompt=$hasStayPrompt, ResRip=$hasResRip)" } }
+        }
+    }
+    "REQ-ORB-10" = @{
+        Watch = @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts")
+        Verify = {
+            $hasTrails = Test-PatternInFiles @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts") "SoulTrail|RedToBlueTrail"
+            $hasAbsorb = Test-PatternInFiles @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts") "KillAbsorbOrb|NewerIncarnation|FirstSoulLore"
+            $ok = $hasTrails -and $hasAbsorb
+            return @{ Pass = $ok; Note = if ($ok) { "First-Soul per-entity orbs, Red-to-Blue trails & kill absorption wired" } else { "Missing First-Soul lore, Red-to-Blue orb trails & kill-absorb incarnation (Trails=$hasTrails, Absorb=$hasAbsorb)" } }
+        }
+    }
+    "REQ-ORB-11" = @{
+        Watch = @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts")
+        Verify = {
+            $ok = Test-PatternInFiles @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts") "TimelineRespawn|ForgetEverything|RememberEverything"
+            return @{ Pass = $ok; Note = if ($ok) { "Timeline Respawn modes (Baby, Existing Character, Forget Everything) wired" } else { "Missing Timeline Respawn modes (Baby slideshow, Spacebar blackout, Forget Everything) (REQ-ORB-11)" } }
+        }
+    }
+    "REQ-ORB-12" = @{
+        Watch = @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts", "docs\CREATURE_REFERENCE_CATALOG.md")
+        Verify = {
+            $hasThreshold = Test-PatternInFiles @("src\Chimera.Core\Voxels\WorldConfig.cs", "src\Chimera.Core\MathEngine\SliderId.cs") "CodexRedeemMin"
+            $hasStates = Test-PatternInFiles @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts") "CreatureCodex"
+            $hasCatalogRules = Test-PatternInFiles @("docs\CREATURE_REFERENCE_CATALOG.md") "absorbed.*became|became.*absorbed"
+            $ok = $hasThreshold -and $hasStates -and $hasCatalogRules
+            return @{ Pass = $ok; Note = if ($ok) { "Numbered Creature Codex (absorbed vs became, Redeem=30) & catalog rules wired" } else { "Missing Numbered Creature Codex absorbed/became/Redeem & per-species catalog rules (CodexRedeemMin=$hasThreshold, CreatureCodex=$hasStates, CatalogRules=$hasCatalogRules)" } }
+        }
+    }
+    "REQ-ORB-13" = @{
+        Watch = @("src\Chimera.Core\Director", "src\Chimera.Core\MathEngine\SliderId.cs", "src\Chimera.Core\Voxels\WorldConfig.cs")
+        Verify = {
+            $hasDelay = Test-PatternInFiles @("src\Chimera.Core\Voxels\WorldConfig.cs", "src\Chimera.Core\MathEngine\SliderId.cs") "ConspiracyDelaySec"
+            $hasDirector = Test-PatternInFiles @("src\Chimera.Core\Director") "ConspiracyDirector|HostileGoalInjection"
+            $ok = $hasDelay -and $hasDirector
+            return @{ Pass = $ok; Note = if ($ok) { "Escalating Conspiracy Director wired with ConspiracyDelaySec" } else { "Missing ConspiracyDelaySec & escalating post-bond NPC conspiracy goal injection (Delay=$hasDelay, Director=$hasDirector)" } }
+        }
+    }
+    "REQ-ORB-14" = @{
+        Watch = @("src\Chimera.Core\Micro\Psychology\BrainBubbleClosedLoopEngine.cs", "src\Chimera.Narrative\ColonistDialogueHumanizer.cs")
+        Verify = {
+            $ok = Test-PatternInFiles @("src\Chimera.Core", "src\Chimera.Narrative", "src\Chimera.Presentation.Godot\Scripts") "GoalToJustification|PostHocJustification|BiologicalImperativeTrace"
+            return @{ Pass = $ok; Note = if ($ok) { "Deterministic Goal-to-Justification boundary & post-hoc LLM explanation wired" } else { "Missing deterministic Goal/BiologicalImperative trace & post-hoc LLM justification boundary (REQ-ORB-14)" } }
+        }
+    }
+
+    # 13_PORTALS_ENDGAME
+    "REQ-PRT-01" = @{
+        Watch = @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts")
+        Verify = {
+            $ok = Test-PatternInFiles @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts") "AlienPhysicsPortal|BookshelfPortalHub|PublishPortal"
+            return @{ Pass = $ok; Note = if ($ok) { "Alien physics portals & Interstellar bookshelf hub wired" } else { "Missing Midnight-Gospel alien physics portals & bookshelf hub (REQ-PRT-01)" } }
+        }
+    }
+    "REQ-PRT-02" = @{
+        Watch = @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts")
+        Verify = {
+            $ok = Test-PatternInFiles @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts") "OriginPortal|CentralPortalColumn|ProtectedPortalZone"
+            return @{ Pass = $ok; Note = if ($ok) { "Birth origin portal & 2km protected central portal column wired" } else { "Missing birth origin portal & 2km protected central portal column (REQ-PRT-02)" } }
+        }
+    }
+    "REQ-PRT-03" = @{
+        Watch = @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts")
+        Verify = {
+            $ok = Test-PatternInFiles @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts") "CitizenQuestGuild|QuestGuild|PostFarmRequest"
+            return @{ Pass = $ok; Note = if ($ok) { "Citizen Quest Guild wired to live settlement needs" } else { "Missing Citizen Quest Guild driven by live settlement needs (REQ-PRT-03)" } }
+        }
+    }
+    "REQ-PRT-04" = @{
+        Watch = @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts")
+        Verify = {
+            $ok = Test-PatternInFiles @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts") "RestCampfire|CampfireBuff|CampfireRest"
+            return @{ Pass = $ok; Note = if ($ok) { "WoW-style Campfires (heal, mana/stamina, nourish, sleep, stacked buffs) wired" } else { "Missing WoW-style Campfire gameplay (healing, mana/stamina, sleep, stacked party buffs) (REQ-PRT-04)" } }
+        }
+    }
+    "REQ-PRT-05" = @{
+        Watch = @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts")
+        Verify = {
+            $ok = Test-PatternInFiles @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts") "AbyssalMagma|PureManaLake|TripleBarrier"
+            return @{ Pass = $ok; Note = if ($ok) { "Abyssal 2+ mile purple mana magma, pure mana lake & triple-barrier floor wired" } else { "Missing Abyssal purple mana magma, pure mana lake & 3x2m barrier floor (REQ-PRT-05)" } }
+        }
+    }
+    "REQ-PRT-06" = @{
+        Watch = @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts")
+        Verify = {
+            $ok = Test-PatternInFiles @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts") "ManaPoisoning|ManaAbsorptionRate|DepthManaDrain"
+            return @{ Pass = $ok; Note = if ($ok) { "Depth mana poisoning & spirit beast mana absorption rate wired" } else { "Missing depth mana poisoning & spirit beast mana absorption rate upgrade (REQ-PRT-06)" } }
+        }
+    }
+    "REQ-PRT-07" = @{
+        Watch = @("src\Chimera.Core\Micro\Combat\MomentumParryAndBossGauntletEngine.cs", "src\Chimera.Core\Ecology")
+        Verify = {
+            $ok = Test-PatternInFiles @("src\Chimera.Core") "ManaLakeMetamorphosis|AdolescentBoss|RivalArenaInvasion"
+            return @{ Pass = $ok; Note = if ($ok) { "Territorial adolescent bosses (metamorphosis emergence, 50% retreat, rival invasion) wired" } else { "MomentumParryAndBossGauntletEngine exists, missing pure-mana-lake metamorphosis emergence, 50% HP retreat & rival arena invasion (REQ-PRT-07)" } }
+        }
+    }
+    "REQ-PRT-08" = @{
+        Watch = @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts")
+        Verify = {
+            $ok = Test-PatternInFiles @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts") "PrimordialDragon|FalseSun|ManaGrazer"
+            return @{ Pass = $ok; Note = if ($ok) { "Primordial Dragon False Sun & mana-grazer/predator Hollow Earth ecology wired" } else { "Missing Primordial Dragon False Sun egg & Hollow Earth mana-grazer/predator ecology (REQ-PRT-08)" } }
+        }
+    }
+    "REQ-PRT-09" = @{
+        Watch = @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts", "src\Chimera.Presentation.Godot\Shaders")
+        Verify = {
+            $hasFlatDim = Test-PatternInFiles @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts") "HollowEarthDimension|AntipodalSky"
+            $hasStaging = Test-Path "src\Staging\HollowEarthRadial"
+            $ok = $hasFlatDim -and $hasStaging
+            return @{ Pass = $ok; Note = if ($ok) { "Hollow Earth Option A flat-grid dimension, antipodal sky & radial R&D folder present" } else { "Missing Hollow Earth Option A flat-grid dimension/antipodal sky ($hasFlatDim) & src/Staging/HollowEarthRadial ($hasStaging)" } }
+        }
+    }
 }
 
 # Load existing cache
