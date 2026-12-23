@@ -17,4 +17,4 @@ if %ERRORLEVEL% NEQ 0 (
 )
 
 echo Starting Godot Interactive Simulation Viewport...
-"C:\Users\para-\chimera_tools\godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64.exe" --path .
+powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "%USERPROFILE%\.gemini\config\scripts\auto_record.ps1" -LaunchExe "C:\Users\para-\chimera_tools\godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64.exe" -LaunchArgs "--path ." -WorkingDir "%CD%" -OutFile "%USERPROFILE%\Videos\AntigravityCaptures\latest_chimera_main.mp4"
