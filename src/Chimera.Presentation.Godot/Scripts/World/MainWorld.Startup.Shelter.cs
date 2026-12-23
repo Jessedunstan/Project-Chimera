@@ -163,6 +163,7 @@ public partial class MainWorld
         _hydrologyEngine = new DfSubterraneanHydrologyEngine(HydrologySizeX, HydrologySizeY, HydrologySizeZ);
         SubterraneanHydrologyCoupler.PopulateFromVoxelWorld(_hydrologyEngine, _voxelWorld, _hydrologyOffsetX, _hydrologyOffsetY, _hydrologyOffsetZ);
         InitializePressurizedHydrology(playerBaseX, groundY, playerBaseZ);
+        InitializeDfSliders();
 
         var denPos = new SVector3(shelterX + 2, shelterY + 1, shelterZ + 2);
         _surfaceDen = new ShelterDen("DEN_SURFACE_ALPHA", "ROOM_SURFACE", denPos, maxCapacity: 4);

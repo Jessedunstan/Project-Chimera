@@ -755,6 +755,7 @@ public partial class MainWorld
                 ProjectBuilderCrewPawns(_publishedPawnsScratch);
 
                 _diluvianHazardEngine?.SyncFromHazardCycle(_hazardCycle, microTick);
+                StepDynamicEcology(microTick);
                 _heroDiluvianCrushForceNewtons = _diluvianHazardEngine != null
                     ? _diluvianHazardEngine.CalculateHydraulicCrushForce(currentHeroBody.Position, _voxelWorld)
                     : 0.0f;

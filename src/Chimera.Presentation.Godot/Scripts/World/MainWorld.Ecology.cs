@@ -319,6 +319,10 @@ public partial class MainWorld
     private bool TryHandleEcologyCommand(string verb, string[] parts)
     {
         string sub = parts.Length >= 2 ? parts[1].ToLowerInvariant() : "status";
+        if (verb == "/dyneco" || verb == "dyneco")
+        {
+            return TryHandleDynamicEcologyCommand(parts);
+        }
         if ((verb == "/lizard" || verb == "lizard") && sub == "camo")
         {
             _commandChat?.AddLogMessage($"[color=#00e5ff]🦎 /lizard camo:[/color] {DescribeWhiteLizardCamo()} | Conceal at stealth >= {_camoConcealSettings.ConcealThreshold:F2} and speed <= {_camoConcealSettings.StillSpeedMs:F2} m/s.");

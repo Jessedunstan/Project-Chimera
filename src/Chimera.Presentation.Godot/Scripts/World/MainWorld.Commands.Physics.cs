@@ -19,6 +19,10 @@ public partial class MainWorld
     {
         switch (verb)
         {
+            case "/dfslider":
+            case "/dfsliders":
+                return TryHandleDfSlidersCommand(parts);
+
             case "/enthalpy":
             case "/phase":
                 {
