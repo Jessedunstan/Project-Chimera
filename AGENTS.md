@@ -18,7 +18,7 @@
 - **Law XIII (Sim-First Visual Goal & Presentation-Sim Sync Law):** Visual goals described from the presentation layer MUST be implemented **first in the simulation layer (`Chimera.Core`)** and then represented and presented accurately in `Chimera.Presentation.Godot` so presentation and simulation never drift out of sync.
 
 ## 1. Canonical 3-Chat Studio Topology & Lane Ownership
-1. **`1 - COMMANDER (Mainline & Gameplay)`:** Owns `src/Chimera.Core/`, `src/Chimera.Presentation.Godot/` (`MainWorld*.cs`: one partial class in many files, map in `docs/MAINWORLD_FILE_MAP.md`), `src/Chimera.Tests/`, `docs/MASTER_PLAN_SYNC.json`. Integrates & verifies in TEST SEED `3249654f4f44954` (`dotnet build Chimera.sln --no-incremental`).
+1. **`1 - COMMANDER (Mainline & Gameplay)`:** Owns `src/Chimera.Core/`, `src/Chimera.Presentation.Godot/` (`MainWorld*.cs`: one partial class in many files, map in `docs/MAINWORLD_FILE_MAP.md`), `src/Chimera.Tests/`, `docs/MASTER_PLAN_SYNC.json`. Integrates & verifies in TEST SEED `3249654f4f44954` (`dotnet build Chimera.sln --no-incremental`). Authorized for End-of-Run Gated Batch Auto-Push (`git push origin main`, fast-forward only, never `--force`) once `scripts/verify_all.ps1` passes 9/9.
 2. **`2 - TEST SEED & R&D (Isolated Deep-Sim)`:** Owns `src/Staging/<Module>/` & `TESTS/` ONLY.
 3. **`3 - SKILL UP & WATCHDOG (Meta, Wiki & Audit)`:** Owns `AGENTS.md`, `.agents/skills/`, `docs/`, `wiki/`, `scripts/`.
 - **Lane Guard & Anti-Usurpation Invariant:** Non-Commander chats cannot edit `Chimera.Core` or `MainWorld*.cs` (unless explicitly authorized by user). **Anti-Identity-Amnesia:** Verify identity from `transcript.jsonl` step 0 after compaction.

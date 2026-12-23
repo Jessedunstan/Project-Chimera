@@ -4,7 +4,7 @@
 - **Target Chat:** `1 - COMMANDER (Mainline & Gameplay)`
 - **Date:** 2026-12-23T15:18:00+13:00
 - **Archived Prior Handoff:** `docs/archive/HANDOFF_2026-12-22_1-COMMANDER_Pillar7.md`
-- **Standing Autonomous Local-Commit Policy:** User authorized `1 - COMMANDER` to auto-run **scoped local `git commit`s on `main`** after verified sprints without asking (never `git push`; check `git status` + `STUDIO_RADAR.json` first).
+- **Standing Autonomous Commit & Gated Auto-Push Policy:** User authorized `1 - COMMANDER` to auto-run **scoped local `git commit`s on `main`** after verified sprints, and **End-of-Run Gated Batch Auto-Push** (`git push origin main`, fast-forward only, never `--force`) once at the end of `/do-all` after `scripts/verify_all.ps1` passes 9/9 (check `git status` + `STUDIO_RADAR.json` first; side chats never push).
 - **Current Verified State on `main`:**
   - `752893d` plus **Afterlife Corpse Severed-Limb Parity**:
     - `MainWorld.Afterlife.cs` (`SpawnFateCorpse`): iterates `PawnBodyPartRegistry.TotalParts`, queries `AnatomicalCombatResolver.GetPartCondition(_heroCombatAnatomy, in health, part) == HumanoidPartCondition.Severed`, maps via `RigLimbIdFor(part)`, and applies `_fateCorpseRig.TrySeverLimb(...)` with severed tissue caps.
