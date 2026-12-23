@@ -80,6 +80,7 @@ public partial class MinecraftCommandChat : Control
         new("/breach", "/breach", "Mine breach channel through dam to trigger continuous lake flood", "🧪 Proving Grounds"),
 
         // 🌊 Hydrology & Fluids
+        new("/pressurized", "/pressurized [recenter]", "Inspect or recenter live DfPressurizedHydrologyEngine hydrostatic head & blowout telemetry", "🌊 Hydrology & Fluids", "/pressurized"),
         new("/surge", "/surge", "Trigger pressurized aquifer reservoir breach surge", "🌊 Hydrology & Fluids"),
         new("/drain", "/drain", "Step steepest-descent fluvial drainage accumulation", "🌊 Hydrology & Fluids"),
         new("/flood", "/flood <volume>", "Discharge continuous water volume into lowest sink", "🌊 Hydrology & Fluids", "/flood 128"),

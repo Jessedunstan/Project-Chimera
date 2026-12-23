@@ -460,6 +460,7 @@ public partial class MainWorld
                 {
                     SubterraneanHydrologyCoupler.NotifyVoxelMined(_hydrologyEngine, priorOrder.TargetX, priorOrder.TargetY, priorOrder.TargetZ, _hydrologyOffsetX, _hydrologyOffsetY, _hydrologyOffsetZ);
                 }
+                OnVoxelMinedPressurizedHydrology(priorOrder.TargetX, priorOrder.TargetY, priorOrder.TargetZ, _currentSimMicroTick, out _);
                 SubterraneanHydrologyCoupler.PropagateLocalVoxelBreach(_voxelWorld, priorOrder.TargetX, priorOrder.TargetY, priorOrder.TargetZ, out _);
                 int caveInCount = DfStructuralIntegrityScanner.ScanAndExecuteCaveIns(_voxelWorld, priorOrder.TargetX, priorOrder.TargetY, priorOrder.TargetZ, caveInScratch);
                 for (int i = 0; i < caveInCount; i++)
@@ -474,6 +475,7 @@ public partial class MainWorld
                 {
                     SubterraneanHydrologyCoupler.NotifySolidVoxelPlaced(_hydrologyEngine, priorOrder.TargetX, priorOrder.TargetY, priorOrder.TargetZ, _hydrologyOffsetX, _hydrologyOffsetY, _hydrologyOffsetZ);
                 }
+                OnSolidVoxelPlacedPressurizedHydrology(priorOrder.TargetX, priorOrder.TargetY, priorOrder.TargetZ, priorOrder.BuildMaterial);
                 _lastMiningFeedback = $"Colonist constructed [{priorOrder.BuildMaterial}] at ({priorOrder.TargetX}, {priorOrder.TargetY}, {priorOrder.TargetZ})!";
             }
             else if (priorJob is PawnJobKind.HarvestCrop or PawnJobKind.HaulToStockpile)

@@ -191,4 +191,116 @@ public sealed class PressurizedHydrologyCoreTests
         Assert.True(world.GetVoxel(-449, 65, -250).IsFluid, "Water must cascade down into open air above the granite floor.");
         Assert.True(world.GetVoxel(-448, 68, -250).IsFluid, "Weak SoilPeat retaining wall (40 kPa) must blow out under 58.86 kPa head pressure.");
     }
+
+    [Fact]
+    public void Coupler_PopulateAndSynchronize_PressurizedHydrology_BlowsOutWeakPeatDamAndDrainsEvents()
+    {
+        var world = new VoxelWorld();
+        int ox = -120, oy = 48, oz = 80;
+
+        // Solid granite floor at world Y = 49 (local y = 1) and basin walls around (-114, y, 86)
+        for (int x = ox; x < ox + 12; x++)
+        {
+            for (int z = oz; z < oz + 12; z++)
+            {
+                world.SetVoxel(x, oy + 1, z, Voxel.CreateSolid(MaterialId.RockGranite));
+            }
+        }
+
+        int colX = ox + 5;
+        int colZ = oz + 5;
+        for (int y = oy + 2; y <= oy + 7; y++)
+        {
+            world.SetVoxel(colX - 1, y, colZ, Voxel.CreateSolid(MaterialId.RockGranite));
+            world.SetVoxel(colX, y, colZ - 1, Voxel.CreateSolid(MaterialId.RockGranite));
+            world.SetVoxel(colX, y, colZ + 1, Voxel.CreateSolid(MaterialId.RockGranite));
+            world.SetVoxel(colX + 1, y, colZ, y == oy + 2
+                ? Voxel.CreateSolid(MaterialId.SoilPeat) // 40 kPa shear yield at base
+                : Voxel.CreateSolid(MaterialId.RockGranite));
+            world.SetVoxel(colX, y, colZ, Voxel.CreateFluid(MaterialId.LiquidWater, fluidDepth: 7));
+        }
+
+        var engine = new DfPressurizedHydrologyEngine(12, 10, 12);
+        SubterraneanHydrologyCoupler.PopulateFromVoxelWorld(engine, world, ox, oy, oz);
+
+        Span<DfHydrologyBreachEvent> events = stackalloc DfHydrologyBreachEvent[16];
+        int totalEvents = 0;
+        for (ulong t = 1; t <= 3; t++)
+        {
+            engine.Step(t);
+            totalEvents += engine.DrainBreachEvents(events[totalEvents..]);
+            SubterraneanHydrologyCoupler.SynchronizeToVoxelWorld(engine, world, ox, oy, oz);
+        }
+
+        Assert.True(totalEvents >= 1, "Weak SoilPeat base wall must emit a DfHydrologyBreachEvent.");
+        Assert.Equal((ushort)MaterialId.SoilPeat, events[0].VoxelMaterialId);
+        Assert.True(events[0].PressureHeadKPa > 40.0f, $"Expected > 40 kPa head, got {events[0].PressureHeadKPa}");
+        Assert.Equal(40.0f, events[0].MaterialShearYieldKPa);
+        Assert.True(events[0].BurstSpeedMps > 0f);
+
+        Assert.True(world.GetVoxel(colX + 1, oy + 2, colZ).IsFluid, "Blown-out SoilPeat wall must become water in VoxelWorld.");
+        Assert.True(world.GetVoxel(colX - 1, oy + 2, colZ).IsSolid, "Granite back wall must resist hydrostatic shear.");
+    }
+
+    [Fact]
+    public void Coupler_PressurizedHydrology_ZeroAllocationSteadyStatePopulateSync()
+    {
+        var world = new VoxelWorld();
+        int ox = 0, oy = 0, oz = 0;
+        for (int x = 0; x < 10; x++)
+        {
+            for (int z = 0; z < 10; z++)
+            {
+                world.SetVoxel(x, 0, z, Voxel.CreateSolid(MaterialId.RockGranite));
+            }
+        }
+        world.SetVoxel(4, 1, 4, Voxel.CreateFluid(MaterialId.LiquidWater, fluidDepth: 7));
+        world.SetVoxel(4, 2, 4, Voxel.CreateFluid(MaterialId.LiquidWater, fluidDepth: 7));
+
+        var engine = new DfPressurizedHydrologyEngine(10, 8, 10);
+        SubterraneanHydrologyCoupler.PopulateFromVoxelWorld(engine, world, ox, oy, oz);
+
+        Span<DfHydrologyBreachEvent> events = stackalloc DfHydrologyBreachEvent[16];
+        for (ulong t = 1; t <= 4; t++)
+        {
+            engine.Step(t);
+            engine.DrainBreachEvents(events);
+            SubterraneanHydrologyCoupler.SynchronizeToVoxelWorld(engine, world, ox, oy, oz);
+        }
+
+        long memBefore = GC.GetAllocatedBytesForCurrentThread();
+        for (ulong t = 5; t <= 20; t++)
+        {
+            engine.Step(t);
+            engine.DrainBreachEvents(events);
+            SubterraneanHydrologyCoupler.SynchronizeToVoxelWorld(engine, world, ox, oy, oz);
+        }
+        long memAfter = GC.GetAllocatedBytesForCurrentThread();
+
+        Assert.Equal(0, memAfter - memBefore);
+    }
+
+    [Fact]
+    public void Presentation_MainWorldWiresDfPressurizedHydrologyEngine()
+    {
+        string? dir = AppDomain.CurrentDomain.BaseDirectory;
+        while (dir != null && !System.IO.File.Exists(System.IO.Path.Combine(dir, "Chimera.sln")))
+            dir = System.IO.Directory.GetParent(dir)?.FullName;
+        Assert.NotNull(dir);
+
+        string worldDir = System.IO.Path.Combine(dir!, "src", "Chimera.Presentation.Godot", "Scripts", "World");
+        string mainWorldAll = string.Join("\n", System.Array.ConvertAll(
+            System.IO.Directory.GetFiles(worldDir, "MainWorld*.cs"),
+            System.IO.File.ReadAllText));
+
+        Assert.Contains("DfPressurizedHydrologyEngine", mainWorldAll);
+        Assert.Contains("DfPressurizedHydrologyTelemetry", mainWorldAll);
+        Assert.Contains("ProcessPressurizedHydrologyPresentation", mainWorldAll);
+        Assert.Contains("OnVoxelMinedPressurizedHydrology", mainWorldAll);
+
+        string matrixPath = System.IO.Path.Combine(dir!, "wiki", "presentation", "presentation_coverage_matrix.md");
+        string matrixText = System.IO.File.ReadAllText(matrixPath);
+        Assert.Contains("DfPressurizedHydrologyEngine.cs", matrixText);
+        Assert.DoesNotContain("(`DfPressurizedHydrologyEngine` unwired)", matrixText);
+    }
 }

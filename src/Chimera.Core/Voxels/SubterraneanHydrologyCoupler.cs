@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Chimera.Core.Macro.Hydrology;
 using Chimera.Core.Macro.Materials;
+using Chimera.Core.Physics.Hydrology;
 
 namespace Chimera.Core.Voxels;
 
@@ -496,6 +497,267 @@ public static class SubterraneanHydrologyCoupler
     private static bool HasFluidAt(DfSubterraneanHydrologyEngine hydrology, int x, int y, int z)
     {
         return hydrology.InBounds(x, y, z) && hydrology.GetCell(x, y, z).HasFluid;
+    }
+
+    /// <summary>
+    /// Returns true if any 6-connected neighbor of (<paramref name="worldX"/>, <paramref name="worldY"/>, <paramref name="worldZ"/>)
+    /// contains <see cref="MaterialId.LiquidWater"/> in <paramref name="world"/>. Zero heap allocations.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool HasAdjacentWaterVoxel(VoxelWorld world, int worldX, int worldY, int worldZ)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        return IsWater(world.GetVoxel(worldX + 1, worldY, worldZ)) ||
+               IsWater(world.GetVoxel(worldX - 1, worldY, worldZ)) ||
+               IsWater(world.GetVoxel(worldX, worldY + 1, worldZ)) ||
+               IsWater(world.GetVoxel(worldX, worldY - 1, worldZ)) ||
+               IsWater(world.GetVoxel(worldX, worldY, worldZ + 1)) ||
+               IsWater(world.GetVoxel(worldX, worldY, worldZ - 1));
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsWater(in Voxel voxel) => voxel.IsFluid && voxel.Material == MaterialId.LiquidWater;
+
+    /// <summary>
+    /// Populates a <see cref="DfPressurizedHydrologyEngine"/> volume from <see cref="VoxelWorld"/> anchored at
+    /// (<paramref name="offsetX"/>, <paramref name="offsetY"/>, <paramref name="offsetZ"/>).
+    /// Preserves authoritative <see cref="MaterialId"/> shear yields for hydrostatic dam blowout evaluation.
+    /// Zero heap allocations.
+    /// </summary>
+    public static void PopulateFromVoxelWorld(
+        DfPressurizedHydrologyEngine hydrology,
+        VoxelWorld world,
+        int offsetX,
+        int offsetY,
+        int offsetZ)
+    {
+        ArgumentNullException.ThrowIfNull(hydrology);
+        ArgumentNullException.ThrowIfNull(world);
+
+        hydrology.ResetGrid();
+
+        int sizeX = hydrology.SizeX;
+        int sizeY = hydrology.SizeY;
+        int sizeZ = hydrology.SizeZ;
+
+        ChunkCoord cachedCoord = new(int.MinValue, int.MinValue, int.MinValue);
+        VoxelChunk? cachedChunk = null;
+
+        for (int y = 0; y < sizeY; y++)
+        {
+            int wy = offsetY + y;
+            for (int z = 0; z < sizeZ; z++)
+            {
+                int wz = offsetZ + z;
+                for (int x = 0; x < sizeX; x++)
+                {
+                    int wx = offsetX + x;
+                    ChunkCoord coord = VoxelWorld.WorldToChunk(wx, wy, wz, out int lx, out int ly, out int lz);
+                    if (coord != cachedCoord)
+                    {
+                        cachedCoord = coord;
+                        world.TryGetChunk(coord, out cachedChunk);
+                    }
+
+                    Voxel voxel = cachedChunk != null ? cachedChunk.GetVoxel(lx, ly, lz) : Voxel.Air;
+                    if (voxel.IsFluid)
+                    {
+                        if (voxel.Material == MaterialId.LiquidMagma)
+                        {
+                            // Keep magma pockets sealed from pressurized water intrusion (handled by DfSubterraneanHydrologyEngine).
+                            hydrology.SetSolid(x, y, z, MaterialId.RockBasalt);
+                        }
+                        else
+                        {
+                            byte depth = (byte)Math.Clamp((int)voxel.CustomData.StrainQuantum, 1, 7);
+                            hydrology.AddWater(x, y, z, depth);
+                        }
+                    }
+                    else if (voxel.IsSolid)
+                    {
+                        hydrology.SetSolid(x, y, z, voxel.Material);
+                        hydrology.GetCell(x, y, z).MudSilt = voxel.CustomData.MudSiltLevel;
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Notifies <see cref="DfPressurizedHydrologyEngine"/> that a solid voxel at world coordinate
+    /// (<paramref name="worldX"/>, <paramref name="worldY"/>, <paramref name="worldZ"/>) was excavated.
+    /// Returns true if at least one face-adjacent cell contains pressurized water and outputs its peak head pressure (kPa).
+    /// Zero heap allocations.
+    /// </summary>
+    public static bool NotifyVoxelMined(
+        DfPressurizedHydrologyEngine hydrology,
+        int worldX,
+        int worldY,
+        int worldZ,
+        int offsetX,
+        int offsetY,
+        int offsetZ,
+        out float maxAdjacentPressureKPa)
+    {
+        ArgumentNullException.ThrowIfNull(hydrology);
+        maxAdjacentPressureKPa = 0f;
+
+        int hx = worldX - offsetX;
+        int hy = worldY - offsetY;
+        int hz = worldZ - offsetZ;
+
+        if (!hydrology.InBounds(hx, hy, hz))
+        {
+            return false;
+        }
+
+        hydrology.SetAir(hx, hy, hz);
+
+        bool hasAdjacentWater = false;
+        AccumulateNeighborWaterPressure(hydrology, hx + 1, hy, hz, ref hasAdjacentWater, ref maxAdjacentPressureKPa);
+        AccumulateNeighborWaterPressure(hydrology, hx - 1, hy, hz, ref hasAdjacentWater, ref maxAdjacentPressureKPa);
+        AccumulateNeighborWaterPressure(hydrology, hx, hy + 1, hz, ref hasAdjacentWater, ref maxAdjacentPressureKPa);
+        AccumulateNeighborWaterPressure(hydrology, hx, hy - 1, hz, ref hasAdjacentWater, ref maxAdjacentPressureKPa);
+        AccumulateNeighborWaterPressure(hydrology, hx, hy, hz + 1, ref hasAdjacentWater, ref maxAdjacentPressureKPa);
+        AccumulateNeighborWaterPressure(hydrology, hx, hy, hz - 1, ref hasAdjacentWater, ref maxAdjacentPressureKPa);
+        return hasAdjacentWater;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void AccumulateNeighborWaterPressure(
+        DfPressurizedHydrologyEngine hydrology,
+        int x,
+        int y,
+        int z,
+        ref bool hasWater,
+        ref float maxPressureKPa)
+    {
+        if (!hydrology.InBounds(x, y, z)) return;
+        ref readonly var cell = ref hydrology.GetCell(x, y, z);
+        if (!cell.IsSolid && cell.WaterDepth > 0)
+        {
+            hasWater = true;
+            float p = cell.PressureHeadKPa > 0f
+                ? cell.PressureHeadKPa
+                : VoxelWorld.CalculateHydrostaticHeadPressureKPa(cell.WaterDepth / 7.0f);
+            if (p > maxPressureKPa) maxPressureKPa = p;
+        }
+    }
+
+    /// <summary>
+    /// Notifies <see cref="DfPressurizedHydrologyEngine"/> that a solid block was constructed at world coordinate
+    /// (<paramref name="worldX"/>, <paramref name="worldY"/>, <paramref name="worldZ"/>), sealing breaches.
+    /// Zero heap allocations.
+    /// </summary>
+    public static bool NotifySolidVoxelPlaced(
+        DfPressurizedHydrologyEngine hydrology,
+        int worldX,
+        int worldY,
+        int worldZ,
+        int offsetX,
+        int offsetY,
+        int offsetZ,
+        MaterialId material)
+    {
+        ArgumentNullException.ThrowIfNull(hydrology);
+
+        int hx = worldX - offsetX;
+        int hy = worldY - offsetY;
+        int hz = worldZ - offsetZ;
+
+        if (!hydrology.InBounds(hx, hy, hz))
+        {
+            return false;
+        }
+
+        bool displacedWater = hydrology.GetCell(hx, hy, hz).HasFluid;
+        hydrology.SetSolid(hx, hy, hz, material);
+        return displacedWater;
+    }
+
+    /// <summary>
+    /// Synchronizes pressurized water flow, hydrostatic shear wall blowouts, and silt scour/deposition
+    /// from <see cref="DfPressurizedHydrologyEngine"/> back into <see cref="VoxelWorld"/>.
+    /// Zero heap allocations. Returns the number of mutated voxels in <paramref name="world"/>.
+    /// </summary>
+    public static int SynchronizeToVoxelWorld(
+        DfPressurizedHydrologyEngine hydrology,
+        VoxelWorld world,
+        int offsetX,
+        int offsetY,
+        int offsetZ)
+    {
+        ArgumentNullException.ThrowIfNull(hydrology);
+        ArgumentNullException.ThrowIfNull(world);
+
+        int sizeX = hydrology.SizeX;
+        int sizeY = hydrology.SizeY;
+        int sizeZ = hydrology.SizeZ;
+        int changed = 0;
+
+        ChunkCoord cachedCoord = new(int.MinValue, int.MinValue, int.MinValue);
+        VoxelChunk? cachedChunk = null;
+
+        for (int y = 0; y < sizeY; y++)
+        {
+            int wy = offsetY + y;
+            for (int z = 0; z < sizeZ; z++)
+            {
+                int wz = offsetZ + z;
+                for (int x = 0; x < sizeX; x++)
+                {
+                    int wx = offsetX + x;
+                    ref readonly DfPressurizedFluidCell cell = ref hydrology.GetCell(x, y, z);
+
+                    ChunkCoord coord = VoxelWorld.WorldToChunk(wx, wy, wz, out int lx, out int ly, out int lz);
+                    if (coord != cachedCoord)
+                    {
+                        cachedCoord = coord;
+                        world.TryGetChunk(coord, out cachedChunk);
+                    }
+                    if (cachedChunk == null)
+                    {
+                        continue;
+                    }
+
+                    Voxel current = cachedChunk.GetVoxel(lx, ly, lz);
+                    if (current.IsFluid && current.Material == MaterialId.LiquidMagma)
+                    {
+                        continue;
+                    }
+
+                    if (!cell.IsSolid)
+                    {
+                        if (cell.WaterDepth > 0)
+                        {
+                            if (!current.IsFluid || current.Material != MaterialId.LiquidWater || current.CustomData.StrainQuantum != cell.WaterDepth)
+                            {
+                                if (world.SetVoxel(wx, wy, wz, Voxel.CreateFluid(MaterialId.LiquidWater, Voxel.StandardRoomTemperatureK, bioluminescence: 0, fluidDepth: cell.WaterDepth)))
+                                {
+                                    changed++;
+                                }
+                            }
+                        }
+                        else if ((current.IsFluid && current.Material == MaterialId.LiquidWater) || (cell.IsBreached && current.IsSolid))
+                        {
+                            if (world.SetVoxel(wx, wy, wz, Voxel.Air))
+                            {
+                                changed++;
+                            }
+                        }
+                    }
+                    else if (current.IsSolid && cell.MudSilt <= 3 && current.CustomData.MudSiltLevel != cell.MudSilt)
+                    {
+                        if (world.SetVoxel(wx, wy, wz, current.WithMudSiltLevel(cell.MudSilt)))
+                        {
+                            changed++;
+                        }
+                    }
+                }
+            }
+        }
+
+        return changed;
     }
 
     /// <summary>

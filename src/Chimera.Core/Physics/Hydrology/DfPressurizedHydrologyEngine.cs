@@ -19,6 +19,8 @@ public sealed class DfPressurizedHydrologyEngine
 
     private readonly DfPressurizedFluidCell[] _cells;
     private readonly DfPressurizedFluidCell[] _scratch;
+    private readonly DfHydrologyBreachEvent[] _breachBuffer = new DfHydrologyBreachEvent[64];
+    private int _breachCount;
 
     // Physical Constants & Sliders
     public float FluidDensityKgM3 { get; set; } = 1000.0f; // Water density: 1000 kg/m^3
@@ -71,6 +73,36 @@ public sealed class DfPressurizedHydrologyEngine
     public ref DfPressurizedFluidCell GetCell(int x, int y, int z) =>
         ref _cells[GetIndex(x, y, z)];
 
+    public bool TryGetCellSample(int x, int y, int z, out DfPressurizedFluidCell cell)
+    {
+        if (!InBounds(x, y, z))
+        {
+            cell = default;
+            return false;
+        }
+        cell = _cells[GetIndex(x, y, z)];
+        return true;
+    }
+
+    public void ResetGrid()
+    {
+        Array.Clear(_cells, 0, _cells.Length);
+        Array.Clear(_scratch, 0, _scratch.Length);
+        _breachCount = 0;
+        MaxPressureHeadObserved = 0f;
+    }
+
+    public int DrainBreachEvents(Span<DfHydrologyBreachEvent> destination)
+    {
+        int count = Math.Min(_breachCount, destination.Length);
+        for (int i = 0; i < count; i++)
+        {
+            destination[i] = _breachBuffer[i];
+        }
+        _breachCount = 0;
+        return count;
+    }
+
     public void SetSolid(int x, int y, int z, ushort materialId)
     {
         if (!InBounds(x, y, z)) return;
@@ -78,6 +110,22 @@ public sealed class DfPressurizedHydrologyEngine
         cell.IsSolid = true;
         cell.IsBreached = false;
         cell.MaterialId = materialId;
+        cell.VoxelMaterialId = 0;
+        cell.WaterDepth = 0;
+        cell.PressureHeadKPa = 0;
+        cell.FlowVelocityX = 0;
+        cell.FlowVelocityY = 0;
+        cell.FlowVelocityZ = 0;
+    }
+
+    public void SetSolid(int x, int y, int z, MaterialId voxelMaterial)
+    {
+        if (!InBounds(x, y, z)) return;
+        ref var cell = ref _cells[GetIndex(x, y, z)];
+        cell.IsSolid = true;
+        cell.IsBreached = false;
+        cell.MaterialId = MapMaterialIdToDfCode(voxelMaterial);
+        cell.VoxelMaterialId = (ushort)voxelMaterial;
         cell.WaterDepth = 0;
         cell.PressureHeadKPa = 0;
         cell.FlowVelocityX = 0;
@@ -92,8 +140,13 @@ public sealed class DfPressurizedHydrologyEngine
         cell.IsSolid = false;
         cell.IsBreached = false;
         cell.MaterialId = DfMaterialManifest.MatNone;
+        cell.VoxelMaterialId = 0;
         cell.WaterDepth = 0;
         cell.PressureHeadKPa = 0;
+        cell.StructuralStressKPa = 0;
+        cell.FlowVelocityX = 0;
+        cell.FlowVelocityY = 0;
+        cell.FlowVelocityZ = 0;
     }
 
     public void AddWater(int x, int y, int z, byte depth)
@@ -357,21 +410,29 @@ public sealed class DfPressurizedHydrologyEngine
                     cell.StructuralStressKPa = maxAdjacentPressure;
                     if (maxAdjacentPressure <= 0f) continue;
 
-                    // Compare against Material Shear Yield strength
-                    var tensor = DfMaterialManifest.Get(cell.MaterialId);
-                    float shearYield = tensor.ShearYield;
+                    // Compare against Material Shear Yield strength (preferring exact VoxelMaterialId registry when bound)
+                    float shearYield = cell.VoxelMaterialId != 0
+                        ? MaterialRegistry.GetProperties((MaterialId)cell.VoxelMaterialId).ShearYield
+                        : DfMaterialManifest.Get(cell.MaterialId).ShearYield;
 
                     // If shear stress exceeds shear yield -> CATASTROPHIC DAM BLOWOUT!
                     if (maxAdjacentPressure > shearYield && shearYield > 0f)
                     {
+                        ushort breachedDfMat = cell.MaterialId;
+                        ushort breachedVoxelMat = cell.VoxelMaterialId != 0
+                            ? cell.VoxelMaterialId
+                            : (ushort)MapDfCodeToMaterialId(breachedDfMat);
+
                         cell.IsSolid = false;
                         cell.IsBreached = true;
                         cell.MaterialId = DfMaterialManifest.MatNone;
+                        cell.VoxelMaterialId = 0;
                         TotalWallBlowouts++;
 
                         // Burst velocity into breached cell
                         float burstVelocity = MathF.Sqrt(2.0f * (maxAdjacentPressure * 1000.0f) / FluidDensityKgM3);
-                        Vector3 burst = flowOutVector * MathF.Min(20.0f, burstVelocity);
+                        float clampedBurstSpeed = MathF.Min(20.0f, burstVelocity);
+                        Vector3 burst = flowOutVector * clampedBurstSpeed;
                         cell.FlowVelocityX = burst.X;
                         cell.FlowVelocityY = burst.Y;
                         cell.FlowVelocityZ = burst.Z;
@@ -383,6 +444,19 @@ public sealed class DfPressurizedHydrologyEngine
                         drained += DrainFromNeighbor(x, y, z + 1, (byte)(7 - drained));
                         drained += DrainFromNeighbor(x, y, z - 1, (byte)(7 - drained));
                         cell.WaterDepth = drained;
+                        cell.PressureHeadKPa = maxAdjacentPressure;
+
+                        if (_breachCount < _breachBuffer.Length)
+                        {
+                            _breachBuffer[_breachCount++] = new DfHydrologyBreachEvent(
+                                x, y, z,
+                                breachedDfMat,
+                                breachedVoxelMat,
+                                maxAdjacentPressure,
+                                shearYield,
+                                clampedBurstSpeed,
+                                drained);
+                        }
                     }
                 }
             }
@@ -469,17 +543,17 @@ public sealed class DfPressurizedHydrologyEngine
                     ref var scratchCell = ref _scratch[idx];
                     if (cell.IsSolid || cell.WaterDepth <= 1) continue;
 
-                    TryEqualize(ref cell, scratchCell.WaterDepth, x + 1, y, z);
-                    TryEqualize(ref cell, scratchCell.WaterDepth, x - 1, y, z);
-                    TryEqualize(ref cell, scratchCell.WaterDepth, x, y, z + 1);
-                    TryEqualize(ref cell, scratchCell.WaterDepth, x, y, z - 1);
+                    TryEqualize(ref cell, scratchCell.WaterDepth, x, z, x + 1, y, z);
+                    TryEqualize(ref cell, scratchCell.WaterDepth, x, z, x - 1, y, z);
+                    TryEqualize(ref cell, scratchCell.WaterDepth, x, z, x, y, z + 1);
+                    TryEqualize(ref cell, scratchCell.WaterDepth, x, z, x, y, z - 1);
                 }
             }
         }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void TryEqualize(ref DfPressurizedFluidCell source, byte sourceSnapshotDepth, int tx, int ty, int tz)
+    private void TryEqualize(ref DfPressurizedFluidCell source, byte sourceSnapshotDepth, int sx, int sz, int tx, int ty, int tz)
     {
         if (!InBounds(tx, ty, tz)) return;
         int targetIdx = GetIndex(tx, ty, tz);
@@ -495,11 +569,66 @@ public sealed class DfPressurizedHydrologyEngine
             source.WaterDepth -= transfer;
             target.WaterDepth = (byte)Math.Min(7, target.WaterDepth + transfer);
 
-            // Calculate horizontal velocity component
-            float vx = (tx - (int)(sourceSnapshotDepth % 1)) * 1.5f;
-            float vz = (tz - (int)(sourceSnapshotDepth % 1)) * 1.5f;
-            target.FlowVelocityX = vx;
-            target.FlowVelocityZ = vz;
+            // Calculate horizontal velocity component along lateral flow direction
+            target.FlowVelocityX = (tx - sx) * 1.5f;
+            target.FlowVelocityZ = (tz - sz) * 1.5f;
         }
     }
+
+    public static ushort MapMaterialIdToDfCode(MaterialId mat) => mat switch
+    {
+        MaterialId.None => DfMaterialManifest.MatNone,
+        MaterialId.SoilLoam or MaterialId.SoilPeat or MaterialId.SoilHumus or MaterialId.SoilSand or MaterialId.SoilSilt => DfMaterialManifest.MatSoilDirt,
+        MaterialId.SoilClay => DfMaterialManifest.MatClay,
+        MaterialId.RockLimestone => DfMaterialManifest.MatLimestone,
+        MaterialId.RockDolomite => DfMaterialManifest.MatDolomite,
+        MaterialId.RockChalk => DfMaterialManifest.MatChalk,
+        MaterialId.RockMarble => DfMaterialManifest.MatMarble,
+        MaterialId.RockSandstone => DfMaterialManifest.MatSandstone,
+        MaterialId.RockQuartzite => DfMaterialManifest.MatQuartzite,
+        MaterialId.RockSlate => DfMaterialManifest.MatSlate,
+        MaterialId.RockGranite => DfMaterialManifest.MatGranite,
+        MaterialId.RockGabbro => DfMaterialManifest.MatGabbro,
+        MaterialId.RockBasalt => DfMaterialManifest.MatBasalt,
+        MaterialId.RockObsidian => DfMaterialManifest.MatObsidian,
+        MaterialId.MetalIron => DfMaterialManifest.MatIron,
+        MaterialId.MetalSteel => DfMaterialManifest.MatSteel,
+        MaterialId.MetalCopper => DfMaterialManifest.MatCopper,
+        MaterialId.MetalBronze => DfMaterialManifest.MatBronze,
+        MaterialId.MetalGold => DfMaterialManifest.MatGold,
+        MaterialId.MetalSilver => DfMaterialManifest.MatSilver,
+        MaterialId.MetalPlatinum => DfMaterialManifest.MatPlatinum,
+        MaterialId.MetalAdamantine => DfMaterialManifest.MatAdamantine,
+        MaterialId.WoodOak or MaterialId.WoodPine or MaterialId.WoodRedwood or MaterialId.WoodTowerCap => DfMaterialManifest.MatWoodOak,
+        MaterialId.SolidIce => DfMaterialManifest.MatIce,
+        MaterialId.LiquidWater => DfMaterialManifest.MatWater,
+        MaterialId.LiquidMagma => DfMaterialManifest.MatMagma,
+        _ => DfMaterialManifest.MatLimestone
+    };
+
+    public static MaterialId MapDfCodeToMaterialId(ushort dfCode) => dfCode switch
+    {
+        DfMaterialManifest.MatSoilDirt => MaterialId.SoilLoam,
+        DfMaterialManifest.MatClay => MaterialId.SoilClay,
+        DfMaterialManifest.MatLimestone => MaterialId.RockLimestone,
+        DfMaterialManifest.MatDolomite => MaterialId.RockDolomite,
+        DfMaterialManifest.MatChalk => MaterialId.RockChalk,
+        DfMaterialManifest.MatMarble => MaterialId.RockMarble,
+        DfMaterialManifest.MatSandstone => MaterialId.RockSandstone,
+        DfMaterialManifest.MatQuartzite => MaterialId.RockQuartzite,
+        DfMaterialManifest.MatSlate => MaterialId.RockSlate,
+        DfMaterialManifest.MatGranite => MaterialId.RockGranite,
+        DfMaterialManifest.MatGabbro => MaterialId.RockGabbro,
+        DfMaterialManifest.MatBasalt => MaterialId.RockBasalt,
+        DfMaterialManifest.MatObsidian => MaterialId.RockObsidian,
+        DfMaterialManifest.MatIron => MaterialId.MetalIron,
+        DfMaterialManifest.MatSteel => MaterialId.MetalSteel,
+        DfMaterialManifest.MatCopper => MaterialId.MetalCopper,
+        DfMaterialManifest.MatBronze => MaterialId.MetalBronze,
+        DfMaterialManifest.MatWoodOak => MaterialId.WoodOak,
+        DfMaterialManifest.MatIce => MaterialId.SolidIce,
+        DfMaterialManifest.MatWater => MaterialId.LiquidWater,
+        DfMaterialManifest.MatMagma => MaterialId.LiquidMagma,
+        _ => MaterialId.None
+    };
 }

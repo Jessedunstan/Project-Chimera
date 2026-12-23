@@ -283,7 +283,10 @@ public partial class MainWorld
             }
             else
             {
-                _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Material: {matName} (ID: {(int)hitVoxel.Material}) | Solid: {hitVoxel.IsSolid} | Light: {hitVoxel.LightLevel}/15 | Elevation: {hit.VoxelY}m";
+                string hydroSuffix = TrySamplePressurizedTelemetryAtWorld(hit.VoxelX, hit.VoxelY, hit.VoxelZ, out float pHead, out float wStress, out float fSpeed)
+                    ? $" | Hydro: Head {pHead:F1} kPa, WallShear {wStress:F1} kPa, Flow {fSpeed:F1} m/s"
+                    : string.Empty;
+                _targetedBlockTelemetry = $"({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) | Material: {matName} (ID: {(int)hitVoxel.Material}) | Solid: {hitVoxel.IsSolid} | Light: {hitVoxel.LightLevel}/15 | Elevation: {hit.VoxelY}m{hydroSuffix}";
             }
 
             // Update Mining Selection Box & Progressive Cracks

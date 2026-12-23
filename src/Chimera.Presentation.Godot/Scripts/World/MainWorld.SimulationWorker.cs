@@ -213,8 +213,10 @@ public partial class MainWorld
                                 TriggerStructuralCrackPropagation(edit.X, edit.Y, edit.Z, StrikerGeometry.CreatePickaxe());
                                 EvaluateCantileverCeilingSafety(edit.X, edit.Y, edit.Z);
                                 bool breachedHydrology = _hydrologyEngine != null && SubterraneanHydrologyCoupler.NotifyVoxelMined(_hydrologyEngine, edit.X, edit.Y, edit.Z, _hydrologyOffsetX, _hydrologyOffsetY, _hydrologyOffsetZ);
+                                bool breachedPressurized = OnVoxelMinedPressurizedHydrology(edit.X, edit.Y, edit.Z, microTick, out float pressHeadKPa);
                                 bool breachedLocal = SubterraneanHydrologyCoupler.PropagateLocalVoxelBreach(_voxelWorld, edit.X, edit.Y, edit.Z, out float breachKPa);
-                                bool breachedFluid = breachedHydrology || breachedLocal;
+                                breachKPa = MathF.Max(breachKPa, pressHeadKPa);
+                                bool breachedFluid = breachedHydrology || breachedPressurized || breachedLocal;
                                 _lastMiningFeedback = breachedFluid
                                     ? $"[BREACH WARNING] Creative Fracture opened pressurized subterranean fluid ({breachKPa:F1} kPa) at ({edit.X}, {edit.Y}, {edit.Z})!"
                                     : $"Creative Instant Fracture: {targetVoxel.Material} at ({edit.X}, {edit.Y}, {edit.Z})";
@@ -248,8 +250,10 @@ public partial class MainWorld
                                 16);
                             _detonateEngine.WakeDebrisNear(new System.Numerics.Vector3(edit.X + 0.5f, edit.Y + 0.5f, edit.Z + 0.5f), 2.5f);
                             bool breachedHydrology = _hydrologyEngine != null && SubterraneanHydrologyCoupler.NotifyVoxelMined(_hydrologyEngine, edit.X, edit.Y, edit.Z, _hydrologyOffsetX, _hydrologyOffsetY, _hydrologyOffsetZ);
+                            bool breachedPressurized = OnVoxelMinedPressurizedHydrology(edit.X, edit.Y, edit.Z, microTick, out float pressHeadKPa);
                             bool breachedLocal = SubterraneanHydrologyCoupler.PropagateLocalVoxelBreach(_voxelWorld, edit.X, edit.Y, edit.Z, out float breachKPa);
-                            bool breachedFluid = breachedHydrology || breachedLocal;
+                            breachKPa = MathF.Max(breachKPa, pressHeadKPa);
+                            bool breachedFluid = breachedHydrology || breachedPressurized || breachedLocal;
 
                             float deltaSharpness = striker.SharpnessRatio - resultingStriker.SharpnessRatio;
                             if (edit.SlotIndex >= 0 && edit.SlotIndex < _hotbarSlots.Length)
@@ -382,7 +386,9 @@ public partial class MainWorld
                                     _needsRemesh = true;
                                     _accumulatedMiningDamage.Remove(key);
                                     bool breachedHydrology = _hydrologyEngine != null && SubterraneanHydrologyCoupler.NotifyVoxelMined(_hydrologyEngine, edit.X, edit.Y, edit.Z, _hydrologyOffsetX, _hydrologyOffsetY, _hydrologyOffsetZ);
+                                    bool breachedPressurized = OnVoxelMinedPressurizedHydrology(edit.X, edit.Y, edit.Z, microTick, out float pressHeadKPa);
                                     bool breachedLocal = SubterraneanHydrologyCoupler.PropagateLocalVoxelBreach(_voxelWorld, edit.X, edit.Y, edit.Z, out float breachKPa);
+                                    breachKPa = MathF.Max(breachKPa, pressHeadKPa);
                                     int caveInCount = DfStructuralIntegrityScanner.ScanAndExecuteCaveIns(_voxelWorld, edit.X, edit.Y, edit.Z, caveInEvents.AsSpan());
                                     for (int i = 0; i < caveInCount; i++)
                                     {
@@ -391,7 +397,7 @@ public partial class MainWorld
                                     TriggerGranularAvalancheFromMining(edit.X, edit.Y, edit.Z, minedMaterial);
                                     NotifyElvesOfBrokenVoxel(edit.X, edit.Y, edit.Z);
                                     TriggerVolumetricAcousticImpulse(edit.X, edit.Y, edit.Z, minedMaterial);
-                                    _lastMiningFeedback = (breachedHydrology || breachedLocal)
+                                    _lastMiningFeedback = (breachedHydrology || breachedPressurized || breachedLocal)
                                         ? $"[HYDROLOGY BREACH] Carved through {minedMaterial} ({breachKPa:F1} kPa head)!"
                                         : $"Carved {minedMaterial} cleanly to Air!";
                                 }
@@ -419,6 +425,7 @@ public partial class MainWorld
                         else if (_voxelWorld.PlaceOrSealVoxel(edit.X, edit.Y, edit.Z, edit.Material, out bool displacedFluid, playerBuilt: true))
                         {
                             bool sealedHydrology = _hydrologyEngine != null && SubterraneanHydrologyCoupler.NotifySolidVoxelPlaced(_hydrologyEngine, edit.X, edit.Y, edit.Z, _hydrologyOffsetX, _hydrologyOffsetY, _hydrologyOffsetZ);
+                            bool sealedPressurized = OnSolidVoxelPlacedPressurizedHydrology(edit.X, edit.Y, edit.Z, edit.Material);
                             if (edit.Material == MaterialId.FloraPlumpHelmet)
                             {
                                 _voxelWorld.SetVoxel(edit.X, edit.Y, edit.Z, Chimera.Core.Voxels.Voxel.CreateSolid(MaterialId.FloraPlumpHelmet, Chimera.Core.Voxels.Voxel.StandardRoomTemperatureK, bioluminescence: 80).WithPlayerBuilt());
@@ -430,7 +437,7 @@ public partial class MainWorld
                                     _subterraneanFlora.PlantFlora(fx, fy, fz, DfSubterraneanFloraType.PlumpHelmet);
                                 }
                             }
-                            else if (displacedFluid || sealedHydrology)
+                            else if (displacedFluid || sealedHydrology || sealedPressurized)
                             {
                                 _lastMiningFeedback = $"Sealed subterranean fluid breach with {edit.Material} at ({edit.X}, {edit.Y}, {edit.Z})! [Hydrology Dam]";
                             }
@@ -582,6 +589,7 @@ public partial class MainWorld
                     }
                 }
 
+                StepPressurizedHydrologyOnWorker(microTick, currentHeroBody.Position);
                 StepFluvialHydrologyFromWorld(microTick, FluvialHydrologyEngine.DeltaTime, allowHeroFollow: true);
 
                 wt = MarkWorkerSection(WorkerSection.Hydrology, wt);
@@ -785,7 +793,8 @@ public partial class MainWorld
                     skyCreatures: skyBuf,
                     colonists: colBuf,
                     siegeProjectiles: siegeBuf,
-                    marineCreatures: marineBuf);
+                    marineCreatures: marineBuf,
+                    pressurizedHydrology: _workerPressurizedTelemetry);
 
                 _snapshotBuffer.Publish(updated);
                 MarkWorkerSection(WorkerSection.EvolutionAndPublish, wt);

@@ -83,6 +83,8 @@ public partial class MainWorld
                 _lastHeroInMagma = nowInMagma;
             }
 
+            ProcessPressurizedHydrologyPresentation(snapshot);
+
             // Cave-In Telemetry & Alert Banner
             if (snapshot.CaveInEvents.Count > 0)
             {

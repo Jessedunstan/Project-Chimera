@@ -74,6 +74,7 @@ public partial class MainWorld
         if (TryHandleDialogueCommand(verb, parts)) return;
         if (TryHandleTeleportCommand(verb, parts)) return;
         if (TryHandleWorldCommand(verb, parts)) return;
+        if (TryHandlePressurizedHydrologyCommand(verb, parts)) return;
         if (TryHandlePhysicsCommand(verb, parts)) return;
         if (TryHandleRenderingCommand(verb, parts)) return;
         if (TryHandleColonyCommand(verb, parts)) return;

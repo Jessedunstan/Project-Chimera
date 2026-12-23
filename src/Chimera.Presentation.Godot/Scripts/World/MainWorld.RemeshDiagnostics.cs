@@ -19,6 +19,7 @@ public partial class MainWorld
         FogOfWarDiscovery,
         ScrewPumps,
         HydrologySync,
+        PressurizedHydrology,
         MudSiltSync,
         Detonate,
         Flume,

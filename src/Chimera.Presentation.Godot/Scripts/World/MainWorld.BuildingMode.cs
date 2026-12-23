@@ -392,9 +392,13 @@ public partial class MainWorld
             for (int i = 0; i < reported; i++)
             {
                 ref readonly var step = ref _constructionModifiedScratch[i];
-                if (step.Action != BlueprintBuildAction.ClearToAir && _hydrologyEngine != null)
+                if (step.Action != BlueprintBuildAction.ClearToAir)
                 {
-                    SubterraneanHydrologyCoupler.NotifySolidVoxelPlaced(_hydrologyEngine, step.X, step.Y, step.Z, _hydrologyOffsetX, _hydrologyOffsetY, _hydrologyOffsetZ);
+                    if (_hydrologyEngine != null)
+                    {
+                        SubterraneanHydrologyCoupler.NotifySolidVoxelPlaced(_hydrologyEngine, step.X, step.Y, step.Z, _hydrologyOffsetX, _hydrologyOffsetY, _hydrologyOffsetZ);
+                    }
+                    OnSolidVoxelPlacedPressurizedHydrology(step.X, step.Y, step.Z, step.Material);
                 }
             }
         }
@@ -503,7 +507,9 @@ public partial class MainWorld
             _detonateEngine.EmitTerrainMicroDebris(cellCenter, new SVector3(0f, 1.8f, 0f), e.Material, 16);
             _detonateEngine.WakeDebrisNear(cellCenter, 2.5f);
             bool breachedHydrology = _hydrologyEngine != null && SubterraneanHydrologyCoupler.NotifyVoxelMined(_hydrologyEngine, e.X, e.Y, e.Z, _hydrologyOffsetX, _hydrologyOffsetY, _hydrologyOffsetZ);
+            bool breachedPressurized = OnVoxelMinedPressurizedHydrology(e.X, e.Y, e.Z, _currentSimMicroTick, out float pressHeadKPa);
             bool breachedLocal = SubterraneanHydrologyCoupler.PropagateLocalVoxelBreach(_voxelWorld, e.X, e.Y, e.Z, out float breachKPa);
+            breachKPa = MathF.Max(breachKPa, pressHeadKPa);
             int caveIns = Chimera.Core.Macro.Geology.DfStructuralIntegrityScanner.ScanAndExecuteCaveIns(_voxelWorld, e.X, e.Y, e.Z, _quarryCaveInScratch.AsSpan());
             TriggerGranularAvalancheFromMining(e.X, e.Y, e.Z, e.Material);
             NotifyElvesOfBrokenVoxel(e.X, e.Y, e.Z);
@@ -511,7 +517,7 @@ public partial class MainWorld
             var pick = Chimera.Core.Macro.Materials.StrikerGeometry.CreatePickaxe();
             TriggerStructuralCrackPropagation(e.X, e.Y, e.Z, in pick);
             EvaluateCantileverCeilingSafety(e.X, e.Y, e.Z);
-            GD.Print($"[Chimera.Construction] Quarrier struck out {e.Material} at ({e.X},{e.Y},{e.Z}) | breach {(breachedHydrology || breachedLocal ? $"YES {breachKPa:F1} kPa" : "no")} | cave-ins {caveIns}");
+            GD.Print($"[Chimera.Construction] Quarrier struck out {e.Material} at ({e.X},{e.Y},{e.Z}) | breach {(breachedHydrology || breachedPressurized || breachedLocal ? $"YES {breachKPa:F1} kPa" : "no")} | cave-ins {caveIns}");
         }
     }
 
