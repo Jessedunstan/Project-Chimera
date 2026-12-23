@@ -661,6 +661,8 @@ public partial class MainWorld : Node3D
         }
         _simCts?.Dispose();
         _directorOrchestrator?.Dispose();
+        _diplomacyGraph?.Dispose();
+        _diplomacyLedger?.Dispose();
         _historicalLedger.Dispose();
         _rumblePlayback = null;
         if (_rumblePlayer != null)

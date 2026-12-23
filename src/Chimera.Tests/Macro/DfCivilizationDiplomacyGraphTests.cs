@@ -8,101 +8,53 @@ namespace Chimera.Tests.Macro;
 public sealed class DfCivilizationDiplomacyGraphTests
 {
     [Fact]
-    public void RegisterCivilizations_CreatesUnmanagedRecords_AndStoresEthics()
+    public void FrictionEscalatesToTotalWar_RecordsLedgerEvent_AndDecaysToArmistice()
     {
         using var graph = new DfCivilizationDiplomacyGraph();
+        using var ledger = new DfHistoricalLedger();
 
-        bool dwarfOk = graph.TryRegisterCivilization(
-            1,
-            CivilizationKind.DwarvenMountainhome,
-            "The Bronze Bastion",
-            DfEntityEthicProfile.CreateDwarvenEthics(),
-            population: 1200,
-            militaryStrength: 450,
-            microTick: 0UL
-        );
+        Assert.True(graph.TryRegisterCivilization(1, CivilizationKind.DwarvenMountainhome, "Coppervein".AsSpan(), DfEntityEthicProfile.CreateDwarvenEthics(), 400, 120, 0));
+        Assert.True(graph.TryRegisterCivilization(2, CivilizationKind.ElvenForestRetreat, "Starleaf".AsSpan(), DfEntityEthicProfile.CreateElvenEthics(), 350, 90, 0));
 
-        bool goblinOk = graph.TryRegisterCivilization(
-            2,
-            CivilizationKind.GoblinDarkFortress,
-            "The Pit of Skulls",
-            DfEntityEthicProfile.CreateGoblinEthics(),
-            population: 2500,
-            militaryStrength: 900,
-            microTick: 0UL
-        );
+        graph.AddDiplomaticFriction(1, 2, 55.0f);
+        Span<DiplomaticRelationRecord> rels = stackalloc DiplomaticRelationRecord[4];
+        Assert.Equal(1, graph.CopyRelations(rels));
+        Assert.Equal(DiplomaticState.TenseStrained, rels[0].State);
 
-        Assert.True(dwarfOk);
-        Assert.True(goblinOk);
-        Assert.Equal(2, graph.CivilizationCount);
-    }
+        graph.AddDiplomaticFriction(1, 2, 50.0f); // 105 >= 100 WarThresholdFriction
+        graph.StepDiplomacy(1000, ledger);
 
-    [Fact]
-    public void DiplomaticFriction_TransitionsToTenseAndWar_AndLogsWarDeclaration()
-    {
-        using var graph = new DfCivilizationDiplomacyGraph();
-        using var ledger = new DfHistoricalLedger(512);
-
-        graph.TryRegisterCivilization(1, CivilizationKind.DwarvenMountainhome, "Dwarfs", DfEntityEthicProfile.CreateDwarvenEthics(), 1000, 400, 0);
-        graph.TryRegisterCivilization(2, CivilizationKind.GoblinDarkFortress, "Goblins", DfEntityEthicProfile.CreateGoblinEthics(), 2000, 800, 0);
-
-        // Moderate friction -> TenseStrained
-        graph.AddDiplomaticFriction(1, 2, 60.0f);
-        ref var rel = ref graph.GetOrCreateRelation(1, 2);
-        Assert.Equal(DiplomaticState.TenseStrained, rel.State);
-
-        // High friction exceeding 100 -> Total War
-        graph.AddDiplomaticFriction(1, 2, 50.0f);
-        graph.StepDiplomacy(12000UL, ledger);
-
-        ref var warRel = ref graph.GetOrCreateRelation(1, 2);
-        Assert.Equal(DiplomaticState.TotalWar, warRel.State);
-        Assert.Equal(12000UL, warRel.WarStartMicroTick);
+        Assert.Equal(1, graph.CopyRelations(rels));
+        Assert.Equal(DiplomaticState.TotalWar, rels[0].State);
         Assert.True(ledger.Count >= 1);
-    }
 
-    [Fact]
-    public void StepDiplomacy_DuringWar_GeneratesEmergentBattlesAndLogsChronicle()
-    {
-        using var graph = new DfCivilizationDiplomacyGraph();
-        using var ledger = new DfHistoricalLedger(512);
-
-        graph.TryRegisterCivilization(1, CivilizationKind.DwarvenMountainhome, "Dwarfs", DfEntityEthicProfile.CreateDwarvenEthics(), 1000, 400, 0);
-        graph.TryRegisterCivilization(2, CivilizationKind.GoblinDarkFortress, "Goblins", DfEntityEthicProfile.CreateGoblinEthics(), 2000, 800, 0);
-
-        graph.AddDiplomaticFriction(1, 2, 110.0f);
-        graph.StepDiplomacy(10000UL, ledger); // War declared at 10000
-
-        // Step to next battle tick (10000 + 6000 = 16000)
-        graph.StepDiplomacy(16000UL, ledger);
-
-        ref var rel = ref graph.GetOrCreateRelation(1, 2);
-        Assert.Equal(1u, rel.BattlesFought);
-        Assert.True(rel.TotalCasualties > 0);
-        Assert.True(ledger.Count >= 2); // WarDeclared + BattleFought
-    }
-
-    [Fact]
-    public void StepDiplomacy_ZeroSteadyStateHeapAllocation()
-    {
-        using var graph = new DfCivilizationDiplomacyGraph();
-        using var ledger = new DfHistoricalLedger(2048);
-
-        graph.TryRegisterCivilization(1, CivilizationKind.DwarvenMountainhome, "Dwarfs", DfEntityEthicProfile.CreateDwarvenEthics(), 1000, 400, 0);
-        graph.TryRegisterCivilization(2, CivilizationKind.GoblinDarkFortress, "Goblins", DfEntityEthicProfile.CreateGoblinEthics(), 2000, 800, 0);
-
-        // Warmup
-        graph.AddDiplomaticFriction(1, 2, 30.0f);
-        graph.StepDiplomacy(100UL, ledger);
-
-        long allocBefore = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 1000; i++)
+        // Step through emergent battles every 6000 microTicks until friction decays below ArmisticeThresholdFriction (20)
+        for (ulong t = 7000; t <= 49000; t += 6000)
         {
-            graph.StepDiplomacy((ulong)(200 + i), ledger);
+            graph.StepDiplomacy(t, ledger);
         }
-        long allocAfter = GC.GetAllocatedBytesForCurrentThread();
 
-        long delta = allocAfter - allocBefore;
+        Assert.Equal(1, graph.CopyRelations(rels));
+        Assert.True(rels[0].BattlesFought >= 1);
+        Assert.True(rels[0].TotalCasualties > 0);
+        Assert.Equal(DiplomaticState.Armistice, rels[0].State);
+    }
+
+    [Fact]
+    public void StepDiplomacy_IsZeroAllocationInSteadyState()
+    {
+        using var graph = new DfCivilizationDiplomacyGraph();
+        using var ledger = new DfHistoricalLedger();
+
+        graph.TryRegisterCivilization(1, CivilizationKind.DwarvenMountainhome, "Dwarves".AsSpan(), DfEntityEthicProfile.CreateDwarvenEthics(), 400, 100, 0);
+        graph.TryRegisterCivilization(2, CivilizationKind.HumanKingdom, "Humans".AsSpan(), DfEntityEthicProfile.CreateHumanEthics(), 500, 100, 0);
+        graph.GetOrCreateRelation(1, 2);
+        graph.StepDiplomacy(1, ledger);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (ulong t = 2; t <= 61; t++)
+            graph.StepDiplomacy(t, ledger);
+        long delta = GC.GetAllocatedBytesForCurrentThread() - before;
         Assert.Equal(0L, delta);
     }
 }

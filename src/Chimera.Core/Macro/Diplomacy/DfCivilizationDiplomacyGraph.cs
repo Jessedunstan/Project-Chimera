@@ -102,6 +102,24 @@ public sealed unsafe class DfCivilizationDiplomacyGraph : IDisposable
     public int CivilizationCount => _civCount;
     public int RelationCount => _relationCount;
 
+    /// <summary>Copies active civilization records into a caller-provided span. Zero heap allocations.</summary>
+    public int CopyCivilizations(Span<CivilizationRecord> destination)
+    {
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
+        int count = Math.Min(_civCount, destination.Length);
+        new ReadOnlySpan<CivilizationRecord>(_civs, count).CopyTo(destination);
+        return count;
+    }
+
+    /// <summary>Copies active pairwise diplomatic relation records into a caller-provided span. Zero heap allocations.</summary>
+    public int CopyRelations(Span<DiplomaticRelationRecord> destination)
+    {
+        ObjectDisposedException.ThrowIf(_isDisposed, this);
+        int count = Math.Min(_relationCount, destination.Length);
+        new ReadOnlySpan<DiplomaticRelationRecord>(_relations, count).CopyTo(destination);
+        return count;
+    }
+
     public DfCivilizationDiplomacyGraph()
     {
         _civs = (CivilizationRecord*)NativeMemory.AllocZeroed((nuint)MaxCivilizations * (nuint)sizeof(CivilizationRecord));

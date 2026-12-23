@@ -91,6 +91,7 @@ public partial class MainWorld
         }
 
         _peerNoteEngine.StepMicroTick(microTick, _colonistLogistics, _chronicleGenerator, _historicalLedger);
+        StepDiplomacyGraph(microTick);
 
         bool versionChanged = _peerNoteEngine.NoteVersion != _lastPublishedPeerNoteVersion
             || _chronicleGenerator.LiveEntryVersion != _lastPublishedChronicleLiveVersion;

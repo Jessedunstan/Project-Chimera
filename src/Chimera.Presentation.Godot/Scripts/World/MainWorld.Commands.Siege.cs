@@ -22,8 +22,11 @@ public partial class MainWorld
                 break;
 
             case "/trade":
-            case "/diplomacy":
                 HandleTradeCommand(parts);
+                break;
+
+            case "/diplomacy":
+                TryHandleDiplomacyCommand(verb, parts);
                 break;
 
             case "/market":
