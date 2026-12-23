@@ -798,7 +798,8 @@ public partial class MainWorld
                     colonists: colBuf,
                     siegeProjectiles: siegeBuf,
                     marineCreatures: marineBuf,
-                    pressurizedHydrology: _workerPressurizedTelemetry);
+                    pressurizedHydrology: _workerPressurizedTelemetry,
+                    colonistBrainBubble: _colonistBrainState);
 
                 _snapshotBuffer.Publish(updated);
                 MarkWorkerSection(WorkerSection.EvolutionAndPublish, wt);

@@ -1,6 +1,6 @@
 ﻿# Project Chimera - Unfinished & Forgotten Work Tracker
 
-> **Generated:** 2026-12-24 02:07 | **Generator:** `scripts/audit_unfinished_work.ps1`
+> **Generated:** 2026-12-24 03:33 | **Generator:** `scripts/audit_unfinished_work.ps1`
 > **Method:** Parses `Chimera.Presentation.Godot.csproj` `<ProjectReference>` / `<Compile Include>` targets and computes a fixed-point transitive type-reference closure over comment/string-stripped C# sources into `src/Chimera.Core/` and `src/Staging/`.
 > **Honest Limit:** Static text-token type-reference closure (not a Roslyn semantic call-graph); dead-method references still count as reachable.
 
@@ -8,15 +8,14 @@
 
 | Bucket | Count | Meaning |
 |---|---:|---|
-| **Godot-Reachable Core Type Files** | 508 | Referenced by Godot/Narrative/Voice or transitively via live Core |
+| **Godot-Reachable Core Type Files** | 509 | Referenced by Godot/Narrative/Voice or transitively via live Core |
 | **Tool / Runner-Only Core Type Files** | 2 | Referenced by `tools/` only, not Godot-reachable |
-| **Core-Orphaned (Unwired in Game)** | 1 | Built in `src/Chimera.Core/` with 0 Godot-reachable type refs |
+| **Core-Orphaned (Unwired in Game)** | 0 | Built in `src/Chimera.Core/` with 0 Godot-reachable type refs |
 | **Staging Linked Into Godot (0 Live/Godot Refs)** | 35 | In `Chimera.Presentation.Godot.csproj` (may have internal Staging refs) with 0 Godot/Live-Core refs |
 | **Staging-Only (Never Graduated)** | 12 | Not linked in Godot `.csproj` and 0 Godot/Live-Core refs |
 
 ## 2. Core-Orphaned Systems (Built in Core, Not Wired Into the Game)
 
-- `src/Chimera.Core/Micro/Psychology/BrainBubbleClosedLoopEngine.cs`
 
 ## 3. Tool / Runner-Only Core Type Files
 

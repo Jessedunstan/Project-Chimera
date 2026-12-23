@@ -153,6 +153,7 @@ public sealed class WorldRenderSnapshot : IRenderSnapshot
     public IReadOnlyList<SiegeProjectileRenderState> SiegeProjectiles { get; }
     public IReadOnlyList<Chimera.Core.Ecology.MarineCreatureRenderState> MarineCreatures { get; }
     public DfPressurizedHydrologyTelemetry PressurizedHydrology { get; }
+    public Chimera.Core.Micro.Psychology.BrainBubbleState ColonistBrainBubble { get; }
 
     public WorldRenderSnapshot(
         ulong microTickIndex,
@@ -169,7 +170,8 @@ public sealed class WorldRenderSnapshot : IRenderSnapshot
         IReadOnlyList<ColonistRenderState>? colonists = null,
         IReadOnlyList<SiegeProjectileRenderState>? siegeProjectiles = null,
         IReadOnlyList<Chimera.Core.Ecology.MarineCreatureRenderState>? marineCreatures = null,
-        DfPressurizedHydrologyTelemetry pressurizedHydrology = default)
+        DfPressurizedHydrologyTelemetry pressurizedHydrology = default,
+        Chimera.Core.Micro.Psychology.BrainBubbleState colonistBrainBubble = default)
     {
         MicroTickIndex = microTickIndex;
         SimulationTickIndex = simulationTickIndex;
@@ -186,5 +188,6 @@ public sealed class WorldRenderSnapshot : IRenderSnapshot
         SiegeProjectiles = siegeProjectiles ?? System.Array.Empty<SiegeProjectileRenderState>();
         MarineCreatures = marineCreatures ?? System.Array.Empty<Chimera.Core.Ecology.MarineCreatureRenderState>();
         PressurizedHydrology = pressurizedHydrology;
+        ColonistBrainBubble = colonistBrainBubble;
     }
 }

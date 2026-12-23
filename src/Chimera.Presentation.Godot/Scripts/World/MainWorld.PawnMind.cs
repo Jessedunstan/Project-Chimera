@@ -177,6 +177,7 @@ public partial class MainWorld
                     $"[color=#80deea]🧠 Pawn Mind (/mind):[/color] Mood={mood:F2} | Break={breakInfo} | " +
                     $"Senate={_lastSenateResult.DominantVoice}({_lastSenateResult.ConsensusScore:F2}) | " +
                     $"Curiosity={_colonistCuriosity.ObservedSectorRatio:P0} (Surprise={_colonistCuriosity.EpistemicSurpriseMetric:F2}) | " +
+                    $"BrainWant={_colonistBrainState.DominantWant} (DA={_colonistBrainState.DopamineLevel01:F2}) | " +
                     $"Wisdom={_colonyWisdom?.ActiveCount ?? 0} entries");
                 return true;
             }

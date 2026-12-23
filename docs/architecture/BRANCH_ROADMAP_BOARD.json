@@ -49,8 +49,8 @@
       "id": "branch_mainworld_brain_wiring",
       "branchName": "feat/mainworld-brain-wiring",
       "title": "Wire BrainBubbleClosedLoopEngine into MainWorld Colonists & Pawns",
-      "status": "IN_PROGRESS_LOCAL",
-      "owner": "Local (Off-Limits to Shaun)",
+      "status": "MERGED_ON_MAIN",
+      "owner": "1 - COMMANDER",
       "prerequisites": ["branch_p9_brain_bubble"],
       "unlocks": ["branch_shaun_mental_breaks_and_senate"],
       "lanePaths": [

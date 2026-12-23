@@ -35,6 +35,9 @@ public partial class MainWorld
     private ulong _lastAmbientBubbleTick;
     private ulong _lastAmbientSameLineTick;
     private string _lastAmbientBubbleText = string.Empty;
+    private BrainBubbleGenomeTraits _colonistBrainTraits;
+    private BrainBubbleState _colonistBrainState;
+    private bool _colonistBrainInitialized;
 
     private bool TryEnqueueAmbientSpeechBubble(ulong entityId, string text, string tone, float duration, ulong microTick, bool speakTts)
     {
@@ -58,6 +61,28 @@ public partial class MainWorld
 
     private void StepColonistMicroTick(ulong microTick, ulong simTick, List<DfCaveInEvent> activeCaveIns, Span<DfCaveInEvent> caveInScratch)
     {
+        if (!_colonistBrainInitialized)
+        {
+            _colonistBrainTraits = BrainBubbleGenomeTraits.FromGenomeAndTraits(in _elderGenome, in _colonistProfile);
+            _colonistBrainState = BrainBubbleState.CreateDefault(in _colonistBrainTraits);
+            _colonistBrainInitialized = true;
+        }
+
+        // Bind live fortress dwarf sensory inputs through SensoryMembraneInput (zero telepathic bypass)
+        var sensory = new SensoryMembraneInput
+        {
+            SightThreat01 = activeCaveIns.Count > 0 ? 1.0f : 0.0f,
+            SightBeauty01 = Math.Clamp((_colonistNeeds.BeautyLevel + 1.0f) * 0.5f, 0.0f, 1.0f),
+            SoundAlarm01 = _colonistMental.IsInMentalBreak ? 0.6f : 0.0f,
+            TouchPain01 = Math.Clamp(_colonistHealth.Pain, 0.0f, 1.0f),
+            TouchComfort01 = Math.Clamp(_colonistNeeds.ComfortLevel, 0.0f, 1.0f),
+            Exertion01 = Math.Clamp(_colonistNeeds.PhysicalExertion, 0.0f, 1.0f),
+            CaloricIntake01 = _colonistNeeds.FoodSaturation > 0.85f ? 0.15f : 0.0f,
+            RestGain01 = _colonistNeeds.RestEnergy > 0.90f ? 0.15f : 0.0f,
+            SafetyCleared01 = activeCaveIns.Count == 0 ? 0.25f : 0.0f
+        };
+        BrainBubbleClosedLoopEngine.StepTick(ref _colonistBrainState, in _colonistBrainTraits, in sensory, 1.0f / 60.0f);
+
         while (_pendingDialogueBrawlStrikes.TryDequeue(out var queuedBrawl))
         {
             ResolveSocialBrawlExchangeOnWorker(queuedBrawl.ColonistEntityId, queuedBrawl.StrikeType, queuedBrawl.Seed, heroCounterStrikes: true);
