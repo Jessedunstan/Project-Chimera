@@ -57,11 +57,12 @@ public partial class MainWorld
             return;
         }
 
-        // A camera move starts chunk streaming. Wait until the streaming queue is empty, the meshes are current,
-        // and the loaded chunk count is stable.
+        // A camera move starts chunk streaming. Wait until the streaming queue, GPU mesh uploads, deferred dirty chunks,
+        // and loaded chunk count settle (background colony builders may pulse _needsRemesh continuously).
         // The wait is bounded: after VisualParityMaxStreamWaitMs the capture continues and says why.
         if (_visualParityViewStartMs == 0) _visualParityViewStartMs = Time.GetTicksMsec();
-        bool streaming = _pendingChunkLoadCount > 0 || _needsRemesh || _loadedChunkCount != _visualParityLastLoadedChunks;
+        int pendingUploads = _voxelPresentation?.PendingMeshUploadCount ?? 0;
+        bool streaming = _pendingChunkLoadCount > 0 || pendingUploads > 0 || _loadedChunkCount != _visualParityLastLoadedChunks;
         if (streaming && !_visualParityWaitBounded && Time.GetTicksMsec() - _visualParityViewStartMs > VisualParityMaxStreamWaitMs)
         {
             _visualParityWaitBounded = true;
@@ -124,8 +125,9 @@ public partial class MainWorld
                     _visualParitySummit = new Vector3(cx + dx, h, cz + dz);
                 }
 
-                // Meadow: the flattest dry ground inside the loaded radius.
-                if (h > sea + Chimera.Presentation.Godot.Camera.CameraController.PlayerEyeHeight && Math.Abs(dx) <= meadowRadius && Math.Abs(dz) <= meadowRadius)
+                // Meadow: the flattest dry ground inside the loaded radius (not submerged under a tarn/spillway lake).
+                if (h > sea + Chimera.Presentation.Godot.Camera.CameraController.PlayerEyeHeight && Math.Abs(dx) <= meadowRadius && Math.Abs(dz) <= meadowRadius
+                    && Chimera.Core.Voxels.SpawnPointResolver.IsDryStandableColumn(_stratigraphy, cx + dx, cz + dz, out _))
                 {
                     float slope = _stratigraphy.GetSurfaceSlope(cx + dx, cz + dz);
                     if (slope < bestMeadowSlope)
@@ -209,45 +211,87 @@ public partial class MainWorld
         Vector3 dir = toSummit / span;
         float eyeHeight = Chimera.Presentation.Godot.Camera.CameraController.PlayerEyeHeight;
 
+        Vector3 heroPos;
         Vector3 eye;
         Vector3 target;
         switch (view)
         {
             case 0:
             {
-                // From the shore opposite the summit: land in front, the lake, then the mountain.
+                // From a high, dry shore opposite the summit (at least 3 m above sea level so the Hero never slips in).
                 Vector3 p = anchor;
                 float sea = _config.WaterSeaLevelY;
-                for (int i = 0; i < span; i += VisualParityScanStepMeters / 2)
+                bool foundShore = false;
+                for (int i = 0; i < (int)MathF.Max(span, 512f); i += VisualParityScanStepMeters / 2)
                 {
                     p -= dir * (VisualParityScanStepMeters / 2f);
-                    if (_stratigraphy.GetContinuousSurfaceElevation(p.X, p.Z) > sea + eyeHeight) break;
+                    if (Chimera.Core.Voxels.SpawnPointResolver.IsDryStandableColumn(_stratigraphy, (int)MathF.Floor(p.X), (int)MathF.Floor(p.Z), out int sy)
+                        && sy >= (int)sea + 3)
+                    {
+                        foundShore = true;
+                        break;
+                    }
                 }
-                p -= dir * VisualParityScanStepMeters;
-                eye = new Vector3(p.X, VisualParityGroundY(p.X, p.Z) + (eyeHeight * 3f), p.Z);
-                target = new Vector3(anchor.X + (toSummit.X * 0.6f), Mathf.Lerp(sea, summit.Y, 0.45f), anchor.Z + (toSummit.Z * 0.6f));
+                if (!foundShore)
+                {
+                    // Search outward for a dry standable column well above sea level near the lake anchor.
+                    for (int r = 16; r <= 512 && !foundShore; r += 16)
+                    {
+                        for (int a = 0; a < 16 && !foundShore; a++)
+                        {
+                            float ang = a * (MathF.Tau / 16f);
+                            int cx = (int)MathF.Round(anchor.X + MathF.Cos(ang) * r);
+                            int cz = (int)MathF.Round(anchor.Z + MathF.Sin(ang) * r);
+                            if (Chimera.Core.Voxels.SpawnPointResolver.IsDryStandableColumn(_stratigraphy, cx, cz, out int sy)
+                                && sy >= (int)sea + 3)
+                            {
+                                p = new Vector3(cx + 0.5f, sy + 1.0f, cz + 0.5f);
+                                foundShore = true;
+                            }
+                        }
+                    }
+                }
+                if (!foundShore)
+                {
+                    var dry = Chimera.Core.Voxels.SpawnPointResolver.FindNearestDryStandable(_stratigraphy, (int)MathF.Round(anchor.X), (int)MathF.Round(anchor.Z), 512);
+                    p = new Vector3(dry.X, dry.Y, dry.Z);
+                }
+                float groundY = VisualParityGroundY(p.X, p.Z);
+                heroPos = new Vector3(p.X, groundY + 1.05f, p.Z);
+                eye = new Vector3(p.X, groundY + (eyeHeight * 5.0f), p.Z);
+                target = new Vector3(anchor.X + (toSummit.X * 0.55f), Mathf.Lerp(sea, summit.Y, 0.42f), anchor.Z + (toSummit.Z * 0.55f));
                 break;
             }
             case 1:
             {
-                // Half-way up the approach: the summit slopes fill the frame.
-                var p = new Vector3(anchor.X + (toSummit.X * 0.45f), 0f, anchor.Z + (toSummit.Z * 0.45f));
-                eye = new Vector3(p.X, VisualParityGroundY(p.X, p.Z) + (eyeHeight * 8f), p.Z);
-                target = new Vector3(summit.X, summit.Y - (eyeHeight * 4f), summit.Z);
+                // Half-way up the approach: the craggy summit slopes and cloud deck fill the frame.
+                var pRaw = new Vector3(anchor.X + (toSummit.X * 0.42f), 0f, anchor.Z + (toSummit.Z * 0.42f));
+                var dry = Chimera.Core.Voxels.SpawnPointResolver.FindNearestDryStandable(_stratigraphy, (int)MathF.Round(pRaw.X), (int)MathF.Round(pRaw.Z), 256);
+                float groundY = VisualParityGroundY(dry.X, dry.Z);
+                heroPos = new Vector3(dry.X, groundY + 1.05f, dry.Z);
+                eye = new Vector3(dry.X, groundY + (eyeHeight * 14f), dry.Z);
+                target = new Vector3(summit.X, Mathf.Lerp(eye.Y, summit.Y, 0.50f), summit.Z);
                 break;
             }
             default:
             {
-                // Eye level on the flattest meadow: steppe in front, mountains behind.
+                // Eye level on the flattest dry meadow: foreground steppe grass in front, mountains behind.
                 Vector3 p = _visualParityMeadow;
-                eye = new Vector3(p.X, VisualParityGroundY(p.X, p.Z) + eyeHeight, p.Z);
-                target = new Vector3(summit.X, Mathf.Lerp(eye.Y, summit.Y, 0.35f), summit.Z);
+                if (!Chimera.Core.Voxels.SpawnPointResolver.IsDryStandableColumn(_stratigraphy, (int)MathF.Floor(p.X), (int)MathF.Floor(p.Z), out _))
+                {
+                    var dry = Chimera.Core.Voxels.SpawnPointResolver.FindNearestDryStandable(_stratigraphy, (int)MathF.Round(_shelterCenterPos.X), (int)MathF.Round(_shelterCenterPos.Z), 256);
+                    p = new Vector3(dry.X, dry.Y, dry.Z);
+                }
+                float groundY = VisualParityGroundY(p.X, p.Z);
+                heroPos = new Vector3(p.X, groundY + 1.05f, p.Z);
+                eye = new Vector3(p.X, groundY + eyeHeight + 0.35f, p.Z);
+                target = new Vector3(summit.X, Mathf.Lerp(eye.Y, summit.Y, 0.12f), summit.Z);
                 break;
             }
         }
 
         // Hero view (the fog and the streaming centre of the player), then lock the camera at the eye point.
-        TeleportHero(new Vector3(eye.X, VisualParityGroundY(eye.X, eye.Z) + eyeHeight, eye.Z));
+        TeleportHero(heroPos);
         _cameraController.SetExplicitCameraView(eye, target);
         GD.Print($"[MainWorld] Visual parity view {view + 1}: eye {eye} -> target {target} | cloud coverage {_cloudRenderer?.Coverage:F2} | sun energy {_sunLight?.LightEnergy:F2}.");
     }

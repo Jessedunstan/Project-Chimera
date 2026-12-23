@@ -23,6 +23,7 @@ uniform float u_cloud_coverage : hint_range(0.0, 1.0) = 0.4;
 uniform float u_cloud_altitude = 108.0;
 uniform float u_cloud_thickness = 38.0;
 uniform vec3 u_sun_direction = vec3(0.45, 0.75, 0.48);
+uniform vec4 u_sun_color : source_color = vec4(1.0, 0.95, 0.86, 1.0);
 uniform float u_storm_wetness : hint_range(0.0, 1.0) = 0.0;
 
 // Weather-coupled spectral ocean waves (shared with voxel_fluid.gdshader & Core SpectralOceanField)
@@ -108,15 +109,29 @@ void fragment() {
         float fresnel = 0.02 + 0.98 * pow(1.0 - cos_view, 5.0);
         vec3 reflect_ray = reflect(view_ray, water_n);
         vec3 sky_reflection = mix(u_sky_horizon_color.rgb, u_sky_top_color.rgb, smoothstep(0.0, 0.6, max(reflect_ray.y, 0.0)));
-        float reflect_w = clamp(fresnel * u_sky_reflection_strength, 0.0, 1.0);
+        float mountain_band = 1.0 - smoothstep(0.01, 0.14, max(reflect_ray.y, 0.0));
+        sky_reflection = mix(sky_reflection, u_sky_horizon_color.rgb * vec3(0.46, 0.54, 0.64), mountain_band * 0.55);
+        if (reflect_ray.y > 0.03) {
+            float t_cloud = max(0.0, (u_cloud_altitude - v_world_position.y) / reflect_ray.y);
+            if (t_cloud < 3200.0) {
+                vec2 cloud_hit_xz = v_world_position.xz + reflect_ray.xz * t_cloud + u_cloud_wind_offset.xz;
+                float refl_col = cloud_column(cloud_hit_xz, u_cloud_coverage);
+                float refl_fade = 1.0 - smoothstep(700.0, 2800.0, t_cloud);
+                vec3 cloud_refl_col = mix(vec3(0.78, 0.84, 0.94), u_sun_color.rgb, 0.18);
+                sky_reflection = mix(sky_reflection, cloud_refl_col, smoothstep(0.05, 0.55, refl_col) * refl_fade * 0.72);
+            }
+        }
+        float sun_align = max(dot(reflect_ray, normalize(u_sun_direction)), 0.0);
+        vec3 sun_reflection = u_sun_color.rgb * (pow(sun_align, 72.0) * 1.15 + pow(sun_align, 20.0) * 0.18) * (1.0 - cloud_shade * 0.85);
+        float reflect_w = clamp(fresnel * u_sky_reflection_strength, 0.0, 0.95);
 
         vec3 sss_glow = vec3(0.06, 0.62, 0.66) * (v_wave_sss * 0.35);
-        vec3 base_sea = water_color.rgb * (1.0 - reflect_w) + sss_glow;
+        vec3 base_sea = water_color.rgb * (1.0 - reflect_w * 0.85) + sss_glow;
         col = mix(base_sea, vec3(0.90, 0.96, 1.0), v_wave_foam * 0.80);
-        water_emission = water_color.rgb * 0.06 + sss_glow * 0.45 + sky_reflection * reflect_w;
-        ROUGHNESS = mix(0.24, 0.70, v_wave_foam);
+        water_emission = water_color.rgb * 0.05 + sss_glow * 0.45 + sky_reflection * reflect_w + sun_reflection;
+        ROUGHNESS = mix(0.20, 0.70, v_wave_foam);
         METALLIC = 0.02;
-        SPECULAR = 0.45;
+        SPECULAR = 0.52;
     } else {
         float slope = 1.0 - clamp(n.y, 0.0, 1.0);
         float frost = clamp(v_color.a, 0.0, 1.0);
@@ -134,13 +149,24 @@ void fragment() {
         steppe = mix(steppe, vec3(0.53, 0.42, 0.18), smoothstep(0.62, 0.95, dryness) * (0.45 + mid_tuft * 0.55));
         vec3 grass = mix(lush, steppe, smoothstep(0.22, 0.60, dryness));
 
-        // Rock: the same material colour and patina rule as the near terrain, with the same broad mottling.
-        vec3 rock = weathered_rock_albedo(v_color.rgb, macro_biome) * mix(0.86, 1.08, mid_tuft);
+        // Rock: the same material colour and patina rule as the near terrain, plus craggy ridge/crevice relief.
+        vec3 rock = weathered_rock_albedo(v_color.rgb, macro_biome) * mix(0.84, 1.10, mid_tuft);
         rock = (n.y >= 0.85)
             ? apply_surface_tone(rock, v_world_position, 0.0)
             : apply_surface_tone_sloped(rock, v_world_position, 0.0, smoothstep(0.35, 0.85, n.y));
+        float far_ridge = 1.0 - abs(terrain_fbm2D(v_world_position.xz * 0.075 + vec2(v_world_position.y * 0.06)) * 2.0 - 1.0);
+        float far_crevice = 1.0 - smoothstep(0.0, 0.22, far_ridge);
+        rock *= mix(1.0, 0.72, far_crevice * smoothstep(0.18, 0.55, slope));
 
         float rock_w = max(1.0 - turf, smoothstep(0.30, 0.55, slope));
+        if (rock_w > 0.15) {
+            float crag_eps = 1.5;
+            float ch0 = 1.0 - abs(terrain_fbm2D(v_world_position.xz * 0.09) * 2.0 - 1.0);
+            float chx = 1.0 - abs(terrain_fbm2D((v_world_position.xz + vec2(crag_eps, 0.0)) * 0.09) * 2.0 - 1.0);
+            float chz = 1.0 - abs(terrain_fbm2D((v_world_position.xz + vec2(0.0, crag_eps)) * 0.09) * 2.0 - 1.0);
+            vec3 crag_n = normalize(n - vec3((chx - ch0) / crag_eps, 0.0, (chz - ch0) / crag_eps) * (0.48 * rock_w));
+            NORMAL = (VIEW_MATRIX * vec4(crag_n, 0.0)).xyz;
+        }
         col = mix(grass, rock, rock_w);
         // Scree apron where grass meets rock
         col = mix(col, vec3(0.38, 0.35, 0.31), smoothstep(0.16, 0.30, slope) * (1.0 - smoothstep(0.30, 0.50, slope)) * 0.55);

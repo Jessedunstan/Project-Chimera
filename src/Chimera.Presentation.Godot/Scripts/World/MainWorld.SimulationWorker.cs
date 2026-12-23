@@ -93,8 +93,10 @@ public partial class MainWorld
                 long tickStart = BeginWorkerTick(); // worker profiler (--log-frame-sections)
                 long wt = tickStart;
 
-                // 0. Thread-Safe Infinite Chunk Streaming on Simulation Worker Thread (30Hz Frequency-Tiered, MED-02 mitigation)
-                if (_streamer != null && microTick % 2 == 0)
+                // 0. Thread-Safe Infinite Chunk Streaming on Simulation Worker Thread (60Hz burst after teleport, 30Hz steady-state)
+                bool streamingBurst = _postTeleportBurstTicks > 0;
+                if (streamingBurst) _postTeleportBurstTicks--;
+                if (_streamer != null && (streamingBurst || microTick % 2 == 0))
                 {
                     int heroCellX = (int)MathF.Floor(_heroKinematicBody.Position.X);
                     int heroCellZ = (int)MathF.Floor(_heroKinematicBody.Position.Z);
@@ -116,7 +118,7 @@ public partial class MainWorld
                     if (_voxelWorld.DeferredDirtyCount > 0 && !_streamer.CurrentCenter.Equals(previousCenter)) RequestRemesh(RemeshWriter.StreamingCenterMove); // a moved center can free deferred chunks
 
                     int unloadsThisTick = 0;
-                    int maxUnloads = _streamingSettings.ChunkUnloadsPerTick;
+                    int maxUnloads = (streamingBurst || _streamer.PendingUnloadCount > 64) ? Math.Max(_streamingSettings.ChunkUnloadsPerTick, 64) : _streamingSettings.ChunkUnloadsPerTick;
                     while (unloadsThisTick < maxUnloads && _streamer.TryGetNextChunkToUnload(out var unloadCoord))
                     {
                         _voxelWorld.UnloadChunk(unloadCoord);
@@ -129,7 +131,7 @@ public partial class MainWorld
                     }
 
                     int loadsThisTick = 0;
-                    int maxLoads = _streamingSettings.ChunkLoadsPerTick;
+                    int maxLoads = streamingBurst ? Math.Max(_streamingSettings.ChunkLoadsPerTick, 48) : _streamingSettings.ChunkLoadsPerTick;
                     if (generationPool == null)
                     {
                         while (loadsThisTick < maxLoads && _streamer.TryGetNextChunkToLoad(out var loadCoord))
@@ -707,6 +709,10 @@ public partial class MainWorld
                         foreach (var t in _chunkTriCounts.Values) totalT += t;
                         _totalQuads = totalQ;
                         _totalTriangles = totalT;
+                    }
+                    if (_voxelWorld.DeferredDirtyCount > 0 && (_streamer == null || _streamer.PendingLoadCount == 0))
+                    {
+                        _needsRemesh = true;
                     }
                 }
 

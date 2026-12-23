@@ -28,8 +28,8 @@ public static class SmoothVoxelSdfEvaluator
     public const float IsoLevel = 0.0f;
     public const float ContinuousSurfaceBandMeters = 4.5f;
     public const float ContinuousSurfaceBias = 0.001f;
-    public const float RockCragBandMeters = 1.15f;
-    public const float RockCragFractureScale = 0.22f;
+    public const float RockCragBandMeters = 1.45f;
+    public const float RockCragFractureScale = 0.38f;
     public const float ExcavatedTroughMaxDensity = -0.12f;
     public const float SolidPeakMinDensity = 0.18f;
 

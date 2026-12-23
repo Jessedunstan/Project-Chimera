@@ -355,6 +355,11 @@ public partial class MainWorld
             _cameraController.ApplyAuthoritativeHeroState(in _heroKinematicBody);
         }
 
+        _streamingCenterChunkX = (int)MathF.Floor(targetPos.X / 16.0f);
+        _streamingCenterChunkY = (int)MathF.Floor(targetPos.Y / 16.0f);
+        _streamingCenterChunkZ = (int)MathF.Floor(targetPos.Z / 16.0f);
+        _postTeleportBurstTicks = 240;
+
         // Teleport prewarm (Law IV): load only the collision chunks around the destination, so that the Hero can stand.
         // The chunk streamer loads and meshes the rest. The streamer, the fog of war and the mesher belong to the simulation
         // worker: while the worker runs, the worker does the prewarm. This thread waits at most a slider limit; after that,
@@ -388,6 +393,31 @@ public partial class MainWorld
         try
         {
             PrewarmTeleportDestination(_teleportPrewarmTarget);
+            int centerChunkX = (int)MathF.Floor(_teleportPrewarmTarget.X / 16.0f);
+            int centerChunkY = (int)MathF.Floor(_teleportPrewarmTarget.Y / 16.0f);
+            int centerChunkZ = (int)MathF.Floor(_teleportPrewarmTarget.Z / 16.0f);
+            _streamingCenterChunkX = centerChunkX;
+            _streamingCenterChunkY = centerChunkY;
+            _streamingCenterChunkZ = centerChunkZ;
+            _streamer?.UpdateCenter(centerChunkX, centerChunkY, centerChunkZ, minChunkY: -6, maxChunkY: 24);
+            _postTeleportBurstTicks = 240;
+
+            var dirtyMeshes = _workerDirtyMeshesScratch;
+            dirtyMeshes.Clear();
+            int count = _voxelWorld.RemeshDirty(_mesher, dirtyMeshes, _fogOfWar, _streamer, ChunkMeshDataPool.Shared);
+            CountRemeshedChunks(count);
+            if (count > 0)
+            {
+                for (int mi = 0; mi < dirtyMeshes.Count; mi++)
+                {
+                    var m = dirtyMeshes[mi];
+                    _chunkQuadCounts[m.Coord] = m.QuadCount;
+                    _chunkTriCounts[m.Coord] = m.TriangleCount;
+                    _completedChunkMeshes.Enqueue(m);
+                }
+                dirtyMeshes.Clear();
+            }
+
             _teleportPrewarmWorkerMs = (int)((System.Diagnostics.Stopwatch.GetTimestamp() - start) * 1000 / System.Diagnostics.Stopwatch.Frequency);
         }
         finally
@@ -397,7 +427,7 @@ public partial class MainWorld
         RequestRemesh(RemeshWriter.ChunkStreaming);
     }
 
-    /// <summary>Generates and discovers the collision chunks around a teleport destination (slider radius). One thread at a time.</summary>
+    /// <summary>Generates and discovers the collision chunks and immediate surface ground around a teleport destination. One thread at a time.</summary>
     private void PrewarmTeleportDestination(Vector3 targetPos)
     {
         int centerChunkX = (int)MathF.Floor(targetPos.X / 16.0f);
@@ -424,6 +454,20 @@ public partial class MainWorld
                     else
                     {
                         _fogOfWar.SeedCavernVisibilityForChunk(coord, _voxelWorld);
+                    }
+                }
+
+                // Also prewarm the immediate ground surface band beneath the destination (critical when teleporting onto tall trees/cliffs).
+                int colX = ((centerChunkX + dx) * VoxelChunk.SizeX) + 8;
+                int colZ = ((centerChunkZ + dz) * VoxelChunk.SizeZ) + 8;
+                int surfCy = _stratigraphy.GetSurfaceElevation(colX, colZ) >> 4;
+                for (int sy = surfCy - 1; sy <= surfCy + 1; sy++)
+                {
+                    var surfCoord = new ChunkCoord(centerChunkX + dx, sy, centerChunkZ + dz);
+                    if (!_streamer.IsChunkLoaded(surfCoord))
+                    {
+                        _voxelWorld.GenerateSingleChunk(_stratigraphy, _cavernGen, surfCoord, _macroGeometryGen, _fluvialDrainageGraph, -256, -256);
+                        FinishStreamedChunkLoad(surfCoord);
                     }
                 }
             }

@@ -1492,7 +1492,7 @@ public sealed class VoxelWorld : IVoxelVolume
                 {
                     if (dx == 0 && dy == 0 && dz == 0) continue;
                     ChunkCoord neighbor = coord.Step(dx, dy, dz);
-                    if (!_chunks.ContainsKey(neighbor) && streamer.IsAwaitingLoad(neighbor)) return true;
+                    if (!_chunks.ContainsKey(neighbor) && streamer.IsAwaitingLoadForMesh(coord, neighbor)) return true;
                 }
             }
         }

@@ -86,6 +86,11 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
         if (_material != null) SurfaceClimateShaderUniforms.ApplyAtmosphere(_material, steppeAridity01, cloudWindOffset, cloudCoverage, cloudAltitude, cloudThickness, sunDirection);
     }
 
+    public void SetSunColor(Color sunColor)
+    {
+        _material?.SetShaderParameter("u_sun_color", sunColor);
+    }
+
     public void SetOceanWaveUniforms(float simTimeSeconds, Vector2 windDir, float swellAmp, float steepness, float rogueAmp, float stormWetness01 = 0f)
     {
         if (_material == null) return;

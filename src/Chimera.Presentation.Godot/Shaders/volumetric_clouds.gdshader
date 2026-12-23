@@ -58,9 +58,10 @@ float noise3D(vec3 x) {
 }
 
 float fbm3D(vec3 p) {
-    float v = noise3D(p) * 0.56;
-    v += noise3D(p * 2.07 + vec3(13.1, 7.7, 5.3)) * 0.29;
-    v += noise3D(p * 4.21 + vec3(3.9, 19.4, 11.2)) * 0.15;
+    float v = noise3D(p) * 0.52;
+    v += noise3D(p * 2.07 + vec3(13.1, 7.7, 5.3)) * 0.26;
+    v += noise3D(p * 4.21 + vec3(3.9, 19.4, 11.2)) * 0.14;
+    v += noise3D(p * 8.37 + vec3(17.5, 4.1, 9.8)) * 0.08;
     return v;
 }
 
@@ -71,7 +72,7 @@ float henyeyGreenstein(float cosTheta, float g) {
 }
 
 // Cloud density at world position p. Sculpted 3D cumulus puffs with tapered bases, cauliflower turrets,
-// and 3-octave 3D FBM billow erosion (eliminates flat-sheet bottoms and harsh cutouts).
+// and 4-octave 3D FBM billow erosion (eliminates flat-sheet bottoms and harsh cutouts).
 float sampleCloudDensity(vec3 p, out float heightFraction, bool withErosion) {
     float layerBottom = u_cloud_altitude;
     float layerTop = u_cloud_altitude + u_cloud_thickness;
@@ -82,20 +83,21 @@ float sampleCloudDensity(vec3 p, out float heightFraction, bool withErosion) {
     float column = cloud_column(advected.xz, u_cloud_coverage);
     if (column <= 0.0) return 0.0;
 
-    // Tapered rounded base + rising dome top so thin edges lift smoothly and never form a flat ceiling sheet.
+    // Tapered rounded base + billowing anvil/cumulus turret dome
     float base = 0.04 + (1.0 - column) * 0.18;
-    float top = 0.34 + pow(column, 0.60) * 0.72;
-    float body = smoothstep(base, base + 0.16, heightFraction) * smoothstep(top, top - 0.28, heightFraction);
+    float top = 0.34 + pow(column, 0.58) * 0.74;
+    float body = smoothstep(base, base + 0.15, heightFraction) * smoothstep(top, top - 0.26, heightFraction);
     if (body <= 0.001) return 0.0;
 
     float density = body;
     if (withErosion) {
-        float billow = fbm3D(advected * 0.034 + vec3(9.1, 3.7, 5.3));
-        float wisp = noise3D(advected * 0.145 + vec3(2.3, 8.1, 4.4));
-        float erosion = (1.0 - billow) * 0.58 * (0.35 + 0.65 * heightFraction) + (1.0 - wisp) * 0.18;
-        density = smoothstep(0.06, 0.62, density - erosion);
+        float billow = fbm3D(advected * 0.036 + vec3(9.1, 3.7, 5.3));
+        float wisp = noise3D(advected * 0.165 + vec3(2.3, 8.1, 4.4));
+        float edgeErode = mix(0.72, 0.44, column);
+        float erosion = (1.0 - billow) * edgeErode * (0.35 + 0.65 * heightFraction) + (1.0 - wisp) * 0.22;
+        density = smoothstep(0.05, 0.58, density - erosion);
     }
-    return clamp(density, 0.0, 1.0) * 2.3 * u_cloud_density;
+    return clamp(density, 0.0, 1.0) * 2.4 * u_cloud_density;
 }
 
 void vertex() {
@@ -128,17 +130,18 @@ void fragment() {
         discard;
     }
 
-    // Radial horizon distance + view elevation fade eliminates rectangular mesh edge cutoffs
+    // Radial horizon distance + smooth cubic elevation fade eliminates rectangular mesh edge cutoffs
     vec3 entryPos = rayOrigin + rayDir * tNear;
     float horizDist = length(entryPos.xz - rayOrigin.xz);
-    float horizonFade = (1.0 - smoothstep(380.0, 1020.0, horizDist)) * smoothstep(u_horizon_fade_low, u_horizon_fade_high, abs(rayDir.y));
+    float elevFade = smoothstep(u_horizon_fade_low, u_horizon_fade_high, abs(rayDir.y));
+    float horizonFade = (1.0 - smoothstep(380.0, 1080.0, horizDist)) * elevFade * elevFade;
     if (horizonFade < 0.01) {
         discard;
     }
 
-    // Allow oblique rays to traverse the full billowing cumulus depth without premature clipping
-    float marchLength = min(tFar - tNear, max(200.0, u_cloud_thickness * 4.5));
-    const int numSteps = 28;
+    // 44-step high-resolution raymarch with IGN jitter eliminates visible step slicing on cloud edges
+    float marchLength = min(tFar - tNear, max(210.0, u_cloud_thickness * 4.6));
+    const int numSteps = 44;
     float stepSize = marchLength / float(numSteps);
     vec3 rayStep = rayDir * stepSize;
     float jitter = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
@@ -146,7 +149,7 @@ void fragment() {
 
     vec3 sunDir = normalize(u_sun_direction);
     float cosTheta = dot(rayDir, sunDir);
-    float hgScatter = clamp(henyeyGreenstein(cosTheta, 0.62) * 0.75 + henyeyGreenstein(cosTheta, -0.25) * 0.25, 0.0, 0.55);
+    float hgScatter = clamp(henyeyGreenstein(cosTheta, 0.72) * 0.72 + henyeyGreenstein(cosTheta, 0.22) * 0.28, 0.0, 0.85);
 
     vec3 accumColor = vec3(0.0);
     float accumAlpha = 0.0;
@@ -156,31 +159,32 @@ void fragment() {
         float density = sampleCloudDensity(currentPos, hFrac, true);
 
         if (density > 0.008) {
-            // 3-sample Beer-Powder light marching toward sun for billowing self-shadow & bright crests
+            // 3-sample Beer-Powder light marching toward sun for billowing self-shadow & bright sun-rim crests
             float dummyH = 0.0;
             float shadowD1 = sampleCloudDensity(currentPos + sunDir * (u_cloud_thickness * 0.14), dummyH, true);
             float shadowD2 = sampleCloudDensity(currentPos + sunDir * (u_cloud_thickness * 0.36), dummyH, false);
             float shadowD3 = sampleCloudDensity(currentPos + sunDir * (u_cloud_thickness * 0.70), dummyH, false);
-            float opticalDepth = (shadowD1 * 0.45 + shadowD2 * 0.35 + shadowD3 * 0.20) * 3.6;
+            float opticalDepth = (shadowD1 * 0.45 + shadowD2 * 0.35 + shadowD3 * 0.20) * 3.8;
             float beer = exp(-opticalDepth);
-            float powder = 1.0 - 0.58 * exp(-opticalDepth * 2.4);
-            float lightTransmittance = clamp(beer * powder * 1.40, 0.0, 1.0);
+            float powder = 1.0 - 0.65 * exp(-opticalDepth * 2.6);
+            float lightTransmittance = clamp(beer * powder * 1.48, 0.0, 1.0);
 
-            // Vertical self-shadowing: cool blue-grey undersides, sunlit warm cloud tops
-            float heightLight = mix(0.28, 1.0, smoothstep(0.06, 0.82, hFrac));
+            // Vertical self-shadowing: cool atmospheric undersides, warm sun-edge rim crests
+            float heightLight = mix(0.24, 1.0, smoothstep(0.06, 0.82, hFrac));
             float directFactor = clamp(lightTransmittance * heightLight, 0.0, 1.0);
+            float sunRim = smoothstep(0.42, 0.94, hFrac) * clamp(beer * 1.4, 0.0, 1.0) * smoothstep(-0.2, 0.85, cosTheta * 0.5 + 0.5);
 
-            vec3 shadowTint = mix(u_cloud_shadow_color.rgb, u_ambient_color.rgb, 0.30) * 0.92;
-            vec3 litTint = mix(u_cloud_base_color.rgb, u_sun_color.rgb, 0.15) * 1.04;
+            vec3 shadowTint = mix(u_cloud_shadow_color.rgb, u_ambient_color.rgb, 0.38) * 0.88;
+            vec3 litTint = mix(u_cloud_base_color.rgb, u_sun_color.rgb, 0.20) * 1.06;
             vec3 stepColor = mix(shadowTint, litTint, directFactor);
-            stepColor += u_sun_color.rgb * hgScatter * beer * 0.42;
-            stepColor = clamp(stepColor, vec3(0.28), vec3(1.05));
+            stepColor += u_sun_color.rgb * (hgScatter * beer * 0.48 + sunRim * 0.22);
+            stepColor = clamp(stepColor, vec3(0.26), vec3(1.10));
 
-            float stepAlpha = 1.0 - exp(-density * stepSize * 0.075);
+            float stepAlpha = 1.0 - exp(-density * stepSize * 0.082);
             accumColor += (1.0 - accumAlpha) * stepColor * stepAlpha;
             accumAlpha += (1.0 - accumAlpha) * stepAlpha;
 
-            if (accumAlpha > 0.95) {
+            if (accumAlpha > 0.96) {
                 break;
             }
         }
@@ -188,13 +192,33 @@ void fragment() {
         currentPos += rayStep;
     }
 
+    // High-altitude wispy cirrus / altocumulus veil above primary cumulus deck for multi-layer sky depth
+    if (accumAlpha < 0.94 && rayDir.y > 0.04) {
+        float cirrusAlt = layerTop + 56.0;
+        float tCirrus = (cirrusAlt - rayOrigin.y) / rayDir.y;
+        if (tCirrus > 0.0 && tCirrus < length(sceneWorld - rayOrigin)) {
+            vec3 cirrusPos = rayOrigin + rayDir * tCirrus + u_wind_offset * 1.45;
+            vec2 cq = cirrusPos.xz * 0.0028;
+            float cWarp = cloud_noise2D(cq * 1.4) * 1.8;
+            float cStreak = cloud_noise2D(vec2(cq.x * 2.2 + cWarp, cq.y * 0.85 - cWarp * 0.6)) * 0.62
+                          + cloud_noise2D(vec2(cq.x * 4.8 + cWarp, cq.y * 1.9)) * 0.38;
+            float cirrusAlpha = smoothstep(0.56, 0.84, cStreak) * 0.24 * (1.0 - smoothstep(1400.0, 3200.0, tCirrus));
+            if (cirrusAlpha > 0.004) {
+                vec3 cirrusCol = mix(u_cloud_base_color.rgb, u_sun_color.rgb, 0.24 + hgScatter * 0.35);
+                accumColor += (1.0 - accumAlpha) * cirrusCol * cirrusAlpha;
+                accumAlpha += (1.0 - accumAlpha) * cirrusAlpha;
+            }
+        }
+    }
+
     float finalAlpha = clamp(accumAlpha * horizonFade, 0.0, 0.92);
     if (finalAlpha < 0.008) {
         discard;
     }
 
-    // Premultiplied-safe un-premultiply so blend_mix preserves soft translucent wisps cleanly
+    // Premultiplied-safe un-premultiply + gentle sky-horizon tint near low viewing angles
     vec3 finalColor = accumAlpha > 0.001 ? (accumColor / accumAlpha) : u_cloud_base_color.rgb;
-    ALBEDO = clamp(finalColor, vec3(0.28), vec3(1.04));
+    finalColor = mix(mix(u_ambient_color.rgb * 1.25, u_cloud_base_color.rgb, 0.55), finalColor, smoothstep(0.05, 0.35, abs(rayDir.y)));
+    ALBEDO = clamp(finalColor, vec3(0.28), vec3(1.06));
     ALPHA = finalAlpha;
 }

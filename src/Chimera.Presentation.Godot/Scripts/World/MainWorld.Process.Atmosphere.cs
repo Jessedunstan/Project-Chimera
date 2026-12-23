@@ -151,7 +151,9 @@ public partial class MainWorld
             // Near and far terrain get the same cloud deck (cloud shadows) and the regional grass dryness (Core climate).
             float steppeAridity = AlpineSurfaceClimate.SteppeAridity01(_config.Seed, camPos.X, camPos.Z);
             _voxelPresentation?.SetSurfaceAtmosphere(steppeAridity, _cloudRenderer.WindOffset, _cloudRenderer.Coverage, _cloudRenderer.CloudAltitude, _cloudRenderer.CloudThickness, sunDir);
+            _voxelPresentation?.SetSunColor(sunCol);
             _horizonSkirtRenderer?.SetSurfaceAtmosphere(steppeAridity, _cloudRenderer.WindOffset, _cloudRenderer.Coverage, _cloudRenderer.CloudAltitude, _cloudRenderer.CloudThickness, sunDir);
+            _horizonSkirtRenderer?.SetSunColor(sunCol);
 
             if (_sunLight != null)
             {

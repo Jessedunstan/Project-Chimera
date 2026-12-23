@@ -50,9 +50,11 @@ uniform float u_rock_strata_contrast : hint_range(0.0, 1.0) = 0.10;
 uniform float u_rock_crevice_shade : hint_range(0.0, 1.0) = 0.15;
 uniform float u_rock_relief_strength : hint_range(0.0, 1.0) = 0.24;
 uniform float u_ore_surface_weathering : hint_range(0.0, 1.0) = 0.95;
-uniform float u_grass_detail_strength : hint_range(0.0, 2.0) = 1.0;
-uniform float u_grass_detail_range = 32.0;                          // m: the blade and tuft detail is gone at this distance
-uniform float u_grass_blade_frequency = 24.0;                       // blades for each metre
+uniform float u_grass_detail_strength : hint_range(0.0, 2.0) = 1.35;
+uniform float u_grass_detail_range = 48.0;                          // m: the blade and tuft detail is gone at this distance
+uniform float u_grass_blade_frequency = 28.0;                       // blades for each metre
+uniform float u_sim_time = 0.0;
+uniform vec2 u_wind_dir = vec2(1.0, 0.0);
 
 // Block face looks (Core VoxelSurfaceLookTable, sliders 1110 - 1116). A greedy face carries a look code in UV2.y above
 // 256 (material id, + 512 when built). The table texture holds per code: row 0 shadow tone + look kind (alpha, byte),
@@ -102,18 +104,25 @@ float triplanar_fbm(vec3 p, vec3 w, float scale) {
     return nx * w.x + ny * w.y + nz * w.z;
 }
 
-// Procedural geological heightfield for analytical micro-normal perturbation (rock strata, fractures, scree)
+// Procedural geological heightfield for analytical micro-normal perturbation (craggy rock ridges, non-periodic strata, fractures)
 float rock_relief_height(vec3 p, vec3 tri_w) {
-    float warp = smooth_noise2D(p.xz * 0.14) * 2.4;
-    float strata = sin(p.y * 2.2 + warp) * 0.40 + sin(p.y * 5.6 + warp * 1.4) * 0.16;
-    float grain_x = smooth_noise2D(p.zy * 1.35) * 0.65 + smooth_noise2D(p.zy * 3.8) * 0.35;
-    float grain_y = smooth_noise2D(p.xz * 1.35) * 0.65 + smooth_noise2D(p.xz * 3.8) * 0.35;
-    float grain_z = smooth_noise2D(p.xy * 1.35) * 0.65 + smooth_noise2D(p.xy * 3.8) * 0.35;
+    float warp = smooth_noise2D(p.xz * 0.14) * 3.8 + smooth_noise2D(p.xy * 0.23) * 1.4;
+    // Non-periodic irregular bedding shelves (noise-modulated phase prevents uniform corduroy stripes)
+    float bed_n = smooth_noise2D(vec2((p.y + warp) * 0.55, p.x * 0.06 - p.z * 0.06));
+    float strata = (bed_n - 0.5) * 1.15 + sin(p.y * 1.45 + warp * 1.8) * 0.18;
+    float grain_x = smooth_noise2D(p.zy * 1.15) * 0.60 + smooth_noise2D(p.zy * 3.4) * 0.40;
+    float grain_y = smooth_noise2D(p.xz * 1.15) * 0.60 + smooth_noise2D(p.xz * 3.4) * 0.40;
+    float grain_z = smooth_noise2D(p.xy * 1.15) * 0.60 + smooth_noise2D(p.xy * 3.4) * 0.40;
     float grain = grain_x * tri_w.x + grain_y * tri_w.y + grain_z * tri_w.z;
-    // Sharp angular rock fracture fold
-    float fracture = abs(grain - 0.5) * 2.0;
-    // Bedding relief follows the strata contrast slider (0.8: the pass-1 relief of 0.36 at a contrast of 0.46).
-    return strata * (0.8 * u_rock_strata_contrast) + grain * 0.42 - fracture * 0.28;
+    // Multi-scale angular crag ridges (sharp inverted abs fold gives faceted rock ribs and deep V-clefts)
+    float ridge1 = 1.0 - abs(grain * 2.0 - 1.0);
+    float fine_x = smooth_noise2D(p.zy * 2.65 + vec2(4.1, 7.3));
+    float fine_z = smooth_noise2D(p.xy * 2.65 + vec2(1.9, 6.2));
+    float fine_y = smooth_noise2D(p.xz * 2.65 + vec2(8.4, 2.5));
+    float fine_ridge = 1.0 - abs((fine_x * tri_w.x + fine_y * tri_w.y + fine_z * tri_w.z) * 2.0 - 1.0);
+    // Vertical cliff ribs/buttress flutes on steep faces
+    float cliff_flute = (1.0 - abs(smooth_noise2D(vec2(p.x * 0.68 + p.z * 0.73, p.y * 0.16)) * 2.0 - 1.0)) * (1.0 - tri_w.y);
+    return strata * (0.75 * u_rock_strata_contrast) + ridge1 * ridge1 * 0.56 + fine_ridge * 0.28 + cliff_flute * 0.34;
 }
 
 #include "res://Shaders/cloud_field.gdshaderinc"
@@ -498,31 +507,46 @@ void fragment() {
         // Subtle clover/wild-ochre micro-dapple up close
         lush_grass *= (0.89 + fine_grain * 0.15 + (micro_grit - 0.5) * 0.08 * micro_detail_fade);
 
-        // Near-field grass blades and tufts (no meshes). The blade pattern is stretched along a wind-combed lean
-        // direction. Each scale fades when a pixel covers more than about one period (no aliasing) and with distance.
-        // The fade comes first: beyond the detail range (near_fade = 0) the block is skipped (frame cost per pixel).
-        // fwidth stays outside the branch (derivatives need uniform control flow).
+        // Near-field grass blades, wind sway, and tussock clumps (no meshes).
+        // Each scale fades smoothly via fwidth(gp) so there is zero aliasing or shimmer at distance.
         vec2 gp = v_world_position.xz;
         float px_m = length(fwidth(gp)); // world metres for each pixel on the ground
-        float near_fade = (1.0 - smoothstep(u_grass_detail_range * 0.35, u_grass_detail_range, cam_dist)) * u_grass_detail_strength;
+        float near_fade = (1.0 - smoothstep(u_grass_detail_range * 0.28, u_grass_detail_range, cam_dist)) * u_grass_detail_strength;
+        float grass_bump = 0.0;
         if (near_fade > 0.001) {
             float blade_f = u_grass_blade_frequency;
-            float tuft_f = blade_f * 0.12;   // tuft clumps: about 8 blades across
-            float blade_fade = 1.0 - smoothstep(0.45, 1.1, px_m * blade_f);
-            float tuft_fade = 1.0 - smoothstep(0.45, 1.1, px_m * tuft_f);
-            float lean = smooth_noise2D(gp * 0.35 + vec2(7.7, 1.3)) * 6.28318; // patches of blades lean together
+            float tuft_f = blade_f * 0.14;
+            float blade_fade = 1.0 - smoothstep(0.45, 1.15, px_m * blade_f);
+            float tuft_fade = 1.0 - smoothstep(0.45, 1.15, px_m * tuft_f);
+
+            vec2 wind_n = length(u_wind_dir) > 0.001 ? normalize(u_wind_dir) : vec2(0.85, 0.52);
+            float gust_wave = sin(dot(gp, wind_n) * 0.34 - u_sim_time * 2.35 + smooth_noise2D(gp * 0.14) * 3.2);
+            float lean = smooth_noise2D(gp * 0.32 + vec2(7.7, 1.3)) * 6.28318 + gust_wave * 0.42;
             vec2 along = vec2(cos(lean), sin(lean));
             vec2 across = vec2(-along.y, along.x);
-            float blades_a = smooth_noise2D(vec2(dot(gp, across) * blade_f, dot(gp, along) * blade_f * 0.18));
-            float blades_b = smooth_noise2D(vec2(dot(gp, along) * blade_f * 1.3 + 17.0, dot(gp, across) * blade_f * 0.22));
-            float blade = max(blades_a, blades_b * 0.9);
-            float tuft = smoothstep(0.32, 0.72, smooth_noise2D(gp * tuft_f + vec2(4.1, 9.3)));
-            // Sunlit blade tips against shaded stems, dark soil gaps between the tufts, green and straw tufts.
-            float blade_light = mix(1.0, mix(0.74, 1.22, smoothstep(0.25, 0.85, blade)), blade_fade);
-            float gap_shade = mix(1.0, mix(0.74, 1.08, tuft), tuft_fade);
-            vec3 tuft_tint = mix(vec3(1.0), mix(vec3(0.90, 1.03, 0.86), vec3(1.12, 1.00, 0.80), smoothstep(0.30, 0.70, smooth_noise2D(gp * 1.7 + vec2(3.3, 0.6)))), tuft_fade);
-            vec3 grass_detailed = lush_grass * blade_light * gap_shade * tuft_tint;
-            lush_grass = mix(lush_grass, grass_detailed, clamp(near_fade, 0.0, 2.0));
+
+            // Travelling wind-swayed blade tips relative to anchored base stems
+            vec2 tip_gp = gp + wind_n * (gust_wave * 0.055);
+            float blades_a = smooth_noise2D(vec2(dot(tip_gp, across) * blade_f, dot(tip_gp, along) * blade_f * 0.16));
+            float blades_b = smooth_noise2D(vec2(dot(tip_gp, across) * blade_f * 1.42 + 11.4, dot(tip_gp, along) * blade_f * 0.21 + 5.7));
+            float blades_c = smooth_noise2D(vec2(dot(gp, across) * blade_f * 0.65 - 3.2, dot(gp, along) * blade_f * 0.28 + 19.1));
+            float blade = max(max(blades_a, blades_b * 0.92), blades_c * 0.85);
+            float tuft = smoothstep(0.28, 0.74, smooth_noise2D(gp * tuft_f + vec2(4.1, 9.3)));
+
+            // High-contrast sunlit blade tips + wind gust sheen vs shaded thatch/root gaps
+            float blade_mask = smoothstep(0.32, 0.84, blade);
+            float gust_sheen = (0.5 + 0.5 * gust_wave) * 0.14 * tuft;
+            float blade_light = mix(1.0, mix(0.56, 1.38 + gust_sheen, blade_mask), blade_fade);
+            float gap_shade = mix(1.0, mix(0.60, 1.14, tuft), tuft_fade);
+
+            // Rich steppe & meadow color diversity: cool emerald-sage roots, warm ochre blades, golden straw seed-heads
+            float color_patch = smooth_noise2D(gp * 1.65 + vec2(3.3, 0.6));
+            float straw_seed = smoothstep(0.74, 0.92, blades_b) * smoothstep(0.35, 0.80, dryness + color_patch * 0.35);
+            vec3 tuft_tint = mix(vec3(0.84, 1.04, 0.80), vec3(1.18, 1.01, 0.72), smoothstep(0.26, 0.74, color_patch));
+            tuft_tint = mix(tuft_tint, vec3(1.26, 1.10, 0.76), straw_seed * 0.75);
+            vec3 grass_detailed = lush_grass * blade_light * gap_shade * mix(vec3(1.0), tuft_tint, tuft_fade);
+            lush_grass = mix(lush_grass, grass_detailed, clamp(near_fade, 0.0, 1.4));
+            grass_bump = (blade_mask * blade_fade * 0.18 + tuft * tuft_fade * 0.14) * clamp(near_fade, 0.0, 1.0);
         }
 
         vec3 soil_base_tint = clamp(base_color, vec3(0.15, 0.11, 0.07), vec3(0.62, 0.44, 0.28));
@@ -568,13 +592,14 @@ void fragment() {
         rock_col *= 1.0 + ((strata_band - 0.5) + strata_fine * 0.3) * u_rock_strata_contrast;
         rock_col = apply_surface_tone_sloped(rock_col, v_world_position, 1.0, smoothstep(0.35, 0.85, world_n.y)); // suppress steep cliff damp blotches
 
-        // Cavity AO in deep tectonic fractures + weathered sun-bleached highlight along convex rock edges
-        float joint_a = abs(triplanar_fbm(v_world_position + vec3(3.7, 0.0, 1.9), tri_w, 0.48) - 0.5) * 2.0;
-        float crevice = 1.0 - smoothstep(0.0, 0.16, joint_a);
-        float cavity_ao = clamp(mix(1.0, 1.0 - u_rock_crevice_shade, crevice) * mix(0.92, 1.04, smoothstep(0.18, 0.82, h_rock)), 0.78, 1.06);
-        float edge_wear = smoothstep(0.68, 0.92, h_rock) * 0.14;
-        rock_col = rock_col * cavity_ao + vec3(edge_wear * 0.28);
-        rock_col *= (0.95 + (micro_grit - 0.5) * 0.10 * micro_detail_fade * (1.0 - moisture * 0.70));
+        // Cavity AO in deep intersecting tectonic fractures + weathered sun-bleached mineral highlight along crag ridges
+        float joint_a = abs(triplanar_fbm(v_world_position + vec3(3.7, 0.0, 1.9), tri_w, 0.44) - 0.5) * 2.0;
+        float joint_b = abs(triplanar_fbm(v_world_position * 1.35 + vec3(9.1, 4.3, -2.7), tri_w, 0.62) - 0.5) * 2.0;
+        float crevice = max(1.0 - smoothstep(0.0, 0.18, joint_a), (1.0 - smoothstep(0.0, 0.14, joint_b)) * 0.75);
+        float cavity_ao = clamp(mix(1.0, 1.0 - u_rock_crevice_shade, crevice) * mix(0.84, 1.06, smoothstep(0.14, 0.86, h_rock)), 0.64, 1.08);
+        float edge_wear = smoothstep(0.62, 0.90, h_rock) * 0.22;
+        rock_col = rock_col * cavity_ao + vec3(edge_wear * 0.34, edge_wear * 0.31, edge_wear * 0.27);
+        rock_col *= (0.94 + (micro_grit - 0.5) * 0.12 * micro_detail_fade * (1.0 - moisture * 0.70));
 
         // Luminous pale-white Malachor V magnetic limestone/cliff preserve (ATMOSFAR silhouette)
         float is_malachor = smoothstep(0.86, 0.92, min(base_color.r, min(base_color.g, base_color.b)));
@@ -641,7 +666,7 @@ void fragment() {
         base_color = apply_aerial_haze(base_color, cam_dist, v_world_position.y, u_sea_level_y);
 
         // Dual-scale analytical micro-normal bump strength weighted strictly by Core material class (damped on wet shorelines to prevent specular speckle)
-        bump_strength = (w_rock * u_rock_relief_strength) + (w_soil * mix(0.20, 0.07, turf_w)) + (w_sedsnow * 0.06);
+        bump_strength = (w_rock * u_rock_relief_strength) + (w_soil * mix(0.22, 0.09 + grass_bump, turf_w)) + (w_sedsnow * 0.07);
         bump_strength *= (1.0 - snow_w * 0.72) * (1.0 - moisture * 0.60);
     }
     else if (!is_architectural && !is_wood && !is_adamantine && !is_bioluminescent && !is_subterranean && v_world_position.y <= u_slice_y - 0.05) {

@@ -358,7 +358,7 @@ public partial class MainWorld
                     _teleportProofStep = done;
                     return;
                 }
-                if (_pendingChunkLoadCount > 0 || _needsRemesh || _loadedChunkCount != _teleportProofLastLoadedChunks)
+                if (_pendingChunkLoadCount > 0 || (_voxelPresentation?.PendingMeshUploadCount ?? 0) > 0 || _voxelWorld.DeferredDirtyCount > 0 || _loadedChunkCount != _teleportProofLastLoadedChunks)
                 {
                     _teleportProofLastLoadedChunks = _loadedChunkCount;
                     _teleportProofStableFrames = 0;

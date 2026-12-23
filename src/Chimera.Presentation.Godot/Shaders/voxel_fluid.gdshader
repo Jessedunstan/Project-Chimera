@@ -44,6 +44,7 @@ uniform float u_cloud_coverage : hint_range(0.0, 1.0) = 0.4;
 uniform float u_cloud_altitude = 108.0;
 uniform float u_cloud_thickness = 38.0;
 uniform vec3 u_sun_direction = vec3(0.45, 0.75, 0.48);
+uniform vec4 u_sun_color : source_color = vec4(1.0, 0.95, 0.86, 1.0);
 
 // --- Magma Parameters ---
 uniform vec4 magma_core_color : source_color = vec4(1.0, 0.45, 0.08, 1.0);
@@ -284,40 +285,69 @@ void fragment() {
 
         float water_depth = max(0.0, linear_depth - surface_depth);
 
-        // Beer-Lambert physical exponential depth absorption
-        float absorption = clamp(1.0 - exp(-water_depth / max(0.01, depth_absorption_distance)), 0.0, 1.0);
+        // RGB-selective Beer-Lambert exponential depth absorption (red attenuates fastest -> cerulean/teal shallow to deep cobalt)
+        float inv_abs_dist = 1.0 / max(0.05, depth_absorption_distance);
+        vec3 absorb_rgb = clamp(1.0 - exp(-water_depth * vec3(0.95, 0.36, 0.22) * inv_abs_dist), vec3(0.0), vec3(1.0));
+        float absorption = clamp(1.0 - exp(-water_depth * inv_abs_dist), 0.0, 1.0);
 
         // 3. Screen Color & Underwater Filtration
         vec3 bg_color = texture(screen_texture, refracted_screen_uv).rgb;
         vec3 water_tint = mix(water_shallow_color.rgb, water_deep_color.rgb, absorption);
-        vec3 absorbed_screen = mix(bg_color * water_tint * 1.15, water_tint, absorption * 0.65);
+        vec3 absorbed_screen = mix(bg_color * (1.0 - absorb_rgb * 0.72), water_tint, absorption * 0.78);
 
-        // 4. Fresnel sky reflection: Schlick with F0 = 0.02 (water, refractive index 1.33).
+        // 4. Fresnel sky, cloud deck, grazing mountain-foothill & sun-path glitter reflection (Schlick F0 = 0.02)
         vec3 view_ray = normalize(v_world_position - CAMERA_POSITION_WORLD);
         float cos_view = clamp(dot(-view_ray, water_n_world), 0.0, 1.0);
         float fresnel = 0.02 + 0.98 * pow(1.0 - cos_view, 5.0);
         vec3 reflect_ray = reflect(view_ray, water_n_world);
-        vec3 sky_reflection = mix(u_sky_horizon_color.rgb, u_sky_top_color.rgb, smoothstep(0.0, 0.6, max(reflect_ray.y, 0.0)));
-        float reflect_w = clamp(fresnel * u_sky_reflection_strength, 0.0, 1.0) * clamp(v_normal.y, 0.0, 1.0)
-                        * float(FRONT_FACING) * u_sky_visibility;
+        vec3 sky_reflection = mix(u_sky_horizon_color.rgb, u_sky_top_color.rgb, smoothstep(0.0, 0.58, max(reflect_ray.y, 0.0)));
+        // Grazing-angle mountain/shoreline shadow band attenuates flat cyan horizon glow
+        float mountain_band = 1.0 - smoothstep(0.01, 0.14, max(reflect_ray.y, 0.0));
+        sky_reflection = mix(sky_reflection, u_sky_horizon_color.rgb * vec3(0.46, 0.54, 0.64), mountain_band * 0.55);
 
-        // Soft shore fade + crest SSS + Jacobian whitecap foam
-        float shore_softness = smoothstep(0.02, 0.45, water_depth);
-        float shore_break = (1.0 - smoothstep(0.10, 1.45, water_depth)) * shore_softness * 0.55 * u_sky_visibility;
-        float foam_mask = clamp(v_wave_foam + shore_break, 0.0, 1.0);
-        vec3 sss_glow = vec3(0.06, 0.62, 0.66) * (v_wave_sss * 0.38 * u_sky_visibility);
-        vec3 foam_col = vec3(0.90, 0.96, 1.0);
+        // Reflected volumetric cloud deck lookup on the sky plane
+        float refl_cloud_shade = 0.0;
+        if (reflect_ray.y > 0.03 && u_sky_visibility > 0.01) {
+            float t_cloud = max(0.0, (u_cloud_altitude - v_world_position.y) / reflect_ray.y);
+            if (t_cloud < 2600.0) {
+                vec2 cloud_hit_xz = v_world_position.xz + reflect_ray.xz * t_cloud + u_cloud_wind_offset.xz;
+                float refl_col = cloud_column(cloud_hit_xz, u_cloud_coverage);
+                float refl_fade = 1.0 - smoothstep(500.0, 2200.0, t_cloud);
+                vec3 cloud_refl_col = mix(vec3(0.78, 0.84, 0.94), u_sun_color.rgb, 0.18);
+                sky_reflection = mix(sky_reflection, cloud_refl_col, smoothstep(0.05, 0.55, refl_col) * refl_fade * 0.78);
+                refl_cloud_shade = refl_col * 0.25;
+            }
+        }
 
         float cloud_shade = cloud_shadow_from_field(v_world_position, u_sun_direction, u_cloud_wind_offset, u_cloud_coverage, u_cloud_altitude, u_cloud_thickness) * u_sky_visibility;
-        vec3 base_albedo = mix(absorbed_screen * (1.0 - reflect_w) + sss_glow, foam_col, foam_mask * 0.85);
+        // Crisp sun-path specular glitter modulated by capillary normals & cloud occlusion
+        vec3 sun_dir = normalize(u_sun_direction);
+        float sun_align = max(dot(reflect_ray, sun_dir), 0.0);
+        float spec_tight = pow(sun_align, mix(220.0, 64.0, smoothstep(10.0, 90.0, water_dist))) * 1.45;
+        float spec_glint = pow(sun_align, 28.0) * 0.22;
+        vec3 sun_reflection = u_sun_color.rgb * (spec_tight + spec_glint) * (1.0 - cloud_shade * 0.85) * (1.0 - refl_cloud_shade) * u_sky_visibility * clamp(v_normal.y, 0.0, 1.0) * float(FRONT_FACING);
+
+        float reflect_w = clamp(fresnel * u_sky_reflection_strength, 0.0, 0.95) * clamp(v_normal.y, 0.0, 1.0)
+                        * float(FRONT_FACING) * u_sky_visibility;
+
+        // Soft shore fade + crest SSS + organic lacy shoreline foam & Jacobian whitecaps
+        float shore_softness = smoothstep(0.02, 0.42, water_depth);
+        float shore_noise = fluid_noise2D(wp * 2.2 + wave_grad * 0.65 - vec2(t * 0.75, t * 0.42));
+        float shore_lap = sin(water_depth * 14.0 - t * 2.8 + shore_noise * 4.5) * 0.5 + 0.5;
+        float shore_break = (1.0 - smoothstep(0.06, 1.15, water_depth)) * shore_softness * mix(0.45, 0.95, shore_noise * shore_lap) * u_sky_visibility;
+        float foam_mask = clamp(max(v_wave_foam, shore_break), 0.0, 1.0);
+        vec3 sss_glow = vec3(0.06, 0.62, 0.66) * (v_wave_sss * 0.38 * u_sky_visibility);
+        vec3 foam_col = vec3(0.92, 0.97, 1.0);
+
+        vec3 base_albedo = mix(absorbed_screen * (1.0 - reflect_w * 0.85) + sss_glow, foam_col, foam_mask * 0.86);
         ALBEDO = base_albedo * mix(1.02, 0.68, cloud_shade);
-        ROUGHNESS = mix(mix(0.18, 0.28, smoothstep(12.0, 100.0, water_dist)), 0.72, foam_mask);
+        ROUGHNESS = mix(mix(0.14, 0.26, smoothstep(12.0, 100.0, water_dist)), 0.72, foam_mask);
         METALLIC = 0.02;
-        SPECULAR = 0.45;
+        SPECULAR = 0.55;
 
         float base_alpha = mix(water_shallow_color.a, water_deep_color.a, absorption);
         ALPHA = clamp(mix(max(base_alpha, foam_mask * 0.92), 1.0, reflect_w) * shore_softness, 0.0, 0.98);
 
-        EMISSION = (water_tint * 0.06 + sss_glow * 0.55 * (1.0 - cloud_shade * 0.5) + sky_reflection * reflect_w) * shore_softness;
+        EMISSION = (water_tint * 0.05 + sss_glow * 0.50 * (1.0 - cloud_shade * 0.5) + sky_reflection * reflect_w * (1.0 - foam_mask * 0.7) + sun_reflection) * shore_softness;
     }
 }

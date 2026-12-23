@@ -121,13 +121,17 @@ public static class ContinuousBiomeBlender
     /// </summary>
     public static float SampleRockCragFracture3D(ulong worldSeed, float worldX, float worldY, float worldZ)
     {
-        // Horizontal sedimentary bedding ledges + oblique tectonic fracture cleavage
-        float strataWarp = DeterministicNoise3D.Noise2D(worldSeed + 6301UL, worldX * 0.08f, worldZ * 0.08f) * 1.45f;
-        float strataLedge = MathF.Sin((worldY + strataWarp) * 1.55f);
+        // Horizontal sedimentary bedding ledges + multi-scale oblique tectonic fracture cleavage
+        float strataWarp = DeterministicNoise3D.Noise2D(worldSeed + 6301UL, worldX * 0.08f, worldZ * 0.08f) * 1.65f;
+        float strataRaw = MathF.Sin((worldY + strataWarp) * 1.55f);
+        float strataLedge = MathF.CopySign(MathF.Pow(MathF.Abs(strataRaw), 0.72f), strataRaw);
         float crag3D = DeterministicNoise3D.Noise3D(worldSeed + 6311UL, worldX * 0.17f, worldY * 0.14f, worldZ * 0.17f);
-        // Sharp angular ridge fold (1 - 2|n|) produces faceted rock juts rather than round bubbles
-        float angularFold = 1.0f - (2.0f * MathF.Abs(crag3D));
-        return Math.Clamp((strataLedge * 0.42f) + (angularFold * 0.58f), -1.0f, 1.0f);
+        float fineCrag3D = DeterministicNoise3D.Noise3D(worldSeed + 6323UL, worldX * 0.39f, worldY * 0.34f, worldZ * 0.39f);
+        // Sharp angular ridge fold (1 - 2|n|) produces faceted rock juts and deep clefts rather than round bubbles
+        float primaryFold = 1.0f - (2.0f * MathF.Abs(crag3D));
+        float secondaryFold = 1.0f - (2.0f * MathF.Abs(fineCrag3D));
+        float angularFold = (primaryFold * 0.70f) + (secondaryFold * 0.30f);
+        return Math.Clamp((strataLedge * 0.36f) + (angularFold * 0.64f), -1.0f, 1.0f);
     }
 
     /// <summary>

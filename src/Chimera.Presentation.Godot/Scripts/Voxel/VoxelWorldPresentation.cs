@@ -296,7 +296,13 @@ public partial class VoxelWorldPresentation : Node3D
         _fluidMaterial.SetShaderParameter("u_sky_visibility", skyVisibility01);
     }
 
-    /// <summary>Updates weather-coupled spectral ocean wave parameters on the fluid shader (each frame).</summary>
+    private ChunkCoord _streamingCenter;
+    private Comparison<ChunkCoord>? _nearestUploadComparer;
+
+    /// <summary>Updates the active streaming center chunk so non-foveated GPU mesh uploads prioritize nearest rings first.</summary>
+    public void SetStreamingCenter(ChunkCoord center) => _streamingCenter = center;
+
+    /// <summary>Updates weather-coupled spectral ocean wave parameters on the fluid and terrain shaders (each frame).</summary>
     public void SetOceanWaveUniforms(float simTimeSeconds, float seaLevelY, global::Godot.Vector2 windDir, float swellAmp, float steepness, float rogueAmp, float stormWetness01 = 0f)
     {
         EnsureMaterialLoaded();
@@ -306,7 +312,16 @@ public partial class VoxelWorldPresentation : Node3D
         _fluidMaterial.SetShaderParameter("u_ocean_swell_amp", swellAmp);
         _fluidMaterial.SetShaderParameter("u_ocean_steepness", steepness);
         _fluidMaterial.SetShaderParameter("u_ocean_rogue_amp", rogueAmp);
+        _terrainMaterial.SetShaderParameter("u_sim_time", simTimeSeconds);
+        _terrainMaterial.SetShaderParameter("u_wind_dir", windDir);
         _terrainMaterial.SetShaderParameter("u_storm_wetness", Math.Clamp(stormWetness01, 0f, 1f));
+    }
+
+    /// <summary>Passes the active directional sun color to the fluid shader for physically tinted sun glitter and specular paths.</summary>
+    public void SetSunColor(GColor sunColor)
+    {
+        EnsureMaterialLoaded();
+        _fluidMaterial.SetShaderParameter("u_sun_color", sunColor);
     }
 
     /// <summary>Applies non-repeating coprime visual cycle phases [0..1) to terrain and fluid shaders.</summary>
@@ -814,8 +829,9 @@ public partial class VoxelWorldPresentation : Node3D
             _uploadsThisFrame = 0;
         }
         EnsureMaterialLoaded();
+        int effectiveBudget = _uploadQueue.Count > 48 ? Math.Max(MaxGpuUploadsPerFrame, 64) : MaxGpuUploadsPerFrame;
         int uploadsThisFrame = 0;
-        int remainingBudget = MaxGpuUploadsPerFrame - _uploadsThisFrame;
+        int remainingBudget = effectiveBudget - _uploadsThisFrame;
         if (remainingBudget <= 0) return;
 
         if (_hasFoveaObserver && _foveaSettings.Enabled && _uploadQueue.Count > 1)
@@ -862,8 +878,23 @@ public partial class VoxelWorldPresentation : Node3D
         }
         else
         {
+            if (_uploadQueue.Count > 1)
+            {
+                _nearestUploadComparer ??= (a, b) =>
+                {
+                    int dax = a.X - _streamingCenter.X;
+                    int daz = a.Z - _streamingCenter.Z;
+                    int dbx = b.X - _streamingCenter.X;
+                    int dbz = b.Z - _streamingCenter.Z;
+                    int da = (dax * dax) + (daz * daz);
+                    int db = (dbx * dbx) + (dbz * dbz);
+                    return da.CompareTo(db);
+                };
+                _uploadQueue.Sort(_nearestUploadComparer);
+            }
+
             int processed = 0;
-            while (processed < _uploadQueue.Count && _uploadsThisFrame < MaxGpuUploadsPerFrame)
+            while (processed < _uploadQueue.Count && _uploadsThisFrame < effectiveBudget)
             {
                 ChunkCoord coord = _uploadQueue[processed++];
 

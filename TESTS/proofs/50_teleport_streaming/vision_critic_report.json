@@ -1,0 +1,77 @@
+﻿[
+    {
+        "fileName":  "2_teleport_2_after_30s.png",
+        "relativePath":  "2_teleport_2_after_30s.png",
+        "fileSizeBytes":  1314835,
+        "timestamp":  "2026-12-24T05:08:28.4007502+13:00",
+        "rubricVersion":  "1.0.0",
+        "expectedValidation":  "Unobstructed TEST SEED 3249654f4f44954 teleport destination terrain with zero missing chunk gaps at 10s and 30s after teleport.",
+        "depicted":  "",
+        "verdict":  "UNVERIFIED_FAIL",
+        "checks":  [
+                       "Resolution: 1152x648 (1284 KB).",
+                       "Optical luma mean=0.539, var=0.0368, darkOverlayRatio=0.5%.",
+                       "FAIL-CLOSED: Local vision model offline; requires multimodal agent/human visual inspection before passing."
+                   ]
+    },
+    {
+        "fileName":  "2_teleport_2_after_10s.png",
+        "relativePath":  "2_teleport_2_after_10s.png",
+        "fileSizeBytes":  1308645,
+        "timestamp":  "2026-12-24T05:08:28.4445558+13:00",
+        "rubricVersion":  "1.0.0",
+        "expectedValidation":  "Unobstructed TEST SEED 3249654f4f44954 teleport destination terrain with zero missing chunk gaps at 10s and 30s after teleport.",
+        "depicted":  "",
+        "verdict":  "UNVERIFIED_FAIL",
+        "checks":  [
+                       "Resolution: 1152x648 (1278 KB).",
+                       "Optical luma mean=0.534, var=0.0360, darkOverlayRatio=0.5%.",
+                       "FAIL-CLOSED: Local vision model offline; requires multimodal agent/human visual inspection before passing."
+                   ]
+    },
+    {
+        "fileName":  "1_teleport_1_after_30s.png",
+        "relativePath":  "1_teleport_1_after_30s.png",
+        "fileSizeBytes":  1054165,
+        "timestamp":  "2026-12-24T05:08:28.4557154+13:00",
+        "rubricVersion":  "1.0.0",
+        "expectedValidation":  "Unobstructed TEST SEED 3249654f4f44954 teleport destination terrain with zero missing chunk gaps at 10s and 30s after teleport.",
+        "depicted":  "",
+        "verdict":  "UNVERIFIED_FAIL",
+        "checks":  [
+                       "Resolution: 1152x648 (1029.5 KB).",
+                       "Optical luma mean=0.590, var=0.0812, darkOverlayRatio=7.8%.",
+                       "FAIL-CLOSED: Local vision model offline; requires multimodal agent/human visual inspection before passing."
+                   ]
+    },
+    {
+        "fileName":  "1_teleport_1_after_10s.png",
+        "relativePath":  "1_teleport_1_after_10s.png",
+        "fileSizeBytes":  1085796,
+        "timestamp":  "2026-12-24T05:08:28.4661597+13:00",
+        "rubricVersion":  "1.0.0",
+        "expectedValidation":  "Unobstructed TEST SEED 3249654f4f44954 teleport destination terrain with zero missing chunk gaps at 10s and 30s after teleport.",
+        "depicted":  "",
+        "verdict":  "UNVERIFIED_FAIL",
+        "checks":  [
+                       "Resolution: 1152x648 (1060.3 KB).",
+                       "Optical luma mean=0.578, var=0.0769, darkOverlayRatio=7.8%.",
+                       "FAIL-CLOSED: Local vision model offline; requires multimodal agent/human visual inspection before passing."
+                   ]
+    },
+    {
+        "fileName":  "before_2_teleport_2_after_30s.png",
+        "relativePath":  "before_2_teleport_2_after_30s.png",
+        "fileSizeBytes":  206448,
+        "timestamp":  "2026-12-24T05:08:28.4764315+13:00",
+        "rubricVersion":  "1.0.0",
+        "expectedValidation":  "Unobstructed TEST SEED 3249654f4f44954 teleport destination terrain with zero missing chunk gaps at 10s and 30s after teleport.",
+        "depicted":  "",
+        "verdict":  "FAIL",
+        "checks":  [
+                       "Resolution: 1280x720 (201.6 KB).",
+                       "Optical luma mean=0.862, var=0.0004, darkOverlayRatio=0.0%.",
+                       "FAIL: Blank or near-uniform framebuffer (variance \u003c 0.0005)."
+                   ]
+    }
+]

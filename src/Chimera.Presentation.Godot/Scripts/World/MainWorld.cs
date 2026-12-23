@@ -645,6 +645,7 @@ public partial class MainWorld : Node3D
     private readonly TeleportPrewarmGate _teleportPrewarm = new();
     private volatile int _simWorkerThreadId;
     private Vector3 _teleportPrewarmTarget;
+    private volatile int _postTeleportBurstTicks;
 
     public override void _ExitTree()
     {

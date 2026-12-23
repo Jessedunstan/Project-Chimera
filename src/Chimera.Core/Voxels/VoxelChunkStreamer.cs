@@ -183,6 +183,34 @@ public sealed class VoxelChunkStreamer
         return true;
     }
 
+    /// <summary>
+    /// True when <paramref name="neighbor"/> is awaiting load at the same or higher priority band for meshing
+    /// <paramref name="center"/>. Surface-band chunks do not stall waiting for deep off-band mantle/sky neighbors
+    /// that load after the entire horizontal surface disc.
+    /// </summary>
+    public bool IsAwaitingLoadForMesh(ChunkCoord center, ChunkCoord neighbor)
+    {
+        if (!IsAwaitingLoad(neighbor)) return false;
+        if (!_hasColumnSurface) return true;
+
+        int cdx = center.X - CurrentCenter.X;
+        int cdz = center.Z - CurrentCenter.Z;
+        int r = _config.RenderDistanceChunks;
+        if ((cdx * cdx) + (cdz * cdz) > r * r) return true;
+
+        int cColIdx = ColumnIndex(cdx, cdz);
+        int cMin = _columnSurfaceBandMin[cColIdx] - _surfaceBandMarginChunks;
+        int cMax = _columnSurfaceBandMax[cColIdx] + _surfaceBandMarginChunks;
+        if (center.Y < cMin || center.Y > cMax) return true; // off-band center waits normally
+
+        int ndx = neighbor.X - CurrentCenter.X;
+        int ndz = neighbor.Z - CurrentCenter.Z;
+        int nColIdx = ColumnIndex(ndx, ndz);
+        int nMin = _columnSurfaceBandMin[nColIdx] - _surfaceBandMarginChunks;
+        int nMax = _columnSurfaceBandMax[nColIdx] + _surfaceBandMarginChunks;
+        return neighbor.Y >= nMin && neighbor.Y <= nMax;
+    }
+
     private bool IsInsideKeepRange(ChunkCoord coord)
     {
         if (coord.Y < _minChunkY || coord.Y > _maxChunkY) return false;

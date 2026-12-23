@@ -1,0 +1,47 @@
+﻿[
+    {
+        "fileName":  "view_3_steppe_foreground.png",
+        "relativePath":  "view_3_steppe_foreground.png",
+        "fileSizeBytes":  1762424,
+        "timestamp":  "2026-12-24T05:08:26.0075212+13:00",
+        "rubricVersion":  "1.0.0",
+        "expectedValidation":  "Unobstructed TEST SEED 3249654f4f44954 alpine lake reflection, craggy rock outcrops, foreground steppe grass detail, and volumetric layered clouds without F3 debug HUD occlusion.",
+        "depicted":  "",
+        "verdict":  "UNVERIFIED_FAIL",
+        "checks":  [
+                       "Resolution: 1152x648 (1721.1 KB).",
+                       "Optical luma mean=0.617, var=0.0416, darkOverlayRatio=1.0%.",
+                       "FAIL-CLOSED: Local vision model offline; requires multimodal agent/human visual inspection before passing."
+                   ]
+    },
+    {
+        "fileName":  "view_2_summit_slopes.png",
+        "relativePath":  "view_2_summit_slopes.png",
+        "fileSizeBytes":  1007795,
+        "timestamp":  "2026-12-24T05:08:26.0603961+13:00",
+        "rubricVersion":  "1.0.0",
+        "expectedValidation":  "Unobstructed TEST SEED 3249654f4f44954 alpine lake reflection, craggy rock outcrops, foreground steppe grass detail, and volumetric layered clouds without F3 debug HUD occlusion.",
+        "depicted":  "",
+        "verdict":  "UNVERIFIED_FAIL",
+        "checks":  [
+                       "Resolution: 1152x648 (984.2 KB).",
+                       "Optical luma mean=0.393, var=0.0416, darkOverlayRatio=0.8%.",
+                       "FAIL-CLOSED: Local vision model offline; requires multimodal agent/human visual inspection before passing."
+                   ]
+    },
+    {
+        "fileName":  "view_1_lake_and_summit.png",
+        "relativePath":  "view_1_lake_and_summit.png",
+        "fileSizeBytes":  843881,
+        "timestamp":  "2026-12-24T05:08:26.0727060+13:00",
+        "rubricVersion":  "1.0.0",
+        "expectedValidation":  "Unobstructed TEST SEED 3249654f4f44954 alpine lake reflection, craggy rock outcrops, foreground steppe grass detail, and volumetric layered clouds without F3 debug HUD occlusion.",
+        "depicted":  "",
+        "verdict":  "UNVERIFIED_FAIL",
+        "checks":  [
+                       "Resolution: 1152x648 (824.1 KB).",
+                       "Optical luma mean=0.662, var=0.0268, darkOverlayRatio=0.0%.",
+                       "FAIL-CLOSED: Local vision model offline; requires multimodal agent/human visual inspection before passing."
+                   ]
+    }
+]
