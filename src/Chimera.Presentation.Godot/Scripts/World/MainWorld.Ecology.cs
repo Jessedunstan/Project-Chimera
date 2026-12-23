@@ -323,6 +323,10 @@ public partial class MainWorld
         {
             return TryHandleDynamicEcologyCommand(parts);
         }
+        if (verb == "/foodweb" || verb == "foodweb")
+        {
+            return TryHandleFoodWebCommand(parts);
+        }
         if ((verb == "/lizard" || verb == "lizard") && sub == "camo")
         {
             _commandChat?.AddLogMessage($"[color=#00e5ff]🦎 /lizard camo:[/color] {DescribeWhiteLizardCamo()} | Conceal at stealth >= {_camoConcealSettings.ConcealThreshold:F2} and speed <= {_camoConcealSettings.StillSpeedMs:F2} m/s.");
