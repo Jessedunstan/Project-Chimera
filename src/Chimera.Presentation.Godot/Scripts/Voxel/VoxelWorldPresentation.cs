@@ -7,7 +7,7 @@ using Chimera.Core.Presentation.Foveation;
 using Chimera.Core.Voxels;
 using Chimera.Core.Micro.Anatomy;
 using Chimera.Core.Micro.Fantasy;
-using Chimera.Staging.AssetStudio.SplattingAvatar;
+using Chimera.Core.Presentation.AssetStudio;
 using GColor = Godot.Color;
 
 namespace Chimera.Presentation.Godot.Voxel;

@@ -31,6 +31,11 @@ public partial class MainWorld
         UpdateMicroVoxelForestPresentation((float)delta);
         UpdateMarketBodies();
         UpdatePhase4RefinedMarketsPresentation();
+        RenderGraduatedEcology();
+        RenderGraduatedPsychology();
+        RenderGraduatedGenetics();
+        RenderGraduatedUnifiedPhysics();
+        RenderGraduatedAssetStudio();
         t = MarkFrameSection(FrameSection.SporeLight, t);
         long handoffStart = System.Diagnostics.Stopwatch.GetTimestamp();
         ProcessChunkMeshHandoff();

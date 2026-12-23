@@ -3,7 +3,7 @@ using Godot;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Physics;
 using Chimera.Core.Presentation;
-using Chimera.Staging.AssetStudio.SplattingAvatar;
+using Chimera.Core.Presentation.AssetStudio;
 using SVector3 = System.Numerics.Vector3;
 
 namespace Chimera.Presentation.Godot.Voxel;

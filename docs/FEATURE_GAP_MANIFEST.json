@@ -1,9 +1,9 @@
 ﻿{
     "title":  "Project Chimera — Automated Feature Gap \u0026 Ingestion Manifest",
-    "lastUpdated":  "2026-12-08T20:12:52.6781693+13:00",
+    "lastUpdated":  "2026-12-24T04:16:14.6865883+13:00",
     "summary":  {
-                    "totalModules":  36,
-                    "stagedOnlyCount":  0,
+                    "totalModules":  37,
+                    "stagedOnlyCount":  1,
                     "partialGhostGapCount":  0,
                     "liveCount":  36
                 },
@@ -11,7 +11,17 @@
 
                          ],
     "stagedOnlyModules":  [
-
+                              {
+                                  "id":  "S1",
+                                  "name":  "HollowEarthRadial",
+                                  "status":  "STAGING_ONLY_UNPROMOTED",
+                                  "totalFiles":  6,
+                                  "inCore":  0,
+                                  "inGodot":  0,
+                                  "inMainWorld":  0,
+                                  "keyComponents":  "DragonSunLighting, HollowEarthSeedMirror, HollowSphereGenerator, RadialFluidSimulator",
+                                  "actionRequired":  "Awaiting Commander ingestion into src/Chimera.Core and Godot presentation bridge."
+                              }
                           ],
     "liveModules":  [
                         {
@@ -71,8 +81,8 @@
                         {
                             "name":  "FluvialHydrology",
                             "status":  "LIVE_IN_MAINLINE",
-                            "totalFiles":  1,
-                            "keyComponents":  "FluvialHydrologyProvingGround"
+                            "totalFiles":  2,
+                            "keyComponents":  "FluvialHydrologyForwards, FluvialHydrologyProvingGround"
                         },
                         {
                             "name":  "FogOfWar",
@@ -173,8 +183,8 @@
                         {
                             "name":  "RainWorldEcology",
                             "status":  "LIVE_IN_MAINLINE",
-                            "totalFiles":  28,
-                            "keyComponents":  "VoxelChromaticCamouflageEngine, AntiDenDisasterBehavior, DropbugAmbushEngine, DynamicCreatureStateMachine"
+                            "totalFiles":  30,
+                            "keyComponents":  "VoxelChromaticCamouflageEngine, AntiDenDisasterBehavior, CavernDenTrip, CavernDenTripTests"
                         },
                         {
                             "name":  "RimWorldPsychology",

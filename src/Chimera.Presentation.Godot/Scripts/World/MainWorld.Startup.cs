@@ -208,6 +208,12 @@ public partial class MainWorld
         InitializeEconomy();
         InitPhase4RefinedMarkets();
 
+        InitGraduatedEcology();
+        InitGraduatedPsychology();
+        InitGraduatedGenetics();
+        InitGraduatedUnifiedPhysics();
+        InitGraduatedAssetStudio();
+
         // A saved Hero position away from the world start: load the collision chunks there, as a teleport does.
         if (spawnPos != worldStart) TeleportHero(spawnPos);
 

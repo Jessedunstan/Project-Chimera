@@ -759,6 +759,11 @@ public partial class MainWorld
                 StepDynamicEcology(microTick);
                 StepEcosystemFoodWeb(microTick);
                 StepPhysicsAndMath(microTick);
+                StepGraduatedEcology(microTick);
+                StepGraduatedPsychology(microTick);
+                StepGraduatedGenetics(microTick);
+                StepGraduatedUnifiedPhysics(microTick);
+                StepGraduatedAssetStudio(microTick);
                 _heroDiluvianCrushForceNewtons = _diluvianHazardEngine != null
                     ? _diluvianHazardEngine.CalculateHydraulicCrushForce(currentHeroBody.Position, _voxelWorld)
                     : 0.0f;

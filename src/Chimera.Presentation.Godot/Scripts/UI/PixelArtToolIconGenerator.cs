@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
-using Chimera.Staging.AssetStudio.SplattingAvatar;
+using Chimera.Core.Presentation.AssetStudio;
 
 namespace Chimera.Presentation.Godot.UI;
 

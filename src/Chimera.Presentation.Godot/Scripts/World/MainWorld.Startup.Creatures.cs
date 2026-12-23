@@ -3,10 +3,10 @@ using Chimera.Core.Ecology;
 using Chimera.Core.Ecology.Agents;
 using Chimera.Core.Ecology.FoodWeb;
 using Chimera.Core.Ecology.Realization;
+using Chimera.Core.Macro.Anatomy;
 using Chimera.Core.Micro.Thoughts;
 using Chimera.Core.Physics;
 using Chimera.Presentation.Godot.Voxel;
-using Chimera.Staging.AssetStudio;
 using Chimera.Staging.HypergraphGenetics;
 using SVector3 = System.Numerics.Vector3;
 

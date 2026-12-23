@@ -10,7 +10,7 @@
   "summary": {
     "LIVE": 36,
     "CORE-ONLY": 0,
-    "UNTESTED": 0,
+    "UNTESTED": 1,
     "MISSING": 0
   },
   "modules": [
@@ -230,6 +230,15 @@
       "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Mining.cs uses GranularCellState",
       "runtimeTest": "src/Chimera.Tests/GranularAvalanchePhysicsEngineTests.cs::AngleOfRepose_EnforcesCriticalSlopeThreshold uses GranularCellState",
       "missingEvidence": null
+    },
+    {
+      "name": "HollowEarthRadial",
+      "status": "UNTESTED",
+      "keyTypesUsedByGodot": "0/4",
+      "keyTypesUsedByGodotAndTested": [],
+      "godotConsumer": null,
+      "runtimeTest": null,
+      "missingEvidence": "no runtime test in src/Chimera.Tests or src/Staging/HollowEarthRadial (tests live in TESTS/HollowEarthRadial.Tests) and no Godot consumer of any key type"
     },
     {
       "name": "HypergraphGenetics",

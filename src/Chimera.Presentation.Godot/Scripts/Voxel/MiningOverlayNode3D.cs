@@ -3,7 +3,6 @@ using Godot;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Presentation;
 using Chimera.Core.Voxels;
-using Chimera.Staging.VoxelFracture;
 
 namespace Chimera.Presentation.Godot.Voxel;
 

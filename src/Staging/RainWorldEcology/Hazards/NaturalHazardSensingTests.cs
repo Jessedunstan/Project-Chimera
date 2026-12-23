@@ -7,6 +7,7 @@ using Chimera.Core.Macro.Materials;
 using Chimera.Core.Voxels;
 using StagingCreature = Chimera.Staging.RainWorldEcology.Behavior.DynamicCreatureStateMachine;
 using StagingRelationship = Chimera.Staging.RainWorldEcology.Behavior.UnmanagedRelationshipMatrix;
+using AntiDenDisasterBehavior = Chimera.Staging.RainWorldEcology.Behavior.AntiDenDisasterBehavior;
 using Chimera.Staging.RainWorldEcology.Behavior;
 using Chimera.Staging.RainWorldEcology.Territory;
 using Xunit;
