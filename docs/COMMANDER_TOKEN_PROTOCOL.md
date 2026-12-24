@@ -29,3 +29,12 @@ Tool: `C:\Users\para-\chimera_tools\dotnet\dotnet.exe tools\SpanIndex\bin\out\Sp
 - Test Separation: the suite in `scratch/spanindex_tests/` was designed by a separate agent and run unmodified by the executor (40/40 verdicts matched after fixes).
 - Known weakness: a whole-file range cheat is ACCEPTED (no over-claim penalty). Mitigate by rejecting reports whose claimed lines exceed ~50% of the file unless the predicate matches that much.
 - Known limits: `refs` is name-based, not semantic; inactive `#if` regions are indexed as `InactiveRegion`.
+
+## 5. Overnight Pure-Dispatcher Relay (`/work-overnight`)
+Reference: `C:\Users\para-\.gemini\config\skills\work-overnight\SKILL.md`. When running `/work-overnight` or an overnight `/goal` relay, Commander stays in **Strict Pure-Dispatcher Mode** (`Model: "flash"` builders/integrators/testers, `Model: "flash_lite"` scouts/Tribunal, `manage_subagents(kill_all)` after each milestone):
+1. **Single-Writer File Ownership:** Parallel builders edit disjoint `MainWorld.<Feature>.cs` partials only; shared hubs (`SliderId.cs`, `SliderDefinition.cs`, `.csproj`, `MainWorld.{Startup,SimulationWorker,Process,Commands}.cs`) are wired sequentially by a single dedicated Integrator.
+2. **`<1,500`-Line `MainWorld` Partials:** Keep every `MainWorld.<Feature>.cs` partial under `1,500` lines (`MainWorldStructureTests`); split catalogs/commands into a second partial near `1,200` lines.
+3. **Sequential Verification + Invariant VI:** Feature implementers never author or grade their own acceptance checks; run `run_tests_compact.ps1` and `verify_all.ps1` sequentially only after all builders/integrators finish.
+4. **`HANDOFF_STATE.md` & `docs/archive/` Persistence:** Overwrite `HANDOFF_STATE.md` after every completed phase while always retaining a `docs/archive/` reference (`ContractsAndArchitectureTests`).
+5. **429 & Prompt 13–15 Circuit Breakers:** On `429 RESOURCE_EXHAUSTED`, persist `HANDOFF_STATE.md` and halt cleanly with the reset timer (no retry loops); at Prompt 13–15 (or ~120k ctx), update `HANDOFF_STATE.md`, archive a snapshot, and emit a drop-in successor prompt.
+
