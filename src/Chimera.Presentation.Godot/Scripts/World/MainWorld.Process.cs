@@ -38,6 +38,9 @@ public partial class MainWorld
         RenderGraduatedAssetStudio();
         RenderGraduatedThermalNecro();
         RenderGraduatedProvingGrounds();
+        RenderPhaseEHeroTraversalCombat();
+        RenderPhaseEMobileMounts();
+        RenderPhaseEFoveatedLod();
         t = MarkFrameSection(FrameSection.SporeLight, t);
         long handoffStart = System.Diagnostics.Stopwatch.GetTimestamp();
         ProcessChunkMeshHandoff();

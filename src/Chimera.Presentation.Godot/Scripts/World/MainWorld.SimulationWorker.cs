@@ -772,6 +772,9 @@ public partial class MainWorld
                 StepGraduatedAssetStudio(microTick);
                 StepGraduatedThermalNecro(microTick);
                 StepGraduatedProvingGrounds(microTick);
+                StepPhaseEHeroTraversalCombat(microTick);
+                StepPhaseEMobileMounts(microTick);
+                StepPhaseEFoveatedLod(microTick);
                 _heroDiluvianCrushForceNewtons = _diluvianHazardEngine != null
                     ? _diluvianHazardEngine.CalculateHydraulicCrushForce(currentHeroBody.Position, _voxelWorld)
                     : 0.0f;

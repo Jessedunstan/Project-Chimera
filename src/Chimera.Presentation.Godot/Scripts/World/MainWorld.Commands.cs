@@ -100,6 +100,8 @@ public partial class MainWorld
         if (TryHandleOceanCommand(verb, parts)) return;
         if (TryHandlePhase4Command(verb, parts)) return;
         if (TryHandleCollectorOrbCommand(verb, parts)) return;
+        if (TryHandlePhaseEMobileMountsCommand(verb, parts)) return;
+        if (TryHandlePhaseEFoveatedLodCommand(verb, parts)) return;
         if (!isSlashCommand && TryHandleVoiceCommandFallback(dispatchCmd)) return;
         if (TryAnswerUnknownVoiceLine(cmd)) return;
 

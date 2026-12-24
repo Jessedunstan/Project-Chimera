@@ -366,9 +366,14 @@ public partial class MainWorld
         GD.Print($"[MainWorld] {notice}");
     }
 
-    /// <summary>Command Chat: /wounds (wound list), /bandage (stop the bleeding), /heal (debug: full heal).</summary>
+    /// <summary>Command Chat: /wounds (wound list), /bandage (stop the bleeding), /heal (debug: full heal), plus Phase E1 combat/traversal hooks.</summary>
     private bool TryHandleCombatCommand(string verb, string[] parts)
     {
+        if (TryHandlePhaseEHeroCombatCommand(verb, parts))
+        {
+            return true;
+        }
+
         switch (verb)
         {
             case "/wounds":

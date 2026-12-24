@@ -219,6 +219,10 @@ public partial class MainWorld
         // A saved Hero position away from the world start: load the collision chunks there, as a teleport does.
         if (spawnPos != worldStart) TeleportHero(spawnPos);
 
+        InitPhaseEHeroTraversalCombat();
+        InitPhaseEMobileMounts();
+        InitPhaseEFoveatedLod();
+
         // 9. Start background deterministic simulation worker thread
         StartSimulationWorker();
 
