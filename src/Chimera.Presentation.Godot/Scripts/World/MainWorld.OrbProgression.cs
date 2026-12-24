@@ -8,6 +8,7 @@ using Chimera.Core.Macro.Materials;
 using Chimera.Core.MathEngine;
 using Chimera.Core.Physics;
 using Chimera.Core.Possession;
+using Chimera.Presentation.Godot.UI;
 using SVector3 = System.Numerics.Vector3;
 
 namespace Chimera.Presentation.Godot.World;
@@ -69,8 +70,17 @@ public partial class MainWorld
     private readonly BirthAgeUpEngine _birthAgeUpEngine = new();
     private readonly OrbBondAndFilterEngine _orbBondAndFilterEngine = new();
     private readonly OrbSpellcraftDisparityEngine _orbSpellcraftEngine = new();
+    private readonly OrbFamiliarDialogueAndWayfinder _orbWayfinder = new();
     private readonly ConcurrentQueue<OrbProgressionRequest> _pendingOrbProgressionRequests = new();
     private readonly object _orbProgressionSnapshotLock = new();
+    private readonly object _orbSpeechUiLock = new();
+    private ImageTexture? _pendingOrbSpeechTexture;
+    private float _orbSpeechBubbleTimerS;
+    private CanvasLayer? _orbSpeechCanvas;
+    private PanelContainer? _orbSpeechPanel;
+    private TextureRect? _orbSpeechTextureRect;
+    private LineEdit? _orbNameInput;
+    private Button? _orbNameProposeBtn;
 
     private BirthAgeUpSettings _birthAgeUpSettings = BirthAgeUpSettings.Default;
     private OrbBondAndFilterSettings _orbBondAndFilterSettings = OrbBondAndFilterSettings.Default;
@@ -137,6 +147,10 @@ public partial class MainWorld
         _orbBondAndFilterEngine.SyncAge(_birthAgeUpEngine.CurrentAgeYears);
 
         SVector3 heroPos = _heroKinematicBody.Position;
+        if (microTick % 60UL == 0UL)
+        {
+            _orbWayfinder.RecordBreadcrumb(heroPos);
+        }
         double workerMs = _sfoLastWorkerTickMs > 0.0 ? _sfoLastWorkerTickMs : 1.0;
 
         lock (_materialBagReadLock)
@@ -178,8 +192,137 @@ public partial class MainWorld
 
         EnsureBirthIntroUiInitialized();
         UpdateBirthIntroSlideshowUi(in snap);
+        UpdateOrbSpeechBubbleUi();
         UpdateOrbBondHaloMesh(in snap);
         UpdateCliffDumpPortalVisuals(in snap);
+    }
+
+    private string OrbSessionId => $"seed_{_config.Seed:X16}";
+
+    private void ProposeOrbFamiliarName(string proposedName)
+    {
+        var result = _orbWayfinder.ProposeName(proposedName);
+        var glyphs = result.SpeechGlyphs;
+        string mood = result.Mood;
+        string sessionId = OrbSessionId;
+
+        ShowOrbSpeechBubble(DiegeticOrbForgeClient.BuildSpeechBubbleTexture(null, glyphs, mood), 4.5f);
+        if (result.Accepted)
+        {
+            _commandChat?.AddLogMessage($"[color=#80e27e]✨ Orb Familiar accepted the name '{result.OrbName}'![/color]");
+            SavePlayerSession();
+        }
+        else
+        {
+            _commandChat?.AddLogMessage($"[color=#ff8a80]🔮 Orb Familiar refused '{proposedName.Trim()}' (try another name).[/color]");
+        }
+
+        _ = System.Threading.Tasks.Task.Run(async () =>
+        {
+            var resp = await DiegeticOrbForgeClient.ProposeOrbNameAsync(
+                proposedName, sessionId, result.Accepted, result.OrbName, mood).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(resp.PngPath))
+            {
+                var tex = DiegeticOrbForgeClient.BuildSpeechBubbleTexture(resp.PngPath, glyphs, mood);
+                lock (_orbSpeechUiLock)
+                {
+                    _pendingOrbSpeechTexture = tex;
+                }
+            }
+        });
+    }
+
+    internal bool TryHandleOrbNaturalLanguageQuery(string rawQuery)
+    {
+        if (!_orbWayfinder.TryParseWayfindingQuery(rawQuery, out OrbWayfindingIntent intent))
+        {
+            return false;
+        }
+
+        SVector3 heroPos = _cameraController != null
+            ? new SVector3(_cameraController.HeroPosition.X, _cameraController.HeroPosition.Y, _cameraController.HeroPosition.Z)
+            : _heroKinematicBody.Position;
+
+        var waypoints = _orbWayfinder.ComputeReturnRouteBuffer(_voxelWorld, heroPos);
+        _miniMapHud?.SetTunnelReturnRoute(waypoints, showTunnelMap: true);
+
+        var glyphs = OrbFamiliarDialogueAndWayfinder.GetWayfindingGlyphs(intent);
+        ShowOrbSpeechBubble(DiegeticOrbForgeClient.BuildSpeechBubbleTexture(null, glyphs, "wayfind"), 5.5f);
+        _commandChat?.AddLogMessage($"[color=#80deea]🧭 {_orbWayfinder.OrbName}:[/color] Tunnel map & return path ({waypoints.Length} waypoints) displayed on radar.");
+
+        string sessionId = OrbSessionId;
+        string orbName = _orbWayfinder.OrbName;
+        _ = System.Threading.Tasks.Task.Run(async () =>
+        {
+            var resp = await DiegeticOrbForgeClient.QueryOrbSpeechAsync(rawQuery, sessionId, orbName).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(resp.PngPath))
+            {
+                var tex = DiegeticOrbForgeClient.BuildSpeechBubbleTexture(resp.PngPath, glyphs, "wayfind");
+                lock (_orbSpeechUiLock)
+                {
+                    _pendingOrbSpeechTexture = tex;
+                }
+            }
+        });
+        return true;
+    }
+
+    private void ShowOrbSpeechBubble(ImageTexture tex, float durationS)
+    {
+        if (_orbSpeechCanvas == null)
+        {
+            _orbSpeechCanvas = new CanvasLayer { Name = "OrbSpeechCanvas", Layer = 35 };
+            _orbSpeechPanel = new PanelContainer
+            {
+                Name = "OrbSpeechBubblePanel",
+                AnchorLeft = 0.5f,
+                AnchorRight = 0.5f,
+                AnchorTop = 0.0f,
+                AnchorBottom = 0.0f,
+                OffsetLeft = -140f,
+                OffsetRight = 140f,
+                OffsetTop = 24f,
+                OffsetBottom = 132f
+            };
+            _orbSpeechTextureRect = new TextureRect
+            {
+                CustomMinimumSize = new Vector2(256f, 96f),
+                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered
+            };
+            _orbSpeechPanel.AddChild(_orbSpeechTextureRect);
+            _orbSpeechCanvas.AddChild(_orbSpeechPanel);
+            AddChild(_orbSpeechCanvas);
+        }
+
+        if (_orbSpeechTextureRect != null) _orbSpeechTextureRect.Texture = tex;
+        if (_orbSpeechCanvas != null) _orbSpeechCanvas.Visible = true;
+        _orbSpeechBubbleTimerS = durationS;
+    }
+
+    private void UpdateOrbSpeechBubbleUi()
+    {
+        ImageTexture? updated = null;
+        lock (_orbSpeechUiLock)
+        {
+            if (_pendingOrbSpeechTexture != null)
+            {
+                updated = _pendingOrbSpeechTexture;
+                _pendingOrbSpeechTexture = null;
+            }
+        }
+        if (updated != null && _orbSpeechTextureRect != null)
+        {
+            _orbSpeechTextureRect.Texture = updated;
+        }
+        if (_orbSpeechCanvas != null && _orbSpeechCanvas.Visible)
+        {
+            _orbSpeechBubbleTimerS -= 1.0f / 60.0f;
+            if (_orbSpeechBubbleTimerS <= 0.0f)
+            {
+                _orbSpeechCanvas.Visible = false;
+            }
+        }
     }
 
     internal bool TryHandleOrbProgressionCommand(string verb, string[] parts)
@@ -192,6 +335,16 @@ public partial class MainWorld
             else
                 _pendingOrbProgressionRequests.Enqueue(new OrbProgressionRequest(OrbProgressionRequestKind.AdvanceSlide));
             return true;
+        }
+
+        if (verb == "/orb_name")
+        {
+            if (parts.Length >= 2)
+            {
+                ProposeOrbFamiliarName(string.Join(" ", parts, 1, parts.Length - 1));
+                return true;
+            }
+            return false;
         }
 
         if (verb == "/orb_bond" || verb == "/tame_orb")
@@ -434,6 +587,25 @@ public partial class MainWorld
         buttonRow.AddChild(_birthIntroEnterWorldBtn);
 
         vbox.AddChild(buttonRow);
+
+        var nameRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+        nameRow.AddThemeConstantOverride("separation", 6);
+        _orbNameInput = new LineEdit
+        {
+            PlaceholderText = "Name your Orb Familiar...",
+            CustomMinimumSize = new Vector2(240f, 0f)
+        };
+        _orbNameProposeBtn = new Button { Text = "Name Orb" };
+        _orbNameProposeBtn.Pressed += () =>
+        {
+            if (_orbNameInput != null && !string.IsNullOrWhiteSpace(_orbNameInput.Text))
+            {
+                ProposeOrbFamiliarName(_orbNameInput.Text);
+            }
+        };
+        nameRow.AddChild(_orbNameInput);
+        nameRow.AddChild(_orbNameProposeBtn);
+        vbox.AddChild(nameRow);
         _birthIntroPanel.AddChild(vbox);
         _birthIntroCanvas.AddChild(_birthIntroPanel);
         AddChild(_birthIntroCanvas);
@@ -443,7 +615,7 @@ public partial class MainWorld
     {
         if (_birthIntroCanvas == null || _birthIntroPanel == null) return;
 
-        bool show = snap.Birth.IsFreshBirthIntroActive;
+        bool show = snap.Birth.IsFreshBirthIntroActive && !_isRadialHollowEarthMode;
         _birthIntroCanvas.Visible = show;
         if (!show) return;
 

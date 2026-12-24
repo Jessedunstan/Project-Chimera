@@ -36,6 +36,10 @@ public static class PlayerSessionFile
             json.WriteNumber("PitchRadians", state.PitchRadians);
             json.WriteNumber("ActiveHotbarSlot", state.ActiveHotbarSlot);
             json.WriteNumber("SavedUnixSeconds", state.SavedUnixSeconds);
+            if (!string.IsNullOrWhiteSpace(state.OrbName))
+            {
+                json.WriteString("OrbName", state.OrbName);
+            }
             if (backpack != null) WriteBackpack(json, backpack);
             json.WriteEndObject();
         }
@@ -91,9 +95,10 @@ public static class PlayerSessionFile
         int slot = root.TryGetProperty("ActiveHotbarSlot", out var s) ? (int)s.GetDouble() : 1;
         long time = root.TryGetProperty("SavedUnixSeconds", out var t) ? (long)t.GetDouble() : 0L;
         string? backpack = root.TryGetProperty(BackpackKey, out var b) && b.ValueKind != JsonValueKind.Null ? b.GetRawText() : null;
+        string? orbName = root.TryGetProperty("OrbName", out var o) && o.ValueKind == JsonValueKind.String ? o.GetString() : null;
         state = new PlayerSessionState(worldSeed,
             (float)root.GetProperty("PositionX").GetDouble(), (float)root.GetProperty("PositionY").GetDouble(), (float)root.GetProperty("PositionZ").GetDouble(),
-            (float)root.GetProperty("YawRadians").GetDouble(), (float)root.GetProperty("PitchRadians").GetDouble(), slot, time, backpack);
+            (float)root.GetProperty("YawRadians").GetDouble(), (float)root.GetProperty("PitchRadians").GetDouble(), slot, time, backpack, orbName);
         return true;
     }
 

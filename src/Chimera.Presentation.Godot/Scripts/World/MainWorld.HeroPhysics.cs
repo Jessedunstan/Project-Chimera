@@ -24,8 +24,12 @@ public partial class MainWorld
     public override void _PhysicsProcess(double delta)
     {
         long t = BeginPhysicsSections();
+        if (_isRadialHollowEarthMode)
+        {
+            StepRadialHollowEarthHeroPhysics();
+        }
         // 60 Hz Synchronous Hero Kinematics stepped on Presentation Thread (zero input latency)
-        if (_cameraController != null && _voxelWorld != null && !_isPaused && !_autoCaptureMatrixRelayProof)
+        else if (_cameraController != null && _voxelWorld != null && !_isPaused && !_autoCaptureMatrixRelayProof)
         {
             var intent = SkyIslandProofIntent(ElvenProofStairIntent(_cameraController.GetHeroInputIntent()));
             intent = RoutePossessionIntent(intent); // while a creature is possessed, the keys drive it and the Hero steps idle (decks still carry it)

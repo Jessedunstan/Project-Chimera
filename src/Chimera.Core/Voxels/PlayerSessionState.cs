@@ -17,7 +17,8 @@ public readonly record struct PlayerSessionState(
     float PitchRadians,
     int ActiveHotbarSlot,
     long SavedUnixSeconds,
-    string? HeroBackpackJson = null)
+    string? HeroBackpackJson = null,
+    string? OrbName = null)
 {
     public static PlayerSessionState CreateNew(ulong seed, float x, float y, float z) =>
         new(seed, x, y, z, 0.0f, 0.0f, 1, DateTimeOffset.UtcNow.ToUnixTimeSeconds());

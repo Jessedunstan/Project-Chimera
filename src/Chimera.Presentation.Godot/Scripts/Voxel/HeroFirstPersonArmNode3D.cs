@@ -189,13 +189,23 @@ public partial class HeroFirstPersonArmNode3D : Node3D
 
     /// <summary>
     /// Updates player locomotion state for natural viewmodel walking bobbing.
+    /// Supports radial tangent velocity when <paramref name="localUp"/> is provided.
     /// </summary>
-    public void UpdateLocomotion(Vector3 heroVelocity, bool isGrounded, bool isSprinting, double delta)
+    public void UpdateLocomotion(Vector3 heroVelocity, bool isGrounded, bool isSprinting, double delta, Vector3? localUp = null)
     {
         float dt = (float)delta;
         _latestHeroVelocity = heroVelocity;
         _latestIsGrounded = isGrounded;
-        float horizontalSpeed = new Vector2(heroVelocity.X, heroVelocity.Z).Length();
+        float horizontalSpeed;
+        if (localUp.HasValue && localUp.Value.LengthSquared() > 1e-6f)
+        {
+            Vector3 up = localUp.Value.Normalized();
+            horizontalSpeed = (heroVelocity - (up * heroVelocity.Dot(up))).Length();
+        }
+        else
+        {
+            horizontalSpeed = new Vector2(heroVelocity.X, heroVelocity.Z).Length();
+        }
         _currentSpeed = Mathf.Lerp(_currentSpeed, horizontalSpeed, Math.Min(1.0f, dt * 8.0f));
 
         if (isGrounded && _currentSpeed > 0.15f)

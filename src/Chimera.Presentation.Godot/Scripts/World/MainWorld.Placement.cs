@@ -23,7 +23,7 @@ public partial class MainWorld
             return;
 
         // Hide preview if modal menus are open
-        if ((_creativeMenu?.IsOpen ?? false) || (_heroInventoryMenu?.IsOpen ?? false) || _isPaused || _autoCaptureVisualParityProof || _autoCaptureElvenCanopyProof || _autoCaptureCombatProof || _autoCaptureCrabProof || _autoCaptureSkyIslandProof || _autoCaptureTreeFallProof || _autoCaptureTreeLeavesProof || _autoCaptureFoveaProof || _autoCaptureVisualAuditProof || _autoCaptureAfterlifeHostProof || _possessionFollowOn
+        if ((_creativeMenu?.IsOpen ?? false) || (_heroInventoryMenu?.IsOpen ?? false) || _isPaused || _autoCaptureVisualParityProof || _autoCaptureElvenCanopyProof || _autoCaptureCombatProof || _autoCaptureCrabProof || _autoCaptureSkyIslandProof || _autoCaptureTreeFallProof || _autoCaptureTreeLeavesProof || _autoCaptureFoveaProof || _autoCaptureVisualAuditProof || _autoCaptureAfterlifeHostProof || _autoCaptureRadialHollowEarthProof || _possessionFollowOn
             || !HeroCanUseTools(ReadFateView())) // a dying, dead or spirit Hero cannot touch a block
         {
             _placementPreviewBox.Visible = false;
@@ -33,7 +33,15 @@ public partial class MainWorld
 
         if (_heroArm != null && _cameraController != null)
         {
-            _heroArm.UpdateLocomotion(_cameraController.HeroVelocity, _cameraController.IsGrounded, _cameraController.IsSprinting, (float)GetProcessDeltaTime());
+            Vector3? radialUp = _cameraController.IsRadialFrameActive ? _cameraController.RadialUp : null;
+            _heroArm.UpdateLocomotion(_cameraController.HeroVelocity, _cameraController.IsGrounded, _cameraController.IsSprinting, (float)GetProcessDeltaTime(), radialUp);
+        }
+
+        if (_isRadialHollowEarthMode)
+        {
+            _placementPreviewBox.Visible = false;
+            _miningOverlay?.SetSelectedBlock(0, 0, 0, hasTarget: false);
+            return;
         }
 
         var cam = _cameraController!.Camera;

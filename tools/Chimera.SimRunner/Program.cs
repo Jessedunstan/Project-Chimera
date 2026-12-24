@@ -121,6 +121,11 @@ public static class Program
         var evoMin = VoxelWorld.WorldToChunk((int)MathF.Floor(evoSpawn.X) - 16, Math.Min((int)evoSpawn.Y, evoGoalY) - 16, (int)MathF.Floor(evoSpawn.Z) - 16, out _, out _, out _);
         var evoMax = VoxelWorld.WorldToChunk(evoGoalX + 16, Math.Max((int)evoSpawn.Y, evoGoalY) + 16, evoGoalZ + 16, out _, out _, out _);
         world.GenerateRegion(stratigraphy, evoMin, evoMax);
+        var evoWarmup = new EvolutionaryLevelTesterEngine(capacity: 2);
+        evoWarmup.InitializePopulation(2, evoGoal, TestSeed);
+        evoWarmup.StepWorldSimulation(world, evoGoal, 0UL, stratigraphy); // warmup goal/carrot path
+        _ = evoWarmup.TryAdvanceOrRecoverGeneration(evoSpawn, TestSeed, world, stratigraphy); // warmup TryAdvanceGeneration/Recombine path
+
         evoEngine.InitializeWorldPopulation(12, evoSpawn, world, stratigraphy, TestSeed);
         evoEngine.StepWorldSimulation(world, evoGoal, 0UL, stratigraphy); // warmup
         _ = evoEngine.TryAdvanceOrRecoverGeneration(evoSpawn, TestSeed, world, stratigraphy); // warmup

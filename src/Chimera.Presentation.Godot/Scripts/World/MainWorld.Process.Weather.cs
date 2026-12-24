@@ -15,6 +15,11 @@ public partial class MainWorld
     /// <summary>Updates the weather particles from the snapshot.</summary>
     private void UpdateWeatherParticles()
     {
+        if (_isRadialHollowEarthMode)
+        {
+            if (_weatherParticles != null) _weatherParticles.Emitting = false;
+            return;
+        }
         // Update weather GPU particles and visual atmosphere from simulation snapshot
         if (_weatherParticles != null && _weatherParticleMaterial != null && _snapshotBuffer != null)
         {
@@ -88,6 +93,11 @@ public partial class MainWorld
     /// <summary>Changes the sun light for the hazard phase.</summary>
     private void UpdateHazardLighting()
     {
+        if (_isRadialHollowEarthMode)
+        {
+            if (_sunLight != null) _sunLight.Visible = false;
+            return;
+        }
         // Dynamic Diluvian Emergency & Hazard Atmospheric Lighting
         if (_sunLight != null && _hazardCycle != null)
         {
@@ -117,6 +127,7 @@ public partial class MainWorld
     /// <summary>Applies the lethal downpour crush to the hero when no roof is above and drives subtle seismic camera micro-shake.</summary>
     private void ProcessDiluvianCrush(double delta)
     {
+        if (_isRadialHollowEarthMode) return;
         // Diluvian Lethal Crush Force & Physical Shelter Enforcement
         if (_cameraController == null) return;
 

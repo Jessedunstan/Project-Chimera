@@ -725,6 +725,16 @@ public partial class MainWorld
                 GD.Print("[EvolutionProof] Automated LineageEvolutionEngine (/evolution) proof capture active!");
                 break;
             }
+            if (arg == "--capture-radial-hollow-earth-proof")
+            {
+                _isRadialHollowEarthMode = true;
+                _autoCaptureRadialHollowEarthProof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                GD.Print("[RadialHollowEarthProof] Automated Radial Hollow Earth floor/wall/ceiling proof capture active!");
+                break;
+            }
         }
 
         // Process direct test scenario and spawn routing arguments

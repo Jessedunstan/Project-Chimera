@@ -289,7 +289,66 @@ public sealed class HollowEarthSimulationLoop
         Vector3 spawnDir = NormalizeOrFallback(initialPlayerHemisphere ?? -Vector3.UnitY, -Vector3.UnitY);
         float innerR = HollowSphereGenerator.EvaluateLocalInnerRadius(in cfg, spawnDir);
         Vector3 playerSpawn = cfg.SphereCenter + (spawnDir * MathF.Max(2.0f, innerR - 1.5f));
+        EnsureRadialInwardClearance(playerSpawn, clearanceMeters: 2.5f);
         _playerBody = new RadialBodyState(playerSpawn, cfg.SphereCenter);
+    }
+
+    /// <summary>
+    /// Repositions the player onto the inner shell along <paramref name="radialDirection"/>,
+    /// clears at least 2 blocks radially inward (<c>-gDir</c> toward Dragon Sun), and settles grounded.
+    /// </summary>
+    public void SpawnPlayerOnHemisphere(Vector3 radialDirection)
+    {
+        Vector3 dir = NormalizeOrFallback(radialDirection, -Vector3.UnitY);
+        float innerR = HollowSphereGenerator.EvaluateLocalInnerRadius(Config, dir);
+        Vector3 playerSpawn = Config.SphereCenter + (dir * MathF.Max(2.0f, innerR - 1.5f));
+        EnsureRadialInwardClearance(playerSpawn, clearanceMeters: 2.5f);
+        _playerBody = new RadialBodyState(playerSpawn, Config.SphereCenter);
+
+        for (int i = 0; i < 30 && !_playerBody.IsGrounded; i++)
+        {
+            RadialGravityCollider.Step(World, Config.SphereCenter, ref _playerBody, RadialInput.Idle);
+        }
+    }
+
+    /// <summary>
+    /// Guarantees at least <paramref name="clearanceMeters"/> of open air along local radial up (<c>-gDir</c>)
+    /// above <paramref name="feetPos"/> so the Hero never spawns inside or clipped by overhanging shell voxels.
+    /// </summary>
+    public void EnsureRadialInwardClearance(Vector3 feetPos, float clearanceMeters = 2.5f)
+    {
+        RadialGravityCollider.ComputeGravityAndUp(feetPos, Config.SphereCenter, -Vector3.UnitY, out _, out Vector3 up);
+        RadialGravityCollider.UpdateTangentFrame(up, up, Vector3.Zero, out Vector3 fwd, out Vector3 right);
+
+        int steps = Math.Max(4, (int)MathF.Ceiling(clearanceMeters / 0.5f));
+        for (int s = 0; s <= steps; s++)
+        {
+            float d = s * 0.5f;
+            if (d > clearanceMeters) break;
+            Vector3 p = feetPos + (up * d);
+
+            ClearRadialVoxelIfSolid(p);
+            ClearRadialVoxelIfSolid(p + (fwd * 0.35f));
+            ClearRadialVoxelIfSolid(p - (fwd * 0.35f));
+            ClearRadialVoxelIfSolid(p + (right * 0.35f));
+            ClearRadialVoxelIfSolid(p - (right * 0.35f));
+        }
+    }
+
+    private void ClearRadialVoxelIfSolid(Vector3 worldPos)
+    {
+        int wx = (int)MathF.Floor(worldPos.X);
+        int wy = (int)MathF.Floor(worldPos.Y);
+        int wz = (int)MathF.Floor(worldPos.Z);
+        Voxel v = World.GetVoxel(wx, wy, wz);
+        if (v.IsSolid && v.Material != MaterialId.RockSlade)
+        {
+            World.SetVoxel(wx, wy, wz, Voxel.Air);
+            if (FluidSimulator.InBounds(wx, wy, wz))
+            {
+                FluidSimulator.SetAir(wx, wy, wz);
+            }
+        }
     }
 
     public ReadOnlySpan<HollowEarthEntityState> Entities => _entities.AsSpan(0, _entityCount);

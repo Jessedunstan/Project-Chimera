@@ -67,6 +67,7 @@ public partial class MainWorld
 
         string verb = parts[0].ToLowerInvariant();
 
+        if (!isSlashCommand && TryHandleOrbNaturalLanguageQuery(cmd)) return;
         if (!isSlashCommand && TryHandleVoiceDirective(dispatchCmd)) return;
         if (TryHandleEcologyCommand(verb, parts)) return;
         if (TryHandleEvolutionCommand(verb, parts)) return;

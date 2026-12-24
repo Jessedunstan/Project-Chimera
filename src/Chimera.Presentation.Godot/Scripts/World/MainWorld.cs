@@ -692,7 +692,9 @@ public partial class MainWorld : Node3D
             0.0f,
             0.0f,
             _activeHotbarSlot,
-            DateTimeOffset.UtcNow.ToUnixTimeSeconds()
+            DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+            null,
+            _orbWayfinder.IsNamed ? _orbWayfinder.OrbName : null
         );
         PlayerSessionPersistence.SaveSession(in state, _heroBackpackView); // the published copy: the worker owns the backpack
         // Auto-save backups (MainWorld.AutoSave.cs): a copy of this save when the ring wants one. Below the capture gate.

@@ -95,6 +95,11 @@ public partial class MainWorld
             ProcessMainWorldHotbarProofCapture();
         }
 
+        if (_autoCaptureRadialHollowEarthProof)
+        {
+            ProcessRadialHollowEarthProofCapture();
+        }
+
         if (_autoCaptureMatrixRelayProof)
         {
             ProcessMainWorldMatrixRelayProofCapture();

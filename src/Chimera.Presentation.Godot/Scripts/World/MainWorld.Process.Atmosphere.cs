@@ -17,6 +17,11 @@ public partial class MainWorld
     /// <summary>Blends the cavern atmosphere, the hero lantern and the surface fog.</summary>
     private void UpdateCavernAtmosphere()
     {
+        if (_isRadialHollowEarthMode)
+        {
+            ApplyRadialHollowEarthOverworldIsolation();
+            return;
+        }
         // Phase 14.1: Continuous Subterranean Atmosphere & Hero Lantern Fill (CavernAtmosphereBlender, 0B GC)
         if (_worldEnvironment?.Environment != null)
         {

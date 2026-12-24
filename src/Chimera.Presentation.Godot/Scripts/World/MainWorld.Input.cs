@@ -68,6 +68,12 @@ public partial class MainWorld
                     return;
                 }
 
+                if (TryHandleRadialHollowEarthMouseInput(mb, cam))
+                {
+                    GetViewport().SetInputAsHandled();
+                    return;
+                }
+
                 var camPos = cam.GlobalPosition;
                 var camFwd = -cam.GlobalTransform.Basis.Z;
 

@@ -52,6 +52,15 @@ public partial class MainWorld
             {
                 _initialMesherSmooth = false;
             }
+            else if (arg.Equals("--radial-hollow-earth", StringComparison.OrdinalIgnoreCase) ||
+                     arg.Equals("--capture-radial-hollow-earth-proof", StringComparison.OrdinalIgnoreCase))
+            {
+                _isRadialHollowEarthMode = true;
+                if (arg.Equals("--capture-radial-hollow-earth-proof", StringComparison.OrdinalIgnoreCase))
+                {
+                    _autoCaptureRadialHollowEarthProof = true;
+                }
+            }
         }
         GD.Print($"[Chimera] Initializing Infinite Voxel World (Seed: '{_config.SeedString}', 0x{_config.Seed:X16}, RenderDist: {_config.RenderDistanceChunks})...");
     }
@@ -163,12 +172,14 @@ public partial class MainWorld
         }
         System.Numerics.Vector3? saved = null;
         PlayerSessionState savedSession = default;
-        if (!_isAutomatedCaptureRun && PlayerSessionPersistence.TryLoadSession(_config.Seed, out savedSession))
+        if (!_isRadialHollowEarthMode && !_isAutomatedCaptureRun && PlayerSessionPersistence.TryLoadSession(_config.Seed, out savedSession))
         {
             saved = new System.Numerics.Vector3(savedSession.PositionX, savedSession.PositionY, savedSession.PositionZ);
             _savedHeroBackpackJson = savedSession.HeroBackpackJson; // InitializeShelterCrateAndHeroBackpack loads it
+            _orbWayfinder.RestoreSavedName(savedSession.OrbName);
         }
         var start = SpawnPointResolver.ResolveStartPositions(_stratigraphy, _config.Seed, saved);
+        _orbWayfinder.SetReturnAnchor(start.Hero);
         spawnPos = new Vector3(start.Hero.X, start.Hero.Y, start.Hero.Z);
         worldStart = new Vector3(start.World.X, start.World.Y, start.World.Z);
         if (start.UsesSavedPosition)

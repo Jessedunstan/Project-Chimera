@@ -1,5 +1,6 @@
 using System;
 using Godot;
+using Chimera.Core.HollowEarthRadial;
 using Chimera.Core.Physics;
 using Chimera.Core.Presentation;
 using Chimera.Core.Voxels;
@@ -115,6 +116,20 @@ public partial class CameraController : Node3D
     private float _heroPitch;
     private float _walkSwingPhase;
     private float _actionArmSwingTimer;
+
+    // Radial Hollow Earth parallel-transport orientation frame (up = -gDir toward Dragon Sun)
+    private bool _radialFrameActive;
+    private Vector3 _radialUp = Vector3.Up;
+    private Vector3 _radialBaseForward = Vector3.Forward;
+    private Vector3 _radialBaseRight = Vector3.Right;
+    private Vector3 _radialCamForward = Vector3.Forward;
+    private Vector3 _radialCamRight = Vector3.Right;
+    private Vector3 _radialCamUp = Vector3.Up;
+
+    public bool IsRadialFrameActive => _radialFrameActive;
+    public Vector3 RadialUp => _radialUp;
+    public Vector3 RadialForward => _radialCamForward;
+    public Vector3 RadialRight => _radialCamRight;
 
     // Sub-Tick Render Interpolation State (eliminates 60Hz sim-to-monitor micro-stutter)
     private Vector3 _prevHeroPosition = new(8.0f, 70.0f, 8.0f);
@@ -606,6 +621,11 @@ public partial class CameraController : Node3D
             armSwing = -pulse * 1.35f;
         }
 
+        if (_radialFrameActive && HeroAvatar != null)
+        {
+            HeroAvatar.GlobalBasis = new Basis(_radialBaseRight, _radialUp, -_radialBaseForward);
+        }
+
         var renderState = new PawnRenderState(
             EntityId: 0,
             Position: SVector3.Zero,
@@ -625,21 +645,134 @@ public partial class CameraController : Node3D
 
     private void ProcessCommanderMovement(float dt)
     {
-        Vector3 forward = new Vector3(-Mathf.Sin(_orbitYaw), 0f, -Mathf.Cos(_orbitYaw)).Normalized();
-        Vector3 right = new Vector3(Mathf.Cos(_orbitYaw), 0f, -Mathf.Sin(_orbitYaw)).Normalized();
+        Vector3 up = _radialFrameActive ? _radialUp : Vector3.Up;
+        Vector3 forward = _radialFrameActive
+            ? (_radialBaseForward * Mathf.Cos(_orbitYaw) - _radialBaseRight * Mathf.Sin(_orbitYaw)).Normalized()
+            : new Vector3(-Mathf.Sin(_orbitYaw), 0f, -Mathf.Cos(_orbitYaw)).Normalized();
+        Vector3 right = _radialFrameActive
+            ? forward.Cross(up).Normalized()
+            : new Vector3(Mathf.Cos(_orbitYaw), 0f, -Mathf.Sin(_orbitYaw)).Normalized();
 
         Vector3 move = Vector3.Zero;
         if (Input.IsKeyPressed(Key.W) || Input.IsKeyPressed(Key.Up)) move += forward;
         if (Input.IsKeyPressed(Key.S) || Input.IsKeyPressed(Key.Down)) move -= forward;
         if (Input.IsKeyPressed(Key.D) || Input.IsKeyPressed(Key.Right)) move += right;
         if (Input.IsKeyPressed(Key.A) || Input.IsKeyPressed(Key.Left)) move -= right;
-        if (Input.IsKeyPressed(Key.Pageup)) move += Vector3.Up;
-        if (Input.IsKeyPressed(Key.Pagedown)) move -= Vector3.Up;
+        if (Input.IsKeyPressed(Key.Pageup)) move += up;
+        if (Input.IsKeyPressed(Key.Pagedown)) move -= up;
 
         if (move != Vector3.Zero)
         {
             _commanderTarget += move.Normalized() * PanSpeed * dt;
         }
+    }
+
+    public void SetRadialFrameActive(bool active)
+    {
+        _radialFrameActive = active;
+        if (!active)
+        {
+            _radialUp = Vector3.Up;
+            _radialBaseForward = Vector3.Forward;
+            _radialBaseRight = Vector3.Right;
+            _radialCamForward = Vector3.Forward;
+            _radialCamRight = Vector3.Right;
+            _radialCamUp = Vector3.Up;
+        }
+        UpdateCameraTransform();
+    }
+
+    /// <summary>
+    /// Updates the radial Hero body pose and parallel-transported local frame (up = -gDir, forward, right)
+    /// from <see cref="RadialGravityCollider"/> on the 60Hz simulation loop.
+    /// </summary>
+    public void ApplyAuthoritativeRadialBody(in RadialBodyState body, ulong microTickIndex = 0)
+    {
+        _radialFrameActive = true;
+
+        Vector3 up = new(body.Up.X, body.Up.Y, body.Up.Z);
+        if (up.LengthSquared() < 1e-6f) up = Vector3.Up;
+        up = up.Normalized();
+
+        Vector3 fwd = new(body.Forward.X, body.Forward.Y, body.Forward.Z);
+        fwd -= up * fwd.Dot(up);
+        if (fwd.LengthSquared() < 1e-6f)
+        {
+            Vector3 fallback = MathF.Abs(up.Y) < 0.9f ? Vector3.Up : Vector3.Right;
+            fwd = fallback - (up * fallback.Dot(up));
+        }
+        fwd = fwd.Normalized();
+
+        // Enforce strict right-handed Godot basis: X = right = forward x up, Y = up, Z = -forward (det = +1)
+        Vector3 right = fwd.Cross(up).Normalized();
+        fwd = up.Cross(right).Normalized();
+
+        _radialUp = up;
+        _radialBaseForward = fwd;
+        _radialBaseRight = right;
+
+        var flags = body.IsGrounded ? KinematicCollisionFlags.Grounded : KinematicCollisionFlags.None;
+        var equiv = new KinematicBodyState(
+            feetPosition: body.Position,
+            halfExtents: new SVector3(PlayerWidth * 0.5f, PlayerHeight * 0.5f, PlayerWidth * 0.5f))
+        {
+            Velocity = body.Velocity,
+            Flags = flags
+        };
+
+        ApplyAuthoritativeHeroState(in equiv, microTickIndex);
+        if (HeroAvatar != null)
+        {
+            HeroAvatar.GlobalBasis = new Basis(_radialBaseRight, _radialUp, -_radialBaseForward);
+        }
+        UpdateCameraTransform();
+    }
+
+    /// <summary>
+    /// Captures WASD + Space + Shift player intent in the radial camera's tangent plane
+    /// and projects it into <see cref="RadialBodyState"/> (Right, Forward) coordinates.
+    /// </summary>
+    public RadialInput GetRadialInputIntent(in RadialBodyState body)
+    {
+        if (IsUiModalOpen || Mode == CameraMode.CommanderOrbit)
+        {
+            return RadialInput.Idle;
+        }
+
+        Vector3 lookFwdHoriz = (_radialBaseForward * Mathf.Cos(_heroYaw) - _radialBaseRight * Mathf.Sin(_heroYaw)).Normalized();
+        Vector3 camRight = lookFwdHoriz.Cross(_radialUp).Normalized();
+
+        Vector3 inputDir = Vector3.Zero;
+        if (Input.IsKeyPressed(Key.W) || Input.IsPhysicalKeyPressed(Key.W) || Input.IsKeyPressed(Key.Up)) inputDir += lookFwdHoriz;
+        if (Input.IsKeyPressed(Key.S) || Input.IsPhysicalKeyPressed(Key.S) || Input.IsKeyPressed(Key.Down)) inputDir -= lookFwdHoriz;
+        if (Input.IsKeyPressed(Key.D) || Input.IsPhysicalKeyPressed(Key.D) || Input.IsKeyPressed(Key.Right)) inputDir += camRight;
+        if (Input.IsKeyPressed(Key.A) || Input.IsPhysicalKeyPressed(Key.A) || Input.IsKeyPressed(Key.Left)) inputDir -= camRight;
+
+        bool jump = Input.IsKeyPressed(Key.Space) || Input.IsPhysicalKeyPressed(Key.Space);
+        bool sprint = Input.IsKeyPressed(Key.Shift) || Input.IsPhysicalKeyPressed(Key.Shift);
+        float speed = sprint ? HeroSprintSpeed : HeroMoveSpeed;
+        if (GameManager.IsCreativeMode)
+        {
+            speed *= sprint ? 2.2f : 1.5f;
+        }
+
+        FollowingAI = false;
+
+        SVector2 moveDir = SVector2.Zero;
+        if (inputDir.LengthSquared() > 1e-6f)
+        {
+            inputDir = inputDir.Normalized();
+            var wDir = new SVector3(inputDir.X, inputDir.Y, inputDir.Z);
+            moveDir = new SVector2(
+                SVector3.Dot(wDir, body.Right),
+                SVector3.Dot(wDir, body.Forward));
+        }
+
+        return new RadialInput(
+            moveDirection: moveDir,
+            jump: jump,
+            moveSpeed: speed,
+            jumpSpeed: RadialInput.DefaultJumpSpeed);
     }
 
     public void SetHeroPosition(Vector3 position)
@@ -733,19 +866,29 @@ public partial class CameraController : Node3D
 
         if (Mode == CameraMode.CommanderOrbit)
         {
-            float cosPitch = Mathf.Cos(_orbitPitch);
-            float sinPitch = Mathf.Sin(_orbitPitch);
-            float cosYaw = Mathf.Cos(_orbitYaw);
-            float sinYaw = Mathf.Sin(_orbitYaw);
+            if (_radialFrameActive)
+            {
+                Vector3 fwd = (_radialBaseForward * Mathf.Cos(_orbitYaw) - _radialBaseRight * Mathf.Sin(_orbitYaw)).Normalized();
+                Vector3 flatOffset = fwd * (Mathf.Cos(_orbitPitch) * _orbitDistance) + (_radialUp * (-Mathf.Sin(_orbitPitch) * _orbitDistance));
+                Camera.GlobalPosition = _commanderTarget + flatOffset;
+                Camera.LookAt(_commanderTarget, _radialUp);
+            }
+            else
+            {
+                float cosPitch = Mathf.Cos(_orbitPitch);
+                float sinPitch = Mathf.Sin(_orbitPitch);
+                float cosYaw = Mathf.Cos(_orbitYaw);
+                float sinYaw = Mathf.Sin(_orbitYaw);
 
-            Vector3 offset = new Vector3(
-                _orbitDistance * cosPitch * sinYaw,
-                -_orbitDistance * sinPitch,
-                _orbitDistance * cosPitch * cosYaw
-            );
+                Vector3 offset = new Vector3(
+                    _orbitDistance * cosPitch * sinYaw,
+                    -_orbitDistance * sinPitch,
+                    _orbitDistance * cosPitch * cosYaw
+                );
 
-            Camera.GlobalPosition = _commanderTarget + offset;
-            Camera.LookAt(_commanderTarget, Vector3.Up);
+                Camera.GlobalPosition = _commanderTarget + offset;
+                Camera.LookAt(_commanderTarget, Vector3.Up);
+            }
         }
         else if (Mode == CameraMode.HeroFirstPerson && _possessionFollow)
         {
@@ -758,6 +901,24 @@ public partial class CameraController : Node3D
             // Third-person SimBot observer: camera orbits behind LookDirection at the voxel-safe boom offset.
             Camera.GlobalPosition = _simBotObserverVisualPivot + _simBotObserverOffset;
             if (_simBotObserverOffset.LengthSquared() > 1e-6f) Camera.LookAt(_simBotObserverVisualPivot, Vector3.Up);
+        }
+        else if (Mode == CameraMode.HeroFirstPerson && _radialFrameActive)
+        {
+            // Radial Hollow Earth First Person: camera & child viewmodel oriented to (up = -gDir, forward, right).
+            Vector3 lookFwdHoriz = (_radialBaseForward * Mathf.Cos(_heroYaw) - _radialBaseRight * Mathf.Sin(_heroYaw)).Normalized();
+            Vector3 camRight = lookFwdHoriz.Cross(_radialUp).Normalized();
+            Vector3 camForward = (lookFwdHoriz * Mathf.Cos(_heroPitch) + _radialUp * Mathf.Sin(_heroPitch)).Normalized();
+            Vector3 camUp = camRight.Cross(camForward).Normalized();
+
+            _radialCamForward = camForward;
+            _radialCamRight = camRight;
+            _radialCamUp = camUp;
+
+            Vector3 eyePos = _visualHeroPosition + (_radialUp * (IsHeroDeadView ? DeadEyeHeight : PlayerEyeHeight));
+            Camera.GlobalPosition = eyePos;
+            Camera.GlobalBasis = IsHeroDeadView
+                ? new Basis(camUp, -camRight, -lookFwdHoriz)
+                : new Basis(camRight, camUp, -camForward);
         }
         else if (Mode == CameraMode.HeroFirstPerson)
         {
@@ -783,7 +944,15 @@ public partial class CameraController : Node3D
             float rollShake = Mathf.Sin(_shakeTime * 2.1f) * 0.025f * shake;
             float offsetShake = Mathf.Sin(_shakeTime * 1.5f) * 0.12f * shake;
 
-            Camera.Rotation += new Vector3(pitchShake, yawShake, rollShake);
+            if (_radialFrameActive)
+            {
+                Basis shakeBasis = new Basis(_radialCamUp, yawShake) * new Basis(_radialCamRight, pitchShake) * new Basis(-_radialCamForward, rollShake);
+                Camera.GlobalBasis = shakeBasis * Camera.GlobalBasis;
+            }
+            else
+            {
+                Camera.Rotation += new Vector3(pitchShake, yawShake, rollShake);
+            }
             Camera.GlobalPosition += new Vector3(offsetShake, -Mathf.Abs(offsetShake), offsetShake * 0.7f);
         }
     }

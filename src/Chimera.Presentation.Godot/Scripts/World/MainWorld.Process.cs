@@ -37,7 +37,14 @@ public partial class MainWorld
         RenderGraduatedUnifiedPhysics();
         RenderGraduatedAssetStudio();
         RenderGraduatedThermalNecro();
-        RenderGraduatedProvingGrounds();
+        if (_isRadialHollowEarthMode)
+        {
+            RenderRadialHollowEarth();
+        }
+        else
+        {
+            RenderGraduatedProvingGrounds();
+        }
         RenderPhaseEHeroTraversalCombat();
         RenderPhaseEMobileMounts();
         RenderPhaseEFoveatedLod();

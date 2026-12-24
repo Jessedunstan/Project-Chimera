@@ -63,6 +63,12 @@ public partial class MiniMapHudNode2D : Control
     private bool _isSubterraneanMode = false;
     private float _exploredPercentage = 100.0f;
 
+    // Orb Familiar Tunnel Map & Return-Path Wayfinding overlay (0-alloc steady state)
+    private readonly Vector2[] _returnRouteScreenPoints = new Vector2[128];
+    private readonly System.Numerics.Vector3[] _returnRouteWorldWaypoints = new System.Numerics.Vector3[128];
+    private int _returnRouteCount;
+    private bool _forceTunnelMapMode;
+
     public bool IsMiniMapVisible { get; set; } = true;
     public bool EnforceFogOfWar { get; set; } = true;
     public int RadiusMeters => _zoomRadii[_zoomIndex];
@@ -264,6 +270,21 @@ public partial class MiniMapHudNode2D : Control
         }
     }
 
+    /// <summary>
+    /// Displays or clears the Orb Familiar's tunnel-map and return-path route on the radar.
+    /// </summary>
+    public void SetTunnelReturnRoute(ReadOnlySpan<System.Numerics.Vector3> waypoints, bool showTunnelMap)
+    {
+        _forceTunnelMapMode = showTunnelMap;
+        _returnRouteCount = Math.Min(waypoints.Length, _returnRouteWorldWaypoints.Length);
+        if (_returnRouteCount > 0)
+        {
+            waypoints.Slice(0, _returnRouteCount).CopyTo(_returnRouteWorldWaypoints);
+        }
+        IsMiniMapVisible = true;
+        QueueRedraw();
+    }
+
     public override void _Draw()
     {
         if (!IsMiniMapVisible || _radarTexture == null) return;
@@ -275,7 +296,8 @@ public partial class MiniMapHudNode2D : Control
         float radius = 64.0f;
 
         // 1. Dark circular backing bezel
-        Color bezelBorderColor = _isSubterraneanMode
+        bool tunnelActive = _isSubterraneanMode || _forceTunnelMapMode;
+        Color bezelBorderColor = tunnelActive
             ? new Color(0.20f, 0.85f, 0.68f, 0.90f) // Phosphorescent Cavern Sonar Teal
             : new Color(0.22f, 0.65f, 0.95f, 0.85f); // Topographical Sky Blue
 
@@ -420,6 +442,31 @@ public partial class MiniMapHudNode2D : Control
                     }
                 }
             }
+        }
+
+        // 5c. Orb Familiar Tunnel-Map & Return-Path Route Overlay
+        if (_returnRouteCount > 0)
+        {
+            float pxPerMeter = radius / RadiusMeters;
+            for (int i = 0; i < _returnRouteCount; i++)
+            {
+                float dx = _returnRouteWorldWaypoints[i].X - _playerWorldX;
+                float dz = _returnRouteWorldWaypoints[i].Z - _playerWorldZ;
+                Vector2 pt = new(center.X + (dx * pxPerMeter), center.Y + (dz * pxPerMeter));
+                Vector2 offset = pt - center;
+                if (offset.Length() > radius - 3.0f)
+                {
+                    pt = center + offset.Normalized() * (radius - 3.0f);
+                }
+                _returnRouteScreenPoints[i] = pt;
+            }
+            for (int i = 1; i < _returnRouteCount; i++)
+            {
+                DrawLine(_returnRouteScreenPoints[i - 1], _returnRouteScreenPoints[i], new Color(0.22f, 0.96f, 0.72f, 0.92f), 2.0f);
+            }
+            Vector2 exitPt = _returnRouteScreenPoints[_returnRouteCount - 1];
+            DrawCircle(exitPt, 4.5f, new Color(0.22f, 0.96f, 0.72f, 0.95f));
+            DrawString(font, exitPt + new Vector2(5f, 3f), "EXIT", HorizontalAlignment.Left, -1, 8, new Color(0.75f, 1.0f, 0.88f));
         }
 
         // 6. Player Heading Chevron Arrow (Centered, pointing along camera yaw, 0-alloc array)

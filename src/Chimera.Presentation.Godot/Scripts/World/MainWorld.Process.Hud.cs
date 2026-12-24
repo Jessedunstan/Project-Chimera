@@ -70,6 +70,7 @@ public partial class MainWorld
     /// <summary>Updates the landmark compass label.</summary>
     private void UpdateLandmarkCompass()
     {
+        if (_isRadialHollowEarthMode) return;
         if (_landmarkCompassLabel != null && _cameraController != null)
         {
             Vector3 heroPos = _cameraController.HeroPosition;

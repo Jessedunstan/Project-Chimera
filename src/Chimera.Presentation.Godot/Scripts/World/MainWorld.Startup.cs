@@ -214,10 +214,13 @@ public partial class MainWorld
         InitGraduatedUnifiedPhysics();
         InitGraduatedAssetStudio();
         InitGraduatedThermalNecro();
-        InitGraduatedProvingGrounds();
+        if (!_isRadialHollowEarthMode)
+        {
+            InitGraduatedProvingGrounds();
+        }
 
         // A saved Hero position away from the world start: load the collision chunks there, as a teleport does.
-        if (spawnPos != worldStart) TeleportHero(spawnPos);
+        if (!_isRadialHollowEarthMode && spawnPos != worldStart) TeleportHero(spawnPos);
 
         InitPhaseEHeroTraversalCombat();
         InitPhaseEMobileMounts();
@@ -230,6 +233,10 @@ public partial class MainWorld
         InitCampfireAndAbyss();
         InitManaBossArena();
         InitHollowEarthDimension();
+        if (_isRadialHollowEarthMode)
+        {
+            InitRadialHollowEarth();
+        }
 
         // 9. Start background deterministic simulation worker thread
         StartSimulationWorker();

@@ -771,7 +771,14 @@ public partial class MainWorld
                 StepGraduatedUnifiedPhysics(microTick);
                 StepGraduatedAssetStudio(microTick);
                 StepGraduatedThermalNecro(microTick);
-                StepGraduatedProvingGrounds(microTick);
+                if (_isRadialHollowEarthMode)
+                {
+                    StepRadialHollowEarth(microTick);
+                }
+                else
+                {
+                    StepGraduatedProvingGrounds(microTick);
+                }
                 StepPhaseEHeroTraversalCombat(microTick);
                 StepPhaseEMobileMounts(microTick);
                 StepPhaseEFoveatedLod(microTick);

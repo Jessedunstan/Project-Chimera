@@ -42,7 +42,7 @@ public partial class MainWorld
     /// <summary>Simulation worker, once a second while the Hero lives: is the Hero sealed in?</summary>
     private void StepTrappedProbe(ulong microTick)
     {
-        if (microTick % (ulong)HeroFateSettings.TicksPerSecond != 0UL || _heroHealth.IsDead || _fate.State != HeroFateState.Alive) return;
+        if (_isRadialHollowEarthMode || microTick % (ulong)HeroFateSettings.TicksPerSecond != 0UL || _heroHealth.IsDead || _fate.State != HeroFateState.Alive) return;
         System.Numerics.Vector3 p;
         lock (_heroInputLock) p = _heroKinematicBody.Position;
         _heroSealedIn = _trappedProbe.IsSealed(_voxelWorld, _stratigraphy, (int)System.MathF.Floor(p.X), (int)System.MathF.Floor(p.Y + 1.0f), (int)System.MathF.Floor(p.Z));
