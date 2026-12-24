@@ -39,7 +39,22 @@ Every creature added to Project Chimera or ChimeraForge **MUST** progress strict
 
 | Asset ID | Species | Current Pass | Focus Next (Sculpting / Locomotion / Visual) | Status |
 |---|---|---|---|---|
-| *(Append new creatures here upon Stage 4 completion)* | — | — | — | — |
+| `cre_humanoid_subterranean_dwarf_v1` | `Dwarf` | Pass 2 | Sculpting / BipedalWalk / Visual | Stage 5 Queued |
+| `cre_humanoid_canopy_elf_v1` | `Elf` | Pass 2 | Sculpting / BipedalWalk / Visual | Stage 5 Queued |
+| `cre_humanoid_cavern_goblin_v1` | `Goblin` | Pass 2 | Sculpting / BipedalWalk / Visual | Stage 5 Queued |
+| `cre_humanoid_raider_uruk_v1` | `Uruk` | Pass 2 | Sculpting / BipedalWalk / Visual | Stage 5 Queued |
+| `cre_humanoid_skirmisher_snaga_v1` | `Snaga` | Pass 2 | Sculpting / BipedalWalk / Visual | Stage 5 Queued |
+| `cre_terrestrial_highland_bear_v1` | `Bear` | Pass 2 | Sculpting / QuadrupedWalk / Visual | Stage 5 Queued |
+| `cre_terrestrial_pack_wolf_v1` | `Wolf` | Pass 2 | Sculpting / QuadrupedWalk / Visual | Stage 5 Queued |
+| `cre_terrestrial_subterranean_cave_lizard_v1` | `CaveLizard` | Pass 2 | Sculpting / QuadrupedWalk / Visual | Stage 5 Queued |
+| `cre_humanoid_mountain_giant_v1` | `Giant` | Pass 2 | Sculpting / BipedalWalk / Visual | Stage 5 Queued |
+| `cre_humanoid_hill_troll_v1` | `HillTroll` | Pass 2 | Sculpting / BipedalWalk / Visual | Stage 5 Queued |
+| `cre_humanoid_cave_troll_v1` | `CaveTroll` | Pass 2 | Sculpting / BipedalWalk / Visual | Stage 5 Queued |
+| `cre_sky_volcanic_fire_drake_v1` | `FireDrake` | Pass 2 | Sculpting / WingedFlight / Visual | Stage 5 Queued |
+| `cre_sky_ancient_great_dragon_v1` | `GreatDragon` | Pass 2 | Sculpting / WingedFlight / Visual | Stage 5 Queued |
+| `cre_terrestrial_subterranean_forgotten_beast_v1` | `ForgottenBeast` | Pass 2 | Sculpting / QuadrupedWalk / Visual | Stage 5 Queued |
+| `cre_terrestrial_subterranean_cyan_lizard_v1` | `CyanLizard` | Pass 2 | Sculpting / JetLeapQuadruped / Visual | Stage 5 Queued |
+| `cre_sky_highland_allometric_wyvern_v1` | `AllometricWyvern` | Pass 2 | Sculpting / WingedFlight / Visual | Stage 5 Queued |
 
 ---
 

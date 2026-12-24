@@ -234,6 +234,7 @@ public partial class MainWorld
         InitCampfireAndAbyss();
         InitManaBossArena();
         InitHollowEarthDimension();
+        InitCd5To10AndOcean();
         if (_isRadialHollowEarthMode)
         {
             InitRadialHollowEarth();

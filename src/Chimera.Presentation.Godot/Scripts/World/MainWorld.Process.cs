@@ -57,6 +57,7 @@ public partial class MainWorld
         RenderCampfireAndAbyss();
         RenderManaBossArena();
         RenderHollowEarthDimension();
+        RenderCd5To10AndOcean();
         t = MarkFrameSection(FrameSection.SporeLight, t);
         long handoffStart = System.Diagnostics.Stopwatch.GetTimestamp();
         ProcessChunkMeshHandoff();

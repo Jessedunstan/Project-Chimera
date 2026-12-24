@@ -161,6 +161,9 @@ The result: two agents that work on two features edit different files. They shar
 | `MainWorld.Workshops.cs` | Brewing and artifact workshops, and the mood command |
 | `MainWorld.Phase4RefinedMarkets.cs` | Phase 4 refined material pipeline, minimal workstations, Golden-Angle spiral market bubbles, and grounded Legendary Master rumors (`/refine`, `/bubbles`, `/rumor`, `/masters`, `/master learn`) |
 | `MainWorld.ProjectGodSites.cs` | PROJECT GOD test seed sites (`nature_foundry`, `bot_neuro_arena`, `snow_test`, `geothermal_geyser`, `creature_bestiary`), `TestSeedSiteRegistry`, [F6] `TestSeedNavigatorOverlay`, `InitProjectGodSites`, `StepProjectGodSites`, `RenderProjectGodSites`, `TryHandleProjectGodSitesCommand` (`/follow_bot`, `/erupt`, `/snowman_test`, `/sites`, `/chop`, `/spawn_bot`, etc.) |
+| `MainWorld.Cd5To10AndOcean.cs` | CD-5..CD-10 (`PickpocketAndJailEngine`, `AllometricWyvernState`, `PressurizedSubmarineState`, `SkyStoneAirshipState`) & `SpectralOceanField.SampleShoalingAndSolitonWave` 60Hz worker/snapshot bridge, procedural CW `CullModeEnum.Back` rendering, and `/pickpocket`, `/jail`, `/wyvern`, `/submarine`, `/skyship`, `/ocean_soliton` commands |
+| `MainWorld.AssetStudioGraduated.cs` | Phase B Cluster 5 Graduation: `HumanoidAnatomy` (wearable pockets, dental arcade, craniofacial morphs, hand rigs, 2-bone IK, severed gibs), `ContinuousVoxelSliders` terrain + 0..255 hydrology, Dwarven `SplattingAvatar` turntable, and presentation node setup |
+| `MainWorld.AssetStudioCatalogs.cs` | Graduated AssetStudio P1/CD (25 models) and Stage 5 creature rig (16 species) catalog caches, mesh/node spawners, full-catalog gallery, Blockbench `.bbmodel` export, showcase presentation rebuilders, and `/assetstudio` + `/bbmodel` Command Chat handlers |
 
 ### Proof captures
 

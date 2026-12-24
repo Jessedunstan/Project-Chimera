@@ -111,6 +111,7 @@ public partial class MainWorld
         if (TryHandleCampfireAndAbyssCommand(verb, parts)) return;
         if (TryHandleManaBossArenaCommand(verb, parts)) return;
         if (TryHandleHollowEarthDimensionCommand(verb, parts)) return;
+        if (TryHandleCd5To10AndOceanCommand(verb, parts)) return;
         if (!isSlashCommand && TryHandleVoiceCommandFallback(dispatchCmd)) return;
         if (TryAnswerUnknownVoiceLine(cmd)) return;
 

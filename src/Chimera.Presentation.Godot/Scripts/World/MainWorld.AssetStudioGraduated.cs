@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.CompilerServices;
 using Godot;
+using Chimera.Core.Ecology.Anatomy;
 using Chimera.Core.Macro.Anatomy;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Physics;
@@ -33,6 +35,13 @@ public partial class MainWorld
         HybridSplatOnVoxel = 3
     }
 
+    public enum GraduatedStudioCatalogKind
+    {
+        DwarvenRelics = 0,
+        P1AndCdModels = 1,
+        Stage5Creatures = 2
+    }
+
     private const int GraduatedVolumeDimX = 16;
     private const int GraduatedVolumeDimY = 6;
     private const int GraduatedVolumeDimZ = 16;
@@ -59,12 +68,26 @@ public partial class MainWorld
     private float _graduatedPatrolDir = 1.0f;
     private bool _graduatedTerrainDirty;
 
-    // 3. SplattingAvatar & Dwarven Sculptors State
+    // 3. SplattingAvatar, Dwarven Sculptors, P1/CD Models (25) & Stage 5 Creature Rigs (16)
     private GraduatedSplatViewMode _graduatedSplatMode = GraduatedSplatViewMode.HybridSplatOnVoxel;
+    private GraduatedStudioCatalogKind _graduatedActiveCatalog = GraduatedStudioCatalogKind.DwarvenRelics;
     private int _graduatedActiveAssetIndex;
+    private int _graduatedActiveP1CdIndex;
+    private int _graduatedActiveStage5Index;
     private bool _graduatedAssetRebuildPending;
+    private bool _graduatedP1CdRebuildPending;
+    private bool _graduatedStage5RebuildPending;
     private float _graduatedTurntableYawRad;
+    private float _graduatedStage5GaitBobY;
+    private LocomotionGaitMetrics _graduatedStage5ActiveGait;
     private GraduatedAssetStudioState _graduatedStudioSnapshot;
+
+    private P1AndCdAssetSculptor.AssetSpec[]? _graduatedP1CdSpecs;
+    private ToolMicroVoxel[][]? _graduatedP1CdVoxelCache;
+    private ArrayMesh?[]? _graduatedP1CdMeshCache;
+    private CreaturePipelineSpecimen[]? _graduatedStage5Specimens;
+    private ToolMicroVoxel[][]? _graduatedStage5VoxelCache;
+    private ArrayMesh?[]? _graduatedStage5MeshCache;
 
     // Godot Presentation Nodes (main thread only)
     private Node3D? _graduatedStudioRoot;
@@ -73,6 +96,15 @@ public partial class MainWorld
     private MultiMeshInstance3D? _graduatedAssetSplatMultiMesh;
     private ShaderMaterial? _graduatedAssetSplatMaterial;
     private Node3D? _graduatedSocketMarkersRoot;
+    private Node3D? _graduatedP1CdPivot;
+    private MeshInstance3D? _graduatedP1CdMeshInstance;
+    private MultiMeshInstance3D? _graduatedP1CdSplatMultiMesh;
+    private Node3D? _graduatedP1CdSocketMarkersRoot;
+    private Node3D? _graduatedStage5CreaturePivot;
+    private MeshInstance3D? _graduatedStage5MeshInstance;
+    private MultiMeshInstance3D? _graduatedStage5SplatMultiMesh;
+    private Node3D? _graduatedStage5RigMarkersRoot;
+    private Node3D? _graduatedGalleryRoot;
     private GaussianSplatAnchorTable? _graduatedSplatTable;
     private MeshInstance3D? _graduatedContinuousTerrainMesh;
     private MeshInstance3D? _graduatedContinuousFluidMesh;
@@ -82,8 +114,24 @@ public partial class MainWorld
     /// <summary>Latest blittable telemetry snapshot from the graduated AssetStudio simulation.</summary>
     public GraduatedAssetStudioState GraduatedAssetStudioSnapshot => _graduatedStudioSnapshot;
 
+    /// <summary>Number of graduated P1-A..P1-H and CD-5..CD-10 micro-voxel models (25).</summary>
+    public int GraduatedP1CdAssetCount => P1AndCdAssetSculptor.AllAssets.Length;
+
+    /// <summary>Number of graduated Stage 5 Iterative Refinement Queue creature rigs (16).</summary>
+    public int GraduatedStage5CreatureCount => FiveStageCreaturePipeline.AllTemplates.Length;
+
+    /// <summary>All 25 graduated P1/CD micro-voxel asset specifications.</summary>
+    public IReadOnlyList<P1AndCdAssetSculptor.AssetSpec> GraduatedP1CdAssets => P1AndCdAssetSculptor.AllAssets;
+
+    /// <summary>All 16 graduated Stage 5 creature templates.</summary>
+    public IReadOnlyList<FiveStageCreaturePipeline.SpeciesTemplate> GraduatedStage5Templates => FiveStageCreaturePipeline.AllTemplates;
+
+    /// <summary>Latest 0-alloc locomotion gait metrics for the active Stage 5 creature rig.</summary>
+    public LocomotionGaitMetrics GraduatedStage5ActiveGait => _graduatedStage5ActiveGait;
+
     /// <summary>
-    /// Initializes graduated HumanoidAnatomy, ContinuousVoxelSliders, and Dwarven SplattingAvatar subsystems.
+    /// Initializes graduated HumanoidAnatomy, ContinuousVoxelSliders, Dwarven SplattingAvatar,
+    /// all 25 P1/CD micro-voxel models, and all 16 Stage 5 creature rigs.
     /// Anchors presentation nodes procedurally near the shelter surface elevation (zero hardcoded coordinates, zero BoxMesh mockups).
     /// </summary>
     public void InitGraduatedAssetStudio()
@@ -92,8 +140,14 @@ public partial class MainWorld
         {
             InitializeGraduatedAnatomyState();
             InitializeGraduatedContinuousSliders();
+            InitializeGraduatedCatalogCaches();
             _graduatedActiveAssetIndex = 0;
+            _graduatedActiveP1CdIndex = 0;
+            _graduatedActiveStage5Index = 0;
+            _graduatedActiveCatalog = GraduatedStudioCatalogKind.DwarvenRelics;
             _graduatedAssetRebuildPending = true;
+            _graduatedP1CdRebuildPending = true;
+            _graduatedStage5RebuildPending = true;
             _graduatedTerrainDirty = true;
             _graduatedStudioInitialized = true;
         }
@@ -102,6 +156,8 @@ public partial class MainWorld
         {
             EnsureGraduatedPresentationNodes();
             RebuildGraduatedActiveAssetPresentation();
+            RebuildGraduatedP1CdShowcasePresentation();
+            RebuildGraduatedStage5CreaturePresentation();
             RebuildGraduatedContinuousSliderMeshes();
         }
         else
@@ -110,6 +166,8 @@ public partial class MainWorld
             {
                 EnsureGraduatedPresentationNodes();
                 RebuildGraduatedActiveAssetPresentation();
+                RebuildGraduatedP1CdShowcasePresentation();
+                RebuildGraduatedStage5CreaturePresentation();
                 RebuildGraduatedContinuousSliderMeshes();
             }).CallDeferred();
         }
@@ -229,8 +287,21 @@ public partial class MainWorld
                 }
             }
 
-            // 4. Turntable rotation & telemetry snapshot
+            // 4. Turntable rotation, 0-alloc Stage 5 creature locomotion gait & telemetry snapshot
             _graduatedTurntableYawRad = (_graduatedTurntableYawRad + dt * 0.65f) % (MathF.PI * 2.0f);
+
+            if (_graduatedStage5Specimens != null && (uint)_graduatedActiveStage5Index < (uint)_graduatedStage5Specimens.Length)
+            {
+                var activeSpecimen = _graduatedStage5Specimens[_graduatedActiveStage5Index];
+                var template = FiveStageCreaturePipeline.GetTemplate(activeSpecimen.Species);
+                _graduatedStage5ActiveGait = FiveStageCreaturePipeline.EvaluateLocomotionStep0Alloc(
+                    template.Locomotion,
+                    template.StatureMeters,
+                    template.BaseMassKg,
+                    activeSpecimen.Tendons,
+                    microTick * dt);
+                _graduatedStage5GaitBobY = MathF.Min(0.25f, _graduatedStage5ActiveGait.GroundOrWingClearanceMeters * 0.18f);
+            }
 
             int fracturedTeeth = 0;
             for (int t = 0; t < _graduatedDentalArcade.Length; t++)
@@ -277,15 +348,23 @@ public partial class MainWorld
         EnsureGraduatedPresentationNodes();
 
         bool rebuildAsset;
+        bool rebuildP1Cd;
+        bool rebuildStage5;
         bool rebuildTerrain;
         float yaw;
+        float creatureBobY;
         lock (_graduatedStudioLock)
         {
             rebuildAsset = _graduatedAssetRebuildPending;
             _graduatedAssetRebuildPending = false;
+            rebuildP1Cd = _graduatedP1CdRebuildPending;
+            _graduatedP1CdRebuildPending = false;
+            rebuildStage5 = _graduatedStage5RebuildPending;
+            _graduatedStage5RebuildPending = false;
             rebuildTerrain = _graduatedTerrainDirty;
             _graduatedTerrainDirty = false;
             yaw = _graduatedTurntableYawRad;
+            creatureBobY = _graduatedStage5GaitBobY;
         }
 
         if (_graduatedTurntablePivot != null)
@@ -293,9 +372,28 @@ public partial class MainWorld
             _graduatedTurntablePivot.Rotation = new GVector3(0f, yaw, 0f);
         }
 
+        if (_graduatedP1CdPivot != null)
+        {
+            _graduatedP1CdPivot.Rotation = new GVector3(0f, -yaw * 0.5f, 0f);
+        }
+
+        if (_graduatedStage5CreaturePivot != null)
+        {
+            _graduatedStage5CreaturePivot.Position = new GVector3(6.2f, 0.85f + creatureBobY, -1.5f);
+            _graduatedStage5CreaturePivot.Rotation = new GVector3(0f, yaw * 0.4f, 0f);
+        }
+
         if (rebuildAsset)
         {
             RebuildGraduatedActiveAssetPresentation();
+        }
+        if (rebuildP1Cd)
+        {
+            RebuildGraduatedP1CdShowcasePresentation();
+        }
+        if (rebuildStage5)
+        {
+            RebuildGraduatedStage5CreaturePresentation();
         }
 
         if (rebuildTerrain)
@@ -320,33 +418,10 @@ public partial class MainWorld
         int count = DwarvenAssetCatalogRegistry.Entries.Length;
         lock (_graduatedStudioLock)
         {
+            _graduatedActiveCatalog = GraduatedStudioCatalogKind.DwarvenRelics;
             _graduatedActiveAssetIndex = ((_graduatedActiveAssetIndex + delta) % count + count) % count;
             _graduatedAssetRebuildPending = true;
         }
-    }
-
-    /// <summary>Exports all 12 graduated Dwarven sculpted assets to Blockbench .bbmodel JSON files.</summary>
-    public int ExportGraduatedAssetToBbmodel(string targetDir)
-    {
-        if (!Directory.Exists(targetDir))
-            Directory.CreateDirectory(targetDir);
-
-        int count = 0;
-        foreach (var entry in DwarvenAssetCatalogRegistry.Entries)
-        {
-            ToolMicroVoxel[] voxels = entry.Builder();
-            string outPath = Path.Combine(targetDir, $"{entry.Key}.bbmodel");
-            BlockbenchModelExporter.SaveToFile(
-                outPath,
-                entry.Key,
-                entry.DisplayName,
-                voxels,
-                entry.GripSocket,
-                entry.SheathSocket,
-                entry.PocketSocket);
-            count++;
-        }
-        return count;
     }
 
     /// <summary>Attempts to stow a physical item volume (cm^3) into one of the Hero's unmanaged wearable pockets.</summary>
@@ -414,45 +489,6 @@ public partial class MainWorld
                 volumeCm3,
                 bleedMlPerTick);
         }
-    }
-
-    /// <summary>Optional Command Chat handler for live AssetStudio inspection and Blockbench export.</summary>
-    public bool TryHandleGraduatedAssetStudioCommand(string verb, string[] parts)
-    {
-        if (verb == "/assetstudio")
-        {
-            if (parts.Length >= 2 && parts[1].Equals("next", StringComparison.OrdinalIgnoreCase))
-            {
-                CycleGraduatedDwarvenAsset(1);
-            }
-            else if (parts.Length >= 2 && parts[1].Equals("prev", StringComparison.OrdinalIgnoreCase))
-            {
-                CycleGraduatedDwarvenAsset(-1);
-            }
-            else if (parts.Length >= 2 && int.TryParse(parts[1], out int modeNum) && modeNum is >= 1 and <= 3)
-            {
-                SetGraduatedSplatViewMode((GraduatedSplatViewMode)modeNum);
-            }
-
-            var entry = DwarvenAssetCatalogRegistry.Entries[_graduatedActiveAssetIndex];
-            var snap = _graduatedStudioSnapshot;
-            _commandChat?.AddLogMessage(
-                $"[color=#80deea]⚒️ AssetStudio ({_graduatedSplatMode}):[/color] [b]{entry.DisplayName}[/b] " +
-                $"({entry.MassKg:F2} kg, Sharp={entry.Sharpness:F2}) | " +
-                $"Underfoot Moist={snap.UnderfootMoisture01:F2} Turf={snap.UnderfootTurf01:F2} Gravel={snap.UnderfootGravel01:F2} " +
-                $"DullMult={snap.StrikerDullingMultiplier:F2}x | Fluid={snap.HydrologyFluidDepth01:F2} | Scour={snap.HydrologyScourEvents}");
-            return true;
-        }
-
-        if (verb == "/bbmodel")
-        {
-            string outDir = Path.Combine(ProjectSettings.GlobalizePath("res://"), "..", "..", "docs", "exports", "bbmodel");
-            int exported = ExportGraduatedAssetToBbmodel(outDir);
-            _commandChat?.AddLogMessage($"[color=#ffd54f]📦 Blockbench Export:[/color] Exported {exported} sculpted .bbmodel files (GripSocket, SheathSocket, PocketSocket) to {outDir}.");
-            return true;
-        }
-
-        return false;
     }
 
     private void InitializeGraduatedAnatomyState()
@@ -611,6 +647,55 @@ public partial class MainWorld
         _graduatedSocketMarkersRoot = new Node3D { Name = "GraduatedSocketMarkers" };
         _graduatedTurntablePivot.AddChild(_graduatedSocketMarkersRoot);
 
+        // Live P1/CD Showcase Pivot (all 25 P1-A..P1-H and CD-5..CD-10 micro-voxel models)
+        _graduatedP1CdPivot = new Node3D
+        {
+            Name = "GraduatedP1CdShowcasePivot",
+            Position = new GVector3(2.4f, 0.85f, -1.5f)
+        };
+        _graduatedStudioRoot.AddChild(_graduatedP1CdPivot);
+
+        _graduatedP1CdMeshInstance = new MeshInstance3D { Name = "GraduatedP1CdMicroVoxelAsset" };
+        _graduatedP1CdPivot.AddChild(_graduatedP1CdMeshInstance);
+
+        _graduatedP1CdSplatMultiMesh = new MultiMeshInstance3D
+        {
+            Name = "GraduatedP1CdSplatCloud",
+            MaterialOverride = _graduatedAssetSplatMaterial
+        };
+        _graduatedP1CdPivot.AddChild(_graduatedP1CdSplatMultiMesh);
+
+        _graduatedP1CdSocketMarkersRoot = new Node3D { Name = "GraduatedP1CdSocketMarkers" };
+        _graduatedP1CdPivot.AddChild(_graduatedP1CdSocketMarkersRoot);
+
+        // Live Stage 5 Creature Rig Showcase Pivot (all 16 Stage 5 Queue species with distal bones & RigSockets)
+        _graduatedStage5CreaturePivot = new Node3D
+        {
+            Name = "GraduatedStage5CreaturePivot",
+            Position = new GVector3(6.2f, 0.85f, -1.5f)
+        };
+        _graduatedStudioRoot.AddChild(_graduatedStage5CreaturePivot);
+
+        _graduatedStage5MeshInstance = new MeshInstance3D { Name = "GraduatedStage5CreatureMesh" };
+        _graduatedStage5CreaturePivot.AddChild(_graduatedStage5MeshInstance);
+
+        _graduatedStage5SplatMultiMesh = new MultiMeshInstance3D
+        {
+            Name = "GraduatedStage5CreatureSplatCloud",
+            MaterialOverride = _graduatedAssetSplatMaterial
+        };
+        _graduatedStage5CreaturePivot.AddChild(_graduatedStage5SplatMultiMesh);
+
+        _graduatedStage5RigMarkersRoot = new Node3D { Name = "GraduatedStage5RigMarkers" };
+        _graduatedStage5CreaturePivot.AddChild(_graduatedStage5RigMarkersRoot);
+
+        _graduatedGalleryRoot = new Node3D
+        {
+            Name = "GraduatedFullCatalogGallery",
+            Visible = false
+        };
+        _graduatedStudioRoot.AddChild(_graduatedGalleryRoot);
+
         _graduatedSplatTable = new GaussianSplatAnchorTable(8192);
 
         // Continuous Voxel Sliders & Smooth 0..255 Hydrology Proving Strip
@@ -647,119 +732,29 @@ public partial class MainWorld
         ApplyGraduatedSplatVisibility();
     }
 
-    private void RebuildGraduatedActiveAssetPresentation()
-    {
-        if (_graduatedAssetMeshInstance == null || _graduatedAssetSplatMultiMesh == null || _graduatedSplatTable == null)
-            return;
-
-        var entry = DwarvenAssetCatalogRegistry.Entries[_graduatedActiveAssetIndex];
-        ToolMicroVoxel[] voxels = entry.Builder();
-
-        _graduatedAssetMeshInstance.Mesh = VoxelToolMeshBuilder.BuildMesh(voxels);
-
-        _graduatedSplatTable.Clear();
-        int splatCount = _graduatedSplatTable.GenerateFromVoxels(voxels, normalOffsetMm: 0.35f);
-
-        lock (_graduatedStudioLock)
-        {
-            _graduatedStudioSnapshot.ActiveAssetVoxelCount = voxels.Length;
-        }
-
-        if (splatCount > 0)
-        {
-            var mm = new MultiMesh
-            {
-                TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
-                UseColors = true,
-                UseCustomData = true,
-                Mesh = new QuadMesh { Size = new Vector2(1.0f, 1.0f) },
-                InstanceCount = splatCount
-            };
-
-            for (int i = 0; i < splatCount; i++)
-            {
-                ref readonly var pt = ref _graduatedSplatTable.GetPoint(i);
-                var tangent = new GVector3(pt.Tangent.X, pt.Tangent.Y, pt.Tangent.Z);
-                var bitangent = new GVector3(pt.Bitangent.X, pt.Bitangent.Y, pt.Bitangent.Z);
-                var normal = new GVector3(pt.Normal.X, pt.Normal.Y, pt.Normal.Z);
-
-                var basis = new Basis(
-                    tangent * (pt.CovarianceScale.X * 2.20f),
-                    bitangent * (pt.CovarianceScale.Y * 2.20f),
-                    normal * (pt.CovarianceScale.Z * 1.25f));
-                var origin = new GVector3(pt.Position.X, pt.Position.Y, pt.Position.Z);
-                mm.SetInstanceTransform(i, new Transform3D(basis, origin));
-
-                mm.SetInstanceColor(i, new GColor(
-                    Math.Clamp(pt.ShDcRgb.X / GaussianSplatAnchorTable.SphericalHarmonicsY00, 0f, 1f),
-                    Math.Clamp(pt.ShDcRgb.Y / GaussianSplatAnchorTable.SphericalHarmonicsY00, 0f, 1f),
-                    Math.Clamp(pt.ShDcRgb.Z / GaussianSplatAnchorTable.SphericalHarmonicsY00, 0f, 1f),
-                    pt.Opacity));
-
-                mm.SetInstanceCustomData(i, new GColor(
-                    pt.ShAnisotropicSheen.X,
-                    pt.ShAnisotropicSheen.Y,
-                    pt.ShAnisotropicSheen.Z,
-                    pt.Metallic));
-            }
-            _graduatedAssetSplatMultiMesh.Multimesh = mm;
-        }
-        else
-        {
-            _graduatedAssetSplatMultiMesh.Multimesh = null;
-        }
-
-        // Micro-voxel socket markers (Law IV compliant: zero SphereMesh/BoxMesh mockups)
-        if (_graduatedSocketMarkersRoot != null)
-        {
-            foreach (Node child in _graduatedSocketMarkersRoot.GetChildren())
-                child.QueueFree();
-
-            AddMicroVoxelSocketMarker(entry.GripSocket.Name, entry.GripSocket.PivotMeters, 0xFF00FF44);
-            AddMicroVoxelSocketMarker(entry.SheathSocket.Name, entry.SheathSocket.PivotMeters, 0xFFFFCC00);
-            AddMicroVoxelSocketMarker(entry.PocketSocket.Name, entry.PocketSocket.PivotMeters, 0xFF3399FF);
-        }
-
-        ApplyGraduatedSplatVisibility();
-    }
-
-    private void AddMicroVoxelSocketMarker(string socketName, SVector3 pivotMeters, uint rgba)
-    {
-        if (_graduatedSocketMarkersRoot == null) return;
-        ToolMicroVoxel[] markerVoxels =
-        {
-            new ToolMicroVoxel(SVector3.Zero, new SVector3(0.010f, 0.010f, 0.010f), rgba, MaterialId.MetalAdamantine)
-        };
-        var markerNode = new MeshInstance3D
-        {
-            Name = socketName,
-            Position = new GVector3(pivotMeters.X, pivotMeters.Y, pivotMeters.Z),
-            Mesh = VoxelToolMeshBuilder.BuildMesh(markerVoxels)
-        };
-        _graduatedSocketMarkersRoot.AddChild(markerNode);
-    }
-
     private void ApplyGraduatedSplatVisibility()
     {
         if (_graduatedAssetMeshInstance == null || _graduatedAssetSplatMultiMesh == null || _graduatedAssetSplatMaterial == null)
             return;
 
+        bool showMesh = _graduatedSplatMode != GraduatedSplatViewMode.GaussianSplatCloud;
+        bool showSplat = _graduatedSplatMode != GraduatedSplatViewMode.MicroVoxelMesh;
+
+        _graduatedAssetMeshInstance.Visible = showMesh;
+        _graduatedAssetSplatMultiMesh.Visible = showSplat;
+        if (_graduatedP1CdMeshInstance != null) _graduatedP1CdMeshInstance.Visible = showMesh;
+        if (_graduatedP1CdSplatMultiMesh != null) _graduatedP1CdSplatMultiMesh.Visible = showSplat;
+        if (_graduatedStage5MeshInstance != null) _graduatedStage5MeshInstance.Visible = showMesh;
+        if (_graduatedStage5SplatMultiMesh != null) _graduatedStage5SplatMultiMesh.Visible = showSplat;
+
         switch (_graduatedSplatMode)
         {
-            case GraduatedSplatViewMode.MicroVoxelMesh:
-                _graduatedAssetMeshInstance.Visible = true;
-                _graduatedAssetSplatMultiMesh.Visible = false;
-                break;
             case GraduatedSplatViewMode.GaussianSplatCloud:
-                _graduatedAssetMeshInstance.Visible = false;
-                _graduatedAssetSplatMultiMesh.Visible = true;
                 _graduatedAssetSplatMaterial.SetShaderParameter("u_billboard", true);
                 _graduatedAssetSplatMaterial.SetShaderParameter("u_splat_size_mult", 1.45f);
                 _graduatedAssetSplatMaterial.SetShaderParameter("u_falloff_sharpness", 1.65f);
                 break;
             case GraduatedSplatViewMode.HybridSplatOnVoxel:
-                _graduatedAssetMeshInstance.Visible = true;
-                _graduatedAssetSplatMultiMesh.Visible = true;
                 _graduatedAssetSplatMaterial.SetShaderParameter("u_billboard", false);
                 _graduatedAssetSplatMaterial.SetShaderParameter("u_splat_size_mult", 1.35f);
                 _graduatedAssetSplatMaterial.SetShaderParameter("u_falloff_sharpness", 1.75f);

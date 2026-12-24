@@ -791,6 +791,7 @@ public partial class MainWorld
                 StepCampfireAndAbyss(microTick);
                 StepManaBossArena(microTick);
                 StepHollowEarthDimension(microTick);
+                StepCd5To10AndOcean(microTick);
                 _heroDiluvianCrushForceNewtons = _diluvianHazardEngine != null
                     ? _diluvianHazardEngine.CalculateHydraulicCrushForce(currentHeroBody.Position, _voxelWorld)
                     : 0.0f;

@@ -45,6 +45,90 @@ public readonly record struct OceanWaveParameters(
     float ShoreShoalingFactor);
 
 /// <summary>
+/// Unmanaged 60Hz ocean surface sample produced by static <see cref="SpectralOceanField"/> shoaling/soliton evaluators.
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+public readonly struct OceanSurfaceSample
+{
+    public readonly float HeightOffsetMeters;
+    public readonly float DisplacementX;
+    public readonly float DisplacementZ;
+    public readonly float NormalX;
+    public readonly float NormalY;
+    public readonly float NormalZ;
+    public readonly float JacobianFoam;
+    public readonly float OrbitalVelX;
+    public readonly float OrbitalVelY;
+    public readonly float OrbitalVelZ;
+    public readonly float EffectiveAmplitudeMeters;
+
+    public OceanSurfaceSample(
+        float heightOffsetMeters,
+        float displacementX,
+        float displacementZ,
+        float normalX,
+        float normalY,
+        float normalZ,
+        float jacobianFoam,
+        float orbitalVelX,
+        float orbitalVelY,
+        float orbitalVelZ,
+        float effectiveAmplitudeMeters)
+    {
+        HeightOffsetMeters = heightOffsetMeters;
+        DisplacementX = displacementX;
+        DisplacementZ = displacementZ;
+        NormalX = normalX;
+        NormalY = normalY;
+        NormalZ = normalZ;
+        JacobianFoam = jacobianFoam;
+        OrbitalVelX = orbitalVelX;
+        OrbitalVelY = orbitalVelY;
+        OrbitalVelZ = orbitalVelZ;
+        EffectiveAmplitudeMeters = effectiveAmplitudeMeters;
+    }
+}
+
+/// <summary>
+/// Single deterministic Gerstner wave cascade descriptor for static ocean surface sampling.
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+public readonly struct OceanWaveCascade
+{
+    public readonly float WavelengthMeters;
+    public readonly float BaseAmplitudeMeters;
+    public readonly float Steepness;
+    public readonly float DirX;
+    public readonly float DirZ;
+    public readonly float SpeedScale;
+
+    public OceanWaveCascade(
+        float wavelengthMeters,
+        float baseAmplitudeMeters,
+        float steepness,
+        float dirX,
+        float dirZ,
+        float speedScale = 1.0f)
+    {
+        WavelengthMeters = wavelengthMeters;
+        BaseAmplitudeMeters = baseAmplitudeMeters;
+        Steepness = steepness;
+        float len = MathF.Sqrt(dirX * dirX + dirZ * dirZ);
+        if (len > 1e-6f)
+        {
+            DirX = dirX / len;
+            DirZ = dirZ / len;
+        }
+        else
+        {
+            DirX = 1.0f;
+            DirZ = 0.0f;
+        }
+        SpeedScale = speedScale;
+    }
+}
+
+/// <summary>
 /// Pure C# 60Hz Deterministic Spectral Ocean & Weather-Coupled Wave Engine.
 /// Combines:
 /// 1. Beaufort / JONSWAP fetch-limited significant wave height from live wind & barometric pressure drop.
@@ -297,5 +381,211 @@ public sealed class SpectralOceanField
         float crestSss = Math.Clamp((disp.Y / MathF.Max(0.4f, CurrentParameters.SwellAmplitudeM + rogueAmp * 0.5f)) * 0.5f + 0.25f, 0.0f, 1.0f);
 
         return new OceanWaveSample(disp, normal, orbitalVel, foam01, crestSss);
+    }
+
+    private static readonly OceanWaveCascade[] _staticShoalingCascades =
+    {
+        new OceanWaveCascade(74.0f, 1.85f, 0.52f,  0.88f,  0.47f, 1.00f),
+        new OceanWaveCascade(46.0f, 1.15f, 0.48f,  0.65f, -0.76f, 1.04f),
+        new OceanWaveCascade(29.0f, 0.68f, 0.45f,  0.96f, -0.28f, 1.08f),
+        new OceanWaveCascade(18.5f, 0.42f, 0.42f,  0.42f,  0.91f, 1.12f),
+        new OceanWaveCascade(11.2f, 0.24f, 0.38f, -0.52f,  0.85f, 1.16f),
+        new OceanWaveCascade( 6.8f, 0.14f, 0.34f,  0.79f,  0.61f, 1.20f),
+        new OceanWaveCascade( 3.9f, 0.07f, 0.28f, -0.84f, -0.54f, 1.25f),
+        new OceanWaveCascade( 2.1f, 0.035f, 0.22f, 0.22f, -0.97f, 1.30f),
+    };
+
+    /// <summary>
+    /// Evaluates the deterministic 8-cascade Gerstner surface displacement, analytical normal, orbital velocity,
+    /// and Jacobian breaking-crest foam at world (x, z) with bathymetry &amp; open-fetch attenuation.
+    /// Zero heap allocations.
+    /// </summary>
+    public static OceanSurfaceSample EvaluateSurface(
+        float x,
+        float z,
+        double timeSeconds,
+        float windSpeedMs,
+        float windDirX,
+        float windDirZ,
+        float waterDepthMeters,
+        float openFetchMeters)
+    {
+        float depth = MathF.Max(0.05f, waterDepthMeters);
+        float fetchNorm = SmoothStep(4.0f, 200.0f, openFetchMeters);
+        float windClamped = Math.Clamp(windSpeedMs, 0.5f, 40.0f);
+        float stormScale = 0.12f + 2.28f * SmoothStep(2.0f, 28.0f, windClamped);
+        float amplitudeGain = fetchNorm * stormScale;
+
+        float wLen = MathF.Sqrt(windDirX * windDirX + windDirZ * windDirZ);
+        float wx = wLen > 1e-5f ? windDirX / wLen : 1.0f;
+        float wz = wLen > 1e-5f ? windDirZ / wLen : 0.0f;
+
+        float shoalFactor = 1.0f + 0.45f * (1.0f - SmoothStep(1.0f, 10.0f, depth));
+
+        float dispX = 0.0f;
+        float dispY = 0.0f;
+        float dispZ = 0.0f;
+
+        float velX = 0.0f;
+        float velY = 0.0f;
+        float velZ = 0.0f;
+
+        float tangentXx = 1.0f;
+        float tangentXy = 0.0f;
+        float tangentXz = 0.0f;
+
+        float binormalZx = 0.0f;
+        float binormalZy = 0.0f;
+        float binormalZz = 1.0f;
+
+        float jxx = 1.0f;
+        float jzz = 1.0f;
+        float jxz = 0.0f;
+
+        float maxPossibleAmp = 0.0f;
+
+        for (int i = 0; i < _staticShoalingCascades.Length; i++)
+        {
+            ref readonly OceanWaveCascade c = ref _staticShoalingCascades[i];
+            float k = (2.0f * MathF.PI) / c.WavelengthMeters;
+            float tanhKd = MathF.Tanh(MathF.Min(12.0f, k * depth));
+            float omega = MathF.Sqrt(GravityMs2 * k * tanhKd) * c.SpeedScale;
+
+            float dx = c.DirX * 0.65f + wx * 0.35f;
+            float dz = c.DirZ * 0.65f + wz * 0.35f;
+            float dLen = MathF.Sqrt(dx * dx + dz * dz);
+            if (dLen > 1e-5f)
+            {
+                dx /= dLen;
+                dz /= dLen;
+            }
+
+            float amp = c.BaseAmplitudeMeters * amplitudeGain;
+            float depthCap = depth * 0.42f;
+            if (amp > depthCap) amp = depthCap;
+            maxPossibleAmp += amp;
+
+            float q = Math.Clamp(c.Steepness * shoalFactor, 0.0f, 0.85f) / MathF.Max(1e-4f, k * amp * _staticShoalingCascades.Length * 0.55f);
+            float qa = q * amp;
+
+            float phase = k * (dx * x + dz * z) - omega * (float)timeSeconds;
+            float cosP = MathF.Cos(phase);
+            float sinP = MathF.Sin(phase);
+
+            dispX += qa * dx * cosP;
+            dispY += amp * sinP;
+            dispZ += qa * dz * cosP;
+
+            velX += qa * dx * omega * sinP;
+            velY += -amp * omega * cosP;
+            velZ += qa * dz * omega * sinP;
+
+            float wa = k * amp;
+            float qwa = q * wa;
+
+            tangentXx -= dx * dx * qwa * sinP;
+            tangentXy += dx * wa * cosP;
+            tangentXz -= dx * dz * qwa * sinP;
+
+            binormalZx -= dx * dz * qwa * sinP;
+            binormalZy += dz * wa * cosP;
+            binormalZz -= dz * dz * qwa * sinP;
+
+            jxx -= dx * dx * qwa * sinP;
+            jzz -= dz * dz * qwa * sinP;
+            jxz -= dx * dz * qwa * sinP;
+        }
+
+        float nx = binormalZy * tangentXz - binormalZz * tangentXy;
+        float ny = binormalZz * tangentXx - binormalZx * tangentXz;
+        float nz = binormalZx * tangentXy - binormalZy * tangentXx;
+        float nLen = MathF.Sqrt(nx * nx + ny * ny + nz * nz);
+        if (nLen > 1e-5f)
+        {
+            nx /= nLen;
+            ny /= nLen;
+            nz /= nLen;
+        }
+        else
+        {
+            nx = 0.0f;
+            ny = 1.0f;
+            nz = 0.0f;
+        }
+
+        if (ny < 0.0f)
+        {
+            nx = -nx;
+            ny = -ny;
+            nz = -nz;
+        }
+
+        float jacobianDet = jxx * jzz - jxz * jxz;
+        float foam = Math.Clamp((0.78f - jacobianDet) * 1.85f, 0.0f, 1.0f);
+        if (depth < 2.2f && stormScale > 0.25f)
+        {
+            foam = MathF.Max(foam, SmoothStep(2.2f, 0.2f, depth) * 0.75f);
+        }
+
+        return new OceanSurfaceSample(
+            dispY,
+            dispX,
+            dispZ,
+            nx,
+            ny,
+            nz,
+            foam,
+            velX,
+            velY,
+            velZ,
+            maxPossibleAmp);
+    }
+
+    /// <summary>
+    /// Ocean/Wave Polish (NMS-A8 / NMS-A9): evaluates bathymetry shoaling foam
+    /// plus deep-trench KdV soliton rogue-wave swells (sech^2 crest profile).
+    /// Zero heap allocations.
+    /// </summary>
+    public static OceanSurfaceSample SampleShoalingAndSolitonWave(
+        float worldX,
+        float worldZ,
+        double simTimeSeconds,
+        float windSpeedMs,
+        float waterDepthMeters,
+        float openFetchMeters,
+        float solitonCenterX,
+        float solitonPhaseSpeedMs,
+        float solitonAmplitudeM)
+    {
+        var baseSample = EvaluateSurface(worldX, worldZ, simTimeSeconds, windSpeedMs, 1.0f, 0.0f, waterDepthMeters, openFetchMeters);
+        float depth = Math.Max(0.0f, waterDepthMeters);
+        float shoalFoam = depth < 2.5f && depth > 0.05f ? Math.Clamp((2.5f - depth) / 2.5f, 0.0f, 1.0f) : 0.0f;
+
+        float solitonLift = 0.0f;
+        if (depth > 40.0f && solitonAmplitudeM > 0.1f)
+        {
+            float xi = (worldX - (solitonCenterX + solitonPhaseSpeedMs * (float)simTimeSeconds)) * 0.045f;
+            float sech = 1.0f / MathF.Cosh(Math.Clamp(xi, -12.0f, 12.0f));
+            solitonLift = solitonAmplitudeM * sech * sech;
+        }
+
+        return new OceanSurfaceSample(
+            baseSample.HeightOffsetMeters + solitonLift,
+            baseSample.DisplacementX,
+            baseSample.DisplacementZ,
+            baseSample.NormalX,
+            baseSample.NormalY,
+            baseSample.NormalZ,
+            Math.Clamp(baseSample.JacobianFoam + shoalFoam * 0.65f, 0.0f, 1.0f),
+            baseSample.OrbitalVelX,
+            baseSample.OrbitalVelY,
+            baseSample.OrbitalVelZ,
+            baseSample.EffectiveAmplitudeMeters + solitonLift);
+    }
+
+    private static float SmoothStep(float edge0, float edge1, float x)
+    {
+        float t = Math.Clamp((x - edge0) / MathF.Max(1e-5f, edge1 - edge0), 0.0f, 1.0f);
+        return t * t * (3.0f - 2.0f * t);
     }
 }
