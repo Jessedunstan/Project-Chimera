@@ -1,6 +1,6 @@
 ﻿# Learning Consolidation & Episodic-to-Semantic Health Report
 
-> **Generated:** 2026-12-24 22:05:23 | **Generator:** scripts/consolidate_learning.ps1
+> **Generated:** 2026-12-24 22:25:45 | **Generator:** scripts/consolidate_learning.ps1
 
 | Metric | Value | Status |
 |---|---|---|
