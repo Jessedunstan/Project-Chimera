@@ -2804,4 +2804,112 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
             "Rogue ContinuousParameterBank instantiation in MainWorld*.cs (use _commandLineSliderBank from MainWorld.SliderArgs.cs):\n" +
             string.Join("\n", violations));
     }
+
+    [Fact]
+    public void DashboardHtml_RunCommands_MustUsePowerShell51Syntax_AndExposeCanonicalLaunchers()
+    {
+        string currentDir = AppDomain.CurrentDomain.BaseDirectory;
+        string? solutionDir = currentDir;
+        while (solutionDir != null && !System.IO.File.Exists(System.IO.Path.Combine(solutionDir, "Chimera.sln")))
+        {
+            solutionDir = System.IO.Directory.GetParent(solutionDir)?.FullName;
+        }
+
+        Assert.NotNull(solutionDir);
+
+        string dashboardDir = System.IO.Path.Combine(solutionDir, "docs", "dashboard");
+        Assert.True(System.IO.Directory.Exists(dashboardDir), "docs/dashboard directory must exist.");
+
+        string[] htmlFiles = System.IO.Directory.GetFiles(dashboardDir, "*.html", System.IO.SearchOption.TopDirectoryOnly);
+        Assert.True(htmlFiles.Length >= 7, $"Expected at least 7 dashboard HTML files, found {htmlFiles.Length}.");
+
+        var helperHeaderRx = new System.Text.RegularExpressions.Regex(
+            @"(?:async\s+)?function\s+(?<name>normalizeCmd|copyText|copyLaunch|copyLaunchCommand)\s*\([^)]*\)\s*\{",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        var scriptBlockRx = new System.Text.RegularExpressions.Regex(
+            @"<script(?![^>]*\bsrc=)[^>]*>(?<body>[\s\S]*?)</script>",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        var stringLiteralRx = new System.Text.RegularExpressions.Regex(
+            @"""(?:\\.|[^""\\])*""|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`");
+        var onclickCopyRx = new System.Text.RegularExpressions.Regex(
+            @"onclick\s*=\s*""(?<body>[^""]*(?:copyText|copyLaunch|normalizeCmd)[^""]*)""",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        foreach (string htmlFile in htmlFiles)
+        {
+            byte[] rawBytes = System.IO.File.ReadAllBytes(htmlFile);
+            bool hasUtf8Bom = rawBytes.Length >= 3 && rawBytes[0] == 0xEF && rawBytes[1] == 0xBB && rawBytes[2] == 0xBF;
+            Assert.True(hasUtf8Bom, $"Dashboard HTML '{System.IO.Path.GetFileName(htmlFile)}' must preserve UTF-8 BOM.");
+
+            string html = System.IO.File.ReadAllText(htmlFile, System.Text.Encoding.UTF8);
+            string fileName = System.IO.Path.GetFileName(htmlFile);
+
+            foreach (System.Text.RegularExpressions.Match scriptMatch in scriptBlockRx.Matches(html))
+            {
+                string scriptBody = scriptMatch.Groups["body"].Value;
+                foreach (System.Text.RegularExpressions.Match fnMatch in helperHeaderRx.Matches(scriptBody))
+                {
+                    string fnName = fnMatch.Groups["name"].Value;
+                    int openBraceIdx = fnMatch.Index + fnMatch.Length - 1;
+                    int depth = 0;
+                    int endIdx = openBraceIdx;
+                    for (int i = openBraceIdx; i < scriptBody.Length; i++)
+                    {
+                        if (scriptBody[i] == '{') depth++;
+                        else if (scriptBody[i] == '}')
+                        {
+                            depth--;
+                            if (depth == 0)
+                            {
+                                endIdx = i;
+                                break;
+                            }
+                        }
+                    }
+
+                    string fnBody = scriptBody.Substring(openBraceIdx, endIdx - openBraceIdx + 1);
+                    foreach (System.Text.RegularExpressions.Match lit in stringLiteralRx.Matches(fnBody))
+                    {
+                        string literal = lit.Value;
+                        Assert.False(
+                            literal.Contains("cd /d ", StringComparison.OrdinalIgnoreCase),
+                            $"{fileName} helper '{fnName}' must not emit 'cd /d ' (breaks Windows PowerShell 5.1): {literal}");
+                        Assert.False(
+                            literal.Contains(" && ", StringComparison.Ordinal),
+                            $"{fileName} helper '{fnName}' must not emit ' && ' (breaks Windows PowerShell 5.1): {literal}");
+                    }
+                }
+            }
+
+            foreach (System.Text.RegularExpressions.Match onclickMatch in onclickCopyRx.Matches(html))
+            {
+                string expr = onclickMatch.Groups["body"].Value;
+                Assert.False(
+                    expr.Contains("cd /d ", StringComparison.OrdinalIgnoreCase),
+                    $"{fileName} onclick copy handler must not contain 'cd /d ': {expr}");
+                Assert.False(
+                    expr.Contains(" && ", StringComparison.Ordinal),
+                    $"{fileName} onclick copy handler must not contain ' && ': {expr}");
+            }
+        }
+
+        string indexHtml = System.IO.File.ReadAllText(System.IO.Path.Combine(dashboardDir, "index.html"), System.Text.Encoding.UTF8);
+        Assert.Matches(
+            @"TESTS(?:\\|\\\\)Launch_RadialHollowEarth_Seed_3249654f4f44954\.bat[^>]*>[^<]*Copy Run Command</button>|Copy Run Command</button>",
+            indexHtml);
+        Assert.True(
+            System.Text.RegularExpressions.Regex.IsMatch(
+                indexHtml,
+                @"Launch_RadialHollowEarth_Seed_3249654f4f44954\.bat""[^>]*>[^<]*Copy Run Command</button>"),
+            "docs/dashboard/index.html must include a 'Copy Run Command' button for Launch_RadialHollowEarth_Seed_3249654f4f44954.bat.");
+        Assert.True(
+            System.Text.RegularExpressions.Regex.IsMatch(
+                indexHtml,
+                @"Launch_TestGame_Seed_3249654f4f44954\.bat""[^>]*>[^<]*Copy Run Command</button>"),
+            "docs/dashboard/index.html must include a 'Copy Run Command' button for Launch_TestGame_Seed_3249654f4f44954.bat.");
+        Assert.DoesNotContain("cd /d", indexHtml, StringComparison.OrdinalIgnoreCase);
+
+        string testGroundsHtml = System.IO.File.ReadAllText(System.IO.Path.Combine(dashboardDir, "test_grounds.html"), System.Text.Encoding.UTF8);
+        Assert.DoesNotContain("cd /d", testGroundsHtml, StringComparison.OrdinalIgnoreCase);
+    }
 }

@@ -1183,8 +1183,8 @@
     }
 
     function copyLaunch(testArg, button) {
-      const fullCmd = `cd /d "${REPO_ROOT}" && TESTS\\Launch_TestGame_Seed_3249654f4f44954.bat ${testArg}`;
-      copyText(fullCmd, `Copied Windows CMD launch command for ${testArg}!`, button);
+      const fullCmd = `cd "${REPO_ROOT}"; .\\TESTS\\Launch_TestGame_Seed_3249654f4f44954.bat ${testArg}`;
+      copyText(fullCmd, `Copied Windows PowerShell 5.1 launch command for ${testArg}!`, button);
     }
 
     function showToast(msg, isError = false) {
