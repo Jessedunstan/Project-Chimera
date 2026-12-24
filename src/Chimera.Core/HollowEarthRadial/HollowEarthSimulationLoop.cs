@@ -234,6 +234,7 @@ public sealed class HollowEarthSimulationLoop
     public RadialStructuralScanner StructuralScanner { get; }
 
     public StrikerGeometry PlayerStriker { get; private set; }
+    public bool UseSmoothSdf { get; set; }
     public int EntityCount => _entityCount;
     public int MaxEntities => _entities.Length;
 
@@ -261,7 +262,16 @@ public sealed class HollowEarthSimulationLoop
         in HollowSphereConfig config,
         Vector3? initialPlayerHemisphere = null,
         int maxEntities = DefaultMaxEntities)
-        : this(HollowSphereGenerator.CreateCarvedWorld(in config), initialPlayerHemisphere, maxEntities)
+        : this(CreateInitialWorld(in config), initialPlayerHemisphere, maxEntities, useSmoothSdf: null)
+    {
+    }
+
+    public HollowEarthSimulationLoop(
+        in HollowSphereConfig config,
+        Vector3? initialPlayerHemisphere,
+        int maxEntities,
+        bool? useSmoothSdf)
+        : this(CreateInitialWorld(in config), initialPlayerHemisphere, maxEntities, useSmoothSdf)
     {
     }
 
@@ -269,6 +279,15 @@ public sealed class HollowEarthSimulationLoop
         HollowSphereWorld hollowWorld,
         Vector3? initialPlayerHemisphere = null,
         int maxEntities = DefaultMaxEntities)
+        : this(hollowWorld, initialPlayerHemisphere, maxEntities, useSmoothSdf: null)
+    {
+    }
+
+    public HollowEarthSimulationLoop(
+        HollowSphereWorld hollowWorld,
+        Vector3? initialPlayerHemisphere,
+        int maxEntities,
+        bool? useSmoothSdf)
     {
         ArgumentNullException.ThrowIfNull(hollowWorld);
         if (maxEntities <= 0)
@@ -278,10 +297,8 @@ public sealed class HollowEarthSimulationLoop
 
         HollowWorld = hollowWorld;
         HollowSphereConfig cfg = hollowWorld.Config;
-
-        FluidSimulator = new RadialFluidSimulator(in cfg);
-        FluidSimulator.SyncFromVoxelWorld(hollowWorld.World);
-        StructuralScanner = new RadialStructuralScanner(in cfg);
+        bool isStreaming = hollowWorld.World.StreamsChunks || cfg.EffectiveOuterRadius > 160.0f;
+        UseSmoothSdf = useSmoothSdf ?? isStreaming;
 
         _entities = new HollowEarthEntityState[maxEntities];
         PlayerStriker = StrikerGeometry.CreatePickaxe();
@@ -289,8 +306,111 @@ public sealed class HollowEarthSimulationLoop
         Vector3 spawnDir = NormalizeOrFallback(initialPlayerHemisphere ?? -Vector3.UnitY, -Vector3.UnitY);
         float innerR = HollowSphereGenerator.EvaluateLocalInnerRadius(in cfg, spawnDir);
         Vector3 playerSpawn = cfg.SphereCenter + (spawnDir * MathF.Max(2.0f, innerR - 1.5f));
+
+        if (hollowWorld.World.StreamsChunks)
+        {
+            EnsureChunksAroundPosition(playerSpawn, chunkRadius: 1);
+        }
+
+        if (isStreaming)
+        {
+            const int fluidHalf = 20;
+            const int fluidSize = (fluidHalf * 2) + 1;
+            int fOx = (int)MathF.Floor(playerSpawn.X) - fluidHalf;
+            int fOy = (int)MathF.Floor(playerSpawn.Y) - fluidHalf;
+            int fOz = (int)MathF.Floor(playerSpawn.Z) - fluidHalf;
+            FluidSimulator = new RadialFluidSimulator(cfg.SphereCenter, fOx, fOy, fOz, fluidSize, fluidSize, fluidSize);
+            FluidSimulator.SyncFromVoxelWorld(hollowWorld.World);
+
+            const int scanWinOrigin = -16;
+            const int scanWinSize = 33;
+            StructuralScanner = new RadialStructuralScanner(
+                cfg.SphereCenter,
+                MathF.Max(cfg.InnerRadius + 1.0f, cfg.OuterRadius - cfg.BedrockLayerThickness),
+                scanWinOrigin,
+                scanWinOrigin,
+                scanWinOrigin,
+                scanWinSize,
+                scanWinSize,
+                scanWinSize,
+                maxCollapsingPerScan: 4096);
+        }
+        else
+        {
+            FluidSimulator = new RadialFluidSimulator(in cfg);
+            FluidSimulator.SyncFromVoxelWorld(hollowWorld.World);
+            StructuralScanner = new RadialStructuralScanner(in cfg);
+        }
+
         EnsureRadialInwardClearance(playerSpawn, clearanceMeters: 2.5f);
         _playerBody = new RadialBodyState(playerSpawn, cfg.SphereCenter);
+    }
+
+    private static HollowSphereWorld CreateInitialWorld(in HollowSphereConfig config) =>
+        config.EffectiveOuterRadius > 160.0f
+            ? HollowSphereGenerator.CreateStreamingWorld(in config)
+            : HollowSphereGenerator.CreateCarvedWorld(in config);
+
+    /// <summary>
+    /// Lazily carves any uncarved chunks in a cubic chunk neighborhood around <paramref name="worldPos"/>
+    /// when <see cref="VoxelWorld.StreamsChunks"/> is enabled, marking adjacent resident chunks dirty for smooth seam meshing.
+    /// </summary>
+    public int EnsureChunksAroundPosition(Vector3 worldPos, int chunkRadius = 1)
+    {
+        if (!World.StreamsChunks)
+        {
+            return 0;
+        }
+
+        int r = Math.Max(0, chunkRadius);
+        ChunkCoord center = VoxelWorld.WorldToChunk(
+            (int)MathF.Floor(worldPos.X),
+            (int)MathF.Floor(worldPos.Y),
+            (int)MathF.Floor(worldPos.Z),
+            out _, out _, out _);
+
+        int carved = 0;
+        HollowSphereConfig cfg = Config;
+
+        for (int dz = -r; dz <= r; dz++)
+        {
+            for (int dy = -r; dy <= r; dy++)
+            {
+                for (int dx = -r; dx <= r; dx++)
+                {
+                    ChunkCoord coord = center.Step(dx, dy, dz);
+                    if (World.TryGetChunk(coord, out _))
+                    {
+                        continue;
+                    }
+
+                    HollowSphereGenerator.CarveChunk(World, in cfg, coord);
+                    MarkResidentNeighborsDirty(coord);
+                    carved++;
+                }
+            }
+        }
+
+        return carved;
+    }
+
+    private void MarkResidentNeighborsDirty(ChunkCoord coord)
+    {
+        for (int nz = -1; nz <= 1; nz++)
+        {
+            for (int ny = -1; ny <= 1; ny++)
+            {
+                for (int nx = -1; nx <= 1; nx++)
+                {
+                    if (nx == 0 && ny == 0 && nz == 0) continue;
+                    ChunkCoord neighbor = coord.Step(nx, ny, nz);
+                    if (World.TryGetChunk(neighbor, out _))
+                    {
+                        World.MarkChunkDirty(neighbor);
+                    }
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -302,13 +422,19 @@ public sealed class HollowEarthSimulationLoop
         Vector3 dir = NormalizeOrFallback(radialDirection, -Vector3.UnitY);
         float innerR = HollowSphereGenerator.EvaluateLocalInnerRadius(Config, dir);
         Vector3 playerSpawn = Config.SphereCenter + (dir * MathF.Max(2.0f, innerR - 1.5f));
+        if (World.StreamsChunks)
+        {
+            EnsureChunksAroundPosition(playerSpawn, chunkRadius: 1);
+        }
         EnsureRadialInwardClearance(playerSpawn, clearanceMeters: 2.5f);
         _playerBody = new RadialBodyState(playerSpawn, Config.SphereCenter);
 
         for (int i = 0; i < 30 && !_playerBody.IsGrounded; i++)
         {
-            RadialGravityCollider.Step(World, Config.SphereCenter, ref _playerBody, RadialInput.Idle);
+            StepBody(ref _playerBody, RadialInput.Idle);
         }
+
+        EnsureRadialInwardClearance(_playerBody.Position + (_playerBody.Up * 0.5f), clearanceMeters: 2.0f);
     }
 
     /// <summary>
@@ -485,7 +611,7 @@ public sealed class HollowEarthSimulationLoop
         out VoxelExcavationOutcome outcome,
         out MaterialId minedMaterial)
     {
-        if (!FluidSimulator.InBounds(worldX, worldY, worldZ))
+        if (!IsInSimulationBounds(worldX, worldY, worldZ))
         {
             outcome = default;
             minedMaterial = MaterialId.None;
@@ -534,7 +660,7 @@ public sealed class HollowEarthSimulationLoop
         if (material == MaterialId.None ||
             material == MaterialId.LiquidWater ||
             material == MaterialId.LiquidMagma ||
-            !FluidSimulator.InBounds(worldX, worldY, worldZ))
+            !IsInSimulationBounds(worldX, worldY, worldZ))
         {
             return false;
         }
@@ -576,7 +702,7 @@ public sealed class HollowEarthSimulationLoop
     /// </summary>
     public bool TryInjectWater(int worldX, int worldY, int worldZ, byte depth)
     {
-        if (depth == 0 || !FluidSimulator.InBounds(worldX, worldY, worldZ))
+        if (depth == 0 || !IsInSimulationBounds(worldX, worldY, worldZ))
         {
             return false;
         }
@@ -587,8 +713,38 @@ public sealed class HollowEarthSimulationLoop
             return false;
         }
 
-        FluidSimulator.AddWater(worldX, worldY, worldZ, Math.Clamp(depth, (byte)1, (byte)7));
+        byte clampedDepth = Math.Clamp(depth, (byte)1, (byte)7);
+        if (FluidSimulator.InBounds(worldX, worldY, worldZ))
+        {
+            FluidSimulator.AddWater(worldX, worldY, worldZ, clampedDepth);
+        }
+        else if (World.StreamsChunks)
+        {
+            byte vol = (byte)Math.Clamp((int)MathF.Round((clampedDepth / 7.0f) * 255.0f), 1, 255);
+            Voxel water = Voxel.CreateFluid(MaterialId.LiquidWater, Voxel.StandardRoomTemperatureK, bioluminescence: 180, fluidVolume: vol);
+            World.SetVoxel(worldX, worldY, worldZ, in water);
+        }
+
         return true;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool IsInSimulationBounds(int worldX, int worldY, int worldZ)
+    {
+        if (!World.StreamsChunks)
+        {
+            return FluidSimulator.InBounds(worldX, worldY, worldZ);
+        }
+
+        float rMax = Config.EffectiveOuterRadius + 4.0f;
+        Vector3 offset = new Vector3(worldX + 0.5f, worldY + 0.5f, worldZ + 0.5f) - Config.SphereCenter;
+        return offset.LengthSquared() <= rMax * rMax;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void StepBody(ref RadialBodyState body, in RadialInput input)
+    {
+        RadialGravityCollider.Step(World, Config, ref body, in input, useSmoothSdf: UseSmoothSdf);
     }
 
     /// <summary>
@@ -729,7 +885,7 @@ public sealed class HollowEarthSimulationLoop
 
         // 2. Step player radial locomotion.
         var playerRadialInput = new RadialInput(safeMove, input.Jump, safeMoveSpeed, safeJumpSpeed);
-        RadialGravityCollider.Step(World, Config.SphereCenter, ref _playerBody, in playerRadialInput);
+        StepBody(ref _playerBody, in playerRadialInput);
 
         // 3. Evaluate Dragon Sun illumination at player's surface position.
         DragonSunSample playerSun = DragonSun.EvaluateSurface(_playerBody.Position, _playerBody.Up, microTickIndex);
@@ -1001,7 +1157,7 @@ public sealed class HollowEarthSimulationLoop
         }
 
         var input = new RadialInput(moveDir, jump: false, moveSpeed: speed);
-        RadialGravityCollider.Step(World, Config.SphereCenter, ref grazer.Body, in input);
+        StepBody(ref grazer.Body, in input);
 
         // Flip patrol sign if blocked by a wall.
         if (grazer.Body.HitWall)
@@ -1052,7 +1208,7 @@ public sealed class HollowEarthSimulationLoop
         }
 
         var input = new RadialInput(moveDir, jump: false, moveSpeed: speed);
-        RadialGravityCollider.Step(World, Config.SphereCenter, ref predator.Body, in input);
+        StepBody(ref predator.Body, in input);
 
         if (predator.Body.HitWall)
         {
