@@ -24,6 +24,25 @@
 
 ---
 
+## 1A. Mandatory 5-Stage Creature Creation Pipeline
+
+Every creature added to Project Chimera or ChimeraForge **MUST** progress strictly through these 5 ordered stages—never skip directly to sensory features or fine sculpting before skeleton, voxel grid base, and locomotion are verified:
+
+1. **Stage 1 — Skeleton, Tendons, Rigging & Voxel Grid Base:** Every creature MUST start with bones, tendons, and rigging matching its anatomical structure right down to fingers/claws, plus a voxel grid base in place from the start. These anatomical details (complete `BoneJointDef[]`, `TendonConnectorDef[]`, `RigSocketDef[]`, `SeverDecapitationPointDef[]`, and base micro-voxel grid layout) MUST always be filled out whenever a creature is added to the creature list.
+2. **Stage 2 — Body Parts & Locomotion Verification:** Create body parts over the Stage 1 skeleton/voxel grid and verify they work and the creature can walk or fly (or swim/slither via its 60Hz kinematics engine) with its limbs correctly *before* adding sensory details.
+3. **Stage 3 — Sensory Details:** Add eyes, ears, nose, gills, antennae, lures, and related sensory organs only after Stage 2 locomotion is verified.
+4. **Stage 4 — Limb Joining & Fine Sculpting:** Join the limbs cleanly across joints/tendons and sculpt finer anatomical details (hue-shifted ramps, stepped tapering, tissue contours).
+5. **Stage 5 — Iterative Refinement Queue:** Add the creature to the **Iterative Refinement Queue** below for repeated sculpting, locomotion, and visual-critic passes until quality converges.
+
+### Stage 5 Iterative Refinement Queue
+*All newly created creatures MUST be queued here upon reaching Stage 5 for repeated sculpting, locomotion, and visual-critic passes:*
+
+| Asset ID | Species | Current Pass | Focus Next (Sculpting / Locomotion / Visual) | Status |
+|---|---|---|---|---|
+| *(Append new creatures here upon Stage 4 completion)* | — | — | — | — |
+
+---
+
 ## 2. Foundational Basic Rigged Archetypes (Complete Bones, Tendons, Sockets, Decapitation & Sliders)
 
 ### 2.1 `cre_humanoid_universal_biped_standard_v1` — Canonical Humanoid Biped

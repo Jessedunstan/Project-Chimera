@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -554,5 +555,177 @@ public static class ProceduralTreeGenomeEngine
         for (int i = 0; i < safeCount; i++)
             sum += nodes[i].Brick.PopCount();
         return sum;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ulong PackCellKey(short x, short y, short z)
+    {
+        return (ulong)(ushort)x
+             | ((ulong)(ushort)y << 16)
+             | ((ulong)(ushort)z << 32)
+             | (1UL << 48);
+    }
+
+    /// <summary>
+    /// Separates a chopped tree's 12.5cm micro-voxels into rooted vs detached physical bodies via 6-connected flood-fill.
+    /// Rooted stump voxels remain in <paramref name="nodes"/>; detached upper crown/trunk voxels are moved into
+    /// <paramref name="detachedNodes"/> so the tree physically splits into independent bodies.
+    /// Uses pooled buffers for 0-byte steady-state GC allocation.
+    /// </summary>
+    public static unsafe int SplitTreeConnectedBodies(
+        Span<TreeMicroVoxelNode> nodes,
+        int nodeCount,
+        Span<TreeMicroVoxelNode> detachedNodes,
+        out int detachedNodeCount)
+    {
+        detachedNodeCount = 0;
+        int safeCount = Math.Clamp(nodeCount, 0, nodes.Length);
+        if (safeCount == 0) return 0;
+
+        int tableSize = (int)BitOperations.RoundUpToPowerOf2((uint)Math.Max(16, safeCount * 2));
+        int tableMask = tableSize - 1;
+
+        ulong[] hashKeys = ArrayPool<ulong>.Shared.Rent(tableSize);
+        int[] hashHead = ArrayPool<int>.Shared.Rent(tableSize);
+        int[] nextSameCell = ArrayPool<int>.Shared.Rent(safeCount);
+        ulong[] visited = ArrayPool<ulong>.Shared.Rent(safeCount * 8);
+        int[] queue = ArrayPool<int>.Shared.Rent(safeCount * 512);
+
+        try
+        {
+            Array.Clear(hashKeys, 0, tableSize);
+            Array.Fill(hashHead, -1, 0, tableSize);
+            Array.Fill(nextSameCell, -1, 0, safeCount);
+            Array.Clear(visited, 0, safeCount * 8);
+
+            int qHead = 0;
+            int qTail = 0;
+
+            for (int i = 0; i < safeCount; i++)
+            {
+                if (nodes[i].Brick.IsEmpty) continue;
+
+                ulong key = PackCellKey(nodes[i].CellX, nodes[i].CellY, nodes[i].CellZ);
+                int slot = (int)(Mix64(key) & (uint)tableMask);
+                while (hashKeys[slot] != 0UL && hashKeys[slot] != key)
+                {
+                    slot = (slot + 1) & tableMask;
+                }
+                hashKeys[slot] = key;
+                nextSameCell[i] = hashHead[slot];
+                hashHead[slot] = i;
+
+                if (nodes[i].CellY == 0)
+                {
+                    ulong slice0 = nodes[i].Brick.SliceMask[0];
+                    if (slice0 != 0UL)
+                    {
+                        for (int sz = 0; sz < 8; sz++)
+                        {
+                            for (int sx = 0; sx < 8; sx++)
+                            {
+                                ulong bit = 1UL << ((sz << 3) | sx);
+                                if ((slice0 & bit) == 0UL) continue;
+                                int vIdx = i << 3;
+                                if ((visited[vIdx] & bit) == 0UL)
+                                {
+                                    visited[vIdx] |= bit;
+                                    queue[qTail++] = (i << 9) | (sz << 3) | sx;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            ReadOnlySpan<int> dxDir = stackalloc int[] { 1, -1, 0, 0, 0, 0 };
+            ReadOnlySpan<int> dyDir = stackalloc int[] { 0, 0, 1, -1, 0, 0 };
+            ReadOnlySpan<int> dzDir = stackalloc int[] { 0, 0, 0, 0, 1, -1 };
+
+            while (qHead < qTail)
+            {
+                int packed = queue[qHead++];
+                int nIdx = packed >> 9;
+                int sy = (packed >> 6) & 7;
+                int sz = (packed >> 3) & 7;
+                int sx = packed & 7;
+
+                ref readonly var cur = ref nodes[nIdx];
+                for (int d = 0; d < 6; d++)
+                {
+                    int nx = sx + dxDir[d];
+                    int ny = sy + dyDir[d];
+                    int nz = sz + dzDir[d];
+                    short cx = cur.CellX, cy = cur.CellY, cz = cur.CellZ;
+                    if (nx < 0) { nx += 8; cx--; } else if (nx >= 8) { nx -= 8; cx++; }
+                    if (ny < 0) { ny += 8; cy--; } else if (ny >= 8) { ny -= 8; cy++; }
+                    if (nz < 0) { nz += 8; cz--; } else if (nz >= 8) { nz -= 8; cz++; }
+
+                    ulong nKey = PackCellKey(cx, cy, cz);
+                    int slot = (int)(Mix64(nKey) & (uint)tableMask);
+                    while (hashKeys[slot] != 0UL && hashKeys[slot] != nKey)
+                    {
+                        slot = (slot + 1) & tableMask;
+                    }
+                    if (hashKeys[slot] != nKey) continue;
+
+                    ulong bit = 1UL << ((nz << 3) | nx);
+                    for (int nextNodeIdx = hashHead[slot]; nextNodeIdx >= 0; nextNodeIdx = nextSameCell[nextNodeIdx])
+                    {
+                        if ((nodes[nextNodeIdx].Brick.SliceMask[ny] & bit) == 0UL) continue;
+                        int vIdx = (nextNodeIdx << 3) + ny;
+                        if ((visited[vIdx] & bit) == 0UL)
+                        {
+                            visited[vIdx] |= bit;
+                            queue[qTail++] = (nextNodeIdx << 9) | (ny << 6) | (nz << 3) | nx;
+                        }
+                    }
+                }
+            }
+
+            int detachedSubVoxels = 0;
+            for (int i = 0; i < safeCount; i++)
+            {
+                if (nodes[i].Brick.IsEmpty) continue;
+                var detBrick = MicroVoxelBrick8x8x8.Empty;
+                int localDetached = 0;
+
+                for (int sy = 0; sy < 8; sy++)
+                {
+                    ulong solidSlice = nodes[i].Brick.SliceMask[sy];
+                    ulong unvisitedSlice = solidSlice & ~visited[(i << 3) + sy];
+                    if (unvisitedSlice == 0UL) continue;
+
+                    nodes[i].Brick.SliceMask[sy] = solidSlice & ~unvisitedSlice;
+                    detBrick.SliceMask[sy] = unvisitedSlice;
+                    int bits = BitOperations.PopCount(unvisitedSlice);
+                    localDetached += bits;
+                    detachedSubVoxels += bits;
+                }
+
+                if (localDetached > 0 && detachedNodeCount < detachedNodes.Length)
+                {
+                    detachedNodes[detachedNodeCount++] = new TreeMicroVoxelNode
+                    {
+                        CellX = nodes[i].CellX,
+                        CellY = nodes[i].CellY,
+                        CellZ = nodes[i].CellZ,
+                        Material = nodes[i].Material,
+                        IsFoliage = nodes[i].IsFoliage,
+                        Brick = detBrick
+                    };
+                }
+            }
+
+            return detachedSubVoxels;
+        }
+        finally
+        {
+            ArrayPool<ulong>.Shared.Return(hashKeys);
+            ArrayPool<int>.Shared.Return(hashHead);
+            ArrayPool<int>.Shared.Return(nextSameCell);
+            ArrayPool<ulong>.Shared.Return(visited);
+            ArrayPool<int>.Shared.Return(queue);
+        }
     }
 }

@@ -44,6 +44,7 @@ public partial class MainWorld
         else
         {
             RenderGraduatedProvingGrounds();
+            RenderProjectGodSites();
         }
         RenderPhaseEHeroTraversalCombat();
         RenderPhaseEMobileMounts();

@@ -4,6 +4,31 @@ using Chimera.Core.MathEngine.Materials;
 namespace Chimera.Core.Macro.Materials;
 
 /// <summary>
+/// Canonical 17 non-box single-voxel break shapes matching ChimeraForge's voxel_debris.py.
+/// Used when a single detached voxel (count == 1) breaks off a smooth mesh or terrain cell.
+/// </summary>
+public enum SingleVoxelBreakShape : byte
+{
+    WoodChip = 0,
+    StoneChunk = 1,
+    SlateFlake = 2,
+    ObsidianShard = 3,
+    CrystalSplinter = 4,
+    MetalShard = 5,
+    OreNugget = 6,
+    SoilClod = 7,
+    ClayLump = 8,
+    SandClump = 9,
+    BoneSplinter = 10,
+    FleshGib = 11,
+    LeafCluster = 12,
+    IceShard = 13,
+    CoalChunk = 14,
+    DropletSplash = 15,
+    WispPuff = 16
+}
+
+/// <summary>
 /// Unmanaged struct representing raw Dwarf Fortress physical material constants and mechanical tensors.
 /// Zero GC allocations. Provides exact conversions to SI units and projections to PhysicalMaterialParameters.
 /// </summary>
@@ -54,6 +79,64 @@ public readonly struct RawMaterialProperties : IEquatable<RawMaterialProperties>
     /// </summary>
     public float MaxEdge { get; }
 
+    /// <summary>
+    /// Canonical single-voxel break shape when 1 voxel detaches (zero square cubes).
+    /// </summary>
+    public SingleVoxelBreakShape BreakShape { get; }
+
+    public static string GetBreakShapeId(SingleVoxelBreakShape shape) => shape switch
+    {
+        SingleVoxelBreakShape.WoodChip => "wood_chip",
+        SingleVoxelBreakShape.StoneChunk => "stone_chunk",
+        SingleVoxelBreakShape.SlateFlake => "slate_flake",
+        SingleVoxelBreakShape.ObsidianShard => "obsidian_shard",
+        SingleVoxelBreakShape.CrystalSplinter => "crystal_splinter",
+        SingleVoxelBreakShape.MetalShard => "metal_shard",
+        SingleVoxelBreakShape.OreNugget => "ore_nugget",
+        SingleVoxelBreakShape.SoilClod => "soil_clod",
+        SingleVoxelBreakShape.ClayLump => "clay_lump",
+        SingleVoxelBreakShape.SandClump => "sand_clump",
+        SingleVoxelBreakShape.BoneSplinter => "bone_splinter",
+        SingleVoxelBreakShape.FleshGib => "flesh_gib",
+        SingleVoxelBreakShape.LeafCluster => "leaf_cluster",
+        SingleVoxelBreakShape.IceShard => "ice_shard",
+        SingleVoxelBreakShape.CoalChunk => "coal_chunk",
+        SingleVoxelBreakShape.DropletSplash => "droplet_splash",
+        SingleVoxelBreakShape.WispPuff => "wisp_puff",
+        _ => "stone_chunk"
+    };
+
+    public static SingleVoxelBreakShape ResolveDefaultBreakShape(MaterialId id, MaterialCategory category)
+    {
+        return id switch
+        {
+            MaterialId.WoodOak or MaterialId.WoodPine or MaterialId.WoodRedwood or MaterialId.WoodTowerCap => SingleVoxelBreakShape.WoodChip,
+            MaterialId.FloraLeaves or MaterialId.FloraNeedleLeaves or MaterialId.FloraPlumpHelmet or MaterialId.FloraSporeCap or MaterialId.FloraBioluminescentFungus or MaterialId.FloraVine or MaterialId.FloraCaveWheat => SingleVoxelBreakShape.LeafCluster,
+            MaterialId.Bone => SingleVoxelBreakShape.BoneSplinter,
+            MaterialId.SoilClay => SingleVoxelBreakShape.ClayLump,
+            MaterialId.SoilSand => SingleVoxelBreakShape.SandClump,
+            MaterialId.SoilLoam or MaterialId.SoilSilt or MaterialId.SoilPeat or MaterialId.SoilHumus => SingleVoxelBreakShape.SoilClod,
+            MaterialId.RockSlate or MaterialId.RockShale or MaterialId.RockSchist => SingleVoxelBreakShape.SlateFlake,
+            MaterialId.RockObsidian => SingleVoxelBreakShape.ObsidianShard,
+            MaterialId.RockBituminousCoal or MaterialId.RockLignite => SingleVoxelBreakShape.CoalChunk,
+            MaterialId.GemDiamond or MaterialId.GemRuby or MaterialId.GemEmerald or MaterialId.GemSapphire or MaterialId.GemAmethyst or MaterialId.GemCrystal or MaterialId.GemOpal or MaterialId.GemLapisLazuli => SingleVoxelBreakShape.CrystalSplinter,
+            MaterialId.SolidIce or MaterialId.SolidSnow => SingleVoxelBreakShape.IceShard,
+            MaterialId.LiquidWater or MaterialId.LiquidMagma => SingleVoxelBreakShape.DropletSplash,
+            _ => category switch
+            {
+                MaterialCategory.Soil => SingleVoxelBreakShape.SoilClod,
+                MaterialCategory.Organic => SingleVoxelBreakShape.WoodChip,
+                MaterialCategory.Metal => SingleVoxelBreakShape.MetalShard,
+                MaterialCategory.Gem => SingleVoxelBreakShape.CrystalSplinter,
+                MaterialCategory.Ore => SingleVoxelBreakShape.OreNugget,
+                MaterialCategory.Liquid => SingleVoxelBreakShape.DropletSplash,
+                MaterialCategory.Gas => SingleVoxelBreakShape.WispPuff,
+                MaterialCategory.MetamorphicRock => SingleVoxelBreakShape.SlateFlake,
+                _ => SingleVoxelBreakShape.StoneChunk
+            }
+        };
+    }
+
     public RawMaterialProperties(
         MaterialId id,
         MaterialCategory category,
@@ -73,7 +156,8 @@ public readonly struct RawMaterialProperties : IEquatable<RawMaterialProperties>
         float shearYield,
         float shearFracture,
         float shearStrainAtYield,
-        float maxEdge = 10000.0f)
+        float maxEdge = 10000.0f,
+        SingleVoxelBreakShape? breakShape = null)
     {
         Id = id;
         Category = category;
@@ -99,6 +183,7 @@ public readonly struct RawMaterialProperties : IEquatable<RawMaterialProperties>
         ShearStrainAtYield = MathF.Max(1.0f, shearStrainAtYield);
 
         MaxEdge = MathF.Max(1.0f, maxEdge);
+        BreakShape = breakShape ?? ResolveDefaultBreakShape(id, category);
     }
 
     /// <summary>

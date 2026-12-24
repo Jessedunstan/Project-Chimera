@@ -778,6 +778,7 @@ public partial class MainWorld
                 else
                 {
                     StepGraduatedProvingGrounds(microTick);
+                    StepProjectGodSites(microTick);
                 }
                 StepPhaseEHeroTraversalCombat(microTick);
                 StepPhaseEMobileMounts(microTick);

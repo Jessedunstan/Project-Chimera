@@ -36,6 +36,12 @@ public partial class MainWorld
         {
             if (modalKey.Keycode == Key.Escape || modalKey.Keycode == Key.E)
             {
+                if (_testSeedOverlay != null && _testSeedOverlay.IsModalOpen)
+                {
+                    _testSeedOverlay.CloseAllModals();
+                    GetViewport().SetInputAsHandled();
+                    return true;
+                }
                 if (_scenarioNavigator != null && _scenarioNavigator.IsOpen)
                 {
                     _scenarioNavigator.Close();
@@ -105,10 +111,16 @@ public partial class MainWorld
     /// <summary>Global shortcuts: [F4] navigator, Z-slice, inventory, command chat, music, building mode. True: the event is consumed.</summary>
     private bool TryHandleGlobalShortcutInput(InputEvent @event)
     {
-        // 0a-2. Visual Scenario Navigator Modal Toggle [F4]
+        // 0a-2. Visual Scenario Navigator Modal Toggle [F4] & PROJECT GOD Test Sites Navigator [F6]
         if (@event is InputEventKey f4Key && f4Key.Pressed && !f4Key.Echo && f4Key.Keycode == Key.F4)
         {
             _scenarioNavigator?.Toggle();
+            GetViewport().SetInputAsHandled();
+            return true;
+        }
+        if (@event is InputEventKey f6Key && f6Key.Pressed && !f6Key.Echo && f6Key.Keycode == Key.F6)
+        {
+            _testSeedOverlay?.ToggleNavigatorModal();
             GetViewport().SetInputAsHandled();
             return true;
         }

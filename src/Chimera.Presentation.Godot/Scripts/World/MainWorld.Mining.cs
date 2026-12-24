@@ -319,7 +319,15 @@ public partial class MainWorld
             }
         }
 
-        // Priority 1b: Physical [LMB] Axe Strike on Micro-Voxel Genome Forest Trees (inverse wind-deflection carving + ActiveRagdollLimbEngine recoil)
+        // Priority 1b: Physical [LMB] Axe Strike on Nature Foundry & Micro-Voxel Genome Forest Trees
+        {
+            float workSpeed = GetHeroWorkSpeedMultiplier();
+            if (TryApplyProjectGodAxeSwing(camPos, camFwd, workSpeed, out float pgCooldown))
+            {
+                _heroStrikeCooldownTimer = pgCooldown;
+                return;
+            }
+        }
         if (_microVoxelForestPresenter != null)
         {
             float workSpeed = GetHeroWorkSpeedMultiplier();

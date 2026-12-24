@@ -48,3 +48,11 @@ Primitive BoxMesh/CylinderMesh mockups are strictly prohibited (**Law IV** & **L
 
 ### Pillar V: Local Vision-LLM Gate
 - Every candidate asset must be rendered in-engine, captured via automated screenshot, and audited by a local multimodal vision model (`moondream` / `ollama`) to confirm silhouette quality, material readability, and absence of flat placeholder geometry.
+
+## 3. Mandatory 5-Stage Creature Creation Pipeline
+Authoritative registry: [docs/CREATURE_REFERENCE_CATALOG.md](../../../docs/CREATURE_REFERENCE_CATALOG.md). Every creature asset **MUST** follow these 5 ordered stages without skipping ahead:
+1. **Stage 1 — Skeleton, Tendons, Rigging & Voxel Grid Base:** Every creature MUST start with bones, tendons, and rigging matching its anatomical structure right down to fingers/claws, plus a voxel grid base in place from the start. These anatomical details MUST always be filled out whenever a creature is added to the creature list.
+2. **Stage 2 — Body Parts & Locomotion Verification:** Create body parts and verify they work and the creature can walk or fly with its limbs correctly *before* adding sensory details.
+3. **Stage 3 — Sensory Details:** Add eyes, ears, nose, gills, etc.
+4. **Stage 4 — Limb Joining & Fine Sculpting:** Join the limbs cleanly and sculpt finer anatomical details.
+5. **Stage 5 — Iterative Refinement Queue:** Add the creature to the iterative refinement list (`Stage 5 Iterative Refinement Queue` in `docs/CREATURE_REFERENCE_CATALOG.md`) for repeated sculpting, locomotion, and visual passes.

@@ -1,18 +1,15 @@
 # HANDOFF_STATE — 1 - COMMANDER (Mainline & Gameplay)
 
-- **From:** `1 - COMMANDER (Mainline & Gameplay)` (Radial Hollow Earth & `/do-all` Complete)
+- **From:** `1 - COMMANDER (Mainline & Gameplay)` (PROJECT GOD Integration & 5-Stage Creature Pipeline Complete)
 - **Target Chat:** `1 - COMMANDER (Mainline & Gameplay)` (Next Session)
-- **Date:** 2026-12-24T19:05:00+13:00
+- **Date:** 2026-12-24T22:06:00+13:00
 - **Archived Prior Handoffs:** `docs/archive/` (incl. `docs/archive/HANDOFF_2026-12-24_1-COMMANDER_Prompt8.md`)
-- **Completed Since Last Commit (`2b3e72d`):**
-  - Integrated `.agents/inbox/commander_radial_hollow_earth_wiring.md` (and deleted inbox file on completion):
-    - Wired `--radial-hollow-earth` & `--capture-radial-hollow-earth-proof` into `MainWorld.RadialHollowEarth.cs`, `CameraController.cs`, `HeroFirstPersonArmNode3D.cs`, and `HollowEarthSimulationLoop.cs` (2-block radial inward clearance spawn, `(up = -gDir, forward, right)` camera & viewmodel orientation).
-    - Added `TESTS/Launch_RadialHollowEarth_Seed_3249654f4f44954.bat` and launch card in `docs/dashboard/index.html` (UTF-8 BOM).
-    - Verified headless `floor`, `wall`, and `ceiling` screenshots in `TESTS/proofs/51_radial_hollow_earth/` (`3/3` PASS) and `TESTS/HollowEarthRadial.Tests` (`19/19` passed).
-    - Fixed `CaptureRunSessionIsolationTests` guard order in `MainWorld.Startup.WorldGen.cs` and `Chimera.SimRunner` warmup (`GC=0B`).
-  - Ollama running on `http://localhost:11434` (`6` models: `moondream:latest`, `qwen2.5-coder:7b`, `qwen3-vl:4b`, `qwen2.5vl:3b`, `llama3.2:1b`, `chimera-photographer:latest`).
+- **Completed Since `08e2e74`:**
+  - **5-Stage Creature Creation Pipeline Codified & Enforced:** `docs/CREATURE_REFERENCE_CATALOG.md` §1A, `.agents/skills/chimera-voxel-artistry/SKILL.md` §3, `AGENTS.md` Law X (`10.0 KB` / `54` lines), and `RaceAndMaterialChecklistValidator.ValidateFullCreatureSpec` (bones/tendons/fingers-claws + voxel grid base -> locomotion verification before sensory details -> eyes/ears/nose/gills -> limb joining & fine sculpting -> Stage 5 refinement queue).
+  - **PROJECT GOD Core + Presentation Integrated:** `RawMaterialProperties.SingleVoxelBreakShape` (17 shapes), `SmoothMeshFractureRemesher`, `ProceduralTreeGenomeEngine.SplitTreeConnectedBodies`, `GranularCohesionAndCompactionEngine`, `BiologicalImperativeNeuroEngine` (14 species), `BotPolicyDistiller`, `ForgeCreatureRigLoader`, `SingleVoxelBreakShapeMeshLibrary`, `TestSeed*Site.cs`, `TestSeedSiteRegistry.cs`, `TestSeedNavigatorOverlay.cs` (`[F6]`), `CameraController.cs` (`FollowingAI` bot ride-along), and `MainWorld.ProjectGodSites.cs`.
+  - **Cross-Chat Inbox Briefs Written:** `.agents/inbox/rd_5stage_creature_refinement.md` (`2 - TEST SEED & R&D`), `.agents/inbox/watchdog_wiki_sync_post_pg.md` (`3 - SKILL UP & WATCHDOG`), and `PROJECT GOD/.agents/inbox/project_god_unirig_and_catalogs.md` (`4 - PROJECT GOD`).
 - **Verified Baseline:**
   - `scripts/verify_all.ps1`: **11/11 PASS** (`PASS=75 | GAPS=0 | CoreViolations=0`, exit `0`)
-  - `Chimera.Tests`: **2,711/2,711 passed** + `TESTS/HollowEarthRadial.Tests`: **19/19 passed**
-  - `scripts/audit_unfinished_work.ps1`: `CoreTypeFiles=577 Live=575 ToolOnly=2 CoreOrphan=0 StagingLinkedNoCaller=0 StagingOnly=0`
+  - `ProjectGodIntegrationTests`: **10/10 passed** (0B steady-state GC)
+  - `scripts/audit_unfinished_work.ps1`: `CoreTypeFiles=583 Live=581 ToolOnly=2 CoreOrphan=0 StagingLinkedNoCaller=0 StagingOnly=0`
 - **Self-Cleaning & Archive Rule:** Never delete `HANDOFF_STATE.md` permanently without replacing it (`ContractsAndArchitectureTests` requires `HANDOFF_STATE.md` to exist and reference `docs/archive/`).

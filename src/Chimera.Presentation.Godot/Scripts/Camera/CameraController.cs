@@ -49,11 +49,24 @@ public partial class CameraController : Node3D
     [Export] public float HeroJumpVelocity { get; set; } = 8.65f;    // ~1.33 blocks, cleanly clearing 1-block steps
     [Export] public float MouseSensitivity { get; set; } = 0.003f;
 
+    /// <summary>Live held-item mass/quality locomotion multiplier from ActiveRagdollLimbEngine.</summary>
+    public float HeldMassSpeedFactor { get; set; } = 1.0f;
+
+    /// <summary>Live held-item mass/quality jump impulse multiplier from ActiveRagdollLimbEngine.</summary>
+    public float HeldMassJumpFactor { get; set; } = 1.0f;
+
+    /// <summary>Optional live active-ragdoll arm/torso snapshot to drive avatar articulation.</summary>
+    public ActiveRagdollArmSnapshot? RagdollOverride { get; set; }
+
+    [Export] public float RideAlongDistance { get; set; } = 3.6f;
+    [Export] public float RideAlongMinDistance { get; set; } = 1.8f;
+    [Export] public float RideAlongMaxDistance { get; set; } = 6.5f;
+    [Export] public float RideAlongShoulderOffset { get; set; } = 0.45f;
 
     /// <summary>
-    /// Possession Ride-Along flag: when swapping to a pawn/hero, camera rides along with AI until user inputs movement/action.
+    /// Bot Ride-Along flag: camera rides along with AI across mode switches and mouse look until user inputs movement/action.
     /// </summary>
-    public bool FollowingAI { get; set; } = true;
+    public bool FollowingAI { get; set; } = false;
 
     /// <summary>Fired when camera switches between HeroFirstPerson and CommanderOrbit.</summary>
     public event Action<CameraMode>? ModeChanged;
@@ -385,7 +398,6 @@ public partial class CameraController : Node3D
         _simBotObserverLastTick = 0;
 
         Mode = Mode == CameraMode.HeroFirstPerson ? CameraMode.CommanderOrbit : CameraMode.HeroFirstPerson;
-        FollowingAI = false;
 
         if (Mode == CameraMode.CommanderOrbit)
         {
@@ -400,6 +412,17 @@ public partial class CameraController : Node3D
         GD.Print($"Camera Mode switched to: {Mode}");
     }
 
+    public void SetBotRideAlong(bool enabled)
+    {
+        FollowingAI = enabled;
+        if (enabled && Mode == CameraMode.CommanderOrbit)
+        {
+            Mode = CameraMode.HeroFirstPerson;
+        }
+        ApplyModeCursorAndAvatarVisibility();
+        UpdateCameraTransform();
+    }
+
     private void ApplyModeCursorAndAvatarVisibility()
     {
         if (Mode == CameraMode.CommanderOrbit)
@@ -411,13 +434,14 @@ public partial class CameraController : Node3D
             Input.MouseMode = Input.MouseModeEnum.Captured;
         }
 
+        bool showAvatar = Mode == CameraMode.CommanderOrbit || _possessionFollow || _simBotObserverFollow || FollowingAI;
         if (_heroRig != null)
         {
-            _heroRig.Visible = Mode == CameraMode.CommanderOrbit || _possessionFollow || _simBotObserverFollow;
+            _heroRig.Visible = showAvatar;
         }
         if (HeroAvatar != null)
         {
-            HeroAvatar.Visible = Mode == CameraMode.CommanderOrbit || _possessionFollow || _simBotObserverFollow;
+            HeroAvatar.Visible = showAvatar;
         }
 
         ModeChanged?.Invoke(Mode);
@@ -463,16 +487,31 @@ public partial class CameraController : Node3D
     {
         if (@event is InputEventMouseMotion mm && Input.MouseMode == Input.MouseModeEnum.Captured)
         {
+            // Ignore OS cursor-warp spikes (>160px jump in a single frame) on capture/focus transitions
+            if (mm.Relative.LengthSquared() > 25600.0f) return;
             _heroYaw -= mm.Relative.X * MouseSensitivity;
-            _heroPitch = Mathf.Clamp(_heroPitch - (mm.Relative.Y * MouseSensitivity), Mathf.DegToRad(-89.0f), Mathf.DegToRad(89.0f));
+            _heroPitch = Mathf.Clamp(_heroPitch - (mm.Relative.Y * MouseSensitivity), Mathf.DegToRad(-88.0f), Mathf.DegToRad(88.0f));
             UpdateCameraTransform();
+        }
+        else if (FollowingAI && @event is InputEventMouseButton mb && mb.Pressed)
+        {
+            if (mb.ButtonIndex == MouseButton.WheelUp)
+            {
+                RideAlongDistance = Mathf.Clamp(RideAlongDistance - 0.35f, RideAlongMinDistance, RideAlongMaxDistance);
+                UpdateCameraTransform();
+            }
+            else if (mb.ButtonIndex == MouseButton.WheelDown)
+            {
+                RideAlongDistance = Mathf.Clamp(RideAlongDistance + 0.35f, RideAlongMinDistance, RideAlongMaxDistance);
+                UpdateCameraTransform();
+            }
         }
     }
 
     /// <summary>
     /// Captures the player's movement intent into a pure C# <see cref="KinematicInput"/> struct.
     /// In Commander mode, produces Idle input so the hero continues stepping with gravity on the sim worker.
-    /// In Hero 1st or 3rd Person mode, computes horizontal direction from camera yaw, checks sprint (Shift), and jump (Space).
+    /// In Hero mode, computes horizontal direction from camera yaw, checks sprint (Shift), and jump (Space).
     /// </summary>
     public KinematicInput GetHeroInputIntent()
     {
@@ -493,14 +532,27 @@ public partial class CameraController : Node3D
         bool jump = Input.IsKeyPressed(Key.Space) || Input.IsPhysicalKeyPressed(Key.Space);
         bool dive = Input.IsKeyPressed(Key.Ctrl) || Input.IsPhysicalKeyPressed(Key.Ctrl) || Input.IsKeyPressed(Key.C) || Input.IsPhysicalKeyPressed(Key.C);
         bool sprint = Input.IsKeyPressed(Key.Shift) || Input.IsPhysicalKeyPressed(Key.Shift);
-        float speed = sprint ? HeroSprintSpeed : HeroMoveSpeed;
+        float massSpeedMul = Mathf.Clamp(HeldMassSpeedFactor, 0.35f, 1.15f);
+        float massJumpMul = Mathf.Clamp(HeldMassJumpFactor, 0.45f, 1.10f);
+        float speed = (sprint ? HeroSprintSpeed : HeroMoveSpeed) * massSpeedMul;
 
         if (GameManager.IsCreativeMode)
         {
             speed *= sprint ? 2.2f : 1.5f;
         }
 
-        FollowingAI = false;
+        if (inputDir != Vector3.Zero || jump || dive)
+        {
+            if (FollowingAI)
+            {
+                FollowingAI = false;
+                ApplyModeCursorAndAvatarVisibility();
+            }
+        }
+        else if (FollowingAI)
+        {
+            return KinematicInput.Idle;
+        }
 
         SVector2 moveDir = SVector2.Zero;
         if (inputDir != Vector3.Zero)
@@ -514,7 +566,7 @@ public partial class CameraController : Node3D
             jump: jump,
             dive: dive,
             moveSpeed: speed,
-            jumpVelocity: HeroJumpVelocity,
+            jumpVelocity: HeroJumpVelocity * massJumpMul,
             gravity: DefaultGravity
         );
     }
@@ -626,10 +678,19 @@ public partial class CameraController : Node3D
             HeroAvatar.GlobalBasis = new Basis(_radialBaseRight, _radialUp, -_radialBaseForward);
         }
 
+        float torsoYaw = (FollowingAI && horizSpeed > 0.15f)
+            ? MathF.Atan2(_kinematicBody.Velocity.X, _kinematicBody.Velocity.Z)
+            : ((_possessionFollow ? _possessionHeroYaw : _heroYaw) + MathF.PI);
+        if (RagdollOverride is { } rag && rag.Phase != ActiveSwingPhase.Idle)
+        {
+            armSwing = rag.ShoulderPitchRad * 1.35f;
+            torsoYaw += rag.TorsoTwistRad;
+        }
+
         var renderState = new PawnRenderState(
             EntityId: 0,
             Position: SVector3.Zero,
-            RotationEuler: new SVector3(0.0f, (_possessionFollow ? _possessionHeroYaw : _heroYaw) + MathF.PI, 0.0f),
+            RotationEuler: new SVector3(0.0f, torsoYaw, 0.0f),
             Scale: new SVector3(0.92f, 0.92f, 0.92f),
             BaseColor: new System.Numerics.Vector4(0.15f, 0.68f, 0.88f, 1.0f), // Hero cyan adventurer tunic
             BioluminescenceIntensity: 0.0f,
@@ -756,7 +817,18 @@ public partial class CameraController : Node3D
             speed *= sprint ? 2.2f : 1.5f;
         }
 
-        FollowingAI = false;
+        if (inputDir != Vector3.Zero || jump)
+        {
+            if (FollowingAI)
+            {
+                FollowingAI = false;
+                ApplyModeCursorAndAvatarVisibility();
+            }
+        }
+        else if (FollowingAI)
+        {
+            return RadialInput.Idle;
+        }
 
         SVector2 moveDir = SVector2.Zero;
         if (inputDir.LengthSquared() > 1e-6f)
@@ -919,6 +991,30 @@ public partial class CameraController : Node3D
             Camera.GlobalBasis = IsHeroDeadView
                 ? new Basis(camUp, -camRight, -lookFwdHoriz)
                 : new Basis(camRight, camUp, -camForward);
+        }
+        else if (Mode == CameraMode.HeroFirstPerson && FollowingAI)
+        {
+            // Bot Ride-Along Over-The-Shoulder Chase Camera with VoxelRaycast Spring-Arm Anti-Clipping
+            Vector3 eyePos = _visualHeroPosition + new Vector3(0f, PlayerEyeHeight, 0f);
+            Basis viewBasis = Basis.FromEuler(new Vector3(_heroPitch, _heroYaw, 0f));
+            Vector3 forwardDir = -viewBasis.Z;
+            Vector3 rightDir = viewBasis.X;
+
+            Vector3 shoulderPivot = eyePos + rightDir * RideAlongShoulderOffset + Vector3.Up * 0.14f;
+            float clippedDist = RideAlongDistance;
+
+            if (VoxelWorld != null)
+            {
+                var rayOrigin = new SVector3(shoulderPivot.X, shoulderPivot.Y, shoulderPivot.Z);
+                var rayDir = new SVector3(-forwardDir.X, -forwardDir.Y, -forwardDir.Z);
+                if (VoxelRaycast.Cast(VoxelWorld, rayOrigin, rayDir, RideAlongDistance + 0.25f, out var hit))
+                {
+                    clippedDist = Mathf.Clamp(hit.Distance - 0.28f, 0.45f, RideAlongDistance);
+                }
+            }
+
+            Camera.GlobalPosition = shoulderPivot - forwardDir * clippedDist;
+            Camera.Rotation = new Vector3(_heroPitch, _heroYaw, 0f);
         }
         else if (Mode == CameraMode.HeroFirstPerson)
         {

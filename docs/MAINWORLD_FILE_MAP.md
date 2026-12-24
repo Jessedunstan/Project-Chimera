@@ -160,6 +160,7 @@ The result: two agents that work on two features edit different files. They shar
 | `MainWorld.Voice.cs` | Voice and plain-sentence input: intent to Command Chat command, and spoken answers |
 | `MainWorld.Workshops.cs` | Brewing and artifact workshops, and the mood command |
 | `MainWorld.Phase4RefinedMarkets.cs` | Phase 4 refined material pipeline, minimal workstations, Golden-Angle spiral market bubbles, and grounded Legendary Master rumors (`/refine`, `/bubbles`, `/rumor`, `/masters`, `/master learn`) |
+| `MainWorld.ProjectGodSites.cs` | PROJECT GOD test seed sites (`nature_foundry`, `bot_neuro_arena`, `snow_test`, `geothermal_geyser`, `creature_bestiary`), `TestSeedSiteRegistry`, [F6] `TestSeedNavigatorOverlay`, `InitProjectGodSites`, `StepProjectGodSites`, `RenderProjectGodSites`, `TryHandleProjectGodSitesCommand` (`/follow_bot`, `/erupt`, `/snowman_test`, `/sites`, `/chop`, `/spawn_bot`, etc.) |
 
 ### Proof captures
 

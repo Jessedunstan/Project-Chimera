@@ -217,6 +217,7 @@ public partial class MainWorld
         if (!_isRadialHollowEarthMode)
         {
             InitGraduatedProvingGrounds();
+            InitProjectGodSites();
         }
 
         // A saved Hero position away from the world start: load the collision chunks there, as a teleport does.
