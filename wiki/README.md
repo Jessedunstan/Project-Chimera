@@ -2,7 +2,7 @@
 title: "Project Chimera — Living Wiki Front Door & Master Index"
 category: "index"
 status: "stable"
-last_updated: "2026-10-27"
+last_updated: "2026-12-24"
 owner_role: "reference-coordinator"
 source_files:
   - "docs/PRD_MASTER.md"
@@ -165,7 +165,7 @@ flowchart LR
 ---
 
 ## 6. Current System Health & Verification Status
-- **Unit & Concurrency Tests:** `322 / 322 Passing (100% Green across Chimera.Tests and Chimera.Staging.DwarfFortress.Tests)`  
-- **Compiler Warnings:** `0`  
-- **Model-View Purity:** `Zero Godot references in Chimera.Core`  
-- **Active Milestone:** `RimWorld Micro-Psychology Staging Sprint Complete (RM-1 to RM-6 Verified)`
+- **Requirements Watchdog:** `75 / 75 PASS` (`GAPS=0`, `CoreViolations=0`, incl. `REQ-ORB-01..14` & `REQ-PRT-01..09`)
+- **Bridge Coverage:** `22 / 22` subsystems rendered (`0` pending), `0` Godot leaks in `Chimera.Core` (`581` Godot-reachable Core type files, `0` Core-Orphaned)
+- **Creature Pipeline:** Mandatory **5-Stage Creature Creation Pipeline** ([CREATURE_REFERENCE_CATALOG.md §1A](../docs/CREATURE_REFERENCE_CATALOG.md))
+- **Active Dimension & Ported Systems:** Playable `--radial-hollow-earth`, `PROJECT GOD` systems (`SmoothMeshFractureRemesher`, `BiologicalImperativeNeuroEngine`, `GranularCohesionAndCompactionEngine`, `ForgeCreatureRigLoader`, `[F6]` `TestSeedNavigatorOverlay`)
