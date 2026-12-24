@@ -7,86 +7,131 @@
   <style>
     :root {
       color-scheme: dark;
-      --bg: #080c14;
-      --surface: #111826;
-      --surface-alt: #161f31;
-      --border: #25324a;
+      --bg: #070a10;
+      --bg-surface: #0e1420;
+      --surface: #131b2c;
+      --surface-alt: #19243a;
+      --border: #1e2d45;
+      --border-bright: #2d4265;
       --accent: #00e5ff;
+      --accent-cyan: #00e5ff;
+      --accent-blue: #2979ff;
       --success: #00e676;
-      --warn: #ffb300;
-      --danger: #ff5252;
-      --text: #e6edf3;
-      --muted: #8b949e;
+      --warn: #ffab00;
+      --danger: #ff1744;
+      --text: #e2e8f0;
+      --muted: #8fa0ba;
+      --font-mono: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+      --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
     }
-    * { box-sizing: border-box; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       margin: 0;
       background: var(--bg);
       color: var(--text);
-      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      font-family: var(--font-sans);
       line-height: 1.5;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background-image:
+        radial-gradient(rgba(0, 229, 255, 0.05) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(14, 20, 32, 0.8), rgba(7, 10, 16, 0.98));
+      background-size: 24px 24px, 100% 100%;
     }
-    .wrap { max-width: 1440px; margin: 0 auto; padding: 24px; }
-    header.top {
-      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px;
-      padding-bottom: 18px; border-bottom: 1px solid var(--border); margin-bottom: 20px;
+    header.hub-header {
+      background: rgba(14, 20, 32, 0.96);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.85rem 2rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 1rem;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
     }
-    h1 { margin: 0; font-size: 24px; color: var(--accent); }
-    .sub { color: var(--muted); font-size: 13px; margin-top: 4px; }
-    .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .brand { display: flex; align-items: center; gap: 0.85rem; min-width: 0; }
+    .brand-logo {
+      width: 36px; height: 36px;
+      background: linear-gradient(135deg, var(--success), var(--accent));
+      border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 900; color: #000; font-family: var(--font-mono); font-size: 1.2rem;
+      box-shadow: 0 0 14px rgba(0, 230, 118, 0.35);
+      flex-shrink: 0;
+    }
+    .brand-title { font-weight: 800; font-size: 1.15rem; color: #fff; }
+    .brand-subtitle { font-size: 0.72rem; color: var(--accent); font-family: var(--font-mono); }
+    .header-actions { display: flex; flex-wrap: wrap; gap: 0.65rem; align-items: center; }
+    .nav-links { display: flex; gap: 0.45rem; flex-wrap: wrap; align-items: center; }
+    .nav-link {
+      color: var(--muted); text-decoration: none; font-size: 0.78rem; font-family: var(--font-mono);
+      padding: 0.35rem 0.68rem; border-radius: 6px; border: 1px solid transparent; transition: all 0.2s; white-space: nowrap;
+    }
+    .nav-link:hover, .nav-link.active {
+      color: var(--accent); border-color: rgba(0, 229, 255, 0.35); background: rgba(0, 229, 255, 0.08);
+    }
+    .wrap { max-width: 1440px; width: 100%; margin: 0 auto; padding: 24px; flex: 1; }
     .btn {
-      display: inline-flex; align-items: center; gap: 6px; padding: 9px 14px; border-radius: 6px;
-      font-size: 13px; font-weight: 600; text-decoration: none; cursor: pointer;
-      border: 1px solid var(--border); background: var(--surface); color: var(--text);
+      display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 6px;
+      font-size: 13px; font-weight: 700; font-family: var(--font-mono); text-decoration: none; cursor: pointer;
+      border: 1px solid var(--border-bright); background: var(--surface); color: var(--text);
+      min-block-size: 32px; min-inline-size: 24px; white-space: nowrap;
     }
     .btn:hover { border-color: var(--accent); }
-    .btn-primary { background: #1f6feb; border-color: #1f6feb; color: #fff; }
     .btn-success { background: #1f7a38; border-color: #2ea043; color: #fff; }
+    .btn[data-copied] { outline: 2px solid var(--success); outline-offset: 1px; }
+    .btn[data-failed] { outline: 2px solid var(--danger); outline-offset: 1px; }
     .stats {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 20px;
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 12px; margin-bottom: 20px;
     }
     .stat {
-      background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; min-width: 0;
     }
     .stat .k { font-size: 11px; text-transform: uppercase; color: var(--muted); letter-spacing: 0.05em; }
-    .stat .v { font-size: 22px; font-weight: 700; margin-top: 2px; color: var(--accent); }
+    .stat .v { font-size: 22px; font-weight: 700; margin-top: 2px; color: var(--accent); font-family: var(--font-mono); }
     search.toolbar {
       display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 20px;
-      background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px;
+      background: var(--bg-surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px;
     }
     search.toolbar input, search.toolbar select {
-      background: var(--bg); color: var(--text); border: 1px solid var(--border);
+      background: var(--bg); color: var(--text); border: 1px solid var(--border-bright);
       border-radius: 6px; padding: 8px 10px; font-size: 13px;
     }
-    search.toolbar input { flex: 1 1 240px; }
+    search.toolbar input { flex: 1 1 240px; min-width: 0; }
     .layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start; }
     @media (max-width: 1080px) { .layout { grid-template-columns: 1fr; } }
     .grid {
-      display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 16px;
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 16px;
     }
     article.card {
-      background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
-      overflow: hidden; display: flex; flex-direction: column;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+      overflow: hidden; display: flex; flex-direction: column; min-width: 0; transition: border-color 0.2s, transform 0.2s;
     }
+    article.card:hover { border-color: var(--accent); transform: translateY(-2px); }
     article.card img {
       width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #04070d; cursor: zoom-in; display: block;
     }
     article.card header {
-      padding: 12px 14px 6px; display: flex; justify-content: space-between; align-items: start; gap: 8px;
+      padding: 12px 14px 6px; display: flex; justify-content: space-between; align-items: start; flex-wrap: wrap; gap: 8px; min-width: 0;
     }
-    article.card h2 { margin: 0; font-size: 14px; word-break: break-word; }
+    article.card h2 { margin: 0; font-size: 14px; overflow-wrap: anywhere; min-width: 0; flex: 1 1 180px; }
     .badge {
-      font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; white-space: nowrap;
+      font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; white-space: nowrap; flex-shrink: 0;
       border: 1px solid var(--border); background: var(--surface-alt); color: var(--muted);
     }
     .badge.PASS { color: var(--success); border-color: rgba(0,230,118,0.4); background: rgba(0,230,118,0.1); }
     .badge.FAIL, .badge.UNVERIFIED_FAIL { color: var(--danger); border-color: rgba(255,82,82,0.4); background: rgba(255,82,82,0.1); }
-    .card-body { padding: 4px 14px 12px; font-size: 12px; color: var(--muted); flex: 1; }
-    .card-body .meta { color: var(--text); font-family: ui-monospace, Consolas, monospace; font-size: 11px; margin-bottom: 6px; }
-    .card-body .note { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 8px; margin-bottom: 8px; color: var(--text); }
-    .calib-row { display: flex; gap: 6px; margin-bottom: 6px; }
+    .card-body { padding: 4px 14px 12px; font-size: 12px; color: var(--muted); flex: 1; min-width: 0; }
+    .card-body .meta { color: var(--text); font-family: var(--font-mono); font-size: 11px; margin-bottom: 6px; overflow-wrap: anywhere; }
+    .card-body .note { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 8px; margin-bottom: 8px; color: var(--text); overflow-wrap: anywhere; }
+    .calib-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
     .calib-row label {
-      flex: 1; font-size: 11px; padding: 5px 8px; border-radius: 5px; border: 1px solid var(--border);
+      flex: 1 1 120px; font-size: 11px; padding: 5px 8px; border-radius: 5px; border: 1px solid var(--border);
       background: var(--bg); cursor: pointer; display: flex; align-items: center; gap: 5px;
     }
     .calib-row label:has(:checked) { outline: 2px solid var(--accent); }
@@ -94,37 +139,55 @@
       width: 100%; min-height: 44px; background: var(--bg); color: var(--text);
       border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; font-size: 12px; resize: vertical;
     }
-    aside.rail { display: flex; flex-direction: column; gap: 16px; position: sticky; top: 16px; }
-    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 14px; }
+    aside.rail { display: flex; flex-direction: column; gap: 16px; position: sticky; top: 76px; min-width: 0; }
+    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px; min-width: 0; }
     .panel h2 { margin: 0 0 10px; font-size: 15px; color: var(--accent); }
-    .list-item { padding: 8px 0; border-top: 1px solid var(--border); font-size: 12px; }
+    .list-item { padding: 8px 0; border-top: 1px solid var(--border); font-size: 12px; overflow-wrap: anywhere; }
     .list-item:first-of-type { border-top: none; padding-top: 0; }
-    .mono { font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: var(--accent); }
+    .mono { font-family: var(--font-mono); font-size: 11px; color: var(--accent); overflow-wrap: anywhere; }
     dialog#lightbox {
       max-width: 94vw; max-height: 92vh; background: var(--surface); color: var(--text);
-      border: 1px solid var(--border); border-radius: 10px; padding: 12px;
+      border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin: auto;
     }
     dialog#lightbox::backdrop { background: rgba(0, 0, 0, 0.85); }
     dialog#lightbox img { max-width: 90vw; max-height: 80vh; display: block; border-radius: 6px; }
     .toast {
       position: fixed; bottom: 20px; right: 20px; background: var(--success); color: #000;
-      padding: 10px 16px; border-radius: 6px; font-weight: 700; display: none; z-index: 99;
+      padding: 10px 16px; border-radius: 8px; font-weight: 700; font-family: var(--font-mono); font-size: 12px;
+      opacity: 0; pointer-events: none; transform: translateY(8px);
+      transition: opacity 0.2s ease, transform 0.2s ease; z-index: 99;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .toast.is-error { background: var(--danger); color: #fff; }
+    @media (prefers-reduced-motion: reduce) {
+      article.card, .toast { transition: none; }
+      article.card:hover { transform: none; }
     }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <header class="top">
+  <header class="hub-header">
+    <div class="brand">
+      <div class="brand-logo">&#128065;</div>
       <div>
-        <h1>Project Chimera — Visual Evolution Chronicle &amp; Vision Gate</h1>
-        <div class="sub">Single canonical timeline of real Vulkan screenshots, Vision Critic audits, rubric training lessons &amp; git evolution.</div>
+        <div class="brand-title">Project Chimera &#8212; Visual Evolution Chronicle &amp; Vision Gate</div>
+        <div class="brand-subtitle">Vulkan Screenshots, Vision Critic Audits &amp; Evolvable Rubric Training</div>
       </div>
-      <div class="actions">
-        <a href="index.html" class="btn">&#8592; Studio Hub</a>
-        <a href="test_grounds.html" class="btn">Test Grounds</a>
-        <button type="button" class="btn btn-success" id="exportBtn">&#128190; Export Critic Training Feedback</button>
-      </div>
-    </header>
+    </div>
+    <div class="header-actions">
+      <nav class="nav-links" aria-label="Dashboard Hub Navigation">
+        <a href="index.html" class="nav-link">Hub</a>
+        <a href="test_grounds.html" class="nav-link">Test Grounds</a>
+        <a href="cartographer.html" class="nav-link">Cartographer</a>
+        <a href="vision_review.html" class="nav-link active" aria-current="page">Vision Review</a>
+        <a href="feature_gap_tracker.html" class="nav-link">Feature Gaps</a>
+        <a href="roadmap_matrix.html" class="nav-link">Roadmap Matrix</a>
+        <a href="roadmap_council.html" class="nav-link">Roadmap Council</a>
+      </nav>
+      <button type="button" class="btn btn-success" id="exportBtn" aria-label="Export Critic Training Feedback to clipboard">&#128190; Export Critic Training Feedback</button>
+    </div>
+  </header>
+  <div class="wrap">
 
     <section class="stats" id="statsBar"></section>
 
@@ -167,7 +230,7 @@
     <img id="lbImg" src="" alt="Full resolution proof screenshot">
   </dialog>
 
-  <div class="toast" id="toast">Copied Vision Critic calibration payload to clipboard!</div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script>
     const DATA = {
@@ -1970,7 +2033,42 @@
     document.getElementById("folderFilter").addEventListener("change", renderGrid);
     document.getElementById("verdictFilter").addEventListener("change", renderGrid);
 
-    document.getElementById("exportBtn").addEventListener("click", async () => {
+    function legacyCopy(text) {
+      const previousFocus = document.activeElement;
+      const field = Object.assign(document.createElement("textarea"), { value: text });
+      field.setAttribute("readonly", "");
+      field.style.cssText = "position:fixed;inset-block-start:0;opacity:0";
+      document.body.append(field);
+      field.select();
+      try {
+        return document.execCommand("copy");
+      } finally {
+        field.remove();
+        previousFocus?.focus({ preventScroll: true });
+      }
+    }
+
+    let lastToastMsg = "";
+    let toastTimer = null;
+    function showToast(msg, isError = false) {
+      const toast = document.getElementById("toast");
+      let finalMsg = msg;
+      if (finalMsg === lastToastMsg) finalMsg += "\u00A0";
+      lastToastMsg = finalMsg;
+      clearTimeout(toastTimer);
+      toast.classList.remove("show", "is-error");
+      toast.textContent = "";
+      if (isError) toast.classList.add("is-error");
+      toast.classList.add("show");
+      requestAnimationFrame(() => { toast.textContent = finalMsg; });
+      toastTimer = setTimeout(() => {
+        toast.classList.remove("show", "is-error");
+        toast.textContent = "";
+      }, 2600);
+    }
+
+    document.getElementById("exportBtn").addEventListener("click", async (ev) => {
+      const btn = ev.currentTarget;
       const lines = ["### Vision Critic Training Feedback (from Visual Evolution Chronicle)"];
       for (const e of DATA.entries) {
         const checked = document.querySelector('input[name="fb-' + e.id + '"]:checked');
@@ -1980,10 +2078,22 @@
         }
       }
       const payload = lines.length > 1 ? lines.join("\n") : "No screenshots marked yet. Select True Pass / Reject or add a note on any card.";
-      try { await navigator.clipboard.writeText(payload); } catch {}
-      const toast = document.getElementById("toast");
-      toast.style.display = "block";
-      setTimeout(() => { toast.style.display = "none"; }, 2600);
+      let ok = false;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(payload);
+          ok = true;
+        } else {
+          ok = legacyCopy(payload);
+        }
+      } catch {
+        ok = legacyCopy(payload);
+      }
+      btn.removeAttribute("data-copied");
+      btn.removeAttribute("data-failed");
+      btn.setAttribute(ok ? "data-copied" : "data-failed", "");
+      setTimeout(() => { btn.removeAttribute("data-copied"); btn.removeAttribute("data-failed"); }, 2200);
+      showToast(ok ? "Copied Vision Critic calibration payload to clipboard!" : "Copy failed — select and copy manually", !ok);
     });
 
     renderStats();

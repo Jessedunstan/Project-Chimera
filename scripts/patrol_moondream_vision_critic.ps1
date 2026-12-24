@@ -34,14 +34,43 @@ Write-Host "==================================================================="
 Write-Host "  PROJECT CHIMERA -- EVOLVABLE VISION CRITIC (RUBRIC v$($rubric.version))" -ForegroundColor Cyan
 Write-Host "===================================================================" -ForegroundColor Cyan
 
-$ollamaUri = "http://localhost:11434"
+$ollamaCandidates = @("http://127.0.0.1:11434", "http://localhost:11434")
+if ($env:OLLAMA_HOST) {
+    $envHost = $env:OLLAMA_HOST.Trim()
+    if ($envHost -notmatch '^https?://') { $envHost = "http://$envHost" }
+    $envHost = $envHost.TrimEnd('/') -replace '://0\.0\.0\.0(:|$)', '://127.0.0.1$1'
+    $ollamaCandidates = @($envHost) + $ollamaCandidates | Select-Object -Unique
+}
+
+$ollamaUri = $ollamaCandidates[0]
 $ollamaRunning = $false
-try {
-    $ver = Invoke-RestMethod -Uri "$ollamaUri/api/version" -TimeoutSec 2 -ErrorAction Stop
-    Write-Host "[Ollama] Service active: version $($ver.version)" -ForegroundColor Green
-    $ollamaRunning = $true
-} catch {
+$ollamaErrors = @()
+foreach ($candidate in $ollamaCandidates) {
+    try {
+        $ver = Invoke-RestMethod -Uri "$candidate/api/version" -TimeoutSec 5 -ErrorAction Stop
+        $ollamaUri = $candidate
+        Write-Host "[Ollama] Service active ($ollamaUri): version $($ver.version)" -ForegroundColor Green
+        $ollamaRunning = $true
+        break
+    } catch {
+        $ollamaErrors += "${candidate}/api/version -> $($_.Exception.Message)"
+        try {
+            $tags = Invoke-RestMethod -Uri "$candidate/api/tags" -TimeoutSec 5 -ErrorAction Stop
+            $ollamaUri = $candidate
+            $modelCount = @($tags.models).Count
+            Write-Host "[Ollama] Service active ($ollamaUri): $modelCount model(s) via /api/tags" -ForegroundColor Green
+            $ollamaRunning = $true
+            break
+        } catch {
+            $ollamaErrors += "${candidate}/api/tags -> $($_.Exception.Message)"
+        }
+    }
+}
+if (-not $ollamaRunning) {
     Write-Host "[Ollama] Service offline on port 11434 (FAIL-CLOSED: will NOT rubber-stamp PASS)." -ForegroundColor Red
+    if ($ollamaErrors.Count -gt 0) {
+        Write-Host "[Ollama] Probe details: $($ollamaErrors[0])" -ForegroundColor DarkYellow
+    }
 }
 
 $resolvedTarget = [System.IO.Path]::GetFullPath((Join-Path $parentDir $TargetFolder))

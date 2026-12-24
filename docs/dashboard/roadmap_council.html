@@ -48,6 +48,8 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      flex-wrap: wrap;
+      gap: 1rem;
       position: sticky;
       top: 0;
       z-index: 100;
@@ -58,6 +60,7 @@
       display: flex;
       align-items: center;
       gap: 0.85rem;
+      min-width: 0;
     }
 
     .brand-logo {
@@ -73,6 +76,7 @@
       font-family: var(--font-mono);
       font-size: 1.25rem;
       box-shadow: 0 0 16px rgba(213, 0, 249, 0.4);
+      flex-shrink: 0;
     }
 
     .brand-title {
@@ -90,24 +94,27 @@
 
     .nav-links {
       display: flex;
-      gap: 1rem;
+      gap: 0.45rem;
+      flex-wrap: wrap;
+      align-items: center;
     }
 
     .nav-link {
       color: var(--text-muted);
       text-decoration: none;
-      font-size: 0.82rem;
+      font-size: 0.78rem;
       font-family: var(--font-mono);
-      padding: 0.35rem 0.75rem;
-      border-radius: 4px;
+      padding: 0.35rem 0.68rem;
+      border-radius: 6px;
       border: 1px solid transparent;
       transition: all 0.2s;
+      white-space: nowrap;
     }
 
     .nav-link:hover, .nav-link.active {
       color: var(--accent-cyan);
       background: rgba(0, 229, 255, 0.08);
-      border-color: rgba(0, 229, 255, 0.25);
+      border-color: rgba(0, 229, 255, 0.35);
     }
 
     .hero {
@@ -247,7 +254,7 @@
     /* Specialist Council Cards Grid */
     .council-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
       gap: 1.25rem;
       margin-bottom: 3rem;
     }
@@ -255,12 +262,13 @@
     .specialist-card {
       background: var(--bg-card);
       border: 1px solid var(--border);
-      border-radius: 8px;
+      border-radius: 10px;
       padding: 1.25rem;
       display: flex;
       flex-direction: column;
       position: relative;
       transition: all 0.22s;
+      min-width: 0;
     }
 
     .specialist-card:hover {
@@ -351,9 +359,10 @@
     .node-card {
       background: var(--bg-card);
       border: 1px solid var(--border);
-      border-radius: 8px;
+      border-radius: 10px;
       padding: 1.25rem 1.5rem;
       position: relative;
+      min-width: 0;
     }
 
     .node-card.satisfied {
@@ -414,11 +423,12 @@
       font-family: var(--font-mono);
       color: var(--text-muted);
       margin-bottom: 0.75rem;
+      overflow-wrap: anywhere;
     }
 
     .node-grid {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
       gap: 1rem;
       margin-bottom: 0.85rem;
     }
@@ -429,6 +439,8 @@
       border-radius: 6px;
       padding: 0.65rem 0.85rem;
       font-size: 0.8rem;
+      min-width: 0;
+      overflow-wrap: anywhere;
     }
 
     .node-box-title {
@@ -534,11 +546,15 @@
         <div class="brand-subtitle">15-Specialist Council &amp; Autonomous Prioritization Engine</div>
       </div>
     </div>
-    <div class="nav-links">
-      <a href="index.html" class="nav-link">&larr; Back to Command Hub</a>
-      <a href="test_grounds.html" class="nav-link">Single-Seed Test Grounds</a>
-      <a href="design_lab.html" class="nav-link">Design Lab R&amp;D</a>
-    </div>
+    <nav class="nav-links" aria-label="Dashboard Hub Navigation">
+      <a href="index.html" class="nav-link">Hub</a>
+      <a href="test_grounds.html" class="nav-link">Test Grounds</a>
+      <a href="cartographer.html" class="nav-link">Cartographer</a>
+      <a href="vision_review.html" class="nav-link">Vision Review</a>
+      <a href="feature_gap_tracker.html" class="nav-link">Feature Gaps</a>
+      <a href="roadmap_matrix.html" class="nav-link">Roadmap Matrix</a>
+      <a href="roadmap_council.html" class="nav-link active" aria-current="page">Roadmap Council</a>
+    </nav>
   </header>
 
   <div class="hero">
@@ -568,10 +584,10 @@
 
     <!-- Tabs Navigation -->
     <div class="tab-nav">
-      <button class="tab-btn active" onclick="switchTab('council')">👥 15-Specialist Council &amp; Debate</button>
-      <button class="tab-btn" onclick="switchTab('graph')">🕸️ Prerequisite Dependency Graph</button>
-      <button class="tab-btn" onclick="switchTab('ledger')">📋 Sprint Ingestion Ledger (42 Scenarios)</button>
-      <button class="tab-btn" onclick="switchTab('gap')">🔍 Real-Time Gap Analysis</button>
+      <button type="button" class="tab-btn active" onclick="switchTab('council', this)">👥 15-Specialist Council &amp; Debate</button>
+      <button type="button" class="tab-btn" onclick="switchTab('graph', this)">🕸️ Prerequisite Dependency Graph</button>
+      <button type="button" class="tab-btn" onclick="switchTab('ledger', this)">📋 Sprint Ingestion Ledger (42 Scenarios)</button>
+      <button type="button" class="tab-btn" onclick="switchTab('gap', this)">🔍 Real-Time Gap Analysis</button>
     </div>
 
     <!-- TAB 1: 15-SPECIALIST COUNCIL -->
@@ -744,7 +760,7 @@
     function renderCouncil(council) {
       const grid = document.getElementById('councilGrid');
       grid.innerHTML = council.map(s => `
-        <div class="specialist-card">
+        <article class="specialist-card">
           <div class="specialist-header">
             <div class="specialist-avatar">${s.avatar}</div>
             <div>
@@ -758,7 +774,7 @@
             <span>RECOMMENDED VOTE:</span>
             <span>${s.vote}</span>
           </div>
-        </div>
+        </article>
       `).join('');
     }
 
@@ -821,11 +837,11 @@
       }).join('');
     }
 
-    function switchTab(tabId) {
+    function switchTab(tabId, btn) {
       document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
       document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
       
-      event.target.classList.add('active');
+      if (btn) btn.classList.add('active');
       document.getElementById('tab-' + tabId).classList.add('active');
     }
 

@@ -681,7 +681,12 @@ public class ContractsAndArchitectureTests
 
         foreach (string csFile in System.IO.Directory.GetFiles(srcDir, "*.cs", System.IO.SearchOption.AllDirectories))
         {
-            if (csFile.Contains("\\obj\\") || csFile.Contains("\\bin\\") || csFile.Contains("\\.godot\\"))
+            if (csFile.Contains("\\obj\\", StringComparison.OrdinalIgnoreCase) ||
+                csFile.Contains("/obj/", StringComparison.OrdinalIgnoreCase) ||
+                csFile.Contains("\\bin\\", StringComparison.OrdinalIgnoreCase) ||
+                csFile.Contains("/bin/", StringComparison.OrdinalIgnoreCase) ||
+                csFile.Contains("\\.godot\\", StringComparison.OrdinalIgnoreCase) ||
+                csFile.Contains("/.godot/", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
@@ -706,7 +711,8 @@ public class ContractsAndArchitectureTests
 
         foreach (string shaderFile in System.IO.Directory.GetFiles(srcDir, "*.gdshader", System.IO.SearchOption.AllDirectories))
         {
-            if (shaderFile.Contains("\\.godot\\")) continue;
+            if (shaderFile.Contains("\\.godot\\", StringComparison.OrdinalIgnoreCase) ||
+                shaderFile.Contains("/.godot/", StringComparison.OrdinalIgnoreCase)) continue;
 
             string shaderText = System.IO.File.ReadAllText(shaderFile);
             int fragIdx = shaderText.IndexOf("void fragment()", System.StringComparison.Ordinal);
@@ -1136,7 +1142,9 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
                 }
                 if (cleanTarget.StartsWith("file:///", System.StringComparison.OrdinalIgnoreCase))
                 {
-                    cleanTarget = cleanTarget.Substring(8).Replace('/', '\\');
+                    cleanTarget = System.Uri.TryCreate(cleanTarget, System.UriKind.Absolute, out var fileUri) && fileUri.IsFile
+                        ? fileUri.LocalPath
+                        : cleanTarget.Substring(8).Replace('/', System.IO.Path.DirectorySeparatorChar);
                 }
 
                 string dirName = System.IO.Path.GetDirectoryName(file)!;

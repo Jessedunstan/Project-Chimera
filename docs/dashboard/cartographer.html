@@ -2,71 +2,137 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Chimera Seed Cartographer & Geological Formation Finder</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Project Chimera — Seed Cartographer &amp; Geological Formation Finder</title>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
-    body { display: flex; height: 100vh; background: #0b0f17; color: #e2e8f0; overflow: hidden; }
-    #sidebar { width: 420px; background: #131b27; border-right: 1px solid #1e293b; display: flex; flex-direction: column; z-index: 10; box-shadow: 2px 0 12px rgba(0,0,0,0.5); }
-    .panel-header { padding: 14px 16px; background: #17202e; border-bottom: 1px solid #1e293b; }
-    .panel-header h1 { font-size: 17px; font-weight: 700; color: #38bdf8; display: flex; align-items: center; gap: 8px; }
-    .seed-bar { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; background: #0f172a; padding: 10px; border-radius: 8px; border: 1px solid #334155; }
-    .seed-input-row { display: flex; gap: 6px; }
-    .seed-input-row input { flex: 1; background: #1e293b; border: 1px solid #475569; color: #38bdf8; font-weight: 600; font-family: monospace; font-size: 13px; padding: 6px 10px; border-radius: 6px; }
+    :root {
+      --bg-dark: #070a10;
+      --bg-surface: #0e1420;
+      --bg-card: #131b2c;
+      --bg-card-hover: #19243a;
+      --border: #1e2d45;
+      --border-bright: #2d4265;
+      --accent-cyan: #00e5ff;
+      --accent-blue: #2979ff;
+      --accent-green: #00e676;
+      --accent-amber: #ffab00;
+      --text: #e2e8f0;
+      --text-muted: #8fa0ba;
+      --font-mono: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+      --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { display: flex; flex-direction: column; height: 100vh; background: var(--bg-dark); color: var(--text); font-family: var(--font-sans); overflow: hidden; }
+    header.hub-header {
+      background: rgba(14, 20, 32, 0.96); backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border); padding: 0.7rem 1.5rem;
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.85rem;
+      flex-shrink: 0; z-index: 100; box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+    }
+    .brand { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
+    .brand-logo {
+      width: 34px; height: 34px; background: linear-gradient(135deg, #38bdf8, var(--accent-blue));
+      border-radius: 8px; display: flex; align-items: center; justify-content: center;
+      font-weight: 900; color: #000; font-family: var(--font-mono); font-size: 1.15rem; flex-shrink: 0;
+    }
+    .brand-title { font-weight: 800; font-size: 1.08rem; color: #fff; }
+    .brand-subtitle { font-size: 0.7rem; color: var(--accent-cyan); font-family: var(--font-mono); }
+    .nav-links { display: flex; gap: 0.45rem; flex-wrap: wrap; align-items: center; }
+    .nav-link {
+      color: var(--text-muted); text-decoration: none; font-size: 0.78rem; font-family: var(--font-mono);
+      padding: 0.35rem 0.68rem; border-radius: 6px; border: 1px solid transparent; transition: all 0.2s; white-space: nowrap;
+    }
+    .nav-link:hover, .nav-link.active {
+      color: var(--accent-cyan); border-color: rgba(0, 229, 255, 0.35); background: rgba(0, 229, 255, 0.08);
+    }
+    #workspace { display: flex; flex: 1; min-height: 0; overflow: hidden; }
+    #sidebar { width: 420px; max-width: 45vw; background: var(--bg-surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; z-index: 10; box-shadow: 2px 0 12px rgba(0,0,0,0.5); min-width: 0; }
+    .panel-header { padding: 14px 16px; background: #121a2a; border-bottom: 1px solid var(--border); }
+    .panel-header h1 { font-size: 16px; font-weight: 700; color: #38bdf8; display: flex; align-items: center; gap: 8px; }
+    .seed-bar { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; background: #0b111c; padding: 10px; border-radius: 8px; border: 1px solid var(--border-bright); min-width: 0; }
+    .seed-input-row { display: flex; gap: 6px; min-width: 0; }
+    .seed-input-row input { flex: 1; min-width: 0; background: var(--bg-card); border: 1px solid var(--border-bright); color: #38bdf8; font-weight: 600; font-family: var(--font-mono); font-size: 13px; padding: 6px 10px; border-radius: 6px; }
     .seed-input-row input:focus { outline: none; border-color: #38bdf8; }
-    .seed-btn { background: #0284c7; color: #fff; font-weight: 600; font-size: 12px; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; transition: 0.15s; }
+    .seed-btn { background: #0284c7; color: #fff; font-weight: 600; font-size: 12px; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; transition: 0.15s; flex-shrink: 0; }
     .seed-btn:hover { background: #0369a1; }
-    .rand-btn { background: #334155; color: #e2e8f0; font-size: 12px; border: none; padding: 6px 10px; border-radius: 6px; cursor: pointer; transition: 0.15s; }
+    .rand-btn { background: #334155; color: #e2e8f0; font-size: 12px; border: none; padding: 6px 10px; border-radius: 6px; cursor: pointer; transition: 0.15s; flex-shrink: 0; }
     .rand-btn:hover { background: #475569; color: #fff; }
     .seed-meta { display: flex; justify-content: space-between; font-size: 11px; color: #94a3b8; }
-    .search-row { padding: 10px 16px; border-bottom: 1px solid #1e293b; background: #0f172a; }
-    .search-row input { width: 100%; background: #1e293b; border: 1px solid #334155; color: #f8fafc; font-size: 12px; padding: 6px 10px; border-radius: 6px; }
+    .search-row { padding: 10px 16px; border-bottom: 1px solid var(--border); background: #0b111c; }
+    .search-row input { width: 100%; background: var(--bg-card); border: 1px solid var(--border-bright); color: #f8fafc; font-size: 12px; padding: 6px 10px; border-radius: 6px; }
     .search-row input:focus { outline: none; border-color: #38bdf8; }
-    .filters { padding: 10px 16px; border-bottom: 1px solid #1e293b; display: flex; flex-wrap: wrap; gap: 6px; background: #131b27; }
-    .filter-btn { font-size: 11px; padding: 4px 8px; border-radius: 6px; border: 1px solid #334155; background: #1e293b; color: #cbd5e1; cursor: pointer; user-select: none; transition: 0.15s; }
+    .filters { padding: 10px 16px; border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 6px; background: var(--bg-surface); }
+    .filter-btn { font-size: 11px; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border-bright); background: var(--bg-card); color: #cbd5e1; cursor: pointer; user-select: none; transition: 0.15s; }
     .filter-btn.active { border-color: #38bdf8; background: #0369a1; color: #fff; font-weight: 600; }
-    #list-container { flex: 1; overflow-y: auto; padding: 12px 16px; }
-    .formation-card { background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; cursor: pointer; transition: 0.15s; position: relative; }
-    .formation-card:hover { border-color: #38bdf8; background: #243247; transform: translateY(-1px); }
-    .formation-card .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
-    .formation-card .type-badge { font-size: 11px; padding: 2px 6px; border-radius: 4px; font-weight: 700; text-transform: uppercase; }
+    #list-container { flex: 1; overflow-y: auto; padding: 12px 16px; min-width: 0; }
+    .formation-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; cursor: pointer; transition: 0.15s; position: relative; min-width: 0; }
+    .formation-card:hover { border-color: #38bdf8; background: var(--bg-card-hover); transform: translateY(-1px); }
+    .formation-card .header { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 4px; min-width: 0; }
+    .formation-card .type-badge { font-size: 11px; padding: 2px 6px; border-radius: 4px; font-weight: 700; text-transform: uppercase; flex-shrink: 0; }
     .badge-lake { background: #0369a1; color: #bae6fd; }
     .badge-canyon { background: #991b1b; color: #fecaca; }
     .badge-spire { background: #6b21a8; color: #f3e8ff; }
     .badge-aquifer { background: #0f766e; color: #ccfbf1; }
     .badge-cave { background: #854d0e; color: #fef08a; }
-    .coords { font-size: 12px; font-family: monospace; color: #94a3b8; }
-    .card-actions { display: flex; gap: 6px; margin-top: 8px; }
-    .card-btn { background: #0f172a; border: 1px solid #334155; color: #94a3b8; font-size: 11px; padding: 3px 8px; border-radius: 4px; cursor: pointer; }
-    .card-btn:hover { background: #1e293b; color: #38bdf8; border-color: #38bdf8; }
+    .coords { font-size: 12px; font-family: var(--font-mono); color: #94a3b8; overflow-wrap: anywhere; }
+    .card-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; min-width: 0; }
+    .card-btn { background: #0b111c; border: 1px solid var(--border-bright); color: #94a3b8; font-size: 11px; padding: 4px 8px; border-radius: 4px; cursor: pointer; min-block-size: 26px; min-inline-size: 24px; flex-shrink: 0; }
+    .card-btn:hover { background: var(--bg-card-hover); color: #38bdf8; border-color: #38bdf8; }
+    .card-btn[data-copied] { outline: 2px solid var(--accent-green); outline-offset: 1px; }
+    .card-btn[data-failed] { outline: 2px solid #ff1744; outline-offset: 1px; }
     .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; font-size: 11px; color: #cbd5e1; margin-top: 6px; }
     .stats span { color: #38bdf8; font-weight: 600; }
-    #main { flex: 1; display: flex; flex-direction: column; position: relative; }
+    #main { flex: 1; display: flex; flex-direction: column; position: relative; min-width: 0; }
     #canvas-container { flex: 1; position: relative; background: #070a0f; cursor: grab; overflow: hidden; }
     #canvas-container:active { cursor: grabbing; }
-    canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+    canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block; }
     #tooltip { position: fixed; display: none; background: rgba(15, 23, 42, 0.95); backdrop-filter: blur(8px); border: 1px solid #38bdf8; border-radius: 8px; padding: 10px 14px; color: #f8fafc; font-size: 12px; pointer-events: none; z-index: 50; box-shadow: 0 4px 16px rgba(0,0,0,0.6); max-width: 320px; }
-    #hud { position: absolute; bottom: 16px; left: 16px; background: rgba(15, 23, 42, 0.9); backdrop-filter: blur(8px); border: 1px solid #334155; padding: 10px 16px; border-radius: 8px; font-size: 13px; font-family: monospace; color: #38bdf8; pointer-events: none; z-index: 5; }
-    #controls { position: absolute; top: 16px; right: 16px; background: rgba(15, 23, 42, 0.9); backdrop-filter: blur(8px); border: 1px solid #334155; padding: 8px; border-radius: 8px; display: flex; gap: 6px; z-index: 5; }
-    .ctrl-btn { background: #1e293b; color: #f8fafc; border: 1px solid #475569; padding: 6px 12px; border-radius: 6px; font-size: 12px; cursor: pointer; transition: 0.15s; }
-    .ctrl-btn:hover { background: #334155; }
-    #pan-pad { position: absolute; bottom: 16px; right: 16px; background: rgba(15, 23, 42, 0.9); backdrop-filter: blur(8px); border: 1px solid #334155; padding: 8px; border-radius: 8px; display: grid; grid-template-columns: 32px 32px 32px; gap: 4px; z-index: 5; }
-    .pad-btn { width: 32px; height: 32px; background: #1e293b; color: #f8fafc; border: 1px solid #475569; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 14px; cursor: pointer; user-select: none; }
+    #hud { position: absolute; bottom: 16px; left: 16px; background: rgba(15, 23, 42, 0.9); backdrop-filter: blur(8px); border: 1px solid var(--border-bright); padding: 10px 16px; border-radius: 8px; font-size: 13px; font-family: var(--font-mono); color: #38bdf8; pointer-events: none; z-index: 5; }
+    #controls { position: absolute; top: 16px; right: 16px; background: rgba(15, 23, 42, 0.9); backdrop-filter: blur(8px); border: 1px solid var(--border-bright); padding: 8px; border-radius: 8px; display: flex; gap: 6px; z-index: 5; max-width: calc(100% - 32px); }
+    .ctrl-btn { background: var(--bg-card); color: #f8fafc; border: 1px solid var(--border-bright); padding: 6px 12px; border-radius: 6px; font-size: 12px; cursor: pointer; transition: 0.15s; }
+    .ctrl-btn:hover { background: var(--bg-card-hover); border-color: #38bdf8; }
+    #pan-pad { position: absolute; bottom: 16px; right: 16px; background: rgba(15, 23, 42, 0.9); backdrop-filter: blur(8px); border: 1px solid var(--border-bright); padding: 8px; border-radius: 8px; display: grid; grid-template-columns: 32px 32px 32px; gap: 4px; z-index: 5; }
+    .pad-btn { width: 32px; height: 32px; background: var(--bg-card); color: #f8fafc; border: 1px solid var(--border-bright); border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 14px; cursor: pointer; user-select: none; }
     .pad-btn:hover { background: #38bdf8; color: #0f172a; font-weight: bold; }
-    #toast { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); background: #0284c7; color: #fff; padding: 8px 16px; border-radius: 6px; font-size: 12px; font-weight: 600; opacity: 0; pointer-events: none; transition: 0.25s; z-index: 100; box-shadow: 0 4px 12px rgba(0,0,0,0.4); }
-    #toast.show { opacity: 1; transform: translateX(-50%) translateY(10px); }
+    #toast { position: fixed; bottom: 24px; right: 24px; background: #0284c7; color: #fff; padding: 10px 16px; border-radius: 8px; font-size: 12px; font-weight: 700; font-family: var(--font-mono); opacity: 0; pointer-events: none; transform: translateY(8px); transition: opacity 0.2s ease, transform 0.2s ease; z-index: 100; box-shadow: 0 4px 16px rgba(0,0,0,0.5); }
+    #toast.show { opacity: 1; transform: translateY(0); }
+    #toast.is-error { background: #ff1744; }
+    @media (prefers-reduced-motion: reduce) {
+      .formation-card, .ctrl-btn, .card-btn, #toast { transition: none; }
+      .formation-card:hover { transform: none; }
+    }
   </style>
 </head>
 <body>
-  <div id="toast">Coordinates Copied!</div>
+  <div id="toast" role="status" aria-live="polite"></div>
   <div id="tooltip"></div>
+  <header class="hub-header">
+    <div class="brand">
+      <div class="brand-logo">&#129517;</div>
+      <div>
+        <div class="brand-title">Project Chimera &#8212; Seed Cartographer</div>
+        <div class="brand-subtitle">2D/3D Geological Formation Finder &amp; Runic Waypoint Beacons</div>
+      </div>
+    </div>
+    <nav class="nav-links" aria-label="Dashboard Hub Navigation">
+      <a href="index.html" class="nav-link">Hub</a>
+      <a href="test_grounds.html" class="nav-link">Test Grounds</a>
+      <a href="cartographer.html" class="nav-link active" aria-current="page">Cartographer</a>
+      <a href="vision_review.html" class="nav-link">Vision Review</a>
+      <a href="feature_gap_tracker.html" class="nav-link">Feature Gaps</a>
+      <a href="roadmap_matrix.html" class="nav-link">Roadmap Matrix</a>
+      <a href="roadmap_council.html" class="nav-link">Roadmap Council</a>
+    </nav>
+  </header>
+  <div id="workspace">
   <div id="sidebar">
     <div class="panel-header">
       <h1>🧭 Chimera Cartographer</h1>
       <div class="seed-bar">
         <div class="seed-input-row">
-          <input id="seedInput" type="text" value="1337" placeholder="Enter Seed Number / Name...">
-          <button class="seed-btn" onclick="applyCustomSeed()">🔍 Scan</button>
-          <button class="rand-btn" onclick="randomizeSeed()" title="Pick random seed">🎲</button>
+          <input id="seedInput" type="text" aria-label="Seed number or name" value="1337" placeholder="Enter Seed Number / Name...">
+          <button type="button" class="seed-btn" onclick="applyCustomSeed()">🔍 Scan</button>
+          <button type="button" class="rand-btn" aria-label="Pick random seed" onclick="randomizeSeed()" title="Pick random seed">🎲</button>
         </div>
         <div class="seed-meta">
           <span id="seedMetaText">Seed: <strong>1337</strong></span>
@@ -75,7 +141,7 @@
       </div>
     </div>
     <div class="search-row">
-      <input id="searchBox" type="text" placeholder="Filter formations (e.g. Lake, Canyon, Spire, 240)..." oninput="filterList()">
+      <input id="searchBox" type="text" aria-label="Filter geological formations" placeholder="Filter formations (e.g. Lake, Canyon, Spire, 240)..." oninput="filterList()">
     </div>
     <div class="filters">
       <div class="filter-btn active" data-type="All">All Formations</div>
@@ -88,15 +154,15 @@
     <div id="waypoint-panel" style="padding:8px 16px; background:#0f172a; border-bottom:1px solid #1e293b;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
         <span style="font-size:11px; font-weight:700; color:#facc15; letter-spacing:0.5px;">🔮 RUNIC WAYPOINT BEACONS (SHIFT+CLICK MAP)</span>
-        <button class="card-btn" style="padding:2px 6px; font-size:10px;" onclick="exportWaypointsJson()">💾 Export</button>
+        <button type="button" class="card-btn" style="padding:2px 6px; font-size:10px;" onclick="exportWaypointsJson()">💾 Export</button>
       </div>
       <div id="waypoint-list" style="display:flex; flex-direction:column; gap:4px; max-height:110px; overflow-y:auto;"></div>
     </div>
     <div id="list-container"></div>
   </div>
   <div id="main">
-    <div id="controls" style="flex-wrap:wrap; max-width:calc(100vw - 410px);">
-      <select class="ctrl-btn" id="layerSelect" onchange="changeLayer(this.value)" title="Switch map visualization layer">
+    <div id="controls" style="flex-wrap:wrap;">
+      <select class="ctrl-btn" id="layerSelect" aria-label="Switch map visualization layer" onchange="changeLayer(this.value)" title="Switch map visualization layer">
         <option value="topo">🌍 Surface Topography</option>
         <option value="hydro">💧 Lake Depth & Water Table</option>
         <option value="cantilever">⚠️ Cantilever Overhang Risk</option>
@@ -108,22 +174,22 @@
       </select>
       <div id="zSliceControl" style="display:none; align-items:center; gap:6px; background:#1e293b; padding:4px 8px; border-radius:6px; border:1px solid #475569; font-size:12px;">
         <span style="color:#94a3b8;">Z-Cut:</span>
-        <input type="range" id="zSliceInput" min="-64" max="120" value="0" style="width:80px;" oninput="updateZSlice(this.value)">
+        <input type="range" id="zSliceInput" aria-label="Z-Cut depth" min="-64" max="120" value="0" style="width:80px;" oninput="updateZSlice(this.value)">
         <span id="zSliceDisplay" style="color:#38bdf8; font-weight:bold; min-width:32px;">0m</span>
       </div>
       <div style="display:flex; align-items:center; gap:4px; background:rgba(15,23,42,0.92); padding:4px 8px; border-radius:6px; border:1px solid #475569;">
         <span style="font-size:11px; color:#94a3b8;">Go To:</span>
-        <input id="jumpXInput" type="number" value="0" placeholder="X" style="width:62px; background:#0f172a; border:1px solid #334155; color:#f8fafc; padding:3px 5px; border-radius:4px; font-size:11px;">
-        <input id="jumpZInput" type="number" value="0" placeholder="Z" style="width:62px; background:#0f172a; border:1px solid #334155; color:#f8fafc; padding:3px 5px; border-radius:4px; font-size:11px;">
-        <button class="card-btn" style="padding:3px 8px; background:#0284c7; color:#fff; border-color:#38bdf8;" onclick="jumpToCoords()">🚀 Jump</button>
+        <input id="jumpXInput" type="number" aria-label="Jump to X coordinate" value="0" placeholder="X" style="width:62px; background:#0f172a; border:1px solid #334155; color:#f8fafc; padding:3px 5px; border-radius:4px; font-size:11px;">
+        <input id="jumpZInput" type="number" aria-label="Jump to Z coordinate" value="0" placeholder="Z" style="width:62px; background:#0f172a; border:1px solid #334155; color:#f8fafc; padding:3px 5px; border-radius:4px; font-size:11px;">
+        <button type="button" class="card-btn" style="padding:3px 8px; background:#0284c7; color:#fff; border-color:#38bdf8;" onclick="jumpToCoords()">🚀 Jump</button>
       </div>
-      <button class="ctrl-btn" onclick="setZoomPreset(0.12)" title="Zoom out to Continental Scale (~10,000m across) for fast long-range panning">🌐 Continent (0.1x)</button>
-      <button class="ctrl-btn" onclick="setZoomPreset(0.45)" title="Zoom to Regional Scale (~2,500m across)">🗺️ Region (0.5x)</button>
-      <button class="ctrl-btn" onclick="resetView()" title="Recenter on (0,0) at Local Scale (2.0x)">⟲ Origin (2x)</button>
-      <button class="ctrl-btn" onclick="scanCurrentViewportRegion()" title="Scan formations around current map center">🔍 Scan Here</button>
-      <button class="ctrl-btn" onclick="toggleLayerLabels()" id="labelToggleBtn">Labels: OFF</button>
-      <button class="ctrl-btn" onclick="exportMapImage()">📷 Export PNG</button>
-      <button class="ctrl-btn" onclick="downloadJson()">Export JSON</button>
+      <button type="button" class="ctrl-btn" onclick="setZoomPreset(0.12)" title="Zoom out to Continental Scale (~10,000m across) for fast long-range panning">🌐 Continent (0.1x)</button>
+      <button type="button" class="ctrl-btn" onclick="setZoomPreset(0.45)" title="Zoom to Regional Scale (~2,500m across)">🗺️ Region (0.5x)</button>
+      <button type="button" class="ctrl-btn" onclick="resetView()" title="Recenter on (0,0) at Local Scale (2.0x)">⟲ Origin (2x)</button>
+      <button type="button" class="ctrl-btn" onclick="scanCurrentViewportRegion()" title="Scan formations around current map center">🔍 Scan Here</button>
+      <button type="button" class="ctrl-btn" onclick="toggleLayerLabels()" id="labelToggleBtn">Labels: OFF</button>
+      <button type="button" class="ctrl-btn" onclick="exportMapImage()">📷 Export PNG</button>
+      <button type="button" class="ctrl-btn" onclick="downloadJson()">Export JSON</button>
     </div>
     <div id="canvas-container">
       <canvas id="mapCanvas"></canvas>
@@ -841,25 +907,77 @@
       else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') pan(0, step);
     });
 
-    function showToast(msg) {
-      toast.innerText = msg;
+    const copyTimers = new WeakMap();
+    let lastToastMsg = '';
+    let toastTimer = null;
+
+    function legacyCopy(text) {
+      const previousFocus = document.activeElement;
+      const field = Object.assign(document.createElement('textarea'), { value: text });
+      field.setAttribute('readonly', '');
+      field.style.cssText = 'position:fixed;inset-block-start:0;opacity:0';
+      document.body.append(field);
+      field.select();
+      try {
+        return document.execCommand('copy');
+      } finally {
+        field.remove();
+        previousFocus?.focus({ preventScroll: true });
+      }
+    }
+
+    async function copyText(text, msg, button) {
+      let ok = false;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+          ok = true;
+        } else {
+          ok = legacyCopy(text);
+        }
+      } catch {
+        ok = legacyCopy(text);
+      }
+      if (button instanceof HTMLElement) {
+        clearTimeout(copyTimers.get(button));
+        button.removeAttribute('data-copied');
+        button.removeAttribute('data-failed');
+        void button.offsetWidth;
+        button.setAttribute(ok ? 'data-copied' : 'data-failed', '');
+        copyTimers.set(button, setTimeout(() => {
+          button.removeAttribute('data-copied');
+          button.removeAttribute('data-failed');
+        }, 2000));
+      }
+      showToast(ok ? msg : 'Copy failed — select and copy manually', !ok);
+    }
+
+    function showToast(msg, isError = false) {
+      let finalMsg = msg;
+      if (finalMsg === lastToastMsg) finalMsg += '\u00A0';
+      lastToastMsg = finalMsg;
+      clearTimeout(toastTimer);
+      toast.classList.remove('show', 'is-error');
+      toast.textContent = '';
+      if (isError) toast.classList.add('is-error');
       toast.classList.add('show');
-      setTimeout(() => toast.classList.remove('show'), 2000);
+      requestAnimationFrame(() => { toast.textContent = finalMsg; });
+      toastTimer = setTimeout(() => {
+        toast.classList.remove('show', 'is-error');
+        toast.textContent = '';
+      }, 2200);
     }
 
-    function copyVector3(x, y, z) {
-      navigator.clipboard.writeText(`new Vector3(${x}, ${y}, ${z})`);
-      showToast(`Copied Vector3(${x}, ${y}, ${z}) to clipboard!`);
+    function copyVector3(x, y, z, button) {
+      copyText(`new Vector3(${x}, ${y}, ${z})`, `Copied Vector3(${x}, ${y}, ${z}) to clipboard!`, button);
     }
 
-    function copyTeleport(x, y, z) {
-      navigator.clipboard.writeText(`/tp ${x} ${y} ${z}`);
-      showToast(`Copied /tp ${x} ${y} ${z} to clipboard!`);
+    function copyTeleport(x, y, z, button) {
+      copyText(`/tp ${x} ${y} ${z}`, `Copied /tp ${x} ${y} ${z} to clipboard!`, button);
     }
 
-    function copyCliArgs(seed, x, z) {
-      navigator.clipboard.writeText(`--seed ${seed} --x ${x} --z ${z}`);
-      showToast(`Copied CLI args: --seed ${seed} --x ${x} --z ${z}!`);
+    function copyCliArgs(seed, x, z, button) {
+      copyText(`--seed ${seed} --x ${x} --z ${z}`, `Copied CLI args: --seed ${seed} --x ${x} --z ${z}!`, button);
     }
 
     function exportMapImage() {
@@ -900,10 +1018,10 @@
             <div>Chunk: <span>[${f.chunkX}, ${f.chunkZ}]</span></div>
           </div>
           <div class='card-actions'>
-            <button class='card-btn' onclick='event.stopPropagation(); copyVector3(${f.worldX}, ${f.worldY}, ${f.worldZ})'>📋 Vector3</button>
-            <button class='card-btn' onclick='event.stopPropagation(); copyTeleport(${f.worldX}, ${f.worldY}, ${f.worldZ})'>🚀 /tp</button>
-            <button class='card-btn' onclick='event.stopPropagation(); addWaypointBeacon("${(f.subType || f.type).replace(/"/g, "")}", ${f.worldX}, ${f.worldY}, ${f.worldZ})'>📍 Beacon</button>
-            <button class='card-btn' onclick='event.stopPropagation(); focusFormation(${JSON.stringify(f).replace(/'/g, "\\'")})'>🎯 Focus</button>
+            <button type='button' class='card-btn' aria-label='Copy Vector3 (${f.worldX}, ${f.worldY}, ${f.worldZ})' onclick='event.stopPropagation(); copyVector3(${f.worldX}, ${f.worldY}, ${f.worldZ}, this)'>📋 Vector3</button>
+            <button type='button' class='card-btn' aria-label='Copy /tp ${f.worldX} ${f.worldY} ${f.worldZ}' onclick='event.stopPropagation(); copyTeleport(${f.worldX}, ${f.worldY}, ${f.worldZ}, this)'>🚀 /tp</button>
+            <button type='button' class='card-btn' onclick='event.stopPropagation(); addWaypointBeacon("${(f.subType || f.type).replace(/"/g, "")}", ${f.worldX}, ${f.worldY}, ${f.worldZ})'>📍 Beacon</button>
+            <button type='button' class='card-btn' onclick='event.stopPropagation(); focusFormation(${JSON.stringify(f).replace(/'/g, "\\'")})'>🎯 Focus</button>
           </div>`;
         card.onclick = () => focusFormation(f);
         container.appendChild(card);
@@ -989,10 +1107,10 @@
       waypoints.forEach((wp, idx) => {
         const row = document.createElement('div');
         row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; background:#1e293b; padding:4px 8px; border-radius:4px; border:1px solid #334155; font-size:11px; cursor:pointer;';
-        row.innerHTML = `<span style="color:#fde047; font-weight:600;">◆ ${wp.name} <span style="color:#94a3b8; font-family:monospace;">(${wp.x},${wp.y},${wp.z})</span></span>` +
-          `<div style="display:flex; gap:4px;">` +
-          `<button class="card-btn" style="padding:1px 5px; font-size:10px;" onclick="event.stopPropagation(); copyTeleport(${wp.x}, ${wp.y}, ${wp.z})">/tp</button>` +
-          `<button class="card-btn" style="padding:1px 5px; font-size:10px; color:#f87171;" onclick="event.stopPropagation(); removeWaypointBeacon(${idx})">✕</button>` +
+        row.innerHTML = `<span style="color:#fde047; font-weight:600; min-width:0; overflow-wrap:anywhere;">◆ ${wp.name} <span style="color:#94a3b8; font-family:monospace;">(${wp.x},${wp.y},${wp.z})</span></span>` +
+          `<div style="display:flex; gap:4px; flex-shrink:0;">` +
+          `<button type="button" class="card-btn" aria-label="Copy /tp ${wp.x} ${wp.y} ${wp.z}" style="padding:1px 5px; font-size:10px;" onclick="event.stopPropagation(); copyTeleport(${wp.x}, ${wp.y}, ${wp.z}, this)">/tp</button>` +
+          `<button type="button" class="card-btn" aria-label="Remove beacon ${wp.name}" style="padding:1px 5px; font-size:10px; color:#f87171;" onclick="event.stopPropagation(); removeWaypointBeacon(${idx})">✕</button>` +
           `</div>`;
         row.onclick = () => focusFormation({ worldX: wp.x, worldZ: wp.z });
         el.appendChild(row);
@@ -1045,6 +1163,7 @@
     }
     populateList();
   </script>
+  </div>
   <script src="chimera_visual_feedback.js" defer></script>
 </body>
 </html>

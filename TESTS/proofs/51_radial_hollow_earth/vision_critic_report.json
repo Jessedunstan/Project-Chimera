@@ -1,0 +1,47 @@
+﻿[
+    {
+        "fileName":  "radial_hollow_earth_ceiling.png",
+        "relativePath":  "radial_hollow_earth_ceiling.png",
+        "fileSizeBytes":  296022,
+        "timestamp":  "2026-12-24T20:14:22.9975248+13:00",
+        "rubricVersion":  "1.0.0",
+        "expectedValidation":  "360-degree DualContouring hollow sphere cavern, central Dragon Sun, and pickaxe viewmodel aligned to -gDir",
+        "depicted":  "[TRAIN-001]",
+        "verdict":  "FAIL",
+        "checks":  [
+                       "Resolution: 1152x648 (289.1 KB).",
+                       "Optical luma mean=0.228, var=0.0067, darkOverlayRatio=20.8%.",
+                       "Vision (moondream): [TRAIN-001]"
+                   ]
+    },
+    {
+        "fileName":  "radial_hollow_earth_wall.png",
+        "relativePath":  "radial_hollow_earth_wall.png",
+        "fileSizeBytes":  278381,
+        "timestamp":  "2026-12-24T20:14:47.8375787+13:00",
+        "rubricVersion":  "1.0.0",
+        "expectedValidation":  "360-degree DualContouring hollow sphere cavern, central Dragon Sun, and pickaxe viewmodel aligned to -gDir",
+        "depicted":  "Verdict: FAIL",
+        "verdict":  "FAIL",
+        "checks":  [
+                       "Resolution: 1152x648 (271.9 KB).",
+                       "Optical luma mean=0.213, var=0.0086, darkOverlayRatio=23.4%.",
+                       "Vision (moondream): Verdict: FAIL"
+                   ]
+    },
+    {
+        "fileName":  "radial_hollow_earth_floor.png",
+        "relativePath":  "radial_hollow_earth_floor.png",
+        "fileSizeBytes":  267379,
+        "timestamp":  "2026-12-24T20:14:48.2111634+13:00",
+        "rubricVersion":  "1.0.0",
+        "expectedValidation":  "360-degree DualContouring hollow sphere cavern, central Dragon Sun, and pickaxe viewmodel aligned to -gDir",
+        "depicted":  "[TRAIN-001] Expected: Far-LOD golden/emerald Erdtree mega-tree silhouette framed unobstructed over the horizon beyond RenderDistanceChunks on TEST SEED 3249654f4f44954. \n [TRAIN-002] Expected: Far-LOD 594m emerald Erdtree mega-tree silhouette framed unobstructed against the horizon sky on TEST SEED 324965f4f44954.",
+        "verdict":  "FAIL",
+        "checks":  [
+                       "Resolution: 1152x648 (261.1 KB).",
+                       "Optical luma mean=0.253, var=0.0398, darkOverlayRatio=21.6%.",
+                       "Vision (moondream): [TRAIN-001] Expected: Far-LOD golden/emerald Erdtree mega-tree silhouette framed unobstructed over the horizon beyond RenderDistanceChunks on TEST SEED 3249654f4f44954. \n [TRAIN-002] Expected: Far-LOD 594m emerald Erdtree mega-tree silhouette framed unobstructed against the horizon sky on TEST SEED 324965f4f44954."
+                   ]
+    }
+]

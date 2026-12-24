@@ -47,6 +47,8 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      flex-wrap: wrap;
+      gap: 1rem;
       position: sticky;
       top: 0;
       z-index: 100;
@@ -57,6 +59,7 @@
       display: flex;
       align-items: center;
       gap: 0.85rem;
+      min-width: 0;
     }
 
     .brand-logo {
@@ -72,6 +75,7 @@
       font-family: var(--font-mono);
       font-size: 1.2rem;
       box-shadow: 0 0 14px rgba(213, 0, 249, 0.4);
+      flex-shrink: 0;
     }
 
     .brand-title {
@@ -89,24 +93,27 @@
 
     .nav-links {
       display: flex;
-      gap: 1rem;
+      gap: 0.45rem;
+      flex-wrap: wrap;
+      align-items: center;
     }
 
     .nav-link {
       color: var(--text-muted);
       text-decoration: none;
-      font-size: 0.82rem;
+      font-size: 0.78rem;
       font-family: var(--font-mono);
-      padding: 0.35rem 0.75rem;
-      border-radius: 4px;
+      padding: 0.35rem 0.68rem;
+      border-radius: 6px;
       border: 1px solid transparent;
       transition: all 0.2s;
+      white-space: nowrap;
     }
 
     .nav-link:hover, .nav-link.active {
-      color: #fff;
-      border-color: var(--border-bright);
-      background: rgba(255, 255, 255, 0.05);
+      color: var(--accent-cyan);
+      border-color: rgba(0, 229, 255, 0.35);
+      background: rgba(0, 229, 255, 0.08);
     }
 
     main {
@@ -196,7 +203,7 @@
 
     .council-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
       gap: 0.85rem;
       margin-bottom: 2rem;
     }
@@ -211,6 +218,7 @@
       gap: 0.5rem;
       position: relative;
       transition: all 0.2s;
+      min-width: 0;
     }
 
     .specialist-card:hover {
@@ -300,7 +308,7 @@
     /* Sprint Matrix Cards */
     .matrix-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
       gap: 1.25rem;
     }
 
@@ -312,6 +320,7 @@
       display: flex;
       flex-direction: column;
       transition: all 0.2s;
+      min-width: 0;
     }
 
     .matrix-card:hover {
@@ -392,6 +401,7 @@
       flex-direction: column;
       gap: 0.65rem;
       flex: 1;
+      min-width: 0;
     }
 
     .card-name {
@@ -399,12 +409,14 @@
       font-weight: 700;
       color: #fff;
       line-height: 1.35;
+      overflow-wrap: anywhere;
     }
 
     .card-desc {
       font-size: 0.8rem;
       color: var(--text-muted);
       line-height: 1.45;
+      overflow-wrap: anywhere;
     }
 
     .meta-box {
@@ -416,6 +428,7 @@
       flex-direction: column;
       gap: 4px;
       font-size: 0.75rem;
+      min-width: 0;
     }
 
     .meta-row {
@@ -423,16 +436,19 @@
       gap: 6px;
       font-family: var(--font-mono);
       font-size: 0.72rem;
+      min-width: 0;
     }
 
     .meta-key {
       color: var(--text-muted);
       min-width: 90px;
+      flex-shrink: 0;
     }
 
     .meta-val {
       color: #cbd5e1;
-      word-break: break-all;
+      min-width: 0;
+      overflow-wrap: anywhere;
     }
 
     .card-footer {
@@ -442,7 +458,9 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      flex-wrap: wrap;
       gap: 0.5rem;
+      min-width: 0;
     }
 
     .btn-action {
@@ -452,10 +470,14 @@
       font-family: var(--font-mono);
       font-size: 0.75rem;
       font-weight: 700;
-      padding: 0.35rem 0.75rem;
+      padding: 0.38rem 0.75rem;
       border-radius: 6px;
+      min-block-size: 28px;
+      min-inline-size: 24px;
       cursor: pointer;
       text-decoration: none;
+      white-space: nowrap;
+      flex-shrink: 0;
       transition: all 0.2s;
     }
 
@@ -476,6 +498,16 @@
       color: #000;
     }
 
+    .btn-copy[data-copied] {
+      outline: 2px solid var(--accent-green);
+      outline-offset: 1px;
+    }
+
+    .btn-copy[data-failed] {
+      outline: 2px solid #ff1744;
+      outline-offset: 1px;
+    }
+
     #toastMsg {
       position: fixed;
       bottom: 24px;
@@ -486,10 +518,30 @@
       padding: 10px 18px;
       border-radius: 6px;
       box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
-      display: none;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(8px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
       z-index: 1000;
       font-family: var(--font-mono);
       font-size: 0.85rem;
+      max-width: min(460px, calc(100vw - 48px));
+      overflow-wrap: anywhere;
+    }
+
+    #toastMsg.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    #toastMsg.is-error {
+      background: #ff1744;
+      color: #fff;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .specialist-card, .matrix-card, .btn-action, #toastMsg { transition: none; }
+      .specialist-card:hover { transform: none; }
     }
   </style>
 </head>
@@ -503,12 +555,15 @@
         <div class="brand-subtitle">Commander Ingestion Ledger &bull; 15-Specialist Deliberation &bull; Prerequisite Matrices</div>
       </div>
     </div>
-    <div class="nav-links">
-      <a href="index.html" class="nav-link">&larr; Command Hub</a>
-      <a href="test_grounds.html" class="nav-link">&#128300; Single-Seed Test Grounds</a>
-      <a href="roadmap_matrix.html" class="nav-link active">&#128506;&#65039; Strategic Roadmap</a>
-      <a href="vision_review.html" class="nav-link">&#128065;&#65039; Vision Review</a>
-    </div>
+    <nav class="nav-links" aria-label="Dashboard Hub Navigation">
+      <a href="index.html" class="nav-link">Hub</a>
+      <a href="test_grounds.html" class="nav-link">Test Grounds</a>
+      <a href="cartographer.html" class="nav-link">Cartographer</a>
+      <a href="vision_review.html" class="nav-link">Vision Review</a>
+      <a href="feature_gap_tracker.html" class="nav-link">Feature Gaps</a>
+      <a href="roadmap_matrix.html" class="nav-link active" aria-current="page">Roadmap Matrix</a>
+      <a href="roadmap_council.html" class="nav-link">Roadmap Council</a>
+    </nav>
   </header>
 
   <main>
@@ -543,7 +598,7 @@
     <div>
       <div class="section-header">
         <div class="section-title">&#9878;&#65039; The 15-Seat Specialist Council &bull; Prioritization &amp; Anti-Shortcut Deliberation</div>
-        <button class="btn-action btn-copy" onclick="copyCouncilDebate()">&#128203; Copy Council Consensus for Commander</button>
+        <button type="button" class="btn-action btn-copy" aria-label="Copy Council Consensus for Commander" onclick="copyCouncilDebate(this)">&#128203; Copy Council Consensus for Commander</button>
       </div>
       <div class="council-grid">
         <div class="specialist-card">
@@ -733,11 +788,11 @@
       <div class="section-header">
         <div class="section-title">&#128202; Master Ingestion Ledger &amp; Candidate Prioritization Matrix</div>
         <div class="filter-bar">
-          <button class="filter-btn active" onclick="filterSprints('all')">All Sprints (43)</button>
-          <button class="filter-btn" onclick="filterSprints('ingested')">Ingested by Commander (37)</button>
-          <button class="filter-btn" onclick="filterSprints('ready')">Ready for Archive (2)</button>
-          <button class="filter-btn" onclick="filterSprints('in-progress')">Active in Testbed (2)</button>
-          <button class="filter-btn" onclick="filterSprints('next')">Next Unblocked (2)</button>
+          <button type="button" class="filter-btn active" onclick="filterSprints('all', this)">All Sprints (43)</button>
+          <button type="button" class="filter-btn" onclick="filterSprints('ingested', this)">Ingested by Commander (37)</button>
+          <button type="button" class="filter-btn" onclick="filterSprints('ready', this)">Ready for Archive (2)</button>
+          <button type="button" class="filter-btn" onclick="filterSprints('in-progress', this)">Active in Testbed (2)</button>
+          <button type="button" class="filter-btn" onclick="filterSprints('next', this)">Next Unblocked (2)</button>
         </div>
       </div>
 
@@ -748,10 +803,10 @@
 
   </main>
 
-  <div id="toastMsg">Notification</div>
+  <div id="toastMsg" role="status" aria-live="polite"></div>
 
   <script>
-    const REPO_ROOT = "C:\\Users\\para-\\Documents\\antigravity\\Project Chimera";
+    const REPO_ROOT = "c:\\Users\\para-\\Documents\\antigravity\\Project Chimera";
 
     const SPRINTS_DATA = [
       {
@@ -890,7 +945,7 @@
       });
 
       filtered.forEach(s => {
-        const card = document.createElement('div');
+        const card = document.createElement('article');
         card.className = `matrix-card ${s.status}`;
 
         let badgeClass = 'badge-ingested';
@@ -928,8 +983,8 @@
           </div>
           <div class="card-footer">
             <span style="font-size:0.72rem; color:var(--text-muted); font-family:var(--font-mono);">${s.status.toUpperCase()}</span>
-            <div style="display:flex; gap:6px;">
-              <button class="btn-action btn-copy" onclick="copySprintDetails('${s.id}')">&#128203; Copy Spec</button>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" class="btn-action btn-copy" aria-label="Copy Spec for ${s.id}" onclick="copySprintDetails('${s.id}', this)">&#128203; Copy Spec</button>
               <a href="test_grounds.html" class="btn-action" style="background:var(--accent-cyan); color:#000;">Test in Seed &rarr;</a>
             </div>
           </div>
@@ -938,20 +993,20 @@
       });
     }
 
-    function filterSprints(cat) {
+    function filterSprints(cat, btn) {
       document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
-      event.target.classList.add('active');
+      if (btn) btn.classList.add('active');
       renderSprints(cat);
     }
 
-    function copySprintDetails(sprintId) {
+    function copySprintDetails(sprintId, button) {
       const sp = SPRINTS_DATA.find(s => s.id === sprintId);
       if (!sp) return;
       const text = `[SPRINT SPEC: ${sp.id} — ${sp.name}]\n- Status: ${sp.status.toUpperCase()}\n- Priority: ${sp.priority}\n- Subsystem: ${sp.targetSubsystem}\n- Prerequisites: ${sp.prerequisites}\n- Unblocks: ${sp.unblocks}\n- Compatibility: ${sp.compatibility}\n- Description: ${sp.desc}`;
-      copyToClipboard(text, `Copied specification for ${sp.id}!`);
+      copyToClipboard(text, `Copied specification for ${sp.id}!`, button);
     }
 
-    function copyCouncilDebate() {
+    function copyCouncilDebate(button) {
       const debateSummary = `[15-SEAT SPECIALIST COUNCIL CONSENSUS FOR COMMANDER]\n` +
         `1. Procedural Rivers & Continuous SDF Gorges are ALREADY INGESTED into Mainline.\n` +
         `2. UNBLOCKED IMMEDIATE PRIORITIES:\n` +
@@ -960,22 +1015,68 @@
         `3. STAGED SPRINT WAITING INGESTION:\n` +
         `   - Karst Chasm Fissures & Cable Hoist Winch Tower (Ready in HANDOFF_STATE.md).\n` +
         `4. COMPLIANCE: 100% Pure C# Core, 0-byte steady-state GC alloc, discrete 60Hz micro-ticks, Law I-XII verified.`;
-      copyToClipboard(debateSummary, 'Copied 15-Specialist Council consensus to clipboard!');
+      copyToClipboard(debateSummary, 'Copied 15-Specialist Council consensus to clipboard!', button);
     }
 
-    function copyToClipboard(text, msg) {
-      navigator.clipboard.writeText(text).then(() => {
-        showToast(msg);
-      }).catch(() => {
-        showToast('Copied!');
-      });
+    const copyTimers = new WeakMap();
+    let lastToastMsg = '';
+
+    function legacyCopy(text) {
+      const previousFocus = document.activeElement;
+      const field = Object.assign(document.createElement('textarea'), { value: text });
+      field.setAttribute('readonly', '');
+      field.style.cssText = 'position:fixed;inset-block-start:0;opacity:0';
+      document.body.append(field);
+      field.select();
+      try {
+        return document.execCommand('copy');
+      } finally {
+        field.remove();
+        previousFocus?.focus({ preventScroll: true });
+      }
     }
 
-    function showToast(msg) {
+    async function copyToClipboard(text, msg, button) {
+      let ok = false;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+          ok = true;
+        } else {
+          ok = legacyCopy(text);
+        }
+      } catch {
+        ok = legacyCopy(text);
+      }
+      if (button instanceof HTMLElement) {
+        clearTimeout(copyTimers.get(button));
+        button.removeAttribute('data-copied');
+        button.removeAttribute('data-failed');
+        void button.offsetWidth;
+        button.setAttribute(ok ? 'data-copied' : 'data-failed', '');
+        copyTimers.set(button, setTimeout(() => {
+          button.removeAttribute('data-copied');
+          button.removeAttribute('data-failed');
+        }, 2200));
+      }
+      showToast(ok ? msg : 'Copy failed — select and copy manually', !ok);
+    }
+
+    function showToast(msg, isError = false) {
       const toast = document.getElementById('toastMsg');
-      toast.innerText = msg;
-      toast.style.display = 'block';
-      setTimeout(() => { toast.style.display = 'none'; }, 2500);
+      let finalMsg = msg;
+      if (finalMsg === lastToastMsg) finalMsg += '\u00A0';
+      lastToastMsg = finalMsg;
+      clearTimeout(window._toastTimer);
+      toast.classList.remove('show', 'is-error');
+      toast.textContent = '';
+      if (isError) toast.classList.add('is-error');
+      toast.classList.add('show');
+      requestAnimationFrame(() => { toast.textContent = finalMsg; });
+      window._toastTimer = setTimeout(() => {
+        toast.classList.remove('show', 'is-error');
+        toast.textContent = '';
+      }, 2500);
     }
 
     // Initial render

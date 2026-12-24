@@ -44,12 +44,14 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      flex-wrap: wrap;
+      gap: 1rem;
       position: sticky;
       top: 0;
       z-index: 100;
       box-shadow: 0 4px 20px rgba(0,0,0,0.5);
     }
-    .brand { display: flex; align-items: center; gap: 0.85rem; }
+    .brand { display: flex; align-items: center; gap: 0.85rem; min-width: 0; }
     .brand-logo {
       width: 36px; height: 36px;
       background: linear-gradient(135deg, var(--accent-amber), var(--accent-red));
@@ -57,12 +59,13 @@
       display: flex; align-items: center; justify-content: center;
       font-weight: 900; color: #000; font-family: var(--font-mono); font-size: 1.2rem;
       box-shadow: 0 0 14px rgba(255, 171, 0, 0.4);
+      flex-shrink: 0;
     }
     .brand-title { font-weight: 800; font-size: 1.15rem; color: #fff; }
     .brand-subtitle { font-size: 0.72rem; color: var(--accent-amber); font-family: var(--font-mono); }
-    .nav-links { display: flex; gap: 1rem; }
-    .nav-link { color: var(--text-muted); text-decoration: none; font-size: 0.82rem; font-family: var(--font-mono); padding: 0.35rem 0.75rem; border-radius: 6px; border: 1px solid transparent; transition: all 0.2s; }
-    .nav-link:hover { color: var(--accent-cyan); border-color: var(--border-bright); background: rgba(0, 229, 255, 0.05); }
+    .nav-links { display: flex; gap: 0.45rem; flex-wrap: wrap; align-items: center; }
+    .nav-link { color: var(--text-muted); text-decoration: none; font-size: 0.78rem; font-family: var(--font-mono); padding: 0.35rem 0.68rem; border-radius: 6px; border: 1px solid transparent; transition: all 0.2s; white-space: nowrap; }
+    .nav-link:hover, .nav-link.active { color: var(--accent-cyan); border-color: rgba(0, 229, 255, 0.35); background: rgba(0, 229, 255, 0.08); }
     main { max-width: 1400px; margin: 0 auto; padding: 2rem; width: 100%; flex: 1; }
 
     /* View Switcher */
@@ -146,7 +149,7 @@
     }
     .cards-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr));
       gap: 1.25rem;
     }
     .gap-card {
@@ -158,11 +161,13 @@
       flex-direction: column;
       gap: 0.85rem;
       transition: all 0.2s ease;
+      min-width: 0;
     }
     .gap-card:hover { transform: translateY(-3px); border-color: var(--border-bright); background: var(--bg-card-hover); }
-    .card-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; }
-    .card-title { font-size: 1.05rem; font-weight: 700; color: #fff; }
-    .card-subtitle { font-size: 0.72rem; color: var(--text-muted); font-family: var(--font-mono); }
+    .card-header { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.75rem; min-width: 0; }
+    .card-title-group { min-width: 0; flex: 1 1 200px; }
+    .card-title { font-size: 1.05rem; font-weight: 700; color: #fff; overflow-wrap: anywhere; }
+    .card-subtitle { font-size: 0.72rem; color: var(--text-muted); font-family: var(--font-mono); overflow-wrap: anywhere; display: block; }
     .badge {
       font-size: 0.68rem;
       font-weight: 700;
@@ -172,17 +177,18 @@
       letter-spacing: 0.5px;
       text-transform: uppercase;
       white-space: nowrap;
+      flex-shrink: 0;
     }
     .badge.status-staged { background: rgba(255, 171, 0, 0.15); color: var(--accent-amber); border: 1px solid rgba(255, 171, 0, 0.4); }
     .badge.status-partial { background: rgba(213, 0, 249, 0.15); color: var(--accent-purple); border: 1px solid rgba(213, 0, 249, 0.4); }
     .badge.status-live { background: rgba(0, 230, 118, 0.15); color: var(--accent-green); border: 1px solid rgba(0, 230, 118, 0.4); }
-    .card-desc { font-size: 0.82rem; color: var(--text-muted); line-height: 1.45; }
-    .card-meta { display: flex; gap: 1rem; font-size: 0.75rem; font-family: var(--font-mono); }
+    .card-desc { font-size: 0.82rem; color: var(--text-muted); line-height: 1.45; overflow-wrap: anywhere; }
+    .card-meta { display: flex; flex-wrap: wrap; gap: 1rem; font-size: 0.75rem; font-family: var(--font-mono); min-width: 0; }
     .meta-item { display: flex; gap: 0.35rem; }
     .meta-label { color: var(--text-muted); }
     .meta-val { color: var(--accent-cyan); font-weight: 600; }
-    .card-classes { font-size: 0.72rem; color: var(--text-muted); }
-    .card-classes code { color: #cbd5e1; font-family: var(--font-mono); background: rgba(0,0,0,0.3); padding: 0.15rem 0.35rem; border-radius: 4px; }
+    .card-classes { font-size: 0.72rem; color: var(--text-muted); overflow-wrap: anywhere; }
+    .card-classes code { color: #cbd5e1; font-family: var(--font-mono); background: rgba(0,0,0,0.3); padding: 0.15rem 0.35rem; border-radius: 4px; overflow-wrap: anywhere; }
 
     /* Graph Section Styles */
     .graph-container {
@@ -271,18 +277,21 @@
         <div class="brand-subtitle">Live Autonomous Repository Audit &#8226; Zero Token Overhead</div>
       </div>
     </div>
-    <nav class="nav-links">
-      <a href="index.html" class="nav-link">&#x2190; Hub Home</a>
+    <nav class="nav-links" aria-label="Dashboard Hub Navigation">
+      <a href="index.html" class="nav-link">Hub</a>
       <a href="test_grounds.html" class="nav-link">Test Grounds</a>
-      <a href="design_lab.html" class="nav-link">Design Lab</a>
-      <a href="../../wiki/index.html" class="nav-link">Living Wiki</a>
+      <a href="cartographer.html" class="nav-link">Cartographer</a>
+      <a href="vision_review.html" class="nav-link">Vision Review</a>
+      <a href="feature_gap_tracker.html" class="nav-link active" aria-current="page">Feature Gaps</a>
+      <a href="roadmap_matrix.html" class="nav-link">Roadmap Matrix</a>
+      <a href="roadmap_council.html" class="nav-link">Roadmap Council</a>
     </nav>
   </header>
 
   <main>
     <div class="view-switcher-bar">
-      <button id="viewBtnCards" class="view-switch-btn active" onclick="switchView('cards')">&#128202; Feature Modules (36)</button>
-      <button id="viewBtnGraph" class="view-switch-btn" onclick="switchView('graph')">&#127760; Epistemic Neural Hypergraph (42 Nodes / 25 Edges)</button>
+      <button type="button" id="viewBtnCards" class="view-switch-btn active" onclick="switchView('cards')">&#128202; Feature Modules (36)</button>
+      <button type="button" id="viewBtnGraph" class="view-switch-btn" onclick="switchView('graph')">&#127760; Epistemic Neural Hypergraph (42 Nodes / 25 Edges)</button>
     </div>
 
     <!-- 1. Feature Cards View -->
@@ -307,11 +316,11 @@
       </section>
 
       <div class="controls">
-        <input type="text" id="searchInput" class="search-input" placeholder="Filter modules or classes (e.g. acoustic, magma, minecart)..." oninput="filterCards()">
-        <button class="filter-btn active" onclick="setFilter('all', this)">All (36)</button>
-        <button class="filter-btn" onclick="setFilter('status-staged', this)">Staging Only (0)</button>
-        <button class="filter-btn" onclick="setFilter('status-partial', this)">Partial/Ghost (0)</button>
-        <button class="filter-btn" onclick="setFilter('status-live', this)">Live in Game (36)</button>
+        <input type="text" id="searchInput" class="search-input" aria-label="Filter modules or classes" placeholder="Filter modules or classes (e.g. acoustic, magma, minecart)..." oninput="filterCards()">
+        <button type="button" class="filter-btn active" onclick="setFilter('all', this)">All (36)</button>
+        <button type="button" class="filter-btn" onclick="setFilter('status-staged', this)">Staging Only (0)</button>
+        <button type="button" class="filter-btn" onclick="setFilter('status-partial', this)">Partial/Ghost (0)</button>
+        <button type="button" class="filter-btn" onclick="setFilter('status-live', this)">Live in Game (36)</button>
       </div>
 
       <section id="cardsGrid" class="cards-grid">
@@ -957,12 +966,12 @@
       </section>
 
       <div class="controls">
-        <input type="text" id="graphSearchInput" class="search-input" placeholder="Filter nodes or edges (e.g. avalanche, magma, shader)..." oninput="filterGraph()">
-        <button class="filter-btn active" onclick="setGraphFilter('all', this)">All Hyperedges (25)</button>
-        <button class="filter-btn" onclick="setGraphFilter('tense', this)">High-Tension Gaps (3)</button>
-        <button class="filter-btn" onclick="setGraphFilter('resolved', this)">Resolved Bridges (22)</button>
-        <button class="filter-btn" onclick="resetGraphView()">Reset View &bull; Center</button>
-        <button class="filter-btn" id="togglePhysicsBtn" onclick="togglePhysics()">Pause Dynamics</button>
+        <input type="text" id="graphSearchInput" class="search-input" aria-label="Filter nodes or edges" placeholder="Filter nodes or edges (e.g. avalanche, magma, shader)..." oninput="filterGraph()">
+        <button type="button" class="filter-btn active" onclick="setGraphFilter('all', this)">All Hyperedges (25)</button>
+        <button type="button" class="filter-btn" onclick="setGraphFilter('tense', this)">High-Tension Gaps (3)</button>
+        <button type="button" class="filter-btn" onclick="setGraphFilter('resolved', this)">Resolved Bridges (22)</button>
+        <button type="button" class="filter-btn" onclick="resetGraphView()">Reset View &bull; Center</button>
+        <button type="button" class="filter-btn" id="togglePhysicsBtn" onclick="togglePhysics()">Pause Dynamics</button>
       </div>
 
       <div class="graph-container">

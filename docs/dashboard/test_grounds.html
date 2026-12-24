@@ -47,13 +47,15 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      flex-wrap: wrap;
+      gap: 1rem;
       position: sticky;
       top: 0;
       z-index: 100;
       box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
     }
 
-    .brand { display: flex; align-items: center; gap: 0.85rem; }
+    .brand { display: flex; align-items: center; gap: 0.85rem; min-width: 0; }
     .brand-logo {
       width: 36px; height: 36px;
       background: linear-gradient(135deg, var(--accent-cyan), var(--accent-blue));
@@ -61,16 +63,20 @@
       display: flex; align-items: center; justify-content: center;
       font-weight: 900; color: #000; font-family: var(--font-mono); font-size: 1.2rem;
       box-shadow: 0 0 14px rgba(0, 229, 255, 0.4);
+      flex-shrink: 0;
     }
     .brand-title { font-weight: 800; font-size: 1.15rem; color: #fff; }
     .brand-subtitle { font-size: 0.72rem; color: var(--accent-cyan); font-family: var(--font-mono); letter-spacing: 0.5px; }
 
-    .nav-links { display: flex; gap: 0.75rem; flex-wrap: wrap; }
+    .nav-links { display: flex; gap: 0.45rem; flex-wrap: wrap; align-items: center; }
     .nav-link {
-      color: var(--text-muted); text-decoration: none; font-size: 0.82rem; font-family: var(--font-mono);
-      padding: 0.35rem 0.75rem; border-radius: 6px; border: 1px solid transparent; transition: all 0.2s;
+      color: var(--text-muted); text-decoration: none; font-size: 0.78rem; font-family: var(--font-mono);
+      padding: 0.35rem 0.68rem; border-radius: 6px; border: 1px solid transparent; transition: all 0.2s;
+      white-space: nowrap;
     }
-    .nav-link:hover { color: #fff; border-color: var(--border-bright); background: rgba(255, 255, 255, 0.04); }
+    .nav-link:hover, .nav-link.active {
+      color: var(--accent-cyan); border-color: rgba(0, 229, 255, 0.35); background: rgba(0, 229, 255, 0.08);
+    }
 
     .hero-banner {
       padding: 1.75rem 2rem;
@@ -115,7 +121,7 @@
     .cards-grid {
       padding: 1.75rem 2rem 3rem;
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(355px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 355px), 1fr));
       gap: 1.4rem;
       flex: 1;
     }
@@ -129,6 +135,7 @@
       flex-direction: column;
       transition: all 0.22s;
       cursor: pointer;
+      min-width: 0;
     }
     .test-card:hover {
       border-color: var(--accent-cyan);
@@ -169,36 +176,45 @@
       font-weight: 700;
     }
 
-    .card-body { padding: 1.15rem; display: flex; flex-direction: column; flex: 1; }
-    .card-title { font-size: 1.04rem; font-weight: 800; color: #fff; margin-bottom: 0.35rem; }
+    .card-body { padding: 1.15rem; display: flex; flex-direction: column; flex: 1; min-width: 0; }
+    .card-title { font-size: 1.04rem; font-weight: 800; color: #fff; margin-bottom: 0.35rem; overflow-wrap: anywhere; }
     .card-coords {
       font-family: var(--font-mono); font-size: 0.73rem; color: var(--accent-amber);
       margin-bottom: 0.65rem; display: flex; align-items: center; gap: 0.4rem;
+      overflow-wrap: anywhere;
     }
-    .card-desc { font-size: 0.82rem; color: var(--text-muted); line-height: 1.48; margin-bottom: 0.85rem; flex: 1; }
+    .card-desc { font-size: 0.82rem; color: var(--text-muted); line-height: 1.48; margin-bottom: 0.85rem; flex: 1; overflow-wrap: anywhere; }
 
     .quick-cmd-strip {
-      display: flex; gap: 0.35rem; flex-wrap: wrap; margin-bottom: 0.85rem;
+      display: flex; gap: 0.35rem; flex-wrap: wrap; margin-bottom: 0.85rem; min-width: 0;
     }
     .cmd-chip {
       background: rgba(0, 229, 255, 0.08); border: 1px solid rgba(0, 229, 255, 0.3);
       color: var(--accent-cyan); font-family: var(--font-mono); font-size: 0.7rem;
-      padding: 2px 7px; border-radius: 4px;
+      padding: 2px 7px; border-radius: 4px; overflow-wrap: anywhere;
     }
 
-    .card-actions { display: flex; gap: 0.5rem; margin-top: auto; }
+    .card-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: auto; min-width: 0; }
     .btn-launch {
-      flex: 1; background: linear-gradient(135deg, #00b0ff, #00e5ff); color: #000; font-weight: 800;
+      flex: 1 1 140px; background: linear-gradient(135deg, #00b0ff, #00e5ff); color: #000; font-weight: 800;
       border: none; padding: 0.5rem 0.75rem; border-radius: 6px; font-size: 0.78rem; cursor: pointer;
+      min-block-size: 30px; min-inline-size: 24px;
       display: flex; align-items: center; justify-content: center; gap: 0.4rem; transition: all 0.2s;
     }
     .btn-launch:hover { box-shadow: 0 0 16px rgba(0, 229, 255, 0.5); transform: translateY(-1px); }
     .btn-cmd {
       background: rgba(255, 255, 255, 0.06); color: var(--text); border: 1px solid var(--border-bright);
       padding: 0.5rem 0.75rem; border-radius: 6px; font-size: 0.75rem; font-family: var(--font-mono);
+      min-block-size: 30px; min-inline-size: 24px; max-width: 100%; overflow-wrap: anywhere;
       cursor: pointer; transition: all 0.2s;
     }
     .btn-cmd:hover { color: #fff; border-color: var(--accent-cyan); background: rgba(0, 229, 255, 0.12); }
+    .btn-launch[data-copied], .btn-cmd[data-copied], .modal-copy-mini[data-copied] {
+      outline: 2px solid var(--accent-green); outline-offset: 1px;
+    }
+    .btn-launch[data-failed], .btn-cmd[data-failed], .modal-copy-mini[data-failed] {
+      outline: 2px solid #ff1744; outline-offset: 1px;
+    }
 
     /* Detail Modal */
     .modal-backdrop {
@@ -252,15 +268,16 @@
 
     .modal-cmd-list { display: flex; flex-direction: column; gap: 0.5rem; }
     .modal-cmd-item {
-      display: flex; align-items: center; justify-content: space-between; gap: 0.6rem;
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.6rem;
       background: rgba(7, 10, 16, 0.75); border: 1px solid var(--border); border-radius: 6px;
-      padding: 0.45rem 0.65rem; font-family: var(--font-mono); font-size: 0.76rem;
+      padding: 0.45rem 0.65rem; font-family: var(--font-mono); font-size: 0.76rem; min-width: 0;
     }
-    .modal-cmd-code { color: var(--accent-green); font-weight: 700; }
-    .modal-cmd-note { color: var(--text-muted); font-size: 0.72rem; flex: 1; }
+    .modal-cmd-code { color: var(--accent-green); font-weight: 700; overflow-wrap: anywhere; }
+    .modal-cmd-note { color: var(--text-muted); font-size: 0.72rem; flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
     .modal-copy-mini {
       background: rgba(0, 229, 255, 0.14); color: var(--accent-cyan); border: 1px solid rgba(0, 229, 255, 0.45);
       border-radius: 4px; padding: 3px 8px; font-family: var(--font-mono); font-size: 0.7rem; cursor: pointer;
+      min-block-size: 26px; min-inline-size: 24px; flex-shrink: 0;
     }
     .modal-copy-mini:hover { background: var(--accent-cyan); color: #000; }
 
@@ -271,17 +288,21 @@
     }
     .modal-footer { display: flex; gap: 0.75rem; flex-wrap: wrap; }
 
-    /* Toast */
+    /* Live Status Toast */
     #toastMsg {
       position: fixed; bottom: 24px; right: 24px; background: #00e5ff; color: #000;
       font-weight: 800; font-family: var(--font-mono); font-size: 0.85rem;
       padding: 10px 18px; border-radius: 8px; box-shadow: 0 6px 20px rgba(0, 229, 255, 0.4);
-      display: none; z-index: 1000; animation: fadeIn 0.2s ease;
+      opacity: 0; pointer-events: none; transform: translateY(10px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 1000; max-width: min(460px, calc(100vw - 48px)); overflow-wrap: anywhere;
     }
+    #toastMsg.show { opacity: 1; transform: translateY(0); }
+    #toastMsg.is-error { background: #ff1744; color: #fff; }
 
-    @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(10px); }
-      to { opacity: 1; transform: translateY(0); }
+    @media (prefers-reduced-motion: reduce) {
+      .test-card, .card-thumb, .btn-launch, .btn-cmd, #toastMsg { transition: none; }
+      .test-card:hover { transform: none; }
     }
   </style>
 </head>
@@ -295,12 +316,14 @@
         <div class="brand-subtitle">DEDICATED IMMUTABLE BENCHMARK SEED: 3249654f4f44954 (0x03249654F4F44954)</div>
       </div>
     </div>
-    <nav class="nav-links">
-      <a href="index.html" class="nav-link">← Executive Hub</a>
-      <a href="roadmap_matrix.html" class="nav-link" style="color:#d500f9; border-color:rgba(213,0,249,0.4)">🗺️ Strategic Roadmap</a>
-      <a href="vision_review.html" class="nav-link" style="color:#00e5ff; border-color:rgba(0,229,255,0.4)">👁️ Vision Review</a>
+    <nav class="nav-links" aria-label="Dashboard Hub Navigation">
+      <a href="index.html" class="nav-link">Hub</a>
+      <a href="test_grounds.html" class="nav-link active" aria-current="page">Test Grounds</a>
+      <a href="cartographer.html" class="nav-link">Cartographer</a>
+      <a href="vision_review.html" class="nav-link">Vision Review</a>
       <a href="feature_gap_tracker.html" class="nav-link">Feature Gaps</a>
-      <a href="../PRD_MASTER.md" target="_blank" class="nav-link">PRD Master</a>
+      <a href="roadmap_matrix.html" class="nav-link">Roadmap Matrix</a>
+      <a href="roadmap_council.html" class="nav-link">Roadmap Council</a>
     </nav>
   </header>
 
@@ -320,19 +343,19 @@
 
   <div class="controls-bar">
     <div class="filter-group" id="filterGroup">
-      <button class="filter-pill active" data-cat="all">All Tests</button>
-      <button class="filter-pill" data-cat="destruction" style="border-color:rgba(255,87,34,0.6); color:#ff8a65;">💥 Destruction &amp; Weather</button>
-      <button class="filter-pill" data-cat="surface">Surface Colony</button>
-      <button class="filter-pill" data-cat="cavern1">Cavern 1 (Spore)</button>
-      <button class="filter-pill" data-cat="cavern2">Cavern 2 (Sea)</button>
-      <button class="filter-pill" data-cat="cavern3">Cavern 3 (Magma)</button>
-      <button class="filter-pill" data-cat="crafting">Crafting &amp; Industry</button>
-      <button class="filter-pill" data-cat="god" style="border-color:rgba(213,0,249,0.5); color:#ea80fc;">⚡ Project God</button>
+      <button type="button" class="filter-pill active" data-cat="all">All Tests</button>
+      <button type="button" class="filter-pill" data-cat="destruction" style="border-color:rgba(255,87,34,0.6); color:#ff8a65;">💥 Destruction &amp; Weather</button>
+      <button type="button" class="filter-pill" data-cat="surface">Surface Colony</button>
+      <button type="button" class="filter-pill" data-cat="cavern1">Cavern 1 (Spore)</button>
+      <button type="button" class="filter-pill" data-cat="cavern2">Cavern 2 (Sea)</button>
+      <button type="button" class="filter-pill" data-cat="cavern3">Cavern 3 (Magma)</button>
+      <button type="button" class="filter-pill" data-cat="crafting">Crafting &amp; Industry</button>
+      <button type="button" class="filter-pill" data-cat="god" style="border-color:rgba(213,0,249,0.5); color:#ea80fc;">⚡ Project God</button>
     </div>
     <div class="sort-search-group">
-      <input type="text" id="searchInput" class="search-input" placeholder="🔍 Search tests, commands, physics...">
-      <button class="sort-btn active" id="sortNewestBtn" onclick="setSortOrder('desc')">📅 Newest First</button>
-      <button class="sort-btn" id="sortOldestBtn" onclick="setSortOrder('asc')">📅 Oldest First</button>
+      <input type="text" id="searchInput" class="search-input" aria-label="Search test grounds" placeholder="🔍 Search tests, commands, physics...">
+      <button type="button" class="sort-btn active" id="sortNewestBtn" onclick="setSortOrder('desc')">📅 Newest First</button>
+      <button type="button" class="sort-btn" id="sortOldestBtn" onclick="setSortOrder('asc')">📅 Oldest First</button>
     </div>
   </div>
 
@@ -343,7 +366,7 @@
     <div class="modal-box">
       <div class="modal-hero-img-wrap">
         <img id="modalImg" class="modal-hero-img" src="" alt="Test Screenshot">
-        <button class="modal-close-btn" onclick="closeModal()">✕ Close [ESC]</button>
+        <button type="button" class="modal-close-btn" aria-label="Close modal" onclick="closeModal()">✕ Close [ESC]</button>
       </div>
       <div class="modal-content">
         <div class="modal-meta-row" id="modalMetaRow"></div>
@@ -364,18 +387,18 @@
         <div class="modal-history" id="modalHistory"></div>
 
         <div class="modal-footer">
-          <button class="btn-launch" id="modalLaunchBtn">▶ Copy Direct Launch Command</button>
-          <button class="btn-cmd" id="modalTeleportBtn">📋 Copy In-Game /test Command</button>
-          <button class="btn-cmd" onclick="closeModal()">Close</button>
+          <button type="button" class="btn-launch" id="modalLaunchBtn" aria-label="Copy Direct Launch Command">▶ Copy Direct Launch Command</button>
+          <button type="button" class="btn-cmd" id="modalTeleportBtn" aria-label="Copy In-Game /test Command">📋 Copy In-Game /test Command</button>
+          <button type="button" class="btn-cmd" onclick="closeModal()">Close</button>
         </div>
       </div>
     </div>
   </div>
 
-  <div id="toastMsg">Command Copied!</div>
+  <div id="toastMsg" role="status" aria-live="polite"></div>
 
   <script>
-    const REPO_ROOT = "C:\\Users\\para-\\Documents\\antigravity\\Project Chimera";
+    const REPO_ROOT = "c:\\Users\\para-\\Documents\\antigravity\\Project Chimera";
 
     const SCENARIOS = [
       {
@@ -1038,7 +1061,7 @@
         const badgeStyle = s.badgeColor ? `background:${s.badgeColor}; color:${s.badgeText || '#000'}; border-color:${s.badgeColor};` : "";
         const cmdChips = (s.commands || []).slice(0, 3).map(c => `<span class="cmd-chip">${escapeHtml(c.cmd)}</span>`).join("");
         return `
-          <div class="test-card" onclick="openModal('${s.id}')">
+          <article class="test-card" onclick="openModal('${s.id}')">
             <div class="card-thumb-wrap">
               <img class="card-thumb" src="${s.img}" alt="${escapeHtml(s.title)}" loading="lazy">
               <span class="card-badge-pos" style="${badgeStyle}">${escapeHtml(s.badge)}</span>
@@ -1052,11 +1075,11 @@
               <div class="card-desc">${escapeHtml(s.desc)}</div>
               <div class="quick-cmd-strip">${cmdChips}</div>
               <div class="card-actions" onclick="event.stopPropagation()">
-                <button class="btn-launch" onclick="copyLaunch('${s.launchArg}')">▶ Launch Test</button>
-                <button class="btn-cmd" onclick="copyText('${s.chatCmd}', 'Copied: ${s.chatCmd}')">${escapeHtml(s.chatCmd)}</button>
+                <button type="button" class="btn-launch" aria-label="Launch Test for ${escapeHtml(s.title)}" onclick="copyLaunch('${escapeJs(s.launchArg)}', this)">▶ Launch Test</button>
+                <button type="button" class="btn-cmd" aria-label="${escapeHtml(s.chatCmd)} — copy in-game command" onclick="copyText('${escapeJs(s.chatCmd)}', 'Copied: ${escapeJs(s.chatCmd)}', this)">${escapeHtml(s.chatCmd)}</button>
               </div>
             </div>
-          </div>
+          </article>
         `;
       }).join("");
     }
@@ -1081,17 +1104,18 @@
         <div class="modal-cmd-item">
           <span class="modal-cmd-code">${escapeHtml(c.cmd)}</span>
           <span class="modal-cmd-note">${escapeHtml(c.note)}</span>
-          <button class="modal-copy-mini" onclick="copyText('${escapeJs(c.cmd)}', 'Copied: ${escapeJs(c.cmd)}')">Copy</button>
+          <button type="button" class="modal-copy-mini" aria-label="Copy command ${escapeHtml(c.cmd)}" onclick="copyText('${escapeJs(c.cmd)}', 'Copied: ${escapeJs(c.cmd)}', this)">Copy</button>
         </div>
       `).join("");
 
       document.getElementById("modalHistory").innerHTML = `<strong>Engineering &amp; Physics Notes:</strong> ${escapeHtml(s.history)}`;
 
       const launchBtn = document.getElementById("modalLaunchBtn");
-      launchBtn.onclick = () => copyLaunch(s.launchArg);
+      launchBtn.onclick = () => copyLaunch(s.launchArg, launchBtn);
       const tpBtn = document.getElementById("modalTeleportBtn");
       tpBtn.innerText = `📋 Copy ${s.chatCmd}`;
-      tpBtn.onclick = () => copyText(s.chatCmd, `Copied in-game command: ${s.chatCmd}`);
+      tpBtn.setAttribute("aria-label", `Copy ${s.chatCmd} in-game command`);
+      tpBtn.onclick = () => copyText(s.chatCmd, `Copied in-game command: ${s.chatCmd}`, tpBtn);
 
       document.getElementById("detailModal").classList.add("open");
     }
@@ -1114,25 +1138,70 @@
       return String(str).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
     }
 
-    function copyText(text, msg) {
-      navigator.clipboard.writeText(text).then(() => {
-        showToast(msg || "Copied to clipboard!");
-      }).catch(() => {
-        showToast(msg || "Copied!");
-      });
+    const copyTimers = new WeakMap();
+    let lastToastMsg = "";
+
+    function legacyCopy(text) {
+      const previousFocus = document.activeElement;
+      const field = Object.assign(document.createElement("textarea"), { value: text });
+      field.setAttribute("readonly", "");
+      field.style.cssText = "position:fixed;inset-block-start:0;opacity:0";
+      document.body.append(field);
+      field.select();
+      try {
+        return document.execCommand("copy");
+      } finally {
+        field.remove();
+        previousFocus?.focus({ preventScroll: true });
+      }
     }
 
-    function copyLaunch(testArg) {
-      const fullCmd = `cd "${REPO_ROOT}"; .\\TESTS\\Launch_TestGame_Seed_3249654f4f44954.bat ${testArg}`;
-      copyText(fullCmd, `Copied launch command for ${testArg}! Paste into PowerShell or CMD.`);
+    async function copyText(text, msg, button) {
+      let ok = false;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+          ok = true;
+        } else {
+          ok = legacyCopy(text);
+        }
+      } catch {
+        ok = legacyCopy(text);
+      }
+      if (button instanceof HTMLElement) {
+        clearTimeout(copyTimers.get(button));
+        button.removeAttribute("data-copied");
+        button.removeAttribute("data-failed");
+        void button.offsetWidth;
+        button.setAttribute(ok ? "data-copied" : "data-failed", "");
+        copyTimers.set(button, setTimeout(() => {
+          button.removeAttribute("data-copied");
+          button.removeAttribute("data-failed");
+        }, 2200));
+      }
+      showToast(ok ? (msg || "Copied to clipboard!") : "Copy failed — select and copy manually", !ok);
     }
 
-    function showToast(msg) {
+    function copyLaunch(testArg, button) {
+      const fullCmd = `cd /d "${REPO_ROOT}" && TESTS\\Launch_TestGame_Seed_3249654f4f44954.bat ${testArg}`;
+      copyText(fullCmd, `Copied Windows CMD launch command for ${testArg}!`, button);
+    }
+
+    function showToast(msg, isError = false) {
       const toast = document.getElementById("toastMsg");
-      toast.innerText = msg;
-      toast.style.display = "block";
+      let finalMsg = msg;
+      if (finalMsg === lastToastMsg) finalMsg += "\u00A0";
+      lastToastMsg = finalMsg;
       clearTimeout(window._toastTimer);
-      window._toastTimer = setTimeout(() => { toast.style.display = "none"; }, 3500);
+      toast.classList.remove("show", "is-error");
+      toast.textContent = "";
+      if (isError) toast.classList.add("is-error");
+      toast.classList.add("show");
+      requestAnimationFrame(() => { toast.textContent = finalMsg; });
+      window._toastTimer = setTimeout(() => {
+        toast.classList.remove("show", "is-error");
+        toast.textContent = "";
+      }, 3500);
     }
 
     document.getElementById("filterGroup").addEventListener("click", e => {

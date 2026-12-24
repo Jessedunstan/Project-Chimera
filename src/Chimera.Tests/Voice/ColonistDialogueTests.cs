@@ -10,6 +10,7 @@ using Xunit;
 
 namespace Chimera.Tests.Voice;
 
+[Collection(PerfTestCollection.Name)]
 public sealed class ColonistDialogueTests
 {
     private static ColonistSpeechState State(
