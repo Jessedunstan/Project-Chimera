@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using Chimera.Core.Macro.Items;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Physics;
+using Chimera.Core.Possession;
 
 namespace Chimera.Core.Micro.AI;
 
@@ -61,13 +62,64 @@ public sealed class CollectorOrbFamiliarEngine
     private bool _initialized;
     private float _orbitAngleRad;
     private float _collectionFlash01;
+    private OrbBondAndFilterEngine? _bondAndFilter;
+    private bool _requireOrbBondForActiveAbilities;
 
     public bool IsEnabled { get; set; } = true;
     public float PickupRadiusM { get; set; } = DefaultPickupRadiusM;
     public CollectorOrbState State { get; private set; } = CollectorOrbState.OrbitingHero;
+    public OrbBondAndFilterEngine? BondAndFilter => _bondAndFilter;
+    public bool RequireOrbBondForActiveAbilities
+    {
+        get => _requireOrbBondForActiveAbilities;
+        set => _requireOrbBondForActiveAbilities = value;
+    }
 
     public Vector3 Position => _position;
     public Vector3 Velocity => _velocity;
+
+    /// <summary>
+    /// Attaches the <see cref="OrbBondAndFilterEngine"/> for birth manifestation, AgeBond taming,
+    /// KeepFilter material triage, and idle-tick CliffDump / DumpPortal ejection (REQ-ORB-02 &amp; REQ-ORB-03).
+    /// </summary>
+    public void AttachBondAndFilterEngine(OrbBondAndFilterEngine bondAndFilter, bool enforceAgeBondGate = true)
+    {
+        _bondAndFilter = bondAndFilter;
+        _requireOrbBondForActiveAbilities = enforceAgeBondGate;
+    }
+
+    /// <summary>
+    /// Tames/bonds with the birth-manifested orb at AgeBond (REQ-ORB-02).
+    /// </summary>
+    public bool TameOrb(OrbBondRank rank, in OrbBondAndFilterSettings settings)
+    {
+        _bondAndFilter ??= new OrbBondAndFilterEngine();
+        return _bondAndFilter.TameOrb(rank, in settings);
+    }
+
+    /// <summary>
+    /// Configures a player KeepFilter rule for a specific material (REQ-ORB-03).
+    /// </summary>
+    public void SetKeepFilter(MaterialId material, OrbKeepRule rule)
+    {
+        _bondAndFilter ??= new OrbBondAndFilterEngine();
+        _bondAndFilter.SetMaterialKeepFilter(material, rule);
+    }
+
+    /// <summary>
+    /// Executes the idle-tick CliffDump / DumpPortal scheduler when CPU budget is spare (REQ-ORB-03).
+    /// </summary>
+    public int StepCliffDumpPortal(
+        ulong microTickIndex,
+        Vector3 heroPosition,
+        double lastSimStepMs,
+        in OrbBondAndFilterSettings settings,
+        Func<int, int, int, bool>? isSolidVoxel,
+        MaterialBagOfHolding materialBag)
+    {
+        if (_bondAndFilter == null) return 0;
+        return _bondAndFilter.StepCliffDumpIdleTick(microTickIndex, heroPosition, lastSimStepMs, in settings, isSolidVoxel, materialBag);
+    }
 
     public void Reset(Vector3 heroPosition)
     {
@@ -116,9 +168,13 @@ public sealed class CollectorOrbFamiliarEngine
             _targetDebrisIndex = -1;
         }
 
+        // Birth manifestation (REQ-ORB-02): before OrbBond/TameOrb at AgeBond, the orb manifests as
+        // a seemingly useless glowing light that orbits quietly without vacuuming debris.
+        bool activeAbilitiesUnlocked = !_requireOrbBondForActiveAbilities || (_bondAndFilter != null && _bondAndFilter.IsOrbBonded);
+
         // 1. Validate current target or acquire nearest mined micro-voxel debris around hero
         bool hasValidTarget = false;
-        if (_targetDebrisIndex >= 0 &&
+        if (activeAbilitiesUnlocked && _targetDebrisIndex >= 0 &&
             detonateEngine.TryGetActiveDebris(_targetDebrisIndex, out Vector3 currentTargetPos, out MaterialId currentMat) &&
             MaterialBagOfHolding.CanAcceptMaterial(currentMat) &&
             Vector3.DistanceSquared(currentTargetPos, heroPosition) <= PickupRadiusM * PickupRadiusM * 1.4f)
@@ -128,7 +184,7 @@ public sealed class CollectorOrbFamiliarEngine
             hasValidTarget = true;
         }
 
-        if (!hasValidTarget)
+        if (activeAbilitiesUnlocked && !hasValidTarget)
         {
             int foundIdx = detonateEngine.FindNearestCollectibleDebris(
                 heroPosition,
@@ -149,6 +205,11 @@ public sealed class CollectorOrbFamiliarEngine
                 _targetMaterial = MaterialId.None;
             }
         }
+        else if (!activeAbilitiesUnlocked)
+        {
+            _targetDebrisIndex = -1;
+            _targetMaterial = MaterialId.None;
+        }
 
         if (hasValidTarget)
         {
@@ -161,11 +222,7 @@ public sealed class CollectorOrbFamiliarEngine
                 State = CollectorOrbState.Vacuuming;
                 if (detonateEngine.TryConsumeDebris(_targetDebrisIndex, out MaterialId collectedMat, out _))
                 {
-                    if (materialBag.TryDepositMaterial(collectedMat, 1))
-                    {
-                        _lastCollectedMaterial = collectedMat;
-                        _collectionFlash01 = 1.0f;
-                    }
+                    DepositOrQueueCliffDump(collectedMat, materialBag);
                 }
                 _targetDebrisIndex = -1;
 
@@ -180,11 +237,7 @@ public sealed class CollectorOrbFamiliarEngine
                     if (extraIdx < 0) break;
                     if (detonateEngine.TryConsumeDebris(extraIdx, out MaterialId extraMat, out _))
                     {
-                        if (materialBag.TryDepositMaterial(extraMat, 1))
-                        {
-                            _lastCollectedMaterial = extraMat;
-                            _collectionFlash01 = 1.0f;
-                        }
+                        DepositOrQueueCliffDump(extraMat, materialBag);
                     }
                 }
             }
@@ -215,6 +268,24 @@ public sealed class CollectorOrbFamiliarEngine
 
             _velocity = Vector3.Lerp(_velocity, desiredVel, 0.20f);
             _position += _velocity * FixedDeltaSeconds;
+        }
+    }
+
+    private void DepositOrQueueCliffDump(MaterialId material, MaterialBagOfHolding materialBag)
+    {
+        bool stored = _bondAndFilter != null && _bondAndFilter.IsOrbBonded
+            ? _bondAndFilter.ProcessCollectedMaterial(material, 1, materialBag)
+            : materialBag.TryDepositMaterial(material, 1);
+
+        if (stored)
+        {
+            _lastCollectedMaterial = material;
+            _collectionFlash01 = 1.0f;
+        }
+        else if (_bondAndFilter != null && _bondAndFilter.IsOrbBonded)
+        {
+            // Filtered out -> queued for DumpPortal, still pulse flash softly
+            _collectionFlash01 = MathF.Max(_collectionFlash01, 0.45f);
         }
     }
 

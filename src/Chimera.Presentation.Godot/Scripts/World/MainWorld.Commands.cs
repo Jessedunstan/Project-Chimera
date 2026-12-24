@@ -102,6 +102,13 @@ public partial class MainWorld
         if (TryHandleCollectorOrbCommand(verb, parts)) return;
         if (TryHandlePhaseEMobileMountsCommand(verb, parts)) return;
         if (TryHandlePhaseEFoveatedLodCommand(verb, parts)) return;
+        if (TryHandleOrbProgressionCommand(verb, parts)) return;
+        if (TryHandleTimelineAndHostLockCommand(verb, parts)) return;
+        if (TryHandleCodexAndConspiracyCommand(verb, parts)) return;
+        if (TryHandlePortalsAndGuildCommand(verb, parts)) return;
+        if (TryHandleCampfireAndAbyssCommand(verb, parts)) return;
+        if (TryHandleManaBossArenaCommand(verb, parts)) return;
+        if (TryHandleHollowEarthDimensionCommand(verb, parts)) return;
         if (!isSlashCommand && TryHandleVoiceCommandFallback(dispatchCmd)) return;
         if (TryAnswerUnknownVoiceLine(cmd)) return;
 

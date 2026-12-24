@@ -126,3 +126,44 @@
 | `ArmoredTrenchCrab` | 44 | `cre_marine_benthic_trench_crab_v1` | [Trench Crab Sheet](assets/creatures/references/cre_marine_benthic_trench_crab_v1.png) | 185.0 | 1.35 | 2 | Benthic Seafloor |
 | `SoarManta` *(Sky)* | — | `cre_marine_epipelagic_reef_manta_ray_v1` | [Manta Ray Sheet](assets/creatures/references/cre_marine_epipelagic_reef_manta_ray_v1.png) | — | — | — | Sky Archipelago Glider |
 | `SkyLeviathan` *(Sky)* | — | `cre_marine_abyssal_leviathan_v1` | [Leviathan Sheet](assets/creatures/references/cre_marine_abyssal_leviathan_v1.png) | — | — | — | Sky Archipelago Colossus |
+
+---
+
+## 4. Numbered Creature Codex (`absorbed` vs. `became`) & `Redeem` Per-Species Rules (`REQ-ORB-12`)
+
+- **Sequential ID Invariant:** Every creature and humanoid holds a permanent sequential Codex ID (`1..N`). Any newly introduced species **must append at the end** without renumbering existing entries.
+- **`absorbed` Rule (All Mortal/Physical Entries):** Killing an individual of a species (and absorbing its First-Soul orb) unlocks **`absorbed`** for that Codex entry immediately upon discovery.
+- **`Redeem` & `became` Rule:** Once the player has discovered at least **`CodexRedeemMin`** (`30`) creatures, the Codex **`Redeem`** button unlocks. Clicking **`Redeem`** unlocks **`became`** for any entry whose qualifying feat has been earned via one of three paths:
+  1. **Lifecycle / Offspring:** Completing the species' natural lifecycle or spawning offspring.
+  2. **Possession Lock-In:** Selecting **Stay as host** / locking into that species as a primary host via orb possession (`HostLockSec`).
+  3. **Empathy / Befriending:** Building empathy through non-violent care (feeding, patting, gifting, or calming) up to the species' threshold.
+
+| Codex ID | `CreatureSpeciesId` | `absorbed` Rule (Kill & Orb Absorb) | `became` Earning Rules (Redeemable at `CodexRedeemMin = 30`) |
+|---|---|---|---|
+| `1` | `Dwarf` | Slay a Dwarf and absorb its orb | **(1)** Raise offspring to adulthood; **(2)** Lock in Dwarf host; **(3)** Befriend/aid via tavern/workplace empathy (`1.0`) |
+| `2` | `HighElf` | Slay a High Elf and absorb its orb | **(1)** Complete canopy lineage/offspring; **(2)** Lock in High Elf host; **(3)** Empathize/trade peacefully (`1.0`) |
+| `3` | `Human` | Slay a Human and absorb its orb | **(1)** Raise human offspring; **(2)** Lock in Human host; **(3)** Befriend via aid/barter (`1.0`) |
+| `4` | `Goblin` | Slay a Goblin raider and absorb its orb | **(1)** Breed/mature raider lineage; **(2)** Lock in Goblin host; **(3)** Pacify & feed/gift repeatedly (`1.35`) |
+| `5` | `SubterraneanTroglodyte` | Slay a Troglodyte and absorb its orb | **(1)** Survive deep-cavern brood cycle; **(2)** Lock in Troglodyte host; **(3)** Offer glowing fungi/meat without combat (`1.40`) |
+| `6` | `CavernQuadruped` | Slay a Cavern Quadruped and absorb its orb | **(1)** Rear calf/offspring; **(2)** Lock in Quadruped host; **(3)** Feed moss & pat flank (`0.85`) |
+| `7` | `GreenLizard` | Slay a Green Lizard and absorb its orb | **(1)** Hatch/mature lizard brood; **(2)** Lock in Green Lizard host; **(3)** Tame by feeding live/dead prey (`1.0`) |
+| `8` | `PinkLizard` | Slay a Pink Lizard and absorb its orb | **(1)** Complete climber lifecycle/offspring; **(2)** Lock in Pink Lizard host; **(3)** Feed batflies & pat crest (`1.0`) |
+| `9` | `RedLizardApex` | Slay a Red Lizard Apex and absorb its orb | **(1)** Spawn apex brood; **(2)** Lock in Red Lizard host; **(3)** Sustained apex prey-gifting (`1.75`) |
+| `10` | `WhiteLizard` | Slay a White Lizard and absorb its orb | **(1)** Complete ambush brood cycle; **(2)** Lock in White Lizard host; **(3)** Feed prey while unstealthed (`1.15`) |
+| `11` | `CyanLizard` | Slay a Cyan Lizard and absorb its orb | **(1)** Complete aerial leap brood; **(2)** Lock in Cyan Lizard host; **(3)** Feed & reciprocate jet-perch play (`1.10`) |
+| `12` | `Batfly` | Swat/slay a Batfly and absorb its micro-orb | **(1)** Complete swarm lifecycle / spawn brood; **(2)** Lock in Batfly host; **(3)** Scatter sweet spores to gather swarm (`0.70`) |
+| `13` | `ForgottenBeastQuadruped` | Slay the Quadruped Titan and absorb its orb | **(1)** Endure full subterranean epoch / offspring; **(2)** Lock in Titan host *(Empathy N/A)* |
+| `14` | `ForgottenBeastSerpent` | Slay the Serpent Titan and absorb its orb | **(1)** Complete shedding/spawning cycle; **(2)** Lock in Serpent Titan host *(Empathy N/A)* |
+| `15` | `ForgottenBeastBlob` | Dissolve/slay the Blob Titan and absorb its orb | **(1)** Complete mitotic split/offspring; **(2)** Lock in Blob Titan host *(Empathy N/A)* |
+| `16` | `ForgottenBeastArthropod` | Slay the Arthropod Titan and absorb its orb | **(1)** Complete molt/brood cycle; **(2)** Lock in Arthropod Titan host *(Empathy N/A)* |
+| `17` | `ForgottenBeastAvian` | Slay the Avian Titan and absorb its orb | **(1)** Complete cavern roost brood; **(2)** Lock in Avian Titan host *(Empathy N/A)* |
+| `18` | `ForgottenBeastHumanoid` | Slay the Humanoid Titan and absorb its orb | **(1)** Complete ancient titan cycle; **(2)** Lock in Humanoid Titan host *(Empathy N/A)* |
+| `19` | `ThrallSeveredHand` | Destroy the Severed Hand thrall and absorb its orb | **(2)** Lock in via possession *(no lifecycle/empathy)* |
+| `20` | `ThrallSeveredHead` | Destroy the Severed Head thrall and absorb its orb | **(2)** Lock in via possession *(no lifecycle/empathy)* |
+| `21` | `ThrallSkeletalRemains` | Shatter the Skeletal Remains thrall and absorb its orb | **(2)** Lock in via possession *(no lifecycle/empathy)* |
+| `22` | `EvolutionaryRobot` | Disable the Clockwork Automaton and absorb its core orb | **(2)** Lock in via possession; **(3)** Calibrate/pat chassis (`1.20`) *(no biological offspring)* |
+| `23` | `ReefMantaRay` | Slay a Reef Manta Ray and absorb its orb | **(1)** Complete pelagic migration/pup birth; **(2)** Lock in Manta host; **(3)** Swim alongside & feed (`0.90`) |
+| `24` | `AbyssalAngler` | Slay an Abyssal Angler and absorb its orb | **(1)** Complete bathypelagic spawning cycle; **(2)** Lock in Angler host *(Empathy N/A)* |
+| `25` | `AbyssalLeviathan` | Slay an Abyssal Leviathan and absorb its orb | **(1)** Complete trench brood cycle; **(2)** Lock in Leviathan host *(Empathy N/A)* |
+| `26` | `ArmoredTrenchCrab` | Slay an Armored Trench Crab and absorb its orb | **(1)** Complete benthic molt/spawn; **(2)** Lock in Trench Crab host; **(3)** Offer mineral shells & pat carapace (`1.05`) |
+| `27+` | `SoarManta` / `SkyLeviathan` / *Appended* | Slay individual and absorb its orb | Appended sequentially at the end; earns `became` via **(1)** lifecycle/offspring, **(2)** possession lock-in, or **(3)** empathy/befriending per species tag |

@@ -1,6 +1,7 @@
 using System;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Chimera.Core.Combat;
 using Chimera.Core.MathEngine.Thermodynamics;
 
 namespace Chimera.Core.Physics;
@@ -154,6 +155,51 @@ public sealed class PhysicalSpellEngine
             DeltaTempK = deltaTempK,
             DeltaWaterH = deltaWaterH,
             RadialBlastSpeedMs = blastSpeed,
+            ImpactDeformationD = deform,
+            CoreTemperatureK = coreTempK,
+            ColorRgba = SpellPhysicsMath.MapTemperatureToParticleColor(coreTempK),
+            RemainingLifetimeS = 2.6f,
+            IsActive = true
+        };
+        return true;
+    }
+
+    /// <summary>
+    /// Casts a spell evaluated via <see cref="OrbSpellcraftDisparityEngine"/> (REQ-ORB-04),
+    /// applying <c>OrbSpellcraft</c> synergy or <c>NpcWizardSpell</c> <c>SpellcraftEfficiency</c> disparity directly to physical ballistic deltas.
+    /// </summary>
+    public bool CastOrbSpellcraft(in SpellcraftEvaluationResult eval, Vector3 origin, Vector3 aimDirection)
+    {
+        Vector3 dir = aimDirection.LengthSquared() > 1e-5f
+            ? Vector3.Normalize(aimDirection)
+            : new Vector3(0.0f, -0.15f, -1.0f);
+
+        int freeIdx = -1;
+        for (int i = 0; i < MaxActiveProjectiles; i++)
+        {
+            if (!_projectiles[i].IsActive)
+            {
+                freeIdx = i;
+                break;
+            }
+        }
+        if (freeIdx < 0) freeIdx = 0;
+
+        float speed = 16.0f * Math.Clamp(eval.SpellcraftEfficiency, 0.35f, 2.5f);
+        float coreTempK = Math.Clamp(293.15f + eval.EffectiveDeltaTempK * 2.2f, 50.0f, 3200.0f);
+        float deform = eval.ResultingCastKind == SpellCastKind.ConcussiveOrb
+            ? 0.65f * Math.Clamp(eval.CombinedPotencyMultiplier, 0.2f, 2.5f)
+            : 0.12f * Math.Clamp(eval.CombinedPotencyMultiplier, 0.2f, 2.5f);
+
+        _projectiles[freeIdx] = new ActiveSpellProjectile
+        {
+            Kind = eval.ResultingCastKind,
+            Position = origin + dir * 0.65f,
+            VelocityMs = dir * speed,
+            RadiusMeters = Math.Clamp(eval.EffectiveRadiusMeters, 1.5f, 12.0f),
+            DeltaTempK = eval.EffectiveDeltaTempK,
+            DeltaWaterH = eval.EffectiveDeltaWaterH,
+            RadialBlastSpeedMs = eval.EffectiveBlastSpeedMs,
             ImpactDeformationD = deform,
             CoreTemperatureK = coreTempK,
             ColorRgba = SpellPhysicsMath.MapTemperatureToParticleColor(coreTempK),

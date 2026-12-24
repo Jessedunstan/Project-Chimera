@@ -683,5 +683,41 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.CreatureMorphologyVariance, SliderCategory.Biology, "CreatureMorphologyVariance", "normalized [0..1] procedural limb/appendage proportion variance", 0.0f, 1.0f, 0.2f));
         Register(new SliderDefinition(SliderId.CreatureTendonElasticity, SliderCategory.Biology, "CreatureTendonElasticity", "elasticity multiplier scaling tendon spring stiffness (k_eff = k_0 / e)", 0.1f, 5.0f, 1.0f));
         Register(new SliderDefinition(SliderId.CreatureDecapitationShearMultiplier, SliderCategory.Biology, "CreatureDecapitationShearMultiplier", "multiplier scaling anatomical decapitation/sever fracture threshold", 0.05f, 5.0f, 1.0f));
+
+        // --- Orb Familiar, Birth Age-Up, Cliff-Dump Portal & Spellcraft Disparity (1152 - 1161) ---
+        Register(new SliderDefinition(SliderId.AgeBond, SliderCategory.Biology, "AgeBond", "years (coming-of-age threshold when the orb familiar bonds and unlocks active abilities and origin-portal quest)", 1.0f, 30.0f, 16.0f));
+        Register(new SliderDefinition(SliderId.AgeOpenWorld, SliderCategory.Biology, "AgeOpenWorld", "years (adulthood threshold for open-world departure and Narrative Director activation)", 1.0f, 40.0f, 18.0f));
+        Register(new SliderDefinition(SliderId.OrbBirthSlideshowSecondsPerStage, SliderCategory.Biology, "OrbBirthSlideshowSecondsPerStage", "s per AI-generated age-up slideshow stage during mandatory fresh birth intro", 0.5f, 30.0f, 3.0f));
+        Register(new SliderDefinition(SliderId.OrbCliffDumpIdleThresholdTicks, SliderCategory.Material, "OrbCliffDumpIdleThresholdTicks", "ticks of low-CPU idle budget cadence between cliff-dump portal ejections", 1.0f, 600.0f, 30.0f));
+        Register(new SliderDefinition(SliderId.OrbCliffDumpMaxBatch, SliderCategory.Material, "OrbCliffDumpMaxBatch", "items or blocks maximum ejected per idle-tick cliff-dump portal pulse", 1.0f, 64.0f, 8.0f));
+        Register(new SliderDefinition(SliderId.OrbCliffDumpSearchRadiusM, SliderCategory.Material, "OrbCliffDumpSearchRadiusM", "m horizontal search radius around hero to locate a cliff-facing dump portal ledge", 4.0f, 128.0f, 32.0f));
+        Register(new SliderDefinition(SliderId.OrbCliffDumpMinDropMeters, SliderCategory.Material, "OrbCliffDumpMinDropMeters", "m minimum vertical air drop below portal mouth to qualify as a cliff drop-off", 2.0f, 32.0f, 4.0f));
+        Register(new SliderDefinition(SliderId.OrbSpellcraftSynergyMultiplier, SliderCategory.Social, "OrbSpellcraftSynergyMultiplier", "x combinatorial spellcraft synergy multiplier granted to an orb-bonded caster", 1.0f, 5.0f, 1.85f));
+        Register(new SliderDefinition(SliderId.NpcWizardSpellEfficiency, SliderCategory.Social, "NpcWizardSpellEfficiency", "fractional spellcraft efficiency of unbonded NPC wizards relative to orb-bonded lineage", 0.05f, 1.0f, 0.42f));
+        Register(new SliderDefinition(SliderId.OrbSpellcraftDescendantDecay, SliderCategory.Social, "OrbSpellcraftDescendantDecay", "per-generation retention factor (0..1) of First-Soul orb spellcraft resonance in descendants", 0.25f, 1.0f, 0.88f));
+
+        // --- Orb Familiar Regeneration, Image-Only Comm & 40m Rescue/Possession (1162 - 1170) ---
+        Register(new SliderDefinition(SliderId.OrbRegenHpPerSecond, SliderCategory.Biology, "OrbRegenHpPerSecond", "HP per second restored to damaged non-severed parts while out of combat and not jumping", 0.05f, 25.0f, 1.25f));
+        Register(new SliderDefinition(SliderId.OrbCombatCooldownSeconds, SliderCategory.Biology, "OrbCombatCooldownSeconds", "s after last strike or attack before the Hero counts as out of combat for orb regeneration", 0.5f, 60.0f, 6.0f));
+        Register(new SliderDefinition(SliderId.OrbStabilizeBleedDecayPerSecond, SliderCategory.Biology, "OrbStabilizeBleedDecayPerSecond", "ml/tick per second by which the orb clamps open wound bleeding on an incapacitated/dead body", 0.05f, 10.0f, 0.50f));
+        Register(new SliderDefinition(SliderId.OrbImageDisplaySeconds, SliderCategory.Social, "OrbImageDisplaySeconds", "s each curated image-only orb communication frame remains displayed", 1.0f, 30.0f, 4.5f));
+        Register(new SliderDefinition(SliderId.OrbImageCooldownSeconds, SliderCategory.Social, "OrbImageCooldownSeconds", "s minimum cooldown between ambient orb image communication emissions", 0.5f, 30.0f, 3.0f));
+        Register(new SliderDefinition(SliderId.LeapRadiusM, SliderCategory.Biology, "LeapRadiusM", "m search radius for orb healer/Monk rescue and host possession on death", 5.0f, 200.0f, 40.0f));
+        Register(new SliderDefinition(SliderId.OrbRescueSeekSpeedMs, SliderCategory.Biology, "OrbRescueSeekSpeedMs", "m/s flight speed of the orb when fetching a healer/Monk or leaping to a host", 1.0f, 60.0f, 14.0f));
+        Register(new SliderDefinition(SliderId.OrbHealerReachM, SliderCategory.Biology, "OrbHealerReachM", "m contact distance for orb-to-healer signal and healer-to-body revival", 0.5f, 6.0f, 2.0f));
+        Register(new SliderDefinition(SliderId.OrbMonkRevivePartFloor, SliderCategory.Biology, "OrbMonkRevivePartFloor", "minimum health fraction restored to non-severed parts when a fetched Monk/healer revives the body", 0.10f, 1.0f, 0.45f));
+
+        // --- Orb Tether, 2.5D Empty-Radius Fast-Forward, Host Lock-In, Soul Trails & Timeline Respawn (1171 - 1181) ---
+        Register(new SliderDefinition(SliderId.HardLeashM, SliderCategory.Biology, "HardLeashM", "m hard disconnect leash distance from leap origin before pulling into the sky Timeline Screen", 20.0f, 300.0f, 60.0f));
+        Register(new SliderDefinition(SliderId.HostlessTimeoutSeconds, SliderCategory.Biology, "HostlessTimeoutSeconds", "s hostless duration before SkyTimelinePull triggers (default 40 min)", 5.0f, 7200.0f, 2400.0f));
+        Register(new SliderDefinition(SliderId.EmptyRadiusFastForwardMinHours, SliderCategory.Ecology, "EmptyRadiusFastForwardMinHours", "hours minimum simulation horizon for empty-radius 2.5D Commander fast-forward", 0.25f, 24.0f, 1.0f));
+        Register(new SliderDefinition(SliderId.EmptyRadiusFastForwardMaxYears, SliderCategory.Ecology, "EmptyRadiusFastForwardMaxYears", "years maximum simulation horizon for empty-radius 2.5D Commander fast-forward", 1.0f, 5000.0f, 2000.0f));
+        Register(new SliderDefinition(SliderId.EmptyRadiusFastForwardTicksPerFrame, SliderCategory.Ecology, "EmptyRadiusFastForwardTicksPerFrame", "accelerated world ticks advanced per 60Hz tick during empty-radius 2.5D fast-forward", 60.0f, 216000.0f, 3600.0f));
+        Register(new SliderDefinition(SliderId.HostLockSec, SliderCategory.Biology, "HostLockSec", "s in a new host before auto-eject / Stay-as-host lock-in prompt (default 40 min)", 5.0f, 7200.0f, 2400.0f));
+        Register(new SliderDefinition(SliderId.HostLockPromptWindowSec, SliderCategory.Social, "HostLockPromptWindowSec", "s window for the Stay-as-host popup before auto-eject occurs", 2.0f, 120.0f, 20.0f));
+        Register(new SliderDefinition(SliderId.SoulTrailHistorySamples, SliderCategory.Biology, "SoulTrailHistorySamples", "count of Red-to-Pinky-Purple-to-Blue trail nodes sampled per tracked entity orb", 4.0f, 32.0f, 12.0f));
+        Register(new SliderDefinition(SliderId.SoulTrailPredictionSeconds, SliderCategory.Biology, "SoulTrailPredictionSeconds", "s forward horizon for Blue predicted future path trail", 0.5f, 20.0f, 4.0f));
+        Register(new SliderDefinition(SliderId.TimelineRespawnForgetRandomRarityBias, SliderCategory.Ecology, "TimelineRespawnForgetRandomRarityBias", "0..1 weighting toward rare/unseen species when picking ForgetEverything 18-year-old respawn", 0.0f, 1.0f, 0.25f));
+        Register(new SliderDefinition(SliderId.TimelineExistingCharCollapseSec, SliderCategory.Social, "TimelineExistingCharCollapseSec", "s blackout and collapse duration before RememberEverything awakening in Existing Character mode", 0.5f, 10.0f, 2.5f));
     }
 }

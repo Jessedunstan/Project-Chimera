@@ -702,4 +702,40 @@ public enum SliderId : ushort
     CreatureMorphologyVariance = 1149,
     CreatureTendonElasticity = 1150,
     CreatureDecapitationShearMultiplier = 1151,
+
+    // --- Orb Familiar, Birth Age-Up, Cliff-Dump Portal & Spellcraft Disparity (1152 - 1161) ---
+    AgeBond = 1152,
+    AgeOpenWorld = 1153,
+    OrbBirthSlideshowSecondsPerStage = 1154,
+    OrbCliffDumpIdleThresholdTicks = 1155,
+    OrbCliffDumpMaxBatch = 1156,
+    OrbCliffDumpSearchRadiusM = 1157,
+    OrbCliffDumpMinDropMeters = 1158,
+    OrbSpellcraftSynergyMultiplier = 1159,
+    NpcWizardSpellEfficiency = 1160,
+    OrbSpellcraftDescendantDecay = 1161,
+
+    // --- Orb Familiar Regeneration, Image-Only Comm & 40m Rescue/Possession (1162 - 1170) ---
+    OrbRegenHpPerSecond = 1162,
+    OrbCombatCooldownSeconds = 1163,
+    OrbStabilizeBleedDecayPerSecond = 1164,
+    OrbImageDisplaySeconds = 1165,
+    OrbImageCooldownSeconds = 1166,
+    LeapRadiusM = 1167,
+    OrbRescueSeekSpeedMs = 1168,
+    OrbHealerReachM = 1169,
+    OrbMonkRevivePartFloor = 1170,
+
+    // --- Orb Tether, 2.5D Empty-Radius Fast-Forward, Host Lock-In, Soul Trails & Timeline Respawn (1171 - 1181) ---
+    HardLeashM = 1171,
+    HostlessTimeoutSeconds = 1172,
+    EmptyRadiusFastForwardMinHours = 1173,
+    EmptyRadiusFastForwardMaxYears = 1174,
+    EmptyRadiusFastForwardTicksPerFrame = 1175,
+    HostLockSec = 1176,
+    HostLockPromptWindowSec = 1177,
+    SoulTrailHistorySamples = 1178,
+    SoulTrailPredictionSeconds = 1179,
+    TimelineRespawnForgetRandomRarityBias = 1180,
+    TimelineExistingCharCollapseSec = 1181,
 }

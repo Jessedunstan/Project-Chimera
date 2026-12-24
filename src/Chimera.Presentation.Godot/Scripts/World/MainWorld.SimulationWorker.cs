@@ -775,6 +775,14 @@ public partial class MainWorld
                 StepPhaseEHeroTraversalCombat(microTick);
                 StepPhaseEMobileMounts(microTick);
                 StepPhaseEFoveatedLod(microTick);
+                StepOrbProgression(microTick);
+                StepOrbRescue(microTick);
+                StepTimelineAndHostLock(microTick);
+                StepCodexAndConspiracy(microTick);
+                StepPortalsAndGuild(microTick);
+                StepCampfireAndAbyss(microTick);
+                StepManaBossArena(microTick);
+                StepHollowEarthDimension(microTick);
                 _heroDiluvianCrushForceNewtons = _diluvianHazardEngine != null
                     ? _diluvianHazardEngine.CalculateHydraulicCrushForce(currentHeroBody.Position, _voxelWorld)
                     : 0.0f;

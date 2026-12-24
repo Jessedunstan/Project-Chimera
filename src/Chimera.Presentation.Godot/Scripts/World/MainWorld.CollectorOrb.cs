@@ -2,6 +2,7 @@ using System;
 using System.Text;
 using Godot;
 using Chimera.Core.Macro.Items;
+using Chimera.Core.Macro.Materials;
 using Chimera.Core.Micro.AI;
 
 namespace Chimera.Presentation.Godot.World;
@@ -132,7 +133,9 @@ public partial class MainWorld
         }
 
         string orbState = _collectorOrbDesiredEnabled ? "ACTIVE" : "PAUSED";
-        _materialBagUiBuilder.Append($"Orb Familiar: {orbState} | Total Mined: {total:N0} ({distinct} types)\n");
+        bool bonded = _orbBondAndFilterEngine.IsOrbBonded;
+        string bondLabel = bonded ? _orbBondAndFilterEngine.BondRank.ToString() : "UnbondedProtoLight (AgeBond pending)";
+        _materialBagUiBuilder.Append($"Orb Familiar: {orbState} [{bondLabel}] | Total Mined: {total:N0} ({distinct} types) | CliffDump Queue: {_orbBondAndFilterEngine.PendingDumpCount}\n");
         if (count == 0)
         {
             _materialBagUiBuilder.Append("Empty — mine terrain and the orb will vacuum up debris.");
@@ -151,6 +154,33 @@ public partial class MainWorld
     {
         if (verb == "/orb")
         {
+            if (parts.Length >= 2)
+            {
+                string sub = parts[1].ToLowerInvariant();
+                if (sub == "bond" || sub == "tame")
+                {
+                    bool superior = parts.Length >= 3 && parts[2].Equals("superior", StringComparison.OrdinalIgnoreCase);
+                    _pendingOrbProgressionRequests.Enqueue(new OrbProgressionRequest(
+                        superior ? OrbProgressionRequestKind.TameOrbSuperior : OrbProgressionRequestKind.TameOrbEqual));
+                    _commandChat?.AddLogMessage($"[color=#4dd0e1]🔮 OrbBond (TameOrb):[/color] Requested {(superior ? "Superior" : "Equal")} bond.");
+                    return true;
+                }
+                if (sub == "filter" && parts.Length >= 4 && Enum.TryParse<MaterialId>(parts[3], true, out var filterMat))
+                {
+                    bool keep = !parts[2].Equals("dump", StringComparison.OrdinalIgnoreCase);
+                    _pendingOrbProgressionRequests.Enqueue(new OrbProgressionRequest(
+                        OrbProgressionRequestKind.SetKeepMaterial, Flag: keep, Material: filterMat));
+                    _commandChat?.AddLogMessage($"[color=#80cbc4]🧹 OrbKeepFilter:[/color] {filterMat} -> {(keep ? "KEEP" : "DUMP")}.");
+                    return true;
+                }
+                if (sub == "dump")
+                {
+                    _pendingOrbProgressionRequests.Enqueue(new OrbProgressionRequest(OrbProgressionRequestKind.ForceDumpPulse));
+                    _commandChat?.AddLogMessage("[color=#ffab91]🌀 CliffDump (DumpPortal):[/color] Triggered idle-tick dump pulse.");
+                    return true;
+                }
+            }
+
             bool nextState = !_collectorOrbDesiredEnabled;
             if (parts.Length >= 2)
             {

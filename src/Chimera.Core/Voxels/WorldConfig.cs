@@ -19,6 +19,10 @@ public readonly struct WorldConfig : IEquatable<WorldConfig>
     public readonly int WaterSeaLevelY;       // World Y elevation for surface/cavern water basins
     public readonly bool EnableAtmosphere;    // Whether DF dynamic weather is simulated
     public readonly int MaxMeshUploadsPerTick;// Rate-limit for GPU mesh uploads per tick to prevent frame drops
+    public readonly float AgeBond;            // Playable coming-of-age threshold (orb bonding & origin-portal quest)
+    public readonly float AgeOpenWorld;       // Adulthood departure & Narrative Director activation age
+    public readonly int CodexRedeemMin;       // Discovered creatures required to unlock Codex 'Redeem' (became)
+    public readonly float ConspiracyDelaySec; // Post-bond delay in seconds before Conspiracy Director activates
 
     public WorldConfig(
         ulong seed,
@@ -27,7 +31,11 @@ public readonly struct WorldConfig : IEquatable<WorldConfig>
         float cavernDensity = 1.0f,
         int waterSeaLevelY = 56,
         bool enableAtmosphere = true,
-        int maxMeshUploadsPerTick = 4)
+        int maxMeshUploadsPerTick = 4,
+        float ageBond = 16.0f,
+        float ageOpenWorld = 18.0f,
+        int codexRedeemMin = 30,
+        float conspiracyDelaySec = 7200.0f)
     {
         Seed = seed;
         SeedString = string.IsNullOrWhiteSpace(seedString) ? seed.ToString() : seedString;
@@ -37,6 +45,10 @@ public readonly struct WorldConfig : IEquatable<WorldConfig>
         WaterSeaLevelY = waterSeaLevelY;
         EnableAtmosphere = enableAtmosphere;
         MaxMeshUploadsPerTick = Math.Clamp(maxMeshUploadsPerTick, 1, 16);
+        AgeBond = Math.Clamp(ageBond, 1.0f, 30.0f);
+        AgeOpenWorld = Math.Clamp(MathF.Max(ageOpenWorld, AgeBond), 1.0f, 40.0f);
+        CodexRedeemMin = Math.Clamp(codexRedeemMin, 1, 256);
+        ConspiracyDelaySec = Math.Clamp(conspiracyDelaySec, 1.0f, 86400.0f);
     }
 
     /// <summary>

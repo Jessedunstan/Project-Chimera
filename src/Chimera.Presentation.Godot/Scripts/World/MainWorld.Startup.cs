@@ -222,6 +222,14 @@ public partial class MainWorld
         InitPhaseEHeroTraversalCombat();
         InitPhaseEMobileMounts();
         InitPhaseEFoveatedLod();
+        InitOrbProgression();
+        InitOrbRescue();
+        InitTimelineAndHostLock();
+        InitCodexAndConspiracy();
+        InitPortalsAndGuild();
+        InitCampfireAndAbyss();
+        InitManaBossArena();
+        InitHollowEarthDimension();
 
         // 9. Start background deterministic simulation worker thread
         StartSimulationWorker();

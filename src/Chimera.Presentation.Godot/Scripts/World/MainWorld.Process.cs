@@ -41,6 +41,14 @@ public partial class MainWorld
         RenderPhaseEHeroTraversalCombat();
         RenderPhaseEMobileMounts();
         RenderPhaseEFoveatedLod();
+        RenderOrbProgression();
+        RenderOrbRescue();
+        RenderTimelineAndHostLock();
+        RenderCodexAndConspiracy();
+        RenderPortalsAndGuild();
+        RenderCampfireAndAbyss();
+        RenderManaBossArena();
+        RenderHollowEarthDimension();
         t = MarkFrameSection(FrameSection.SporeLight, t);
         long handoffStart = System.Diagnostics.Stopwatch.GetTimestamp();
         ProcessChunkMeshHandoff();
