@@ -166,6 +166,6 @@ flowchart LR
 
 ## 6. Current System Health & Verification Status
 - **Requirements Watchdog:** `75 / 75 PASS` (`GAPS=0`, `CoreViolations=0`, incl. `REQ-ORB-01..14` & `REQ-PRT-01..09`)
-- **Bridge Coverage:** `22 / 22` subsystems rendered (`0` pending), `0` Godot leaks in `Chimera.Core` (`581` Godot-reachable Core type files, `0` Core-Orphaned)
+- **Bridge Coverage:** `22 / 22` subsystems rendered (`0` pending), `0` Godot leaks in `Chimera.Core` (`586` Godot-reachable Core type files, `2` Tool-Only, `0` Core-Orphaned)
 - **Creature Pipeline:** Mandatory **5-Stage Creature Creation Pipeline** ([CREATURE_REFERENCE_CATALOG.md §1A](../docs/CREATURE_REFERENCE_CATALOG.md))
 - **Active Dimension & Ported Systems:** Playable `--radial-hollow-earth`, `PROJECT GOD` systems (`SmoothMeshFractureRemesher`, `BiologicalImperativeNeuroEngine`, `GranularCohesionAndCompactionEngine`, `ForgeCreatureRigLoader`, `[F6]` `TestSeedNavigatorOverlay`)
