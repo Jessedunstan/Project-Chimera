@@ -10,7 +10,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $targets = Get-ChildItem -Path $ScriptsDir -Filter "*.ps1" -File | Where-Object {
-    $_.Name -match "test|verify|audit" -and $_.Name -ne "audit_harness_integrity.ps1"
+    ($_.Name -match "test|verify|audit|run_capped|patrol_moondream|consolidate_learning|distill_bot") -and $_.Name -ne "audit_harness_integrity.ps1"
 }
 
 function Strip-PsCommentsAndStrings([string]$src) {
@@ -18,15 +18,26 @@ function Strip-PsCommentsAndStrings([string]$src) {
     return [regex]::Replace($src, '(?m)^@''[\s\S]*?\r?\n''@|(?m)^@"[\s\S]*?\r?\n"@|<#[\s\S]*?#>|''(?:''''|[^''])*''|"(?:`[\s\S]|""|[^"])*"|(?m)#[^\r\n]*', ' ')
 }
 
+function Strip-PsCommentsOnly([string]$src) {
+    if ([string]::IsNullOrEmpty($src)) { return "" }
+    return [regex]::Replace($src, '<#[\s\S]*?#>|(?m)#[^\r\n]*', ' ')
+}
+
 $findings = @()
 foreach ($file in $targets) {
-    $raw = Get-Content -Path $file.FullName -Raw
+    $raw = Get-Content -Path $file.FullName -Raw -Encoding UTF8
     $code = Strip-PsCommentsAndStrings $raw
-    if ($code -match '(?:&?\s*\$?dotnet)\s+test' -and $code -notmatch '(?:\bLASTEXITCODE\b|\bexit\s+\$)') {
-        $findings += "[WARN] $($file.Name): runs 'dotnet test' without checking exit code in active code."
+    $noComments = Strip-PsCommentsOnly $raw
+    if ($code -match '(?:&?\s*\$?dotnet(?:\.exe)?)\s+test') {
+        if ($code -notmatch '(?:\bLASTEXITCODE\b|\bexit\s+\$)') {
+            $findings += "[WARN] $($file.Name): runs 'dotnet test' without checking exit code in active code."
+        }
+        if ($code -notmatch '(?:trxFiles\.Count|\$total\s*-(?:eq|le)\s*0)' -and $noComments -notmatch 'run_tests_compact\.ps1') {
+            $findings += "[WARN] $($file.Name): runs 'dotnet test' without active-code TRX / 0-test guard (use run_tests_compact.ps1)."
+        }
     }
-    if ($code -match "\b(?:Wait-Process|Timeout)\b" -and $code -notmatch "(?:exit\s+[1-9]|throw\b)") {
-        $findings += "[WARN] $($file.Name): uses timeout/Wait-Process without explicit non-zero exit/throw guard in active code."
+    if ($code -match '\b(?:Wait-Process|Timeout|WaitForExit|TimeoutSec)\b|Start-Process\b[^\r\n]*-Wait' -and $code -notmatch '(?:exit\s+(?:[1-9]|\$LASTEXITCODE|\$code|\$\()|throw\b)') {
+        $findings += "[WARN] $($file.Name): uses wait/timeout without explicit non-zero exit/throw guard in active code."
     }
 }
 

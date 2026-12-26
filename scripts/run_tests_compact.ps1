@@ -20,16 +20,24 @@ param(
 )
 
 $ErrorActionPreference = "Continue"
-$env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User")
 $repo = Split-Path -Parent $PSScriptRoot
 Set-Location $repo
 
-if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
-    Write-Output "[TESTS] dotnet not found on PATH - cannot run tests (exit 127)"
+$dotnetExe = "C:\Users\para-\chimera_tools\dotnet\dotnet.exe"
+if (-not (Test-Path $dotnetExe)) {
+    $cmd = Get-Command dotnet -ErrorAction SilentlyContinue
+    if ($cmd) { $dotnetExe = $cmd.Source } else { $dotnetExe = $null }
+}
+if (-not $dotnetExe) {
+    Write-Output "[TESTS] dotnet not found - cannot run tests (exit 127)"
     exit 127
 }
 
-$stamp = Get-Date -Format "yyyyMMdd_HHmmss"
+Get-ChildItem -Path $env:TEMP -Directory -Filter "chimera_tests_*" -ErrorAction SilentlyContinue |
+    Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-1) } |
+    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+
+$stamp = (Get-Date -Format "yyyyMMdd_HHmmss") + "_" + ([guid]::NewGuid().ToString("N").Substring(0, 6))
 $outDir = Join-Path $env:TEMP ("chimera_tests_" + $stamp)
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 $log = Join-Path $outDir "dotnet_test.log"
@@ -39,7 +47,7 @@ if ($Filter) { $dotnetArgs += @("--filter", $Filter) }
 if ($NoBuild) { $dotnetArgs += "--no-build" }
 
 $sw = [Diagnostics.Stopwatch]::StartNew()
-& dotnet @dotnetArgs *> $log
+& $dotnetExe @dotnetArgs *> $log
 $code = $LASTEXITCODE
 if ($null -eq $code) { $code = 127 }
 $sw.Stop()
@@ -54,10 +62,10 @@ foreach ($f in $trxFiles) {
     if ($c) {
         $total   += [int]$c.total
         $passed  += [int]$c.passed
-        $failed  += [int]$c.failed
+        $failed  += [int]$c.failed + [int]$c.error + [int]$c.aborted + [int]$c.timeout
         $skipped += [int]$c.notExecuted
     }
-    $bad = @($x.TestRun.Results.UnitTestResult | Where-Object { $_.outcome -eq "Failed" })
+    $bad = @($x.TestRun.Results.UnitTestResult | Where-Object { $_.outcome -in @("Failed", "Error", "Timeout", "Aborted") })
     foreach ($r in $bad) {
         $msg = ""
         $where = ""
@@ -80,6 +88,10 @@ if ($trxFiles.Count -gt 0) {
     $lines.Add(("[TESTS] total={0} passed={1} failed={2} skipped={3} (result files={4})" -f $total, $passed, $failed, $skipped, $trxFiles.Count))
     foreach ($l in ($fails | Select-Object -First $MaxFailures)) { $lines.Add($l) }
     if ($fails.Count -gt $MaxFailures) { $lines.Add(("[TESTS] ... {0} more failures not shown (see log)" -f ($fails.Count - $MaxFailures))) }
+}
+if ($trxFiles.Count -eq 0 -or $total -le 0) {
+    if ($code -eq 0) { $code = 1 }
+    $lines.Add("[FAIL] Zero tests executed (total=$total, trx=$($trxFiles.Count)) - 0-test pass blocked.")
 }
 
 if ($trxFiles.Count -eq 0 -or ($code -ne 0 -and $fails.Count -eq 0)) {

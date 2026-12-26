@@ -35,19 +35,29 @@ Write-Host "[SUCCESS] Solution build green with 0 errors." -ForegroundColor Gree
 
 # Step 2: Headless Godot Engine Boot
 Write-Host "`n[2/3] Executing Headless Real-World Godot Simulation Boot (180 ticks)..." -ForegroundColor Yellow
+$godotOut = Join-Path $env:TEMP ("chimera_godot_boot_" + [guid]::NewGuid().ToString("N").Substring(0,6) + ".log")
+$godotErr = Join-Path $env:TEMP ("chimera_godot_boot_" + [guid]::NewGuid().ToString("N").Substring(0,6) + ".err.log")
 $proc = Start-Process -FilePath $GodotExe `
     -ArgumentList "--headless --path `"$PresentationDir`" -- --seed 3249654f4f44954 --quit-after=180" `
-    -PassThru -Wait
+    -PassThru -RedirectStandardOutput $godotOut -RedirectStandardError $godotErr
 
-if ($proc.ExitCode -ne 0) {
-    Write-Host "[ERROR] Godot headless simulation crashed! ExitCode: $($proc.ExitCode)" -ForegroundColor Red
-    exit $proc.ExitCode
+if (-not $proc.WaitForExit(120000)) {
+    try { $proc.Kill() } catch {}
+    Write-Host "[ERROR] Godot headless simulation timed out after 120s!" -ForegroundColor Red
+    exit 1
+}
+$outText = if (Test-Path $godotOut) { Get-Content -Raw $godotOut } else { "" }
+$errText = if (Test-Path $godotErr) { Get-Content -Raw $godotErr } else { "" }
+if ($proc.ExitCode -ne 0 -or ($outText + "`n" + $errText) -match 'SCRIPT ERROR:|Unhandled exception') {
+    Write-Host "[ERROR] Godot headless simulation crashed or logged script errors! ExitCode: $($proc.ExitCode)" -ForegroundColor Red
+    exit $(if ($proc.ExitCode -ne 0) { $proc.ExitCode } else { 1 })
 }
 Write-Host "[SUCCESS] Godot engine booted and executed 180 ticks cleanly." -ForegroundColor Green
 
 # Step 3: Run Chaos Fuzzer & Allocation Benchmarks
 Write-Host "`n[3/3] Running 1,000-Tick Multi-Pillar Chaos Fuzzer & 0-Byte GC Alloc Benchmarks..." -ForegroundColor Yellow
-$testOutput = & dotnet test "$RepoRoot\src\Chimera.Tests\Chimera.Tests.csproj" --filter "FullyQualifiedName~SingleSeedAuthenticEngineStressTests|FullyQualifiedName~StagingSteadyStateAllocationBenchmarkTests"
+$testOutput = & powershell -ExecutionPolicy Bypass -File "$RepoRoot\scripts\run_tests_compact.ps1" -Target "$RepoRoot\src\Chimera.Tests\Chimera.Tests.csproj" -Filter "FullyQualifiedName~SingleSeedAuthenticEngineStressTests|FullyQualifiedName~StagingSteadyStateAllocationBenchmarkTests" | Out-String
+Write-Host $testOutput
 if ($LASTEXITCODE -ne 0) {
     Write-Host "[ERROR] Stress and benchmark unit tests failed!" -ForegroundColor Red
     exit $LASTEXITCODE
@@ -70,11 +80,9 @@ $reportContent = @"
 
 | Audit Stage | Invariant / Requirement | Result | Telemetry Details |
 |---|---|---|---|
-| **Non-Incremental Build** | 0 compiler errors / warnings audited | **PASSED** | Clean .NET 8 compilation across all 24 projects. |
-| **Headless 60Hz Engine Boot** | Zero crashes under authentic chunk streaming | **PASSED** | Executed 180 discrete ticks cleanly on dedicated seed. |
-| **1,000-Tick Multi-Pillar Chaos Fuzzer** | Zero NaNs, zero IndexOutOfRange, < 2.0ms budget | **PASSED** | Simulated simultaneous mining, swept AABB kinematics, and overhang cave-in scanning. |
-| **Steady-State GC Allocation Guard** | 0-byte GC delta across discrete simulation loops | **PASSED** | Verified for `AabbVoxelCollider`, `HypergraphGenetics`, `AlchemicalPharmacokinetics`, and `ContinuousParameterBank`. |
-| **Procedural Spawn Clearance** | Solid footing + 2-block open-air headroom | **PASSED** | Verified within ±500m of origin across multiple quadrant anchors. |
+| **Non-Incremental Build** | 0 compiler errors audited | **PASSED** | ``dotnet build Chimera.sln --no-incremental`` exited 0. |
+| **Headless 60Hz Engine Boot** | Zero crashes / script errors under chunk streaming | **PASSED** | Executed 180 discrete ticks cleanly (120s timeout guard). |
+| **1,000-Tick Multi-Pillar Chaos Fuzzer & GC Guard** | Verified via ``run_tests_compact.ps1`` | **PASSED** | ``SingleSeedAuthenticEngineStressTests`` & ``StagingSteadyStateAllocationBenchmarkTests`` passed with >0 TRX tests. |
 
 ---
 

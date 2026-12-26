@@ -58,10 +58,12 @@ function Test-PatternInFiles {
         $full = Join-Path $repoRoot $p
         if (-not (Test-Path $full)) { continue }
         $items = if ((Get-Item $full).PSIsContainer) {
-            Get-ChildItem $full -Recurse -File -Filter *.cs -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch "\\bin\\|\\obj\\|\\\.godot\\" }
+            Get-ChildItem $full -Recurse -File -Include *.cs,*.md,*.json -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch "\\bin\\|\\obj\\|\\\.godot\\" }
         } else { @(Get-Item $full) }
         foreach ($it in $items) {
-            if (Select-String -Path $it.FullName -Pattern $Pattern -Quiet) { return $true }
+            $raw = Get-Content -Raw -Encoding UTF8 $it.FullName
+            $sanitized = if ($it.Extension -eq ".cs") { Strip-CsCommentsAndStrings $raw } else { $raw }
+            if ($sanitized -match $Pattern) { return $true }
         }
     }
     return $false
@@ -86,7 +88,7 @@ foreach ($f in $coreCs) {
 }
 
 Write-Host "[Core Laws] Checking Tenet II (Zero System.Random / Random.Shared in Core & Staging)..." -ForegroundColor Yellow
-$simCs = Get-ChildItem "src\Chimera.Core","src\Staging" -Recurse -File -Filter *.cs -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch "\\bin\\|\\obj\\|Tests" }
+$simCs = Get-ChildItem "src\Chimera.Core","src\Staging" -Recurse -File -Filter *.cs -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch "\\(bin|obj|Tests)\\" }
 foreach ($f in $simCs) {
     $cleanSim = Strip-CsCommentsAndStrings (Get-Content -Raw $f.FullName)
     if ($cleanSim -match "new\s+(?:System\.)?Random\s*\(|Random\.Shared") {
@@ -114,34 +116,44 @@ $checks = @{
     "REQ-MAT-01" = @{
         Watch = @("src\Chimera.Core\Macro\Materials\MaterialId.cs", "src\Chimera.Core\Macro\Materials\MaterialRegistry.cs")
         Verify = {
-            $idTxt = Get-Content -Raw "src\Chimera.Core\Macro\Materials\MaterialId.cs"
-            $regTxt = Get-Content -Raw "src\Chimera.Core\Macro\Materials\MaterialRegistry.cs"
-            $ids = [regex]::Matches($idTxt, '^\s*([A-Z][A-Za-z0-9_]+)\s*=\s*\d+', [System.Text.RegularExpressions.RegexOptions]::Multiline)
+            $idTxt = Strip-CsCommentsAndStrings (Get-Content -Raw -Encoding UTF8 "src\Chimera.Core\Macro\Materials\MaterialId.cs")
+            $regTxt = Strip-CsCommentsAndStrings (Get-Content -Raw -Encoding UTF8 "src\Chimera.Core\Macro\Materials\MaterialRegistry.cs")
+            $ids = [regex]::Matches($idTxt, '^\s*([A-Z][A-Za-z0-9_]+)\s*(?:=\s*\d+)?\s*,?', [System.Text.RegularExpressions.RegexOptions]::Multiline)
             $missing = @()
             foreach ($m in $ids) {
                 $name = $m.Groups[1].Value
-                if ($name -eq "Air" -or $name -eq "None") { continue }
-                if ($regTxt -notmatch "MaterialId\.$name\b") { $missing += $name }
+                if ($name -in @("Air", "None", "Count", "Max", "Unknown")) { continue }
+                if ($regTxt -notmatch "Register\s*\(\s*new\s+RawMaterialProperties\s*\(\s*MaterialId\.$name\b") { $missing += $name }
             }
             if ($missing.Count -gt 0) { return @{ Pass = $false; Note = "Unregistered MaterialId(s): $($missing -join ', ')" } }
-            return @{ Pass = $true; Note = "All MaterialId entries registered in MaterialRegistry.cs" }
+            return @{ Pass = $true; Note = "All MaterialId entries registered via Register(...) in MaterialRegistry.cs" }
         }
     }
     "REQ-MAT-02" = @{
-        Watch = @("src\Chimera.Core\Physics\DetonateStructuralJointEngine.cs")
+        Watch = @("src\Chimera.Core\Physics", "src\Staging")
         Verify = {
-            $txt = Get-Content -Raw "src\Chimera.Core\Physics\DetonateStructuralJointEngine.cs"
-            if ($txt -notmatch "MaterialRegistry" -or $txt -match "==\s*MaterialId\.\w+\s*\?") {
-                return @{ Pass = $false; Note = "Registry bypass or hardcoded MaterialId ternary detected" }
+            $detTxt = Strip-CsCommentsAndStrings (Get-Content -Raw -Encoding UTF8 "src\Chimera.Core\Physics\DetonateStructuralJointEngine.cs")
+            if ($detTxt -notmatch "MaterialRegistry") {
+                return @{ Pass = $false; Note = "DetonateStructuralJointEngine.cs does not query MaterialRegistry" }
             }
-            return @{ Pass = $true; Note = "Queries MaterialRegistry without hardcoded ternaries" }
+            foreach ($dir in @("src\Chimera.Core\Physics", "src\Staging")) {
+                if (-not (Test-Path $dir)) { continue }
+                $files = Get-ChildItem $dir -Recurse -File -Filter *.cs | Where-Object { $_.FullName -notmatch "\\(bin|obj|Tests)\\" -and $_.Name -ne "MaterialRegistry.cs" }
+                foreach ($cf in $files) {
+                    $cTxt = Strip-CsCommentsAndStrings (Get-Content -Raw -Encoding UTF8 $cf.FullName)
+                    if ($cTxt -match "(?:==|!=)\s*MaterialId\.(Wood|Rock|Soil|Metal|Ore|Gem)\w*[^?;\r\n]*\?\s*[0-9]*\.?[0-9]+") {
+                        return @{ Pass = $false; Note = "Hardcoded MaterialId ternary in $($cf.Name)" }
+                    }
+                }
+            }
+            return @{ Pass = $true; Note = "Physics & Staging query MaterialRegistry without hardcoded ternaries" }
         }
     }
     "REQ-MAT-03" = @{
         Watch = @("src\Chimera.Presentation.Godot\Scripts\Voxel\MicroVoxelItemCatalog.cs", "src\Chimera.Presentation.Godot\Scripts\Voxel\DetonateDestructionPresenter.cs")
         Verify = {
             $okCat = Test-Path "src\Chimera.Presentation.Godot\Scripts\Voxel\MicroVoxelItemCatalog.cs"
-            $pres = if (Test-Path "src\Chimera.Presentation.Godot\Scripts\Voxel\DetonateDestructionPresenter.cs") { Get-Content -Raw "src\Chimera.Presentation.Godot\Scripts\Voxel\DetonateDestructionPresenter.cs" } else { "" }
+            $pres = if (Test-Path "src\Chimera.Presentation.Godot\Scripts\Voxel\DetonateDestructionPresenter.cs") { Strip-CsCommentsAndStrings (Get-Content -Raw "src\Chimera.Presentation.Godot\Scripts\Voxel\DetonateDestructionPresenter.cs") } else { "" }
             if (-not $okCat -or ($pres -match "\.[XYZ]\s*(\*\s*0\.125f|/\s*8(\.0)?f?)")) {
                 return @{ Pass = $false; Note = "Missing MicroVoxelItemCatalog or stretched 8x8x8 proxy found" }
             }

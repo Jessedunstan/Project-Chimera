@@ -31,8 +31,10 @@ $finalExit = 0
 function Invoke-GateStep {
     param([string]$Label, [scriptblock]$Action)
     Add-Content -Path $logPath -Value "=== [$Label] ==="
+    $global:LASTEXITCODE = 0
     $out = & $Action *>&1 | Out-String
-    $code = $LASTEXITCODE
+    $okCmd = $?
+    $code = if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { $LASTEXITCODE } elseif (-not $okCmd) { 1 } else { 0 }
     Add-Content -Path $logPath -Value $out
     if ($code -ne 0) {
         $script:finalExit = $code
@@ -43,15 +45,19 @@ function Invoke-GateStep {
 }
 
 $testCmd = if ($Filter) {
-    { & $dotnet test Chimera.sln --filter $Filter --verbosity minimal }
+    { powershell -ExecutionPolicy Bypass -File scripts/run_tests_compact.ps1 -Target Chimera.sln -Filter $Filter }
 } else {
-    { & $dotnet test Chimera.sln --verbosity minimal }
+    { powershell -ExecutionPolicy Bypass -File scripts/run_tests_compact.ps1 -Target Chimera.sln }
 }
 
 Invoke-GateStep "dotnet test Chimera.sln" $testCmd
 Invoke-GateStep "Chimera.SimRunner" { & $dotnet run --project tools/Chimera.SimRunner }
 Invoke-GateStep "verify_seed_3249654f4f44954" { powershell -ExecutionPolicy Bypass -File scripts/verify_seed_3249654f4f44954.ps1 }
 Invoke-GateStep "audit_hardcoding_and_randomness" { powershell -ExecutionPolicy Bypass -File scripts/audit_hardcoding_and_randomness.ps1 }
+Invoke-GateStep "audit_physical_collisions" { powershell -ExecutionPolicy Bypass -File scripts/audit_physical_collisions.ps1 }
+Invoke-GateStep "audit_natural_law_worldgen" { powershell -ExecutionPolicy Bypass -File scripts/audit_natural_law_worldgen.ps1 }
+Invoke-GateStep "audit_harness_integrity" { powershell -ExecutionPolicy Bypass -File scripts/audit_harness_integrity.ps1 }
+Invoke-GateStep "audit_wiki_integrity" { powershell -ExecutionPolicy Bypass -File scripts/audit_wiki_integrity.ps1 }
 Invoke-GateStep "audit_tactile_and_transcript_skills" { powershell -ExecutionPolicy Bypass -File scripts/audit_tactile_and_transcript_skills.ps1 }
 Invoke-GateStep "audit_full_job_bs_gate" { powershell -ExecutionPolicy Bypass -File scripts/audit_full_job_bs_gate.ps1 }
 Invoke-GateStep "audit_rule_conflicts" { powershell -ExecutionPolicy Bypass -File scripts/audit_rule_conflicts.ps1 }
@@ -62,7 +68,7 @@ Invoke-GateStep "consolidate_learning" { powershell -ExecutionPolicy Bypass -Fil
 
 $sw.Stop()
 $allLines = @(Get-Content $logPath)
-$errs = @($allLines | Select-String -Pattern "error|fail|exception|FAILED|VIOLATION|VETO" -CaseSensitive:$false | Select-Object -Unique -First 10 | ForEach-Object { $_.Line.Trim() })
+$errs = @($allLines | Select-String -Pattern "\[(FAIL|VETO|ERROR)\]|error (CS|MSB|NETSDK)|VIOLATION" | Select-Object -Unique -First 10 | ForEach-Object { $_.Line.Trim() })
 
 $summary = [System.Collections.Generic.List[string]]::new()
 $summary.Add("[VERIFY_ALL] exit=$finalExit secs=$([int]$sw.Elapsed.TotalSeconds) lines=$($allLines.Count) log=$($logPath.Replace($repo + '\', ''))")

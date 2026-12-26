@@ -14,6 +14,7 @@ $OutputEncoding = [System.Text.Encoding]::UTF8
 $env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User")
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot "lib\CsScanUtils.ps1")
 Push-Location $repoRoot
 try {
     Write-Host "================================================================="
@@ -22,12 +23,18 @@ try {
     $failed = 0
 
     # [1/5] Pure C# Core check (Law I)
-    $godotRefs = (Get-ChildItem -Path "src/Chimera.Core" -Recurse -Filter "*.cs" | Select-String -Pattern "using Godot").Count
-    if ($godotRefs -gt 0) {
-        Write-Host "[FAIL] Law I violated: $godotRefs 'using Godot' references found in src/Chimera.Core" -ForegroundColor Red
+    $godotViolations = @()
+    foreach ($cf in (Get-ChildItem -Path "src/Chimera.Core" -Recurse -File -Filter "*.cs" | Where-Object { $_.FullName -notmatch "\\(bin|obj)\\" })) {
+        $cleanCore = Strip-CsCommentsAndStrings (Get-Content -Raw -Encoding UTF8 $cf.FullName)
+        if ($cleanCore -match "\busing\s+Godot\b|\bGodot\.[A-Z]") {
+            $godotViolations += $cf.FullName
+        }
+    }
+    if ($godotViolations.Count -gt 0) {
+        Write-Host "[FAIL] Law I violated: $($godotViolations.Count) Godot references found in src/Chimera.Core" -ForegroundColor Red
         $failed++
     } else {
-        Write-Host "[OK] Law I: 0 'using Godot' references in src/Chimera.Core" -ForegroundColor Green
+        Write-Host "[OK] Law I: 0 Godot references in src/Chimera.Core" -ForegroundColor Green
     }
 
     # [2/5] Zero legacy 220m flat-top mountain clamp check
@@ -35,10 +42,16 @@ try {
         "src/Chimera.Core/Macro/Biomes/ContinuousBiomeBlender.cs",
         "src/Chimera.Core/Macro/Geology/GeologicalStratigraphyGenerator.cs"
     )
-    $legacyClamps = Select-String -Path $clampTargets -Pattern "Math\.Clamp\([^)]*,\s*16f?\s*,\s*220f?\s*\)" -ErrorAction SilentlyContinue
-    if ($legacyClamps) {
-        Write-Host "[FAIL] Legacy [16..220] elevation clamp detected:" -ForegroundColor Red
-        $legacyClamps | ForEach-Object { Write-Host "  $($_.Path):$($_.LineNumber): $($_.Line.Trim())" }
+    $legacyClamps = @()
+    foreach ($ct in $clampTargets) {
+        if (-not (Test-Path $ct)) { continue }
+        $cleanCt = Strip-CsCommentsAndStrings (Get-Content -Raw -Encoding UTF8 $ct)
+        if ($cleanCt -match "Math\.Clamp\([^)]*,\s*16f?\s*,\s*220f?\s*\)|MathF\.Min\([^)]*,\s*220f?\s*\)") {
+            $legacyClamps += $ct
+        }
+    }
+    if ($legacyClamps.Count -gt 0) {
+        Write-Host "[FAIL] Legacy [16..220] elevation clamp detected in: $($legacyClamps -join ', ')" -ForegroundColor Red
         $failed++
     } else {
         Write-Host "[OK] No legacy [16..220] flat-top elevation clamps found" -ForegroundColor Green
@@ -62,18 +75,18 @@ try {
     # [4/5] Advisory check for Commander Hook Request: loadCoord.Y == 4 in MainWorld.SimulationWorker.cs
     $simWorker = "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.SimulationWorker.cs"
     if (Test-Path $simWorker) {
-        $hardcodedY4 = Select-String -Path $simWorker -Pattern "if\s*\(\s*loadCoord\.Y\s*==\s*4\s*\)" -ErrorAction SilentlyContinue
-        if ($hardcodedY4) {
+        $cleanSw = Strip-CsCommentsAndStrings (Get-Content -Raw -Encoding UTF8 $simWorker)
+        if ($cleanSw -match "if\s*\(\s*loadCoord\.Y\s*==\s*4\s*\)") {
             Write-Host "[WARN] Commander Hook Request Pending: $simWorker still has hardcoded 'if (loadCoord.Y == 4)' (replace with surfaceY >> 4)" -ForegroundColor Yellow
         } else {
             Write-Host "[OK] $simWorker uses dynamic surface chunk Y (no loadCoord.Y == 4)" -ForegroundColor Green
         }
     }
 
-    # [5/5] Dynamic xUnit verification of NaturalLawWorldgenTests
+    # [5/5] Dynamic xUnit verification of NaturalLawWorldgenTests via run_tests_compact.ps1
     if (Test-Path "src/Chimera.Tests/NaturalLawWorldgenTests.cs") {
         Write-Host "[RUN] Executing NaturalLawWorldgenTests..."
-        & dotnet test "src/Chimera.Tests/Chimera.Tests.csproj" --no-build --filter "FullyQualifiedName~NaturalLawWorldgenTests"
+        & powershell -ExecutionPolicy Bypass -File "scripts/run_tests_compact.ps1" -Target "src/Chimera.Tests/Chimera.Tests.csproj" -Filter "FullyQualifiedName~NaturalLawWorldgenTests"
         if ($LASTEXITCODE -ne 0) {
             Write-Host "[FAIL] NaturalLawWorldgenTests failed (exit $LASTEXITCODE)" -ForegroundColor Red
             $failed++

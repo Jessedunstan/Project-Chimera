@@ -30,7 +30,7 @@ TECH_ERROR_RE = re.compile(
     r"shader|powershell|git|hook|compile|build|utf-8|bom|json|simd|avx|vulkan|moltenvk)\b"
 )
 ROUTING_NOISE_RE = re.compile(
-    r"(?i)^\s*(you are `[123] -|hand back to|paste this prompt|continue\s*$)"
+    r"(?i)^\s*(you are `[123] -|hand back to|paste this prompt|continue\s*$|/goal\b.*Target Chat:|From:\s*[123]\s*-)"
 )
 
 SIGNAL_BUCKETS: tuple[tuple[str, re.Pattern[str]], ...] = (
@@ -93,51 +93,145 @@ def parse_pending_blunders(pending_path: Path) -> list[dict]:
     return convos
 
 
-def extract_surrounding_turns(transcript_path: str, step_index: int, radius: int = 2) -> str:
+def extract_surrounding_turns(
+    transcript_path: str,
+    step_index: int,
+    radius: int = 2,
+    cache: dict[str, list[tuple[int, str, str]]] | None = None,
+) -> str:
     """Read +/-radius turns around step_index from transcript.jsonl (<=500 chars/turn)."""
     if not transcript_path:
         return ""
-    p = Path(transcript_path)
-    if not p.exists():
-        return ""
+    all_records: list[tuple[int, str, str]] | None = cache.get(transcript_path) if cache is not None else None
+    if all_records is None:
+        p = Path(transcript_path)
+        if not p.exists():
+            return ""
+        all_records = []
+        try:
+            with p.open("r", encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        obj = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    idx = obj.get("step_index")
+                    if isinstance(idx, int):
+                        kind = str(obj.get("type", "UNKNOWN"))
+                        content = str(obj.get("content", ""))
+                        content = re.sub(r"<ADDITIONAL_METADATA>[\s\S]*?</ADDITIONAL_METADATA>", "", content)
+                        content = re.sub(r"</?USER_REQUEST>", "", content)
+                        content = re.sub(r"\s+", " ", content).strip()
+                        if len(content) > 500:
+                            content = content[:497] + "..."
+                        if content:
+                            all_records.append((idx, kind, content))
+        except OSError:
+            return ""
+        all_records.sort(key=lambda r: r[0])
+        if cache is not None:
+            cache[transcript_path] = all_records
 
-    records: list[tuple[int, str, str]] = []
-    try:
-        with p.open("r", encoding="utf-8", errors="replace") as f:
-            for line in f:
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    obj = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-                idx = obj.get("step_index")
-                if isinstance(idx, int) and abs(idx - step_index) <= radius:
-                    kind = str(obj.get("type", "UNKNOWN"))
-                    content = str(obj.get("content", ""))
-                    content = re.sub(r"<ADDITIONAL_METADATA>[\s\S]*?</ADDITIONAL_METADATA>", "", content)
-                    content = re.sub(r"</?USER_REQUEST>", "", content)
-                    content = re.sub(r"\s+", " ", content).strip()
-                    if len(content) > 500:
-                        content = content[:497] + "..."
-                    records.append((idx, kind, content))
-    except OSError:
-        return ""
-
-    records.sort(key=lambda r: r[0])
-    return "\n".join(f"[Step {idx} {kind}] {txt}" for idx, kind, txt in records if txt)
+    records = [r for r in all_records if abs(r[0] - step_index) <= radius]
+    return "\n".join(f"[Step {idx} {kind}] {txt}" for idx, kind, txt in records)
 
 
-def load_existing_incident_titles(ledger_path: Path, limit: int = 40) -> list[str]:
-    """Read recent ### Incident # titles from PREEMPTIVE_FORESIGHT_LEDGER.md."""
+def load_existing_incident_titles(ledger_path: Path, limit: int = 15) -> list[str]:
+    """Read compact recent ### Incident # titles (<=70 chars) from PREEMPTIVE_FORESIGHT_LEDGER.md."""
     if not ledger_path.exists():
         return []
     titles: list[str] = []
     for line in ledger_path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
         if line.startswith("### Incident #"):
-            titles.append(line.replace("### ", "").strip())
+            t = line.replace("### ", "").strip()
+            titles.append(t[:67] + "..." if len(t) > 70 else t)
     return titles[-limit:]
+
+
+GATE_SUMMARIES: dict[str, str] = {
+    "audit_full_job_bs_gate.ps1": "MaterialRegistry completeness, no MaterialId ternaries, no 8x8x8 proxies, no primitive BoxMesh/SphereMesh",
+    "audit_physical_collisions.ps1": "Creature/projectile VoxelWorld + Hero collision, no hitscan-on-cast",
+    "audit_hardcoding_and_randomness.ps1": "No System.Random/Random.Shared or Guid/wall-clock in Core/Staging",
+    "audit_tactile_and_transcript_skills.ps1": "Bans DesignLab/InfiniteSeedLabWorld, requires TEST SEED 3249654f4f44954 runner",
+    "audit_requirements_watchdog.ps1": "Core Law Tenets + REQ_*.md verification",
+    "audit_harness_integrity.ps1": "Prevents silent timeouts & 0-test exit-0 passes",
+    "audit_wiki_integrity.ps1": "Checks wiki/*.md mojibake & broken local links",
+}
+
+
+def build_chimera_grounding(repo: Path) -> str:
+    """Load compact Chimera laws, summarized Watchdog gates, CsScanUtils, and Vision Critic rubric."""
+    laws = (
+        "CHIMERA LAWS: Law I (Pure C# Core, zero Godot.*, 60Hz ticks, 0B GC), "
+        "Law III (Physical Collision Compliance: real VoxelWorld+Hero collision, zero hitscan), "
+        "Law IV (Voxel Primacy: real VoxelWorld voxels, zero BoxMesh/SphereMesh mockups, cull_back, CW winding), "
+        "Law V (Zero Hardcoding: seed/MaterialRegistry/SliderId), Law VIII (Controls/Command Chat), "
+        "Law XII (Single TEST SEED 3249654f4f44954 + Eye-Verification), Law XIII (Sim-First)."
+    )
+    gate_lines = [
+        f"- {name}: {GATE_SUMMARIES[name]}"
+        for name in sorted(GATE_SUMMARIES)
+        if (repo / "scripts" / name).exists()
+    ]
+    cs_utils_note = "scripts/lib/CsScanUtils.ps1 (Strip-CsCommentsAndStrings)"
+    if not (repo / "scripts" / "lib" / "CsScanUtils.ps1").exists():
+        cs_utils_note = "(missing)"
+
+    rubric_lines: list[str] = []
+    rubric_path = repo / "docs" / "VISION_CRITIC_RUBRIC.json"
+    if rubric_path.exists():
+        try:
+            rubric = json.loads(rubric_path.read_text(encoding="utf-8-sig", errors="replace"))
+            for crit in rubric.get("hardRejectCriteria", [])[:5]:
+                rubric_lines.append(f"- HardReject: {crit}")
+        except (json.JSONDecodeError, OSError):
+            pass
+
+    return (
+        f"{laws}\n"
+        f"KEY WATCHDOG GATES:\n" + ("\n".join(gate_lines) if gate_lines else "(none)") + "\n"
+        f"SHARED SCANNER LIB: {cs_utils_note}\n"
+        f"VISION CRITIC RUBRIC:\n" + ("\n".join(rubric_lines) if rubric_lines else "(none)")
+    )
+
+
+FEW_SHOT_EXAMPLES = """FEW-SHOT EXAMPLES:
+Example 1 (Inbox / Routing prompt, NOT a blunder):
+Event: "[USER CORRECTION] Step 0: /goal From: 1 - COMMANDER Target Chat: 1 - COMMANDER Read HANDOFF_STATE.md..."
+Output: {"is_real_blunder": false, "topic": "Handoff routing prompt", "root_cause": "Standard cross-chat handoff directive, no mistake", "research_summary": "none", "tier1_gate_proposal": "none", "rule_delta": "none", "already_covered": false}
+
+Example 2 (Real Chimera blunder covered by existing gate):
+Event: "[USER CORRECTION] Step 590: test_creature_bestiary.png looks like its in a fake area. pls make sure tests only use Test seed."
+Output: {"is_real_blunder": true, "topic": "Test Seed Misuse", "root_cause": "Screenshot captured in fake/lab area instead of TEST SEED 3249654f4f44954", "research_summary": "Enforced by Law XII, audit_tactile_and_transcript_skills.ps1, and VISION_CRITIC_RUBRIC.json", "tier1_gate_proposal": "scripts/audit_tactile_and_transcript_skills.ps1 + VISION_CRITIC_RUBRIC.json", "rule_delta": "none", "already_covered": true}"""
+
+
+def build_blunder_prompt(
+    ev: dict,
+    ctx: str,
+    web_status: str,
+    snippets: list[str],
+    existing_block: str,
+    grounding_block: str,
+) -> str:
+    web_block = "\n".join(f"- {s}" for s in snippets) if snippets else "(none)"
+    return (
+        "You are Watchdog's offline blunder compactor for Project Chimera.\n"
+        "Analyze this flagged transcript event and return STRICT JSON ONLY with keys:\n"
+        '{"is_real_blunder": bool, "topic": "<=8 words", "root_cause": "<=25 words", '
+        '"research_summary": "<=35 words", "tier1_gate_proposal": "<=25 words (cite exact scripts/audit_*.ps1 ONLY if it genuinely checks this failure)", '
+        '"rule_delta": "<=25 words or none", "already_covered": bool}\n'
+        "Rules: Pure handoff/routing/confirmation prompts with no mistake MUST have is_real_blunder=false, already_covered=false, and rule_delta='none'. "
+        "Default already_covered=false unless one of the KEY WATCHDOG GATES above literally verifies that exact failure mode.\n\n"
+        f"{grounding_block}\n\n"
+        f"{FEW_SHOT_EXAMPLES}\n\n"
+        f"Flagged event ({ev['kind']} step {ev['step_index']}): {ev['snippet']}\n"
+        f"Surrounding context (+/-2 turns):\n{ctx or '(unavailable)'}\n"
+        f"Web research snippets ({web_status}):\n{web_block}\n"
+        f"Recent existing ledger incidents:\n{existing_block}\n"
+    )
 
 
 def duckduckgo_lite_search(query: str, max_snippets: int = 3) -> tuple[str, list[str]]:
@@ -290,6 +384,7 @@ def main() -> int:
     parser.add_argument("--repo", default=str(Path(__file__).resolve().parent.parent))
     parser.add_argument("--skip-web", action="store_true", help="Disable DuckDuckGo Lite web lookup.")
     parser.add_argument("--max-items", type=int, default=15, help="Max prioritized events sent to Ollama.")
+    parser.add_argument("--dry-run-prompt", action="store_true", help="Print grounded prompt for top candidate and exit without calling Ollama.")
     args = parser.parse_args()
 
     repo = Path(args.repo).resolve()
@@ -331,32 +426,29 @@ def main() -> int:
 
     existing_titles = load_existing_incident_titles(ledger_path)
     existing_block = "\n".join(f"- {t}" for t in existing_titles)
+    grounding_block = build_chimera_grounding(repo)
     items: list[dict] = []
     model_used = "none"
     final_status = "OK"
 
+    transcript_cache: dict[str, list[tuple[int, str, str]]] = {}
+
+    if args.dry_run_prompt and not selected:
+        print("[OLLAMA-LEARN] dry-run-prompt: 0 candidate events after filtering.")
+        return 0
+
     for _, convo, ev in selected:
-        ctx = extract_surrounding_turns(convo["transcript_path"], ev["step_index"], radius=2)
-        query = None if args.skip_web else build_research_query(ev["snippet"], ctx)
+        ctx = extract_surrounding_turns(convo["transcript_path"], ev["step_index"], radius=2, cache=transcript_cache)
+        query = None if (args.skip_web or args.dry_run_prompt) else build_research_query(ev["snippet"], ctx)
         web_status = "skipped"
         snippets: list[str] = []
         if query:
             web_status, snippets = duckduckgo_lite_search(query)
 
-        web_block = "\n".join(f"- {s}" for s in snippets) if snippets else "(none)"
-        prompt = (
-            "You are Watchdog's offline blunder compactor for Project Chimera.\n"
-            "Analyze this flagged transcript event and return STRICT JSON ONLY with keys:\n"
-            '{"is_real_blunder": bool, "topic": "<=8 words", "root_cause": "<=25 words", '
-            '"research_summary": "<=35 words", "tier1_gate_proposal": "<=25 words", '
-            '"rule_delta": "<=25 words or none", "already_covered": bool}\n'
-            "Note: Pure chat-routing prompts (e.g. assigning chat role or handing back to Commander) "
-            "with no mistake should have is_real_blunder=false and rule_delta='none'.\n"
-            f"Flagged event ({ev['kind']} step {ev['step_index']}): {ev['snippet']}\n"
-            f"Surrounding context (+/-2 turns):\n{ctx or '(unavailable)'}\n"
-            f"Web research snippets ({web_status}):\n{web_block}\n"
-            f"Recent existing ledger incidents:\n{existing_block}\n"
-        )
+        prompt = build_blunder_prompt(ev, ctx, web_status, snippets, existing_block, grounding_block)
+        if args.dry_run_prompt:
+            print(prompt)
+            return 0
 
         model_or_err, parsed = call_ollama_compact(prompt)
         if parsed is None:
@@ -389,6 +481,10 @@ def main() -> int:
             "rule_delta": clamp_words(parsed.get("rule_delta"), 25, "none"),
             "web_status": web_status,
         })
+
+    if model_used == "none" and (repo / "docs" / "OLLAMA_COMPACTED_LEARNINGS.json").exists():
+        print(f"[WARN] [OLLAMA-LEARN] status={final_status} model=none — preserving existing OLLAMA_COMPACTED_LEARNINGS.{{json,md}} instead of overwriting with stubs.")
+        return 0
 
     write_outputs(repo, final_status, model_used, len(convos), total_events, signal_summary, items)
     print(f"[OLLAMA-LEARN] status={final_status} model={model_used} convos={len(convos)} events={total_events} items={len(items)}")
