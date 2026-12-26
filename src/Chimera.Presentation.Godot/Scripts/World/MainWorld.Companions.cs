@@ -3,6 +3,8 @@ using System.Collections.Concurrent;
 using System.Linq;
 using System.Text;
 using Godot;
+using Chimera.Core.Common;
+using Chimera.Core.Director;
 using Chimera.Core.MathEngine;
 using Chimera.Core.Micro.Fantasy;
 using Chimera.Core.Micro.AI;
@@ -38,6 +40,8 @@ public partial class MainWorld
     private readonly PublishedValue<CompanionStatus>[] _companionStatus = CreateCompanionStatusSlots();
     private readonly ConcurrentQueue<int> _pendingPledgeRequests = new();           // main thread -> worker: roster index
     private readonly ConcurrentQueue<(int Index, CompanionEvent Event)> _pendingCompanionEvents = new(); // any thread -> worker; index -1 = all
+    private readonly CommanderChoreBarnEngine _choreBarnEngine = new();
+    private readonly object _choreBarnLock = new();
 
     private static PublishedValue<CompanionStatus>[] CreateCompanionStatusSlots()
     {
@@ -124,6 +128,10 @@ public partial class MainWorld
     /// <summary>Simulation worker: new finished buildings, queued events and oath requests, then one roster tick.</summary>
     private void StepCompanions(ulong microTick)
     {
+        lock (_choreBarnLock)
+        {
+            _choreBarnEngine.Step(SimulationConstants.FixedMicroDeltaTime);
+        }
         var roster = _companionRoster;
         if (roster == null || !_builderCrewReady) return; // the stockpile (ground place) is known when the crew is mustered
 
@@ -265,9 +273,43 @@ public partial class MainWorld
         }
     }
 
-    /// <summary>/companions, /pledge &lt;name&gt;.</summary>
+    /// <summary>/companions, /pledge &lt;name&gt;, /council, /chore &lt;index&gt; &lt;chore&gt;.</summary>
     private bool TryHandleCompanionCommand(string verb, string[] parts)
     {
+        if (verb == "/council")
+        {
+            string briefing;
+            lock (_choreBarnLock)
+            {
+                var pos = _heroKinematicBody.Position;
+                briefing = _choreBarnEngine.SummonCouncil(pos.X, pos.Y, pos.Z);
+            }
+            _commandChat?.AddLogMessage($"[color=#81d4fa]🏛 {ChatMarkup.EscapeBbcode(briefing)}[/color]");
+            return true;
+        }
+        if (verb == "/chore")
+        {
+            if (parts.Length >= 3 &&
+                int.TryParse(parts[1], out int slotIdx) &&
+                Enum.TryParse<CompanionChoreType>(parts[2], ignoreCase: true, out var chore))
+            {
+                bool ok;
+                string briefing;
+                lock (_choreBarnLock)
+                {
+                    ok = _choreBarnEngine.AssignChore(slotIdx, chore);
+                    briefing = _choreBarnEngine.FormatBriefing();
+                }
+                _commandChat?.AddLogMessage(ok
+                    ? $"[color=#a5d6a7]🛠 Assigned slot {slotIdx} -> {chore}. {ChatMarkup.EscapeBbcode(briefing)}[/color]"
+                    : $"[color=#ffb74d]Invalid companion slot {slotIdx} (0..6).[/color]");
+            }
+            else
+            {
+                _commandChat?.AddLogMessage("[color=#ffb74d]Usage: /chore <0..6> <Idle|Mine|Haul|Forge|Farm|Patrol|CouncilBriefing>[/color]");
+            }
+            return true;
+        }
         if (verb == "/companions")
         {
             ListCompanions();
