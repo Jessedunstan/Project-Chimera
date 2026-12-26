@@ -38,7 +38,9 @@ if (Test-Path $globalLessonsPath) {
 }
 
 $ollamaDigestPath = Join-Path $repo "docs\OLLAMA_COMPACTED_LEARNINGS.json"
+$ollamaMdPath = Join-Path $repo "docs\OLLAMA_COMPACTED_LEARNINGS.md"
 $ollamaCount = 0
+$ollamaUncovered = 0
 $ollamaStatus = "NOT_RUN"
 if (Test-Path $ollamaDigestPath) {
     try {
@@ -48,6 +50,9 @@ if (Test-Path $ollamaDigestPath) {
     } catch {
         $ollamaStatus = "PARSE_ERROR"
     }
+}
+if (Test-Path $ollamaMdPath) {
+    $ollamaUncovered = @(Get-Content $ollamaMdPath -Encoding UTF8 | Where-Object { $_ -match '\|\s*yes\s*\|\s*no\s*\|' }).Count
 }
 
 $report = @"
@@ -60,7 +65,7 @@ $report = @"
 | **Global `lessons.md`** | $lessonsLines lines | $lessonsStatus |
 | **Foresight Ledger (`PREEMPTIVE_FORESIGHT_LEDGER.md`)** | $ledgerTotal total / $ledgerPending pending | $(if ($ledgerPending -eq 0) { "SYNCHRONIZED" } else { "PENDING_ANALYSIS" }) |
 | **Blunder Harvester (`PENDING_BLUNDERS_INGEST.md`)** | $pendingCount flagged conversations | $(if ($pendingCount -gt 0) { "REVIEW_AVAILABLE" } else { "CLEAR" }) |
-| **Ollama Compacted Digest (`OLLAMA_COMPACTED_LEARNINGS.md`)** | $ollamaCount items | $ollamaStatus |
+| **Ollama Compacted Digest (`OLLAMA_COMPACTED_LEARNINGS.md`)** | $ollamaCount items ($ollamaUncovered uncovered) | $(if ($ollamaUncovered -gt 0) { "UNCOVERED_BLUNDERS ($ollamaUncovered)" } else { $ollamaStatus }) |
 
 ## Consolidation Rules
 1. **Tier 1 First:** Promote recurring blunders into deterministic `scripts/audit_*.ps1` or xUnit `ContractsAndArchitectureTests` gates rather than prose.
@@ -68,5 +73,5 @@ $report = @"
 "@
 
 [IO.File]::WriteAllText($reportPath, $report, [System.Text.UTF8Encoding]::new($true))
-Write-Host "[LEARN] Consolidated: lessons=$lessonsLines/$MaxLessonsLines | ledger=$ledgerTotal (pending=$ledgerPending) | flagged_convos=$pendingCount | ollama_digest=$ollamaCount ($ollamaStatus)"
+Write-Host "[LEARN] Consolidated: lessons=$lessonsLines/$MaxLessonsLines | ledger=$ledgerTotal (pending=$ledgerPending) | flagged_convos=$pendingCount | ollama_digest=$ollamaCount ($ollamaStatus, uncovered=$ollamaUncovered)"
 exit 0
