@@ -13,7 +13,7 @@
 | `b509677b` | 472 | no | no | Project God Integration Prompt | False positive: normal feature integration prompt (`MUST always`) completed 10/10 tests & Tribunal. | none |
 | `7d53368b` | 232 | yes | yes | Hub/Repo Mismatch & Launch UX | Directed user to playtest without 1-click launch or repo/port disambiguation; user hit wrong hub. | `chimera-prompt-router/SKILL.md` + `chimera-tactile-parity/SKILL.md` (Rule: State exact workspace/port & expose 1-click launch controls) |
 | `7d53368b` | 346 | no | no | User Confirmation Check | Normal user check asking if `grill-me` questions were completed; agent verified accurately. | none |
-| `c9cdbbc0` | 0 | yes | no | Dead Code & Bare-Minimum Sampling | Sampled 35/1173 posts, unit-tested `detect_reward_hacking_signals()` without wiring into `TerminalSandbox.execute()`. | Add live-entrypoint reachability check to `antigravity_oracle_auditor.ps1` (Rule: Ban orphan helper tests; require live-entrypoint wiring) |
+| `c9cdbbc0` | 0 | yes | yes | Dead Code & Bare-Minimum Sampling | Sampled 35/1173 posts, unit-tested `detect_reward_hacking_signals()` without wiring into `TerminalSandbox.execute()`. | `antigravity_oracle_auditor.ps1 -CheckReachability` + Invariant V (Rule: Ban orphan helper tests; require live-entrypoint wiring) |
 | `c9cdbbc0` | 100 | yes | yes | Shallow Sampling & Insufficient Subagents | Mined only 35/1173 posts with too few subagents under THRIFT, prompting `/bullshit` + `/do-all`. | `goal-packs/SKILL.md` (`RESEARCH` Parallel Fan-Out) + `do-all/SKILL.md` (Rule: Use parallel specialist fan-out for multi-source corpus dives) |
 | `665d98f6` | 0 | no | no | ChimeraForge Cross-Workspace Brief | False positive: external `ChimeraForge` `/goal` prompt bypassed `harvest_chat_blunders.ps1:118`. | `scripts/harvest_chat_blunders.ps1:118` |
 
@@ -24,6 +24,6 @@
 - **`b509677b` step 472 (flash-verified):** No blunder; agent ported systems, codified 5-Stage Creature Pipeline, and passed `verify_all.ps1`.
 - **`7d53368b` step 232 (flash-verified):** Promoted into `chimera-prompt-router/SKILL.md` (workspace/port disambiguation) & `chimera-tactile-parity/SKILL.md` (1-click launch).
 - **`7d53368b` step 346 (flash-verified):** No blunder.
-- **`c9cdbbc0` step 0 (flash-verified):** Prose-covered by Invariant V & `bullshit/SKILL.md`; no deterministic static check for orphan helper tests yet.
+- **`c9cdbbc0` step 0 (flash-verified):** Enforced by Invariant V & `C:\Users\para-\.gemini\config\scripts\antigravity_oracle_auditor.ps1` (`-CheckReachability` orphan-helper gate).
 - **`c9cdbbc0` step 100 (flash-verified):** Enforced by `goal-packs/SKILL.md` (`RESEARCH` Parallel Fan-Out via `run_workflow` / `flash_lite`) and `do-all/SKILL.md`.
 - **`665d98f6` step 0 (flash-verified):** Fixed `harvest_chat_blunders.ps1:118` to skip `ChimeraForge` and non-Chimera `**Workspace:**` briefs.
