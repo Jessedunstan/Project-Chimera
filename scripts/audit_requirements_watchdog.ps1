@@ -74,11 +74,13 @@ Write-Host "=================================================================" -
 # --- PART 1: CORE LAWS & TENETS ---
 $lawViolations = [System.Collections.Generic.List[string]]::new()
 
+. (Join-Path $PSScriptRoot "lib\CsScanUtils.ps1")
+
 Write-Host "`n[Core Laws] Checking Tenet I (Zero Godot.* in Chimera.Core)..." -ForegroundColor Yellow
 $coreCs = Get-ChildItem "src\Chimera.Core" -Recurse -File -Filter *.cs | Where-Object { $_.FullName -notmatch "\\bin\\|\\obj\\" }
 foreach ($f in $coreCs) {
-    $codeLines = Get-Content $f.FullName | Where-Object { $_ -notmatch '^\s*(///|//)' }
-    if ($codeLines -match "^\s*using\s+Godot\b|\bGodot\.") {
+    $cleanCore = Strip-CsCommentsAndStrings (Get-Content -Raw $f.FullName)
+    if ($cleanCore -match "\busing\s+Godot\b|\bGodot\.[A-Z]") {
         $lawViolations.Add("Tenet I (Godot ref in Core): $($f.FullName.Replace($repoRoot + '\', ''))")
     }
 }
@@ -86,7 +88,8 @@ foreach ($f in $coreCs) {
 Write-Host "[Core Laws] Checking Tenet II (Zero System.Random / Random.Shared in Core & Staging)..." -ForegroundColor Yellow
 $simCs = Get-ChildItem "src\Chimera.Core","src\Staging" -Recurse -File -Filter *.cs -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch "\\bin\\|\\obj\\|Tests" }
 foreach ($f in $simCs) {
-    if (Select-String -Path $f.FullName -Pattern "new\s+Random\s*\(|Random\.Shared" -Quiet) {
+    $cleanSim = Strip-CsCommentsAndStrings (Get-Content -Raw $f.FullName)
+    if ($cleanSim -match "new\s+(?:System\.)?Random\s*\(|Random\.Shared") {
         $lawViolations.Add("Tenet II (Non-deterministic RNG): $($f.FullName.Replace($repoRoot + '\', ''))")
     }
 }

@@ -86,11 +86,15 @@ function Add-Violation {
     })
 }
 
-# [1/5] Disabled CollisionShapes (outside death/ragdoll/cleanup)
-Write-Host "`n[1/5] Auditing CollisionShape.Disabled = true in Scripts/..." -ForegroundColor Yellow
+. (Join-Path $PSScriptRoot "lib\CsScanUtils.ps1")
+
+# [1/6] Disabled CollisionShapes (outside death/ragdoll/cleanup)
+Write-Host "`n[1/6] Auditing CollisionShape.Disabled = true in Scripts/..." -ForegroundColor Yellow
 foreach ($file in $csFiles) {
     $rel = $file.FullName.Substring($repoRoot.Length).TrimStart('\')
-    $lines = Get-Content -Path $file.FullName -Encoding UTF8
+    $raw = Get-Content -Path $file.FullName -Raw -Encoding UTF8
+    if ([string]::IsNullOrWhiteSpace($raw)) { continue }
+    $lines = (Strip-CsCommentsAndStrings $raw) -split "\r?\n"
     for ($i = 0; $i -lt $lines.Count; $i++) {
         if ($lines[$i] -match "CollisionShape\w*\.Disabled\s*=\s*true") {
             $ctxStart = [Math]::Max(0, $i - 3)
@@ -107,11 +111,13 @@ foreach ($file in $csFiles) {
     }
 }
 
-# [2/5] voxelVolume: null or gravity: 0.0f passed into simulation steps
-Write-Host "[2/5] Auditing voxelVolume: null / gravity: 0.0f sim step shortcuts..." -ForegroundColor Yellow
+# [2/6] voxelVolume: null or gravity: 0.0f passed into simulation steps
+Write-Host "[2/6] Auditing voxelVolume: null / gravity: 0.0f sim step shortcuts..." -ForegroundColor Yellow
 foreach ($file in $csFiles) {
     $rel = $file.FullName.Substring($repoRoot.Length).TrimStart('\')
-    $lines = Get-Content -Path $file.FullName -Encoding UTF8
+    $raw = Get-Content -Path $file.FullName -Raw -Encoding UTF8
+    if ([string]::IsNullOrWhiteSpace($raw)) { continue }
+    $lines = (Strip-CsCommentsAndStrings $raw) -split "\r?\n"
     for ($i = 0; $i -lt $lines.Count; $i++) {
         $line = $lines[$i]
         if ($line -match "voxelVolume:\s*null" -or $line -match "gravity:\s*0(?:\.0+)?f\b") {
@@ -123,16 +129,18 @@ foreach ($file in $csFiles) {
     }
 }
 
-# [3/5] Godot-only StaticBody3D / BoxShape3D collider theater without HeroPhysics / AabbVoxelCollider wiring
-Write-Host "[3/5] Auditing Godot-only StaticBody3D / BoxShape3D without AabbVoxelCollider/HeroPhysics..." -ForegroundColor Yellow
+# [3/6] Godot-only StaticBody3D / BoxShape3D collider theater without HeroPhysics / AabbVoxelCollider wiring
+Write-Host "[3/6] Auditing Godot-only StaticBody3D / BoxShape3D without AabbVoxelCollider/HeroPhysics..." -ForegroundColor Yellow
 foreach ($file in $csFiles) {
     $rel = $file.FullName.Substring($repoRoot.Length).TrimStart('\')
     $raw = Get-Content -Path $file.FullName -Raw -Encoding UTF8
+    if ([string]::IsNullOrWhiteSpace($raw)) { continue }
+    $clean = Strip-CsCommentsAndStrings $raw
     $stem = [System.IO.Path]::GetFileNameWithoutExtension($file.Name)
-    $hasCoreWiring = ($raw -match "\bAabbVoxelCollider\b") -and ($heroPhysicsText -match [regex]::Escape($stem))
+    $hasCoreWiring = ($clean -match "\b(AabbVoxelCollider|KinematicBodyState)\b") -and ($heroPhysicsText -match [regex]::Escape($stem))
     if ($hasCoreWiring) { continue }
 
-    $lines = Get-Content -Path $file.FullName -Encoding UTF8
+    $lines = $clean -split "\r?\n"
     for ($i = 0; $i -lt $lines.Count; $i++) {
         if ($lines[$i] -match "\bnew\s+(StaticBody3D|BoxShape3D)\b") {
             Add-Violation -Category "Godot-Only Collider Theater" -Severity "HIGH (Law III / Law IX)" `
@@ -143,11 +151,13 @@ foreach ($file in $csFiles) {
     }
 }
 
-# [4/5] VoxelRaycast.Cast inside TryHandleArcaneSpellCastInput (hitscan-before-projectile fake)
-Write-Host "[4/5] Auditing TryHandleArcaneSpellCastInput for VoxelRaycast.Cast hitscan fakes..." -ForegroundColor Yellow
+# [4/6] VoxelRaycast.Cast inside TryHandleArcaneSpellCastInput (hitscan-before-projectile fake)
+Write-Host "[4/6] Auditing TryHandleArcaneSpellCastInput for VoxelRaycast.Cast hitscan fakes..." -ForegroundColor Yellow
 foreach ($file in $csFiles) {
     $rel = $file.FullName.Substring($repoRoot.Length).TrimStart('\')
-    $lines = Get-Content -Path $file.FullName -Encoding UTF8
+    $raw = Get-Content -Path $file.FullName -Raw -Encoding UTF8
+    if ([string]::IsNullOrWhiteSpace($raw)) { continue }
+    $lines = (Strip-CsCommentsAndStrings $raw) -split "\r?\n"
     $inMethod = $false
     $braceDepth = 0
     $sawOpeningBrace = $false
@@ -180,14 +190,17 @@ foreach ($file in $csFiles) {
     }
 }
 
-# [5/5] Hardcoded Position = new ...(_floorY|_arenaCenter.Y) in Scripts/
-Write-Host "[5/5] Auditing hardcoded _floorY / _arenaCenter.Y position clamping..." -ForegroundColor Yellow
+# [5/6] Hardcoded Position = new ...(_floorY|_arenaCenter.Y) or Mathf.Max floor clamp in Scripts/
+Write-Host "[5/6] Auditing hardcoded _floorY / _arenaCenter.Y position clamping..." -ForegroundColor Yellow
 foreach ($file in $csFiles) {
     $rel = $file.FullName.Substring($repoRoot.Length).TrimStart('\')
-    $lines = Get-Content -Path $file.FullName -Encoding UTF8
+    $raw = Get-Content -Path $file.FullName -Raw -Encoding UTF8
+    if ([string]::IsNullOrWhiteSpace($raw)) { continue }
+    $lines = (Strip-CsCommentsAndStrings $raw) -split "\r?\n"
     for ($i = 0; $i -lt $lines.Count; $i++) {
         $line = $lines[$i]
-        if ($line -match "Position\s*=\s*new\s+[^;\r\n]*\b(_floorY|_arenaCenter\.Y)\b") {
+        if ($line -match "(?:Global)?Position\s*=\s*new\s+[^;\r\n]*\b(_floorY|_arenaCenter\.Y)\b" -or
+            $line -match "Mathf?\.Max\s*\([^;\r\n]*\b(_floorY|_arenaCenter\.Y)\b") {
             Add-Violation -Category "Hardcoded Floor/Arena Y Clamp" -Severity "HIGH (Law V / Law IX)" `
                 -RelPath $rel -LineNumber ($i + 1) -Snippet $line.Trim() `
                 -Fix "Step entity kinematics via AabbVoxelCollider against VoxelWorld instead of pinning Y to _floorY or _arenaCenter.Y." `
@@ -196,7 +209,7 @@ foreach ($file in $csFiles) {
     }
 }
 
-# [6/6] Unused IVoxelVolume? parameter in Core Step* methods (like CentipedeKinematicsEngine fake)
+# [6/6] Unused IVoxelVolume? parameter in Core Step* methods (per-method scope)
 Write-Host "[6/6] Auditing Chimera.Core for unused IVoxelVolume parameters in Step* methods..." -ForegroundColor Yellow
 $coreRoot = Join-Path $repoRoot "src\Chimera.Core"
 if (Test-Path $coreRoot) {
@@ -204,14 +217,35 @@ if (Test-Path $coreRoot) {
     foreach ($cf in $coreFiles) {
         $raw = Get-Content -Path $cf.FullName -Raw -Encoding UTF8
         if ([string]::IsNullOrWhiteSpace($raw)) { continue }
-        $matches = [regex]::Matches($raw, "IVoxelVolume\?\s+([a-zA-Z_][a-zA-Z0-9_]*)")
+        $clean = Strip-CsCommentsAndStrings $raw
+        $matches = [regex]::Matches($clean, "IVoxelVolume\??\s+([a-zA-Z_][a-zA-Z0-9_]*)(?:\s*=\s*[^,)]+)?\s*(?=[,)])")
         foreach ($m in $matches) {
             $paramName = $m.Groups[1].Value
-            $occ = ([regex]::Matches($raw, "\b" + [regex]::Escape($paramName) + "\b")).Count
-            if ($occ -le 1) {
+            $bodyStart = $clean.IndexOf('{', $m.Index)
+            $arrowStart = $clean.IndexOf('=>', $m.Index)
+            $semiBefore = $clean.IndexOf(';', $m.Index)
+            if ($arrowStart -ge 0 -and ($bodyStart -lt 0 -or $arrowStart -lt $bodyStart) -and ($semiBefore -lt 0 -or $arrowStart -lt $semiBefore)) {
+                $exprEnd = if ($semiBefore -ge 0) { $semiBefore } else { $clean.Length - 1 }
+                $methodBody = $clean.Substring($arrowStart, ($exprEnd - $arrowStart) + 1)
+            } elseif ($bodyStart -ge 0 -and ($semiBefore -lt 0 -or $bodyStart -lt $semiBefore)) {
+                $depth = 0
+                $bodyEnd = $bodyStart
+                for ($p = $bodyStart; $p -lt $clean.Length; $p++) {
+                    $ch = $clean[$p]
+                    if ($ch -eq '{') { $depth++ }
+                    elseif ($ch -eq '}') {
+                        $depth--
+                        if ($depth -eq 0) { $bodyEnd = $p; break }
+                    }
+                }
+                $methodBody = $clean.Substring($bodyStart, ($bodyEnd - $bodyStart) + 1)
+            } else { continue }
+            $occ = ([regex]::Matches($methodBody, "\b" + [regex]::Escape($paramName) + "\b")).Count
+            if ($occ -eq 0) {
                 $rel = $cf.FullName.Substring($repoRoot.Length).TrimStart('\')
+                $lineNum = ($clean.Substring(0, $m.Index) -split "\r?\n").Count
                 Add-Violation -Category "Unused IVoxelVolume Parameter" -Severity "CRITICAL (Law III / Law IX)" `
-                    -RelPath $rel -LineNumber 1 -Snippet "IVoxelVolume? $paramName (referenced $occ time)" `
+                    -RelPath $rel -LineNumber $lineNum -Snippet "IVoxelVolume? $paramName (0 uses in method body)" `
                     -Fix "Actually use $paramName inside the Core simulation step to resolve solid voxel collision." `
                     -Implication "Accepting IVoxelVolume? and ignoring it creates fake collision while entities fall through the ground."
             }

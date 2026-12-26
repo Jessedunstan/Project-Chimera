@@ -25,26 +25,47 @@ Write-Host " Scanning directory: $TargetDir                                  " -
 Write-Host "=================================================================" -ForegroundColor Cyan
 
 $violations = @()
+. (Join-Path $PSScriptRoot "lib\CsScanUtils.ps1")
 
-# 1. Audit Non-Deterministic Random Number Generators
-Write-Host "`n[1/4] Auditing Non-Deterministic RNGs (System.Random / Random.Shared)..." -ForegroundColor Yellow
+# 1. Audit Non-Deterministic Random Number Generators & Core/Staging Wall-Clock Leaks
+Write-Host "`n[1/5] Auditing Non-Deterministic RNGs & Core/Staging Determinism..." -ForegroundColor Yellow
 $rngFiles = Get-ChildItem -Path $TargetDir -Recurse -Filter "*.cs" | Where-Object { 
     $_.FullName -notmatch "bin|obj|\.godot|Tests|tools" 
 }
 
+$cachedSimFiles = @()
 foreach ($file in $rngFiles) {
-    $content = Get-Content -Path $file.FullName -Raw
-    $lines = Get-Content -Path $file.FullName
+    $raw = Get-Content -Path $file.FullName -Raw
+    if ([string]::IsNullOrWhiteSpace($raw)) { continue }
+    $clean = Strip-CsCommentsAndStrings $raw
+    $cachedSimFiles += [PSCustomObject]@{
+        File = $file
+        RelPath = $file.FullName.Replace((Get-Location).Path + "\", "")
+        Lines = ($clean -split "\r?\n")
+    }
+}
+
+foreach ($entry in $cachedSimFiles) {
+    $file = $entry.File
+    $lines = $entry.Lines
+    $isSim = $file.FullName -match '[/\\](Chimera\.Core|Staging)[/\\]' -and $file.Name -notmatch 'Exporter|Importer|Cli|Tool'
+    $isWorldConfigSeed = $file.Name -eq "WorldConfig.cs"
     for ($i = 0; $i -lt $lines.Count; $i++) {
         $line = $lines[$i]
-        if ($line -match "new\s+Random\s*\(" -or $line -match "Random\.Shared" -or ($line -match "\bRandom\b" -and $line -match "Next\(" -and $line -notmatch "NextGaussian|NextPrng|NextFloat01")) {
+        $rngHit = ($line -match "new\s+(?:System\.)?Random\s*\(" -or $line -match "Random\.Shared" -or ($line -match "\bRandom\b" -and $line -match "Next\(" -and $line -notmatch "NextGaussian|NextPrng|NextFloat01"))
+        $entropyHit = $isSim -and (
+            ($line -match "\bGuid\.NewGuid\s*\(") -or
+            (-not $isWorldConfigSeed -and $line -match "\bRandomNumberGenerator\b") -or
+            ($line -match "\b(DateTime\.(?:Now|UtcNow)|Environment\.TickCount|Thread\.Sleep|Task\.Delay)\b")
+        )
+        if ($rngHit -or $entropyHit) {
             $violations += [PSCustomObject]@{
-                Category = "Non-Deterministic RNG"
+                Category = if ($entropyHit) { "Non-Deterministic Core/Staging Entropy/Clock" } else { "Non-Deterministic RNG" }
                 Severity = "CRITICAL (Law I Violation)"
-                File = $file.FullName.Replace((Get-Location).Path + "\", "")
+                File = $entry.RelPath
                 Line = $i + 1
                 Snippet = $line.Trim()
-                Fix = "Replace with deterministic SplitMix64 / hash PRNG seeded by (LineageHash ^ WorldSeed ^ Tick)."
+                Fix = "Replace with deterministic SplitMix64 / hash PRNG seeded by (LineageHash ^ WorldSeed ^ Tick) and pure 60Hz tick counters."
                 Implication = "Causes multiplayer desyncs and breaks 60Hz deterministic replays."
             }
         }
@@ -52,17 +73,17 @@ foreach ($file in $rngFiles) {
 }
 
 # 2. Audit Rigid Discrete Cooldown Timers
-Write-Host "[2/4] Auditing Rigid Discrete Timers (bypassing continuous sliders)..." -ForegroundColor Yellow
-foreach ($file in $rngFiles) {
-    $lines = Get-Content -Path $file.FullName
+Write-Host "[2/5] Auditing Rigid Discrete Timers (bypassing continuous sliders)..." -ForegroundColor Yellow
+foreach ($entry in $cachedSimFiles) {
+    $lines = $entry.Lines
     for ($i = 0; $i -lt $lines.Count; $i++) {
         $line = $lines[$i]
-        # Match pattern: _cooldownEndTick = currentTick + <number> where number is a literal constant without slider modulation
-        if ($line -match "_cooldownEndTick\s*=\s*currentTick\s*\+\s*\d+;" -and $line -notmatch "MuscleFatigue|ChamberPressure|Slider") {
+        # Match pattern: *cooldown*/*timer*/*delay* = tick + <number> or += <number> without slider modulation
+        if ($line -match "\b_?(?:[a-zA-Z0-9_]*(?:cooldown|Cooldown|timer|Timer|delay|Delay)[a-zA-Z0-9_]*)\s*(?:=\s*(?:currentTick|tick|_tick|microTickIndex)\s*\+\s*\d+|\+=\s*\d+)\s*;" -and $line -notmatch "MuscleFatigue|ChamberPressure|Slider") {
             $violations += [PSCustomObject]@{
                 Category = "Rigid Cooldown Timer"
                 Severity = "HIGH (Law V Violation)"
-                File = $file.FullName.Replace((Get-Location).Path + "\", "")
+                File = $entry.RelPath
                 Line = $i + 1
                 Snippet = $line.Trim()
                 Fix = "Convert rigid cooldown integer to continuous MuscleFatigueSlider or ChamberPressure curve."
@@ -76,17 +97,21 @@ foreach ($file in $rngFiles) {
 Write-Host "[3/5] Auditing Banned Primitive Mesh Mockups (Law IV)..." -ForegroundColor Yellow
 $godotFiles = Get-ChildItem -Path "src\Chimera.Presentation.Godot" -Recurse -Filter "*.cs" -ErrorAction SilentlyContinue | Where-Object {
     $_.FullName -notmatch "bin|obj|\.godot" -and
-    $_.Name -notmatch "Debug|Gizmo|Wireframe|Preview|Particles|Marquee|Selection|VoxelRig|Limb|Beacon|MiningOverlay|Modal|ApexCavernEcologyPresenter|MechanicalAndMinecartPresenter"
+    $_.Name -notmatch "Debug|Gizmo|Wireframe|Preview|Particles|Marquee|Selection|VoxelRig|Limb|Beacon|MiningOverlay|Modal"
 }
 
 foreach ($file in $godotFiles) {
-    $lines = Get-Content -Path $file.FullName
+    $raw = Get-Content -Path $file.FullName -Raw
+    if ([string]::IsNullOrWhiteSpace($raw)) { continue }
+    $lines = (Strip-CsCommentsAndStrings $raw) -split "\r?\n"
     for ($i = 0; $i -lt $lines.Count; $i++) {
         $line = $lines[$i]
-        if ($line -match "new\s+(BoxMesh|CylinderMesh|SphereMesh|PrismMesh)\s*[\(\{]" -and $line -notmatch "Debug|Gizmo|Wireframe|Preview|Particles|Marquee|Selection") {
+        if ($line -match "new\s+(BoxMesh|CylinderMesh|SphereMesh|PrismMesh|CapsuleMesh)\b" -and $line -notmatch "Debug|Gizmo|Wireframe|Preview|Particles|Marquee|Selection") {
             $ctxStart = [Math]::Max(0, $i - 25)
             $ctxText = ($lines[$ctxStart..$i] -join "`n")
-            if ($ctxText -match "SetupPlacementPreview|PlacementPreview") { continue }
+            $rigStart = [Math]::Max(0, $i - 8)
+            $rigText = ($lines[$rigStart..$i] -join "`n")
+            if ($ctxText -match "SetupPlacementPreview|PlacementPreview" -or $rigText -match "void\s+(AddBox|AddVoxelBox)\s*\(") { continue }
             $violations += [PSCustomObject]@{
                 Category = "Primitive Mesh Mockup"
                 Severity = "CRITICAL (Law IV Violation)"
@@ -102,15 +127,15 @@ foreach ($file in $godotFiles) {
 
 # 4. Audit Hardcoded Fluid / Air Pocket Exclusions
 Write-Host "[4/5] Auditing Hardcoded Coordinate Boundary Boxes (Law XI)..." -ForegroundColor Yellow
-foreach ($file in $rngFiles) {
-    $lines = Get-Content -Path $file.FullName
+foreach ($entry in $cachedSimFiles) {
+    $lines = $entry.Lines
     for ($i = 0; $i -lt $lines.Count; $i++) {
         $line = $lines[$i]
         if ($line -match "IsInsideActiveAirPocket|Math\.Abs\(x\)\s*==\s*16") {
             $violations += [PSCustomObject]@{
                 Category = "Hardcoded Bounding Box"
                 Severity = "HIGH (Law XI / Law V Violation)"
-                File = $file.FullName.Replace((Get-Location).Path + "\", "")
+                File = $entry.RelPath
                 Line = $i + 1
                 Snippet = $line.Trim()
                 Fix = "Air pockets must stay dry through unvented solid roofs and hydrostatic equilibrium; terrain must stream infinitely."
@@ -129,7 +154,9 @@ if (Test-Path $mainWorldFile) {
     $mainWorldFiles = Get-ChildItem -Path (Split-Path $mainWorldFile) -Filter 'MainWorld*.cs' | Sort-Object Name
 }
 foreach ($mwFile in $mainWorldFiles) {
-    $mwLines = Get-Content $mwFile.FullName
+    $mwRaw = Get-Content $mwFile.FullName -Raw
+    if ([string]::IsNullOrWhiteSpace($mwRaw)) { continue }
+    $mwLines = (Strip-CsCommentsAndStrings $mwRaw) -split "\r?\n"
     for ($i = 0; $i -lt $mwLines.Count; $i++) {
         $line = $mwLines[$i]
         if ($line -match "Keycode\s*==\s*Key\.(G|H|F1|F2)\b" -or $line -match "hotbarKey\.Keycode\s*==\s*Key\.T\b") {
@@ -151,15 +178,15 @@ foreach ($mwFile in $mainWorldFiles) {
         }
     }
 }
-foreach ($file in $rngFiles) {
-    $lines = Get-Content -Path $file.FullName
+foreach ($entry in $cachedSimFiles) {
+    $lines = $entry.Lines
     for ($i = 0; $i -lt $lines.Count; $i++) {
         $line = $lines[$i]
         if ($line -match "(?i)(?<!Anti[-_])\bRedstone\b") {
             $violations += [PSCustomObject]@{
                 Category = "Anti-Redstone Violation"
                 Severity = "HIGH (Architecture Violation)"
-                File = $file.FullName.Replace((Get-Location).Path + "\", "")
+                File = $entry.RelPath
                 Line = $i + 1
                 Snippet = $line.Trim()
                 Fix = "Replace Redstone references with Dwarven Runes or mechanical hydraulics."

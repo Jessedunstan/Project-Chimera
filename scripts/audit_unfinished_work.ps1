@@ -29,17 +29,7 @@ function Get-CsFiles([string]$dir) {
         Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' })
 }
 
-function Strip-CsCommentsAndStrings([string]$src) {
-    # Single left-to-right pass so '//' inside strings like "https://..." never truncates code.
-    $rx = '@"(?:""|[^"])*"|"(?:\\.|[^"\\])*"|''(?:\\.|[^''\\])''|/\*[\s\S]*?\*/|//[^\r\n]*'
-    return [regex]::Replace($src, $rx, {
-        param($m)
-        $v = $m.Value
-        if ($v.StartsWith('/*') -or $v.StartsWith('//')) { return ' ' }
-        if ($v.StartsWith('''')) { return '''''' }
-        return '""'
-    })
-}
+. (Join-Path $PSScriptRoot "lib\CsScanUtils.ps1")
 
 function Get-DeclaredTypes([string]$cleanSrc) {
     $mods = '(?:public|internal|private|protected|static|sealed|abstract|partial|readonly|ref|unsafe|new|file)'

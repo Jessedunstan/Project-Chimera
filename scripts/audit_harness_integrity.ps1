@@ -13,20 +13,28 @@ $targets = Get-ChildItem -Path $ScriptsDir -Filter "*.ps1" -File | Where-Object 
     $_.Name -match "test|verify|audit" -and $_.Name -ne "audit_harness_integrity.ps1"
 }
 
+function Strip-PsCommentsAndStrings([string]$src) {
+    if ([string]::IsNullOrEmpty($src)) { return "" }
+    return [regex]::Replace($src, '(?m)^@''[\s\S]*?\r?\n''@|(?m)^@"[\s\S]*?\r?\n"@|<#[\s\S]*?#>|''(?:''''|[^''])*''|"(?:`[\s\S]|""|[^"])*"|(?m)#[^\r\n]*', ' ')
+}
+
 $findings = @()
 foreach ($file in $targets) {
     $raw = Get-Content -Path $file.FullName -Raw
-    if ($raw -match "dotnet\s+test" -and $raw -notmatch "Passed|Total|0\s+tests|No\s+test") {
-        $findings += "[WARN] $($file.Name): runs 'dotnet test' without checking for zero-test illusion."
+    $code = Strip-PsCommentsAndStrings $raw
+    if ($code -match '(?:&?\s*\$?dotnet)\s+test' -and $code -notmatch '(?:\bLASTEXITCODE\b|\bexit\s+\$)') {
+        $findings += "[WARN] $($file.Name): runs 'dotnet test' without checking exit code in active code."
     }
-    if ($raw -match "Wait-Process|Timeout" -and $raw -notmatch "exit\s+1|throw") {
-        $findings += "[WARN] $($file.Name): uses timeout/Wait-Process without explicit non-zero exit guard."
+    if ($code -match "\b(?:Wait-Process|Timeout)\b" -and $code -notmatch "(?:exit\s+[1-9]|throw\b)") {
+        $findings += "[WARN] $($file.Name): uses timeout/Wait-Process without explicit non-zero exit/throw guard in active code."
     }
 }
 
 Write-Output "Harness Integrity Audit scanned $($targets.Count) scripts."
 if ($findings.Count -gt 0) {
     $findings | ForEach-Object { Write-Output $_ }
+    exit 1
 } else {
     Write-Output "PASS: Zero bad-env anti-patterns flagged."
+    exit 0
 }

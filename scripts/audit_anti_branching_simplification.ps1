@@ -38,8 +38,11 @@ $totalBranchesDetected = 0
 $totalMagicThresholds = 0
 $totalFilesWithLadders = 0
 
+. (Join-Path $PSScriptRoot "lib\CsScanUtils.ps1")
+
 foreach ($file in $candidateFiles) {
-    $lines = [System.IO.File]::ReadAllLines($file.FullName, [System.Text.Encoding]::UTF8)
+    $raw = [System.IO.File]::ReadAllText($file.FullName, [System.Text.Encoding]::UTF8)
+    $lines = (Strip-CsCommentsAndStrings $raw) -split "\r?\n"
     $relPath = $file.FullName.Substring($RepoRoot.Length).TrimStart('\', '/')
     
     $nesting = 0

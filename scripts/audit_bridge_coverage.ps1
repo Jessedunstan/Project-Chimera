@@ -24,12 +24,14 @@ if (-not (Test-Path $coreDir)) { Write-Error "Missing Core directory: $coreDir" 
 if (-not (Test-Path $presDir)) { Write-Error "Missing Presentation directory: $presDir" }
 if (-not (Test-Path $matrixFile)) { Write-Error "Missing Coverage Matrix file: $matrixFile" }
 
-# 1. Purity Gate: Verify Zero Godot References in Core
+. (Join-Path $PSScriptRoot "lib\CsScanUtils.ps1")
+
+# 1. Purity Gate: Verify Zero Godot References in Core (including fully-qualified Godot.*)
 $coreFiles = Get-ChildItem -Path $coreDir -Filter *.cs -Recurse | Where-Object { $_.FullName -notmatch "\\obj\\" -and $_.FullName -notmatch "\\bin\\" }
 $godotLeaks = @()
 foreach ($f in $coreFiles) {
-    $content = Get-Content -Path $f.FullName -Raw -Encoding UTF8
-    if ($content -match "\busing\s+Godot\b") {
+    $content = Strip-CsCommentsAndStrings (Get-Content -Path $f.FullName -Raw -Encoding UTF8)
+    if ($content -match "\busing\s+Godot\b" -or $content -match "\bGodot\.[A-Z]") {
         $godotLeaks += $f.FullName
     }
 }
@@ -45,7 +47,7 @@ Write-Host "-> Gate 1 (Model-View Purity): PASS ($($coreFiles.Count) Core C# fil
 $mainWorldPath = Join-Path $presDir "World\MainWorld.cs"
 if (Test-Path $mainWorldPath) {
     # MainWorld is a partial class in many files (MainWorld.cs, MainWorld.<Area>.cs): read all of them.
-    $mwText = ((Get-ChildItem -Path (Split-Path $mainWorldPath) -Filter 'MainWorld*.cs' | Sort-Object Name | ForEach-Object { [System.IO.File]::ReadAllText($_.FullName) }) -join "`n")
+    $mwText = Strip-CsCommentsAndStrings ((Get-ChildItem -Path (Split-Path $mainWorldPath) -Filter 'MainWorld*.cs' | Sort-Object Name | ForEach-Object { [System.IO.File]::ReadAllText($_.FullName) }) -join "`n")
     if ($mwText -match "VoxelShelterBuilder\.(ConstructShelter|BuildStarterShelter)") {
         Write-Host "-> Gate 2 (Voxel Primacy): PASS (VoxelShelterBuilder constructs real discrete voxels)" -ForegroundColor Green
     } else {
@@ -56,10 +58,7 @@ if (Test-Path $mainWorldPath) {
 # 3. Presentation Coverage Matrix Audit
 $matrixText = Get-Content -Path $matrixFile -Raw -Encoding UTF8
 $presFiles = Get-ChildItem -Path $presDir -Filter *.cs -Recurse
-$presCombined = ""
-foreach ($pf in $presFiles) {
-    $presCombined += "`n" + (Get-Content -Path $pf.FullName -Raw -Encoding UTF8)
-}
+$presCombined = ($presFiles | ForEach-Object { Strip-CsCommentsAndStrings (Get-Content -Path $_.FullName -Raw -Encoding UTF8) }) -join "`n"
 
 $coreCapabilities = @(
     @{ Name = "VoxelWorld & GreedyVoxelMesher"; KeyType = "GreedyVoxelMesher"; Domain = "2.1 Voxel Sandboxing" },
