@@ -71,7 +71,8 @@ public struct RadialBodyState
         Vector3 sphereCenter,
         float radius = RadialGravityCollider.DefaultRadius,
         float height = RadialGravityCollider.DefaultHeight,
-        float stepHeight = RadialGravityCollider.StepHeight)
+        float stepHeight = RadialGravityCollider.StepHeight,
+        float gravitySign = 1.0f)
     {
         Position = feetPosition;
         Velocity = Vector3.Zero;
@@ -80,7 +81,7 @@ public struct RadialBodyState
         StepHeight = MathF.Max(0.0f, stepHeight);
         Flags = RadialCollisionFlags.None;
 
-        RadialGravityCollider.ComputeGravityAndUp(feetPosition, sphereCenter, -Vector3.UnitX, out _, out Vector3 up);
+        RadialGravityCollider.ComputeGravityAndUp(feetPosition, sphereCenter, -Vector3.UnitX, out _, out Vector3 up, gravitySign);
         Up = up;
         SurfaceNormal = up;
         RadialGravityCollider.UpdateTangentFrame(up, up, Vector3.Zero, out Forward, out Right);
@@ -169,8 +170,9 @@ public static class RadialGravityCollider
     private const float GroundSnapProbeDist = 0.22f;
 
     /// <summary>
-    /// Computes outward radial gravity direction <c>gDir = normalize(position - sphereCenter)</c>
-    /// and inward local up <c>up = -gDir</c>. Uses a center-safe fallback (never <c>+Y</c>-biased).
+    /// Computes radial gravity direction <c>gDir = gravitySign * normalize(position - sphereCenter)</c>
+    /// (<c>+1f</c> outward for Hollow Earth, <c>-1f</c> inward for Spherical Portal Planets)
+    /// and local up <c>up = -gDir</c>. Uses a center-safe fallback (never <c>+Y</c>-biased).
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void ComputeGravityAndUp(
@@ -178,13 +180,15 @@ public static class RadialGravityCollider
         Vector3 sphereCenter,
         Vector3 fallbackUp,
         out Vector3 gDir,
-        out Vector3 up)
+        out Vector3 up,
+        float gravitySign = 1.0f)
     {
+        float sign = (float.IsFinite(gravitySign) && gravitySign < 0.0f) ? -1.0f : 1.0f;
         Vector3 radial = position - sphereCenter;
         float distSq = radial.LengthSquared();
         if (float.IsFinite(distSq) && distSq > 1e-8f)
         {
-            gDir = radial / MathF.Sqrt(distSq);
+            gDir = (radial / MathF.Sqrt(distSq)) * sign;
             up = -gDir;
             return;
         }
@@ -197,9 +201,9 @@ public static class RadialGravityCollider
             return;
         }
 
-        // Neutral -X fallback strictly at exact sphere center singularity (zero +Y gravity bias).
-        up = -Vector3.UnitX;
-        gDir = Vector3.UnitX;
+        // Neutral -X/+X fallback strictly at exact sphere center singularity (zero +Y gravity bias).
+        up = sign < 0.0f ? Vector3.UnitX : -Vector3.UnitX;
+        gDir = -up;
     }
 
     /// <summary>
@@ -294,10 +298,12 @@ public static class RadialGravityCollider
         Vector3 sphereCenter,
         ref RadialBodyState body,
         in RadialInput input,
-        float gravityAccel = DefaultGravityAccel)
+        float gravityAccel = DefaultGravityAccel,
+        float gravitySign = 1.0f)
     {
         ArgumentNullException.ThrowIfNull(world);
 
+        float sign = (float.IsFinite(gravitySign) && gravitySign < 0.0f) ? -1.0f : 1.0f;
         float radius = body.Radius > 0.05f ? body.Radius : DefaultRadius;
         float height = body.Height >= (radius * 2.0f) + 0.05f ? body.Height : DefaultHeight;
         float stepHeight = body.StepHeight >= 0.0f ? body.StepHeight : StepHeight;
@@ -306,7 +312,7 @@ public static class RadialGravityCollider
         body.StepHeight = stepHeight;
 
         Vector3 pos = body.Position;
-        ComputeGravityAndUp(pos, sphereCenter, body.Up, out Vector3 gDir, out Vector3 up);
+        ComputeGravityAndUp(pos, sphereCenter, body.Up, out Vector3 gDir, out Vector3 up, sign);
         UpdateTangentFrame(up, body.Up, body.Forward, out Vector3 forward, out Vector3 right);
 
         bool wasGrounded = body.IsGrounded;
@@ -511,10 +517,11 @@ public static class RadialGravityCollider
         }
 
         // Recompute frame at updated position so body.Up/Forward/Right match final radial position.
-        ComputeGravityAndUp(pos, sphereCenter, up, out Vector3 finalGDir, out Vector3 finalUp);
+        ComputeGravityAndUp(pos, sphereCenter, up, out Vector3 finalGDir, out Vector3 finalUp, sign);
         UpdateTangentFrame(finalUp, up, forward, out Vector3 finalForward, out Vector3 finalRight);
 
-        // Keep tangential velocity tangent to curved surface when grounded.
+        // Keep tangential velocity tangent to curved surface when grounded; preserve world-space momentum when airborne
+        // so bodies crossing r -> 0 (planetoid core) do not invert velocity.
         if (isGrounded)
         {
             tangentVel -= finalUp * Vector3.Dot(tangentVel, finalUp);
@@ -522,10 +529,14 @@ public static class RadialGravityCollider
             {
                 vUp = 0.0f;
             }
+            body.Velocity = tangentVel + (finalUp * vUp);
+        }
+        else
+        {
+            body.Velocity = tangentVel + (up * vUp);
         }
 
         body.Position = pos;
-        body.Velocity = tangentVel + (finalUp * vUp);
         body.Up = finalUp;
         body.Forward = finalForward;
         body.Right = finalRight;
@@ -561,7 +572,151 @@ public static class RadialGravityCollider
         }
         else
         {
-            Step(world, config.SphereCenter, ref body, in input, gravityAccel);
+            Step(world, config.SphereCenter, ref body, in input, gravityAccel, gravitySign: 1.0f);
+        }
+    }
+
+    /// <summary>
+    /// Advances <paramref name="body"/> by one fixed 60Hz tick (<see cref="Dt"/>) on a spherical portal planetoid
+    /// (<see cref="PlanetoidConfig"/>, inward <c>GravitySign = -1.0f</c>) using either smooth SDF or discrete voxel collision.
+    /// Allocates 0 bytes.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void Step(
+        IVoxelVolume world,
+        in PlanetoidConfig config,
+        ref RadialBodyState body,
+        in RadialInput input,
+        float gravityAccel = DefaultGravityAccel,
+        bool useSmoothSdf = true)
+    {
+        if (useSmoothSdf)
+        {
+            StepSmooth(world, in config, ref body, in input, gravityAccel);
+        }
+        else
+        {
+            Step(world, config.SphereCenter, ref body, in input, gravityAccel, config.GravitySign);
+        }
+    }
+
+    public interface IRadialSdfEvaluator
+    {
+        float EvaluateSdf(Vector3 worldPos);
+        Vector3 EvaluateSdfNormal(Vector3 worldPos);
+        bool EvaluateVoxelIsSolid(int wx, int wy, int wz);
+        void EvaluateGravityAndUp(
+            Vector3 worldPos,
+            Vector3 fallbackUp,
+            float baseGravityAccel,
+            out Vector3 gDir,
+            out Vector3 up,
+            out float localGravityAccel);
+    }
+
+    public readonly struct HollowSphereSdfEvaluator : IRadialSdfEvaluator
+    {
+        private readonly HollowSphereConfig _config;
+
+        public HollowSphereSdfEvaluator(in HollowSphereConfig config) => _config = config;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public float EvaluateSdf(Vector3 worldPos) => HollowSphereGenerator.EvaluateSdf(worldPos, in _config);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public Vector3 EvaluateSdfNormal(Vector3 worldPos) => HollowSphereGenerator.EvaluateSdfNormal(worldPos, in _config);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public bool EvaluateVoxelIsSolid(int wx, int wy, int wz) => HollowSphereGenerator.EvaluateVoxelIsSolid(in _config, wx, wy, wz);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void EvaluateGravityAndUp(
+            Vector3 worldPos,
+            Vector3 fallbackUp,
+            float baseGravityAccel,
+            out Vector3 gDir,
+            out Vector3 up,
+            out float localGravityAccel)
+        {
+            ComputeGravityAndUp(worldPos, _config.SphereCenter, fallbackUp, out gDir, out up, 1.0f);
+            localGravityAccel = baseGravityAccel;
+        }
+    }
+
+    public readonly struct PlanetoidSdfEvaluator : IRadialSdfEvaluator
+    {
+        private readonly PlanetoidConfig _config;
+
+        public PlanetoidSdfEvaluator(in PlanetoidConfig config) => _config = config;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public float EvaluateSdf(Vector3 worldPos) => PlanetoidGenerator.EvaluateSdf(worldPos, in _config);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public Vector3 EvaluateSdfNormal(Vector3 worldPos) => PlanetoidGenerator.EvaluateSdfNormal(worldPos, in _config);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public bool EvaluateVoxelIsSolid(int wx, int wy, int wz) => PlanetoidGenerator.EvaluateVoxelIsSolid(in _config, wx, wy, wz);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void EvaluateGravityAndUp(
+            Vector3 worldPos,
+            Vector3 fallbackUp,
+            float baseGravityAccel,
+            out Vector3 gDir,
+            out Vector3 up,
+            out float localGravityAccel)
+        {
+            ComputeGravityAndUp(worldPos, _config.SphereCenter, fallbackUp, out gDir, out up, _config.GravitySign);
+            localGravityAccel = baseGravityAccel;
+        }
+    }
+
+    /// <summary>
+    /// Value-type composite SDF &amp; proximity multi-well gravity evaluator combining a Hollow Earth shell
+    /// with <see cref="FloatingPlanetoidField"/>. Zero heap allocations.
+    /// </summary>
+    public readonly struct CompositeHollowEarthSdfEvaluator : IRadialSdfEvaluator
+    {
+        private readonly HollowSphereConfig _hollowConfig;
+        private readonly FloatingPlanetoidField _planetoids;
+
+        public CompositeHollowEarthSdfEvaluator(
+            in HollowSphereConfig hollowConfig,
+            in FloatingPlanetoidField planetoids)
+        {
+            _hollowConfig = hollowConfig;
+            _planetoids = planetoids;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public float EvaluateSdf(Vector3 worldPos) =>
+            _planetoids.EvaluateCompositeSdf(worldPos, in _hollowConfig);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public Vector3 EvaluateSdfNormal(Vector3 worldPos) =>
+            _planetoids.EvaluateCompositeNormal(worldPos, in _hollowConfig);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public bool EvaluateVoxelIsSolid(int wx, int wy, int wz) =>
+            _planetoids.EvaluateCompositeVoxelIsSolid(in _hollowConfig, wx, wy, wz);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void EvaluateGravityAndUp(
+            Vector3 worldPos,
+            Vector3 fallbackUp,
+            float baseGravityAccel,
+            out Vector3 gDir,
+            out Vector3 up,
+            out float localGravityAccel)
+        {
+            _planetoids.EvaluateGravity(worldPos, out gDir, out localGravityAccel, out _, baseGravityAccel);
+            if (!IsFinite(gDir) || gDir.LengthSquared() < 1e-8f)
+            {
+                ComputeGravityAndUp(worldPos, _hollowConfig.SphereCenter, fallbackUp, out gDir, out up, 1.0f);
+                return;
+            }
+            up = -gDir;
         }
     }
 
@@ -578,9 +733,52 @@ public static class RadialGravityCollider
         in RadialInput input,
         float gravityAccel = DefaultGravityAccel)
     {
+        var evaluator = new HollowSphereSdfEvaluator(in config);
+        StepSmoothCore(world, in evaluator, ref body, in input, gravityAccel);
+    }
+
+    /// <summary>
+    /// Advances <paramref name="body"/> by one fixed 60Hz tick (<see cref="Dt"/>) on a spherical portal planetoid
+    /// (<see cref="PlanetoidGenerator.EvaluateSdf"/> blended with local <see cref="VoxelWorld"/> edits,
+    /// <c>GravitySign = -1.0f</c> inward). Allocates 0 bytes.
+    /// </summary>
+    public static void StepSmooth(
+        IVoxelVolume world,
+        in PlanetoidConfig config,
+        ref RadialBodyState body,
+        in RadialInput input,
+        float gravityAccel = DefaultGravityAccel)
+    {
+        var evaluator = new PlanetoidSdfEvaluator(in config);
+        StepSmoothCore(world, in evaluator, ref body, in input, gravityAccel);
+    }
+
+    /// <summary>
+    /// Advances <paramref name="body"/> by one fixed 60Hz tick (<see cref="Dt"/>) inside a composite Hollow Earth
+    /// + floating spherical planetoids world with smooth proximity gravity takeover. Allocates 0 bytes.
+    /// </summary>
+    public static void StepSmooth(
+        IVoxelVolume world,
+        in HollowSphereConfig hollowConfig,
+        in FloatingPlanetoidField planetoids,
+        ref RadialBodyState body,
+        in RadialInput input,
+        float gravityAccel = DefaultGravityAccel)
+    {
+        var evaluator = new CompositeHollowEarthSdfEvaluator(in hollowConfig, in planetoids);
+        StepSmoothCore(world, in evaluator, ref body, in input, gravityAccel);
+    }
+
+    private static void StepSmoothCore<TSdf>(
+        IVoxelVolume world,
+        in TSdf sdfEvaluator,
+        ref RadialBodyState body,
+        in RadialInput input,
+        float gravityAccel)
+        where TSdf : struct, IRadialSdfEvaluator
+    {
         ArgumentNullException.ThrowIfNull(world);
 
-        Vector3 sphereCenter = config.SphereCenter;
         float radius = body.Radius > 0.05f ? body.Radius : DefaultRadius;
         float height = body.Height >= (radius * 2.0f) + 0.05f ? body.Height : DefaultHeight;
         float stepHeight = body.StepHeight >= 0.0f ? body.StepHeight : StepHeight;
@@ -589,7 +787,7 @@ public static class RadialGravityCollider
         body.StepHeight = stepHeight;
 
         Vector3 pos = body.Position;
-        ComputeGravityAndUp(pos, sphereCenter, body.Up, out Vector3 gDir, out Vector3 up);
+        sdfEvaluator.EvaluateGravityAndUp(pos, body.Up, gravityAccel, out Vector3 gDir, out Vector3 up, out float localGravityAccel);
         UpdateTangentFrame(up, body.Up, body.Forward, out Vector3 forward, out Vector3 right);
 
         bool wasGrounded = body.IsGrounded;
@@ -632,7 +830,7 @@ public static class RadialGravityCollider
             vUp = input.JumpSpeed;
         }
 
-        vUp -= gravityAccel * Dt;
+        vUp -= localGravityAccel * Dt;
 
         float term = MathF.Abs(input.TerminalVelocity);
         vUp = Math.Clamp(vUp, -term, term);
@@ -654,7 +852,7 @@ public static class RadialGravityCollider
             pos += up * subUp;
             ResolveSmoothCapsuleOverlaps(
                 world,
-                in config,
+                in sdfEvaluator,
                 ref pos,
                 up,
                 radius,
@@ -687,7 +885,7 @@ public static class RadialGravityCollider
         // Pre-tangential gentle ground snap probe for continuous curved-shell contact.
         if (wasGrounded && !jumped && !isGrounded && vUp <= 0.0f)
         {
-            if (TrySnapRadiallyToSmoothGround(world, in config, ref pos, up, gDir, radius, GroundSnapProbeDist, out Vector3 probeNormal))
+            if (TrySnapRadiallyToSmoothGround(world, in sdfEvaluator, ref pos, up, gDir, radius, GroundSnapProbeDist, out Vector3 probeNormal))
             {
                 isGrounded = true;
                 contactNormal = probeNormal;
@@ -721,7 +919,7 @@ public static class RadialGravityCollider
                 Vector3 directPos = pos + stepDelta;
                 ResolveSmoothCapsuleOverlaps(
                     world,
-                    in config,
+                    in sdfEvaluator,
                     ref directPos,
                     up,
                     radius,
@@ -748,7 +946,7 @@ public static class RadialGravityCollider
                 {
                     if (TrySmoothStepUp(
                         world,
-                        in config,
+                        in sdfEvaluator,
                         pos,
                         stepDelta,
                         subDeltaDir,
@@ -797,7 +995,7 @@ public static class RadialGravityCollider
             if (wasGrounded && !isGrounded && !jumped && vUp <= 0.0f)
             {
                 const float downhillProbeDist = 0.16f;
-                if (TrySnapRadiallyToSmoothGround(world, in config, ref pos, up, gDir, radius, downhillProbeDist, out Vector3 probeNormal))
+                if (TrySnapRadiallyToSmoothGround(world, in sdfEvaluator, ref pos, up, gDir, radius, downhillProbeDist, out Vector3 probeNormal))
                 {
                     isGrounded = true;
                     contactNormal = probeNormal;
@@ -807,7 +1005,7 @@ public static class RadialGravityCollider
         }
 
         // Recompute frame at updated position so body.Up/Forward/Right match final radial position.
-        ComputeGravityAndUp(pos, sphereCenter, up, out _, out Vector3 finalUp);
+        sdfEvaluator.EvaluateGravityAndUp(pos, up, gravityAccel, out _, out Vector3 finalUp, out _);
         UpdateTangentFrame(finalUp, up, forward, out Vector3 finalForward, out Vector3 finalRight);
 
         if (isGrounded)
@@ -817,14 +1015,15 @@ public static class RadialGravityCollider
             {
                 vUp = 0.0f;
             }
+            body.Velocity = tangentVel + (finalUp * vUp);
         }
         else
         {
             contactNormal = finalUp;
+            body.Velocity = tangentVel + (up * vUp);
         }
 
         body.Position = pos;
-        body.Velocity = tangentVel + (finalUp * vUp);
         body.Up = finalUp;
         body.Forward = finalForward;
         body.Right = finalRight;
@@ -851,7 +1050,41 @@ public static class RadialGravityCollider
         out Vector3 normal)
     {
         ArgumentNullException.ThrowIfNull(world);
-        EvaluateHybridSdfAndNormal(world, in config, worldPos, out sdf, out normal);
+        var evaluator = new HollowSphereSdfEvaluator(in config);
+        EvaluateHybridSdfAndNormal(world, in evaluator, worldPos, out sdf, out normal);
+    }
+
+    /// <summary>
+    /// Evaluates the continuous hybrid SDF for a <see cref="PlanetoidConfig"/> blended with local
+    /// <paramref name="world"/> voxel edits. Allocates 0 bytes.
+    /// </summary>
+    public static void EvaluateSmoothSurfaceAt(
+        IVoxelVolume world,
+        in PlanetoidConfig config,
+        Vector3 worldPos,
+        out float sdf,
+        out Vector3 normal)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        var evaluator = new PlanetoidSdfEvaluator(in config);
+        EvaluateHybridSdfAndNormal(world, in evaluator, worldPos, out sdf, out normal);
+    }
+
+    /// <summary>
+    /// Evaluates the continuous hybrid SDF for a composite Hollow Earth + floating planetoids field blended
+    /// with local <paramref name="world"/> voxel edits. Allocates 0 bytes.
+    /// </summary>
+    public static void EvaluateSmoothSurfaceAt(
+        IVoxelVolume world,
+        in HollowSphereConfig hollowConfig,
+        in FloatingPlanetoidField planetoids,
+        Vector3 worldPos,
+        out float sdf,
+        out Vector3 normal)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        var evaluator = new CompositeHollowEarthSdfEvaluator(in hollowConfig, in planetoids);
+        EvaluateHybridSdfAndNormal(world, in evaluator, worldPos, out sdf, out normal);
     }
 
     private static bool TryRadialStepUp(
@@ -1207,18 +1440,19 @@ public static class RadialGravityCollider
         return true;
     }
 
-    private static bool TrySnapRadiallyToSmoothGround(
+    private static bool TrySnapRadiallyToSmoothGround<TSdf>(
         IVoxelVolume world,
-        in HollowSphereConfig config,
+        in TSdf sdfEvaluator,
         ref Vector3 pos,
         Vector3 up,
         Vector3 gDir,
         float radius,
         float maxProbeDist,
         out Vector3 groundNormal)
+        where TSdf : struct, IRadialSdfEvaluator
     {
         Vector3 segA = pos + (up * radius);
-        EvaluateHybridSdfAndNormal(world, in config, segA, out float startSdf, out Vector3 startNormal);
+        EvaluateHybridSdfAndNormal(world, in sdfEvaluator, segA, out float startSdf, out Vector3 startNormal);
 
         if (startSdf <= radius + 0.002f && Vector3.Dot(startNormal, up) >= GroundNormalThreshold)
         {
@@ -1227,7 +1461,7 @@ public static class RadialGravityCollider
         }
 
         Vector3 probeSegA = segA + (gDir * maxProbeDist);
-        EvaluateHybridSdfAndNormal(world, in config, probeSegA, out float endSdf, out Vector3 endNormal);
+        EvaluateHybridSdfAndNormal(world, in sdfEvaluator, probeSegA, out float endSdf, out Vector3 endNormal);
         if (endSdf > radius || Vector3.Dot(endNormal, up) < GroundNormalThreshold)
         {
             groundNormal = up;
@@ -1239,7 +1473,7 @@ public static class RadialGravityCollider
         for (int i = 0; i < 6; i++)
         {
             float mid = 0.5f * (lo + hi);
-            EvaluateHybridSdfAndNormal(world, in config, segA + (gDir * mid), out float midSdf, out _);
+            EvaluateHybridSdfAndNormal(world, in sdfEvaluator, segA + (gDir * mid), out float midSdf, out _);
             if (midSdf > radius)
             {
                 lo = mid;
@@ -1251,7 +1485,7 @@ public static class RadialGravityCollider
         }
 
         pos += gDir * lo;
-        EvaluateHybridSdfAndNormal(world, in config, pos + (up * radius), out _, out groundNormal);
+        EvaluateHybridSdfAndNormal(world, in sdfEvaluator, pos + (up * radius), out _, out groundNormal);
         if (Vector3.Dot(groundNormal, up) < GroundNormalThreshold)
         {
             groundNormal = endNormal;
@@ -1259,9 +1493,9 @@ public static class RadialGravityCollider
         return true;
     }
 
-    private static bool TrySmoothStepUp(
+    private static bool TrySmoothStepUp<TSdf>(
         IVoxelVolume world,
-        in HollowSphereConfig config,
+        in TSdf sdfEvaluator,
         Vector3 startPos,
         Vector3 subDelta,
         Vector3 subDeltaDir,
@@ -1276,6 +1510,7 @@ public static class RadialGravityCollider
         out Vector3 outPos,
         out bool outGrounded,
         out Vector3 outNormal)
+        where TSdf : struct, IRadialSdfEvaluator
     {
         outPos = startPos;
         outGrounded = false;
@@ -1288,7 +1523,7 @@ public static class RadialGravityCollider
         for (int i = 0; i < liftSteps; i++)
         {
             lifted += up * liftInc;
-            ResolveSmoothCapsuleOverlaps(world, in config, ref lifted, up, radius, height, out _, out bool liftCeiling, out _, out _);
+            ResolveSmoothCapsuleOverlaps(world, in sdfEvaluator, ref lifted, up, radius, height, out _, out bool liftCeiling, out _, out _);
             if (liftCeiling)
             {
                 break;
@@ -1305,14 +1540,14 @@ public static class RadialGravityCollider
         for (int p = 1; p <= 3; p++)
         {
             Vector3 probePos = lifted + (subDeltaDir * (probeDist * (p / 3.0f)));
-            if (OverlapsSmoothSurface(world, in config, probePos, up, radius, height))
+            if (OverlapsSmoothSurface(world, in sdfEvaluator, probePos, up, radius, height))
             {
                 return false;
             }
         }
 
         lifted += subDelta;
-        ResolveSmoothCapsuleOverlaps(world, in config, ref lifted, up, radius, height, out bool advGrounded, out _, out _, out Vector3 advNormal);
+        ResolveSmoothCapsuleOverlaps(world, in sdfEvaluator, ref lifted, up, radius, height, out bool advGrounded, out _, out _, out Vector3 advNormal);
 
         float liftedProgress = Vector3.Dot(lifted - startPos, subDeltaDir);
         if (liftedProgress <= directProgress + 1e-4f || liftedProgress < subDeltaLen * 0.35f)
@@ -1329,7 +1564,7 @@ public static class RadialGravityCollider
         for (int i = 0; i < dropSteps; i++)
         {
             Vector3 next = lifted + (gDir * dropInc);
-            if (!OverlapsSmoothSurface(world, in config, next, up, radius, height))
+            if (!OverlapsSmoothSurface(world, in sdfEvaluator, next, up, radius, height))
             {
                 lifted = next;
                 continue;
@@ -1340,7 +1575,7 @@ public static class RadialGravityCollider
             for (int b = 0; b < 5; b++)
             {
                 float mid = 0.5f * (lo + hi);
-                if (OverlapsSmoothSurface(world, in config, lifted + (gDir * mid), up, radius, height))
+                if (OverlapsSmoothSurface(world, in sdfEvaluator, lifted + (gDir * mid), up, radius, height))
                 {
                     hi = mid;
                 }
@@ -1351,7 +1586,7 @@ public static class RadialGravityCollider
             }
 
             lifted += gDir * lo;
-            ResolveSmoothCapsuleOverlaps(world, in config, ref lifted, up, radius, height, out bool snapGrounded, out _, out _, out Vector3 snapNormal);
+            ResolveSmoothCapsuleOverlaps(world, in sdfEvaluator, ref lifted, up, radius, height, out bool snapGrounded, out _, out _, out Vector3 snapNormal);
             landed = snapGrounded || true;
             landedNormal = snapNormal;
             break;
@@ -1375,13 +1610,14 @@ public static class RadialGravityCollider
         return true;
     }
 
-    private static bool OverlapsSmoothSurface(
+    private static bool OverlapsSmoothSurface<TSdf>(
         IVoxelVolume world,
-        in HollowSphereConfig config,
+        in TSdf sdfEvaluator,
         Vector3 pos,
         Vector3 up,
         float radius,
         float height)
+        where TSdf : struct, IRadialSdfEvaluator
     {
         float segLen = MathF.Max(0.0f, height - (2.0f * radius));
         Vector3 segA = pos + (up * radius);
@@ -1391,7 +1627,7 @@ public static class RadialGravityCollider
         {
             float t = i / (float)(SampleCount - 1);
             Vector3 sampleCenter = segA + (up * (segLen * t));
-            EvaluateHybridSdfAndNormal(world, in config, sampleCenter, out float sdf, out _);
+            EvaluateHybridSdfAndNormal(world, in sdfEvaluator, sampleCenter, out float sdf, out _);
             if (sdf < radius - Skin)
             {
                 return true;
@@ -1401,9 +1637,9 @@ public static class RadialGravityCollider
         return false;
     }
 
-    private static void ResolveSmoothCapsuleOverlaps(
+    private static void ResolveSmoothCapsuleOverlaps<TSdf>(
         IVoxelVolume world,
-        in HollowSphereConfig config,
+        in TSdf sdfEvaluator,
         ref Vector3 pos,
         Vector3 up,
         float radius,
@@ -1412,6 +1648,7 @@ public static class RadialGravityCollider
         out bool hitCeiling,
         out Vector3 accumulatedWallPush,
         out Vector3 dominantGroundNormal)
+        where TSdf : struct, IRadialSdfEvaluator
     {
         hitGround = false;
         hitCeiling = false;
@@ -1431,7 +1668,7 @@ public static class RadialGravityCollider
             {
                 float t = i / (float)(SampleCount - 1);
                 Vector3 sampleCenter = segA + (up * (segLen * t));
-                EvaluateHybridSdfAndNormal(world, in config, sampleCenter, out float sdf, out Vector3 normal);
+                EvaluateHybridSdfAndNormal(world, in sdfEvaluator, sampleCenter, out float sdf, out Vector3 normal);
 
                 float pen = radius - sdf;
                 if (pen > 1e-5f)
@@ -1481,12 +1718,13 @@ public static class RadialGravityCollider
         }
     }
 
-    private static void EvaluateHybridSdfAndNormal(
+    private static void EvaluateHybridSdfAndNormal<TSdf>(
         IVoxelVolume world,
-        in HollowSphereConfig config,
+        in TSdf sdfEvaluator,
         Vector3 p,
         out float sdf,
         out Vector3 normal)
+        where TSdf : struct, IRadialSdfEvaluator
     {
         int vx0 = (int)MathF.Floor(p.X - 0.5f);
         int vy0 = (int)MathF.Floor(p.Y - 0.5f);
@@ -1537,7 +1775,7 @@ public static class RadialGravityCollider
                         continue;
                     }
 
-                    bool expectedSolid = HollowSphereGenerator.EvaluateVoxelIsSolid(in config, vx, vy, vz);
+                    bool expectedSolid = sdfEvaluator.EvaluateVoxelIsSolid(vx, vy, vz);
                     bool solid = actual.IsSolid;
                     actualSolid[idx] = solid;
                     if (solid != expectedSolid)
@@ -1555,8 +1793,8 @@ public static class RadialGravityCollider
 
         if (!anyEdited)
         {
-            sdf = HollowSphereGenerator.EvaluateSdf(p, in config);
-            normal = HollowSphereGenerator.EvaluateSdfNormal(p, in config);
+            sdf = sdfEvaluator.EvaluateSdf(p);
+            normal = sdfEvaluator.EvaluateSdfNormal(p);
             return;
         }
 
@@ -1571,7 +1809,7 @@ public static class RadialGravityCollider
                 {
                     float cx = vx0 + dx + 0.5f;
                     int idx = (dz << 2) | (dy << 1) | dx;
-                    float baseCorner = HollowSphereGenerator.EvaluateSdf(new Vector3(cx, cy, cz), in config);
+                    float baseCorner = sdfEvaluator.EvaluateSdf(new Vector3(cx, cy, cz));
                     if (!edited[idx])
                     {
                         c[idx] = baseCorner;
@@ -1629,7 +1867,7 @@ public static class RadialGravityCollider
         }
         else
         {
-            normal = HollowSphereGenerator.EvaluateSdfNormal(p, in config);
+            normal = sdfEvaluator.EvaluateSdfNormal(p);
         }
     }
 

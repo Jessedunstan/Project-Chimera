@@ -61,6 +61,12 @@ public partial class MainWorld
                     _autoCaptureRadialHollowEarthProof = true;
                 }
             }
+            else if (arg.StartsWith("--spawn-planetoid=", StringComparison.OrdinalIgnoreCase) &&
+                     int.TryParse(arg.Substring("--spawn-planetoid=".Length), out int pIdx))
+            {
+                _isRadialHollowEarthMode = true;
+                _radialSpawnPlanetoidIndex = Math.Clamp(pIdx, 0, 3);
+            }
         }
         GD.Print($"[Chimera] Initializing Infinite Voxel World (Seed: '{_config.SeedString}', 0x{_config.Seed:X16}, RenderDist: {_config.RenderDistanceChunks})...");
     }

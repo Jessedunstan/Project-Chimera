@@ -182,14 +182,15 @@ public partial class MainWorld
             _radialHollowConfig = HollowSphereConfig.CreateFullScale(
                 seed: seed,
                 sphereCenter: SVector3.Zero);
+            _radialPlanetoidField = FloatingPlanetoidField.CreateDefaultHollowEarthCluster(seed);
 
-            HollowSphereWorld streamingWorld = HollowSphereGenerator.CreateStreamingWorld(in _radialHollowConfig);
-            _radialHollowLoop = new HollowEarthSimulationLoop(
-                streamingWorld,
-                initialPlayerHemisphere: -SVector3.UnitY,
-                maxEntities: 32,
-                useSmoothSdf: true);
-            _radialHollowLoop.SpawnPlayerOnHemisphere(-SVector3.UnitY);
+            int pSpawnIdx = (_radialSpawnPlanetoidIndex >= 0 && _radialSpawnPlanetoidIndex < _radialPlanetoidField.Count)
+                ? _radialSpawnPlanetoidIndex
+                : -1;
+            _radialHollowLoop = HollowEarthSimulationLoop.CreateWithPlanetoidsAndSpawn(
+                seed: seed,
+                spawnPlanetoidIndex: pSpawnIdx,
+                maxEntities: 32);
             _radialHollowLoop.SpawnDefaultEcology(grazersPerHemisphere: 2, predatorsPerHemisphere: 1);
 
             _radialLoadedChunks.Clear();
@@ -198,9 +199,6 @@ public partial class MainWorld
             _radialStreamRingComplete = false;
 
             StreamRadialChunksAroundUnsafe(_radialHollowLoop.PlayerBody.Position, RadialInitialStreamChunkRadius, maxCarves: int.MaxValue);
-            _radialHollowLoop.EnsureRadialInwardClearance(
-                _radialHollowLoop.PlayerBody.Position + (_radialHollowLoop.PlayerBody.Up * 0.5f),
-                clearanceMeters: 2.0f);
 
             SeedRadialHollowEarthSprings(in _radialHollowConfig, _radialHollowLoop.FluidSimulator);
             EnsureRadialInitialMeshesUnsafe();
@@ -335,7 +333,7 @@ public partial class MainWorld
                 continue;
             }
 
-            HollowSphereGenerator.CarveChunk(world, in _radialHollowConfig, target);
+            _radialPlanetoidField.CarveChunkWithPlanetoids(world, in _radialHollowConfig, target);
             _radialLoadedChunks.Add(target);
 
             for (int nz = -1; nz <= 1; nz++)
@@ -496,6 +494,9 @@ public partial class MainWorld
         bool placeReq;
         bool strikeReq;
         bool waterReq;
+        bool summonMountReq;
+        bool toggleMountReq;
+        int pendingPlanetoid;
         SVector3 aimDir;
         SVector3? pendingSpawn;
 
@@ -506,6 +507,9 @@ public partial class MainWorld
             placeReq = _radialQueuedPlace;
             strikeReq = _radialQueuedStrike;
             waterReq = _radialQueuedWater;
+            summonMountReq = _radialQueuedSummonMount;
+            toggleMountReq = _radialQueuedToggleMount;
+            pendingPlanetoid = _radialPendingPlanetoidIndex;
             aimDir = _radialQueuedAimDir;
             pendingSpawn = _radialPendingHemisphereSpawn;
 
@@ -513,6 +517,9 @@ public partial class MainWorld
             _radialQueuedPlace = false;
             _radialQueuedStrike = false;
             _radialQueuedWater = false;
+            _radialQueuedSummonMount = false;
+            _radialQueuedToggleMount = false;
+            _radialPendingPlanetoidIndex = -1;
             _radialPendingHemisphereSpawn = null;
         }
 
@@ -520,16 +527,43 @@ public partial class MainWorld
         {
             if (_radialHollowLoop == null) return;
 
-            if (pendingSpawn.HasValue)
+            if (pendingPlanetoid >= 0 && pendingPlanetoid < _radialPlanetoidField.Count)
             {
-                _radialHollowLoop.SpawnPlayerOnHemisphere(pendingSpawn.Value);
+                _radialPlanetoidField.CarvePlanetoidChunks(_radialHollowLoop.World, in _radialHollowConfig, pendingPlanetoid);
+                _radialPlanetoidField.ComputePlanetoidSpawnPoint(
+                    _radialHollowLoop.World,
+                    pendingPlanetoid,
+                    SVector3.Zero,
+                    out _,
+                    out _,
+                    out RadialBodyState pBody);
+                _radialHollowLoop.SetPlayerBody(in pBody);
                 _radialStreamRingComplete = false;
                 PruneFarRadialChunksUnsafe(_radialHollowLoop.PlayerBody.Position, maxPrune: int.MaxValue);
                 StreamRadialChunksAroundUnsafe(_radialHollowLoop.PlayerBody.Position, RadialInitialStreamChunkRadius, maxCarves: int.MaxValue);
-                _radialHollowLoop.EnsureRadialInwardClearance(
-                    _radialHollowLoop.PlayerBody.Position + (_radialHollowLoop.PlayerBody.Up * 0.5f),
-                    clearanceMeters: 2.0f);
                 _radialHollowMeshDirty = true;
+            }
+            else if (pendingSpawn.HasValue)
+            {
+                SVector3 dir = pendingSpawn.Value.LengthSquared() > 1e-6f ? SVector3.Normalize(pendingSpawn.Value) : -SVector3.UnitY;
+                float innerR = HollowSphereGenerator.EvaluateLocalInnerRadius(in _radialHollowConfig, dir);
+                SVector3 shellPos = _radialHollowConfig.SphereCenter + (dir * MathF.Max(2.0f, innerR));
+                var hBody = new RadialBodyState(shellPos, _radialHollowConfig.SphereCenter, gravitySign: 1.0f);
+                hBody.Flags |= RadialCollisionFlags.Grounded;
+                _radialHollowLoop.SetPlayerBody(in hBody);
+                _radialStreamRingComplete = false;
+                PruneFarRadialChunksUnsafe(_radialHollowLoop.PlayerBody.Position, maxPrune: int.MaxValue);
+                StreamRadialChunksAroundUnsafe(_radialHollowLoop.PlayerBody.Position, RadialInitialStreamChunkRadius, maxCarves: int.MaxValue);
+                _radialHollowMeshDirty = true;
+            }
+
+            if (summonMountReq)
+            {
+                _radialHollowLoop.TryCastSummonFlyingMountSpell(aimDir);
+            }
+            if (toggleMountReq)
+            {
+                _radialHollowLoop.TryMountOrDismount();
             }
 
             var loopInput = new HollowEarthPlayerInput(
@@ -544,9 +578,11 @@ public partial class MainWorld
                 placeMaterial: MaterialId.RockLimestone,
                 aimDirection: aimDir,
                 moveSpeed: moveInput.MoveSpeed,
-                jumpSpeed: moveInput.JumpSpeed);
+                jumpSpeed: moveInput.JumpSpeed,
+                crouch: _cameraController?.IsCrouching ?? false);
 
             HollowEarthTickSummary summary = _radialHollowLoop.Tick(microTick, in loopInput);
+            _radialFlyingMountSnapshot = _radialHollowLoop.FlyingMount;
 
             int newlyCarved = StreamRadialChunksAroundUnsafe(
                 _radialHollowLoop.PlayerBody.Position,
@@ -875,6 +911,7 @@ public partial class MainWorld
             UpdateRadialFluidMultiMesh();
         }
 
+        RenderRadialPlanetoidsAndMount();
         UpdateRadialHollowHudTelemetry(in snap);
     }
 
@@ -1316,171 +1353,5 @@ public partial class MainWorld
         st.SetNormal(nA); st.SetColor(colA); st.AddVertex(a);
         st.SetNormal(nB); st.SetColor(colB); st.AddVertex(b);
         st.SetNormal(nC); st.SetColor(colC); st.AddVertex(c);
-    }
-
-    // ------------------------------------------------------------------
-    // Automated Proof Capture: --capture-radial-hollow-earth-proof
-    // Captures floor (-Y), wall (+X), and ceiling (+Y) in TESTS/proofs/51_radial_hollow_earth/
-    // ------------------------------------------------------------------
-
-    private void ProcessRadialHollowEarthProofCapture()
-    {
-        const int done = 99;
-        if (_cameraController == null || _radialProofStep >= done) return;
-
-        ulong now = Time.GetTicksMsec();
-        if (_radialProofWaitStartMs == 0) _radialProofWaitStartMs = now;
-        if (now - _radialProofWaitStartMs > 60_000UL)
-        {
-            GD.PrintErr($"[RadialHollowEarthProof] Timed out at step {_radialProofStep}.");
-            _radialProofStep = done;
-            SafeQuitAutomatedCapture("[RadialHollowEarthProof] Timed out. Quitting.");
-            return;
-        }
-
-        switch (_radialProofStep)
-        {
-            case -1:
-                if (_commandChat != null) _commandChat.Visible = false;
-                if (_alertBanner != null) { _alertBanner.Visible = false; _alertBannerTimer = 0f; }
-                if (_beaconManager != null) _beaconManager.BeaconsVisible = false;
-                if (_cameraController.Mode != CameraMode.HeroFirstPerson)
-                {
-                    _cameraController.Mode = CameraMode.HeroFirstPerson;
-                }
-                if (_heroArm != null) _heroArm.Visible = true;
-                _cameraController.SetHeroOrientation(yawRad: 0.0f, pitchRad: 0.92f);
-                if (_cameraController.Camera != null) _cameraController.Camera.Fov = 92.0f;
-                _radialProofSettleFrames = 0;
-                _radialProofStep = 0;
-                break;
-
-            case 0: // Stage 0: Floor (-Y)
-                if (++_radialProofSettleFrames < 20) return;
-                VerifyAndCaptureRadialStage(
-                    stageName: "floor",
-                    expectedUp: GVector3.Up,
-                    fileName: "radial_hollow_earth_floor.png");
-                lock (_radialInputLock)
-                {
-                    _radialPendingHemisphereSpawn = SVector3.UnitX;
-                }
-                _radialProofSettleFrames = 0;
-                _radialProofStep = 1;
-                break;
-
-            case 1: // Stage 1: Wall (+X)
-                if (++_radialProofSettleFrames == 18)
-                {
-                    _cameraController.SetHeroOrientation(yawRad: 0.0f, pitchRad: 0.92f);
-                    if (_cameraController.Camera != null) _cameraController.Camera.Fov = 92.0f;
-                }
-                if (_radialProofSettleFrames < 28) return;
-                VerifyAndCaptureRadialStage(
-                    stageName: "wall",
-                    expectedUp: GVector3.Left,
-                    fileName: "radial_hollow_earth_wall.png");
-                lock (_radialInputLock)
-                {
-                    _radialPendingHemisphereSpawn = SVector3.UnitY;
-                }
-                _radialProofSettleFrames = 0;
-                _radialProofStep = 2;
-                break;
-
-            case 2: // Stage 2: Ceiling (+Y)
-                if (++_radialProofSettleFrames == 18)
-                {
-                    _cameraController.SetHeroOrientation(yawRad: 0.0f, pitchRad: 0.92f);
-                    if (_cameraController.Camera != null) _cameraController.Camera.Fov = 92.0f;
-                }
-                if (_radialProofSettleFrames < 28) return;
-                VerifyAndCaptureRadialStage(
-                    stageName: "ceiling",
-                    expectedUp: GVector3.Down,
-                    fileName: "radial_hollow_earth_ceiling.png");
-                GD.Print($"[RadialHollowEarthProof] SUMMARY: passed={_radialProofPassed}, failed={_radialProofFailed}");
-                _radialProofStep = done;
-                SafeQuitAutomatedCapture("[RadialHollowEarthProof] Automated floor/wall/ceiling capture complete. Quitting.");
-                break;
-        }
-    }
-
-    private void VerifyAndCaptureRadialStage(string stageName, GVector3 expectedUp, string fileName)
-    {
-        if (_cameraController == null || _cameraController.Camera == null) return;
-
-        // Frame ~53 deg above tangent so foreground terrain, oriented viewmodel, and central Dragon Sun all frame cleanly
-        _cameraController.SetHeroOrientation(yawRad: 0.0f, pitchRad: 0.92f);
-        _cameraController.Camera.Fov = 92.0f;
-
-        RadialHollowSnapshotState snap;
-        bool inwardClear2Blocks = true;
-        lock (_radialHollowLock)
-        {
-            snap = _radialHollowSnapshot;
-            if (_radialHollowLoop != null)
-            {
-                SVector3 feet = snap.PlayerBody.Position;
-                SVector3 up = snap.PlayerBody.Up;
-                for (int k = 1; k <= 4; k++)
-                {
-                    SVector3 probe = feet + (up * (k * 0.5f));
-                    int wx = (int)MathF.Floor(probe.X);
-                    int wy = (int)MathF.Floor(probe.Y);
-                    int wz = (int)MathF.Floor(probe.Z);
-                    if (_radialHollowLoop.World.GetVoxel(wx, wy, wz).IsSolid)
-                    {
-                        inwardClear2Blocks = false;
-                    }
-                }
-            }
-        }
-
-        GVector3 camUp = _cameraController.RadialUp;
-        float upAlignment = camUp.Dot(expectedUp.Normalized());
-        float basisDet = _cameraController.Camera.GlobalBasis.Determinant();
-        bool viewmodelAligned = _heroArm != null && _heroArm.Visible &&
-            _heroArm.GlobalBasis.Determinant() > 0.5f;
-
-        bool pass = snap.PlayerBody.IsGrounded &&
-                    inwardClear2Blocks &&
-                    upAlignment > 0.90f &&
-                    basisDet > 0.90f &&
-                    viewmodelAligned;
-
-        if (pass) _radialProofPassed++; else _radialProofFailed++;
-
-        GD.Print($"[RadialHollowEarthProof] {(pass ? "PASS" : "FAIL")} {stageName}: " +
-                 $"pos=({snap.PlayerBody.Position.X:F2},{snap.PlayerBody.Position.Y:F2},{snap.PlayerBody.Position.Z:F2}), " +
-                 $"up=({camUp.X:F2},{camUp.Y:F2},{camUp.Z:F2}), upAlign={upAlignment:F3}, grounded={snap.PlayerBody.IsGrounded}, " +
-                 $"inward2mClear={inwardClear2Blocks}, camDet={basisDet:F3}, viewmodelOk={viewmodelAligned}, sunDot={snap.PlayerSun.SunDot:F2}");
-
-        SaveRadialHollowEarthProofScreenshot(fileName);
-    }
-
-    private void SaveRadialHollowEarthProofScreenshot(string fileName)
-    {
-        try
-        {
-            var img = GetViewport()?.GetTexture()?.GetImage();
-            if (img == null || img.IsEmpty()) return;
-
-            string targetDir = ResolveProofOutputDirectory("51_radial_hollow_earth");
-            if (!System.IO.Directory.Exists(targetDir))
-            {
-                System.IO.Directory.CreateDirectory(targetDir);
-            }
-
-            string targetFile = System.IO.Path.Combine(targetDir, fileName);
-            if (img.SavePng(targetFile) == Error.Ok)
-            {
-                GD.Print($"[RadialHollowEarthProof] Saved screenshot: {targetFile}");
-            }
-        }
-        catch (Exception ex)
-        {
-            GD.PrintErr($"[RadialHollowEarthProof] Screenshot error: {ex.Message}");
-        }
     }
 }

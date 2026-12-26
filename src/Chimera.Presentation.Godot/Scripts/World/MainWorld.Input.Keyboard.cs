@@ -290,6 +290,13 @@ public partial class MainWorld
             }
             else if (hotbarKey.Keycode == Key.R)
             {
+                if (_isRadialHollowEarthMode)
+                {
+                    lock (_radialInputLock) { _radialQueuedSummonMount = true; }
+                    _lastMiningFeedback = "Cast Flying Mount Summon Spell! Press [F] to mount/dismount.";
+                    GetViewport().SetInputAsHandled();
+                    return true;
+                }
                 int idx = Math.Clamp(_activeHotbarSlot - 1, 0, 3);
                 lock (_hotbarLock)
                 {
@@ -301,6 +308,12 @@ public partial class MainWorld
             }
             else if (hotbarKey.Keycode == Key.F)
             {
+                if (_isRadialHollowEarthMode)
+                {
+                    lock (_radialInputLock) { _radialQueuedToggleMount = true; }
+                    GetViewport().SetInputAsHandled();
+                    return true;
+                }
                 if (TryToggleRideOrSteerWithF())
                 {
                     GetViewport().SetInputAsHandled();

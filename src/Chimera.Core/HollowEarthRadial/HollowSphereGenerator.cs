@@ -692,8 +692,44 @@ public static class HollowSphereGenerator
             persistence: 0.5f,
             lacunarity: 2.0f);
 
-        float localR = config.InnerRadius + (n * config.ReliefAmplitude);
-        float minSafe = MathF.Max(4.0f, config.InnerRadius - config.ReliefAmplitude);
+        float offset = n * config.ReliefAmplitude;
+
+        // Full-scale Hollow Earth (420m inner sphere): Overworld biome adaptation
+        // (rolling ridges, broad lake basins, and meandering river channels).
+        if (config.InnerRadius >= 100.0f)
+        {
+            ulong ridgeSeed = reliefSeed ^ 0xA24BAED4963EE407UL;
+            float ridgeRaw = DeterministicNoise3D.OctaveNoise3D(
+                ridgeSeed,
+                radialDir.X * (f * 0.85f),
+                radialDir.Y * (f * 0.85f),
+                radialDir.Z * (f * 0.85f),
+                octaves: 3,
+                persistence: 0.5f,
+                lacunarity: 2.0f);
+            float ridge01 = 1.0f - MathF.Abs(ridgeRaw);
+            float ridgeBoost = (ridge01 * ridge01 - 0.35f) * (config.ReliefAmplitude * 0.25f);
+
+            // Meandering river channels carved radially outward into the crust
+            ulong riverSeed = reliefSeed ^ 0x9FB21C651E98DF25UL;
+            float riverWarp = DeterministicNoise3D.Noise3D(
+                riverSeed,
+                radialDir.X * (f * 0.55f),
+                radialDir.Y * (f * 0.55f),
+                radialDir.Z * (f * 0.55f));
+            float riverChannel = MathF.Abs(riverWarp);
+            float riverCarve = 0.0f;
+            if (riverChannel < 0.085f)
+            {
+                float t = 1.0f - (riverChannel / 0.085f);
+                riverCarve = t * t * 3.2f;
+            }
+
+            offset = (offset * 0.72f) - ridgeBoost + riverCarve;
+        }
+
+        float localR = config.InnerRadius + offset;
+        float minSafe = MathF.Max(4.0f, config.InnerRadius - config.ReliefAmplitude * 1.25f);
         float maxSafe = config.OuterRadius - MathF.Max(3.5f, config.BedrockLayerThickness + 1.0f);
         return Math.Clamp(localR, minSafe, maxSafe);
     }
@@ -752,11 +788,67 @@ public static class HollowSphereGenerator
         Vector3 dir = r > 1e-4f ? offset / r : Vector3.UnitX;
 
         float localInnerRadius = EvaluateLocalInnerRadiusCore(in config, reliefSeed, dir);
+        bool isOverworld = config.InnerRadius >= 100.0f;
+        float waterTableRadius = config.InnerRadius + 2.25f;
+
         if (r < localInnerRadius)
         {
             isInnerCavity = true;
             isMantleCavern = false;
             isSoilSurface = false;
+
+            if (isOverworld)
+            {
+                // Surface lakes & river channels: water pools naturally in radial depressions >= waterTableRadius
+                if (localInnerRadius > waterTableRadius && r >= waterTableRadius)
+                {
+                    return Voxel.CreateFluid(MaterialId.LiquidWater, temperatureK: 294, bioluminescence: 48, fluidVolume: 255);
+                }
+
+                // Surface flora (strictly on open inner-sphere land above water table; zero underground forest caves)
+                float heightAboveGround = localInnerRadius - r;
+                if (localInnerRadius <= waterTableRadius - 0.5f && heightAboveGround > 0.05f && heightAboveGround <= 6.2f)
+                {
+                    ulong floraSeed = reliefSeed ^ 0xD6E8FEB86659FD93UL;
+                    // Grid-snapped radial tree trunk & canopy evaluation along sphere surface
+                    Vector3 treeAnchorDir = Vector3.Normalize(new Vector3(
+                        MathF.Round(dir.X * 64.0f),
+                        MathF.Round(dir.Y * 64.0f),
+                        MathF.Round(dir.Z * 64.0f)));
+                    float treeGate = DeterministicNoise3D.Noise3D(
+                        floraSeed,
+                        treeAnchorDir.X * 13.7f,
+                        treeAnchorDir.Y * 13.7f,
+                        treeAnchorDir.Z * 13.7f);
+
+                    if (treeGate > 0.62f)
+                    {
+                        Vector3 tangentDelta = (dir - treeAnchorDir) * r;
+                        float tangentDistSq = tangentDelta.LengthSquared();
+                        if (tangentDistSq < 0.42f && heightAboveGround <= 4.2f)
+                        {
+                            return Voxel.CreateSolid(MaterialId.WoodOak, Voxel.StandardRoomTemperatureK);
+                        }
+                        if (tangentDistSq < 4.4f && heightAboveGround >= 3.0f && heightAboveGround <= 6.0f)
+                        {
+                            return Voxel.CreateSolid(MaterialId.FloraLeaves, Voxel.StandardRoomTemperatureK);
+                        }
+                    }
+                    else if (heightAboveGround <= 0.9f)
+                    {
+                        float tuftNoise = DeterministicNoise3D.Noise3D(
+                            floraSeed ^ 0x3C6EF372FE94F82AUL,
+                            px * 0.45f,
+                            py * 0.45f,
+                            pz * 0.45f);
+                        if (tuftNoise > 0.72f)
+                        {
+                            return Voxel.CreateSolid(MaterialId.FloraBioluminescentFungus, Voxel.StandardRoomTemperatureK, bioluminescence: 110);
+                        }
+                    }
+                }
+            }
+
             return Voxel.Air;
         }
 
@@ -811,6 +903,12 @@ public static class HollowSphereGenerator
             {
                 isSoilSurface = false;
                 var rockSliders = new VoxelSliderVector(moisture01 * 0.4f, 0.0f, 0.65f);
+                if (isOverworld)
+                {
+                    if (crag > 0.78f) return Voxel.CreateSolid(MaterialId.OreNativeGold, Voxel.StandardRoomTemperatureK, 0, rockSliders);
+                    if (crag > 0.70f) return Voxel.CreateSolid(MaterialId.GemCrystal, Voxel.StandardRoomTemperatureK, bioluminescence: 165, rockSliders);
+                    if (crag > 0.64f) return Voxel.CreateSolid(MaterialId.OreHematite, Voxel.StandardRoomTemperatureK, 0, rockSliders);
+                }
                 return Voxel.CreateSolid(MaterialId.RockLimestone, Voxel.StandardRoomTemperatureK, 0, rockSliders);
             }
 

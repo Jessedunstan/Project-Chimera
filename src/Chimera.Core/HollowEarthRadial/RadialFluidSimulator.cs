@@ -18,6 +18,7 @@ namespace Chimera.Core.HollowEarthRadial;
 /// </summary>
 public sealed class RadialFluidSimulator
 {
+    public const int DefaultMaxActiveCellsPerTick = 512;
     private const float OutwardFallDotMin = 0.15f;
     private const float TangentialDotMax = 0.40f;
     private const float InwardDotMax = -0.25f;
@@ -29,6 +30,7 @@ public sealed class RadialFluidSimulator
     private static readonly int[] DirZ = { 0, 0, 0, 0, 1, -1 };
 
     public Vector3 SphereCenter { get; }
+    public float GravitySign { get; }
     public int OriginX { get; }
     public int OriginY { get; }
     public int OriginZ { get; }
@@ -42,22 +44,26 @@ public sealed class RadialFluidSimulator
     public float ErosionVelocityThreshold { get; set; } = 2.0f;
     public float DepositionVelocityThreshold { get; set; } = 0.5f;
     public bool EnableWallBlowouts { get; set; } = true;
+    public int MaxActiveCellsPerTick { get; set; } = DefaultMaxActiveCellsPerTick;
 
     public int TotalWallBlowouts { get; private set; }
     public int TotalSiltScoured { get; private set; }
     public int TotalSiltDeposited { get; private set; }
     public float MaxPressureHeadObserved { get; private set; }
     public int ActiveCellCount => _activeCount;
+    public int LastTickProcessedCells { get; private set; }
 
     private readonly DfPressurizedFluidCell[] _cells;
     private readonly DfPressurizedFluidCell[] _scratch;
     private readonly Vector3[] _gDirs;
     private readonly float[] _radii;
     private readonly int[] _activeIndices;
+    private readonly int[] _stepBatch;
     private readonly byte[] _activeFlags;
     private readonly DfHydrologyBreachEvent[] _breachBuffer = new DfHydrologyBreachEvent[64];
 
     private int _activeCount;
+    private int _activeRingCursor;
     private int _breachCount;
 
     public int TotalWaterVolume
@@ -88,12 +94,31 @@ public sealed class RadialFluidSimulator
             (int)MathF.Floor(config.SphereCenter.Z - config.OuterRadius - padding),
             ComputeAxisSpan(config.SphereCenter.X, config.OuterRadius, padding),
             ComputeAxisSpan(config.SphereCenter.Y, config.OuterRadius, padding),
-            ComputeAxisSpan(config.SphereCenter.Z, config.OuterRadius, padding))
+            ComputeAxisSpan(config.SphereCenter.Z, config.OuterRadius, padding),
+            gravitySign: 1.0f)
     {
     }
 
     /// <summary>
-    /// Creates a simulator over an explicit world-space bounded 3D grid.
+    /// Creates a simulator covering the bounding box of a spherical portal planetoid <paramref name="config"/>
+    /// with inward <see cref="PlanetoidConfig.GravitySign"/> (<c>-1.0f</c>).
+    /// </summary>
+    public RadialFluidSimulator(in PlanetoidConfig config, int padding = 2)
+        : this(
+            config.SphereCenter,
+            (int)MathF.Floor(config.SphereCenter.X - config.EffectiveOuterRadius - padding),
+            (int)MathF.Floor(config.SphereCenter.Y - config.EffectiveOuterRadius - padding),
+            (int)MathF.Floor(config.SphereCenter.Z - config.EffectiveOuterRadius - padding),
+            ComputeAxisSpan(config.SphereCenter.X, config.EffectiveOuterRadius, padding),
+            ComputeAxisSpan(config.SphereCenter.Y, config.EffectiveOuterRadius, padding),
+            ComputeAxisSpan(config.SphereCenter.Z, config.EffectiveOuterRadius, padding),
+            gravitySign: config.GravitySign)
+    {
+    }
+
+    /// <summary>
+    /// Creates a simulator over an explicit world-space bounded 3D grid with configurable <paramref name="gravitySign"/>
+    /// (<c>+1.0f</c> outward for Hollow Earth, <c>-1.0f</c> inward toward core for Spherical Portal Planets).
     /// </summary>
     public RadialFluidSimulator(
         Vector3 sphereCenter,
@@ -102,7 +127,8 @@ public sealed class RadialFluidSimulator
         int originZ,
         int sizeX,
         int sizeY,
-        int sizeZ)
+        int sizeZ,
+        float gravitySign = 1.0f)
     {
         if (sizeX <= 0 || sizeY <= 0 || sizeZ <= 0)
         {
@@ -110,6 +136,7 @@ public sealed class RadialFluidSimulator
         }
 
         SphereCenter = sphereCenter;
+        GravitySign = (float.IsFinite(gravitySign) && gravitySign < 0.0f) ? -1.0f : 1.0f;
         OriginX = originX;
         OriginY = originY;
         OriginZ = originZ;
@@ -129,6 +156,7 @@ public sealed class RadialFluidSimulator
         _gDirs = new Vector3[TotalCellCount];
         _radii = new float[TotalCellCount];
         _activeIndices = new int[TotalCellCount];
+        _stepBatch = new int[Math.Min(TotalCellCount, 4096)];
         _activeFlags = new byte[TotalCellCount];
 
         PrecomputeRadialGeometry();
@@ -158,7 +186,7 @@ public sealed class RadialFluidSimulator
                     Vector3 offset = cellWorldPos - SphereCenter;
                     float lenSq = offset.LengthSquared();
                     float radius = lenSq > 1e-8f ? MathF.Sqrt(lenSq) : 0.0f;
-                    Vector3 gDir = radius > 1e-4f ? offset / radius : Vector3.UnitX;
+                    Vector3 gDir = (radius > 1e-4f ? offset / radius : Vector3.UnitX) * GravitySign;
 
                     int idx = rowBase + lx;
                     _gDirs[idx] = gDir;
@@ -169,15 +197,19 @@ public sealed class RadialFluidSimulator
     }
 
     /// <summary>
-    /// Computes outward radial gravity direction <c>normalize(cellWorldPos - sphereCenter)</c>.
-    /// Uses a neutral <c>+X</c> fallback strictly at the sphere center singularity (zero <c>+Y/-Y</c> bias).
+    /// Computes radial gravity direction <c>gravitySign * normalize(cellWorldPos - sphereCenter)</c>.
+    /// Uses a neutral <c>+X/-X</c> fallback strictly at the sphere center singularity (zero <c>+Y/-Y</c> bias).
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Vector3 ComputeRadialGravityDirection(Vector3 cellWorldPos, Vector3 sphereCenter)
+    public static Vector3 ComputeRadialGravityDirection(
+        Vector3 cellWorldPos,
+        Vector3 sphereCenter,
+        float gravitySign = 1.0f)
     {
+        float sign = (float.IsFinite(gravitySign) && gravitySign < 0.0f) ? -1.0f : 1.0f;
         Vector3 offset = cellWorldPos - sphereCenter;
         float lenSq = offset.LengthSquared();
-        return lenSq > 1e-8f ? offset / MathF.Sqrt(lenSq) : Vector3.UnitX;
+        return (lenSq > 1e-8f ? offset / MathF.Sqrt(lenSq) : Vector3.UnitX) * sign;
     }
 
     /// <summary>
@@ -268,7 +300,10 @@ public sealed class RadialFluidSimulator
     {
         if (!InBounds(worldX, worldY, worldZ))
         {
-            return ComputeRadialGravityDirection(new Vector3(worldX + 0.5f, worldY + 0.5f, worldZ + 0.5f), SphereCenter);
+            return ComputeRadialGravityDirection(
+                new Vector3(worldX + 0.5f, worldY + 0.5f, worldZ + 0.5f),
+                SphereCenter,
+                GravitySign);
         }
         return _gDirs[GetIndex(worldX, worldY, worldZ)];
     }
@@ -303,7 +338,9 @@ public sealed class RadialFluidSimulator
         Array.Clear(_scratch, 0, _scratch.Length);
         Array.Clear(_activeFlags, 0, _activeFlags.Length);
         _activeCount = 0;
+        _activeRingCursor = 0;
         _breachCount = 0;
+        LastTickProcessedCells = 0;
         MaxPressureHeadObserved = 0.0f;
     }
 
@@ -516,7 +553,8 @@ public sealed class RadialFluidSimulator
     }
 
     /// <summary>
-    /// Executes a fixed 60Hz radial hydrology tick over active cells.
+    /// Executes a fixed 60Hz radial hydrology tick over active cells, capping per-tick work
+    /// via <see cref="MaxActiveCellsPerTick"/> and an amortized ring cursor when active cells exceed budget.
     /// Zero heap allocations in steady state.
     /// </summary>
     public void Step(ulong microTickIndex)
@@ -524,48 +562,83 @@ public sealed class RadialFluidSimulator
         CompactActiveList();
         if (_activeCount == 0)
         {
+            _activeRingCursor = 0;
+            LastTickProcessedCells = 0;
             MaxPressureHeadObserved = 0.0f;
             return;
         }
 
-        // 1. Sort active cells by radial distance descending (outermost first) so free-falling
-        //    radial columns advance cleanly without single-tick multi-voxel teleportation.
-        SortActiveByRadiusDescending(_activeIndices.AsSpan(0, _activeCount), _radii);
+        int budget = Math.Clamp(MaxActiveCellsPerTick, 1, _stepBatch.Length);
+        int batchCount = Math.Min(_activeCount, budget);
+        if (_activeRingCursor >= _activeCount)
+        {
+            _activeRingCursor = 0;
+        }
+
+        if (batchCount == _activeCount)
+        {
+            _activeIndices.AsSpan(0, batchCount).CopyTo(_stepBatch);
+            _activeRingCursor = 0;
+        }
+        else
+        {
+            int firstPart = Math.Min(batchCount, _activeCount - _activeRingCursor);
+            _activeIndices.AsSpan(_activeRingCursor, firstPart).CopyTo(_stepBatch);
+            int remaining = batchCount - firstPart;
+            if (remaining > 0)
+            {
+                _activeIndices.AsSpan(0, remaining).CopyTo(_stepBatch.AsSpan(firstPart));
+            }
+            _activeRingCursor = (_activeRingCursor + batchCount) % _activeCount;
+        }
+
+        LastTickProcessedCells = batchCount;
+        Span<int> batch = _stepBatch.AsSpan(0, batchCount);
+
+        // 1. Sort batch cells along gravity direction (outermost first when +1f, innermost first when -1f)
+        //    so free-falling radial columns advance cleanly without single-tick multi-voxel teleportation.
+        if (GravitySign >= 0.0f)
+        {
+            SortActiveByRadiusDescending(batch, _radii);
+        }
+        else
+        {
+            SortActiveByRadiusAscending(batch, _radii);
+        }
 
         // 2. Radial gravity outward flow (ranked by dot(neighborDir, gDir) > 0).
-        StepRadialGravity(microTickIndex);
+        StepRadialGravity(microTickIndex, batch);
 
         // 3. Compute radial hydrostatic pressure heads and confinement across connected wet cells.
-        StepRadialHydrostaticPressure();
+        StepRadialHydrostaticPressure(batch);
 
         // 4. Pressurized inward U-tube / conduit flow when PressureHeadKPa exceeds local column weight.
-        StepRadialPressurizedFlow(microTickIndex);
+        StepRadialPressurizedFlow(microTickIndex, batch);
 
         // 5. Evaluate radial/tangential hydrostatic shear stress on adjacent walls (optional blowouts).
         if (EnableWallBlowouts)
         {
-            StepWallShearStressAndBlowouts();
+            StepWallShearStressAndBlowouts(batch);
         }
 
         // 6. Silt scour and deposition against radially outward solid shell faces.
-        StepRadialSiltScourAndDeposition();
+        StepRadialSiltScourAndDeposition(batch);
 
         // 7. Tangential equalization (|dot(neighborDir, gDir)| ~ 0) using start-of-phase snapshot.
-        StepTangentialEqualization(microTickIndex);
+        StepTangentialEqualization(microTickIndex, batch);
 
         // 8. Refresh post-step hydrostatic pressure head & confinement state.
-        StepRadialHydrostaticPressure();
+        StepRadialHydrostaticPressure(batch);
     }
 
-    private void StepRadialGravity(ulong microTickIndex)
+    private void StepRadialGravity(ulong microTickIndex, ReadOnlySpan<int> batch)
     {
-        int snapshotCount = _activeCount;
         Span<int> rankedDirs = stackalloc int[6];
         Span<float> rankedDots = stackalloc float[6];
 
-        for (int i = 0; i < snapshotCount; i++)
+        for (int i = 0; i < batch.Length; i++)
         {
-            int idx = _activeIndices[i];
+            int idx = batch[i];
             ref var curr = ref _cells[idx];
             if (curr.IsSolid || curr.WaterDepth == 0)
             {
@@ -616,6 +689,12 @@ public sealed class RadialFluidSimulator
                 }
 
                 int nIdx = GetLocalIndex(nx, ny, nz);
+                // Strictly move down the gravitational potential gradient (prevents r->0 equal-radius ping-pong).
+                if (((_radii[nIdx] - _radii[idx]) * GravitySign) <= 1e-3f)
+                {
+                    continue;
+                }
+
                 ref var below = ref _cells[nIdx];
                 if (below.IsSolid || below.WaterDepth >= 7)
                 {
@@ -637,7 +716,7 @@ public sealed class RadialFluidSimulator
         }
     }
 
-    private void StepRadialHydrostaticPressure()
+    private void StepRadialHydrostaticPressure(ReadOnlySpan<int> batch)
     {
         float unitVoxelPressureKPa = (FluidDensityKgM3 * GravityMs2 * 1.0f) / 1000.0f;
         float maxP = 0.0f;
@@ -645,9 +724,9 @@ public sealed class RadialFluidSimulator
         Span<float> rankedDots = stackalloc float[6];
 
         // Pass 1: Initialize local fraction pressure and radial confinement flag.
-        for (int i = 0; i < _activeCount; i++)
+        for (int i = 0; i < batch.Length; i++)
         {
-            int idx = _activeIndices[i];
+            int idx = batch[i];
             ref var cell = ref _cells[idx];
             if (cell.IsSolid || cell.WaterDepth == 0)
             {
@@ -691,14 +770,14 @@ public sealed class RadialFluidSimulator
         }
 
         // Pass 2: Conservative radial hydrostatic propagation: P_i = max(P_i, P_n + (r_i - r_n) * unitP).
-        const int maxPasses = 32;
+        int maxPasses = batch.Length > 256 ? 12 : 32;
         bool changed = true;
         for (int pass = 0; pass < maxPasses && changed; pass++)
         {
             changed = false;
-            for (int i = 0; i < _activeCount; i++)
+            for (int i = 0; i < batch.Length; i++)
             {
-                int idx = _activeIndices[i];
+                int idx = batch[i];
                 ref var cell = ref _cells[idx];
                 if (cell.IsSolid || cell.WaterDepth == 0)
                 {
@@ -725,21 +804,21 @@ public sealed class RadialFluidSimulator
                         continue;
                     }
 
-                    float dr = rCell - _radii[nIdx];
+                    float downDepthDelta = (rCell - _radii[nIdx]) * GravitySign;
 
                     // Full/confined cells transmit Pascal hydrostatic head in all directions;
                     // actively flowing conduit cells (WaterDepth >= 5) also sustain tangential head propagation.
                     if (!neighbor.IsFull && !neighbor.IsConfined)
                     {
-                        bool activeConduit = neighbor.WaterDepth >= 5 && MathF.Abs(dr) <= 0.45f;
-                        bool partialColumn = dr > 0.1f && neighbor.WaterDepth >= 4;
+                        bool activeConduit = neighbor.WaterDepth >= 5 && MathF.Abs(downDepthDelta) <= 0.45f;
+                        bool partialColumn = downDepthDelta > 0.1f && neighbor.WaterDepth >= 4;
                         if (!activeConduit && !partialColumn)
                         {
                             continue;
                         }
                     }
 
-                    float candidateP = neighbor.PressureHeadKPa + (dr * unitVoxelPressureKPa);
+                    float candidateP = neighbor.PressureHeadKPa + (downDepthDelta * unitVoxelPressureKPa);
                     if (candidateP > cell.PressureHeadKPa + 1e-3f)
                     {
                         cell.PressureHeadKPa = candidateP;
@@ -753,18 +832,17 @@ public sealed class RadialFluidSimulator
         MaxPressureHeadObserved = maxP;
     }
 
-    private void StepRadialPressurizedFlow(ulong microTickIndex)
+    private void StepRadialPressurizedFlow(ulong microTickIndex, ReadOnlySpan<int> batch)
     {
         float unitVoxelPressureKPa = (FluidDensityKgM3 * GravityMs2 * 1.0f) / 1000.0f;
         float minInwardThreshold = unitVoxelPressureKPa * 1.25f;
 
         Span<int> rankedDirs = stackalloc int[6];
         Span<float> rankedDots = stackalloc float[6];
-        int snapshotCount = _activeCount;
 
-        for (int i = 0; i < snapshotCount; i++)
+        for (int i = 0; i < batch.Length; i++)
         {
-            int idx = _activeIndices[i];
+            int idx = batch[i];
             ref var curr = ref _cells[idx];
             if (curr.IsSolid || curr.WaterDepth < 4 || curr.PressureHeadKPa <= minInwardThreshold)
             {
@@ -803,7 +881,7 @@ public sealed class RadialFluidSimulator
                     continue;
                 }
 
-                float climb = MathF.Max(0.25f, rCurr - _radii[nIdx]);
+                float climb = MathF.Max(0.25f, (rCurr - _radii[nIdx]) * GravitySign);
                 float requiredP = unitVoxelPressureKPa * (1.0f + (0.25f * climb));
                 if (curr.PressureHeadKPa <= requiredP)
                 {
@@ -840,11 +918,11 @@ public sealed class RadialFluidSimulator
         }
     }
 
-    private void StepWallShearStressAndBlowouts()
+    private void StepWallShearStressAndBlowouts(ReadOnlySpan<int> batch)
     {
-        for (int i = 0; i < _activeCount; i++)
+        for (int i = 0; i < batch.Length; i++)
         {
-            int idx = _activeIndices[i];
+            int idx = batch[i];
             ref var water = ref _cells[idx];
             if (water.IsSolid || water.WaterDepth == 0 || water.PressureHeadKPa <= 0.0f)
             {
@@ -922,14 +1000,14 @@ public sealed class RadialFluidSimulator
         }
     }
 
-    private void StepRadialSiltScourAndDeposition()
+    private void StepRadialSiltScourAndDeposition(ReadOnlySpan<int> batch)
     {
         Span<int> rankedDirs = stackalloc int[6];
         Span<float> rankedDots = stackalloc float[6];
 
-        for (int i = 0; i < _activeCount; i++)
+        for (int i = 0; i < batch.Length; i++)
         {
-            int idx = _activeIndices[i];
+            int idx = batch[i];
             ref var cell = ref _cells[idx];
             if (cell.IsSolid || cell.WaterDepth == 0)
             {
@@ -979,12 +1057,12 @@ public sealed class RadialFluidSimulator
         }
     }
 
-    private void StepTangentialEqualization(ulong microTickIndex)
+    private void StepTangentialEqualization(ulong microTickIndex, ReadOnlySpan<int> batch)
     {
-        // Copy active cells and their 6 cardinal neighbors into _scratch in O(activeCount) time.
-        for (int i = 0; i < _activeCount; i++)
+        // Copy batch cells and their 6 cardinal neighbors into _scratch in O(batch.Length) time.
+        for (int i = 0; i < batch.Length; i++)
         {
-            int idx = _activeIndices[i];
+            int idx = batch[i];
             _scratch[idx] = _cells[idx];
 
             DecodeLocalCoords(idx, out int lx, out int ly, out int lz);
@@ -1006,11 +1084,10 @@ public sealed class RadialFluidSimulator
 
         Span<int> rankedDirs = stackalloc int[6];
         Span<float> rankedDots = stackalloc float[6];
-        int snapshotCount = _activeCount;
 
-        for (int i = 0; i < snapshotCount; i++)
+        for (int i = 0; i < batch.Length; i++)
         {
-            int idx = _activeIndices[i];
+            int idx = batch[i];
             ref var cell = ref _cells[idx];
             ref readonly var scratchCell = ref _scratch[idx];
             if (cell.IsSolid || cell.WaterDepth <= 1)
@@ -1090,6 +1167,66 @@ public sealed class RadialFluidSimulator
             return;
         }
         QuickSortDescending(indices, radii, 0, indices.Length - 1);
+    }
+
+    private static void SortActiveByRadiusAscending(Span<int> indices, float[] radii)
+    {
+        if (indices.Length <= 1)
+        {
+            return;
+        }
+        QuickSortAscending(indices, radii, 0, indices.Length - 1);
+    }
+
+    private static void QuickSortAscending(Span<int> indices, float[] radii, int left, int right)
+    {
+        while (left < right)
+        {
+            if (right - left <= 16)
+            {
+                for (int i = left + 1; i <= right; i++)
+                {
+                    int keyIdx = indices[i];
+                    float keyR = radii[keyIdx];
+                    int j = i - 1;
+                    while (j >= left && radii[indices[j]] > keyR)
+                    {
+                        indices[j + 1] = indices[j];
+                        j--;
+                    }
+                    indices[j + 1] = keyIdx;
+                }
+                return;
+            }
+
+            int mid = left + ((right - left) >> 1);
+            float pivot = radii[indices[mid]];
+            int iPtr = left;
+            int jPtr = right;
+
+            while (iPtr <= jPtr)
+            {
+                while (radii[indices[iPtr]] < pivot) iPtr++;
+                while (radii[indices[jPtr]] > pivot) jPtr--;
+                if (iPtr <= jPtr)
+                {
+                    (indices[iPtr], indices[jPtr]) = (indices[jPtr], indices[iPtr]);
+                    iPtr++;
+                    jPtr--;
+                }
+            }
+
+            if (jPtr - left < right - iPtr)
+            {
+                if (left < jPtr) QuickSortAscending(indices, radii, left, jPtr);
+                left = iPtr;
+            }
+            else
+            {
+                if (iPtr < right) QuickSortAscending(indices, radii, iPtr, right);
+                right = jPtr;
+            }
+        }
     }
 
     private static void QuickSortDescending(Span<int> indices, float[] radii, int left, int right)
