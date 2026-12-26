@@ -215,7 +215,8 @@ public partial class ApexCavernEcologyPresenter : Node3D
         {
             var vp = _vultureEngine.TorsoPosition;
             _vultureRig.Position = new GVector3(vp.X, vp.Y, vp.Z);
-            float flapAngle = MathF.Sin(2.0f * MathF.PI * VultureKinematicsAndHarpoonEngine.FlapFrequencyHz * t) * 0.55f;
+            float wingOffsetY = _vultureEngine.LeftWingPosition.Y - vp.Y;
+            float flapAngle = Math.Clamp((wingOffsetY - 0.2f) * 1.35f, -0.75f, 0.75f);
             if (_vultureLeftWing != null) _vultureLeftWing.Rotation = new GVector3(0, 0, flapAngle);
             if (_vultureRightWing != null) _vultureRightWing.Rotation = new GVector3(0, 0, -flapAngle);
         }

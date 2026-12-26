@@ -1,6 +1,8 @@
 using System;
 using System.Numerics;
 using Chimera.Core.Voxels;
+using Chimera.Core.Ecology;
+using Chimera.Core.Ecology.FoodWeb;
 using Chimera.Core.Ecology.Sliders;
 
 namespace Chimera.Core.Ecology.Kinematics;
@@ -42,6 +44,7 @@ public sealed class CentipedeKinematicsEngine
     private int _segmentCount;
 
     public int ActiveLeadSegmentIndex { get; private set; } // 0 or _segmentCount - 1
+    public CreatureEcologyVitality Vitality = CreatureEcologyVitality.Create(0xCE471u, TrophicLevel.SecondaryConsumer, isNocturnal: true);
     public float BioChargeLevel01 { get; private set; } = 1.0f; // Bio-capacitor charge
     public float RechargeRatePerSecond { get; set; } = 0.2f;   // 5 seconds to full recharge
     public float BaseVoltage { get; set; } = BaseDischargeVoltage;
@@ -91,6 +94,7 @@ public sealed class CentipedeKinematicsEngine
     {
         if (_segmentCount < 2) return;
         float dt = 1.0f / 60.0f;
+        Vitality.Step(dt, 1.0f, desiredMoveDirection.LengthSquared() > 0.001f);
 
         // 1. Bio-charge replenishment
         if (BioChargeLevel01 < 1.0f)

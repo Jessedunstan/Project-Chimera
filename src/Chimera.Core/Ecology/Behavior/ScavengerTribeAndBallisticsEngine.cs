@@ -1,5 +1,7 @@
 using System;
 using System.Numerics;
+using Chimera.Core.Ecology;
+using Chimera.Core.Ecology.FoodWeb;
 using Chimera.Core.Voxels;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Ecology.Sliders;
@@ -67,6 +69,7 @@ public sealed class ScavengerTribeAndBallisticsEngine
     public const float BaseThrowSpeedMps = 24.0f;
 
     private readonly ScavengerTool[] _inventory = new ScavengerTool[MaxInventorySlots];
+    public CreatureEcologyVitality Vitality = CreatureEcologyVitality.Create(0x5CA7Eu, TrophicLevel.PrimaryConsumer, isNocturnal: false);
     public float TribalKarmaScore { get; set; } = 0.0f; // Range: -100 to +100
     public float MuscleThrowMultiplier { get; set; } = 1.0f;
 

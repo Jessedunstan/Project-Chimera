@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
+using Chimera.Core.Ecology.FoodWeb;
 
 namespace Chimera.Core.Ecology;
 
@@ -25,10 +26,15 @@ public struct AllometricWyvernState
     public float BreathThermalEnergyKj;
     public float SaddleCapacityKg;
     public WyvernGrowthStage Stage;
+    public CreatureEcologyVitality Vitality;
 
     public static AllometricWyvernState CreateHatchling()
     {
-        var s = new AllometricWyvernState { BiomassKg = 4.5f };
+        var s = new AllometricWyvernState
+        {
+            BiomassKg = 4.5f,
+            Vitality = CreatureEcologyVitality.Create(0x91FE2u, TrophicLevel.ApexPredator, isNocturnal: false, initialHunger01: 0.45f)
+        };
         RecalculateAllometry(ref s);
         return s;
     }
@@ -37,6 +43,7 @@ public struct AllometricWyvernState
     {
         if (meatKg <= 0.0f) return;
         BiomassKg = Math.Clamp(BiomassKg + meatKg * 0.45f, 4.5f, 2400.0f);
+        Vitality.ConsumeMeal(Math.Clamp(meatKg * 0.08f, 0.1f, 0.85f), 0);
         RecalculateAllometry(ref this);
     }
 

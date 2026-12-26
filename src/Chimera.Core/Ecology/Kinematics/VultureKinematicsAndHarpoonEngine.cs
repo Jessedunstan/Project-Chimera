@@ -1,6 +1,8 @@
 using System;
 using System.Numerics;
 using Chimera.Core.Voxels;
+using Chimera.Core.Ecology;
+using Chimera.Core.Ecology.FoodWeb;
 using Chimera.Core.Ecology.Sliders;
 
 namespace Chimera.Core.Ecology.Kinematics;
@@ -51,6 +53,7 @@ public sealed class VultureKinematicsAndHarpoonEngine
     public Vector3 Velocity { get; set; }
 
     public bool HasMask { get; private set; } = true;
+    public CreatureEcologyVitality Vitality = CreatureEcologyVitality.Create(0xF1170u, TrophicLevel.ApexPredator, isNocturnal: false);
     public bool IsDeMasked => !HasMask;
     public float MaskIntegrityMpa { get; private set; } = MaskFractureShearMpa;
     public float WingFlapMultiplier { get; set; } = 1.0f;
@@ -83,6 +86,7 @@ public sealed class VultureKinematicsAndHarpoonEngine
     {
         float dt = 1.0f / 60.0f;
         float timeSec = microTickIndex * dt;
+        Vitality.Step(dt, 1.0f, isExerting: desiredFlightDirection.LengthSquared() > 0.001f);
 
         // 1. Gas sac levitation: cancels 85% of downward gravity
         float levitationN = TotalMassKg * (-gravity) * 0.85f;

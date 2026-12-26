@@ -2912,4 +2912,40 @@ Add unmanaged SimItemArchetypeId entries and SimItemArchetypeRegistry definition
         string testGroundsHtml = System.IO.File.ReadAllText(System.IO.Path.Combine(dashboardDir, "test_grounds.html"), System.Text.Encoding.UTF8);
         Assert.DoesNotContain("cd /d", testGroundsHtml, StringComparison.OrdinalIgnoreCase);
     }
+
+    [Fact]
+    public void CsScanUtils_StripsVerbatimBackslashAndInterpolatedStrings_WhilePreservingLineNumbers()
+    {
+        string root = FindSolutionRoot();
+        string utilPath = System.IO.Path.Combine(root, "scripts", "lib", "CsScanUtils.ps1");
+        Assert.True(System.IO.File.Exists(utilPath), "scripts/lib/CsScanUtils.ps1 must exist.");
+
+        string psContent = System.IO.File.ReadAllText(utilPath, System.Text.Encoding.UTF8);
+        Assert.Contains("Strip-CsCommentsAndStrings", psContent);
+        Assert.Contains("(?:@\\$|\\$@|@)\"(?:\"\"|[^\"])*\"", psContent);
+
+        string sample = "var p = @\"C:\\dir\\\";\nvar q = $\"hello {name}\";\n// comment with \"quote\"\nint realCode = 42;";
+        string psScript = $". '{utilPath}';\n$s = @'\n{sample}\n'@;\nWrite-Output (Strip-CsCommentsAndStrings -Source $s)";
+        string encoded = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(psScript));
+        var psi = new System.Diagnostics.ProcessStartInfo
+        {
+            FileName = "powershell",
+            Arguments = $"-NoProfile -ExecutionPolicy Bypass -EncodedCommand {encoded}",
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        using var proc = System.Diagnostics.Process.Start(psi)!;
+        string stdout = proc.StandardOutput.ReadToEnd();
+        proc.WaitForExit();
+
+        Assert.Equal(0, proc.ExitCode);
+        string[] lines = stdout.Replace("\r\n", "\n").TrimEnd('\n').Split('\n');
+        Assert.Equal(4, lines.Length);
+        Assert.Contains("var p = \"\";", lines[0]);
+        Assert.Contains("var q = \"\";", lines[1]);
+        Assert.DoesNotContain("quote", lines[2]);
+        Assert.Contains("int realCode = 42;", lines[3]);
+    }
 }

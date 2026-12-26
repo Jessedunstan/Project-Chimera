@@ -1,5 +1,7 @@
 using System;
 using System.Numerics;
+using Chimera.Core.Ecology;
+using Chimera.Core.Ecology.FoodWeb;
 using Chimera.Core.Voxels;
 using Chimera.Core.Macro.Materials;
 
@@ -35,6 +37,7 @@ public sealed class DropbugAmbushEngine
     public const float MandibleSharpness = 1.6f;
 
     public DropbugState State { get; private set; } = DropbugState.CeilingStalking;
+    public CreatureEcologyVitality Vitality = CreatureEcologyVitality.Create(0xD20B6u, TrophicLevel.SecondaryConsumer, isNocturnal: true);
     public Vector3 Position { get; set; }
     public Vector3 Velocity { get; set; }
     public float MassKg { get; set; } = DefaultMassKg;

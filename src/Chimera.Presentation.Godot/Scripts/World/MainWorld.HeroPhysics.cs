@@ -613,6 +613,35 @@ public partial class MainWorld
                 ResolveHeroHorizontalEntitySeparation(apexCaps[i].FeetPos, apexCaps[i].Radius, apexCaps[i].Height);
             }
         }
+
+        // 7. Marine Creatures (snapshot) & unpiloted Ocean Vessel
+        if (_snapshotBuffer != null)
+        {
+            var marine = _snapshotBuffer.Current.MarineCreatures;
+            for (int i = 0; i < marine.Count; i++)
+            {
+                var mc = marine[i];
+                float mRad = Math.Clamp(0.65f * mc.Scale, 0.35f, 3.2f);
+                ResolveHeroHorizontalEntitySeparation(mc.Position - new SVector3(0f, mRad * 0.5f, 0f), mRad, mRad * 1.5f);
+            }
+        }
+
+        if (!_oceanVesselEngine.State.IsPiloted)
+        {
+            var vs = _oceanVesselEngine.State;
+            ResolveHeroHorizontalEntitySeparation(vs.Position - new SVector3(0f, 0.6f, 0f), entityRadius: 1.6f, entityHeight: 1.8f);
+        }
+
+        // 8. Mana Boss Arena active boss bodies
+        for (int i = 0; i < _bossBodyMeshes.Length; i++)
+        {
+            var bm = _bossBodyMeshes[i];
+            if (bm != null && bm.Visible)
+            {
+                var bp = bm.GlobalPosition;
+                ResolveHeroHorizontalEntitySeparation(new SVector3(bp.X, bp.Y - 1.2f, bp.Z), entityRadius: 1.35f, entityHeight: 2.8f);
+            }
+        }
     }
 
     private void ResolveHeroObbPlatformCollision(

@@ -46,14 +46,18 @@ public sealed class SkyCreatureEcologyEngine
     public const float FixedDt = 1.0f / 60.0f;
 
     private readonly SkyCreatureState[] _creatures;
+    private readonly CreatureEcologyVitality[] _vitalities;
     private int _count;
 
     public int CreatureCount => _count;
     public ReadOnlySpan<SkyCreatureState> Creatures => _creatures.AsSpan(0, _count);
+    public ReadOnlySpan<CreatureEcologyVitality> Vitalities => _vitalities.AsSpan(0, _count);
 
     public SkyCreatureEcologyEngine(int capacity = 32)
     {
-        _creatures = new SkyCreatureState[Math.Max(4, capacity)];
+        int cap = Math.Max(4, capacity);
+        _creatures = new SkyCreatureState[cap];
+        _vitalities = new CreatureEcologyVitality[cap];
     }
 
     public int SpawnCreature(SkyCreatureKind kind, Vector3 startPos, float headingRad = 0f)

@@ -26,6 +26,7 @@ public struct DfBeastInstance
     public byte CavernLayer; // 1, 2, or 3
     public byte IsAlive;     // 1 = alive, 0 = slain/shattered
     public byte IsSuspended; // 1 = chunk unloaded, 0 = active in resident chunk
+    public CreatureEcologyVitality Vitality;
 
     public readonly float BoundingRadiusMeters => Math.Clamp(MathF.Cbrt(Descriptor.VolumeM3) * 0.55f, 1.1f, 3.2f);
 }

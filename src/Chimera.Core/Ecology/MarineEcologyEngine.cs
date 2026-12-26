@@ -38,6 +38,7 @@ internal struct MarineCreatureInstance
     public float BaseFreqHz;
     public float BiolumBase;
     public float BaseMassKg;
+    public CreatureEcologyVitality Vitality;
     public byte TrophicLevel;
     public byte IsBenthic;
 }

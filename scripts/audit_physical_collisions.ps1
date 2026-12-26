@@ -253,6 +253,31 @@ if (Test-Path $coreRoot) {
     }
 }
 
+# [7/7] Sim-Presentation Creature Vitality & Bone-Movement Parity Gate
+Write-Host "[7/7] Auditing Core creature engines for CreatureEcologyVitality (Needs/Genetics/DayNight)..." -ForegroundColor Yellow
+$creatureEnginePaths = @(
+    "src\Chimera.Core\Ecology\Kinematics\CentipedeKinematicsEngine.cs",
+    "src\Chimera.Core\Ecology\Behavior\DropbugAmbushEngine.cs",
+    "src\Chimera.Core\Ecology\Kinematics\VultureKinematicsAndHarpoonEngine.cs",
+    "src\Chimera.Core\Ecology\Behavior\ScavengerTribeAndBallisticsEngine.cs",
+    "src\Chimera.Core\Ecology\MarineEcologyEngine.cs",
+    "src\Chimera.Core\Ecology\SkyCreatureEcologyEngine.cs",
+    "src\Chimera.Core\Ecology\AllometricWyvernEngine.cs",
+    "src\Chimera.Core\Macro\Beasts\DfBeastSimulationEngine.cs"
+)
+foreach ($relC in $creatureEnginePaths) {
+    $fullC = Join-Path $repoRoot $relC
+    if (Test-Path $fullC) {
+        $rawC = Get-Content -Path $fullC -Raw -Encoding UTF8
+        if ($rawC -notmatch "\bCreatureEcologyVitality\b") {
+            Add-Violation -Category "Missing Creature Ecology Vitality" -Severity "HIGH (Law III / Whole-System Parity)" `
+                -RelPath $relC -LineNumber 1 -Snippet "Missing CreatureEcologyVitality" `
+                -Fix "Wire CreatureEcologyVitality (Genetics, Needs, Day/Night, Food-Web) into this Core creature engine." `
+                -Implication "Creature lacks simulation-layer genetics, needs, day/night circadian phase, and food-web state."
+        }
+    }
+}
+
 Write-Host "`n=================================================================" -ForegroundColor Cyan
 Write-Host " PHYSICAL COLLISION AUDIT SUMMARY                                " -ForegroundColor Cyan
 Write-Host "=================================================================" -ForegroundColor Cyan
