@@ -7,7 +7,8 @@
                                "The target feature named in Expected Validation is absent, off-camera, or indistinguishable.",
                                "Wrong world seed shown when a specific TEST SEED (3249654f4f44954) is required.",
                                "See-through terrain holes, missing chunk faces, inside-out backface culling, or blank/solid-color framebuffer.",
-                               "Primitive BoxMesh/SphereMesh/CylinderMesh mockups used where authentic voxels are required (Law IV)."
+                               "Primitive BoxMesh/SphereMesh/CylinderMesh mockups used where authentic voxels are required (Law IV).",
+                               "Roof-sealed or above-ground enclosed box/cube arenas that occlude natural TEST SEED (3249654f4f44954) terrain and horizon (require sunken/open-top arenas)."
                            ],
     "trainingExamples":  [
                              {

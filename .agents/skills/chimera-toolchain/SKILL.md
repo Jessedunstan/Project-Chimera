@@ -36,12 +36,13 @@ $env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Env
 dotnet test Chimera.sln
 ```
 
-### Headless Godot Boot Verification
+### Headless Godot Boot & Proof Capture Verification
 Verifies that Godot compiles, loads all C# scripts, loads shaders, initializes the main scene, and boots cleanly without GUI:
 ```powershell
 $env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User");
 cd src\Chimera.Presentation.Godot; godot --headless --quit --verbose
 ```
+- **Proof Capture CLI Guard (`7d53368b` Step 106):** Never guess `--proof` (nor `PROJECT GOD`'s `--capture-proof` / `--quit-after-proof`); in Project Chimera, always verify exact CLI flags in `MainWorld.ProofArgs.cs`, pass `--capture-<feature>-proof` and `--quit-after=<frames>` (with `=`) or use `scripts/capture_scene_proof.ps1`, and set `NotificationTimeoutSeconds` on backgrounded Godot commands so headless runs never hang indefinitely.
 
 ---
 

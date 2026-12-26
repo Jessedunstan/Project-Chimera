@@ -33,8 +33,9 @@ Sprint chats write formal hand-backs directly to `HANDOFF_STATE.md` under `## Ac
      - **(a) Already Completed:** What landed in parallel sessions since the prompt was written.
      - **(b) Remaining Delta:** What still needs to be built or fixed.
      - **(c) Prompt Adjustment:** How the task was updated to fit the current baseline.
-2. **Chat-Lane & Dirty-Tree Guard (`AGENTS.md` §16.1 & §18):**
+2. **Chat-Lane & Dirty-Tree Guard (`AGENTS.md` §16.1 & §18) + Workspace/Hub Disambiguation (`7d53368b` Step 232):**
    - Check `git status --porcelain` and `.agents/locks/`.
+   - When directing the user to a local dashboard/hub or launcher, ALWAYS state the exact workspace/repo name and port, and verify the target scenario has a 1-click launch entrypoint (never tell the user to paste `/command` into `cmd.exe`).
    - If the prompt asks a non-owner chat to edit files owned by another active chat (e.g., editing `src/Chimera.Core/` or `MainWorld*.cs` from `3 - SKILL UP & WATCHDOG`), **HALT** before editing, remind the user of the canonical chat topology, and output a ready-to-paste prompt for the owning chat.
 
 ## 4. Mandatory End-of-Reply Protocol (On Every Assistant Response)

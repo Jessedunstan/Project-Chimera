@@ -217,6 +217,15 @@ if (Test-Path $testSeedBat) {
     $failures++
 }
 
+# Check for hallucinated --proof CLI flag without Chimera's real flags (7d53368b Step 106)
+$badProofTargets = @(Get-ChildItem -Path (Join-Path $repoRoot "scripts") -Recurse -Filter "*.ps1" -File | Where-Object { $_.Name -ne "audit_tactile_and_transcript_skills.ps1" })
+$badProofTargets += @(Get-ChildItem -Path (Join-Path $repoRoot "TESTS") -Filter "*.bat" -File -ErrorAction SilentlyContinue)
+$badProofFlag = $badProofTargets | Select-String -Pattern '(?<![-\w])--proof(?![-\w])'
+foreach ($bp in $badProofFlag) {
+    Write-Host "  [FAIL] HALLUCINATED GODOT FLAG (--proof) in $($bp.Filename):L$($bp.LineNumber) — use --capture-<feature>-proof + --quit-after=<frames> (or scripts/capture_scene_proof.ps1)." -ForegroundColor Red
+    $failures++
+}
+
 if ($failures -gt 0) {
     Write-Error "Audit failed with $failures error(s)."
     exit 1

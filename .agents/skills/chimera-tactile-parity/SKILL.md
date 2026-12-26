@@ -30,5 +30,6 @@ Synthesized directly from recurring gameplay and feel feedback across transcript
    - `GeologicalStratigraphyGenerator.SampleVoxel` preserves a $\ge 8\text{m}$ solid surface roof above 3D caverns, preventing hollow surface holes or seeing through the ground.
 5. **Instant GPU Z-Slicing (`Q` / `E`):**
    - Dynamic surface-calibrated vertical slicing via `Q` and `E` discards upper layers cleanly in the shader so players can inspect subterranean caverns and rooms in Commander mode.
-6. **Hybrid Survival / Creative & Adventure UI (`E`, `Tab`, `B`, `F3`, `Esc`):**
+6. **Hybrid Survival / Creative & Adventure UI (`E`, `Tab`, `B`, `F3`, `Esc`) & 1-Click Scenario Launch (`7d53368b` Step 232):**
    - Clean bottom hotbar HUD + central `+` crosshair by default; technical debug telemetry hidden behind `F3` toggle; hybrid Minecraft/DF/RimWorld inventory and Architect menus accessible via `E` / `Tab` / `B`.
+   - Playtest scenarios MUST expose 1-click ready-by-default launch controls rather than requiring the user to type manual chat commands.

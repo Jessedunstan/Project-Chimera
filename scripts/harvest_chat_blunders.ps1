@@ -97,6 +97,7 @@ foreach ($tf in $transcriptFiles) {
 
     $convoItems = [System.Collections.Generic.List[PSCustomObject]]::new()
     $isExternalProject = $false
+    $seenFirstUser = $false
 
     for ($i = 0; $i -lt $lines.Count; $i++) {
         if ($convoItems.Count -ge $MaxEventsPerConvo) { break }
@@ -115,15 +116,20 @@ foreach ($tf in $transcriptFiles) {
                            -replace '<USER_SETTINGS_CHANGE>[\s\S]*?</USER_SETTINGS_CHANGE>', '' `
                            -replace '</?USER_REQUEST>', ''
 
+            $isFirstUser = (-not $seenFirstUser)
+            $seenFirstUser = $true
+
             # Workspace isolation: skip external-only project transcripts (unless -AllWorkspaces)
-            if ((-not $AllWorkspaces) -and ($i -eq 0)) {
-                if (($txt -match '(?i)(PROJECT GOD|CHIMERA FORGE|The_AI_Leverage_Masterclass|Project Antimatter)') -and ($txt -notmatch '(?i)Project Chimera')) {
+            if ((-not $AllWorkspaces) -and $isFirstUser) {
+                $hasExternalWorkspace = ($txt -match '(?i)\*{0,2}Workspace:\*{0,2}\s*C:[/\\]Users[/\\]para-[/\\]Documents[/\\]antigravity[/\\](?!Project Chimera\b)')
+                $hasExternalTarget = ($txt -match '(?i)(PROJECT GOD|CHIMERA FORGE|ChimeraForge|The_AI_Leverage_Masterclass|Project Antimatter)' -and $txt -notmatch '(?i)Target Chat:.*Project Chimera')
+                if ($hasExternalWorkspace -or $hasExternalTarget) {
                     $isExternalProject = $true
                     break
                 }
             }
             # Skip Step-0 system/bootstrap handoff prompts (not user corrections)
-            if ($i -eq 0 -and $txt -match '^(?i)\s*(You are `|Chat Identity:|\*\*From:\*\*|From:\s|rom:\s|Read HANDOFF_STATE|# CLAUDE BUILD BRIEF|Don''t read whole large files)') {
+            if ($isFirstUser -and $txt -match '^(?i)\s*(/(?:goal|do-all)\b[\s\S]{0,400}(Target Chat:|Chat Identity:|OPERATING MODE|HANDOFF_STATE)|You are `|Chat Identity:|\*\*From:\*\*|From:\s|rom:\s|Read HANDOFF_STATE|# CLAUDE BUILD BRIEF|Don''t read whole large files)') {
                 continue
             }
 

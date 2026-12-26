@@ -109,7 +109,8 @@ Whenever a user attaches screenshots or the automated test runner captures a fra
 Mined from **Incident #017 & Incident #067**:
 1. **Absolute Path Resolution:** Screenshot captures in Godot must never use relative paths (which fail silently under `--path`). Always resolve into `TESTS/proofs/` via `ProjectSettings.GlobalizePath("res://../../TESTS/proofs/<feature>/screenshot_<feature>.png")`.
 2. **Real-World TEST SEED Grounding:** All visual verification runs inside the authentic **TEST SEED (`3249654f4f44954`)** world (`MainWorld*.cs` / `docs/MAINWORLD_FILE_MAP.md` via `TESTS/Launch_TestGame_Seed_3249654f4f44954.bat`) with 100% production shader, lighting, tonemapping, and material fidelity — never isolated lab scenes.
-3. **Multimodal Eye-Verification:** Every proof capture must be directly inspected via `read_file` for clarity, chunk seam integrity, solid backface culling, and absence of optical defects.
+3. **Open-Top Sunken Test Arenas (`7d53368b` Step 590):** Test/bestiary arenas in `TEST SEED 3249654f4f44954` MUST be sunken/open-top with top-rim spawns showing natural TEST SEED terrain and horizon—never build above-ground roof-sealed boxes that occlude the world and look like fake Design Labs.
+4. **Multimodal Eye-Verification:** Every proof capture must be directly inspected via `read_file` for clarity, chunk seam integrity, solid backface culling, and absence of optical defects.
 
 ---
 
