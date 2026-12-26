@@ -202,6 +202,9 @@ public partial class TestSeedCreatureBestiarySite : Node3D
         SpeciesArchetype.GreatDragon => new SVector3(0.85f, 1.25f, 0.85f),
         SpeciesArchetype.HillTroll or SpeciesArchetype.CaveTroll => new SVector3(0.55f, 1.40f, 0.55f),
         SpeciesArchetype.FireDrake => new SVector3(0.55f, 1.15f, 0.55f),
+        SpeciesArchetype.Bear => new SVector3(0.52f, 0.85f, 0.52f),
+        SpeciesArchetype.Wolf or SpeciesArchetype.CaveLizard => new SVector3(0.40f, 0.45f, 0.40f),
+        SpeciesArchetype.Dwarf or SpeciesArchetype.Goblin or SpeciesArchetype.Snaga => new SVector3(0.32f, 0.62f, 0.32f),
         _ => new SVector3(0.35f, 0.85f, 0.35f)
     };
 

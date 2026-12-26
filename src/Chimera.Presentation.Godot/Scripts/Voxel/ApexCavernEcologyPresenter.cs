@@ -181,22 +181,13 @@ public partial class ApexCavernEcologyPresenter : Node3D
         _centipedeEngine.StepSimulation(centipedeDir, targetSpeed: 2.2f, voxelVolume: _localVolume, gravity: -9.81f);
 
         var chunks = _centipedeEngine.Chunks;
-        float leadHintY = _centipedeSurfaceHintY;
         for (int i = 0; i < chunks.Length && i < _centipedeSegmentNodes.Length; i++)
         {
             var cPos = chunks[i].Position;
-            float segY = TryProbeGroundSurfaceY(_localVolume, cPos.X, _centipedeSurfaceHintY, cPos.Z, 1, out float segGroundY)
-                ? segGroundY + chunks[i].Radius
-                : MathF.Max(0.28f, cPos.Y);
-            if (i == _centipedeEngine.ActiveLeadSegmentIndex)
-            {
-                leadHintY = segY;
-            }
-            _centipedeSegmentNodes[i].Position = new GVector3(cPos.X, segY, cPos.Z);
+            _centipedeSegmentNodes[i].Position = new GVector3(cPos.X, cPos.Y, cPos.Z);
         }
-        _centipedeSurfaceHintY = leadHintY;
 
-        // 3. Step King Vulture Aerodynamics, Harpoons & VoxelWorld collision
+        // 3. Step King Vulture Aerodynamics, Harpoons & VoxelWorld collision (in Core)
         var preVulturePos = _vultureEngine.TorsoPosition;
         float terrainBelowVulture = TryProbeGroundSurfaceY(_localVolume, preVulturePos.X, preVulturePos.Y, preVulturePos.Z, 2, out float vGround)
             ? vGround
@@ -218,37 +209,7 @@ public partial class ApexCavernEcologyPresenter : Node3D
         }
 
         NVector3 flightDir = new NVector3(-MathF.Sin(t * 0.6f), desiredVertBias, MathF.Cos(t * 0.6f));
-        _vultureEngine.StepFlightSimulation(_microTick, flightDir, targetSpeed: 1.8f);
-
-        if (_localVolume != null)
-        {
-            var postVulturePos = _vultureEngine.TorsoPosition;
-            var deltaV = postVulturePos - preVulturePos;
-            var moveHoriz = new System.Numerics.Vector2(deltaV.X, deltaV.Z);
-            float horizLen = moveHoriz.Length();
-            var dir2D = horizLen > 1e-5f ? moveHoriz / horizLen : System.Numerics.Vector2.Zero;
-            float horizSpeed = horizLen / AabbVoxelCollider.Dt;
-
-            _vultureCollider.Position = new NVector3(preVulturePos.X, preVulturePos.Y - 0.35f, preVulturePos.Z);
-            _vultureCollider.Velocity = new NVector3(
-                _vultureEngine.Velocity.X,
-                (deltaV.Y / AabbVoxelCollider.Dt) + (9.81f * AabbVoxelCollider.Dt),
-                _vultureEngine.Velocity.Z);
-            var vInput = new KinematicInput(
-                moveDirection: dir2D,
-                jump: false,
-                dive: false,
-                moveSpeed: horizSpeed,
-                jumpVelocity: 0.0f,
-                gravity: 9.81f);
-            AabbVoxelCollider.Step(_localVolume, ref _vultureCollider, in vInput);
-
-            _vultureEngine.TorsoPosition = new NVector3(
-                _vultureCollider.Position.X,
-                _vultureCollider.Position.Y + 0.35f,
-                _vultureCollider.Position.Z);
-            _vultureEngine.Velocity = _vultureCollider.Velocity;
-        }
+        _vultureEngine.StepFlightSimulation(_microTick, flightDir, targetSpeed: 1.8f, gravity: -9.81f, voxelVolume: _localVolume);
 
         if (_vultureRig != null)
         {

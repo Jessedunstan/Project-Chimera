@@ -78,7 +78,8 @@ public sealed class VultureKinematicsAndHarpoonEngine
         ulong microTickIndex,
         Vector3 desiredFlightDirection,
         float targetSpeed,
-        float gravity = -9.81f)
+        float gravity = -9.81f,
+        IVoxelVolume? voxelVolume = null)
     {
         float dt = 1.0f / 60.0f;
         float timeSec = microTickIndex * dt;
@@ -117,17 +118,75 @@ public sealed class VultureKinematicsAndHarpoonEngine
         Velocity += accel * dt;
         TorsoPosition += Velocity * dt;
 
+        if (voxelVolume != null)
+        {
+            ResolveVultureVoxelCollision(voxelVolume);
+        }
+
         // Sync auxiliary appendage transforms
         HeadPosition = TorsoPosition + new Vector3(0, 0.4f, 0.8f);
         LeftWingPosition = TorsoPosition + new Vector3(-1.8f, 0.2f + flapPhase * 0.4f, 0);
         RightWingPosition = TorsoPosition + new Vector3(1.8f, 0.2f + flapPhase * 0.4f, 0);
 
         // 6. Step active harpoons
-        StepHarpoon(ref LeftHarpoon, LeftWingPosition, dt);
-        StepHarpoon(ref RightHarpoon, RightWingPosition, dt);
+        StepHarpoon(ref LeftHarpoon, LeftWingPosition, dt, voxelVolume);
+        StepHarpoon(ref RightHarpoon, RightWingPosition, dt, voxelVolume);
     }
 
-    private void StepHarpoon(ref VultureHarpoon harpoon, Vector3 pylonOrigin, float dt)
+    private void ResolveVultureVoxelCollision(IVoxelVolume voxelVolume)
+    {
+        const float rx = 0.75f;
+        const float ry = 0.55f;
+        const float rz = 0.75f;
+        Vector3 pos = TorsoPosition;
+        Vector3 vel = Velocity;
+
+        int minX = (int)MathF.Floor(pos.X - rx);
+        int maxX = (int)MathF.Floor(pos.X + rx);
+        int minY = (int)MathF.Floor(pos.Y - ry);
+        int maxY = (int)MathF.Floor(pos.Y + ry);
+        int minZ = (int)MathF.Floor(pos.Z - rz);
+        int maxZ = (int)MathF.Floor(pos.Z + rz);
+
+        for (int vy = minY; vy <= maxY; vy++)
+        {
+            for (int vz = minZ; vz <= maxZ; vz++)
+            {
+                for (int vx = minX; vx <= maxX; vx++)
+                {
+                    if (!voxelVolume.GetVoxel(vx, vy, vz).IsSolid) continue;
+
+                    float closestX = Math.Clamp(pos.X, vx, vx + 1.0f);
+                    float closestY = Math.Clamp(pos.Y, vy, vy + 1.0f);
+                    float closestZ = Math.Clamp(pos.Z, vz, vz + 1.0f);
+
+                    Vector3 diff = pos - new Vector3(closestX, closestY, closestZ);
+                    Vector3 scaled = new Vector3(diff.X / rx, diff.Y / ry, diff.Z / rz);
+                    float lenSq = scaled.LengthSquared();
+                    if (lenSq >= 1.0f) continue;
+
+                    if (lenSq > 1e-6f)
+                    {
+                        float pen = 1.0f - MathF.Sqrt(lenSq);
+                        Vector3 normal = Vector3.Normalize(diff);
+                        pos += new Vector3(normal.X * rx, normal.Y * ry, normal.Z * rz) * pen;
+                        float vn = Vector3.Dot(vel, normal);
+                        if (vn < 0.0f) vel -= normal * vn;
+                    }
+                    else
+                    {
+                        pos.Y = vy + 1.0f + ry;
+                        if (vel.Y < 0.0f) vel.Y = 0.0f;
+                    }
+                }
+            }
+        }
+
+        TorsoPosition = pos;
+        Velocity = vel;
+    }
+
+    private void StepHarpoon(ref VultureHarpoon harpoon, Vector3 pylonOrigin, float dt, IVoxelVolume? voxelVolume)
     {
         if (!harpoon.IsFired)
         {
@@ -146,6 +205,19 @@ public sealed class VultureKinematicsAndHarpoonEngine
         // Free projectile flight
         harpoon.Position += harpoon.Velocity * dt;
         harpoon.CableLength = Vector3.Distance(pylonOrigin, harpoon.Position);
+
+        if (voxelVolume != null)
+        {
+            int hx = (int)MathF.Floor(harpoon.Position.X);
+            int hy = (int)MathF.Floor(harpoon.Position.Y);
+            int hz = (int)MathF.Floor(harpoon.Position.Z);
+            if (voxelVolume.GetVoxel(hx, hy, hz).IsSolid)
+            {
+                harpoon.IsEmbedded = true;
+                harpoon.Velocity = Vector3.Zero;
+                return;
+            }
+        }
 
         // Max tether reach: 35 meters
         if (harpoon.CableLength > 35.0f)

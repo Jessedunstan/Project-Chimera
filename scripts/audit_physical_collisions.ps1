@@ -196,6 +196,29 @@ foreach ($file in $csFiles) {
     }
 }
 
+# [6/6] Unused IVoxelVolume? parameter in Core Step* methods (like CentipedeKinematicsEngine fake)
+Write-Host "[6/6] Auditing Chimera.Core for unused IVoxelVolume parameters in Step* methods..." -ForegroundColor Yellow
+$coreRoot = Join-Path $repoRoot "src\Chimera.Core"
+if (Test-Path $coreRoot) {
+    $coreFiles = Get-ChildItem -Path $coreRoot -Recurse -Filter "*.cs" -File | Where-Object { $_.FullName -notmatch "\\(obj|bin)\\" }
+    foreach ($cf in $coreFiles) {
+        $raw = Get-Content -Path $cf.FullName -Raw -Encoding UTF8
+        if ([string]::IsNullOrWhiteSpace($raw)) { continue }
+        $matches = [regex]::Matches($raw, "IVoxelVolume\?\s+([a-zA-Z_][a-zA-Z0-9_]*)")
+        foreach ($m in $matches) {
+            $paramName = $m.Groups[1].Value
+            $occ = ([regex]::Matches($raw, "\b" + [regex]::Escape($paramName) + "\b")).Count
+            if ($occ -le 1) {
+                $rel = $cf.FullName.Substring($repoRoot.Length).TrimStart('\')
+                Add-Violation -Category "Unused IVoxelVolume Parameter" -Severity "CRITICAL (Law III / Law IX)" `
+                    -RelPath $rel -LineNumber 1 -Snippet "IVoxelVolume? $paramName (referenced $occ time)" `
+                    -Fix "Actually use $paramName inside the Core simulation step to resolve solid voxel collision." `
+                    -Implication "Accepting IVoxelVolume? and ignoring it creates fake collision while entities fall through the ground."
+            }
+        }
+    }
+}
+
 Write-Host "`n=================================================================" -ForegroundColor Cyan
 Write-Host " PHYSICAL COLLISION AUDIT SUMMARY                                " -ForegroundColor Cyan
 Write-Host "=================================================================" -ForegroundColor Cyan

@@ -154,7 +154,69 @@ public sealed class CentipedeKinematicsEngine
                     }
                 }
             }
+
+            if (voxelVolume != null)
+            {
+                for (int i = 0; i < _segmentCount; i++)
+                {
+                    ResolveChunkVoxelCollision(ref _chunks[i], voxelVolume);
+                }
+            }
         }
+    }
+
+    private static void ResolveChunkVoxelCollision(ref SegmentedBodyChunk3D chunk, IVoxelVolume voxelVolume)
+    {
+        float r = MathF.Max(0.15f, chunk.Radius);
+        Vector3 pos = chunk.Position;
+
+        int minX = (int)MathF.Floor(pos.X - r);
+        int maxX = (int)MathF.Floor(pos.X + r);
+        int minY = (int)MathF.Floor(pos.Y - r);
+        int maxY = (int)MathF.Floor(pos.Y + r);
+        int minZ = (int)MathF.Floor(pos.Z - r);
+        int maxZ = (int)MathF.Floor(pos.Z + r);
+
+        for (int vy = minY; vy <= maxY; vy++)
+        {
+            for (int vz = minZ; vz <= maxZ; vz++)
+            {
+                for (int vx = minX; vx <= maxX; vx++)
+                {
+                    if (!voxelVolume.GetVoxel(vx, vy, vz).IsSolid) continue;
+
+                    float closestX = Math.Clamp(pos.X, vx, vx + 1.0f);
+                    float closestY = Math.Clamp(pos.Y, vy, vy + 1.0f);
+                    float closestZ = Math.Clamp(pos.Z, vz, vz + 1.0f);
+
+                    Vector3 diff = pos - new Vector3(closestX, closestY, closestZ);
+                    float distSq = diff.LengthSquared();
+                    if (distSq >= r * r) continue;
+
+                    if (distSq > 1e-6f)
+                    {
+                        float dist = MathF.Sqrt(distSq);
+                        Vector3 normal = diff / dist;
+                        float pen = r - dist;
+                        pos += normal * pen;
+
+                        float vn = Vector3.Dot(chunk.Velocity, normal);
+                        if (vn < 0.0f)
+                        {
+                            chunk.Velocity -= normal * vn;
+                        }
+                    }
+                    else
+                    {
+                        // Center is inside solid cell: push up onto cell top
+                        pos.Y = vy + 1.0f + r;
+                        if (chunk.Velocity.Y < 0.0f) chunk.Velocity.Y = 0.0f;
+                    }
+                }
+            }
+        }
+
+        chunk.Position = pos;
     }
 
     /// <summary>

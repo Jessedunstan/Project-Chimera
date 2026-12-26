@@ -27,6 +27,15 @@ When automating (`/do-all`, `/goal`, or autonomous sprints) without the owner pr
      - `ManaBossArena` (`MainWorld.ManaBossArena.cs`): diorama/mesh arena without Hero `VoxelWorld` / `MainWorld.HeroPhysics.cs` collision.
      - `BestiarySite` (`TestSeedCreatureBestiarySite.cs` + `TestSeedBotNeuroArenaSite.cs`): creatures/agents pin `Y` to `_floorY` / `_arenaCenter.Y` instead of stepping against `VoxelWorld` via `AabbVoxelCollider`.
    - Also clear remaining `Scripts/` scanner findings (`MobileVoxelPlatformPresenter.cs`, `MainWorld.MobileMounts.cs`, `ApexCavernEcologyPresenter.cs`, `SkyCreaturePresenter.cs`, `MainWorld.Input.Interactions.cs` hitscan-before-projectile).
+10. **Ecological, Genetic, Day/Night & Food-Web Completeness (Whole-System Parity):**
+    - Add a live world **Day/Night Cycle** (`_sunLight` + `Daylight01` in `MainWorld.Process.Atmosphere.cs` / `ElvenSettlementEngine`) driving circadian rest, foraging, and nocturnal predator activity.
+    - Connect `FoodWebEcosystem`, `CavernFloraSimEngine`, genetics (`MultiSpeciesGenome` / `DwarfGenome`), and real somatic needs (hunger burn, actual eating/prey consumption, sleep, fear, stamina) to **ALL** 3D creatures (`Centipede`, `Dropbug`, `Vulture`, `Scavenger`, `Lizards`, `Marine`, `Sky`, `ForgottenBeasts`, `Troglodytes`, `GraduatedGenetics`).
+    - Replace fake float-only / infinite-stockpile eating & sleeping in `ColonistLogisticsEngine`, `HumanCastleSettlementEngine`, and `PawnJobDriver3D` (empty-stockpile fallback) with real inventory & bed consumption.
+11. **Remaining `PROJECT GOD` Handoff Integration (`PROJECT GOD/docs/HANDOFF_TO_COMMANDER.md`):**
+    - Copy remaining `8/13` baked `.glb` creature rigs (`elf`, `uruk`, `snaga`, `giant`, `hilltroll`, `cavetroll`, `cavelizard`, `greatdragon`) from `PROJECT GOD/game/src/Chimera.Presentation.Godot/assets/forge/creatures/`.
+    - Integrate missing Core engines & presentation: `VoxelShipHullEngine`, `ocean_waves.gdshader`, `TestSeedOceanWavesSite.cs`, `VoiceCommandSanitizer`, `DiegeticChronicleLedger`, `CommanderChoreBarnEngine`, and `ActiveRagdollLimbEngine` parry/finisher methods (`BeginParryGuard`, `EvaluateIncomingStrikeParry`, `TriggerFinisherStrike`).
+12. **Remaining Static Diorama Collisions & `BoxMesh` Remediation:**
+    - Wire Hero + `VoxelWorld` physical collision for `ProvingGroundsGraduated`, `UnifiedPhysicsGraduated`, `ThermalNecroGraduated`, `AssetStudioGraduated`, `CampfireAndAbyss`, `PortalsAndGuild`, `TestSeedSnowTestSite`, `Cd5To10AndOcean` (`JailCell`/`Wyvern`/`Submarine`/`Airship`), and `PhaseEHeroTraversalCombat` overlay targets; replace `ApexCavernEcologyPresenter` `BoxMesh` rigs with micro-voxel rigs.
 
 ---
 
