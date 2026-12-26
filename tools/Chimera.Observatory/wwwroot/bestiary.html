@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Chimera — Organic Life &amp; 3D Modeled Assets Browser</title>
+<style>
+  :root {
+    --bg: #080c14; --panel: #101725; --border: #23304a;
+    --text: #e2e8f0; --muted: #94a3b8; --accent: #38bdf8;
+    --ok: #22c55e; --warn: #f59e0b; --purple: #a855f7;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--border); gap: 12px; flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 16px; font-weight: 700; }
+  .btn { background: #162033; border: 1px solid #32435f; color: var(--text); padding: 6px 11px; border-radius: 7px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .btn:hover { background: #22304b; border-color: var(--accent); }
+  .tabs { display: flex; gap: 6px; padding: 10px 16px; background: #0c121e; border-bottom: 1px solid var(--border); flex-wrap: wrap; align-items: center; }
+  .tab { background: #141c2c; border: 1px solid #25344f; color: var(--muted); padding: 5px 11px; border-radius: 999px; font-size: 12px; cursor: pointer; }
+  .tab.active { background: #1e3a5f; border-color: var(--accent); color: #fff; font-weight: 600; }
+  .search { margin-left: auto; background: #0b101a; border: 1px solid #2a3954; color: var(--text); padding: 6px 10px; border-radius: 7px; font-size: 12px; width: 230px; }
+  .workspace { flex: 1; display: grid; grid-template-columns: 1fr 410px; min-height: 0; }
+  .grid-pane { padding: 14px 16px; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 12px; align-content: start; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 10px; cursor: pointer; display: flex; flex-direction: column; gap: 8px; transition: border-color .15s, transform .1s; }
+  .card:hover { border-color: var(--accent); transform: translateY(-1px); }
+  .card.selected { border-color: #fde047; background: #152238; }
+  .thumb { width: 100%; height: 110px; background: #090e18; border-radius: 7px; border: 1px solid #1b273d; display: block; }
+  .card-title { font-size: 12.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card-sub { font-size: 11px; color: var(--muted); }
+  .inspector { background: #0d1320; border-left: 1px solid var(--border); padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+  .insp-box { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+  .insp-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin-bottom: 6px; font-weight: 700; }
+  .kv { display: flex; justify-content: space-between; font-size: 12px; padding: 3px 0; border-bottom: 1px solid #1a2438; }
+  .kv:last-child { border-bottom: none; }
+  .badge { display: inline-block; padding: 2px 7px; border-radius: 5px; font-size: 11px; font-weight: 600; }
+  .badge.ok { background: rgba(34,197,94,0.15); color: #4ade80; border: 1px solid rgba(34,197,94,0.35); }
+  .badge.warn { background: rgba(245,158,11,0.15); color: #fbbf24; border: 1px solid rgba(245,158,11,0.35); }
+</style>
+</head>
+<body>
+<header>
+  <div style="display:flex;align-items:center;gap:12px;">
+    <h1>🧬 Organic Life &amp; 3D Modeled Assets Browser</h1>
+    <span id="countPill" class="badge ok">Loading...</span>
+  </div>
+  <div style="display:flex;gap:8px;align-items:center;">
+    <a href="/" style="text-decoration:none;"><button class="btn" type="button">🔭 Observatory</button></a>
+    <a href="/lattice" style="text-decoration:none;"><button class="btn" type="button">🧠 Causal Lattice</button></a>
+    <a href="/roadmap" style="text-decoration:none;"><button class="btn" type="button">🗺️ Fork Roadmap</button></a>
+  </div>
+</header>
+
+<div class="tabs" id="tabBar">
+  <input class="search" id="searchInput" type="search" placeholder="Filter species, plant, or .glb asset..." />
+</div>
+
+<div class="workspace">
+  <div class="grid-pane" id="gridPane"></div>
+  <aside class="inspector" id="inspectorPane">
+    <div style="color:var(--muted);font-size:13px;">Click any organic creature, plant, or 3D modeled asset thumbnail to inspect its Base AI, Pathfinding, Ragdoll/Kinematics, Habitat Affordances, and Requirement Checklist.</div>
+  </aside>
+</div>
+
+<script>
+let allItems = [];
+let activeCategory = 'All';
+let selectedId = null;
+const animCanvases = new Map();
+
+const CATEGORIES = [
+  'All', 'Humanoid', 'Mammal', 'Reptile', 'Avian', 'Marine', 'Arthropod', 'Draconic', 'Plant',
+  '3D Weapons & Tools', '3D Furniture & Stations', '3D Architecture & Props', '3D Creatures & Rigs'
+];
+
+function buildTabs() {
+  const bar = document.getElementById('tabBar');
+  const search = document.getElementById('searchInput');
+  bar.innerHTML = '';
+  for (const cat of CATEGORIES) {
+    const b = document.createElement('button');
+    b.className = 'tab' + (cat === activeCategory ? ' active' : '');
+    b.textContent = cat;
+    b.onclick = () => { activeCategory = cat; buildTabs(); renderGrid(); };
+    bar.appendChild(b);
+  }
+  bar.appendChild(search);
+  search.oninput = renderGrid;
+}
+
+function renderGrid() {
+  const q = document.getElementById('searchInput').value.trim().toLowerCase();
+  const grid = document.getElementById('gridPane');
+  grid.innerHTML = '';
+  animCanvases.clear();
+
+  const filtered = allItems.filter(it => {
+    if (activeCategory !== 'All' && it.category !== activeCategory) return false;
+    if (q && !it.name.toLowerCase().includes(q) && !it.category.toLowerCase().includes(q)) return false;
+    return true;
+  });
+
+  document.getElementById('countPill').textContent = `${filtered.length} / ${allItems.length} items`;
+
+  for (const it of filtered) {
+    const card = document.createElement('div');
+    card.className = 'card' + (it.id === selectedId ? ' selected' : '');
+    card.onclick = () => selectItem(it);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 180;
+    canvas.height = 110;
+    canvas.className = 'thumb';
+    card.appendChild(canvas);
+    animCanvases.set(canvas, it);
+
+    const title = document.createElement('div');
+    title.className = 'card-title';
+    title.textContent = it.name;
+    card.appendChild(title);
+
+    const sub = document.createElement('div');
+    sub.className = 'card-sub';
+    sub.textContent = it.kind === 'organic'
+      ? `${it.category} · ${it.locomotion}`
+      : `${it.category} · ${it.glbCount} .glb`;
+    card.appendChild(sub);
+
+    grid.appendChild(card);
+  }
+}
+
+function selectItem(it) {
+  selectedId = it.id;
+  renderGrid();
+  const pane = document.getElementById('inspectorPane');
+  if (it.kind === 'organic') {
+    const reqOk = it.massKg > 0 && it.pathfinding && it.locomotion;
+    pane.innerHTML = `
+      <div class="insp-box">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong style="font-size:15px;">${it.name}</strong>
+          <span class="badge ${reqOk ? 'ok' : 'warn'}">${it.category}</span>
+        </div>
+        <div style="font-size:12px;color:var(--muted);margin-top:4px;">Default Base-AI &amp; Embodiment Load-In</div>
+      </div>
+      <div class="insp-box">
+        <div class="insp-label">Base AI, Locomotion &amp; Pathfinding</div>
+        <div class="kv"><span>Locomotion Engine</span><strong>${it.locomotion}</strong></div>
+        <div class="kv"><span>Pathfinding Mode</span><strong>${it.pathfinding}</strong></div>
+        <div class="kv"><span>Active Ragdoll / Euphoria</span><strong>${it.activeRagdoll ? 'Enabled' : 'Kinematics'}</strong></div>
+        <div class="kv"><span>Walk / Swim Speed</span><strong>${it.moveSpeedMs} m/s</strong></div>
+      </div>
+      <div class="insp-box">
+        <div class="insp-label">Anatomy &amp; Physics</div>
+        <div class="kv"><span>Base Mass</span><strong>${it.massKg} kg</strong></div>
+        <div class="kv"><span>Adult Stature</span><strong>${it.statureM} m</strong></div>
+        <div class="kv"><span>Skeletal Joints</span><strong>${it.joints}</strong></div>
+        <div class="kv"><span>Natural Armor</span><strong>${it.armor}</strong></div>
+        <div class="kv"><span>Thermal Comfort</span><strong>${it.thermalComfortK} K</strong></div>
+      </div>
+      <div class="insp-box">
+        <div class="insp-label">Habitat Affordances (How It Uses World)</div>
+        <div class="kv"><span>Trees</span><strong>${it.treeAffordance}</strong></div>
+        <div class="kv"><span>Walks Over &amp; Breaks Trees</span><strong>${it.canBreakTrees ? 'YES (TrampleAndTopple)' : 'No'}</strong></div>
+        <div class="kv"><span>Beds</span><strong>${it.bedAffordance}</strong></div>
+        <div class="kv"><span>Water Basins</span><strong>${it.waterAffordance}</strong></div>
+      </div>
+      <div class="insp-box">
+        <div class="insp-label">Default Brain &amp; Needs Baseline</div>
+        <div class="kv"><span>Metabolic Rate</span><strong>${it.brain.metabolicRate}x</strong></div>
+        <div class="kv"><span>Pain Sensitivity</span><strong>${it.brain.painSens}x</strong></div>
+        <div class="kv"><span>Empathy</span><strong>${it.brain.empathy}</strong></div>
+        <div class="kv"><span>Curiosity</span><strong>${it.brain.curiosity}</strong></div>
+      </div>`;
+  } else {
+    pane.innerHTML = `
+      <div class="insp-box">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong style="font-size:15px;">${it.name}</strong>
+          <span class="badge ${it.hasGodotExport ? 'ok' : 'warn'}">${it.hasGodotExport ? 'Godot Ready' : 'Stage Only'}</span>
+        </div>
+        <div style="font-size:12px;color:var(--muted);margin-top:4px;">${it.category}</div>
+      </div>
+      <div class="insp-box">
+        <div class="insp-label">3D Model &amp; Export Status</div>
+        <div class="kv"><span>.GLB Variants</span><strong>${it.glbCount}</strong></div>
+        <div class="kv"><span>Godot Export</span><strong>${it.hasGodotExport ? 'Yes' : 'Pending'}</strong></div>
+        <div class="kv"><span>UniRig Rigged</span><strong>${it.hasRiggedExport ? 'Yes' : 'Static'}</strong></div>
+        <div class="kv"><span>Habitat Affordance</span><strong>${it.affordance}</strong></div>
+      </div>
+      <div class="insp-box">
+        <div class="insp-label">Primary .GLB Source</div>
+        <div style="font-size:11px;color:#93c5fd;word-break:break-all;">${it.primaryGlbPath}</div>
+      </div>`;
+  }
+}
+
+function animateThumbnails(ts) {
+  const t = ts * 0.004;
+  for (const [canvas, it] of animCanvases.entries()) {
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    // Subtle ground horizon
+    ctx.strokeStyle = '#1e293b';
+    ctx.beginPath();
+    ctx.moveTo(12, h - 18);
+    ctx.lineTo(w - 12, h - 18);
+    ctx.stroke();
+
+    const cx = w * 0.5, cy = h - 22;
+    if (it.kind === 'modeled_3d') {
+      // Rotating 3D wireframe box/silhouette for modeled assets
+      const ang = t * 0.7;
+      const rw = 26 * Math.abs(Math.cos(ang)) + 10;
+      ctx.strokeStyle = it.hasGodotExport ? '#38bdf8' : '#f59e0b';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(cx - rw, cy - 58, rw * 2, 48);
+      ctx.fillStyle = 'rgba(56,189,248,0.12)';
+      ctx.fillRect(cx - rw, cy - 58, rw * 2, 48);
+      continue;
+    }
+
+    if (it.category === 'Plant') {
+      const sway = Math.sin(t * 0.9) * 5;
+      ctx.strokeStyle = '#854d0e';
+      ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + sway * 0.4, cy - 38); ctx.stroke();
+      ctx.fillStyle = '#22c55e';
+      ctx.beginPath(); ctx.arc(cx + sway, cy - 48, 20, 0, Math.PI * 2); ctx.fill();
+      continue;
+    }
+
+    // Animated walking/swimming/flying creature inside thumbnail
+    const walkX = Math.sin(t * 0.6) * 18;
+    const stride = Math.sin(t * 2.2) * 9;
+    const bob = Math.abs(Math.cos(t * 2.2)) * 3;
+    const x = cx + walkX;
+    const y = (it.locomotion === 'WingedFlight' || it.locomotion === 'AquaticSwim') ? cy - 34 + Math.sin(t * 1.5) * 6 : cy - bob;
+
+    ctx.strokeStyle = it.canBreakTrees ? '#f59e0b' : '#38bdf8';
+    ctx.fillStyle = it.canBreakTrees ? '#f59e0b' : '#38bdf8';
+    ctx.lineWidth = 3;
+
+    if (it.locomotion === 'MultiLeggedCrab') {
+      ctx.fillRect(x - 16, y - 24, 32, 14);
+      for (let l = -2; l <= 2; l++) {
+        if (l === 0) continue;
+        const ls = Math.sin(t * 2.6 + l) * 5;
+        ctx.beginPath(); ctx.moveTo(x + l * 6, y - 12); ctx.lineTo(x + l * 9 + ls, y); ctx.stroke();
+      }
+    } else if (it.locomotion === 'WingedFlight') {
+      const flap = Math.sin(t * 3.4) * 14;
+      ctx.beginPath(); ctx.moveTo(x - 18, y - flap); ctx.lineTo(x, y); ctx.lineTo(x + 18, y - flap); ctx.stroke();
+    } else if (it.locomotion === 'AquaticSwim') {
+      const tail = Math.sin(t * 2.8) * 10;
+      ctx.beginPath(); ctx.ellipse(x, y, 16, 7, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(x - 14, y); ctx.lineTo(x - 26, y + tail); ctx.stroke();
+    } else {
+      // Bipedal / Quadruped walking cycle
+      ctx.beginPath(); ctx.arc(x, y - 34, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(x, y - 27); ctx.lineTo(x, y - 12); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x, y - 12); ctx.lineTo(x + stride, y); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x, y - 12); ctx.lineTo(x - stride, y); ctx.stroke();
+    }
+  }
+  requestAnimationFrame(animateThumbnails);
+}
+
+buildTabs();
+fetch('/api/bestiary')
+  .then(r => r.json())
+  .then(data => {
+    allItems = [...(data.organicLife || []), ...(data.modeledAssets || [])];
+    renderGrid();
+    if (allItems.length > 0) selectItem(allItems[0]);
+    requestAnimationFrame(animateThumbnails);
+  });
+</script>
+</body>
+</html>
