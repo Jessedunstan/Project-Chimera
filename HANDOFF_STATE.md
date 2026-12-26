@@ -1,11 +1,17 @@
 # Project Chimera — Handoff State
 
-- **From:** `1 - COMMANDER (Mainline & Gameplay)` (Handoff at `f93404c+`)
+- **From:** `1 - COMMANDER (Mainline & Gameplay)` (Handoff at `8d14ad2`)
 - **Target Chat:** `1 - COMMANDER (Mainline & Gameplay)` (Successor)
 - **Archive:** Older sprint handoffs are stored in `docs/archive/`.
 
+## Next Thing To Do
+1. **Live Playtest & Local-LLM Verification (`TEST SEED 3249654f4f44954`):**
+   - Register `ollama create chimera-bot-mind -f scripts/ollama_bot_mind.Modelfile` (if Ollama is running) and run a live `TEST SEED 3249654f4f44954` playtest with `--follow-bot 0` to visually verify `user://bot_memory/<seed>_<bot_id>.json` persistence, `--mode reflect` / `--mode sleep` compaction, and `Chimera.Observatory` `/bestiary` + `/lattice`.
+2. **Next Backlog / Branch Integration:**
+   - All Pillar 1–9 and `PROJECT_GOALS_AND_TODO.md` items (`1–12`) are green (`CoreOrphan=0`, `audit_physical_collisions=0`, `verify_all=15/15`). Await next owner directive or integrate completed `OPEN_FOR_SHAUN` branches (`docs/architecture/BRANCH_ROADMAP_BOARD.json`) when ready.
+
 ## Latest Completed Integration
-- **Bot Persistent Memory & 1s/1m/1h Horizon Ring Buffers:** Implemented unmanaged `BotSomaticSliders`, `BotHorizonSnapshot`, `BotReflectionTrigger`, and `BotMultiHorizonRingBuffer` (`1s=60t`, `1m=3600t`, `1h=216000t`, 0B GC) wired into `ChimeraObservatoryEngine`, `SimBotPlaytestHarness`, and `LatentBotHarness` (`BotMultiHorizonRingBufferTests`: `3/3` passing, 0B GC). Wired `SimBotPersistentMemorySidecar` (`user://bot_memory/<seed>_<bot_id>.json` + off-thread `bot_memory_llm_sidecar.py` / `chimera-bot-mind` with deterministic C# fallback) into `MainWorld.HeroPhysics.cs` & `MainWorld.cs`. `verify_all.ps1` `15/15` green; 2-seat Read-Only Tribunal `SATISFIED`.
+- **`8d14ad2` — Bot Persistent Memory & 1s/1m/1h Horizon Ring Buffers:** Implemented unmanaged `BotSomaticSliders`, `BotHorizonSnapshot`, `BotReflectionTrigger`, and `BotMultiHorizonRingBuffer` (`1s=60t`, `1m=3600t`, `1h=216000t`, 0B GC) wired into `ChimeraObservatoryEngine`, `SimBotPlaytestHarness`, and `LatentBotHarness` (`BotMultiHorizonRingBufferTests`: `3/3` passing, 0B GC). Wired `SimBotPersistentMemorySidecar` (`user://bot_memory/<seed>_<bot_id>.json` + off-thread `bot_memory_llm_sidecar.py` / `chimera-bot-mind` with deterministic C# fallback) into `MainWorld.HeroPhysics.cs` & `MainWorld.cs`. `verify_all.ps1` `15/15` green; 2-seat Read-Only Tribunal `SATISFIED`.
 - **`f93404c` — `CreatureEmbodimentProfile` & Observatory `/bestiary` Sync:** Integrated `CreatureEmbodimentProfile.cs` (unmanaged 0-GC species locomotion/pathfinding/habitat profile), `CreatureEmbodimentTests.cs` (`1/1` passing), and `tools/Chimera.Observatory/wwwroot/bestiary.html` (`/bestiary` + `/api/bestiary`), audited by 2-seat Read-Only Tribunal (`SATISFIED`).
 - **`8690e05` — Observatory Needs/Mortality, `--follow-bot`, & HollowEarthRadial Sync:** Verified `ObservatoryNeedsAndMortalityTests` + `HabitatAffordanceAndCrabTreeTests` (`6/6` passing, 0B GC), `HollowEarthRadial.Tests` (`38/38` passing), `Chimera.Presentation.Godot` build (`0` warnings/errors), and `verify_all.ps1` (`15/15` gates green, `Watchdog PASS=75 GAPS=0`, `CoreOrphan=0`). Audited via 2-seat Read-Only Tribunal (`SATISFIED`).
 - **`ef4ccfa` — HollowEarthPortalBridge Overworld `(0,0)` & Abyssal Pure Blue Mana Lake ↔ Hollow Earth:** Synced `HollowEarthPortalBridge.cs` into `src/Chimera.Core/HollowEarthRadial/` and `HollowEarthPortalBridgeTests.cs` (`3/3` passing, 0B GC) into `src/Chimera.Tests/HollowEarthRadial/`. Wired `MainWorld.RadialHollowEarth.PortalBridge.cs` (and hooks across `MainWorld`) with procedural `ArrayMesh` massive bright beacons (`10m` radius, `32m` tall, `18.0` emissive intensity) at both anchors, preserving standalone `--radial-hollow-earth` mode untouched.
