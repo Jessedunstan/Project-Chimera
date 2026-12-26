@@ -112,6 +112,7 @@ public partial class MainWorld
         if (TryHandleManaBossArenaCommand(verb, parts)) return;
         if (TryHandleHollowEarthDimensionCommand(verb, parts)) return;
         if (TryHandleCd5To10AndOceanCommand(verb, parts)) return;
+        if (TryHandleHollowPortalBridgeCommand(verb, parts)) return;
         if (TryHandleRadialHollowEarthCommand(verb, parts)) return;
         if (!isSlashCommand && TryHandleVoiceCommandFallback(dispatchCmd)) return;
         if (TryAnswerUnknownVoiceLine(cmd)) return;

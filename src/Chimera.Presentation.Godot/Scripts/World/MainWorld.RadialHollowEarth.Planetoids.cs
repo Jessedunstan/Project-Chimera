@@ -114,7 +114,7 @@ public partial class MainWorld
 
     private bool TryHandleRadialHollowEarthCommand(string verb, string[] parts)
     {
-        if (!_isRadialHollowEarthMode) return false;
+        if (!IsRadialHollowEarthActive) return false;
 
         if (verb is "/summon_mount" or "summon_mount")
         {

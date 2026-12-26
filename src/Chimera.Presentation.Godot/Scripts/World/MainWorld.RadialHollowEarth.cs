@@ -483,7 +483,7 @@ public partial class MainWorld
     /// </summary>
     public void StepRadialHollowEarth(ulong microTick)
     {
-        if (!_isRadialHollowEarthMode) return;
+        if (!IsRadialHollowEarthActive) return;
         if (!_radialHollowInitialized)
         {
             InitRadialHollowEarth();
@@ -727,7 +727,7 @@ public partial class MainWorld
     /// </summary>
     private void StepRadialHollowEarthHeroPhysics()
     {
-        if (!_isRadialHollowEarthMode || _cameraController == null) return;
+        if (!IsRadialHollowEarthActive || _cameraController == null) return;
 
         RadialHollowSnapshotState snap;
         lock (_radialHollowLock)
@@ -763,7 +763,7 @@ public partial class MainWorld
 
     private bool TryHandleRadialHollowEarthMouseInput(InputEventMouseButton mb, Camera3D cam)
     {
-        if (!_isRadialHollowEarthMode || !mb.Pressed) return false;
+        if (!IsRadialHollowEarthActive || !mb.Pressed) return false;
         if (_cameraController == null || _cameraController.Mode != CameraMode.HeroFirstPerson) return false;
 
         GVector3 fwd = -cam.GlobalTransform.Basis.Z;
@@ -809,7 +809,7 @@ public partial class MainWorld
     /// </summary>
     public void RenderRadialHollowEarth()
     {
-        if (!_isRadialHollowEarthMode) return;
+        if (!IsRadialHollowEarthActive) return;
         if (!_radialHollowInitialized)
         {
             InitRadialHollowEarth();

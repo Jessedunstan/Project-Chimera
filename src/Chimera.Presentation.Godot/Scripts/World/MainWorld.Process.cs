@@ -37,7 +37,7 @@ public partial class MainWorld
         RenderGraduatedUnifiedPhysics();
         RenderGraduatedAssetStudio();
         RenderGraduatedThermalNecro();
-        if (_isRadialHollowEarthMode)
+        if (IsRadialHollowEarthActive)
         {
             RenderRadialHollowEarth();
         }
@@ -46,6 +46,7 @@ public partial class MainWorld
             RenderGraduatedProvingGrounds();
             RenderProjectGodSites();
         }
+        RenderOverworldAndTwinHollowPortalBeacons();
         RenderPhaseEHeroTraversalCombat();
         RenderPhaseEMobileMounts();
         RenderPhaseEFoveatedLod();

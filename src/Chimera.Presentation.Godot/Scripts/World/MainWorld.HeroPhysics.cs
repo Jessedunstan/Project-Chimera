@@ -29,7 +29,8 @@ public partial class MainWorld
     public override void _PhysicsProcess(double delta)
     {
         long t = BeginPhysicsSections();
-        if (_isRadialHollowEarthMode)
+        StepOverworldHollowPortalBridge();
+        if (IsRadialHollowEarthActive)
         {
             StepRadialHollowEarthHeroPhysics();
         }

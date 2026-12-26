@@ -772,7 +772,7 @@ public partial class MainWorld
                 StepGraduatedUnifiedPhysics(microTick);
                 StepGraduatedAssetStudio(microTick);
                 StepGraduatedThermalNecro(microTick);
-                if (_isRadialHollowEarthMode)
+                if (IsRadialHollowEarthActive)
                 {
                     StepRadialHollowEarth(microTick);
                 }
