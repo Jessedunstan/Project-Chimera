@@ -1,4 +1,4 @@
-# Project Chimera — Authoritative Goals, Direction & Gap-Analysis To-Do
+﻿# Project Chimera — Authoritative Goals, Direction & Gap-Analysis To-Do
 
 > **Purpose:** This document is the permanent North Star for Project Chimera when autonomous chats or collaborators work without the owner present. Every item below is ordered by **prerequisite dependency** (what must be built *first* so nothing is faked or skipped).
 > **Commander Single-Task Rule:** `1 - COMMANDER` does **not** need to read this entire file. Read **only the first unblocked item** in Section 0 (or the next unblocked task after completing it), execute it end-to-end, and advance one by one. Back-queue items (Pillar 7+) are **dependency-locked** until every listed prerequisite (`P0 -> P1 -> P2...`) is verified complete.
@@ -16,6 +16,17 @@ When automating (`/do-all`, `/goal`, or autonomous sprints) without the owner pr
 5. **Pre-Play History & Faith Power Foundations:** **DONE 2026-12-10 (`feat/history`, `feat/faith`):** 2,000+ year `ProceduralHistoricalChronicleGenerator` and continuous `FaithPowerReservoir` live.
 6. **Post-PR#32 Tribunal VETO Remediation:** **DONE 2026-12-15 (`fea7612`):** closed §1B-1..1B-8 in `docs/COMMANDER_INTEGRATION_BACKLOG.md` (Castle worker rendering, Grapple 3D rope + input + backward-climb fix, `PlaceSkyIslandBlock` inventory consumption, Afterlife amulet `Person` rendering, `_orographicWeatherEngine` thread sync, `StoreMaterials` local geology, physical `/enchant` station, and Mac-native `ContractsAndArchitectureTests.cs` hardcoding parity).
 7. **Next Unblocked Target (`P1-I` Visual Pass 2 / Pillar 7):** Close remaining `P1-I` visual parity items (rock crags, foreground grass detail, cloud quality, water reflection, streaming gap after teleport) or begin Pillar 7 (`CD-1`–`CD-4`) per `docs/STUDIO_RADAR.json`.
+8. **Water Sprint (Hydrology Flow, Capillary Puddles & Smooth Meniscus Meshing — near `P1-I` / Pillar 7):**
+   - Fix stagnant/stuck water blocks on flat/diagonal local minima so water flows naturally (`DfPressurizedHydrologyEngine`).
+   - Replace large leftover water blocks on drained surfaces with thin capillary puddles / wet-earth soil state.
+   - Replace square-topped greedy water quads with smooth sloped/meniscus water surface meshing.
+9. **Physical Collision Backlog (Law III / Law IX — `scripts/audit_physical_collisions.ps1`):**
+   - Remaining uncollided dioramas/arenas to wire into real `VoxelWorld` + Hero physical collision (`MainWorld.HeroPhysics.cs` / `AabbVoxelCollider`):
+     - `HollowEarthDimension` (`MainWorld.HollowEarthDimension.cs`): steps an isolated internal engine rather than unified Hero `MainWorld.HeroPhysics.cs` collision (unlike `RadialHollowEarth`).
+     - `ProvingGroundsGraduated` (`MainWorld.ProvingGroundsGraduated.cs`): visual diorama/mesh without Hero `AabbVoxelCollider` or `VoxelWorld` stepping.
+     - `ManaBossArena` (`MainWorld.ManaBossArena.cs`): diorama/mesh arena without Hero `VoxelWorld` / `MainWorld.HeroPhysics.cs` collision.
+     - `BestiarySite` (`TestSeedCreatureBestiarySite.cs` + `TestSeedBotNeuroArenaSite.cs`): creatures/agents pin `Y` to `_floorY` / `_arenaCenter.Y` instead of stepping against `VoxelWorld` via `AabbVoxelCollider`.
+   - Also clear remaining `Scripts/` scanner findings (`MobileVoxelPlatformPresenter.cs`, `MainWorld.MobileMounts.cs`, `ApexCavernEcologyPresenter.cs`, `SkyCreaturePresenter.cs`, `MainWorld.Input.Interactions.cs` hitscan-before-projectile).
 
 ---
 
@@ -100,7 +111,7 @@ When automating (`/do-all`, `/goal`, or autonomous sprints) without the owner pr
 #### 7C. Destructible Voxel Vehicles: Ships, Submarines & Sky Airships (`CD-7` to `CD-9`)
 - **Locked Until Prerequisites Built (Recursive Chain):**
   - *Hole Check `R0` (Isolated Local OBB Voxel Grid):* **CRITICAL ENGINE PREREQUISITE** — Implement multi-volume **Oriented Bounding Box (OBB)** local voxel grids (`Teardown` pattern) with swept collision & fixed 16–32 point buoyancy sampling (`<0.5ms`, 0B GC). Never re-voxelize vehicles into the global 1m grid!
-  - *Hole Check `R1` (Deep Ocean Trenches & Spectral Swells):* Implement unified `WaterSeaLevelY`, `-150m` to `-300m` negative-Y ocean trenches, `SpectralOceanField` storm waves, and hydrostatic crush pressure ($P = P_0 + \rho g h$) before ships/submarines.
+  - *Hole Check `R1` (Deep Ocean Trenches & Spectral Swells):* Implement unified `WaterSeaLevelY`, `-150m` to `-300m` negative-Y ocean trenches, `SpectralOceanField` storm waves, and hydrostatic crush pressure ($P = P_0 + \rho g h$) before ships/submarines — plus the Water Sprint items in §0 item 8 (fix flat/diagonal local-minima stagnant water blocks, replace drained leftover blocks with capillary puddles / wet-earth soil state, and replace square-topped greedy water quads with smooth sloped/meniscus surface meshing).
   - *Hole Check `R2` (Fluid Breach, Ballast & Sky-Stone Equilibrium Coupling):* Couple OBB interior compartments to `DfPressurizedFluidCell` (waterline hull breaches flood compartments; submarine ballast tanks flood/purge to dive/surface) and couple **Altitude-Locked Magnetic Sky-Stone** clusters ($F_y = k_{\text{mag}}(Y_{\text{eq}} - y)$) + wind sails for Sky Nomad / player airships.
 - **Queued Tasks (Execute in Order Only After `R0–R2`):**
   1. **Destructible Voxel Ships, Crew & Naval Combat (`CD-7`):** Build/sail voxel ships with autonomous crew, hull-breach flooding, island stronghold raids, and Ghost Ship hazard (`/test naval_ship`).

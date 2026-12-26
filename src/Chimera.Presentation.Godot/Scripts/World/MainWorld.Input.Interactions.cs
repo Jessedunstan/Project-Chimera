@@ -42,56 +42,7 @@ public partial class MainWorld
             var tel = _arcaneHotbarController.CastActiveSpell(ambientTemp, ambientHum, 1.0f / 60.0f);
             EnqueueHeroArcaneSpellProjectile(origin, dir, in activeSpell);
 
-            // Gap G7 / NODE_DYNAMIC_ARCANE_VOXEL_IMPACT: Evaluate CPU integer DDA raycast for voxel interaction & phase transmutations
-            if (VoxelRaycast.Cast(_voxelWorld, origin, dir, maxDistance: 32.0f, out var arcHit, hitFluids: true))
-            {
-                var (plX, plY, plZ) = arcHit.PlacementVoxel;
-                var impact = DynamicArcaneVoxelImpactEngine.EvaluateAndApplyImpact(
-                    _voxelWorld,
-                    arcHit.VoxelX, arcHit.VoxelY, arcHit.VoxelZ,
-                    plX, plY, plZ,
-                    in _arcaneHotbarController.ActiveSpellTensor);
-
-                // Trigger Universal Slider-Driven GPU Particle Burst
-                Vector3 hitWorldPos = new Vector3(arcHit.VoxelX + 0.5f, arcHit.VoxelY + 0.5f, arcHit.VoxelZ + 0.5f);
-                Vector3 godotDir = new Vector3(dir.X, dir.Y, dir.Z);
-                _arcaneParticleEmitter?.TriggerSpellBurst(hitWorldPos, godotDir, in activeSpell);
-
-                if (impact.DidMutateVoxel)
-                {
-                    _needsRemesh = true;
-                    _placementAudioPlayer?.Play();
-                    _lastMiningFeedback = impact.NarrativeFeedback;
-
-                    // Trigger tactile shattered voxel debris particle burst
-                    _arcaneParticleEmitter?.TriggerExcavationDebrisBurst(
-                        hitWorldPos,
-                        impact.NewMaterial != MaterialId.None ? impact.NewMaterial : MaterialId.RockGranite,
-                        impact.VoxelsMutatedCount);
-
-                    // Concussive screen trauma for high-overpressure blasts and meteor impacts
-                    if (impact.Effect == ArcaneVoxelImpactEffect.RadialShockwaveExcavation ||
-                        impact.Effect == ArcaneVoxelImpactEffect.CelestialMeteorCrater ||
-                        activeSpell.DestructiveYieldOverpressureKpa >= 4800.0f)
-                    {
-                        _cameraController?.AddTrauma(0.55f);
-                    }
-
-                    TriggerAlertBanner(impact.NarrativeFeedback, 3.5f, new Color(0.2f, 0.9f, 1.0f));
-                    _commandChat?.AddLogMessage($"[color=#00e5ff]✨ Arcane Impact:[/color] {impact.NarrativeFeedback}");
-                    GetViewport().SetInputAsHandled();
-                    return true;
-                }
-            }
-            else
-            {
-                // Open-air spellcast burst
-                Vector3 airPos = new Vector3(origin.X + dir.X * 16.0f, origin.Y + dir.Y * 16.0f, origin.Z + dir.Z * 16.0f);
-                Vector3 godotDir = new Vector3(dir.X, dir.Y, dir.Z);
-                _arcaneParticleEmitter?.TriggerSpellBurst(airPos, godotDir, in activeSpell);
-            }
-
-            _lastMiningFeedback = $"[CAST {_arcaneHotbarController.ActiveSpellTensor.SubstanceCore}] Thrust: {tel.KineticThrustNewtons:F1}N | Phase: {tel.PhaseState} | Exp: {tel.ThermalExpansionRatio:F1}x | Mass: {tel.TotalMassManifestedKg:F2}kg";
+            _lastMiningFeedback = $"[CAST {activeSpell.SubstanceCore}] Thrust: {tel.KineticThrustNewtons:F1}N | Phase: {tel.PhaseState} | Exp: {tel.ThermalExpansionRatio:F1}x | Mass: {tel.TotalMassManifestedKg:F2}kg";
             _placementAudioPlayer?.Play();
             GetViewport().SetInputAsHandled();
             return true;

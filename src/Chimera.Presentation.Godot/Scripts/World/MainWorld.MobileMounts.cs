@@ -174,7 +174,6 @@ public partial class MainWorld
             }
 
             _phaseECrabCarapaceNode.UpdateMesh(_phaseECrabMeshData, _voxelPresentation.TerrainMaterial);
-            _phaseECrabCarapaceNode.CollisionShape.Disabled = true;
         }
 
         SQuat q = crab.Orientation;
@@ -271,6 +270,43 @@ public partial class MainWorld
         }
 
         _phaseEMountsSnapshotBuffer.Publish(packet);
+    }
+
+    /// <summary>
+    /// Exposes the latest Phase E2 Mobile Giant Crab carapace platform bounds (lock-free snapshot, 0-byte GC)
+    /// so <see cref="MainWorld"/> Hero physics can resolve standing/walking and horizontal solid separation against it.
+    /// </summary>
+    private bool TryGetPhaseECrabCarapaceBounds(
+        out SVector3 centerWorld,
+        out SQuat orientation,
+        out SVector3 halfExtents,
+        out SVector3 velocity)
+    {
+        if (_phaseECrabEngine == null || _phaseEMountsSnapshotBuffer == null)
+        {
+            centerWorld = default;
+            orientation = SQuat.Identity;
+            halfExtents = default;
+            velocity = default;
+            return false;
+        }
+
+        PhaseEMobileMountsPacket packet = _phaseEMountsSnapshotBuffer.Current;
+        if (!packet.Active || packet.Crab.DeckWidth <= 0 || packet.Crab.DeckLength <= 0)
+        {
+            centerWorld = default;
+            orientation = SQuat.Identity;
+            halfExtents = default;
+            velocity = default;
+            return false;
+        }
+
+        ref readonly MobileCrabPlatformSnapshot crab = ref packet.Crab;
+        centerWorld = crab.BodyCenterWorld;
+        orientation = crab.Orientation;
+        halfExtents = new SVector3(crab.DeckWidth * 0.5f, 1.0f, crab.DeckLength * 0.5f);
+        velocity = crab.Velocity;
+        return true;
     }
 
     private void EnsurePhaseEMountsPresentationBuilt()

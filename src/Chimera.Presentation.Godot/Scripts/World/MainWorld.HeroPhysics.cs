@@ -1,17 +1,21 @@
 using Godot;
 using Chimera.Core.Ecology.Kinematics;
+using Chimera.Core.HollowEarthRadial;
 using Chimera.Core.Macro.Acoustics;
 using Chimera.Core.Macro.Hydrology;
 using Chimera.Core.Macro.Items;
 using Chimera.Core.Macro.Mechanisms;
 using Chimera.Core.Macro.Minecarts;
+using Chimera.Core.Micro.Fantasy;
 using Chimera.Core.Micro.Physiology;
 using Chimera.Core.Micro.Psychology;
 using Chimera.Core.Physics;
 using Chimera.Core.Physics.Hydrology;
+using Chimera.Core.Presentation;
 using Chimera.Core.Voxels;
 using Chimera.Presentation.Godot.Camera;
 using ContinuousKinematicsModifier = Chimera.Core.Physics.ContinuousKinematicsModifier;
+using SQuat = System.Numerics.Quaternion;
 using SVector3 = System.Numerics.Vector3;
 
 namespace Chimera.Presentation.Godot.World;
@@ -21,6 +25,7 @@ namespace Chimera.Presentation.Godot.World;
 /// </summary>
 public partial class MainWorld
 {
+    private bool _heroGroundedOnExternalPlatform;
     public override void _PhysicsProcess(double delta)
     {
         long t = BeginPhysicsSections();
@@ -64,7 +69,12 @@ public partial class MainWorld
                     if (!HeroBodyCanAct(in fate)) intent = default;
                     else if (_fateProofHostWalk != SVector3.Zero) intent = new KinematicInput(new System.Numerics.Vector2(_fateProofHostWalk.X, _fateProofHostWalk.Z), false, false);
                     intent = PrepareHeroTraversalStep(intent); // grapple rope and climbing (MainWorld.Grapple.cs)
+                    if (_heroGroundedOnExternalPlatform)
+                    {
+                        _heroKinematicBody.Flags |= KinematicCollisionFlags.Grounded;
+                    }
                     if (!TryStepHeroOnCrabDeck(in intent) && !TryStepHeroOnSkyIsland(in intent)) AabbVoxelCollider.Step(_voxelWorld, ref _heroKinematicBody, in intent, _stratigraphy, carriedMalachorMassKg: carriedMalachorKg, liftMalachorMassKg: ComputeMalachorLiftKg());
+                    ResolveHeroPlatformAndEntityCollisions(in fate);
                 }
                 bool groundedOnDetonateBody = _heroKinematicBody.IsGrounded;
                 if (_detonateEngine.ResolveHeroCollision(
@@ -479,5 +489,369 @@ public partial class MainWorld
 
         _fogOfWar.SetHeroSight((int)MathF.Floor(targetPos.X), (int)MathF.Floor(targetPos.Y) + 1, (int)MathF.Floor(targetPos.Z), radius: 36);
         _fogOfWar.UpdateLineOfSight();
+    }
+
+    /// <summary>
+    /// 0-byte steady-state GC separation pass after <see cref="AabbVoxelCollider.Step"/>:
+    /// resolves Hero standing/walking on Phase E2 Giant Crab carapace &amp; unmounted SkyLeviathan dorsal decks,
+    /// Hollow Earth <see cref="HollowEarthDimensionEngine.DimensionWorld"/> + diamond ecology entities when inside bounds,
+    /// and horizontal capsule push-out against living creatures, colonists, Forgotten Beasts, builders, and merchants.
+    /// </summary>
+    private void ResolveHeroPlatformAndEntityCollisions(in FateView fate)
+    {
+        _heroGroundedOnExternalPlatform = false;
+
+        // 1. Phase E2 Mobile Giant Crab carapace platform (can stand/walk on it)
+        if (TryGetPhaseECrabCarapaceBounds(out SVector3 crabCenter, out SQuat crabOrient, out SVector3 crabHalfExtents, out SVector3 crabVel))
+        {
+            ResolveHeroObbPlatformCollision(crabCenter, crabOrient, crabHalfExtents, crabVel, stepUpHeight: 0.65f);
+        }
+
+        // 2. Unmounted SkyLeviathan dorsal decks (can stand/walk on them)
+        if (_skyCreaturePresenter != null && _mountedSkyCreatureId < 0)
+        {
+            int leviCount = _skyCreaturePresenter.LeviathanDeckCount;
+            for (int i = 0; i < leviCount; i++)
+            {
+                if (_skyCreaturePresenter.TryGetLeviathanDeckBounds(i, out var deck) && deck.IsRiderMounted == 0)
+                {
+                    ResolveHeroObbPlatformCollision(deck.CenterWorld, deck.Orientation, deck.HalfExtents, deck.Velocity, stepUpHeight: 0.85f);
+                }
+            }
+        }
+
+        // 3. HollowEarthDimension (DimensionWorld + diamond ecology entities when Hero is within dimension bounds)
+        if (_hollowDimInitialized && _hollowDimSnapshotBuffer != null)
+        {
+            HollowEarthDimSnapshotFrame dimSnap = _hollowDimSnapshotBuffer.Current;
+            if (dimSnap.Initialized)
+            {
+                SVector3 dimAnchor = new(
+                    _shelterCenterPos.X + HollowDimPresentationAnchorOffset.X,
+                    _shelterCenterPos.Y + HollowDimPresentationAnchorOffset.Y,
+                    _shelterCenterPos.Z + HollowDimPresentationAnchorOffset.Z);
+                SVector3 localFeet = _heroKinematicBody.Position - dimAnchor;
+                int half = _hollowDimensionEngine.Config.HalfExtentVoxels;
+                bool inDimBounds = MathF.Abs(localFeet.X) <= half + 0.5f
+                    && MathF.Abs(localFeet.Z) <= half + 0.5f
+                    && localFeet.Y >= -1.0f
+                    && localFeet.Y <= 48.0f;
+
+                if (inDimBounds)
+                {
+                    ResolveHeroHollowDimensionVoxels(dimAnchor, _hollowDimensionEngine.DimensionWorld);
+                    for (int i = 0; i < dimSnap.EntityCount; i++)
+                    {
+                        ref readonly HollowEarthEcologyEntity ent = ref dimSnap.Entities[i];
+                        if (ent.Alive == 0) continue;
+                        float s = MathF.Max(0.5f, ent.ScaleMultiplier);
+                        float entRadius = (ent.Role == HollowEarthEcologyRole.Predator ? 0.58f : 0.45f) * s;
+                        float entHeight = (ent.Role == HollowEarthEcologyRole.Predator ? 1.92f : 1.36f) * s;
+                        ResolveHeroHorizontalEntitySeparation(dimAnchor + ent.Position, entRadius, entHeight);
+                    }
+                }
+            }
+        }
+
+        // 4. Living creatures, Forgotten Beasts, Thralls, Builder Crew & Colonist Logistics (lock-free snapshots)
+        if (_snapshotBuffer != null)
+        {
+            WorldRenderSnapshot snapshot = _snapshotBuffer.Current;
+            var pawns = snapshot.Pawns;
+            ulong possessedBuilderId = (fate.State == HeroFateState.Possessing && fate.HostIndex >= 0)
+                ? FirstBuilderEntityId + (ulong)fate.HostIndex
+                : ulong.MaxValue;
+
+            for (int i = 0; i < pawns.Count; i++)
+            {
+                PawnRenderState p = pawns[i];
+                if (p.EntityId == 0 || p.EntityId == possessedBuilderId) continue;
+
+                float radius;
+                float height;
+                if (p.EntityId >= 901UL && p.EntityId <= 904UL)
+                {
+                    radius = Math.Clamp(p.Scale.X * 0.72f, 1.0f, 3.2f);
+                    height = Math.Clamp(p.Scale.Y * 1.4f, 1.8f, 5.0f);
+                }
+                else if (p.IsHumanoid)
+                {
+                    radius = 0.34f * MathF.Max(0.5f, p.Scale.X);
+                    height = 1.75f * MathF.Max(0.5f, p.Scale.Y);
+                }
+                else
+                {
+                    radius = Math.Clamp(0.40f * p.Scale.X, 0.25f, 1.25f);
+                    height = Math.Clamp(1.10f * p.Scale.Y, 0.60f, 2.50f);
+                }
+
+                ResolveHeroHorizontalEntitySeparation(p.Position, radius, height);
+            }
+
+            var colonists = snapshot.Colonists;
+            for (int i = 0; i < colonists.Count; i++)
+            {
+                ColonistRenderState col = colonists[i];
+                ResolveHeroHorizontalEntitySeparation(col.Position, entityRadius: 0.32f, entityHeight: 1.55f);
+            }
+        }
+
+        // 5. Market bodies (storekeepers & wandering mages, main-thread owned)
+        for (int i = 0; i < _marketBodyCount; i++)
+        {
+            ref readonly var mb = ref _marketBodies[i];
+            ResolveHeroHorizontalEntitySeparation(new SVector3(mb.X, mb.Y, mb.Z), entityRadius: 0.34f, entityHeight: 1.75f);
+        }
+    }
+
+    private void ResolveHeroObbPlatformCollision(
+        SVector3 centerWorld,
+        SQuat orientation,
+        SVector3 halfExtents,
+        SVector3 velocityWorld,
+        float stepUpHeight)
+    {
+        float heroRadius = _heroKinematicBody.HalfExtents.X;
+        float heroHalfH = _heroKinematicBody.HalfExtents.Y;
+        float heroHeight = heroHalfH * 2.0f;
+        SVector3 heroCenter = _heroKinematicBody.Position + new SVector3(0f, heroHalfH, 0f);
+
+        float maxExtent = halfExtents.Length() + heroHeight;
+        if (SVector3.DistanceSquared(heroCenter, centerWorld) > maxExtent * maxExtent)
+        {
+            return;
+        }
+
+        SQuat invRot = SQuat.Conjugate(orientation);
+        SVector3 localCenter = SVector3.Transform(heroCenter - centerWorld, invRot);
+
+        SVector3 localUp = SVector3.Transform(SVector3.UnitY, invRot);
+        float extraH = MathF.Max(0f, heroHalfH - heroRadius);
+        float heroProjX = heroRadius + MathF.Abs(localUp.X) * extraH;
+        float heroProjY = heroRadius + MathF.Abs(localUp.Y) * extraH;
+        float heroProjZ = heroRadius + MathF.Abs(localUp.Z) * extraH;
+
+        float overlapX = (halfExtents.X + heroProjX) - MathF.Abs(localCenter.X);
+        if (overlapX <= 0f) return;
+        float overlapY = (halfExtents.Y + heroProjY) - MathF.Abs(localCenter.Y);
+        if (overlapY <= 0f) return;
+        float overlapZ = (halfExtents.Z + heroProjZ) - MathF.Abs(localCenter.Z);
+        if (overlapZ <= 0f) return;
+
+        SVector3 topPointLocal = new(
+            Math.Clamp(localCenter.X, -halfExtents.X, halfExtents.X),
+            halfExtents.Y,
+            Math.Clamp(localCenter.Z, -halfExtents.Z, halfExtents.Z));
+        SVector3 topPointWorld = centerWorld + SVector3.Transform(topPointLocal, orientation);
+        float stepNeeded = topPointWorld.Y - _heroKinematicBody.Position.Y;
+
+        if (localCenter.Y >= 0f && ((overlapY <= overlapX && overlapY <= overlapZ) || (stepNeeded >= -0.05f && stepNeeded <= stepUpHeight))
+            && _heroKinematicBody.Velocity.Y <= velocityWorld.Y + 0.65f)
+        {
+            _heroKinematicBody.Position.Y = MathF.Max(_heroKinematicBody.Position.Y, topPointWorld.Y);
+            _heroKinematicBody.Position.X += velocityWorld.X * AabbVoxelCollider.Dt;
+            _heroKinematicBody.Position.Z += velocityWorld.Z * AabbVoxelCollider.Dt;
+            if (_heroKinematicBody.Velocity.Y < velocityWorld.Y)
+            {
+                _heroKinematicBody.Velocity.Y = velocityWorld.Y;
+            }
+            _heroKinematicBody.Flags |= KinematicCollisionFlags.Grounded;
+            _heroGroundedOnExternalPlatform = true;
+            return;
+        }
+
+        SVector3 localPush;
+        if (overlapY <= overlapX && overlapY <= overlapZ)
+        {
+            localPush = new SVector3(0f, localCenter.Y >= 0f ? overlapY : -overlapY, 0f);
+        }
+        else if (overlapX <= overlapZ)
+        {
+            localPush = new SVector3(localCenter.X >= 0f ? overlapX : -overlapX, 0f, 0f);
+        }
+        else
+        {
+            localPush = new SVector3(0f, 0f, localCenter.Z >= 0f ? overlapZ : -overlapZ);
+        }
+
+        SVector3 worldPush = SVector3.Transform(localPush, orientation);
+        float pushLen = worldPush.Length();
+        if (pushLen < 1e-5f) return;
+
+        SVector3 pushNormal = worldPush / pushLen;
+        _heroKinematicBody.Position += worldPush;
+        float vn = SVector3.Dot(_heroKinematicBody.Velocity - velocityWorld, pushNormal);
+        if (vn < 0f)
+        {
+            _heroKinematicBody.Velocity -= pushNormal * vn;
+        }
+    }
+
+    private void ResolveHeroHollowDimensionVoxels(SVector3 dimAnchor, VoxelWorld dimWorld)
+    {
+        SVector3 localFeet = _heroKinematicBody.Position - dimAnchor;
+        SVector3 h = _heroKinematicBody.HalfExtents;
+        float heroHeight = h.Y * 2.0f;
+
+        int x0 = (int)MathF.Floor(localFeet.X - h.X + AabbVoxelCollider.Skin);
+        int x1 = (int)MathF.Floor(localFeet.X + h.X - AabbVoxelCollider.Skin);
+        int z0 = (int)MathF.Floor(localFeet.Z - h.Z + AabbVoxelCollider.Skin);
+        int z1 = (int)MathF.Floor(localFeet.Z + h.Z - AabbVoxelCollider.Skin);
+
+        // 1. Floor support & <=1m step-up inside DimensionWorld
+        int yFloorMin = (int)MathF.Floor(localFeet.Y - 0.05f);
+        int yFloorMax = (int)MathF.Floor(localFeet.Y + AabbVoxelCollider.StepHeight);
+        float bestFloorTop = float.NegativeInfinity;
+
+        for (int z = z0; z <= z1; z++)
+        {
+            for (int x = x0; x <= x1; x++)
+            {
+                for (int y = yFloorMax; y >= yFloorMin; y--)
+                {
+                    if (dimWorld.GetVoxel(x, y, z).IsSolid &&
+                        !dimWorld.GetVoxel(x, y + 1, z).IsSolid &&
+                        !dimWorld.GetVoxel(x, y + 2, z).IsSolid)
+                    {
+                        float top = y + 1.0f;
+                        if (top > bestFloorTop) bestFloorTop = top;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (bestFloorTop > float.NegativeInfinity && (bestFloorTop - localFeet.Y) <= AabbVoxelCollider.StepHeight + 0.05f && _heroKinematicBody.Velocity.Y <= 0.65f)
+        {
+            if (localFeet.Y < bestFloorTop)
+            {
+                localFeet.Y = bestFloorTop;
+            }
+            if (_heroKinematicBody.Velocity.Y < 0f)
+            {
+                _heroKinematicBody.Velocity.Y = 0f;
+            }
+            _heroKinematicBody.Flags |= KinematicCollisionFlags.Grounded;
+            _heroGroundedOnExternalPlatform = true;
+        }
+
+        // 1b. Ceiling check when rising inside DimensionWorld
+        if (_heroKinematicBody.Velocity.Y > 0f)
+        {
+            int ceilY = (int)MathF.Floor(localFeet.Y + heroHeight - AabbVoxelCollider.Skin);
+            for (int z = z0; z <= z1; z++)
+            {
+                for (int x = x0; x <= x1; x++)
+                {
+                    if (dimWorld.GetVoxel(x, ceilY, z).IsSolid)
+                    {
+                        if (localFeet.Y + heroHeight > ceilY)
+                        {
+                            localFeet.Y = ceilY - heroHeight;
+                        }
+                        _heroKinematicBody.Velocity.Y = 0f;
+                        goto DoneCeilingCheck;
+                    }
+                }
+            }
+        }
+        DoneCeilingCheck:
+
+        // 2. Horizontal wall push-out against solid voxels overlapping the Hero body
+        int yWallMin = (int)MathF.Floor(localFeet.Y + 0.05f);
+        int yWallMax = (int)MathF.Floor(localFeet.Y + heroHeight - 0.05f);
+        x0 = (int)MathF.Floor(localFeet.X - h.X + AabbVoxelCollider.Skin);
+        x1 = (int)MathF.Floor(localFeet.X + h.X - AabbVoxelCollider.Skin);
+        z0 = (int)MathF.Floor(localFeet.Z - h.Z + AabbVoxelCollider.Skin);
+        z1 = (int)MathF.Floor(localFeet.Z + h.Z - AabbVoxelCollider.Skin);
+
+        for (int y = yWallMin; y <= yWallMax; y++)
+        {
+            for (int z = z0; z <= z1; z++)
+            {
+                for (int x = x0; x <= x1; x++)
+                {
+                    if (!dimWorld.GetVoxel(x, y, z).IsSolid) continue;
+
+                    float penNegX = (localFeet.X + h.X) - x;
+                    float penPosX = (x + 1.0f) - (localFeet.X - h.X);
+                    float penNegZ = (localFeet.Z + h.Z) - z;
+                    float penPosZ = (z + 1.0f) - (localFeet.Z - h.Z);
+
+                    float minPenX = penNegX < penPosX ? -penNegX : penPosX;
+                    float minPenZ = penNegZ < penPosZ ? -penNegZ : penPosZ;
+                    if (MathF.Abs(minPenX) <= MathF.Abs(minPenZ))
+                    {
+                        localFeet.X += minPenX;
+                        if ((minPenX > 0f && _heroKinematicBody.Velocity.X < 0f) || (minPenX < 0f && _heroKinematicBody.Velocity.X > 0f))
+                        {
+                            _heroKinematicBody.Velocity.X = 0f;
+                        }
+                    }
+                    else
+                    {
+                        localFeet.Z += minPenZ;
+                        if ((minPenZ > 0f && _heroKinematicBody.Velocity.Z < 0f) || (minPenZ < 0f && _heroKinematicBody.Velocity.Z > 0f))
+                        {
+                            _heroKinematicBody.Velocity.Z = 0f;
+                        }
+                    }
+                }
+            }
+        }
+
+        _heroKinematicBody.Position = dimAnchor + localFeet;
+    }
+
+    private void ResolveHeroHorizontalEntitySeparation(SVector3 entityFeetPos, float entityRadius, float entityHeight)
+    {
+        float heroRadius = _heroKinematicBody.HalfExtents.X;
+        float heroHeight = _heroKinematicBody.HalfExtents.Y * 2.0f;
+
+        float heroBottom = _heroKinematicBody.Position.Y;
+        float heroTop = heroBottom + heroHeight;
+        if (heroTop <= entityFeetPos.Y + 0.05f || heroBottom >= entityFeetPos.Y + entityHeight - 0.05f)
+        {
+            return;
+        }
+
+        float dx = _heroKinematicBody.Position.X - entityFeetPos.X;
+        float dz = _heroKinematicBody.Position.Z - entityFeetPos.Z;
+        float minDist = heroRadius + entityRadius;
+        float distSq = (dx * dx) + (dz * dz);
+        if (distSq >= minDist * minDist)
+        {
+            return;
+        }
+
+        float nx;
+        float nz;
+        float push;
+        if (distSq > 1e-6f)
+        {
+            float dist = MathF.Sqrt(distSq);
+            nx = dx / dist;
+            nz = dz / dist;
+            push = minDist - dist;
+        }
+        else
+        {
+            nx = 1.0f;
+            nz = 0.0f;
+            push = minDist;
+        }
+
+        SVector3 pushed = new(_heroKinematicBody.Position.X + nx * push, _heroKinematicBody.Position.Y, _heroKinematicBody.Position.Z + nz * push);
+        if (_voxelWorld == null || !AabbVoxelCollider.Overlaps(_voxelWorld, Chimera.Core.Physics.Aabb.FromFeetCenter(pushed, _heroKinematicBody.HalfExtents)))
+        {
+            _heroKinematicBody.Position = pushed;
+        }
+
+        float vn = (_heroKinematicBody.Velocity.X * nx) + (_heroKinematicBody.Velocity.Z * nz);
+        if (vn < 0f)
+        {
+            _heroKinematicBody.Velocity.X -= nx * vn;
+            _heroKinematicBody.Velocity.Z -= nz * vn;
+        }
     }
 }

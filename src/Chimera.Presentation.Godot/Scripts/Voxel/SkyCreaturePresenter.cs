@@ -6,6 +6,33 @@ using Godot;
 namespace Chimera.Presentation.Godot.Scripts.Voxel;
 
 /// <summary>
+/// Unmanaged world-space OBB dorsal deck bounds for a <see cref="SkyCreatureKind.SkyLeviathan"/>,
+/// consumed by pure-C# Hero physics (0-byte steady-state GC).
+/// </summary>
+public readonly struct SkyLeviathanDeckBounds
+{
+    public readonly System.Numerics.Vector3 CenterWorld;
+    public readonly System.Numerics.Quaternion Orientation;
+    public readonly System.Numerics.Vector3 HalfExtents;
+    public readonly System.Numerics.Vector3 Velocity;
+    public readonly byte IsRiderMounted;
+
+    public SkyLeviathanDeckBounds(
+        System.Numerics.Vector3 centerWorld,
+        System.Numerics.Quaternion orientation,
+        System.Numerics.Vector3 halfExtents,
+        System.Numerics.Vector3 velocity,
+        byte isRiderMounted)
+    {
+        CenterWorld = centerWorld;
+        Orientation = orientation;
+        HalfExtents = halfExtents;
+        Velocity = velocity;
+        IsRiderMounted = isRiderMounted;
+    }
+}
+
+/// <summary>
 /// Law IV / Law X compliant discrete micro-voxel ArrayMesh presenter for rideable SoarMantas
 /// and buildable SkyLeviathan nomad sky-bases. Zero primitive BoxMesh/CylinderMesh mockups;
 /// all faces use strict Godot clockwise (CW) outward winding and backface culling.
@@ -14,9 +41,24 @@ public partial class SkyCreaturePresenter : Node3D
 {
     private readonly List<Node3D> _creatureNodes = new();
     private readonly List<MeshInstance3D[]?> _deckPlanks = new(); // per creature node: its 24 deck planks (leviathan) or null; no node lookup per frame
+    private readonly List<SkyLeviathanDeckBounds> _leviathanDecks = new(4);
     private ArrayMesh? _mantaMesh;
     private ArrayMesh? _leviathanMesh;
     private StandardMaterial3D? _creatureMaterial;
+
+    public int LeviathanDeckCount => _leviathanDecks.Count;
+
+    public bool TryGetLeviathanDeckBounds(int index, out SkyLeviathanDeckBounds bounds)
+    {
+        if ((uint)index >= (uint)_leviathanDecks.Count)
+        {
+            bounds = default;
+            return false;
+        }
+
+        bounds = _leviathanDecks[index];
+        return true;
+    }
 
     public override void _Ready()
     {
@@ -54,9 +96,6 @@ public partial class SkyCreaturePresenter : Node3D
             if (isLeviathan)
             {
                 planks = new MeshInstance3D[24];
-                var deckBody = new StaticBody3D { Name = "LeviathanDeckCollider", Position = new Vector3(0f, 1.3f, 0f) };
-                deckBody.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(5.8f, 0.7f, 7.2f) } });
-                root.AddChild(deckBody);
 
                 // 24 incremental micro-voxel deck plank/rail segments grown individually as AddedDeckBlockCount rises
                 var plankMesh = BuildSingleDeckPlankMesh();
@@ -83,6 +122,7 @@ public partial class SkyCreaturePresenter : Node3D
             _deckPlanks.Add(planks);
         }
 
+        _leviathanDecks.Clear();
         for (int i = 0; i < count; i++)
         {
             var c = creatures[i];
@@ -91,7 +131,21 @@ public partial class SkyCreaturePresenter : Node3D
             node.Position = new Vector3(c.Position.X, c.Position.Y, c.Position.Z);
 
             float bankAngle = MathF.Sin(c.WingPhaseRad) * (c.Kind == SkyCreatureKind.SoarManta ? 0.14f : 0.04f);
-            node.Rotation = new Vector3(0f, -c.HeadingRad + MathF.PI * 0.5f, bankAngle);
+            float yaw = -c.HeadingRad + MathF.PI * 0.5f;
+            node.Rotation = new Vector3(0f, yaw, bankAngle);
+
+            if (c.Kind == SkyCreatureKind.SkyLeviathan)
+            {
+                var q = System.Numerics.Quaternion.CreateFromYawPitchRoll(yaw, 0f, bankAngle);
+                var deckCenter = c.Position + System.Numerics.Vector3.Transform(new System.Numerics.Vector3(0f, 1.30f, 0f), q);
+                float halfW = c.AddedDeckBlockCount > 0 ? 3.55f : 2.9f;
+                _leviathanDecks.Add(new SkyLeviathanDeckBounds(
+                    deckCenter,
+                    q,
+                    new System.Numerics.Vector3(halfW, 0.35f, 3.6f),
+                    c.Velocity,
+                    c.IsRiderMounted));
+            }
 
             MeshInstance3D[]? planks = _deckPlanks[i];
             if (c.Kind == SkyCreatureKind.SkyLeviathan && planks != null)

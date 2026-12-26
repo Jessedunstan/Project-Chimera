@@ -15,9 +15,30 @@ namespace Chimera.Presentation.Godot.World;
 /// </summary>
 public partial class MainWorld
 {
+    private readonly record struct PendingSpellCast(
+        SpellCastKind Kind,
+        SVector3 Origin,
+        SVector3 Dir,
+        bool HasTensor,
+        SpellTensorDescriptor Tensor);
+
+    private readonly record struct PendingSpellImpactFx(
+        Vector3 HitWorldPos,
+        Vector3 Dir,
+        SpellTensorDescriptor Tensor,
+        bool DidMutateVoxel,
+        MaterialId DebrisMaterial,
+        int VoxelsMutatedCount,
+        bool AddCameraTrauma,
+        string NarrativeFeedback);
+
     private readonly PhysicalSpellEngine _physicalSpellEngine = new();
-    private readonly ConcurrentQueue<(SpellCastKind Kind, SVector3 Origin, SVector3 Dir)> _pendingSpellCasts = new();
+    private readonly ConcurrentQueue<PendingSpellCast> _pendingSpellCasts = new();
     private readonly ConcurrentQueue<FluidVfxImpulseGpu> _pendingSpellVfxImpulses = new();
+    private readonly ConcurrentQueue<PendingSpellImpactFx> _pendingSpellImpactFx = new();
+    private readonly bool[] _workerSlotHasTensor = new bool[PhysicalSpellEngine.MaxActiveProjectiles];
+    private readonly SpellTensorDescriptor[] _workerSlotTensors = new SpellTensorDescriptor[PhysicalSpellEngine.MaxActiveProjectiles];
+    private readonly bool[] _workerWasProjectileActive = new bool[PhysicalSpellEngine.MaxActiveProjectiles];
     private readonly FluidVfxImpulseGpu[] _workerSpellImpulseScratch = new FluidVfxImpulseGpu[PhysicalSpellEngine.MaxEmittedImpulsesPerTick];
     private readonly ActiveSpellProjectile[] _publishedSpellProjectiles = new ActiveSpellProjectile[PhysicalSpellEngine.MaxActiveProjectiles];
     private readonly ActiveSpellProjectile[] _renderSpellProjectilesScratch = new ActiveSpellProjectile[PhysicalSpellEngine.MaxActiveProjectiles];
@@ -55,7 +76,7 @@ public partial class MainWorld
     private void EnqueueHeroArcaneSpellProjectile(SVector3 origin, SVector3 dir, in SpellTensorDescriptor tensor)
     {
         SpellCastKind kind = MapTensorToSpellCastKind(in tensor);
-        _pendingSpellCasts.Enqueue((kind, origin, dir));
+        _pendingSpellCasts.Enqueue(new PendingSpellCast(kind, origin, dir, true, tensor));
     }
 
     private bool TryEnqueueSpellCastCommand(string cmd, Vector3 heroPos, Vector3 aimForward, out string feedback)
@@ -96,16 +117,40 @@ public partial class MainWorld
         SVector3 castDir = aimForward.LengthSquared() > 0.01f
             ? new SVector3(aimForward.X, aimForward.Y, aimForward.Z)
             : new SVector3(0.0f, -0.25f, -1.0f);
-        _pendingSpellCasts.Enqueue((kind, castOrigin, castDir));
+        _pendingSpellCasts.Enqueue(new PendingSpellCast(kind, castOrigin, castDir, false, default));
         return true;
     }
 
-    /// <summary>Simulation worker (60Hz): steps PhysicalSpellEngine, processes CloudburstCall 0-7 water impacts, and publishes orb transforms.</summary>
+    /// <summary>Simulation worker (60Hz): steps PhysicalSpellEngine, evaluates ballistic spell voxel impacts, and publishes orb transforms.</summary>
     private void StepPhysicalSpellsOnWorker()
     {
         while (_pendingSpellCasts.TryDequeue(out var cast))
         {
+            var preCast = _physicalSpellEngine.Projectiles;
+            int slotIdx = -1;
+            for (int i = 0; i < PhysicalSpellEngine.MaxActiveProjectiles; i++)
+            {
+                if (!preCast[i].IsActive)
+                {
+                    slotIdx = i;
+                    break;
+                }
+            }
+            if (slotIdx < 0) slotIdx = 0;
+
             _physicalSpellEngine.CastSpell(cast.Kind, cast.Origin, cast.Dir);
+            _workerSlotHasTensor[slotIdx] = cast.HasTensor;
+            _workerSlotTensors[slotIdx] = cast.Tensor;
+        }
+
+        var preStep = _physicalSpellEngine.Projectiles;
+        for (int i = 0; i < PhysicalSpellEngine.MaxActiveProjectiles && i < preStep.Length; i++)
+        {
+            _workerWasProjectileActive[i] = preStep[i].IsActive;
+            if (!preStep[i].IsActive)
+            {
+                _workerSlotHasTensor[i] = false;
+            }
         }
 
         _physicalSpellEngine.Step(
@@ -118,10 +163,102 @@ public partial class MainWorld
             _pendingSpellVfxImpulses.Enqueue(_workerSpellImpulseScratch[i]);
         }
 
+        var postStep = _physicalSpellEngine.Projectiles;
+        int impactScanIdx = 0;
         while (_physicalSpellEngine.TryDequeueSpellImpact(out var impact))
         {
+            int matchedSlot = -1;
+            for (int s = impactScanIdx; s < PhysicalSpellEngine.MaxActiveProjectiles && s < postStep.Length; s++)
+            {
+                if (_workerWasProjectileActive[s] && !postStep[s].IsActive && postStep[s].Kind == impact.Kind)
+                {
+                    matchedSlot = s;
+                    impactScanIdx = s + 1;
+                    break;
+                }
+            }
+
+            bool hasTensor = false;
+            SpellTensorDescriptor tensor = default;
+            if (matchedSlot >= 0)
+            {
+                hasTensor = _workerSlotHasTensor[matchedSlot];
+                if (hasTensor)
+                {
+                    tensor = _workerSlotTensors[matchedSlot];
+                    _workerSlotHasTensor[matchedSlot] = false;
+                }
+            }
+
             _detonateEngine.WakeDebrisNear(impact.Position, MathF.Max(2.0f, impact.RadiusMeters));
-            if (impact.Kind == SpellCastKind.CloudburstCall)
+
+            if (hasTensor)
+            {
+                Vector3 godotDir = impact.VelocityMs.LengthSquared() > 1e-6f
+                    ? new Vector3(impact.VelocityMs.X, impact.VelocityMs.Y, impact.VelocityMs.Z).Normalized()
+                    : new Vector3(0.0f, 0.0f, -1.0f);
+
+                if (impact.HitSolid && _voxelWorld != null)
+                {
+                    int vx = (int)MathF.Floor(impact.Position.X);
+                    int vy = (int)MathF.Floor(impact.Position.Y);
+                    int vz = (int)MathF.Floor(impact.Position.Z);
+
+                    SVector3 backDir = impact.VelocityMs.LengthSquared() > 1e-6f
+                        ? -SVector3.Normalize(impact.VelocityMs)
+                        : SVector3.UnitY;
+                    SVector3 backPos = impact.Position + backDir;
+                    int plX = (int)MathF.Floor(backPos.X);
+                    int plY = (int)MathF.Floor(backPos.Y);
+                    int plZ = (int)MathF.Floor(backPos.Z);
+                    if (plX == vx && plY == vy && plZ == vz)
+                    {
+                        SVector3 backPos2 = impact.Position + backDir * 1.5f;
+                        plX = (int)MathF.Floor(backPos2.X);
+                        plY = (int)MathF.Floor(backPos2.Y);
+                        plZ = (int)MathF.Floor(backPos2.Z);
+                    }
+
+                    var arcaneImpact = DynamicArcaneVoxelImpactEngine.EvaluateAndApplyImpact(
+                        _voxelWorld,
+                        vx, vy, vz,
+                        plX, plY, plZ,
+                        in tensor);
+
+                    if (arcaneImpact.DidMutateVoxel)
+                    {
+                        RequestRemesh(RemeshWriter.Spells);
+                    }
+
+                    bool addTrauma = arcaneImpact.DidMutateVoxel &&
+                        (arcaneImpact.Effect == ArcaneVoxelImpactEffect.RadialShockwaveExcavation ||
+                         arcaneImpact.Effect == ArcaneVoxelImpactEffect.CelestialMeteorCrater ||
+                         tensor.DestructiveYieldOverpressureKpa >= 4800.0f);
+
+                    _pendingSpellImpactFx.Enqueue(new PendingSpellImpactFx(
+                        new Vector3(vx + 0.5f, vy + 0.5f, vz + 0.5f),
+                        godotDir,
+                        tensor,
+                        arcaneImpact.DidMutateVoxel,
+                        arcaneImpact.NewMaterial != MaterialId.None ? arcaneImpact.NewMaterial : MaterialId.RockGranite,
+                        arcaneImpact.VoxelsMutatedCount,
+                        addTrauma,
+                        arcaneImpact.NarrativeFeedback));
+                }
+                else
+                {
+                    _pendingSpellImpactFx.Enqueue(new PendingSpellImpactFx(
+                        new Vector3(impact.Position.X, impact.Position.Y, impact.Position.Z),
+                        godotDir,
+                        tensor,
+                        false,
+                        MaterialId.None,
+                        0,
+                        false,
+                        string.Empty));
+                }
+            }
+            else if (impact.Kind == SpellCastKind.CloudburstCall)
             {
                 InjectCloudburstWaterOnWorker(in impact);
             }
@@ -219,9 +356,33 @@ public partial class MainWorld
         }
     }
 
-    /// <summary>Main thread: forwards worker spell impulses to GPU fluid VFX and updates global Hero spell-orb tracers.</summary>
+    /// <summary>Main thread: forwards worker spell impulses & impact VFX/audio/UI and updates global Hero spell-orb tracers.</summary>
     private void UpdateGlobalSpellOrbs(float delta)
     {
+        while (_pendingSpellImpactFx.TryDequeue(out var fx))
+        {
+            var fxTensor = fx.Tensor;
+            _arcaneParticleEmitter?.TriggerSpellBurst(fx.HitWorldPos, fx.Dir, in fxTensor);
+
+            if (fx.DidMutateVoxel)
+            {
+                _placementAudioPlayer?.Play();
+                _lastMiningFeedback = fx.NarrativeFeedback;
+                _arcaneParticleEmitter?.TriggerExcavationDebrisBurst(
+                    fx.HitWorldPos,
+                    fx.DebrisMaterial,
+                    fx.VoxelsMutatedCount);
+
+                if (fx.AddCameraTrauma)
+                {
+                    _cameraController?.AddTrauma(0.55f);
+                }
+
+                TriggerAlertBanner(fx.NarrativeFeedback, 3.5f, new Color(0.2f, 0.9f, 1.0f));
+                _commandChat?.AddLogMessage($"[color=#00e5ff]✨ Arcane Impact:[/color] {fx.NarrativeFeedback}");
+            }
+        }
+
         if (_fluidVfxSite != null)
         {
             while (_pendingSpellVfxImpulses.TryDequeue(out var imp))

@@ -2,6 +2,8 @@ using System;
 using Godot;
 using Chimera.Core.Ecology.Behavior;
 using Chimera.Core.Ecology.Kinematics;
+using Chimera.Core.Physics;
+using Chimera.Core.Voxels;
 using GColor = Godot.Color;
 using GVector3 = Godot.Vector3;
 using NVector3 = System.Numerics.Vector3;
@@ -17,11 +19,36 @@ namespace Chimera.Presentation.Godot.Voxel;
 /// </summary>
 public partial class ApexCavernEcologyPresenter : Node3D
 {
+    /// <summary>Translates presenter-local integer voxel coordinates into world-space <see cref="IVoxelVolume"/> queries.</summary>
+    private sealed class LocalAnchorVoxelVolume : IVoxelVolume
+    {
+        public IVoxelVolume WorldVolume;
+        public int OffsetX;
+        public int OffsetY;
+        public int OffsetZ;
+
+        public LocalAnchorVoxelVolume(IVoxelVolume worldVolume, int offsetX, int offsetY, int offsetZ)
+        {
+            WorldVolume = worldVolume;
+            OffsetX = offsetX;
+            OffsetY = offsetY;
+            OffsetZ = offsetZ;
+        }
+
+        public Chimera.Core.Voxels.Voxel GetVoxel(int x, int y, int z)
+            => WorldVolume.GetVoxel(x + OffsetX, y + OffsetY, z + OffsetZ);
+    }
+
     private DropbugAmbushEngine _dropbugEngine = null!;
     private CentipedeKinematicsEngine _centipedeEngine = null!;
     private VultureKinematicsAndHarpoonEngine _vultureEngine = null!;
     private ScavengerTribeAndBallisticsEngine _scavengerEngine = null!;
     private ScavengerTollOutpostAndHarpoonCombatEngine _tollOutpostEngine = null!;
+
+    private IVoxelVolume? _voxelVolume;
+    private LocalAnchorVoxelVolume? _localVolume;
+    private float _centipedeSurfaceHintY;
+    private KinematicBodyState _vultureCollider;
 
     private Node3D _dropbugRig = null!;
     private Node3D[] _centipedeSegmentNodes = null!;
@@ -29,6 +56,7 @@ public partial class ApexCavernEcologyPresenter : Node3D
     private Node3D _vultureLeftWing = null!;
     private Node3D _vultureRightWing = null!;
     private Node3D _scavengerRig = null!;
+    private Node3D _outpostNode = null!;
     private Label3D _ecologyLabel = null!;
 
     private ulong _microTick;
@@ -36,20 +64,47 @@ public partial class ApexCavernEcologyPresenter : Node3D
     private readonly NVector3[] _preyVelocities = new NVector3[1];
     private readonly ulong[] _preyIds = { 101UL };
 
+    public IVoxelVolume? VoxelWorld
+    {
+        get => _voxelVolume;
+        set
+        {
+            _voxelVolume = value;
+            SyncLocalVolumeAdapter();
+        }
+    }
+
     public DropbugAmbushEngine Dropbug => _dropbugEngine;
     public CentipedeKinematicsEngine Centipede => _centipedeEngine;
     public VultureKinematicsAndHarpoonEngine Vulture => _vultureEngine;
     public ScavengerTribeAndBallisticsEngine Scavenger => _scavengerEngine;
 
-    public void InitializeAtPosition(GVector3 worldAnchor)
+    public void InitializeAtPosition(GVector3 worldAnchor, IVoxelVolume? voxelVolume = null)
     {
         Position = worldAnchor;
+        if (voxelVolume != null)
+        {
+            _voxelVolume = voxelVolume;
+        }
+        ResolveVoxelVolume();
+
+        float centipedeInitY = TryProbeGroundSurfaceY(_localVolume, -3.0f, 0.0f, 1.5f, 1, out float centGroundY)
+            ? centGroundY + 0.28f
+            : 0.45f;
+        _centipedeSurfaceHintY = centipedeInitY;
+
+        float vultureInitY = TryProbeGroundSurfaceY(_localVolume, 2.8f, 0.0f, -1.2f, 2, out float vultGroundY)
+            ? vultGroundY + 3.8f
+            : 3.8f;
 
         // 1. Initialize Core Engines
         _dropbugEngine = new DropbugAmbushEngine(new NVector3(0.0f, 5.5f, 0.0f));
         _centipedeEngine = new CentipedeKinematicsEngine();
-        _centipedeEngine.Initialize(new NVector3(-3.0f, 0.45f, 1.5f), segmentCount: 8, chunkRadius: 0.28f, segmentSpacing: 0.42f);
-        _vultureEngine = new VultureKinematicsAndHarpoonEngine(new NVector3(2.8f, 3.8f, -1.2f));
+        _centipedeEngine.Initialize(new NVector3(-3.0f, centipedeInitY, 1.5f), segmentCount: 8, chunkRadius: 0.28f, segmentSpacing: 0.42f);
+        _vultureEngine = new VultureKinematicsAndHarpoonEngine(new NVector3(2.8f, vultureInitY, -1.2f));
+        _vultureCollider = new KinematicBodyState(
+            feetPosition: new NVector3(2.8f, vultureInitY - 0.35f, -1.2f),
+            halfExtents: new NVector3(0.65f, 0.35f, 0.65f));
         _vultureEngine.FireHarpoons(new NVector3(0.0f, 0.5f, 1.5f), targetEntityId: 101UL);
         _scavengerEngine = new ScavengerTribeAndBallisticsEngine(initialKarma: 35.0f);
         _tollOutpostEngine = new ScavengerTollOutpostAndHarpoonCombatEngine(new NVector3(2.2f, 0.0f, 2.2f));
@@ -60,6 +115,15 @@ public partial class ApexCavernEcologyPresenter : Node3D
         BuildKingVultureRig();
         BuildScavengerRig();
         BuildScavengerTollOutpostVisuals();
+
+        if (_scavengerRig != null && TryProbeGroundSurfaceY(_localVolume, 2.2f, 0.0f, 2.2f, 2, out float scavGroundY))
+        {
+            _scavengerRig.Position = new GVector3(2.2f, scavGroundY, 2.2f);
+        }
+        if (_outpostNode != null && TryProbeGroundSurfaceY(_localVolume, 3.4f, 0.0f, 1.6f, 2, out float outpostGroundY))
+        {
+            _outpostNode.Position = new GVector3(3.4f, outpostGroundY, 1.6f);
+        }
 
         _ecologyLabel = new Label3D
         {
@@ -84,15 +148,22 @@ public partial class ApexCavernEcologyPresenter : Node3D
     public override void _Process(double delta)
     {
         if (_dropbugEngine == null) return;
+        ResolveVoxelVolume();
+
         _microTick++;
         float t = _microTick / 60.0f;
 
-        // Simulated moving prey passing beneath the Dropbug's ambush cone
-        _preyPositions[0] = new NVector3(MathF.Sin(t * 0.8f) * 1.4f, 0.5f, MathF.Cos(t * 0.8f) * 1.4f);
+        // Simulated moving prey passing beneath the Dropbug's ambush cone on real terrain
+        float preyX = MathF.Sin(t * 0.8f) * 1.4f;
+        float preyZ = MathF.Cos(t * 0.8f) * 1.4f;
+        float preyY = TryProbeGroundSurfaceY(_localVolume, preyX, 0.0f, preyZ, 1, out float preyGroundY)
+            ? preyGroundY + 0.5f
+            : 0.5f;
+        _preyPositions[0] = new NVector3(preyX, preyY, preyZ);
         _preyVelocities[0] = new NVector3(MathF.Cos(t * 0.8f) * 1.1f, 0.0f, -MathF.Sin(t * 0.8f) * 1.1f);
 
-        // 1. Step Dropbug Ambush Engine
-        _dropbugEngine.StepSimulation(_microTick, _preyPositions, _preyVelocities, _preyIds);
+        // 1. Step Dropbug Ambush Engine against real VoxelWorld terrain & gravity
+        _dropbugEngine.StepSimulation(_microTick, _preyPositions, _preyVelocities, _preyIds, voxelVolume: _localVolume, gravity: 9.81f);
         if (_dropbugRig != null)
         {
             _dropbugRig.Position = new GVector3(_dropbugEngine.Position.X, _dropbugEngine.Position.Y, _dropbugEngine.Position.Z);
@@ -101,28 +172,88 @@ public partial class ApexCavernEcologyPresenter : Node3D
             _dropbugRig.Rotation = new GVector3(0.0f, t * 0.5f, roll);
         }
 
-        // 2. Step Centipede Bi-Directional Verlet Engine
+        // 2. Step Centipede Bi-Directional Verlet Engine with real VoxelWorld + -9.81f gravity
         if (_microTick % 240 == 0)
         {
             _centipedeEngine.ReverseLocomotionDirection();
         }
         NVector3 centipedeDir = new NVector3(MathF.Cos(t * 0.9f), 0.0f, MathF.Sin(t * 0.9f));
-        _centipedeEngine.StepSimulation(centipedeDir, targetSpeed: 2.2f, voxelVolume: null, gravity: 0.0f);
+        _centipedeEngine.StepSimulation(centipedeDir, targetSpeed: 2.2f, voxelVolume: _localVolume, gravity: -9.81f);
 
         var chunks = _centipedeEngine.Chunks;
+        float leadHintY = _centipedeSurfaceHintY;
         for (int i = 0; i < chunks.Length && i < _centipedeSegmentNodes.Length; i++)
         {
             var cPos = chunks[i].Position;
-            _centipedeSegmentNodes[i].Position = new GVector3(cPos.X, MathF.Max(0.35f, cPos.Y), cPos.Z);
+            float segY = TryProbeGroundSurfaceY(_localVolume, cPos.X, _centipedeSurfaceHintY, cPos.Z, 1, out float segGroundY)
+                ? segGroundY + chunks[i].Radius
+                : MathF.Max(0.28f, cPos.Y);
+            if (i == _centipedeEngine.ActiveLeadSegmentIndex)
+            {
+                leadHintY = segY;
+            }
+            _centipedeSegmentNodes[i].Position = new GVector3(cPos.X, segY, cPos.Z);
+        }
+        _centipedeSurfaceHintY = leadHintY;
+
+        // 3. Step King Vulture Aerodynamics, Harpoons & VoxelWorld collision
+        var preVulturePos = _vultureEngine.TorsoPosition;
+        float terrainBelowVulture = TryProbeGroundSurfaceY(_localVolume, preVulturePos.X, preVulturePos.Y, preVulturePos.Z, 2, out float vGround)
+            ? vGround
+            : 0.0f;
+        float desiredVertBias = 0.0f;
+        if (preVulturePos.Y > terrainBelowVulture + 5.5f)
+        {
+            _vultureEngine.WingFlapMultiplier = 0.35f;
+            desiredVertBias = -0.55f;
+        }
+        else if (preVulturePos.Y < terrainBelowVulture + 2.2f)
+        {
+            _vultureEngine.WingFlapMultiplier = 1.25f;
+            desiredVertBias = 0.45f;
+        }
+        else
+        {
+            _vultureEngine.WingFlapMultiplier = 1.0f;
         }
 
-        // 3. Step King Vulture Aerodynamics & Harpoons
-        NVector3 flightDir = new NVector3(-MathF.Sin(t * 0.6f), 0.0f, MathF.Cos(t * 0.6f));
+        NVector3 flightDir = new NVector3(-MathF.Sin(t * 0.6f), desiredVertBias, MathF.Cos(t * 0.6f));
         _vultureEngine.StepFlightSimulation(_microTick, flightDir, targetSpeed: 1.8f);
+
+        if (_localVolume != null)
+        {
+            var postVulturePos = _vultureEngine.TorsoPosition;
+            var deltaV = postVulturePos - preVulturePos;
+            var moveHoriz = new System.Numerics.Vector2(deltaV.X, deltaV.Z);
+            float horizLen = moveHoriz.Length();
+            var dir2D = horizLen > 1e-5f ? moveHoriz / horizLen : System.Numerics.Vector2.Zero;
+            float horizSpeed = horizLen / AabbVoxelCollider.Dt;
+
+            _vultureCollider.Position = new NVector3(preVulturePos.X, preVulturePos.Y - 0.35f, preVulturePos.Z);
+            _vultureCollider.Velocity = new NVector3(
+                _vultureEngine.Velocity.X,
+                (deltaV.Y / AabbVoxelCollider.Dt) + (9.81f * AabbVoxelCollider.Dt),
+                _vultureEngine.Velocity.Z);
+            var vInput = new KinematicInput(
+                moveDirection: dir2D,
+                jump: false,
+                dive: false,
+                moveSpeed: horizSpeed,
+                jumpVelocity: 0.0f,
+                gravity: 9.81f);
+            AabbVoxelCollider.Step(_localVolume, ref _vultureCollider, in vInput);
+
+            _vultureEngine.TorsoPosition = new NVector3(
+                _vultureCollider.Position.X,
+                _vultureCollider.Position.Y + 0.35f,
+                _vultureCollider.Position.Z);
+            _vultureEngine.Velocity = _vultureCollider.Velocity;
+        }
+
         if (_vultureRig != null)
         {
             var vp = _vultureEngine.TorsoPosition;
-            _vultureRig.Position = new GVector3(vp.X, Math.Clamp(vp.Y, 2.5f, 4.8f), vp.Z);
+            _vultureRig.Position = new GVector3(vp.X, vp.Y, vp.Z);
             float flapAngle = MathF.Sin(2.0f * MathF.PI * VultureKinematicsAndHarpoonEngine.FlapFrequencyHz * t) * 0.55f;
             if (_vultureLeftWing != null) _vultureLeftWing.Rotation = new GVector3(0, 0, flapAngle);
             if (_vultureRightWing != null) _vultureRightWing.Rotation = new GVector3(0, 0, -flapAngle);
@@ -142,6 +273,88 @@ public partial class ApexCavernEcologyPresenter : Node3D
                 $"Dropbug: {_dropbugEngine.State} | Centipede Lead Seg: #{_centipedeEngine.ActiveLeadSegmentIndex} ({_centipedeEngine.BioChargeLevel01 * 100f:F0}% kV)\n" +
                 $"King Vulture Harpoons: ACTIVE | Scavenger Toll: {(_tollOutpostEngine.Outpost.IsPassagePaidForCurrentCycle ? "PASSAGE PAID" : "TOLL DUE")} (Pearls: {_tollOutpostEngine.Outpost.TreasuryPearlCount} | Karma {_scavengerEngine.TribalKarmaScore:+0;-0})";
         }
+    }
+
+    private void ResolveVoxelVolume()
+    {
+        if (_voxelVolume == null)
+        {
+            _voxelVolume = GetParent()?.GetNodeOrNull<VoxelWorldPresentation>("VoxelWorldPresentation")?.VoxelWorldVolume;
+        }
+        SyncLocalVolumeAdapter();
+    }
+
+    private void SyncLocalVolumeAdapter()
+    {
+        if (_voxelVolume == null)
+        {
+            _localVolume = null;
+            return;
+        }
+
+        int ox = (int)MathF.Floor(Position.X);
+        int oy = (int)MathF.Floor(Position.Y);
+        int oz = (int)MathF.Floor(Position.Z);
+        if (_localVolume == null)
+        {
+            _localVolume = new LocalAnchorVoxelVolume(_voxelVolume, ox, oy, oz);
+        }
+        else
+        {
+            _localVolume.WorldVolume = _voxelVolume;
+            _localVolume.OffsetX = ox;
+            _localVolume.OffsetY = oy;
+            _localVolume.OffsetZ = oz;
+        }
+    }
+
+    private static bool TryProbeGroundSurfaceY(
+        IVoxelVolume? volume,
+        float x,
+        float hintY,
+        float z,
+        int headroomVoxels,
+        out float surfaceY,
+        int searchUp = 8,
+        int searchDown = 16)
+    {
+        surfaceY = hintY;
+        if (volume == null) return false;
+
+        int vx = (int)MathF.Floor(x);
+        int vz = (int)MathF.Floor(z);
+        int baseY = (int)MathF.Floor(hintY);
+        int maxY = baseY + searchUp;
+        int minY = baseY - searchDown;
+
+        bool found = false;
+        float bestDist = float.MaxValue;
+        for (int y = maxY; y >= minY; y--)
+        {
+            if (!volume.GetVoxel(vx, y, vz).IsSolid)
+                continue;
+
+            bool hasHeadroom = true;
+            for (int h = 1; h <= headroomVoxels; h++)
+            {
+                if (volume.GetVoxel(vx, y + h, vz).IsSolid)
+                {
+                    hasHeadroom = false;
+                    break;
+                }
+            }
+            if (!hasHeadroom) continue;
+
+            float candidateY = y + 1.0f;
+            float dist = MathF.Abs(candidateY - hintY);
+            if (!found || dist < bestDist)
+            {
+                found = true;
+                bestDist = dist;
+                surfaceY = candidateY;
+            }
+        }
+        return found;
     }
 
     private void BuildScavengerTollOutpostVisuals()
@@ -164,6 +377,7 @@ public partial class ApexCavernEcologyPresenter : Node3D
         };
 
         var outpostNode = new Node3D { Name = "ScavengerTollOutpost", Position = new GVector3(3.4f, 0.0f, 1.6f) };
+        _outpostNode = outpostNode;
         AddChild(outpostNode);
 
         // Tall Toll Totem Pole + Crossbar + Bone Skull Trophy + Hanging Orange Lanterns + Pearl Treasury Bowl

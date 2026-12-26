@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using Chimera.Core.Macro.Geology;
 using Chimera.Core.Presentation;
+using Chimera.Core.Voxels;
 
 namespace Chimera.Core.Logistics;
 
@@ -242,6 +243,8 @@ public sealed class ColonistLogisticsEngine
 
     public int ColonistCount => _count;
     public StockpileReservationPool StockpilePool => _stockpilePool;
+    public IVoxelVolume? WorldVolume { get; set; }
+    public GeologicalStratigraphyGenerator? Stratigraphy { get; set; }
 
     public ColonistLogisticsEngine(int colonistCount = 256, int stockpileCapacity = 256)
     {
@@ -367,13 +370,27 @@ public sealed class ColonistLogisticsEngine
     public int ProjectRenderStates(
         Span<ColonistRenderState> dest,
         GeologicalStratigraphyGenerator? stratigraphy = null)
+        => ProjectRenderStates(dest, stratigraphy ?? Stratigraphy, WorldVolume);
+
+    /// <summary>
+    /// Wave 2 Recipe 8: Projects active colonist transforms using optional <see cref="IVoxelVolume"/> solid
+    /// surfaces (falling back to <paramref name="stratigraphy"/> when unloaded) with 0B steady-state GC.
+    /// </summary>
+    public int ProjectRenderStates(
+        Span<ColonistRenderState> dest,
+        GeologicalStratigraphyGenerator? stratigraphy,
+        IVoxelVolume? world)
     {
         int n = Math.Min(_count, dest.Length);
         for (int i = 0; i < n; i++)
         {
             ref readonly var col = ref _colonists[i];
             Vector3 pos = col.Position;
-            if (stratigraphy != null)
+            if (world != null && TrySampleVoxelSurfaceY(world, pos.X, pos.Z, pos.Y, out float voxelSurfaceY))
+            {
+                pos.Y = voxelSurfaceY + 0.02f;
+            }
+            else if (stratigraphy != null)
             {
                 pos.Y = stratigraphy.GetContinuousSurfaceElevation(pos.X, pos.Z) + 0.02f;
             }
@@ -578,6 +595,16 @@ public sealed class ColonistLogisticsEngine
     /// using Recipe 8 AVX2/SSE2 SoA SIMD need integration and quadratic utility scoring.
     /// </summary>
     public void StepMicroTick(ulong microTickIndex)
+        => StepMicroTick(microTickIndex, WorldVolume, Stratigraphy);
+
+    /// <summary>
+    /// Advances all colonists by one discrete 60Hz micro-tick with optional <see cref="IVoxelVolume"/>
+    /// wall/surface collision and 1-block step-up (0-byte steady-state GC).
+    /// </summary>
+    public void StepMicroTick(
+        ulong microTickIndex,
+        IVoxelVolume? world,
+        GeologicalStratigraphyGenerator? stratigraphy = null)
     {
         bool isDecisionEpoch = (microTickIndex % 60UL) == 0UL;
 
@@ -668,14 +695,31 @@ public sealed class ColonistLogisticsEngine
             // 3. Physical carried-mass locomotion speed evaluation
             col.EffectiveWalkSpeedMps = EvaluateEffectiveWalkSpeed(col.BaseWalkSpeedMps, col.BodyMassKg, in col.Payload);
 
-            // 4. Advance colonist smoothly toward target
+            // 4. Advance colonist smoothly toward target (with IVoxelVolume wall/surface collision when available)
             Vector3 toTarget = col.TargetPosition - col.Position;
             float distSq = toTarget.LengthSquared();
             if (distSq > 0.25f)
             {
-                float dist = MathF.Sqrt(distSq);
-                float step = MathF.Min(dist, col.EffectiveWalkSpeedMps * DiscreteDt);
-                col.Position += (toTarget / dist) * step;
+                float step = col.EffectiveWalkSpeedMps * DiscreteDt;
+                if (world != null)
+                {
+                    float horizSq = (toTarget.X * toTarget.X) + (toTarget.Z * toTarget.Z);
+                    if (horizSq > 1e-4f)
+                    {
+                        float horizDist = MathF.Sqrt(horizSq);
+                        float hStep = MathF.Min(horizDist, step);
+                        AdvanceColonistWithVoxels(world, stratigraphy, ref col.Position, toTarget.X / horizDist, toTarget.Z / horizDist, hStep, (i & 1) == 0 ? 1.0f : -1.0f);
+                    }
+                    else
+                    {
+                        SettleColonistVertical(world, stratigraphy, ref col.Position);
+                    }
+                }
+                else
+                {
+                    float dist = MathF.Sqrt(distSq);
+                    col.Position += (toTarget / dist) * MathF.Min(dist, step);
+                }
             }
             else
             {
@@ -715,6 +759,158 @@ public sealed class ColonistLogisticsEngine
                         break;
                 }
             }
+        }
+    }
+
+    private static bool TrySampleVoxelSurfaceY(IVoxelVolume world, float worldX, float worldZ, float refY, out float surfaceY)
+    {
+        int ix = (int)MathF.Floor(worldX);
+        int iz = (int)MathF.Floor(worldZ);
+        int topY = (int)MathF.Floor(refY) + 2;
+        int minY = topY - 6;
+
+        for (int y = topY; y >= minY; y--)
+        {
+            if (world.GetVoxel(ix, y, iz).IsSolid &&
+                !world.GetVoxel(ix, y + 1, iz).IsSolid &&
+                !world.GetVoxel(ix, y + 2, iz).IsSolid)
+            {
+                surfaceY = y + 1.0f;
+                return true;
+            }
+        }
+
+        surfaceY = refY;
+        return false;
+    }
+
+    private static void AdvanceColonistWithVoxels(
+        IVoxelVolume world,
+        GeologicalStratigraphyGenerator? stratigraphy,
+        ref Vector3 pos,
+        float dirX,
+        float dirZ,
+        float step,
+        float sideSign)
+    {
+        // Try direct heading first, then axis slides, then perpendicular skirt around solid walls
+        if (TryStepColonistHorizontal(world, stratigraphy, ref pos, dirX * step, dirZ * step, dirX, dirZ))
+        {
+            return;
+        }
+        if (MathF.Abs(dirX) > 0.05f && TryStepColonistHorizontal(world, stratigraphy, ref pos, dirX * step, 0f, MathF.Sign(dirX), 0f))
+        {
+            return;
+        }
+        if (MathF.Abs(dirZ) > 0.05f && TryStepColonistHorizontal(world, stratigraphy, ref pos, 0f, dirZ * step, 0f, MathF.Sign(dirZ)))
+        {
+            return;
+        }
+
+        float perpX = -dirZ * sideSign;
+        float perpZ = dirX * sideSign;
+        if (TryStepColonistHorizontal(world, stratigraphy, ref pos, perpX * step, perpZ * step, perpX, perpZ))
+        {
+            return;
+        }
+
+        TryStepColonistHorizontal(world, stratigraphy, ref pos, -perpX * step, -perpZ * step, -perpX, -perpZ);
+    }
+
+    private static bool TryStepColonistHorizontal(
+        IVoxelVolume world,
+        GeologicalStratigraphyGenerator? stratigraphy,
+        ref Vector3 pos,
+        float dx,
+        float dz,
+        float probeDirX,
+        float probeDirZ)
+    {
+        const float bodyRadius = 0.25f;
+        float nx = pos.X + dx;
+        float nz = pos.Z + dz;
+        int footY = (int)MathF.Floor(pos.Y + 0.1f);
+
+        // Probe leading edge and cell center so colonist stops flush outside walls and steps cleanly onto 1-block ledges
+        int leadX = (int)MathF.Floor(nx + probeDirX * bodyRadius);
+        int leadZ = (int)MathF.Floor(nz + probeDirZ * bodyRadius);
+        int cellX = (int)MathF.Floor(nx);
+        int cellZ = (int)MathF.Floor(nz);
+
+        if (!TryResolveColonistColumnHeight(world, leadX, leadZ, footY, out float leadY))
+        {
+            return false;
+        }
+
+        float finalY = leadY;
+        if (cellX != leadX || cellZ != leadZ)
+        {
+            if (!TryResolveColonistColumnHeight(world, cellX, cellZ, footY, out float cellY))
+            {
+                return false;
+            }
+            finalY = MathF.Max(leadY, cellY);
+        }
+
+        if (float.IsNaN(finalY))
+        {
+            // Open column with no solid block within +/-1m: settle downward smoothly
+            pos.X = nx;
+            pos.Z = nz;
+            SettleColonistVertical(world, stratigraphy, ref pos);
+            return true;
+        }
+
+        pos = new Vector3(nx, finalY, nz);
+        return true;
+    }
+
+    private static bool TryResolveColonistColumnHeight(IVoxelVolume world, int ix, int iz, int footY, out float resolvedY)
+    {
+        bool atFeet = world.GetVoxel(ix, footY, iz).IsSolid;
+        bool atHead = world.GetVoxel(ix, footY + 1, iz).IsSolid;
+
+        if (!atFeet && !atHead)
+        {
+            if (world.GetVoxel(ix, footY - 1, iz).IsSolid)
+            {
+                resolvedY = footY;
+                return true;
+            }
+            if (world.GetVoxel(ix, footY - 2, iz).IsSolid)
+            {
+                resolvedY = footY - 1.0f;
+                return true;
+            }
+            resolvedY = float.NaN;
+            return true;
+        }
+
+        // 1-block step-up if footY is solid and 2 voxels above it (footY+1, footY+2) are clear
+        if (atFeet && !atHead && !world.GetVoxel(ix, footY + 2, iz).IsSolid)
+        {
+            resolvedY = footY + 1.0f;
+            return true;
+        }
+
+        resolvedY = 0f;
+        return false;
+    }
+
+    private static void SettleColonistVertical(
+        IVoxelVolume world,
+        GeologicalStratigraphyGenerator? stratigraphy,
+        ref Vector3 pos)
+    {
+        if (TrySampleVoxelSurfaceY(world, pos.X, pos.Z, pos.Y, out float voxelY))
+        {
+            pos.Y = voxelY;
+            return;
+        }
+
+        if (stratigraphy != null)
+        {
+            pos.Y = stratigraphy.GetContinuousSurfaceElevation(pos.X, pos.Z);
         }
     }
 }

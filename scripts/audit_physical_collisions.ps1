@@ -1,0 +1,225 @@
+﻿<#
+.SYNOPSIS
+    Project Chimera - Automated Physical Collision & Hitscan-Fake Auditor.
+    Enforces Law III (Definition of Done: Physical Collision Compliance) and
+    Law IX (Embodied Agency & Universal Kinematic Collision).
+.DESCRIPTION
+    Scans C# source code across src/ (targeting src/Chimera.Presentation.Godot/Scripts/) for:
+    1. Disabled CollisionShapes (CollisionShape*.Disabled = true) outside explicit death/ragdoll/cleanup paths.
+    2. Simulation step calls passing voxelVolume: null or gravity: 0.0f in Scripts/.
+    3. Godot-only StaticBody3D / BoxShape3D colliders without MainWorld.HeroPhysics.cs / AabbVoxelCollider wiring.
+    4. VoxelRaycast.Cast hitscan-before-projectile shortcuts inside TryHandleArcaneSpellCastInput.
+    5. Hardcoded floor/arena Y clamping (Position = new ...(_floorY|_arenaCenter.Y)) in Scripts/.
+#>
+param(
+    [string]$TargetDir = "src",
+    [switch]$WarnOnly = $false,
+    [switch]$Detailed = $true,
+    [string]$BaselineAllowlistPath = ""
+)
+
+$ErrorActionPreference = "Stop"
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$OutputEncoding = [System.Text.Encoding]::UTF8
+
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$scanRoot = if ([System.IO.Path]::IsPathRooted($TargetDir)) { $TargetDir } else { Join-Path $repoRoot $TargetDir }
+$scriptsRoot = Join-Path $scanRoot "Chimera.Presentation.Godot\Scripts"
+if (-not (Test-Path $scriptsRoot) -and (Test-Path $scanRoot) -and ($scanRoot -match "Scripts$")) {
+    $scriptsRoot = $scanRoot
+}
+
+Write-Host "=================================================================" -ForegroundColor Cyan
+Write-Host " Project Chimera: Physical Collision & Hitscan-Fake Auditor      " -ForegroundColor Cyan
+Write-Host " Scanning directory: $scriptsRoot                                " -ForegroundColor Cyan
+Write-Host "=================================================================" -ForegroundColor Cyan
+
+if (-not (Test-Path $scriptsRoot)) {
+    Write-Host "Target Scripts directory not found: $scriptsRoot" -ForegroundColor Red
+    exit 1
+}
+
+$allowlist = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+if ($BaselineAllowlistPath -and (Test-Path $BaselineAllowlistPath)) {
+    Get-Content -Path $BaselineAllowlistPath -Encoding UTF8 | ForEach-Object {
+        $trimmed = $_.Trim()
+        if ($trimmed -and -not $trimmed.StartsWith("#")) {
+            [void]$allowlist.Add($trimmed)
+        }
+    }
+}
+
+$csFiles = Get-ChildItem -Path $scriptsRoot -Recurse -Filter "*.cs" | Where-Object {
+    $_.FullName -notmatch "\\bin\\|\\obj\\|\\\.godot\\"
+} | Sort-Object FullName
+
+$heroPhysicsPath = Join-Path $scriptsRoot "World\MainWorld.HeroPhysics.cs"
+$heroPhysicsText = if (Test-Path $heroPhysicsPath) { Get-Content -Path $heroPhysicsPath -Raw -Encoding UTF8 } else { "" }
+
+$violations = [System.Collections.Generic.List[PSCustomObject]]::new()
+$allowlistedCount = 0
+
+function Add-Violation {
+    param(
+        [string]$Category,
+        [string]$Severity,
+        [string]$RelPath,
+        [int]$LineNumber,
+        [string]$Snippet,
+        [string]$Fix,
+        [string]$Implication
+    )
+    $key1 = "${RelPath}:${LineNumber}"
+    $key2 = "${RelPath}:${Category}"
+    if ($allowlist.Contains($key1) -or $allowlist.Contains($key2)) {
+        $script:allowlistedCount++
+        return
+    }
+    $script:violations.Add([PSCustomObject]@{
+        Category    = $Category
+        Severity    = $Severity
+        File        = $RelPath
+        Line        = $LineNumber
+        Snippet     = $Snippet
+        Fix         = $Fix
+        Implication = $Implication
+    })
+}
+
+# [1/5] Disabled CollisionShapes (outside death/ragdoll/cleanup)
+Write-Host "`n[1/5] Auditing CollisionShape.Disabled = true in Scripts/..." -ForegroundColor Yellow
+foreach ($file in $csFiles) {
+    $rel = $file.FullName.Substring($repoRoot.Length).TrimStart('\')
+    $lines = Get-Content -Path $file.FullName -Encoding UTF8
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -match "CollisionShape\w*\.Disabled\s*=\s*true") {
+            $ctxStart = [Math]::Max(0, $i - 3)
+            $ctxEnd = [Math]::Min($lines.Count - 1, $i + 3)
+            $ctx = ($lines[$ctxStart..$ctxEnd] -join "`n")
+            if ($ctx -match "(?i)\b(death|dead|ragdoll|cleanup|dispose|corpse|despawn)\b") {
+                continue
+            }
+            Add-Violation -Category "Disabled CollisionShape" -Severity "CRITICAL (Law III / Law IX)" `
+                -RelPath $rel -LineNumber ($i + 1) -Snippet $lines[$i].Trim() `
+                -Fix "Keep solid/creature CollisionShapes active or route mutual collision through AabbVoxelCollider + MainWorld.HeroPhysics.cs." `
+                -Implication "Entities or mobile decks pass straight through Hero, projectiles, and world geometry."
+        }
+    }
+}
+
+# [2/5] voxelVolume: null or gravity: 0.0f passed into simulation steps
+Write-Host "[2/5] Auditing voxelVolume: null / gravity: 0.0f sim step shortcuts..." -ForegroundColor Yellow
+foreach ($file in $csFiles) {
+    $rel = $file.FullName.Substring($repoRoot.Length).TrimStart('\')
+    $lines = Get-Content -Path $file.FullName -Encoding UTF8
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        $line = $lines[$i]
+        if ($line -match "voxelVolume:\s*null" -or $line -match "gravity:\s*0(?:\.0+)?f\b") {
+            Add-Violation -Category "Uncollided / Zero-Gravity Sim Step" -Severity "CRITICAL (Law IX)" `
+                -RelPath $rel -LineNumber ($i + 1) -Snippet $line.Trim() `
+                -Fix "Pass authoritative VoxelWorld and non-zero physical gravity (e.g. -9.81f) into simulation steps." `
+                -Implication "Creatures float or tunnel through solid terrain without voxel collision."
+        }
+    }
+}
+
+# [3/5] Godot-only StaticBody3D / BoxShape3D collider theater without HeroPhysics / AabbVoxelCollider wiring
+Write-Host "[3/5] Auditing Godot-only StaticBody3D / BoxShape3D without AabbVoxelCollider/HeroPhysics..." -ForegroundColor Yellow
+foreach ($file in $csFiles) {
+    $rel = $file.FullName.Substring($repoRoot.Length).TrimStart('\')
+    $raw = Get-Content -Path $file.FullName -Raw -Encoding UTF8
+    $stem = [System.IO.Path]::GetFileNameWithoutExtension($file.Name)
+    $hasCoreWiring = ($raw -match "\bAabbVoxelCollider\b") -and ($heroPhysicsText -match [regex]::Escape($stem))
+    if ($hasCoreWiring) { continue }
+
+    $lines = Get-Content -Path $file.FullName -Encoding UTF8
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -match "\bnew\s+(StaticBody3D|BoxShape3D)\b") {
+            Add-Violation -Category "Godot-Only Collider Theater" -Severity "HIGH (Law III / Law IX)" `
+                -RelPath $rel -LineNumber ($i + 1) -Snippet $lines[$i].Trim() `
+                -Fix "Back collider geometry with Core AabbVoxelCollider collision and MainWorld.HeroPhysics.cs stepping." `
+                -Implication "Godot physics shapes diverge from Core voxel simulation; Hero and Core projectiles desync."
+        }
+    }
+}
+
+# [4/5] VoxelRaycast.Cast inside TryHandleArcaneSpellCastInput (hitscan-before-projectile fake)
+Write-Host "[4/5] Auditing TryHandleArcaneSpellCastInput for VoxelRaycast.Cast hitscan fakes..." -ForegroundColor Yellow
+foreach ($file in $csFiles) {
+    $rel = $file.FullName.Substring($repoRoot.Length).TrimStart('\')
+    $lines = Get-Content -Path $file.FullName -Encoding UTF8
+    $inMethod = $false
+    $braceDepth = 0
+    $sawOpeningBrace = $false
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        $line = $lines[$i]
+        if (-not $inMethod) {
+            if ($line -match "TryHandleArcaneSpellCastInput\s*\(") {
+                $inMethod = $true
+                $braceDepth = 0
+                $sawOpeningBrace = $false
+            }
+        }
+        if ($inMethod) {
+            $opens = ([regex]::Matches($line, "\{")).Count
+            $closes = ([regex]::Matches($line, "\}")).Count
+            if ($opens -gt 0) { $sawOpeningBrace = $true }
+            $braceDepth += ($opens - $closes)
+
+            if ($line -match "VoxelRaycast\.Cast\s*\(") {
+                Add-Violation -Category "Hitscan-Before-Projectile Fake" -Severity "CRITICAL (Law III / Law IX)" `
+                    -RelPath $rel -LineNumber ($i + 1) -Snippet $line.Trim() `
+                    -Fix "Spawn a physical projectile entity that travels and collides per 60Hz tick against VoxelWorld & creatures; remove instant VoxelRaycast.Cast on cast." `
+                    -Implication "Instantaneous hitscan mutates terrain/targets before the projectile arrives."
+            }
+
+            if ($sawOpeningBrace -and $braceDepth -le 0) {
+                $inMethod = $false
+            }
+        }
+    }
+}
+
+# [5/5] Hardcoded Position = new ...(_floorY|_arenaCenter.Y) in Scripts/
+Write-Host "[5/5] Auditing hardcoded _floorY / _arenaCenter.Y position clamping..." -ForegroundColor Yellow
+foreach ($file in $csFiles) {
+    $rel = $file.FullName.Substring($repoRoot.Length).TrimStart('\')
+    $lines = Get-Content -Path $file.FullName -Encoding UTF8
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        $line = $lines[$i]
+        if ($line -match "Position\s*=\s*new\s+[^;\r\n]*\b(_floorY|_arenaCenter\.Y)\b") {
+            Add-Violation -Category "Hardcoded Floor/Arena Y Clamp" -Severity "HIGH (Law V / Law IX)" `
+                -RelPath $rel -LineNumber ($i + 1) -Snippet $line.Trim() `
+                -Fix "Step entity kinematics via AabbVoxelCollider against VoxelWorld instead of pinning Y to _floorY or _arenaCenter.Y." `
+                -Implication "Bypasses gravity, terrain elevation, slopes, and voxel destruction beneath entities."
+        }
+    }
+}
+
+Write-Host "`n=================================================================" -ForegroundColor Cyan
+Write-Host " PHYSICAL COLLISION AUDIT SUMMARY                                " -ForegroundColor Cyan
+Write-Host "=================================================================" -ForegroundColor Cyan
+
+$byCategory = $violations | Group-Object -Property Category | Sort-Object Name
+foreach ($g in $byCategory) {
+    Write-Host ("  - {0}: {1}" -f $g.Name, $g.Count) -ForegroundColor Yellow
+}
+if ($allowlistedCount -gt 0) {
+    Write-Host ("  - Allowlisted baseline entries: {0}" -f $allowlistedCount) -ForegroundColor DarkGray
+}
+Write-Host ("  TOTAL VIOLATIONS: {0}" -f $violations.Count) -ForegroundColor $(if ($violations.Count -eq 0) { "Green" } else { "Red" })
+
+if ($Detailed -and $violations.Count -gt 0) {
+    Write-Host ""
+    foreach ($v in $violations) {
+        Write-Host "[$($v.Severity)] $($v.Category) at $($v.File):$($v.Line)" -ForegroundColor Yellow
+        Write-Host "   Code:        $($v.Snippet)" -ForegroundColor Gray
+        Write-Host "   Fix:         $($v.Fix)" -ForegroundColor White
+        Write-Host "   Implication: $($v.Implication)" -ForegroundColor DarkGray
+    }
+}
+
+if ($violations.Count -gt 0 -and -not $WarnOnly) {
+    exit 1
+}
+exit 0

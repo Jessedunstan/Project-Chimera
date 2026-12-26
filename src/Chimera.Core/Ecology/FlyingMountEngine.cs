@@ -6,6 +6,7 @@ using Chimera.Core.Common;
 using Chimera.Core.Macro.Atmosphere;
 using Chimera.Core.Macro.Geology;
 using Chimera.Core.MathEngine;
+using Chimera.Core.Physics;
 using Chimera.Core.Voxels;
 
 namespace Chimera.Core.Ecology;
@@ -506,18 +507,90 @@ public sealed class FlyingMountEngine
         }
 
         Vector3 nextPos = m.Position + m.Velocity * FixedDt;
-        float nextFloor = SampleFloorElevation(world, stratigraphy, nextPos.X, nextPos.Z, nextPos.Y + 3.0f);
-        if (nextPos.Y <= nextFloor + 0.65f)
+        if (world != null)
         {
-            nextPos.Y = nextFloor + 0.65f;
-            if (m.Velocity.Y < 0f) m.Velocity.Y = 0f;
-            m.Velocity.X *= 0.92f;
-            m.Velocity.Z *= 0.92f;
-            m.IsGrounded = 1;
+            const float mountHalfHeight = 0.65f;
+            float radXZ = Math.Clamp(m.WingspanMeters * 0.12f, 0.55f, 0.95f);
+            Vector3 halfExtents = new(radXZ, mountHalfHeight, radXZ);
+            Vector3 feet = m.Position - new Vector3(0f, mountHalfHeight, 0f);
+
+            // Swept 3D IVoxelVolume collision (Y -> X -> Z) prevents flying through floors, cliffs, and cavern roofs.
+            bool hitY = AabbVoxelCollider.MoveAlongAxis(world, ref feet, halfExtents, 1, m.Velocity.Y * FixedDt);
+            bool hitX = AabbVoxelCollider.MoveAlongAxis(world, ref feet, halfExtents, 0, m.Velocity.X * FixedDt);
+            bool hitZ = AabbVoxelCollider.MoveAlongAxis(world, ref feet, halfExtents, 2, m.Velocity.Z * FixedDt);
+
+            if (hitY)
+            {
+                if (m.Velocity.Y < 0f)
+                {
+                    m.Velocity.Y = 0f;
+                    m.Velocity.X *= 0.92f;
+                    m.Velocity.Z *= 0.92f;
+                    m.IsGrounded = 1;
+                }
+                else
+                {
+                    // Stopped by cavern ceiling / overhang
+                    m.Velocity.Y = 0f;
+                    m.IsGrounded = 0;
+                }
+            }
+            else
+            {
+                bool resting = m.Velocity.Y <= 0f &&
+                    AabbVoxelCollider.Overlaps(world, Aabb.FromFeetCenter(feet - new Vector3(0f, 0.02f, 0f), halfExtents));
+                if (resting)
+                {
+                    m.Velocity.X *= 0.92f;
+                    m.Velocity.Z *= 0.92f;
+                    m.IsGrounded = 1;
+                }
+                else
+                {
+                    m.IsGrounded = 0;
+                    if (stratigraphy != null &&
+                        world is VoxelWorld vw &&
+                        !vw.TryGetChunk(new ChunkCoord((int)MathF.Floor(feet.X) >> 4, (int)MathF.Floor(feet.Y) >> 4, (int)MathF.Floor(feet.Z) >> 4), out _))
+                    {
+                        float stratFloor = stratigraphy.GetSurfaceElevation((int)MathF.Floor(feet.X), (int)MathF.Floor(feet.Z)) + 1.0f;
+                        if (feet.Y <= stratFloor)
+                        {
+                            feet.Y = stratFloor;
+                            if (m.Velocity.Y < 0f) m.Velocity.Y = 0f;
+                            m.Velocity.X *= 0.92f;
+                            m.Velocity.Z *= 0.92f;
+                            m.IsGrounded = 1;
+                        }
+                    }
+                }
+            }
+
+            if (hitX)
+            {
+                m.Velocity.X = 0f;
+            }
+            if (hitZ)
+            {
+                m.Velocity.Z = 0f;
+            }
+
+            nextPos = feet + new Vector3(0f, mountHalfHeight, 0f);
         }
         else
         {
-            m.IsGrounded = 0;
+            float nextFloor = SampleFloorElevation(null, stratigraphy, nextPos.X, nextPos.Z, nextPos.Y + 3.0f);
+            if (nextPos.Y <= nextFloor + 0.65f)
+            {
+                nextPos.Y = nextFloor + 0.65f;
+                if (m.Velocity.Y < 0f) m.Velocity.Y = 0f;
+                m.Velocity.X *= 0.92f;
+                m.Velocity.Z *= 0.92f;
+                m.IsGrounded = 1;
+            }
+            else
+            {
+                m.IsGrounded = 0;
+            }
         }
 
         m.Position = nextPos;

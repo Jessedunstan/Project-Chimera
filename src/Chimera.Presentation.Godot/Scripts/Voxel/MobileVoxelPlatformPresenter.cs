@@ -82,7 +82,7 @@ public partial class MobileVoxelPlatformPresenter : Node3D
                 // Without a volume the mesher reads the chunk alone, in chunk-local coordinates.
                 _mesher.GenerateMesh(platform.GetChunkStorage(i), _meshData);
                 _chunkNodes[i].UpdateMesh(_meshData, _terrainMaterial);
-                _chunkNodes[i].CollisionShape.Disabled = true; // the Hero collides with the Core grid, not with Godot physics
+                // VoxelChunkNode.UpdateMesh clears CollisionShape.Shape; pure-C# MobilePlatformRider handles platform collision.
             }
         }
 
