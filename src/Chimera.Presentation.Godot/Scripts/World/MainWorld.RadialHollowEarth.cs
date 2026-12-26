@@ -1204,12 +1204,12 @@ public partial class MainWorld
 
         if (_radialFluidMultiMeshInst == null || !IsInstanceValid(_radialFluidMultiMeshInst))
         {
-            ArrayMesh fluidCube = BuildProceduralRadialFluidCubeCwMesh();
+            ArrayMesh fluidMeniscus = BuildProceduralRadialFluidMeniscusCwMesh();
             var fluidMat = new StandardMaterial3D
             {
                 Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
                 AlbedoColor = new GColor(0.18f, 0.62f, 0.96f, 0.72f),
-                Roughness = 0.18f,
+                Roughness = 0.12f,
                 CullMode = BaseMaterial3D.CullModeEnum.Back
             };
             _radialFluidMultiMesh = new MultiMesh
@@ -1217,7 +1217,7 @@ public partial class MainWorld
                 TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
                 InstanceCount = 512,
                 VisibleInstanceCount = 0,
-                Mesh = fluidCube
+                Mesh = fluidMeniscus
             };
             _radialFluidMultiMeshInst = new MultiMeshInstance3D
             {
@@ -1227,6 +1227,8 @@ public partial class MainWorld
             };
             _radialHollowRoot.AddChild(_radialFluidMultiMeshInst);
         }
+
+        EnsureRadialTreesInitializedUnsafe();
     }
 
     private void UploadRadialChunkMesh(ChunkCoord coord, ChunkMeshData chunkMesh)
@@ -1273,21 +1275,33 @@ public partial class MainWorld
         entry.Instance.MaterialOverride = _radialTerrainMaterial;
     }
 
-    private static ArrayMesh BuildProceduralRadialFluidCubeCwMesh()
+    private static ArrayMesh BuildProceduralRadialFluidMeniscusCwMesh()
     {
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
 
-        const float h = 0.5f;
-        GVector3 p000 = new(-h, -h, -h), p100 = new(h, -h, -h), p010 = new(-h, h, -h), p110 = new(h, h, -h);
-        GVector3 p001 = new(-h, -h, h), p101 = new(h, -h, h), p011 = new(-h, h, h), p111 = new(h, h, h);
+        const int latSegs = 6;
+        const int lonSegs = 12;
+        const float rx = 0.62f, ry = 0.34f, rz = 0.62f;
 
-        EmitHollowCwTri(st, p010, p110, p111, GVector3.Zero); EmitHollowCwTri(st, p010, p111, p011, GVector3.Zero);
-        EmitHollowCwTri(st, p000, p101, p100, GVector3.Zero); EmitHollowCwTri(st, p000, p001, p101, GVector3.Zero);
-        EmitHollowCwTri(st, p100, p111, p110, GVector3.Zero); EmitHollowCwTri(st, p100, p101, p111, GVector3.Zero);
-        EmitHollowCwTri(st, p000, p010, p011, GVector3.Zero); EmitHollowCwTri(st, p000, p011, p001, GVector3.Zero);
-        EmitHollowCwTri(st, p001, p011, p111, GVector3.Zero); EmitHollowCwTri(st, p001, p111, p101, GVector3.Zero);
-        EmitHollowCwTri(st, p000, p100, p110, GVector3.Zero); EmitHollowCwTri(st, p000, p110, p010, GVector3.Zero);
+        for (int lat = 0; lat < latSegs; lat++)
+        {
+            float t0 = MathF.PI * lat / latSegs;
+            float t1 = MathF.PI * (lat + 1) / latSegs;
+            for (int lon = 0; lon < lonSegs; lon++)
+            {
+                float p0 = 2f * MathF.PI * lon / lonSegs;
+                float p1 = 2f * MathF.PI * (lon + 1) / lonSegs;
+
+                GVector3 a = new(MathF.Sin(t0) * MathF.Cos(p0) * rx, MathF.Cos(t0) * ry, MathF.Sin(t0) * MathF.Sin(p0) * rz);
+                GVector3 b = new(MathF.Sin(t1) * MathF.Cos(p0) * rx, MathF.Cos(t1) * ry, MathF.Sin(t1) * MathF.Sin(p0) * rz);
+                GVector3 c = new(MathF.Sin(t1) * MathF.Cos(p1) * rx, MathF.Cos(t1) * ry, MathF.Sin(t1) * MathF.Sin(p1) * rz);
+                GVector3 d = new(MathF.Sin(t0) * MathF.Cos(p1) * rx, MathF.Cos(t0) * ry, MathF.Sin(t0) * MathF.Sin(p1) * rz);
+
+                EmitHollowCwTri(st, a, d, c, GVector3.Zero);
+                EmitHollowCwTri(st, a, c, b, GVector3.Zero);
+            }
+        }
 
         return st.Commit();
     }

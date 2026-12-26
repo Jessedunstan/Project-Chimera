@@ -62,10 +62,11 @@ public partial class MainWorld
             var bodyMat = new StandardMaterial3D { AlbedoColor = new GColor(0.24f, 0.74f, 0.88f), EmissionEnabled = true, Emission = new GColor(0.10f, 0.45f, 0.65f), EmissionEnergyMultiplier = 0.7f };
             var wingMat = new StandardMaterial3D { AlbedoColor = new GColor(0.16f, 0.48f, 0.68f), Roughness = 0.6f };
             var root = new Node3D { Name = "RadialFlyingMountWyvern", Visible = false };
-            root.AddChild(new MeshInstance3D { Mesh = BuildCwBoxMesh(0.75f, 0.55f, 2.2f), MaterialOverride = bodyMat });
-            root.AddChild(new MeshInstance3D { Mesh = BuildCwBoxMesh(0.45f, 0.40f, 0.65f), Position = new GVector3(0f, 0.30f, -1.25f), MaterialOverride = bodyMat });
-            _radialFlyingMountLeftWing = new MeshInstance3D { Mesh = BuildCwBoxMesh(2.2f, 0.08f, 1.0f), Position = new GVector3(-1.35f, 0.15f, 0f), MaterialOverride = wingMat };
-            _radialFlyingMountRightWing = new MeshInstance3D { Mesh = BuildCwBoxMesh(2.2f, 0.08f, 1.0f), Position = new GVector3(1.35f, 0.15f, 0f), MaterialOverride = wingMat };
+            root.AddChild(new MeshInstance3D { Mesh = BuildCwEllipsoidArrayMesh(0.42f, 0.34f, 1.15f, 8, 12), MaterialOverride = bodyMat });
+            root.AddChild(new MeshInstance3D { Mesh = BuildCwEllipsoidArrayMesh(0.24f, 0.22f, 0.38f, 8, 10), Position = new GVector3(0f, 0.30f, -1.25f), MaterialOverride = bodyMat });
+            root.AddChild(new MeshInstance3D { Mesh = BuildCwEllipsoidArrayMesh(0.18f, 0.16f, 0.95f, 6, 10), Position = new GVector3(0f, 0.04f, 1.35f), MaterialOverride = wingMat });
+            _radialFlyingMountLeftWing = new MeshInstance3D { Mesh = BuildCwTaperedWingArrayMesh(2.2f, 0.08f, 1.0f, -1.0f), Position = new GVector3(-0.35f, 0.15f, 0f), MaterialOverride = wingMat };
+            _radialFlyingMountRightWing = new MeshInstance3D { Mesh = BuildCwTaperedWingArrayMesh(2.2f, 0.08f, 1.0f, 1.0f), Position = new GVector3(0.35f, 0.15f, 0f), MaterialOverride = wingMat };
             root.AddChild(_radialFlyingMountLeftWing);
             root.AddChild(_radialFlyingMountRightWing);
             _radialHollowRoot.AddChild(root);
@@ -167,22 +168,63 @@ public partial class MainWorld
         return st.Commit();
     }
 
-    private static ArrayMesh BuildCwBoxMesh(float sx, float sy, float sz)
+    private static ArrayMesh BuildCwEllipsoidArrayMesh(float rx, float ry, float rz, int latSegs, int lonSegs)
     {
-        float hx = sx * 0.5f, hy = sy * 0.5f, hz = sz * 0.5f;
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
-        static void Q(SurfaceTool s, GVector3 a, GVector3 b, GVector3 c, GVector3 d, GVector3 n)
+        for (int lat = 0; lat < latSegs; lat++)
         {
-            s.SetNormal(n); s.AddVertex(a); s.SetNormal(n); s.AddVertex(b); s.SetNormal(n); s.AddVertex(c);
-            s.SetNormal(n); s.AddVertex(a); s.SetNormal(n); s.AddVertex(c); s.SetNormal(n); s.AddVertex(d);
+            float t0 = MathF.PI * lat / latSegs;
+            float t1 = MathF.PI * (lat + 1) / latSegs;
+            for (int lon = 0; lon < lonSegs; lon++)
+            {
+                float p0 = 2f * MathF.PI * lon / lonSegs;
+                float p1 = 2f * MathF.PI * (lon + 1) / lonSegs;
+                GVector3 a = new(MathF.Sin(t0) * MathF.Cos(p0) * rx, MathF.Cos(t0) * ry, MathF.Sin(t0) * MathF.Sin(p0) * rz);
+                GVector3 b = new(MathF.Sin(t1) * MathF.Cos(p0) * rx, MathF.Cos(t1) * ry, MathF.Sin(t1) * MathF.Sin(p0) * rz);
+                GVector3 c = new(MathF.Sin(t1) * MathF.Cos(p1) * rx, MathF.Cos(t1) * ry, MathF.Sin(t1) * MathF.Sin(p1) * rz);
+                GVector3 d = new(MathF.Sin(t0) * MathF.Cos(p1) * rx, MathF.Cos(t0) * ry, MathF.Sin(t0) * MathF.Sin(p1) * rz);
+                st.SetNormal(a.Normalized()); st.AddVertex(a);
+                st.SetNormal(d.Normalized()); st.AddVertex(d);
+                st.SetNormal(c.Normalized()); st.AddVertex(c);
+                st.SetNormal(a.Normalized()); st.AddVertex(a);
+                st.SetNormal(c.Normalized()); st.AddVertex(c);
+                st.SetNormal(b.Normalized()); st.AddVertex(b);
+            }
         }
-        Q(st, new(-hx, -hy, hz), new(-hx, hy, hz), new(hx, hy, hz), new(hx, -hy, hz), new(0, 0, 1));
-        Q(st, new(hx, -hy, -hz), new(hx, hy, -hz), new(-hx, hy, -hz), new(-hx, -hy, -hz), new(0, 0, -1));
-        Q(st, new(hx, -hy, hz), new(hx, hy, hz), new(hx, hy, -hz), new(hx, -hy, -hz), new(1, 0, 0));
-        Q(st, new(-hx, -hy, -hz), new(-hx, hy, -hz), new(-hx, hy, hz), new(-hx, -hy, hz), new(-1, 0, 0));
-        Q(st, new(-hx, hy, hz), new(-hx, hy, -hz), new(hx, hy, -hz), new(hx, hy, hz), new(0, 1, 0));
-        Q(st, new(-hx, -hy, -hz), new(-hx, -hy, hz), new(hx, -hy, hz), new(hx, -hy, -hz), new(0, -1, 0));
+        return st.Commit();
+    }
+
+    private static ArrayMesh BuildCwTaperedWingArrayMesh(float span, float thickness, float chord, float dirSign)
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        float hy = thickness * 0.5f;
+        GVector3 rLe = new(0f, hy, -chord * 0.5f);
+        GVector3 rTe = new(0f, 0f, chord * 0.5f);
+        GVector3 tTip = new(dirSign * span, hy * 0.3f, chord * 0.15f);
+        GVector3 rBot = new(0f, -hy, -chord * 0.2f);
+        static void Tri(SurfaceTool s, GVector3 a, GVector3 b, GVector3 c)
+        {
+            GVector3 n = (b - a).Cross(c - a);
+            if (n.LengthSquared() < 1e-8f) return;
+            n = n.Normalized();
+            s.SetNormal(n); s.AddVertex(a);
+            s.SetNormal(n); s.AddVertex(b);
+            s.SetNormal(n); s.AddVertex(c);
+        }
+        if (dirSign > 0f)
+        {
+            Tri(st, rLe, tTip, rTe);
+            Tri(st, rBot, rTe, tTip);
+            Tri(st, rLe, rBot, tTip);
+        }
+        else
+        {
+            Tri(st, rLe, rTe, tTip);
+            Tri(st, rBot, tTip, rTe);
+            Tri(st, rLe, tTip, rBot);
+        }
         return st.Commit();
     }
 

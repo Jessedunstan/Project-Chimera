@@ -319,6 +319,41 @@ public partial class MainWorld
         _scenarioNavigator = new ScenarioNavigatorModal();
         _scenarioNavigator.OnScenarioTeleportRequested += (pos, title) =>
         {
+            if (title.Equals("Hollow Earth (Shell)", StringComparison.OrdinalIgnoreCase))
+            {
+                _radialSpawnPlanetoidIndex = -1;
+                if (!IsRadialHollowEarthActive)
+                {
+                    _isRadialHollowEarthMode = true;
+                    InitRadialHollowEarth();
+                }
+                else
+                {
+                    lock (_radialInputLock) { _radialPendingPlanetoidIndex = -1; }
+                    InitRadialHollowEarth();
+                }
+                TriggerAlertBanner("★ Warped to Hollow Earth (Shell)", 4.0f, new Color(0.28f, 0.90f, 1.0f));
+                _commandChat?.AddLogMessage("[color=#4fc3f7]🌍 Warped to Hollow Earth (Shell) — 360° radial gravity active.[/color]");
+                return;
+            }
+
+            if (title.StartsWith("Planetoid ", StringComparison.OrdinalIgnoreCase) &&
+                int.TryParse(title["Planetoid ".Length..].Trim(), out int pIdx))
+            {
+                if (!IsRadialHollowEarthActive)
+                {
+                    _radialSpawnPlanetoidIndex = pIdx;
+                    _isRadialHollowEarthMode = true;
+                    InitRadialHollowEarth();
+                }
+                else
+                {
+                    TryHandleRadialHollowEarthCommand("/planetoid", new[] { "/planetoid", pIdx.ToString() });
+                }
+                TriggerAlertBanner($"★ Warped to Planetoid {pIdx}", 4.0f, new Color(0.41f, 0.94f, 0.68f));
+                return;
+            }
+
             bool isSkyScenario = title.Contains("Sky Archipelago", StringComparison.OrdinalIgnoreCase);
             Vector3 destination = isSkyScenario ? FindNearestSkyIslandPoint() : pos;
             TeleportHero(destination);

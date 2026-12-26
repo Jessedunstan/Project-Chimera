@@ -1,0 +1,711 @@
+using System;
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using Chimera.Core.Macro.Materials;
+using Chimera.Core.Voxels;
+
+namespace Chimera.Core.HollowEarthRadial;
+
+/// <summary>
+/// Unmanaged radial flora tree instance rooted on the smooth 3D SDF surface of either the Hollow Earth
+/// interior shell (<see cref="PlanetoidIndex"/> == -1) or a floating planetoid (<see cref="PlanetoidIndex"/> in 0..7).
+/// Pure C# (<see cref="System.Numerics"/> only, zero Godot references, 0-byte steady-state GC).
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+public readonly struct RadialTreeInstance : IEquatable<RadialTreeInstance>
+{
+    public readonly Vector3 RootPosition;
+    public readonly Vector3 UpDirection;
+    public readonly Vector3 ForwardDirection;
+    public readonly float HeightMeters;
+    public readonly float CanopyRadiusMeters;
+    public readonly float TrunkRadiusMeters;
+    public readonly int PlanetoidIndex;
+    public readonly bool IsSmoothOrganic;
+
+    public bool IsOnHollowEarth => PlanetoidIndex < 0;
+    public bool IsOnPlanetoid => PlanetoidIndex >= 0;
+    public Vector3 CanopyCenter => RootPosition + (UpDirection * (HeightMeters * 0.72f));
+    public Vector3 TopPosition => RootPosition + (UpDirection * HeightMeters);
+
+    public RadialTreeInstance()
+    {
+        RootPosition = Vector3.Zero;
+        UpDirection = Vector3.UnitY;
+        ForwardDirection = Vector3.UnitZ;
+        HeightMeters = 6.0f;
+        CanopyRadiusMeters = 2.6f;
+        TrunkRadiusMeters = 0.32f;
+        PlanetoidIndex = -1;
+        IsSmoothOrganic = true;
+    }
+
+    public RadialTreeInstance(
+        Vector3 rootPosition,
+        Vector3 upDirection,
+        Vector3 forwardDirection,
+        float heightMeters,
+        float canopyRadiusMeters,
+        float trunkRadiusMeters,
+        int planetoidIndex = -1,
+        bool isSmoothOrganic = true)
+    {
+        RootPosition = rootPosition;
+        UpDirection = upDirection;
+        ForwardDirection = forwardDirection;
+        HeightMeters = heightMeters;
+        CanopyRadiusMeters = canopyRadiusMeters;
+        TrunkRadiusMeters = trunkRadiusMeters;
+        PlanetoidIndex = planetoidIndex;
+        IsSmoothOrganic = isSmoothOrganic;
+    }
+
+    public bool Equals(RadialTreeInstance other) =>
+        RootPosition.Equals(other.RootPosition) &&
+        UpDirection.Equals(other.UpDirection) &&
+        ForwardDirection.Equals(other.ForwardDirection) &&
+        HeightMeters.Equals(other.HeightMeters) &&
+        CanopyRadiusMeters.Equals(other.CanopyRadiusMeters) &&
+        TrunkRadiusMeters.Equals(other.TrunkRadiusMeters) &&
+        PlanetoidIndex == other.PlanetoidIndex &&
+        IsSmoothOrganic == other.IsSmoothOrganic;
+
+    public override bool Equals(object? obj) => obj is RadialTreeInstance other && Equals(other);
+
+    public override int GetHashCode() =>
+        HashCode.Combine(
+            RootPosition,
+            UpDirection,
+            ForwardDirection,
+            HeightMeters,
+            CanopyRadiusMeters,
+            TrunkRadiusMeters,
+            PlanetoidIndex,
+            IsSmoothOrganic);
+}
+
+/// <summary>
+/// Deterministic radial flora generator and zero-GC spatial query field spanning both the
+/// 360-degree Hollow Earth inner shell and the sunlit hemispheres of suspended floating planetoids.
+/// Trees only spawn on <see cref="RadialSurfaceClassification.SunlitSlope"/> soil/grass slopes,
+/// rooted on the exact smooth SDF surface (<c>EvaluateSdf == 0</c>) with <c>UpDirection = -gDir</c>.
+/// </summary>
+public sealed class RadialFloraField
+{
+    private const float GoldenAngle = 2.39996323f;
+    private const float TwoPi = MathF.PI * 2.0f;
+    private const int DefaultCompactHollowCandidates = 1024;
+    private const int DefaultFullScaleHollowCandidates = 3072;
+    private const int DefaultPlanetoidCandidates = 288;
+
+    private readonly RadialTreeInstance[] _trees;
+    private readonly int _count;
+    private readonly int _hollowTreeCount;
+    private readonly int[] _planetoidTreeCounts;
+
+    public ulong Seed { get; }
+    public ulong GenerationTickIndex { get; }
+    public int Count => _count;
+    public int HollowTreeCount => _hollowTreeCount;
+
+    /// <summary>
+    /// Zero-allocation read-only view of all generated radial tree instances.
+    /// </summary>
+    public ReadOnlySpan<RadialTreeInstance> AllTrees => _trees.AsSpan(0, _count);
+
+    public RadialFloraField(
+        in HollowSphereConfig hollowConfig,
+        in FloatingPlanetoidField planetoids,
+        DragonSunLighting dragonSun,
+        ulong microTickIndex = 0)
+        : this(
+            in hollowConfig,
+            in planetoids,
+            dragonSun,
+            hollowCandidateCount: hollowConfig.InnerRadius >= 100.0f
+                ? DefaultFullScaleHollowCandidates
+                : DefaultCompactHollowCandidates,
+            planetoidCandidateCount: DefaultPlanetoidCandidates,
+            microTickIndex: microTickIndex)
+    {
+    }
+
+    public RadialFloraField(
+        in HollowSphereConfig hollowConfig,
+        in FloatingPlanetoidField planetoids,
+        DragonSunLighting dragonSun,
+        int hollowCandidateCount,
+        int planetoidCandidateCount,
+        ulong microTickIndex = 0)
+    {
+        ArgumentNullException.ThrowIfNull(dragonSun);
+
+        Seed = hollowConfig.Seed;
+        GenerationTickIndex = microTickIndex;
+
+        int safeHollowCandidates = Math.Max(0, hollowCandidateCount);
+        int safePlanetoidCandidates = Math.Max(0, planetoidCandidateCount);
+        int planetoidCount = Math.Clamp(planetoids.Count, 0, FloatingPlanetoidField.MaxPlanetoids);
+
+        int maxCapacity = safeHollowCandidates + (planetoidCount * safePlanetoidCandidates);
+        _trees = maxCapacity > 0 ? new RadialTreeInstance[maxCapacity] : Array.Empty<RadialTreeInstance>();
+        _planetoidTreeCounts = new int[FloatingPlanetoidField.MaxPlanetoids];
+
+        int writeIndex = 0;
+        if (safeHollowCandidates > 0)
+        {
+            writeIndex = PopulateHollowEarthTrees(
+                in hollowConfig,
+                in planetoids,
+                dragonSun,
+                safeHollowCandidates,
+                microTickIndex,
+                _trees,
+                writeIndex);
+        }
+        _hollowTreeCount = writeIndex;
+
+        for (int pIdx = 0; pIdx < planetoidCount; pIdx++)
+        {
+            int before = writeIndex;
+            if (safePlanetoidCandidates > 0)
+            {
+                writeIndex = PopulatePlanetoidTrees(
+                    in hollowConfig,
+                    in planetoids,
+                    pIdx,
+                    dragonSun,
+                    safePlanetoidCandidates,
+                    microTickIndex,
+                    _trees,
+                    writeIndex);
+            }
+            _planetoidTreeCounts[pIdx] = writeIndex - before;
+        }
+
+        _count = writeIndex;
+    }
+
+    public static RadialFloraField Generate(
+        in HollowSphereConfig hollowConfig,
+        in FloatingPlanetoidField planetoids,
+        DragonSunLighting dragonSun,
+        ulong microTickIndex = 0) =>
+        new(in hollowConfig, in planetoids, dragonSun, microTickIndex);
+
+    /// <summary>
+    /// Returns a zero-copy reference to the tree at <paramref name="index"/>. Allocates 0 bytes.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ref readonly RadialTreeInstance GetTree(int index)
+    {
+        if ((uint)index >= (uint)_count)
+        {
+            throw new ArgumentOutOfRangeException(nameof(index));
+        }
+
+        return ref _trees[index];
+    }
+
+    /// <summary>
+    /// Returns the number of trees spawned on the floating planetoid at <paramref name="planetoidIndex"/>. Allocates 0 bytes.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public int GetPlanetoidTreeCount(int planetoidIndex)
+    {
+        if ((uint)planetoidIndex >= (uint)_planetoidTreeCounts.Length)
+        {
+            throw new ArgumentOutOfRangeException(nameof(planetoidIndex));
+        }
+
+        return _planetoidTreeCounts[planetoidIndex];
+    }
+
+    /// <summary>
+    /// Queries all trees whose <see cref="RadialTreeInstance.RootPosition"/> lies within
+    /// <paramref name="radiusMeters"/> of <paramref name="center"/> into <paramref name="destination"/>.
+    /// Returns the number of instances written (up to <c>destination.Length</c>). Allocates 0 bytes.
+    /// </summary>
+    public int GetTreesInRadius(Vector3 center, float radiusMeters, Span<RadialTreeInstance> destination) =>
+        GetTreesInRadius(center, radiusMeters, destination, out _);
+
+    /// <summary>
+    /// Queries all trees within <paramref name="radiusMeters"/> of <paramref name="center"/> into
+    /// <paramref name="destination"/> and reports <paramref name="totalMatchingCount"/>. Allocates 0 bytes.
+    /// </summary>
+    public int GetTreesInRadius(
+        Vector3 center,
+        float radiusMeters,
+        Span<RadialTreeInstance> destination,
+        out int totalMatchingCount)
+    {
+        totalMatchingCount = 0;
+
+        if (!float.IsFinite(center.X) || !float.IsFinite(center.Y) || !float.IsFinite(center.Z) ||
+            !float.IsFinite(radiusMeters) || radiusMeters < 0.0f)
+        {
+            return 0;
+        }
+
+        float radiusSq = radiusMeters * radiusMeters;
+        int written = 0;
+        int capacity = destination.Length;
+
+        for (int i = 0; i < _count; i++)
+        {
+            ref readonly RadialTreeInstance tree = ref _trees[i];
+            if (Vector3.DistanceSquared(tree.RootPosition, center) <= radiusSq)
+            {
+                totalMatchingCount++;
+                if (written < capacity)
+                {
+                    destination[written++] = tree;
+                }
+            }
+        }
+
+        return written;
+    }
+
+    /// <summary>
+    /// Counts trees within <paramref name="radiusMeters"/> of <paramref name="center"/> without copying. Allocates 0 bytes.
+    /// </summary>
+    public int CountTreesInRadius(Vector3 center, float radiusMeters)
+    {
+        if (!float.IsFinite(center.X) || !float.IsFinite(center.Y) || !float.IsFinite(center.Z) ||
+            !float.IsFinite(radiusMeters) || radiusMeters < 0.0f)
+        {
+            return 0;
+        }
+
+        float radiusSq = radiusMeters * radiusMeters;
+        int matches = 0;
+        for (int i = 0; i < _count; i++)
+        {
+            if (Vector3.DistanceSquared(_trees[i].RootPosition, center) <= radiusSq)
+            {
+                matches++;
+            }
+        }
+
+        return matches;
+    }
+
+    /// <summary>
+    /// Copies trees matching <paramref name="planetoidIndex"/> (<c>-1</c> for Hollow Earth, <c>0..7</c> for planetoids)
+    /// into <paramref name="destination"/>. Returns the count written. Allocates 0 bytes.
+    /// </summary>
+    public int GetTreesForPlanetoid(int planetoidIndex, Span<RadialTreeInstance> destination)
+    {
+        int written = 0;
+        int capacity = destination.Length;
+        for (int i = 0; i < _count; i++)
+        {
+            ref readonly RadialTreeInstance tree = ref _trees[i];
+            if (tree.PlanetoidIndex == planetoidIndex)
+            {
+                if (written < capacity)
+                {
+                    destination[written++] = tree;
+                }
+                else
+                {
+                    break;
+                }
+            }
+        }
+
+        return written;
+    }
+
+    /// <summary>
+    /// Finds the nearest tree within <paramref name="maxRadiusMeters"/> of <paramref name="position"/>. Allocates 0 bytes.
+    /// </summary>
+    public bool TryGetNearestTree(
+        Vector3 position,
+        float maxRadiusMeters,
+        out RadialTreeInstance nearest,
+        out float distanceMeters)
+    {
+        nearest = default;
+        distanceMeters = 0.0f;
+
+        if (!float.IsFinite(position.X) || !float.IsFinite(position.Y) || !float.IsFinite(position.Z) ||
+            !float.IsFinite(maxRadiusMeters) || maxRadiusMeters < 0.0f)
+        {
+            return false;
+        }
+
+        float bestDistSq = maxRadiusMeters * maxRadiusMeters;
+        int bestIdx = -1;
+
+        for (int i = 0; i < _count; i++)
+        {
+            float dSq = Vector3.DistanceSquared(_trees[i].RootPosition, position);
+            if (dSq <= bestDistSq)
+            {
+                bestDistSq = dSq;
+                bestIdx = i;
+            }
+        }
+
+        if (bestIdx < 0)
+        {
+            return false;
+        }
+
+        nearest = _trees[bestIdx];
+        distanceMeters = MathF.Sqrt(bestDistSq);
+        return true;
+    }
+
+    private static int PopulateHollowEarthTrees(
+        in HollowSphereConfig hollowConfig,
+        in FloatingPlanetoidField planetoids,
+        DragonSunLighting dragonSun,
+        int candidateCount,
+        ulong microTickIndex,
+        RadialTreeInstance[] destination,
+        int writeIndex)
+    {
+        ulong floraSeed = HollowEarthSeedMirror.DeriveSubSeed(hollowConfig.Seed, "hollow_radial_flora"u8);
+        float angularCell = MathF.Sqrt((4.0f * MathF.PI) / MathF.Max(1, candidateCount));
+        float maxJitterAngle = angularCell * 0.28f;
+        bool isOverworld = hollowConfig.InnerRadius >= 100.0f;
+        float waterTableRadius = hollowConfig.InnerRadius + 2.05f;
+        float heightScale = isOverworld ? 1.0f : Math.Clamp(hollowConfig.InnerRadius / 48.0f, 0.55f, 0.90f);
+
+        for (int i = 0; i < candidateCount && writeIndex < destination.Length; i++)
+        {
+            ulong h0 = HollowEarthSeedMirror.SplitMix64(floraSeed ^ ((ulong)i * 0x9E3779B97F4A7C15UL));
+            ulong h1 = HollowEarthSeedMirror.SplitMix64(h0);
+
+            // Organic density gate (~68% of eligible sites) for natural glades & clearings.
+            if (UnitFloat(h0) > 0.68f)
+            {
+                continue;
+            }
+
+            Vector3 dir = SampleJitteredFibonacciDirection(i, candidateCount, maxJitterAngle, h0);
+            float localInnerR = HollowSphereGenerator.EvaluateLocalInnerRadius(in hollowConfig, dir);
+
+            // Skip submerged overworld lake basins and river channels.
+            if (isOverworld && localInnerR > waterTableRadius)
+            {
+                continue;
+            }
+
+            // Bracket and bisect exact EvaluateSdf == 0 inner surface.
+            float lo = MathF.Max(1.0f, localInnerR - 0.55f); // cavity air (> 0)
+            float hi = localInnerR + 0.55f;                  // solid crust (< 0)
+            Vector3 posLo = hollowConfig.SphereCenter + (dir * lo);
+            Vector3 posHi = hollowConfig.SphereCenter + (dir * hi);
+            if (HollowSphereGenerator.EvaluateSdf(posLo, in hollowConfig) <= 0.01f ||
+                HollowSphereGenerator.EvaluateSdf(posHi, in hollowConfig) >= -0.01f)
+            {
+                continue;
+            }
+
+            for (int iter = 0; iter < 8; iter++)
+            {
+                float mid = 0.5f * (lo + hi);
+                Vector3 posMid = hollowConfig.SphereCenter + (dir * mid);
+                if (HollowSphereGenerator.EvaluateSdf(posMid, in hollowConfig) >= 0.0f)
+                {
+                    lo = mid;
+                }
+                else
+                {
+                    hi = mid;
+                }
+            }
+
+            float exactR = 0.5f * (lo + hi);
+            Vector3 rootPos = hollowConfig.SphereCenter + (dir * exactR);
+
+            // Smooth surface normal must face into cavity toward Dragon Sun.
+            Vector3 surfaceNormal = HollowSphereGenerator.EvaluateSdfNormal(rootPos, in hollowConfig);
+            if (Vector3.Dot(surfaceNormal, -dir) <= 0.1f)
+            {
+                continue;
+            }
+
+            // Only place trees on sunlit slopes classified by DragonSunLighting.
+            DragonSunSample sunSample = dragonSun.EvaluateSurface(rootPos, surfaceNormal, microTickIndex);
+            if (sunSample.Classification != RadialSurfaceClassification.SunlitSlope)
+            {
+                continue;
+            }
+
+            // Gravity at Hollow Earth shell must belong to Hollow Earth (domIdx == -1); UpDirection = -gDir.
+            planetoids.EvaluateGravity(rootPos, out Vector3 gDir, out _, out int domPlanetoid);
+            if (domPlanetoid != -1 || !IsFiniteUnitCandidate(gDir))
+            {
+                continue;
+            }
+
+            Vector3 upDir = Vector3.Normalize(-gDir);
+
+            // Verify living soil/grass voxel directly under the root (along gDir into shell).
+            Vector3 soilProbe = rootPos + (gDir * 0.55f);
+            Voxel soilVoxel = HollowSphereGenerator.SampleHollowSphereVoxel(
+                in hollowConfig,
+                (int)MathF.Floor(soilProbe.X),
+                (int)MathF.Floor(soilProbe.Y),
+                (int)MathF.Floor(soilProbe.Z),
+                out _,
+                out _);
+            if (!IsPlantableSoil(soilVoxel.Material))
+            {
+                continue;
+            }
+
+            // Verify solid footing and open air headroom along upDir (never underwater).
+            if (HollowSphereGenerator.EvaluateSdf(rootPos - (upDir * 0.45f), in hollowConfig) >= -0.05f)
+            {
+                continue;
+            }
+
+            float heightMeters = (5.2f + (UnitFloat(h1) * 5.6f)) * heightScale;
+            float headProbeDist = MathF.Min(heightMeters, 4.0f);
+            if (HollowSphereGenerator.EvaluateSdf(rootPos + (upDir * headProbeDist), in hollowConfig) <= 0.15f)
+            {
+                continue;
+            }
+
+            Vector3 aboveProbe = rootPos + (upDir * 0.5f);
+            Voxel aboveVoxel = HollowSphereGenerator.SampleHollowSphereVoxel(
+                in hollowConfig,
+                (int)MathF.Floor(aboveProbe.X),
+                (int)MathF.Floor(aboveProbe.Y),
+                (int)MathF.Floor(aboveProbe.Z),
+                out _,
+                out _);
+            if (aboveVoxel.Material == MaterialId.LiquidWater)
+            {
+                continue;
+            }
+
+            float canopyRadius = heightMeters * (0.38f + (UnitFloat(h1 >> 16) * 0.14f));
+            float trunkRadius = heightMeters * (0.045f + (UnitFloat(h1 >> 32) * 0.020f));
+            Vector3 forwardDir = ComputeOrthogonalForward(upDir, UnitFloat(h0 >> 32) * TwoPi);
+
+            destination[writeIndex++] = new RadialTreeInstance(
+                rootPosition: rootPos,
+                upDirection: upDir,
+                forwardDirection: forwardDir,
+                heightMeters: heightMeters,
+                canopyRadiusMeters: canopyRadius,
+                trunkRadiusMeters: trunkRadius,
+                planetoidIndex: -1,
+                isSmoothOrganic: true);
+        }
+
+        return writeIndex;
+    }
+
+    private static int PopulatePlanetoidTrees(
+        in HollowSphereConfig hollowConfig,
+        in FloatingPlanetoidField planetoids,
+        int planetoidIndex,
+        DragonSunLighting dragonSun,
+        int candidateCount,
+        ulong microTickIndex,
+        RadialTreeInstance[] destination,
+        int writeIndex)
+    {
+        FloatingPlanetoidEntry planet = planetoids.GetEntry(planetoidIndex);
+        ulong floraSeed = HollowEarthSeedMirror.DeriveSubSeed(
+            planet.Config.Seed ^ ((ulong)(planetoidIndex + 1) * 0xBF58476D1CE4E5B9UL),
+            "planetoid_radial_flora"u8);
+
+        float angularCell = MathF.Sqrt((4.0f * MathF.PI) / MathF.Max(1, candidateCount));
+        float maxJitterAngle = angularCell * 0.28f;
+        float heightScale = Math.Clamp(planet.Radius / 34.0f, 0.70f, 1.10f);
+
+        for (int i = 0; i < candidateCount && writeIndex < destination.Length; i++)
+        {
+            ulong h0 = HollowEarthSeedMirror.SplitMix64(floraSeed ^ ((ulong)i * 0x9E3779B97F4A7C15UL));
+            ulong h1 = HollowEarthSeedMirror.SplitMix64(h0);
+
+            if (UnitFloat(h0) > 0.72f)
+            {
+                continue;
+            }
+
+            Vector3 dir = SampleJitteredFibonacciDirection(i, candidateCount, maxJitterAngle, h0);
+            float localSurfR = PlanetoidGenerator.EvaluateLocalSurfaceRadius(in planet.Config, dir);
+
+            // Bracket and bisect exact EvaluateSdf == 0 outer planetoid surface.
+            float lo = MathF.Max(1.0f, localSurfR - 0.55f); // solid interior (< 0)
+            float hi = localSurfR + 0.55f;                  // cavity air (> 0)
+            Vector3 loQuery = ResolvePlanetoidQueryPos(planet.Center + (dir * lo), in planet);
+            Vector3 hiQuery = ResolvePlanetoidQueryPos(planet.Center + (dir * hi), in planet);
+            if (PlanetoidGenerator.EvaluateSdf(loQuery, in planet.Config) >= -0.01f ||
+                PlanetoidGenerator.EvaluateSdf(hiQuery, in planet.Config) <= 0.01f)
+            {
+                continue;
+            }
+
+            for (int iter = 0; iter < 8; iter++)
+            {
+                float mid = 0.5f * (lo + hi);
+                Vector3 midQuery = ResolvePlanetoidQueryPos(planet.Center + (dir * mid), in planet);
+                if (PlanetoidGenerator.EvaluateSdf(midQuery, in planet.Config) <= 0.0f)
+                {
+                    lo = mid;
+                }
+                else
+                {
+                    hi = mid;
+                }
+            }
+
+            float exactR = 0.5f * (lo + hi);
+            Vector3 rootPos = planet.Center + (dir * exactR);
+
+            // Guard against a planetoid overlapping Hollow Earth crust (must remain inside open cavity).
+            if (HollowSphereGenerator.EvaluateSdf(rootPos, in hollowConfig) <= 1.0f)
+            {
+                continue;
+            }
+
+            Vector3 rootQuery = ResolvePlanetoidQueryPos(rootPos, in planet);
+            Vector3 surfaceNormal = PlanetoidGenerator.EvaluateSdfNormal(rootQuery, in planet.Config);
+            if (Vector3.Dot(surfaceNormal, dir) <= 0.1f)
+            {
+                continue;
+            }
+
+            // Sunlit hemisphere + slope check via DragonSunLighting.
+            DragonSunSample sunSample = dragonSun.EvaluateSurface(rootPos, surfaceNormal, microTickIndex);
+            if (sunSample.Classification != RadialSurfaceClassification.SunlitSlope)
+            {
+                continue;
+            }
+
+            // Gravity at floating planetoid surface points inward (-normalize(pos - planet.Center));
+            // therefore UpDirection = -gDir points radially outward from planet.Center.
+            planetoids.EvaluateGravity(rootPos, out Vector3 gDir, out _, out int domPlanetoid);
+            if (domPlanetoid != planetoidIndex || !IsFiniteUnitCandidate(gDir))
+            {
+                continue;
+            }
+
+            Vector3 upDir = Vector3.Normalize(-gDir);
+
+            // Verify living soil/grass voxel directly under the root (along -dir into planetoid).
+            Vector3 soilProbeQuery = ResolvePlanetoidQueryPos(rootPos - (dir * 0.55f), in planet);
+            Voxel soilVoxel = PlanetoidGenerator.SamplePlanetoidVoxel(
+                in planet.Config,
+                (int)MathF.Floor(soilProbeQuery.X),
+                (int)MathF.Floor(soilProbeQuery.Y),
+                (int)MathF.Floor(soilProbeQuery.Z),
+                out _,
+                out _);
+            if (!IsPlantableSoil(soilVoxel.Material))
+            {
+                continue;
+            }
+
+            // Verify solid footing and open cavity headroom along upDir.
+            Vector3 footQuery = ResolvePlanetoidQueryPos(rootPos - (upDir * 0.45f), in planet);
+            if (PlanetoidGenerator.EvaluateSdf(footQuery, in planet.Config) >= -0.05f)
+            {
+                continue;
+            }
+
+            float heightMeters = (4.4f + (UnitFloat(h1) * 4.6f)) * heightScale;
+            float headProbeDist = MathF.Min(heightMeters, 4.0f);
+            Vector3 headQuery = ResolvePlanetoidQueryPos(rootPos + (upDir * headProbeDist), in planet);
+            if (PlanetoidGenerator.EvaluateSdf(headQuery, in planet.Config) <= 0.15f)
+            {
+                continue;
+            }
+
+            float canopyRadius = heightMeters * (0.40f + (UnitFloat(h1 >> 16) * 0.14f));
+            float trunkRadius = heightMeters * (0.048f + (UnitFloat(h1 >> 32) * 0.020f));
+            Vector3 forwardDir = ComputeOrthogonalForward(upDir, UnitFloat(h0 >> 32) * TwoPi);
+
+            destination[writeIndex++] = new RadialTreeInstance(
+                rootPosition: rootPos,
+                upDirection: upDir,
+                forwardDirection: forwardDir,
+                heightMeters: heightMeters,
+                canopyRadiusMeters: canopyRadius,
+                trunkRadiusMeters: trunkRadius,
+                planetoidIndex: planetoidIndex,
+                isSmoothOrganic: true);
+        }
+
+        return writeIndex;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector3 SampleJitteredFibonacciDirection(
+        int index,
+        int totalCount,
+        float maxJitterAngle,
+        ulong hashBits)
+    {
+        float y = 1.0f - ((2.0f * (index + 0.5f)) / totalCount);
+        float rHoriz = MathF.Sqrt(MathF.Max(0.0f, 1.0f - (y * y)));
+        float phi = index * GoldenAngle;
+        Vector3 baseDir = Vector3.Normalize(new Vector3(MathF.Cos(phi) * rHoriz, y, MathF.Sin(phi) * rHoriz));
+
+        BuildPoleSafeTangentBasis(baseDir, out Vector3 tangentU, out Vector3 tangentV);
+
+        float jitterAngle = UnitFloat(hashBits >> 16) * TwoPi;
+        float jitterMag = MathF.Tan(maxJitterAngle * UnitFloat(hashBits >> 40));
+        Vector3 tangentOffset = ((tangentU * MathF.Cos(jitterAngle)) + (tangentV * MathF.Sin(jitterAngle))) * jitterMag;
+
+        return Vector3.Normalize(baseDir + tangentOffset);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector3 ComputeOrthogonalForward(Vector3 upDir, float yawRad)
+    {
+        BuildPoleSafeTangentBasis(upDir, out Vector3 tangentU, out Vector3 tangentV);
+        return Vector3.Normalize((tangentU * MathF.Cos(yawRad)) + (tangentV * MathF.Sin(yawRad)));
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void BuildPoleSafeTangentBasis(Vector3 normal, out Vector3 tangentU, out Vector3 tangentV)
+    {
+        float ax = MathF.Abs(normal.X);
+        float ay = MathF.Abs(normal.Y);
+        float az = MathF.Abs(normal.Z);
+
+        Vector3 seedAxis = (ax <= ay && ax <= az)
+            ? Vector3.UnitX
+            : (ay <= az ? Vector3.UnitY : Vector3.UnitZ);
+
+        tangentU = Vector3.Normalize(Vector3.Cross(seedAxis, normal));
+        tangentV = Vector3.Normalize(Vector3.Cross(normal, tangentU));
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsPlantableSoil(MaterialId material) =>
+        material == MaterialId.SoilHumus ||
+        material == MaterialId.SoilLoam ||
+        material == MaterialId.SoilPeat ||
+        material == MaterialId.SoilSilt ||
+        material == MaterialId.SoilClay;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector3 ResolvePlanetoidQueryPos(Vector3 worldPos, in FloatingPlanetoidEntry planet) =>
+        planet.Config.SphereCenter.Equals(planet.Center)
+            ? worldPos
+            : (worldPos - planet.Center) + planet.Config.SphereCenter;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsFiniteUnitCandidate(Vector3 v)
+    {
+        float lenSq = v.LengthSquared();
+        return float.IsFinite(lenSq) && lenSq > 1e-6f;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static float UnitFloat(ulong bits) => (bits & 0xFFFFUL) / 65535.0f;
+}

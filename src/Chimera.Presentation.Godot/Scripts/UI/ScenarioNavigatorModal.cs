@@ -61,6 +61,71 @@ public partial class ScenarioNavigatorModal : Control
     public static readonly List<ScenarioEntry> Scenarios = new()
     {
         new(
+            "hollow_earth_shell",
+            "Hollow Earth (Shell)",
+            "🌍",
+            new Vector3(0, -418, 0),
+            "360° Radial Gravity • Dragon Sun • Smooth Organic Radial Flora",
+            "Enter the 420m-radius Hollow Earth interior shell with 360-degree inward gravity, the central Dragon Sun, smooth radial water, and organic radial trees oriented along up = -gDir.",
+            "Hollow Earth & Planetoids",
+            "2026-12-27",
+            "radial_hollow_earth.png",
+            "1. Click Warp to enter the Hollow Earth interior shell.\n2. Look up toward the central Dragon Sun and explore smooth radial trees.\n3. Use /summon_mount and [F] to ride the sculpted flying mount to floating planetoids.",
+            "[T] /planetoid 0..3  |  [T] /summon_mount  |  [F] Mount/Dismount"
+        ),
+        new(
+            "planetoid_0",
+            "Planetoid 0",
+            "🪐",
+            new Vector3(0, 140, 0),
+            "Floating Planetoid #0 • Outward Radial Gravity • Sunlit Flora",
+            "Teleport directly onto Floating Planetoid #0 suspended inside the Hollow Earth cavity with outward radial gravity, sunlit smooth radial trees, and aerial views of the Dragon Sun.",
+            "Hollow Earth & Planetoids",
+            "2026-12-27",
+            "radial_hollow_earth.png",
+            "1. Click Warp to teleport onto Floating Planetoid #0.\n2. Walk around the 360-degree mini-world; gravity pulls inward to the planetoid core.\n3. Type /summon_mount to fly between planetoids.",
+            "[T] /planetoid 0  |  [T] /summon_mount  |  [F] Mount"
+        ),
+        new(
+            "planetoid_1",
+            "Planetoid 1",
+            "🪐",
+            new Vector3(120, 80, 90),
+            "Floating Planetoid #1 • Outward Radial Gravity • Sunlit Flora",
+            "Teleport directly onto Floating Planetoid #1 suspended inside the Hollow Earth cavity.",
+            "Hollow Earth & Planetoids",
+            "2026-12-27",
+            "radial_hollow_earth.png",
+            "1. Click Warp to teleport onto Floating Planetoid #1.\n2. Walk around the planetoid or fly to neighboring planetoids.",
+            "[T] /planetoid 1  |  [T] /summon_mount  |  [F] Mount"
+        ),
+        new(
+            "planetoid_2",
+            "Planetoid 2",
+            "🪐",
+            new Vector3(-110, 95, -80),
+            "Floating Planetoid #2 • Outward Radial Gravity • Sunlit Flora",
+            "Teleport directly onto Floating Planetoid #2 suspended inside the Hollow Earth cavity.",
+            "Hollow Earth & Planetoids",
+            "2026-12-27",
+            "radial_hollow_earth.png",
+            "1. Click Warp to teleport onto Floating Planetoid #2.\n2. Walk around the planetoid or fly to neighboring planetoids.",
+            "[T] /planetoid 2  |  [T] /summon_mount  |  [F] Mount"
+        ),
+        new(
+            "planetoid_3",
+            "Planetoid 3",
+            "🪐",
+            new Vector3(85, -110, -105),
+            "Floating Planetoid #3 • Outward Radial Gravity • Sunlit Flora",
+            "Teleport directly onto Floating Planetoid #3 suspended inside the Hollow Earth cavity.",
+            "Hollow Earth & Planetoids",
+            "2026-12-27",
+            "radial_hollow_earth.png",
+            "1. Click Warp to teleport onto Floating Planetoid #3.\n2. Walk around the planetoid or fly to neighboring planetoids.",
+            "[T] /planetoid 3  |  [T] /summon_mount  |  [F] Mount"
+        ),
+        new(
             "tornado_deck",
             "Commander 1×4×40 Plank Deck & Rankine Tornado Vortex",
             "🌪️",
