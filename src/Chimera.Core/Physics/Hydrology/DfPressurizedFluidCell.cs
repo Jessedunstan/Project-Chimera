@@ -44,6 +44,18 @@ public struct DfPressurizedFluidCell : IEquatable<DfPressurizedFluidCell>
         set => Flags = value ? (byte)(Flags | 0x04) : (byte)(Flags & ~0x04);
     }
 
+    public bool IsWetSoil
+    {
+        readonly get => (Flags & 0x08) != 0;
+        set => Flags = value ? (byte)(Flags | 0x08) : (byte)(Flags & ~0x08);
+    }
+
+    public bool IsCapillaryFilm
+    {
+        readonly get => (Flags & 0x10) != 0;
+        set => Flags = value ? (byte)(Flags | 0x10) : (byte)(Flags & ~0x10);
+    }
+
     public readonly bool HasFluid => WaterDepth > 0;
     public readonly bool IsFull => WaterDepth >= 7;
 

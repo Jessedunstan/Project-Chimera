@@ -730,9 +730,17 @@ public static class SubterraneanHydrologyCoupler
                     {
                         if (cell.WaterDepth > 0)
                         {
-                            if (!current.IsFluid || current.Material != MaterialId.LiquidWater || current.CustomData.StrainQuantum != cell.WaterDepth)
+                            byte targetFluidVol = (cell.IsCapillaryFilm && cell.WaterDepth == 1)
+                                ? (byte)16
+                                : (byte)Math.Clamp(cell.WaterDepth * 36, 1, 255);
+                            if (!current.IsFluid ||
+                                current.Material != MaterialId.LiquidWater ||
+                                current.CustomData.StrainQuantum != cell.WaterDepth ||
+                                current.FluidVolume != targetFluidVol)
                             {
-                                if (world.SetVoxel(wx, wy, wz, Voxel.CreateFluid(MaterialId.LiquidWater, Voxel.StandardRoomTemperatureK, bioluminescence: 0, fluidDepth: cell.WaterDepth)))
+                                Voxel fluidVoxel = Voxel.CreateFluid(MaterialId.LiquidWater, Voxel.StandardRoomTemperatureK, bioluminescence: 0, fluidDepth: cell.WaterDepth)
+                                    .WithFluidVolume(targetFluidVol);
+                                if (world.SetVoxel(wx, wy, wz, fluidVoxel))
                                 {
                                     changed++;
                                 }
@@ -746,9 +754,18 @@ public static class SubterraneanHydrologyCoupler
                             }
                         }
                     }
-                    else if (current.IsSolid && cell.MudSilt <= 3 && current.CustomData.MudSiltLevel != cell.MudSilt)
+                    else if (current.IsSolid)
                     {
-                        if (world.SetVoxel(wx, wy, wz, current.WithMudSiltLevel(cell.MudSilt)))
+                        Voxel updated = current;
+                        if (cell.MudSilt <= 3 && updated.CustomData.MudSiltLevel != cell.MudSilt)
+                        {
+                            updated = updated.WithMudSiltLevel(cell.MudSilt);
+                        }
+                        if (cell.IsWetSoil && updated.Sliders.MoistureByte < 255)
+                        {
+                            updated = updated.WithMoisture(1.0f);
+                        }
+                        if (!updated.Equals(current) && world.SetVoxel(wx, wy, wz, updated))
                         {
                             changed++;
                         }

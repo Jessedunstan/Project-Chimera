@@ -268,7 +268,8 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                                 byte raw = voxelA.CustomData.RawValue;
                                 byte depth = raw > 0 ? Math.Min(raw, (byte)7) : (byte)7;
                                 (int vx, int vy, int vz) = MapAxes(d, u, v, q, i, j);
-                                bool isFrac = depth < 7 || HasUnequalFluidNeighbor(queryVolume, vx + offsetX, vy + offsetY, vz + offsetZ, depth);
+                                bool isCapillary = voxelA.FluidVolume > 0 && voxelA.FluidVolume < 255;
+                                bool isFrac = depth < 7 || isCapillary || HasUnequalFluidNeighbor(queryVolume, vx + offsetX, vy + offsetY, vz + offsetZ, depth);
 
                                 mask[maskIndex++] = new FaceMask(
                                     exists: true,
@@ -296,7 +297,8 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                                 byte depth = raw > 0 ? Math.Min(raw, (byte)7) : (byte)7;
                                 (int vx, int vy, int vz) = MapAxes(d, u, v, q + 1, i, j);
                                 // Bottom face (d == 1) of fluid B is always flat floor at q+1
-                                bool isFrac = d != 1 && (depth < 7 || HasUnequalFluidNeighbor(queryVolume, vx + offsetX, vy + offsetY, vz + offsetZ, depth));
+                                bool isCapillary = voxelB.FluidVolume > 0 && voxelB.FluidVolume < 255;
+                                bool isFrac = d != 1 && (depth < 7 || isCapillary || HasUnequalFluidNeighbor(queryVolume, vx + offsetX, vy + offsetY, vz + offsetZ, depth));
 
                                 mask[maskIndex++] = new FaceMask(
                                     exists: true,
@@ -629,7 +631,11 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                 if (cur.IsFluid)
                 {
                     float fraction;
-                    if (cur.CustomData.RawValue > 0 && cur.CustomData.RawValue <= 7)
+                    if (cur.FluidVolume > 0 && cur.FluidVolume < 36)
+                    {
+                        fraction = Math.Max(0.04f, cur.FluidVolume / 255.0f);
+                    }
+                    else if (cur.CustomData.RawValue > 0 && cur.CustomData.RawValue <= 7)
                     {
                         fraction = cur.CustomData.RawValue / 7.0f;
                     }
@@ -665,7 +671,7 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
         float avg = depthSum / fluidCount;
         if (waterfallDropCount > 0 && HasSolidFloorUnderCornerFluid(volume, cornerX, cellY, cornerZ))
         {
-            float lip = Math.Clamp(avg * (fluidCount / (float)(fluidCount + waterfallDropCount)), 0.08f, avg);
+            float lip = Math.Clamp(avg * (fluidCount / (float)(fluidCount + waterfallDropCount)), MathF.Min(0.04f, avg), avg);
             return cellY + lip;
         }
 
@@ -692,10 +698,18 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
     private static bool HasUnequalFluidNeighbor(IVoxelVolume volume, int x, int y, int z, byte myDepth)
     {
         bool hasSolidFloor = volume.GetVoxel(x, y - 1, z).IsSolid;
-        return CheckNeighborDepth(volume, x - 1, y, z, myDepth, hasSolidFloor) ||
-               CheckNeighborDepth(volume, x + 1, y, z, myDepth, hasSolidFloor) ||
-               CheckNeighborDepth(volume, x, y, z - 1, myDepth, hasSolidFloor) ||
-               CheckNeighborDepth(volume, x, y, z + 1, myDepth, hasSolidFloor);
+        for (int dz = -1; dz <= 1; dz++)
+        {
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                if (dx == 0 && dz == 0) continue;
+                if (CheckNeighborDepth(volume, x + dx, y, z + dz, myDepth, hasSolidFloor))
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static bool CheckNeighborDepth(IVoxelVolume volume, int nx, int y, int nz, byte myDepth, bool sourceHasSolidFloor)

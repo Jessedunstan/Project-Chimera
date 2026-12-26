@@ -184,8 +184,11 @@ public sealed class DfPressurizedHydrologyEngine
         // 6. High-velocity scour and calm deposition of agricultural mud silt
         StepSiltScourAndDeposition();
 
-        // 7. Lateral equalization for unconfined open water
+        // 7. Lateral equalization for unconfined open water (8-neighbor + slope-seeking)
         StepLateralEqualization();
+
+        // 8. Capillary puddle thinning & wet-earth soil infiltration on drained surfaces
+        StepCapillaryPuddleDrainage();
     }
 
     private void StepGravity()
@@ -541,16 +544,138 @@ public sealed class DfPressurizedHydrologyEngine
                     int idx = GetIndex(x, y, z);
                     ref var cell = ref _cells[idx];
                     ref var scratchCell = ref _scratch[idx];
-                    if (cell.IsSolid || cell.WaterDepth <= 1) continue;
+                    if (cell.IsSolid || cell.WaterDepth == 0) continue;
 
+                    // Clear capillary flag whenever cell is actively flowing/deep
+                    if (cell.WaterDepth >= 2)
+                    {
+                        cell.IsCapillaryFilm = false;
+                    }
+
+                    // 1. Slope/drop-off seeking across all 8 horizontal neighbors (prevents stuck water on ledges/diagonal minima)
+                    if (TrySeekDropOff(ref cell, x, y, z))
+                    {
+                        continue;
+                    }
+
+                    if (cell.WaterDepth <= 1) continue;
+
+                    // 2. Cardinal equalization
                     TryEqualize(ref cell, scratchCell.WaterDepth, x, z, x + 1, y, z);
                     TryEqualize(ref cell, scratchCell.WaterDepth, x, z, x - 1, y, z);
                     TryEqualize(ref cell, scratchCell.WaterDepth, x, z, x, y, z + 1);
                     TryEqualize(ref cell, scratchCell.WaterDepth, x, z, x, y, z - 1);
+
+                    // 3. Diagonal equalization (eliminates diagonal local minima)
+                    TryEqualize(ref cell, scratchCell.WaterDepth, x, z, x + 1, y, z + 1);
+                    TryEqualize(ref cell, scratchCell.WaterDepth, x, z, x - 1, y, z + 1);
+                    TryEqualize(ref cell, scratchCell.WaterDepth, x, z, x + 1, y, z - 1);
+                    TryEqualize(ref cell, scratchCell.WaterDepth, x, z, x - 1, y, z - 1);
                 }
             }
         }
     }
+
+    private bool TrySeekDropOff(ref DfPressurizedFluidCell source, int sx, int sy, int sz)
+    {
+        if (sy <= 0 || source.WaterDepth == 0) return false;
+
+        for (int dz = -1; dz <= 1; dz++)
+        {
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                if (dx == 0 && dz == 0) continue;
+                int tx = sx + dx;
+                int tz = sz + dz;
+                if (!InBounds(tx, sy, tz)) continue;
+
+                ref var target = ref _cells[GetIndex(tx, sy, tz)];
+                if (target.IsSolid || target.WaterDepth >= 7) continue;
+
+                ref readonly var belowTarget = ref _cells[GetIndex(tx, sy - 1, tz)];
+                if (belowTarget.IsSolid || belowTarget.WaterDepth >= 7) continue;
+
+                // Diagonal move requires at least one open cardinal flank so water doesn't clip through solid corners
+                if (dx != 0 && dz != 0)
+                {
+                    bool flankXOpen = InBounds(sx + dx, sy, sz) && !_cells[GetIndex(sx + dx, sy, sz)].IsSolid;
+                    bool flankZOpen = InBounds(sx, sy, sz + dz) && !_cells[GetIndex(sx, sy, sz + dz)].IsSolid;
+                    if (!flankXOpen && !flankZOpen) continue;
+                }
+
+                byte transfer = source.WaterDepth > 2 ? (byte)(source.WaterDepth / 2) : (byte)1;
+                source.WaterDepth -= transfer;
+                target.WaterDepth = (byte)Math.Min(7, target.WaterDepth + transfer);
+                target.IsCapillaryFilm = false;
+                float invLen = (dx != 0 && dz != 0) ? 0.70710678f : 1.0f;
+                target.FlowVelocityX = dx * 1.8f * invLen;
+                target.FlowVelocityZ = dz * 1.8f * invLen;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void StepCapillaryPuddleDrainage()
+    {
+        for (int y = 1; y < SizeY; y++)
+        {
+            for (int z = 0; z < SizeZ; z++)
+            {
+                for (int x = 0; x < SizeX; x++)
+                {
+                    int idx = GetIndex(x, y, z);
+                    ref var cell = ref _cells[idx];
+                    if (cell.IsSolid || cell.WaterDepth == 0) continue;
+
+                    ref var below = ref _cells[GetIndex(x, y - 1, z)];
+                    if (!below.IsSolid) continue;
+
+                    below.IsWetSoil = true;
+
+                    if (cell.WaterDepth == 1 && !HasDeepFluidNeighbor(x, y, z))
+                    {
+                        if (!cell.IsCapillaryFilm)
+                        {
+                            // First tick isolated: thin into a capillary puddle
+                            cell.IsCapillaryFilm = true;
+                        }
+                        else if (IsPermeableSoil(below.MaterialId))
+                        {
+                            // Second tick on permeable soil: absorb completely into wet-earth soil state
+                            cell.WaterDepth = 0;
+                            cell.IsCapillaryFilm = false;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool HasDeepFluidNeighbor(int x, int y, int z)
+    {
+        for (int dz = -1; dz <= 1; dz++)
+        {
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                if (dx == 0 && dz == 0) continue;
+                int nx = x + dx;
+                int nz = z + dz;
+                if (InBounds(nx, y, nz) && _cells[GetIndex(nx, y, nz)].WaterDepth >= 2)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsPermeableSoil(ushort dfMaterialId) =>
+        dfMaterialId == DfMaterialManifest.MatSoilDirt ||
+        dfMaterialId == DfMaterialManifest.MatClay;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void TryEqualize(ref DfPressurizedFluidCell source, byte sourceSnapshotDepth, int sx, int sz, int tx, int ty, int tz)
