@@ -607,7 +607,7 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
     public static float GetFluidCornerElevation(IVoxelVolume volume, int cornerX, int cellY, int cornerZ)
     {
         int fluidCount = 0;
-        int airCount = 0;
+        int waterfallDropCount = 0;
         float depthSum = 0f;
         bool hasFluidAbove = false;
 
@@ -644,9 +644,10 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                     depthSum += fraction;
                     fluidCount++;
                 }
-                else if (!cur.IsSolid)
+                else if (!cur.IsSolid && !volume.GetVoxel(nx, cellY - 1, nz).IsSolid)
                 {
-                    airCount++;
+                    // Open drop-off next to a terrain-resting fluid cell (waterfall lip / shoreline drop)
+                    waterfallDropCount++;
                 }
             }
         }
@@ -662,25 +663,42 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
         }
 
         float avg = depthSum / fluidCount;
-        if (airCount > 0)
+        if (waterfallDropCount > 0 && HasSolidFloorUnderCornerFluid(volume, cornerX, cellY, cornerZ))
         {
-            // Meniscus shoreline / waterfall lip smoothing: slope down smoothly toward open air
-            float meniscus = Math.Clamp(avg * (fluidCount / (float)(fluidCount + airCount)), 0.04f, avg);
-            return cellY + meniscus;
+            float lip = Math.Clamp(avg * (fluidCount / (float)(fluidCount + waterfallDropCount)), 0.08f, avg);
+            return cellY + lip;
         }
 
         return cellY + avg;
     }
 
-    private static bool HasUnequalFluidNeighbor(IVoxelVolume volume, int x, int y, int z, byte myDepth)
+    private static bool HasSolidFloorUnderCornerFluid(IVoxelVolume volume, int cornerX, int cellY, int cornerZ)
     {
-        return CheckNeighborDepth(volume, x - 1, y, z, myDepth) ||
-               CheckNeighborDepth(volume, x + 1, y, z, myDepth) ||
-               CheckNeighborDepth(volume, x, y, z - 1, myDepth) ||
-               CheckNeighborDepth(volume, x, y, z + 1, myDepth);
+        for (int dz = -1; dz <= 0; dz++)
+        {
+            for (int dx = -1; dx <= 0; dx++)
+            {
+                int nx = cornerX + dx;
+                int nz = cornerZ + dz;
+                if (volume.GetVoxel(nx, cellY, nz).IsFluid && volume.GetVoxel(nx, cellY - 1, nz).IsSolid)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
-    private static bool CheckNeighborDepth(IVoxelVolume volume, int nx, int y, int nz, byte myDepth)
+    private static bool HasUnequalFluidNeighbor(IVoxelVolume volume, int x, int y, int z, byte myDepth)
+    {
+        bool hasSolidFloor = volume.GetVoxel(x, y - 1, z).IsSolid;
+        return CheckNeighborDepth(volume, x - 1, y, z, myDepth, hasSolidFloor) ||
+               CheckNeighborDepth(volume, x + 1, y, z, myDepth, hasSolidFloor) ||
+               CheckNeighborDepth(volume, x, y, z - 1, myDepth, hasSolidFloor) ||
+               CheckNeighborDepth(volume, x, y, z + 1, myDepth, hasSolidFloor);
+    }
+
+    private static bool CheckNeighborDepth(IVoxelVolume volume, int nx, int y, int nz, byte myDepth, bool sourceHasSolidFloor)
     {
         Voxel nb = volume.GetVoxel(nx, y, nz);
         if (nb.IsFluid)
@@ -690,9 +708,9 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                 : (nb.FluidVolume > 0 ? nb.FluidDepth1To7 : (byte)7);
             if (nDepth != myDepth) return true;
         }
-        else if (!nb.IsSolid)
+        else if (sourceHasSolidFloor && !nb.IsSolid && !volume.GetVoxel(nx, y - 1, nz).IsSolid)
         {
-            // Open air border slopes down smoothly via meniscus interpolation
+            // Waterfall lip over open drop-off slopes down smoothly
             return true;
         }
         return false;

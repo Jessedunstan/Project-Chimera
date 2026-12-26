@@ -1,6 +1,8 @@
 using System;
+using Chimera.Core.Director;
 using Chimera.Core.Ecology.Neuro;
 using Chimera.Core.Macro.Atmosphere;
+using Chimera.Core.Macro.History;
 using Chimera.Core.Physics;
 using Chimera.Presentation.Godot.Camera;
 using Chimera.Presentation.Godot.UI;
@@ -22,6 +24,9 @@ public partial class MainWorld
     private TestSeedSnowTestSite? _snowTestSite;
     private TestSeedGeothermalGeyserSite? _geothermalGeyserSite;
     private TestSeedCreatureBestiarySite? _creatureBestiarySite;
+    private TestSeedOceanWavesSite? _oceanWavesSite;
+    private readonly DiegeticChronicleLedger _chronicleLedger = new(32);
+    private readonly CommanderChoreBarnEngine _choreBarn = new();
     private TestSeedNavigatorOverlay? _testSeedOverlay;
 
     private string _activeProjectGodSiteId = string.Empty;
@@ -62,6 +67,9 @@ public partial class MainWorld
 
         _creatureBestiarySite = new TestSeedCreatureBestiarySite { Name = "TestSeedCreatureBestiarySite" };
         AddChild(_creatureBestiarySite);
+
+        _oceanWavesSite = new TestSeedOceanWavesSite { Name = "TestSeedOceanWavesSite" };
+        AddChild(_oceanWavesSite);
 
         _testSeedOverlay = new TestSeedNavigatorOverlay { Name = "TestSeedNavigatorOverlay" };
         _testSeedOverlay.OnTeleportRequested += TeleportToProjectGodSite;
@@ -226,6 +234,17 @@ public partial class MainWorld
             if (!string.IsNullOrEmpty(_creatureBestiarySite.TelemetrySummary))
             {
                 siteSummary = _creatureBestiarySite.TelemetrySummary;
+                _lastMiningFeedback = siteSummary;
+            }
+        }
+
+        if (_oceanWavesSite != null && _activeProjectGodSiteId == "ocean_waves" &&
+            TestSeedSiteRegistry.TryGetSite("ocean_waves", out var oceanSite))
+        {
+            _oceanWavesSite.UpdateFrame(dt, oceanSite);
+            if (!string.IsNullOrEmpty(_oceanWavesSite.TelemetrySummary))
+            {
+                siteSummary = _oceanWavesSite.TelemetrySummary;
                 _lastMiningFeedback = siteSummary;
             }
         }
@@ -422,6 +441,126 @@ public partial class MainWorld
                 }
                 return false;
 
+            case "/ocean_storm":
+            case "ocean_storm":
+            case "/ocean_calm":
+            case "ocean_calm":
+            case "/ship_breach":
+            case "ship_breach":
+            case "/ship_repair":
+            case "ship_repair":
+                if (_oceanWavesSite != null)
+                {
+                    string oceanCmd = verb.StartsWith('/') ? verb : "/" + verb;
+                    string oceanMsg = _oceanWavesSite.ExecuteCommand(oceanCmd);
+                    if (!string.IsNullOrEmpty(oceanMsg))
+                    {
+                        _chronicleLedger.Record(_simBotTick, "OCEAN", oceanMsg);
+                        _lastMiningFeedback = oceanMsg;
+                        _testSeedOverlay?.SetChatStatus(oceanMsg);
+                        _commandChat?.AddLogMessage($"[color=#4fc3f7]🌊 {oceanMsg}[/color]");
+                        return true;
+                    }
+                }
+                return false;
+
+            case "/council_summon":
+            case "council_summon":
+                {
+                    var heroPos = _heroKinematicBody.Position;
+                    string briefing = _choreBarn.SummonCouncil(heroPos.X, heroPos.Y, heroPos.Z);
+                    _chronicleLedger.Record(_simBotTick, "COUNCIL", "Summoned 7 pledged companions");
+                    _lastMiningFeedback = briefing;
+                    _testSeedOverlay?.SetChatStatus(briefing);
+                    _commandChat?.AddLogMessage($"[color=#ffd54f]⛺ {briefing}[/color]");
+                    return true;
+                }
+
+            case "/chore_barn":
+            case "chore_barn":
+                {
+                    string briefing = _choreBarn.FormatBriefing();
+                    _lastMiningFeedback = briefing;
+                    _testSeedOverlay?.SetChatStatus(briefing);
+                    _commandChat?.AddLogMessage($"[color=#ffd54f]🌾 {briefing}[/color]");
+                    return true;
+                }
+
+            case "/chore":
+            case "chore":
+                if (parts.Length >= 3 && int.TryParse(parts[1], out int choreIdx) && Enum.TryParse<CompanionChoreType>(parts[2], true, out var choreType))
+                {
+                    if (_choreBarn.AssignChore(choreIdx, choreType))
+                    {
+                        string msg = $"Chore Barn: Companion #{choreIdx} ({_choreBarn.Slots[choreIdx].Name}) assigned to {choreType}.";
+                        _chronicleLedger.Record(_simBotTick, "CHORE", msg);
+                        _lastMiningFeedback = msg;
+                        _testSeedOverlay?.SetChatStatus(msg);
+                        _commandChat?.AddLogMessage($"[color=#aed581]✅ {msg}[/color]");
+                        return true;
+                    }
+                }
+                return false;
+
+            case "/parry":
+            case "parry":
+                if (_heroArm?.RagdollEngine != null)
+                {
+                    bool raised = _heroArm.RagdollEngine.BeginParryGuard();
+                    float staggerSec = 0.0f;
+                    bool parried = raised && _heroArm.RagdollEngine.EvaluateIncomingStrikeParry(14.0f, out staggerSec, out _);
+                    string msg = parried
+                        ? $"PARRY DEFLECTED! Enemy staggered {staggerSec:F2}s | RiposteReady={_heroArm.RagdollEngine.RiposteReady}"
+                        : "Parry guard failed (insufficient stamina or guard capacity).";
+                    _chronicleLedger.Record(_simBotTick, "COMBAT", msg);
+                    _lastMiningFeedback = msg;
+                    _testSeedOverlay?.SetChatStatus(msg);
+                    _commandChat?.AddLogMessage($"[color=#ffca28]🛡️ {msg}[/color]");
+                    return true;
+                }
+                return false;
+
+            case "/finisher":
+            case "finisher":
+                if (_heroArm?.RagdollEngine != null)
+                {
+                    bool fired = _heroArm.RagdollEngine.TriggerFinisherStrike(targetStaggered: true);
+                    string msg = fired
+                        ? "ACTIVE-RAGDOLL FINISHER! High-torque PD strike unleashed."
+                        : "Finisher unavailable (parry or stagger target first).";
+                    _chronicleLedger.Record(_simBotTick, "COMBAT", msg);
+                    _lastMiningFeedback = msg;
+                    _testSeedOverlay?.SetChatStatus(msg);
+                    _commandChat?.AddLogMessage($"[color=#ef5350]⚔️ {msg}[/color]");
+                    return true;
+                }
+                return false;
+
+            case "/chronicle":
+            case "chronicle":
+                {
+                    string sheet = _chronicleLedger.FormatBroadsheet(4);
+                    _lastMiningFeedback = sheet;
+                    _testSeedOverlay?.SetChatStatus(sheet);
+                    _commandChat?.AddLogMessage($"[color=#fff59d]📜 {sheet}[/color]");
+                    return true;
+                }
+
+            case "/voice":
+            case "voice":
+                if (parts.Length > 1)
+                {
+                    string rawSpeech = string.Join(' ', parts, 1, parts.Length - 1);
+                    var parsed = _voiceCommandParser.Parse(rawSpeech);
+                    string voiceMsg = $"Voice->Sim: {parsed.Action} target=({parsed.TargetX},{parsed.TargetY},{parsed.TargetZ}) conf={parsed.Confidence:F2}";
+                    _chronicleLedger.Record(_simBotTick, "VOICE", voiceMsg);
+                    _lastMiningFeedback = voiceMsg;
+                    _testSeedOverlay?.SetChatStatus(voiceMsg);
+                    _commandChat?.AddLogMessage($"[color=#80deea]🎙️ {voiceMsg}[/color]");
+                    return true;
+                }
+                return false;
+
             default:
                 return false;
         }
@@ -435,7 +574,8 @@ public partial class MainWorld
             or "bot_neuro_arena" or "neuro" or "arena" or "imperatives"
             or "snow_test" or "snowman_test"
             or "geothermal_geyser" or "geothermal" or "geyser_site"
-            or "creature_bestiary" or "bestiary";
+            or "creature_bestiary" or "bestiary"
+            or "ocean_waves";
     }
 
     private void TeleportToProjectGodSite(string siteId)
@@ -449,7 +589,7 @@ public partial class MainWorld
 
         // If the site matches a Chimera native proving ground without a custom PROJECT GOD site node, honor that too
         if (site.Id != "nature_foundry" && site.Id != "bot_neuro_arena" && site.Id != "snow_test"
-            && site.Id != "geothermal_geyser" && site.Id != "creature_bestiary" && !site.IsObsidianCubeArena)
+            && site.Id != "geothermal_geyser" && site.Id != "creature_bestiary" && site.Id != "ocean_waves" && !site.IsObsidianCubeArena)
         {
             var chimeraSpawn = ResolveTestScenarioSpawn(site.Id);
             if (chimeraSpawn.HasValue) destPos = chimeraSpawn.Value;
@@ -511,6 +651,10 @@ public partial class MainWorld
         else if (site.Id == "creature_bestiary" && _creatureBestiarySite != null)
         {
             stamped = _creatureBestiarySite.EnsureSiteBuilt(site, _voxelWorld, _stratigraphy);
+        }
+        else if (site.Id == "ocean_waves" && _oceanWavesSite != null)
+        {
+            stamped = _oceanWavesSite.EnsureSiteBuilt(site, _voxelWorld, _stratigraphy);
         }
 
         if (stamped)

@@ -176,6 +176,21 @@ public static class TestSeedSiteRegistry
         },
         new TestSiteDescriptor
         {
+            Id = "ocean_waves",
+            DisplayName = "No Man's Sky Spectral Ocean & Voxel Ship Hull",
+            Section = "Physics & Fluids",
+            Category = "Hydrology & Ships",
+            WorldX = 0,
+            WorldZ = -560,
+            SiteRadiusMeters = 56.0f,
+            Summary = "Dual-tier 8-cascade Gerstner SpectralOceanField with finite-depth shoaling, open-fetch attenuation, and destructible VoxelShipHullEngine.",
+            EvolutionHistory = "Graduated from PROJECT GOD Frontiers handoff into TEST SEED 3249654f4f44954.",
+            ProofScreenshotRelativePath = "proofs/test_ocean_waves.png",
+            DefaultLookYawDeg = 180.0f,
+            DefaultLookPitchDeg = -14.0f
+        },
+        new TestSiteDescriptor
+        {
             Id = "fluid_vfx",
             DisplayName = "Unified FluidFlux + FluidNinja Emergent Slider VFX",
             Section = "Physics & Fluids",

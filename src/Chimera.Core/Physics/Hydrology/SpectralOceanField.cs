@@ -140,8 +140,35 @@ public readonly struct OceanWaveCascade
 public sealed class SpectralOceanField
 {
     public const float GravityMs2 = 9.81f;
+    public const float SeawaterDensityKgM3 = 1025.0f;
+    public const float AtmosphericPressurePa = 101325.0f;
     public const float StandardSeaLevelPressureHPa = 1013.25f;
     public const int CascadeCount = 8;
+
+    public static float ComputeHydrostaticPressurePascals(float depthBelowSurfaceMeters)
+        => ComputeHydrostaticCrushPressurePa(depthBelowSurfaceMeters);
+
+    public static float ComputeHydrostaticCrushPressurePa(float depthBelowSurfaceMeters)
+    {
+        float d = MathF.Max(0.0f, depthBelowSurfaceMeters);
+        return AtmosphericPressurePa + SeawaterDensityKgM3 * GravityMs2 * d;
+    }
+
+    public static float ComputeVerticalBuoyancyAcceleration(
+        float submergedVolumeM3,
+        float bodyMassKg,
+        float waterOrbitalVelY,
+        float bodyVelY,
+        float verticalDragCoeff = 2.4f)
+    {
+        if (bodyMassKg <= 1e-4f) return 0.0f;
+        float displacedMassKg = MathF.Max(0.0f, submergedVolumeM3) * SeawaterDensityKgM3;
+        float buoyancyForceN = displacedMassKg * GravityMs2;
+        float gravityForceN = bodyMassKg * GravityMs2;
+        float relVelY = waterOrbitalVelY - bodyVelY;
+        float dragForceN = relVelY * MathF.Abs(relVelY) * verticalDragCoeff * SeawaterDensityKgM3 * 0.05f + relVelY * verticalDragCoeff * bodyMassKg;
+        return (buoyancyForceN - gravityForceN + dragForceN) / bodyMassKg;
+    }
 
     private static readonly float[] RelativeDirectionsRad =
     {

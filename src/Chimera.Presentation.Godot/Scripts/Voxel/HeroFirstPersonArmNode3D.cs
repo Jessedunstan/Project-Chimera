@@ -82,6 +82,7 @@ public partial class HeroFirstPersonArmNode3D : Node3D
 
     // Procedural swing state + ActiveRagdollLimbEngine PD-torque solver
     private readonly ActiveRagdollLimbEngine _ragdollEngine = new();
+    public ActiveRagdollLimbEngine RagdollEngine => _ragdollEngine;
     public ActiveRagdollArmSnapshot LatestRagdollSnapshot { get; private set; }
     public HeldItemPhysicsProfile HeldProfile => _ragdollEngine.HeldItem;
 

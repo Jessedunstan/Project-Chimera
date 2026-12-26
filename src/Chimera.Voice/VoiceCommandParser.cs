@@ -44,7 +44,8 @@ public sealed class VoiceCommandParser
             return new ParsedVoiceCommand(VoiceCommandAction.Unknown, "EmptyTranscript", Confidence: 0.0f, RawTranscript: transcript ?? "");
         }
 
-        return ParseInternal(transcript.AsSpan(), transcript);
+        string sanitized = VoiceCommandSanitizer.Sanitize(transcript);
+        return ParseInternal(sanitized.AsSpan(), transcript);
     }
 
     /// <summary>

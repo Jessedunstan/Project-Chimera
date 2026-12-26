@@ -430,4 +430,63 @@ public sealed class ActiveRagdollLimbEngine
             ContactJustCrossed = contactJustCrossed
         };
     }
+
+    public float ParryWindowRemainingSec { get; private set; }
+    public bool RiposteReady { get; private set; }
+
+    /// <summary>
+    /// Raises the active-ragdoll arm into a high-stiffness cross-guard parry stance (0.28s timed deflection window).
+    /// </summary>
+    public bool BeginParryGuard()
+    {
+        if (_stamina < 0.06f) return false;
+        ParryWindowRemainingSec = 0.28f;
+        _shoulderPitch = 0.35f;
+        _shoulderYaw = -0.38f;
+        _elbowFlex = 0.85f;
+        _wristRoll = 0.48f;
+        _stamina = MathF.Max(0.0f, _stamina - 0.04f);
+        return true;
+    }
+
+    /// <summary>
+    /// Evaluates whether an incoming strike is parried via timed guard window and momentum conservation.
+    /// </summary>
+    public bool EvaluateIncomingStrikeParry(float incomingMomentumKgMs, out float staggerDurationSec, out float recoilImpulseRadS)
+    {
+        float inertia = _heldItem.TotalShoulderInertiaKgM2;
+        float guardCapacity = (inertia * _heldItem.QualityFactor * 38.0f) + 8.0f;
+
+        if (ParryWindowRemainingSec > 0.0f && guardCapacity >= incomingMomentumKgMs * 0.45f)
+        {
+            ParryWindowRemainingSec = 0.0f;
+            RiposteReady = true;
+            staggerDurationSec = Math.Clamp(1.1f + _heldItem.QualityFactor * 0.35f, 0.9f, 2.2f);
+            recoilImpulseRadS = Math.Clamp(incomingMomentumKgMs / MathF.Max(0.35f, inertia) * 0.12f, 0.5f, 4.0f);
+            _shoulderPitchVel += recoilImpulseRadS;
+            return true;
+        }
+
+        staggerDurationSec = 0.0f;
+        recoilImpulseRadS = Math.Clamp(incomingMomentumKgMs / MathF.Max(0.35f, inertia) * 0.25f, 0.8f, 6.0f);
+        _shoulderPitchVel -= recoilImpulseRadS;
+        return false;
+    }
+
+    /// <summary>
+    /// Channels a high-torque PD-torque finisher strike when RiposteReady or target is staggered.
+    /// </summary>
+    public bool TriggerFinisherStrike(bool targetStaggered)
+    {
+        if (!RiposteReady && !targetStaggered) return false;
+        RiposteReady = false;
+        _phase = ActiveSwingPhase.Accelerating;
+        _phaseElapsed = 0.0f;
+        _contactFiredThisSwing = false;
+        _shoulderPitch = 0.88f;
+        _shoulderPitchVel = -12.5f * Math.Clamp(_heldItem.QualityFactor, 0.7f, 1.8f);
+        _torsoTwistVel = -5.5f;
+        _stamina = MathF.Max(0.0f, _stamina - 0.10f);
+        return true;
+    }
 }
