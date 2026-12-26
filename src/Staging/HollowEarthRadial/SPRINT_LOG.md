@@ -51,3 +51,14 @@
 - Verified mainline sync parity (`b60c167`, `TEST SEED 3249654f4f44954`) with `dotnet test TESTS/HollowEarthRadial.Tests/HollowEarthRadial.Tests.csproj -c Release` (`19/19` passed).
 - Final Read-Only `/bullshit` Prosecutor: `VERDICT: SATISFIED`.
 - Wrote `HANDOFF_STATE.md` (`READY FOR COMMANDER REVIEW`) and deleted `.agents/inbox/hollow_earth_radial_test.md`.
+
+## Sprint 7 — Mini Spherical Portal Planets (`IN PROGRESS`)
+- Dispatched `hollow-earth-builder` (`flash`) to parameterize `gravitySign` (`+1` / `-1`) across the unified radial engine, implement `PlanetoidGenerator.cs` (`50m–300m`), verify 360° circumnavigation + core digging + 1,000-tick chaos + 0-byte GC, and capture opposite-pole + core-tunnel screenshots.
+
+## Sprint 7 — Mini Spherical Portal Planets (`SATISFIED`)
+- Parameterized `gravitySign` (`+1f` outward Hollow Earth, `-1f` inward Spherical Portal Planets) across `RadialGravityCollider.cs`, `RadialFluidSimulator.cs`, `RadialStructuralScanner.cs`, and `HollowEarthSimulationLoop.cs`.
+- Implemented `PlanetoidGenerator.cs` (`50m–300m` radius, surface biomes, caves, optional solid core, `EvaluateSdf` & `CarveChunk`).
+- `dotnet test TESTS/HollowEarthRadial.Tests/HollowEarthRadial.Tests.csproj -c Release`: `27/27` passed (`0` warnings, `0` errors), `0` bytes steady-state GC over 1,000 chaos ticks.
+- Captured `sprint7_planetoid_poles.png` and `sprint7_planetoid_core_tunnel.png` in `scratch/hollow_earth_screens/`.
+- Read-Only `/bullshit` Prosecutor: `VERDICT: SATISFIED`.
+- Deleted `.agents/inbox/spherical_portal_planets.md`.

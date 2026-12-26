@@ -41,3 +41,9 @@
   - Check `git status` and mainline `TEST SEED 3249654f4f44954` sync parity.
   - **Gate:** Read-Only `/bullshit` Prosecutor inspects code, tests, GC, chaos fuzz, and PNG screenshots via `read_file` and returns `SATISFIED`.
   - Write `HANDOFF_STATE.md` (`READY FOR COMMANDER REVIEW`) and delete `.agents/inbox/hollow_earth_radial_test.md`.
+
+- [x] **Sprint 7 — Mini Spherical Portal Planets (`REQ-PRT-01`, Unified `gravitySign = -1` Engine)**
+  - Parameterize `gravitySign` (`+1` outward Hollow Earth, `-1` inward Spherical Portal Planet) across `RadialGravityCollider.cs`, `RadialFluidSimulator.cs`, `RadialStructuralScanner.cs`, and `HollowEarthSimulationLoop.cs`.
+  - Implement `PlanetoidGenerator.cs` (`50m–300m` radius, surface biomes, caves, optional solid core).
+  - Verify 360° circumnavigation, core digging, `0–7` inward fluids, inward cave-ins, `0-byte` GC, and `1,000-tick` chaos fuzz in `SphericalPortalPlanetTests.cs`.
+  - Capture opposite-pole & core-tunnel PNGs and pass Read-Only `/bullshit` Prosecutor (`SATISFIED`).

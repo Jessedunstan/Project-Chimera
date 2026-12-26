@@ -7,7 +7,7 @@
 
 ## 1. Procedural Portals & Safe Hub
 
-- [x] **[REQ-PRT-01] Alien Physics Portals (*Midnight Gospel* Style):** Random world portals transport players into alien universes with altered physical laws and bodies (e.g., bouncing as a ball under inverted gravity). Includes community-created portals, an *Interstellar*-bookshelf-style portal area, friend invites, and public server publishing.
+- [x] **[REQ-PRT-01] Alien Physics Portals (*Midnight Gospel* Style):** Random world portals transport players into alien universes with altered physical laws and bodies (e.g., bouncing as a ball under inverted gravity, or **mini walkable/destructible spherical planetoids** powered by the unified radial-gravity R&D engine). Includes community-created portals, an *Interstellar*-bookshelf-style portal area, friend invites, and public server publishing.
 - [x] **[REQ-PRT-02] Birth Origin Portal & Central Column:** A portal opens near the player's birthplace on day one; the age-`16` intro quest meets the nearest relative there. Bonded NPCs and friended players can traverse each other's portals. Central map houses all portals in a towering vertical column inside a `2 km` protected zone (indestructible, non-editable, zero damage).
 
 ---

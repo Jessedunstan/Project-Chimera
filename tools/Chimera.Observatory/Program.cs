@@ -8,6 +8,8 @@ using System.IO;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Chimera.Core.Ecology;
+using Chimera.Core.Macro.Materials;
 using System.Threading;
 using System.Threading.Tasks;
 using Chimera.Core.Simulation;
@@ -229,6 +231,24 @@ public static class Program
                 return;
             }
 
+            if (path == "/bestiary" || path == "/bestiary.html")
+            {
+                string bestiaryHtmlPath = Path.Combine(Path.GetDirectoryName(indexPath) ?? ".", "bestiary.html");
+                if (!File.Exists(bestiaryHtmlPath))
+                    bestiaryHtmlPath = Path.Combine(Directory.GetCurrentDirectory(), "tools", "Chimera.Observatory", "wwwroot", "bestiary.html");
+                string html = File.Exists(bestiaryHtmlPath)
+                    ? File.ReadAllText(bestiaryHtmlPath)
+                    : "<h1>Chimera Observatory: bestiary.html not found</h1>";
+                WriteBytes(res, Encoding.UTF8.GetBytes(html), "text/html; charset=utf-8");
+                return;
+            }
+
+            if (path == "/api/bestiary")
+            {
+                WriteJson(res, BuildBestiaryAnd3DAssetsPayload());
+                return;
+            }
+
             if (path == "/api/roadmap")
             {
                 string repoRoot = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(indexPath) ?? ".", "..", "..", ".."));
@@ -274,6 +294,35 @@ public static class Program
                 lock (StateLock)
                 {
                     bool ok = engine.TryGetBotBrainSnapshot(slot, out var b, out var g);
+                    engine.TryGetBotVitalsSnapshot(slot, out var vitals);
+                    Span<float> act = stackalloc float[ChimeraObservatoryEngine.NeuronTrackCount];
+                    Span<float> ages = stackalloc float[ChimeraObservatoryEngine.NeuronTrackCount];
+                    engine.CopyBotNeuronHeatmap(slot, act, ages);
+
+                    var neuronDict = new Dictionary<string, object>(ChimeraObservatoryEngine.NeuronTrackCount);
+                    for (int n = 0; n < ChimeraObservatoryEngine.NeuronTrackCount; n++)
+                    {
+                        neuronDict[ChimeraObservatoryEngine.TrackedNeuronIds[n]] = new
+                        {
+                            val = act[n],
+                            ageSec = ages[n]
+                        };
+                    }
+
+                    var cfSpan = engine.GetCounterfactualFailures();
+                    var cfList = new List<object>(cfSpan.Length);
+                    for (int c = 0; c < cfSpan.Length; c++)
+                    {
+                        cfList.Add(new
+                        {
+                            botId = cfSpan[c].BotId,
+                            deathTick = cfSpan[c].DeathTick,
+                            cause = cfSpan[c].Cause,
+                            failedWant = cfSpan[c].FailedDominantWant,
+                            lesson = cfSpan[c].CounterfactualLesson
+                        });
+                    }
+
                     payload = new
                     {
                         tick = engine.CurrentTick,
@@ -281,6 +330,19 @@ public static class Program
                         slot,
                         valid = ok,
                         dominantWant = b.DominantWant.ToString(),
+                        vitals = new
+                        {
+                            health = vitals.Health,
+                            alive = vitals.Alive,
+                            heat01 = vitals.Heat01,
+                            pressure01 = vitals.Pressure01,
+                            sleepingInBed = vitals.SleepingInBed,
+                            night01 = vitals.NightFactor01,
+                            playerOpinion = vitals.PlayerOpinion,
+                            peerOpinion = vitals.AveragePeerOpinion
+                        },
+                        neurons = neuronDict,
+                        counterfactuals = cfList,
                         genes = new
                         {
                             metabolicRate = g.MetabolicRate,
@@ -485,7 +547,8 @@ public static class Program
                         CommandQueue.Enqueue(e => e.ResetWorld(e.Seed, e.AnchorX, e.AnchorZ, initialBots: 10));
                         break;
                     case "launch_godot":
-                        TryLaunchGodotSpectate(currentSeed);
+                        int followBot = root.TryGetProperty("bot", out var bv) ? bv.GetInt32() : -1;
+                        TryLaunchGodotSpectate(currentSeed, followBot);
                         break;
                 }
 
@@ -503,17 +566,149 @@ public static class Program
         }
     }
 
-    private static void TryLaunchGodotSpectate(ulong seed)
+    private static object BuildBestiaryAnd3DAssetsPayload()
+    {
+        var organic = new List<object>();
+        foreach (CreatureSpeciesId id in Enum.GetValues<CreatureSpeciesId>())
+        {
+            if (id == CreatureSpeciesId.None) continue;
+            var p = CreatureEmbodimentProfile.Resolve(id);
+            organic.Add(new
+            {
+                id = id.ToString(),
+                name = id.ToString(),
+                kind = "organic",
+                category = p.Category.ToString(),
+                locomotion = p.Locomotion.ToString(),
+                pathfinding = p.Pathfinding.ToString(),
+                massKg = Math.Round(p.BaseMassKg, 1),
+                statureM = Math.Round(p.AdultStatureMeters, 2),
+                moveSpeedMs = Math.Round(p.MoveSpeedMs, 1),
+                joints = p.SkeletalJointCount,
+                armor = p.NaturalArmorDensity,
+                thermalComfortK = p.ThermalComfortK,
+                activeRagdoll = p.UsesActiveRagdoll,
+                canBreakTrees = p.CanBreakTreesByWalking,
+                treeAffordance = HabitatAffordanceEngine.EvaluateAffordance(p.HabitatKind, WorldFeatureKind.Tree, p.BaseMassKg).ToString(),
+                bedAffordance = HabitatAffordanceEngine.EvaluateAffordance(p.HabitatKind, WorldFeatureKind.Bed, p.BaseMassKg).ToString(),
+                waterAffordance = HabitatAffordanceEngine.EvaluateAffordance(p.HabitatKind, WorldFeatureKind.WaterBasin, p.BaseMassKg).ToString(),
+                brain = new
+                {
+                    metabolicRate = Math.Round(p.DefaultBrainTraits.MetabolicRate, 2),
+                    painSens = Math.Round(p.DefaultBrainTraits.PainSensitivity, 2),
+                    empathy = Math.Round(p.DefaultBrainTraits.Empathy, 2),
+                    curiosity = Math.Round(p.DefaultBrainTraits.Curiosity, 2)
+                }
+            });
+        }
+
+        (string Id, string Name, float MassKg, float HeightM, string Role)[] plants =
+        {
+            ("oak_tree", "Oak Tree (WoodOak)", 1800f, 7.5f, "Timber for Dwarf Houses; Canopy Shelter/Food for Birds & Lizards; Toppled by Giant Crabs"),
+            ("pine_tree", "Pine Tree (WoodPine)", 1400f, 9.0f, "Timber & Resin; High-Altitude Canopy Cover; Toppled by Megafauna"),
+            ("redwood_tree", "Redwood / Yggdrasil (WoodRedwood)", 8500f, 24.0f, "Massive Timber & Multi-Species Habitat"),
+            ("tower_cap", "Subterranean Tower Cap (WoodTowerCap)", 950f, 6.0f, "Underground Timber & Cavern Fauna Shelter"),
+            ("plump_helmet", "Plump Helmet (FloraPlumpHelmet)", 2.5f, 0.45f, "Edible Fungal Crop & Dwarven Brewing"),
+            ("cave_wheat", "Cave Wheat (FloraCaveWheat)", 1.2f, 0.65f, "Subterranean Grain Crop for Flour & Beer"),
+            ("biolum_fungus", "Bioluminescent Fungus", 1.8f, 0.50f, "Cavern Light Source & Grazer Forage")
+        };
+        foreach (var pl in plants)
+        {
+            organic.Add(new
+            {
+                id = pl.Id,
+                name = pl.Name,
+                kind = "organic",
+                category = "Plant",
+                locomotion = CreatureLocomotionKind.StaticRootedFlora.ToString(),
+                pathfinding = CreaturePathfindingKind.NoneRooted.ToString(),
+                massKg = pl.MassKg,
+                statureM = pl.HeightM,
+                moveSpeedMs = 0.0,
+                joints = 0,
+                armor = 12,
+                thermalComfortK = 293,
+                activeRagdoll = false,
+                canBreakTrees = false,
+                treeAffordance = pl.Role,
+                bedAffordance = "None",
+                waterAffordance = "SoilMoistureUptake",
+                brain = new { metabolicRate = 0.2, painSens = 0.0, empathy = 0.0, curiosity = 0.0 }
+            });
+        }
+
+        var modeled = new List<object>();
+        const string forgeRoot = @"C:\Users\para-\Documents\antigravity\ChimeraForge\workspace\assets";
+        if (Directory.Exists(forgeRoot))
+        {
+            foreach (string dir in Directory.GetDirectories(forgeRoot))
+            {
+                string folder = Path.GetFileName(dir);
+                string[] glbs = Directory.GetFiles(dir, "*.glb", SearchOption.AllDirectories);
+                if (glbs.Length == 0) continue;
+
+                string cat = Classify3DAssetCategory(folder);
+                bool hasGodot = Directory.Exists(Path.Combine(dir, "export", "godot")) && Directory.GetFiles(Path.Combine(dir, "export", "godot"), "*.glb").Length > 0;
+                bool hasRigged = Directory.Exists(Path.Combine(dir, "export", "rigged")) && Directory.GetFiles(Path.Combine(dir, "export", "rigged"), "*.glb").Length > 0;
+                string primaryGlb = glbs[0];
+
+                modeled.Add(new
+                {
+                    id = folder,
+                    name = folder.Replace('_', ' '),
+                    kind = "modeled_3d",
+                    category = cat,
+                    glbCount = glbs.Length,
+                    hasGodotExport = hasGodot,
+                    hasRiggedExport = hasRigged,
+                    primaryGlbPath = primaryGlb,
+                    affordance = Infer3DAssetAffordance(folder)
+                });
+            }
+        }
+
+        return new { organicLife = organic, modeledAssets = modeled };
+    }
+
+    private static string Classify3DAssetCategory(string name)
+    {
+        string l = name.ToLowerInvariant();
+        if (l.StartsWith("cre_") || l.Contains("wyvern")) return "3D Creatures & Rigs";
+        if (l.Contains("blade") || l.Contains("sword") || l.Contains("axe") || l.Contains("hammer") || l.Contains("dagger")
+            || l.Contains("pickaxe") || l.Contains("shovel") || l.Contains("spear") || l.Contains("crossbow") || l.Contains("shield")
+            || l.Contains("buckler") || l.Contains("mace") || l.Contains("pike") || l.Contains("halberd") || l.Contains("scalpel"))
+            return "3D Weapons & Tools";
+        if (l.Contains("bed") || l.Contains("chair") || l.Contains("table") || l.Contains("anvil") || l.Contains("desk")
+            || l.Contains("barrel") || l.Contains("cabinet") || l.Contains("chest") || l.Contains("crucible") || l.Contains("cauldron")
+            || l.Contains("loom") || l.Contains("sawmill") || l.Contains("quern") || l.Contains("throne") || l.Contains("bench"))
+            return "3D Furniture & Stations";
+        return "3D Architecture & Props";
+    }
+
+    private static string Infer3DAssetAffordance(string name)
+    {
+        string l = name.ToLowerInvariant();
+        if (l.Contains("bed")) return "SleepAndRecover (Dwarf Bed)";
+        if (l.Contains("table") || l.Contains("chair")) return "EatAtTable / Comfort";
+        if (l.Contains("brazier") || l.Contains("crucible") || l.Contains("forge")) return "WarmthAndMorale / Smelting";
+        if (l.Contains("anvil") || l.Contains("sawmill") || l.Contains("loom")) return "CraftGoods (Workshop Station)";
+        if (l.Contains("tree")) return "HarvestTimberForHouse / CanopyHideAndForage";
+        if (l.StartsWith("cre_") || l.Contains("wyvern")) return "Embodied Creature Rig (.glb)";
+        return "World Prop / Structural Architecture";
+    }
+
+    private static void TryLaunchGodotSpectate(ulong seed, int followBotSlot = -1)
     {
         const string godotExe = @"C:\Users\para-\chimera_tools\godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64.exe";
         const string projDir = @"C:\Users\para-\Documents\antigravity\Project Chimera\src\Chimera.Presentation.Godot";
         string seedArg = seed == ChimeraObservatoryEngine.DefaultTestSeed ? "3249654f4f44954" : seed.ToString("x");
+        string followArg = followBotSlot >= 0 ? $" --follow-bot {followBotSlot}" : "";
         if (File.Exists(godotExe) && Directory.Exists(projDir))
         {
             Process.Start(new ProcessStartInfo
             {
                 FileName = godotExe,
-                Arguments = $"--path \"{projDir}\" -- --seed {seedArg}",
+                Arguments = $"--path \"{projDir}\" -- --seed {seedArg}{followArg}",
                 UseShellExecute = true
             });
         }

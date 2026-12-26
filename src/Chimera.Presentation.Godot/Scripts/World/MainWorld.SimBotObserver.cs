@@ -39,6 +39,11 @@ public partial class MainWorld
                 InitializeSimBotExplorer(anchor);
             }
 
+            if (Game.GameManager.FollowBotIndexOnStart >= 0)
+            {
+                _observedSimBotIndex = Game.GameManager.FollowBotIndexOnStart;
+            }
+
             _thirdPersonSimBotFollow = true;
             _cameraController?.SetThirdPersonSimBotFollow(true);
             if (_heroArm != null) _heroArm.Visible = false;

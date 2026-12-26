@@ -110,6 +110,10 @@ public partial class MainWorld
         };
         AddChild(_cameraController);
         _cameraController.SetHeroPosition(spawnPos);
+        if (GameManager.FollowBotIndexOnStart >= 0)
+        {
+            SetThirdPersonSimBotFollow(true);
+        }
 
         // Law IX & Law X: First-Person Embodied Arm & Voxel Tool Rig
         _heroArm = new HeroFirstPersonArmNode3D { Name = "HeroFirstPersonArm" };

@@ -141,7 +141,8 @@
     <button onclick="setSpeed(100)" id="spd-100">100x</button>
     <button onclick="setSpeed(500)" id="spd-500">500x</button>
     <button onclick="setSpeed(1000)" id="spd-1000">1000x MAX</button>
-    <button class="godot" onclick="sendControl({action:'launch_godot'})">🎮 Jump Into 3D (Godot)</button>
+    <button class="godot" onclick="sendControl({action:'launch_godot', bot: selectedBotId !== null ? selectedBotId - 1 : -1})">🎮 Follow Bot in 3D (Hero 3rd Person)</button>
+    <a href="/bestiary" style="text-decoration:none;"><button type="button">🧬 Bestiary &amp; 3D Assets</button></a>
     <a href="/lattice" style="text-decoration:none;"><button type="button">🧠 Causal Lattice</button></a>
     <a href="/roadmap" style="text-decoration:none;"><button type="button">🗺️ Fork Roadmap</button></a>
     <button class="danger" onclick="resetSim()">🔄 Reset</button>

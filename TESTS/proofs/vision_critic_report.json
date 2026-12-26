@@ -1,15 +1,77 @@
-﻿{
-    "fileName":  "screenshot_horizon_erdtree.png",
-    "relativePath":  "horizon_impostors\\screenshot_horizon_erdtree.png",
-    "fileSizeBytes":  337794,
-    "timestamp":  "2026-12-22T22:23:02.9687570+13:00",
-    "rubricVersion":  "1.0.0",
-    "expectedValidation":  "Far-LOD 594m emerald Erdtree mega-tree silhouette with fluted trunk, cantilevered boughs, and multi-tier branching canopy clusters framed unobstructed against the horizon sky on TEST SEED 3249654f4f44954.",
-    "depicted":  "",
-    "verdict":  "UNVERIFIED_FAIL",
-    "checks":  [
-                   "Resolution: 1152x648 (329.9 KB).",
-                   "Optical luma mean=0.593, var=0.0769, darkOverlayRatio=25.0%.",
-                   "FAIL-CLOSED: Local vision model offline; requires multimodal agent/human visual inspection before passing."
-               ]
-}
+﻿[
+    {
+        "fileName":  "2_teleport_2_after_30s.png",
+        "relativePath":  "50_teleport_streaming\\2_teleport_2_after_30s.png",
+        "fileSizeBytes":  1314835,
+        "timestamp":  "2026-12-24T18:43:49.2311563+13:00",
+        "rubricVersion":  "1.0.0",
+        "expectedValidation":  "",
+        "depicted":  "",
+        "verdict":  "UNVERIFIED_FAIL",
+        "checks":  [
+                       "Resolution: 1152x648 (1284 KB).",
+                       "Optical luma mean=0.539, var=0.0368, darkOverlayRatio=0.5%.",
+                       "FAIL: No -ExpectedValidation criterion provided (cannot pass visual gate without explicit validation target)."
+                   ]
+    },
+    {
+        "fileName":  "2_teleport_2_after_10s.png",
+        "relativePath":  "50_teleport_streaming\\2_teleport_2_after_10s.png",
+        "fileSizeBytes":  1308645,
+        "timestamp":  "2026-12-24T18:43:49.2770944+13:00",
+        "rubricVersion":  "1.0.0",
+        "expectedValidation":  "",
+        "depicted":  "",
+        "verdict":  "UNVERIFIED_FAIL",
+        "checks":  [
+                       "Resolution: 1152x648 (1278 KB).",
+                       "Optical luma mean=0.534, var=0.0360, darkOverlayRatio=0.5%.",
+                       "FAIL: No -ExpectedValidation criterion provided (cannot pass visual gate without explicit validation target)."
+                   ]
+    },
+    {
+        "fileName":  "1_teleport_1_after_30s.png",
+        "relativePath":  "50_teleport_streaming\\1_teleport_1_after_30s.png",
+        "fileSizeBytes":  1054165,
+        "timestamp":  "2026-12-24T18:43:49.2880255+13:00",
+        "rubricVersion":  "1.0.0",
+        "expectedValidation":  "",
+        "depicted":  "",
+        "verdict":  "UNVERIFIED_FAIL",
+        "checks":  [
+                       "Resolution: 1152x648 (1029.5 KB).",
+                       "Optical luma mean=0.590, var=0.0812, darkOverlayRatio=7.8%.",
+                       "FAIL: No -ExpectedValidation criterion provided (cannot pass visual gate without explicit validation target)."
+                   ]
+    },
+    {
+        "fileName":  "1_teleport_1_after_10s.png",
+        "relativePath":  "50_teleport_streaming\\1_teleport_1_after_10s.png",
+        "fileSizeBytes":  1085796,
+        "timestamp":  "2026-12-24T18:43:49.2993009+13:00",
+        "rubricVersion":  "1.0.0",
+        "expectedValidation":  "",
+        "depicted":  "",
+        "verdict":  "UNVERIFIED_FAIL",
+        "checks":  [
+                       "Resolution: 1152x648 (1060.3 KB).",
+                       "Optical luma mean=0.578, var=0.0769, darkOverlayRatio=7.8%.",
+                       "FAIL: No -ExpectedValidation criterion provided (cannot pass visual gate without explicit validation target)."
+                   ]
+    },
+    {
+        "fileName":  "view_3_steppe_foreground.png",
+        "relativePath":  "50_visual_parity_pass3\\view_3_steppe_foreground.png",
+        "fileSizeBytes":  1762424,
+        "timestamp":  "2026-12-24T18:43:49.3101646+13:00",
+        "rubricVersion":  "1.0.0",
+        "expectedValidation":  "",
+        "depicted":  "",
+        "verdict":  "UNVERIFIED_FAIL",
+        "checks":  [
+                       "Resolution: 1152x648 (1721.1 KB).",
+                       "Optical luma mean=0.617, var=0.0416, darkOverlayRatio=1.0%.",
+                       "FAIL: No -ExpectedValidation criterion provided (cannot pass visual gate without explicit validation target)."
+                   ]
+    }
+]

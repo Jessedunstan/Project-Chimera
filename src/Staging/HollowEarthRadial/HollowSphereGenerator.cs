@@ -25,6 +25,10 @@ public readonly struct HollowSphereConfig : IEquatable<HollowSphereConfig>
     public readonly float SoilLayerThickness;
     public readonly float BedrockLayerThickness;
     public readonly float CavernThreshold;
+    public readonly float ManaSeaOuterRadius;
+
+    public bool HasManaSea => ManaSeaOuterRadius > OuterRadius;
+    public float EffectiveOuterRadius => MathF.Max(OuterRadius, ManaSeaOuterRadius);
 
     public static HollowSphereConfig Default => new(
         seed: HollowEarthSeedMirror.CanonicalTestSeed,
@@ -35,7 +39,29 @@ public readonly struct HollowSphereConfig : IEquatable<HollowSphereConfig>
         reliefFrequency: 2.6f,
         soilLayerThickness: 2.5f,
         bedrockLayerThickness: 2.5f,
-        cavernThreshold: 0.085f);
+        cavernThreshold: 0.085f,
+        manaSeaOuterRadius: 44.0f);
+
+    /// <summary>
+    /// Creates a full regular-map-scale (+/-500m) Hollow Earth configuration with an 840m diameter
+    /// interior cavity (<c>InnerRadius = 420m</c>), 80m deep stratified crust (<c>OuterRadius = 500m</c>),
+    /// and a 40m deep outer bioluminescent Blue Sea of Mana Lake (<c>ManaSeaOuterRadius = 540m</c>).
+    /// Stream chunks on demand via <see cref="HollowSphereGenerator.CreateStreamingWorld"/> and
+    /// <see cref="HollowSphereGenerator.CarveChunk"/>.
+    /// </summary>
+    public static HollowSphereConfig CreateFullScale(
+        ulong seed = HollowEarthSeedMirror.CanonicalTestSeed,
+        Vector3 sphereCenter = default) => new(
+        seed: seed,
+        sphereCenter: sphereCenter,
+        innerRadius: 420.0f,
+        outerRadius: 500.0f,
+        reliefAmplitude: 18.0f,
+        reliefFrequency: 4.5f,
+        soilLayerThickness: 6.0f,
+        bedrockLayerThickness: 8.0f,
+        cavernThreshold: 0.095f,
+        manaSeaOuterRadius: 540.0f);
 
     public HollowSphereConfig(
         ulong seed = HollowEarthSeedMirror.CanonicalTestSeed,
@@ -46,7 +72,8 @@ public readonly struct HollowSphereConfig : IEquatable<HollowSphereConfig>
         float reliefFrequency = 2.6f,
         float soilLayerThickness = 2.5f,
         float bedrockLayerThickness = 2.5f,
-        float cavernThreshold = 0.085f)
+        float cavernThreshold = 0.085f,
+        float manaSeaOuterRadius = -1.0f)
     {
         if (innerRadius < 8.0f)
         {
@@ -55,6 +82,10 @@ public readonly struct HollowSphereConfig : IEquatable<HollowSphereConfig>
         if (outerRadius < innerRadius + 4.0f)
         {
             throw new ArgumentOutOfRangeException(nameof(outerRadius), outerRadius, "OuterRadius must be at least InnerRadius + 4.0f voxels.");
+        }
+        if (manaSeaOuterRadius >= 0.0f && manaSeaOuterRadius < outerRadius)
+        {
+            throw new ArgumentOutOfRangeException(nameof(manaSeaOuterRadius), manaSeaOuterRadius, "ManaSeaOuterRadius must be >= OuterRadius when specified.");
         }
 
         Seed = seed;
@@ -66,6 +97,7 @@ public readonly struct HollowSphereConfig : IEquatable<HollowSphereConfig>
         SoilLayerThickness = Math.Clamp(soilLayerThickness, 0.5f, outerRadius - innerRadius - 1.5f);
         BedrockLayerThickness = Math.Clamp(bedrockLayerThickness, 1.0f, outerRadius - innerRadius - 1.5f);
         CavernThreshold = Math.Clamp(cavernThreshold, 0.0f, 0.35f);
+        ManaSeaOuterRadius = manaSeaOuterRadius < 0.0f ? outerRadius : manaSeaOuterRadius;
     }
 
     public bool Equals(HollowSphereConfig other) =>
@@ -77,15 +109,16 @@ public readonly struct HollowSphereConfig : IEquatable<HollowSphereConfig>
         ReliefFrequency.Equals(other.ReliefFrequency) &&
         SoilLayerThickness.Equals(other.SoilLayerThickness) &&
         BedrockLayerThickness.Equals(other.BedrockLayerThickness) &&
-        CavernThreshold.Equals(other.CavernThreshold);
+        CavernThreshold.Equals(other.CavernThreshold) &&
+        ManaSeaOuterRadius.Equals(other.ManaSeaOuterRadius);
 
     public override bool Equals(object? obj) => obj is HollowSphereConfig other && Equals(other);
 
-    public override int GetHashCode() => HashCode.Combine(Seed, SphereCenter, InnerRadius, OuterRadius, ReliefAmplitude);
+    public override int GetHashCode() => HashCode.Combine(Seed, SphereCenter, InnerRadius, OuterRadius, ReliefAmplitude, ManaSeaOuterRadius);
 }
 
 /// <summary>
-/// Unmanaged summary receipt produced by <see cref="HollowSphereGenerator.Carve"/>.
+/// Unmanaged summary receipt produced by <see cref="HollowSphereGenerator.Carve"/> or <see cref="HollowSphereGenerator.CarveChunk"/>.
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
 public readonly struct HollowSphereCarveReceipt
@@ -99,6 +132,7 @@ public readonly struct HollowSphereCarveReceipt
     public readonly long AirCavityVoxelCount;
     public readonly long MantleCavernVoxelCount;
     public readonly long SoilSurfaceVoxelCount;
+    public readonly long ManaSeaVoxelCount;
 
     public HollowSphereCarveReceipt(
         ulong seed,
@@ -109,7 +143,8 @@ public readonly struct HollowSphereCarveReceipt
         long solidVoxelCount,
         long airCavityVoxelCount,
         long mantleCavernVoxelCount,
-        long soilSurfaceVoxelCount)
+        long soilSurfaceVoxelCount,
+        long manaSeaVoxelCount = 0)
     {
         Seed = seed;
         SphereCenter = sphereCenter;
@@ -120,6 +155,7 @@ public readonly struct HollowSphereCarveReceipt
         AirCavityVoxelCount = airCavityVoxelCount;
         MantleCavernVoxelCount = mantleCavernVoxelCount;
         SoilSurfaceVoxelCount = soilSurfaceVoxelCount;
+        ManaSeaVoxelCount = manaSeaVoxelCount;
     }
 }
 
@@ -165,10 +201,12 @@ public static class HollowSphereGenerator
 {
     private const float VoxelCenterOffset = 0.5f;
     private const float CavernMarginFromInner = 2.5f;
+    private const float MaxEagerCarveRadius = 160.0f;
 
     /// <summary>
-    /// Creates a fresh <see cref="VoxelWorld"/>, carves the hollow sphere defined by <paramref name="config"/>,
+    /// Creates a fresh <see cref="VoxelWorld"/>, carves the compact hollow sphere defined by <paramref name="config"/>,
     /// marks all chunks dirty, and pairs it with a smooth <see cref="DualContourMesher"/> and <see cref="DragonSunLighting"/>.
+    /// For full-scale (+/-500m) worlds, use <see cref="CreateStreamingWorld"/> + <see cref="CarveChunk"/>.
     /// </summary>
     public static HollowSphereWorld CreateCarvedWorld(in HollowSphereConfig config)
     {
@@ -197,10 +235,49 @@ public static class HollowSphereGenerator
     public static HollowSphereWorld CreateCarvedWorld() => CreateCarvedWorld(HollowSphereConfig.Default);
 
     /// <summary>
-    /// Carves the hollow sphere directly into <paramref name="world"/> across the chunk bounding box covering
-    /// <see cref="HollowSphereConfig.SphereCenter"/> +/- (<see cref="HollowSphereConfig.OuterRadius"/> + 2).
+    /// Creates a lazy/streaming <see cref="HollowSphereWorld"/> (e.g., for <see cref="HollowSphereConfig.CreateFullScale"/>)
+    /// without eagerly allocating the full sphere volume. Stream individual chunks on demand via <see cref="CarveChunk"/>.
     /// </summary>
-    public static HollowSphereCarveReceipt Carve(VoxelWorld world, in HollowSphereConfig config)
+    public static HollowSphereWorld CreateStreamingWorld(in HollowSphereConfig config)
+    {
+        var world = new VoxelWorld
+        {
+            StreamsChunks = true,
+            Stratigraphy = null
+        };
+
+        var receipt = new HollowSphereCarveReceipt(
+            config.Seed,
+            config.SphereCenter,
+            default,
+            default,
+            chunkCount: 0,
+            solidVoxelCount: 0,
+            airCavityVoxelCount: 0,
+            mantleCavernVoxelCount: 0,
+            soilSurfaceVoxelCount: 0,
+            manaSeaVoxelCount: 0);
+
+        var mesher = new DualContourMesher(stratigraphy: null);
+        var meshPool = new ChunkMeshDataPool(maxCapacity: 256);
+        var sunConfig = new DragonSunConfig(
+            seed: config.Seed,
+            sphereCenter: config.SphereCenter,
+            referenceRadius: config.InnerRadius);
+        var dragonSun = new DragonSunLighting(in sunConfig);
+
+        return new HollowSphereWorld(config, receipt, world, mesher, meshPool, dragonSun);
+    }
+
+    /// <summary>
+    /// Lazily carves a single <c>16x16x16</c> chunk at <paramref name="coord"/> into <paramref name="world"/>
+    /// according to <paramref name="config"/> (including interior cavity, stratified crust, mantle caverns,
+    /// outer <see cref="MaterialId.RockSlade"/> barrier, and outer Blue Sea of Mana Lake).
+    /// </summary>
+    public static HollowSphereCarveReceipt CarveChunk(
+        VoxelWorld world,
+        in HollowSphereConfig config,
+        ChunkCoord coord)
     {
         ArgumentNullException.ThrowIfNull(world);
 
@@ -209,13 +286,62 @@ public static class HollowSphereGenerator
         ulong mineralSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_minerals"u8);
         ulong moistureSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_moisture"u8);
 
+        CarveChunkWithSeeds(
+            world,
+            in config,
+            coord,
+            reliefSeed,
+            cavernSeed,
+            mineralSeed,
+            moistureSeed,
+            out long solidCount,
+            out long airCavityCount,
+            out long mantleCavernCount,
+            out long soilSurfaceCount,
+            out long manaSeaCount);
+
+        return new HollowSphereCarveReceipt(
+            config.Seed,
+            config.SphereCenter,
+            coord,
+            coord,
+            chunkCount: 1,
+            solidCount,
+            airCavityCount,
+            mantleCavernCount,
+            soilSurfaceCount,
+            manaSeaCount);
+    }
+
+    /// <summary>
+    /// Carves the hollow sphere directly into <paramref name="world"/> across the chunk bounding box covering
+    /// <see cref="HollowSphereConfig.SphereCenter"/> +/- (<see cref="HollowSphereConfig.EffectiveOuterRadius"/> + 2).
+    /// Intended for compact spheres; full-scale spheres (&gt; 160m radius) must stream via <see cref="CarveChunk"/>.
+    /// </summary>
+    public static HollowSphereCarveReceipt Carve(VoxelWorld world, in HollowSphereConfig config)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+
+        float effectiveRadius = config.EffectiveOuterRadius;
+        if (effectiveRadius > MaxEagerCarveRadius)
+        {
+            throw new InvalidOperationException(
+                $"EffectiveOuterRadius ({effectiveRadius:F1}m) exceeds eager Carve() limit ({MaxEagerCarveRadius:F1}m). " +
+                "Use CreateStreamingWorld() and CarveChunk() to stream +/-500m worlds lazily.");
+        }
+
+        ulong reliefSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_relief"u8);
+        ulong cavernSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_caverns"u8);
+        ulong mineralSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_minerals"u8);
+        ulong moistureSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_moisture"u8);
+
         int padding = 2;
-        int minWx = (int)MathF.Floor(config.SphereCenter.X - config.OuterRadius - padding);
-        int maxWx = (int)MathF.Ceiling(config.SphereCenter.X + config.OuterRadius + padding);
-        int minWy = (int)MathF.Floor(config.SphereCenter.Y - config.OuterRadius - padding);
-        int maxWy = (int)MathF.Ceiling(config.SphereCenter.Y + config.OuterRadius + padding);
-        int minWz = (int)MathF.Floor(config.SphereCenter.Z - config.OuterRadius - padding);
-        int maxWz = (int)MathF.Ceiling(config.SphereCenter.Z + config.OuterRadius + padding);
+        int minWx = (int)MathF.Floor(config.SphereCenter.X - effectiveRadius - padding);
+        int maxWx = (int)MathF.Ceiling(config.SphereCenter.X + effectiveRadius + padding);
+        int minWy = (int)MathF.Floor(config.SphereCenter.Y - effectiveRadius - padding);
+        int maxWy = (int)MathF.Ceiling(config.SphereCenter.Y + effectiveRadius + padding);
+        int minWz = (int)MathF.Floor(config.SphereCenter.Z - effectiveRadius - padding);
+        int maxWz = (int)MathF.Ceiling(config.SphereCenter.Z + effectiveRadius + padding);
 
         ChunkCoord minChunk = VoxelWorld.WorldToChunk(minWx, minWy, minWz, out _, out _, out _);
         ChunkCoord maxChunk = VoxelWorld.WorldToChunk(maxWx, maxWy, maxWz, out _, out _, out _);
@@ -224,62 +350,37 @@ public static class HollowSphereGenerator
         long airCavityCount = 0;
         long mantleCavernCount = 0;
         long soilSurfaceCount = 0;
+        long manaSeaCount = 0;
         int chunkCount = 0;
 
         for (int cz = minChunk.Z; cz <= maxChunk.Z; cz++)
         {
-            int baseZ = cz * VoxelChunk.SizeZ;
             for (int cy = minChunk.Y; cy <= maxChunk.Y; cy++)
             {
-                int baseY = cy * VoxelChunk.SizeY;
                 for (int cx = minChunk.X; cx <= maxChunk.X; cx++)
                 {
-                    int baseX = cx * VoxelChunk.SizeX;
                     ChunkCoord coord = new(cx, cy, cz);
-                    VoxelChunk chunk = world.GetOrCreateChunk(coord);
                     chunkCount++;
 
-                    for (int lz = 0; lz < VoxelChunk.SizeZ; lz++)
-                    {
-                        int wz = baseZ + lz;
-                        for (int ly = 0; ly < VoxelChunk.SizeY; ly++)
-                        {
-                            int wy = baseY + ly;
-                            for (int lx = 0; lx < VoxelChunk.SizeX; lx++)
-                            {
-                                int wx = baseX + lx;
-                                Voxel voxel = EvaluateVoxelWithSeeds(
-                                    in config,
-                                    reliefSeed,
-                                    cavernSeed,
-                                    mineralSeed,
-                                    moistureSeed,
-                                    wx, wy, wz,
-                                    out bool isInnerCavity,
-                                    out bool isMantleCavern,
-                                    out bool isSoilSurface);
+                    CarveChunkWithSeeds(
+                        world,
+                        in config,
+                        coord,
+                        reliefSeed,
+                        cavernSeed,
+                        mineralSeed,
+                        moistureSeed,
+                        out long cSolid,
+                        out long cAir,
+                        out long cCavern,
+                        out long cSoil,
+                        out long cMana);
 
-                                chunk.SetVoxel(lx, ly, lz, in voxel);
-
-                                if (voxel.IsSolid)
-                                {
-                                    solidCount++;
-                                    if (isSoilSurface)
-                                    {
-                                        soilSurfaceCount++;
-                                    }
-                                }
-                                else if (isInnerCavity)
-                                {
-                                    airCavityCount++;
-                                }
-                                else if (isMantleCavern)
-                                {
-                                    mantleCavernCount++;
-                                }
-                            }
-                        }
-                    }
+                    solidCount += cSolid;
+                    airCavityCount += cAir;
+                    mantleCavernCount += cCavern;
+                    soilSurfaceCount += cSoil;
+                    manaSeaCount += cMana;
                 }
             }
         }
@@ -295,7 +396,229 @@ public static class HollowSphereGenerator
             solidCount,
             airCavityCount,
             mantleCavernCount,
-            soilSurfaceCount);
+            soilSurfaceCount,
+            manaSeaCount);
+    }
+
+    private static void CarveChunkWithSeeds(
+        VoxelWorld world,
+        in HollowSphereConfig config,
+        ChunkCoord coord,
+        ulong reliefSeed,
+        ulong cavernSeed,
+        ulong mineralSeed,
+        ulong moistureSeed,
+        out long solidCount,
+        out long airCavityCount,
+        out long mantleCavernCount,
+        out long soilSurfaceCount,
+        out long manaSeaCount)
+    {
+        int baseX = coord.X * VoxelChunk.SizeX;
+        int baseY = coord.Y * VoxelChunk.SizeY;
+        int baseZ = coord.Z * VoxelChunk.SizeZ;
+        VoxelChunk chunk = world.GetOrCreateChunk(coord);
+
+        solidCount = 0;
+        airCavityCount = 0;
+        mantleCavernCount = 0;
+        soilSurfaceCount = 0;
+        manaSeaCount = 0;
+
+        for (int lz = 0; lz < VoxelChunk.SizeZ; lz++)
+        {
+            int wz = baseZ + lz;
+            for (int ly = 0; ly < VoxelChunk.SizeY; ly++)
+            {
+                int wy = baseY + ly;
+                for (int lx = 0; lx < VoxelChunk.SizeX; lx++)
+                {
+                    int wx = baseX + lx;
+                    Voxel voxel = EvaluateVoxelWithSeeds(
+                        in config,
+                        reliefSeed,
+                        cavernSeed,
+                        mineralSeed,
+                        moistureSeed,
+                        wx, wy, wz,
+                        out bool isInnerCavity,
+                        out bool isMantleCavern,
+                        out bool isSoilSurface,
+                        out bool isManaSea);
+
+                    chunk.SetVoxel(lx, ly, lz, in voxel);
+
+                    if (voxel.IsSolid)
+                    {
+                        solidCount++;
+                        if (isSoilSurface)
+                        {
+                            soilSurfaceCount++;
+                        }
+                    }
+                    else if (isManaSea)
+                    {
+                        manaSeaCount++;
+                    }
+                    else if (isInnerCavity)
+                    {
+                        airCavityCount++;
+                    }
+                    else if (isMantleCavern)
+                    {
+                        mantleCavernCount++;
+                    }
+                }
+            }
+        }
+
+        chunk.IsDirty = true;
+    }
+
+    /// <summary>
+    /// Evaluates the continuous Signed Distance Field (SDF) at <paramref name="worldPos"/> in meters.
+    /// Convention: <c>&gt; 0</c> in air/fluid cavity/caverns/exterior, <c>0</c> on the smooth solid isosurface,
+    /// <c>&lt; 0</c> inside solid crust. Thus <c>normalize(grad(SDF))</c> points outward from solid into open space.
+    /// Allocates 0 bytes.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static float EvaluateSdf(Vector3 worldPos, in HollowSphereConfig config)
+    {
+        Vector3 offset = worldPos - config.SphereCenter;
+        float distSq = offset.LengthSquared();
+        float r = distSq > 1e-8f ? MathF.Sqrt(distSq) : 0.0f;
+        Vector3 dir = r > 1e-4f ? offset / r : Vector3.UnitX;
+
+        ulong reliefSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_relief"u8);
+        float localInnerRadius = EvaluateLocalInnerRadiusCore(in config, reliefSeed, dir);
+
+        float dInner = localInnerRadius - r;   // > 0 inside interior cavity, < 0 inside shell
+        float dOuter = r - config.OuterRadius; // < 0 inside shell, > 0 in Mana Sea / exterior
+        float shellSdf = MathF.Max(dInner, dOuter);
+
+        if (config.CavernThreshold > 0.0f)
+        {
+            float depthFromInner = r - localInnerRadius;
+            float distFromOuter = config.OuterRadius - r;
+            float bandDist = MathF.Min(
+                depthFromInner - CavernMarginFromInner,
+                distFromOuter - (config.BedrockLayerThickness + 0.5f));
+
+            if (bandDist > -2.0f)
+            {
+                ulong cavernSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_caverns"u8);
+                float wormA = DeterministicNoise3D.OctaveNoise3D(
+                    cavernSeed,
+                    worldPos.X * 0.09f,
+                    worldPos.Y * 0.09f,
+                    worldPos.Z * 0.09f,
+                    octaves: 3);
+                float pocketGate = DeterministicNoise3D.Noise3D(
+                    cavernSeed ^ 0x517CC1B727220A95UL,
+                    worldPos.X * 0.055f,
+                    worldPos.Y * 0.055f,
+                    worldPos.Z * 0.055f);
+
+                float gateDist = (pocketGate - 0.12f) * 8.0f;
+                float wormDist = (config.CavernThreshold - MathF.Abs(wormA)) * 12.0f;
+                float cavernSdf = MathF.Min(bandDist, MathF.Min(gateDist, wormDist));
+                shellSdf = MathF.Max(shellSdf, cavernSdf);
+            }
+        }
+
+        return shellSdf;
+    }
+
+    /// <summary>
+    /// Computes the smooth unit surface normal <c>normalize(grad(EvaluateSdf))</c> pointing from solid
+    /// toward open cavity/exterior space (zero +Y fallback bias). Allocates 0 bytes.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector3 EvaluateSdfNormal(Vector3 worldPos, in HollowSphereConfig config, float eps = 0.05f)
+    {
+        float step = MathF.Max(1e-3f, eps);
+        float gx = EvaluateSdf(worldPos + new Vector3(step, 0.0f, 0.0f), in config) -
+                   EvaluateSdf(worldPos - new Vector3(step, 0.0f, 0.0f), in config);
+        float gy = EvaluateSdf(worldPos + new Vector3(0.0f, step, 0.0f), in config) -
+                   EvaluateSdf(worldPos - new Vector3(0.0f, step, 0.0f), in config);
+        float gz = EvaluateSdf(worldPos + new Vector3(0.0f, 0.0f, step), in config) -
+                   EvaluateSdf(worldPos - new Vector3(0.0f, 0.0f, step), in config);
+
+        Vector3 grad = new(gx, gy, gz);
+        float lenSq = grad.LengthSquared();
+        if (float.IsFinite(lenSq) && lenSq > 1e-12f)
+        {
+            return grad / MathF.Sqrt(lenSq);
+        }
+
+        Vector3 offset = worldPos - config.SphereCenter;
+        float rSq = offset.LengthSquared();
+        return rSq > 1e-8f ? -offset / MathF.Sqrt(rSq) : -Vector3.UnitX;
+    }
+
+    /// <summary>
+    /// Fast procedural solidity check at integer voxel coordinates (wx, wy, wz) without material/slider synthesis.
+    /// Matches <see cref="SampleHollowSphereVoxel"/> solidity 100%. Allocates 0 bytes.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool EvaluateVoxelIsSolid(in HollowSphereConfig config, int wx, int wy, int wz)
+    {
+        float px = wx + VoxelCenterOffset;
+        float py = wy + VoxelCenterOffset;
+        float pz = wz + VoxelCenterOffset;
+
+        Vector3 offset = new(
+            px - config.SphereCenter.X,
+            py - config.SphereCenter.Y,
+            pz - config.SphereCenter.Z);
+
+        float distSq = offset.LengthSquared();
+        if (distSq > config.OuterRadius * config.OuterRadius)
+        {
+            return false;
+        }
+
+        float r = distSq > 1e-8f ? MathF.Sqrt(distSq) : 0.0f;
+        Vector3 dir = r > 1e-4f ? offset / r : Vector3.UnitX;
+
+        ulong reliefSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_relief"u8);
+        float localInnerRadius = EvaluateLocalInnerRadiusCore(in config, reliefSeed, dir);
+        if (r < localInnerRadius)
+        {
+            return false;
+        }
+
+        float depthFromInner = r - localInnerRadius;
+        float distFromOuter = config.OuterRadius - r;
+        if (distFromOuter <= config.BedrockLayerThickness)
+        {
+            return true;
+        }
+
+        if (config.CavernThreshold > 0.0f &&
+            depthFromInner >= CavernMarginFromInner &&
+            distFromOuter >= config.BedrockLayerThickness + 0.5f)
+        {
+            ulong cavernSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_caverns"u8);
+            float wormA = DeterministicNoise3D.OctaveNoise3D(
+                cavernSeed,
+                px * 0.09f,
+                py * 0.09f,
+                pz * 0.09f,
+                octaves: 3);
+            float pocketGate = DeterministicNoise3D.Noise3D(
+                cavernSeed ^ 0x517CC1B727220A95UL,
+                px * 0.055f,
+                py * 0.055f,
+                pz * 0.055f);
+
+            if (pocketGate > 0.12f && MathF.Abs(wormA) < config.CavernThreshold)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -347,6 +670,7 @@ public static class HollowSphereGenerator
             worldX, worldY, worldZ,
             out isInnerCavity,
             out isMantleCavern,
+            out _,
             out _);
     }
 
@@ -368,8 +692,44 @@ public static class HollowSphereGenerator
             persistence: 0.5f,
             lacunarity: 2.0f);
 
-        float localR = config.InnerRadius + (n * config.ReliefAmplitude);
-        float minSafe = MathF.Max(4.0f, config.InnerRadius - config.ReliefAmplitude);
+        float offset = n * config.ReliefAmplitude;
+
+        // Full-scale Hollow Earth (420m inner sphere): Overworld biome adaptation
+        // (rolling ridges, broad lake basins, and meandering river channels).
+        if (config.InnerRadius >= 100.0f)
+        {
+            ulong ridgeSeed = reliefSeed ^ 0xA24BAED4963EE407UL;
+            float ridgeRaw = DeterministicNoise3D.OctaveNoise3D(
+                ridgeSeed,
+                radialDir.X * (f * 0.85f),
+                radialDir.Y * (f * 0.85f),
+                radialDir.Z * (f * 0.85f),
+                octaves: 3,
+                persistence: 0.5f,
+                lacunarity: 2.0f);
+            float ridge01 = 1.0f - MathF.Abs(ridgeRaw);
+            float ridgeBoost = (ridge01 * ridge01 - 0.35f) * (config.ReliefAmplitude * 0.25f);
+
+            // Meandering river channels carved radially outward into the crust
+            ulong riverSeed = reliefSeed ^ 0x9FB21C651E98DF25UL;
+            float riverWarp = DeterministicNoise3D.Noise3D(
+                riverSeed,
+                radialDir.X * (f * 0.55f),
+                radialDir.Y * (f * 0.55f),
+                radialDir.Z * (f * 0.55f));
+            float riverChannel = MathF.Abs(riverWarp);
+            float riverCarve = 0.0f;
+            if (riverChannel < 0.085f)
+            {
+                float t = 1.0f - (riverChannel / 0.085f);
+                riverCarve = t * t * 3.2f;
+            }
+
+            offset = (offset * 0.72f) - ridgeBoost + riverCarve;
+        }
+
+        float localR = config.InnerRadius + offset;
+        float minSafe = MathF.Max(4.0f, config.InnerRadius - config.ReliefAmplitude * 1.25f);
         float maxSafe = config.OuterRadius - MathF.Max(3.5f, config.BedrockLayerThickness + 1.0f);
         return Math.Clamp(localR, minSafe, maxSafe);
     }
@@ -385,7 +745,8 @@ public static class HollowSphereGenerator
         int wz,
         out bool isInnerCavity,
         out bool isMantleCavern,
-        out bool isSoilSurface)
+        out bool isSoilSurface,
+        out bool isManaSea)
     {
         float px = wx + VoxelCenterOffset;
         float py = wy + VoxelCenterOffset;
@@ -397,23 +758,97 @@ public static class HollowSphereGenerator
             pz - config.SphereCenter.Z);
 
         float distSq = offset.LengthSquared();
-        if (distSq > config.OuterRadius * config.OuterRadius)
+        float effectiveOuter = config.EffectiveOuterRadius;
+        if (distSq > effectiveOuter * effectiveOuter)
         {
             isInnerCavity = false;
             isMantleCavern = false;
             isSoilSurface = false;
+            isManaSea = false;
             return Voxel.Air;
         }
 
         float r = distSq > 1e-8f ? MathF.Sqrt(distSq) : 0.0f;
+        if (r > config.OuterRadius)
+        {
+            isInnerCavity = false;
+            isMantleCavern = false;
+            isSoilSurface = false;
+            if (r <= config.ManaSeaOuterRadius)
+            {
+                isManaSea = true;
+                return Voxel.CreateFluid(MaterialId.LiquidWater, temperatureK: 310, bioluminescence: 220, fluidVolume: 255);
+            }
+
+            isManaSea = false;
+            return Voxel.Air;
+        }
+
+        isManaSea = false;
         Vector3 dir = r > 1e-4f ? offset / r : Vector3.UnitX;
 
         float localInnerRadius = EvaluateLocalInnerRadiusCore(in config, reliefSeed, dir);
+        bool isOverworld = config.InnerRadius >= 100.0f;
+        float waterTableRadius = config.InnerRadius + 2.25f;
+
         if (r < localInnerRadius)
         {
             isInnerCavity = true;
             isMantleCavern = false;
             isSoilSurface = false;
+
+            if (isOverworld)
+            {
+                // Surface lakes & river channels: water pools naturally in radial depressions >= waterTableRadius
+                if (localInnerRadius > waterTableRadius && r >= waterTableRadius)
+                {
+                    return Voxel.CreateFluid(MaterialId.LiquidWater, temperatureK: 294, bioluminescence: 48, fluidVolume: 255);
+                }
+
+                // Surface flora (strictly on open inner-sphere land above water table; zero underground forest caves)
+                float heightAboveGround = localInnerRadius - r;
+                if (localInnerRadius <= waterTableRadius - 0.5f && heightAboveGround > 0.05f && heightAboveGround <= 6.2f)
+                {
+                    ulong floraSeed = reliefSeed ^ 0xD6E8FEB86659FD93UL;
+                    // Grid-snapped radial tree trunk & canopy evaluation along sphere surface
+                    Vector3 treeAnchorDir = Vector3.Normalize(new Vector3(
+                        MathF.Round(dir.X * 64.0f),
+                        MathF.Round(dir.Y * 64.0f),
+                        MathF.Round(dir.Z * 64.0f)));
+                    float treeGate = DeterministicNoise3D.Noise3D(
+                        floraSeed,
+                        treeAnchorDir.X * 13.7f,
+                        treeAnchorDir.Y * 13.7f,
+                        treeAnchorDir.Z * 13.7f);
+
+                    if (treeGate > 0.62f)
+                    {
+                        Vector3 tangentDelta = (dir - treeAnchorDir) * r;
+                        float tangentDistSq = tangentDelta.LengthSquared();
+                        if (tangentDistSq < 0.42f && heightAboveGround <= 4.2f)
+                        {
+                            return Voxel.CreateSolid(MaterialId.WoodOak, Voxel.StandardRoomTemperatureK);
+                        }
+                        if (tangentDistSq < 4.4f && heightAboveGround >= 3.0f && heightAboveGround <= 6.0f)
+                        {
+                            return Voxel.CreateSolid(MaterialId.FloraLeaves, Voxel.StandardRoomTemperatureK);
+                        }
+                    }
+                    else if (heightAboveGround <= 0.9f)
+                    {
+                        float tuftNoise = DeterministicNoise3D.Noise3D(
+                            floraSeed ^ 0x3C6EF372FE94F82AUL,
+                            px * 0.45f,
+                            py * 0.45f,
+                            pz * 0.45f);
+                        if (tuftNoise > 0.72f)
+                        {
+                            return Voxel.CreateSolid(MaterialId.FloraBioluminescentFungus, Voxel.StandardRoomTemperatureK, bioluminescence: 110);
+                        }
+                    }
+                }
+            }
+
             return Voxel.Air;
         }
 
@@ -468,6 +903,12 @@ public static class HollowSphereGenerator
             {
                 isSoilSurface = false;
                 var rockSliders = new VoxelSliderVector(moisture01 * 0.4f, 0.0f, 0.65f);
+                if (isOverworld)
+                {
+                    if (crag > 0.78f) return Voxel.CreateSolid(MaterialId.OreNativeGold, Voxel.StandardRoomTemperatureK, 0, rockSliders);
+                    if (crag > 0.70f) return Voxel.CreateSolid(MaterialId.GemCrystal, Voxel.StandardRoomTemperatureK, bioluminescence: 165, rockSliders);
+                    if (crag > 0.64f) return Voxel.CreateSolid(MaterialId.OreHematite, Voxel.StandardRoomTemperatureK, 0, rockSliders);
+                }
                 return Voxel.CreateSolid(MaterialId.RockLimestone, Voxel.StandardRoomTemperatureK, 0, rockSliders);
             }
 

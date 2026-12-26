@@ -23,6 +23,9 @@ public static class GameManager
     /// <summary>Active proving ground or lab scenario ID.</summary>
     public static string ActiveScenario { get; set; } = "";
 
+    /// <summary>Optional SimBot index to follow in Hero 3rd-person observer mode on world ready (-1 = none).</summary>
+    public static int FollowBotIndexOnStart { get; set; } = -1;
+
     /// <summary>
     /// Launches the authentic 3D simulation for an experimental scenario or test run within the whole-world engine.
     /// </summary>

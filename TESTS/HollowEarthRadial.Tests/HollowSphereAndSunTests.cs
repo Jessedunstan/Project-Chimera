@@ -31,9 +31,12 @@ public sealed class HollowSphereAndSunTests
         Assert.True(sphereA.CarveReceipt.AirCavityVoxelCount > 0);
         Assert.True(sphereA.CarveReceipt.SolidVoxelCount > 0);
         Assert.True(sphereA.CarveReceipt.SoilSurfaceVoxelCount > 0);
+        Assert.True(sphereA.CarveReceipt.ManaSeaVoxelCount > 0);
+        Assert.Equal(44.0f, config.ManaSeaOuterRadius);
         Assert.Equal(sphereA.CarveReceipt.AirCavityVoxelCount, sphereB.CarveReceipt.AirCavityVoxelCount);
         Assert.Equal(sphereA.CarveReceipt.SolidVoxelCount, sphereB.CarveReceipt.SolidVoxelCount);
         Assert.Equal(sphereA.CarveReceipt.MantleCavernVoxelCount, sphereB.CarveReceipt.MantleCavernVoxelCount);
+        Assert.Equal(sphereA.CarveReceipt.ManaSeaVoxelCount, sphereB.CarveReceipt.ManaSeaVoxelCount);
 
         // Center and deep interior cavity across all 6 hemispheres must be Air.
         Assert.True(sphereA.World.GetVoxel(0, 0, 0).IsAir);
@@ -47,9 +50,11 @@ public sealed class HollowSphereAndSunTests
         }
 
         // Outer bedrock crust near OuterRadius must be solid RockSlade across all 6 hemispheres,
-        // and beyond OuterRadius must return to Air.
+        // between OuterRadius and ManaSeaOuterRadius must be the bioluminescent Blue Sea of Mana Lake,
+        // and beyond ManaSeaOuterRadius must return to Air.
         float shellCrustRadius = config.OuterRadius - 1.25f;
-        float exteriorAirRadius = config.OuterRadius + 1.5f;
+        float manaSeaRadius = (config.OuterRadius + config.ManaSeaOuterRadius) * 0.5f;
+        float exteriorAirRadius = config.ManaSeaOuterRadius + 1.5f;
         foreach (Vector3 dir in SixCardinalDirs)
         {
             int sx = (int)MathF.Round(dir.X * shellCrustRadius);
@@ -58,6 +63,16 @@ public sealed class HollowSphereAndSunTests
             Voxel shellVoxel = sphereA.World.GetVoxel(sx, sy, sz);
             Assert.True(shellVoxel.IsSolid, $"Expected solid outer shell at ({sx},{sy},{sz})");
             Assert.Equal(MaterialId.RockSlade, shellVoxel.Material);
+
+            int mx = (int)MathF.Round(dir.X * manaSeaRadius);
+            int my = (int)MathF.Round(dir.Y * manaSeaRadius);
+            int mz = (int)MathF.Round(dir.Z * manaSeaRadius);
+            Voxel manaVoxel = sphereA.World.GetVoxel(mx, my, mz);
+            Assert.True(manaVoxel.IsFluid, $"Expected Blue Sea of Mana fluid at ({mx},{my},{mz})");
+            Assert.Equal(MaterialId.LiquidWater, manaVoxel.Material);
+            Assert.Equal((ushort)310, manaVoxel.TemperatureK);
+            Assert.Equal((byte)220, manaVoxel.Bioluminescence);
+            Assert.Equal((byte)255, manaVoxel.FluidVolume);
 
             int ex = (int)MathF.Round(dir.X * exteriorAirRadius);
             int ey = (int)MathF.Round(dir.Y * exteriorAirRadius);
@@ -314,5 +329,122 @@ public sealed class HollowSphereAndSunTests
         Assert.Equal(0L, gcAfter - gcBefore);
         Assert.True(irradianceSum > 0.0);
         Assert.Equal(1000, grassEligibleCount);
+    }
+
+    [Fact]
+    public void HollowSphereGenerator_FullScale_StreamsFloorWallCeilingDeepCrustAndOuterManaSea_Deterministically()
+    {
+        HollowSphereConfig config = HollowSphereConfig.CreateFullScale();
+        Assert.Equal(420.0f, config.InnerRadius);
+        Assert.Equal(500.0f, config.OuterRadius);
+        Assert.Equal(540.0f, config.ManaSeaOuterRadius);
+
+        // Eager Carve() must reject full-scale +/-500m to prevent allocating 1080^3 voxels.
+        Assert.Throws<InvalidOperationException>(() => HollowSphereGenerator.CreateCarvedWorld(in config));
+
+        HollowSphereWorld streamA = HollowSphereGenerator.CreateStreamingWorld(in config);
+        HollowSphereWorld streamB = HollowSphereGenerator.CreateStreamingWorld(in config);
+        Assert.True(streamA.World.StreamsChunks);
+        Assert.Equal(0, streamA.World.ChunkCount);
+
+        Vector3[] hemispheres =
+        {
+            -Vector3.UnitY, // Floor (-Y)
+            Vector3.UnitX,  // Equatorial wall (+X)
+            Vector3.UnitY   // Ceiling (+Y)
+        };
+
+        int expectedStreamedChunks = 0;
+
+        foreach (Vector3 dir in hemispheres)
+        {
+            float localInnerR = HollowSphereGenerator.EvaluateLocalInnerRadius(in config, dir);
+            Assert.InRange(localInnerR, config.InnerRadius - config.ReliefAmplitude, config.InnerRadius + config.ReliefAmplitude);
+
+            // Sample 5 radial zones per hemisphere:
+            // 1) Inner air cavity (r = localInnerR - 4)
+            // 2) Inner living surface + deep crust (r = localInnerR + 2, 460, 496)
+            // 3) Outer Blue Sea of Mana Lake (r = 520)
+            // 4) Exterior air beyond Mana Sea (r = 545)
+            float[] radii =
+            {
+                localInnerR - 4.0f,
+                localInnerR + 2.0f,
+                460.0f,
+                496.0f,
+                520.0f,
+                545.0f
+            };
+
+            for (int ri = 0; ri < radii.Length; ri++)
+            {
+                float r = radii[ri];
+                int wx = (int)MathF.Round(dir.X * r);
+                int wy = (int)MathF.Round(dir.Y * r);
+                int wz = (int)MathF.Round(dir.Z * r);
+
+                ChunkCoord coord = VoxelWorld.WorldToChunk(wx, wy, wz, out _, out _, out _);
+                HollowSphereCarveReceipt receiptA = HollowSphereGenerator.CarveChunk(streamA.World, in config, coord);
+                HollowSphereCarveReceipt receiptB = HollowSphereGenerator.CarveChunk(streamB.World, in config, coord);
+                expectedStreamedChunks++;
+
+                Assert.Equal(1, receiptA.ChunkCount);
+                Assert.Equal(receiptA.SolidVoxelCount, receiptB.SolidVoxelCount);
+                Assert.Equal(receiptA.AirCavityVoxelCount, receiptB.AirCavityVoxelCount);
+                Assert.Equal(receiptA.ManaSeaVoxelCount, receiptB.ManaSeaVoxelCount);
+
+                Voxel vA = streamA.World.GetVoxel(wx, wy, wz);
+                Voxel vB = streamB.World.GetVoxel(wx, wy, wz);
+                Assert.Equal(vA, vB);
+
+                if (ri == 0)
+                {
+                    Assert.True(vA.IsAir, $"Expected interior air at {dir} r={r:F1}");
+                }
+                else if (ri == 1 || ri == 2)
+                {
+                    // Either solid stratified crust or deterministic mantle cavern air; never Mana Sea.
+                    Assert.False(vA.IsFluid, $"Expected solid/cavern crust (not fluid) at {dir} r={r:F1}");
+                }
+                else if (ri == 3)
+                {
+                    // Outer RockSlade bedrock barrier [492..500m].
+                    Assert.True(vA.IsSolid, $"Expected solid RockSlade bedrock at {dir} r={r:F1}");
+                    Assert.Equal(MaterialId.RockSlade, vA.Material);
+                }
+                else if (ri == 4)
+                {
+                    // Outer Blue Sea of Mana Lake [500..540m] matching AbyssalManaLayerEngine.PureManaLake.
+                    Assert.True(vA.IsFluid, $"Expected outer Blue Sea of Mana Lake fluid at {dir} r={r:F1}");
+                    Assert.Equal(MaterialId.LiquidWater, vA.Material);
+                    Assert.Equal((ushort)310, vA.TemperatureK);
+                    Assert.Equal((byte)220, vA.Bioluminescence);
+                    Assert.Equal((byte)255, vA.FluidVolume);
+                    Assert.True(receiptA.ManaSeaVoxelCount > 0);
+                }
+                else
+                {
+                    Assert.True(vA.IsAir, $"Expected exterior air beyond ManaSeaOuterRadius at {dir} r={r:F1}");
+                }
+            }
+
+            // Continuous SDF & normal checks on inner surface across floor, wall, ceiling.
+            Vector3 surfacePt = config.SphereCenter + (dir * localInnerR);
+            float sdfAtSurface = HollowSphereGenerator.EvaluateSdf(surfacePt, in config);
+            float sdfInCavity = HollowSphereGenerator.EvaluateSdf(config.SphereCenter + (dir * (localInnerR - 3.0f)), in config);
+            float sdfInCrust = HollowSphereGenerator.EvaluateSdf(config.SphereCenter + (dir * (localInnerR + 1.5f)), in config);
+            float sdfInBedrock = HollowSphereGenerator.EvaluateSdf(config.SphereCenter + (dir * (config.OuterRadius - 2.0f)), in config);
+            Vector3 normalAtSurface = HollowSphereGenerator.EvaluateSdfNormal(surfacePt, in config);
+
+            Assert.InRange(sdfAtSurface, -0.05f, 0.05f);
+            Assert.True(sdfInCavity > 2.5f);
+            Assert.True(sdfInCrust <= -0.95f, $"Expected solid crust SDF <= -0.95f, got {sdfInCrust}");
+            Assert.True(sdfInBedrock < -1.5f);
+            Assert.True(Vector3.Dot(normalAtSurface, -dir) > 0.70f,
+                $"Expected EvaluateSdfNormal to point inward toward Dragon Sun on {dir}, got {normalAtSurface}");
+        }
+
+        // Only the lazily streamed chunks are resident (never 1080^3 / 4096).
+        Assert.InRange(streamA.World.ChunkCount, 1, expectedStreamedChunks);
     }
 }

@@ -198,7 +198,9 @@
       </select>
     </label>
     <span class="pill" id="liveBadge" style="color:#22c55e; border-color:rgba(34,197,94,0.4);">Live: connecting...</span>
+    <button class="btn" onclick="followSelectedBotIn3D()" style="background:linear-gradient(135deg,#2563eb,#7c3aed);border-color:transparent;color:#fff;">👁️ Follow Bot in 3D</button>
     <button class="btn" onclick="resetView()">🎯 Reset Orbit</button>
+    <a href="/bestiary" style="text-decoration:none;"><button class="btn" type="button">🧬 Bestiary &amp; 3D Assets</button></a>
     <a href="/roadmap" style="text-decoration:none;"><button class="btn" type="button">🗺️ Fork Roadmap</button></a>
     <a href="/" style="text-decoration:none;"><button class="btn" type="button">🔭 Back to Observatory</button></a>
   </div>
@@ -511,13 +513,28 @@ function renderGraph() {
     g.style.opacity = dim ? '0.20' : '1';
 
     const rBase = (n.zone === 'internal_brain' ? 8.5 : (n.zone === 'sensory_membrane' ? 7.5 : 5.2)) * p.scale;
-    const liveVal = liveState?.values?.[n.id];
-    const r = (typeof liveVal === 'number') ? (rBase + liveVal * 4.5 * p.scale) : rBase;
+    const neuron = liveState?.neurons?.[n.id];
+    const liveVal = neuron ? neuron.val : liveState?.values?.[n.id];
+    const ageSec = neuron ? neuron.ageSec : 999;
+
+    // Color-code neuron firing: Red (active) -> fades to Blue -> switches to White if inactive >= 10s
+    let fillCol = '#ffffff';
+    if (typeof ageSec === 'number' && ageSec < 10.0) {
+      const cool = Math.max(0, Math.min(1, ageSec / 10.0));
+      const rCh = Math.round(239 * (1 - cool) + 59 * cool);
+      const gCh = Math.round(68 * (1 - cool) + 130 * cool);
+      const bCh = Math.round(68 * (1 - cool) + 246 * cool);
+      fillCol = `rgb(${rCh},${gCh},${bCh})`;
+    } else if (!liveState) {
+      fillCol = meta.color;
+    }
+
+    const r = (typeof liveVal === 'number' && ageSec < 10.0) ? (rBase + liveVal * 5.0 * p.scale) : rBase;
     const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
     c.setAttribute('r', Math.max(2, n.id === selectedId ? r + 3 : r));
-    c.setAttribute('fill', meta.color);
-    c.setAttribute('stroke', n.id === selectedId ? '#ffffff' : (typeof liveVal === 'number' && liveVal > 0.65 ? '#fde047' : '#080c14'));
-    c.setAttribute('stroke-width', n.id === selectedId ? '2.5' : (typeof liveVal === 'number' && liveVal > 0.65 ? '2.0' : '1.1'));
+    c.setAttribute('fill', fillCol);
+    c.setAttribute('stroke', n.id === selectedId ? '#ffffff' : (ageSec < 1.5 ? '#fde047' : '#080c14'));
+    c.setAttribute('stroke-width', n.id === selectedId ? '2.5' : (ageSec < 1.5 ? '2.0' : '1.1'));
     g.appendChild(c);
 
     if (n.zone !== 'external_world' || n.id === selectedId || (sel && related.has(n.id))) {
@@ -593,13 +610,25 @@ function pollLiveBrain() {
       }
       const dop = data.values?.brain_dopamine_reward?.toFixed(2) ?? '—';
       const mood = data.values?.brain_mood?.toFixed(2) ?? '—';
+      const hp = data.vitals ? `HP:${data.vitals.health.toFixed(0)} ${data.vitals.alive ? '' : '💀DEAD '}` : '';
+      const sens = data.vitals ? `Heat:${data.vitals.heat01.toFixed(2)} Press:${data.vitals.pressure01.toFixed(2)}${data.vitals.sleepingInBed ? ' 🛏️Bed' : ''}` : '';
+      const cfCount = data.counterfactuals?.length ? ` · Deaths:${data.counterfactuals.length}` : '';
       document.getElementById('liveBadge').textContent =
-        `Tick ${data.tick} · Want: ${data.dominantWant} · Dopamine: ${dop} · Mood: ${mood}`;
+        `Tick ${data.tick} · ${hp}Want:${data.dominantWant} · Dop:${dop} · Mood:${mood} · ${sens}${cfCount}`;
       renderGraph();
     })
     .catch(() => {
       document.getElementById('liveBadge').textContent = 'Live: offline (static view)';
     });
+}
+
+function followSelectedBotIn3D() {
+  const slot = Number(document.getElementById('botSelect')?.value ?? -1);
+  fetch('/api/control', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'launch_godot', bot: isNaN(slot) ? -1 : slot })
+  }).catch(() => {});
 }
 
 setInterval(pollLiveBrain, 300);

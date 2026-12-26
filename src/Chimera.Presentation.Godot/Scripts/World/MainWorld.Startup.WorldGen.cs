@@ -40,6 +40,14 @@ public partial class MainWorld
                 _config = new WorldConfig(parsedSeed, seedStr, _config.RenderDistanceChunks, _config.CavernDensity);
                 GameManager.ActiveConfig = _config;
             }
+            else if (arg.StartsWith("--follow-bot=", StringComparison.OrdinalIgnoreCase) && int.TryParse(arg["--follow-bot=".Length..], out int fbEq))
+            {
+                GameManager.FollowBotIndexOnStart = fbEq;
+            }
+            else if (arg.Equals("--follow-bot", StringComparison.OrdinalIgnoreCase) && i + 1 < allCmdArgs.Count && int.TryParse(allCmdArgs[i + 1], out int fbNext))
+            {
+                GameManager.FollowBotIndexOnStart = fbNext;
+            }
 
             if (arg.Equals("--smooth", StringComparison.OrdinalIgnoreCase) ||
                 arg.Equals("--mesher=smooth", StringComparison.OrdinalIgnoreCase) ||

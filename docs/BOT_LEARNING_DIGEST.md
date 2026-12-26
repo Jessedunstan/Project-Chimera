@@ -1,6 +1,6 @@
 ﻿# Bot & Test-Seed Proof Learning Digest
 
-> **Generated:** 2026-12-26 19:03:48 | **Generator:** `scripts/distill_bot_test_logs.ps1`
+> **Generated:** 2026-12-26 23:22:47 | **Generator:** `scripts/distill_bot_test_logs.ps1`
 
 | Metric | Value |
 |---|---:|
@@ -8,7 +8,7 @@
 | **Failure / Stuck / No-Path Lines** | 1 |
 | **Vision Critic Reports Scanned** | 4 |
 | **Vision Critic Entries (PASS / FAIL)** | 16 (0 PASS / 16 FAIL) |
-| **Rubric Training Examples Added** | 1 |
+| **Rubric Training Examples Added** | 0 |
 
 ## 1. Proof Log Failures & Stuck States
 | Kind | File:Line | Snippet |

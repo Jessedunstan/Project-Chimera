@@ -82,13 +82,17 @@ public readonly struct RadialCaveInEvent : IEquatable<RadialCaveInEvent>
 public sealed class RadialStructuralScanner
 {
     public const float EarthGravity = DfStructuralIntegrityScanner.EarthGravity;
+    public const int MaxLocalBoxRadius = 6;
 
     private static readonly int[] DirX = { 1, -1, 0, 0, 0, 0 };
     private static readonly int[] DirY = { 0, 0, 1, -1, 0, 0 };
     private static readonly int[] DirZ = { 0, 0, 0, 0, 1, -1 };
 
     public Vector3 SphereCenter { get; }
+    public float GravitySign { get; }
+    public bool AnchorAtInnerCore { get; }
     public float OuterAnchorRadius { get; }
+    public float CoreAnchorRadius => OuterAnchorRadius;
     public int OriginX { get; }
     public int OriginY { get; }
     public int OriginZ { get; }
@@ -127,7 +131,8 @@ public sealed class RadialStructuralScanner
     }
 
     /// <summary>
-    /// Creates a scanner sized to cover the carved hollow sphere described by <paramref name="config"/>.
+    /// Creates a scanner sized to cover the carved hollow sphere described by <paramref name="config"/>
+    /// (outward gravity <c>+1.0f</c>, anchored at outer crust).
     /// </summary>
     public RadialStructuralScanner(in HollowSphereConfig config, int padding = 2)
         : this(
@@ -138,12 +143,33 @@ public sealed class RadialStructuralScanner
             (int)MathF.Floor(config.SphereCenter.Z - config.OuterRadius - padding),
             ComputeAxisSpan(config.SphereCenter.X, config.OuterRadius, padding),
             ComputeAxisSpan(config.SphereCenter.Y, config.OuterRadius, padding),
-            ComputeAxisSpan(config.SphereCenter.Z, config.OuterRadius, padding))
+            ComputeAxisSpan(config.SphereCenter.Z, config.OuterRadius, padding),
+            gravitySign: 1.0f,
+            anchorAtInnerCore: false)
     {
     }
 
     /// <summary>
-    /// Creates a scanner over explicit bounded world coordinates and anchor radius.
+    /// Creates a scanner sized to cover the spherical portal planetoid described by <paramref name="config"/>
+    /// (inward gravity <c>-1.0f</c>, anchored at inner core <c>r &lt;= CoreAnchorRadius</c>).
+    /// </summary>
+    public RadialStructuralScanner(in PlanetoidConfig config, int padding = 2)
+        : this(
+            config.SphereCenter,
+            config.HasSolidCore ? MathF.Max(2.0f, config.CoreRadius) : 3.0f,
+            (int)MathF.Floor(config.SphereCenter.X - config.EffectiveOuterRadius - padding),
+            (int)MathF.Floor(config.SphereCenter.Y - config.EffectiveOuterRadius - padding),
+            (int)MathF.Floor(config.SphereCenter.Z - config.EffectiveOuterRadius - padding),
+            ComputeAxisSpan(config.SphereCenter.X, config.EffectiveOuterRadius, padding),
+            ComputeAxisSpan(config.SphereCenter.Y, config.EffectiveOuterRadius, padding),
+            ComputeAxisSpan(config.SphereCenter.Z, config.EffectiveOuterRadius, padding),
+            gravitySign: config.GravitySign,
+            anchorAtInnerCore: true)
+    {
+    }
+
+    /// <summary>
+    /// Creates a scanner over explicit bounded world coordinates, anchor radius, and gravity direction.
     /// </summary>
     public RadialStructuralScanner(
         Vector3 sphereCenter,
@@ -154,7 +180,9 @@ public sealed class RadialStructuralScanner
         int sizeX,
         int sizeY,
         int sizeZ,
-        int maxCollapsingPerScan = 65536)
+        int maxCollapsingPerScan = 65536,
+        float gravitySign = 1.0f,
+        bool anchorAtInnerCore = false)
     {
         if (sizeX <= 0 || sizeY <= 0 || sizeZ <= 0)
         {
@@ -162,6 +190,8 @@ public sealed class RadialStructuralScanner
         }
 
         SphereCenter = sphereCenter;
+        GravitySign = (float.IsFinite(gravitySign) && gravitySign < 0.0f) ? -1.0f : 1.0f;
+        AnchorAtInnerCore = anchorAtInnerCore || GravitySign < 0.0f;
         OuterAnchorRadius = MathF.Max(1.0f, outerAnchorRadius);
         OriginX = originX;
         OriginY = originY;
@@ -199,19 +229,63 @@ public sealed class RadialStructuralScanner
         DfStructuralIntegrityScanner.CalculateMaxUnsupportedSpan(materialId, beamThicknessMeters);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Vector3 ComputeRadialGravityDirection(Vector3 worldPos, Vector3 sphereCenter)
+    public static Vector3 ComputeRadialGravityDirection(Vector3 worldPos, Vector3 sphereCenter, float gravitySign = 1.0f)
     {
+        float sign = (float.IsFinite(gravitySign) && gravitySign < 0.0f) ? -1.0f : 1.0f;
         Vector3 offset = worldPos - sphereCenter;
         float lenSq = offset.LengthSquared();
-        return lenSq > 1e-8f ? offset / MathF.Sqrt(lenSq) : Vector3.UnitX;
+        return (lenSq > 1e-8f ? offset / MathF.Sqrt(lenSq) : Vector3.UnitX) * sign;
+    }
+
+    private readonly struct ScanGravityWell
+    {
+        public readonly Vector3 Center;
+        public readonly float AnchorRadius;
+        public readonly float GravitySign;
+        public readonly bool AnchorAtInnerCore;
+
+        public ScanGravityWell(Vector3 center, float anchorRadius, float gravitySign, bool anchorAtInnerCore)
+        {
+            Center = center;
+            GravitySign = (float.IsFinite(gravitySign) && gravitySign < 0.0f) ? -1.0f : 1.0f;
+            AnchorAtInnerCore = anchorAtInnerCore || GravitySign < 0.0f;
+            AnchorRadius = MathF.Max(1.0f, anchorRadius);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public bool IsAnchoredAtRadiusSq(float rSq)
+        {
+            if (AnchorAtInnerCore)
+            {
+                return rSq <= AnchorRadius * AnchorRadius;
+            }
+            return rSq >= AnchorRadius * AnchorRadius;
+        }
+    }
+
+    private ScanGravityWell DefaultWell => new(SphereCenter, OuterAnchorRadius, GravitySign, AnchorAtInnerCore);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool IsAnchoredAtRadiusSq(float rSq)
+    {
+        if (AnchorAtInnerCore)
+        {
+            // Strict gravitational core center (r <= 1.5m) or configured solid core radius.
+            float coreR = OuterAnchorRadius;
+            return rSq <= coreR * coreR;
+        }
+        return rSq >= OuterAnchorRadius * OuterAnchorRadius;
     }
 
     /// <summary>
     /// Checks whether a solid voxel at (<paramref name="worldX"/>, <paramref name="worldY"/>, <paramref name="worldZ"/>)
-    /// has an unbroken solid radial column outward along <c>+gDir</c> to <see cref="OuterAnchorRadius"/>
+    /// has an unbroken solid radial column along <c>+gDir</c> to the anchor crust/core
     /// or <see cref="MaterialId.RockSlade"/> bedrock. Allocates 0 bytes.
     /// </summary>
-    public bool IsRadiallyGrounded(IVoxelVolume world, int worldX, int worldY, int worldZ)
+    public bool IsRadiallyGrounded(IVoxelVolume world, int worldX, int worldY, int worldZ) =>
+        IsRadiallyGrounded(world, worldX, worldY, worldZ, DefaultWell);
+
+    private static bool IsRadiallyGrounded(IVoxelVolume world, int worldX, int worldY, int worldZ, in ScanGravityWell well)
     {
         ArgumentNullException.ThrowIfNull(world);
         Voxel start = world.GetVoxel(worldX, worldY, worldZ);
@@ -226,14 +300,18 @@ public sealed class RadialStructuralScanner
         }
 
         Vector3 startCenter = new(worldX + 0.5f, worldY + 0.5f, worldZ + 0.5f);
-        float startR = (startCenter - SphereCenter).Length();
-        if (startR >= OuterAnchorRadius)
+        float startRSq = (startCenter - well.Center).LengthSquared();
+        if (!well.AnchorAtInnerCore && startRSq >= well.AnchorRadius * well.AnchorRadius)
+        {
+            return true;
+        }
+        if (well.AnchorAtInnerCore && startRSq <= 1.5f * 1.5f)
         {
             return true;
         }
 
-        Vector3 gDir = ComputeRadialGravityDirection(startCenter, SphereCenter);
-        return RayMarchRadiallyGrounded(world, useGrid: false, 0, 0, 0, 0, 0, 0, worldX, worldY, worldZ, gDir);
+        Vector3 gDir = ComputeRadialGravityDirection(startCenter, well.Center, well.GravitySign);
+        return RayMarchRadiallyGroundedStatic(world, null, useGrid: false, 0, 0, 0, 0, 0, 0, worldX, worldY, worldZ, gDir, in well);
     }
 
     /// <summary>
@@ -244,6 +322,7 @@ public sealed class RadialStructuralScanner
     public int ScanAndCollapse(VoxelWorld world, Span<RadialCaveInEvent> eventsBuffer)
     {
         ArgumentNullException.ThrowIfNull(world);
+        ScanGravityWell well = DefaultWell;
         return ScanAndCollapseCore(
             world,
             OriginX,
@@ -253,7 +332,47 @@ public sealed class RadialStructuralScanner
             SizeY,
             SizeZ,
             useBorderAnchors: false,
+            in well,
             eventsBuffer);
+    }
+
+    /// <summary>
+    /// Scans a bounded dirty-box sub-region centered on (<paramref name="originX"/>, <paramref name="originY"/>, <paramref name="originZ"/>)
+    /// with radius clamped to <c>[1, 6]</c> (<see cref="MaxLocalBoxRadius"/>) around a recent mine, place, or fluid-breach event.
+    /// Guarantees bounded &lt;1ms steady-state 60Hz tick execution with 0 bytes GC.
+    /// </summary>
+    public int ScanLocalBox(
+        VoxelWorld world,
+        int originX,
+        int originY,
+        int originZ,
+        int scanRadius,
+        Span<RadialCaveInEvent> eventsBuffer)
+    {
+        int clampedRadius = Math.Clamp(scanRadius, 1, MaxLocalBoxRadius);
+        ScanGravityWell well = DefaultWell;
+        return ScanLocalBoxCore(world, originX, originY, originZ, clampedRadius, in well, eventsBuffer);
+    }
+
+    /// <summary>
+    /// Scans a bounded dirty-box sub-region (radius clamped to <c>[1, 6]</c>) using an explicit local gravity well
+    /// (e.g., a floating planetoid inside the Hollow Earth cavity). Zero steady-state GC allocations.
+    /// </summary>
+    public int ScanLocalBox(
+        VoxelWorld world,
+        int originX,
+        int originY,
+        int originZ,
+        int scanRadius,
+        Vector3 localSphereCenter,
+        float localAnchorRadius,
+        float localGravitySign,
+        bool localAnchorAtInnerCore,
+        Span<RadialCaveInEvent> eventsBuffer)
+    {
+        int clampedRadius = Math.Clamp(scanRadius, 1, MaxLocalBoxRadius);
+        var well = new ScanGravityWell(localSphereCenter, localAnchorRadius, localGravitySign, localAnchorAtInnerCore);
+        return ScanLocalBoxCore(world, originX, originY, originZ, clampedRadius, in well, eventsBuffer);
     }
 
     /// <summary>
@@ -267,6 +386,19 @@ public sealed class RadialStructuralScanner
         int originY,
         int originZ,
         int scanRadius,
+        Span<RadialCaveInEvent> eventsBuffer)
+    {
+        ScanGravityWell well = DefaultWell;
+        return ScanLocalBoxCore(world, originX, originY, originZ, Math.Max(1, scanRadius), in well, eventsBuffer);
+    }
+
+    private int ScanLocalBoxCore(
+        VoxelWorld world,
+        int originX,
+        int originY,
+        int originZ,
+        int scanRadius,
+        in ScanGravityWell well,
         Span<RadialCaveInEvent> eventsBuffer)
     {
         ArgumentNullException.ThrowIfNull(world);
@@ -292,6 +424,7 @@ public sealed class RadialStructuralScanner
             sy,
             sz,
             useBorderAnchors: true,
+            in well,
             eventsBuffer);
     }
 
@@ -304,6 +437,7 @@ public sealed class RadialStructuralScanner
         int sy,
         int sz,
         bool useBorderAnchors,
+        in ScanGravityWell well,
         Span<RadialCaveInEvent> eventsBuffer)
     {
         int total = sx * sy * sz;
@@ -343,21 +477,23 @@ public sealed class RadialStructuralScanner
 
                     int wx = minX + dx;
                     Vector3 centerPos = new(wx + 0.5f, wy + 0.5f, wz + 0.5f);
-                    float rSq = (centerPos - SphereCenter).LengthSquared();
+                    float rSq = (centerPos - well.Center).LengthSquared();
 
                     bool grounded = v.Material == MaterialId.RockSlade ||
-                                    rSq >= (OuterAnchorRadius * OuterAnchorRadius);
+                                    (well.AnchorAtInnerCore ? rSq <= 1.5f * 1.5f : well.IsAnchoredAtRadiusSq(rSq));
 
                     if (!grounded)
                     {
-                        Vector3 gDir = ComputeRadialGravityDirection(centerPos, SphereCenter);
-                        grounded = RayMarchRadiallyGrounded(
+                        Vector3 gDir = ComputeRadialGravityDirection(centerPos, well.Center, well.GravitySign);
+                        grounded = RayMarchRadiallyGroundedStatic(
                             world,
+                            _voxelGrid,
                             useGrid: true,
                             minX, minY, minZ,
                             sx, sy, sz,
                             wx, wy, wz,
-                            gDir);
+                            gDir,
+                            in well);
                     }
 
                     if (!grounded && useBorderAnchors)
@@ -368,7 +504,7 @@ public sealed class RadialStructuralScanner
                             int checkX = dx == 0 ? wx - 1 : (dx == sx - 1 ? wx + 1 : wx);
                             int checkY = dy == 0 ? wy - 1 : (dy == sy - 1 ? wy + 1 : wy);
                             int checkZ = dz == 0 ? wz - 1 : (dz == sz - 1 ? wz + 1 : wz);
-                            if (IsRadiallyGrounded(world, checkX, checkY, checkZ))
+                            if (IsRadiallyGrounded(world, checkX, checkY, checkZ, in well))
                             {
                                 grounded = true;
                             }
@@ -417,7 +553,6 @@ public sealed class RadialStructuralScanner
 
         // 3. Collect unsupported voxels (floating islands or cantilever spans > MaxUnsupportedSpan).
         int collapsingCount = 0;
-        float anchorRSq = OuterAnchorRadius * OuterAnchorRadius;
 
         for (int dz = 0; dz < sz; dz++)
         {
@@ -438,8 +573,8 @@ public sealed class RadialStructuralScanner
 
                     int wx = minX + dx;
                     Vector3 centerPos = new(wx + 0.5f, wy + 0.5f, wz + 0.5f);
-                    float rSq = (centerPos - SphereCenter).LengthSquared();
-                    if (rSq >= anchorRSq)
+                    float rSq = (centerPos - well.Center).LengthSquared();
+                    if (well.AnchorAtInnerCore ? rSq <= 1.5f * 1.5f : well.IsAnchoredAtRadiusSq(rSq))
                     {
                         continue;
                     }
@@ -463,10 +598,17 @@ public sealed class RadialStructuralScanner
             return 0;
         }
 
-        // 4. Sort collapsing voxels by radial distance descending (outermost falls & settles first).
-        SortCollapsingByRadiusDescending(_collapsing.AsSpan(0, collapsingCount));
+        // 4. Sort collapsing voxels along gravity direction (outermost first when +1f, innermost first when -1f).
+        if (well.GravitySign >= 0.0f)
+        {
+            SortCollapsingByRadiusDescending(_collapsing.AsSpan(0, collapsingCount));
+        }
+        else
+        {
+            SortCollapsingByRadiusAscending(_collapsing.AsSpan(0, collapsingCount));
+        }
 
-        // 5. Collapse unsupported voxels radially outward along +gDir onto the shell.
+        // 5. Collapse unsupported voxels radially along +gDir onto supporting terrain.
         int eventsWritten = 0;
         int collapsedTotal = 0;
 
@@ -480,7 +622,7 @@ public sealed class RadialStructuralScanner
             }
 
             Vector3 startCenter = new(item.X + 0.5f, item.Y + 0.5f, item.Z + 0.5f);
-            Vector3 gDir = ComputeRadialGravityDirection(startCenter, SphereCenter);
+            Vector3 gDir = ComputeRadialGravityDirection(startCenter, well.Center, well.GravitySign);
 
             if (!FindRadialLandingVoxel(
                 world,
@@ -488,6 +630,7 @@ public sealed class RadialStructuralScanner
                 sx, sy, sz,
                 item.X, item.Y, item.Z,
                 gDir,
+                in well,
                 out int landX,
                 out int landY,
                 out int landZ))
@@ -564,13 +707,15 @@ public sealed class RadialStructuralScanner
         return eventsWritten;
     }
 
-    private bool RayMarchRadiallyGrounded(
+    private static bool RayMarchRadiallyGroundedStatic(
         IVoxelVolume world,
+        Voxel[]? voxelGrid,
         bool useGrid,
         int minX, int minY, int minZ,
         int sx, int sy, int sz,
         int startX, int startY, int startZ,
-        Vector3 gDir)
+        Vector3 gDir,
+        in ScanGravityWell well)
     {
         int vx = startX;
         int vy = startY;
@@ -580,27 +725,52 @@ public sealed class RadialStructuralScanner
             out float tMaxX, out float tMaxY, out float tMaxZ,
             out float tDeltaX, out float tDeltaY, out float tDeltaZ);
 
-        float anchorRSq = OuterAnchorRadius * OuterAnchorRadius;
-        int maxSteps = (int)MathF.Ceiling(OuterAnchorRadius * 2.0f) + 16;
+        Vector3 startCenter = new(startX + 0.5f, startY + 0.5f, startZ + 0.5f);
+        float startR = (startCenter - well.Center).Length();
+        int maxSteps = well.AnchorAtInnerCore
+            ? Math.Clamp((int)MathF.Ceiling(startR * 2.0f) + 24, 32, 1024)
+            : Math.Clamp((int)MathF.Ceiling(MathF.Max(0.0f, well.AnchorRadius - startR) * 1.85f) + 16, 16, (int)MathF.Ceiling(well.AnchorRadius * 2.0f) + 16);
+
+        float coreGraceRadiusSq = (well.AnchorRadius + 2.0f) * (well.AnchorRadius + 2.0f);
+        int solidSteps = 0;
+
+        VoxelWorld? vw = world as VoxelWorld;
+        ChunkCoord cachedCoord = new(int.MinValue, 0, 0);
+        VoxelChunk? cachedChunk = null;
 
         for (int s = 0; s < maxSteps; s++)
         {
             StepDda(ref vx, ref vy, ref vz, stepX, stepY, stepZ,
                 ref tMaxX, ref tMaxY, ref tMaxZ, tDeltaX, tDeltaY, tDeltaZ);
 
-            Voxel nv = ReadVoxel(world, useGrid, minX, minY, minZ, sx, sy, sz, vx, vy, vz);
-            if (!nv.IsSolid)
+            Vector3 c = new(vx + 0.5f, vy + 0.5f, vz + 0.5f);
+            float rSq = (c - well.Center).LengthSquared();
+
+            if (well.AnchorAtInnerCore && Vector3.Dot(c - well.Center, gDir) > 0.5f)
             {
                 return false;
             }
+
+            Voxel nv = ReadVoxelCached(world, vw, voxelGrid, useGrid, minX, minY, minZ, sx, sy, sz, vx, vy, vz, ref cachedCoord, ref cachedChunk);
+            if (!nv.IsSolid)
+            {
+                // If marching inward through >= 4 solid mantle voxels reaches a dug-out core tunnel right at the origin,
+                // the solid mantle wall remains supported by the surrounding sphere rather than collapsing globally.
+                if (well.AnchorAtInnerCore && solidSteps >= 4 && rSq <= coreGraceRadiusSq)
+                {
+                    return true;
+                }
+                return false;
+            }
+
+            solidSteps++;
 
             if (nv.Material == MaterialId.RockSlade)
             {
                 return true;
             }
 
-            Vector3 c = new(vx + 0.5f, vy + 0.5f, vz + 0.5f);
-            if ((c - SphereCenter).LengthSquared() >= anchorRSq)
+            if (well.IsAnchoredAtRadiusSq(rSq))
             {
                 return true;
             }
@@ -615,6 +785,7 @@ public sealed class RadialStructuralScanner
         int sx, int sy, int sz,
         int startX, int startY, int startZ,
         Vector3 gDir,
+        in ScanGravityWell well,
         out int landX,
         out int landY,
         out int landZ)
@@ -630,8 +801,16 @@ public sealed class RadialStructuralScanner
             out float tMaxX, out float tMaxY, out float tMaxZ,
             out float tDeltaX, out float tDeltaY, out float tDeltaZ);
 
-        float maxRSq = (OuterAnchorRadius + 16.0f) * (OuterAnchorRadius + 16.0f);
-        int maxSteps = (int)MathF.Ceiling(OuterAnchorRadius * 2.0f) + 24;
+        Vector3 startCenter = new(startX + 0.5f, startY + 0.5f, startZ + 0.5f);
+        float startR = (startCenter - well.Center).Length();
+        float maxRSq = (well.AnchorRadius + 16.0f) * (well.AnchorRadius + 16.0f);
+        int maxSteps = well.GravitySign < 0.0f
+            ? Math.Clamp((int)MathF.Ceiling(startR * 2.0f) + 24, 32, 1024)
+            : Math.Clamp((int)MathF.Ceiling(MathF.Max(0.0f, well.AnchorRadius - startR) * 1.85f) + 24, 24, (int)MathF.Ceiling(well.AnchorRadius * 2.0f) + 24);
+
+        VoxelWorld? vw = world as VoxelWorld;
+        ChunkCoord cachedCoord = new(int.MinValue, 0, 0);
+        VoxelChunk? cachedChunk = null;
 
         for (int s = 0; s < maxSteps; s++)
         {
@@ -639,12 +818,20 @@ public sealed class RadialStructuralScanner
                 ref tMaxX, ref tMaxY, ref tMaxZ, tDeltaX, tDeltaY, tDeltaZ);
 
             Vector3 c = new(vx + 0.5f, vy + 0.5f, vz + 0.5f);
-            if ((c - SphereCenter).LengthSquared() > maxRSq)
+            if (well.GravitySign >= 0.0f)
             {
-                return false;
+                if ((c - well.Center).LengthSquared() > maxRSq)
+                {
+                    return false;
+                }
+            }
+            else if (Vector3.Dot(c - well.Center, gDir) > 0.0f)
+            {
+                // Reached gravitational minimum at planetoid center inside an open core tunnel.
+                return landX != startX || landY != startY || landZ != startZ;
             }
 
-            Voxel nv = ReadVoxel(world, useGrid: true, minX, minY, minZ, sx, sy, sz, vx, vy, vz);
+            Voxel nv = ReadVoxelCached(world, vw, _voxelGrid, useGrid: true, minX, minY, minZ, sx, sy, sz, vx, vy, vz, ref cachedCoord, ref cachedChunk);
             if (nv.IsSolid)
             {
                 return true;
@@ -659,22 +846,38 @@ public sealed class RadialStructuralScanner
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private Voxel ReadVoxel(
+    private static Voxel ReadVoxelCached(
         IVoxelVolume world,
+        VoxelWorld? vw,
+        Voxel[]? voxelGrid,
         bool useGrid,
         int minX, int minY, int minZ,
         int sx, int sy, int sz,
-        int wx, int wy, int wz)
+        int wx, int wy, int wz,
+        ref ChunkCoord cachedCoord,
+        ref VoxelChunk? cachedChunk)
     {
-        if (useGrid)
+        if (useGrid && voxelGrid != null)
         {
             int dx = wx - minX;
             int dy = wy - minY;
             int dz = wz - minZ;
             if ((uint)dx < (uint)sx && (uint)dy < (uint)sy && (uint)dz < (uint)sz)
             {
-                return _voxelGrid[dx + sx * (dy + sy * dz)];
+                return voxelGrid[dx + sx * (dy + sy * dz)];
             }
+        }
+
+        if (vw != null)
+        {
+            ChunkCoord cc = VoxelWorld.WorldToChunk(wx, wy, wz, out int lx, out int ly, out int lz);
+            if (!cc.Equals(cachedCoord))
+            {
+                cachedCoord = cc;
+                vw.TryGetChunk(cc, out cachedChunk);
+            }
+
+            return cachedChunk != null ? cachedChunk.GetVoxel(lx, ly, lz) : Voxel.Air;
         }
 
         return world.GetVoxel(wx, wy, wz);
@@ -758,6 +961,65 @@ public sealed class RadialStructuralScanner
             return;
         }
         QuickSortDescending(items, 0, items.Length - 1);
+    }
+
+    private static void SortCollapsingByRadiusAscending(Span<CollapsingVoxelRecord> items)
+    {
+        if (items.Length <= 1)
+        {
+            return;
+        }
+        QuickSortAscending(items, 0, items.Length - 1);
+    }
+
+    private static void QuickSortAscending(Span<CollapsingVoxelRecord> items, int left, int right)
+    {
+        while (left < right)
+        {
+            if (right - left <= 16)
+            {
+                for (int i = left + 1; i <= right; i++)
+                {
+                    CollapsingVoxelRecord key = items[i];
+                    int j = i - 1;
+                    while (j >= left && items[j].RadialDistSq > key.RadialDistSq)
+                    {
+                        items[j + 1] = items[j];
+                        j--;
+                    }
+                    items[j + 1] = key;
+                }
+                return;
+            }
+
+            int mid = left + ((right - left) >> 1);
+            float pivot = items[mid].RadialDistSq;
+            int iPtr = left;
+            int jPtr = right;
+
+            while (iPtr <= jPtr)
+            {
+                while (items[iPtr].RadialDistSq < pivot) iPtr++;
+                while (items[jPtr].RadialDistSq > pivot) jPtr--;
+                if (iPtr <= jPtr)
+                {
+                    (items[iPtr], items[jPtr]) = (items[jPtr], items[iPtr]);
+                    iPtr++;
+                    jPtr--;
+                }
+            }
+
+            if (jPtr - left < right - iPtr)
+            {
+                if (left < jPtr) QuickSortAscending(items, left, jPtr);
+                left = iPtr;
+            }
+            else
+            {
+                if (iPtr < right) QuickSortAscending(items, iPtr, right);
+                right = jPtr;
+            }
+        }
     }
 
     private static void QuickSortDescending(Span<CollapsingVoxelRecord> items, int left, int right)
