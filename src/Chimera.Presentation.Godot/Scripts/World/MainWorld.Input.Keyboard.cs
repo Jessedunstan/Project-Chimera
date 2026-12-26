@@ -301,6 +301,11 @@ public partial class MainWorld
             }
             else if (hotbarKey.Keycode == Key.F)
             {
+                if (TryToggleRideOrSteerWithF())
+                {
+                    GetViewport().SetInputAsHandled();
+                    return true;
+                }
                 // Anvil Reforging: Uses 1 metal ingot to restore eroded tool mass
                 int idx = Math.Clamp(_activeHotbarSlot - 1, 0, 3);
                 lock (_hotbarLock)

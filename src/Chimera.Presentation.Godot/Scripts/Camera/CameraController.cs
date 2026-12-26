@@ -531,10 +531,11 @@ public partial class CameraController : Node3D
 
         bool jump = Input.IsKeyPressed(Key.Space) || Input.IsPhysicalKeyPressed(Key.Space);
         bool dive = Input.IsKeyPressed(Key.Ctrl) || Input.IsPhysicalKeyPressed(Key.Ctrl) || Input.IsKeyPressed(Key.C) || Input.IsPhysicalKeyPressed(Key.C);
-        bool sprint = Input.IsKeyPressed(Key.Shift) || Input.IsPhysicalKeyPressed(Key.Shift);
+        IsCrouching = dive;
+        bool sprint = !dive && (Input.IsKeyPressed(Key.Shift) || Input.IsPhysicalKeyPressed(Key.Shift));
         float massSpeedMul = Mathf.Clamp(HeldMassSpeedFactor, 0.35f, 1.15f);
         float massJumpMul = Mathf.Clamp(HeldMassJumpFactor, 0.45f, 1.10f);
-        float speed = (sprint ? HeroSprintSpeed : HeroMoveSpeed) * massSpeedMul;
+        float speed = (sprint ? HeroSprintSpeed : (dive ? HeroMoveSpeed * 0.55f : HeroMoveSpeed)) * massSpeedMul;
 
         if (GameManager.IsCreativeMode)
         {
@@ -636,8 +637,13 @@ public partial class CameraController : Node3D
         }
 
         UpdateHeroRigArticulation(dt);
+        float targetEye = IsCrouching ? 0.85f : PlayerEyeHeight;
+        _currentEyeHeight = Mathf.Lerp(_currentEyeHeight, targetEye, Mathf.Clamp(dt * 14.0f, 0.0f, 1.0f));
         UpdateCameraTransform();
     }
+
+    public bool IsCrouching { get; private set; }
+    private float _currentEyeHeight = PlayerEyeHeight;
 
     private void UpdateHeroRigArticulation(float dt)
     {
@@ -986,7 +992,7 @@ public partial class CameraController : Node3D
             _radialCamRight = camRight;
             _radialCamUp = camUp;
 
-            Vector3 eyePos = _visualHeroPosition + (_radialUp * (IsHeroDeadView ? DeadEyeHeight : PlayerEyeHeight));
+            Vector3 eyePos = _visualHeroPosition + (_radialUp * (IsHeroDeadView ? DeadEyeHeight : _currentEyeHeight));
             Camera.GlobalPosition = eyePos;
             Camera.GlobalBasis = IsHeroDeadView
                 ? new Basis(camUp, -camRight, -lookFwdHoriz)
@@ -1018,8 +1024,8 @@ public partial class CameraController : Node3D
         }
         else if (Mode == CameraMode.HeroFirstPerson)
         {
-            // First Person: Camera placed at canonical Minecraft Java eye height (1.38m above feet)
-            Vector3 eyePos = _visualHeroPosition + new Vector3(0f, PlayerEyeHeight, 0f);
+            // First Person: Camera placed at canonical eye height (smoothly lowers to 0.85m when crouching with Ctrl)
+            Vector3 eyePos = _visualHeroPosition + new Vector3(0f, _currentEyeHeight, 0f);
             Camera.GlobalPosition = eyePos;
             Camera.Rotation = new Vector3(_heroPitch, _heroYaw, 0f);
             if (IsHeroDeadView)

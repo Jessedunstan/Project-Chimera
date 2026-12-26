@@ -79,27 +79,28 @@ void main() {
     float surfC = c.d2.y + c.d0.z;
 
     const float GRAVITY = 9.81;
-    float accelX = (c.d0.z > 0.002 || l.d0.z > 0.002 || r.d0.z > 0.002) ? (-GRAVITY * 0.5 * (hR - hL) * invSpacing) : 0.0;
-    float accelZ = (c.d0.z > 0.002 || d.d0.z > 0.002 || u.d0.z > 0.002) ? (-GRAVITY * 0.5 * (hU - hD) * invSpacing) : 0.0;
+    float accelX = (c.d0.z > 0.001 || l.d0.z > 0.001 || r.d0.z > 0.001) ? (-GRAVITY * 0.5 * (hR - hL) * invSpacing) : 0.0;
+    float accelZ = (c.d0.z > 0.001 || d.d0.z > 0.001 || u.d0.z > 0.001) ? (-GRAVITY * 0.5 * (hU - hD) * invSpacing) : 0.0;
 
-    float vx = clamp((c.d0.x + accelX * dt) * (1.0 - 1.6 * dt) + u_params.weather.x * 0.45 * dt, -15.0, 15.0);
-    float vz = clamp((c.d0.y + accelZ * dt) * (1.0 - 1.6 * dt) + u_params.weather.y * 0.45 * dt, -15.0, 15.0);
+    float vx = clamp((c.d0.x + accelX * dt) * (1.0 - 2.6 * dt) + u_params.weather.x * 0.35 * dt, -10.0, 10.0);
+    float vz = clamp((c.d0.y + accelZ * dt) * (1.0 - 2.6 * dt) + u_params.weather.y * 0.35 * dt, -10.0, 10.0);
 
-    float fluxL = (l.d0.z > 0.0005 && hL > surfC) ? min(l.d0.z * 0.22, (hL - surfC) * 0.14) : 0.0;
-    float fluxR = (r.d0.z > 0.0005 && hR > surfC) ? min(r.d0.z * 0.22, (hR - surfC) * 0.14) : 0.0;
-    float fluxD = (d.d0.z > 0.0005 && hD > surfC) ? min(d.d0.z * 0.22, (hD - surfC) * 0.14) : 0.0;
-    float fluxU = (u.d0.z > 0.0005 && hU > surfC) ? min(u.d0.z * 0.22, (u.d0.z * 0.0 + (hU - surfC) * 0.14)) : 0.0;
+    // Courant-clamped shallow water flux so large pools settle smoothly and never explode
+    float fluxL = (l.d0.z > 0.0004 && hL > surfC) ? min(l.d0.z * 0.16, (hL - surfC) * 0.10) : 0.0;
+    float fluxR = (r.d0.z > 0.0004 && hR > surfC) ? min(r.d0.z * 0.16, (hR - surfC) * 0.10) : 0.0;
+    float fluxD = (d.d0.z > 0.0004 && hD > surfC) ? min(d.d0.z * 0.16, (hD - surfC) * 0.10) : 0.0;
+    float fluxU = (u.d0.z > 0.0004 && hU > surfC) ? min(u.d0.z * 0.16, (hU - surfC) * 0.10) : 0.0;
 
     float outSum = 0.0;
-    if (c.d0.z > 0.0005) {
-        if (surfC > hL) outSum += min(c.d0.z * 0.22, (surfC - hL) * 0.14);
-        if (surfC > hR) outSum += min(c.d0.z * 0.22, (surfC - hR) * 0.14);
-        if (surfC > hD) outSum += min(c.d0.z * 0.22, (surfC - hD) * 0.14);
-        if (surfC > hU) outSum += min(c.d0.z * 0.22, (surfC - hU) * 0.14);
-        outSum = min(outSum, c.d0.z * 0.90);
+    if (c.d0.z > 0.0004) {
+        if (surfC > hL) outSum += min(c.d0.z * 0.16, (surfC - hL) * 0.10);
+        if (surfC > hR) outSum += min(c.d0.z * 0.16, (surfC - hR) * 0.10);
+        if (surfC > hD) outSum += min(c.d0.z * 0.16, (surfC - hD) * 0.10);
+        if (surfC > hU) outSum += min(c.d0.z * 0.16, (surfC - hU) * 0.10);
+        outSum = min(outSum, c.d0.z * 0.72);
     }
 
-    float waterH = clamp(c.d0.z + (fluxL + fluxR + fluxD + fluxU - outSum) * min(1.0, dt * 24.0), 0.0, 4.0);
+    float waterH = clamp(c.d0.z + (fluxL + fluxR + fluxD + fluxU - outSum) * min(1.0, dt * 16.0), 0.0, 4.0);
     float moisture = c.d1.x;
     float rainRate = u_params.weather.z;
     if (rainRate > 0.0) {
@@ -156,8 +157,9 @@ void main() {
                 if (imp.p1.z > 0.0) deformD = clamp(deformD + imp.p1.z * falloff, 0.0, 1.0);
                 if (abs(imp.p1.y) > 0.01 && dist > 0.01) {
                     float invD = 1.0 / dist;
-                    vx = clamp(vx + (dxW * invD) * imp.p1.y * falloff, -16.0, 16.0);
-                    vz = clamp(vz + (dzW * invD) * imp.p1.y * falloff, -16.0, 16.0);
+                    float boundedSpeed = clamp(imp.p1.y * 0.45, -6.0, 6.0);
+                    vx = clamp(vx + (dxW * invD) * boundedSpeed * falloff, -10.0, 10.0);
+                    vz = clamp(vz + (dzW * invD) * boundedSpeed * falloff, -10.0, 10.0);
                 }
             }
         } else {

@@ -99,7 +99,7 @@ public sealed class PhysicalSpellEngine
         switch (kind)
         {
             case SpellCastKind.PyreBolt:
-                speed = 18.0f;
+                speed = 34.0f;
                 coreTempK = 1450.0f;
                 deltaTempK = 440.0f;
                 deltaWaterH = 0.0f;
@@ -108,7 +108,7 @@ public sealed class PhysicalSpellEngine
                 radius = 3.8f;
                 break;
             case SpellCastKind.RimeLance:
-                speed = 20.0f;
+                speed = 38.0f;
                 coreTempK = 140.0f;
                 deltaTempK = -115.0f;
                 deltaWaterH = 0.14f;
@@ -117,7 +117,7 @@ public sealed class PhysicalSpellEngine
                 radius = 3.8f;
                 break;
             case SpellCastKind.ConcussiveOrb:
-                speed = 14.0f;
+                speed = 28.0f;
                 coreTempK = 980.0f;
                 deltaTempK = 320.0f;
                 deltaWaterH = 0.0f;
@@ -126,7 +126,7 @@ public sealed class PhysicalSpellEngine
                 radius = 4.8f;
                 break;
             case SpellCastKind.CloudburstCall:
-                speed = 15.0f;
+                speed = 30.0f;
                 coreTempK = 282.0f;
                 deltaTempK = -12.0f;
                 deltaWaterH = 0.42f;
@@ -136,7 +136,7 @@ public sealed class PhysicalSpellEngine
                 break;
             case SpellCastKind.GaleSurge:
             default:
-                speed = 22.0f;
+                speed = 40.0f;
                 coreTempK = 290.0f;
                 deltaTempK = -6.0f;
                 deltaWaterH = 0.0f;
@@ -185,7 +185,7 @@ public sealed class PhysicalSpellEngine
         }
         if (freeIdx < 0) freeIdx = 0;
 
-        float speed = 16.0f * Math.Clamp(eval.SpellcraftEfficiency, 0.35f, 2.5f);
+        float speed = 28.0f * Math.Clamp(eval.SpellcraftEfficiency, 0.45f, 2.5f);
         float coreTempK = Math.Clamp(293.15f + eval.EffectiveDeltaTempK * 2.2f, 50.0f, 3200.0f);
         float deform = eval.ResultingCastKind == SpellCastKind.ConcussiveOrb
             ? 0.65f * Math.Clamp(eval.CombinedPotencyMultiplier, 0.2f, 2.5f)
@@ -219,24 +219,31 @@ public sealed class PhysicalSpellEngine
             ref var p = ref _projectiles[i];
             if (!p.IsActive) continue;
 
-            // Gentle ballistic arc gravity
-            p.VelocityMs.Y -= 4.2f * clampedDt;
-            p.Position += p.VelocityMs * clampedDt;
+            // Crisp ballistic arc gravity with 2x sub-stepping to prevent high-speed tunneling
+            float subDt = clampedDt * 0.5f;
+            bool hitSolid = false;
+            for (int sub = 0; sub < 2; sub++)
+            {
+                p.VelocityMs.Y -= 1.4f * subDt;
+                p.Position += p.VelocityMs * subDt;
+                if (isSolidVoxel != null)
+                {
+                    int vx = (int)MathF.Floor(p.Position.X);
+                    int vy = (int)MathF.Floor(p.Position.Y);
+                    int vz = (int)MathF.Floor(p.Position.Z);
+                    if (isSolidVoxel(vx, vy, vz))
+                    {
+                        hitSolid = true;
+                        break;
+                    }
+                }
+            }
             p.RemainingLifetimeS -= clampedDt;
 
             // Subtle wake over the surface directly beneath the flight path (zero crater deformation while airborne!)
             float wakeTemp = p.DeltaTempK * 0.06f;
             float wakeVel = p.Kind == SpellCastKind.GaleSurge ? 5.5f : 1.1f;
             EmitImpulse(p.Position.X, p.Position.Z, p.RadiusMeters * 0.48f, wakeTemp, p.DeltaWaterH * 0.03f, wakeVel, deltaSediment: 0.0f, deltaDeform: 0.0f, kind: 0.0f, cpuField);
-
-            bool hitSolid = false;
-            if (isSolidVoxel != null)
-            {
-                int vx = (int)MathF.Floor(p.Position.X);
-                int vy = (int)MathF.Floor(p.Position.Y);
-                int vz = (int)MathF.Floor(p.Position.Z);
-                hitSolid = isSolidVoxel(vx, vy, vz);
-            }
 
             if (hitSolid || p.RemainingLifetimeS <= 0.0f)
             {

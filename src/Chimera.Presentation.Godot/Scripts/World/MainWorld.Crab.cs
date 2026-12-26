@@ -196,6 +196,96 @@ public partial class MainWorld
         _crabPresenter.UpdateLegs(in _crabLatestPose);
     }
 
+    private bool _heroSteeringCrab;
+    private ulong _lastCrabSteerTick;
+
+    /// <summary>Right-click on the Giant Crab's buildable platform: places the held block item onto the deck.</summary>
+    private bool TryHandleCrabDeckClick(SVector3 origin, SVector3 dir, float maxDist)
+    {
+        var deck = _crabDeckReplica;
+        if (deck == null || _crabLatestPose.Tick == 0) return false;
+
+        SVector3 localOrigin = deck.WorldToLocal(origin);
+        SVector3 localDir = deck.WorldDirectionToLocal(dir);
+        if (!VoxelRaycast.Cast(deck, localOrigin, localDir, maxDistance: maxDist, out var hit)) return false;
+        if (VoxelRaycast.Cast(_voxelWorld, origin, dir, maxDistance: maxDist, out var worldHit) && worldHit.Distance < hit.Distance) return false;
+
+        var (px, py, pz) = hit.PlacementVoxel;
+        if (!deck.IsInBounds(px, py, pz) || !deck.GetVoxel(px, py, pz).IsAir) return false;
+
+        var activeItem = _tactileHotbarHud?.ActiveItem;
+        if (activeItem == null || string.IsNullOrWhiteSpace(activeItem.Key)) return false;
+        var archetype = Chimera.Presentation.Godot.Voxel.MicroVoxelItemCatalog.ResolveHotbarArchetype(activeItem.Key);
+        if (archetype == Chimera.Core.Macro.Items.SimItemArchetypeId.None) return false;
+
+        var simDef = Chimera.Core.Macro.Items.SimItemArchetypeRegistry.GetDefinition(archetype);
+        var catalogDef = Chimera.Presentation.Godot.Voxel.MicroVoxelItemCatalog.Get(activeItem.Key);
+        MaterialId mat = simDef.DefaultMaterial != MaterialId.None
+            ? simDef.DefaultMaterial
+            : (catalogDef?.Material ?? MaterialId.WoodOak);
+        deck.SetVoxel(px, py, pz, CoreVoxel.CreateArchitectural(mat));
+        _pendingCrabDeckBlocks.Enqueue((px, py, pz));
+        _placementAudioPlayer?.Play();
+        _lastMiningFeedback = $"Built {mat} block on Giant Crab platform at local ({px}, {py}, {pz})";
+        return true;
+    }
+
+    /// <summary>[F] Interact: mount/dismount or take the steering saddle of the Giant Crab or SkyLeviathan.</summary>
+    private bool TryToggleRideOrSteerWithF()
+    {
+        if (_mountedSkyCreatureId >= 0)
+        {
+            _mountedSkyCreatureId = -1;
+            _commandChat?.AddLogMessage("[color=#80deea]🦅 Dismounted SkyLeviathan.[/color]");
+            return true;
+        }
+
+        if (_heroSteeringCrab)
+        {
+            _heroSteeringCrab = false;
+            _commandChat?.AddLogMessage("[color=#ffab40]🦀 Released Giant Crab steering saddle.[/color]");
+            return true;
+        }
+
+        var heroPos = _heroKinematicBody.Position;
+        if (_crabDeckReplica != null && _crabLatestPose.Tick != 0)
+        {
+            SVector3 crabCenter = CrabDeckCenterFloorWorld();
+            if (SVector3.DistanceSquared(heroPos, crabCenter) <= 36.0f)
+            {
+                _heroSteeringCrab = true;
+                _commandChat?.AddLogMessage("[color=#ffab40]🦀 Mounted Giant Crab steering saddle! Use WASD to steer, [F] to release.[/color]");
+                return true;
+            }
+        }
+
+        if (_skyCreaturePresenter != null)
+        {
+            int leviCount = _skyCreaturePresenter.LeviathanDeckCount;
+            for (int i = 0; i < leviCount; i++)
+            {
+                if (_skyCreaturePresenter.TryGetLeviathanDeckBounds(i, out var deck) &&
+                    SVector3.DistanceSquared(heroPos, deck.CenterWorld) <= 64.0f)
+                {
+                    _mountedSkyCreatureId = i;
+                    _commandChat?.AddLogMessage("[color=#80deea]🦅 Mounted SkyLeviathan! Press [F] to dismount.[/color]");
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private void SteerCrabFromRider(System.Numerics.Vector2 moveDir)
+    {
+        if (_crabDeckReplica == null) return;
+        if (_simBotTick - _lastCrabSteerTick < 10) return;
+        _lastCrabSteerTick = _simBotTick;
+        SVector3 goal = _crabDeckReplica.Position + new SVector3(moveDir.X, 0.0f, moveDir.Y) * 10.0f;
+        _pendingCrabGoals.Enqueue(goal);
+    }
+
     /// <summary>World point on the deck floor at the deck centre (local floor top is y = 2).</summary>
     private SVector3 CrabDeckCenterFloorWorld()
     {

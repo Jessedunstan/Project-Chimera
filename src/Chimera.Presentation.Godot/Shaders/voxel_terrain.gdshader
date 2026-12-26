@@ -520,13 +520,13 @@ void fragment() {
             float tuft_fade = 1.0 - smoothstep(0.45, 1.15, px_m * tuft_f);
 
             vec2 wind_n = length(u_wind_dir) > 0.001 ? normalize(u_wind_dir) : vec2(0.85, 0.52);
-            float gust_wave = sin(dot(gp, wind_n) * 0.34 - u_sim_time * 2.35 + smooth_noise2D(gp * 0.14) * 3.2);
-            float lean = smooth_noise2D(gp * 0.32 + vec2(7.7, 1.3)) * 6.28318 + gust_wave * 0.42;
+            float gust_wave = sin(dot(gp, wind_n) * 0.34 - u_sim_time * 1.10 + smooth_noise2D(gp * 0.14) * 3.2);
+            float lean = smooth_noise2D(gp * 0.32 + vec2(7.7, 1.3)) * 6.28318 + gust_wave * 0.20;
             vec2 along = vec2(cos(lean), sin(lean));
             vec2 across = vec2(-along.y, along.x);
 
-            // Travelling wind-swayed blade tips relative to anchored base stems
-            vec2 tip_gp = gp + wind_n * (gust_wave * 0.055);
+            // Travelling wind-swayed blade tips relative to anchored base stems (subtle 8mm sway, zero texture crawl)
+            vec2 tip_gp = gp + wind_n * (gust_wave * 0.008);
             float blades_a = smooth_noise2D(vec2(dot(tip_gp, across) * blade_f, dot(tip_gp, along) * blade_f * 0.16));
             float blades_b = smooth_noise2D(vec2(dot(tip_gp, across) * blade_f * 1.42 + 11.4, dot(tip_gp, along) * blade_f * 0.21 + 5.7));
             float blades_c = smooth_noise2D(vec2(dot(gp, across) * blade_f * 0.65 - 3.2, dot(gp, along) * blade_f * 0.28 + 19.1));

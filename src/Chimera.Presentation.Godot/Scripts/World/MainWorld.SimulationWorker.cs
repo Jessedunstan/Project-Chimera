@@ -611,7 +611,8 @@ public partial class MainWorld
                 {
                     simTick++;
                     StepEconomyWorker(microTick);
-                    StepHazardCycleFromWeather(simTick, currentHeroBody.Position);
+                    // Seismic tremors and periodic diluvian flood/downpour timers removed per owner directive;
+            // creature emergency flood-evacuation instincts remain active when real water approaches dens.
                     ApplyPendingHazardRequest(simTick);
                     LogHazardPhaseChange();
                     _evacuationController.StepSimulation(_creatureAgents.AsSpan(0, 4), _hazardCycle);

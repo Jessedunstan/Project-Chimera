@@ -73,6 +73,27 @@ public partial class MainWorld
                     {
                         _heroKinematicBody.Flags |= KinematicCollisionFlags.Grounded;
                     }
+                    // [Ctrl] Crouch: lower collider HalfExtents.Y to 0.55m; check headroom before standing back up
+                    float standHalfY = CameraController.PlayerHeight * 0.5f;
+                    if (_cameraController.IsCrouching && !_heroSubmersion.IsSubmerged)
+                    {
+                        _heroKinematicBody.HalfExtents = new SVector3(_heroKinematicBody.HalfExtents.X, 0.55f, _heroKinematicBody.HalfExtents.Z);
+                    }
+                    else if (_heroKinematicBody.HalfExtents.Y < standHalfY - 0.05f)
+                    {
+                        int hx = (int)MathF.Floor(_heroKinematicBody.Position.X);
+                        int hy = (int)MathF.Floor(_heroKinematicBody.Position.Y + 1.55f);
+                        int hz = (int)MathF.Floor(_heroKinematicBody.Position.Z);
+                        if (!_voxelWorld.GetVoxel(hx, hy, hz).IsSolid)
+                        {
+                            _heroKinematicBody.HalfExtents = new SVector3(_heroKinematicBody.HalfExtents.X, standHalfY, _heroKinematicBody.HalfExtents.Z);
+                        }
+                    }
+                    if (_heroSteeringCrab && intent.MoveDirection.LengthSquared() > 0.01f)
+                    {
+                        SteerCrabFromRider(intent.MoveDirection);
+                        intent = default;
+                    }
                     if (!TryStepHeroOnCrabDeck(in intent) && !TryStepHeroOnSkyIsland(in intent)) AabbVoxelCollider.Step(_voxelWorld, ref _heroKinematicBody, in intent, _stratigraphy, carriedMalachorMassKg: carriedMalachorKg, liftMalachorMassKg: ComputeMalachorLiftKg());
                     ResolveHeroPlatformAndEntityCollisions(in fate);
                 }
