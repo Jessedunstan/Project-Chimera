@@ -37,6 +37,17 @@ public sealed class LatentBotHarness : ISimulationTickable, ISliderModifiable
     private readonly float _baseMass;
     private Vector3 _lastPosition;
     private ulong _stationaryTicks;
+    private BotMultiHorizonRingBuffer _horizons;
+    private BotReflectionTrigger _lastReflectionTrigger;
+
+    public BotReflectionTrigger LastReflectionTrigger => _lastReflectionTrigger;
+
+    public void GetHorizons(
+        out BotHorizonSnapshot now,
+        out BotHorizonSnapshot sec1Ago,
+        out BotHorizonSnapshot min1Ago,
+        out BotHorizonSnapshot hour1Ago) =>
+        _horizons.GetHorizons(out now, out sec1Ago, out min1Ago, out hour1Ago);
 
     // Hard Anti-Cheat & Anti-Sandbagging thresholds
     private const float MinimumMovementPerTick = 0.0001f;
@@ -95,6 +106,30 @@ public sealed class LatentBotHarness : ISimulationTickable, ISliderModifiable
         }
 
         _lastPosition = _state.Position;
+
+        float speedNorm = Math.Clamp(_state.Velocity.Length() / 6.0f, 0.0f, 1.0f);
+        var sliders = new BotSomaticSliders
+        {
+            Flow = _stationaryTicks > 30 ? -0.7f : Math.Clamp(speedNorm * 2.0f - 1.0f, -1.0f, 1.0f),
+            Safety = _body.InFluid ? -0.5f : 0.8f,
+            Novelty = 0.3f,
+            Energy = 0.7f,
+            Openness = (_body.HitWallX || _body.HitWallZ) ? -0.4f : 0.6f
+        };
+        var hSnap = new BotHorizonSnapshot
+        {
+            TickIndex = microTickIndex,
+            Position = _state.Position,
+            Discomfort = sliders.ComputeDiscomfort(),
+            Flow = sliders.Flow,
+            Safety = sliders.Safety,
+            Novelty = sliders.Novelty,
+            Energy = sliders.Energy,
+            Openness = sliders.Openness,
+            MaterialUnderFeet = 0,
+            ActiveGoalId = (byte)(_state.StrideFrequency > 0.05f ? 1 : 0)
+        };
+        _horizons.RecordTick(in hSnap, out _lastReflectionTrigger);
     }
 
     /// <summary>
@@ -145,6 +180,33 @@ public sealed class LatentBotHarness : ISimulationTickable, ISliderModifiable
         }
 
         _lastPosition = _state.Position;
+
+        float speedNorm = Math.Clamp(_state.Velocity.Length() / 6.0f, 0.0f, 1.0f);
+        var sliders = new BotSomaticSliders
+        {
+            Flow = _stationaryTicks > 30 ? -0.7f : Math.Clamp(speedNorm * 2.0f - 1.0f, -1.0f, 1.0f),
+            Safety = _body.InFluid ? -0.5f : 0.8f,
+            Novelty = 0.3f,
+            Energy = 0.7f,
+            Openness = (_body.HitWallX || _body.HitWallZ) ? -0.4f : 0.6f
+        };
+        var hSnap = new BotHorizonSnapshot
+        {
+            TickIndex = microTickIndex,
+            Position = _state.Position,
+            Discomfort = sliders.ComputeDiscomfort(),
+            Flow = sliders.Flow,
+            Safety = sliders.Safety,
+            Novelty = sliders.Novelty,
+            Energy = sliders.Energy,
+            Openness = sliders.Openness,
+            MaterialUnderFeet = (ushort)world.GetVoxel(
+                (int)MathF.Floor(_state.Position.X),
+                (int)MathF.Floor(_state.Position.Y - 0.1f),
+                (int)MathF.Floor(_state.Position.Z)).Material,
+            ActiveGoalId = (byte)(_state.StrideFrequency > 0.05f ? 1 : 0)
+        };
+        _horizons.RecordTick(in hSnap, out _lastReflectionTrigger);
     }
 
     public void StepSimulationTick(ulong simulationTickIndex)

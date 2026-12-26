@@ -151,6 +151,8 @@ public sealed class ChimeraObservatoryEngine
     private readonly float[] _botPeerOpinion = new float[MaxBots * MaxBots];
     private readonly ulong[] _botNodeLastFiredTick = new ulong[MaxBots * NeuronTrackCount];
     private readonly float[] _botNodeActivation = new float[MaxBots * NeuronTrackCount];
+    private readonly BotMultiHorizonRingBuffer[] _botHorizons = new BotMultiHorizonRingBuffer[MaxBots];
+    private readonly BotReflectionTrigger[] _botReflectionTriggers = new BotReflectionTrigger[MaxBots];
 
     private readonly Vector3[] _bedPositions = new Vector3[MaxBeds];
     private int _bedCount;
@@ -251,6 +253,8 @@ public sealed class ChimeraObservatoryEngine
         Array.Clear(_botSleepingInBed);
         Array.Clear(_botNodeLastFiredTick);
         Array.Clear(_botNodeActivation);
+        for (int i = 0; i < MaxBots; i++) _botHorizons[i].Reset();
+        Array.Clear(_botReflectionTriggers);
         _bedCount = 0;
         _counterfactualCount = 0;
         _failedNeuroticismAccum = 0.0f;
@@ -758,6 +762,29 @@ public sealed class ChimeraObservatoryEngine
             };
             BrainBubbleClosedLoopEngine.StepTick(ref _botBrainStates[i], in _botBrainTraits[i], in sensory, 1.0f / 60.0f);
             UpdateBotNeuronHeatmap(i, in _botBrainStates[i], in sensory, socialBond01);
+
+            var sliders = new BotSomaticSliders
+            {
+                Flow = _botConsecutiveStuckTicks[i] > 30 ? -0.8f : Math.Clamp(speed01 * 2.0f - 1.0f, -1.0f, 1.0f),
+                Safety = Math.Clamp(1.0f - threat01 * 2.0f, -1.0f, 1.0f),
+                Novelty = Math.Clamp((sensory.ExplorationNovelty01 * 40.0f) - 0.3f, -1.0f, 1.0f),
+                Energy = Math.Clamp(1.0f - _botBrainStates[i].Fatigue01 * 2.0f, -1.0f, 1.0f),
+                Openness = _botConsecutiveStuckTicks[i] > 15 ? -0.5f : 0.6f
+            };
+            var hSnap = new BotHorizonSnapshot
+            {
+                TickIndex = CurrentTick,
+                Position = pos,
+                Discomfort = sliders.ComputeDiscomfort(),
+                Flow = sliders.Flow,
+                Safety = sliders.Safety,
+                Novelty = sliders.Novelty,
+                Energy = sliders.Energy,
+                Openness = sliders.Openness,
+                MaterialUnderFeet = (ushort)feetVox.Material,
+                ActiveGoalId = (byte)(_botSleepingInBed[i] ? 0 : 1)
+            };
+            _botHorizons[i].RecordTick(in hSnap, out _botReflectionTriggers[i]);
         }
 
         // Track destruction milestones cleanly without per-tick allocations
@@ -790,6 +817,28 @@ public sealed class ChimeraObservatoryEngine
         {
             StepSingleSimTick();
         }
+    }
+
+    public bool TryGetBotHorizons(
+        int slot,
+        out BotHorizonSnapshot now,
+        out BotHorizonSnapshot sec1Ago,
+        out BotHorizonSnapshot min1Ago,
+        out BotHorizonSnapshot hour1Ago,
+        out BotReflectionTrigger trigger)
+    {
+        if (slot < 0 || slot >= _botCount || !_botHorizons[slot].HasData)
+        {
+            now = default;
+            sec1Ago = default;
+            min1Ago = default;
+            hour1Ago = default;
+            trigger = default;
+            return false;
+        }
+        _botHorizons[slot].GetHorizons(out now, out sec1Ago, out min1Ago, out hour1Ago);
+        trigger = _botReflectionTriggers[slot];
+        return true;
     }
 
     public int CopyBotSnapshots(Span<ObservatoryBotSnapshot> dest)

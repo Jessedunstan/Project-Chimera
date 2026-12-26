@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Chimera.Core.Macro.Geology;
 using Chimera.Core.Physics;
+using Chimera.Core.Simulation;
 using Chimera.Core.Voxels;
 using Chimera.Core.Voxels.DualContouring;
 
@@ -62,6 +63,8 @@ public sealed class SimBotPlaytestHarness
     private ulong _ticksExecuted;
     private Vector3 _lastCheckPos;
     private SimBotPlaytestTelemetry _telemetry;
+    private BotMultiHorizonRingBuffer _horizons;
+    private BotReflectionTrigger _lastReflectionTrigger;
 
     public Vector3 Position => _body.Position;
     public Vector3 Velocity => _body.Velocity;
@@ -71,6 +74,14 @@ public sealed class SimBotPlaytestHarness
     public float FacingYawRadians { get; private set; }
     public float WalkCyclePhase { get; private set; }
     public SimBotPlaytestTelemetry Telemetry => _telemetry;
+    public BotReflectionTrigger LastReflectionTrigger => _lastReflectionTrigger;
+
+    public void GetHorizons(
+        out BotHorizonSnapshot now,
+        out BotHorizonSnapshot sec1Ago,
+        out BotHorizonSnapshot min1Ago,
+        out BotHorizonSnapshot hour1Ago) =>
+        _horizons.GetHorizons(out now, out sec1Ago, out min1Ago, out hour1Ago);
 
     public SimBotPlaytestHarness(
         Vector3 spawnFeetPos,
@@ -202,6 +213,34 @@ public sealed class SimBotPlaytestHarness
             _currentWaypointIndex = (_currentWaypointIndex + 1) % WaypointCount;
             _navigator.GoalPosition = _waypoints[_currentWaypointIndex];
         }
+
+        // 6. Update 1s/1m/1h multi-horizon somatic ring buffer (0-byte GC)
+        float speedNorm = Math.Clamp(_body.Velocity.Length() / 6.0f, 0.0f, 1.0f);
+        var sliders = new BotSomaticSliders
+        {
+            Flow = _stuckTicks > 30 ? -0.8f : Math.Clamp(speedNorm * 2.0f - 1.0f, -1.0f, 1.0f),
+            Safety = _body.InFluid ? -0.5f : 0.8f,
+            Novelty = _waypointsReached > 0 ? 0.5f : 0.1f,
+            Energy = 0.7f,
+            Openness = (_body.HitWallX || _body.HitWallZ) ? -0.4f : 0.6f
+        };
+        int hbx = (int)MathF.Floor(_body.Position.X);
+        int hby = (int)MathF.Floor(_body.Position.Y - 0.1f);
+        int hbz = (int)MathF.Floor(_body.Position.Z);
+        var hSnap = new BotHorizonSnapshot
+        {
+            TickIndex = microTickIndex,
+            Position = _body.Position,
+            Discomfort = sliders.ComputeDiscomfort(),
+            Flow = sliders.Flow,
+            Safety = sliders.Safety,
+            Novelty = sliders.Novelty,
+            Energy = sliders.Energy,
+            Openness = sliders.Openness,
+            MaterialUnderFeet = (ushort)world.GetVoxel(hbx, hby, hbz).Material,
+            ActiveGoalId = 1
+        };
+        _horizons.RecordTick(in hSnap, out _lastReflectionTrigger);
     }
 
     /// <summary>

@@ -360,12 +360,14 @@ public partial class MainWorld
             if (_simBotHarness != null && _voxelWorld != null)
             {
                 _simBotHarness.StepMicroTick(_simBotTick, _voxelWorld);
+                _simBotMemorySidecar.ObserveTick(_config.SeedString, "simbot_lead", _simBotTick, _simBotHarness);
             }
             if (_simBotSquadHarnesses.Count > 0 && _voxelWorld != null)
             {
                 for (int sb = 0; sb < _simBotSquadHarnesses.Count; sb++)
                 {
                     _simBotSquadHarnesses[sb].StepMicroTick(_simBotTick, _voxelWorld);
+                    _simBotMemorySidecar.ObserveTick(_config.SeedString, $"simbot_{sb}", _simBotTick, _simBotSquadHarnesses[sb]);
                 }
             }
 

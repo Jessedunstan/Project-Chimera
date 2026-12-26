@@ -646,11 +646,13 @@ public partial class MainWorld : Node3D
     private volatile int _simWorkerThreadId;
     private Vector3 _teleportPrewarmTarget;
     private volatile int _postTeleportBurstTicks;
+    private readonly SimBotPersistentMemorySidecar _simBotMemorySidecar = new();
 
     public override void _ExitTree()
     {
         _isPaused = true;
         SavePlayerSession();
+        _simBotMemorySidecar.SaveAndCompactAll(_config.SeedString, runSleepCompaction: true);
         _simCts?.Cancel();
         try
         {
@@ -679,6 +681,7 @@ public partial class MainWorld : Node3D
 
     private void SavePlayerSession()
     {
+        _simBotMemorySidecar.SaveAndCompactAll(_config.SeedString, runSleepCompaction: false);
         if (_cameraController == null) return;
         // A capture run starts from the seed only, so it must not change the spawn of normal play.
         if (_isAutomatedCaptureRun) return;
