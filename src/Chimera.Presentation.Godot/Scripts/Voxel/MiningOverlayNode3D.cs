@@ -26,6 +26,7 @@ public partial class MiningOverlayNode3D : Node3D
     private StandardMaterial3D? _rockChipDrawMat;
 
     private AudioStreamPlayer? _strikeAudioPlayer;
+    private AudioStreamGenerator? _strikeAudioGenerator;
     private AudioStreamGeneratorPlayback? _strikeAudioPlayback;
 
     // Active audio transient synthesis state (zero-allocation, zero-starvation)
@@ -188,6 +189,12 @@ public partial class MiningOverlayNode3D : Node3D
 
     private void SetupStrikeAudioSynthesizer()
     {
+        if (DisplayServer.GetName().Equals("headless", StringComparison.OrdinalIgnoreCase)
+            || AudioServer.GetDriverName().Equals("Dummy", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
         try
         {
             var gen = new AudioStreamGenerator
@@ -195,6 +202,7 @@ public partial class MiningOverlayNode3D : Node3D
                 MixRate = AudioMixRate,
                 BufferLength = 0.15f
             };
+            _strikeAudioGenerator = gen;
 
             _strikeAudioPlayer = new AudioStreamPlayer
             {
@@ -433,5 +441,31 @@ public partial class MiningOverlayNode3D : Node3D
     {
         _timeSinceLastStrikeSeconds += delta;
         PumpStrikeAudioBuffer();
+    }
+
+    public override void _ExitTree()
+    {
+        _strikeAudioPlayback = null;
+        try
+        {
+            AudioServer.Lock();
+            try
+            {
+                if (_strikeAudioPlayer != null)
+                {
+                    _strikeAudioPlayer.Stop();
+                    _strikeAudioPlayer.Stream = null;
+                }
+            }
+            finally
+            {
+                AudioServer.Unlock();
+            }
+        }
+        catch
+        {
+        }
+        _strikeAudioGenerator = null;
+        base._ExitTree();
     }
 }

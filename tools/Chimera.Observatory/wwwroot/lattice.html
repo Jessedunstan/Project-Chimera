@@ -181,6 +181,121 @@
     font-size: 11px; cursor: pointer;
   }
   .chip:hover { border-color: var(--accent); }
+
+  /* Live Concept Recognition & Script Refiner Panel */
+  .concept-panel {
+    background: #0b121e;
+    border-block-start: 1px solid var(--border);
+    padding: 8px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-block-size: 175px;
+    overflow-y: auto;
+  }
+  .concept-panel.collapsed .concept-grid { display: none; }
+  .concept-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .concept-title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .concept-title-row h2 {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--accent);
+  }
+  .concept-kpis {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .kpi-pill {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #131d2e;
+    border: 1px solid #2a3a54;
+    color: var(--text);
+  }
+  .kpi-pill .kpi-lbl { color: var(--muted); font-weight: 500; margin-inline-end: 4px; }
+  .concept-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: stretch;
+  }
+  .concept-badge {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-inline-size: 148px;
+    padding: 5px 8px;
+    border-radius: 6px;
+    font-size: 11px;
+    background: #101929;
+  }
+  .concept-badge.detected {
+    border: 1px solid rgba(34, 197, 94, 0.55);
+    background: rgba(34, 197, 94, 0.09);
+  }
+  .concept-badge.inferred {
+    border: 1px dashed rgba(168, 85, 247, 0.65);
+    background: rgba(168, 85, 247, 0.10);
+  }
+  .concept-badge-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-weight: 700;
+  }
+  .concept-mode {
+    font-size: 9px;
+    font-weight: 700;
+    padding: 1px 5px;
+    border-radius: 4px;
+    text-transform: uppercase;
+  }
+  .concept-badge.detected .concept-mode {
+    background: rgba(34, 197, 94, 0.22);
+    color: #4ade80;
+  }
+  .concept-badge.inferred .concept-mode {
+    background: rgba(168, 85, 247, 0.25);
+    color: #d8b4fe;
+  }
+  .concept-badge-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 10px;
+    color: var(--muted);
+  }
+  .concept-lock.locked { color: #facc15; font-weight: 700; }
+  .concept-bar {
+    block-size: 3px;
+    inline-size: 100%;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.18);
+    overflow: hidden;
+  }
+  .concept-bar-fill {
+    block-size: 100%;
+    border-radius: 999px;
+  }
 </style>
 </head>
 <body>
@@ -233,6 +348,24 @@
         Middle-Mouse Drag: 3D Spherical Orbit around selected node · Wheel: Distance Zoom
       </div>
     </div>
+    <section class="concept-panel" id="conceptPanel">
+      <div class="concept-header">
+        <div class="concept-title-row">
+          <h2>🔬 Concept Recognition &amp; Script Refiner</h2>
+          <span class="pill" style="color:#4ade80; border-color:rgba(34,197,94,0.4);">■ Detected</span>
+          <span class="pill" style="color:#d8b4fe; border-color:rgba(168,85,247,0.45); border-style:dashed;">◆ Inferred</span>
+          <button class="btn" id="toggleConceptPanelBtn" type="button" style="padding:2px 7px; font-size:11px;">Hide</button>
+        </div>
+        <div class="concept-kpis">
+          <span class="kpi-pill"><span class="kpi-lbl">Refiner Scripts:</span><span id="refinerSummaryVal">0 / 0 locked</span></span>
+          <span class="kpi-pill"><span class="kpi-lbl">Persistent Memories:</span><span id="persistentMemVal">0</span></span>
+          <span class="kpi-pill"><span class="kpi-lbl">Distilled Policies:</span><span id="distilledPolicyVal">0</span></span>
+        </div>
+      </div>
+      <div class="concept-grid" id="conceptTags">
+        <span style="font-size:11px; color:var(--muted);">Waiting for live perception telemetry...</span>
+      </div>
+    </section>
     <section class="inspector" id="inspector">
       <div class="insp-box">
         <h3>Selected Node</h3>
@@ -590,6 +723,54 @@ function escapeHtml(s) {
 
 document.getElementById('searchBox').addEventListener('input', () => { renderList(); renderGraph(); });
 
+document.getElementById('toggleConceptPanelBtn').addEventListener('click', () => {
+  const panel = document.getElementById('conceptPanel');
+  const btn = document.getElementById('toggleConceptPanelBtn');
+  const collapsed = panel.classList.toggle('collapsed');
+  btn.textContent = collapsed ? 'Show' : 'Hide';
+});
+
+function renderConceptPanel(data) {
+  const refiner = data?.refinerSummary || {};
+  const mem = data?.memorySummary || {};
+  const lockedScripts = refiner.lockedScripts ?? 0;
+  const totalScripts = refiner.totalScripts ?? 0;
+  document.getElementById('refinerSummaryVal').textContent = `${lockedScripts} / ${totalScripts} locked`;
+  document.getElementById('persistentMemVal').textContent = String(mem.persistentMemories ?? 0);
+  document.getElementById('distilledPolicyVal').textContent = String(mem.distilledPolicies ?? 0);
+
+  const container = document.getElementById('conceptTags');
+  const concepts = Array.isArray(data?.concepts) ? data.concepts : [];
+  if (concepts.length === 0) {
+    container.innerHTML = '<span style="font-size:11px; color:var(--muted);">No active ConceptKind detections for this SimBot yet.</span>';
+    return;
+  }
+
+  const sorted = [...concepts].sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0));
+  container.innerHTML = sorted.map(c => {
+    const inferred = Boolean(c.isInferred);
+    const modeClass = inferred ? 'inferred' : 'detected';
+    const modeLabel = inferred ? 'Inferred' : 'Detected';
+    const confPct = Math.max(0, Math.min(100, Math.round((c.confidence ?? 0) * 100)));
+    const lockedPts = c.lockedDataPoints ?? 0;
+    const totalPts = c.totalDataPoints ?? 0;
+    const isLocked = Boolean(c.isLocked);
+    const lockText = isLocked ? `🔒 ${lockedPts}/${totalPts} Locked` : `🔓 ${lockedPts}/${totalPts}`;
+    const barColor = inferred ? '#a855f7' : '#22c55e';
+    return `<div class="concept-badge ${modeClass}">
+      <div class="concept-badge-top">
+        <span>${escapeHtml(c.kind || 'Unknown')}</span>
+        <span class="concept-mode">${modeLabel} · ${confPct}%</span>
+      </div>
+      <div class="concept-badge-meta">
+        <span>Refiner pts:</span>
+        <span class="concept-lock ${isLocked ? 'locked' : ''}">${lockText}</span>
+      </div>
+      <div class="concept-bar"><div class="concept-bar-fill" style="inline-size:${confPct}%; background:${barColor};"></div></div>
+    </div>`;
+  }).join('');
+}
+
 function pollLiveBrain() {
   const botSlot = document.getElementById('botSelect').value || '0';
   fetch('/api/lattice/live?bot=' + encodeURIComponent(botSlot))
@@ -615,6 +796,7 @@ function pollLiveBrain() {
       const cfCount = data.counterfactuals?.length ? ` · Deaths:${data.counterfactuals.length}` : '';
       document.getElementById('liveBadge').textContent =
         `Tick ${data.tick} · ${hp}Want:${data.dominantWant} · Dop:${dop} · Mood:${mood} · ${sens}${cfCount}`;
+      renderConceptPanel(data);
       renderGraph();
     })
     .catch(() => {

@@ -53,6 +53,35 @@ public partial class MainWorld
             ? _phaseECombatSnapshotBuffer.Current.Telemetry
             : default;
 
+    internal bool TryGetPhaseECollisionTargets(
+        out bool bossActive,
+        out SVector3 bossFeetPos,
+        out float bossRadius,
+        out bool targetActive,
+        out SVector3 targetFeetPos,
+        out float targetRadius)
+    {
+        if (!_phaseEHeroCombatInitialized || _phaseECombatSnapshotBuffer == null)
+        {
+            bossActive = false;
+            bossFeetPos = default;
+            bossRadius = 0.0f;
+            targetActive = false;
+            targetFeetPos = default;
+            targetRadius = 0.0f;
+            return false;
+        }
+
+        ref readonly HeroTraversalCombatTelemetry t = ref _phaseECombatSnapshotBuffer.Current.Telemetry;
+        bossActive = t.BossPhase != BossGauntletPhase.Defeated && t.BossHp > 0.0f;
+        bossFeetPos = t.BossPosition;
+        bossRadius = 1.05f;
+        targetActive = t.GrappleTargetAlive != 0;
+        targetFeetPos = t.GrappleTargetPosition;
+        targetRadius = 0.58f;
+        return bossActive || targetActive;
+    }
+
     /// <summary>
     /// Initializes Phase E1 Hero Traversal &amp; Combat state around the procedural shelter terrain,
     /// scans/seeds subterranean <see cref="MaterialId.OreSkyStone"/> veins, and prepares the lock-free snapshot buffer.

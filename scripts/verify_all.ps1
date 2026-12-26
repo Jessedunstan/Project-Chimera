@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Single capped composite verification gate for Project Chimera.
   Runs tests (targeted or full Chimera.sln), Chimera.SimRunner, verify_seed_3249654f4f44954.ps1,
@@ -27,6 +27,24 @@ $logPath = Join-Path $logDir ("verify_all_" + (Get-Date -Format "yyyyMMdd_HHmmss
 $sw = [Diagnostics.Stopwatch]::StartNew()
 $results = [System.Collections.Generic.List[string]]::new()
 $finalExit = 0
+
+$mutex = [System.Threading.Mutex]::new($false, "Local\ProjectChimera_VerifyAll_Gate")
+$hasLock = $false
+try {
+    $hasLock = $mutex.WaitOne(300000)
+} catch [System.Threading.AbandonedMutexException] {
+    $hasLock = $true
+}
+if (-not $hasLock) {
+    Write-Output "[VERIFY_ALL] Timed out waiting for concurrent verify_all.ps1 lock (exit=1)"
+    exit 1
+}
+
+try {
+
+Get-CimInstance Win32_Process -Filter "Name = 'testhost.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($repo, [StringComparison]::OrdinalIgnoreCase) } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 
 function Invoke-GateStep {
     param([string]$Label, [scriptblock]$Action)
@@ -65,6 +83,11 @@ Invoke-GateStep "audit_requirements_watchdog" { powershell -ExecutionPolicy Bypa
 Invoke-GateStep "audit_causal_lattice" { powershell -ExecutionPolicy Bypass -File scripts/audit_causal_lattice.ps1 }
 Invoke-GateStep "audit_branch_board" { powershell -ExecutionPolicy Bypass -File scripts/audit_branch_board.ps1 }
 Invoke-GateStep "consolidate_learning" { powershell -ExecutionPolicy Bypass -File scripts/consolidate_learning.ps1 }
+
+} finally {
+    if ($hasLock) { $mutex.ReleaseMutex() }
+    $mutex.Dispose()
+}
 
 $sw.Stop()
 $allLines = @(Get-Content $logPath)

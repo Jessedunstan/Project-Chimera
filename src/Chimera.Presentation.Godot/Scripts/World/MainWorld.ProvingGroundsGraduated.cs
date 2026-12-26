@@ -119,6 +119,19 @@ public partial class MainWorld
     /// <summary>Latest formatted summary of graduated Proving Grounds &amp; HollowEarthRadial state.</summary>
     public string GraduatedProvingGroundsStatusText => _graduatedProvingGroundsStatusText;
 
+    internal bool TryGetGraduatedHollowCollisionBounds(out SVector3 sphereCenter, out float outerRadius)
+    {
+        if (!_graduatedProvingInitialized || _graduatedHollowWorld == null)
+        {
+            sphereCenter = default;
+            outerRadius = 0.0f;
+            return false;
+        }
+        sphereCenter = _graduatedHollowConfig.SphereCenter;
+        outerRadius = GraduatedHollowOuterRadius;
+        return true;
+    }
+
     /// <summary>
     /// Initializes the graduated <see cref="Chimera.Core.HollowEarthRadial"/> simulation pocket
     /// (SeedMirror, HollowSphere, DragonSun, RadialGravityCollider, RadialFluidSimulator)

@@ -1,10 +1,13 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 using Chimera.Core.Ecology;
 using Chimera.Core.Ecology.Behavior;
 using Chimera.Core.Ecology.FoodWeb;
 using Chimera.Core.Ecology.Kinematics;
+using Chimera.Core.Macro.Materials;
 using Chimera.Core.Physics;
+using Chimera.Core.Presentation;
 using Chimera.Core.Voxels;
 using Chimera.Core.WorldGen.CavernBiomes;
 using GColor = Godot.Color;
@@ -862,71 +865,203 @@ public partial class ApexCavernEcologyPresenter : Node3D
 
     private void BuildScavengerTollOutpostVisuals()
     {
-        var timberMat = new StandardMaterial3D { AlbedoColor = new GColor(0.36f, 0.24f, 0.14f), Roughness = 0.90f };
-        var boneMat = new StandardMaterial3D { AlbedoColor = new GColor(0.90f, 0.86f, 0.76f), Roughness = 0.50f };
-        var lanternMat = new StandardMaterial3D
-        {
-            AlbedoColor = new GColor(1.0f, 0.48f, 0.12f),
-            EmissionEnabled = true,
-            Emission = new GColor(1.0f, 0.42f, 0.08f),
-            EmissionEnergyMultiplier = 2.6f
-        };
-        var pearlTreasuryMat = new StandardMaterial3D
-        {
-            AlbedoColor = new GColor(0.75f, 0.94f, 1.0f),
-            EmissionEnabled = true,
-            Emission = new GColor(0.55f, 0.88f, 1.0f),
-            EmissionEnergyMultiplier = 2.2f
-        };
-
         var outpostNode = new Node3D { Name = "ScavengerTollOutpost", Position = new GVector3(3.4f, 0.0f, 1.6f) };
         _outpostNode = outpostNode;
         AddChild(outpostNode);
 
-        // Tall Toll Totem Pole + Crossbar + Bone Skull Trophy + Hanging Orange Lanterns + Pearl Treasury Bowl
-        AddBox(outpostNode, new GVector3(0.22f, 2.8f, 0.22f), new GVector3(0, 1.4f, 0), timberMat);
-        AddBox(outpostNode, new GVector3(1.40f, 0.16f, 0.16f), new GVector3(0, 2.45f, 0), timberMat);
-        AddBox(outpostNode, new GVector3(0.42f, 0.38f, 0.42f), new GVector3(0, 2.85f, 0), boneMat);
-        AddBox(outpostNode, new GVector3(0.24f, 0.32f, 0.24f), new GVector3(-0.58f, 2.15f, 0), lanternMat);
-        AddBox(outpostNode, new GVector3(0.24f, 0.32f, 0.24f), new GVector3( 0.58f, 2.15f, 0), lanternMat);
+        // Tall Toll Totem Pole + Carved Crossbar + Horned Bone Skull Trophy (Law IV & Law X micro-voxels)
+        const uint barkHi = 0xFF7A5230u, barkMid = 0xFF5C3D24u, barkLo = 0xFF382314u;
+        const uint ironDark = 0xFF3C424Au, stoneMid = 0xFF50545Cu, stoneLo = 0xFF343840u;
+        const uint boneHi = 0xFFF2EAD6u, boneMid = 0xFFE6DEC6u, boneLo = 0xFFB0A68Eu;
 
-        // Pearl Barter Pedestal & Treasury Pearls
-        AddBox(outpostNode, new GVector3(0.65f, 0.35f, 0.65f), new GVector3(-0.75f, 0.18f, 0.35f), timberMat);
-        AddBox(outpostNode, new GVector3(0.18f, 0.18f, 0.18f), new GVector3(-0.85f, 0.42f, 0.35f), pearlTreasuryMat);
-        AddBox(outpostNode, new GVector3(0.18f, 0.18f, 0.18f), new GVector3(-0.65f, 0.42f, 0.35f), pearlTreasuryMat);
+        var totem = new MicroVoxelGridSculptor(0.065f);
+        totem.FillBox(-2, 2, 0, 1, -2, 2, stoneMid, MaterialId.RockBasalt);
+        totem.FillBox(-2, 2, 0, 0, -2, 2, stoneLo, MaterialId.RockBasalt);
+        for (int y = 2; y <= 40; y++)
+        {
+            uint col = (y % 5 == 0) ? barkHi : ((y % 3 == 0) ? barkLo : barkMid);
+            totem.FillBox(-1, 1, y, y, -1, 1, col, MaterialId.WoodOak);
+            if (y == 12 || y == 24 || y == 35)
+                totem.FillBox(-1, 1, y, y, -1, 1, ironDark, MaterialId.MetalIron);
+        }
+        // Crossbar & hanging lashing points
+        totem.FillBox(-10, 10, 36, 37, -1, 1, barkMid, MaterialId.WoodOak);
+        totem.FillBox(-10, 10, 37, 37, 0, 1, barkHi, MaterialId.WoodOak);
+        totem.Set(-9, 35, 0, ironDark, MaterialId.MetalIron);
+        totem.Set(9, 35, 0, ironDark, MaterialId.MetalIron);
+
+        // Horned Bone Skull Trophy mounted atop totem
+        totem.FillBox(-3, 3, 40, 45, -2, 2, boneMid, MaterialId.Bone);
+        totem.FillBox(-2, 2, 46, 46, -2, 2, boneHi, MaterialId.Bone);
+        totem.FillBox(-2, 2, 39, 39, -1, 2, boneLo, MaterialId.Bone);
+        totem.Remove(-2, 43, 2); totem.Remove(2, 43, 2); // Hollow eye sockets
+        totem.Remove(0, 41, 2);                            // Nasal notch
+        totem.Set(-1, 39, 2, boneHi, MaterialId.Bone);
+        totem.Set(1, 39, 2, boneHi, MaterialId.Bone);
+        for (int side = -1; side <= 1; side += 2)
+        {
+            totem.Set(side * 4, 44, 0, boneLo, MaterialId.Bone);
+            totem.Set(side * 5, 45, 0, boneMid, MaterialId.Bone);
+            totem.Set(side * 5, 46, -1, boneHi, MaterialId.Bone);
+        }
+        AddMicroVoxelMesh(outpostNode, "TotemPoleAndSkull", totem.ToArray(), GVector3.Zero,
+            CreateVertexColorMaterial(roughness: 0.85f, metallic: 0.05f));
+
+        // Open-cage wrought-iron Hanging Lanterns with glowing orange ember cores
+        var cageGrid = new MicroVoxelGridSculptor(0.038f);
+        cageGrid.FillBox(0, 0, 4, 6, 0, 0, ironDark, MaterialId.MetalIron);
+        cageGrid.FillBox(-3, 3, 3, 3, -3, 3, ironDark, MaterialId.MetalIron);
+        cageGrid.FillBox(-3, 3, -3, -3, -3, 3, ironDark, MaterialId.MetalIron);
+        for (int y = -2; y <= 2; y++)
+        {
+            cageGrid.Set(-3, y, -3, ironDark, MaterialId.MetalIron);
+            cageGrid.Set(3, y, -3, ironDark, MaterialId.MetalIron);
+            cageGrid.Set(-3, y, 3, ironDark, MaterialId.MetalIron);
+            cageGrid.Set(3, y, 3, ironDark, MaterialId.MetalIron);
+        }
+        ArrayMesh lanternCageMesh = VoxelToolMeshBuilder.BuildMesh(cageGrid.ToArray());
+
+        var emberGrid = new MicroVoxelGridSculptor(0.038f);
+        emberGrid.FillBox(-1, 1, -2, 1, -1, 1, 0xFFFF7A1Fu, MaterialId.GemRuby);
+        emberGrid.Set(0, 2, 0, 0xFFFFD866u, MaterialId.GemRuby);
+        ArrayMesh lanternEmberMesh = VoxelToolMeshBuilder.BuildMesh(emberGrid.ToArray());
+
+        var ironMat = CreateVertexColorMaterial(roughness: 0.45f, metallic: 0.70f);
+        var lanternMat = CreateVertexColorMaterial(
+            roughness: 0.25f, metallic: 0.0f,
+            emissive: true, emissionColor: new GColor(1.0f, 0.42f, 0.08f), emissionEnergy: 2.6f);
+
+        AddPrebuiltMicroVoxelMesh(outpostNode, "LanternCageL", lanternCageMesh, new GVector3(-0.58f, 2.15f, 0), ironMat);
+        AddPrebuiltMicroVoxelMesh(outpostNode, "LanternEmberL", lanternEmberMesh, new GVector3(-0.58f, 2.15f, 0), lanternMat);
+        AddPrebuiltMicroVoxelMesh(outpostNode, "LanternCageR", lanternCageMesh, new GVector3(0.58f, 2.15f, 0), ironMat);
+        AddPrebuiltMicroVoxelMesh(outpostNode, "LanternEmberR", lanternEmberMesh, new GVector3(0.58f, 2.15f, 0), lanternMat);
+
+        // Pearl Barter Pedestal & Faceted Treasury Pearls
+        var pedestal = new MicroVoxelGridSculptor(0.055f);
+        pedestal.FillBox(-5, 5, 0, 1, -5, 5, barkLo, MaterialId.WoodOak);
+        pedestal.FillBox(-4, 4, 2, 5, -4, 4, barkMid, MaterialId.WoodOak);
+        pedestal.FillBox(-5, 5, 6, 6, -5, 5, barkHi, MaterialId.WoodOak);
+        pedestal.FillBox(-3, 3, 6, 6, -3, 3, stoneLo, MaterialId.RockBasalt); // Recessed offering bowl
+        AddMicroVoxelMesh(outpostNode, "BarterPedestal", pedestal.ToArray(), new GVector3(-0.75f, 0.0f, 0.35f),
+            CreateVertexColorMaterial(roughness: 0.88f, metallic: 0.04f));
+
+        ArrayMesh pearlMesh = BuildFacetedPearlMesh(0.036f, 0xFFBFF0FFu, 0xFF8CD8FAu);
+        var pearlTreasuryMat = CreateVertexColorMaterial(
+            roughness: 0.18f, metallic: 0.05f,
+            emissive: true, emissionColor: new GColor(0.55f, 0.88f, 1.0f), emissionEnergy: 2.2f);
+        AddPrebuiltMicroVoxelMesh(outpostNode, "TreasuryPearlL", pearlMesh, new GVector3(-0.85f, 0.42f, 0.35f), pearlTreasuryMat);
+        AddPrebuiltMicroVoxelMesh(outpostNode, "TreasuryPearlR", pearlMesh, new GVector3(-0.65f, 0.42f, 0.35f), pearlTreasuryMat);
     }
 
     private void BuildDropbugRig()
     {
-        var chitinMat = new StandardMaterial3D { AlbedoColor = new GColor(0.14f, 0.12f, 0.18f), Roughness = 0.45f };
-        var mandibleMat = new StandardMaterial3D { AlbedoColor = new GColor(0.75f, 0.18f, 0.22f), Roughness = 0.35f };
-
         _dropbugRig = new Node3D { Name = "DropbugRig", Position = new GVector3(0, 5.5f, 0) };
         AddChild(_dropbugRig);
 
-        // Chitinous arched carapace + 6 grasping ceiling legs + twin scythe mandibles
-        AddBox(_dropbugRig, new GVector3(0.55f, 0.28f, 0.85f), GVector3.Zero, chitinMat);
-        AddBox(_dropbugRig, new GVector3(0.08f, 0.12f, 0.45f), new GVector3(-0.18f, -0.05f, 0.55f), mandibleMat);
-        AddBox(_dropbugRig, new GVector3(0.08f, 0.12f, 0.45f), new GVector3( 0.18f, -0.05f, 0.55f), mandibleMat);
+        // Sculpted Chitinous Carapace, 6 Multi-Joint Grasping Legs, and Scythe Mandibles
+        const uint chitinHi = 0xFF423A58u, chitinMid = 0xFF241E30u, chitinLo = 0xFF14101Au;
+        const uint crimsonHi = 0xFFD93842u, crimsonLo = 0xFF8C1E26u;
 
-        for (int leg = -1; leg <= 1; leg++)
+        var body = new MicroVoxelGridSculptor(0.050f);
+        // Contoured abdomen & cephalothorax
+        body.FillBox(-4, 4, -1, 1, -7, 5, chitinMid, MaterialId.Bone);
+        body.FillBox(-3, 3, 2, 2, -6, 4, chitinHi, MaterialId.Bone);
+        body.FillBox(-3, 3, -2, -2, -6, 4, chitinLo, MaterialId.Bone);
+        body.FillBox(-2, 2, 0, 1, -9, -8, chitinLo, MaterialId.Bone); // Tapered abdomen tip
+        body.FillBox(-3, 3, 0, 1, 6, 7, chitinMid, MaterialId.Bone);   // Cephalothorax head
+        // Dorsal warning chevrons
+        body.Set(0, 2, -2, crimsonLo, MaterialId.Bone);
+        body.Set(-1, 2, -3, crimsonLo, MaterialId.Bone);
+        body.Set(1, 2, -3, crimsonLo, MaterialId.Bone);
+        body.Set(0, 2, 1, crimsonLo, MaterialId.Bone);
+
+        // Twin curved scythe mandibles
+        for (int side = -1; side <= 1; side += 2)
         {
-            AddBox(_dropbugRig, new GVector3(0.50f, 0.08f, 0.08f), new GVector3(-0.42f, -0.10f, leg * 0.28f), chitinMat);
-            AddBox(_dropbugRig, new GVector3(0.50f, 0.08f, 0.08f), new GVector3( 0.42f, -0.10f, leg * 0.28f), chitinMat);
+            body.FillBox(side * 3, side * 3, -1, 0, 8, 10, crimsonLo, MaterialId.Bone);
+            body.Set(side * 2, -1, 11, crimsonHi, MaterialId.Bone);
+            body.Set(side * 2, -1, 12, crimsonHi, MaterialId.Bone);
+            body.Set(side * 1, -1, 13, crimsonHi, MaterialId.Bone);
         }
+
+        // 6 Articulated Grasping Ceiling Legs (femur + downturned tibia claw)
+        int[] legZ = { -5, 0, 4 };
+        for (int l = 0; l < legZ.Length; l++)
+        {
+            int z = legZ[l];
+            for (int side = -1; side <= 1; side += 2)
+            {
+                body.FillBox(Math.Min(side * 5, side * 8), Math.Max(side * 5, side * 8), 0, 0, z, z, chitinMid, MaterialId.Bone);
+                body.Set(side * 8, -1, z, chitinLo, MaterialId.Bone);
+                body.Set(side * 9, -2, z, chitinLo, MaterialId.Bone);
+                body.Set(side * 8, -3, z, crimsonLo, MaterialId.Bone);
+            }
+        }
+        AddMicroVoxelMesh(_dropbugRig, "DropbugCarapace", body.ToArray(), GVector3.Zero,
+            CreateVertexColorMaterial(roughness: 0.42f, metallic: 0.12f));
+
+        // Glowing predator ocelli
+        var eyes = new MicroVoxelGridSculptor(0.035f);
+        eyes.Set(-4, 1, 10, 0xFFFF3845u, MaterialId.GemRuby);
+        eyes.Set(4, 1, 10, 0xFFFF3845u, MaterialId.GemRuby);
+        AddMicroVoxelMesh(_dropbugRig, "DropbugEyes", eyes.ToArray(), GVector3.Zero,
+            CreateVertexColorMaterial(roughness: 0.2f, metallic: 0.0f,
+                emissive: true, emissionColor: new GColor(0.95f, 0.18f, 0.22f), emissionEnergy: 1.8f));
     }
 
     private void BuildCentipedeRig()
     {
-        var darkBodyMat = new StandardMaterial3D { AlbedoColor = new GColor(0.15f, 0.15f, 0.17f), Roughness = 0.6f };
-        var armorPlateMat = new StandardMaterial3D { AlbedoColor = new GColor(0.92f, 0.36f, 0.08f), Roughness = 0.35f };
-        var shockNodeMat = new StandardMaterial3D
+        const uint bodyDark = 0xFF26262Au, bodyShadow = 0xFF16161Au;
+        const uint armorHi = 0xFFFF8C30u, armorMid = 0xFFEB5C14u, armorLo = 0xFF9C2E08u;
+
+        ToolMicroVoxel[] BuildSegmentVoxels(bool isHead, bool isTail)
         {
-            AlbedoColor = new GColor(0.30f, 0.88f, 1.0f),
-            EmissionEnabled = true,
-            Emission = new GColor(0.25f, 0.80f, 1.0f),
-            EmissionEnergyMultiplier = 2.4f
-        };
+            var g = new MicroVoxelGridSculptor(0.042f);
+            // Rounded dark inner body core
+            g.FillBox(-3, 3, -2, 2, -3, 3, bodyDark, MaterialId.Bone);
+            g.FillBox(-4, 4, -1, 1, -3, 3, bodyDark, MaterialId.Bone);
+            g.FillBox(-3, 3, -2, -2, -2, 2, bodyShadow, MaterialId.Bone);
+            // Dorsal orange chitinous carapace shell with hue-shifted ridge
+            g.FillBox(-5, 5, 2, 2, -4, 4, armorLo, MaterialId.Bone);
+            g.FillBox(-4, 4, 3, 3, -4, 4, armorMid, MaterialId.Bone);
+            g.FillBox(-2, 2, 4, 4, -3, 3, armorHi, MaterialId.Bone);
+            // Articulated lateral legs
+            for (int side = -1; side <= 1; side += 2)
+            {
+                g.FillBox(Math.Min(side * 5, side * 7), Math.Max(side * 5, side * 7), -1, -1, 0, 0, bodyDark, MaterialId.Bone);
+                g.Set(side * 7, -2, 0, bodyShadow, MaterialId.Bone);
+                g.Set(side * 8, -3, 0, armorLo, MaterialId.Bone);
+            }
+            if (isHead || isTail)
+            {
+                int dirZ = isHead ? 1 : -1;
+                g.FillBox(-4, 4, 0, 2, dirZ * 4, dirZ * 4, armorMid, MaterialId.Bone);
+            }
+            return g.ToArray();
+        }
+
+        ArrayMesh headMesh = VoxelToolMeshBuilder.BuildMesh(BuildSegmentVoxels(isHead: true, isTail: false));
+        ArrayMesh midMesh = VoxelToolMeshBuilder.BuildMesh(BuildSegmentVoxels(isHead: false, isTail: false));
+        ArrayMesh tailMesh = VoxelToolMeshBuilder.BuildMesh(BuildSegmentVoxels(isHead: false, isTail: true));
+
+        var bodyMat = CreateVertexColorMaterial(roughness: 0.40f, metallic: 0.14f);
+        var shockNodeMat = CreateVertexColorMaterial(
+            roughness: 0.20f, metallic: 0.05f,
+            emissive: true, emissionColor: new GColor(0.25f, 0.80f, 1.0f), emissionEnergy: 2.4f);
+
+        var headElectrode = new MicroVoxelGridSculptor(0.036f);
+        headElectrode.FillBox(-4, -3, 0, 1, 5, 9, 0xFF4DE0FFu, MaterialId.GemCrystal);
+        headElectrode.FillBox(3, 4, 0, 1, 5, 9, 0xFF4DE0FFu, MaterialId.GemCrystal);
+        headElectrode.Set(-3, 2, 10, 0xFFD0FAFFu, MaterialId.GemCrystal);
+        headElectrode.Set(3, 2, 10, 0xFFD0FAFFu, MaterialId.GemCrystal);
+        ArrayMesh headElectrodeMesh = VoxelToolMeshBuilder.BuildMesh(headElectrode.ToArray());
+
+        var tailElectrode = new MicroVoxelGridSculptor(0.036f);
+        tailElectrode.FillBox(-4, -3, 0, 1, -9, -5, 0xFF4DE0FFu, MaterialId.GemCrystal);
+        tailElectrode.FillBox(3, 4, 0, 1, -9, -5, 0xFF4DE0FFu, MaterialId.GemCrystal);
+        tailElectrode.Set(-3, 2, -10, 0xFFD0FAFFu, MaterialId.GemCrystal);
+        tailElectrode.Set(3, 2, -10, 0xFFD0FAFFu, MaterialId.GemCrystal);
+        ArrayMesh tailElectrodeMesh = VoxelToolMeshBuilder.BuildMesh(tailElectrode.ToArray());
 
         _centipedeSegmentNodes = new Node3D[8];
         for (int i = 0; i < 8; i++)
@@ -934,17 +1069,13 @@ public partial class ApexCavernEcologyPresenter : Node3D
             var seg = new Node3D { Name = $"CentipedeSeg_{i}" };
             AddChild(seg);
 
-            // Inner segment core + dorsal orange chitinous carapace shell + lateral legs
-            AddBox(seg, new GVector3(0.38f, 0.26f, 0.38f), GVector3.Zero, darkBodyMat);
-            AddBox(seg, new GVector3(0.44f, 0.14f, 0.40f), new GVector3(0, 0.12f, 0), armorPlateMat);
-            AddBox(seg, new GVector3(0.68f, 0.06f, 0.08f), new GVector3(0, -0.08f, 0), darkBodyMat);
+            ArrayMesh segMesh = i == 0 ? headMesh : (i == 7 ? tailMesh : midMesh);
+            AddPrebuiltMicroVoxelMesh(seg, "SegmentBody", segMesh, GVector3.Zero, bodyMat);
 
-            // Terminal bio-electric capacitor electrodes on both Head (0) and Tail (7)
-            if (i == 0 || i == 7)
-            {
-                AddBox(seg, new GVector3(0.12f, 0.12f, 0.26f), new GVector3(-0.14f, 0.04f, 0.24f), shockNodeMat);
-                AddBox(seg, new GVector3(0.12f, 0.12f, 0.26f), new GVector3( 0.14f, 0.04f, 0.24f), shockNodeMat);
-            }
+            if (i == 0)
+                AddPrebuiltMicroVoxelMesh(seg, "ShockElectrodes", headElectrodeMesh, GVector3.Zero, shockNodeMat);
+            else if (i == 7)
+                AddPrebuiltMicroVoxelMesh(seg, "ShockElectrodes", tailElectrodeMesh, GVector3.Zero, shockNodeMat);
 
             _centipedeSegmentNodes[i] = seg;
         }
@@ -952,65 +1083,150 @@ public partial class ApexCavernEcologyPresenter : Node3D
 
     private void BuildKingVultureRig()
     {
-        var plumageMat = new StandardMaterial3D { AlbedoColor = new GColor(0.26f, 0.22f, 0.28f), Roughness = 0.75f };
-        var maskMat = new StandardMaterial3D { AlbedoColor = new GColor(0.92f, 0.88f, 0.78f), Roughness = 0.40f };
-        var harpoonMat = new StandardMaterial3D
-        {
-            AlbedoColor = new GColor(0.95f, 0.22f, 0.18f),
-            EmissionEnabled = true,
-            Emission = new GColor(0.90f, 0.15f, 0.10f),
-            EmissionEnergyMultiplier = 1.6f
-        };
-
         _vultureRig = new Node3D { Name = "KingVultureRig", Position = new GVector3(2.8f, 3.8f, -1.2f) };
         AddChild(_vultureRig);
 
-        // Thoracic gas-sac body + cranial bone mask + twin pneumatic harpoon pylons
-        AddBox(_vultureRig, new GVector3(0.75f, 0.65f, 1.15f), GVector3.Zero, plumageMat);
-        AddBox(_vultureRig, new GVector3(0.46f, 0.42f, 0.36f), new GVector3(0, 0.22f, 0.72f), maskMat);
-        AddBox(_vultureRig, new GVector3(0.14f, 0.14f, 0.65f), new GVector3(-0.48f, 0.25f, 0.35f), harpoonMat);
-        AddBox(_vultureRig, new GVector3(0.14f, 0.14f, 0.65f), new GVector3( 0.48f, 0.25f, 0.35f), harpoonMat);
+        const uint plumHi = 0xFF564A60u, plumMid = 0xFF423847u, plumLo = 0xFF26202Bu;
+        const uint maskHi = 0xFFF5EFE0u, maskMid = 0xFFEBE0C7u, maskLo = 0xFFB8AB90u;
+        const uint steelCol = 0xFF58606Eu, brassCol = 0xFFD49E48u;
 
-        _vultureLeftWing = new Node3D { Position = new GVector3(-0.40f, 0.15f, 0.0f) };
+        // Thoracic gas-sac body + feathered tail fan + sculpted cranial bone mask + twin pneumatic harpoon pylons
+        var body = new MicroVoxelGridSculptor(0.070f);
+        body.FillBox(-4, 4, -3, 3, -6, 5, plumMid, MaterialId.Bone);
+        body.FillBox(-3, 3, 4, 4, -5, 4, plumHi, MaterialId.Bone);
+        body.FillBox(-3, 3, -4, -4, -4, 4, plumLo, MaterialId.Bone);
+        body.FillBox(-5, 5, -2, 2, -3, 2, plumMid, MaterialId.Bone); // Swelled thoracic gas-sac flanks
+        // Tail fan feathers
+        body.FillBox(-4, 4, 0, 1, -9, -7, plumLo, MaterialId.Bone);
+        body.Set(-4, 0, -10, plumLo, MaterialId.Bone);
+        body.Set(0, 1, -10, plumHi, MaterialId.Bone);
+        body.Set(4, 0, -10, plumLo, MaterialId.Bone);
+        // Tucked talons
+        for (int side = -1; side <= 1; side += 2)
+        {
+            body.FillBox(side * 2, side * 2, -6, -4, -1, 0, maskLo, MaterialId.Bone);
+            body.Set(side * 2, -6, 1, maskLo, MaterialId.Bone);
+        }
+        // Feathered neck & carved ivory bone mask
+        body.FillBox(-2, 2, 1, 3, 6, 7, plumLo, MaterialId.Bone);
+        body.FillBox(-3, 3, 1, 5, 8, 11, maskMid, MaterialId.Bone);
+        body.FillBox(-2, 2, 5, 6, 8, 10, maskHi, MaterialId.Bone);
+        body.Remove(-2, 3, 11); body.Remove(2, 3, 11); // Recessed eye sockets
+        body.FillBox(-1, 1, 1, 2, 12, 13, maskLo, MaterialId.Bone); // Hooked beak
+        body.Set(0, 0, 13, maskHi, MaterialId.Bone);
+        // Twin pneumatic harpoon pylons
+        for (int side = -1; side <= 1; side += 2)
+        {
+            body.FillBox(side * 6, side * 6, 3, 4, -1, 6, steelCol, MaterialId.MetalSteel);
+            body.Set(side * 6, 3, 5, brassCol, MaterialId.MetalBrass);
+        }
+        AddMicroVoxelMesh(_vultureRig, "VultureTorsoAndMask", body.ToArray(), GVector3.Zero,
+            CreateVertexColorMaterial(roughness: 0.70f, metallic: 0.12f));
+
+        // Emissive crimson pneumatic harpoon tips & eye glints
+        var accents = new MicroVoxelGridSculptor(0.050f);
+        accents.FillBox(-9, -8, 4, 5, 9, 13, 0xFFF2382Eu, MaterialId.GemRuby);
+        accents.FillBox(8, 9, 4, 5, 9, 13, 0xFFF2382Eu, MaterialId.GemRuby);
+        accents.Set(-3, 4, 15, 0xFFFF5533u, MaterialId.GemRuby);
+        accents.Set(3, 4, 15, 0xFFFF5533u, MaterialId.GemRuby);
+        AddMicroVoxelMesh(_vultureRig, "VultureHarpoonTips", accents.ToArray(), GVector3.Zero,
+            CreateVertexColorMaterial(roughness: 0.25f, metallic: 0.10f,
+                emissive: true, emissionColor: new GColor(0.90f, 0.15f, 0.10f), emissionEnergy: 1.6f));
+
+        // Articulated feathered micro-voxel wings (pivoting at shoulder joints)
+        ToolMicroVoxel[] BuildWingVoxels(int dirX)
+        {
+            var w = new MicroVoxelGridSculptor(0.070f);
+            for (int i = 0; i <= 21; i++)
+            {
+                int x = i * dirX;
+                // Leading bone/muscle spar
+                w.FillBox(x, x, 0, 1, 2, 3, i < 12 ? plumHi : plumMid, MaterialId.Bone);
+                // Wing membrane & secondary feathers
+                int rearZ = i < 14 ? -3 : (i < 18 ? -2 : -1);
+                w.FillBox(x, x, 0, 0, rearZ, 1, plumMid, MaterialId.Bone);
+                // Staggered primary flight feathers
+                if ((i % 2) == 0 && i >= 4)
+                    w.Set(x, 0, rearZ - 1, plumLo, MaterialId.Bone);
+            }
+            return w.ToArray();
+        }
+
+        var wingMat = CreateVertexColorMaterial(roughness: 0.75f, metallic: 0.05f);
+        _vultureLeftWing = new Node3D { Name = "VultureLeftWing", Position = new GVector3(-0.40f, 0.15f, 0.0f) };
         _vultureRig.AddChild(_vultureLeftWing);
-        AddBox(_vultureLeftWing, new GVector3(1.65f, 0.10f, 0.65f), new GVector3(-0.82f, 0, 0), plumageMat);
+        AddMicroVoxelMesh(_vultureLeftWing, "LeftWingFeathers", BuildWingVoxels(-1), GVector3.Zero, wingMat);
 
-        _vultureRightWing = new Node3D { Position = new GVector3(0.40f, 0.15f, 0.0f) };
+        _vultureRightWing = new Node3D { Name = "VultureRightWing", Position = new GVector3(0.40f, 0.15f, 0.0f) };
         _vultureRig.AddChild(_vultureRightWing);
-        AddBox(_vultureRightWing, new GVector3(1.65f, 0.10f, 0.65f), new GVector3(0.82f, 0, 0), plumageMat);
+        AddMicroVoxelMesh(_vultureRightWing, "RightWingFeathers", BuildWingVoxels(1), GVector3.Zero, wingMat);
     }
 
     private void BuildScavengerRig()
     {
-        var furMat = new StandardMaterial3D { AlbedoColor = new GColor(0.58f, 0.42f, 0.28f), Roughness = 0.85f };
-        var eyeMat = new StandardMaterial3D
-        {
-            AlbedoColor = new GColor(1.0f, 0.85f, 0.20f),
-            EmissionEnabled = true,
-            Emission = new GColor(1.0f, 0.75f, 0.10f),
-            EmissionEnergyMultiplier = 2.0f
-        };
-        var spearMat = new StandardMaterial3D { AlbedoColor = new GColor(0.70f, 0.72f, 0.78f), Metallic = 0.85f, Roughness = 0.25f };
-        var pearlMat = new StandardMaterial3D
-        {
-            AlbedoColor = new GColor(0.95f, 0.96f, 1.0f),
-            EmissionEnabled = true,
-            Emission = new GColor(0.75f, 0.88f, 1.0f),
-            EmissionEnergyMultiplier = 1.8f
-        };
-
         _scavengerRig = new Node3D { Name = "ScavengerTribalRig", Position = new GVector3(2.2f, 0.0f, 2.2f) };
         AddChild(_scavengerRig);
 
-        // Hunched torso, head, wide expressive eyes, antlers, and 3-slot back/hand inventory (Spear + Data Pearl)
-        AddBox(_scavengerRig, new GVector3(0.44f, 0.68f, 0.32f), new GVector3(0, 0.65f, 0), furMat);
-        AddBox(_scavengerRig, new GVector3(0.38f, 0.36f, 0.38f), new GVector3(0, 1.18f, 0.08f), furMat);
-        AddBox(_scavengerRig, new GVector3(0.10f, 0.10f, 0.06f), new GVector3(-0.11f, 1.22f, 0.26f), eyeMat);
-        AddBox(_scavengerRig, new GVector3(0.10f, 0.10f, 0.06f), new GVector3( 0.11f, 1.22f, 0.26f), eyeMat);
+        const uint furHi = 0xFFB08458u, furMid = 0xFF946B47u, furLo = 0xFF5C4028u;
+        const uint antlerCol = 0xFFE2D8C0u;
 
-        // Held Rebar Spear in right hand + Glowing Pearl at belt
-        AddBox(_scavengerRig, new GVector3(0.06f, 0.06f, 1.55f), new GVector3(0.32f, 0.82f, 0.25f), spearMat);
-        AddBox(_scavengerRig, new GVector3(0.16f, 0.16f, 0.16f), new GVector3(-0.28f, 0.72f, 0.12f), pearlMat);
+        // Hunched torso, digitigrade legs, arms, skull/snout, and branching antlers
+        var body = new MicroVoxelGridSculptor(0.045f);
+        // Legs & feet
+        for (int side = -1; side <= 1; side += 2)
+        {
+            body.FillBox(side * 3, side * 3, 0, 1, 0, 2, furLo, MaterialId.Bone);
+            body.FillBox(side * 3, side * 3, 2, 9, -1, 0, furLo, MaterialId.Bone);
+        }
+        // Hunched fur torso & spine tufts
+        body.FillBox(-4, 4, 10, 20, -3, 2, furMid, MaterialId.Bone);
+        body.FillBox(-3, 3, 18, 21, -2, 3, furHi, MaterialId.Bone);
+        body.FillBox(-3, 3, 10, 13, -3, -2, furLo, MaterialId.Bone);
+        for (int y = 14; y <= 22; y += 2)
+            body.Set(0, y, -4, furLo, MaterialId.Bone);
+        // Arms reaching forward for spear & pearl
+        body.FillBox(-6, -5, 15, 19, 0, 2, furMid, MaterialId.Bone);
+        body.FillBox(-6, -6, 15, 16, 3, 4, furLo, MaterialId.Bone);
+        body.FillBox(5, 6, 15, 19, 0, 2, furMid, MaterialId.Bone);
+        body.FillBox(6, 6, 17, 18, 3, 5, furLo, MaterialId.Bone);
+        // Hunched head & snout
+        body.FillBox(-3, 3, 22, 28, -1, 5, furMid, MaterialId.Bone);
+        body.FillBox(-2, 2, 28, 29, 0, 4, furHi, MaterialId.Bone);
+        body.FillBox(-2, 2, 23, 25, 6, 7, furLo, MaterialId.Bone);
+        // Branching tribal antlers
+        for (int side = -1; side <= 1; side += 2)
+        {
+            body.FillBox(side * 3, side * 3, 29, 32, 0, 0, antlerCol, MaterialId.Bone);
+            body.FillBox(side * 4, side * 4, 32, 35, -1, -1, antlerCol, MaterialId.Bone);
+            body.Set(side * 5, 34, 0, antlerCol, MaterialId.Bone);
+            body.Set(side * 2, 33, 1, antlerCol, MaterialId.Bone);
+        }
+        AddMicroVoxelMesh(_scavengerRig, "ScavengerBody", body.ToArray(), GVector3.Zero,
+            CreateVertexColorMaterial(roughness: 0.85f, metallic: 0.04f));
+
+        // Wide expressive glowing eyes
+        var eyes = new MicroVoxelGridSculptor(0.032f);
+        eyes.FillBox(-4, -3, 37, 38, 8, 8, 0xFFFFD833u, MaterialId.GemCrystal);
+        eyes.FillBox(3, 4, 37, 38, 8, 8, 0xFFFFD833u, MaterialId.GemCrystal);
+        AddMicroVoxelMesh(_scavengerRig, "ScavengerEyes", eyes.ToArray(), GVector3.Zero,
+            CreateVertexColorMaterial(roughness: 0.2f, metallic: 0.0f,
+                emissive: true, emissionColor: new GColor(1.0f, 0.75f, 0.10f), emissionEnergy: 2.0f));
+
+        // Held Rebar Spear in right hand
+        var spear = new MicroVoxelGridSculptor(0.032f);
+        const uint rebarSteel = 0xFFB2B8C7u, rebarRust = 0xFF7D5C4Au, spearTip = 0xFFE2E8F5u;
+        for (int z = -22; z <= 18; z++)
+            spear.Set(0, 0, z, (z % 4 == 0) ? rebarRust : rebarSteel, MaterialId.MetalSteel);
+        spear.FillBox(-1, 1, -1, 1, 19, 21, rebarSteel, MaterialId.MetalSteel);
+        spear.FillBox(0, 0, 0, 0, 22, 25, spearTip, MaterialId.MetalSteel);
+        AddMicroVoxelMesh(_scavengerRig, "RebarSpear", spear.ToArray(), new GVector3(0.32f, 0.82f, 0.25f),
+            CreateVertexColorMaterial(roughness: 0.25f, metallic: 0.85f));
+
+        // Glowing Data Pearl at belt
+        ArrayMesh heldPearlMesh = BuildFacetedPearlMesh(0.032f, 0xFFF2F5FFu, 0xFFC0E0FFu);
+        AddPrebuiltMicroVoxelMesh(_scavengerRig, "BeltDataPearl", heldPearlMesh, new GVector3(-0.28f, 0.72f, 0.12f),
+            CreateVertexColorMaterial(roughness: 0.18f, metallic: 0.05f,
+                emissive: true, emissionColor: new GColor(0.75f, 0.88f, 1.0f), emissionEnergy: 1.8f));
     }
 
     public int CopyWorldColliderCapsules(Span<(NVector3 FeetPos, float Radius, float Height)> dest)
@@ -1043,43 +1259,108 @@ public partial class ApexCavernEcologyPresenter : Node3D
         return n;
     }
 
-    private static void AddBox(Node3D parent, GVector3 size, GVector3 localPos, Material mat)
+    private sealed class MicroVoxelGridSculptor
     {
-        var inst = new MeshInstance3D
-        {
-            Mesh = BuildCwBoxArrayMesh(size),
-            Position = localPos,
-            MaterialOverride = mat
-        };
-        parent.AddChild(inst);
-    }
+        private readonly float _voxelSize;
+        private readonly Dictionary<(int X, int Y, int Z), (uint ColorRgba, MaterialId Material)> _cells = new(256);
 
-    private static ArrayMesh BuildCwBoxArrayMesh(GVector3 size)
-    {
-        float hx = size.X * 0.5f;
-        float hy = size.Y * 0.5f;
-        float hz = size.Z * 0.5f;
-        var st = new SurfaceTool();
-        st.Begin(Mesh.PrimitiveType.Triangles);
+        public MicroVoxelGridSculptor(float voxelSize) => _voxelSize = voxelSize;
 
-        static void Quad(SurfaceTool s, GVector3 a, GVector3 b, GVector3 c, GVector3 d, GVector3 n)
+        public void Set(int x, int y, int z, uint colorRgba, MaterialId material)
+            => _cells[(x, y, z)] = (colorRgba, material);
+
+        public void Remove(int x, int y, int z)
+            => _cells.Remove((x, y, z));
+
+        public void FillBox(int x0, int x1, int y0, int y1, int z0, int z1, uint colorRgba, MaterialId material)
         {
-            s.SetNormal(n); s.AddVertex(a);
-            s.SetNormal(n); s.AddVertex(b);
-            s.SetNormal(n); s.AddVertex(c);
-            s.SetNormal(n); s.AddVertex(a);
-            s.SetNormal(n); s.AddVertex(c);
-            s.SetNormal(n); s.AddVertex(d);
+            int minX = Math.Min(x0, x1), maxX = Math.Max(x0, x1);
+            int minY = Math.Min(y0, y1), maxY = Math.Max(y0, y1);
+            int minZ = Math.Min(z0, z1), maxZ = Math.Max(z0, z1);
+            for (int y = minY; y <= maxY; y++)
+                for (int z = minZ; z <= maxZ; z++)
+                    for (int x = minX; x <= maxX; x++)
+                        _cells[(x, y, z)] = (colorRgba, material);
         }
 
-        // Godot CW front-facing winding
-        Quad(st, new(-hx, -hy, hz), new(-hx, hy, hz), new(hx, hy, hz), new(hx, -hy, hz), new(0, 0, 1));
-        Quad(st, new(hx, -hy, -hz), new(hx, hy, -hz), new(-hx, hy, -hz), new(-hx, -hy, -hz), new(0, 0, -1));
-        Quad(st, new(hx, -hy, hz), new(hx, hy, hz), new(hx, hy, -hz), new(hx, -hy, -hz), new(1, 0, 0));
-        Quad(st, new(-hx, -hy, -hz), new(-hx, hy, -hz), new(-hx, hy, hz), new(-hx, -hy, hz), new(-1, 0, 0));
-        Quad(st, new(-hx, hy, hz), new(-hx, hy, -hz), new(hx, hy, -hz), new(hx, hy, hz), new(0, 1, 0));
-        Quad(st, new(-hx, -hy, -hz), new(-hx, -hy, hz), new(hx, -hy, hz), new(hx, -hy, -hz), new(0, -1, 0));
+        public ToolMicroVoxel[] ToArray()
+        {
+            var result = new ToolMicroVoxel[_cells.Count];
+            var size = new NVector3(_voxelSize, _voxelSize, _voxelSize);
+            int idx = 0;
+            foreach (var kvp in _cells)
+            {
+                result[idx++] = new ToolMicroVoxel(
+                    new NVector3(kvp.Key.X * _voxelSize, kvp.Key.Y * _voxelSize, kvp.Key.Z * _voxelSize),
+                    size,
+                    kvp.Value.ColorRgba,
+                    kvp.Value.Material);
+            }
+            return result;
+        }
+    }
 
-        return st.Commit();
+    private static ArrayMesh BuildFacetedPearlMesh(float voxelSize, uint coreCol, uint facetCol)
+    {
+        var g = new MicroVoxelGridSculptor(voxelSize);
+        g.FillBox(-1, 1, -1, 1, -1, 1, coreCol, MaterialId.GemOpal);
+        g.Set(0, 2, 0, facetCol, MaterialId.GemOpal);
+        g.Set(0, -2, 0, facetCol, MaterialId.GemOpal);
+        g.Set(2, 0, 0, facetCol, MaterialId.GemOpal);
+        g.Set(-2, 0, 0, facetCol, MaterialId.GemOpal);
+        g.Set(0, 0, 2, facetCol, MaterialId.GemOpal);
+        g.Set(0, 0, -2, facetCol, MaterialId.GemOpal);
+        return VoxelToolMeshBuilder.BuildMesh(g.ToArray());
+    }
+
+    private static StandardMaterial3D CreateVertexColorMaterial(
+        float roughness = 0.65f,
+        float metallic = 0.08f,
+        bool emissive = false,
+        GColor emissionColor = default,
+        float emissionEnergy = 1.0f)
+    {
+        var mat = new StandardMaterial3D
+        {
+            VertexColorUseAsAlbedo = true,
+            Roughness = roughness,
+            Metallic = metallic,
+            CullMode = BaseMaterial3D.CullModeEnum.Back
+        };
+        if (emissive)
+        {
+            mat.EmissionEnabled = true;
+            mat.Emission = emissionColor;
+            mat.EmissionEnergyMultiplier = emissionEnergy;
+        }
+        return mat;
+    }
+
+    private static void AddMicroVoxelMesh(
+        Node3D parent,
+        string name,
+        ToolMicroVoxel[] voxels,
+        GVector3 localPos,
+        StandardMaterial3D materialOverride)
+    {
+        AddPrebuiltMicroVoxelMesh(parent, name, VoxelToolMeshBuilder.BuildMesh(voxels), localPos, materialOverride);
+    }
+
+    private static void AddPrebuiltMicroVoxelMesh(
+        Node3D parent,
+        string name,
+        ArrayMesh mesh,
+        GVector3 localPos,
+        StandardMaterial3D materialOverride)
+    {
+        materialOverride.CullMode = BaseMaterial3D.CullModeEnum.Back;
+        var inst = new MeshInstance3D
+        {
+            Name = name,
+            Mesh = mesh,
+            Position = localPos,
+            MaterialOverride = materialOverride
+        };
+        parent.AddChild(inst);
     }
 }

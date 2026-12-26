@@ -26,7 +26,6 @@ public partial class MainWorld
     private TestSeedCreatureBestiarySite? _creatureBestiarySite;
     private TestSeedOceanWavesSite? _oceanWavesSite;
     private readonly DiegeticChronicleLedger _chronicleLedger = new(32);
-    private readonly CommanderChoreBarnEngine _choreBarn = new();
     private TestSeedNavigatorOverlay? _testSeedOverlay;
 
     private string _activeProjectGodSiteId = string.Empty;
@@ -363,7 +362,7 @@ public partial class MainWorld
                 }
                 if (parts.Length > 1 && parts[1].Equals("list", StringComparison.OrdinalIgnoreCase))
                 {
-                    _commandChat?.AddLogMessage("[color=#ffeb3b]PROJECT GOD Test Sites (/test <id> or [F6]):[/color] nature_foundry, bot_neuro_arena, snow_test, geothermal_geyser, creature_bestiary");
+                    _commandChat?.AddLogMessage("[color=#ffeb3b]PROJECT GOD Test Sites (/test <id> or [F6]):[/color] nature_foundry, bot_neuro_arena, snow_test, geothermal_geyser, creature_bestiary, ocean_waves");
                     return true;
                 }
                 _testSeedOverlay?.ToggleNavigatorModal();
@@ -468,7 +467,11 @@ public partial class MainWorld
             case "council_summon":
                 {
                     var heroPos = _heroKinematicBody.Position;
-                    string briefing = _choreBarn.SummonCouncil(heroPos.X, heroPos.Y, heroPos.Z);
+                    string briefing;
+                    lock (_choreBarnLock)
+                    {
+                        briefing = _choreBarnEngine.SummonCouncil(heroPos.X, heroPos.Y, heroPos.Z);
+                    }
                     _chronicleLedger.Record(_simBotTick, "COUNCIL", "Summoned 7 pledged companions");
                     _lastMiningFeedback = briefing;
                     _testSeedOverlay?.SetChatStatus(briefing);
@@ -479,7 +482,11 @@ public partial class MainWorld
             case "/chore_barn":
             case "chore_barn":
                 {
-                    string briefing = _choreBarn.FormatBriefing();
+                    string briefing;
+                    lock (_choreBarnLock)
+                    {
+                        briefing = _choreBarnEngine.FormatBriefing();
+                    }
                     _lastMiningFeedback = briefing;
                     _testSeedOverlay?.SetChatStatus(briefing);
                     _commandChat?.AddLogMessage($"[color=#ffd54f]🌾 {briefing}[/color]");
@@ -490,9 +497,18 @@ public partial class MainWorld
             case "chore":
                 if (parts.Length >= 3 && int.TryParse(parts[1], out int choreIdx) && Enum.TryParse<CompanionChoreType>(parts[2], true, out var choreType))
                 {
-                    if (_choreBarn.AssignChore(choreIdx, choreType))
+                    bool assigned;
+                    string msg = string.Empty;
+                    lock (_choreBarnLock)
                     {
-                        string msg = $"Chore Barn: Companion #{choreIdx} ({_choreBarn.Slots[choreIdx].Name}) assigned to {choreType}.";
+                        assigned = _choreBarnEngine.AssignChore(choreIdx, choreType);
+                        if (assigned)
+                        {
+                            msg = $"Chore Barn: Companion #{choreIdx} ({_choreBarnEngine.Slots[choreIdx].Name}) assigned to {choreType}.";
+                        }
+                    }
+                    if (assigned)
+                    {
                         _chronicleLedger.Record(_simBotTick, "CHORE", msg);
                         _lastMiningFeedback = msg;
                         _testSeedOverlay?.SetChatStatus(msg);
@@ -504,6 +520,7 @@ public partial class MainWorld
 
             case "/parry":
             case "parry":
+                TriggerPhaseEHeroParry();
                 if (_heroArm?.RagdollEngine != null)
                 {
                     bool raised = _heroArm.RagdollEngine.BeginParryGuard();
@@ -518,15 +535,18 @@ public partial class MainWorld
                     _commandChat?.AddLogMessage($"[color=#ffca28]🛡️ {msg}[/color]");
                     return true;
                 }
-                return false;
+                _commandChat?.AddLogMessage("[color=#80deea]🛡️ Phase E1 Parry:[/color] Hero parry window triggered.");
+                return true;
 
             case "/finisher":
             case "finisher":
-                if (_heroArm?.RagdollEngine != null)
                 {
-                    bool fired = _heroArm.RagdollEngine.TriggerFinisherStrike(targetStaggered: true);
+                    bool phaseEHit = ExecutePhaseEHeroCounterOrFinisher();
+                    bool ragdollFired = _heroArm?.RagdollEngine?.TriggerFinisherStrike(
+                        targetStaggered: phaseEHit || PhaseEHeroTraversalCombatTelemetry.BossFinisherVulnerable != 0) ?? false;
+                    bool fired = phaseEHit || ragdollFired;
                     string msg = fired
-                        ? "ACTIVE-RAGDOLL FINISHER! High-torque PD strike unleashed."
+                        ? $"ACTIVE-RAGDOLL FINISHER! High-torque PD strike unleashed (PhaseE={phaseEHit}, Ragdoll={ragdollFired})."
                         : "Finisher unavailable (parry or stagger target first).";
                     _chronicleLedger.Record(_simBotTick, "COMBAT", msg);
                     _lastMiningFeedback = msg;
@@ -534,7 +554,6 @@ public partial class MainWorld
                     _commandChat?.AddLogMessage($"[color=#ef5350]⚔️ {msg}[/color]");
                     return true;
                 }
-                return false;
 
             case "/chronicle":
             case "chronicle":
@@ -552,6 +571,18 @@ public partial class MainWorld
                 {
                     string rawSpeech = string.Join(' ', parts, 1, parts.Length - 1);
                     var parsed = _voiceCommandParser.Parse(rawSpeech);
+                    if (parsed.IsRecognized)
+                    {
+                        if (!TryHandleVoiceAudioCommand(in parsed) &&
+                            _voiceCommandParser.TryTranslateToDirective(parsed, _simBotTick, out var directive))
+                        {
+                            _narrativeEventSink?.EnqueueDirective(in directive);
+                        }
+                    }
+                    else
+                    {
+                        TryHandleVoiceDirective(rawSpeech);
+                    }
                     string voiceMsg = $"Voice->Sim: {parsed.Action} target=({parsed.TargetX},{parsed.TargetY},{parsed.TargetZ}) conf={parsed.Confidence:F2}";
                     _chronicleLedger.Record(_simBotTick, "VOICE", voiceMsg);
                     _lastMiningFeedback = voiceMsg;
@@ -621,6 +652,7 @@ public partial class MainWorld
 
         _testSeedOverlay?.SetTelemetryVisible(true);
         string msg = $"Teleported to PROJECT GOD site '/test {site.Id}' ({destPos.X:F0}, {destPos.Y:F0}, {destPos.Z:F0})";
+        _chronicleLedger.Record(_simBotTick, "SITE", msg);
         _lastMiningFeedback = msg;
         _testSeedOverlay?.SetChatStatus(msg);
         _commandChat?.AddLogMessage($"[color=#00e676]★ {msg}[/color]");

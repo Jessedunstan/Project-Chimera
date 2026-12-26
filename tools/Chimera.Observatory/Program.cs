@@ -10,6 +10,8 @@ using System.Text;
 using System.Text.Json;
 using Chimera.Core.Ecology;
 using Chimera.Core.Macro.Materials;
+using Chimera.Core.Micro.Perception;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using Chimera.Core.Simulation;
@@ -55,6 +57,8 @@ public static class Program
         Console.WriteLine($"Initializing TEST SEED 0x{seed:X16} with {initialBots} SimBots...");
 
         var engine = new ChimeraObservatoryEngine(seed, anchorX: 16, anchorZ: 16, initialBots: initialBots);
+        string persistentStatePath = GetPersistentStatePath(seed);
+        TryImportPersistentState(engine, persistentStatePath);
 
         string wwwrootPath = Path.Combine(AppContext.BaseDirectory, "wwwroot", "index.html");
         if (!File.Exists(wwwrootPath))
@@ -83,7 +87,7 @@ public static class Program
         };
 
         // Dedicated high-precision headless simulation loop
-        var simThread = new Thread(() => RunSimulationLoop(engine))
+        var simThread = new Thread(() => RunSimulationLoop(engine, persistentStatePath))
         {
             Name = "Chimera.Observatory.SimThread",
             IsBackground = true
@@ -108,16 +112,21 @@ public static class Program
 
         _running = false;
         simThread.Join(1500);
+        lock (StateLock)
+        {
+            TryExportPersistentState(engine, persistentStatePath);
+        }
         return 0;
     }
 
-    private static void RunSimulationLoop(ChimeraObservatoryEngine engine)
+    private static void RunSimulationLoop(ChimeraObservatoryEngine engine, string persistentStatePath)
     {
         var sw = Stopwatch.StartNew();
         double lastSec = sw.Elapsed.TotalSeconds;
         double accumulator = 0.0;
         long ticksThisSecond = 0;
         double metricWindowStart = lastSec;
+        double lastPersistSaveSec = lastSec;
 
         while (_running)
         {
@@ -175,6 +184,15 @@ public static class Program
                 _actualTicksPerSecond = ticksThisSecond / (now - metricWindowStart);
                 ticksThisSecond = 0;
                 metricWindowStart = now;
+            }
+
+            if (now - lastPersistSaveSec >= 30.0)
+            {
+                lock (StateLock)
+                {
+                    TryExportPersistentState(engine, persistentStatePath);
+                }
+                lastPersistSaveSec = now;
             }
         }
     }
@@ -323,6 +341,23 @@ public static class Program
                         });
                     }
 
+                    var conceptBuf = new ConceptLiveStatus[64];
+                    int conceptCount = engine.CopyLiveConceptStatuses(slot, conceptBuf);
+                    var conceptsList = new List<object>(Math.Max(0, conceptCount));
+                    for (int c = 0; c < conceptCount && c < conceptBuf.Length; c++)
+                    {
+                        var cs = conceptBuf[c];
+                        conceptsList.Add(new
+                        {
+                            kind = cs.Kind.ToString(),
+                            confidence = MathF.Round(cs.Confidence01, 4),
+                            lockedDataPoints = cs.LockedDataPoints,
+                            totalDataPoints = cs.TotalDataPoints,
+                            isLocked = cs.IsLocked,
+                            isInferred = cs.IsInferred
+                        });
+                    }
+
                     payload = new
                     {
                         tick = engine.CurrentTick,
@@ -343,6 +378,17 @@ public static class Program
                         },
                         neurons = neuronDict,
                         counterfactuals = cfList,
+                        concepts = conceptsList,
+                        refinerSummary = new
+                        {
+                            lockedScripts = engine.TotalLockedConceptScripts,
+                            totalScripts = engine.TotalConceptScripts
+                        },
+                        memorySummary = new
+                        {
+                            persistentMemories = engine.PersistentMemoryCount,
+                            distilledPolicies = engine.DistilledPolicyCount
+                        },
                         genes = new
                         {
                             metabolicRate = g.MetabolicRate,
@@ -711,6 +757,85 @@ public static class Program
                 Arguments = $"--path \"{projDir}\" -- --seed {seedArg}{followArg}",
                 UseShellExecute = true
             });
+        }
+    }
+
+    private static string GetPersistentStatePath(ulong seed)
+    {
+        string dir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "ChimeraObservatory");
+        return Path.Combine(dir, $"observatory_state_0x{seed:X16}.dat");
+    }
+
+    private static void TryImportPersistentState(ChimeraObservatoryEngine engine, string statePath)
+    {
+        try
+        {
+            if (!File.Exists(statePath)) return;
+            MethodInfo? importMethod = typeof(ChimeraObservatoryEngine).GetMethod(
+                "ImportPersistentState",
+                BindingFlags.Public | BindingFlags.Instance);
+            if (importMethod == null) return;
+
+            var parameters = importMethod.GetParameters();
+            if (parameters.Length != 1) return;
+
+            object? arg = null;
+            if (parameters[0].ParameterType == typeof(byte[]))
+            {
+                arg = File.ReadAllBytes(statePath);
+            }
+            else if (parameters[0].ParameterType == typeof(string))
+            {
+                arg = File.ReadAllText(statePath, Encoding.UTF8);
+            }
+
+            if (arg != null)
+            {
+                importMethod.Invoke(engine, new[] { arg });
+                Console.WriteLine($"[Observatory] Restored persistent state from {statePath}");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[Observatory] Persistent state load skipped: {ex.Message}");
+        }
+    }
+
+    private static void TryExportPersistentState(ChimeraObservatoryEngine engine, string statePath)
+    {
+        try
+        {
+            MethodInfo? exportMethod = typeof(ChimeraObservatoryEngine).GetMethod(
+                "ExportPersistentState",
+                BindingFlags.Public | BindingFlags.Instance,
+                binder: null,
+                types: Type.EmptyTypes,
+                modifiers: null);
+            if (exportMethod == null) return;
+
+            object? result = exportMethod.Invoke(engine, null);
+            if (result == null) return;
+
+            string? dir = Path.GetDirectoryName(statePath);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            string tmpPath = statePath + ".tmp";
+
+            if (result is byte[] bytes)
+            {
+                File.WriteAllBytes(tmpPath, bytes);
+                File.Move(tmpPath, statePath, overwrite: true);
+            }
+            else if (result is string text)
+            {
+                File.WriteAllText(tmpPath, text, Encoding.UTF8);
+                File.Move(tmpPath, statePath, overwrite: true);
+            }
+        }
+        catch
+        {
+            // Non-fatal: periodic save best-effort
         }
     }
 

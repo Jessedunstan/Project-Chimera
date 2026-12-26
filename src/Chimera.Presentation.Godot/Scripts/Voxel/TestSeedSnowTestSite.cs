@@ -38,6 +38,34 @@ public partial class TestSeedSnowTestSite : Node3D
 
     public string TelemetrySummary { get; private set; } = "Snow Test: Idle";
 
+    public int CopyColliderCapsules(Span<(SVector3 FeetPos, float Radius, float Height)> destination)
+    {
+        if (!_siteBuilt || _engine == null) return 0;
+        int count = 0;
+
+        for (int i = 0; i < _engine.AgentCount && count < destination.Length; i++)
+        {
+            var ag = _engine.GetAgent(i);
+            destination[count++] = (ag.Position, 0.36f, 1.65f);
+        }
+
+        if (_snowEngine != null)
+        {
+            var clumps = _snowEngine.Clumps;
+            for (int c = 0; c < clumps.Length && count < destination.Length; c++)
+            {
+                float rad = Math.Clamp(clumps[c].ClumpRadiusM, 0.28f, 0.72f);
+                float gy = _stratigraphy != null
+                    ? _stratigraphy.GetSurfaceElevation((int)MathF.Floor(clumps[c].WorldPosition.X), (int)MathF.Floor(clumps[c].WorldPosition.Z)) + 1.0f
+                    : clumps[c].WorldPosition.Y;
+                float feetY = MathF.Max(gy, clumps[c].WorldPosition.Y - rad * 0.5f);
+                destination[count++] = (new SVector3(clumps[c].WorldPosition.X, feetY, clumps[c].WorldPosition.Z), rad, rad * 2.0f);
+            }
+        }
+
+        return count;
+    }
+
     public override void _Ready()
     {
         _voxelMat = new StandardMaterial3D

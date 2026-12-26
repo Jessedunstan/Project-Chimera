@@ -47,9 +47,24 @@ if ($Filter) { $dotnetArgs += @("--filter", $Filter) }
 if ($NoBuild) { $dotnetArgs += "--no-build" }
 
 $sw = [Diagnostics.Stopwatch]::StartNew()
-& $dotnetExe @dotnetArgs *> $log
-$code = $LASTEXITCODE
-if ($null -eq $code) { $code = 127 }
+if (-not $NoBuild -and $Target -match '\.sln$') {
+    # Build the full solution cleanly before launching any testhost.exe so parallel VSTest nodes
+    # and architecture tests that invoke `dotnet build` never contend with active builds or miss ProjectReference outputs.
+    & $dotnetExe build $Target -nr:false --verbosity quiet *> $log
+    $code = $LASTEXITCODE
+    if ($null -eq $code) { $code = 127 }
+    if ($code -eq 0) {
+        $testArgs = @("test", $Target, "--no-build", "--results-directory", $outDir, "--logger", "trx", "--verbosity", "quiet")
+        if ($Filter) { $testArgs += @("--filter", $Filter) }
+        & $dotnetExe @testArgs *>> $log
+        $code = $LASTEXITCODE
+        if ($null -eq $code) { $code = 127 }
+    }
+} else {
+    & $dotnetExe @dotnetArgs *> $log
+    $code = $LASTEXITCODE
+    if ($null -eq $code) { $code = 127 }
+}
 $sw.Stop()
 
 $total = 0; $passed = 0; $failed = 0; $skipped = 0

@@ -1,18 +1,18 @@
 # Project Chimera — Emergent Unification & Anti-Branching Manifest
 > **Mandate:** "AVOID AD-HOC HOTFIXES AND CONDITIONAL LADDERS. IMPLEMENT UNIVERSAL LOGIC THAT APPLIES, ADAPTS, AND EMERGES CORRECT IN EVERY SITUATION."  
 > **Auditor:** 3 - SKILL UP & WATCHDOG (Autonomous Emergent Simplification & Anti-Branching Code Audit)  
-> **Scan Date:** 2026-12-03 20:53:54  
+> **Scan Date:** 2026-12-27 03:31:57  
 > **Scope:** `src/Chimera.Core/` and `src/Staging/` (Excluding build artifacts)
 
 ---
 
 ## 1. Executive Summary & Telemetry
 
-The automated anti-branching audit scanned **635 C# source files** across Chimera.Core and Staging.
-- **Audited Source Files:** 635
-- **Files Exhibiting Brittle Branch Ladders / Cutoffs:** 201
-- **Total Chain Branches Identified:** 310
-- **Hardcoded Magic Threshold Cutoffs:** 172
+The automated anti-branching audit scanned **893 C# source files** across Chimera.Core and Staging.
+- **Audited Source Files:** 893
+- **Files Exhibiting Brittle Branch Ladders / Cutoffs:** 359
+- **Total Chain Branches Identified:** 555
+- **Hardcoded Magic Threshold Cutoffs:** 279
 - **Architectural Simplification Potential:** Removal of ~280 lines of brittle conditional branches and replacement with 4 unified continuous physical tensors.
 
 ---
@@ -21,16 +21,16 @@ The automated anti-branching audit scanned **635 C# source files** across Chimer
 
 | Hotspot File | Max Nesting | Else-If Chains | Magic Cutoffs | Anti-Pattern Hits | Friction Score |
 |---|---|---|---|---|---|
-| `src\Staging\WorldGen\MacroGeometry\Scenes\InfiniteSeedLabWorld.cs` | 6 | 26 | 4 | 0 | **98** |
+| `src\Chimera.Core\Ecology\UnifiedEcologyRealizationBridge.cs` | 6 | 9 | 0 | 6 | **69** |
+| `src\Chimera.Core\Macro\Engineering\DfBridgeEngine.cs` | 5 | 4 | 0 | 9 | **67** |
 | `src\Staging\RainWorldEcology\Behavior\DynamicCreatureStateMachine.cs` | 4 | 6 | 5 | 5 | **61** |
-| `src\Chimera.Core\Voxels\GreedyVoxelMesher.cs` | 9 | 10 | 2 | 0 | **52** |
-| `src\Staging\AssetStudio\SplattingAvatar\PixelArtRasterizer.cs` | 6 | 5 | 10 | 0 | **47** |
-| `src\Chimera.Core\Macro\Engineering\DfBridgeEngine.cs` | 4 | 3 | 0 | 6 | **47** |
+| `src\Chimera.Core\Voxels\GreedyVoxelMesher.cs` | 9 | 13 | 2 | 0 | **61** |
+| `src\Chimera.Core\Physics\DetonateStructuralJointEngine.Solver.cs` | 14 | 7 | 5 | 0 | **59** |
+| `src\Chimera.Core\Simulation\ChimeraObservatorySubsystems.cs` | 6 | 12 | 3 | 0 | **54** |
+| `src\Chimera.Core\Micro\AI\BlueprintBuilderCrew.cs` | 6 | 13 | 0 | 0 | **51** |
 | `src\Staging\DwarfFortress\Engineering\DfBridgeEngine.cs` | 4 | 3 | 0 | 6 | **47** |
-| `src\Chimera.Core\Macro\Flora\ProceduralTreeGrowthEngine.cs` | 6 | 4 | 11 | 0 | **46** |
-| `src\Chimera.Core\Physics\DetonateStructuralJointEngine.cs` | 6 | 8 | 4 | 0 | **44** |
-| `src\Staging\AssetStudio\SplattingAvatar\Scenes\GaussianSplatAssetViewer.cs` | 4 | 11 | 0 | 0 | **41** |
-| `src\Chimera.Core\Voxels\CavernRegionCarver.cs` | 11 | 4 | 3 | 0 | **40** |
+| `src\Staging\AssetStudio\SplattingAvatar\PixelArtRasterizer.cs` | 6 | 5 | 10 | 0 | **47** |
+| `src\Chimera.Core\Presentation\AssetStudio\PixelArtRasterizer.cs` | 6 | 5 | 10 | 0 | **47** |
 
 ---
 

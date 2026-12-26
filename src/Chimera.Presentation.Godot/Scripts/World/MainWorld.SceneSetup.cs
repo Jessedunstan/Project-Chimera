@@ -413,23 +413,28 @@ public partial class MainWorld
             };
             AddChild(_musicManager);
 
-            // 2. Procedural Seismic Tremor & Flood Rumble Generator
-            var gen = new AudioStreamGenerator
+            // 2. Procedural Seismic Tremor & Flood Rumble Generator (skip starting AudioStreamGenerator on headless/Dummy driver)
+            if (!DisplayServer.GetName().Equals("headless", StringComparison.OrdinalIgnoreCase)
+                && !AudioServer.GetDriverName().Equals("Dummy", StringComparison.OrdinalIgnoreCase))
             {
-                MixRate = 22050.0f,
-                BufferLength = 0.2f
-            };
-            _rumblePlayer = new AudioStreamPlayer
-            {
-                Name = "TremorRumblePlayer",
-                Stream = gen,
-                VolumeDb = -4.0f,
-                Bus = "Master"
-            };
-            AddChild(_rumblePlayer);
-            _rumblePlayer.Play();
-            _rumblePlayback = _rumblePlayer.GetStreamPlayback() as AudioStreamGeneratorPlayback;
-            GD.Print("[Chimera] Procedural Tremor/Diluvian Audio Generator online.");
+                var gen = new AudioStreamGenerator
+                {
+                    MixRate = 22050.0f,
+                    BufferLength = 0.2f
+                };
+                _rumbleGenerator = gen;
+                _rumblePlayer = new AudioStreamPlayer
+                {
+                    Name = "TremorRumblePlayer",
+                    Stream = gen,
+                    VolumeDb = -4.0f,
+                    Bus = "Master"
+                };
+                AddChild(_rumblePlayer);
+                _rumblePlayer.Play();
+                _rumblePlayback = _rumblePlayer.GetStreamPlayback() as AudioStreamGeneratorPlayback;
+                GD.Print("[Chimera] Procedural Tremor/Diluvian Audio Generator online.");
+            }
 
             // 3. Apply persistent player settings
             GameSettings.ApplyMasterAudio();

@@ -26,7 +26,11 @@ Write-Host "Target Seed: 3249654f4f44954 (0x03249654F4F44954)" -ForegroundColor 
 
 # Step 1: Build Solution
 Write-Host "`n[1/3] Building Chimera Solution with latest local git state..." -ForegroundColor Yellow
-& dotnet build "$RepoRoot\Chimera.sln" --no-incremental
+Get-CimInstance Win32_Process -Filter "Name = 'testhost.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($RepoRoot, [StringComparison]::OrdinalIgnoreCase) } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+& dotnet build-server shutdown *>$null
+& dotnet build "$RepoRoot\Chimera.sln" --no-incremental -m:1 -nr:false
 if ($LASTEXITCODE -ne 0) {
     Write-Host "[ERROR] Solution build failed! ExitCode: $LASTEXITCODE" -ForegroundColor Red
     exit $LASTEXITCODE
@@ -35,22 +39,36 @@ Write-Host "[SUCCESS] Solution build green with 0 errors." -ForegroundColor Gree
 
 # Step 2: Headless Godot Engine Boot
 Write-Host "`n[2/3] Executing Headless Real-World Godot Simulation Boot (180 ticks)..." -ForegroundColor Yellow
-$godotOut = Join-Path $env:TEMP ("chimera_godot_boot_" + [guid]::NewGuid().ToString("N").Substring(0,6) + ".log")
-$godotErr = Join-Path $env:TEMP ("chimera_godot_boot_" + [guid]::NewGuid().ToString("N").Substring(0,6) + ".err.log")
-$proc = Start-Process -FilePath $GodotExe `
-    -ArgumentList "--headless --path `"$PresentationDir`" -- --seed 3249654f4f44954 --quit-after=180" `
-    -PassThru -RedirectStandardOutput $godotOut -RedirectStandardError $godotErr
+$psi = New-Object System.Diagnostics.ProcessStartInfo
+$psi.FileName = $GodotExe
+$psi.Arguments = "--headless --path `"$PresentationDir`" -- --seed 3249654f4f44954 --quit-after=180"
+$psi.UseShellExecute = $false
+$psi.RedirectStandardOutput = $true
+$psi.RedirectStandardError = $true
+$psi.CreateNoWindow = $true
+
+$proc = [System.Diagnostics.Process]::Start($psi)
+if ($null -eq $proc) {
+    Write-Host "[ERROR] Failed to start Godot headless simulation process!" -ForegroundColor Red
+    exit 1
+}
+$outTask = $proc.StandardOutput.ReadToEndAsync()
+$errTask = $proc.StandardError.ReadToEndAsync()
 
 if (-not $proc.WaitForExit(120000)) {
     try { $proc.Kill() } catch {}
     Write-Host "[ERROR] Godot headless simulation timed out after 120s!" -ForegroundColor Red
     exit 1
 }
-$outText = if (Test-Path $godotOut) { Get-Content -Raw $godotOut } else { "" }
-$errText = if (Test-Path $godotErr) { Get-Content -Raw $godotErr } else { "" }
-if ($proc.ExitCode -ne 0 -or ($outText + "`n" + $errText) -match 'SCRIPT ERROR:|Unhandled exception') {
-    Write-Host "[ERROR] Godot headless simulation crashed or logged script errors! ExitCode: $($proc.ExitCode)" -ForegroundColor Red
-    exit $(if ($proc.ExitCode -ne 0) { $proc.ExitCode } else { 1 })
+$proc.WaitForExit()
+
+$outText = if ($outTask.Wait(5000)) { $outTask.Result } else { "" }
+$errText = if ($errTask.Wait(5000)) { $errTask.Result } else { "" }
+$procExitCode = $proc.ExitCode
+if ($null -eq $procExitCode -or $procExitCode -ne 0 -or ($outText + "`n" + $errText) -match 'SCRIPT ERROR:|Unhandled exception') {
+    $code = if ($null -ne $procExitCode -and $procExitCode -ne 0) { [int]$procExitCode } else { 1 }
+    Write-Host "[ERROR] Godot headless simulation crashed or logged script errors! ExitCode: $procExitCode" -ForegroundColor Red
+    exit $code
 }
 Write-Host "[SUCCESS] Godot engine booted and executed 180 ticks cleanly." -ForegroundColor Green
 

@@ -50,9 +50,16 @@ public partial class AmbientMusicManager : Node
     private const int MaxPolyphonicVoices = 6;
 
     // Godot Audio Players
-    private AudioStreamPlayer _synthPlayer = null!;
+    private AudioStreamPlayer? _synthPlayer;
+    private AudioStreamGenerator? _synthGenerator;
     private AudioStreamGeneratorPlayback? _synthPlayback;
-    private AudioStreamPlayer _customTrackPlayer = null!;
+    private AudioStreamPlayer? _customTrackPlayer;
+
+    private static bool IsDummyAudioOrHeadless()
+    {
+        return DisplayServer.GetName().Equals("headless", StringComparison.OrdinalIgnoreCase)
+            || AudioServer.GetDriverName().Equals("Dummy", StringComparison.OrdinalIgnoreCase);
+    }
 
     // State
     public MusicSourceMode CurrentMode { get; private set; } = MusicSourceMode.ProceduralGenerative;
@@ -172,12 +179,18 @@ public partial class AmbientMusicManager : Node
 
     private void InitializePlayers()
     {
+        if (IsDummyAudioOrHeadless())
+        {
+            return;
+        }
+
         // 1. Procedural Synthesizer Player
         var generator = new AudioStreamGenerator
         {
             MixRate = DefaultMixRate,
             BufferLength = GeneratorBufferSeconds
         };
+        _synthGenerator = generator;
 
         _synthPlayer = new AudioStreamPlayer
         {
@@ -300,7 +313,7 @@ public partial class AmbientMusicManager : Node
         if (framesAvailable <= 0) return;
 
         // If muted or custom track active, push exact zero-amplitude frames to keep WASAPI happy
-        bool suppressOutput = IsMuted || (CurrentMode == MusicSourceMode.CustomAudioTrack && _customTrackPlayer.Playing);
+        bool suppressOutput = IsMuted || (CurrentMode == MusicSourceMode.CustomAudioTrack && _customTrackPlayer != null && _customTrackPlayer.Playing);
 
         for (int i = 0; i < framesAvailable; i++)
         {
@@ -459,6 +472,12 @@ public partial class AmbientMusicManager : Node
             return;
         }
 
+        if (_customTrackPlayer == null)
+        {
+            StartProceduralSynth();
+            return;
+        }
+
         _currentTrackIndex = (_currentTrackIndex + 1) % _customTrackPaths.Count;
         string path = _customTrackPaths[_currentTrackIndex];
 
@@ -549,14 +568,32 @@ public partial class AmbientMusicManager : Node
     public override void _ExitTree()
     {
         _synthPlayback = null;
-        if (_synthPlayer != null)
+        try
         {
-            _synthPlayer.Stop();
+            AudioServer.Lock();
+            try
+            {
+                if (_synthPlayer != null)
+                {
+                    _synthPlayer.Stop();
+                    _synthPlayer.Stream = null;
+                }
+                if (_customTrackPlayer != null)
+                {
+                    _customTrackPlayer.Finished -= OnCustomTrackFinished;
+                    _customTrackPlayer.Stop();
+                    _customTrackPlayer.Stream = null;
+                }
+            }
+            finally
+            {
+                AudioServer.Unlock();
+            }
         }
-        if (_customTrackPlayer != null)
+        catch
         {
-            _customTrackPlayer.Stop();
         }
+        _synthGenerator = null;
     }
 
     /// <summary>

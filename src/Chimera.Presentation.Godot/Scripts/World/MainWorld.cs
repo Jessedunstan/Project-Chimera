@@ -475,6 +475,7 @@ public partial class MainWorld : Node3D
 
     // Procedural Seismic Tremor & Flood Audio
     private AudioStreamPlayer? _rumblePlayer;
+    private AudioStreamGenerator? _rumbleGenerator;
     private AudioStreamGeneratorPlayback? _rumblePlayback;
     private float _rumblePhase;
     private float _rumbleSubPhase;
@@ -668,10 +669,31 @@ public partial class MainWorld : Node3D
         _diplomacyLedger?.Dispose();
         _historicalLedger.Dispose();
         _rumblePlayback = null;
-        if (_rumblePlayer != null)
+        try
         {
-            _rumblePlayer.Stop();
+            AudioServer.Lock();
+            try
+            {
+                if (_rumblePlayer != null)
+                {
+                    _rumblePlayer.Stop();
+                    _rumblePlayer.Stream = null;
+                }
+                if (_placementAudioPlayer != null)
+                {
+                    _placementAudioPlayer.Stop();
+                    _placementAudioPlayer.Stream = null;
+                }
+            }
+            finally
+            {
+                AudioServer.Unlock();
+            }
         }
+        catch
+        {
+        }
+        _rumbleGenerator = null;
         if (_commandChat != null)
         {
             _commandChat.OnCommandExecuted -= HandleChatCommand;

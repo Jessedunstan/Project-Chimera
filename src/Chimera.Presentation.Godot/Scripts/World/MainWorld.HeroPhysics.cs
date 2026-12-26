@@ -1,17 +1,22 @@
 using Godot;
+using Chimera.Core.Combat;
+using Chimera.Core.Ecology;
 using Chimera.Core.Ecology.Kinematics;
 using Chimera.Core.HollowEarthRadial;
 using Chimera.Core.Macro.Acoustics;
 using Chimera.Core.Macro.Hydrology;
 using Chimera.Core.Macro.Items;
+using Chimera.Core.Macro.Materials;
 using Chimera.Core.Macro.Mechanisms;
 using Chimera.Core.Macro.Minecarts;
+using Chimera.Core.Macro.Thermodynamics;
 using Chimera.Core.Micro.Fantasy;
 using Chimera.Core.Micro.Physiology;
 using Chimera.Core.Micro.Psychology;
 using Chimera.Core.Physics;
 using Chimera.Core.Physics.Hydrology;
 using Chimera.Core.Presentation;
+using Chimera.Core.Simulation;
 using Chimera.Core.Voxels;
 using Chimera.Presentation.Godot.Camera;
 using ContinuousKinematicsModifier = Chimera.Core.Physics.ContinuousKinematicsModifier;
@@ -563,7 +568,7 @@ public partial class MainWorld
 
                 if (inDimBounds)
                 {
-                    ResolveHeroHollowDimensionVoxels(dimAnchor, _hollowDimensionEngine.DimensionWorld);
+                    ResolveHeroSolidGrid(dimAnchor, new VoxelVolumeSolidSampler(_hollowDimensionEngine.DimensionWorld));
                     for (int i = 0; i < dimSnap.EntityCount; i++)
                     {
                         ref readonly HollowEarthEcologyEntity ent = ref dimSnap.Entities[i];
@@ -668,41 +673,125 @@ public partial class MainWorld
         }
 
         // 9. CD-5..10 Actors & Platforms (Jail Cell, Criminals, Wyvern, Submarine, Airship)
+        TryGetCd5To10CollisionSnapshot(out var cdSnap);
         if (_cdJailCellMesh != null && _cdJailCellMesh.Visible)
         {
             var jp = _cdJailCellMesh.GlobalPosition;
-            ResolveHeroObbPlatformCollision(new SVector3(jp.X, jp.Y + 1.5f, jp.Z), SQuat.Identity, new SVector3(2.2f, 1.5f, 2.2f), SVector3.Zero, stepUpHeight: 0.5f);
-        }
-        for (int i = 0; i < _cdCriminalMeshes.Length; i++)
-        {
-            var cm = _cdCriminalMeshes[i];
-            if (cm != null && cm.Visible)
+            SVector3 jBase = new(jp.X, jp.Y, jp.Z);
+            // 4 corner voxel stone pillars (always solid)
+            ResolveHeroObbPlatformCollision(jBase + new SVector3(-1.5f, 1.25f, -1.5f), SQuat.Identity, new SVector3(0.24f, 1.25f, 0.24f), SVector3.Zero, stepUpHeight: 0.35f);
+            ResolveHeroObbPlatformCollision(jBase + new SVector3(1.5f, 1.25f, -1.5f), SQuat.Identity, new SVector3(0.24f, 1.25f, 0.24f), SVector3.Zero, stepUpHeight: 0.35f);
+            ResolveHeroObbPlatformCollision(jBase + new SVector3(-1.5f, 1.25f, 1.5f), SQuat.Identity, new SVector3(0.24f, 1.25f, 0.24f), SVector3.Zero, stepUpHeight: 0.35f);
+            ResolveHeroObbPlatformCollision(jBase + new SVector3(1.5f, 1.25f, 1.5f), SQuat.Identity, new SVector3(0.24f, 1.25f, 0.24f), SVector3.Zero, stepUpHeight: 0.35f);
+            // Walkable top lintel frame
+            ResolveHeroObbPlatformCollision(jBase + new SVector3(0.0f, 2.40f, 0.0f), SQuat.Identity, new SVector3(1.64f, 0.16f, 1.64f), SVector3.Zero, stepUpHeight: 0.50f);
+            // Iron bar walls on -Z, -X, +X when jail perimeter is intact (+Z remains open cell entry)
+            if (cdSnap == null || cdSnap.JailWallsIntact)
             {
-                var cp = cm.GlobalPosition;
-                ResolveHeroHorizontalEntitySeparation(new SVector3(cp.X, cp.Y - 0.85f, cp.Z), entityRadius: 0.35f, entityHeight: 1.75f);
+                ResolveHeroObbPlatformCollision(jBase + new SVector3(0.0f, 1.20f, -1.5f), SQuat.Identity, new SVector3(1.50f, 1.20f, 0.14f), SVector3.Zero, stepUpHeight: 0.25f);
+                ResolveHeroObbPlatformCollision(jBase + new SVector3(-1.5f, 1.20f, 0.0f), SQuat.Identity, new SVector3(0.14f, 1.20f, 1.50f), SVector3.Zero, stepUpHeight: 0.25f);
+                ResolveHeroObbPlatformCollision(jBase + new SVector3(1.5f, 1.20f, 0.0f), SQuat.Identity, new SVector3(0.14f, 1.20f, 1.50f), SVector3.Zero, stepUpHeight: 0.25f);
+            }
+        }
+        if (cdSnap != null)
+        {
+            for (int i = 0; i < PickpocketAndJailEngine.MaxCriminals; i++)
+            {
+                ref readonly var c = ref cdSnap.Criminals[i];
+                if (c.Active == 0 || c.State == CriminalCaptureState.Carried) continue;
+                float cHeight = c.State == CriminalCaptureState.Hogtied ? 0.65f : 1.75f;
+                float cRad = c.State == CriminalCaptureState.Hogtied ? 0.45f : 0.35f;
+                ResolveHeroHorizontalEntitySeparation(c.Position, entityRadius: cRad, entityHeight: cHeight);
+            }
+        }
+        else
+        {
+            for (int i = 0; i < _cdCriminalMeshes.Length; i++)
+            {
+                var cm = _cdCriminalMeshes[i];
+                if (cm != null && cm.Visible)
+                {
+                    var cp = cm.GlobalPosition;
+                    ResolveHeroHorizontalEntitySeparation(new SVector3(cp.X, cp.Y - 0.85f, cp.Z), entityRadius: 0.35f, entityHeight: 1.75f);
+                }
             }
         }
         if (_cdWyvernNode != null && _cdWyvernNode.Visible)
         {
             var wp = _cdWyvernNode.GlobalPosition;
-            ResolveHeroHorizontalEntitySeparation(new SVector3(wp.X, wp.Y - 0.9f, wp.Z), entityRadius: 1.4f, entityHeight: 2.0f);
+            float span = MathF.Max(0.85f, cdSnap != null ? cdSnap.Wyvern.WingspanMeters : 0.85f);
+            float bodyScale = Math.Clamp(span * 0.32f, 0.30f, 2.20f);
+            SVector3 wyvernFeet = cdSnap != null ? cdSnap.WyvernAnchor : new SVector3(wp.X, wp.Y - 0.45f, wp.Z);
+            ResolveHeroHorizontalEntitySeparation(wyvernFeet, entityRadius: MathF.Max(0.35f, 0.72f * bodyScale), entityHeight: MathF.Max(0.85f, 1.15f * bodyScale));
+            if (cdSnap != null && cdSnap.Wyvern.Stage >= WyvernGrowthStage.SubAdult)
+            {
+                ResolveHeroObbPlatformCollision(
+                    new SVector3(wp.X, wp.Y + 0.22f * bodyScale, wp.Z),
+                    SQuat.Identity,
+                    new SVector3(0.55f * bodyScale, 0.25f * bodyScale, 1.10f * bodyScale),
+                    SVector3.Zero,
+                    stepUpHeight: 0.65f);
+            }
         }
         if (_cdSubmarineMesh != null && _cdSubmarineMesh.Visible)
         {
             var sp = _cdSubmarineMesh.GlobalPosition;
-            ResolveHeroObbPlatformCollision(new SVector3(sp.X, sp.Y, sp.Z), SQuat.Identity, new SVector3(2.4f, 1.2f, 3.8f), SVector3.Zero, stepUpHeight: 0.6f);
+            SVector3 subCenter = new(sp.X, sp.Y, sp.Z);
+            SVector3 subVel = cdSnap != null ? new SVector3(0f, cdSnap.SubmarineVelocityY, 0f) : SVector3.Zero;
+            ResolveHeroObbPlatformCollision(subCenter, SQuat.Identity, new SVector3(1.1f, 0.85f, 2.4f), subVel, stepUpHeight: 0.6f);
+            ResolveHeroObbPlatformCollision(subCenter + new SVector3(0f, 1.05f, 0.15f), SQuat.Identity, new SVector3(0.45f, 0.45f, 0.75f), subVel, stepUpHeight: 0.6f);
         }
         if (_cdAirshipNode != null && _cdAirshipNode.Visible)
         {
             var ap = _cdAirshipNode.GlobalPosition;
-            ResolveHeroObbPlatformCollision(new SVector3(ap.X, ap.Y, ap.Z), SQuat.Identity, new SVector3(2.6f, 1.2f, 4.2f), SVector3.Zero, stepUpHeight: 0.6f);
+            SVector3 airCenter = new(ap.X, ap.Y, ap.Z);
+            SQuat airRot = cdSnap != null ? SQuat.CreateFromAxisAngle(SVector3.UnitY, cdSnap.AirshipYawRad) : SQuat.Identity;
+            SVector3 airVel = cdSnap != null ? cdSnap.AirshipVelocity : SVector3.Zero;
+            ResolveHeroObbPlatformCollision(airCenter + SVector3.Transform(new SVector3(0f, -0.75f, 0f), airRot), airRot, new SVector3(0.85f, 0.55f, 2.4f), airVel, stepUpHeight: 0.6f);
+            ResolveHeroObbPlatformCollision(airCenter + SVector3.Transform(new SVector3(0f, 0.8f, 0f), airRot), airRot, new SVector3(1.6f, 1.1f, 4.2f), airVel, stepUpHeight: 0.6f);
         }
 
-        // 10. Graduated Proving Grounds & Thermal Necro Actors/Structures
+        // 10. Graduated Proving Grounds, UnifiedPhysics, ThermalNecro, AssetStudio, Campfire & SnowTestSite
         if (_graduatedRadialExplorerMesh != null && _graduatedRadialExplorerMesh.Visible)
         {
             var ep = _graduatedRadialExplorerMesh.GlobalPosition;
             ResolveHeroHorizontalEntitySeparation(new SVector3(ep.X, ep.Y - 0.45f, ep.Z), entityRadius: 0.45f, entityHeight: 1.1f);
+        }
+        if (TryGetGraduatedHollowCollisionBounds(out SVector3 hollowCenter, out float hollowOuterRadius))
+        {
+            float maxDist = hollowOuterRadius + 2.5f;
+            if (SVector3.DistanceSquared(_heroKinematicBody.Position, hollowCenter) <= maxDist * maxDist)
+            {
+                lock (_graduatedProvingLock)
+                {
+                    if (_graduatedHollowWorld != null)
+                    {
+                        ResolveHeroSolidGrid(SVector3.Zero, new VoxelVolumeSolidSampler(_graduatedHollowWorld.World));
+                    }
+                }
+            }
+        }
+        if (_graduatedUnifiedInitialized)
+        {
+            SVector3 uLocal = _heroKinematicBody.Position - _graduatedUnifiedAnchor;
+            if (uLocal.X >= -2.0f && uLocal.X <= (GraduatedUnifiedDimX * 2) + 4.0f &&
+                uLocal.Y >= -2.0f && uLocal.Y <= GraduatedUnifiedDimY + 2.0f &&
+                uLocal.Z >= -2.0f && uLocal.Z <= GraduatedUnifiedDimZ + 2.0f)
+            {
+                lock (_graduatedUnifiedLock)
+                {
+                    if (_graduatedCellularEngine != null)
+                    {
+                        ResolveHeroSolidGrid(_graduatedUnifiedAnchor, new UnifiedCellularSolidSampler(_graduatedCellularEngine));
+                    }
+                    if (_graduatedGranularBridge != null)
+                    {
+                        ResolveHeroSolidGrid(
+                            _graduatedUnifiedAnchor + new SVector3(GraduatedUnifiedDimX + 2.0f, 0f, 0f),
+                            new VoxelVolumeSolidSampler(_graduatedGranularBridge));
+                    }
+                }
+            }
         }
         for (int i = 0; i < _graduatedThermalThrallNodes.Length; i++)
         {
@@ -710,18 +799,80 @@ public partial class MainWorld
             if (tn != null && tn.Visible)
             {
                 var tp = tn.GlobalPosition;
-                ResolveHeroHorizontalEntitySeparation(new SVector3(tp.X, tp.Y - 0.85f, tp.Z), entityRadius: 0.36f, entityHeight: 1.75f);
+                ResolveHeroHorizontalEntitySeparation(new SVector3(tp.X, tp.Y, tp.Z), entityRadius: 0.36f, entityHeight: 1.75f);
             }
         }
-        if (_graduatedSlopedMeshInstance != null && _graduatedSlopedMeshInstance.Visible)
+        if (_graduatedThermalNecroInitialized)
         {
-            var gp = _graduatedSlopedMeshInstance.GlobalPosition;
-            ResolveHeroObbPlatformCollision(new SVector3(gp.X, gp.Y + 0.5f, gp.Z), SQuat.Identity, new SVector3(3.5f, 0.8f, 3.5f), SVector3.Zero, stepUpHeight: 0.65f);
+            SVector3 tLocal = _heroKinematicBody.Position - _graduatedThermalAnchor;
+            if (tLocal.X >= -2.0f && tLocal.X <= GraduatedThermalDimX + 2.0f &&
+                tLocal.Y >= -2.0f && tLocal.Y <= GraduatedThermalDimY + 2.0f &&
+                tLocal.Z >= -2.0f && tLocal.Z <= GraduatedThermalDimZ + 2.0f)
+            {
+                lock (_graduatedThermalNecroLock)
+                {
+                    if (_graduatedGeothermalEngine != null)
+                    {
+                        ResolveHeroSolidGrid(_graduatedThermalAnchor, new GeothermalSolidSampler(_graduatedGeothermalEngine));
+                    }
+                }
+            }
         }
-        if (_graduatedThermalDcMeshInstance != null && _graduatedThermalDcMeshInstance.Visible)
+        if (_graduatedStudioInitialized && _graduatedStudioRoot != null && IsInstanceValid(_graduatedStudioRoot))
         {
-            var tp = _graduatedThermalDcMeshInstance.GlobalPosition;
-            ResolveHeroObbPlatformCollision(new SVector3(tp.X, tp.Y + 0.5f, tp.Z), SQuat.Identity, new SVector3(3.5f, 0.8f, 3.5f), SVector3.Zero, stepUpHeight: 0.65f);
+            var sp = _graduatedStudioRoot.GlobalPosition;
+            SVector3 studioOrigin = new(sp.X, sp.Y, sp.Z);
+            SVector3 sLocal = _heroKinematicBody.Position - studioOrigin;
+            if (sLocal.X >= -2.0f && sLocal.X <= GraduatedVolumeDimX + 2.0f &&
+                sLocal.Y >= -2.0f && sLocal.Y <= GraduatedVolumeDimY + 2.0f &&
+                sLocal.Z >= -2.0f && sLocal.Z <= GraduatedVolumeDimZ + 2.0f)
+            {
+                lock (_graduatedStudioLock)
+                {
+                    if (_graduatedContinuousVolume != null)
+                    {
+                        ResolveHeroSolidGrid(studioOrigin, new ContinuousVolumeSolidSampler(_graduatedContinuousVolume));
+                    }
+                }
+            }
+            if (_graduatedStage5CreaturePivot != null && _graduatedStage5CreaturePivot.Visible)
+            {
+                var cp = _graduatedStage5CreaturePivot.GlobalPosition;
+                ResolveHeroHorizontalEntitySeparation(new SVector3(cp.X, cp.Y - 0.85f, cp.Z), entityRadius: 0.70f, entityHeight: 1.75f);
+            }
+        }
+        if (_campfireHearthMesh != null && _campfireHearthMesh.Visible)
+        {
+            var fp = _campfireHearthMesh.GlobalPosition;
+            ResolveHeroHorizontalEntitySeparation(new SVector3(fp.X, fp.Y, fp.Z), entityRadius: 0.55f, entityHeight: 0.65f);
+        }
+        if (_snowTestSite != null)
+        {
+            Span<(SVector3 FeetPos, float Radius, float Height)> snowCaps = stackalloc (SVector3, float, float)[12];
+            int snowCount = _snowTestSite.CopyColliderCapsules(snowCaps);
+            for (int i = 0; i < snowCount; i++)
+            {
+                ResolveHeroHorizontalEntitySeparation(snowCaps[i].FeetPos, snowCaps[i].Radius, snowCaps[i].Height);
+            }
+        }
+
+        // 11. Phase E1 Hero Traversal & Combat Overlay Targets (Boss Gauntlet Guardian & Grapple-Throw Target)
+        if (TryGetPhaseECollisionTargets(
+                out bool phaseEBossActive,
+                out SVector3 phaseEBossPos,
+                out float phaseEBossRadius,
+                out bool phaseETargetActive,
+                out SVector3 phaseETargetPos,
+                out float phaseETargetRadius))
+        {
+            if (phaseEBossActive)
+            {
+                ResolveHeroHorizontalEntitySeparation(phaseEBossPos, phaseEBossRadius, entityHeight: 2.30f);
+            }
+            if (phaseETargetActive)
+            {
+                ResolveHeroHorizontalEntitySeparation(phaseETargetPos, phaseETargetRadius, entityHeight: 1.76f);
+            }
         }
     }
 
@@ -808,7 +959,51 @@ public partial class MainWorld
         }
     }
 
-    private void ResolveHeroHollowDimensionVoxels(SVector3 dimAnchor, VoxelWorld dimWorld)
+    private interface ISolidGridSampler
+    {
+        bool IsSolid(int x, int y, int z);
+    }
+
+    private readonly struct VoxelVolumeSolidSampler : ISolidGridSampler
+    {
+        private readonly IVoxelVolume _volume;
+        public VoxelVolumeSolidSampler(IVoxelVolume volume) => _volume = volume;
+        public bool IsSolid(int x, int y, int z) => _volume.GetVoxel(x, y, z).IsSolid;
+    }
+
+    private readonly struct UnifiedCellularSolidSampler : ISolidGridSampler
+    {
+        private readonly UnifiedCellularAutomatonEngine _engine;
+        public UnifiedCellularSolidSampler(UnifiedCellularAutomatonEngine engine) => _engine = engine;
+        public bool IsSolid(int x, int y, int z)
+        {
+            if (!_engine.IsInBounds(x, y, z)) return false;
+            var cell = _engine.GetCell(x, y, z);
+            return cell.IsSolid || cell.IsRubble;
+        }
+    }
+
+    private readonly struct GeothermalSolidSampler : ISolidGridSampler
+    {
+        private readonly GeothermalThermodynamicsEngine _engine;
+        public GeothermalSolidSampler(GeothermalThermodynamicsEngine engine) => _engine = engine;
+        public bool IsSolid(int x, int y, int z)
+        {
+            if (!_engine.InBounds(x, y, z)) return false;
+            ref readonly var cell = ref _engine.GetCell(x, y, z);
+            return cell.Material != MaterialId.None && !cell.IsLiquid;
+        }
+    }
+
+    private readonly struct ContinuousVolumeSolidSampler : ISolidGridSampler
+    {
+        private readonly ContinuousVoxelVolume _volume;
+        public ContinuousVolumeSolidSampler(ContinuousVoxelVolume volume) => _volume = volume;
+        public bool IsSolid(int x, int y, int z) => _volume.InBounds(x, y, z) && _volume.GetVoxel(x, y, z).IsSolid;
+    }
+
+    private void ResolveHeroSolidGrid<TSampler>(SVector3 dimAnchor, in TSampler sampler)
+        where TSampler : struct, ISolidGridSampler
     {
         SVector3 localFeet = _heroKinematicBody.Position - dimAnchor;
         SVector3 h = _heroKinematicBody.HalfExtents;
@@ -819,7 +1014,7 @@ public partial class MainWorld
         int z0 = (int)MathF.Floor(localFeet.Z - h.Z + AabbVoxelCollider.Skin);
         int z1 = (int)MathF.Floor(localFeet.Z + h.Z - AabbVoxelCollider.Skin);
 
-        // 1. Floor support & <=1m step-up inside DimensionWorld
+        // 1. Floor support & <=1m step-up inside solid voxel grid
         int yFloorMin = (int)MathF.Floor(localFeet.Y - 0.05f);
         int yFloorMax = (int)MathF.Floor(localFeet.Y + AabbVoxelCollider.StepHeight);
         float bestFloorTop = float.NegativeInfinity;
@@ -830,9 +1025,9 @@ public partial class MainWorld
             {
                 for (int y = yFloorMax; y >= yFloorMin; y--)
                 {
-                    if (dimWorld.GetVoxel(x, y, z).IsSolid &&
-                        !dimWorld.GetVoxel(x, y + 1, z).IsSolid &&
-                        !dimWorld.GetVoxel(x, y + 2, z).IsSolid)
+                    if (sampler.IsSolid(x, y, z) &&
+                        !sampler.IsSolid(x, y + 1, z) &&
+                        !sampler.IsSolid(x, y + 2, z))
                     {
                         float top = y + 1.0f;
                         if (top > bestFloorTop) bestFloorTop = top;
@@ -856,7 +1051,7 @@ public partial class MainWorld
             _heroGroundedOnExternalPlatform = true;
         }
 
-        // 1b. Ceiling check when rising inside DimensionWorld
+        // 1b. Ceiling check when rising inside solid voxel grid
         if (_heroKinematicBody.Velocity.Y > 0f)
         {
             int ceilY = (int)MathF.Floor(localFeet.Y + heroHeight - AabbVoxelCollider.Skin);
@@ -864,7 +1059,7 @@ public partial class MainWorld
             {
                 for (int x = x0; x <= x1; x++)
                 {
-                    if (dimWorld.GetVoxel(x, ceilY, z).IsSolid)
+                    if (sampler.IsSolid(x, ceilY, z))
                     {
                         if (localFeet.Y + heroHeight > ceilY)
                         {
@@ -892,7 +1087,7 @@ public partial class MainWorld
             {
                 for (int x = x0; x <= x1; x++)
                 {
-                    if (!dimWorld.GetVoxel(x, y, z).IsSolid) continue;
+                    if (!sampler.IsSolid(x, y, z)) continue;
 
                     float penNegX = (localFeet.X + h.X) - x;
                     float penPosX = (x + 1.0f) - (localFeet.X - h.X);

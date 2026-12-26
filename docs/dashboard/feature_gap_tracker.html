@@ -44,14 +44,12 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      flex-wrap: wrap;
-      gap: 1rem;
       position: sticky;
       top: 0;
       z-index: 100;
       box-shadow: 0 4px 20px rgba(0,0,0,0.5);
     }
-    .brand { display: flex; align-items: center; gap: 0.85rem; min-width: 0; }
+    .brand { display: flex; align-items: center; gap: 0.85rem; }
     .brand-logo {
       width: 36px; height: 36px;
       background: linear-gradient(135deg, var(--accent-amber), var(--accent-red));
@@ -59,13 +57,12 @@
       display: flex; align-items: center; justify-content: center;
       font-weight: 900; color: #000; font-family: var(--font-mono); font-size: 1.2rem;
       box-shadow: 0 0 14px rgba(255, 171, 0, 0.4);
-      flex-shrink: 0;
     }
     .brand-title { font-weight: 800; font-size: 1.15rem; color: #fff; }
     .brand-subtitle { font-size: 0.72rem; color: var(--accent-amber); font-family: var(--font-mono); }
-    .nav-links { display: flex; gap: 0.45rem; flex-wrap: wrap; align-items: center; }
-    .nav-link { color: var(--text-muted); text-decoration: none; font-size: 0.78rem; font-family: var(--font-mono); padding: 0.35rem 0.68rem; border-radius: 6px; border: 1px solid transparent; transition: all 0.2s; white-space: nowrap; }
-    .nav-link:hover, .nav-link.active { color: var(--accent-cyan); border-color: rgba(0, 229, 255, 0.35); background: rgba(0, 229, 255, 0.08); }
+    .nav-links { display: flex; gap: 1rem; }
+    .nav-link { color: var(--text-muted); text-decoration: none; font-size: 0.82rem; font-family: var(--font-mono); padding: 0.35rem 0.75rem; border-radius: 6px; border: 1px solid transparent; transition: all 0.2s; }
+    .nav-link:hover { color: var(--accent-cyan); border-color: var(--border-bright); background: rgba(0, 229, 255, 0.05); }
     main { max-width: 1400px; margin: 0 auto; padding: 2rem; width: 100%; flex: 1; }
 
     /* View Switcher */
@@ -149,7 +146,7 @@
     }
     .cards-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
       gap: 1.25rem;
     }
     .gap-card {
@@ -161,13 +158,11 @@
       flex-direction: column;
       gap: 0.85rem;
       transition: all 0.2s ease;
-      min-width: 0;
     }
     .gap-card:hover { transform: translateY(-3px); border-color: var(--border-bright); background: var(--bg-card-hover); }
-    .card-header { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.75rem; min-width: 0; }
-    .card-title-group { min-width: 0; flex: 1 1 200px; }
-    .card-title { font-size: 1.05rem; font-weight: 700; color: #fff; overflow-wrap: anywhere; }
-    .card-subtitle { font-size: 0.72rem; color: var(--text-muted); font-family: var(--font-mono); overflow-wrap: anywhere; display: block; }
+    .card-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; }
+    .card-title { font-size: 1.05rem; font-weight: 700; color: #fff; }
+    .card-subtitle { font-size: 0.72rem; color: var(--text-muted); font-family: var(--font-mono); }
     .badge {
       font-size: 0.68rem;
       font-weight: 700;
@@ -177,18 +172,17 @@
       letter-spacing: 0.5px;
       text-transform: uppercase;
       white-space: nowrap;
-      flex-shrink: 0;
     }
     .badge.status-staged { background: rgba(255, 171, 0, 0.15); color: var(--accent-amber); border: 1px solid rgba(255, 171, 0, 0.4); }
     .badge.status-partial { background: rgba(213, 0, 249, 0.15); color: var(--accent-purple); border: 1px solid rgba(213, 0, 249, 0.4); }
     .badge.status-live { background: rgba(0, 230, 118, 0.15); color: var(--accent-green); border: 1px solid rgba(0, 230, 118, 0.4); }
-    .card-desc { font-size: 0.82rem; color: var(--text-muted); line-height: 1.45; overflow-wrap: anywhere; }
-    .card-meta { display: flex; flex-wrap: wrap; gap: 1rem; font-size: 0.75rem; font-family: var(--font-mono); min-width: 0; }
+    .card-desc { font-size: 0.82rem; color: var(--text-muted); line-height: 1.45; }
+    .card-meta { display: flex; gap: 1rem; font-size: 0.75rem; font-family: var(--font-mono); }
     .meta-item { display: flex; gap: 0.35rem; }
     .meta-label { color: var(--text-muted); }
     .meta-val { color: var(--accent-cyan); font-weight: 600; }
-    .card-classes { font-size: 0.72rem; color: var(--text-muted); overflow-wrap: anywhere; }
-    .card-classes code { color: #cbd5e1; font-family: var(--font-mono); background: rgba(0,0,0,0.3); padding: 0.15rem 0.35rem; border-radius: 4px; overflow-wrap: anywhere; }
+    .card-classes { font-size: 0.72rem; color: var(--text-muted); }
+    .card-classes code { color: #cbd5e1; font-family: var(--font-mono); background: rgba(0,0,0,0.3); padding: 0.15rem 0.35rem; border-radius: 4px; }
 
     /* Graph Section Styles */
     .graph-container {
@@ -277,28 +271,25 @@
         <div class="brand-subtitle">Live Autonomous Repository Audit &#8226; Zero Token Overhead</div>
       </div>
     </div>
-    <nav class="nav-links" aria-label="Dashboard Hub Navigation">
-      <a href="index.html" class="nav-link">Hub</a>
+    <nav class="nav-links">
+      <a href="index.html" class="nav-link">&#x2190; Hub Home</a>
       <a href="test_grounds.html" class="nav-link">Test Grounds</a>
-      <a href="cartographer.html" class="nav-link">Cartographer</a>
-      <a href="vision_review.html" class="nav-link">Vision Review</a>
-      <a href="feature_gap_tracker.html" class="nav-link active" aria-current="page">Feature Gaps</a>
-      <a href="roadmap_matrix.html" class="nav-link">Roadmap Matrix</a>
-      <a href="roadmap_council.html" class="nav-link">Roadmap Council</a>
+      <a href="design_lab.html" class="nav-link">Design Lab</a>
+      <a href="../../wiki/index.html" class="nav-link">Living Wiki</a>
     </nav>
   </header>
 
   <main>
     <div class="view-switcher-bar">
-      <button type="button" id="viewBtnCards" class="view-switch-btn active" onclick="switchView('cards')">&#128202; Feature Modules (36)</button>
-      <button type="button" id="viewBtnGraph" class="view-switch-btn" onclick="switchView('graph')">&#127760; Epistemic Neural Hypergraph (42 Nodes / 25 Edges)</button>
+      <button id="viewBtnCards" class="view-switch-btn active" onclick="switchView('cards')">&#128202; Feature Modules (37)</button>
+      <button id="viewBtnGraph" class="view-switch-btn" onclick="switchView('graph')">&#127760; Epistemic Neural Hypergraph (42 Nodes / 25 Edges)</button>
     </div>
 
     <!-- 1. Feature Cards View -->
     <div id="cardsView">
       <section class="summary-strip">
         <div class="metric-card">
-          <span class="metric-val val-cyan">36</span>
+          <span class="metric-val val-cyan">37</span>
           <span class="metric-label">Total Staging Modules</span>
         </div>
         <div class="metric-card">
@@ -310,17 +301,17 @@
           <span class="metric-label">Partial / Ghost Gaps</span>
         </div>
         <div class="metric-card">
-          <span class="metric-val val-green">36</span>
+          <span class="metric-val val-green">37</span>
           <span class="metric-label">Live in MainWorld</span>
         </div>
       </section>
 
       <div class="controls">
-        <input type="text" id="searchInput" class="search-input" aria-label="Filter modules or classes" placeholder="Filter modules or classes (e.g. acoustic, magma, minecart)..." oninput="filterCards()">
-        <button type="button" class="filter-btn active" onclick="setFilter('all', this)">All (36)</button>
-        <button type="button" class="filter-btn" onclick="setFilter('status-staged', this)">Staging Only (0)</button>
-        <button type="button" class="filter-btn" onclick="setFilter('status-partial', this)">Partial/Ghost (0)</button>
-        <button type="button" class="filter-btn" onclick="setFilter('status-live', this)">Live in Game (36)</button>
+        <input type="text" id="searchInput" class="search-input" placeholder="Filter modules or classes (e.g. acoustic, magma, minecart)..." oninput="filterCards()">
+        <button class="filter-btn active" onclick="setFilter('all', this)">All (37)</button>
+        <button class="filter-btn" onclick="setFilter('status-staged', this)">Staging Only (0)</button>
+        <button class="filter-btn" onclick="setFilter('status-partial', this)">Partial/Ghost (0)</button>
+        <button class="filter-btn" onclick="setFilter('status-live', this)">Live in Game (37)</button>
       </div>
 
       <section id="cardsGrid" class="cards-grid">
@@ -345,18 +336,18 @@
         <div class="card-header">
           <div class="card-title-group">
             <h3 class="card-title">AssetStudio</h3>
-            <span class="card-subtitle">21 source file(s) &#8226; src/Staging/AssetStudio/</span>
+            <span class="card-subtitle">22 source file(s) &#8226; src/Staging/AssetStudio/</span>
           </div>
           <span class="badge status-live">LIVE IN GAME</span>
         </div>
         <p class="card-desc"><strong>Status Assessment:</strong> Integrated into MainWorld.cs 60Hz tick loop or player controls.</p>
         <div class="card-meta">
-          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">6</span></div>
-          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">1</span></div>
+          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">13</span></div>
+          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">7</span></div>
+          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">5</span></div>
         </div>
         <div class="card-classes">
-          <span class="meta-label">Key Components:</span> <code>AnatomicalContracts, AssetStudioTests, HumanoidAnatomyTests, SplattingAvatarTests</code>
+          <span class="meta-label">Key Components:</span> <code>AnatomicalContracts, AssetStudioTests, FiveStageAndP1CdTests, HumanoidAnatomyTests</code>
         </div>
       </div>      <div class="gap-card status-live" data-tier="Live in Mainline" data-name="atmosphericweather">
         <div class="card-header">
@@ -403,8 +394,8 @@
         <p class="card-desc"><strong>Status Assessment:</strong> Integrated into MainWorld.cs 60Hz tick loop or player controls.</p>
         <div class="card-meta">
           <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">4</span></div>
-          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">1</span></div>
-          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">1</span></div>
+          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">3</span></div>
+          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">3</span></div>
         </div>
         <div class="card-classes">
           <span class="meta-label">Key Components:</span> <code>CavernFloraSimEngine, CavernFloraTests, FungalGrowthStage, HarvestYield</code>
@@ -420,8 +411,8 @@
         <p class="card-desc"><strong>Status Assessment:</strong> Integrated into MainWorld.cs 60Hz tick loop or player controls.</p>
         <div class="card-meta">
           <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">7</span></div>
-          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">2</span></div>
-          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">2</span></div>
+          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">7</span></div>
+          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">7</span></div>
         </div>
         <div class="card-classes">
           <span class="meta-label">Key Components:</span> <code>ContinuousGreedyMesher, ContinuousHydrologyEngine, ContinuousKinematicsModifier, ContinuousMaterialBlendEngine</code>
@@ -437,8 +428,8 @@
         <p class="card-desc"><strong>Status Assessment:</strong> Integrated into MainWorld.cs 60Hz tick loop or player controls.</p>
         <div class="card-meta">
           <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">4</span></div>
-          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">2</span></div>
-          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">2</span></div>
+          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">3</span></div>
+          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">3</span></div>
         </div>
         <div class="card-classes">
           <span class="meta-label">Key Components:</span> <code>DualContourMesh, DualContourMesher, DualContourVertex, QefSolver</code>
@@ -447,15 +438,15 @@
         <div class="card-header">
           <div class="card-title-group">
             <h3 class="card-title">DwarfFortress</h3>
-            <span class="card-subtitle">63 source file(s) &#8226; src/Staging/DwarfFortress/</span>
+            <span class="card-subtitle">62 source file(s) &#8226; src/Staging/DwarfFortress/</span>
           </div>
           <span class="badge status-live">LIVE IN GAME</span>
         </div>
         <p class="card-desc"><strong>Status Assessment:</strong> Integrated into MainWorld.cs 60Hz tick loop or player controls.</p>
         <div class="card-meta">
-          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">52</span></div>
-          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">12</span></div>
-          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">8</span></div>
+          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">58</span></div>
+          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">49</span></div>
+          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">45</span></div>
         </div>
         <div class="card-classes">
           <span class="meta-label">Key Components:</span> <code>DfAnatomicalDamageEvaluator, DfBodyPartAnatomy, DfTissueLayer, DfAtmosphericCell</code>
@@ -481,7 +472,7 @@
         <div class="card-header">
           <div class="card-title-group">
             <h3 class="card-title">FluvialHydrology</h3>
-            <span class="card-subtitle">1 source file(s) &#8226; src/Staging/FluvialHydrology/</span>
+            <span class="card-subtitle">2 source file(s) &#8226; src/Staging/FluvialHydrology/</span>
           </div>
           <span class="badge status-live">LIVE IN GAME</span>
         </div>
@@ -492,7 +483,7 @@
           <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">1</span></div>
         </div>
         <div class="card-classes">
-          <span class="meta-label">Key Components:</span> <code>FluvialHydrologyProvingGround</code>
+          <span class="meta-label">Key Components:</span> <code>FluvialHydrologyForwards, FluvialHydrologyProvingGround</code>
         </div>
       </div>      <div class="gap-card status-live" data-tier="Live in Mainline" data-name="fogofwar">
         <div class="card-header">
@@ -589,12 +580,29 @@
         </div>
         <p class="card-desc"><strong>Status Assessment:</strong> Integrated into MainWorld.cs 60Hz tick loop or player controls.</p>
         <div class="card-meta">
-          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">1</span></div>
-          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">3</span></div>
-          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">3</span></div>
+          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">5</span></div>
+          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">5</span></div>
+          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">5</span></div>
         </div>
         <div class="card-classes">
           <span class="meta-label">Key Components:</span> <code>GranularCellState, GranularContinuumGrid, GranularMeshBridge, KineticSievingKernel</code>
+        </div>
+      </div>      <div class="gap-card status-live" data-tier="Live in Mainline" data-name="hollowearthradial">
+        <div class="card-header">
+          <div class="card-title-group">
+            <h3 class="card-title">HollowEarthRadial</h3>
+            <span class="card-subtitle">12 source file(s) &#8226; src/Staging/HollowEarthRadial/</span>
+          </div>
+          <span class="badge status-live">LIVE IN GAME</span>
+        </div>
+        <p class="card-desc"><strong>Status Assessment:</strong> Integrated into MainWorld.cs 60Hz tick loop or player controls.</p>
+        <div class="card-meta">
+          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">12</span></div>
+          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">10</span></div>
+          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">10</span></div>
+        </div>
+        <div class="card-classes">
+          <span class="meta-label">Key Components:</span> <code>DragonSunLighting, FloatingPlanetoidField, HollowEarthPortalBridge, HollowEarthSeedMirror</code>
         </div>
       </div>      <div class="gap-card status-live" data-tier="Live in Mainline" data-name="hypergraphgenetics">
         <div class="card-header">
@@ -606,9 +614,9 @@
         </div>
         <p class="card-desc"><strong>Status Assessment:</strong> Integrated into MainWorld.cs 60Hz tick loop or player controls.</p>
         <div class="card-meta">
-          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">1</span></div>
-          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">2</span></div>
-          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">2</span></div>
+          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">9</span></div>
+          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">9</span></div>
+          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">9</span></div>
         </div>
         <div class="card-classes">
           <span class="meta-label">Key Components:</span> <code>AtavisticGenomeState, CavernGeneticDriftSimulator, EpigeneticState, EvolutionaryPhenotypeCreatureAI</code>
@@ -625,7 +633,7 @@
         <div class="card-meta">
           <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">0</span></div>
           <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">3</span></div>
-          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">2</span></div>
+          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">3</span></div>
         </div>
         <div class="card-classes">
           <span class="meta-label">Key Components:</span> <code>ContinuousMagicSliderEngine, DynamicArcaneVoxelImpactEngine, SpellMasteryTracker, SpellTensorDescriptor</code>
@@ -726,8 +734,8 @@
         <p class="card-desc"><strong>Status Assessment:</strong> Integrated into MainWorld.cs 60Hz tick loop or player controls.</p>
         <div class="card-meta">
           <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">4</span></div>
-          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">3</span></div>
-          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">3</span></div>
+          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">4</span></div>
+          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">4</span></div>
         </div>
         <div class="card-classes">
           <span class="meta-label">Key Components:</span> <code>CantileverMiningSafetyEvaluator, GranularDisplacementPipeline, InteriorDataTypes, ProceduralInteriorGrammarEngine</code>
@@ -770,18 +778,18 @@
         <div class="card-header">
           <div class="card-title-group">
             <h3 class="card-title">RainWorldEcology</h3>
-            <span class="card-subtitle">28 source file(s) &#8226; src/Staging/RainWorldEcology/</span>
+            <span class="card-subtitle">30 source file(s) &#8226; src/Staging/RainWorldEcology/</span>
           </div>
           <span class="badge status-live">LIVE IN GAME</span>
         </div>
         <p class="card-desc"><strong>Status Assessment:</strong> Integrated into MainWorld.cs 60Hz tick loop or player controls.</p>
         <div class="card-meta">
-          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">23</span></div>
-          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">6</span></div>
-          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">2</span></div>
+          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">26</span></div>
+          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">20</span></div>
+          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">16</span></div>
         </div>
         <div class="card-classes">
-          <span class="meta-label">Key Components:</span> <code>VoxelChromaticCamouflageEngine, AntiDenDisasterBehavior, DropbugAmbushEngine, DynamicCreatureStateMachine</code>
+          <span class="meta-label">Key Components:</span> <code>VoxelChromaticCamouflageEngine, AntiDenDisasterBehavior, CavernDenTrip, CavernDenTripTests</code>
         </div>
       </div>      <div class="gap-card status-live" data-tier="Live in Mainline" data-name="rimworldpsychology">
         <div class="card-header">
@@ -793,9 +801,9 @@
         </div>
         <p class="card-desc"><strong>Status Assessment:</strong> Integrated into MainWorld.cs 60Hz tick loop or player controls.</p>
         <div class="card-meta">
-          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">7</span></div>
-          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">4</span></div>
-          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">3</span></div>
+          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">9</span></div>
+          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">8</span></div>
+          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">7</span></div>
         </div>
         <div class="card-classes">
           <span class="meta-label">Key Components:</span> <code>PawnJobDriver3D, FantasyProstheticCraftingRecipes, RunicProstheticsAndGrafts, AlchemicalPharmacokineticsEngine</code>
@@ -827,9 +835,9 @@
         </div>
         <p class="card-desc"><strong>Status Assessment:</strong> Integrated into MainWorld.cs 60Hz tick loop or player controls.</p>
         <div class="card-meta">
-          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">0</span></div>
-          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">2</span></div>
-          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">2</span></div>
+          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">1</span></div>
+          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">3</span></div>
+          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">3</span></div>
         </div>
         <div class="card-classes">
           <span class="meta-label">Key Components:</span> <code>SubterraneanTroglodyteTests, TroglodyteKinematics, TroglodyteSensoryEvaluator, TroglodyteState</code>
@@ -861,9 +869,9 @@
         </div>
         <p class="card-desc"><strong>Status Assessment:</strong> Integrated into MainWorld.cs 60Hz tick loop or player controls.</p>
         <div class="card-meta">
-          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">3</span></div>
-          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">2</span></div>
-          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">2</span></div>
+          <div class="meta-item"><span class="meta-label">In Core:</span> <span class="meta-val">8</span></div>
+          <div class="meta-item"><span class="meta-label">In Godot:</span> <span class="meta-val">7</span></div>
+          <div class="meta-item"><span class="meta-label">In MainWorld:</span> <span class="meta-val">7</span></div>
         </div>
         <div class="card-classes">
           <span class="meta-label">Key Components:</span> <code>MaterialTensorLookup, UniversalCellState, UniversalPhysicsEngine, MaterialYieldTensor</code>
@@ -966,12 +974,12 @@
       </section>
 
       <div class="controls">
-        <input type="text" id="graphSearchInput" class="search-input" aria-label="Filter nodes or edges" placeholder="Filter nodes or edges (e.g. avalanche, magma, shader)..." oninput="filterGraph()">
-        <button type="button" class="filter-btn active" onclick="setGraphFilter('all', this)">All Hyperedges (25)</button>
-        <button type="button" class="filter-btn" onclick="setGraphFilter('tense', this)">High-Tension Gaps (3)</button>
-        <button type="button" class="filter-btn" onclick="setGraphFilter('resolved', this)">Resolved Bridges (22)</button>
-        <button type="button" class="filter-btn" onclick="resetGraphView()">Reset View &bull; Center</button>
-        <button type="button" class="filter-btn" id="togglePhysicsBtn" onclick="togglePhysics()">Pause Dynamics</button>
+        <input type="text" id="graphSearchInput" class="search-input" placeholder="Filter nodes or edges (e.g. avalanche, magma, shader)..." oninput="filterGraph()">
+        <button class="filter-btn active" onclick="setGraphFilter('all', this)">All Hyperedges (25)</button>
+        <button class="filter-btn" onclick="setGraphFilter('tense', this)">High-Tension Gaps (3)</button>
+        <button class="filter-btn" onclick="setGraphFilter('resolved', this)">Resolved Bridges (22)</button>
+        <button class="filter-btn" onclick="resetGraphView()">Reset View &bull; Center</button>
+        <button class="filter-btn" id="togglePhysicsBtn" onclick="togglePhysics()">Pause Dynamics</button>
       </div>
 
       <div class="graph-container">
@@ -2636,6 +2644,5 @@
       }
     }
   </script>
-  <script src="chimera_visual_feedback.js" defer></script>
 </body>
 </html>

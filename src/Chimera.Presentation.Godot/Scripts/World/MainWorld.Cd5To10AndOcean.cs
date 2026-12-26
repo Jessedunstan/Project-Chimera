@@ -4,9 +4,11 @@ using System.Globalization;
 using Godot;
 using Chimera.Core.Common;
 using Chimera.Core.Ecology;
+using Chimera.Core.Macro.Materials;
 using Chimera.Core.Physics.Hydrology;
 using Chimera.Core.Presentation;
 using Chimera.Core.Simulation;
+using CoreVoxel = Chimera.Core.Voxels.Voxel;
 using GColor = Godot.Color;
 using GVector3 = Godot.Vector3;
 using SVector3 = System.Numerics.Vector3;
@@ -69,9 +71,11 @@ public partial class MainWorld
 
         public PressurizedSubmarineState Submarine;
         public SVector3 SubmarineAnchor;
+        public float SubmarineVelocityY;
 
         public SkyStoneAirshipState Airship;
         public SVector3 AirshipPos;
+        public SVector3 AirshipVelocity;
         public float AirshipYawRad;
 
         public OceanSurfaceSample SolitonCenterSample;
@@ -105,6 +109,7 @@ public partial class MainWorld
     private bool _cd5To10Initialized;
 
     private bool _cdJailWallsIntact = true;
+    private bool _cdJailVoxelsStamped;
     private float _cdHeroCarryBurdenKg;
     private float _cdTotalJailBountyPaid;
     private ulong _cdNextCriminalId = 5000UL;
@@ -115,6 +120,8 @@ public partial class MainWorld
 
     private PressurizedSubmarineState _submarineState;
     private float _submarineTargetBallast01;
+    private float _prevSubmarineDepthMeters = 4.0f;
+    private float _submarineVelocityY;
     private SVector3 _cdSubmarineAnchor;
 
     private SkyStoneAirshipState _skyshipState;
@@ -122,6 +129,8 @@ public partial class MainWorld
     private float _skyshipSailTrim01 = 0.65f;
     private float _skyshipWindSpeedMs = 11.5f;
     private float _skyshipOrbitPhaseRad;
+    private float _prevAirshipAltitudeMeters = 42.0f;
+    private float _airshipVelocityY;
     private SVector3 _cdAirshipAnchor;
 
     private float _solitonCenterX;
@@ -227,8 +236,24 @@ public partial class MainWorld
             _solitonAmplitudeM);
 
         _cd5To10SnapshotBuffer ??= new DoubleBufferedSnapshot<Cd5To10SnapshotFrame>(_cd5To10SnapshotBuffers[0]);
+        _prevSubmarineDepthMeters = _submarineState.DepthMeters;
+        _submarineVelocityY = 0.0f;
+        _prevAirshipAltitudeMeters = _skyshipState.AltitudeMeters;
+        _airshipVelocityY = 0.0f;
+        _cdJailVoxelsStamped = false;
         PublishCd5To10Snapshot(0UL);
         _cd5To10Initialized = true;
+    }
+
+    internal bool TryGetCd5To10CollisionSnapshot(out Cd5To10SnapshotFrame? snap)
+    {
+        if (!_cd5To10Initialized || _cd5To10SnapshotBuffer == null)
+        {
+            snap = null;
+            return false;
+        }
+        snap = _cd5To10SnapshotBuffer.Current;
+        return snap != null && snap.Initialized;
     }
 
     /// <summary>
@@ -244,10 +269,23 @@ public partial class MainWorld
 
         DrainCd5To10Requests();
 
+        if (!_cdJailVoxelsStamped && _voxelWorld != null)
+        {
+            StampCdJailCellFloorInVoxelWorld();
+            _cdJailVoxelsStamped = true;
+        }
+
         const float dt = SimulationConstants.FixedMicroDeltaTime;
         _pickpocketJailEngine.Step(dt, _cdJailWallsIntact);
+        float prevSubDepth = _submarineState.DepthMeters;
         _submarineState.Step(dt, _submarineTargetBallast01);
+        _submarineVelocityY = -( _submarineState.DepthMeters - prevSubDepth ) / dt;
+        _prevSubmarineDepthMeters = _submarineState.DepthMeters;
+
+        float prevAirAlt = _skyshipState.AltitudeMeters;
         _skyshipState.Step(dt, _skyshipTargetShutter01, _skyshipSailTrim01, _skyshipWindSpeedMs);
+        _airshipVelocityY = (_skyshipState.AltitudeMeters - prevAirAlt) / dt;
+        _prevAirshipAltitudeMeters = _skyshipState.AltitudeMeters;
 
         float orbitRadius = 42.0f;
         _skyshipOrbitPhaseRad += (_skyshipState.ForwardSpeedMs * dt) / orbitRadius;
@@ -850,6 +888,7 @@ public partial class MainWorld
 
         frame.Submarine = _submarineState;
         frame.SubmarineAnchor = _cdSubmarineAnchor;
+        frame.SubmarineVelocityY = _submarineVelocityY;
 
         const float orbitRadius = 42.0f;
         float cosP = MathF.Cos(_skyshipOrbitPhaseRad);
@@ -859,6 +898,10 @@ public partial class MainWorld
             _cdAirshipAnchor.X + cosP * orbitRadius,
             _cdAirshipAnchor.Y + _skyshipState.AltitudeMeters,
             _cdAirshipAnchor.Z + sinP * orbitRadius);
+        frame.AirshipVelocity = new SVector3(
+            -sinP * _skyshipState.ForwardSpeedMs,
+            _airshipVelocityY,
+            cosP * _skyshipState.ForwardSpeedMs);
         frame.AirshipYawRad = MathF.Atan2(-sinP, cosP);
 
         SVector3 oceanOrigin = _oceanAnchorOrigin.LengthSquared() > 1e-4f
@@ -878,6 +921,38 @@ public partial class MainWorld
         frame.Initialized = true;
 
         _cd5To10SnapshotBuffer?.Publish(frame);
+    }
+
+    private void StampCdJailCellFloorInVoxelWorld()
+    {
+        if (_voxelWorld == null) return;
+        int jx = (int)MathF.Floor(_cdJailAnchor.X);
+        int jy = (int)MathF.Floor(_cdJailAnchor.Y);
+        int jz = (int)MathF.Floor(_cdJailAnchor.Z);
+        bool mutated = false;
+
+        for (int dz = -2; dz <= 2; dz++)
+        {
+            for (int dx = -2; dx <= 2; dx++)
+            {
+                if (_voxelWorld.SetVoxel(jx + dx, jy - 1, jz + dz, CoreVoxel.CreateArchitectural(MaterialId.RockGranite)))
+                {
+                    mutated = true;
+                }
+                for (int dy = 0; dy <= 3; dy++)
+                {
+                    if (_voxelWorld.SetVoxel(jx + dx, jy + dy, jz + dz, CoreVoxel.Air))
+                    {
+                        mutated = true;
+                    }
+                }
+            }
+        }
+
+        if (mutated)
+        {
+            RequestRemesh(RemeshWriter.Construction);
+        }
     }
 
     private void EnsureCd5To10VisualNodes()
