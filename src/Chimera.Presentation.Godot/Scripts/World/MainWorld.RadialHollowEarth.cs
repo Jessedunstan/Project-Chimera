@@ -635,8 +635,11 @@ public partial class MainWorld
                 strikeSuccess: 0,
                 caveInTriggered: 0,
                 caveInCount: _radialHollowLoop.TotalCaveInsTriggered,
-                aliveGrazers: CountAliveByRole(entities, HollowEarthEntityRole.ManaGrazer),
-                alivePredators: CountAliveByRole(entities, HollowEarthEntityRole.Predator),
+                aliveGrazers: CountAliveByRole(entities, HollowEarthEntityRole.ManaGrazer) +
+                              CountAliveByRole(entities, HollowEarthEntityRole.ManaTitanGrazer),
+                alivePredators: CountAliveByRole(entities, HollowEarthEntityRole.Predator) +
+                                CountAliveByRole(entities, HollowEarthEntityRole.AbyssalManaWyrm) +
+                                CountAliveByRole(entities, HollowEarthEntityRole.LuminousStalker),
                 totalWaterVolume: _radialHollowLoop.FluidSimulator.TotalWaterVolume,
                 maxFluidPressureKPa: _radialHollowLoop.FluidSimulator.MaxPressureHeadObserved,
                 playerSunDot: sunSample.SunDot,
@@ -949,20 +952,40 @@ public partial class MainWorld
             GVector3 right = fwd.Cross(up).Normalized();
             fwd = up.Cross(right).Normalized();
 
-            Basis basis = new Basis(right, up, -fwd) * Basis.FromScale(new GVector3(0.75f, 0.75f, 0.75f));
+            float roleScale = e.Role switch
+            {
+                HollowEarthEntityRole.ManaTitanGrazer => 1.85f,
+                HollowEarthEntityRole.AbyssalManaWyrm => 2.10f,
+                HollowEarthEntityRole.LuminousStalker => 1.15f,
+                _ => 0.75f
+            };
+            Basis basis = new Basis(right, up, -fwd) * Basis.FromScale(new GVector3(roleScale, roleScale, roleScale));
             GVector3 pos = new(e.Body.Position.X, e.Body.Position.Y, e.Body.Position.Z);
             var xf = new Transform3D(basis, pos);
 
-            if (e.Role == HollowEarthEntityRole.ManaGrazer && grazerVis < _radialGrazerMultiMesh.InstanceCount)
+            if ((e.Role == HollowEarthEntityRole.ManaGrazer || e.Role == HollowEarthEntityRole.ManaTitanGrazer) &&
+                grazerVis < _radialGrazerMultiMesh.InstanceCount)
             {
                 _radialGrazerMultiMesh.SetInstanceTransform(grazerVis, xf);
-                _radialGrazerMultiMesh.SetInstanceColor(grazerVis, e.IsGrazing != 0 ? new GColor(0.32f, 0.96f, 0.72f) : new GColor(0.24f, 0.80f, 0.94f));
+                GColor gCol = e.Role == HollowEarthEntityRole.ManaTitanGrazer
+                    ? new GColor(0.18f, 1.0f, 0.85f)
+                    : (e.IsGrazing != 0 ? new GColor(0.32f, 0.96f, 0.72f) : new GColor(0.24f, 0.80f, 0.94f));
+                _radialGrazerMultiMesh.SetInstanceColor(grazerVis, gCol);
                 grazerVis++;
             }
-            else if (e.Role == HollowEarthEntityRole.Predator && predatorVis < _radialPredatorMultiMesh.InstanceCount)
+            else if ((e.Role == HollowEarthEntityRole.Predator ||
+                      e.Role == HollowEarthEntityRole.AbyssalManaWyrm ||
+                      e.Role == HollowEarthEntityRole.LuminousStalker) &&
+                     predatorVis < _radialPredatorMultiMesh.InstanceCount)
             {
                 _radialPredatorMultiMesh.SetInstanceTransform(predatorVis, xf);
-                _radialPredatorMultiMesh.SetInstanceColor(predatorVis, new GColor(0.95f, 0.30f, 0.25f));
+                GColor pCol = e.Role switch
+                {
+                    HollowEarthEntityRole.AbyssalManaWyrm => new GColor(0.78f, 0.22f, 0.98f),
+                    HollowEarthEntityRole.LuminousStalker => new GColor(1.0f, 0.55f, 0.18f),
+                    _ => new GColor(0.95f, 0.30f, 0.25f)
+                };
+                _radialPredatorMultiMesh.SetInstanceColor(predatorVis, pCol);
                 predatorVis++;
             }
         }
