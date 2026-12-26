@@ -58,6 +58,41 @@ public readonly struct ObservatoryEvent
 }
 
 /// <summary>
+/// Counterfactual failure attribution record emitted when a SimBot dies,
+/// explaining which sensory/temperament mismatch caused the death and ensuring
+/// replacement bots do NOT inherit the deceased bot's failed tendencies.
+/// </summary>
+public readonly struct BotCounterfactualFailure
+{
+    public int BotId { get; init; }
+    public ulong DeathTick { get; init; }
+    public string Cause { get; init; }
+    public string FailedDominantWant { get; init; }
+    public float LastHeat01 { get; init; }
+    public float LastPressure01 { get; init; }
+    public float FailedNeuroticism { get; init; }
+    public float FailedCuriosity { get; init; }
+    public float FailedPainSensitivity { get; init; }
+    public string CounterfactualLesson { get; init; }
+}
+
+/// <summary>
+/// Snapshot of a bot's live vitals, senses, bed state, and social opinion.
+/// </summary>
+public readonly struct ObservatoryBotVitalsSnapshot
+{
+    public float Health { get; init; }
+    public bool Alive { get; init; }
+    public ulong DeathTick { get; init; }
+    public float Heat01 { get; init; }
+    public float Pressure01 { get; init; }
+    public bool SleepingInBed { get; init; }
+    public float NightFactor01 { get; init; }
+    public float PlayerOpinion { get; init; }
+    public float AveragePeerOpinion { get; init; }
+}
+
+/// <summary>
 /// Phase 1 Chimera Observatory Engine (Pure C# Simulation Layer — Zero Godot Dependencies).
 /// Drives an always-on headless VoxelWorld, DetonateStructuralJointEngine, up to 64 embodied SimBots,
 /// live spatial bug/friction heatmaps, and real-time perturbation commands at 1x–1000x tick warp.
@@ -67,10 +102,22 @@ public sealed class ChimeraObservatoryEngine
 {
     public const ulong DefaultTestSeed = 0x03249654F4F44954UL;
     public const int MaxBots = 64;
+    public const int MaxBeds = 16;
+    public const int NeuronTrackCount = 24;
     public const int MapSize = 96; // 96m x 96m live topographic radar window around anchor
     private const int HeatmapBucketSize = 2; // 2m x 2m heatmap buckets (48 x 48 grid)
     private const int HeatmapDim = MapSize / HeatmapBucketSize;
     private const int MaxEvents = 128;
+
+    public static readonly string[] TrackedNeuronIds =
+    {
+        "sense_sight", "sense_sound", "sense_touch", "sense_taste_smell", "sense_thermo",
+        "brain_hunger", "brain_want_eat", "brain_fatigue", "brain_want_sleep",
+        "brain_fear", "brain_want_safety", "brain_empathy", "brain_want_bond_help",
+        "brain_curiosity", "brain_want_explore", "brain_beauty_comfort", "brain_want_comfort",
+        "brain_pain", "brain_want_heal", "brain_want_ritual",
+        "brain_dopamine_reward", "brain_mood", "brain_triadic_senate", "ext_social_web"
+    };
 
     public ulong Seed { get; private set; }
     public int AnchorX { get; private set; }
@@ -94,8 +141,48 @@ public sealed class ChimeraObservatoryEngine
     private readonly bool[] _botActive = new bool[MaxBots];
     private readonly BrainBubbleGenomeTraits[] _botBrainTraits = new BrainBubbleGenomeTraits[MaxBots];
     private readonly BrainBubbleState[] _botBrainStates = new BrainBubbleState[MaxBots];
+    private readonly float[] _botHealth = new float[MaxBots];
+    private readonly bool[] _botAlive = new bool[MaxBots];
+    private readonly ulong[] _botDeathTick = new ulong[MaxBots];
+    private readonly float[] _botLastHeat01 = new float[MaxBots];
+    private readonly float[] _botLastPressure01 = new float[MaxBots];
+    private readonly bool[] _botSleepingInBed = new bool[MaxBots];
+    private readonly float[] _botPlayerOpinion = new float[MaxBots];
+    private readonly float[] _botPeerOpinion = new float[MaxBots * MaxBots];
+    private readonly ulong[] _botNodeLastFiredTick = new ulong[MaxBots * NeuronTrackCount];
+    private readonly float[] _botNodeActivation = new float[MaxBots * NeuronTrackCount];
+
+    private readonly Vector3[] _bedPositions = new Vector3[MaxBeds];
+    private int _bedCount;
+    private Vector3 _diningTablePos;
+    private Vector3 _hearthPos;
+    private Vector3 _hospitalBedPos;
+
+    private readonly BotCounterfactualFailure[] _counterfactuals = new BotCounterfactualFailure[32];
+    private int _counterfactualCount;
+    private float _failedNeuroticismAccum;
+    private float _failedCuriosityAccum;
+    private float _failedPainSensAccum;
+    private int _failedBotDeaths;
+
+    private Vector3 _lastBlastPos;
+    private ulong _lastBlastTick;
+    private float _lastBlastOverpressurePa;
+
     private int _botCount;
     private int _nextBotId = 1;
+
+    public float CircadianTime01 => (CurrentTick % 3600UL) / 3600.0f;
+    public float NightFactor01
+    {
+        get
+        {
+            float t = CircadianTime01;
+            return (t < 0.25f || t > 0.75f) ? 1.0f : 0.0f;
+        }
+    }
+    public int BedCount => _bedCount;
+    public int DeadBotCount => _failedBotDeaths;
 
     private readonly ObservatoryHeatmapCell[] _heatmap = new ObservatoryHeatmapCell[HeatmapDim * HeatmapDim];
     private readonly ObservatoryEvent[] _events = new ObservatoryEvent[MaxEvents];
@@ -157,6 +244,20 @@ public sealed class ChimeraObservatoryEngine
         Array.Clear(_botActive);
         Array.Clear(_botConsecutiveStuckTicks);
         Array.Clear(_botStuckEvents);
+        Array.Clear(_botAlive);
+        Array.Clear(_botDeathTick);
+        Array.Clear(_botLastHeat01);
+        Array.Clear(_botLastPressure01);
+        Array.Clear(_botSleepingInBed);
+        Array.Clear(_botNodeLastFiredTick);
+        Array.Clear(_botNodeActivation);
+        _bedCount = 0;
+        _counterfactualCount = 0;
+        _failedNeuroticismAccum = 0.0f;
+        _failedCuriosityAccum = 0.0f;
+        _failedPainSensAccum = 0.0f;
+        _failedBotDeaths = 0;
+        _lastBlastTick = 0;
         for (int z = 0; z < HeatmapDim; z++)
         {
             for (int x = 0; x < HeatmapDim; x++)
@@ -190,6 +291,29 @@ public sealed class ChimeraObservatoryEngine
         Detonate.SpawnShowcaseBarn(BarnOrigin, World, AmbientWeatherMoisture01);
         Detonate.SpawnCommanderPlankDeck(PlankDeckOrigin, World, AmbientWeatherMoisture01);
 
+        // Place 4 physical wood beds, Dining Table, Hearth, and Hospital Bed inside/near the Showcase Barn
+        for (int b = 0; b < 4; b++)
+        {
+            PlaceBed((int)BarnOrigin.X + (b % 2) * 2, (int)BarnOrigin.Z + (b / 2) * 2);
+        }
+        int tx = (int)BarnOrigin.X + 4;
+        int tz = (int)BarnOrigin.Z + 1;
+        int ty = Stratigraphy.GetSurfaceElevation(tx, tz) + 1;
+        World.SetVoxel(tx, ty, tz, Voxel.CreateSolid(MaterialId.WoodOak));
+        _diningTablePos = new Vector3(tx + 0.5f, ty, tz + 0.5f);
+
+        int hx = (int)BarnOrigin.X - 3;
+        int hz = (int)BarnOrigin.Z + 2;
+        int hy = Stratigraphy.GetSurfaceElevation(hx, hz) + 1;
+        World.SetVoxel(hx, hy, hz, Voxel.CreateSolid(MaterialId.RockBasalt));
+        _hearthPos = new Vector3(hx + 0.5f, hy, hz + 0.5f);
+
+        int mx = (int)BarnOrigin.X + 2;
+        int mz = (int)BarnOrigin.Z - 3;
+        int my = Stratigraphy.GetSurfaceElevation(mx, mz) + 1;
+        World.SetVoxel(mx, my, mz, Voxel.CreateSolid(MaterialId.WoodPine));
+        _hospitalBedPos = new Vector3(mx + 0.5f, my, mz + 0.5f);
+
         RefreshTerrainCache();
 
         int count = Math.Clamp(initialBots, 1, MaxBots);
@@ -207,17 +331,34 @@ public sealed class ChimeraObservatoryEngine
 
     private void SeedWorldWoodClusters()
     {
+        // Procedural seed-driven tree placement & species selection (zero hardcoded ring radius or fixed height)
         MaterialId[] woods = { MaterialId.WoodOak, MaterialId.WoodPine, MaterialId.WoodRedwood, MaterialId.WoodTowerCap };
-        for (int i = 0; i < 12; i++)
+        ulong rng = Seed ^ 0x517CC1B727220A95UL;
+        int treeCount = 10 + (int)(rng % 7);
+        for (int i = 0; i < treeCount; i++)
         {
-            float angle = (i / 12.0f) * MathF.Tau + 0.25f;
-            int tx = AnchorX + (int)MathF.Round(MathF.Cos(angle) * 16.0f);
-            int tz = AnchorZ + (int)MathF.Round(MathF.Sin(angle) * 16.0f);
+            rng = unchecked(rng * 6364136223846793005UL + 1442695040888963407UL);
+            float angle = ((rng & 0xFFFF) / 65535.0f) * MathF.Tau;
+            rng = unchecked(rng * 6364136223846793005UL + 1442695040888963407UL);
+            float dist = 12.0f + ((rng & 0xFFFF) / 65535.0f) * 24.0f;
+            int tx = AnchorX + (int)MathF.Round(MathF.Cos(angle) * dist);
+            int tz = AnchorZ + (int)MathF.Round(MathF.Sin(angle) * dist);
             int ty = Stratigraphy.GetSurfaceElevation(tx, tz) + 1;
-            MaterialId wood = woods[i % woods.Length];
-            for (int h = 0; h < 4; h++)
+
+            MaterialId wood = woods[(int)((rng >> 16) % (ulong)woods.Length)];
+            int trunkHeight = 3 + (int)((rng >> 24) % 4);
+            for (int h = 0; h < trunkHeight; h++)
             {
                 World.SetVoxel(tx, ty + h, tz, new Voxel(wood));
+            }
+            // Procedural canopy crown for Birds/Lizards (CanopyHideAndForage) & Dwarves
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                for (int dz = -1; dz <= 1; dz++)
+                {
+                    if (dx == 0 && dz == 0) continue;
+                    World.SetVoxel(tx + dx, ty + trunkHeight - 1, tz + dz, new Voxel(MaterialId.FloraLeaves));
+                }
             }
         }
     }
@@ -244,12 +385,37 @@ public sealed class ChimeraObservatoryEngine
         _botConsecutiveStuckTicks[slot] = 0;
         _botStuckEvents[slot] = 0;
         _botActive[slot] = true;
+        _botAlive[slot] = true;
+        _botHealth[slot] = 100.0f;
+        _botDeathTick[slot] = 0;
+        _botLastHeat01[slot] = 0.0f;
+        _botLastPressure01[slot] = 0.0f;
+        _botSleepingInBed[slot] = false;
+        _botPlayerOpinion[slot] = 15.0f;
+        for (int p = 0; p < MaxBots; p++)
+        {
+            _botPeerOpinion[slot * MaxBots + p] = 10.0f;
+        }
 
-        var genome = DwarfGenome.CreateDefault(Seed ^ (ulong)(slot + 1));
+        var genome = DwarfGenome.CreateDefault(Seed ^ (ulong)(_nextBotId * 0x9E3779B9u));
         var profile = TraitPsychologyProfile.CreateDefault();
         profile.Openness = Math.Clamp(0.35f + clampedArch * 0.20f, 0.1f, 0.95f);
         profile.Neuroticism = Math.Clamp(0.25f + (clampedArch == 2 ? 0.35f : 0.10f), 0.1f, 0.9f);
         profile.Agreeableness = Math.Clamp(0.75f - clampedArch * 0.10f, 0.2f, 0.9f);
+
+        // Non-Heritable Mortality Selection: if previous bots died, steer new bots AWAY
+        // from the deceased bots' failed temperaments & tendencies instead of passing them on.
+        if (_failedBotDeaths > 0)
+        {
+            float avgFailedNeuro = _failedNeuroticismAccum / _failedBotDeaths;
+            float avgFailedCuriosity = _failedCuriosityAccum / _failedBotDeaths;
+            float avgFailedPainSens = _failedPainSensAccum / _failedBotDeaths;
+
+            if (avgFailedNeuro > 0.45f) profile.Neuroticism = Math.Clamp(profile.Neuroticism * 0.65f, 0.05f, 0.45f);
+            if (avgFailedCuriosity > 0.55f) profile.Openness = Math.Clamp(profile.Openness * 0.70f, 0.10f, 0.55f);
+            if (avgFailedPainSens < 0.90f) genome.PainSensitivity = Math.Clamp(1.35f, 0.5f, 2.5f);
+        }
+
         _botBrainTraits[slot] = BrainBubbleGenomeTraits.FromGenomeAndTraits(in genome, in profile);
         _botBrainStates[slot] = BrainBubbleState.CreateDefault(in _botBrainTraits[slot]);
 
@@ -285,10 +451,92 @@ public sealed class ChimeraObservatoryEngine
     public int TriggerBlast(float worldX, float worldZ, float peakOverpressurePa = 9000.0f)
     {
         int gy = Stratigraphy.GetSurfaceElevation((int)MathF.Floor(worldX), (int)MathF.Floor(worldZ)) + 1;
-        int broken = Detonate.ApplyBlastShockwave(new Vector3(worldX, gy + 0.8f, worldZ), peakOverpressurePa, fireballRadiusMeters: 2.8f);
+        var blastPos = new Vector3(worldX, gy + 0.8f, worldZ);
+        _lastBlastPos = blastPos;
+        _lastBlastTick = CurrentTick;
+        _lastBlastOverpressurePa = peakOverpressurePa;
+
+        int broken = Detonate.ApplyBlastShockwave(blastPos, peakOverpressurePa, fireballRadiusMeters: 2.8f);
         IncrementHeatmap(worldX, worldZ, destruction: 2);
         RecordEvent("PHYSICS", $"Detonate shockwave at ({worldX:F1}, {worldZ:F1}): snapped {broken} joints, {Detonate.TotalMicroVoxelsCarved} 12.5cm voxels carved.", worldX, worldZ);
         return broken;
+    }
+
+    public bool PlaceBed(int worldX, int worldZ)
+    {
+        if (_bedCount >= MaxBeds) return false;
+        int by = Stratigraphy.GetSurfaceElevation(worldX, worldZ) + 1;
+        World.SetVoxel(worldX, by, worldZ, Voxel.CreateSolid(MaterialId.WoodOak));
+        _bedPositions[_bedCount++] = new Vector3(worldX + 0.5f, by, worldZ + 0.5f);
+        for (int i = 0; i < _botCount; i++)
+        {
+            if (_botAlive[i]) _botPlayerOpinion[i] = Math.Clamp(_botPlayerOpinion[i] + 4.0f, -100.0f, 100.0f);
+        }
+        return true;
+    }
+
+    public void ApplyBotHazardDamage(int slot, float heat01, float pressure01, string cause)
+    {
+        if ((uint)slot >= (uint)_botCount || !_botAlive[slot]) return;
+        _botLastHeat01[slot] = Math.Clamp(heat01, 0.0f, 1.0f);
+        _botLastPressure01[slot] = Math.Clamp(pressure01, 0.0f, 1.0f);
+
+        float damage = 0.0f;
+        if (heat01 > 0.45f) damage += (heat01 - 0.45f) * 28.0f;
+        if (pressure01 > 0.45f) damage += (pressure01 - 0.45f) * 34.0f;
+        if (damage <= 0.0f) return;
+
+        _botHealth[slot] = MathF.Max(0.0f, _botHealth[slot] - damage);
+        if (_botHealth[slot] <= 0.0f)
+        {
+            KillBotWithCounterfactual(slot, cause);
+        }
+    }
+
+    private void KillBotWithCounterfactual(int slot, string cause)
+    {
+        _botAlive[slot] = false;
+        _botActive[slot] = false;
+        _botDeathTick[slot] = CurrentTick;
+
+        ref readonly var b = ref _botBrainStates[slot];
+        ref readonly var t = ref _botBrainTraits[slot];
+
+        _failedBotDeaths++;
+        _failedNeuroticismAccum += t.Neuroticism;
+        _failedCuriosityAccum += t.Curiosity;
+        _failedPainSensAccum += t.PainSensitivity;
+
+        string lesson = t.PainSensitivity < 0.9f
+            ? "Low PainSensitivity delayed hazard retreat; new bots require heightened nociception."
+            : (t.Neuroticism > 0.5f
+                ? "High Neuroticism caused panic-lock; new bots require calmer threat appraisal."
+                : "Reckless exploration into hazard; new bots reduce Curiosity exposure.");
+
+        if (_counterfactualCount < _counterfactuals.Length)
+        {
+            _counterfactuals[_counterfactualCount++] = new BotCounterfactualFailure
+            {
+                BotId = slot + 1,
+                DeathTick = CurrentTick,
+                Cause = cause,
+                FailedDominantWant = b.DominantWant.ToString(),
+                LastHeat01 = _botLastHeat01[slot],
+                LastPressure01 = _botLastPressure01[slot],
+                FailedNeuroticism = t.Neuroticism,
+                FailedCuriosity = t.Curiosity,
+                FailedPainSensitivity = t.PainSensitivity,
+                CounterfactualLesson = lesson
+            };
+        }
+
+        Vector3 pos = _bots[slot]?.Position ?? new Vector3(AnchorX, 0, AnchorZ);
+        RecordEvent("ANOMALY", $"SimBot #{slot + 1} DIED ({cause}). Counterfactual: {lesson}", pos.X, pos.Z);
+    }
+
+    public int SpawnReplacementBot(float worldX, float worldZ, int archetypeId = 0)
+    {
+        return SpawnBot(worldX, worldZ, archetypeId);
     }
 
     public int ExcavateCrater(int worldX, int worldZ, int radius = 4)
@@ -405,21 +653,111 @@ public sealed class ChimeraObservatoryEngine
             // Step closed-loop Brain Bubble at 60 Hz with 0-byte GC allocation
             float speed01 = Math.Clamp(bot.Velocity.Length() / 6.0f, 0.0f, 1.0f);
             float tornadoDist = Detonate.IsTornadoActive ? Vector3.Distance(pos, Detonate.TornadoPosition) : 999.0f;
-            float threat01 = Detonate.IsTornadoActive ? Math.Clamp(1.0f - tornadoDist / 35.0f, 0.0f, 1.0f) : (bot.InFluid ? 0.45f : 0.0f);
+
+            // Somatic Heat & Pressure senses from real world hazards (blast fireball/overpressure, tornado, magma, fluid)
+            float blastDist = (_lastBlastTick > 0 && CurrentTick - _lastBlastTick < 90UL)
+                ? Vector3.Distance(pos, _lastBlastPos)
+                : 999.0f;
+            float heat01 = blastDist < 8.0f ? Math.Clamp((1.0f - blastDist / 8.0f) * 0.95f, 0.0f, 1.0f) : 0.0f;
+            // Check nearby magma voxel at feet/adjacent
+            Voxel feetVox = World.GetVoxel((int)MathF.Floor(pos.X), (int)MathF.Floor(pos.Y), (int)MathF.Floor(pos.Z));
+            if (feetVox.Material == MaterialId.LiquidMagma) heat01 = 1.0f;
+
+            float pressure01 = 0.0f;
+            if (blastDist < 10.0f)
+            {
+                pressure01 = Math.Clamp((1.0f - blastDist / 10.0f) * (_lastBlastOverpressurePa / 9000.0f), 0.0f, 1.0f);
+            }
+            if (Detonate.IsTornadoActive && tornadoDist < 10.0f)
+            {
+                pressure01 = MathF.Max(pressure01, Math.Clamp(1.0f - tornadoDist / 10.0f, 0.0f, 1.0f));
+            }
+
+            _botLastHeat01[i] = heat01;
+            _botLastPressure01[i] = pressure01;
+
+            // Apply real physical damage from painful heat/pressure hazards
+            if (heat01 > 0.55f || pressure01 > 0.55f)
+            {
+                float dmg = (MathF.Max(0.0f, heat01 - 0.55f) * 0.45f + MathF.Max(0.0f, pressure01 - 0.55f) * 0.55f);
+                _botHealth[i] = MathF.Max(0.0f, _botHealth[i] - dmg);
+                if (_botHealth[i] <= 0.0f)
+                {
+                    KillBotWithCounterfactual(i, heat01 >= pressure01 ? "ThermalBurn" : "BlastCrushPressure");
+                    continue;
+                }
+            }
+
+            // Circadian night-time sleep & physical bed proximity
+            float night01 = NightFactor01;
+            bool nearBed = false;
+            for (int b = 0; b < _bedCount; b++)
+            {
+                if (Vector3.DistanceSquared(pos, _bedPositions[b]) <= 7.84f) // 2.8m
+                {
+                    nearBed = true;
+                    break;
+                }
+            }
+            bool wantsRest = _botBrainStates[i].WantSleep01 > 0.55f || night01 > 0.5f;
+            _botSleepingInBed[i] = nearBed && wantsRest && speed01 < 0.25f;
+            float restGain = _botSleepingInBed[i] ? 0.85f : (wantsRest && speed01 < 0.12f ? 0.25f : 0.0f);
+
+            // Social peer proximity & distress sensing
+            float peerDistress01 = 0.0f;
+            float socialBond01 = 0.0f;
+            for (int j = 0; j < _botCount; j++)
+            {
+                if (i == j || _bots[j] == null) continue;
+                float dSq = Vector3.DistanceSquared(pos, _bots[j]!.Position);
+                if (dSq <= 36.0f) // 6m social radius
+                {
+                    if (!_botAlive[j] || _botHealth[j] < 50.0f)
+                    {
+                        peerDistress01 = MathF.Max(peerDistress01, 0.75f);
+                    }
+                    else
+                    {
+                        socialBond01 = 0.02f;
+                        _botPeerOpinion[i * MaxBots + j] = Math.Clamp(_botPeerOpinion[i * MaxBots + j] + 0.01f, -100.0f, 100.0f);
+                    }
+                }
+            }
+
+            float threat01 = MathF.Max(
+                Detonate.IsTornadoActive ? Math.Clamp(1.0f - tornadoDist / 35.0f, 0.0f, 1.0f) : (bot.InFluid ? 0.45f : 0.0f),
+                MathF.Max(heat01, pressure01));
+
+            // Hospital Bed healing when injured, Dining Table meal bonus, and Hearth warmth
+            bool nearHospital = Vector3.DistanceSquared(pos, _hospitalBedPos) <= 9.0f;
+            float healGain = (nearHospital && _botHealth[i] < 95.0f) ? 0.65f : 0.0f;
+            if (healGain > 0.0f)
+            {
+                _botHealth[i] = MathF.Min(100.0f, _botHealth[i] + 0.15f);
+            }
+            bool nearTable = Vector3.DistanceSquared(pos, _diningTablePos) <= 9.0f;
+            bool nearHearth = Vector3.DistanceSquared(pos, _hearthPos) <= 12.25f;
+            float mealGain = (_botBrainStates[i].WantEat01 > 0.68f && bot.IsGrounded) ? (nearTable ? 0.90f : 0.65f) : 0.0f;
+
             var sensory = new SensoryMembraneInput
             {
-                Exertion01 = speed01,
+                Exertion01 = speed01 + night01 * 0.15f,
                 SightThreat01 = threat01,
+                SightPeerDistress01 = peerDistress01,
                 SoundAlarm01 = threat01 * 0.8f,
-                TouchPain01 = _botConsecutiveStuckTicks[i] > 60 ? 0.25f : 0.0f,
-                TouchComfort01 = (bot.IsGrounded && !bot.InFluid) ? 0.65f : 0.15f,
-                SightBeauty01 = 0.55f,
+                TouchPain01 = MathF.Max(_botConsecutiveStuckTicks[i] > 60 ? 0.25f : 0.0f, pressure01),
+                ThermoStress01 = heat01,
+                TouchComfort01 = _botSleepingInBed[i] ? 0.95f : (nearHearth ? 0.82f : ((bot.IsGrounded && !bot.InFluid) ? 0.65f : 0.15f)),
+                SightBeauty01 = nearHearth ? 0.78f : 0.55f,
                 ExplorationNovelty01 = speed01 > 0.35f ? 0.015f : 0.0f,
-                CaloricIntake01 = (_botBrainStates[i].WantEat01 > 0.68f && bot.IsGrounded) ? 0.75f : 0.0f,
-                RestGain01 = (_botBrainStates[i].WantSleep01 > 0.72f && speed01 < 0.15f) ? 0.70f : 0.0f,
-                SafetyCleared01 = (threat01 < 0.05f && _botBrainStates[i].WantSafety01 > 0.20f) ? 0.45f : 0.0f
+                CaloricIntake01 = mealGain,
+                RestGain01 = restGain,
+                SafetyCleared01 = (threat01 < 0.05f && _botBrainStates[i].WantSafety01 > 0.20f) ? 0.45f : 0.0f,
+                SocialBondGain01 = socialBond01,
+                HealingGain01 = healGain
             };
             BrainBubbleClosedLoopEngine.StepTick(ref _botBrainStates[i], in _botBrainTraits[i], in sensory, 1.0f / 60.0f);
+            UpdateBotNeuronHeatmap(i, in _botBrainStates[i], in sensory, socialBond01);
         }
 
         // Track destruction milestones cleanly without per-tick allocations
@@ -488,7 +826,7 @@ public sealed class ChimeraObservatoryEngine
 
     public bool TryGetBotBrainSnapshot(int slotIndex, out BrainBubbleState state, out BrainBubbleGenomeTraits traits)
     {
-        if (slotIndex < 0 || slotIndex >= _botCount || !_botActive[slotIndex])
+        if (slotIndex < 0 || slotIndex >= _botCount)
         {
             state = default;
             traits = default;
@@ -496,7 +834,99 @@ public sealed class ChimeraObservatoryEngine
         }
         state = _botBrainStates[slotIndex];
         traits = _botBrainTraits[slotIndex];
+        return _botActive[slotIndex];
+    }
+
+    public bool TryGetBotVitalsSnapshot(int slotIndex, out ObservatoryBotVitalsSnapshot vitals)
+    {
+        if ((uint)slotIndex >= (uint)_botCount)
+        {
+            vitals = default;
+            return false;
+        }
+        float sumPeer = 0.0f;
+        int peerCount = 0;
+        for (int j = 0; j < _botCount; j++)
+        {
+            if (j != slotIndex && _botAlive[j])
+            {
+                sumPeer += _botPeerOpinion[slotIndex * MaxBots + j];
+                peerCount++;
+            }
+        }
+        vitals = new ObservatoryBotVitalsSnapshot
+        {
+            Health = _botHealth[slotIndex],
+            Alive = _botAlive[slotIndex],
+            DeathTick = _botDeathTick[slotIndex],
+            Heat01 = _botLastHeat01[slotIndex],
+            Pressure01 = _botLastPressure01[slotIndex],
+            SleepingInBed = _botSleepingInBed[slotIndex],
+            NightFactor01 = NightFactor01,
+            PlayerOpinion = _botPlayerOpinion[slotIndex],
+            AveragePeerOpinion = peerCount > 0 ? sumPeer / peerCount : 0.0f
+        };
         return true;
+    }
+
+    public void CopyBotNeuronHeatmap(int slotIndex, Span<float> outActivations, Span<float> outAgeSeconds)
+    {
+        int n = Math.Min(NeuronTrackCount, Math.Min(outActivations.Length, outAgeSeconds.Length));
+        if ((uint)slotIndex >= (uint)_botCount)
+        {
+            outActivations.Clear();
+            outAgeSeconds.Fill(999.0f);
+            return;
+        }
+        int baseIdx = slotIndex * NeuronTrackCount;
+        for (int k = 0; k < n; k++)
+        {
+            outActivations[k] = _botNodeActivation[baseIdx + k];
+            ulong lastTick = _botNodeLastFiredTick[baseIdx + k];
+            outAgeSeconds[k] = lastTick == 0 ? 999.0f : (CurrentTick - lastTick) / 60.0f;
+        }
+    }
+
+    public ReadOnlySpan<BotCounterfactualFailure> GetCounterfactualFailures() =>
+        _counterfactuals.AsSpan(0, _counterfactualCount);
+
+    private void UpdateBotNeuronHeatmap(int slot, in BrainBubbleState b, in SensoryMembraneInput s, float socialBond)
+    {
+        int baseIdx = slot * NeuronTrackCount;
+        StampNeuron(baseIdx + 0, MathF.Max(s.SightThreat01, s.SightPeerDistress01));
+        StampNeuron(baseIdx + 1, s.SoundAlarm01);
+        StampNeuron(baseIdx + 2, s.TouchPain01);
+        StampNeuron(baseIdx + 3, s.TastePalatability01);
+        StampNeuron(baseIdx + 4, s.ThermoStress01);
+        StampNeuron(baseIdx + 5, b.Hunger01);
+        StampNeuron(baseIdx + 6, b.WantEat01);
+        StampNeuron(baseIdx + 7, b.Fatigue01);
+        StampNeuron(baseIdx + 8, b.WantSleep01);
+        StampNeuron(baseIdx + 9, b.Fear01);
+        StampNeuron(baseIdx + 10, b.WantSafety01);
+        StampNeuron(baseIdx + 11, b.EmpathyDistress01);
+        StampNeuron(baseIdx + 12, b.WantBondHelp01);
+        StampNeuron(baseIdx + 13, b.CuriosityDrive01);
+        StampNeuron(baseIdx + 14, b.WantExplore01);
+        StampNeuron(baseIdx + 15, b.Discomfort01);
+        StampNeuron(baseIdx + 16, b.WantComfort01);
+        StampNeuron(baseIdx + 17, b.Pain01);
+        StampNeuron(baseIdx + 18, b.WantHeal01);
+        StampNeuron(baseIdx + 19, b.RitualNeed01);
+        StampNeuron(baseIdx + 20, b.DopamineLevel01);
+        StampNeuron(baseIdx + 21, b.Mood01);
+        StampNeuron(baseIdx + 22, b.InnerSenate.CognitiveStability);
+        StampNeuron(baseIdx + 23, socialBond > 0.0f ? 0.75f : 0.0f);
+    }
+
+    private void StampNeuron(int flatIdx, float val)
+    {
+        float clamped = Math.Clamp(val, 0.0f, 1.0f);
+        _botNodeActivation[flatIdx] = clamped;
+        if (clamped >= 0.18f)
+        {
+            _botNodeLastFiredTick[flatIdx] = CurrentTick;
+        }
     }
 
     public void CopyRecentEvents(List<ObservatoryEvent> dest)

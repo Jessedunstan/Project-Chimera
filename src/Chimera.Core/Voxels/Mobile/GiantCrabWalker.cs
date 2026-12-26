@@ -1,6 +1,8 @@
 using System;
 using System.Numerics;
 using Chimera.Core.Common;
+using Chimera.Core.Ecology;
+using Chimera.Core.Macro.Flora;
 using Chimera.Core.MathEngine;
 
 namespace Chimera.Core.Voxels.Mobile;
@@ -460,5 +462,49 @@ public sealed class GiantCrabWalker
         while (a > MathF.PI) a -= 2f * MathF.PI;
         while (a < -MathF.PI) a += 2f * MathF.PI;
         return a;
+    }
+
+    /// <summary>
+    /// Checks all Giant Crab legs against <paramref name="world"/> for touching tree trunks.
+    /// When the crab's mass satisfies <see cref="HabitatAffordance.TrampleAndTopple"/>,
+    /// pushes the tree via <see cref="TreeFellingEngine.Push"/> so the legs physically break and topple it.
+    /// Zero heap allocations.
+    /// </summary>
+    public int TryKnockOverTouchingTrees(
+        VoxelWorld world,
+        CopyOnWriteMicroBrickPool pool,
+        TreeFellingEngine felling,
+        float crabMassKg)
+    {
+        if (HabitatAffordanceEngine.EvaluateAffordance(HabitatCreatureKind.GiantCrab, WorldFeatureKind.Tree, crabMassKg) != HabitatAffordance.TrampleAndTopple)
+        {
+            return 0;
+        }
+
+        Vector3 pushVel = new Vector3(MathF.Sin(Heading), 0f, MathF.Cos(Heading)) * MathF.Max(1.5f, Speed);
+
+        int felled = 0;
+        for (int i = 0; i < LegCount; i++)
+        {
+            Vector3 foot = _feet[i];
+            int fx = (int)MathF.Floor(foot.X);
+            int fy = (int)MathF.Floor(foot.Y);
+            int fz = (int)MathF.Floor(foot.Z);
+
+            for (int dy = 0; dy <= 2; dy++)
+            {
+                Voxel v = world.GetVoxel(fx, fy + dy, fz);
+                if (v.IsSolid && HabitatAffordanceEngine.IsTreeWoodMaterial(v.Material))
+                {
+                    var verdict = felling.Push(world, pool, fx, fy + dy, fz, pushVel, crabMassKg);
+                    if (verdict.State == TreeSectionState.Fails)
+                    {
+                        felled++;
+                        break;
+                    }
+                }
+            }
+        }
+        return felled;
     }
 }

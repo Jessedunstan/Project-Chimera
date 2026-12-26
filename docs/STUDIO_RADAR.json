@@ -1,6 +1,6 @@
 ﻿{
   "activeChat": "1 - COMMANDER (Mainline & Gameplay)",
-  "lastPulse": "2026-12-23T19:53:00+13:00",
+  "lastPulse": "2026-12-26T21:00:00+13:00",
   "stage": "ALL_PILLARS_52_REQ_AND_22_BRIDGE_GREEN",
   "completedMilestones": [
     "CavernAcoustics",
@@ -79,10 +79,12 @@
     "DiluvianRainHazardAudio_EvolutionProof_Bridge22of22_VerifyAll9of9",
     "Afterlife_SpawnFateCorpse_LimbParity_Green",
     "CastleProof_24s_Green_And_Matrix_Castle_Grapple_Synced",
-    "DfPressurizedHydrology_Unified_And_VerifyAll_10of10_Green"
+    "DfPressurizedHydrology_Unified_And_VerifyAll_10of10_Green",
+    "HollowEarthPortalBridge_Overworld_ManaLake_MainWorld",
+    "WaterSprint_8NeighborFlow_CapillaryPuddles_MeniscusMeshing"
   ],
   "nextMilestone": "Online_Git_Push_Or_Next_Owner_Directive",
-  "testsPassing": 2607,
+  "testsPassing": 2763,
   "liveModules": 36,
   "ghostGaps": 0,
   "stagedRemaining": 0
