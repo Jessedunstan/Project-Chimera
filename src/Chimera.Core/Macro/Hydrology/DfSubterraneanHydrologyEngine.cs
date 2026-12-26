@@ -136,8 +136,8 @@ public sealed class DfSubterraneanHydrologyEngine
         // 8. Nether-Cap 10,000 Urist perpetual thermal chill & natural ice dam formation
         StepNetherCapFreezing();
 
-        // 9. Mud silt deposition (water drained/receded)
-        StepMudDeposition();
+        // 9. Mud silt deposition & stranded 1/7 thin-film absorption into wet earth
+        StepMudDeposition(microTickIndex);
 
         // 10. Update global metrics
         UpdateMetrics();
@@ -312,9 +312,10 @@ public sealed class DfSubterraneanHydrologyEngine
         }
     }
 
-    private void StepMudDeposition()
+    private void StepMudDeposition(ulong microTickIndex)
     {
         int mudCount = 0;
+        bool absorbThinFilms = microTickIndex > 0 && (microTickIndex % 45 == 0);
         for (int y = 0; y < SizeY; y++)
         {
             for (int z = 0; z < SizeZ; z++)
@@ -323,6 +324,17 @@ public sealed class DfSubterraneanHydrologyEngine
                 {
                     int idx = GetIndex(x, y, z);
                     ref var cell = ref _cells[idx];
+
+                    // Absorb stranded 1/7 thin water films on solid floors into wet mud silt instead of leaving big blocks
+                    if (absorbThinFilms && !cell.IsSolid && cell.WaterDepth == 1 && y > 0 && _cells[GetIndex(x, y - 1, z)].IsSolid)
+                    {
+                        bool hasAboveFluid = y + 1 < SizeY && !_cells[GetIndex(x, y + 1, z)].IsSolid && _cells[GetIndex(x, y + 1, z)].WaterDepth > 0;
+                        if (!hasAboveFluid && IsStrandedThinFilm(x, y, z))
+                        {
+                            cell.WaterDepth = 0;
+                            cell.IsDamp = true;
+                        }
+                    }
 
                     // If cell had water in previous step or was damp, and now has 0 water,
                     // and floor below (y-1) is solid, deposit mud silt on the floor
@@ -341,6 +353,20 @@ public sealed class DfSubterraneanHydrologyEngine
             }
         }
         TotalMudTiles = mudCount;
+    }
+
+    private bool IsStrandedThinFilm(int x, int y, int z)
+    {
+        for (int d = 0; d < 4; d++)
+        {
+            int nx = d == 0 ? x + 1 : d == 1 ? x - 1 : x;
+            int nz = d == 2 ? z + 1 : d == 3 ? z - 1 : z;
+            if (!InBounds(nx, y, nz)) continue;
+            ref readonly var nb = ref _cells[GetIndex(nx, y, nz)];
+            if (nb.Aquifer != DfAquiferType.None) return false;
+            if (!nb.IsSolid && nb.WaterDepth > 1) return false;
+        }
+        return true;
     }
 
     /// <summary>
@@ -420,8 +446,79 @@ public sealed class DfSubterraneanHydrologyEngine
         _lateralPassCredit -= passes;
         for (int pass = 0; pass < passes; pass++)
         {
+            StepDownhillEdgeRunoff();
             if (!StepLateralFlowPass()) return; // at rest
         }
+    }
+
+    /// <summary>
+    /// Allows even shallow 1/7 water films to flow off ledges and slopes into open air/drops
+    /// instead of remaining stuck as isolated blocks on flat/diagonal local minima.
+    /// </summary>
+    private void StepDownhillEdgeRunoff()
+    {
+        for (int y = 1; y < SizeY; y++)
+        {
+            for (int z = 0; z < SizeZ; z++)
+            {
+                for (int x = 0; x < SizeX; x++)
+                {
+                    int idx = GetIndex(x, y, z);
+                    ref var cell = ref _cells[idx];
+                    if (cell.IsSolid || cell.WaterDepth == 0) continue;
+
+                    // Try cardinal drops first
+                    if (TryRunoffToEdge(ref cell, x + 1, y, z) ||
+                        TryRunoffToEdge(ref cell, x - 1, y, z) ||
+                        TryRunoffToEdge(ref cell, x, y, z + 1) ||
+                        TryRunoffToEdge(ref cell, x, y, z - 1))
+                    {
+                        continue;
+                    }
+
+                    // Try diagonal slope drop when cardinal neighbors are solid/blocked or flat
+                    if (cell.WaterDepth == 1)
+                    {
+                        _ = TryRunoffDiagonal(ref cell, x, y, z, x + 1, z + 1) ||
+                            TryRunoffDiagonal(ref cell, x, y, z, x + 1, z - 1) ||
+                            TryRunoffDiagonal(ref cell, x, y, z, x - 1, z + 1) ||
+                            TryRunoffDiagonal(ref cell, x, y, z, x - 1, z - 1);
+                    }
+                }
+            }
+        }
+    }
+
+    private bool TryRunoffToEdge(ref DfHydrologyCell source, int tx, int ty, int tz)
+    {
+        if (!InBounds(tx, ty, tz) || !InBounds(tx, ty - 1, tz)) return false;
+        ref var side = ref _cells[GetIndex(tx, ty, tz)];
+        ref var belowSide = ref _cells[GetIndex(tx, ty - 1, tz)];
+        if (side.IsSolid || side.WaterDepth >= source.WaterDepth) return false;
+        if (belowSide.IsSolid || belowSide.WaterDepth >= 7) return false;
+
+        source.WaterDepth--;
+        side.WaterDepth++;
+        side.IsDamp = true;
+        return true;
+    }
+
+    private bool TryRunoffDiagonal(ref DfHydrologyCell source, int sx, int sy, int sz, int tx, int tz)
+    {
+        if (!InBounds(tx, sy, tz) || !InBounds(tx, sy - 1, tz)) return false;
+        bool openPath = (InBounds(tx, sy, sz) && !_cells[GetIndex(tx, sy, sz)].IsSolid) ||
+                        (InBounds(sx, sy, tz) && !_cells[GetIndex(sx, sy, tz)].IsSolid);
+        if (!openPath) return false;
+
+        ref var diag = ref _cells[GetIndex(tx, sy, tz)];
+        ref var belowDiag = ref _cells[GetIndex(tx, sy - 1, tz)];
+        if (diag.IsSolid || diag.WaterDepth >= source.WaterDepth) return false;
+        if (belowDiag.IsSolid || belowDiag.WaterDepth >= 7) return false;
+
+        source.WaterDepth--;
+        diag.WaterDepth++;
+        diag.IsDamp = true;
+        return true;
     }
 
     /// <summary>One lateral flow pass. Returns false when no water moved.</summary>

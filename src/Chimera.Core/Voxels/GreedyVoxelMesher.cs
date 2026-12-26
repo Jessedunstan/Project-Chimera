@@ -607,6 +607,7 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
     public static float GetFluidCornerElevation(IVoxelVolume volume, int cornerX, int cellY, int cornerZ)
     {
         int fluidCount = 0;
+        int airCount = 0;
         float depthSum = 0f;
         bool hasFluidAbove = false;
 
@@ -643,6 +644,10 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                     depthSum += fraction;
                     fluidCount++;
                 }
+                else if (!cur.IsSolid)
+                {
+                    airCount++;
+                }
             }
         }
 
@@ -656,7 +661,15 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
             return cellY + 1.0f;
         }
 
-        return cellY + (depthSum / fluidCount);
+        float avg = depthSum / fluidCount;
+        if (airCount > 0)
+        {
+            // Meniscus shoreline / waterfall lip smoothing: slope down smoothly toward open air
+            float meniscus = Math.Clamp(avg * (fluidCount / (float)(fluidCount + airCount)), 0.04f, avg);
+            return cellY + meniscus;
+        }
+
+        return cellY + avg;
     }
 
     private static bool HasUnequalFluidNeighbor(IVoxelVolume volume, int x, int y, int z, byte myDepth)
@@ -676,6 +689,11 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                 ? nb.CustomData.RawValue
                 : (nb.FluidVolume > 0 ? nb.FluidDepth1To7 : (byte)7);
             if (nDepth != myDepth) return true;
+        }
+        else if (!nb.IsSolid)
+        {
+            // Open air border slopes down smoothly via meniscus interpolation
+            return true;
         }
         return false;
     }
