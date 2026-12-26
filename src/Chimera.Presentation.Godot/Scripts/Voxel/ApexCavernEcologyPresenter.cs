@@ -471,14 +471,73 @@ public partial class ApexCavernEcologyPresenter : Node3D
         AddBox(_scavengerRig, new GVector3(0.16f, 0.16f, 0.16f), new GVector3(-0.28f, 0.72f, 0.12f), pearlMat);
     }
 
+    public int CopyWorldColliderCapsules(Span<(NVector3 FeetPos, float Radius, float Height)> dest)
+    {
+        if (_dropbugEngine == null || dest.Length == 0) return 0;
+        int n = 0;
+        GVector3 anchor = GlobalPosition;
+        if (n < dest.Length)
+        {
+            var dp = _dropbugEngine.Position;
+            dest[n++] = (new NVector3(anchor.X + dp.X, anchor.Y + dp.Y - 0.25f, anchor.Z + dp.Z), 0.55f, 0.70f);
+        }
+        var chunks = _centipedeEngine.Chunks;
+        for (int i = 0; i < chunks.Length && n < dest.Length; i++)
+        {
+            var cp = chunks[i].Position;
+            float r = MathF.Max(0.25f, chunks[i].Radius);
+            dest[n++] = (new NVector3(anchor.X + cp.X, anchor.Y + cp.Y - r, anchor.Z + cp.Z), r + 0.12f, r * 2.0f);
+        }
+        if (n < dest.Length && _vultureEngine != null)
+        {
+            var vp = _vultureEngine.TorsoPosition;
+            dest[n++] = (new NVector3(anchor.X + vp.X, anchor.Y + vp.Y - 0.5f, anchor.Z + vp.Z), 0.85f, 1.15f);
+        }
+        if (n < dest.Length && _scavengerRig != null)
+        {
+            var sp = _scavengerRig.Position;
+            dest[n++] = (new NVector3(anchor.X + sp.X, anchor.Y + sp.Y, anchor.Z + sp.Z), 0.40f, 1.50f);
+        }
+        return n;
+    }
+
     private static void AddBox(Node3D parent, GVector3 size, GVector3 localPos, Material mat)
     {
         var inst = new MeshInstance3D
         {
-            Mesh = new BoxMesh { Size = size },
+            Mesh = BuildCwBoxArrayMesh(size),
             Position = localPos,
             MaterialOverride = mat
         };
         parent.AddChild(inst);
+    }
+
+    private static ArrayMesh BuildCwBoxArrayMesh(GVector3 size)
+    {
+        float hx = size.X * 0.5f;
+        float hy = size.Y * 0.5f;
+        float hz = size.Z * 0.5f;
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+
+        static void Quad(SurfaceTool s, GVector3 a, GVector3 b, GVector3 c, GVector3 d, GVector3 n)
+        {
+            s.SetNormal(n); s.AddVertex(a);
+            s.SetNormal(n); s.AddVertex(b);
+            s.SetNormal(n); s.AddVertex(c);
+            s.SetNormal(n); s.AddVertex(a);
+            s.SetNormal(n); s.AddVertex(c);
+            s.SetNormal(n); s.AddVertex(d);
+        }
+
+        // Godot CW front-facing winding
+        Quad(st, new(-hx, -hy, hz), new(-hx, hy, hz), new(hx, hy, hz), new(hx, -hy, hz), new(0, 0, 1));
+        Quad(st, new(hx, -hy, -hz), new(hx, hy, -hz), new(-hx, hy, -hz), new(-hx, -hy, -hz), new(0, 0, -1));
+        Quad(st, new(hx, -hy, hz), new(hx, hy, hz), new(hx, hy, -hz), new(hx, -hy, -hz), new(1, 0, 0));
+        Quad(st, new(-hx, -hy, -hz), new(-hx, hy, -hz), new(-hx, hy, hz), new(-hx, -hy, hz), new(-1, 0, 0));
+        Quad(st, new(-hx, hy, hz), new(-hx, hy, -hz), new(hx, hy, -hz), new(hx, hy, hz), new(0, 1, 0));
+        Quad(st, new(-hx, -hy, -hz), new(-hx, -hy, hz), new(hx, -hy, hz), new(hx, -hy, -hz), new(0, -1, 0));
+
+        return st.Commit();
     }
 }

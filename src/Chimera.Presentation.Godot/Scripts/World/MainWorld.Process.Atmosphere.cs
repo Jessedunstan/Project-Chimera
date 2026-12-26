@@ -134,9 +134,21 @@ public partial class MainWorld
         }
     }
 
-    /// <summary>Updates the volumetric clouds, the surface atmosphere and the cloud dimming of the sun.</summary>
+    private float _worldDayTimeRadians;
+    private float _worldDaylight01 = 1.0f;
+
+    /// <summary>Updates the volumetric clouds, the solar day/night orbit, the surface atmosphere and the cloud dimming of the sun.</summary>
     private void UpdateCloudAtmosphere(double delta)
     {
+        // Advance continuous 12-minute deterministic day/night solar orbit (skipped in headless/radial runs)
+        if (_sunLight != null && !_isRadialHollowEarthMode && DisplayServer.GetName() != "headless")
+        {
+            _worldDayTimeRadians = (_worldDayTimeRadians + (float)delta * (MathF.PI * 2.0f / 720.0f)) % (MathF.PI * 2.0f);
+            float sunElevDeg = -45.0f + MathF.Sin(_worldDayTimeRadians) * 55.0f; // oscillates smoothly between +10 deg (night) and -100/-45 deg (day)
+            float sunYawDeg = 40.0f + (_worldDayTimeRadians * (180.0f / MathF.PI));
+            _sunLight.RotationDegrees = new Vector3(sunElevDeg, sunYawDeg, 0.0f);
+        }
+
         // Continuous Volumetric Atmospheric Cloud Raymarcher Update (Sprint 10.2)
         if (_cloudRenderer != null && _cameraController != null && _orographicWeatherEngine != null)
         {
@@ -148,7 +160,14 @@ public partial class MainWorld
             var camPos = _cameraController.Camera?.GlobalPosition ?? _cameraController.HeroPosition;
             // Direction to the sun: a DirectionalLight3D shines along its -Z axis, so the sun is along +Z.
             Vector3 sunDir = _sunLight != null ? _sunLight.GlobalTransform.Basis.Z : new Vector3(0.45f, 0.75f, 0.48f);
-            Color sunCol = _sunLight != null ? _sunLight.LightColor : new Color(0.98f, 0.94f, 0.88f);
+            _worldDaylight01 = Math.Clamp(0.5f + (sunDir.Y * 0.5f), 0.0f, 1.0f);
+            Color daySunCol = new Color(0.98f, 0.94f, 0.88f);
+            Color duskSunCol = new Color(0.96f, 0.62f, 0.36f);
+            Color nightMoonCol = new Color(0.32f, 0.42f, 0.68f);
+            Color sunCol = _worldDaylight01 >= 0.45f
+                ? duskSunCol.Lerp(daySunCol, Math.Clamp((_worldDaylight01 - 0.45f) / 0.35f, 0.0f, 1.0f))
+                : nightMoonCol.Lerp(duskSunCol, Math.Clamp(_worldDaylight01 / 0.45f, 0.0f, 1.0f));
+            if (_sunLight != null) _sunLight.LightColor = sunCol;
             Color ambientCol = _worldEnvironment?.Environment?.AmbientLightColor ?? new Color(0.35f, 0.42f, 0.55f);
             _cloudRenderer.UpdateAtmosphere(in weatherCell, camPos, sunDir, sunCol, ambientCol, (float)delta);
             UpdateElvenPresentation(sunDir, camPos);
@@ -163,9 +182,14 @@ public partial class MainWorld
             if (_sunLight != null)
             {
                 float cloudOcclusion = Mathf.Clamp(weatherCell.CloudDensity * 0.75f, 0.0f, 0.80f);
+                float baseDayEnergy = Mathf.Lerp(0.18f, 1.5f, _worldDaylight01);
                 // Cloud shadows now fall on the terrain where the clouds are (terrain shaders), so the global dimming is mild.
-                _sunLight.LightEnergy = Mathf.Lerp(1.5f, 0.85f, cloudOcclusion);
+                _sunLight.LightEnergy = Mathf.Lerp(baseDayEnergy, baseDayEnergy * 0.55f, cloudOcclusion);
             }
+
+            if (_colonistLogistics != null) _colonistLogistics.Daylight01 = _worldDaylight01;
+            var castle = _castleEngine;
+            if (castle != null) castle.Daylight01 = _worldDaylight01;
         }
     }
 }

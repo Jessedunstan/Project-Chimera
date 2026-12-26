@@ -245,6 +245,13 @@ public sealed class ColonistLogisticsEngine
     public StockpileReservationPool StockpilePool => _stockpilePool;
     public IVoxelVolume? WorldVolume { get; set; }
     public GeologicalStratigraphyGenerator? Stratigraphy { get; set; }
+    public int FoodStoreUnits { get; private set; } = 256;
+    public float Daylight01 { get; set; } = 1.0f;
+
+    public void RestockFood(int units)
+    {
+        if (units > 0) FoodStoreUnits += units;
+    }
 
     public ColonistLogisticsEngine(int colonistCount = 256, int stockpileCapacity = 256)
     {
@@ -727,13 +734,18 @@ public sealed class ColonistLogisticsEngine
                 switch (col.ActiveAction)
                 {
                     case ColonistUtilityAction.EatRation:
-                        col.Somatic.Hunger = MathF.Max(0.0f, col.Somatic.Hunger - 0.15f * DiscreteDt);
+                        if (FoodStoreUnits > 0 && col.Somatic.Hunger > 0.05f)
+                        {
+                            if (col.Somatic.Hunger >= 0.25f) FoodStoreUnits--;
+                            col.Somatic.Hunger = MathF.Max(0.0f, col.Somatic.Hunger - 0.15f * DiscreteDt);
+                        }
                         break;
                     case ColonistUtilityAction.DrinkWater:
                         col.Somatic.Thirst = MathF.Max(0.0f, col.Somatic.Thirst - 0.22f * DiscreteDt);
                         break;
                     case ColonistUtilityAction.RestInBed:
-                        col.Somatic.Fatigue = MathF.Max(0.0f, col.Somatic.Fatigue - 0.12f * DiscreteDt);
+                        float restRate = Daylight01 < 0.30f ? 0.16f : 0.12f;
+                        col.Somatic.Fatigue = MathF.Max(0.0f, col.Somatic.Fatigue - restRate * DiscreteDt);
                         break;
                     case ColonistUtilityAction.CraftAtWorkshop:
                         _taskOutputDelta[i] += 1.0f * DiscreteDt;

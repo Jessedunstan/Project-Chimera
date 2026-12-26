@@ -98,6 +98,13 @@ public sealed class HumanCastleSettlementEngine
     private readonly int[] _jobLaid;
     private readonly int _population;
     private readonly float _stepPerTick;
+    public int FoodStoreUnits { get; private set; } = 64;
+    public float Daylight01 { get; set; } = 1.0f;
+
+    public void RestockFood(int units)
+    {
+        if (units > 0) FoodStoreUnits += units;
+    }
     private readonly float _workPerTick;
     private readonly int[] _activityCounts = new int[8];
     private readonly bool[] _opLaid;
@@ -246,12 +253,14 @@ public sealed class HumanCastleSettlementEngine
         // Needs first, but never in the middle of a claimed block: the block is laid before the worker leaves.
         if (h.ClaimedOp < 0 && h.Activity is not (HumanCastleActivity.Rest or HumanCastleActivity.Eat))
         {
-            if (ContinuousNeedCurves.GetRestStage(h.Needs.RestEnergy) >= RestStage.Tired)
+            bool nightRestBias = Daylight01 < 0.28f && h.Needs.RestEnergy < 0.65f;
+            if (ContinuousNeedCurves.GetRestStage(h.Needs.RestEnergy) >= RestStage.Tired || nightRestBias)
             {
                 h.Activity = HumanCastleActivity.Rest;
-                h.Needs.IsSleeping = true;
+                h.Target = CellCentre(_plan.WellX - 1, _plan.WellZ);
+                h.Needs.IsSleeping = false;
             }
-            else if (ContinuousNeedCurves.GetHungerStage(h.Needs.FoodSaturation) >= HungerStage.Hungry)
+            else if (ContinuousNeedCurves.GetHungerStage(h.Needs.FoodSaturation) >= HungerStage.Hungry && FoodStoreUnits > 0)
             {
                 h.Activity = HumanCastleActivity.Eat;
                 h.Target = CellCentre(_plan.WellX + 1, _plan.WellZ);
@@ -261,6 +270,11 @@ public sealed class HumanCastleSettlementEngine
         switch (h.Activity)
         {
             case HumanCastleActivity.Rest:
+                if (!h.Needs.IsSleeping)
+                {
+                    if (MoveTowards(ref h)) h.Needs.IsSleeping = true;
+                    return;
+                }
                 if (ContinuousNeedCurves.GetRestStage(h.Needs.RestEnergy) == RestStage.Rested)
                 {
                     h.Needs.IsSleeping = false;
@@ -271,8 +285,11 @@ public sealed class HumanCastleSettlementEngine
             case HumanCastleActivity.Eat:
                 if (MoveTowards(ref h))
                 {
-                    // Food comes from the castle stores. The stores are not simulated yet.
-                    h.Needs.IngestFood(1.0f - h.Needs.FoodSaturation);
+                    if (FoodStoreUnits > 0)
+                    {
+                        FoodStoreUnits--;
+                        h.Needs.IngestFood(0.85f);
+                    }
                     h.Activity = HumanCastleActivity.Idle;
                 }
                 return;

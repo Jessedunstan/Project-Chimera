@@ -120,7 +120,8 @@ public sealed class EcologyRealizer
         Span<RealizedBehaviorState> outStates = default,
         ulong tickIndex = 0,
         IVoxelVolume? voxelVolume = null,
-        VoxelPathfinder? pathfinder = null)
+        VoxelPathfinder? pathfinder = null,
+        float daylight01 = 1.0f)
     {
         int count = agents.Length;
         _agentCount = count;
@@ -153,6 +154,12 @@ public sealed class EcologyRealizer
         for (int i = 0; i < count; i++)
         {
             ref var agent = ref agents[i];
+            if (agent.IsAlive)
+            {
+                float burnRate = _internalStates[i] == RealizedBehaviorState.Idle ? 0.0012f : 0.0028f;
+                agent.Hunger = MathF.Min(1.0f, agent.Hunger + burnRate * dt);
+            }
+            float effectiveHuntingThreshold = daylight01 < 0.35f ? HuntingHungerThreshold * 0.7f : HuntingHungerThreshold;
             _internalEntityIds[i] = agent.EntityId;
             _internalTargets[i] = 0UL;
 
@@ -283,8 +290,8 @@ public sealed class EcologyRealizer
                         bestThreatResult = result;
                     }
                 }
-                // Prey evaluation (lower trophic level creature targeted when Hunger > 0.4)
-                else if (agentRank > otherRank && agent.Hunger > HuntingHungerThreshold)
+                // Prey evaluation (lower trophic level creature targeted when Hunger > effectiveHuntingThreshold)
+                else if (agentRank > otherRank && agent.Hunger > effectiveHuntingThreshold)
                 {
                     var huntInput = new FearAggressionEvaluator.EvaluationInput(
                         BaseFear: MathF.Max(0.05f, agent.Fear),
@@ -360,13 +367,22 @@ public sealed class EcologyRealizer
             // Tier 3: Hunting when predator is hungry and prey detected
             else if (preyIndex >= 0)
             {
-                ref readonly var prey = ref agents[preyIndex];
+                ref var prey = ref agents[preyIndex];
                 _internalTargets[i] = prey.EntityId;
                 _internalStates[i] = RealizedBehaviorState.Hunting;
                 if (outStates.Length > i) outStates[i] = RealizedBehaviorState.Hunting;
 
                 agent.Fear = bestPreyResult.DynamicFear;
                 agent.Aggression = bestPreyResult.DynamicAggression;
+
+                float catchDistSq = Vector3.DistanceSquared(agent.Position, prey.Position);
+                if (catchDistSq <= 2.1f && prey.IsAlive)
+                {
+                    prey.IsAlive = false;
+                    agent.Hunger = MathF.Max(0.0f, agent.Hunger - 0.65f);
+                    _steerings[i].CancelPath();
+                    continue;
+                }
 
                 bool steered = false;
                 if (voxelVolume != null && pathfinder != null)

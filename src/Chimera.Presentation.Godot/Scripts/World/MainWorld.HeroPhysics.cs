@@ -602,6 +602,17 @@ public partial class MainWorld
             ref readonly var mb = ref _marketBodies[i];
             ResolveHeroHorizontalEntitySeparation(new SVector3(mb.X, mb.Y, mb.Z), entityRadius: 0.34f, entityHeight: 1.75f);
         }
+
+        // 6. Apex Cavern Ecology (Dropbug, Centipede segments, King Vulture, Scavenger)
+        if (_apexEcologyPresenter != null)
+        {
+            Span<(SVector3 FeetPos, float Radius, float Height)> apexCaps = stackalloc (SVector3, float, float)[24];
+            int apexCount = _apexEcologyPresenter.CopyWorldColliderCapsules(apexCaps);
+            for (int i = 0; i < apexCount; i++)
+            {
+                ResolveHeroHorizontalEntitySeparation(apexCaps[i].FeetPos, apexCaps[i].Radius, apexCaps[i].Height);
+            }
+        }
     }
 
     private void ResolveHeroObbPlatformCollision(
