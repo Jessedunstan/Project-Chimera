@@ -642,6 +642,63 @@ public partial class MainWorld
                 ResolveHeroHorizontalEntitySeparation(new SVector3(bp.X, bp.Y - 1.2f, bp.Z), entityRadius: 1.35f, entityHeight: 2.8f);
             }
         }
+
+        // 9. CD-5..10 Actors & Platforms (Jail Cell, Criminals, Wyvern, Submarine, Airship)
+        if (_cdJailCellMesh != null && _cdJailCellMesh.Visible)
+        {
+            var jp = _cdJailCellMesh.GlobalPosition;
+            ResolveHeroObbPlatformCollision(new SVector3(jp.X, jp.Y + 1.5f, jp.Z), SQuat.Identity, new SVector3(2.2f, 1.5f, 2.2f), SVector3.Zero, stepUpHeight: 0.5f);
+        }
+        for (int i = 0; i < _cdCriminalMeshes.Length; i++)
+        {
+            var cm = _cdCriminalMeshes[i];
+            if (cm != null && cm.Visible)
+            {
+                var cp = cm.GlobalPosition;
+                ResolveHeroHorizontalEntitySeparation(new SVector3(cp.X, cp.Y - 0.85f, cp.Z), entityRadius: 0.35f, entityHeight: 1.75f);
+            }
+        }
+        if (_cdWyvernNode != null && _cdWyvernNode.Visible)
+        {
+            var wp = _cdWyvernNode.GlobalPosition;
+            ResolveHeroHorizontalEntitySeparation(new SVector3(wp.X, wp.Y - 0.9f, wp.Z), entityRadius: 1.4f, entityHeight: 2.0f);
+        }
+        if (_cdSubmarineMesh != null && _cdSubmarineMesh.Visible)
+        {
+            var sp = _cdSubmarineMesh.GlobalPosition;
+            ResolveHeroObbPlatformCollision(new SVector3(sp.X, sp.Y, sp.Z), SQuat.Identity, new SVector3(2.4f, 1.2f, 3.8f), SVector3.Zero, stepUpHeight: 0.6f);
+        }
+        if (_cdAirshipNode != null && _cdAirshipNode.Visible)
+        {
+            var ap = _cdAirshipNode.GlobalPosition;
+            ResolveHeroObbPlatformCollision(new SVector3(ap.X, ap.Y, ap.Z), SQuat.Identity, new SVector3(2.6f, 1.2f, 4.2f), SVector3.Zero, stepUpHeight: 0.6f);
+        }
+
+        // 10. Graduated Proving Grounds & Thermal Necro Actors/Structures
+        if (_graduatedRadialExplorerMesh != null && _graduatedRadialExplorerMesh.Visible)
+        {
+            var ep = _graduatedRadialExplorerMesh.GlobalPosition;
+            ResolveHeroHorizontalEntitySeparation(new SVector3(ep.X, ep.Y - 0.45f, ep.Z), entityRadius: 0.45f, entityHeight: 1.1f);
+        }
+        for (int i = 0; i < _graduatedThermalThrallNodes.Length; i++)
+        {
+            var tn = _graduatedThermalThrallNodes[i];
+            if (tn != null && tn.Visible)
+            {
+                var tp = tn.GlobalPosition;
+                ResolveHeroHorizontalEntitySeparation(new SVector3(tp.X, tp.Y - 0.85f, tp.Z), entityRadius: 0.36f, entityHeight: 1.75f);
+            }
+        }
+        if (_graduatedSlopedMeshInstance != null && _graduatedSlopedMeshInstance.Visible)
+        {
+            var gp = _graduatedSlopedMeshInstance.GlobalPosition;
+            ResolveHeroObbPlatformCollision(new SVector3(gp.X, gp.Y + 0.5f, gp.Z), SQuat.Identity, new SVector3(3.5f, 0.8f, 3.5f), SVector3.Zero, stepUpHeight: 0.65f);
+        }
+        if (_graduatedThermalDcMeshInstance != null && _graduatedThermalDcMeshInstance.Visible)
+        {
+            var tp = _graduatedThermalDcMeshInstance.GlobalPosition;
+            ResolveHeroObbPlatformCollision(new SVector3(tp.X, tp.Y + 0.5f, tp.Z), SQuat.Identity, new SVector3(3.5f, 0.8f, 3.5f), SVector3.Zero, stepUpHeight: 0.65f);
+        }
     }
 
     private void ResolveHeroObbPlatformCollision(
