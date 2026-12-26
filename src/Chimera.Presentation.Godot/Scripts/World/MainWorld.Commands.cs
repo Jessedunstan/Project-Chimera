@@ -114,6 +114,14 @@ public partial class MainWorld
         if (TryHandleCd5To10AndOceanCommand(verb, parts)) return;
         if (TryHandleHollowPortalBridgeCommand(verb, parts)) return;
         if (TryHandleRadialHollowEarthCommand(verb, parts)) return;
+        if (TryHandleHospitalCommand(cmd)) return;
+        if (TryHandleWorkOrdersHvacCommand(cmd)) return;
+        if (TryHandleEcologyBridgeCommand(cmd)) return;
+        if (TryHandleMindBridgeCommand(cmd)) return;
+        if (TryHandleClusterCollapseCommand(cmd)) return;
+        if (TryHandlePerspectiveGroundedCommand(cmd)) return;
+        if (TryHandleMultiverseEconomyCommand(cmd)) return;
+        if (TryHandlePlanetaryCollisionCommand(cmd)) return;
         if (!isSlashCommand && TryHandleVoiceCommandFallback(dispatchCmd)) return;
         if (TryAnswerUnknownVoiceLine(cmd)) return;
 

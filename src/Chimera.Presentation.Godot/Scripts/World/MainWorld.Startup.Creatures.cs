@@ -309,6 +309,14 @@ public partial class MainWorld
         InitializeEcosystemFoodWeb(playerBaseX, playerBaseZ);
         InitializePawnMind(playerBaseX, playerBaseZ);
         InitializePhysicsAndMath(playerBaseX, playerBaseZ);
+        InitializeHospitalAndBionics();
+        InitializeWorkOrdersAndHvac();
+        InitializeEcologyBridge();
+        InitializeMindBridge();
+        InitializeClusterCollapseAndAutoConvert();
+        InitializeDynamicPerspectiveAndGroundedWorld();
+        InitializeMultiverseEconomy();
+        InitializePlanetaryCollision();
 
         _cameraController.HeroRig?.ApplyRunicGraftAndAlchemy(
             Chimera.Core.Micro.Anatomy.RunicAugmentationKind.DwarvenClockworkArm,

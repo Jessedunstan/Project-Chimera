@@ -13,6 +13,8 @@ public sealed class FoodWebEcosystem
     private readonly List<PredationLink> _predationLinks = new();
 
     public float TrophicTransferEfficiency { get; set; } = 0.10f; // 10% standard Lindeman efficiency
+    public float TotalRealTimeConsumedKg { get; private set; }
+    public float UnclaimedConsumptionDeltaKg { get; private set; }
 
     public readonly record struct PredationLink(
         string PredatorSpeciesId,
@@ -70,6 +72,93 @@ public sealed class FoodWebEcosystem
             float biomassGained = harvestedPreyBiomass * TrophicTransferEfficiency;
             predator.AddBiomass(biomassGained);
         }
+    }
+
+    /// <summary>
+    /// Real-time predation/foraging hook for 60Hz creature engines (0-byte GC).
+    /// Harvests actual prey/flora biomass from the target node, transfers trophic energy to predator if tracked,
+    /// and accumulates real consumption deltas.
+    /// </summary>
+    public float ConsumePreyBiomass(string? predatorSpeciesId, string preySpeciesId, float requestedPreyKg)
+    {
+        if (requestedPreyKg <= 0.0f || string.IsNullOrEmpty(preySpeciesId)) return 0.0f;
+        if (!_nodes.TryGetValue(preySpeciesId, out var prey) || prey.CurrentBiomass <= 0.0001f)
+        {
+            return 0.0f;
+        }
+
+        float harvested = prey.HarvestBiomass(requestedPreyKg);
+        if (harvested <= 0.0f) return 0.0f;
+
+        if (!string.IsNullOrEmpty(predatorSpeciesId) && _nodes.TryGetValue(predatorSpeciesId, out var predator))
+        {
+            predator.AddBiomass(harvested * TrophicTransferEfficiency);
+        }
+
+        TotalRealTimeConsumedKg += harvested;
+        UnclaimedConsumptionDeltaKg += harvested;
+        return harvested;
+    }
+
+    /// <summary>
+    /// Real-time trophic-tier harvest across matching food-web nodes with zero heap allocations.
+    /// </summary>
+    public float ConsumeByTrophicLevel(TrophicLevel preyLevel, float requestedKg, string? predatorSpeciesId = null)
+    {
+        if (requestedKg <= 0.0f) return 0.0f;
+
+        float remaining = requestedKg;
+        float harvestedTotal = 0.0f;
+        foreach (var node in _nodes.Values)
+        {
+            if (node.Level != preyLevel || node.CurrentBiomass <= 0.0001f) continue;
+            float taken = node.HarvestBiomass(remaining);
+            if (taken > 0.0f)
+            {
+                harvestedTotal += taken;
+                remaining -= taken;
+                if (remaining <= 0.0001f) break;
+            }
+        }
+
+        if (harvestedTotal > 0.0f)
+        {
+            if (!string.IsNullOrEmpty(predatorSpeciesId) && _nodes.TryGetValue(predatorSpeciesId, out var predator))
+            {
+                predator.AddBiomass(harvestedTotal * TrophicTransferEfficiency);
+            }
+
+            TotalRealTimeConsumedKg += harvestedTotal;
+            UnclaimedConsumptionDeltaKg += harvestedTotal;
+        }
+
+        return harvestedTotal;
+    }
+
+    /// <summary>
+    /// Returns total currently available biomass at a given trophic level (0-byte GC).
+    /// </summary>
+    public float GetAvailableBiomass(TrophicLevel level)
+    {
+        float sum = 0.0f;
+        foreach (var node in _nodes.Values)
+        {
+            if (node.Level == level && node.CurrentBiomass > 0.0f)
+            {
+                sum += node.CurrentBiomass;
+            }
+        }
+        return sum;
+    }
+
+    /// <summary>
+    /// Returns and resets the accumulated real-time biomass consumption delta.
+    /// </summary>
+    public float DrainConsumptionDeltaKg()
+    {
+        float delta = UnclaimedConsumptionDeltaKg;
+        UnclaimedConsumptionDeltaKg = 0.0f;
+        return delta;
     }
 
     /// <summary>

@@ -5,6 +5,8 @@ using Chimera.Core.Ecology.FoodWeb;
 using Chimera.Core.Voxels;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Ecology.Sliders;
+using Chimera.Core.Genetics;
+using Chimera.Core.Micro.Psychology;
 
 namespace Chimera.Core.Ecology.Behavior;
 
@@ -70,10 +72,29 @@ public sealed class ScavengerTribeAndBallisticsEngine
 
     private readonly ScavengerTool[] _inventory = new ScavengerTool[MaxInventorySlots];
     public CreatureEcologyVitality Vitality = CreatureEcologyVitality.Create(0x5CA7Eu, TrophicLevel.PrimaryConsumer, isNocturnal: false);
+    public CreatureSomaticState Somatic = CreatureSomaticState.Create(0x5CA7Eu, isNocturnal: false, isCarnivore: false);
     public float TribalKarmaScore { get; set; } = 0.0f; // Range: -100 to +100
     public float MuscleThrowMultiplier { get; set; } = 1.0f;
+    public float BodyMassKg { get; set; } = 42.0f;
+    public float TotalConsumedBiomassKg => Somatic.TotalConsumedBiomassKg;
 
     public ReadOnlySpan<ScavengerTool> Inventory => _inventory.AsSpan();
+
+    public void ApplyGenome(in MultiSpeciesGenome genome)
+    {
+        Somatic.ApplyGenome(in genome);
+        Vitality.BodyScale = Somatic.SizeScale;
+        Vitality.MetabolicRate = Somatic.MetabolismScale;
+    }
+
+    public void ApplyGenome(in DwarfGenome genome)
+    {
+        Somatic.ApplyGenome(in genome);
+        Vitality.BodyScale = Somatic.SizeScale;
+        Vitality.MetabolicRate = Somatic.MetabolismScale;
+    }
+
+    public float DrainConsumedBiomassDeltaKg() => Somatic.DrainBiomassDeltaKg();
 
     public ScavengerTribeAndBallisticsEngine(float initialKarma = 0.0f)
     {
@@ -130,6 +151,58 @@ public sealed class ScavengerTribeAndBallisticsEngine
     }
 
     /// <summary>
+    /// Steps discrete 60Hz diurnal somatic homeostasis, roosting/sleeping, and real foraging biomass consumption.
+    /// </summary>
+    public void StepSimulation(
+        ulong microTickIndex,
+        float daylight01 = 1.0f,
+        bool isExerting = false,
+        bool hasThreat = false,
+        FoodWebEcosystem? foodWeb = null,
+        float availableForageBiomassKg = 2.5f)
+    {
+        float dt = 1.0f / 60.0f;
+        Somatic.StepSomatic(microTickIndex, dt, daylight01, isExerting, hasTarget: false, threatLevel01: hasThreat ? 0.75f : 0.0f);
+        Vitality.Step(dt, daylight01, isExerting);
+
+        if (Somatic.BehaviorMode == CreatureBehaviorMode.Foraging &&
+            Somatic.Hunger01 > 0.30f &&
+            (microTickIndex % 60UL) == 0UL)
+        {
+            float requestedKg = MathF.Min(availableForageBiomassKg, 1.5f * Somatic.SizeScale);
+            if (requestedKg > 0.0f)
+            {
+                TryForageOrConsume(requestedKg, foodWeb, preyOrFloraSpeciesId: null, microTickIndex);
+            }
+        }
+
+        Vitality.Hunger01 = Somatic.Hunger01;
+        Vitality.Stamina01 = Somatic.Stamina01;
+        Vitality.RestEnergy01 = 1.0f - Somatic.Fatigue01;
+        Vitality.Fear01 = Somatic.Fear01;
+    }
+
+    /// <summary>
+    /// Consumes foraged flora or prey biomass (updating FoodWebEcosystem if supplied) to restore Hunger01 & Stamina01.
+    /// </summary>
+    public float TryForageOrConsume(
+        float requestedKg,
+        FoodWebEcosystem? foodWeb = null,
+        string? preyOrFloraSpeciesId = null,
+        ulong microTickIndex = 0)
+    {
+        float bodyMass = MathF.Max(10.0f, BodyMassKg * Somatic.SizeScale);
+        float consumed = Somatic.ConsumePreyBiomass(requestedKg, bodyMass, foodWeb, "Scavenger", preyOrFloraSpeciesId, TrophicLevel.PrimaryProducer, microTickIndex);
+        if (consumed > 0.0f)
+        {
+            Vitality.ConsumeMeal(Math.Clamp(consumed / MathF.Max(1.0f, bodyMass * 0.20f), 0.05f, 1.0f), microTickIndex);
+            Vitality.Hunger01 = Somatic.Hunger01;
+            Vitality.Stamina01 = Somatic.Stamina01;
+        }
+        return consumed;
+    }
+
+    /// <summary>
     /// Gradually decays karma toward neutral baseline over time.
     /// </summary>
     public void StepKarmaDecay(float dtSeconds, float halfLifeHours = 1.0f)
@@ -169,9 +242,13 @@ public sealed class ScavengerTribeAndBallisticsEngine
         var spear = _inventory[spearIndex];
         _inventory[spearIndex] = default; // Item consumed
 
-        float speed = BaseThrowSpeedMps * Math.Clamp(MuscleThrowMultiplier, 0.5f, 2.5f);
+        float somaticMul = Somatic.SpeedScale * (0.75f + 0.25f * Somatic.Stamina01);
+        float speed = BaseThrowSpeedMps * Math.Clamp(MuscleThrowMultiplier, 0.5f, 2.5f) * Math.Clamp(somaticMul, 0.5f, 1.8f);
         initialVelocity = Vector3.Normalize(targetDirection) * speed;
         projectileMassKg = spear.MassKg;
+        Somatic.Stamina01 = Math.Clamp(Somatic.Stamina01 - 0.08f, 0.0f, 1.0f);
+        Somatic.Fatigue01 = Math.Clamp(Somatic.Fatigue01 + 0.03f, 0.0f, 1.0f);
+        Vitality.Stamina01 = Somatic.Stamina01;
 
         // Estimated impact shear stress: tau = (m * v * sharpness) / (A * dt) in MPa
         float momentum = projectileMassKg * speed;

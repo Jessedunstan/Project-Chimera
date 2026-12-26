@@ -140,21 +140,33 @@ public partial class MainWorld
         while (_pendingGraduatedSurgeries.TryDequeue(out var graftKind))
         {
             _activeProstheticRecipe = FantasyProstheticCraftingAndSurgeryEngine.GetRecipe(graftKind);
-            _colonistHealth.CalculateCapacities(out _, out _, out float manip, out float sight, out _, out _, out _, out _);
-            float roll = DeterministicUnitFloat(_config.Seed ^ microTick, 955UL);
-            _lastGraduatedSurgeryResult = FantasyProstheticCraftingAndSurgeryEngine.EvaluateSurgicalInstallation(
-                graftKind,
-                doctorMedicalSkill: 12.0f,
-                doctorManipulation: Math.Clamp(manip, 0.1f, 1.5f),
-                doctorSight: Math.Clamp(sight, 0.1f, 1.5f),
-                roomSanitation: 0.85f,
-                ambientLux: 0.70f,
-                isPatientSedated: _colonistAlchemicalState.TissueConcentration >= 0.15f || _colonistPharmacokinetics.ActiveTinctureAntisepticLevel >= 0.25f,
-                rollZeroToOne: roll);
-
-            if (!_lastGraduatedSurgeryResult.IsSuccess && _lastGraduatedSurgeryResult.TraumaticPainInflicted > 0.0f)
+            lock (_colonistHealthLock)
             {
-                _colonistHealth.Pain = Math.Clamp(_colonistHealth.Pain + _lastGraduatedSurgeryResult.TraumaticPainInflicted * 0.25f, 0.0f, 1.0f);
+                _colonistHealth.CalculateCapacities(out _, out _, out float manip, out float sight, out _, out _, out _, out _);
+                float roll = DeterministicUnitFloat(_config.Seed ^ microTick, 955UL);
+                _lastGraduatedSurgeryResult = FantasyProstheticCraftingAndSurgeryEngine.EvaluateSurgicalInstallation(
+                    graftKind,
+                    doctorMedicalSkill: 12.0f,
+                    doctorManipulation: Math.Clamp(manip, 0.1f, 1.5f),
+                    doctorSight: Math.Clamp(sight, 0.1f, 1.5f),
+                    roomSanitation: 0.85f,
+                    ambientLux: 0.70f,
+                    isPatientSedated: _colonistAlchemicalState.TissueConcentration >= 0.15f || _colonistPharmacokinetics.ActiveTinctureAntisepticLevel >= 0.25f,
+                    rollZeroToOne: roll);
+
+                if (_lastGraduatedSurgeryResult.IsSuccess)
+                {
+                    PawnBodyPartIndex targetPart = RunicAugmentationRegistry.GetDef(graftKind).TargetPart;
+                    if (BionicsSurgeryEngine.IsPartCompatible(targetPart, graftKind))
+                    {
+                        _colonistHealth.SetInstalledAugmentation(targetPart, graftKind);
+                        _colonistHealth.CalculateCapacities(out _, out _, out _, out _, out _, out _, out _, out _);
+                    }
+                }
+                else if (_lastGraduatedSurgeryResult.TraumaticPainInflicted > 0.0f)
+                {
+                    _colonistHealth.Pain = Math.Clamp(_colonistHealth.Pain + _lastGraduatedSurgeryResult.TraumaticPainInflicted * 0.25f, 0.0f, 1.0f);
+                }
             }
         }
 

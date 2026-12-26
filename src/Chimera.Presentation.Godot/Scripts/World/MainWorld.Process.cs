@@ -59,6 +59,9 @@ public partial class MainWorld
         RenderManaBossArena();
         RenderHollowEarthDimension();
         RenderCd5To10AndOcean();
+        RenderClusterCollapseAndAutoConvert();
+        RenderPlanetaryCollision();
+        RenderEcologyBridgeHud();
         t = MarkFrameSection(FrameSection.SporeLight, t);
         long handoffStart = System.Diagnostics.Stopwatch.GetTimestamp();
         ProcessChunkMeshHandoff();

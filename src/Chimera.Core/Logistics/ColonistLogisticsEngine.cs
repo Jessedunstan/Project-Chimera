@@ -3,7 +3,11 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
+using Chimera.Core.Ecology;
+using Chimera.Core.Macro.Architecture;
+using Chimera.Core.Macro.Flora;
 using Chimera.Core.Macro.Geology;
+using Chimera.Core.Macro.Materials;
 using Chimera.Core.Presentation;
 using Chimera.Core.Voxels;
 
@@ -20,7 +24,8 @@ public enum ColonistUtilityAction : byte
     RestInBed = 3,
     CraftAtWorkshop = 4,
     SocializeAtTavern = 5,
-    HaulStockpilePayload = 6
+    HaulStockpilePayload = 6,
+    ForageFood = 7
 }
 
 /// <summary>
@@ -232,6 +237,8 @@ public sealed class ColonistLogisticsEngine
     private readonly float[] _socialSeekBias;
     private readonly float[] _taskOutputDelta;
     private readonly float[] _tavernSocialDelta;
+    private readonly byte[] _mealTicksRemaining;
+    private readonly byte[] _forageTicksAccumulated;
 
     // Shared settlement landmarks (derived procedurally from world seed / shelter coordinates)
     public Vector3 DiningStockpilePos { get; set; }
@@ -240,17 +247,95 @@ public sealed class ColonistLogisticsEngine
     public Vector3 WorkshopPos { get; set; }
     public Vector3 TavernPos { get; set; }
     public Vector3 OreStockpilePos { get; set; }
+    public Vector3 ForageGroundsPos { get; set; }
 
     public int ColonistCount => _count;
     public StockpileReservationPool StockpilePool => _stockpilePool;
     public IVoxelVolume? WorldVolume { get; set; }
     public GeologicalStratigraphyGenerator? Stratigraphy { get; set; }
+    public ConstructionMaterialStockpile? ColonyStockpile { get; set; }
+    public CavernFloraSimEngine? FloraEngine { get; set; }
+    public int DormitoryBedCount { get; set; }
     public int FoodStoreUnits { get; private set; } = 256;
-    public float Daylight01 { get; set; } = 1.0f;
+
+    private float _daylight01 = 1.0f;
+    private bool _hasExternalDaylightOverride;
+
+    public float Daylight01
+    {
+        get => _daylight01;
+        set
+        {
+            _daylight01 = Math.Clamp(value, 0.0f, 1.0f);
+            _hasExternalDaylightOverride = true;
+        }
+    }
+
+    public void ClearDaylightOverride() => _hasExternalDaylightOverride = false;
+    public int TotalFoodConsumed { get; private set; }
+    public int TotalForagedUnits { get; private set; }
+
+    /// <summary>Total real food units available across the attached <see cref="ColonyStockpile"/> and local pantry buffer.</summary>
+    public int AvailableFoodUnits => FoodStoreUnits + GetStockpileFoodUnits();
 
     public void RestockFood(int units)
     {
         if (units > 0) FoodStoreUnits += units;
+    }
+
+    /// <summary>Withdraws up to <paramref name="maxUnits"/> real food units from the stockpile/pantry. Returns actual units withdrawn.</summary>
+    public int WithdrawFoodUnits(int maxUnits)
+    {
+        if (maxUnits <= 0) return 0;
+        int withdrawn = 0;
+        if (ColonyStockpile != null && !ColonyStockpile.IsUnlimited)
+        {
+            withdrawn += ColonyStockpile.Withdraw(MaterialId.FloraPlumpHelmet, maxUnits - withdrawn);
+            if (withdrawn < maxUnits) withdrawn += ColonyStockpile.Withdraw(MaterialId.FloraCaveWheat, maxUnits - withdrawn);
+            if (withdrawn < maxUnits) withdrawn += ColonyStockpile.Withdraw(MaterialId.FloraSporeCap, maxUnits - withdrawn);
+        }
+
+        if (withdrawn < maxUnits && FoodStoreUnits > 0)
+        {
+            int localTake = Math.Min(FoodStoreUnits, maxUnits - withdrawn);
+            FoodStoreUnits -= localTake;
+            withdrawn += localTake;
+        }
+        return withdrawn;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private int GetStockpileFoodUnits()
+    {
+        if (ColonyStockpile == null || ColonyStockpile.IsUnlimited) return 0;
+        return ColonyStockpile.GetUnits(MaterialId.FloraPlumpHelmet)
+             + ColonyStockpile.GetUnits(MaterialId.FloraCaveWheat)
+             + ColonyStockpile.GetUnits(MaterialId.FloraSporeCap);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool TryConsumeOneFoodUnit()
+    {
+        if (WithdrawFoodUnits(1) == 1)
+        {
+            TotalFoodConsumed++;
+            return true;
+        }
+        return false;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void DepositForagedSurplus(int units)
+    {
+        if (units <= 0) return;
+        if (ColonyStockpile != null && !ColonyStockpile.IsUnlimited)
+        {
+            ColonyStockpile.Deposit(MaterialId.FloraPlumpHelmet, units);
+        }
+        else
+        {
+            FoodStoreUnits += units;
+        }
     }
 
     public ColonistLogisticsEngine(int colonistCount = 256, int stockpileCapacity = 256)
@@ -271,6 +356,9 @@ public sealed class ColonistLogisticsEngine
         _socialSeekBias = new float[_count];
         _taskOutputDelta = new float[_count];
         _tavernSocialDelta = new float[_count];
+        _mealTicksRemaining = new byte[_count];
+        _forageTicksAccumulated = new byte[_count];
+        DormitoryBedCount = _count;
 
         DiningStockpilePos = new Vector3(12f, 60f, 12f);
         WellWaterPos = new Vector3(20f, 60f, 10f);
@@ -278,6 +366,7 @@ public sealed class ColonistLogisticsEngine
         WorkshopPos = new Vector3(28f, 60f, 18f);
         TavernPos = new Vector3(16f, 60f, 26f);
         OreStockpilePos = new Vector3(34f, 60f, 12f);
+        ForageGroundsPos = new Vector3(-4f, 60f, -2f);
 
         for (int i = 0; i < _count; i++)
         {
@@ -357,6 +446,7 @@ public sealed class ColonistLogisticsEngine
         WorkshopPos = settlementCenter + new Vector3(12f, 0f, 2f);
         TavernPos = settlementCenter + new Vector3(0f, 0f, 10f);
         OreStockpilePos = settlementCenter + new Vector3(18f, 0f, -4f);
+        ForageGroundsPos = settlementCenter + new Vector3(-16f, 0f, -14f);
 
         for (int i = 0; i < _count; i++)
         {
@@ -464,9 +554,20 @@ public sealed class ColonistLogisticsEngine
         int colonistIndex,
         out Vector3 bestTarget,
         out float bestScore)
+        => EvaluateOptimalAction(colonistIndex, Daylight01, out bestTarget, out bestScore);
+
+    /// <summary>
+    /// Selects the highest-utility action for a colonist by index using explicit <paramref name="daylight01"/> circadian weighting (0B GC).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ColonistUtilityAction EvaluateOptimalAction(
+        int colonistIndex,
+        float daylight01,
+        out Vector3 bestTarget,
+        out float bestScore)
     {
         float extraBias = (uint)colonistIndex < (uint)_count ? _socialSeekBias[colonistIndex] : 0.0f;
-        return EvaluateOptimalAction(ref _colonists[colonistIndex], extraBias, out bestTarget, out bestScore);
+        return EvaluateOptimalAction(ref _colonists[colonistIndex], extraBias, daylight01, out bestTarget, out bestScore);
     }
 
     /// <summary>
@@ -477,34 +578,51 @@ public sealed class ColonistLogisticsEngine
         ref ColonistLogisticsRecord colonist,
         out Vector3 bestTarget,
         out float bestScore)
+        => EvaluateOptimalAction(ref colonist, Daylight01, out bestTarget, out bestScore);
+
+    /// <summary>
+    /// Selects the highest-utility action for a single colonist using explicit <paramref name="daylight01"/> circadian weighting.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ColonistUtilityAction EvaluateOptimalAction(
+        ref ColonistLogisticsRecord colonist,
+        float daylight01,
+        out Vector3 bestTarget,
+        out float bestScore)
     {
         float momentumBias = colonist.Somatic.MoraleMomentum < -0.15f
             ? MathF.Min(0.85f, -colonist.Somatic.MoraleMomentum * 0.75f)
             : 0.0f;
-        return EvaluateOptimalAction(ref colonist, momentumBias, out bestTarget, out bestScore);
+        return EvaluateOptimalAction(ref colonist, momentumBias, daylight01, out bestTarget, out bestScore);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private ColonistUtilityAction EvaluateOptimalAction(
         ref ColonistLogisticsRecord colonist,
         float socialSeekBias,
+        float daylight01,
         out Vector3 bestTarget,
         out float bestScore)
     {
         Vector3 pos = colonist.Position;
+        float clampedDaylight = Math.Clamp(daylight01, 0.0f, 1.0f);
+        float circadianRestWeight = 1.15f + ((1.0f - clampedDaylight) * 0.85f);
 
-        float uEat = EvaluateActionUtility(colonist.Somatic.Hunger, 1.35f, Vector3.Distance(pos, DiningStockpilePos));
+        bool hasStockpileFood = AvailableFoodUnits > 0;
+        ColonistUtilityAction foodAction = hasStockpileFood ? ColonistUtilityAction.EatRation : ColonistUtilityAction.ForageFood;
+        Vector3 foodTarget = hasStockpileFood ? DiningStockpilePos : ForageGroundsPos;
+        float uFood = EvaluateActionUtility(colonist.Somatic.Hunger, 1.35f, Vector3.Distance(pos, foodTarget));
         float uDrink = EvaluateActionUtility(colonist.Somatic.Thirst, 1.45f, Vector3.Distance(pos, WellWaterPos));
-        float uRest = EvaluateActionUtility(colonist.Somatic.Fatigue, 1.15f, Vector3.Distance(pos, DormitoryPos));
+        float uRest = EvaluateActionUtility(colonist.Somatic.Fatigue, circadianRestWeight, Vector3.Distance(pos, DormitoryPos));
         float uCraft = EvaluateActionUtility(colonist.Somatic.CraftAffiliation, 0.85f, Vector3.Distance(pos, WorkshopPos));
         float socialDrive = colonist.Somatic.SocialBonding + (colonist.Somatic.CognitiveStress * 0.5f) + socialSeekBias;
         float socialWeight = 0.80f + (socialSeekBias > 0.01f ? 0.55f * MathF.Min(1.0f, socialSeekBias) : 0.0f);
         float uSocial = EvaluateActionUtility(socialDrive, socialWeight, Vector3.Distance(pos, TavernPos));
         float uHaul = EvaluateActionUtility(0.65f, 0.78f, Vector3.Distance(pos, OreStockpilePos));
 
-        ColonistUtilityAction bestAction = ColonistUtilityAction.EatRation;
-        bestTarget = DiningStockpilePos;
-        bestScore = uEat;
+        ColonistUtilityAction bestAction = foodAction;
+        bestTarget = foodTarget;
+        bestScore = uFood;
 
         if (uDrink > bestScore) { bestScore = uDrink; bestAction = ColonistUtilityAction.DrinkWater; bestTarget = WellWaterPos; }
         if (uRest > bestScore) { bestScore = uRest; bestAction = ColonistUtilityAction.RestInBed; bestTarget = DormitoryPos; }
@@ -605,6 +723,29 @@ public sealed class ColonistLogisticsEngine
         => StepMicroTick(microTickIndex, WorldVolume, Stratigraphy);
 
     /// <summary>
+    /// Advances all colonists by one discrete 60Hz micro-tick using explicit <paramref name="daylight01"/> circadian rhythm (0B GC).
+    /// </summary>
+    public void StepMicroTick(ulong microTickIndex, float daylight01)
+    {
+        Daylight01 = Math.Clamp(daylight01, 0.0f, 1.0f);
+        StepMicroTick(microTickIndex, WorldVolume, Stratigraphy);
+    }
+
+    /// <summary>
+    /// Advances all colonists by one discrete 60Hz micro-tick with optional <see cref="IVoxelVolume"/>
+    /// wall/surface collision and explicit <paramref name="daylight01"/> circadian rhythm (0B GC).
+    /// </summary>
+    public void StepMicroTick(
+        ulong microTickIndex,
+        IVoxelVolume? world,
+        GeologicalStratigraphyGenerator? stratigraphy,
+        float daylight01)
+    {
+        Daylight01 = Math.Clamp(daylight01, 0.0f, 1.0f);
+        StepMicroTick(microTickIndex, world, stratigraphy);
+    }
+
+    /// <summary>
     /// Advances all colonists by one discrete 60Hz micro-tick with optional <see cref="IVoxelVolume"/>
     /// wall/surface collision and 1-block step-up (0-byte steady-state GC).
     /// </summary>
@@ -613,7 +754,17 @@ public sealed class ColonistLogisticsEngine
         IVoxelVolume? world,
         GeologicalStratigraphyGenerator? stratigraphy = null)
     {
+        if (!_hasExternalDaylightOverride)
+        {
+            _daylight01 = WorldDaylightCycle.ComputeDaylight01(microTickIndex);
+        }
+
         bool isDecisionEpoch = (microTickIndex % 60UL) == 0UL;
+        float clampedDaylight = Math.Clamp(_daylight01, 0.0f, 1.0f);
+        float circadianRestWeight = 1.15f + ((1.0f - clampedDaylight) * 0.85f);
+        bool hasStockpileFood = AvailableFoodUnits > 0;
+        Vector3 foodTargetPos = hasStockpileFood ? DiningStockpilePos : ForageGroundsPos;
+        int bedsOccupiedThisTick = 0;
 
         // 1. Gather SoA somatic lanes & SIMD-integrate metabolic drift across all colonists
         for (int i = 0; i < _count; i++)
@@ -631,14 +782,14 @@ public sealed class ColonistLogisticsEngine
             for (int i = 0; i < _count; i++)
             {
                 Vector3 pos = _colonists[i].Position;
-                _soaDistEat[i] = Vector3.Distance(pos, DiningStockpilePos);
+                _soaDistEat[i] = Vector3.Distance(pos, foodTargetPos);
                 _soaDistDrink[i] = Vector3.Distance(pos, WellWaterPos);
                 _soaDistRest[i] = Vector3.Distance(pos, DormitoryPos);
             }
 
             EvaluateQuadraticUtilitySimd(_soaHunger, _soaDistEat, _soaUtilEat, 1.35f);
             EvaluateQuadraticUtilitySimd(_soaThirst, _soaDistDrink, _soaUtilDrink, 1.45f);
-            EvaluateQuadraticUtilitySimd(_soaFatigue, _soaDistRest, _soaUtilRest, 1.15f);
+            EvaluateQuadraticUtilitySimd(_soaFatigue, _soaDistRest, _soaUtilRest, circadianRestWeight);
         }
 
         for (int i = 0; i < _count; i++)
@@ -654,7 +805,7 @@ public sealed class ColonistLogisticsEngine
             if (isDecisionEpoch)
             {
                 Vector3 pos = col.Position;
-                float uEat = _soaUtilEat[i];
+                float uFood = _soaUtilEat[i];
                 float uDrink = _soaUtilDrink[i];
                 float uRest = _soaUtilRest[i];
                 float uCraft = EvaluateActionUtility(col.Somatic.CraftAffiliation, 0.85f, Vector3.Distance(pos, WorkshopPos));
@@ -664,9 +815,9 @@ public sealed class ColonistLogisticsEngine
                 float uSocial = EvaluateActionUtility(socialDrive, socialWeight, Vector3.Distance(pos, TavernPos));
                 float uHaul = EvaluateActionUtility(0.65f, 0.78f, Vector3.Distance(pos, OreStockpilePos));
 
-                ColonistUtilityAction chosen = ColonistUtilityAction.EatRation;
-                Vector3 target = DiningStockpilePos;
-                float score = uEat;
+                ColonistUtilityAction chosen = hasStockpileFood ? ColonistUtilityAction.EatRation : ColonistUtilityAction.ForageFood;
+                Vector3 target = foodTargetPos;
+                float score = uFood;
 
                 if (uDrink > score) { score = uDrink; chosen = ColonistUtilityAction.DrinkWater; target = WellWaterPos; }
                 if (uRest > score) { score = uRest; chosen = ColonistUtilityAction.RestInBed; target = DormitoryPos; }
@@ -704,13 +855,13 @@ public sealed class ColonistLogisticsEngine
 
             // 4. Advance colonist smoothly toward target (with IVoxelVolume wall/surface collision when available)
             Vector3 toTarget = col.TargetPosition - col.Position;
-            float distSq = toTarget.LengthSquared();
-            if (distSq > 0.25f)
+            float horizSq = (toTarget.X * toTarget.X) + (toTarget.Z * toTarget.Z);
+            bool hasArrived = horizSq <= 0.25f && MathF.Abs(toTarget.Y) <= 1.75f;
+            if (!hasArrived)
             {
                 float step = col.EffectiveWalkSpeedMps * DiscreteDt;
                 if (world != null)
                 {
-                    float horizSq = (toTarget.X * toTarget.X) + (toTarget.Z * toTarget.Z);
                     if (horizSq > 1e-4f)
                     {
                         float horizDist = MathF.Sqrt(horizSq);
@@ -724,7 +875,7 @@ public sealed class ColonistLogisticsEngine
                 }
                 else
                 {
-                    float dist = MathF.Sqrt(distSq);
+                    float dist = toTarget.Length();
                     col.Position += (toTarget / dist) * MathF.Min(dist, step);
                 }
             }
@@ -734,18 +885,74 @@ public sealed class ColonistLogisticsEngine
                 switch (col.ActiveAction)
                 {
                     case ColonistUtilityAction.EatRation:
-                        if (FoodStoreUnits > 0 && col.Somatic.Hunger > 0.05f)
+                        if (_mealTicksRemaining[i] > 0)
                         {
-                            if (col.Somatic.Hunger >= 0.25f) FoodStoreUnits--;
-                            col.Somatic.Hunger = MathF.Max(0.0f, col.Somatic.Hunger - 0.15f * DiscreteDt);
+                            _mealTicksRemaining[i]--;
+                            col.Somatic.Hunger = MathF.Max(0.0f, col.Somatic.Hunger - (0.55f / 60.0f));
+                        }
+                        else if (col.Somatic.Hunger > 0.05f)
+                        {
+                            if (TryConsumeOneFoodUnit())
+                            {
+                                _mealTicksRemaining[i] = 59;
+                                col.Somatic.Hunger = MathF.Max(0.0f, col.Somatic.Hunger - (0.55f / 60.0f));
+                            }
+                            else
+                            {
+                                // Stockpile exhausted: transition to real foraging instead of magical hunger restore
+                                col.ActiveAction = ColonistUtilityAction.ForageFood;
+                                col.TargetPosition = TryLocateWildFlora(world, col.Position, out Vector3 floraPos)
+                                    ? floraPos
+                                    : ForageGroundsPos;
+                                _forageTicksAccumulated[i] = 0;
+                            }
+                        }
+                        break;
+                    case ColonistUtilityAction.ForageFood:
+                        if (TryForageWorldFlora(world, col.Position, out int harvestedUnits))
+                        {
+                            TotalForagedUnits += harvestedUnits;
+                            TotalFoodConsumed++;
+                            col.Somatic.Hunger = MathF.Max(0.0f, col.Somatic.Hunger - 0.55f);
+                            DepositForagedSurplus(harvestedUnits - 1);
+                            _forageTicksAccumulated[i] = 0;
+                        }
+                        else
+                        {
+                            _forageTicksAccumulated[i]++;
+                            if (_forageTicksAccumulated[i] >= 90)
+                            {
+                                _forageTicksAccumulated[i] = 0;
+                                if (TryLocateWildFlora(world, col.Position, out Vector3 nearbyFlora))
+                                {
+                                    col.TargetPosition = nearbyFlora;
+                                }
+                            }
                         }
                         break;
                     case ColonistUtilityAction.DrinkWater:
                         col.Somatic.Thirst = MathF.Max(0.0f, col.Somatic.Thirst - 0.22f * DiscreteDt);
                         break;
                     case ColonistUtilityAction.RestInBed:
-                        float restRate = Daylight01 < 0.30f ? 0.16f : 0.12f;
-                        col.Somatic.Fatigue = MathF.Max(0.0f, col.Somatic.Fatigue - restRate * DiscreteDt);
+                        bool hasBedSlot = bedsOccupiedThisTick < DormitoryBedCount;
+                        bool hasBed = world == null ? hasBedSlot : (hasBedSlot && HasBedOrPreparedFloor(world, col.Position));
+                        if (hasBed) bedsOccupiedThisTick++;
+                        bool hasShelter = world == null || HasOverheadShelter(world, col.Position);
+                        float bedFactor = hasBed ? 1.0f : 0.45f;
+                        float shelterFactor = hasShelter ? 1.0f : 0.65f;
+                        float circadianFactor = 0.70f + ((1.0f - clampedDaylight) * 0.65f);
+                        float restRate = 0.14f * bedFactor * shelterFactor * circadianFactor;
+                        float minFatigueFloor = hasBed ? 0.0f : 0.15f;
+                        col.Somatic.Fatigue = MathF.Max(minFatigueFloor, col.Somatic.Fatigue - (restRate * DiscreteDt));
+                        if (hasBed)
+                        {
+                            col.Somatic.CognitiveStress = MathF.Max(0.0f, col.Somatic.CognitiveStress - (0.03f * bedFactor * shelterFactor * circadianFactor * DiscreteDt));
+                        }
+                        else
+                        {
+                            // Ground-sleep penalty when no bed or prepared floor is available
+                            col.Somatic.CognitiveStress = MathF.Min(1.0f, col.Somatic.CognitiveStress + (0.015f * DiscreteDt));
+                        }
                         break;
                     case ColonistUtilityAction.CraftAtWorkshop:
                         _taskOutputDelta[i] += 1.0f * DiscreteDt;
@@ -924,5 +1131,146 @@ public sealed class ColonistLogisticsEngine
         {
             pos.Y = stratigraphy.GetContinuousSurfaceElevation(pos.X, pos.Z);
         }
+    }
+
+    private static bool HasOverheadShelter(IVoxelVolume world, Vector3 pos)
+    {
+        int ix = (int)MathF.Floor(pos.X);
+        int iy = (int)MathF.Floor(pos.Y);
+        int iz = (int)MathF.Floor(pos.Z);
+        for (int dy = 2; dy <= 10; dy++)
+        {
+            if (world.GetVoxel(ix, iy + dy, iz).IsSolid)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool HasBedOrPreparedFloor(IVoxelVolume world, Vector3 pos)
+    {
+        int ix = (int)MathF.Floor(pos.X);
+        int iy = (int)MathF.Floor(pos.Y);
+        int iz = (int)MathF.Floor(pos.Z);
+        for (int dx = -1; dx <= 1; dx++)
+        {
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                Voxel floor = world.GetVoxel(ix + dx, iy - 1, iz + dz);
+                Voxel body = world.GetVoxel(ix + dx, iy, iz + dz);
+                if (floor.IsPlayerBuilt || floor.IsArchitectural || body.IsPlayerBuilt ||
+                    floor.Material is MaterialId.WoodOak or MaterialId.WoodPine or MaterialId.WoodTowerCap ||
+                    body.Material is MaterialId.WoodOak or MaterialId.WoodPine or MaterialId.WoodTowerCap)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private bool TryLocateWildFlora(IVoxelVolume? world, Vector3 pos, out Vector3 floraPos)
+    {
+        floraPos = default;
+        if (FloraEngine != null)
+        {
+            var crops = FloraEngine.Crops;
+            float bestDistSq = float.PositiveInfinity;
+            int bestIdx = -1;
+            for (int i = 0; i < crops.Length; i++)
+            {
+                ref readonly var crop = ref crops[i];
+                if (!crop.Active || crop.Stage != FungalGrowthStage.Mature) continue;
+                float dSq = Vector3.DistanceSquared(pos, new Vector3(crop.WorldX + 0.5f, crop.WorldY, crop.WorldZ + 0.5f));
+                if (dSq < bestDistSq)
+                {
+                    bestDistSq = dSq;
+                    bestIdx = i;
+                }
+            }
+            if (bestIdx >= 0)
+            {
+                ref readonly var chosen = ref crops[bestIdx];
+                floraPos = new Vector3(chosen.WorldX + 0.5f, chosen.WorldY, chosen.WorldZ + 0.5f);
+                return true;
+            }
+        }
+
+        if (world == null) return false;
+
+        int cx = (int)MathF.Floor(pos.X);
+        int cy = (int)MathF.Floor(pos.Y);
+        int cz = (int)MathF.Floor(pos.Z);
+        for (int r = 1; r <= 12; r++)
+        {
+            for (int dx = -r; dx <= r; dx++)
+            {
+                for (int dz = -r; dz <= r; dz++)
+                {
+                    if (Math.Max(Math.Abs(dx), Math.Abs(dz)) != r) continue;
+                    for (int dy = -2; dy <= 3; dy++)
+                    {
+                        int x = cx + dx, y = cy + dy, z = cz + dz;
+                        MaterialId mat = world.GetVoxel(x, y, z).Material;
+                        if (mat is MaterialId.FloraPlumpHelmet or MaterialId.FloraSporeCap or MaterialId.FloraCaveWheat)
+                        {
+                            floraPos = new Vector3(x + 0.5f, y, z + 0.5f);
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    private bool TryForageWorldFlora(IVoxelVolume? world, Vector3 pos, out int harvestedUnits)
+    {
+        harvestedUnits = 0;
+        if (world is not VoxelWorld vw) return false;
+
+        int cx = (int)MathF.Floor(pos.X);
+        int cy = (int)MathF.Floor(pos.Y);
+        int cz = (int)MathF.Floor(pos.Z);
+
+        for (int r = 0; r <= 3; r++)
+        {
+            for (int dx = -r; dx <= r; dx++)
+            {
+                for (int dz = -r; dz <= r; dz++)
+                {
+                    if (Math.Max(Math.Abs(dx), Math.Abs(dz)) != r) continue;
+                    for (int dy = -1; dy <= 2; dy++)
+                    {
+                        int x = cx + dx, y = cy + dy, z = cz + dz;
+                        MaterialId mat = vw.GetVoxel(x, y, z).Material;
+                        if (mat == MaterialId.FloraPlumpHelmet)
+                        {
+                            if (FloraEngine != null && FloraEngine.HarvestCrop(x, y, z, vw, out var yield) && yield.PlumpHelmets > 0)
+                            {
+                                harvestedUnits = (int)yield.PlumpHelmets;
+                                return true;
+                            }
+                            vw.SetVoxel(x, y, z, Voxel.Air);
+                            harvestedUnits = 1;
+                            return true;
+                        }
+                        if (mat is MaterialId.FloraSporeCap or MaterialId.FloraCaveWheat)
+                        {
+                            if (FloraEngine != null && mat == MaterialId.FloraSporeCap && FloraEngine.HarvestCanopy(x, y, z, vw, out var canopy) && canopy.ForagedCaps > 0)
+                            {
+                                harvestedUnits = (int)canopy.ForagedCaps;
+                                return true;
+                            }
+                            vw.SetVoxel(x, y, z, Voxel.Air);
+                            harvestedUnits = 1;
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        return false;
     }
 }

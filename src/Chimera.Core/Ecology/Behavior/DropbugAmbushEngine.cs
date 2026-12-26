@@ -2,8 +2,10 @@ using System;
 using System.Numerics;
 using Chimera.Core.Ecology;
 using Chimera.Core.Ecology.FoodWeb;
-using Chimera.Core.Voxels;
+using Chimera.Core.Genetics;
 using Chimera.Core.Macro.Materials;
+using Chimera.Core.Micro.Psychology;
+using Chimera.Core.Voxels;
 
 namespace Chimera.Core.Ecology.Behavior;
 
@@ -38,6 +40,7 @@ public sealed class DropbugAmbushEngine
 
     public DropbugState State { get; private set; } = DropbugState.CeilingStalking;
     public CreatureEcologyVitality Vitality = CreatureEcologyVitality.Create(0xD20B6u, TrophicLevel.SecondaryConsumer, isNocturnal: true);
+    public CreatureSomaticState Somatic = CreatureSomaticState.Create(0xD20B6u, isNocturnal: true, isCarnivore: true);
     public Vector3 Position { get; set; }
     public Vector3 Velocity { get; set; }
     public float MassKg { get; set; } = DefaultMassKg;
@@ -51,6 +54,7 @@ public sealed class DropbugAmbushEngine
     public float ClampDurationSeconds { get; private set; }
     public float StunRemainingSeconds { get; private set; }
     public float LastImpactShearStressMpa { get; private set; }
+    public float TotalConsumedBiomassKg => Somatic.TotalConsumedBiomassKg;
 
     public DropbugAmbushEngine(Vector3 initialCeilingPos, float massKg = DefaultMassKg)
     {
@@ -61,8 +65,24 @@ public sealed class DropbugAmbushEngine
         SurfaceNormal = -Vector3.UnitY;
     }
 
+    public void ApplyGenome(in MultiSpeciesGenome genome)
+    {
+        Somatic.ApplyGenome(in genome);
+        Vitality.BodyScale = Somatic.SizeScale;
+        Vitality.MetabolicRate = Somatic.MetabolismScale;
+    }
+
+    public void ApplyGenome(in DwarfGenome genome)
+    {
+        Somatic.ApplyGenome(in genome);
+        Vitality.BodyScale = Somatic.SizeScale;
+        Vitality.MetabolicRate = Somatic.MetabolismScale;
+    }
+
+    public float DrainConsumedBiomassDeltaKg() => Somatic.DrainBiomassDeltaKg();
+
     /// <summary>
-    /// Executes a discrete 60Hz micro-tick simulation step.
+    /// Executes a discrete 60Hz micro-tick simulation step (backward-compatible overload).
     /// </summary>
     public void StepSimulation(
         ulong microTickIndex,
@@ -72,7 +92,31 @@ public sealed class DropbugAmbushEngine
         IVoxelVolume? voxelVolume = null,
         float gravity = 9.81f)
     {
+        StepSimulation(microTickIndex, potentialTargetPositions, potentialTargetVelocities, potentialTargetIds, voxelVolume, gravity, daylight01: 1.0f, foodWeb: null, preySpeciesId: null, preyBodyMassKg: 15.0f);
+    }
+
+    /// <summary>
+    /// Executes a discrete 60Hz micro-tick simulation step with full nocturnal circadian activity,
+    /// somatic homeostasis, and real prey biomass consumption on mandibular clamp.
+    /// </summary>
+    public void StepSimulation(
+        ulong microTickIndex,
+        ReadOnlySpan<Vector3> potentialTargetPositions,
+        ReadOnlySpan<Vector3> potentialTargetVelocities,
+        ReadOnlySpan<ulong> potentialTargetIds,
+        IVoxelVolume? voxelVolume,
+        float gravity,
+        float daylight01,
+        FoodWebEcosystem? foodWeb = null,
+        string? preySpeciesId = null,
+        float preyBodyMassKg = 15.0f)
+    {
         float dt = 1.0f / 60.0f;
+        bool isExerting = State == DropbugState.AmbushDescent ||
+                          State == DropbugState.MandibularClamp ||
+                          State == DropbugState.WallAscent;
+        Somatic.StepSomatic(microTickIndex, dt, daylight01, isExerting, hasTarget: potentialTargetPositions.Length > 0);
+        Vitality.Step(dt, daylight01, isExerting);
 
         switch (State)
         {
@@ -86,7 +130,7 @@ public sealed class DropbugAmbushEngine
                 break;
 
             case DropbugState.MandibularClamp:
-                UpdateMandibularClamp(dt);
+                UpdateMandibularClamp(dt, microTickIndex, foodWeb, preySpeciesId, preyBodyMassKg);
                 break;
 
             case DropbugState.FloorStunned:
@@ -97,6 +141,11 @@ public sealed class DropbugAmbushEngine
                 UpdateWallAscent(dt, voxelVolume);
                 break;
         }
+
+        Vitality.Hunger01 = Somatic.Hunger01;
+        Vitality.Stamina01 = Somatic.Stamina01;
+        Vitality.RestEnergy01 = 1.0f - Somatic.Fatigue01;
+        Vitality.Fear01 = Somatic.Fear01;
     }
 
     private void UpdateCeilingStalking(
@@ -138,7 +187,12 @@ public sealed class DropbugAmbushEngine
             Vector3 predictedHorizOffset = new Vector3(predictedTargetPos.X - Position.X, 0, predictedTargetPos.Z - Position.Z);
             float interceptDist = predictedHorizOffset.Length();
 
-            if (interceptDist <= AmbushRadius && interceptDist < bestScore)
+            // Nocturnal predators surge in ambush sensitivity at night/dusk; daytime resting contracts radius
+            float effectiveAmbushRadius = Somatic.BehaviorMode == CreatureBehaviorMode.Resting
+                ? AmbushRadius * 0.50f
+                : AmbushRadius * (0.85f + 0.35f * Somatic.CircadianActivity01 * Somatic.AggressionScale);
+
+            if (interceptDist <= effectiveAmbushRadius && interceptDist < bestScore)
             {
                 bestScore = interceptDist;
                 bestIndex = i;
@@ -206,8 +260,30 @@ public sealed class DropbugAmbushEngine
         }
     }
 
-    private void UpdateMandibularClamp(float dt)
+    private void UpdateMandibularClamp(
+        float dt,
+        ulong microTickIndex,
+        FoodWebEcosystem? foodWeb,
+        string? preySpeciesId,
+        float preyBodyMassKg)
     {
+        if ((microTickIndex % 30UL) == 0UL && Somatic.Hunger01 > 0.05f && preyBodyMassKg > 0.0f)
+        {
+            float biteKg = MathF.Min(preyBodyMassKg * 0.15f, 1.8f * Somatic.SizeScale);
+            float consumed = Somatic.ConsumePreyBiomass(
+                biteKg,
+                MassKg * Somatic.SizeScale,
+                foodWeb,
+                "Dropbug",
+                preySpeciesId,
+                TrophicLevel.PrimaryConsumer,
+                microTickIndex);
+            if (consumed > 0.0f)
+            {
+                Vitality.ConsumeMeal(Math.Clamp(consumed / MathF.Max(1.0f, MassKg * 0.20f), 0.05f, 1.0f), microTickIndex);
+            }
+        }
+
         ClampDurationSeconds -= dt;
         if (ClampDurationSeconds <= 0)
         {
@@ -229,8 +305,8 @@ public sealed class DropbugAmbushEngine
     {
         GripFactor = 0.85f;
         SurfaceNormal = Vector3.UnitX; // Wall crawling
-        // Climb upward at 3.0 m/s until reaching cavern ceiling
-        float climbSpeed = 3.0f;
+        // Climb upward at 3.0 m/s scaled by genetics and circadian vigor until reaching cavern ceiling
+        float climbSpeed = 3.0f * Somatic.SpeedScale * (0.75f + 0.35f * Somatic.CircadianActivity01);
         Position += new Vector3(0, climbSpeed * dt, 0);
 
         if (voxelVolume != null)

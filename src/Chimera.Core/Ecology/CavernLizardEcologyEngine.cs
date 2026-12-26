@@ -11,6 +11,9 @@
 using System;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Chimera.Core.Ecology.FoodWeb;
+using Chimera.Core.Genetics;
+using Chimera.Core.Micro.Psychology;
 using Chimera.Core.Voxels;
 
 namespace Chimera.Core.Ecology
@@ -168,6 +171,253 @@ namespace Chimera.Core.Ecology
     }
 
     /// <summary>
+    /// Unified somatic behavior modes shared across Chimera.Core creature engines.
+    /// </summary>
+    public enum CreatureBehaviorMode : byte
+    {
+        Patrolling = 0,
+        Foraging = 1,
+        Hunting = 2,
+        Resting = 3,
+        Fleeing = 4
+    }
+
+    /// <summary>
+    /// Unmanaged, blittable somatic, circadian, and genetic multiplier state (64 bytes, 0-byte GC).
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
+    public struct CreatureSomaticState
+    {
+        // Somatic Homeostasis
+        public float Hunger01;
+        public float Fatigue01;
+        public float Fear01;
+        public float Stamina01;
+        public float CircadianActivity01;
+
+        // Genetic Multipliers (derivable from MultiSpeciesGenome or DwarfGenome)
+        public float MetabolismScale;
+        public float SpeedScale;
+        public float SizeScale;
+        public float AggressionScale;
+
+        // Trophic Biomass Consumption Telemetry
+        public float LastConsumedBiomassKg;
+        public float TotalConsumedBiomassKg;
+        public float PendingBiomassDeltaKg;
+        public ulong LastFedMicroTick;
+
+        // Mode & Circadian Flags
+        public CreatureBehaviorMode BehaviorMode;
+        public byte IsNocturnal;
+        public byte IsCarnivore;
+        public byte IsSleeping;
+
+        public static CreatureSomaticState Create(
+            uint genomeSeed,
+            bool isNocturnal,
+            bool isCarnivore,
+            float initialHunger01 = 0.25f,
+            float initialDaylight01 = 1.0f)
+        {
+            uint h = genomeSeed ^ 0x9E3779B9u;
+            h ^= h >> 16;
+            h *= 0x85EBCA6Bu;
+            h ^= h >> 13;
+
+            float metab = 0.85f + ((h & 0xFF) / 255.0f) * 0.30f;
+            float speed = 0.88f + (((h >> 8) & 0xFF) / 255.0f) * 0.26f;
+            float size = 0.85f + (((h >> 16) & 0xFF) / 255.0f) * 0.32f;
+            float aggr = 0.80f + (((h >> 24) & 0xFF) / 255.0f) * 0.40f;
+
+            float d = Math.Clamp(initialDaylight01, 0.0f, 1.0f);
+            float initialCircadian = isNocturnal
+                ? Math.Clamp(1.0f - d * 0.85f, 0.15f, 1.0f)
+                : Math.Clamp(0.15f + d * 0.85f, 0.15f, 1.0f);
+
+            return new CreatureSomaticState
+            {
+                Hunger01 = Math.Clamp(initialHunger01, 0.0f, 1.0f),
+                Fatigue01 = 0.10f,
+                Fear01 = 0.0f,
+                Stamina01 = 1.0f,
+                CircadianActivity01 = initialCircadian,
+                MetabolismScale = metab,
+                SpeedScale = speed,
+                SizeScale = size,
+                AggressionScale = aggr,
+                LastConsumedBiomassKg = 0.0f,
+                TotalConsumedBiomassKg = 0.0f,
+                PendingBiomassDeltaKg = 0.0f,
+                LastFedMicroTick = 0,
+                BehaviorMode = CreatureBehaviorMode.Patrolling,
+                IsNocturnal = isNocturnal ? (byte)1 : (byte)0,
+                IsCarnivore = isCarnivore ? (byte)1 : (byte)0,
+                IsSleeping = 0
+            };
+        }
+
+        public static CreatureSomaticState FromMultiSpeciesGenome(
+            in MultiSpeciesGenome genome,
+            bool isNocturnal,
+            bool isCarnivore,
+            float initialHunger01 = 0.25f,
+            float initialDaylight01 = 1.0f)
+        {
+            var s = Create((uint)(genome.LineageHash ^ 0xA5A5A5A5UL), isNocturnal, isCarnivore, initialHunger01, initialDaylight01);
+            s.ApplyGenome(in genome);
+            return s;
+        }
+
+        public static CreatureSomaticState FromDwarfGenome(
+            in DwarfGenome genome,
+            bool isNocturnal,
+            bool isCarnivore,
+            float initialHunger01 = 0.25f,
+            float initialDaylight01 = 1.0f)
+        {
+            var s = Create((uint)(genome.LineageHash ^ 0x5A5A5A5AUL), isNocturnal, isCarnivore, initialHunger01, initialDaylight01);
+            s.ApplyGenome(in genome);
+            return s;
+        }
+
+        public void ApplyGenome(in MultiSpeciesGenome genome)
+        {
+            MetabolismScale = Math.Clamp(genome.MetabolicRate / MathF.Max(0.25f, genome.CaloricEfficiency), 0.35f, 3.0f);
+            SpeedScale = Math.Clamp(0.75f + 0.50f * genome.MuscleFastTwitchRatio + 0.15f * genome.Stature, 0.50f, 2.20f);
+            SizeScale = Math.Clamp(genome.Stature * MathF.Cbrt(MathF.Max(0.2f, genome.BoneDensity)), 0.40f, 2.80f);
+            AggressionScale = Math.Clamp(
+                0.65f + 0.45f * genome.MuscleFastTwitchRatio + (genome.KeratinPlateThickness * 0.02f) + (genome.SensoryPitOrganSensitivity * 0.15f),
+                0.40f,
+                2.50f);
+        }
+
+        public void ApplyGenome(in DwarfGenome genome)
+        {
+            MetabolismScale = Math.Clamp(genome.MetabolicRate / MathF.Max(0.25f, genome.CaloricEfficiency), 0.35f, 3.0f);
+            SpeedScale = Math.Clamp(1.0f + (genome.CaloricEfficiency - 1.0f) * 0.35f - (genome.PainSensitivity - 1.0f) * 0.10f, 0.60f, 1.80f);
+            SizeScale = Math.Clamp(0.90f + 0.10f * genome.CaloricEfficiency, 0.70f, 1.50f);
+            AggressionScale = Math.Clamp(1.0f + (1.0f - genome.ConformityWeight) * 0.40f - (genome.PainSensitivity - 1.0f) * 0.20f, 0.40f, 2.00f);
+        }
+
+        public void StepSomatic(
+            ulong microTickIndex,
+            float dt,
+            float daylight01 = 1.0f,
+            bool isExerting = false,
+            bool hasTarget = false,
+            float threatLevel01 = 0.0f)
+        {
+            if (dt <= 0.0f) return;
+
+            float d = Math.Clamp(daylight01, 0.0f, 1.0f);
+            if (threatLevel01 > Fear01)
+            {
+                Fear01 = Math.Clamp(Fear01 + (threatLevel01 - Fear01) * Math.Clamp(dt * 4.0f, 0.0f, 1.0f), 0.0f, 1.0f);
+            }
+            else
+            {
+                Fear01 = Math.Clamp(Fear01 - 0.06f * dt, 0.0f, 1.0f);
+            }
+
+            // Nocturnal creatures surge at night/dusk; diurnal creatures surge in daylight and roost when dark & fatigued
+            float targetCircadian = IsNocturnal != 0
+                ? Math.Clamp(1.0f - d * 0.85f, 0.15f, 1.0f)
+                : Math.Clamp(0.15f + d * 0.85f, 0.15f, 1.0f);
+
+            CircadianActivity01 += (targetCircadian - CircadianActivity01) * Math.Clamp(dt * 1.5f, 0.0f, 1.0f);
+
+            bool offCycle = IsNocturnal == 0 ? (d < 0.35f) : (d > 0.68f);
+            bool needsSleep = (offCycle && (Fatigue01 > 0.35f || Hunger01 < 0.72f)) || Fatigue01 >= 0.85f;
+            bool sleeping = needsSleep && Fear01 < 0.45f && !isExerting;
+
+            IsSleeping = sleeping ? (byte)1 : (byte)0;
+
+            float metab = Math.Clamp(MetabolismScale, 0.35f, 3.0f);
+            float burnMul = sleeping ? 0.35f : (isExerting ? 1.85f : 1.0f);
+            Hunger01 = Math.Clamp(Hunger01 + 0.0014f * metab * burnMul * dt, 0.0f, 1.0f);
+
+            if (sleeping)
+            {
+                Fatigue01 = Math.Clamp(Fatigue01 - 0.032f * dt, 0.0f, 1.0f);
+                Stamina01 = Math.Clamp(Stamina01 + 0.095f * dt, 0.0f, 1.0f);
+                BehaviorMode = CreatureBehaviorMode.Resting;
+            }
+            else
+            {
+                float fatigueDelta = isExerting ? (0.012f * metab) : (0.0025f * metab);
+                Fatigue01 = Math.Clamp(Fatigue01 + fatigueDelta * dt, 0.0f, 1.0f);
+
+                float staminaDelta = isExerting ? (-0.065f * metab / MathF.Max(0.5f, SpeedScale)) : 0.045f;
+                Stamina01 = Math.Clamp(Stamina01 + staminaDelta * dt, 0.0f, 1.0f);
+
+                if (Fear01 > 0.55f)
+                {
+                    BehaviorMode = CreatureBehaviorMode.Fleeing;
+                }
+                else if (Hunger01 > 0.42f || (hasTarget && IsCarnivore != 0))
+                {
+                    BehaviorMode = IsCarnivore != 0 ? CreatureBehaviorMode.Hunting : CreatureBehaviorMode.Foraging;
+                }
+                else if (Hunger01 > 0.25f)
+                {
+                    BehaviorMode = CreatureBehaviorMode.Foraging;
+                }
+                else
+                {
+                    BehaviorMode = CreatureBehaviorMode.Patrolling;
+                }
+            }
+
+            _ = microTickIndex;
+        }
+
+        /// <summary>
+        /// Consumes real prey or flora biomass (optionally harvesting from <see cref="FoodWebEcosystem"/>)
+        /// and restores Hunger01 and Stamina01 proportionally to body mass. Returns actual biomass consumed in kg.
+        /// </summary>
+        public float ConsumePreyBiomass(
+            float requestedBiomassKg,
+            float consumerMassKg,
+            FoodWebEcosystem? foodWeb = null,
+            string? predatorSpeciesId = null,
+            string? preySpeciesId = null,
+            TrophicLevel fallbackPreyLevel = TrophicLevel.PrimaryConsumer,
+            ulong microTickIndex = 0)
+        {
+            if (requestedBiomassKg <= 0.0f) return 0.0f;
+
+            float harvested = requestedBiomassKg;
+            if (foodWeb != null)
+            {
+                harvested = !string.IsNullOrEmpty(preySpeciesId)
+                    ? foodWeb.ConsumePreyBiomass(predatorSpeciesId, preySpeciesId, requestedBiomassKg)
+                    : foodWeb.ConsumeByTrophicLevel(fallbackPreyLevel, requestedBiomassKg, predatorSpeciesId);
+            }
+
+            if (harvested <= 0.0f) return 0.0f;
+
+            float satiationRatio = Math.Clamp(harvested / MathF.Max(0.5f, consumerMassKg * 0.20f), 0.01f, 1.0f);
+            Hunger01 = Math.Clamp(Hunger01 - satiationRatio, 0.0f, 1.0f);
+            Stamina01 = Math.Clamp(Stamina01 + satiationRatio * 0.65f, 0.0f, 1.0f);
+            Fatigue01 = Math.Clamp(Fatigue01 - satiationRatio * 0.12f, 0.0f, 1.0f);
+
+            LastConsumedBiomassKg = harvested;
+            TotalConsumedBiomassKg += harvested;
+            PendingBiomassDeltaKg += harvested;
+            LastFedMicroTick = microTickIndex;
+            return harvested;
+        }
+
+        public float DrainBiomassDeltaKg()
+        {
+            float d = PendingBiomassDeltaKg;
+            PendingBiomassDeltaKg = 0.0f;
+            return d;
+        }
+    }
+
+    /// <summary>
     /// Pure C# Subterranean Cavern Lizard Simulation & Drag Kinematics Engine.
     /// Strictly complies with Law I (0-byte GC alloc, discrete 60Hz ticks, pure C#).
     /// </summary>
@@ -240,6 +490,81 @@ namespace Chimera.Core.Ecology
         }
 
         /// <summary>
+        /// Steps a cavern lizard with full somatic circadian homeostasis and continuous sensory gradient descent.
+        /// </summary>
+        public static void StepLizardSomaticGradientTick(
+            ref CavernLizardState lizard,
+            ref CreatureSomaticState somatic,
+            in SomaticSensoryField field,
+            ulong microTickIndex,
+            float daylight01 = 1.0f,
+            float dt = 1.0f / 60.0f)
+        {
+            float hazardThreat = Math.Clamp(
+                (field.ThermalHazardGradient.Length() + field.FloodHazardGradient.Length() + field.SeismicGradient.Length()) * 0.25f,
+                0.0f,
+                1.0f);
+            bool hasPreySignal = field.PreyScentGradient.LengthSquared() > 0.001f;
+            somatic.StepSomatic(microTickIndex, dt, daylight01, isExerting: lizard.Velocity.LengthSquared() > 1.0f, hasTarget: hasPreySignal, threatLevel01: hazardThreat);
+            lizard.Stamina = somatic.Stamina01;
+
+            float preyWeight = 1.8f * somatic.AggressionScale * (0.4f + 0.6f * somatic.CircadianActivity01) * (0.5f + somatic.Hunger01);
+            Vector3 force = EvaluateContinuousSomaticForce(in field, somatic.Stamina01, preyWeight: preyWeight);
+            float baseMaxSpeed = lizard.Kind == CavernLizardKind.RedApex ? 7.2f : 5.4f;
+            float maxSpeed = baseMaxSpeed * somatic.SpeedScale * (somatic.BehaviorMode == CreatureBehaviorMode.Resting ? 0.25f : (0.55f + 0.45f * somatic.CircadianActivity01));
+
+            float forceMag = force.Length();
+            Vector3 targetVel = forceMag > 1e-4f
+                ? (force / forceMag) * MathF.Min(maxSpeed, forceMag * 2.2f)
+                : Vector3.Zero;
+
+            float blend = Math.Clamp(dt * 8.0f, 0.0f, 1.0f);
+            lizard.Velocity = Vector3.Lerp(lizard.Velocity, targetVel, blend);
+            lizard.Position += lizard.Velocity * dt;
+
+            float horizSpeed = MathF.Sqrt(lizard.Velocity.X * lizard.Velocity.X + lizard.Velocity.Z * lizard.Velocity.Z);
+            if (horizSpeed > 0.05f)
+            {
+                lizard.HeadingRad = MathF.Atan2(lizard.Velocity.X, lizard.Velocity.Z);
+                lizard.PitchRad = MathF.Atan2(lizard.Velocity.Y, horizSpeed);
+            }
+        }
+
+        /// <summary>
+        /// Creates a nocturnal carnivorous somatic state for a cavern lizard, optionally bound to a MultiSpeciesGenome.
+        /// </summary>
+        public static CreatureSomaticState CreateLizardSomatic(
+            CavernLizardKind kind,
+            uint seed = 0x112A8D0u,
+            in MultiSpeciesGenome? genome = null,
+            float initialDaylight01 = 1.0f)
+        {
+            CreatureSomaticState s = genome.HasValue
+                ? CreatureSomaticState.FromMultiSpeciesGenome(genome.Value, isNocturnal: true, isCarnivore: true, initialHunger01: 0.35f, initialDaylight01: initialDaylight01)
+                : CreatureSomaticState.Create(seed ^ (uint)kind, isNocturnal: true, isCarnivore: true, initialHunger01: 0.35f, initialDaylight01: initialDaylight01);
+
+            if (!genome.HasValue)
+            {
+                s.SizeScale = kind switch
+                {
+                    CavernLizardKind.RedApex => 1.35f,
+                    CavernLizardKind.GreenArmored => 1.25f,
+                    CavernLizardKind.PinkClimber => 0.90f,
+                    CavernLizardKind.CyanLeaper => 0.95f,
+                    _ => 1.0f
+                };
+                s.AggressionScale = kind switch
+                {
+                    CavernLizardKind.RedApex => 1.55f,
+                    CavernLizardKind.GreenArmored => 1.15f,
+                    _ => 1.0f
+                };
+            }
+
+            return s;
+        }
+
+        /// <summary>
         /// Creates a default initialized lizard state.
         /// </summary>
         public static CavernLizardState CreateLizard(uint entityId, CavernLizardKind kind, Vector3 position, float headingRad = 0.0f)
@@ -272,7 +597,51 @@ namespace Chimera.Core.Ecology
         }
 
         /// <summary>
-        /// Steps lizard 60Hz discrete micro-tick kinematics and food-web behaviors.
+        /// Steps lizard 60Hz discrete micro-tick kinematics and food-web behaviors with full somatic loop,
+        /// nocturnal circadian surge, and real prey biomass consumption. 0-byte steady-state GC allocation.
+        /// </summary>
+        public static void StepLizardMicroTick(
+            ref CavernLizardState lizard,
+            ref CreatureSomaticState somatic,
+            ulong microTickIndex,
+            in Vector3 targetPreyPos,
+            bool hasValidPreyTarget,
+            bool isNearVerticalWall,
+            float daylight01 = 1.0f,
+            float availablePreyBiomassKg = 8.0f,
+            FoodWebEcosystem? foodWeb = null,
+            string? preySpeciesId = null,
+            float dt = 1.0f / 60.0f)
+        {
+            bool isExerting = lizard.Behavior == CavernLizardBehavior.LethalLunge ||
+                              lizard.Behavior == CavernLizardBehavior.VerticalClimbing ||
+                              lizard.Behavior == CavernLizardBehavior.BiteLatchedDrag;
+            somatic.StepSomatic(microTickIndex, dt, daylight01, isExerting, hasValidPreyTarget);
+            lizard.Stamina = somatic.Stamina01;
+
+            bool restingDormant = somatic.BehaviorMode == CreatureBehaviorMode.Resting && lizard.IsBiteLatched == 0;
+            bool effectiveHasPrey = hasValidPreyTarget && (!restingDormant || somatic.Hunger01 >= 0.72f);
+
+            StepLizardMicroTickCore(ref lizard, in targetPreyPos, effectiveHasPrey, isNearVerticalWall, dt, somatic.SpeedScale * (restingDormant ? 0.25f : (0.55f + 0.55f * somatic.CircadianActivity01)));
+
+            // Real prey consumption while bite-latched onto carcass
+            if (lizard.IsBiteLatched == 1 && somatic.Hunger01 > 0.08f && (microTickIndex % 30UL) == 0UL)
+            {
+                float lizardMassKg = lizard.Kind switch
+                {
+                    CavernLizardKind.RedApex => 55.0f,
+                    CavernLizardKind.GreenArmored => 62.0f,
+                    _ => 32.0f
+                } * somatic.SizeScale;
+                float bitePortionKg = MathF.Min(availablePreyBiomassKg, 1.25f * somatic.SizeScale);
+                string predatorId = lizard.Kind.ToString();
+                somatic.ConsumePreyBiomass(bitePortionKg, lizardMassKg, foodWeb, predatorId, preySpeciesId, TrophicLevel.PrimaryConsumer, microTickIndex);
+                lizard.Stamina = somatic.Stamina01;
+            }
+        }
+
+        /// <summary>
+        /// Steps lizard 60Hz discrete micro-tick kinematics and food-web behaviors (backward-compatible overload).
         /// 0-byte steady-state GC allocation.
         /// </summary>
         public static void StepLizardMicroTick(
@@ -281,6 +650,17 @@ namespace Chimera.Core.Ecology
             bool hasValidPreyTarget,
             bool isNearVerticalWall,
             float dt = 1.0f / 60.0f)
+        {
+            StepLizardMicroTickCore(ref lizard, in targetPreyPos, hasValidPreyTarget, isNearVerticalWall, dt, 1.0f);
+        }
+
+        private static void StepLizardMicroTickCore(
+            ref CavernLizardState lizard,
+            in Vector3 targetPreyPos,
+            bool hasValidPreyTarget,
+            bool isNearVerticalWall,
+            float dt,
+            float speedMultiplier)
         {
             // 1. Evaluate Prey Stalking & Wall Climbing Decision Tree
             if (hasValidPreyTarget)
@@ -325,14 +705,14 @@ namespace Chimera.Core.Ecology
             }
 
             // 2. Kinematic Velocity Update
-            float speed = lizard.Behavior switch
+            float speed = (lizard.Behavior switch
             {
                 CavernLizardBehavior.LethalLunge => lizard.Kind == CavernLizardKind.RedApex ? 7.5f : 6.0f,
                 CavernLizardBehavior.StalkingScent => 3.2f,
                 CavernLizardBehavior.VerticalClimbing => 2.8f,
                 CavernLizardBehavior.BiteLatchedDrag => 1.8f, // Slower due to prey carcass drag resistance
                 _ => 1.4f
-            };
+            }) * Math.Clamp(speedMultiplier, 0.2f, 2.5f);
 
             Vector3 desiredDir = Vector3.Zero;
             if (hasValidPreyTarget)

@@ -4,6 +4,8 @@ using Chimera.Core.Voxels;
 using Chimera.Core.Ecology;
 using Chimera.Core.Ecology.FoodWeb;
 using Chimera.Core.Ecology.Sliders;
+using Chimera.Core.Genetics;
+using Chimera.Core.Micro.Psychology;
 
 namespace Chimera.Core.Ecology.Kinematics;
 
@@ -54,9 +56,27 @@ public sealed class VultureKinematicsAndHarpoonEngine
 
     public bool HasMask { get; private set; } = true;
     public CreatureEcologyVitality Vitality = CreatureEcologyVitality.Create(0xF1170u, TrophicLevel.ApexPredator, isNocturnal: false);
+    public CreatureSomaticState Somatic = CreatureSomaticState.Create(0xF1170u, isNocturnal: false, isCarnivore: true);
     public bool IsDeMasked => !HasMask;
     public float MaskIntegrityMpa { get; private set; } = MaskFractureShearMpa;
     public float WingFlapMultiplier { get; set; } = 1.0f;
+    public float TotalConsumedBiomassKg => Somatic.TotalConsumedBiomassKg;
+
+    public void ApplyGenome(in MultiSpeciesGenome genome)
+    {
+        Somatic.ApplyGenome(in genome);
+        Vitality.BodyScale = Somatic.SizeScale;
+        Vitality.MetabolicRate = Somatic.MetabolismScale;
+    }
+
+    public void ApplyGenome(in DwarfGenome genome)
+    {
+        Somatic.ApplyGenome(in genome);
+        Vitality.BodyScale = Somatic.SizeScale;
+        Vitality.MetabolicRate = Somatic.MetabolismScale;
+    }
+
+    public float DrainConsumedBiomassDeltaKg() => Somatic.DrainBiomassDeltaKg();
 
     // King Vulture Pneumatic Harpoons (Left pylon, Right pylon)
     public VultureHarpoon LeftHarpoon;
@@ -75,7 +95,7 @@ public sealed class VultureKinematicsAndHarpoonEngine
     }
 
     /// <summary>
-    /// Executes a discrete 60Hz aerodynamics and harpoon simulation step.
+    /// Executes a discrete 60Hz aerodynamics and harpoon simulation step (backward-compatible overload).
     /// </summary>
     public void StepFlightSimulation(
         ulong microTickIndex,
@@ -84,9 +104,32 @@ public sealed class VultureKinematicsAndHarpoonEngine
         float gravity = -9.81f,
         IVoxelVolume? voxelVolume = null)
     {
+        StepFlightSimulation(microTickIndex, desiredFlightDirection, targetSpeed, gravity, voxelVolume, daylight01: 1.0f, foodWeb: null, preySpeciesId: null, preyMassKg: 25.0f);
+    }
+
+    /// <summary>
+    /// Executes a discrete 60Hz aerodynamics and harpoon simulation step with diurnal roosting,
+    /// somatic homeostasis, and real prey consumption upon harpoon winch retrieval.
+    /// </summary>
+    public void StepFlightSimulation(
+        ulong microTickIndex,
+        Vector3 desiredFlightDirection,
+        float targetSpeed,
+        float gravity,
+        IVoxelVolume? voxelVolume,
+        float daylight01,
+        FoodWebEcosystem? foodWeb = null,
+        string? preySpeciesId = null,
+        float preyMassKg = 25.0f)
+    {
         float dt = 1.0f / 60.0f;
         float timeSec = microTickIndex * dt;
-        Vitality.Step(dt, 1.0f, isExerting: desiredFlightDirection.LengthSquared() > 0.001f);
+        bool isExerting = desiredFlightDirection.LengthSquared() > 0.001f || LeftHarpoon.IsFired || RightHarpoon.IsFired;
+        Somatic.StepSomatic(microTickIndex, dt, daylight01, isExerting, hasTarget: LeftHarpoon.IsFired || RightHarpoon.IsFired);
+        Vitality.Step(dt, daylight01, isExerting);
+
+        bool isRoosting = Somatic.BehaviorMode == CreatureBehaviorMode.Resting;
+        float effectiveFlapMult = WingFlapMultiplier * (isRoosting ? 0.30f : (0.75f + 0.35f * Somatic.CircadianActivity01));
 
         // 1. Gas sac levitation: cancels 85% of downward gravity
         float levitationN = TotalMassKg * (-gravity) * 0.85f;
@@ -96,15 +139,17 @@ public sealed class VultureKinematicsAndHarpoonEngine
         float flapPhase = MathF.Sin(2.0f * MathF.PI * FlapFrequencyHz * timeSec);
         if (flapPhase > 0)
         {
-            float flapLiftN = TotalMassKg * 8.0f * flapPhase * WingFlapMultiplier;
+            float flapLiftN = TotalMassKg * 8.0f * flapPhase * effectiveFlapMult;
             totalForce += new Vector3(0, flapLiftN, 0);
         }
 
         // 3. Directional flight thrust
+        float circadianSpeedMul = isRoosting ? 0.25f : (0.70f + 0.40f * Somatic.CircadianActivity01);
+        float effectiveSpeed = targetSpeed * Somatic.SpeedScale * circadianSpeedMul;
         if (desiredFlightDirection.LengthSquared() > 0.001f)
         {
             Vector3 flightDir = Vector3.Normalize(desiredFlightDirection);
-            Vector3 targetVel = flightDir * targetSpeed;
+            Vector3 targetVel = flightDir * effectiveSpeed;
             Vector3 velError = targetVel - Velocity;
             totalForce += velError * (TotalMassKg * 4.0f);
         }
@@ -132,9 +177,14 @@ public sealed class VultureKinematicsAndHarpoonEngine
         LeftWingPosition = TorsoPosition + new Vector3(-1.8f, 0.2f + flapPhase * 0.4f, 0);
         RightWingPosition = TorsoPosition + new Vector3(1.8f, 0.2f + flapPhase * 0.4f, 0);
 
-        // 6. Step active harpoons
-        StepHarpoon(ref LeftHarpoon, LeftWingPosition, dt, voxelVolume);
-        StepHarpoon(ref RightHarpoon, RightWingPosition, dt, voxelVolume);
+        // 6. Step active harpoons and consume winched prey
+        StepHarpoon(ref LeftHarpoon, LeftWingPosition, dt, voxelVolume, microTickIndex, foodWeb, preySpeciesId, preyMassKg);
+        StepHarpoon(ref RightHarpoon, RightWingPosition, dt, voxelVolume, microTickIndex, foodWeb, preySpeciesId, preyMassKg);
+
+        Vitality.Hunger01 = Somatic.Hunger01;
+        Vitality.Stamina01 = Somatic.Stamina01;
+        Vitality.RestEnergy01 = 1.0f - Somatic.Fatigue01;
+        Vitality.Fear01 = Somatic.Fear01;
     }
 
     private void ResolveVultureVoxelCollision(IVoxelVolume voxelVolume)
@@ -190,7 +240,15 @@ public sealed class VultureKinematicsAndHarpoonEngine
         Velocity = vel;
     }
 
-    private void StepHarpoon(ref VultureHarpoon harpoon, Vector3 pylonOrigin, float dt, IVoxelVolume? voxelVolume)
+    private void StepHarpoon(
+        ref VultureHarpoon harpoon,
+        Vector3 pylonOrigin,
+        float dt,
+        IVoxelVolume? voxelVolume,
+        ulong microTickIndex,
+        FoodWebEcosystem? foodWeb,
+        string? preySpeciesId,
+        float preyMassKg)
     {
         if (!harpoon.IsFired)
         {
@@ -203,6 +261,13 @@ public sealed class VultureKinematicsAndHarpoonEngine
         {
             // Winch retracting tethered prey or pulling vulture toward solid rock
             harpoon.CableLength = MathF.Max(0.5f, harpoon.CableLength - WinchReelSpeed * dt);
+            if (harpoon.TetheredEntityId != 0 && harpoon.CableLength <= 1.25f)
+            {
+                ConsumeReeledPrey(preyMassKg, foodWeb, preySpeciesId, microTickIndex);
+                harpoon.IsFired = false;
+                harpoon.IsEmbedded = false;
+                harpoon.TetheredEntityId = 0;
+            }
             return;
         }
 
@@ -228,6 +293,26 @@ public sealed class VultureKinematicsAndHarpoonEngine
         {
             harpoon.IsFired = false; // Cable snapped or auto-retracted
         }
+    }
+
+    /// <summary>
+    /// Consumes reeled-in prey biomass (updating FoodWebEcosystem if supplied) to restore Hunger01 & Stamina01.
+    /// </summary>
+    public float ConsumeReeledPrey(
+        float preyMassKg,
+        FoodWebEcosystem? foodWeb = null,
+        string? preySpeciesId = null,
+        ulong microTickIndex = 0)
+    {
+        float bodyMass = TotalMassKg * Somatic.SizeScale;
+        float consumed = Somatic.ConsumePreyBiomass(preyMassKg, bodyMass, foodWeb, "Vulture", preySpeciesId, TrophicLevel.SecondaryConsumer, microTickIndex);
+        if (consumed > 0.0f)
+        {
+            Vitality.ConsumeMeal(Math.Clamp(consumed / MathF.Max(1.0f, bodyMass * 0.20f), 0.05f, 1.0f), microTickIndex);
+            Vitality.Hunger01 = Somatic.Hunger01;
+            Vitality.Stamina01 = Somatic.Stamina01;
+        }
+        return consumed;
     }
 
     /// <summary>

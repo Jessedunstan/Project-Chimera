@@ -18,6 +18,7 @@ using Chimera.Core.Micro.SocialWeb;
 using Chimera.Core.Navigation;
 using Chimera.Core.Physics;
 using Chimera.Core.Voxels;
+using Chimera.Core.WorldGen.CavernBiomes;
 using Chimera.Presentation.Godot.Voxel;
 using Chimera.Staging.SubterraneanFauna;
 using SVector3 = System.Numerics.Vector3;
@@ -38,6 +39,9 @@ public partial class MainWorld
     private BrainBubbleGenomeTraits _colonistBrainTraits;
     private BrainBubbleState _colonistBrainState;
     private bool _colonistBrainInitialized;
+    private CreatureSomaticState _redApexLizardSomatic;
+    private CreatureSomaticState _pinkClimberLizardSomatic;
+    private bool _lizardSomaticsInitialized;
 
     private bool TryEnqueueAmbientSpeechBubble(ulong entityId, string text, string tone, float duration, ulong microTick, bool speakTts)
     {
@@ -195,6 +199,20 @@ public partial class MainWorld
             1.0f / 60.0f);
 
         // Step Rain World Cavern Lizard Dynamic Ecology, Chromatic Camouflage & Cyan Jet Impulse (60Hz AabbVoxelCollider)
+        float lizardDaylight01 = CavernAtmosphereBlender.EvaluateDayNight(microTick).Daylight01;
+        if (!_lizardSomaticsInitialized)
+        {
+            _redApexLizardSomatic = CavernLizardEcologyEngine.CreateLizardSomatic(
+                CavernLizardKind.RedApex,
+                seed: 101u,
+                initialDaylight01: lizardDaylight01);
+            _pinkClimberLizardSomatic = CavernLizardEcologyEngine.CreateLizardSomatic(
+                CavernLizardKind.PinkClimber,
+                seed: 109u,
+                initialDaylight01: lizardDaylight01);
+            _lizardSomaticsInitialized = true;
+        }
+
         if (StepPossessedBody(RedLizardSlot, ref _redLizardBody, microTick))
         {
             _redApexLizard.Position = _redLizardBody.Position; // the AI resumes from the body on release (no snap back)
@@ -206,7 +224,16 @@ public partial class MainWorld
         else if (!StepLizardDenTrip(LizardDenTripRed, ref _redLizardBody, 0, microTick, bodyDryMassKg: 38.0f) && _creatureAgents.Length > 1 && _creatureAgents[1].IsAlive)
         {
             SVector3 preyPos = _creatureAgents[1].Position;
-            CavernLizardEcologyEngine.StepLizardMicroTick(ref _redApexLizard, in preyPos, hasValidPreyTarget: true, isNearVerticalWall: false, 1.0f / 60.0f);
+            CavernLizardEcologyEngine.StepLizardMicroTick(
+                ref _redApexLizard,
+                ref _redApexLizardSomatic,
+                microTick,
+                in preyPos,
+                hasValidPreyTarget: true,
+                isNearVerticalWall: false,
+                daylight01: lizardDaylight01,
+                foodWeb: _ecosystemSim?.FoodWeb,
+                dt: 1.0f / 60.0f);
             _redLizardBody.Velocity = (_redApexLizard.Position - _redLizardBody.Position) * 60.0f;
             var redHoriz = new System.Numerics.Vector2(_redLizardBody.Velocity.X, _redLizardBody.Velocity.Z);
             var redInput = new KinematicInput(redHoriz, jump: false, moveSpeed: redHoriz.Length(), gravity: KinematicInput.DefaultGravity);
@@ -219,7 +246,16 @@ public partial class MainWorld
         if (_creatureAgents.Length > 2 && _creatureAgents[2].IsAlive && !BodyChunkResidency.MustWait(_voxelWorld, in _pinkLizardBody))
         {
             SVector3 elevatedPreyPos = new SVector3(_creatureAgents[2].Position.X, _creatureAgents[2].Position.Y + 2.5f, _creatureAgents[2].Position.Z);
-            CavernLizardEcologyEngine.StepLizardMicroTick(ref _pinkClimberLizard, in elevatedPreyPos, hasValidPreyTarget: true, isNearVerticalWall: true, 1.0f / 60.0f);
+            CavernLizardEcologyEngine.StepLizardMicroTick(
+                ref _pinkClimberLizard,
+                ref _pinkClimberLizardSomatic,
+                microTick,
+                in elevatedPreyPos,
+                hasValidPreyTarget: true,
+                isNearVerticalWall: true,
+                daylight01: lizardDaylight01,
+                foodWeb: _ecosystemSim?.FoodWeb,
+                dt: 1.0f / 60.0f);
             _pinkLizardBody.Velocity = (_pinkClimberLizard.Position - _pinkLizardBody.Position) * 60.0f;
             var pinkHoriz = new System.Numerics.Vector2(_pinkLizardBody.Velocity.X, _pinkLizardBody.Velocity.Z);
             var pinkInput = new KinematicInput(pinkHoriz, jump: false, moveSpeed: pinkHoriz.Length(), gravity: KinematicInput.DefaultGravity);

@@ -2,7 +2,10 @@ using System;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using Chimera.Core.Common;
+using Chimera.Core.Ecology;
+using Chimera.Core.Macro.Materials;
 using Chimera.Core.MathEngine;
+using Chimera.Core.Micro.AI;
 using Chimera.Core.Micro.Races;
 using Chimera.Core.Voxels;
 using Chimera.Core.Macro.Evolution;
@@ -28,6 +31,16 @@ public enum ElvenActivity : byte
 
     /// <summary>Lament at the most wounded tree. Mourners make grief fade faster once the trees are healed.</summary>
     Mourn = 5
+}
+
+/// <summary>Commander [V] unified follower directive for Elven canopy inhabitants.</summary>
+public enum ElvenCommanderDirective : byte
+{
+    None = 0,
+    SongShape = 1,
+    Tend = 2,
+    Forage = 3,
+    BuildCanopy = 4
 }
 
 /// <summary>The latest birth or death in a settlement (for speech and the HUD).</summary>
@@ -181,12 +194,46 @@ public sealed class ElvenSettlementEngine
     private float _grievanceDrained;
     private bool _elvesPlaced;
 
+    private readonly ElvenCommanderDirective[] _elfDirectives = new ElvenCommanderDirective[MaxElves];
+    private readonly ulong[] _elfDirectiveExpiryTicks = new ulong[MaxElves];
+    private readonly bool[] _elfHasRegistryOrder = new bool[MaxElves];
+    private readonly ColonyDesignationEntry[] _elfRegistryOrders = new ColonyDesignationEntry[MaxElves];
+    private ulong _colonyDirectiveExpiryTick;
+    private Vector3 _colonyDirectiveTarget;
+    private bool _hasColonyDirectiveTarget;
+
+    /// <summary>Optional multi-settlement designation registry wired for Commander [V] ElvenCanopy orders.</summary>
+    public ColonyDesignationRegistry? DesignationRegistry { get; set; }
+
+    /// <summary>Active settlement-wide Commander [V] directive for Elven followers.</summary>
+    public ElvenCommanderDirective ActiveColonyDirective { get; private set; }
+
+    /// <summary>Unified Commander [V] ElvenCanopy designation orders completed by elves.</summary>
+    public int CommanderOrdersCompleted { get; private set; }
+
+    private float _daylight01 = 1.0f;
+
     /// <summary>
-    /// Daylight, 0 = night, 1 = full day. Core has no time-of-day source, so the caller sets this field
-    /// (it is a field, not a step parameter). Default 1. Elves rest and watch at night, forage by day,
-    /// and sing most at dusk and dawn (values near 0.5).
+    /// Daylight, 0 = night, 1 = full day. Set directly by callers/tests, passed via
+    /// <see cref="StepMicroTick(ulong, VoxelWorld, float)"/>, or driven automatically from
+    /// <see cref="WorldDaylightCycle.ComputeDaylight01"/> when <see cref="UseWorldDaylightCycle"/> is true.
+    /// Elves rest and watch at night, forage by day, and sing most at dusk and dawn (values near 0.5).
     /// </summary>
-    public float Daylight01 = 1.0f;
+    public float Daylight01
+    {
+        get => _daylight01;
+        set
+        {
+            _daylight01 = Math.Clamp(value, 0.0f, 1.0f);
+            UseWorldDaylightCycle = false;
+        }
+    }
+
+    /// <summary>When true, <see cref="StepMicroTick(ulong, VoxelWorld)"/> computes <see cref="Daylight01"/> from <see cref="WorldDaylightCycle"/>.</summary>
+    public bool UseWorldDaylightCycle { get; set; }
+
+    /// <summary>Enables automatic <see cref="WorldDaylightCycle.ComputeDaylight01"/> tracking on each tick.</summary>
+    public void ClearDaylightOverride() => UseWorldDaylightCycle = true;
 
     public ElvenCanopySettlement Settlement => _settlement;
     public ElvenGroveWarden Warden => _warden;
@@ -313,6 +360,24 @@ public sealed class ElvenSettlementEngine
     // ---------------------------------------------------------------------------------------------------------
 
     /// <summary>
+    /// Advances the settlement by one 60 Hz micro-tick using <see cref="WorldDaylightCycle.ComputeDaylight01"/>.
+    /// </summary>
+    public void StepMicroTickWithWorldDaylight(ulong microTickIndex, VoxelWorld world)
+    {
+        UseWorldDaylightCycle = true;
+        StepMicroTick(microTickIndex, world);
+    }
+
+    /// <summary>
+    /// Advances the settlement by one 60 Hz micro-tick using an explicit <paramref name="daylight01"/> value.
+    /// </summary>
+    public void StepMicroTick(ulong microTickIndex, VoxelWorld world, float daylight01)
+    {
+        Daylight01 = daylight01;
+        StepMicroTick(microTickIndex, world);
+    }
+
+    /// <summary>
     /// Advances the settlement by one 60 Hz micro-tick. Reads and writes real voxels of <paramref name="world"/>.
     /// Zero heap allocations in steady state (a write into a chunk that does not exist yet makes the world create
     /// that chunk once).
@@ -320,6 +385,10 @@ public sealed class ElvenSettlementEngine
     public void StepMicroTick(ulong microTickIndex, VoxelWorld world)
     {
         ArgumentNullException.ThrowIfNull(world);
+        if (UseWorldDaylightCycle)
+        {
+            _daylight01 = WorldDaylightCycle.ComputeDaylight01(microTickIndex);
+        }
         ulong modificationsBefore = _settlement.ModificationCount;
 
         if (!_elvesPlaced)
@@ -468,7 +537,7 @@ public sealed class ElvenSettlementEngine
         }
         else
         {
-            Act(ref elf, tick, world, ref mourners);
+            Act(ref elf, index, tick, world, ref mourners);
         }
 
         // 5. Mood relaxes toward what needs, surroundings and grief justify.
@@ -628,6 +697,24 @@ public sealed class ElvenSettlementEngine
         int targetJob = -1;
         int targetTree = -1;
         ulong pick = ElvenGenome.Mix(elf.Lineage, tick);
+
+        // Commander [V] unified directive override (never overrides critical survival needs below urgency floor).
+        ElvenCommanderDirective directive = ResolveElfDirective(index, tick);
+        bool criticalSurvival = elf.Rest01 < _needUrgencyFloor01 || elf.Satiety01 < _needUrgencyFloor01;
+        if (!criticalSurvival && directive != ElvenCommanderDirective.None && (!child || directive == ElvenCommanderDirective.Forage))
+        {
+            if (TryApplyCommanderDirective(ref elf, index, directive, pick, out choice, out targetNode, out targetJob, out targetTree))
+            {
+                goto ApplyDecision;
+            }
+        }
+        else if (_elfHasRegistryOrder[index])
+        {
+            DesignationRegistry?.ReleaseClaim(in _elfRegistryOrders[index].Order);
+            _elfHasRegistryOrder[index] = false;
+            _elfRegistryOrders[index] = default;
+        }
+
         switch (choice)
         {
             case ElvenActivity.Rest:
@@ -698,6 +785,7 @@ public sealed class ElvenSettlementEngine
                 break;
         }
 
+    ApplyDecision:
         if ((choice == ElvenActivity.Tend && targetTree < 0) || (choice == ElvenActivity.Forage && targetNode < 0))
         {
             // Nothing in reach to tend, or no forage ground in range: keep watch here (a child rests).
@@ -1080,21 +1168,24 @@ public sealed class ElvenSettlementEngine
         }
     }
 
-    private void Act(ref ElfState elf, ulong tick, VoxelWorld world, ref int mourners)
+    private void Act(ref ElfState elf, int index, ulong tick, VoxelWorld world, ref int mourners)
     {
         float recovery = _needDecayPerTick * _needRecoveryRatio;
         float songWork = elf.Phenotype.SongShapingVoxelsPerSecond * SimulationConstants.FixedMicroDeltaTime * elf.Mood01;
         switch (elf.Activity)
         {
             case ElvenActivity.Rest:
-                // Rest is as good as the place: an elf at home in living wood rests well.
+            {
+                // Rest is as good as the place and hour: an elf at home in living wood rests deeper at night.
                 elf.Position = RestPosition(in elf);
-                elf.Rest01 = MathF.Min(1.0f, elf.Rest01 + (recovery * elf.Comfort01));
+                float circadianRestWeight = 1.0f + ((1.0f - Math.Clamp(_daylight01, 0.0f, 1.0f)) * 0.25f);
+                elf.Rest01 = MathF.Min(1.0f, elf.Rest01 + (recovery * elf.Comfort01 * circadianRestWeight));
                 if (elf.Rest01 >= 1.0f)
                 {
                     elf.NextDecisionTick = tick + 1;
                 }
                 break;
+            }
 
             case ElvenActivity.Forage:
             {
@@ -1125,7 +1216,18 @@ public sealed class ElvenSettlementEngine
 
             case ElvenActivity.SongShape:
                 elf.Communion01 = MathF.Min(1.0f, elf.Communion01 + recovery);
-                if (elf.TargetJob >= 0)
+                if (_elfHasRegistryOrder[index])
+                {
+                    float directiveWork = elf.Phenotype.SongShapingVoxelsPerSecond * SimulationConstants.FixedMicroDeltaTime * MathF.Max(0.25f, elf.Mood01);
+                    elf.Work += directiveWork;
+                    if (elf.Work >= 1.0f)
+                    {
+                        elf.Work -= 1.0f;
+                        ExecuteClaimedRegistryOrder(index, world);
+                        elf.NextDecisionTick = tick + 1;
+                    }
+                }
+                else if (elf.TargetJob >= 0)
                 {
                     if (IsJobAvailable(in _settlement.Jobs[elf.TargetJob]))
                     {
@@ -1451,10 +1553,23 @@ public sealed class ElvenSettlementEngine
 
     private void RemoveElf(int index, ElvenLifeEvent cause, ulong tick)
     {
+        if (_elfHasRegistryOrder[index])
+        {
+            DesignationRegistry?.ReleaseClaim(in _elfRegistryOrders[index].Order);
+        }
+
         _activityCounts[(int)_elves[index].Activity]--;
         _population--;
         _elves[index] = _elves[_population];
         _elves[_population] = default;
+        _elfDirectives[index] = _elfDirectives[_population];
+        _elfDirectives[_population] = ElvenCommanderDirective.None;
+        _elfDirectiveExpiryTicks[index] = _elfDirectiveExpiryTicks[_population];
+        _elfDirectiveExpiryTicks[_population] = 0;
+        _elfHasRegistryOrder[index] = _elfHasRegistryOrder[_population];
+        _elfHasRegistryOrder[_population] = false;
+        _elfRegistryOrders[index] = _elfRegistryOrders[_population];
+        _elfRegistryOrders[_population] = default;
 
         Deaths++;
         if (cause == ElvenLifeEvent.DeathOfAge)
@@ -1775,6 +1890,242 @@ public sealed class ElvenSettlementEngine
     public int GetElfHomeNode(int elfIndex) => _elves[elfIndex].HomeNode;
 
     /// <summary>Summary for a HUD or chat line. Zero heap allocations.</summary>
+    /// <summary>Issues a Commander [V] settlement-wide directive to Elven canopy followers.</summary>
+    public void IssueCommanderDirective(
+        ElvenCommanderDirective directive,
+        ulong currentTick,
+        ulong durationTicks = 1800,
+        Vector3? targetPosition = null)
+    {
+        ActiveColonyDirective = directive;
+        _colonyDirectiveExpiryTick = durationTicks == 0 ? 0 : currentTick + durationTicks;
+        _hasColonyDirectiveTarget = targetPosition.HasValue;
+        _colonyDirectiveTarget = targetPosition ?? default;
+
+        for (int i = 0; i < _population; i++)
+        {
+            _elfDirectives[i] = directive;
+            _elfDirectiveExpiryTicks[i] = _colonyDirectiveExpiryTick;
+            if (_elves[i].NextDecisionTick > currentTick + 1)
+            {
+                _elves[i].NextDecisionTick = currentTick;
+            }
+        }
+    }
+
+    /// <summary>Issues a Commander [V] directive to a specific elf by stable <see cref="GetElfId"/>.</summary>
+    public bool IssueElfDirective(int elfId, ElvenCommanderDirective directive, ulong currentTick, ulong durationTicks = 1800)
+    {
+        int idx = FindElfIndex(elfId);
+        if (idx < 0) return false;
+
+        _elfDirectives[idx] = directive;
+        _elfDirectiveExpiryTicks[idx] = durationTicks == 0 ? 0 : currentTick + durationTicks;
+        if (_elves[idx].NextDecisionTick > currentTick + 1)
+        {
+            _elves[idx].NextDecisionTick = currentTick;
+        }
+        return true;
+    }
+
+    /// <summary>Clears all active Commander [V] directives across the settlement.</summary>
+    public void ClearCommanderDirectives()
+    {
+        ActiveColonyDirective = ElvenCommanderDirective.None;
+        _colonyDirectiveExpiryTick = 0;
+        _hasColonyDirectiveTarget = false;
+        Array.Clear(_elfDirectives, 0, _elfDirectives.Length);
+        Array.Clear(_elfDirectiveExpiryTicks, 0, _elfDirectiveExpiryTicks.Length);
+    }
+
+    /// <summary>
+    /// Routes a <see cref="UnifiedCommanderOrderKind"/> from Commander [V] to Elven canopy followers.
+    /// Returns the number of living adult elves instructed.
+    /// </summary>
+    public int IssueUnifiedOrder(
+        UnifiedCommanderOrderKind orderKind,
+        ulong currentTick,
+        Vector3? targetPosition = null,
+        ulong durationTicks = 1800)
+    {
+        ElvenCommanderDirective directive = orderKind switch
+        {
+            UnifiedCommanderOrderKind.SongShape => ElvenCommanderDirective.SongShape,
+            UnifiedCommanderOrderKind.Tend => ElvenCommanderDirective.Tend,
+            UnifiedCommanderOrderKind.Harvest => ElvenCommanderDirective.Forage,
+            UnifiedCommanderOrderKind.Build => ElvenCommanderDirective.BuildCanopy,
+            _ => ElvenCommanderDirective.None
+        };
+
+        IssueCommanderDirective(directive, currentTick, durationTicks, targetPosition);
+
+        int count = 0;
+        for (int i = 0; i < _population; i++)
+        {
+            if (directive == ElvenCommanderDirective.Forage || !IsChild(in _elves[i]))
+            {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    public ElvenCommanderDirective GetElfDirective(int elfIndex) => _elfDirectives[elfIndex];
+
+    private ElvenCommanderDirective ResolveElfDirective(int index, ulong tick)
+    {
+        ElvenCommanderDirective local = _elfDirectives[index];
+        if (local != ElvenCommanderDirective.None)
+        {
+            if (_elfDirectiveExpiryTicks[index] != 0 && tick >= _elfDirectiveExpiryTicks[index])
+            {
+                _elfDirectives[index] = ElvenCommanderDirective.None;
+                _elfDirectiveExpiryTicks[index] = 0;
+            }
+            else
+            {
+                return local;
+            }
+        }
+
+        if (ActiveColonyDirective != ElvenCommanderDirective.None &&
+            _colonyDirectiveExpiryTick != 0 &&
+            tick >= _colonyDirectiveExpiryTick)
+        {
+            ActiveColonyDirective = ElvenCommanderDirective.None;
+            _hasColonyDirectiveTarget = false;
+        }
+
+        return ActiveColonyDirective;
+    }
+
+    private bool TryApplyCommanderDirective(
+        ref ElfState elf,
+        int index,
+        ElvenCommanderDirective directive,
+        ulong pick,
+        out ElvenActivity choice,
+        out int targetNode,
+        out int targetJob,
+        out int targetTree)
+    {
+        targetNode = -1;
+        targetJob = -1;
+        targetTree = -1;
+
+        switch (directive)
+        {
+            case ElvenCommanderDirective.SongShape:
+            case ElvenCommanderDirective.BuildCanopy:
+            {
+                choice = ElvenActivity.SongShape;
+                if (directive == ElvenCommanderDirective.BuildCanopy && DesignationRegistry != null)
+                {
+                    if (!_elfHasRegistryOrder[index] &&
+                        DesignationRegistry.TryClaimNearestUnifiedOrder(
+                            elf.Position,
+                            (byte)Math.Clamp(elf.Id, 0, 255),
+                            64f,
+                            SettlementDomain.ElvenCanopy,
+                            UnifiedCommanderOrderKind.None,
+                            out var claimed))
+                    {
+                        _elfHasRegistryOrder[index] = true;
+                        _elfRegistryOrders[index] = claimed;
+                    }
+
+                    if (_elfHasRegistryOrder[index])
+                    {
+                        Vector3 targetPos = _elfRegistryOrders[index].Order.TargetCenter;
+                        targetNode = FindNearestOpenNodeToPoint(targetPos);
+                        return targetNode >= 0;
+                    }
+                }
+
+                Vector3 anchorRef = _hasColonyDirectiveTarget ? _colonyDirectiveTarget : elf.Position;
+                targetJob = FindNearestAvailableJob(anchorRef);
+                targetNode = targetJob >= 0 ? _settlement.Jobs[targetJob].AnchorNode : SongNode(index, in elf, pick);
+                return targetNode >= 0;
+            }
+
+            case ElvenCommanderDirective.Tend:
+            {
+                targetTree = FindMostWoundedReachableTree();
+                if (targetTree >= 0)
+                {
+                    choice = ElvenActivity.Tend;
+                    targetNode = FindNearestOpenNodeOnTree(targetTree, elf.Position);
+                    return targetNode >= 0;
+                }
+                choice = ElvenActivity.Watch;
+                return false;
+            }
+
+            case ElvenCommanderDirective.Forage:
+            {
+                choice = ElvenActivity.Forage;
+                targetNode = PickForageNode(pick, in elf);
+                if (IsForestFloorFaster(in elf, targetNode, out _, out _))
+                {
+                    targetNode = _settlement.StairGroundNode;
+                }
+                return targetNode >= 0;
+            }
+
+            default:
+                choice = ElvenActivity.Watch;
+                return false;
+        }
+    }
+
+    private int FindNearestOpenNodeToPoint(Vector3 point)
+    {
+        ReadOnlySpan<ElvenNavNode> nodes = _settlement.Nodes;
+        int best = -1;
+        float bestDistSq = float.MaxValue;
+        for (int n = 0; n < nodes.Length; n++)
+        {
+            if (!nodes[n].IsOpen) continue;
+            float d = Vector3.DistanceSquared(nodes[n].Position, point);
+            if (d < bestDistSq)
+            {
+                bestDistSq = d;
+                best = n;
+            }
+        }
+        return best;
+    }
+
+    private void ExecuteClaimedRegistryOrder(int index, VoxelWorld world)
+    {
+        if (!_elfHasRegistryOrder[index]) return;
+        ref readonly var order = ref _elfRegistryOrders[index].Order;
+        var unified = _elfRegistryOrders[index].UnifiedKind;
+
+        if (unified == UnifiedCommanderOrderKind.Dig || unified == UnifiedCommanderOrderKind.FellFlora)
+        {
+            if (!world.GetVoxel(order.TargetX, order.TargetY, order.TargetZ).IsAir)
+            {
+                world.SetVoxel(order.TargetX, order.TargetY, order.TargetZ, Voxel.Air);
+                _settlement.RecordModification(order.TargetX, order.TargetY, order.TargetZ, 0);
+            }
+        }
+        else
+        {
+            MaterialId mat = order.BuildMaterial != MaterialId.None ? order.BuildMaterial : MaterialId.WoodRedwood;
+            if (world.GetVoxel(order.TargetX, order.TargetY, order.TargetZ).IsAir &&
+                world.PlaceOrSealVoxel(order.TargetX, order.TargetY, order.TargetZ, mat, out _, playerBuilt: true))
+            {
+                _settlement.RecordModification(order.TargetX, order.TargetY, order.TargetZ, (ushort)mat);
+            }
+        }
+
+        DesignationRegistry?.RemoveDesignation(order.TargetX, order.TargetY, order.TargetZ, out _);
+        _elfHasRegistryOrder[index] = false;
+        _elfRegistryOrders[index] = default;
+        CommanderOrdersCompleted++;
+    }
+
     public ElvenSettlementTelemetry GetTelemetry()
     {
         float moodSum = 0.0f;

@@ -3,7 +3,9 @@ using System.Collections.Concurrent;
 using System.Threading;
 using Godot;
 using Chimera.Core.Macro.Architecture;
+using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.Materials;
+using Chimera.Core.Macro.Settlements;
 using Chimera.Core.Micro.AI;
 using Chimera.Core.Micro.Society;
 using Chimera.Core.Voxels;
@@ -33,9 +35,36 @@ public partial class MainWorld
 
     // Written by the simulation worker, read by the HUD and the proof capture on the main thread.
     private volatile string _constructionHudStatus = "No active sites";
+    private volatile string _constructionStructuralStatus = "DF Structural: ready";
     private volatile int _constructionCompletedSites;
     private volatile int _constructionActiveSites;
     private volatile float _constructionLeadSiteProgress;
+
+    // --- DfStructuralIntegrityScanner hologram cache + Unified [V] Commander (DF + Elven + Crimson Sky) ---
+    private enum CommanderDomain : byte { DwarvenFortress = 0, ElvenTreehouse = 1, CrimsonSkyIsland = 2 }
+    private enum UnifiedDesignationTool : byte { None = 0, DfRoomDig = 1, DfFloorBuild = 2, ElvenTalanDesignate = 3, ElvenSongBuild = 4, ElvenTendGrove = 5, ElvenForageCanopy = 6, SkyDeckBrace = 7, SkyTetherExtend = 8 }
+    private readonly record struct BlueprintStructuralReport(bool IsSupported, int UnsupportedCantileverCells, int MaxOverhangVoxels, float MaxAllowedSpanMeters, string StatusText);
+    private readonly record struct ElvenCommanderOrder(UnifiedDesignationTool Tool, int WorldX, int WorldY, int WorldZ, int TargetJobIndex);
+
+    private Label3D? _blueprintStructuralTag;
+    private StructureBlueprint? _cachedStructuralBlueprint;
+    private Vector3I _cachedStructuralOrigin;
+    private int _cachedStructuralRot = -1;
+    private BlueprintStructuralReport _cachedStructuralReport;
+
+    private CommanderDomain _activeCommanderDomain = CommanderDomain.DwarvenFortress;
+    private UnifiedDesignationTool _activeUnifiedTool = UnifiedDesignationTool.None;
+    private readonly ConcurrentQueue<ElvenCommanderOrder> _pendingElvenCommanderOrders = new();
+    private volatile int _activeElvenCommanderOrders;
+    private volatile int _elvenCommanderFocusY = int.MinValue;
+    private volatile string _elvenCommanderSummary = string.Empty;
+    private PanelContainer? _unifiedCommanderPanel;
+    private Label? _unifiedCommanderDomainLabel;
+    private Label? _unifiedCommanderSliceLabel;
+    private Label? _unifiedCommanderStatusLabel;
+    private Button[]? _unifiedDomainButtons;
+    private HBoxContainer? _unifiedToolRow;
+    private ulong _unifiedHudLastUpdateMs;
 
     /// <summary>Simulation ticks between chunk remesh requests while a site is in work (buffer cadence: 10 Hz at 60 Hz ticks).</summary>
     private const ulong ConstructionRemeshIntervalTicks = 6;
@@ -134,8 +163,23 @@ public partial class MainWorld
         _blueprintProjector = new HolographicBlueprintProjector { Name = "BlueprintProjector" };
         AddChild(_blueprintProjector);
 
+        _blueprintStructuralTag = new Label3D
+        {
+            Name = "BlueprintStructuralTag",
+            Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
+            FixedSize = true,
+            PixelSize = 0.0014f,
+            NoDepthTest = true,
+            FontSize = 24,
+            OutlineSize = 8,
+            Visible = false
+        };
+        _blueprintProjector.AddChild(_blueprintStructuralTag);
+
         _builderCrewPresenter = new BuilderCrewPresenter { Name = "BuilderCrewPresenter" };
         AddChild(_builderCrewPresenter);
+
+        BuildUnifiedCommanderDock();
 
         _blueprintProjector.OnBlueprintPlaced += (blueprint, origin, rotationSteps) =>
         {
@@ -209,8 +253,18 @@ public partial class MainWorld
             _stockpileBeaconRegistered = true;
         }
 
-        if (_blueprintProjector == null || !_blueprintProjector.HasActiveBlueprint || _blueprintCursorLockedForCapture) return;
-        if (_cameraController?.Camera == null || _cameraController.Mode != CameraMode.CommanderOrbit) return;
+        if (_blueprintProjector == null || !_blueprintProjector.HasActiveBlueprint || _blueprintCursorLockedForCapture)
+        {
+            if (_blueprintStructuralTag != null && (!(_blueprintProjector?.HasActiveBlueprint ?? false)))
+                _blueprintStructuralTag.Visible = false;
+            UpdateUnifiedCommanderHud();
+            return;
+        }
+        if (_cameraController?.Camera == null || _cameraController.Mode != CameraMode.CommanderOrbit)
+        {
+            UpdateUnifiedCommanderHud();
+            return;
+        }
 
         var cam = _cameraController.Camera;
         Vector2 mouse = GetViewport().GetMousePosition();
@@ -219,44 +273,89 @@ public partial class MainWorld
         var o = new SVector3(rayOrigin.X, rayOrigin.Y, rayOrigin.Z);
         var d = new SVector3(rayNormal.X, rayNormal.Y, rayNormal.Z);
 
-        if (VoxelRaycast.Cast(_voxelWorld, o, d, maxDistance: 160.0f, out var hit))
+        bool sliceActive = _currentSliceY < VoxelSliceCapRenderer.SliceDisabledSentinel;
+        if (VoxelRaycast.Cast(_voxelWorld, o, d, maxDistance: 160.0f, out var hit) && (!sliceActive || hit.VoxelY + 1 <= MathF.Floor(_currentSliceY)))
         {
             // The cell above the ground voxel: the foundation layer then sits on the ground, not in it.
             _blueprintProjector.UpdateCursorPosition(new Vector3(hit.VoxelX + 0.5f, hit.VoxelY + 1, hit.VoxelZ + 0.5f), _voxelWorld);
         }
+        else if (sliceActive && MathF.Abs(rayNormal.Y) > 0.0001f)
+        {
+            // 3D Z-slice placement plane when slicing caverns/multi-story floors or treehouse tiers.
+            float sliceFloorY = MathF.Floor(_currentSliceY);
+            float t = (sliceFloorY - rayOrigin.Y) / rayNormal.Y;
+            if (t > 0.0f && t < 240.0f)
+            {
+                Vector3 pt = rayOrigin + rayNormal * t;
+                _blueprintProjector.UpdateCursorPosition(new Vector3(MathF.Floor(pt.X) + 0.5f, sliceFloorY, MathF.Floor(pt.Z) + 0.5f), _voxelWorld);
+            }
+        }
+
+        UpdateBlueprintStructuralHologram();
+        UpdateUnifiedCommanderHud();
     }
 
     /// <summary>
-    /// Main thread: input while a blueprint hologram is active in Commander mode.
-    /// Returns true if the event was used. Left-Click places, [R] rotates, Right-Click cancels.
+    /// Main thread: unified [V] Commander Mode + building hologram input.
+    /// Returns true if the event was used. [Tab] switches DF / Elven / Sky-Island domain;
+    /// blueprint mode uses Left-Click / [R] / Right-Click; armed unified tools dispatch on Left-Click.
     /// </summary>
     private bool HandleBuildingModeInput(InputEvent @event)
     {
-        if (_blueprintProjector == null || !_blueprintProjector.HasActiveBlueprint) return false;
         if (_cameraController == null || _cameraController.Mode != CameraMode.CommanderOrbit) return false;
 
-        if (@event is InputEventKey key && key.Pressed && !key.Echo && key.Keycode == Key.R)
+        if (@event is InputEventKey tabKey && tabKey.Pressed && !tabKey.Echo && tabKey.Keycode == Key.Tab)
         {
-            _blueprintProjector.Rotate();
+            CycleCommanderDomain();
             GetViewport().SetInputAsHandled();
             return true;
         }
 
-        if (@event is InputEventMouseButton mb && mb.Pressed)
+        if (_blueprintProjector != null && _blueprintProjector.HasActiveBlueprint)
         {
-            if (mb.ButtonIndex == MouseButton.Left)
+            if (@event is InputEventKey key && key.Pressed && !key.Echo && key.Keycode == Key.R)
             {
-                TryPlaceActiveBlueprint();
+                _blueprintProjector.Rotate();
                 GetViewport().SetInputAsHandled();
                 return true;
             }
 
-            if (mb.ButtonIndex == MouseButton.Right && !Input.IsKeyPressed(Key.Alt))
+            if (@event is InputEventMouseButton mb && mb.Pressed)
             {
-                _architectMenu?.ClearSelection();
-                _lastMiningFeedback = "Blueprint placement cancelled.";
+                if (mb.ButtonIndex == MouseButton.Left)
+                {
+                    TryPlaceActiveBlueprint();
+                    GetViewport().SetInputAsHandled();
+                    return true;
+                }
+
+                if (mb.ButtonIndex == MouseButton.Right && !Input.IsKeyPressed(Key.Alt))
+                {
+                    _architectMenu?.ClearSelection();
+                    _lastMiningFeedback = "Blueprint placement cancelled.";
+                    GetViewport().SetInputAsHandled();
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        if (_activeUnifiedTool != UnifiedDesignationTool.None && @event is InputEventMouseButton umb && umb.Pressed)
+        {
+            if (umb.ButtonIndex == MouseButton.Right && !Input.IsKeyPressed(Key.Alt))
+            {
+                SetActiveUnifiedTool(UnifiedDesignationTool.None);
+                _lastMiningFeedback = "Unified Commander designation cleared.";
                 GetViewport().SetInputAsHandled();
                 return true;
+            }
+            if (umb.ButtonIndex == MouseButton.Left)
+            {
+                if (TryDispatchUnifiedCommanderClick(umb.Position))
+                {
+                    GetViewport().SetInputAsHandled();
+                    return true;
+                }
             }
         }
 
@@ -293,6 +392,15 @@ public partial class MainWorld
             return false;
         }
 
+        var layout = BlueprintLayout.Resolve(projector.ActiveBlueprint, projector.RotationSteps);
+        var structural = EvaluateBlueprintStructuralIntegrity(layout, origin.X, origin.Y, origin.Z);
+        if (!structural.IsSupported)
+        {
+            _lastMiningFeedback = $"Cannot build here: {structural.StatusText}";
+            _constructionStructuralStatus = structural.StatusText;
+            return false;
+        }
+
         return projector.TryConfirmPlacement();
     }
 
@@ -304,6 +412,8 @@ public partial class MainWorld
     /// </summary>
     private void StepBlueprintConstruction(ulong microTick)
     {
+        ProcessElvenCommanderOrders();
+
         while (_pendingBlueprintPlacements.TryDequeue(out var pending))
         {
             var layout = BlueprintLayout.Resolve(pending.Blueprint, pending.RotationSteps);
@@ -315,6 +425,15 @@ public partial class MainWorld
                 continue;
             }
 
+            var structural = EvaluateBlueprintStructuralIntegrity(layout, pending.OriginX, pending.OriginY, pending.OriginZ);
+            _constructionStructuralStatus = structural.StatusText;
+            if (!structural.IsSupported)
+            {
+                _lastMiningFeedback = $"Construction rejected: {structural.StatusText}";
+                GD.Print($"[Chimera.Construction] Cantilever rejected: {pending.Blueprint.Id} -> {structural.StatusText}");
+                continue;
+            }
+
             var site = BlueprintConstructionSite.Create(_voxelWorld, layout, pending.OriginX, pending.OriginY, pending.OriginZ);
             if (!_constructionLedger.TryAddSite(site))
             {
@@ -322,7 +441,7 @@ public partial class MainWorld
             }
             else
             {
-                GD.Print($"[Chimera.Construction] Site opened: {pending.Blueprint.Id} at ({pending.OriginX},{pending.OriginY},{pending.OriginZ}) rot {pending.RotationSteps * 90} deg | {site.TotalSteps} steps ({report.PlinthVoxels} plinth, {report.TerrainVoxelsReplaced} terrain voxels replaced).");
+                GD.Print($"[Chimera.Construction] Site opened: {pending.Blueprint.Id} at ({pending.OriginX},{pending.OriginY},{pending.OriginZ}) rot {pending.RotationSteps * 90} deg | {site.TotalSteps} steps | {structural.StatusText}");
             }
         }
 
@@ -399,6 +518,16 @@ public partial class MainWorld
                         SubterraneanHydrologyCoupler.NotifySolidVoxelPlaced(_hydrologyEngine, step.X, step.Y, step.Z, _hydrologyOffsetX, _hydrologyOffsetY, _hydrologyOffsetZ);
                     }
                     OnSolidVoxelPlacedPressurizedHydrology(step.X, step.Y, step.Z, step.Material);
+                    if (step.Action == BlueprintBuildAction.PlaceSolid && !step.IsFoundationPlinth &&
+                        !DfStructuralIntegrityScanner.CheckStructuralIntegrity(_voxelWorld, step.X, step.Y, step.Z, out int distToPillar, out float maxSpan, maxSearchRadius: 8))
+                    {
+                        _constructionStructuralStatus = $"⚠ Real-time cantilever stress at ({step.X},{step.Y},{step.Z}): {(distToPillar == int.MaxValue ? "floating" : $"{distToPillar}m")} > {maxSpan:F1}m";
+                        if (distToPillar == int.MaxValue)
+                        {
+                            DfStructuralIntegrityScanner.ScanAndExecuteCaveIns(_voxelWorld, step.X, step.Y, step.Z, _quarryCaveInScratch.AsSpan());
+                            _lastMiningFeedback = _constructionStructuralStatus;
+                        }
+                    }
                 }
             }
         }
@@ -430,7 +559,7 @@ public partial class MainWorld
         else if (lead != null && microTick % HudStatusIntervalTicks == 0)
         {
             // Refresh the HUD text two times each second only: the worker tick must not build a string each tick.
-            _constructionHudStatus = $"{_constructionLedger.ActiveSiteCount} active | {lead.Layout.Blueprint.DisplayName} {lead.CompletedSteps}/{lead.TotalSteps} steps";
+            _constructionHudStatus = $"{_constructionLedger.ActiveSiteCount} active | {lead.Layout.Blueprint.DisplayName} {lead.CompletedSteps}/{lead.TotalSteps} steps | {_constructionStructuralStatus}";
         }
     }
 
@@ -1043,5 +1172,323 @@ public partial class MainWorld
             _companionOathSnapshotBuffers[front],
             _choreSnapshotBuffers[front].AsSpan(0, Math.Min(_choreSnapshotCount, _choreSnapshotBuffers[front].Length)),
             _decisionSnapshotBuffers[front].AsSpan(0, Math.Min(_decisionSnapshotCount, _decisionSnapshotBuffers[front].Length)));
+    }
+
+    // --- DfStructuralIntegrityScanner Hologram Evaluation & Unified [V] Commander Dock ---
+
+    private void UpdateBlueprintStructuralHologram()
+    {
+        if (_blueprintProjector?.ActiveBlueprint == null || _blueprintStructuralTag == null) return;
+        var bp = _blueprintProjector.ActiveBlueprint;
+        var origin = _blueprintProjector.CurrentOriginVoxel;
+        int rot = _blueprintProjector.RotationSteps;
+        if (!ReferenceEquals(bp, _cachedStructuralBlueprint) || origin != _cachedStructuralOrigin || rot != _cachedStructuralRot)
+        {
+            _cachedStructuralBlueprint = bp;
+            _cachedStructuralOrigin = origin;
+            _cachedStructuralRot = rot;
+            _cachedStructuralReport = EvaluateBlueprintStructuralIntegrity(BlueprintLayout.Resolve(bp, rot), origin.X, origin.Y, origin.Z);
+            _constructionStructuralStatus = _cachedStructuralReport.StatusText;
+        }
+        var (dimX, dimY, dimZ) = bp.GetRotatedDimensions(rot);
+        _blueprintStructuralTag.Position = new Vector3(dimX * 0.5f, dimY + 4.0f, dimZ * 0.5f);
+        _blueprintStructuralTag.Text = _cachedStructuralReport.StatusText;
+        _blueprintStructuralTag.Modulate = _cachedStructuralReport.IsSupported ? new Color(0.35f, 0.95f, 0.72f) : new Color(1.0f, 0.42f, 0.32f);
+        _blueprintStructuralTag.Visible = true;
+    }
+
+    private BlueprintStructuralReport EvaluateBlueprintStructuralIntegrity(BlueprintLayout layout, int originX, int originY, int originZ)
+    {
+        if (_voxelWorld == null) return new BlueprintStructuralReport(true, 0, 0, 4.0f, "DF Structural: world pending");
+        var cells = layout.Cells;
+        var solidSet = new System.Collections.Generic.HashSet<(int X, int Y, int Z)>(cells.Length);
+        var supportedSet = new System.Collections.Generic.HashSet<(int X, int Y, int Z)>(cells.Length);
+        for (int i = 0; i < cells.Length; i++)
+            if (cells[i].Action == BlueprintBuildAction.PlaceSolid) solidSet.Add((originX + cells[i].RelX, originY + cells[i].RelY, originZ + cells[i].RelZ));
+        for (int i = 0; i < cells.Length; i++)
+        {
+            if (cells[i].Action != BlueprintBuildAction.PlaceSolid) continue;
+            int wx = originX + cells[i].RelX, wy = originY + cells[i].RelY, wz = originZ + cells[i].RelZ;
+            if (!solidSet.Contains((wx, wy - 1, wz)) && DfStructuralIntegrityScanner.IsColumnGrounded(_voxelWorld, wx, wy - 1, wz)) supportedSet.Add((wx, wy, wz));
+        }
+        bool progressed = true;
+        while (progressed)
+        {
+            progressed = false;
+            foreach (var pos in solidSet)
+                if (!supportedSet.Contains(pos) && supportedSet.Contains((pos.X, pos.Y - 1, pos.Z))) { supportedSet.Add(pos); progressed = true; }
+        }
+        int unsupported = 0, maxOverhang = 0;
+        float minSpanLimit = float.MaxValue;
+        for (int i = 0; i < cells.Length; i++)
+        {
+            if (cells[i].Action != BlueprintBuildAction.PlaceSolid) continue;
+            int wx = originX + cells[i].RelX, wy = originY + cells[i].RelY, wz = originZ + cells[i].RelZ;
+            if (supportedSet.Contains((wx, wy, wz))) continue;
+            float maxSpan = DfStructuralIntegrityScanner.CalculateMaxUnsupportedSpan(cells[i].Material);
+            minSpanLimit = MathF.Min(minSpanLimit, maxSpan);
+            int bestDist = int.MaxValue;
+            foreach (var sup in supportedSet) bestDist = Math.Min(bestDist, Math.Abs(sup.X - wx) + Math.Abs(sup.Y - wy) + Math.Abs(sup.Z - wz));
+            if (bestDist == int.MaxValue && DfStructuralIntegrityScanner.CheckStructuralIntegrity(_voxelWorld, wx, wy - 1, wz, out int wDist, out float wSpan, 8))
+            {
+                bestDist = wDist + 1;
+                maxSpan = MathF.Min(maxSpan, wSpan);
+            }
+            maxOverhang = Math.Max(maxOverhang, bestDist == int.MaxValue ? 99 : bestDist);
+            if (bestDist == int.MaxValue) { unsupported++; continue; }
+            var tensor = MaterialRegistry.GetProperties(cells[i].Material).ToDfMaterialTensor();
+            if (DfStructuralIntegrityScanner.EvaluateCeilingSupport(in tensor, wx, wy, wz, bestDist).TriggeredCollapse || bestDist > maxSpan) unsupported++;
+        }
+        float spanDisplay = minSpanLimit == float.MaxValue ? 3.5f : minSpanLimit;
+        string text = unsupported == 0
+            ? $"✔ DF Structural: SUPPORTED (max cantilever {maxOverhang}/{spanDisplay:F1}m)"
+            : $"⚠ CANTILEVER WARNING: {unsupported} unsupported cell(s) (span {maxOverhang}m > {spanDisplay:F1}m — brace/pillar needed)";
+        return new BlueprintStructuralReport(unsupported == 0, unsupported, maxOverhang, spanDisplay, text);
+    }
+
+    private void BuildUnifiedCommanderDock()
+    {
+        var panel = new PanelContainer { Name = "UnifiedCommanderDock", AnchorTop = 1.0f, AnchorBottom = 1.0f, OffsetLeft = 16, OffsetRight = 660, OffsetTop = -176, OffsetBottom = -16, Visible = false };
+        panel.AddThemeStyleboxOverride("panel", new StyleBoxFlat { BgColor = new Color(0.07f, 0.08f, 0.10f, 0.90f), BorderColor = new Color(0.24f, 0.30f, 0.38f), BorderWidthTop = 1, BorderWidthBottom = 1, BorderWidthLeft = 1, BorderWidthRight = 1, CornerRadiusTopLeft = 6, CornerRadiusTopRight = 6, CornerRadiusBottomLeft = 6, CornerRadiusBottomRight = 6, ContentMarginLeft = 10, ContentMarginRight = 10, ContentMarginTop = 8, ContentMarginBottom = 8 });
+        AddChild(panel);
+        _unifiedCommanderPanel = panel;
+        var vbox = new VBoxContainer();
+        vbox.AddThemeConstantOverride("separation", 6);
+        panel.AddChild(vbox);
+
+        var headerRow = new HBoxContainer();
+        headerRow.AddThemeConstantOverride("separation", 6);
+        vbox.AddChild(headerRow);
+        _unifiedDomainButtons = new Button[3];
+        string[] domainLabels = { "⛏ DF Fortress", "🌲 Elven Treehouse", "⛵ Crimson Sky" };
+        for (int i = 0; i < 3; i++)
+        {
+            var dom = (CommanderDomain)i;
+            _unifiedDomainButtons[i] = AddDockButton(headerRow, domainLabels[i], () => SetCommanderDomain(dom));
+        }
+        AddDockButton(headerRow, "🎯 Focus", FocusActiveCommanderDomain);
+        _unifiedCommanderSliceLabel = new Label { Text = "Slice: Uncapped" };
+        headerRow.AddChild(_unifiedCommanderSliceLabel);
+        AddDockButton(headerRow, "Q -1m", () => StepUnifiedZSlice(-1.0f));
+        AddDockButton(headerRow, "E +1m", () => StepUnifiedZSlice(1.0f));
+        AddDockButton(headerRow, "Uncap", () => StepUnifiedZSlice(0.0f, uncap: true));
+
+        _unifiedToolRow = new HBoxContainer();
+        _unifiedToolRow.AddThemeConstantOverride("separation", 6);
+        vbox.AddChild(_unifiedToolRow);
+        _unifiedCommanderDomainLabel = new Label { Text = "Unified [V] Commander ([Tab] Switch Domain)" };
+        vbox.AddChild(_unifiedCommanderDomainLabel);
+        _unifiedCommanderStatusLabel = new Label { Text = string.Empty, AutowrapMode = TextServer.AutowrapMode.WordSmart };
+        vbox.AddChild(_unifiedCommanderStatusLabel);
+        SetCommanderDomain(CommanderDomain.DwarvenFortress);
+    }
+
+    private static Button AddDockButton(Control parent, string text, Action onPress)
+    {
+        var btn = new Button { Text = text };
+        btn.Pressed += onPress;
+        parent.AddChild(btn);
+        return btn;
+    }
+
+    private void CycleCommanderDomain()
+    {
+        var next = (CommanderDomain)(((int)_activeCommanderDomain + 1) % 3);
+        SetCommanderDomain(next);
+        _lastMiningFeedback = $"[V] Commander Domain: {next} ([Tab] to cycle)";
+    }
+
+    private void SetCommanderDomain(CommanderDomain domain)
+    {
+        _activeCommanderDomain = domain;
+        SetActiveUnifiedTool(UnifiedDesignationTool.None);
+        if (_unifiedToolRow != null)
+        {
+            foreach (Node child in _unifiedToolRow.GetChildren()) child.QueueFree();
+            if (domain == CommanderDomain.DwarvenFortress)
+            {
+                AddDockButton(_unifiedToolRow, "⛏ Dig Room 3x3", () => SetActiveUnifiedTool(UnifiedDesignationTool.DfRoomDig));
+                AddDockButton(_unifiedToolRow, "🧱 Floor 3x3", () => SetActiveUnifiedTool(UnifiedDesignationTool.DfFloorBuild));
+                AddDockButton(_unifiedToolRow, "🏛 Council", () => _pendingChoreCouncilCommands.Enqueue(new ChoreCouncilCommand(ChoreCouncilCommandKind.SummonCouncil)));
+            }
+            else if (domain == CommanderDomain.ElvenTreehouse)
+            {
+                AddDockButton(_unifiedToolRow, "🌿 Designate Talan", () => SetActiveUnifiedTool(UnifiedDesignationTool.ElvenTalanDesignate));
+                AddDockButton(_unifiedToolRow, "🎶 Song-Shape", () => SetActiveUnifiedTool(UnifiedDesignationTool.ElvenSongBuild));
+                AddDockButton(_unifiedToolRow, "🌳 Tend Grove", () => SetActiveUnifiedTool(UnifiedDesignationTool.ElvenTendGrove));
+                AddDockButton(_unifiedToolRow, "🍃 Forage Canopy", () => SetActiveUnifiedTool(UnifiedDesignationTool.ElvenForageCanopy));
+            }
+            else
+            {
+                AddDockButton(_unifiedToolRow, "⛵ Braced Deck", () => SetActiveUnifiedTool(UnifiedDesignationTool.SkyDeckBrace));
+                AddDockButton(_unifiedToolRow, "🪢 Extend Tether", () => SetActiveUnifiedTool(UnifiedDesignationTool.SkyTetherExtend));
+                AddDockButton(_unifiedToolRow, "⚓ Anchor/Sail", () => { _skyIslandAnchorTarget = !_skyIslandAnchorTarget; if (!_skyIslandAnchorTarget) _skyIslandSailTarget = 0.65f; });
+            }
+            AddDockButton(_unifiedToolRow, "✖ Clear", () => SetActiveUnifiedTool(UnifiedDesignationTool.None));
+        }
+        if (_unifiedDomainButtons != null)
+            for (int i = 0; i < _unifiedDomainButtons.Length; i++)
+                _unifiedDomainButtons[i].Modulate = (i == (int)domain) ? new Color(0.95f, 0.72f, 0.28f) : Colors.White;
+    }
+
+    private void SetActiveUnifiedTool(UnifiedDesignationTool tool)
+    {
+        _activeUnifiedTool = tool;
+        if (tool != UnifiedDesignationTool.None && (_blueprintProjector?.HasActiveBlueprint ?? false)) _architectMenu?.ClearSelection();
+        if (_unifiedCommanderDomainLabel != null)
+            _unifiedCommanderDomainLabel.Text = tool == UnifiedDesignationTool.None
+                ? $"Domain: {_activeCommanderDomain} | [Tab] Switch | Select a room/talan/deck tool"
+                : $"Armed: [{tool}] on {_activeCommanderDomain} | Left-Click 3D/Z-Slice to dispatch, Right-Click to clear";
+    }
+
+    private void StepUnifiedZSlice(float delta, bool uncap = false)
+    {
+        if (uncap) _currentSliceY = VoxelSliceCapRenderer.SliceDisabledSentinel;
+        else if (_currentSliceY >= 200.0f) _currentSliceY = MathF.Floor((_cameraController?.CommanderTarget ?? _shelterCenterPos).Y) + 2.0f;
+        else _currentSliceY = Mathf.Clamp(MathF.Floor(_currentSliceY) + delta, -96.0f, 256.0f);
+        _voxelPresentation?.SetSliceY(_currentSliceY);
+        if (_voxelPresentation != null && _cameraController != null) _voxelPresentation.UpdateSliceCap(_currentSliceY, _cameraController.CommanderTarget);
+        _lastMiningFeedback = _currentSliceY >= 200.0f ? "Z-Slice: Uncapped" : $"Z-Slice: Y = {_currentSliceY:F0}m";
+    }
+
+    private void FocusActiveCommanderDomain()
+    {
+        if (_cameraController == null) return;
+        if (_activeCommanderDomain == CommanderDomain.DwarvenFortress)
+            _cameraController.SetCommanderOrbitView(_shelterCenterPos, 28.0f);
+        else if (_activeCommanderDomain == CommanderDomain.ElvenTreehouse && _elvenSettlement != null)
+        {
+            _cameraController.SetCommanderOrbitView(_elvenHeartTalanPos, 32.0f);
+            _currentSliceY = MathF.Floor(_elvenHeartTalanPos.Y) + 3.0f;
+            _voxelPresentation?.SetSliceY(_currentSliceY);
+            _voxelPresentation?.UpdateSliceCap(_currentSliceY, _elvenHeartTalanPos);
+        }
+        else if (_activeCommanderDomain == CommanderDomain.CrimsonSkyIsland)
+        {
+            if (_skyIslandReplica == null) SpawnSkyIslandNearHero(out _);
+            if (_skyIslandReplica == null) return;
+            SVector3 p = SkyIslandBoardPointWorld();
+            var target = new Vector3(p.X, p.Y, p.Z);
+            _cameraController.SetCommanderOrbitView(target, 30.0f);
+            _currentSliceY = MathF.Floor(p.Y) + 4.0f;
+            _voxelPresentation?.SetSliceY(_currentSliceY);
+            _voxelPresentation?.UpdateSliceCap(_currentSliceY, target);
+        }
+    }
+
+    private bool TryDispatchUnifiedCommanderClick(Vector2 mousePos)
+    {
+        if (_cameraController?.Camera == null || _voxelWorld == null) return false;
+        var cam = _cameraController.Camera;
+        Vector3 rayOrigin = cam.ProjectRayOrigin(mousePos), rayNormal = cam.ProjectRayNormal(mousePos);
+        var o = new SVector3(rayOrigin.X, rayOrigin.Y, rayOrigin.Z);
+        var d = new SVector3(rayNormal.X, rayNormal.Y, rayNormal.Z);
+        if (_activeUnifiedTool is UnifiedDesignationTool.SkyDeckBrace or UnifiedDesignationTool.SkyTetherExtend)
+        {
+            if (TryHandleSkyIslandCommanderClick(o, d, 200.0f, _activeUnifiedTool == UnifiedDesignationTool.SkyTetherExtend, out string skyMsg)) { _lastMiningFeedback = skyMsg; return true; }
+            return false;
+        }
+        int wx, wy, wz;
+        bool sliceActive = _currentSliceY < VoxelSliceCapRenderer.SliceDisabledSentinel;
+        if (VoxelRaycast.Cast(_voxelWorld, o, d, 180.0f, out var hit) && (!sliceActive || hit.VoxelY <= (int)MathF.Floor(_currentSliceY))) { wx = hit.VoxelX; wy = hit.VoxelY; wz = hit.VoxelZ; }
+        else if (sliceActive && MathF.Abs(rayNormal.Y) > 0.0001f)
+        {
+            float sy = MathF.Floor(_currentSliceY) - 1.0f, t = (sy - rayOrigin.Y) / rayNormal.Y;
+            if (t <= 0.0f) return false;
+            Vector3 pt = rayOrigin + rayNormal * t;
+            wx = (int)MathF.Floor(pt.X); wy = (int)sy; wz = (int)MathF.Floor(pt.Z);
+        }
+        else return false;
+
+        if (_activeUnifiedTool is UnifiedDesignationTool.DfRoomDig or UnifiedDesignationTool.DfFloorBuild)
+        {
+            bool isFloor = _activeUnifiedTool == UnifiedDesignationTool.DfFloorBuild;
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dz = -1; dz <= 1; dz++)
+                {
+                    var order = isFloor ? ArchitectDesignationOrder.CreateConstructStructure(wx + dx, wy + 1, wz + dz, MaterialId.RockGranite) : ArchitectDesignationOrder.CreateMineVoxel(wx + dx, wy, wz + dz);
+                    _pendingArchitectOrders.Enqueue(order);
+                    _colonyRegistry.AddDesignation(in order);
+                }
+            _designationOverlay?.Redraw();
+            _lastMiningFeedback = $"DF {(isFloor ? "Room Floor" : "Room Dig")} designated (9 voxels at Y={wy})";
+            return true;
+        }
+        int jobIdx = FindNearestElvenJob(wx, wy, wz);
+        var marker = new ArchitectDesignationOrder(PawnJobKind.ConstructStructure, wx, wy, wz, MaterialId.WoodRedwood);
+        _colonyRegistry.AddDesignation(in marker);
+        _designationOverlayDirty = true;
+        _pendingElvenCommanderOrders.Enqueue(new ElvenCommanderOrder(_activeUnifiedTool, wx, wy, wz, jobIdx));
+        _elvenCommanderFocusY = wy;
+        _activeElvenCommanderOrders++;
+        _elvenCommanderSummary = $"{_activeUnifiedTool} @ ({wx},{wy},{wz})";
+        _lastMiningFeedback = $"Elven Treehouse Order dispatched: {_activeUnifiedTool} at ({wx}, {wy}, {wz})";
+        return true;
+    }
+
+    private int FindNearestElvenJob(int wx, int wy, int wz)
+    {
+        if (_elvenSettlement == null) return -1;
+        var jobs = _elvenSettlement.Jobs;
+        var nodes = _elvenSettlement.Nodes;
+        float bestDistSq = float.MaxValue;
+        int bestJob = -1;
+        for (int j = 0; j < jobs.Length; j++)
+        {
+            if (jobs[j].IsDone || jobs[j].AnchorNode < 0) continue;
+            var pos = nodes[jobs[j].AnchorNode].Position;
+            float dx = pos.X - wx, dy = pos.Y - wy, dz = pos.Z - wz;
+            float dSq = dx * dx + dy * dy + dz * dz;
+            if (dSq < bestDistSq) { bestDistSq = dSq; bestJob = j; }
+        }
+        return bestJob;
+    }
+
+    private void ProcessElvenCommanderOrders()
+    {
+        while (_pendingElvenCommanderOrders.TryDequeue(out var order))
+        {
+            if (_elvenSettlement == null || _elvenEngine == null) continue;
+            if (order.Tool is UnifiedDesignationTool.ElvenTalanDesignate or UnifiedDesignationTool.ElvenSongBuild)
+            {
+                int job = order.TargetJobIndex >= 0 ? order.TargetJobIndex : FindNearestElvenJob(order.WorldX, order.WorldY, order.WorldZ);
+                if (job >= 0 && _elvenSettlement.AdvanceJob(job, 2.0f, _voxelWorld) > 0) _elvenRemeshPending = true;
+            }
+            else if (order.Tool == UnifiedDesignationTool.ElvenTendGrove)
+            {
+                _elvenEngine.ReportDisturbance(_voxelWorld, order.WorldX, order.WorldY, order.WorldZ);
+            }
+        }
+    }
+
+    private void UpdateUnifiedCommanderHud()
+    {
+        ElvenActivity? elvenCmdAct = _activeUnifiedTool switch
+        {
+            UnifiedDesignationTool.ElvenTalanDesignate or UnifiedDesignationTool.ElvenSongBuild => ElvenActivity.SongShape,
+            UnifiedDesignationTool.ElvenTendGrove => ElvenActivity.Tend,
+            UnifiedDesignationTool.ElvenForageCanopy => ElvenActivity.Forage,
+            _ => null
+        };
+        _elvenPresenter?.ApplyCommanderDesignations(_activeElvenCommanderOrders, _elvenCommanderSummary, _elvenCommanderFocusY, elvenCmdAct);
+        if (_unifiedCommanderPanel == null || _cameraController == null) return;
+        bool show = _cameraController.Mode == CameraMode.CommanderOrbit && !(_creativeMenu?.IsOpen ?? false) && !_isPaused;
+        _unifiedCommanderPanel.Visible = show;
+        if (!show) return;
+        ulong nowMs = Time.GetTicksMsec();
+        if (nowMs - _unifiedHudLastUpdateMs < 200) return;
+        _unifiedHudLastUpdateMs = nowMs;
+        if (_unifiedCommanderSliceLabel != null)
+            _unifiedCommanderSliceLabel.Text = _currentSliceY >= VoxelSliceCapRenderer.SliceDisabledSentinel ? "Slice: Uncapped" : $"Slice Y: {_currentSliceY:F0}m";
+        if (_unifiedCommanderStatusLabel == null) return;
+        if (_activeCommanderDomain == CommanderDomain.DwarvenFortress)
+            _unifiedCommanderStatusLabel.Text = $"{_constructionHudStatus} | {_builderCrewHudStatus}";
+        else if (_activeCommanderDomain == CommanderDomain.ElvenTreehouse)
+        {
+            int song = 0, tend = 0, forage = 0, rest = 0;
+            if (_elvenPresenter != null) _elvenPresenter.GetLiveActivityBreakdown(out song, out tend, out forage, out rest, out _, out _);
+            _unifiedCommanderStatusLabel.Text = $"Elves Live -> SongBuild: {song}, Tend: {tend}, Forage: {forage}, Rest: {rest} | {_elvenHudStatus}";
+        }
+        else _unifiedCommanderStatusLabel.Text = GetSkyIslandCommanderSummary();
     }
 }

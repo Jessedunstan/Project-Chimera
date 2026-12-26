@@ -1,7 +1,12 @@
 using System;
+using System.IO;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using Godot;
 using Chimera.Core.Ecology.Possession;
 using Chimera.Core.Navigation;
+using Chimera.Core.Simulation;
 using Chimera.Presentation.Godot.Camera;
 using SVector3 = System.Numerics.Vector3;
 
@@ -18,9 +23,17 @@ public partial class MainWorld
     private const float SimBotObserverCameraDistance = 4.2f;
     private const float SimBotObserverCameraHeight = 1.15f;
     private const float SimBotObserverMinDistance = 1.2f;
+    private const long ObservatoryPeriodicSaveIntervalMs = 30_000;
 
     private bool _thirdPersonSimBotFollow;
     private int _observedSimBotIndex = -1;
+
+    private readonly object _observatoryPersistGate = new();
+    private ChimeraObservatoryEngine? _observatoryPersistentEngine;
+    private bool _observatoryPersistenceStarted;
+    private bool _observatoryExitHooked;
+    private long _lastObservatorySaveUnixMs;
+    private int _observatoryFrameCounter;
 
     /// <summary>True when Hero 3rd-person SimBot observer follow is active.</summary>
     public bool ThirdPersonSimBotFollow => _thirdPersonSimBotFollow;
@@ -76,6 +89,9 @@ public partial class MainWorld
     /// </summary>
     public void UpdateThirdPersonSimBotObserverFollow()
     {
+        EnsureObservatoryPersistenceInitialized();
+        StepAndPeriodicSaveObservatoryPersistence();
+
         if (!_thirdPersonSimBotFollow) return;
         if (_cameraController == null)
         {
@@ -245,8 +261,143 @@ public partial class MainWorld
                 return true;
             }
 
+            case "/observatory_save":
+            case "observatory_save":
+            {
+                EnsureObservatoryPersistenceInitialized();
+                bool saved = SaveObservatoryPersistentState();
+                _commandChat?.AddLogMessage(saved
+                    ? $"[color=#00e676]💾 Observatory persistent state saved to {ResolveObservatoryMemoryPath()}[/color]"
+                    : "[color=#ffb74d]⏳ Observatory persistent host is still initializing; try again shortly.[/color]");
+                return true;
+            }
+
+            case "/observatory_status":
+            case "observatory_status":
+            {
+                EnsureObservatoryPersistenceInitialized();
+                lock (_observatoryPersistGate)
+                {
+                    if (_observatoryPersistentEngine == null)
+                    {
+                        _commandChat?.AddLogMessage("[color=#ffb74d]⏳ Observatory persistent host initializing...[/color]");
+                    }
+                    else
+                    {
+                        var eng = _observatoryPersistentEngine;
+                        _commandChat?.AddLogMessage(
+                            $"[color=#00e5ff]🔭 Observatory Persistence:[/color] tick={eng.CurrentTick}, bots={eng.ActiveBotCount}, " +
+                            $"memories={eng.PersistentMemoryCount}, policies={eng.DistilledPolicyCount}, " +
+                            $"scripts={eng.TotalLockedConceptScripts}/{eng.TotalConceptScripts}.");
+                    }
+                }
+                return true;
+            }
+
             default:
                 return false;
         }
+    }
+
+    private string ResolveObservatoryMemoryPath()
+    {
+        return ProjectSettings.GlobalizePath("user://observatory_bot_memory.json");
+    }
+
+    private void EnsureObservatoryPersistenceInitialized()
+    {
+        if (!_observatoryExitHooked)
+        {
+            _observatoryExitHooked = true;
+            TreeExiting += OnObservatorySimBotTreeExiting;
+        }
+
+        if (_observatoryPersistenceStarted) return;
+        _observatoryPersistenceStarted = true;
+        _lastObservatorySaveUnixMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+        ulong seed = _config.Seed != 0 ? _config.Seed : ChimeraObservatoryEngine.DefaultTestSeed;
+        int anchorX = (int)MathF.Floor(_shelterCenterPos.X);
+        int anchorZ = (int)MathF.Floor(_shelterCenterPos.Z);
+        string savePath = ResolveObservatoryMemoryPath();
+
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                var engine = new ChimeraObservatoryEngine(seed, anchorX, anchorZ, initialBots: 4);
+                if (File.Exists(savePath))
+                {
+                    string json = File.ReadAllText(savePath, Encoding.UTF8);
+                    engine.ImportPersistentState(json);
+                }
+                lock (_observatoryPersistGate)
+                {
+                    _observatoryPersistentEngine = engine;
+                }
+            }
+            catch
+            {
+                // Non-fatal: never interrupt Godot main loop on optional persistent memory load failure
+            }
+        });
+    }
+
+    private void StepAndPeriodicSaveObservatoryPersistence()
+    {
+        _observatoryFrameCounter++;
+        bool stepped = false;
+        if ((_observatoryFrameCounter & 3) == 0 && Monitor.TryEnter(_observatoryPersistGate))
+        {
+            try
+            {
+                if (_observatoryPersistentEngine != null)
+                {
+                    _observatoryPersistentEngine.StepSingleSimTick();
+                    stepped = true;
+                }
+            }
+            finally
+            {
+                Monitor.Exit(_observatoryPersistGate);
+            }
+        }
+
+        long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        if (stepped && nowMs - _lastObservatorySaveUnixMs >= ObservatoryPeriodicSaveIntervalMs)
+        {
+            _lastObservatorySaveUnixMs = nowMs;
+            SaveObservatoryPersistentState();
+        }
+    }
+
+    private bool SaveObservatoryPersistentState()
+    {
+        string json;
+        lock (_observatoryPersistGate)
+        {
+            if (_observatoryPersistentEngine == null) return false;
+            json = _observatoryPersistentEngine.ExportPersistentState();
+        }
+
+        try
+        {
+            string path = ResolveObservatoryMemoryPath();
+            string? dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            string tmp = path + ".tmp";
+            File.WriteAllText(tmp, json, Encoding.UTF8);
+            File.Move(tmp, path, overwrite: true);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private void OnObservatorySimBotTreeExiting()
+    {
+        SaveObservatoryPersistentState();
     }
 }

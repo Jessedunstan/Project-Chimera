@@ -19,6 +19,8 @@ public partial class ElvenCanopyPresenter : Node3D
 
     private static readonly SVector3 CalmCloakRgb = new(0.22f, 0.50f, 0.30f);    // leaf-green cloak (art colour)
     private static readonly SVector3 GrievingCloakRgb = new(0.42f, 0.42f, 0.46f); // ash-grey cloak (art colour)
+    private static readonly SVector3 ForageCloakTint = new(0.28f, 0.58f, 0.24f); // moss-green accent while foraging
+    private static readonly SVector3 TendCloakTint = new(0.32f, 0.62f, 0.42f);   // sap-emerald accent while tending
     private static readonly string[] ActivityLabels = { "Rests", "Forages", "Sings the wood", "Tends the tree", "Keeps watch", "Mourns" };
     private static readonly string[] ActivityIcons = { "💤", "🍃", "🎶", "🌿", "👁", "🕯" };
 
@@ -26,15 +28,32 @@ public partial class ElvenCanopyPresenter : Node3D
     private readonly Vector3[] _lastPositions = new Vector3[ElvenSettlementEngine.MaxElves];
     private readonly float[] _walkPhases = new float[ElvenSettlementEngine.MaxElves];
     private readonly float[] _walkBlends = new float[ElvenSettlementEngine.MaxElves];
-    private readonly byte[] _lastLabelKeys = new byte[ElvenSettlementEngine.MaxElves];
+    private readonly int[] _lastLabelKeys = CreateInitialLabelKeys();
     private readonly int[] _slotElfIds = CreateFreeSlots(); // stable elf id that owns each rig slot, or -1
     private readonly bool[] _slotSeen = new bool[ElvenSettlementEngine.MaxElves];
+    private readonly int[] _activityCounts = new int[ElvenSettlementEngine.ActivityCount];
+
+    // Unified [V] Commander Mode designation state (main thread only)
+    private int _commanderOrderCount;
+    private string _commanderSummary = string.Empty;
+    private int _commanderFocusTalanY = int.MinValue;
+    private ElvenActivity? _commanderOrderedActivity;
+    private int _commanderFocusTree = -1;
+    private Label3D? _commanderStatusLabel;
+    private Vector3 _lastFocusAnchor;
 
     private static int[] CreateFreeSlots()
     {
         var ids = new int[ElvenSettlementEngine.MaxElves];
         Array.Fill(ids, -1);
         return ids;
+    }
+
+    private static int[] CreateInitialLabelKeys()
+    {
+        var keys = new int[ElvenSettlementEngine.MaxElves];
+        Array.Fill(keys, -1);
+        return keys;
     }
 
     /// <summary>Rig slot of a stable elf id, or -1. A rig follows its elf by id: an index moves when another elf dies.</summary>
@@ -47,6 +66,61 @@ public partial class ElvenCanopyPresenter : Node3D
     public float VisibleRangeM { get; set; }
 
     public int VisibleElfCount { get; private set; }
+    public int CommanderOrderCount => _commanderOrderCount;
+    public string CommanderFocusSummary => _commanderSummary;
+
+    /// <summary>
+    /// Main thread: binds unified [V] Commander Mode designations (talan/room orders, song-shaping, tending, foraging)
+    /// so live Elven rigs display active Commander focus without per-frame string allocation.
+    /// </summary>
+    public void ApplyCommanderDesignations(
+        int activeOrderCount,
+        string focusSummary,
+        int focusTalanY,
+        ElvenActivity? orderedActivity,
+        int focusTreeIndex = -1)
+    {
+        _commanderOrderCount = Math.Max(0, activeOrderCount);
+        _commanderSummary = focusSummary ?? string.Empty;
+        _commanderFocusTalanY = focusTalanY;
+        _commanderOrderedActivity = orderedActivity;
+        _commanderFocusTree = focusTreeIndex;
+
+        if (_commanderStatusLabel != null)
+        {
+            bool show = _commanderOrderCount > 0 && !string.IsNullOrEmpty(_commanderSummary);
+            _commanderStatusLabel.Visible = show;
+            if (show)
+            {
+                _commanderStatusLabel.Text =
+                    $"🌲 {_commanderSummary}\n" +
+                    $"Constructing: {_activityCounts[(int)ElvenActivity.SongShape]} | " +
+                    $"Tending: {_activityCounts[(int)ElvenActivity.Tend]} | " +
+                    $"Foraging: {_activityCounts[(int)ElvenActivity.Forage]}";
+                if (_lastFocusAnchor != Vector3.Zero)
+                {
+                    _commanderStatusLabel.GlobalPosition = _lastFocusAnchor + new Vector3(0.0f, 3.2f, 0.0f);
+                }
+            }
+        }
+    }
+
+    /// <summary>Reads the latest frame's live Elven treehouse follower counts by activity (zero-alloc).</summary>
+    public void GetLiveActivityBreakdown(
+        out int songShaping,
+        out int tending,
+        out int foraging,
+        out int resting,
+        out int watching,
+        out int mourning)
+    {
+        songShaping = _activityCounts[(int)ElvenActivity.SongShape];
+        tending = _activityCounts[(int)ElvenActivity.Tend];
+        foraging = _activityCounts[(int)ElvenActivity.Forage];
+        resting = _activityCounts[(int)ElvenActivity.Rest];
+        watching = _activityCounts[(int)ElvenActivity.Watch];
+        mourning = _activityCounts[(int)ElvenActivity.Mourn];
+    }
 
     /// <summary>Main thread, each frame.</summary>
     public void UpdateFromStates(ElfRenderState[] states, int count, Vector3 cameraPosition)
@@ -54,12 +128,20 @@ public partial class ElvenCanopyPresenter : Node3D
         count = Math.Min(count, Math.Min(states.Length, _rigs.Length));
         float rangeSq = VisibleRangeM * VisibleRangeM;
         int visible = 0;
+        float animTime = Time.GetTicksMsec() * 0.001f;
 
         Array.Clear(_slotSeen);
+        Array.Clear(_activityCounts);
+        Vector3 focusAccum = Vector3.Zero;
+        int focusMatches = 0;
+
         for (int k = 0; k < count; k++)
         {
             ref readonly ElfRenderState state = ref states[k];
             var position = new Vector3(state.Position.X, state.Position.Y, state.Position.Z);
+            byte activity = (byte)Math.Min((int)state.Activity, ActivityLabels.Length - 1);
+            _activityCounts[activity]++;
+
             int i = FindSlot(state.ElfId);
             if (i < 0)
             {
@@ -68,7 +150,7 @@ public partial class ElvenCanopyPresenter : Node3D
                 if (i < 0) continue;
                 _slotElfIds[i] = state.ElfId;
                 _lastPositions[i] = position;
-                _lastLabelKeys[i] = byte.MaxValue;
+                _lastLabelKeys[i] = -1;
                 _rigs[i]?.GetNodeOrNull<Node3D>("ElfSpeech")?.QueueFree();
             }
 
@@ -86,7 +168,7 @@ public partial class ElvenCanopyPresenter : Node3D
                 AddChild(rig);
                 _rigs[i] = rig;
                 _lastPositions[i] = position;
-                _lastLabelKeys[i] = byte.MaxValue;
+                _lastLabelKeys[i] = -1;
             }
 
             float moved = position.DistanceTo(_lastPositions[i]);
@@ -98,35 +180,108 @@ public partial class ElvenCanopyPresenter : Node3D
             float swing = MathF.Sin(_walkPhases[i]) * (MathF.PI / 6.0f) * _walkBlends[i];
 
             float scale = state.StatureM / RigHeightAtUnitScaleM;
-            SVector3 cloak = SVector3.Lerp(GrievingCloakRgb, CalmCloakRgb, Math.Clamp(state.Mood01, 0.0f, 1.0f));
+            float mood01 = Math.Clamp(state.Mood01, 0.0f, 1.0f);
+            SVector3 cloak = SVector3.Lerp(GrievingCloakRgb, CalmCloakRgb, mood01);
+            var actEnum = (ElvenActivity)activity;
+            float gesturePhase = (animTime * 5.0f) + (state.ElfId * 0.73f);
+            float armSwing = state.IsClimbing ? MathF.PI / 2.0f : -swing;
+            float glow = state.IsSinging ? mood01 : 0.0f;
+
+            if (actEnum == ElvenActivity.SongShape)
+            {
+                if (!state.IsClimbing && moved < 0.01f)
+                {
+                    armSwing = (MathF.PI * 0.34f) + (MathF.Sin(gesturePhase) * 0.22f);
+                }
+                glow = MathF.Max(glow, 0.35f * MathF.Max(0.4f, mood01));
+            }
+            else if (actEnum == ElvenActivity.Tend)
+            {
+                cloak = SVector3.Lerp(cloak, TendCloakTint, 0.45f);
+                if (!state.IsClimbing && moved < 0.01f)
+                {
+                    armSwing = (MathF.PI * 0.24f) + (MathF.Sin(gesturePhase * 1.2f) * 0.26f);
+                }
+                glow = MathF.Max(glow, 0.22f);
+            }
+            else if (actEnum == ElvenActivity.Forage)
+            {
+                cloak = SVector3.Lerp(cloak, ForageCloakTint, 0.40f);
+                if (!state.IsClimbing)
+                {
+                    armSwing = (-swing * 1.25f) + (moved < 0.01f ? MathF.Sin(gesturePhase) * 0.18f : 0.0f);
+                }
+            }
+
+            bool matchesCommander = _commanderOrderCount > 0 &&
+                ((_commanderOrderedActivity.HasValue && _commanderOrderedActivity.Value == actEnum) ||
+                 (_commanderFocusTalanY != int.MinValue && MathF.Abs(position.Y - _commanderFocusTalanY) <= 4.0f));
+            if (matchesCommander)
+            {
+                glow = MathF.Max(glow, 0.55f);
+                focusAccum += position;
+                focusMatches++;
+            }
+
             var pawn = new PawnRenderState(
                 EntityId: (ulong)state.ElfId,
                 Position: state.Position,
                 RotationEuler: new SVector3(0.0f, state.YawRad, 0.0f),
                 Scale: new SVector3(scale, scale, scale),
                 BaseColor: new SVector4(cloak, 1.0f),
-                BioluminescenceIntensity: state.IsSinging ? state.Mood01 : 0.0f,
-                StressLevel: 1.0f - state.Mood01,
+                BioluminescenceIntensity: glow,
+                StressLevel: 1.0f - mood01,
                 IsInMentalBreak: false,
                 LegSwingAngleRad: swing,
-                ArmSwingAngleRad: state.IsClimbing ? MathF.PI / 2.0f : -swing,
+                ArmSwingAngleRad: armSwing,
                 IsHumanoid: true,
                 SpeciesId: 0);
 
             rig.Visible = true;
             rig.UpdateFromRenderState(in pawn);
 
-            // The label text changes only when the activity or the mood band changes (no string each frame).
-            byte activity = (byte)Math.Min((int)state.Activity, ActivityLabels.Length - 1);
-            byte labelKey = (byte)((activity * 11) + (int)(Math.Clamp(state.Mood01, 0.0f, 1.0f) * 10.0f));
+            // The label text changes only when the activity, mood band, or Commander badge changes (no string each frame).
+            int labelKey = (activity * 11) + (int)(mood01 * 10.0f) + (matchesCommander ? 1024 : 0);
             if (labelKey != _lastLabelKeys[i])
             {
                 _lastLabelKeys[i] = labelKey;
-                rig.UpdateThoughtBubble(ActivityIcons[activity], ActivityLabels[activity], state.Mood01, false);
+                string labelText = matchesCommander
+                    ? $"[CMD] {ActivityLabels[activity]}"
+                    : ActivityLabels[activity];
+                rig.UpdateThoughtBubble(ActivityIcons[activity], labelText, state.Mood01, false);
             }
 
             KeepTextAtAdultSize(rig, scale);
             visible++;
+        }
+
+        if (focusMatches > 0)
+        {
+            _lastFocusAnchor = focusAccum / focusMatches;
+            if (_commanderStatusLabel == null && _commanderOrderCount > 0)
+            {
+                _commanderStatusLabel = new Label3D
+                {
+                    Name = "ElvenCommanderOrderTag",
+                    Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
+                    FixedSize = true,
+                    PixelSize = 0.0014f,
+                    NoDepthTest = true,
+                    FontSize = 24,
+                    OutlineSize = 8,
+                    Modulate = new Color(0.45f, 0.95f, 0.65f),
+                    OutlineModulate = new Color(0.03f, 0.08f, 0.05f, 0.92f)
+                };
+                AddChild(_commanderStatusLabel);
+            }
+            if (_commanderStatusLabel != null && _commanderOrderCount > 0)
+            {
+                _commanderStatusLabel.GlobalPosition = _lastFocusAnchor + new Vector3(0.0f, 3.2f, 0.0f);
+            }
+        }
+        else if (_commanderStatusLabel != null && _commanderOrderCount == 0)
+        {
+            _commanderStatusLabel.Visible = false;
         }
 
         // The slot of an elf that is gone (dead) is free again; its rig hides.

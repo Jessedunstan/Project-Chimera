@@ -98,28 +98,45 @@ public partial class MainWorld
             if (_sunLight != null) _sunLight.Visible = false;
             return;
         }
-        // Dynamic Diluvian Emergency & Hazard Atmospheric Lighting
+        // Dynamic Diluvian Emergency & Hazard Atmospheric Lighting modulated by deterministic day/night
         if (_sunLight != null && _hazardCycle != null)
         {
+            ulong microTick = _snapshotBuffer?.Current?.MicroTickIndex ?? (ulong)_currentSimMicroTick;
+            EvaluateDeterministicDayNight(
+                microTick,
+                out _,
+                out _,
+                out _,
+                out _,
+                out _,
+                out Color daySunCol,
+                out float baseDayEnergy);
+            float visibleDayEnergy = baseDayEnergy * _currentSurfaceSkyVisibility01;
+
             if (_hazardCycle.CurrentPhase == RainHazardPhase.LethalDownpour)
             {
-                _sunLight.LightEnergy = Mathf.Lerp(_sunLight.LightEnergy, 0.10f, 0.08f);
+                float stormEnergy = MathF.Min(0.10f, visibleDayEnergy * 0.35f);
+                _sunLight.LightEnergy = Mathf.Lerp(_sunLight.LightEnergy, stormEnergy, 0.08f);
                 _sunLight.LightColor = _sunLight.LightColor.Lerp(new Color(0.38f, 0.44f, 0.54f), 0.08f);
             }
             else if (_hazardCycle.CurrentPhase == RainHazardPhase.WaterAccumulation)
             {
-                _sunLight.LightEnergy = Mathf.Lerp(_sunLight.LightEnergy, 0.35f, 0.08f);
+                float accumEnergy = MathF.Min(0.35f, visibleDayEnergy * 0.55f);
+                _sunLight.LightEnergy = Mathf.Lerp(_sunLight.LightEnergy, accumEnergy, 0.08f);
                 _sunLight.LightColor = _sunLight.LightColor.Lerp(new Color(0.62f, 0.68f, 0.76f), 0.08f);
             }
             else if (_hazardCycle.CurrentPhase == RainHazardPhase.PrecycleTremor)
             {
-                float targetEnergy = 0.95f * (1.0f - _hazardCycle.LightDarkeningFactor * 0.45f);
+                float targetEnergy = visibleDayEnergy * (1.0f - _hazardCycle.LightDarkeningFactor * 0.45f);
                 _sunLight.LightEnergy = Mathf.Lerp(_sunLight.LightEnergy, targetEnergy, 0.08f);
+                _sunLight.LightColor = _sunLight.LightColor.Lerp(daySunCol, 0.08f);
             }
             else
             {
-                _sunLight.LightEnergy = Mathf.Lerp(_sunLight.LightEnergy, 0.95f, 0.08f);
-                _sunLight.LightColor = _sunLight.LightColor.Lerp(new Color(1.0f, 0.96f, 0.90f), 0.08f);
+                float normalEnergy = Mathf.Lerp(0.14f, 1.48f, _worldDaylight01) * _currentSurfaceSkyVisibility01;
+                float blendedEnergy = Mathf.Lerp(visibleDayEnergy, normalEnergy, 0.5f);
+                _sunLight.LightEnergy = Mathf.Lerp(_sunLight.LightEnergy, blendedEnergy, 0.08f);
+                _sunLight.LightColor = _sunLight.LightColor.Lerp(daySunCol, 0.08f);
             }
         }
     }

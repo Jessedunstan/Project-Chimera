@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using Godot;
 using Chimera.Core.Macro.Atmosphere;
+using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.Items;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.MathEngine;
@@ -50,6 +51,17 @@ public partial class MainWorld
     private ulong _skyIslandPhysicsSyncFrame;
     private MobilePlatformRide _heroIslandRide;
     private bool _heroAtHelm;
+    private volatile string _skyIslandStructuralStatus = "Sky-Island structure: uninspected";
+    private volatile int _skyIslandCantileverRejections;
+
+    [ThreadStatic]
+    private static short[]? t_skyScanDistances;
+    [ThreadStatic]
+    private static short[]? t_skyScanQueueX;
+    [ThreadStatic]
+    private static short[]? t_skyScanQueueY;
+    [ThreadStatic]
+    private static short[]? t_skyScanQueueZ;
 
     private SkyIslandSettings SkyIslandSettingsNow => SkyIslandSettings.FromBank(_commandLineSliderBank);
 
@@ -116,6 +128,14 @@ public partial class MainWorld
         if (island == null || _skyObstacleField == null) return;
         while (_pendingSkyIslandBlocks.TryDequeue(out var b))
         {
+            if (!ValidateSkyIslandVoxelSupport(island.Body, island.Layout, b.X, b.Y, b.Z, b.Material, out int dist, out float maxSpan, out string warn))
+            {
+                _skyIslandCantileverRejections++;
+                _skyIslandStructuralStatus = $"⚠ Rejected cantilever ({b.X},{b.Y},{b.Z}): {dist}m > {maxSpan:F1}m";
+                _pendingSkyIslandBlockRollbacks.Enqueue((b.X, b.Y, b.Z));
+                _commandChat?.AddLogMessage($"[color=#ef5350]⛵ {warn}[/color]");
+                continue;
+            }
             if (_heroBackpack == null || !_heroBackpack.TryExtractFirstOf(b.Archetype, out _))
             {
                 _pendingSkyIslandBlockRollbacks.Enqueue((b.X, b.Y, b.Z));
@@ -123,6 +143,7 @@ public partial class MainWorld
                 continue;
             }
             island.Body.SetVoxel(b.X, b.Y, b.Z, CoreVoxel.CreateArchitectural(b.Material));
+            _skyIslandStructuralStatus = $"✔ Supported ({b.X},{b.Y},{b.Z}) span {dist}/{maxSpan:F1}m";
         }
         if (island.Anchored != _skyIslandAnchorTarget) island.SetAnchored(_skyIslandAnchorTarget);
         island.SetSail(_skyIslandSailTarget);
@@ -276,9 +297,10 @@ public partial class MainWorld
     /// <summary>
     /// Main thread: resolves the Hero's active held hotbar item via <see cref="MicroVoxelItemCatalog"/> /
     /// <see cref="SimItemArchetypeRegistry"/>, verifies the Hero carries one in <c>_heroBackpackView</c>,
+    /// validates cantilever support via <see cref="DfStructuralIntegrityScanner"/> (bracing overhangs when possible),
     /// places it on the replica, and enqueues consumption + placement on the simulation worker.
     /// </summary>
-    private bool PlaceSkyIslandBlock(int x, int y, int z)
+    private bool PlaceSkyIslandBlock(int x, int y, int z, bool allowAutoBrace = true)
     {
         var replica = _skyIslandReplica;
         if (replica == null || !replica.Body.IsInBounds(x, y, z) || !replica.Body.GetVoxel(x, y, z).IsAir) return false;
@@ -319,17 +341,321 @@ public partial class MainWorld
         {
             if (req.Archetype == archetype) pendingSame++;
         }
-        if (available - pendingSame < 1)
+        int remaining = available - pendingSame;
+        if (remaining < 1)
         {
             _commandChat?.AddLogMessage($"[color=#ef5350]You carry no {activeItem.Name} ({archetype}) in your backpack.[/color]");
             return false;
         }
 
+        // Validate cantilever & structural support via DfStructuralIntegrityScanner before placing.
+        int bracesPlaced = 0;
+        if (!ValidateSkyIslandVoxelSupport(replica.Body, replica.Layout, x, y, z, material, out int distToSupport, out float maxSpan, out string warning))
+        {
+            if (!allowAutoBrace || !TryBraceSkyIslandCantilever(replica.Body, replica.Layout, x, y, z, material, archetype, remaining, out bracesPlaced, out distToSupport, out maxSpan))
+            {
+                _skyIslandCantileverRejections++;
+                _skyIslandStructuralStatus = $"⚠ Cantilever blocked at ({x},{y},{z}): {warning}";
+                _commandChat?.AddLogMessage($"[color=#ef5350]⛵ {warning}[/color]");
+                return false;
+            }
+        }
+
         replica.Body.SetVoxel(x, y, z, CoreVoxel.CreateArchitectural(material));
         _pendingSkyIslandBlocks.Enqueue(new SkyIslandBlockPlacement(x, y, z, material, archetype));
         string matName = MaterialRegistry.GetMaterialName(material);
-        _commandChat?.AddLogMessage($"[color=#80deea]⛵ {matName} placed on the island at local ({x}, {y}, {z}).[/color]");
+        string braceNote = bracesPlaced > 0 ? $" (+{bracesPlaced} brace)" : string.Empty;
+        _skyIslandStructuralStatus = $"✔ Supported ({x},{y},{z}) span {distToSupport}/{maxSpan:F1}m{braceNote}";
+        _commandChat?.AddLogMessage($"[color=#80deea]⛵ {matName} placed on the island at local ({x}, {y}, {z}){braceNote} [span {distToSupport}/{maxSpan:F1}m].[/color]");
         return true;
+    }
+
+    /// <summary>
+    /// Evaluates sky-island voxel/tether cantilever support using <see cref="DfStructuralIntegrityScanner"/>.
+    /// Accepts columns grounded at keel y=0 or Malachor V buoyancy cores within cantilever bending limits.
+    /// </summary>
+    private static bool ValidateSkyIslandVoxelSupport(
+        MobileVoxelPlatform body,
+        SkyIslandLayout layout,
+        int x, int y, int z,
+        MaterialId material,
+        out int distanceToSupport,
+        out float maxAllowedSpan,
+        out string warning)
+    {
+        var props = MaterialRegistry.GetProperties(material);
+        var tensor = props.ToDfMaterialTensor();
+        maxAllowedSpan = DfStructuralIntegrityScanner.CalculateMaxUnsupportedSpan(in tensor);
+
+        bool wasAir = body.GetVoxel(x, y, z).IsAir;
+        if (wasAir)
+        {
+            body.SetVoxel(x, y, z, CoreVoxel.CreateArchitectural(material));
+        }
+
+        try
+        {
+            if (DfStructuralIntegrityScanner.CheckStructuralIntegrity(body, x, y, z, out distanceToSupport, out float scannerSpan, maxSearchRadius: 8))
+            {
+                maxAllowedSpan = scannerSpan;
+                var eval = DfStructuralIntegrityScanner.EvaluateCeilingSupport(in tensor, x, y, z, distanceToSupport);
+                if (!eval.TriggeredCollapse)
+                {
+                    warning = string.Empty;
+                    return true;
+                }
+            }
+
+            // Fallback for local-grid Malachor V diamagnetic keel buoyancy (local y < 90 on MobileVoxelPlatform).
+            if (TryMeasureSkyIslandMalachorSupport(body, x, y, z, maxSearchRadius: 8, out distanceToSupport))
+            {
+                var eval = DfStructuralIntegrityScanner.EvaluateCeilingSupport(in tensor, x, y, z, distanceToSupport);
+                if (!eval.TriggeredCollapse && distanceToSupport <= maxAllowedSpan)
+                {
+                    warning = string.Empty;
+                    return true;
+                }
+                warning = $"Unsupported sky-island cantilever at ({x},{y},{z}): span {distanceToSupport}m exceeds {maxAllowedSpan:F1}m for {material} (add vertical brace).";
+                return false;
+            }
+
+            distanceToSupport = int.MaxValue;
+            warning = $"Floating sky-island voxel/tether at ({x},{y},{z}) has no solid support path to Malachor V keel.";
+            return false;
+        }
+        finally
+        {
+            if (wasAir)
+            {
+                body.SetVoxel(x, y, z, CoreVoxel.Air);
+            }
+        }
+    }
+
+    private static bool IsSkyIslandColumnAnchored(MobileVoxelPlatform body, int x, int y, int z)
+    {
+        if (DfStructuralIntegrityScanner.IsColumnGrounded(body, x, y, z)) return true;
+        if (!body.IsInBounds(x, y, z)) return false;
+        for (int cy = y; cy >= 0; cy--)
+        {
+            var v = body.GetVoxel(x, cy, z);
+            if (v.Material == MaterialId.MalachorV) return true;
+            if (v.IsAir) return false;
+        }
+        return true;
+    }
+
+    private static bool TryMeasureSkyIslandMalachorSupport(MobileVoxelPlatform body, int x, int y, int z, int maxSearchRadius, out int distanceToSupport)
+    {
+        int r = Math.Clamp(maxSearchRadius, 2, 8);
+        int side = r * 2 + 1;
+        int total = side * side * side;
+        var distances = t_skyScanDistances ??= new short[17 * 17 * 17];
+        var qx = t_skyScanQueueX ??= new short[17 * 17 * 17];
+        var qy = t_skyScanQueueY ??= new short[17 * 17 * 17];
+        var qz = t_skyScanQueueZ ??= new short[17 * 17 * 17];
+
+        Array.Fill(distances, (short)-1, 0, total);
+        int head = 0, tail = 0;
+
+        for (int lx = 0; lx < side; lx++)
+        {
+            int wx = (x - r) + lx;
+            for (int lz = 0; lz < side; lz++)
+            {
+                int wz = (z - r) + lz;
+                for (int ly = 0; ly < side; ly++)
+                {
+                    int wy = (y - r) + ly;
+                    if (!body.IsInBounds(wx, wy, wz)) continue;
+                    var v = body.GetVoxel(wx, wy, wz);
+                    if (!v.IsAir && IsSkyIslandColumnAnchored(body, wx, wy, wz))
+                    {
+                        int idx = (lx * side + ly) * side + lz;
+                        distances[idx] = 0;
+                        qx[tail] = (short)lx;
+                        qy[tail] = (short)ly;
+                        qz[tail] = (short)lz;
+                        tail++;
+                    }
+                }
+            }
+        }
+
+        if (tail == 0)
+        {
+            distanceToSupport = int.MaxValue;
+            return false;
+        }
+
+        int targetIdx = (r * side + r) * side + r;
+        while (head < tail)
+        {
+            int cx = qx[head], cy = qy[head], cz = qz[head];
+            short dist = distances[(cx * side + cy) * side + cz];
+            head++;
+            if (cx == r && cy == r && cz == r)
+            {
+                distanceToSupport = dist;
+                return true;
+            }
+
+            for (int dir = 0; dir < 6; dir++)
+            {
+                int nx = cx + (dir == 0 ? 1 : dir == 1 ? -1 : 0);
+                int ny = cy + (dir == 2 ? 1 : dir == 3 ? -1 : 0);
+                int nz = cz + (dir == 4 ? 1 : dir == 5 ? -1 : 0);
+                if (nx < 0 || nx >= side || ny < 0 || ny >= side || nz < 0 || nz >= side) continue;
+                int nIdx = (nx * side + ny) * side + nz;
+                if (distances[nIdx] != -1) continue;
+                int wx = (x - r) + nx, wy = (y - r) + ny, wz = (z - r) + nz;
+                if (!body.IsInBounds(wx, wy, wz) || body.GetVoxel(wx, wy, wz).IsAir) continue;
+                distances[nIdx] = (short)(dist + 1);
+                qx[tail] = (short)nx;
+                qy[tail] = (short)ny;
+                qz[tail] = (short)nz;
+                tail++;
+            }
+        }
+
+        short finalDist = distances[targetIdx];
+        if (finalDist >= 0)
+        {
+            distanceToSupport = finalDist;
+            return true;
+        }
+        distanceToSupport = int.MaxValue;
+        return false;
+    }
+
+    private bool TryBraceSkyIslandCantilever(
+        MobileVoxelPlatform body,
+        SkyIslandLayout layout,
+        int x, int y, int z,
+        MaterialId material,
+        SimItemArchetypeId archetype,
+        int availableUnits,
+        out int bracesPlaced,
+        out int distToSupport,
+        out float maxSpan)
+    {
+        bracesPlaced = 0;
+        distToSupport = int.MaxValue;
+        maxSpan = 0f;
+
+        // Try dropping a vertical strut (1-2 blocks) beneath an overhanging deck/tether cell onto solid hull.
+        int maxDrop = Math.Min(2, y);
+        int needed = 0;
+        for (int d = 1; d <= maxDrop; d++)
+        {
+            int by = y - d;
+            if (!body.IsInBounds(x, by, z) || layout.IsSailCell(x, by, z)) break;
+            if (!body.GetVoxel(x, by, z).IsAir) break;
+            needed++;
+        }
+
+        if (needed == 0 || availableUnits < needed + 1) return false;
+
+        for (int d = needed; d >= 1; d--)
+        {
+            body.SetVoxel(x, y - d, z, CoreVoxel.CreateArchitectural(material));
+        }
+
+        bool valid = ValidateSkyIslandVoxelSupport(body, layout, x, y, z, material, out distToSupport, out maxSpan, out _);
+        if (!valid)
+        {
+            for (int d = needed; d >= 1; d--)
+            {
+                body.SetVoxel(x, y - d, z, CoreVoxel.Air);
+            }
+            return false;
+        }
+
+        for (int d = needed; d >= 1; d--)
+        {
+            _pendingSkyIslandBlocks.Enqueue(new SkyIslandBlockPlacement(x, y - d, z, material, archetype));
+        }
+        bracesPlaced = needed;
+        return true;
+    }
+
+    /// <summary>
+    /// Unified Commander &amp; <c>/island tether</c> loop: extends a structurally validated tether/deck arm
+    /// across the sky island, checking every voxel with <see cref="DfStructuralIntegrityScanner"/> and bracing cantilevers.
+    /// </summary>
+    private int TryPlaceSkyIslandTetherOrDeck(int lengthBlocks, out string summary)
+    {
+        var replica = _skyIslandReplica;
+        if (replica == null || _skyIslandLatestPose.Tick == 0)
+        {
+            summary = "No active sky island to build tether/deck on.";
+            return 0;
+        }
+
+        SkyIslandLayout l = replica.Layout;
+        int placed = 0;
+        int blocked = 0;
+        int y = l.DeckY;
+        int x = l.DeckX;
+        for (int step = 1; step <= Math.Clamp(lengthBlocks, 1, 8); step++)
+        {
+            int z = l.DeckZ - step;
+            if (!replica.Body.IsInBounds(x, y, z) || l.IsHelmCell(x, y, z) || l.IsSailCell(x, y, z)) continue;
+            if (!replica.Body.GetVoxel(x, y, z).IsAir) continue;
+            if (PlaceSkyIslandBlock(x, y, z, allowAutoBrace: true))
+            {
+                placed++;
+            }
+            else
+            {
+                blocked++;
+                break;
+            }
+        }
+
+        summary = placed > 0
+            ? $"Sky-Island tether/deck extended {placed} braced block(s) ({_skyIslandStructuralStatus})."
+            : $"Sky-Island tether halted ({blocked} cantilever/stock block): {_skyIslandStructuralStatus}";
+        return placed;
+    }
+
+    /// <summary>
+    /// Commander Mode ([V]) click bridge: raycasts the sailing sky island replica and places a braced block/tether
+    /// or toggles the helm. Returns true if the sky island handled the click.
+    /// </summary>
+    private bool TryHandleSkyIslandCommanderClick(SVector3 origin, SVector3 dir, float maxDist, bool extendTether, out string feedback)
+    {
+        feedback = string.Empty;
+        var replica = _skyIslandReplica;
+        if (replica == null || _skyIslandLatestPose.Tick == 0) return false;
+
+        MobileVoxelPlatform body = replica.Body;
+        SVector3 localOrigin = body.WorldToLocal(origin);
+        SVector3 localDir = body.WorldDirectionToLocal(dir);
+        if (!VoxelRaycast.Cast(body, localOrigin, localDir, maxDistance: maxDist, out var hit)) return false;
+
+        if (extendTether)
+        {
+            int placed = TryPlaceSkyIslandTetherOrDeck(3, out feedback);
+            return placed > 0 || !string.IsNullOrEmpty(feedback);
+        }
+
+        var (px, py, pz) = hit.PlacementVoxel;
+        if (PlaceSkyIslandBlock(px, py, pz, allowAutoBrace: true))
+        {
+            feedback = $"Sky-Island Deck Braced at ({px}, {py}, {pz}) | {_skyIslandStructuralStatus}";
+            return true;
+        }
+        feedback = _skyIslandStructuralStatus;
+        return true;
+    }
+
+    private string GetSkyIslandCommanderSummary()
+    {
+        if (_skyIslandReplica == null || _skyIslandLatestPose.Tick == 0)
+            return "Sky Island: none active (/island to spawn)";
+        var p = _skyIslandLatestPose;
+        return $"Sky Island ({p.CenterOfMass.X:F0},{p.CenterOfMass.Y:F0},{p.CenterOfMass.Z:F0}) | Sail {p.Sail01:F2} | Anchored {p.Anchored} | {_skyIslandStructuralStatus}";
     }
 
     /// <summary>Main thread, each frame.</summary>
@@ -428,13 +754,20 @@ public partial class MainWorld
                         {
                             int x = l.DeckX + dx, z = l.DeckZ + dz, y = DeckTop(replica.Body, x, z);
                             if (y < 0 || (dx == 0 && dz == 0) || replica.Layout.IsHelmCell(x, y, z) || (x == l.MastX && z == l.MastZ)) continue;
-                            placed = PlaceSkyIslandBlock(x, y, z);
+                            placed = PlaceSkyIslandBlock(x, y, z, allowAutoBrace: true);
                         }
-                if (!placed) _commandChat?.AddLogMessage("[color=#ef5350]No free deck cell near the boarding place.[/color]");
+                if (!placed) _commandChat?.AddLogMessage($"[color=#ef5350]No structurally supported free deck cell near the boarding place ({_skyIslandStructuralStatus}).[/color]");
+                break;
+            }
+            case "tether":
+            {
+                int len = parts.Length >= 3 && int.TryParse(parts[2], out int parsedLen) ? parsedLen : 3;
+                TryPlaceSkyIslandTetherOrDeck(len, out string tetherMsg);
+                _commandChat?.AddLogMessage($"[color=#80deea]⛵ {tetherMsg}[/color]");
                 break;
             }
             default:
-                _commandChat?.AddLogMessage($"[color=#80deea]⛵ {SkyIslandStatusLine()}[/color]");
+                _commandChat?.AddLogMessage($"[color=#80deea]⛵ {SkyIslandStatusLine()} | {_skyIslandStructuralStatus}[/color]");
                 break;
         }
         return true;

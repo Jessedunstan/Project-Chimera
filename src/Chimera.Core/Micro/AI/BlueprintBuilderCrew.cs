@@ -3,6 +3,7 @@ using System.Numerics;
 using Chimera.Core.Common;
 using Chimera.Core.Ecology;
 using Chimera.Core.Macro.Architecture;
+using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Micro.Anatomy;
 using Chimera.Core.Micro.Kinematics;
@@ -25,6 +26,36 @@ public enum BuilderActivity : byte
     Quarrying = 6,
     Dismantling = 7
 }
+
+/// <summary>Commander [V] follower directive for the Dwarven builder/miner/hauler crew.</summary>
+public enum DwarvenCrewDirective : byte
+{
+    None = 0,
+    Build = 1,
+    Mine = 2,
+    Haul = 3,
+    Hold = 4
+}
+
+/// <summary>Outcome of evaluating structural support for a blueprint placement step.</summary>
+public enum StructuralSupportStatus : byte
+{
+    Supported = 0,
+    NeedsNeighborWait = 1,
+    CantileverFlagged = 2,
+    Braced = 3
+}
+
+/// <summary>Record of an unsupported cantilever flagged (and optionally braced) by <see cref="DfStructuralIntegrityScanner"/>.</summary>
+public readonly record struct StructuralValidationFlag(
+    int X,
+    int Y,
+    int Z,
+    MaterialId Material,
+    int DistanceToPillar,
+    float MaxAllowedSpan,
+    bool Braced,
+    ulong Tick);
 
 /// <summary>Render data for the block that a builder carries. <see cref="CarriedUnits"/> is 0 for empty hands.</summary>
 public readonly record struct BuilderCarryRenderState(
@@ -114,6 +145,10 @@ public sealed partial class BlueprintBuilderCrew
         public MaterialId ReturnMaterial;
         public int ReturnUnits;
         public bool ReturnIsScaffold;
+        public DwarvenCrewDirective Directive;
+        public ulong DirectiveExpiryTick;
+        public bool HasDesignationOrder;
+        public ColonyDesignationEntry DesignationOrder;
         public PawnHealthSet Health = PawnHealthSet.CreateFresh();
         public readonly UnifiedHumanoidLocomotionEngine Locomotion = new();
     }
@@ -153,6 +188,33 @@ public sealed partial class BlueprintBuilderCrew
     private readonly Vector3 _tunicColorRgb;
     private MaterialId _missingMaterialThisRound;
     private ulong _lastClaimRoundTick = ulong.MaxValue;
+    private ulong _crewDirectiveExpiryTick;
+
+    public const int MaxStructuralFlags = 64;
+    private readonly StructuralValidationFlag[] _structuralFlags = new StructuralValidationFlag[MaxStructuralFlags];
+    private int _structuralFlagHead;
+    private int _structuralFlagCount;
+
+    /// <summary>Optional ColonyDesignationRegistry wired for unified Commander [V] multi-settlement routing.</summary>
+    public ColonyDesignationRegistry? DesignationRegistry { get; set; }
+
+    /// <summary>When true (default), <see cref="DfStructuralIntegrityScanner"/> validates support/cantilever limits before placing solid blueprint voxels.</summary>
+    public bool EnforceStructuralIntegrity { get; set; } = true;
+
+    /// <summary>When true (default), unsupported cantilevers are automatically braced down to solid ground when material is available.</summary>
+    public bool AutoBraceCantilevers { get; set; } = true;
+
+    /// <summary>Current settlement-wide Commander [V] directive for the builder crew.</summary>
+    public DwarvenCrewDirective ActiveCrewDirective { get; private set; }
+
+    /// <summary>Unsupported cantilevers flagged during construction since creation.</summary>
+    public int FlaggedCantileverCount { get; private set; }
+
+    /// <summary>Grounding brace voxels placed automatically beneath unsupported cantilevers.</summary>
+    public int BracesPlaced { get; private set; }
+
+    /// <summary>Unified Commander [V] designation orders completed by the crew.</summary>
+    public int DesignationOrdersCompleted { get; private set; }
 
     public int BuilderCount => _builders.Length;
 
@@ -219,6 +281,115 @@ public sealed partial class BlueprintBuilderCrew
     }
     public Vector3 GetPosition(int builderIndex) => _builders[builderIndex].Position;
     public int GetCarriedUnits(int builderIndex) => _builders[builderIndex].CarriedUnits;
+    public DwarvenCrewDirective GetBuilderDirective(int builderIndex) => _builders[builderIndex].Directive;
+
+    /// <summary>Issues a unified Commander [V] directive to all Dwarven crew builders.</summary>
+    public void IssueCrewDirective(DwarvenCrewDirective directive, ulong currentTick, ulong durationTicks = 1800)
+    {
+        ActiveCrewDirective = directive;
+        _crewDirectiveExpiryTick = durationTicks == 0 ? 0 : currentTick + durationTicks;
+        for (int i = 0; i < _builders.Length; i++)
+        {
+            _builders[i].Directive = directive;
+            _builders[i].DirectiveExpiryTick = _crewDirectiveExpiryTick;
+        }
+    }
+
+    /// <summary>Issues a Commander [V] directive to a single builder slot.</summary>
+    public bool IssueBuilderDirective(int builderIndex, DwarvenCrewDirective directive, ulong currentTick, ulong durationTicks = 1800)
+    {
+        if ((uint)builderIndex >= (uint)_builders.Length) return false;
+        _builders[builderIndex].Directive = directive;
+        _builders[builderIndex].DirectiveExpiryTick = durationTicks == 0 ? 0 : currentTick + durationTicks;
+        return true;
+    }
+
+    /// <summary>
+    /// Routes a <see cref="UnifiedCommanderOrderKind"/> from Commander [V] to the Dwarven crew.
+    /// Returns the number of enabled builders instructed.
+    /// </summary>
+    public int IssueUnifiedDirective(UnifiedCommanderOrderKind orderKind, ulong currentTick, ulong durationTicks = 1800)
+    {
+        DwarvenCrewDirective mapped = orderKind switch
+        {
+            UnifiedCommanderOrderKind.Build => DwarvenCrewDirective.Build,
+            UnifiedCommanderOrderKind.Dig or UnifiedCommanderOrderKind.ClearSilt or UnifiedCommanderOrderKind.FellFlora => DwarvenCrewDirective.Mine,
+            UnifiedCommanderOrderKind.Haul or UnifiedCommanderOrderKind.Harvest => DwarvenCrewDirective.Haul,
+            _ => DwarvenCrewDirective.None
+        };
+        IssueCrewDirective(mapped, currentTick, durationTicks);
+        return CountEnabledBuilders();
+    }
+
+    /// <summary>Drains flagged cantilever validation records (oldest first) with zero allocations.</summary>
+    public int DrainStructuralFlags(Span<StructuralValidationFlag> destination)
+    {
+        int n = Math.Min(destination.Length, _structuralFlagCount);
+        for (int i = 0; i < n; i++)
+        {
+            destination[i] = _structuralFlags[_structuralFlagHead];
+            _structuralFlagHead = (_structuralFlagHead + 1) % MaxStructuralFlags;
+        }
+        _structuralFlagCount -= n;
+        return n;
+    }
+
+    /// <summary>
+    /// Validates a blueprint layout placement using both foundation plinth checks and
+    /// <see cref="DfStructuralIntegrityScanner"/> cantilever beam span limits.
+    /// </summary>
+    public static BlueprintPlacementReport ValidateSiteStructuralIntegrity(
+        VoxelWorld world,
+        BlueprintLayout layout,
+        int originX,
+        int originY,
+        int originZ,
+        out int unsupportedCantileverCount)
+    {
+        var report = BlueprintConstructionSite.EvaluatePlacement(world, layout, originX, originY, originZ);
+        unsupportedCantileverCount = 0;
+
+        var cells = layout.Cells;
+        var foundation = layout.FoundationCells;
+        int minRelY = foundation.Length > 0 ? foundation[0].RelY : 0;
+
+        for (int i = 0; i < cells.Length; i++)
+        {
+            ref readonly var cell = ref cells[i];
+            if (cell.Action != BlueprintBuildAction.PlaceSolid || cell.RelY <= minRelY) continue;
+
+            // Check if cell has a direct solid column below it within the layout or world.
+            bool hasUnderSupport = false;
+            for (int j = 0; j < i; j++)
+            {
+                if (cells[j].Action == BlueprintBuildAction.PlaceSolid &&
+                    cells[j].RelX == cell.RelX &&
+                    cells[j].RelZ == cell.RelZ &&
+                    cells[j].RelY == cell.RelY - 1)
+                {
+                    hasUnderSupport = true;
+                    break;
+                }
+            }
+            if (hasUnderSupport) continue;
+
+            // Estimate horizontal Manhattan distance to nearest foundation column in layout.
+            int minHorizDist = int.MaxValue;
+            for (int f = 0; f < foundation.Length; f++)
+            {
+                int dist = Math.Abs(cell.RelX - foundation[f].RelX) + Math.Abs(cell.RelZ - foundation[f].RelZ);
+                if (dist < minHorizDist) minHorizDist = dist;
+            }
+
+            float maxSpan = DfStructuralIntegrityScanner.CalculateMaxUnsupportedSpan(cell.Material);
+            if (minHorizDist == int.MaxValue || (float)minHorizDist > maxSpan)
+            {
+                unsupportedCantileverCount++;
+            }
+        }
+
+        return report;
+    }
 
     public int CountActivity(BuilderActivity activity)
     {
@@ -366,7 +537,37 @@ public sealed partial class BlueprintBuilderCrew
                 }
                 if (tick >= b.NextClaimTick && (tick + (ulong)b.Index) % (ulong)WorkCycleTicks == 0)
                 {
-                    if (TryClaimTrip(b, tick, world, ledger, stockpile) || TryClaimScaffoldWork(b, stockpile))
+                    DwarvenCrewDirective directive = ResolveEffectiveDirective(b, tick);
+                    if (directive == DwarvenCrewDirective.Hold)
+                    {
+                        break;
+                    }
+
+                    bool claimed = false;
+                    if (directive == DwarvenCrewDirective.Mine)
+                    {
+                        claimed = TryClaimDesignationOrder(b, tick, world, stockpile, UnifiedCommanderOrderKind.Dig)
+                                  || TryBeginQuarry(b, tick, world, ledger, stockpile)
+                                  || TryClaimTrip(b, tick, world, ledger, stockpile);
+                    }
+                    else if (directive == DwarvenCrewDirective.Haul)
+                    {
+                        claimed = TryClaimDesignationOrder(b, tick, world, stockpile, UnifiedCommanderOrderKind.Haul)
+                                  || TryClaimScaffoldWork(b, stockpile)
+                                  || TryClaimTrip(b, tick, world, ledger, stockpile);
+                    }
+                    else
+                    {
+                        claimed = TryClaimTrip(b, tick, world, ledger, stockpile)
+                                  || TryClaimScaffoldWork(b, stockpile)
+                                  || TryClaimDesignationOrder(b, tick, world, stockpile, UnifiedCommanderOrderKind.None);
+                        if (!claimed)
+                        {
+                            TryBeginQuarry(b, tick, world, ledger, stockpile);
+                        }
+                    }
+
+                    if (claimed && !b.HasDesignationOrder && b.Kind != CrewTripKind.Quarry)
                     {
                         if (b.UnitsToLoad > 0)
                         {
@@ -376,10 +577,6 @@ public sealed partial class BlueprintBuilderCrew
                         {
                             AbandonTrip(b, tick, stockpile);
                         }
-                    }
-                    else
-                    {
-                        TryBeginQuarry(b, tick, world, ledger, stockpile);
                     }
                 }
                 break;
@@ -392,7 +589,14 @@ public sealed partial class BlueprintBuilderCrew
                 {
                     b.CarriedUnits++;
                     b.ActivityTick = tick;
-                    if (b.CarriedUnits >= b.UnitsToLoad && !BeginHaul(b, tick, world))
+                    if (b.HasDesignationOrder)
+                    {
+                        if (b.CarriedUnits >= b.UnitsToLoad)
+                        {
+                            SetActivity(b, BuilderActivity.HaulingToSite, tick);
+                        }
+                    }
+                    else if (b.CarriedUnits >= b.UnitsToLoad && !BeginHaul(b, tick, world))
                     {
                         AbandonTrip(b, tick, stockpile);
                     }
@@ -415,7 +619,11 @@ public sealed partial class BlueprintBuilderCrew
             case BuilderActivity.Placing:
             case BuilderActivity.WaitingForLayer:
             case BuilderActivity.Dismantling:
-                if (b.Kind == CrewTripKind.Blueprint)
+                if (b.HasDesignationOrder)
+                {
+                    StepDesignationOrder(b, tick, world, stockpile, modified, ref modifiedCount);
+                }
+                else if (b.Kind == CrewTripKind.Blueprint)
                 {
                     StepPlacing(b, tick, world, stockpile, modified, ref modifiedCount);
                 }
@@ -487,6 +695,32 @@ public sealed partial class BlueprintBuilderCrew
         b.ArmSwing = WorkSwing(tick);
         if (tick - b.ActivityTick < (ulong)WorkCycleTicks) return;
 
+        if (EnforceStructuralIntegrity && step.Action == BlueprintBuildAction.PlaceSolid)
+        {
+            if (!EvaluateStepStructuralSupport(world, in step, out int distToPillar, out float maxAllowedSpan))
+            {
+                // If an adjacent step in this layer is still pending, wait or yield instead of bracing prematurely.
+                if (HasPendingSupportNeighborInLayer(site, in step))
+                {
+                    if (b.Activity != BuilderActivity.WaitingForLayer) SetActivity(b, BuilderActivity.WaitingForLayer, tick);
+                    b.ArmSwing = 0f;
+                    return;
+                }
+
+                bool braced = AutoBraceCantilevers && TryBraceCantilever(world, stockpile, site, in step, modified, ref modifiedCount);
+                EnqueueStructuralFlag(new StructuralValidationFlag(step.X, step.Y, step.Z, step.Material, distToPillar, maxAllowedSpan, braced, tick));
+                FlaggedCantileverCount++;
+
+                if (!braced)
+                {
+                    // Never create floating blocks: abandon this unbraceable cantilever step.
+                    NoteReason(BuildWaitReason.NoRoomForScaffold, step.Material);
+                    AbandonTrip(b, tick, stockpile);
+                    return;
+                }
+            }
+        }
+
         Voxel before = world.GetVoxel(step.X, step.Y, step.Z);
         site.ExecuteStep(world, index, out bool voxelChanged);
         if (voxelChanged)
@@ -544,62 +778,77 @@ public sealed partial class BlueprintBuilderCrew
             int units = 0;
             bool hasAnchorStand = false;
             Vector3 anchorStand = default;
+            bool hasAnySupportedPendingInLayer = false;
 
-            for (int i = site.NextStepIndex; i < steps.Length && claims < MaxClaimsPerTrip; i++)
+            for (int pass = 0; pass < 2 && claims == 0; pass++)
             {
-                if (site.IsStepDone(i) || site.GetClaimOwner(i) != BlueprintConstructionSite.NoClaim) continue;
+                bool requireStructuralSupport = EnforceStructuralIntegrity && pass == 0;
+                if (pass == 1 && hasAnySupportedPendingInLayer) break;
 
-                ref readonly BlueprintBuildStep step = ref steps[i];
-                if (step.Y > layerY) continue;
-
-                // A cell of a scaffold (of another site) waits until that scaffold is removed: a blueprint voxel never
-                // replaces a scaffold voxel, and a scaffold voxel never counts as a blueprint voxel.
-                if (FindScaffoldCell(step.X, step.Y, step.Z) >= 0) continue;
-
-                Voxel current = world.GetVoxel(step.X, step.Y, step.Z);
-                bool needsNoWork = step.Action == BlueprintBuildAction.ClearToAir
-                    ? current.IsAir
-                    : current.Material == step.Material && (step.Action == BlueprintBuildAction.PlaceFluid ? current.IsFluid : current.IsSolid);
-                if (needsNoWork)
+                for (int i = site.NextStepIndex; i < steps.Length && claims < MaxClaimsPerTrip; i++)
                 {
-                    site.ExecuteStep(world, i, out _);
-                    continue;
-                }
+                    if (site.IsStepDone(i) || site.GetClaimOwner(i) != BlueprintConstructionSite.NoClaim) continue;
 
-                if (claims > 0 && hasAnchorStand && !CanStandCellReach(anchorStand, step.X, step.Y, step.Z))
-                {
-                    continue;
-                }
+                    ref readonly BlueprintBuildStep step = ref steps[i];
+                    if (step.Y > layerY) continue;
 
-                if (!HasReachableStandCell(world, site, step.X, step.Y, step.Z, tick))
-                {
-                    lowestOutOfReachY = Math.Min(lowestOutOfReachY, step.Y);
-                    continue;
-                }
+                    // A cell of a scaffold (of another site) waits until that scaffold is removed: a blueprint voxel never
+                    // replaces a scaffold voxel, and a scaffold voxel never counts as a blueprint voxel.
+                    if (FindScaffoldCell(step.X, step.Y, step.Z) >= 0) continue;
 
-                if (step.Action != BlueprintBuildAction.ClearToAir)
-                {
-                    float unitKg = ConstructionMaterialStockpile.GetUnitMassKg(step.Material);
-                    if (units > 0 && loadKg + unitKg > _carryCapacityKg) break;
-
-                    if (stockpile.Withdraw(step.Material, 1) == 0)
+                    Voxel current = world.GetVoxel(step.X, step.Y, step.Z);
+                    bool needsNoWork = step.Action == BlueprintBuildAction.ClearToAir
+                        ? current.IsAir
+                        : current.Material == step.Material && (step.Action == BlueprintBuildAction.PlaceFluid ? current.IsFluid : current.IsSolid);
+                    if (needsNoWork)
                     {
-                        _missingMaterialThisRound = step.Material;
-                        NoteReason(BuildWaitReason.MissingMaterial, step.Material);
+                        site.ExecuteStep(world, i, out _);
                         continue;
                     }
 
-                    loadKg += unitKg;
-                    units++;
-                }
+                    if (requireStructuralSupport && step.Action == BlueprintBuildAction.PlaceSolid)
+                    {
+                        bool supportedNow = EvaluateStepStructuralSupport(world, in step, out _, out _)
+                            || WouldBeSupportedByClaimedSteps(site, b.Claims, claims, in step);
+                        if (!supportedNow) continue;
+                        hasAnySupportedPendingInLayer = true;
+                    }
 
-                if (!hasAnchorStand)
-                {
-                    hasAnchorStand = TryResolveSiteStandPosition(world, site, step.X, step.Z, step.Y, int.MinValue, int.MinValue, avoidScaffoldWork: false, allowOuterScaffoldRing: false, b, tick, out anchorStand);
-                }
+                    if (claims > 0 && hasAnchorStand && !CanStandCellReach(anchorStand, step.X, step.Y, step.Z))
+                    {
+                        continue;
+                    }
 
-                site.TryClaimStep(i, b.Index);
-                b.Claims[claims++] = i;
+                    if (!HasReachableStandCell(world, site, step.X, step.Y, step.Z, tick))
+                    {
+                        lowestOutOfReachY = Math.Min(lowestOutOfReachY, step.Y);
+                        continue;
+                    }
+
+                    if (step.Action != BlueprintBuildAction.ClearToAir)
+                    {
+                        float unitKg = ConstructionMaterialStockpile.GetUnitMassKg(step.Material);
+                        if (units > 0 && loadKg + unitKg > _carryCapacityKg) break;
+
+                        if (stockpile.Withdraw(step.Material, 1) == 0)
+                        {
+                            _missingMaterialThisRound = step.Material;
+                            NoteReason(BuildWaitReason.MissingMaterial, step.Material);
+                            continue;
+                        }
+
+                        loadKg += unitKg;
+                        units++;
+                    }
+
+                    if (!hasAnchorStand)
+                    {
+                        hasAnchorStand = TryResolveSiteStandPosition(world, site, step.X, step.Z, step.Y, int.MinValue, int.MinValue, avoidScaffoldWork: false, allowOuterScaffoldRing: false, b, tick, out anchorStand);
+                    }
+
+                    site.TryClaimStep(i, b.Index);
+                    b.Claims[claims++] = i;
+                }
             }
 
             if (claims == 0 && lowestOutOfReachY != int.MaxValue)
@@ -675,6 +924,18 @@ public sealed partial class BlueprintBuilderCrew
 
     private void ReturnUnusedMaterials(Builder b, ConstructionMaterialStockpile stockpile)
     {
+        if (b.HasDesignationOrder)
+        {
+            if (b.CarriedUnits > 0 && b.DesignationOrder.Order.BuildMaterial != MaterialId.None)
+            {
+                stockpile.Deposit(b.DesignationOrder.Order.BuildMaterial, b.CarriedUnits);
+            }
+            DesignationRegistry?.ReleaseClaim(in b.DesignationOrder.Order);
+            b.HasDesignationOrder = false;
+            b.DesignationOrder = default;
+            return;
+        }
+
         if (b.Kind == CrewTripKind.ScaffoldBuild || b.Kind == CrewTripKind.ScaffoldStrip)
         {
             ReturnUnusedScaffoldClaims(b, stockpile);
@@ -703,6 +964,8 @@ public sealed partial class BlueprintBuilderCrew
     {
         b.Kind = CrewTripKind.Blueprint;
         b.Site = null;
+        b.HasDesignationOrder = false;
+        b.DesignationOrder = default;
         b.ClaimCount = 0;
         b.NextClaim = 0;
         b.UnitsToLoad = 0;
@@ -711,6 +974,367 @@ public sealed partial class BlueprintBuilderCrew
         b.ArmSwing = 0f;
         b.Locomotion.CancelPath();
         SetActivity(b, BuilderActivity.Idle, tick);
+    }
+
+    private DwarvenCrewDirective ResolveEffectiveDirective(Builder b, ulong tick)
+    {
+        if (b.Directive != DwarvenCrewDirective.None && (b.DirectiveExpiryTick == 0 || tick < b.DirectiveExpiryTick))
+        {
+            return b.Directive;
+        }
+
+        if (b.Directive != DwarvenCrewDirective.None && b.DirectiveExpiryTick != 0 && tick >= b.DirectiveExpiryTick)
+        {
+            b.Directive = DwarvenCrewDirective.None;
+        }
+
+        if (ActiveCrewDirective != DwarvenCrewDirective.None && _crewDirectiveExpiryTick != 0 && tick >= _crewDirectiveExpiryTick)
+        {
+            ActiveCrewDirective = DwarvenCrewDirective.None;
+        }
+
+        return ActiveCrewDirective;
+    }
+
+    private void EnqueueStructuralFlag(in StructuralValidationFlag flag)
+    {
+        if (_structuralFlagCount == MaxStructuralFlags)
+        {
+            _structuralFlagHead = (_structuralFlagHead + 1) % MaxStructuralFlags;
+            _structuralFlagCount--;
+        }
+        _structuralFlags[(_structuralFlagHead + _structuralFlagCount) % MaxStructuralFlags] = flag;
+        _structuralFlagCount++;
+    }
+
+    private static bool EvaluateStepStructuralSupport(
+        VoxelWorld world,
+        in BlueprintBuildStep step,
+        out int distanceToPillar,
+        out float maxAllowedSpan)
+    {
+        maxAllowedSpan = DfStructuralIntegrityScanner.CalculateMaxUnsupportedSpan(step.Material);
+
+        if (world.GetVoxel(step.X, step.Y - 1, step.Z).IsSolid ||
+            DfStructuralIntegrityScanner.IsColumnGrounded(world, step.X, step.Y - 1, step.Z))
+        {
+            distanceToPillar = 0;
+            return true;
+        }
+
+        int bestDist = int.MaxValue;
+        for (int dir = 0; dir < 6; dir++)
+        {
+            int nx = step.X + (dir == 0 ? 1 : dir == 1 ? -1 : 0);
+            int ny = step.Y + (dir == 2 ? 1 : dir == 3 ? -1 : 0);
+            int nz = step.Z + (dir == 4 ? 1 : dir == 5 ? -1 : 0);
+
+            if (world.GetVoxel(nx, ny, nz).IsAir) continue;
+            if (DfStructuralIntegrityScanner.CheckStructuralIntegrity(world, nx, ny, nz, out int neighborDist, out _))
+            {
+                int cand = (dir == 3 && neighborDist == 0) ? 0 : neighborDist + 1;
+                if (cand < bestDist) bestDist = cand;
+            }
+            else if (dir != 2 && dir != 3 && world.GetVoxel(nx, ny - 1, nz).IsSolid)
+            {
+                if (1 < bestDist) bestDist = 1;
+            }
+        }
+
+        if (bestDist == int.MaxValue)
+        {
+            int maxSpanInt = Math.Clamp((int)MathF.Ceiling(maxAllowedSpan), 1, 8);
+            Span<int> qx = stackalloc int[64];
+            Span<int> qz = stackalloc int[64];
+            Span<int> qd = stackalloc int[64];
+            int head = 0, tail = 0;
+            for (int d = 0; d < 4; d++)
+            {
+                int nx = step.X + (d == 0 ? 1 : d == 1 ? -1 : 0);
+                int nz = step.Z + (d == 2 ? 1 : d == 3 ? -1 : 0);
+                if (!world.GetVoxel(nx, step.Y, nz).IsSolid) continue;
+                qx[tail] = nx;
+                qz[tail] = nz;
+                qd[tail] = 1;
+                tail++;
+            }
+            while (head < tail)
+            {
+                int cx = qx[head], cz = qz[head], cd = qd[head];
+                head++;
+                if (world.GetVoxel(cx, step.Y - 1, cz).IsSolid)
+                {
+                    bestDist = cd;
+                    break;
+                }
+                if (cd >= maxSpanInt) continue;
+                for (int d = 0; d < 4 && tail < 64; d++)
+                {
+                    int nx = cx + (d == 0 ? 1 : d == 1 ? -1 : 0);
+                    int nz = cz + (d == 2 ? 1 : d == 3 ? -1 : 0);
+                    if (!world.GetVoxel(nx, step.Y, nz).IsSolid) continue;
+                    bool seen = (nx == step.X && nz == step.Z);
+                    for (int k = 0; k < tail && !seen; k++)
+                    {
+                        if (qx[k] == nx && qz[k] == nz) seen = true;
+                    }
+                    if (!seen)
+                    {
+                        qx[tail] = nx;
+                        qz[tail] = nz;
+                        qd[tail] = cd + 1;
+                        tail++;
+                    }
+                }
+            }
+        }
+
+        distanceToPillar = bestDist;
+        return bestDist != int.MaxValue && (float)bestDist <= maxAllowedSpan;
+    }
+
+    private static bool WouldBeSupportedByClaimedSteps(
+        BlueprintConstructionSite site,
+        int[] claims,
+        int claimCount,
+        in BlueprintBuildStep step)
+    {
+        for (int c = 0; c < claimCount; c++)
+        {
+            ref readonly var prev = ref site.Steps[claims[c]];
+            if (prev.Action != BlueprintBuildAction.PlaceSolid) continue;
+            int manhattan = Math.Abs(prev.X - step.X) + Math.Abs(prev.Y - step.Y) + Math.Abs(prev.Z - step.Z);
+            if (manhattan == 1) return true;
+        }
+        return false;
+    }
+
+    private static bool HasPendingSupportNeighborInLayer(BlueprintConstructionSite site, in BlueprintBuildStep step)
+    {
+        var steps = site.Steps;
+        for (int i = site.NextStepIndex; i < steps.Length; i++)
+        {
+            if (site.IsStepDone(i)) continue;
+            ref readonly var other = ref steps[i];
+            if (other.Y > step.Y) break;
+            if (other.Action != BlueprintBuildAction.PlaceSolid) continue;
+            int manhattan = Math.Abs(other.X - step.X) + Math.Abs(other.Y - step.Y) + Math.Abs(other.Z - step.Z);
+            if (manhattan == 1 && (other.Y < step.Y || other.X != step.X || other.Z != step.Z))
+            {
+                if (other.X == step.X && other.Z == step.Z && other.Y == step.Y - 1) return true;
+                if (other.Y == step.Y && site.GetClaimOwner(i) != BlueprintConstructionSite.NoClaim) return true;
+            }
+        }
+        return false;
+    }
+
+    private bool TryBraceCantilever(
+        VoxelWorld world,
+        ConstructionMaterialStockpile stockpile,
+        BlueprintConstructionSite site,
+        in BlueprintBuildStep step,
+        Span<BlueprintBuildStep> modified,
+        ref int modifiedCount) =>
+        TryBraceCantileverCore(world, stockpile, Math.Max(16, BlueprintConstructionSite.MaxPlinthDepth(site.Layout) + 8), in step, modified, ref modifiedCount);
+
+    private bool TryBraceCantileverCore(
+        VoxelWorld world,
+        ConstructionMaterialStockpile stockpile,
+        int maxDepth,
+        in BlueprintBuildStep step,
+        Span<BlueprintBuildStep> modified,
+        ref int modifiedCount)
+    {
+        int groundY = int.MinValue;
+        for (int d = 1; d <= maxDepth; d++)
+        {
+            int cy = step.Y - d;
+            if (cy <= 0)
+            {
+                groundY = 0;
+                break;
+            }
+
+            if (world.GetVoxel(step.X, cy, step.Z).IsSolid &&
+                DfStructuralIntegrityScanner.IsColumnGrounded(world, step.X, cy, step.Z))
+            {
+                groundY = cy;
+                break;
+            }
+        }
+
+        if (groundY == int.MinValue) return false;
+
+        int braceNeeded = (step.Y - 1) - groundY;
+        if (braceNeeded <= 0) return true;
+
+        MaterialId braceMat = MaterialId.None;
+        if (stockpile.IsUnlimited || stockpile.GetUnits(ScaffoldMaterial) >= braceNeeded)
+        {
+            braceMat = ScaffoldMaterial;
+        }
+        else if (stockpile.GetUnits(MaterialId.WoodOak) >= braceNeeded)
+        {
+            braceMat = MaterialId.WoodOak;
+        }
+        else if (stockpile.GetUnits(step.Material) >= braceNeeded)
+        {
+            braceMat = step.Material;
+        }
+
+        if (braceMat == MaterialId.None) return false;
+        if (stockpile.Withdraw(braceMat, braceNeeded) < braceNeeded) return false;
+
+        for (int y = groundY + 1; y < step.Y; y++)
+        {
+            var braceStep = new BlueprintBuildStep(step.X, y, step.Z, braceMat, BlueprintBuildAction.PlaceSolid, isFoundationPlinth: true);
+            if (BlueprintConstructionSite.ApplyStep(world, in braceStep, playerBuilt: true))
+            {
+                BracesPlaced++;
+                if (modifiedCount < modified.Length) modified[modifiedCount] = braceStep;
+                modifiedCount++;
+            }
+        }
+
+        return true;
+    }
+
+    private bool TryClaimDesignationOrder(
+        Builder b,
+        ulong tick,
+        VoxelWorld world,
+        ConstructionMaterialStockpile stockpile,
+        UnifiedCommanderOrderKind filter)
+    {
+        if (DesignationRegistry == null) return false;
+
+        ColonyDesignationEntry entry;
+        if (!DesignationRegistry.TryClaimNearestUnifiedOrder(b.Position, (byte)b.Index, 64f, SettlementDomain.DwarvenFortress, filter, out entry) &&
+            !DesignationRegistry.TryClaimNearestUnifiedOrder(b.Position, (byte)b.Index, 64f, SettlementDomain.SkyIsland, filter, out entry))
+        {
+            return false;
+        }
+
+        int tx = entry.Order.TargetX;
+        int ty = entry.Order.TargetY;
+        int tz = entry.Order.TargetZ;
+        if (!TryFindStandNearCell(world, tx, ty, tz, out Vector3 stand))
+        {
+            DesignationRegistry.ReleaseClaim(in entry.Order);
+            return false;
+        }
+
+        int unitsNeeded = 0;
+        if (entry.Order.JobKind == PawnJobKind.ConstructStructure && entry.Order.BuildMaterial != MaterialId.None)
+        {
+            if (stockpile.Withdraw(entry.Order.BuildMaterial, 1) == 0)
+            {
+                _missingMaterialThisRound = entry.Order.BuildMaterial;
+                NoteReason(BuildWaitReason.MissingMaterial, entry.Order.BuildMaterial);
+                DesignationRegistry.ReleaseClaim(in entry.Order);
+                return false;
+            }
+            unitsNeeded = 1;
+        }
+
+        b.HasDesignationOrder = true;
+        b.DesignationOrder = entry;
+        b.StandPosition = stand;
+        b.UnitsToLoad = unitsNeeded;
+        b.CarriedUnits = 0;
+        b.PathFailures = 0;
+        if (unitsNeeded > 0)
+        {
+            SetActivity(b, BuilderActivity.Loading, tick);
+        }
+        else
+        {
+            SetActivity(b, BuilderActivity.HaulingToSite, tick);
+        }
+        return true;
+    }
+
+    private void StepDesignationOrder(
+        Builder b,
+        ulong tick,
+        VoxelWorld world,
+        ConstructionMaterialStockpile stockpile,
+        Span<BlueprintBuildStep> modified,
+        ref int modifiedCount)
+    {
+        Ground(b, world);
+        ref readonly var order = ref b.DesignationOrder.Order;
+        FaceToward(b, order.TargetCenter);
+        if (b.Activity != BuilderActivity.Placing) SetActivity(b, BuilderActivity.Placing, tick);
+        b.ArmSwing = WorkSwing(tick);
+        if (tick - b.ActivityTick < (ulong)WorkCycleTicks) return;
+
+        bool valid = true;
+        if (order.JobKind == PawnJobKind.ConstructStructure)
+        {
+            var buildStep = new BlueprintBuildStep(order.TargetX, order.TargetY, order.TargetZ, order.BuildMaterial, BlueprintBuildAction.PlaceSolid);
+            if (EnforceStructuralIntegrity && !EvaluateStepStructuralSupport(world, in buildStep, out int dist, out float maxSpan))
+            {
+                bool braced = AutoBraceCantilevers && TryBraceCantileverCore(world, stockpile, 16, in buildStep, modified, ref modifiedCount);
+                EnqueueStructuralFlag(new StructuralValidationFlag(order.TargetX, order.TargetY, order.TargetZ, order.BuildMaterial, dist, maxSpan, braced, tick));
+                FlaggedCantileverCount++;
+                valid = braced;
+            }
+
+            if (valid)
+            {
+                if (BlueprintConstructionSite.ApplyStep(world, in buildStep, playerBuilt: true))
+                {
+                    if (modifiedCount < modified.Length) modified[modifiedCount] = buildStep;
+                    modifiedCount++;
+                    UnitsPlaced++;
+                }
+                b.CarriedUnits = Math.Max(0, b.CarriedUnits - 1);
+            }
+        }
+        else if (order.JobKind == PawnJobKind.MineVoxel || order.JobKind == PawnJobKind.ClearSilt || order.JobKind == PawnJobKind.FellFlora)
+        {
+            Voxel current = world.GetVoxel(order.TargetX, order.TargetY, order.TargetZ);
+            if (!current.IsAir)
+            {
+                world.SetVoxel(order.TargetX, order.TargetY, order.TargetZ, Voxel.Air);
+                if (current.IsSolid) stockpile.Deposit(current.Material, 1);
+                var clearStep = new BlueprintBuildStep(order.TargetX, order.TargetY, order.TargetZ, MaterialId.None, BlueprintBuildAction.ClearToAir);
+                if (modifiedCount < modified.Length) modified[modifiedCount] = clearStep;
+                modifiedCount++;
+            }
+        }
+
+        if (valid)
+        {
+            DesignationRegistry?.RemoveDesignation(order.TargetX, order.TargetY, order.TargetZ, out _);
+            DesignationOrdersCompleted++;
+            TripsCompleted++;
+            ClearTrip(b, tick);
+        }
+        else
+        {
+            AbandonTrip(b, tick, stockpile);
+        }
+    }
+
+    private static bool TryFindStandNearCell(VoxelWorld world, int tx, int ty, int tz, out Vector3 stand)
+    {
+        for (int r = 1; r <= 2; r++)
+        {
+            for (int dx = -r; dx <= r; dx++)
+            {
+                for (int dz = -r; dz <= r; dz++)
+                {
+                    if (TryResolveStandCell(world, tx + dx, ty, tz + dz, verticalSearch: 2, out stand))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+        stand = default;
+        return false;
     }
 
     private static void SetActivity(Builder b, BuilderActivity activity, ulong tick)

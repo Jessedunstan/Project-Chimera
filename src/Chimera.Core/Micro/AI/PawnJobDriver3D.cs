@@ -1,6 +1,7 @@
 using System;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using Chimera.Core.Ecology;
 using Chimera.Core.Macro.Architecture;
 using Chimera.Core.Macro.Flora;
 using Chimera.Core.Macro.Materials;
@@ -27,7 +28,8 @@ public enum PawnJobKind : byte
     SmoothRock = 9,
     ConstructStructure = 10,
     HarvestCrop = 11,
-    HaulToStockpile = 12
+    HaulToStockpile = 12,
+    ForageFood = 13
 }
 
 /// <summary>Why a haul or harvest delivery did not start.</summary>
@@ -121,7 +123,34 @@ public sealed class PawnJobDriver3D
     private const int MaxReplansInOnePlace = 8; // capacity: retries in one place before the job ends (no endless requests)
 
     private const float MealFoodValue = 0.85f; // food saturation of one meal (the value of the SeekFood job)
-    private bool _eatsFromStockpile; // the current SeekFood job eats a Plump Helmet unit from the stockpile
+    private bool _eatsFromStockpile; // the current SeekFood job eats a real food item from the stockpile
+    private bool _hasForageTarget;
+    private int _forageTargetX;
+    private int _forageTargetY;
+    private int _forageTargetZ;
+    private MaterialId _forageTargetMaterial;
+
+    private float _daylight01 = 1.0f;
+    private bool _hasExternalDaylightOverride;
+
+    /// <summary>Normalized surface daylight [0, 1] used to weight circadian sleep drive and rest recovery.</summary>
+    public float Daylight01
+    {
+        get => _daylight01;
+        set
+        {
+            _daylight01 = Math.Clamp(value, 0.0f, 1.0f);
+            _hasExternalDaylightOverride = true;
+        }
+    }
+
+    public void ClearDaylightOverride() => _hasExternalDaylightOverride = false;
+
+    /// <summary>Total real food units consumed from colony stockpiles or wild foraging.</summary>
+    public int TotalFoodConsumed { get; private set; }
+
+    /// <summary>Total wild flora/forage food units harvested while foraging.</summary>
+    public int TotalForagedUnits { get; private set; }
 
     // Need and stroll jobs (not orders): no new path request of the same job before this tick (rest or back-off).
     private ulong _jobRequestPauseUntilTick;
@@ -345,9 +374,21 @@ public sealed class PawnJobDriver3D
         PawnNeedTracker needTracker,
         AdvancedMentalBreakSystem breakSystem,
         out float highestUtility)
+        => EvaluateHighestPriorityJob(needTracker, breakSystem, Daylight01, out highestUtility);
+
+    /// <summary>
+    /// Evaluates need urgencies, mental state, circadian <paramref name="daylight01"/>, and queued Architect designations
+    /// to determine the highest priority job.
+    /// </summary>
+    public PawnJobKind EvaluateHighestPriorityJob(
+        PawnNeedTracker needTracker,
+        AdvancedMentalBreakSystem breakSystem,
+        float daylight01,
+        out float highestUtility)
     {
         highestUtility = 0.0f;
         PawnJobKind bestJob = PawnJobKind.Idle;
+        float clampedDaylight = Math.Clamp(daylight01, 0.0f, 1.0f);
 
         // 1. Mental break overrides all normal jobs
         if (breakSystem.IsInMentalBreak)
@@ -364,15 +405,19 @@ public sealed class PawnJobDriver3D
             if (utility > highestUtility)
             {
                 highestUtility = utility;
-                bestJob = PawnJobKind.SeekFood;
+                bestJob = (Stockpile != null && !HasStockpileFood(Stockpile))
+                    ? PawnJobKind.ForageFood
+                    : PawnJobKind.SeekFood;
             }
         }
 
-        // 3. Severe exhaustion (rest < 28%)
-        if (needTracker.RestEnergy < 0.28f)
+        // 3. Exhaustion / circadian sleep pressure (threshold scales from 28% at noon to 65% at midnight)
+        float circadianRestThreshold = 0.28f + ((1.0f - clampedDaylight) * 0.37f);
+        if (needTracker.RestEnergy < circadianRestThreshold)
         {
-            float restUrgency = (0.28f - needTracker.RestEnergy) / 0.28f;
-            float utility = 0.55f + (restUrgency * 0.35f); // 0.55 to 0.90
+            float restUrgency = (circadianRestThreshold - needTracker.RestEnergy) / MathF.Max(0.01f, circadianRestThreshold);
+            float circadianBoost = (1.0f - clampedDaylight) * 0.22f;
+            float utility = Math.Clamp(0.55f + (restUrgency * 0.35f) + circadianBoost, 0.0f, 0.95f);
             if (utility > highestUtility)
             {
                 highestUtility = utility;
@@ -685,14 +730,41 @@ public sealed class PawnJobDriver3D
         IsInteractingAtGoal = false;
         JobStartTick = currentTick;
         ActiveJobAccumulatedDamage = 0.0f;
+        _hasForageTarget = false;
+        _forageTargetMaterial = MaterialId.None;
 
-        // A hungry pawn eats a harvested Plump Helmet from the colony stockpile when there is one; else the meal
-        // at the given goal (the dining table) as before.
-        _eatsFromStockpile = job == PawnJobKind.SeekFood && Stockpile != null &&
-                             Stockpile.GetUnits(MaterialId.FloraPlumpHelmet) > 0 && volume is VoxelWorld;
-        if (_eatsFromStockpile)
+        // A hungry pawn eats real food from the colony stockpile when available;
+        // when an attached stockpile is empty, transition directly to foraging instead of restoring hunger for free.
+        // If no stockpile is attached (standalone pantry/table mode), preserve direct SeekFood at goalPosition.
+        if (job == PawnJobKind.SeekFood)
         {
-            CurrentGoalPosition = ResolveStockpileStandPosition((VoxelWorld)volume, Stockpile!.Position);
+            if (Stockpile != null)
+            {
+                if (HasStockpileFood(Stockpile) && volume is VoxelWorld vw)
+                {
+                    _eatsFromStockpile = true;
+                    CurrentGoalPosition = ResolveStockpileStandPosition(vw, Stockpile.Position);
+                }
+                else
+                {
+                    _eatsFromStockpile = false;
+                    CurrentJob = PawnJobKind.ForageFood;
+                    ConfigureForageGoal(volume, currentPosition, goalPosition);
+                }
+            }
+            else
+            {
+                _eatsFromStockpile = false;
+            }
+        }
+        else if (job == PawnJobKind.ForageFood)
+        {
+            _eatsFromStockpile = false;
+            ConfigureForageGoal(volume, currentPosition, goalPosition);
+        }
+        else
+        {
+            _eatsFromStockpile = false;
         }
         _jobPathfinder = pathfinder;
         _lastReplanPosition = new Vector2(float.NaN);
@@ -722,6 +794,25 @@ public sealed class PawnJobDriver3D
     }
 
     /// <summary>
+    /// Executes a discrete 60Hz micro-tick update for the active job using explicit <paramref name="daylight01"/> circadian weighting.
+    /// </summary>
+    public void StepJobMicroTick(
+        ulong microTickIndex,
+        IVoxelVolume volume,
+        in PawnHealthSet health,
+        PawnNeedTracker needTracker,
+        ref Vector3 currentPosition,
+        ref Vector3 velocity,
+        out float legSwingAngleRad,
+        out float armSwingAngleRad,
+        float daylight01,
+        float interactionDistance = 1.20f)
+    {
+        Daylight01 = Math.Clamp(daylight01, 0.0f, 1.0f);
+        StepJobMicroTick(microTickIndex, volume, in health, needTracker, ref currentPosition, ref velocity, out legSwingAngleRad, out armSwingAngleRad, interactionDistance);
+    }
+
+    /// <summary>
     /// Executes a discrete 60Hz micro-tick update for the active job.
     /// Advances locomotion towards target and interacts with the voxel destination upon arrival.
     /// </summary>
@@ -736,6 +827,10 @@ public sealed class PawnJobDriver3D
         out float armSwingAngleRad,
         float interactionDistance = 1.20f)
     {
+        if (!_hasExternalDaylightOverride)
+        {
+            _daylight01 = WorldDaylightCycle.ComputeDaylight01(microTickIndex);
+        }
         legSwingAngleRad = 0.0f;
         armSwingAngleRad = 0.0f;
 
@@ -765,8 +860,11 @@ public sealed class PawnJobDriver3D
             else
             {
                 PawnJobKind finishedJob = CurrentJob;
-                ExecuteGoalInteraction(needTracker);
-                PauseJobRequests(finishedJob, microTickIndex); // rest at the goal before the next stroll of this kind
+                ExecuteGoalInteraction(needTracker, volume, currentPosition, microTickIndex, out _);
+                if (CurrentJob == PawnJobKind.Idle)
+                {
+                    PauseJobRequests(finishedJob, microTickIndex); // rest at the goal before the next stroll of this kind
+                }
             }
             return;
         }
@@ -806,6 +904,26 @@ public sealed class PawnJobDriver3D
     }
 
     /// <summary>
+    /// Overload specifically accepting <see cref="VoxelWorld"/> and explicit <paramref name="daylight01"/> circadian weighting.
+    /// </summary>
+    public void StepJobMicroTick(
+        ulong microTickIndex,
+        VoxelWorld voxelWorld,
+        in PawnHealthSet health,
+        PawnNeedTracker needTracker,
+        ref Vector3 currentPosition,
+        ref Vector3 velocity,
+        out float legSwingAngleRad,
+        out float armSwingAngleRad,
+        out bool worldModified,
+        float daylight01,
+        float interactionDistance = 1.20f)
+    {
+        Daylight01 = Math.Clamp(daylight01, 0.0f, 1.0f);
+        StepJobMicroTick(microTickIndex, voxelWorld, in health, needTracker, ref currentPosition, ref velocity, out legSwingAngleRad, out armSwingAngleRad, out worldModified, interactionDistance);
+    }
+
+    /// <summary>
     /// Overload specifically accepting <see cref="VoxelWorld"/> and outputting whether the world voxel geometry
     /// was modified on this tick so presentation can trigger chunk remeshing and hydrology coupling.
     /// </summary>
@@ -821,6 +939,10 @@ public sealed class PawnJobDriver3D
         out bool worldModified,
         float interactionDistance = 1.20f)
     {
+        if (!_hasExternalDaylightOverride)
+        {
+            _daylight01 = WorldDaylightCycle.ComputeDaylight01(microTickIndex);
+        }
         worldModified = false;
         legSwingAngleRad = 0.0f;
         armSwingAngleRad = 0.0f;
@@ -849,8 +971,11 @@ public sealed class PawnJobDriver3D
             else
             {
                 PawnJobKind finishedJob = CurrentJob;
-                ExecuteGoalInteraction(needTracker);
-                PauseJobRequests(finishedJob, microTickIndex); // rest at the goal before the next stroll of this kind
+                ExecuteGoalInteraction(needTracker, voxelWorld, currentPosition, microTickIndex, out worldModified);
+                if (CurrentJob == PawnJobKind.Idle)
+                {
+                    PauseJobRequests(finishedJob, microTickIndex); // rest at the goal before the next stroll of this kind
+                }
             }
             return;
         }
@@ -1211,26 +1336,80 @@ public sealed class PawnJobDriver3D
         _jobRequestPauseUntilTick = tick + IdleRestTicks;
     }
 
-    private void ExecuteGoalInteraction(PawnNeedTracker needTracker)
+    private void ExecuteGoalInteraction(
+        PawnNeedTracker needTracker,
+        IVoxelVolume volume,
+        Vector3 currentPosition,
+        ulong microTickIndex,
+        out bool worldModified)
     {
+        worldModified = false;
         switch (CurrentJob)
         {
             case PawnJobKind.SeekFood:
-                // Consume meal and complete job. From the stockpile: one harvested Plump Helmet (the same meal value).
-                if (!_eatsFromStockpile || Stockpile!.Withdraw(MaterialId.FloraPlumpHelmet, 1) == 1)
+                if (Stockpile == null || (_eatsFromStockpile && TryWithdrawStockpileFood(Stockpile, 1) == 1))
                 {
                     needTracker.IngestFood(MealFoodValue);
+                    TotalFoodConsumed++;
+                    CurrentJob = PawnJobKind.Idle;
+                    IsInteractingAtGoal = false;
+                }
+                else
+                {
+                    // Stockpile is empty or unavailable: transition to foraging instead of magically restoring hunger
+                    _eatsFromStockpile = false;
+                    CurrentJob = PawnJobKind.ForageFood;
+                    ConfigureForageGoal(volume, currentPosition, CurrentGoalPosition);
+                    if (_hasForageTarget && _jobPathfinder != null)
+                    {
+                        IsInteractingAtGoal = false;
+                        if (!RequestJobPath(_jobPathfinder, volume, currentPosition, CurrentGoalPosition, microTickIndex))
+                        {
+                            CurrentJob = PawnJobKind.Idle;
+                        }
+                    }
+                    else
+                    {
+                        CurrentJob = PawnJobKind.Idle;
+                        IsInteractingAtGoal = false;
+                    }
+                }
+                break;
+
+            case PawnJobKind.ForageFood:
+                if (volume is VoxelWorld vw && TryHarvestWildForage(vw, currentPosition, out int harvestedUnits))
+                {
+                    worldModified = true;
+                    TotalForagedUnits += harvestedUnits;
+                    TotalFoodConsumed++;
+                    needTracker.IngestFood(MealFoodValue);
+                    if (harvestedUnits > 1 && Stockpile != null && !Stockpile.IsUnlimited)
+                    {
+                        Stockpile.Deposit(MaterialId.FloraPlumpHelmet, harvestedUnits - 1);
+                    }
                 }
                 CurrentJob = PawnJobKind.Idle;
                 IsInteractingAtGoal = false;
                 break;
 
             case PawnJobKind.SeekBed:
-                // Enter sleep state
+                bool hasShelter = HasOverheadShelter(volume, CurrentGoalPosition);
+                bool hasBed = HasBedOrPreparedFloor(volume, CurrentGoalPosition);
+                needTracker.IsIndoors = hasShelter;
+                needTracker.BedQualityComfort = hasBed
+                    ? (hasShelter ? 0.88f : 0.68f)
+                    : (hasShelter ? 0.45f : 0.25f);
                 needTracker.IsSleeping = true;
-                if (needTracker.RestEnergy >= 0.95f)
+
+                float circadianWeight = 0.70f + ((1.0f - Math.Clamp(_daylight01, 0.0f, 1.0f)) * 0.65f);
+                float shelterWeight = hasShelter ? 1.0f : 0.65f;
+                float bedWeight = (0.50f + (needTracker.BedQualityComfort * 0.70f)) * (hasBed ? 1.0f : 0.60f);
+                float maxSleepRest = hasBed ? 0.95f : 0.82f;
+                float restGain = (NeedConstants.BaseRestGainPerTick * 4.0f) * bedWeight * circadianWeight * shelterWeight;
+                needTracker.RestEnergy = MathF.Min(maxSleepRest, needTracker.RestEnergy + restGain);
+
+                if (needTracker.RestEnergy >= maxSleepRest)
                 {
-                    // Fully rested
                     needTracker.IsSleeping = false;
                     CurrentJob = PawnJobKind.Idle;
                     IsInteractingAtGoal = false;
@@ -1248,5 +1427,192 @@ public sealed class PawnJobDriver3D
                 // Continue break execution until broken state resolves
                 break;
         }
+    }
+
+    private static bool HasStockpileFood(ConstructionMaterialStockpile stockpile)
+    {
+        if (stockpile.IsUnlimited) return false;
+        return stockpile.GetUnits(MaterialId.FloraPlumpHelmet) > 0
+            || stockpile.GetUnits(MaterialId.FloraCaveWheat) > 0
+            || stockpile.GetUnits(MaterialId.FloraSporeCap) > 0;
+    }
+
+    private static int TryWithdrawStockpileFood(ConstructionMaterialStockpile stockpile, int maxUnits)
+    {
+        if (stockpile.IsUnlimited || maxUnits <= 0) return 0;
+        int taken = stockpile.Withdraw(MaterialId.FloraPlumpHelmet, maxUnits);
+        if (taken < maxUnits) taken += stockpile.Withdraw(MaterialId.FloraCaveWheat, maxUnits - taken);
+        if (taken < maxUnits) taken += stockpile.Withdraw(MaterialId.FloraSporeCap, maxUnits - taken);
+        return taken;
+    }
+
+    private void ConfigureForageGoal(IVoxelVolume volume, Vector3 currentPosition, Vector3 fallbackGoal)
+    {
+        _hasForageTarget = false;
+        _forageTargetMaterial = MaterialId.None;
+
+        if (FloraEngine != null)
+        {
+            var crops = FloraEngine.Crops;
+            float bestDistSq = float.PositiveInfinity;
+            int bestIdx = -1;
+            for (int i = 0; i < crops.Length; i++)
+            {
+                ref readonly var crop = ref crops[i];
+                if (!crop.Active || crop.Stage != FungalGrowthStage.Mature) continue;
+                float dSq = Vector3.DistanceSquared(currentPosition, new Vector3(crop.WorldX + 0.5f, crop.WorldY, crop.WorldZ + 0.5f));
+                if (dSq < bestDistSq)
+                {
+                    bestDistSq = dSq;
+                    bestIdx = i;
+                }
+            }
+            if (bestIdx >= 0)
+            {
+                ref readonly var chosen = ref crops[bestIdx];
+                _hasForageTarget = true;
+                _forageTargetX = chosen.WorldX;
+                _forageTargetY = chosen.WorldY;
+                _forageTargetZ = chosen.WorldZ;
+                _forageTargetMaterial = MaterialId.FloraPlumpHelmet;
+                if (TryResolveAdjacentStandPosition(volume, _forageTargetX, _forageTargetY, _forageTargetZ, currentPosition, out Vector3 standPos))
+                {
+                    CurrentGoalPosition = standPos;
+                    return;
+                }
+            }
+        }
+
+        // Scan nearby loaded voxels for wild edible flora (Plump Helmet, Spore Cap, Cave Wheat)
+        int cx = (int)MathF.Floor(currentPosition.X);
+        int cy = (int)MathF.Floor(currentPosition.Y);
+        int cz = (int)MathF.Floor(currentPosition.Z);
+        for (int r = 1; r <= 12; r++)
+        {
+            for (int dx = -r; dx <= r; dx++)
+            {
+                for (int dz = -r; dz <= r; dz++)
+                {
+                    if (Math.Max(Math.Abs(dx), Math.Abs(dz)) != r) continue;
+                    for (int dy = -2; dy <= 3; dy++)
+                    {
+                        int x = cx + dx, y = cy + dy, z = cz + dz;
+                        MaterialId mat = volume.GetVoxel(x, y, z).Material;
+                        if (mat is MaterialId.FloraPlumpHelmet or MaterialId.FloraSporeCap or MaterialId.FloraCaveWheat)
+                        {
+                            _hasForageTarget = true;
+                            _forageTargetX = x;
+                            _forageTargetY = y;
+                            _forageTargetZ = z;
+                            _forageTargetMaterial = mat;
+                            if (TryResolveAdjacentStandPosition(volume, x, y, z, currentPosition, out Vector3 standPos))
+                            {
+                                CurrentGoalPosition = standPos;
+                                return;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        CurrentGoalPosition = fallbackGoal;
+    }
+
+    private bool TryHarvestWildForage(VoxelWorld vw, Vector3 currentPosition, out int harvestedUnits)
+    {
+        harvestedUnits = 0;
+        if (_hasForageTarget && TryHarvestFloraCell(vw, _forageTargetX, _forageTargetY, _forageTargetZ, out harvestedUnits))
+        {
+            return true;
+        }
+
+        int cx = (int)MathF.Floor(currentPosition.X);
+        int cy = (int)MathF.Floor(currentPosition.Y);
+        int cz = (int)MathF.Floor(currentPosition.Z);
+        for (int r = 0; r <= 2; r++)
+        {
+            for (int dx = -r; dx <= r; dx++)
+            {
+                for (int dz = -r; dz <= r; dz++)
+                {
+                    if (Math.Max(Math.Abs(dx), Math.Abs(dz)) != r) continue;
+                    for (int dy = -1; dy <= 2; dy++)
+                    {
+                        if (TryHarvestFloraCell(vw, cx + dx, cy + dy, cz + dz, out harvestedUnits))
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    private bool TryHarvestFloraCell(VoxelWorld vw, int x, int y, int z, out int harvestedUnits)
+    {
+        harvestedUnits = 0;
+        MaterialId mat = vw.GetVoxel(x, y, z).Material;
+        if (mat == MaterialId.FloraPlumpHelmet)
+        {
+            if (FloraEngine != null && FloraEngine.HarvestCrop(x, y, z, vw, out var yield) && yield.PlumpHelmets > 0)
+            {
+                harvestedUnits = (int)yield.PlumpHelmets;
+                return true;
+            }
+            vw.SetVoxel(x, y, z, Voxel.Air);
+            harvestedUnits = 1;
+            return true;
+        }
+        if (mat is MaterialId.FloraSporeCap or MaterialId.FloraCaveWheat)
+        {
+            if (FloraEngine != null && mat == MaterialId.FloraSporeCap && FloraEngine.HarvestCanopy(x, y, z, vw, out var canopy) && canopy.ForagedCaps > 0)
+            {
+                harvestedUnits = (int)canopy.ForagedCaps;
+                return true;
+            }
+            vw.SetVoxel(x, y, z, Voxel.Air);
+            harvestedUnits = 1;
+            return true;
+        }
+        return false;
+    }
+
+    private static bool HasOverheadShelter(IVoxelVolume volume, Vector3 pos)
+    {
+        int ix = (int)MathF.Floor(pos.X);
+        int iy = (int)MathF.Floor(pos.Y);
+        int iz = (int)MathF.Floor(pos.Z);
+        for (int dy = 2; dy <= 10; dy++)
+        {
+            if (volume.GetVoxel(ix, iy + dy, iz).IsSolid)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool HasBedOrPreparedFloor(IVoxelVolume volume, Vector3 pos)
+    {
+        int ix = (int)MathF.Floor(pos.X);
+        int iy = (int)MathF.Floor(pos.Y);
+        int iz = (int)MathF.Floor(pos.Z);
+        for (int dx = -1; dx <= 1; dx++)
+        {
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                Voxel floor = volume.GetVoxel(ix + dx, iy - 1, iz + dz);
+                Voxel body = volume.GetVoxel(ix + dx, iy, iz + dz);
+                if (floor.IsPlayerBuilt || floor.IsArchitectural || body.IsPlayerBuilt ||
+                    floor.Material is MaterialId.WoodOak or MaterialId.WoodPine or MaterialId.WoodTowerCap ||
+                    body.Material is MaterialId.WoodOak or MaterialId.WoodPine or MaterialId.WoodTowerCap)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 }

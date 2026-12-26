@@ -4,6 +4,8 @@ using Godot;
 using Chimera.Core.Ecology;
 using Chimera.Core.Ecology.Anatomy;
 using Chimera.Core.Presentation;
+using Chimera.Core.Voxels;
+using Chimera.Presentation.Godot.World;
 using GColor = Godot.Color;
 using GVector3 = Godot.Vector3;
 using SVector3 = System.Numerics.Vector3;
@@ -15,15 +17,30 @@ namespace Chimera.Presentation.Godot.Voxel;
 /// Consumes <see cref="WorldRenderSnapshot.MarineCreatures"/> and builds articulated discrete
 /// micro-voxel bone meshes from <see cref="BasicCreatureRigCatalog"/> via <see cref="VoxelToolMeshBuilder"/>
 /// (strict Law IV &amp; Law X compliance — zero BoxMesh/SphereMesh mockups), animated with sinusoidal
-/// spine/wing undulation and dynamic bioluminescent lures.
+/// spine/wing undulation, somatic/ecological state posture &amp; genetic tinting, dynamic bioluminescent
+/// lures, and VoxelWorld solid-terrain collision avoidance.
 /// </summary>
 public partial class MarineCreaturePresenter : Node3D
 {
+    private enum MarineEcologicalPhase : byte
+    {
+        Foraging = 0,
+        Hunting = 1,
+        Resting = 2
+    }
+
     private sealed class MarineRigVisual
     {
         public Node3D Root = null!;
         public readonly List<(Node3D BoneNode, int BoneId, SVector3 BaseOffset)> Bones = new();
+        public StandardMaterial3D BodyMaterial = null!;
         public StandardMaterial3D LureMaterial = null!;
+        public GColor BaseBodyTint;
+        public float GeneticSizeFactor;
+        public SVector3 PrevPosition;
+        public bool HasPrevPosition;
+        public float SmoothedSpeedMps;
+        public MarineEcologicalPhase ActivityPhase;
     }
 
     private readonly Dictionary<uint, MarineRigVisual> _visuals = new();
@@ -32,17 +49,21 @@ public partial class MarineCreaturePresenter : Node3D
     private readonly List<uint> _removeList = new();
 
     public DoubleBufferedSnapshot<WorldRenderSnapshot>? SnapshotBuffer { get; set; }
+    public VoxelWorld? VoxelWorld { get; set; }
 
     public override void _Process(double delta)
     {
+        VoxelWorld ??= (GetParent() as MainWorld)?.WorldVoxels;
         var snap = SnapshotBuffer?.Current;
         if (snap == null) return;
-        ApplyMarineCreatures(snap.MarineCreatures);
+        float dt = (float)Math.Clamp(delta, 1.0 / 120.0, 0.1);
+        ApplyMarineCreatures(snap.MarineCreatures, dt);
     }
 
-    public void ApplyMarineCreatures(IReadOnlyList<MarineCreatureRenderState>? creatures)
+    public void ApplyMarineCreatures(IReadOnlyList<MarineCreatureRenderState>? creatures, float dtSeconds = 1.0f / 60.0f)
     {
         if (creatures == null) return;
+        var world = VoxelWorld ??= (GetParent() as MainWorld)?.WorldVoxels;
         _seenIds.Clear();
 
         for (int i = 0; i < creatures.Count; i++)
@@ -56,37 +77,66 @@ public partial class MarineCreaturePresenter : Node3D
                 AddChild(vis.Root);
             }
 
-            vis.Root.Position = new GVector3(c.Position.X, c.Position.Y, c.Position.Z);
-            vis.Root.Rotation = new GVector3(c.PitchRad, c.HeadingRad, 0f);
-            float sc = Math.Clamp(c.Scale, 0.1f, 25.0f);
+            float sc = Math.Clamp(c.Scale * vis.GeneticSizeFactor, 0.1f, 25.0f);
+            float collisionRadius = c.SpeciesId == CreatureSpeciesId.AbyssalLeviathan ? 1.8f : (c.SpeciesId == CreatureSpeciesId.ArmoredTrenchCrab ? 0.55f : 0.85f);
+            SVector3 resolvedPos = world != null
+                ? ResolveMarineTerrainPosition(world, c.SpeciesId, c.Position, collisionRadius)
+                : c.Position;
+
+            if (vis.HasPrevPosition && dtSeconds > 1e-4f)
+            {
+                float instSpeed = SVector3.Distance(resolvedPos, vis.PrevPosition) / dtSeconds;
+                vis.SmoothedSpeedMps = vis.SmoothedSpeedMps * 0.80f + instSpeed * 0.20f;
+            }
+            vis.PrevPosition = resolvedPos;
+            vis.HasPrevPosition = true;
+
+            // Derive somatic/ecological phase (Hunting / Resting / Foraging) from trophic pursuit, pitch dive & velocity
+            bool isHunting = c.TrophicLevel >= 3 && (vis.SmoothedSpeedMps > 2.8f || MathF.Abs(c.PitchRad) > 0.15f || c.BioluminescenceIntensity > 2.4f);
+            bool isResting = !isHunting && vis.SmoothedSpeedMps < 0.65f;
+            vis.ActivityPhase = isHunting ? MarineEcologicalPhase.Hunting : (isResting ? MarineEcologicalPhase.Resting : MarineEcologicalPhase.Foraging);
+
+            vis.Root.Position = new GVector3(resolvedPos.X, resolvedPos.Y, resolvedPos.Z);
+            float pitchOffset = vis.ActivityPhase == MarineEcologicalPhase.Hunting ? -0.10f : (vis.ActivityPhase == MarineEcologicalPhase.Resting ? 0.04f : 0f);
+            vis.Root.Rotation = new GVector3(c.PitchRad + pitchOffset, c.HeadingRad, 0f);
             vis.Root.Scale = new GVector3(sc, sc, sc);
 
-            // Bioluminescent lure/crest emission from Core SliderId 1147
-            vis.LureMaterial.EmissionEnergyMultiplier = Math.Clamp(c.BioluminescenceIntensity, 0.0f, 8.0f);
+            // Apply genetic + depth + somatic tint modulation to BodyMaterial
+            float depthDim = 1.0f - Math.Clamp(c.DepthMeters / 220.0f, 0.0f, 0.35f);
+            float stateBoost = vis.ActivityPhase == MarineEcologicalPhase.Hunting ? 1.12f : (vis.ActivityPhase == MarineEcologicalPhase.Resting ? 0.82f : 1.0f);
+            vis.BodyMaterial.AlbedoColor = new GColor(
+                Math.Clamp(vis.BaseBodyTint.R * depthDim * stateBoost, 0.12f, 1.25f),
+                Math.Clamp(vis.BaseBodyTint.G * (depthDim + 0.05f) * stateBoost, 0.12f, 1.25f),
+                Math.Clamp(vis.BaseBodyTint.B * (0.95f + (1.0f - depthDim) * 0.2f) * stateBoost, 0.12f, 1.25f));
 
-            // Articulated bone animation driven by Core SwimPhaseRad
+            // Bioluminescent lure/crest emission from Core SliderId 1147 modulated by Hunting/Resting somatic state
+            float lureMul = vis.ActivityPhase == MarineEcologicalPhase.Hunting ? 1.35f : (vis.ActivityPhase == MarineEcologicalPhase.Resting ? 0.40f : 1.0f);
+            vis.LureMaterial.EmissionEnergyMultiplier = Math.Clamp(c.BioluminescenceIntensity * lureMul, 0.0f, 8.0f);
+
+            // Articulated bone animation driven by Core SwimPhaseRad + ecological state amplitude
+            float animAmp = vis.ActivityPhase == MarineEcologicalPhase.Hunting ? 1.30f : (vis.ActivityPhase == MarineEcologicalPhase.Resting ? 0.35f : 1.0f);
             for (int b = 0; b < vis.Bones.Count; b++)
             {
                 var (node, boneId, baseOff) = vis.Bones[b];
                 if (c.SpeciesId == CreatureSpeciesId.ReefMantaRay && (boneId == 2 || boneId == 3))
                 {
                     float sign = boneId == 2 ? -1f : 1f;
-                    float flap = MathF.Sin(c.SwimPhaseRad) * 0.34f * sign;
+                    float flap = MathF.Sin(c.SwimPhaseRad) * 0.34f * animAmp * sign;
                     node.Rotation = new GVector3(0f, 0f, flap);
                 }
                 else if (c.SpeciesId == CreatureSpeciesId.AbyssalLeviathan && (boneId == 4 || boneId == 5))
                 {
-                    float sway = MathF.Sin(c.SwimPhaseRad - boneId * 0.65f) * 0.24f;
+                    float sway = MathF.Sin(c.SwimPhaseRad - boneId * 0.65f) * 0.24f * animAmp;
                     node.Rotation = new GVector3(0f, sway, 0f);
                 }
                 else if (c.SpeciesId == CreatureSpeciesId.AbyssalAngler && boneId == 3)
                 {
-                    float sway = MathF.Sin(c.SwimPhaseRad * 1.4f) * 0.18f;
+                    float sway = MathF.Sin(c.SwimPhaseRad * 1.4f) * 0.18f * animAmp;
                     node.Rotation = new GVector3(sway, 0f, 0f);
                 }
                 else if (c.SpeciesId == CreatureSpeciesId.ArmoredTrenchCrab && boneId >= 4)
                 {
-                    float scuttle = MathF.Sin(c.SwimPhaseRad + boneId * 1.1f) * 0.22f;
+                    float scuttle = MathF.Sin(c.SwimPhaseRad + boneId * 1.1f) * 0.22f * animAmp;
                     node.Rotation = new GVector3(scuttle, 0f, 0f);
                 }
                 node.Position = new GVector3(baseOff.X, baseOff.Y, baseOff.Z);
@@ -111,10 +161,20 @@ public partial class MarineCreaturePresenter : Node3D
         var blueprint = ResolveBlueprint(speciesId);
         var boneMeshes = GetOrBuildSpeciesBoneMeshes(speciesId, blueprint);
 
+        uint h = entityId ^ 0x9E3779B9u;
+        h ^= h >> 16;
+        h *= 0x85EBCA6Bu;
+        float geneticSize = 0.88f + ((h & 0xFF) / 255.0f) * 0.26f;
+        float tintR = 0.88f + (((h >> 8) & 0xFF) / 255.0f) * 0.24f;
+        float tintG = 0.88f + (((h >> 16) & 0xFF) / 255.0f) * 0.24f;
+        float tintB = 0.88f + (((h >> 24) & 0xFF) / 255.0f) * 0.24f;
+        var baseBodyTint = new GColor(tintR, tintG, tintB);
+
         var root = new Node3D { Name = $"Marine_{speciesId}_{entityId}" };
         var bodyMat = new StandardMaterial3D
         {
             VertexColorUseAsAlbedo = true,
+            AlbedoColor = baseBodyTint,
             Roughness = 0.42f,
             Metallic = 0.08f
         };
@@ -129,7 +189,14 @@ public partial class MarineCreaturePresenter : Node3D
             Roughness = 0.25f
         };
 
-        var vis = new MarineRigVisual { Root = root, LureMaterial = lureMat };
+        var vis = new MarineRigVisual
+        {
+            Root = root,
+            BodyMaterial = bodyMat,
+            LureMaterial = lureMat,
+            BaseBodyTint = baseBodyTint,
+            GeneticSizeFactor = geneticSize
+        };
         var nodeByBoneId = new Dictionary<int, Node3D>();
 
         for (int i = 0; i < blueprint.Bones.Length; i++)
@@ -248,6 +315,7 @@ public partial class MarineCreaturePresenter : Node3D
     {
         if (vents.IsEmpty) return;
         _ventChimneyMesh ??= BuildVentChimneyMesh();
+        var world = VoxelWorld ??= (GetParent() as MainWorld)?.WorldVoxels;
 
         for (int i = 0; i < vents.Length; i++)
         {
@@ -258,11 +326,69 @@ public partial class MarineCreaturePresenter : Node3D
                 _ventVisuals[v.VentId] = vis;
                 AddChild(vis.Root);
             }
-            vis.Root.Position = new GVector3(v.BasePosition.X, v.BasePosition.Y, v.BasePosition.Z);
+            SVector3 ventPos = world != null
+                ? ResolveMarineTerrainPosition(world, CreatureSpeciesId.ArmoredTrenchCrab, v.BasePosition, 0.1f)
+                : v.BasePosition;
+            vis.Root.Position = new GVector3(ventPos.X, ventPos.Y, ventPos.Z);
             float pulse = 0.8f + 0.35f * MathF.Sin(v.EruptionPhaseRad);
             vis.Plume.InitialVelocityMin = 2.0f * pulse;
             vis.Plume.InitialVelocityMax = 4.6f * pulse;
         }
+    }
+
+    private static SVector3 ResolveMarineTerrainPosition(VoxelWorld world, CreatureSpeciesId speciesId, SVector3 rawPos, float clearanceRadius)
+    {
+        int bx = (int)MathF.Floor(rawPos.X);
+        int by = (int)MathF.Floor(rawPos.Y);
+        int bz = (int)MathF.Floor(rawPos.Z);
+
+        // Benthic crabs settle directly atop solid seafloor rather than clipping into it
+        if (speciesId == CreatureSpeciesId.ArmoredTrenchCrab)
+        {
+            if (world.GetVoxel(bx, by, bz).IsSolid)
+            {
+                for (int dy = 1; dy <= 5; dy++)
+                {
+                    if (!world.GetVoxel(bx, by + dy, bz).IsSolid)
+                    {
+                        return new SVector3(rawPos.X, by + dy + clearanceRadius, rawPos.Z);
+                    }
+                }
+            }
+            else
+            {
+                for (int dy = 1; dy <= 3; dy++)
+                {
+                    if (world.GetVoxel(bx, by - dy, bz).IsSolid)
+                    {
+                        return new SVector3(rawPos.X, (by - dy) + 1.0f + clearanceRadius, rawPos.Z);
+                    }
+                }
+            }
+            return rawPos;
+        }
+
+        // Pelagic swimmers avoid solid reefs/caverns by pushing out to the nearest free water/air cell
+        if (!world.GetVoxel(bx, by, bz).IsSolid)
+        {
+            return rawPos;
+        }
+
+        for (int r = 1; r <= 5; r++)
+        {
+            if (!world.GetVoxel(bx, by + r, bz).IsSolid)
+                return new SVector3(rawPos.X, by + r + clearanceRadius, rawPos.Z);
+            if (!world.GetVoxel(bx + r, by, bz).IsSolid)
+                return new SVector3(bx + r + clearanceRadius, rawPos.Y, rawPos.Z);
+            if (!world.GetVoxel(bx - r, by, bz).IsSolid)
+                return new SVector3(bx - r + 1.0f - clearanceRadius, rawPos.Y, rawPos.Z);
+            if (!world.GetVoxel(bx, by, bz + r).IsSolid)
+                return new SVector3(rawPos.X, rawPos.Y, bz + r + clearanceRadius);
+            if (!world.GetVoxel(bx, by, bz - r).IsSolid)
+                return new SVector3(rawPos.X, rawPos.Y, bz - r + 1.0f - clearanceRadius);
+        }
+
+        return rawPos;
     }
 
     private VentVisual BuildVentVisual(in HydrothermalVentState v)
@@ -330,6 +456,7 @@ public partial class MarineCreaturePresenter : Node3D
         if (boids.IsEmpty) return;
         EnsureBoidsMultiMesh(Math.Max(192, boids.Length));
         if (_boidsMultiMesh == null) return;
+        var world = VoxelWorld ??= (GetParent() as MainWorld)?.WorldVoxels;
 
         int count = Math.Min(boids.Length, _boidsMultiMesh.InstanceCount);
         _boidsMultiMesh.VisibleInstanceCount = count;
@@ -337,7 +464,10 @@ public partial class MarineCreaturePresenter : Node3D
         for (int i = 0; i < count; i++)
         {
             ref readonly var b = ref boids[i];
-            GVector3 pos = new(b.Position.X, b.Position.Y, b.Position.Z);
+            SVector3 bPos = world != null
+                ? ResolveMarineTerrainPosition(world, CreatureSpeciesId.ReefMantaRay, b.Position, 0.25f)
+                : b.Position;
+            GVector3 pos = new(bPos.X, bPos.Y, bPos.Z);
             GVector3 vel = new(b.Velocity.X, b.Velocity.Y, b.Velocity.Z);
             float yaw = vel.LengthSquared() > 1e-4f ? MathF.Atan2(vel.X, vel.Z) : 0f;
             float wag = MathF.Sin(b.PhaseRad) * 0.14f;

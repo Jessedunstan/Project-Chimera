@@ -4,6 +4,8 @@ using Chimera.Core.Voxels;
 using Chimera.Core.Ecology;
 using Chimera.Core.Ecology.FoodWeb;
 using Chimera.Core.Ecology.Sliders;
+using Chimera.Core.Genetics;
+using Chimera.Core.Micro.Psychology;
 
 namespace Chimera.Core.Ecology.Kinematics;
 
@@ -42,13 +44,32 @@ public sealed class CentipedeKinematicsEngine
     private readonly SegmentedBodyChunk3D[] _chunks = new SegmentedBodyChunk3D[MaxSegments];
     private readonly CentipedeCarapacePlate[] _plates = new CentipedeCarapacePlate[MaxSegments];
     private int _segmentCount;
+    private ulong _internalTick;
 
     public int ActiveLeadSegmentIndex { get; private set; } // 0 or _segmentCount - 1
     public CreatureEcologyVitality Vitality = CreatureEcologyVitality.Create(0xCE471u, TrophicLevel.SecondaryConsumer, isNocturnal: true);
+    public CreatureSomaticState Somatic = CreatureSomaticState.Create(0xCE471u, isNocturnal: true, isCarnivore: true);
     public float BioChargeLevel01 { get; private set; } = 1.0f; // Bio-capacitor charge
     public float RechargeRatePerSecond { get; set; } = 0.2f;   // 5 seconds to full recharge
     public float BaseVoltage { get; set; } = BaseDischargeVoltage;
     public float CarapaceHardnessModifier { get; set; } = 1.0f;
+    public float TotalConsumedBiomassKg => Somatic.TotalConsumedBiomassKg;
+
+    public void ApplyGenome(in MultiSpeciesGenome genome)
+    {
+        Somatic.ApplyGenome(in genome);
+        Vitality.BodyScale = Somatic.SizeScale;
+        Vitality.MetabolicRate = Somatic.MetabolismScale;
+    }
+
+    public void ApplyGenome(in DwarfGenome genome)
+    {
+        Somatic.ApplyGenome(in genome);
+        Vitality.BodyScale = Somatic.SizeScale;
+        Vitality.MetabolicRate = Somatic.MetabolismScale;
+    }
+
+    public float DrainConsumedBiomassDeltaKg() => Somatic.DrainBiomassDeltaKg();
 
     public int SegmentCount => _segmentCount;
     public ReadOnlySpan<SegmentedBodyChunk3D> Chunks => _chunks.AsSpan(0, _segmentCount);
@@ -84,7 +105,7 @@ public sealed class CentipedeKinematicsEngine
     }
 
     /// <summary>
-    /// Executes a discrete 60Hz physics & locomotion tick.
+    /// Executes a discrete 60Hz physics & locomotion tick (backward-compatible overload).
     /// </summary>
     public void StepSimulation(
         Vector3 desiredMoveDirection,
@@ -92,24 +113,54 @@ public sealed class CentipedeKinematicsEngine
         IVoxelVolume? voxelVolume,
         float gravity = -9.81f)
     {
+        StepSimulation(desiredMoveDirection, targetSpeed, voxelVolume, gravity, _internalTick++, daylight01: 1.0f, foodWeb: null);
+    }
+
+    /// <summary>
+    /// Executes a discrete 60Hz physics & locomotion tick with nocturnal circadian surge,
+    /// somatic homeostasis, and genetic speed scaling.
+    /// </summary>
+    public void StepSimulation(
+        Vector3 desiredMoveDirection,
+        float targetSpeed,
+        IVoxelVolume? voxelVolume,
+        float gravity,
+        ulong microTickIndex,
+        float daylight01 = 1.0f,
+        FoodWebEcosystem? foodWeb = null)
+    {
         if (_segmentCount < 2) return;
         float dt = 1.0f / 60.0f;
-        Vitality.Step(dt, 1.0f, desiredMoveDirection.LengthSquared() > 0.001f);
+        bool isExerting = desiredMoveDirection.LengthSquared() > 0.001f;
+        Somatic.StepSomatic(microTickIndex, dt, daylight01, isExerting, hasTarget: isExerting);
+        Vitality.Step(dt, daylight01, isExerting);
 
-        // 1. Bio-charge replenishment
+        Vitality.Hunger01 = Somatic.Hunger01;
+        Vitality.Stamina01 = Somatic.Stamina01;
+        Vitality.RestEnergy01 = 1.0f - Somatic.Fatigue01;
+        Vitality.Fear01 = Somatic.Fear01;
+        _ = foodWeb;
+
+        // 1. Bio-charge replenishment scales with circadian activity
         if (BioChargeLevel01 < 1.0f)
         {
-            BioChargeLevel01 = MathF.Min(1.0f, BioChargeLevel01 + RechargeRatePerSecond * dt);
+            float chargeRate = RechargeRatePerSecond * (0.70f + 0.50f * Somatic.CircadianActivity01);
+            BioChargeLevel01 = MathF.Min(1.0f, BioChargeLevel01 + chargeRate * dt);
         }
 
         // 2. Drive the active lead segment
         ref var leadChunk = ref _chunks[ActiveLeadSegmentIndex];
         Vector3 leadForce = new Vector3(0, leadChunk.MassKg * gravity, 0);
 
-        if (desiredMoveDirection.LengthSquared() > 0.001f)
+        float circadianMul = Somatic.BehaviorMode == CreatureBehaviorMode.Resting
+            ? 0.35f
+            : (0.65f + 0.45f * Somatic.CircadianActivity01);
+        float effectiveSpeed = targetSpeed * Somatic.SpeedScale * circadianMul;
+
+        if (isExerting)
         {
             Vector3 moveDirNorm = Vector3.Normalize(desiredMoveDirection);
-            Vector3 targetVel = moveDirNorm * targetSpeed;
+            Vector3 targetVel = moveDirNorm * effectiveSpeed;
             Vector3 velError = targetVel - leadChunk.Velocity;
             leadForce += velError * (leadChunk.MassKg * 20.0f);
         }
@@ -224,7 +275,7 @@ public sealed class CentipedeKinematicsEngine
     }
 
     /// <summary>
-    /// Attempts a dual-contact bio-electric shock discharge on a target entity.
+    /// Attempts a dual-contact bio-electric shock discharge on a target entity (backward-compatible overload).
     /// Returns true if shock discharged; outputs total shock energy in Joules and peak voltage.
     /// </summary>
     public bool TryDischargeElectrocution(
@@ -233,6 +284,23 @@ public sealed class CentipedeKinematicsEngine
         out float shockEnergyJoules,
         out float peakVoltage,
         bool isSubmergedInFluid = false)
+    {
+        return TryDischargeElectrocution(targetPos, targetRadius, out shockEnergyJoules, out peakVoltage, isSubmergedInFluid, preyMassKg: 0.0f, foodWeb: null, preySpeciesId: null, microTickIndex: _internalTick);
+    }
+
+    /// <summary>
+    /// Attempts a dual-contact bio-electric shock discharge and optionally consumes stunned prey biomass.
+    /// </summary>
+    public bool TryDischargeElectrocution(
+        Vector3 targetPos,
+        float targetRadius,
+        out float shockEnergyJoules,
+        out float peakVoltage,
+        bool isSubmergedInFluid,
+        float preyMassKg,
+        FoodWebEcosystem? foodWeb = null,
+        string? preySpeciesId = null,
+        ulong microTickIndex = 0)
     {
         shockEnergyJoules = 0.0f;
         peakVoltage = 0.0f;
@@ -265,10 +333,42 @@ public sealed class CentipedeKinematicsEngine
             shockEnergyJoules = ((peakVoltage * peakVoltage) / effectiveResistance) * pulseDurationSec;
 
             BioChargeLevel01 = 0.0f; // Drain capacitor
+
+            float consumableKg = preyMassKg > 0.0f
+                ? preyMassKg
+                : (Somatic.Hunger01 > 0.25f ? Math.Clamp(shockEnergyJoules * 0.002f, 0.5f, 12.0f) : 0.0f);
+            if (consumableKg > 0.0f)
+            {
+                ConsumeShockedPrey(consumableKg, foodWeb, preySpeciesId, microTickIndex);
+            }
+
             return true;
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Consumes stunned prey biomass (updating FoodWebEcosystem when supplied) to restore Hunger01 & Stamina01.
+    /// </summary>
+    public float ConsumeShockedPrey(
+        float preyMassKg,
+        FoodWebEcosystem? foodWeb = null,
+        string? preySpeciesId = null,
+        ulong microTickIndex = 0)
+    {
+        float bodyMass = 0.0f;
+        for (int i = 0; i < _segmentCount; i++) bodyMass += _chunks[i].MassKg;
+        bodyMass = MathF.Max(4.0f, bodyMass) * Somatic.SizeScale;
+
+        float consumed = Somatic.ConsumePreyBiomass(preyMassKg, bodyMass, foodWeb, "Centipede", preySpeciesId, TrophicLevel.PrimaryConsumer, microTickIndex);
+        if (consumed > 0.0f)
+        {
+            Vitality.ConsumeMeal(Math.Clamp(consumed / MathF.Max(1.0f, bodyMass * 0.20f), 0.05f, 1.0f), microTickIndex);
+            Vitality.Hunger01 = Somatic.Hunger01;
+            Vitality.Stamina01 = Somatic.Stamina01;
+        }
+        return consumed;
     }
 
     /// <summary>

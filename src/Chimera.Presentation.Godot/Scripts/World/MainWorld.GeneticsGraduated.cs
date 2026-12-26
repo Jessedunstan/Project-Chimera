@@ -1,11 +1,13 @@
 using System;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Godot;
 using Chimera.Core.Ecology;
 using Chimera.Core.Ecology.Agents;
 using Chimera.Core.Ecology.Realization;
 using Chimera.Core.Genetics;
 using Chimera.Core.Presentation;
-using Chimera.Core.Presentation.AssetStudio;
+using Chimera.Core.Voxels;
 using Chimera.Presentation.Godot.Voxel;
 using SVector3 = System.Numerics.Vector3;
 using SVector4 = System.Numerics.Vector4;
@@ -22,13 +24,40 @@ namespace Chimera.Presentation.Godot.World;
 public partial class MainWorld
 {
     private const int GraduatedGeneticsAgentCount = 3;
+    private const int GraduatedMaxSegments = 8;
+
+    [InlineArray(GraduatedMaxSegments)]
+    private struct GraduatedChunkPosBuffer
+    {
+        private SVector3 _element0;
+    }
+
+    [InlineArray(GraduatedMaxSegments)]
+    private struct GraduatedChunkRadiusBuffer
+    {
+        private float _element0;
+    }
+
+    /// <summary>Read-only VoxelWorld accessor for child presentation nodes.</summary>
+    internal VoxelWorld? WorldVoxels => _voxelWorld;
 
     private struct GraduatedGeneticsRenderRecord
     {
         public ulong EntityId;
+        public ulong LineageHash;
         public SVector3 Position;
+        public SVector3 LeftFootPos;
+        public SVector3 RightFootPos;
+        public GraduatedChunkPosBuffer ChunkPositions;
+        public GraduatedChunkRadiusBuffer ChunkRadii;
+        public int ChunkCount;
         public float YawRadians;
+        public float WalkPhaseRad;
+        public float SpeedMps;
         public float Stature;
+        public float BoneDensity;
+        public float KeratinPlateThickness;
+        public float HungerRatio;
         public float ChronicStress;
         public float RadiationDoseGray;
         public float MutagenicSiltDensity;
@@ -36,13 +65,16 @@ public partial class MainWorld
         public SpeciesArchetype Species;
         public MorphologicalFlags Morphology;
         public RealizedBehaviorState BehaviorState;
+        public CreatureVitalityPhase ActivityPhase;
         public PhenotypicSensoryReading SensoryReading;
         public ushort GenerationIndex;
+        public bool IsClimbingWall;
     }
 
     private EvolutionaryPhenotypeCreatureAI[] _graduatedGeneticsAgents = Array.Empty<EvolutionaryPhenotypeCreatureAI>();
     private EpigeneticState[] _graduatedEpigeneticStates = Array.Empty<EpigeneticState>();
     private PleiotropicCouplingTensor[] _graduatedPleiotropicTensors = Array.Empty<PleiotropicCouplingTensor>();
+    private readonly float[] _graduatedWalkPhases = new float[GraduatedGeneticsAgentCount];
     private readonly GraduatedGeneticsRenderRecord[][] _graduatedGeneticsRenderBuffers =
     {
         new GraduatedGeneticsRenderRecord[GraduatedGeneticsAgentCount],
@@ -53,7 +85,6 @@ public partial class MainWorld
     private bool _graduatedGeneticsInitialized;
 
     private readonly Node3D?[] _graduatedGeneticsNodes = new Node3D?[GraduatedGeneticsAgentCount];
-    private static ArrayMesh? _graduatedLizardMesh;
 
     /// <summary>
     /// Initializes graduated hypergraph genetics agents, epigenetic profiles,
@@ -178,8 +209,19 @@ public partial class MainWorld
                 tensor = PleiotropicCouplingTensor.Mutate(in tensor, 0.02f, microTick ^ agent.EntityId);
             }
 
-            // 5. Step AI multi-modal perception & procedural locomotion
-            agent.StepTick(microTick, _voxelWorld, _graduatedGeneticsAgents.AsSpan(), ambientLightLevel: 0.12f);
+            // 5. Step AI multi-modal perception & procedural locomotion coupled to live daylight
+            float surfaceLight = Math.Clamp(_worldDaylight01, 0.05f, 1.0f);
+            float surfY = _stratigraphy != null ? _stratigraphy.GetSurfaceElevation((int)agent.Position.X, (int)agent.Position.Z) : 60.0f;
+            float ambientLight = agent.Position.Y < surfY - 4.0f ? 0.10f : surfaceLight;
+            agent.StepTick(microTick, _voxelWorld, _graduatedGeneticsAgents.AsSpan(), ambientLightLevel: ambientLight);
+
+            // Advance gait phase from actual 60Hz Verlet head velocity
+            if (agent.Locomotion.SegmentCount > 0)
+            {
+                var vel = agent.Locomotion.Chunks[0].Velocity;
+                float horizSpeed = MathF.Sqrt(vel.X * vel.X + vel.Z * vel.Z);
+                _graduatedWalkPhases[i] = (_graduatedWalkPhases[i] + Math.Clamp(horizSpeed, 0.0f, 8.0f) * dt * 2.6f) % (MathF.PI * 2.0f);
+            }
 
             // 6. Also evaluate direct sensory reading toward the hero position when available
             if (_heroKinematicBody.Position != SVector3.Zero)
@@ -192,7 +234,7 @@ public partial class MainWorld
                     _heroKinematicBody.Position,
                     targetLoudnessPa: 4.5f,
                     targetTemperatureK: 310.15f,
-                    ambientLightLevel: 0.12f);
+                    ambientLightLevel: ambientLight);
             }
         }
 
@@ -204,6 +246,7 @@ public partial class MainWorld
         int back = _graduatedGeneticsFrontIndex ^ 1;
         var buf = _graduatedGeneticsRenderBuffers[back];
         int count = Math.Min(_graduatedGeneticsAgents.Length, buf.Length);
+        bool isNight = _worldDaylight01 < 0.32f;
 
         for (int i = 0; i < count; i++)
         {
@@ -213,23 +256,53 @@ public partial class MainWorld
 
             SVector3 fwd = agent.Forward;
             float yaw = MathF.Atan2(fwd.X, fwd.Z);
+            float speed = agent.Locomotion.SegmentCount > 0
+                ? agent.Locomotion.Chunks[0].Velocity.Length()
+                : 0.0f;
 
-            buf[i] = new GraduatedGeneticsRenderRecord
+            // Derive ecological/somatic activity phase from RealizedBehaviorState, hunger, circadian clock & stress
+            CreatureVitalityPhase phase = agent.State switch
             {
-                EntityId = agent.EntityId,
-                Position = agent.Position,
-                YawRadians = yaw,
-                Stature = agent.Genome.Stature,
-                ChronicStress = epi.ChronicStressIndex,
-                RadiationDoseGray = lastRad > 0f ? lastRad : epi.RadiationDoseGray,
-                MutagenicSiltDensity = lastSilt > 0f ? lastSilt : epi.SporeToxicityLevel,
-                TensorRigidity = tensor.GetRigidityScalar(),
-                Species = agent.Genome.Species,
-                Morphology = agent.Genome.Morphology,
-                BehaviorState = agent.State,
-                SensoryReading = agent.LatestSensoryReading,
-                GenerationIndex = agent.Genome.GenerationIndex
+                RealizedBehaviorState.Hunting => CreatureVitalityPhase.Hunting,
+                RealizedBehaviorState.Fleeing => CreatureVitalityPhase.Fleeing,
+                _ => (isNight && agent.HungerRatio < 0.55f && agent.Genome.Species != SpeciesArchetype.Troglodyte) || epi.ChronicStressIndex > 0.72f
+                    ? CreatureVitalityPhase.Resting
+                    : CreatureVitalityPhase.Foraging
             };
+
+            ref var rec = ref buf[i];
+            rec.EntityId = agent.EntityId;
+            rec.LineageHash = agent.Genome.LineageHash;
+            rec.Position = agent.Position;
+            rec.LeftFootPos = agent.Locomotion.LeftFootContact;
+            rec.RightFootPos = agent.Locomotion.RightFootContact;
+            rec.YawRadians = yaw;
+            rec.WalkPhaseRad = _graduatedWalkPhases[i];
+            rec.SpeedMps = speed;
+            rec.Stature = agent.Genome.Stature;
+            rec.BoneDensity = agent.Genome.BoneDensity;
+            rec.KeratinPlateThickness = agent.Genome.KeratinPlateThickness;
+            rec.HungerRatio = agent.HungerRatio;
+            rec.ChronicStress = epi.ChronicStressIndex;
+            rec.RadiationDoseGray = lastRad > 0f ? lastRad : epi.RadiationDoseGray;
+            rec.MutagenicSiltDensity = lastSilt > 0f ? lastSilt : epi.SporeToxicityLevel;
+            rec.TensorRigidity = tensor.GetRigidityScalar();
+            rec.Species = agent.Genome.Species;
+            rec.Morphology = agent.Genome.Morphology;
+            rec.BehaviorState = agent.State;
+            rec.ActivityPhase = phase;
+            rec.SensoryReading = agent.LatestSensoryReading;
+            rec.GenerationIndex = agent.Genome.GenerationIndex;
+            rec.IsClimbingWall = agent.Locomotion.IsClimbingWall;
+
+            var chunks = agent.Locomotion.Chunks;
+            int segCount = Math.Min(chunks.Length, GraduatedMaxSegments);
+            rec.ChunkCount = segCount;
+            for (int c = 0; c < segCount; c++)
+            {
+                rec.ChunkPositions[c] = chunks[c].Position;
+                rec.ChunkRadii[c] = chunks[c].Radius;
+            }
         }
 
         _graduatedGeneticsReadyCount = count;
@@ -237,8 +310,9 @@ public partial class MainWorld
     }
 
     /// <summary>
-    /// Renders graduated genetics phenotypes on the Godot main thread using real voxel rigs/meshes
-    /// and multi-modal sensory telemetry bubbles (zero BoxMesh/SphereMesh mockups).
+    /// Renders graduated genetics phenotypes on the Godot main thread using real articulated voxel rigs
+    /// (<see cref="HumanoidVoxelRigNode"/> and <see cref="SegmentedCreatureVoxelRigNode"/>),
+    /// reflecting somatic/ecological states, genetic size/tint, and solid terrain clearance (0B steady-state GC).
     /// </summary>
     public void RenderGraduatedGenetics()
     {
@@ -257,14 +331,20 @@ public partial class MainWorld
             float biolum = (rec.Morphology & MorphologicalFlags.BioluminescentDermalGland) != 0 ? 0.65f : 0.15f;
             bool hasCarapace = (rec.Morphology & MorphologicalFlags.SubterraneanChitinousCarapace) != 0;
 
-            SVector4 tint = rec.Species switch
+            SVector4 tint = ComputeGeneticTint(in rec);
+            SVector3 clearedPos = ClampOutOfSolidTerrain(_voxelWorld, rec.Position, 0.35f);
+            float statureScale = Math.Clamp(rec.Stature, 0.5f, 1.8f);
+            float girthScale = Math.Clamp(0.85f + (rec.BoneDensity - 1.0f) * 0.18f + (hasCarapace ? 0.08f : 0f), 0.72f, 1.45f);
+
+            string modality = rec.SensoryReading.DominantModality switch
             {
-                SpeciesArchetype.Troglodyte => new SVector4(0.62f, 0.68f, 0.78f, 1.0f),
-                SpeciesArchetype.SubterraneanLizard => new SVector4(0.85f, 0.90f, 0.92f, 1.0f),
-                SpeciesArchetype.Dwarf => new SVector4(0.32f, 0.52f, 0.88f, 1.0f),
-                SpeciesArchetype.Elf => new SVector4(0.35f, 0.82f, 0.55f, 1.0f),
-                _ => new SVector4(0.75f, 0.65f, 0.55f, 1.0f)
+                1 => "Eye",
+                2 => "Seismic",
+                3 => "IR-Pit",
+                4 => "Echo",
+                _ => "Idle"
             };
+            bool isAlert = rec.ActivityPhase == CreatureVitalityPhase.Hunting || rec.ActivityPhase == CreatureVitalityPhase.Fleeing;
 
             if (isHumanoid)
             {
@@ -279,62 +359,121 @@ public partial class MainWorld
                     _graduatedGeneticsNodes[i] = rig;
                 }
 
-                float scale = Math.Clamp(rec.Stature, 0.5f, 1.8f);
+                float strideAmp = rec.ActivityPhase switch
+                {
+                    CreatureVitalityPhase.Resting => 0.0f,
+                    CreatureVitalityPhase.Hunting => 0.72f,
+                    CreatureVitalityPhase.Fleeing => 0.85f,
+                    _ => Math.Clamp(rec.SpeedMps * 0.25f, 0.12f, 0.55f)
+                };
+                float legSwing = strideAmp > 0.01f ? MathF.Sin(rec.WalkPhaseRad) * strideAmp : 0.0f;
+                float armSwing = -legSwing * 0.85f;
+                float postScaleY = rec.ActivityPhase == CreatureVitalityPhase.Resting ? statureScale * 0.88f : statureScale;
+
                 var renderState = new PawnRenderState(
                     EntityId: rec.EntityId,
-                    Position: rec.Position,
+                    Position: clearedPos,
                     RotationEuler: new SVector3(0f, rec.YawRadians, 0f),
-                    Scale: new SVector3(scale, scale, scale),
+                    Scale: new SVector3(statureScale * girthScale, postScaleY, statureScale * girthScale),
                     BaseColor: tint,
                     BioluminescenceIntensity: biolum,
                     StressLevel: rec.ChronicStress,
-                    IsInMentalBreak: false,
-                    LegSwingAngleRad: 0f,
-                    ArmSwingAngleRad: 0f,
+                    IsInMentalBreak: rec.ActivityPhase == CreatureVitalityPhase.Fleeing,
+                    LegSwingAngleRad: legSwing,
+                    ArmSwingAngleRad: armSwing,
                     IsHumanoid: true,
                     SpeciesId: (byte)rec.Species);
                 rig.UpdateFromRenderState(in renderState);
 
-                string modality = rec.SensoryReading.DominantModality switch
-                {
-                    1 => "Eye",
-                    2 => "Seismic",
-                    3 => "IR-Pit",
-                    4 => "Echo",
-                    _ => "Idle"
-                };
                 rig.UpdateThoughtBubble(
                     "🧬",
-                    $"G{rec.GenerationIndex} {rec.Species} [{modality}] K={rec.TensorRigidity:F2}{(hasCarapace ? " Carapace" : "")}",
+                    $"G{rec.GenerationIndex} {rec.Species} [{rec.ActivityPhase}/{modality}] K={rec.TensorRigidity:F2}{(hasCarapace ? " Carapace" : "")}",
                     1.0f - rec.ChronicStress,
-                    false);
+                    isAlert);
             }
             else
             {
-                if (_graduatedGeneticsNodes[i] is not MeshInstance3D meshNode)
+                if (_graduatedGeneticsNodes[i] is not SegmentedCreatureVoxelRigNode segRig)
                 {
                     _graduatedGeneticsNodes[i]?.QueueFree();
-                    _graduatedLizardMesh ??= VoxelToolMeshBuilder.BuildMesh(
-                        CreatureMicroVoxelSculptor.BuildCreatureModel(CreatureSpeciesId.WhiteLizard));
-                    meshNode = new MeshInstance3D
+                    segRig = new SegmentedCreatureVoxelRigNode
                     {
                         Name = $"GraduatedGenetics_{rec.EntityId}",
-                        Mesh = _graduatedLizardMesh
+                        VoxelWorld = _voxelWorld
                     };
-                    var mat = VoxelToolMeshBuilder.CreateMaterial();
-                    mat.CullMode = BaseMaterial3D.CullModeEnum.Back;
-                    mat.VertexColorUseAsAlbedo = false;
-                    mat.AlbedoColor = new Color(tint.X, tint.Y, tint.Z, tint.W);
-                    meshNode.MaterialOverride = mat;
-                    AddChild(meshNode);
-                    _graduatedGeneticsNodes[i] = meshNode;
+                    AddChild(segRig);
+                    _graduatedGeneticsNodes[i] = segRig;
                 }
 
-                float scale = Math.Clamp(rec.Stature, 0.5f, 1.8f);
-                meshNode.Position = new Vector3(rec.Position.X, rec.Position.Y, rec.Position.Z);
-                meshNode.Rotation = new Vector3(0f, rec.YawRadians, 0f);
-                meshNode.Scale = new Vector3(scale, scale, scale);
+                int segCount = Math.Clamp(rec.ChunkCount, 0, GraduatedMaxSegments);
+                if (segCount > 0)
+                {
+                    ReadOnlySpan<SVector3> chunkPosSpan = MemoryMarshal.CreateReadOnlySpan(ref Unsafe.AsRef(in rec.ChunkPositions[0]), segCount);
+                    ReadOnlySpan<float> chunkRadSpan = MemoryMarshal.CreateReadOnlySpan(ref Unsafe.AsRef(in rec.ChunkRadii[0]), segCount);
+                    segRig.UpdateSegmentedTransforms(
+                        chunkPosSpan,
+                        chunkRadSpan,
+                        rec.LeftFootPos,
+                        rec.RightFootPos,
+                        new SVector3(tint.X, tint.Y, tint.Z),
+                        rec.IsClimbingWall,
+                        rec.ActivityPhase,
+                        statureScale,
+                        rec.ChronicStress,
+                        _voxelWorld);
+
+                    segRig.UpdateThoughtBubble(
+                        "🧬",
+                        $"G{rec.GenerationIndex} Lizard [{rec.ActivityPhase}/{modality}] H={rec.HungerRatio:P0}",
+                        1.0f - rec.ChronicStress,
+                        isAlert);
+                }
             }
         }
+    }
+
+    private static SVector4 ComputeGeneticTint(in GraduatedGeneticsRenderRecord rec)
+    {
+        SVector4 baseTint = rec.Species switch
+        {
+            SpeciesArchetype.Troglodyte => new SVector4(0.62f, 0.68f, 0.78f, 1.0f),
+            SpeciesArchetype.SubterraneanLizard => new SVector4(0.85f, 0.90f, 0.92f, 1.0f),
+            SpeciesArchetype.Dwarf => new SVector4(0.32f, 0.52f, 0.88f, 1.0f),
+            SpeciesArchetype.Elf => new SVector4(0.35f, 0.82f, 0.55f, 1.0f),
+            _ => new SVector4(0.75f, 0.65f, 0.55f, 1.0f)
+        };
+
+        // Deterministic lineage pigment shift + keratin darkening + hunting/resting somatic shift
+        uint h = (uint)(rec.LineageHash ^ (rec.LineageHash >> 32));
+        float dr = (((h & 0xFF) / 255.0f) - 0.5f) * 0.16f;
+        float dg = ((((h >> 8) & 0xFF) / 255.0f) - 0.5f) * 0.16f;
+        float db = ((((h >> 16) & 0xFF) / 255.0f) - 0.5f) * 0.16f;
+        float keratinDarken = 1.0f - Math.Clamp(rec.KeratinPlateThickness / 30.0f, 0.0f, 0.25f);
+        float phaseBoost = rec.ActivityPhase == CreatureVitalityPhase.Hunting ? 1.08f
+            : (rec.ActivityPhase == CreatureVitalityPhase.Resting ? 0.84f : 1.0f);
+
+        return new SVector4(
+            Math.Clamp((baseTint.X + dr) * keratinDarken * phaseBoost, 0.08f, 1.0f),
+            Math.Clamp((baseTint.Y + dg) * keratinDarken * phaseBoost, 0.08f, 1.0f),
+            Math.Clamp((baseTint.Z + db) * keratinDarken * phaseBoost, 0.08f, 1.0f),
+            1.0f);
+    }
+
+    private static SVector3 ClampOutOfSolidTerrain(VoxelWorld? world, SVector3 pos, float clearanceY)
+    {
+        if (world == null) return pos;
+        int bx = (int)MathF.Floor(pos.X);
+        int by = (int)MathF.Floor(pos.Y);
+        int bz = (int)MathF.Floor(pos.Z);
+        if (!world.GetVoxel(bx, by, bz).IsSolid) return pos;
+
+        for (int dy = 1; dy <= 4; dy++)
+        {
+            if (!world.GetVoxel(bx, by + dy, bz).IsSolid)
+            {
+                return new SVector3(pos.X, by + dy + clearanceY, pos.Z);
+            }
+        }
+        return pos;
     }
 }

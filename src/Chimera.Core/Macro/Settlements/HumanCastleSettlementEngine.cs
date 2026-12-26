@@ -1,6 +1,8 @@
 using System;
 using System.Numerics;
 using Chimera.Core.Common;
+using Chimera.Core.Ecology;
+using Chimera.Core.Macro.Architecture;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Micro.Needs;
 using Chimera.Core.Micro.Psychology;
@@ -23,7 +25,9 @@ public enum HumanCastleActivity : byte
     /// <summary>Lay the carried block into its planned cell.</summary>
     Lay = 6,
     /// <summary>No work can go on now; <see cref="HumanCastleSettlementEngine.WaitReason"/> says why.</summary>
-    Wait = 7
+    Wait = 7,
+    /// <summary>Forage wild flora or hunt game outside the gate when the castle larder is empty.</summary>
+    Forage = 8
 }
 
 /// <summary>Why the build does not go on.</summary>
@@ -98,15 +102,74 @@ public sealed class HumanCastleSettlementEngine
     private readonly int[] _jobLaid;
     private readonly int _population;
     private readonly float _stepPerTick;
+    public ConstructionMaterialStockpile? ColonyStockpile { get; set; }
     public int FoodStoreUnits { get; private set; } = 64;
-    public float Daylight01 { get; set; } = 1.0f;
+
+    private float _daylight01 = 1.0f;
+    private bool _hasExternalDaylightOverride;
+
+    public float Daylight01
+    {
+        get => _daylight01;
+        set
+        {
+            _daylight01 = Math.Clamp(value, 0.0f, 1.0f);
+            _hasExternalDaylightOverride = true;
+        }
+    }
+
+    public void ClearDaylightOverride() => _hasExternalDaylightOverride = false;
+    public int TotalFoodConsumed { get; private set; }
+    public int TotalForagedUnits { get; private set; }
+
+    /// <summary>Total real food units available across the attached <see cref="ColonyStockpile"/> and local castle larder.</summary>
+    public int AvailableFoodUnits => FoodStoreUnits + GetStockpileFoodUnits();
 
     public void RestockFood(int units)
     {
         if (units > 0) FoodStoreUnits += units;
     }
+
+    /// <summary>Withdraws up to <paramref name="maxUnits"/> real food units from the castle larder/stockpile.</summary>
+    public int WithdrawFoodUnits(int maxUnits)
+    {
+        if (maxUnits <= 0) return 0;
+        int withdrawn = 0;
+        if (ColonyStockpile != null && !ColonyStockpile.IsUnlimited)
+        {
+            withdrawn += ColonyStockpile.Withdraw(MaterialId.FloraPlumpHelmet, maxUnits - withdrawn);
+            if (withdrawn < maxUnits) withdrawn += ColonyStockpile.Withdraw(MaterialId.FloraCaveWheat, maxUnits - withdrawn);
+            if (withdrawn < maxUnits) withdrawn += ColonyStockpile.Withdraw(MaterialId.FloraSporeCap, maxUnits - withdrawn);
+        }
+        if (withdrawn < maxUnits && FoodStoreUnits > 0)
+        {
+            int localTake = Math.Min(FoodStoreUnits, maxUnits - withdrawn);
+            FoodStoreUnits -= localTake;
+            withdrawn += localTake;
+        }
+        return withdrawn;
+    }
+
+    private int GetStockpileFoodUnits()
+    {
+        if (ColonyStockpile == null || ColonyStockpile.IsUnlimited) return 0;
+        return ColonyStockpile.GetUnits(MaterialId.FloraPlumpHelmet)
+             + ColonyStockpile.GetUnits(MaterialId.FloraCaveWheat)
+             + ColonyStockpile.GetUnits(MaterialId.FloraSporeCap);
+    }
+
+    private bool TryConsumeOneFoodUnit()
+    {
+        if (WithdrawFoodUnits(1) == 1)
+        {
+            TotalFoodConsumed++;
+            return true;
+        }
+        return false;
+    }
+
     private readonly float _workPerTick;
-    private readonly int[] _activityCounts = new int[8];
+    private readonly int[] _activityCounts = new int[9];
     private readonly bool[] _opLaid;
     private readonly int[] _cutCells = new int[MaxCutCells * 3];
     private int _cutCount;
@@ -204,6 +267,13 @@ public sealed class HumanCastleSettlementEngine
 
     public int GetActivityCount(HumanCastleActivity activity) => _activityCounts[(int)activity];
 
+    /// <summary>Advances the builders by one 60 Hz tick using explicit <paramref name="daylight01"/> circadian rhythm.</summary>
+    public void StepMicroTick(ulong microTick, VoxelWorld world, float daylight01)
+    {
+        Daylight01 = Math.Clamp(daylight01, 0.0f, 1.0f);
+        StepMicroTick(microTick, world);
+    }
+
     /// <summary>Advances the builders by one 60 Hz tick. Writes laid and cut voxels into <paramref name="world"/>.</summary>
     public void StepMicroTick(ulong microTick, VoxelWorld world)
     {
@@ -238,32 +308,62 @@ public sealed class HumanCastleSettlementEngine
             }
         }
 
+        if (!_hasExternalDaylightOverride)
+        {
+            _daylight01 = WorldDaylightCycle.ComputeDaylight01(microTick);
+        }
+
+        float clampedDaylight = Math.Clamp(_daylight01, 0.0f, 1.0f);
+        float circadianMultiplier = 0.70f + ((1.0f - clampedDaylight) * 0.65f);
+
         for (int i = 0; i < _population; i++)
         {
             ref Human h = ref _humans[i];
-            h.Needs.PhysicalExertion = h.Activity is HumanCastleActivity.Quarry or HumanCastleActivity.Haul or HumanCastleActivity.Lay ? 1.0f : 0.0f;
+            h.Needs.PhysicalExertion = h.Activity is HumanCastleActivity.Quarry or HumanCastleActivity.Haul or HumanCastleActivity.Lay or HumanCastleActivity.Forage ? 1.0f : 0.0f;
+            bool sheltered = HasOverheadShelter(world, h.Position);
+            bool hasBed = HasBedOrPreparedFloor(world, h.Position);
+            h.Needs.IsIndoors = sheltered;
+            h.Needs.BedQualityComfort = hasBed
+                ? (sheltered ? 0.88f : 0.65f)
+                : (sheltered ? 0.45f : 0.25f);
             h.Needs.StepSimulationTicks(microTick);
-            StepHuman(ref h, world);
+            if (h.Needs.IsSleeping)
+            {
+                float bedMultiplier = hasBed ? 1.0f : 0.55f;
+                float shelterMultiplier = sheltered ? 1.0f : 0.65f;
+                float baseGain = NeedConstants.BaseRestGainPerTick * (0.5f + h.Needs.BedQualityComfort * 0.7f);
+                float circadianDelta = baseGain * ((circadianMultiplier * shelterMultiplier * bedMultiplier) - 1.0f);
+                float maxRest = hasBed ? 1.0f : 0.82f;
+                h.Needs.RestEnergy = Math.Clamp(h.Needs.RestEnergy + circadianDelta, 0.0f, maxRest);
+            }
+            StepHuman(i, ref h, world, clampedDaylight, hasBed);
             _activityCounts[(int)h.Activity]++;
         }
     }
 
-    private void StepHuman(ref Human h, VoxelWorld world)
+    private void StepHuman(int workerIndex, ref Human h, VoxelWorld world, float clampedDaylight, bool hasBed)
     {
         // Needs first, but never in the middle of a claimed block: the block is laid before the worker leaves.
-        if (h.ClaimedOp < 0 && h.Activity is not (HumanCastleActivity.Rest or HumanCastleActivity.Eat))
+        if (h.ClaimedOp < 0 && h.Activity is not (HumanCastleActivity.Rest or HumanCastleActivity.Eat or HumanCastleActivity.Forage))
         {
-            bool nightRestBias = Daylight01 < 0.28f && h.Needs.RestEnergy < 0.65f;
-            if (ContinuousNeedCurves.GetRestStage(h.Needs.RestEnergy) >= RestStage.Tired || nightRestBias)
+            float circadianRestThreshold = 0.28f + ((1.0f - clampedDaylight) * 0.37f);
+            if (ContinuousNeedCurves.GetRestStage(h.Needs.RestEnergy) >= RestStage.Tired || h.Needs.RestEnergy < circadianRestThreshold)
             {
                 h.Activity = HumanCastleActivity.Rest;
                 h.Target = CellCentre(_plan.WellX - 1, _plan.WellZ);
                 h.Needs.IsSleeping = false;
             }
-            else if (ContinuousNeedCurves.GetHungerStage(h.Needs.FoodSaturation) >= HungerStage.Hungry && FoodStoreUnits > 0)
+            else if (ContinuousNeedCurves.GetHungerStage(h.Needs.FoodSaturation) >= HungerStage.Hungry)
             {
-                h.Activity = HumanCastleActivity.Eat;
-                h.Target = CellCentre(_plan.WellX + 1, _plan.WellZ);
+                if (AvailableFoodUnits > 0)
+                {
+                    h.Activity = HumanCastleActivity.Eat;
+                    h.Target = CellCentre(_plan.WellX + 1, _plan.WellZ);
+                }
+                else
+                {
+                    BeginForage(workerIndex, ref h);
+                }
             }
         }
 
@@ -275,7 +375,8 @@ public sealed class HumanCastleSettlementEngine
                     if (MoveTowards(ref h)) h.Needs.IsSleeping = true;
                     return;
                 }
-                if (ContinuousNeedCurves.GetRestStage(h.Needs.RestEnergy) == RestStage.Rested)
+                float wakeTarget = hasBed ? 0.90f : 0.78f;
+                if (h.Needs.RestEnergy >= wakeTarget)
                 {
                     h.Needs.IsSleeping = false;
                     h.Activity = HumanCastleActivity.Idle;
@@ -285,12 +386,23 @@ public sealed class HumanCastleSettlementEngine
             case HumanCastleActivity.Eat:
                 if (MoveTowards(ref h))
                 {
-                    if (FoodStoreUnits > 0)
+                    if (TryConsumeOneFoodUnit())
                     {
-                        FoodStoreUnits--;
                         h.Needs.IngestFood(0.85f);
+                        h.Activity = HumanCastleActivity.Idle;
                     }
-                    h.Activity = HumanCastleActivity.Idle;
+                    else
+                    {
+                        // Stockpile ran empty while walking: transition to real wild foraging instead of free food
+                        BeginForage(workerIndex, ref h);
+                    }
+                }
+                return;
+
+            case HumanCastleActivity.Forage:
+                if (MoveTowards(ref h))
+                {
+                    StepForage(ref h, world);
                 }
                 return;
 
@@ -596,6 +708,111 @@ public sealed class HumanCastleSettlementEngine
     }
 
     private Vector3 CellCentre(int x, int z) => new(x + 0.5f, _plan.G(x, z) + 1, z + 0.5f);
+
+    private void BeginForage(int workerIndex, ref Human h)
+    {
+        (int gx, int gz) = _plan.GateOutside;
+        int outX = gx - _plan.Site.CenterX;
+        int outZ = gz - _plan.Site.CenterZ;
+        int stepX = outX == 0 ? 0 : Math.Sign(outX);
+        int stepZ = outZ == 0 ? 0 : Math.Sign(outZ);
+        int latX = ((workerIndex % 5) - 2) * 3;
+        int latZ = (((workerIndex / 5) % 3) - 1) * 3;
+        int fx = gx + (stepX * 6) + latX;
+        int fz = gz + (stepZ * 6) + latZ;
+        h.Target = CellCentre(fx, fz);
+        h.Work = 0.0f;
+        h.Activity = HumanCastleActivity.Forage;
+    }
+
+    private void StepForage(ref Human h, VoxelWorld world)
+    {
+        int cx = (int)MathF.Floor(h.Target.X);
+        int cy = (int)MathF.Floor(h.Target.Y);
+        int cz = (int)MathF.Floor(h.Target.Z);
+
+        // Harvest nearby wild edible flora if present on loaded terrain (never conjure food out of thin air)
+        if (IsLoaded(world, cx, cy, cz))
+        {
+            for (int r = 0; r <= 6; r++)
+            {
+                for (int dx = -r; dx <= r; dx++)
+                {
+                    for (int dz = -r; dz <= r; dz++)
+                    {
+                        if (Math.Max(Math.Abs(dx), Math.Abs(dz)) != r) continue;
+                        for (int dy = -2; dy <= 2; dy++)
+                        {
+                            int fx = cx + dx, fy = cy + dy, fz = cz + dz;
+                            if (!IsLoaded(world, fx, fy, fz)) continue;
+                            Voxel v = world.GetVoxel(fx, fy, fz);
+                            if (!v.IsArchitectural && v.Material is MaterialId.FloraPlumpHelmet or MaterialId.FloraSporeCap or MaterialId.FloraCaveWheat)
+                            {
+                                if (r > 2)
+                                {
+                                    h.Target = CellCentre(fx, fz);
+                                    return;
+                                }
+                                world.SetVoxel(fx, fy, fz, Voxel.Air);
+                                WorldModifiedThisTick = true;
+                                TotalForagedUnits += 1;
+                                TotalFoodConsumed++;
+                                h.Needs.IngestFood(0.85f);
+                                h.Work = 0.0f;
+                                h.Activity = HumanCastleActivity.Idle;
+                                return;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        h.Work += _workPerTick * 0.35f;
+        if (h.Work >= 1.0f)
+        {
+            // No wild flora found in reach: return idle without magically restoring hunger
+            h.Work = 0.0f;
+            h.Activity = HumanCastleActivity.Idle;
+        }
+    }
+
+    private static bool HasBedOrPreparedFloor(VoxelWorld world, Vector3 pos)
+    {
+        int ix = (int)MathF.Floor(pos.X);
+        int iy = (int)MathF.Floor(pos.Y);
+        int iz = (int)MathF.Floor(pos.Z);
+        for (int dx = -1; dx <= 1; dx++)
+        {
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                Voxel floor = world.GetVoxel(ix + dx, iy - 1, iz + dz);
+                Voxel body = world.GetVoxel(ix + dx, iy, iz + dz);
+                if (floor.IsPlayerBuilt || floor.IsArchitectural || body.IsPlayerBuilt ||
+                    floor.Material is MaterialId.WoodOak or MaterialId.WoodPine or MaterialId.WoodTowerCap ||
+                    body.Material is MaterialId.WoodOak or MaterialId.WoodPine or MaterialId.WoodTowerCap)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static bool HasOverheadShelter(VoxelWorld world, Vector3 pos)
+    {
+        int ix = (int)MathF.Floor(pos.X);
+        int iy = (int)MathF.Floor(pos.Y);
+        int iz = (int)MathF.Floor(pos.Z);
+        for (int dy = 2; dy <= 10; dy++)
+        {
+            if (world.GetVoxel(ix, iy + dy, iz).IsSolid)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
 
     private static bool IsLoaded(VoxelWorld world, int x, int y, int z) =>
         world.TryGetChunk(VoxelWorld.WorldToChunk(x, y, z, out _, out _, out _), out _);

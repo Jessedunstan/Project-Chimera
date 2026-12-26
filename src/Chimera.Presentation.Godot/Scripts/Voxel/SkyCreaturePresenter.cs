@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using Chimera.Core.Ecology;
+using Chimera.Core.Voxels;
+using Chimera.Presentation.Godot.World;
 using Godot;
 
 namespace Chimera.Presentation.Godot.Scripts.Voxel;
@@ -36,16 +38,28 @@ public readonly struct SkyLeviathanDeckBounds
 /// Law IV / Law X compliant discrete micro-voxel ArrayMesh presenter for rideable SoarMantas
 /// and buildable SkyLeviathan nomad sky-bases. Zero primitive BoxMesh/CylinderMesh mockups;
 /// all faces use strict Godot clockwise (CW) outward winding and backface culling.
+/// Reflects somatic/ecological states (soaring/foraging, diving/hunting, roosting/resting),
+/// deterministic genetic size &amp; tint, and VoxelWorld solid-terrain collision avoidance.
 /// </summary>
 public partial class SkyCreaturePresenter : Node3D
 {
-    private readonly List<Node3D> _creatureNodes = new();
-    private readonly List<MeshInstance3D[]?> _deckPlanks = new(); // per creature node: its 24 deck planks (leviathan) or null; no node lookup per frame
+    private sealed class SkyCreatureVisual
+    {
+        public Node3D Root = null!;
+        public MeshInstance3D BodyMesh = null!;
+        public StandardMaterial3D Material = null!;
+        public MeshInstance3D[]? DeckPlanks;
+        public Color BaseGeneticTint;
+        public float GeneticScale;
+    }
+
+    private readonly List<SkyCreatureVisual> _visuals = new();
     private readonly List<SkyLeviathanDeckBounds> _leviathanDecks = new(4);
     private ArrayMesh? _mantaMesh;
     private ArrayMesh? _leviathanMesh;
-    private StandardMaterial3D? _creatureMaterial;
+    private ArrayMesh? _singleDeckPlankMesh;
 
+    public VoxelWorld? VoxelWorld { get; set; }
     public int LeviathanDeckCount => _leviathanDecks.Count;
 
     public bool TryGetLeviathanDeckBounds(int index, out SkyLeviathanDeckBounds bounds)
@@ -62,43 +76,60 @@ public partial class SkyCreaturePresenter : Node3D
 
     public override void _Ready()
     {
-        _creatureMaterial = new StandardMaterial3D
-        {
-            VertexColorUseAsAlbedo = true,
-            Roughness = 0.72f,
-            Metallic = 0.08f,
-            CullMode = BaseMaterial3D.CullModeEnum.Back
-        };
-
         _mantaMesh = BuildSoarMantaVoxelMesh();
         _leviathanMesh = BuildSkyLeviathanVoxelMesh();
+        _singleDeckPlankMesh = BuildSingleDeckPlankMesh();
     }
 
     public void UpdateFromSnapshot(IReadOnlyList<SkyCreatureState> creatures, ulong microTick)
     {
-        if (_mantaMesh == null || _leviathanMesh == null || _creatureMaterial == null) return;
+        if (_mantaMesh == null || _leviathanMesh == null) return;
+        var world = VoxelWorld ??= (GetParent() as MainWorld)?.WorldVoxels;
 
         int count = creatures.Count;
-        while (_creatureNodes.Count < count)
+        while (_visuals.Count < count)
         {
-            int idx = _creatureNodes.Count;
+            int idx = _visuals.Count;
+            var cInit = creatures[idx];
+            uint h = cInit.EntityId ^ 0x9E3779B9u;
+            h ^= h >> 16;
+            h *= 0x85EBCA6Bu;
+
+            var baseTint = new Color(
+                0.90f + ((h & 0xFF) / 255.0f) * 0.20f,
+                0.90f + (((h >> 8) & 0xFF) / 255.0f) * 0.20f,
+                0.90f + (((h >> 16) & 0xFF) / 255.0f) * 0.20f);
+            float genScale = cInit.Kind == SkyCreatureKind.SkyLeviathan
+                ? 1.0f // Preserve exact dorsal deck OBB collision dimensions for SkyLeviathan
+                : 0.90f + (((h >> 24) & 0xFF) / 255.0f) * 0.24f;
+
+            var mat = new StandardMaterial3D
+            {
+                VertexColorUseAsAlbedo = true,
+                AlbedoColor = baseTint,
+                Roughness = 0.72f,
+                Metallic = 0.08f,
+                EmissionEnabled = true,
+                Emission = new Color(0.75f, 0.92f, 1.0f),
+                EmissionEnergyMultiplier = 0.15f,
+                CullMode = BaseMaterial3D.CullModeEnum.Back
+            };
+
             var root = new Node3D { Name = $"SkyCreature_{idx}" };
-            bool isLeviathan = creatures[idx].Kind == SkyCreatureKind.SkyLeviathan;
+            bool isLeviathan = cInit.Kind == SkyCreatureKind.SkyLeviathan;
             var meshInst = new MeshInstance3D
             {
                 Mesh = isLeviathan ? _leviathanMesh : _mantaMesh,
-                MaterialOverride = _creatureMaterial,
+                MaterialOverride = mat,
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.On
             };
             root.AddChild(meshInst);
-            MeshInstance3D[]? planks = null;
 
+            MeshInstance3D[]? planks = null;
             if (isLeviathan)
             {
                 planks = new MeshInstance3D[24];
-
-                // 24 incremental micro-voxel deck plank/rail segments grown individually as AddedDeckBlockCount rises
-                var plankMesh = BuildSingleDeckPlankMesh();
+                var plankMesh = _singleDeckPlankMesh ??= BuildSingleDeckPlankMesh();
                 const float v = 0.65f;
                 for (int b = 0; b < 24; b++)
                 {
@@ -108,7 +139,7 @@ public partial class SkyCreaturePresenter : Node3D
                     {
                         Name = $"NomadDeckPlank_{b}",
                         Mesh = plankMesh,
-                        MaterialOverride = _creatureMaterial,
+                        MaterialOverride = mat,
                         Position = new Vector3(side * 5f * v, 2.3f * v, zIdx * v),
                         Visible = false
                     };
@@ -118,26 +149,58 @@ public partial class SkyCreaturePresenter : Node3D
             }
 
             AddChild(root);
-            _creatureNodes.Add(root);
-            _deckPlanks.Add(planks);
+            _visuals.Add(new SkyCreatureVisual
+            {
+                Root = root,
+                BodyMesh = meshInst,
+                Material = mat,
+                DeckPlanks = planks,
+                BaseGeneticTint = baseTint,
+                GeneticScale = genScale
+            });
         }
 
         _leviathanDecks.Clear();
         for (int i = 0; i < count; i++)
         {
             var c = creatures[i];
-            var node = _creatureNodes[i];
+            var vis = _visuals[i];
+            var node = vis.Root;
             node.Visible = true;
-            node.Position = new Vector3(c.Position.X, c.Position.Y, c.Position.Z);
 
-            float bankAngle = MathF.Sin(c.WingPhaseRad) * (c.Kind == SkyCreatureKind.SoarManta ? 0.14f : 0.04f);
+            // VoxelWorld solid-terrain collision avoidance (check hull + wingtip clearance against floating islands/peaks)
+            System.Numerics.Vector3 resolvedPos = world != null
+                ? ResolveSkyTerrainClearance(world, c.Position, c.Kind == SkyCreatureKind.SkyLeviathan ? 3.5f : 1.5f)
+                : c.Position;
+
+            float horizSpeed = MathF.Sqrt(c.Velocity.X * c.Velocity.X + c.Velocity.Z * c.Velocity.Z);
+            bool nearPerch = world != null && IsNearSolidPerch(world, resolvedPos, 3.0f);
+            bool isRoosting = c.IsRiderMounted == 0 && (horizSpeed < 2.2f || (nearPerch && MathF.Abs(c.Velocity.Y) < 0.8f));
+            bool isDivingHunt = !isRoosting && (c.Velocity.Y < -1.4f || horizSpeed > 13.0f);
+
+            // Somatic/ecological posture: pitch along climb/dive, bank amplitude & roosting settle
+            float bankScale = isRoosting ? 0.25f : (isDivingHunt ? 1.45f : 1.0f);
+            float bankAngle = MathF.Sin(c.WingPhaseRad) * (c.Kind == SkyCreatureKind.SoarManta ? 0.14f : 0.04f) * bankScale;
+            float pitchRad = isRoosting ? 0.0f : Math.Clamp(MathF.Atan2(c.Velocity.Y, MathF.Max(1.0f, horizSpeed)) * 0.65f, -0.45f, 0.45f);
             float yaw = -c.HeadingRad + MathF.PI * 0.5f;
-            node.Rotation = new Vector3(0f, yaw, bankAngle);
+
+            node.Position = new Vector3(resolvedPos.X, resolvedPos.Y, resolvedPos.Z);
+            node.Rotation = new Vector3(pitchRad, yaw, bankAngle);
+            node.Scale = new Vector3(vis.GeneticScale, vis.GeneticScale, vis.GeneticScale);
+
+            // Somatic & Malachor gland bioluminescence expression
+            float glandRatio = Math.Clamp(c.MalachorGlandMassKg / MathF.Max(1.0f, c.DryMassKg), 0.1f, 0.5f);
+            float stateTintMul = isDivingHunt ? 1.12f : (isRoosting ? 0.86f : 1.0f);
+            vis.Material.AlbedoColor = new Color(
+                Math.Clamp(vis.BaseGeneticTint.R * stateTintMul, 0.1f, 1.25f),
+                Math.Clamp(vis.BaseGeneticTint.G * stateTintMul, 0.1f, 1.25f),
+                Math.Clamp(vis.BaseGeneticTint.B * (isDivingHunt ? 1.18f : stateTintMul), 0.1f, 1.25f));
+            vis.Material.EmissionEnergyMultiplier = isRoosting ? 0.08f : (isDivingHunt ? 0.55f : 0.15f + glandRatio * 0.45f);
 
             if (c.Kind == SkyCreatureKind.SkyLeviathan)
             {
-                var q = System.Numerics.Quaternion.CreateFromYawPitchRoll(yaw, 0f, bankAngle);
-                var deckCenter = c.Position + System.Numerics.Vector3.Transform(new System.Numerics.Vector3(0f, 1.30f, 0f), q);
+                var q = System.Numerics.Quaternion.CreateFromYawPitchRoll(yaw, pitchRad, bankAngle);
+                var deckCenter = resolvedPos + System.Numerics.Vector3.Transform(new System.Numerics.Vector3(0f, 1.30f, 0f), q);
                 float halfW = c.AddedDeckBlockCount > 0 ? 3.55f : 2.9f;
                 _leviathanDecks.Add(new SkyLeviathanDeckBounds(
                     deckCenter,
@@ -147,7 +210,7 @@ public partial class SkyCreaturePresenter : Node3D
                     c.IsRiderMounted));
             }
 
-            MeshInstance3D[]? planks = _deckPlanks[i];
+            MeshInstance3D[]? planks = vis.DeckPlanks;
             if (c.Kind == SkyCreatureKind.SkyLeviathan && planks != null)
             {
                 for (int b = 0; b < planks.Length; b++)
@@ -157,10 +220,47 @@ public partial class SkyCreaturePresenter : Node3D
             }
         }
 
-        for (int i = count; i < _creatureNodes.Count; i++)
+        for (int i = count; i < _visuals.Count; i++)
         {
-            _creatureNodes[i].Visible = false;
+            _visuals[i].Root.Visible = false;
         }
+    }
+
+    private static System.Numerics.Vector3 ResolveSkyTerrainClearance(VoxelWorld world, System.Numerics.Vector3 pos, float halfSpan)
+    {
+        int bx = (int)MathF.Floor(pos.X);
+        int by = (int)MathF.Floor(pos.Y);
+        int bz = (int)MathF.Floor(pos.Z);
+        int span = (int)MathF.Ceiling(halfSpan);
+
+        bool blocked = world.GetVoxel(bx, by, bz).IsSolid
+                    || world.GetVoxel(bx + span, by, bz).IsSolid
+                    || world.GetVoxel(bx - span, by, bz).IsSolid
+                    || world.GetVoxel(bx, by, bz + span).IsSolid
+                    || world.GetVoxel(bx, by, bz - span).IsSolid;
+        if (!blocked) return pos;
+
+        for (int dy = 1; dy <= 8; dy++)
+        {
+            if (!world.GetVoxel(bx, by + dy, bz).IsSolid)
+            {
+                return new System.Numerics.Vector3(pos.X, by + dy + 1.0f, pos.Z);
+            }
+        }
+        return pos;
+    }
+
+    private static bool IsNearSolidPerch(VoxelWorld world, System.Numerics.Vector3 pos, float scanDepth)
+    {
+        int bx = (int)MathF.Floor(pos.X);
+        int by = (int)MathF.Floor(pos.Y);
+        int bz = (int)MathF.Floor(pos.Z);
+        int steps = Math.Max(1, (int)MathF.Ceiling(scanDepth));
+        for (int dy = 1; dy <= steps; dy++)
+        {
+            if (world.GetVoxel(bx, by - dy, bz).IsSolid) return true;
+        }
+        return false;
     }
 
     private static ArrayMesh BuildSingleDeckPlankMesh()

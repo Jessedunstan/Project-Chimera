@@ -1,6 +1,8 @@
 using Godot;
+using Chimera.Core.Ecology;
 using Chimera.Core.Ecology.Agents;
 using Chimera.Core.Ecology.Cycle;
+using Chimera.Core.Ecology.FoodWeb;
 using Chimera.Core.Macro.Atmosphere;
 using Chimera.Core.Macro.Biomes;
 using Chimera.Core.Macro.Flora;
@@ -9,10 +11,12 @@ using Chimera.Core.Macro.Hydrology;
 using Chimera.Core.Macro.Items;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Macro.Structures;
+using Chimera.Core.MathEngine;
 using Chimera.Core.Physics;
 using Chimera.Core.Physics.Hydrology;
 using Chimera.Core.Presentation;
 using Chimera.Core.Voxels;
+using Chimera.Core.WorldGen.CavernBiomes;
 using Chimera.Core.WorldGen.MacroGeometry;
 using SVector3 = System.Numerics.Vector3;
 
@@ -88,6 +92,8 @@ public partial class MainWorld
 
                 microTick++;
                 _currentSimMicroTick = (uint)microTick;
+                float daylight01 = CavernAtmosphereBlender.EvaluateDayNight(microTick).Daylight01;
+                var foodWeb = _ecosystemSim?.FoodWeb;
                 activeCaveIns.Clear();
                 _workerSeveredLimbsScratch.Clear();
                 long tickStart = BeginWorkerTick(); // worker profiler (--log-frame-sections)
@@ -484,6 +490,8 @@ public partial class MainWorld
                 wt = MarkWorkerSection(WorkerSection.Companions, wt);
                 StepElvenSettlement(microTick);
                 wt = MarkWorkerSection(WorkerSection.Elves, wt);
+                var castleEngine = _castleEngine;
+                if (castleEngine != null) castleEngine.Daylight01 = daylight01;
                 StepHumanCastle(microTick);
                 wt = MarkWorkerSection(WorkerSection.Castle, wt);
                 StepCrab(microTick);
@@ -768,6 +776,14 @@ public partial class MainWorld
                 StepPhysicsAndMath(microTick);
                 StepGraduatedEcology(microTick);
                 StepGraduatedPsychology(microTick);
+                StepHospitalAndBionics(microTick);
+                StepWorkOrdersAndHvac(microTick);
+                StepEcologyBridge(microTick);
+                StepMindBridge(microTick);
+                StepClusterCollapseAndAutoConvert(microTick);
+                StepDynamicPerspectiveAndGroundedWorld(microTick);
+                StepMultiverseEconomy(microTick);
+                StepPlanetaryCollision(microTick);
                 StepGraduatedGenetics(microTick);
                 StepGraduatedUnifiedPhysics(microTick);
                 StepGraduatedAssetStudio(microTick);
@@ -802,10 +818,11 @@ public partial class MainWorld
                 // Step Sky Creature Ecology on 60Hz Core Worker Thread & project into DoubleBufferedSnapshot
                 _skySnapshotBufIdx ^= 1;
                 var skyBuf = _skyCreatureSnapshotBuffers[_skySnapshotBufIdx];
-                StepAndCopySkyCreatures(microTick, skyBuf);
+                StepAndCopySkyCreaturesWithDaylight(microTick, skyBuf, daylight01, foodWeb);
 
                 // Wave 2 Recipe 8: Project SIMD ColonistLogisticsEngine transforms & haul states into DoubleBufferedSnapshot (0B GC)
                 // The worker is the only thread that steps the logistics engine. The main thread reads the snapshot.
+                if (_colonistLogistics != null) _colonistLogistics.Daylight01 = daylight01;
                 _colonistLogistics?.StepMicroTick(microTick);
                 StepPeerNotesAndChronicle(microTick);
                 _colonistSnapshotBufIdx ^= 1;
@@ -815,7 +832,7 @@ public partial class MainWorld
                 _siegeSnapshotBufIdx ^= 1;
                 var siegeBuf = _siegeSnapshotBuffers[_siegeSnapshotBufIdx];
                 CopySiegeProjectilesToSnapshot(siegeBuf);
-                var marineBuf = StepMarineEcologyAndCopy(microTick);
+                var marineBuf = StepMarineEcologyAndCopyWithDaylight(microTick, daylight01, foodWeb);
 
                 // Publish snapshot atomically
                 var updated = new WorldRenderSnapshot(
@@ -840,6 +857,36 @@ public partial class MainWorld
                 EndWorkerTick(tickStart);
             }
         }, token);
+    }
+
+    private void StepAndCopySkyCreaturesWithDaylight(
+        ulong microTick,
+        SkyCreatureState[] dest,
+        float daylight01,
+        FoodWebEcosystem? foodWeb)
+    {
+        lock (_skyCreatureSyncLock)
+        {
+            _skyCreatureEngine.StepMicroTick(microTick, _skyThrottleInput, _skyTurnInput, _voxelWorld, _skyClimbInput, daylight01, foodWeb);
+            var skySpan = _skyCreatureEngine.Creatures;
+            int skyCount = Math.Min(skySpan.Length, dest.Length);
+            for (int sc = 0; sc < skyCount; sc++) dest[sc] = skySpan[sc];
+        }
+    }
+
+    private MarineCreatureRenderState[] StepMarineEcologyAndCopyWithDaylight(
+        ulong microTick,
+        float daylight01,
+        FoodWebEcosystem? foodWeb)
+    {
+        float scale = _commandLineSliderBank.GetSliderValue(SliderId.CreatureAllometricScale);
+        float biolum = _commandLineSliderBank.GetSliderValue(SliderId.MarineBioluminescenceDensity);
+        _marineEcology.StepMicroTick(microTick, _config.WaterSeaLevelY, scale, biolum, daylight01, foodWeb);
+
+        _marineSnapshotBufIdx ^= 1;
+        var buf = _marineSnapshotBuffers[_marineSnapshotBufIdx];
+        _marineEcology.ProjectRenderStates(buf, _config.WaterSeaLevelY, scale, biolum, out _);
+        return buf;
     }
 
     private float ComputeAmbientWeatherMoisture01()
