@@ -296,6 +296,16 @@ public partial class MainWorld
                 ? $"Tectonic Seismic: Active={seismicSnap.ActiveCellCount} | PeakAmp={seismicSnap.PeakWaveAmplitude:F3}m | PeakShear={seismicSnap.PeakShearStressPa / 1_000_000.0f:F2} MPa | PeakAccel={seismicSnap.PeakGroundAccelerationMs2:F2} m/s² | Tremors={seismicSnap.TotalTremorEvents} (Max Mw {seismicSnap.MaxMagnitudeMw:F1}) | CaveIns={seismicSnap.TotalCaveInsTriggered} [/seismic]"
                 : "Tectonic Seismic: Offline";
 
+            var monorailSnap = LatestMonorailSnapshot;
+            string monorailLine = (monorailSnap != null && monorailSnap.Initialized)
+                ? $"Magnetic Monorail: Cars={monorailSnap.Summary.CarCount} (Coupled={monorailSnap.Summary.CoupledPairCount}) | Track={monorailSnap.Summary.TotalTrackLengthM:F1}m ({monorailSnap.Summary.PoweredNodeCount}/{monorailSnap.Summary.TrackNodeCount} powered) | LeadSpeed={monorailSnap.Summary.LeadCarSpeedMps:F2} m/s | MeanGap={monorailSnap.Summary.MeanLevitationGapMm:F1}mm | PeakCoupler={monorailSnap.Summary.PeakCouplerForceN:F0}N [/monorail]"
+                : "Magnetic Monorail: Offline";
+
+            var sonarSnap = LatestAbyssalSonarSnapshot;
+            string abyssalSonarLine = sonarSnap.Initialized
+                ? $"Abyssal Sonar: Submerged={(sonarSnap.Summary.IsEmitterSubmerged != 0 ? "Yes" : "No")} | Depth={sonarSnap.Summary.SubmersionDepthMeters:F1}m | c={sonarSnap.Summary.LocalSoundSpeedMps:F0} m/s | Echoes={sonarSnap.EchoCount} | Bathy={sonarSnap.Summary.ValidBathymetryCellCount}/1024 | Nearest={sonarSnap.Summary.MinDetectedRangeMeters:F1}m ({sonarSnap.Summary.NearestMaterialId}) [/sonar]"
+                : "Abyssal Sonar: Offline";
+
             string radarStage = GetStudioRadarStageCached();
             _hudLabel.Text =
                 $"Software for One | SimTick: {_sfoLastWorkerTickMs:F2}ms (Worker GC Δ: {_sfoLastWorkerTickAllocBytes} B/tick) | Frame: {_sfoLastFrameMs:F2}ms ({fps} FPS) | Main GC Δ: {_sfoMainAllocBytesPerSec} B/s (G0:{_sfoGen0DeltaPerSec}, G2:{_sfoGen2DeltaPerSec})\n" +
@@ -345,6 +355,8 @@ public partial class MainWorld
                 $"{airshipGateLine}\n" +
                 $"{orbitalBeaconLine}\n" +
                 $"{tectonicSeismicLine}\n" +
+                $"{monorailLine}\n" +
+                $"{abyssalSonarLine}\n" +
                 $"Creatures: Predator [{predState}], Prey 1 [{prey1State}], Prey 2 [{prey2State}], Scavenger [{scavState}] | Beast Stealth[0]: {(_activeBeastCount > 0 ? _beastDetectionRecords[0].State.ToString() : "None")}\n" +
                 $"Colonist Pawn: Job [{_colonistJobDriver?.CurrentJob}] (Queued Orders: {_queuedColonistOrderCount}) | Mood: {_colonistCurrentMood * 100:F0}% | Trauma: -{TraumaAndCatharsisSystem.CalculateNetTraumaMoodPenalty(_colonistTraumas, (long)_currentSimMicroTick):F1} | Social({(_lastSocialInteractionType)}): {_colonistOpinionOfHero:+0.0;-0.0} | Break: {colonistBreak}\n" +
                 $"{FaithOverlayLine()}\n" +

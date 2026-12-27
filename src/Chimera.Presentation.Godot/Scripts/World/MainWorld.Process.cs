@@ -82,6 +82,8 @@ public partial class MainWorld
         RenderCoopAirshipAndGateSync();
         RenderOrbitalBeaconRelay();
         RenderTectonicSeismicGrid();
+        RenderMagneticMonorail();
+        RenderAbyssalSonar();
         ProcessHeroFluidAndCaveInEvents();
         if (_fluidVfxSite != null)
         {

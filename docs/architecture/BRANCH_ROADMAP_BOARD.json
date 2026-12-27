@@ -20,7 +20,9 @@
         "branch_shaun_orbital_beacon_relay",
         "branch_shaun_tectonic_seismic_grid",
         "branch_shaun_magnetic_monorail_couplers",
-        "branch_shaun_abyssal_sonar_cartography"
+        "branch_shaun_abyssal_sonar_cartography",
+        "branch_shaun_geothermal_steam_turbines",
+        "branch_shaun_fungal_mycelium_telegraph"
       ],
       "lanePaths": [
         "src/Chimera.Core/",
@@ -249,7 +251,7 @@
       "id": "branch_shaun_magnetic_monorail_couplers",
       "branchName": "feat/shaun-magnetic-monorail-couplers",
       "title": "Magnetic Monorail Couplers, Maglev Bogie Kinetics & Multi-Car Train Coupling",
-      "status": "OPEN_FOR_SHAUN",
+      "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
@@ -267,7 +269,7 @@
       "id": "branch_shaun_abyssal_sonar_cartography",
       "branchName": "feat/shaun-abyssal-sonar-cartography",
       "title": "Abyssal Sonar Cartography, Acoustic Bathymetry & Sub-Ocean Cavern Ping Mapping",
-      "status": "OPEN_FOR_SHAUN",
+      "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
@@ -277,6 +279,42 @@
       "milestones": [
         "M1: Pure C# 0-GC AbyssalSonarEngine with raymarched acoustic ping reflections in flooded VoxelWorld caverns",
         "M2: Continuous bathymetry echo-return buffer & submerged obstacle triangulation",
+        "M3: 1,000-tick chaos fuzz tests (0B GC) + causal_lattice.json update"
+      ],
+      "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
+    },
+    {
+      "id": "branch_shaun_geothermal_steam_turbines",
+      "branchName": "feat/shaun-geothermal-steam-turbines",
+      "title": "Geothermal Steam Turbines, Rankine Cycle Condensation & Cavern Shaft Power Grid",
+      "status": "OPEN_FOR_SHAUN",
+      "owner": "SHAUN",
+      "prerequisites": ["trunk_main"],
+      "unlocks": [],
+      "lanePaths": [
+        "src/Staging/GeothermalTurbines/"
+      ],
+      "milestones": [
+        "M1: Pure C# 0-GC GeothermalTurbineEngine with Rankine enthalpy drop, condenser cooling & overspeed governor",
+        "M2: Couple geothermal steam pressure and cavern heat exhaust to VoxelWorld & DfThermodynamicsEngine",
+        "M3: 1,000-tick chaos fuzz tests (0B GC) + causal_lattice.json update"
+      ],
+      "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
+    },
+    {
+      "id": "branch_shaun_fungal_mycelium_telegraph",
+      "branchName": "feat/shaun-fungal-mycelium-telegraph",
+      "title": "Fungal Mycelium Telegraph, Bio-Electric Impulse Routing & Subterranean Root Signaling",
+      "status": "OPEN_FOR_SHAUN",
+      "owner": "SHAUN",
+      "prerequisites": ["trunk_main"],
+      "unlocks": [],
+      "lanePaths": [
+        "src/Staging/MyceliumTelegraph/"
+      ],
+      "milestones": [
+        "M1: Pure C# 0-GC FungalMyceliumTelegraphEngine with action-potential wave attenuation & refractory windows",
+        "M2: Couple mycelial network signal propagation to VoxelWorld soil moisture & subterranean spore chambers",
         "M3: 1,000-tick chaos fuzz tests (0B GC) + causal_lattice.json update"
       ],
       "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"

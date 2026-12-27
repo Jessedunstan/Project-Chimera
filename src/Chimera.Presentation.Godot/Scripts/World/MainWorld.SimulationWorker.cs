@@ -836,6 +836,8 @@ public partial class MainWorld
                 StepMultiplayerPortalOnWorker(microTick);
                 StepOrbitalBeaconRelay(microTick);
                 StepTectonicSeismicGrid(microTick);
+                StepMagneticMonorail(microTick);
+                StepAbyssalSonar(microTick);
                 _heroDiluvianCrushForceNewtons = _diluvianHazardEngine != null
                     ? _diluvianHazardEngine.CalculateHydraulicCrushForce(currentHeroBody.Position, _voxelWorld)
                     : 0.0f;

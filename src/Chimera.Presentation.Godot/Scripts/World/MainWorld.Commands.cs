@@ -126,6 +126,8 @@ public partial class MainWorld
         if (verb == "/gatesync" && HandleGateSyncCommand(parts)) return;
         if (verb == "/beacon" && HandleOrbitalBeaconCommand(parts)) return;
         if (verb == "/seismic" && HandleTectonicSeismicCommand(parts)) return;
+        if (verb == "/monorail" && HandleMagneticMonorailCommand(parts)) return;
+        if (verb == "/sonar" && HandleAbyssalSonarCommand(parts)) return;
         if (HandleMultiplayerPortalCommand(parts)) return;
         if (!isSlashCommand && TryHandleVoiceCommandFallback(dispatchCmd)) return;
         if (TryAnswerUnknownVoiceLine(cmd)) return;

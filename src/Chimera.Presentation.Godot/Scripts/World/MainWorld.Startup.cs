@@ -239,6 +239,8 @@ public partial class MainWorld
         InitMultiplayerPortal();
         InitOrbitalBeaconRelay();
         InitTectonicSeismicGrid();
+        InitMagneticMonorail();
+        InitAbyssalSonar();
         if (_isRadialHollowEarthMode)
         {
             InitRadialHollowEarth();
