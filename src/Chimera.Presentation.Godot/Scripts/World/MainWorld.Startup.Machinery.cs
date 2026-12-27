@@ -41,6 +41,9 @@ public partial class MainWorld
         _colonistJobDriver.IdleRestTicks = (ulong)(_commandLineSliderBank.GetSliderValue(Chimera.Core.MathEngine.SliderId.ColonistIdleRestSeconds)
                                                    * Chimera.Core.Common.SimulationConstants.MicroTicksPerSecond);
         _colonistJobDriver.Stockpile = _constructionStockpile;
+        _colonistJobDriver.FoodContainer = _shelterStorageCrate;
+        _colonistJobDriver.BedPool = _colonistLogistics?.BedPool;
+        if (_colonistLogistics != null) _colonistLogistics.FloraEngine = _cavernFloraEngine;
         _colonistVisualThought = ColonistVisualThoughtEngine.CreateDefault(201, new SVector3(shelterX + 2, shelterY + 2.2f, shelterZ + 2));
         _timberCrossBeam = StructuralTimberFramingEngine.CreateJoint(new SVector3(shelterX - 2, shelterY + 3, shelterZ - 2), FramingJointKind.HorizontalCrossBeam, MaterialId.WoodOak, isGrounded: false, spanMeters: 3.0f);
         _kneeBraceJoint = StructuralTimberFramingEngine.CreateJoint(new SVector3(shelterX - 2, shelterY + 2, shelterZ - 2), FramingJointKind.DiagonalKneeBrace, MaterialId.WoodOak, isGrounded: true, spanMeters: 1.4f);

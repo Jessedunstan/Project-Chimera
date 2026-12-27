@@ -43,6 +43,8 @@ public partial class TestSeedBotNeuroArenaSite : Node3D
     private readonly bool[] _agentBodyInitialized = new bool[48];
     private readonly KinematicBodyState[] _objectBodies = new KinematicBodyState[16];
     private readonly bool[] _objectBodyInitialized = new bool[16];
+    private readonly SVector3[] _prevObjectEnginePos = new SVector3[16];
+    private readonly SVector3[] _heroBoulderPushVel = new SVector3[16];
 
     private readonly List<Node3D> _agentNodes = new();
     private readonly List<Node3D> _objectNodes = new();
@@ -144,9 +146,13 @@ public partial class TestSeedBotNeuroArenaSite : Node3D
         world.SetVoxel(px, floorY + 1, pz, Chimera.Core.Voxels.Voxel.CreateSolid(MaterialId.WoodOak));
         world.SetVoxel(px + 1, floorY + 1, pz, Chimera.Core.Voxels.Voxel.CreateSolid(MaterialId.FloraPlumpHelmet));
 
-        _arenaCenter = new GVector3(cx + 0.5f, floorY + 1.0f, cz + 0.5f);
-        _firePos = new SVector3(fx + 0.5f, floorY + 1.0f, fz + 0.5f);
-        _foodPos = new SVector3(px + 0.5f, floorY + 1.0f, pz + 0.5f);
+        float gyFallback = floorY + 1.0f;
+        float centerY = TryProbeGroundSurfaceY(_voxelWorld, cx + 0.5f, gyFallback, cz + 0.5f, 2, out float cyProbe) ? cyProbe : gyFallback;
+        float fireY = TryProbeGroundSurfaceY(_voxelWorld, fx + 0.5f, gyFallback, fz + 0.5f, 1, out float fyProbe) ? fyProbe : gyFallback;
+        float foodY = TryProbeGroundSurfaceY(_voxelWorld, px + 0.5f, gyFallback, pz + 0.5f, 1, out float pyProbe) ? pyProbe : gyFallback;
+        _arenaCenter = new GVector3(cx + 0.5f, centerY, cz + 0.5f);
+        _firePos = new SVector3(fx + 0.5f, fireY, fz + 0.5f);
+        _foodPos = new SVector3(px + 0.5f, foodY, pz + 0.5f);
 
         _engine ??= new BiologicalImperativeNeuroEngine(maxAgents: 48, maxObjects: 16);
         _engine.SetArenaBounds(
@@ -155,8 +161,6 @@ public partial class TestSeedBotNeuroArenaSite : Node3D
             cz - (ArenaHalfExtent - 4.0f),
             cz + (ArenaHalfExtent - 4.0f));
         ulong s = TestSeedSiteRegistry.CanonicalTestSeedHash ^ (ulong)site.Id.GetHashCode();
-
-        float gyFallback = floorY + 1.0f;
 
         // Spawn configured Dwarves & Elves + LLM Bots loaded with distilled knowledge of all passed tests
         for (int d = 0; d < opts.DwarfNpcCount; d++)
@@ -218,6 +222,71 @@ public partial class TestSeedBotNeuroArenaSite : Node3D
         }
     }
 
+    public int CopyColliderCapsules(Span<(SVector3 FeetPos, float Radius, float Height)> destination)
+    {
+        if (!_siteBuilt || _engine == null) return 0;
+        int count = 0;
+
+        for (int i = 0; i < _engine.AgentCount && count < destination.Length; i++)
+        {
+            var ag = _engine.GetAgent(i);
+            SVector3 half = (i < _agentBodies.Length && _agentBodyInitialized[i])
+                ? _agentBodies[i].HalfExtents
+                : GetColliderHalfExtents(ag.Genome.Species);
+            SVector3 feet = (i < _agentBodies.Length && _agentBodyInitialized[i])
+                ? _agentBodies[i].Position
+                : ag.Position;
+            destination[count++] = (feet, half.X, half.Y * 2.0f);
+        }
+
+        var objs = _engine.Objects;
+        for (int o = 0; o < objs.Length && count < destination.Length; o++)
+        {
+            SVector3 pos = (o < _objectBodies.Length && _objectBodyInitialized[o])
+                ? _objectBodies[o].Position
+                : objs[o].Position;
+            float rad = Math.Clamp(objs[o].RadiusM * 0.62f, 0.34f, 0.65f);
+            destination[count++] = (pos, rad, rad * 2.0f);
+        }
+
+        return count;
+    }
+
+    public void ApplyHeroBoulderPush(SVector3 heroFeetPos, SVector3 heroVelocity, float heroRadius)
+    {
+        if (!_siteBuilt || _engine == null || _voxelWorld == null) return;
+        float horizSpeedSq = heroVelocity.X * heroVelocity.X + heroVelocity.Z * heroVelocity.Z;
+        if (horizSpeedSq < 0.04f) return;
+
+        var objs = _engine.Objects;
+        for (int o = 0; o < objs.Length && o < _objectBodies.Length; o++)
+        {
+            if (!_objectBodyInitialized[o]) continue;
+            ref KinematicBodyState body = ref _objectBodies[o];
+            if (heroFeetPos.Y > body.Position.Y + (body.HalfExtents.Y * 2.0f) + 0.1f ||
+                heroFeetPos.Y + 1.75f < body.Position.Y)
+            {
+                continue;
+            }
+
+            float dx = body.Position.X - heroFeetPos.X;
+            float dz = body.Position.Z - heroFeetPos.Z;
+            float contactDist = heroRadius + body.HalfExtents.X + 0.18f;
+            float distSq = dx * dx + dz * dz;
+            if (distSq > contactDist * contactDist || distSq < 1e-6f) continue;
+
+            float inv = 1.0f / MathF.Sqrt(distSq);
+            float nx = dx * inv;
+            float nz = dz * inv;
+            float pushDot = (heroVelocity.X * nx) + (heroVelocity.Z * nz);
+            if (pushDot <= 0.05f) continue;
+
+            float massFactor = Math.Clamp(75.0f / MathF.Max(20.0f, objs[o].MassKg), 0.35f, 1.8f);
+            float pushSpeed = MathF.Min(5.5f, pushDot * massFactor);
+            _heroBoulderPushVel[o] = new SVector3(nx * pushSpeed, 0.0f, nz * pushSpeed);
+        }
+    }
+
     private void StepArenaTick(GVector3 heroVel)
     {
         if (_engine == null) return;
@@ -242,21 +311,19 @@ public partial class TestSeedBotNeuroArenaSite : Node3D
 
             if (_voxelWorld != null && i < _agentBodies.Length)
             {
+                int headroom = GetRequiredHeadroomVoxels(ag.Genome.Species);
                 if (!_agentBodyInitialized[i])
                 {
-                    float initY = TryProbeGroundSurfaceY(_voxelWorld, ax, ag.Position.Y, az, 2, out float groundY) ? groundY : ag.Position.Y;
+                    float initY = TryProbeGroundSurfaceY(_voxelWorld, ax, ag.Position.Y, az, headroom, out float groundY) ? groundY : ag.Position.Y;
                     _agentBodies[i] = new KinematicBodyState(
                         feetPosition: new SVector3(ax, initY, az),
-                        halfExtents: new SVector3(0.32f, 0.85f, 0.32f));
+                        halfExtents: GetColliderHalfExtents(ag.Genome.Species));
                     _agentBodyInitialized[i] = true;
                 }
                 else
                 {
-                    StepBodyAgainstVoxelWorld(_voxelWorld, _stratigraphy, ref _agentBodies[i], ax, az, headroomVoxels: 2);
+                    StepBodyAgainstVoxelWorld(_voxelWorld, _stratigraphy, ref _agentBodies[i], ax, az, headroomVoxels: headroom);
                 }
-
-                ag.Position = _agentBodies[i].Position;
-                ag.Velocity = new SVector3(_agentBodies[i].Velocity.X, _agentBodies[i].Velocity.Y, _agentBodies[i].Velocity.Z);
             }
             else
             {
@@ -264,7 +331,7 @@ public partial class TestSeedBotNeuroArenaSite : Node3D
             }
         }
 
-        // Step manipulable boulders against real VoxelWorld terrain
+        // Step manipulable boulders against real VoxelWorld terrain (combining engine agent pushes + Hero pushes)
         var objs = _engine.Objects;
         for (int o = 0; o < objs.Length && o < _objectBodies.Length; o++)
         {
@@ -277,13 +344,35 @@ public partial class TestSeedBotNeuroArenaSite : Node3D
                     _objectBodies[o] = new KinematicBodyState(
                         feetPosition: new SVector3(obj.Position.X, initObjY, obj.Position.Z),
                         halfExtents: new SVector3(0.34f, 0.34f, 0.34f));
+                    _prevObjectEnginePos[o] = obj.Position;
+                    _heroBoulderPushVel[o] = SVector3.Zero;
                     _objectBodyInitialized[o] = true;
                 }
                 else
                 {
-                    StepBodyAgainstVoxelWorld(_voxelWorld, _stratigraphy, ref _objectBodies[o], obj.Position.X, obj.Position.Z, headroomVoxels: 1);
+                    float engineDx = obj.Position.X - _prevObjectEnginePos[o].X;
+                    float engineDz = obj.Position.Z - _prevObjectEnginePos[o].Z;
+                    _prevObjectEnginePos[o] = obj.Position;
+
+                    float targetX = _objectBodies[o].Position.X + engineDx + (_heroBoulderPushVel[o].X * AabbVoxelCollider.Dt);
+                    float targetZ = _objectBodies[o].Position.Z + engineDz + (_heroBoulderPushVel[o].Z * AabbVoxelCollider.Dt);
+                    _heroBoulderPushVel[o] *= 0.85f;
+                    StepBodyAgainstVoxelWorld(_voxelWorld, _stratigraphy, ref _objectBodies[o], targetX, targetZ, headroomVoxels: 1);
                 }
             }
+        }
+
+        if (_voxelWorld != null)
+        {
+            ResolveArenaPairwiseSeparations(_voxelWorld, _engine.AgentCount, objs.Length);
+        }
+
+        for (int i = 0; i < _engine.AgentCount && i < _agentBodies.Length; i++)
+        {
+            if (!_agentBodyInitialized[i]) continue;
+            var ag = _engine.GetAgent(i);
+            ag.Position = _agentBodies[i].Position;
+            ag.Velocity = new SVector3(_agentBodies[i].Velocity.X, _agentBodies[i].Velocity.Y, _agentBodies[i].Velocity.Z);
         }
 
         // Player control policy distillation using real proximity sensors (0-byte steady-state GC)
@@ -322,9 +411,24 @@ public partial class TestSeedBotNeuroArenaSite : Node3D
                 ? SpeciesArchetype.Bear
                 : (arg.Contains("wolf", StringComparison.OrdinalIgnoreCase) ? SpeciesArchetype.Wolf : SpeciesArchetype.Humanoid);
             _activeModelLabel = arg;
-            float spawnBotY = TryProbeGroundSurfaceY(_voxelWorld, _arenaCenter.X, _arenaCenter.Y, _arenaCenter.Z + 2f, 2, out float botGroundY) ? botGroundY : _arenaCenter.Y;
-            int idx = _engine.SpawnAgent(sp, BiologicalSex.Female, 19f, new SVector3(_arenaCenter.X, spawnBotY, _arenaCenter.Z + 2f), TestSeedSiteRegistry.CanonicalTestSeedHash ^ _tickCounter);
-            if (idx >= 0) _engine.GetAgent(idx).Genome.NeuralPolicy = _distilledPolicy;
+            int headroom = GetRequiredHeadroomVoxels(sp);
+            float spawnX = _arenaCenter.X;
+            float spawnZ = _arenaCenter.Z + 2f;
+            float spawnBotY = TryProbeGroundSurfaceY(_voxelWorld, spawnX, heroPos.Y, spawnZ, headroom, out float botGroundY)
+                ? botGroundY
+                : heroPos.Y;
+            int idx = _engine.SpawnAgent(sp, BiologicalSex.Female, 19f, new SVector3(spawnX, spawnBotY, spawnZ), TestSeedSiteRegistry.CanonicalTestSeedHash ^ _tickCounter);
+            if (idx >= 0)
+            {
+                _engine.GetAgent(idx).Genome.NeuralPolicy = _distilledPolicy;
+                if (idx < _agentBodies.Length)
+                {
+                    _agentBodies[idx] = new KinematicBodyState(
+                        feetPosition: new SVector3(spawnX, spawnBotY, spawnZ),
+                        halfExtents: GetColliderHalfExtents(sp));
+                    _agentBodyInitialized[idx] = true;
+                }
+            }
             return idx >= 0
                 ? $"Spawned {sp} Bot #{idx + 1} tagged for [{arg}] distillation + 60Hz Core policy inference."
                 : "Arena capacity full.";
@@ -447,6 +551,93 @@ public partial class TestSeedBotNeuroArenaSite : Node3D
         }
     }
 
+    private static int GetRequiredHeadroomVoxels(SpeciesArchetype sp) => sp switch
+    {
+        SpeciesArchetype.Giant => 4,
+        SpeciesArchetype.GreatDragon or SpeciesArchetype.HillTroll or SpeciesArchetype.CaveTroll or SpeciesArchetype.FireDrake => 3,
+        _ => 2
+    };
+
+    private static SVector3 GetColliderHalfExtents(SpeciesArchetype sp) => sp switch
+    {
+        SpeciesArchetype.Bear => new SVector3(0.50f, 0.78f, 0.50f),
+        SpeciesArchetype.Wolf => new SVector3(0.36f, 0.45f, 0.36f),
+        _ => new SVector3(0.32f, 0.85f, 0.32f)
+    };
+
+    private void ResolveArenaPairwiseSeparations(IVoxelVolume world, int agentCount, int objectCount)
+    {
+        int na = Math.Min(agentCount, _agentBodies.Length);
+        int no = Math.Min(objectCount, _objectBodies.Length);
+
+        for (int i = 0; i < na; i++)
+        {
+            if (!_agentBodyInitialized[i]) continue;
+            for (int j = i + 1; j < na; j++)
+            {
+                if (!_agentBodyInitialized[j]) continue;
+                SeparateBodiesOnVoxelWorld(world, ref _agentBodies[i], ref _agentBodies[j], weightA: 0.5f, weightB: 0.5f);
+            }
+            for (int o = 0; o < no; o++)
+            {
+                if (!_objectBodyInitialized[o]) continue;
+                SeparateBodiesOnVoxelWorld(world, ref _agentBodies[i], ref _objectBodies[o], weightA: 0.75f, weightB: 0.25f);
+            }
+        }
+    }
+
+    private static void SeparateBodiesOnVoxelWorld(
+        IVoxelVolume world,
+        ref KinematicBodyState a,
+        ref KinematicBodyState b,
+        float weightA,
+        float weightB)
+    {
+        float aBottom = a.Position.Y;
+        float aTop = aBottom + (a.HalfExtents.Y * 2.0f);
+        float bBottom = b.Position.Y;
+        float bTop = bBottom + (b.HalfExtents.Y * 2.0f);
+        if (aTop <= bBottom + 0.05f || aBottom >= bTop - 0.05f) return;
+
+        float dx = b.Position.X - a.Position.X;
+        float dz = b.Position.Z - a.Position.Z;
+        float minDist = a.HalfExtents.X + b.HalfExtents.X;
+        float distSq = dx * dx + dz * dz;
+        if (distSq >= minDist * minDist) return;
+
+        float nx, nz, overlap;
+        if (distSq > 1e-6f)
+        {
+            float dist = MathF.Sqrt(distSq);
+            nx = dx / dist;
+            nz = dz / dist;
+            overlap = minDist - dist;
+        }
+        else
+        {
+            nx = 1.0f;
+            nz = 0.0f;
+            overlap = minDist;
+        }
+
+        if (weightA > 0f)
+        {
+            SVector3 nextA = new(a.Position.X - nx * overlap * weightA, a.Position.Y, a.Position.Z - nz * overlap * weightA);
+            if (!AabbVoxelCollider.Overlaps(world, Chimera.Core.Physics.Aabb.FromFeetCenter(nextA, a.HalfExtents)))
+            {
+                a.Position = nextA;
+            }
+        }
+        if (weightB > 0f)
+        {
+            SVector3 nextB = new(b.Position.X + nx * overlap * weightB, b.Position.Y, b.Position.Z + nz * overlap * weightB);
+            if (!AabbVoxelCollider.Overlaps(world, Chimera.Core.Physics.Aabb.FromFeetCenter(nextB, b.HalfExtents)))
+            {
+                b.Position = nextB;
+            }
+        }
+    }
+
     private static void StepBodyAgainstVoxelWorld(
         IVoxelVolume world,
         GeologicalStratigraphyGenerator? stratigraphy,
@@ -458,14 +649,6 @@ public partial class TestSeedBotNeuroArenaSite : Node3D
         float dx = targetX - body.Position.X;
         float dz = targetZ - body.Position.Z;
         float horizDistSq = dx * dx + dz * dz;
-
-        if (horizDistSq > 16.0f)
-        {
-            float snapY = TryProbeGroundSurfaceY(world, targetX, body.Position.Y, targetZ, headroomVoxels, out float probeY) ? probeY : body.Position.Y;
-            body.Position = new SVector3(targetX, snapY, targetZ);
-            body.Velocity = SVector3.Zero;
-            return;
-        }
 
         float horizDist = MathF.Sqrt(horizDistSq);
         var moveDir = horizDist > 1e-5f ? new SVector2(dx / horizDist, dz / horizDist) : SVector2.Zero;
@@ -536,7 +719,27 @@ public partial class TestSeedBotNeuroArenaSite : Node3D
                 surfaceY = candidateY;
             }
         }
-        return found;
+        if (found) return true;
+
+        if (VoxelRaycast.Cast(volume, new SVector3(x, hintY + 24.0f, z), -SVector3.UnitY, 64.0f, out var hit))
+        {
+            int hy = hit.VoxelY;
+            bool hasHeadroom = true;
+            for (int h = 1; h <= headroomVoxels; h++)
+            {
+                if (volume.GetVoxel(hit.VoxelX, hy + h, hit.VoxelZ).IsSolid)
+                {
+                    hasHeadroom = false;
+                    break;
+                }
+            }
+            if (hasHeadroom)
+            {
+                surfaceY = hy + 1.0f;
+                return true;
+            }
+        }
+        return false;
     }
 
     private static ArrayMesh BuildHumanoid3DVoxelMesh(Color torsoCol, Color headCol)

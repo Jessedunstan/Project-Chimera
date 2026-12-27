@@ -9,6 +9,8 @@ using Chimera.Core.Genetics;
 using Chimera.Core.Logistics;
 using Chimera.Core.Macro.Architecture;
 using Chimera.Core.Macro.Geology;
+using Chimera.Core.Macro.History;
+using Chimera.Core.Macro.Items;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Macro.Settlements;
 using Chimera.Core.MathEngine;
@@ -724,6 +726,135 @@ public sealed class DayNightAndCreatureSomaticLoopTests
         col.Somatic.Fatigue = fatigue;
         col.Somatic.CraftAffiliation = 0.0f;
         col.Somatic.SocialBonding = 0.0f;
+    }
+
+    [Fact]
+    public void RealFoodContainerAndExclusiveBedClaims_AcrossDriversAndSettlements()
+    {
+        var world = BuildFlatStoneWorld(-2, 16, 4, -2, 16);
+        // Place a real wood oak bed block at (4, 5, 4)
+        world.SetVoxel(4, 4, 4, Voxel.CreateArchitectural(MaterialId.WoodOak));
+
+        // 1. PawnJobDriver3D with no Stockpile and no FoodContainer must forage, NOT conjure food
+        var barrenDriver = new PawnJobDriver3D();
+        var barrenNeeds = new PawnNeedTracker(401) { FoodSaturation = 0.12f };
+        var breaks = new AdvancedMentalBreakSystem();
+        var health = PawnHealthSet.CreateFresh();
+        Assert.Equal(PawnJobKind.ForageFood, barrenDriver.EvaluateHighestPriorityJob(barrenNeeds, breaks, 1.0f, out _));
+        Vector3 p0 = new(1.5f, 5.0f, 1.5f);
+        Vector3 v0 = Vector3.Zero;
+        Assert.True(barrenDriver.StartJob(PawnJobKind.SeekFood, new Vector3(2.5f, 5.0f, 2.5f), new VoxelPathfinder(), world, p0, 1UL));
+        Assert.Equal(PawnJobKind.ForageFood, barrenDriver.CurrentJob);
+        for (ulong t = 1; t <= 400 && barrenDriver.CurrentJob != PawnJobKind.Idle; t++)
+        {
+            barrenDriver.StepJobMicroTick(t, world, in health, barrenNeeds, ref p0, ref v0, out _, out _, daylight01: 1.0f);
+        }
+        Assert.Equal(0, barrenDriver.TotalFoodConsumed);
+        Assert.True(barrenNeeds.FoodSaturation <= 0.12f);
+
+        // 2. PawnJobDriver3D consumes real HardtackDwarfBread from SimItemContainer
+        var crate = new SimItemContainer(501, new FixedString64("Larder"), capacity: 8, maxWeightKg: 50f, voxelX: 2, voxelY: 5, voxelZ: 2);
+        var bread = SimItemOwnershipEngine.CreateInstance(SimItemArchetypeId.HardtackDwarfBread, quality: SimItemQuality.Standard);
+        Assert.True(crate.TryInsertItem(ref bread, out _));
+        var containerDriver = new PawnJobDriver3D { FoodContainer = crate };
+        var containerNeeds = new PawnNeedTracker(402) { FoodSaturation = 0.12f };
+        Vector3 pc = new(1.5f, 5.0f, 1.5f), vc = Vector3.Zero;
+        Assert.Equal(PawnJobKind.SeekFood, containerDriver.EvaluateHighestPriorityJob(containerNeeds, breaks, 1.0f, out _));
+        Assert.True(containerDriver.StartJob(PawnJobKind.SeekFood, new Vector3(2.5f, 5.0f, 2.5f), new VoxelPathfinder(), world, pc, 1UL));
+        for (ulong t = 1; t <= 200 && containerDriver.CurrentJob != PawnJobKind.Idle; t++)
+        {
+            containerDriver.StepJobMicroTick(t, world, in health, containerNeeds, ref pc, ref vc, out _, out _, daylight01: 1.0f);
+        }
+        Assert.Equal(0, crate.ItemCount);
+        Assert.Equal(1, containerDriver.TotalFoodConsumed);
+        Assert.True(containerNeeds.FoodSaturation > 0.80f);
+
+        // 3. PawnJobDriver3D caps claims to real beds in world, claims exclusive BedPool slot, and releases on wake
+        var bedPool = new StockpileReservationPool(64);
+        var sleeper1 = new PawnJobDriver3D { BedPool = bedPool };
+        var sleeper2 = new PawnJobDriver3D { BedPool = bedPool };
+        var sNeeds1 = new PawnNeedTracker(403) { RestEnergy = 0.15f, FoodSaturation = 0.90f };
+        var sNeeds2 = new PawnNeedTracker(404) { RestEnergy = 0.15f, FoodSaturation = 0.90f };
+        Vector3 bedGoal = new(4.5f, 5.0f, 4.5f);
+        Vector3 ps1 = bedGoal, vs1 = Vector3.Zero, ps2 = bedGoal, vs2 = Vector3.Zero;
+        Assert.True(sleeper1.StartJob(PawnJobKind.SeekBed, bedGoal, new VoxelPathfinder(), world, ps1, 1UL));
+        Assert.True(sleeper2.StartJob(PawnJobKind.SeekBed, bedGoal, new VoxelPathfinder(), world, ps2, 1UL));
+        Assert.True(sleeper1.ClaimedBedSlot >= 0);
+        Assert.Equal(-1, sleeper2.ClaimedBedSlot); // only 1 real WoodOak bed exists at (4,4,4)
+        for (ulong t = 1; t <= 6000 && sleeper1.CurrentJob == PawnJobKind.SeekBed; t++)
+        {
+            sleeper1.StepJobMicroTick(t, world, in health, sNeeds1, ref ps1, ref vs1, out _, out _, daylight01: 0.0f);
+        }
+        Assert.Equal(-1, sleeper1.ClaimedBedSlot);
+        Assert.True(sNeeds1.RestEnergy >= 0.95f);
+
+        // Place a 2nd real wood bed so two sleepers can claim distinct exclusive slots simultaneously
+        world.SetVoxel(5, 4, 4, Voxel.CreateArchitectural(MaterialId.WoodOak));
+        sNeeds1.RestEnergy = 0.15f;
+        Assert.True(sleeper1.StartJob(PawnJobKind.SeekBed, bedGoal, new VoxelPathfinder(), world, ps1, 6001UL));
+        Assert.True(sleeper2.StartJob(PawnJobKind.SeekBed, bedGoal, new VoxelPathfinder(), world, ps2, 6001UL));
+        Assert.True(sleeper1.ClaimedBedSlot >= 0);
+        Assert.True(sleeper2.ClaimedBedSlot >= 0);
+        Assert.NotEqual(sleeper1.ClaimedBedSlot, sleeper2.ClaimedBedSlot);
+        Assert.True(sleeper1.StartJob(PawnJobKind.Idle, bedGoal, new VoxelPathfinder(), world, ps1, 6002UL));
+        Assert.True(sleeper2.StartJob(PawnJobKind.Idle, bedGoal, new VoxelPathfinder(), world, ps2, 6002UL));
+
+        // Architectural stone floor alone (with no wood bed) must NOT count as a bed
+        var stoneWorld = BuildFlatStoneWorld(-2, 16, 4, -2, 16);
+        stoneWorld.SetVoxel(4, 4, 4, Voxel.CreateArchitectural(MaterialId.RockLimestone));
+        var stoneDriver = new PawnJobDriver3D { BedPool = bedPool };
+        var stoneNeeds = new PawnNeedTracker(405) { RestEnergy = 0.15f, FoodSaturation = 0.90f };
+        Vector3 pStone = bedGoal, vStone = Vector3.Zero;
+        Assert.True(stoneDriver.StartJob(PawnJobKind.SeekBed, bedGoal, new VoxelPathfinder(), stoneWorld, pStone, 1UL));
+        Assert.Equal(-1, stoneDriver.ClaimedBedSlot);
+        stoneDriver.StepJobMicroTick(1UL, stoneWorld, in health, stoneNeeds, ref pStone, ref vStone, out _, out _, daylight01: 0.0f);
+        Assert.True(stoneNeeds.BedQualityComfort <= 0.35f);
+
+        var stoneLog = new ColonistLogisticsEngine(colonistCount: 2);
+        ref var stoneCol = ref stoneLog.GetColonist(0);
+        stoneCol.Position = bedGoal;
+        stoneCol.TargetPosition = bedGoal;
+        stoneCol.Somatic.Fatigue = 0.95f;
+        stoneLog.DormitoryPos = bedGoal;
+        stoneLog.StepMicroTick(0UL, stoneWorld, stratigraphy: null, daylight01: 0.0f);
+        Assert.Equal(0, stoneLog.ClaimedBedCount);
+
+        // 4. ColonistLogisticsEngine defaults to 0 pantry food and 0 fake beds; 1 bed cannot be claimed by 2 colonists
+        var logEngine = new ColonistLogisticsEngine(colonistCount: 2) { DormitoryBedCount = 1 };
+        Assert.Equal(0, logEngine.FoodStoreUnits);
+        for (int i = 0; i < 2; i++)
+        {
+            ref var col = ref logEngine.GetColonist(i);
+            col.Position = logEngine.DormitoryPos;
+            col.TargetPosition = logEngine.DormitoryPos;
+            col.Somatic.Hunger = 0.05f;
+            col.Somatic.Thirst = 0.05f;
+            col.Somatic.Fatigue = 0.95f;
+            col.Somatic.CraftAffiliation = 0.0f;
+            col.Somatic.SocialBonding = 0.0f;
+        }
+        logEngine.StepMicroTick(0UL, daylight01: 0.0f);
+        Assert.Equal(1, logEngine.ClaimedBedCount);
+        Assert.True((logEngine.GetClaimedBedSlot(0) != ushort.MaxValue) ^ (logEngine.GetClaimedBedSlot(1) != ushort.MaxValue),
+            "Exactly one colonist may claim the single available bed.");
+
+        // 5. HumanCastleSettlementEngine defaults to 0 larder food and claims exclusive ward beds when resting
+        var bank = new ContinuousParameterBank();
+        bank.SetSliderValue(SliderId.HumanCastlePopulation, 3);
+        var settings = HumanCastleSettings.FromBank(bank);
+        var strat = new GeologicalStratigraphyGenerator(TestSeed);
+        var plan = HumanCastlePlan.CreateNear(strat, settings, 0, 0, ReadOnlySpan<int>.Empty, ReadOnlySpan<int>.Empty)!;
+        var castleWorld = BuildCastleTerrainWorld(strat, plan);
+        var castleEngine = new HumanCastleSettlementEngine(plan, settings) { BedCount = 1 };
+        Assert.Equal(0, castleEngine.FoodStoreUnits);
+        bool sawSingleBedClaim = false;
+        for (ulong t = 0; t < 12000; t++)
+        {
+            castleEngine.StepMicroTick(t, castleWorld, daylight01: 0.0f);
+            Assert.InRange(castleEngine.ClaimedBedCount, 0, 1);
+            if (castleEngine.ClaimedBedCount == 1) sawSingleBedClaim = true;
+        }
+        Assert.True(sawSingleBedClaim, "At most 1 castle worker may claim the single available ward bed.");
     }
 
     private static VoxelWorld BuildFlatStoneWorld(int minX, int maxX, int floorY, int minZ, int maxZ)

@@ -60,12 +60,11 @@ public class ColonistEatsHarvestTests
         Assert.Equal(0, emptyConsumed);
         Assert.True(emptyFood <= 0.10f, $"Empty stockpile with no PlumpHelmet must not magically restore food (now {emptyFood}).");
 
-        // A standalone stocked pantry (no attached stockpile) or a wild/stocked PlumpHelmet DOES restore food.
-        var (pantryFood, _, pantryPawn, pantryJob, pantryConsumed) = RunSeekFood(plumpHelmets: 0, attachStockpile: false);
-        Assert.Equal(PawnJobKind.SeekFood, pantryJob);
-        Assert.Equal(1, pantryConsumed);
-        Assert.True(pantryFood > 0.10f, $"Standalone pantry/table must feed the colonist (now {pantryFood}).");
-        Assert.True(Vector3.Distance(pantryPawn, new Vector3(1.5f, 5.0f, 8.5f)) <= 1.25f, "The colonist goes to the dining table.");
+        // Without an attached stockpile/container or wild PlumpHelmet, a hungry colonist transitions to ForageFood and does not restore food.
+        var (pantryFood, _, _, pantryJob, pantryConsumed) = RunSeekFood(plumpHelmets: 0, attachStockpile: false);
+        Assert.Equal(PawnJobKind.ForageFood, pantryJob);
+        Assert.Equal(0, pantryConsumed);
+        Assert.True(pantryFood <= 0.10f, $"No stockpile/container and no wild PlumpHelmet must not magically restore food (now {pantryFood}).");
 
         var (foragedFood, _, _, foragedJob, foragedConsumed) = RunSeekFood(plumpHelmets: 0, attachStockpile: true, spawnWildPlumpHelmet: true);
         Assert.Equal(PawnJobKind.ForageFood, foragedJob);

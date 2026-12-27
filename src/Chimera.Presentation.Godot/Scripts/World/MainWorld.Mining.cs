@@ -334,6 +334,7 @@ public partial class MainWorld
             var (_, toolStriker, _, _, _, _) = GetActiveStriker(workSpeed);
             float tipVel = MathF.Max(toolStriker.VelocityMs, _heroArm?.LatestRagdollSnapshot.LiveTipVelocityMs ?? toolStriker.VelocityMs);
             float qualityFactor = _heroArm?.HeldProfile.QualityFactor ?? 1.0f;
+            int felledBefore = _microVoxelForestPresenter.TreesFelledCount;
             if (_microVoxelForestPresenter.TryApplyPhysicalAxeSwing(
                 camPos,
                 camFwd,
@@ -343,6 +344,12 @@ public partial class MainWorld
                 out string forestFeedback,
                 out float struckHardness01))
             {
+                int felledDelta = _microVoxelForestPresenter.TreesFelledCount - felledBefore;
+                if (felledDelta > 0)
+                {
+                    System.Threading.Interlocked.Add(ref _treesFelledCount, felledDelta);
+                    _commandChat?.AddLogMessage($"[color=#a5d6a7]🌲 TIMBER! {forestFeedback}[/color]");
+                }
                 _cameraController.TriggerHeroActionSwing();
                 _heroArm?.TriggerSwing(0.18f);
                 _heroArm?.ApplyPhysicalImpactRecoil(struckHardness01, tipVel);

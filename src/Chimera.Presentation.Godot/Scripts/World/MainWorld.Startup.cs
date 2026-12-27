@@ -245,6 +245,8 @@ public partial class MainWorld
         InitMyceliumTelegraph();
         InitCryogenicBrinePipes();
         InitPiezoResonators();
+        InitElectrostaticPrecipitators();
+        InitAcousticCavernSonar();
         if (_isRadialHollowEarthMode)
         {
             InitRadialHollowEarth();

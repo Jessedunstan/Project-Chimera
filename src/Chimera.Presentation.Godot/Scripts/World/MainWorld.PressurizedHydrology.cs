@@ -17,9 +17,11 @@ namespace Chimera.Presentation.Godot.World;
 /// </summary>
 public partial class MainWorld
 {
-    private const int PressurizedHydrologySizeX = 24;
-    private const int PressurizedHydrologySizeY = 20;
-    private const int PressurizedHydrologySizeZ = 24;
+    private const int PressurizedHydrologySizeX = 32;
+    private const int PressurizedHydrologySizeY = 24;
+    private const int PressurizedHydrologySizeZ = 32;
+    private const int PressurizedRecenterThresholdXZ = 8;
+    private const int PressurizedRecenterThresholdY = 6;
 
     private readonly record struct PressurizedHydrologyCommand(string Verb, int WorldX, int WorldY, int WorldZ);
 
@@ -213,20 +215,48 @@ public partial class MainWorld
             }
         }
 
-        // Follow hero smoothly if they travel far from the active pressurized window (when idle / no recent breach)
+        // Track hero smoothly with hysteresis so the active window always surrounds the player
         int heroX = (int)MathF.Floor(heroPos.X);
         int heroY = (int)MathF.Floor(heroPos.Y);
         int heroZ = (int)MathF.Floor(heroPos.Z);
+        int targetCenterY = heroY - 2;
         int dx = Math.Abs(heroX - _pressurizedLastAnchorX);
-        int dyAnchor = Math.Abs(heroY - _pressurizedLastAnchorY);
+        int dyAnchor = Math.Abs(targetCenterY - _pressurizedLastAnchorY);
         int dz = Math.Abs(heroZ - _pressurizedLastAnchorZ);
-        if ((dx > 18 || dyAnchor > 12 || dz > 18) && (microTick - _lastPressurizedBreachTick) > 180)
+
+        bool outsideMargin = dx >= PressurizedRecenterThresholdXZ ||
+                             dyAnchor >= PressurizedRecenterThresholdY ||
+                             dz >= PressurizedRecenterThresholdXZ;
+        bool urgentOutside = dx >= (PressurizedHydrologySizeX / 2) - 2 ||
+                             dyAnchor >= (PressurizedHydrologySizeY / 2) - 2 ||
+                             dz >= (PressurizedHydrologySizeZ / 2) - 2;
+
+        if (urgentOutside || (outsideMargin && (microTick - _lastPressurizedBreachTick) > 120))
         {
-            if (SubterraneanHydrologyCoupler.HasAdjacentWaterVoxel(_voxelWorld, heroX, heroY, heroZ) ||
-                SubterraneanHydrologyCoupler.HasAdjacentWaterVoxel(_voxelWorld, heroX, heroY - 1, heroZ))
+            // Flush any pending fluid/IsWetSoil state before shifting the active window
+            if (_pressurizedHydrologyEngine.TotalWaterVolume > 0 &&
+                SubterraneanHydrologyCoupler.SynchronizeToVoxelWorld(
+                    _pressurizedHydrologyEngine,
+                    _voxelWorld,
+                    _pressurizedOffsetX,
+                    _pressurizedOffsetY,
+                    _pressurizedOffsetZ) > 0)
             {
-                RecenterPressurizedHydrologyOnWorker(heroX, heroY, heroZ);
+                RequestRemesh(RemeshWriter.PressurizedHydrology);
             }
+
+            RecenterPressurizedHydrologyOnWorker(heroX, targetCenterY, heroZ);
+            RefreshWorkerPressurizedTelemetry();
+        }
+        else if (!forceStep && microTick % 60 == 0 && _pressurizedHydrologyEngine.TotalWaterVolume == 0)
+        {
+            // 1 Hz zero-GC refresh when dry so newly placed/channeled water inside the window is picked up
+            SubterraneanHydrologyCoupler.PopulateFromVoxelWorld(
+                _pressurizedHydrologyEngine,
+                _voxelWorld,
+                _pressurizedOffsetX,
+                _pressurizedOffsetY,
+                _pressurizedOffsetZ);
         }
 
         if (forceStep || (microTick % 6 == 0 && _pressurizedHydrologyEngine.TotalWaterVolume > 0))
@@ -350,7 +380,7 @@ public partial class MainWorld
                         (int)MathF.Floor(hp.X),
                         (int)MathF.Floor(hp.Y),
                         (int)MathF.Floor(hp.Z)));
-                    _commandChat?.AddLogMessage($"[color=#29b6f6]🌊 Pressurized Hydrology:[/color] Recentering 24×20×24 pressurized solver window to ({hp.X:F0}, {hp.Y:F0}, {hp.Z:F0}).");
+                    _commandChat?.AddLogMessage($"[color=#29b6f6]🌊 Pressurized Hydrology:[/color] Recentering {PressurizedHydrologySizeX}×{PressurizedHydrologySizeY}×{PressurizedHydrologySizeZ} pressurized solver window to ({hp.X:F0}, {hp.Y:F0}, {hp.Z:F0}).");
                 }
                 else
                 {

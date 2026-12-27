@@ -68,8 +68,14 @@ public partial class MainWorld
             using var stamp = _voxelWorld.BeginStructureStamp();
             ProceduralStructurePlacer.TryGenerateStructureAt(_voxelWorld, _stratigraphy, _config.Seed, loadCoord.X, loadCoord.Z);
 
+            // Legacy 1m cubic surface tree stamping is disabled here because smooth Chlorophyll surface trees
+            // are rendered by MicroVoxelForestPresenter (NaturalForestPlacementEngine + ProceduralTreeGenomeEngine).
+            // Keep GiantRedwoodCanopyGrove macro-landmark trees (ErdtreeMegaTreeGenerator) intact.
             var biome = ContinuousBiomeBlender.GetBiomeAt(_config.Seed, columnX, columnZ);
-            if (!IsNearMerchantStore(columnX, columnZ)) ProceduralTreeGrowthEngine.TryGenerateBiomeVegetationAt(_voxelWorld, _config.Seed, columnX, surfY, columnZ, biome);
+            if (biome == BiomeId.GiantRedwoodCanopyGrove && !IsNearMerchantStore(columnX, columnZ))
+            {
+                ProceduralTreeGrowthEngine.TryGenerateBiomeVegetationAt(_voxelWorld, _config.Seed, columnX, surfY, columnZ, biome);
+            }
             _microVoxelForestPresenter?.QueueChunkPopulate(loadCoord.X, loadCoord.Z);
         }
 
@@ -842,6 +848,8 @@ public partial class MainWorld
                 StepMyceliumTelegraph(microTick);
                 StepCryogenicBrinePipes(microTick);
                 StepPiezoResonators(microTick);
+                StepElectrostaticPrecipitators(microTick);
+                StepAcousticCavernSonar(microTick);
                 _heroDiluvianCrushForceNewtons = _diluvianHazardEngine != null
                     ? _diluvianHazardEngine.CalculateHydraulicCrushForce(currentHeroBody.Position, _voxelWorld)
                     : 0.0f;

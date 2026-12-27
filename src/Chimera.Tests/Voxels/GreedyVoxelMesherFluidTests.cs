@@ -244,4 +244,92 @@ public class GreedyVoxelMesherFluidTests
 
         Assert.Equal(0, gcAfter - gcBefore);
     }
+
+    [Fact]
+    public void GreedyVoxelMesher_SolidBankContact_AppliesConcaveCapillaryMeniscusLift()
+    {
+        var world = new VoxelWorld();
+        var mesher = new GreedyVoxelMesher();
+
+        // Stone basin floor at y=1, solid rock wall at x=4 (y=2 and y=3), full depth-7 water at (5,2,5) and (6,2,5)
+        for (int x = 4; x <= 6; x++)
+        {
+            for (int z = 4; z <= 6; z++)
+            {
+                world.SetVoxel(x, 1, z, Voxel.CreateSolid(MaterialId.RockGranite));
+            }
+        }
+        for (int z = 4; z <= 6; z++)
+        {
+            world.SetVoxel(4, 2, z, Voxel.CreateSolid(MaterialId.RockGranite));
+            world.SetVoxel(4, 3, z, Voxel.CreateSolid(MaterialId.RockGranite));
+            world.SetVoxel(5, 2, z, Voxel.CreateFluid(MaterialId.LiquidWater, fluidDepth: 7));
+            world.SetVoxel(6, 2, z, Voxel.CreateFluid(MaterialId.LiquidWater, fluidDepth: 7));
+        }
+
+        // Corner at (5, 2, 5) borders solid wall at x=4 and water at x=5 -> should receive +0.05f..+0.08f meniscus lift
+        float contactY = GreedyVoxelMesher.GetFluidCornerElevation(world, 5, 2, 5);
+        Assert.InRange(contactY, 3.05f, 3.08f);
+
+        var meshes = new List<ChunkMeshData>();
+        world.RemeshDirty(mesher, meshes);
+        Assert.Single(meshes);
+
+        bool foundMeniscusVertex = false;
+        var verts = meshes[0].FluidVerticesSpan;
+        for (int i = 0; i < verts.Length; i++)
+        {
+            if (verts[i].Y >= 3.049f && verts[i].Y <= 3.081f)
+            {
+                foundMeniscusVertex = true;
+                break;
+            }
+        }
+        Assert.True(foundMeniscusVertex, "Fluid mesh contacting solid wall must emit capillary meniscus-lifted vertices.");
+    }
+
+    [Fact]
+    public void GreedyVoxelMesher_ShorelineOverDryGround_FeathersSmoothlyWithoutVerticalStep()
+    {
+        var world = new VoxelWorld();
+        var mesher = new GreedyVoxelMesher();
+
+        // Dry solid bank at y=1 for x in [4..7], z in [4..6]; full depth-7 water at x=4..5, y=2; air above dry bank at x=6, y=2
+        for (int x = 4; x <= 7; x++)
+        {
+            for (int z = 4; z <= 6; z++)
+            {
+                world.SetVoxel(x, 1, z, Voxel.CreateSolid(MaterialId.SoilLoam));
+            }
+        }
+        for (int z = 4; z <= 6; z++)
+        {
+            world.SetVoxel(4, 2, z, Voxel.CreateFluid(MaterialId.LiquidWater, fluidDepth: 7));
+            world.SetVoxel(5, 2, z, Voxel.CreateFluid(MaterialId.LiquidWater, fluidDepth: 7));
+        }
+
+        // Shoreline edge at x=6 borders water (x=5) and dry bank air (x=6, solid at y=1) -> must feather down near y=2.0
+        float shoreEdgeY = GreedyVoxelMesher.GetFluidCornerElevation(world, 6, 2, 5);
+        Assert.InRange(shoreEdgeY, 2.04f, 2.25f);
+
+        // Interior edge at x=5 surrounded by 4 water cells stays full height (y=3.0)
+        float interiorY = GreedyVoxelMesher.GetFluidCornerElevation(world, 5, 2, 5);
+        Assert.InRange(interiorY, 2.999f, 3.001f);
+
+        var meshes = new List<ChunkMeshData>();
+        world.RemeshDirty(mesher, meshes);
+        Assert.Single(meshes);
+
+        bool foundSlopedShoreNormal = false;
+        var normals = meshes[0].FluidNormalsSpan;
+        for (int i = 0; i < normals.Length; i++)
+        {
+            if (normals[i].Y > 0.3f && normals[i].Y < 0.99f)
+            {
+                foundSlopedShoreNormal = true;
+                break;
+            }
+        }
+        Assert.True(foundSlopedShoreNormal, "Shoreline water must emit smoothly sloped normals instead of flat square blocks.");
+    }
 }

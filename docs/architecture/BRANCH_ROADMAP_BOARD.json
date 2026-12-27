@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-27T13:18:00+13:00",
+  "updatedAt": "2026-12-27T14:55:00+13:00",
   "shaunQuickstart": "Run `git pull`, pick any branch with status `OPEN_FOR_SHAUN` (never touch `IN_PROGRESS_LOCAL` or `LOCKED_BY_PREREQ`), checkout `branchName`, execute all `milestones` under AGENTS.md, pass `scripts/verify_all.ps1` + 2-seat Read-Only Tribunal, and push the branch.",
   "branches": [
     {
@@ -26,7 +26,9 @@
         "branch_shaun_cryogenic_brine_pipes",
         "branch_shaun_piezo_crystal_resonators",
         "branch_shaun_electrostatic_dust_precipitators",
-        "branch_shaun_acoustic_cavern_sonar"
+        "branch_shaun_acoustic_cavern_sonar",
+        "branch_shaun_thermoelectric_peltier_coolers",
+        "branch_shaun_bioluminescent_spore_lanterns"
       ],
       "lanePaths": [
         "src/Chimera.Core/",
@@ -363,7 +365,7 @@
       "id": "branch_shaun_electrostatic_dust_precipitators",
       "branchName": "feat/shaun-electrostatic-dust-precipitators",
       "title": "Electrostatic Dust Precipitators, High-Voltage Ionizers & Cavern Particulate Scrubbing",
-      "status": "OPEN_FOR_SHAUN",
+      "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
@@ -383,7 +385,7 @@
       "id": "branch_shaun_acoustic_cavern_sonar",
       "branchName": "feat/shaun-acoustic-cavern-sonar",
       "title": "Acoustic Cavern Sonar, Subterranean Echolocation Tomographs & Void Mapping",
-      "status": "OPEN_FOR_SHAUN",
+      "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
@@ -395,6 +397,46 @@
       "milestones": [
         "M1: Pure C# 0-GC AcousticCavernSonarEngine with airborne/rockborne P-wave time-of-flight reflection & material acoustic impedance",
         "M2: Couple subterranean void/ore pocket echo tomography to VoxelWorld & FogOfWar discovery",
+        "M3: 1,000-tick chaos fuzz tests (0B GC) + causal_lattice.json update"
+      ],
+      "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
+    },
+    {
+      "id": "branch_shaun_thermoelectric_peltier_coolers",
+      "branchName": "feat/shaun-thermoelectric-peltier-coolers",
+      "title": "Thermoelectric Peltier Coolers, Solid-State Heat Pumps & Dew-Point Condensation",
+      "status": "OPEN_FOR_SHAUN",
+      "owner": "SHAUN",
+      "prerequisites": ["trunk_main"],
+      "unlocks": [],
+      "lanePaths": [
+        "src/Chimera.Core/Physics/ThermoelectricPeltierCoolerEngine.cs",
+        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.ThermoelectricPeltierCoolers.cs",
+        "src/Chimera.Tests/Physics/ThermoelectricPeltierCoolerEngineTests.cs"
+      ],
+      "milestones": [
+        "M1: Pure C# 0-GC ThermoelectricPeltierCoolerEngine with Seebeck/Peltier coefficient flux, Joule heating & Fourier back-conduction",
+        "M2: Couple cold-side condensation harvesting & hot-side exhaust heat sinks to VoxelWorld & DfThermodynamicsEngine",
+        "M3: 1,000-tick chaos fuzz tests (0B GC) + causal_lattice.json update"
+      ],
+      "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
+    },
+    {
+      "id": "branch_shaun_bioluminescent_spore_lanterns",
+      "branchName": "feat/shaun-bioluminescent-spore-lanterns",
+      "title": "Bioluminescent Spore Lanterns, Luciferin-Luciferase Kinetics & Subterranean Myco-Beacons",
+      "status": "OPEN_FOR_SHAUN",
+      "owner": "SHAUN",
+      "prerequisites": ["trunk_main"],
+      "unlocks": [],
+      "lanePaths": [
+        "src/Chimera.Core/Ecology/BioluminescentSporeLanternEngine.cs",
+        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.BioluminescentSporeLanterns.cs",
+        "src/Chimera.Tests/Ecology/BioluminescentSporeLanternEngineTests.cs"
+      ],
+      "milestones": [
+        "M1: Pure C# 0-GC BioluminescentSporeLanternEngine with Michaelis-Menten luciferin turnover, oxygen-gated glow & moisture coupling",
+        "M2: Couple subterranean spore lantern lux emission & fungal spore dispersion to VoxelWorld & FogOfWar visibility",
         "M3: 1,000-tick chaos fuzz tests (0B GC) + causal_lattice.json update"
       ],
       "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"

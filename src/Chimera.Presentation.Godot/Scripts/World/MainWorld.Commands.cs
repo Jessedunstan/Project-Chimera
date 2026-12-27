@@ -132,6 +132,8 @@ public partial class MainWorld
         if (verb == "/mycelium" && HandleMyceliumTelegraphCommand(parts)) return;
         if (verb == "/cryopipe" && HandleCryogenicBrinePipesCommand(parts)) return;
         if (verb == "/piezo" && HandlePiezoResonatorsCommand(parts)) return;
+        if (verb == "/precipitator" && HandleElectrostaticPrecipitatorsCommand(parts)) return;
+        if ((verb == "/cavesonar" || verb == "/acousticsonar") && HandleAcousticCavernSonarCommand(parts)) return;
         if (HandleMultiplayerPortalCommand(parts)) return;
         if (!isSlashCommand && TryHandleVoiceCommandFallback(dispatchCmd)) return;
         if (TryAnswerUnknownVoiceLine(cmd)) return;

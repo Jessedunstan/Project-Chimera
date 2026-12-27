@@ -4,10 +4,14 @@ using System.Globalization;
 using Godot;
 using Chimera.Core.Common;
 using Chimera.Core.Ecology;
+using Chimera.Core.Ecology.Behavior;
+using Chimera.Core.Ecology.FoodWeb;
+using Chimera.Core.Genetics;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Physics.Hydrology;
 using Chimera.Core.Presentation;
 using Chimera.Core.Simulation;
+using Chimera.Core.WorldGen.CavernBiomes;
 using CoreVoxel = Chimera.Core.Voxels.Voxel;
 using GColor = Godot.Color;
 using GVector3 = Godot.Vector3;
@@ -67,6 +71,9 @@ public partial class MainWorld
         public SVector3 JailAnchor;
 
         public AllometricWyvernState Wyvern;
+        public CreatureSomaticState WyvernSomatic;
+        public MultiSpeciesGenome WyvernGenome;
+        public float Daylight01;
         public SVector3 WyvernAnchor;
 
         public PressurizedSubmarineState Submarine;
@@ -116,6 +123,8 @@ public partial class MainWorld
     private SVector3 _cdJailAnchor;
 
     private AllometricWyvernState _wyvernState;
+    private CreatureSomaticState _wyvernSomatic;
+    private MultiSpeciesGenome _wyvernGenome;
     private SVector3 _cdWyvernAnchor;
 
     private PressurizedSubmarineState _submarineState;
@@ -205,6 +214,16 @@ public partial class MainWorld
         _cdSubmarineAnchor = new SVector3(oceanOrigin.X + 6.0f, _config.WaterSeaLevelY, oceanOrigin.Z + 6.0f);
 
         _wyvernState = AllometricWyvernState.CreateHatchling();
+        ulong wyvernSeed = (_config.Seed != 0 ? _config.Seed : 0x3249654f4f44954UL) ^ 0x7799AABBUL;
+        _wyvernGenome = MultiSpeciesGenome.CreateDefault(SpeciesArchetype.SubterraneanLizard, wyvernSeed);
+        _wyvernSomatic = CreatureSomaticState.FromMultiSpeciesGenome(
+            in _wyvernGenome,
+            isNocturnal: false,
+            isCarnivore: true,
+            initialHunger01: _wyvernState.Vitality.Hunger01,
+            initialDaylight01: 1.0f);
+        _wyvernState.Vitality.BodyScale = _wyvernSomatic.SizeScale;
+        _wyvernState.Vitality.MetabolicRate = _wyvernSomatic.MetabolismScale;
         _submarineState = new PressurizedSubmarineState
         {
             DepthMeters = 4.0f,
@@ -276,6 +295,59 @@ public partial class MainWorld
         }
 
         const float dt = SimulationConstants.FixedMicroDeltaTime;
+        float daylight01 = CavernAtmosphereBlender.EvaluateDayNight(microTick).Daylight01;
+        float wyvernThreat = ComputeNormalizedDiluvianHazard();
+        if (_heroKinematicBody.Position != SVector3.Zero &&
+            SVector3.DistanceSquared(_heroKinematicBody.Position, _cdWyvernAnchor) < 36.0f &&
+            _wyvernState.Stage == WyvernGrowthStage.Hatchling)
+        {
+            wyvernThreat = MathF.Max(wyvernThreat, 0.35f);
+        }
+        bool wyvernExerting = _wyvernSomatic.BehaviorMode == CreatureBehaviorMode.Hunting ||
+                              _wyvernSomatic.BehaviorMode == CreatureBehaviorMode.Fleeing;
+        _wyvernSomatic.StepSomatic(
+            microTick,
+            dt,
+            daylight01,
+            wyvernExerting,
+            hasTarget: _wyvernSomatic.Hunger01 > 0.42f,
+            threatLevel01: wyvernThreat);
+        _wyvernState.Vitality.Fear01 = MathF.Max(_wyvernState.Vitality.Fear01, _wyvernSomatic.Fear01);
+        _wyvernState.Vitality.Step(dt, daylight01, wyvernExerting);
+
+        // Real predatory biomass consumption from FoodWebEcosystem when hungry and awake (0B GC)
+        if (_wyvernSomatic.IsSleeping == 0 &&
+            _wyvernSomatic.Hunger01 > 0.45f &&
+            (microTick % 60UL) == 37UL &&
+            _ecosystemSim?.FoodWeb != null)
+        {
+            float biteKg = Math.Clamp(_wyvernState.BiomassKg * 0.04f, 0.35f, 4.0f);
+            float preyKg = _wyvernSomatic.ConsumePreyBiomass(
+                biteKg,
+                MathF.Max(4.5f, _wyvernState.BiomassKg),
+                _ecosystemSim.FoodWeb,
+                predatorSpeciesId: null,
+                preySpeciesId: null,
+                fallbackPreyLevel: TrophicLevel.PrimaryConsumer,
+                microTickIndex: microTick);
+            if (preyKg > 0.0f)
+            {
+                _wyvernState.FeedBiomass(preyKg);
+            }
+        }
+
+        _wyvernState.Vitality.Hunger01 = _wyvernSomatic.Hunger01;
+        _wyvernState.Vitality.Stamina01 = _wyvernSomatic.Stamina01;
+        _wyvernState.Vitality.RestEnergy01 = 1.0f - _wyvernSomatic.Fatigue01;
+        _wyvernState.Vitality.Fear01 = _wyvernSomatic.Fear01;
+        _wyvernState.Vitality.ActivityPhase = _wyvernSomatic.BehaviorMode switch
+        {
+            CreatureBehaviorMode.Resting => CreatureVitalityPhase.Resting,
+            CreatureBehaviorMode.Hunting => CreatureVitalityPhase.Hunting,
+            CreatureBehaviorMode.Fleeing => CreatureVitalityPhase.Fleeing,
+            _ => CreatureVitalityPhase.Foraging
+        };
+
         _pickpocketJailEngine.Step(dt, _cdJailWallsIntact);
         float prevSubDepth = _submarineState.DepthMeters;
         _submarineState.Step(dt, _submarineTargetBallast01);
@@ -372,16 +444,27 @@ public partial class MainWorld
             };
         }
 
-        // 2. CD-7 Allometric Wyvern
+        // 2. CD-7 Allometric Wyvern (Somatic, Circadian, Genetics & FoodWeb expression)
         if (_cdWyvernNode != null && _cdWyvernBodyMesh != null && _cdWyvernLeftWingMesh != null && _cdWyvernRightWingMesh != null && _cdWyvernBodyMat != null)
         {
-            _cdWyvernNode.Position = new GVector3(snap.WyvernAnchor.X, snap.WyvernAnchor.Y + 0.45f, snap.WyvernAnchor.Z);
-            float span = Math.Max(0.85f, snap.Wyvern.WingspanMeters);
-            float bodyScale = Math.Clamp(span * 0.32f, 0.30f, 2.20f);
-            _cdWyvernBodyMesh.Scale = new GVector3(bodyScale, bodyScale, bodyScale * 1.35f);
+            bool isSleeping = snap.WyvernSomatic.IsSleeping != 0 || snap.WyvernSomatic.BehaviorMode == CreatureBehaviorMode.Resting;
+            bool isHunting = !isSleeping && snap.WyvernSomatic.BehaviorMode == CreatureBehaviorMode.Hunting;
+            bool isFleeing = !isSleeping && (snap.WyvernSomatic.BehaviorMode == CreatureBehaviorMode.Fleeing || snap.WyvernSomatic.Fear01 > 0.55f);
 
-            float flap = MathF.Sin((float)snap.SimTimeSeconds * 3.8f) * 0.32f;
-            float halfSpan = span * 0.5f;
+            float settleY = isSleeping ? 0.28f : 0.45f;
+            _cdWyvernNode.Position = new GVector3(snap.WyvernAnchor.X, snap.WyvernAnchor.Y + settleY, snap.WyvernAnchor.Z);
+            float span = Math.Max(0.85f, snap.Wyvern.WingspanMeters);
+            float geneticScale = Math.Clamp(snap.WyvernSomatic.SizeScale > 0.0f ? snap.WyvernSomatic.SizeScale : 1.0f, 0.65f, 1.65f);
+            float bodyScale = Math.Clamp(span * 0.32f * geneticScale, 0.30f, 2.40f);
+            _cdWyvernBodyMesh.Scale = new GVector3(bodyScale, isSleeping ? bodyScale * 0.80f : bodyScale, bodyScale * 1.35f);
+
+            float staminaAmp = Math.Clamp(0.40f + 0.60f * snap.WyvernSomatic.Stamina01, 0.30f, 1.0f);
+            float flapFreq = isSleeping ? 0.9f : (isFleeing ? 6.4f : (isHunting ? 5.0f : 3.6f));
+            float flapAmp = isSleeping ? 0.05f : (0.32f * staminaAmp * (isHunting || isFleeing ? 1.25f : 1.0f));
+            float flap = isSleeping
+                ? -0.42f + MathF.Sin((float)snap.SimTimeSeconds * flapFreq) * flapAmp
+                : MathF.Sin((float)snap.SimTimeSeconds * flapFreq) * flapAmp;
+            float halfSpan = span * 0.5f * geneticScale;
             _cdWyvernLeftWingMesh.Position = new GVector3(-bodyScale * 0.45f, bodyScale * 0.25f, 0.0f);
             _cdWyvernLeftWingMesh.Scale = new GVector3(halfSpan, bodyScale * 0.12f, bodyScale * 0.75f);
             _cdWyvernLeftWingMesh.Rotation = new GVector3(0.0f, 0.0f, flap);
@@ -391,7 +474,9 @@ public partial class MainWorld
             _cdWyvernRightWingMesh.Rotation = new GVector3(0.0f, 0.0f, -flap);
 
             float heatGlow = Math.Clamp(snap.Wyvern.BreathThermalEnergyKj / 6500.0f, 0.0f, 1.0f);
-            _cdWyvernBodyMat.AlbedoColor = snap.Wyvern.Stage switch
+            float stateGlow = isSleeping ? 0.15f : (isFleeing ? 1.35f : (isHunting ? 1.20f : 1.0f));
+            float hungerDim = 1.0f - Math.Clamp(snap.WyvernSomatic.Hunger01 * 0.20f, 0.0f, 0.20f);
+            GColor stageColor = snap.Wyvern.Stage switch
             {
                 WyvernGrowthStage.Hatchling => new GColor(0.75f, 0.42f, 0.24f),
                 WyvernGrowthStage.Juvenile => new GColor(0.84f, 0.34f, 0.18f),
@@ -399,8 +484,12 @@ public partial class MainWorld
                 WyvernGrowthStage.RideableDragon => new GColor(0.96f, 0.22f, 0.12f),
                 _ => new GColor(0.8f, 0.3f, 0.2f)
             };
-            _cdWyvernBodyMat.Emission = new GColor(1.0f, 0.45f, 0.12f);
-            _cdWyvernBodyMat.EmissionEnergyMultiplier = 0.25f + heatGlow * 2.2f;
+            _cdWyvernBodyMat.AlbedoColor = new GColor(
+                Math.Clamp(stageColor.R * hungerDim, 0.1f, 1.0f),
+                Math.Clamp(stageColor.G * hungerDim * (isFleeing ? 1.15f : 1.0f), 0.1f, 1.0f),
+                Math.Clamp(stageColor.B * (isFleeing ? 1.35f : hungerDim), 0.1f, 1.0f));
+            _cdWyvernBodyMat.Emission = isFleeing ? new GColor(0.55f, 0.85f, 1.0f) : new GColor(1.0f, 0.45f, 0.12f);
+            _cdWyvernBodyMat.EmissionEnergyMultiplier = (0.25f + heatGlow * 2.2f) * stateGlow * staminaAmp;
         }
 
         // 3. CD-8 Pressurized Submarine
@@ -813,11 +902,24 @@ public partial class MainWorld
                     break;
 
                 case Cd5To10RequestKind.FeedWyvern:
-                    _wyvernState.FeedBiomass(req.FloatA);
+                {
+                    float consumed = _ecosystemSim?.FoodWeb != null
+                        ? _wyvernSomatic.ConsumePreyBiomass(req.FloatA, MathF.Max(4.5f, _wyvernState.BiomassKg), _ecosystemSim.FoodWeb, null, null, TrophicLevel.PrimaryConsumer, _oceanLastSimTick)
+                        : _wyvernSomatic.ConsumePreyBiomass(req.FloatA, MathF.Max(4.5f, _wyvernState.BiomassKg), null, null, null, TrophicLevel.PrimaryConsumer, _oceanLastSimTick);
+                    if (consumed > 0.0f) _wyvernState.FeedBiomass(consumed);
                     break;
+                }
 
                 case Cd5To10RequestKind.ResetWyvern:
                     _wyvernState = AllometricWyvernState.CreateHatchling();
+                    _wyvernSomatic = CreatureSomaticState.FromMultiSpeciesGenome(
+                        in _wyvernGenome,
+                        isNocturnal: false,
+                        isCarnivore: true,
+                        initialHunger01: _wyvernState.Vitality.Hunger01,
+                        initialDaylight01: 1.0f);
+                    _wyvernState.Vitality.BodyScale = _wyvernSomatic.SizeScale;
+                    _wyvernState.Vitality.MetabolicRate = _wyvernSomatic.MetabolismScale;
                     break;
 
                 case Cd5To10RequestKind.SetSubmarineBallast:
@@ -884,6 +986,9 @@ public partial class MainWorld
         frame.JailAnchor = _cdJailAnchor;
 
         frame.Wyvern = _wyvernState;
+        frame.WyvernSomatic = _wyvernSomatic;
+        frame.WyvernGenome = _wyvernGenome;
+        frame.Daylight01 = CavernAtmosphereBlender.EvaluateDayNight(microTick).Daylight01;
         frame.WyvernAnchor = _cdWyvernAnchor;
 
         frame.Submarine = _submarineState;

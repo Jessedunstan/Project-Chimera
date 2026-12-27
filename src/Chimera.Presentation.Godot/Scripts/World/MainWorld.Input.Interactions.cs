@@ -77,10 +77,14 @@ public partial class MainWorld
         }
     }
 
-    /// <summary>Right click on a colonist or troglodyte, an open-air item use, a minecart or a gear clutch. True: the event is consumed.</summary>
+    /// <summary>Right click on a colonist or troglodyte, an open-air item use, a minecart, a gear clutch, or a Phase E2 mobile mount. True: the event is consumed.</summary>
     private bool TryHandleEntityAndItemTargetInput(bool isTroglodyte, SimItemArchetypeId heldArchetype, SVector3 origin, SVector3 dir, float maxDist, Vector3 camPos, Vector3 camFwd)
     {
-        if ((_targetedEntityIsPawn || isTroglodyte) && _targetedEntityId != 0 && _targetedEntityDistance <= 4.0f)
+        VoxelRaycastHit worldHit = VoxelRaycastHit.None;
+        bool isTargetingWorldBlock = _voxelWorld != null && VoxelRaycast.Cast(_voxelWorld, origin, dir, maxDistance: maxDist, out worldHit);
+
+        if ((_targetedEntityIsPawn || isTroglodyte) && _targetedEntityId != 0 && _targetedEntityDistance <= 4.0f &&
+            (!isTargetingWorldBlock || worldHit.Distance + 0.15f >= _targetedEntityDistance))
         {
             var entityAction = SimItemActionDispatcher.EvaluateEntityTargetAction(heldArchetype, isTroglodyte);
             if (entityAction.Handled)
@@ -102,7 +106,6 @@ public partial class MainWorld
         }
 
         // Self-Consumption / Equipment Priority via Unmanaged Dispatcher into open air (not targeting a world block)
-        bool isTargetingWorldBlock = VoxelRaycast.Cast(_voxelWorld, origin, dir, maxDistance: maxDist, out _);
         if (!isTargetingWorldBlock)
         {
             var openAirAction = SimItemActionDispatcher.EvaluateOpenAirAction(heldArchetype, in _heroWaterBucketState);
@@ -136,17 +139,25 @@ public partial class MainWorld
             }
         }
 
-        // In-World Dwarven Minecart Mounting & Kinetic Riding Priority (Law IV, VIII, IX)
-        if (_mechanicalPresenter != null && _mechanicalPresenter.IsTargetingMinecart(camPos, camFwd, maxDist, out _))
+        // In-World Dwarven Minecart Mounting & Kinetic Riding Priority (Law IV, VIII, IX) with VoxelRaycast occlusion check
+        if (_mechanicalPresenter != null && _mechanicalPresenter.IsTargetingMinecart(camPos, camFwd, maxDist, out var cartPos) &&
+            (!isTargetingWorldBlock || worldHit.Distance + 0.35f >= camPos.DistanceTo(cartPos)))
         {
             TriggerToggleMinecartRide();
             return true;
         }
 
-        // In-World Mechanical Power Grid Gear Clutch Priority (Law IV, VIII, IX)
-        if (IsTargetingGearClutch(camPos, camFwd, maxDist, out _))
+        // In-World Mechanical Power Grid Gear Clutch Priority (Law IV, VIII, IX) with VoxelRaycast occlusion check
+        if (IsTargetingGearClutch(camPos, camFwd, maxDist, out var clutchPos) &&
+            (!isTargetingWorldBlock || worldHit.Distance + 0.35f >= camPos.DistanceTo(clutchPos)))
         {
             TriggerToggleGearClutch();
+            return true;
+        }
+
+        // Phase E2 Mobile Crab Carapace placement & Flying Mount riding via VoxelRaycast.Cast + AabbVoxelCollider
+        if (TryHandlePhaseEMobileMountsInteraction(origin, dir, maxDist, heldArchetype))
+        {
             return true;
         }
         return false;

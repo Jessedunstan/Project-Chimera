@@ -100,7 +100,14 @@ public partial class MainWorld
                         SteerCrabFromRider(intent.MoveDirection);
                         intent = default;
                     }
-                    if (!TryStepHeroOnCrabDeck(in intent) && !TryStepHeroOnSkyIsland(in intent)) AabbVoxelCollider.Step(_voxelWorld, ref _heroKinematicBody, in intent, _stratigraphy, carriedMalachorMassKg: carriedMalachorKg, liftMalachorMassKg: ComputeMalachorLiftKg());
+                    if (!TryStepHeroOnCrabDeck(in intent) &&
+                        !TryStepHeroOnSkyIsland(in intent) &&
+                        !TryStepHeroInHollowEarthDimension(in intent, ref _heroKinematicBody) &&
+                        !TryStepHeroInGraduatedProvingGrounds(in intent, ref _heroKinematicBody) &&
+                        !TryStepHeroInManaBossArena(in intent, ref _heroKinematicBody))
+                    {
+                        AabbVoxelCollider.Step(_voxelWorld, ref _heroKinematicBody, in intent, _stratigraphy, carriedMalachorMassKg: carriedMalachorKg, liftMalachorMassKg: ComputeMalachorLiftKg());
+                    }
                     ResolveHeroPlatformAndEntityCollisions(in fate);
                 }
                 bool groundedOnDetonateBody = _heroKinematicBody.IsGrounded;
@@ -568,7 +575,6 @@ public partial class MainWorld
 
                 if (inDimBounds)
                 {
-                    ResolveHeroSolidGrid(dimAnchor, new VoxelVolumeSolidSampler(_hollowDimensionEngine.DimensionWorld));
                     for (int i = 0; i < dimSnap.EntityCount; i++)
                     {
                         ref readonly HollowEarthEcologyEntity ent = ref dimSnap.Entities[i];
@@ -661,16 +667,8 @@ public partial class MainWorld
             ResolveHeroHorizontalEntitySeparation(vs.Position - new SVector3(0f, 0.6f, 0f), entityRadius: 1.6f, entityHeight: 1.8f);
         }
 
-        // 8. Mana Boss Arena active boss bodies
-        for (int i = 0; i < _bossBodyMeshes.Length; i++)
-        {
-            var bm = _bossBodyMeshes[i];
-            if (bm != null && bm.Visible)
-            {
-                var bp = bm.GlobalPosition;
-                ResolveHeroHorizontalEntitySeparation(new SVector3(bp.X, bp.Y - 1.2f, bp.Z), entityRadius: 1.35f, entityHeight: 2.8f);
-            }
-        }
+        // 8. Mana Boss Arena plinths, 8 perimeter monoliths, chrysalis pods & scaled boss bodies
+        ResolveManaBossArenaCollisions();
 
         // 9. CD-5..10 Actors & Platforms (Jail Cell, Criminals, Wyvern, Submarine, Airship)
         TryGetCd5To10CollisionSnapshot(out var cdSnap);
@@ -751,25 +749,12 @@ public partial class MainWorld
             ResolveHeroObbPlatformCollision(airCenter + SVector3.Transform(new SVector3(0f, 0.8f, 0f), airRot), airRot, new SVector3(1.6f, 1.1f, 4.2f), airVel, stepUpHeight: 0.6f);
         }
 
-        // 10. Graduated Proving Grounds, UnifiedPhysics, ThermalNecro, AssetStudio, Campfire & SnowTestSite
-        if (_graduatedRadialExplorerMesh != null && _graduatedRadialExplorerMesh.Visible)
+        // 10. Graduated Proving Grounds, UnifiedPhysics, ThermalNecro, AssetStudio, Campfire, SnowTestSite & Arena/Bestiary Sites
+        Span<(SVector3 FeetPos, float Radius, float Height)> gradCaps = stackalloc (SVector3, float, float)[20];
+        int gradCount = CopyGraduatedProvingColliderCapsules(gradCaps);
+        for (int i = 0; i < gradCount; i++)
         {
-            var ep = _graduatedRadialExplorerMesh.GlobalPosition;
-            ResolveHeroHorizontalEntitySeparation(new SVector3(ep.X, ep.Y - 0.45f, ep.Z), entityRadius: 0.45f, entityHeight: 1.1f);
-        }
-        if (TryGetGraduatedHollowCollisionBounds(out SVector3 hollowCenter, out float hollowOuterRadius))
-        {
-            float maxDist = hollowOuterRadius + 2.5f;
-            if (SVector3.DistanceSquared(_heroKinematicBody.Position, hollowCenter) <= maxDist * maxDist)
-            {
-                lock (_graduatedProvingLock)
-                {
-                    if (_graduatedHollowWorld != null)
-                    {
-                        ResolveHeroSolidGrid(SVector3.Zero, new VoxelVolumeSolidSampler(_graduatedHollowWorld.World));
-                    }
-                }
-            }
+            ResolveHeroHorizontalEntitySeparation(gradCaps[i].FeetPos, gradCaps[i].Radius, gradCaps[i].Height);
         }
         if (_graduatedUnifiedInitialized)
         {
@@ -855,6 +840,25 @@ public partial class MainWorld
                 ResolveHeroHorizontalEntitySeparation(snowCaps[i].FeetPos, snowCaps[i].Radius, snowCaps[i].Height);
             }
         }
+        if (_creatureBestiarySite != null)
+        {
+            Span<(SVector3 FeetPos, float Radius, float Height)> bestiaryCaps = stackalloc (SVector3, float, float)[24];
+            int bestiaryCount = _creatureBestiarySite.CopyColliderCapsules(bestiaryCaps);
+            for (int i = 0; i < bestiaryCount; i++)
+            {
+                ResolveHeroHorizontalEntitySeparation(bestiaryCaps[i].FeetPos, bestiaryCaps[i].Radius, bestiaryCaps[i].Height);
+            }
+        }
+        if (_botNeuroArenaSite != null)
+        {
+            _botNeuroArenaSite.ApplyHeroBoulderPush(_heroKinematicBody.Position, _heroKinematicBody.Velocity, _heroKinematicBody.HalfExtents.X);
+            Span<(SVector3 FeetPos, float Radius, float Height)> neuroCaps = stackalloc (SVector3, float, float)[64];
+            int neuroCount = _botNeuroArenaSite.CopyColliderCapsules(neuroCaps);
+            for (int i = 0; i < neuroCount; i++)
+            {
+                ResolveHeroHorizontalEntitySeparation(neuroCaps[i].FeetPos, neuroCaps[i].Radius, neuroCaps[i].Height);
+            }
+        }
 
         // 11. Phase E1 Hero Traversal & Combat Overlay Targets (Boss Gauntlet Guardian & Grapple-Throw Target)
         if (TryGetPhaseECollisionTargets(
@@ -877,6 +881,13 @@ public partial class MainWorld
 
         // 12. Co-op Airship OBB Voxel Hull & Relative-Frame Deck Walking
         ResolveCoopAirshipDeckCollision();
+
+        // 13. Micro-Voxel Forest Standing Trunks, Buttress Roots & Rooted Stumps (0B GC, all 14 species)
+        _microVoxelForestPresenter?.ResolveHeroTrunkCollision(
+            ref _heroKinematicBody.Position,
+            ref _heroKinematicBody.Velocity,
+            _heroKinematicBody.HalfExtents.X,
+            _heroKinematicBody.HalfExtents.Y * 2.0f);
     }
 
     private void ResolveHeroObbPlatformCollision(

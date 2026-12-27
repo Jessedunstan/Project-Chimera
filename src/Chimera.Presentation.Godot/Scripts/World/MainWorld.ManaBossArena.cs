@@ -4,8 +4,12 @@ using System.Globalization;
 using Godot;
 using Chimera.Core.Abyssal;
 using Chimera.Core.Common;
+using Chimera.Core.Macro.Materials;
 using Chimera.Core.Micro.Anatomy;
+using Chimera.Core.Physics;
 using Chimera.Core.Presentation;
+using Chimera.Core.Voxels;
+using SQuat = System.Numerics.Quaternion;
 using SVector3 = System.Numerics.Vector3;
 
 namespace Chimera.Presentation.Godot.World;
@@ -72,9 +76,12 @@ public partial class MainWorld
 
     private bool _manaBossPanelDesiredVisible;
     private bool _manaBossDioramaDesiredVisible;
+    private bool _manaBossDioramaAnchorCaptured;
+    private SVector3 _manaBossDioramaAnchorWorld;
     private bool _manaBossUseSimulatedDepth;
     private float _manaBossSimulatedDepthMeters = 3222.0f;
     private int _manaBossSimulatedArenaIndex = -1;
+    private VoxelWorld? _manaBossArenaWorld;
 
     // Main-thread Godot procedural nodes (strict CW winding + cull_back; zero BoxMesh/SphereMesh)
     private CanvasLayer? _manaBossCanvas;
@@ -130,6 +137,8 @@ public partial class MainWorld
 
         _manaBossUseSimulatedDepth = false;
         _manaBossSimulatedArenaIndex = -1;
+        _manaBossDioramaAnchorCaptured = false;
+        EnsureManaBossArenaVoxelWorldBuilt();
         _manaBossSnapshotBuffer ??= new DoubleBufferedSnapshot<ManaBossArenaSnapshotFrame>(_manaBossSnapshotBuffers[0]);
 
         ManaPoisoningAndBossArenaSnapshot initialSummary = new()
@@ -391,6 +400,7 @@ public partial class MainWorld
 
                 case ManaBossArenaRequestKind.ToggleDiorama:
                     _manaBossDioramaDesiredVisible = !_manaBossDioramaDesiredVisible;
+                    if (!_manaBossDioramaDesiredVisible) _manaBossDioramaAnchorCaptured = false;
                     _manaBossPanelDesiredVisible = true;
                     break;
 
@@ -407,6 +417,8 @@ public partial class MainWorld
                         initialSpiritBeastLevel: 0);
                     _manaBossUseSimulatedDepth = false;
                     _manaBossSimulatedArenaIndex = -1;
+                    _manaBossDioramaAnchorCaptured = false;
+                    EnsureManaBossArenaVoxelWorldBuilt();
                     break;
                 }
             }
@@ -693,6 +705,186 @@ public partial class MainWorld
         }
     }
 
+    private void EnsureManaBossArenaVoxelWorldBuilt()
+    {
+        if (_manaBossArenaWorld != null) return;
+
+        var world = new VoxelWorld { Stratigraphy = null };
+        const int radius = 22;
+        using (world.BeginStructureStamp())
+        {
+            for (int x = -radius; x <= radius; x++)
+            {
+                for (int z = -radius; z <= radius; z++)
+                {
+                    int distSq = x * x + z * z;
+                    if (distSq > radius * radius) continue;
+
+                    world.SetVoxel(x, -2, z, Chimera.Core.Voxels.Voxel.CreateSolid(MaterialId.RockSlade));
+                    world.SetVoxel(x, -1, z, Chimera.Core.Voxels.Voxel.CreateSolid(MaterialId.RockObsidian));
+                    for (int y = 0; y <= 12; y++)
+                    {
+                        world.SetVoxel(x, y, z, Chimera.Core.Voxels.Voxel.Air);
+                    }
+                }
+            }
+
+            // 8 obsidian monolith pillars matching BuildProceduralArenaPillarRingMesh()
+            for (int k = 0; k < 8; k++)
+            {
+                float ang = k * (MathF.Tau / 8.0f);
+                int px = (int)MathF.Round(MathF.Cos(ang) * 20.0f);
+                int pz = (int)MathF.Round(MathF.Sin(ang) * 20.0f);
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    for (int dz = -1; dz <= 1; dz++)
+                    {
+                        for (int py = 0; py <= 6; py++)
+                        {
+                            world.SetVoxel(px + dx, py, pz + dz, Chimera.Core.Voxels.Voxel.CreateSolid(MaterialId.RockObsidian));
+                        }
+                        if (dx == 0 && dz == 0)
+                        {
+                            world.SetVoxel(px, 7, pz, Chimera.Core.Voxels.Voxel.CreateSolid(MaterialId.GemCrystal));
+                        }
+                    }
+                }
+            }
+        }
+        _manaBossArenaWorld = world;
+    }
+
+    /// <summary>
+    /// Steps Hero 60Hz <see cref="AabbVoxelCollider.Step"/> against <see cref="_manaBossArenaWorld"/>
+    /// when physically inside a deep-layer <see cref="TerritorialBossArena"/> (0-byte steady-state GC).
+    /// </summary>
+    internal bool TryStepHeroInManaBossArena(in KinematicInput intent, ref KinematicBodyState heroBody)
+    {
+        if (!_manaBossInitialized || _manaBossSnapshotBuffer == null || _manaBossArenaWorld == null)
+        {
+            return false;
+        }
+
+        ManaBossArenaSnapshotFrame snap = _manaBossSnapshotBuffer.Current;
+        if (!snap.IsInitialized || snap.EffectiveEvalDepthMeters < AbyssalManaLayerSettings.TwoMilesMeters * 0.95f)
+        {
+            return false;
+        }
+
+        int count = Math.Min(snap.Summary.ArenaCount, ManaPoisoningAndBossArenaEngine.MaxBosses);
+        for (int i = 0; i < count; i++)
+        {
+            ref readonly TerritorialBossArena arena = ref snap.Arenas[i];
+            SVector3 localFeet = heroBody.Position - arena.CenterPosition;
+            float r = arena.RadiusMeters + 4.0f;
+            if ((localFeet.X * localFeet.X) + (localFeet.Z * localFeet.Z) <= r * r &&
+                localFeet.Y >= -3.0f && localFeet.Y <= 16.0f)
+            {
+                var localBody = new KinematicBodyState(localFeet, heroBody.HalfExtents)
+                {
+                    Velocity = heroBody.Velocity,
+                    Flags = heroBody.Flags
+                };
+                AabbVoxelCollider.Step(
+                    _manaBossArenaWorld,
+                    ref localBody,
+                    in intent,
+                    stratigraphy: null,
+                    carriedMalachorMassKg: ComputeCarriedMalachorMassKg(),
+                    liftMalachorMassKg: ComputeMalachorLiftKg());
+                heroBody.Position = arena.CenterPosition + localBody.Position;
+                heroBody.Velocity = localBody.Velocity;
+                heroBody.Flags = localBody.Flags;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Resolves Hero physical collisions against active <see cref="TerritorialBossArena"/> plinths,
+    /// 8 perimeter monolith pillars, <see cref="ManaLakeMetamorphosis"/> chrysalis pods, and
+    /// <see cref="AdolescentBoss"/> bodies (both full-scale and grounded diorama, 0B GC).
+    /// </summary>
+    internal void ResolveManaBossArenaCollisions()
+    {
+        if (!_manaBossInitialized || _manaBossSnapshotBuffer == null) return;
+        ManaBossArenaSnapshotFrame snap = _manaBossSnapshotBuffer.Current;
+        if (!snap.IsInitialized) return;
+
+        bool inDeepLayer = snap.EffectiveEvalDepthMeters >= AbyssalManaLayerSettings.TwoMilesMeters * 0.95f;
+        bool diorama = !inDeepLayer && snap.DioramaVisible && _manaBossDioramaAnchorCaptured;
+        if (!inDeepLayer && !diorama) return;
+
+        float scaleFactor = diorama ? 0.14f : 1.0f;
+        SVector3 anchorOffset = SVector3.Zero;
+        if (diorama && snap.Summary.ArenaCount > 0)
+        {
+            SVector3 refArena = snap.Arenas[0].CenterPosition;
+            anchorOffset = _manaBossDioramaAnchorWorld - (refArena * scaleFactor);
+        }
+
+        int count = Math.Min(snap.Summary.BossCount, ManaPoisoningAndBossArenaEngine.MaxBosses);
+        for (int i = 0; i < count; i++)
+        {
+            ref readonly TerritorialBossArena arena = ref snap.Arenas[i];
+            ref readonly ManaLakeMetamorphosis meta = ref snap.Metamorphoses[i];
+            ref readonly AdolescentBoss boss = ref snap.Bosses[i];
+
+            SVector3 arenaWorldPos = (arena.CenterPosition * scaleFactor) + anchorOffset;
+            float rScale = (arena.RadiusMeters / 20.0f) * scaleFactor;
+
+            if (diorama)
+            {
+                ResolveHeroObbPlatformCollision(
+                    arenaWorldPos - new SVector3(0.0f, 0.25f * scaleFactor, 0.0f),
+                    SQuat.Identity,
+                    new SVector3(arena.RadiusMeters * scaleFactor, 0.25f * scaleFactor, arena.RadiusMeters * scaleFactor),
+                    SVector3.Zero,
+                    stepUpHeight: 0.65f);
+            }
+
+            // 8 obsidian monolith pillars around each arena perimeter
+            for (int k = 0; k < 8; k++)
+            {
+                float ang = k * (MathF.Tau / 8.0f);
+                SVector3 pillarPos = arenaWorldPos + new SVector3(
+                    MathF.Cos(ang) * 20.0f * rScale,
+                    3.0f * scaleFactor,
+                    MathF.Sin(ang) * 20.0f * rScale);
+                ResolveHeroObbPlatformCollision(
+                    pillarPos,
+                    SQuat.Identity,
+                    new SVector3(0.55f * rScale, 2.15f * scaleFactor, 0.55f * rScale),
+                    SVector3.Zero,
+                    stepUpHeight: 0.65f);
+            }
+
+            bool showChrysalis = boss.State is AdolescentBossState.MetamorphosingInManaLake or AdolescentBossState.RecoveringInManaLake;
+            if (showChrysalis)
+            {
+                SVector3 cWorld = (meta.LakeOriginPosition * scaleFactor) + anchorOffset;
+                float pulse = 0.85f + (0.35f * meta.ChrysalisPulsePhase01);
+                float cScale = pulse * scaleFactor;
+                ResolveHeroHorizontalEntitySeparation(
+                    cWorld - new SVector3(0.0f, 1.7f * cScale, 0.0f),
+                    MathF.Max(0.22f, 1.8f * cScale),
+                    MathF.Max(0.50f, 3.4f * cScale));
+            }
+
+            bool showBoss = boss.State is not AdolescentBossState.MetamorphosingInManaLake and not AdolescentBossState.Defeated;
+            if (showBoss)
+            {
+                SVector3 bWorld = (boss.Position * scaleFactor) + anchorOffset;
+                float bScale = boss.BodyScale * scaleFactor;
+                ResolveHeroHorizontalEntitySeparation(
+                    bWorld - new SVector3(0.0f, 1.2f * bScale, 0.0f),
+                    MathF.Max(0.26f, 1.35f * bScale),
+                    MathF.Max(0.60f, 2.8f * bScale));
+            }
+        }
+    }
+
     private void UpdateBossArena3DVisuals(ManaBossArenaSnapshotFrame snap)
     {
         if (_manaBossWorldRoot == null) return;
@@ -700,7 +892,11 @@ public partial class MainWorld
         bool inDeepLayer = snap.EffectiveEvalDepthMeters >= AbyssalManaLayerSettings.TwoMilesMeters * 0.95f;
         bool visible = inDeepLayer || snap.DioramaVisible;
         _manaBossWorldRoot.Visible = visible;
-        if (!visible) return;
+        if (!visible)
+        {
+            _manaBossDioramaAnchorCaptured = false;
+            return;
+        }
 
         SVector3 heroPos;
         lock (_heroInputLock) heroPos = _heroKinematicBody.Position;
@@ -710,10 +906,27 @@ public partial class MainWorld
         float scaleFactor = 1.0f;
         if (diorama && snap.Summary.ArenaCount > 0)
         {
+            if (!_manaBossDioramaAnchorCaptured)
+            {
+                float ax = heroPos.X + 12.0f;
+                float az = heroPos.Z + 12.0f;
+                float groundY = heroPos.Y;
+                if (_voxelWorld != null && VoxelRaycast.Cast(_voxelWorld, new SVector3(ax, heroPos.Y + 24.0f, az), -SVector3.UnitY, 64.0f, out var hit))
+                {
+                    groundY = hit.VoxelY + 1.0f;
+                }
+                else if (_stratigraphy != null)
+                {
+                    groundY = _stratigraphy.GetSurfaceElevation((int)MathF.Floor(ax), (int)MathF.Floor(az)) + 1.0f;
+                }
+                _manaBossDioramaAnchorWorld = new SVector3(ax, groundY + 0.35f, az);
+                _manaBossDioramaAnchorCaptured = true;
+            }
+
             SVector3 refArena = snap.Arenas[0].CenterPosition;
-            anchorOffset = new Vector3(heroPos.X + 12.0f, heroPos.Y + 4.5f, heroPos.Z + 12.0f) -
-                           new Vector3(refArena.X, refArena.Y, refArena.Z) * 0.14f;
             scaleFactor = 0.14f;
+            anchorOffset = new Vector3(_manaBossDioramaAnchorWorld.X, _manaBossDioramaAnchorWorld.Y, _manaBossDioramaAnchorWorld.Z) -
+                           new Vector3(refArena.X, refArena.Y, refArena.Z) * scaleFactor;
         }
 
         int count = Math.Min(snap.Summary.BossCount, ManaPoisoningAndBossArenaEngine.MaxBosses);

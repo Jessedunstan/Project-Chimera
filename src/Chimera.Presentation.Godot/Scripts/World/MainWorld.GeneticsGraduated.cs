@@ -4,8 +4,10 @@ using System.Runtime.InteropServices;
 using Godot;
 using Chimera.Core.Ecology;
 using Chimera.Core.Ecology.Agents;
+using Chimera.Core.Ecology.Behavior;
 using Chimera.Core.Ecology.Realization;
 using Chimera.Core.Genetics;
+using Chimera.Core.Micro.Psychology;
 using Chimera.Core.Presentation;
 using Chimera.Core.Voxels;
 using Chimera.Presentation.Godot.Voxel;
@@ -58,6 +60,9 @@ public partial class MainWorld
         public float BoneDensity;
         public float KeratinPlateThickness;
         public float HungerRatio;
+        public float Stamina01;
+        public float Fear01;
+        public float SomaticSizeScale;
         public float ChronicStress;
         public float RadiationDoseGray;
         public float MutagenicSiltDensity;
@@ -74,6 +79,8 @@ public partial class MainWorld
     private EvolutionaryPhenotypeCreatureAI[] _graduatedGeneticsAgents = Array.Empty<EvolutionaryPhenotypeCreatureAI>();
     private EpigeneticState[] _graduatedEpigeneticStates = Array.Empty<EpigeneticState>();
     private PleiotropicCouplingTensor[] _graduatedPleiotropicTensors = Array.Empty<PleiotropicCouplingTensor>();
+    private readonly CreatureSomaticState[] _graduatedSomatics = new CreatureSomaticState[GraduatedGeneticsAgentCount];
+    private DwarfGenome _graduatedDwarfGenome;
     private readonly float[] _graduatedWalkPhases = new float[GraduatedGeneticsAgentCount];
     private readonly GraduatedGeneticsRenderRecord[][] _graduatedGeneticsRenderBuffers =
     {
@@ -106,6 +113,7 @@ public partial class MainWorld
         _graduatedGeneticsAgents = new EvolutionaryPhenotypeCreatureAI[GraduatedGeneticsAgentCount];
         _graduatedEpigeneticStates = new EpigeneticState[GraduatedGeneticsAgentCount];
         _graduatedPleiotropicTensors = new PleiotropicCouplingTensor[GraduatedGeneticsAgentCount];
+        _graduatedDwarfGenome = _elderGenome.LineageHash != 0 ? _elderGenome : DwarfGenome.CreateDefault(seed ^ 0xD4AF001UL);
 
         for (int i = 0; i < GraduatedGeneticsAgentCount; i++)
         {
@@ -126,6 +134,19 @@ public partial class MainWorld
             {
                 HungerRatio = spec.Hunger
             };
+
+            bool isNocturnal = spec.Species != SpeciesArchetype.Dwarf;
+            bool isCarnivore = spec.Species == SpeciesArchetype.SubterraneanLizard;
+            _graduatedSomatics[i] = CreatureSomaticState.FromMultiSpeciesGenome(
+                in genome,
+                isNocturnal,
+                isCarnivore,
+                initialHunger01: spec.Hunger,
+                initialDaylight01: Math.Clamp(_worldDaylight01, 0.05f, 1.0f));
+            if (spec.Species == SpeciesArchetype.Dwarf)
+            {
+                _graduatedSomatics[i].ApplyGenome(in _graduatedDwarfGenome);
+            }
 
             _graduatedGeneticsAgents[i] = ai;
             _graduatedEpigeneticStates[i] = epi;
@@ -207,13 +228,47 @@ public partial class MainWorld
                 MultiSpeciesGenome.EvaluateMorphologicalPhaseTransitions(ref childGenome, in epi);
                 agent.Genome = childGenome;
                 tensor = PleiotropicCouplingTensor.Mutate(in tensor, 0.02f, microTick ^ agent.EntityId);
+                if (i < _graduatedSomatics.Length)
+                {
+                    _graduatedSomatics[i].ApplyGenome(in childGenome);
+                    if (childGenome.Species == SpeciesArchetype.Dwarf)
+                    {
+                        _graduatedSomatics[i].ApplyGenome(in _graduatedDwarfGenome);
+                    }
+                }
             }
 
-            // 5. Step AI multi-modal perception & procedural locomotion coupled to live daylight
+            // 5. Step somatic homeostasis (hunger, sleep/rest, fear, stamina, circadian Daylight01) + multi-modal AI
             float surfaceLight = Math.Clamp(_worldDaylight01, 0.05f, 1.0f);
             float surfY = _stratigraphy != null ? _stratigraphy.GetSurfaceElevation((int)agent.Position.X, (int)agent.Position.Z) : 60.0f;
             float ambientLight = agent.Position.Y < surfY - 4.0f ? 0.10f : surfaceLight;
-            agent.StepTick(microTick, _voxelWorld, _graduatedGeneticsAgents.AsSpan(), ambientLightLevel: ambientLight);
+
+            ref var somatic = ref _graduatedSomatics[i];
+            if (agent.HungerRatio < somatic.Hunger01 - 0.005f)
+            {
+                // Propagate meal relief consumed via StepGraduatedGeneticsEcologyLink
+                float relief = somatic.Hunger01 - agent.HungerRatio;
+                somatic.Hunger01 = agent.HungerRatio;
+                somatic.Stamina01 = Math.Clamp(somatic.Stamina01 + relief * 0.65f, 0.0f, 1.0f);
+            }
+
+            float preSpeed = agent.Locomotion.SegmentCount > 0 ? agent.Locomotion.Chunks[0].Velocity.Length() : 0.0f;
+            bool isExerting = preSpeed > 0.65f || agent.State == RealizedBehaviorState.Hunting || agent.State == RealizedBehaviorState.Fleeing;
+            float threat = MathF.Max(epi.ChronicStressIndex * 0.65f, agent.State == RealizedBehaviorState.Fleeing ? 0.78f : 0.0f);
+            somatic.StepSomatic(microTick, dt, ambientLight, isExerting, hasTarget: agent.State == RealizedBehaviorState.Hunting, threatLevel01: threat);
+            agent.HungerRatio = somatic.Hunger01;
+
+            if (somatic.IsSleeping != 0 || somatic.Stamina01 < 0.08f)
+            {
+                // Sleeping or exhausted creatures cancel active steering and rest in place (zero infinite energy)
+                agent.Steering.CancelPath();
+                agent.Locomotion.StepSimulation(SVector3.Zero, 0.25f, 0.20f, _voxelWorld);
+            }
+            else
+            {
+                agent.StepTick(microTick, _voxelWorld, _graduatedGeneticsAgents.AsSpan(), ambientLightLevel: ambientLight);
+                agent.HungerRatio = somatic.Hunger01;
+            }
 
             // Advance gait phase from actual 60Hz Verlet head velocity
             if (agent.Locomotion.SegmentCount > 0)
@@ -253,6 +308,7 @@ public partial class MainWorld
             var agent = _graduatedGeneticsAgents[i];
             var epi = _graduatedEpigeneticStates[i];
             var tensor = _graduatedPleiotropicTensors[i];
+            ref readonly var somatic = ref _graduatedSomatics[i];
 
             SVector3 fwd = agent.Forward;
             float yaw = MathF.Atan2(fwd.X, fwd.Z);
@@ -260,15 +316,15 @@ public partial class MainWorld
                 ? agent.Locomotion.Chunks[0].Velocity.Length()
                 : 0.0f;
 
-            // Derive ecological/somatic activity phase from RealizedBehaviorState, hunger, circadian clock & stress
-            CreatureVitalityPhase phase = agent.State switch
-            {
-                RealizedBehaviorState.Hunting => CreatureVitalityPhase.Hunting,
-                RealizedBehaviorState.Fleeing => CreatureVitalityPhase.Fleeing,
-                _ => (isNight && agent.HungerRatio < 0.55f && agent.Genome.Species != SpeciesArchetype.Troglodyte) || epi.ChronicStressIndex > 0.72f
-                    ? CreatureVitalityPhase.Resting
-                    : CreatureVitalityPhase.Foraging
-            };
+            // Derive ecological/somatic activity phase directly from Core CreatureSomaticState
+            CreatureVitalityPhase phase = somatic.IsSleeping != 0 || somatic.BehaviorMode == CreatureBehaviorMode.Resting
+                ? CreatureVitalityPhase.Resting
+                : somatic.BehaviorMode switch
+                {
+                    CreatureBehaviorMode.Hunting => CreatureVitalityPhase.Hunting,
+                    CreatureBehaviorMode.Fleeing => CreatureVitalityPhase.Fleeing,
+                    _ => CreatureVitalityPhase.Foraging
+                };
 
             ref var rec = ref buf[i];
             rec.EntityId = agent.EntityId;
@@ -282,8 +338,11 @@ public partial class MainWorld
             rec.Stature = agent.Genome.Stature;
             rec.BoneDensity = agent.Genome.BoneDensity;
             rec.KeratinPlateThickness = agent.Genome.KeratinPlateThickness;
-            rec.HungerRatio = agent.HungerRatio;
-            rec.ChronicStress = epi.ChronicStressIndex;
+            rec.HungerRatio = somatic.Hunger01;
+            rec.Stamina01 = somatic.Stamina01;
+            rec.Fear01 = somatic.Fear01;
+            rec.SomaticSizeScale = somatic.SizeScale;
+            rec.ChronicStress = Math.Clamp(MathF.Max(epi.ChronicStressIndex, somatic.Fear01), 0.0f, 1.0f);
             rec.RadiationDoseGray = lastRad > 0f ? lastRad : epi.RadiationDoseGray;
             rec.MutagenicSiltDensity = lastSilt > 0f ? lastSilt : epi.SporeToxicityLevel;
             rec.TensorRigidity = tensor.GetRigidityScalar();
@@ -333,8 +392,10 @@ public partial class MainWorld
 
             SVector4 tint = ComputeGeneticTint(in rec);
             SVector3 clearedPos = ClampOutOfSolidTerrain(_voxelWorld, rec.Position, 0.35f);
-            float statureScale = Math.Clamp(rec.Stature, 0.5f, 1.8f);
+            float somaticMul = rec.SomaticSizeScale > 0.0f ? Math.Clamp(rec.SomaticSizeScale, 0.65f, 1.55f) : 1.0f;
+            float statureScale = Math.Clamp(rec.Stature * (0.75f + 0.25f * somaticMul), 0.5f, 1.95f);
             float girthScale = Math.Clamp(0.85f + (rec.BoneDensity - 1.0f) * 0.18f + (hasCarapace ? 0.08f : 0f), 0.72f, 1.45f);
+            float staminaGate = Math.Clamp(0.45f + 0.55f * rec.Stamina01, 0.35f, 1.0f);
 
             string modality = rec.SensoryReading.DominantModality switch
             {
@@ -359,13 +420,13 @@ public partial class MainWorld
                     _graduatedGeneticsNodes[i] = rig;
                 }
 
-                float strideAmp = rec.ActivityPhase switch
+                float strideAmp = (rec.ActivityPhase switch
                 {
                     CreatureVitalityPhase.Resting => 0.0f,
                     CreatureVitalityPhase.Hunting => 0.72f,
                     CreatureVitalityPhase.Fleeing => 0.85f,
                     _ => Math.Clamp(rec.SpeedMps * 0.25f, 0.12f, 0.55f)
-                };
+                }) * staminaGate;
                 float legSwing = strideAmp > 0.01f ? MathF.Sin(rec.WalkPhaseRad) * strideAmp : 0.0f;
                 float armSwing = -legSwing * 0.85f;
                 float postScaleY = rec.ActivityPhase == CreatureVitalityPhase.Resting ? statureScale * 0.88f : statureScale;

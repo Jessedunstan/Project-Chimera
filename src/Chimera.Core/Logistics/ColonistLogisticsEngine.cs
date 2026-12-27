@@ -139,13 +139,17 @@ public sealed class StockpileReservationPool
     }
 
     /// <summary>
-    /// Atomically claims the first free stockpile bin in the pool. Returns ushort.MaxValue if full.
+    /// Atomically claims the first free stockpile bin in [0, maxCount). Returns ushort.MaxValue if none are free.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ushort TryReserveAnyFreeBin()
+    public ushort TryReserveAnyFreeBin(int maxCount)
     {
+        int limit = Math.Min(_capacity, Math.Max(0, maxCount));
+        if (limit <= 0) return ushort.MaxValue;
+
         for (int w = 0; w < _occupancyMasks.Length; w++)
         {
+            if ((w << 6) >= limit) break;
             while (true)
             {
                 ulong current = Volatile.Read(ref _occupancyMasks[w]);
@@ -154,7 +158,7 @@ public sealed class StockpileReservationPool
 
                 int bitOffset = BitOperations.TrailingZeroCount(freeBits);
                 int binIndex = (w << 6) + bitOffset;
-                if (binIndex >= _capacity) return ushort.MaxValue;
+                if (binIndex >= limit) return ushort.MaxValue;
 
                 ulong desired = current | (1UL << bitOffset);
                 if (Interlocked.CompareExchange(ref _occupancyMasks[w], desired, current) == current)
@@ -166,6 +170,12 @@ public sealed class StockpileReservationPool
 
         return ushort.MaxValue;
     }
+
+    /// <summary>
+    /// Atomically claims the first free stockpile bin in the pool. Returns ushort.MaxValue if full.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort TryReserveAnyFreeBin() => TryReserveAnyFreeBin(_capacity);
 
     /// <summary>
     /// Atomically releases a previously reserved stockpile bin.
@@ -222,7 +232,10 @@ public sealed class ColonistLogisticsEngine
 
     private readonly ColonistLogisticsRecord[] _colonists;
     private readonly StockpileReservationPool _stockpilePool;
+    private readonly StockpileReservationPool _bedPool;
+    private readonly ushort[] _claimedBedId;
     private readonly int _count;
+    private int _discoveredWorldBeds;
 
     // Recipe 8 (SIMD Acceleration): Contiguous SoA scratch lanes for AVX2/SSE2 Vector<float> evaluation (0B GC)
     private readonly float[] _soaHunger;
@@ -251,12 +264,14 @@ public sealed class ColonistLogisticsEngine
 
     public int ColonistCount => _count;
     public StockpileReservationPool StockpilePool => _stockpilePool;
+    public StockpileReservationPool BedPool => _bedPool;
+    public int ClaimedBedCount => _bedPool.CountReserved();
     public IVoxelVolume? WorldVolume { get; set; }
     public GeologicalStratigraphyGenerator? Stratigraphy { get; set; }
     public ConstructionMaterialStockpile? ColonyStockpile { get; set; }
     public CavernFloraSimEngine? FloraEngine { get; set; }
     public int DormitoryBedCount { get; set; }
-    public int FoodStoreUnits { get; private set; } = 256;
+    public int FoodStoreUnits { get; private set; }
 
     private float _daylight01 = 1.0f;
     private bool _hasExternalDaylightOverride;
@@ -343,6 +358,9 @@ public sealed class ColonistLogisticsEngine
         _count = Math.Max(1, colonistCount);
         _colonists = new ColonistLogisticsRecord[_count];
         _stockpilePool = new StockpileReservationPool(Math.Max(stockpileCapacity, _count));
+        _bedPool = new StockpileReservationPool(Math.Max(64, _count));
+        _claimedBedId = new ushort[_count];
+        Array.Fill(_claimedBedId, ushort.MaxValue);
 
         _soaHunger = new float[_count];
         _soaThirst = new float[_count];
@@ -358,7 +376,7 @@ public sealed class ColonistLogisticsEngine
         _tavernSocialDelta = new float[_count];
         _mealTicksRemaining = new byte[_count];
         _forageTicksAccumulated = new byte[_count];
-        DormitoryBedCount = _count;
+        DormitoryBedCount = 0;
 
         DiningStockpilePos = new Vector3(12f, 60f, 12f);
         WellWaterPos = new Vector3(20f, 60f, 10f);
@@ -391,6 +409,10 @@ public sealed class ColonistLogisticsEngine
             _colonists[i].Somatic.CraftAffiliation = 0.35f + ((i * 11) % 60) * 0.01f;
         }
     }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ushort GetClaimedBedSlot(int colonistIndex) =>
+        (uint)colonistIndex < (uint)_count ? _claimedBedId[colonistIndex] : ushort.MaxValue;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref ColonistLogisticsRecord GetColonist(int index) => ref _colonists[index];
@@ -796,7 +818,11 @@ public sealed class ColonistLogisticsEngine
         float circadianRestWeight = 1.15f + ((1.0f - clampedDaylight) * 0.85f);
         bool hasStockpileFood = AvailableFoodUnits > 0;
         Vector3 foodTargetPos = hasStockpileFood ? DiningStockpilePos : ForageGroundsPos;
-        int bedsOccupiedThisTick = 0;
+        if (isDecisionEpoch && world != null)
+        {
+            _discoveredWorldBeds = CountPreparedBeds(world, DormitoryPos, _bedPool.Capacity);
+        }
+        int effectiveBedCount = Math.Min(_bedPool.Capacity, Math.Max(DormitoryBedCount, _discoveredWorldBeds));
 
         // 1. Gather SoA somatic lanes & SIMD-integrate metabolic drift across all colonists
         for (int i = 0; i < _count; i++)
@@ -863,9 +889,20 @@ public sealed class ColonistLogisticsEngine
                     col.Somatic.ReservedBinId = ushort.MaxValue;
                 }
 
+                if (chosen != ColonistUtilityAction.RestInBed && _claimedBedId[i] != ushort.MaxValue)
+                {
+                    _bedPool.ReleaseBin(_claimedBedId[i]);
+                    _claimedBedId[i] = ushort.MaxValue;
+                }
+
                 col.ActiveAction = chosen;
                 col.TargetPosition = target;
                 col.ActiveUtilityScore = score;
+
+                if (chosen == ColonistUtilityAction.RestInBed && _claimedBedId[i] == ushort.MaxValue && effectiveBedCount > 0)
+                {
+                    _claimedBedId[i] = _bedPool.TryReserveAnyFreeBin(effectiveBedCount);
+                }
 
                 if (chosen == ColonistUtilityAction.HaulStockpilePayload && col.Somatic.ReservedBinId == ushort.MaxValue)
                 {
@@ -966,15 +1003,18 @@ public sealed class ColonistLogisticsEngine
                         col.Somatic.Thirst = MathF.Max(0.0f, col.Somatic.Thirst - 0.22f * DiscreteDt);
                         break;
                     case ColonistUtilityAction.RestInBed:
-                        bool hasBedSlot = bedsOccupiedThisTick < DormitoryBedCount;
-                        bool hasBed = world == null ? hasBedSlot : (hasBedSlot && HasBedOrPreparedFloor(world, col.Position));
-                        if (hasBed) bedsOccupiedThisTick++;
+                        if (_claimedBedId[i] == ushort.MaxValue && effectiveBedCount > 0)
+                        {
+                            _claimedBedId[i] = _bedPool.TryReserveAnyFreeBin(effectiveBedCount);
+                        }
+                        bool hasBedSlot = _claimedBedId[i] != ushort.MaxValue;
+                        bool hasBed = hasBedSlot && (world == null || HasBedOrPreparedFloor(world, col.Position));
                         bool hasShelter = world == null || HasOverheadShelter(world, col.Position);
-                        float bedFactor = hasBed ? 1.0f : 0.45f;
+                        float bedFactor = hasBed ? 1.0f : 0.40f;
                         float shelterFactor = hasShelter ? 1.0f : 0.65f;
                         float circadianFactor = 0.70f + ((1.0f - clampedDaylight) * 0.65f);
                         float restRate = 0.14f * bedFactor * shelterFactor * circadianFactor;
-                        float minFatigueFloor = hasBed ? 0.0f : 0.15f;
+                        float minFatigueFloor = hasBed ? 0.0f : 0.45f;
                         col.Somatic.Fatigue = MathF.Max(minFatigueFloor, col.Somatic.Fatigue - (restRate * DiscreteDt));
                         if (hasBed)
                         {
@@ -982,7 +1022,7 @@ public sealed class ColonistLogisticsEngine
                         }
                         else
                         {
-                            // Ground-sleep penalty when no bed or prepared floor is available
+                            // Ground-sleep penalty when no bed slot or prepared floor is available
                             col.Somatic.CognitiveStress = MathF.Min(1.0f, col.Somatic.CognitiveStress + (0.015f * DiscreteDt));
                         }
                         break;
@@ -1180,7 +1220,32 @@ public sealed class ColonistLogisticsEngine
         return false;
     }
 
-    private static bool HasBedOrPreparedFloor(IVoxelVolume world, Vector3 pos)
+    internal static bool IsBedBlock(in Voxel voxel) =>
+        voxel.IsSolid &&
+        voxel.Material is MaterialId.WoodOak or MaterialId.WoodPine or MaterialId.WoodTowerCap;
+
+    internal static int CountPreparedBeds(IVoxelVolume world, Vector3 dormPos, int maxBeds)
+    {
+        int ix = (int)MathF.Floor(dormPos.X);
+        int iy = (int)MathF.Floor(dormPos.Y);
+        int iz = (int)MathF.Floor(dormPos.Z);
+        int count = 0;
+        for (int dx = -3; dx <= 3 && count < maxBeds; dx++)
+        {
+            for (int dz = -3; dz <= 3 && count < maxBeds; dz++)
+            {
+                Voxel floor = world.GetVoxel(ix + dx, iy - 1, iz + dz);
+                Voxel body = world.GetVoxel(ix + dx, iy, iz + dz);
+                if (IsBedBlock(in floor) || IsBedBlock(in body))
+                {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
+
+    internal static bool HasBedOrPreparedFloor(IVoxelVolume world, Vector3 pos)
     {
         int ix = (int)MathF.Floor(pos.X);
         int iy = (int)MathF.Floor(pos.Y);
@@ -1191,9 +1256,7 @@ public sealed class ColonistLogisticsEngine
             {
                 Voxel floor = world.GetVoxel(ix + dx, iy - 1, iz + dz);
                 Voxel body = world.GetVoxel(ix + dx, iy, iz + dz);
-                if (floor.IsPlayerBuilt || floor.IsArchitectural || body.IsPlayerBuilt ||
-                    floor.Material is MaterialId.WoodOak or MaterialId.WoodPine or MaterialId.WoodTowerCap ||
-                    body.Material is MaterialId.WoodOak or MaterialId.WoodPine or MaterialId.WoodTowerCap)
+                if (IsBedBlock(in floor) || IsBedBlock(in body))
                 {
                     return true;
                 }

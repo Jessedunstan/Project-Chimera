@@ -2,6 +2,7 @@ using System;
 using System.Numerics;
 using Xunit;
 using Chimera.Core.Navigation;
+using Chimera.Core.Macro.Architecture;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Micro.Anatomy;
 using Chimera.Core.Micro.Mental;
@@ -154,7 +155,9 @@ public class RimWorldFantasyAndLocomotionTests
         }
 
         var pathfinder = new VoxelPathfinder();
-        var jobDriver = new PawnJobDriver3D();
+        var stockpile = new ConstructionMaterialStockpile { Position = new Vector3(2.5f, 1.0f, 0.5f) };
+        stockpile.Deposit(MaterialId.FloraPlumpHelmet, 2);
+        var jobDriver = new PawnJobDriver3D { Stockpile = stockpile };
         var health = PawnHealthSet.CreateFresh();
         var needTracker = new PawnNeedTracker(entityId: 900);
         var breakSystem = new AdvancedMentalBreakSystem();
@@ -165,7 +168,7 @@ public class RimWorldFantasyAndLocomotionTests
         Assert.Equal(PawnJobKind.SeekFood, job);
         Assert.True(utility > 0.80f);
 
-        // 2. Start job towards food pantry block at (2.5, 1, 0.5)
+        // 2. Start job towards stockpile food at (2.5, 1, 0.5)
         Vector3 start = new Vector3(0.5f, 1.0f, 0.5f);
         Vector3 foodGoal = new Vector3(2.5f, 1.0f, 0.5f);
         bool started = jobDriver.StartJob(PawnJobKind.SeekFood, foodGoal, pathfinder, world, start, currentTick: 1);
@@ -175,7 +178,7 @@ public class RimWorldFantasyAndLocomotionTests
         Vector3 vel = Vector3.Zero;
 
         // Step micro-ticks until arrival
-        for (ulong tick = 1; tick <= 60; tick++)
+        for (ulong tick = 1; tick <= 120; tick++)
         {
             jobDriver.StepJobMicroTick(tick, world, in health, needTracker, ref pos, ref vel, out _, out _);
             if (jobDriver.CurrentJob == PawnJobKind.Idle)
@@ -184,8 +187,9 @@ public class RimWorldFantasyAndLocomotionTests
             }
         }
 
-        // Food was consumed, hunger fulfilled!
+        // Real food item was consumed from stockpile, hunger fulfilled!
         Assert.Equal(PawnJobKind.Idle, jobDriver.CurrentJob);
+        Assert.Equal(1, stockpile.GetUnits(MaterialId.FloraPlumpHelmet));
         Assert.True(needTracker.FoodSaturation >= 0.85f);
     }
 

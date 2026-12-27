@@ -2,8 +2,10 @@ using System;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using Chimera.Core.Ecology;
+using Chimera.Core.Logistics;
 using Chimera.Core.Macro.Architecture;
 using Chimera.Core.Macro.Flora;
+using Chimera.Core.Macro.Items;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Navigation;
 using Chimera.Core.Micro.Anatomy;
@@ -95,6 +97,25 @@ public sealed class PawnJobDriver3D
     /// </summary>
     public ConstructionMaterialStockpile? Stockpile { get; set; }
 
+    /// <summary>
+    /// Optional physical item container (such as the shelter storage crate) holding real food items
+    /// consumed when the stockpile lacks edible crops.
+    /// </summary>
+    public SimItemContainer? FoodContainer { get; set; }
+
+    /// <summary>
+    /// Optional lock-free bed reservation pool shared with settlement colonists so sleeping claims an exclusive bed slot.
+    /// </summary>
+    public StockpileReservationPool? BedPool { get; set; }
+
+    /// <summary>
+    /// Explicit bed slot capacity cap when <see cref="BedPool"/> is attached; combined with world bed discovery.
+    /// </summary>
+    public int BedCount { get; set; }
+
+    /// <summary>Currently claimed bed slot index in <see cref="BedPool"/>, or -1 if none is claimed.</summary>
+    public int ClaimedBedSlot { get; private set; } = -1;
+
     /// <summary>Material of the load that the pawn carries to the stockpile (a hauled block or a harvested crop), or <see cref="MaterialId.None"/>.</summary>
     public MaterialId CarriedMaterial { get; private set; } = MaterialId.None;
 
@@ -124,6 +145,7 @@ public sealed class PawnJobDriver3D
 
     private const float MealFoodValue = 0.85f; // food saturation of one meal (the value of the SeekFood job)
     private bool _eatsFromStockpile; // the current SeekFood job eats a real food item from the stockpile
+    private bool _eatsFromContainer; // the current SeekFood job eats a real food item from FoodContainer
     private bool _hasForageTarget;
     private int _forageTargetX;
     private int _forageTargetY;
@@ -405,9 +427,9 @@ public sealed class PawnJobDriver3D
             if (utility > highestUtility)
             {
                 highestUtility = utility;
-                bestJob = (Stockpile != null && !HasStockpileFood(Stockpile))
-                    ? PawnJobKind.ForageFood
-                    : PawnJobKind.SeekFood;
+                bestJob = HasAnyFoodSource()
+                    ? PawnJobKind.SeekFood
+                    : PawnJobKind.ForageFood;
             }
         }
 
@@ -582,6 +604,7 @@ public sealed class PawnJobDriver3D
             return false; // no free cell for the old load here: the pawn keeps it and starts no new job
         }
 
+        ReleaseClaimedBed();
         ActiveOrder = order;
         ActiveJobAccumulatedDamage = 0.0f;
         CurrentJob = order.JobKind;
@@ -725,6 +748,7 @@ public sealed class PawnJobDriver3D
             return false; // no free cell for the old load here: the pawn keeps it and starts no new job
         }
 
+        ReleaseClaimedBed();
         CurrentJob = job;
         CurrentGoalPosition = goalPosition;
         IsInteractingAtGoal = false;
@@ -733,38 +757,59 @@ public sealed class PawnJobDriver3D
         _hasForageTarget = false;
         _forageTargetMaterial = MaterialId.None;
 
-        // A hungry pawn eats real food from the colony stockpile when available;
-        // when an attached stockpile is empty, transition directly to foraging instead of restoring hunger for free.
-        // If no stockpile is attached (standalone pantry/table mode), preserve direct SeekFood at goalPosition.
+        // A hungry pawn consumes a real food item from the attached stockpile or food container;
+        // when neither holds edible items, transition directly to real wild foraging instead of restoring hunger for free.
         if (job == PawnJobKind.SeekFood)
         {
-            if (Stockpile != null)
+            if (Stockpile != null && HasStockpileFood(Stockpile))
             {
-                if (HasStockpileFood(Stockpile) && volume is VoxelWorld vw)
+                _eatsFromStockpile = true;
+                _eatsFromContainer = false;
+                CurrentGoalPosition = volume is VoxelWorld vw
+                    ? ResolveStockpileStandPosition(vw, Stockpile.Position)
+                    : Stockpile.Position;
+            }
+            else if (FoodContainer != null && HasContainerFood(FoodContainer))
+            {
+                _eatsFromStockpile = false;
+                _eatsFromContainer = true;
+                if (FoodContainer.IsInWorld && volume is VoxelWorld vwContainer)
                 {
-                    _eatsFromStockpile = true;
-                    CurrentGoalPosition = ResolveStockpileStandPosition(vw, Stockpile.Position);
-                }
-                else
-                {
-                    _eatsFromStockpile = false;
-                    CurrentJob = PawnJobKind.ForageFood;
-                    ConfigureForageGoal(volume, currentPosition, goalPosition);
+                    CurrentGoalPosition = ResolveStockpileStandPosition(
+                        vwContainer,
+                        new Vector3(FoodContainer.VoxelX + 0.5f, FoodContainer.VoxelY, FoodContainer.VoxelZ + 0.5f));
                 }
             }
             else
             {
                 _eatsFromStockpile = false;
+                _eatsFromContainer = false;
+                CurrentJob = PawnJobKind.ForageFood;
+                ConfigureForageGoal(volume, currentPosition, goalPosition);
             }
         }
         else if (job == PawnJobKind.ForageFood)
         {
             _eatsFromStockpile = false;
+            _eatsFromContainer = false;
             ConfigureForageGoal(volume, currentPosition, goalPosition);
+        }
+        else if (job == PawnJobKind.SeekBed)
+        {
+            _eatsFromStockpile = false;
+            _eatsFromContainer = false;
+            if (BedPool != null)
+            {
+                int discoveredBeds = ColonistLogisticsEngine.CountPreparedBeds(volume, CurrentGoalPosition, BedPool.Capacity);
+                int maxCount = Math.Min(BedPool.Capacity, Math.Max(BedCount, discoveredBeds));
+                ushort slot = maxCount > 0 ? BedPool.TryReserveAnyFreeBin(maxCount) : ushort.MaxValue;
+                ClaimedBedSlot = slot != ushort.MaxValue ? slot : -1;
+            }
         }
         else
         {
             _eatsFromStockpile = false;
+            _eatsFromContainer = false;
         }
         _jobPathfinder = pathfinder;
         _lastReplanPosition = new Vector2(float.NaN);
@@ -886,6 +931,7 @@ public sealed class PawnJobDriver3D
                 return;
             }
 
+            ReleaseClaimedBed();
             CurrentJob = PawnJobKind.Idle;
             IsInteractingAtGoal = false;
             velocity = Vector3.Zero;
@@ -997,6 +1043,7 @@ public sealed class PawnJobDriver3D
                 return;
             }
 
+            ReleaseClaimedBed();
             CurrentJob = PawnJobKind.Idle;
             IsInteractingAtGoal = false;
             velocity = Vector3.Zero;
@@ -1347,17 +1394,23 @@ public sealed class PawnJobDriver3D
         switch (CurrentJob)
         {
             case PawnJobKind.SeekFood:
-                if (Stockpile == null || (_eatsFromStockpile && TryWithdrawStockpileFood(Stockpile, 1) == 1))
+                bool consumedRealFood =
+                    (_eatsFromStockpile && Stockpile != null && TryWithdrawStockpileFood(Stockpile, 1) == 1) ||
+                    (_eatsFromContainer && FoodContainer != null && TryConsumeContainerFood(FoodContainer));
+                if (consumedRealFood)
                 {
                     needTracker.IngestFood(MealFoodValue);
                     TotalFoodConsumed++;
+                    _eatsFromStockpile = false;
+                    _eatsFromContainer = false;
                     CurrentJob = PawnJobKind.Idle;
                     IsInteractingAtGoal = false;
                 }
                 else
                 {
-                    // Stockpile is empty or unavailable: transition to foraging instead of magically restoring hunger
+                    // Stockpile/container is empty or unavailable: transition to foraging instead of magically restoring hunger
                     _eatsFromStockpile = false;
+                    _eatsFromContainer = false;
                     CurrentJob = PawnJobKind.ForageFood;
                     ConfigureForageGoal(volume, currentPosition, CurrentGoalPosition);
                     if (_hasForageTarget && _jobPathfinder != null)
@@ -1394,23 +1447,25 @@ public sealed class PawnJobDriver3D
 
             case PawnJobKind.SeekBed:
                 bool hasShelter = HasOverheadShelter(volume, CurrentGoalPosition);
-                bool hasBed = HasBedOrPreparedFloor(volume, CurrentGoalPosition);
+                bool hasClaimedBed = BedPool != null && ClaimedBedSlot >= 0;
+                bool hasBed = hasClaimedBed && HasBedOrPreparedFloor(volume, CurrentGoalPosition);
                 needTracker.IsIndoors = hasShelter;
                 needTracker.BedQualityComfort = hasBed
                     ? (hasShelter ? 0.88f : 0.68f)
-                    : (hasShelter ? 0.45f : 0.25f);
+                    : (hasShelter ? 0.35f : 0.15f);
                 needTracker.IsSleeping = true;
 
                 float circadianWeight = 0.70f + ((1.0f - Math.Clamp(_daylight01, 0.0f, 1.0f)) * 0.65f);
                 float shelterWeight = hasShelter ? 1.0f : 0.65f;
-                float bedWeight = (0.50f + (needTracker.BedQualityComfort * 0.70f)) * (hasBed ? 1.0f : 0.60f);
-                float maxSleepRest = hasBed ? 0.95f : 0.82f;
+                float bedWeight = (0.50f + (needTracker.BedQualityComfort * 0.70f)) * (hasBed ? 1.0f : 0.45f);
+                float maxSleepRest = hasBed ? 0.95f : 0.55f;
                 float restGain = (NeedConstants.BaseRestGainPerTick * 4.0f) * bedWeight * circadianWeight * shelterWeight;
                 needTracker.RestEnergy = MathF.Min(maxSleepRest, needTracker.RestEnergy + restGain);
 
                 if (needTracker.RestEnergy >= maxSleepRest)
                 {
                     needTracker.IsSleeping = false;
+                    ReleaseClaimedBed();
                     CurrentJob = PawnJobKind.Idle;
                     IsInteractingAtGoal = false;
                 }
@@ -1427,6 +1482,52 @@ public sealed class PawnJobDriver3D
                 // Continue break execution until broken state resolves
                 break;
         }
+    }
+
+    private void ReleaseClaimedBed()
+    {
+        if (ClaimedBedSlot >= 0)
+        {
+            BedPool?.ReleaseBin(ClaimedBedSlot);
+            ClaimedBedSlot = -1;
+        }
+    }
+
+    private bool HasAnyFoodSource() =>
+        (Stockpile != null && HasStockpileFood(Stockpile)) ||
+        (FoodContainer != null && HasContainerFood(FoodContainer));
+
+    private static bool IsEdibleArchetype(SimItemArchetypeId id) => id is
+        SimItemArchetypeId.HardtackDwarfBread or
+        SimItemArchetypeId.CaveMushroomStew or
+        SimItemArchetypeId.PlumpHelmetMushroom or
+        SimItemArchetypeId.CaveWheatSheaf or
+        SimItemArchetypeId.SweetPodBulb or
+        SimItemArchetypeId.DriedSeaFish or
+        SimItemArchetypeId.RawFleshMorsel;
+
+    private static bool HasContainerFood(SimItemContainer container)
+    {
+        for (int i = 0; i < container.Capacity; i++)
+        {
+            if (container.IsSlotOccupied(i) && IsEdibleArchetype(container.GetSlot(i).Archetype))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool TryConsumeContainerFood(SimItemContainer container)
+    {
+        for (int i = 0; i < container.Capacity; i++)
+        {
+            if (container.IsSlotOccupied(i) && IsEdibleArchetype(container.GetSlot(i).Archetype))
+            {
+                return container.TryExtractItem(i, out _);
+            }
+        }
+        return false;
     }
 
     private static bool HasStockpileFood(ConstructionMaterialStockpile stockpile)
@@ -1594,25 +1695,6 @@ public sealed class PawnJobDriver3D
         return false;
     }
 
-    private static bool HasBedOrPreparedFloor(IVoxelVolume volume, Vector3 pos)
-    {
-        int ix = (int)MathF.Floor(pos.X);
-        int iy = (int)MathF.Floor(pos.Y);
-        int iz = (int)MathF.Floor(pos.Z);
-        for (int dx = -1; dx <= 1; dx++)
-        {
-            for (int dz = -1; dz <= 1; dz++)
-            {
-                Voxel floor = volume.GetVoxel(ix + dx, iy - 1, iz + dz);
-                Voxel body = volume.GetVoxel(ix + dx, iy, iz + dz);
-                if (floor.IsPlayerBuilt || floor.IsArchitectural || body.IsPlayerBuilt ||
-                    floor.Material is MaterialId.WoodOak or MaterialId.WoodPine or MaterialId.WoodTowerCap ||
-                    body.Material is MaterialId.WoodOak or MaterialId.WoodPine or MaterialId.WoodTowerCap)
-                {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
+    private static bool HasBedOrPreparedFloor(IVoxelVolume volume, Vector3 pos) =>
+        ColonistLogisticsEngine.HasBedOrPreparedFloor(volume, pos);
 }

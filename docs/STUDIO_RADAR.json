@@ -1,7 +1,7 @@
 ﻿{
   "activeChat": "1 - COMMANDER (Mainline & Gameplay)",
-  "lastPulse": "2026-12-27T12:08:00+13:00",
-  "stage": "DAYNIGHT_ECOLOGY_AND_COMMANDER_DF_ELVEN_GREEN",
+  "lastPulse": "2026-12-28T04:15:00+13:00",
+  "stage": "OVERNIGHT_DO_ALL_WATER_COLLISION_ECOLOGY_TREES_GREEN",
   "completedMilestones": [
     "CavernAcoustics",
     "FluvialHydrology",
@@ -82,9 +82,15 @@
     "DfPressurizedHydrology_Unified_And_VerifyAll_10of10_Green",
     "HollowEarthPortalBridge_Overworld_ManaLake_MainWorld",
     "WaterSprint_8NeighborFlow_CapillaryPuddles_MeniscusMeshing",
-    "DayNight_Ecology_And_Unified_DF_Elven_Sky_Commander"
+    "DayNight_Ecology_And_Unified_DF_Elven_Sky_Commander",
+    "GiantAlienChlorophyllTrees",
+    "WaterAAA_Meniscus_Caustics_Hydrology",
+    "Goal9_PhysicalCollisionBacklog",
+    "Goal10_DayNight_Ecology_RealStockpiles",
+    "ElectrostaticDustPrecipitators",
+    "AcousticCavernSonar"
   ],
-  "nextMilestone": "WaterSprint_Or_PhysicalCollisionBacklog",
+  "nextMilestone": "BranchBoard_ThermoelectricPeltier_And_BioluminescentSporeLanterns",
   "testsPassing": 2818,
   "liveModules": 36,
   "ghostGaps": 0,

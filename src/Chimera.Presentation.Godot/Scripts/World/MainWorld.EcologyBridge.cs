@@ -12,6 +12,7 @@ using Chimera.Core.Ecology.Shelter;
 using Chimera.Core.Genetics;
 using Chimera.Core.Macro.Beasts;
 using Chimera.Core.Macro.Flora;
+using Chimera.Core.Micro.Psychology;
 using Chimera.Core.Presentation;
 using Chimera.Core.WorldGen.CavernBiomes;
 using Chimera.Staging.SubterraneanFauna;
@@ -47,6 +48,13 @@ public partial class MainWorld
         public int FleeingCreatureCount;
         public MultiSpeciesGenome LizardGenome;
         public MultiSpeciesGenome TroglodyteGenome;
+        public MultiSpeciesGenome MarineGenome;
+        public MultiSpeciesGenome SkyGenome;
+        public DwarfGenome DwarfGenome;
+        public readonly CreatureSomaticState[] SkySomatics = new CreatureSomaticState[32];
+        public int SkySomaticCount;
+        public readonly CreatureSomaticState[] MarineSomatics = new CreatureSomaticState[64];
+        public int MarineSomaticCount;
     }
 
     private const float EcologyFixedDt = 1.0f / 60.0f;
@@ -76,7 +84,8 @@ public partial class MainWorld
     private MultiSpeciesGenome _bridgeBeastGenome;
     private bool _bridgeGenomesInitialized;
     private bool _workerGenomesAppliedToLizards;
-    private bool _workerGenomesAppliedToMarineAndSky;
+    private int _appliedMarineGenomeCount;
+    private int _appliedSkyGenomeCount;
     private bool _presenterGenomesAppliedToApex;
 
     // Thread-safe fixed-point (milligrams) consumption deltas from main-thread Apex presenters -> Worker FoodWeb/Flora
@@ -98,7 +107,8 @@ public partial class MainWorld
         Array.Clear(_agentSomaticReady, 0, _agentSomaticReady.Length);
         _bridgeGenomesInitialized = false;
         _workerGenomesAppliedToLizards = false;
-        _workerGenomesAppliedToMarineAndSky = false;
+        _appliedMarineGenomeCount = 0;
+        _appliedSkyGenomeCount = 0;
         _presenterGenomesAppliedToApex = false;
         Interlocked.Exchange(ref _pendingApexCarnivoreMg, 0);
         Interlocked.Exchange(ref _pendingApexHerbivoreMg, 0);
@@ -203,6 +213,38 @@ public partial class MainWorld
         // 3. Publish lock-free snapshot frame for main-thread 3D presenters & HUD
         _ecologySnapshotBufIdx ^= 1;
         var frame = _ecologySnapshotBuffers[_ecologySnapshotBufIdx];
+
+        // Copy Sky & Marine somatic arrays (0B GC) and fold their phase counts into telemetry
+        lock (_skyCreatureSyncLock)
+        {
+            var skySomatics = _skyCreatureEngine.Somatics;
+            int sn = Math.Min(skySomatics.Length, frame.SkySomatics.Length);
+            frame.SkySomaticCount = sn;
+            for (int i = 0; i < sn; i++)
+            {
+                frame.SkySomatics[i] = skySomatics[i];
+                CountBehaviorPhase(skySomatics[i].BehaviorMode, ref sleepingCount, ref huntingCount, ref foragingCount, ref fleeingCount);
+            }
+            _ = _skyCreatureEngine.DrainConsumedBiomassDeltaKg();
+        }
+
+        int mn = Math.Min(_marineEcology.CreatureCount, frame.MarineSomatics.Length);
+        frame.MarineSomaticCount = mn;
+        for (int i = 0; i < mn; i++)
+        {
+            if (_marineEcology.TryGetSomaticState(i, out var ms))
+            {
+                frame.MarineSomatics[i] = ms;
+                CountBehaviorPhase(ms.BehaviorMode, ref sleepingCount, ref huntingCount, ref foragingCount, ref fleeingCount);
+            }
+        }
+        _ = _marineEcology.DrainConsumedBiomassDeltaKg();
+
+        if (_cd5To10Initialized)
+        {
+            CountBehaviorPhase(_wyvernSomatic.BehaviorMode, ref sleepingCount, ref huntingCount, ref foragingCount, ref fleeingCount);
+        }
+
         frame.Data = snapshot;
         frame.Daylight01 = daylight01;
         frame.FloraBiomassKg = floraBiomassKg;
@@ -217,6 +259,9 @@ public partial class MainWorld
         frame.FleeingCreatureCount = fleeingCount;
         frame.LizardGenome = _bridgeLizardGenome;
         frame.TroglodyteGenome = _bridgeTroglodyteGenome;
+        frame.MarineGenome = _bridgeMarineGenome;
+        frame.SkyGenome = _bridgeSkyGenome;
+        frame.DwarfGenome = _elderGenome;
 
         _ecologySnapshotBuffer?.Publish(frame);
         LatestEcologySnapshot = snapshot;
@@ -256,27 +301,21 @@ public partial class MainWorld
             _workerGenomesAppliedToLizards = true;
         }
 
-        if (!_workerGenomesAppliedToMarineAndSky)
+        int marineCount = _marineEcology.CreatureCount;
+        for (int i = _appliedMarineGenomeCount; i < marineCount; i++)
         {
-            int marineCount = _marineEcology.CreatureCount;
-            for (int i = 0; i < marineCount; i++)
-            {
-                _marineEcology.ApplyGenome(i, in _bridgeMarineGenome);
-            }
+            _marineEcology.ApplyGenome(i, in _bridgeMarineGenome);
+        }
+        _appliedMarineGenomeCount = marineCount;
 
-            lock (_skyCreatureSyncLock)
+        lock (_skyCreatureSyncLock)
+        {
+            int skyCount = _skyCreatureEngine.CreatureCount;
+            for (int i = _appliedSkyGenomeCount; i < skyCount; i++)
             {
-                int skyCount = _skyCreatureEngine.CreatureCount;
-                for (int i = 0; i < skyCount; i++)
-                {
-                    _skyCreatureEngine.ApplyGenome(i, in _bridgeSkyGenome);
-                }
+                _skyCreatureEngine.ApplyGenome(i, in _bridgeSkyGenome);
             }
-
-            if (marineCount > 0)
-            {
-                _workerGenomesAppliedToMarineAndSky = true;
-            }
+            _appliedSkyGenomeCount = skyCount;
         }
     }
 
@@ -371,11 +410,9 @@ public partial class MainWorld
     {
         if (_creatureAgents == null || _creatureAgents.Length == 0) return;
 
-        // Drain real prey consumption from RedApex and PinkClimber into FoodWeb tracking
-        float redConsumed = _redApexLizardSomatic.DrainBiomassDeltaKg();
-        float pinkConsumed = _pinkClimberLizardSomatic.DrainBiomassDeltaKg();
-        if (redConsumed > 0.0f) foodWeb.ConsumeByTrophicLevel(TrophicLevel.PrimaryConsumer, redConsumed, "RedLizard");
-        if (pinkConsumed > 0.0f) foodWeb.ConsumeByTrophicLevel(TrophicLevel.PrimaryConsumer, pinkConsumed, "RedLizard");
+        // Drain delta trackers from RedApex and PinkClimber (already deducted from FoodWeb in CavernLizardEcologyEngine)
+        _ = _redApexLizardSomatic.DrainBiomassDeltaKg();
+        _ = _pinkClimberLizardSomatic.DrainBiomassDeltaKg();
 
         // Reflect RedApex [0] somatic state onto CreatureAgent & kinematic body
         if (_lizardSomaticsInitialized && _creatureAgents.Length > 0 && _creatureAgents[0].IsAlive)
@@ -652,6 +689,25 @@ public partial class MainWorld
             {
                 huntingCount++;
             }
+
+            // Mirror beast vitality (sleep posture, genetic scale, fear stress, bioluminescence) onto projected PawnRenderState
+            for (int p = 0; p < _publishedPawnsScratch.Length; p++)
+            {
+                if (_publishedPawnsScratch[p].EntityId != beast.EntityId) continue;
+                var ps = _publishedPawnsScratch[p];
+                float phaseScale = beast.Vitality.ActivityPhase == CreatureVitalityPhase.Resting ? 0.85f : 1.0f;
+                float scaleMul = Math.Clamp(beast.Vitality.BodyScale * phaseScale, 0.65f, 1.85f);
+                float biolumMul = beast.Vitality.ActivityPhase == CreatureVitalityPhase.Resting
+                    ? 0.25f
+                    : (beast.Vitality.ActivityPhase == CreatureVitalityPhase.Hunting ? 1.35f : 1.0f);
+                _publishedPawnsScratch[p] = ps with
+                {
+                    Scale = ps.Scale * scaleMul,
+                    BioluminescenceIntensity = Math.Clamp(ps.BioluminescenceIntensity * biolumMul, 0.0f, 1.0f),
+                    StressLevel = Math.Clamp(MathF.Max(ps.StressLevel, beast.Vitality.Fear01), 0.0f, 1.0f)
+                };
+                break;
+            }
         }
     }
 
@@ -760,16 +816,39 @@ public partial class MainWorld
 
     private void SyncMainThreadPresenters(in EcologyBridgeSnapshotFrame frame)
     {
-        // Marine & Sky presenters: ensure live VoxelWorld terrain clearance + snapshot buffer wiring
+        // Marine & Sky presenters: ensure live VoxelWorld terrain clearance + snapshot & somatic/genetic wiring
         if (_marineCreaturePresenter != null)
         {
             _marineCreaturePresenter.VoxelWorld ??= _voxelWorld;
             _marineCreaturePresenter.SnapshotBuffer ??= _snapshotBuffer;
+            _marineCreaturePresenter.SetSomaticContext(
+                frame.MarineSomatics.AsSpan(0, Math.Clamp(frame.MarineSomaticCount, 0, frame.MarineSomatics.Length)),
+                in frame.MarineGenome,
+                frame.Daylight01);
         }
 
         if (_skyCreaturePresenter != null)
         {
             _skyCreaturePresenter.VoxelWorld ??= _voxelWorld;
+            _skyCreaturePresenter.SetSomaticContext(
+                frame.SkySomatics.AsSpan(0, Math.Clamp(frame.SkySomaticCount, 0, frame.SkySomatics.Length)),
+                in frame.SkyGenome,
+                frame.Daylight01);
+        }
+
+        // Creature Bestiary Site (11-species arena): sync Daylight01, MultiSpeciesGenome/DwarfGenome & real FoodWeb/Flora consumption
+        if (_creatureBestiarySite != null)
+        {
+            _creatureBestiarySite.SetEnvironmentContext(frame.Daylight01, in frame.LizardGenome, in frame.DwarfGenome);
+            _creatureBestiarySite.DrainPendingConsumption(out float bestiaryCarnKg, out float bestiaryHerbKg);
+            if (bestiaryCarnKg > 0.0f)
+            {
+                Interlocked.Add(ref _pendingApexCarnivoreMg, (int)MathF.Round(bestiaryCarnKg * 1000.0f));
+            }
+            if (bestiaryHerbKg > 0.0f)
+            {
+                Interlocked.Add(ref _pendingApexHerbivoreMg, (int)MathF.Round(bestiaryHerbKg * 1000.0f));
+            }
         }
 
         // Apex presenter (Centipede, Dropbug, Vulture, Scavenger)
@@ -786,7 +865,8 @@ public partial class MainWorld
 
             _apexEcologyPresenter.SetEnvironmentContext(
                 frame.Data.MicroTickIndex,
-                frame.Daylight01);
+                frame.Daylight01,
+                availableFloraBiomassKg: frame.FloraBiomassKg);
 
             if (_apexEcologyPresenter.Dropbug != null)
             {

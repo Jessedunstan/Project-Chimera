@@ -108,6 +108,29 @@ public static class NaturalForestPlacementEngine
         out float standSuitability,
         out bool isRiparian)
     {
+        return SampleStandConditionsInternal(
+            stratigraphy,
+            worldX,
+            worldZ,
+            out elev,
+            out slopeDeg,
+            out standSuitability,
+            out isRiparian,
+            out _,
+            out _);
+    }
+
+    private static SoilFertilitySample SampleStandConditionsInternal(
+        GeologicalStratigraphyGenerator stratigraphy,
+        float worldX,
+        float worldZ,
+        out float elev,
+        out float slopeDeg,
+        out float standSuitability,
+        out bool isRiparian,
+        out BiomeId biome,
+        out float weirdness)
+    {
         ArgumentNullException.ThrowIfNull(stratigraphy);
 
         ulong seed = stratigraphy.WorldSeed;
@@ -123,6 +146,8 @@ public static class NaturalForestPlacementEngine
         float soilDepth01 = Math.Clamp(soilThicknessM / 5.0f, 0.0f, 1.0f);
 
         var climate = ContinuousBiomeBlender.SampleClimate(seed, worldX, worldZ);
+        biome = BiomeRegistry.FindSurfaceBiome(in climate);
+        weirdness = climate.Weirdness;
         float climateMoist01 = Math.Clamp((climate.Moisture + 1.0f) * 0.5f, 0.0f, 1.0f);
         float climateTemp01 = Math.Clamp((climate.Temperature + 1.0f) * 0.5f, 0.0f, 1.0f);
 
@@ -178,14 +203,16 @@ public static class NaturalForestPlacementEngine
         float worldX = (cellX * CellSizeMeters) + jitterX;
         float worldZ = (cellZ * CellSizeMeters) + jitterZ;
 
-        SoilFertilitySample soil = SampleStandConditions(
+        SoilFertilitySample soil = SampleStandConditionsInternal(
             stratigraphy,
             worldX,
             worldZ,
             out float elev,
             out float slopeDeg,
             out float standSuitability,
-            out bool isRiparian);
+            out bool isRiparian,
+            out BiomeId biome,
+            out float weirdness);
 
         if (elev <= stratigraphy.SeaLevelY || slopeDeg > MaxSlopeDegrees || standSuitability < MinStandSuitability)
         {
@@ -210,7 +237,9 @@ public static class NaturalForestPlacementEngine
 
         int rootIntX = (int)MathF.Floor(worldX);
         int rootIntZ = (int)MathF.Floor(worldZ);
-        TreeGenomeParams genome = ProceduralTreeGenomeEngine.GenerateGenome(seed, rootIntX, rootIntZ, in soil);
+        bool allowGiant = (cellX & 3) == 0 && (cellZ & 3) == 0;
+        TreeGenomeParams genome = ProceduralTreeGenomeEngine.GenerateGenome(
+            seed, rootIntX, rootIntZ, in soil, biome, weirdness, allowGiant);
 
         // Seat roots firmly into sloped ground (9-point footprint probe scaled by root spread so downhill roots never float)
         float probeR = MathF.Max(0.5f, genome.RootSpreadMeters * 0.75f);
@@ -254,12 +283,16 @@ public static class NaturalForestPlacementEngine
                     continue;
 
                 ulong myPriority = Mix64(CellHash(seed, cellX, cellZ) ^ 0xD4UL);
+                bool isCandidateGiant = candidate.Genome.TrunkRadiusMeters > 1.25f || candidate.Genome.RootSpreadMeters > 3.0f;
                 bool suppressedByNeighbor = false;
 
-                // Check 3x3 surrounding 4m x 4m botanical cells for crown/trunk overlap
-                for (int dz = -1; dz <= 1 && !suppressedByNeighbor; dz++)
+                // Check surrounding 4m x 4m botanical cells symmetrically for crown/trunk overlap:
+                // - Normal trees check 3x3 ([-1..1]) plus coarse giant grid cells ((nx&3)==0 && (nz&3)==0) within [-5..5]
+                // - Giant trees check [-5..5] for normal understory spacing plus coarse giant grid cells within [-8..8]
+                int scanR = isCandidateGiant ? 5 : 1;
+                for (int dz = -scanR; dz <= scanR && !suppressedByNeighbor; dz++)
                 {
-                    for (int dx = -1; dx <= 1; dx++)
+                    for (int dx = -scanR; dx <= scanR; dx++)
                     {
                         if (dx == 0 && dz == 0) continue;
                         int nx = cellX + dx;
@@ -267,16 +300,33 @@ public static class NaturalForestPlacementEngine
                         if (!TryEvaluateCellCandidate(stratigraphy, nx, nz, out NaturalTreePlacement neighbor))
                             continue;
 
-                        float ddx = candidate.WorldX - neighbor.WorldX;
-                        float ddz = candidate.WorldZ - neighbor.WorldZ;
-                        float minSpacing = MathF.Max(
-                            candidate.Genome.RootSpreadMeters + neighbor.Genome.RootSpreadMeters + 0.75f,
-                            (candidate.Genome.CanopyRadiusMeters + neighbor.Genome.CanopyRadiusMeters) * 0.58f);
-
-                        if ((ddx * ddx) + (ddz * ddz) < (minSpacing * minSpacing))
+                        if (ShouldSuppressCandidate(seed, cellX, cellZ, myPriority, in candidate, nx, nz, in neighbor))
                         {
-                            ulong neighborPriority = Mix64(CellHash(seed, nx, nz) ^ 0xD4UL);
-                            if (neighborPriority > myPriority || (neighborPriority == myPriority && (nx < cellX || (nx == cellX && nz < cellZ))))
+                            suppressedByNeighbor = true;
+                            break;
+                        }
+                    }
+                }
+
+                // Also check coarse giant cells ((nx&3)==0 && (nz&3)==0) in extended ring so Giant-Normal and Giant-Giant remain symmetric
+                if (!suppressedByNeighbor)
+                {
+                    int giantScanR = isCandidateGiant ? 8 : 5;
+                    for (int dz = -giantScanR; dz <= giantScanR && !suppressedByNeighbor; dz++)
+                    {
+                        int nz = cellZ + dz;
+                        if ((nz & 3) != 0) continue;
+                        for (int dx = -giantScanR; dx <= giantScanR; dx++)
+                        {
+                            if (dx == 0 && dz == 0) continue;
+                            if (Math.Abs(dx) <= scanR && Math.Abs(dz) <= scanR) continue;
+                            int nx = cellX + dx;
+                            if ((nx & 3) != 0) continue;
+
+                            if (!TryEvaluateCellCandidate(stratigraphy, nx, nz, out NaturalTreePlacement neighbor))
+                                continue;
+
+                            if (ShouldSuppressCandidate(seed, cellX, cellZ, myPriority, in candidate, nx, nz, in neighbor))
                             {
                                 suppressedByNeighbor = true;
                                 break;
@@ -293,5 +343,37 @@ public static class NaturalForestPlacementEngine
         }
 
         return count;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool ShouldSuppressCandidate(
+        ulong seed,
+        int cellX,
+        int cellZ,
+        ulong myPriority,
+        in NaturalTreePlacement candidate,
+        int nx,
+        int nz,
+        in NaturalTreePlacement neighbor)
+    {
+        float ddx = candidate.WorldX - neighbor.WorldX;
+        float ddz = candidate.WorldZ - neighbor.WorldZ;
+
+        bool candGiant = candidate.Genome.TrunkRadiusMeters > 1.25f || candidate.Genome.RootSpreadMeters > 3.0f;
+        bool neighGiant = neighbor.Genome.TrunkRadiusMeters > 1.25f || neighbor.Genome.RootSpreadMeters > 3.0f;
+
+        float rootSpacing = candidate.Genome.RootSpreadMeters + neighbor.Genome.RootSpreadMeters + 0.75f;
+        float canopySpacing = (candidate.Genome.CanopyRadiusMeters + neighbor.Genome.CanopyRadiusMeters) * 0.58f;
+        float minSpacing = (candGiant != neighGiant)
+            ? MathF.Max(candidate.Genome.TrunkRadiusMeters + neighbor.Genome.TrunkRadiusMeters + 1.5f, MathF.Min(16.0f, rootSpacing))
+            : (candGiant && neighGiant)
+                ? MathF.Max(rootSpacing, MathF.Min(26.0f, canopySpacing))
+                : MathF.Max(rootSpacing, canopySpacing);
+
+        if ((ddx * ddx) + (ddz * ddz) >= (minSpacing * minSpacing))
+            return false;
+
+        ulong neighborPriority = Mix64(CellHash(seed, nx, nz) ^ 0xD4UL);
+        return neighborPriority > myPriority || (neighborPriority == myPriority && (nx < cellX || (nx == cellX && nz < cellZ)));
     }
 }

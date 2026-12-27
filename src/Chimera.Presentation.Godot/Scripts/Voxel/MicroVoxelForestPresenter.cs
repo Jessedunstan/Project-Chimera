@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using Chimera.Core.Macro.Flora;
 using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.Materials;
+using Chimera.Core.Physics;
 using Chimera.Core.Simulation;
 using Chimera.Core.Voxels;
 using Godot;
@@ -19,30 +20,77 @@ namespace Chimera.Presentation.Godot.Voxel;
 /// <summary>
 /// Renders and simulates natural biome &amp; soil-fertility micro-voxel forests
 /// (<see cref="NaturalForestPlacementEngine"/> + <see cref="ProceduralTreeGenomeEngine"/>)
-/// using GPU wind-deflection vertex animation (<c>nature_microvoxel_tree.gdshader</c>)
-/// and inverse wind-deflection [LMB] axe carving. Zero BoxMesh mockups (CW ArrayMesh).
+/// using smooth CW-wound tapered octagonal/hexagonal bark branch meshes with flared buttress roots,
+/// instanced Chlorophyll leaf-cluster cards with spherical canopy normals &amp; 3-octave GPU wind,
+/// giant/alien species diversity, batched far-LOD octahedral/billboard impostors,
+/// and inverse wind-deflection [LMB] axe carving. Zero BoxMesh/SphereMesh/CylinderMesh mockups.
 /// </summary>
 public partial class MicroVoxelForestPresenter : Node3D
 {
-    private const int MaxSubVoxelInstancesPerTree = 16384;
+    private const int MaxLeafCardsPerTree = 512;
+    private const int MaxFarLodImpostors = 2048;
     private const int MaxSplinterParticles = 256;
     private const int MaxChunkPopulatesPerFrame = 2;
     private const float ShelterExclusionRadiusSq = 12.0f * 12.0f;
+
+    private const float NearMidCrossFadeStartMeters = 76.0f;
+    private const float NearMidMaxDistMeters = 92.0f;
+    private const float FarLodMaxDistMeters = 420.0f;
+    private const float FarLodFadeStartMeters = 360.0f;
+
+    private const float GiantNearMidCrossFadeStartMeters = 190.0f;
+    private const float GiantNearMidMaxDistMeters = 230.0f;
+    private const float GiantFarLodMaxDistMeters = 780.0f;
+    private const float GiantFarLodFadeStartMeters = 680.0f;
 
     private sealed class TreeInstanceState
     {
         public (int Cx, int Cz) ChunkKey;
         public TreeGenomeParams Genome;
+        public TreeSpeciesGenomeProfile SpeciesProfile;
+        public TreeVisualGenome VisualGenome;
+        public float VisualHeightMeters;
+        public float VisualTrunkRadiusMeters;
+        public float VisualCanopyRadiusMeters;
+        public float BioluminescenceStrength;
+        public GColor ImpostorCanopyColor;
         public GVector3 RootWorldPos;
+
         public readonly TreeMicroVoxelNode[] Nodes = new TreeMicroVoxelNode[ProceduralTreeGenomeEngine.MaxNodesPerTree];
         public int NodeCount;
-        public MultiMeshInstance3D MeshNode = null!;
-        public MultiMesh MultiMesh = null!;
-        public ShaderMaterial ShaderMat = null!;
+
+        public const int MaxColliderSegmentsPerTree = 64;
+        public readonly TreeBranchSegment[] ColliderSegments = new TreeBranchSegment[MaxColliderSegmentsPerTree];
+        public int ColliderSegmentCount;
+
+        public Node3D TreeRootNode = null!;
+        public Node3D UpperPivotNode = null!;
+        public MeshInstance3D StumpMeshNode = null!;
+        public ArrayMesh StumpMesh = null!;
+        public MeshInstance3D BarkMeshNode = null!;
+        public ArrayMesh BarkMesh = null!;
+        public ShaderMaterial BarkShaderMat = null!;
+
+        public MultiMeshInstance3D LeafMultiMeshNode = null!;
+        public MultiMesh LeafMultiMesh = null!;
+        public ShaderMaterial LeafShaderMat = null!;
+
+        public bool HasChopKerf;
+        public GVector3 KerfLocalPos;
+        public float StumpTopLocalY;
+        public float RemainingCrossSection01 = 1.0f;
+
         public bool Felled;
         public float FallAngleRad;
         public float FallAngularVel;
         public GVector3 FallAxis = new(0.0f, 0.0f, 1.0f);
+    }
+
+    private enum BarkBuildPart : byte
+    {
+        Full = 0,
+        StumpBelowKerf = 1,
+        UpperAboveKerf = 2
     }
 
     private struct SplinterParticle
@@ -61,13 +109,29 @@ public partial class MicroVoxelForestPresenter : Node3D
     private readonly ConcurrentQueue<(int Cx, int Cz)> _pendingPopulate = new();
     private readonly ConcurrentQueue<(int Cx, int Cz)> _pendingUnload = new();
 
+    // Preallocated scratch buffers for zero-steady-state-GC skeleton & mesh generation
+    private readonly TreeBranchSegment[] _branchScratch = new TreeBranchSegment[ProceduralTreeGenomeEngine.MaxBranchSegmentsPerTree];
+    private readonly TreeFoliageCluster[] _foliageScratch = new TreeFoliageCluster[ProceduralTreeGenomeEngine.MaxFoliageClustersPerTree];
+    private readonly TreeMicroVoxelNode[] _detachedScratch = new TreeMicroVoxelNode[ProceduralTreeGenomeEngine.MaxNodesPerTree];
+    private readonly List<GVector3> _scratchVerts = new(4096);
+    private readonly List<GVector3> _scratchNorms = new(4096);
+    private readonly List<GVector2> _scratchUvs = new(4096);
+    private readonly List<GVector2> _scratchUv2s = new(4096);
+    private readonly List<GColor> _scratchColors = new(4096);
+    private readonly List<int> _scratchIndices = new(8192);
+
     private readonly SplinterParticle[] _splinters = new SplinterParticle[MaxSplinterParticles];
     private int _splinterCursor;
     private MultiMesh? _splinterMultiMesh;
     private MultiMeshInstance3D? _splinterInstance;
 
+    private MultiMesh? _farLodImpostorMultiMesh;
+    private MultiMeshInstance3D? _farLodImpostorInstance;
+    private ShaderMaterial? _farLodImpostorMat;
+
     private Shader? _treeShader;
-    private ArrayMesh? _microCubeMesh;
+    private ArrayMesh? _leafCardMesh;
+    private ArrayMesh? _impostorQuadMesh;
     private ArrayMesh? _splinterMesh;
 
     private GeologicalStratigraphyGenerator? _stratigraphy;
@@ -79,6 +143,7 @@ public partial class MicroVoxelForestPresenter : Node3D
     private GVector2 _windVel = new(4.2f, 1.4f);
 
     public int ActiveTreeCount => _activeTrees.Count;
+    public int TreesFelledCount { get; private set; }
 
     public void Initialize(
         GeologicalStratigraphyGenerator stratigraphy,
@@ -108,6 +173,40 @@ public partial class MicroVoxelForestPresenter : Node3D
         _windVel = windVelMs;
     }
 
+    public override void _ExitTree()
+    {
+        for (int i = 0; i < _activeTrees.Count; i++)
+        {
+            _activeTrees[i].StumpMesh.ClearSurfaces();
+            _activeTrees[i].StumpMesh.Dispose();
+            _activeTrees[i].BarkMesh.ClearSurfaces();
+            _activeTrees[i].BarkMesh.Dispose();
+            _activeTrees[i].LeafMultiMesh.Dispose();
+        }
+        _activeTrees.Clear();
+        while (_treePool.Count > 0)
+        {
+            var pooled = _treePool.Pop();
+            pooled.StumpMesh.ClearSurfaces();
+            pooled.StumpMesh.Dispose();
+            pooled.BarkMesh.ClearSurfaces();
+            pooled.BarkMesh.Dispose();
+            pooled.LeafMultiMesh.Dispose();
+        }
+        _chunkTrees.Clear();
+        _farLodImpostorMultiMesh?.Dispose();
+        _farLodImpostorMultiMesh = null;
+        _splinterMultiMesh?.Dispose();
+        _splinterMultiMesh = null;
+        _leafCardMesh?.Dispose();
+        _leafCardMesh = null;
+        _impostorQuadMesh?.Dispose();
+        _impostorQuadMesh = null;
+        _splinterMesh?.Dispose();
+        _splinterMesh = null;
+        base._ExitTree();
+    }
+
     private void EnsureSharedResources()
     {
         if (_treeShader == null)
@@ -115,14 +214,45 @@ public partial class MicroVoxelForestPresenter : Node3D
             _treeShader = ResourceLoader.Load<Shader>("res://Shaders/nature_microvoxel_tree.gdshader");
         }
 
-        if (_microCubeMesh == null)
+        if (_leafCardMesh == null)
         {
-            _microCubeMesh = BuildCwCubeMesh(new GVector3(0.125f, 0.125f, 0.125f));
+            _leafCardMesh = BuildCwUnitQuadMesh(centeredY: true);
+        }
+
+        if (_impostorQuadMesh == null)
+        {
+            _impostorQuadMesh = BuildCwUnitQuadMesh(centeredY: false);
         }
 
         if (_splinterMesh == null)
         {
             _splinterMesh = BuildCwCubeMesh(new GVector3(0.11f, 0.24f, 0.11f));
+        }
+
+        if (_farLodImpostorMultiMesh == null)
+        {
+            _farLodImpostorMat = new ShaderMaterial { Shader = _treeShader };
+            _farLodImpostorMat.SetShaderParameter("u_render_mode", 3);
+            _farLodImpostorMat.SetShaderParameter("u_wind_vel", _windVel);
+
+            _farLodImpostorMultiMesh = new MultiMesh
+            {
+                TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+                UseColors = true,
+                UseCustomData = true,
+                Mesh = _impostorQuadMesh,
+                InstanceCount = MaxFarLodImpostors,
+                VisibleInstanceCount = 0
+            };
+
+            _farLodImpostorInstance = new MultiMeshInstance3D
+            {
+                Name = "MicroVoxelForestFarLodImpostors",
+                Multimesh = _farLodImpostorMultiMesh,
+                MaterialOverride = _farLodImpostorMat,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+            };
+            AddChild(_farLodImpostorInstance);
         }
 
         if (_splinterMultiMesh == null)
@@ -158,47 +288,105 @@ public partial class MicroVoxelForestPresenter : Node3D
         {
             var pooled = _treePool.Pop();
             pooled.Felled = false;
+            pooled.HasChopKerf = false;
+            pooled.StumpTopLocalY = 0.0f;
+            pooled.ColliderSegmentCount = 0;
+            pooled.RemainingCrossSection01 = 1.0f;
             pooled.FallAngleRad = 0.0f;
             pooled.FallAngularVel = 0.0f;
-            pooled.MeshNode.Rotation = GVector3.Zero;
-            pooled.MeshNode.Visible = true;
+            pooled.TreeRootNode.Rotation = GVector3.Zero;
+            pooled.TreeRootNode.Quaternion = GQuaternion.Identity;
+            pooled.UpperPivotNode.Position = GVector3.Zero;
+            pooled.UpperPivotNode.Quaternion = GQuaternion.Identity;
+            pooled.BarkMeshNode.Position = GVector3.Zero;
+            pooled.LeafMultiMeshNode.Position = GVector3.Zero;
+            pooled.StumpMesh.ClearSurfaces();
+            pooled.StumpMeshNode.Visible = false;
+            pooled.TreeRootNode.Visible = true;
             return pooled;
         }
 
-        var mat = new ShaderMaterial { Shader = _treeShader };
-        mat.SetShaderParameter("u_wind_vel", _windVel);
+        var rootNode = new Node3D { Name = $"MicroVoxelForestTree_{_activeTrees.Count}" };
+        AddChild(rootNode);
 
-        var mm = new MultiMesh
+        var upperPivotNode = new Node3D { Name = "UpperPivot" };
+        rootNode.AddChild(upperPivotNode);
+
+        var barkMat = new ShaderMaterial { Shader = _treeShader };
+        barkMat.SetShaderParameter("u_render_mode", 1);
+        barkMat.SetShaderParameter("u_wind_vel", _windVel);
+
+        var stumpMesh = new ArrayMesh();
+        var stumpMeshNode = new MeshInstance3D
+        {
+            Name = "StumpMesh",
+            Mesh = stumpMesh,
+            MaterialOverride = barkMat,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.On,
+            Visible = false
+        };
+        rootNode.AddChild(stumpMeshNode);
+
+        var barkMesh = new ArrayMesh();
+        var barkMeshNode = new MeshInstance3D
+        {
+            Name = "BarkMesh",
+            Mesh = barkMesh,
+            MaterialOverride = barkMat,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.On
+        };
+        upperPivotNode.AddChild(barkMeshNode);
+
+        var leafMat = new ShaderMaterial { Shader = _treeShader };
+        leafMat.SetShaderParameter("u_render_mode", 2);
+        leafMat.SetShaderParameter("u_wind_vel", _windVel);
+
+        var leafMm = new MultiMesh
         {
             TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
             UseColors = true,
             UseCustomData = true,
-            Mesh = _microCubeMesh,
-            InstanceCount = MaxSubVoxelInstancesPerTree,
+            Mesh = _leafCardMesh,
+            InstanceCount = MaxLeafCardsPerTree,
             VisibleInstanceCount = 0
         };
 
-        var mmi = new MultiMeshInstance3D
+        var leafMmi = new MultiMeshInstance3D
         {
-            Name = $"MicroVoxelForestTree_{_activeTrees.Count}",
-            Multimesh = mm,
-            MaterialOverride = mat,
+            Name = "ChlorophyllLeafCards",
+            Multimesh = leafMm,
+            MaterialOverride = leafMat,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.On
         };
-        AddChild(mmi);
+        upperPivotNode.AddChild(leafMmi);
 
         return new TreeInstanceState
         {
-            MeshNode = mmi,
-            MultiMesh = mm,
-            ShaderMat = mat
+            TreeRootNode = rootNode,
+            UpperPivotNode = upperPivotNode,
+            StumpMeshNode = stumpMeshNode,
+            StumpMesh = stumpMesh,
+            BarkMeshNode = barkMeshNode,
+            BarkMesh = barkMesh,
+            BarkShaderMat = barkMat,
+            LeafMultiMeshNode = leafMmi,
+            LeafMultiMesh = leafMm,
+            LeafShaderMat = leafMat
         };
     }
 
     private void ReturnTreeInstance(TreeInstanceState tree)
     {
-        tree.MultiMesh.VisibleInstanceCount = 0;
-        tree.MeshNode.Visible = false;
+        tree.ColliderSegmentCount = 0;
+        tree.LeafMultiMesh.VisibleInstanceCount = 0;
+        tree.StumpMesh.ClearSurfaces();
+        tree.StumpMeshNode.Visible = false;
+        tree.BarkMesh.ClearSurfaces();
+        tree.UpperPivotNode.Position = GVector3.Zero;
+        tree.UpperPivotNode.Quaternion = GQuaternion.Identity;
+        tree.BarkMeshNode.Position = GVector3.Zero;
+        tree.LeafMultiMeshNode.Position = GVector3.Zero;
+        tree.TreeRootNode.Visible = false;
         _treePool.Push(tree);
     }
 
@@ -231,28 +419,114 @@ public partial class MicroVoxelForestPresenter : Node3D
             populated++;
         }
 
-        // 3. Animate wind uniform, Z-slice isolation, and falling trunks
+        // 3. Distance-based LOD, Z-slice isolation, hierarchical wind & falling trunks
         float safeDt = Math.Clamp(dt, 0.0f, 0.05f);
         _elapsed += safeDt;
+
+        GVector3 camPos = new(_shelterCenter.X, _shelterCenter.Y, _shelterCenter.Z);
+        if (IsInsideTree())
+        {
+            var cam = GetViewport()?.GetCamera3D();
+            if (cam != null)
+            {
+                camPos = cam.GlobalPosition;
+            }
+        }
+
+        int farLodCount = 0;
 
         for (int i = 0; i < _activeTrees.Count; i++)
         {
             var tree = _activeTrees[i];
             bool visibleBySlice = tree.RootWorldPos.Y <= sliceY + 1.0f;
-            if (tree.MeshNode.Visible != visibleBySlice)
-                tree.MeshNode.Visible = visibleBySlice;
-            if (!visibleBySlice) continue;
-
-            tree.ShaderMat.SetShaderParameter("u_wind_time", _elapsed);
-            if (!tree.Felled)
+            if (!visibleBySlice)
             {
-                tree.ShaderMat.SetShaderParameter("u_wind_vel", _windVel);
+                if (tree.TreeRootNode.Visible)
+                    tree.TreeRootNode.Visible = false;
+                continue;
             }
-            else if (tree.FallAngleRad < 1.48f)
+
+            bool isGiant = tree.SpeciesProfile.IsGiant != 0;
+            float crossFadeStart = isGiant ? GiantNearMidCrossFadeStartMeters : NearMidCrossFadeStartMeters;
+            float nearMax = isGiant ? GiantNearMidMaxDistMeters : NearMidMaxDistMeters;
+            float farFadeStart = isGiant ? GiantFarLodFadeStartMeters : FarLodFadeStartMeters;
+            float farMax = isGiant ? GiantFarLodMaxDistMeters : FarLodMaxDistMeters;
+
+            float crossFadeStartSq = crossFadeStart * crossFadeStart;
+            float nearMaxSq = nearMax * nearMax;
+            float farMaxSq = farMax * farMax;
+
+            float distSq = tree.RootWorldPos.DistanceSquaredTo(camPos);
+            bool showNearMid = distSq <= nearMaxSq || tree.Felled;
+
+            if (tree.TreeRootNode.Visible != showNearMid)
+                tree.TreeRootNode.Visible = showNearMid;
+
+            if (showNearMid)
             {
-                tree.FallAngularVel += 2.6f * safeDt;
-                tree.FallAngleRad = Math.Min(1.48f, tree.FallAngleRad + tree.FallAngularVel * safeDt);
-                tree.MeshNode.Quaternion = new GQuaternion(tree.FallAxis, tree.FallAngleRad);
+                float lodFade = 1.0f;
+                if (!tree.Felled && distSq > crossFadeStartSq)
+                {
+                    float dist = MathF.Sqrt(distSq);
+                    lodFade = 1.0f - Math.Clamp((dist - crossFadeStart) / (nearMax - crossFadeStart), 0.0f, 1.0f);
+                }
+
+                tree.BarkShaderMat.SetShaderParameter("u_wind_time", _elapsed);
+                tree.BarkShaderMat.SetShaderParameter("u_lod_fade", lodFade);
+                tree.LeafShaderMat.SetShaderParameter("u_wind_time", _elapsed);
+                tree.LeafShaderMat.SetShaderParameter("u_lod_fade", lodFade);
+
+                if (!tree.Felled)
+                {
+                    tree.BarkShaderMat.SetShaderParameter("u_wind_vel", _windVel);
+                    tree.LeafShaderMat.SetShaderParameter("u_wind_vel", _windVel);
+                }
+                else if (tree.FallAngleRad < 1.48f)
+                {
+                    tree.FallAngularVel += 2.6f * safeDt;
+                    tree.FallAngleRad = Math.Min(1.48f, tree.FallAngleRad + tree.FallAngularVel * safeDt);
+                    tree.UpperPivotNode.Quaternion = new GQuaternion(tree.FallAxis, tree.FallAngleRad);
+                }
+            }
+
+            // Batched Far-LOD Octahedral/Billboard Canopy Impostor
+            if (!tree.Felled && distSq >= crossFadeStartSq && distSq <= farMaxSq &&
+                farLodCount < MaxFarLodImpostors && _farLodImpostorMultiMesh != null)
+            {
+                float dist = MathF.Sqrt(distSq);
+                float fadeIn = Math.Clamp((dist - crossFadeStart) / (nearMax - crossFadeStart), 0.0f, 1.0f);
+                float fadeOut = dist > farFadeStart
+                    ? 1.0f - Math.Clamp((dist - farFadeStart) / (farMax - farFadeStart), 0.0f, 1.0f)
+                    : 1.0f;
+                float alpha = MathF.Min(fadeIn, fadeOut);
+                if (alpha > 0.02f)
+                {
+                    float width = MathF.Max(2.8f, tree.VisualCanopyRadiusMeters * 2.35f);
+                    float height = MathF.Max(3.2f, tree.VisualHeightMeters * 1.12f);
+                    var basis = Basis.Identity.Scaled(new GVector3(width, height, width));
+                    _farLodImpostorMultiMesh.SetInstanceTransform(farLodCount, new Transform3D(basis, tree.RootWorldPos));
+
+                    GColor impCol = tree.ImpostorCanopyColor;
+                    impCol.A = alpha;
+                    _farLodImpostorMultiMesh.SetInstanceColor(farLodCount, impCol);
+                    _farLodImpostorMultiMesh.SetInstanceCustomData(farLodCount, new GColor(
+                        tree.VisualHeightMeters,
+                        tree.Genome.WoodStiffnessGpa,
+                        (float)tree.Genome.SpeciesId,
+                        tree.BioluminescenceStrength));
+                    farLodCount++;
+                }
+            }
+        }
+
+        if (_farLodImpostorMultiMesh != null && _farLodImpostorMat != null)
+        {
+            _farLodImpostorMultiMesh.VisibleInstanceCount = farLodCount;
+            if (farLodCount > 0)
+            {
+                _farLodImpostorMat.SetShaderParameter("u_wind_time", _elapsed);
+                _farLodImpostorMat.SetShaderParameter("u_wind_vel", _windVel);
+                _farLodImpostorMat.SetShaderParameter("u_slice_y", sliceY);
             }
         }
 
@@ -306,6 +580,13 @@ public partial class MicroVoxelForestPresenter : Node3D
 
             int surfY = (int)MathF.Floor(p.ContinuousSurfaceY);
             var ground = _voxelWorld.GetVoxel(ix, surfY, iz);
+            if (!ground.IsSolid)
+            {
+                if (ground.IsFluid) continue;
+                surfY--;
+                ground = _voxelWorld.GetVoxel(ix, surfY, iz);
+                if (!ground.IsSolid) continue;
+            }
             var above = _voxelWorld.GetVoxel(ix, surfY + 1, iz);
             if (ground.IsFluid || !above.IsAir)
                 continue;
@@ -313,12 +594,17 @@ public partial class MicroVoxelForestPresenter : Node3D
             var tree = RentTreeInstance();
             tree.ChunkKey = (chunkX, chunkZ);
             tree.Genome = p.Genome;
-            tree.RootWorldPos = new GVector3(p.WorldX, p.RootSeatY, p.WorldZ);
+            float rootY = MathF.Min(p.RootSeatY, surfY + 0.95f);
+            tree.RootWorldPos = new GVector3(p.WorldX, rootY, p.WorldZ);
             tree.NodeCount = ProceduralTreeGenomeEngine.RasterizeTreeToMicroBricks(in tree.Genome, tree.Nodes);
-            tree.MeshNode.Position = tree.RootWorldPos;
-            tree.MeshNode.Rotation = GVector3.Zero;
-            tree.ShaderMat.SetShaderParameter("u_wind_vel", _windVel);
-            RebuildTreeMultiMesh(tree);
+
+            InitializeTreeVisualProfile(tree);
+            SyncTreeShaderUniforms(tree);
+
+            tree.TreeRootNode.Position = tree.RootWorldPos;
+            tree.TreeRootNode.Rotation = GVector3.Zero;
+
+            RebuildTreeGeometry(tree, rebuildLeaves: true);
 
             list ??= new List<TreeInstanceState>(count);
             list.Add(tree);
@@ -331,74 +617,650 @@ public partial class MicroVoxelForestPresenter : Node3D
         }
     }
 
-    private static void RebuildTreeMultiMesh(TreeInstanceState tree)
+    private static void InitializeTreeVisualProfile(TreeInstanceState tree)
     {
-        int idx = 0;
+        TreeSpeciesGenomeProfile profile = ProceduralTreeGenomeEngine.GetSpeciesProfile(tree.Genome.SpeciesId);
+        TreeVisualGenome visual = ProceduralTreeGenomeEngine.ResolveVisualGenome(in tree.Genome);
 
-        for (int n = 0; n < tree.NodeCount && idx < MaxSubVoxelInstancesPerTree; n++)
+        tree.SpeciesProfile = profile;
+        tree.VisualGenome = visual;
+        tree.VisualHeightMeters = tree.Genome.TrunkHeightMeters;
+        tree.VisualTrunkRadiusMeters = tree.Genome.TrunkRadiusMeters;
+        tree.VisualCanopyRadiusMeters = tree.Genome.CanopyRadiusMeters;
+        tree.BioluminescenceStrength = visual.BioluminescenceIntensity;
+
+        float tone = Hash01(tree.Genome.Seed ^ 0xC33D401UL);
+        GColor leafA = new(visual.LeafColorLinear.X, visual.LeafColorLinear.Y, visual.LeafColorLinear.Z);
+        GColor leafB = new(visual.LeafTipColorLinear.X, visual.LeafTipColorLinear.Y, visual.LeafTipColorLinear.Z);
+        tree.ImpostorCanopyColor = leafA.Lerp(leafB, 0.35f + tone * 0.45f);
+    }
+
+    private void SyncTreeShaderUniforms(TreeInstanceState tree)
+    {
+        TreeSpeciesGenomeProfile profile = ProceduralTreeGenomeEngine.GetSpeciesProfile(tree.Genome.SpeciesId);
+        float seedNorm = (tree.Genome.Seed & 0xFFFFUL) * (1.0f / 64.0f);
+        float speciesFloat = (float)profile.Species;
+        float leafStyleFloat = (float)profile.LeafCardStyleIndex;
+        GVector3 barkHi = new(profile.BarkHighlightLinear.X, profile.BarkHighlightLinear.Y, profile.BarkHighlightLinear.Z);
+        GVector3 biolumCol = new(profile.BioluminescenceColorLinear.X, profile.BioluminescenceColorLinear.Y, profile.BioluminescenceColorLinear.Z);
+
+        void ApplyCommon(ShaderMaterial mat)
         {
-            ref readonly var node = ref tree.Nodes[n];
-            if (node.Brick.IsEmpty) continue;
+            mat.SetShaderParameter("u_wind_vel", _windVel);
+            mat.SetShaderParameter("u_trunk_height", tree.VisualHeightMeters);
+            mat.SetShaderParameter("u_wood_stiffness", tree.Genome.WoodStiffnessGpa);
+            mat.SetShaderParameter("u_species_id", speciesFloat);
+            mat.SetShaderParameter("u_leaf_style", leafStyleFloat);
+            mat.SetShaderParameter("u_bark_roughness", profile.BarkRoughness01);
+            mat.SetShaderParameter("u_bark_highlight", barkHi);
+            mat.SetShaderParameter("u_subsurface_translucency", profile.SubsurfaceTranslucency01);
+            mat.SetShaderParameter("u_biolum_strength", tree.BioluminescenceStrength);
+            mat.SetShaderParameter("u_biolum_color", biolumCol);
+            mat.SetShaderParameter("u_tree_seed", seedNorm);
+            mat.SetShaderParameter("u_tree_root_world", tree.RootWorldPos);
+            mat.SetShaderParameter("u_lod_fade", 1.0f);
+        }
 
-            for (int sy = 0; sy < 8 && idx < MaxSubVoxelInstancesPerTree; sy++)
+        ApplyCommon(tree.BarkShaderMat);
+        ApplyCommon(tree.LeafShaderMat);
+    }
+
+    private void ClearScratchMeshLists()
+    {
+        _scratchVerts.Clear();
+        _scratchNorms.Clear();
+        _scratchUvs.Clear();
+        _scratchUv2s.Clear();
+        _scratchColors.Clear();
+        _scratchIndices.Clear();
+    }
+
+    private void UploadScratchBarkMesh(ArrayMesh targetMesh)
+    {
+        targetMesh.ClearSurfaces();
+        if (_scratchVerts.Count > 0 && _scratchIndices.Count > 0)
+        {
+            var arrays = new global::Godot.Collections.Array();
+            arrays.Resize((int)Mesh.ArrayType.Max);
+            arrays[(int)Mesh.ArrayType.Vertex] = _scratchVerts.ToArray();
+            arrays[(int)Mesh.ArrayType.Normal] = _scratchNorms.ToArray();
+            arrays[(int)Mesh.ArrayType.TexUV] = _scratchUvs.ToArray();
+            arrays[(int)Mesh.ArrayType.TexUV2] = _scratchUv2s.ToArray();
+            arrays[(int)Mesh.ArrayType.Color] = _scratchColors.ToArray();
+            arrays[(int)Mesh.ArrayType.Index] = _scratchIndices.ToArray();
+            targetMesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        }
+    }
+
+    private void RebuildTreeGeometry(TreeInstanceState tree, bool rebuildLeaves)
+    {
+        ClearScratchMeshLists();
+
+        TreeSpeciesGenomeProfile profile = ProceduralTreeGenomeEngine.GetSpeciesProfile(tree.Genome.SpeciesId);
+        tree.SpeciesProfile = profile;
+
+        TreeSkeletonResult skel = ProceduralTreeGenomeEngine.GenerateTreeSkeleton(in tree.Genome, _branchScratch, _foliageScratch);
+        tree.VisualHeightMeters = MathF.Max(tree.Genome.TrunkHeightMeters, skel.PeakHeightMeters);
+        tree.VisualCanopyRadiusMeters = MathF.Max(tree.Genome.CanopyRadiusMeters, skel.MaxCanopyRadiusMeters);
+
+        BuildBarkFromSkeleton(tree, in profile, skel.BranchSegmentCount, BarkBuildPart.Full, 0.0f, out _);
+        UploadScratchBarkMesh(tree.BarkMesh);
+
+        if (rebuildLeaves)
+        {
+            EmitFoliageClustersToMultiMesh(tree, in profile, skel.FoliageClusterCount);
+        }
+    }
+
+    private void SplitBarkAndPivotAtKerf(TreeInstanceState tree, float kerfSplitY)
+    {
+        TreeSpeciesGenomeProfile profile = ProceduralTreeGenomeEngine.GetSpeciesProfile(tree.Genome.SpeciesId);
+        tree.SpeciesProfile = profile;
+
+        TreeSkeletonResult skel = ProceduralTreeGenomeEngine.GenerateTreeSkeleton(in tree.Genome, _branchScratch, _foliageScratch);
+
+        ClearScratchMeshLists();
+        BuildBarkFromSkeleton(tree, in profile, skel.BranchSegmentCount, BarkBuildPart.StumpBelowKerf, kerfSplitY, out GVector3 hingeFromStump);
+        UploadScratchBarkMesh(tree.StumpMesh);
+        tree.StumpMeshNode.Visible = tree.StumpMesh.GetSurfaceCount() > 0;
+
+        ClearScratchMeshLists();
+        BuildBarkFromSkeleton(tree, in profile, skel.BranchSegmentCount, BarkBuildPart.UpperAboveKerf, kerfSplitY, out GVector3 hingeFromUpper);
+        UploadScratchBarkMesh(tree.BarkMesh);
+
+        GVector3 hingeLocal = hingeFromUpper.Y > 0.0f
+            ? hingeFromUpper
+            : (hingeFromStump.Y > 0.0f ? hingeFromStump : new GVector3(0.0f, kerfSplitY, 0.0f));
+        tree.UpperPivotNode.Position = hingeLocal;
+        tree.UpperPivotNode.Quaternion = GQuaternion.Identity;
+        tree.BarkMeshNode.Position = -hingeLocal;
+        tree.LeafMultiMeshNode.Position = -hingeLocal;
+    }
+
+    private void BuildBarkFromSkeleton(
+        TreeInstanceState tree,
+        in TreeSpeciesGenomeProfile profile,
+        int branchCount,
+        BarkBuildPart part,
+        float splitKerfY,
+        out GVector3 splitHingeLocal)
+    {
+        splitHingeLocal = GVector3.Zero;
+        if (part == BarkBuildPart.Full)
+        {
+            tree.ColliderSegmentCount = 0;
+        }
+
+        GColor barkBaseCol = new(tree.VisualGenome.BarkColorLinear.X, tree.VisualGenome.BarkColorLinear.Y, tree.VisualGenome.BarkColorLinear.Z);
+        GColor barkHiCol = new(tree.VisualGenome.BarkHighlightLinear.X, tree.VisualGenome.BarkHighlightLinear.Y, tree.VisualGenome.BarkHighlightLinear.Z);
+        GColor leafTipBlendCol = new(tree.VisualGenome.LeafColorLinear.X, tree.VisualGenome.LeafColorLinear.Y, tree.VisualGenome.LeafColorLinear.Z);
+        GColor bioCol = new(profile.BioluminescenceColorLinear.X, profile.BioluminescenceColorLinear.Y, profile.BioluminescenceColorLinear.Z);
+        GColor heartwoodCol = new(0.76f, 0.58f, 0.34f);
+
+        bool isGiantOrAlien = profile.IsGiant != 0 || profile.IsAlien != 0;
+        float buttressZoneH = MathF.Max(1.0f, tree.Genome.TrunkHeightMeters * 0.14f);
+
+        for (int i = 0; i < branchCount; i++)
+        {
+            ref readonly TreeBranchSegment seg = ref _branchScratch[i];
+            GVector3 start = new(seg.Start.X, seg.Start.Y, seg.Start.Z);
+            GVector3 end = new(seg.End.X, seg.End.Y, seg.End.Z);
+            float r0 = MathF.Max(0.008f, seg.StartRadius);
+            float r1 = MathF.Max(0.006f, seg.EndRadius);
+
+            // Anchor base trunk segment slightly underground (-0.35m) so steep slopes never expose trunk bottoms
+            if (seg.SegmentKind == TreeBranchKind.Trunk && seg.ParentIndex == 0xFFFF)
             {
-                float ly = node.CellY + ((sy + 0.5f) * MicroVoxelBrick8x8x8.SubVoxelSizeMeters);
-                for (int sz = 0; sz < 8 && idx < MaxSubVoxelInstancesPerTree; sz++)
+                start.Y -= 0.35f;
+                r0 *= 1.06f;
+            }
+
+            if (part == BarkBuildPart.Full &&
+                tree.ColliderSegmentCount < TreeInstanceState.MaxColliderSegmentsPerTree &&
+                (seg.SegmentKind == TreeBranchKind.Trunk ||
+                 seg.SegmentKind == TreeBranchKind.ButtressRoot ||
+                 seg.SegmentKind == TreeBranchKind.PropRoot))
+            {
+                tree.ColliderSegments[tree.ColliderSegmentCount++] = new TreeBranchSegment
                 {
-                    for (int sx = 0; sx < 8 && idx < MaxSubVoxelInstancesPerTree; sx++)
+                    Start = new SVector3(start.X, start.Y, start.Z),
+                    End = new SVector3(end.X, end.Y, end.Z),
+                    StartRadius = r0,
+                    EndRadius = r1,
+                    Order = seg.Order,
+                    SegmentKind = seg.SegmentKind,
+                    MaterialKind = seg.MaterialKind,
+                    SpeciesId = seg.SpeciesId,
+                    ParentIndex = seg.ParentIndex,
+                    SplineSeed = seg.SplineSeed
+                };
+            }
+
+            bool capStart = false;
+            bool capEnd = false;
+            if (part == BarkBuildPart.StumpBelowKerf)
+            {
+                float segMinY = MathF.Min(start.Y, end.Y);
+                float segMaxY = MathF.Max(start.Y, end.Y);
+                if (segMinY >= splitKerfY - 1e-4f) continue;
+                if (segMaxY > splitKerfY && MathF.Abs(end.Y - start.Y) > 1e-4f)
+                {
+                    float tCut = Math.Clamp((splitKerfY - start.Y) / (end.Y - start.Y), 0.0f, 1.0f);
+                    GVector3 cutCenter = start.Lerp(end, tCut);
+                    float cutR = r0 + ((r1 - r0) * tCut);
+                    if (seg.SegmentKind == TreeBranchKind.Trunk)
                     {
-                        if (!node.Brick.GetSubVoxel(sx, sy, sz))
-                            continue;
-
-                        // Intra-brick 6-neighbor surface culling keeps shell & carved kerf faces exposed
-                        if (sx >= 1 && sx <= 6 && sy >= 1 && sy <= 6 && sz >= 1 && sz <= 6 &&
-                            node.Brick.GetSubVoxel(sx - 1, sy, sz) && node.Brick.GetSubVoxel(sx + 1, sy, sz) &&
-                            node.Brick.GetSubVoxel(sx, sy - 1, sz) && node.Brick.GetSubVoxel(sx, sy + 1, sz) &&
-                            node.Brick.GetSubVoxel(sx, sy, sz - 1) && node.Brick.GetSubVoxel(sx, sy, sz + 1))
-                        {
-                            continue;
-                        }
-
-                        float lx = (node.CellX - 0.5f) + ((sx + 0.5f) * MicroVoxelBrick8x8x8.SubVoxelSizeMeters);
-                        float lz = (node.CellZ - 0.5f) + ((sz + 0.5f) * MicroVoxelBrick8x8x8.SubVoxelSizeMeters);
-
-                        var xform = new Transform3D(Basis.Identity, new GVector3(lx, ly, lz));
-                        tree.MultiMesh.SetInstanceTransform(idx, xform);
-
-                        float noise = ((sx * 17 + sy * 31 + sz * 13) & 7) / 7.0f;
-                        GColor col;
-                        if (node.IsFoliage == 1)
-                        {
-                            col = tree.Genome.SpeciesId switch
-                            {
-                                0 => new GColor(0.18f + noise * 0.10f, 0.48f + noise * 0.16f, 0.16f + noise * 0.06f), // Broadleaf Oak
-                                1 => new GColor(0.11f + noise * 0.06f, 0.34f + noise * 0.12f, 0.21f + noise * 0.08f), // Boreal Conifer
-                                _ => new GColor(0.38f + noise * 0.10f, 0.42f + noise * 0.09f, 0.20f + noise * 0.06f)  // Wind-Pruned Krummholz
-                            };
-                        }
-                        else
-                        {
-                            col = tree.Genome.SpeciesId switch
-                            {
-                                0 => new GColor(0.34f + noise * 0.08f, 0.22f + noise * 0.06f, 0.13f + noise * 0.04f), // Oak Bark
-                                1 => new GColor(0.28f + noise * 0.07f, 0.17f + noise * 0.04f, 0.12f + noise * 0.03f), // Pine Bark
-                                _ => new GColor(0.44f + noise * 0.08f, 0.37f + noise * 0.07f, 0.29f + noise * 0.05f)  // Krummholz Bark
-                            };
-                        }
-
-                        tree.MultiMesh.SetInstanceColor(idx, col);
-                        tree.MultiMesh.SetInstanceCustomData(idx, new GColor(
-                            ly,
-                            tree.Genome.TrunkHeightMeters,
-                            tree.Genome.WoodStiffnessGpa,
-                            node.IsFoliage));
-                        idx++;
+                        splitHingeLocal = cutCenter;
+                    }
+                    if (end.Y >= start.Y)
+                    {
+                        end = cutCenter;
+                        r1 = cutR;
+                        capEnd = seg.SegmentKind == TreeBranchKind.Trunk;
+                    }
+                    else
+                    {
+                        start = cutCenter;
+                        r0 = cutR;
+                        capStart = seg.SegmentKind == TreeBranchKind.Trunk;
                     }
                 }
             }
+            else if (part == BarkBuildPart.UpperAboveKerf)
+            {
+                float segMinY = MathF.Min(start.Y, end.Y);
+                float segMaxY = MathF.Max(start.Y, end.Y);
+                if (segMaxY <= splitKerfY + 1e-4f) continue;
+                if (segMinY < splitKerfY && MathF.Abs(end.Y - start.Y) > 1e-4f)
+                {
+                    float tCut = Math.Clamp((splitKerfY - start.Y) / (end.Y - start.Y), 0.0f, 1.0f);
+                    GVector3 cutCenter = start.Lerp(end, tCut);
+                    float cutR = r0 + ((r1 - r0) * tCut);
+                    if (seg.SegmentKind == TreeBranchKind.Trunk)
+                    {
+                        splitHingeLocal = cutCenter;
+                    }
+                    if (start.Y <= end.Y)
+                    {
+                        start = cutCenter;
+                        r0 = cutR;
+                        capStart = seg.SegmentKind == TreeBranchKind.Trunk;
+                    }
+                    else
+                    {
+                        end = cutCenter;
+                        r1 = cutR;
+                        capEnd = seg.SegmentKind == TreeBranchKind.Trunk;
+                    }
+                }
+            }
+
+            GVector3 delta = end - start;
+            float len = delta.Length();
+            if (len < 1e-4f) continue;
+
+            int radialSides = seg.SegmentKind switch
+            {
+                TreeBranchKind.Trunk => isGiantOrAlien ? 10 : 8,
+                TreeBranchKind.ButtressRoot or TreeBranchKind.PropRoot => 6,
+                TreeBranchKind.PrimaryBough => 6,
+                TreeBranchKind.SecondaryLimb => 5,
+                _ => 4
+            };
+
+            bool trunkKerfHit = seg.SegmentKind == TreeBranchKind.Trunk && tree.HasChopKerf &&
+                tree.KerfLocalPos.Y >= MathF.Min(start.Y, end.Y) - 0.50f &&
+                tree.KerfLocalPos.Y <= MathF.Max(start.Y, end.Y) + 0.50f;
+            int axialSteps = trunkKerfHit ? 4 : (seg.SegmentKind == TreeBranchKind.Trunk && seg.ParentIndex == 0xFFFF ? 2 : 1);
+
+            float branchDepth = seg.SegmentKind switch
+            {
+                TreeBranchKind.Trunk or TreeBranchKind.ButtressRoot => 0.0f,
+                TreeBranchKind.PrimaryBough or TreeBranchKind.PropRoot => 1.0f,
+                TreeBranchKind.SecondaryLimb => 1.5f,
+                _ => 2.0f
+            };
+            float branchPhase = (seg.SplineSeed & 0xFFFF) * (1.0f / 65535.0f);
+
+            GColor segBaseCol = barkBaseCol;
+            if (seg.MaterialKind == 1)
+            {
+                // Crystal / Diamagnetic mineral bark facets
+                segBaseCol = barkBaseCol.Lerp(barkHiCol, 0.25f + 0.20f * branchPhase);
+            }
+            else if (seg.SegmentKind == TreeBranchKind.HangingTendril)
+            {
+                segBaseCol = profile.IsAlien != 0 && profile.BioluminescenceIntensity > 0.0f
+                    ? barkBaseCol.Lerp(bioCol, 0.35f)
+                    : barkBaseCol.Lerp(leafTipBlendCol, 0.42f);
+            }
+            else if (seg.Order >= 2)
+            {
+                segBaseCol = barkBaseCol.Lerp(barkHiCol, 0.18f);
+            }
+
+            GVector3 dir = delta / len;
+            GVector3 refUp = MathF.Abs(dir.Y) < 0.92f ? GVector3.Up : GVector3.Forward;
+            GVector3 right = refUp.Cross(dir).Normalized();
+            GVector3 binorm = dir.Cross(right).Normalized();
+
+            int stride = radialSides + 1;
+            int startVert = _scratchVerts.Count;
+
+            for (int step = 0; step <= axialSteps; step++)
+            {
+                float t = step / (float)axialSteps;
+                GVector3 center = start.Lerp(end, t);
+                float rBase = r0 + ((r1 - r0) * t);
+                float ao = seg.SegmentKind == TreeBranchKind.Trunk
+                    ? 0.78f + 0.22f * Math.Clamp(center.Y / MathF.Max(1.0f, tree.VisualHeightMeters), 0.0f, 1.0f)
+                    : 0.78f + 0.22f * t;
+
+                float rootFluteWeight = (seg.SegmentKind == TreeBranchKind.Trunk && center.Y < buttressZoneH)
+                    ? MathF.Pow(1.0f - Math.Clamp(center.Y / buttressZoneH, 0.0f, 1.0f), 1.4f) * 0.16f
+                    : (seg.SegmentKind == TreeBranchKind.ButtressRoot ? 0.12f : 0.0f);
+
+                for (int s = 0; s <= radialSides; s++)
+                {
+                    float u = s / (float)radialSides;
+                    float ang = u * MathF.PI * 2.0f;
+                    float cosA = MathF.Cos(ang);
+                    float sinA = MathF.Sin(ang);
+                    GVector3 radDir = (right * cosA + binorm * sinA).Normalized();
+
+                    float flute = rootFluteWeight > 0.0f
+                        ? MathF.Max(0.0f, MathF.Cos(5.0f * ang + t * 1.8f)) * rootFluteWeight
+                        : 0.0f;
+                    float rLocal = rBase * (1.0f + flute);
+                    GColor vertCol = new(segBaseCol.R * ao, segBaseCol.G * ao, segBaseCol.B * ao);
+
+                    if (trunkKerfHit)
+                    {
+                        float dyKerf = MathF.Abs(center.Y - tree.KerfLocalPos.Y);
+                        if (dyKerf < 0.44f)
+                        {
+                            float kerfVertFalloff = 1.0f - (dyKerf / 0.44f);
+                            float strikeAng = MathF.Atan2(tree.KerfLocalPos.Z, tree.KerfLocalPos.X);
+                            float vertWorldAng = MathF.Atan2(radDir.Z, radDir.X);
+                            float angDiff = MathF.Cos(vertWorldAng - strikeAng);
+                            float dirMask = Math.Clamp(0.45f + 0.55f * angDiff, 0.15f, 1.0f);
+                            float notchDepth = (1.0f - tree.RemainingCrossSection01) * 0.78f * kerfVertFalloff * dirMask;
+                            rLocal = MathF.Max(0.04f, rLocal * (1.0f - notchDepth));
+                            vertCol = vertCol.Lerp(heartwoodCol, Math.Clamp(notchDepth * 1.45f, 0.0f, 1.0f));
+                        }
+                    }
+
+                    _scratchVerts.Add(center + radDir * rLocal);
+                    _scratchNorms.Add(radDir);
+                    _scratchUvs.Add(new GVector2(u, t));
+                    _scratchUv2s.Add(new GVector2(branchDepth, branchPhase));
+                    _scratchColors.Add(vertCol);
+                }
+            }
+
+            for (int step = 0; step < axialSteps; step++)
+            {
+                for (int s = 0; s < radialSides; s++)
+                {
+                    int i0 = startVert + step * stride + s;
+                    int i1 = i0 + 1;
+                    int i2 = i0 + stride + 1;
+                    int i3 = i0 + stride;
+                    EmitQuadCwChecked(i0, i1, i2, i3);
+                }
+            }
+
+            if (capStart)
+            {
+                EmitKerfCapFromRing(start, -dir, startVert, radialSides, branchPhase, heartwoodCol);
+            }
+            if (capEnd)
+            {
+                EmitKerfCapFromRing(end, dir, startVert + axialSteps * stride, radialSides, branchPhase, heartwoodCol);
+            }
+        }
+    }
+
+    private void EmitKerfCapFromRing(
+        GVector3 capCenter,
+        GVector3 capNormal,
+        int ringBase,
+        int radialSides,
+        float branchPhase,
+        GColor capColor)
+    {
+        int centerIdx = _scratchVerts.Count;
+        _scratchVerts.Add(capCenter);
+        _scratchNorms.Add(capNormal);
+        _scratchUvs.Add(new GVector2(0.5f, 0.5f));
+        _scratchUv2s.Add(new GVector2(0.0f, branchPhase));
+        _scratchColors.Add(capColor);
+
+        int rimStart = _scratchVerts.Count;
+        for (int s = 0; s <= radialSides; s++)
+        {
+            _scratchVerts.Add(_scratchVerts[ringBase + s]);
+            _scratchNorms.Add(capNormal);
+            _scratchUvs.Add(new GVector2(s / (float)radialSides, 0.5f));
+            _scratchUv2s.Add(new GVector2(0.0f, branchPhase));
+            _scratchColors.Add(capColor);
         }
 
-        tree.MultiMesh.VisibleInstanceCount = idx;
+        for (int s = 0; s < radialSides; s++)
+        {
+            EmitTriCwChecked(centerIdx, rimStart + s, rimStart + s + 1, capNormal);
+        }
+    }
+
+    private void EmitFoliageClustersToMultiMesh(TreeInstanceState tree, in TreeSpeciesGenomeProfile profile, int clusterCount)
+    {
+        if (clusterCount <= 0)
+        {
+            tree.LeafMultiMesh.VisibleInstanceCount = 0;
+            return;
+        }
+
+        GColor leafBase = new(tree.VisualGenome.LeafColorLinear.X, tree.VisualGenome.LeafColorLinear.Y, tree.VisualGenome.LeafColorLinear.Z);
+        GColor leafTip = new(tree.VisualGenome.LeafTipColorLinear.X, tree.VisualGenome.LeafTipColorLinear.Y, tree.VisualGenome.LeafTipColorLinear.Z);
+        GColor bioCol = new(profile.BioluminescenceColorLinear.X, profile.BioluminescenceColorLinear.Y, profile.BioluminescenceColorLinear.Z);
+
+        // Emit every exact TreeFoliageCluster first, plus volumetric shell cards up to MaxLeafCardsPerTree (512)
+        int cardsPerCluster = Math.Clamp(MaxLeafCardsPerTree / Math.Max(1, clusterCount), 1, 4);
+        int cursor = 0;
+
+        for (int c = 0; c < clusterCount && cursor < MaxLeafCardsPerTree; c++)
+        {
+            ref readonly TreeFoliageCluster cl = ref _foliageScratch[c];
+            GVector3 clusterPos = new(cl.Position.X, cl.Position.Y, cl.Position.Z);
+            GVector3 outwardN = new(cl.OutwardNormal.X, cl.OutwardNormal.Y, cl.OutwardNormal.Z);
+            if (outwardN.LengthSquared() < 1e-5f) outwardN = GVector3.Up;
+            else outwardN = outwardN.Normalized();
+
+            float baseCardSize = Math.Clamp(cl.ClusterRadius * 1.62f, 0.82f, 6.8f);
+            float sunBias = Math.Clamp((outwardN.Y * 0.5f + 0.5f) * 0.65f + cl.ColorVariation01 * 0.35f, 0.0f, 1.0f);
+            GColor clusterColor = leafBase.Lerp(leafTip, sunBias);
+            if ((cl.ClusterFlags & TreeFoliageClusterFlags.Bioluminescent) != 0 && cl.EmissiveIntensity > 0.0f)
+            {
+                clusterColor = clusterColor.Lerp(bioCol, 0.22f * cl.ColorVariation01);
+            }
+
+            float radialShellWeight = Math.Clamp(0.45f + (1.0f - cl.Order * 0.12f) * 0.35f + cl.SubsurfaceTranslucency * 0.20f, 0.30f, 1.0f);
+
+            for (int sub = 0; sub < cardsPerCluster && cursor < MaxLeafCardsPerTree; sub++)
+            {
+                GVector3 pos = clusterPos;
+                GVector3 cardN = outwardN;
+                float size = baseCardSize;
+                float phase = cl.ColorVariation01;
+
+                if (sub > 0)
+                {
+                    ulong hSeed = tree.Genome.Seed ^ (ulong)(c * 131 + sub * 37);
+                    float u = Hash01(hSeed ^ 1UL);
+                    float v = Hash01(hSeed ^ 2UL);
+                    float w = Hash01(hSeed ^ 3UL);
+                    float theta = u * MathF.Tau;
+                    float cosPhi = (v * 2.0f) - 1.0f;
+                    float sinPhi = MathF.Sqrt(MathF.Max(0.0f, 1.0f - cosPhi * cosPhi));
+                    GVector3 offsetDir = new(sinPhi * MathF.Cos(theta), cosPhi * 0.78f, sinPhi * MathF.Sin(theta));
+                    pos += offsetDir * (cl.ClusterRadius * 0.52f * (0.45f + 0.55f * w));
+                    cardN = (outwardN * 0.75f + offsetDir * 0.25f).Normalized();
+                    size *= 0.82f + 0.30f * w;
+                    phase = Hash01(hSeed ^ 4UL);
+                }
+
+                GColor col = clusterColor;
+                col.A = radialShellWeight;
+
+                var basis = Basis.Identity.Scaled(new GVector3(size, size, size));
+                tree.LeafMultiMesh.SetInstanceTransform(cursor, new Transform3D(basis, pos));
+                tree.LeafMultiMesh.SetInstanceColor(cursor, col);
+                tree.LeafMultiMesh.SetInstanceCustomData(cursor, new GColor(
+                    cardN.X * 0.5f + 0.5f,
+                    cardN.Y * 0.5f + 0.5f,
+                    cardN.Z * 0.5f + 0.5f,
+                    phase));
+                cursor++;
+            }
+        }
+
+        tree.LeafMultiMesh.VisibleInstanceCount = cursor;
+    }
+
+    private void EmitQuadCwChecked(int i0, int i1, int i2, int i3)
+    {
+        GVector3 outHint = (_scratchNorms[i0] + _scratchNorms[i1] + _scratchNorms[i2] + _scratchNorms[i3]) * 0.25f;
+        EmitTriCwChecked(i0, i1, i2, outHint);
+        EmitTriCwChecked(i0, i2, i3, outHint);
+    }
+
+    private void EmitTriCwChecked(int a, int b, int c, GVector3 outwardHint)
+    {
+        GVector3 va = _scratchVerts[a];
+        GVector3 vb = _scratchVerts[b];
+        GVector3 vc = _scratchVerts[c];
+        // Godot 4 uses CW front-facing winding: (vb - va) x (vc - va) points OPPOSITE outwardHint.
+        if ((vb - va).Cross(vc - va).Dot(outwardHint) > 0.0f)
+        {
+            (b, c) = (c, b);
+        }
+        _scratchIndices.Add(a);
+        _scratchIndices.Add(b);
+        _scratchIndices.Add(c);
+    }
+
+    /// <summary>
+    /// Zero-allocation (0B GC) horizontal capsule push-out against all standing tree trunks, flared buttress roots,
+    /// prop roots, and upright rooted stumps near <paramref name="feetPos"/> across all 14 species.
+    /// </summary>
+    public void ResolveHeroTrunkCollision(
+        ref SVector3 feetPos,
+        ref SVector3 vel,
+        float heroRadius,
+        float heroHeight)
+    {
+        if (_activeTrees.Count == 0 || heroRadius <= 0.0f || heroHeight <= 0.0f) return;
+
+        float heroBottom = feetPos.Y;
+        float heroTop = heroBottom + heroHeight;
+        SVector3 heroHalf = new(heroRadius, heroHeight * 0.5f, heroRadius);
+
+        for (int i = 0; i < _activeTrees.Count; i++)
+        {
+            var tree = _activeTrees[i];
+            if (tree.ColliderSegmentCount <= 0) continue;
+
+            float maxTreeRad = MathF.Max(tree.VisualTrunkRadiusMeters, tree.Genome.RootSpreadMeters) + heroRadius + 2.5f;
+            float dxTree = feetPos.X - tree.RootWorldPos.X;
+            float dzTree = feetPos.Z - tree.RootWorldPos.Z;
+            if ((dxTree * dxTree) + (dzTree * dzTree) > maxTreeRad * maxTreeRad)
+                continue;
+
+            float activeHeight = tree.Felled ? tree.StumpTopLocalY : tree.VisualHeightMeters;
+            float treeBaseY = tree.RootWorldPos.Y;
+            if (heroTop <= treeBaseY - 0.5f || heroBottom >= treeBaseY + activeHeight + 0.5f)
+                continue;
+
+            float rootX = tree.RootWorldPos.X;
+            float rootZ = tree.RootWorldPos.Z;
+
+            for (int s = 0; s < tree.ColliderSegmentCount; s++)
+            {
+                ref readonly TreeBranchSegment seg = ref tree.ColliderSegments[s];
+                float p0y = treeBaseY + seg.Start.Y;
+                float p1y = treeBaseY + seg.End.Y;
+
+                if (tree.Felled)
+                {
+                    float stumpTopWorld = treeBaseY + tree.StumpTopLocalY;
+                    if (MathF.Min(p0y, p1y) >= stumpTopWorld - 0.01f)
+                        continue;
+                }
+
+                float maxSegR = MathF.Max(seg.StartRadius, seg.EndRadius);
+                float segMinY = MathF.Min(p0y, p1y);
+                float segMaxY = MathF.Max(p0y, p1y);
+                if (tree.Felled)
+                {
+                    segMaxY = MathF.Min(segMaxY, treeBaseY + tree.StumpTopLocalY);
+                }
+
+                if (heroTop <= segMinY - maxSegR + 0.05f || heroBottom >= segMaxY + maxSegR - 0.05f)
+                    continue;
+
+                float p0x = rootX + seg.Start.X;
+                float p0z = rootZ + seg.Start.Z;
+                float p1x = rootX + seg.End.X;
+                float p1z = rootZ + seg.End.Z;
+
+                float dxSeg = p1x - p0x;
+                float dySeg = p1y - p0y;
+                float dzSeg = p1z - p0z;
+
+                float tMin = 0.0f;
+                float tMax = 1.0f;
+                if (MathF.Abs(dySeg) > 1e-4f)
+                {
+                    float padY = seg.SegmentKind == TreeBranchKind.Trunk ? 0.0f : maxSegR;
+                    float yLo = heroBottom + 0.05f - padY;
+                    float yHi = heroTop - 0.05f + padY;
+                    if (tree.Felled)
+                    {
+                        yHi = MathF.Min(yHi, treeBaseY + tree.StumpTopLocalY);
+                    }
+                    float ta = (yLo - p0y) / dySeg;
+                    float tb = (yHi - p0y) / dySeg;
+                    tMin = Math.Clamp(MathF.Min(ta, tb), 0.0f, 1.0f);
+                    tMax = Math.Clamp(MathF.Max(ta, tb), 0.0f, 1.0f);
+                    if (tMin > tMax) continue;
+                }
+
+                float lenSqXZ = (dxSeg * dxSeg) + (dzSeg * dzSeg);
+                float tBest = lenSqXZ > 1e-6f
+                    ? Math.Clamp((((feetPos.X - p0x) * dxSeg) + ((feetPos.Z - p0z) * dzSeg)) / lenSqXZ, tMin, tMax)
+                    : tMin;
+
+                // Evaluate closest horizontal point AND lower overlap endpoint so flared trunk bases never clip
+                ResolveTrunkSegmentSample(ref feetPos, ref vel, heroRadius, heroHalf, p0x, p0z, dxSeg, dzSeg, seg.StartRadius, seg.EndRadius, tBest);
+                if (seg.SegmentKind == TreeBranchKind.Trunk && MathF.Abs(tMin - tBest) > 1e-3f)
+                {
+                    ResolveTrunkSegmentSample(ref feetPos, ref vel, heroRadius, heroHalf, p0x, p0z, dxSeg, dzSeg, seg.StartRadius, seg.EndRadius, tMin);
+                }
+            }
+        }
+    }
+
+    private void ResolveTrunkSegmentSample(
+        ref SVector3 feetPos,
+        ref SVector3 vel,
+        float heroRadius,
+        SVector3 heroHalf,
+        float p0x,
+        float p0z,
+        float dxSeg,
+        float dzSeg,
+        float r0,
+        float r1,
+        float t)
+    {
+        float cx = p0x + (dxSeg * t);
+        float cz = p0z + (dzSeg * t);
+        float segRadius = r0 + ((r1 - r0) * t);
+
+        float dx = feetPos.X - cx;
+        float dz = feetPos.Z - cz;
+        float minDist = heroRadius + segRadius;
+        float distSq = (dx * dx) + (dz * dz);
+        if (distSq >= minDist * minDist)
+            return;
+
+        float nx, nz, push;
+        if (distSq > 1e-6f)
+        {
+            float dist = MathF.Sqrt(distSq);
+            nx = dx / dist;
+            nz = dz / dist;
+            push = minDist - dist;
+        }
+        else
+        {
+            nx = 1.0f;
+            nz = 0.0f;
+            push = minDist;
+        }
+
+        SVector3 pushed = new(feetPos.X + (nx * push), feetPos.Y, feetPos.Z + (nz * push));
+        if (_voxelWorld == null || !AabbVoxelCollider.Overlaps(_voxelWorld, Chimera.Core.Physics.Aabb.FromFeetCenter(pushed, heroHalf)))
+        {
+            feetPos = pushed;
+        }
+
+        float vn = (vel.X * nx) + (vel.Z * nz);
+        if (vn < 0.0f)
+        {
+            vel.X -= nx * vn;
+            vel.Z -= nz * vn;
+        }
     }
 
     /// <summary>
@@ -429,17 +1291,17 @@ public partial class MicroVoxelForestPresenter : Node3D
         for (int i = 0; i < _activeTrees.Count; i++)
         {
             var tree = _activeTrees[i];
-            if (tree.Felled || !tree.MeshNode.Visible) continue;
+            if (tree.Felled || !tree.TreeRootNode.Visible) continue;
 
             // Coarse distance cull before trunk vertical sampling
             GVector3 toRoot = tree.RootWorldPos - rayOrigin;
-            float maxBound = maxReachMeters + tree.Genome.TrunkHeightMeters + 2.0f;
+            float maxBound = maxReachMeters + tree.VisualHeightMeters + 2.0f;
             if (toRoot.LengthSquared() > maxBound * maxBound) continue;
 
             float maxH = MathF.Min(5.2f, tree.Genome.TrunkHeightMeters);
             for (float h = 0.35f; h <= maxH; h += 0.35f)
             {
-                SVector3 sway = ProceduralTreeGenomeEngine.EvaluateWindDeflection(h, tree.Genome.TrunkHeightMeters, tree.Genome.WoodStiffnessGpa, sWind);
+                SVector3 sway = ProceduralTreeGenomeEngine.EvaluateWindDeflection(h, tree.VisualHeightMeters, tree.Genome.WoodStiffnessGpa, sWind);
                 GVector3 trunkCenter = tree.RootWorldPos + new GVector3(sway.X, h + sway.Y, sway.Z);
                 GVector3 toCenter = trunkCenter - rayOrigin;
                 float proj = toCenter.Dot(dirNorm);
@@ -447,7 +1309,7 @@ public partial class MicroVoxelForestPresenter : Node3D
 
                 GVector3 closestOnRay = rayOrigin + (dirNorm * proj);
                 float perpDist = (closestOnRay - trunkCenter).Length();
-                float hitRadius = tree.Genome.TrunkRadiusMeters + 0.32f;
+                float hitRadius = MathF.Max(tree.Genome.TrunkRadiusMeters, tree.VisualTrunkRadiusMeters) + 0.32f;
                 if (perpDist <= hitRadius)
                 {
                     bestT = proj;
@@ -474,29 +1336,122 @@ public partial class MicroVoxelForestPresenter : Node3D
             hitTree.NodeCount,
             out _);
 
+        bool newlyFelled = res.TreeFelled && !hitTree.Felled;
         if (res.CarvedMicroVoxels > 0)
         {
-            RebuildTreeMultiMesh(hitTree);
+            hitTree.HasChopKerf = true;
+            hitTree.KerfLocalPos = bestHitWorld - hitTree.RootWorldPos;
+            hitTree.RemainingCrossSection01 = MathF.Min(hitTree.RemainingCrossSection01, res.RemainingTrunkCrossSection01);
+            if (!newlyFelled)
+            {
+                RebuildTreeGeometry(hitTree, rebuildLeaves: false);
+            }
             SpawnWoodSplinters(bestHitWorld, res.CarvedMicroVoxels, hitTree.Genome.Seed);
         }
 
-        if (res.TreeFelled && !hitTree.Felled)
+        if (newlyFelled)
         {
+            if (!hitTree.HasChopKerf)
+            {
+                hitTree.HasChopKerf = true;
+                hitTree.KerfLocalPos = bestHitWorld - hitTree.RootWorldPos;
+            }
+
             hitTree.Felled = true;
+            TreesFelledCount++;
+
+            int detachedVoxels = ProceduralTreeGenomeEngine.SplitTreeConnectedBodies(
+                hitTree.Nodes,
+                hitTree.NodeCount,
+                _detachedScratch,
+                out int detachedNodeCount);
+
+            float kerfSplitY = DetermineKerfSplitY(hitTree, _detachedScratch, detachedVoxels > 0 ? detachedNodeCount : 0);
+            hitTree.StumpTopLocalY = kerfSplitY;
+            SplitBarkAndPivotAtKerf(hitTree, kerfSplitY);
+
             hitTree.FallAngularVel = 0.45f;
             hitTree.FallAxis = new GVector3(-dirNorm.Z, 0.0f, dirNorm.X).LengthSquared() > 1e-4f
                 ? new GVector3(-dirNorm.Z, 0.0f, dirNorm.X).Normalized()
                 : new GVector3(0.0f, 0.0f, 1.0f);
-            hitTree.ShaderMat.SetShaderParameter("u_wind_vel", GVector2.Zero);
+            hitTree.BarkShaderMat.SetShaderParameter("u_wind_vel", GVector2.Zero);
+            hitTree.LeafShaderMat.SetShaderParameter("u_wind_vel", GVector2.Zero);
         }
 
-        MaterialId woodMat = hitTree.Genome.SpeciesId == 1 ? MaterialId.WoodPine : MaterialId.WoodOak;
+        MaterialId woodMat = hitTree.SpeciesProfile.WoodMaterial != MaterialId.None
+            ? hitTree.SpeciesProfile.WoodMaterial
+            : MaterialId.WoodOak;
         var woodProps = MaterialRegistry.GetProperties(woodMat);
         struckHardness01 = Math.Clamp((MathF.Log10(MathF.Max(10.0f, woodProps.ShearYield)) - 1.0f) / 4.2f, 0.20f, 0.72f);
 
-        string speciesName = hitTree.Genome.SpeciesId switch { 0 => "Oak", 1 => "Pine", _ => "Krummholz" };
+        string speciesName = hitTree.SpeciesProfile.Species switch
+        {
+            ProceduralTreeSpecies.AncientOak => "Ancient Oak",
+            ProceduralTreeSpecies.AlpineConifer => "Alpine Conifer",
+            ProceduralTreeSpecies.WindblownKrummholz => "Krummholz",
+            ProceduralTreeSpecies.GiantRedwood => "Giant Redwood",
+            ProceduralTreeSpecies.WeepingWillow => "Weeping Willow",
+            ProceduralTreeSpecies.SavannaBaobab => "Savanna Baobab",
+            ProceduralTreeSpecies.BanyanStrangler => "Banyan Strangler",
+            ProceduralTreeSpecies.SilverBirch => "Silver Birch",
+            ProceduralTreeSpecies.AlienCrystalSpire => "Crystal Spire",
+            ProceduralTreeSpecies.AlienBioluminescentWillow => "Bioluminescent Willow",
+            ProceduralTreeSpecies.AlienSporeUmbrella => "Spore Umbrella",
+            ProceduralTreeSpecies.AlienVoidTendril => "Void Tendril",
+            ProceduralTreeSpecies.AlienFloatingCanopy => "Floating Canopy",
+            ProceduralTreeSpecies.AlienWorldTree => "World Tree",
+            _ => "Forest Tree"
+        };
         feedback = $"[FOREST] {speciesName} Chop ({actualTipVelocityMs:F1} m/s): carved {res.CarvedMicroVoxels} 12.5cm micro-voxels | Trunk={res.RemainingTrunkCrossSection01 * 100.0f:F0}%{(res.TreeFelled ? " [FELLED!]" : "")}";
         return res.CarvedMicroVoxels > 0 || res.TreeFelled;
+    }
+
+    private static float DetermineKerfSplitY(
+        TreeInstanceState tree,
+        ReadOnlySpan<TreeMicroVoxelNode> detachedNodes,
+        int detachedNodeCount)
+    {
+        float fallbackY = tree.HasChopKerf
+            ? tree.KerfLocalPos.Y
+            : MathF.Min(1.35f, tree.Genome.TrunkHeightMeters * 0.35f);
+        float maxStumpY = MathF.Max(0.45f, tree.Genome.TrunkHeightMeters * 0.55f);
+
+        if (detachedNodeCount > 0)
+        {
+            float minDetachedY = float.MaxValue;
+            for (int i = 0; i < detachedNodeCount; i++)
+            {
+                ref readonly var node = ref detachedNodes[i];
+                if (node.IsFoliage != 0 || node.Brick.IsEmpty) continue;
+                for (int sy = 0; sy < MicroVoxelBrick8x8x8.SubDim; sy++)
+                {
+                    if (!HasAnySubVoxelInSlice(in node.Brick, sy)) continue;
+                    float y = node.CellY + (sy * MicroVoxelBrick8x8x8.SubVoxelSizeMeters);
+                    if (y < minDetachedY) minDetachedY = y;
+                    break;
+                }
+            }
+
+            if (minDetachedY < float.MaxValue)
+            {
+                return Math.Clamp(minDetachedY, 0.35f, maxStumpY);
+            }
+        }
+
+        return Math.Clamp(fallbackY, 0.35f, maxStumpY);
+    }
+
+    private static bool HasAnySubVoxelInSlice(in MicroVoxelBrick8x8x8 brick, int sy)
+    {
+        for (int sz = 0; sz < MicroVoxelBrick8x8x8.SubDim; sz++)
+        {
+            for (int sx = 0; sx < MicroVoxelBrick8x8x8.SubDim; sx++)
+            {
+                if (brick.GetSubVoxel(sx, sy, sz))
+                    return true;
+            }
+        }
+        return false;
     }
 
     private void SpawnWoodSplinters(GVector3 worldOrigin, int carvedCount, ulong seed)
@@ -530,6 +1485,39 @@ public partial class MicroVoxelForestPresenter : Node3D
         z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
         z ^= z >> 31;
         return (z >> 40) * (1.0f / 16777216.0f);
+    }
+
+    /// <summary>Builds a Godot CW-wound billboard unit quad mesh (zero BoxMesh/QuadMesh mockups).</summary>
+    private static ArrayMesh BuildCwUnitQuadMesh(bool centeredY)
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+
+        float y0 = centeredY ? -0.5f : 0.0f;
+        float y1 = centeredY ? 0.5f : 1.0f;
+
+        GVector3 p0 = new(-0.5f, y0, 0.0f);
+        GVector3 p1 = new(0.5f, y0, 0.0f);
+        GVector3 p2 = new(0.5f, y1, 0.0f);
+        GVector3 p3 = new(-0.5f, y1, 0.0f);
+
+        GVector2 uv0 = new(0.0f, 0.0f);
+        GVector2 uv1 = new(1.0f, 0.0f);
+        GVector2 uv2 = new(1.0f, 1.0f);
+        GVector2 uv3 = new(0.0f, 1.0f);
+
+        st.SetNormal(GVector3.Back);
+        st.SetColor(GColor.Color8(255, 255, 255));
+
+        st.SetUV(uv0); st.AddVertex(p0);
+        st.SetUV(uv2); st.AddVertex(p2);
+        st.SetUV(uv1); st.AddVertex(p1);
+
+        st.SetUV(uv0); st.AddVertex(p0);
+        st.SetUV(uv3); st.AddVertex(p3);
+        st.SetUV(uv2); st.AddVertex(p2);
+
+        return st.Commit();
     }
 
     /// <summary>Builds a Godot CW-wound cube mesh without BoxMesh mockups (Law IV).</summary>

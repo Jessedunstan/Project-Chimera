@@ -295,9 +295,15 @@ public partial class MainWorld
                 }
                 _cyanLizardJet.TryInitiateLeap(_cyanLizardBody.Position, targetPos, microTick);
             }
-            else if (_cyanLizardJet.State == JetLeapState.Ready && microTick % 300 == 0 && _creatureAgents[1].IsAlive)
+            else if (_cyanLizardJet.State == JetLeapState.Ready &&
+                     microTick % 300 == 0 &&
+                     _creatureAgents[1].IsAlive &&
+                     (!_agentSomaticReady[CyanLizardSlot] || (_agentSomatics[CyanLizardSlot].IsSleeping == 0 && _agentSomatics[CyanLizardSlot].Stamina01 >= 0.25f)))
             {
-                _cyanLizardJet.TryInitiateLeap(_cyanLizardBody.Position, _creatureAgents[1].Position, microTick);
+                if (_cyanLizardJet.TryInitiateLeap(_cyanLizardBody.Position, _creatureAgents[1].Position, microTick) && _agentSomaticReady[CyanLizardSlot])
+                {
+                    _agentSomatics[CyanLizardSlot].Stamina01 = MathF.Max(0.0f, _agentSomatics[CyanLizardSlot].Stamina01 - 0.18f);
+                }
             }
 
             _cyanLizardJet.StepJetTick(microTick, ref _cyanLizardBody.Velocity, _cyanLizardBody.IsGrounded, out _);
@@ -454,9 +460,11 @@ public partial class MainWorld
         }
 
         // 2. Job Evaluation if idle and no active path
+        float colonistDaylight01 = CavernAtmosphereBlender.EvaluateDayNight(microTick).Daylight01;
+        _colonistJobDriver.Daylight01 = colonistDaylight01;
         if (_colonistJobDriver.CurrentJob == PawnJobKind.Idle && !_colonistJobDriver.Locomotion.HasActivePath)
         {
-            var nextJob = _colonistJobDriver.EvaluateHighestPriorityJob(_colonistNeeds, _colonistMental, out _);
+            var nextJob = _colonistJobDriver.EvaluateHighestPriorityJob(_colonistNeeds, _colonistMental, colonistDaylight01, out _);
             if (IsColonistPraying && !Chimera.Core.Micro.Fantasy.FaithPowerEngine.JobEndsPrayer(nextJob))
             {
                 // The prayer goes on: idle and recreation wait. Any other job starts, and StepColonistPrayer ends the prayer.
@@ -473,6 +481,9 @@ public partial class MainWorld
                 {
                     case PawnJobKind.SeekFood:
                         targetPos = _diningTablePos;
+                        break;
+                    case PawnJobKind.ForageFood:
+                        targetPos = new SVector3(_shelterCenterPos.X, _shelterCenterPos.Y + 1.0f, _shelterCenterPos.Z);
                         break;
                     case PawnJobKind.SeekBed:
                         targetPos = _strawBedPos;
@@ -509,7 +520,8 @@ public partial class MainWorld
             ref _colonistVelocity,
             out float legSwing,
             out float armSwing,
-            out bool worldModified);
+            out bool worldModified,
+            colonistDaylight01);
 
         if (worldModified)
         {
@@ -666,7 +678,19 @@ public partial class MainWorld
                 }
             }
 
-            TroglodyteKinematics.StepTick(ref trog, _voxelWorld!, localFloodWaterY, microTick);
+            bool trogResting = _agentSomaticReady[5 + i] &&
+                               i < _troglodyteSomatics.Length &&
+                               (_troglodyteSomatics[i].IsSleeping != 0 || _troglodyteSomatics[i].Stamina01 < 0.06f) &&
+                               trog.HazardUrgency < 0.45f;
+            if (trogResting)
+            {
+                trog.Velocity = new SVector3(trog.Velocity.X * 0.2f, trog.Velocity.Y, trog.Velocity.Z * 0.2f);
+                trog.Behavior = TroglodyteBehavior.NestingInCanopy;
+            }
+            else
+            {
+                TroglodyteKinematics.StepTick(ref trog, _voxelWorld!, localFloodWaterY, microTick);
+            }
             _cavernTroglodytes[i] = trog;
 
             _creatureAgents[5 + i].Position = trog.Position;

@@ -76,12 +76,17 @@ public partial class MainWorld
                 using var stamp = _voxelWorld.BeginStructureStamp(); // chunks created past the region edge await their terrain
                 ProceduralStructurePlacer.TryGenerateStructureAt(_voxelWorld, stratigraphy, _config.Seed, cx, cz);
 
-                // Scatter authentic biome vegetation across surface columns
+                // Legacy 1m cubic surface tree stamping is disabled here because smooth Chlorophyll surface trees
+                // are rendered by MicroVoxelForestPresenter (NaturalForestPlacementEngine + ProceduralTreeGenomeEngine).
+                // Keep GiantRedwoodCanopyGrove macro-landmark trees (ErdtreeMegaTreeGenerator) intact.
                 int columnX = (cx * VoxelChunk.SizeX) + 8;
                 int columnZ = (cz * VoxelChunk.SizeZ) + 8;
                 int surfY = stratigraphy.GetSurfaceElevation(columnX, columnZ);
                 var biome = ContinuousBiomeBlender.GetBiomeAt(_config.Seed, columnX, columnZ);
-                ProceduralTreeGrowthEngine.TryGenerateBiomeVegetationAt(_voxelWorld, _config.Seed, columnX, surfY, columnZ, biome);
+                if (biome == BiomeId.GiantRedwoodCanopyGrove)
+                {
+                    ProceduralTreeGrowthEngine.TryGenerateBiomeVegetationAt(_voxelWorld, _config.Seed, columnX, surfY, columnZ, biome);
+                }
             }
         }
 

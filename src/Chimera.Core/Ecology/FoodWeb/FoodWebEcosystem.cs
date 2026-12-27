@@ -30,6 +30,14 @@ public sealed class FoodWebEcosystem
         _nodes[node.SpeciesId] = node;
     }
 
+    public void Clear()
+    {
+        _nodes.Clear();
+        _predationLinks.Clear();
+        TotalRealTimeConsumedKg = 0.0f;
+        UnclaimedConsumptionDeltaKg = 0.0f;
+    }
+
     public void AddPredationLink(string predatorSpeciesId, string preySpeciesId, float preferenceWeight, float consumptionRatePerPredatorKg = 0.05f)
     {
         _predationLinks.Add(new PredationLink(predatorSpeciesId, preySpeciesId, preferenceWeight, consumptionRatePerPredatorKg));

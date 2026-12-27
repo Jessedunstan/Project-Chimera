@@ -5,11 +5,15 @@
 - **Archive:** Older sprint handoffs are stored in `docs/archive/`.
 
 ## Next Thing To Do
-1. **Pick Up Next `OPEN_FOR_SHAUN` Tracks or `P1-I` / Water Sprint:** Two fresh `OPEN_FOR_SHAUN` tracks are registered in `docs/architecture/BRANCH_ROADMAP_BOARD.json`:
-   - `branch_shaun_electrostatic_dust_precipitators` (`ElectrostaticDustPrecipitatorEngine`, `MainWorld.ElectrostaticPrecipitators.cs`)
-   - `branch_shaun_acoustic_cavern_sonar` (`AcousticCavernSonarEngine`, `MainWorld.AcousticCavernSonar.cs`)
+1. **Pick Up Next `OPEN_FOR_SHAUN` Tracks or `P1-I` Visual Pass 2 / Pillar 7+:** Two fresh `OPEN_FOR_SHAUN` tracks are registered in `docs/architecture/BRANCH_ROADMAP_BOARD.json`:
+   - `branch_shaun_thermoelectric_peltier_coolers` (`ThermoelectricPeltierCoolerEngine`, `MainWorld.ThermoelectricPeltierCoolers.cs`)
+   - `branch_shaun_bioluminescent_spore_lanterns` (`BioluminescentSporeLanternEngine`, `MainWorld.BioluminescentSporeLanterns.cs`)
 
-## Latest Completed Integration
-- **`branch_shaun_cryogenic_brine_pipes` (`CryogenicBrinePipeEngine`, `MainWorld.CryoBrinePipes.cs`):** Pure C# `0B`-GC sub-zero brine loop enthalpy transport, salinity eutectic freeze-point depression, Darcy-Weisbach pressure drop, `IVoxelVolume` water-to-ice & magma-to-obsidian thermal coupling, freeze-burst/overpressure rupture checks + CW `ArrayMesh` / `VoxelToolMeshBuilder` frost-coated pipe segments + `Label3D` telemetry + `/cryopipe` + `F3`.
-- **`branch_shaun_piezo_crystal_resonators` (`PiezoCrystalResonatorEngine`, `MainWorld.PiezoResonators.cs`):** Pure C# `0B`-GC damped driven harmonic oscillator strain-to-voltage resonance, `TectonicSeismicGridEngine` wave coupling, `IVoxelVolume` quartz/crystal strata Q-factor boost + CW `ArrayMesh` crystal resonator spires + `Label3D` telemetry + `/piezo` + `F3`.
-- **Verification:** `verify_all.ps1` `15/15` PASS, `run_tests_compact.ps1` `2865/2865` PASS (including 9 independent Invariant VI tests in `CryogenicBrinePipeEngineTests.cs` and `PiezoCrystalResonatorEngineTests.cs` with `0B` steady-state GC over 1,000 ticks), `audit_unfinished_work.ps1` `CoreOrphan=0`, `audit_branch_board.ps1` `PASS (21 branches, 2 OPEN_FOR_SHAUN)`, 2-seat Read-Only Tribunal `SATISFIED`.
+## Latest Completed Integration (Overnight `/do-all` Relay — 2026-12-28)
+- **Goal 8 — Water Sprint + AAA Meniscus, Caustics & Steepest-Gradient Hydrology (`DONE 2026-12-28`):** Fixed stagnant/diagonal water minima via steepest-gradient flow in `DfPressurizedHydrologyEngine`, replaced drained surface blocks with capillary puddles / wet soil, and added smooth meniscus & caustics water meshing across `GreedyVoxelMesher`, `DualContourMesher`, `voxel_fluid.gdshader`, `MainWorld.PressurizedHydrology.cs`, and `GreedyVoxelMesherFluidTests.cs`.
+- **Goal 9 — Physical Collision Backlog (`DONE 2026-12-28`):** Wired unified `VoxelWorld` + `AabbVoxelCollider` / `MainWorld.HeroPhysics.cs` collision across `MainWorld.HollowEarthDimension.cs`, `MainWorld.ProvingGroundsGraduated.cs`, `MainWorld.ManaBossArena.cs`, `TestSeedCreatureBestiarySite.cs`, `TestSeedBotNeuroArenaSite.cs`, `MobileVoxelPlatformPresenter.cs`, `MainWorld.MobileMounts.cs`, `ApexCavernEcologyPresenter.cs`, `SkyCreaturePresenter.cs`, and `MainWorld.Input.Interactions.cs`.
+- **Goal 10 — Day/Night Cycle, Ecology, Genetics & Real Stockpiles/Beds (`DONE 2026-12-28`):** Wired live day/night cycle (`MainWorld.Process.Atmosphere.cs`, `MainWorld.Elves.cs`), `FoodWebEcosystem`, `CavernFloraSimEngine`, genetics, and real somatic needs across 3D creature presenters (`DayNightAndCreatureSomaticLoopTests.cs`), and replaced infinite-stockpile/float-only eating & sleeping in `ColonistLogisticsEngine`, `HumanCastleSettlementEngine`, and `PawnJobDriver3D` with real inventory & bed consumption (`ColonistEatsHarvestTests.cs`).
+- **Giant/Alien Chlorophyll & SpeedTree Forest Overhaul (`DONE 2026-12-28`):** Upgraded `ProceduralTreeGenomeEngine` (14 species), `NaturalForestPlacementEngine`, `MicroVoxelForestPresenter`, and `nature_microvoxel_tree.gdshader` (`MainWorld.TreeLeavesProof.cs`, `MainWorld.RadialHollowEarth.Trees.cs`).
+- **Integrated `OPEN_FOR_SHAUN` Tracks (`MERGED_ON_MAIN`):**
+  - `branch_shaun_electrostatic_dust_precipitators` (`ElectrostaticDustPrecipitatorEngine`, `MainWorld.ElectrostaticPrecipitators.cs`, `ElectrostaticDustPrecipitatorEngineTests.cs`).
+  - `branch_shaun_acoustic_cavern_sonar` (`AcousticCavernSonarEngine`, `MainWorld.AcousticCavernSonar.cs`, `AcousticCavernSonarEngineTests.cs`).

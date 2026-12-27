@@ -5,10 +5,12 @@ using Chimera.Core.Ecology.Neuro;
 using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.Granular;
 using Chimera.Core.Macro.Materials;
+using Chimera.Core.Physics;
 using Chimera.Core.Voxels;
 using Chimera.Presentation.Godot.World;
 using Godot;
 using GVector3 = Godot.Vector3;
+using SVector2 = System.Numerics.Vector2;
 using SVector3 = System.Numerics.Vector3;
 
 namespace Chimera.Presentation.Godot.Voxel;
@@ -24,11 +26,16 @@ public partial class TestSeedSnowTestSite : Node3D
 
     private BiologicalImperativeNeuroEngine? _engine;
     private GranularCohesionAndCompactionEngine? _snowEngine;
+    private IVoxelVolume? _voxelWorld;
     private GeologicalStratigraphyGenerator? _stratigraphy;
     private GranularManipulatorState _snowBotManipulator;
     private bool _siteBuilt;
     private ulong _tickCounter;
     private SVector3 _buildTarget;
+
+    private static readonly SVector3 AgentHalfExtents = new(0.36f, 0.825f, 0.36f);
+    private readonly KinematicBodyState[] _agentBodies = new KinematicBodyState[8];
+    private readonly bool[] _agentBodyInitialized = new bool[8];
 
     private readonly List<Node3D> _agentNodes = new();
     private readonly List<Node3D> _snowClumpNodes = new();
@@ -46,7 +53,10 @@ public partial class TestSeedSnowTestSite : Node3D
         for (int i = 0; i < _engine.AgentCount && count < destination.Length; i++)
         {
             var ag = _engine.GetAgent(i);
-            destination[count++] = (ag.Position, 0.36f, 1.65f);
+            SVector3 feet = (i < _agentBodies.Length && _agentBodyInitialized[i])
+                ? _agentBodies[i].Position
+                : ag.Position;
+            destination[count++] = (feet, 0.36f, 1.65f);
         }
 
         if (_snowEngine != null)
@@ -82,6 +92,7 @@ public partial class TestSeedSnowTestSite : Node3D
     {
         if (_siteBuilt) return false;
         _siteBuilt = true;
+        _voxelWorld = world;
         _stratigraphy = stratigraphy;
 
         int cx = site.WorldX;
@@ -176,15 +187,192 @@ public partial class TestSeedSnowTestSite : Node3D
             lead.ObjectsManipulatedCount = _snowBotManipulator.ObjectsManipulatedCount;
         }
 
-        if (_stratigraphy != null)
+        if (_voxelWorld != null)
         {
-            for (int i = 0; i < _engine.AgentCount; i++)
+            for (int i = 0; i < _engine.AgentCount && i < _agentBodies.Length; i++)
             {
                 var ag = _engine.GetAgent(i);
-                float gy = _stratigraphy.GetSurfaceElevation((int)MathF.Floor(ag.Position.X), (int)MathF.Floor(ag.Position.Z)) + 1.0f;
-                ag.Position = new SVector3(ag.Position.X, gy, ag.Position.Z);
+                if (!_agentBodyInitialized[i])
+                {
+                    float initY = TryProbeGroundSurfaceY(_voxelWorld, ag.Position.X, ag.Position.Y, ag.Position.Z, headroomVoxels: 2, out float groundY)
+                        ? groundY
+                        : ag.Position.Y;
+                    _agentBodies[i] = new KinematicBodyState(
+                        feetPosition: new SVector3(ag.Position.X, initY, ag.Position.Z),
+                        halfExtents: AgentHalfExtents);
+                    _agentBodyInitialized[i] = true;
+                }
+                else
+                {
+                    StepBodyAgainstVoxelWorld(_voxelWorld, _stratigraphy, ref _agentBodies[i], ag.Position.X, ag.Position.Z, headroomVoxels: 2);
+                }
+            }
+
+            ResolveAgentPairwiseSeparations(_voxelWorld, _engine.AgentCount);
+
+            for (int i = 0; i < _engine.AgentCount && i < _agentBodies.Length; i++)
+            {
+                if (!_agentBodyInitialized[i]) continue;
+                var ag = _engine.GetAgent(i);
+                ag.Position = _agentBodies[i].Position;
+                ag.Velocity = new SVector3(_agentBodies[i].Velocity.X, _agentBodies[i].Velocity.Y, _agentBodies[i].Velocity.Z);
             }
         }
+    }
+
+    private void ResolveAgentPairwiseSeparations(IVoxelVolume world, int count)
+    {
+        int n = Math.Min(count, _agentBodies.Length);
+        for (int i = 0; i < n; i++)
+        {
+            if (!_agentBodyInitialized[i]) continue;
+            for (int j = i + 1; j < n; j++)
+            {
+                if (!_agentBodyInitialized[j]) continue;
+
+                float aBottom = _agentBodies[i].Position.Y;
+                float aTop = aBottom + (_agentBodies[i].HalfExtents.Y * 2.0f);
+                float bBottom = _agentBodies[j].Position.Y;
+                float bTop = bBottom + (_agentBodies[j].HalfExtents.Y * 2.0f);
+                if (aTop <= bBottom + 0.05f || aBottom >= bTop - 0.05f) continue;
+
+                float dx = _agentBodies[j].Position.X - _agentBodies[i].Position.X;
+                float dz = _agentBodies[j].Position.Z - _agentBodies[i].Position.Z;
+                float minDist = _agentBodies[i].HalfExtents.X + _agentBodies[j].HalfExtents.X;
+                float distSq = dx * dx + dz * dz;
+                if (distSq >= minDist * minDist) continue;
+
+                float nx, nz, overlap;
+                if (distSq > 1e-6f)
+                {
+                    float dist = MathF.Sqrt(distSq);
+                    nx = dx / dist;
+                    nz = dz / dist;
+                    overlap = (minDist - dist) * 0.5f;
+                }
+                else
+                {
+                    nx = 1.0f;
+                    nz = 0.0f;
+                    overlap = minDist * 0.5f;
+                }
+
+                SVector3 nextI = new(_agentBodies[i].Position.X - nx * overlap, _agentBodies[i].Position.Y, _agentBodies[i].Position.Z - nz * overlap);
+                SVector3 nextJ = new(_agentBodies[j].Position.X + nx * overlap, _agentBodies[j].Position.Y, _agentBodies[j].Position.Z + nz * overlap);
+                if (!AabbVoxelCollider.Overlaps(world, Chimera.Core.Physics.Aabb.FromFeetCenter(nextI, _agentBodies[i].HalfExtents)))
+                {
+                    _agentBodies[i].Position = nextI;
+                }
+                if (!AabbVoxelCollider.Overlaps(world, Chimera.Core.Physics.Aabb.FromFeetCenter(nextJ, _agentBodies[j].HalfExtents)))
+                {
+                    _agentBodies[j].Position = nextJ;
+                }
+            }
+        }
+    }
+
+    private static void StepBodyAgainstVoxelWorld(
+        IVoxelVolume world,
+        GeologicalStratigraphyGenerator? stratigraphy,
+        ref KinematicBodyState body,
+        float targetX,
+        float targetZ,
+        int headroomVoxels)
+    {
+        float dx = targetX - body.Position.X;
+        float dz = targetZ - body.Position.Z;
+        float horizDistSq = dx * dx + dz * dz;
+
+        float horizDist = MathF.Sqrt(horizDistSq);
+        var moveDir = horizDist > 1e-5f ? new SVector2(dx / horizDist, dz / horizDist) : SVector2.Zero;
+        float moveSpeed = MathF.Min(12.0f, horizDist / AabbVoxelCollider.Dt);
+        var input = new KinematicInput(
+            moveDirection: moveDir,
+            jump: false,
+            dive: false,
+            moveSpeed: moveSpeed,
+            jumpVelocity: 0.0f,
+            gravity: 9.81f);
+        AabbVoxelCollider.Step(world, ref body, in input, stratigraphy);
+
+        int bx = (int)MathF.Floor(body.Position.X);
+        int by = (int)MathF.Floor(body.Position.Y + 0.1f);
+        int bz = (int)MathF.Floor(body.Position.Z);
+        if (world.GetVoxel(bx, by, bz).IsSolid &&
+            TryProbeGroundSurfaceY(world, body.Position.X, body.Position.Y, body.Position.Z, headroomVoxels, out float rescueY))
+        {
+            body.Position = new SVector3(body.Position.X, rescueY, body.Position.Z);
+            body.Velocity = new SVector3(body.Velocity.X, 0.0f, body.Velocity.Z);
+        }
+    }
+
+    private static bool TryProbeGroundSurfaceY(
+        IVoxelVolume? volume,
+        float x,
+        float hintY,
+        float z,
+        int headroomVoxels,
+        out float surfaceY,
+        int searchUp = 8,
+        int searchDown = 16)
+    {
+        surfaceY = hintY;
+        if (volume == null) return false;
+
+        int vx = (int)MathF.Floor(x);
+        int vz = (int)MathF.Floor(z);
+        int baseY = (int)MathF.Floor(hintY);
+        int maxY = baseY + searchUp;
+        int minY = baseY - searchDown;
+
+        bool found = false;
+        float bestDist = float.MaxValue;
+        for (int y = maxY; y >= minY; y--)
+        {
+            if (!volume.GetVoxel(vx, y, vz).IsSolid)
+                continue;
+
+            bool hasHeadroom = true;
+            for (int h = 1; h <= headroomVoxels; h++)
+            {
+                if (volume.GetVoxel(vx, y + h, vz).IsSolid)
+                {
+                    hasHeadroom = false;
+                    break;
+                }
+            }
+            if (!hasHeadroom) continue;
+
+            float candidateY = y + 1.0f;
+            float dist = MathF.Abs(candidateY - hintY);
+            if (!found || dist < bestDist)
+            {
+                found = true;
+                bestDist = dist;
+                surfaceY = candidateY;
+            }
+        }
+        if (found) return true;
+
+        if (VoxelRaycast.Cast(volume, new SVector3(x, hintY + 24.0f, z), -SVector3.UnitY, 64.0f, out var hit))
+        {
+            int hy = hit.VoxelY;
+            bool hasHeadroom = true;
+            for (int h = 1; h <= headroomVoxels; h++)
+            {
+                if (volume.GetVoxel(hit.VoxelX, hy + h, hit.VoxelZ).IsSolid)
+                {
+                    hasHeadroom = false;
+                    break;
+                }
+            }
+            if (hasHeadroom)
+            {
+                surfaceY = hy + 1.0f;
+                return true;
+            }
+        }
+        return false;
     }
 
     public string ExecuteCommand(string cmd)

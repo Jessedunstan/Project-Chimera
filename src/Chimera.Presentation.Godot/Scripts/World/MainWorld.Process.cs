@@ -88,6 +88,8 @@ public partial class MainWorld
         RenderMyceliumTelegraph();
         RenderCryogenicBrinePipes();
         RenderPiezoResonators();
+        RenderElectrostaticPrecipitators();
+        RenderAcousticCavernSonar();
         ProcessHeroFluidAndCaveInEvents();
         if (_fluidVfxSite != null)
         {

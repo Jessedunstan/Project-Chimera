@@ -1,9 +1,11 @@
 using System;
 using Godot;
 using Chimera.Core.Macro.Materials;
+using Chimera.Core.Physics;
 using Chimera.Core.Presentation;
 using Chimera.Core.Voxels;
 using Chimera.Core.Voxels.Mobile;
+using Chimera.Presentation.Godot.World;
 using SVector3 = System.Numerics.Vector3;
 
 namespace Chimera.Presentation.Godot.Voxel;
@@ -12,7 +14,8 @@ namespace Chimera.Presentation.Godot.Voxel;
 /// Draws a <see cref="MobileVoxelPlatform"/> (a giant crab deck) and the legs of its <see cref="GiantCrabWalker"/>.
 /// The deck is the local voxel grid, meshed by the terrain <see cref="GreedyVoxelMesher"/> into <see cref="VoxelChunkNode"/>
 /// children of one node that carries the platform pose. It remeshes only when the grid edit counter changes.
-/// Each leg is two straight micro-voxel segments (hip to knee, knee to foot) with a two-bone bend.
+/// Also wires passenger stepping (<see cref="MobilePlatformRider"/> / <see cref="AabbVoxelCollider"/>),
+/// deck raycasting (<see cref="VoxelRaycast.Cast"/>), and hull overlap queries against <see cref="VoxelWorld"/>.
 /// Main thread only.
 /// </summary>
 public partial class MobileVoxelPlatformPresenter : Node3D
@@ -36,11 +39,33 @@ public partial class MobileVoxelPlatformPresenter : Node3D
     private int _meshedVersion = -1;
     private float _segmentLength;
 
+    /// <summary>Authoritative world voxel volume used for platform-vs-world collision and passenger hand-over.</summary>
+    public IVoxelVolume? WorldVoxels { get; set; }
+
+    /// <summary>True when the platform hull currently intersects solid voxels in <see cref="WorldVoxels"/>.</summary>
+    public bool IsOverlappingWorldTerrain { get; private set; }
+
+    /// <summary>Number of sampled hull points intersecting <see cref="WorldVoxels"/> on the latest update.</summary>
+    public int WorldTerrainContactCount { get; private set; }
+
     /// <summary>Makes the deck and leg nodes. Call once after the node is in the tree.</summary>
-    public void Initialize(MobileVoxelPlatform platform, Material terrainMaterial, int legCount, float legLength)
+    public void Initialize(
+        MobileVoxelPlatform platform,
+        Material terrainMaterial,
+        int legCount,
+        float legLength,
+        IVoxelVolume? worldVoxels = null)
     {
         _platform = platform;
         _terrainMaterial = terrainMaterial;
+        if (worldVoxels != null)
+        {
+            WorldVoxels = worldVoxels;
+        }
+        else
+        {
+            _ = ResolveWorldVoxels();
+        }
         _deckRoot = new Node3D { Name = "Deck" };
         AddChild(_deckRoot);
 
@@ -68,7 +93,7 @@ public partial class MobileVoxelPlatformPresenter : Node3D
         Visible = false;
     }
 
-    /// <summary>Puts the deck at the platform pose; remeshes when the grid changed.</summary>
+    /// <summary>Puts the deck at the platform pose; remeshes when the grid changed and checks VoxelWorld hull clearance.</summary>
     public void UpdateDeck()
     {
         var platform = _platform;
@@ -89,6 +114,125 @@ public partial class MobileVoxelPlatformPresenter : Node3D
         var q = platform.Orientation;
         var p = platform.Position;
         _deckRoot.Transform = new Transform3D(new Basis(new Quaternion(q.X, q.Y, q.Z, q.W)), new Vector3(p.X, p.Y, p.Z));
+
+        IVoxelVolume? world = ResolveWorldVoxels();
+        if (world != null)
+        {
+            EvaluateWorldTerrainOverlap(platform, world);
+        }
+        else
+        {
+            IsOverlappingWorldTerrain = false;
+            WorldTerrainContactCount = 0;
+        }
+    }
+
+    /// <summary>
+    /// Steps a passenger body (Hero, pawn, or crate) against this platform and <see cref="WorldVoxels"/>
+    /// via <see cref="MobilePlatformRider"/> and <see cref="AabbVoxelCollider"/> (0B steady-state GC).
+    /// </summary>
+    public bool TryStepPassenger(ref KinematicBodyState body, in KinematicInput intent, ref MobilePlatformRide ride)
+    {
+        var platform = _platform;
+        if (platform == null) return false;
+
+        IVoxelVolume? world = ResolveWorldVoxels();
+        if (world != null)
+        {
+            return MobilePlatformRider.TryStepOnPlatform(platform, world, ref body, in intent, ref ride);
+        }
+
+        if (!MobilePlatformRider.IsNearPlatform(platform, body.Position, AabbVoxelCollider.StepHeight))
+        {
+            ride.OnDeck = false;
+            return false;
+        }
+
+        ride.OnDeck = true;
+        ride.Left = false;
+        MobilePlatformRider.Step(platform, ref body, in intent, intent.Gravity, ref ride.Carried);
+        return true;
+    }
+
+    /// <summary>
+    /// Raycasts this mobile platform deck in local voxel space and verifies the hit is not occluded by solid <see cref="WorldVoxels"/>.
+    /// </summary>
+    public bool TryRaycastDeck(SVector3 worldOrigin, SVector3 worldDir, float maxDistance, out VoxelRaycastHit hit)
+    {
+        var platform = _platform;
+        if (platform == null)
+        {
+            hit = VoxelRaycastHit.None;
+            return false;
+        }
+
+        SVector3 localOrigin = platform.WorldToLocal(worldOrigin);
+        SVector3 localDir = platform.WorldDirectionToLocal(worldDir);
+        if (!VoxelRaycast.Cast(platform, localOrigin, localDir, maxDistance, out hit))
+        {
+            return false;
+        }
+
+        IVoxelVolume? world = ResolveWorldVoxels();
+        if (world != null &&
+            VoxelRaycast.Cast(world, worldOrigin, worldDir, maxDistance, out var worldHit) &&
+            worldHit.Distance < hit.Distance)
+        {
+            hit = VoxelRaycastHit.None;
+            return false;
+        }
+
+        return true;
+    }
+
+    private IVoxelVolume? ResolveWorldVoxels()
+    {
+        if (WorldVoxels != null) return WorldVoxels;
+        Node? parent = GetParent();
+        if (parent is MainWorld mainWorld && mainWorld.WorldVoxels != null)
+        {
+            WorldVoxels = mainWorld.WorldVoxels;
+            return WorldVoxels;
+        }
+        var pres = parent?.GetNodeOrNull<VoxelWorldPresentation>("VoxelWorldPresentation");
+        if (pres?.VoxelWorldVolume != null)
+        {
+            WorldVoxels = pres.VoxelWorldVolume;
+        }
+        return WorldVoxels;
+    }
+
+    private void EvaluateWorldTerrainOverlap(MobileVoxelPlatform platform, IVoxelVolume world)
+    {
+        int contacts = 0;
+        ReadOnlySpan<SVector3> localContacts = platform.ContactPointsLocal;
+        if (localContacts.Length > 0)
+        {
+            int stride = Math.Max(1, localContacts.Length / 16);
+            var probeHalfExtents = new SVector3(0.25f, 0.25f, 0.25f);
+            for (int i = 0; i < localContacts.Length; i += stride)
+            {
+                SVector3 worldPt = platform.LocalToWorld(localContacts[i]);
+                var probeBox = Chimera.Core.Physics.Aabb.FromFeetCenter(worldPt - new SVector3(0f, probeHalfExtents.Y, 0f), probeHalfExtents);
+                if (AabbVoxelCollider.Overlaps(world, in probeBox))
+                {
+                    contacts++;
+                }
+            }
+        }
+        else
+        {
+            SVector3 centerLocal = new SVector3(platform.SizeX * 0.5f, 0f, platform.SizeZ * 0.5f);
+            SVector3 half = new SVector3(platform.SizeX * 0.5f, platform.SizeY * 0.5f, platform.SizeZ * 0.5f);
+            var box = Chimera.Core.Physics.Aabb.FromFeetCenter(platform.LocalToWorld(centerLocal), half);
+            if (AabbVoxelCollider.Overlaps(world, in box))
+            {
+                contacts = 1;
+            }
+        }
+
+        WorldTerrainContactCount = contacts;
+        IsOverlappingWorldTerrain = contacts > 0;
     }
 
     /// <summary>Places the leg segments from the published hips and feet (two-bone bend, knee up and out).</summary>

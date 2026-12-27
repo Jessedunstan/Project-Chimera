@@ -62,6 +62,7 @@ public partial class ApexCavernEcologyPresenter : Node3D
     private NVector3 _scavengerLocalPos = new(2.2f, 0.0f, 2.2f);
     private float _scavengerYaw;
     private KinematicBodyState _vultureCollider;
+    private KinematicBodyState _scavengerCollider;
 
     private Node3D _dropbugRig = null!;
     private Node3D[] _centipedeSegmentNodes = null!;
@@ -89,6 +90,7 @@ public partial class ApexCavernEcologyPresenter : Node3D
 
     public FoodWebEcosystem? FoodWeb { get; set; }
     public float? Daylight01Override { get; set; }
+    public float? AvailableFloraBiomassKgOverride { get; set; }
     public ulong WorldMicroTickOffset { get; set; }
     public float CurrentDaylight01 { get; private set; } = 1.0f;
 
@@ -97,10 +99,15 @@ public partial class ApexCavernEcologyPresenter : Node3D
     public VultureKinematicsAndHarpoonEngine Vulture => _vultureEngine;
     public ScavengerTribeAndBallisticsEngine Scavenger => _scavengerEngine;
 
-    public void SetEnvironmentContext(ulong worldMicroTick, float? daylight01 = null, FoodWebEcosystem? foodWeb = null)
+    public void SetEnvironmentContext(
+        ulong worldMicroTick,
+        float? daylight01 = null,
+        FoodWebEcosystem? foodWeb = null,
+        float? availableFloraBiomassKg = null)
     {
         WorldMicroTickOffset = worldMicroTick > _microTick ? worldMicroTick - _microTick : 0UL;
         Daylight01Override = daylight01;
+        AvailableFloraBiomassKgOverride = availableFloraBiomassKg;
         if (foodWeb != null)
         {
             FoodWeb = foodWeb;
@@ -169,6 +176,9 @@ public partial class ApexCavernEcologyPresenter : Node3D
         {
             _scavengerLocalPos = new NVector3(2.2f, 0.0f, 2.2f);
         }
+        _scavengerCollider = new KinematicBodyState(
+            feetPosition: _scavengerLocalPos,
+            halfExtents: new NVector3(0.34f, 0.75f, 0.34f));
         if (_scavengerRig != null)
         {
             _scavengerRig.Position = new GVector3(_scavengerLocalPos.X, _scavengerLocalPos.Y, _scavengerLocalPos.Z);
@@ -263,23 +273,26 @@ public partial class ApexCavernEcologyPresenter : Node3D
             preyBodyMassKg: 15.0f);
 
         // Keep open-sky WallAscent bounded if there is no cavern ceiling above the courtyard
-        if (_dropbugEngine.State == DropbugState.WallAscent && !_dropbugHasRealCeiling)
+        if (_dropbugEngine.State == DropbugState.WallAscent && !_dropbugHasRealCeiling && _localVolume != null)
         {
             var dp = _dropbugEngine.Position;
-            if (!TryProbeCeilingSurfaceY(_localVolume, dp.X, dp.Y, dp.Z, out _, maxSearchUp: 6) && dp.Y > _dropbugAnchorCeilingY)
+            if (!VoxelRaycast.Cast(_localVolume, dp, NVector3.UnitY, 6.0f, out _) && dp.Y > _dropbugAnchorCeilingY)
             {
                 _dropbugEngine.Position = new NVector3(dp.X, _dropbugAnchorCeilingY, dp.Z);
             }
         }
 
-        // Prevent Dropbug rig from sitting inside solid terrain voxels
+        // Prevent Dropbug rig from sitting inside solid terrain voxels via AabbVoxelCollider
         if (_localVolume != null)
         {
             var dp = _dropbugEngine.Position;
-            if (IsSolidAt(_localVolume, dp.X, dp.Y, dp.Z))
+            var dropHalf = new NVector3(0.42f, 0.30f, 0.42f);
+            var dropFeet = new NVector3(dp.X, dp.Y - dropHalf.Y, dp.Z);
+            if (AabbVoxelCollider.Overlaps(_localVolume, Chimera.Core.Physics.Aabb.FromFeetCenter(dropFeet, dropHalf)))
             {
-                float nudgeY = _dropbugEngine.State == DropbugState.CeilingStalking ? -0.35f : 0.35f;
-                _dropbugEngine.Position = new NVector3(dp.X, dp.Y + nudgeY, dp.Z);
+                float stepY = _dropbugEngine.State == DropbugState.CeilingStalking ? -0.45f : 0.45f;
+                AabbVoxelCollider.MoveAlongAxis(_localVolume, ref dropFeet, dropHalf, 1, stepY);
+                _dropbugEngine.Position = new NVector3(dropFeet.X, dropFeet.Y + dropHalf.Y, dropFeet.Z);
             }
         }
 
@@ -392,12 +405,14 @@ public partial class ApexCavernEcologyPresenter : Node3D
                 break;
         }
 
-        // Respect VoxelWorld wall occupancy ahead of the lead segment
+        // Respect VoxelWorld wall occupancy ahead of the lead segment via VoxelRaycast + AabbVoxelCollider
         if (centipedeDir.LengthSquared() > 0.01f && _localVolume != null)
         {
-            NVector3 probePos = leadPos + centipedeDir * 0.75f;
-            if (IsSolidAt(_localVolume, probePos.X, probePos.Y + 0.2f, probePos.Z) &&
-                IsSolidAt(_localVolume, probePos.X, probePos.Y + 1.1f, probePos.Z))
+            NVector3 probeOrigin = leadPos + new NVector3(0.0f, 0.35f, 0.0f);
+            NVector3 probeFeet = leadPos + centipedeDir * 0.65f;
+            var probeHalf = new NVector3(0.32f, 0.55f, 0.32f);
+            if (VoxelRaycast.Cast(_localVolume, probeOrigin, centipedeDir, maxDistance: 1.15f, out _) ||
+                AabbVoxelCollider.Overlaps(_localVolume, Chimera.Core.Physics.Aabb.FromFeetCenter(probeFeet, probeHalf)))
             {
                 centipedeDir = new NVector3(-centipedeDir.Z, 0.0f, centipedeDir.X);
                 if (_centipedeTurnCooldownTicks == 0)
@@ -537,6 +552,11 @@ public partial class ApexCavernEcologyPresenter : Node3D
         }
 
         NVector3 flightDir = new NVector3(horizDir.X, desiredVertBias, horizDir.Z);
+        if (_localVolume != null && flightDir.LengthSquared() > 1e-4f &&
+            VoxelRaycast.Cast(_localVolume, preVulturePos, NVector3.Normalize(flightDir), maxDistance: 2.5f, out var obstacleHit))
+        {
+            flightDir += obstacleHit.Normal * 1.25f;
+        }
         _vultureEngine.StepFlightSimulation(
             effectiveTick,
             flightDir,
@@ -547,6 +567,18 @@ public partial class ApexCavernEcologyPresenter : Node3D
             foodWeb: foodWeb,
             preySpeciesId: null,
             preyMassKg: 25.0f);
+
+        if (_localVolume != null)
+        {
+            NVector3 vultFeet = _vultureEngine.TorsoPosition - new NVector3(0.0f, _vultureCollider.HalfExtents.Y, 0.0f);
+            if (AabbVoxelCollider.Overlaps(_localVolume, Chimera.Core.Physics.Aabb.FromFeetCenter(vultFeet, _vultureCollider.HalfExtents)))
+            {
+                AabbVoxelCollider.MoveAlongAxis(_localVolume, ref vultFeet, _vultureCollider.HalfExtents, 1, 0.65f);
+                _vultureEngine.TorsoPosition = vultFeet + new NVector3(0.0f, _vultureCollider.HalfExtents.Y, 0.0f);
+            }
+            _vultureCollider.Position = vultFeet;
+            _vultureCollider.Velocity = _vultureEngine.Velocity;
+        }
 
         if (_vultureRig != null)
         {
@@ -589,13 +621,17 @@ public partial class ApexCavernEcologyPresenter : Node3D
                           preMode == CreatureBehaviorMode.Hunting ||
                           preMode == CreatureBehaviorMode.Fleeing;
 
+        float availableFloraKg = AvailableFloraBiomassKgOverride.HasValue
+            ? Math.Max(0.0f, AvailableFloraBiomassKgOverride.Value)
+            : (foodWeb.Nodes.TryGetValue("GlowShroom", out var shroom) ? shroom.CurrentBiomass : 0.0f);
+
         _scavengerEngine.StepSimulation(
             effectiveTick,
             daylight01: daylight01,
             isExerting: isExerting,
             hasThreat: hasThreat,
             foodWeb: foodWeb,
-            availableForageBiomassKg: 2.5f);
+            availableForageBiomassKg: availableFloraKg);
         _scavengerEngine.StepKarmaDecay(1.0f / 60.0f);
 
         var mode = _scavengerEngine.Somatic.BehaviorMode;
@@ -671,37 +707,38 @@ public partial class ApexCavernEcologyPresenter : Node3D
             }
         }
 
-        // Apply terrain-grounded horizontal motion with 2-voxel headroom occupancy check
-        if (moveSpeed > 0.01f && moveDir.LengthSquared() > 0.01f)
+        // Step Scavenger through swept AabbVoxelCollider (terrain, slopes, walls & ceilings) against VoxelWorld
+        if (_localVolume != null)
         {
-            NVector3 nextPos = _scavengerLocalPos + moveDir * (moveSpeed * dt);
-            bool walkable = true;
-            if (_localVolume != null)
+            if (moveSpeed > 0.01f && moveDir.LengthSquared() > 0.01f &&
+                VoxelRaycast.Cast(_localVolume, _scavengerLocalPos + new NVector3(0f, 0.85f, 0f), moveDir, maxDistance: 1.0f, out var scavWall))
             {
-                if (TryProbeGroundSurfaceY(_localVolume, nextPos.X, _scavengerLocalPos.Y, nextPos.Z, 2, out float nextGroundY, searchUp: 2, searchDown: 3)
-                    && MathF.Abs(nextGroundY - _scavengerLocalPos.Y) <= 1.25f)
-                {
-                    nextPos.Y = nextGroundY;
-                }
-                else
-                {
-                    walkable = false;
-                }
+                moveDir = new NVector3(scavWall.Normal.Z, 0.0f, -scavWall.Normal.X);
             }
 
-            if (walkable)
+            _scavengerCollider.Position = _scavengerLocalPos;
+            var scavInput = new KinematicInput(
+                moveDirection: new System.Numerics.Vector2(moveDir.X, moveDir.Z),
+                jump: false,
+                dive: false,
+                moveSpeed: moveSpeed,
+                jumpVelocity: 6.0f,
+                gravity: 9.81f);
+            AabbVoxelCollider.Step(_localVolume, ref _scavengerCollider, in scavInput);
+            _scavengerLocalPos = _scavengerCollider.Position;
+
+            if (moveSpeed > 0.01f && moveDir.LengthSquared() > 0.01f && mode != CreatureBehaviorMode.Hunting)
             {
-                _scavengerLocalPos = nextPos;
-                if (mode != CreatureBehaviorMode.Hunting)
-                {
-                    _scavengerYaw = MathF.Atan2(moveDir.X, moveDir.Z);
-                }
+                _scavengerYaw = MathF.Atan2(moveDir.X, moveDir.Z);
             }
         }
-        else if (_localVolume != null &&
-                 TryProbeGroundSurfaceY(_localVolume, _scavengerLocalPos.X, _scavengerLocalPos.Y, _scavengerLocalPos.Z, 2, out float groundedY, searchUp: 2, searchDown: 3))
+        else if (moveSpeed > 0.01f && moveDir.LengthSquared() > 0.01f)
         {
-            _scavengerLocalPos.Y = groundedY;
+            _scavengerLocalPos += moveDir * (moveSpeed * dt);
+            if (mode != CreatureBehaviorMode.Hunting)
+            {
+                _scavengerYaw = MathF.Atan2(moveDir.X, moveDir.Z);
+            }
         }
 
         if (_scavengerRig == null) return;
@@ -752,9 +789,6 @@ public partial class ApexCavernEcologyPresenter : Node3D
         }
         return _fallbackFoodWeb;
     }
-
-    private static bool IsSolidAt(IVoxelVolume volume, float x, float y, float z)
-        => volume.GetVoxel((int)MathF.Floor(x), (int)MathF.Floor(y), (int)MathF.Floor(z)).IsSolid;
 
     private static bool TryProbeCeilingSurfaceY(
         IVoxelVolume? volume,

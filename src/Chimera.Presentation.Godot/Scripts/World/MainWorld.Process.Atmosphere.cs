@@ -148,6 +148,15 @@ public partial class MainWorld
     private float _worldDaylight01 = 1.0f;
     private float _worldTwilightWarmth01;
 
+    /// <summary>Live deterministic surface daylight [0..1] (0 = midnight, 1 = solar noon), synced with microTick.</summary>
+    public float Daylight01 => _worldDaylight01;
+
+    /// <summary>Live deterministic horizon dawn/dusk twilight warmth [0..1], synced with microTick.</summary>
+    public float TwilightWarmth01 => _worldTwilightWarmth01;
+
+    /// <summary>Live deterministic solar orbit angle in radians [0..2*PI), synced with microTick.</summary>
+    public float WorldDayTimeRadians => _worldDayTimeRadians;
+
     /// <summary>
     /// Evaluates deterministic 60Hz solar elevation/azimuth, daylight factor [0..1],
     /// horizon twilight warmth [0..1], sun color temperature, and base sun energy
@@ -253,10 +262,6 @@ public partial class MainWorld
             _sunLight.LightEnergy = baseDayEnergy * _currentSurfaceSkyVisibility01;
             _sunLight.ShadowOpacity = Mathf.Lerp(0.22f, 1.0f, _worldDaylight01);
         }
-
-        if (_colonistLogistics != null) _colonistLogistics.Daylight01 = _worldDaylight01;
-        var castle = _castleEngine;
-        if (castle != null) castle.Daylight01 = _worldDaylight01;
 
         // Continuous Volumetric Atmospheric Cloud Raymarcher Update (Sprint 10.2)
         if (_cloudRenderer != null && _cameraController != null && _orographicWeatherEngine != null)

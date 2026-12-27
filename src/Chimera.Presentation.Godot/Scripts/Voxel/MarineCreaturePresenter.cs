@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using Godot;
 using Chimera.Core.Ecology;
 using Chimera.Core.Ecology.Anatomy;
+using Chimera.Core.Ecology.Behavior;
+using Chimera.Core.Genetics;
 using Chimera.Core.Presentation;
 using Chimera.Core.Voxels;
 using Chimera.Presentation.Godot.World;
@@ -26,7 +28,8 @@ public partial class MarineCreaturePresenter : Node3D
     {
         Foraging = 0,
         Hunting = 1,
-        Resting = 2
+        Resting = 2,
+        Fleeing = 3
     }
 
     private sealed class MarineRigVisual
@@ -47,9 +50,32 @@ public partial class MarineCreaturePresenter : Node3D
     private readonly Dictionary<CreatureSpeciesId, ArrayMesh[]> _speciesBoneMeshCache = new();
     private readonly HashSet<uint> _seenIds = new();
     private readonly List<uint> _removeList = new();
+    private readonly CreatureSomaticState[] _somaticContext = new CreatureSomaticState[64];
+    private int _somaticCount;
+    private MultiSpeciesGenome _genomeContext;
+    private bool _hasGenomeContext;
+    private float _daylight01 = 1.0f;
 
     public DoubleBufferedSnapshot<WorldRenderSnapshot>? SnapshotBuffer { get; set; }
     public VoxelWorld? VoxelWorld { get; set; }
+    public float CurrentDaylight01 => _daylight01;
+
+    /// <summary>
+    /// Binds preallocated Core somatic states, MultiSpeciesGenome, and world Daylight01
+    /// from the lock-free EcologyBridge snapshot (0-byte steady-state GC).
+    /// </summary>
+    public void SetSomaticContext(ReadOnlySpan<CreatureSomaticState> somatics, in MultiSpeciesGenome genome, float daylight01)
+    {
+        int n = Math.Min(somatics.Length, _somaticContext.Length);
+        for (int i = 0; i < n; i++)
+        {
+            _somaticContext[i] = somatics[i];
+        }
+        _somaticCount = n;
+        _genomeContext = genome;
+        _hasGenomeContext = genome.Stature > 0.0f;
+        _daylight01 = Math.Clamp(daylight01, 0.0f, 1.0f);
+    }
 
     public override void _Process(double delta)
     {
@@ -77,7 +103,11 @@ public partial class MarineCreaturePresenter : Node3D
                 AddChild(vis.Root);
             }
 
-            float sc = Math.Clamp(c.Scale * vis.GeneticSizeFactor, 0.1f, 25.0f);
+            bool hasSomatic = (uint)i < (uint)_somaticCount;
+            CreatureSomaticState somatic = hasSomatic ? _somaticContext[i] : default;
+
+            float somaticScale = hasSomatic ? Math.Clamp(somatic.SizeScale, 0.60f, 1.75f) : 1.0f;
+            float sc = Math.Clamp(c.Scale * vis.GeneticSizeFactor * somaticScale, 0.1f, 25.0f);
             float collisionRadius = c.SpeciesId == CreatureSpeciesId.AbyssalLeviathan ? 1.8f : (c.SpeciesId == CreatureSpeciesId.ArmoredTrenchCrab ? 0.55f : 0.85f);
             SVector3 resolvedPos = world != null
                 ? ResolveMarineTerrainPosition(world, c.SpeciesId, c.Position, collisionRadius)
@@ -91,30 +121,74 @@ public partial class MarineCreaturePresenter : Node3D
             vis.PrevPosition = resolvedPos;
             vis.HasPrevPosition = true;
 
-            // Derive somatic/ecological phase (Hunting / Resting / Foraging) from trophic pursuit, pitch dive & velocity
-            bool isHunting = c.TrophicLevel >= 3 && (vis.SmoothedSpeedMps > 2.8f || MathF.Abs(c.PitchRad) > 0.15f || c.BioluminescenceIntensity > 2.4f);
-            bool isResting = !isHunting && vis.SmoothedSpeedMps < 0.65f;
-            vis.ActivityPhase = isHunting ? MarineEcologicalPhase.Hunting : (isResting ? MarineEcologicalPhase.Resting : MarineEcologicalPhase.Foraging);
+            // Derive somatic/ecological phase directly from Core CreatureSomaticState when available
+            if (hasSomatic)
+            {
+                if (somatic.IsSleeping != 0 || somatic.BehaviorMode == CreatureBehaviorMode.Resting)
+                    vis.ActivityPhase = MarineEcologicalPhase.Resting;
+                else if (somatic.BehaviorMode == CreatureBehaviorMode.Fleeing || somatic.Fear01 > 0.55f)
+                    vis.ActivityPhase = MarineEcologicalPhase.Fleeing;
+                else if (somatic.BehaviorMode == CreatureBehaviorMode.Hunting)
+                    vis.ActivityPhase = MarineEcologicalPhase.Hunting;
+                else
+                    vis.ActivityPhase = MarineEcologicalPhase.Foraging;
+            }
+            else
+            {
+                bool isHunting = c.TrophicLevel >= 3 && (vis.SmoothedSpeedMps > 2.8f || MathF.Abs(c.PitchRad) > 0.15f || c.BioluminescenceIntensity > 2.4f);
+                bool isResting = !isHunting && vis.SmoothedSpeedMps < 0.65f;
+                vis.ActivityPhase = isHunting ? MarineEcologicalPhase.Hunting : (isResting ? MarineEcologicalPhase.Resting : MarineEcologicalPhase.Foraging);
+            }
 
             vis.Root.Position = new GVector3(resolvedPos.X, resolvedPos.Y, resolvedPos.Z);
-            float pitchOffset = vis.ActivityPhase == MarineEcologicalPhase.Hunting ? -0.10f : (vis.ActivityPhase == MarineEcologicalPhase.Resting ? 0.04f : 0f);
+            float pitchOffset = vis.ActivityPhase switch
+            {
+                MarineEcologicalPhase.Hunting => -0.10f,
+                MarineEcologicalPhase.Fleeing => -0.14f,
+                MarineEcologicalPhase.Resting => 0.04f,
+                _ => 0f
+            };
             vis.Root.Rotation = new GVector3(c.PitchRad + pitchOffset, c.HeadingRad, 0f);
-            vis.Root.Scale = new GVector3(sc, sc, sc);
+            float restFlatY = vis.ActivityPhase == MarineEcologicalPhase.Resting ? sc * 0.86f : sc;
+            vis.Root.Scale = new GVector3(sc, restFlatY, sc);
 
-            // Apply genetic + depth + somatic tint modulation to BodyMaterial
+            // Apply genetic + depth + hunger + circadian somatic tint modulation to BodyMaterial
             float depthDim = 1.0f - Math.Clamp(c.DepthMeters / 220.0f, 0.0f, 0.35f);
-            float stateBoost = vis.ActivityPhase == MarineEcologicalPhase.Hunting ? 1.12f : (vis.ActivityPhase == MarineEcologicalPhase.Resting ? 0.82f : 1.0f);
+            float hungerDim = hasSomatic ? (1.0f - somatic.Hunger01 * 0.18f) : 1.0f;
+            float stateBoost = vis.ActivityPhase switch
+            {
+                MarineEcologicalPhase.Hunting => 1.12f,
+                MarineEcologicalPhase.Fleeing => 1.18f,
+                MarineEcologicalPhase.Resting => 0.80f,
+                _ => 1.0f
+            } * hungerDim;
             vis.BodyMaterial.AlbedoColor = new GColor(
                 Math.Clamp(vis.BaseBodyTint.R * depthDim * stateBoost, 0.12f, 1.25f),
                 Math.Clamp(vis.BaseBodyTint.G * (depthDim + 0.05f) * stateBoost, 0.12f, 1.25f),
                 Math.Clamp(vis.BaseBodyTint.B * (0.95f + (1.0f - depthDim) * 0.2f) * stateBoost, 0.12f, 1.25f));
 
-            // Bioluminescent lure/crest emission from Core SliderId 1147 modulated by Hunting/Resting somatic state
-            float lureMul = vis.ActivityPhase == MarineEcologicalPhase.Hunting ? 1.35f : (vis.ActivityPhase == MarineEcologicalPhase.Resting ? 0.40f : 1.0f);
-            vis.LureMaterial.EmissionEnergyMultiplier = Math.Clamp(c.BioluminescenceIntensity * lureMul, 0.0f, 8.0f);
+            // Bioluminescent lure/crest emission from Core SliderId 1147 modulated by somatic state, fear & Daylight01
+            float lureMul = vis.ActivityPhase switch
+            {
+                MarineEcologicalPhase.Hunting => 1.35f,
+                MarineEcologicalPhase.Fleeing => 1.55f,
+                MarineEcologicalPhase.Resting => 0.22f,
+                _ => 1.0f
+            };
+            float nightLureBoost = 1.0f + (1.0f - _daylight01) * 0.30f;
+            bool hasBiolumGland = _hasGenomeContext && (_genomeContext.Morphology & MorphologicalFlags.BioluminescentDermalGland) != 0;
+            if (hasBiolumGland) nightLureBoost += 0.25f;
+            vis.LureMaterial.EmissionEnergyMultiplier = Math.Clamp(c.BioluminescenceIntensity * lureMul * nightLureBoost, 0.0f, 8.0f);
 
-            // Articulated bone animation driven by Core SwimPhaseRad + ecological state amplitude
-            float animAmp = vis.ActivityPhase == MarineEcologicalPhase.Hunting ? 1.30f : (vis.ActivityPhase == MarineEcologicalPhase.Resting ? 0.35f : 1.0f);
+            // Articulated bone animation driven by Core SwimPhaseRad + stamina + ecological state amplitude
+            float staminaAmp = hasSomatic ? Math.Clamp(0.45f + 0.55f * somatic.Stamina01, 0.35f, 1.0f) : 1.0f;
+            float animAmp = (vis.ActivityPhase switch
+            {
+                MarineEcologicalPhase.Hunting => 1.30f,
+                MarineEcologicalPhase.Fleeing => 1.50f,
+                MarineEcologicalPhase.Resting => 0.25f,
+                _ => 1.0f
+            }) * staminaAmp;
             for (int b = 0; b < vis.Bones.Count; b++)
             {
                 var (node, boneId, baseOff) = vis.Bones[b];
@@ -161,13 +235,22 @@ public partial class MarineCreaturePresenter : Node3D
         var blueprint = ResolveBlueprint(speciesId);
         var boneMeshes = GetOrBuildSpeciesBoneMeshes(speciesId, blueprint);
 
-        uint h = entityId ^ 0x9E3779B9u;
+        uint lineageMix = _hasGenomeContext
+            ? (uint)(_genomeContext.LineageHash ^ (_genomeContext.LineageHash >> 32))
+            : 0x9E3779B9u;
+        uint h = entityId ^ lineageMix;
         h ^= h >> 16;
         h *= 0x85EBCA6Bu;
-        float geneticSize = 0.88f + ((h & 0xFF) / 255.0f) * 0.26f;
-        float tintR = 0.88f + (((h >> 8) & 0xFF) / 255.0f) * 0.24f;
-        float tintG = 0.88f + (((h >> 16) & 0xFF) / 255.0f) * 0.24f;
-        float tintB = 0.88f + (((h >> 24) & 0xFF) / 255.0f) * 0.24f;
+        float genomeScale = _hasGenomeContext
+            ? Math.Clamp(_genomeContext.Stature * MathF.Cbrt(MathF.Max(0.25f, _genomeContext.BoneDensity)), 0.72f, 1.45f)
+            : 1.0f;
+        float keratinDarken = _hasGenomeContext
+            ? 1.0f - Math.Clamp(_genomeContext.KeratinPlateThickness / 32.0f, 0.0f, 0.22f)
+            : 1.0f;
+        float geneticSize = Math.Clamp((0.88f + ((h & 0xFF) / 255.0f) * 0.24f) * genomeScale, 0.65f, 1.65f);
+        float tintR = (0.88f + (((h >> 8) & 0xFF) / 255.0f) * 0.24f) * keratinDarken;
+        float tintG = (0.88f + (((h >> 16) & 0xFF) / 255.0f) * 0.24f) * keratinDarken;
+        float tintB = (0.88f + (((h >> 24) & 0xFF) / 255.0f) * 0.24f) * keratinDarken;
         var baseBodyTint = new GColor(tintR, tintG, tintB);
 
         var root = new Node3D { Name = $"Marine_{speciesId}_{entityId}" };
@@ -460,6 +543,11 @@ public partial class MarineCreaturePresenter : Node3D
 
         int count = Math.Min(boids.Length, _boidsMultiMesh.InstanceCount);
         _boidsMultiMesh.VisibleInstanceCount = count;
+        float circadianSchoolMul = _daylight01 < 0.35f ? 0.60f : 1.0f;
+        if (_boidsMultiMeshInstance?.MaterialOverride is StandardMaterial3D boidMat)
+        {
+            boidMat.EmissionEnergyMultiplier = 0.30f + (1.0f - _daylight01) * 0.55f;
+        }
 
         for (int i = 0; i < count; i++)
         {
@@ -470,7 +558,7 @@ public partial class MarineCreaturePresenter : Node3D
             GVector3 pos = new(bPos.X, bPos.Y, bPos.Z);
             GVector3 vel = new(b.Velocity.X, b.Velocity.Y, b.Velocity.Z);
             float yaw = vel.LengthSquared() > 1e-4f ? MathF.Atan2(vel.X, vel.Z) : 0f;
-            float wag = MathF.Sin(b.PhaseRad) * 0.14f;
+            float wag = MathF.Sin(b.PhaseRad) * 0.14f * circadianSchoolMul;
             float sc = b.Kind == 1 ? 0.45f : 0.72f;
             var basis = Basis.FromEuler(new GVector3(0f, yaw + wag, 0f)).Scaled(new GVector3(sc, sc, sc));
             _boidsMultiMesh.SetInstanceTransform(i, new Transform3D(basis, pos));

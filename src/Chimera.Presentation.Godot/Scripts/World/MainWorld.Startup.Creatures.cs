@@ -210,7 +210,9 @@ public partial class MainWorld
         int colZ = playerBaseZ + 2;
 
         _diningTablePos = new SVector3(tableX + 0.5f, _stratigraphy.GetSurfaceElevation(tableX, tableZ) + 1.0f, tableZ + 0.5f);
-        _strawBedPos = new SVector3(bedX + 0.5f, _stratigraphy.GetSurfaceElevation(bedX, bedZ) + 1.0f, bedZ + 0.5f);
+        _strawBedPos = _shelterCenterPos != Vector3.Zero
+            ? new SVector3(_shelterCenterPos.X + 1.5f, _shelterCenterPos.Y + 1.0f, _shelterCenterPos.Z + 1.5f)
+            : new SVector3(bedX + 0.5f, _stratigraphy.GetSurfaceElevation(bedX, bedZ) + 1.0f, bedZ + 0.5f);
         _shrinePos = new SVector3(shrineX + 0.5f, _stratigraphy.GetSurfaceElevation(shrineX, shrineZ) + 1.0f, shrineZ + 0.5f);
 
         _creatureAgents[4] = new CreatureAgent

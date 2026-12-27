@@ -89,6 +89,14 @@ public partial class MainWorld
     private float _hollowDimQueuedMoveZ;
     private uint _hollowDimQueuedMoveTicks;
     private bool _hollowDimQueuedJump;
+    private volatile bool _hollowDimPendingHeroEnter;
+    private volatile bool _hollowDimPendingHeroExit;
+    private SVector3 _hollowDimPendingEnterLocalPos;
+    private SVector3 _hollowDimPendingReturnWorldPos;
+    private SVector3 _hollowDimSyncedHeroLocalPos;
+    private SVector3 _hollowDimSyncedHeroLocalVel;
+    private SVector3 _hollowDimLastAimDir = new(0.0f, -0.35f, -1.0f);
+    private volatile byte _hollowDimHeroInBounds;
 
     // Pre-allocated worker->main chunk mesh handoff buffers
     private readonly ChunkMeshDataPool _hollowDimMeshPool = new(maxCapacity: 128);
@@ -188,19 +196,34 @@ public partial class MainWorld
         DrainHollowDimRequests();
 
         SVector2 moveDir = SVector2.Zero;
+        float moveSpeed = KinematicInput.DefaultMoveSpeed;
+        bool jump = _hollowDimQueuedJump;
+        _hollowDimQueuedJump = false;
+
         if (_hollowDimQueuedMoveTicks > 0U)
         {
             moveDir = new SVector2(_hollowDimQueuedMoveX, _hollowDimQueuedMoveZ);
             _hollowDimQueuedMoveTicks--;
         }
-        bool jump = _hollowDimQueuedJump;
-        _hollowDimQueuedJump = false;
+        else if (_hollowDimHeroInBounds != 0)
+        {
+            SVector3 synced = _hollowDimSyncedHeroLocalPos;
+            SVector3 delta = synced - _hollowDimensionEngine.PlayerBody.Position;
+            float horizDistSq = (delta.X * delta.X) + (delta.Z * delta.Z);
+            if (horizDistSq > 0.0004f)
+            {
+                float horizDist = MathF.Sqrt(horizDistSq);
+                moveDir = new SVector2(delta.X / horizDist, delta.Z / horizDist);
+                moveSpeed = MathF.Min(16.0f, horizDist / AabbVoxelCollider.Dt);
+            }
+            if (delta.Y > 0.45f) jump = true;
+        }
 
         var dimInput = new KinematicInput(
             moveDirection: moveDir,
             jump: jump,
             dive: false,
-            moveSpeed: KinematicInput.DefaultMoveSpeed,
+            moveSpeed: moveSpeed,
             jumpVelocity: KinematicInput.DefaultJumpVelocity,
             gravity: _hollowDimensionEngine.Config.GravityMetersPerSec2);
 
@@ -326,11 +349,23 @@ public partial class MainWorld
 
             case "mine":
             {
-                int wx = parts.Length >= 3 && int.TryParse(parts[2], out int x) ? x : 10;
-                int wy = parts.Length >= 4 && int.TryParse(parts[3], out int y) ? y : 16;
-                int wz = parts.Length >= 5 && int.TryParse(parts[4], out int z) ? z : 10;
-                _pendingHollowDimRequests.Enqueue(new HollowDimRequest(HollowDimRequestKind.MineSample, IntA: wx, IntB: wy, IntC: wz));
-                _commandChat?.AddLogMessage($"[color=#ffd54f]⛏ HollowEarthDimension:[/color] Kinetic strike & DfStructuralIntegrityScanner check at ({wx},{wy},{wz}).");
+                if (parts.Length >= 5 &&
+                    int.TryParse(parts[2], out int x) &&
+                    int.TryParse(parts[3], out int y) &&
+                    int.TryParse(parts[4], out int z))
+                {
+                    _pendingHollowDimRequests.Enqueue(new HollowDimRequest(HollowDimRequestKind.MineSample, IntA: x, IntB: y, IntC: z));
+                    _commandChat?.AddLogMessage($"[color=#ffd54f]⛏ HollowEarthDimension:[/color] Kinetic strike & DfStructuralIntegrityScanner check at ({x},{y},{z}).");
+                }
+                else
+                {
+                    if (_cameraController != null)
+                    {
+                        _hollowDimLastAimDir = _cameraController.LookDirection;
+                    }
+                    _pendingHollowDimRequests.Enqueue(new HollowDimRequest(HollowDimRequestKind.MineSample, IntA: int.MinValue));
+                    _commandChat?.AddLogMessage("[color=#ffd54f]⛏ HollowEarthDimension:[/color] Raycasting DimensionWorld along gaze for kinetic strike.");
+                }
                 return true;
             }
 
@@ -380,13 +415,20 @@ public partial class MainWorld
                         heroPos = _heroKinematicBody.Position;
                     }
                     _hollowDimensionEngine.EnterDimension(heroPos);
+                    _hollowDimPendingEnterLocalPos = _hollowDimensionEngine.PlayerBody.Position;
+                    _hollowDimPendingHeroExit = false;
+                    _hollowDimPendingHeroEnter = true;
                     _hollowDimHudVisible = true;
                     _hollowDimMeshDirty = true;
                     break;
                 }
 
                 case HollowDimRequestKind.ExitDimension:
-                    _hollowDimensionEngine.ExitDimension(out _);
+                    _hollowDimensionEngine.ExitDimension(out SVector3 returnPos);
+                    _hollowDimPendingReturnWorldPos = returnPos;
+                    _hollowDimPendingHeroEnter = false;
+                    _hollowDimPendingHeroExit = true;
+                    _hollowDimHeroInBounds = 0;
                     break;
 
                 case HollowDimRequestKind.SuppressFalseSun:
@@ -403,11 +445,28 @@ public partial class MainWorld
                     break;
 
                 case HollowDimRequestKind.MineSample:
-                    if (_hollowDimensionEngine.TryMineVoxel(req.IntA, req.IntB, req.IntC, StrikerGeometry.CreatePickaxe(), out _))
+                {
+                    int tx = req.IntA;
+                    int ty = req.IntB;
+                    int tz = req.IntC;
+                    if (tx == int.MinValue)
+                    {
+                        SVector3 eyeOrigin = (_hollowDimHeroInBounds != 0 ? _hollowDimSyncedHeroLocalPos : _hollowDimensionEngine.PlayerBody.Position)
+                            + new SVector3(0.0f, 1.55f, 0.0f);
+                        if (!VoxelRaycast.Cast(_hollowDimensionEngine.DimensionWorld, eyeOrigin, _hollowDimLastAimDir, 8.0f, out var hit))
+                        {
+                            break;
+                        }
+                        tx = hit.VoxelX;
+                        ty = hit.VoxelY;
+                        tz = hit.VoxelZ;
+                    }
+                    if (_hollowDimensionEngine.TryMineVoxel(tx, ty, tz, StrikerGeometry.CreatePickaxe(), out _))
                     {
                         _hollowDimMeshDirty = true;
                     }
                     break;
+                }
 
                 case HollowDimRequestKind.StrikeNearestPredator:
                     StrikeNearestPredatorInEcology(req.FloatA);
@@ -788,13 +847,123 @@ public partial class MainWorld
         _hollowPredatorMultiMesh.VisibleInstanceCount = predatorVis;
     }
 
+    internal SVector3 GetHollowDimAnchorWorld() => new(
+        _shelterCenterPos.X + HollowDimPresentationAnchorOffset.X,
+        _shelterCenterPos.Y + HollowDimPresentationAnchorOffset.Y,
+        _shelterCenterPos.Z + HollowDimPresentationAnchorOffset.Z);
+
+    /// <summary>
+    /// Unifies Hero 60Hz <see cref="AabbVoxelCollider.Step"/> against <see cref="HollowEarthDimensionEngine.DimensionWorld"/>
+    /// and the central <c>FalseSunEgg</c> when the Hero is inside the Option A Hollow Earth dimension,
+    /// avoiding Overworld <c>_voxelWorld</c> interference and preserving 0B steady-state GC.
+    /// </summary>
+    internal bool TryStepHeroInHollowEarthDimension(in KinematicInput intent, ref KinematicBodyState heroBody)
+    {
+        if (!_hollowDimInitialized) return false;
+
+        SVector3 dimAnchor = GetHollowDimAnchorWorld();
+        if (_hollowDimPendingHeroEnter)
+        {
+            _hollowDimPendingHeroEnter = false;
+            heroBody.Position = dimAnchor + _hollowDimPendingEnterLocalPos;
+            heroBody.Velocity = SVector3.Zero;
+            heroBody.Flags |= KinematicCollisionFlags.Grounded;
+        }
+        else if (_hollowDimPendingHeroExit)
+        {
+            _hollowDimPendingHeroExit = false;
+            heroBody.Position = _hollowDimPendingReturnWorldPos;
+            heroBody.Velocity = SVector3.Zero;
+            _hollowDimHeroInBounds = 0;
+            return false;
+        }
+
+        SVector3 localFeet = heroBody.Position - dimAnchor;
+        int half = _hollowDimensionEngine.Config.HalfExtentVoxels;
+        bool inDimBounds = _hollowDimensionEngine.IsPlayerInsideDimension ||
+            (MathF.Abs(localFeet.X) <= half + 0.5f &&
+             MathF.Abs(localFeet.Z) <= half + 0.5f &&
+             localFeet.Y >= -1.0f &&
+             localFeet.Y <= 48.0f);
+
+        if (!inDimBounds)
+        {
+            _hollowDimHeroInBounds = 0;
+            return false;
+        }
+
+        var localBody = new KinematicBodyState(localFeet, heroBody.HalfExtents)
+        {
+            Velocity = heroBody.Velocity,
+            Flags = heroBody.Flags
+        };
+
+        var dimIntent = new KinematicInput(
+            moveDirection: intent.MoveDirection,
+            jump: intent.Jump,
+            dive: intent.Dive,
+            moveSpeed: intent.MoveSpeed,
+            jumpVelocity: intent.JumpVelocity,
+            gravity: _hollowDimensionEngine.Config.GravityMetersPerSec2);
+
+        AabbVoxelCollider.Step(
+            _hollowDimensionEngine.DimensionWorld,
+            ref localBody,
+            in dimIntent,
+            stratigraphy: null,
+            carriedMalachorMassKg: ComputeCarriedMalachorMassKg(),
+            liftMalachorMassKg: ComputeMalachorLiftKg());
+
+        float limit = half - 1.5f;
+        if (MathF.Abs(localBody.Position.X) > limit)
+        {
+            localBody.Position.X = Math.Clamp(localBody.Position.X, -limit, limit);
+            localBody.Velocity.X = 0.0f;
+        }
+        if (MathF.Abs(localBody.Position.Z) > limit)
+        {
+            localBody.Position.Z = Math.Clamp(localBody.Position.Z, -limit, limit);
+            localBody.Velocity.Z = 0.0f;
+        }
+
+        // Solid collision against the central Primordial Dragon False Sun Egg
+        ref readonly PrimordialDragonEggState egg = ref _primordialDragonEngine.FalseSunEgg;
+        float eggRadius = egg.ShellRadiusMeters * (1.0f + 0.08f * egg.SolarPulse01);
+        SVector3 heroCenter = localBody.Position + new SVector3(0.0f, localBody.HalfExtents.Y, 0.0f);
+        SVector3 fromEgg = heroCenter - egg.CenterPosition;
+        float minSep = eggRadius + localBody.HalfExtents.X;
+        float distSq = fromEgg.LengthSquared();
+        if (distSq < minSep * minSep)
+        {
+            SVector3 normal = distSq > 1e-6f ? fromEgg / MathF.Sqrt(distSq) : SVector3.UnitX;
+            SVector3 pushedCenter = egg.CenterPosition + (normal * minSep);
+            localBody.Position = pushedCenter - new SVector3(0.0f, localBody.HalfExtents.Y, 0.0f);
+            float vn = SVector3.Dot(localBody.Velocity, normal);
+            if (vn < 0.0f) localBody.Velocity -= normal * vn;
+            if (normal.Y > 0.55f) localBody.Flags |= KinematicCollisionFlags.Grounded;
+        }
+
+        heroBody.Position = dimAnchor + localBody.Position;
+        heroBody.Velocity = localBody.Velocity;
+        heroBody.Flags = localBody.Flags;
+
+        _hollowDimSyncedHeroLocalPos = localBody.Position;
+        _hollowDimSyncedHeroLocalVel = localBody.Velocity;
+        _hollowDimHeroInBounds = 1;
+        return true;
+    }
+
     private void UpdateHollowPlayerRig(in HollowEarthDimensionSnapshot dim)
     {
         if (_hollowDimPlayerRigMesh == null) return;
-        _hollowDimPlayerRigMesh.Visible = dim.IsPlayerInsideDimension != 0;
-        if (dim.IsPlayerInsideDimension != 0)
+        bool heroFirstPersonInside = _hollowDimHeroInBounds != 0 &&
+            _cameraController != null &&
+            _cameraController.Mode == Chimera.Presentation.Godot.Camera.CameraMode.HeroFirstPerson;
+        bool show = !heroFirstPersonInside && (dim.IsPlayerInsideDimension != 0 || _hollowDimHeroInBounds != 0);
+        _hollowDimPlayerRigMesh.Visible = show;
+        if (show)
         {
-            SVector3 p = dim.PlayerBody.Position;
+            SVector3 p = _hollowDimHeroInBounds != 0 ? _hollowDimSyncedHeroLocalPos : dim.PlayerBody.Position;
             _hollowDimPlayerRigMesh.Position = new GVector3(p.X, p.Y + dim.PlayerBody.HalfExtents.Y, p.Z);
         }
     }

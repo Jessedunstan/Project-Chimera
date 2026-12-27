@@ -269,7 +269,7 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                                 byte depth = raw > 0 ? Math.Min(raw, (byte)7) : (byte)7;
                                 (int vx, int vy, int vz) = MapAxes(d, u, v, q, i, j);
                                 bool isCapillary = voxelA.FluidVolume > 0 && voxelA.FluidVolume < 255;
-                                bool isFrac = depth < 7 || isCapillary || HasUnequalFluidNeighbor(queryVolume, vx + offsetX, vy + offsetY, vz + offsetZ, depth);
+                                bool isFrac = depth < 7 || isCapillary || HasUnequalFluidNeighbor(queryVolume, vx + offsetX, vy + offsetY, vz + offsetZ, depth, voxelA.FluidVolume);
 
                                 mask[maskIndex++] = new FaceMask(
                                     exists: true,
@@ -298,7 +298,7 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                                 (int vx, int vy, int vz) = MapAxes(d, u, v, q + 1, i, j);
                                 // Bottom face (d == 1) of fluid B is always flat floor at q+1
                                 bool isCapillary = voxelB.FluidVolume > 0 && voxelB.FluidVolume < 255;
-                                bool isFrac = d != 1 && (depth < 7 || isCapillary || HasUnequalFluidNeighbor(queryVolume, vx + offsetX, vy + offsetY, vz + offsetZ, depth));
+                                bool isFrac = d != 1 && (depth < 7 || isCapillary || HasUnequalFluidNeighbor(queryVolume, vx + offsetX, vy + offsetY, vz + offsetZ, depth, voxelB.FluidVolume));
 
                                 mask[maskIndex++] = new FaceMask(
                                     exists: true,
@@ -604,14 +604,20 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
 
     /// <summary>
     /// Computes the top Y elevation for a fluid corner at grid corner (cornerX, cornerZ) for a cell at cellY.
-    /// Smooths corner elevations across adjacent fluid cells (1/7 to 7/7 depth) to eliminate visual steps.
+    /// Smooths corner elevations across adjacent fluid cells (1/7 to 7/7 depth), applies a subtle concave
+    /// capillary meniscus lift (+0.05m to +0.075m) along solid terrain contacts, and feathers shoreline/waterfall
+    /// edges smoothly down toward dry ground instead of emitting 1m vertical steps.
     /// </summary>
     public static float GetFluidCornerElevation(IVoxelVolume volume, int cornerX, int cellY, int cornerZ)
     {
         int fluidCount = 0;
+        int solidCount = 0;
+        int solidWallAboveCount = 0;
+        int dryBankCount = 0;
         int waterfallDropCount = 0;
         float depthSum = 0f;
         bool hasFluidAbove = false;
+        bool hasSolidAboveFluid = false;
 
         for (int dz = -1; dz <= 0; dz++)
         {
@@ -630,6 +636,11 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                 Voxel cur = volume.GetVoxel(nx, cellY, nz);
                 if (cur.IsFluid)
                 {
+                    if (above.IsSolid)
+                    {
+                        hasSolidAboveFluid = true;
+                    }
+
                     float fraction;
                     if (cur.FluidVolume > 0 && cur.FluidVolume < 36)
                     {
@@ -650,10 +661,25 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                     depthSum += fraction;
                     fluidCount++;
                 }
-                else if (!cur.IsSolid && !volume.GetVoxel(nx, cellY - 1, nz).IsSolid)
+                else if (cur.IsSolid)
                 {
-                    // Open drop-off next to a terrain-resting fluid cell (waterfall lip / shoreline drop)
-                    waterfallDropCount++;
+                    solidCount++;
+                    if (above.IsSolid)
+                    {
+                        solidWallAboveCount++;
+                    }
+                }
+                else
+                {
+                    // Empty air cell at cellY: distinguish dry shoreline bank (solid below) vs open drop-off
+                    if (volume.GetVoxel(nx, cellY - 1, nz).IsSolid)
+                    {
+                        dryBankCount++;
+                    }
+                    else
+                    {
+                        waterfallDropCount++;
+                    }
                 }
             }
         }
@@ -669,10 +695,30 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
         }
 
         float avg = depthSum / fluidCount;
-        if (waterfallDropCount > 0 && HasSolidFloorUnderCornerFluid(volume, cornerX, cellY, cornerZ))
+        int openEdgeCount = dryBankCount + waterfallDropCount;
+
+        if (openEdgeCount > 0 && HasSolidFloorUnderCornerFluid(volume, cornerX, cellY, cornerZ))
         {
-            float lip = Math.Clamp(avg * (fluidCount / (float)(fluidCount + waterfallDropCount)), MathF.Min(0.04f, avg), avg);
-            return cellY + lip;
+            // Feather shoreline and waterfall edges smoothly toward the bank/lip instead of a 1m vertical step.
+            float minLip = MathF.Min(0.045f, avg);
+            float taperFactor = openEdgeCount switch
+            {
+                1 => 0.55f,
+                2 => 0.14f,
+                _ => 0.06f
+            };
+            float feathered = Math.Clamp(avg * taperFactor, minLip, avg);
+            return cellY + feathered;
+        }
+
+        if (solidCount > 0 && !hasSolidAboveFluid)
+        {
+            // Subtle concave capillary meniscus lift (+0.05m to +0.075m) along solid terrain contact edges
+            float lift = solidWallAboveCount > 0
+                ? (solidCount >= 2 ? 0.075f : 0.060f)
+                : (solidCount >= 2 ? 0.060f : 0.050f);
+            float maxElevation = solidWallAboveCount > 0 ? 1.08f : (avg < 0.99f ? 1.02f : 1.055f);
+            return cellY + MathF.Min(avg + lift, maxElevation);
         }
 
         return cellY + avg;
@@ -695,15 +741,16 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
         return false;
     }
 
-    private static bool HasUnequalFluidNeighbor(IVoxelVolume volume, int x, int y, int z, byte myDepth)
+    private static bool HasUnequalFluidNeighbor(IVoxelVolume volume, int x, int y, int z, byte myDepth, byte myVolume)
     {
-        bool hasSolidFloor = volume.GetVoxel(x, y - 1, z).IsSolid;
+        bool sourceHasSolidFloor = volume.GetVoxel(x, y - 1, z).IsSolid;
+        bool sourceHasSolidAbove = volume.GetVoxel(x, y + 1, z).IsSolid;
         for (int dz = -1; dz <= 1; dz++)
         {
             for (int dx = -1; dx <= 1; dx++)
             {
                 if (dx == 0 && dz == 0) continue;
-                if (CheckNeighborDepth(volume, x + dx, y, z + dz, myDepth, hasSolidFloor))
+                if (CheckNeighborDepth(volume, x + dx, y, z + dz, myDepth, myVolume, sourceHasSolidFloor, sourceHasSolidAbove))
                 {
                     return true;
                 }
@@ -712,7 +759,15 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
         return false;
     }
 
-    private static bool CheckNeighborDepth(IVoxelVolume volume, int nx, int y, int nz, byte myDepth, bool sourceHasSolidFloor)
+    private static bool CheckNeighborDepth(
+        IVoxelVolume volume,
+        int nx,
+        int y,
+        int nz,
+        byte myDepth,
+        byte myVolume,
+        bool sourceHasSolidFloor,
+        bool sourceHasSolidAbove)
     {
         Voxel nb = volume.GetVoxel(nx, y, nz);
         if (nb.IsFluid)
@@ -721,10 +776,20 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                 ? nb.CustomData.RawValue
                 : (nb.FluidVolume > 0 ? nb.FluidDepth1To7 : (byte)7);
             if (nDepth != myDepth) return true;
+            if (nb.FluidVolume != myVolume && (nb.FluidVolume > 0 || myVolume > 0)) return true;
+            if (volume.GetVoxel(nx, y - 1, nz).IsSolid != sourceHasSolidFloor) return true;
         }
-        else if (sourceHasSolidFloor && !nb.IsSolid && !volume.GetVoxel(nx, y - 1, nz).IsSolid)
+        else if (nb.IsSolid)
         {
-            // Waterfall lip over open drop-off slopes down smoothly
+            // Capillary meniscus lift along solid terrain contact edges (when surface is open above)
+            if (!sourceHasSolidAbove)
+            {
+                return true;
+            }
+        }
+        else if (sourceHasSolidFloor)
+        {
+            // Shoreline edge over dry ground or waterfall lip over open drop-off tapers smoothly
             return true;
         }
         return false;

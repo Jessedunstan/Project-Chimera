@@ -2,7 +2,9 @@ using System;
 using System.Collections.Concurrent;
 using Godot;
 using Chimera.Core.Ecology;
+using Chimera.Core.Macro.Items;
 using Chimera.Core.Macro.Materials;
+using Chimera.Core.Physics;
 using Chimera.Core.Presentation;
 using Chimera.Core.Presentation.AssetStudio;
 using Chimera.Core.Voxels;
@@ -48,6 +50,8 @@ public partial class MainWorld
     private readonly ConcurrentQueue<(int X, int Y, int Z, MaterialId Mat)> _phaseECrabPlaceQueue = new();
     private readonly ConcurrentQueue<(int X, int Y, int Z)> _phaseECrabRemoveQueue = new();
     private readonly ConcurrentQueue<SVector3> _phaseECrabGoalQueue = new();
+    private readonly ConcurrentQueue<(int MountIndex, FlyingMountInput Input)> _phaseEFlyerInputQueue = new();
+    private volatile int _phaseEMountedFlyerIndex = -1;
 
     // Main-thread presentation nodes (real DualContourMesher + CreatureMicroVoxelSculptor + VoxelToolMeshBuilder)
     private Node3D? _phaseEMountsRoot;
@@ -89,6 +93,14 @@ public partial class MainWorld
             : heroPos.Y;
 
         SVector3 crabStart = new(heroPos.X + spawnOffsetX, crabGroundY + 3.5f, heroPos.Z + spawnOffsetZ);
+        if (_voxelWorld != null)
+        {
+            var crabHalf = new SVector3(2.5f, 1.5f, 2.5f);
+            if (AabbVoxelCollider.Overlaps(_voxelWorld, Chimera.Core.Physics.Aabb.FromFeetCenter(crabStart, crabHalf)))
+            {
+                AabbVoxelCollider.MoveAlongAxis(_voxelWorld, ref crabStart, crabHalf, 1, 4.0f);
+            }
+        }
         SVector3 flyerAnchor = new(heroPos.X, crabGroundY + 26.0f, heroPos.Z);
 
         lock (_phaseEMountsLock)
@@ -136,6 +148,22 @@ public partial class MainWorld
             while (_phaseECrabGoalQueue.TryDequeue(out var goal))
             {
                 _phaseECrabEngine.SetRoamingTarget(goal);
+            }
+            while (_phaseEFlyerInputQueue.TryDequeue(out var fin))
+            {
+                _phaseEFlyingMountEngine.SetMountInput(fin.MountIndex, in fin.Input);
+            }
+
+            if (_voxelWorld != null)
+            {
+                SVector3 crabPos = _phaseECrabEngine.BodyCenterWorld;
+                float h = _phaseECrabEngine.HeadingRad;
+                SVector3 crabFwd = new(MathF.Sin(h), 0f, MathF.Cos(h));
+                if (VoxelRaycast.Cast(_voxelWorld, crabPos + new SVector3(0f, 1.2f, 0f), crabFwd, maxDistance: 5.5f, out var crabWall))
+                {
+                    SVector3 tangent = new(crabWall.Normal.Z, 0f, -crabWall.Normal.X);
+                    _phaseECrabEngine.SetRoamingTarget(crabPos + tangent * 14.0f);
+                }
             }
 
             _phaseECrabEngine.Step(microTick, _voxelWorld, _stratigraphy);
@@ -306,6 +334,198 @@ public partial class MainWorld
         orientation = crab.Orientation;
         halfExtents = new SVector3(crab.DeckWidth * 0.5f, 1.0f, crab.DeckLength * 0.5f);
         velocity = crab.Velocity;
+        return true;
+    }
+
+    /// <summary>
+    /// Raycasts the Phase E2 Giant Crab carapace chunk in local space via <see cref="VoxelRaycast.Cast"/>
+    /// and rejects hits occluded by closer solid terrain in <see cref="VoxelWorld"/>.
+    /// </summary>
+    private bool TryRaycastPhaseECrabCarapace(SVector3 worldOrigin, SVector3 worldDir, float maxDist, out VoxelRaycastHit hit)
+    {
+        hit = VoxelRaycastHit.None;
+        if (_phaseECrabEngine == null) return false;
+
+        lock (_phaseEMountsLock)
+        {
+            SVector3 localOrigin = _phaseECrabEngine.WorldToLocal(worldOrigin);
+            SVector3 localDir = SVector3.Transform(worldDir, SQuat.Conjugate(_phaseECrabEngine.Orientation));
+            if (!VoxelRaycast.Cast(_phaseECrabEngine.CarapaceChunk, localOrigin, localDir, maxDistance: maxDist, out hit))
+            {
+                return false;
+            }
+        }
+
+        if (_voxelWorld != null &&
+            VoxelRaycast.Cast(_voxelWorld, worldOrigin, worldDir, maxDistance: maxDist, out var worldHit) &&
+            worldHit.Distance < hit.Distance)
+        {
+            hit = VoxelRaycastHit.None;
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Right-click interaction for Phase E2 Mobile Mounts: builds onto the Giant Crab carapace via
+    /// <see cref="VoxelRaycast.Cast"/> or mounts/dismounts a <see cref="FlyingMountEngine"/> mount with
+    /// unobstructed line-of-sight and <see cref="AabbVoxelCollider"/> clearance.
+    /// </summary>
+    private bool TryHandlePhaseEMobileMountsInteraction(
+        SVector3 origin,
+        SVector3 dir,
+        float maxDist,
+        SimItemArchetypeId heldArchetype)
+    {
+        if (_phaseECrabEngine == null || _phaseEFlyingMountEngine == null || _voxelWorld == null)
+        {
+            return false;
+        }
+
+        if (TryRaycastPhaseECrabCarapace(origin, dir, maxDist, out var crabHit) && heldArchetype != SimItemArchetypeId.None)
+        {
+            var simDef = SimItemArchetypeRegistry.GetDefinition(heldArchetype);
+            MaterialId mat = simDef.DefaultMaterial != MaterialId.None ? simDef.DefaultMaterial : MaterialId.WoodOak;
+            var (px, py, pz) = crabHit.PlacementVoxel;
+            if ((uint)px < VoxelChunk.SizeX && (uint)py < VoxelChunk.SizeY && (uint)pz < VoxelChunk.SizeZ)
+            {
+                SVector3 worldCellMin;
+                lock (_phaseEMountsLock)
+                {
+                    worldCellMin = _phaseECrabEngine.LocalToWorld(new SVector3(px + 0.5f, py, pz + 0.5f));
+                }
+                var cellBox = Chimera.Core.Physics.Aabb.FromFeetCenter(worldCellMin, new SVector3(0.45f, 0.45f, 0.45f));
+                var heroBox = Chimera.Core.Physics.Aabb.FromFeetCenter(_heroKinematicBody.Position, _heroKinematicBody.HalfExtents);
+                bool overlapsHero = cellBox.Intersects(in heroBox);
+                if (!overlapsHero)
+                {
+                    _phaseECrabPlaceQueue.Enqueue((px, py, pz, mat));
+                    _placementAudioPlayer?.Play();
+                    _lastMiningFeedback = $"Built {mat} block on Phase E2 Crab Carapace at ({px}, {py}, {pz})";
+                    return true;
+                }
+            }
+        }
+
+        return TryTogglePhaseEFlyingMountRide(origin, dir, maxDist);
+    }
+
+    private bool TryTogglePhaseEFlyingMountRide(SVector3 origin, SVector3 dir, float maxDist)
+    {
+        if (_phaseEFlyingMountEngine == null || _voxelWorld == null) return false;
+
+        if (_phaseEMountedFlyerIndex >= 0)
+        {
+            SVector3 dismountPos;
+            bool ok;
+            lock (_phaseEMountsLock)
+            {
+                ok = _phaseEFlyingMountEngine.TryDismountRider(_phaseEMountedFlyerIndex, out dismountPos);
+            }
+            _phaseEMountedFlyerIndex = -1;
+            if (ok)
+            {
+                var safeBody = new KinematicBodyState(dismountPos, _heroKinematicBody.HalfExtents);
+                AabbVoxelCollider.Step(_voxelWorld, ref safeBody, default, _stratigraphy);
+                _heroKinematicBody.Position = safeBody.Position;
+                _heroKinematicBody.Velocity = SVector3.Zero;
+            }
+            _commandChat?.AddLogMessage("[color=#80deea]🪽 Dismounted Phase E2 Flying Mount.[/color]");
+            return true;
+        }
+
+        int targetMount = -1;
+        SVector3 seatPos = default;
+        lock (_phaseEMountsLock)
+        {
+            var mounts = _phaseEFlyingMountEngine.Mounts;
+            float bestProj = maxDist;
+            for (int i = 0; i < mounts.Length; i++)
+            {
+                SVector3 toMount = mounts[i].Position - origin;
+                float proj = SVector3.Dot(toMount, dir);
+                if (proj <= 0.0f || proj > bestProj) continue;
+                SVector3 closest = origin + dir * proj;
+                if (SVector3.DistanceSquared(closest, mounts[i].Position) <= 3.24f)
+                {
+                    bestProj = proj;
+                    targetMount = i;
+                    seatPos = _phaseEFlyingMountEngine.GetRiderSeatWorldPosition(i);
+                }
+            }
+        }
+
+        if (targetMount < 0) return false;
+
+        SVector3 toSeat = seatPos - origin;
+        float seatDist = toSeat.Length();
+        if (seatDist > 0.1f &&
+            VoxelRaycast.Cast(_voxelWorld, origin, toSeat / seatDist, maxDistance: seatDist, out var wallHit) &&
+            wallHit.Distance + 0.35f < seatDist)
+        {
+            return false;
+        }
+
+        lock (_phaseEMountsLock)
+        {
+            if (!_phaseEFlyingMountEngine.TryMountRider(targetMount, riderEntityId: 1u))
+            {
+                return false;
+            }
+        }
+        _phaseEMountedFlyerIndex = targetMount;
+        _commandChat?.AddLogMessage($"[color=#80deea]🪽 Mounted Phase E2 Flying Mount #{targetMount + 1}![/color]");
+        return true;
+    }
+
+    /// <summary>
+    /// Steps mounted Phase E2 Flying Mount controls and enforces <see cref="AabbVoxelCollider"/> world-voxel
+    /// clearance for the rider against <see cref="VoxelWorld"/> (0B steady-state GC).
+    /// </summary>
+    private bool TryStepPhaseEMountedRider(ref KinematicBodyState riderBody, in KinematicInput intent)
+    {
+        if (_phaseEMountedFlyerIndex < 0 || _phaseEFlyingMountEngine == null || _voxelWorld == null)
+        {
+            return false;
+        }
+
+        float yaw = _cameraController?.HeroYaw ?? 0f;
+        var fwd = new System.Numerics.Vector2(-MathF.Sin(yaw), -MathF.Cos(yaw));
+        var right = new System.Numerics.Vector2(MathF.Cos(yaw), -MathF.Sin(yaw));
+        float throttle = System.Numerics.Vector2.Dot(intent.MoveDirection, fwd);
+        float steer = System.Numerics.Vector2.Dot(intent.MoveDirection, right);
+
+        var mountInput = new FlyingMountInput
+        {
+            SteerYaw = Math.Clamp(-steer, -1f, 1f),
+            Pitch = Math.Clamp(throttle * 0.65f + (intent.Jump ? 0.45f : (intent.Dive ? -0.55f : 0f)), -1f, 1f),
+            Flap = (byte)(intent.Jump || throttle > 0.1f ? 1 : 0),
+            FoldWings = (byte)(intent.Dive && !intent.Jump ? 1 : 0),
+            Boost = 0
+        };
+        _phaseEFlyerInputQueue.Enqueue((_phaseEMountedFlyerIndex, mountInput));
+
+        SVector3 seatPos;
+        lock (_phaseEMountsLock)
+        {
+            seatPos = _phaseEFlyingMountEngine.GetRiderSeatWorldPosition(_phaseEMountedFlyerIndex);
+        }
+
+        SVector3 delta = seatPos - riderBody.Position;
+        SVector3 feet = riderBody.Position;
+        AabbVoxelCollider.MoveAlongAxis(_voxelWorld, ref feet, riderBody.HalfExtents, 1, delta.Y);
+        AabbVoxelCollider.MoveAlongAxis(_voxelWorld, ref feet, riderBody.HalfExtents, 0, delta.X);
+        AabbVoxelCollider.MoveAlongAxis(_voxelWorld, ref feet, riderBody.HalfExtents, 2, delta.Z);
+        if (AabbVoxelCollider.Overlaps(_voxelWorld, Chimera.Core.Physics.Aabb.FromFeetCenter(feet, riderBody.HalfExtents)))
+        {
+            AabbVoxelCollider.Step(_voxelWorld, ref riderBody, in intent, _stratigraphy);
+        }
+        else
+        {
+            riderBody.Position = feet;
+            riderBody.Velocity = SVector3.Zero;
+        }
         return true;
     }
 
@@ -486,6 +706,36 @@ public partial class MainWorld
             return false;
         }
 
+        if (parts.Length >= 2 && parts[1].Equals("dismount", StringComparison.OrdinalIgnoreCase))
+        {
+            if (_phaseEMountedFlyerIndex >= 0 && _cameraController != null)
+            {
+                var cam = _cameraController.Camera;
+                TryTogglePhaseEFlyingMountRide(
+                    new SVector3(cam.GlobalPosition.X, cam.GlobalPosition.Y, cam.GlobalPosition.Z),
+                    new SVector3(-cam.GlobalTransform.Basis.Z.X, -cam.GlobalTransform.Basis.Z.Y, -cam.GlobalTransform.Basis.Z.Z),
+                    10.0f);
+            }
+            return true;
+        }
+
+        if (parts.Length >= 2 && parts[1].Equals("ride", StringComparison.OrdinalIgnoreCase) && _phaseEFlyingMountEngine != null && _voxelWorld != null)
+        {
+            int idx = _phaseEFlyingMountEngine.FindNearestMount(_heroKinematicBody.Position, 64.0f);
+            if (idx >= 0)
+            {
+                lock (_phaseEMountsLock)
+                {
+                    if (_phaseEFlyingMountEngine.TryMountRider(idx, 1u))
+                    {
+                        _phaseEMountedFlyerIndex = idx;
+                    }
+                }
+                _commandChat?.AddLogMessage($"[color=#80deea]🪽 Mounted Phase E2 Flying Mount #{idx + 1} via /mounts ride.[/color]");
+            }
+            return true;
+        }
+
         if (parts.Length >= 4 && parts[1].Equals("goal", StringComparison.OrdinalIgnoreCase)
             && float.TryParse(parts[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float gx)
             && float.TryParse(parts[3], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float gz))
@@ -493,6 +743,11 @@ public partial class MainWorld
             float gy = _stratigraphy != null
                 ? _stratigraphy.GetSurfaceElevation((int)MathF.Floor(gx), (int)MathF.Floor(gz)) + 3.5f
                 : _shelterCenterPos.Y + 3.5f;
+            if (_voxelWorld != null &&
+                VoxelRaycast.Cast(_voxelWorld, new SVector3(gx, gy + 12.0f, gz), -SVector3.UnitY, 24.0f, out var goalGround))
+            {
+                gy = goalGround.VoxelY + 4.5f;
+            }
             _phaseECrabGoalQueue.Enqueue(new SVector3(gx, gy, gz));
             _commandChat?.AddLogMessage($"[color=#ffab40]🦀 Phase E2 Crab Platform:[/color] Queued roaming goal ({gx:F1}, {gy:F1}, {gz:F1}).");
             return true;

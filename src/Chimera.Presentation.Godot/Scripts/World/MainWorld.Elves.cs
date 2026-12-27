@@ -134,7 +134,9 @@ public partial class MainWorld
             return;
         }
 
-        engine.Daylight01 = _elvenDaylight01;
+        float daylight01 = Chimera.Core.WorldGen.CavernBiomes.CavernAtmosphereBlender.EvaluateDayNight(microTick).Daylight01;
+        _elvenDaylight01 = daylight01;
+        engine.Daylight01 = daylight01;
         engine.StepMicroTick(microTick, _voxelWorld);
         _elvenGroveAwake = engine.IsAwake;
 
@@ -223,8 +225,6 @@ public partial class MainWorld
     /// <summary>Main thread, each frame.</summary>
     private void UpdateElvenPresentation(Vector3 sunDirection, Vector3 cameraPosition)
     {
-        // 1 at noon, 0.5 with the sun on the horizon, 0 at midnight.
-        _elvenDaylight01 = Math.Clamp(0.5f + (sunDirection.Y * 0.5f), 0.0f, 1.0f);
         _elvenPresenter?.UpdateFromStates(_elfRenderBuffers[_elfRenderFrontIndex], _elfRenderCount, cameraPosition);
 
         // The listener is the Hero, not the camera: in the Commander view the camera is far above the grove.

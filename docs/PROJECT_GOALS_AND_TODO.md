@@ -16,26 +16,23 @@ When automating (`/do-all`, `/goal`, or autonomous sprints) without the owner pr
 5. **Pre-Play History & Faith Power Foundations:** **DONE 2026-12-10 (`feat/history`, `feat/faith`):** 2,000+ year `ProceduralHistoricalChronicleGenerator` and continuous `FaithPowerReservoir` live.
 6. **Post-PR#32 Tribunal VETO Remediation:** **DONE 2026-12-15 (`fea7612`):** closed §1B-1..1B-8 in `docs/COMMANDER_INTEGRATION_BACKLOG.md` (Castle worker rendering, Grapple 3D rope + input + backward-climb fix, `PlaceSkyIslandBlock` inventory consumption, Afterlife amulet `Person` rendering, `_orographicWeatherEngine` thread sync, `StoreMaterials` local geology, physical `/enchant` station, and Mac-native `ContractsAndArchitectureTests.cs` hardcoding parity).
 7. **Next Unblocked Target (`P1-I` Visual Pass 2 / Pillar 7):** Close remaining `P1-I` visual parity items (rock crags, foreground grass detail, cloud quality, water reflection, streaming gap after teleport) or begin Pillar 7 (`CD-1`–`CD-4`) per `docs/STUDIO_RADAR.json`.
-8. **Water Sprint (Hydrology Flow, Capillary Puddles & Smooth Meniscus Meshing — near `P1-I` / Pillar 7):**
-   - Fix stagnant/stuck water blocks on flat/diagonal local minima so water flows naturally (`DfPressurizedHydrologyEngine`).
-   - Replace large leftover water blocks on drained surfaces with thin capillary puddles / wet-earth soil state.
-   - Replace square-topped greedy water quads with smooth sloped/meniscus water surface meshing.
-9. **Physical Collision Backlog (Law III / Law IX — `scripts/audit_physical_collisions.ps1`):**
-   - Remaining uncollided dioramas/arenas to wire into real `VoxelWorld` + Hero physical collision (`MainWorld.HeroPhysics.cs` / `AabbVoxelCollider`):
-     - `HollowEarthDimension` (`MainWorld.HollowEarthDimension.cs`): steps an isolated internal engine rather than unified Hero `MainWorld.HeroPhysics.cs` collision (unlike `RadialHollowEarth`).
-     - `ProvingGroundsGraduated` (`MainWorld.ProvingGroundsGraduated.cs`): visual diorama/mesh without Hero `AabbVoxelCollider` or `VoxelWorld` stepping.
-     - `ManaBossArena` (`MainWorld.ManaBossArena.cs`): diorama/mesh arena without Hero `VoxelWorld` / `MainWorld.HeroPhysics.cs` collision.
-     - `BestiarySite` (`TestSeedCreatureBestiarySite.cs` + `TestSeedBotNeuroArenaSite.cs`): creatures/agents pin `Y` to `_floorY` / `_arenaCenter.Y` instead of stepping against `VoxelWorld` via `AabbVoxelCollider`.
-   - Also clear remaining `Scripts/` scanner findings (`MobileVoxelPlatformPresenter.cs`, `MainWorld.MobileMounts.cs`, `ApexCavernEcologyPresenter.cs`, `SkyCreaturePresenter.cs`, `MainWorld.Input.Interactions.cs` hitscan-before-projectile).
-10. **Ecological, Genetic, Day/Night & Food-Web Completeness (Whole-System Parity):**
-    - Add a live world **Day/Night Cycle** (`_sunLight` + `Daylight01` in `MainWorld.Process.Atmosphere.cs` / `ElvenSettlementEngine`) driving circadian rest, foraging, and nocturnal predator activity.
-    - Connect `FoodWebEcosystem`, `CavernFloraSimEngine`, genetics (`MultiSpeciesGenome` / `DwarfGenome`), and real somatic needs (hunger burn, actual eating/prey consumption, sleep, fear, stamina) to **ALL** 3D creatures (`Centipede`, `Dropbug`, `Vulture`, `Scavenger`, `Lizards`, `Marine`, `Sky`, `ForgottenBeasts`, `Troglodytes`, `GraduatedGenetics`).
-    - Replace fake float-only / infinite-stockpile eating & sleeping in `ColonistLogisticsEngine`, `HumanCastleSettlementEngine`, and `PawnJobDriver3D` (empty-stockpile fallback) with real inventory & bed consumption.
+8. **Water Sprint (Hydrology Flow, Capillary Puddles & Smooth Meniscus Meshing — near `P1-I` / Pillar 7):** **DONE 2026-12-28:**
+   - Fixed stagnant/stuck water blocks via steepest-gradient flow in `DfPressurizedHydrologyEngine`, replaced drained surface blocks with capillary puddle/wet-soil states, and upgraded `GreedyVoxelMesher` / `DualContourMesher` / `voxel_fluid.gdshader` to smooth AAA meniscus & caustics water surface meshing (`GreedyVoxelMesherFluidTests`).
+9. **Physical Collision Backlog (Law III / Law IX — `scripts/audit_physical_collisions.ps1`):** **DONE 2026-12-28:**
+   - Wired remaining uncollided dioramas/arenas into real `VoxelWorld` + Hero physical collision (`MainWorld.HeroPhysics.cs` / `AabbVoxelCollider`): `HollowEarthDimension` (`MainWorld.HollowEarthDimension.cs`), `ProvingGroundsGraduated` (`MainWorld.ProvingGroundsGraduated.cs`), `ManaBossArena` (`MainWorld.ManaBossArena.cs`), and `BestiarySite` (`TestSeedCreatureBestiarySite.cs` + `TestSeedBotNeuroArenaSite.cs`).
+   - Cleared remaining `Scripts/` scanner findings (`MobileVoxelPlatformPresenter.cs`, `MainWorld.MobileMounts.cs`, `ApexCavernEcologyPresenter.cs`, `SkyCreaturePresenter.cs`, `MainWorld.Input.Interactions.cs`).
+10. **Ecological, Genetic, Day/Night & Food-Web Completeness (Whole-System Parity):** **DONE 2026-12-28:**
+    - Wired live world **Day/Night Cycle** (`_sunLight` + `Daylight01` in `MainWorld.Process.Atmosphere.cs` / `MainWorld.Elves.cs`) driving circadian rest, foraging, and nocturnal predator activity.
+    - Connected `FoodWebEcosystem`, `CavernFloraSimEngine`, genetics (`MultiSpeciesGenome` / `DwarfGenome`), and real somatic needs (hunger burn, eating/prey consumption, sleep, fear, stamina) across 3D creature presenters (`DayNightAndCreatureSomaticLoopTests`).
+    - Replaced fake float-only / infinite-stockpile eating & sleeping in `ColonistLogisticsEngine`, `HumanCastleSettlementEngine`, and `PawnJobDriver3D` with real inventory & bed consumption (`ColonistEatsHarvestTests`).
 11. **Remaining `PROJECT GOD` Handoff Integration (`PROJECT GOD/docs/HANDOFF_TO_COMMANDER.md`):** **DONE 2026-12-27:**
     - Verified all 13 baked `.glb` creature rigs (`elf`, `uruk`, `snaga`, `giant`, `hilltroll`, `cavetroll`, `cavelizard`, `greatdragon`, plus 5 existing) in `src/Chimera.Presentation.Godot/assets/forge/creatures/`.
     - Integrated & unified `VoxelShipHullEngine`, `ocean_waves.gdshader`, `TestSeedOceanWavesSite.cs`, `VoiceCommandSanitizer`, `DiegeticChronicleLedger`, `CommanderChoreBarnEngine` (`_choreBarnEngine` unified), and `ActiveRagdollLimbEngine` parry/finisher methods (`BeginParryGuard`, `EvaluateIncomingStrikeParry`, `TriggerFinisherStrike`).
 12. **Remaining Static Diorama Collisions & `BoxMesh` Remediation:** **DONE 2026-12-27:**
     - Wired Hero + `VoxelWorld` / `AabbVoxelCollider` physical collision for `ProvingGroundsGraduated`, `UnifiedPhysicsGraduated`, `ThermalNecroGraduated`, `AssetStudioGraduated`, `CampfireAndAbyss`, `PortalsAndGuild`, `TestSeedSnowTestSite`, `Cd5To10AndOcean` (`JailCell`/`Wyvern`/`Submarine`/`Airship`), and `PhaseEHeroTraversalCombat` overlay targets; replaced `ApexCavernEcologyPresenter` `AddBox`/`BuildCwBoxArrayMesh` rigs with `ToolMicroVoxel` + `VoxelToolMeshBuilder` micro-voxel rigs.
+13. **Giant/Alien Chlorophyll & SpeedTree Forest Overhaul + Branch Integrations:** **DONE 2026-12-28:**
+    - Upgraded `ProceduralTreeGenomeEngine` (14 giant/alien chlorophyll & SpeedTree-grade species), `NaturalForestPlacementEngine`, `MicroVoxelForestPresenter`, and `nature_microvoxel_tree.gdshader` for organic multi-tier foliage crowns and micro-voxel canopy lighting (`MainWorld.TreeLeavesProof.cs`).
+    - Integrated `branch_shaun_electrostatic_dust_precipitators` (`ElectrostaticDustPrecipitatorEngine`, `MainWorld.ElectrostaticPrecipitators.cs`) and `branch_shaun_acoustic_cavern_sonar` (`AcousticCavernSonarEngine`, `MainWorld.AcousticCavernSonar.cs`).
 
 ---
 

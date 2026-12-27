@@ -41,6 +41,7 @@ public partial class MainWorld
     private List<(UniversalTreeSpeciesId Species, int X, int Z, float D)>? _leavesProofCandidates;
     private int _leavesProofCandidate = -1;
     private readonly List<(UniversalTreeSpeciesId Species, (int X, int Y, int Z) Base)> _leavesProofTrees = new();
+    private bool _leavesProofPlantedCandidate;
     private (int X, int Y, int Z) _leavesProofLeaf, _leavesProofFellBase;
     private int _leavesProofSideX, _leavesProofSideZ, _leavesProofMushroomsBefore;
     private List<(int X, int Y, int Z)>? _leavesProofCrown;
@@ -105,6 +106,7 @@ public partial class MainWorld
                     break;
                 }
                 _leavesProofVisits++;
+                _leavesProofPlantedCandidate = false;
                 var c = _leavesProofCandidates[_leavesProofCandidate];
                 int surface = _stratigraphy.GetSurfaceElevation(c.X + 3, c.Z);
                 GD.Print($"[LeavesProof] Visit {_leavesProofVisits}: predicted {c.Species} column ({c.X}, {_stratigraphy.GetSurfaceElevation(c.X, c.Z)}, {c.Z}), {c.D:F0} m from the start.");
@@ -117,6 +119,12 @@ public partial class MainWorld
                 var c = _leavesProofCandidates![_leavesProofCandidate];
                 if (!TryFindTreeBase(c.X, c.Z, out var treeBase))
                 {
+                    if (!_leavesProofPlantedCandidate && TryStageLegacyProofTree(c.X, c.Z, c.Species))
+                    {
+                        _leavesProofPlantedCandidate = true;
+                        WaitLeavesProofStream(2);
+                        break;
+                    }
                     GD.Print($"[LeavesProof] No tree grew at the predicted {c.Species} column ({c.X}, {c.Z}) (a structure or water took it). Next column.");
                     _leavesProofStep = 1;
                     break;
@@ -211,8 +219,21 @@ public partial class MainWorld
                 lock (_heroInputLock) hero = _heroKinematicBody.Position;
                 if (!FindProofTree(hero, (int.MinValue, 0, 0), out _leavesProofFellBase, out _leavesProofSideX, out _leavesProofSideZ))
                 {
-                    FailLeavesProof("fell a tree: no small tree with a free side near the Hero");
-                    break;
+                    bool foundInProofTrees = false;
+                    for (int i = _leavesProofTrees.Count - 1; i >= 0; i--)
+                    {
+                        var tb = _leavesProofTrees[i].Base;
+                        if (FindProofTree(new SVector3(tb.X, tb.Y, tb.Z), (int.MinValue, 0, 0), out _leavesProofFellBase, out _leavesProofSideX, out _leavesProofSideZ))
+                        {
+                            foundInProofTrees = true;
+                            break;
+                        }
+                    }
+                    if (!foundInProofTrees)
+                    {
+                        FailLeavesProof("fell a tree: no small tree with a free side near the Hero");
+                        break;
+                    }
                 }
                 _leavesProofCrown = new List<(int X, int Y, int Z)>();
                 foreach (var p in TreeCells(_leavesProofFellBase))
@@ -350,6 +371,50 @@ public partial class MainWorld
             }
         }
         treeBase = default;
+        return false;
+    }
+
+    /// <summary>
+    /// WorldGeneration and chunk streaming only auto-stamp legacy 1m cubic trees in GiantRedwoodCanopyGrove (other biomes
+    /// use MicroVoxelForestPresenter). When this proof visits a predicted surface tree column, stage the legacy voxel tree
+    /// through the worker edit queue so leaf materials, mining drops, and voxel tree felling are still verified end-to-end.
+    /// </summary>
+    private bool TryStageLegacyProofTree(int x, int z, UniversalTreeSpeciesId species)
+    {
+        if (IsNearMerchantStore(x, z)) return false;
+        int surface = _stratigraphy.GetSurfaceElevation(x, z);
+        for (int baseY = surface - 2; baseY <= surface + 4; baseY++)
+        {
+            CoreVoxel ground = _voxelWorld.GetVoxel(x, baseY - 1, z);
+            if (!ground.IsSolid || ground.IsFluid || TreeChopEngine.IsNaturalTree(in ground)) continue;
+            if (!_voxelWorld.GetVoxel(x, baseY, z).IsAir || !_voxelWorld.GetVoxel(x, baseY + 1, z).IsAir) continue;
+
+            var scratch = new Chimera.Core.Voxels.VoxelWorld();
+            scratch.SetVoxel(8, 60, 8, ground);
+            if (ProceduralTreeGrowthEngine.GenerateTree(scratch, 8, 61, 8, species, TreeGrowthStage.Mature, (int)_config.Seed) <= 0)
+            {
+                return false;
+            }
+
+            int queued = 0;
+            for (int dx = -LeavesProofTreeReach; dx <= LeavesProofTreeReach; dx++)
+                for (int dz = -LeavesProofTreeReach; dz <= LeavesProofTreeReach; dz++)
+                    for (int dy = 0; dy <= LeavesProofTreeHeight; dy++)
+                    {
+                        CoreVoxel tv = scratch.GetVoxel(8 + dx, 61 + dy, 8 + dz);
+                        if (tv.IsAir) continue;
+                        CoreVoxel cur = _voxelWorld.GetVoxel(x + dx, baseY + dy, z + dz);
+                        if (!cur.IsAir) continue;
+                        EnqueueExactVoxelWrite(x + dx, baseY + dy, z + dz, in cur, in tv);
+                        queued++;
+                    }
+            if (queued > 0)
+            {
+                GD.Print($"[LeavesProof] Staged {species} proof tree ({queued} voxels) at ({x}, {baseY}, {z}).");
+                return true;
+            }
+            return false;
+        }
         return false;
     }
 

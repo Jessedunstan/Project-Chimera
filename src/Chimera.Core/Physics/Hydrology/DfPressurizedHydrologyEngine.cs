@@ -17,8 +17,18 @@ public sealed class DfPressurizedHydrologyEngine
     public int SizeY { get; }
     public int SizeZ { get; }
 
+    private const byte StoneCapillaryEvaporationTicks = 8;
+
+    private static readonly int[] NeighborDx8 = [1, -1, 0, 0, 1, -1, 1, -1];
+    private static readonly int[] NeighborDz8 = [0, 0, 1, -1, 1, 1, -1, -1];
+    private static readonly float[] NeighborInvDist8 = [1.0f, 1.0f, 1.0f, 1.0f, 0.70710678f, 0.70710678f, 0.70710678f, 0.70710678f];
+
     private readonly DfPressurizedFluidCell[] _cells;
     private readonly DfPressurizedFluidCell[] _scratch;
+    private readonly byte[] _capillaryAge;
+    private readonly byte[] _eqDepth;
+    private readonly byte[] _eqLower;
+    private readonly byte[] _eqHigher;
     private readonly DfHydrologyBreachEvent[] _breachBuffer = new DfHydrologyBreachEvent[64];
     private int _breachCount;
 
@@ -61,6 +71,10 @@ public sealed class DfPressurizedHydrologyEngine
         int total = sizeX * sizeY * sizeZ;
         _cells = new DfPressurizedFluidCell[total];
         _scratch = new DfPressurizedFluidCell[total];
+        _capillaryAge = new byte[total];
+        _eqDepth = new byte[total];
+        _eqLower = new byte[total];
+        _eqHigher = new byte[total];
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -88,6 +102,7 @@ public sealed class DfPressurizedHydrologyEngine
     {
         Array.Clear(_cells, 0, _cells.Length);
         Array.Clear(_scratch, 0, _scratch.Length);
+        Array.Clear(_capillaryAge, 0, _capillaryAge.Length);
         _breachCount = 0;
         MaxPressureHeadObserved = 0f;
     }
@@ -106,9 +121,11 @@ public sealed class DfPressurizedHydrologyEngine
     public void SetSolid(int x, int y, int z, ushort materialId)
     {
         if (!InBounds(x, y, z)) return;
-        ref var cell = ref _cells[GetIndex(x, y, z)];
+        int idx = GetIndex(x, y, z);
+        ref var cell = ref _cells[idx];
         cell.IsSolid = true;
         cell.IsBreached = false;
+        cell.IsCapillaryFilm = false;
         cell.MaterialId = materialId;
         cell.VoxelMaterialId = 0;
         cell.WaterDepth = 0;
@@ -116,14 +133,17 @@ public sealed class DfPressurizedHydrologyEngine
         cell.FlowVelocityX = 0;
         cell.FlowVelocityY = 0;
         cell.FlowVelocityZ = 0;
+        _capillaryAge[idx] = 0;
     }
 
     public void SetSolid(int x, int y, int z, MaterialId voxelMaterial)
     {
         if (!InBounds(x, y, z)) return;
-        ref var cell = ref _cells[GetIndex(x, y, z)];
+        int idx = GetIndex(x, y, z);
+        ref var cell = ref _cells[idx];
         cell.IsSolid = true;
         cell.IsBreached = false;
+        cell.IsCapillaryFilm = false;
         cell.MaterialId = MapMaterialIdToDfCode(voxelMaterial);
         cell.VoxelMaterialId = (ushort)voxelMaterial;
         cell.WaterDepth = 0;
@@ -131,14 +151,17 @@ public sealed class DfPressurizedHydrologyEngine
         cell.FlowVelocityX = 0;
         cell.FlowVelocityY = 0;
         cell.FlowVelocityZ = 0;
+        _capillaryAge[idx] = 0;
     }
 
     public void SetAir(int x, int y, int z)
     {
         if (!InBounds(x, y, z)) return;
-        ref var cell = ref _cells[GetIndex(x, y, z)];
+        int idx = GetIndex(x, y, z);
+        ref var cell = ref _cells[idx];
         cell.IsSolid = false;
         cell.IsBreached = false;
+        cell.IsCapillaryFilm = false;
         cell.MaterialId = DfMaterialManifest.MatNone;
         cell.VoxelMaterialId = 0;
         cell.WaterDepth = 0;
@@ -147,15 +170,22 @@ public sealed class DfPressurizedHydrologyEngine
         cell.FlowVelocityX = 0;
         cell.FlowVelocityY = 0;
         cell.FlowVelocityZ = 0;
+        _capillaryAge[idx] = 0;
     }
 
     public void AddWater(int x, int y, int z, byte depth)
     {
         if (!InBounds(x, y, z)) return;
-        ref var cell = ref _cells[GetIndex(x, y, z)];
+        int idx = GetIndex(x, y, z);
+        ref var cell = ref _cells[idx];
         if (!cell.IsSolid)
         {
             cell.WaterDepth = (byte)Math.Clamp(cell.WaterDepth + depth, 0, 7);
+            if (cell.WaterDepth >= 2)
+            {
+                cell.IsCapillaryFilm = false;
+                _capillaryAge[idx] = 0;
+            }
         }
     }
 
@@ -184,15 +214,29 @@ public sealed class DfPressurizedHydrologyEngine
         // 6. High-velocity scour and calm deposition of agricultural mud silt
         StepSiltScourAndDeposition();
 
-        // 7. Lateral equalization for unconfined open water (8-neighbor + slope-seeking)
-        StepLateralEqualization();
+        // 7. Lateral equalization for unconfined open water (steepest-gradient 8-neighbor drop-off + symmetric flux equalization)
+        StepLateralEqualization(microTickIndex);
 
-        // 8. Capillary puddle thinning & wet-earth soil infiltration on drained surfaces
+        // 8. Capillary puddle thinning, wet-earth soil infiltration & stone evaporation on drained surfaces
         StepCapillaryPuddleDrainage();
     }
 
     private void StepGravity()
     {
+        // Decay resting vertical velocities at y = 0
+        for (int z = 0; z < SizeZ; z++)
+        {
+            for (int x = 0; x < SizeX; x++)
+            {
+                ref var floorCell = ref _cells[GetIndex(x, 0, z)];
+                if (!floorCell.IsSolid && floorCell.FlowVelocityY < 0f)
+                {
+                    floorCell.FlowVelocityY *= 0.5f;
+                    if (MathF.Abs(floorCell.FlowVelocityY) < 0.05f) floorCell.FlowVelocityY = 0f;
+                }
+            }
+        }
+
         // Process falling fluids from bottom upwards
         for (int y = 1; y < SizeY; y++)
         {
@@ -206,7 +250,7 @@ public sealed class DfPressurizedHydrologyEngine
                     ref var curr = ref _cells[currentIdx];
                     ref var below = ref _cells[belowIdx];
 
-                    if (curr.IsSolid || below.IsSolid) continue;
+                    if (curr.IsSolid) continue;
 
                     // If cell has upward momentum from a pressurized fountain, decelerate under gravity
                     if (curr.FlowVelocityY > 0)
@@ -216,14 +260,21 @@ public sealed class DfPressurizedHydrologyEngine
                         continue; // Do not fall downward while upward jet momentum is positive!
                     }
 
-                    if (curr.WaterDepth > 0 && below.WaterDepth < 7)
+                    if (!below.IsSolid && curr.WaterDepth > 0 && below.WaterDepth < 7)
                     {
                         byte transfer = (byte)Math.Min((int)curr.WaterDepth, 7 - below.WaterDepth);
                         curr.WaterDepth -= transfer;
                         below.WaterDepth += transfer;
+                        below.IsCapillaryFilm = false;
+                        _capillaryAge[belowIdx] = 0;
 
                         // Downward gravity velocity
                         below.FlowVelocityY = -MathF.Sqrt(2.0f * GravityMs2 * 1.0f);
+                    }
+                    else if (curr.FlowVelocityY < 0f)
+                    {
+                        curr.FlowVelocityY *= 0.5f;
+                        if (MathF.Abs(curr.FlowVelocityY) < 0.05f) curr.FlowVelocityY = 0f;
                     }
                 }
             }
@@ -533,8 +584,159 @@ public sealed class DfPressurizedHydrologyEngine
         }
     }
 
-    private void StepLateralEqualization()
+    private void StepLateralEqualization(ulong microTickIndex)
     {
+        // Gently decay residual lateral velocity so calm pools settle and deposit suspended silt,
+        // while active flows/blowouts maintain kinetic momentum.
+        for (int i = 0; i < _cells.Length; i++)
+        {
+            ref var c = ref _cells[i];
+            if (c.IsSolid || c.WaterDepth == 0)
+            {
+                c.FlowVelocityX = 0f;
+                c.FlowVelocityZ = 0f;
+                continue;
+            }
+
+            if (c.WaterDepth >= 2)
+            {
+                c.IsCapillaryFilm = false;
+                _capillaryAge[i] = 0;
+            }
+
+            c.FlowVelocityX *= 0.65f;
+            c.FlowVelocityZ *= 0.65f;
+            if (MathF.Abs(c.FlowVelocityX) < 0.02f) c.FlowVelocityX = 0f;
+            if (MathF.Abs(c.FlowVelocityZ) < 0.02f) c.FlowVelocityZ = 0f;
+        }
+
+        // 1. Steepest-gradient 8-neighbor drop-off seeking (unbiased across all 8 directions)
+        StepSteepestDropOffFlow(microTickIndex);
+
+        // 2. Symmetric energy-bounded 8-neighbor flux equalization (zero directional bias, guaranteed convergence)
+        StepSymmetricLateralEqualization(microTickIndex);
+    }
+
+    private void StepSteepestDropOffFlow(ulong microTickIndex)
+    {
+        for (int i = 0; i < _cells.Length; i++)
+        {
+            _eqDepth[i] = _cells[i].IsSolid ? (byte)0 : _cells[i].WaterDepth;
+        }
+
+        for (int y = 1; y < SizeY; y++)
+        {
+            for (int z = 0; z < SizeZ; z++)
+            {
+                for (int x = 0; x < SizeX; x++)
+                {
+                    int idx = GetIndex(x, y, z);
+                    byte snapDepth = _eqDepth[idx];
+                    if (snapDepth == 0) continue;
+
+                    ref var source = ref _cells[idx];
+                    if (source.IsSolid || source.WaterDepth == 0) continue;
+
+                    float bestGradient = 0f;
+                    int bestMask = 0;
+                    int tieCount = 0;
+
+                    for (int dir = 0; dir < 8; dir++)
+                    {
+                        int dx = NeighborDx8[dir];
+                        int dz = NeighborDz8[dir];
+                        int tx = x + dx;
+                        int tz = z + dz;
+                        if (!InBounds(tx, y, tz)) continue;
+
+                        int tIdx = GetIndex(tx, y, tz);
+                        ref readonly var targetSnap = ref _cells[tIdx];
+                        if (targetSnap.IsSolid || targetSnap.WaterDepth >= 7) continue;
+
+                        if (dx != 0 && dz != 0 && !HasOpenDiagonalFlank(x, y, z, dx, dz)) continue;
+
+                        int openDropLevels = 0;
+                        float dropRoom = 0f;
+                        int maxScan = Math.Min(4, y);
+                        for (int d = 1; d <= maxScan; d++)
+                        {
+                            ref readonly var dropCell = ref _cells[GetIndex(tx, y - d, tz)];
+                            if (dropCell.IsSolid || dropCell.WaterDepth >= 7) break;
+                            openDropLevels++;
+                            dropRoom += (7 - dropCell.WaterDepth) * (1.0f / 7.0f);
+                        }
+                        if (openDropLevels == 0) continue;
+
+                        float headDiff = Math.Max(0, snapDepth - targetSnap.WaterDepth) * (1.0f / 7.0f);
+                        float gradient = (dropRoom + headDiff) * NeighborInvDist8[dir];
+
+                        if (gradient > bestGradient + 1e-4f)
+                        {
+                            bestGradient = gradient;
+                            bestMask = 1 << dir;
+                            tieCount = 1;
+                        }
+                        else if (gradient >= bestGradient - 1e-4f)
+                        {
+                            bestMask |= 1 << dir;
+                            tieCount++;
+                        }
+                    }
+
+                    if (tieCount == 0) continue;
+
+                    byte sendBudget = source.WaterDepth > 2
+                        ? (byte)Math.Min((int)source.WaterDepth, Math.Max(tieCount, (source.WaterDepth + 1) / 2))
+                        : (byte)1;
+
+                    int startOrder = (int)((microTickIndex + (ulong)(x * 31 + z * 17)) % (ulong)tieCount);
+                    int matched = 0;
+
+                    // Distribute budget evenly across tied steepest-gradient drop-offs starting at rotated offset
+                    for (int pass = 0; pass < 8 && sendBudget > 0 && source.WaterDepth > 0; pass++)
+                    {
+                        // Walk all 8 directions starting from a rotated direction index for unbiased tie-breaking
+                        int dir = (pass + startOrder) & 7;
+                        if ((bestMask & (1 << dir)) == 0) continue;
+
+                        int dx = NeighborDx8[dir];
+                        int dz = NeighborDz8[dir];
+                        int tIdx = GetIndex(x + dx, y, z + dz);
+                        ref var target = ref _cells[tIdx];
+
+                        byte room = (byte)(7 - target.WaterDepth);
+                        if (room == 0) continue;
+
+                        int remainingTies = Math.Max(1, tieCount - matched);
+                        byte want = (byte)Math.Max(1, sendBudget / remainingTies);
+                        byte actual = Math.Min(want, Math.Min(sendBudget, Math.Min(source.WaterDepth, room)));
+                        if (actual == 0) continue;
+
+                        source.WaterDepth -= actual;
+                        target.WaterDepth += actual;
+                        target.IsCapillaryFilm = false;
+                        _capillaryAge[tIdx] = 0;
+
+                        float invLen = NeighborInvDist8[dir];
+                        target.FlowVelocityX = dx * 1.8f * invLen;
+                        target.FlowVelocityZ = dz * 1.8f * invLen;
+
+                        sendBudget -= actual;
+                        matched++;
+                    }
+                }
+            }
+        }
+    }
+
+    private void StepSymmetricLateralEqualization(ulong microTickIndex)
+    {
+        for (int i = 0; i < _cells.Length; i++)
+        {
+            _eqDepth[i] = _cells[i].IsSolid ? (byte)0 : _cells[i].WaterDepth;
+        }
+
+        bool anySteep = false;
         for (int y = 0; y < SizeY; y++)
         {
             for (int z = 0; z < SizeZ; z++)
@@ -542,79 +744,218 @@ public sealed class DfPressurizedHydrologyEngine
                 for (int x = 0; x < SizeX; x++)
                 {
                     int idx = GetIndex(x, y, z);
-                    ref var cell = ref _cells[idx];
-                    ref var scratchCell = ref _scratch[idx];
-                    if (cell.IsSolid || cell.WaterDepth == 0) continue;
+                    int lower = 0;
+                    int higher = 0;
 
-                    // Clear capillary flag whenever cell is actively flowing/deep
-                    if (cell.WaterDepth >= 2)
+                    if (!_cells[idx].IsSolid)
                     {
-                        cell.IsCapillaryFilm = false;
+                        byte dSelf = _eqDepth[idx];
+                        for (int dir = 0; dir < 8; dir++)
+                        {
+                            int dx = NeighborDx8[dir];
+                            int dz = NeighborDz8[dir];
+                            int nx = x + dx;
+                            int nz = z + dz;
+                            if (!InBounds(nx, y, nz)) continue;
+                            if (dx != 0 && dz != 0 && !HasOpenDiagonalFlank(x, y, z, dx, dz)) continue;
+
+                            int nIdx = GetIndex(nx, y, nz);
+                            if (_cells[nIdx].IsSolid) continue;
+
+                            int delta = dSelf - _eqDepth[nIdx];
+                            if (delta >= 2) lower++;
+                            else if (delta <= -2) higher++;
+                        }
                     }
 
-                    // 1. Slope/drop-off seeking across all 8 horizontal neighbors (prevents stuck water on ledges/diagonal minima)
-                    if (TrySeekDropOff(ref cell, x, y, z))
+                    _eqLower[idx] = (byte)lower;
+                    _eqHigher[idx] = (byte)higher;
+                    if (lower > 0) anySteep = true;
+                }
+            }
+        }
+
+        if (!anySteep) return;
+
+        long energyBefore = ComputeLateralEnergy(useSnapshot: true);
+        bool moved = ApplySymmetric8Transfers(careful: false);
+        if (moved && ComputeLateralEnergy(useSnapshot: false) >= energyBefore)
+        {
+            for (int i = 0; i < _cells.Length; i++)
+            {
+                if (!_cells[i].IsSolid)
+                {
+                    _cells[i].WaterDepth = _eqDepth[i];
+                }
+            }
+            ApplySymmetric8Transfers(careful: true);
+        }
+
+        // Low-depth remainder steepest-gradient pass: handles cases where 2 <= depth < lower (integer division == 0)
+        // Strictly verifies liveDelta >= 2 so every single-unit spread reduces sum(d^2) monotonically.
+        for (int y = 0; y < SizeY; y++)
+        {
+            for (int z = 0; z < SizeZ; z++)
+            {
+                for (int x = 0; x < SizeX; x++)
+                {
+                    int idx = GetIndex(x, y, z);
+                    if (_eqLower[idx] == 0) continue;
+
+                    ref var source = ref _cells[idx];
+                    if (source.IsSolid || source.WaterDepth < 2) continue;
+
+                    float bestGradient = 0f;
+                    int bestMask = 0;
+                    int tieCount = 0;
+
+                    for (int dir = 0; dir < 8; dir++)
                     {
-                        continue;
+                        int dx = NeighborDx8[dir];
+                        int dz = NeighborDz8[dir];
+                        int tx = x + dx;
+                        int tz = z + dz;
+                        if (!InBounds(tx, y, tz)) continue;
+                        if (dx != 0 && dz != 0 && !HasOpenDiagonalFlank(x, y, z, dx, dz)) continue;
+
+                        int tIdx = GetIndex(tx, y, tz);
+                        ref readonly var target = ref _cells[tIdx];
+                        if (target.IsSolid || target.WaterDepth >= 7) continue;
+
+                        int liveDelta = source.WaterDepth - target.WaterDepth;
+                        if (liveDelta < 2) continue;
+
+                        float gradient = liveDelta * NeighborInvDist8[dir];
+                        if (gradient > bestGradient + 1e-4f)
+                        {
+                            bestGradient = gradient;
+                            bestMask = 1 << dir;
+                            tieCount = 1;
+                        }
+                        else if (gradient >= bestGradient - 1e-4f)
+                        {
+                            bestMask |= 1 << dir;
+                            tieCount++;
+                        }
                     }
 
-                    if (cell.WaterDepth <= 1) continue;
+                    if (tieCount == 0) continue;
 
-                    // 2. Cardinal equalization
-                    TryEqualize(ref cell, scratchCell.WaterDepth, x, z, x + 1, y, z);
-                    TryEqualize(ref cell, scratchCell.WaterDepth, x, z, x - 1, y, z);
-                    TryEqualize(ref cell, scratchCell.WaterDepth, x, z, x, y, z + 1);
-                    TryEqualize(ref cell, scratchCell.WaterDepth, x, z, x, y, z - 1);
+                    int maxMoves = Math.Min(tieCount, source.WaterDepth / 2);
+                    int startOrder = (int)((microTickIndex + (ulong)(x * 31 + z * 17)) % (ulong)tieCount);
+                    int moves = 0;
 
-                    // 3. Diagonal equalization (eliminates diagonal local minima)
-                    TryEqualize(ref cell, scratchCell.WaterDepth, x, z, x + 1, y, z + 1);
-                    TryEqualize(ref cell, scratchCell.WaterDepth, x, z, x - 1, y, z + 1);
-                    TryEqualize(ref cell, scratchCell.WaterDepth, x, z, x + 1, y, z - 1);
-                    TryEqualize(ref cell, scratchCell.WaterDepth, x, z, x - 1, y, z - 1);
+                    for (int pass = 0; pass < 8 && moves < maxMoves && source.WaterDepth >= 2; pass++)
+                    {
+                        int dir = (pass + startOrder) & 7;
+                        if ((bestMask & (1 << dir)) == 0) continue;
+
+                        int dx = NeighborDx8[dir];
+                        int dz = NeighborDz8[dir];
+                        int tIdx = GetIndex(x + dx, y, z + dz);
+                        ref var target = ref _cells[tIdx];
+                        if (target.WaterDepth >= 7 || (source.WaterDepth - target.WaterDepth) < 2) continue;
+
+                        source.WaterDepth--;
+                        target.WaterDepth++;
+                        target.IsCapillaryFilm = false;
+                        _capillaryAge[tIdx] = 0;
+
+                        float invLen = NeighborInvDist8[dir];
+                        target.FlowVelocityX = dx * 1.5f * invLen;
+                        target.FlowVelocityZ = dz * 1.5f * invLen;
+                        moves++;
+                    }
                 }
             }
         }
     }
 
-    private bool TrySeekDropOff(ref DfPressurizedFluidCell source, int sx, int sy, int sz)
+    private bool ApplySymmetric8Transfers(bool careful)
     {
-        if (sy <= 0 || source.WaterDepth == 0) return false;
-
-        for (int dz = -1; dz <= 1; dz++)
+        bool moved = false;
+        for (int y = 0; y < SizeY; y++)
         {
-            for (int dx = -1; dx <= 1; dx++)
+            for (int z = 0; z < SizeZ; z++)
             {
-                if (dx == 0 && dz == 0) continue;
-                int tx = sx + dx;
-                int tz = sz + dz;
-                if (!InBounds(tx, sy, tz)) continue;
-
-                ref var target = ref _cells[GetIndex(tx, sy, tz)];
-                if (target.IsSolid || target.WaterDepth >= 7) continue;
-
-                ref readonly var belowTarget = ref _cells[GetIndex(tx, sy - 1, tz)];
-                if (belowTarget.IsSolid || belowTarget.WaterDepth >= 7) continue;
-
-                // Diagonal move requires at least one open cardinal flank so water doesn't clip through solid corners
-                if (dx != 0 && dz != 0)
+                for (int x = 0; x < SizeX; x++)
                 {
-                    bool flankXOpen = InBounds(sx + dx, sy, sz) && !_cells[GetIndex(sx + dx, sy, sz)].IsSolid;
-                    bool flankZOpen = InBounds(sx, sy, sz + dz) && !_cells[GetIndex(sx, sy, sz + dz)].IsSolid;
-                    if (!flankXOpen && !flankZOpen) continue;
-                }
+                    int idx = GetIndex(x, y, z);
+                    int lower = _eqLower[idx];
+                    if (lower == 0) continue;
 
-                byte transfer = source.WaterDepth > 2 ? (byte)(source.WaterDepth / 2) : (byte)1;
-                source.WaterDepth -= transfer;
-                target.WaterDepth = (byte)Math.Min(7, target.WaterDepth + transfer);
-                target.IsCapillaryFilm = false;
-                float invLen = (dx != 0 && dz != 0) ? 0.70710678f : 1.0f;
-                target.FlowVelocityX = dx * 1.8f * invLen;
-                target.FlowVelocityZ = dz * 1.8f * invLen;
-                return true;
+                    byte dSrc = _eqDepth[idx];
+                    for (int dir = 0; dir < 8; dir++)
+                    {
+                        int dx = NeighborDx8[dir];
+                        int dz = NeighborDz8[dir];
+                        int tx = x + dx;
+                        int tz = z + dz;
+                        if (!InBounds(tx, y, tz)) continue;
+                        if (dx != 0 && dz != 0 && !HasOpenDiagonalFlank(x, y, z, dx, dz)) continue;
+
+                        int tIdx = GetIndex(tx, y, tz);
+                        if (_cells[tIdx].IsSolid) continue;
+
+                        int dDst = _eqDepth[tIdx];
+                        int delta = dSrc - dDst;
+                        if (delta < 2) continue;
+
+                        int transfer;
+                        if (careful)
+                        {
+                            int s = lower + _eqHigher[idx];
+                            int t = _eqLower[tIdx] + _eqHigher[tIdx];
+                            int denom = s + t;
+                            int energyBound = ((2 * delta) + denom - 1) / denom - 1;
+                            transfer = Math.Min(delta / 2, energyBound);
+                        }
+                        else
+                        {
+                            transfer = Math.Max(1, delta / (2 * lower));
+                        }
+
+                        transfer = Math.Min(transfer, dSrc / lower);
+                        int higherDst = Math.Max(1, (int)_eqHigher[tIdx]);
+                        transfer = Math.Min(transfer, (7 - dDst) / higherDst);
+                        if (transfer <= 0) continue;
+
+                        _cells[idx].WaterDepth -= (byte)transfer;
+                        ref var target = ref _cells[tIdx];
+                        target.WaterDepth += (byte)transfer;
+                        target.IsCapillaryFilm = false;
+                        _capillaryAge[tIdx] = 0;
+
+                        float invLen = NeighborInvDist8[dir];
+                        target.FlowVelocityX = dx * 1.5f * invLen;
+                        target.FlowVelocityZ = dz * 1.5f * invLen;
+                        moved = true;
+                    }
+                }
             }
         }
+        return moved;
+    }
 
-        return false;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private long ComputeLateralEnergy(bool useSnapshot)
+    {
+        long energy = 0;
+        for (int i = 0; i < _cells.Length; i++)
+        {
+            if (_cells[i].IsSolid) continue;
+            int d = useSnapshot ? _eqDepth[i] : _cells[i].WaterDepth;
+            energy += d * d;
+        }
+        return energy;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool HasOpenDiagonalFlank(int x, int y, int z, int dx, int dz)
+    {
+        bool flankX = InBounds(x + dx, y, z) && !_cells[GetIndex(x + dx, y, z)].IsSolid;
+        bool flankZ = InBounds(x, y, z + dz) && !_cells[GetIndex(x, y, z + dz)].IsSolid;
+        return flankX || flankZ;
     }
 
     private void StepCapillaryPuddleDrainage()
@@ -627,26 +968,69 @@ public sealed class DfPressurizedHydrologyEngine
                 {
                     int idx = GetIndex(x, y, z);
                     ref var cell = ref _cells[idx];
-                    if (cell.IsSolid || cell.WaterDepth == 0) continue;
+                    if (cell.IsSolid || cell.WaterDepth == 0)
+                    {
+                        cell.IsCapillaryFilm = false;
+                        _capillaryAge[idx] = 0;
+                        continue;
+                    }
 
                     ref var below = ref _cells[GetIndex(x, y - 1, z)];
-                    if (!below.IsSolid) continue;
+                    if (!below.IsSolid)
+                    {
+                        cell.IsCapillaryFilm = false;
+                        _capillaryAge[idx] = 0;
+                        continue;
+                    }
 
                     below.IsWetSoil = true;
 
-                    if (cell.WaterDepth == 1 && !HasDeepFluidNeighbor(x, y, z))
+                    bool hasFluidAbove = (y + 1 < SizeY) &&
+                        !_cells[GetIndex(x, y + 1, z)].IsSolid &&
+                        _cells[GetIndex(x, y + 1, z)].WaterDepth > 0;
+
+                    if (cell.WaterDepth == 1 && !hasFluidAbove && !HasDeepFluidNeighbor(x, y, z))
                     {
                         if (!cell.IsCapillaryFilm)
                         {
-                            // First tick isolated: thin into a capillary puddle
+                            // First tick isolated: thin into a capillary puddle film
                             cell.IsCapillaryFilm = true;
+                            _capillaryAge[idx] = 1;
                         }
                         else if (IsPermeableSoil(below.MaterialId))
                         {
                             // Second tick on permeable soil: absorb completely into wet-earth soil state
                             cell.WaterDepth = 0;
                             cell.IsCapillaryFilm = false;
+                            cell.FlowVelocityX = 0f;
+                            cell.FlowVelocityY = 0f;
+                            cell.FlowVelocityZ = 0f;
+                            cell.PressureHeadKPa = 0f;
+                            _capillaryAge[idx] = 0;
                         }
+                        else
+                        {
+                            // Impermeable stone: gradually evaporate residual thin film so drained rock never keeps permanent 1-unit blocks
+                            if (_capillaryAge[idx] < StoneCapillaryEvaporationTicks)
+                            {
+                                _capillaryAge[idx]++;
+                            }
+                            else
+                            {
+                                cell.WaterDepth = 0;
+                                cell.IsCapillaryFilm = false;
+                                cell.FlowVelocityX = 0f;
+                                cell.FlowVelocityY = 0f;
+                                cell.FlowVelocityZ = 0f;
+                                cell.PressureHeadKPa = 0f;
+                                _capillaryAge[idx] = 0;
+                            }
+                        }
+                    }
+                    else
+                    {
+                        cell.IsCapillaryFilm = false;
+                        _capillaryAge[idx] = 0;
                     }
                 }
             }
@@ -656,17 +1040,13 @@ public sealed class DfPressurizedHydrologyEngine
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool HasDeepFluidNeighbor(int x, int y, int z)
     {
-        for (int dz = -1; dz <= 1; dz++)
+        for (int dir = 0; dir < 8; dir++)
         {
-            for (int dx = -1; dx <= 1; dx++)
+            int nx = x + NeighborDx8[dir];
+            int nz = z + NeighborDz8[dir];
+            if (InBounds(nx, y, nz) && !_cells[GetIndex(nx, y, nz)].IsSolid && _cells[GetIndex(nx, y, nz)].WaterDepth >= 2)
             {
-                if (dx == 0 && dz == 0) continue;
-                int nx = x + dx;
-                int nz = z + dz;
-                if (InBounds(nx, y, nz) && _cells[GetIndex(nx, y, nz)].WaterDepth >= 2)
-                {
-                    return true;
-                }
+                return true;
             }
         }
         return false;
@@ -676,29 +1056,6 @@ public sealed class DfPressurizedHydrologyEngine
     private static bool IsPermeableSoil(ushort dfMaterialId) =>
         dfMaterialId == DfMaterialManifest.MatSoilDirt ||
         dfMaterialId == DfMaterialManifest.MatClay;
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void TryEqualize(ref DfPressurizedFluidCell source, byte sourceSnapshotDepth, int sx, int sz, int tx, int ty, int tz)
-    {
-        if (!InBounds(tx, ty, tz)) return;
-        int targetIdx = GetIndex(tx, ty, tz);
-        ref var target = ref _cells[targetIdx];
-        ref var targetSnapshot = ref _scratch[targetIdx];
-
-        if (target.IsSolid || targetSnapshot.WaterDepth >= sourceSnapshotDepth || source.WaterDepth <= 1) return;
-
-        int delta = sourceSnapshotDepth - targetSnapshot.WaterDepth;
-        if (delta >= 2)
-        {
-            byte transfer = (byte)Math.Clamp(delta / 2, 1, source.WaterDepth - 1);
-            source.WaterDepth -= transfer;
-            target.WaterDepth = (byte)Math.Min(7, target.WaterDepth + transfer);
-
-            // Calculate horizontal velocity component along lateral flow direction
-            target.FlowVelocityX = (tx - sx) * 1.5f;
-            target.FlowVelocityZ = (tz - sz) * 1.5f;
-        }
-    }
 
     public static ushort MapMaterialIdToDfCode(MaterialId mat) => mat switch
     {

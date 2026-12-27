@@ -819,13 +819,13 @@ public sealed class DualContourMesher : IVoxelMesher
                     int fCount = outputMesh.FluidVertexCount;
                     for (int i = 0; i < fCount; i++)
                     {
-                        if (MathF.Abs(fVerts[i].Y - seaTopLocalY) < 0.005f && fColors[i].Z > fColors[i].X)
+                        if (fVerts[i].Y > seaTopLocalY - 0.99f && fVerts[i].Y < seaTopLocalY + 0.15f && fColors[i].Z > fColors[i].X)
                         {
                             int vx = Math.Clamp((int)MathF.Floor(fVerts[i].X), 0, sizeX - 1);
                             int vz = Math.Clamp((int)MathF.Floor(fVerts[i].Z), 0, sizeZ - 1);
                             if (!slab[SlabIdx(vx, aboveLocalY, vz)].IsFluid)
                             {
-                                fVerts[i].Y = seaTopLocalY - 1.00f;
+                                fVerts[i].Y = Math.Max(seaTopLocalY - 1.00f, fVerts[i].Y - 1.00f);
                             }
                         }
                     }

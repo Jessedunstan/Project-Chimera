@@ -117,6 +117,7 @@ public partial class ColonistLogisticsPresenter : Node3D
         4 => new Color(0.92f, 0.50f, 0.22f), // CraftAtWorkshop: forge copper
         5 => new Color(0.84f, 0.46f, 0.92f), // SocializeAtTavern: tavern violet
         6 => new Color(0.32f, 0.86f, 0.52f), // HaulStockpilePayload: emerald hauler
+        7 => new Color(0.56f, 0.88f, 0.34f), // ForageFood: wild moss green
         _ => new Color(0.72f, 0.74f, 0.78f)
     };
 

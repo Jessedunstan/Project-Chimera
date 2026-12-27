@@ -7,6 +7,7 @@ using Chimera.Core.Ecology;
 using Chimera.Core.HollowEarthRadial;
 using Chimera.Core.Macro.Atmosphere;
 using Chimera.Core.Macro.Thermodynamics;
+using Chimera.Core.Physics;
 using Chimera.Core.Physics.Hydrology;
 using Chimera.Core.Presentation;
 using Chimera.Core.Presentation.AssetStudio;
@@ -88,9 +89,18 @@ public partial class MainWorld
     private BaselineTickReceipt _graduatedBaselineReceipt;
     private HollowEarthTickSummary _graduatedHollowSummary;
 
+    private const int MaxGraduatedEcoEntities = 16;
+
     // Pre-allocated chunk mesh handoff buffers (0-byte steady-state GC)
     private readonly List<ChunkMeshData> _graduatedHollowPendingMeshes = new(32);
     private readonly Dictionary<ChunkCoord, ChunkMeshData> _graduatedHollowPendingByCoord = new(32);
+
+    // Pre-allocated radial ecology collision & render buffers (0-byte steady-state GC)
+    private readonly SVector3[] _graduatedEcoPositions = new SVector3[MaxGraduatedEcoEntities];
+    private readonly SVector3[] _graduatedEcoUps = new SVector3[MaxGraduatedEcoEntities];
+    private readonly byte[] _graduatedEcoRoles = new byte[MaxGraduatedEcoEntities];
+    private readonly byte[] _graduatedEcoAlive = new byte[MaxGraduatedEcoEntities];
+    private int _graduatedEcoCount;
 
     // Blittable snapshot published by worker and read by main thread
     private GraduatedProvingGroundsState _graduatedProvingSnapshot;
@@ -99,7 +109,10 @@ public partial class MainWorld
     // Godot Presentation Nodes & RenderingServer RIDs (main thread only)
     private Node3D? _graduatedProvingRoot;
     private OmniLight3D? _graduatedDragonSunLight;
+    private MeshInstance3D? _graduatedDragonSunCoreMesh;
     private MeshInstance3D? _graduatedRadialExplorerMesh;
+    private MultiMeshInstance3D? _graduatedEcoMultiMeshInst;
+    private MultiMesh? _graduatedEcoMultiMesh;
     private Label3D? _graduatedProvingLabel3D;
     private StandardMaterial3D? _graduatedHollowFallbackMaterial;
     private readonly Dictionary<ChunkCoord, (MeshInstance3D Instance, Rid MeshRid)> _graduatedHollowChunkRids = new(32);
@@ -130,6 +143,94 @@ public partial class MainWorld
         sphereCenter = _graduatedHollowConfig.SphereCenter;
         outerRadius = GraduatedHollowOuterRadius;
         return true;
+    }
+
+    /// <summary>
+    /// Steps Hero kinematics directly against <see cref="HollowSphereWorld.World"/> via
+    /// <see cref="AabbVoxelCollider.Step"/> when inside the graduated HollowEarthRadial pocket
+    /// (bypassing buried Overworld <c>_voxelWorld</c> terrain at -44m with 0-byte steady-state GC).
+    /// </summary>
+    internal bool TryStepHeroInGraduatedProvingGrounds(in KinematicInput intent, ref KinematicBodyState heroBody)
+    {
+        if (!_graduatedProvingInitialized || _graduatedHollowWorld == null)
+        {
+            return false;
+        }
+
+        SVector3 center = _graduatedHollowConfig.SphereCenter;
+        float maxRadius = GraduatedHollowOuterRadius + 1.5f;
+        if (SVector3.DistanceSquared(heroBody.Position, center) > maxRadius * maxRadius)
+        {
+            return false;
+        }
+
+        lock (_graduatedProvingLock)
+        {
+            if (_graduatedHollowWorld == null) return false;
+            AabbVoxelCollider.Step(
+                _graduatedHollowWorld.World,
+                ref heroBody,
+                in intent,
+                stratigraphy: null,
+                carriedMalachorMassKg: ComputeCarriedMalachorMassKg(),
+                liftMalachorMassKg: ComputeMalachorLiftKg());
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Raycasts <see cref="HollowSphereWorld.World"/> using <see cref="VoxelRaycast.Cast"/> (0B GC).
+    /// </summary>
+    internal bool TryRaycastGraduatedHollowVoxel(SVector3 rayOrigin, SVector3 rayDir, float maxDistance, out VoxelRaycastHit hit)
+    {
+        hit = VoxelRaycastHit.None;
+        if (!_graduatedProvingInitialized || _graduatedHollowWorld == null) return false;
+
+        lock (_graduatedProvingLock)
+        {
+            if (_graduatedHollowWorld == null) return false;
+            return VoxelRaycast.Cast(_graduatedHollowWorld.World, rayOrigin, rayDir, maxDistance, out hit);
+        }
+    }
+
+    /// <summary>
+    /// Copies collidable capsules (Dragon Sun core, Radial Explorer, and living radial ecology entities)
+    /// into <paramref name="destination"/> for <see cref="MainWorld.HeroPhysics"/> separation with 0B GC.
+    /// </summary>
+    internal int CopyGraduatedProvingColliderCapsules(Span<(SVector3 FeetPos, float Radius, float Height)> destination)
+    {
+        if (!_graduatedProvingInitialized || destination.IsEmpty) return 0;
+
+        int count = 0;
+        SVector3 center = _graduatedHollowConfig.SphereCenter;
+        destination[count++] = (center - new SVector3(0.0f, 1.15f, 0.0f), 1.20f, 2.30f);
+
+        GraduatedProvingGroundsState snap;
+        int ecoCount;
+        lock (_graduatedProvingLock)
+        {
+            snap = _graduatedProvingSnapshot;
+            ecoCount = _graduatedEcoCount;
+            for (int i = 0; i < ecoCount && count < destination.Length; i++)
+            {
+                if (_graduatedEcoAlive[i] == 0) continue;
+                bool isPredator = _graduatedEcoRoles[i] == (byte)HollowEarthEntityRole.Predator ||
+                                  _graduatedEcoRoles[i] == (byte)HollowEarthEntityRole.AbyssalManaWyrm ||
+                                  _graduatedEcoRoles[i] == (byte)HollowEarthEntityRole.LuminousStalker;
+                float rad = isPredator ? 0.52f : 0.40f;
+                float height = isPredator ? 1.50f : 1.15f;
+                SVector3 feet = _graduatedEcoPositions[i] - (_graduatedEcoUps[i] * 0.45f);
+                destination[count++] = (feet, rad, height);
+            }
+        }
+
+        if (count < destination.Length)
+        {
+            SVector3 explorerFeet = snap.ExplorerPosition - (snap.ExplorerUp * 0.45f);
+            destination[count++] = (explorerFeet, 0.45f, 1.10f);
+        }
+
+        return count;
     }
 
     /// <summary>
@@ -319,6 +420,38 @@ public partial class MainWorld
                 0.42f + (snap.DragonSunPulse01 * 0.25f));
         }
 
+        if (_graduatedDragonSunCoreMesh != null && IsInstanceValid(_graduatedDragonSunCoreMesh))
+        {
+            _graduatedDragonSunCoreMesh.Position = new GVector3(center.X, center.Y, center.Z);
+            float coreScale = 1.0f + (0.12f * snap.DragonSunPulse01);
+            _graduatedDragonSunCoreMesh.Scale = new GVector3(coreScale, coreScale, coreScale);
+            _graduatedDragonSunCoreMesh.Rotation = new GVector3(0.0f, (snap.LastTick % 360UL) * (MathF.Tau / 360.0f), 0.0f);
+        }
+
+        if (_graduatedEcoMultiMesh != null)
+        {
+            int vis = 0;
+            lock (_graduatedProvingLock)
+            {
+                for (int i = 0; i < _graduatedEcoCount && vis < _graduatedEcoMultiMesh.InstanceCount; i++)
+                {
+                    if (_graduatedEcoAlive[i] == 0) continue;
+                    SVector3 p = _graduatedEcoPositions[i];
+                    bool isPredator = _graduatedEcoRoles[i] == (byte)HollowEarthEntityRole.Predator ||
+                                      _graduatedEcoRoles[i] == (byte)HollowEarthEntityRole.AbyssalManaWyrm ||
+                                      _graduatedEcoRoles[i] == (byte)HollowEarthEntityRole.LuminousStalker;
+                    float s = isPredator ? 1.15f : 0.85f;
+                    var xf = new Transform3D(Basis.FromScale(new GVector3(s, s, s)), new GVector3(p.X, p.Y, p.Z));
+                    _graduatedEcoMultiMesh.SetInstanceTransform(vis, xf);
+                    _graduatedEcoMultiMesh.SetInstanceColor(vis, isPredator
+                        ? new GColor(0.95f, 0.28f, 0.22f, 1.0f)
+                        : new GColor(0.28f, 0.92f, 0.72f, 1.0f));
+                    vis++;
+                }
+            }
+            _graduatedEcoMultiMesh.VisibleInstanceCount = vis;
+        }
+
         if (_graduatedRadialExplorerMesh != null && IsInstanceValid(_graduatedRadialExplorerMesh))
         {
             _graduatedRadialExplorerMesh.Position = new GVector3(
@@ -379,6 +512,24 @@ public partial class MainWorld
             IceFractures = _thermalThermodynamicsEngine.TotalRockFracturesFromIce,
             FluvialTicks = _fluvialHydrologyEngine.SimulationTicks
         };
+
+        if (_graduatedHollowLoop != null)
+        {
+            var ents = _graduatedHollowLoop.Entities;
+            int n = Math.Min(ents.Length, MaxGraduatedEcoEntities);
+            _graduatedEcoCount = n;
+            for (int i = 0; i < n; i++)
+            {
+                _graduatedEcoPositions[i] = ents[i].Body.Position;
+                _graduatedEcoUps[i] = ents[i].Body.Up;
+                _graduatedEcoRoles[i] = (byte)ents[i].Role;
+                _graduatedEcoAlive[i] = ents[i].Alive;
+            }
+        }
+        else
+        {
+            _graduatedEcoCount = 0;
+        }
     }
 
     private static void SeedInitialRadialSpring(in HollowSphereConfig config, RadialFluidSimulator fluidSim)
@@ -450,6 +601,54 @@ public partial class MainWorld
                 ShadowEnabled = false
             };
             _graduatedProvingRoot.AddChild(_graduatedDragonSunLight);
+        }
+
+        if (_graduatedDragonSunCoreMesh == null || !IsInstanceValid(_graduatedDragonSunCoreMesh))
+        {
+            SVector3 c = _graduatedHollowConfig.SphereCenter;
+            var coreMat = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                AlbedoColor = new GColor(1.0f, 0.78f, 0.32f, 1.0f),
+                EmissionEnabled = true,
+                Emission = new GColor(1.0f, 0.65f, 0.18f),
+                EmissionEnergyMultiplier = 2.6f,
+                CullMode = BaseMaterial3D.CullModeEnum.Back
+            };
+            _graduatedDragonSunCoreMesh = new MeshInstance3D
+            {
+                Name = "HollowEarthDragonSunCore",
+                Position = new GVector3(c.X, c.Y, c.Z),
+                Mesh = BuildHollowProceduralCrystalCwMesh(1.1f, 1.2f, 8),
+                MaterialOverride = coreMat,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+            };
+            _graduatedProvingRoot.AddChild(_graduatedDragonSunCoreMesh);
+        }
+
+        if (_graduatedEcoMultiMeshInst == null || !IsInstanceValid(_graduatedEcoMultiMeshInst))
+        {
+            var ecoMat = new StandardMaterial3D
+            {
+                VertexColorUseAsAlbedo = true,
+                Roughness = 0.55f,
+                CullMode = BaseMaterial3D.CullModeEnum.Back
+            };
+            _graduatedEcoMultiMesh = new MultiMesh
+            {
+                TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+                UseColors = true,
+                InstanceCount = MaxGraduatedEcoEntities,
+                VisibleInstanceCount = 0,
+                Mesh = BuildHollowProceduralCrystalCwMesh(0.40f, 0.62f, 6)
+            };
+            _graduatedEcoMultiMeshInst = new MultiMeshInstance3D
+            {
+                Name = "GraduatedHollowEcologyEntities",
+                Multimesh = _graduatedEcoMultiMesh,
+                MaterialOverride = ecoMat
+            };
+            _graduatedProvingRoot.AddChild(_graduatedEcoMultiMeshInst);
         }
 
         if (_graduatedRadialExplorerMesh == null || !IsInstanceValid(_graduatedRadialExplorerMesh))

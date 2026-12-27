@@ -93,17 +93,22 @@ public sealed class HumanCastleSettlementEngine
         public MaterialId CarriedMaterial;
         public int Carried;
         public int ClaimedOp;
+        public int ClaimedBedSlot;
         public float Work;
     }
 
     private readonly HumanCastlePlan _plan;
     private readonly HumanCastleSettings _settings;
     private readonly Human[] _humans = new Human[MaxHumans];
+    private readonly bool[] _bedSlotClaimed = new bool[MaxHumans];
     private readonly int[] _jobLaid;
     private readonly int _population;
     private readonly float _stepPerTick;
     public ConstructionMaterialStockpile? ColonyStockpile { get; set; }
-    public int FoodStoreUnits { get; private set; } = 64;
+    public int FoodStoreUnits { get; private set; }
+    public int BedCount { get; set; }
+    public int ClaimedBedCount { get; private set; }
+    private int _discoveredWardBeds;
 
     private float _daylight01 = 1.0f;
     private bool _hasExternalDaylightOverride;
@@ -260,6 +265,7 @@ public sealed class HumanCastleSettlementEngine
                 Needs = new PawnNeedTracker((ulong)(i + 1), SubterraneanSpeciesKind.Human),
                 Position = new Vector3(x + 0.5f, plan.G(x, z) + 1, z + 0.5f),
                 ClaimedOp = -1,
+                ClaimedBedSlot = -1,
                 Activity = HumanCastleActivity.Idle
             };
         }
@@ -313,6 +319,12 @@ public sealed class HumanCastleSettlementEngine
             _daylight01 = WorldDaylightCycle.ComputeDaylight01(microTick);
         }
 
+        if ((microTick % 60UL) == 0UL)
+        {
+            _discoveredWardBeds = CountPreparedWardBeds(world);
+        }
+
+        int effectiveBedCount = Math.Min(MaxHumans, Math.Max(BedCount, _discoveredWardBeds));
         float clampedDaylight = Math.Clamp(_daylight01, 0.0f, 1.0f);
         float circadianMultiplier = 0.70f + ((1.0f - clampedDaylight) * 0.65f);
 
@@ -321,27 +333,28 @@ public sealed class HumanCastleSettlementEngine
             ref Human h = ref _humans[i];
             h.Needs.PhysicalExertion = h.Activity is HumanCastleActivity.Quarry or HumanCastleActivity.Haul or HumanCastleActivity.Lay or HumanCastleActivity.Forage ? 1.0f : 0.0f;
             bool sheltered = HasOverheadShelter(world, h.Position);
-            bool hasBed = HasBedOrPreparedFloor(world, h.Position);
+            bool hasPreparedFloor = HasBedOrPreparedFloor(world, h.Position);
+            bool hasBed = h.ClaimedBedSlot >= 0 && hasPreparedFloor;
             h.Needs.IsIndoors = sheltered;
             h.Needs.BedQualityComfort = hasBed
                 ? (sheltered ? 0.88f : 0.65f)
-                : (sheltered ? 0.45f : 0.25f);
+                : (sheltered ? 0.35f : 0.15f);
             h.Needs.StepSimulationTicks(microTick);
             if (h.Needs.IsSleeping)
             {
-                float bedMultiplier = hasBed ? 1.0f : 0.55f;
+                float bedMultiplier = hasBed ? 1.0f : 0.40f;
                 float shelterMultiplier = sheltered ? 1.0f : 0.65f;
                 float baseGain = NeedConstants.BaseRestGainPerTick * (0.5f + h.Needs.BedQualityComfort * 0.7f);
                 float circadianDelta = baseGain * ((circadianMultiplier * shelterMultiplier * bedMultiplier) - 1.0f);
-                float maxRest = hasBed ? 1.0f : 0.82f;
+                float maxRest = hasBed ? 1.0f : 0.55f;
                 h.Needs.RestEnergy = Math.Clamp(h.Needs.RestEnergy + circadianDelta, 0.0f, maxRest);
             }
-            StepHuman(i, ref h, world, clampedDaylight, hasBed);
+            StepHuman(i, ref h, world, clampedDaylight, hasBed, effectiveBedCount);
             _activityCounts[(int)h.Activity]++;
         }
     }
 
-    private void StepHuman(int workerIndex, ref Human h, VoxelWorld world, float clampedDaylight, bool hasBed)
+    private void StepHuman(int workerIndex, ref Human h, VoxelWorld world, float clampedDaylight, bool hasBed, int effectiveBedCount)
     {
         // Needs first, but never in the middle of a claimed block: the block is laid before the worker leaves.
         if (h.ClaimedOp < 0 && h.Activity is not (HumanCastleActivity.Rest or HumanCastleActivity.Eat or HumanCastleActivity.Forage))
@@ -350,7 +363,9 @@ public sealed class HumanCastleSettlementEngine
             if (ContinuousNeedCurves.GetRestStage(h.Needs.RestEnergy) >= RestStage.Tired || h.Needs.RestEnergy < circadianRestThreshold)
             {
                 h.Activity = HumanCastleActivity.Rest;
-                h.Target = CellCentre(_plan.WellX - 1, _plan.WellZ);
+                h.Target = TryClaimBedSlot(workerIndex, effectiveBedCount, ref h, out Vector3 bunkTarget)
+                    ? bunkTarget
+                    : CellCentre(_plan.WellX - 1 + ((workerIndex % 3) - 1), _plan.WellZ + (((workerIndex / 3) % 3) - 1));
                 h.Needs.IsSleeping = false;
             }
             else if (ContinuousNeedCurves.GetHungerStage(h.Needs.FoodSaturation) >= HungerStage.Hungry)
@@ -372,19 +387,27 @@ public sealed class HumanCastleSettlementEngine
             case HumanCastleActivity.Rest:
                 if (!h.Needs.IsSleeping)
                 {
-                    if (MoveTowards(ref h)) h.Needs.IsSleeping = true;
+                    if (MoveTowards(ref h, world))
+                    {
+                        if (h.ClaimedBedSlot < 0 && effectiveBedCount > 0)
+                        {
+                            TryClaimBedSlot(workerIndex, effectiveBedCount, ref h, out _);
+                        }
+                        h.Needs.IsSleeping = true;
+                    }
                     return;
                 }
-                float wakeTarget = hasBed ? 0.90f : 0.78f;
+                float wakeTarget = hasBed ? 0.90f : 0.55f;
                 if (h.Needs.RestEnergy >= wakeTarget)
                 {
                     h.Needs.IsSleeping = false;
+                    ReleaseBedSlot(ref h);
                     h.Activity = HumanCastleActivity.Idle;
                 }
                 return;
 
             case HumanCastleActivity.Eat:
-                if (MoveTowards(ref h))
+                if (MoveTowards(ref h, world))
                 {
                     if (TryConsumeOneFoodUnit())
                     {
@@ -400,14 +423,14 @@ public sealed class HumanCastleSettlementEngine
                 return;
 
             case HumanCastleActivity.Forage:
-                if (MoveTowards(ref h))
+                if (MoveTowards(ref h, world))
                 {
                     StepForage(ref h, world);
                 }
                 return;
 
             case HumanCastleActivity.WalkToQuarry:
-                if (MoveTowards(ref h)) h.Activity = HumanCastleActivity.Quarry;
+                if (MoveTowards(ref h, world)) h.Activity = HumanCastleActivity.Quarry;
                 return;
 
             case HumanCastleActivity.Quarry:
@@ -415,7 +438,7 @@ public sealed class HumanCastleSettlementEngine
                 return;
 
             case HumanCastleActivity.Haul:
-                if (MoveTowards(ref h)) h.Activity = HumanCastleActivity.Lay;
+                if (MoveTowards(ref h, world)) h.Activity = HumanCastleActivity.Lay;
                 return;
 
             case HumanCastleActivity.Lay:
@@ -691,7 +714,7 @@ public sealed class HumanCastleSettlementEngine
         return _claimCursor < job.OpStart + job.OpCount ? _claimCursor : -1;
     }
 
-    private bool MoveTowards(ref Human h)
+    private bool MoveTowards(ref Human h, IVoxelVolume? world)
     {
         Vector3 to = h.Target - h.Position;
         to.Y = 0.0f;
@@ -703,8 +726,66 @@ public sealed class HumanCastleSettlementEngine
         float step = MathF.Min(_stepPerTick, d);
         h.Position += to / d * step;
         int x = (int)MathF.Floor(h.Position.X), z = (int)MathF.Floor(h.Position.Z);
-        h.Position.Y = _plan.G(x, z) + 1;
+        h.Position.Y = ResolveColumnSurfaceY(world, x, z, h.Position.Y);
         return false;
+    }
+
+    private float ResolveColumnSurfaceY(IVoxelVolume? world, int x, int z, float currentY)
+    {
+        int fallbackSurfaceY = _plan.G(x, z);
+        if (world == null)
+        {
+            return fallbackSurfaceY + 1;
+        }
+
+        VoxelWorld? vw = world as VoxelWorld;
+        int maxPlanY = Math.Max(_plan.TowerTopY, _plan.KeepTopFloorY) + 4;
+        int maxY = Math.Max(fallbackSurfaceY + 32, maxPlanY);
+        int minY = fallbackSurfaceY - QuarryDepthLimit - 8;
+
+        int lastChunkY = int.MinValue;
+        bool lastChunkLoaded = false;
+        bool found = false;
+        float bestY = fallbackSurfaceY + 1;
+        float bestDist = float.MaxValue;
+
+        for (int y = maxY; y >= minY; y--)
+        {
+            if (vw != null)
+            {
+                int chunkY = y >= 0 ? (y / VoxelChunk.SizeY) : ((y - VoxelChunk.SizeY + 1) / VoxelChunk.SizeY);
+                if (chunkY != lastChunkY)
+                {
+                    lastChunkY = chunkY;
+                    lastChunkLoaded = IsLoaded(vw, x, y, z);
+                }
+                if (!lastChunkLoaded)
+                {
+                    continue;
+                }
+            }
+
+            if (!world.GetVoxel(x, y, z).IsSolid)
+            {
+                continue;
+            }
+
+            if (world.GetVoxel(x, y + 1, z).IsSolid || world.GetVoxel(x, y + 2, z).IsSolid)
+            {
+                continue;
+            }
+
+            float candidateY = y + 1.0f;
+            float dist = MathF.Abs(candidateY - currentY);
+            if (!found || dist < bestDist)
+            {
+                found = true;
+                bestDist = dist;
+                bestY = candidateY;
+            }
+        }
+
+        return found ? bestY : fallbackSurfaceY + 1;
     }
 
     private Vector3 CellCentre(int x, int z) => new(x + 0.5f, _plan.G(x, z) + 1, z + 0.5f);
@@ -775,6 +856,71 @@ public sealed class HumanCastleSettlementEngine
             h.Work = 0.0f;
             h.Activity = HumanCastleActivity.Idle;
         }
+    }
+
+    private bool TryClaimBedSlot(int workerIndex, int effectiveBedCount, ref Human h, out Vector3 bunkTarget)
+    {
+        if (h.ClaimedBedSlot >= 0)
+        {
+            int sx = _plan.WellX - 1 + ((h.ClaimedBedSlot % 5) - 2);
+            int sz = _plan.WellZ + (((h.ClaimedBedSlot / 5) % 5) - 2);
+            bunkTarget = CellCentre(sx, sz);
+            return true;
+        }
+
+        for (int s = 0; s < effectiveBedCount && s < MaxHumans; s++)
+        {
+            if (!_bedSlotClaimed[s])
+            {
+                _bedSlotClaimed[s] = true;
+                h.ClaimedBedSlot = s;
+                ClaimedBedCount++;
+                int sx = _plan.WellX - 1 + ((s % 5) - 2);
+                int sz = _plan.WellZ + (((s / 5) % 5) - 2);
+                bunkTarget = CellCentre(sx, sz);
+                return true;
+            }
+        }
+
+        bunkTarget = CellCentre(_plan.WellX - 1 + ((workerIndex % 3) - 1), _plan.WellZ + (((workerIndex / 3) % 3) - 1));
+        return false;
+    }
+
+    private void ReleaseBedSlot(ref Human h)
+    {
+        int slot = h.ClaimedBedSlot;
+        if ((uint)slot < MaxHumans && _bedSlotClaimed[slot])
+        {
+            _bedSlotClaimed[slot] = false;
+            if (ClaimedBedCount > 0) ClaimedBedCount--;
+        }
+        h.ClaimedBedSlot = -1;
+    }
+
+    private int CountPreparedWardBeds(VoxelWorld world)
+    {
+        int cx = _plan.WellX - 1;
+        int cz = _plan.WellZ;
+        int count = 0;
+        for (int dx = -3; dx <= 3 && count < MaxHumans; dx++)
+        {
+            for (int dz = -3; dz <= 3 && count < MaxHumans; dz++)
+            {
+                int x = cx + dx;
+                int z = cz + dz;
+                int y = _plan.G(x, z) + 1;
+                if (!IsLoaded(world, x, y, z)) continue;
+                Voxel floor = world.GetVoxel(x, y - 1, z);
+                Voxel body = world.GetVoxel(x, y, z);
+                if (floor.IsPlayerBuilt || floor.IsArchitectural || body.IsPlayerBuilt ||
+                    floor.Material is MaterialId.WoodOak or MaterialId.WoodPine or MaterialId.WoodTowerCap ||
+                    body.Material is MaterialId.WoodOak or MaterialId.WoodPine or MaterialId.WoodTowerCap)
+                {
+                    count++;
+                }
+            }
+        }
+        return count;
     }
 
     private static bool HasBedOrPreparedFloor(VoxelWorld world, Vector3 pos)

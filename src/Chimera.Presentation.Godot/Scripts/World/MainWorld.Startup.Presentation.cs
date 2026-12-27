@@ -91,7 +91,8 @@ public partial class MainWorld
         for (int i = 0; i < initialMeshes.Count; i++)
         {
             var c = initialMeshes[i].Coord;
-            if (c.Y >= 2 && c.Y <= 7 && seenColumns.Add((c.X, c.Z)))
+            int surfY = _stratigraphy.GetSurfaceElevation((c.X * VoxelChunk.SizeX) + 8, (c.Z * VoxelChunk.SizeZ) + 8);
+            if (c.Y == (surfY >> 4) && seenColumns.Add((c.X, c.Z)))
             {
                 _microVoxelForestPresenter.QueueChunkPopulate(c.X, c.Z);
             }
