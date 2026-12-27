@@ -235,6 +235,8 @@ public partial class MainWorld
         InitManaBossArena();
         InitHollowEarthDimension();
         InitCd5To10AndOcean();
+        InitializeCoopAirshipAndGateSync();
+        InitMultiplayerPortal();
         if (_isRadialHollowEarthMode)
         {
             InitRadialHollowEarth();

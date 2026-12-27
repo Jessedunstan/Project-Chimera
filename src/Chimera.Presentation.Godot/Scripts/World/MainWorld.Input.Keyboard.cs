@@ -90,7 +90,18 @@ public partial class MainWorld
                     GetViewport().SetInputAsHandled();
                     return true;
                 }
+                if (modalKey.Keycode == Key.Escape && _multiplayerPortalModal != null && _multiplayerPortalModal.IsOpen)
+                {
+                    _multiplayerPortalModal.Close();
+                    GetViewport().SetInputAsHandled();
+                    return true;
+                }
             }
+        }
+
+        if (_multiplayerPortalModal != null && _multiplayerPortalModal.IsOpen)
+        {
+            return true;
         }
 
         // 0a. In-Game Pause Menu Toggle (Escape or [P] when no modals are open, Law VIII). It works in every fate state.
@@ -121,6 +132,12 @@ public partial class MainWorld
         if (@event is InputEventKey f6Key && f6Key.Pressed && !f6Key.Echo && f6Key.Keycode == Key.F6)
         {
             _testSeedOverlay?.ToggleNavigatorModal();
+            GetViewport().SetInputAsHandled();
+            return true;
+        }
+        if (@event is InputEventKey f7Key && f7Key.Pressed && !f7Key.Echo && f7Key.Keycode == Key.F7)
+        {
+            ToggleMultiplayerPortalModal();
             GetViewport().SetInputAsHandled();
             return true;
         }

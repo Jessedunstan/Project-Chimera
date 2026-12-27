@@ -266,6 +266,11 @@ public partial class MainWorld
             ref var oroCell = ref _orographicWeatherEngine.GetCell(8, 2, 8);
             string weatherTelemetry = $"Weather: {weatherDesc} (Intensity: {env.RainIntensity * 100:F0}%, Film: {env.SurfaceAccumulationMm:F1}mm) | Orographic: {oroCell.Phenomenon} ({oroCell.TemperatureCelsius:F1}°C, Rain: {oroCell.PrecipitationRateMmHr:F1} mm/hr, Cloud: {oroCell.CloudDensity * 100:F0}%, Wind: {oroCell.WindVelocity.X:F1} m/s) [/weather in chat]";
 
+            var airshipSnap = LatestCoopAirshipAndGateSnapshot;
+            string airshipGateLine = airshipSnap != null && airshipSnap.Initialized
+                ? $"Airship Crew & Gate Sync: Boarded={airshipSnap.AirshipControl.BoardedCrewCount} | Manned={airshipSnap.AirshipControl.MannedStationCount}/{airshipSnap.StationCount} | Center=({airshipSnap.DeckTransform.WorldCenter.X:F1},{airshipSnap.DeckTransform.WorldCenter.Y:F1},{airshipSnap.DeckTransform.WorldCenter.Z:F1}) | Sail={airshipSnap.AirshipControl.SailTrim01:F2} | Broadside={airshipSnap.AirshipControl.BroadsideReadyRatio01:P0} | Caravan={airshipSnap.CaravanSync.TotalLocalMassKg:F0}kg (Settled:{airshipSnap.CaravanSync.SettledInboundCount}, Dup:{airshipSnap.CaravanSync.RejectedDuplicateCount})"
+                : "Airship Crew & Gate Sync: Offline";
+
             string radarStage = GetStudioRadarStageCached();
             _hudLabel.Text =
                 $"Software for One | SimTick: {_sfoLastWorkerTickMs:F2}ms (Worker GC Δ: {_sfoLastWorkerTickAllocBytes} B/tick) | Frame: {_sfoLastFrameMs:F2}ms ({fps} FPS) | Main GC Δ: {_sfoMainAllocBytesPerSec} B/s (G0:{_sfoGen0DeltaPerSec}, G2:{_sfoGen2DeltaPerSec})\n" +
@@ -312,6 +317,7 @@ public partial class MainWorld
                 $"Granular Talus: Repose: {_shelterTalusSlope.SettledReposeAngleDeg:F1}° (Max: 40°) | Volume: {_shelterTalusSlope.TotalStoredVolumeM3:F1} m³ | Slump Vel: {_shelterAvalancheTelemetry.MeanSlumpVelocityMps:F2} m/s | Impact: {_shelterAvalancheTelemetry.PeakKineticImpactForceN:F0} N | Aprons: {_shelterAvalancheTelemetry.TalusApronCount}\n" +
                 $"Fluvial Slurry: Flow: {_fluvialSlurrySample.FlowVelocityMps:F1} m/s | Silt: {_fluvialSlurrySample.SuspendedSiltMassKg:F1} kg | Viscosity: {_fluvialSlurrySample.DynamicViscosityPaS * 1000f:F2} mPa·s | Eroded: {_fluvialSlurryTelemetry.TotalErodedMassKg:F0} kg | Deposited: {_fluvialSlurryTelemetry.TotalDepositedMassKg:F0} kg | Fans: {_fluvialSlurryTelemetry.DepositionFanCount} | Fluvial Ticks: {_fluvialHydrologyEngine.SimulationTicks} | Wheel: {(_fluvialHydrologyEngine.WaterwheelCount > 0 ? _fluvialHydrologyEngine.GetWaterwheel(0).MechanicalPowerWatts : 0f):F1} W\n" +
                 $"Pressurized Hydrology: Head: {(_snapshotBuffer?.Current?.PressurizedHydrology.MaxPressureHeadKPa ?? 0f):F1} kPa | Blowouts: {_snapshotBuffer?.Current?.PressurizedHydrology.TotalWallBlowouts ?? 0} | Silt Scour/Dep: {_snapshotBuffer?.Current?.PressurizedHydrology.TotalSiltScoured ?? 0}/{_snapshotBuffer?.Current?.PressurizedHydrology.TotalSiltDeposited ?? 0} | Vol: {_snapshotBuffer?.Current?.PressurizedHydrology.TotalWaterVolume ?? 0} | [/pressurized /surge /breach]\n" +
+                $"{airshipGateLine}\n" +
                 $"Creatures: Predator [{predState}], Prey 1 [{prey1State}], Prey 2 [{prey2State}], Scavenger [{scavState}] | Beast Stealth[0]: {(_activeBeastCount > 0 ? _beastDetectionRecords[0].State.ToString() : "None")}\n" +
                 $"Colonist Pawn: Job [{_colonistJobDriver?.CurrentJob}] (Queued Orders: {_queuedColonistOrderCount}) | Mood: {_colonistCurrentMood * 100:F0}% | Trauma: -{TraumaAndCatharsisSystem.CalculateNetTraumaMoodPenalty(_colonistTraumas, (long)_currentSimMicroTick):F1} | Social({(_lastSocialInteractionType)}): {_colonistOpinionOfHero:+0.0;-0.0} | Break: {colonistBreak}\n" +
                 $"{FaithOverlayLine()}\n" +

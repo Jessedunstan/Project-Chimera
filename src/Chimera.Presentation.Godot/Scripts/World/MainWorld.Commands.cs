@@ -122,6 +122,9 @@ public partial class MainWorld
         if (TryHandlePerspectiveGroundedCommand(cmd)) return;
         if (TryHandleMultiverseEconomyCommand(cmd)) return;
         if (TryHandlePlanetaryCollisionCommand(cmd)) return;
+        if (verb == "/airshipcrew" && HandleCoopAirshipCommand(parts)) return;
+        if (verb == "/gatesync" && HandleGateSyncCommand(parts)) return;
+        if (HandleMultiplayerPortalCommand(parts)) return;
         if (!isSlashCommand && TryHandleVoiceCommandFallback(dispatchCmd)) return;
         if (TryAnswerUnknownVoiceLine(cmd)) return;
 

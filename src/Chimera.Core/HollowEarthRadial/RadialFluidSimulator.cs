@@ -1101,6 +1101,7 @@ public sealed class RadialFluidSimulator
             RankCardinalNeighbors(gDir, rankedDirs, rankedDots, tieRot);
 
             int minDelta = scratchCell.PressureHeadKPa > pressurizedThreshold ? 1 : 2;
+            bool movedCardinally = false;
 
             for (int r = 0; r < 6 && cell.WaterDepth > 1; r++)
             {
@@ -1148,6 +1149,7 @@ public sealed class RadialFluidSimulator
 
                 cell.WaterDepth -= transfer;
                 target.WaterDepth += transfer;
+                movedCardinally = true;
 
                 Vector3 tanDir = new(DirX[dir], DirY[dir], DirZ[dir]);
                 Vector3 tanVel = tanDir * 1.5f;
@@ -1156,6 +1158,88 @@ public sealed class RadialFluidSimulator
                 target.FlowVelocityZ = tanVel.Z;
 
                 EnsureActive(nIdx);
+            }
+
+            // Diagonal tangential slope-seeking fallback (prevents water from stalling on curved-shell diagonal steps
+            // without draining depth-1 resting films or cutting radially past solid catch-basin edges).
+            if (!movedCardinally && cell.WaterDepth > 1)
+            {
+                const float invSqrt2 = 0.70710678f;
+                int bestDiagIdx = -1;
+                float bestPotGain = 0.05f;
+                Vector3 bestDiagDir = Vector3.Zero;
+
+                for (int d0 = 0; d0 < 6; d0++)
+                {
+                    for (int d1 = d0 + 1; d1 < 6; d1++)
+                    {
+                        int ox = DirX[d0] + DirX[d1];
+                        int oy = DirY[d0] + DirY[d1];
+                        int oz = DirZ[d0] + DirZ[d1];
+                        if ((ox == 0 && oy == 0 && oz == 0) || (Math.Abs(ox) + Math.Abs(oy) + Math.Abs(oz) != 2))
+                        {
+                            continue;
+                        }
+
+                        float diagDot = ((ox * gDir.X) + (oy * gDir.Y) + (oz * gDir.Z)) * invSqrt2;
+                        if (MathF.Abs(diagDot) > TangentialDotMax)
+                        {
+                            continue;
+                        }
+
+                        int nx = lx + ox;
+                        int ny = ly + oy;
+                        int nz = lz + oz;
+                        if ((uint)nx >= (uint)SizeX || (uint)ny >= (uint)SizeY || (uint)nz >= (uint)SizeZ)
+                        {
+                            continue;
+                        }
+
+                        int nIdx = GetLocalIndex(nx, ny, nz);
+                        ref readonly var diagCell = ref _cells[nIdx];
+                        if (diagCell.IsSolid || diagCell.WaterDepth >= 7)
+                        {
+                            continue;
+                        }
+
+                        int diagDelta = cell.WaterDepth - diagCell.WaterDepth;
+                        if (diagDelta < minDelta)
+                        {
+                            continue;
+                        }
+
+                        float potGain = (_radii[nIdx] - _radii[idx]) * GravitySign;
+                        if (potGain > bestPotGain)
+                        {
+                            bestPotGain = potGain;
+                            bestDiagIdx = nIdx;
+                            bestDiagDir = new Vector3(ox, oy, oz);
+                        }
+                    }
+                }
+
+                if (bestDiagIdx >= 0)
+                {
+                    ref var diagTarget = ref _cells[bestDiagIdx];
+                    int diagDelta = cell.WaterDepth - diagTarget.WaterDepth;
+                    byte transfer = diagDelta >= 2
+                        ? (byte)Math.Clamp(diagDelta / 2, 1, cell.WaterDepth - 1)
+                        : (byte)1;
+                    if (diagTarget.WaterDepth + transfer > 7)
+                    {
+                        transfer = (byte)(7 - diagTarget.WaterDepth);
+                    }
+                    if (transfer > 0)
+                    {
+                        cell.WaterDepth -= transfer;
+                        diagTarget.WaterDepth += transfer;
+                        Vector3 flowVel = Vector3.Normalize(bestDiagDir) * 1.6f;
+                        diagTarget.FlowVelocityX = flowVel.X;
+                        diagTarget.FlowVelocityY = flowVel.Y;
+                        diagTarget.FlowVelocityZ = flowVel.Z;
+                        EnsureActive(bestDiagIdx);
+                    }
+                }
             }
         }
     }

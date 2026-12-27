@@ -1639,6 +1639,8 @@ public sealed class HollowEarthSimulationLoop
                 if (TryStrikeEntity(targetGrazerIdx, pos, toPrey, in clawStriker, microTickIndex, out _, out _))
                 {
                     predator.CooldownUntilTick = microTickIndex + PredatorAttackCooldownTicks;
+                    float mealRatio = _entities[targetGrazerIdx].Alive == 0 ? 0.55f : 0.15f;
+                    predator.Vitality.ConsumeMeal(mealRatio, microTickIndex);
                 }
             }
         }
@@ -1790,7 +1792,7 @@ public sealed class HollowEarthSimulationLoop
         return bestIdx;
     }
 
-    private bool RaycastSolidVoxel(
+    public bool RaycastSolidVoxel(
         Vector3 origin,
         Vector3 direction,
         float maxDist,

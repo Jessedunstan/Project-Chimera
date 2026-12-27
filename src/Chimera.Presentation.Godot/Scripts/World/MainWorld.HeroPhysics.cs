@@ -874,6 +874,9 @@ public partial class MainWorld
                 ResolveHeroHorizontalEntitySeparation(phaseETargetPos, phaseETargetRadius, entityHeight: 1.76f);
             }
         }
+
+        // 12. Co-op Airship OBB Voxel Hull & Relative-Frame Deck Walking
+        ResolveCoopAirshipDeckCollision();
     }
 
     private void ResolveHeroObbPlatformCollision(

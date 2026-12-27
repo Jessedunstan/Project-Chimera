@@ -16,7 +16,9 @@
         "branch_shaun_workorders",
         "branch_shaun_ecology_orphans",
         "branch_shaun_coop_airship_crew",
-        "branch_shaun_multiverse_gate_sync"
+        "branch_shaun_multiverse_gate_sync",
+        "branch_shaun_orbital_beacon_relay",
+        "branch_shaun_tectonic_seismic_grid"
       ],
       "lanePaths": [
         "src/Chimera.Core/",
@@ -173,7 +175,7 @@
       "id": "branch_shaun_coop_airship_crew",
       "branchName": "feat/shaun-coop-airship-crew",
       "title": "Co-op Skyship Crew Stations, Helm/Sail Rigging & Boarding Physics",
-      "status": "OPEN_FOR_SHAUN",
+      "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
@@ -191,7 +193,7 @@
       "id": "branch_shaun_multiverse_gate_sync",
       "branchName": "feat/shaun-multiverse-gate-sync",
       "title": "Deterministic Multiverse Portal Snapshot Sync & Cross-Seed Caravan Ledger",
-      "status": "OPEN_FOR_SHAUN",
+      "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
@@ -201,6 +203,42 @@
       "milestones": [
         "M1: Pure C# 0-GC PortalCaravanSyncEngine with deterministic seed-hash manifest",
         "M2: Mass-conserving cross-world goods & colonist roster transfer ledger",
+        "M3: 1,000-tick chaos fuzz tests (0B GC) + causal_lattice.json update"
+      ],
+      "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
+    },
+    {
+      "id": "branch_shaun_orbital_beacon_relay",
+      "branchName": "feat/shaun-orbital-beacon-relay",
+      "title": "Orbital Beacon Relay, Skyship Signal Triangulation & Long-Range Telemetry",
+      "status": "OPEN_FOR_SHAUN",
+      "owner": "SHAUN",
+      "prerequisites": ["trunk_main"],
+      "unlocks": [],
+      "lanePaths": [
+        "src/Staging/OrbitalBeaconRelay/"
+      ],
+      "milestones": [
+        "M1: Pure C# 0-GC OrbitalBeaconRelayEngine with voxel line-of-sight occlusion & signal attenuation",
+        "M2: Skyship & fortress beacon receiver coupling with continuous phase-lock telemetry curves",
+        "M3: 1,000-tick chaos fuzz tests (0B GC) + causal_lattice.json update"
+      ],
+      "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
+    },
+    {
+      "id": "branch_shaun_tectonic_seismic_grid",
+      "branchName": "feat/shaun-tectonic-seismic-grid",
+      "title": "Tectonic Seismic Grid, Crustal Stress Waves & Deep-Cavern Tremor Propagation",
+      "status": "OPEN_FOR_SHAUN",
+      "owner": "SHAUN",
+      "prerequisites": ["trunk_main"],
+      "unlocks": [],
+      "lanePaths": [
+        "src/Staging/TectonicSeismicGrid/"
+      ],
+      "milestones": [
+        "M1: Pure C# 0-GC TectonicSeismicGridEngine with continuous wave propagation across VoxelWorld strata",
+        "M2: Couple crustal shear accumulation to DfStructuralIntegrityScanner cavern instability",
         "M3: 1,000-tick chaos fuzz tests (0B GC) + causal_lattice.json update"
       ],
       "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"

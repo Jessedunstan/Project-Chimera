@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Chimera.Core.Macro.Beasts;
 using Chimera.Core.Macro.Items;
 using Chimera.Core.Macro.Materials;
@@ -23,6 +24,73 @@ public readonly record struct AnatomicalStrikeReport(
     bool VictimDied,
     PawnBodyPartIndex OrganHit = PawnBodyPartIndex.Count, // Count = no organ
     float OrganDamageApplied = 0.0f);
+
+/// <summary>
+/// Continuous slider-driven parameters governing visceral intimidation from severe anatomical wounds and severings.
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+public readonly struct VisceralIntimidationSettings
+{
+    public float WitnessRadiusM { get; }
+    public float SeverityWeight { get; }
+    public float SeverMassExponent { get; }
+    public float MoraleScale { get; }
+    public float FearScale { get; }
+
+    public VisceralIntimidationSettings(
+        float witnessRadiusM,
+        float severityWeight,
+        float severMassExponent,
+        float moraleScale,
+        float fearScale)
+    {
+        WitnessRadiusM = witnessRadiusM;
+        SeverityWeight = severityWeight;
+        SeverMassExponent = severMassExponent;
+        MoraleScale = moraleScale;
+        FearScale = fearScale;
+    }
+
+    public static VisceralIntimidationSettings Default { get; } = FromBank(new ContinuousParameterBank());
+
+    public static VisceralIntimidationSettings FromBank(ContinuousParameterBank bank)
+    {
+        ArgumentNullException.ThrowIfNull(bank);
+        float talkDist = bank.GetSliderValue(SliderId.VoiceColonistTalkDistance);
+        float neuroticism = bank.GetSliderValue(SliderId.SocialNeuroticismEvaluator);
+        float ironWill = bank.GetSliderValue(SliderId.SocialIronWillEvaluator);
+        float minorBreak = bank.GetSliderValue(SliderId.SocialMoodBreakMinorThreshold);
+        float jointCoupling = bank.GetSliderValue(SliderId.CombatJointMassCoupling);
+
+        return new VisceralIntimidationSettings(
+            witnessRadiusM: Math.Clamp(talkDist * 3.0f, 3.0f, 64.0f),
+            severityWeight: Math.Clamp(1.0f + neuroticism - ironWill, 0.1f, 3.0f),
+            severMassExponent: Math.Clamp(1.0f - (0.5f * jointCoupling), 0.25f, 1.0f),
+            moraleScale: Math.Clamp(minorBreak, 0.05f, 1.0f),
+            fearScale: Math.Clamp(1.0f - (ironWill * 0.75f), 0.1f, 1.0f));
+    }
+}
+
+/// <summary>
+/// Unmanaged 0-GC event capturing the psychological shock emitted by an anatomical wound or severed limb.
+/// </summary>
+public readonly record struct VisceralIntimidationEvent(
+    ulong StrikerEntityId,
+    ulong VictimEntityId,
+    PawnBodyPartIndex StruckPart,
+    Vector3 WorldPosition,
+    float SeveredLimbMassKg,
+    float LimbVisibility01,
+    float WoundSeverity01,
+    float IntimidationIntensity01,
+    float RadiusMeters,
+    float MaxMoraleDelta,
+    float MaxFearDelta,
+    bool IsSevered,
+    bool VictimDied)
+{
+    public bool HasIntimidation => IntimidationIntensity01 > 0.0f;
+}
 
 /// <summary>Combat parameters from the slider bank (no fixed values in the resolver).</summary>
 public readonly struct AnatomicalCombatSettings
@@ -64,6 +132,8 @@ public readonly struct AnatomicalCombatSettings
     public float ExertionSeconds { get; }
     /// <summary>Gap between the back of the body and a wall that still pins the body (it cannot move away), m.</summary>
     public float PinnedWallGapM { get; }
+    /// <summary>Slider-derived parameters for visceral anatomical intimidation.</summary>
+    public VisceralIntimidationSettings Visceral { get; }
 
     public AnatomicalCombatSettings(
         float naturalWeaponMassFraction, float naturalStrikeSpeedMs, float clottingSeconds, float humanoidBloodVolumeMl, float respawnDelaySeconds,
@@ -71,8 +141,26 @@ public readonly struct AnatomicalCombatSettings
         float woundHealSeconds, float bloodRecoverySeconds, float cardiacOutputMlPerSecond,
         float humanoidBodyMassKg, float jointMassCoupling, int heroStartBandages,
         float strikeSpeedSpread, float maxGlancingAngleDeg, float exertionCardiacFactor, float exertionSeconds, float pinnedWallGapM)
+        : this(
+            naturalWeaponMassFraction, naturalStrikeSpeedMs, clottingSeconds, humanoidBloodVolumeMl, respawnDelaySeconds,
+            skinThicknessFraction, fatThicknessFraction, muscleThicknessFraction, boneThicknessFraction,
+            woundHealSeconds, bloodRecoverySeconds, cardiacOutputMlPerSecond,
+            humanoidBodyMassKg, jointMassCoupling, heroStartBandages,
+            strikeSpeedSpread, maxGlancingAngleDeg, exertionCardiacFactor, exertionSeconds, pinnedWallGapM,
+            VisceralIntimidationSettings.Default)
+    {
+    }
+
+    public AnatomicalCombatSettings(
+        float naturalWeaponMassFraction, float naturalStrikeSpeedMs, float clottingSeconds, float humanoidBloodVolumeMl, float respawnDelaySeconds,
+        float skinThicknessFraction, float fatThicknessFraction, float muscleThicknessFraction, float boneThicknessFraction,
+        float woundHealSeconds, float bloodRecoverySeconds, float cardiacOutputMlPerSecond,
+        float humanoidBodyMassKg, float jointMassCoupling, int heroStartBandages,
+        float strikeSpeedSpread, float maxGlancingAngleDeg, float exertionCardiacFactor, float exertionSeconds, float pinnedWallGapM,
+        in VisceralIntimidationSettings visceral)
     {
         PinnedWallGapM = pinnedWallGapM;
+        Visceral = visceral;
         StrikeSpeedSpread = strikeSpeedSpread;
         MaxGlancingAngleDeg = maxGlancingAngleDeg;
         ExertionCardiacFactor = exertionCardiacFactor;
@@ -120,7 +208,8 @@ public readonly struct AnatomicalCombatSettings
             bank.GetSliderValue(SliderId.CombatMaxGlancingAngle),
             bank.GetSliderValue(SliderId.CombatExertionCardiacFactor),
             bank.GetSliderValue(SliderId.CombatExertionSeconds),
-            bank.GetSliderValue(SliderId.CombatPinnedWallGap));
+            bank.GetSliderValue(SliderId.CombatPinnedWallGap),
+            VisceralIntimidationSettings.FromBank(bank));
     }
 }
 
@@ -935,5 +1024,152 @@ public static class AnatomicalCombatResolver
         health = PawnHealthSet.CreateFresh();
         anatomy.Reset();
         return true;
+    }
+
+    /// <summary>
+    /// Evaluates continuous visceral intimidation produced by an anatomical strike from live <see cref="DfBodyPartAnatomy"/>
+    /// tissue trauma, vascular hemorrhage, bone fracture, limb severing mass, and visual exposure.
+    /// Zero heap allocations and zero hardcoded part-ID branches.
+    /// </summary>
+    public static VisceralIntimidationEvent EvaluateVisceralIntimidation(
+        ulong strikerEntityId,
+        ulong victimEntityId,
+        in AnatomicalStrikeReport report,
+        in DfBodyPartAnatomy struckPartAnatomy,
+        Vector3 strikeWorldPosition,
+        in AnatomicalCombatSettings settings)
+    {
+        if ((uint)report.Part >= PawnBodyPartRegistry.TotalParts)
+        {
+            return default;
+        }
+
+        bool isSevered = report.Severed || struckPartAnatomy.IsAmputated;
+        if (report.DeepestLayer < 0 && report.DamageApplied <= 0.0f && !isSevered && !report.VictimDied)
+        {
+            return new VisceralIntimidationEvent(
+                strikerEntityId,
+                victimEntityId,
+                report.Part,
+                strikeWorldPosition,
+                SeveredLimbMassKg: 0.0f,
+                LimbVisibility01: 0.0f,
+                WoundSeverity01: 0.0f,
+                IntimidationIntensity01: 0.0f,
+                RadiusMeters: settings.Visceral.WitnessRadiusM,
+                MaxMoraleDelta: settings.Visceral.MoraleScale,
+                MaxFearDelta: settings.Visceral.FearScale,
+                IsSevered: false,
+                VictimDied: false);
+        }
+
+        float partMassKg = PartMassKg(report.Part, in settings);
+        float bodyMassKg = MathF.Max(settings.HumanoidBodyMassKg, float.Epsilon);
+        float massFraction = Math.Clamp(partMassKg / bodyMassKg, 0.0f, 1.0f);
+        float severedLimbMassKg = isSevered ? partMassKg : 0.0f;
+
+        float maxExternalArea = MathF.Max(ExternalFrontalArea[(int)PawnBodyPartIndex.Torso], float.Epsilon);
+        float areaRatio = Math.Clamp(ExternalFrontalArea[(int)report.Part] / maxExternalArea, 0.0f, 1.0f);
+        float rigVisibility = RigLimbIdFor(report.Part) != 0 ? 1.0f : 0.5f;
+        float limbVisibility01 = Math.Clamp(MathF.Sqrt(areaRatio) * rigVisibility, 0.0f, 1.0f);
+        if (isSevered && limbVisibility01 <= 0.0f)
+        {
+            limbVisibility01 = Math.Clamp(MathF.Pow(massFraction, settings.Visceral.SeverMassExponent), 0.0f, 1.0f);
+        }
+
+        float maxHp = MathF.Max(PawnBodyPartRegistry.GetPart(report.Part).MaxHp, float.Epsilon);
+        float damageRatio = Math.Clamp(report.DamageApplied / maxHp, 0.0f, 1.0f);
+        float layerRatio = report.DeepestLayer >= 0
+            ? Math.Clamp((report.DeepestLayer + 1.0f) / MathF.Max(struckPartAnatomy.LayerCount, 1), 0.0f, 1.0f)
+            : 0.0f;
+        float cardiacPerTick = MathF.Max(settings.CardiacOutputMlPerSecond / TicksPerSecond, float.Epsilon);
+        float bleedRatio = Math.Clamp(
+            MathF.Max(struckPartAnatomy.CurrentBleedRateMlPerTick, report.BleedRateAddedMlPerTick) / cardiacPerTick,
+            0.0f,
+            1.0f);
+        float painRatio = Math.Clamp(
+            struckPartAnatomy.PainLevel / MathF.Max(struckPartAnatomy.TotalThicknessMm * 3.0f, 1.0f),
+            0.0f,
+            1.0f);
+        float organRatio = report.OrganHit != PawnBodyPartIndex.Count
+            ? Math.Clamp(report.OrganDamageApplied / MathF.Max(PawnBodyPartRegistry.GetPart(report.OrganHit).MaxHp, float.Epsilon), 0.0f, 1.0f)
+            : 0.0f;
+        float fractureTerm = report.BoneFractured ? 1.0f : 0.0f;
+
+        float rawSeverity = (0.28f * damageRatio)
+                          + (0.20f * layerRatio)
+                          + (0.18f * bleedRatio)
+                          + (0.12f * painRatio)
+                          + (0.12f * fractureTerm)
+                          + (0.10f * organRatio);
+        float woundSeverity01 = Math.Clamp(rawSeverity * settings.Visceral.SeverityWeight, 0.0f, 1.0f);
+
+        float severMassTerm = isSevered
+            ? Math.Clamp(MathF.Pow(massFraction, settings.Visceral.SeverMassExponent), 0.0f, 1.0f)
+            : 0.0f;
+        float deathTerm = report.VictimDied ? 1.0f : 0.0f;
+
+        float intimidationIntensity01 = Math.Clamp(
+            (woundSeverity01 * (0.35f + (0.65f * limbVisibility01)))
+            + (0.40f * severMassTerm * limbVisibility01)
+            + (0.25f * deathTerm),
+            0.0f,
+            1.0f);
+
+        return new VisceralIntimidationEvent(
+            strikerEntityId,
+            victimEntityId,
+            report.Part,
+            strikeWorldPosition,
+            severedLimbMassKg,
+            limbVisibility01,
+            woundSeverity01,
+            intimidationIntensity01,
+            settings.Visceral.WitnessRadiusM,
+            settings.Visceral.MoraleScale,
+            settings.Visceral.FearScale,
+            isSevered,
+            report.VictimDied);
+    }
+
+    /// <summary>
+    /// Computes continuous spatial and psychological attenuation for a single witness observing a
+    /// <see cref="VisceralIntimidationEvent"/>. Zero heap allocations.
+    /// </summary>
+    public static bool EvaluateWitnessVisceralDelta(
+        in VisceralIntimidationEvent intimidation,
+        Vector3 witnessPosition,
+        bool hasLineOfSight,
+        float witnessAggression01,
+        float witnessFearResistance01,
+        out float fearDelta,
+        out float moraleDelta,
+        out float intimidationPressure01)
+    {
+        fearDelta = 0.0f;
+        moraleDelta = 0.0f;
+        intimidationPressure01 = 0.0f;
+
+        if (!intimidation.HasIntimidation || !hasLineOfSight || intimidation.RadiusMeters <= float.Epsilon)
+        {
+            return false;
+        }
+
+        float dist = Vector3.Distance(intimidation.WorldPosition, witnessPosition);
+        if (dist >= intimidation.RadiusMeters)
+        {
+            return false;
+        }
+
+        float proximity = 1.0f - Math.Clamp(dist / intimidation.RadiusMeters, 0.0f, 1.0f);
+        float spatialFalloff = proximity * proximity;
+        float resistance = Math.Clamp(witnessFearResistance01, 0.0f, 1.0f);
+        float aggression = Math.Clamp(witnessAggression01, 0.0f, 1.0f);
+        float sensitivity = Math.Clamp(1.0f - (0.65f * resistance), 0.15f, 1.25f);
+
+        intimidationPressure01 = Math.Clamp(intimidation.IntimidationIntensity01 * spatialFalloff * sensitivity, 0.0f, 1.0f);
+        fearDelta = intimidation.MaxFearDelta * intimidationPressure01;
+        moraleDelta = -intimidation.MaxMoraleDelta * intimidationPressure01 * (1.0f - (0.45f * aggression));
+        return intimidationPressure01 > 0.0f;
     }
 }

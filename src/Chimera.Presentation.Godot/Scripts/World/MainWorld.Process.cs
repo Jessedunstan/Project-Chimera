@@ -77,6 +77,9 @@ public partial class MainWorld
         t = MarkFrameSection(FrameSection.HeroInputIntent, t);
         ProcessMinecartRiding(delta);
         t = MarkFrameSection(FrameSection.MinecartRiding, t);
+        FlushMultiplayerVoxelBroadcasts();
+        ProcessMultiplayerPortal(delta);
+        RenderCoopAirshipAndGateSync();
         ProcessHeroFluidAndCaveInEvents();
         if (_fluidVfxSite != null)
         {

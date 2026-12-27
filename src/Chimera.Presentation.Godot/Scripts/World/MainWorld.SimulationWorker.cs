@@ -27,6 +27,24 @@ namespace Chimera.Presentation.Godot.World;
 /// </summary>
 public partial class MainWorld
 {
+    private readonly System.Collections.Concurrent.ConcurrentQueue<(int X, int Y, int Z, ushort MatId, bool IsCarve)> _pendingMultiplayerVoxelBroadcasts = new();
+
+    private void QueueMultiplayerVoxelEditBroadcast(int x, int y, int z, ushort matId, bool isCarve)
+    {
+        if (_multiplayerInitialized && _enetPeer != null)
+        {
+            _pendingMultiplayerVoxelBroadcasts.Enqueue((x, y, z, matId, isCarve));
+        }
+    }
+
+    private void FlushMultiplayerVoxelBroadcasts()
+    {
+        while (_pendingMultiplayerVoxelBroadcasts.TryDequeue(out var edit))
+        {
+            BroadcastLocalVoxelEdit(edit.X, edit.Y, edit.Z, edit.MatId, edit.IsCarve);
+        }
+    }
+
     /// <summary>Simulation worker: the work after a streamed chunk is in the world (fog of war, streamer mark, surface flora, remesh).</summary>
     private void FinishStreamedChunkLoad(ChunkCoord loadCoord)
     {
@@ -197,6 +215,7 @@ public partial class MainWorld
                         if (_voxelWorld.SetVoxelIfUnchanged(edit.X, edit.Y, edit.Z, edit.ExpectedVoxel, edit.ExactVoxel))
                         {
                             _needsRemesh = true;
+                            QueueMultiplayerVoxelEditBroadcast(edit.X, edit.Y, edit.Z, (ushort)edit.ExactVoxel.Material, edit.ExactVoxel.IsAir);
                         }
                         continue;
                     }
@@ -213,6 +232,7 @@ public partial class MainWorld
                                 if (!targetVoxel.IsArchitectural && MaterialRegistry.IsWood(targetVoxel.Material))
                                     _treesFelledCount++;
                                 _voxelWorld.SetVoxel(edit.X, edit.Y, edit.Z, Chimera.Core.Voxels.Voxel.Air);
+                                QueueMultiplayerVoxelEditBroadcast(edit.X, edit.Y, edit.Z, 0, isCarve: true);
                                 _detonateEngine.WakeDebrisNear(new System.Numerics.Vector3(edit.X + 0.5f, edit.Y + 0.5f, edit.Z + 0.5f), 2.5f);
                                 _needsRemesh = true;
                                 _accumulatedMiningDamage.Remove(key);
@@ -249,6 +269,7 @@ public partial class MainWorld
                             if (!targetVoxelBefore.IsArchitectural && MaterialRegistry.IsWood(minedMaterial))
                                 _treesFelledCount++;
                             _needsRemesh = true;
+                            QueueMultiplayerVoxelEditBroadcast(edit.X, edit.Y, edit.Z, 0, isCarve: true);
                             _accumulatedMiningDamage.Remove(key);
                             _microBrickPool.RemoveBrick(edit.X, edit.Y, edit.Z);
                             _detonateEngine.EmitTerrainMicroDebris(
@@ -392,6 +413,7 @@ public partial class MainWorld
                                 if (brickEmptied)
                                 {
                                     _needsRemesh = true;
+                                    QueueMultiplayerVoxelEditBroadcast(edit.X, edit.Y, edit.Z, 0, isCarve: true);
                                     _accumulatedMiningDamage.Remove(key);
                                     bool breachedHydrology = _hydrologyEngine != null && SubterraneanHydrologyCoupler.NotifyVoxelMined(_hydrologyEngine, edit.X, edit.Y, edit.Z, _hydrologyOffsetX, _hydrologyOffsetY, _hydrologyOffsetZ);
                                     bool breachedPressurized = OnVoxelMinedPressurizedHydrology(edit.X, edit.Y, edit.Z, microTick, out float pressHeadKPa);
@@ -432,6 +454,7 @@ public partial class MainWorld
                         }
                         else if (_voxelWorld.PlaceOrSealVoxel(edit.X, edit.Y, edit.Z, edit.Material, out bool displacedFluid, playerBuilt: true))
                         {
+                            QueueMultiplayerVoxelEditBroadcast(edit.X, edit.Y, edit.Z, (ushort)edit.Material, isCarve: false);
                             bool sealedHydrology = _hydrologyEngine != null && SubterraneanHydrologyCoupler.NotifySolidVoxelPlaced(_hydrologyEngine, edit.X, edit.Y, edit.Z, _hydrologyOffsetX, _hydrologyOffsetY, _hydrologyOffsetZ);
                             bool sealedPressurized = OnSolidVoxelPlacedPressurizedHydrology(edit.X, edit.Y, edit.Z, edit.Material);
                             if (edit.Material == MaterialId.FloraPlumpHelmet)
@@ -809,6 +832,8 @@ public partial class MainWorld
                 StepManaBossArena(microTick);
                 StepHollowEarthDimension(microTick);
                 StepCd5To10AndOcean(microTick);
+                StepCoopAirshipAndGateSync(microTick);
+                StepMultiplayerPortalOnWorker(microTick);
                 _heroDiluvianCrushForceNewtons = _diluvianHazardEngine != null
                     ? _diluvianHazardEngine.CalculateHydraulicCrushForce(currentHeroBody.Position, _voxelWorld)
                     : 0.0f;

@@ -9,8 +9,10 @@ using Chimera.Core.Micro.Fantasy;
 using Chimera.Core.Micro.Psychology;
 using Chimera.Core.Micro.Social;
 using Chimera.Core.Micro.SocialWeb;
+using Chimera.Core.Micro.Society;
 using Chimera.Core.Micro.Thoughts;
 using Chimera.Core.Presentation;
+using Chimera.Narrative;
 using Chimera.Presentation.Godot.Camera;
 using Chimera.Presentation.Godot.Voxel;
 
@@ -31,6 +33,19 @@ public partial class MainWorld
     private AnatomicalCombatSettings _combatSettings = AnatomicalCombatSettings.FromBank(new ContinuousParameterBank());
     private readonly HumanoidCombatAnatomy _heroCombatAnatomy = new();
     private HumanoidCombatAnatomy _colonistCombatAnatomy = new();
+
+    public readonly record struct VisceralIntimidationSnapshot(
+        VisceralIntimidationEvent Event,
+        int WitnessesAffected,
+        float PeakFearDelta,
+        float PeakMoraleDelta,
+        ulong MicroTick);
+
+    private readonly PublishedValue<VisceralIntimidationSnapshot> _visceralIntimidationView = new();
+
+    /// <summary>Main thread: latest lock-free visceral intimidation telemetry emitted by live anatomical combat.</summary>
+    public VisceralIntimidationSnapshot LatestVisceralIntimidationView =>
+        _visceralIntimidationView.TryRead(out var snapshot) ? snapshot : default;
 
     private void SetupAnatomicalCombat()
     {
@@ -187,9 +202,25 @@ public partial class MainWorld
         PlayerBodyKind body = StrikePlayerBody(in striker, strikeSeed, pinned: false, out AnatomicalStrikeReport heroReport);
         if (body != PlayerBodyKind.None)
         {
+            ulong victimId = body == PlayerBodyKind.Host ? FirstBuilderEntityId + (ulong)_fate.HostIndex : HeroCombatEntityId;
+            ref readonly DfBodyPartAnatomy struckAnatomy = ref HeroHostRules.BodyAnatomy(body, _fate.HostIndex, _heroCombatAnatomy, _companionRoster).GetPart(heroReport.Part);
+            ApplyVisceralIntimidationFromStrike(
+                colonistEntityId,
+                victimId,
+                in heroReport,
+                in struckAnatomy,
+                in heroPos,
+                _currentSimMicroTick,
+                out var heroVisceral,
+                out int heroWitnesses,
+                out float heroPeakFear,
+                out float heroPeakMorale);
+
             string depth = WoundDepthNames[System.Math.Clamp(heroReport.DeepestLayer + 1, 0, WoundDepthNames.Length - 1)];
             string bone = heroReport.Severed ? ", SEVERED" : (heroReport.BoneFractured ? ", bone broken" : string.Empty);
-            _lastMiningFeedback = $"[BRAWL] Colonist #{colonistEntityId} {strikeType} -> {heroReport.Part}: {depth}{bone} | {PlayerBodyName(body)} Health: {PlayerBodyHealthOnWorker(body).GetOverallHealthFraction():P0}";
+            string visceralTag = FormatVisceralFeedbackSuffix(in heroVisceral, heroWitnesses, heroPeakFear, heroPeakMorale);
+            _lastMiningFeedback = $"[BRAWL] Colonist #{colonistEntityId} {strikeType} -> {heroReport.Part}: {depth}{bone} | {PlayerBodyName(body)} Health: {PlayerBodyHealthOnWorker(body).GetOverallHealthFraction():P0}{visceralTag}";
+            LogSevereVisceralIntimidation(in heroVisceral, heroWitnesses, heroPeakFear, heroPeakMorale);
 
             if (heroReport.Severed)
             {
@@ -234,6 +265,19 @@ public partial class MainWorld
                 in _combatSettings,
                 _colonistCombatAnatomy,
                 ref _colonistHealth);
+            ref readonly DfBodyPartAnatomy colPartAnatomy = ref _colonistCombatAnatomy.GetPart(colReport.Part);
+            ApplyVisceralIntimidationFromStrike(
+                HeroCombatEntityId,
+                colonistEntityId,
+                in colReport,
+                in colPartAnatomy,
+                in colPos,
+                _currentSimMicroTick,
+                out var colVisceral,
+                out int colWitnesses,
+                out float colPeakFear,
+                out float colPeakMorale);
+            LogSevereVisceralIntimidation(in colVisceral, colWitnesses, colPeakFear, colPeakMorale);
             if (colReport.Severed)
             {
                 var colColor = new System.Numerics.Vector4(_creatureAgents[4].BaseColorRgb, 1.0f);
@@ -287,6 +331,7 @@ public partial class MainWorld
             _activeHeroSyndromeCount = 0;
             _fate.BeginNewLife();
             NoteHeroStriker("unknown", 0);
+            _visceralIntimidationView.Publish(default);
         }
         PublishHeroHealthView(); // before the respawn flag: the main thread then sees the healed Hero
         if (respawned) _heroRespawnPending = true;
@@ -328,6 +373,7 @@ public partial class MainWorld
             AnatomicalCombatResolver.HealFully(_heroCombatAnatomy, ref _heroHealth);
             _heroTicksDead = 0;
             _activeHeroSyndromeCount = 0;
+            _visceralIntimidationView.Publish(default);
             _commandChat?.AddLogMessage("[color=#a5d6a7]✚ /heal: all wounds are healed (debug).[/color]");
         }
 
@@ -448,6 +494,12 @@ public partial class MainWorld
             text.Append('\n');
         }
         text.Append($"Bleeding: {HeroBloodLossRateMlPerSecond():F0} ml/s");
+        if (_visceralIntimidationView.TryRead(out var visceral) && visceral.Event.HasIntimidation && visceral.Event.IntimidationIntensity01 >= 0.15f)
+        {
+            text.Append($"\nVisceral shock: {visceral.Event.IntimidationIntensity01:P0} ({visceral.Event.StruckPart}");
+            if (visceral.Event.IsSevered) text.Append($", {visceral.Event.SeveredLimbMassKg:F1} kg severed");
+            text.Append($", {visceral.WitnessesAffected} shaken, fear +{visceral.PeakFearDelta:P0})");
+        }
         return text.ToString();
     }
 
@@ -474,6 +526,10 @@ public partial class MainWorld
         }
         if (listed == 0) text.Append("\n  No wounds.");
         else if (AnatomicalCombatResolver.BandageableBleedMlPerTick(_heroCombatAnatomy) > 0.0f && !health.IsDead) text.Append("\n  Use /bandage to stop the bleeding.");
+        if (_visceralIntimidationView.TryRead(out var visceral) && visceral.Event.HasIntimidation && visceral.Event.IntimidationIntensity01 >= 0.15f)
+        {
+            text.Append($"\n  Visceral shock: {visceral.Event.IntimidationIntensity01:P0} ({visceral.Event.StruckPart}, severity {visceral.Event.WoundSeverity01:P0}, visibility {visceral.Event.LimbVisibility01:P0}{(visceral.Event.IsSevered ? $", {visceral.Event.SeveredLimbMassKg:F1} kg severed" : string.Empty)}) -> {visceral.WitnessesAffected} witnesses (fear +{visceral.PeakFearDelta:P0}, morale {visceral.PeakMoraleDelta:+0%;-0%})");
+        }
         return text.ToString();
     }
 
@@ -517,9 +573,26 @@ public partial class MainWorld
         NoteHeroStriker($"thrall #{thrall.ThrallId} ({thrall.Kind})", thrall.ThrallId);
         PlayerBodyKind body = StrikePlayerBody(in striker, strikeSeed, false, out AnatomicalStrikeReport report);
         if (body == PlayerBodyKind.None) return; // a free spirit has no body to strike
+        ulong victimId = body == PlayerBodyKind.Host ? FirstBuilderEntityId + (ulong)_fate.HostIndex : HeroCombatEntityId;
+        ref readonly DfBodyPartAnatomy struckAnatomy = ref HeroHostRules.BodyAnatomy(body, _fate.HostIndex, _heroCombatAnatomy, _companionRoster).GetPart(report.Part);
+        var strikePos = _heroKinematicBody.Position;
+        ApplyVisceralIntimidationFromStrike(
+            thrall.ThrallId,
+            victimId,
+            in report,
+            in struckAnatomy,
+            in strikePos,
+            _currentSimMicroTick,
+            out var visceral,
+            out int witnesses,
+            out float peakFear,
+            out float peakMorale);
+
         string depth = WoundDepthNames[System.Math.Clamp(report.DeepestLayer + 1, 0, WoundDepthNames.Length - 1)];
         string bone = report.Severed ? ", SEVERED" : (report.BoneFractured ? ", bone broken" : string.Empty);
-        _lastMiningFeedback = $"NECROMANTIC THRALL #{thrall.ThrallId} ({thrall.Kind}) -> {report.Part}: {depth}{bone}{(report.OrganHit != PawnBodyPartIndex.Count ? $", {report.OrganHit} hit" : string.Empty)} | bleeds {report.BleedRateAddedMlPerTick * 60f:F0} ml/s | {PlayerBodyName(body)} Health: {PlayerBodyHealthOnWorker(body).GetOverallHealthFraction():P0}";
+        string visceralTag = FormatVisceralFeedbackSuffix(in visceral, witnesses, peakFear, peakMorale);
+        _lastMiningFeedback = $"NECROMANTIC THRALL #{thrall.ThrallId} ({thrall.Kind}) -> {report.Part}: {depth}{bone}{(report.OrganHit != PawnBodyPartIndex.Count ? $", {report.OrganHit} hit" : string.Empty)} | bleeds {report.BleedRateAddedMlPerTick * 60f:F0} ml/s | {PlayerBodyName(body)} Health: {PlayerBodyHealthOnWorker(body).GetOverallHealthFraction():P0}{visceralTag}";
+        LogSevereVisceralIntimidation(in visceral, witnesses, peakFear, peakMorale);
 
         if (report.Severed)
         {
@@ -561,11 +634,27 @@ public partial class MainWorld
         PlayerBodyKind body = StrikePlayerBody(in striker, strikeSeed, pinned, out AnatomicalStrikeReport report);
         if (body == PlayerBodyKind.None) return true; // a free spirit has no body to strike
 
+        ulong victimId = body == PlayerBodyKind.Host ? FirstBuilderEntityId + (ulong)_fate.HostIndex : HeroCombatEntityId;
+        ref readonly DfBodyPartAnatomy struckAnatomy = ref HeroHostRules.BodyAnatomy(body, _fate.HostIndex, _heroCombatAnatomy, _companionRoster).GetPart(report.Part);
+        ApplyVisceralIntimidationFromStrike(
+            beast.EntityId,
+            victimId,
+            in report,
+            in struckAnatomy,
+            in heroPosition,
+            _currentSimMicroTick,
+            out var visceral,
+            out int witnesses,
+            out float peakFear,
+            out float peakMorale);
+
         string depth = WoundDepthNames[System.Math.Clamp(report.DeepestLayer + 1, 0, WoundDepthNames.Length - 1)];
         string bone = report.Severed ? ", SEVERED" : (report.BoneFractured ? ", bone broken" : string.Empty);
         string vector = attack.AttackVector == DfBeastAttackVector.None ? "strike" : attack.AttackVector.ToString();
         string who = PlayerBodyName(body);
-        _lastMiningFeedback = $"FORGOTTEN BEAST #{beast.EntityId} {vector}{(pinned ? $" ({who} pinned)" : string.Empty)} -> {report.Part}: {depth}{bone} | bleeds {report.BleedRateAddedMlPerTick * 60f:F0} ml/s | {who} Health: {PlayerBodyHealthOnWorker(body).GetOverallHealthFraction():P0}";
+        string visceralTag = FormatVisceralFeedbackSuffix(in visceral, witnesses, peakFear, peakMorale);
+        _lastMiningFeedback = $"FORGOTTEN BEAST #{beast.EntityId} {vector}{(pinned ? $" ({who} pinned)" : string.Empty)} -> {report.Part}: {depth}{bone} | bleeds {report.BleedRateAddedMlPerTick * 60f:F0} ml/s | {who} Health: {PlayerBodyHealthOnWorker(body).GetOverallHealthFraction():P0}{visceralTag}";
+        LogSevereVisceralIntimidation(in visceral, witnesses, peakFear, peakMorale);
 
         if (report.Severed)
         {
@@ -605,5 +694,254 @@ public partial class MainWorld
             _commandChat?.AddLogMessage($"[color=#ff5252]☠ Forgotten Beast #{beast.EntityId} ({vector}): {(body == PlayerBodyKind.Host ? $"{who}'s" : "your")} {report.Part} is {(report.Severed ? "severed" : "destroyed")}.[/color]");
         }
         return true;
+    }
+
+    /// <summary>
+    /// Simulation worker: evaluates <see cref="DfBodyPartAnatomy"/> visceral intimidation for an anatomical strike,
+    /// applies continuous fear/morale/trauma deltas to nearby line-of-sight witnesses and combatants (0B steady-state GC),
+    /// and publishes a lock-free telemetry snapshot.
+    /// </summary>
+    private void ApplyVisceralIntimidationFromStrike(
+        ulong strikerEntityId,
+        ulong victimEntityId,
+        in AnatomicalStrikeReport report,
+        in DfBodyPartAnatomy partAnatomy,
+        in System.Numerics.Vector3 strikePosition,
+        ulong microTick,
+        out VisceralIntimidationEvent intimidation,
+        out int witnessesAffected,
+        out float peakFearDelta,
+        out float peakMoraleDelta)
+    {
+        witnessesAffected = 0;
+        peakFearDelta = 0.0f;
+        peakMoraleDelta = 0.0f;
+
+        intimidation = AnatomicalCombatResolver.EvaluateVisceralIntimidation(
+            strikerEntityId,
+            victimEntityId,
+            in report,
+            in partAnatomy,
+            strikePosition,
+            in _combatSettings);
+
+        if (!intimidation.HasIntimidation)
+        {
+            return;
+        }
+
+        float radiusSq = intimidation.RadiusMeters * intimidation.RadiusMeters;
+        var eyeOffset = new System.Numerics.Vector3(0.0f, 1.4f, 0.0f);
+        var strikeSightTarget = strikePosition + new System.Numerics.Vector3(0.0f, 1.1f, 0.0f);
+
+        // 1. Talking colonist pawn (slot 4, entity #201) with full psychology, memory pool, and chronic trauma
+        if (_creatureAgents != null && _creatureAgents.Length > TalkingColonistSlot && _creatureAgents[TalkingColonistSlot].IsAlive)
+        {
+            ref var kael = ref _creatureAgents[TalkingColonistSlot];
+            if (kael.EntityId != strikerEntityId)
+            {
+                bool isVictim = victimEntityId == kael.EntityId;
+                float distSq = System.Numerics.Vector3.DistanceSquared(kael.Position, strikePosition);
+                bool hasLos = isVictim || (distSq <= radiusSq && (_voxelWorld == null || PledgedCompanionRoster.HasLineOfSight(_voxelWorld, kael.Position + eyeOffset, strikeSightTarget)));
+
+                float fearResist = 1.0f - Math.Clamp(_colonistProfile.Neuroticism, 0.0f, 1.0f);
+                if (_colonistProfile.HasTrait(PawnTraitFlags.Bloodlust)) fearResist = MathF.Max(fearResist, 0.85f);
+                if (_colonistProfile.HasTrait(PawnTraitFlags.Psychopath)) fearResist = MathF.Max(fearResist, 0.95f);
+
+                float aggression = _colonistProfile.HasTrait(PawnTraitFlags.Bloodlust)
+                    ? 0.80f
+                    : (_colonistProfile.HasTrait(PawnTraitFlags.Brawler) ? 0.55f : 0.25f);
+
+                if (AnatomicalCombatResolver.EvaluateWitnessVisceralDelta(
+                    in intimidation,
+                    kael.Position,
+                    hasLos,
+                    aggression,
+                    fearResist,
+                    out float fearDelta,
+                    out float moraleDelta,
+                    out float pressure) && pressure > 0.02f)
+                {
+                    kael.Fear = Math.Clamp(kael.Fear + fearDelta, 0.0f, 1.0f);
+                    _colonistCurrentMood = Math.Clamp(_colonistCurrentMood + moraleDelta, 0.0f, 1.0f);
+                    kael.Mood = _colonistCurrentMood;
+
+                    ThoughtMemoryDefId memDef = intimidation.IsSevered ? ThoughtMemoryDefId.ObservedCorpse : ThoughtMemoryDefId.WitnessedDeath;
+                    float opinionShift = strikerEntityId == HeroCombatEntityId ? -pressure * 10.0f : 0.0f;
+                    _colonistMemoryPool.AddMemory(
+                        memDef,
+                        moodOffset: moraleDelta * 28.0f,
+                        opinionOffset: opinionShift,
+                        currentTick: (long)microTick,
+                        durationTicks: 18000,
+                        halfLifeTicks: 7200.0f,
+                        targetEntityId: strikerEntityId);
+
+                    if (intimidation.IsSevered || pressure >= 0.45f)
+                    {
+                        ChronicTraumaKind traumaKind = isVictim || intimidation.IsSevered
+                            ? ChronicTraumaKind.SevereMutilation
+                            : ChronicTraumaKind.WitnessedMassacre;
+                        TraumaAndCatharsisSystem.RecordTrauma(_colonistTraumas, traumaKind, in _colonistProfile, (long)microTick);
+                    }
+
+                    witnessesAffected++;
+                    peakFearDelta = MathF.Max(peakFearDelta, fearDelta);
+                    peakMoraleDelta = MathF.Min(peakMoraleDelta, moraleDelta);
+                }
+            }
+        }
+
+        // 2. Live creature agents (lizards, prey, troglodytes) and their 60 Hz somatic fear states
+        if (_creatureAgents != null)
+        {
+            for (int i = 0; i < _creatureAgents.Length; i++)
+            {
+                if (i == TalkingColonistSlot) continue;
+                ref var agent = ref _creatureAgents[i];
+                if (!agent.IsAlive || agent.EntityId == strikerEntityId) continue;
+                if (System.Numerics.Vector3.DistanceSquared(agent.Position, strikePosition) > radiusSq) continue;
+
+                bool hasLos = _voxelWorld == null || PledgedCompanionRoster.HasLineOfSight(_voxelWorld, agent.Position + new System.Numerics.Vector3(0.0f, 0.6f, 0.0f), strikeSightTarget);
+                float agentMassKg = MathF.Max(1.0f, agent.BaseMassKg * MathF.Pow(MathF.Max(0.1f, agent.BodySizeSlider), 3.0f));
+                float massResistance = Math.Clamp(agentMassKg / MathF.Max(agentMassKg + _combatSettings.HumanoidBodyMassKg, 1.0f), 0.0f, 0.65f);
+                float fearResist = Math.Clamp(massResistance + (agent.Aggression * 0.25f), 0.0f, 0.90f);
+
+                if (!AnatomicalCombatResolver.EvaluateWitnessVisceralDelta(
+                    in intimidation,
+                    agent.Position,
+                    hasLos,
+                    agent.Aggression,
+                    fearResist,
+                    out float fearDelta,
+                    out float moraleDelta,
+                    out float pressure) || pressure <= 0.01f)
+                {
+                    continue;
+                }
+
+                agent.Fear = Math.Clamp(agent.Fear + fearDelta, 0.0f, 1.0f);
+                if (agent.IsPawn)
+                {
+                    agent.Mood = Math.Clamp(agent.Mood + moraleDelta, 0.0f, 1.0f);
+                }
+                if (i < _agentSomatics.Length && _agentSomaticReady[i])
+                {
+                    _agentSomatics[i].Fear01 = Math.Clamp(_agentSomatics[i].Fear01 + fearDelta, 0.0f, 1.0f);
+                }
+                int trogIdx = i - TroglodyteAgentStartSlot;
+                if ((uint)trogIdx < TroglodyteAgentSlotCount)
+                {
+                    _troglodyteSomatics[trogIdx].Fear01 = Math.Clamp(_troglodyteSomatics[trogIdx].Fear01 + fearDelta, 0.0f, 1.0f);
+                }
+
+                witnessesAffected++;
+                peakFearDelta = MathF.Max(peakFearDelta, fearDelta);
+                peakMoraleDelta = MathF.Min(peakMoraleDelta, moraleDelta);
+            }
+        }
+
+        // 3. Colony logistics colonists (up to 256) via MoraleMomentum & CognitiveStress
+        if (_colonistLogistics != null)
+        {
+            int count = _colonistLogistics.ColonistCount;
+            for (int c = 0; c < count; c++)
+            {
+                if (!_colonistLogistics.TryGetColonistPosition(c, out var colPos)) continue;
+                if (System.Numerics.Vector3.DistanceSquared(colPos, strikePosition) > radiusSq) continue;
+
+                bool hasLos = _voxelWorld == null || PledgedCompanionRoster.HasLineOfSight(_voxelWorld, colPos + eyeOffset, strikeSightTarget);
+                if (!AnatomicalCombatResolver.EvaluateWitnessVisceralDelta(
+                    in intimidation,
+                    colPos,
+                    hasLos,
+                    witnessAggression01: 0.25f,
+                    witnessFearResistance01: 0.25f,
+                    out float fearDelta,
+                    out float moraleDelta,
+                    out float pressure) || pressure <= 0.02f)
+                {
+                    continue;
+                }
+
+                _colonistLogistics.AddMoraleAndStress(c, moraleDelta * 2.0f, fearDelta * 0.65f);
+
+                witnessesAffected++;
+                peakFearDelta = MathF.Max(peakFearDelta, fearDelta);
+                peakMoraleDelta = MathF.Min(peakMoraleDelta, moraleDelta);
+            }
+        }
+
+        // 4. Active Forgotten Beasts (non-striker witnesses)
+        for (int b = 0; b < _activeBeastCount; b++)
+        {
+            ref var beast = ref _forgottenBeasts[b];
+            if (beast.IsAlive == 0 || beast.EntityId == strikerEntityId) continue;
+            if (System.Numerics.Vector3.DistanceSquared(beast.Position, strikePosition) > radiusSq) continue;
+
+            bool hasLos = _voxelWorld == null || PledgedCompanionRoster.HasLineOfSight(_voxelWorld, beast.Position + new System.Numerics.Vector3(0.0f, 1.2f, 0.0f), strikeSightTarget);
+            float beastResistance = Math.Clamp(beast.Descriptor.MassKg / MathF.Max(beast.Descriptor.MassKg + (_combatSettings.HumanoidBodyMassKg * 2.0f), 1.0f), 0.20f, 0.92f);
+            if (!AnatomicalCombatResolver.EvaluateWitnessVisceralDelta(
+                in intimidation,
+                beast.Position,
+                hasLos,
+                witnessAggression01: 0.85f,
+                witnessFearResistance01: beastResistance,
+                out float fearDelta,
+                out float moraleDelta,
+                out float pressure) || pressure <= 0.02f)
+            {
+                continue;
+            }
+
+            beast.Vitality.Fear01 = Math.Clamp(beast.Vitality.Fear01 + fearDelta, 0.0f, 1.0f);
+            witnessesAffected++;
+            peakFearDelta = MathF.Max(peakFearDelta, fearDelta);
+            peakMoraleDelta = MathF.Min(peakMoraleDelta, moraleDelta);
+        }
+
+        // 5. Pledged companions: record witnessed mutilation when Hero is the striker, without blaming Hero for beast strikes
+        if (_companionRoster != null && _voxelWorld != null && strikerEntityId == HeroCombatEntityId && intimidation.IntimidationIntensity01 >= 0.40f)
+        {
+            _companionRoster.RecordEventSeenFrom(CompanionEvent.WitnessedDeath, (long)microTick, strikePosition, _voxelWorld, intimidation.RadiusMeters);
+        }
+
+        _visceralIntimidationView.Publish(new VisceralIntimidationSnapshot(
+            intimidation,
+            witnessesAffected,
+            peakFearDelta,
+            peakMoraleDelta,
+            microTick));
+    }
+
+    private static string FormatVisceralFeedbackSuffix(
+        in VisceralIntimidationEvent visceral,
+        int witnessesAffected,
+        float peakFearDelta,
+        float peakMoraleDelta)
+    {
+        if (!visceral.HasIntimidation || (visceral.IntimidationIntensity01 < 0.20f && witnessesAffected == 0 && !visceral.IsSevered))
+        {
+            return string.Empty;
+        }
+        return $" | Visceral shock: {visceral.IntimidationIntensity01:P0} ({witnessesAffected} witnesses, fear +{peakFearDelta:P0}, morale {peakMoraleDelta:+0%;-0%})";
+    }
+
+    private void LogSevereVisceralIntimidation(
+        in VisceralIntimidationEvent visceral,
+        int witnessesAffected,
+        float peakFearDelta,
+        float peakMoraleDelta)
+    {
+        if (!visceral.HasIntimidation || (visceral.IntimidationIntensity01 < 0.45f && !visceral.IsSevered))
+        {
+            return;
+        }
+
+        string severDetail = visceral.IsSevered ? $" ({visceral.SeveredLimbMassKg:F1} kg severed)" : string.Empty;
+        _commandChat?.AddLogMessage(
+            $"[color=#ffab91]💀 Visceral Intimidation:[/color] {visceral.StruckPart}{severDetail} shock {visceral.IntimidationIntensity01:P0} " +
+            $"(severity {visceral.WoundSeverity01:P0}, visibility {visceral.LimbVisibility01:P0}) -> " +
+            $"{witnessesAffected} witnesses shaken (peak fear +{peakFearDelta:P0}, morale {peakMoraleDelta:+0%;-0%}).");
     }
 }

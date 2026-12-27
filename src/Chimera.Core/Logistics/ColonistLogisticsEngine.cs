@@ -396,6 +396,38 @@ public sealed class ColonistLogisticsEngine
     public ref ColonistLogisticsRecord GetColonist(int index) => ref _colonists[index];
 
     /// <summary>
+    /// Reads the world-space position of colonist <paramref name="index"/> without exposing a mutable record ref (0B GC).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool TryGetColonistPosition(int index, out Vector3 position)
+    {
+        if ((uint)index >= (uint)_count)
+        {
+            position = Vector3.Zero;
+            return false;
+        }
+
+        position = _colonists[index].Position;
+        return true;
+    }
+
+    /// <summary>
+    /// Applies bounded visceral morale momentum and cognitive stress deltas to colonist <paramref name="index"/> (0B GC).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void AddMoraleAndStress(int index, float moraleMomentumDelta, float cognitiveStressDelta)
+    {
+        if ((uint)index >= (uint)_count)
+        {
+            return;
+        }
+
+        ref var somatic = ref _colonists[index].Somatic;
+        somatic.MoraleMomentum = Math.Clamp(somatic.MoraleMomentum + moraleMomentumDelta, -1.0f, 1.0f);
+        somatic.CognitiveStress = Math.Clamp(somatic.CognitiveStress + cognitiveStressDelta, 0.0f, 1.0f);
+    }
+
+    /// <summary>
     /// Sets the emergent social/culture-seeking utility bias for a colonist (0 = baseline, &gt; 0 biases toward <see cref="ColonistUtilityAction.SocializeAtTavern"/>).
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

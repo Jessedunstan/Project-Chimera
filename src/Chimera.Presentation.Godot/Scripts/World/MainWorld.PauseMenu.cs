@@ -387,6 +387,15 @@ public partial class MainWorld
         };
         worldVbox.AddChild(navBtn);
 
+        var mpBtn = new Button { Text = "🌐 Multiplayer & Portals [F7]", CustomMinimumSize = new Vector2(380, 32) };
+        mpBtn.AddThemeFontSizeOverride("font_size", 12);
+        mpBtn.Pressed += () =>
+        {
+            TogglePause();
+            ToggleMultiplayerPortalModal();
+        };
+        worldVbox.AddChild(mpBtn);
+
         // ==================== TAB 3: ⌨️ Controls Guide ====================
         var guideMargin = new MarginContainer { Name = "⌨️ Controls Guide" };
         guideMargin.AddThemeConstantOverride("margin_left", 14);
@@ -424,6 +433,7 @@ public partial class MainWorld
         AddGuideRow("Inventory / Creative Palette:", "E (Colony storage & crafting inventory)");
         AddGuideRow("Diagnostic Telemetry HUD:", "F3 (Toggle 60Hz profiling HUD)");
         AddGuideRow("Scenario Navigator Modal:", "F4 (Browse 44+ interactive testbeds)");
+        AddGuideRow("Multiplayer & Portals:", "F7 or /multiplayer (Host, Join & Friends Roster)");
         AddGuideRow("Command Chat Console:", "T or / (Commands: /music, /sound, /volume, /phrase, etc.)");
         AddGuideRow("Pause & Options Menu:", "Esc (Simulation pause, Audio, Graphics, Controls)");
 

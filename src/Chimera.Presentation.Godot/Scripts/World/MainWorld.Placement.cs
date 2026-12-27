@@ -1,9 +1,12 @@
 using Godot;
 using Chimera.Core.Ecology;
 using Chimera.Core.Macro.Hydrology;
+using Chimera.Core.Macro.Items;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Voxels;
 using Chimera.Presentation.Godot.Camera;
+using Chimera.Presentation.Godot.Game;
+using Chimera.Presentation.Godot.Voxel;
 using SVector3 = System.Numerics.Vector3;
 
 namespace Chimera.Presentation.Godot.World;
@@ -37,10 +40,9 @@ public partial class MainWorld
             _heroArm.UpdateLocomotion(_cameraController.HeroVelocity, _cameraController.IsGrounded, _cameraController.IsSprinting, (float)GetProcessDeltaTime(), radialUp);
         }
 
-        if (_isRadialHollowEarthMode)
+        if (IsRadialHollowEarthActive)
         {
-            _placementPreviewBox.Visible = false;
-            _miningOverlay?.SetSelectedBlock(0, 0, 0, hasTarget: false);
+            UpdateRadialHollowEarthPlacementPreview();
             return;
         }
 
@@ -439,5 +441,79 @@ public partial class MainWorld
         if (!_voxelWorld.GetVoxel(x, y, z + 1).IsSolid) mask |= 16; // +Z
         if (!_voxelWorld.GetVoxel(x, y, z - 1).IsSolid) mask |= 32; // -Z
         return mask;
+    }
+
+    private MaterialId ResolveRadialPlacementMaterial()
+    {
+        if (_architectMenu != null && _architectMenu.CurrentSelection.Material != MaterialId.None)
+        {
+            return _architectMenu.CurrentSelection.Material;
+        }
+        if (GameManager.IsCreativeMode && _creativeEquippedMaterial != MaterialId.None)
+        {
+            return _creativeEquippedMaterial;
+        }
+        if (_tactileHotbarHud != null)
+        {
+            var archetype = MicroVoxelItemCatalog.ResolveHotbarArchetype(_tactileHotbarHud.ActiveItem.Key);
+            var def = SimItemArchetypeRegistry.GetDefinition(archetype);
+            if (def.Classification == SimItemClassification.SolidVoxelBlock && def.DefaultMaterial != MaterialId.None)
+            {
+                return def.DefaultMaterial;
+            }
+        }
+        return MaterialId.RockLimestone;
+    }
+
+    private void UpdateRadialHollowEarthPlacementPreview()
+    {
+        if (_placementPreviewBox == null || _cameraController?.Camera == null || _radialHollowLoop == null) return;
+
+        var cam = _cameraController.Camera;
+        Vector3 camPos = cam.GlobalPosition;
+        Vector3 camFwd = -cam.GlobalTransform.Basis.Z;
+        SVector3 origin = new(camPos.X, camPos.Y, camPos.Z);
+        SVector3 dir = new(camFwd.X, camFwd.Y, camFwd.Z);
+
+        bool hit;
+        int hx, hy, hz, px, py, pz;
+        lock (_radialHollowLock)
+        {
+            hit = _radialHollowLoop.RaycastSolidVoxel(origin, dir, 8.0f, out hx, out hy, out hz, out px, out py, out pz);
+        }
+
+        if (!hit)
+        {
+            _placementPreviewBox.Visible = false;
+            _miningOverlay?.SetSelectedBlock(0, 0, 0, hasTarget: false);
+            return;
+        }
+
+        Chimera.Core.Voxels.Voxel hitVoxel;
+        lock (_radialHollowLock)
+        {
+            hitVoxel = _radialHollowLoop.World.GetVoxel(hx, hy, hz);
+        }
+
+        _miningOverlay?.SetSelectedBlock(hx, hy, hz, hasTarget: hitVoxel.IsSolid && hitVoxel.Material != MaterialId.RockSlade);
+        _targetedBlockTelemetry = $"{hitVoxel.Material} at ({hx}, {hy}, {hz}) [Hollow Earth]";
+
+        Vector3 faceNormal = new(px - hx, py - hy, pz - hz);
+        if (faceNormal.LengthSquared() < 0.1f) faceNormal = Vector3.Up;
+        Vector3 faceCenter = new Vector3(hx + 0.5f, hy + 0.5f, hz + 0.5f) + faceNormal * 0.505f;
+        _placementPreviewBox.GlobalPosition = faceCenter;
+        if (MathF.Abs(faceNormal.X) > 0.5f)
+            _placementPreviewBox.Scale = new Vector3(0.015f, 0.96f, 0.96f);
+        else if (MathF.Abs(faceNormal.Y) > 0.5f)
+            _placementPreviewBox.Scale = new Vector3(0.96f, 0.015f, 0.96f);
+        else
+            _placementPreviewBox.Scale = new Vector3(0.96f, 0.96f, 0.015f);
+
+        if (_previewMaterial != null)
+        {
+            float pulse = 0.25f + 0.15f * MathF.Sin((float)Time.GetTicksMsec() * 0.005f);
+            _previewMaterial.AlbedoColor = new Color(0.98f, 0.96f, 0.88f, 0.20f + 0.08f * pulse);
+        }
+        _placementPreviewBox.Visible = true;
     }
 }

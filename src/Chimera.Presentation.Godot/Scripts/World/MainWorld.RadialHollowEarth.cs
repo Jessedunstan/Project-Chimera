@@ -97,8 +97,14 @@ public partial class MainWorld
     private readonly global::Godot.Collections.Array _radialMeshArrays = CreateRadialMeshArrayBuffer();
     private MultiMeshInstance3D? _radialGrazerMultiMeshInst;
     private MultiMesh? _radialGrazerMultiMesh;
+    private MultiMeshInstance3D? _radialTitanGrazerMultiMeshInst;
+    private MultiMesh? _radialTitanGrazerMultiMesh;
     private MultiMeshInstance3D? _radialPredatorMultiMeshInst;
     private MultiMesh? _radialPredatorMultiMesh;
+    private MultiMeshInstance3D? _radialWyrmMultiMeshInst;
+    private MultiMesh? _radialWyrmMultiMesh;
+    private MultiMeshInstance3D? _radialStalkerMultiMeshInst;
+    private MultiMesh? _radialStalkerMultiMesh;
     private MultiMeshInstance3D? _radialFluidMultiMeshInst;
     private MultiMesh? _radialFluidMultiMesh;
     private ulong _radialLastRenderedTick = ulong.MaxValue;
@@ -191,6 +197,7 @@ public partial class MainWorld
                 seed: seed,
                 spawnPlanetoidIndex: pSpawnIdx,
                 maxEntities: 32);
+            _radialHollowLoop.UseSmoothSdf = _initialMesherSmooth;
             _radialHollowLoop.SpawnDefaultEcology(grazersPerHemisphere: 2, predatorsPerHemisphere: 1);
 
             _radialLoadedChunks.Clear();
@@ -566,6 +573,19 @@ public partial class MainWorld
                 _radialHollowLoop.TryMountOrDismount();
             }
 
+            if (mineReq || strikeReq)
+            {
+                int slotIdx = Math.Clamp(_activeHotbarSlot - 1, 0, Math.Max(0, _hotbarSlots.Length - 1));
+                lock (_hotbarLock)
+                {
+                    if (slotIdx < _hotbarSlots.Length)
+                    {
+                        _radialHollowLoop.SetPlayerStriker(in _hotbarSlots[slotIdx].CurrentGeometry);
+                    }
+                }
+            }
+
+            MaterialId placeMat = ResolveRadialPlacementMaterial();
             var loopInput = new HollowEarthPlayerInput(
                 moveDirection: moveInput.MoveDirection,
                 jump: moveInput.Jump,
@@ -575,7 +595,7 @@ public partial class MainWorld
                 injectWaterRequested: waterReq,
                 forceStructuralScan: false,
                 useExplicitTarget: false,
-                placeMaterial: MaterialId.RockLimestone,
+                placeMaterial: placeMat,
                 aimDirection: aimDir,
                 moveSpeed: moveInput.MoveSpeed,
                 jumpSpeed: moveInput.JumpSpeed,
@@ -923,10 +943,23 @@ public partial class MainWorld
         if (_landmarkCompassLabel != null && IsInstanceValid(_landmarkCompassLabel))
         {
             var sunClass = (RadialSurfaceClassification)snap.Summary.PlayerSunClassification;
+            float nearestPlanetDist = float.MaxValue;
+            int nearestPlanetIdx = -1;
+            for (int i = 0; i < _radialPlanetoidField.Count; i++)
+            {
+                float d = SVector3.Distance(snap.PlayerBody.Position, _radialPlanetoidField.GetEntry(i).Center);
+                if (d < nearestPlanetDist)
+                {
+                    nearestPlanetDist = d;
+                    nearestPlanetIdx = i;
+                }
+            }
+
+            string planetInfo = nearestPlanetIdx >= 0 ? $" | 🪐 P{nearestPlanetIdx}: {nearestPlanetDist:F0}m" : "";
+            string mountInfo = _radialFlyingMountSnapshot.IsRidden ? " | 🐉 Flying" : "";
             _landmarkCompassLabel.Text =
-                $"Radial Hollow Earth | Pos ({snap.PlayerBody.Position.X:F0},{snap.PlayerBody.Position.Y:F0},{snap.PlayerBody.Position.Z:F0}) | " +
-                $"Up=-gDir ({snap.PlayerBody.Up.X:F2},{snap.PlayerBody.Up.Y:F2},{snap.PlayerBody.Up.Z:F2}) | " +
-                $"Grounded={snap.PlayerBody.IsGrounded} | SunDot={snap.PlayerSun.SunDot:F2}";
+                $"🌍 Hollow Earth | Pos ({snap.PlayerBody.Position.X:F0},{snap.PlayerBody.Position.Y:F0},{snap.PlayerBody.Position.Z:F0}) | " +
+                $"Sun={snap.PlayerSun.SunDot:F2} ({sunClass}) | 🦎 {snap.Summary.AliveGrazers}G/{snap.Summary.AlivePredators}P | 💧 {snap.Summary.TotalWaterVolume}L{planetInfo}{mountInfo} | [F4] Scenarios | [R] Mount | [F] Ride";
         }
     }
 
@@ -935,7 +968,10 @@ public partial class MainWorld
         if (_radialGrazerMultiMesh == null || _radialPredatorMultiMesh == null) return;
 
         int grazerVis = 0;
+        int titanVis = 0;
         int predatorVis = 0;
+        int wyrmVis = 0;
+        int stalkerVis = 0;
 
         for (int i = 0; i < entityCount; i++)
         {
@@ -954,56 +990,73 @@ public partial class MainWorld
 
             float roleScale = e.Role switch
             {
-                HollowEarthEntityRole.ManaTitanGrazer => 1.85f,
-                HollowEarthEntityRole.AbyssalManaWyrm => 2.10f,
+                HollowEarthEntityRole.ManaTitanGrazer => 1.45f,
+                HollowEarthEntityRole.AbyssalManaWyrm => 1.65f,
                 HollowEarthEntityRole.LuminousStalker => 1.15f,
-                _ => 0.75f
+                _ => 0.80f
             };
             Basis basis = new Basis(right, up, -fwd) * Basis.FromScale(new GVector3(roleScale, roleScale, roleScale));
             GVector3 pos = new(e.Body.Position.X, e.Body.Position.Y, e.Body.Position.Z);
             var xf = new Transform3D(basis, pos);
 
-            if ((e.Role == HollowEarthEntityRole.ManaGrazer || e.Role == HollowEarthEntityRole.ManaTitanGrazer) &&
-                grazerVis < _radialGrazerMultiMesh.InstanceCount)
+            if (e.Role == HollowEarthEntityRole.ManaGrazer && grazerVis < _radialGrazerMultiMesh.InstanceCount)
             {
                 _radialGrazerMultiMesh.SetInstanceTransform(grazerVis, xf);
-                GColor gCol = e.Role == HollowEarthEntityRole.ManaTitanGrazer
-                    ? new GColor(0.18f, 1.0f, 0.85f)
-                    : (e.IsGrazing != 0 ? new GColor(0.32f, 0.96f, 0.72f) : new GColor(0.24f, 0.80f, 0.94f));
+                GColor gCol = e.IsGrazing != 0 ? new GColor(0.32f, 0.96f, 0.72f) : new GColor(0.24f, 0.80f, 0.94f);
                 _radialGrazerMultiMesh.SetInstanceColor(grazerVis, gCol);
                 grazerVis++;
             }
-            else if ((e.Role == HollowEarthEntityRole.Predator ||
-                      e.Role == HollowEarthEntityRole.AbyssalManaWyrm ||
-                      e.Role == HollowEarthEntityRole.LuminousStalker) &&
-                     predatorVis < _radialPredatorMultiMesh.InstanceCount)
+            else if (e.Role == HollowEarthEntityRole.ManaTitanGrazer && _radialTitanGrazerMultiMesh != null && titanVis < _radialTitanGrazerMultiMesh.InstanceCount)
+            {
+                _radialTitanGrazerMultiMesh.SetInstanceTransform(titanVis, xf);
+                _radialTitanGrazerMultiMesh.SetInstanceColor(titanVis, new GColor(0.18f, 1.0f, 0.85f));
+                titanVis++;
+            }
+            else if (e.Role == HollowEarthEntityRole.Predator && predatorVis < _radialPredatorMultiMesh.InstanceCount)
             {
                 _radialPredatorMultiMesh.SetInstanceTransform(predatorVis, xf);
-                GColor pCol = e.Role switch
-                {
-                    HollowEarthEntityRole.AbyssalManaWyrm => new GColor(0.78f, 0.22f, 0.98f),
-                    HollowEarthEntityRole.LuminousStalker => new GColor(1.0f, 0.55f, 0.18f),
-                    _ => new GColor(0.95f, 0.30f, 0.25f)
-                };
-                _radialPredatorMultiMesh.SetInstanceColor(predatorVis, pCol);
+                _radialPredatorMultiMesh.SetInstanceColor(predatorVis, new GColor(0.95f, 0.30f, 0.25f));
                 predatorVis++;
+            }
+            else if (e.Role == HollowEarthEntityRole.AbyssalManaWyrm && _radialWyrmMultiMesh != null && wyrmVis < _radialWyrmMultiMesh.InstanceCount)
+            {
+                _radialWyrmMultiMesh.SetInstanceTransform(wyrmVis, xf);
+                _radialWyrmMultiMesh.SetInstanceColor(wyrmVis, new GColor(0.78f, 0.22f, 0.98f));
+                wyrmVis++;
+            }
+            else if (e.Role == HollowEarthEntityRole.LuminousStalker && _radialStalkerMultiMesh != null && stalkerVis < _radialStalkerMultiMesh.InstanceCount)
+            {
+                _radialStalkerMultiMesh.SetInstanceTransform(stalkerVis, xf);
+                _radialStalkerMultiMesh.SetInstanceColor(stalkerVis, new GColor(1.0f, 0.55f, 0.18f));
+                stalkerVis++;
             }
         }
 
         _radialGrazerMultiMesh.VisibleInstanceCount = grazerVis;
+        if (_radialTitanGrazerMultiMesh != null) _radialTitanGrazerMultiMesh.VisibleInstanceCount = titanVis;
         _radialPredatorMultiMesh.VisibleInstanceCount = predatorVis;
+        if (_radialWyrmMultiMesh != null) _radialWyrmMultiMesh.VisibleInstanceCount = wyrmVis;
+        if (_radialStalkerMultiMesh != null) _radialStalkerMultiMesh.VisibleInstanceCount = stalkerVis;
     }
 
     private void UpdateRadialFluidMultiMesh()
     {
         if (_radialFluidMultiMesh == null) return;
         int vis = Math.Min(_radialFluidCellsScratch.Count, _radialFluidMultiMesh.InstanceCount);
+        SVector3 center = _radialHollowConfig.SphereCenter;
         for (int i = 0; i < vis; i++)
         {
             RadialFluidRenderCell c = _radialFluidCellsScratch[i];
             float fill = Math.Clamp(c.Depth / 7.0f, 0.2f, 1.0f);
-            var basis = Basis.FromScale(new GVector3(0.94f, 0.94f * fill, 0.94f));
-            var pos = new GVector3(c.X + 0.5f, c.Y + 0.5f, c.Z + 0.5f);
+            GVector3 pos = new(c.X + 0.5f, c.Y + 0.5f, c.Z + 0.5f);
+
+            // Orient water meniscus tangent to local radial gravity (up = -gDir toward Dragon Sun)
+            GVector3 gDir = new(pos.X - center.X, pos.Y - center.Y, pos.Z - center.Z);
+            GVector3 up = gDir.LengthSquared() > 1e-6f ? (-gDir).Normalized() : GVector3.Up;
+            GVector3 refFwd = MathF.Abs(up.Y) < 0.9f ? GVector3.Forward : GVector3.Right;
+            GVector3 right = refFwd.Cross(up).Normalized();
+            GVector3 fwd = up.Cross(right).Normalized();
+            Basis basis = new Basis(right, up, fwd) * Basis.FromScale(new GVector3(1.05f, 0.95f * fill, 1.05f));
             _radialFluidMultiMesh.SetInstanceTransform(i, new Transform3D(basis, pos));
         }
         _radialFluidMultiMesh.VisibleInstanceCount = vis;
@@ -1158,48 +1211,23 @@ public partial class MainWorld
 
         if (_radialGrazerMultiMeshInst == null || !IsInstanceValid(_radialGrazerMultiMeshInst))
         {
-            ArrayMesh grazerMesh = VoxelToolMeshBuilder.BuildMesh(
-                CreatureMicroVoxelSculptor.BuildCreatureModel(CreatureSpeciesId.WhiteLizard));
-            var grazerMat = VoxelToolMeshBuilder.CreateMaterial();
-            grazerMat.CullMode = BaseMaterial3D.CullModeEnum.Back;
-            _radialGrazerMultiMesh = new MultiMesh
-            {
-                TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
-                UseColors = true,
-                InstanceCount = 32,
-                VisibleInstanceCount = 0,
-                Mesh = grazerMesh
-            };
-            _radialGrazerMultiMeshInst = new MultiMeshInstance3D
-            {
-                Name = "RadialHollowGrazers",
-                Multimesh = _radialGrazerMultiMesh,
-                MaterialOverride = grazerMat
-            };
-            _radialHollowRoot.AddChild(_radialGrazerMultiMeshInst);
+            (_radialGrazerMultiMesh, _radialGrazerMultiMeshInst) = CreateRadialCreatureMultiMesh("RadialHollowGrazers", CreatureSpeciesId.CyanLizard);
         }
-
+        if (_radialTitanGrazerMultiMeshInst == null || !IsInstanceValid(_radialTitanGrazerMultiMeshInst))
+        {
+            (_radialTitanGrazerMultiMesh, _radialTitanGrazerMultiMeshInst) = CreateRadialCreatureMultiMesh("RadialHollowTitanGrazers", CreatureSpeciesId.ForgottenBeastQuadruped);
+        }
         if (_radialPredatorMultiMeshInst == null || !IsInstanceValid(_radialPredatorMultiMeshInst))
         {
-            ArrayMesh predatorMesh = VoxelToolMeshBuilder.BuildMesh(
-                CreatureMicroVoxelSculptor.BuildCreatureModel(CreatureSpeciesId.RedLizardApex));
-            var predatorMat = VoxelToolMeshBuilder.CreateMaterial();
-            predatorMat.CullMode = BaseMaterial3D.CullModeEnum.Back;
-            _radialPredatorMultiMesh = new MultiMesh
-            {
-                TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
-                UseColors = true,
-                InstanceCount = 32,
-                VisibleInstanceCount = 0,
-                Mesh = predatorMesh
-            };
-            _radialPredatorMultiMeshInst = new MultiMeshInstance3D
-            {
-                Name = "RadialHollowPredators",
-                Multimesh = _radialPredatorMultiMesh,
-                MaterialOverride = predatorMat
-            };
-            _radialHollowRoot.AddChild(_radialPredatorMultiMeshInst);
+            (_radialPredatorMultiMesh, _radialPredatorMultiMeshInst) = CreateRadialCreatureMultiMesh("RadialHollowPredators", CreatureSpeciesId.RedLizardApex);
+        }
+        if (_radialWyrmMultiMeshInst == null || !IsInstanceValid(_radialWyrmMultiMeshInst))
+        {
+            (_radialWyrmMultiMesh, _radialWyrmMultiMeshInst) = CreateRadialCreatureMultiMesh("RadialHollowAbyssalWyrms", CreatureSpeciesId.ForgottenBeastSerpent);
+        }
+        if (_radialStalkerMultiMeshInst == null || !IsInstanceValid(_radialStalkerMultiMeshInst))
+        {
+            (_radialStalkerMultiMesh, _radialStalkerMultiMeshInst) = CreateRadialCreatureMultiMesh("RadialHollowLuminousStalkers", CreatureSpeciesId.SubterraneanTroglodyte);
         }
 
         if (_radialFluidMultiMeshInst == null || !IsInstanceValid(_radialFluidMultiMeshInst))
@@ -1229,6 +1257,29 @@ public partial class MainWorld
         }
 
         EnsureRadialTreesInitializedUnsafe();
+    }
+
+    private (MultiMesh Mesh, MultiMeshInstance3D Instance) CreateRadialCreatureMultiMesh(string nodeName, CreatureSpeciesId species)
+    {
+        ArrayMesh mesh = VoxelToolMeshBuilder.BuildMesh(CreatureMicroVoxelSculptor.BuildCreatureModel(species));
+        var mat = VoxelToolMeshBuilder.CreateMaterial();
+        mat.CullMode = BaseMaterial3D.CullModeEnum.Back;
+        var mm = new MultiMesh
+        {
+            TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+            UseColors = true,
+            InstanceCount = 32,
+            VisibleInstanceCount = 0,
+            Mesh = mesh
+        };
+        var inst = new MultiMeshInstance3D
+        {
+            Name = nodeName,
+            Multimesh = mm,
+            MaterialOverride = mat
+        };
+        _radialHollowRoot!.AddChild(inst);
+        return (mm, inst);
     }
 
     private void UploadRadialChunkMesh(ChunkCoord coord, ChunkMeshData chunkMesh)

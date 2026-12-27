@@ -123,6 +123,7 @@ public partial class MainWorld
                     seed: seed,
                     spawnPlanetoidIndex: -1,
                     maxEntities: 32);
+                _radialHollowLoop.UseSmoothSdf = _initialMesherSmooth;
                 _radialHollowLoop.SpawnDefaultEcology(grazersPerHemisphere: 2, predatorsPerHemisphere: 1);
 
                 _radialLoadedChunks.Clear();
