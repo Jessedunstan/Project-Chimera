@@ -1,4 +1,4 @@
----
+﻿---
 title: "Application Block Diagram & Class Hierarchy"
 category: "architecture"
 status: "stable"
@@ -16,10 +16,10 @@ source_files:
   - "src/Chimera.Core/Macro/Mechanisms/DfMechanicalPowerGrid.cs"
   - "src/Chimera.Core/Macro/Atmosphere/DfAtmosphericWeatherEngine.cs"
   - "src/Chimera.Core/Macro/Hydrology/DfFluvialBasinEngine.cs"
-  - "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs"
+  - "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.cs" # TEST SEED 3249654f4f44954
   - "src/Chimera.Presentation.Godot/Scripts/Voxel/VoxelWorldPresentation.cs"
   - "src/Chimera.Presentation.Godot/Scripts/Voxel/VoxelSliceCapRenderer.cs"
-  - "src/Chimera.Presentation.Godot/Scripts/Scenes/DesignLabWorld.cs"
+  - "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.Startup.WorldGen.cs"
 depends_on:
   - "wiki/architecture/model_view_isolation.md"
 ---
@@ -45,7 +45,7 @@ flowchart TD
         GVM["GreedyVoxelMesher.cs (Client Dual-Surface Meshing)"]
         VR["VoxelRaycast.cs (Interactive Mining & Placing DDA)"]
         Shaders["voxel_terrain.gdshader & voxel_fluid.gdshader (cull_back, Thermal, Depth-Fade)"]
-        DLW["DesignLabWorld.cs (3D Interactive Proving Ground Viewport)"]
+        TSPG["MainWorld.cs (TEST SEED 3249654f4f44954 Proving Grounds)"]
         SQAC["SafeQuitAutomatedCapture (DisplayServer.TtsStop + System.Environment.Exit)"]
         ALEM["DwarvenAlembicStation (Dual-Retort In-World Distillation)"]
     end

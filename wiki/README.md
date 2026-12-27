@@ -1,8 +1,8 @@
----
+﻿---
 title: "Project Chimera — Living Wiki Front Door & Master Index"
 category: "index"
 status: "stable"
-last_updated: "2026-12-24"
+last_updated: "2026-12-27"
 owner_role: "reference-coordinator"
 source_files:
   - "docs/PRD_MASTER.md"
@@ -166,6 +166,18 @@ flowchart LR
 
 ## 6. Current System Health & Verification Status
 - **Requirements Watchdog:** `75 / 75 PASS` (`GAPS=0`, `CoreViolations=0`, incl. `REQ-ORB-01..14` & `REQ-PRT-01..09`)
-- **Bridge Coverage:** `22 / 22` subsystems rendered (`0` pending), `0` Godot leaks in `Chimera.Core` (`586` Godot-reachable Core type files, `2` Tool-Only, `0` Core-Orphaned)
+- **Bridge Coverage:** `22 / 22` legacy bridge-tracked subsystems rendered (`0` pending in `audit_bridge_coverage.ps1`), while [presentation_coverage_matrix.md](presentation/presentation_coverage_matrix.md) tracks `137` `🟢` rendered and `7` `🟡` in-flight rows (`144` total across Sections 2.1–2.6, with all `7` `🟡` rows in Section 2.5); `0` Godot leaks in `Chimera.Core` (`627` Core type files: `625` Live, `2` Tool-Only, `0` Core-Orphaned)
 - **Creature Pipeline:** Mandatory **5-Stage Creature Creation Pipeline** ([CREATURE_REFERENCE_CATALOG.md §1A](../docs/CREATURE_REFERENCE_CATALOG.md))
 - **Active Dimension & Ported Systems:** Playable `--radial-hollow-earth`, `PROJECT GOD` systems (`SmoothMeshFractureRemesher`, `BiologicalImperativeNeuroEngine`, `GranularCohesionAndCompactionEngine`, `ForgeCreatureRigLoader`, `[F6]` `TestSeedNavigatorOverlay`)
+- **Newly Landed Multi-Physics, Transport, Telemetry, Multiplayer & Circadian Systems:**
+  - `CryogenicBrinePipeEngine` (`src/Chimera.Core/Physics/CryogenicBrinePipeEngine.cs` → `MainWorld.CryoBrinePipes.cs`, `/cryopipe`)
+  - `PiezoCrystalResonatorEngine` (`src/Chimera.Core/Physics/PiezoCrystalResonatorEngine.cs` → `MainWorld.PiezoResonators.cs`, `/piezo`)
+  - `GeothermalSteamTurbineEngine` (`src/Chimera.Core/Physics/GeothermalSteamTurbineEngine.cs` → `MainWorld.GeothermalTurbines.cs`, `/turbine`)
+  - `FungalMyceliumTelegraphEngine` (`src/Chimera.Core/Ecology/FungalMyceliumTelegraphEngine.cs` → `MainWorld.MyceliumTelegraph.cs`, `/mycelium`)
+  - `MagneticMonorailCouplerEngine` (`src/Chimera.Core/Transport/MagneticMonorailCouplerEngine.cs` → `MainWorld.MagneticMonorail.cs`, `/monorail`)
+  - `AbyssalSonarCartographyEngine` (`src/Chimera.Core/Navigation/AbyssalSonarCartographyEngine.cs` → `MainWorld.AbyssalSonar.cs`, `/sonar`)
+  - `TectonicSeismicGridEngine` (`src/Chimera.Core/Physics/TectonicSeismicGridEngine.cs` → `MainWorld.TectonicSeismicGrid.cs`, `/seismic`)
+  - `OrbitalBeaconRelayEngine` (`src/Chimera.Core/Telemetry/OrbitalBeaconRelayEngine.cs` → `MainWorld.OrbitalBeaconRelay.cs`, `/beacon`)
+  - `PortalMultiplayerSessionEngine`, `AirshipCrewStationEngine`, `PortalCaravanSyncEngine` (`src/Chimera.Core/Multiplayer/` → `MainWorld.MultiplayerPortal.cs`, `MultiplayerPortalModal.cs`, `MainWorld.CoopAirshipAndGateSync.cs`, `/multiplayer`, `/airshipcrew`, `/gatesync`)
+  - `WorldDaylightCycle` (`src/Chimera.Core/Ecology/WorldDaylightCycle.cs` + `CavernAtmosphereBlender.EvaluateDayNight` → `MainWorld.Process.Atmosphere.cs`, `MainWorld.EcologyBridge.cs`, `MainWorld.SimulationWorker.cs`)
+- **Allostatic Meta-Breakthrough Blueprint:** [`ALLOSTATIC_META_BREAKTHROUGH_BLUEPRINT.md`](../docs/ALLOSTATIC_META_BREAKTHROUGH_BLUEPRINT.md) — 3-round combinatorial synthesis (`B1..B4 → C1, C2 → M1: Unified Allostatic Chimera Core`).
