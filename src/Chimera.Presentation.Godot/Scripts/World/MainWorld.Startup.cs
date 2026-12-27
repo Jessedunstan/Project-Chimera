@@ -241,6 +241,8 @@ public partial class MainWorld
         InitTectonicSeismicGrid();
         InitMagneticMonorail();
         InitAbyssalSonar();
+        InitGeothermalTurbines();
+        InitMyceliumTelegraph();
         if (_isRadialHollowEarthMode)
         {
             InitRadialHollowEarth();

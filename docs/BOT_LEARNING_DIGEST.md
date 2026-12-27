@@ -1,6 +1,6 @@
 ﻿# Bot & Test-Seed Proof Learning Digest
 
-> **Generated:** 2026-12-27 21:57:07 | **Generator:** `scripts/distill_bot_test_logs.ps1`
+> **Generated:** 2026-12-28 00:43:47 | **Generator:** `scripts/distill_bot_test_logs.ps1`
 
 | Metric | Value |
 |---|---:|

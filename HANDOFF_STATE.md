@@ -1,17 +1,17 @@
 # Project Chimera — Handoff State
 
-- **From:** `1 - COMMANDER (Mainline & Gameplay)` (Overnight `/do-all` + `/goal` Complete — `MagneticMonorail` + `AbyssalSonar` Integrated)
+- **From:** `1 - COMMANDER (Mainline & Gameplay)` (`GeothermalSteamTurbines` + `FungalMyceliumTelegraph` Integrated)
 - **Target Chat:** `1 - COMMANDER (Mainline & Gameplay)` (Successor)
 - **Archive:** Older sprint handoffs are stored in `docs/archive/`.
 
 ## Next Thing To Do
 1. **Await Next Owner Directive / Optional Shaun Tracks:**
-   - All `/do-all` + `/work-overnight` + `/goal` items are complete (`verify_all.ps1` `15/15` green, `3276/3276` tests passing, `CoreOrphan=0`, `StagingLinkedNoCaller=0`, `StagingOnly=0`).
-   - Two next-wave `OPEN_FOR_SHAUN` tracks (`branch_shaun_geothermal_steam_turbines`, `branch_shaun_fungal_mycelium_telegraph`) are registered in `docs/architecture/BRANCH_ROADMAP_BOARD.json`.
+   - Both `OPEN_FOR_SHAUN` tracks (`branch_shaun_geothermal_steam_turbines`, `branch_shaun_fungal_mycelium_telegraph`) are integrated (`verify_all.ps1` `15/15` green, `3282/3282` tests passing, `CoreOrphan=0`, `StagingLinkedNoCaller=0`, `StagingOnly=0`).
+   - Two next-wave `OPEN_FOR_SHAUN` tracks (`branch_shaun_cryogenic_brine_pipes`, `branch_shaun_piezo_crystal_resonators`) are registered in `docs/architecture/BRANCH_ROADMAP_BOARD.json`.
 
 ## Latest Completed Integration
-- **`branch_shaun_magnetic_monorail_couplers` (`MagneticMonorailCouplerEngine`, `MainWorld.MagneticMonorail.cs`):**
-  - Pure C# `0B`-GC spring-damper coupled train physics, linear-induction thrust, continuous eddy-current braking, `IVoxelVolume` guideway clearance & `OreSkyStone` levitation gap dynamics, sculpted micro-voxel bogies (`VoxelToolMeshBuilder`), CW `ArrayMesh` guideway, `/monorail`, and `F3` overlay.
-- **`branch_shaun_abyssal_sonar_cartography` (`AbyssalSonarCartographyEngine`, `MainWorld.AbyssalSonar.cs`):**
-  - Pure C# `0B`-GC 3D Amanatides-Woo DDA acoustic raymarch (`16 x 6` beams), UNESCO hydrostatic sound-speed & acoustic impedance reflection, `32x32` bathymetric grid, pooled CW `ArrayMesh` contour markers, `Label3D` telemetry, `/sonar`, and `F3` overlay.
-- **Previous Milestones:** `402a770` (`OrbitalBeaconRelay` + `TectonicSeismicGrid`) and `4e3a982` (ENet Multiplayer Portals & Friends `[F7]` + `CoopAirshipCrew` + `MultiverseGateSync` + `VisceralIntimidation`).
+- **`branch_shaun_geothermal_steam_turbines` (`GeothermalSteamTurbineEngine`, `MainWorld.GeothermalTurbines.cs`):**
+  - Pure C# `0B`-GC Rankine-cycle geothermal steam turbine engine sampling `IVoxelVolume` magma/water strata, condenser cooling, PI overspeed governor + 4200 RPM trip latch, `DfThermodynamicsEngine` cavern exhaust coupling, sculpted micro-voxel housing/rotor (`VoxelToolMeshBuilder`), `/turbine` command, and `F3` overlay telemetry.
+- **`branch_shaun_fungal_mycelium_telegraph` (`FungalMyceliumTelegraphEngine`, `MainWorld.MyceliumTelegraph.cs`):**
+  - Pure C# `0B`-GC bio-electric leaky-integrate-and-fire mycelial telegraph network sampling `IVoxelVolume` soil moisture & water conductance, enforcing 30-tick refractory windows and `24m` hypha cascades, procedural CW `ArrayMesh` fungal caps, `ImmediateMesh` pulse filaments, `/mycelium` command, and `F3` overlay telemetry.
+- **Previous Milestones:** `5b4e442` (`MagneticMonorail` + `AbyssalSonar`), `402a770` (`OrbitalBeaconRelay` + `TectonicSeismicGrid`), `4e3a982` (ENet Multiplayer Portals & Friends `[F7]` + `CoopAirshipCrew` + `MultiverseGateSync` + `VisceralIntimidation`).

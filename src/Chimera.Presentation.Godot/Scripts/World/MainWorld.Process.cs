@@ -84,6 +84,8 @@ public partial class MainWorld
         RenderTectonicSeismicGrid();
         RenderMagneticMonorail();
         RenderAbyssalSonar();
+        RenderGeothermalTurbines();
+        RenderMyceliumTelegraph();
         ProcessHeroFluidAndCaveInEvents();
         if (_fluidVfxSite != null)
         {

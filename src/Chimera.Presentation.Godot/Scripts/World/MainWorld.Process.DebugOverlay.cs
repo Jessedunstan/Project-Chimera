@@ -306,6 +306,16 @@ public partial class MainWorld
                 ? $"Abyssal Sonar: Submerged={(sonarSnap.Summary.IsEmitterSubmerged != 0 ? "Yes" : "No")} | Depth={sonarSnap.Summary.SubmersionDepthMeters:F1}m | c={sonarSnap.Summary.LocalSoundSpeedMps:F0} m/s | Echoes={sonarSnap.EchoCount} | Bathy={sonarSnap.Summary.ValidBathymetryCellCount}/1024 | Nearest={sonarSnap.Summary.MinDetectedRangeMeters:F1}m ({sonarSnap.Summary.NearestMaterialId}) [/sonar]"
                 : "Abyssal Sonar: Offline";
 
+            var turbineSnap = LatestGeothermalTurbineSnapshot;
+            string geothermalTurbinesLine = (turbineSnap != null && turbineSnap.Initialized)
+                ? $"Geothermal Turbines: Active={turbineSnap.Summary.ActiveTurbineCount} | Power={turbineSnap.Summary.TotalPowerOutputKw:F1} kW | PeakRPM={turbineSnap.Summary.PeakRotorRpm:F0} (Target={turbineSnap.GovernorTargetRpm:F0}) | PeakP={turbineSnap.Summary.PeakSteamPressureKpa:F0} kPa | Cond={turbineSnap.Summary.MeanCondenserTempK:F1} K | Trips={turbineSnap.Summary.OverspeedTripCount} [/turbine]"
+                : "Geothermal Turbines: Offline";
+
+            var myceliumSnap = LatestMyceliumTelegraphSnapshot;
+            string myceliumTelegraphLine = (myceliumSnap != null && myceliumSnap.Initialized)
+                ? $"Mycelium Telegraph: Nodes={myceliumSnap.Summary.ActiveNodeCount}/{myceliumSnap.Nodes.Length} | Waves={myceliumSnap.Summary.ActiveWaveCount} | Moisture={myceliumSnap.Summary.MeanMoisture01:P0} | Peak={myceliumSnap.Summary.PeakMembranePotentialMv:F1} mV | Fired={myceliumSnap.Summary.TotalImpulsesFired} | Delivered={myceliumSnap.Summary.TotalImpulsesDelivered} [/mycelium]"
+                : "Mycelium Telegraph: Offline";
+
             string radarStage = GetStudioRadarStageCached();
             _hudLabel.Text =
                 $"Software for One | SimTick: {_sfoLastWorkerTickMs:F2}ms (Worker GC Δ: {_sfoLastWorkerTickAllocBytes} B/tick) | Frame: {_sfoLastFrameMs:F2}ms ({fps} FPS) | Main GC Δ: {_sfoMainAllocBytesPerSec} B/s (G0:{_sfoGen0DeltaPerSec}, G2:{_sfoGen2DeltaPerSec})\n" +
@@ -357,6 +367,8 @@ public partial class MainWorld
                 $"{tectonicSeismicLine}\n" +
                 $"{monorailLine}\n" +
                 $"{abyssalSonarLine}\n" +
+                $"{geothermalTurbinesLine}\n" +
+                $"{myceliumTelegraphLine}\n" +
                 $"Creatures: Predator [{predState}], Prey 1 [{prey1State}], Prey 2 [{prey2State}], Scavenger [{scavState}] | Beast Stealth[0]: {(_activeBeastCount > 0 ? _beastDetectionRecords[0].State.ToString() : "None")}\n" +
                 $"Colonist Pawn: Job [{_colonistJobDriver?.CurrentJob}] (Queued Orders: {_queuedColonistOrderCount}) | Mood: {_colonistCurrentMood * 100:F0}% | Trauma: -{TraumaAndCatharsisSystem.CalculateNetTraumaMoodPenalty(_colonistTraumas, (long)_currentSimMicroTick):F1} | Social({(_lastSocialInteractionType)}): {_colonistOpinionOfHero:+0.0;-0.0} | Break: {colonistBreak}\n" +
                 $"{FaithOverlayLine()}\n" +

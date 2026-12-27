@@ -22,7 +22,9 @@
         "branch_shaun_magnetic_monorail_couplers",
         "branch_shaun_abyssal_sonar_cartography",
         "branch_shaun_geothermal_steam_turbines",
-        "branch_shaun_fungal_mycelium_telegraph"
+        "branch_shaun_fungal_mycelium_telegraph",
+        "branch_shaun_cryogenic_brine_pipes",
+        "branch_shaun_piezo_crystal_resonators"
       ],
       "lanePaths": [
         "src/Chimera.Core/",
@@ -287,7 +289,7 @@
       "id": "branch_shaun_geothermal_steam_turbines",
       "branchName": "feat/shaun-geothermal-steam-turbines",
       "title": "Geothermal Steam Turbines, Rankine Cycle Condensation & Cavern Shaft Power Grid",
-      "status": "OPEN_FOR_SHAUN",
+      "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
@@ -305,7 +307,7 @@
       "id": "branch_shaun_fungal_mycelium_telegraph",
       "branchName": "feat/shaun-fungal-mycelium-telegraph",
       "title": "Fungal Mycelium Telegraph, Bio-Electric Impulse Routing & Subterranean Root Signaling",
-      "status": "OPEN_FOR_SHAUN",
+      "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
@@ -315,6 +317,42 @@
       "milestones": [
         "M1: Pure C# 0-GC FungalMyceliumTelegraphEngine with action-potential wave attenuation & refractory windows",
         "M2: Couple mycelial network signal propagation to VoxelWorld soil moisture & subterranean spore chambers",
+        "M3: 1,000-tick chaos fuzz tests (0B GC) + causal_lattice.json update"
+      ],
+      "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
+    },
+    {
+      "id": "branch_shaun_cryogenic_brine_pipes",
+      "branchName": "feat/shaun-cryogenic-brine-pipes",
+      "title": "Cryogenic Brine Pipes, Sub-Zero Heat Exchangers & Cavern Frost-Heave Conduits",
+      "status": "OPEN_FOR_SHAUN",
+      "owner": "SHAUN",
+      "prerequisites": ["trunk_main"],
+      "unlocks": [],
+      "lanePaths": [
+        "src/Staging/CryoBrinePipes/"
+      ],
+      "milestones": [
+        "M1: Pure C# 0-GC CryogenicBrinePipeEngine with salinity-dependent freezing point, laminar/turbulent Reynolds flow & thermal conduction",
+        "M2: Couple cryogenic pipe heat extraction and frost crystallization to VoxelWorld & DfThermodynamicsEngine",
+        "M3: 1,000-tick chaos fuzz tests (0B GC) + causal_lattice.json update"
+      ],
+      "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
+    },
+    {
+      "id": "branch_shaun_piezo_crystal_resonators",
+      "branchName": "feat/shaun-piezo-crystal-resonators",
+      "title": "Piezoelectric Crystal Resonators, Stress-Voltage Transduction & Cavern Harmonic Arrays",
+      "status": "OPEN_FOR_SHAUN",
+      "owner": "SHAUN",
+      "prerequisites": ["trunk_main"],
+      "unlocks": [],
+      "lanePaths": [
+        "src/Staging/PiezoResonators/"
+      ],
+      "milestones": [
+        "M1: Pure C# 0-GC PiezoCrystalResonatorEngine with stress-charge piezoelectric tensor, Q-factor resonance & capacitive discharge",
+        "M2: Couple crystal strain energy harvesting and harmonic pulse emission to VoxelWorld strata",
         "M3: 1,000-tick chaos fuzz tests (0B GC) + causal_lattice.json update"
       ],
       "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
