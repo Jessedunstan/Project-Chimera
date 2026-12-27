@@ -107,6 +107,10 @@ public partial class MainWorld
     private MultiMesh? _radialStalkerMultiMesh;
     private MultiMeshInstance3D? _radialFluidMultiMeshInst;
     private MultiMesh? _radialFluidMultiMesh;
+    private MultiMeshInstance3D? _radialWaterfallMultiMeshInst;
+    private MultiMesh? _radialWaterfallMultiMesh;
+    private MultiMeshInstance3D? _radialWaterfallMistMultiMeshInst;
+    private MultiMesh? _radialWaterfallMistMultiMesh;
     private ulong _radialLastRenderedTick = ulong.MaxValue;
     private int _radialFluidUpdateDivider;
 
@@ -262,15 +266,15 @@ public partial class MainWorld
         if (_worldEnvironment?.Environment == null) return;
         var env = _worldEnvironment.Environment;
         env.BackgroundMode = global::Godot.Environment.BGMode.Color;
-        // Subterranean cavern-sky bounce calibrated for ACES tonemapping (eliminates #000000 void crush)
-        env.BackgroundColor = new GColor(0.09f, 0.14f, 0.22f, 1.0f);
+        // Lush bioluminescent tropical cavity bounce calibrated for ACES tonemapping
+        env.BackgroundColor = new GColor(0.06f, 0.16f, 0.24f, 1.0f);
         env.AmbientLightSource = global::Godot.Environment.AmbientSource.Color;
-        env.AmbientLightColor = new GColor(0.28f, 0.34f, 0.46f, 1.0f);
-        env.AmbientLightEnergy = 0.42f;
+        env.AmbientLightColor = new GColor(0.26f, 0.42f, 0.48f, 1.0f);
+        env.AmbientLightEnergy = 0.48f;
         env.AmbientLightSkyContribution = 0.0f;
         env.FogEnabled = true;
-        env.FogLightColor = new GColor(0.20f, 0.28f, 0.40f, 1.0f);
-        env.FogDensity = _radialHollowConfig.InnerRadius > 160.0f ? 0.0020f : 0.0065f;
+        env.FogLightColor = new GColor(0.16f, 0.36f, 0.46f, 1.0f);
+        env.FogDensity = _radialHollowConfig.InnerRadius > 160.0f ? 0.0018f : 0.0065f;
         env.FogSkyAffect = 0.45f;
     }
 
@@ -1257,6 +1261,7 @@ public partial class MainWorld
         }
 
         EnsureRadialTreesInitializedUnsafe();
+        EnsureRadialWaterfallsInitializedUnsafe();
     }
 
     private (MultiMesh Mesh, MultiMeshInstance3D Instance) CreateRadialCreatureMultiMesh(string nodeName, CreatureSpeciesId species)

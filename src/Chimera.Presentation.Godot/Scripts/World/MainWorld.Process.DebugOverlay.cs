@@ -271,6 +271,31 @@ public partial class MainWorld
                 ? $"Airship Crew & Gate Sync: Boarded={airshipSnap.AirshipControl.BoardedCrewCount} | Manned={airshipSnap.AirshipControl.MannedStationCount}/{airshipSnap.StationCount} | Center=({airshipSnap.DeckTransform.WorldCenter.X:F1},{airshipSnap.DeckTransform.WorldCenter.Y:F1},{airshipSnap.DeckTransform.WorldCenter.Z:F1}) | Sail={airshipSnap.AirshipControl.SailTrim01:F2} | Broadside={airshipSnap.AirshipControl.BroadsideReadyRatio01:P0} | Caravan={airshipSnap.CaravanSync.TotalLocalMassKg:F0}kg (Settled:{airshipSnap.CaravanSync.SettledInboundCount}, Dup:{airshipSnap.CaravanSync.RejectedDuplicateCount})"
                 : "Airship Crew & Gate Sync: Offline";
 
+            var beaconSnap = LatestOrbitalBeaconSnapshot;
+            string orbitalBeaconLine = "Orbital Beacon: Offline";
+            if (beaconSnap != null && beaconSnap.Initialized)
+            {
+                int lockedCount = 0;
+                float skySnr = 0f;
+                float skyPll = 0f;
+                for (int r = 0; r < beaconSnap.ReceiverCount; r++)
+                {
+                    ref readonly var rx = ref beaconSnap.Receivers[r];
+                    if (rx.IsLocked) lockedCount++;
+                    if (rx.ReceiverId == SkyshipReceiverId)
+                    {
+                        skySnr = rx.SnrDb;
+                        skyPll = rx.PhaseLockQuality01;
+                    }
+                }
+                orbitalBeaconLine = $"Orbital Beacon: Beacons={beaconSnap.BeaconCount} | Locked={lockedCount}/{beaconSnap.ReceiverCount} | Skyship SNR={skySnr:F1}dB | PLL={skyPll:F2} [/beacon]";
+            }
+
+            var seismicSnap = LatestTectonicSeismicSnapshot;
+            string tectonicSeismicLine = seismicSnap != null
+                ? $"Tectonic Seismic: Active={seismicSnap.ActiveCellCount} | PeakAmp={seismicSnap.PeakWaveAmplitude:F3}m | PeakShear={seismicSnap.PeakShearStressPa / 1_000_000.0f:F2} MPa | PeakAccel={seismicSnap.PeakGroundAccelerationMs2:F2} m/s² | Tremors={seismicSnap.TotalTremorEvents} (Max Mw {seismicSnap.MaxMagnitudeMw:F1}) | CaveIns={seismicSnap.TotalCaveInsTriggered} [/seismic]"
+                : "Tectonic Seismic: Offline";
+
             string radarStage = GetStudioRadarStageCached();
             _hudLabel.Text =
                 $"Software for One | SimTick: {_sfoLastWorkerTickMs:F2}ms (Worker GC Δ: {_sfoLastWorkerTickAllocBytes} B/tick) | Frame: {_sfoLastFrameMs:F2}ms ({fps} FPS) | Main GC Δ: {_sfoMainAllocBytesPerSec} B/s (G0:{_sfoGen0DeltaPerSec}, G2:{_sfoGen2DeltaPerSec})\n" +
@@ -318,6 +343,8 @@ public partial class MainWorld
                 $"Fluvial Slurry: Flow: {_fluvialSlurrySample.FlowVelocityMps:F1} m/s | Silt: {_fluvialSlurrySample.SuspendedSiltMassKg:F1} kg | Viscosity: {_fluvialSlurrySample.DynamicViscosityPaS * 1000f:F2} mPa·s | Eroded: {_fluvialSlurryTelemetry.TotalErodedMassKg:F0} kg | Deposited: {_fluvialSlurryTelemetry.TotalDepositedMassKg:F0} kg | Fans: {_fluvialSlurryTelemetry.DepositionFanCount} | Fluvial Ticks: {_fluvialHydrologyEngine.SimulationTicks} | Wheel: {(_fluvialHydrologyEngine.WaterwheelCount > 0 ? _fluvialHydrologyEngine.GetWaterwheel(0).MechanicalPowerWatts : 0f):F1} W\n" +
                 $"Pressurized Hydrology: Head: {(_snapshotBuffer?.Current?.PressurizedHydrology.MaxPressureHeadKPa ?? 0f):F1} kPa | Blowouts: {_snapshotBuffer?.Current?.PressurizedHydrology.TotalWallBlowouts ?? 0} | Silt Scour/Dep: {_snapshotBuffer?.Current?.PressurizedHydrology.TotalSiltScoured ?? 0}/{_snapshotBuffer?.Current?.PressurizedHydrology.TotalSiltDeposited ?? 0} | Vol: {_snapshotBuffer?.Current?.PressurizedHydrology.TotalWaterVolume ?? 0} | [/pressurized /surge /breach]\n" +
                 $"{airshipGateLine}\n" +
+                $"{orbitalBeaconLine}\n" +
+                $"{tectonicSeismicLine}\n" +
                 $"Creatures: Predator [{predState}], Prey 1 [{prey1State}], Prey 2 [{prey2State}], Scavenger [{scavState}] | Beast Stealth[0]: {(_activeBeastCount > 0 ? _beastDetectionRecords[0].State.ToString() : "None")}\n" +
                 $"Colonist Pawn: Job [{_colonistJobDriver?.CurrentJob}] (Queued Orders: {_queuedColonistOrderCount}) | Mood: {_colonistCurrentMood * 100:F0}% | Trauma: -{TraumaAndCatharsisSystem.CalculateNetTraumaMoodPenalty(_colonistTraumas, (long)_currentSimMicroTick):F1} | Social({(_lastSocialInteractionType)}): {_colonistOpinionOfHero:+0.0;-0.0} | Break: {colonistBreak}\n" +
                 $"{FaithOverlayLine()}\n" +

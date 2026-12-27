@@ -18,7 +18,9 @@
         "branch_shaun_coop_airship_crew",
         "branch_shaun_multiverse_gate_sync",
         "branch_shaun_orbital_beacon_relay",
-        "branch_shaun_tectonic_seismic_grid"
+        "branch_shaun_tectonic_seismic_grid",
+        "branch_shaun_magnetic_monorail_couplers",
+        "branch_shaun_abyssal_sonar_cartography"
       ],
       "lanePaths": [
         "src/Chimera.Core/",
@@ -211,7 +213,7 @@
       "id": "branch_shaun_orbital_beacon_relay",
       "branchName": "feat/shaun-orbital-beacon-relay",
       "title": "Orbital Beacon Relay, Skyship Signal Triangulation & Long-Range Telemetry",
-      "status": "OPEN_FOR_SHAUN",
+      "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
@@ -229,7 +231,7 @@
       "id": "branch_shaun_tectonic_seismic_grid",
       "branchName": "feat/shaun-tectonic-seismic-grid",
       "title": "Tectonic Seismic Grid, Crustal Stress Waves & Deep-Cavern Tremor Propagation",
-      "status": "OPEN_FOR_SHAUN",
+      "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
@@ -239,6 +241,42 @@
       "milestones": [
         "M1: Pure C# 0-GC TectonicSeismicGridEngine with continuous wave propagation across VoxelWorld strata",
         "M2: Couple crustal shear accumulation to DfStructuralIntegrityScanner cavern instability",
+        "M3: 1,000-tick chaos fuzz tests (0B GC) + causal_lattice.json update"
+      ],
+      "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
+    },
+    {
+      "id": "branch_shaun_magnetic_monorail_couplers",
+      "branchName": "feat/shaun-magnetic-monorail-couplers",
+      "title": "Magnetic Monorail Couplers, Maglev Bogie Kinetics & Multi-Car Train Coupling",
+      "status": "OPEN_FOR_SHAUN",
+      "owner": "SHAUN",
+      "prerequisites": ["trunk_main"],
+      "unlocks": [],
+      "lanePaths": [
+        "src/Staging/MagneticMonorail/"
+      ],
+      "milestones": [
+        "M1: Pure C# 0-GC MagneticMonorailEngine with spring-damper coupler dynamics & track spline guidance",
+        "M2: Couple maglev train loads & regenerative braking to VoxelWorld rail bed",
+        "M3: 1,000-tick chaos fuzz tests (0B GC) + causal_lattice.json update"
+      ],
+      "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
+    },
+    {
+      "id": "branch_shaun_abyssal_sonar_cartography",
+      "branchName": "feat/shaun-abyssal-sonar-cartography",
+      "title": "Abyssal Sonar Cartography, Acoustic Bathymetry & Sub-Ocean Cavern Ping Mapping",
+      "status": "OPEN_FOR_SHAUN",
+      "owner": "SHAUN",
+      "prerequisites": ["trunk_main"],
+      "unlocks": [],
+      "lanePaths": [
+        "src/Staging/AbyssalSonar/"
+      ],
+      "milestones": [
+        "M1: Pure C# 0-GC AbyssalSonarEngine with raymarched acoustic ping reflections in flooded VoxelWorld caverns",
+        "M2: Continuous bathymetry echo-return buffer & submerged obstacle triangulation",
         "M3: 1,000-tick chaos fuzz tests (0B GC) + causal_lattice.json update"
       ],
       "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"

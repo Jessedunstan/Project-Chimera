@@ -25,6 +25,12 @@ public partial class MainWorld
     private MeshInstance3D? _radialFlyingMountLeftWing;
     private MeshInstance3D? _radialFlyingMountRightWing;
     private readonly MeshInstance3D?[] _radialPlanetoidImpostors = new MeshInstance3D?[4];
+    private MultiMesh? _radialFloatingMonolithRockMultiMesh;
+    private MultiMeshInstance3D? _radialFloatingMonolithRockInst;
+    private MultiMesh? _radialFloatingMonolithMossMultiMesh;
+    private MultiMeshInstance3D? _radialFloatingMonolithMossInst;
+    private MultiMesh? _radialSporeMoteMultiMesh;
+    private MultiMeshInstance3D? _radialSporeMoteInst;
 
     private void EnsureRadialPlanetoidsAndMountNodes()
     {
@@ -71,6 +77,148 @@ public partial class MainWorld
             root.AddChild(_radialFlyingMountRightWing);
             _radialHollowRoot.AddChild(root);
             _radialFlyingMountNode = root;
+        }
+
+        EnsureRadialFloatingMonolithsAndSpores();
+    }
+
+    private void EnsureRadialFloatingMonolithsAndSpores()
+    {
+        if (_radialHollowRoot == null || _radialHollowConfig.InnerRadius < 100.0f) return;
+        if (_radialFloatingMonolithRockInst != null && IsInstanceValid(_radialFloatingMonolithRockInst)) return;
+
+        const int monolithCount = 28;
+        ulong mSeed = HollowEarthSeedMirror.DeriveSubSeed(_radialHollowConfig.Seed, "hollow_floating_monoliths"u8);
+
+        var rockMat = new StandardMaterial3D
+        {
+            AlbedoColor = new GColor(0.32f, 0.30f, 0.34f),
+            Roughness = 0.92f,
+            CullMode = BaseMaterial3D.CullModeEnum.Back
+        };
+        _radialFloatingMonolithRockMultiMesh = new MultiMesh
+        {
+            TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+            InstanceCount = monolithCount,
+            VisibleInstanceCount = monolithCount,
+            Mesh = BuildCwTaperedTrunkArrayMesh(baseRadius: 0.12f, topRadius: 1.0f, height: 1.0f, radialSegs: 7)
+        };
+        _radialFloatingMonolithRockInst = new MultiMeshInstance3D
+        {
+            Name = "RadialFloatingMonolithRocks",
+            Multimesh = _radialFloatingMonolithRockMultiMesh,
+            MaterialOverride = rockMat
+        };
+        _radialHollowRoot.AddChild(_radialFloatingMonolithRockInst);
+
+        var mossMat = new ShaderMaterial
+        {
+            Shader = new Shader
+            {
+                Code = """
+                    shader_type spatial;
+                    render_mode blend_mix, depth_draw_opaque, cull_back;
+                    void fragment() {
+                        ALBEDO = COLOR.rgb;
+                        EMISSION = COLOR.rgb * 0.25;
+                        ROUGHNESS = 0.72;
+                    }
+                    """
+            }
+        };
+        _radialFloatingMonolithMossMultiMesh = new MultiMesh
+        {
+            TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+            UseColors = true,
+            InstanceCount = monolithCount,
+            VisibleInstanceCount = monolithCount,
+            Mesh = BuildCwUvSphereArrayMesh(1.0f, 6, 10)
+        };
+        _radialFloatingMonolithMossInst = new MultiMeshInstance3D
+        {
+            Name = "RadialFloatingMonolithMoss",
+            Multimesh = _radialFloatingMonolithMossMultiMesh,
+            MaterialOverride = mossMat
+        };
+        _radialHollowRoot.AddChild(_radialFloatingMonolithMossInst);
+
+        const float goldenAngle = 2.39996323f;
+        for (int i = 0; i < monolithCount; i++)
+        {
+            mSeed = HollowEarthSeedMirror.SplitMix64(mSeed);
+            float t = (i + 0.5f) / monolithCount;
+            float y = 1.0f - (2.0f * t);
+            float radXZ = MathF.Sqrt(MathF.Max(0.0f, 1.0f - y * y));
+            float phi = i * goldenAngle + ((mSeed & 0xFFUL) * 0.02f);
+            GVector3 dir = new GVector3(MathF.Cos(phi) * radXZ, y, MathF.Sin(phi) * radXZ).Normalized();
+
+            float orbitDist = 135.0f + ((mSeed & 0xFFFFUL) / 65535.0f) * 205.0f;
+            float width = 6.5f + (((mSeed >> 16) & 0xFFFFUL) / 65535.0f) * 14.0f;
+            float height = width * (1.25f + (((mSeed >> 32) & 0xFFFFUL) / 65535.0f) * 0.85f);
+
+            GVector3 up = -dir;
+            GVector3 refFwd = MathF.Abs(up.Y) < 0.9f ? GVector3.Forward : GVector3.Right;
+            GVector3 right = refFwd.Cross(up).Normalized();
+            GVector3 fwd = up.Cross(right).Normalized();
+            Basis orient = new(right, up, fwd);
+
+            GVector3 pos = new GVector3(_radialHollowConfig.SphereCenter.X, _radialHollowConfig.SphereCenter.Y, _radialHollowConfig.SphereCenter.Z) + dir * orbitDist;
+            _radialFloatingMonolithRockMultiMesh.SetInstanceTransform(i, new Transform3D(orient.ScaledLocal(new GVector3(width, height, width)), pos - up * (height * 0.5f)));
+            _radialFloatingMonolithMossMultiMesh.SetInstanceTransform(i, new Transform3D(orient.ScaledLocal(new GVector3(width * 1.04f, width * 0.28f, width * 1.04f)), pos + up * (height * 0.48f)));
+            _radialFloatingMonolithMossMultiMesh.SetInstanceColor(i, (i & 1) == 0 ? new GColor(0.14f, 0.72f, 0.42f) : new GColor(0.18f, 0.78f, 0.68f));
+        }
+
+        const int sporeCount = 220;
+        var sporeMat = new ShaderMaterial
+        {
+            Shader = new Shader
+            {
+                Code = """
+                    shader_type spatial;
+                    render_mode blend_add, depth_draw_never, cull_back, unshaded;
+                    void fragment() {
+                        float pulse = 0.65 + 0.35 * sin(TIME * 2.5 + UV.x * 12.0);
+                        ALBEDO = COLOR.rgb * pulse;
+                    }
+                    """
+            }
+        };
+        _radialSporeMoteMultiMesh = new MultiMesh
+        {
+            TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+            UseColors = true,
+            InstanceCount = sporeCount,
+            VisibleInstanceCount = sporeCount,
+            Mesh = BuildCwUvSphereArrayMesh(0.32f, 4, 6)
+        };
+        _radialSporeMoteInst = new MultiMeshInstance3D
+        {
+            Name = "RadialBioluminescentSporeMotes",
+            Multimesh = _radialSporeMoteMultiMesh,
+            MaterialOverride = sporeMat,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+        };
+        _radialHollowRoot.AddChild(_radialSporeMoteInst);
+
+        for (int i = 0; i < sporeCount; i++)
+        {
+            mSeed = HollowEarthSeedMirror.SplitMix64(mSeed);
+            float t = (i + 0.5f) / sporeCount;
+            float y = 1.0f - (2.0f * t);
+            float radXZ = MathF.Sqrt(MathF.Max(0.0f, 1.0f - y * y));
+            float phi = i * goldenAngle;
+            GVector3 dir = new GVector3(MathF.Cos(phi) * radXZ, y, MathF.Sin(phi) * radXZ).Normalized();
+            float dist = 48.0f + ((mSeed & 0xFFFFUL) / 65535.0f) * (_radialHollowConfig.InnerRadius - 62.0f);
+            GVector3 pos = new GVector3(_radialHollowConfig.SphereCenter.X, _radialHollowConfig.SphereCenter.Y, _radialHollowConfig.SphereCenter.Z) + dir * dist;
+            float s = 0.65f + (((mSeed >> 16) & 0xFFFFUL) / 65535.0f) * 1.45f;
+            _radialSporeMoteMultiMesh.SetInstanceTransform(i, new Transform3D(Basis.FromScale(new GVector3(s, s, s)), pos));
+            GColor sCol = (i % 3) switch
+            {
+                0 => new GColor(0.22f, 0.96f, 0.88f),
+                1 => new GColor(0.65f, 0.42f, 1.0f),
+                _ => new GColor(0.32f, 1.0f, 0.52f)
+            };
+            _radialSporeMoteMultiMesh.SetInstanceColor(i, sCol);
         }
     }
 

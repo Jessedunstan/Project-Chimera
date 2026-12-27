@@ -118,6 +118,43 @@ public readonly struct HollowSphereConfig : IEquatable<HollowSphereConfig>
 }
 
 /// <summary>
+/// Unmanaged descriptor for a seed-generated radial waterfall cascading between Hollow Earth terrain tiers.
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+public readonly struct HollowWaterfallAnchor : IEquatable<HollowWaterfallAnchor>
+{
+    public readonly Vector3 TopPosition;
+    public readonly Vector3 UpDirection;
+    public readonly Vector3 ForwardDirection;
+    public readonly float DropHeightMeters;
+    public readonly float WidthMeters;
+
+    public HollowWaterfallAnchor(
+        Vector3 topPosition,
+        Vector3 upDirection,
+        Vector3 forwardDirection,
+        float dropHeightMeters,
+        float widthMeters)
+    {
+        TopPosition = topPosition;
+        UpDirection = upDirection;
+        ForwardDirection = forwardDirection;
+        DropHeightMeters = dropHeightMeters;
+        WidthMeters = widthMeters;
+    }
+
+    public bool Equals(HollowWaterfallAnchor other) =>
+        TopPosition.Equals(other.TopPosition) &&
+        UpDirection.Equals(other.UpDirection) &&
+        ForwardDirection.Equals(other.ForwardDirection) &&
+        DropHeightMeters.Equals(other.DropHeightMeters) &&
+        WidthMeters.Equals(other.WidthMeters);
+
+    public override bool Equals(object? obj) => obj is HollowWaterfallAnchor other && Equals(other);
+    public override int GetHashCode() => HashCode.Combine(TopPosition, DropHeightMeters, WidthMeters);
+}
+
+/// <summary>
 /// Unmanaged summary receipt produced by <see cref="HollowSphereGenerator.Carve"/> or <see cref="HollowSphereGenerator.CarveChunk"/>.
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -496,6 +533,16 @@ public static class HollowSphereGenerator
         float dOuter = r - config.OuterRadius; // < 0 inside shell, > 0 in Mana Sea / exterior
         float shellSdf = MathF.Max(dInner, dOuter);
 
+        // Natural stone arches & cliff overhangs bridging across multi-tier canyons (full-scale only)
+        if (config.InnerRadius >= 100.0f)
+        {
+            float archSdf = EvaluateArchOverhangSdf(worldPos, localInnerRadius, r, reliefSeed);
+            if (archSdf < shellSdf)
+            {
+                shellSdf = archSdf;
+            }
+        }
+
         if (config.CavernThreshold > 0.0f)
         {
             float depthFromInner = r - localInnerRadius;
@@ -585,6 +632,11 @@ public static class HollowSphereGenerator
         float localInnerRadius = EvaluateLocalInnerRadiusCore(in config, reliefSeed, dir);
         if (r < localInnerRadius)
         {
+            if (config.InnerRadius >= 100.0f &&
+                EvaluateArchOverhangSdf(new Vector3(px, py, pz), localInnerRadius, r, reliefSeed) <= 0.0f)
+            {
+                return true;
+            }
             return false;
         }
 
@@ -725,13 +777,109 @@ public static class HollowSphereGenerator
                 riverCarve = t * t * 3.2f;
             }
 
-            offset = (offset * 0.72f) - ridgeBoost + riverCarve;
+            // Multi-tier smooth-stepped travertine / jungle terraces (4-6 dramatic elevation shelves)
+            const float terraceStepMeters = 4.8f;
+            float baseOffset = (offset * 0.72f) - ridgeBoost;
+            float tierScaled = baseOffset / terraceStepMeters;
+            float tierFloor = MathF.Floor(tierScaled);
+            float tierFrac = tierScaled - tierFloor;
+            // Smoothstep plateau with steep cliff risers (0..0.72 flat shelf, 0.72..1.0 riser)
+            float riserT = Math.Clamp((tierFrac - 0.68f) / 0.32f, 0.0f, 1.0f);
+            float smoothRiser = riserT * riserT * (3.0f - 2.0f * riserT);
+            float terracedOffset = (tierFloor + smoothRiser) * terraceStepMeters;
+
+            offset = (baseOffset * 0.28f) + (terracedOffset * 0.72f) + riverCarve;
         }
 
         float localR = config.InnerRadius + offset;
         float minSafe = MathF.Max(4.0f, config.InnerRadius - config.ReliefAmplitude * 1.25f);
         float maxSafe = config.OuterRadius - MathF.Max(3.5f, config.BedrockLayerThickness + 1.0f);
         return Math.Clamp(localR, minSafe, maxSafe);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static float EvaluateArchOverhangSdf(Vector3 worldPos, float localInnerRadius, float r, ulong reliefSeed)
+    {
+        float heightAbove = localInnerRadius - r;
+        if (heightAbove <= 1.0f || heightAbove >= 15.0f)
+        {
+            return 100.0f;
+        }
+
+        ulong archSeed = reliefSeed ^ 0x6A09E667F3BCC909UL;
+        float archField = DeterministicNoise3D.Noise3D(archSeed, worldPos.X * 0.032f, worldPos.Y * 0.032f, worldPos.Z * 0.032f);
+        float archRibbon = MathF.Abs(DeterministicNoise3D.Noise3D(archSeed ^ 0xBB67AE8584CAA73BUL, worldPos.X * 0.055f, worldPos.Y * 0.055f, worldPos.Z * 0.055f));
+        if (archField < 0.44f || archRibbon > 0.14f)
+        {
+            return 100.0f;
+        }
+
+        float bandCenter = 8.5f + archField * 3.0f;
+        float halfThick = 1.85f * Math.Clamp((archField - 0.44f) * 3.5f, 0.2f, 1.0f);
+        float verticalSdf = MathF.Abs(heightAbove - bandCenter) - halfThick;
+        float ribbonSdf = (archRibbon - 0.14f) * 14.0f;
+        return MathF.Max(verticalSdf, ribbonSdf);
+    }
+
+    /// <summary>
+    /// Deterministically discovers cliff-drop waterfall anchors across the 360-degree Hollow Earth cavity
+    /// where upper jungle terraces spill into lower basins. Allocates 0 bytes.
+    /// </summary>
+    public static int GenerateWaterfallAnchors(in HollowSphereConfig config, Span<HollowWaterfallAnchor> output)
+    {
+        if (output.IsEmpty || config.InnerRadius < 100.0f)
+        {
+            return 0;
+        }
+
+        ulong reliefSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_relief"u8);
+        ulong wfSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_waterfalls"u8);
+        const float goldenAngle = 2.39996323f;
+        const int candidates = 768;
+        int written = 0;
+
+        for (int i = 0; i < candidates && written < output.Length; i++)
+        {
+            float t = (i + 0.5f) / candidates;
+            float y = 1.0f - (2.0f * t);
+            float radXZ = MathF.Sqrt(MathF.Max(0.0f, 1.0f - (y * y)));
+            float phi = i * goldenAngle + ((wfSeed & 0xFFUL) * 0.01f);
+            Vector3 dir = Vector3.Normalize(new Vector3(MathF.Cos(phi) * radXZ, y, MathF.Sin(phi) * radXZ));
+
+            float rCenter = EvaluateLocalInnerRadiusCore(in config, reliefSeed, dir);
+            Vector3 refAxis = MathF.Abs(dir.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX;
+            Vector3 tanA = Vector3.Normalize(Vector3.Cross(refAxis, dir));
+            Vector3 tanB = Vector3.Cross(dir, tanA);
+
+            float maxDrop = 0.0f;
+            Vector3 bestOutwardTan = tanA;
+            for (int k = 0; k < 4; k++)
+            {
+                Vector3 stepDir = k switch { 0 => tanA, 1 => -tanA, 2 => tanB, _ => -tanB };
+                Vector3 probeDir = Vector3.Normalize(dir + stepDir * (7.0f / config.InnerRadius));
+                float rProbe = EvaluateLocalInnerRadiusCore(in config, reliefSeed, probeDir);
+                float drop = rProbe - rCenter;
+                if (drop > maxDrop)
+                {
+                    maxDrop = drop;
+                    bestOutwardTan = stepDir;
+                }
+            }
+
+            if (maxDrop >= 4.2f)
+            {
+                Vector3 topPos = config.SphereCenter + (dir * (rCenter - 0.35f));
+                float width = 2.8f + Math.Clamp((maxDrop - 4.2f) * 0.6f, 0.0f, 5.5f);
+                output[written++] = new HollowWaterfallAnchor(
+                    topPos,
+                    upDirection: -dir,
+                    forwardDirection: bestOutwardTan,
+                    dropHeightMeters: maxDrop + 1.5f,
+                    widthMeters: width);
+            }
+        }
+
+        return written;
     }
 
     private static Voxel EvaluateVoxelWithSeeds(
@@ -799,52 +947,38 @@ public static class HollowSphereGenerator
 
             if (isOverworld)
             {
-                // Surface lakes & river channels: water pools naturally in radial depressions >= waterTableRadius
-                if (localInnerRadius > waterTableRadius && r >= waterTableRadius)
+                // Surface lakes, river channels & terraced rimstone ponds
+                float terraceBowl = DeterministicNoise3D.Noise3D(
+                    reliefSeed ^ 0x517CC1B727220A95UL,
+                    dir.X * 14.0f,
+                    dir.Y * 14.0f,
+                    dir.Z * 14.0f);
+                bool isTerracePond = terraceBowl > 0.56f && r >= localInnerRadius - 0.35f && r <= localInnerRadius + 1.15f;
+
+                if ((localInnerRadius > waterTableRadius && r >= waterTableRadius) || isTerracePond)
                 {
-                    return Voxel.CreateFluid(MaterialId.LiquidWater, temperatureK: 294, bioluminescence: 48, fluidVolume: 255);
+                    return Voxel.CreateFluid(MaterialId.LiquidWater, temperatureK: 294, bioluminescence: 64, fluidVolume: 255);
                 }
 
-                // Surface flora (strictly on open inner-sphere land above water table; zero underground forest caves)
+                // Natural stone arches & mossy cliff overhangs
+                if (EvaluateArchOverhangSdf(new Vector3(px, py, pz), localInnerRadius, r, reliefSeed) <= 0.0f)
+                {
+                    return Voxel.CreateSolid(MaterialId.SoilLoam, Voxel.StandardRoomTemperatureK);
+                }
+
+                // Lush bioluminescent ground moss/fungus tufts (smooth multi-tier trees are rendered by RadialFloraField)
                 float heightAboveGround = localInnerRadius - r;
-                if (localInnerRadius <= waterTableRadius - 0.5f && heightAboveGround > 0.05f && heightAboveGround <= 6.2f)
+                if (localInnerRadius <= waterTableRadius - 0.4f && heightAboveGround > 0.02f && heightAboveGround <= 0.95f)
                 {
                     ulong floraSeed = reliefSeed ^ 0xD6E8FEB86659FD93UL;
-                    // Grid-snapped radial tree trunk & canopy evaluation along sphere surface
-                    Vector3 treeAnchorDir = Vector3.Normalize(new Vector3(
-                        MathF.Round(dir.X * 64.0f),
-                        MathF.Round(dir.Y * 64.0f),
-                        MathF.Round(dir.Z * 64.0f)));
-                    float treeGate = DeterministicNoise3D.Noise3D(
-                        floraSeed,
-                        treeAnchorDir.X * 13.7f,
-                        treeAnchorDir.Y * 13.7f,
-                        treeAnchorDir.Z * 13.7f);
-
-                    if (treeGate > 0.62f)
+                    float tuftNoise = DeterministicNoise3D.Noise3D(
+                        floraSeed ^ 0x3C6EF372FE94F82AUL,
+                        px * 0.45f,
+                        py * 0.45f,
+                        pz * 0.45f);
+                    if (tuftNoise > 0.58f)
                     {
-                        Vector3 tangentDelta = (dir - treeAnchorDir) * r;
-                        float tangentDistSq = tangentDelta.LengthSquared();
-                        if (tangentDistSq < 0.42f && heightAboveGround <= 4.2f)
-                        {
-                            return Voxel.CreateSolid(MaterialId.WoodOak, Voxel.StandardRoomTemperatureK);
-                        }
-                        if (tangentDistSq < 4.4f && heightAboveGround >= 3.0f && heightAboveGround <= 6.0f)
-                        {
-                            return Voxel.CreateSolid(MaterialId.FloraLeaves, Voxel.StandardRoomTemperatureK);
-                        }
-                    }
-                    else if (heightAboveGround <= 0.9f)
-                    {
-                        float tuftNoise = DeterministicNoise3D.Noise3D(
-                            floraSeed ^ 0x3C6EF372FE94F82AUL,
-                            px * 0.45f,
-                            py * 0.45f,
-                            pz * 0.45f);
-                        if (tuftNoise > 0.72f)
-                        {
-                            return Voxel.CreateSolid(MaterialId.FloraBioluminescentFungus, Voxel.StandardRoomTemperatureK, bioluminescence: 110);
-                        }
+                        return Voxel.CreateSolid(MaterialId.FloraBioluminescentFungus, Voxel.StandardRoomTemperatureK, bioluminescence: 145);
                     }
                 }
             }

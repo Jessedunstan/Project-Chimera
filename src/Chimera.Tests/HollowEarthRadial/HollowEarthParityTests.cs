@@ -99,4 +99,39 @@ public sealed class HollowEarthParityTests
         // Water should have flowed diagonally to (1, -16, 1) or (-1, -16, 1) etc. instead of staying stuck at (0, -16, 0)
         Assert.True(fluid.GetCell(0, -16, 0).WaterDepth < 5);
     }
+
+    [Fact]
+    public void FullScaleHollowEarth_GeneratesWaterfallAnchors_AndMultiTierAlienFlora()
+    {
+        var config = HollowSphereConfig.CreateFullScale(HollowEarthSeedMirror.CanonicalTestSeed);
+
+        var anchors = new HollowWaterfallAnchor[96];
+        int wfCount = HollowSphereGenerator.GenerateWaterfallAnchors(in config, anchors);
+        Assert.True(wfCount > 0);
+        for (int i = 0; i < wfCount; i++)
+        {
+            Assert.True(anchors[i].DropHeightMeters >= 4.2f);
+            Assert.True(anchors[i].WidthMeters >= 2.8f);
+        }
+
+        var planetoids = FloatingPlanetoidField.CreateDefaultHollowEarthCluster(config.Seed);
+        var dragonSun = new DragonSunLighting(config.Seed, config.SphereCenter);
+        var flora = new RadialFloraField(in config, in planetoids, dragonSun, microTickIndex: 0);
+
+        Assert.True(flora.Count > 0);
+        bool hasHomeTree = false, hasPalm = false, hasMushroom = false, hasFern = false;
+        var trees = flora.AllTrees;
+        for (int i = 0; i < trees.Length; i++)
+        {
+            switch (trees[i].Archetype)
+            {
+                case RadialFloraArchetype.MegafaunaHomeTree: hasHomeTree = true; break;
+                case RadialFloraArchetype.SpiralJunglePalm: hasPalm = true; break;
+                case RadialFloraArchetype.BioluminescentMushroom: hasMushroom = true; break;
+                case RadialFloraArchetype.TropicalFernCluster: hasFern = true; break;
+            }
+        }
+
+        Assert.True(hasHomeTree && hasPalm && hasMushroom && hasFern);
+    }
 }

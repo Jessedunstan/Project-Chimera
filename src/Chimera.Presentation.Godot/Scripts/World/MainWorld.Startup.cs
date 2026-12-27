@@ -237,6 +237,8 @@ public partial class MainWorld
         InitCd5To10AndOcean();
         InitializeCoopAirshipAndGateSync();
         InitMultiplayerPortal();
+        InitOrbitalBeaconRelay();
+        InitTectonicSeismicGrid();
         if (_isRadialHollowEarthMode)
         {
             InitRadialHollowEarth();

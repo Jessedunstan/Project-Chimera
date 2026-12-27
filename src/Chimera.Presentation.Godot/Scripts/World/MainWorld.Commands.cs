@@ -124,6 +124,8 @@ public partial class MainWorld
         if (TryHandlePlanetaryCollisionCommand(cmd)) return;
         if (verb == "/airshipcrew" && HandleCoopAirshipCommand(parts)) return;
         if (verb == "/gatesync" && HandleGateSyncCommand(parts)) return;
+        if (verb == "/beacon" && HandleOrbitalBeaconCommand(parts)) return;
+        if (verb == "/seismic" && HandleTectonicSeismicCommand(parts)) return;
         if (HandleMultiplayerPortalCommand(parts)) return;
         if (!isSlashCommand && TryHandleVoiceCommandFallback(dispatchCmd)) return;
         if (TryAnswerUnknownVoiceLine(cmd)) return;

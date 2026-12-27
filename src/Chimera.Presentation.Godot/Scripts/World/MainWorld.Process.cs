@@ -80,6 +80,8 @@ public partial class MainWorld
         FlushMultiplayerVoxelBroadcasts();
         ProcessMultiplayerPortal(delta);
         RenderCoopAirshipAndGateSync();
+        RenderOrbitalBeaconRelay();
+        RenderTectonicSeismicGrid();
         ProcessHeroFluidAndCaveInEvents();
         if (_fluidVfxSite != null)
         {

@@ -8,6 +8,17 @@ using Chimera.Core.Voxels;
 namespace Chimera.Core.HollowEarthRadial;
 
 /// <summary>
+/// Alien tropical flora archetype for multi-tier Hollow Earth jungle ecosystems.
+/// </summary>
+public enum RadialFloraArchetype : byte
+{
+    MegafaunaHomeTree = 0,
+    SpiralJunglePalm = 1,
+    BioluminescentMushroom = 2,
+    TropicalFernCluster = 3
+}
+
+/// <summary>
 /// Unmanaged radial flora tree instance rooted on the smooth 3D SDF surface of either the Hollow Earth
 /// interior shell (<see cref="PlanetoidIndex"/> == -1) or a floating planetoid (<see cref="PlanetoidIndex"/> in 0..7).
 /// Pure C# (<see cref="System.Numerics"/> only, zero Godot references, 0-byte steady-state GC).
@@ -23,6 +34,9 @@ public readonly struct RadialTreeInstance : IEquatable<RadialTreeInstance>
     public readonly float TrunkRadiusMeters;
     public readonly int PlanetoidIndex;
     public readonly bool IsSmoothOrganic;
+    public readonly RadialFloraArchetype Archetype;
+    public readonly float ColorHue01;
+    public readonly float Bioluminescence01;
 
     public bool IsOnHollowEarth => PlanetoidIndex < 0;
     public bool IsOnPlanetoid => PlanetoidIndex >= 0;
@@ -39,6 +53,9 @@ public readonly struct RadialTreeInstance : IEquatable<RadialTreeInstance>
         TrunkRadiusMeters = 0.32f;
         PlanetoidIndex = -1;
         IsSmoothOrganic = true;
+        Archetype = RadialFloraArchetype.SpiralJunglePalm;
+        ColorHue01 = 0.35f;
+        Bioluminescence01 = 0.25f;
     }
 
     public RadialTreeInstance(
@@ -49,7 +66,10 @@ public readonly struct RadialTreeInstance : IEquatable<RadialTreeInstance>
         float canopyRadiusMeters,
         float trunkRadiusMeters,
         int planetoidIndex = -1,
-        bool isSmoothOrganic = true)
+        bool isSmoothOrganic = true,
+        RadialFloraArchetype archetype = RadialFloraArchetype.SpiralJunglePalm,
+        float colorHue01 = 0.35f,
+        float bioluminescence01 = 0.25f)
     {
         RootPosition = rootPosition;
         UpDirection = upDirection;
@@ -59,6 +79,9 @@ public readonly struct RadialTreeInstance : IEquatable<RadialTreeInstance>
         TrunkRadiusMeters = trunkRadiusMeters;
         PlanetoidIndex = planetoidIndex;
         IsSmoothOrganic = isSmoothOrganic;
+        Archetype = archetype;
+        ColorHue01 = colorHue01;
+        Bioluminescence01 = bioluminescence01;
     }
 
     public bool Equals(RadialTreeInstance other) =>
@@ -96,8 +119,8 @@ public sealed class RadialFloraField
     private const float GoldenAngle = 2.39996323f;
     private const float TwoPi = MathF.PI * 2.0f;
     private const int DefaultCompactHollowCandidates = 1024;
-    private const int DefaultFullScaleHollowCandidates = 3072;
-    private const int DefaultPlanetoidCandidates = 288;
+    private const int DefaultFullScaleHollowCandidates = 5120;
+    private const int DefaultPlanetoidCandidates = 320;
 
     private readonly RadialTreeInstance[] _trees;
     private readonly int _count;
@@ -467,7 +490,47 @@ public sealed class RadialFloraField
                 continue;
             }
 
-            float heightMeters = (5.2f + (UnitFloat(h1) * 5.6f)) * heightScale;
+            ulong h2 = HollowEarthSeedMirror.SplitMix64(h1 ^ 0xA24BAED4963EE407UL);
+            float archRoll = UnitFloat(h2);
+            RadialFloraArchetype archetype;
+            float heightMeters;
+            float canopyRadius;
+            float trunkRadius;
+            float bio01;
+
+            if (isOverworld && archRoll < 0.11f)
+            {
+                archetype = RadialFloraArchetype.MegafaunaHomeTree;
+                heightMeters = 18.0f + (UnitFloat(h1) * 18.0f);
+                canopyRadius = heightMeters * (0.44f + (UnitFloat(h1 >> 16) * 0.14f));
+                trunkRadius = heightMeters * (0.058f + (UnitFloat(h1 >> 32) * 0.022f));
+                bio01 = 0.55f + (UnitFloat(h2 >> 16) * 0.35f);
+            }
+            else if (archRoll < 0.45f)
+            {
+                archetype = RadialFloraArchetype.SpiralJunglePalm;
+                heightMeters = (5.8f + (UnitFloat(h1) * 7.2f)) * heightScale;
+                canopyRadius = heightMeters * (0.42f + (UnitFloat(h1 >> 16) * 0.14f));
+                trunkRadius = heightMeters * (0.040f + (UnitFloat(h1 >> 32) * 0.015f));
+                bio01 = 0.25f + (UnitFloat(h2 >> 16) * 0.35f);
+            }
+            else if (archRoll < 0.70f)
+            {
+                archetype = RadialFloraArchetype.BioluminescentMushroom;
+                heightMeters = (3.4f + (UnitFloat(h1) * 5.8f)) * heightScale;
+                canopyRadius = heightMeters * (0.48f + (UnitFloat(h1 >> 16) * 0.16f));
+                trunkRadius = heightMeters * (0.055f + (UnitFloat(h1 >> 32) * 0.020f));
+                bio01 = 0.70f + (UnitFloat(h2 >> 16) * 0.30f);
+            }
+            else
+            {
+                archetype = RadialFloraArchetype.TropicalFernCluster;
+                heightMeters = (1.5f + (UnitFloat(h1) * 2.1f)) * heightScale;
+                canopyRadius = heightMeters * (0.65f + (UnitFloat(h1 >> 16) * 0.22f));
+                trunkRadius = heightMeters * 0.06f;
+                bio01 = 0.35f + (UnitFloat(h2 >> 16) * 0.45f);
+            }
+
             float headProbeDist = MathF.Min(heightMeters, 4.0f);
             if (HollowSphereGenerator.EvaluateSdf(rootPos + (upDir * headProbeDist), in hollowConfig) <= 0.15f)
             {
@@ -487,8 +550,7 @@ public sealed class RadialFloraField
                 continue;
             }
 
-            float canopyRadius = heightMeters * (0.38f + (UnitFloat(h1 >> 16) * 0.14f));
-            float trunkRadius = heightMeters * (0.045f + (UnitFloat(h1 >> 32) * 0.020f));
+            float colorHue = UnitFloat(h2 >> 32);
             Vector3 forwardDir = ComputeOrthogonalForward(upDir, UnitFloat(h0 >> 32) * TwoPi);
 
             destination[writeIndex++] = new RadialTreeInstance(
@@ -499,7 +561,10 @@ public sealed class RadialFloraField
                 canopyRadiusMeters: canopyRadius,
                 trunkRadiusMeters: trunkRadius,
                 planetoidIndex: -1,
-                isSmoothOrganic: true);
+                isSmoothOrganic: true,
+                archetype: archetype,
+                colorHue01: colorHue,
+                bioluminescence01: bio01);
         }
 
         return writeIndex;
