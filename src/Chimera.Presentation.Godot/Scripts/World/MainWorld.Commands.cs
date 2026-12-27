@@ -130,6 +130,8 @@ public partial class MainWorld
         if (verb == "/sonar" && HandleAbyssalSonarCommand(parts)) return;
         if (verb == "/turbine" && HandleGeothermalTurbinesCommand(parts)) return;
         if (verb == "/mycelium" && HandleMyceliumTelegraphCommand(parts)) return;
+        if (verb == "/cryopipe" && HandleCryogenicBrinePipesCommand(parts)) return;
+        if (verb == "/piezo" && HandlePiezoResonatorsCommand(parts)) return;
         if (HandleMultiplayerPortalCommand(parts)) return;
         if (!isSlashCommand && TryHandleVoiceCommandFallback(dispatchCmd)) return;
         if (TryAnswerUnknownVoiceLine(cmd)) return;

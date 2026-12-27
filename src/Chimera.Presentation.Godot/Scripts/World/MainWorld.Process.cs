@@ -86,6 +86,8 @@ public partial class MainWorld
         RenderAbyssalSonar();
         RenderGeothermalTurbines();
         RenderMyceliumTelegraph();
+        RenderCryogenicBrinePipes();
+        RenderPiezoResonators();
         ProcessHeroFluidAndCaveInEvents();
         if (_fluidVfxSite != null)
         {

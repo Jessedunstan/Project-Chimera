@@ -316,6 +316,9 @@ public partial class MainWorld
                 ? $"Mycelium Telegraph: Nodes={myceliumSnap.Summary.ActiveNodeCount}/{myceliumSnap.Nodes.Length} | Waves={myceliumSnap.Summary.ActiveWaveCount} | Moisture={myceliumSnap.Summary.MeanMoisture01:P0} | Peak={myceliumSnap.Summary.PeakMembranePotentialMv:F1} mV | Fired={myceliumSnap.Summary.TotalImpulsesFired} | Delivered={myceliumSnap.Summary.TotalImpulsesDelivered} [/mycelium]"
                 : "Mycelium Telegraph: Offline";
 
+            string cryoBrineLine = GetCryogenicBrinePipesDebugLine();
+            string piezoResonatorLine = BuildPiezoResonatorsDebugOverlayLine();
+
             string radarStage = GetStudioRadarStageCached();
             _hudLabel.Text =
                 $"Software for One | SimTick: {_sfoLastWorkerTickMs:F2}ms (Worker GC Δ: {_sfoLastWorkerTickAllocBytes} B/tick) | Frame: {_sfoLastFrameMs:F2}ms ({fps} FPS) | Main GC Δ: {_sfoMainAllocBytesPerSec} B/s (G0:{_sfoGen0DeltaPerSec}, G2:{_sfoGen2DeltaPerSec})\n" +
@@ -369,6 +372,8 @@ public partial class MainWorld
                 $"{abyssalSonarLine}\n" +
                 $"{geothermalTurbinesLine}\n" +
                 $"{myceliumTelegraphLine}\n" +
+                $"{cryoBrineLine}\n" +
+                $"{piezoResonatorLine}\n" +
                 $"Creatures: Predator [{predState}], Prey 1 [{prey1State}], Prey 2 [{prey2State}], Scavenger [{scavState}] | Beast Stealth[0]: {(_activeBeastCount > 0 ? _beastDetectionRecords[0].State.ToString() : "None")}\n" +
                 $"Colonist Pawn: Job [{_colonistJobDriver?.CurrentJob}] (Queued Orders: {_queuedColonistOrderCount}) | Mood: {_colonistCurrentMood * 100:F0}% | Trauma: -{TraumaAndCatharsisSystem.CalculateNetTraumaMoodPenalty(_colonistTraumas, (long)_currentSimMicroTick):F1} | Social({(_lastSocialInteractionType)}): {_colonistOpinionOfHero:+0.0;-0.0} | Break: {colonistBreak}\n" +
                 $"{FaithOverlayLine()}\n" +

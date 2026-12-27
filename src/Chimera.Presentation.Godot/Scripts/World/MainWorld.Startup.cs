@@ -243,6 +243,8 @@ public partial class MainWorld
         InitAbyssalSonar();
         InitGeothermalTurbines();
         InitMyceliumTelegraph();
+        InitCryogenicBrinePipes();
+        InitPiezoResonators();
         if (_isRadialHollowEarthMode)
         {
             InitRadialHollowEarth();
