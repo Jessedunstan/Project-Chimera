@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using Chimera.Core.Common;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Presentation;
+using Chimera.Core.Simulation;
 using Chimera.Core.Voxels;
 
 namespace Chimera.Core.Physics;
@@ -159,8 +160,10 @@ public sealed class PiezoCrystalResonatorEngine
     private readonly ContiguousBuffer<PiezoCrystalResonatorNode> _resonators;
     private readonly float[] _pendingStressImpulsePa;
     private readonly float[] _capacitorVoltageV;
+    private readonly ulong[] _nextFluxEmitTick;
     private readonly PiezoResonatorSnapshotBuffer[] _snapshotBuffers;
     private readonly DoubleBufferedSnapshot<PiezoResonatorSnapshotBuffer> _snapshotBuffer;
+    private CausalFluxBus? _fluxBus;
     private int _snapshotBufferIdx;
     private uint _nextResonatorId;
     private PiezoResonatorSnapshotFrame _latestSnapshot;
@@ -170,6 +173,7 @@ public sealed class PiezoCrystalResonatorEngine
         _resonators = new ContiguousBuffer<PiezoCrystalResonatorNode>(MaxResonators);
         _pendingStressImpulsePa = new float[MaxResonators];
         _capacitorVoltageV = new float[MaxResonators];
+        _nextFluxEmitTick = new ulong[MaxResonators];
         _snapshotBuffers = new[]
         {
             new PiezoResonatorSnapshotBuffer(),
@@ -178,6 +182,11 @@ public sealed class PiezoCrystalResonatorEngine
         _snapshotBuffer = new DoubleBufferedSnapshot<PiezoResonatorSnapshotBuffer>(_snapshotBuffers[0]);
         _nextResonatorId = 1u;
     }
+
+    /// <summary>
+    /// Attaches or detaches a shared <see cref="CausalFluxBus"/> for cross-pillar seismic/bio-electric coupling.
+    /// </summary>
+    public void AttachFluxBus(CausalFluxBus? bus) => _fluxBus = bus;
 
     public int ResonatorCount => _resonators.Count;
     public PiezoResonatorSnapshotFrame LatestSnapshot => _latestSnapshot;
@@ -208,6 +217,7 @@ public sealed class PiezoCrystalResonatorEngine
         int slot = _resonators.Count;
         _pendingStressImpulsePa[slot] = 0.0f;
         _capacitorVoltageV[slot] = 0.0f;
+        _nextFluxEmitTick[slot] = 0UL;
 
         _resonators.Add(new PiezoCrystalResonatorNode
         {
@@ -361,6 +371,7 @@ public sealed class PiezoCrystalResonatorEngine
 
         Array.Clear(_pendingStressImpulsePa, 0, _pendingStressImpulsePa.Length);
         Array.Clear(_capacitorVoltageV, 0, _capacitorVoltageV.Length);
+        Array.Clear(_nextFluxEmitTick, 0, _nextFluxEmitTick.Length);
     }
 
     /// <summary>
@@ -371,6 +382,7 @@ public sealed class PiezoCrystalResonatorEngine
         _resonators.Clear();
         Array.Clear(_pendingStressImpulsePa, 0, _pendingStressImpulsePa.Length);
         Array.Clear(_capacitorVoltageV, 0, _capacitorVoltageV.Length);
+        Array.Clear(_nextFluxEmitTick, 0, _nextFluxEmitTick.Length);
         _nextResonatorId = 1u;
         _latestSnapshot = default;
 
@@ -391,8 +403,10 @@ public sealed class PiezoCrystalResonatorEngine
     public PiezoResonatorSnapshotFrame Step(
         ulong microTickIndex,
         IVoxelVolume? voxelVolume = null,
-        TectonicSeismicGridEngine? seismicGrid = null)
+        TectonicSeismicGridEngine? seismicGrid = null,
+        CausalFluxBus? fluxBus = null)
     {
+        fluxBus ??= _fluxBus;
         Span<PiezoCrystalResonatorNode> nodes = _resonators.AsSpan();
         int activeCount = 0;
         int totalVoxelsSampled = 0;
@@ -445,11 +459,35 @@ public sealed class PiezoCrystalResonatorEngine
             node.SeismicCoupling01 = seismicCoupling01;
             node.ResonanceMatch01 = resonanceMatch01;
 
-            // 3. Combine seismic drive with any queued mechanical/ping impulse
+            // 2b. Sample shared CausalFluxBus (SeismicStrain & KineticShockwave) to excite lattice strain
+            float busDriveStressPa = 0.0f;
+            if (fluxBus != null && fluxBus.ActiveCount > 0)
+            {
+                float busSeismicStrain = fluxBus.Sample(node.Position, CausalFluxKind.SeismicStrain, microTickIndex);
+                float busShockwave = fluxBus.Sample(node.Position, CausalFluxKind.KineticShockwave, microTickIndex);
+                float combinedBusFlux = busSeismicStrain + busShockwave;
+                if (combinedBusFlux > 0.0f)
+                {
+                    busDriveStressPa = Math.Clamp(
+                        (busSeismicStrain * 65_000.0f) + (busShockwave * 85_000.0f),
+                        0.0f,
+                        2.5e6f);
+                    node.SeismicCoupling01 = Math.Clamp(node.SeismicCoupling01 + (combinedBusFlux * 0.25f), 0.0f, 1.0f);
+                    if (node.ResonanceMatch01 <= 0.0f && busSeismicStrain > 0.01f)
+                    {
+                        float busMatch = Math.Clamp(busSeismicStrain * 0.35f, 0.0f, 0.75f);
+                        node.ResonanceMatch01 = busMatch;
+                        resonanceMatch01 = busMatch;
+                    }
+                }
+            }
+
+            // 3. Combine seismic drive with CausalFluxBus excitation and any queued mechanical/ping impulse
             float pingStressPa = _pendingStressImpulsePa[i];
             _pendingStressImpulsePa[i] = 0.0f;
 
-            float totalAppliedStressPa = (seismicDriveStressPa * resonanceGain) + pingStressPa;
+            float drivenStressPa = (seismicDriveStressPa * resonanceGain) + busDriveStressPa;
+            float totalAppliedStressPa = drivenStressPa + pingStressPa;
             if (!float.IsFinite(totalAppliedStressPa))
             {
                 totalAppliedStressPa = 0.0f;
@@ -463,8 +501,8 @@ public sealed class PiezoCrystalResonatorEngine
 
             for (int s = 0; s < OscillatorSubSteps; s++)
             {
-                // Apply ping stress as a crisp first-substep impulse and seismic wave stress continuously
-                float substepStressPa = (seismicDriveStressPa * resonanceGain) + (s == 0 ? pingStressPa * OscillatorSubSteps : 0.0f);
+                // Apply ping stress as a crisp first-substep impulse and seismic/flux wave stress continuously
+                float substepStressPa = drivenStressPa + (s == 0 ? pingStressPa * OscillatorSubSteps : 0.0f);
                 float accel = (substepStressPa / surfaceMassDensityKgM2) - (dampingRate * v) - (omega0Sq * x);
                 if (!float.IsFinite(accel)) accel = 0.0f;
 
@@ -516,6 +554,33 @@ public sealed class PiezoCrystalResonatorEngine
 
             node.StoredChargeUc = capV * StorageBankCapacitanceFarads * 1.0e6f;
             node.StoredEnergyJ = 0.5f * StorageBankCapacitanceFarads * capV * capV;
+
+            // 6b. Emit BioElectricSomatic & SeismicStrain into shared CausalFluxBus on high-voltage resonance
+            if (fluxBus != null && outputVoltageV >= 25.0f && microTickIndex >= _nextFluxEmitTick[i])
+            {
+                _nextFluxEmitTick[i] = microTickIndex + 4;
+                float bioMag = Math.Clamp(outputVoltageV / 250.0f, 0.10f, 4.0f);
+                float bioRadius = Math.Clamp(8.0f + (outputVoltageV * 0.04f), 8.0f, 28.0f);
+                fluxBus.Emit(CausalFluxQuantum.Create(
+                    node.Position,
+                    bioMag,
+                    bioRadius,
+                    microTickIndex,
+                    CausalFluxKind.BioElectricSomatic,
+                    sourcePillarId: 11));
+
+                if (resonanceMatch01 >= 0.25f || effectiveStressPa >= 50_000.0f)
+                {
+                    float strainMag = Math.Clamp(effectiveStressPa / 400_000.0f, 0.10f, 3.0f);
+                    fluxBus.Emit(CausalFluxQuantum.Create(
+                        node.Position,
+                        strainMag,
+                        bioRadius,
+                        microTickIndex,
+                        CausalFluxKind.SeismicStrain,
+                        sourcePillarId: 11));
+                }
+            }
 
             // 7. Aggregate summary telemetry
             totalOutputVoltageV += outputVoltageV;

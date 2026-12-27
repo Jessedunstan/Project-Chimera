@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using Chimera.Core.Common;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Macro.Thermodynamics;
+using Chimera.Core.Simulation;
 using Chimera.Core.Voxels;
 
 namespace Chimera.Core.Physics;
@@ -75,6 +76,8 @@ public sealed class GeothermalSteamTurbineEngine
     private readonly ContiguousBuffer<GeothermalTurbineUnit> _turbines;
     private readonly float[] _governorIntegrals;
     private readonly float[] _localExhaustTempOffsetK;
+    private readonly ulong[] _nextFluxEmitTick;
+    private CausalFluxBus? _fluxBus;
     private float _governorTargetRpm;
     private uint _nextTurbineId;
     private GeothermalTurbineSnapshotFrame _latestSnapshot;
@@ -84,9 +87,15 @@ public sealed class GeothermalSteamTurbineEngine
         _turbines = new ContiguousBuffer<GeothermalTurbineUnit>(MaxTurbines);
         _governorIntegrals = new float[MaxTurbines];
         _localExhaustTempOffsetK = new float[MaxTurbines];
+        _nextFluxEmitTick = new ulong[MaxTurbines];
         _governorTargetRpm = DefaultGovernorTargetRpm;
         _nextTurbineId = 1u;
     }
+
+    /// <summary>
+    /// Attaches or detaches a shared <see cref="CausalFluxBus"/> for cross-pillar thermal/hydrology coupling.
+    /// </summary>
+    public void AttachFluxBus(CausalFluxBus? bus) => _fluxBus = bus;
 
     public int TurbineCount => _turbines.Count;
     public float GovernorTargetRpm => _governorTargetRpm;
@@ -117,6 +126,7 @@ public sealed class GeothermalSteamTurbineEngine
         int slot = _turbines.Count;
         _governorIntegrals[slot] = 0.0f;
         _localExhaustTempOffsetK[slot] = 0.0f;
+        _nextFluxEmitTick[slot] = 0UL;
 
         _turbines.Add(new GeothermalTurbineUnit
         {
@@ -226,27 +236,24 @@ public sealed class GeothermalSteamTurbineEngine
         _turbines.Clear();
         Array.Clear(_governorIntegrals, 0, _governorIntegrals.Length);
         Array.Clear(_localExhaustTempOffsetK, 0, _localExhaustTempOffsetK.Length);
+        Array.Clear(_nextFluxEmitTick, 0, _nextFluxEmitTick.Length);
         _nextTurbineId = 1u;
         _latestSnapshot = default;
     }
 
     /// <summary>
     /// Advances all active turbines by one deterministic 60 Hz tick, sampling local
-    /// <see cref="IVoxelVolume"/> heat/water/magma strata and updating Rankine cycle output.
-    /// </summary>
-    public GeothermalTurbineSnapshotFrame Tick(ulong microTickIndex, IVoxelVolume? voxelVolume = null) =>
-        Tick(microTickIndex, voxelVolume, thermoEngine: null);
-
-    /// <summary>
-    /// Advances all active turbines by one deterministic 60 Hz tick, sampling local
-    /// <see cref="IVoxelVolume"/> strata and injecting cavern exhaust heat into
-    /// <paramref name="thermoEngine"/> when supplied (0-byte steady-state GC).
+    /// <see cref="IVoxelVolume"/> strata, injecting cavern exhaust heat into
+    /// <paramref name="thermoEngine"/>, and coupling Thermal/HydrologyPressure quanta via
+    /// <paramref name="fluxBus"/> when supplied (0-byte steady-state GC).
     /// </summary>
     public GeothermalTurbineSnapshotFrame Tick(
         ulong microTickIndex,
-        IVoxelVolume? voxelVolume,
-        DfThermodynamicsEngine? thermoEngine)
+        IVoxelVolume? voxelVolume = null,
+        DfThermodynamicsEngine? thermoEngine = null,
+        CausalFluxBus? fluxBus = null)
     {
+        fluxBus ??= _fluxBus;
         Span<GeothermalTurbineUnit> units = _turbines.AsSpan();
         int activeCount = 0;
         int tripCount = 0;
@@ -278,6 +285,22 @@ public sealed class GeothermalSteamTurbineEngine
                 out int voxelsSampled);
 
             coupledVoxels += voxelsSampled;
+
+            // 1b. Sample shared CausalFluxBus (Thermal & HydrologyPressure) to modulate boiler enthalpy & feedwater
+            if (fluxBus != null && fluxBus.ActiveCount > 0)
+            {
+                float busThermal = fluxBus.Sample(unit.Position, CausalFluxKind.Thermal, microTickIndex);
+                float busHydro = fluxBus.Sample(unit.Position, CausalFluxKind.HydrologyPressure, microTickIndex);
+                if (busThermal > 0.0f)
+                {
+                    boilerTempK = Math.Clamp(boilerTempK + (busThermal * 85.0f), 265.0f, 1550.0f);
+                }
+                if (busHydro > 0.0f)
+                {
+                    waterAvailability = Math.Clamp(waterAvailability + (busHydro * 0.35f), 0.10f, 1.80f);
+                    coolingCoeff = Math.Clamp(coolingCoeff + (busHydro * 0.10f), 0.15f, 1.35f);
+                }
+            }
 
             // 2. Boiler saturation vapor pressure (Clausius-Clapeyron / Antoine ramp)
             float targetPressureKpa = ComputeSteamSaturationPressureKpa(boilerTempK, waterAvailability);
@@ -376,6 +399,40 @@ public sealed class GeothermalSteamTurbineEngine
             if (thermoEngine != null && exhaustHeatKw > 0.01f)
             {
                 InjectExhaustHeat(thermoEngine, unit.Position, exhaustHeatKw);
+            }
+
+            // 6b. Emit Thermal & HydrologyPressure quanta on steam exhaust or overpressure
+            if (fluxBus != null &&
+                (exhaustHeatKw > 1.0f || unit.SteamPressureKpa >= 800.0f || unit.OverspeedTripped) &&
+                microTickIndex >= _nextFluxEmitTick[i])
+            {
+                _nextFluxEmitTick[i] = microTickIndex + 6;
+
+                if (exhaustHeatKw > 1.0f)
+                {
+                    float thermalMag = Math.Clamp(exhaustHeatKw / 250.0f, 0.08f, 4.0f);
+                    float thermalRadius = Math.Clamp(10.0f + (exhaustHeatKw * 0.02f), 10.0f, 32.0f);
+                    fluxBus.Emit(CausalFluxQuantum.Create(
+                        unit.Position,
+                        thermalMag,
+                        thermalRadius,
+                        microTickIndex,
+                        CausalFluxKind.Thermal,
+                        sourcePillarId: 12));
+                }
+
+                if (unit.SteamPressureKpa >= 800.0f || unit.OverspeedTripped)
+                {
+                    float hydroMag = Math.Clamp((unit.SteamPressureKpa - AtmosphericPressureKpa) / 2500.0f, 0.08f, 4.0f);
+                    float hydroRadius = Math.Clamp(10.0f + (unit.SteamPressureKpa * 0.002f), 10.0f, 32.0f);
+                    fluxBus.Emit(CausalFluxQuantum.Create(
+                        unit.Position,
+                        hydroMag,
+                        hydroRadius,
+                        microTickIndex,
+                        CausalFluxKind.HydrologyPressure,
+                        sourcePillarId: 12));
+                }
             }
 
             // 7. Aggregate telemetry

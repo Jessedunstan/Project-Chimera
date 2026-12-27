@@ -305,7 +305,11 @@ public partial class MainWorld
         WeatherAndNarrative,
         Detonate,
         Remesh,
-        EvolutionAndPublish,
+        EvolutionAndPawns,
+        GraduatedCoreSims,
+        PhaseEAndProving,
+        WorldDimensionsAndRelays,
+        SnapshotCopyAndPublish,
         WholeTick,
         Count // buffer capacity of the counters
     }

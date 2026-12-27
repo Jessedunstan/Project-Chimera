@@ -71,6 +71,7 @@ public partial class MainWorld
                 TectonicSeismicGridEngine.DefaultCellSizeMeters,
                 gridOrigin);
             _tectonicSeismicEngine.Reset(gridOrigin);
+            _tectonicSeismicEngine.AttachFluxBus(_causalFluxBus);
 
             if (_tectonicSeismicPingPong == null)
             {
@@ -142,7 +143,7 @@ public partial class MainWorld
                 }
             }
 
-            engine.Tick(microTick, _voxelWorld);
+            engine.Tick(microTick, _voxelWorld, fluxBus: _causalFluxBus);
 
             _tectonicSeismicPingPongIdx ^= 1;
             TectonicSeismicSnapshot nextSnapshot = pingPong[_tectonicSeismicPingPongIdx];

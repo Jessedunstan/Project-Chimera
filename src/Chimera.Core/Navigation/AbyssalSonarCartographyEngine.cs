@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Chimera.Core.Common;
 using Chimera.Core.Macro.Materials;
+using Chimera.Core.Simulation;
 using Chimera.Core.Voxels;
 
 namespace Chimera.Core.Navigation;
@@ -192,6 +193,7 @@ public sealed class AbyssalSonarCartographyEngine
     private bool _autoPingEnabled = true;
     private int _lastSubmergedRayCount;
     private AbyssalSonarSnapshotFrame _latestFrame;
+    private CausalFluxBus? _fluxBus;
 
     public AbyssalSonarCartographyEngine(
         int echoRingCapacity = DefaultEchoRingCapacity,
@@ -220,6 +222,11 @@ public sealed class AbyssalSonarCartographyEngine
     public ReadOnlySpan<float> BathymetricDepthGridSpan => _bathymetricDepthGrid;
     public ReadOnlySpan<float> BathymetricElevationGridSpan => _bathymetricElevationGrid;
     public ReadOnlySpan<float> BathymetricReflectivityGridSpan => _bathymetricReflectivityGrid;
+
+    public void AttachFluxBus(CausalFluxBus? fluxBus)
+    {
+        _fluxBus = fluxBus;
+    }
 
     public void SetSeaLevelY(int seaLevelY)
     {
@@ -326,8 +333,14 @@ public sealed class AbyssalSonarCartographyEngine
     /// <see cref="DefaultElevationBeams"/> beams through <paramref name="oceanVolume"/>, updating the echo ring
     /// and the 32x32 bathymetric depth grid with zero steady-state heap allocations.
     /// </summary>
-    public void EmitSonarPing(Vector3 emitterPos, Vector3 forwardDir, ulong microTickIndex, IVoxelVolume? oceanVolume)
+    public void EmitSonarPing(
+        Vector3 emitterPos,
+        Vector3 forwardDir,
+        ulong microTickIndex,
+        IVoxelVolume? oceanVolume,
+        CausalFluxBus? fluxBus = null)
     {
+        fluxBus ??= _fluxBus;
         Vector3 cleanPos = SanitizeVector(emitterPos);
         Vector3 cleanForward = SanitizeForward(forwardDir);
 
@@ -345,8 +358,28 @@ public sealed class AbyssalSonarCartographyEngine
         _totalPingsEmitted++;
         _lastSubmergedRayCount = 0;
 
+        float ambientNoiseFloor01 = 0.0f;
+        if (fluxBus != null)
+        {
+            float seismicStrainFlux = fluxBus.Sample(cleanPos, CausalFluxKind.SeismicStrain, microTickIndex);
+            float hydroPressureFlux = fluxBus.Sample(cleanPos, CausalFluxKind.HydrologyPressure, microTickIndex);
+            float safeSeismic = float.IsFinite(seismicStrainFlux) && seismicStrainFlux > 0.0f ? seismicStrainFlux : 0.0f;
+            float safeHydro = float.IsFinite(hydroPressureFlux) && hydroPressureFlux > 0.0f ? hydroPressureFlux : 0.0f;
+            ambientNoiseFloor01 = Math.Clamp((safeSeismic * 0.045f) + (safeHydro * 0.025f), 0.0f, 0.45f);
+        }
+
         if (oceanVolume == null)
         {
+            if (fluxBus != null)
+            {
+                fluxBus.Emit(CausalFluxQuantum.Create(
+                    cleanPos,
+                    cleanPos.Y <= _seaLevelY ? 4.5f : 1.75f,
+                    _maxRangeMeters,
+                    microTickIndex,
+                    CausalFluxKind.KineticShockwave,
+                    sourcePillarId: 31));
+            }
             RefreshSnapshotFrame(microTickIndex, cleanPos, cleanForward, null);
             return;
         }
@@ -362,6 +395,17 @@ public sealed class AbyssalSonarCartographyEngine
         int ez = (int)MathF.Floor(cleanPos.Z);
         Voxel emitterVoxel = oceanVolume.GetVoxel(ex, ey, ez);
         bool emitterInWater = IsSubmergedVoxel(in emitterVoxel, ey);
+
+        if (fluxBus != null)
+        {
+            fluxBus.Emit(CausalFluxQuantum.Create(
+                cleanPos,
+                emitterInWater ? 4.5f : 1.75f,
+                _maxRangeMeters,
+                microTickIndex,
+                CausalFluxKind.KineticShockwave,
+                sourcePillarId: 31));
+        }
 
         int submergedRays = 0;
 
@@ -390,6 +434,10 @@ public sealed class AbyssalSonarCartographyEngine
                     out bool traversedWater,
                     out SonarPingEcho echo))
                 {
+                    if (ambientNoiseFloor01 > 0.0f)
+                    {
+                        echo.EchoStrength01 = Math.Clamp(echo.EchoStrength01 * (1.0f - ambientNoiseFloor01), 0.01f, 1.0f);
+                    }
                     RecordEcho(in echo);
                     UpdateBathymetricCell(in echo);
                 }
@@ -409,8 +457,14 @@ public sealed class AbyssalSonarCartographyEngine
     /// Advances sonar echo decay, optionally emits periodic auto-pings, and refreshes <see cref="LatestFrame"/>.
     /// Strictly 0-byte steady-state GC allocation.
     /// </summary>
-    public void Tick(ulong microTickIndex, Vector3 emitterPos, Vector3 forwardDir, IVoxelVolume? oceanVolume)
+    public void Tick(
+        ulong microTickIndex,
+        Vector3 emitterPos,
+        Vector3 forwardDir,
+        IVoxelVolume? oceanVolume,
+        CausalFluxBus? fluxBus = null)
     {
+        fluxBus ??= _fluxBus;
         Vector3 cleanPos = SanitizeVector(emitterPos);
         Vector3 cleanForward = SanitizeForward(forwardDir);
 
@@ -422,7 +476,7 @@ public sealed class AbyssalSonarCartographyEngine
 
         if (shouldAutoPing)
         {
-            EmitSonarPing(cleanPos, cleanForward, microTickIndex, oceanVolume);
+            EmitSonarPing(cleanPos, cleanForward, microTickIndex, oceanVolume, fluxBus);
             return;
         }
 

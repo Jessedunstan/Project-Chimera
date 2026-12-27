@@ -6,64 +6,69 @@
 
 | Audit Vector | Status | Deterministic Count / Metric | Primary Evidence |
 | :--- | :--- | :--- | :--- |
-| 1. SimulationWorker Allocations & Unbudgeted Remesh | **OPEN** | `ToArray()` = 2, `ToList()` = 0, `new WorldRenderSnapshot()` = 1, unbudgeted `RemeshDirty()` = 1 | `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.SimulationWorker.cs` |
-| 2. BotReflectionTrigger Consumer Loop | **DEAD_END** | Non-telemetry consumers = 0, external `TryGetBotHorizons` callers = 0 | `src/Chimera.Core/Simulation/ChimeraObservatoryEngine.cs` + `ChimeraObservatorySubsystems.cs` |
-| 3. Multi-Physics CausalFluxBus Synergy | **SILOED_DIAGNOSTIC** | `CausalFluxBus` decl = 0, emit = 0, sample = 0; Bus-wired = 0/6, Partial-bus = 0/6, Direct-pair-only = 3/6, Siloed = 3/6 | `src/Chimera.Core/` + `src/Chimera.Presentation.Godot/Scripts/World/` |
-| 4. AllostaticPriority / RateDivisor Scheduler | **OPEN** | Core refs = 0, SimWorker refs = 0 | `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.SimulationWorker.cs` |
-| 5. WorkerSection Profiler Buckets | **COLLAPSED** | Total buckets = 20, collapsed `EvolutionAndPublish` = True, split buckets = 0/5 | `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.FrameProfiler.cs` |
+| 1. SimulationWorker Allocations & Unbudgeted Remesh | **RESOLVED** | `ToArray()` = 0, `ToList()` = 0, `new WorldRenderSnapshot()` = 0, unbudgeted `RemeshDirty()` = 0 | `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.SimulationWorker.cs` |
+| 2. BotReflectionTrigger Consumer Loop | **WIRED** | Non-telemetry consumers = 7, external `TryGetBotHorizons` callers = 0 | `src/Chimera.Core/Simulation/ChimeraObservatoryEngine.cs` + `ChimeraObservatorySubsystems.cs` |
+| 3. Multi-Physics CausalFluxBus Synergy | **WIRED** | `CausalFluxBus` decl = 34, emit = 22, sample = 17; Bus-wired = 6/6, Partial-bus = 0/6, Direct-pair-only = 0/6, Siloed = 0/6 | `src/Chimera.Core/` + `src/Chimera.Presentation.Godot/Scripts/World/` |
+| 4. AllostaticPriority / RateDivisor Scheduler | **WIRED** | Core refs = 8, SimWorker refs = 1 | `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.SimulationWorker.cs` |
+| 5. WorkerSection Profiler Buckets | **SPLIT** | Total buckets = 24, collapsed `EvolutionAndPublish` = False, split buckets = 5/5 | `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.FrameProfiler.cs` |
 
 ## 1. SimulationWorker Hot-Path Findings (`MainWorld.SimulationWorker.cs`)
 
 | Kind | File:Line | Active Code |
 | :--- | :--- | :--- |
-| Unbudgeted RemeshDirty() | `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.SimulationWorker.cs:726` | `int count = _voxelWorld.RemeshDirty(_mesher, dirtyMeshes, _fogOfWar, _streamer, ChunkMeshDataPool.Shared);` |
-| new WorldRenderSnapshot() Allocation | `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.SimulationWorker.cs:871` | `var updated = new WorldRenderSnapshot(` |
-| ToArray() Allocation | `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.SimulationWorker.cs:878` | `severedLimbs: _workerSeveredLimbsScratch.Count > 0 ? _workerSeveredLimbsScratch.ToArray() : null,` |
-| ToArray() Allocation | `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.SimulationWorker.cs:879` | `caveInEvents: activeCaveIns.Count > 0 ? activeCaveIns.ToArray() : null,` |
+| None | `MainWorld.SimulationWorker.cs` | Zero `ToArray()`/`ToList()`/`new WorldRenderSnapshot()` allocations and zero unbudgeted `RemeshDirty()` calls detected. |
 
 ## 2. BotReflectionTrigger Consumer Audit
 
-- **Non-telemetry consumers (including `ChimeraObservatorySubsystems.cs` `StepBotSubsystemLoops` / policy distillation):** 0
+- **Non-telemetry consumers (including `ChimeraObservatorySubsystems.cs` `StepBotSubsystemLoops` / policy distillation):** 7
 - **External non-telemetry callers of `ChimeraObservatoryEngine.TryGetBotHorizons`:** 0
-- **Assessment:** `DEAD_END` (producers populate triggers and SimBotPersistentMemorySidecar logs JSON episodes only; no simulation/AI consumer closes the feedback loop)
+- **Assessment:** `WIRED` (closed-loop simulation/policy consumer active)
 
 | Role | File:Line | Active Code |
 | :--- | :--- | :--- |
 | ProducerOrBuffer | `src/Chimera.Core/Navigation/SimBotPlaytestHarness.cs:67` | `private BotReflectionTrigger _lastReflectionTrigger;` |
 | ProducerOrBuffer | `src/Chimera.Core/Navigation/SimBotPlaytestHarness.cs:77` | `public BotReflectionTrigger LastReflectionTrigger => _lastReflectionTrigger;` |
 | ProducerOrBuffer | `src/Chimera.Core/Simulation/BotMultiHorizonRingBuffer.cs:64` | `public struct BotReflectionTrigger` |
-| ProducerOrBuffer | `src/Chimera.Core/Simulation/BotMultiHorizonRingBuffer.cs:119` | `public void RecordTick(in BotHorizonSnapshot snap, out BotReflectionTrigger trigger)` |
-| ProducerOrBuffer | `src/Chimera.Core/Simulation/BotMultiHorizonRingBuffer.cs:154` | `flags \|= BotReflectionTrigger.FlagStagnation1m;` |
-| ProducerOrBuffer | `src/Chimera.Core/Simulation/BotMultiHorizonRingBuffer.cs:158` | `flags \|= BotReflectionTrigger.FlagDiscomfortSpike1m;` |
-| ProducerOrBuffer | `src/Chimera.Core/Simulation/BotMultiHorizonRingBuffer.cs:162` | `flags \|= BotReflectionTrigger.FlagDegradation1h;` |
-| ProducerOrBuffer | `src/Chimera.Core/Simulation/BotMultiHorizonRingBuffer.cs:165` | `trigger = new BotReflectionTrigger` |
-| ProducerOrBuffer | `src/Chimera.Core/Simulation/ChimeraObservatoryEngine.cs:166` | `private readonly BotReflectionTrigger[] _botReflectionTriggers = new BotReflectionTrigger[MaxBots];` |
-| ProducerOrBuffer | `src/Chimera.Core/Simulation/ChimeraObservatoryEngine.cs:392` | `Array.Clear(_botReflectionTriggers);` |
-| ProducerOrBuffer | `src/Chimera.Core/Simulation/ChimeraObservatoryEngine.cs:1022` | `_botHorizons[i].RecordTick(in hSnap, out _botReflectionTriggers[i]);` |
-| ProducerOrBuffer | `src/Chimera.Core/Simulation/ChimeraObservatoryEngine.cs:1057` | `public bool TryGetBotHorizons(` |
-| ProducerOrBuffer | `src/Chimera.Core/Simulation/ChimeraObservatoryEngine.cs:1063` | `out BotReflectionTrigger trigger)` |
-| ProducerOrBuffer | `src/Chimera.Core/Simulation/ChimeraObservatoryEngine.cs:1075` | `trigger = _botReflectionTriggers[slot];` |
+| ProducerOrBuffer | `src/Chimera.Core/Simulation/BotMultiHorizonRingBuffer.cs:121` | `public void RecordTick(in BotHorizonSnapshot snap, out BotReflectionTrigger trigger)` |
+| ProducerOrBuffer | `src/Chimera.Core/Simulation/BotMultiHorizonRingBuffer.cs:157` | `flags \|= BotReflectionTrigger.FlagStagnation1m;` |
+| ProducerOrBuffer | `src/Chimera.Core/Simulation/BotMultiHorizonRingBuffer.cs:161` | `flags \|= BotReflectionTrigger.FlagDiscomfortSpike1m;` |
+| ProducerOrBuffer | `src/Chimera.Core/Simulation/BotMultiHorizonRingBuffer.cs:165` | `flags \|= BotReflectionTrigger.FlagDegradation1h;` |
+| ProducerOrBuffer | `src/Chimera.Core/Simulation/BotMultiHorizonRingBuffer.cs:169` | `flags \|= BotReflectionTrigger.FlagDiscomfortSpike1s;` |
+| ProducerOrBuffer | `src/Chimera.Core/Simulation/BotMultiHorizonRingBuffer.cs:172` | `trigger = new BotReflectionTrigger` |
+| ProducerOrBuffer | `src/Chimera.Core/Simulation/ChimeraObservatoryEngine.cs:167` | `private readonly BotReflectionTrigger[] _botReflectionTriggers = new BotReflectionTrigger[MaxBots];` |
+| ProducerOrBuffer | `src/Chimera.Core/Simulation/ChimeraObservatoryEngine.cs:403` | `Array.Clear(_botReflectionTriggers);` |
+| ProducerOrBuffer | `src/Chimera.Core/Simulation/ChimeraObservatoryEngine.cs:1053` | `_botHorizons[i].RecordTick(in hSnap, out _botReflectionTriggers[i]);` |
+| ProducerOrBuffer | `src/Chimera.Core/Simulation/ChimeraObservatoryEngine.cs:1088` | `public bool TryGetBotHorizons(` |
+| ProducerOrBuffer | `src/Chimera.Core/Simulation/ChimeraObservatoryEngine.cs:1094` | `out BotReflectionTrigger trigger)` |
+| ProducerOrBuffer | `src/Chimera.Core/Simulation/ChimeraObservatoryEngine.cs:1106` | `trigger = _botReflectionTriggers[slot];` |
+| NonTelemetryConsumer | `src/Chimera.Core/Simulation/ChimeraObservatorySubsystems.cs:755` | `ref readonly var reflectionTrigger = ref _botReflectionTriggers[slot];` |
 | ProducerOrBuffer | `src/Chimera.Core/Simulation/LatentBotHarness.cs:41` | `private BotReflectionTrigger _lastReflectionTrigger;` |
 | ProducerOrBuffer | `src/Chimera.Core/Simulation/LatentBotHarness.cs:43` | `public BotReflectionTrigger LastReflectionTrigger => _lastReflectionTrigger;` |
+| NonTelemetryConsumer | `src/Chimera.Core/Simulation/SomaticLatentPolicy.cs:174` | `in BotReflectionTrigger trigger,` |
+| NonTelemetryConsumer | `src/Chimera.Core/Simulation/SomaticLatentPolicy.cs:206` | `in BotReflectionTrigger trigger,` |
+| NonTelemetryConsumer | `src/Chimera.Core/Simulation/SomaticLatentPolicy.cs:259` | `bool spike1s = trigger.IsTriggered && (trigger.ReasonFlags & BotReflectionTrigger.FlagDiscomfortSpike1s) != 0;` |
+| NonTelemetryConsumer | `src/Chimera.Core/Simulation/SomaticLatentPolicy.cs:260` | `bool spike1m = trigger.IsTriggered && (trigger.ReasonFlags & BotReflectionTrigger.FlagDiscomfortSpike1m) != 0;` |
+| NonTelemetryConsumer | `src/Chimera.Core/Simulation/SomaticLatentPolicy.cs:261` | `bool stagnant = trigger.IsTriggered && (trigger.ReasonFlags & BotReflectionTrigger.FlagStagnation1m) != 0;` |
+| NonTelemetryConsumer | `src/Chimera.Core/Simulation/SomaticLatentPolicy.cs:262` | `bool degraded1h = trigger.IsTriggered && (trigger.ReasonFlags & BotReflectionTrigger.FlagDegradation1h) != 0;` |
 | TelemetryOnly | `src/Chimera.Presentation.Godot/Scripts/World/SimBotPersistentMemorySidecar.cs:78` | `var trigger = harness.LastReflectionTrigger;` |
 | TelemetryOnly | `src/Chimera.Presentation.Godot/Scripts/World/SimBotPersistentMemorySidecar.cs:129` | `private void RecordEpisode(string seed, string botId, in BotHorizonSnapshot now, in BotReflectionTrigger trigger)` |
 | TelemetryOnly | `src/Chimera.Presentation.Godot/Scripts/World/SimBotPersistentMemorySidecar.cs:139` | `action = trigger.ReasonFlags == BotReflectionTrigger.FlagStagnation1m ? "unstuck" : "evaluate",` |
 
 ## 3. Multi-Physics Silo & `CausalFluxBus` Synergy Audit
 
-- **Global `CausalFluxBus` active-code counts (Core + World):** Decl = 0, Emit/Enqueue = 0, Sample/Consume = 0
+- **Global `CausalFluxBus` active-code counts (Core + World):** Decl = 34, Emit/Enqueue = 22, Sample/Consume = 17
 
 | System | Status | Core Engine | World Bridge | CausalFluxBus (Decl / Emit / Sample) | Cross-System Couplings (File:Line) |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| TectonicSeismicGrid | **DIRECT_PAIR_ONLY** | `src/Chimera.Core/Physics/TectonicSeismicGridEngine.cs` | `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.TectonicSeismicGrid.cs` | 0 / 0 / 0 | `src/Chimera.Core/Physics/TectonicSeismicGridEngine.cs:608 -> DfStructuralIntegrityScanner` |
-| PiezoCrystalResonator | **DIRECT_PAIR_ONLY** | `src/Chimera.Core/Physics/PiezoCrystalResonatorEngine.cs` | `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.PiezoResonators.cs` | 0 / 0 / 0 | `src/Chimera.Core/Physics/PiezoCrystalResonatorEngine.cs:394 -> TectonicSeismicGrid`<br>`src/Chimera.Core/Physics/PiezoCrystalResonatorEngine.cs:652 -> TectonicSeismicGrid`<br>`src/Chimera.Core/Physics/PiezoCrystalResonatorEngine.cs:684 -> TectonicSeismicGrid`<br>`src/Chimera.Core/Physics/PiezoCrystalResonatorEngine.cs:697 -> TectonicSeismicGrid`<br>`src/Chimera.Presentation.Godot/Scripts/World/MainWorld.PiezoResonators.cs:72 -> TectonicSeismicGrid`<br>`src/Chimera.Presentation.Godot/Scripts/World/MainWorld.PiezoResonators.cs:118 -> TectonicSeismicGrid` |
-| CryogenicBrinePipe | **SILOED** | `src/Chimera.Core/Physics/CryogenicBrinePipeEngine.cs` | `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.CryoBrinePipes.cs` | 0 / 0 / 0 | None (0) |
-| GeothermalSteamTurbine | **DIRECT_PAIR_ONLY** | `src/Chimera.Core/Physics/GeothermalSteamTurbineEngine.cs` | `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.GeothermalTurbines.cs` | 0 / 0 / 0 | `src/Chimera.Core/Physics/GeothermalSteamTurbineEngine.cs:248 -> DfThermodynamicsEngine`<br>`src/Chimera.Core/Physics/GeothermalSteamTurbineEngine.cs:549 -> DfThermodynamicsEngine` |
-| FungalMyceliumTelegraph | **SILOED** | `src/Chimera.Core/Ecology/FungalMyceliumTelegraphEngine.cs` | `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.MyceliumTelegraph.cs` | 0 / 0 / 0 | None (0) |
-| AbyssalSonar | **SILOED** | `src/Chimera.Core/Navigation/AbyssalSonarCartographyEngine.cs` | `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.AbyssalSonar.cs` | 0 / 0 / 0 | None (0) |
+| TectonicSeismicGrid | **WIRED_BUS** | `src/Chimera.Core/Physics/TectonicSeismicGridEngine.cs` | `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.TectonicSeismicGrid.cs` | 6 / 3 / 4 | `src/Chimera.Core/Physics/TectonicSeismicGridEngine.cs:743 -> DfStructuralIntegrityScanner` |
+| PiezoCrystalResonator | **WIRED_BUS** | `src/Chimera.Core/Physics/PiezoCrystalResonatorEngine.cs` | `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.PiezoResonators.cs` | 3 / 2 / 2 | `src/Chimera.Core/Physics/PiezoCrystalResonatorEngine.cs:406 -> TectonicSeismicGrid`<br>`src/Chimera.Core/Physics/PiezoCrystalResonatorEngine.cs:717 -> TectonicSeismicGrid`<br>`src/Chimera.Core/Physics/PiezoCrystalResonatorEngine.cs:749 -> TectonicSeismicGrid`<br>`src/Chimera.Core/Physics/PiezoCrystalResonatorEngine.cs:762 -> TectonicSeismicGrid`<br>`src/Chimera.Presentation.Godot/Scripts/World/MainWorld.PiezoResonators.cs:73 -> TectonicSeismicGrid`<br>`src/Chimera.Presentation.Godot/Scripts/World/MainWorld.PiezoResonators.cs:119 -> TectonicSeismicGrid` |
+| CryogenicBrinePipe | **WIRED_BUS** | `src/Chimera.Core/Physics/CryogenicBrinePipeEngine.cs` | `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.CryoBrinePipes.cs` | 3 / 3 / 2 | None (0) |
+| GeothermalSteamTurbine | **WIRED_BUS** | `src/Chimera.Core/Physics/GeothermalSteamTurbineEngine.cs` | `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.GeothermalTurbines.cs` | 3 / 2 / 2 | `src/Chimera.Core/Physics/GeothermalSteamTurbineEngine.cs:253 -> DfThermodynamicsEngine`<br>`src/Chimera.Core/Physics/GeothermalSteamTurbineEngine.cs:606 -> DfThermodynamicsEngine` |
+| FungalMyceliumTelegraph | **WIRED_BUS** | `src/Chimera.Core/Ecology/FungalMyceliumTelegraphEngine.cs` | `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.MyceliumTelegraph.cs` | 4 / 2 / 2 | None (0) |
+| AbyssalSonar | **WIRED_BUS** | `src/Chimera.Core/Navigation/AbyssalSonarCartographyEngine.cs` | `src/Chimera.Presentation.Godot/Scripts/World/MainWorld.AbyssalSonar.cs` | 4 / 2 / 2 | None (0) |
 
 ## 4. Allostatic Scheduler & Split `WorkerSection` Profiler Audit
 
-- **`AllostaticPriority` / `RateDivisor`:** `OPEN` (Core hits = 0, SimWorker hits = 0)
-- **`WorkerSection` enum (`MainWorld.FrameProfiler.cs`):** `COLLAPSED` (`EvolutionAndPublish` present = True; split buckets found = 0/5)
-- **Detected `WorkerSection` members:** `Streaming@L290`, `Edits@L291`, `Ecology@L292`, `DesignationsAndBlueprints@L293`, `Companions@L294`, `Elves@L295`, `Castle@L296`, `Crab@L297`, `SkyIsland@L298`, `Colonists@L299`, `TroglodytesFaithFoodTrade@L300`, `FloraAndRequests@L301`, `TurfAndFogOfWar@L302`, `Hydrology@L303`, `SunkenSea@L304`, `WeatherAndNarrative@L305`, `Detonate@L306`, `Remesh@L307`, `EvolutionAndPublish@L308`, `WholeTick@L309`
+- **`AllostaticPriority` / `RateDivisor`:** `WIRED` (Core hits = 8, SimWorker hits = 1)
+- **`WorkerSection` enum (`MainWorld.FrameProfiler.cs`):** `SPLIT` (`EvolutionAndPublish` present = False; split buckets found = 5/5)
+- **Detected `WorkerSection` members:** `Streaming@L290`, `Edits@L291`, `Ecology@L292`, `DesignationsAndBlueprints@L293`, `Companions@L294`, `Elves@L295`, `Castle@L296`, `Crab@L297`, `SkyIsland@L298`, `Colonists@L299`, `TroglodytesFaithFoodTrade@L300`, `FloraAndRequests@L301`, `TurfAndFogOfWar@L302`, `Hydrology@L303`, `SunkenSea@L304`, `WeatherAndNarrative@L305`, `Detonate@L306`, `Remesh@L307`, `EvolutionAndPawns@L308`, `GraduatedCoreSims@L309`, `PhaseEAndProving@L310`, `WorldDimensionsAndRelays@L311`, `SnapshotCopyAndPublish@L312`, `WholeTick@L313`

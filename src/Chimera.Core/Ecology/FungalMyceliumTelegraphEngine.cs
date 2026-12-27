@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Chimera.Core.Common;
 using Chimera.Core.Macro.Materials;
+using Chimera.Core.Simulation;
 using Chimera.Core.Voxels;
 
 namespace Chimera.Core.Ecology;
@@ -140,6 +141,7 @@ public sealed class FungalMyceliumTelegraphEngine
     private ulong _totalImpulsesFired;
     private ulong _totalImpulsesDelivered;
     private ushort _lastPayloadCode;
+    private CausalFluxBus? _fluxBus;
 
     public FungalMyceliumTelegraphEngine(float hyphaRangeMeters = DefaultHyphaRangeMeters)
     {
@@ -156,6 +158,11 @@ public sealed class FungalMyceliumTelegraphEngine
     public float HyphaRangeMeters => _hyphaRangeMeters;
     public ReadOnlySpan<MyceliumRelayNode> Nodes => _nodes.AsReadOnlySpan();
     public ReadOnlySpan<MyceliumImpulseWave> Waves => _waves.AsReadOnlySpan();
+
+    public void AttachFluxBus(CausalFluxBus? fluxBus)
+    {
+        _fluxBus = fluxBus;
+    }
 
     /// <summary>
     /// Registers a new fungal mycelium relay node at <paramref name="position"/>.
@@ -220,8 +227,14 @@ public sealed class FungalMyceliumTelegraphEngine
     /// Triggers a bio-electric action potential from <paramref name="sourceNodeId"/> that radiates
     /// along all mycelial hyphae within <see cref="HyphaRangeMeters"/>.
     /// </summary>
-    public bool TriggerBioImpulse(uint sourceNodeId, float amplitudeMv, ushort payloadCode, ulong microTickIndex)
+    public bool TriggerBioImpulse(
+        uint sourceNodeId,
+        float amplitudeMv,
+        ushort payloadCode,
+        ulong microTickIndex,
+        CausalFluxBus? fluxBus = null)
     {
+        fluxBus ??= _fluxBus;
         if (!float.IsFinite(amplitudeMv) || amplitudeMv <= 0.0f)
         {
             return false;
@@ -248,22 +261,37 @@ public sealed class FungalMyceliumTelegraphEngine
 
         float chamberGain = src.SporeChamberLoaded != 0 ? 1.15f : 1.0f;
         float emitAmplitude = Math.Clamp(amplitudeMv * chamberGain, 0.0f, 120.0f);
+
+        if (fluxBus != null)
+        {
+            float fluxMag = Math.Clamp(emitAmplitude * 0.08f, 0.25f, 12.0f);
+            fluxBus.Emit(CausalFluxQuantum.Create(
+                src.Position,
+                fluxMag,
+                _hyphaRangeMeters,
+                microTickIndex,
+                CausalFluxKind.BioElectricSomatic,
+                sourcePillarId: 21));
+        }
+
         EmitNeighborWaves(nodes, sourceIdx, excludedNodeId: 0, emitAmplitude, payloadCode);
         return true;
     }
 
     /// <summary>
     /// Advances the mycelium network by one discrete 60 Hz tick:
-    /// samples surrounding <see cref="IVoxelVolume"/> soil/water moisture, decays membrane potentials,
-    /// ticks refractory windows, propagates &amp; attenuates bio-electric waves, and cascades suprathreshold relays.
+    /// samples surrounding <see cref="IVoxelVolume"/> soil/water moisture and optional <see cref="CausalFluxBus"/>
+    /// thermal/hydrology fields, decays membrane potentials, ticks refractory windows, propagates &amp;
+    /// attenuates bio-electric waves, and cascades suprathreshold relays.
     /// Strictly 0-byte steady-state GC allocation.
     /// </summary>
-    public void Tick(ulong microTickIndex, IVoxelVolume? soilVoxelVolume = null)
+    public void Tick(ulong microTickIndex, IVoxelVolume? soilVoxelVolume = null, CausalFluxBus? fluxBus = null)
     {
+        fluxBus ??= _fluxBus;
         _lastMicroTick = microTickIndex;
         Span<MyceliumRelayNode> nodes = _nodes.AsSpan();
 
-        // 1. Sample soil/water moisture conductance, decrement refractory timers, relax membrane potential.
+        // 1. Sample soil/water moisture conductance, causal thermal/hydrology flux, decrement refractory timers, relax membrane potential.
         for (int i = 0; i < nodes.Length; i++)
         {
             ref MyceliumRelayNode node = ref nodes[i];
@@ -275,13 +303,33 @@ public sealed class FungalMyceliumTelegraphEngine
                 node.Moisture01 = Math.Clamp(node.Moisture01 + (sampledMoisture - node.Moisture01) * 0.20f, 0.05f, 1.0f);
             }
 
+            float thermalStress = 0.0f;
+            if (fluxBus != null)
+            {
+                float thermalFlux = fluxBus.Sample(node.Position, CausalFluxKind.Thermal, microTickIndex);
+                float hydrologyFlux = fluxBus.Sample(node.Position, CausalFluxKind.HydrologyPressure, microTickIndex);
+
+                if (float.IsFinite(hydrologyFlux) && hydrologyFlux > 0.0f)
+                {
+                    float hydrationBoost = Math.Clamp(hydrologyFlux * 0.05f, 0.0f, 0.35f);
+                    node.Moisture01 = Math.Clamp(node.Moisture01 + (hydrationBoost * 0.25f), 0.05f, 1.0f);
+                }
+
+                if (float.IsFinite(thermalFlux) && thermalFlux > 0.0f)
+                {
+                    float desiccation = Math.Clamp(thermalFlux * 0.03f, 0.0f, 0.25f);
+                    node.Moisture01 = Math.Clamp(node.Moisture01 - (desiccation * 0.15f), 0.05f, 1.0f);
+                    thermalStress = Math.Clamp(thermalFlux * 0.85f, 0.0f, 8.0f) * FixedDt * 6.0f;
+                }
+            }
+
             if (node.RefractoryTicksRemaining > 0)
             {
                 node.RefractoryTicksRemaining--;
             }
 
-            // Leaky membrane relaxation back toward resting potential (-70 mV)
-            node.MembranePotentialMv += (RestingMembranePotentialMv - node.MembranePotentialMv) * 0.08f;
+            // Leaky membrane relaxation back toward resting potential (-70 mV) plus thermal depolarization stress
+            node.MembranePotentialMv += ((RestingMembranePotentialMv - node.MembranePotentialMv) * 0.08f) + thermalStress;
             node.MembranePotentialMv = Math.Clamp(node.MembranePotentialMv, MinMembranePotentialMv, MaxDepolarizationMv);
         }
 
@@ -350,6 +398,17 @@ public sealed class FungalMyceliumTelegraphEngine
 
                         float sporeBoost = dst.SporeChamberLoaded != 0 ? 1.12f : 1.0f;
                         float cascadeMv = deliveredMv * (0.72f + 0.20f * conductance01) * sporeBoost;
+                        if (fluxBus != null)
+                        {
+                            float fluxMag = Math.Clamp(cascadeMv * 0.06f, 0.20f, 10.0f);
+                            fluxBus.Emit(CausalFluxQuantum.Create(
+                                dst.Position,
+                                fluxMag,
+                                _hyphaRangeMeters,
+                                microTickIndex,
+                                CausalFluxKind.BioElectricSomatic,
+                                sourcePillarId: 21));
+                        }
                         if (cascadeMv >= MinCascadeAmplitudeMv)
                         {
                             EmitNeighborWaves(nodes, dstIdx, incomingSrcId, cascadeMv, payloadCode);

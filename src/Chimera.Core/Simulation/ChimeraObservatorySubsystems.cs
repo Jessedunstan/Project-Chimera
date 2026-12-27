@@ -16,6 +16,7 @@ using Chimera.Core.Macro.Thermodynamics;
 using Chimera.Core.Micro.Anatomy;
 using Chimera.Core.Micro.Perception;
 using Chimera.Core.Micro.Psychology;
+using Chimera.Core.Psychology;
 
 namespace Chimera.Core.Simulation;
 
@@ -739,6 +740,48 @@ public sealed partial class ChimeraObservatoryEngine
                 SocializeOrTeachWeight = (nearestLivePeer >= 0 && threat01 < 0.25f) ? 0.70f : 0.20f
             };
             _botPolicies[slot].ObserveDemonstration(in neuroObs, in targetIntent, 0.02f);
+        }
+
+        // 2b. Closed-Loop Somatic Reflection & Allostatic Load Adaptation (BotReflectionTrigger -> SomaticLatentPolicy, 0B GC)
+        AlchemicalPharmacokineticsEngine.Step(ref _botAlchemicalStates[slot], 1.0f / 60.0f);
+        float daylight01 = Math.Clamp(1.0f - night01, 0.0f, 1.0f);
+        var allostaticLoad = AllostaticLoadVector.FromBotAndAlchemical(
+            in _botBrainStates[slot],
+            in _botAlchemicalStates[slot],
+            daylight01,
+            heat01,
+            pressure01);
+
+        ref readonly var reflectionTrigger = ref _botReflectionTriggers[slot];
+        var somaticEval = _botSomaticPolicies[slot].EvaluateAndAdapt(
+            CurrentTick,
+            pos,
+            ref _botLastSliders[slot],
+            in _botHorizons[slot],
+            in reflectionTrigger,
+            in allostaticLoad,
+            _fluxBus,
+            ref _botPolicies[slot],
+            isSleepingInBed: _botSleepingInBed[slot],
+            nearBed: nearBed,
+            nearPeer: nearestLivePeer >= 0,
+            heat01: heat01,
+            pressure01: pressure01);
+
+        _botActiveGoals[slot] = somaticEval.Goal;
+        policyNoveltyMod = Math.Clamp(policyNoveltyMod + somaticEval.NoveltyBiasMod, -0.05f, 0.10f);
+        policySocialMod = Math.Clamp(policySocialMod + somaticEval.SocialBiasMod, 0.0f, 0.10f);
+        memoryComfortMod = Math.Clamp(memoryComfortMod + somaticEval.ComfortBiasMod, -0.25f, 0.25f);
+
+        if (somaticEval.EmitBioElectricAlarm != 0)
+        {
+            _fluxBus.Emit(CausalFluxQuantum.Create(
+                pos,
+                somaticEval.BioElectricAlarmMagnitude,
+                12.0f,
+                CurrentTick,
+                CausalFluxKind.BioElectricSomatic,
+                sourcePillarId: (byte)(slot + 1)));
         }
 
         // 3. ConceptScriptRefiner live confidence & step trial (0B GC)

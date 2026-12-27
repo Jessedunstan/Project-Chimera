@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using Chimera.Core.Common;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Presentation;
+using Chimera.Core.Simulation;
 using Chimera.Core.Voxels;
 
 namespace Chimera.Core.Physics;
@@ -136,6 +137,7 @@ public sealed class CryogenicBrinePipeEngine
     private float _chillerTargetTempK;
     private uint _nextNodeId;
     private CryogenicBrinePipeSnapshotFrame _latestSnapshot;
+    private CausalFluxBus? _fluxBus;
 
     public CryogenicBrinePipeEngine()
     {
@@ -270,6 +272,11 @@ public sealed class CryogenicBrinePipeEngine
         return true;
     }
 
+    public void AttachFluxBus(CausalFluxBus? fluxBus)
+    {
+        _fluxBus = fluxBus;
+    }
+
     /// <summary>
     /// Sets the cryogenic chiller evaporator target temperature in Kelvin.
     /// </summary>
@@ -392,11 +399,16 @@ public sealed class CryogenicBrinePipeEngine
 
     /// <summary>
     /// Advances the cryogenic brine pipe network by one deterministic 60 Hz tick, coupling with
-    /// <paramref name="voxelVolume"/> and publishing an atomic <see cref="DoubleBufferedSnapshot{T}"/>.
+    /// <paramref name="voxelVolume"/>, optionally exchanging thermal/shockwave quanta via
+    /// <paramref name="fluxBus"/>, and publishing an atomic <see cref="DoubleBufferedSnapshot{T}"/>.
     /// Zero steady-state heap allocations.
     /// </summary>
-    public CryogenicBrinePipeSnapshotFrame Step(ulong microTickIndex, IVoxelVolume? voxelVolume = null)
+    public CryogenicBrinePipeSnapshotFrame Step(
+        ulong microTickIndex,
+        IVoxelVolume? voxelVolume = null,
+        CausalFluxBus? fluxBus = null)
     {
+        fluxBus ??= _fluxBus;
         Span<CryogenicBrinePipeNode> nodes = _nodes.AsSpan();
         int len = nodes.Length;
 
@@ -447,6 +459,18 @@ public sealed class CryogenicBrinePipeEngine
 
             coupledVoxels += voxelsSampled;
             frozenVoxels += newlyFrozen;
+
+            float externalThermalFlux = 0.0f;
+            if (fluxBus != null)
+            {
+                externalThermalFlux = fluxBus.Sample(node.Position, CausalFluxKind.Thermal, microTickIndex);
+                float shockwaveFlux = fluxBus.Sample(node.Position, CausalFluxKind.KineticShockwave, microTickIndex);
+                if (float.IsFinite(shockwaveFlux) && shockwaveFlux > 0.0f)
+                {
+                    float shockDeltaKpa = Math.Clamp(shockwaveFlux * 35.0f, 0.0f, 600.0f) * FixedDeltaTime;
+                    node.PressureKpa = Math.Clamp(node.PressureKpa + shockDeltaKpa, AtmosphericPressureKpa, BurstPressureKpa * 1.25f);
+                }
+            }
 
             if (node.IsBurst)
             {
@@ -510,8 +534,11 @@ public sealed class CryogenicBrinePipeEngine
                     node.PressureKpa = MathF.Max(AtmosphericPressureKpa, node.PressureKpa + pumpGain - (node.PressureDropKpa * FixedDeltaTime));
                 }
 
-                // Thermal exchange: environment heat ingress + chiller heat rejection
-                float envHeatKw = heatConductanceKwPerK * (envTempK - node.BrineTempK);
+                // Thermal exchange: environment heat ingress + causal thermal flux + chiller heat rejection
+                float causalThermalLoadKw = (float.IsFinite(externalThermalFlux) && externalThermalFlux > 0.0f)
+                    ? Math.Clamp(externalThermalFlux * 0.25f, 0.0f, 12.0f)
+                    : 0.0f;
+                float envHeatKw = (heatConductanceKwPerK * (envTempK - node.BrineTempK)) + causalThermalLoadKw;
                 float chillerCoolingKw = 0.0f;
                 if (node.IsChillerNode != 0 && node.BrineTempK > _chillerTargetTempK)
                 {
@@ -552,12 +579,34 @@ public sealed class CryogenicBrinePipeEngine
                     node.Status = CryogenicBrinePipeStatus.BurstFrozen;
                     node.VentedEnthalpyKj += 120.0f;
                     node.MassFlowKgPerSec = 0.0f;
+
+                    if (fluxBus != null)
+                    {
+                        fluxBus.Emit(CausalFluxQuantum.Create(
+                            node.Position,
+                            8.5f,
+                            8.0f,
+                            microTickIndex,
+                            CausalFluxKind.Thermal,
+                            sourcePillarId: 11));
+                    }
                 }
                 else if (node.PressureKpa >= BurstPressureKpa)
                 {
                     node.Status = CryogenicBrinePipeStatus.BurstOverpressure;
                     node.VentedEnthalpyKj += MathF.Max(45.0f, (node.PressureKpa - AtmosphericPressureKpa) * 0.15f);
                     node.MassFlowKgPerSec = 0.0f;
+
+                    if (fluxBus != null)
+                    {
+                        fluxBus.Emit(CausalFluxQuantum.Create(
+                            node.Position,
+                            6.5f,
+                            8.0f,
+                            microTickIndex,
+                            CausalFluxKind.Thermal,
+                            sourcePillarId: 11));
+                    }
                 }
                 else if (node.BrineTempK <= node.EutecticFreezeTempK + 1.5f)
                 {
@@ -571,6 +620,18 @@ public sealed class CryogenicBrinePipeEngine
                 else
                 {
                     node.Status = CryogenicBrinePipeStatus.Nominal;
+                }
+
+                if (fluxBus != null && !node.IsBurst && (chillerCoolingKw > 0.5f || newlyFrozen > 0) && (microTickIndex % 10UL) == 0UL)
+                {
+                    float coolingMag = Math.Clamp((chillerCoolingKw * 0.06f) + (newlyFrozen * 1.2f), 0.35f, 6.0f);
+                    fluxBus.Emit(CausalFluxQuantum.Create(
+                        node.Position,
+                        coolingMag,
+                        6.0f,
+                        microTickIndex,
+                        CausalFluxKind.Thermal,
+                        sourcePillarId: 11));
                 }
 
                 _scratchAdvectedTempK[i] = node.BrineTempK;

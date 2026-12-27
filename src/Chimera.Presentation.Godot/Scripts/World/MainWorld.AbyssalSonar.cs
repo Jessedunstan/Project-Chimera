@@ -183,11 +183,13 @@ public partial class MainWorld
 
             if (manualPingRequested)
             {
-                engine.EmitSonarPing(emitterPos, forwardDir, microTick, _voxelWorld);
+                engine.AttachFluxBus(_causalFluxBus);
+                engine.EmitSonarPing(emitterPos, forwardDir, microTick, _voxelWorld, fluxBus: _causalFluxBus);
             }
             else
             {
-                engine.Tick(microTick, emitterPos, forwardDir, _voxelWorld);
+                engine.AttachFluxBus(_causalFluxBus);
+                engine.Tick(microTick, emitterPos, forwardDir, _voxelWorld, fluxBus: _causalFluxBus);
             }
 
             _abyssalSonarSnapshotBufIdx ^= 1;

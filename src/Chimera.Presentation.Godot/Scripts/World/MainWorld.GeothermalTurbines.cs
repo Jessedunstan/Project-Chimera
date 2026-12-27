@@ -74,8 +74,9 @@ public partial class MainWorld
         {
             _geothermalTurbineEngine ??= new GeothermalSteamTurbineEngine();
             _geothermalTurbineEngine.Clear();
+            _geothermalTurbineEngine.AttachFluxBus(_causalFluxBus);
             _geothermalTurbineEngine.RegisterTurbine(anchor, 310.0f);
-            _geothermalTurbineEngine.Tick(0UL, _voxelWorld);
+            _geothermalTurbineEngine.Tick(0UL, _voxelWorld, fluxBus: _causalFluxBus);
 
             _geothermalTurbineSnapshotBufIdx = 0;
             CopyTurbineEngineToFrame(_geothermalTurbineEngine, _geothermalTurbineSnapshotBuffers[0]);
@@ -100,7 +101,7 @@ public partial class MainWorld
 
             GeothermalSteamTurbineEngine engine = _geothermalTurbineEngine!;
             DrainTurbineCommandRequestsLocked(engine);
-            engine.Tick(microTick, _voxelWorld);
+            engine.Tick(microTick, _voxelWorld, fluxBus: _causalFluxBus);
 
             _geothermalTurbineSnapshotBufIdx ^= 1;
             GeothermalTurbineSnapshotFrame nextFrame = _geothermalTurbineSnapshotBuffers[_geothermalTurbineSnapshotBufIdx];

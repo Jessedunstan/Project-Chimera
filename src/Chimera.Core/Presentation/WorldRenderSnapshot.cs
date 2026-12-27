@@ -1,5 +1,8 @@
+using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Chimera.Core.Macro.Geology;
 using Chimera.Core.Physics;
 using Chimera.Core.Physics.Hydrology;
@@ -131,29 +134,49 @@ public readonly record struct SiegeProjectileRenderState(
     bool IsActive);
 
 /// <summary>
-/// Immutable state snapshot passed from the pure C# simulation worker to the Godot presentation thread
+/// State snapshot passed from the pure C# simulation worker to the Godot presentation thread
 /// via <see cref="DoubleBufferedSnapshot{TSnapshot}"/>.
-/// Guarantees lock-free, zero-tear frame reading.
+/// Supports both one-shot construction and zero-allocation ping-pong reuse via <see cref="Update"/>.
+/// Guarantees lock-free, zero-tear frame reading when rotated through <see cref="DoubleBufferedSnapshot{TSnapshot}"/>.
 /// </summary>
 public sealed class WorldRenderSnapshot : IRenderSnapshot
 {
-    public ulong MicroTickIndex { get; }
-    public ulong SimulationTickIndex { get; }
+    public const int DefaultSeveredLimbCapacity = 32;
+    public const int DefaultCaveInCapacity = 64;
+    public const int DefaultCombatIkCapacity = 32;
 
-    public IReadOnlyList<ChunkMeshData> DirtyMeshes { get; }
-    public IReadOnlyList<PawnRenderState> Pawns { get; }
-    public EnvironmentalRenderState Environment { get; }
-    public KinematicBodyState HeroKinematicState { get; }
-    public FluidSubmersionState HeroSubmersionState { get; }
-    public IReadOnlyList<SeveredLimbRenderEvent> SeveredLimbs { get; }
-    public IReadOnlyList<ProceduralIkTarget> CombatIkTargets { get; }
-    public IReadOnlyList<DfCaveInEvent> CaveInEvents { get; }
-    public IReadOnlyList<Chimera.Core.Ecology.SkyCreatureState> SkyCreatures { get; }
-    public IReadOnlyList<ColonistRenderState> Colonists { get; }
-    public IReadOnlyList<SiegeProjectileRenderState> SiegeProjectiles { get; }
-    public IReadOnlyList<Chimera.Core.Ecology.MarineCreatureRenderState> MarineCreatures { get; }
-    public DfPressurizedHydrologyTelemetry PressurizedHydrology { get; }
-    public Chimera.Core.Micro.Psychology.BrainBubbleState ColonistBrainBubble { get; }
+    private readonly FixedSnapshotList<SeveredLimbRenderEvent> _severedLimbsBuffer;
+    private readonly FixedSnapshotList<ProceduralIkTarget> _combatIkTargetsBuffer;
+    private readonly FixedSnapshotList<DfCaveInEvent> _caveInEventsBuffer;
+
+    public ulong MicroTickIndex { get; private set; }
+    public ulong SimulationTickIndex { get; private set; }
+
+    public IReadOnlyList<ChunkMeshData> DirtyMeshes { get; private set; }
+    public IReadOnlyList<PawnRenderState> Pawns { get; private set; }
+    public EnvironmentalRenderState Environment { get; private set; }
+    public KinematicBodyState HeroKinematicState { get; private set; }
+    public FluidSubmersionState HeroSubmersionState { get; private set; }
+    public IReadOnlyList<SeveredLimbRenderEvent> SeveredLimbs => _severedLimbsBuffer;
+    public IReadOnlyList<ProceduralIkTarget> CombatIkTargets => _combatIkTargetsBuffer;
+    public IReadOnlyList<DfCaveInEvent> CaveInEvents => _caveInEventsBuffer;
+    public IReadOnlyList<DfCaveInEvent> ActiveCaveIns => _caveInEventsBuffer;
+    public int SeveredLimbCount => _severedLimbsBuffer.Count;
+    public int ActiveCaveInCount => _caveInEventsBuffer.Count;
+    public int CombatIkTargetCount => _combatIkTargetsBuffer.Count;
+    public ReadOnlySpan<SeveredLimbRenderEvent> SeveredLimbsSpan => _severedLimbsBuffer.AsSpan();
+    public ReadOnlySpan<DfCaveInEvent> ActiveCaveInsSpan => _caveInEventsBuffer.AsSpan();
+    public ReadOnlySpan<ProceduralIkTarget> CombatIkTargetsSpan => _combatIkTargetsBuffer.AsSpan();
+    public IReadOnlyList<Chimera.Core.Ecology.SkyCreatureState> SkyCreatures { get; private set; }
+    public IReadOnlyList<ColonistRenderState> Colonists { get; private set; }
+    public IReadOnlyList<SiegeProjectileRenderState> SiegeProjectiles { get; private set; }
+    public IReadOnlyList<Chimera.Core.Ecology.MarineCreatureRenderState> MarineCreatures { get; private set; }
+    public DfPressurizedHydrologyTelemetry PressurizedHydrology { get; private set; }
+    public Chimera.Core.Micro.Psychology.BrainBubbleState ColonistBrainBubble { get; private set; }
+
+    public WorldRenderSnapshot() : this(0UL, 0UL)
+    {
+    }
 
     public WorldRenderSnapshot(
         ulong microTickIndex,
@@ -173,21 +196,191 @@ public sealed class WorldRenderSnapshot : IRenderSnapshot
         DfPressurizedHydrologyTelemetry pressurizedHydrology = default,
         Chimera.Core.Micro.Psychology.BrainBubbleState colonistBrainBubble = default)
     {
+        _severedLimbsBuffer = new FixedSnapshotList<SeveredLimbRenderEvent>(DefaultSeveredLimbCapacity);
+        _combatIkTargetsBuffer = new FixedSnapshotList<ProceduralIkTarget>(DefaultCombatIkCapacity);
+        _caveInEventsBuffer = new FixedSnapshotList<DfCaveInEvent>(DefaultCaveInCapacity);
+
+        DirtyMeshes = Array.Empty<ChunkMeshData>();
+        Pawns = Array.Empty<PawnRenderState>();
+        SkyCreatures = Array.Empty<Chimera.Core.Ecology.SkyCreatureState>();
+        Colonists = Array.Empty<ColonistRenderState>();
+        SiegeProjectiles = Array.Empty<SiegeProjectileRenderState>();
+        MarineCreatures = Array.Empty<Chimera.Core.Ecology.MarineCreatureRenderState>();
+
+        Update(
+            microTickIndex,
+            simulationTickIndex,
+            dirtyMeshes,
+            pawns,
+            environment,
+            heroKinematicState,
+            severedLimbs,
+            combatIkTargets,
+            caveInEvents,
+            heroSubmersionState,
+            skyCreatures,
+            colonists,
+            siegeProjectiles,
+            marineCreatures,
+            pressurizedHydrology,
+            colonistBrainBubble);
+    }
+
+    /// <summary>
+    /// Populates this snapshot instance in place for zero-allocation steady-state reuse
+    /// with <see cref="DoubleBufferedSnapshot{TSnapshot}"/>.
+    /// Must only be called on an un-published back-buffer instance owned exclusively by the simulation worker.
+    /// </summary>
+    public void Update(
+        ulong microTickIndex,
+        ulong simulationTickIndex,
+        IReadOnlyList<ChunkMeshData>? dirtyMeshes = null,
+        IReadOnlyList<PawnRenderState>? pawns = null,
+        EnvironmentalRenderState environment = default,
+        KinematicBodyState heroKinematicState = default,
+        IReadOnlyList<SeveredLimbRenderEvent>? severedLimbs = null,
+        IReadOnlyList<ProceduralIkTarget>? combatIkTargets = null,
+        IReadOnlyList<DfCaveInEvent>? caveInEvents = null,
+        FluidSubmersionState heroSubmersionState = default,
+        IReadOnlyList<Chimera.Core.Ecology.SkyCreatureState>? skyCreatures = null,
+        IReadOnlyList<ColonistRenderState>? colonists = null,
+        IReadOnlyList<SiegeProjectileRenderState>? siegeProjectiles = null,
+        IReadOnlyList<Chimera.Core.Ecology.MarineCreatureRenderState>? marineCreatures = null,
+        DfPressurizedHydrologyTelemetry pressurizedHydrology = default,
+        Chimera.Core.Micro.Psychology.BrainBubbleState colonistBrainBubble = default)
+    {
         MicroTickIndex = microTickIndex;
         SimulationTickIndex = simulationTickIndex;
-        DirtyMeshes = dirtyMeshes ?? System.Array.Empty<ChunkMeshData>();
-        Pawns = pawns ?? System.Array.Empty<PawnRenderState>();
+        DirtyMeshes = dirtyMeshes ?? Array.Empty<ChunkMeshData>();
+        Pawns = pawns ?? Array.Empty<PawnRenderState>();
         Environment = environment;
         HeroKinematicState = heroKinematicState;
         HeroSubmersionState = heroSubmersionState;
-        SeveredLimbs = severedLimbs ?? System.Array.Empty<SeveredLimbRenderEvent>();
-        CombatIkTargets = combatIkTargets ?? System.Array.Empty<ProceduralIkTarget>();
-        CaveInEvents = caveInEvents ?? System.Array.Empty<DfCaveInEvent>();
-        SkyCreatures = skyCreatures ?? System.Array.Empty<Chimera.Core.Ecology.SkyCreatureState>();
-        Colonists = colonists ?? System.Array.Empty<ColonistRenderState>();
-        SiegeProjectiles = siegeProjectiles ?? System.Array.Empty<SiegeProjectileRenderState>();
-        MarineCreatures = marineCreatures ?? System.Array.Empty<Chimera.Core.Ecology.MarineCreatureRenderState>();
+        _severedLimbsBuffer.CopyFrom(severedLimbs);
+        _combatIkTargetsBuffer.CopyFrom(combatIkTargets);
+        _caveInEventsBuffer.CopyFrom(caveInEvents);
+        SkyCreatures = skyCreatures ?? Array.Empty<Chimera.Core.Ecology.SkyCreatureState>();
+        Colonists = colonists ?? Array.Empty<ColonistRenderState>();
+        SiegeProjectiles = siegeProjectiles ?? Array.Empty<SiegeProjectileRenderState>();
+        MarineCreatures = marineCreatures ?? Array.Empty<Chimera.Core.Ecology.MarineCreatureRenderState>();
         PressurizedHydrology = pressurizedHydrology;
         ColonistBrainBubble = colonistBrainBubble;
+    }
+
+    public void SetSeveredLimbs(ReadOnlySpan<SeveredLimbRenderEvent> source) =>
+        _severedLimbsBuffer.CopyFrom(source);
+
+    public void SetActiveCaveIns(ReadOnlySpan<DfCaveInEvent> source) =>
+        _caveInEventsBuffer.CopyFrom(source);
+
+    public void SetCombatIkTargets(ReadOnlySpan<ProceduralIkTarget> source) =>
+        _combatIkTargetsBuffer.CopyFrom(source);
+
+    private sealed class FixedSnapshotList<T> : IReadOnlyList<T>
+    {
+        private T[] _buffer;
+        private int _count;
+
+        public FixedSnapshotList(int initialCapacity)
+        {
+            _buffer = new T[initialCapacity];
+        }
+
+        public int Count => _count;
+
+        public T this[int index]
+        {
+            get
+            {
+                if ((uint)index >= (uint)_count)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(index));
+                }
+                return _buffer[index];
+            }
+        }
+
+        public ReadOnlySpan<T> AsSpan() => _buffer.AsSpan(0, _count);
+
+        public void CopyFrom(IReadOnlyList<T>? source)
+        {
+            if (source == null || source.Count == 0)
+            {
+                _count = 0;
+                return;
+            }
+
+            if (source is T[] arr)
+            {
+                CopyFrom(arr.AsSpan());
+                return;
+            }
+
+            if (source is List<T> list)
+            {
+                CopyFrom(CollectionsMarshal.AsSpan(list));
+                return;
+            }
+
+            int n = source.Count;
+            EnsureCapacity(n);
+            for (int i = 0; i < n; i++)
+            {
+                _buffer[i] = source[i];
+            }
+            _count = n;
+        }
+
+        public void CopyFrom(ReadOnlySpan<T> source)
+        {
+            if (source.IsEmpty)
+            {
+                _count = 0;
+                return;
+            }
+
+            EnsureCapacity(source.Length);
+            source.CopyTo(_buffer);
+            _count = source.Length;
+        }
+
+        private void EnsureCapacity(int required)
+        {
+            if (required <= _buffer.Length)
+            {
+                return;
+            }
+
+            int nextCapacity = _buffer.Length * 2;
+            if (nextCapacity < required)
+            {
+                nextCapacity = required;
+            }
+            _buffer = new T[nextCapacity];
+        }
+
+        public IEnumerator<T> GetEnumerator() => new Enumerator(_buffer, _count);
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+        private sealed class Enumerator : IEnumerator<T>
+        {
+            private readonly T[] _buffer;
+            private readonly int _count;
+            private int _index;
+
+            public Enumerator(T[] buffer, int count)
+            {
+                _buffer = buffer;
+                _count = count;
+                _index = -1;
+            }
+
+            public T Current => _buffer[_index];
+            object? IEnumerator.Current => Current;
+            public bool MoveNext() => ++_index < _count;
+            public void Reset() => _index = -1;
+            public void Dispose() { }
+        }
     }
 }

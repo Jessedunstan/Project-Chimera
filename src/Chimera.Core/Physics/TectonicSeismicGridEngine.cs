@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.Materials;
+using Chimera.Core.Simulation;
 using Chimera.Core.Voxels;
 
 namespace Chimera.Core.Physics;
@@ -194,12 +195,15 @@ public sealed class TectonicSeismicGridEngine
     private readonly byte[] _cellHasImpulseY;
     private readonly ulong[] _cellLastRuptureTick;
     private readonly DfCaveInEvent[] _caveInScratch = new DfCaveInEvent[64];
+    private readonly CausalFluxQuantum[] _fluxScratch = new CausalFluxQuantum[CausalFluxBus.Capacity];
     private readonly SeismicTremorEvent[] _recentEvents = new SeismicTremorEvent[TectonicSeismicSnapshot.DefaultMaxRecentEvents];
     private readonly TectonicSeismicSnapshot[] _snapshotBuffers;
+    private CausalFluxBus? _fluxBus;
     private int _snapshotBufferIdx;
     private int _recentEventCount;
 
     private ulong _currentTick;
+    private ulong _nextStressFluxEmitTick;
     private float _peakWaveAmplitude;
     private float _peakShearStressPa;
     private float _peakGroundAccelerationMs2;
@@ -298,6 +302,7 @@ public sealed class TectonicSeismicGridEngine
         Array.Clear(_recentEvents, 0, _recentEvents.Length);
         _recentEventCount = 0;
         _currentTick = 0;
+        _nextStressFluxEmitTick = 0;
         _peakWaveAmplitude = 0.0f;
         _peakShearStressPa = 0.0f;
         _peakGroundAccelerationMs2 = 0.0f;
@@ -343,10 +348,15 @@ public sealed class TectonicSeismicGridEngine
     }
 
     /// <summary>
+    /// Attaches or detaches a shared <see cref="CausalFluxBus"/> for cross-pillar seismic coupling.
+    /// </summary>
+    public void AttachFluxBus(CausalFluxBus? bus) => _fluxBus = bus;
+
+    /// <summary>
     /// Injects kinetic/seismic energy at <paramref name="worldPos"/> into the crustal stress and wave grid.
     /// Zero steady-state heap allocations.
     /// </summary>
-    public void InjectCrustalImpulse(Vector3 worldPos, float energyJoules, ulong tick)
+    public void InjectCrustalImpulse(Vector3 worldPos, float energyJoules, ulong tick, CausalFluxBus? fluxBus = null)
     {
         if (!float.IsFinite(worldPos.X) || !float.IsFinite(worldPos.Y) || !float.IsFinite(worldPos.Z))
             return;
@@ -386,6 +396,20 @@ public sealed class TectonicSeismicGridEngine
                 TriggeredCaveInCount = 0
             });
         }
+
+        fluxBus ??= _fluxBus;
+        if (fluxBus != null)
+        {
+            float seismicMag = Math.Clamp(MathF.Log10(MathF.Max(1.0f, seismicEnergyJ)) * 0.35f, 0.10f, 4.0f);
+            float radiusM = Math.Clamp(_cellSizeMeters * 2.5f, 16.0f, 64.0f);
+            fluxBus.Emit(CausalFluxQuantum.Create(
+                worldPos,
+                seismicMag,
+                radiusM,
+                tick,
+                CausalFluxKind.SeismicStrain,
+                sourcePillarId: 10));
+        }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -410,10 +434,20 @@ public sealed class TectonicSeismicGridEngine
     /// <see cref="DfStructuralIntegrityScanner"/> and <see cref="VoxelWorld"/> cavern instability.
     /// Zero steady-state heap allocations.
     /// </summary>
-    public int Tick(ulong microTickIndex, VoxelWorld? voxelWorld = null, bool enableCaveInCoupling = true)
+    public int Tick(
+        ulong microTickIndex,
+        VoxelWorld? voxelWorld = null,
+        bool enableCaveInCoupling = true,
+        CausalFluxBus? fluxBus = null)
     {
         _currentTick = microTickIndex;
         const float dt = FixedDtSeconds;
+
+        fluxBus ??= _fluxBus;
+        if (fluxBus != null)
+        {
+            SampleExternalFluxAndInjectStress(fluxBus, microTickIndex);
+        }
 
         // Enforce 2D explicit finite-difference CFL stability: c * dt / dx <= 0.45
         float maxStableWaveSpeed = 0.45f * _cellSizeMeters / dt;
@@ -422,6 +456,7 @@ public sealed class TectonicSeismicGridEngine
 
         float peakAmp = 0.0f;
         float peakStress = 0.0f;
+        int peakStressIdx = 0;
         float peakAccel = 0.0f;
         int activeCells = 0;
 
@@ -497,7 +532,11 @@ public sealed class TectonicSeismicGridEngine
 
                 float absAmp = MathF.Abs(uNext);
                 if (absAmp > peakAmp) peakAmp = absAmp;
-                if (cell.ShearStressPa > peakStress) peakStress = cell.ShearStressPa;
+                if (cell.ShearStressPa > peakStress)
+                {
+                    peakStress = cell.ShearStressPa;
+                    peakStressIdx = idx;
+                }
                 if (absAccel > peakAccel) peakAccel = absAccel;
             }
         }
@@ -505,6 +544,7 @@ public sealed class TectonicSeismicGridEngine
         // 2. Commit wave state & evaluate rock shear fracture -> DfStructuralIntegrityScanner coupling
         int scansThisTick = 0;
         int tickCaveIns = 0;
+        bool emittedFluxThisTick = false;
 
         for (int i = 0; i < _cellCount; i++)
         {
@@ -556,7 +596,38 @@ public sealed class TectonicSeismicGridEngine
                     TickIndex = microTickIndex,
                     TriggeredCaveInCount = caveInsAtCell
                 });
+
+                if (fluxBus != null)
+                {
+                    float ruptureMag = Math.Clamp((mw * 0.45f) + (ruptureKick * 0.05f), 0.25f, 4.0f);
+                    float ruptureRadius = Math.Clamp(_cellSizeMeters * 3.0f, 16.0f, 64.0f);
+                    fluxBus.Emit(CausalFluxQuantum.Create(
+                        epicenter,
+                        ruptureMag,
+                        ruptureRadius,
+                        microTickIndex,
+                        CausalFluxKind.SeismicStrain,
+                        sourcePillarId: 10));
+                    emittedFluxThisTick = true;
+                }
             }
+        }
+
+        if (fluxBus != null && !emittedFluxThisTick && peakStress >= 1000.0f && microTickIndex >= _nextStressFluxEmitTick)
+        {
+            _nextStressFluxEmitTick = microTickIndex + 6;
+            ref readonly CrustalStressCell peakCell = ref _cells[peakStressIdx];
+            float stressY = _cellHasImpulseY[peakStressIdx] != 0 ? _cellImpulseY[peakStressIdx] : _gridOriginWorld.Y;
+            Vector3 stressPos = GridToWorldCenter(peakCell.GridX, peakCell.GridZ, stressY);
+            float stressMag = Math.Clamp(peakStress / _rockFractureThresholdPa, 0.08f, 3.0f);
+            float stressRadius = Math.Clamp(_cellSizeMeters * 2.5f, 16.0f, 64.0f);
+            fluxBus.Emit(CausalFluxQuantum.Create(
+                stressPos,
+                stressMag,
+                stressRadius,
+                microTickIndex,
+                CausalFluxKind.SeismicStrain,
+                sourcePillarId: 10));
         }
 
         _peakWaveAmplitude = peakAmp;
@@ -565,6 +636,70 @@ public sealed class TectonicSeismicGridEngine
         _activeCellCount = activeCells;
 
         return tickCaveIns;
+    }
+
+    private void SampleExternalFluxAndInjectStress(CausalFluxBus fluxBus, ulong microTickIndex)
+    {
+        if (fluxBus.ActiveCount <= 0)
+            return;
+
+        float originShock = fluxBus.Sample(_gridOriginWorld, CausalFluxKind.KineticShockwave, microTickIndex);
+        float originHydro = fluxBus.Sample(_gridOriginWorld, CausalFluxKind.HydrologyPressure, microTickIndex);
+        WorldToGrid(_gridOriginWorld, out int ox, out int oz);
+        int originCellIdx = oz * _gridSize + ox;
+
+        if (originShock > 0.0f || originHydro > 0.0f)
+        {
+            float velKick = Math.Clamp(originShock * 2.5f * FixedDtSeconds, 0.0f, 4.0f);
+            float shearKick = Math.Clamp(
+                ((originShock * 60_000.0f) + (originHydro * 40_000.0f)) * FixedDtSeconds,
+                0.0f,
+                _rockFractureThresholdPa * 0.5f);
+            ApplyCellImpulse(ox, oz, velKick, shearKick, _gridOriginWorld.Y, microTickIndex);
+        }
+
+        int recentCount = fluxBus.CopyRecent(_fluxScratch);
+        int coupledCells = 0;
+        Span<int> coupledIndices = stackalloc int[4];
+
+        for (int i = 0; i < recentCount && coupledCells < 4; i++)
+        {
+            ref readonly CausalFluxQuantum q = ref _fluxScratch[i];
+            if (q.Kind != CausalFluxKind.KineticShockwave && q.Kind != CausalFluxKind.HydrologyPressure)
+                continue;
+            if (q.EmittedTick > microTickIndex || (microTickIndex - q.EmittedTick) > 60)
+                continue;
+
+            WorldToGrid(q.WorldPosition, out int qx, out int qz);
+            int cellIdx = qz * _gridSize + qx;
+            if ((originShock > 0.0f || originHydro > 0.0f) && cellIdx == originCellIdx)
+                continue;
+
+            bool alreadyCoupled = false;
+            for (int k = 0; k < coupledCells; k++)
+            {
+                if (coupledIndices[k] == cellIdx)
+                {
+                    alreadyCoupled = true;
+                    break;
+                }
+            }
+            if (alreadyCoupled)
+                continue;
+
+            float localShock = fluxBus.Sample(q.WorldPosition, CausalFluxKind.KineticShockwave, microTickIndex);
+            float localHydro = fluxBus.Sample(q.WorldPosition, CausalFluxKind.HydrologyPressure, microTickIndex);
+            if (localShock <= 0.0f && localHydro <= 0.0f)
+                continue;
+
+            float velKick = Math.Clamp(localShock * 2.5f * FixedDtSeconds, 0.0f, 4.0f);
+            float shearKick = Math.Clamp(
+                ((localShock * 60_000.0f) + (localHydro * 40_000.0f)) * FixedDtSeconds,
+                0.0f,
+                _rockFractureThresholdPa * 0.5f);
+            ApplyCellImpulse(qx, qz, velKick, shearKick, q.WorldPosition.Y, microTickIndex);
+            coupledIndices[coupledCells++] = cellIdx;
+        }
     }
 
     private float ResolveScanElevationY(int cellIdx, int gx, int gz, VoxelWorld? voxelWorld)

@@ -68,8 +68,9 @@ public partial class MainWorld
         {
             _piezoResonatorEngine ??= new PiezoCrystalResonatorEngine();
             _piezoResonatorEngine.Reset();
+            _piezoResonatorEngine.AttachFluxBus(_causalFluxBus);
             _piezoResonatorEngine.RegisterResonator(anchor, PiezoCrystalResonatorEngine.DefaultNaturalFrequencyHz);
-            _piezoResonatorEngine.Step(0UL, _voxelWorld, _tectonicSeismicEngine);
+            _piezoResonatorEngine.Step(0UL, _voxelWorld, _tectonicSeismicEngine, fluxBus: _causalFluxBus);
             _piezoResonatorsInitialized = true;
         }
 
@@ -115,7 +116,7 @@ public partial class MainWorld
 
             PiezoCrystalResonatorEngine engine = _piezoResonatorEngine!;
             DrainPiezoCommandRequestsLocked(engine);
-            engine.Step(microTick, _voxelWorld, _tectonicSeismicEngine);
+            engine.Step(microTick, _voxelWorld, _tectonicSeismicEngine, fluxBus: _causalFluxBus);
         }
     }
 

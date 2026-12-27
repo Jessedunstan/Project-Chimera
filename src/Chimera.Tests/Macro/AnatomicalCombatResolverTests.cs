@@ -1180,6 +1180,6 @@ public class AnatomicalCombatResolverTests
         Assert.Contains("ApplyPendingColonistLimbLoss(", combat);
         Assert.Contains("HumanoidVoxelRigNode", combat);
         Assert.Contains("ApplyPendingColonistLimbLoss();", process);
-        Assert.Contains("severedLimbs:", worker);
+        Assert.Contains("SetSeveredLimbs(CollectionsMarshal.AsSpan(_workerSeveredLimbsScratch))", worker);
     }
 }

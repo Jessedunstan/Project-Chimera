@@ -18,6 +18,7 @@ using Chimera.Core.Micro.Psychology;
 using Chimera.Core.Micro.Thoughts;
 using Chimera.Core.Navigation;
 using Chimera.Core.Physics;
+using Chimera.Core.Psychology;
 using Chimera.Core.Voxels;
 
 namespace Chimera.Core.Simulation;
@@ -164,6 +165,11 @@ public sealed partial class ChimeraObservatoryEngine
     private readonly float[] _botNodeActivation = new float[MaxBots * NeuronTrackCount];
     private readonly BotMultiHorizonRingBuffer[] _botHorizons = new BotMultiHorizonRingBuffer[MaxBots];
     private readonly BotReflectionTrigger[] _botReflectionTriggers = new BotReflectionTrigger[MaxBots];
+    private readonly SomaticLatentPolicy[] _botSomaticPolicies = new SomaticLatentPolicy[MaxBots];
+    private readonly BotGoalId[] _botActiveGoals = new BotGoalId[MaxBots];
+    private readonly BotSomaticSliders[] _botLastSliders = new BotSomaticSliders[MaxBots];
+    private readonly PawnAlchemicalState[] _botAlchemicalStates = new PawnAlchemicalState[MaxBots];
+    private readonly CausalFluxBus _fluxBus = new CausalFluxBus();
     private readonly ThoughtMemoryPool[] _botThoughtMemories = new ThoughtMemoryPool[MaxBots];
     private readonly ThoughtMemoryRecord[] _botMemoryMirror = new ThoughtMemoryRecord[MaxBots * ThoughtMemoryPool.MaxMemories];
     private readonly DistilledPolicyWeights[] _botPolicies = new DistilledPolicyWeights[MaxBots];
@@ -266,6 +272,7 @@ public sealed partial class ChimeraObservatoryEngine
     public RoomHvacAndSpoilageEngine RoomHvac => _roomHvac;
     public UnifiedEcologyRealizationBridge EcologyBridge => _ecologyBridge;
     public EcologyRealizationSnapshot LastEcologySnapshot => _lastEcologySnapshot;
+    public CausalFluxBus FluxBus => _fluxBus;
     public int ActiveWorkOrderCount => _activeWorkOrderCount;
     public int TotalWorkOrdersCompleted { get; private set; }
     public int TotalBionicSurgeriesSucceeded { get; private set; }
@@ -366,6 +373,10 @@ public sealed partial class ChimeraObservatoryEngine
         for (int i = 0; i < MaxBots; i++)
         {
             _botHorizons[i].Reset();
+            _botSomaticPolicies[i] = SomaticLatentPolicy.CreateDefault();
+            _botActiveGoals[i] = BotGoalId.ForageOrPatrol;
+            _botLastSliders[i] = default;
+            _botAlchemicalStates[i] = PawnAlchemicalState.CreateClean();
             _botThoughtMemories[i] ??= new ThoughtMemoryPool();
             _botThoughtMemories[i].Clear();
             _botPolicies[i] = DistilledPolicyWeights.CreateDefault();
@@ -390,6 +401,7 @@ public sealed partial class ChimeraObservatoryEngine
         }
         Array.Clear(_botMemoryMirror);
         Array.Clear(_botReflectionTriggers);
+        _fluxBus.Clear();
         _bedCount = 0;
         _treeCount = 0;
         _activeWorkOrderCount = 0;
@@ -585,6 +597,10 @@ public sealed partial class ChimeraObservatoryEngine
         _botWoundTreatment[slot] = WoundTreatmentState.CreateDefault((ulong)(slot + 1));
         _botWoundInfection[slot] = default;
         _botPolicies[slot] = DistilledPolicyWeights.CreateDefault();
+        _botSomaticPolicies[slot] = SomaticLatentPolicy.CreateDefault();
+        _botActiveGoals[slot] = BotGoalId.ForageOrPatrol;
+        _botLastSliders[slot] = default;
+        _botAlchemicalStates[slot] = PawnAlchemicalState.CreateClean();
         _botThoughtMemories[slot] ??= new ThoughtMemoryPool();
         _botThoughtMemories[slot].Clear();
         _botLockedConceptMask[slot] = 0;
@@ -624,6 +640,13 @@ public sealed partial class ChimeraObservatoryEngine
             : new Vector3(-1.8f, 0f, 0.4f);
 
         Detonate.StartTornado(startPos, sweepVel, coreRadiusM: 4.5f, peakWindSpeedMs: peakWindMs, updraftSpeedMs: 38.0f, durationSeconds: durationSec);
+        _fluxBus.Emit(CausalFluxQuantum.Create(
+            startPos,
+            Math.Clamp(peakWindMs / 40.0f, 0.5f, 3.0f),
+            16.0f,
+            CurrentTick,
+            CausalFluxKind.KineticShockwave,
+            sourcePillarId: 2));
         RecordEvent("PHYSICS", $"EF4 Rankine Tornado launched at ({worldX:F1}, {worldZ:F1}) sweeping toward clearing.", worldX, worldZ);
     }
 
@@ -636,6 +659,13 @@ public sealed partial class ChimeraObservatoryEngine
         _lastBlastOverpressurePa = peakOverpressurePa;
 
         int broken = Detonate.ApplyBlastShockwave(blastPos, peakOverpressurePa, fireballRadiusMeters: 2.8f);
+        _fluxBus.Emit(CausalFluxQuantum.Create(
+            blastPos,
+            Math.Clamp(peakOverpressurePa / 4500.0f, 0.5f, 4.0f),
+            14.0f,
+            CurrentTick,
+            CausalFluxKind.KineticShockwave,
+            sourcePillarId: 1));
         IncrementHeatmap(worldX, worldZ, destruction: 2);
         RecordEvent("PHYSICS", $"Detonate shockwave at ({worldX:F1}, {worldZ:F1}): snapped {broken} joints, {Detonate.TotalMicroVoxelsCarved} 12.5cm voxels carved.", worldX, worldZ);
         return broken;
@@ -1006,6 +1036,7 @@ public sealed partial class ChimeraObservatoryEngine
                 Energy = Math.Clamp(1.0f - _botBrainStates[i].Fatigue01 * 2.0f, -1.0f, 1.0f),
                 Openness = _botConsecutiveStuckTicks[i] > 15 ? -0.5f : 0.6f
             };
+            _botLastSliders[i] = sliders;
             var hSnap = new BotHorizonSnapshot
             {
                 TickIndex = CurrentTick,
@@ -1017,7 +1048,7 @@ public sealed partial class ChimeraObservatoryEngine
                 Energy = sliders.Energy,
                 Openness = sliders.Openness,
                 MaterialUnderFeet = (ushort)feetVox.Material,
-                ActiveGoalId = (byte)(_botSleepingInBed[i] ? 0 : 1)
+                ActiveGoalId = (byte)_botActiveGoals[i]
             };
             _botHorizons[i].RecordTick(in hSnap, out _botReflectionTriggers[i]);
         }
@@ -1073,6 +1104,19 @@ public sealed partial class ChimeraObservatoryEngine
         }
         _botHorizons[slot].GetHorizons(out now, out sec1Ago, out min1Ago, out hour1Ago);
         trigger = _botReflectionTriggers[slot];
+        return true;
+    }
+
+    public bool TryGetBotSomaticPolicy(int slot, out SomaticLatentPolicy policy, out BotGoalId activeGoal)
+    {
+        if ((uint)slot >= (uint)_botCount)
+        {
+            policy = default;
+            activeGoal = BotGoalId.IdleSleep;
+            return false;
+        }
+        policy = _botSomaticPolicies[slot];
+        activeGoal = _botActiveGoals[slot];
         return true;
     }
 

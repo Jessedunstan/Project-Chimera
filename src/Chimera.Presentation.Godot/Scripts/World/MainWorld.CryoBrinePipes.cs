@@ -86,6 +86,7 @@ public partial class MainWorld
         {
             _cryoBrinePipeEngine ??= new CryogenicBrinePipeEngine();
             _cryoBrinePipeEngine.Reset();
+            _cryoBrinePipeEngine.AttachFluxBus(_causalFluxBus);
 
             SVector3 p0 = center;
             SVector3 p1 = ResolveProceduralCryoPipeAnchor(center.X + 4.0f, center.Z);
@@ -102,7 +103,7 @@ public partial class MainWorld
             _cryoBrinePipeEngine.LinkPipeNodes(n2, n3);
             _cryoBrinePipeEngine.LinkPipeNodes(n3, n0);
 
-            _cryoBrinePipeEngine.Step(0UL, _voxelWorld);
+            _cryoBrinePipeEngine.Step(0UL, _voxelWorld, fluxBus: _causalFluxBus);
             _cryoBrinePipeSnapshotBuffer = _cryoBrinePipeEngine.SnapshotBuffer;
             _cryoBrinePipesInitialized = true;
         }
@@ -133,7 +134,7 @@ public partial class MainWorld
 
             CryogenicBrinePipeEngine engine = _cryoBrinePipeEngine!;
             DrainCryoPipeCommandsLocked(engine);
-            engine.Step(microTick, _voxelWorld);
+            engine.Step(microTick, _voxelWorld, fluxBus: _causalFluxBus);
             _cryoBrinePipeSnapshotBuffer = engine.SnapshotBuffer;
         }
     }

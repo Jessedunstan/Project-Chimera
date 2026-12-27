@@ -80,6 +80,7 @@ public partial class MainWorld
         {
             _myceliumTelegraphEngine ??= new FungalMyceliumTelegraphEngine();
             _myceliumTelegraphEngine.Clear();
+            _myceliumTelegraphEngine.AttachFluxBus(_causalFluxBus);
 
             ulong rng = _config.Seed ^ 0x9E3779B97F4A7C15UL;
             if (rng == 0) rng = 0xD1B54A32D192ED03UL;
@@ -139,7 +140,7 @@ public partial class MainWorld
                 }
             }
 
-            engine.Tick(microTick, _voxelWorld);
+            engine.Tick(microTick, _voxelWorld, fluxBus: _causalFluxBus);
             _myceliumSnapshotBufIdx ^= 1;
             MyceliumTelegraphSnapshotFrame nextFrame = _myceliumSnapshotBuffers[_myceliumSnapshotBufIdx];
             CopyMyceliumEngineToFrame(engine, nextFrame);

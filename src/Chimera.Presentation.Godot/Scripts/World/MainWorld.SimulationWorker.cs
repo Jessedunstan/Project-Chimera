@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Godot;
 using Chimera.Core.Ecology;
 using Chimera.Core.Ecology.Agents;
@@ -15,6 +16,7 @@ using Chimera.Core.MathEngine;
 using Chimera.Core.Physics;
 using Chimera.Core.Physics.Hydrology;
 using Chimera.Core.Presentation;
+using Chimera.Core.Simulation;
 using Chimera.Core.Voxels;
 using Chimera.Core.WorldGen.CavernBiomes;
 using Chimera.Core.WorldGen.MacroGeometry;
@@ -717,19 +719,24 @@ public partial class MainWorld
                     _voxelWorld.MarkChunkDirty(new ChunkCoord(ccx, ccy, ccz));
                     hasCompactedChunks = true;
                 }
-                if (_detonateEngine.WorldVoxelsMutatedCount != prevDetonateWorldMut || hasCompactedChunks)
+                bool detonateMutated = _detonateEngine.WorldVoxelsMutatedCount != prevDetonateWorldMut || hasCompactedChunks;
+                if (detonateMutated)
                 {
                     RequestRemesh(RemeshWriter.Detonate);
                 }
 
                 wt = MarkWorkerSection(WorkerSection.Detonate, wt);
-                // If user mined, placed voxels, or uncovered new subterranean chunks via Fog of War, remesh dirty chunks
+                EmitWorkerCausalFlux(microTick, activeCaveIns, in currentHeroBody.Position, detonateMutated);
+                EvaluateAllostaticWorkerCadence(microTick, in currentHeroBody.Position, in currentHeroBody.Velocity, _needsRemesh);
+
+                // If user mined, placed voxels, or uncovered new subterranean chunks via Fog of War, remesh dirty chunks under allostatic budget
                 if (_needsRemesh)
                 {
                     _needsRemesh = false;
                     var dirtyMeshes = _workerDirtyMeshesScratch;
                     dirtyMeshes.Clear();
-                    int count = _voxelWorld.RemeshDirty(_mesher, dirtyMeshes, _fogOfWar, _streamer, ChunkMeshDataPool.Shared);
+                    int remeshBudget = ComputeAllostaticRemeshBudget(_allostaticRemeshState.RateDivisor);
+                    int count = _voxelWorld.RemeshDirty(_mesher, dirtyMeshes, _fogOfWar, _streamer, ChunkMeshDataPool.Shared, maxChunks: remeshBudget);
                     CountRemeshedChunks(count);
                     if (count > 0)
                     {
@@ -748,7 +755,7 @@ public partial class MainWorld
                         _totalQuads = totalQ;
                         _totalTriangles = totalT;
                     }
-                    if (_voxelWorld.DeferredDirtyCount > 0 && (_streamer == null || _streamer.PendingLoadCount == 0))
+                    if (_voxelWorld.DeferredDirtyCount > 0 && (_streamer == null || _streamer.PendingLoadCount == 0 || _voxelWorld.BudgetDeferredCount > 0))
                     {
                         _needsRemesh = true;
                     }
@@ -798,58 +805,18 @@ public partial class MainWorld
                     CreatureRenderProjector.ProjectEvolutionaryRobots(_evolutionaryTester.Robots, _publishedPawnsScratch, written + bw + tw, out _);
                 }
                 ProjectBuilderCrewPawns(_publishedPawnsScratch);
+                wt = MarkWorkerSection(WorkerSection.EvolutionAndPawns, wt);
 
-                _diluvianHazardEngine?.SyncFromHazardCycle(_hazardCycle, microTick);
-                StepDynamicEcology(microTick);
-                StepEcosystemFoodWeb(microTick);
-                StepPhysicsAndMath(microTick);
-                StepGraduatedEcology(microTick);
-                StepGraduatedPsychology(microTick);
-                StepHospitalAndBionics(microTick);
-                StepWorkOrdersAndHvac(microTick);
-                StepEcologyBridge(microTick);
-                StepMindBridge(microTick);
-                StepClusterCollapseAndAutoConvert(microTick);
-                StepDynamicPerspectiveAndGroundedWorld(microTick);
-                StepMultiverseEconomy(microTick);
-                StepPlanetaryCollision(microTick);
-                StepGraduatedGenetics(microTick);
-                StepGraduatedUnifiedPhysics(microTick);
-                StepGraduatedAssetStudio(microTick);
-                StepGraduatedThermalNecro(microTick);
-                if (IsRadialHollowEarthActive)
-                {
-                    StepRadialHollowEarth(microTick);
-                }
-                else
-                {
-                    StepGraduatedProvingGrounds(microTick);
-                    StepProjectGodSites(microTick);
-                }
-                StepPhaseEHeroTraversalCombat(microTick);
-                StepPhaseEMobileMounts(microTick);
-                StepPhaseEFoveatedLod(microTick);
-                StepOrbProgression(microTick);
-                StepOrbRescue(microTick);
-                StepTimelineAndHostLock(microTick);
-                StepCodexAndConspiracy(microTick);
-                StepPortalsAndGuild(microTick);
-                StepCampfireAndAbyss(microTick);
-                StepManaBossArena(microTick);
-                StepHollowEarthDimension(microTick);
-                StepCd5To10AndOcean(microTick);
-                StepCoopAirshipAndGateSync(microTick);
-                StepMultiplayerPortalOnWorker(microTick);
-                StepOrbitalBeaconRelay(microTick);
-                StepTectonicSeismicGrid(microTick);
-                StepMagneticMonorail(microTick);
-                StepAbyssalSonar(microTick);
-                StepGeothermalTurbines(microTick);
-                StepMyceliumTelegraph(microTick);
-                StepCryogenicBrinePipes(microTick);
-                StepPiezoResonators(microTick);
-                StepElectrostaticPrecipitators(microTick);
-                StepAcousticCavernSonar(microTick);
+                // Multi-Rate Allostatic 60/15/4/1Hz Scheduler (dynamically promoted to 60Hz via CausalFluxBus)
+                StepGraduatedCoreSimsAllostatic(microTick);
+                wt = MarkWorkerSection(WorkerSection.GraduatedCoreSims, wt);
+
+                StepPhaseEAndProvingAllostatic(microTick);
+                wt = MarkWorkerSection(WorkerSection.PhaseEAndProving, wt);
+
+                StepWorldDimensionsAndRelaysAllostatic(microTick);
+                wt = MarkWorkerSection(WorkerSection.WorldDimensionsAndRelays, wt);
+
                 _heroDiluvianCrushForceNewtons = _diluvianHazardEngine != null
                     ? _diluvianHazardEngine.CalculateHydraulicCrushForce(currentHeroBody.Position, _voxelWorld)
                     : 0.0f;
@@ -875,16 +842,16 @@ public partial class MainWorld
                 CopySiegeProjectilesToSnapshot(siegeBuf);
                 var marineBuf = StepMarineEcologyAndCopyWithDaylight(microTick, daylight01, foodWeb);
 
-                // Publish snapshot atomically
-                var updated = new WorldRenderSnapshot(
+                // Publish preallocated ping-pong snapshot atomically (0B GC: zero ToArray / ToList / new WorldRenderSnapshot)
+                _workerSnapshotIdx ^= 1;
+                WorldRenderSnapshot backSlot = _workerSnapshotIdx == 0 ? _workerSnapshotA : _workerSnapshotB;
+                backSlot.Update(
                     microTickIndex: microTick,
                     simulationTickIndex: simTick,
-                    dirtyMeshes: null, // chunk meshes go to the main thread through _completedChunkMeshes only: in the snapshot too, each was uploaded twice
+                    dirtyMeshes: null, // chunk meshes go to the main thread through _completedChunkMeshes only
                     pawns: _publishedPawnsScratch,
                     environment: projectedEnv,
                     heroKinematicState: currentHeroBody,
-                    severedLimbs: _workerSeveredLimbsScratch.Count > 0 ? _workerSeveredLimbsScratch.ToArray() : null,
-                    caveInEvents: activeCaveIns.Count > 0 ? activeCaveIns.ToArray() : null,
                     heroSubmersionState: _heroSubmersion,
                     skyCreatures: skyBuf,
                     colonists: colBuf,
@@ -892,9 +859,11 @@ public partial class MainWorld
                     marineCreatures: marineBuf,
                     pressurizedHydrology: _workerPressurizedTelemetry,
                     colonistBrainBubble: _colonistBrainState);
+                backSlot.SetSeveredLimbs(CollectionsMarshal.AsSpan(_workerSeveredLimbsScratch));
+                backSlot.SetActiveCaveIns(CollectionsMarshal.AsSpan(activeCaveIns));
 
-                _snapshotBuffer.Publish(updated);
-                MarkWorkerSection(WorkerSection.EvolutionAndPublish, wt);
+                _snapshotBuffer.Publish(backSlot);
+                MarkWorkerSection(WorkerSection.SnapshotCopyAndPublish, wt);
                 EndWorkerTick(tickStart);
             }
         }, token);

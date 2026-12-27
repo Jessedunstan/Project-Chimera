@@ -1290,9 +1290,16 @@ public sealed class VoxelWorld : IVoxelVolume
     }
 
     /// <summary>
-    /// Number of dirty chunks that the last streaming remesh kept for later, because a neighbor chunk was still in the load queue.
+    /// Number of dirty chunks that the last remesh kept for later, either because a neighbor chunk was still in the load queue
+    /// or because the per-tick <c>maxChunks</c> budget was exhausted (see <see cref="BudgetDeferredCount"/>).
     /// </summary>
     public int DeferredDirtyCount { get; private set; }
+
+    /// <summary>
+    /// Number of dirty chunks left un-meshed during the last <see cref="RemeshDirty"/> call because
+    /// the per-tick <c>maxChunks</c> budget was reached.
+    /// </summary>
+    public int BudgetDeferredCount { get; private set; }
 
     /// <summary>
     /// Re-meshes dirty chunks for chunk streaming. A chunk that the streamer retires is not meshed (it unloads soon).
@@ -1301,7 +1308,7 @@ public sealed class VoxelWorld : IVoxelVolume
     /// </summary>
     public int RemeshDirty(IVoxelMesher mesher, List<ChunkMeshData> output, SubterraneanFogOfWarEngine? fogOfWar, VoxelChunkStreamer? streamer)
     {
-        return RemeshDirty(mesher, output, fogOfWar, streamer, meshPool: null);
+        return RemeshDirty(mesher, output, fogOfWar, streamer, meshPool: null, maxChunks: int.MaxValue);
     }
 
     private static bool IsParallelThreadSafeMesher(IVoxelMesher mesher) =>
@@ -1310,17 +1317,26 @@ public sealed class VoxelWorld : IVoxelVolume
         mesher is Presentation.Foveation.FoveatedDetailMesher;
 
     /// <summary>
-    /// Re-meshes dirty chunks with optional <see cref="ChunkMeshDataPool"/> buffer pooling and deterministic
+    /// Re-meshes dirty chunks with optional <see cref="ChunkMeshDataPool"/> buffer pooling, deterministic
     /// parallel execution for thread-safe meshers (<see cref="DualContouring.DualContourMesher"/>,
-    /// <see cref="GreedyVoxelMesher"/>, <see cref="Presentation.Foveation.FoveatedDetailMesher"/>).
+    /// <see cref="GreedyVoxelMesher"/>, <see cref="Presentation.Foveation.FoveatedDetailMesher"/>), and an optional
+    /// per-tick <paramref name="maxChunks"/> budget.
     /// Output list ordering matches the sorted <see cref="ChunkCoord"/> order bit-for-bit.
     /// </summary>
-    public int RemeshDirty(IVoxelMesher mesher, List<ChunkMeshData> output, SubterraneanFogOfWarEngine? fogOfWar, VoxelChunkStreamer? streamer, ChunkMeshDataPool? meshPool)
+    public int RemeshDirty(
+        IVoxelMesher mesher,
+        List<ChunkMeshData> output,
+        SubterraneanFogOfWarEngine? fogOfWar,
+        VoxelChunkStreamer? streamer,
+        ChunkMeshDataPool? meshPool = null,
+        int maxChunks = int.MaxValue)
     {
         ArgumentNullException.ThrowIfNull(mesher);
         ArgumentNullException.ThrowIfNull(output);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxChunks);
 
         DeferredDirtyCount = 0;
+        BudgetDeferredCount = 0;
         _dirtyScratch.Clear();
         lock (_chunkSyncLock)
         {
@@ -1338,6 +1354,14 @@ public sealed class VoxelWorld : IVoxelVolume
             return 0;
         }
 
+        if (maxChunks == 0)
+        {
+            BudgetDeferredCount = _dirtyScratch.Count;
+            DeferredDirtyCount = _dirtyScratch.Count;
+            _dirtyScratch.Clear();
+            return 0;
+        }
+
         if (_dirtyScratch.Count > 1)
         {
             _dirtyScratch.Sort(DirtyOrderComparer);
@@ -1349,6 +1373,14 @@ public sealed class VoxelWorld : IVoxelVolume
             int remeshedCount = 0;
             for (int i = 0; i < _dirtyScratch.Count; i++)
             {
+                if (remeshedCount >= maxChunks)
+                {
+                    int remaining = _dirtyScratch.Count - i;
+                    BudgetDeferredCount += remaining;
+                    DeferredDirtyCount += remaining;
+                    break;
+                }
+
                 ChunkCoord coord = _dirtyScratch[i];
                 VoxelChunk? chunk;
                 lock (_chunkSyncLock)
@@ -1397,6 +1429,14 @@ public sealed class VoxelWorld : IVoxelVolume
         {
             for (int i = 0; i < _dirtyScratch.Count; i++)
             {
+                if (activeCount >= maxChunks)
+                {
+                    int remaining = _dirtyScratch.Count - i;
+                    BudgetDeferredCount += remaining;
+                    DeferredDirtyCount += remaining;
+                    break;
+                }
+
                 ChunkCoord coord = _dirtyScratch[i];
                 if (!_chunks.TryGetValue(coord, out VoxelChunk? chunk))
                 {

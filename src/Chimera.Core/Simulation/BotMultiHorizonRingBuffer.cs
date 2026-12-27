@@ -66,11 +66,13 @@ public struct BotReflectionTrigger
     public const byte FlagStagnation1m = 1;
     public const byte FlagDiscomfortSpike1m = 2;
     public const byte FlagDegradation1h = 4;
+    public const byte FlagDiscomfortSpike1s = 8;
 
     public byte ReasonFlags;
     public byte Triggered; // 1 = true, 0 = false (blittable)
     public ushort Reserved;
     public float DeltaPos1m;
+    public float DeltaDiscomfort1s;
     public float DeltaDiscomfort1m;
     public float DeltaDiscomfort1h;
 
@@ -142,9 +144,10 @@ public struct BotMultiHorizonRingBuffer
         }
 
         // Evaluate reflection triggers only when thresholds fire
-        GetHorizons(out _, out _, out var min1Ago, out var hour1Ago);
+        GetHorizons(out _, out var sec1Ago, out var min1Ago, out var hour1Ago);
 
         float deltaPos1m = Vector3.Distance(snap.Position, min1Ago.Position);
+        float deltaDisc1s = snap.Discomfort - sec1Ago.Discomfort;
         float deltaDisc1m = snap.Discomfort - min1Ago.Discomfort;
         float deltaDisc1h = snap.Discomfort - hour1Ago.Discomfort;
 
@@ -161,12 +164,17 @@ public struct BotMultiHorizonRingBuffer
         {
             flags |= BotReflectionTrigger.FlagDegradation1h;
         }
+        if (snap.TickIndex >= 60UL && _secCount >= 60 && deltaDisc1s > 0.25f)
+        {
+            flags |= BotReflectionTrigger.FlagDiscomfortSpike1s;
+        }
 
         trigger = new BotReflectionTrigger
         {
             ReasonFlags = flags,
             Triggered = flags != 0 ? (byte)1 : (byte)0,
             DeltaPos1m = deltaPos1m,
+            DeltaDiscomfort1s = deltaDisc1s,
             DeltaDiscomfort1m = deltaDisc1m,
             DeltaDiscomfort1h = deltaDisc1h
         };
