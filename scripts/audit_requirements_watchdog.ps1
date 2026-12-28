@@ -81,7 +81,7 @@ $lawViolations = [System.Collections.Generic.List[string]]::new()
 Write-Host "`n[Core Laws] Checking Tenet I (Zero Godot.* in Chimera.Core)..." -ForegroundColor Yellow
 $coreCs = Get-ChildItem "src\Chimera.Core" -Recurse -File -Filter *.cs | Where-Object { $_.FullName -notmatch "\\bin\\|\\obj\\" }
 foreach ($f in $coreCs) {
-    $cleanCore = Strip-CsCommentsAndStrings (Get-Content -Raw $f.FullName)
+    $cleanCore = Strip-CsCommentsAndStrings (Get-Content -Raw -Encoding UTF8 $f.FullName)
     if ($cleanCore -match "\busing\s+Godot\b|\bGodot\.[A-Z]") {
         $lawViolations.Add("Tenet I (Godot ref in Core): $($f.FullName.Replace($repoRoot + '\', ''))")
     }
@@ -90,16 +90,42 @@ foreach ($f in $coreCs) {
 Write-Host "[Core Laws] Checking Tenet II (Zero System.Random / Random.Shared in Core & Staging)..." -ForegroundColor Yellow
 $simCs = Get-ChildItem "src\Chimera.Core","src\Staging" -Recurse -File -Filter *.cs -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch "\\(bin|obj|Tests)\\" }
 foreach ($f in $simCs) {
-    $cleanSim = Strip-CsCommentsAndStrings (Get-Content -Raw $f.FullName)
+    $cleanSim = Strip-CsCommentsAndStrings (Get-Content -Raw -Encoding UTF8 $f.FullName)
     if ($cleanSim -match "new\s+(?:System\.)?Random\s*\(|Random\.Shared") {
         $lawViolations.Add("Tenet II (Non-deterministic RNG): $($f.FullName.Replace($repoRoot + '\', ''))")
     }
 }
 
+function Invoke-ChildAuditGate {
+    param([string]$ScriptName)
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        $output = (& powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot $ScriptName) @args 2>&1 | Out-String)
+        $code = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $prevEap
+    }
+    $tail = (($output -split "`r?`n" | Where-Object { $_ -match '\S' }) | Select-Object -Last 3) -join " | "
+    return @{ ExitCode = $code; Tail = $tail }
+}
+
 Write-Host "[Core Laws] Checking Tenet IV (Full-Job BS Gate)..." -ForegroundColor Yellow
-$bsOut = & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "audit_full_job_bs_gate.ps1") 2>&1 | Out-String
-if ($LASTEXITCODE -ne 0) {
-    $lawViolations.Add("Tenet IV (BS Gate failed): run scripts/audit_full_job_bs_gate.ps1 for details")
+$bsGate = Invoke-ChildAuditGate "audit_full_job_bs_gate.ps1"
+if ($bsGate.ExitCode -ne 0) {
+    $lawViolations.Add("Tenet IV (BS Gate failed): $($bsGate.Tail)")
+}
+
+Write-Host "[Core Laws] Checking Tenet V (Bridge Coverage & Dynamic Matrix Gate)..." -ForegroundColor Yellow
+$bridgeGate = Invoke-ChildAuditGate "audit_bridge_coverage.ps1"
+if ($bridgeGate.ExitCode -ne 0) {
+    $lawViolations.Add("Tenet V (Bridge Coverage failed): $($bridgeGate.Tail)")
+}
+
+Write-Host "[Core Laws] Checking Tenet VI (Unfinished Work / Zero Core-Orphan Strict Gate)..." -ForegroundColor Yellow
+$unfinishedGate = Invoke-ChildAuditGate "audit_unfinished_work.ps1" "-Strict"
+if ($unfinishedGate.ExitCode -ne 0) {
+    $lawViolations.Add("Tenet VI (Unfinished Work Strict failed): $($unfinishedGate.Tail)")
 }
 
 if ($lawViolations.Count -eq 0) {
@@ -153,7 +179,7 @@ $checks = @{
         Watch = @("src\Chimera.Presentation.Godot\Scripts\Voxel\MicroVoxelItemCatalog.cs", "src\Chimera.Presentation.Godot\Scripts\Voxel\DetonateDestructionPresenter.cs")
         Verify = {
             $okCat = Test-Path "src\Chimera.Presentation.Godot\Scripts\Voxel\MicroVoxelItemCatalog.cs"
-            $pres = if (Test-Path "src\Chimera.Presentation.Godot\Scripts\Voxel\DetonateDestructionPresenter.cs") { Strip-CsCommentsAndStrings (Get-Content -Raw "src\Chimera.Presentation.Godot\Scripts\Voxel\DetonateDestructionPresenter.cs") } else { "" }
+            $pres = if (Test-Path "src\Chimera.Presentation.Godot\Scripts\Voxel\DetonateDestructionPresenter.cs") { Strip-CsCommentsAndStrings (Get-Content -Raw -Encoding UTF8 "src\Chimera.Presentation.Godot\Scripts\Voxel\DetonateDestructionPresenter.cs") } else { "" }
             if (-not $okCat -or ($pres -match "\.[XYZ]\s*(\*\s*0\.125f|/\s*8(\.0)?f?)")) {
                 return @{ Pass = $false; Note = "Missing MicroVoxelItemCatalog or stretched 8x8x8 proxy found" }
             }
@@ -732,7 +758,7 @@ $checks = @{
 $cache = @{}
 if ((Test-Path $statusPath) -and (-not $Force)) {
     try {
-        $raw = Get-Content -Raw $statusPath | ConvertFrom-Json
+        $raw = Get-Content -Raw -Encoding UTF8 $statusPath | ConvertFrom-Json
         if ($raw.items) {
             foreach ($prop in $raw.items.PSObject.Properties) {
                 $cache[$prop.Name] = $prop.Value
@@ -748,7 +774,7 @@ $dispatch = [System.Collections.Generic.List[string]]::new()
 $reqFiles = Get-ChildItem $reqDir -Filter "REQ_*.md" | Sort-Object Name
 foreach ($rf in $reqFiles) {
     Write-Host "`n[$($rf.Name)]" -ForegroundColor Cyan
-    $lines = Get-Content $rf.FullName
+    $lines = Get-Content -Encoding UTF8 $rf.FullName
     $changedDoc = $false
     $reqCountInFile = 0
 

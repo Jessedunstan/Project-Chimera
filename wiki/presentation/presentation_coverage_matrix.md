@@ -24,11 +24,11 @@ This living matrix tracks the **bi-directional actualization** between pure C# s
 
 ## 1. Systemic Coverage Dashboard
 
-> **Scope Note:** `scripts/audit_bridge_coverage.ps1` dynamically audits all `150` matrix rows in `Sections 2.1–2.6` (plus the `22` legacy bridge checks), currently tracking **`143` `🟢` Rendered** and **`7` `🟡` In-Flight** rows (all `7` `🟡` rows live in Section 2.5).
+> **Scope Note:** `scripts/audit_bridge_coverage.ps1` dynamically audits all `152` matrix rows in `Sections 2.1–2.6` (plus the `22` legacy bridge checks), currently tracking **`145` `🟢` Rendered** and **`7` `🟡` In-Flight** rows (all `7` `🟡` rows live in Section 2.5).
 
 ```mermaid
-pie title Presentation Actualization Status (150 Tracked Matrix Rows)
-    "🟢 Fully Rendered & Verified" : 143
+pie title Presentation Actualization Status (152 Tracked Matrix Rows)
+    "🟢 Fully Rendered & Verified" : 145
     "🟡 Core Ready (Presentation Hook In Flight)" : 7
     "⚪ Simulation Staged / Planned" : 0
 ```
@@ -221,6 +221,8 @@ pie title Presentation Actualization Status (150 Tracked Matrix Rows)
 | **Bioluminescent Spore Lanterns** | `Ecology/BioluminescentSporeLanternEngine.cs` | `MainWorld.BioluminescentSporeLanterns.cs` (`VoxelToolMeshBuilder`, `ArrayMesh`, `OmniLight3D`, `Label3D`, `/sporelantern`, `F3`) | 🟢 Fully Rendered | Michaelis-Menten luciferin-luciferase kinetics, pooled `OmniLight3D` emitters, and spore aerosol motes via `DoubleBufferedSnapshot` (`0788ee0`, `BioluminescentSporeLanternEngineTests.cs`, 0B steady-state GC). |
 | **Barometric Cavern Whistles** | `Physics/BarometricCavernWhistleEngine.cs` | `MainWorld.BarometricCavernWhistles.cs` (`VoxelToolMeshBuilder`, `ArrayMesh`, `Label3D`, `/whistle`, `F3`) | 🟢 Fully Rendered | Helmholtz/organ-pipe cavern whistle bulkheads coupled to atmospheric weather and tectonic crustal strain precursors via `DoubleBufferedSnapshot` (`a083b28`, 0B steady-state GC). |
 | **Magnetohydrodynamic Brine Pumps** | `Physics/MagnetohydrodynamicBrinePumpEngine.cs` | `MainWorld.MagnetohydrodynamicBrinePumps.cs` (`VoxelToolMeshBuilder`, `ArrayMesh`, `Label3D`, `/mhdpump`, `F3`) | 🟢 Fully Rendered | Lorentz/Hartmann MHD brine pumping with toroidal magnet yokes, octagonal brine ducts, and gas bleed telemetry via `DoubleBufferedSnapshot` (`a083b28`, 0B steady-state GC). |
+| **Superconducting Flux Levitation** | `Physics/SuperconductingFluxLevitationEngine.cs` | `MainWorld.SuperconductingFluxLevitation.cs` (`VoxelToolMeshBuilder`, `ArrayMesh`, `Label3D`, `/maglev`, `F3`) | 🟢 Fully Rendered | YBCO flux-pinning rings, Meissner levitating rotor pucks, quench recovery, and `CausalFluxBus` integration via `DoubleBufferedSnapshot` (`9781da3`, `SuperconductingFluxLevitationEngineTests.cs`, 0B steady-state GC). |
+| **Geochemical Mineral Precipitators** | `Physics/GeochemicalMineralPrecipitatorEngine.cs` | `MainWorld.GeochemicalMineralPrecipitators.cs` (`VoxelToolMeshBuilder`, `ArrayMesh`, `Label3D`, `/precipitate`, `F3`) | 🟢 Fully Rendered | Hydrothermal sinter cones, Arrhenius supersaturation/pH/ore precipitation, descaling, and `CausalFluxBus` coupling via `DoubleBufferedSnapshot` (`9781da3`, `GeochemicalMineralPrecipitatorEngineTests.cs`, 0B steady-state GC). |
 
 ---
 
