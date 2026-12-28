@@ -27,8 +27,8 @@ Write-Host "=================================================================" -
 Write-Host "`n[1/4] Auditing Full MaterialId Completeness in MaterialRegistry.cs..." -ForegroundColor Yellow
 $matIdPath = Join-Path $repoRoot "src\Chimera.Core\Macro\Materials\MaterialId.cs"
 $matRegPath = Join-Path $repoRoot "src\Chimera.Core\Macro\Materials\MaterialRegistry.cs"
-$matIdText = Strip-CsCommentsAndStrings (Get-Content -Raw $matIdPath)
-$matRegText = Strip-CsCommentsAndStrings (Get-Content -Raw $matRegPath)
+$matIdText = Strip-CsCommentsAndStrings (Get-Content -Raw -Encoding UTF8 $matIdPath)
+$matRegText = Strip-CsCommentsAndStrings (Get-Content -Raw -Encoding UTF8 $matRegPath)
 
 $matMatches = [regex]::Matches($matIdText, '\b([A-Za-z_][A-Za-z0-9_]*)\s*=\s*\d+')
 $checkedMats = 0
@@ -36,8 +36,8 @@ foreach ($m in $matMatches) {
     $matName = $m.Groups[1].Value
     if ($matName -in @('Air', 'None', 'Count', 'Max', 'Unknown')) { continue }
     $checkedMats++
-    if ($matRegText -notmatch "MaterialId\.$matName\b") {
-        Write-Host "  [FAIL] UNREGISTERED MATERIAL: MaterialId.$matName exists in MaterialId.cs but has ZERO DfMaterialTensor entry in MaterialRegistry.cs!" -ForegroundColor Red
+    if ($matRegText -notmatch "Register\s*\(\s*new\s+RawMaterialProperties\s*\(\s*MaterialId\.$matName\b") {
+        Write-Host "  [FAIL] UNREGISTERED MATERIAL: MaterialId.$matName exists in MaterialId.cs but has ZERO Register(new RawMaterialProperties(...)) entry in MaterialRegistry.cs!" -ForegroundColor Red
         $violations++
     } elseif ($matName -match '^Wood') {
         Write-Host "  [OK] MaterialId.$matName registered in MaterialRegistry.cs" -ForegroundColor Green
@@ -45,23 +45,23 @@ foreach ($m in $matMatches) {
 }
 Write-Host "  [OK] Audited $checkedMats MaterialId entries against MaterialRegistry.cs." -ForegroundColor Green
 
-# 2. Registry Bypass Check: Core Physics/Macro engines must query MaterialRegistry, not hardcode yield ternaries
-Write-Host "`n[2/4] Auditing Core Physics/Macro Engines for Hardcoded MaterialId Ternaries..." -ForegroundColor Yellow
+# 2. Registry Bypass Check: Core & Staging engines must query MaterialRegistry, not hardcode yield ternaries
+Write-Host "`n[2/4] Auditing Core & Staging Engines for Hardcoded MaterialId Ternaries..." -ForegroundColor Yellow
 $detEnginePath = Join-Path $repoRoot "src\Chimera.Core\Physics\DetonateStructuralJointEngine.cs"
-$detEngineText = Strip-CsCommentsAndStrings (Get-Content -Raw $detEnginePath)
+$detEngineText = Strip-CsCommentsAndStrings (Get-Content -Raw -Encoding UTF8 $detEnginePath)
 if ($detEngineText -notmatch 'MaterialRegistry') {
     Write-Host "  [FAIL] REGISTRY BYPASS: DetonateStructuralJointEngine.cs NEVER queries MaterialRegistry!" -ForegroundColor Red
     $violations++
 }
 $coreBypassDirs = @(
-    (Join-Path $repoRoot "src\Chimera.Core\Physics"),
+    (Join-Path $repoRoot "src\Chimera.Core"),
     (Join-Path $repoRoot "src\Staging")
 )
 foreach ($cbd in $coreBypassDirs) {
     if (-not (Test-Path $cbd)) { continue }
     $cbFiles = Get-ChildItem $cbd -Recurse -File -Filter *.cs | Where-Object { $_.FullName -notmatch "\\(bin|obj|Tests)\\" -and $_.Name -ne "MaterialRegistry.cs" }
     foreach ($cbf in $cbFiles) {
-        $cbText = Strip-CsCommentsAndStrings (Get-Content -Raw $cbf.FullName)
+        $cbText = Strip-CsCommentsAndStrings (Get-Content -Raw -Encoding UTF8 $cbf.FullName)
         if ($cbText -match '(?:==|!=)\s*MaterialId\.(Wood|Rock|Soil|Metal|Ore|Gem)\w*[^?;\r\n]*\?\s*[0-9]*\.?[0-9]+' -or
             $cbText -match 'MaterialId\.(Wood|Rock|Soil|Metal|Ore|Gem)\w*\s*(?:==|!=)[^?;\r\n]*\?\s*[0-9]*\.?[0-9]+') {
             Write-Host "  [FAIL] HARDCODED TERNARY: $($cbf.Name) hardcodes material properties in a ternary instead of MaterialRegistry!" -ForegroundColor Red
@@ -75,7 +75,7 @@ Write-Host "`n[3/4] Auditing all Presentation Scripts for Stretched-Proxy 8x8x8 
 $presRoot = Join-Path $repoRoot "src\Chimera.Presentation.Godot\Scripts"
 $presFiles = Get-ChildItem $presRoot -Recurse -File -Filter *.cs | Where-Object { $_.FullName -notmatch "\\bin\\|\\obj\\" }
 foreach ($pf in $presFiles) {
-    $pfText = Strip-CsCommentsAndStrings (Get-Content -Raw $pf.FullName)
+    $pfText = Strip-CsCommentsAndStrings (Get-Content -Raw -Encoding UTF8 $pf.FullName)
     if ($pfText -match '\.[XYZ]\s*(\*\s*0\.125f|/\s*8(\.0)?f?)') {
         Write-Host "  [FAIL] STRETCHED-PROXY FAKERY: $($pf.Name) stretches a single 8x8x8 grid across body dimensions!" -ForegroundColor Red
         $violations++
@@ -85,7 +85,7 @@ foreach ($pf in $presFiles) {
 Write-Host "`n[4/4] Auditing all Presentation Scripts for Banned Primitive Meshes (Law IV & X)..." -ForegroundColor Yellow
 foreach ($pf in $presFiles) {
     if ($pf.Name -match 'Debug|Gizmo|Wireframe|Preview|Particles|Marquee|Selection|VoxelRig|Limb|Beacon|MiningOverlay|Modal') { continue }
-    $pfLines = (Strip-CsCommentsAndStrings (Get-Content -Raw $pf.FullName)) -split "\r?\n"
+    $pfLines = (Strip-CsCommentsAndStrings (Get-Content -Raw -Encoding UTF8 $pf.FullName)) -split "\r?\n"
     for ($i = 0; $i -lt $pfLines.Count; $i++) {
         if ($pfLines[$i] -match 'new\s+(BoxMesh|SphereMesh|CylinderMesh|PrismMesh|CapsuleMesh)\b' -and $pfLines[$i] -notmatch 'Debug|Gizmo|Wireframe|Preview|Particles|Marquee|Selection') {
             $ctxStart = [Math]::Max(0, $i - 25)

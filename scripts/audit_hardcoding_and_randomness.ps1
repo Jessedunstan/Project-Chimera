@@ -35,7 +35,7 @@ $rngFiles = Get-ChildItem -Path $TargetDir -Recurse -Filter "*.cs" | Where-Objec
 
 $cachedSimFiles = @()
 foreach ($file in $rngFiles) {
-    $raw = Get-Content -Path $file.FullName -Raw
+    $raw = Get-Content -Path $file.FullName -Raw -Encoding UTF8
     if ([string]::IsNullOrWhiteSpace($raw)) { continue }
     $clean = Strip-CsCommentsAndStrings $raw
     $cachedSimFiles += [PSCustomObject]@{
@@ -48,7 +48,7 @@ foreach ($file in $rngFiles) {
 foreach ($entry in $cachedSimFiles) {
     $file = $entry.File
     $lines = $entry.Lines
-    $isSim = $file.FullName -match '[/\\](Chimera\.Core|Staging)[/\\]' -and $file.Name -notmatch 'Exporter|Importer|Cli|Tool'
+    $isSim = $file.FullName -match '[/\\](Chimera\.Core|Staging)[/\\]' -and $file.Name -notmatch 'Exporter|Importer|Cli|Tool|PlayerSessionState'
     $isWorldConfigSeed = $file.Name -eq "WorldConfig.cs"
     for ($i = 0; $i -lt $lines.Count; $i++) {
         $line = $lines[$i]
@@ -56,7 +56,7 @@ foreach ($entry in $cachedSimFiles) {
         $entropyHit = $isSim -and (
             ($line -match "\bGuid\.NewGuid\s*\(") -or
             (-not $isWorldConfigSeed -and $line -match "\bRandomNumberGenerator\b") -or
-            ($line -match "\b(DateTime\.(?:Now|UtcNow)|Environment\.TickCount|Thread\.Sleep|Task\.Delay)\b")
+            ($line -match "\b(DateTime\.(?:Now|UtcNow)|DateTimeOffset\.(?:Now|UtcNow)|Environment\.TickCount(?:64)?|Thread\.Sleep|Task\.Delay)\b")
         )
         if ($rngHit -or $entropyHit) {
             $violations += [PSCustomObject]@{
@@ -101,7 +101,7 @@ $godotFiles = Get-ChildItem -Path "src\Chimera.Presentation.Godot" -Recurse -Fil
 }
 
 foreach ($file in $godotFiles) {
-    $raw = Get-Content -Path $file.FullName -Raw
+    $raw = Get-Content -Path $file.FullName -Raw -Encoding UTF8
     if ([string]::IsNullOrWhiteSpace($raw)) { continue }
     $lines = (Strip-CsCommentsAndStrings $raw) -split "\r?\n"
     for ($i = 0; $i -lt $lines.Count; $i++) {

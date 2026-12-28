@@ -24,11 +24,11 @@ This living matrix tracks the **bi-directional actualization** between pure C# s
 
 ## 1. Systemic Coverage Dashboard
 
-> **Scope Note:** `scripts/audit_bridge_coverage.ps1` dynamically audits all `152` matrix rows in `Sections 2.1–2.6` (plus the `22` legacy bridge checks), currently tracking **`145` `🟢` Rendered** and **`7` `🟡` In-Flight** rows (all `7` `🟡` rows live in Section 2.5).
+> **Scope Note:** `scripts/audit_bridge_coverage.ps1` dynamically audits all `158` matrix rows in `Sections 2.1–2.6` (plus the `22` legacy bridge checks), currently tracking **`151` `🟢` Rendered** and **`7` `🟡` In-Flight** rows (all `7` `🟡` rows live in Section 2.5).
 
 ```mermaid
-pie title Presentation Actualization Status (152 Tracked Matrix Rows)
-    "🟢 Fully Rendered & Verified" : 145
+pie title Presentation Actualization Status (158 Tracked Matrix Rows)
+    "🟢 Fully Rendered & Verified" : 151
     "🟡 Core Ready (Presentation Hook In Flight)" : 7
     "⚪ Simulation Staged / Planned" : 0
 ```
@@ -223,6 +223,12 @@ pie title Presentation Actualization Status (152 Tracked Matrix Rows)
 | **Magnetohydrodynamic Brine Pumps** | `Physics/MagnetohydrodynamicBrinePumpEngine.cs` | `MainWorld.MagnetohydrodynamicBrinePumps.cs` (`VoxelToolMeshBuilder`, `ArrayMesh`, `Label3D`, `/mhdpump`, `F3`) | 🟢 Fully Rendered | Lorentz/Hartmann MHD brine pumping with toroidal magnet yokes, octagonal brine ducts, and gas bleed telemetry via `DoubleBufferedSnapshot` (`a083b28`, 0B steady-state GC). |
 | **Superconducting Flux Levitation** | `Physics/SuperconductingFluxLevitationEngine.cs` | `MainWorld.SuperconductingFluxLevitation.cs` (`VoxelToolMeshBuilder`, `ArrayMesh`, `Label3D`, `/maglev`, `F3`) | 🟢 Fully Rendered | YBCO flux-pinning rings, Meissner levitating rotor pucks, quench recovery, and `CausalFluxBus` integration via `DoubleBufferedSnapshot` (`9781da3`, `SuperconductingFluxLevitationEngineTests.cs`, 0B steady-state GC). |
 | **Geochemical Mineral Precipitators** | `Physics/GeochemicalMineralPrecipitatorEngine.cs` | `MainWorld.GeochemicalMineralPrecipitators.cs` (`VoxelToolMeshBuilder`, `ArrayMesh`, `Label3D`, `/precipitate`, `F3`) | 🟢 Fully Rendered | Hydrothermal sinter cones, Arrhenius supersaturation/pH/ore precipitation, descaling, and `CausalFluxBus` coupling via `DoubleBufferedSnapshot` (`9781da3`, `GeochemicalMineralPrecipitatorEngineTests.cs`, 0B steady-state GC). |
+| **Magnetocaloric Cryo-Regenerators** | `Physics/MagnetocaloricCryoRegeneratorEngine.cs` | `MainWorld.MagnetocaloricCryoRegenerators.cs` (`VoxelToolMeshBuilder`, `ArrayMesh`, `Label3D`, `/magnetocaloric`, `F3`) | 🟢 Fully Rendered | Weiss-Curie / AMR active magnetic regenerator cycles, rotating Gd-alloy regenerator wheels, Helmholtz coil yokes, and `CausalFluxBus` coupling via `DoubleBufferedSnapshot` (`a1c91e3`, `MagnetocaloricCryoRegeneratorEngineTests.cs`, 0B steady-state GC). |
+| **Triboelectric Dust Harvesters** | `Physics/TriboelectricDustHarvesterEngine.cs` | `MainWorld.TriboelectricDustHarvesters.cs` (`VoxelToolMeshBuilder`, `ArrayMesh`, `Label3D`, `/tribo`, `F3`) | 🟢 Fully Rendered | Paschen breakdown, triboelectric dust-cake charging, corona discharge tori, and `CausalFluxBus` coupling via `DoubleBufferedSnapshot` (`a1c91e3`, `TriboelectricDustHarvesterEngineTests.cs`, 0B steady-state GC). |
+| **Thermoacoustic Cryocoolers** | `Physics/ThermoacousticCryocoolerEngine.cs` | `MainWorld.ThermoacousticCryocoolers.cs` (`VoxelToolMeshBuilder`, `ArrayMesh`, `Label3D`, `/thermoacoustic`, `F3`) | 🟢 Fully Rendered | Rott/impedance standing-wave & Stirling resonator tubes, finned cryogenic cold-heads, oscillating linear-motor pistons, and `CausalFluxBus` coupling via `DoubleBufferedSnapshot` (`ca52f40`, `ThermoacousticCryocoolerEngineTests.cs`, 0B steady-state GC). |
+| **Piezomagnetic Strain Dampers** | `Physics/PiezomagneticStrainDamperEngine.cs` | `MainWorld.PiezomagneticStrainDampers.cs` (`VoxelToolMeshBuilder`, `ArrayMesh`, `Label3D`, `/piezodamper`, `F3`) | 🟢 Fully Rendered | Villari-effect Terfenol-D magnetostrictive cores, copper RL shunt coils, seismic attenuation, and `CausalFluxBus` coupling via `DoubleBufferedSnapshot` (`ca52f40`, `PiezomagneticStrainDamperEngineTests.cs`, 0B steady-state GC). |
+| **Magnetorheological Shock Arrestors** | `Physics/MagnetorheologicalShockArrestorEngine.cs` | `MainWorld.MagnetorheologicalShockArrestors.cs` (`ArrayMesh`, `Label3D`, `/mrarrestor`, `F3`) | 🟢 Fully Rendered | Bingham-fluid hydraulic cylinders, coil sleeves, reciprocating piston rods, and `CausalFluxBus` coupling via `DoubleBufferedSnapshot` (`538e66d`, `MagnetorheologicalShockArrestorEngineTests.cs`, 0B steady-state GC). |
+| **Thermogalvanic Brine Cells** | `Physics/ThermogalvanicBrineCellEngine.cs` | `MainWorld.ThermogalvanicBrineCells.cs` (`ArrayMesh`, `Label3D`, `/thermogalvanic`, `F3`) | 🟢 Fully Rendered | Seebeck/Soret/Butler-Volmer brine cell stacks, anode/cathode plates, and `CausalFluxBus` coupling via `DoubleBufferedSnapshot` (`538e66d`, `ThermogalvanicBrineCellEngineTests.cs`, 0B steady-state GC). |
 
 ---
 
