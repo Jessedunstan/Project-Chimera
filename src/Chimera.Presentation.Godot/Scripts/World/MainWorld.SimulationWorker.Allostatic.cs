@@ -614,6 +614,8 @@ public partial class MainWorld
             StepCryogenicBrinePipes(microTick);
             StepTriboelectricDustHarvesters(microTick);
             StepPiezomagneticStrainDampers(microTick);
+            StepMagnetorheologicalShockArrestors(microTick);
+            StepThermogalvanicBrineCells(microTick);
         }
         if (ShouldStepAtMinimumTier(in _allostaticPhysicsRelayState, microTick, AllostaticPriority.Divisor15Hz, phaseOffset: 2))
         {

@@ -100,6 +100,8 @@ public partial class MainWorld
         RenderTriboelectricDustHarvesters();
         RenderThermoacousticCryocoolers();
         RenderPiezomagneticStrainDampers();
+        RenderMagnetorheologicalShockArrestors();
+        RenderThermogalvanicBrineCells();
         ProcessHeroFluidAndCaveInEvents();
         if (_fluidVfxSite != null)
         {
