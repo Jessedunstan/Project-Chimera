@@ -90,6 +90,8 @@ public partial class MainWorld
         RenderPiezoResonators();
         RenderElectrostaticPrecipitators();
         RenderAcousticCavernSonar();
+        RenderThermoelectricPeltierCoolers();
+        RenderBioluminescentSporeLanterns();
         ProcessHeroFluidAndCaveInEvents();
         if (_fluidVfxSite != null)
         {

@@ -134,6 +134,8 @@ public partial class MainWorld
         if (verb == "/piezo" && HandlePiezoResonatorsCommand(parts)) return;
         if (verb == "/precipitator" && HandleElectrostaticPrecipitatorsCommand(parts)) return;
         if ((verb == "/cavesonar" || verb == "/acousticsonar") && HandleAcousticCavernSonarCommand(parts)) return;
+        if (verb == "/peltier" && HandleThermoelectricPeltierCoolersCommand(parts)) return;
+        if ((verb == "/sporelantern" || verb == "/sporelanterns") && HandleBioluminescentSporeLanternsCommand(parts)) return;
         if (HandleMultiplayerPortalCommand(parts)) return;
         if (!isSlashCommand && TryHandleVoiceCommandFallback(dispatchCmd)) return;
         if (TryAnswerUnknownVoiceLine(cmd)) return;

@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-27T14:55:00+13:00",
+  "updatedAt": "2026-12-28T00:05:00+13:00",
   "shaunQuickstart": "Run `git pull`, pick any branch with status `OPEN_FOR_SHAUN` (never touch `IN_PROGRESS_LOCAL` or `LOCKED_BY_PREREQ`), checkout `branchName`, execute all `milestones` under AGENTS.md, pass `scripts/verify_all.ps1` + 2-seat Read-Only Tribunal, and push the branch.",
   "branches": [
     {
@@ -28,7 +28,9 @@
         "branch_shaun_electrostatic_dust_precipitators",
         "branch_shaun_acoustic_cavern_sonar",
         "branch_shaun_thermoelectric_peltier_coolers",
-        "branch_shaun_bioluminescent_spore_lanterns"
+        "branch_shaun_bioluminescent_spore_lanterns",
+        "branch_shaun_magnetohydrodynamic_brine_pumps",
+        "branch_shaun_barometric_cavern_whistles"
       ],
       "lanePaths": [
         "src/Chimera.Core/",
@@ -405,7 +407,7 @@
       "id": "branch_shaun_thermoelectric_peltier_coolers",
       "branchName": "feat/shaun-thermoelectric-peltier-coolers",
       "title": "Thermoelectric Peltier Coolers, Solid-State Heat Pumps & Dew-Point Condensation",
-      "status": "OPEN_FOR_SHAUN",
+      "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
@@ -425,7 +427,7 @@
       "id": "branch_shaun_bioluminescent_spore_lanterns",
       "branchName": "feat/shaun-bioluminescent-spore-lanterns",
       "title": "Bioluminescent Spore Lanterns, Luciferin-Luciferase Kinetics & Subterranean Myco-Beacons",
-      "status": "OPEN_FOR_SHAUN",
+      "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
@@ -438,6 +440,46 @@
         "M1: Pure C# 0-GC BioluminescentSporeLanternEngine with Michaelis-Menten luciferin turnover, oxygen-gated glow & moisture coupling",
         "M2: Couple subterranean spore lantern lux emission & fungal spore dispersion to VoxelWorld & FogOfWar visibility",
         "M3: 1,000-tick chaos fuzz tests (0B GC) + causal_lattice.json update"
+      ],
+      "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
+    },
+    {
+      "id": "branch_shaun_magnetohydrodynamic_brine_pumps",
+      "branchName": "feat/shaun-magnetohydrodynamic-brine-pumps",
+      "title": "Magnetohydrodynamic Brine Pumps, Lorentz-Force Conduit Flow & Electrolysis Gas Bleed",
+      "status": "OPEN_FOR_SHAUN",
+      "owner": "SHAUN",
+      "prerequisites": ["trunk_main"],
+      "unlocks": [],
+      "lanePaths": [
+        "src/Chimera.Core/Physics/MagnetohydrodynamicBrinePumpEngine.cs",
+        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.MagnetohydrodynamicBrinePumps.cs",
+        "src/Chimera.Tests/Physics/MagnetohydrodynamicBrinePumpEngineTests.cs"
+      ],
+      "milestones": [
+        "M1: Pure C# 0-GC MagnetohydrodynamicBrinePumpEngine with JxB Lorentz thrust, salinity conductivity & Hartmann back-EMF drag",
+        "M2: Couple silent brine pumping, Joule heating & chlorine/hydrogen off-gas to VoxelWorld & CausalFluxBus",
+        "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
+      ],
+      "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
+    },
+    {
+      "id": "branch_shaun_barometric_cavern_whistles",
+      "branchName": "feat/shaun-barometric-cavern-whistles",
+      "title": "Barometric Cavern Whistles, Helmholtz Pressure-Drop Sirens & Draft Warning Networks",
+      "status": "OPEN_FOR_SHAUN",
+      "owner": "SHAUN",
+      "prerequisites": ["trunk_main"],
+      "unlocks": [],
+      "lanePaths": [
+        "src/Chimera.Core/Physics/BarometricCavernWhistleEngine.cs",
+        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.BarometricCavernWhistles.cs",
+        "src/Chimera.Tests/Physics/BarometricCavernWhistleEngineTests.cs"
+      ],
+      "milestones": [
+        "M1: Pure C# 0-GC BarometricCavernWhistleEngine with orifice Bernoulli draft flow, Helmholtz resonance & Strouhal vortex tone",
+        "M2: Couple cavern pressure-wave warning tones to VoxelWorld sealed bulkheads, WeatherEngine & CausalFluxBus",
+        "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
       ],
       "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
     }

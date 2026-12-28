@@ -247,6 +247,8 @@ public partial class MainWorld
         InitPiezoResonators();
         InitElectrostaticPrecipitators();
         InitAcousticCavernSonar();
+        InitThermoelectricPeltierCoolers();
+        InitBioluminescentSporeLanterns();
         if (_isRadialHollowEarthMode)
         {
             InitRadialHollowEarth();

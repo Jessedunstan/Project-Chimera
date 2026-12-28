@@ -6,8 +6,8 @@
 
 ## Next Thing To Do
 1. **Pick Up Next `OPEN_FOR_SHAUN` Tracks or `P1-I` Visual Pass 2 / Pillar 7+:** Two fresh `OPEN_FOR_SHAUN` tracks are registered in `docs/architecture/BRANCH_ROADMAP_BOARD.json`:
-   - `branch_shaun_thermoelectric_peltier_coolers` (`ThermoelectricPeltierCoolerEngine`, `MainWorld.ThermoelectricPeltierCoolers.cs`)
-   - `branch_shaun_bioluminescent_spore_lanterns` (`BioluminescentSporeLanternEngine`, `MainWorld.BioluminescentSporeLanterns.cs`)
+   - `branch_shaun_magnetohydrodynamic_brine_pumps` (`MagnetohydrodynamicBrinePumpEngine`, `MainWorld.MagnetohydrodynamicBrinePumps.cs`)
+   - `branch_shaun_barometric_cavern_whistles` (`BarometricCavernWhistleEngine`, `MainWorld.BarometricCavernWhistles.cs`)
 
 ## Latest Completed Integration (Overnight `/do-all` Relay — 2026-12-28)
 - **Goal 8 — Water Sprint + AAA Meniscus, Caustics & Steepest-Gradient Hydrology (`DONE 2026-12-28`):** Fixed stagnant/diagonal water minima via steepest-gradient flow in `DfPressurizedHydrologyEngine`, replaced drained surface blocks with capillary puddles / wet soil, and added smooth meniscus & caustics water meshing across `GreedyVoxelMesher`, `DualContourMesher`, `voxel_fluid.gdshader`, `MainWorld.PressurizedHydrology.cs`, and `GreedyVoxelMesherFluidTests.cs`.
@@ -17,3 +17,5 @@
 - **Integrated `OPEN_FOR_SHAUN` Tracks (`MERGED_ON_MAIN`):**
   - `branch_shaun_electrostatic_dust_precipitators` (`ElectrostaticDustPrecipitatorEngine`, `MainWorld.ElectrostaticPrecipitators.cs`, `ElectrostaticDustPrecipitatorEngineTests.cs`).
   - `branch_shaun_acoustic_cavern_sonar` (`AcousticCavernSonarEngine`, `MainWorld.AcousticCavernSonar.cs`, `AcousticCavernSonarEngineTests.cs`).
+  - `branch_shaun_thermoelectric_peltier_coolers` (`ThermoelectricPeltierCoolerEngine`, `MainWorld.ThermoelectricPeltierCoolers.cs`, `/peltier`, wired with `_causalFluxBus` + `F3` overlay).
+  - `branch_shaun_bioluminescent_spore_lanterns` (`BioluminescentSporeLanternEngine`, `MainWorld.BioluminescentSporeLanterns.cs`, `/sporelantern`, wired with `_causalFluxBus` + `F3` overlay).

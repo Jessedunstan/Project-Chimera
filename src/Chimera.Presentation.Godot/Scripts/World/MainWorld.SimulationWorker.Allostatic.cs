@@ -198,6 +198,7 @@ public partial class MainWorld
             StepEcosystemFoodWeb(microTick);
             StepGraduatedEcology(microTick);
             StepEcologyBridge(microTick);
+            StepBioluminescentSporeLanterns(microTick);
         }
         if (ShouldStepAtMinimumTier(in _allostaticGraduatedState, microTick, AllostaticPriority.Divisor15Hz))
         {
@@ -284,6 +285,7 @@ public partial class MainWorld
         {
             StepElectrostaticPrecipitators(microTick);
             StepAcousticCavernSonar(microTick);
+            StepThermoelectricPeltierCoolers(microTick);
         }
     }
 }
