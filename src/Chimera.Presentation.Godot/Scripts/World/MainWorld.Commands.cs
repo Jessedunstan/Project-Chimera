@@ -140,6 +140,8 @@ public partial class MainWorld
         if ((verb == "/whistle" || verb == "/barowhistle") && HandleBarometricCavernWhistlesCommand(parts)) return;
         if (verb == "/maglev" && HandleSuperconductingFluxLevitationCommand(parts)) return;
         if (verb == "/precipitate" && HandleGeochemicalMineralPrecipitatorsCommand(parts)) return;
+        if (verb == "/magnetocaloric" && HandleMagnetocaloricCryoRegeneratorsCommand(parts)) return;
+        if (verb == "/tribo" && HandleTriboelectricDustHarvestersCommand(parts)) return;
         if (HandleMultiplayerPortalCommand(parts)) return;
         if (!isSlashCommand && TryHandleVoiceCommandFallback(dispatchCmd)) return;
         if (TryAnswerUnknownVoiceLine(cmd)) return;

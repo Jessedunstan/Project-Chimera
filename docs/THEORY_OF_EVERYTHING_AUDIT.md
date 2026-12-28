@@ -2,15 +2,15 @@
 
 - **Status:** `PASS (Consolidated)`
 - **Scanner:** [scripts/audit_theory_of_everything.ps1](file:///C:/Users/para-/Documents/antigravity/Project%20Chimera/scripts/audit_theory_of_everything.ps1) (via [CsScanUtils.ps1](file:///C:/Users/para-/Documents/antigravity/Project%20Chimera/scripts/lib/CsScanUtils.ps1) `Strip-CsCommentsAndStrings`)
-- **Scope:** `src/Chimera.Core/` (641 C# files), `src/Chimera.Tests/` (369 C# files), `src/Chimera.Presentation.Godot/Scripts/World/` (200 C# files)
+- **Scope:** `src/Chimera.Core/` (643 C# files), `src/Chimera.Tests/` (371 C# files), `src/Chimera.Presentation.Godot/Scripts/World/` (202 C# files)
 - **Conflicting Clusters:** `0 / 5` | **Missing Core Files:** `0`
 
 ## 0. Unified Foundation Contracts (External References Only)
 
 | Contract Symbol | Declarations | External References | Status |
 | :--- | :---: | :---: | :--- |
-| `UnifiedPotentialField` | 1 | 126 | **WIRED** |
-| `UnifiedCellState` | 1 | 205 | **WIRED** |
+| `UnifiedPotentialField` | 1 | 142 | **WIRED** |
+| `UnifiedCellState` | 1 | 216 | **WIRED** |
 | `UnifiedSomaticState` | 1 | 31 | **WIRED** |
 
 > Self-references inside a declaring file are excluded (`$relPath -ne $declFile`) so unconsumed types never register as `WIRED`.
@@ -78,11 +78,11 @@
 
 | Conjecture | Criterion | Matching Test Files |
 | :--- | :--- | :---: |
-| **C1 (Unified Field)** | References `UnifiedPotentialField` / `UnifiedCellState` | 3 |
+| **C1 (Unified Field)** | References `UnifiedPotentialField` / `UnifiedCellState` | 5 |
 | **C2 (Unified Somatic)** | References `UnifiedSomaticState` | 5 |
-| **C3 (0-GC Coupled)** | `GC.GetAllocatedBytesForCurrentThread` + TOE types | 7 |
+| **C3 (0-GC Coupled)** | `GC.GetAllocatedBytesForCurrentThread` + TOE types | 9 |
 
-- **Baseline 0-GC Allocation Test Files:** `243` files in `src/Chimera.Tests/` invoke `GC.GetAllocatedBytesForCurrentThread` (none yet target TOE contracts).
+- **Baseline 0-GC Allocation Test Files:** `245` files in `src/Chimera.Tests/` invoke `GC.GetAllocatedBytesForCurrentThread` (none yet target TOE contracts).
 
 ---
 

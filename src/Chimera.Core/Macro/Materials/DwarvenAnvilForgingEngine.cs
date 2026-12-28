@@ -62,7 +62,7 @@ public static class DwarvenAnvilForgingEngine
             TemperatureKelvin = initialTempK,
             MassKg = massKg,
             PlasticDeformationProgress = 0.0f,
-            CarbonPercentage = metal == MaterialId.MetalSteel ? 0.85f : (metal == MaterialId.MetalPigIron ? 4.2f : 0.05f),
+            CarbonPercentage = MaterialRegistry.GetCarbonPercentage(metal),
             HardnessRockwellC = 25.0f,
             ContactAreaMm2 = 50.0f,
             SharpnessRatio = 0.20f,

@@ -41,6 +41,8 @@ public partial class MainWorld
     private GeothermalSteamTurbineEngine? _attachedGeothermalTurbine;
     private SuperconductingFluxLevitationEngine? _attachedMaglevEngine;
     private GeochemicalMineralPrecipitatorEngine? _attachedPrecipitatorEngine;
+    private MagnetocaloricCryoRegeneratorEngine? _attachedMagnetocaloricEngine;
+    private TriboelectricDustHarvesterEngine? _attachedTriboEngine;
     private DetonateStructuralJointEngine? _attachedDetonate;
     private MicroSeismicAcousticsEngine? _attachedMicroSeismic;
     private TectonicSeismicGridEngine? _attachedTectonicSeismic;
@@ -430,6 +432,33 @@ public partial class MainWorld
                 }
             }
         }
+
+        // Cluster 6: Magnetocaloric Cryo-Regenerators & Triboelectric Dust Harvesters
+        if (_magnetocaloricEngine != null && !ReferenceEquals(_attachedMagnetocaloricEngine, _magnetocaloricEngine))
+        {
+            lock (_magnetocaloricLock)
+            {
+                if (_magnetocaloricEngine != null && !ReferenceEquals(_attachedMagnetocaloricEngine, _magnetocaloricEngine))
+                {
+                    _magnetocaloricEngine.AttachFluxBus(_causalFluxBus);
+                    _magnetocaloricEngine.AttachUnifiedField(_unifiedPotentialField);
+                    _attachedMagnetocaloricEngine = _magnetocaloricEngine;
+                }
+            }
+        }
+
+        if (_triboEngine != null && !ReferenceEquals(_attachedTriboEngine, _triboEngine))
+        {
+            lock (_triboLock)
+            {
+                if (_triboEngine != null && !ReferenceEquals(_attachedTriboEngine, _triboEngine))
+                {
+                    _triboEngine.AttachFluxBus(_causalFluxBus);
+                    _triboEngine.AttachUnifiedField(_unifiedPotentialField);
+                    _attachedTriboEngine = _triboEngine;
+                }
+            }
+        }
     }
 
     private void StepHeroUnifiedSomatic(ulong microTick)
@@ -546,12 +575,14 @@ public partial class MainWorld
             StepOrbitalBeaconRelay(microTick);
             StepTectonicSeismicGrid(microTick);
             StepPiezoResonators(microTick);
+            StepMagnetocaloricCryoRegenerators(microTick);
         }
         if (ShouldStepAtMinimumTier(in _allostaticPhysicsRelayState, microTick, AllostaticPriority.Divisor15Hz, phaseOffset: 1))
         {
             StepMagneticMonorail(microTick);
             StepGeothermalTurbines(microTick);
             StepCryogenicBrinePipes(microTick);
+            StepTriboelectricDustHarvesters(microTick);
         }
         if (ShouldStepAtMinimumTier(in _allostaticPhysicsRelayState, microTick, AllostaticPriority.Divisor15Hz, phaseOffset: 2))
         {

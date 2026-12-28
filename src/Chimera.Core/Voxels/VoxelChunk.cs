@@ -223,7 +223,7 @@ public sealed class VoxelChunk : IVoxelVolume
                                          (sample.EffectiveMaterial == MaterialId.SoilLoam && (worldY + 1) > col.SurfaceY && (worldY + 1) > seaLevelY);
                             float turf = isTop ? 0.85f : 0.0f;
                             float moisture = 0.35f;
-                            float gravel = sample.EffectiveMaterial == MaterialId.SoilSand ? 0.35f : 0.05f;
+                            float gravel = MaterialRegistry.GetSoilGravelFraction(sample.EffectiveMaterial);
                             sliders = new VoxelSliderVector(moisture, turf, gravel);
                         }
 

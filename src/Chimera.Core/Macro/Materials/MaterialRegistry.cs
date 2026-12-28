@@ -11,6 +11,8 @@ public static class MaterialRegistry
 {
     private const int MaxMaterialCapacity = 512;
     private static readonly RawMaterialProperties[] Table = new RawMaterialProperties[MaxMaterialCapacity];
+    private static readonly float[] CarbonPercentageTable = new float[MaxMaterialCapacity];
+    private static readonly float[] SoilGravelFractionTable = new float[MaxMaterialCapacity];
     private static readonly Dictionary<string, MaterialId> NameLookup = new(StringComparer.OrdinalIgnoreCase);
     private static readonly List<RawMaterialProperties> AllRegisteredMaterials = new();
 
@@ -40,6 +42,18 @@ public static class MaterialRegistry
     }
 
     public static MaterialCategory GetCategory(MaterialId id) => GetProperties(id).Category;
+
+    public static float GetCarbonPercentage(MaterialId id)
+    {
+        ushort idx = (ushort)id;
+        return idx < MaxMaterialCapacity ? CarbonPercentageTable[idx] : 0.05f;
+    }
+
+    public static float GetSoilGravelFraction(MaterialId id)
+    {
+        ushort idx = (ushort)id;
+        return idx < MaxMaterialCapacity ? SoilGravelFractionTable[idx] : 0.05f;
+    }
 
     /// <summary>
     /// Returns true if <paramref name="id"/> is any authoritative timber/wood material registered in the game
@@ -83,6 +97,12 @@ public static class MaterialRegistry
 
     private static void InitializeRegistry()
     {
+        Array.Fill(CarbonPercentageTable, 0.05f);
+        Array.Fill(SoilGravelFractionTable, 0.05f);
+        CarbonPercentageTable[(ushort)MaterialId.MetalSteel] = 0.85f;
+        CarbonPercentageTable[(ushort)MaterialId.MetalPigIron] = 4.2f;
+        SoilGravelFractionTable[(ushort)MaterialId.SoilSand] = 0.35f;
+
         // ----------------------------------------------------
         // SOILS & SEDIMENTS
         // ----------------------------------------------------

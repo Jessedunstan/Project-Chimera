@@ -96,6 +96,8 @@ public partial class MainWorld
         RenderBarometricCavernWhistles();
         RenderSuperconductingFluxLevitation();
         RenderGeochemicalMineralPrecipitators();
+        RenderMagnetocaloricCryoRegenerators();
+        RenderTriboelectricDustHarvesters();
         ProcessHeroFluidAndCaveInEvents();
         if (_fluidVfxSite != null)
         {

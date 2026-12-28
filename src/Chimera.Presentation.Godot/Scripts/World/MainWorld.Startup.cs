@@ -253,6 +253,8 @@ public partial class MainWorld
         InitBarometricCavernWhistles();
         InitSuperconductingFluxLevitation();
         InitGeochemicalMineralPrecipitators();
+        InitMagnetocaloricCryoRegenerators();
+        InitTriboelectricDustHarvesters();
         if (_isRadialHollowEarthMode)
         {
             InitRadialHollowEarth();
