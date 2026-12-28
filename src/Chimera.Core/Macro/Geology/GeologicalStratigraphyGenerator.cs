@@ -198,6 +198,12 @@ public sealed class GeologicalStratigraphyGenerator
             {
                 return 0;
             }
+            // Steep crag shoulders expose bare fractured rock spurs where 3D crag fracture juts outward
+            if (slope > 0.48f && rockyOutcrop > 0.35f && surfaceElevation >= _seaLevelY + 4
+                && ContinuousBiomeBlender.SampleRockCragFracture3D(_worldSeed, worldX, surfaceElevation, worldZ) > 0.25f)
+            {
+                return 0;
+            }
             // Steep earthen embankments retain 2m root-soil mantle (never 1m, preventing subsurface rock poke-through)
             if (slope > 0.36f)
             {
@@ -294,12 +300,7 @@ public sealed class GeologicalStratigraphyGenerator
             float kimberliteZ = (worldZ % 256) - 128;
             distSqFromPipe = (kimberliteX * kimberliteX) + (kimberliteZ * kimberliteZ);
 
-            float volcanicActivity = DeterministicNoise3D.Noise2D(_worldSeed + 404UL, worldX * 0.005f, worldZ * 0.005f);
-            isVolcanicRegion = volcanicActivity > 0.45f;
-            // World-Y-anchored dipping tectonic beds (independent of surfaceY so hard caprock resists erosion!)
-            int foldOffset = (int)(DeterministicNoise3D.Noise2D(_worldSeed + 419UL, worldX * 0.0025f, worldZ * 0.0025f) * 20.0f);
-            sedimentaryBottom = (isVolcanicRegion ? 42 : 18) + foldOffset;
-            metamorphicBottom = sedimentaryBottom - 36;
+            ComputeStrataBounds(_worldSeed, worldX, worldZ, out isVolcanicRegion, out sedimentaryBottom, out metamorphicBottom);
         }
 
         return new StratigraphyColumnContext(
@@ -741,14 +742,8 @@ public sealed class GeologicalStratigraphyGenerator
             );
         }
 
-        // Determine geological strata thresholds
-        float volcanicActivity = DeterministicNoise3D.Noise2D(_worldSeed + 404UL, worldX * 0.005f, worldZ * 0.005f);
-        bool isVolcanicRegion = volcanicActivity > 0.45f;
-
-        // Stratum thresholds anchored to world-Y dipping tectonic beds (independent of surfaceY!)
-        int foldOffset = (int)(DeterministicNoise3D.Noise2D(_worldSeed + 419UL, worldX * 0.0025f, worldZ * 0.0025f) * 20.0f);
-        int sedimentaryBottom = (isVolcanicRegion ? 42 : 18) + foldOffset;
-        int metamorphicBottom = sedimentaryBottom - 36;
+        // Determine geological strata thresholds (shared helper keeps SampleVoxel and SampleVoxelInColumn bit-identical)
+        ComputeStrataBounds(_worldSeed, worldX, worldZ, out bool isVolcanicRegion, out int sedimentaryBottom, out int metamorphicBottom);
 
         StratigraphicLayerType currentLayer;
         MaterialId hostRock;
@@ -798,41 +793,53 @@ public sealed class GeologicalStratigraphyGenerator
     }
 
     /// <summary>
+    /// Evaluates world-Y-anchored strata bounds (volcanic flag, sedimentary bottom, metamorphic bottom)
+    /// with deterministic tectonic folding and craggy orogenic uplift. Zero heap allocations.
+    /// </summary>
+    private static void ComputeStrataBounds(
+        ulong worldSeed,
+        int worldX,
+        int worldZ,
+        out bool isVolcanicRegion,
+        out int sedimentaryBottom,
+        out int metamorphicBottom)
+    {
+        float volcanicActivity = DeterministicNoise3D.Noise2D(worldSeed + 404UL, worldX * 0.005f, worldZ * 0.005f);
+        isVolcanicRegion = volcanicActivity > 0.45f;
+
+        int foldOffset = (int)(DeterministicNoise3D.Noise2D(worldSeed + 419UL, worldX * 0.0025f, worldZ * 0.0025f) * 20.0f);
+        float rockyOutcrop = ContinuousBiomeBlender.SampleRockyOutcropIntensity(worldSeed, worldX, worldZ);
+        int orogenicUplift = 0;
+        if (rockyOutcrop > 0.30f)
+        {
+            float orogenyRidge = 1.0f - MathF.Abs(DeterministicNoise3D.Noise2D(worldSeed + 431UL, worldX * 0.006f, worldZ * 0.006f));
+            orogenicUplift = (int)(((rockyOutcrop - 0.30f) / 0.70f) * (24.0f + (orogenyRidge * 32.0f)));
+        }
+
+        sedimentaryBottom = (isVolcanicRegion ? 42 : 18) + foldOffset + orogenicUplift;
+        metamorphicBottom = sedimentaryBottom - 36;
+    }
+
+    /// <summary>
     /// Samples the world-Y-anchored host rock material (strictly independent of surfaceY) for
     /// Stream Power differential erosion and weathering calculations. Zero heap allocations.
     /// </summary>
     public static MaterialId SampleWorldAnchoredRockStatic(ulong worldSeed, int worldX, int worldY, int worldZ)
     {
-        float volcanicActivity = DeterministicNoise3D.Noise2D(worldSeed + 404UL, worldX * 0.005f, worldZ * 0.005f);
-        if (volcanicActivity > 0.45f)
+        ComputeStrataBounds(worldSeed, worldX, worldZ, out bool isVolcanicRegion, out int sedBottom, out int metBottom);
+        if (isVolcanicRegion)
         {
-            float en = DeterministicNoise3D.Noise3D(worldSeed + 808UL, worldX * 0.03f, worldY * 0.05f, worldZ * 0.03f);
-            if (en > 0.3f) return MaterialId.RockObsidian;
-            if (en > 0.0f) return MaterialId.RockBasalt;
-            return en > -0.3f ? MaterialId.RockAndesite : MaterialId.RockDacite;
+            return PickExtrusiveRockStatic(worldSeed, worldX, worldY, worldZ);
         }
-
-        int foldOffset = (int)(DeterministicNoise3D.Noise2D(worldSeed + 419UL, worldX * 0.0025f, worldZ * 0.0025f) * 20.0f);
-        int sedBottom = 18 + foldOffset;
-        int metBottom = sedBottom - 36;
         if (worldY > sedBottom)
         {
-            float sn = DeterministicNoise3D.Noise3D(worldSeed + 606UL, worldX * 0.018f, worldY * 0.055f, worldZ * 0.018f);
-            if (sn > 0.35f) return MaterialId.RockLimestone;
-            if (sn > 0.02f) return MaterialId.RockSandstone;
-            if (sn > -0.32f) return MaterialId.RockShale;
-            return sn > -0.68f ? MaterialId.RockDolomite : MaterialId.RockChalk;
+            return PickSedimentaryRockStatic(worldSeed, worldX, worldY, worldZ);
         }
         if (worldY > metBottom)
         {
-            float mn = DeterministicNoise3D.Noise3D(worldSeed + 707UL, worldX * 0.02f, worldY * 0.05f, worldZ * 0.02f);
-            if (mn > 0.35f) return MaterialId.RockMarble;
-            if (mn > 0.1f) return MaterialId.RockQuartzite;
-            return mn > -0.2f ? MaterialId.RockSlate : MaterialId.RockGneiss;
+            return PickMetamorphicRockStatic(worldSeed, worldX, worldY, worldZ);
         }
-        float gn = DeterministicNoise3D.Noise3D(worldSeed + 909UL, worldX * 0.02f, worldY * 0.05f, worldZ * 0.02f);
-        if (gn > 0.2f) return MaterialId.RockGranite;
-        return gn > -0.2f ? MaterialId.RockDiorite : MaterialId.RockGabbro;
+        return PickIntrusiveRockStatic(worldSeed, worldX, worldY, worldZ);
     }
 
     /// <summary>
@@ -895,9 +902,26 @@ public sealed class GeologicalStratigraphyGenerator
         return MaterialId.SoilSand;
     }
 
-    private MaterialId PickSedimentaryRock(int worldX, int worldY, int worldZ)
+    private MaterialId PickSedimentaryRock(int worldX, int worldY, int worldZ) =>
+        PickSedimentaryRockStatic(_worldSeed, worldX, worldY, worldZ);
+
+    private MaterialId PickMetamorphicRock(int worldX, int worldY, int worldZ) =>
+        PickMetamorphicRockStatic(_worldSeed, worldX, worldY, worldZ);
+
+    private MaterialId PickExtrusiveRock(int worldX, int worldY, int worldZ) =>
+        PickExtrusiveRockStatic(_worldSeed, worldX, worldY, worldZ);
+
+    private MaterialId PickIntrusiveRock(int worldX, int worldY, int worldZ) =>
+        PickIntrusiveRockStatic(_worldSeed, worldX, worldY, worldZ);
+
+    private static MaterialId PickSedimentaryRockStatic(ulong worldSeed, int worldX, int worldY, int worldZ)
     {
-        float noise = DeterministicNoise3D.Noise3D(_worldSeed + 606UL, worldX * 0.018f, worldY * 0.055f, worldZ * 0.018f);
+        float dipWarp = DeterministicNoise3D.Noise2D(worldSeed + 613UL, worldX * 0.009f, worldZ * 0.009f) * 14.0f;
+        float strataY = worldY + dipWarp;
+        float baseNoise = DeterministicNoise3D.Noise3D(worldSeed + 606UL, worldX * 0.018f, strataY * 0.055f, worldZ * 0.018f);
+        float crag = ContinuousBiomeBlender.SampleRockCragFracture3D(worldSeed, worldX, worldY, worldZ);
+        float bedPulse = MathF.Sin((strataY * 0.38f) + (baseNoise * 2.2f)) * 0.14f;
+        float noise = baseNoise + (crag * 0.22f) + bedPulse;
         if (noise > 0.35f) return MaterialId.RockLimestone;
         if (noise > 0.02f) return MaterialId.RockSandstone;
         if (noise > -0.32f) return MaterialId.RockShale;
@@ -905,9 +929,14 @@ public sealed class GeologicalStratigraphyGenerator
         return MaterialId.RockChalk;
     }
 
-    private MaterialId PickMetamorphicRock(int worldX, int worldY, int worldZ)
+    private static MaterialId PickMetamorphicRockStatic(ulong worldSeed, int worldX, int worldY, int worldZ)
     {
-        float noise = DeterministicNoise3D.Noise3D(_worldSeed + 707UL, worldX * 0.02f, worldY * 0.05f, worldZ * 0.02f);
+        float dipWarp = DeterministicNoise3D.Noise2D(worldSeed + 719UL, worldX * 0.011f, worldZ * 0.011f) * 16.0f;
+        float strataY = worldY + dipWarp;
+        float baseNoise = DeterministicNoise3D.Noise3D(worldSeed + 707UL, worldX * 0.02f, strataY * 0.05f, worldZ * 0.02f);
+        float crag = ContinuousBiomeBlender.SampleRockCragFracture3D(worldSeed, worldX, worldY, worldZ);
+        float foliation = MathF.Sin((strataY * 0.44f) + (baseNoise * 2.4f)) * 0.12f;
+        float noise = baseNoise + (crag * 0.18f) + foliation;
         if (noise > 0.35f) return MaterialId.RockMarble;
         if (noise > 0.1f) return MaterialId.RockQuartzite;
         if (noise > -0.2f) return MaterialId.RockSlate;
@@ -915,18 +944,20 @@ public sealed class GeologicalStratigraphyGenerator
         return MaterialId.RockSchist;
     }
 
-    private MaterialId PickExtrusiveRock(int worldX, int worldY, int worldZ)
+    private static MaterialId PickExtrusiveRockStatic(ulong worldSeed, int worldX, int worldY, int worldZ)
     {
-        float noise = DeterministicNoise3D.Noise3D(_worldSeed + 808UL, worldX * 0.03f, worldY * 0.05f, worldZ * 0.03f);
+        float crag = ContinuousBiomeBlender.SampleRockCragFracture3D(worldSeed, worldX, worldY, worldZ);
+        float noise = DeterministicNoise3D.Noise3D(worldSeed + 808UL, worldX * 0.03f, worldY * 0.05f, worldZ * 0.03f) + (crag * 0.16f);
         if (noise > 0.3f) return MaterialId.RockObsidian;
         if (noise > 0.0f) return MaterialId.RockBasalt;
         if (noise > -0.3f) return MaterialId.RockAndesite;
         return MaterialId.RockDacite;
     }
 
-    private MaterialId PickIntrusiveRock(int worldX, int worldY, int worldZ)
+    private static MaterialId PickIntrusiveRockStatic(ulong worldSeed, int worldX, int worldY, int worldZ)
     {
-        float noise = DeterministicNoise3D.Noise3D(_worldSeed + 909UL, worldX * 0.02f, worldY * 0.05f, worldZ * 0.02f);
+        float crag = ContinuousBiomeBlender.SampleRockCragFracture3D(worldSeed, worldX, worldY, worldZ);
+        float noise = DeterministicNoise3D.Noise3D(worldSeed + 909UL, worldX * 0.02f, worldY * 0.05f, worldZ * 0.02f) + (crag * 0.18f);
         if (noise > 0.2f) return MaterialId.RockGranite;
         if (noise > -0.2f) return MaterialId.RockDiorite;
         return MaterialId.RockGabbro;

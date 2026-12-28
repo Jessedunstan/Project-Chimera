@@ -18,9 +18,13 @@ public partial class MainWorld
     // Measurement ring bounds in metres (from the task: the 60 m to 96 m ring must be complete in less than 15 s).
     // The last ring ends at the render distance.
     private static readonly float[] TeleportWatchRingEdgesM = { 0.0f, 30.0f, 60.0f, 96.0f };
-    private const int TeleportWatchCheckIntervalFrames = 10;  // ring check cadence (UI cost bound)
-    private const double TeleportWatchTimeoutSeconds = 300.0;  // stop the watch after this wall-clock time
-    private const double TeleportWatchLogIntervalSeconds = 5.0; // progress log cadence
+    private const int TeleportWatchCheckIntervalFrames = 10;     // full ring check cadence (UI cost bound)
+    private const int TeleportInnerRingCheckIntervalFrames = 2;  // 0-60 m inner-ring completion check cadence
+    private const int TeleportInnerRingGpuUploadBudget = 64;     // elevated per-frame GPU upload cap while inner rings warm
+    private const double TeleportFrameFreezeGuardMs = 12.5;      // throttle GPU uploads back if frame time nears 16.6 ms
+    private const double TeleportBurstExtendMaxSeconds = 15.0;   // max window to extend 60 Hz worker burst for inner rings
+    private const double TeleportWatchTimeoutSeconds = 300.0;    // stop the watch after this wall-clock time
+    private const double TeleportWatchLogIntervalSeconds = 5.0;   // progress log cadence
 
     private const int TeleportProofStableFrames = 240;     // frames with a constant chunk count before the first teleport
     private const double TeleportProofStartTimeoutSeconds = 180.0; // the proof fails when the streamer is not quiet after this time
@@ -43,6 +47,7 @@ public partial class MainWorld
     private readonly int[] _teleportWatchRingMissing = new int[4];
     private readonly int[] _teleportWatchRingTotal = new int[4];
     private int _teleportWatchFrame;
+    private int _teleportSavedMaxGpuUploads = -1;
 
     // Frame times after a teleport: the teleport frame (it holds the prewarm wait), the worst frame in the first second.
     private const double TeleportFrameFirstWindowSeconds = 1.0;
@@ -84,6 +89,7 @@ public partial class MainWorld
     private void ConfigureChunkStreamingPriority()
     {
         var strat = _stratigraphy;
+        if (strat == null || _streamer == null) return;
         _streamer.SetSurfaceChunkSampler(
             (chunkX, chunkZ) => (int)MathF.Floor(strat.GetSurfaceElevation((chunkX * VoxelChunk.SizeX) + (VoxelChunk.SizeX / 2), (chunkZ * VoxelChunk.SizeZ) + (VoxelChunk.SizeZ / 2)) / (float)VoxelChunk.SizeY),
             _streamingSettings.SurfaceBandMarginChunks,
@@ -101,7 +107,17 @@ public partial class MainWorld
     private double TeleportWatchElapsedSeconds() =>
         (Stopwatch.GetTimestamp() - _teleportWatchStartTimestamp) / (double)Stopwatch.Frequency;
 
-    /// <summary>Main thread, each frame: checks the rings and logs the times.</summary>
+    /// <summary>Restores the baseline GPU mesh upload budget after post-teleport inner-ring warm-up.</summary>
+    private void RestoreTeleportGpuUploadBudget()
+    {
+        if (_teleportSavedMaxGpuUploads > 0 && _voxelPresentation != null)
+        {
+            _voxelPresentation.MaxGpuUploadsPerFrame = _teleportSavedMaxGpuUploads;
+        }
+        _teleportSavedMaxGpuUploads = -1;
+    }
+
+    /// <summary>Main thread, each frame: checks the rings, warms inner-ring uploads safely, and logs the times.</summary>
     private void UpdateTeleportStreamingWatch()
     {
         long now = Stopwatch.GetTimestamp();
@@ -118,7 +134,21 @@ public partial class MainWorld
             _teleportWatchQueueEmptySeconds = -1.0;
             _teleportWatchQueueSeen = false;
             _teleportWatchPrewarmLogged = false;
+            _teleportWatchFrame = 0;
             for (int i = 0; i < _teleportWatchRingSeconds.Length; i++) _teleportWatchRingSeconds[i] = -1.0;
+            if (_voxelPresentation != null)
+            {
+                var destChunk = new ChunkCoord(
+                    (int)MathF.Floor(_teleportWatchCenter.X / VoxelChunk.SizeX),
+                    (int)MathF.Floor(_teleportWatchCenter.Y / VoxelChunk.SizeY),
+                    (int)MathF.Floor(_teleportWatchCenter.Z / VoxelChunk.SizeZ));
+                _voxelPresentation.SetStreamingCenter(destChunk);
+                if (_teleportSavedMaxGpuUploads < 0)
+                {
+                    _teleportSavedMaxGpuUploads = _voxelPresentation.MaxGpuUploadsPerFrame;
+                }
+                _voxelPresentation.MaxGpuUploadsPerFrame = Math.Max(_teleportSavedMaxGpuUploads, TeleportInnerRingGpuUploadBudget);
+            }
             GD.Print($"[MainWorld] Teleport streaming watch: start at {_teleportWatchCenter}, render distance {_config.RenderDistanceChunks * VoxelChunk.SizeX} m, prewarm and first frame {TeleportWatchElapsedSeconds():F1} s.");
             _teleportFrameFirstWindowOpen = true;
             _teleportFrameTeleportMs = frameMs;
@@ -132,10 +162,55 @@ public partial class MainWorld
         }
         UpdateTeleportFrameTimes(frameMs);
 
-        if (!_teleportWatchActive || _voxelPresentation == null || _stratigraphy == null) return;
-        if (++_teleportWatchFrame % TeleportWatchCheckIntervalFrames != 0) return;
+        if (!_teleportWatchActive || _voxelPresentation == null || _stratigraphy == null)
+        {
+            RestoreTeleportGpuUploadBudget();
+            return;
+        }
 
         double t = TeleportWatchElapsedSeconds();
+        bool innerRingsIncomplete = _teleportWatchRingSeconds[0] < 0.0 || _teleportWatchRingSeconds[1] < 0.0;
+
+        // Frame-safe GPU mesh upload warming: prioritize destination inner rings (0-60 m) without stalling a frame.
+        if (innerRingsIncomplete)
+        {
+            if (frameMs >= TeleportFrameFreezeGuardMs)
+            {
+                int safeCap = _teleportSavedMaxGpuUploads > 0 ? Math.Min(_teleportSavedMaxGpuUploads, 16) : 16;
+                _voxelPresentation.MaxGpuUploadsPerFrame = safeCap;
+            }
+            else
+            {
+                int burstCap = Math.Max(_teleportSavedMaxGpuUploads > 0 ? _teleportSavedMaxGpuUploads : 24, TeleportInnerRingGpuUploadBudget);
+                _voxelPresentation.MaxGpuUploadsPerFrame = burstCap;
+                if (_voxelPresentation.PendingMeshUploadCount > 0 && frameMs < 10.0)
+                {
+                    _voxelPresentation.ProcessQueuedMeshUploads();
+                }
+            }
+
+            if (t < TeleportBurstExtendMaxSeconds)
+            {
+                if (_pendingChunkLoadCount > 0 || (_voxelWorld != null && _voxelWorld.DeferredDirtyCount > 0))
+                {
+                    _postTeleportBurstTicks = Math.Max(_postTeleportBurstTicks, 30);
+                }
+                if (_voxelWorld != null && _voxelWorld.DeferredDirtyCount > 0 && _pendingChunkLoadCount == 0)
+                {
+                    RequestRemesh(RemeshWriter.ChunkStreaming);
+                }
+            }
+        }
+        else
+        {
+            RestoreTeleportGpuUploadBudget();
+        }
+
+        _teleportWatchFrame++;
+        bool fullSweep = (_teleportWatchFrame % TeleportWatchCheckIntervalFrames) == 0;
+        bool innerSweep = innerRingsIncomplete && (_teleportWatchFrame % TeleportInnerRingCheckIntervalFrames) == 0;
+        if (!fullSweep && !innerSweep) return;
+
         if (!_teleportWatchPrewarmLogged && _teleportPrewarm.IsDone)
         {
             _teleportWatchPrewarmLogged = true;
@@ -151,9 +226,15 @@ public partial class MainWorld
 
         bool allRingsDone = true;
         float renderM = _config.RenderDistanceChunks * VoxelChunk.SizeX;
+        int maxRingCheck = fullSweep ? _teleportWatchRingSeconds.Length : 2;
         for (int ring = 0; ring < _teleportWatchRingSeconds.Length; ring++)
         {
             if (_teleportWatchRingSeconds[ring] >= 0.0) continue;
+            if (ring >= maxRingCheck)
+            {
+                allRingsDone = false;
+                continue;
+            }
             float inner = TeleportWatchRingEdgesM[ring];
             float outer = ring + 1 < TeleportWatchRingEdgesM.Length ? TeleportWatchRingEdgesM[ring + 1] : renderM;
             CountMissingSurfaceChunks(inner, outer, out int missing, out int total);
@@ -169,11 +250,17 @@ public partial class MainWorld
                 allRingsDone = false;
             }
         }
+        if (_teleportWatchRingSeconds[0] >= 0.0 && _teleportWatchRingSeconds[1] >= 0.0)
+        {
+            RestoreTeleportGpuUploadBudget();
+        }
+
+        if (!fullSweep && !allRingsDone) return;
 
         if (t - _teleportWatchLastLogSeconds >= TeleportWatchLogIntervalSeconds)
         {
             _teleportWatchLastLogSeconds = t;
-            GD.Print($"[MainWorld] Teleport streaming at {t:F0} s: loaded {_loadedChunkCount}, queue {_pendingChunkLoadCount}, mesh uploads waiting {_voxelPresentation.PendingMeshUploadCount}, deferred {_voxelWorld.DeferredDirtyCount}, " +
+            GD.Print($"[MainWorld] Teleport streaming at {t:F0} s: loaded {_loadedChunkCount}, queue {_pendingChunkLoadCount}, mesh uploads waiting {_voxelPresentation.PendingMeshUploadCount}, deferred {_voxelWorld?.DeferredDirtyCount ?? 0}, " +
                      $"missing surface columns per ring {_teleportWatchRingMissing[0]}/{_teleportWatchRingTotal[0]}, {_teleportWatchRingMissing[1]}/{_teleportWatchRingTotal[1]}, " +
                      $"{_teleportWatchRingMissing[2]}/{_teleportWatchRingTotal[2]}, {_teleportWatchRingMissing[3]}/{_teleportWatchRingTotal[3]}, {Engine.GetFramesPerSecond():F0} frames/s.");
         }
@@ -181,6 +268,7 @@ public partial class MainWorld
         if ((allRingsDone && _teleportWatchQueueEmptySeconds >= 0.0) || t > TeleportWatchTimeoutSeconds)
         {
             _teleportWatchActive = false;
+            RestoreTeleportGpuUploadBudget();
             if (!allRingsDone) LogMissingSurfaceColumns(0.0f, renderM);
             GD.Print($"[MainWorld] Teleport streaming result: rings 0-30 m {FormatWatchSeconds(0)}, 30-60 m {FormatWatchSeconds(1)}, 60-96 m {FormatWatchSeconds(2)}, " +
                      $"96-{renderM:F0} m {FormatWatchSeconds(3)}, load queue empty {(_teleportWatchQueueEmptySeconds >= 0.0 ? $"{_teleportWatchQueueEmptySeconds:F1} s" : "not reached")}.");

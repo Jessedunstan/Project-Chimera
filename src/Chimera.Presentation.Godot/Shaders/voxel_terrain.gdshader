@@ -120,9 +120,13 @@ float rock_relief_height(vec3 p, vec3 tri_w) {
     float fine_z = smooth_noise2D(p.xy * 2.65 + vec2(1.9, 6.2));
     float fine_y = smooth_noise2D(p.xz * 2.65 + vec2(8.4, 2.5));
     float fine_ridge = 1.0 - abs((fine_x * tri_w.x + fine_y * tri_w.y + fine_z * tri_w.z) * 2.0 - 1.0);
-    // Vertical cliff ribs/buttress flutes on steep faces
-    float cliff_flute = (1.0 - abs(smooth_noise2D(vec2(p.x * 0.68 + p.z * 0.73, p.y * 0.16)) * 2.0 - 1.0)) * (1.0 - tri_w.y);
-    return strata * (0.75 * u_rock_strata_contrast) + ridge1 * ridge1 * 0.56 + fine_ridge * 0.28 + cliff_flute * 0.34;
+    // Steep-slope diagonal fracture shelves & vertical cliff buttress flutes
+    float steep_w = clamp(1.0 - tri_w.y, 0.0, 1.0);
+    float cliff_flute = (1.0 - abs(smooth_noise2D(vec2(p.x * 0.68 + p.z * 0.73, p.y * 0.16)) * 2.0 - 1.0)) * steep_w;
+    float diag_cleave_a = 1.0 - abs(smooth_noise2D(vec2(p.x * 0.85 - p.z * 0.82 + warp * 0.25, p.y * 0.92)) * 2.0 - 1.0);
+    float diag_cleave_b = 1.0 - abs(smooth_noise2D(vec2(p.x * 1.65 + p.z * 1.55, p.y * 2.15 - warp * 0.35)) * 2.0 - 1.0);
+    float crag_ledge = (diag_cleave_a * diag_cleave_a * 0.42 + diag_cleave_b * 0.24) * (0.35 + 0.65 * steep_w);
+    return strata * (0.75 * u_rock_strata_contrast) + ridge1 * ridge1 * 0.58 + fine_ridge * 0.32 + cliff_flute * 0.42 + crag_ledge;
 }
 
 #include "res://Shaders/cloud_field.gdshaderinc"
@@ -593,11 +597,22 @@ void fragment() {
         rock_col = apply_surface_tone_sloped(rock_col, v_world_position, 1.0, smoothstep(0.35, 0.85, world_n.y)); // suppress steep cliff damp blotches
 
         // Cavity AO in deep intersecting tectonic fractures + weathered sun-bleached mineral highlight along crag ridges
+        float steep_slope = 1.0 - smoothstep(0.30, 0.84, abs(world_n.y));
         float joint_a = abs(triplanar_fbm(v_world_position + vec3(3.7, 0.0, 1.9), tri_w, 0.44) - 0.5) * 2.0;
         float joint_b = abs(triplanar_fbm(v_world_position * 1.35 + vec3(9.1, 4.3, -2.7), tri_w, 0.62) - 0.5) * 2.0;
-        float crevice = max(1.0 - smoothstep(0.0, 0.18, joint_a), (1.0 - smoothstep(0.0, 0.14, joint_b)) * 0.75);
-        float cavity_ao = clamp(mix(1.0, 1.0 - u_rock_crevice_shade, crevice) * mix(0.84, 1.06, smoothstep(0.14, 0.86, h_rock)), 0.64, 1.08);
-        float edge_wear = smoothstep(0.62, 0.90, h_rock) * 0.22;
+        float joint_c = abs(triplanar_fbm(v_world_position * 1.85 + vec3(-4.2, 7.1, 3.3), tri_w, 1.28) - 0.5) * 2.0;
+        float crevice = max(
+            max(1.0 - smoothstep(0.0, 0.20, joint_a), (1.0 - smoothstep(0.0, 0.16, joint_b)) * 0.82),
+            (1.0 - smoothstep(0.0, 0.13, joint_c)) * 0.62 * micro_detail_fade
+        );
+        float trough_concave = (1.0 - smoothstep(0.18, 0.54, h_rock)) * (0.45 + 0.55 * steep_slope);
+        float eff_crevice_shade = clamp(u_rock_crevice_shade * (1.20 + steep_slope * 0.70), 0.0, 0.72);
+        float cavity_ao = clamp(
+            mix(1.0, 1.0 - eff_crevice_shade, crevice)
+            * mix(1.0, 0.74 - 0.08 * steep_slope, trough_concave * clamp(u_rock_crevice_shade * 3.0, 0.25, 1.0))
+            * mix(0.82, 1.07, smoothstep(0.14, 0.86, h_rock)),
+            0.48, 1.08);
+        float edge_wear = smoothstep(0.60, 0.90, h_rock) * (0.22 + steep_slope * 0.08);
         rock_col = rock_col * cavity_ao + vec3(edge_wear * 0.34, edge_wear * 0.31, edge_wear * 0.27);
         rock_col *= (0.94 + (micro_grit - 0.5) * 0.12 * micro_detail_fade * (1.0 - moisture * 0.70));
 
@@ -666,7 +681,7 @@ void fragment() {
         base_color = apply_aerial_haze(base_color, cam_dist, v_world_position.y, u_sea_level_y);
 
         // Dual-scale analytical micro-normal bump strength weighted strictly by Core material class (damped on wet shorelines to prevent specular speckle)
-        bump_strength = (w_rock * u_rock_relief_strength) + (w_soil * mix(0.22, 0.09 + grass_bump, turf_w)) + (w_sedsnow * 0.07);
+        bump_strength = (w_rock * u_rock_relief_strength * (1.0 + steep_slope * 0.48)) + (w_soil * mix(0.22, 0.09 + grass_bump, turf_w)) + (w_sedsnow * 0.07);
         bump_strength *= (1.0 - snow_w * 0.72) * (1.0 - moisture * 0.60);
     }
     else if (!is_architectural && !is_wood && !is_adamantine && !is_bioluminescent && !is_subterranean && v_world_position.y <= u_slice_y - 0.05) {
@@ -683,7 +698,13 @@ void fragment() {
         } else {
             vec3 tri_w = triplanar_weights(world_n);
             float rock_fbm = triplanar_fbm(v_world_position, tri_w, 0.24);
-            base_color = mix(base_color * 0.72, base_color * 1.05, rock_fbm);
+            float steep_g = 1.0 - smoothstep(0.30, 0.84, abs(ny));
+            float h_rock_g = clamp(rock_relief_height(v_world_position, tri_w) * 0.55 + 0.52, 0.0, 1.0);
+            float j_g = abs(triplanar_fbm(v_world_position + vec3(3.7, 0.0, 1.9), tri_w, 0.46) - 0.5) * 2.0;
+            float crev_g = 1.0 - smoothstep(0.0, 0.19, j_g);
+            float cav_g = clamp(mix(1.0, 1.0 - clamp(u_rock_crevice_shade * (1.20 + steep_g * 0.65), 0.0, 0.72), crev_g) * mix(0.80, 1.06, h_rock_g), 0.52, 1.06);
+            base_color = mix(base_color * 0.72, base_color * 1.05, rock_fbm) * cav_g;
+            bump_strength = u_rock_relief_strength * (0.85 + steep_g * 0.45);
             mat_roughness = 0.93;
         }
         // Slope- and temperature-coupled snow from the Core frost index (same rule as the smooth terrain above).
@@ -788,7 +809,8 @@ void fragment() {
         float joint_noise = sin(v_world_position.x * 1.8 + v_world_position.z * 1.4) * 
                             cos(v_world_position.y * 0.35 + v_world_position.x * 0.6);
         float fissure = smoothstep(0.80, 0.96, joint_noise);
-        base_color *= mix(1.0, 0.86, fissure);
+        float micro_crevice = 1.0 - smoothstep(0.0, 0.16, abs(smooth_noise2D(vec2(v_world_position.x + v_world_position.z, v_world_position.y * 0.75) * 0.85) - 0.5) * 2.0);
+        base_color *= mix(1.0, 0.78, max(fissure, micro_crevice * 0.75));
     }
 
     // 4. Subtle Continuous Micro-Grain Noise (zero 1m integer floor() block patchwork on terrain!)
@@ -824,7 +846,8 @@ void fragment() {
                 smooth_noise2D(v_world_position.xz * 9.5 + vec2((v_world_position.y + m_eps) * 5.2, 2.3)) - m0,
                 smooth_noise2D((v_world_position.xz + vec2(0.0, m_eps)) * 9.5 + vec2(v_world_position.y * 5.2, 2.3)) - m0
             ) / m_eps;
-            dh += dm * (0.14 * micro_detail_fade);
+            float steep_micro = 1.0 + (1.0 - smoothstep(0.30, 0.84, abs(world_n.y))) * 0.55;
+            dh += dm * (0.16 * steep_micro * micro_detail_fade);
         }
         vec3 tangent_grad = dh - world_n * dot(dh, world_n);
         final_world_normal = normalize(world_n - tangent_grad * bump_strength);

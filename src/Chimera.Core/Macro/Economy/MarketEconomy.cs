@@ -835,19 +835,16 @@ at, (int)me.Specialty, me.HasSecondGood ? (int)me.SecondGood : -1, ref me, elaps
             if (g < 0 || (pass == 1 && goodA == goodB)) continue;
             int si = (at * G) + g;
             if (_stock[si] < 1f) continue;
-            int bestN = -1;
-            float bestMargin = 0f;
             for (int a = 0; a < _aliveCount; a++)
             {
                 int n = _alive[a];
-                if (!Linked(at, n)) continue;
+                if (!Linked(at, n) || _markets[n].Coin <= 0.0) continue;
                 float margin = PriceForStock(n, g, _stock[(n * G) + g] + _inbound[(n * G) + g]) - _price[si] - TransportCostPerUnit(at, n, (MarketGood)g);
-                if (margin > bestMargin) { bestMargin = margin; bestN = n; }
+                if (margin <= 0f) continue;
+                float roundTrips = MathF.Max(1f, MathF.Floor(elapsed / (2f * MathF.Max(1f, TravelTicks(at, n)))));
+                if (!TryRoute(at, n, g, ref me, roundTrips, out float u, out double c, out double profit) || profit <= bestProfit) continue;
+                bestProfit = profit; good = g; to = n; units = u; cost = c; full = _lastRouteFull;
             }
-            if (bestN < 0) continue;
-            float roundTrips = MathF.Max(1f, MathF.Floor(elapsed / (2f * MathF.Max(1f, TravelTicks(at, bestN)))));
-            if (!TryRoute(at, bestN, g, ref me, roundTrips, out float u, out double c, out double profit) || profit <= bestProfit) continue;
-            bestProfit = profit; good = g; to = bestN; units = u; cost = c; full = _lastRouteFull;
         }
         me.LastLoadFull = good >= 0 && full;
         return good >= 0;

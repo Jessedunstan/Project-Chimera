@@ -335,11 +335,13 @@ void fragment() {
         float cloud_shade = cloud_shadow_from_field(v_world_position, u_sun_direction, u_cloud_wind_offset, u_cloud_coverage, u_cloud_altitude, u_cloud_thickness) * u_sky_visibility;
 
         // 4. Animated Dual-Layer Voronoi / Interference Underwater Caustics (depth > 0.02)
+        // Shallow-water clarity envelope peaks in sunlit shallows (0.05..2.0m) and attenuates naturally in deep abyssal water.
         vec3 caustic_col = vec3(0.0);
         if (water_depth > 0.02 && water_dist < 85.0) {
-            float caustic_depth_fade = smoothstep(0.02, 0.16, water_depth);
-            float caustic_dist_fade = 1.0 - smoothstep(20.0, 80.0, water_dist);
-            float caustic_env = caustic_depth_fade * caustic_dist_fade * sun_elev * (1.0 - cloud_shade * 0.80) * u_sky_visibility;
+            float caustic_depth_fade = smoothstep(0.02, 0.11, water_depth);
+            float shallow_clarity = mix(1.30, 0.32, smoothstep(0.65, 5.2, water_depth));
+            float caustic_dist_fade = 1.0 - smoothstep(22.0, 82.0, water_dist);
+            float caustic_env = caustic_depth_fade * shallow_clarity * caustic_dist_fade * sun_elev * (1.0 - cloud_shade * 0.80) * u_sky_visibility;
             if (caustic_env > 0.004) {
                 vec2 sun_proj = -sun_dir.xz / max(0.35, sun_dir.y) * min(water_depth, 4.0) * 0.22;
                 vec2 c_base = floor_world_pos.xz + sun_proj + flow_distortion * 0.18;
@@ -351,13 +353,15 @@ void fragment() {
                 float phase_a = TIME * 1.45 * wave_speed + u_coprime_phases.z * 6.2831853;
                 float phase_b = TIME * 1.18 * wave_speed + u_coprime_phases.w * 6.2831853;
 
-                // Subtle chromatic dispersion across R/G/B channels
-                float c1_r = fluid_voronoi_edge(c_p1 + vec2(0.018, 0.0), phase_a);
+                // Crisp focused caustic filaments with subtle chromatic dispersion across R/G/B channels
+                float c1_r = fluid_voronoi_edge(c_p1 + vec2(0.016, 0.0), phase_a);
                 float c1_g = fluid_voronoi_edge(c_p1, phase_a);
-                float c1_b = fluid_voronoi_edge(c_p1 - vec2(0.018, 0.0), phase_a);
+                float c1_b = fluid_voronoi_edge(c_p1 - vec2(0.016, 0.0), phase_a);
                 float c2_g = fluid_voronoi_edge(c_p2, phase_b);
-                vec3 caustic_net = vec3(c1_r, c1_g, c1_b) * c2_g * 1.55 + vec3(c1_r + c2_g, c1_g + c2_g, c1_b + c2_g) * 0.18;
-                caustic_col = caustic_net * u_sun_color.rgb * vec3(0.75, 0.96, 1.0) * (caustic_env * 0.92);
+                float wave_focus = 1.0 + clamp(length(flow_distortion) * 0.35, 0.0, 0.45);
+                vec3 caustic_net = pow(vec3(c1_r, c1_g, c1_b) * c2_g, vec3(0.92)) * 1.68
+                                 + vec3(c1_r + c2_g, c1_g + c2_g, c1_b + c2_g) * 0.22;
+                caustic_col = caustic_net * u_sun_color.rgb * vec3(0.76, 0.97, 1.0) * (caustic_env * wave_focus * 0.94);
             }
         }
 
@@ -370,16 +374,22 @@ void fragment() {
         vec3 water_tint = mix(water_shallow_color.rgb, water_deep_color.rgb, absorption);
         vec3 refracted_underwater = (wet_bg + caustic_col) * transmittance;
         vec3 in_scatter = water_tint * (1.0 - transmittance) * mix(0.60, 1.02, sun_elev * (1.0 - cloud_shade * 0.50));
-        vec3 absorbed_screen = mix(refracted_underwater + in_scatter, water_tint, absorption * 0.42);
+        vec3 absorbed_screen = mix(refracted_underwater + in_scatter, water_tint, absorption * 0.36);
 
-        // 6. Schlick Fresnel Sky, Volumetric Cloud Deck & Sun-Path Glitter Reflection (F0 = 0.02)
+        // 6. Schlick Fresnel Sky, Volumetric Cloud Deck, Grazing Mirror Sheen & Sun-Path Glitter Reflection (F0 = 0.02)
         vec3 view_ray = normalize(v_world_position - CAMERA_POSITION_WORLD);
         float cos_view = clamp(dot(-view_ray, water_n_world), 0.0, 1.0);
         float fresnel = 0.02 + 0.98 * pow(1.0 - cos_view, 5.0);
-        vec3 reflect_ray = reflect(view_ray, water_n_world);
+        float grazing_sheen = pow(1.0 - cos_view, 4.0);
+        // Flatten high-frequency capillary tilt smoothly at grazing angles for crisp horizon mirror reflections
+        vec3 refl_n_world = normalize(mix(water_n_world, base_wave_n, grazing_sheen * 0.58));
+        vec3 reflect_ray = reflect(view_ray, refl_n_world);
         vec3 sky_reflection = mix(u_sky_horizon_color.rgb, u_sky_top_color.rgb, smoothstep(0.0, 0.58, max(reflect_ray.y, 0.0)));
         float mountain_band = 1.0 - smoothstep(0.01, 0.14, max(reflect_ray.y, 0.0));
         sky_reflection = mix(sky_reflection, u_sky_horizon_color.rgb * vec3(0.46, 0.54, 0.64), mountain_band * 0.55);
+        // Luminous atmospheric horizon scatter at low grazing reflection angles
+        float sun_horizon_glow = pow(max(dot(reflect_ray, sun_dir), 0.0), 3.0);
+        sky_reflection = mix(sky_reflection, mix(u_sky_horizon_color.rgb * 1.12, u_sun_color.rgb, sun_horizon_glow * 0.34), grazing_sheen * 0.38);
 
         float refl_cloud_shade = 0.0;
         if (reflect_ray.y > 0.03 && u_sky_visibility > 0.01) {
@@ -388,19 +398,20 @@ void fragment() {
                 vec2 cloud_hit_xz = v_world_position.xz + reflect_ray.xz * t_cloud + u_cloud_wind_offset.xz;
                 float refl_col = cloud_column(cloud_hit_xz, u_cloud_coverage);
                 float refl_fade = 1.0 - smoothstep(500.0, 2200.0, t_cloud);
-                vec3 cloud_refl_col = mix(vec3(0.78, 0.84, 0.94), u_sun_color.rgb, 0.18);
+                vec3 cloud_refl_col = mix(vec3(0.78, 0.84, 0.94), u_sun_color.rgb, 0.18 + sun_horizon_glow * 0.14);
                 sky_reflection = mix(sky_reflection, cloud_refl_col, smoothstep(0.05, 0.55, refl_col) * refl_fade * 0.78);
                 refl_cloud_shade = refl_col * 0.25;
             }
         }
 
         float sun_align = max(dot(reflect_ray, sun_dir), 0.0);
-        float spec_tight = pow(sun_align, mix(260.0, 72.0, smoothstep(10.0, 90.0, water_dist))) * 1.65;
-        float spec_glint = pow(sun_align, 28.0) * 0.24;
+        float spec_tight = pow(sun_align, mix(380.0, 92.0, smoothstep(10.0, 90.0, water_dist))) * 2.05;
+        float spec_glint = pow(sun_align, 36.0) * 0.28;
+        float sun_fresnel_boost = mix(0.42, 1.35, fresnel);
         float wet_meniscus_spec = meniscus_sheen * (0.28 + 0.55 * pow(1.0 - cos_view, 2.0));
-        vec3 sun_reflection = u_sun_color.rgb * (spec_tight + spec_glint) * (1.0 - cloud_shade * 0.85) * (1.0 - refl_cloud_shade) * u_sky_visibility * clamp(v_normal.y, 0.0, 1.0) * float(FRONT_FACING);
+        vec3 sun_reflection = u_sun_color.rgb * ((spec_tight + spec_glint) * sun_fresnel_boost) * (1.0 - cloud_shade * 0.85) * (1.0 - refl_cloud_shade) * u_sky_visibility * clamp(v_normal.y, 0.0, 1.0) * float(FRONT_FACING);
 
-        float reflect_w = clamp(max(fresnel * u_sky_reflection_strength, wet_meniscus_spec), 0.0, 0.95) * clamp(v_normal.y, 0.0, 1.0)
+        float reflect_w = clamp(max(fresnel * u_sky_reflection_strength, wet_meniscus_spec) + grazing_sheen * 0.14 * u_sky_reflection_strength, 0.0, 0.98) * clamp(v_normal.y, 0.0, 1.0)
                         * float(FRONT_FACING) * u_sky_visibility;
 
         // 7. Crisp Lacy Cellular Shoreline Foam & Jacobian Crest Whitecaps
@@ -420,12 +431,13 @@ void fragment() {
 
         vec3 base_albedo = mix(absorbed_screen * (1.0 - reflect_w * 0.82) + sss_glow, foam_col, foam_mask * 0.88);
         ALBEDO = base_albedo * mix(1.02, 0.68, cloud_shade);
-        // Wet-rock meniscus band tightens roughness for crisp wet capillary gleam
-        float water_rough = mix(0.11, 0.24, smoothstep(12.0, 100.0, water_dist));
-        water_rough = mix(water_rough, 0.05, meniscus_sheen * 0.85);
+        // Wet-rock meniscus band & grazing mirror angle tighten roughness for crisp specular gleam
+        float water_rough = mix(0.10, 0.22, smoothstep(12.0, 100.0, water_dist));
+        water_rough = mix(water_rough, 0.025, grazing_sheen * 0.78);
+        water_rough = mix(water_rough, 0.04, meniscus_sheen * 0.85);
         ROUGHNESS = mix(water_rough, 0.70, foam_mask);
         METALLIC = 0.02;
-        SPECULAR = mix(0.58, 0.86, meniscus_sheen);
+        SPECULAR = mix(mix(0.60, 0.92, grazing_sheen), 0.88, meniscus_sheen);
 
         float base_alpha = mix(water_shallow_color.a, water_deep_color.a, absorption);
         ALPHA = clamp(mix(max(base_alpha, foam_mask * 0.94), 1.0, reflect_w) * shore_softness, 0.0, 0.98);

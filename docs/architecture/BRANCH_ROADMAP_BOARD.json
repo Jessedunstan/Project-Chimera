@@ -38,7 +38,9 @@
         "branch_shaun_thermoacoustic_cryocoolers",
         "branch_shaun_piezomagnetic_strain_dampers",
         "branch_shaun_magnetorheological_shock_arrestors",
-        "branch_shaun_thermogalvanic_brine_cells"
+        "branch_shaun_thermogalvanic_brine_cells",
+        "branch_shaun_magnetostrictive_acoustic_pumps",
+        "branch_shaun_cryogenic_superfluid_heatpipes"
       ],
       "lanePaths": [
         "src/Chimera.Core/",
@@ -647,6 +649,46 @@
       "milestones": [
         "M1: Pure C# 0-GC ThermogalvanicBrineCellEngine with Seebeck ionic thermopower, Soret concentration polarization & Butler-Volmer redox kinetics",
         "M2: Couple subterranean magma-brine thermal gradient harvesting & electrode fouling to VoxelWorld, DfPressurizedHydrologyEngine & CausalFluxBus",
+        "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
+      ],
+      "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
+    },
+    {
+      "id": "branch_shaun_magnetostrictive_acoustic_pumps",
+      "branchName": "feat/shaun-magnetostrictive-acoustic-pumps",
+      "title": "Magnetostrictive Acoustic Pumps, Terfenol-D Cavitation Transducers & Deep-Well Peristalsis",
+      "status": "OPEN_FOR_SHAUN",
+      "owner": "SHAUN",
+      "prerequisites": ["trunk_main"],
+      "unlocks": [],
+      "lanePaths": [
+        "src/Chimera.Core/Physics/MagnetostrictiveAcousticPumpEngine.cs",
+        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.MagnetostrictiveAcousticPumps.cs",
+        "src/Chimera.Tests/Physics/MagnetostrictiveAcousticPumpEngineTests.cs"
+      ],
+      "milestones": [
+        "M1: Pure C# 0-GC MagnetostrictiveAcousticPumpEngine with Terfenol-D Joule magnetostriction, acoustic impedance matching & cavitation threshold clamping",
+        "M2: Couple acoustic head-pressure pumping & eddy-current Joule heating to VoxelWorld, DfPressurizedHydrologyEngine & CausalFluxBus",
+        "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
+      ],
+      "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
+    },
+    {
+      "id": "branch_shaun_cryogenic_superfluid_heatpipes",
+      "branchName": "feat/shaun-cryogenic-superfluid-heatpipes",
+      "title": "Cryogenic Superfluid Heatpipes, Landau Two-Fluid Counterflow & Fountain-Effect Conduits",
+      "status": "OPEN_FOR_SHAUN",
+      "owner": "SHAUN",
+      "prerequisites": ["trunk_main"],
+      "unlocks": [],
+      "lanePaths": [
+        "src/Chimera.Core/Physics/CryogenicSuperfluidHeatpipeEngine.cs",
+        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.CryogenicSuperfluidHeatpipes.cs",
+        "src/Chimera.Tests/Physics/CryogenicSuperfluidHeatpipeEngineTests.cs"
+      ],
+      "milestones": [
+        "M1: Pure C# 0-GC CryogenicSuperfluidHeatpipeEngine with Landau-Tisza two-fluid counterflow, London-Gorter thermomechanical fountain pressure & critical velocity quench",
+        "M2: Couple ultra-high-conductivity cryogenic heat extraction & quench boil-off venting to VoxelWorld, DfThermodynamicsEngine & CausalFluxBus",
         "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
       ],
       "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
