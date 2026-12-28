@@ -35,7 +35,21 @@ public partial class MainWorld
     private MultiMesh? _radialWaterfallSourceRockMultiMesh;
     private MultiMeshInstance3D? _radialWaterfallSourceRockMultiMeshInst;
 
-    private void EnsureRadialTreesInitializedUnsafe()
+    private void RefreshRadialTreesIfRecentered(System.Numerics.Vector3 playerPos)
+    {
+        if (_radialFloraField == null || _radialHollowLoop == null || _radialHollowConfig.InnerRadius < 1500.0f) return;
+        System.Numerics.Vector3 dir = playerPos - _radialHollowConfig.SphereCenter;
+        if (_radialFloraField.RecenterHollowTreesAround(
+            in _radialHollowConfig,
+            in _radialPlanetoidField,
+            _radialHollowLoop.DragonSun,
+            dir))
+        {
+            EnsureRadialTreesInitializedUnsafe(forceRebuild: true);
+        }
+    }
+
+    private void EnsureRadialTreesInitializedUnsafe(bool forceRebuild = false)
     {
         if (_radialHollowRoot == null || !IsInstanceValid(_radialHollowRoot) || _radialHollowLoop == null) return;
 
@@ -49,7 +63,8 @@ public partial class MainWorld
             _radialHollowLoop?.SetFloraField(_radialFloraField);
         }
 
-        if (_radialTreeTrunkMultiMesh != null && _radialTreeTrunkMultiMesh.VisibleInstanceCount > 0 &&
+        if (!forceRebuild &&
+            _radialTreeTrunkMultiMesh != null && _radialTreeTrunkMultiMesh.VisibleInstanceCount > 0 &&
             IsInstanceValid(_radialTreeTrunkMultiMeshInst) &&
             IsInstanceValid(_radialTreeCanopyMultiMeshInst) &&
             IsInstanceValid(_radialMushroomCapMultiMeshInst) &&
@@ -333,8 +348,11 @@ public partial class MainWorld
             else if (t.Archetype == RadialFloraArchetype.MegafaunaHomeTree)
             {
                 // 3 wide staggered non-intersecting umbrella tiers + 2 outer satellite sub-crown clusters
-                GColor cColMain = EvaluateCanopyTintColor(nHue, t.ColorHue01, t.Bioluminescence01, warmShift: false);
-                GColor cColCrown = EvaluateCanopyTintColor(MathF.Abs(nHue - 0.25f), t.ColorHue01, MathF.Min(1.0f, t.Bioluminescence01 + 0.25f), warmShift: true);
+                System.Numerics.Vector3 treeDir = new(t.RootPosition.X - _radialHollowConfig.SphereCenter.X, t.RootPosition.Y - _radialHollowConfig.SphereCenter.Y, t.RootPosition.Z - _radialHollowConfig.SphereCenter.Z);
+                HollowBiomeKind biome = HollowSphereGenerator.EvaluateBiomeAt(in _radialHollowConfig, treeDir, out _, out _, out _);
+                float inwardH = _radialHollowConfig.InnerRadius - treeDir.Length();
+                GColor cColMain = EvaluateCanopyTintColor(nHue, t.ColorHue01, t.Bioluminescence01, warmShift: false, biome, inwardH);
+                GColor cColCrown = EvaluateCanopyTintColor(MathF.Abs(nHue - 0.25f), t.ColorHue01, MathF.Min(1.0f, t.Bioluminescence01 + 0.25f), warmShift: true, biome, inwardH);
                 int slotCanopyStart = canopyIdx;
                 int slotVineStart = vineIdx;
 
@@ -410,7 +428,10 @@ public partial class MainWorld
             else
             {
                 // SpiralJunglePalm: 2 vertically separated banyan/frond crowns
-                GColor pCol = EvaluateCanopyTintColor(nHue, t.ColorHue01, t.Bioluminescence01, warmShift: nCluster > 0.65f);
+                System.Numerics.Vector3 palmDir = new(t.RootPosition.X - _radialHollowConfig.SphereCenter.X, t.RootPosition.Y - _radialHollowConfig.SphereCenter.Y, t.RootPosition.Z - _radialHollowConfig.SphereCenter.Z);
+                HollowBiomeKind palmBiome = HollowSphereGenerator.EvaluateBiomeAt(in _radialHollowConfig, palmDir, out _, out _, out _);
+                float palmInwardH = _radialHollowConfig.InnerRadius - palmDir.Length();
+                GColor pCol = EvaluateCanopyTintColor(nHue, t.ColorHue01, t.Bioluminescence01, warmShift: nCluster > 0.65f, palmBiome, palmInwardH);
                 int slotCanopyStart = canopyIdx;
                 GVector3 canopyTop = rootPos + tiltedUp * trunkHeight;
                 Basis canopyBasis0 = orient.ScaledLocal(new GVector3(canopyR * 1.10f, canopyR * 0.60f, canopyR * 1.10f));
@@ -514,32 +535,60 @@ public partial class MainWorld
         return new GColor(0.14f + j * 0.12f, 0.72f + j * 0.16f, 0.42f + bio01 * 0.20f);
     }
 
-    private static GColor EvaluateCanopyTintColor(float nHue, float treeHue01, float bio01, bool warmShift)
+    private static GColor EvaluateCanopyTintColor(
+        float nHue,
+        float treeHue01,
+        float bio01,
+        bool warmShift,
+        HollowBiomeKind biome = HollowBiomeKind.EmeraldJungle,
+        float inwardHeight = 0.0f)
     {
         float t = Math.Clamp(0.55f * nHue + 0.45f * (warmShift ? 0.78f : 0.22f), 0.0f, 1.0f);
-        if (treeHue01 > 0.75f)
+        if (biome == HollowBiomeKind.VolcanicBasalt)
         {
-            // Ceiling pole: rich amethyst / violet / indigo
+            // Volcanic basalt: charred obsidian-ember / crimson ash
+            return warmShift
+                ? new GColor(0.72f + t * 0.18f, 0.22f + t * 0.10f, 0.10f + bio01 * 0.06f)
+                : new GColor(0.20f + t * 0.12f, 0.12f + t * 0.06f, 0.14f + t * 0.04f);
+        }
+
+        if (biome == HollowBiomeKind.AlpinePeaks || inwardHeight > 36.0f)
+        {
+            // Alpine peaks: frost-pine / snow-dusted evergreen
+            return warmShift
+                ? new GColor(0.78f + t * 0.14f, 0.86f + t * 0.10f, 0.94f)
+                : new GColor(0.16f + t * 0.10f, 0.36f + t * 0.12f, 0.30f + t * 0.10f);
+        }
+
+        if (biome == HollowBiomeKind.SunlitMesa)
+        {
+            // Sunlit mesa: arid golden-ochre / sage
+            return warmShift
+                ? new GColor(0.74f + t * 0.16f, 0.54f + t * 0.12f, 0.20f + t * 0.08f)
+                : new GColor(0.40f + t * 0.14f, 0.46f + t * 0.12f, 0.18f + t * 0.06f);
+        }
+
+        if (biome == HollowBiomeKind.RedwoodHighlands && treeHue01 < 0.48f)
+        {
+            // Redwood highlands: deep cedar / warm russet-green
+            return warmShift
+                ? new GColor(0.48f + t * 0.18f, 0.26f + t * 0.10f, 0.14f)
+                : new GColor(0.16f + t * 0.10f, 0.34f + t * 0.12f, 0.14f);
+        }
+
+        if (biome == HollowBiomeKind.AmethystCrystalGrove)
+        {
             return new GColor(
-                0.58f + t * 0.18f,
+                0.36f + t * 0.16f,
                 0.24f + t * 0.08f + bio01 * 0.04f,
-                0.85f + t * 0.11f);
+                0.56f + t * 0.14f);
         }
 
-        if (treeHue01 >= 0.48f)
-        {
-            // Wall pole: deep teal / cobalt
-            return new GColor(
-                0.10f + t * 0.08f,
-                0.52f + t * 0.12f + bio01 * 0.04f,
-                0.72f + t * 0.16f);
-        }
-
-        // Floor pole: emerald-gold
+        // EmeraldJungle & default: natural forest green-gold
         float floorMix = Math.Clamp(0.62f * nHue + 0.38f * treeHue01, 0.0f, 1.0f);
-        float r = warmShift ? 0.32f + floorMix * 0.20f : 0.12f + floorMix * 0.14f;
-        float g = warmShift ? 0.56f + 0.10f * bio01 : 0.46f + 0.12f * bio01;
-        float b = warmShift ? 0.14f + floorMix * 0.08f : 0.18f + floorMix * 0.14f;
+        float r = warmShift ? 0.26f + floorMix * 0.18f : 0.10f + floorMix * 0.12f;
+        float g = warmShift ? 0.48f + 0.10f * bio01 : 0.38f + 0.12f * bio01;
+        float b = warmShift ? 0.12f + floorMix * 0.08f : 0.14f + floorMix * 0.10f;
         return new GColor(r, g, b);
     }
 
@@ -1033,12 +1082,9 @@ public partial class MainWorld
             }
         }
 
-        // 3 guaranteed hero cliff/island waterfalls at ~64m ahead dropping onto 16m terraced basalt ledges
-        Span<MonolithWaterfallAnchor> heroWaterfalls = stackalloc MonolithWaterfallAnchor[3];
-        BuildHeroWaterfallAnchors(in _radialHollowConfig, sphereCenter, heroWaterfalls);
-
-        int totalCount = cavityCount + monolithWfCount + heroWaterfalls.Length;
-        int sourceRockCount = monolithWfCount + heroWaterfalls.Length;
+        // Natural terrain waterfalls only (no copy-pasted cardinal pyramid mockups)
+        int totalCount = cavityCount + monolithWfCount;
+        int sourceRockCount = monolithWfCount;
         if (totalCount <= 0) return;
 
         var wfShader = new Shader
@@ -1192,21 +1238,16 @@ public partial class MainWorld
             ref readonly var mwf = ref monolithWaterfalls[m];
             SetWaterfallAndMistTransform(idx++, sphereCenter, mwf.TopPos, mwf.Up, mwf.Forward, mwf.WidthMeters, mwf.DropHeightMeters, rockIdx++, isMonolith: true, isHeroCliff: false);
         }
-
-        for (int h = 0; h < heroWaterfalls.Length; h++)
-        {
-            ref readonly var hwf = ref heroWaterfalls[h];
-            SetWaterfallAndMistTransform(idx++, sphereCenter, hwf.TopPos, hwf.Up, hwf.Forward, hwf.WidthMeters, hwf.DropHeightMeters, rockIdx++, isMonolith: false, isHeroCliff: true);
-        }
     }
 
     private static void BuildHeroWaterfallAnchors(in HollowSphereConfig config, GVector3 sphereCenter, Span<MonolithWaterfallAnchor> heroWaterfalls)
     {
+        float r = config.InnerRadius;
         ReadOnlySpan<GVector3> cardinalVps = stackalloc[]
         {
-            new GVector3(0.0f, -417.0f, 0.0f),
-            new GVector3(415.0f, 0.0f, 0.0f),
-            new GVector3(0.0f, 420.0f, 0.0f)
+            new GVector3(0.0f, -(r - 3.0f), 0.0f),
+            new GVector3(r - 5.0f, 0.0f, 0.0f),
+            new GVector3(0.0f, r, 0.0f)
         };
         for (int h = 0; h < cardinalVps.Length && h < heroWaterfalls.Length; h++)
         {

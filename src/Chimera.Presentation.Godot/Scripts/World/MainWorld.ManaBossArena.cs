@@ -168,6 +168,8 @@ public partial class MainWorld
     /// </summary>
     public void StepManaBossArena(ulong microTick)
     {
+        if (_isRadialHollowEarthMode) return;
+
         if (!_manaBossInitialized)
         {
             InitManaBossArena();

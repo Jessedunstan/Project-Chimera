@@ -173,6 +173,8 @@ public partial class MainWorld
 
         DrainCampfireAndAbyssRequests();
 
+        if (_isRadialHollowEarthMode) return;
+
         SVector3 heroPos;
         SVector3 heroVel;
         lock (_heroInputLock)
@@ -343,6 +345,8 @@ public partial class MainWorld
 
     private void DrainCampfireAndAbyssRequests()
     {
+        if (_isRadialHollowEarthMode) return;
+
         SVector3 heroPos;
         lock (_heroInputLock)
         {
@@ -752,7 +756,9 @@ public partial class MainWorld
 
         if (showWorldAbyss)
         {
-            SVector3 heroPos;
+            if (_isRadialHollowEarthMode) return;
+
+        SVector3 heroPos;
             lock (_heroInputLock) heroPos = _heroKinematicBody.Position;
             _abyssStrataRoot.Position = new Vector3(heroPos.X, snap.Abyss.AbyssalMagmaHorizonWorldY, heroPos.Z);
             _abyssStrataRoot.Scale = Vector3.One;
@@ -760,7 +766,9 @@ public partial class MainWorld
         else
         {
             // Diorama cutaway preview near Hero (scaled 1:10 vertically so 100m magma->triple-barrier gap fits cleanly in view)
-            SVector3 heroPos;
+            if (_isRadialHollowEarthMode) return;
+
+        SVector3 heroPos;
             lock (_heroInputLock) heroPos = _heroKinematicBody.Position;
             _abyssStrataRoot.Position = new Vector3(heroPos.X + 8.0f, heroPos.Y + 6.0f, heroPos.Z + 8.0f);
             _abyssStrataRoot.Scale = new Vector3(0.35f, 0.08f, 0.35f);

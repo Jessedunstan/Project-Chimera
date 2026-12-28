@@ -732,4 +732,67 @@ public sealed class HollowEarthParityTests
         Assert.False(float.IsNaN(loop.PlayerBody.Position.X));
         Assert.False(float.IsNaN(loop.SkyMantas[0].Position.X));
     }
+
+    [Fact]
+    public void FullScaleBiomesAndGiantMountains_StratifyMaterialsAndRiseInward()
+    {
+        var config = HollowSphereConfig.CreateFullScale(HollowEarthSeedMirror.CanonicalTestSeed);
+        var distinctBiomes = new System.Collections.Generic.HashSet<HollowBiomeKind>();
+        float minLocalInnerRadius = float.MaxValue;
+        Vector3 highestPeakDir = Vector3.Zero;
+
+        const int steps = 24;
+        for (int i = 0; i < steps; i++)
+        {
+            float phi = MathF.Acos(1.0f - 2.0f * (i + 0.5f) / steps);
+            for (int j = 0; j < steps; j++)
+            {
+                float theta = (2.0f * MathF.PI * j) / steps;
+                Vector3 dir = new(
+                    MathF.Sin(phi) * MathF.Cos(theta),
+                    MathF.Cos(phi),
+                    MathF.Sin(phi) * MathF.Sin(theta));
+
+                HollowBiomeKind biome = HollowSphereGenerator.EvaluateBiomeAt(in config, dir, out _, out _, out _);
+                distinctBiomes.Add(biome);
+
+                float localR = HollowSphereGenerator.EvaluateLocalInnerRadius(in config, dir);
+                if (localR < minLocalInnerRadius)
+                {
+                    minLocalInnerRadius = localR;
+                    highestPeakDir = dir;
+                }
+            }
+        }
+
+        Assert.True(distinctBiomes.Count >= 4, $"Expected >= 4 distinct Hollow Earth biomes, got {distinctBiomes.Count}.");
+        float peakInwardHeight = config.InnerRadius - minLocalInnerRadius;
+        Assert.True(peakInwardHeight >= 45.0f, $"Expected giant mountain peaks >= 45m inward, got {peakInwardHeight:F2}m.");
+
+        Vector3 peakPos = config.SphereCenter + highestPeakDir * (minLocalInnerRadius + 1.0f);
+        var world = new VoxelWorld();
+        ChunkCoord chunkCoord = VoxelWorld.WorldToChunk(
+            (int)MathF.Floor(peakPos.X),
+            (int)MathF.Floor(peakPos.Y),
+            (int)MathF.Floor(peakPos.Z),
+            out _, out _, out _);
+        var receipt = HollowSphereGenerator.CarveChunk(world, in config, chunkCoord);
+        Assert.True(receipt.SolidVoxelCount > 0);
+
+        var expanded = HollowSphereConfig.CreateExpandedScale(HollowEarthSeedMirror.CanonicalTestSeed);
+        Assert.Equal(900.0f, expanded.InnerRadius);
+        Assert.Equal(1020.0f, expanded.OuterRadius);
+        Assert.Equal(1080.0f, expanded.ManaSeaOuterRadius);
+
+        var tenKm = HollowSphereConfig.CreateTenKmScale(HollowEarthSeedMirror.CanonicalTestSeed);
+        Assert.Equal(5000.0f, tenKm.InnerRadius);
+        Assert.Equal(5240.0f, tenKm.OuterRadius);
+        Assert.Equal(5360.0f, tenKm.ManaSeaOuterRadius);
+        var tenKmPlanetoids = FloatingPlanetoidField.CreateDefaultHollowEarthCluster(tenKm.Seed, tenKm.SphereCenter);
+        var tenKmSun = new DragonSunLighting(tenKm.Seed, tenKm.SphereCenter);
+        var tenKmFlora = new RadialFloraField(in tenKm, in tenKmPlanetoids, tenKmSun, microTickIndex: 0);
+        Assert.True(tenKmFlora.HollowTreeCount > 0, "Expected local-horizon flora around spawn on 10km Hollow Earth.");
+        Assert.True(tenKmFlora.RecenterHollowTreesAround(in tenKm, in tenKmPlanetoids, tenKmSun, Vector3.UnitX));
+        Assert.True(tenKmFlora.HollowTreeCount > 0, "Expected recentered local-horizon flora on 10km wall.");
+    }
 }

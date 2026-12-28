@@ -63,6 +63,44 @@ public readonly struct HollowSphereConfig : IEquatable<HollowSphereConfig>
         cavernThreshold: 0.095f,
         manaSeaOuterRadius: 540.0f);
 
+    /// <summary>
+    /// Creates an expanded 1.8 km interior diameter Hollow Earth configuration (<c>InnerRadius = 900m</c>,
+    /// <c>OuterRadius = 1020m</c>, <c>ManaSeaOuterRadius = 1080m</c>) — 4.6x the interior surface area of
+    /// <see cref="CreateFullScale"/> with broader continental mountain ranges and regional biomes.
+    /// </summary>
+    public static HollowSphereConfig CreateExpandedScale(
+        ulong seed = HollowEarthSeedMirror.CanonicalTestSeed,
+        Vector3 sphereCenter = default) => new(
+        seed: seed,
+        sphereCenter: sphereCenter,
+        innerRadius: 900.0f,
+        outerRadius: 1020.0f,
+        reliefAmplitude: 26.0f,
+        reliefFrequency: 6.5f,
+        soilLayerThickness: 6.5f,
+        bedrockLayerThickness: 10.0f,
+        cavernThreshold: 0.095f,
+        manaSeaOuterRadius: 1080.0f);
+
+    /// <summary>
+    /// Creates a 10 km interior diameter Hollow Earth configuration (<c>InnerRadius = 5000m</c>,
+    /// <c>OuterRadius = 5240m</c>, <c>ManaSeaOuterRadius = 5360m</c>) — 141x the interior surface area of
+    /// <see cref="CreateFullScale"/> with continental mountain ranges (up to 155m peaks) and regional biomes.
+    /// </summary>
+    public static HollowSphereConfig CreateTenKmScale(
+        ulong seed = HollowEarthSeedMirror.CanonicalTestSeed,
+        Vector3 sphereCenter = default) => new(
+        seed: seed,
+        sphereCenter: sphereCenter,
+        innerRadius: 5000.0f,
+        outerRadius: 5240.0f,
+        reliefAmplitude: 36.0f,
+        reliefFrequency: 18.0f,
+        soilLayerThickness: 7.0f,
+        bedrockLayerThickness: 12.0f,
+        cavernThreshold: 0.095f,
+        manaSeaOuterRadius: 5360.0f);
+
     public HollowSphereConfig(
         ulong seed = HollowEarthSeedMirror.CanonicalTestSeed,
         Vector3 sphereCenter = default,
@@ -115,6 +153,19 @@ public readonly struct HollowSphereConfig : IEquatable<HollowSphereConfig>
     public override bool Equals(object? obj) => obj is HollowSphereConfig other && Equals(other);
 
     public override int GetHashCode() => HashCode.Combine(Seed, SphereCenter, InnerRadius, OuterRadius, ReliefAmplitude, ManaSeaOuterRadius);
+}
+
+/// <summary>
+/// Distinct regional surface biomes distributed across the 360-degree Hollow Earth interior.
+/// </summary>
+public enum HollowBiomeKind : byte
+{
+    EmeraldJungle = 0,
+    AlpinePeaks = 1,
+    VolcanicBasalt = 2,
+    RedwoodHighlands = 3,
+    AmethystCrystalGrove = 4,
+    SunlitMesa = 5
 }
 
 /// <summary>
@@ -726,6 +777,93 @@ public static class HollowSphereGenerator
             out _);
     }
 
+    /// <summary>
+    /// Evaluates the deterministic regional biome, mountain range factor (<c>0..1</c>), moisture, and temperature
+    /// at a unit radial direction on the Hollow Earth sphere. Allocates 0 bytes.
+    /// </summary>
+    public static HollowBiomeKind EvaluateBiomeAt(
+        in HollowSphereConfig config,
+        Vector3 radialDirection,
+        out float mountainFactor01,
+        out float moisture01,
+        out float temperature01)
+    {
+        float lenSq = radialDirection.LengthSquared();
+        Vector3 dir = lenSq > 1e-8f ? radialDirection / MathF.Sqrt(lenSq) : Vector3.UnitX;
+        ulong reliefSeed = config.Seed ^ 0x4E67C6A7B8F91D23UL;
+        float freqScale = config.InnerRadius >= 1500.0f ? MathF.Sqrt(config.InnerRadius / 420.0f) : 1.0f;
+
+        mountainFactor01 = EvaluateMountainRange01(reliefSeed, dir, freqScale);
+        moisture01 = Math.Clamp(
+            0.50f + 0.50f * DeterministicNoise3D.OctaveNoise3D(
+                reliefSeed ^ 0x94D049BB133111EBUL,
+                dir.X * (2.1f * freqScale), dir.Y * (2.1f * freqScale), dir.Z * (2.1f * freqScale),
+                octaves: 3, persistence: 0.5f, lacunarity: 2.0f),
+            0.0f, 1.0f);
+        temperature01 = Math.Clamp(
+            0.50f + 0.50f * DeterministicNoise3D.OctaveNoise3D(
+                reliefSeed ^ 0xBF58476D1CE4E5B9UL,
+                dir.X * (1.85f * freqScale), dir.Y * (1.85f * freqScale), dir.Z * (1.85f * freqScale),
+                octaves: 3, persistence: 0.5f, lacunarity: 2.0f),
+            0.0f, 1.0f);
+
+        if (mountainFactor01 >= 0.42f)
+        {
+            return temperature01 > 0.68f ? HollowBiomeKind.VolcanicBasalt : HollowBiomeKind.AlpinePeaks;
+        }
+
+        if (moisture01 > 0.68f && temperature01 < 0.38f)
+        {
+            return HollowBiomeKind.AmethystCrystalGrove;
+        }
+
+        if (temperature01 > 0.66f && moisture01 < 0.42f)
+        {
+            return HollowBiomeKind.SunlitMesa;
+        }
+
+        if (temperature01 > 0.72f && moisture01 >= 0.42f)
+        {
+            return HollowBiomeKind.VolcanicBasalt;
+        }
+
+        if (moisture01 > 0.56f)
+        {
+            return HollowBiomeKind.EmeraldJungle;
+        }
+
+        return HollowBiomeKind.RedwoodHighlands;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static float EvaluateMountainRange01(ulong reliefSeed, Vector3 radialDir, float freqScale = 1.0f)
+    {
+        // Keep exact cardinal proof spawn axes gentle so players spawn on clear ground,
+        // while towering mountain ranges surround the horizon.
+        float cardinalClear = MathF.Max(
+            MathF.Abs(radialDir.Y),
+            MathF.Abs(radialDir.X));
+        float spawnMask = Math.Clamp((0.975f - cardinalClear) / 0.12f, 0.0f, 1.0f);
+
+        ulong mSeed = reliefSeed ^ 0x5555555555555555UL;
+        float ridge = 1.0f - MathF.Abs(DeterministicNoise3D.OctaveNoise3D(
+            mSeed,
+            radialDir.X * (2.35f * freqScale),
+            radialDir.Y * (2.35f * freqScale),
+            radialDir.Z * (2.35f * freqScale),
+            octaves: 4,
+            persistence: 0.52f,
+            lacunarity: 2.05f));
+        float belt = DeterministicNoise3D.Noise3D(
+            mSeed ^ 0x243F6A8885A308D3UL,
+            radialDir.X * (1.45f * freqScale),
+            radialDir.Y * (1.45f * freqScale),
+            radialDir.Z * (1.45f * freqScale));
+        float beltMask = Math.Clamp((belt + 0.15f) / 0.65f, 0.0f, 1.0f);
+        float sharpened = MathF.Pow(Math.Clamp(ridge, 0.0f, 1.0f), 2.35f);
+        return Math.Clamp(sharpened * beltMask * spawnMask, 0.0f, 1.0f);
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static float EvaluateLocalInnerRadiusCore(in HollowSphereConfig config, ulong reliefSeed, Vector3 radialDir)
     {
@@ -771,10 +909,22 @@ public static class HollowSphereGenerator
                 radialDir.Z * (f * 0.55f));
             float riverChannel = MathF.Abs(riverWarp);
             float riverCarve = 0.0f;
-            if (riverChannel < 0.085f)
+            if (riverChannel < 0.14f)
             {
-                float t = 1.0f - (riverChannel / 0.085f);
-                riverCarve = t * t * 3.2f;
+                float t = 1.0f - (riverChannel / 0.14f);
+                riverCarve = t * t * 5.2f;
+            }
+
+            // Broad lowland lake basins
+            float lakeNoise = DeterministicNoise3D.Noise3D(
+                riverSeed ^ 0x3C6EF372FE94F82AUL,
+                radialDir.X * (f * 0.35f),
+                radialDir.Y * (f * 0.35f),
+                radialDir.Z * (f * 0.35f));
+            if (lakeNoise > 0.32f)
+            {
+                float lt = (lakeNoise - 0.32f) / 0.68f;
+                riverCarve += lt * lt * 4.5f;
             }
 
             // Multi-tier smooth-stepped travertine / jungle terraces (4-6 dramatic elevation shelves)
@@ -789,10 +939,21 @@ public static class HollowSphereGenerator
             float terracedOffset = (tierFloor + smoothRiser) * terraceStepMeters;
 
             offset = (baseOffset * 0.28f) + (terracedOffset * 0.72f) + riverCarve;
+
+            // Giant surface-world-style mountain ranges soaring inward toward the center sun
+            float freqScale = config.InnerRadius >= 1500.0f ? MathF.Sqrt(config.InnerRadius / 420.0f) : 1.0f;
+            float mountain01 = EvaluateMountainRange01(reliefSeed, radialDir, freqScale);
+            if (mountain01 > 0.22f)
+            {
+                float peakT = Math.Clamp((mountain01 - 0.22f) / 0.78f, 0.0f, 1.0f);
+                float maxPeak = config.InnerRadius >= 1500.0f ? 150.0f : 78.0f;
+                float mountainHeight = peakT * peakT * maxPeak;
+                offset -= mountainHeight;
+            }
         }
 
         float localR = config.InnerRadius + offset;
-        float minSafe = MathF.Max(4.0f, config.InnerRadius - config.ReliefAmplitude * 1.25f);
+        float minSafe = MathF.Max(4.0f, config.InnerRadius - MathF.Max(config.ReliefAmplitude * 1.25f, config.InnerRadius >= 1500.0f ? 155.0f : 84.0f));
         float maxSafe = config.OuterRadius - MathF.Max(3.5f, config.BedrockLayerThickness + 1.0f);
         return Math.Clamp(localR, minSafe, maxSafe);
     }
@@ -938,7 +1099,7 @@ public static class HollowSphereGenerator
 
         float localInnerRadius = EvaluateLocalInnerRadiusCore(in config, reliefSeed, dir);
         bool isOverworld = config.InnerRadius >= 100.0f;
-        float waterTableRadius = config.InnerRadius + 2.25f;
+        float waterTableRadius = config.InnerRadius + 0.35f;
 
         if (r < localInnerRadius)
         {
@@ -1045,6 +1206,49 @@ public static class HollowSphereGenerator
                     if (crag > 0.64f) return Voxel.CreateSolid(MaterialId.OreHematite, Voxel.StandardRoomTemperatureK, 0, rockSliders);
                 }
                 return Voxel.CreateSolid(MaterialId.RockLimestone, Voxel.StandardRoomTemperatureK, 0, rockSliders);
+            }
+
+            if (isOverworld)
+            {
+                float inwardHeight = config.InnerRadius - localInnerRadius;
+                HollowBiomeKind biome = EvaluateBiomeAt(in config, dir, out _, out _, out _);
+                if (inwardHeight > 38.0f)
+                {
+                    isSoilSurface = false;
+                    if (biome == HollowBiomeKind.VolcanicBasalt)
+                    {
+                        MaterialId volcMat = inwardHeight > 54.0f ? MaterialId.RockObsidian : MaterialId.RockBasalt;
+                        return Voxel.CreateSolid(volcMat, (ushort)(Voxel.StandardRoomTemperatureK + 42));
+                    }
+
+                    if (inwardHeight > 50.0f)
+                    {
+                        MaterialId peakMat = crag > 0.25f ? MaterialId.SolidIce : MaterialId.SolidSnow;
+                        return Voxel.CreateSolid(peakMat, (ushort)(Voxel.StandardRoomTemperatureK - 20));
+                    }
+
+                    return Voxel.CreateSolid(MaterialId.RockGranite, Voxel.StandardRoomTemperatureK);
+                }
+
+                if (biome == HollowBiomeKind.SunlitMesa)
+                {
+                    isSoilSurface = depthFromInner < 1.5f;
+                    MaterialId mesaMat = depthFromInner < 1.5f ? MaterialId.SoilSand : MaterialId.RockSandstone;
+                    return Voxel.CreateSolid(mesaMat, Voxel.StandardRoomTemperatureK);
+                }
+
+                if (biome == HollowBiomeKind.VolcanicBasalt)
+                {
+                    isSoilSurface = false;
+                    MaterialId basaltMat = crag > 0.20f ? MaterialId.RockObsidian : MaterialId.RockBasalt;
+                    return Voxel.CreateSolid(basaltMat, (ushort)(Voxel.StandardRoomTemperatureK + 28));
+                }
+
+                if (biome == HollowBiomeKind.AmethystCrystalGrove && crag > 0.32f)
+                {
+                    isSoilSurface = false;
+                    return Voxel.CreateSolid(MaterialId.GemAmethyst, Voxel.StandardRoomTemperatureK, bioluminescence: 135);
+                }
             }
 
             isSoilSurface = true;

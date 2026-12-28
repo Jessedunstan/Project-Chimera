@@ -79,9 +79,7 @@ public partial class MainWorld
         ReadOnlySpan<SVector3> faceAxisU = [SVector3.UnitZ, -SVector3.UnitZ, SVector3.UnitX, SVector3.UnitX, -SVector3.UnitX, SVector3.UnitX];
         ReadOnlySpan<SVector3> faceAxisV = [SVector3.UnitY, SVector3.UnitY, -SVector3.UnitZ, SVector3.UnitZ, SVector3.UnitY, SVector3.UnitY];
 
-        SVector3 cliffCol = new(0.10f, 0.14f, 0.19f);
-        SVector3 mossCol = new(0.10f, 0.36f, 0.24f);
-        float invAmp = config.ReliefAmplitude > 1e-4f ? 1.0f / config.ReliefAmplitude : 0.0f;
+        float waterTableR = config.InnerRadius + 0.35f;
 
         for (int f = 0; f < 6; f++)
         {
@@ -98,7 +96,7 @@ public partial class MainWorld
                     int idx = (iy * stride) + ix;
                     pts[idx] = new GVector3(dir.X * shellR, dir.Y * shellR, dir.Z * shellR);
 
-                    SVector3 epsU = SVector3.Normalize(dir + (fu * 0.02f)), epsV = SVector3.Normalize(dir + (fv * 0.02f));
+                    SVector3 epsU = SVector3.Normalize(dir + (fu * 0.004f)), epsV = SVector3.Normalize(dir + (fv * 0.004f));
                     SVector3 p0 = dir * localR;
                     SVector3 pU = epsU * HollowSphereGenerator.EvaluateLocalInnerRadius(in config, epsU);
                     SVector3 pV = epsV * HollowSphereGenerator.EvaluateLocalInnerRadius(in config, epsV);
@@ -107,8 +105,44 @@ public partial class MainWorld
                     SVector3 nInward = geomN.LengthSquared() > 1e-8f ? SVector3.Normalize(geomN) : -dir;
                     norms[idx] = new GVector3(nInward.X, nInward.Y, nInward.Z);
 
-                    float reliefT = Math.Clamp(((localR - config.InnerRadius) * invAmp * 0.5f) + 0.5f, 0.0f, 1.0f);
-                    SVector3 rgb = SVector3.Lerp(cliffCol, mossCol, reliefT);
+                    float inwardH = config.InnerRadius - localR;
+                    float slope = 1.0f - Math.Clamp(SVector3.Dot(nInward, -dir), 0.0f, 1.0f);
+                    HollowBiomeKind biome = HollowSphereGenerator.EvaluateBiomeAt(in config, dir, out _, out float moist, out _);
+
+                    SVector3 rgb;
+                    if (localR > waterTableR)
+                    {
+                        float depthT = Math.Clamp((localR - waterTableR) / 10.0f, 0.0f, 1.0f);
+                        rgb = SVector3.Lerp(new SVector3(0.08f, 0.34f, 0.44f), new SVector3(0.03f, 0.14f, 0.28f), depthT);
+                    }
+                    else
+                    {
+                        rgb = biome switch
+                        {
+                            HollowBiomeKind.EmeraldJungle => SVector3.Lerp(new SVector3(0.11f, 0.34f, 0.14f), new SVector3(0.22f, 0.48f, 0.18f), moist),
+                            HollowBiomeKind.RedwoodHighlands => SVector3.Lerp(new SVector3(0.16f, 0.28f, 0.13f), new SVector3(0.28f, 0.24f, 0.15f), slope),
+                            HollowBiomeKind.SunlitMesa => SVector3.Lerp(new SVector3(0.66f, 0.42f, 0.20f), new SVector3(0.48f, 0.26f, 0.14f), slope),
+                            HollowBiomeKind.VolcanicBasalt => SVector3.Lerp(new SVector3(0.10f, 0.09f, 0.11f), new SVector3(0.24f, 0.14f, 0.12f), Math.Clamp(inwardH / 90.0f, 0.0f, 1.0f)),
+                            HollowBiomeKind.AmethystCrystalGrove => SVector3.Lerp(new SVector3(0.20f, 0.22f, 0.28f), new SVector3(0.42f, 0.24f, 0.56f), moist),
+                            _ => new SVector3(0.28f, 0.30f, 0.34f)
+                        };
+
+                        if (inwardH > 26.0f && biome != HollowBiomeKind.VolcanicBasalt)
+                        {
+                            float rockT = Math.Clamp((inwardH - 26.0f) / 24.0f, 0.0f, 1.0f);
+                            rgb = SVector3.Lerp(rgb, new SVector3(0.32f, 0.34f, 0.38f), rockT);
+                        }
+                        if (inwardH > 48.0f && biome != HollowBiomeKind.VolcanicBasalt && slope < 0.55f)
+                        {
+                            float snowT = Math.Clamp((inwardH - 48.0f) / 24.0f, 0.0f, 1.0f);
+                            rgb = SVector3.Lerp(rgb, new SVector3(0.88f, 0.92f, 0.98f), snowT);
+                        }
+                        if (slope > 0.38f && inwardH <= 48.0f)
+                        {
+                            rgb = SVector3.Lerp(rgb, new SVector3(0.22f, 0.21f, 0.20f), Math.Clamp((slope - 0.38f) * 1.6f, 0.0f, 0.85f));
+                        }
+                    }
+
                     cols[idx] = new GColor(rgb.X, rgb.Y, rgb.Z, 1.0f);
                 }
             }

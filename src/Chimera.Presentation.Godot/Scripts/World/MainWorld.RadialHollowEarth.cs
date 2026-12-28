@@ -43,11 +43,11 @@ public partial class MainWorld
         public int EntityCount;
     }
 
-    private const int RadialInitialStreamChunkRadius = 4;
-    private const int RadialActiveStreamChunkRadius = 5;
-    private const int RadialMaxStreamCarvesPerTick = 24;
-    private const int RadialUnloadChunkDistance = 9;
-    private const int RadialMaxChunkCountBeforePrune = 1400;
+    private const int RadialInitialStreamChunkRadius = 3;
+    private const int RadialActiveStreamChunkRadius = 4;
+    private const int RadialMaxStreamCarvesPerTick = 4;
+    private const int RadialUnloadChunkDistance = 8;
+    private const int RadialMaxChunkCountBeforePrune = 900;
     private const float RadialFarShellHoleRadiusMeters = 44.0f;
 
     private static readonly ChunkCoord[] s_radialStreamOffsets = BuildSortedRadialStreamOffsets(RadialActiveStreamChunkRadius);
@@ -203,7 +203,7 @@ public partial class MainWorld
         lock (_radialHollowLock)
         {
             ulong seed = _config.Seed != 0 ? _config.Seed : HollowEarthSeedMirror.CanonicalTestSeed;
-            _radialHollowConfig = HollowSphereConfig.CreateFullScale(
+            _radialHollowConfig = HollowSphereConfig.CreateTenKmScale(
                 seed: seed,
                 sphereCenter: SVector3.Zero);
             _radialPlanetoidField = FloatingPlanetoidField.CreateDefaultHollowEarthCluster(seed);
@@ -214,7 +214,8 @@ public partial class MainWorld
             _radialHollowLoop = HollowEarthSimulationLoop.CreateWithPlanetoidsAndSpawn(
                 seed: seed,
                 spawnPlanetoidIndex: pSpawnIdx,
-                maxEntities: 32);
+                maxEntities: 32,
+                customHollowConfig: _radialHollowConfig);
             _radialHollowLoop.UseSmoothSdf = _initialMesherSmooth;
             _radialHollowLoop.SpawnDefaultEcology(grazersPerHemisphere: 2, predatorsPerHemisphere: 1);
 
@@ -244,7 +245,8 @@ public partial class MainWorld
             if (_cameraController.Camera != null)
             {
                 _cameraController.Camera.Fov = 86.0f;
-                _cameraController.Camera.Far = MathF.Max(_cameraController.Camera.Far, 1200.0f);
+                _cameraController.Camera.Near = 0.05f;
+                _cameraController.Camera.Far = MathF.Max(_cameraController.Camera.Far, MathF.Max(1200.0f, _radialHollowConfig.InnerRadius * 2.5f));
             }
         }
 
@@ -287,6 +289,8 @@ public partial class MainWorld
         HideOverworldNode(_treeFallPresenter); HideOverworldNode(_grappleRopePresenter); HideOverworldNode(_colonistCarryPresenter);
         HideOverworldNode(_builderCrewPresenter); HideOverworldNode(_blueprintProjector); HideOverworldNode(_fluidVfxSite); HideOverworldNode(_detonatePresenter);
         HideOverworldNode(_abyssalSonarRoot); HideOverworldNode(_sonarTelemetryLabel);
+        if (_campfireAbyssPanel != null && IsInstanceValid(_campfireAbyssPanel)) { _campfireAbyssPanel.Visible = false; _campfireAbyssPanel.Position = new GVector2(-10000f, -10000f); }
+        if (_manaBossPanel != null && IsInstanceValid(_manaBossPanel)) { _manaBossPanel.Visible = false; _manaBossPanel.Position = new GVector2(-10000f, -10000f); }
         if (_abyssalSonarRoot != null && IsInstanceValid(_abyssalSonarRoot))
         {
             // RenderAbyssalSonar() runs later in _Process and flips Visible back on when Y < SeaLevelY.
@@ -1002,29 +1006,34 @@ public partial class MainWorld
         }
 
         UpdateRadialEcologyMultiMeshes(snap.EntityCount);
+        RefreshRadialTreesIfRecentered(snap.PlayerBody.Position);
         UpdateRadialFloraHarvestVisuals();
+
+        if (_campfireAbyssPanel != null && IsInstanceValid(_campfireAbyssPanel)) { _campfireAbyssPanel.Visible = false; _campfireAbyssPanel.Position = new GVector2(-10000f, -10000f); }
+        if (_manaBossPanel != null && IsInstanceValid(_manaBossPanel)) { _manaBossPanel.Visible = false; _manaBossPanel.Position = new GVector2(-10000f, -10000f); }
 
         if (_worldEnvironment?.Environment is { } env)
         {
+            float dryDensity = MathF.Min(0.0052f, 0.42f / MathF.Max(420.0f, _radialHollowConfig.InnerRadius));
             if (snap.PlayerBody.IsInWater)
             {
                 if (!_radialUnderwaterFogActive || MathF.Abs(env.FogDensity - 0.022f) > 1e-4f)
                 {
-                    _radialSavedDryFogDensity = env.FogDensity;
+                    _radialSavedDryFogDensity = dryDensity;
                     _radialSavedDryFogColor = env.FogLightColor;
                 }
                 _radialUnderwaterFogActive = true;
                 env.FogDensity = 0.022f;
                 env.FogLightColor = new GColor(0.06f, 0.26f, 0.38f);
             }
-            else if (_radialUnderwaterFogActive)
+            else
             {
-                if (MathF.Abs(env.FogDensity - 0.022f) <= 1e-4f)
+                if (_radialUnderwaterFogActive)
                 {
-                    env.FogDensity = _radialSavedDryFogDensity;
                     env.FogLightColor = _radialSavedDryFogColor;
+                    _radialUnderwaterFogActive = false;
                 }
-                _radialUnderwaterFogActive = false;
+                env.FogDensity = dryDensity;
             }
         }
 
@@ -1164,7 +1173,7 @@ public partial class MainWorld
         if (_radialTerrainMaterial == null)
         {
             SVector3 sc = _radialHollowConfig.SphereCenter;
-            float waterRadius = _radialHollowConfig.InnerRadius + 2.25f;
+            float waterRadius = _radialHollowConfig.InnerRadius + 0.35f;
             var terrainShader = new Shader
             {
                 Code = $$"""
@@ -1172,6 +1181,7 @@ public partial class MainWorld
                     render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
                     uniform vec3 u_sphere_center = vec3(0.0);
                     uniform float u_water_radius = 422.25;
+                    uniform float u_inner_radius = 5000.0;
                     varying vec3 v_world_pos;
                     varying vec3 v_world_normal;
                     {{RadialGlslNoise}}
@@ -1188,23 +1198,35 @@ public partial class MainWorld
                         float wet_band = smoothstep(u_water_radius - 1.85 + shore_jitter, u_water_radius + 0.35 + shore_jitter, radial_dist);
                         float wet_mask = wet_band * (1.0 - smoothstep(u_water_radius + 10.0, u_water_radius + 22.0, radial_dist));
                         float moss_mask = smoothstep(0.44, 0.72, up_dot + (n_mid - 0.5) * 0.20 + (n_micro - 0.5) * 0.14) * (1.0 - wet_mask * 0.72);
-                        float pole_y = normalize(v_world_pos - u_sphere_center).y;
-                        float w_wall = smoothstep(-0.55, -0.35, pole_y) * (1.0 - smoothstep(0.35, 0.55, pole_y));
-                        float w_ceil = smoothstep(0.35, 0.55, pole_y);
-                        float w_floor = max(0.0, 1.0 - w_wall - w_ceil);
                         float tuft = smoothstep(0.24, 0.80, n_fine * 0.42 + n_micro * 0.58);
                         float grain = smoothstep(0.18, 0.84, n_strata * 0.46 + n_fine * 0.28 + n_micro * 0.26);
-                        vec3 moss_col = w_floor * mix(vec3(0.04, 0.22, 0.07), vec3(0.28, 0.52, 0.14), tuft) + w_wall * mix(vec3(0.04, 0.26, 0.42), vec3(0.12, 0.56, 0.78), tuft) + w_ceil * mix(vec3(0.22, 0.08, 0.42), vec3(0.62, 0.24, 0.88), tuft);
-                        vec3 stone_col = w_floor * mix(vec3(0.09, 0.09, 0.08), vec3(0.29, 0.27, 0.22), grain) + w_wall * mix(vec3(0.05, 0.12, 0.24), vec3(0.14, 0.36, 0.66), grain) + w_ceil * mix(vec3(0.14, 0.06, 0.26), vec3(0.48, 0.18, 0.72), grain);
-                        vec3 pole_vtx_moss = w_floor * vec3(0.54, 0.88, 0.42) + w_wall * vec3(0.22, 0.74, 0.94) + w_ceil * vec3(0.76, 0.38, 0.98);
-                        vec3 vtx_tint = COLOR.rgb * mix(vec3(0.48, 0.52, 0.56), pole_vtx_moss, moss_mask);
+                        float inward_h = u_inner_radius - radial_dist;
+                        float freq_scale = u_inner_radius >= 1500.0 ? sqrt(u_inner_radius / 420.0) : 1.0;
+                        vec3 dir_n = normalize(v_world_pos - u_sphere_center);
+                        float b_temp = fbm3(dir_n * (1.85 * freq_scale) + vec3(4.1, 1.7, 8.3));
+                        float b_moist = fbm3(dir_n * (2.10 * freq_scale) + vec3(9.4, 3.2, 2.8));
+                        float volcanic_w = smoothstep(0.66, 0.80, b_temp);
+                        float mesa_w = smoothstep(0.60, 0.74, b_temp) * (1.0 - smoothstep(0.32, 0.48, b_moist));
+                        float redwood_w = (1.0 - smoothstep(0.44, 0.62, b_moist)) * (1.0 - volcanic_w) * (1.0 - mesa_w);
+                        float crystal_w = smoothstep(0.66, 0.80, b_moist) * (1.0 - smoothstep(0.32, 0.48, b_temp)) * (1.0 - volcanic_w);
+                        vec3 moss_col = mix(vec3(0.08, 0.28, 0.10), vec3(0.26, 0.50, 0.16), tuft);
+                        moss_col = mix(moss_col, mix(vec3(0.14, 0.26, 0.12), vec3(0.28, 0.34, 0.14), tuft), redwood_w * 0.75);
+                        moss_col = mix(moss_col, mix(vec3(0.22, 0.20, 0.28), vec3(0.44, 0.26, 0.56), tuft), crystal_w * 0.65);
+                        vec3 stone_col = mix(vec3(0.15, 0.15, 0.14), vec3(0.32, 0.30, 0.26), grain);
+                        vec3 vtx_tint = COLOR.rgb * mix(vec3(0.70), vec3(1.05), moss_mask);
                         float crevice = smoothstep(0.08, 0.64, n_mid * 0.45 + n_fine * 0.30 + n_micro * 0.25);
                         float ao_factor = mix(0.62, 1.0, crevice) * mix(0.76, 1.0, smoothstep(0.18, 0.75, up_dot));
-                        float detail_shade = 0.70 + n_mid * 0.20 + n_fine * 0.14 + (n_micro - 0.5) * 0.26;
-                        float pole_blend = clamp(0.76 + 0.18 * max(w_wall, w_ceil), 0.76, 0.94);
-                        vec3 base_albedo = mix(vtx_tint, mix(stone_col, moss_col, moss_mask), pole_blend) * detail_shade;
+                        float detail_shade = 0.74 + n_mid * 0.18 + n_fine * 0.12 + (n_micro - 0.5) * 0.22;
+                        vec3 base_albedo = mix(vtx_tint, mix(stone_col, moss_col, moss_mask), 0.72) * detail_shade;
+                        base_albedo = mix(base_albedo, mix(vec3(0.58, 0.34, 0.16), vec3(0.82, 0.56, 0.28), grain) * detail_shade, mesa_w * 0.80);
+                        base_albedo = mix(base_albedo, mix(vec3(0.07, 0.06, 0.08), vec3(0.18, 0.14, 0.16), grain) * detail_shade, volcanic_w * 0.85);
+                        float mtn_rock_w = smoothstep(26.0, 42.0, inward_h);
+                        float snow_cap_w = smoothstep(42.0, 56.0, inward_h) * smoothstep(0.45, 0.72, up_dot + (n_mid - 0.5) * 0.15) * (1.0 - volcanic_w);
+                        base_albedo = mix(base_albedo, mix(vec3(0.26, 0.28, 0.32), vec3(0.46, 0.48, 0.52), grain) * detail_shade, mtn_rock_w * 0.82);
+                        base_albedo = mix(base_albedo, mix(vec3(0.84, 0.89, 0.96), vec3(0.96, 0.98, 1.00), tuft), snow_cap_w * 0.92);
+                        float ember_glow = volcanic_w * smoothstep(0.76, 0.90, n_mid) * mtn_rock_w;
                         ALBEDO = base_albedo * mix(1.0, 0.54, wet_mask);
-                        EMISSION = (w_wall * moss_col * 0.08 + w_ceil * moss_col * 0.14) * moss_mask;
+                        EMISSION = vec3(0.95, 0.32, 0.06) * ember_glow * 0.55;
                         AO = ao_factor;
                         ROUGHNESS = mix(mix(0.94 - (n_micro - 0.5) * 0.12, 0.76 + (n_micro - 0.5) * 0.10, moss_mask), 0.24, wet_mask);
                         METALLIC = 0.0;
@@ -1249,6 +1271,7 @@ public partial class MainWorld
                     uniform vec3 u_sphere_center = vec3(0.0);
                     uniform vec3 u_player_pos = vec3(0.0);
                     uniform float u_inner_hole_radius = 44.0;
+                    uniform float u_inner_radius = 5000.0;
                     varying vec3 v_world_pos;
                     varying vec3 v_local_pos;
                     varying vec3 v_world_normal;
@@ -1260,40 +1283,28 @@ public partial class MainWorld
                     void fragment() {
                         if (distance(v_world_pos, u_player_pos) < u_inner_hole_radius) discard;
                         vec3 radial_up = normalize(-v_local_pos);
-                        float pole_y = normalize(v_world_pos - u_sphere_center).y;
-                        float w_wall = smoothstep(-0.55, -0.35, pole_y) * (1.0 - smoothstep(0.35, 0.55, pole_y));
-                        float w_ceil = smoothstep(0.35, 0.55, pole_y);
-                        float w_floor = max(0.0, 1.0 - w_wall - w_ceil);
-                        float moss_mask = smoothstep(0.42, 0.76, clamp(dot(normalize(v_world_normal), radial_up), 0.0, 1.0));
-                        float macro = fbm3(v_world_pos * 0.025);
-                        float micro = n3(v_world_pos * 0.18);
-                        float moss_t = smoothstep(0.24, 0.78, macro * 0.65 + micro * 0.35);
-                        vec3 moss = w_floor * mix(vec3(0.05, 0.23, 0.09), vec3(0.25, 0.48, 0.15), moss_t) + w_wall * mix(vec3(0.04, 0.24, 0.38), vec3(0.12, 0.52, 0.74), moss_t) + w_ceil * mix(vec3(0.20, 0.08, 0.38), vec3(0.58, 0.22, 0.84), moss_t);
-                        float strata = fbm3(v_world_pos * 0.075 + radial_up * (macro * 2.4));
-                        float grit = n3(v_world_pos * 0.45);
-                        float cliff_t = smoothstep(0.25, 0.78, strata * 0.68 + grit * 0.32);
-                        vec3 cliff = w_floor * mix(vec3(0.07, 0.07, 0.06), vec3(0.17, 0.16, 0.12), cliff_t) + w_wall * mix(vec3(0.05, 0.11, 0.22), vec3(0.13, 0.32, 0.60), cliff_t) + w_ceil * mix(vec3(0.12, 0.06, 0.22), vec3(0.42, 0.16, 0.64), cliff_t);
-                        vec3 sp_cell = floor(v_world_pos * 0.75);
-                        float sp_rnd = h3(sp_cell);
-                        vec3 sp_ctr = vec3(0.25) + 0.5 * vec3(sp_rnd, h3(sp_cell + 17.3), h3(sp_cell + 41.9));
-                        float spore = step(0.84, sp_rnd) * smoothstep(0.15, 0.03, length(fract(v_world_pos * 0.75) - sp_ctr)) * smoothstep(0.45, 0.72, macro);
-                        float sp_t = h3(sp_cell + 9.1);
-                        vec3 spore_col = w_floor * mix(vec3(0.18, 0.48, 0.16), vec3(0.38, 0.56, 0.18), sp_t) + w_wall * mix(vec3(0.10, 0.52, 0.78), vec3(0.20, 0.68, 0.94), sp_t) + w_ceil * mix(vec3(0.64, 0.24, 0.94), vec3(0.48, 0.30, 0.92), sp_t);
-                        ALBEDO = mix(cliff, moss, moss_mask) * (0.84 + micro * 0.24);
-                        EMISSION = clamp(spore_col * spore * (0.24 + 0.14 * w_wall + 0.26 * w_ceil) + (w_ceil * moss * moss_mask * 0.10) + (w_wall * moss * moss_mask * 0.06), vec3(0.0), vec3(0.48));
-                        ROUGHNESS = mix(0.90, 0.76, moss_mask); METALLIC = 0.0; SPECULAR = 0.22;
+                        float radial_dist = length(v_world_pos - u_sphere_center);
+                        float slope_dot = clamp(dot(normalize(v_world_normal), radial_up), 0.0, 1.0);
+                        float macro = fbm3(v_world_pos * 0.008);
+                        float strata = fbm3(v_world_pos * 0.028 + radial_up * (macro * 3.0));
+                        float sun_shade = 0.72 + 0.34 * slope_dot + (macro - 0.5) * 0.18 + (strata - 0.5) * 0.12;
+                        float is_water = step(u_inner_radius + 0.35, radial_dist);
+                        ALBEDO = COLOR.rgb * mix(sun_shade, 0.95 + 0.15 * sin(v_world_pos.x * 0.05 + v_world_pos.z * 0.05), is_water);
+                        EMISSION = vec3(0.0);
+                        ROUGHNESS = mix(0.88, 0.16, is_water); METALLIC = 0.0; SPECULAR = mix(0.22, 0.78, is_water);
                     }
                     """
             };
             _radialFarShellMaterial = new ShaderMaterial { Shader = farShader };
             _radialFarShellMaterial.SetShaderParameter("u_sphere_center", new GVector3(c.X, c.Y, c.Z));
             _radialFarShellMaterial.SetShaderParameter("u_inner_hole_radius", RadialFarShellHoleRadiusMeters);
-            _radialFarShellMesh = new MeshInstance3D { Name = "RadialHollowInnerCavernShell", Position = new GVector3(c.X, c.Y, c.Z), Mesh = BuildProceduralRadialInnerCavernShellCwMesh(in _radialHollowConfig, faceSegs: 28), MaterialOverride = _radialFarShellMaterial, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            _radialFarShellMaterial.SetShaderParameter("u_inner_radius", _radialHollowConfig.InnerRadius);
+            _radialFarShellMesh = new MeshInstance3D { Name = "RadialHollowInnerCavernShell", Position = new GVector3(c.X, c.Y, c.Z), Mesh = BuildProceduralRadialInnerCavernShellCwMesh(in _radialHollowConfig, faceSegs: 64), MaterialOverride = _radialFarShellMaterial, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             _radialHollowRoot.AddChild(_radialFarShellMesh);
         }
 
         float sunMeshScale = _radialHollowConfig.InnerRadius > 160.0f
-            ? Math.Clamp(_radialHollowConfig.InnerRadius / 42.0f, 1.0f, 12.0f)
+            ? Math.Clamp(_radialHollowConfig.InnerRadius / 56.0f, 1.0f, 48.0f)
             : 1.0f;
 
         if (_radialDragonSunCoreMesh == null || !IsInstanceValid(_radialDragonSunCoreMesh))
@@ -1398,53 +1409,26 @@ public partial class MainWorld
                     shader_type spatial;
                     render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
                     void vertex() {
-                        float phase = INSTANCE_CUSTOM.r;
-                        float move_amp = INSTANCE_CUSTOM.g;
-                        float grazing = INSTANCE_CUSTOM.b;
-                        float is_serpent = INSTANCE_CUSTOM.a;
+                        float phase = INSTANCE_CUSTOM.r, move_amp = INSTANCE_CUSTOM.g, grazing = INSTANCE_CUSTOM.b, is_serpent = INSTANCE_CUSTOM.a;
                         if (is_serpent > 0.5) {
-                            float sway = sin(phase * 1.4 - VERTEX.z * 3.4) * 0.22 * (0.35 + move_amp);
-                            float lift = cos(phase * 1.4 - VERTEX.z * 2.6) * 0.06 * (0.35 + move_amp);
-                            VERTEX.x += sway;
-                            VERTEX.y += lift;
+                            VERTEX.x += sin(phase * 1.4 - VERTEX.z * 3.4) * 0.22 * (0.35 + move_amp);
+                            VERTEX.y += cos(phase * 1.4 - VERTEX.z * 2.6) * 0.06 * (0.35 + move_amp);
                         } else {
                             float limb_w = (1.0 - smoothstep(0.08, 0.22, VERTEX.y)) * smoothstep(0.06, 0.14, abs(VERTEX.x));
                             float diag = (VERTEX.x >= 0.0 ? 1.0 : -1.0) * (VERTEX.z >= 0.0 ? 1.0 : -1.0);
-                            float stride_s = sin(phase + diag * 1.5707963);
-                            float stride_c = max(0.0, cos(phase + diag * 1.5707963));
-                            VERTEX.z += stride_s * 0.085 * (0.15 + move_amp) * limb_w;
-                            VERTEX.y += stride_c * 0.055 * (0.15 + move_amp) * limb_w;
-                            float tail_w = smoothstep(-0.15, -0.55, VERTEX.z);
-                            VERTEX.x += sin(phase * 1.2 + VERTEX.z * 3.2) * 0.075 * (0.25 + move_amp) * tail_w;
-                            float head_w = smoothstep(0.15, 0.40, VERTEX.z);
-                            VERTEX.y -= grazing * 0.08 * head_w;
+                            VERTEX.z += sin(phase + diag * 1.5707963) * 0.085 * (0.15 + move_amp) * limb_w;
+                            VERTEX.y += max(0.0, cos(phase + diag * 1.5707963)) * 0.055 * (0.15 + move_amp) * limb_w;
+                            VERTEX.x += sin(phase * 1.2 + VERTEX.z * 3.2) * 0.075 * (0.25 + move_amp) * smoothstep(-0.15, -0.55, VERTEX.z);
+                            VERTEX.y -= grazing * 0.08 * smoothstep(0.15, 0.40, VERTEX.z);
                             VERTEX.y += sin(TIME * 2.6 + phase * 0.25) * 0.012 * (1.0 - limb_w);
                         }
                     }
-                    void fragment() {
-                        ALBEDO = COLOR.rgb;
-                        ROUGHNESS = 0.52;
-                        METALLIC = 0.12;
-                        SPECULAR = 0.45;
-                    }
+                    void fragment() { ALBEDO = COLOR.rgb; ROUGHNESS = 0.52; METALLIC = 0.12; SPECULAR = 0.45; }
                     """
             }
         };
-        var mm = new MultiMesh
-        {
-            TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
-            UseColors = true,
-            UseCustomData = true,
-            InstanceCount = 32,
-            VisibleInstanceCount = 0,
-            Mesh = mesh
-        };
-        var inst = new MultiMeshInstance3D
-        {
-            Name = nodeName,
-            Multimesh = mm,
-            MaterialOverride = mat
-        };
+        var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = true, InstanceCount = 32, VisibleInstanceCount = 0, Mesh = mesh };
+        var inst = new MultiMeshInstance3D { Name = nodeName, Multimesh = mm, MaterialOverride = mat };
         _radialHollowRoot!.AddChild(inst);
         return (mm, inst);
     }

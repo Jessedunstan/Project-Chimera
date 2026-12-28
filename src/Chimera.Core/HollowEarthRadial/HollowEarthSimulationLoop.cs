@@ -564,9 +564,10 @@ public sealed class HollowEarthSimulationLoop
         ulong seed = HollowEarthSeedMirror.CanonicalTestSeed,
         int spawnPlanetoidIndex = -1,
         Vector3? preferredSpawnDirection = null,
-        int maxEntities = DefaultMaxEntities)
+        int maxEntities = DefaultMaxEntities,
+        HollowSphereConfig? customHollowConfig = null)
     {
-        HollowSphereConfig hollowConfig = HollowSphereConfig.CreateFullScale(seed);
+        HollowSphereConfig hollowConfig = customHollowConfig ?? HollowSphereConfig.CreateFullScale(seed);
         FloatingPlanetoidField field = FloatingPlanetoidField.CreateDefaultHollowEarthCluster(seed, hollowConfig.SphereCenter);
         HollowSphereWorld hollow = HollowSphereGenerator.CreateStreamingWorld(in hollowConfig);
 
