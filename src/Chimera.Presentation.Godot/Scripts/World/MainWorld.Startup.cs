@@ -255,6 +255,8 @@ public partial class MainWorld
         InitGeochemicalMineralPrecipitators();
         InitMagnetocaloricCryoRegenerators();
         InitTriboelectricDustHarvesters();
+        InitThermoacousticCryocoolers();
+        InitPiezomagneticStrainDampers();
         if (_isRadialHollowEarthMode)
         {
             InitRadialHollowEarth();

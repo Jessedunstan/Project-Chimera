@@ -43,6 +43,8 @@ public partial class MainWorld
     private GeochemicalMineralPrecipitatorEngine? _attachedPrecipitatorEngine;
     private MagnetocaloricCryoRegeneratorEngine? _attachedMagnetocaloricEngine;
     private TriboelectricDustHarvesterEngine? _attachedTriboEngine;
+    private ThermoacousticCryocoolerEngine? _attachedThermoacousticEngine;
+    private PiezomagneticStrainDamperEngine? _attachedPiezoDamperEngine;
     private DetonateStructuralJointEngine? _attachedDetonate;
     private MicroSeismicAcousticsEngine? _attachedMicroSeismic;
     private TectonicSeismicGridEngine? _attachedTectonicSeismic;
@@ -459,6 +461,33 @@ public partial class MainWorld
                 }
             }
         }
+
+        // Cluster 7: Thermoacoustic Cryocoolers & Piezomagnetic Strain Dampers
+        if (_thermoacousticEngine != null && !ReferenceEquals(_attachedThermoacousticEngine, _thermoacousticEngine))
+        {
+            lock (_thermoacousticLock)
+            {
+                if (_thermoacousticEngine != null && !ReferenceEquals(_attachedThermoacousticEngine, _thermoacousticEngine))
+                {
+                    _thermoacousticEngine.AttachFluxBus(_causalFluxBus);
+                    _thermoacousticEngine.AttachUnifiedField(_unifiedPotentialField);
+                    _attachedThermoacousticEngine = _thermoacousticEngine;
+                }
+            }
+        }
+
+        if (_piezoDamperEngine != null && !ReferenceEquals(_attachedPiezoDamperEngine, _piezoDamperEngine))
+        {
+            lock (_piezoDamperLock)
+            {
+                if (_piezoDamperEngine != null && !ReferenceEquals(_attachedPiezoDamperEngine, _piezoDamperEngine))
+                {
+                    _piezoDamperEngine.AttachFluxBus(_causalFluxBus);
+                    _piezoDamperEngine.AttachUnifiedField(_unifiedPotentialField);
+                    _attachedPiezoDamperEngine = _piezoDamperEngine;
+                }
+            }
+        }
     }
 
     private void StepHeroUnifiedSomatic(ulong microTick)
@@ -576,6 +605,7 @@ public partial class MainWorld
             StepTectonicSeismicGrid(microTick);
             StepPiezoResonators(microTick);
             StepMagnetocaloricCryoRegenerators(microTick);
+            StepThermoacousticCryocoolers(microTick);
         }
         if (ShouldStepAtMinimumTier(in _allostaticPhysicsRelayState, microTick, AllostaticPriority.Divisor15Hz, phaseOffset: 1))
         {
@@ -583,6 +613,7 @@ public partial class MainWorld
             StepGeothermalTurbines(microTick);
             StepCryogenicBrinePipes(microTick);
             StepTriboelectricDustHarvesters(microTick);
+            StepPiezomagneticStrainDampers(microTick);
         }
         if (ShouldStepAtMinimumTier(in _allostaticPhysicsRelayState, microTick, AllostaticPriority.Divisor15Hz, phaseOffset: 2))
         {

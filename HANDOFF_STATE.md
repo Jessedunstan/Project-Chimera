@@ -6,10 +6,11 @@
 
 ## Next Thing To Do
 1. **Pick Up Next `OPEN_FOR_SHAUN` Tracks (`docs/architecture/BRANCH_ROADMAP_BOARD.json`):**
-   - `branch_shaun_thermoacoustic_cryocoolers` (`ThermoacousticCryocoolerEngine`, `MainWorld.ThermoacousticCryocoolers.cs`)
-   - `branch_shaun_piezomagnetic_strain_dampers` (`PiezomagneticStrainDamperEngine`, `MainWorld.PiezomagneticStrainDampers.cs`)
+   - `branch_shaun_magnetorheological_shock_arrestors` (`MagnetorheologicalShockArrestorEngine`, `MainWorld.MagnetorheologicalShockArrestors.cs`)
+   - `branch_shaun_thermogalvanic_brine_cells` (`ThermogalvanicBrineCellEngine`, `MainWorld.ThermogalvanicBrineCells.cs`)
 
 ## Latest Completed Integrations (`2026-12-28`)
-- **`branch_shaun_magnetocaloric_cryo_regenerators` (`MagnetocaloricCryoRegeneratorEngine`, `MainWorld.MagnetocaloricCryoRegenerators.cs`):** Pure C# `0B`-GC Weiss-Curie AMR Brayton/Ericsson cryo-regenerator + CW `ArrayMesh` wheel/Helmholtz coils + `UnifiedPotentialField` + `CausalFluxBus` + `/magnetocaloric` + `F3`.
-- **`branch_shaun_triboelectric_dust_harvesters` (`TriboelectricDustHarvesterEngine`, `MainWorld.TriboelectricDustHarvesters.cs`):** Pure C# `0B`-GC triboelectric dust separation + Paschen breakdown + CW `ArrayMesh` charge tower/corona torus + `UnifiedPotentialField` + `CausalFluxBus` + `/tribo` + `F3`.
-- **`MaterialRegistry` Ternary Cleanup:** Replaced hardcoded `MaterialId` ternaries in `DwarvenAnvilForgingEngine.cs:65` and `VoxelChunk.cs:226` with O(1) `MaterialRegistry` lookup tables (`GetCarbonPercentage`, `GetSoilGravelFraction`), passing `audit_full_job_bs_gate.ps1`.
+- **`branch_shaun_thermoacoustic_cryocoolers` (`ThermoacousticCryocoolerEngine`, `MainWorld.ThermoacousticCryocoolers.cs`):** Pure C# `0B`-GC Rott thermoacoustic standing/traveling-wave Stirling cryocooler + CW `ArrayMesh` linear-motor housing/resonator/piston + `UnifiedPotentialField` + `CausalFluxBus` + `/thermoacoustic` + `F3`.
+- **`branch_shaun_piezomagnetic_strain_dampers` (`PiezomagneticStrainDamperEngine`, `MainWorld.PiezomagneticStrainDampers.cs`):** Pure C# `0B`-GC Villari magnetostrictive Terfenol-D core & RL shunt damper + CW `ArrayMesh` anchor/core/copper coil + `UnifiedPotentialField` + `CausalFluxBus` + `/piezodamper` + `F3`.
+- **`branch_shaun_magnetocaloric_cryo_regenerators` & `branch_shaun_triboelectric_dust_harvesters`:** Previously merged into `MainWorld` hubs (`MERGED_ON_MAIN`).
+- **Concurrent Peer Receipt (`Hollow Earth (Test Seed & R&D)`):** Verified 10 km Hollow Earth fixes (`StepCampfireAndAbyss`/`StepManaBossArena` guard, `Camera.Near = 0.05f`, chunk streaming/flora layers/lake basins, `24/24` tests, `capture_scene_proof.ps1` `3/3` PASS).

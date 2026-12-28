@@ -98,6 +98,8 @@ public partial class MainWorld
         RenderGeochemicalMineralPrecipitators();
         RenderMagnetocaloricCryoRegenerators();
         RenderTriboelectricDustHarvesters();
+        RenderThermoacousticCryocoolers();
+        RenderPiezomagneticStrainDampers();
         ProcessHeroFluidAndCaveInEvents();
         if (_fluidVfxSite != null)
         {
