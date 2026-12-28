@@ -137,6 +137,7 @@ public partial class MainWorld
 
             _radialHollowLoop.SetPlayerBody(in arrivalBody);
             StreamRadialChunksAroundUnsafe(arrivalBody.Position, RadialInitialStreamChunkRadius, maxCarves: int.MaxValue);
+            _radialHollowLoop.FluidSimulator.RecenterIfNeeded(arrivalBody.Position, _radialHollowLoop.World, recenterThresholdVoxels: 0);
             EnsureRadialInitialMeshesUnsafe();
             CopyRadialSnapshotUnsafe(microTick);
         }

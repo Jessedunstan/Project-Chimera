@@ -1,11 +1,108 @@
 using System;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Physics.Hydrology;
 using Chimera.Core.Voxels;
 
 namespace Chimera.Core.HollowEarthRadial;
+
+/// <summary>
+/// Unmanaged continuous Planetoid Waterfall emitter state (Sprint 4).
+/// Water spills off a floating planetoid rim and cascades radially outward toward the Hollow Earth shell.
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+public struct RadialPlanetoidWaterfallEmitter
+{
+    public int Id;
+    public int PlanetoidIndex;
+    public Vector3 SourcePosition;
+    public Vector3 RadialOutwardDir;
+    public Vector3 FlowTargetPosition;
+    public float WidthMeters;
+    public float DropDistanceMeters;
+    public float FlowRateLitersPerSec;
+    public float PlumePhase;
+    public byte Active;
+    public byte InjectsIntoFluidGrid;
+    private ushort _pad;
+}
+
+/// <summary>
+/// Unmanaged Outer Mana Sea Breach state (Sprint 5).
+/// High-pressure bioluminescent Mana Sea water at <c>OuterRadius..ManaSeaOuterRadius</c>
+/// surges radially inward toward the Hollow Earth interior cavity when fractured.
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+public struct OuterManaSeaBreachState
+{
+    public int Id;
+    public Vector3 BreachPosition;
+    public Vector3 InwardJetDirection;
+    public float OuterRadiusMeters;
+    public float PressureHeadKPa;
+    public float JetLengthMeters;
+    public float JetRadiusMeters;
+    public float SurgeIntensity01;
+    public ulong TriggeredTick;
+    public ulong DurationTicks;
+    public int LinkedSluiceIndex;
+    public byte IsActive;
+    public byte SealedBySluice;
+    private ushort _pad;
+}
+
+/// <summary>
+/// Unmanaged event emitted when an Outer Mana Sea Breach discharges a pressure surge.
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+public readonly struct OuterManaSeaBreachSurgeEvent
+{
+    public readonly int BreachId;
+    public readonly Vector3 Position;
+    public readonly Vector3 InwardDirection;
+    public readonly float PressureHeadKPa;
+    public readonly ulong TickIndex;
+
+    public OuterManaSeaBreachSurgeEvent(
+        int breachId,
+        Vector3 position,
+        Vector3 inwardDirection,
+        float pressureHeadKPa,
+        ulong tickIndex)
+    {
+        BreachId = breachId;
+        Position = position;
+        InwardDirection = inwardDirection;
+        PressureHeadKPa = pressureHeadKPa;
+        TickIndex = tickIndex;
+    }
+}
+
+/// <summary>
+/// Unmanaged Abyssal Pressure Hydro-Puzzle sluice &amp; pressure-plate node (Sprint 5).
+/// Unlocks mana flow when hydrostatic fluid pressure on the plate reaches <see cref="RequiredPressureKPa"/>.
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+public struct AbyssalHydroPuzzleNode
+{
+    public int Id;
+    public Vector3 PlatePosition;
+    public Vector3 SluiceGatePosition;
+    public Vector3 NormalUp;
+    public Vector3 FlowDirection;
+    public float RequiredPressureKPa;
+    public float CurrentPressureKPa;
+    public float InjectedPressureBoostKPa;
+    public float GateOpenProgress01;
+    public float PlateDepress01;
+    public int LinkedBreachIndex;
+    public byte IsPressurized;
+    public byte IsUnlocked;
+    public byte LatchUnlocked;
+    private byte _pad;
+}
 
 /// <summary>
 /// Pure C# 60Hz 3D pressurized hydrology simulator for Hollow Earth radial gravity.
@@ -19,6 +116,10 @@ namespace Chimera.Core.HollowEarthRadial;
 public sealed class RadialFluidSimulator
 {
     public const int DefaultMaxActiveCellsPerTick = 512;
+    public const int MaxWaterfallEmitters = 16;
+    public const int MaxManaSeaBreaches = 8;
+    public const int MaxHydroPuzzles = 8;
+    public const int MaxManaSeaSurgeEvents = 16;
     private const float OutwardFallDotMin = 0.15f;
     private const float TangentialDotMax = 0.40f;
     private const float InwardDotMax = -0.25f;
@@ -29,11 +130,11 @@ public sealed class RadialFluidSimulator
     private static readonly int[] DirY = { 0, 0, 1, -1, 0, 0 };
     private static readonly int[] DirZ = { 0, 0, 0, 0, 1, -1 };
 
-    public Vector3 SphereCenter { get; }
-    public float GravitySign { get; }
-    public int OriginX { get; }
-    public int OriginY { get; }
-    public int OriginZ { get; }
+    public Vector3 SphereCenter { get; private set; }
+    public float GravitySign { get; private set; }
+    public int OriginX { get; private set; }
+    public int OriginY { get; private set; }
+    public int OriginZ { get; private set; }
     public int SizeX { get; }
     public int SizeY { get; }
     public int SizeZ { get; }
@@ -61,10 +162,25 @@ public sealed class RadialFluidSimulator
     private readonly int[] _stepBatch;
     private readonly byte[] _activeFlags;
     private readonly DfHydrologyBreachEvent[] _breachBuffer = new DfHydrologyBreachEvent[64];
+    private readonly RadialPlanetoidWaterfallEmitter[] _waterfallEmitters = new RadialPlanetoidWaterfallEmitter[MaxWaterfallEmitters];
+    private readonly OuterManaSeaBreachState[] _manaSeaBreaches = new OuterManaSeaBreachState[MaxManaSeaBreaches];
+    private readonly OuterManaSeaBreachSurgeEvent[] _manaSeaSurgeEvents = new OuterManaSeaBreachSurgeEvent[MaxManaSeaSurgeEvents];
+    private readonly AbyssalHydroPuzzleNode[] _hydroPuzzles = new AbyssalHydroPuzzleNode[MaxHydroPuzzles];
 
     private int _activeCount;
     private int _activeRingCursor;
     private int _breachCount;
+    private int _waterfallEmitterCount;
+    private int _manaSeaBreachCount;
+    private int _manaSeaSurgeEventCount;
+    private int _hydroPuzzleCount;
+
+    public ReadOnlySpan<RadialPlanetoidWaterfallEmitter> WaterfallEmitters => _waterfallEmitters.AsSpan(0, _waterfallEmitterCount);
+    public ReadOnlySpan<OuterManaSeaBreachState> ManaSeaBreaches => _manaSeaBreaches.AsSpan(0, _manaSeaBreachCount);
+    public ReadOnlySpan<AbyssalHydroPuzzleNode> HydroPuzzles => _hydroPuzzles.AsSpan(0, _hydroPuzzleCount);
+    public int WaterfallEmitterCount => _waterfallEmitterCount;
+    public int ManaSeaBreachCount => _manaSeaBreachCount;
+    public int HydroPuzzleCount => _hydroPuzzleCount;
 
     public int TotalWaterVolume
     {
@@ -160,6 +276,117 @@ public sealed class RadialFluidSimulator
         _activeFlags = new byte[TotalCellCount];
 
         PrecomputeRadialGeometry();
+    }
+
+    /// <summary>
+    /// Recenters the bounded 3D fluid grid around <paramref name="worldCenter"/> when the player moves
+    /// outside the inner comfort zone, preserving overlapping live fluid cells and syncing newly entered
+    /// <see cref="VoxelWorld"/> terrain and lakes/rivers. Allocates 0 bytes.
+    /// </summary>
+    public bool RecenterIfNeeded(
+        Vector3 worldCenter,
+        IVoxelVolume world,
+        Vector3? newSphereCenter = null,
+        float newGravitySign = float.NaN,
+        int recenterThresholdVoxels = 16)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+
+        int targetOx = (int)MathF.Floor(worldCenter.X) - (SizeX / 2);
+        int targetOy = (int)MathF.Floor(worldCenter.Y) - (SizeY / 2);
+        int targetOz = (int)MathF.Floor(worldCenter.Z) - (SizeZ / 2);
+
+        bool centerChanged = newSphereCenter.HasValue && !newSphereCenter.Value.Equals(SphereCenter);
+        float resolvedSign = float.IsFinite(newGravitySign) ? (newGravitySign < 0.0f ? -1.0f : 1.0f) : GravitySign;
+        bool signChanged = MathF.Abs(resolvedSign - GravitySign) > 0.01f;
+
+        if (!centerChanged && !signChanged &&
+            Math.Abs(targetOx - OriginX) < recenterThresholdVoxels &&
+            Math.Abs(targetOy - OriginY) < recenterThresholdVoxels &&
+            Math.Abs(targetOz - OriginZ) < recenterThresholdVoxels)
+        {
+            return false;
+        }
+
+        // Snapshot current live grid into _scratch before shifting origin
+        Array.Copy(_cells, _scratch, _cells.Length);
+        int oldOx = OriginX;
+        int oldOy = OriginY;
+        int oldOz = OriginZ;
+
+        if (newSphereCenter.HasValue)
+        {
+            SphereCenter = newSphereCenter.Value;
+        }
+        GravitySign = resolvedSign;
+        OriginX = targetOx;
+        OriginY = targetOy;
+        OriginZ = targetOz;
+
+        ResetGrid();
+        PrecomputeRadialGeometry();
+
+        for (int ly = 0; ly < SizeY; ly++)
+        {
+            int wy = OriginY + ly;
+            int yBase = ly * SizeZ;
+            int oldLy = wy - oldOy;
+            bool inOldY = (uint)oldLy < (uint)SizeY;
+            for (int lz = 0; lz < SizeZ; lz++)
+            {
+                int wz = OriginZ + lz;
+                int rowBase = (yBase + lz) * SizeX;
+                int oldLz = wz - oldOz;
+                bool inOldYZ = inOldY && (uint)oldLz < (uint)SizeZ;
+                for (int lx = 0; lx < SizeX; lx++)
+                {
+                    int wx = OriginX + lx;
+                    int idx = rowBase + lx;
+                    Voxel v = world.GetVoxel(wx, wy, wz);
+                    ref var cell = ref _cells[idx];
+
+                    if (v.IsSolid)
+                    {
+                        cell.IsSolid = true;
+                        cell.VoxelMaterialId = (ushort)v.Material;
+                        cell.MaterialId = DfPressurizedHydrologyEngine.MapMaterialIdToDfCode(v.Material);
+                        cell.MudSilt = v.Sliders.MudSiltLevel;
+                        continue;
+                    }
+
+                    byte depth = 0;
+                    if (inOldYZ)
+                    {
+                        int oldLx = wx - oldOx;
+                        if ((uint)oldLx < (uint)SizeX)
+                        {
+                            ref readonly var oldCell = ref _scratch[(oldLy * SizeZ + oldLz) * SizeX + oldLx];
+                            if (!oldCell.IsSolid && oldCell.WaterDepth > 0)
+                            {
+                                depth = oldCell.WaterDepth;
+                                cell.FlowVelocityX = oldCell.FlowVelocityX;
+                                cell.FlowVelocityY = oldCell.FlowVelocityY;
+                                cell.FlowVelocityZ = oldCell.FlowVelocityZ;
+                                cell.SuspendedSilt = oldCell.SuspendedSilt;
+                            }
+                        }
+                    }
+
+                    if (depth == 0 && v.IsFluid && v.FluidVolume > 0)
+                    {
+                        depth = v.FluidDepth1To7;
+                    }
+
+                    if (depth > 0)
+                    {
+                        cell.WaterDepth = depth;
+                        EnsureActive(idx);
+                    }
+                }
+            }
+        }
+
+        return true;
     }
 
     private static int ComputeAxisSpan(float centerAxis, float outerRadius, int padding)
@@ -353,6 +580,290 @@ public sealed class RadialFluidSimulator
         }
         _breachCount = 0;
         return count;
+    }
+
+    public int DrainManaSeaBreachSurgeEvents(Span<OuterManaSeaBreachSurgeEvent> destination)
+    {
+        int count = Math.Min(_manaSeaSurgeEventCount, destination.Length);
+        for (int i = 0; i < count; i++)
+        {
+            destination[i] = _manaSeaSurgeEvents[i];
+        }
+        _manaSeaSurgeEventCount = 0;
+        return count;
+    }
+
+    public void ClearWaterfallEmitters() => _waterfallEmitterCount = 0;
+    public void ClearManaSeaBreaches() { _manaSeaBreachCount = 0; _manaSeaSurgeEventCount = 0; }
+    public void ClearHydroPuzzles() => _hydroPuzzleCount = 0;
+
+    public int RegisterWaterfallEmitter(in RadialPlanetoidWaterfallEmitter emitter)
+    {
+        if (_waterfallEmitterCount >= MaxWaterfallEmitters) return -1;
+        int idx = _waterfallEmitterCount++;
+        _waterfallEmitters[idx] = emitter;
+        if (_waterfallEmitters[idx].Id == 0) _waterfallEmitters[idx].Id = idx + 1;
+        return idx;
+    }
+
+    public int RegisterManaSeaBreach(in OuterManaSeaBreachState breach)
+    {
+        if (_manaSeaBreachCount >= MaxManaSeaBreaches) return -1;
+        int idx = _manaSeaBreachCount++;
+        _manaSeaBreaches[idx] = breach;
+        if (_manaSeaBreaches[idx].Id == 0) _manaSeaBreaches[idx].Id = idx + 1;
+        return idx;
+    }
+
+    public int RegisterHydroPuzzleNode(in AbyssalHydroPuzzleNode node)
+    {
+        if (_hydroPuzzleCount >= MaxHydroPuzzles) return -1;
+        int idx = _hydroPuzzleCount++;
+        _hydroPuzzles[idx] = node;
+        if (_hydroPuzzles[idx].Id == 0) _hydroPuzzles[idx].Id = idx + 1;
+        return idx;
+    }
+
+    public bool TriggerManaSeaBreach(int breachIndex, ulong microTickIndex, float surgeIntensity = 1.0f, ulong durationTicks = 600UL)
+    {
+        if ((uint)breachIndex >= (uint)_manaSeaBreachCount) return false;
+        ref var b = ref _manaSeaBreaches[breachIndex];
+        b.IsActive = 1;
+        b.SealedBySluice = 0;
+        b.TriggeredTick = microTickIndex;
+        b.DurationTicks = Math.Max(60UL, durationTicks);
+        b.SurgeIntensity01 = Math.Clamp(float.IsFinite(surgeIntensity) ? surgeIntensity : 1.0f, 0.1f, 1.0f);
+        float baseHeadKPa = (FluidDensityKgM3 * GravityMs2 * 40.0f) / 1000.0f;
+        b.PressureHeadKPa = baseHeadKPa * b.SurgeIntensity01;
+
+        if (_manaSeaSurgeEventCount < _manaSeaSurgeEvents.Length)
+        {
+            _manaSeaSurgeEvents[_manaSeaSurgeEventCount++] = new OuterManaSeaBreachSurgeEvent(
+                b.Id, b.BreachPosition, b.InwardJetDirection, b.PressureHeadKPa, microTickIndex);
+        }
+        return true;
+    }
+
+    public bool SealManaSeaBreach(int breachIndex)
+    {
+        if ((uint)breachIndex >= (uint)_manaSeaBreachCount) return false;
+        ref var b = ref _manaSeaBreaches[breachIndex];
+        b.SealedBySluice = 1;
+        b.IsActive = 0;
+        b.SurgeIntensity01 = 0.0f;
+        b.PressureHeadKPa = 0.0f;
+        return true;
+    }
+
+    public bool TryPressurizeHydroPuzzle(int puzzleIndex, float injectedPressureKPa)
+    {
+        if ((uint)puzzleIndex >= (uint)_hydroPuzzleCount) return false;
+        if (!float.IsFinite(injectedPressureKPa) || injectedPressureKPa <= 0.0f) return false;
+        ref var node = ref _hydroPuzzles[puzzleIndex];
+        node.InjectedPressureBoostKPa = MathF.Min(250.0f, node.InjectedPressureBoostKPa + injectedPressureKPa);
+        return true;
+    }
+
+    /// <summary>
+    /// Advances Planetoid Waterfall emitters, Outer Mana Sea Breaches, and Abyssal Pressure Hydro-Puzzles
+    /// at fixed 60Hz with 0-byte steady-state GC allocation.
+    /// </summary>
+    public void StepEmittersBreachesAndPuzzles(ulong microTickIndex, Vector3 playerPosition, bool playerGrounded)
+    {
+        StepWaterfallEmitters(microTickIndex);
+        StepManaSeaBreaches(microTickIndex);
+        StepHydroPuzzles(microTickIndex, playerPosition, playerGrounded);
+    }
+
+    private void StepWaterfallEmitters(ulong microTickIndex)
+    {
+        for (int i = 0; i < _waterfallEmitterCount; i++)
+        {
+            ref var wf = ref _waterfallEmitters[i];
+            if (wf.Active == 0) continue;
+
+            wf.PlumePhase = (wf.PlumePhase + (FixedDt * 2.8f)) % (MathF.PI * 2.0f);
+
+            if (wf.InjectsIntoFluidGrid != 0 && (microTickIndex % 6UL) == (ulong)(i % 6))
+            {
+                int tx = (int)MathF.Floor(wf.FlowTargetPosition.X);
+                int ty = (int)MathF.Floor(wf.FlowTargetPosition.Y);
+                int tz = (int)MathF.Floor(wf.FlowTargetPosition.Z);
+                if (InBounds(tx, ty, tz))
+                {
+                    int idx = GetIndex(tx, ty, tz);
+                    ref var cell = ref _cells[idx];
+                    if (!cell.IsSolid && cell.WaterDepth < 6)
+                    {
+                        cell.WaterDepth = (byte)Math.Min(6, cell.WaterDepth + 2);
+                        Vector3 flow = wf.RadialOutwardDir * 8.5f;
+                        cell.FlowVelocityX = flow.X;
+                        cell.FlowVelocityY = flow.Y;
+                        cell.FlowVelocityZ = flow.Z;
+                        EnsureActive(idx);
+                    }
+                }
+            }
+        }
+    }
+
+    private void StepManaSeaBreaches(ulong microTickIndex)
+    {
+        float maxManaSeaHeadKPa = (FluidDensityKgM3 * GravityMs2 * 40.0f) / 1000.0f;
+
+        for (int i = 0; i < _manaSeaBreachCount; i++)
+        {
+            ref var b = ref _manaSeaBreaches[i];
+            if (b.SealedBySluice != 0 || b.IsActive == 0)
+            {
+                b.SurgeIntensity01 = MathF.Max(0.0f, b.SurgeIntensity01 - (FixedDt * 1.5f));
+                b.PressureHeadKPa = maxManaSeaHeadKPa * b.SurgeIntensity01;
+                continue;
+            }
+
+            if (b.DurationTicks > 0 && microTickIndex > b.TriggeredTick + b.DurationTicks)
+            {
+                b.SurgeIntensity01 = MathF.Max(0.0f, b.SurgeIntensity01 - (FixedDt * 0.45f));
+                if (b.SurgeIntensity01 <= 0.01f)
+                {
+                    b.IsActive = 0;
+                    b.SurgeIntensity01 = 0.0f;
+                    b.PressureHeadKPa = 0.0f;
+                    continue;
+                }
+            }
+
+            float pulse = 0.88f + 0.12f * MathF.Sin((microTickIndex * FixedDt * 4.5f) + (i * 1.3f));
+            b.PressureHeadKPa = maxManaSeaHeadKPa * b.SurgeIntensity01 * pulse;
+
+            if ((microTickIndex % 15UL) == (ulong)(i % 15) && _manaSeaSurgeEventCount < _manaSeaSurgeEvents.Length)
+            {
+                _manaSeaSurgeEvents[_manaSeaSurgeEventCount++] = new OuterManaSeaBreachSurgeEvent(
+                    b.Id, b.BreachPosition, b.InwardJetDirection, b.PressureHeadKPa, microTickIndex);
+            }
+
+            if ((microTickIndex % 4UL) == (ulong)(i % 4))
+            {
+                Vector3 injectPt = b.BreachPosition + (b.InwardJetDirection * 2.0f);
+                int bx = (int)MathF.Floor(injectPt.X);
+                int by = (int)MathF.Floor(injectPt.Y);
+                int bz = (int)MathF.Floor(injectPt.Z);
+                if (InBounds(bx, by, bz))
+                {
+                    int idx = GetIndex(bx, by, bz);
+                    ref var cell = ref _cells[idx];
+                    if (!cell.IsSolid && cell.WaterDepth < 7)
+                    {
+                        cell.WaterDepth = 7;
+                        cell.PressureHeadKPa = MathF.Max(cell.PressureHeadKPa, b.PressureHeadKPa);
+                        Vector3 jetVel = b.InwardJetDirection * (14.0f * b.SurgeIntensity01);
+                        cell.FlowVelocityX = jetVel.X;
+                        cell.FlowVelocityY = jetVel.Y;
+                        cell.FlowVelocityZ = jetVel.Z;
+                        EnsureActive(idx);
+                    }
+                }
+            }
+        }
+    }
+
+    private void StepHydroPuzzles(ulong microTickIndex, Vector3 playerPosition, bool playerGrounded)
+    {
+        float unitVoxelPressureKPa = (FluidDensityKgM3 * GravityMs2 * 1.0f) / 1000.0f;
+
+        for (int i = 0; i < _hydroPuzzleCount; i++)
+        {
+            ref var node = ref _hydroPuzzles[i];
+
+            float fluidPressureKPa = 0.0f;
+            int px = (int)MathF.Floor(node.PlatePosition.X);
+            int py = (int)MathF.Floor(node.PlatePosition.Y);
+            int pz = (int)MathF.Floor(node.PlatePosition.Z);
+            if (InBounds(px, py, pz))
+            {
+                ref readonly var plateCell = ref _cells[GetIndex(px, py, pz)];
+                fluidPressureKPa = plateCell.PressureHeadKPa;
+                if (plateCell.WaterDepth > 0)
+                {
+                    fluidPressureKPa = MathF.Max(fluidPressureKPa, (plateCell.WaterDepth / 7.0f) * unitVoxelPressureKPa * 2.5f);
+                }
+
+                for (int d = 0; d < 6; d++)
+                {
+                    int nx = px + DirX[d];
+                    int ny = py + DirY[d];
+                    int nz = pz + DirZ[d];
+                    if (InBounds(nx, ny, nz))
+                    {
+                        ref readonly var nCell = ref _cells[GetIndex(nx, ny, nz)];
+                        if (!nCell.IsSolid && nCell.WaterDepth > 0)
+                        {
+                            fluidPressureKPa = MathF.Max(fluidPressureKPa, nCell.PressureHeadKPa + ((nCell.WaterDepth / 7.0f) * unitVoxelPressureKPa));
+                        }
+                    }
+                }
+            }
+
+            float playerWeightKPa = 0.0f;
+            if (playerGrounded && Vector3.DistanceSquared(playerPosition, node.PlatePosition) <= (2.2f * 2.2f))
+            {
+                playerWeightKPa = 6.5f;
+            }
+
+            node.CurrentPressureKPa = fluidPressureKPa + playerWeightKPa + node.InjectedPressureBoostKPa;
+            if (node.InjectedPressureBoostKPa > 0.0f)
+            {
+                node.InjectedPressureBoostKPa = MathF.Max(0.0f, node.InjectedPressureBoostKPa - (FixedDt * 1.2f));
+            }
+
+            bool metPressure = node.CurrentPressureKPa >= MathF.Max(1.0f, node.RequiredPressureKPa);
+            node.IsPressurized = metPressure ? (byte)1 : (byte)0;
+
+            float targetDepress = Math.Clamp(node.CurrentPressureKPa / MathF.Max(1.0f, node.RequiredPressureKPa), 0.0f, 1.0f);
+            node.PlateDepress01 += (targetDepress - node.PlateDepress01) * Math.Clamp(FixedDt * 8.0f, 0.0f, 1.0f);
+
+            if (metPressure)
+            {
+                node.IsUnlocked = 1;
+            }
+            else if (node.LatchUnlocked == 0)
+            {
+                node.IsUnlocked = 0;
+            }
+
+            float targetOpen = node.IsUnlocked != 0 ? 1.0f : 0.0f;
+            node.GateOpenProgress01 += (targetOpen - node.GateOpenProgress01) * Math.Clamp(FixedDt * 2.5f, 0.0f, 1.0f);
+
+            if (node.IsUnlocked != 0)
+            {
+                if ((uint)node.LinkedBreachIndex < (uint)_manaSeaBreachCount && _manaSeaBreaches[node.LinkedBreachIndex].IsActive != 0)
+                {
+                    SealManaSeaBreach(node.LinkedBreachIndex);
+                }
+
+                if ((microTickIndex % 5UL) == (ulong)(i % 5))
+                {
+                    int gx = (int)MathF.Floor(node.SluiceGatePosition.X);
+                    int gy = (int)MathF.Floor(node.SluiceGatePosition.Y);
+                    int gz = (int)MathF.Floor(node.SluiceGatePosition.Z);
+                    if (InBounds(gx, gy, gz))
+                    {
+                        int gIdx = GetIndex(gx, gy, gz);
+                        ref var gateCell = ref _cells[gIdx];
+                        if (!gateCell.IsSolid && gateCell.WaterDepth < 6)
+                        {
+                            gateCell.WaterDepth = 6;
+                            gateCell.PressureHeadKPa = MathF.Max(gateCell.PressureHeadKPa, node.RequiredPressureKPa);
+                            Vector3 flow = node.FlowDirection * 6.5f;
+                            gateCell.FlowVelocityX = flow.X;
+                            gateCell.FlowVelocityY = flow.Y;
+                            gateCell.FlowVelocityZ = flow.Z;
+                            EnsureActive(gIdx);
+                        }
+                    }
+                }
+            }
+        }
     }
 
     public void SetSolid(int worldX, int worldY, int worldZ, MaterialId voxelMaterial)

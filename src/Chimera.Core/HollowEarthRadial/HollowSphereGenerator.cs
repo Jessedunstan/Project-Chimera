@@ -801,7 +801,7 @@ public static class HollowSphereGenerator
     private static float EvaluateArchOverhangSdf(Vector3 worldPos, float localInnerRadius, float r, ulong reliefSeed)
     {
         float heightAbove = localInnerRadius - r;
-        if (heightAbove <= 1.0f || heightAbove >= 15.0f)
+        if (heightAbove <= -2.5f || heightAbove >= 15.0f)
         {
             return 100.0f;
         }
@@ -814,8 +814,9 @@ public static class HollowSphereGenerator
             return 100.0f;
         }
 
-        float bandCenter = 8.5f + archField * 3.0f;
-        float halfThick = 1.85f * Math.Clamp((archField - 0.44f) * 3.5f, 0.2f, 1.0f);
+        float archSpan01 = Math.Clamp((archField - 0.44f) / 0.26f, 0.0f, 1.0f);
+        float bandCenter = archSpan01 * 9.5f;
+        float halfThick = 1.65f + (1.0f - archSpan01) * 2.4f;
         float verticalSdf = MathF.Abs(heightAbove - bandCenter) - halfThick;
         float ribbonSdf = (archRibbon - 0.14f) * 14.0f;
         return MathF.Max(verticalSdf, ribbonSdf);

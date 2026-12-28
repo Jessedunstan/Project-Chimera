@@ -50,6 +50,112 @@ public struct HollowEarthEntityState
 }
 
 /// <summary>
+/// Unmanaged state for a soaring Sky-Manta herd member (Sprint 4).
+/// Flocks around the central Dragon Sun and floating planetoids; adult mantas are rideable.
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+public struct RadialSkyMantaState
+{
+    public int Id;
+    public Vector3 Position;
+    public Vector3 Velocity;
+    public Vector3 Forward;
+    public Vector3 Up;
+    public float WingPhase;
+    public float Stamina;
+    public float Scale;
+    public float OrbitRadius;
+    public float OrbitPhase;
+    public float Bioluminescence01;
+    public int AnchorPlanetoidIndex;
+    public byte Alive;
+    public byte IsRideable;
+    public byte IsRidden;
+    public byte FlockRole;
+
+    public readonly Vector3 Right
+    {
+        get
+        {
+            Vector3 r = Vector3.Cross(Up, Forward);
+            float lenSq = r.LengthSquared();
+            return (float.IsFinite(lenSq) && lenSq > 1e-8f) ? r / MathF.Sqrt(lenSq) : Vector3.UnitX;
+        }
+    }
+}
+
+/// <summary>
+/// Progression phase for the Cavern Crystal Boss Arena (Sprint 5).
+/// </summary>
+public enum CrystalBossPhase : byte
+{
+    Dormant = 0,
+    Resonating = 1,
+    CrystalShielded = 2,
+    Overcharged = 3,
+    Shattered = 4
+}
+
+/// <summary>
+/// Unmanaged perimeter crystal spire weakpoint node in the Cavern Crystal Boss Arena (Sprint 5).
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+public struct RadialCrystalBossNode
+{
+    public int NodeId;
+    public Vector3 Position;
+    public Vector3 UpDirection;
+    public float Health;
+    public float MaxHealth;
+    public float ResonanceCharge01;
+    public float CrystalHeightMeters;
+    public byte Destroyed;
+    public byte Vulnerable;
+    private ushort _pad;
+}
+
+/// <summary>
+/// Unmanaged radial shockwave pulse emitted by the Cavern Crystal Boss (Sprint 5).
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+public struct RadialCrystalBossShockwave
+{
+    public Vector3 Origin;
+    public Vector3 NormalUp;
+    public float CurrentRadiusMeters;
+    public float MaxRadiusMeters;
+    public float ExpansionSpeedMs;
+    public float Damage;
+    public byte Active;
+    private byte _pad0;
+    private ushort _pad1;
+}
+
+/// <summary>
+/// Unmanaged state for the Cavern Crystal Boss Arena (Sprint 5).
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+public struct RadialCrystalBossState
+{
+    public Vector3 ArenaCenter;
+    public Vector3 ArenaUp;
+    public Vector3 CorePosition;
+    public float ArenaRadiusMeters;
+    public float CoreHealth;
+    public float CoreMaxHealth;
+    public float ShieldIntegrity01;
+    public float PulsePhase;
+    public CrystalBossPhase Phase;
+    public byte ArenaActive;
+    public byte BossDefeated;
+    private byte _pad;
+    public int ActiveWeakpoints;
+    public int TotalWeakpoints;
+    public ulong NextShockwaveTick;
+    public ulong ShockwaveCount;
+}
+
+/// <summary>
 /// Unmanaged per-tick player input for <see cref="HollowEarthSimulationLoop.Tick"/>.
 /// Zero heap references; safe under arbitrary extreme fuzzing inputs.
 /// </summary>
@@ -226,6 +332,8 @@ public readonly struct HollowEarthTickSummary : IEquatable<HollowEarthTickSummar
 public sealed class HollowEarthSimulationLoop
 {
     public const int DefaultMaxEntities = 64;
+    public const int MaxSkyMantas = 24;
+    public const int MaxCrystalBossWeakpoints = 6;
     public const int FixedTickRateHz = HollowEarthSeedMirror.FixedTickRateHz;
     public const float Dt = RadialGravityCollider.Dt;
 
@@ -273,6 +381,14 @@ public sealed class HollowEarthSimulationLoop
 
     private readonly RadialCaveInEvent[] _caveInScratch = new RadialCaveInEvent[256];
     private readonly DfHydrologyBreachEvent[] _breachScratch = new DfHydrologyBreachEvent[64];
+    private readonly OuterManaSeaBreachSurgeEvent[] _manaSeaSurgeScratch = new OuterManaSeaBreachSurgeEvent[16];
+    private readonly RadialSkyMantaState[] _skyMantas = new RadialSkyMantaState[MaxSkyMantas];
+    private int _skyMantaCount;
+    private RadialFloraField? _floraField;
+
+    private RadialCrystalBossState _crystalBoss;
+    private readonly RadialCrystalBossNode[] _crystalBossNodes = new RadialCrystalBossNode[MaxCrystalBossWeakpoints];
+    private RadialCrystalBossShockwave _crystalBossShockwave;
 
     private bool _pendingStructuralScan;
     private int _pendingScanX;
@@ -282,6 +398,17 @@ public sealed class HollowEarthSimulationLoop
     public ref RadialBodyState PlayerBody => ref _playerBody;
     public ref readonly RadialFlyingMountState FlyingMount => ref _flyingMount;
     public bool IsRidingFlyingMount => _flyingMount.IsSummoned && _flyingMount.IsRidden;
+    public ReadOnlySpan<RadialSkyMantaState> SkyMantas => _skyMantas.AsSpan(0, _skyMantaCount);
+    public int SkyMantaCount => _skyMantaCount;
+    public int RiddenSkyMantaIndex { get; private set; } = -1;
+    public bool IsRidingSkyManta => (uint)RiddenSkyMantaIndex < (uint)_skyMantaCount && _skyMantas[RiddenSkyMantaIndex].IsRidden != 0;
+    public ReadOnlySpan<RadialPlanetoidWaterfallEmitter> PlanetoidWaterfalls => FluidSimulator.WaterfallEmitters;
+    public ReadOnlySpan<OuterManaSeaBreachState> ManaSeaBreaches => FluidSimulator.ManaSeaBreaches;
+    public ReadOnlySpan<AbyssalHydroPuzzleNode> HydroPuzzles => FluidSimulator.HydroPuzzles;
+    public ref readonly RadialCrystalBossState CrystalBoss => ref _crystalBoss;
+    public ReadOnlySpan<RadialCrystalBossNode> CrystalBossNodes => _crystalBossNodes.AsSpan(0, _crystalBoss.TotalWeakpoints);
+    public ref readonly RadialCrystalBossShockwave CrystalBossShockwave => ref _crystalBossShockwave;
+    public int TotalManaSeaSurgeEvents { get; private set; }
 
     public HollowEarthSimulationLoop(
         in HollowSphereConfig config,
@@ -473,7 +600,7 @@ public sealed class HollowEarthSimulationLoop
             body.Flags |= RadialCollisionFlags.Grounded;
 
             float anchorR = planet.Config.HasSolidCore ? MathF.Max(2.0f, planet.Config.CoreRadius) : 3.5f;
-            return new HollowEarthSimulationLoop(
+            var loop = new HollowEarthSimulationLoop(
                 hollow,
                 in field,
                 in body,
@@ -482,6 +609,8 @@ public sealed class HollowEarthSimulationLoop
                 structuralAnchorRadius: anchorR,
                 anchorAtInnerCore: true,
                 maxEntities: maxEntities);
+            loop.InitializeSprint4And5WorldState();
+            return loop;
         }
         else
         {
@@ -514,7 +643,7 @@ public sealed class HollowEarthSimulationLoop
             body.Flags |= RadialCollisionFlags.Grounded;
 
             float anchorR = MathF.Max(hollowConfig.InnerRadius + 1.0f, hollowConfig.OuterRadius - hollowConfig.BedrockLayerThickness);
-            return new HollowEarthSimulationLoop(
+            var loop = new HollowEarthSimulationLoop(
                 hollow,
                 in field,
                 in body,
@@ -523,6 +652,8 @@ public sealed class HollowEarthSimulationLoop
                 structuralAnchorRadius: anchorR,
                 anchorAtInnerCore: false,
                 maxEntities: maxEntities);
+            loop.InitializeSprint4And5WorldState();
+            return loop;
         }
     }
 
@@ -898,9 +1029,25 @@ public sealed class HollowEarthSimulationLoop
     /// </summary>
     public bool TryInjectWater(int worldX, int worldY, int worldZ, byte depth)
     {
-        if (depth == 0 || !FluidSimulator.InBounds(worldX, worldY, worldZ))
+        if (depth == 0)
         {
             return false;
+        }
+
+        if (!FluidSimulator.InBounds(worldX, worldY, worldZ))
+        {
+            if (World.StreamsChunks)
+            {
+                Vector3 gCenter = PlayerDominantPlanetoidIndex >= 0
+                    ? _planetoidField.GetEntry(PlayerDominantPlanetoidIndex).Center
+                    : SphereCenter;
+                float gSign = PlayerDominantPlanetoidIndex >= 0 ? -1.0f : GravitySign;
+                FluidSimulator.RecenterIfNeeded(new Vector3(worldX + 0.5f, worldY + 0.5f, worldZ + 0.5f), World, gCenter, gSign, recenterThresholdVoxels: 1);
+            }
+            if (!FluidSimulator.InBounds(worldX, worldY, worldZ))
+            {
+                return false;
+            }
         }
 
         Voxel existing = World.GetVoxel(worldX, worldY, worldZ);
@@ -909,7 +1056,9 @@ public sealed class HollowEarthSimulationLoop
             return false;
         }
 
-        FluidSimulator.AddWater(worldX, worldY, worldZ, Math.Clamp(depth, (byte)1, (byte)7));
+        byte clampedDepth = Math.Clamp(depth, (byte)1, (byte)7);
+        FluidSimulator.AddWater(worldX, worldY, worldZ, clampedDepth);
+        World.SetVoxel(worldX, worldY, worldZ, Voxel.CreateFluid(MaterialId.LiquidWater, temperatureK: 294, bioluminescence: 48, fluidVolume: (byte)(clampedDepth * 36)));
         return true;
     }
 
@@ -1228,13 +1377,20 @@ public sealed class HollowEarthSimulationLoop
         float safeJumpSpeed = SanitizePositive(input.JumpSpeed, RadialInput.DefaultJumpSpeed, 25.0f);
         Vector3 safeAim = SanitizeUnitVector(input.AimDirection, _playerBody.Forward);
 
-        // 2. Step summoned flying mount & player locomotion (either riding mount in 3D or on-foot radial collider).
+        // 2. Step summoned flying mount, Sky-Manta herds & player locomotion.
         if (_flyingMount.IsSummoned)
         {
             StepFlyingMount(safeMove, input.AimDirection, input.Jump, input.Crouch, safeMoveSpeed);
         }
 
-        if (_flyingMount.IsSummoned && _flyingMount.IsRidden)
+        StepSkyMantaHerds(microTickIndex, safeMove, safeAim, input.Jump, input.Crouch, safeMoveSpeed);
+
+        if (IsRidingSkyManta)
+        {
+            SyncPlayerToSkyManta(ref _skyMantas[RiddenSkyMantaIndex]);
+            UpdatePlayerGravityDomain();
+        }
+        else if (_flyingMount.IsSummoned && _flyingMount.IsRidden)
         {
             SyncPlayerToFlyingMount();
             UpdatePlayerGravityDomain();
@@ -1365,13 +1521,33 @@ public sealed class HollowEarthSimulationLoop
                     strikeSuccess = 1;
                 }
             }
+            else if (TryStrikeCrystalBoss(microTickIndex, out _, out _))
+            {
+                strikeSuccess = 1;
+            }
         }
 
         // 6. Step radial NPC ecology (Mana-Grazers & Predators) using DragonSunLighting & RadialGravityCollider.
         StepNpcEcology(microTickIndex, out int aliveGrazers, out int alivePredators);
 
-        // 7. Step radial 0-7 pressurized fluid simulator and synchronize breaches.
+        // 7. Step radial 0-7 pressurized fluid simulator, Planetoid Waterfalls, Mana Sea Breaches & Hydro-Puzzles.
+        if (World.StreamsChunks)
+        {
+            Vector3 gCenter = PlayerDominantPlanetoidIndex >= 0
+                ? _planetoidField.GetEntry(PlayerDominantPlanetoidIndex).Center
+                : SphereCenter;
+            float gSign = PlayerDominantPlanetoidIndex >= 0 ? -1.0f : GravitySign;
+            FluidSimulator.RecenterIfNeeded(_playerBody.Position, World, gCenter, gSign, recenterThresholdVoxels: 16);
+        }
+        FluidSimulator.StepEmittersBreachesAndPuzzles(microTickIndex, _playerBody.Position, _playerBody.IsGrounded);
         FluidSimulator.Step(microTickIndex);
+
+        int surgeCount = FluidSimulator.DrainManaSeaBreachSurgeEvents(_manaSeaSurgeScratch);
+        if (surgeCount > 0)
+        {
+            TotalManaSeaSurgeEvents += surgeCount;
+        }
+
         int breachCount = FluidSimulator.DrainBreachEvents(_breachScratch);
         for (int i = 0; i < breachCount; i++)
         {
@@ -1383,6 +1559,9 @@ public sealed class HollowEarthSimulationLoop
                 ScheduleStructuralScan(breach.X, breach.Y, breach.Z);
             }
         }
+
+        // 8. Step Cavern Crystal Boss Arena (phase transitions, crystal weakpoint resonance & radial shockwaves).
+        StepCrystalBossArena(microTickIndex);
 
         // 8. Run radial structural scanner when triggered by terrain mutations or explicit request.
         int caveInCount = 0;
@@ -1928,7 +2107,676 @@ public sealed class HollowEarthSimulationLoop
             h = HashFloat(h, e.ManaEnergy);
         }
 
+        for (int i = 0; i < _skyMantaCount; i++)
+        {
+            ref readonly var m = ref _skyMantas[i];
+            h = HashUInt64(h, (ulong)m.Id);
+            h = HashUInt64(h, m.IsRidden);
+            h = HashVector3(h, m.Position);
+            h = HashVector3(h, m.Velocity);
+            h = HashFloat(h, m.WingPhase);
+        }
+
+        h = HashUInt64(h, (ulong)FluidSimulator.WaterfallEmitterCount);
+        h = HashUInt64(h, (ulong)TotalManaSeaSurgeEvents);
+        for (int i = 0; i < FluidSimulator.HydroPuzzleCount; i++)
+        {
+            ref readonly var p = ref FluidSimulator.HydroPuzzles[i];
+            h = HashUInt64(h, p.IsUnlocked);
+            h = HashFloat(h, p.CurrentPressureKPa);
+            h = HashFloat(h, p.GateOpenProgress01);
+        }
+
+        h = HashUInt64(h, (ulong)_crystalBoss.Phase);
+        h = HashUInt64(h, (ulong)_crystalBoss.ActiveWeakpoints);
+        h = HashFloat(h, _crystalBoss.CoreHealth);
+        h = HashUInt64(h, _crystalBoss.ShockwaveCount);
+
         return h;
+    }
+
+    // ------------------------------------------------------------------
+    // Sprint 4 & Sprint 5: Sky-Manta Herds, Planetoid Waterfalls,
+    // Outer Mana Sea Breaches, Hydro-Puzzles & Cavern Crystal Boss Arena
+    // ------------------------------------------------------------------
+
+    public void SetFloraField(RadialFloraField? floraField) => _floraField = floraField;
+
+    public void InitializeSprint4And5WorldState()
+    {
+        SpawnDefaultSkyMantaHerd();
+        InitializeDefaultPlanetoidWaterfalls();
+        InitializeDefaultManaSeaBreachesAndHydroPuzzles();
+        InitializeCrystalBossArena();
+    }
+
+    public int SpawnDefaultSkyMantaHerd(int herdCount = 18)
+    {
+        int targetCount = Math.Clamp(herdCount, 0, MaxSkyMantas);
+        _skyMantaCount = 0;
+        RiddenSkyMantaIndex = -1;
+
+        ulong seed = HollowEarthSeedMirror.DeriveSubSeed(WorldSeed, "hollow_sky_mantas"u8);
+        int dragonRingCount = Math.Min(6, targetCount);
+
+        for (int i = 0; i < dragonRingCount && _skyMantaCount < targetCount; i++)
+        {
+            seed = HollowEarthSeedMirror.SplitMix64(seed);
+            float azimuth = (i / (float)Math.Max(1, dragonRingCount)) * MathF.Tau;
+            float elev = -0.35f + (((seed & 0xFFFFUL) / 65535.0f) * 0.70f);
+            float orbitR = IsPlanetoid ? (_planetoidConfig.EffectiveOuterRadius + 14.0f) : 78.0f + ((i % 3) * 18.0f);
+            Vector3 radialDir = Vector3.Normalize(new Vector3(MathF.Cos(azimuth), elev, MathF.Sin(azimuth)));
+            Vector3 pos = SphereCenter + (radialDir * orbitR);
+            Vector3 tangentFwd = NormalizeOrFallback(Vector3.Cross(Vector3.UnitY, radialDir), Vector3.UnitX);
+            Vector3 up = -radialDir;
+
+            _skyMantas[_skyMantaCount++] = new RadialSkyMantaState
+            {
+                Id = _skyMantaCount,
+                Position = pos,
+                Velocity = tangentFwd * 11.0f,
+                Forward = tangentFwd,
+                Up = up,
+                WingPhase = (i * 0.85f) % MathF.Tau,
+                Stamina = 100.0f,
+                Scale = i == 0 ? 1.55f : (1.10f + (((seed >> 16) & 0xFFUL) / 255.0f) * 0.35f),
+                OrbitRadius = orbitR,
+                OrbitPhase = azimuth,
+                Bioluminescence01 = 0.75f + (i == 0 ? 0.25f : 0.0f),
+                AnchorPlanetoidIndex = -1,
+                Alive = 1,
+                IsRideable = 1,
+                IsRidden = 0,
+                FlockRole = i == 0 ? (byte)0 : (byte)1
+            };
+        }
+
+        if (HasFloatingPlanetoids)
+        {
+            int pCount = _planetoidField.Count;
+            int idx = 0;
+            while (_skyMantaCount < targetCount && pCount > 0)
+            {
+                int pIdx = idx % pCount;
+                int subIdx = idx / pCount;
+                idx++;
+
+                seed = HollowEarthSeedMirror.SplitMix64(seed);
+                FloatingPlanetoidEntry planet = _planetoidField.GetEntry(pIdx);
+                float azimuth = (subIdx * 2.094395f) + (pIdx * 0.7f);
+                float elev = 0.35f - (subIdx * 0.25f);
+                float orbitR = planet.EffectiveOuterRadius + 14.0f + ((subIdx % 2) * 7.0f);
+                Vector3 localDir = Vector3.Normalize(new Vector3(MathF.Cos(azimuth), elev, MathF.Sin(azimuth)));
+                Vector3 pos = planet.Center + (localDir * orbitR);
+                Vector3 tangentFwd = NormalizeOrFallback(Vector3.Cross(Vector3.UnitY, localDir), Vector3.UnitZ);
+
+                _skyMantas[_skyMantaCount++] = new RadialSkyMantaState
+                {
+                    Id = _skyMantaCount,
+                    Position = pos,
+                    Velocity = tangentFwd * 9.5f,
+                    Forward = tangentFwd,
+                    Up = localDir,
+                    WingPhase = (_skyMantaCount * 0.63f) % MathF.Tau,
+                    Stamina = 100.0f,
+                    Scale = subIdx == 0 ? 1.40f : 0.95f + (((seed >> 8) & 0xFFUL) / 255.0f) * 0.30f,
+                    OrbitRadius = orbitR,
+                    OrbitPhase = azimuth,
+                    Bioluminescence01 = 0.85f,
+                    AnchorPlanetoidIndex = pIdx,
+                    Alive = 1,
+                    IsRideable = 1,
+                    IsRidden = 0,
+                    FlockRole = subIdx == 0 ? (byte)0 : (subIdx == 2 ? (byte)2 : (byte)1)
+                };
+            }
+        }
+
+        return _skyMantaCount;
+    }
+
+    public int InitializeDefaultPlanetoidWaterfalls()
+    {
+        FluidSimulator.ClearWaterfallEmitters();
+        if (!HasFloatingPlanetoids || HollowWorld == null)
+        {
+            return 0;
+        }
+
+        ulong wfSeed = HollowEarthSeedMirror.DeriveSubSeed(WorldSeed, "planetoid_waterfalls"u8);
+        int count = 0;
+
+        for (int pIdx = 0; pIdx < _planetoidField.Count; pIdx++)
+        {
+            FloatingPlanetoidEntry planet = _planetoidField.GetEntry(pIdx);
+            for (int w = 0; w < 2; w++)
+            {
+                wfSeed = HollowEarthSeedMirror.SplitMix64(wfSeed);
+                Vector3 sourcePos;
+                Vector3 outwardDir;
+
+                if (w == 0 && _floraField != null && _floraField.TryFindPlanetoidWaterfallOasis(pIdx, planet.Center, SphereCenter, out sourcePos, out outwardDir))
+                {
+                    outwardDir = NormalizeOrFallback(sourcePos - SphereCenter, outwardDir);
+                }
+                else
+                {
+                    Vector3 baseOutward = NormalizeOrFallback(planet.Center - SphereCenter, Vector3.UnitY);
+                    Vector3 perturbed = PerturbDirection(baseOutward, wfSeed, 0.42f);
+                    float surfR = PlanetoidGenerator.EvaluateLocalSurfaceRadius(in planet.Config, perturbed);
+                    sourcePos = planet.Center + (perturbed * (surfR + 0.35f));
+                    outwardDir = NormalizeOrFallback(sourcePos - SphereCenter, baseOutward);
+                }
+
+                float shellR = HollowSphereGenerator.EvaluateLocalInnerRadius(in _hollowConfig, outwardDir);
+                Vector3 targetPos = SphereCenter + (outwardDir * MathF.Max(2.0f, shellR - 0.5f));
+                float dropDist = Vector3.Distance(sourcePos, targetPos);
+                if (dropDist < 6.0f) continue;
+
+                var emitter = new RadialPlanetoidWaterfallEmitter
+                {
+                    Id = count + 1,
+                    PlanetoidIndex = pIdx,
+                    SourcePosition = sourcePos,
+                    RadialOutwardDir = outwardDir,
+                    FlowTargetPosition = targetPos,
+                    WidthMeters = 5.5f + ((wfSeed & 0xFFUL) / 255.0f) * 3.5f,
+                    DropDistanceMeters = dropDist,
+                    FlowRateLitersPerSec = 180.0f + (((wfSeed >> 8) & 0xFFUL) / 255.0f) * 140.0f,
+                    PlumePhase = (count * 1.1f) % MathF.Tau,
+                    Active = 1,
+                    InjectsIntoFluidGrid = 1
+                };
+                if (FluidSimulator.RegisterWaterfallEmitter(in emitter) >= 0)
+                {
+                    count++;
+                }
+            }
+        }
+
+        return count;
+    }
+
+    public void InitializeDefaultManaSeaBreachesAndHydroPuzzles()
+    {
+        FluidSimulator.ClearManaSeaBreaches();
+        FluidSimulator.ClearHydroPuzzles();
+        if (HollowWorld == null) return;
+
+        ulong bSeed = HollowEarthSeedMirror.DeriveSubSeed(WorldSeed, "mana_sea_breaches"u8);
+        ReadOnlySpan<Vector3> breachDirs =
+        [
+            NormalizeOrFallback(new Vector3(0.18f, -0.96f, 0.21f), -Vector3.UnitY),
+            NormalizeOrFallback(new Vector3(0.95f, -0.12f, 0.28f), Vector3.UnitX),
+            NormalizeOrFallback(new Vector3(-0.22f, 0.94f, -0.25f), Vector3.UnitY),
+            NormalizeOrFallback(new Vector3(-0.92f, 0.15f, -0.35f), -Vector3.UnitX)
+        ];
+
+        for (int i = 0; i < breachDirs.Length; i++)
+        {
+            bSeed = HollowEarthSeedMirror.SplitMix64(bSeed);
+            Vector3 dir = breachDirs[i];
+            float innerR = HollowSphereGenerator.EvaluateLocalInnerRadius(in _hollowConfig, dir);
+            Vector3 breachPos = SphereCenter + (dir * (innerR + 1.5f));
+            Vector3 inwardDir = -dir;
+            float jetLen = Math.Clamp(_hollowConfig.InnerRadius * 0.16f, 12.0f, 52.0f);
+
+            var breach = new OuterManaSeaBreachState
+            {
+                Id = i + 1,
+                BreachPosition = breachPos,
+                InwardJetDirection = inwardDir,
+                OuterRadiusMeters = _hollowConfig.OuterRadius,
+                PressureHeadKPa = i == 0 ? 340.0f : 0.0f,
+                JetLengthMeters = jetLen,
+                JetRadiusMeters = 3.2f,
+                SurgeIntensity01 = i == 0 ? 0.88f : 0.0f,
+                TriggeredTick = 0UL,
+                DurationTicks = i == 0 ? 0UL : 600UL,
+                LinkedSluiceIndex = i,
+                IsActive = i == 0 ? (byte)1 : (byte)0,
+                SealedBySluice = 0
+            };
+            int breachIdx = FluidSimulator.RegisterManaSeaBreach(in breach);
+
+            // Place paired Abyssal Pressure Hydro-Puzzle sluice & plate ~14m tangentially from the breach basin
+            Vector3 refAxis = MathF.Abs(inwardDir.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX;
+            Vector3 tan = NormalizeOrFallback(Vector3.Cross(refAxis, inwardDir), Vector3.UnitX);
+            Vector3 side = NormalizeOrFallback(Vector3.Cross(inwardDir, tan), Vector3.UnitZ);
+
+            Vector3 gateDir = NormalizeOrFallback(dir + (tan * (12.0f / MathF.Max(20.0f, _hollowConfig.InnerRadius))), dir);
+            float gateShellR = HollowSphereGenerator.EvaluateLocalInnerRadius(in _hollowConfig, gateDir);
+            Vector3 gatePos = SphereCenter + (gateDir * (gateShellR - 0.35f));
+
+            Vector3 plateDir = NormalizeOrFallback(gateDir + (side * (4.5f / MathF.Max(20.0f, _hollowConfig.InnerRadius))), gateDir);
+            float plateShellR = HollowSphereGenerator.EvaluateLocalInnerRadius(in _hollowConfig, plateDir);
+            Vector3 platePos = SphereCenter + (plateDir * (plateShellR - 0.25f));
+
+            var puzzle = new AbyssalHydroPuzzleNode
+            {
+                Id = i + 1,
+                PlatePosition = platePos,
+                SluiceGatePosition = gatePos,
+                NormalUp = -gateDir,
+                FlowDirection = NormalizeOrFallback(Vector3.Cross(-gateDir, side), tan),
+                RequiredPressureKPa = 14.0f,
+                CurrentPressureKPa = 0.0f,
+                InjectedPressureBoostKPa = 0.0f,
+                GateOpenProgress01 = 0.0f,
+                PlateDepress01 = 0.0f,
+                LinkedBreachIndex = breachIdx,
+                IsPressurized = 0,
+                IsUnlocked = 0,
+                LatchUnlocked = 1
+            };
+            FluidSimulator.RegisterHydroPuzzleNode(in puzzle);
+        }
+    }
+
+    public void InitializeCrystalBossArena()
+    {
+        Vector3 arenaDir = NormalizeOrFallback(new Vector3(-0.18f, -0.96f, 0.22f), -Vector3.UnitY);
+        float arenaR = IsPlanetoid
+            ? PlanetoidGenerator.EvaluateLocalSurfaceRadius(in _planetoidConfig, arenaDir)
+            : HollowSphereGenerator.EvaluateLocalInnerRadius(in _hollowConfig, arenaDir);
+
+        Vector3 arenaUp = IsPlanetoid ? arenaDir : -arenaDir;
+        Vector3 arenaCenter = SphereCenter + (arenaDir * (IsPlanetoid ? arenaR + 0.3f : MathF.Max(2.0f, arenaR - 0.3f)));
+        float arenaRadius = IsPlanetoid ? Math.Clamp(_planetoidConfig.Radius * 0.45f, 8.0f, 16.0f) : Math.Clamp(_hollowConfig.InnerRadius * 0.055f, 10.0f, 22.0f);
+
+        _crystalBoss = new RadialCrystalBossState
+        {
+            ArenaCenter = arenaCenter,
+            ArenaUp = arenaUp,
+            CorePosition = arenaCenter + (arenaUp * 5.2f),
+            ArenaRadiusMeters = arenaRadius,
+            CoreHealth = 600.0f,
+            CoreMaxHealth = 600.0f,
+            ShieldIntegrity01 = 1.0f,
+            PulsePhase = 0.0f,
+            Phase = CrystalBossPhase.CrystalShielded,
+            ArenaActive = 1,
+            BossDefeated = 0,
+            ActiveWeakpoints = MaxCrystalBossWeakpoints,
+            TotalWeakpoints = MaxCrystalBossWeakpoints,
+            NextShockwaveTick = 120UL,
+            ShockwaveCount = 0UL
+        };
+
+        Vector3 refAxis = MathF.Abs(arenaUp.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX;
+        Vector3 tanU = NormalizeOrFallback(Vector3.Cross(refAxis, arenaUp), Vector3.UnitX);
+        Vector3 tanV = NormalizeOrFallback(Vector3.Cross(arenaUp, tanU), Vector3.UnitZ);
+
+        float ringRadius = arenaRadius * 0.72f;
+        for (int i = 0; i < MaxCrystalBossWeakpoints; i++)
+        {
+            float angle = (i / (float)MaxCrystalBossWeakpoints) * MathF.Tau;
+            Vector3 radialOffset = (tanU * MathF.Cos(angle) + tanV * MathF.Sin(angle)) * ringRadius;
+            Vector3 approxPos = arenaCenter + radialOffset;
+            Vector3 nodeDir = NormalizeOrFallback(approxPos - SphereCenter, arenaDir);
+            float nodeR = IsPlanetoid
+                ? PlanetoidGenerator.EvaluateLocalSurfaceRadius(in _planetoidConfig, nodeDir)
+                : HollowSphereGenerator.EvaluateLocalInnerRadius(in _hollowConfig, nodeDir);
+            Vector3 nodePos = SphereCenter + (nodeDir * (IsPlanetoid ? nodeR : MathF.Max(2.0f, nodeR - 0.1f)));
+            Vector3 nodeUp = IsPlanetoid ? nodeDir : -nodeDir;
+
+            _crystalBossNodes[i] = new RadialCrystalBossNode
+            {
+                NodeId = i + 1,
+                Position = nodePos,
+                UpDirection = nodeUp,
+                Health = 120.0f,
+                MaxHealth = 120.0f,
+                ResonanceCharge01 = 0.5f,
+                CrystalHeightMeters = 4.8f + ((i & 1) * 1.4f),
+                Destroyed = 0,
+                Vulnerable = 1
+            };
+        }
+
+        _crystalBossShockwave = new RadialCrystalBossShockwave
+        {
+            Origin = arenaCenter,
+            NormalUp = arenaUp,
+            CurrentRadiusMeters = 0.0f,
+            MaxRadiusMeters = arenaRadius * 1.25f,
+            ExpansionSpeedMs = 14.0f,
+            Damage = 18.0f,
+            Active = 0
+        };
+    }
+
+    public bool TryMountOrDismountSkyManta(float maxDistance = 8.5f)
+    {
+        if (IsRidingSkyManta)
+        {
+            return TryDismountSkyManta();
+        }
+        return TryMountNearestSkyManta(maxDistance);
+    }
+
+    public bool TryMountNearestSkyManta(float maxDistance = 8.5f)
+    {
+        if (_skyMantaCount == 0) return false;
+        float maxDistSq = (float.IsFinite(maxDistance) && maxDistance > 0.0f) ? maxDistance * maxDistance : 64.0f;
+        int bestIdx = -1;
+        float bestDistSq = maxDistSq;
+
+        for (int i = 0; i < _skyMantaCount; i++)
+        {
+            ref readonly var m = ref _skyMantas[i];
+            if (m.Alive == 0 || m.IsRideable == 0) continue;
+            float dSq = Vector3.DistanceSquared(m.Position, _playerBody.Position);
+            if (dSq <= bestDistSq)
+            {
+                bestDistSq = dSq;
+                bestIdx = i;
+            }
+        }
+
+        if (bestIdx < 0) return false;
+
+        if (_flyingMount.IsSummoned && _flyingMount.IsRidden)
+        {
+            _flyingMount.IsRidden = false;
+        }
+        if (RiddenSkyMantaIndex >= 0 && RiddenSkyMantaIndex < _skyMantaCount)
+        {
+            _skyMantas[RiddenSkyMantaIndex].IsRidden = 0;
+        }
+
+        _skyMantas[bestIdx].IsRidden = 1;
+        RiddenSkyMantaIndex = bestIdx;
+        SyncPlayerToSkyManta(ref _skyMantas[bestIdx]);
+        UpdatePlayerGravityDomain();
+        return true;
+    }
+
+    public bool TryDismountSkyManta()
+    {
+        if (!IsRidingSkyManta) return false;
+        ref var m = ref _skyMantas[RiddenSkyMantaIndex];
+        m.IsRidden = 0;
+        RiddenSkyMantaIndex = -1;
+
+        Vector3 localUp = m.Up;
+        if (HasFloatingPlanetoids)
+        {
+            _planetoidField.EvaluateGravity(m.Position, out Vector3 gDir, out _, out _);
+            if (IsFinite(gDir) && gDir.LengthSquared() > 1e-8f) localUp = -Vector3.Normalize(gDir);
+        }
+        else
+        {
+            RadialGravityCollider.ComputeGravityAndUp(m.Position, SphereCenter, m.Up, out _, out localUp, GravitySign);
+        }
+
+        _playerBody.Position = m.Position + (localUp * (0.55f * m.Scale));
+        _playerBody.Up = localUp;
+        _playerBody.SurfaceNormal = localUp;
+        RadialGravityCollider.UpdateTangentFrame(localUp, m.Up, m.Forward, out _playerBody.Forward, out _playerBody.Right);
+        _playerBody.Velocity = m.Velocity * 0.35f;
+        _playerBody.Flags &= ~RadialCollisionFlags.Grounded;
+        UpdatePlayerGravityDomain();
+        return true;
+    }
+
+    public bool TryTriggerManaSeaBreach(int breachIndex, ulong microTickIndex, float surgeIntensity = 1.0f) =>
+        FluidSimulator.TriggerManaSeaBreach(breachIndex, microTickIndex, surgeIntensity);
+
+    public bool TryPressurizeHydroPuzzle(int puzzleIndex, float pressureKPa = 20.0f) =>
+        FluidSimulator.TryPressurizeHydroPuzzle(puzzleIndex, pressureKPa);
+
+    public bool TryStrikeCrystalBoss(ulong microTickIndex, out float damageDealt, out int hitWeakpointIndex)
+    {
+        damageDealt = 0.0f;
+        hitWeakpointIndex = -1;
+        if (_crystalBoss.BossDefeated != 0 || _crystalBoss.Phase == CrystalBossPhase.Shattered)
+        {
+            return false;
+        }
+
+        StrikerGeometry striker = PlayerStriker;
+        float baseDamage = Math.Clamp((striker.KineticEnergyJoules * (0.28f + 0.18f * striker.SharpnessRatio)) / 6.0f, 15.0f, 180.0f);
+
+        for (int i = 0; i < _crystalBoss.TotalWeakpoints; i++)
+        {
+            ref var node = ref _crystalBossNodes[i];
+            if (node.Destroyed != 0) continue;
+            if (Vector3.DistanceSquared(_playerBody.Position, node.Position) <= (MaxReachMeters + 2.0f) * (MaxReachMeters + 2.0f))
+            {
+                node.Health = MathF.Max(0.0f, node.Health - baseDamage);
+                damageDealt = baseDamage;
+                hitWeakpointIndex = i;
+                if (node.Health <= 0.0f)
+                {
+                    node.Destroyed = 1;
+                    node.Vulnerable = 0;
+                    _crystalBoss.ActiveWeakpoints = Math.Max(0, _crystalBoss.ActiveWeakpoints - 1);
+                    _crystalBoss.ShieldIntegrity01 = _crystalBoss.TotalWeakpoints > 0
+                        ? _crystalBoss.ActiveWeakpoints / (float)_crystalBoss.TotalWeakpoints
+                        : 0.0f;
+                    if (_crystalBoss.ActiveWeakpoints == 0)
+                    {
+                        _crystalBoss.Phase = CrystalBossPhase.Overcharged;
+                    }
+                }
+                TotalKineticStrikes++;
+                return true;
+            }
+        }
+
+        if (_crystalBoss.ActiveWeakpoints == 0 &&
+            Vector3.DistanceSquared(_playerBody.Position, _crystalBoss.CorePosition) <= (MaxReachMeters + 4.0f) * (MaxReachMeters + 4.0f))
+        {
+            _crystalBoss.CoreHealth = MathF.Max(0.0f, _crystalBoss.CoreHealth - baseDamage);
+            damageDealt = baseDamage;
+            TotalKineticStrikes++;
+            if (_crystalBoss.CoreHealth <= 0.0f)
+            {
+                _crystalBoss.Phase = CrystalBossPhase.Shattered;
+                _crystalBoss.BossDefeated = 1;
+                _crystalBossShockwave.Active = 0;
+            }
+            return true;
+        }
+
+        return false;
+    }
+
+    private void SyncPlayerToSkyManta(ref readonly RadialSkyMantaState m)
+    {
+        _playerBody.Position = m.Position + (m.Up * (0.55f * m.Scale));
+        _playerBody.Velocity = m.Velocity;
+        _playerBody.Up = m.Up;
+        _playerBody.Forward = m.Forward;
+        _playerBody.Right = m.Right;
+        _playerBody.SurfaceNormal = m.Up;
+        _playerBody.Flags = RadialCollisionFlags.None;
+    }
+
+    private void StepSkyMantaHerds(
+        ulong microTickIndex,
+        Vector2 safeMove,
+        Vector3 safeAim,
+        bool jumpAscend,
+        bool crouchDescend,
+        float safeMoveSpeed)
+    {
+        float outerClampR = IsPlanetoid
+            ? _planetoidConfig.EffectiveOuterRadius + 30.0f
+            : MathF.Max(20.0f, _hollowConfig.InnerRadius - 6.0f);
+
+        for (int i = 0; i < _skyMantaCount; i++)
+        {
+            ref var m = ref _skyMantas[i];
+            if (m.Alive == 0) continue;
+
+            if (m.IsRidden != 0)
+            {
+                Vector3 localGravUp = m.Up;
+                if (HasFloatingPlanetoids)
+                {
+                    _planetoidField.EvaluateGravity(m.Position, out Vector3 gDir, out _, out _);
+                    if (IsFinite(gDir) && gDir.LengthSquared() > 1e-8f) localGravUp = -Vector3.Normalize(gDir);
+                }
+                else
+                {
+                    RadialGravityCollider.ComputeGravityAndUp(m.Position, SphereCenter, m.Up, out _, out localGravUp, GravitySign);
+                }
+
+                Vector3 fwd = NormalizeOrFallback(safeAim, m.Forward);
+                Vector3 up = NormalizeOrFallback(localGravUp - fwd * Vector3.Dot(localGravUp, fwd), m.Up);
+                Vector3 right = NormalizeOrFallback(Vector3.Cross(up, fwd), Vector3.UnitX);
+                float climb = (jumpAscend ? 1.0f : 0.0f) - (crouchDescend ? 1.0f : 0.0f);
+                float speedScale = Math.Clamp(safeMoveSpeed / RadialInput.DefaultMoveSpeed, 0.4f, 2.5f);
+                Vector3 wish = (fwd * (safeMove.Y * 22.0f * speedScale)) + (right * (safeMove.X * 18.0f * speedScale)) + (localGravUp * (climb * 12.0f * speedScale));
+                m.Velocity = Vector3.Lerp(m.Velocity, wish, 1.0f - MathF.Exp(-8.0f * Dt));
+                m.Position += m.Velocity * Dt;
+
+                // Resolve smooth SDF collision so ridden Sky-Mantas never clip into terrain or planetoids
+                float sdf = HasFloatingPlanetoids
+                    ? new RadialGravityCollider.CompositeHollowEarthSdfEvaluator(in _hollowConfig, in _planetoidField).EvaluateSdf(m.Position)
+                    : (IsPlanetoid
+                        ? new RadialGravityCollider.PlanetoidSdfEvaluator(in _planetoidConfig).EvaluateSdf(m.Position)
+                        : new RadialGravityCollider.HollowSphereSdfEvaluator(in _hollowConfig).EvaluateSdf(m.Position));
+                float minClear = 0.75f * m.Scale;
+                if (float.IsFinite(sdf) && sdf < minClear)
+                {
+                    Vector3 sdfNormal = HasFloatingPlanetoids
+                        ? new RadialGravityCollider.CompositeHollowEarthSdfEvaluator(in _hollowConfig, in _planetoidField).EvaluateSdfNormal(m.Position)
+                        : (IsPlanetoid
+                            ? new RadialGravityCollider.PlanetoidSdfEvaluator(in _planetoidConfig).EvaluateSdfNormal(m.Position)
+                            : new RadialGravityCollider.HollowSphereSdfEvaluator(in _hollowConfig).EvaluateSdfNormal(m.Position));
+                    sdfNormal = NormalizeOrFallback(sdfNormal, localGravUp);
+                    m.Position += sdfNormal * (minClear - sdf);
+                    float vn = Vector3.Dot(m.Velocity, sdfNormal);
+                    if (vn < 0.0f) m.Velocity -= sdfNormal * vn;
+                }
+
+                m.Forward = fwd;
+                m.Up = up;
+                m.WingPhase = (m.WingPhase + (Dt * (8.5f + MathF.Abs(climb) * 3.0f))) % MathF.Tau;
+                m.Stamina = jumpAscend ? MathF.Max(0.0f, m.Stamina - (2.0f * Dt)) : MathF.Min(100.0f, m.Stamina + (12.0f * Dt));
+                continue;
+            }
+
+            Vector3 anchorCenter = SphereCenter;
+            if (HasFloatingPlanetoids && m.AnchorPlanetoidIndex >= 0 && m.AnchorPlanetoidIndex < _planetoidField.Count)
+            {
+                anchorCenter = _planetoidField.GetEntry(m.AnchorPlanetoidIndex).Center;
+            }
+
+            Vector3 rel = m.Position - anchorCenter;
+            float dist = rel.Length();
+            Vector3 radialDir = dist > 1e-4f ? rel / dist : Vector3.UnitX;
+
+            m.OrbitPhase = (m.OrbitPhase + (Dt * (m.AnchorPlanetoidIndex < 0 ? 0.14f : 0.36f))) % MathF.Tau;
+            Vector3 tangentFwd = NormalizeOrFallback(Vector3.Cross(Vector3.UnitY, radialDir), Vector3.UnitZ);
+            float radialSpring = (m.OrbitRadius - dist) * 0.85f;
+            float verticalWave = MathF.Sin(m.OrbitPhase * 2.0f + i) * 3.2f;
+
+            // Boids separation & leader cohesion within same herd
+            Vector3 sep = Vector3.Zero;
+            Vector3 coh = Vector3.Zero;
+            int herdPeers = 0;
+            for (int j = 0; j < _skyMantaCount; j++)
+            {
+                if (i == j || _skyMantas[j].Alive == 0) continue;
+                Vector3 diff = m.Position - _skyMantas[j].Position;
+                float dSq = diff.LengthSquared();
+                if (dSq > 1e-4f && dSq < 64.0f)
+                {
+                    sep += (diff / dSq) * 14.0f;
+                }
+                if (_skyMantas[j].AnchorPlanetoidIndex == m.AnchorPlanetoidIndex)
+                {
+                    coh += _skyMantas[j].Position;
+                    herdPeers++;
+                }
+            }
+            Vector3 cohesionForce = herdPeers > 0 ? ((coh / herdPeers) - m.Position) * 0.12f : Vector3.Zero;
+
+            float thermalBoost = 0.0f;
+            if (_floraField != null)
+            {
+                thermalBoost = _floraField.EvaluateCanopyThermalUpdraft(m.Position, 38.0f, out _, out _);
+                m.Stamina = MathF.Min(100.0f, m.Stamina + (thermalBoost * 18.0f * Dt));
+            }
+
+            float cruiseSpeed = m.AnchorPlanetoidIndex < 0 ? 13.5f : 10.5f;
+            Vector3 desiredVel = (tangentFwd * cruiseSpeed) + (radialDir * radialSpring) + (Vector3.UnitY * (verticalWave + thermalBoost * 2.5f)) + sep + cohesionForce;
+            m.Velocity = Vector3.Lerp(m.Velocity, desiredVel, 1.0f - MathF.Exp(-3.5f * Dt));
+            m.Position += m.Velocity * Dt;
+
+            // Soft shell boundary guard so mantas remain inside cavity airspace
+            Vector3 fromHollow = m.Position - SphereCenter;
+            float hollowDist = fromHollow.Length();
+            if (!IsPlanetoid && hollowDist > outerClampR && hollowDist > 1e-4f)
+            {
+                m.Position = SphereCenter + ((fromHollow / hollowDist) * outerClampR);
+            }
+
+            if (m.Velocity.LengthSquared() > 1e-4f)
+            {
+                m.Forward = Vector3.Normalize(m.Velocity);
+            }
+            Vector3 targetUp = m.AnchorPlanetoidIndex < 0
+                ? NormalizeOrFallback(SphereCenter - m.Position, Vector3.UnitY)
+                : NormalizeOrFallback(m.Position - anchorCenter, Vector3.UnitY);
+            m.Up = NormalizeOrFallback(targetUp - m.Forward * Vector3.Dot(targetUp, m.Forward), Vector3.UnitY);
+            m.WingPhase = (m.WingPhase + (Dt * (5.2f + thermalBoost * 2.0f))) % MathF.Tau;
+        }
+    }
+
+    private void StepCrystalBossArena(ulong microTickIndex)
+    {
+        if (_crystalBoss.TotalWeakpoints == 0 || _crystalBoss.BossDefeated != 0)
+        {
+            return;
+        }
+
+        _crystalBoss.PulsePhase = (_crystalBoss.PulsePhase + (Dt * 2.4f)) % MathF.Tau;
+        float distSq = Vector3.DistanceSquared(_playerBody.Position, _crystalBoss.ArenaCenter);
+        float activeRange = _crystalBoss.ArenaRadiusMeters * 1.45f;
+        _crystalBoss.ArenaActive = distSq <= activeRange * activeRange ? (byte)1 : (byte)0;
+
+        for (int i = 0; i < _crystalBoss.TotalWeakpoints; i++)
+        {
+            ref var node = ref _crystalBossNodes[i];
+            if (node.Destroyed != 0) continue;
+            node.ResonanceCharge01 = 0.5f + 0.5f * MathF.Sin(_crystalBoss.PulsePhase + (i * 1.047f));
+        }
+
+        if (_crystalBossShockwave.Active != 0)
+        {
+            _crystalBossShockwave.CurrentRadiusMeters += _crystalBossShockwave.ExpansionSpeedMs * Dt;
+            if (_crystalBoss.ArenaActive != 0 && _playerBody.IsGrounded)
+            {
+                Vector3 toPlayer = _playerBody.Position - _crystalBossShockwave.Origin;
+                Vector3 tangentOffset = toPlayer - (_crystalBossShockwave.NormalUp * Vector3.Dot(toPlayer, _crystalBossShockwave.NormalUp));
+                float r = tangentOffset.Length();
+                if (MathF.Abs(r - _crystalBossShockwave.CurrentRadiusMeters) <= 1.25f)
+                {
+                    Vector3 pushDir = r > 1e-4f ? tangentOffset / r : _playerBody.Forward;
+                    _playerBody.Velocity += (pushDir * 8.5f) + (_crystalBossShockwave.NormalUp * 4.5f);
+                    _playerBody.Flags &= ~RadialCollisionFlags.Grounded;
+                }
+            }
+
+            if (_crystalBossShockwave.CurrentRadiusMeters >= _crystalBossShockwave.MaxRadiusMeters)
+            {
+                _crystalBossShockwave.Active = 0;
+            }
+        }
+        else if (_crystalBoss.ArenaActive != 0 && microTickIndex >= _crystalBoss.NextShockwaveTick)
+        {
+            _crystalBossShockwave.Active = 1;
+            _crystalBossShockwave.Origin = _crystalBoss.ArenaCenter;
+            _crystalBossShockwave.NormalUp = _crystalBoss.ArenaUp;
+            _crystalBossShockwave.CurrentRadiusMeters = 1.0f;
+            _crystalBoss.ShockwaveCount++;
+            _crystalBoss.NextShockwaveTick = microTickIndex + 210UL;
+        }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

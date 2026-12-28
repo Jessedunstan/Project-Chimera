@@ -24,7 +24,10 @@ public enum RadialCollisionFlags : byte
     Wall = 1 << 2,
 
     /// <summary>An automatic radial step-up along local up (-gDir) succeeded this tick.</summary>
-    SteppedUp = 1 << 3
+    SteppedUp = 1 << 3,
+
+    /// <summary>The body capsule is currently overlapping fluid water voxels.</summary>
+    InWater = 1 << 4
 }
 
 /// <summary>
@@ -91,6 +94,7 @@ public struct RadialBodyState
     public readonly bool HitCeiling => (Flags & RadialCollisionFlags.Ceiling) != 0;
     public readonly bool HitWall => (Flags & RadialCollisionFlags.Wall) != 0;
     public readonly bool SteppedUp => (Flags & RadialCollisionFlags.SteppedUp) != 0;
+    public readonly bool IsInWater => (Flags & RadialCollisionFlags.InWater) != 0;
     public readonly Vector3 GravityDirection => -Up;
 }
 
@@ -351,13 +355,26 @@ public static class RadialGravityCollider
         }
 
         bool jumped = input.Jump && wasGrounded;
-        if (jumped)
+        bool inWater = IsCapsuleInWater(world, pos, up, height);
+        if (inWater)
         {
-            vUp = input.JumpSpeed;
+            if (input.Jump)
+            {
+                vUp = MathF.Max(vUp, 4.2f);
+            }
+            vUp = (vUp * 0.90f) - (gravityAccel * 0.15f * Dt);
+            tangentVel *= 0.72f;
         }
+        else
+        {
+            if (jumped)
+            {
+                vUp = input.JumpSpeed;
+            }
 
-        // Radial gravity accelerates along +gDir (which is -up).
-        vUp -= gravityAccel * Dt;
+            // Radial gravity accelerates along +gDir (which is -up).
+            vUp -= gravityAccel * Dt;
+        }
 
         float term = MathF.Abs(input.TerminalVelocity);
         vUp = Math.Clamp(vUp, -term, term);
@@ -547,6 +564,7 @@ public static class RadialGravityCollider
         if (hitCeiling) flags |= RadialCollisionFlags.Ceiling;
         if (hitWall) flags |= RadialCollisionFlags.Wall;
         if (steppedUp) flags |= RadialCollisionFlags.SteppedUp;
+        if (inWater) flags |= RadialCollisionFlags.InWater;
         body.Flags = flags;
 
         _ = finalGDir;
@@ -825,12 +843,25 @@ public static class RadialGravityCollider
         }
 
         bool jumped = input.Jump && wasGrounded;
-        if (jumped)
+        bool inWater = IsCapsuleInWater(world, pos, up, height);
+        if (inWater)
         {
-            vUp = input.JumpSpeed;
+            if (input.Jump)
+            {
+                vUp = MathF.Max(vUp, 4.2f);
+            }
+            vUp = (vUp * 0.90f) - (localGravityAccel * 0.15f * Dt);
+            tangentVel *= 0.72f;
         }
+        else
+        {
+            if (jumped)
+            {
+                vUp = input.JumpSpeed;
+            }
 
-        vUp -= localGravityAccel * Dt;
+            vUp -= localGravityAccel * Dt;
+        }
 
         float term = MathF.Abs(input.TerminalVelocity);
         vUp = Math.Clamp(vUp, -term, term);
@@ -1034,7 +1065,26 @@ public static class RadialGravityCollider
         if (hitCeiling) flags |= RadialCollisionFlags.Ceiling;
         if (hitWall) flags |= RadialCollisionFlags.Wall;
         if (steppedUp) flags |= RadialCollisionFlags.SteppedUp;
+        if (inWater) flags |= RadialCollisionFlags.InWater;
         body.Flags = flags;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsCapsuleInWater(IVoxelVolume world, Vector3 feetPos, Vector3 up, float height)
+    {
+        for (int k = 0; k < 3; k++)
+        {
+            Vector3 probe = feetPos + (up * (0.2f + k * (height * 0.35f)));
+            int wx = (int)MathF.Floor(probe.X);
+            int wy = (int)MathF.Floor(probe.Y);
+            int wz = (int)MathF.Floor(probe.Z);
+            Voxel v = world.GetVoxel(wx, wy, wz);
+            if (v.IsFluid && v.FluidVolume > 0)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// <summary>

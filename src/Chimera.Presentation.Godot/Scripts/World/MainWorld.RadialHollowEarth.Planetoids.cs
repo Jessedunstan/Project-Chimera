@@ -36,33 +36,75 @@ public partial class MainWorld
     private MultiMesh? _radialCloudStrataMultiMesh;
     private MultiMeshInstance3D? _radialCloudStrataInst;
 
+    // Sprint 4 & 5: Sky-Manta herds, Planetoid Waterfalls, Mana Sea Breaches, Hydro-Puzzles & Crystal Boss Arena
+    private readonly RadialSkyMantaState[] _radialSkyMantaSnap = new RadialSkyMantaState[HollowEarthSimulationLoop.MaxSkyMantas];
+    private readonly RadialPlanetoidWaterfallEmitter[] _radialPlanetoidWfSnap = new RadialPlanetoidWaterfallEmitter[RadialFluidSimulator.MaxWaterfallEmitters];
+    private readonly OuterManaSeaBreachState[] _radialBreachSnap = new OuterManaSeaBreachState[RadialFluidSimulator.MaxManaSeaBreaches];
+    private readonly AbyssalHydroPuzzleNode[] _radialHydroPuzzleSnap = new AbyssalHydroPuzzleNode[RadialFluidSimulator.MaxHydroPuzzles];
+    private readonly RadialCrystalBossNode[] _radialBossNodesSnap = new RadialCrystalBossNode[HollowEarthSimulationLoop.MaxCrystalBossWeakpoints];
+    private RadialCrystalBossState _radialBossSnap;
+    private RadialCrystalBossShockwave _radialBossShockwaveSnap;
+    private int _radialSkyMantaSnapCount, _radialPlanetoidWfSnapCount, _radialBreachSnapCount, _radialHydroPuzzleSnapCount;
+
+    private MultiMesh? _radialSkyMantaMultiMesh;
+    private MultiMeshInstance3D? _radialSkyMantaInst;
+    private MultiMesh? _radialPlanetoidWfMultiMesh;
+    private MultiMeshInstance3D? _radialPlanetoidWfInst;
+    private MultiMesh? _radialManaBreachJetMultiMesh;
+    private MultiMeshInstance3D? _radialManaBreachJetInst;
+    private MultiMesh? _radialSluiceGateMultiMesh;
+    private MultiMeshInstance3D? _radialSluiceGateInst;
+    private MultiMesh? _radialHydroPlateMultiMesh;
+    private MultiMeshInstance3D? _radialHydroPlateInst;
+    private MultiMesh? _radialBossCrystalMultiMesh;
+    private MultiMeshInstance3D? _radialBossCrystalInst;
+    private MeshInstance3D? _radialBossCoreInst;
+    private MeshInstance3D? _radialBossShockwaveInst;
+
     private void EnsureRadialPlanetoidsAndMountNodes()
     {
         if (_radialHollowRoot == null) return;
+
+        ArrayMesh? planetoidRockMesh = null;
+        ArrayMesh? planetoidMossMesh = null;
+        StandardMaterial3D? planetoidRockMat = null;
+        ShaderMaterial? planetoidMossMat = null;
+        GVector3 sphereCenter = new(_radialHollowConfig.SphereCenter.X, _radialHollowConfig.SphereCenter.Y, _radialHollowConfig.SphereCenter.Z);
 
         for (int i = 0; i < _radialPlanetoidField.Count && i < _radialPlanetoidImpostors.Length; i++)
         {
             if (_radialPlanetoidImpostors[i] != null && IsInstanceValid(_radialPlanetoidImpostors[i])) continue;
             var p = _radialPlanetoidField.GetEntry(i);
-            var mat = new StandardMaterial3D
-            {
-                AlbedoColor = i switch
-                {
-                    0 => new GColor(0.32f, 0.62f, 0.42f),
-                    1 => new GColor(0.38f, 0.52f, 0.78f),
-                    2 => new GColor(0.68f, 0.45f, 0.30f),
-                    _ => new GColor(0.55f, 0.38f, 0.72f)
-                },
-                Roughness = 0.85f,
-                CullMode = BaseMaterial3D.CullModeEnum.Back
-            };
+            planetoidRockMesh ??= BuildCraggyMonolithMesh();
+            planetoidMossMesh ??= BuildCraggyMossCrownMesh();
+            planetoidRockMat ??= CreateCraggyRockMaterial(cyanEmeraldOnly: true, emissionEnergy: 1.05f);
+            planetoidMossMat ??= CreateCraggyMossMaterial();
+
+            GVector3 pCenter = new(p.Center.X, p.Center.Y, p.Center.Z);
+            GVector3 toCenter = sphereCenter - pCenter;
+            GVector3 up = toCenter.LengthSquared() > 1e-4f ? toCenter.Normalized() : GVector3.Up;
+            GVector3 refFwd = MathF.Abs(up.Y) < 0.9f ? GVector3.Forward : GVector3.Right;
+            GVector3 right = refFwd.Cross(up).Normalized();
+            GVector3 fwd = right.Cross(up).Normalized();
+            Basis orient = new Basis(right, up, fwd).Rotated(up, i * 1.57f + 0.45f);
+
+            float r = p.EffectiveOuterRadius;
+            float height = r * 1.45f;
             var inst = new MeshInstance3D
             {
                 Name = $"FloatingPlanetoidImpostor_{i}",
-                Position = new GVector3(p.Center.X, p.Center.Y, p.Center.Z),
-                Mesh = BuildCwUvSphereArrayMesh(p.EffectiveOuterRadius, 12, 18),
-                MaterialOverride = mat
+                Transform = new Transform3D(orient.ScaledLocal(new GVector3(r, height, r)), pCenter - up * (height * 0.48f)),
+                Mesh = planetoidRockMesh,
+                MaterialOverride = planetoidRockMat
             };
+            inst.AddChild(new MeshInstance3D
+            {
+                Name = $"FloatingPlanetoidMossCrown_{i}",
+                Position = new GVector3(0.0f, 0.94f, 0.0f),
+                Scale = new GVector3(1.12f, 0.42f * r / height, 1.12f),
+                Mesh = planetoidMossMesh,
+                MaterialOverride = planetoidMossMat
+            });
             _radialHollowRoot.AddChild(inst);
             _radialPlanetoidImpostors[i] = inst;
         }
@@ -84,6 +126,7 @@ public partial class MainWorld
         }
 
         EnsureRadialFloatingMonolithsAndSpores();
+        EnsureRadialSprint4And5VisualNodes();
     }
 
     private void EnsureRadialFloatingMonolithsAndSpores()
@@ -95,19 +138,7 @@ public partial class MainWorld
         const int vinesPerMonolith = 9;
         ulong mSeed = HollowEarthSeedMirror.DeriveSubSeed(_radialHollowConfig.Seed, "hollow_floating_monoliths"u8);
 
-        var rockMat = new StandardMaterial3D
-        {
-            VertexColorUseAsAlbedo = true,
-            Roughness = 0.88f,
-            Metallic = 0.08f,
-            CullMode = BaseMaterial3D.CullModeEnum.Back,
-            DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.OpaqueOnly,
-            EmissionEnabled = true,
-            Emission = new GColor(1.0f, 1.0f, 1.0f),
-            EmissionOperator = BaseMaterial3D.EmissionOperatorEnum.Multiply,
-            EmissionEnergyMultiplier = 0.85f,
-            EmissionTexture = BuildMonolithVeinEmissionTexture()
-        };
+        var rockMat = CreateCraggyRockMaterial(cyanEmeraldOnly: false, emissionEnergy: 0.65f);
         _radialFloatingMonolithRockMultiMesh = new MultiMesh
         {
             TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
@@ -123,21 +154,7 @@ public partial class MainWorld
         };
         _radialHollowRoot.AddChild(_radialFloatingMonolithRockInst);
 
-        var mossMat = new ShaderMaterial
-        {
-            Shader = new Shader
-            {
-                Code = """
-                    shader_type spatial;
-                    render_mode blend_mix, depth_draw_opaque, cull_back;
-                    void fragment() {
-                        ALBEDO = COLOR.rgb * 0.75;
-                        EMISSION = COLOR.rgb * 0.08;
-                        ROUGHNESS = 0.82;
-                    }
-                    """
-            }
-        };
+        var mossMat = CreateCraggyMossMaterial();
         _radialFloatingMonolithMossMultiMesh = new MultiMesh
         {
             TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
@@ -160,7 +177,7 @@ public partial class MainWorld
             {
                 Code = """
                     shader_type spatial;
-                    render_mode blend_mix, depth_draw_opaque, cull_back;
+                    render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley;
                     void vertex() {
                         float phase = dot(MODEL_MATRIX[3].xyz, vec3(0.37, 0.53, 0.71));
                         float sway = sin(TIME * 1.45 + phase + UV.y * 4.5) * 0.07 * UV.y;
@@ -169,9 +186,9 @@ public partial class MainWorld
                     }
                     void fragment() {
                         ALBEDO = COLOR.rgb;
-                        float tipGlow = smoothstep(0.45, 1.0, UV.y);
-                        EMISSION = COLOR.rgb * (0.12 + tipGlow * 0.85);
-                        ROUGHNESS = 0.74;
+                        EMISSION = vec3(0.0);
+                        ROUGHNESS = 0.86;
+                        SPECULAR = 0.12;
                     }
                     """
             }
@@ -212,7 +229,7 @@ public partial class MainWorld
             GVector3 up = -dir;
             GVector3 refFwd = MathF.Abs(up.Y) < 0.9f ? GVector3.Forward : GVector3.Right;
             GVector3 right = refFwd.Cross(up).Normalized();
-            GVector3 fwd = up.Cross(right).Normalized();
+            GVector3 fwd = right.Cross(up).Normalized();
             Basis orient = new Basis(right, up, fwd).Rotated(up, yawJitter);
 
             GVector3 pos = center + dir * orbitDist;
@@ -240,7 +257,7 @@ public partial class MainWorld
                 GVector3 localOffset = (orient.X * MathF.Cos(vAngle) + orient.Z * MathF.Sin(vAngle)) * (width * radialFrac) + up * startY;
                 Basis vBasis = orient.Rotated(up, vAngle).ScaledLocal(new GVector3(vineThick, vineLen, vineThick));
                 _radialMonolithVineMultiMesh.SetInstanceTransform(vineIdx, new Transform3D(vBasis, pos + localOffset));
-                _radialMonolithVineMultiMesh.SetInstanceColor(vineIdx, (v % 3) == 0 ? new GColor(0.80f, 1.0f, 0.94f) : new GColor(0.92f, 1.0f, 0.84f));
+                _radialMonolithVineMultiMesh.SetInstanceColor(vineIdx, (v % 3) == 0 ? new GColor(0.84f, 0.88f, 0.74f) : ((v % 3) == 1 ? new GColor(0.96f, 0.98f, 0.88f) : new GColor(0.76f, 0.74f, 0.64f)));
                 vineIdx++;
             }
         }
@@ -258,7 +275,7 @@ public partial class MainWorld
                         float softRadial = pow(ndotv, 2.2);
                         float hotCore = smoothstep(0.62, 0.98, ndotv) * 0.22;
                         float pulse = 0.76 + 0.24 * sin(TIME * 2.2 + UV.x * 12.0 + UV.y * 7.0);
-                        float hdr = (softRadial * 0.78 + hotCore) * 1.15 * pulse;
+                        float hdr = (softRadial * 0.78 + hotCore) * 0.95 * pulse;
                         ALBEDO = COLOR.rgb * hdr;
                     }
                     """
@@ -270,7 +287,7 @@ public partial class MainWorld
             UseColors = true,
             InstanceCount = sporeCount,
             VisibleInstanceCount = sporeCount,
-            Mesh = BuildCwSoftSporeSphereMesh(radius: 0.40f, latSegs: 6, lonSegs: 10)
+            Mesh = BuildCwSoftSporeSphereMesh(radius: 0.32f, latSegs: 6, lonSegs: 10)
         };
         _radialSporeMoteInst = new MultiMeshInstance3D
         {
@@ -297,7 +314,7 @@ public partial class MainWorld
                 ? shellBandStart + distFrac * (maxSporeDist - shellBandStart)
                 : 42.0f + distFrac * (maxSporeDist - 42.0f);
             GVector3 pos = center + dir * dist;
-            float s = 0.85f + (((mSeed >> 24) & 0xFFFFUL) / 65535.0f) * 1.55f;
+            float s = 0.65f + (((mSeed >> 24) & 0xFFFFUL) / 65535.0f) * 0.95f;
             _radialSporeMoteMultiMesh.SetInstanceTransform(i, new Transform3D(Basis.FromScale(new GVector3(s, s, s)), pos));
             GColor sCol = (i % 3) switch
             {
@@ -316,7 +333,7 @@ public partial class MainWorld
         if (_radialHollowRoot == null || _radialHollowConfig.InnerRadius < 100.0f) return;
         if (_radialCloudStrataInst != null && IsInstanceValid(_radialCloudStrataInst)) return;
 
-        const int cloudCount = 48;
+        const int cloudCount = 72;
         ulong cSeed = HollowEarthSeedMirror.DeriveSubSeed(_radialHollowConfig.Seed, "hollow_cloud_strata"u8);
         var cloudMat = new ShaderMaterial
         {
@@ -333,11 +350,11 @@ public partial class MainWorld
                     }
                     void fragment() {
                         float ndotv = max(dot(normalize(NORMAL), normalize(VIEW)), 0.0);
-                        float fresnelFade = pow(ndotv, 1.35);
-                        float radialFade = smoothstep(1.0, 0.15, UV.x);
+                        float fresnelFade = pow(ndotv, 1.05);
+                        float radialFade = smoothstep(1.0, 0.12, UV.x);
                         float wisp = 0.72 + 0.28 * sin(UV.y * 12.56637 + TIME * 0.26 + UV.x * 4.5) * cos(UV.x * 6.28318 - TIME * 0.18);
-                        ALPHA = clamp(fresnelFade * radialFade * wisp * 0.18, 0.0, 0.18);
-                        ALBEDO = COLOR.rgb;
+                        ALPHA = clamp(fresnelFade * radialFade * wisp * 0.32, 0.0, 0.32);
+                        ALBEDO = mix(COLOR.rgb, vec3(0.76, 0.88, 0.94), 0.65);
                     }
                     """
             }
@@ -361,8 +378,8 @@ public partial class MainWorld
 
         const float goldenAngle = 2.39996323f;
         GVector3 center = new(_radialHollowConfig.SphereCenter.X, _radialHollowConfig.SphereCenter.Y, _radialHollowConfig.SphereCenter.Z);
-        float maxDist = MathF.Min(320.0f, MathF.Max(165.0f, _radialHollowConfig.InnerRadius - 18.0f));
-        float minDist = MathF.Min(160.0f, maxDist - 10.0f);
+        float maxDist = MathF.Min(330.0f, MathF.Max(155.0f, _radialHollowConfig.InnerRadius - 18.0f));
+        float minDist = MathF.Min(140.0f, maxDist - 10.0f);
         float bandSpan = (maxDist - minDist) / 3.0f;
 
         for (int i = 0; i < cloudCount; i++)
@@ -377,27 +394,61 @@ public partial class MainWorld
             int band = i % 3;
             float bandFrac = ((cSeed >> 8) & 0xFFFFUL) / 65535.0f;
             float orbitDist = minDist + (band + bandFrac) * bandSpan;
-            float radius = 18.0f + (((cSeed >> 24) & 0xFFFFUL) / 65535.0f) * 24.0f;
+            float radius = 24.0f + (((cSeed >> 24) & 0xFFFFUL) / 65535.0f) * 31.0f;
             float yawJitter = (((cSeed >> 40) & 0xFFFFUL) / 65535.0f) * MathF.Tau;
 
             GVector3 up = -dir;
             GVector3 refFwd = MathF.Abs(up.Y) < 0.9f ? GVector3.Forward : GVector3.Right;
             GVector3 right = refFwd.Cross(up).Normalized();
-            GVector3 fwd = up.Cross(right).Normalized();
+            GVector3 fwd = right.Cross(up).Normalized();
             Basis orient = new Basis(right, up, fwd).Rotated(up, yawJitter).ScaledLocal(new GVector3(radius, radius, radius));
 
             _radialCloudStrataMultiMesh.SetInstanceTransform(i, new Transform3D(orient, center + dir * orbitDist));
             GColor mistCol = band switch
             {
-                0 => new GColor(0.84f, 0.93f, 0.96f),
-                1 => new GColor(0.70f, 0.88f, 0.98f),
-                _ => new GColor(0.64f, 0.88f, 0.86f)
+                0 => new GColor(0.84f, 0.90f, 0.92f),
+                1 => new GColor(0.76f, 0.88f, 0.94f),
+                _ => new GColor(0.70f, 0.86f, 0.94f)
             };
             _radialCloudStrataMultiMesh.SetInstanceColor(i, mistCol);
         }
     }
 
-    private static ImageTexture BuildMonolithVeinEmissionTexture()
+    private static StandardMaterial3D CreateCraggyRockMaterial(bool cyanEmeraldOnly, float emissionEnergy) => new()
+    {
+        VertexColorUseAsAlbedo = true,
+        VertexColorIsSrgb = true,
+        AlbedoColor = new GColor(0.76f, 0.80f, 0.86f),
+        Roughness = 0.94f,
+        Metallic = 0.04f,
+        MetallicSpecular = 0.15f,
+        CullMode = BaseMaterial3D.CullModeEnum.Back,
+        DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.OpaqueOnly,
+        EmissionEnabled = true,
+        Emission = new GColor(1.0f, 1.0f, 1.0f),
+        EmissionOperator = BaseMaterial3D.EmissionOperatorEnum.Multiply,
+        EmissionEnergyMultiplier = emissionEnergy,
+        EmissionTexture = BuildMonolithVeinEmissionTexture(cyanEmeraldOnly)
+    };
+
+    private static ShaderMaterial CreateCraggyMossMaterial() => new()
+    {
+        Shader = new Shader
+        {
+            Code = """
+                shader_type spatial;
+                render_mode blend_mix, depth_draw_opaque, cull_back;
+                void fragment() {
+                    ALBEDO = COLOR.rgb * 0.62;
+                    EMISSION = COLOR.rgb * 0.04;
+                    ROUGHNESS = 0.86;
+                    SPECULAR = 0.12;
+                }
+                """
+        }
+    };
+
+    private static ImageTexture BuildMonolithVeinEmissionTexture(bool cyanEmeraldOnly = false)
     {
         const int w = 64;
         const int h = 16;
@@ -405,9 +456,9 @@ public partial class MainWorld
         for (int py = 0; py < h; py++)
         {
             float v = py / (float)(h - 1);
-            GColor veinHue = v < 0.5f
-                ? new GColor(0.14f, 0.92f, 1.0f)
-                : new GColor(0.68f, 0.28f, 1.0f);
+            GColor veinHue = cyanEmeraldOnly
+                ? (v < 0.5f ? new GColor(0.12f, 0.94f, 1.0f) : new GColor(0.16f, 0.96f, 0.62f))
+                : (v < 0.5f ? new GColor(0.14f, 0.92f, 1.0f) : new GColor(0.68f, 0.28f, 1.0f));
             for (int px = 0; px < w; px++)
             {
                 float u = px / (float)(w - 1);
@@ -459,14 +510,14 @@ public partial class MainWorld
                 float vein1 = 1.0f - MathF.Abs(CraggyNoise3D(probe * 3.9f + new GVector3(7.3f, 3.1f, 5.8f)));
                 float vein2 = 1.0f - MathF.Abs(CraggyNoise3D(probe * 5.2f + new GVector3(1.4f, 8.6f, 2.2f)));
                 float veinRaw = MathF.Max(MathF.Pow(Math.Clamp(vein1, 0f, 1f), 6.0f), MathF.Pow(Math.Clamp(vein2, 0f, 1f), 7.0f) * 0.85f);
-                float veinIntensity = Math.Clamp((veinRaw - 0.18f) * 1.55f, 0.0f, 1.0f);
+                float veinIntensity = Math.Clamp((veinRaw - 0.24f) * 1.65f, 0.0f, 1.0f);
                 float hueMix = CraggyNoise3D(probe * 1.7f + new GVector3(9.0f, 2.0f, 4.0f)) * 0.5f + 0.5f;
 
-                float rockVal = 0.055f + 0.045f * (n1 * 0.5f + 0.5f) + 0.035f * t;
-                GColor basalt = new(rockVal * 0.90f, rockVal * 0.94f, rockVal * 1.16f);
+                float rockVal = 0.14f + 0.06f * (n1 * 0.5f + 0.5f) + 0.04f * t;
+                GColor basalt = new(rockVal * 0.92f, rockVal * 0.95f, rockVal * 1.08f);
                 GColor veinCol = new GColor(0.14f, 0.92f, 1.0f).Lerp(new GColor(0.70f, 0.28f, 1.0f), Math.Clamp(hueMix, 0.0f, 1.0f));
 
-                cols[r, s] = basalt.Lerp(veinCol, veinIntensity);
+                cols[r, s] = basalt.Lerp(veinCol, veinIntensity * 0.72f);
                 uvs[r, s] = new global::Godot.Vector2(Math.Clamp(veinIntensity * 0.92f + 0.04f, 0.04f, 0.96f), hueMix < 0.5f ? 0.2f : 0.8f);
             }
         }
@@ -496,7 +547,7 @@ public partial class MainWorld
 
         // Jagged stalactite underside cap
         GVector3 bottomTip = new(0.06f, -0.16f, -0.04f);
-        GColor tipCol = new(0.05f, 0.06f, 0.09f);
+        GColor tipCol = new(0.14f, 0.15f, 0.18f);
         var tipUv = new global::Godot.Vector2(0.04f, 0.2f);
         for (int s = 0; s < sectors; s++)
         {
@@ -509,7 +560,7 @@ public partial class MainWorld
 
         // Craggy top plateau cap
         GVector3 topCenter = new(0f, 1.02f, 0f);
-        GColor topCol = new(0.09f, 0.11f, 0.13f);
+        GColor topCol = new(0.18f, 0.20f, 0.24f);
         var topUv = new global::Godot.Vector2(0.04f, 0.2f);
         int topRing = rings - 1;
         for (int s = 0; s < sectors; s++)
@@ -607,7 +658,7 @@ public partial class MainWorld
     private static ArrayMesh BuildCwRootVineMesh()
     {
         const int segs = 6;
-        const int sides = 4;
+        const int sides = 5;
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
 
@@ -615,19 +666,19 @@ public partial class MainWorld
         var ringCols = new GColor[segs + 1];
         var ringUvs = new global::Godot.Vector2[segs + 1];
 
-        GColor rootDark = new(0.11f, 0.24f, 0.13f);
-        GColor midMoss = new(0.16f, 0.52f, 0.28f);
-        GColor glowTip = new(0.24f, 0.96f, 0.78f);
+        GColor rootDark = new(0.10f, 0.24f, 0.12f);
+        GColor midMoss = new(0.14f, 0.29f, 0.14f);
+        GColor rootTip = new(0.18f, 0.34f, 0.16f);
 
         for (int i = 0; i <= segs; i++)
         {
             float t = (float)i / segs;
-            float r = 0.085f * (1.0f - t * 0.78f);
+            float r = 0.28f - t * (0.28f - 0.10f);
             float cx = MathF.Sin(t * 4.2f) * 0.065f;
             float cz = MathF.Cos(t * 3.6f) * 0.055f - 0.055f;
             float cy = -t;
 
-            ringCols[i] = t < 0.55f ? rootDark.Lerp(midMoss, t / 0.55f) : midMoss.Lerp(glowTip, (t - 0.55f) / 0.45f);
+            ringCols[i] = t < 0.55f ? rootDark.Lerp(midMoss, t / 0.55f) : midMoss.Lerp(rootTip, (t - 0.55f) / 0.45f);
             ringUvs[i] = new global::Godot.Vector2(0.0f, t);
             for (int s = 0; s < sides; s++)
             {
@@ -783,6 +834,329 @@ public partial class MainWorld
                 if (_radialFlyingMountRightWing != null) _radialFlyingMountRightWing.Rotation = new GVector3(0, 0, -flap);
             }
         }
+
+        UpdateRadialSprint4And5Visuals();
+    }
+
+    private void EnsureRadialSprint4And5VisualNodes()
+    {
+        if (_radialHollowRoot == null) return;
+        if (_radialSkyMantaInst != null && IsInstanceValid(_radialSkyMantaInst)) return;
+
+        var mantaShader = new Shader
+        {
+            Code = """
+                shader_type spatial;
+                render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley;
+                varying vec4 v_custom;
+                void vertex() {
+                    v_custom = INSTANCE_CUSTOM;
+                    float wingSpan = abs(VERTEX.x);
+                    VERTEX.y += sin(INSTANCE_CUSTOM.x - wingSpan * 1.65) * 0.28 * wingSpan;
+                }
+                void fragment() {
+                    ALBEDO = COLOR.rgb;
+                    EMISSION = COLOR.rgb * (0.28 + 0.45 * v_custom.y);
+                    ROUGHNESS = 0.42;
+                }
+                """
+        };
+        _radialSkyMantaMultiMesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = true, InstanceCount = HollowEarthSimulationLoop.MaxSkyMantas, VisibleInstanceCount = 0, Mesh = BuildCwSkyMantaArrayMesh() };
+        _radialSkyMantaInst = new MultiMeshInstance3D { Name = "RadialSkyMantaHerds", Multimesh = _radialSkyMantaMultiMesh, MaterialOverride = new ShaderMaterial { Shader = mantaShader } };
+        _radialHollowRoot.AddChild(_radialSkyMantaInst);
+
+        var jetShader = new Shader
+        {
+            Code = """
+                shader_type spatial;
+                render_mode blend_mix, depth_draw_never, cull_disabled, unshaded;
+                varying vec4 v_custom;
+                void vertex() {
+                    v_custom = INSTANCE_CUSTOM;
+                }
+                void fragment() {
+                    float streak = 0.55 + 0.45 * sin(UV.x * 22.0 + sin(UV.y * 8.0 - TIME * 4.5)) * cos(UV.y * 14.0 - TIME * 6.2);
+                    float edge = smoothstep(0.0, 0.22, UV.x) * smoothstep(1.0, 0.78, UV.x);
+                    float ends = smoothstep(0.0, 0.06, UV.y) * smoothstep(1.0, 0.85, UV.y);
+                    vec3 col = mix(COLOR.rgb, vec3(0.86, 0.98, 1.0), clamp(streak * 0.65, 0.0, 1.0));
+                    ALBEDO = col;
+                    ALPHA = clamp((0.32 + 0.34 * streak) * edge * ends * max(0.35, v_custom.x), 0.0, 0.72);
+                }
+                """
+        };
+        ArrayMesh jetMesh = BuildCwWaterfallJetMesh();
+        var jetMat = new ShaderMaterial { Shader = jetShader };
+        _radialPlanetoidWfMultiMesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = true, InstanceCount = RadialFluidSimulator.MaxWaterfallEmitters, VisibleInstanceCount = 0, Mesh = jetMesh };
+        _radialPlanetoidWfInst = new MultiMeshInstance3D { Name = "RadialPlanetoidWaterfalls", Multimesh = _radialPlanetoidWfMultiMesh, MaterialOverride = jetMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        _radialHollowRoot.AddChild(_radialPlanetoidWfInst);
+
+        _radialManaBreachJetMultiMesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = true, InstanceCount = RadialFluidSimulator.MaxManaSeaBreaches, VisibleInstanceCount = 0, Mesh = jetMesh };
+        _radialManaBreachJetInst = new MultiMeshInstance3D { Name = "RadialOuterManaSeaBreachJets", Multimesh = _radialManaBreachJetMultiMesh, MaterialOverride = jetMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        _radialHollowRoot.AddChild(_radialManaBreachJetInst);
+
+        var runicMat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.45f, Metallic = 0.25f, EmissionEnabled = true, Emission = new GColor(0.18f, 0.78f, 0.92f), EmissionEnergyMultiplier = 0.55f, CullMode = BaseMaterial3D.CullModeEnum.Back };
+        _radialSluiceGateMultiMesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, InstanceCount = RadialFluidSimulator.MaxHydroPuzzles, VisibleInstanceCount = 0, Mesh = BuildCwHexPrismArrayMesh(0.55f, 0.48f, 1.0f, false) };
+        _radialSluiceGateInst = new MultiMeshInstance3D { Name = "RadialAbyssalSluiceGates", Multimesh = _radialSluiceGateMultiMesh, MaterialOverride = runicMat };
+        _radialHollowRoot.AddChild(_radialSluiceGateInst);
+
+        _radialHydroPlateMultiMesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, InstanceCount = RadialFluidSimulator.MaxHydroPuzzles, VisibleInstanceCount = 0, Mesh = BuildCwHexPrismArrayMesh(0.65f, 0.58f, 1.0f, false) };
+        _radialHydroPlateInst = new MultiMeshInstance3D { Name = "RadialHydroPuzzlePlates", Multimesh = _radialHydroPlateMultiMesh, MaterialOverride = runicMat };
+        _radialHollowRoot.AddChild(_radialHydroPlateInst);
+
+        var crystalMat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.18f, Metallic = 0.12f, EmissionEnabled = true, Emission = new GColor(0.52f, 0.28f, 1.0f), EmissionEnergyMultiplier = 1.15f, CullMode = BaseMaterial3D.CullModeEnum.Back };
+        ArrayMesh spireMesh = BuildCwHexPrismArrayMesh(0.52f, 0.34f, 1.0f, true);
+        _radialBossCrystalMultiMesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, InstanceCount = HollowEarthSimulationLoop.MaxCrystalBossWeakpoints, VisibleInstanceCount = 0, Mesh = spireMesh };
+        _radialBossCrystalInst = new MultiMeshInstance3D { Name = "RadialCrystalBossWeakpoints", Multimesh = _radialBossCrystalMultiMesh, MaterialOverride = crystalMat };
+        _radialHollowRoot.AddChild(_radialBossCrystalInst);
+
+        _radialBossCoreInst = new MeshInstance3D { Name = "RadialCrystalBossCore", Mesh = spireMesh, MaterialOverride = crystalMat, Visible = false };
+        _radialHollowRoot.AddChild(_radialBossCoreInst);
+
+        var shockMat = new StandardMaterial3D { AlbedoColor = new GColor(0.74f, 0.35f, 1.0f, 0.62f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, EmissionEnabled = true, Emission = new GColor(0.65f, 0.28f, 1.0f), EmissionEnergyMultiplier = 1.4f, CullMode = BaseMaterial3D.CullModeEnum.Disabled, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
+        _radialBossShockwaveInst = new MeshInstance3D { Name = "RadialCrystalBossShockwave", Mesh = BuildCwShockwaveRingMesh(), MaterialOverride = shockMat, Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        _radialHollowRoot.AddChild(_radialBossShockwaveInst);
+    }
+
+    private void UpdateRadialSprint4And5Visuals()
+    {
+        if (_radialHollowLoop == null) return;
+        lock (_radialHollowLock)
+        {
+            var mantas = _radialHollowLoop.SkyMantas;
+            _radialSkyMantaSnapCount = Math.Min(mantas.Length, _radialSkyMantaSnap.Length);
+            mantas[.._radialSkyMantaSnapCount].CopyTo(_radialSkyMantaSnap);
+
+            var wfs = _radialHollowLoop.PlanetoidWaterfalls;
+            _radialPlanetoidWfSnapCount = Math.Min(wfs.Length, _radialPlanetoidWfSnap.Length);
+            wfs[.._radialPlanetoidWfSnapCount].CopyTo(_radialPlanetoidWfSnap);
+
+            var breaches = _radialHollowLoop.ManaSeaBreaches;
+            _radialBreachSnapCount = Math.Min(breaches.Length, _radialBreachSnap.Length);
+            breaches[.._radialBreachSnapCount].CopyTo(_radialBreachSnap);
+
+            var puzzles = _radialHollowLoop.HydroPuzzles;
+            _radialHydroPuzzleSnapCount = Math.Min(puzzles.Length, _radialHydroPuzzleSnap.Length);
+            puzzles[.._radialHydroPuzzleSnapCount].CopyTo(_radialHydroPuzzleSnap);
+
+            _radialBossSnap = _radialHollowLoop.CrystalBoss;
+            var nodes = _radialHollowLoop.CrystalBossNodes;
+            int nLen = Math.Min(nodes.Length, _radialBossNodesSnap.Length);
+            nodes[..nLen].CopyTo(_radialBossNodesSnap);
+            _radialBossShockwaveSnap = _radialHollowLoop.CrystalBossShockwave;
+        }
+
+        if (_radialSkyMantaMultiMesh != null)
+        {
+            int vis = 0;
+            for (int i = 0; i < _radialSkyMantaSnapCount; i++)
+            {
+                ref readonly var m = ref _radialSkyMantaSnap[i];
+                if (m.Alive == 0) continue;
+                GVector3 pos = new(m.Position.X, m.Position.Y, m.Position.Z);
+                GVector3 up = new(m.Up.X, m.Up.Y, m.Up.Z);
+                GVector3 fwd = new(m.Forward.X, m.Forward.Y, m.Forward.Z);
+                _radialSkyMantaMultiMesh.SetInstanceTransform(vis, new Transform3D(BuildRightHandedBasis(up, fwd, new GVector3(m.Scale, m.Scale, m.Scale)), pos));
+                _radialSkyMantaMultiMesh.SetInstanceColor(vis, m.IsRidden != 0 ? new GColor(0.32f, 1.0f, 0.88f) : (m.FlockRole == 0 ? new GColor(0.28f, 0.82f, 1.0f) : new GColor(0.18f, 0.62f, 0.88f)));
+                _radialSkyMantaMultiMesh.SetInstanceCustomData(vis++, new GColor(m.WingPhase, m.Bioluminescence01, 0f, 0f));
+            }
+            _radialSkyMantaMultiMesh.VisibleInstanceCount = vis;
+        }
+
+        if (_radialPlanetoidWfMultiMesh != null)
+        {
+            int vis = 0;
+            for (int i = 0; i < _radialPlanetoidWfSnapCount; i++)
+            {
+                ref readonly var wf = ref _radialPlanetoidWfSnap[i];
+                if (wf.Active == 0) continue;
+                GVector3 src = new(wf.SourcePosition.X, wf.SourcePosition.Y, wf.SourcePosition.Z);
+                GVector3 dir = new(wf.RadialOutwardDir.X, wf.RadialOutwardDir.Y, wf.RadialOutwardDir.Z);
+                GVector3 up = -dir;
+                _radialPlanetoidWfMultiMesh.SetInstanceTransform(vis, new Transform3D(BuildRightHandedBasis(up, GVector3.Forward, new GVector3(wf.WidthMeters, wf.DropDistanceMeters, wf.WidthMeters * 0.5f)), src));
+                _radialPlanetoidWfMultiMesh.SetInstanceColor(vis, new GColor(0.24f, 0.82f, 0.96f));
+                _radialPlanetoidWfMultiMesh.SetInstanceCustomData(vis++, new GColor(0.85f, wf.PlumePhase, 0f, 0f));
+            }
+            _radialPlanetoidWfMultiMesh.VisibleInstanceCount = vis;
+        }
+
+        if (_radialManaBreachJetMultiMesh != null)
+        {
+            int vis = 0;
+            for (int i = 0; i < _radialBreachSnapCount; i++)
+            {
+                ref readonly var b = ref _radialBreachSnap[i];
+                if (b.IsActive == 0 && b.SurgeIntensity01 <= 0.02f) continue;
+                GVector3 pos = new(b.BreachPosition.X, b.BreachPosition.Y, b.BreachPosition.Z);
+                GVector3 dir = new(b.InwardJetDirection.X, b.InwardJetDirection.Y, b.InwardJetDirection.Z);
+                _radialManaBreachJetMultiMesh.SetInstanceTransform(vis, new Transform3D(BuildRightHandedBasis(-dir, GVector3.Forward, new GVector3(b.JetRadiusMeters * 2.0f, b.JetLengthMeters, b.JetRadiusMeters * 2.0f)), pos));
+                _radialManaBreachJetMultiMesh.SetInstanceColor(vis, new GColor(0.26f, 0.54f, 1.0f));
+                _radialManaBreachJetMultiMesh.SetInstanceCustomData(vis++, new GColor(Math.Clamp(b.SurgeIntensity01, 0.1f, 1.0f), 0f, 0f, 0f));
+            }
+            _radialManaBreachJetMultiMesh.VisibleInstanceCount = vis;
+        }
+
+        if (_radialSluiceGateMultiMesh != null && _radialHydroPlateMultiMesh != null)
+        {
+            int vis = 0;
+            for (int i = 0; i < _radialHydroPuzzleSnapCount; i++)
+            {
+                ref readonly var p = ref _radialHydroPuzzleSnap[i];
+                GVector3 nUp = new(p.NormalUp.X, p.NormalUp.Y, p.NormalUp.Z);
+                GVector3 flow = new(p.FlowDirection.X, p.FlowDirection.Y, p.FlowDirection.Z);
+                GVector3 gatePos = new GVector3(p.SluiceGatePosition.X, p.SluiceGatePosition.Y, p.SluiceGatePosition.Z) + nUp * (p.GateOpenProgress01 * 3.2f);
+                GVector3 platePos = new GVector3(p.PlatePosition.X, p.PlatePosition.Y, p.PlatePosition.Z) - nUp * (p.PlateDepress01 * 0.22f);
+                GColor col = p.IsUnlocked != 0 ? new GColor(0.20f, 0.96f, 0.72f) : (p.IsPressurized != 0 ? new GColor(0.95f, 0.76f, 0.24f) : new GColor(0.32f, 0.42f, 0.54f));
+
+                _radialSluiceGateMultiMesh.SetInstanceTransform(vis, new Transform3D(BuildRightHandedBasis(nUp, flow, new GVector3(2.8f, 3.4f, 0.8f)), gatePos));
+                _radialSluiceGateMultiMesh.SetInstanceColor(vis, col);
+                _radialHydroPlateMultiMesh.SetInstanceTransform(vis, new Transform3D(BuildRightHandedBasis(nUp, flow, new GVector3(2.2f, 0.35f, 2.2f)), platePos));
+                _radialHydroPlateMultiMesh.SetInstanceColor(vis++, col);
+            }
+            _radialSluiceGateMultiMesh.VisibleInstanceCount = vis;
+            _radialHydroPlateMultiMesh.VisibleInstanceCount = vis;
+        }
+
+        if (_radialBossCrystalMultiMesh != null)
+        {
+            int vis = 0;
+            int nLen = Math.Min(_radialBossSnap.TotalWeakpoints, _radialBossNodesSnap.Length);
+            for (int i = 0; i < nLen; i++)
+            {
+                ref readonly var node = ref _radialBossNodesSnap[i];
+                if (node.Destroyed != 0) continue;
+                GVector3 pos = new(node.Position.X, node.Position.Y, node.Position.Z);
+                GVector3 up = new(node.UpDirection.X, node.UpDirection.Y, node.UpDirection.Z);
+                _radialBossCrystalMultiMesh.SetInstanceTransform(vis, new Transform3D(BuildRightHandedBasis(up, GVector3.Forward, new GVector3(1.8f, node.CrystalHeightMeters, 1.8f)), pos));
+                _radialBossCrystalMultiMesh.SetInstanceColor(vis++, new GColor(0.62f, 0.28f + 0.45f * node.ResonanceCharge01, 1.0f));
+            }
+            _radialBossCrystalMultiMesh.VisibleInstanceCount = vis;
+        }
+
+        if (_radialBossCoreInst != null && IsInstanceValid(_radialBossCoreInst))
+        {
+            _radialBossCoreInst.Visible = _radialBossSnap.TotalWeakpoints > 0 && _radialBossSnap.BossDefeated == 0;
+            if (_radialBossCoreInst.Visible)
+            {
+                GVector3 corePos = new(_radialBossSnap.CorePosition.X, _radialBossSnap.CorePosition.Y, _radialBossSnap.CorePosition.Z);
+                GVector3 up = new(_radialBossSnap.ArenaUp.X, _radialBossSnap.ArenaUp.Y, _radialBossSnap.ArenaUp.Z);
+                GVector3 spinFwd = new(MathF.Cos(_radialBossSnap.PulsePhase), 0f, MathF.Sin(_radialBossSnap.PulsePhase));
+                float pulseScale = 2.4f + 0.35f * MathF.Sin(_radialBossSnap.PulsePhase * 2.0f);
+                _radialBossCoreInst.Transform = new Transform3D(BuildRightHandedBasis(up, spinFwd, new GVector3(pulseScale, pulseScale * 1.6f, pulseScale)), corePos);
+            }
+        }
+
+        if (_radialBossShockwaveInst != null && IsInstanceValid(_radialBossShockwaveInst))
+        {
+            _radialBossShockwaveInst.Visible = _radialBossShockwaveSnap.Active != 0;
+            if (_radialBossShockwaveInst.Visible)
+            {
+                GVector3 origin = new(_radialBossShockwaveSnap.Origin.X, _radialBossShockwaveSnap.Origin.Y, _radialBossShockwaveSnap.Origin.Z);
+                GVector3 up = new(_radialBossShockwaveSnap.NormalUp.X, _radialBossShockwaveSnap.NormalUp.Y, _radialBossShockwaveSnap.NormalUp.Z);
+                float r = Math.Max(0.5f, _radialBossShockwaveSnap.CurrentRadiusMeters);
+                _radialBossShockwaveInst.Transform = new Transform3D(BuildRightHandedBasis(up, GVector3.Forward, new GVector3(r, 1.0f, r)), origin + up * 0.25f);
+            }
+        }
+    }
+
+    private static Basis BuildRightHandedBasis(GVector3 up, GVector3 fwd, GVector3 scale)
+    {
+        GVector3 u = up.LengthSquared() > 1e-6f ? up.Normalized() : GVector3.Up;
+        GVector3 f = fwd - u * fwd.Dot(u);
+        if (f.LengthSquared() < 1e-6f)
+        {
+            GVector3 seed = MathF.Abs(u.Y) < 0.9f ? GVector3.Forward : GVector3.Right;
+            f = seed - u * seed.Dot(u);
+        }
+        f = f.Normalized();
+        GVector3 r = f.Cross(u).Normalized();
+        return new Basis(r, u, r.Cross(u).Normalized()).ScaledLocal(scale);
+    }
+
+    private static ArrayMesh BuildCwSkyMantaArrayMesh()
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        GVector3 nose = new(0f, 0.04f, -0.95f), topMid = new(0f, 0.22f, -0.10f), botMid = new(0f, -0.14f, -0.10f), tailBase = new(0f, 0.02f, 0.72f), tailTip = new(0f, 0.0f, 1.95f);
+        GVector3 lWing = new(-1.85f, 0.04f, 0.22f), rWing = new(1.85f, 0.04f, 0.22f), lHorn = new(-0.34f, 0.02f, -1.12f), rHorn = new(0.34f, 0.02f, -1.12f);
+        GColor cCore = new(0.16f, 0.44f, 0.74f), cTip = new(0.32f, 0.96f, 0.94f), cBelly = new(0.76f, 0.94f, 0.98f);
+        var u0 = new global::Godot.Vector2(0f, 0f);
+        EmitFacetedTriCw(st, nose, topMid, lWing, cCore, cCore, cTip, u0, u0, u0, GVector3.Up);
+        EmitFacetedTriCw(st, nose, rWing, topMid, cCore, cTip, cCore, u0, u0, u0, GVector3.Up);
+        EmitFacetedTriCw(st, topMid, tailBase, lWing, cCore, cCore, cTip, u0, u0, u0, GVector3.Up);
+        EmitFacetedTriCw(st, topMid, rWing, tailBase, cCore, cTip, cCore, u0, u0, u0, GVector3.Up);
+        EmitFacetedTriCw(st, nose, botMid, lWing, cBelly, cBelly, cTip, u0, u0, u0, GVector3.Down);
+        EmitFacetedTriCw(st, nose, rWing, botMid, cBelly, cTip, cBelly, u0, u0, u0, GVector3.Down);
+        EmitFacetedTriCw(st, botMid, tailBase, lWing, cBelly, cBelly, cTip, u0, u0, u0, GVector3.Down);
+        EmitFacetedTriCw(st, botMid, rWing, tailBase, cBelly, cTip, cBelly, u0, u0, u0, GVector3.Down);
+        EmitFacetedTriCw(st, nose, lHorn, lWing, cCore, cTip, cTip, u0, u0, u0, GVector3.Up);
+        EmitFacetedTriCw(st, nose, rWing, rHorn, cCore, cTip, cTip, u0, u0, u0, GVector3.Up);
+        EmitFacetedTriCw(st, topMid, tailTip, lWing * 0.25f + tailBase * 0.75f, cCore, cTip, cCore, u0, u0, u0, GVector3.Up);
+        EmitFacetedTriCw(st, topMid, rWing * 0.25f + tailBase * 0.75f, tailTip, cCore, cCore, cTip, u0, u0, u0, GVector3.Up);
+        return st.Commit();
+    }
+
+    private static ArrayMesh BuildCwWaterfallJetMesh()
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        const int segsY = 6, segsX = 4;
+        var col = new GColor(0.32f, 0.88f, 1.0f);
+        for (int iy = 0; iy < segsY; iy++)
+        {
+            float v0 = iy / (float)segsY, v1 = (iy + 1) / (float)segsY;
+            for (int ix = 0; ix < segsX; ix++)
+            {
+                float u0 = ix / (float)segsX, u1 = (ix + 1) / (float)segsX;
+                GVector3 a = new(u0 - 0.5f, -v0, MathF.Sin(u0 * MathF.PI) * 0.18f), b = new(u1 - 0.5f, -v0, MathF.Sin(u1 * MathF.PI) * 0.18f);
+                GVector3 c = new(u1 - 0.5f, -v1, MathF.Sin(u1 * MathF.PI) * 0.18f), d = new(u0 - 0.5f, -v1, MathF.Sin(u0 * MathF.PI) * 0.18f);
+                var uva = new global::Godot.Vector2(u0, v0); var uvb = new global::Godot.Vector2(u1, v0);
+                var uvc = new global::Godot.Vector2(u1, v1); var uvd = new global::Godot.Vector2(u0, v1);
+                EmitFacetedTriCw(st, a, b, c, col, col, col, uva, uvb, uvc, GVector3.Back);
+                EmitFacetedTriCw(st, a, c, d, col, col, col, uva, uvc, uvd, GVector3.Back);
+            }
+        }
+        return st.Commit();
+    }
+
+    private static ArrayMesh BuildCwHexPrismArrayMesh(float bottomR, float topR, float height, bool pointedApex)
+    {
+        const int sides = 6;
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        float wallH = pointedApex ? height * 0.72f : height;
+        GColor cBot = new(0.28f, 0.34f, 0.44f), cTop = new(0.72f, 0.92f, 1.0f);
+        var u0 = global::Godot.Vector2.Zero;
+        GVector3 botCenter = GVector3.Zero, topCenter = new(0f, height, 0f);
+        for (int s = 0; s < sides; s++)
+        {
+            float a0 = (s / (float)sides) * MathF.Tau, a1 = ((s + 1) / (float)sides) * MathF.Tau;
+            GVector3 b0 = new(MathF.Cos(a0) * bottomR, 0f, MathF.Sin(a0) * bottomR), b1 = new(MathF.Cos(a1) * bottomR, 0f, MathF.Sin(a1) * bottomR);
+            GVector3 t0 = new(MathF.Cos(a0) * topR, wallH, MathF.Sin(a0) * topR), t1 = new(MathF.Cos(a1) * topR, wallH, MathF.Sin(a1) * topR);
+            GVector3 outward = ((b0 + b1 + t0 + t1) * 0.25f) - new GVector3(0f, wallH * 0.5f, 0f);
+            EmitFacetedTriCw(st, b0, b1, t1, cBot, cBot, cTop, u0, u0, u0, outward);
+            EmitFacetedTriCw(st, b0, t1, t0, cBot, cTop, cTop, u0, u0, u0, outward);
+            EmitFacetedTriCw(st, botCenter, b1, b0, cBot, cBot, cBot, u0, u0, u0, GVector3.Down);
+            EmitFacetedTriCw(st, topCenter, t0, t1, cTop, cTop, cTop, u0, u0, u0, pointedApex ? outward + GVector3.Up : GVector3.Up);
+        }
+        return st.Commit();
+    }
+
+    private static ArrayMesh BuildCwShockwaveRingMesh()
+    {
+        const int segs = 24;
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        GColor col = new(0.84f, 0.45f, 1.0f);
+        var u0 = global::Godot.Vector2.Zero;
+        for (int s = 0; s < segs; s++)
+        {
+            float a0 = (s / (float)segs) * MathF.Tau, a1 = ((s + 1) / (float)segs) * MathF.Tau;
+            GVector3 i0 = new(MathF.Cos(a0) * 0.88f, 0f, MathF.Sin(a0) * 0.88f), i1 = new(MathF.Cos(a1) * 0.88f, 0f, MathF.Sin(a1) * 0.88f);
+            GVector3 o0 = new(MathF.Cos(a0), 0f, MathF.Sin(a0)), o1 = new(MathF.Cos(a1), 0f, MathF.Sin(a1));
+            EmitFacetedTriCw(st, i0, o0, o1, col, col, col, u0, u0, u0, GVector3.Up);
+            EmitFacetedTriCw(st, i0, o1, i1, col, col, col, u0, u0, u0, GVector3.Up);
+        }
+        return st.Commit();
     }
 
     private bool TryHandleRadialHollowEarthCommand(string verb, string[] parts)
@@ -810,35 +1184,48 @@ public partial class MainWorld
             return true;
         }
 
+        if (verb is "/manta" or "manta" && _radialHollowLoop != null)
+        {
+            bool mounted;
+            lock (_radialHollowLock) { mounted = _radialHollowLoop.TryMountOrDismountSkyManta(18.0f); }
+            _commandChat?.AddLogMessage(mounted ? "[color=#4fc3f7]🌊 Mounted/dismounted Sky-Manta![/color]" : "[color=#ffb74d]No rideable Sky-Manta within 18m.[/color]");
+            return true;
+        }
+
+        if (verb is "/breach" or "breach" && _radialHollowLoop != null)
+        {
+            int bIdx = parts.Length > 1 && int.TryParse(parts[1], out int parsedB) ? parsedB : 0;
+            bool ok;
+            lock (_radialHollowLock) { ok = _radialHollowLoop.TryTriggerManaSeaBreach(bIdx, _radialHollowSnapshot.LastTick); }
+            _commandChat?.AddLogMessage(ok ? $"[color=#4fc3f7]💥 Outer Mana Sea Breach #{bIdx} surge triggered![/color]" : $"[color=#ef5350]Invalid breach #{bIdx}.[/color]");
+            return true;
+        }
+
+        if (verb is "/sluice" or "sluice" && _radialHollowLoop != null)
+        {
+            int pIdx = parts.Length > 1 && int.TryParse(parts[1], out int parsedP) ? parsedP : 0;
+            bool ok;
+            lock (_radialHollowLock) { ok = _radialHollowLoop.TryPressurizeHydroPuzzle(pIdx, 24.0f); }
+            _commandChat?.AddLogMessage(ok ? $"[color=#69f0ae]⚙️ Abyssal Hydro-Puzzle #{pIdx} pressurized![/color]" : $"[color=#ef5350]Invalid hydro-puzzle #{pIdx}.[/color]");
+            return true;
+        }
+
+        if (verb is "/boss" or "boss" && _radialHollowLoop != null)
+        {
+            lock (_radialHollowLock)
+            {
+                var boss = _radialHollowLoop.CrystalBoss;
+                _radialHollowLoop.SetPlayerBody(new RadialBodyState(boss.ArenaCenter + boss.ArenaUp * 1.5f, _radialHollowConfig.SphereCenter, gravitySign: 1.0f));
+            }
+            _commandChat?.AddLogMessage("[color=#ce93d8]💎 Teleported to Cavern Crystal Boss Arena![/color]");
+            return true;
+        }
+
         return false;
     }
 
     private static ArrayMesh BuildCwUvSphereArrayMesh(float radius, int latSegs, int lonSegs)
-    {
-        var st = new SurfaceTool();
-        st.Begin(Mesh.PrimitiveType.Triangles);
-        for (int lat = 0; lat < latSegs; lat++)
-        {
-            float t0 = MathF.PI * lat / latSegs;
-            float t1 = MathF.PI * (lat + 1) / latSegs;
-            for (int lon = 0; lon < lonSegs; lon++)
-            {
-                float p0 = 2f * MathF.PI * lon / lonSegs;
-                float p1 = 2f * MathF.PI * (lon + 1) / lonSegs;
-                GVector3 a = new(MathF.Sin(t0) * MathF.Cos(p0) * radius, MathF.Cos(t0) * radius, MathF.Sin(t0) * MathF.Sin(p0) * radius);
-                GVector3 b = new(MathF.Sin(t1) * MathF.Cos(p0) * radius, MathF.Cos(t1) * radius, MathF.Sin(t1) * MathF.Sin(p0) * radius);
-                GVector3 c = new(MathF.Sin(t1) * MathF.Cos(p1) * radius, MathF.Cos(t1) * radius, MathF.Sin(t1) * MathF.Sin(p1) * radius);
-                GVector3 d = new(MathF.Sin(t0) * MathF.Cos(p1) * radius, MathF.Cos(t0) * radius, MathF.Sin(t0) * MathF.Sin(p1) * radius);
-                st.SetNormal(a.Normalized()); st.AddVertex(a);
-                st.SetNormal(d.Normalized()); st.AddVertex(d);
-                st.SetNormal(c.Normalized()); st.AddVertex(c);
-                st.SetNormal(a.Normalized()); st.AddVertex(a);
-                st.SetNormal(c.Normalized()); st.AddVertex(c);
-                st.SetNormal(b.Normalized()); st.AddVertex(b);
-            }
-        }
-        return st.Commit();
-    }
+        => BuildCwEllipsoidArrayMesh(radius, radius, radius, latSegs, lonSegs);
 
     private static ArrayMesh BuildCwEllipsoidArrayMesh(float rx, float ry, float rz, int latSegs, int lonSegs)
     {
@@ -1024,21 +1411,54 @@ public partial class MainWorld
         float basisDet = _cameraController.Camera.GlobalBasis.Determinant();
         bool viewmodelAligned = _heroArm != null && _heroArm.Visible &&
             _heroArm.GlobalBasis.Determinant() > 0.5f;
+        bool multiMeshesRightHanded =
+            CheckMultiMeshRightHanded(_radialTreeTrunkMultiMesh) &&
+            CheckMultiMeshRightHanded(_radialTreeCanopyMultiMesh) &&
+            CheckMultiMeshRightHanded(_radialMushroomCapMultiMesh) &&
+            CheckMultiMeshRightHanded(_radialFernMultiMesh) &&
+            CheckMultiMeshRightHanded(_radialHangingVineMultiMesh) &&
+            CheckMultiMeshRightHanded(_radialPlungePoolMultiMesh) &&
+            CheckMultiMeshRightHanded(_radialWaterfallSourceRockMultiMesh) &&
+            CheckMultiMeshRightHanded(_radialFloatingMonolithRockMultiMesh) &&
+            CheckMultiMeshRightHanded(_radialFloatingMonolithMossMultiMesh) &&
+            CheckMultiMeshRightHanded(_radialCloudStrataMultiMesh) &&
+            CheckMultiMeshRightHanded(_radialFluidMultiMesh) &&
+            CheckMultiMeshRightHanded(_radialSkyMantaMultiMesh) &&
+            CheckMultiMeshRightHanded(_radialPlanetoidWfMultiMesh) &&
+            CheckMultiMeshRightHanded(_radialManaBreachJetMultiMesh) &&
+            CheckMultiMeshRightHanded(_radialSluiceGateMultiMesh) &&
+            CheckMultiMeshRightHanded(_radialHydroPlateMultiMesh) &&
+            CheckMultiMeshRightHanded(_radialBossCrystalMultiMesh);
 
         bool pass = snap.PlayerBody.IsGrounded &&
                     inwardClear2Blocks &&
                     upAlignment > 0.90f &&
                     basisDet > 0.90f &&
-                    viewmodelAligned;
+                    viewmodelAligned &&
+                    multiMeshesRightHanded;
 
         if (pass) _radialProofPassed++; else _radialProofFailed++;
 
         GD.Print($"[RadialHollowEarthProof] {(pass ? "PASS" : "FAIL")} {stageName}: " +
                  $"pos=({snap.PlayerBody.Position.X:F2},{snap.PlayerBody.Position.Y:F2},{snap.PlayerBody.Position.Z:F2}), " +
                  $"up=({camUp.X:F2},{camUp.Y:F2},{camUp.Z:F2}), upAlign={upAlignment:F3}, grounded={snap.PlayerBody.IsGrounded}, " +
-                 $"inward2mClear={inwardClear2Blocks}, camDet={basisDet:F3}, viewmodelOk={viewmodelAligned}, sunDot={snap.PlayerSun.SunDot:F2}");
+                 $"inward2mClear={inwardClear2Blocks}, camDet={basisDet:F3}, viewmodelOk={viewmodelAligned}, mmDetOk={multiMeshesRightHanded}, sunDot={snap.PlayerSun.SunDot:F2}");
 
         SaveRadialHollowEarthProofScreenshot(fileName);
+    }
+
+    private static bool CheckMultiMeshRightHanded(MultiMesh? mm)
+    {
+        if (mm == null) return true;
+        int vis = Math.Min(mm.VisibleInstanceCount, mm.InstanceCount);
+        for (int i = 0; i < vis; i++)
+        {
+            if (mm.GetInstanceTransform(i).Basis.Determinant() <= 0.0f)
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     private void SaveRadialHollowEarthProofScreenshot(string fileName)

@@ -617,6 +617,12 @@ public partial class MainWorld
                         _radialHollowLoop.SetPlayerStriker(in _hotbarSlots[slotIdx].CurrentGeometry);
                     }
                 }
+
+                if (TryProcessRadialFloraStrikeOnWorker(microTick, aimDir, out bool blockVoxelAndEntityStrike) && blockVoxelAndEntityStrike)
+                {
+                    mineReq = false;
+                    strikeReq = false;
+                }
             }
 
             MaterialId placeMat = ResolveRadialPlacementMaterial();
@@ -996,6 +1002,7 @@ public partial class MainWorld
         }
 
         UpdateRadialEcologyMultiMeshes(snap.EntityCount);
+        UpdateRadialFloraHarvestVisuals();
 
         if (_worldEnvironment?.Environment is { } env)
         {
@@ -1187,15 +1194,17 @@ public partial class MainWorld
                         float w_floor = max(0.0, 1.0 - w_wall - w_ceil);
                         float tuft = smoothstep(0.24, 0.80, n_fine * 0.42 + n_micro * 0.58);
                         float grain = smoothstep(0.18, 0.84, n_strata * 0.46 + n_fine * 0.28 + n_micro * 0.26);
-                        vec3 moss_col = w_floor * mix(vec3(0.04, 0.22, 0.07), vec3(0.28, 0.52, 0.14), tuft) + w_wall * mix(vec3(0.03, 0.17, 0.20), vec3(0.11, 0.39, 0.38), tuft) + w_ceil * mix(vec3(0.04, 0.12, 0.16), vec3(0.10, 0.38, 0.28), tuft);
-                        vec3 stone_col = w_floor * mix(vec3(0.09, 0.09, 0.08), vec3(0.29, 0.27, 0.22), grain) + w_wall * mix(vec3(0.06, 0.09, 0.15), vec3(0.18, 0.30, 0.52), grain) + w_ceil * mix(vec3(0.08, 0.06, 0.14), vec3(0.36, 0.16, 0.54), grain);
-                        vec3 pole_vtx_moss = w_floor * vec3(0.54, 0.88, 0.42) + w_wall * vec3(0.38, 0.76, 0.78) + w_ceil * vec3(0.52, 0.58, 0.88);
+                        vec3 moss_col = w_floor * mix(vec3(0.04, 0.22, 0.07), vec3(0.28, 0.52, 0.14), tuft) + w_wall * mix(vec3(0.04, 0.26, 0.42), vec3(0.12, 0.56, 0.78), tuft) + w_ceil * mix(vec3(0.22, 0.08, 0.42), vec3(0.62, 0.24, 0.88), tuft);
+                        vec3 stone_col = w_floor * mix(vec3(0.09, 0.09, 0.08), vec3(0.29, 0.27, 0.22), grain) + w_wall * mix(vec3(0.05, 0.12, 0.24), vec3(0.14, 0.36, 0.66), grain) + w_ceil * mix(vec3(0.14, 0.06, 0.26), vec3(0.48, 0.18, 0.72), grain);
+                        vec3 pole_vtx_moss = w_floor * vec3(0.54, 0.88, 0.42) + w_wall * vec3(0.22, 0.74, 0.94) + w_ceil * vec3(0.76, 0.38, 0.98);
                         vec3 vtx_tint = COLOR.rgb * mix(vec3(0.48, 0.52, 0.56), pole_vtx_moss, moss_mask);
                         float crevice = smoothstep(0.08, 0.64, n_mid * 0.45 + n_fine * 0.30 + n_micro * 0.25);
                         float ao_factor = mix(0.62, 1.0, crevice) * mix(0.76, 1.0, smoothstep(0.18, 0.75, up_dot));
                         float detail_shade = 0.70 + n_mid * 0.20 + n_fine * 0.14 + (n_micro - 0.5) * 0.26;
-                        vec3 base_albedo = mix(vtx_tint, mix(stone_col, moss_col, moss_mask), 0.76) * detail_shade;
+                        float pole_blend = clamp(0.76 + 0.18 * max(w_wall, w_ceil), 0.76, 0.94);
+                        vec3 base_albedo = mix(vtx_tint, mix(stone_col, moss_col, moss_mask), pole_blend) * detail_shade;
                         ALBEDO = base_albedo * mix(1.0, 0.54, wet_mask);
+                        EMISSION = (w_wall * moss_col * 0.08 + w_ceil * moss_col * 0.14) * moss_mask;
                         AO = ao_factor;
                         ROUGHNESS = mix(mix(0.94 - (n_micro - 0.5) * 0.12, 0.76 + (n_micro - 0.5) * 0.10, moss_mask), 0.24, wet_mask);
                         METALLIC = 0.0;
@@ -1259,19 +1268,19 @@ public partial class MainWorld
                         float macro = fbm3(v_world_pos * 0.025);
                         float micro = n3(v_world_pos * 0.18);
                         float moss_t = smoothstep(0.24, 0.78, macro * 0.65 + micro * 0.35);
-                        vec3 moss = w_floor * mix(vec3(0.05, 0.23, 0.09), vec3(0.25, 0.48, 0.15), moss_t) + w_wall * mix(vec3(0.03, 0.16, 0.19), vec3(0.11, 0.36, 0.36), moss_t) + w_ceil * mix(vec3(0.04, 0.12, 0.15), vec3(0.10, 0.34, 0.26), moss_t);
+                        vec3 moss = w_floor * mix(vec3(0.05, 0.23, 0.09), vec3(0.25, 0.48, 0.15), moss_t) + w_wall * mix(vec3(0.04, 0.24, 0.38), vec3(0.12, 0.52, 0.74), moss_t) + w_ceil * mix(vec3(0.20, 0.08, 0.38), vec3(0.58, 0.22, 0.84), moss_t);
                         float strata = fbm3(v_world_pos * 0.075 + radial_up * (macro * 2.4));
                         float grit = n3(v_world_pos * 0.45);
                         float cliff_t = smoothstep(0.25, 0.78, strata * 0.68 + grit * 0.32);
-                        vec3 cliff = w_floor * mix(vec3(0.07, 0.07, 0.06), vec3(0.17, 0.16, 0.12), cliff_t) + w_wall * mix(vec3(0.05, 0.07, 0.12), vec3(0.14, 0.24, 0.42), cliff_t) + w_ceil * mix(vec3(0.07, 0.05, 0.12), vec3(0.28, 0.13, 0.44), cliff_t);
+                        vec3 cliff = w_floor * mix(vec3(0.07, 0.07, 0.06), vec3(0.17, 0.16, 0.12), cliff_t) + w_wall * mix(vec3(0.05, 0.11, 0.22), vec3(0.13, 0.32, 0.60), cliff_t) + w_ceil * mix(vec3(0.12, 0.06, 0.22), vec3(0.42, 0.16, 0.64), cliff_t);
                         vec3 sp_cell = floor(v_world_pos * 0.75);
                         float sp_rnd = h3(sp_cell);
                         vec3 sp_ctr = vec3(0.25) + 0.5 * vec3(sp_rnd, h3(sp_cell + 17.3), h3(sp_cell + 41.9));
                         float spore = step(0.84, sp_rnd) * smoothstep(0.15, 0.03, length(fract(v_world_pos * 0.75) - sp_ctr)) * smoothstep(0.45, 0.72, macro);
                         float sp_t = h3(sp_cell + 9.1);
-                        vec3 spore_col = w_floor * mix(vec3(0.18, 0.48, 0.16), vec3(0.38, 0.56, 0.18), sp_t) + w_wall * mix(vec3(0.10, 0.42, 0.56), vec3(0.22, 0.48, 0.78), sp_t) + w_ceil * mix(vec3(0.42, 0.18, 0.72), vec3(0.20, 0.62, 0.48), sp_t);
+                        vec3 spore_col = w_floor * mix(vec3(0.18, 0.48, 0.16), vec3(0.38, 0.56, 0.18), sp_t) + w_wall * mix(vec3(0.10, 0.52, 0.78), vec3(0.20, 0.68, 0.94), sp_t) + w_ceil * mix(vec3(0.64, 0.24, 0.94), vec3(0.48, 0.30, 0.92), sp_t);
                         ALBEDO = mix(cliff, moss, moss_mask) * (0.84 + micro * 0.24);
-                        EMISSION = clamp(spore_col * spore * (0.22 + 0.10 * w_wall + 0.22 * w_ceil), vec3(0.0), vec3(0.42));
+                        EMISSION = clamp(spore_col * spore * (0.24 + 0.14 * w_wall + 0.26 * w_ceil) + (w_ceil * moss * moss_mask * 0.10) + (w_wall * moss * moss_mask * 0.06), vec3(0.0), vec3(0.48));
                         ROUGHNESS = mix(0.90, 0.76, moss_mask); METALLIC = 0.0; SPECULAR = 0.22;
                     }
                     """

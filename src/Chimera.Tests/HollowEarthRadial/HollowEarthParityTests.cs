@@ -337,4 +337,399 @@ public sealed class HollowEarthParityTests
         Assert.False(float.IsNaN(loop.PlayerBody.Position.Y));
         Assert.False(float.IsNaN(loop.PlayerBody.Position.Z));
     }
+
+    [Fact]
+    public void Sprint4_SkyMantaHerds_SpawnStepMountAndDismount_BehavesAccurately()
+    {
+        var loop = HollowEarthSimulationLoop.CreateWithPlanetoidsAndSpawn(
+            seed: HollowEarthSeedMirror.CanonicalTestSeed,
+            spawnPlanetoidIndex: -1,
+            maxEntities: 16);
+
+        int spawned = loop.SpawnDefaultSkyMantaHerd(18);
+        Assert.Equal(18, spawned);
+        Assert.Equal(18, loop.SkyMantaCount);
+
+        var mantas = loop.SkyMantas;
+        bool hasDragonRingManta = false;
+        bool hasPlanetoidManta = false;
+        for (int i = 0; i < mantas.Length; i++)
+        {
+            Assert.Equal((byte)1, mantas[i].Alive);
+            Assert.Equal((byte)1, mantas[i].IsRideable);
+            Assert.Equal((byte)0, mantas[i].IsRidden);
+            Assert.True(float.IsFinite(mantas[i].Position.X) && float.IsFinite(mantas[i].Position.Y) && float.IsFinite(mantas[i].Position.Z));
+            if (mantas[i].AnchorPlanetoidIndex < 0) hasDragonRingManta = true;
+            else hasPlanetoidManta = true;
+        }
+        Assert.True(hasDragonRingManta);
+        Assert.True(hasPlanetoidManta);
+
+        Vector3 initialPos0 = mantas[0].Position;
+        float initialOrbit0 = mantas[0].OrbitPhase;
+        float initialWing0 = mantas[0].WingPhase;
+
+        for (ulong t = 1; t <= 10; t++)
+        {
+            loop.Tick(t, HollowEarthPlayerInput.Idle);
+        }
+
+        Assert.NotEqual(initialPos0, loop.SkyMantas[0].Position);
+        Assert.NotEqual(initialOrbit0, loop.SkyMantas[0].OrbitPhase);
+        Assert.NotEqual(initialWing0, loop.SkyMantas[0].WingPhase);
+
+        // Player at ground spawn should be far from orbiting sky mantas
+        Assert.False(loop.TryMountNearestSkyManta(maxDistance: 8.5f));
+        Assert.False(loop.IsRidingSkyManta);
+
+        // Move player near manta 0 and mount
+        RadialSkyMantaState targetManta = loop.SkyMantas[0];
+        loop.SetPlayerBody(new RadialBodyState(targetManta.Position + (targetManta.Up * 1.5f), loop.SphereCenter));
+        Assert.True(loop.TryMountNearestSkyManta(maxDistance: 8.5f));
+        Assert.True(loop.IsRidingSkyManta);
+        int riddenIdx = loop.RiddenSkyMantaIndex;
+        Assert.InRange(riddenIdx, 0, loop.SkyMantaCount - 1);
+        Assert.Equal((byte)1, loop.SkyMantas[riddenIdx].IsRidden);
+
+        // Ride & ascend across 15 ticks
+        Vector3 rideStartPos = loop.SkyMantas[riddenIdx].Position;
+        float startStamina = loop.SkyMantas[riddenIdx].Stamina;
+        var rideInput = new HollowEarthPlayerInput(
+            moveDirection: new Vector2(0.0f, 1.0f),
+            jump: true,
+            aimDirection: loop.SkyMantas[riddenIdx].Forward);
+
+        for (ulong t = 11; t <= 25; t++)
+        {
+            loop.Tick(t, in rideInput);
+        }
+
+        Assert.True(Vector3.Distance(rideStartPos, loop.SkyMantas[riddenIdx].Position) > 0.5f);
+        Assert.True(loop.SkyMantas[riddenIdx].Stamina < startStamina);
+        Assert.True(Vector3.Distance(loop.PlayerBody.Position, loop.SkyMantas[riddenIdx].Position) < 3.0f);
+
+        // Dismount restores independent player state
+        Assert.True(loop.TryDismountSkyManta());
+        Assert.False(loop.IsRidingSkyManta);
+        Assert.Equal(-1, loop.RiddenSkyMantaIndex);
+        Assert.Equal((byte)0, loop.SkyMantas[riddenIdx].IsRidden);
+        Assert.True(float.IsFinite(loop.PlayerBody.Position.X));
+        Assert.True(float.IsFinite(loop.PlayerBody.Velocity.X));
+    }
+
+    [Fact]
+    public void Sprint4_FloraThermalUpdraft_OasisDiscovery_AndWaterfallEmitters_WorkEndToEnd()
+    {
+        var config = HollowSphereConfig.CreateFullScale(HollowEarthSeedMirror.CanonicalTestSeed);
+        var planetoids = FloatingPlanetoidField.CreateDefaultHollowEarthCluster(config.Seed, config.SphereCenter);
+        var dragonSun = new DragonSunLighting(config.Seed, config.SphereCenter);
+        var flora = new RadialFloraField(in config, in planetoids, dragonSun, microTickIndex: 0);
+
+        Assert.True(flora.Count > 0);
+
+        // Pick a tree with non-zero bioluminescence (or HomeTree) and verify thermal updraft query
+        RadialTreeInstance sampleTree = flora.GetTree(0);
+        for (int i = 0; i < flora.Count; i++)
+        {
+            ref readonly var t = ref flora.GetTree(i);
+            if (t.Archetype == RadialFloraArchetype.MegafaunaHomeTree || t.Bioluminescence01 > 0.1f)
+            {
+                sampleTree = t;
+                break;
+            }
+        }
+
+        float updraft = flora.EvaluateCanopyThermalUpdraft(
+            sampleTree.CanopyCenter,
+            searchRadiusMeters: 38.0f,
+            out Vector3 nearestCanopy,
+            out float maxBio);
+
+        Assert.InRange(updraft, 0.01f, 1.0f);
+        Assert.True(maxBio >= 0.0f);
+        Assert.True(Vector3.Distance(nearestCanopy, sampleTree.CanopyCenter) <= 38.0f);
+
+        // Invalid/far queries return 0 without NaNs
+        Assert.Equal(0.0f, flora.EvaluateCanopyThermalUpdraft(new Vector3(float.NaN, 0, 0), 38.0f, out _, out _));
+        Assert.Equal(0.0f, flora.EvaluateCanopyThermalUpdraft(new Vector3(50000f, 50000f, 50000f), 38.0f, out _, out _));
+
+        // Verify planetoid waterfall oasis discovery
+        FloatingPlanetoidEntry planet0 = planetoids.GetEntry(0);
+        Assert.True(flora.TryFindPlanetoidWaterfallOasis(0, planet0.Center, config.SphereCenter, out Vector3 oasisPos, out Vector3 outwardDir));
+        Assert.InRange(outwardDir.Length(), 0.99f, 1.01f);
+        Assert.True(Vector3.Dot(outwardDir, oasisPos - planet0.Center) > 0.0f);
+
+        // Verify loop waterfall initialization & plume stepping
+        var loop = HollowEarthSimulationLoop.CreateWithPlanetoidsAndSpawn(
+            seed: HollowEarthSeedMirror.CanonicalTestSeed,
+            spawnPlanetoidIndex: -1,
+            maxEntities: 16);
+        loop.SetFloraField(flora);
+        int wfCount = loop.InitializeDefaultPlanetoidWaterfalls();
+        Assert.True(wfCount > 0);
+        Assert.Equal(wfCount, loop.PlanetoidWaterfalls.Length);
+
+        float phaseBefore = loop.PlanetoidWaterfalls[0].PlumePhase;
+        for (ulong t = 1; t <= 12; t++)
+        {
+            loop.Tick(t, HollowEarthPlayerInput.Idle);
+        }
+        Assert.NotEqual(phaseBefore, loop.PlanetoidWaterfalls[0].PlumePhase);
+
+        // Direct RadialFluidSimulator check verifying waterfall emitter injects fluid + velocity when target is in bounds
+        var sim = new RadialFluidSimulator(Vector3.Zero, -8, -8, -8, 17, 17, 17, gravitySign: 1.0f);
+        var emitter = new RadialPlanetoidWaterfallEmitter
+        {
+            Id = 1,
+            PlanetoidIndex = 0,
+            SourcePosition = new Vector3(0.5f, 4.5f, 0.5f),
+            RadialOutwardDir = new Vector3(0.0f, -1.0f, 0.0f),
+            FlowTargetPosition = new Vector3(0.5f, 0.5f, 0.5f),
+            WidthMeters = 4.0f,
+            DropDistanceMeters = 10.0f,
+            FlowRateLitersPerSec = 220.0f,
+            PlumePhase = 0.0f,
+            Active = 1,
+            InjectsIntoFluidGrid = 1
+        };
+        int regIdx = sim.RegisterWaterfallEmitter(in emitter);
+        Assert.Equal(0, regIdx);
+        sim.StepEmittersBreachesAndPuzzles(0UL, Vector3.Zero, playerGrounded: true);
+        Assert.True(sim.TotalWaterVolume >= 2);
+        Assert.True(sim.GetCell(0, 0, 0).FlowVelocityY < 0.0f);
+        Assert.True(sim.WaterfallEmitters[0].PlumePhase > 0.0f);
+    }
+
+    [Fact]
+    public void Sprint5_ManaSeaBreaches_AndAbyssalHydroPuzzles_TriggerPressurizeAndSeal()
+    {
+        var loop = HollowEarthSimulationLoop.CreateWithPlanetoidsAndSpawn(
+            seed: HollowEarthSeedMirror.CanonicalTestSeed,
+            spawnPlanetoidIndex: -1,
+            maxEntities: 16);
+
+        Assert.Equal(4, loop.ManaSeaBreaches.Length);
+        Assert.Equal(4, loop.HydroPuzzles.Length);
+        Assert.Equal((byte)1, loop.ManaSeaBreaches[0].IsActive);
+        Assert.True(loop.ManaSeaBreaches[0].PressureHeadKPa > 0.0f);
+        Assert.Equal((byte)0, loop.ManaSeaBreaches[1].IsActive);
+
+        // Trigger breach 1
+        Assert.True(loop.TryTriggerManaSeaBreach(1, microTickIndex: 1UL, surgeIntensity: 0.90f));
+        Assert.Equal((byte)1, loop.ManaSeaBreaches[1].IsActive);
+        Assert.Equal(0.90f, loop.ManaSeaBreaches[1].SurgeIntensity01);
+        Assert.True(loop.ManaSeaBreaches[1].PressureHeadKPa > 0.0f);
+
+        // Step ticks and observe surge events
+        for (ulong t = 1; t <= 20; t++)
+        {
+            loop.Tick(t, HollowEarthPlayerInput.Idle);
+        }
+        Assert.True(loop.TotalManaSeaSurgeEvents > 0);
+
+        // Seal breach 0 directly via FluidSimulator
+        Assert.True(loop.FluidSimulator.SealManaSeaBreach(0));
+        Assert.Equal((byte)0, loop.ManaSeaBreaches[0].IsActive);
+        Assert.Equal((byte)1, loop.ManaSeaBreaches[0].SealedBySluice);
+        Assert.Equal(0.0f, loop.ManaSeaBreaches[0].PressureHeadKPa);
+
+        // Pressurize Hydro-Puzzle 1, which is linked to Breach 1
+        Assert.Equal((byte)0, loop.HydroPuzzles[1].IsUnlocked);
+        Assert.True(loop.TryPressurizeHydroPuzzle(1, pressureKPa: 25.0f));
+        for (ulong t = 21; t <= 50; t++)
+        {
+            loop.Tick(t, HollowEarthPlayerInput.Idle);
+        }
+
+        ref readonly var puzzle1 = ref loop.HydroPuzzles[1];
+        Assert.Equal((byte)1, puzzle1.IsPressurized);
+        Assert.Equal((byte)1, puzzle1.IsUnlocked);
+        Assert.True(puzzle1.GateOpenProgress01 > 0.5f);
+        Assert.True(puzzle1.PlateDepress01 > 0.5f);
+
+        // Unlocking puzzle 1 must automatically seal linked breach 1
+        Assert.Equal((byte)1, loop.ManaSeaBreaches[1].SealedBySluice);
+        Assert.Equal((byte)0, loop.ManaSeaBreaches[1].IsActive);
+
+        // Direct in-bounds FluidSimulator test: breach injects depth-7 pressurized water & water on plate unlocks hydro puzzle
+        var sim = new RadialFluidSimulator(Vector3.Zero, -8, -8, -8, 17, 17, 17, gravitySign: 1.0f);
+        int bIdx = sim.RegisterManaSeaBreach(new OuterManaSeaBreachState
+        {
+            Id = 1,
+            BreachPosition = new Vector3(0.5f, 0.5f, 0.5f),
+            InwardJetDirection = Vector3.UnitY,
+            OuterRadiusMeters = 50.0f,
+            DurationTicks = 300UL,
+            LinkedSluiceIndex = 0
+        });
+        int pIdx = sim.RegisterHydroPuzzleNode(new AbyssalHydroPuzzleNode
+        {
+            Id = 1,
+            PlatePosition = new Vector3(2.5f, 0.5f, 0.5f),
+            SluiceGatePosition = new Vector3(3.5f, 0.5f, 0.5f),
+            NormalUp = Vector3.UnitY,
+            FlowDirection = Vector3.UnitX,
+            RequiredPressureKPa = 10.0f,
+            LinkedBreachIndex = bIdx,
+            LatchUnlocked = 1
+        });
+
+        Assert.True(sim.TriggerManaSeaBreach(bIdx, 0UL, surgeIntensity: 1.0f));
+        // Add pressurized water right on the puzzle plate
+        sim.AddWater(2, 0, 0, depth: 7);
+        sim.StepEmittersBreachesAndPuzzles(0UL, Vector3.Zero, playerGrounded: false);
+
+        // Breach injected depth 7 at BreachPosition + InwardJetDirection*2 = (0, 2, 0)
+        Assert.Equal(7, sim.GetCell(0, 2, 0).WaterDepth);
+        Assert.True(sim.GetCell(0, 2, 0).PressureHeadKPa > 0.0f);
+        // Hydrostatic water on plate unlocked puzzle and sealed linked breach
+        Assert.Equal((byte)1, sim.HydroPuzzles[pIdx].IsUnlocked);
+        Assert.Equal((byte)1, sim.ManaSeaBreaches[bIdx].SealedBySluice);
+    }
+
+    [Fact]
+    public void Sprint5_CrystalBossArena_PhaseProgressionAndShockwaves_WorkEndToEnd()
+    {
+        var loop = HollowEarthSimulationLoop.CreateWithPlanetoidsAndSpawn(
+            seed: HollowEarthSeedMirror.CanonicalTestSeed,
+            spawnPlanetoidIndex: -1,
+            maxEntities: 16);
+
+        loop.InitializeCrystalBossArena();
+        Assert.Equal(CrystalBossPhase.CrystalShielded, loop.CrystalBoss.Phase);
+        Assert.Equal(HollowEarthSimulationLoop.MaxCrystalBossWeakpoints, loop.CrystalBoss.TotalWeakpoints);
+        Assert.Equal(HollowEarthSimulationLoop.MaxCrystalBossWeakpoints, loop.CrystalBoss.ActiveWeakpoints);
+        Assert.Equal(1.0f, loop.CrystalBoss.ShieldIntegrity01);
+        Assert.Equal(600.0f, loop.CrystalBoss.CoreHealth);
+        Assert.Equal((byte)0, loop.CrystalBoss.BossDefeated);
+
+        // Position player grounded at ArenaCenter so arena activates and shockwaves fire after NextShockwaveTick (120)
+        var arenaBody = new RadialBodyState(loop.CrystalBoss.ArenaCenter, loop.SphereCenter)
+        {
+            Flags = RadialCollisionFlags.Grounded
+        };
+        loop.SetPlayerBody(in arenaBody);
+
+        for (ulong t = 1; t <= 125; t++)
+        {
+            // Keep player anchored near arena center to verify shockwave trigger & expansion
+            if (t == 119)
+            {
+                loop.SetPlayerBody(in arenaBody);
+            }
+            loop.Tick(t, HollowEarthPlayerInput.Idle);
+        }
+
+        Assert.Equal((byte)1, loop.CrystalBoss.ArenaActive);
+        Assert.True(loop.CrystalBoss.ShockwaveCount >= 1UL);
+        Assert.Equal((byte)1, loop.CrystalBossShockwave.Active);
+        float radiusAt125 = loop.CrystalBossShockwave.CurrentRadiusMeters;
+        Assert.True(radiusAt125 >= 1.0f);
+
+        loop.Tick(126UL, HollowEarthPlayerInput.Idle);
+        Assert.True(loop.CrystalBossShockwave.CurrentRadiusMeters > radiusAt125);
+
+        // Equip high-energy striker and shatter all 6 perimeter weakpoints
+        var heavyStriker = new StrikerGeometry(
+            massKg: 10.0f,
+            velocityMs: 25.0f,
+            contactAreaMm2: 12.0f,
+            sharpnessRatio: 1.0f,
+            strikerMaterial: MaterialId.MetalSteel);
+        loop.SetPlayerStriker(in heavyStriker);
+
+        ulong tick = 127UL;
+        for (int i = 0; i < loop.CrystalBoss.TotalWeakpoints; i++)
+        {
+            int guard = 0;
+            while (loop.CrystalBossNodes[i].Destroyed == 0 && guard++ < 20)
+            {
+                loop.SetPlayerBody(new RadialBodyState(loop.CrystalBossNodes[i].Position + (loop.CrystalBossNodes[i].UpDirection * 1.0f), loop.SphereCenter));
+                bool hit = loop.TryStrikeCrystalBoss(tick++, out float dmg, out int hitIdx);
+                Assert.True(hit);
+                Assert.True(dmg > 0.0f);
+                Assert.Equal(i, hitIdx);
+            }
+            Assert.Equal((byte)1, loop.CrystalBossNodes[i].Destroyed);
+        }
+
+        Assert.Equal(0, loop.CrystalBoss.ActiveWeakpoints);
+        Assert.Equal(0.0f, loop.CrystalBoss.ShieldIntegrity01);
+        Assert.Equal(CrystalBossPhase.Overcharged, loop.CrystalBoss.Phase);
+
+        // Now strike the exposed Crystal Core until Shattered
+        int coreGuard = 0;
+        while (loop.CrystalBoss.BossDefeated == 0 && coreGuard++ < 30)
+        {
+            loop.SetPlayerBody(new RadialBodyState(loop.CrystalBoss.CorePosition + (loop.CrystalBoss.ArenaUp * 1.0f), loop.SphereCenter));
+            bool hitCore = loop.TryStrikeCrystalBoss(tick++, out float coreDmg, out int hitIdx);
+            Assert.True(hitCore);
+            Assert.True(coreDmg > 0.0f);
+            Assert.Equal(-1, hitIdx);
+        }
+
+        Assert.Equal(CrystalBossPhase.Shattered, loop.CrystalBoss.Phase);
+        Assert.Equal((byte)1, loop.CrystalBoss.BossDefeated);
+        Assert.Equal(0.0f, loop.CrystalBoss.CoreHealth);
+        Assert.Equal((byte)0, loop.CrystalBossShockwave.Active);
+        Assert.False(loop.TryStrikeCrystalBoss(tick, out _, out _));
+    }
+
+    [Fact]
+    public void Sprint4And5_SteadyState600Ticks_ZeroBytesAllocated()
+    {
+        var config = HollowSphereConfig.CreateFullScale(HollowEarthSeedMirror.CanonicalTestSeed);
+        var planetoids = FloatingPlanetoidField.CreateDefaultHollowEarthCluster(config.Seed, config.SphereCenter);
+        var dragonSun = new DragonSunLighting(config.Seed, config.SphereCenter);
+        var flora = new RadialFloraField(in config, in planetoids, dragonSun, microTickIndex: 0);
+
+        var loop = HollowEarthSimulationLoop.CreateWithPlanetoidsAndSpawn(
+            seed: HollowEarthSeedMirror.CanonicalTestSeed,
+            spawnPlanetoidIndex: -1,
+            maxEntities: 32);
+        loop.SetFloraField(flora);
+        loop.SpawnDefaultEcology(grazersPerHemisphere: 2, predatorsPerHemisphere: 1);
+        loop.InitializeSprint4And5WorldState();
+
+        // Carve chunks around the Crystal Boss Arena so streaming chunks do not allocate during the steady-state measurement
+        ChunkCoord arenaChunk = VoxelWorld.WorldToChunk(
+            (int)MathF.Floor(loop.CrystalBoss.ArenaCenter.X),
+            (int)MathF.Floor(loop.CrystalBoss.ArenaCenter.Y),
+            (int)MathF.Floor(loop.CrystalBoss.ArenaCenter.Z),
+            out _, out _, out _);
+        for (int dz = -1; dz <= 1; dz++)
+            for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                    loop.PlanetoidField.CarveChunkWithPlanetoids(loop.World, in config, arenaChunk.Step(dx, dy, dz));
+
+        // Position player inside the Crystal Boss Arena so Boss Arena + Shockwaves are active
+        loop.SetPlayerBody(new RadialBodyState(loop.CrystalBoss.ArenaCenter + (loop.CrystalBoss.ArenaUp * 0.5f), loop.SphereCenter));
+
+        // Activate a Mana Sea Breach and pressurize a Hydro-Puzzle
+        Assert.True(loop.TryTriggerManaSeaBreach(1, microTickIndex: 1UL, surgeIntensity: 0.85f));
+        Assert.True(loop.TryPressurizeHydroPuzzle(2, pressureKPa: 20.0f));
+
+        // Warm-up ticks to settle JIT, chunk streaming, and FluidSimulator recentering
+        var idle = HollowEarthPlayerInput.Idle;
+        for (ulong t = 1; t <= 10; t++)
+        {
+            loop.Tick(t, in idle);
+        }
+
+        long allocBefore = GC.GetAllocatedBytesForCurrentThread();
+        for (ulong t = 11; t <= 610; t++)
+        {
+            loop.Tick(t, in idle);
+        }
+        long allocAfter = GC.GetAllocatedBytesForCurrentThread();
+
+        Assert.Equal(0L, allocAfter - allocBefore);
+        Assert.Equal(18, loop.SkyMantaCount);
+        Assert.True(loop.PlanetoidWaterfalls.Length > 0);
+        Assert.Equal(4, loop.ManaSeaBreaches.Length);
+        Assert.Equal(4, loop.HydroPuzzles.Length);
+        Assert.True(loop.CrystalBoss.ShockwaveCount >= 2UL);
+        Assert.False(float.IsNaN(loop.PlayerBody.Position.X));
+        Assert.False(float.IsNaN(loop.SkyMantas[0].Position.X));
+    }
 }

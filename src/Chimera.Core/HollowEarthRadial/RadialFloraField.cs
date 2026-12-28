@@ -383,6 +383,127 @@ public sealed class RadialFloraField
         return true;
     }
 
+    /// <summary>
+    /// Evaluates bioluminescent canopy thermal updraft strength (<c>0..1</c>) near <paramref name="position"/>
+    /// for Sky-Manta soaring stamina recovery and aerial ecology foraging. Allocates 0 bytes.
+    /// </summary>
+    public float EvaluateCanopyThermalUpdraft(
+        Vector3 position,
+        float searchRadiusMeters,
+        out Vector3 nearestCanopyCenter,
+        out float maxBioluminescence01)
+    {
+        nearestCanopyCenter = position;
+        maxBioluminescence01 = 0.0f;
+
+        if (!float.IsFinite(position.X) || !float.IsFinite(position.Y) || !float.IsFinite(position.Z) ||
+            !float.IsFinite(searchRadiusMeters) || searchRadiusMeters <= 0.0f)
+        {
+            return 0.0f;
+        }
+
+        float radiusSq = searchRadiusMeters * searchRadiusMeters;
+        float bestDistSq = radiusSq;
+        float accumLift = 0.0f;
+        int matchCount = 0;
+
+        for (int i = 0; i < _count; i++)
+        {
+            ref readonly RadialTreeInstance tree = ref _trees[i];
+            Vector3 canopy = tree.CanopyCenter;
+            float dSq = Vector3.DistanceSquared(canopy, position);
+            if (dSq > radiusSq)
+            {
+                continue;
+            }
+
+            matchCount++;
+            float falloff = 1.0f - (MathF.Sqrt(dSq) / searchRadiusMeters);
+            float archWeight = tree.Archetype == RadialFloraArchetype.MegafaunaHomeTree ? 1.5f : 1.0f;
+            accumLift += falloff * (0.35f + 0.65f * tree.Bioluminescence01) * archWeight;
+            if (tree.Bioluminescence01 > maxBioluminescence01)
+            {
+                maxBioluminescence01 = tree.Bioluminescence01;
+            }
+            if (dSq < bestDistSq)
+            {
+                bestDistSq = dSq;
+                nearestCanopyCenter = canopy;
+            }
+        }
+
+        if (matchCount == 0)
+        {
+            return 0.0f;
+        }
+
+        return Math.Clamp(accumLift * 0.45f, 0.0f, 1.0f);
+    }
+
+    /// <summary>
+    /// Finds a sunlit flora-basin waterfall lip on <paramref name="planetoidIndex"/> oriented radially
+    /// toward the outer Hollow Earth shell so water spills cleanly off the planetoid rim. Allocates 0 bytes.
+    /// </summary>
+    public bool TryFindPlanetoidWaterfallOasis(
+        int planetoidIndex,
+        Vector3 planetoidCenter,
+        Vector3 hollowCenter,
+        out Vector3 sourcePos,
+        out Vector3 outwardDir)
+    {
+        sourcePos = Vector3.Zero;
+        outwardDir = Vector3.UnitY;
+
+        if (planetoidIndex < 0)
+        {
+            return false;
+        }
+
+        Vector3 shellOutwardBias = planetoidCenter - hollowCenter;
+        float biasLenSq = shellOutwardBias.LengthSquared();
+        Vector3 biasDir = biasLenSq > 1e-6f ? shellOutwardBias / MathF.Sqrt(biasLenSq) : -Vector3.UnitY;
+
+        float bestScore = float.NegativeInfinity;
+        int bestIdx = -1;
+
+        for (int i = 0; i < _count; i++)
+        {
+            ref readonly RadialTreeInstance tree = ref _trees[i];
+            if (tree.PlanetoidIndex != planetoidIndex)
+            {
+                continue;
+            }
+
+            Vector3 rel = tree.RootPosition - planetoidCenter;
+            float rLenSq = rel.LengthSquared();
+            if (rLenSq < 1e-6f)
+            {
+                continue;
+            }
+
+            Vector3 radialDir = rel / MathF.Sqrt(rLenSq);
+            float score = Vector3.Dot(radialDir, biasDir) + (tree.Bioluminescence01 * 0.35f);
+            if (score > bestScore)
+            {
+                bestScore = score;
+                bestIdx = i;
+            }
+        }
+
+        if (bestIdx < 0)
+        {
+            return false;
+        }
+
+        ref readonly RadialTreeInstance chosen = ref _trees[bestIdx];
+        Vector3 chosenRel = chosen.RootPosition - planetoidCenter;
+        outwardDir = chosenRel.LengthSquared() > 1e-6f
+            ? Vector3.Normalize(chosenRel)
+            : biasDir;
+        sourcePos = chosen.RootPosition + (outwardDir * 0.85f);
+        return true;
+    }
+
     private static int PopulateHollowEarthTrees(
         in HollowSphereConfig hollowConfig,
         in FloatingPlanetoidField planetoids,
@@ -550,7 +671,26 @@ public sealed class RadialFloraField
                 continue;
             }
 
-            float colorHue = UnitFloat(h2 >> 32);
+            float hueRand = UnitFloat(h2 >> 32);
+            float colorHue;
+            if (dir.Y < -0.45f)
+            {
+                // Floor jungle: warm emerald/jade/gold-amber rainforest.
+                colorHue = 0.15f + (hueRand * 0.35f);
+                bio01 = Math.Clamp(bio01 * 0.85f, 0.15f, 0.85f);
+            }
+            else if (MathF.Abs(dir.Y) <= 0.45f)
+            {
+                // Wall canyon cliffs: deep cyan/teal/cobalt flora with higher bioluminescence.
+                colorHue = 0.50f + (hueRand * 0.28f);
+                bio01 = Math.Clamp((bio01 * 0.65f) + 0.32f, 0.45f, 0.95f);
+            }
+            else
+            {
+                // Ceiling crystal canopy: inverted amethyst/magenta/violet-emerald flora with highest bioluminescence.
+                colorHue = 0.78f + (hueRand * 0.22f);
+                bio01 = Math.Clamp((bio01 * 0.40f) + 0.58f, 0.68f, 1.0f);
+            }
             Vector3 forwardDir = ComputeOrthogonalForward(upDir, UnitFloat(h0 >> 32) * TwoPi);
 
             destination[writeIndex++] = new RadialTreeInstance(
