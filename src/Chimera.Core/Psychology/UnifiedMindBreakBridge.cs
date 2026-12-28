@@ -6,6 +6,7 @@ using Chimera.Core.Micro.AI;
 using Chimera.Core.Micro.Mental;
 using Chimera.Core.Micro.Psychology;
 using Chimera.Core.Micro.Thoughts;
+using Chimera.Core.Simulation;
 
 namespace Chimera.Core.Psychology;
 
@@ -74,7 +75,7 @@ public struct UnifiedMindBridgeState
     public uint MentalBreaksSyncedCount;
     public SenateDeliberationResult LastSenateResult;
 
-    public static UnifiedMindBridgeState CreateDefault(float initialMood01 = 0.65f) => new()
+    public static UnifiedMindBridgeState CreateDefault(float initialMood01 = MoodConstants.BaselineMood) => new()
     {
         CreativeObsession01 = 0.10f,
         ObsessionRefractory01 = 0.0f,
@@ -167,6 +168,66 @@ public struct UnifiedMindDirective : IEquatable<UnifiedMindDirective>
 /// </summary>
 public static class UnifiedMindBreakBridge
 {
+    /// <summary>
+    /// Synchronizes <see cref="UnifiedSomaticState"/> with <see cref="StepUnifiedMind"/> outputs (0B GC).
+    /// </summary>
+    public static UnifiedMindDirective StepUnifiedMind(
+        ref UnifiedSomaticState somatic,
+        ref BrainBubbleState brainBubble,
+        ref TriadicInnerSenateState externalSenate,
+        MentalBreakStateMachine? breakMachine,
+        ref DfStrangeMoodState strangeMood,
+        ref UnifiedMindBridgeState bridgeState,
+        in TraitPsychologyProfile profile,
+        ThoughtMemoryPool? memoryPool,
+        uint actorEntityId,
+        ulong microTickIndex,
+        ref float externalMood01,
+        in UnifiedMindConfig config,
+        float dtSeconds = 1.0f / 60.0f,
+        float creativeObsessionSlider01 = 0.5f,
+        bool evaluateMentalBreakTick = true)
+    {
+        var directive = StepUnifiedMind(
+            ref brainBubble,
+            ref externalSenate,
+            breakMachine,
+            ref strangeMood,
+            ref bridgeState,
+            in profile,
+            memoryPool,
+            actorEntityId,
+            microTickIndex,
+            ref externalMood01,
+            in config,
+            dtSeconds,
+            creativeObsessionSlider01,
+            evaluateMentalBreakTick);
+
+        SyncSomaticState(ref somatic, in brainBubble, in bridgeState, in directive);
+        return directive;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void SyncSomaticState(
+        ref UnifiedSomaticState somatic,
+        in BrainBubbleState brainBubble,
+        in UnifiedMindBridgeState bridgeState,
+        in UnifiedMindDirective directive)
+    {
+        somatic.ProjectFromBrainBubble(in brainBubble);
+        somatic.Mood01 = directive.SyncedMood01;
+        somatic.TargetMood01 = bridgeState.LastSyncedMood01;
+        if (directive.InMentalBreak)
+        {
+            somatic.Flags |= UnifiedSomaticState.FlagInMentalBreak;
+        }
+        else
+        {
+            somatic.Flags &= unchecked((ushort)~UnifiedSomaticState.FlagInMentalBreak);
+        }
+    }
+
     public static UnifiedMindDirective StepUnifiedMind(
         ref BrainBubbleState brainBubble,
         ref TriadicInnerSenateState externalSenate,

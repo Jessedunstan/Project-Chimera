@@ -11,6 +11,7 @@ using Chimera.Core.Micro.Social;
 using Chimera.Core.Micro.SocialWeb;
 using Chimera.Core.Micro.Storyteller;
 using Chimera.Core.Micro.Thoughts;
+using Chimera.Core.Simulation;
 using Xunit;
 
 namespace Chimera.Tests.Micro;
@@ -146,13 +147,27 @@ public sealed class PsychologyStorytellerIntegrationTests
         var traumas = new ChronicTraumaRecord[TraumaAndCatharsisSystem.MaxTraumaSlots];
         TraumaAndCatharsisSystem.RecordTrauma(traumas, ChronicTraumaKind.ProlongedStarvation, in profile, 0);
 
-        float mood = 0.65f;
+        var somatic = UnifiedSomaticState.CreateDefault();
+        Assert.Equal(MoodConstants.BaselineMood, somatic.Mood01, 5);
+        float neutralSomaticTarget = ContinuousMoodModel.CalculateTargetMood(
+            hungerOffset: 0f,
+            restOffset: 0f,
+            joyOffset: 0f,
+            comfortOffset: 0f,
+            beautyOffset: 0f,
+            roomSizeOffset: 0f,
+            painOffset: 0f,
+            thermalOffset: 0f,
+            memoryMoodSum: 0f);
+        Assert.Equal(MoodConstants.BaselineMood, neutralSomaticTarget, 5);
+
+        float mood = MoodConstants.BaselineMood;
         // Warmup
         for (int i = 1; i <= 10; i++)
         {
             long t = i * 60L;
             needs.StepSimulationTicks((ulong)i, 1);
-            float traumaP = TraumaAndCatharsisSystem.CalculateNetTraumaMoodPenalty(traumas, t);
+            float traumaP = TraumaAndCatharsisSystem.ApplyTraumaToSomatic(traumas, t, ref somatic);
             float mem = pool.GetAggregateMoodOffset(t);
             float target = ContinuousMoodModel.CalculateTargetMood(0, 0, 0, 0, 0, 0, 0, 0, mem - traumaP);
             mood = ContinuousMoodModel.StepMoodTowardTarget(mood, target, 60);
@@ -165,7 +180,7 @@ public sealed class PsychologyStorytellerIntegrationTests
         {
             long t = i * 60L;
             needs.StepSimulationTicks((ulong)i, 1);
-            float traumaP = TraumaAndCatharsisSystem.CalculateNetTraumaMoodPenalty(traumas, t);
+            float traumaP = TraumaAndCatharsisSystem.ApplyTraumaToSomatic(traumas, t, ref somatic);
             float mem = pool.GetAggregateMoodOffset(t);
             float target = ContinuousMoodModel.CalculateTargetMood(0, 0, 0, 0, 0, 0, 0, 0, mem - traumaP);
             mood = ContinuousMoodModel.StepMoodTowardTarget(mood, target, 60);

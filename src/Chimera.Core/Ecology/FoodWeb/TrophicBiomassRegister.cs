@@ -1,6 +1,8 @@
 ﻿using System;
+using System.Numerics;
 using System.Runtime.InteropServices;
 using Chimera.Core.Ecology.FoodWeb;
+using Chimera.Core.Simulation;
 
 namespace Chimera.Core.Ecology.FoodWeb;
 
@@ -77,5 +79,230 @@ public struct TrophicBiomassRegister
     {
         float burn = CurrentBiomass * CaloricDemandPerKg;
         CurrentBiomass = MathF.Max(0.0f, CurrentBiomass - burn);
+    }
+
+    /// <summary>
+    /// Synchronizes this register's trophic biomass into the target <see cref="UnifiedPotentialField"/> room centroid node (0B GC).
+    /// </summary>
+    public readonly bool SyncToUnifiedField(UnifiedPotentialField? field, int roomId, Vector3 centroidWorld = default)
+    {
+        if (field == null) return false;
+
+        float safeCap = float.IsFinite(CarryingCapacity) ? MathF.Max(0.01f, CarryingCapacity) : 0.01f;
+        int idx = field.EnsureRoomNode(roomId, centroidWorld, safeCap);
+        if (idx < 0 || !field.TryGetRoomNode(roomId, out RoomCentroidNode room)) return false;
+
+        float bio = float.IsFinite(CurrentBiomass) ? MathF.Max(0.0f, CurrentBiomass) : 0.0f;
+        switch (Level)
+        {
+            case TrophicLevel.PrimaryProducer:
+                room.PrimaryProducerBiomassKg = bio;
+                break;
+            case TrophicLevel.PrimaryConsumer:
+                room.PrimaryConsumerBiomassKg = bio;
+                break;
+            case TrophicLevel.SecondaryConsumer:
+            case TrophicLevel.ApexPredator:
+                room.SecondaryConsumerBiomassKg = bio;
+                break;
+            case TrophicLevel.Scavenger:
+                room.DetritusAndCarbonMassKg = bio;
+                break;
+        }
+
+        if (safeCap > room.CarryingCapacityKg)
+        {
+            room.CarryingCapacityKg = safeCap;
+        }
+
+        return field.SetRoomNode(roomId, in room);
+    }
+
+    /// <summary>
+    /// Synchronizes this register's <see cref="CurrentBiomass"/> from the matching trophic tier in <see cref="UnifiedPotentialField"/> (0B GC).
+    /// </summary>
+    public bool SyncFromUnifiedField(UnifiedPotentialField? field, int roomId)
+    {
+        if (field == null || !field.TryGetRoomNode(roomId, out RoomCentroidNode room))
+        {
+            return false;
+        }
+
+        float fieldBio = Level switch
+        {
+            TrophicLevel.PrimaryProducer => room.PrimaryProducerBiomassKg,
+            TrophicLevel.PrimaryConsumer => room.PrimaryConsumerBiomassKg,
+            TrophicLevel.SecondaryConsumer or TrophicLevel.ApexPredator => room.SecondaryConsumerBiomassKg,
+            TrophicLevel.Scavenger => room.DetritusAndCarbonMassKg,
+            _ => CurrentBiomass
+        };
+
+        CurrentBiomass = float.IsFinite(fieldBio) ? MathF.Max(0.0f, fieldBio) : 0.0f;
+        return true;
+    }
+
+    /// <summary>
+    /// Aggregates a contiguous span of trophic registers into a <see cref="UnifiedPotentialField"/> room centroid node (0B GC).
+    /// </summary>
+    public static bool SyncToUnifiedField(
+        UnifiedPotentialField? field,
+        int roomId,
+        ReadOnlySpan<TrophicBiomassRegister> registers,
+        Vector3 centroidWorld = default,
+        float detritusDeltaKg = 0.0f)
+    {
+        if (field == null) return false;
+
+        float producerSum = 0.0f;
+        float primaryConsumerSum = 0.0f;
+        float secondaryConsumerSum = 0.0f;
+        float scavengerSum = 0.0f;
+        float capacitySum = 0.0f;
+        bool hasScavenger = false;
+
+        for (int i = 0; i < registers.Length; i++)
+        {
+            ref readonly TrophicBiomassRegister reg = ref registers[i];
+            float bio = float.IsFinite(reg.CurrentBiomass) ? MathF.Max(0.0f, reg.CurrentBiomass) : 0.0f;
+            float cap = float.IsFinite(reg.CarryingCapacity) ? MathF.Max(0.0f, reg.CarryingCapacity) : 0.0f;
+            capacitySum += cap;
+
+            switch (reg.Level)
+            {
+                case TrophicLevel.PrimaryProducer:
+                    producerSum += bio;
+                    break;
+                case TrophicLevel.PrimaryConsumer:
+                    primaryConsumerSum += bio;
+                    break;
+                case TrophicLevel.SecondaryConsumer:
+                case TrophicLevel.ApexPredator:
+                    secondaryConsumerSum += bio;
+                    break;
+                case TrophicLevel.Scavenger:
+                    scavengerSum += bio;
+                    hasScavenger = true;
+                    break;
+            }
+        }
+
+        int idx = field.EnsureRoomNode(roomId, centroidWorld, MathF.Max(0.01f, capacitySum));
+        if (idx < 0 || !field.TryGetRoomNode(roomId, out RoomCentroidNode room)) return false;
+
+        room.PrimaryProducerBiomassKg = producerSum;
+        room.PrimaryConsumerBiomassKg = primaryConsumerSum;
+        room.SecondaryConsumerBiomassKg = secondaryConsumerSum;
+        if (hasScavenger)
+        {
+            float safeDelta = float.IsFinite(detritusDeltaKg) ? detritusDeltaKg : 0.0f;
+            room.DetritusAndCarbonMassKg = MathF.Max(0.0f, scavengerSum + safeDelta);
+        }
+        else if (float.IsFinite(detritusDeltaKg) && detritusDeltaKg != 0.0f)
+        {
+            room.DetritusAndCarbonMassKg = MathF.Max(0.0f, room.DetritusAndCarbonMassKg + detritusDeltaKg);
+        }
+
+        if (capacitySum > 0.01f)
+        {
+            room.CarryingCapacityKg = capacitySum;
+        }
+
+        return field.SetRoomNode(roomId, in room);
+    }
+
+    /// <summary>
+    /// Distributes room-centroid biomass from <see cref="UnifiedPotentialField"/> back into <paramref name="registers"/>
+    /// while conserving tier totals (0B GC).
+    /// </summary>
+    public static bool SyncFromUnifiedField(
+        UnifiedPotentialField? field,
+        int roomId,
+        Span<TrophicBiomassRegister> registers)
+    {
+        if (field == null || !field.TryGetRoomNode(roomId, out RoomCentroidNode room))
+        {
+            return false;
+        }
+
+        DistributeTier(registers, TrophicLevel.PrimaryProducer, room.PrimaryProducerBiomassKg);
+        DistributeTier(registers, TrophicLevel.PrimaryConsumer, room.PrimaryConsumerBiomassKg);
+        DistributeSecondaryAndApexTier(registers, room.SecondaryConsumerBiomassKg);
+        DistributeTier(registers, TrophicLevel.Scavenger, room.DetritusAndCarbonMassKg);
+        return true;
+    }
+
+    private static void DistributeTier(Span<TrophicBiomassRegister> registers, TrophicLevel level, float targetTotalKg)
+    {
+        float safeTarget = float.IsFinite(targetTotalKg) ? MathF.Max(0.0f, targetTotalKg) : 0.0f;
+        float currentSum = 0.0f;
+        float capacitySum = 0.0f;
+        int matchCount = 0;
+
+        for (int i = 0; i < registers.Length; i++)
+        {
+            if (registers[i].Level != level) continue;
+            matchCount++;
+            currentSum += MathF.Max(0.0f, registers[i].CurrentBiomass);
+            capacitySum += MathF.Max(0.0f, registers[i].CarryingCapacity);
+        }
+
+        if (matchCount == 0) return;
+
+        for (int i = 0; i < registers.Length; i++)
+        {
+            ref TrophicBiomassRegister reg = ref registers[i];
+            if (reg.Level != level) continue;
+
+            if (currentSum > 1e-5f)
+            {
+                reg.CurrentBiomass = safeTarget * (MathF.Max(0.0f, reg.CurrentBiomass) / currentSum);
+            }
+            else if (capacitySum > 1e-5f)
+            {
+                reg.CurrentBiomass = safeTarget * (MathF.Max(0.0f, reg.CarryingCapacity) / capacitySum);
+            }
+            else
+            {
+                reg.CurrentBiomass = safeTarget / matchCount;
+            }
+        }
+    }
+
+    private static void DistributeSecondaryAndApexTier(Span<TrophicBiomassRegister> registers, float targetTotalKg)
+    {
+        float safeTarget = float.IsFinite(targetTotalKg) ? MathF.Max(0.0f, targetTotalKg) : 0.0f;
+        float currentSum = 0.0f;
+        float capacitySum = 0.0f;
+        int matchCount = 0;
+
+        for (int i = 0; i < registers.Length; i++)
+        {
+            TrophicLevel lvl = registers[i].Level;
+            if (lvl != TrophicLevel.SecondaryConsumer && lvl != TrophicLevel.ApexPredator) continue;
+            matchCount++;
+            currentSum += MathF.Max(0.0f, registers[i].CurrentBiomass);
+            capacitySum += MathF.Max(0.0f, registers[i].CarryingCapacity);
+        }
+
+        if (matchCount == 0) return;
+
+        for (int i = 0; i < registers.Length; i++)
+        {
+            ref TrophicBiomassRegister reg = ref registers[i];
+            if (reg.Level != TrophicLevel.SecondaryConsumer && reg.Level != TrophicLevel.ApexPredator) continue;
+
+            if (currentSum > 1e-5f)
+            {
+                reg.CurrentBiomass = safeTarget * (MathF.Max(0.0f, reg.CurrentBiomass) / currentSum);
+            }
+            else if (capacitySum > 1e-5f)
+            {
+                reg.CurrentBiomass = safeTarget * (MathF.Max(0.0f, reg.CarryingCapacity) / capacitySum);
+            }
+            else
+            {
+                reg.CurrentBiomass = safeTarget / matchCount;
+            }
+        }
     }
 }

@@ -13,6 +13,7 @@ using Chimera.Core.Micro.Mental;
 using Chimera.Core.Micro.Psychology;
 using Chimera.Core.Micro.Thoughts;
 using Chimera.Core.Psychology;
+using Chimera.Core.Simulation;
 using Xunit;
 
 namespace Chimera.Tests.Logistics;
@@ -326,6 +327,7 @@ public sealed class WorkOrdersHvacEcologyMindTests
             conformityWeight: 0.3f);
 
         var brainBubble = BrainBubbleState.CreateDefault(in traits);
+        Assert.Equal(MoodConstants.BaselineMood, brainBubble.Mood01, 5);
         brainBubble.DopamineLevel01 = 0.95f;
         brainBubble.CuriosityDrive01 = 0.95f;
         brainBubble.Mood01 = 0.80f;
@@ -333,7 +335,10 @@ public sealed class WorkOrdersHvacEcologyMindTests
         var externalSenate = TriadicInnerSenateState.CreateDefault(ambition: 0.95f, paranoia: 0.25f, dogma: 0.45f);
         var breakMachine = new MentalBreakStateMachine();
         var strangeMood = default(DfStrangeMoodState);
+        var defaultBridge = UnifiedMindBridgeState.CreateDefault();
+        Assert.Equal(MoodConstants.BaselineMood, defaultBridge.LastSyncedMood01, 5);
         var bridgeState = UnifiedMindBridgeState.CreateDefault(initialMood01: 0.75f);
+        var somatic = UnifiedSomaticState.CreateDefault(in traits);
 
         var profile = TraitPsychologyProfile.CreateDefault();
         profile.Openness = 0.95f;
@@ -382,6 +387,7 @@ public sealed class WorkOrdersHvacEcologyMindTests
         for (ulong tick = 1; tick <= 1000; tick++)
         {
             lastDirective = UnifiedMindBreakBridge.StepUnifiedMind(
+                ref somatic,
                 ref brainBubble,
                 ref externalSenate,
                 breakMachine,
@@ -411,6 +417,7 @@ public sealed class WorkOrdersHvacEcologyMindTests
         Assert.True(strangeMood.IsWorkshopClaimed);
         Assert.True(bridgeState.StrangeMoodsTriggeredCount >= 1u);
         Assert.Equal(brainBubble.Mood01, externalMood01, precision: 5);
+        Assert.Equal(brainBubble.Mood01, somatic.Mood01, precision: 5);
         Assert.Equal(externalSenate.LastDeliberationScore, brainBubble.InnerSenate.LastDeliberationScore, precision: 5);
         Assert.Equal(UnifiedJobPriorityOverride.ClaimWorkshopForArtifact, lastDirective.JobPriorityOverride);
         Assert.True(lastDirective.ArtifactClaimActive);

@@ -1,6 +1,7 @@
 using System;
 using Chimera.Core.Micro.Psychology;
 using Chimera.Core.Micro.Thoughts;
+using Chimera.Core.Simulation;
 using Xunit;
 
 namespace Chimera.Tests.Micro;
@@ -16,6 +17,8 @@ public sealed class BrainBubbleClosedLoopTests
         profile.Neuroticism = 0.3f;
         var traits = BrainBubbleGenomeTraits.FromGenomeAndTraits(in genome, in profile);
         var state = BrainBubbleState.CreateDefault(in traits);
+        Assert.Equal(MoodConstants.BaselineMood, state.Mood01, 5);
+        Assert.Equal(0.32f, state.Mood01, 5);
 
         // 1. Exertion drives hunger and WantEat up
         var exertSensory = new SensoryMembraneInput { Exertion01 = 1.0f };
@@ -76,18 +79,20 @@ public sealed class BrainBubbleClosedLoopTests
         var profile = TraitPsychologyProfile.CreateDefault();
         var traits = BrainBubbleGenomeTraits.FromGenomeAndTraits(in genome, in profile);
         var state = BrainBubbleState.CreateDefault(in traits);
+        var somatic = UnifiedSomaticState.CreateDefault(in traits);
         var sensory = new SensoryMembraneInput { Exertion01 = 0.4f, SightBeauty01 = 0.6f };
 
         // Warmup
-        BrainBubbleClosedLoopEngine.StepTick(ref state, in traits, in sensory, 1f / 60f);
+        BrainBubbleClosedLoopEngine.StepTick(ref somatic, ref state, in traits, in sensory, 1f / 60f);
 
         long before = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 1000; i++)
         {
-            BrainBubbleClosedLoopEngine.StepTick(ref state, in traits, in sensory, 1f / 60f);
+            BrainBubbleClosedLoopEngine.StepTick(ref somatic, ref state, in traits, in sensory, 1f / 60f);
         }
         long after = GC.GetAllocatedBytesForCurrentThread();
 
         Assert.Equal(0L, after - before);
+        Assert.Equal(state.Mood01, somatic.Mood01, 5);
     }
 }

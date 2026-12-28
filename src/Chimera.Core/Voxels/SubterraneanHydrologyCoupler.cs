@@ -2,9 +2,11 @@ using System;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Chimera.Core.Common;
 using Chimera.Core.Macro.Hydrology;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Physics.Hydrology;
+using Chimera.Core.Simulation;
 
 namespace Chimera.Core.Voxels;
 
@@ -854,5 +856,165 @@ public static class SubterraneanHydrologyCoupler
         }
 
         return 0.0f;
+    }
+
+    /// <summary>
+    /// Synchronizes a <see cref="DarcyFluxTensor"/> into <see cref="UnifiedPotentialField"/> at
+    /// (<paramref name="worldX"/>, <paramref name="worldY"/>, <paramref name="worldZ"/>), updating cached
+    /// porous permeability (<see cref="UnifiedCellState.PermeabilityM2"/>), piezometric head, and
+    /// CFL-clamped conservative Darcy mass advection across 6-connected neighbors (0B steady-state GC).
+    /// </summary>
+    public static bool SyncDarcyFluxToUnifiedField(
+        UnifiedPotentialField field,
+        int worldX,
+        int worldY,
+        int worldZ,
+        in DarcyFluxTensor tensor,
+        float dtSeconds = SimulationConstants.FixedMicroDeltaTime,
+        float fluidDensityKgM3 = 1000.0f)
+    {
+        ArgumentNullException.ThrowIfNull(field);
+        if (!float.IsFinite(tensor.FluxVelocityMps.X) ||
+            !float.IsFinite(tensor.FluxVelocityMps.Y) ||
+            !float.IsFinite(tensor.FluxVelocityMps.Z) ||
+            !float.IsFinite(tensor.HydrostaticPressurePa) ||
+            !float.IsFinite(tensor.PermeabilityM2) ||
+            !float.IsFinite(dtSeconds))
+        {
+            return false;
+        }
+
+        if (!field.TryGetCell(worldX, worldY, worldZ, out UnifiedCellState cell))
+        {
+            cell = UnifiedCellState.CreateDefault();
+        }
+
+        float safeRho = MathF.Max(1.0f, fluidDensityKgM3);
+        if (tensor.PermeabilityM2 > 0.0f)
+        {
+            cell.PermeabilityM2 = tensor.PermeabilityM2;
+        }
+
+        float pressureHeadM = MathF.Max(0.0f, tensor.HydrostaticPressurePa / (safeRho * 9.81f));
+        float massHeadM = cell.WaterMassKg / safeRho;
+        cell.HydrostaticHeadMeters = !tensor.IsBackPressureBalanced
+            ? MathF.Max(massHeadM, pressureHeadM)
+            : massHeadM;
+
+        if (!field.SetCell(worldX, worldY, worldZ, in cell))
+        {
+            return false;
+        }
+
+        if (tensor.IsBackPressureBalanced || dtSeconds <= 0.0f || cell.IsSolid || cell.WaterMassKg <= 1e-4f)
+        {
+            return true;
+        }
+
+        float fx = safeRho * tensor.FluxVelocityMps.X * dtSeconds;
+        float fy = safeRho * tensor.FluxVelocityMps.Y * dtSeconds;
+        float fz = safeRho * tensor.FluxVelocityMps.Z * dtSeconds;
+        float totalAbsFlux = MathF.Abs(fx) + MathF.Abs(fy) + MathF.Abs(fz);
+        if (totalAbsFlux <= 1e-6f)
+        {
+            return true;
+        }
+
+        float maxOutflowKg = cell.WaterMassKg * UnifiedPotentialField.MaxFaceCourant3D;
+        float scale = MathF.Min(1.0f, maxOutflowKg / totalAbsFlux);
+        AdvectDarcyAxisFlux(field, worldX, worldY, worldZ, 1, 0, 0, fx * scale);
+        AdvectDarcyAxisFlux(field, worldX, worldY, worldZ, 0, 1, 0, fy * scale);
+        AdvectDarcyAxisFlux(field, worldX, worldY, worldZ, 0, 0, 1, fz * scale);
+        return true;
+    }
+
+    /// <summary>
+    /// Evaluates <see cref="EvaluateDarcyFlux"/> across an entire <see cref="DfSubterraneanHydrologyEngine"/>
+    /// region and synchronizes permeability, hydrostatic head, and Darcy porous advection into
+    /// <see cref="UnifiedPotentialField"/> with zero heap allocations.
+    /// </summary>
+    public static int SyncDarcyFluxToUnifiedField(
+        DfSubterraneanHydrologyEngine hydrology,
+        UnifiedPotentialField field,
+        int offsetX = 0,
+        int offsetY = 0,
+        int offsetZ = 0,
+        float permeabilityK = 1.0e-5f,
+        float dynamicViscosityPaS = 1.0e-3f,
+        float dtSeconds = SimulationConstants.FixedMicroDeltaTime)
+    {
+        ArgumentNullException.ThrowIfNull(hydrology);
+        ArgumentNullException.ThrowIfNull(field);
+
+        int synced = 0;
+        const float waterDensity = 1000.0f;
+        const float rhoG = waterDensity * 9.81f;
+
+        for (int y = 0; y < hydrology.SizeY; y++)
+        {
+            int wy = offsetY + y;
+            for (int z = 0; z < hydrology.SizeZ; z++)
+            {
+                int wz = offsetZ + z;
+                for (int x = 0; x < hydrology.SizeX; x++)
+                {
+                    ref readonly DfHydrologyCell cell = ref hydrology.GetCell(x, y, z);
+                    if (cell.IsSolid || (!cell.HasFluid && cell.PressureHead == 0))
+                    {
+                        continue;
+                    }
+
+                    DarcyFluxSample sample = EvaluateDarcyFlux(hydrology, x, y, z, permeabilityK, dynamicViscosityPaS);
+                    float depthFrac = MathF.Max(cell.WaterDepth, cell.MagmaDepth) * (1.0f / 7.0f);
+                    float headMeters = MathF.Max(0.0f, cell.PressureHead - y) + depthFrac;
+                    float hydroPa = rhoG * headMeters;
+                    float airBackPa = hydroPa * Math.Clamp(sample.BackPressureEquilibrium01, 0.0f, 1.0f);
+                    float netHeadPa = MathF.Max(0.0f, hydroPa - airBackPa);
+
+                    var tensor = new DarcyFluxTensor(
+                        sample.VelocityMps,
+                        hydroPa,
+                        airBackPa,
+                        netHeadPa,
+                        MathF.Max(0.0f, permeabilityK),
+                        MathF.Max(1e-6f, dynamicViscosityPaS));
+
+                    if (SyncDarcyFluxToUnifiedField(field, offsetX + x, wy, wz, in tensor, dtSeconds, waterDensity))
+                    {
+                        synced++;
+                    }
+                }
+            }
+        }
+
+        return synced;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void AdvectDarcyAxisFlux(
+        UnifiedPotentialField field,
+        int worldX,
+        int worldY,
+        int worldZ,
+        int axisX,
+        int axisY,
+        int axisZ,
+        float signedFluxKg)
+    {
+        float magKg = MathF.Abs(signedFluxKg);
+        if (magKg <= 1e-6f) return;
+
+        int sign = signedFluxKg > 0.0f ? 1 : -1;
+        int nx = worldX + axisX * sign;
+        int ny = worldY + axisY * sign;
+        int nz = worldZ + axisZ * sign;
+
+        if (field.TryGetCell(nx, ny, nz, out UnifiedCellState neighbor) && neighbor.IsSolid)
+        {
+            return;
+        }
+
+        field.AccumulateFluidFlux(worldX, worldY, worldZ, -magKg);
+        field.AccumulateFluidFlux(nx, ny, nz, magKg);
     }
 }

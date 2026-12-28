@@ -1,9 +1,20 @@
 using System;
 using System.Collections.Generic;
+using Chimera.Core.Common;
+using Chimera.Core.Ecology;
 using Chimera.Core.Ecology.Cycle;
+using Chimera.Core.Ecology.FoodWeb;
+using Chimera.Core.Macro.Acoustics;
+using Chimera.Core.Macro.Flora;
 using Chimera.Core.Macro.Geology;
+using Chimera.Core.Macro.Hydrology;
+using Chimera.Core.Macro.Mechanisms;
+using Chimera.Core.Macro.Structural;
+using Chimera.Core.Macro.Thermodynamics;
 using Chimera.Core.Physics;
+using Chimera.Core.Physics.Hydrology;
 using Chimera.Core.Presentation;
+using Chimera.Core.Psychology;
 using Chimera.Core.Simulation;
 using SVector3 = System.Numerics.Vector3;
 
@@ -17,6 +28,35 @@ public partial class MainWorld
 {
     private readonly CausalFluxBus _causalFluxBus = new();
     internal CausalFluxBus CausalFluxBus => _causalFluxBus;
+
+    private readonly UnifiedPotentialField _unifiedPotentialField = new();
+    private UnifiedSomaticState _heroUnifiedSomatic = UnifiedSomaticState.CreateDefault();
+    internal UnifiedPotentialField UnifiedPotentialField => _unifiedPotentialField;
+
+    private bool _staticUnifiedFieldAttached;
+    private ThermalThermodynamicsEngine? _attachedThermalThermo;
+    private DfThermodynamicsEngine? _attachedWorkOrderDfThermo;
+    private GeothermalThermodynamicsEngine? _attachedGraduatedGeothermal;
+    private CryogenicBrinePipeEngine? _attachedCryoBrine;
+    private GeothermalSteamTurbineEngine? _attachedGeothermalTurbine;
+    private DetonateStructuralJointEngine? _attachedDetonate;
+    private MicroSeismicAcousticsEngine? _attachedMicroSeismic;
+    private TectonicSeismicGridEngine? _attachedTectonicSeismic;
+    private DfSubterraneanHydrologyEngine? _attachedHydrology;
+    private DfPressurizedHydrologyEngine? _attachedPressurizedHydrology;
+    private int _attachedPressurizedOx;
+    private int _attachedPressurizedOy;
+    private int _attachedPressurizedOz;
+    private ContinuousHydrologyEngine? _attachedContinuousHydrology;
+    private ContinuousHydrologyEngine? _attachedGraduatedMicroHydrology;
+    private FluvialHydrologyEngine? _attachedFluvialHydrology;
+    private int _attachedFluvialOx;
+    private int _attachedFluvialOy;
+    private int _attachedFluvialOz;
+    private CavernFloraSimEngine? _attachedCavernFlora;
+    private FungalMyceliumTelegraphEngine? _attachedMyceliumTelegraph;
+    private FoodWebEcosystem? _attachedFoodWeb;
+    private AutonomousOffscreenEcosystem? _attachedOffscreenEco;
 
     private readonly WorldRenderSnapshot _workerSnapshotA = new();
     private readonly WorldRenderSnapshot _workerSnapshotB = new();
@@ -188,8 +228,213 @@ public partial class MainWorld
         return (shifted % (ulong)effectiveDiv) == 0UL;
     }
 
+    private void EnsureUnifiedFieldAttached()
+    {
+        if (!_staticUnifiedFieldAttached)
+        {
+            DfStructuralIntegrityScanner.AttachUnifiedField(_unifiedPotentialField);
+            GeothermalSteamVentEngine.AttachUnifiedField(_unifiedPotentialField);
+            StructuralCrackPropagationEngine.AttachUnifiedField(_unifiedPotentialField);
+            _staticUnifiedFieldAttached = true;
+        }
+
+        // Cluster 1: Thermal & Steam
+        if (!ReferenceEquals(_attachedThermalThermo, _thermalThermodynamicsEngine))
+        {
+            _thermalThermodynamicsEngine.AttachUnifiedField(_unifiedPotentialField);
+            _attachedThermalThermo = _thermalThermodynamicsEngine;
+        }
+
+        if (_workOrderDfThermo != null && !ReferenceEquals(_attachedWorkOrderDfThermo, _workOrderDfThermo))
+        {
+            lock (_workOrderHvacSync)
+            {
+                if (_workOrderDfThermo != null && !ReferenceEquals(_attachedWorkOrderDfThermo, _workOrderDfThermo))
+                {
+                    _workOrderDfThermo.AttachUnifiedField(_unifiedPotentialField);
+                    _attachedWorkOrderDfThermo = _workOrderDfThermo;
+                }
+            }
+        }
+
+        if (_graduatedGeothermalEngine != null && !ReferenceEquals(_attachedGraduatedGeothermal, _graduatedGeothermalEngine))
+        {
+            lock (_graduatedThermalNecroLock)
+            {
+                if (_graduatedGeothermalEngine != null && !ReferenceEquals(_attachedGraduatedGeothermal, _graduatedGeothermalEngine))
+                {
+                    _graduatedGeothermalEngine.AttachUnifiedField(_unifiedPotentialField);
+                    _attachedGraduatedGeothermal = _graduatedGeothermalEngine;
+                }
+            }
+        }
+
+        if (_cryoBrinePipeEngine != null && !ReferenceEquals(_attachedCryoBrine, _cryoBrinePipeEngine))
+        {
+            lock (_cryoBrinePipeLock)
+            {
+                if (_cryoBrinePipeEngine != null && !ReferenceEquals(_attachedCryoBrine, _cryoBrinePipeEngine))
+                {
+                    _cryoBrinePipeEngine.AttachUnifiedField(_unifiedPotentialField);
+                    _attachedCryoBrine = _cryoBrinePipeEngine;
+                }
+            }
+        }
+
+        if (_geothermalTurbineEngine != null && !ReferenceEquals(_attachedGeothermalTurbine, _geothermalTurbineEngine))
+        {
+            lock (_geothermalTurbineLock)
+            {
+                if (_geothermalTurbineEngine != null && !ReferenceEquals(_attachedGeothermalTurbine, _geothermalTurbineEngine))
+                {
+                    _geothermalTurbineEngine.AttachUnifiedField(_unifiedPotentialField);
+                    _attachedGeothermalTurbine = _geothermalTurbineEngine;
+                }
+            }
+        }
+
+        // Cluster 2: Structural, Seismic & Acoustics
+        if (!ReferenceEquals(_attachedDetonate, _detonateEngine))
+        {
+            _detonateEngine.AttachUnifiedField(_unifiedPotentialField);
+            _attachedDetonate = _detonateEngine;
+        }
+
+        if (!ReferenceEquals(_attachedMicroSeismic, _microSeismicEngine))
+        {
+            _microSeismicEngine.AttachUnifiedField(_unifiedPotentialField);
+            _attachedMicroSeismic = _microSeismicEngine;
+        }
+
+        if (_tectonicSeismicEngine != null && !ReferenceEquals(_attachedTectonicSeismic, _tectonicSeismicEngine))
+        {
+            lock (_tectonicSeismicLock)
+            {
+                if (_tectonicSeismicEngine != null && !ReferenceEquals(_attachedTectonicSeismic, _tectonicSeismicEngine))
+                {
+                    _tectonicSeismicEngine.AttachUnifiedField(_unifiedPotentialField);
+                    _attachedTectonicSeismic = _tectonicSeismicEngine;
+                }
+            }
+        }
+
+        // Cluster 3: Fluids, Darcy & Slurry
+        if (_hydrologyEngine != null && !ReferenceEquals(_attachedHydrology, _hydrologyEngine))
+        {
+            _hydrologyEngine.AttachUnifiedField(_unifiedPotentialField, _hydrologyOffsetX, _hydrologyOffsetY, _hydrologyOffsetZ);
+            _attachedHydrology = _hydrologyEngine;
+        }
+
+        if (_pressurizedHydrologyEngine != null &&
+            (!ReferenceEquals(_attachedPressurizedHydrology, _pressurizedHydrologyEngine) ||
+             _attachedPressurizedOx != _pressurizedOffsetX ||
+             _attachedPressurizedOy != _pressurizedOffsetY ||
+             _attachedPressurizedOz != _pressurizedOffsetZ))
+        {
+            _pressurizedHydrologyEngine.AttachUnifiedField(
+                _unifiedPotentialField,
+                _pressurizedOffsetX,
+                _pressurizedOffsetY,
+                _pressurizedOffsetZ);
+            _attachedPressurizedHydrology = _pressurizedHydrologyEngine;
+            _attachedPressurizedOx = _pressurizedOffsetX;
+            _attachedPressurizedOy = _pressurizedOffsetY;
+            _attachedPressurizedOz = _pressurizedOffsetZ;
+        }
+
+        if (_continuousHydrology != null && !ReferenceEquals(_attachedContinuousHydrology, _continuousHydrology))
+        {
+            _continuousHydrology.AttachUnifiedField(_unifiedPotentialField);
+            _attachedContinuousHydrology = _continuousHydrology;
+        }
+
+        if (_graduatedMicroHydrology != null && !ReferenceEquals(_attachedGraduatedMicroHydrology, _graduatedMicroHydrology))
+        {
+            _graduatedMicroHydrology.AttachUnifiedField(_unifiedPotentialField);
+            _attachedGraduatedMicroHydrology = _graduatedMicroHydrology;
+        }
+
+        if (!ReferenceEquals(_attachedFluvialHydrology, _fluvialHydrologyEngine) ||
+            _attachedFluvialOx != _fluvialSampleOriginX ||
+            _attachedFluvialOy != _fluvialSampleOriginY ||
+            _attachedFluvialOz != _fluvialSampleOriginZ)
+        {
+            _fluvialHydrologyEngine.AttachUnifiedField(
+                _unifiedPotentialField,
+                _fluvialSampleOriginX,
+                _fluvialSampleOriginY,
+                _fluvialSampleOriginZ);
+            _attachedFluvialHydrology = _fluvialHydrologyEngine;
+            _attachedFluvialOx = _fluvialSampleOriginX;
+            _attachedFluvialOy = _fluvialSampleOriginY;
+            _attachedFluvialOz = _fluvialSampleOriginZ;
+        }
+
+        // Cluster 4: Flora, Mycelium & FoodWeb Trophic Ecology
+        if (!ReferenceEquals(_attachedCavernFlora, _cavernFloraEngine))
+        {
+            _cavernFloraEngine.AttachUnifiedField(_unifiedPotentialField);
+            _attachedCavernFlora = _cavernFloraEngine;
+        }
+
+        if (_myceliumTelegraphEngine != null && !ReferenceEquals(_attachedMyceliumTelegraph, _myceliumTelegraphEngine))
+        {
+            lock (_myceliumTelegraphLock)
+            {
+                if (_myceliumTelegraphEngine != null && !ReferenceEquals(_attachedMyceliumTelegraph, _myceliumTelegraphEngine))
+                {
+                    _myceliumTelegraphEngine.AttachUnifiedField(_unifiedPotentialField);
+                    _attachedMyceliumTelegraph = _myceliumTelegraphEngine;
+                }
+            }
+        }
+
+        FoodWebEcosystem? foodWeb = _ecosystemSim?.FoodWeb;
+        if (foodWeb != null && !ReferenceEquals(_attachedFoodWeb, foodWeb))
+        {
+            foodWeb.AttachUnifiedField(_unifiedPotentialField);
+            _attachedFoodWeb = foodWeb;
+        }
+
+        if (_offscreenEcosystem != null && !ReferenceEquals(_attachedOffscreenEco, _offscreenEcosystem))
+        {
+            _offscreenEcosystem.AttachUnifiedField(_unifiedPotentialField);
+            _attachedOffscreenEco = _offscreenEcosystem;
+        }
+    }
+
+    private void StepHeroUnifiedSomatic(ulong microTick)
+    {
+        float pain01 = Math.Clamp(_heroHealth.Pain, 0.0f, 1.0f);
+        float crushThreat01 = Math.Clamp(_heroDiluvianCrushForceNewtons / 15000.0f, 0.0f, 1.0f);
+        float hazardThreat01 = (_heroSubmersion.IsDrowning || _heroSubmersion.IsInMagma)
+            ? 0.90f
+            : (_hazardCycle != null && _hazardCycle.CurrentPhase == RainHazardPhase.LethalDownpour ? 0.50f : 0.0f);
+        float threat01 = MathF.Max(crushThreat01, hazardThreat01);
+        float discomfort01 = _heroSubmersion.IsSubmerged
+            ? 0.65f
+            : (_heroSubmersion.IsInFluid ? 0.30f : 0.0f);
+
+        AlchemicalPharmacokineticsEngine.EvaluateIntoSomatic(in _heroAlchemicalState, ref _heroUnifiedSomatic);
+        _heroUnifiedSomatic.StepSomaticManifold(
+            dtSeconds: SimulationConstants.FixedMicroDeltaTime,
+            externalMoodPoints: 0.0f,
+            sensoryThreat01: threat01,
+            sensoryPain01: pain01,
+            sensoryDiscomfort01: discomfort01);
+
+        AllostaticPriority.EvaluateAndStep(
+            ref _heroUnifiedSomatic.Priority,
+            _causalFluxBus,
+            _heroKinematicBody.Position,
+            microTick,
+            nearestAgentDistanceMeters: 0.0f,
+            predictionError01: MathF.Max(pain01, threat01));
+    }
+
     private void StepGraduatedCoreSimsAllostatic(ulong microTick)
     {
+        EnsureUnifiedFieldAttached();
         _diluvianHazardEngine?.SyncFromHazardCycle(_hazardCycle, microTick);
         StepPhysicsAndMath(microTick);
         if (ShouldStepAtMinimumTier(in _allostaticEcologyState, microTick, AllostaticPriority.Divisor15Hz))
@@ -221,6 +466,9 @@ public partial class MainWorld
             StepMultiverseEconomy(microTick);
             StepPlanetaryCollision(microTick);
         }
+
+        _unifiedPotentialField.StepTick(microTick, _voxelWorld, _causalFluxBus);
+        StepHeroUnifiedSomatic(microTick);
     }
 
     private void StepPhaseEAndProvingAllostatic(ulong microTick)

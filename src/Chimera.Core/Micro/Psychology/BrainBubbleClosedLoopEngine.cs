@@ -2,6 +2,7 @@ using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Chimera.Core.Micro.Thoughts;
+using Chimera.Core.Simulation;
 
 namespace Chimera.Core.Micro.Psychology;
 
@@ -164,9 +165,9 @@ public struct BrainBubbleState
         WantHeal01 = 0.0f,
         WantRitual01 = traits.ConformityWeight * 0.20f,
 
-        DopamineLevel01 = 0.35f,
+        DopamineLevel01 = UnifiedSomaticState.TonicDopamineSetpoint,
         LastDopamineDelta = 0.0f,
-        Mood01 = 0.65f,
+        Mood01 = MoodConstants.BaselineMood,
         DominantWant = BrainWantKind.None,
         CuriosityEngine = ActiveInferenceCuriosityEngine.CreateDefault(),
         InnerSenate = TriadicInnerSenateState.CreateDefault(
@@ -249,7 +250,7 @@ public static class BrainBubbleClosedLoopEngine
         dopamineGain += ApplySatiationLoop(ref state.RitualNeed01, ref state.WantRitual01, sensory.RitualGain01, traits.DopamineSensitivity);
 
         // Tonic dopamine baseline decay + phasic reward spike
-        float decayedDopamine = MoveToward(state.DopamineLevel01, 0.30f, 0.12f * dt);
+        float decayedDopamine = MoveToward(state.DopamineLevel01, UnifiedSomaticState.TonicDopamineSetpoint, 0.12f * dt);
         float nextDopamine = Math.Clamp(decayedDopamine + dopamineGain, 0.0f, 1.0f);
         state.LastDopamineDelta = nextDopamine - state.DopamineLevel01;
         state.DopamineLevel01 = nextDopamine;
@@ -257,16 +258,63 @@ public static class BrainBubbleClosedLoopEngine
         // 4. Select Dominant Want
         state.DominantWant = SelectDominantWant(in state);
 
-        // 5. Couple into ContinuousMoodModel & TriadicInnerSenate
+        // 5. Couple into ContinuousMoodModel (canonical 0.32f baseline) & TriadicInnerSenate
         float hungerMood = ContinuousMoodModel.EvaluateHungerMoodOffset(1.0f - state.Hunger01);
         float restMood = ContinuousMoodModel.EvaluateRestMoodOffset(1.0f - state.Fatigue01);
         float comfortMood = ContinuousMoodModel.EvaluateComfortMoodOffset(1.0f - state.Discomfort01);
-        float rawMoodOffset = hungerMood + restMood + comfortMood - (state.Fear01 * 20.0f) - (state.Pain01 * 25.0f) + ((state.DopamineLevel01 - 0.30f) * 30.0f);
-        state.Mood01 = Math.Clamp(0.55f + rawMoodOffset / 100.0f, 0.0f, 1.0f);
+        float dopamineJoy = (state.DopamineLevel01 - UnifiedSomaticState.TonicDopamineSetpoint) * 30.0f;
+        float painOffset = -(state.Pain01 * 25.0f);
+        float fearOffset = -(state.Fear01 * 20.0f);
+        state.Mood01 = ContinuousMoodModel.CalculateTargetMood(
+            hungerOffset: hungerMood,
+            restOffset: restMood,
+            joyOffset: dopamineJoy,
+            comfortOffset: comfortMood,
+            beautyOffset: 0.0f,
+            roomSizeOffset: 0.0f,
+            painOffset: painOffset,
+            thermalOffset: 0.0f,
+            memoryMoodSum: fearOffset,
+            traitMoodOffset: 0.0f,
+            baselineMood: MoodConstants.BaselineMood);
 
         state.InnerSenate.MetabolicSatiety = 1.0f - state.Hunger01;
         state.InnerSenate.CognitiveStability = Math.Clamp(state.Mood01 * (1.0f - 0.35f * traits.Neuroticism), 0.0f, 1.0f);
         state.CuriosityEngine.CuriosityExplorationDrive = state.WantExplore01;
+    }
+
+    /// <summary>
+    /// Steps <see cref="BrainBubbleState"/> and projects/syncs all affective drives, mood,
+    /// dopamine, and <see cref="TriadicInnerSenateState"/> onto <see cref="UnifiedSomaticState"/> (0B GC).
+    /// </summary>
+    public static void StepTick(
+        ref UnifiedSomaticState somatic,
+        ref BrainBubbleState state,
+        in BrainBubbleGenomeTraits traits,
+        in SensoryMembraneInput sensory,
+        float dtSeconds)
+    {
+        StepTick(ref state, in traits, in sensory, dtSeconds);
+        ProjectToSomatic(in state, ref somatic);
+    }
+
+    /// <summary>
+    /// Projects <see cref="BrainBubbleState"/> drives, mood, dopamine, and senate onto <see cref="UnifiedSomaticState"/> (0B GC).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void ProjectToSomatic(in BrainBubbleState state, ref UnifiedSomaticState somatic)
+    {
+        somatic.ProjectFromBrainBubble(in state);
+        somatic.TargetMood01 = Math.Clamp(state.Mood01, 0.0f, 1.0f);
+    }
+
+    /// <summary>
+    /// Synchronizes <see cref="BrainBubbleState"/> from <see cref="UnifiedSomaticState"/> (0B GC).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void SyncFromSomatic(in UnifiedSomaticState somatic, ref BrainBubbleState state)
+    {
+        somatic.SyncToBrainBubble(ref state);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

@@ -858,7 +858,9 @@ public partial class MainWorld
                     siegeProjectiles: siegeBuf,
                     marineCreatures: marineBuf,
                     pressurizedHydrology: _workerPressurizedTelemetry,
-                    colonistBrainBubble: _colonistBrainState);
+                    colonistBrainBubble: _colonistBrainState,
+                    unifiedFieldTelemetry: _unifiedPotentialField.GetTelemetrySnapshot(),
+                    heroSomaticSummary: _heroUnifiedSomatic);
                 backSlot.SetSeveredLimbs(CollectionsMarshal.AsSpan(_workerSeveredLimbsScratch));
                 backSlot.SetActiveCaveIns(CollectionsMarshal.AsSpan(activeCaveIns));
 

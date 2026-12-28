@@ -180,6 +180,33 @@ public struct BotMultiHorizonRingBuffer
         };
     }
 
+    /// <summary>
+    /// Records one 60Hz multi-horizon sample directly from <see cref="UnifiedSomaticState"/> (0B GC).
+    /// </summary>
+    public void RecordSomaticTick(
+        ulong tickIndex,
+        Vector3 position,
+        in UnifiedSomaticState somatic,
+        out BotReflectionTrigger trigger,
+        ushort materialUnderFeet = 0,
+        byte activeGoalId = 0)
+    {
+        var snap = new BotHorizonSnapshot
+        {
+            TickIndex = tickIndex,
+            Position = position,
+            Discomfort = somatic.ComputeLyapunovDiscomfort(),
+            Flow = somatic.Sliders.Flow,
+            Safety = somatic.Sliders.Safety,
+            Novelty = somatic.Sliders.Novelty,
+            Energy = somatic.Sliders.Energy,
+            Openness = somatic.Sliders.Openness,
+            MaterialUnderFeet = materialUnderFeet,
+            ActiveGoalId = activeGoalId != 0 ? activeGoalId : (byte)somatic.DominantWant
+        };
+        RecordTick(in snap, out trigger);
+    }
+
     public readonly void GetHorizons(
         out BotHorizonSnapshot now,
         out BotHorizonSnapshot sec1Ago,

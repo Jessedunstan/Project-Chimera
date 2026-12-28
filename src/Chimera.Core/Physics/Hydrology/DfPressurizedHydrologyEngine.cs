@@ -1,7 +1,9 @@
 ﻿using System;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using Chimera.Core.Common;
 using Chimera.Core.Macro.Materials;
+using Chimera.Core.Simulation;
 
 namespace Chimera.Core.Physics.Hydrology;
 
@@ -23,14 +25,20 @@ public sealed class DfPressurizedHydrologyEngine
     private static readonly int[] NeighborDz8 = [0, 0, 1, -1, 1, 1, -1, -1];
     private static readonly float[] NeighborInvDist8 = [1.0f, 1.0f, 1.0f, 1.0f, 0.70710678f, 0.70710678f, 0.70710678f, 0.70710678f];
 
-    private readonly DfPressurizedFluidCell[] _cells;
-    private readonly DfPressurizedFluidCell[] _scratch;
+    private readonly ContiguousBuffer<DfPressurizedFluidCell> _cells;
+    private readonly ContiguousBuffer<DfPressurizedFluidCell> _scratch;
     private readonly byte[] _capillaryAge;
     private readonly byte[] _eqDepth;
     private readonly byte[] _eqLower;
     private readonly byte[] _eqHigher;
     private readonly DfHydrologyBreachEvent[] _breachBuffer = new DfHydrologyBreachEvent[64];
     private int _breachCount;
+    private UnifiedPotentialField? _unifiedField;
+    private int _unifiedOffsetX;
+    private int _unifiedOffsetY;
+    private int _unifiedOffsetZ;
+
+    public UnifiedPotentialField? AttachedUnifiedField => _unifiedField;
 
     // Physical Constants & Sliders
     public float FluidDensityKgM3 { get; set; } = 1000.0f; // Water density: 1000 kg/m^3
@@ -48,7 +56,7 @@ public sealed class DfPressurizedHydrologyEngine
         get
         {
             int vol = 0;
-            for (int i = 0; i < _cells.Length; i++)
+            for (int i = 0; i < _cells.Count; i++)
             {
                 if (!_cells[i].IsSolid)
                 {
@@ -69,8 +77,8 @@ public sealed class DfPressurizedHydrologyEngine
         SizeZ = sizeZ;
 
         int total = sizeX * sizeY * sizeZ;
-        _cells = new DfPressurizedFluidCell[total];
-        _scratch = new DfPressurizedFluidCell[total];
+        _cells = new ContiguousBuffer<DfPressurizedFluidCell>(total) { Count = total };
+        _scratch = new ContiguousBuffer<DfPressurizedFluidCell>(total) { Count = total };
         _capillaryAge = new byte[total];
         _eqDepth = new byte[total];
         _eqLower = new byte[total];
@@ -100,8 +108,8 @@ public sealed class DfPressurizedHydrologyEngine
 
     public void ResetGrid()
     {
-        Array.Clear(_cells, 0, _cells.Length);
-        Array.Clear(_scratch, 0, _scratch.Length);
+        _cells.AsSpan().Clear();
+        _scratch.AsSpan().Clear();
         Array.Clear(_capillaryAge, 0, _capillaryAge.Length);
         _breachCount = 0;
         MaxPressureHeadObserved = 0f;
@@ -197,7 +205,7 @@ public sealed class DfPressurizedHydrologyEngine
     public void Step(ulong microTickIndex)
     {
         // 1. Copy active cells to scratch double-buffer
-        Array.Copy(_cells, _scratch, _cells.Length);
+        _cells.AsReadOnlySpan().CopyTo(_scratch.AsSpan());
 
         // 2. Vertical gravity flow (free fluid falling down)
         StepGravity();
@@ -219,6 +227,142 @@ public sealed class DfPressurizedHydrologyEngine
 
         // 8. Capillary puddle thinning, wet-earth soil infiltration & stone evaporation on drained surfaces
         StepCapillaryPuddleDrainage();
+
+        // 9. Synchronize discrete 0-7 depth, hydrostatic head, capillary film & silt onto attached UnifiedPotentialField
+        if (_unifiedField != null)
+        {
+            SyncToUnifiedField();
+        }
+    }
+
+    /// <summary>
+    /// Attaches an authoritative <see cref="UnifiedPotentialField"/> at world origin (0, 0, 0)
+    /// and immediately maps discrete 0-7 fluid depth and capillary state onto <see cref="UnifiedCellState"/>.
+    /// </summary>
+    public void AttachUnifiedField(UnifiedPotentialField? unifiedField) =>
+        AttachUnifiedField(unifiedField, 0, 0, 0);
+
+    /// <summary>
+    /// Attaches an authoritative <see cref="UnifiedPotentialField"/> at the specified world offset
+    /// and immediately maps discrete 0-7 fluid depth and capillary state onto <see cref="UnifiedCellState"/>.
+    /// </summary>
+    public void AttachUnifiedField(UnifiedPotentialField? unifiedField, int offsetX, int offsetY, int offsetZ)
+    {
+        _unifiedField = unifiedField;
+        _unifiedOffsetX = offsetX;
+        _unifiedOffsetY = offsetY;
+        _unifiedOffsetZ = offsetZ;
+
+        if (unifiedField != null)
+        {
+            SyncToUnifiedField();
+        }
+    }
+
+    /// <summary>
+    /// Maps discrete 0-7 pressurized water depth, capillary film, wet-soil infiltration,
+    /// hydrostatic head, and silt onto the attached <see cref="UnifiedPotentialField"/> (0B GC).
+    /// </summary>
+    public int SyncToUnifiedField()
+    {
+        UnifiedPotentialField? field = _unifiedField;
+        if (field == null) return 0;
+
+        float safeDensity = MathF.Max(1.0f, FluidDensityKgM3);
+        float kPaPerMeter = (safeDensity * MathF.Max(0.1f, GravityMs2)) / 1000.0f;
+        int synced = 0;
+
+        for (int y = 0; y < SizeY; y++)
+        {
+            int wy = _unifiedOffsetY + y;
+            for (int z = 0; z < SizeZ; z++)
+            {
+                int wz = _unifiedOffsetZ + z;
+                for (int x = 0; x < SizeX; x++)
+                {
+                    ref readonly DfPressurizedFluidCell cell = ref _cells[GetIndex(x, y, z)];
+                    int wx = _unifiedOffsetX + x;
+
+                    bool exists = field.TryGetCell(wx, wy, wz, out UnifiedCellState uCell);
+                    bool hasState = cell.IsSolid || cell.WaterDepth > 0 || cell.IsBreached ||
+                                    cell.IsWetSoil || cell.IsCapillaryFilm ||
+                                    cell.MudSilt > 0 || cell.SuspendedSilt > 0 || cell.StructuralStressKPa > 0.0f;
+                    if (!exists && !hasState)
+                    {
+                        continue;
+                    }
+
+                    if (!exists)
+                    {
+                        uCell = UnifiedCellState.CreateDefault();
+                    }
+
+                    float waterMassKg = 0.0f;
+                    if (!cell.IsSolid && cell.WaterDepth > 0)
+                    {
+                        waterMassKg = (cell.IsCapillaryFilm && cell.WaterDepth == 1)
+                            ? safeDensity * (16.0f / 255.0f)
+                            : (cell.WaterDepth / 7.0f) * safeDensity;
+                    }
+
+                    uCell.WaterMassKg = waterMassKg;
+                    uCell.HydrostaticHeadMeters = (!cell.IsSolid && cell.WaterDepth > 0)
+                        ? (cell.PressureHeadKPa > 0.0f ? cell.PressureHeadKPa / kPaPerMeter : waterMassKg / safeDensity)
+                        : 0.0f;
+
+                    float siltKg = cell.IsSolid ? cell.MudSilt * 25.0f : cell.SuspendedSilt * 15.0f;
+                    uCell.SiltMassKg = siltKg;
+                    float totalMass = waterMassKg + siltKg;
+                    uCell.SlurryPackingFraction = (!cell.IsSolid && totalMass > 1e-4f)
+                        ? Math.Clamp(siltKg / (totalMass + 1e-4f), 0.0f, UnifiedCellState.MaxSlurryPackingFraction)
+                        : 0.0f;
+
+                    uCell.ElasticStressPa = cell.IsSolid ? cell.StructuralStressKPa * 1000.0f : 0.0f;
+                    if (cell.IsBreached)
+                    {
+                        uCell.FractureDamage01 = 1.0f;
+                    }
+
+                    if (cell.IsWetSoil)
+                    {
+                        uCell.SubstrateMoisture01 = 1.0f;
+                    }
+                    else if (cell.IsCapillaryFilm)
+                    {
+                        uCell.SubstrateMoisture01 = MathF.Max(uCell.SubstrateMoisture01, 0.35f);
+                    }
+
+                    uCell.PermeabilityM2 = cell.IsSolid
+                        ? (IsPermeableSoil(cell.MaterialId) ? 5.0e-5f : 2.0e-7f)
+                        : 1.0e-4f;
+                    uCell.AccumulatedFluidFluxKg = 0.0f;
+
+                    ushort flags = (ushort)(uCell.Flags | (ushort)UnifiedCellFlags.Active);
+                    if (cell.IsSolid) flags |= (ushort)UnifiedCellFlags.Solid;
+                    else flags &= (ushort)~UnifiedCellFlags.Solid;
+
+                    if (!cell.IsSolid && cell.WaterDepth > 0) flags |= (ushort)UnifiedCellFlags.Fluid;
+                    else flags &= (ushort)~UnifiedCellFlags.Fluid;
+
+                    if ((!cell.IsSolid && cell.WaterDepth >= 7) || cell.IsWetSoil) flags |= (ushort)UnifiedCellFlags.Saturated;
+                    else flags &= (ushort)~UnifiedCellFlags.Saturated;
+
+                    if (cell.IsBreached) flags |= (ushort)UnifiedCellFlags.Fractured;
+
+                    uCell.Flags = flags;
+                    uCell.MaterialIdRaw = cell.IsSolid
+                        ? (cell.VoxelMaterialId != 0 ? cell.VoxelMaterialId : (ushort)MapDfCodeToMaterialId(cell.MaterialId))
+                        : (cell.WaterDepth > 0 ? (ushort)MaterialId.LiquidWater : (ushort)0);
+
+                    if (field.SetCell(wx, wy, wz, in uCell))
+                    {
+                        synced++;
+                    }
+                }
+            }
+        }
+
+        return synced;
     }
 
     private void StepGravity()
@@ -588,7 +732,7 @@ public sealed class DfPressurizedHydrologyEngine
     {
         // Gently decay residual lateral velocity so calm pools settle and deposit suspended silt,
         // while active flows/blowouts maintain kinetic momentum.
-        for (int i = 0; i < _cells.Length; i++)
+        for (int i = 0; i < _cells.Count; i++)
         {
             ref var c = ref _cells[i];
             if (c.IsSolid || c.WaterDepth == 0)
@@ -619,7 +763,7 @@ public sealed class DfPressurizedHydrologyEngine
 
     private void StepSteepestDropOffFlow(ulong microTickIndex)
     {
-        for (int i = 0; i < _cells.Length; i++)
+        for (int i = 0; i < _cells.Count; i++)
         {
             _eqDepth[i] = _cells[i].IsSolid ? (byte)0 : _cells[i].WaterDepth;
         }
@@ -731,7 +875,7 @@ public sealed class DfPressurizedHydrologyEngine
 
     private void StepSymmetricLateralEqualization(ulong microTickIndex)
     {
-        for (int i = 0; i < _cells.Length; i++)
+        for (int i = 0; i < _cells.Count; i++)
         {
             _eqDepth[i] = _cells[i].IsSolid ? (byte)0 : _cells[i].WaterDepth;
         }
@@ -781,7 +925,7 @@ public sealed class DfPressurizedHydrologyEngine
         bool moved = ApplySymmetric8Transfers(careful: false);
         if (moved && ComputeLateralEnergy(useSnapshot: false) >= energyBefore)
         {
-            for (int i = 0; i < _cells.Length; i++)
+            for (int i = 0; i < _cells.Count; i++)
             {
                 if (!_cells[i].IsSolid)
                 {
@@ -941,7 +1085,7 @@ public sealed class DfPressurizedHydrologyEngine
     private long ComputeLateralEnergy(bool useSnapshot)
     {
         long energy = 0;
-        for (int i = 0; i < _cells.Length; i++)
+        for (int i = 0; i < _cells.Count; i++)
         {
             if (_cells[i].IsSolid) continue;
             int d = useSnapshot ? _eqDepth[i] : _cells[i].WaterDepth;

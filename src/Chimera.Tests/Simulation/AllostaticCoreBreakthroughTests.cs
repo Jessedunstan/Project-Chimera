@@ -528,6 +528,83 @@ public sealed class AllostaticCoreBreakthroughTests
 
         Assert.Equal(0L, obsGcDelta);
         Assert.Equal(1080UL, obs.CurrentTick);
+        Assert.True(obs.TryGetBotUnifiedSomatic(0, out var botSoma));
+        Assert.True(float.IsFinite(botSoma.Mood01));
+    }
+
+    [Fact]
+    public void UnifiedSomaticState_LyapunovRelaxation_Baseline032_AndZeroGc()
+    {
+        var defaultSoma = UnifiedSomaticState.CreateDefault();
+        Assert.Equal(MoodConstants.BaselineMood, defaultSoma.Mood01, 5);
+        Assert.Equal(0.32f, defaultSoma.Mood01, 5);
+        Assert.Equal(MoodConstants.BaselineMood, defaultSoma.TargetMood01, 5);
+        Assert.Equal(UnifiedSomaticState.TonicDopamineSetpoint, defaultSoma.DopamineLevel01, 5);
+        Assert.Equal(0.0f, defaultSoma.ComputeLyapunovDiscomfort(), 5);
+
+        // Perturb all affective drives, sliders, trauma, and PK load -> verify monotone Delta V <= 0 under unforced relaxation
+        var soma = defaultSoma;
+        soma.Hunger01 = 0.85f;
+        soma.Fatigue01 = 0.70f;
+        soma.Fear01 = 0.80f;
+        soma.EmpathyDistress01 = 0.55f;
+        soma.Pain01 = 0.75f;
+        soma.Discomfort01 = 0.90f;
+        soma.DopamineLevel01 = 0.95f;
+        soma.ChronicTraumaPenalty = 35.0f;
+        soma.PharmacokineticLoad = 0.75f;
+        soma.PoissonBreakHazardRate = 0.45f;
+        soma.Sliders = new BotSomaticSliders { Flow = -0.8f, Safety = -0.9f, Novelty = -0.4f, Energy = -0.7f, Openness = -0.5f };
+
+        float vPrev = soma.ComputeLyapunovDiscomfort();
+        Assert.True(vPrev > 1.0f);
+
+        // Warmup JIT
+        var warm = soma;
+        warm.StepSomaticManifold(1.0f / 60.0f);
+        _ = warm.ComputeLyapunovDiscomfort();
+
+        bool allFinite = true;
+        bool monotonic = true;
+        int failTick = -1;
+        float failPrev = 0.0f;
+        float failCurr = 0.0f;
+
+        long gcBefore = GC.GetAllocatedBytesForCurrentThread();
+        for (int t = 0; t < 1000; t++)
+        {
+            soma.StepSomaticManifold(1.0f / 60.0f);
+            float vCurr = soma.ComputeLyapunovDiscomfort();
+            if (!float.IsFinite(vCurr))
+            {
+                allFinite = false;
+                break;
+            }
+            if (vCurr > vPrev + 1e-6f)
+            {
+                monotonic = false;
+                failTick = t;
+                failPrev = vPrev;
+                failCurr = vCurr;
+                break;
+            }
+            vPrev = vCurr;
+        }
+        long gcAfter = GC.GetAllocatedBytesForCurrentThread();
+
+        Assert.Equal(0L, gcAfter - gcBefore);
+        Assert.True(allFinite, "Lyapunov discomfort produced non-finite value.");
+        Assert.True(monotonic, $"Lyapunov discomfort increased at tick {failTick}: {failPrev} -> {failCurr}");
+        Assert.True(vPrev < 0.05f, $"Expected relaxation near equilibrium, got {vPrev}");
+
+        // NaN/Infinity resilience
+        var nanSoma = defaultSoma;
+        nanSoma.Mood01 = float.NaN;
+        nanSoma.Fear01 = float.PositiveInfinity;
+        nanSoma.Sliders.Safety = float.NegativeInfinity;
+        nanSoma.StepSomaticManifold(1.0f / 60.0f);
+        Assert.True(float.IsFinite(nanSoma.Mood01));
+        Assert.True(float.IsFinite(nanSoma.ComputeLyapunovDiscomfort()));
     }
 
     private static void StepStandaloneAllostaticTick(

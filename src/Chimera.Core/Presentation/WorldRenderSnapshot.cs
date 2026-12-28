@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using Chimera.Core.Macro.Geology;
 using Chimera.Core.Physics;
 using Chimera.Core.Physics.Hydrology;
+using Chimera.Core.Simulation;
 using Chimera.Core.Voxels;
 
 namespace Chimera.Core.Presentation;
@@ -173,6 +174,8 @@ public sealed class WorldRenderSnapshot : IRenderSnapshot
     public IReadOnlyList<Chimera.Core.Ecology.MarineCreatureRenderState> MarineCreatures { get; private set; }
     public DfPressurizedHydrologyTelemetry PressurizedHydrology { get; private set; }
     public Chimera.Core.Micro.Psychology.BrainBubbleState ColonistBrainBubble { get; private set; }
+    public UnifiedFieldTelemetrySnapshot UnifiedFieldTelemetry { get; private set; }
+    public UnifiedSomaticState HeroSomaticSummary { get; private set; }
 
     public WorldRenderSnapshot() : this(0UL, 0UL)
     {
@@ -194,7 +197,9 @@ public sealed class WorldRenderSnapshot : IRenderSnapshot
         IReadOnlyList<SiegeProjectileRenderState>? siegeProjectiles = null,
         IReadOnlyList<Chimera.Core.Ecology.MarineCreatureRenderState>? marineCreatures = null,
         DfPressurizedHydrologyTelemetry pressurizedHydrology = default,
-        Chimera.Core.Micro.Psychology.BrainBubbleState colonistBrainBubble = default)
+        Chimera.Core.Micro.Psychology.BrainBubbleState colonistBrainBubble = default,
+        UnifiedFieldTelemetrySnapshot unifiedFieldTelemetry = default,
+        UnifiedSomaticState heroSomaticSummary = default)
     {
         _severedLimbsBuffer = new FixedSnapshotList<SeveredLimbRenderEvent>(DefaultSeveredLimbCapacity);
         _combatIkTargetsBuffer = new FixedSnapshotList<ProceduralIkTarget>(DefaultCombatIkCapacity);
@@ -223,7 +228,9 @@ public sealed class WorldRenderSnapshot : IRenderSnapshot
             siegeProjectiles,
             marineCreatures,
             pressurizedHydrology,
-            colonistBrainBubble);
+            colonistBrainBubble,
+            unifiedFieldTelemetry,
+            heroSomaticSummary);
     }
 
     /// <summary>
@@ -247,7 +254,9 @@ public sealed class WorldRenderSnapshot : IRenderSnapshot
         IReadOnlyList<SiegeProjectileRenderState>? siegeProjectiles = null,
         IReadOnlyList<Chimera.Core.Ecology.MarineCreatureRenderState>? marineCreatures = null,
         DfPressurizedHydrologyTelemetry pressurizedHydrology = default,
-        Chimera.Core.Micro.Psychology.BrainBubbleState colonistBrainBubble = default)
+        Chimera.Core.Micro.Psychology.BrainBubbleState colonistBrainBubble = default,
+        UnifiedFieldTelemetrySnapshot unifiedFieldTelemetry = default,
+        UnifiedSomaticState heroSomaticSummary = default)
     {
         MicroTickIndex = microTickIndex;
         SimulationTickIndex = simulationTickIndex;
@@ -265,6 +274,8 @@ public sealed class WorldRenderSnapshot : IRenderSnapshot
         MarineCreatures = marineCreatures ?? Array.Empty<Chimera.Core.Ecology.MarineCreatureRenderState>();
         PressurizedHydrology = pressurizedHydrology;
         ColonistBrainBubble = colonistBrainBubble;
+        UnifiedFieldTelemetry = unifiedFieldTelemetry;
+        HeroSomaticSummary = heroSomaticSummary;
     }
 
     public void SetSeveredLimbs(ReadOnlySpan<SeveredLimbRenderEvent> source) =>

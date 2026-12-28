@@ -2,8 +2,10 @@ using System;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Chimera.Core.Common;
 using Chimera.Core.Contracts;
 using Chimera.Core.Macro.Materials;
+using Chimera.Core.Simulation;
 using Chimera.Core.Voxels;
 
 namespace Chimera.Core.Physics;
@@ -152,8 +154,8 @@ public sealed partial class DetonateStructuralJointEngine : ISimulationTickable
     private const int MaxArchivedDebris = 4096;
     private const int MaxArchivedBodies = 256;
 
-    private readonly StructuralBody[] _bodies;
-    private readonly StructuralJoint[] _joints;
+    private readonly ContiguousBuffer<StructuralBody> _bodies;
+    private readonly ContiguousBuffer<StructuralJoint> _joints;
     private readonly MicroDebrisParticle[] _debris;
     private readonly FluidSplashEvent[] _splashEvents = new FluidSplashEvent[64];
     private readonly object _splashLock = new();
@@ -191,8 +193,90 @@ public sealed partial class DetonateStructuralJointEngine : ISimulationTickable
     private uint _bodyGenerationCounter;
     private VoxelWorld? _boundVoxelWorld;
     private IVoxelVolume? _lastStepWorld;
+    private UnifiedPotentialField? _unifiedField;
+    private CausalFluxBus? _fluxBus;
+    private ulong _currentMicroTick;
     private Vector3 _observerPosition;
     private bool _hasObserverPosition;
+
+    /// <summary>
+    /// Attaches or detaches a shared <see cref="UnifiedPotentialField"/> for routing blast and joint detachment impulses.
+    /// </summary>
+    public void AttachUnifiedField(UnifiedPotentialField? field) => _unifiedField = field;
+
+    /// <summary>
+    /// Attaches or detaches a shared <see cref="CausalFluxBus"/> for emitting <see cref="CausalFluxKind.KineticShockwave"/> quanta.
+    /// </summary>
+    public void AttachFluxBus(CausalFluxBus? bus) => _fluxBus = bus;
+
+    private ulong ResolveEmitTick() =>
+        _unifiedField != null ? Math.Max(_currentMicroTick, _unifiedField.CurrentMicroTick) : _currentMicroTick;
+
+    private void EmitBlastImpulseToFieldAndBus(Vector3 blastOrigin, float peakOverpressurePa, float fireballRadiusMeters)
+    {
+        if (!float.IsFinite(blastOrigin.X) || !float.IsFinite(blastOrigin.Y) || !float.IsFinite(blastOrigin.Z))
+            return;
+        if (!float.IsFinite(peakOverpressurePa) || peakOverpressurePa <= 0.0f)
+            return;
+
+        if (_unifiedField != null)
+        {
+            int bx = (int)MathF.Floor(blastOrigin.X);
+            int by = (int)MathF.Floor(blastOrigin.Y);
+            int bz = (int)MathF.Floor(blastOrigin.Z);
+            float damageDelta = Math.Clamp(peakOverpressurePa / 2_000_000.0f, 0.0f, 0.5f);
+            float waveKick = Math.Clamp(peakOverpressurePa / 25_000.0f, 0.05f, 20.0f);
+            _unifiedField.AddElasticStress(bx, by, bz, peakOverpressurePa, damageDelta, waveKick);
+            _unifiedField.AccumulateStressImpulse(bx, by, bz, peakOverpressurePa * 0.14f);
+            _unifiedField.AddCrustalImpulse(bx, bz, peakOverpressurePa * 0.25f, Math.Clamp(peakOverpressurePa / 50_000.0f, 0.05f, 10.0f));
+        }
+
+        if (_fluxBus != null)
+        {
+            float safeRadius = float.IsFinite(fireballRadiusMeters) ? Math.Clamp(fireballRadiusMeters * 2.5f, 4.0f, 64.0f) : 12.0f;
+            float shockMag = Math.Clamp(peakOverpressurePa / 50_000.0f, 0.25f, 10.0f);
+            _fluxBus.Emit(CausalFluxQuantum.Create(
+                blastOrigin,
+                shockMag,
+                safeRadius,
+                ResolveEmitTick(),
+                CausalFluxKind.KineticShockwave,
+                sourcePillarId: 12));
+        }
+    }
+
+    private void EmitJointDetachmentImpulse(in StructuralJoint joint, float impulseNs)
+    {
+        if (_unifiedField == null && _fluxBus == null)
+            return;
+        if (!float.IsFinite(joint.AnchorWorldPos.X) || !float.IsFinite(joint.AnchorWorldPos.Y) || !float.IsFinite(joint.AnchorWorldPos.Z))
+            return;
+
+        float safeImpulse = float.IsFinite(impulseNs) && impulseNs > 0.0f ? impulseNs : 100.0f;
+
+        if (_unifiedField != null)
+        {
+            int ax = (int)MathF.Floor(joint.AnchorWorldPos.X);
+            int ay = (int)MathF.Floor(joint.AnchorWorldPos.Y);
+            int az = (int)MathF.Floor(joint.AnchorWorldPos.Z);
+            float stressPa = MathF.Max(1000.0f, MathF.Max(joint.MaxShearForceN, joint.MaxTensileForceN));
+            float waveKick = Math.Clamp(safeImpulse * 0.002f, 0.05f, 10.0f);
+            _unifiedField.AddElasticStress(ax, ay, az, stressPa, deltaFractureDamage01: 0.25f, deltaWaveImpulse: waveKick);
+            _unifiedField.AccumulateStressImpulse(ax, ay, az, safeImpulse);
+        }
+
+        if (_fluxBus != null)
+        {
+            float mag = Math.Clamp(safeImpulse * 0.001f, 0.15f, 5.0f);
+            _fluxBus.Emit(CausalFluxQuantum.Create(
+                joint.AnchorWorldPos,
+                mag,
+                8.0f,
+                ResolveEmitTick(),
+                CausalFluxKind.KineticShockwave,
+                sourcePillarId: 12));
+        }
+    }
 
     public int BodyCount => _bodyCount;
     public int JointCount => _jointCount;
@@ -226,8 +310,8 @@ public sealed partial class DetonateStructuralJointEngine : ISimulationTickable
     private uint _tornadoRunCounter;
     private uint _deckSpawnCounter;
 
-    public ReadOnlySpan<StructuralBody> Bodies => _bodies.AsSpan(0, _bodyCount);
-    public ReadOnlySpan<StructuralJoint> Joints => _joints.AsSpan(0, _jointCount);
+    public ReadOnlySpan<StructuralBody> Bodies => _bodies.AsReadOnlySpan().Slice(0, _bodyCount);
+    public ReadOnlySpan<StructuralJoint> Joints => _joints.AsReadOnlySpan().Slice(0, _jointCount);
     public ReadOnlySpan<MicroDebrisParticle> Debris => _debris.AsSpan();
 
     public DetonateStructuralJointEngine(
@@ -236,8 +320,8 @@ public sealed partial class DetonateStructuralJointEngine : ISimulationTickable
         int maxDebris = 2048,
         float groundPlaneY = 0.0f)
     {
-        _bodies = new StructuralBody[maxBodies];
-        _joints = new StructuralJoint[maxJoints];
+        _bodies = new ContiguousBuffer<StructuralBody>(maxBodies) { Count = maxBodies };
+        _joints = new ContiguousBuffer<StructuralJoint>(maxJoints) { Count = maxJoints };
         _debris = new MicroDebrisParticle[maxDebris];
         _bfsQueue = new int[maxBodies];
         _visited = new bool[maxBodies];
@@ -297,7 +381,7 @@ public sealed partial class DetonateStructuralJointEngine : ISimulationTickable
         MaterialId material,
         bool isStaticAnchor = false)
     {
-        if (_bodyCount >= _bodies.Length) return -1;
+        if (_bodyCount >= _bodies.Capacity) return -1;
         int id = _bodyCount++;
         var grid = IsotropicMicroVoxelGrid.CreateFullForExtents(halfExtents);
         int cellCount = grid.TotalCapacity;
@@ -351,14 +435,14 @@ public sealed partial class DetonateStructuralJointEngine : ISimulationTickable
         if (popCount <= 0) return -1;
 
         int id;
-        if (_bodyCount < _bodies.Length)
+        if (_bodyCount < _bodies.Capacity)
         {
             id = _bodyCount++;
         }
         else
         {
             id = -1;
-            for (int i = 0; i < _bodies.Length; i++)
+            for (int i = 0; i < _bodies.Capacity; i++)
             {
                 if (!_bodies[i].IsStaticAnchor)
                 {
@@ -555,7 +639,7 @@ public sealed partial class DetonateStructuralJointEngine : ISimulationTickable
         float maxShearForceN,
         float maxBendingTorqueNm)
     {
-        if (_jointCount >= _joints.Length) return -1;
+        if (_jointCount >= _joints.Capacity) return -1;
         if ((uint)bodyA >= (uint)_bodyCount || (uint)bodyB >= (uint)_bodyCount) return -1;
 
         int idx = _jointCount++;
@@ -583,6 +667,8 @@ public sealed partial class DetonateStructuralJointEngine : ISimulationTickable
     public int ApplyBlastShockwave(Vector3 blastOrigin, float peakOverpressurePa, float fireballRadiusMeters, IVoxelVolume? world = null)
     {
         int newlyBrokenJoints = 0;
+
+        EmitBlastImpulseToFieldAndBus(blastOrigin, peakOverpressurePa, fireballRadiusMeters);
 
         for (int i = 0; i < _bodyCount; i++)
         {
@@ -619,6 +705,7 @@ public sealed partial class DetonateStructuralJointEngine : ISimulationTickable
                     joint.IsBroken = true;
                     BrokenJointCount++;
                     newlyBrokenJoints++;
+                    EmitJointDetachmentImpulse(in joint, blastForceN * 0.14f);
                 }
             }
 
@@ -764,6 +851,7 @@ public sealed partial class DetonateStructuralJointEngine : ISimulationTickable
                     BrokenJointCount++;
                     brokenThisPass++;
                     snappedAny = true;
+                    EmitJointDetachmentImpulse(in joint, loadShareN * FixedDeltaSeconds);
                 }
             }
 
@@ -1069,6 +1157,7 @@ public sealed partial class DetonateStructuralJointEngine : ISimulationTickable
                 joint.IsBroken = true;
                 BrokenJointCount++;
                 jointsBroken++;
+                EmitJointDetachmentImpulse(in joint, effectiveStrikeN * FixedDeltaSeconds);
             }
         }
 
@@ -1084,6 +1173,7 @@ public sealed partial class DetonateStructuralJointEngine : ISimulationTickable
                     _joints[j].IsBroken = true;
                     BrokenJointCount++;
                     jointsBroken++;
+                    EmitJointDetachmentImpulse(in _joints[j], impactForceN * FixedDeltaSeconds);
                 }
             }
         }
@@ -1331,6 +1421,7 @@ public sealed partial class DetonateStructuralJointEngine : ISimulationTickable
                         BrokenJointCount++;
                         jointsBrokenHere++;
                         structuralEvents++;
+                        EmitJointDetachmentImpulse(in joint, forcePerJoint * FixedDeltaSeconds);
                     }
                 }
 
@@ -1394,7 +1485,7 @@ public sealed partial class DetonateStructuralJointEngine : ISimulationTickable
     /// </summary>
     private bool SplitPlankAtCenterFlex(int bodyIndex, Vector3 windDir, float aerodynamicForceN)
     {
-        if (_bodyCount >= _bodies.Length) return false;
+        if (_bodyCount >= _bodies.Capacity) return false;
 
         ref var orig = ref _bodies[bodyIndex];
         Vector3 worldGrain = Vector3.Transform(orig.GrainAxis, orig.Orientation);
@@ -1469,6 +1560,7 @@ public sealed partial class DetonateStructuralJointEngine : ISimulationTickable
             {
                 joint.IsBroken = true;
                 BrokenJointCount++;
+                EmitJointDetachmentImpulse(in joint, aerodynamicForceN * FixedDeltaSeconds);
             }
         }
 
@@ -1501,6 +1593,8 @@ public sealed partial class DetonateStructuralJointEngine : ISimulationTickable
     /// </summary>
     public void StepMicroTick(ulong microTickIndex, IVoxelVolume? world, float ambientWeatherMoisture01)
     {
+        _currentMicroTick = microTickIndex;
+
         // 0. Advance active Rankine Vortex Tornado sweep & stress real VoxelWorld wood structures
         if (IsTornadoActive)
         {
@@ -1782,7 +1876,7 @@ public sealed partial class DetonateStructuralJointEngine : ISimulationTickable
 
                     if (bendingStressPa >= effectiveShearPa)
                     {
-                        world.SetVoxel(wx, wy, wz, Voxel.Air);
+                        UnifiedPotentialField.CommitConservativeVoxelSet(world, wx, wy, wz, Voxel.Air, _unifiedField);
                         WorldVoxelsMutatedCount++;
 
                         Vector3 worldCenter = new Vector3(wx + 0.5f, wy + 0.5f, wz + 0.5f);
@@ -1851,7 +1945,7 @@ public sealed partial class DetonateStructuralJointEngine : ISimulationTickable
                     bool insideFireball = dist <= fireballRadiusMeters;
                     if (!insideFireball && blastBendingStressPa < effectiveShearPa) continue;
 
-                    world.SetVoxel(wx, wy, wz, Voxel.Air);
+                    UnifiedPotentialField.CommitConservativeVoxelSet(world, wx, wy, wz, Voxel.Air, _unifiedField);
                     WorldVoxelsMutatedCount++;
 
                     Vector3 dir = dist > 1e-4f ? toCell / dist : Vector3.UnitY;
@@ -1980,7 +2074,7 @@ public sealed partial class DetonateStructuralJointEngine : ISimulationTickable
                     Voxel ov = world.GetVoxel(ox, oy, oz);
                     if (!ov.IsSolid || !IsTreeOrCanopyMaterial(ov.Material)) continue;
 
-                    world.SetVoxel(ox, oy, oz, Voxel.Air);
+                    UnifiedPotentialField.CommitConservativeVoxelSet(world, ox, oy, oz, Voxel.Air, _unifiedField);
                     WorldVoxelsMutatedCount++;
 
                     Vector3 cellPos = new Vector3(ox + 0.5f, oy + 0.5f, oz + 0.5f);
@@ -2054,6 +2148,8 @@ public sealed partial class DetonateStructuralJointEngine : ISimulationTickable
 
     public void StepSimulationTick(ulong simulationTickIndex)
     {
+        if (simulationTickIndex > _currentMicroTick)
+            _currentMicroTick = simulationTickIndex;
         EvaluateStructuralIntegrityGraph();
     }
 
@@ -2105,7 +2201,7 @@ public sealed partial class DetonateStructuralJointEngine : ISimulationTickable
         if (popCount <= 0) return -1;
 
         int id;
-        if (_bodyCount < _bodies.Length)
+        if (_bodyCount < _bodies.Capacity)
         {
             id = _bodyCount++;
         }
@@ -2113,7 +2209,7 @@ public sealed partial class DetonateStructuralJointEngine : ISimulationTickable
         {
             // Ring-recycle the oldest non-static dynamic body to guarantee bounded memory & 0 GC
             id = -1;
-            for (int i = 0; i < _bodies.Length; i++)
+            for (int i = 0; i < _bodies.Capacity; i++)
             {
                 if (!_bodies[i].IsStaticAnchor)
                 {

@@ -171,18 +171,18 @@ public class RainWorldStagingTests
         // Lineage: Pink Lizard (Species 2) -> Red Lizard (Species 4) with 100% chance on death
         eco.RegisterLineageTransition(predecessor: 2, successor: 4, probability: 1.0f);
 
-        // Step ticks
-        var rng = new Random(12345);
+        // Step ticks deterministically
+        ulong macroTick = 1;
         for (int i = 0; i < 10; i++)
         {
-            eco.StepMacroTick(seasonalScarcityFactor: 0.0f, rng);
+            eco.StepMacroTick(seasonalScarcityFactor: 0.0f, macroTick++);
         }
 
         // Starve lizard to trigger lineage replacement
         lizard.CaloricSatisfaction = 0.0f;
         while (lizard.IsAlive)
         {
-            eco.StepMacroTick(seasonalScarcityFactor: 0.0f, rng);
+            eco.StepMacroTick(seasonalScarcityFactor: 0.0f, macroTick++);
         }
 
         // Lineage successor Red Lizard (Species 4) should now exist

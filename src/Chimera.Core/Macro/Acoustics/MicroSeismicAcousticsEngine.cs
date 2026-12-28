@@ -2,7 +2,9 @@ using System;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Chimera.Core.Common;
 using Chimera.Core.Macro.Materials;
+using Chimera.Core.Simulation;
 
 namespace Chimera.Core.Macro.Acoustics;
 
@@ -110,12 +112,17 @@ public sealed class MicroSeismicAcousticsEngine
     public readonly int DimY;
     public readonly int DimZ;
 
-    private readonly AcousticVoxelState[] _gridA;
-    private readonly AcousticVoxelState[] _gridB;
-    private bool _useGridA = true;
+    private readonly ContiguousBuffer<AcousticVoxelState> _wavePrimary;
+    private readonly ContiguousBuffer<AcousticVoxelState> _waveScratch;
+    private bool _usePrimaryWave = true;
 
     private RunicResonatorSensor[] _sensors;
     private int _sensorCount = 0;
+
+    private UnifiedPotentialField? _unifiedField;
+    private int _fieldOriginX;
+    private int _fieldOriginY;
+    private int _fieldOriginZ;
 
     public ulong SimulationTicks { get; private set; }
     public float CanaryPanicSlider { get; private set; } // 0.0 Calm <-> 1.0 Screeching Panic
@@ -128,8 +135,8 @@ public sealed class MicroSeismicAcousticsEngine
         DimZ = dimZ;
 
         int totalCells = dimX * dimY * dimZ;
-        _gridA = new AcousticVoxelState[totalCells];
-        _gridB = new AcousticVoxelState[totalCells];
+        _wavePrimary = new ContiguousBuffer<AcousticVoxelState>(totalCells) { Count = totalCells };
+        _waveScratch = new ContiguousBuffer<AcousticVoxelState>(totalCells) { Count = totalCells };
         _sensors = new RunicResonatorSensor[16];
     }
 
@@ -139,15 +146,94 @@ public sealed class MicroSeismicAcousticsEngine
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref AcousticVoxelState GetVoxel(int x, int y, int z)
     {
-        var current = _useGridA ? _gridA : _gridB;
+        var current = _usePrimaryWave ? _wavePrimary : _waveScratch;
         return ref current[Index(x, y, z)];
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void SetVoxel(int x, int y, int z, in AcousticVoxelState state)
     {
-        var current = _useGridA ? _gridA : _gridB;
+        var current = _usePrimaryWave ? _wavePrimary : _waveScratch;
         current[Index(x, y, z)] = state;
+
+        if (_unifiedField != null)
+        {
+            int wx = _fieldOriginX + x;
+            int wy = _fieldOriginY + y;
+            int wz = _fieldOriginZ + z;
+            if (_unifiedField.TryGetCell(wx, wy, wz, out UnifiedCellState uCell))
+            {
+                uCell.AcousticImpedance = state.AcousticImpedanceKPaS > 0 ? state.AcousticImpedanceKPaS : 1.0f;
+                uCell.MaterialIdRaw = state.MaterialCode;
+                if (state.IsSolid) uCell.Flags |= (ushort)UnifiedCellFlags.Solid;
+                else uCell.Flags &= (ushort)~UnifiedCellFlags.Solid;
+                _unifiedField.SetCell(wx, wy, wz, in uCell);
+            }
+            else
+            {
+                UnifiedCellState newCell = UnifiedCellState.CreateDefault();
+                newCell.AcousticImpedance = state.AcousticImpedanceKPaS > 0 ? state.AcousticImpedanceKPaS : 1.0f;
+                newCell.MaterialIdRaw = state.MaterialCode;
+                if (state.IsSolid) newCell.Flags |= (ushort)UnifiedCellFlags.Solid;
+                _unifiedField.SetCell(wx, wy, wz, in newCell);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Attaches or detaches a shared <see cref="UnifiedPotentialField"/> to route acoustic impedance
+    /// through <see cref="UnifiedCellState.AcousticImpedance"/> with 0-byte steady-state GC allocation.
+    /// </summary>
+    public void AttachUnifiedField(UnifiedPotentialField? field)
+    {
+        _unifiedField = field;
+        if (field == null) return;
+
+        var current = _usePrimaryWave ? _wavePrimary : _waveScratch;
+        for (int y = 0; y < DimY; y++)
+        {
+            for (int z = 0; z < DimZ; z++)
+            {
+                for (int x = 0; x < DimX; x++)
+                {
+                    ref readonly var localCell = ref current[Index(x, y, z)];
+                    if (localCell.AcousticImpedanceKPaS == 0 && localCell.MaterialCode == 0 && localCell.Flags == 0)
+                        continue;
+
+                    int wx = _fieldOriginX + x;
+                    int wy = _fieldOriginY + y;
+                    int wz = _fieldOriginZ + z;
+
+                    if (field.TryGetCell(wx, wy, wz, out UnifiedCellState uCell))
+                    {
+                        if ((uCell.Flags & (ushort)UnifiedCellFlags.InitializedFromVoxel) == 0 &&
+                            MathF.Abs(uCell.AcousticImpedance - 1.0f) <= 1e-3f &&
+                            localCell.AcousticImpedanceKPaS > 0)
+                        {
+                            uCell.AcousticImpedance = localCell.AcousticImpedanceKPaS;
+                            uCell.MaterialIdRaw = localCell.MaterialCode;
+                            if (localCell.IsSolid) uCell.Flags |= (ushort)UnifiedCellFlags.Solid;
+                            field.SetCell(wx, wy, wz, in uCell);
+                        }
+                    }
+                    else if (localCell.AcousticImpedanceKPaS > 0)
+                    {
+                        UnifiedCellState newCell = UnifiedCellState.CreateDefault();
+                        newCell.AcousticImpedance = localCell.AcousticImpedanceKPaS;
+                        newCell.MaterialIdRaw = localCell.MaterialCode;
+                        if (localCell.IsSolid) newCell.Flags |= (ushort)UnifiedCellFlags.Solid;
+                        field.SetCell(wx, wy, wz, in newCell);
+                    }
+                }
+            }
+        }
+    }
+
+    public void SetFieldOrigin(int originX, int originY, int originZ)
+    {
+        _fieldOriginX = originX;
+        _fieldOriginY = originY;
+        _fieldOriginZ = originZ;
     }
 
     public int AddSensor(in RunicResonatorSensor sensor)
@@ -179,6 +265,20 @@ public sealed class MicroSeismicAcousticsEngine
         cell.AcousticPressureByte = Math.Max(cell.AcousticPressureByte, pressureByte);
         cell.AcousticFrequencyHz = frequencyHz;
         cell.Flags |= 0x02; // isEmitter
+
+        if (_unifiedField != null && float.IsFinite(pressurePa) && pressurePa > 0.0f)
+        {
+            int wx = _fieldOriginX + x;
+            int wy = _fieldOriginY + y;
+            int wz = _fieldOriginZ + z;
+            _unifiedField.AddElasticStress(
+                wx,
+                wy,
+                wz,
+                pressurePa,
+                0.0f,
+                Math.Clamp(pressurePa * 0.001f, 0.0f, 0.5f));
+        }
     }
 
     /// <summary>
@@ -189,10 +289,12 @@ public sealed class MicroSeismicAcousticsEngine
     {
         SimulationTicks++;
 
-        var readGrid = _useGridA ? _gridA : _gridB;
-        var writeGrid = _useGridA ? _gridB : _gridA;
+        var readBuffer = _usePrimaryWave ? _wavePrimary : _waveScratch;
+        var writeBuffer = _usePrimaryWave ? _waveScratch : _wavePrimary;
+        Span<AcousticVoxelState> readGrid = readBuffer.AsSpan();
+        Span<AcousticVoxelState> writeGrid = writeBuffer.AsSpan();
 
-        Array.Copy(readGrid, writeGrid, readGrid.Length);
+        readGrid.CopyTo(writeGrid);
 
         float maxDetectedPressure = 0f;
 
@@ -210,18 +312,23 @@ public sealed class MicroSeismicAcousticsEngine
                         continue;
 
                     float pCurrent = cell.AcousticPressurePa;
+                    float sourceImpedance = ResolveAcousticImpedance(x, y, z, cell.AcousticImpedanceKPaS);
+                    if (_unifiedField != null && sourceImpedance > 0.0f)
+                    {
+                        cell.AcousticImpedanceKPaS = (ushort)Math.Clamp(sourceImpedance, 1.0f, ushort.MaxValue);
+                    }
 
                     // Wave dispersion to 6 cardinal neighbors
                     float propagatedPressure = pCurrent * (cell.IsSolid ? WaveDampingRock : 0.70f);
 
                     if (propagatedPressure > 2.0f)
                     {
-                        PropagateToNeighbor(readGrid, writeGrid, x - 1, y, z, propagatedPressure, cell.AcousticFrequencyHz, cell.AcousticImpedanceKPaS);
-                        PropagateToNeighbor(readGrid, writeGrid, x + 1, y, z, propagatedPressure, cell.AcousticFrequencyHz, cell.AcousticImpedanceKPaS);
-                        PropagateToNeighbor(readGrid, writeGrid, x, y - 1, z, propagatedPressure, cell.AcousticFrequencyHz, cell.AcousticImpedanceKPaS);
-                        PropagateToNeighbor(readGrid, writeGrid, x, y + 1, z, propagatedPressure, cell.AcousticFrequencyHz, cell.AcousticImpedanceKPaS);
-                        PropagateToNeighbor(readGrid, writeGrid, x, y, z - 1, propagatedPressure, cell.AcousticFrequencyHz, cell.AcousticImpedanceKPaS);
-                        PropagateToNeighbor(readGrid, writeGrid, x, y, z + 1, propagatedPressure, cell.AcousticFrequencyHz, cell.AcousticImpedanceKPaS);
+                        PropagateToNeighbor(readGrid, writeGrid, x - 1, y, z, propagatedPressure, cell.AcousticFrequencyHz, sourceImpedance);
+                        PropagateToNeighbor(readGrid, writeGrid, x + 1, y, z, propagatedPressure, cell.AcousticFrequencyHz, sourceImpedance);
+                        PropagateToNeighbor(readGrid, writeGrid, x, y - 1, z, propagatedPressure, cell.AcousticFrequencyHz, sourceImpedance);
+                        PropagateToNeighbor(readGrid, writeGrid, x, y + 1, z, propagatedPressure, cell.AcousticFrequencyHz, sourceImpedance);
+                        PropagateToNeighbor(readGrid, writeGrid, x, y, z - 1, propagatedPressure, cell.AcousticFrequencyHz, sourceImpedance);
+                        PropagateToNeighbor(readGrid, writeGrid, x, y, z + 1, propagatedPressure, cell.AcousticFrequencyHz, sourceImpedance);
                     }
 
                     // Attenuate current cell energy over time
@@ -232,6 +339,10 @@ public sealed class MicroSeismicAcousticsEngine
                     {
                         cell.MicroStrainByte = (byte)Math.Min(255, cell.MicroStrainByte + 1);
                         cell.SeismicResonanceByte = (byte)Math.Min(255, (int)(cell.MicroStrain * 255.0f));
+                        if (_unifiedField != null)
+                        {
+                            _unifiedField.AddElasticStress(_fieldOriginX + x, _fieldOriginY + y, _fieldOriginZ + z, pCurrent, 1.0f / 255.0f, 0.0f);
+                        }
                     }
                 }
             }
@@ -287,11 +398,29 @@ public sealed class MicroSeismicAcousticsEngine
         }
 
         // Ping-pong buffer swap
-        _useGridA = !_useGridA;
+        _usePrimaryWave = !_usePrimaryWave;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void PropagateToNeighbor(AcousticVoxelState[] readGrid, AcousticVoxelState[] writeGrid, int nx, int ny, int nz, float sourcePressure, byte frequencyHz, ushort sourceImpedance)
+    private float ResolveAcousticImpedance(int x, int y, int z, ushort fallbackImpedance)
+    {
+        if (_unifiedField != null &&
+            _unifiedField.TryGetCell(_fieldOriginX + x, _fieldOriginY + y, _fieldOriginZ + z, out UnifiedCellState uCell) &&
+            float.IsFinite(uCell.AcousticImpedance) &&
+            uCell.AcousticImpedance > 0.0f)
+        {
+            if ((uCell.Flags & (ushort)UnifiedCellFlags.InitializedFromVoxel) != 0 ||
+                MathF.Abs(uCell.AcousticImpedance - 1.0f) > 1e-3f)
+            {
+                return uCell.AcousticImpedance;
+            }
+        }
+
+        return fallbackImpedance > 0 ? fallbackImpedance : 1.0f;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void PropagateToNeighbor(Span<AcousticVoxelState> readGrid, Span<AcousticVoxelState> writeGrid, int nx, int ny, int nz, float sourcePressure, byte frequencyHz, float sourceImpedance)
     {
         if (nx < 0 || nx >= DimX || ny < 0 || ny >= DimY || nz < 0 || nz >= DimZ)
             return;
@@ -300,8 +429,13 @@ public sealed class MicroSeismicAcousticsEngine
         ref var neighbor = ref writeGrid[nIdx];
 
         // Acoustic transmission coefficient across impedance mismatch: T = 2*Z2 / (Z1 + Z2)
-        float z1 = sourceImpedance;
-        float z2 = neighbor.AcousticImpedanceKPaS;
+        float z1 = sourceImpedance > 0.0f ? sourceImpedance : 1.0f;
+        float z2 = ResolveAcousticImpedance(nx, ny, nz, neighbor.AcousticImpedanceKPaS);
+        if (_unifiedField != null)
+        {
+            neighbor.AcousticImpedanceKPaS = (ushort)Math.Clamp(z2, 1.0f, ushort.MaxValue);
+        }
+
         float transmission = (2.0f * z2) / (z1 + z2);
         transmission = Math.Clamp(transmission, 0.05f, 1.0f);
 

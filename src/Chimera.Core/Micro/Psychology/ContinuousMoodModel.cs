@@ -1,5 +1,6 @@
 using System;
 using Chimera.Core.MathEngine;
+using Chimera.Core.Simulation;
 
 namespace Chimera.Core.Micro.Psychology;
 
@@ -222,5 +223,59 @@ public static class ContinuousMoodModel
             float maxFall = MoodConstants.SeekerFallPerTick * elapsedTicks;
             return MathF.Max(targetMood, currentMood - maxFall);
         }
+    }
+
+    /// <summary>
+    /// Evaluates continuous target mood directly from <see cref="UnifiedSomaticState"/> anchored at
+    /// <see cref="MoodConstants.BaselineMood"/> (0.32f) with 0B steady-state GC.
+    /// </summary>
+    public static float CalculateTargetMood(
+        in UnifiedSomaticState somatic,
+        float joyOffset = 0.0f,
+        float beautyOffset = 0.0f,
+        float roomSizeOffset = 0.0f,
+        float thermalOffset = 0.0f,
+        float memoryMoodSum = 0.0f,
+        float traitMoodOffset = 0.0f)
+    {
+        float hungerOffset = EvaluateHungerMoodOffset(1.0f - somatic.Hunger01);
+        float restOffset = EvaluateRestMoodOffset(1.0f - somatic.Fatigue01);
+        float comfortOffset = EvaluateComfortMoodOffset(1.0f - somatic.Discomfort01);
+        float painOffset = EvaluatePainMoodOffset(somatic.Pain01);
+        float somaticExtras = somatic.SpatialComfortOffset
+            - somatic.ChronicTraumaPenalty
+            - (somatic.Fear01 * 20.0f)
+            - (somatic.PharmacokineticLoad * 25.0f)
+            + ((somatic.DopamineLevel01 - UnifiedSomaticState.TonicDopamineSetpoint) * 30.0f);
+
+        return CalculateTargetMood(
+            hungerOffset,
+            restOffset,
+            joyOffset,
+            comfortOffset,
+            beautyOffset,
+            roomSizeOffset,
+            painOffset,
+            thermalOffset,
+            memoryMoodSum + somaticExtras,
+            traitMoodOffset,
+            MoodConstants.BaselineMood);
+    }
+
+    /// <summary>
+    /// Updates <see cref="UnifiedSomaticState.TargetMood01"/> and steps <see cref="UnifiedSomaticState.Mood01"/>
+    /// toward it using RimWorld seeker velocities (0B GC).
+    /// </summary>
+    public static float StepMoodTowardTarget(
+        ref UnifiedSomaticState somatic,
+        long elapsedTicks,
+        bool isSleeping = false,
+        float memoryMoodSum = 0.0f,
+        float traitMoodOffset = 0.0f)
+    {
+        float target = CalculateTargetMood(in somatic, memoryMoodSum: memoryMoodSum, traitMoodOffset: traitMoodOffset);
+        somatic.TargetMood01 = target;
+        somatic.Mood01 = StepMoodTowardTarget(somatic.Mood01, target, elapsedTicks, isSleeping);
+        return somatic.Mood01;
     }
 }

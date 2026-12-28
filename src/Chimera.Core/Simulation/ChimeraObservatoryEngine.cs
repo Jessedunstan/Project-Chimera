@@ -153,6 +153,7 @@ public sealed partial class ChimeraObservatoryEngine
     private readonly bool[] _botActive = new bool[MaxBots];
     private readonly BrainBubbleGenomeTraits[] _botBrainTraits = new BrainBubbleGenomeTraits[MaxBots];
     private readonly BrainBubbleState[] _botBrainStates = new BrainBubbleState[MaxBots];
+    private readonly UnifiedSomaticState[] _botSomaticStates = new UnifiedSomaticState[MaxBots];
     private readonly float[] _botHealth = new float[MaxBots];
     private readonly bool[] _botAlive = new bool[MaxBots];
     private readonly ulong[] _botDeathTick = new ulong[MaxBots];
@@ -372,6 +373,7 @@ public sealed partial class ChimeraObservatoryEngine
         Array.Clear(_botNodeActivation);
         for (int i = 0; i < MaxBots; i++)
         {
+            _botSomaticStates[i] = UnifiedSomaticState.CreateDefault(SubterraneanSpeciesKind.Dwarf);
             _botHorizons[i].Reset();
             _botSomaticPolicies[i] = SomaticLatentPolicy.CreateDefault();
             _botActiveGoals[i] = BotGoalId.ForageOrPatrol;
@@ -593,6 +595,8 @@ public sealed partial class ChimeraObservatoryEngine
 
         _botBrainTraits[slot] = BrainBubbleGenomeTraits.FromGenomeAndTraits(in genome, in profile);
         _botBrainStates[slot] = BrainBubbleState.CreateDefault(in _botBrainTraits[slot]);
+        _botSomaticStates[slot] = UnifiedSomaticState.CreateDefault(in _botBrainTraits[slot], SubterraneanSpeciesKind.Dwarf);
+        BrainBubbleClosedLoopEngine.ProjectToSomatic(in _botBrainStates[slot], ref _botSomaticStates[slot]);
         _botPawnHealth[slot] = PawnHealthSet.CreateFresh();
         _botWoundTreatment[slot] = WoundTreatmentState.CreateDefault((ulong)(slot + 1));
         _botWoundInfection[slot] = default;
@@ -1025,7 +1029,7 @@ public sealed partial class ChimeraObservatoryEngine
                 SocialBondGain01 = MathF.Max(socialBond01, policySocialMod),
                 HealingGain01 = healGain
             };
-            BrainBubbleClosedLoopEngine.StepTick(ref _botBrainStates[i], in _botBrainTraits[i], in sensory, 1.0f / 60.0f);
+            BrainBubbleClosedLoopEngine.StepTick(ref _botSomaticStates[i], ref _botBrainStates[i], in _botBrainTraits[i], in sensory, 1.0f / 60.0f);
             UpdateBotNeuronHeatmap(i, in _botBrainStates[i], in sensory, MathF.Max(socialBond01, policySocialMod));
 
             var sliders = new BotSomaticSliders
@@ -1037,6 +1041,7 @@ public sealed partial class ChimeraObservatoryEngine
                 Openness = _botConsecutiveStuckTicks[i] > 15 ? -0.5f : 0.6f
             };
             _botLastSliders[i] = sliders;
+            _botSomaticStates[i].Sliders = sliders;
             var hSnap = new BotHorizonSnapshot
             {
                 TickIndex = CurrentTick,
@@ -1162,6 +1167,17 @@ public sealed partial class ChimeraObservatoryEngine
         }
         state = _botBrainStates[slotIndex];
         traits = _botBrainTraits[slotIndex];
+        return _botActive[slotIndex];
+    }
+
+    public bool TryGetBotUnifiedSomatic(int slotIndex, out UnifiedSomaticState somatic)
+    {
+        if ((uint)slotIndex >= (uint)_botCount)
+        {
+            somatic = default;
+            return false;
+        }
+        somatic = _botSomaticStates[slotIndex];
         return _botActive[slotIndex];
     }
 

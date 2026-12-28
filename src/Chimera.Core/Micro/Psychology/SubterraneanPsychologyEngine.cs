@@ -1,6 +1,7 @@
 using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Chimera.Core.Simulation;
 
 namespace Chimera.Core.Micro.Psychology;
 
@@ -123,6 +124,52 @@ public static class SubterraneanPsychologyEngine
             case SubterraneanSpeciesKind.Elf:
                 EvaluateHumanElfPsychology(in scan, ref profile, speciesMultiplier: 1.5f);
                 break;
+        }
+    }
+
+    /// <summary>
+    /// Updates spatial psychology and projects comfort offset, Poisson break hazard, and enclosure flags
+    /// directly onto <see cref="UnifiedSomaticState"/> (0B GC).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void UpdatePsychology(
+        in EnclosureVoxelScan scan,
+        ref SpatialComfortProfile profile,
+        ref UnifiedSomaticState somatic,
+        ulong tickDelta = 1)
+    {
+        UpdatePsychology(in scan, ref profile, tickDelta);
+        ApplyToSomatic(in profile, ref somatic);
+    }
+
+    /// <summary>
+    /// Projects <see cref="SpatialComfortProfile"/> fields onto <see cref="UnifiedSomaticState"/> (0B GC).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void ApplyToSomatic(
+        in SpatialComfortProfile profile,
+        ref UnifiedSomaticState somatic)
+    {
+        somatic.Species = profile.Species;
+        somatic.SpatialComfortOffset = profile.ContinuousMoodOffset;
+        somatic.PoissonBreakHazardRate = profile.PoissonBreakHazardRate;
+
+        if (profile.IsConfined)
+        {
+            somatic.Flags |= UnifiedSomaticState.FlagConfined;
+        }
+        else
+        {
+            somatic.Flags &= unchecked((ushort)~UnifiedSomaticState.FlagConfined);
+        }
+
+        if (profile.IsDeprivedOfSky)
+        {
+            somatic.Flags |= UnifiedSomaticState.FlagDeprivedOfSky;
+        }
+        else
+        {
+            somatic.Flags &= unchecked((ushort)~UnifiedSomaticState.FlagDeprivedOfSky);
         }
     }
 

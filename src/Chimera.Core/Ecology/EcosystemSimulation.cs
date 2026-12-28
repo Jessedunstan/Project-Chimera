@@ -222,9 +222,10 @@ public sealed class EcosystemSimulation : ISimulationTickable, ISliderModifiable
     private float CalculateTotalBiomass()
     {
         float total = 0.0f;
-        foreach (var node in FoodWeb.Nodes.Values)
+        var registers = FoodWeb.Registers;
+        for (int i = 0; i < registers.Length; i++)
         {
-            total += node.CurrentBiomass;
+            total += registers[i].CurrentBiomass;
         }
         return total;
     }

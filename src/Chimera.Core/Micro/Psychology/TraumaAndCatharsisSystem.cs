@@ -2,6 +2,7 @@ using System;
 using System.Runtime.InteropServices;
 using Chimera.Core.Micro.Mental;
 using Chimera.Core.Micro.Thoughts;
+using Chimera.Core.Simulation;
 
 namespace Chimera.Core.Micro.Psychology;
 
@@ -175,6 +176,19 @@ public static class TraumaAndCatharsisSystem
                 totalPenalty += traumas[i].GetCurrentMoodPenalty(currentTick);
             }
         }
+        return totalPenalty;
+    }
+
+    /// <summary>
+    /// Projects aggregate chronic trauma penalty directly into <see cref="UnifiedSomaticState.ChronicTraumaPenalty"/> (0B GC).
+    /// </summary>
+    public static float ApplyTraumaToSomatic(
+        ReadOnlySpan<ChronicTraumaRecord> traumas,
+        long currentTick,
+        ref UnifiedSomaticState somatic)
+    {
+        float totalPenalty = CalculateNetTraumaMoodPenalty(traumas, currentTick);
+        somatic.ChronicTraumaPenalty = Math.Clamp(totalPenalty, 0.0f, 200.0f);
         return totalPenalty;
     }
 

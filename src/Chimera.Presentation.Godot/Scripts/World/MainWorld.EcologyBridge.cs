@@ -995,19 +995,18 @@ public partial class MainWorld
 
     private static TrophicBiomassRegister ResolveRegionalBiomassRegister(AutonomousOffscreenEcosystem offscreen)
     {
-        if (offscreen.Rooms.TryGetValue(1, out var room) && room.BiomassRegisters.Count > 0)
+        if (offscreen.TryGetRoom(1, out var room) && room.BiomassRegisters.Count > 0)
         {
             return room.BiomassRegisters[0];
         }
 
-        if (offscreen.Rooms is Dictionary<int, AutonomousOffscreenEcosystem.MacroRoom> roomDict)
+        int roomCount = offscreen.RoomCount;
+        for (int r = 0; r < roomCount; r++)
         {
-            foreach (var kvp in roomDict)
+            var rObj = offscreen.GetRoomAt(r);
+            if (rObj != null && rObj.BiomassRegisters.Count > 0)
             {
-                if (kvp.Value.BiomassRegisters.Count > 0)
-                {
-                    return kvp.Value.BiomassRegisters[0];
-                }
+                return rObj.BiomassRegisters[0];
             }
         }
 

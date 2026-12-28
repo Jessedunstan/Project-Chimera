@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.Materials;
+using Chimera.Core.Simulation;
 using Chimera.Core.Voxels;
 
 namespace Chimera.Core.Physics;
@@ -361,11 +362,11 @@ public sealed partial class DetonateStructuralJointEngine
 
         if (brick.IsFull)
         {
-            vw.SetVoxel(tx, ty, tz, Voxel.CreateSolid(p.Material));
+            UnifiedPotentialField.CommitConservativeVoxelSet(vw, tx, ty, tz, Voxel.CreateSolid(p.Material), _unifiedField);
         }
         else
         {
-            vw.SetVoxel(tx, ty, tz, Voxel.CreateSolid(p.Material).WithMicroCarved());
+            UnifiedPotentialField.CommitConservativeVoxelSet(vw, tx, ty, tz, Voxel.CreateSolid(p.Material).WithMicroCarved(), _unifiedField);
             vw.MicroBricks.UpdateBrick(tx, ty, tz, in brick, p.Material);
         }
 
@@ -534,7 +535,7 @@ public sealed partial class DetonateStructuralJointEngine
         // 3. Build O(N) spatial hash over all active bodies & debris
         Array.Fill(_hashHeads, -1);
         _largeBodyCount = 0;
-        int bodySlotCap = _bodies.Length;
+        int bodySlotCap = _bodies.Capacity;
 
         for (int i = 0; i < _bodyCount; i++)
         {
@@ -702,7 +703,7 @@ public sealed partial class DetonateStructuralJointEngine
                         int cur = _hashHeads[HashCell(cx + dx, cy + dy, cz + dz)];
                         while (cur >= 0)
                         {
-                            if (cur < _bodies.Length)
+                            if (cur < _bodies.Capacity)
                             {
                                 int j = cur;
                                 if (j != i)
@@ -1033,7 +1034,7 @@ public sealed partial class DetonateStructuralJointEngine
 
     private void GenerateDebrisTerrainContacts(IVoxelVolume? activeWorld, GeologicalStratigraphyGenerator? strat)
     {
-        int bodySlotCap = _bodies.Length;
+        int bodySlotCap = _bodies.Capacity;
         for (int d = 0; d < _debris.Length; d++)
         {
             ref var p = ref _debris[d];
@@ -1095,7 +1096,7 @@ public sealed partial class DetonateStructuralJointEngine
 
     private void GenerateDebrisBodyContacts()
     {
-        int bodySlotCap = _bodies.Length;
+        int bodySlotCap = _bodies.Capacity;
         for (int d = 0; d < _debris.Length; d++)
         {
             ref var p = ref _debris[d];
@@ -1206,7 +1207,7 @@ public sealed partial class DetonateStructuralJointEngine
 
     private void GenerateDebrisDebrisAndReclumpContacts()
     {
-        int bodySlotCap = _bodies.Length;
+        int bodySlotCap = _bodies.Capacity;
         for (int d = 0; d < _debris.Length; d++)
         {
             ref var p1 = ref _debris[d];
@@ -1377,7 +1378,7 @@ public sealed partial class DetonateStructuralJointEngine
 
         const float slop = 0.005f;
         const float baumgarteBeta = 0.20f;
-        int bodySlotCap = _bodies.Length;
+        int bodySlotCap = _bodies.Capacity;
 
         for (int iter = 0; iter < iterations; iter++)
         {
@@ -1643,7 +1644,7 @@ public sealed partial class DetonateStructuralJointEngine
         {
             int countInCell = 0;
             float massInCell = 0.0f;
-            int bodySlotCap = _bodies.Length;
+            int bodySlotCap = _bodies.Capacity;
             int cur = _hashHeads[HashCell(wx, wy, wz)];
             while (cur >= 0)
             {

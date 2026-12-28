@@ -10,6 +10,7 @@ using System;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using Chimera.Core.Macro.Materials;
+using Chimera.Core.Simulation;
 using Chimera.Core.Voxels;
 
 namespace Chimera.Core.Macro.Structural;
@@ -29,6 +30,14 @@ public static class StructuralCrackPropagationEngine
     public const float InitialFlawRadiusMeters = 0.005f;          // 5mm micro-crack seed
     public const float SeismicEfficiency = 0.06f;                 // Fraction of strain energy released acoustically
     public const float VoxelVolumeM3 = 1.0f;                      // 1m^3 standard voxel
+
+    private static UnifiedPotentialField? _unifiedField;
+
+    /// <summary>
+    /// Attaches or detaches a shared <see cref="UnifiedPotentialField"/> for coupling crack lattice stress
+    /// and <see cref="UnifiedCellState.FractureDamage01"/>.
+    /// </summary>
+    public static void AttachUnifiedField(UnifiedPotentialField? field) => _unifiedField = field;
 
     /// <summary>
     /// Calculates critical tensile stress threshold (Pa) via Griffith's fracture criterion:
@@ -150,6 +159,29 @@ public static class StructuralCrackPropagationEngine
         out int faultCount,
         out CrackPropagationTelemetry telemetry)
     {
+        SimulateCrackLattice(
+            latticeNodes,
+            dtSeconds,
+            currentTick,
+            outFaults,
+            out faultCount,
+            out telemetry,
+            _unifiedField);
+    }
+
+    /// <summary>
+    /// Processes a network of crack lattice nodes with optional <see cref="UnifiedPotentialField"/> coupling,
+    /// updating <see cref="UnifiedCellState.FractureDamage01"/> and elastic stress with 0B GC.
+    /// </summary>
+    public static void SimulateCrackLattice(
+        Span<CrackLatticeNode> latticeNodes,
+        float dtSeconds,
+        uint currentTick,
+        Span<MacroFractureFaultDescriptor> outFaults,
+        out int faultCount,
+        out CrackPropagationTelemetry telemetry,
+        UnifiedPotentialField? unifiedField)
+    {
         telemetry = default;
         faultCount = 0;
 
@@ -170,6 +202,31 @@ public static class StructuralCrackPropagationEngine
         for (int i = 0; i < latticeNodes.Length; i++)
         {
             ref var node = ref latticeNodes[i];
+
+            bool hasValidPos = unifiedField != null &&
+                               float.IsFinite(node.VoxelPosition.X) &&
+                               float.IsFinite(node.VoxelPosition.Y) &&
+                               float.IsFinite(node.VoxelPosition.Z);
+            int wx = 0, wy = 0, wz = 0;
+
+            if (hasValidPos)
+            {
+                wx = (int)MathF.Floor(node.VoxelPosition.X);
+                wy = (int)MathF.Floor(node.VoxelPosition.Y);
+                wz = (int)MathF.Floor(node.VoxelPosition.Z);
+
+                if (unifiedField!.TryGetCell(wx, wy, wz, out UnifiedCellState existingCell))
+                {
+                    if (float.IsFinite(existingCell.ElasticStressPa) && existingCell.ElasticStressPa > node.TensileStressPascals)
+                    {
+                        node.TensileStressPascals = existingCell.ElasticStressPa;
+                    }
+                    if (float.IsFinite(existingCell.FractureDamage01) && existingCell.FractureDamage01 > node.DamageAccumulation)
+                    {
+                        node.DamageAccumulation = Math.Clamp(existingCell.FractureDamage01, 0.0f, 1.0f);
+                    }
+                }
+            }
 
             if (node.TensileStressPascals > peakStress)
             {
@@ -205,6 +262,47 @@ public static class StructuralCrackPropagationEngine
             {
                 activeCracks++;
             }
+
+            if (hasValidPos)
+            {
+                float targetDamage = float.IsFinite(node.DamageAccumulation)
+                    ? Math.Clamp(node.DamageAccumulation, 0.0f, 1.0f)
+                    : 0.0f;
+                float waveImpulse = float.IsFinite(node.AcousticBurstEnergyJoules) && node.AcousticBurstEnergyJoules > 0.0f
+                    ? Math.Clamp(MathF.Sqrt(node.AcousticBurstEnergyJoules) * 0.05f, 0.0f, 10.0f)
+                    : 0.0f;
+                float safeStress = float.IsFinite(node.TensileStressPascals) ? MathF.Max(0.0f, node.TensileStressPascals) : 0.0f;
+
+                if (unifiedField!.TryGetCell(wx, wy, wz, out UnifiedCellState currentCell))
+                {
+                    float deltaDamage = MathF.Max(0.0f, targetDamage - currentCell.FractureDamage01);
+                    float deltaStress = MathF.Max(0.0f, safeStress - currentCell.ElasticStressPa);
+                    if (deltaDamage > 0.0f || deltaStress > 0.0f || waveImpulse > 0.0f)
+                    {
+                        unifiedField.AddElasticStress(wx, wy, wz, deltaStress, deltaDamage, waveImpulse);
+                    }
+
+                    if (node.CrackState == 3 && unifiedField.TryGetCell(wx, wy, wz, out UnifiedCellState updatedCell) &&
+                        (updatedCell.FractureDamage01 < 1.0f || (updatedCell.Flags & (ushort)UnifiedCellFlags.Fractured) == 0))
+                    {
+                        updatedCell.FractureDamage01 = 1.0f;
+                        updatedCell.Flags |= (ushort)UnifiedCellFlags.Fractured;
+                        unifiedField.SetCell(wx, wy, wz, in updatedCell);
+                    }
+                }
+                else if (targetDamage > 0.0f || safeStress > 0.0f || waveImpulse > 0.0f)
+                {
+                    UnifiedCellState newCell = UnifiedCellState.CreateDefault();
+                    newCell.ElasticStressPa = safeStress;
+                    newCell.FractureDamage01 = targetDamage;
+                    newCell.SeismicWaveVelocity = waveImpulse;
+                    if (targetDamage >= 0.99f || node.CrackState == 3)
+                    {
+                        newCell.Flags |= (ushort)UnifiedCellFlags.Fractured;
+                    }
+                    unifiedField.SetCell(wx, wy, wz, in newCell);
+                }
+            }
         }
 
         // Profile fault lines
@@ -233,7 +331,7 @@ public static class StructuralCrackPropagationEngine
     /// Zero heap allocation using caller-supplied stackalloc/contiguous spans.
     /// </summary>
     public static void PropagateMiningImpactCracks(
-        IVoxelVolume volume,
+        IVoxelVolume? voxelVolume,
         int x, int y, int z,
         float strikeEnergyJoules,
         uint currentTick,
@@ -243,9 +341,42 @@ public static class StructuralCrackPropagationEngine
         out int faultCount,
         out CrackPropagationTelemetry telemetry)
     {
+        PropagateMiningImpactCracks(
+            voxelVolume,
+            x,
+            y,
+            z,
+            strikeEnergyJoules,
+            currentTick,
+            nodeBuffer,
+            faultBuffer,
+            out nodeCount,
+            out faultCount,
+            out telemetry,
+            _unifiedField);
+    }
+
+    /// <summary>
+    /// Overload accepting an explicit <see cref="UnifiedPotentialField"/> to propagate fracture damage
+    /// into <see cref="UnifiedCellState.FractureDamage01"/> with 0B GC.
+    /// </summary>
+    public static void PropagateMiningImpactCracks(
+        IVoxelVolume? voxelVolume,
+        int x, int y, int z,
+        float strikeEnergyJoules,
+        uint currentTick,
+        Span<CrackLatticeNode> nodeBuffer,
+        Span<MacroFractureFaultDescriptor> faultBuffer,
+        out int nodeCount,
+        out int faultCount,
+        out CrackPropagationTelemetry telemetry,
+        UnifiedPotentialField? unifiedField)
+    {
         nodeCount = 0;
         faultCount = 0;
         telemetry = default;
+
+        if (voxelVolume == null && unifiedField == null) return;
 
         int capacity = Math.Min(nodeBuffer.Length, 27);
         Vector3 origin = new(x, y, z);
@@ -261,8 +392,10 @@ public static class StructuralCrackPropagationEngine
                     int vy = y + dy;
                     int vz = z + dz;
 
-                    Voxel v = volume.GetVoxel(vx, vy, vz);
-                    if (!v.IsSolid) continue;
+                    bool isSolid = voxelVolume != null
+                        ? voxelVolume.GetVoxel(vx, vy, vz).IsSolid
+                        : (unifiedField!.TryGetCell(vx, vy, vz, out UnifiedCellState uCell) && uCell.IsSolid);
+                    if (!isSolid) continue;
 
                     Vector3 pos = new(vx, vy, vz);
                     float dist = Vector3.Distance(origin, pos);
@@ -288,6 +421,7 @@ public static class StructuralCrackPropagationEngine
             currentTick,
             faultBuffer,
             out faultCount,
-            out telemetry);
+            out telemetry,
+            unifiedField);
     }
 }

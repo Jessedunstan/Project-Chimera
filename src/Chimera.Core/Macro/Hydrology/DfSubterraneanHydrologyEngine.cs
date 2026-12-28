@@ -1,4 +1,7 @@
 using System;
+using Chimera.Core.Common;
+using Chimera.Core.Macro.Materials;
+using Chimera.Core.Simulation;
 using Chimera.Core.Voxels;
 
 namespace Chimera.Core.Macro.Hydrology;
@@ -14,8 +17,8 @@ public sealed class DfSubterraneanHydrologyEngine
     public int SizeY { get; }
     public int SizeZ { get; }
 
-    private readonly DfHydrologyCell[] _cells;
-    private readonly DfHydrologyCell[] _scratch;
+    private readonly ContiguousBuffer<DfHydrologyCell> _cells;
+    private readonly ContiguousBuffer<DfHydrologyCell> _scratch;
 
     // Lateral flow pass buffers: the depths at the start of the pass and the steep edge counts of each cell.
     private readonly byte[] _lateralDepth;
@@ -37,6 +40,13 @@ public sealed class DfSubterraneanHydrologyEngine
     public float PermeabilityMultiplier { get; set; } = 1.0f;
     public float FlowRateMultiplier { get; set; } = 1.0f;
 
+    private UnifiedPotentialField? _unifiedField;
+    private int _unifiedOffsetX;
+    private int _unifiedOffsetY;
+    private int _unifiedOffsetZ;
+
+    public UnifiedPotentialField? AttachedUnifiedField => _unifiedField;
+
     public DfSubterraneanHydrologyEngine(int sizeX, int sizeY, int sizeZ)
     {
         if (sizeX <= 0 || sizeY <= 0 || sizeZ <= 0)
@@ -47,8 +57,8 @@ public sealed class DfSubterraneanHydrologyEngine
         SizeZ = sizeZ;
 
         int total = sizeX * sizeY * sizeZ;
-        _cells = new DfHydrologyCell[total];
-        _scratch = new DfHydrologyCell[total];
+        _cells = new ContiguousBuffer<DfHydrologyCell>(total) { Count = total };
+        _scratch = new ContiguousBuffer<DfHydrologyCell>(total) { Count = total };
         _lateralDepth = new byte[total];
         _lateralLower = new byte[total];
         _lateralHigher = new byte[total];
@@ -113,7 +123,7 @@ public sealed class DfSubterraneanHydrologyEngine
     public void Step(ulong microTickIndex)
     {
         // 1. Copy current cells to scratch buffer
-        Array.Copy(_cells, _scratch, _cells.Length);
+        _cells.AsReadOnlySpan().CopyTo(_scratch.AsSpan());
 
         // 2. Aquifer seepage step (every 10 ticks for heavy, every 60 ticks for light)
         StepAquifers(microTickIndex);
@@ -141,6 +151,146 @@ public sealed class DfSubterraneanHydrologyEngine
 
         // 10. Update global metrics
         UpdateMetrics();
+
+        // 11. Route mud silt deposition, lateral head & fluid state through attached UnifiedPotentialField
+        if (_unifiedField != null)
+        {
+            SyncToUnifiedField();
+        }
+    }
+
+    /// <summary>
+    /// Attaches an authoritative <see cref="UnifiedPotentialField"/> at world origin (0, 0, 0)
+    /// and synchronizes subterranean water/magma, lateral head, and mud silt state (0B GC).
+    /// </summary>
+    public void AttachUnifiedField(UnifiedPotentialField? unifiedField) =>
+        AttachUnifiedField(unifiedField, 0, 0, 0);
+
+    /// <summary>
+    /// Attaches an authoritative <see cref="UnifiedPotentialField"/> at the given world offset
+    /// and synchronizes subterranean water/magma, lateral head, and mud silt state (0B GC).
+    /// </summary>
+    public void AttachUnifiedField(UnifiedPotentialField? unifiedField, int offsetX, int offsetY, int offsetZ)
+    {
+        _unifiedField = unifiedField;
+        _unifiedOffsetX = offsetX;
+        _unifiedOffsetY = offsetY;
+        _unifiedOffsetZ = offsetZ;
+
+        if (unifiedField != null)
+        {
+            SyncToUnifiedField();
+        }
+    }
+
+    /// <summary>
+    /// Synchronizes subterranean fluid depth, lateral piezometric head, mud silt deposition,
+    /// steam pressure, and permeability onto the attached <see cref="UnifiedPotentialField"/> (0B GC).
+    /// </summary>
+    public int SyncToUnifiedField()
+    {
+        UnifiedPotentialField? field = _unifiedField;
+        if (field == null) return 0;
+
+        int synced = 0;
+        const float waterDensity = 1000.0f;
+        float effPerm = UnifiedCellState.DefaultPermeabilityM2 * MathF.Max(0.0f, PermeabilityMultiplier);
+
+        for (int y = 0; y < SizeY; y++)
+        {
+            int wy = _unifiedOffsetY + y;
+            for (int z = 0; z < SizeZ; z++)
+            {
+                int wz = _unifiedOffsetZ + z;
+                for (int x = 0; x < SizeX; x++)
+                {
+                    ref readonly DfHydrologyCell cell = ref _cells[GetIndex(x, y, z)];
+                    int wx = _unifiedOffsetX + x;
+
+                    bool exists = field.TryGetCell(wx, wy, wz, out UnifiedCellState uCell);
+                    bool isNetherCap = (cell.Flags & 0x08) != 0;
+                    bool hasState = cell.IsSolid || cell.HasFluid || cell.IsDamp ||
+                                    cell.MudSiltLevel > 0 || cell.SteamPressure > 0 ||
+                                    cell.PressureHead > 0 || isNetherCap;
+                    if (!exists && !hasState)
+                    {
+                        continue;
+                    }
+
+                    if (!exists)
+                    {
+                        uCell = UnifiedCellState.CreateDefault();
+                    }
+
+                    float waterMassKg = !cell.IsSolid && cell.WaterDepth > 0
+                        ? (cell.WaterDepth / 7.0f) * waterDensity
+                        : 0.0f;
+                    float gaugeHeadM = !cell.IsSolid && (cell.WaterDepth > 0 || cell.PressureHead > 0)
+                        ? (cell.PressureHead > y ? (cell.PressureHead - y) : 0.0f) + (cell.WaterDepth / 7.0f)
+                        : 0.0f;
+
+                    uCell.WaterMassKg = waterMassKg;
+                    uCell.HydrostaticHeadMeters = gaugeHeadM;
+
+                    float siltKg = cell.MudSiltLevel * 25.0f;
+                    uCell.SiltMassKg = siltKg;
+                    float totalMass = waterMassKg + siltKg;
+                    uCell.SlurryPackingFraction = (!cell.IsSolid && totalMass > 1e-4f)
+                        ? Math.Clamp(siltKg / (totalMass + 1e-4f), 0.0f, UnifiedCellState.MaxSlurryPackingFraction)
+                        : 0.0f;
+                    uCell.SteamMassKg = cell.SteamPressure * 0.5f;
+                    uCell.PermeabilityM2 = cell.IsSolid ? 2.0e-7f : effPerm;
+                    uCell.AccumulatedFluidFluxKg = 0.0f;
+
+                    if (cell.IsDamp || cell.MudSiltLevel > 0)
+                    {
+                        uCell.SubstrateMoisture01 = 1.0f;
+                    }
+
+                    if (!cell.IsSolid && cell.MagmaDepth > 0)
+                    {
+                        uCell.TemperatureKelvin = 1450.0f;
+                    }
+                    else if (isNetherCap)
+                    {
+                        uCell.TemperatureKelvin = 273.15f;
+                    }
+
+                    ushort flags = (ushort)(uCell.Flags | (ushort)UnifiedCellFlags.Active);
+                    if (cell.IsSolid) flags |= (ushort)UnifiedCellFlags.Solid;
+                    else flags &= (ushort)~UnifiedCellFlags.Solid;
+
+                    if (!cell.IsSolid && cell.HasFluid) flags |= (ushort)UnifiedCellFlags.Fluid;
+                    else flags &= (ushort)~UnifiedCellFlags.Fluid;
+
+                    if ((!cell.IsSolid && cell.WaterDepth >= 7) || cell.MudSiltLevel > 0 || cell.IsDamp)
+                        flags |= (ushort)UnifiedCellFlags.Saturated;
+                    else
+                        flags &= (ushort)~UnifiedCellFlags.Saturated;
+
+                    uCell.Flags = flags;
+                    if (!cell.IsSolid && cell.MagmaDepth > 0)
+                    {
+                        uCell.MaterialIdRaw = (ushort)MaterialId.LiquidMagma;
+                    }
+                    else if (!cell.IsSolid && cell.WaterDepth > 0)
+                    {
+                        uCell.MaterialIdRaw = (ushort)MaterialId.LiquidWater;
+                    }
+                    else if (isNetherCap)
+                    {
+                        uCell.MaterialIdRaw = (ushort)MaterialId.SolidIce;
+                    }
+
+                    if (field.SetCell(wx, wy, wz, in uCell))
+                    {
+                        synced++;
+                    }
+                }
+            }
+        }
+
+        return synced;
     }
 
     private void StepAquifers(ulong tick)
@@ -345,6 +495,12 @@ public sealed class DfSubterraneanHydrologyEngine
                             cell.MudSiltLevel = (byte)MudSiltDepth.ArableSporeSoil;
                             _cells[GetIndex(x, y - 1, z)].MudSiltLevel = (byte)MudSiltDepth.ArableSporeSoil;
                             cell.IsDamp = false;
+
+                            if (_unifiedField != null)
+                            {
+                                RouteMudSiltToUnifiedField(_unifiedField, x, y, z, cell.MudSiltLevel);
+                                RouteMudSiltToUnifiedField(_unifiedField, x, y - 1, z, cell.MudSiltLevel);
+                            }
                         }
                     }
 
@@ -367,6 +523,29 @@ public sealed class DfSubterraneanHydrologyEngine
             if (!nb.IsSolid && nb.WaterDepth > 1) return false;
         }
         return true;
+    }
+
+    private void RouteMudSiltToUnifiedField(UnifiedPotentialField field, int x, int y, int z, byte mudSiltLevel)
+    {
+        int wx = _unifiedOffsetX + x;
+        int wy = _unifiedOffsetY + y;
+        int wz = _unifiedOffsetZ + z;
+
+        if (!field.TryGetCell(wx, wy, wz, out UnifiedCellState uCell))
+        {
+            uCell = UnifiedCellState.CreateDefault();
+        }
+
+        float targetSiltKg = mudSiltLevel * 25.0f;
+        if (targetSiltKg > uCell.SiltMassKg)
+        {
+            uCell.NutrientCarbonMassKg += (targetSiltKg - uCell.SiltMassKg) * 0.02f;
+            uCell.SiltMassKg = targetSiltKg;
+        }
+
+        uCell.SubstrateMoisture01 = 1.0f;
+        uCell.Flags |= (ushort)(UnifiedCellFlags.Active | UnifiedCellFlags.Saturated);
+        field.SetCell(wx, wy, wz, in uCell);
     }
 
     /// <summary>
@@ -394,8 +573,19 @@ public sealed class DfSubterraneanHydrologyEngine
                         Voxel floorVoxel = voxelWorld.GetVoxel(wx, wy, wz);
                         if (floorVoxel.IsSolid && floorVoxel.CustomData.MudSiltLevel < cell.MudSiltLevel)
                         {
-                            voxelWorld.SetVoxel(wx, wy, wz, floorVoxel.WithMudSiltLevel(cell.MudSiltLevel));
-                            syncedCount++;
+                            if (UnifiedPotentialField.CommitVoxelConservative(
+                                voxelWorld,
+                                wx,
+                                wy,
+                                wz,
+                                floorVoxel.WithMudSiltLevel(cell.MudSiltLevel),
+                                _unifiedField,
+                                _unifiedOffsetX - offsetX,
+                                _unifiedOffsetY - offsetY,
+                                _unifiedOffsetZ - offsetZ))
+                            {
+                                syncedCount++;
+                            }
                         }
                     }
                 }
@@ -525,7 +715,7 @@ public sealed class DfSubterraneanHydrologyEngine
     private bool StepLateralFlowPass()
     {
         // 1. The depths at the start of the pass, and the steep edges of each cell.
-        for (int i = 0; i < _cells.Length; i++)
+        for (int i = 0; i < _cells.Count; i++)
         {
             _lateralDepth[i] = _cells[i].IsSolid ? (byte)0 : _cells[i].WaterDepth;
         }
@@ -557,7 +747,7 @@ public sealed class DfSubterraneanHydrologyEngine
         //    run the careful pass.
         long energyBefore = LateralEnergy(useStartDepths: true);
         if (ApplyLateralTransfers(careful: false) && LateralEnergy(useStartDepths: false) < energyBefore) return true;
-        for (int i = 0; i < _cells.Length; i++)
+        for (int i = 0; i < _cells.Count; i++)
         {
             if (!_cells[i].IsSolid) _cells[i].WaterDepth = _lateralDepth[i];
         }
@@ -567,7 +757,7 @@ public sealed class DfSubterraneanHydrologyEngine
     private long LateralEnergy(bool useStartDepths)
     {
         long energy = 0;
-        for (int i = 0; i < _cells.Length; i++)
+        for (int i = 0; i < _cells.Count; i++)
         {
             if (_cells[i].IsSolid) continue;
             int d = useStartDepths ? _lateralDepth[i] : _cells[i].WaterDepth;
@@ -837,7 +1027,7 @@ public sealed class DfSubterraneanHydrologyEngine
         int water = 0;
         int magma = 0;
 
-        for (int i = 0; i < _cells.Length; i++)
+        for (int i = 0; i < _cells.Count; i++)
         {
             if (_cells[i].WaterDepth > 0) water++;
             if (_cells[i].MagmaDepth > 0) magma++;

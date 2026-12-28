@@ -678,16 +678,16 @@ public sealed class UnifiedEcologyRealizationBridge
         if (foodWeb == null) return 0.0f;
 
         float total = 0.0f;
-        if (foodWeb.Nodes is Dictionary<string, TrophicBiomassNode> dict)
+        ReadOnlySpan<TrophicBiomassRegister> registers = foodWeb.Registers;
+        for (int i = 0; i < registers.Length; i++)
         {
-            foreach (var kvp in dict)
-            {
-                var node = kvp.Value;
-                int idx = Math.Clamp((int)node.Level, 0, TrophicLevelCount - 1);
-                biomassByLevel[idx] += MathF.Max(0.0f, node.CurrentBiomass);
-                capByLevel[idx] += MathF.Max(1.0f, node.CarryingCapacityBiomass);
-                total += MathF.Max(0.0f, node.CurrentBiomass);
-            }
+            ref readonly TrophicBiomassRegister reg = ref registers[i];
+            int idx = Math.Clamp((int)reg.Level, 0, TrophicLevelCount - 1);
+            float bio = MathF.Max(0.0f, reg.CurrentBiomass);
+            float cap = MathF.Max(1.0f, reg.CarryingCapacity);
+            biomassByLevel[idx] += bio;
+            capByLevel[idx] += cap;
+            total += bio;
         }
         return total;
     }
@@ -702,40 +702,39 @@ public sealed class UnifiedEcologyRealizationBridge
         if (offscreen == null) return 0.0f;
 
         float totalRoomBiomass = 0.0f;
-        if (offscreen.Rooms is Dictionary<int, AutonomousOffscreenEcosystem.MacroRoom> roomDict)
+        int roomCount = offscreen.RoomCount;
+        for (int r = 0; r < roomCount; r++)
         {
-            foreach (var kvp in roomDict)
+            var room = offscreen.GetRoomAt(r);
+            if (room == null) continue;
+            var registers = room.BiomassRegisters;
+            for (int i = 0; i < registers.Count; i++)
             {
-                var room = kvp.Value;
-                var registers = room.BiomassRegisters;
-                for (int i = 0; i < registers.Count; i++)
+                var reg = registers[i];
+                int idx = Math.Clamp((int)reg.Level, 0, TrophicLevelCount - 1);
+
+                // Gently equilibrate regional register towards macro food-web trophic saturation
+                float webCap = foodWebCapByLevel[idx];
+                if (webCap > 0.01f && reg.CarryingCapacity > 0.01f)
                 {
-                    var reg = registers[i];
-                    int idx = Math.Clamp((int)reg.Level, 0, TrophicLevelCount - 1);
-
-                    // Gently equilibrate regional register towards macro food-web trophic saturation
-                    float webCap = foodWebCapByLevel[idx];
-                    if (webCap > 0.01f && reg.CarryingCapacity > 0.01f)
+                    float webSat = Math.Clamp(foodWebBiomassByLevel[idx] / webCap, 0.0f, 1.5f);
+                    float regSat = reg.Saturation;
+                    float deltaSat = (webSat - regSat) * 0.002f;
+                    float deltaMass = deltaSat * reg.CarryingCapacity;
+                    if (deltaMass > 0.0f)
                     {
-                        float webSat = Math.Clamp(foodWebBiomassByLevel[idx] / webCap, 0.0f, 1.5f);
-                        float regSat = reg.Saturation;
-                        float deltaSat = (webSat - regSat) * 0.002f;
-                        float deltaMass = deltaSat * reg.CarryingCapacity;
-                        if (deltaMass > 0.0f)
-                        {
-                            reg.CurrentBiomass = Math.Clamp(reg.CurrentBiomass + deltaMass, 0.0f, reg.CarryingCapacity * 1.5f);
-                        }
-                        else if (deltaMass < 0.0f)
-                        {
-                            reg.HarvestBiomass(-deltaMass);
-                        }
-                        registers[i] = reg;
+                        reg.CurrentBiomass = Math.Clamp(reg.CurrentBiomass + deltaMass, 0.0f, reg.CarryingCapacity * 1.5f);
                     }
-
-                    offscreenBiomassByLevel[idx] += MathF.Max(0.0f, reg.CurrentBiomass);
-                    offscreenCapByLevel[idx] += MathF.Max(0.01f, reg.CarryingCapacity);
-                    totalRoomBiomass += MathF.Max(0.0f, reg.CurrentBiomass);
+                    else if (deltaMass < 0.0f)
+                    {
+                        reg.HarvestBiomass(-deltaMass);
+                    }
+                    registers[i] = reg;
                 }
+
+                offscreenBiomassByLevel[idx] += MathF.Max(0.0f, reg.CurrentBiomass);
+                offscreenCapByLevel[idx] += MathF.Max(0.01f, reg.CarryingCapacity);
+                totalRoomBiomass += MathF.Max(0.0f, reg.CurrentBiomass);
             }
         }
         return totalRoomBiomass;
@@ -915,12 +914,12 @@ public sealed class UnifiedEcologyRealizationBridge
     {
         float harvested = 0.0f;
 
-        if (foodWeb != null && foodWeb.Nodes is Dictionary<string, TrophicBiomassNode> dict)
+        if (foodWeb != null)
         {
-            foreach (var kvp in dict)
+            for (int i = 0; i < foodWeb.NodeCount; i++)
             {
-                var node = kvp.Value;
-                if (node.Level == targetLevel && node.CurrentBiomass > 0.01f)
+                var node = foodWeb.GetNodeAt(i);
+                if (node != null && node.Level == targetLevel && node.CurrentBiomass > 0.01f)
                 {
                     harvested += node.HarvestBiomass(demandKg - harvested);
                     if (harvested >= demandKg) return harvested;
@@ -928,11 +927,14 @@ public sealed class UnifiedEcologyRealizationBridge
             }
         }
 
-        if (offscreen != null && offscreen.Rooms is Dictionary<int, AutonomousOffscreenEcosystem.MacroRoom> roomDict)
+        if (offscreen != null)
         {
-            foreach (var kvp in roomDict)
+            int roomCount = offscreen.RoomCount;
+            for (int r = 0; r < roomCount; r++)
             {
-                var registers = kvp.Value.BiomassRegisters;
+                var room = offscreen.GetRoomAt(r);
+                if (room == null) continue;
+                var registers = room.BiomassRegisters;
                 for (int i = 0; i < registers.Count; i++)
                 {
                     var reg = registers[i];

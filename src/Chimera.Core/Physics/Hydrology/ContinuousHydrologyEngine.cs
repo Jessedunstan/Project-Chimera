@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Chimera.Core.Common;
 using Chimera.Core.Macro.Materials;
+using Chimera.Core.Simulation;
 using Chimera.Core.Voxels;
 
 namespace Chimera.Core.Physics.Hydrology;
@@ -78,8 +79,14 @@ public sealed class ContinuousHydrologyEngine
     public int TotalCells { get; }
     public int TotalScourEvents { get; private set; }
 
-    private readonly ContinuousFluidCell[] _cells;
-    private readonly ContinuousFluidCell[] _scratch;
+    private readonly ContiguousBuffer<ContinuousFluidCell> _cells;
+    private readonly ContiguousBuffer<ContinuousFluidCell> _scratch;
+    private UnifiedPotentialField? _unifiedField;
+    private int _unifiedOffsetX;
+    private int _unifiedOffsetY;
+    private int _unifiedOffsetZ;
+
+    public UnifiedPotentialField? AttachedUnifiedField => _unifiedField;
 
     public ContinuousHydrologyEngine(int dimX, int dimY, int dimZ)
     {
@@ -91,8 +98,8 @@ public sealed class ContinuousHydrologyEngine
         DimZ = dimZ;
         TotalCells = dimX * dimY * dimZ;
 
-        _cells = new ContinuousFluidCell[TotalCells];
-        _scratch = new ContinuousFluidCell[TotalCells];
+        _cells = new ContiguousBuffer<ContinuousFluidCell>(TotalCells) { Count = TotalCells };
+        _scratch = new ContiguousBuffer<ContinuousFluidCell>(TotalCells) { Count = TotalCells };
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -163,7 +170,7 @@ public sealed class ContinuousHydrologyEngine
     /// </summary>
     public void StepSimulationTick(IContinuousVoxelVolume? voxelVolume = null, float dt = FixedDt)
     {
-        Array.Copy(_cells, _scratch, TotalCells);
+        _cells.AsReadOnlySpan().CopyTo(_scratch.AsSpan());
 
         for (int y = 0; y < DimY; y++)
         {
@@ -203,6 +210,130 @@ public sealed class ContinuousHydrologyEngine
 
         // 3. Update Hydrostatic Head Pressures (Pascal's Principle) & Soil Scour
         UpdateHydrostaticPressuresAndScour(voxelVolume);
+
+        // 4. Route continuous fluid & erosion flux through attached UnifiedPotentialField
+        if (_unifiedField != null)
+        {
+            SyncToUnifiedField();
+        }
+    }
+
+    /// <summary>
+    /// Attaches an authoritative <see cref="UnifiedPotentialField"/> at world origin (0, 0, 0)
+    /// and synchronizes continuous fluid mass, hydrostatic head, and erosion state (0B GC).
+    /// </summary>
+    public void AttachUnifiedField(UnifiedPotentialField? unifiedField) =>
+        AttachUnifiedField(unifiedField, 0, 0, 0);
+
+    /// <summary>
+    /// Attaches an authoritative <see cref="UnifiedPotentialField"/> at the specified world offset
+    /// and synchronizes continuous fluid mass, hydrostatic head, and erosion state (0B GC).
+    /// </summary>
+    public void AttachUnifiedField(UnifiedPotentialField? unifiedField, int offsetX, int offsetY, int offsetZ)
+    {
+        _unifiedField = unifiedField;
+        _unifiedOffsetX = offsetX;
+        _unifiedOffsetY = offsetY;
+        _unifiedOffsetZ = offsetZ;
+
+        if (unifiedField != null)
+        {
+            SyncToUnifiedField();
+        }
+    }
+
+    /// <summary>
+    /// Synchronizes continuous 0..255 fluid volume, hydrostatic head, suspended silt,
+    /// and boundary shear stress into the attached <see cref="UnifiedPotentialField"/> (0B GC).
+    /// </summary>
+    public int SyncToUnifiedField()
+    {
+        UnifiedPotentialField? field = _unifiedField;
+        if (field == null) return 0;
+
+        float kPaPerMeter = (WaterDensityKgM3 * GravityMs2) / 1000.0f;
+        int synced = 0;
+
+        for (int y = 0; y < DimY; y++)
+        {
+            int wy = _unifiedOffsetY + y;
+            for (int z = 0; z < DimZ; z++)
+            {
+                int wz = _unifiedOffsetZ + z;
+                for (int x = 0; x < DimX; x++)
+                {
+                    ref readonly ContinuousFluidCell cell = ref _cells[GetIndex(x, y, z)];
+                    int wx = _unifiedOffsetX + x;
+
+                    bool exists = field.TryGetCell(wx, wy, wz, out UnifiedCellState uCell);
+                    bool hasState = cell.IsSolid || cell.FluidVolume > 0 || cell.SuspendedSilt > 0 ||
+                                    cell.IsBreached || cell.StructuralStressKPa > 0.0f;
+                    if (!exists && !hasState)
+                    {
+                        continue;
+                    }
+
+                    if (!exists)
+                    {
+                        uCell = UnifiedCellState.CreateDefault();
+                    }
+
+                    float waterMassKg = !cell.IsSolid && cell.FluidVolume > 0
+                        ? cell.FluidSlider * WaterDensityKgM3
+                        : 0.0f;
+                    uCell.WaterMassKg = waterMassKg;
+                    uCell.HydrostaticHeadMeters = (!cell.IsSolid && cell.FluidVolume > 0)
+                        ? (cell.PressureHeadKPa > 0.0f ? cell.PressureHeadKPa / kPaPerMeter : cell.FluidSlider)
+                        : 0.0f;
+
+                    float siltKg = cell.SuspendedSilt * 2.0f;
+                    if (siltKg > 0.0f || !cell.IsSolid)
+                    {
+                        uCell.SiltMassKg = MathF.Max(uCell.SiltMassKg, siltKg);
+                    }
+                    float totalMass = waterMassKg + uCell.SiltMassKg;
+                    uCell.SlurryPackingFraction = (!cell.IsSolid && totalMass > 1e-4f)
+                        ? Math.Clamp(uCell.SiltMassKg / (totalMass + 1e-4f), 0.0f, UnifiedCellState.MaxSlurryPackingFraction)
+                        : 0.0f;
+
+                    uCell.ElasticStressPa = cell.StructuralStressKPa * 1000.0f;
+                    if (cell.IsBreached)
+                    {
+                        uCell.FractureDamage01 = 1.0f;
+                    }
+                    if (!cell.IsSolid && cell.FluidVolume > 0)
+                    {
+                        uCell.SubstrateMoisture01 = 1.0f;
+                    }
+
+                    uCell.AccumulatedFluidFluxKg = 0.0f;
+
+                    ushort flags = (ushort)(uCell.Flags | (ushort)UnifiedCellFlags.Active);
+                    if (cell.IsSolid) flags |= (ushort)UnifiedCellFlags.Solid;
+                    else flags &= (ushort)~UnifiedCellFlags.Solid;
+
+                    if (!cell.IsSolid && cell.FluidVolume > 0) flags |= (ushort)UnifiedCellFlags.Fluid;
+                    else flags &= (ushort)~UnifiedCellFlags.Fluid;
+
+                    if (!cell.IsSolid && cell.IsFull) flags |= (ushort)UnifiedCellFlags.Saturated;
+                    else flags &= (ushort)~UnifiedCellFlags.Saturated;
+
+                    if (cell.IsBreached) flags |= (ushort)UnifiedCellFlags.Fractured;
+
+                    uCell.Flags = flags;
+                    uCell.MaterialIdRaw = cell.IsSolid
+                        ? cell.MaterialId
+                        : (cell.FluidVolume > 0 ? (ushort)MaterialId.LiquidWater : (ushort)0);
+
+                    if (field.SetCell(wx, wy, wz, in uCell))
+                    {
+                        synced++;
+                    }
+                }
+            }
+        }
+
+        return synced;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -268,31 +399,73 @@ public sealed class ContinuousHydrologyEngine
                         cell.PressureHeadKPa = (WaterDensityKgM3 * GravityMs2 * headMeters) / 1000.0f;
 
                         // Soil scour on bed beneath flowing water:
-                        if (voxelVolume != null && y > 0)
+                        if (y > 0)
                         {
-                            Voxel floorVoxel = voxelVolume.GetVoxel(x, y - 1, z);
-                            if (floorVoxel.IsSolid)
-                            {
-                                float speed = cell.VelocityMagnitude;
+                            float speed = cell.VelocityMagnitude;
+                            bool floorIsSolid = _cells[GetIndex(x, y - 1, z)].IsSolid;
 
-                                // Fast water scours silt out, increasing coarse aggregate gravel
+                            if (voxelVolume != null)
+                            {
+                                Voxel floorVoxel = voxelVolume.GetVoxel(x, y - 1, z);
+                                if (floorVoxel.IsSolid)
+                                {
+                                    floorIsSolid = true;
+
+                                    // Fast water scours silt out, increasing coarse aggregate gravel
+                                    if (speed >= ScourVelocityThreshold)
+                                    {
+                                        float newGravel = Math.Min(1.0f, floorVoxel.Sliders.AggregateGravelSlider + 0.05f);
+                                        byte newSilt = (byte)Math.Max(0, floorVoxel.Sliders.MudSiltLevel - 1);
+                                        Voxel scouredFloor = floorVoxel
+                                            .WithAggregateGravel(newGravel)
+                                            .WithMoisture(1.0f)
+                                            .WithSliders(floorVoxel.Sliders.WithSilt(newSilt).WithAggregateGravel(newGravel).WithMoisture(1.0f));
+                                        UnifiedPotentialField.CommitVoxelConservative(
+                                            voxelVolume,
+                                            x,
+                                            y - 1,
+                                            z,
+                                            in scouredFloor,
+                                            _unifiedField,
+                                            _unifiedOffsetX,
+                                            _unifiedOffsetY,
+                                            _unifiedOffsetZ);
+                                        TotalScourEvents++;
+                                        RouteErosionFluxToUnifiedField(x, y, z, isScour: true, speed);
+                                    }
+                                    // Calm water deposits suspended silt
+                                    else if (speed <= SettleVelocityThreshold && cell.SuspendedSilt > 0)
+                                    {
+                                        byte newSilt = (byte)Math.Min(3, floorVoxel.Sliders.MudSiltLevel + 1);
+                                        cell.SuspendedSilt = (byte)Math.Max(0, cell.SuspendedSilt - 1);
+                                        Voxel siltedFloor = floorVoxel
+                                            .WithSliders(floorVoxel.Sliders.WithSilt(newSilt).WithMoisture(1.0f));
+                                        UnifiedPotentialField.CommitVoxelConservative(
+                                            voxelVolume,
+                                            x,
+                                            y - 1,
+                                            z,
+                                            in siltedFloor,
+                                            _unifiedField,
+                                            _unifiedOffsetX,
+                                            _unifiedOffsetY,
+                                            _unifiedOffsetZ);
+                                        RouteErosionFluxToUnifiedField(x, y, z, isScour: false, speed);
+                                    }
+                                }
+                            }
+                            else if (_unifiedField != null && floorIsSolid)
+                            {
                                 if (speed >= ScourVelocityThreshold)
                                 {
-                                    float newGravel = Math.Min(1.0f, floorVoxel.Sliders.AggregateGravelSlider + 0.05f);
-                                    byte newSilt = (byte)Math.Max(0, floorVoxel.Sliders.MudSiltLevel - 1);
-                                    voxelVolume.SetVoxel(x, y - 1, z, floorVoxel
-                                        .WithAggregateGravel(newGravel)
-                                        .WithMoisture(1.0f)
-                                        .WithSliders(floorVoxel.Sliders.WithSilt(newSilt).WithAggregateGravel(newGravel).WithMoisture(1.0f)));
+                                    cell.SuspendedSilt = (byte)Math.Min(255, cell.SuspendedSilt + 1);
                                     TotalScourEvents++;
+                                    RouteErosionFluxToUnifiedField(x, y, z, isScour: true, speed);
                                 }
-                                // Calm water deposits suspended silt
                                 else if (speed <= SettleVelocityThreshold && cell.SuspendedSilt > 0)
                                 {
-                                    byte newSilt = (byte)Math.Min(3, floorVoxel.Sliders.MudSiltLevel + 1);
                                     cell.SuspendedSilt = (byte)Math.Max(0, cell.SuspendedSilt - 1);
-                                    voxelVolume.SetVoxel(x, y - 1, z, floorVoxel
-                                        .WithSliders(floorVoxel.Sliders.WithSilt(newSilt).WithMoisture(1.0f)));
+                                    RouteErosionFluxToUnifiedField(x, y, z, isScour: false, speed);
                                 }
                             }
                         }
@@ -304,6 +477,46 @@ public sealed class ContinuousHydrologyEngine
                     }
                 }
             }
+        }
+    }
+
+    private void RouteErosionFluxToUnifiedField(int x, int y, int z, bool isScour, float flowSpeedMps)
+    {
+        UnifiedPotentialField? field = _unifiedField;
+        if (field == null || y <= 0) return;
+
+        int wx = _unifiedOffsetX + x;
+        int wy = _unifiedOffsetY + y;
+        int wz = _unifiedOffsetZ + z;
+
+        if (!field.TryGetCell(wx, wy - 1, wz, out UnifiedCellState floorCell))
+        {
+            floorCell = UnifiedCellState.CreateDefault();
+            floorCell.Flags |= (ushort)UnifiedCellFlags.Solid;
+        }
+
+        const float unitSiltKg = 2.0f;
+        if (isScour)
+        {
+            floorCell.SiltMassKg = MathF.Max(0.0f, floorCell.SiltMassKg - unitSiltKg);
+            floorCell.ElasticStressPa += flowSpeedMps * flowSpeedMps * 0.5f * WaterDensityKgM3;
+            floorCell.FractureDamage01 = Math.Clamp(floorCell.FractureDamage01 + 0.01f, 0.0f, 1.0f);
+            floorCell.SubstrateMoisture01 = 1.0f;
+            field.SetCell(wx, wy - 1, wz, in floorCell);
+
+            if (field.TryGetCell(wx, wy, wz, out UnifiedCellState waterCell))
+            {
+                waterCell.SiltMassKg += unitSiltKg;
+                field.SetCell(wx, wy, wz, in waterCell);
+            }
+        }
+        else
+        {
+            floorCell.SiltMassKg += unitSiltKg;
+            floorCell.NutrientCarbonMassKg += unitSiltKg * 0.02f;
+            floorCell.SubstrateMoisture01 = 1.0f;
+            floorCell.Flags |= (ushort)UnifiedCellFlags.Saturated;
+            field.SetCell(wx, wy - 1, wz, in floorCell);
         }
     }
 
@@ -337,16 +550,36 @@ public sealed class ContinuousHydrologyEngine
                     if (cell.FluidVolume > 0)
                     {
                         var waterVoxel = Voxel.CreateFluid(MaterialId.LiquidWater, cell.FluidVolume);
-                        if (current != waterVoxel)
+                        if (UnifiedPotentialField.CommitVoxelConservative(
+                            world,
+                            wx,
+                            wy,
+                            wz,
+                            in waterVoxel,
+                            _unifiedField,
+                            _unifiedOffsetX - originX,
+                            _unifiedOffsetY - originY,
+                            _unifiedOffsetZ - originZ))
                         {
-                            world.SetVoxel(wx, wy, wz, waterVoxel);
                             modifiedCount++;
                         }
                     }
                     else if (current.IsFluid)
                     {
-                        world.SetVoxel(wx, wy, wz, Voxel.Air);
-                        modifiedCount++;
+                        var airVoxel = Voxel.Air;
+                        if (UnifiedPotentialField.CommitVoxelConservative(
+                            world,
+                            wx,
+                            wy,
+                            wz,
+                            in airVoxel,
+                            _unifiedField,
+                            _unifiedOffsetX - originX,
+                            _unifiedOffsetY - originY,
+                            _unifiedOffsetZ - originZ))
+                        {
+                            modifiedCount++;
+                        }
                     }
                 }
             }

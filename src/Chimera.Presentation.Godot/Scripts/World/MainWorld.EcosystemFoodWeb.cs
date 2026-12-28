@@ -123,10 +123,11 @@ public partial class MainWorld
 
         if (microTick > 0 && microTick % 3600 == 0)
         {
-            _ecosystemSim.StepMacroTick(microTick / 3600);
-            if (_offscreenEcosystem != null && _offscreenEcoRng != null)
+            ulong macroTick = microTick / 3600;
+            _ecosystemSim.StepMacroTick(macroTick);
+            if (_offscreenEcosystem != null)
             {
-                _offscreenEcosystem.StepMacroTick(seasonalScarcityFactor: 0.1f, _offscreenEcoRng);
+                _offscreenEcosystem.StepMacroTick(seasonalScarcityFactor: 0.1f, macroTick);
             }
             _cavernSwarmTracker?.StepCycleRecovery();
         }
@@ -142,10 +143,11 @@ public partial class MainWorld
 
         if (parts.Length >= 2 && parts[1].Equals("step", StringComparison.OrdinalIgnoreCase))
         {
-            _ecosystemSim.StepMacroTick((ulong)Math.Max(1, _ecosystemSim.Creatures.Count));
-            if (_offscreenEcosystem != null && _offscreenEcoRng != null)
+            ulong macroTick = (ulong)Math.Max(1, _ecosystemSim.Creatures.Count);
+            _ecosystemSim.StepMacroTick(macroTick);
+            if (_offscreenEcosystem != null)
             {
-                _offscreenEcosystem.StepMacroTick(0.1f, _offscreenEcoRng);
+                _offscreenEcosystem.StepMacroTick(0.1f, macroTick);
             }
             _cavernSwarmTracker?.StepCycleRecovery();
         }

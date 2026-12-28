@@ -2,6 +2,7 @@ using System;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Chimera.Core.Common;
 using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Simulation;
@@ -187,10 +188,10 @@ public sealed class TectonicSeismicGridEngine
     private Vector3 _gridOriginWorld;
 
     // Preallocated contiguous simulation buffers (0-byte steady-state GC)
-    private readonly CrustalStressCell[] _cells;
-    private readonly float[] _nextAmplitudes;
-    private readonly float[] _nextVelocities;
-    private readonly float[] _cellAccelerations;
+    private readonly ContiguousBuffer<CrustalStressCell> _cells;
+    private readonly ContiguousBuffer<float> _nextAmplitudes;
+    private readonly ContiguousBuffer<float> _nextVelocities;
+    private readonly ContiguousBuffer<float> _cellAccelerations;
     private readonly float[] _cellImpulseY;
     private readonly byte[] _cellHasImpulseY;
     private readonly ulong[] _cellLastRuptureTick;
@@ -198,6 +199,7 @@ public sealed class TectonicSeismicGridEngine
     private readonly CausalFluxQuantum[] _fluxScratch = new CausalFluxQuantum[CausalFluxBus.Capacity];
     private readonly SeismicTremorEvent[] _recentEvents = new SeismicTremorEvent[TectonicSeismicSnapshot.DefaultMaxRecentEvents];
     private readonly TectonicSeismicSnapshot[] _snapshotBuffers;
+    private UnifiedPotentialField? _unifiedField;
     private CausalFluxBus? _fluxBus;
     private int _snapshotBufferIdx;
     private int _recentEventCount;
@@ -248,10 +250,10 @@ public sealed class TectonicSeismicGridEngine
         _gridOriginWorld = gridOriginWorld;
         _rockFractureThresholdPa = rockFractureThresholdPa;
 
-        _cells = new CrustalStressCell[_cellCount];
-        _nextAmplitudes = new float[_cellCount];
-        _nextVelocities = new float[_cellCount];
-        _cellAccelerations = new float[_cellCount];
+        _cells = new ContiguousBuffer<CrustalStressCell>(_cellCount) { Count = _cellCount };
+        _nextAmplitudes = new ContiguousBuffer<float>(_cellCount) { Count = _cellCount };
+        _nextVelocities = new ContiguousBuffer<float>(_cellCount) { Count = _cellCount };
+        _cellAccelerations = new ContiguousBuffer<float>(_cellCount) { Count = _cellCount };
         _cellImpulseY = new float[_cellCount];
         _cellHasImpulseY = new byte[_cellCount];
         _cellLastRuptureTick = new ulong[_cellCount];
@@ -348,6 +350,12 @@ public sealed class TectonicSeismicGridEngine
     }
 
     /// <summary>
+    /// Attaches or detaches a shared <see cref="UnifiedPotentialField"/> to couple crustal stress/waves
+    /// into its 2D crustal projection (<c>SetCrustalCell</c> / <c>AddCrustalImpulse</c> / <c>StepCrustal2D</c>).
+    /// </summary>
+    public void AttachUnifiedField(UnifiedPotentialField? field) => _unifiedField = field;
+
+    /// <summary>
     /// Attaches or detaches a shared <see cref="CausalFluxBus"/> for cross-pillar seismic coupling.
     /// </summary>
     public void AttachFluxBus(CausalFluxBus? bus) => _fluxBus = bus;
@@ -426,6 +434,11 @@ public sealed class TectonicSeismicGridEngine
         _cellAccelerations[idx] = MathF.Max(_cellAccelerations[idx], MathF.Abs(velocityDelta) / FixedDtSeconds);
         _cellImpulseY[idx] = worldY;
         _cellHasImpulseY[idx] = 1;
+
+        if (_unifiedField != null)
+        {
+            _unifiedField.AddCrustalImpulse(gx, gz, shearDeltaPa, velocityDelta);
+        }
     }
 
     /// <summary>
@@ -447,6 +460,30 @@ public sealed class TectonicSeismicGridEngine
         if (fluxBus != null)
         {
             SampleExternalFluxAndInjectStress(fluxBus, microTickIndex);
+        }
+
+        if (_unifiedField != null)
+        {
+            _unifiedField.StepCrustal2D(microTickIndex, dt);
+
+            int syncW = Math.Min(_gridSize, _unifiedField.CrustalWidthX);
+            int syncD = Math.Min(_gridSize, _unifiedField.CrustalDepthZ);
+            for (int z = 0; z < syncD; z++)
+            {
+                int row = z * _gridSize;
+                for (int x = 0; x < syncW; x++)
+                {
+                    if (_unifiedField.TryGetCrustalCell(x, z, out CrustalProjectionCell uCell) &&
+                        uCell.LastImpulseTick > _cells[row + x].LastImpulseTick &&
+                        uCell.ShearStressPa > _cells[row + x].ShearStressPa)
+                    {
+                        ref CrustalStressCell c = ref _cells[row + x];
+                        c.ShearStressPa = MathF.Min(uCell.ShearStressPa, _rockFractureThresholdPa * 8.0f);
+                        c.WaveVelocity = Math.Clamp(uCell.WaveVelocity, -MaxWaveVelocityMps, MaxWaveVelocityMps);
+                        c.LastImpulseTick = uCell.LastImpulseTick;
+                    }
+                }
+            }
         }
 
         // Enforce 2D explicit finite-difference CFL stability: c * dt / dx <= 0.45
@@ -634,6 +671,34 @@ public sealed class TectonicSeismicGridEngine
         _peakShearStressPa = peakStress;
         _peakGroundAccelerationMs2 = peakAccel;
         _activeCellCount = activeCells;
+
+        if (_unifiedField != null)
+        {
+            int syncW = Math.Min(_gridSize, _unifiedField.CrustalWidthX);
+            int syncD = Math.Min(_gridSize, _unifiedField.CrustalDepthZ);
+            for (int z = 0; z < syncD; z++)
+            {
+                int row = z * _gridSize;
+                for (int x = 0; x < syncW; x++)
+                {
+                    int idx = row + x;
+                    ref readonly CrustalStressCell c = ref _cells[idx];
+                    if (_unifiedField.TryGetCrustalCell(x, z, out CrustalProjectionCell proj))
+                    {
+                        proj.ShearStressPa = c.ShearStressPa;
+                        proj.WaveAmplitude = c.WaveAmplitude;
+                        proj.WaveVelocity = c.WaveVelocity;
+                        proj.AccumulatedStressImpulseNs = 0.0f;
+                        proj.LastImpulseTick = c.LastImpulseTick;
+                        if (_cellHasImpulseY[idx] != 0 && proj.ElevationMeters == 0.0f)
+                        {
+                            proj.ElevationMeters = _cellImpulseY[idx];
+                        }
+                        _unifiedField.SetCrustalCell(x, z, in proj);
+                    }
+                }
+            }
+        }
 
         return tickCaveIns;
     }
@@ -839,8 +904,8 @@ public sealed class TectonicSeismicGridEngine
         destination.TotalCaveInsTriggered = _totalCaveInsTriggered;
         destination.RecentEventCount = Math.Min(_recentEventCount, destination.RecentEvents.Length);
 
-        Array.Copy(_cells, destination.Cells, _cellCount);
-        Array.Copy(_cellAccelerations, destination.CellAccelerationsMs2, _cellCount);
+        _cells.AsReadOnlySpan().CopyTo(destination.Cells);
+        _cellAccelerations.AsReadOnlySpan().CopyTo(destination.CellAccelerationsMs2);
         if (destination.RecentEventCount > 0)
         {
             Array.Copy(_recentEvents, destination.RecentEvents, destination.RecentEventCount);

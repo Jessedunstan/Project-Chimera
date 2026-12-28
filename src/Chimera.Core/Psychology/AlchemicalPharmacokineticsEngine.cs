@@ -1,6 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
 using Chimera.Core.Micro.Fantasy;
+using Chimera.Core.Simulation;
 
 namespace Chimera.Core.Psychology;
 
@@ -175,6 +176,38 @@ public static class AlchemicalPharmacokineticsEngine
         else
         {
             withdrawalMoodPenalty = 0.0f;
+        }
+    }
+
+    /// <summary>
+    /// Evaluates active pharmacokinetic load and motor scaling directly into <see cref="UnifiedSomaticState"/> (0B GC).
+    /// </summary>
+    public static void EvaluateIntoSomatic(in PawnAlchemicalState state, ref UnifiedSomaticState somatic)
+    {
+        EvaluateActiveEffects(
+            in state,
+            out _,
+            out _,
+            out float moveSpeedMultiplier,
+            out _,
+            out float withdrawalMoodPenalty);
+
+        float pkLoad = Math.Clamp(
+            MathF.Max(
+                state.WithdrawalProgress,
+                0.50f * state.Tolerance + 0.50f * state.AddictionSeverity + MathF.Max(0.0f, -withdrawalMoodPenalty) * 0.02f),
+            0.0f,
+            1.0f);
+
+        somatic.PharmacokineticLoad = pkLoad;
+        somatic.PharmacokineticMoveMultiplier = moveSpeedMultiplier;
+        if (state.IsAddicted)
+        {
+            somatic.Flags |= UnifiedSomaticState.FlagAddicted;
+        }
+        else
+        {
+            somatic.Flags &= unchecked((ushort)~UnifiedSomaticState.FlagAddicted);
         }
     }
 }

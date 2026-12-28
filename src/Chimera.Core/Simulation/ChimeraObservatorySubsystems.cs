@@ -744,6 +744,7 @@ public sealed partial class ChimeraObservatoryEngine
 
         // 2b. Closed-Loop Somatic Reflection & Allostatic Load Adaptation (BotReflectionTrigger -> SomaticLatentPolicy, 0B GC)
         AlchemicalPharmacokineticsEngine.Step(ref _botAlchemicalStates[slot], 1.0f / 60.0f);
+        AlchemicalPharmacokineticsEngine.EvaluateIntoSomatic(in _botAlchemicalStates[slot], ref _botSomaticStates[slot]);
         float daylight01 = Math.Clamp(1.0f - night01, 0.0f, 1.0f);
         var allostaticLoad = AllostaticLoadVector.FromBotAndAlchemical(
             in _botBrainStates[slot],
@@ -751,6 +752,7 @@ public sealed partial class ChimeraObservatoryEngine
             daylight01,
             heat01,
             pressure01);
+        _botSomaticStates[slot].AllostaticLoad = allostaticLoad;
 
         ref readonly var reflectionTrigger = ref _botReflectionTriggers[slot];
         var somaticEval = _botSomaticPolicies[slot].EvaluateAndAdapt(

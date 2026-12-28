@@ -76,4 +76,9 @@ public sealed class TrophicBiomassNode
             CurrentBiomass += addedBiomass;
         }
     }
+
+    internal void SyncBiomassFromRegister(float biomass)
+    {
+        CurrentBiomass = MathF.Max(0.0f, biomass);
+    }
 }

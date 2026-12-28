@@ -1,5 +1,6 @@
 using Godot;
 using Chimera.Core.Macro.Materials;
+using Chimera.Core.Simulation;
 using Chimera.Core.Voxels;
 using Chimera.Presentation.Godot.Camera;
 using Chimera.Presentation.Godot.Game;
@@ -157,7 +158,8 @@ public partial class MainWorld
 
             var healthCopy = HeroHealthView(); // the copy that the simulation worker published
             healthCopy.CalculateCapacities(out _, out float moving, out _, out _, out _, out _, out _, out _);
-            string healthTel = $"{BuildHeroBodyStatusText()}\nHolding: {activeName}\n\nCapacities:\n  Consciousness: {cons * 100:F0}%\n  Manipulation:  {manip * 100:F0}%\n  Moving:        {moving * 100:F0}%\n  Pain:          {healthCopy.Pain * 100:F0}% | Blood: {(1.0f - healthCopy.BloodLoss) * 100:F0}%";
+            var heroSomatic = _snapshotBuffer?.Current?.HeroSomaticSummary ?? UnifiedSomaticState.CreateDefault();
+            string healthTel = $"{BuildHeroBodyStatusText()}\nHolding: {activeName}\n\nCapacities:\n  Consciousness: {cons * 100:F0}%\n  Manipulation:  {manip * 100:F0}%\n  Moving:        {moving * 100:F0}%\n  Pain:          {healthCopy.Pain * 100:F0}% | Blood: {(1.0f - healthCopy.BloodLoss) * 100:F0}%\n  Somatic Mood:  {heroSomatic.Mood01 * 100:F0}% | Dopamine: {heroSomatic.DopamineLevel01 * 100:F0}%";
 
             float hunger = _colonistNeeds?.FoodSaturation ?? 0.8f;
             float rest = _colonistNeeds?.RestEnergy ?? 0.9f;

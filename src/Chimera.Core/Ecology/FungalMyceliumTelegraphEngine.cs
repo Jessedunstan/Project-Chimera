@@ -131,8 +131,8 @@ public sealed class FungalMyceliumTelegraphEngine
     public const float BasePropagationSpeedMps = 4.0f;
     public const float MinCascadeAmplitudeMv = 5.0f;
 
-    private readonly ContiguousBuffer<MyceliumRelayNode> _nodes = new(MaxNodes);
-    private readonly ContiguousBuffer<MyceliumImpulseWave> _waves = new(MaxWaves);
+    private ContiguousBuffer<MyceliumRelayNode> _nodes = new(MaxNodes);
+    private ContiguousBuffer<MyceliumImpulseWave> _waves = new(MaxWaves);
     private readonly float _hyphaRangeMeters;
     private readonly float _hyphaRangeSq;
 
@@ -142,6 +142,7 @@ public sealed class FungalMyceliumTelegraphEngine
     private ulong _totalImpulsesDelivered;
     private ushort _lastPayloadCode;
     private CausalFluxBus? _fluxBus;
+    private UnifiedPotentialField? _unifiedField;
 
     public FungalMyceliumTelegraphEngine(float hyphaRangeMeters = DefaultHyphaRangeMeters)
     {
@@ -158,10 +159,16 @@ public sealed class FungalMyceliumTelegraphEngine
     public float HyphaRangeMeters => _hyphaRangeMeters;
     public ReadOnlySpan<MyceliumRelayNode> Nodes => _nodes.AsReadOnlySpan();
     public ReadOnlySpan<MyceliumImpulseWave> Waves => _waves.AsReadOnlySpan();
+    public UnifiedPotentialField? UnifiedField => _unifiedField;
 
     public void AttachFluxBus(CausalFluxBus? fluxBus)
     {
         _fluxBus = fluxBus;
+    }
+
+    public void AttachUnifiedField(UnifiedPotentialField? unifiedField)
+    {
+        _unifiedField = unifiedField;
     }
 
     /// <summary>
@@ -274,6 +281,15 @@ public sealed class FungalMyceliumTelegraphEngine
                 sourcePillarId: 21));
         }
 
+        if (_unifiedField != null)
+        {
+            int wx = (int)MathF.Floor(src.Position.X);
+            int wy = (int)MathF.Floor(src.Position.Y);
+            int wz = (int)MathF.Floor(src.Position.Z);
+            float chargeDelta = Math.Clamp(emitAmplitude * 0.008f, 0.02f, 0.35f);
+            _unifiedField.AddTrophicBiomass(wx, wy, wz, 0.0f, 0.0f, chargeDelta);
+        }
+
         EmitNeighborWaves(nodes, sourceIdx, excludedNodeId: 0, emitAmplitude, payloadCode);
         return true;
     }
@@ -287,20 +303,38 @@ public sealed class FungalMyceliumTelegraphEngine
     /// </summary>
     public void Tick(ulong microTickIndex, IVoxelVolume? soilVoxelVolume = null, CausalFluxBus? fluxBus = null)
     {
+        Tick(microTickIndex, soilVoxelVolume, fluxBus, _unifiedField);
+    }
+
+    public void Tick(
+        ulong microTickIndex,
+        IVoxelVolume? soilVoxelVolume,
+        CausalFluxBus? fluxBus,
+        UnifiedPotentialField? unifiedField)
+    {
         fluxBus ??= _fluxBus;
+        unifiedField ??= _unifiedField;
         _lastMicroTick = microTickIndex;
         Span<MyceliumRelayNode> nodes = _nodes.AsSpan();
 
-        // 1. Sample soil/water moisture conductance, causal thermal/hydrology flux, decrement refractory timers, relax membrane potential.
+        // 1. Sample soil/water moisture conductance and UnifiedCellState.SubstrateMoisture01 via UnifiedPotentialField,
+        //    evaluate causal thermal/hydrology flux, decrement refractory timers, and relax membrane potential.
         for (int i = 0; i < nodes.Length; i++)
         {
             ref MyceliumRelayNode node = ref nodes[i];
             if (node.IsActive == 0) continue;
 
-            if (soilVoxelVolume != null)
+            float targetMoisture = UnifiedPotentialField.SampleUnifiedCellMoisture(
+                unifiedField,
+                soilVoxelVolume,
+                node.Position,
+                out float fieldMycelialCharge,
+                out bool hasFieldCell,
+                out bool hasMoistureSample);
+
+            if (hasMoistureSample)
             {
-                float sampledMoisture = SampleLocalSubstrateMoisture(soilVoxelVolume, node.Position);
-                node.Moisture01 = Math.Clamp(node.Moisture01 + (sampledMoisture - node.Moisture01) * 0.20f, 0.05f, 1.0f);
+                node.Moisture01 = Math.Clamp(node.Moisture01 + (targetMoisture - node.Moisture01) * 0.20f, 0.05f, 1.0f);
             }
 
             float thermalStress = 0.0f;
@@ -328,9 +362,38 @@ public sealed class FungalMyceliumTelegraphEngine
                 node.RefractoryTicksRemaining--;
             }
 
-            // Leaky membrane relaxation back toward resting potential (-70 mV) plus thermal depolarization stress
-            node.MembranePotentialMv += ((RestingMembranePotentialMv - node.MembranePotentialMv) * 0.08f) + thermalStress;
+            float fieldDriveMv = hasFieldCell && fieldMycelialCharge >= 0.65f && node.RefractoryTicksRemaining == 0
+                ? fieldMycelialCharge * 8.0f
+                : 0.0f;
+
+            // Leaky membrane relaxation back toward resting potential (-70 mV) plus thermal/mycelial stress
+            node.MembranePotentialMv += ((RestingMembranePotentialMv - node.MembranePotentialMv) * 0.08f) + thermalStress + fieldDriveMv;
             node.MembranePotentialMv = Math.Clamp(node.MembranePotentialMv, MinMembranePotentialMv, MaxDepolarizationMv);
+
+            if (unifiedField != null &&
+                node.RefractoryTicksRemaining == 0 &&
+                node.MembranePotentialMv >= ActionPotentialThresholdMv)
+            {
+                node.RefractoryTicksRemaining = DefaultRefractoryTicks;
+                node.LastFireTick = microTickIndex;
+                _totalImpulsesFired++;
+
+                float chamberGain = node.SporeChamberLoaded != 0 ? 1.15f : 1.0f;
+                float emitMv = Math.Clamp((node.MembranePotentialMv - RestingMembranePotentialMv) * chamberGain, 10.0f, 120.0f);
+                if (fluxBus != null)
+                {
+                    float fluxMag = Math.Clamp(emitMv * 0.08f, 0.25f, 12.0f);
+                    fluxBus.Emit(CausalFluxQuantum.Create(
+                        node.Position,
+                        fluxMag,
+                        _hyphaRangeMeters,
+                        microTickIndex,
+                        CausalFluxKind.BioElectricSomatic,
+                        sourcePillarId: 21));
+                }
+
+                EmitNeighborWaves(nodes, i, excludedNodeId: 0, emitMv, _lastPayloadCode);
+            }
         }
 
         // 2. Advance active waves existing at start of tick (new cascade waves start next tick).
@@ -408,6 +471,13 @@ public sealed class FungalMyceliumTelegraphEngine
                                 microTickIndex,
                                 CausalFluxKind.BioElectricSomatic,
                                 sourcePillarId: 21));
+                        }
+                        if (unifiedField != null)
+                        {
+                            int wx = (int)MathF.Floor(dst.Position.X);
+                            int wy = (int)MathF.Floor(dst.Position.Y);
+                            int wz = (int)MathF.Floor(dst.Position.Z);
+                            unifiedField.AddTrophicBiomass(wx, wy, wz, 0.0f, 0.0f, Math.Clamp(cascadeMv * 0.006f, 0.01f, 0.30f));
                         }
                         if (cascadeMv >= MinCascadeAmplitudeMv)
                         {
@@ -597,56 +667,5 @@ public sealed class FungalMyceliumTelegraphEngine
             }
         }
         return -1;
-    }
-
-    private static float SampleLocalSubstrateMoisture(IVoxelVolume volume, Vector3 worldPos)
-    {
-        int cx = (int)MathF.Floor(worldPos.X);
-        int cy = (int)MathF.Floor(worldPos.Y);
-        int cz = (int)MathF.Floor(worldPos.Z);
-
-        float weightedSum = 0.0f;
-        float totalWeight = 0.0f;
-
-        for (int dy = -1; dy <= 0; dy++)
-        {
-            for (int dz = -1; dz <= 1; dz++)
-            {
-                for (int dx = -1; dx <= 1; dx++)
-                {
-                    Voxel v = volume.GetVoxel(cx + dx, cy + dy, cz + dz);
-                    if (v.Material == MaterialId.None) continue;
-
-                    if (v.Material == MaterialId.LiquidWater || v.IsFluid)
-                    {
-                        float waterFactor = Math.Max(0.80f, v.FluidSlider);
-                        weightedSum += waterFactor * 2.0f;
-                        totalWeight += 2.0f;
-                    }
-                    else if (MaterialRegistry.GetCategory(v.Material) == MaterialCategory.Soil)
-                    {
-                        float soilMoisture = Math.Clamp(
-                            Math.Max(0.22f, v.Sliders.MoistureSlider) + (v.Sliders.MudSiltLevel / 3.0f) * 0.18f,
-                            0.15f,
-                            1.0f);
-                        weightedSum += soilMoisture * 1.5f;
-                        totalWeight += 1.5f;
-                    }
-                    else if (v.IsSolid)
-                    {
-                        float rockMoisture = Math.Clamp(0.10f + v.Sliders.MoistureSlider * 0.55f, 0.08f, 0.65f);
-                        weightedSum += rockMoisture * 0.5f;
-                        totalWeight += 0.5f;
-                    }
-                }
-            }
-        }
-
-        if (totalWeight <= 1e-4f)
-        {
-            return 0.20f;
-        }
-
-        return Math.Clamp(weightedSum / totalWeight, 0.05f, 1.0f);
     }
 }

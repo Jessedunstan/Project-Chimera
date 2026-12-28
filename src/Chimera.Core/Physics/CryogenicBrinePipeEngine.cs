@@ -138,6 +138,7 @@ public sealed class CryogenicBrinePipeEngine
     private uint _nextNodeId;
     private CryogenicBrinePipeSnapshotFrame _latestSnapshot;
     private CausalFluxBus? _fluxBus;
+    private UnifiedPotentialField? _unifiedField;
 
     public CryogenicBrinePipeEngine()
     {
@@ -161,6 +162,7 @@ public sealed class CryogenicBrinePipeEngine
     public CryogenicBrinePipeSnapshotFrame LatestSnapshot => _latestSnapshot;
     public DoubleBufferedSnapshot<CryogenicBrinePipeSnapshotBuffer> SnapshotBuffer => _snapshotBuffer;
     public ReadOnlySpan<CryogenicBrinePipeNode> Nodes => _nodes.AsReadOnlySpan();
+    public UnifiedPotentialField? UnifiedField => _unifiedField;
 
     /// <summary>
     /// Computes the salinity-dependent freezing point depression in Kelvin.
@@ -275,6 +277,15 @@ public sealed class CryogenicBrinePipeEngine
     public void AttachFluxBus(CausalFluxBus? fluxBus)
     {
         _fluxBus = fluxBus;
+    }
+
+    /// <summary>
+    /// Attaches or detaches a shared <see cref="UnifiedPotentialField"/> so thermal enthalpy extraction
+    /// and phase-change commits route through Cluster 1 instead of uncoupled <see cref="IVoxelVolume.SetVoxel"/> bypasses.
+    /// </summary>
+    public void AttachUnifiedField(UnifiedPotentialField? unifiedField)
+    {
+        _unifiedField = unifiedField;
     }
 
     /// <summary>
@@ -399,16 +410,18 @@ public sealed class CryogenicBrinePipeEngine
 
     /// <summary>
     /// Advances the cryogenic brine pipe network by one deterministic 60 Hz tick, coupling with
-    /// <paramref name="voxelVolume"/>, optionally exchanging thermal/shockwave quanta via
+    /// <paramref name="voxelVolume"/> and/or <paramref name="unifiedField"/>, optionally exchanging thermal/shockwave quanta via
     /// <paramref name="fluxBus"/>, and publishing an atomic <see cref="DoubleBufferedSnapshot{T}"/>.
     /// Zero steady-state heap allocations.
     /// </summary>
     public CryogenicBrinePipeSnapshotFrame Step(
         ulong microTickIndex,
         IVoxelVolume? voxelVolume = null,
-        CausalFluxBus? fluxBus = null)
+        CausalFluxBus? fluxBus = null,
+        UnifiedPotentialField? unifiedField = null)
     {
         fluxBus ??= _fluxBus;
+        unifiedField ??= _unifiedField;
         Span<CryogenicBrinePipeNode> nodes = _nodes.AsSpan();
         int len = nodes.Length;
 
@@ -425,7 +438,7 @@ public sealed class CryogenicBrinePipeEngine
         float totalVentedKj = 0.0f;
         float totalFrostMm = 0.0f;
 
-        // Pass 1: Local thermofluids, Darcy-Weisbach drop, IVoxelVolume coupling & freeze-burst checks
+        // Pass 1: Local thermofluids, Darcy-Weisbach drop, UnifiedPotentialField / IVoxelVolume coupling & freeze-burst checks
         for (int i = 0; i < len; i++)
         {
             ref CryogenicBrinePipeNode node = ref nodes[i];
@@ -445,12 +458,13 @@ public sealed class CryogenicBrinePipeEngine
 
             node.EutecticFreezeTempK = ComputeEutecticFreezeTempK(node.SalinityMassFraction);
 
-            // Sample surrounding IVoxelVolume thermal & phase environment
+            // Sample surrounding UnifiedPotentialField / IVoxelVolume thermal & phase environment
             SampleAndCoupleVoxelNeighborhood(
                 ref node,
                 ref _phaseEnergyAccumulatorKj[i],
                 microTickIndex,
                 voxelVolume,
+                unifiedField,
                 out float envTempK,
                 out float envMoisture01,
                 out float heatConductanceKwPerK,
@@ -477,12 +491,22 @@ public sealed class CryogenicBrinePipeEngine
                 // Ruptured pipe vents pressurized brine enthalpy and loses circulation
                 float excessKpa = MathF.Max(0.0f, node.PressureKpa - AtmosphericPressureKpa);
                 float ventKw = excessKpa * 0.085f;
-                node.VentedEnthalpyKj += ventKw * FixedDeltaTime;
+                float ventedDeltaKj = ventKw * FixedDeltaTime;
+                node.VentedEnthalpyKj += ventedDeltaKj;
                 node.PressureKpa = MathF.Max(AtmosphericPressureKpa, node.PressureKpa - (excessKpa * 3.5f * FixedDeltaTime));
                 node.PressureDropKpa = 0.0f;
                 node.MassFlowKgPerSec = 0.0f;
                 node.ReynoldsNumber = 0.0f;
                 node.EnthalpyFluxKw = -ventKw;
+
+                if (unifiedField != null && ventedDeltaKj > 0.0f)
+                {
+                    unifiedField.AddThermalEnthalpy(
+                        (int)MathF.Floor(node.Position.X),
+                        (int)MathF.Floor(node.Position.Y),
+                        (int)MathF.Floor(node.Position.Z),
+                        ventedDeltaKj * 1000.0f);
+                }
 
                 // Brine remaining in ruptured line equilibrates toward cavern temperature
                 node.BrineTempK += (envTempK - node.BrineTempK) * Math.Clamp(0.45f * FixedDeltaTime, 0.0f, 1.0f);
@@ -580,6 +604,15 @@ public sealed class CryogenicBrinePipeEngine
                     node.VentedEnthalpyKj += 120.0f;
                     node.MassFlowKgPerSec = 0.0f;
 
+                    if (unifiedField != null)
+                    {
+                        unifiedField.AddThermalEnthalpy(
+                            (int)MathF.Floor(node.Position.X),
+                            (int)MathF.Floor(node.Position.Y),
+                            (int)MathF.Floor(node.Position.Z),
+                            120_000.0f);
+                    }
+
                     if (fluxBus != null)
                     {
                         fluxBus.Emit(CausalFluxQuantum.Create(
@@ -593,9 +626,19 @@ public sealed class CryogenicBrinePipeEngine
                 }
                 else if (node.PressureKpa >= BurstPressureKpa)
                 {
+                    float burstVentedKj = MathF.Max(45.0f, (node.PressureKpa - AtmosphericPressureKpa) * 0.15f);
                     node.Status = CryogenicBrinePipeStatus.BurstOverpressure;
-                    node.VentedEnthalpyKj += MathF.Max(45.0f, (node.PressureKpa - AtmosphericPressureKpa) * 0.15f);
+                    node.VentedEnthalpyKj += burstVentedKj;
                     node.MassFlowKgPerSec = 0.0f;
+
+                    if (unifiedField != null)
+                    {
+                        unifiedField.AddThermalEnthalpy(
+                            (int)MathF.Floor(node.Position.X),
+                            (int)MathF.Floor(node.Position.Y),
+                            (int)MathF.Floor(node.Position.Z),
+                            burstVentedKj * 1000.0f);
+                    }
 
                     if (fluxBus != null)
                     {
@@ -792,6 +835,7 @@ public sealed class CryogenicBrinePipeEngine
         ref float phaseEnergyAccumulatorKj,
         ulong microTickIndex,
         IVoxelVolume? voxelVolume,
+        UnifiedPotentialField? unifiedField,
         out float envTempK,
         out float envMoisture01,
         out float heatConductanceKwPerK,
@@ -799,7 +843,7 @@ public sealed class CryogenicBrinePipeEngine
         out int newlyFrozen)
     {
         newlyFrozen = 0;
-        if (voxelVolume == null)
+        if (voxelVolume == null && unifiedField == null)
         {
             envTempK = AmbientCavernTempK;
             envMoisture01 = 0.48f;
@@ -829,72 +873,182 @@ public sealed class CryogenicBrinePipeEngine
                     int vx = cx + dx;
                     int vy = cy + dy;
                     int vz = cz + dz;
-                    Voxel v = voxelVolume.GetVoxel(vx, vy, vz);
-                    count++;
 
-                    float vTempK = v.TemperatureK > 0 ? v.TemperatureK : AmbientCavernTempK;
-                    tempSumK += vTempK;
-                    moistureSum += v.Sliders.MoistureSlider;
-
-                    if (v.Material == MaterialId.LiquidWater)
+                    if (unifiedField != null)
                     {
-                        waterCount++;
-                        moistureSum += 1.0f;
-
-                        // Active cold brine extracts heat from water and freezes it into SolidIce
-                        if (!node.IsBurst && node.BrineTempK < 272.0f)
+                        bool inField = unifiedField.TryGetCell(vx, vy, vz, out UnifiedCellState uCell);
+                        if ((!inField || (uCell.Flags & (ushort)UnifiedCellFlags.InitializedFromVoxel) == 0) && voxelVolume != null)
                         {
-                            float deltaT = MathF.Max(0.0f, vTempK - node.BrineTempK);
-                            phaseEnergyAccumulatorKj += deltaT * 0.18f * FixedDeltaTime;
+                            Voxel vSeed = voxelVolume.GetVoxel(vx, vy, vz);
+                            uCell = SeedUnifiedCellFromVoxel(in uCell, in vSeed, inField);
+                            unifiedField.SetCell(vx, vy, vz, in uCell);
+                        }
+                        else if (!inField)
+                        {
+                            uCell = UnifiedCellState.CreateDefault();
+                        }
 
-                            if (vTempK > 273.15f && (microTickIndex % 6UL) == 0UL)
+                        count++;
+                        float vTempK = uCell.TemperatureKelvin > 0.0f ? uCell.TemperatureKelvin : AmbientCavernTempK;
+                        tempSumK += vTempK;
+                        moistureSum += uCell.SubstrateMoisture01;
+
+                        MaterialId mat = (MaterialId)uCell.MaterialIdRaw;
+                        if (mat == MaterialId.LiquidWater || (mat == MaterialId.None && uCell.WaterMassKg > 1.0f))
+                        {
+                            waterCount++;
+                            moistureSum += 1.0f;
+
+                            if (!node.IsBurst && node.BrineTempK < 272.0f)
                             {
-                                ushort cooledK = (ushort)Math.Clamp((int)MathF.Floor(vTempK - MathF.Max(1.0f, deltaT * 0.08f)), 245, 373);
-                                if (cooledK < v.TemperatureK)
+                                float deltaT = MathF.Max(0.0f, vTempK - node.BrineTempK);
+                                float extractedKj = deltaT * 0.18f * FixedDeltaTime;
+                                phaseEnergyAccumulatorKj += extractedKj;
+
+                                if (extractedKj > 0.0f)
                                 {
-                                    voxelVolume.SetVoxel(vx, vy, vz, new Voxel(
-                                        v.Material, cooledK, v.Bioluminescence, v.Flags, v.LightLevel, v.FluidVolume, v.Sliders));
+                                    unifiedField.AddThermalEnthalpy(vx, vy, vz, -extractedKj * 1000.0f);
                                 }
-                            }
 
-                            if (newlyFrozen < MaxPhaseTransitionsPerNodePerTick &&
-                                (vTempK <= 273.15f || phaseEnergyAccumulatorKj >= 1.25f) &&
-                                node.BrineTempK <= 270.0f)
-                            {
-                                ushort iceTempK = (ushort)Math.Clamp((int)MathF.Round(MathF.Min(271.0f, MathF.Max(230.0f, node.BrineTempK + 6.0f))), 220, 272);
-                                if (voxelVolume.SetVoxel(vx, vy, vz, Voxel.CreateSolid(MaterialId.SolidIce, iceTempK)))
+                                bool hasLatest = unifiedField.TryGetCell(vx, vy, vz, out UnifiedCellState cooledCell);
+                                float updatedTempK = hasLatest ? cooledCell.TemperatureKelvin : vTempK;
+
+                                if (newlyFrozen < MaxPhaseTransitionsPerNodePerTick &&
+                                    (updatedTempK <= 273.15f || phaseEnergyAccumulatorKj >= 1.25f) &&
+                                    node.BrineTempK <= 270.0f)
                                 {
-                                    newlyFrozen++;
-                                    phaseEnergyAccumulatorKj = MathF.Max(0.0f, phaseEnergyAccumulatorKj - 1.25f);
+                                    if (!hasLatest) cooledCell = uCell;
+                                    float iceTempK = Math.Clamp(MathF.Min(271.0f, MathF.Max(230.0f, node.BrineTempK + 6.0f)), 220.0f, 272.0f);
+                                    float cap = UnifiedCellState.DefaultThermalCapacityJPerK + (MathF.Max(0.0f, cooledCell.WaterMassKg) * 4184.0f);
+                                    cooledCell.MaterialIdRaw = (ushort)MaterialId.SolidIce;
+                                    cooledCell.Flags = (ushort)((cooledCell.Flags | (ushort)UnifiedCellFlags.Solid | (ushort)UnifiedCellFlags.Active | (ushort)UnifiedCellFlags.InitializedFromVoxel) & ~(ushort)UnifiedCellFlags.Fluid);
+                                    cooledCell.ThermalConductivityWmk = 2.22f;
+                                    cooledCell.TemperatureKelvin = iceTempK;
+                                    cooledCell.ThermalEnthalpyJ = (iceTempK - UnifiedCellState.DefaultTemperatureKelvin) * cap;
+                                    if (unifiedField.SetCell(vx, vy, vz, in cooledCell))
+                                    {
+                                        newlyFrozen++;
+                                        phaseEnergyAccumulatorKj = MathF.Max(0.0f, phaseEnergyAccumulatorKj - 1.25f);
+                                    }
                                 }
                             }
                         }
-                    }
-                    else if (v.Material == MaterialId.LiquidMagma)
-                    {
-                        magmaCount++;
-                        if (!node.IsBurst && node.BrineTempK < 900.0f && (microTickIndex % 12UL) == 0UL)
+                        else if (mat == MaterialId.LiquidMagma)
                         {
-                            ushort cooledMagmaK = (ushort)Math.Clamp(v.TemperatureK - 4, 950, 1800);
-                            if (cooledMagmaK <= 1020)
+                            magmaCount++;
+                            if (!node.IsBurst && node.BrineTempK < 900.0f)
                             {
-                                voxelVolume.SetVoxel(vx, vy, vz, Voxel.CreateSolid(MaterialId.RockObsidian, cooledMagmaK));
+                                float deltaT = MathF.Max(0.0f, vTempK - node.BrineTempK);
+                                float extractedJ = Math.Clamp(deltaT * 0.5f, 0.0f, 12000.0f);
+                                if (extractedJ > 0.0f)
+                                {
+                                    unifiedField.AddThermalEnthalpy(vx, vy, vz, -extractedJ);
+                                }
+
+                                if (unifiedField.TryGetCell(vx, vy, vz, out UnifiedCellState cooledMagma) &&
+                                    cooledMagma.TemperatureKelvin <= 1020.0f)
+                                {
+                                    cooledMagma.MaterialIdRaw = (ushort)MaterialId.RockObsidian;
+                                    cooledMagma.Flags = (ushort)((cooledMagma.Flags | (ushort)UnifiedCellFlags.Solid | (ushort)UnifiedCellFlags.Active | (ushort)UnifiedCellFlags.InitializedFromVoxel) & ~(ushort)UnifiedCellFlags.Fluid);
+                                    cooledMagma.ThermalConductivityWmk = 1.3f;
+                                    unifiedField.SetCell(vx, vy, vz, in cooledMagma);
+                                }
                             }
-                            else if (cooledMagmaK < v.TemperatureK)
+                        }
+                        else if (mat == MaterialId.SolidIce || mat == MaterialId.SolidSnow)
+                        {
+                            iceCount++;
+                            moistureSum += 0.4f;
+                        }
+                        else if (uCell.IsSolid)
+                        {
+                            solidCount++;
+                            if (!node.IsBurst && MathF.Abs(vTempK - node.BrineTempK) > 0.05f)
                             {
-                                voxelVolume.SetVoxel(vx, vy, vz, new Voxel(
-                                    v.Material, cooledMagmaK, v.Bioluminescence, v.Flags, v.LightLevel, v.FluidVolume, v.Sliders));
+                                float rockTransferJ = (node.BrineTempK - vTempK) * 20.0f * FixedDeltaTime;
+                                unifiedField.AddThermalEnthalpy(vx, vy, vz, rockTransferJ);
                             }
                         }
                     }
-                    else if (v.Material == MaterialId.SolidIce || v.Material == MaterialId.SolidSnow)
+                    else if (voxelVolume != null)
                     {
-                        iceCount++;
-                        moistureSum += 0.4f;
-                    }
-                    else if (v.IsSolid)
-                    {
-                        solidCount++;
+                        Voxel v = voxelVolume.GetVoxel(vx, vy, vz);
+                        count++;
+
+                        float vTempK = v.TemperatureK > 0 ? v.TemperatureK : AmbientCavernTempK;
+                        tempSumK += vTempK;
+                        moistureSum += v.Sliders.MoistureSlider;
+
+                        if (v.Material == MaterialId.LiquidWater)
+                        {
+                            waterCount++;
+                            moistureSum += 1.0f;
+
+                            // Active cold brine extracts heat from water and freezes it into SolidIce
+                            if (!node.IsBurst && node.BrineTempK < 272.0f)
+                            {
+                                float deltaT = MathF.Max(0.0f, vTempK - node.BrineTempK);
+                                phaseEnergyAccumulatorKj += deltaT * 0.18f * FixedDeltaTime;
+
+                                if (vTempK > 273.15f && (microTickIndex % 6UL) == 0UL)
+                                {
+                                    ushort cooledK = (ushort)Math.Clamp((int)MathF.Floor(vTempK - MathF.Max(1.0f, deltaT * 0.08f)), 245, 373);
+                                    if (cooledK < v.TemperatureK)
+                                    {
+                                        UnifiedPotentialField.CommitConservativeVoxelPhaseChange(
+                                            voxelVolume, vx, vy, vz,
+                                            new Voxel(v.Material, cooledK, v.Bioluminescence, v.Flags, v.LightLevel, v.FluidVolume, v.Sliders),
+                                            unifiedField);
+                                    }
+                                }
+
+                                if (newlyFrozen < MaxPhaseTransitionsPerNodePerTick &&
+                                    (vTempK <= 273.15f || phaseEnergyAccumulatorKj >= 1.25f) &&
+                                    node.BrineTempK <= 270.0f)
+                                {
+                                    ushort iceTempK = (ushort)Math.Clamp((int)MathF.Round(MathF.Min(271.0f, MathF.Max(230.0f, node.BrineTempK + 6.0f))), 220, 272);
+                                    if (UnifiedPotentialField.CommitConservativeVoxelPhaseChange(
+                                        voxelVolume, vx, vy, vz,
+                                        Voxel.CreateSolid(MaterialId.SolidIce, iceTempK),
+                                        unifiedField))
+                                    {
+                                        newlyFrozen++;
+                                        phaseEnergyAccumulatorKj = MathF.Max(0.0f, phaseEnergyAccumulatorKj - 1.25f);
+                                    }
+                                }
+                            }
+                        }
+                        else if (v.Material == MaterialId.LiquidMagma)
+                        {
+                            magmaCount++;
+                            if (!node.IsBurst && node.BrineTempK < 900.0f && (microTickIndex % 12UL) == 0UL)
+                            {
+                                ushort cooledMagmaK = (ushort)Math.Clamp(v.TemperatureK - 4, 950, 1800);
+                                if (cooledMagmaK <= 1020)
+                                {
+                                    UnifiedPotentialField.CommitConservativeVoxelPhaseChange(
+                                        voxelVolume, vx, vy, vz,
+                                        Voxel.CreateSolid(MaterialId.RockObsidian, cooledMagmaK),
+                                        unifiedField);
+                                }
+                                else if (cooledMagmaK < v.TemperatureK)
+                                {
+                                    UnifiedPotentialField.CommitConservativeVoxelPhaseChange(
+                                        voxelVolume, vx, vy, vz,
+                                        new Voxel(v.Material, cooledMagmaK, v.Bioluminescence, v.Flags, v.LightLevel, v.FluidVolume, v.Sliders),
+                                        unifiedField);
+                                }
+                            }
+                        }
+                        else if (v.Material == MaterialId.SolidIce || v.Material == MaterialId.SolidSnow)
+                        {
+                            iceCount++;
+                            moistureSum += 0.4f;
+                        }
+                        else if (v.IsSolid)
+                        {
+                            solidCount++;
+                        }
                     }
                 }
             }
@@ -910,5 +1064,34 @@ public sealed class CryogenicBrinePipeEngine
             + (magmaCount * 0.24f)
             + (iceCount * 0.045f)
             + (solidCount * 0.020f);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static UnifiedCellState SeedUnifiedCellFromVoxel(in UnifiedCellState existing, in Voxel v, bool hadCell)
+    {
+        UnifiedCellState uCell = hadCell ? existing : UnifiedCellState.CreateDefault();
+        uCell.MaterialIdRaw = (ushort)v.Material;
+        uCell.Flags |= (ushort)(UnifiedCellFlags.Active | UnifiedCellFlags.InitializedFromVoxel);
+        if (v.IsSolid) uCell.Flags |= (ushort)UnifiedCellFlags.Solid;
+        else uCell.Flags &= (ushort)~UnifiedCellFlags.Solid;
+
+        if (v.IsFluid) uCell.Flags |= (ushort)UnifiedCellFlags.Fluid;
+        else uCell.Flags &= (ushort)~UnifiedCellFlags.Fluid;
+
+        if (v.Material == MaterialId.LiquidWater && uCell.WaterMassKg <= 0.0f)
+        {
+            uCell.WaterMassKg = MathF.Max(1.0f, v.FluidSlider * 1000.0f);
+            uCell.HydrostaticHeadMeters = uCell.WaterMassKg / 1000.0f;
+        }
+
+        uCell.SubstrateMoisture01 = Math.Clamp(v.Sliders.MoistureSlider, 0.0f, 1.0f);
+        uCell.ThermalConductivityWmk = v.Material == MaterialId.SolidIce ? 2.22f :
+            (v.IsFluid ? 0.6f : (v.IsSolid ? 2.5f : 0.8f));
+
+        float tempK = v.TemperatureK > 0 ? v.TemperatureK : AmbientCavernTempK;
+        float cap = UnifiedCellState.DefaultThermalCapacityJPerK + (MathF.Max(0.0f, uCell.WaterMassKg) * 4184.0f);
+        uCell.TemperatureKelvin = tempK;
+        uCell.ThermalEnthalpyJ = (tempK - UnifiedCellState.DefaultTemperatureKelvin) * cap;
+        return uCell;
     }
 }

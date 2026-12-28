@@ -383,21 +383,21 @@ public static class UnifiedEcologySomaticRoster
         if (demandKg <= 0.0f) return 0.0f;
         float harvested = 0.0f;
 
-        if (offscreen.Rooms is System.Collections.Generic.Dictionary<int, AutonomousOffscreenEcosystem.MacroRoom> roomDict)
+        int roomCount = offscreen.RoomCount;
+        for (int r = 0; r < roomCount; r++)
         {
-            foreach (var kvp in roomDict)
+            var room = offscreen.GetRoomAt(r);
+            if (room == null) continue;
+            var registers = room.BiomassRegisters;
+            for (int i = 0; i < registers.Count; i++)
             {
-                var registers = kvp.Value.BiomassRegisters;
-                for (int i = 0; i < registers.Count; i++)
+                var reg = registers[i];
+                if (reg.Level == targetLevel && reg.CurrentBiomass > 0.01f)
                 {
-                    var reg = registers[i];
-                    if (reg.Level == targetLevel && reg.CurrentBiomass > 0.01f)
-                    {
-                        float taken = reg.HarvestBiomass(demandKg - harvested);
-                        registers[i] = reg;
-                        harvested += taken;
-                        if (harvested >= demandKg) return harvested;
-                    }
+                    float taken = reg.HarvestBiomass(demandKg - harvested);
+                    registers[i] = reg;
+                    harvested += taken;
+                    if (harvested >= demandKg) return harvested;
                 }
             }
         }

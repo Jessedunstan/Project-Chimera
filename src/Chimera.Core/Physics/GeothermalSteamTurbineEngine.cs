@@ -4,7 +4,6 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Chimera.Core.Common;
 using Chimera.Core.Macro.Materials;
-using Chimera.Core.Macro.Thermodynamics;
 using Chimera.Core.Simulation;
 using Chimera.Core.Voxels;
 
@@ -48,10 +47,10 @@ public struct GeothermalTurbineSnapshotFrame
 
 /// <summary>
 /// Pure C# 60 Hz deterministic Rankine-cycle geothermal steam turbine simulation engine.
-/// Samples local <see cref="IVoxelVolume"/> heat, water, and magma strata around each turbine,
+/// Samples local <see cref="IVoxelVolume"/> and <see cref="UnifiedPotentialField"/> heat, water, and magma strata around each turbine,
 /// computes saturation steam pressure, isentropic enthalpy drop, condenser cooling, PI overspeed
 /// governor valve modulation, rotor shaft torque and electrical kW output, and injects cavern
-/// exhaust heat into <see cref="DfThermodynamicsEngine"/> or local thermal state.
+/// exhaust heat into <see cref="UnifiedPotentialField"/> and <see cref="CausalFluxBus"/>.
 /// Zero Godot references. Zero steady-state heap allocations.
 /// </summary>
 public sealed class GeothermalSteamTurbineEngine
@@ -75,9 +74,9 @@ public sealed class GeothermalSteamTurbineEngine
 
     private readonly ContiguousBuffer<GeothermalTurbineUnit> _turbines;
     private readonly float[] _governorIntegrals;
-    private readonly float[] _localExhaustTempOffsetK;
     private readonly ulong[] _nextFluxEmitTick;
     private CausalFluxBus? _fluxBus;
+    private UnifiedPotentialField? _unifiedField;
     private float _governorTargetRpm;
     private uint _nextTurbineId;
     private GeothermalTurbineSnapshotFrame _latestSnapshot;
@@ -86,7 +85,6 @@ public sealed class GeothermalSteamTurbineEngine
     {
         _turbines = new ContiguousBuffer<GeothermalTurbineUnit>(MaxTurbines);
         _governorIntegrals = new float[MaxTurbines];
-        _localExhaustTempOffsetK = new float[MaxTurbines];
         _nextFluxEmitTick = new ulong[MaxTurbines];
         _governorTargetRpm = DefaultGovernorTargetRpm;
         _nextTurbineId = 1u;
@@ -97,10 +95,17 @@ public sealed class GeothermalSteamTurbineEngine
     /// </summary>
     public void AttachFluxBus(CausalFluxBus? bus) => _fluxBus = bus;
 
+    /// <summary>
+    /// Attaches or detaches a shared <see cref="UnifiedPotentialField"/> for Cluster 1 thermal enthalpy
+    /// and turbine steam exhaust coupling.
+    /// </summary>
+    public void AttachUnifiedField(UnifiedPotentialField? unifiedField) => _unifiedField = unifiedField;
+
     public int TurbineCount => _turbines.Count;
     public float GovernorTargetRpm => _governorTargetRpm;
     public GeothermalTurbineSnapshotFrame LatestSnapshot => _latestSnapshot;
     public ReadOnlySpan<GeothermalTurbineUnit> Units => _turbines.AsReadOnlySpan();
+    public UnifiedPotentialField? UnifiedField => _unifiedField;
 
     /// <summary>
     /// Registers a geothermal steam turbine at <paramref name="position"/>.
@@ -125,7 +130,6 @@ public sealed class GeothermalSteamTurbineEngine
         uint id = _nextTurbineId++;
         int slot = _turbines.Count;
         _governorIntegrals[slot] = 0.0f;
-        _localExhaustTempOffsetK[slot] = 0.0f;
         _nextFluxEmitTick[slot] = 0UL;
 
         _turbines.Add(new GeothermalTurbineUnit
@@ -212,30 +216,12 @@ public sealed class GeothermalSteamTurbineEngine
     }
 
     /// <summary>
-    /// Returns the local cavern exhaust thermal offset (Kelvin above ambient) for <paramref name="turbineId"/>.
-    /// </summary>
-    public float GetLocalExhaustTempOffsetK(uint turbineId)
-    {
-        ReadOnlySpan<GeothermalTurbineUnit> span = _turbines.AsReadOnlySpan();
-        for (int i = 0; i < span.Length; i++)
-        {
-            if (span[i].TurbineId == turbineId)
-            {
-                return _localExhaustTempOffsetK[i];
-            }
-        }
-
-        return 0.0f;
-    }
-
-    /// <summary>
     /// Resets all registered turbines and clears telemetry state without freeing underlying buffers.
     /// </summary>
     public void Clear()
     {
         _turbines.Clear();
         Array.Clear(_governorIntegrals, 0, _governorIntegrals.Length);
-        Array.Clear(_localExhaustTempOffsetK, 0, _localExhaustTempOffsetK.Length);
         Array.Clear(_nextFluxEmitTick, 0, _nextFluxEmitTick.Length);
         _nextTurbineId = 1u;
         _latestSnapshot = default;
@@ -243,17 +229,18 @@ public sealed class GeothermalSteamTurbineEngine
 
     /// <summary>
     /// Advances all active turbines by one deterministic 60 Hz tick, sampling local
-    /// <see cref="IVoxelVolume"/> strata, injecting cavern exhaust heat into
-    /// <paramref name="thermoEngine"/>, and coupling Thermal/HydrologyPressure quanta via
+    /// <see cref="IVoxelVolume"/> and/or <see cref="UnifiedPotentialField"/> strata, injecting cavern exhaust heat into
+    /// <paramref name="unifiedField"/>, and coupling Thermal/HydrologyPressure quanta via
     /// <paramref name="fluxBus"/> when supplied (0-byte steady-state GC).
     /// </summary>
     public GeothermalTurbineSnapshotFrame Tick(
         ulong microTickIndex,
         IVoxelVolume? voxelVolume = null,
-        DfThermodynamicsEngine? thermoEngine = null,
-        CausalFluxBus? fluxBus = null)
+        CausalFluxBus? fluxBus = null,
+        UnifiedPotentialField? unifiedField = null)
     {
         fluxBus ??= _fluxBus;
+        unifiedField ??= _unifiedField;
         Span<GeothermalTurbineUnit> units = _turbines.AsSpan();
         int activeCount = 0;
         int tripCount = 0;
@@ -273,11 +260,11 @@ public sealed class GeothermalSteamTurbineEngine
 
             activeCount++;
 
-            // 1. Sample local IVoxelVolume geothermal strata (magma / water / ice / rock)
+            // 1. Sample local IVoxelVolume / UnifiedPotentialField geothermal strata (magma / water / ice / rock)
             SampleStrataEnvironment(
                 unit.Position,
-                _localExhaustTempOffsetK[i],
                 voxelVolume,
+                unifiedField,
                 out float boilerTempK,
                 out float waterAvailability,
                 out float sinkTargetK,
@@ -391,14 +378,11 @@ public sealed class GeothermalSteamTurbineEngine
                 750.0f);
 
             float exhaustHeatKw = rejectedCondenserKw + (MathF.Max(0.0f, condenserCoolingKPerSec) * 18.0f);
-            _localExhaustTempOffsetK[i] = Math.Clamp(
-                (_localExhaustTempOffsetK[i] * (1.0f - (0.12f * FixedDeltaTime))) + (exhaustHeatKw * 0.0005f * FixedDeltaTime),
-                0.0f,
-                140.0f);
+            float exhaustSteamKg = massFlowKgPerSec * FixedDeltaTime;
 
-            if (thermoEngine != null && exhaustHeatKw > 0.01f)
+            if (unifiedField != null && (exhaustHeatKw > 0.01f || exhaustSteamKg > 0.0f))
             {
-                InjectExhaustHeat(thermoEngine, unit.Position, exhaustHeatKw);
+                InjectVentExhaust(unifiedField, unit.Position, exhaustHeatKw, exhaustSteamKg);
             }
 
             // 6b. Emit Thermal & HydrologyPressure quanta on steam exhaust or overpressure
@@ -465,8 +449,8 @@ public sealed class GeothermalSteamTurbineEngine
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void SampleStrataEnvironment(
         Vector3 position,
-        float localExhaustOffsetK,
         IVoxelVolume? voxelVolume,
+        UnifiedPotentialField? unifiedField,
         out float boilerTempK,
         out float waterAvailability,
         out float sinkTargetK,
@@ -474,12 +458,18 @@ public sealed class GeothermalSteamTurbineEngine
         out int voxelsSampled)
     {
         float depthHeatK = AmbientCavernTempK + (MathF.Max(0.0f, 64.0f - position.Y) * 6.5f);
+        float fieldExhaustOffsetK = 0.0f;
+        if (unifiedField != null &&
+            unifiedField.TryGetCell((int)MathF.Floor(position.X), (int)MathF.Floor(position.Y) + 1, (int)MathF.Floor(position.Z), out UnifiedCellState exhaustCell))
+        {
+            fieldExhaustOffsetK = Math.Clamp(exhaustCell.TemperatureKelvin - AmbientCavernTempK, 0.0f, 140.0f);
+        }
 
-        if (voxelVolume == null)
+        if (voxelVolume == null && unifiedField == null)
         {
             boilerTempK = Math.Clamp(depthHeatK + 140.0f, 430.0f, 1250.0f);
             waterAvailability = 0.72f;
-            sinkTargetK = AmbientCavernTempK + (localExhaustOffsetK * 0.35f);
+            sinkTargetK = AmbientCavernTempK + (fieldExhaustOffsetK * 0.35f);
             coolingCoeff = 0.32f;
             voxelsSampled = 0;
             return;
@@ -499,6 +489,7 @@ public sealed class GeothermalSteamTurbineEngine
         float sinkTempSum = 0.0f;
         float hotSolidTempSum = 0.0f;
         int count = 0;
+        int fieldHits = 0;
 
         for (int dy = -SampleRadiusVoxels; dy <= SampleRadiusVoxels; dy++)
         {
@@ -506,7 +497,52 @@ public sealed class GeothermalSteamTurbineEngine
             {
                 for (int dx = -SampleRadiusVoxels; dx <= SampleRadiusVoxels; dx++)
                 {
-                    Voxel v = voxelVolume.GetVoxel(cx + dx, cy + dy, cz + dz);
+                    int vx = cx + dx;
+                    int vy = cy + dy;
+                    int vz = cz + dz;
+
+                    if (unifiedField != null && unifiedField.TryGetCell(vx, vy, vz, out UnifiedCellState uCell))
+                    {
+                        fieldHits++;
+                        count++;
+                        MaterialId uMat = (MaterialId)uCell.MaterialIdRaw;
+                        float uTempK = uCell.TemperatureKelvin;
+                        if (uMat == MaterialId.LiquidMagma || uTempK >= 1000.0f)
+                        {
+                            float tK = MathF.Max(uTempK, MagmaBoilingTempK);
+                            magmaCount++;
+                            magmaTempSum += tK;
+                            if (tK > maxSourceTemp) maxSourceTemp = tK;
+                        }
+                        else if (uMat == MaterialId.LiquidWater || uCell.WaterMassKg > 1.0f)
+                        {
+                            waterCount++;
+                            waterSupplySum += Math.Clamp(uCell.WaterMassKg / 1000.0f, 0.25f, 1.0f);
+                            sinkTempSum += Math.Clamp(uTempK, 273.15f, 365.0f);
+                        }
+                        else if (uMat == MaterialId.SolidIce || uMat == MaterialId.SolidSnow)
+                        {
+                            iceCount++;
+                            sinkTempSum += Math.Clamp(uTempK, 245.0f, 273.15f);
+                        }
+                        else if (uCell.IsSolid)
+                        {
+                            if (uTempK > maxSourceTemp) maxSourceTemp = uTempK;
+                            if (uTempK >= 360.0f)
+                            {
+                                hotSolidCount++;
+                                hotSolidTempSum += uTempK;
+                            }
+                        }
+                        continue;
+                    }
+
+                    if (voxelVolume == null)
+                    {
+                        continue;
+                    }
+
+                    Voxel v = voxelVolume.GetVoxel(vx, vy, vz);
                     count++;
 
                     if (v.Material == MaterialId.LiquidMagma)
@@ -541,6 +577,16 @@ public sealed class GeothermalSteamTurbineEngine
             }
         }
 
+        if (voxelVolume == null && fieldHits == 0)
+        {
+            boilerTempK = Math.Clamp(depthHeatK + 140.0f, 430.0f, 1250.0f);
+            waterAvailability = 0.72f;
+            sinkTargetK = AmbientCavernTempK + (fieldExhaustOffsetK * 0.35f);
+            coolingCoeff = 0.32f;
+            voxelsSampled = 0;
+            return;
+        }
+
         voxelsSampled = count;
 
         // Boiler source temperature driven by magma contact, hot geothermal strata, and crustal depth
@@ -571,12 +617,12 @@ public sealed class GeothermalSteamTurbineEngine
         int coolingVoxelCount = waterCount + iceCount;
         if (coolingVoxelCount > 0)
         {
-            sinkTargetK = (sinkTempSum / coolingVoxelCount) + (localExhaustOffsetK * 0.12f);
+            sinkTargetK = (sinkTempSum / coolingVoxelCount) + (fieldExhaustOffsetK * 0.12f);
             coolingCoeff = Math.Clamp(0.45f + (coolingVoxelCount * 0.04f), 0.45f, 1.10f);
         }
         else
         {
-            sinkTargetK = AmbientCavernTempK + (localExhaustOffsetK * 0.35f);
+            sinkTargetK = AmbientCavernTempK + (fieldExhaustOffsetK * 0.35f);
             coolingCoeff = 0.18f;
         }
     }
@@ -602,21 +648,128 @@ public sealed class GeothermalSteamTurbineEngine
         return Math.Clamp(12.0f + (89.325f * MathF.Exp(deltaFromDesign)), 8.0f, 800.0f);
     }
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void InjectExhaustHeat(DfThermodynamicsEngine thermoEngine, Vector3 position, float exhaustHeatKw)
+    /// <summary>
+    /// Shared choked-nozzle &amp; impulse-turbine thermodynamic evaluator delegated to by
+    /// <c>GeothermalSteamVentEngine</c> (Cluster 1 consolidation, 0B steady-state GC).
+    /// </summary>
+    public static void EvaluateVentNozzleThermodynamics(
+        ref float reservoirPressureKPa,
+        float steamTemperatureKelvin,
+        float reliefThresholdKPa,
+        ref byte isReliefValveOpen,
+        byte isTurbineConnected,
+        float rechargePressureRateKPaPerSec,
+        float dtSeconds,
+        float nozzleAreaM2,
+        float steamSpecificGasConstantR,
+        float steamGamma,
+        float turbineEfficiencyEta,
+        out float massFlowRateKgPerSec,
+        out float jetVelocityMps,
+        out float turbinePowerOutputWatts,
+        ref float turbineRpm,
+        out float exhaustHeatKw,
+        out float exhaustSteamKg)
     {
+        reservoirPressureKPa += MathF.Max(0.0f, rechargePressureRateKPaPerSec) * dtSeconds;
+
+        if (reservoirPressureKPa >= reliefThresholdKPa)
+        {
+            isReliefValveOpen = 1;
+        }
+        else if (isReliefValveOpen == 1 && reservoirPressureKPa < reliefThresholdKPa * 0.75f)
+        {
+            isReliefValveOpen = 0;
+        }
+
+        float effectiveAreaM2 = 0.0f;
+        if (isTurbineConnected == 1)
+        {
+            effectiveAreaM2 += nozzleAreaM2;
+        }
+        if (isReliefValveOpen == 1)
+        {
+            effectiveAreaM2 += nozzleAreaM2 * 1.5f;
+        }
+
+        if (effectiveAreaM2 <= 0.0f || reservoirPressureKPa <= AtmosphericPressureKpa)
+        {
+            massFlowRateKgPerSec = 0.0f;
+            jetVelocityMps = 0.0f;
+            turbinePowerOutputWatts = 0.0f;
+            turbineRpm = MathF.Max(0.0f, turbineRpm - 20.0f * dtSeconds);
+            exhaustHeatKw = 0.0f;
+            exhaustSteamKg = 0.0f;
+            return;
+        }
+
+        float pressurePa = reservoirPressureKPa * 1000.0f;
+        float sonicVelocityMps = MathF.Sqrt(steamGamma * steamSpecificGasConstantR * steamTemperatureKelvin);
+        jetVelocityMps = sonicVelocityMps;
+
+        float chokedCoefficient = MathF.Pow(
+            2.0f / (steamGamma + 1.0f),
+            (steamGamma + 1.0f) / (2.0f * (steamGamma - 1.0f)));
+        massFlowRateKgPerSec = 0.85f * effectiveAreaM2 * pressurePa *
+            MathF.Sqrt(steamGamma / (steamSpecificGasConstantR * steamTemperatureKelvin)) * chokedCoefficient;
+
+        float pressureDrawdownRateKPa = (massFlowRateKgPerSec * 12.5f) * dtSeconds;
+        reservoirPressureKPa = MathF.Max(AtmosphericPressureKpa, reservoirPressureKPa - pressureDrawdownRateKPa);
+
+        float totalJetPowerWatts = 0.5f * massFlowRateKgPerSec * (jetVelocityMps * jetVelocityMps);
+        if (isTurbineConnected == 1)
+        {
+            float turbineSteamPortion = nozzleAreaM2 / effectiveAreaM2;
+            float turbineMassFlow = massFlowRateKgPerSec * turbineSteamPortion;
+            float jetPowerWatts = 0.5f * turbineMassFlow * (jetVelocityMps * jetVelocityMps);
+
+            turbinePowerOutputWatts = jetPowerWatts * turbineEfficiencyEta;
+
+            float targetRpm = (jetVelocityMps / (MathF.PI * 0.40f)) * 60.0f;
+            turbineRpm = float.Lerp(turbineRpm, targetRpm, 4.0f * dtSeconds);
+        }
+        else
+        {
+            turbinePowerOutputWatts = 0.0f;
+            turbineRpm = MathF.Max(0.0f, turbineRpm - 25.0f * dtSeconds);
+        }
+
+        float steamSuperheatSensibleKw = massFlowRateKgPerSec * 2.02f * MathF.Max(0.0f, steamTemperatureKelvin - AmbientCavernTempK);
+        float rejectedJetKw = MathF.Max(0.0f, totalJetPowerWatts - turbinePowerOutputWatts) * 0.001f;
+        exhaustHeatKw = steamSuperheatSensibleKw + rejectedJetKw;
+        exhaustSteamKg = massFlowRateKgPerSec * dtSeconds;
+    }
+
+    /// <summary>
+    /// Injects vent nozzle exhaust enthalpy, steam mass, and bypass pressure pulse into
+    /// <see cref="UnifiedPotentialField"/> (0B steady-state GC).
+    /// </summary>
+    public static void InjectVentExhaust(
+        UnifiedPotentialField unifiedField,
+        Vector3 position,
+        float exhaustHeatKw,
+        float exhaustSteamKg,
+        float reliefOverpressureKPa = 0.0f)
+    {
+        if (unifiedField == null) return;
         int tx = (int)MathF.Floor(position.X);
         int ty = (int)MathF.Floor(position.Y) + 1;
         int tz = (int)MathF.Floor(position.Z);
 
-        if (!thermoEngine.InBounds(tx, ty, tz))
+        if (float.IsFinite(exhaustHeatKw) && exhaustHeatKw > 0.0f)
         {
-            return;
+            float exhaustEnthalpyJ = Math.Clamp(exhaustHeatKw * 1000.0f * FixedDeltaTime, 0.0f, 50000.0f);
+            unifiedField.AddThermalEnthalpy(tx, ty, tz, exhaustEnthalpyJ);
         }
 
-        ref DfThermalCell cell = ref thermoEngine.GetCell(tx, ty, tz);
-        // 1 Kelvin = 1.8 Urist degrees; scale rejected power into sensible cavern heating per 60 Hz tick
-        float dUrist = Math.Clamp(exhaustHeatKw * 0.008f * FixedDeltaTime * 1.8f, 0.0f, 18.0f);
-        cell.TemperatureUrist = Math.Clamp(cell.TemperatureUrist + dUrist, 0.0f, 50000.0f);
+        if (float.IsFinite(exhaustSteamKg) && exhaustSteamKg > 0.0f)
+        {
+            unifiedField.AddFluidMass(tx, ty, tz, 0.0f, 0.0f, exhaustSteamKg);
+        }
+
+        if (float.IsFinite(reliefOverpressureKPa) && reliefOverpressureKPa > 0.0f)
+        {
+            unifiedField.AddElasticStress(tx, ty, tz, reliefOverpressureKPa * 1000.0f, 0.0f, 0.0f);
+        }
     }
 }

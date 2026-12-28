@@ -2,7 +2,9 @@ using System;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Chimera.Core.Common;
 using Chimera.Core.Macro.Materials;
+using Chimera.Core.Simulation;
 
 namespace Chimera.Core.Physics.Hydrology;
 
@@ -132,13 +134,19 @@ public sealed class FluvialHydrologyEngine
     public readonly int DimY;
     public readonly int DimZ;
 
-    private readonly FluvialVoxelState[] _gridA;
-    private readonly FluvialVoxelState[] _gridB;
-    private bool _useGridA = true;
+    private readonly ContiguousBuffer<FluvialVoxelState> _primaryCells;
+    private readonly ContiguousBuffer<FluvialVoxelState> _scratchCells;
+    private bool _usePrimary = true;
 
     private MechanicalWaterwheel[] _waterwheels;
     private int _waterwheelCount = 0;
 
+    private UnifiedPotentialField? _unifiedField;
+    private int _unifiedOffsetX;
+    private int _unifiedOffsetY;
+    private int _unifiedOffsetZ;
+
+    public UnifiedPotentialField? AttachedUnifiedField => _unifiedField;
     public ulong SimulationTicks { get; private set; }
 
     public FluvialHydrologyEngine(int dimX = 16, int dimY = 8, int dimZ = 16)
@@ -148,8 +156,8 @@ public sealed class FluvialHydrologyEngine
         DimZ = dimZ;
 
         int totalCells = dimX * dimY * dimZ;
-        _gridA = new FluvialVoxelState[totalCells];
-        _gridB = new FluvialVoxelState[totalCells];
+        _primaryCells = new ContiguousBuffer<FluvialVoxelState>(totalCells) { Count = totalCells };
+        _scratchCells = new ContiguousBuffer<FluvialVoxelState>(totalCells) { Count = totalCells };
         _waterwheels = new MechanicalWaterwheel[16];
     }
 
@@ -159,14 +167,14 @@ public sealed class FluvialHydrologyEngine
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ref FluvialVoxelState GetVoxel(int x, int y, int z)
     {
-        var current = _useGridA ? _gridA : _gridB;
+        var current = _usePrimary ? _primaryCells : _scratchCells;
         return ref current[Index(x, y, z)];
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void SetVoxel(int x, int y, int z, in FluvialVoxelState state)
     {
-        var current = _useGridA ? _gridA : _gridB;
+        var current = _usePrimary ? _primaryCells : _scratchCells;
         current[Index(x, y, z)] = state;
     }
 
@@ -197,11 +205,11 @@ public sealed class FluvialHydrologyEngine
     {
         SimulationTicks++;
 
-        var readGrid = _useGridA ? _gridA : _gridB;
-        var writeGrid = _useGridA ? _gridB : _gridA;
+        ReadOnlySpan<FluvialVoxelState> readGrid = (_usePrimary ? _primaryCells : _scratchCells).AsReadOnlySpan();
+        Span<FluvialVoxelState> writeGrid = (_usePrimary ? _scratchCells : _primaryCells).AsSpan();
 
         // Copy readGrid to writeGrid initially
-        Array.Copy(readGrid, writeGrid, readGrid.Length);
+        readGrid.CopyTo(writeGrid);
 
         // 1. Compute Fluvial Flow Velocity & Hydraulic Head Gradients
         for (int y = 0; y < DimY; y++)
@@ -223,23 +231,23 @@ public sealed class FluvialHydrologyEngine
 
                     if (x > 0)
                     {
-                        ref var west = ref readGrid[Index(x - 1, y, z)];
+                        ref readonly var west = ref readGrid[Index(x - 1, y, z)];
                         if (west.IsWater) gradX += (west.FluidDepth - cell.FluidDepth);
                     }
                     if (x < DimX - 1)
                     {
-                        ref var east = ref readGrid[Index(x + 1, y, z)];
+                        ref readonly var east = ref readGrid[Index(x + 1, y, z)];
                         if (east.IsWater) gradX -= (east.FluidDepth - cell.FluidDepth);
                     }
 
                     if (z > 0)
                     {
-                        ref var north = ref readGrid[Index(x, y, z - 1)];
+                        ref readonly var north = ref readGrid[Index(x, y, z - 1)];
                         if (north.IsWater) gradZ += (north.FluidDepth - cell.FluidDepth);
                     }
                     if (z < DimZ - 1)
                     {
-                        ref var south = ref readGrid[Index(x, y, z + 1)];
+                        ref readonly var south = ref readGrid[Index(x, y, z + 1)];
                         if (south.IsWater) gradZ -= (south.FluidDepth - cell.FluidDepth);
                     }
 
@@ -376,7 +384,166 @@ public sealed class FluvialHydrologyEngine
         }
 
         // Swap ping-pong double buffer
-        _useGridA = !_useGridA;
+        _usePrimary = !_usePrimary;
+
+        // Couple surface runoff, riverbed sediment, and waterwheel kinetic reaction into UnifiedPotentialField
+        if (_unifiedField != null)
+        {
+            SyncToUnifiedField(microTickIndex);
+        }
+    }
+
+    /// <summary>
+    /// Attaches an authoritative <see cref="UnifiedPotentialField"/> at world origin (0, 0, 0)
+    /// and couples surface runoff and sediment transport into its 3D cells and 2D crustal projection (0B GC).
+    /// </summary>
+    public void AttachUnifiedField(UnifiedPotentialField? unifiedField) =>
+        AttachUnifiedField(unifiedField, 0, 0, 0);
+
+    /// <summary>
+    /// Attaches an authoritative <see cref="UnifiedPotentialField"/> at the specified world offset
+    /// and couples surface runoff and sediment transport into its 3D cells and 2D crustal projection (0B GC).
+    /// </summary>
+    public void AttachUnifiedField(UnifiedPotentialField? unifiedField, int offsetX, int offsetY, int offsetZ)
+    {
+        _unifiedField = unifiedField;
+        _unifiedOffsetX = offsetX;
+        _unifiedOffsetY = offsetY;
+        _unifiedOffsetZ = offsetZ;
+
+        if (unifiedField != null)
+        {
+            SyncToUnifiedField(SimulationTicks);
+        }
+    }
+
+    /// <summary>
+    /// Synchronizes fluvial surface runoff, suspended/deposited silt, and waterwheel kinetic shear
+    /// into the attached <see cref="UnifiedPotentialField"/> (0B steady-state GC).
+    /// </summary>
+    public int SyncToUnifiedField(ulong microTickIndex = 0UL)
+    {
+        UnifiedPotentialField? field = _unifiedField;
+        if (field == null) return 0;
+
+        ReadOnlySpan<FluvialVoxelState> grid = (_usePrimary ? _primaryCells : _scratchCells).AsReadOnlySpan();
+        int synced = 0;
+
+        for (int z = 0; z < DimZ; z++)
+        {
+            int wz = _unifiedOffsetZ + z;
+            for (int x = 0; x < DimX; x++)
+            {
+                int wx = _unifiedOffsetX + x;
+                float columnWaterDepthM = 0.0f;
+                float columnSiltLoadKg = 0.0f;
+                float highestElevationM = _unifiedOffsetY;
+
+                for (int y = 0; y < DimY; y++)
+                {
+                    int wy = _unifiedOffsetY + y;
+                    ref readonly FluvialVoxelState cell = ref grid[Index(x, y, z)];
+
+                    if (cell.IsWater || cell.IsSolid || cell.IsRiverbed || cell.FluidDepthByte > 0)
+                    {
+                        highestElevationM = wy + (cell.IsWater ? cell.FluidDepth : 0.0f);
+                    }
+
+                    float waterDepthM = cell.IsWater ? cell.FluidDepth : 0.0f;
+                    columnWaterDepthM += waterDepthM;
+
+                    float siltKg = (cell.SuspendedSilt + cell.BedSiltDeposit) * 20.0f;
+                    columnSiltLoadKg += siltKg;
+
+                    bool exists = field.TryGetCell(wx, wy, wz, out UnifiedCellState uCell);
+                    bool hasState = cell.IsWater || cell.IsSolid || cell.IsRiverbed ||
+                                    cell.FluidDepthByte > 0 || cell.SuspendedSiltByte > 0 || cell.BedSiltDepositByte > 0;
+                    if (!exists && !hasState)
+                    {
+                        continue;
+                    }
+
+                    if (!exists)
+                    {
+                        uCell = UnifiedCellState.CreateDefault();
+                    }
+
+                    float waterMassKg = waterDepthM * WaterDensityKgM3;
+                    uCell.WaterMassKg = waterMassKg;
+                    uCell.HydrostaticHeadMeters = waterDepthM;
+                    uCell.SiltMassKg = siltKg;
+
+                    float totalMass = waterMassKg + siltKg;
+                    uCell.SlurryPackingFraction = (!cell.IsSolid && totalMass > 1e-4f)
+                        ? Math.Clamp(siltKg / (totalMass + 1e-4f), 0.0f, UnifiedCellState.MaxSlurryPackingFraction)
+                        : 0.0f;
+
+                    if (cell.IsWater || cell.BedSiltDepositByte > 0)
+                    {
+                        uCell.SubstrateMoisture01 = 1.0f;
+                    }
+
+                    if (cell.BedSiltDepositByte > 0)
+                    {
+                        uCell.NutrientCarbonMassKg = MathF.Max(uCell.NutrientCarbonMassKg, cell.BedSiltDeposit * 2.0f);
+                    }
+
+                    uCell.AccumulatedFluidFluxKg = 0.0f;
+
+                    ushort flags = (ushort)(uCell.Flags | (ushort)UnifiedCellFlags.Active);
+                    if (cell.IsSolid) flags |= (ushort)UnifiedCellFlags.Solid;
+                    else flags &= (ushort)~UnifiedCellFlags.Solid;
+
+                    if (cell.IsWater && cell.FluidDepthByte > 0) flags |= (ushort)UnifiedCellFlags.Fluid;
+                    else flags &= (ushort)~UnifiedCellFlags.Fluid;
+
+                    if ((cell.IsWater && cell.FluidDepthByte >= 255) || cell.BedSiltDepositByte > 0)
+                        flags |= (ushort)UnifiedCellFlags.Saturated;
+                    else
+                        flags &= (ushort)~UnifiedCellFlags.Saturated;
+
+                    uCell.Flags = flags;
+                    uCell.MaterialIdRaw = cell.MaterialCode != 0
+                        ? cell.MaterialCode
+                        : (cell.IsWater ? (ushort)MaterialId.LiquidWater : (ushort)0);
+
+                    if (field.SetCell(wx, wy, wz, in uCell))
+                    {
+                        synced++;
+                    }
+                }
+
+                // Couple surface runoff column onto 2D crustal projection when within crustal bounds
+                if (field.TryGetCrustalCell(wx, wz, out CrustalProjectionCell crustal))
+                {
+                    crustal.SurfaceWaterDepthMeters = columnWaterDepthM;
+                    crustal.RunoffMassKg = columnWaterDepthM * WaterDensityKgM3;
+                    crustal.SiltLoadKg = columnSiltLoadKg;
+                    crustal.ElevationMeters = highestElevationM;
+                    crustal.LastImpulseTick = microTickIndex;
+                    field.SetCrustalCell(wx, wz, in crustal);
+                }
+            }
+        }
+
+        // Couple mechanical waterwheel hydrodynamic reaction into crustal shear stress
+        for (int i = 0; i < _waterwheelCount; i++)
+        {
+            ref readonly MechanicalWaterwheel wheel = ref _waterwheels[i];
+            if (wheel.OutputTorqueNm <= 0.0f) continue;
+
+            int wx = _unifiedOffsetX + Math.Clamp((int)wheel.Position.X, 0, DimX - 1);
+            int wz = _unifiedOffsetZ + Math.Clamp((int)wheel.Position.Z, 0, DimZ - 1);
+            if (field.TryGetCrustalCell(wx, wz, out CrustalProjectionCell crustal))
+            {
+                float paddleArea = MathF.Max(0.1f, wheel.Width * MathF.Max(0.1f, wheel.SubmergedDepth));
+                crustal.ShearStressPa = wheel.OutputTorqueNm / (MathF.Max(0.1f, wheel.Radius) * paddleArea);
+                crustal.LastImpulseTick = microTickIndex;
+                field.SetCrustalCell(wx, wz, in crustal);
+            }
+        }
+
+        return synced;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -400,7 +567,7 @@ public sealed class FluvialHydrologyEngine
     /// </summary>
     public int CalculateTotalSedimentMass()
     {
-        var grid = _useGridA ? _gridA : _gridB;
+        ReadOnlySpan<FluvialVoxelState> grid = (_usePrimary ? _primaryCells : _scratchCells).AsReadOnlySpan();
         int sum = 0;
         for (int i = 0; i < grid.Length; i++)
         {

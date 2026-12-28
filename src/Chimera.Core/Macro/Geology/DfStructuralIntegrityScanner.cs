@@ -1,7 +1,10 @@
 using System;
+using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Threading;
+using Chimera.Core.Common;
 using Chimera.Core.Macro.Materials;
+using Chimera.Core.Simulation;
 using Chimera.Core.Voxels;
 
 namespace Chimera.Core.Macro.Geology;
@@ -44,23 +47,71 @@ public static class DfStructuralIntegrityScanner
     // Fixed capacity buffer for multi-source BFS structural scanning (scaled for macro-structures & mega-trees)
     private const int MaxScanBufferSize = 65536;
 
+    private static UnifiedPotentialField? _unifiedField;
+    private static CausalFluxBus? _fluxBus;
+
     private static readonly ThreadLocal<StructuralScanBuffers> ScanBuffers = new(() => new StructuralScanBuffers(MaxScanBufferSize));
+
+    /// <summary>
+    /// Attaches or detaches a shared <see cref="UnifiedPotentialField"/> for reading/writing cell elastic stress and fracture state.
+    /// </summary>
+    public static void AttachUnifiedField(UnifiedPotentialField? field) => _unifiedField = field;
+
+    /// <summary>
+    /// Attaches or detaches a shared <see cref="CausalFluxBus"/> for emitting <see cref="CausalFluxKind.StructuralCaveIn"/> quanta.
+    /// </summary>
+    public static void AttachFluxBus(CausalFluxBus? bus) => _fluxBus = bus;
+
+    private static float ComputeStressAdjustedMaxSpan(MaterialId materialId, float baseMaxSpan, in UnifiedCellState cell)
+    {
+        if (cell.ElasticStressPa <= 0.0f && cell.FractureDamage01 <= 0.0f)
+        {
+            return baseMaxSpan;
+        }
+
+        var props = MaterialRegistry.GetProperties(materialId);
+        var tensor = props.ToDfMaterialTensor();
+        float bendingFracturePa = MathF.Max(10_000.0f, tensor.BendingFracture * 1000.0f);
+        float stressRatio = float.IsFinite(cell.ElasticStressPa) && cell.ElasticStressPa > 0.0f
+            ? Math.Clamp(cell.ElasticStressPa / bendingFracturePa, 0.0f, 1.0f)
+            : 0.0f;
+        float damagePenalty = float.IsFinite(cell.FractureDamage01)
+            ? Math.Clamp(cell.FractureDamage01, 0.0f, 0.95f)
+            : 0.0f;
+
+        float factor = MathF.Max(0.1f, 1.0f - (0.5f * stressRatio) - (0.4f * damagePenalty));
+        return baseMaxSpan * factor;
+    }
+
+    private static float ComputeCantileverStressPa(MaterialId materialId, int distanceToPillarVoxels, float beamThicknessMeters = 1.0f)
+    {
+        if (distanceToPillarVoxels <= 0)
+        {
+            return 0.0f;
+        }
+
+        var props = MaterialRegistry.GetProperties(materialId);
+        float density = MathF.Max(100.0f, props.SolidDensity);
+        float t = MathF.Max(0.25f, beamThicknessMeters);
+        float len = distanceToPillarVoxels;
+        return (3.0f * density * EarthGravity * len * len) / t;
+    }
 
     private sealed class StructuralScanBuffers
     {
-        public readonly short[] Distances;
-        public readonly short[] QueueX;
-        public readonly short[] QueueY;
-        public readonly short[] QueueZ;
-        public readonly CollapsingVoxelRecord[] Collapsing;
+        public readonly ContiguousBuffer<short> Distances;
+        public readonly ContiguousBuffer<short> QueueX;
+        public readonly ContiguousBuffer<short> QueueY;
+        public readonly ContiguousBuffer<short> QueueZ;
+        public readonly ContiguousBuffer<CollapsingVoxelRecord> Collapsing;
 
         public StructuralScanBuffers(int capacity)
         {
-            Distances = new short[capacity];
-            QueueX = new short[capacity];
-            QueueY = new short[capacity];
-            QueueZ = new short[capacity];
-            Collapsing = new CollapsingVoxelRecord[8192];
+            Distances = new ContiguousBuffer<short>(capacity) { Count = capacity };
+            QueueX = new ContiguousBuffer<short>(capacity) { Count = capacity };
+            QueueY = new ContiguousBuffer<short>(capacity) { Count = capacity };
+            QueueZ = new ContiguousBuffer<short>(capacity) { Count = capacity };
+            Collapsing = new ContiguousBuffer<CollapsingVoxelRecord>(8192) { Count = 8192 };
         }
     }
 
@@ -183,6 +234,11 @@ public static class DfStructuralIntegrityScanner
         }
 
         maxAllowedSpan = CalculateMaxUnsupportedSpan(targetVoxel.Material);
+        var unifiedField = _unifiedField;
+        if (unifiedField != null && unifiedField.TryGetCell(x, y, z, out UnifiedCellState initialCell))
+        {
+            maxAllowedSpan = ComputeStressAdjustedMaxSpan(targetVoxel.Material, maxAllowedSpan, in initialCell);
+        }
 
         // Check if directly grounded from below
         if (IsColumnGrounded(world, x, y, z))
@@ -199,13 +255,13 @@ public static class DfStructuralIntegrityScanner
         int sz = r * 2 + 1;
         int totalVoxels = sx * sy * sz;
 
-        if (totalVoxels > buffers.Distances.Length)
+        if (totalVoxels > buffers.Distances.Capacity)
         {
             distanceToPillar = int.MaxValue;
             return false;
         }
 
-        Array.Fill(buffers.Distances, (short)-1, 0, totalVoxels);
+        buffers.Distances.AsSpan().Slice(0, totalVoxels).Fill(-1);
 
         int head = 0;
         int tail = 0;
@@ -259,6 +315,26 @@ public static class DfStructuralIntegrityScanner
             if (cx == targetLx && cy == targetLy && cz == targetLz)
             {
                 distanceToPillar = dist;
+                if (unifiedField != null && dist > 0)
+                {
+                    float stressPa = ComputeCantileverStressPa(targetVoxel.Material, dist);
+                    if (unifiedField.TryGetCell(x, y, z, out UnifiedCellState existing))
+                    {
+                        if (stressPa > existing.ElasticStressPa)
+                        {
+                            existing.ElasticStressPa = stressPa;
+                            unifiedField.SetCell(x, y, z, in existing);
+                        }
+                    }
+                    else
+                    {
+                        UnifiedCellState cellState = UnifiedCellState.CreateDefault();
+                        cellState.MaterialIdRaw = (ushort)targetVoxel.Material;
+                        cellState.Flags |= (ushort)UnifiedCellFlags.Solid;
+                        cellState.ElasticStressPa = stressPa;
+                        unifiedField.SetCell(x, y, z, in cellState);
+                    }
+                }
                 return (float)distanceToPillar <= maxAllowedSpan;
             }
 
@@ -295,6 +371,26 @@ public static class DfStructuralIntegrityScanner
         if (finalDist >= 0)
         {
             distanceToPillar = finalDist;
+            if (unifiedField != null && finalDist > 0)
+            {
+                float stressPa = ComputeCantileverStressPa(targetVoxel.Material, finalDist);
+                if (unifiedField.TryGetCell(x, y, z, out UnifiedCellState existing))
+                {
+                    if (stressPa > existing.ElasticStressPa)
+                    {
+                        existing.ElasticStressPa = stressPa;
+                        unifiedField.SetCell(x, y, z, in existing);
+                    }
+                }
+                else
+                {
+                    UnifiedCellState cellState = UnifiedCellState.CreateDefault();
+                    cellState.MaterialIdRaw = (ushort)targetVoxel.Material;
+                    cellState.Flags |= (ushort)UnifiedCellFlags.Solid;
+                    cellState.ElasticStressPa = stressPa;
+                    unifiedField.SetCell(x, y, z, in cellState);
+                }
+            }
             return (float)distanceToPillar <= maxAllowedSpan;
         }
 
@@ -313,6 +409,31 @@ public static class DfStructuralIntegrityScanner
         VoxelWorld world,
         int originX, int originY, int originZ,
         Span<DfCaveInEvent> eventsBuffer,
+        int scanRadius = 8,
+        int scanHeight = 16)
+    {
+        return ScanAndExecuteCaveIns(
+            world,
+            originX,
+            originY,
+            originZ,
+            eventsBuffer,
+            _unifiedField,
+            _fluxBus,
+            scanRadius,
+            scanHeight);
+    }
+
+    /// <summary>
+    /// Overload accepting explicit <see cref="UnifiedPotentialField"/> and <see cref="CausalFluxBus"/>
+    /// instances for deterministic coupling with zero steady-state heap allocations.
+    /// </summary>
+    public static int ScanAndExecuteCaveIns(
+        VoxelWorld world,
+        int originX, int originY, int originZ,
+        Span<DfCaveInEvent> eventsBuffer,
+        UnifiedPotentialField? unifiedField,
+        CausalFluxBus? fluxBus,
         int scanRadius = 8,
         int scanHeight = 16)
     {
@@ -335,15 +456,15 @@ public static class DfStructuralIntegrityScanner
             return 0;
         }
 
-        if (totalVoxels > buffers.Distances.Length)
+        if (totalVoxels > buffers.Distances.Capacity)
         {
             // Bounding box exceeds buffer capacity; clamp height
-            sy = buffers.Distances.Length / (sx * sz);
+            sy = buffers.Distances.Capacity / (sx * sz);
             maxY = minY + sy - 1;
             totalVoxels = sx * sy * sz;
         }
 
-        Array.Fill(buffers.Distances, (short)-1, 0, totalVoxels);
+        buffers.Distances.AsSpan().Slice(0, totalVoxels).Fill(-1);
 
         int head = 0;
         int tail = 0;
@@ -454,12 +575,43 @@ public static class DfStructuralIntegrityScanner
                     short dist = buffers.Distances[idx];
                     float maxSpan = CalculateMaxUnsupportedSpan(voxel.Material);
 
+                    bool hasUnifiedCell = false;
+                    UnifiedCellState unifiedCell = default;
+                    if (unifiedField != null)
+                    {
+                        hasUnifiedCell = unifiedField.TryGetCell(wx, wy, wz, out unifiedCell);
+                        if (hasUnifiedCell)
+                        {
+                            maxSpan = ComputeStressAdjustedMaxSpan(voxel.Material, maxSpan, in unifiedCell);
+                        }
+                    }
+
                     // Unreached (floating) or distance exceeds cantilever beam max span
                     if (dist == -1 || (float)dist > maxSpan)
                     {
-                        if (collapsingCount < buffers.Collapsing.Length)
+                        if (collapsingCount < buffers.Collapsing.Capacity)
                         {
                             buffers.Collapsing[collapsingCount++] = new CollapsingVoxelRecord(wx, wy, wz, voxel.Material);
+                        }
+                    }
+                    else if (unifiedField != null && dist > 0)
+                    {
+                        float cantileverStressPa = ComputeCantileverStressPa(voxel.Material, dist);
+                        if (hasUnifiedCell)
+                        {
+                            if (cantileverStressPa > unifiedCell.ElasticStressPa)
+                            {
+                                unifiedCell.ElasticStressPa = cantileverStressPa;
+                                unifiedField.SetCell(wx, wy, wz, in unifiedCell);
+                            }
+                        }
+                        else
+                        {
+                            UnifiedCellState newCell = UnifiedCellState.CreateDefault();
+                            newCell.MaterialIdRaw = (ushort)voxel.Material;
+                            newCell.Flags |= (ushort)UnifiedCellFlags.Solid;
+                            newCell.ElasticStressPa = cantileverStressPa;
+                            unifiedField.SetCell(wx, wy, wz, in newCell);
                         }
                     }
                 }
@@ -472,10 +624,16 @@ public static class DfStructuralIntegrityScanner
         }
 
         // 4. Sort collapsing blocks by Y ascending (lowest Y falls and settles first)
-        buffers.Collapsing.AsSpan(0, collapsingCount).Sort();
+        buffers.Collapsing.AsSpan().Slice(0, collapsingCount).Sort();
 
         // 5. Execute Cave-In Collapses & Debris Placement
         int eventsWritten = 0;
+        double sumCollapseX = 0.0;
+        double sumCollapseY = 0.0;
+        double sumCollapseZ = 0.0;
+        float totalCollapseEnergyJ = 0.0f;
+        int collapsedForFlux = 0;
+
         for (int i = 0; i < collapsingCount; i++)
         {
             var item = buffers.Collapsing[i];
@@ -505,7 +663,7 @@ public static class DfStructuralIntegrityScanner
             float kineticEnergy = 0.5f * massKg * impactVelocity * impactVelocity;
 
             // Remove from ceiling / floating location
-            world.SetVoxel(item.X, item.Y, item.Z, Voxel.Air);
+            UnifiedPotentialField.CommitConservativeVoxelSet(world, item.X, item.Y, item.Z, Voxel.Air, unifiedField);
 
             // Compute impact shatter strain & gravel fragmentation continuously from kinetic energy vs ImpactFracture
             float fractureRefJ = MathF.Max(1000.0f, props.ImpactFracture * 4.0f);
@@ -518,11 +676,38 @@ public static class DfStructuralIntegrityScanner
                 siltLevel03: currentVoxel.Sliders.MudSiltLevel);
 
             // Place physically fractured impact debris at floor level
-            world.SetVoxel(
+            UnifiedPotentialField.CommitConservativeVoxelSet(
+                world,
                 item.X,
                 landingY,
                 item.Z,
-                Voxel.CreateSolid(item.Material, currentVoxel.TemperatureK, currentVoxel.Bioluminescence, impactSliders));
+                Voxel.CreateSolid(item.Material, currentVoxel.TemperatureK, currentVoxel.Bioluminescence, impactSliders),
+                unifiedField);
+
+            if (unifiedField != null)
+            {
+                if (unifiedField.TryGetCell(item.X, item.Y, item.Z, out UnifiedCellState originCell))
+                {
+                    originCell.ElasticStressPa = 0.0f;
+                    originCell.FractureDamage01 = 1.0f;
+                    originCell.Flags = (ushort)((originCell.Flags | (ushort)UnifiedCellFlags.Fractured) & ~(ushort)UnifiedCellFlags.Solid);
+                    unifiedField.SetCell(item.X, item.Y, item.Z, in originCell);
+                }
+
+                unifiedField.AddElasticStress(
+                    item.X,
+                    landingY,
+                    item.Z,
+                    kineticEnergy,
+                    shatter01,
+                    Math.Clamp(impactVelocity * 0.1f, 0.0f, 10.0f));
+            }
+
+            sumCollapseX += item.X;
+            sumCollapseY += item.Y;
+            sumCollapseZ += item.Z;
+            totalCollapseEnergyJ += kineticEnergy;
+            collapsedForFlux++;
 
             if (eventsWritten < eventsBuffer.Length)
             {
@@ -534,6 +719,24 @@ public static class DfStructuralIntegrityScanner
                     impactY: landingY
                 );
             }
+        }
+
+        if (fluxBus != null && collapsedForFlux > 0)
+        {
+            Vector3 centroid = new(
+                (float)(sumCollapseX / collapsedForFlux),
+                (float)(sumCollapseY / collapsedForFlux),
+                (float)(sumCollapseZ / collapsedForFlux));
+            float mag = Math.Clamp(MathF.Log10(MathF.Max(10.0f, totalCollapseEnergyJ)) * 0.45f, 0.35f, 6.0f);
+            float radiusM = Math.Clamp(scanRadius * 1.5f, 8.0f, 48.0f);
+            ulong emitTick = unifiedField != null ? unifiedField.CurrentMicroTick : 0UL;
+            fluxBus.Emit(CausalFluxQuantum.Create(
+                centroid,
+                mag,
+                radiusM,
+                emitTick,
+                CausalFluxKind.StructuralCaveIn,
+                sourcePillarId: 3));
         }
 
         return eventsWritten;

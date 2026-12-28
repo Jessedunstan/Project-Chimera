@@ -13,6 +13,8 @@ using System;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Chimera.Core.Macro.Materials;
+using Chimera.Core.Physics;
+using Chimera.Core.Simulation;
 
 namespace Chimera.Core.Macro.Mechanisms
 {
@@ -62,9 +64,10 @@ namespace Chimera.Core.Macro.Mechanisms
     }
 
     /// <summary>
-    /// Pure C# Geothermal Steam Vent & Turbine Power Engine.
-    /// Computes steam expansion, choked sonic nozzle discharge, turbine kinetic work extraction,
-    /// and pressure relief safety pops with zero steady-state heap allocations.
+    /// Pure C# Geothermal Steam Vent &amp; Turbine Power Adapter.
+    /// Delegates vent nozzle thermodynamics, choked sonic discharge, and impulse turbine work extraction
+    /// to <see cref="GeothermalSteamTurbineEngine"/> + <see cref="UnifiedPotentialField"/> with zero
+    /// steady-state heap allocations.
     /// </summary>
     public static class GeothermalSteamVentEngine
     {
@@ -74,6 +77,19 @@ namespace Chimera.Core.Macro.Mechanisms
         public const float SteamSpecificHeatRatioGamma = 1.33f;  // Adiabatic index for superheated steam
         public const float DefaultNozzleAreaM2 = 0.008f;         // 80 cm² orifice
         public const float TurbineEfficiencyEta = 0.72f;         // 72% impulse turbine blade efficiency
+
+        private static UnifiedPotentialField? _unifiedField;
+
+        public static UnifiedPotentialField? UnifiedField => _unifiedField;
+
+        /// <summary>
+        /// Attaches or detaches a shared <see cref="UnifiedPotentialField"/> for geothermal vent
+        /// reservoir coupling and exhaust steam/enthalpy injection.
+        /// </summary>
+        public static void AttachUnifiedField(UnifiedPotentialField? unifiedField)
+        {
+            _unifiedField = unifiedField;
+        }
 
         /// <summary>
         /// Creates a default initialized geothermal steam vent.
@@ -108,81 +124,79 @@ namespace Chimera.Core.Macro.Mechanisms
 
         /// <summary>
         /// Evaluates geothermal steam recharge, choked nozzle expansion, safety valve release,
-        /// and turbine work extraction across a discrete 60Hz simulation step (dt = 1/60s).
+        /// and turbine work extraction across a discrete 60Hz simulation step (dt = 1/60s),
+        /// delegating nozzle thermodynamics to <see cref="GeothermalSteamTurbineEngine"/> and
+        /// attached <see cref="UnifiedPotentialField"/>.
         /// </summary>
         public static void StepSteamKinetics(
             ref GeothermalSteamVentState state,
             float rechargePressureRateKPaPerSec = 45.0f,
-            float dtSeconds = 0.01666667f)
+            float dtSeconds = 0.01666667f) =>
+            StepSteamKinetics(ref state, rechargePressureRateKPaPerSec, dtSeconds, null);
+
+        /// <summary>
+        /// Overload allowing explicit <see cref="UnifiedPotentialField"/> coupling for vent reservoir
+        /// thermal sourcing and steam/enthalpy exhaust injection (0B steady-state GC).
+        /// </summary>
+        public static void StepSteamKinetics(
+            ref GeothermalSteamVentState state,
+            float rechargePressureRateKPaPerSec,
+            float dtSeconds,
+            UnifiedPotentialField? unifiedField)
         {
-            // Continuous deep-crust geothermal steam accumulation
-            state.ReservoirPressureKPa += MathF.Max(0.0f, rechargePressureRateKPaPerSec) * dtSeconds;
+            unifiedField ??= _unifiedField;
 
-            // Automatic safety pressure relief valve trigger
-            if (state.ReservoirPressureKPa >= state.ReliefValveThresholdKPa)
+            float effectiveRechargeKPaPerSec = MathF.Max(0.0f, rechargePressureRateKPaPerSec);
+            if (unifiedField != null)
             {
-                state.IsReliefValveOpen = 1;
-            }
-            else if (state.IsReliefValveOpen == 1 && state.ReservoirPressureKPa < state.ReliefValveThresholdKPa * 0.75f)
-            {
-                // Reseat safety valve when pressure drops below 75% threshold
-                state.IsReliefValveOpen = 0;
-            }
-
-            // Determine effective discharge orifice area
-            float effectiveAreaM2 = 0.0f;
-            if (state.IsTurbineConnected == 1)
-            {
-                effectiveAreaM2 += DefaultNozzleAreaM2;
-            }
-            if (state.IsReliefValveOpen == 1)
-            {
-                effectiveAreaM2 += DefaultNozzleAreaM2 * 1.5f; // Wide-bore bypass relief valve
+                int vx = (int)MathF.Floor(state.Position.X);
+                int vy = (int)MathF.Floor(state.Position.Y);
+                int vz = (int)MathF.Floor(state.Position.Z);
+                if (unifiedField.TryGetCell(vx, vy, vz, out UnifiedCellState reservoirCell))
+                {
+                    if (reservoirCell.TemperatureKelvin > 373.15f)
+                    {
+                        float blend = Math.Clamp(0.5f * dtSeconds, 0.0f, 1.0f);
+                        state.SteamTemperatureKelvin += (reservoirCell.TemperatureKelvin - state.SteamTemperatureKelvin) * blend;
+                    }
+                    if (reservoirCell.WaterMassKg > 0.0f || reservoirCell.SteamMassKg > 0.0f)
+                    {
+                        float fluidFactor = Math.Clamp((reservoirCell.WaterMassKg + reservoirCell.SteamMassKg) / 1000.0f, 0.0f, 1.0f);
+                        effectiveRechargeKPaPerSec += fluidFactor * 15.0f;
+                    }
+                }
             }
 
-            if (effectiveAreaM2 <= 0.0f || state.ReservoirPressureKPa <= AmbientPressureKPa)
+            GeothermalSteamTurbineEngine.EvaluateVentNozzleThermodynamics(
+                ref state.ReservoirPressureKPa,
+                state.SteamTemperatureKelvin,
+                state.ReliefValveThresholdKPa,
+                ref state.IsReliefValveOpen,
+                state.IsTurbineConnected,
+                effectiveRechargeKPaPerSec,
+                dtSeconds,
+                DefaultNozzleAreaM2,
+                SpecificGasConstantSteamR,
+                SteamSpecificHeatRatioGamma,
+                TurbineEfficiencyEta,
+                out state.MassFlowRateKgPerSec,
+                out state.JetVelocityMps,
+                out state.TurbinePowerOutputWatts,
+                ref state.TurbineRpm,
+                out float exhaustHeatKw,
+                out float exhaustSteamKg);
+
+            if (unifiedField != null && (exhaustHeatKw > 0.0f || exhaustSteamKg > 0.0f))
             {
-                state.MassFlowRateKgPerSec = 0.0f;
-                state.JetVelocityMps = 0.0f;
-                state.TurbinePowerOutputWatts = 0.0f;
-                state.TurbineRpm = MathF.Max(0.0f, state.TurbineRpm - 20.0f * dtSeconds);
-                return;
-            }
-
-            // Ideal gas density of superheated steam: rho = P / (R * T)
-            float pressurePa = state.ReservoirPressureKPa * 1000.0f;
-            float steamDensityKgPerM3 = pressurePa / (SpecificGasConstantSteamR * state.SteamTemperatureKelvin);
-
-            // Choked sonic flow velocity: v_sonic = sqrt(gamma * R * T)
-            float sonicVelocityMps = MathF.Sqrt(SteamSpecificHeatRatioGamma * SpecificGasConstantSteamR * state.SteamTemperatureKelvin);
-            state.JetVelocityMps = sonicVelocityMps;
-
-            // Choked mass flow rate: m_dot = C_d * A * P * sqrt(gamma / (R * T)) * (2 / (gamma + 1))^((gamma + 1) / (2 * (gamma - 1)))
-            float chokedCoefficient = MathF.Pow(2.0f / (SteamSpecificHeatRatioGamma + 1.0f), (SteamSpecificHeatRatioGamma + 1.0f) / (2.0f * (SteamSpecificHeatRatioGamma - 1.0f)));
-            state.MassFlowRateKgPerSec = 0.85f * effectiveAreaM2 * pressurePa * MathF.Sqrt(SteamSpecificHeatRatioGamma / (SpecificGasConstantSteamR * state.SteamTemperatureKelvin)) * chokedCoefficient;
-
-            // Pressure drawdown from mass evacuation
-            float pressureDrawdownRateKPa = (state.MassFlowRateKgPerSec * 12.5f) * dtSeconds;
-            state.ReservoirPressureKPa = MathF.Max(AmbientPressureKPa, state.ReservoirPressureKPa - pressureDrawdownRateKPa);
-
-            // Turbine power extraction from kinetic steam jet
-            if (state.IsTurbineConnected == 1)
-            {
-                // Kinetic jet power: P_jet = 0.5 * m_dot * v^2
-                float turbineSteamPortion = DefaultNozzleAreaM2 / effectiveAreaM2;
-                float turbineMassFlow = state.MassFlowRateKgPerSec * turbineSteamPortion;
-                float jetPowerWatts = 0.5f * turbineMassFlow * (state.JetVelocityMps * state.JetVelocityMps);
-
-                state.TurbinePowerOutputWatts = jetPowerWatts * TurbineEfficiencyEta;
-
-                // Turbine rotor RPM kinetics: target RPM proportional to steam jet velocity
-                float targetRpm = (state.JetVelocityMps / (MathF.PI * 0.40f)) * 60.0f; // 400mm turbine rotor
-                state.TurbineRpm = float.Lerp(state.TurbineRpm, targetRpm, 4.0f * dtSeconds);
-            }
-            else
-            {
-                state.TurbinePowerOutputWatts = 0.0f;
-                state.TurbineRpm = MathF.Max(0.0f, state.TurbineRpm - 25.0f * dtSeconds);
+                float reliefOverpressureKPa = state.IsReliefValveOpen == 1
+                    ? MathF.Max(0.0f, state.ReservoirPressureKPa - AmbientPressureKPa)
+                    : 0.0f;
+                GeothermalSteamTurbineEngine.InjectVentExhaust(
+                    unifiedField,
+                    state.Position,
+                    exhaustHeatKw,
+                    exhaustSteamKg,
+                    reliefOverpressureKPa);
             }
         }
 
