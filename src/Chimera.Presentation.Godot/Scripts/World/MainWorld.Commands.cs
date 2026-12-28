@@ -138,6 +138,8 @@ public partial class MainWorld
         if ((verb == "/sporelantern" || verb == "/sporelanterns") && HandleBioluminescentSporeLanternsCommand(parts)) return;
         if (verb == "/mhdpump" && HandleMagnetohydrodynamicBrinePumpsCommand(parts)) return;
         if ((verb == "/whistle" || verb == "/barowhistle") && HandleBarometricCavernWhistlesCommand(parts)) return;
+        if (verb == "/maglev" && HandleSuperconductingFluxLevitationCommand(parts)) return;
+        if (verb == "/precipitate" && HandleGeochemicalMineralPrecipitatorsCommand(parts)) return;
         if (HandleMultiplayerPortalCommand(parts)) return;
         if (!isSlashCommand && TryHandleVoiceCommandFallback(dispatchCmd)) return;
         if (TryAnswerUnknownVoiceLine(cmd)) return;

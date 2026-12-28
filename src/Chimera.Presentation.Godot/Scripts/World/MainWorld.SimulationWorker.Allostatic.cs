@@ -39,6 +39,8 @@ public partial class MainWorld
     private GeothermalThermodynamicsEngine? _attachedGraduatedGeothermal;
     private CryogenicBrinePipeEngine? _attachedCryoBrine;
     private GeothermalSteamTurbineEngine? _attachedGeothermalTurbine;
+    private SuperconductingFluxLevitationEngine? _attachedMaglevEngine;
+    private GeochemicalMineralPrecipitatorEngine? _attachedPrecipitatorEngine;
     private DetonateStructuralJointEngine? _attachedDetonate;
     private MicroSeismicAcousticsEngine? _attachedMicroSeismic;
     private TectonicSeismicGridEngine? _attachedTectonicSeismic;
@@ -401,6 +403,33 @@ public partial class MainWorld
             _offscreenEcosystem.AttachUnifiedField(_unifiedPotentialField);
             _attachedOffscreenEco = _offscreenEcosystem;
         }
+
+        // Cluster 5: Superconducting Flux-Pinning & Geochemical Mineral Precipitators
+        if (_maglevEngine != null && !ReferenceEquals(_attachedMaglevEngine, _maglevEngine))
+        {
+            lock (_maglevLock)
+            {
+                if (_maglevEngine != null && !ReferenceEquals(_attachedMaglevEngine, _maglevEngine))
+                {
+                    _maglevEngine.AttachFluxBus(_causalFluxBus);
+                    _maglevEngine.AttachUnifiedField(_unifiedPotentialField);
+                    _attachedMaglevEngine = _maglevEngine;
+                }
+            }
+        }
+
+        if (_precipitatorEngine != null && !ReferenceEquals(_attachedPrecipitatorEngine, _precipitatorEngine))
+        {
+            lock (_precipitatorLock)
+            {
+                if (_precipitatorEngine != null && !ReferenceEquals(_attachedPrecipitatorEngine, _precipitatorEngine))
+                {
+                    _precipitatorEngine.AttachFluxBus(_causalFluxBus);
+                    _precipitatorEngine.AttachUnifiedField(_unifiedPotentialField);
+                    _attachedPrecipitatorEngine = _precipitatorEngine;
+                }
+            }
+        }
     }
 
     private void StepHeroUnifiedSomatic(ulong microTick)
@@ -530,12 +559,14 @@ public partial class MainWorld
             StepMyceliumTelegraph(microTick);
             StepMagnetohydrodynamicBrinePumps(microTick);
             StepBarometricCavernWhistles(microTick);
+            StepSuperconductingFluxLevitation(microTick);
         }
         if (ShouldStepAtMinimumTier(in _allostaticPhysicsRelayState, microTick, AllostaticPriority.Divisor15Hz, phaseOffset: 3))
         {
             StepElectrostaticPrecipitators(microTick);
             StepAcousticCavernSonar(microTick);
             StepThermoelectricPeltierCoolers(microTick);
+            StepGeochemicalMineralPrecipitators(microTick);
         }
     }
 }

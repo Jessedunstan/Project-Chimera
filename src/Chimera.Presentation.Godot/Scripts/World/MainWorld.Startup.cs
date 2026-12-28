@@ -251,6 +251,8 @@ public partial class MainWorld
         InitBioluminescentSporeLanterns();
         InitMagnetohydrodynamicBrinePumps();
         InitBarometricCavernWhistles();
+        InitSuperconductingFluxLevitation();
+        InitGeochemicalMineralPrecipitators();
         if (_isRadialHollowEarthMode)
         {
             InitRadialHollowEarth();

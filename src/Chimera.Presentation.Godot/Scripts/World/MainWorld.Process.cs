@@ -94,6 +94,8 @@ public partial class MainWorld
         RenderBioluminescentSporeLanterns();
         RenderMagnetohydrodynamicBrinePumps();
         RenderBarometricCavernWhistles();
+        RenderSuperconductingFluxLevitation();
+        RenderGeochemicalMineralPrecipitators();
         ProcessHeroFluidAndCaveInEvents();
         if (_fluidVfxSite != null)
         {
