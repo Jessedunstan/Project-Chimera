@@ -249,6 +249,8 @@ public partial class MainWorld
         InitAcousticCavernSonar();
         InitThermoelectricPeltierCoolers();
         InitBioluminescentSporeLanterns();
+        InitMagnetohydrodynamicBrinePumps();
+        InitBarometricCavernWhistles();
         if (_isRadialHollowEarthMode)
         {
             InitRadialHollowEarth();

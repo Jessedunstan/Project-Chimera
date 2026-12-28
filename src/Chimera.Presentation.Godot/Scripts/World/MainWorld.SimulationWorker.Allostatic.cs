@@ -280,6 +280,8 @@ public partial class MainWorld
         {
             StepAbyssalSonar(microTick);
             StepMyceliumTelegraph(microTick);
+            StepMagnetohydrodynamicBrinePumps(microTick);
+            StepBarometricCavernWhistles(microTick);
         }
         if (ShouldStepAtMinimumTier(in _allostaticPhysicsRelayState, microTick, AllostaticPriority.Divisor15Hz, phaseOffset: 3))
         {

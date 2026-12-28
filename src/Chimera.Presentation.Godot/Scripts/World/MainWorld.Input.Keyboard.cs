@@ -104,6 +104,18 @@ public partial class MainWorld
             return true;
         }
 
+        // 0a-0. Commander Orbit entity follow release on Escape (before Pause toggle)
+        if (@event is InputEventKey followEscKey && followEscKey.Pressed && !followEscKey.Echo &&
+            followEscKey.Keycode == Key.Escape &&
+            !_isPaused &&
+            _cameraController?.Mode == CameraMode.CommanderOrbit &&
+            (_cameraController.IsCommanderFollowActive || _commanderFollowTarget.Kind != CommanderEntityKind.None))
+        {
+            ClearCommanderFollow("Esc");
+            GetViewport().SetInputAsHandled();
+            return true;
+        }
+
         // 0a. In-Game Pause Menu Toggle (Escape or [P] when no modals are open, Law VIII). It works in every fate state.
         if (@event is InputEventKey escKey && escKey.Pressed && !escKey.Echo && escKey.Keycode is Key.Escape or Key.P)
         {
@@ -219,7 +231,7 @@ public partial class MainWorld
         return false;
     }
 
-    /// <summary>Hotbar and tool keys: [F3], [B], [Q], [M], [1]-[9], [R] hone, [F] reforge. True: the event is consumed.</summary>
+    /// <summary>Hotbar and tool keys: [F3], [B], [Q], [M], [1]-[9], [R] hone, [F] mount/steer or reforge. True: the event is consumed.</summary>
     private bool TryHandleHotbarKeyInput(InputEvent @event)
     {
         // 0e. Continuous Tool Hotbar Slot Switching (Keys 1-4) & Sharpening (Key R)

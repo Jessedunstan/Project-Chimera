@@ -1,5 +1,6 @@
 using Godot;
 using Chimera.Presentation.Godot.Camera;
+using Chimera.Presentation.Godot.Voxel;
 
 namespace Chimera.Presentation.Godot.World;
 
@@ -62,19 +63,40 @@ public partial class MainWorld
 
             case "/slice":
             case "slice":
-                if (parts.Length >= 2 && int.TryParse(parts[1], out int sl))
+                if (_cameraController?.Mode != CameraMode.CommanderOrbit)
                 {
-                    _currentSliceY = Mathf.Clamp(sl, -96.0f, 256.0f);
+                    _commandChat?.AddLogMessage("[color=#ff9800]Z-slicing is restricted to Commander Orbit mode ([V] / [F5]).[/color]");
+                    break;
+                }
+
+                if (parts.Length >= 2)
+                {
+                    if (parts[1].Equals("uncap", StringComparison.OrdinalIgnoreCase)
+                        || parts[1].Equals("off", StringComparison.OrdinalIgnoreCase)
+                        || parts[1].Equals("reset", StringComparison.OrdinalIgnoreCase))
+                    {
+                        _currentSliceY = VoxelSliceCapRenderer.SliceDisabledSentinel;
+                    }
+                    else if (int.TryParse(parts[1], out int sl))
+                    {
+                        _currentSliceY = sl > 256
+                            ? VoxelSliceCapRenderer.SliceDisabledSentinel
+                            : Mathf.Clamp(sl, -96.0f, 256.0f);
+                    }
+                    else
+                    {
+                        _commandChat?.AddLogMessage("[color=#ffeb3b]Usage:[/color] /slice <Y|-96..256|uncap>");
+                        break;
+                    }
+
                     _voxelPresentation?.SetSliceY(_currentSliceY);
                     _miningOverlay?.SetSliceY(_currentSliceY);
-                    if (_currentSliceY < 200.0f && _cameraController != null)
-                    {
-                        var capAnchor = _cameraController.Mode == CameraMode.CommanderOrbit
-                            ? _cameraController.CommanderTarget
-                            : _cameraController.HeroPosition;
-                        _voxelPresentation?.UpdateSliceCap(_currentSliceY, capAnchor);
-                    }
-                    _commandChat?.AddLogMessage($"[color=#00e676]Z-slice plane set to Y={sl}[/color]");
+                    _voxelPresentation?.UpdateSliceCap(_currentSliceY, _cameraController.CommanderTarget);
+
+                    string label = _currentSliceY >= VoxelSliceCapRenderer.SliceDisabledSentinel
+                        ? "Uncapped"
+                        : $"Y={_currentSliceY:F0}";
+                    _commandChat?.AddLogMessage($"[color=#00e676]Z-slice plane set to {label}[/color]");
                 }
                 break;
 

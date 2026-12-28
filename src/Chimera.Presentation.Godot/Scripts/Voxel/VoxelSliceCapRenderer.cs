@@ -17,6 +17,7 @@ public sealed class VoxelSliceCapRenderer
 {
     private readonly MeshInstance3D _meshInstance;
     private readonly ArrayMesh _arrayMesh;
+    private readonly ShaderMaterial _capMaterial;
     private int _lastSliceY = int.MinValue;
     private int _lastCenterX = int.MinValue;
     private int _lastCenterZ = int.MinValue;
@@ -66,12 +67,16 @@ public sealed class VoxelSliceCapRenderer
 
     public VoxelSliceCapRenderer(Node3D parent, ShaderMaterial terrainMaterial)
     {
+        _capMaterial = (ShaderMaterial)terrainMaterial.Duplicate();
+        _capMaterial.SetShaderParameter("u_slice_cap_darkness", 1.0f);
+        _capMaterial.SetShaderParameter("u_slice_y", SliceDisabledSentinel);
+
         _arrayMesh = new ArrayMesh();
         _meshInstance = new MeshInstance3D
         {
             Name = "SliceCapMesh",
             Mesh = _arrayMesh,
-            MaterialOverride = terrainMaterial,
+            MaterialOverride = _capMaterial,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             Visible = false
         };
@@ -109,7 +114,9 @@ public sealed class VoxelSliceCapRenderer
         }
 
         // Active cut block layer: voxels at sliceY whose top face is at sliceY + 1
-        int sliceY = (int)MathF.Floor(currentSliceY) - 1;
+        float flooredSliceY = MathF.Floor(currentSliceY);
+        _capMaterial.SetShaderParameter("u_slice_y", flooredSliceY);
+        int sliceY = (int)flooredSliceY - 1;
         int centerX = (int)MathF.Floor(centerPos.X);
         int centerZ = (int)MathF.Floor(centerPos.Z);
 

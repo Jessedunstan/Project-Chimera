@@ -1,5 +1,6 @@
 using Godot;
 using Chimera.Presentation.Godot.Camera;
+using Chimera.Presentation.Godot.Voxel;
 
 namespace Chimera.Presentation.Godot.World;
 
@@ -123,14 +124,22 @@ public partial class MainWorld
             var focusPos = _cameraController.HeroPosition;
             var camPos = _cameraController.Camera?.GlobalPosition ?? focusPos;
             _voxelPresentation.SetCutawayFocus(focusPos, _focusAlpha, radius: 12.0f, height: 10.0f, camPos);
-            _voxelPresentation.SetSliceY(_currentSliceY);
-            if (_currentSliceY < 200.0f)
+
+            if (_cameraController.Mode != CameraMode.CommanderOrbit)
             {
-                var capAnchor = _cameraController.Mode == CameraMode.CommanderOrbit
-                    ? _cameraController.CommanderTarget
-                    : (_thirdPersonSimBotFollow && TryGetObservedSimBotPosition(out var botCapPos) ? botCapPos : _cameraController.HeroPosition);
-                _voxelPresentation.UpdateSliceCap(_currentSliceY, capAnchor);
+                _currentSliceY = VoxelSliceCapRenderer.SliceDisabledSentinel;
             }
+
+            _voxelPresentation.SetSliceY(_currentSliceY);
+            _miningOverlay?.SetSliceY(_currentSliceY);
+
+            var capAnchor = _cameraController.Mode == CameraMode.CommanderOrbit
+                ? _cameraController.CommanderTarget
+                : _cameraController.HeroPosition;
+            float effectiveSliceY = _currentSliceY < VoxelSliceCapRenderer.SliceDisabledSentinel
+                ? _currentSliceY
+                : VoxelSliceCapRenderer.SliceDisabledSentinel;
+            _voxelPresentation.UpdateSliceCap(effectiveSliceY, capAnchor);
         }
     }
 }

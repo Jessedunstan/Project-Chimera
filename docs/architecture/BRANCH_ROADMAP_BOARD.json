@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-28T00:05:00+13:00",
+  "updatedAt": "2026-12-28T06:55:00Z",
   "shaunQuickstart": "Run `git pull`, pick any branch with status `OPEN_FOR_SHAUN` (never touch `IN_PROGRESS_LOCAL` or `LOCKED_BY_PREREQ`), checkout `branchName`, execute all `milestones` under AGENTS.md, pass `scripts/verify_all.ps1` + 2-seat Read-Only Tribunal, and push the branch.",
   "branches": [
     {
@@ -30,7 +30,9 @@
         "branch_shaun_thermoelectric_peltier_coolers",
         "branch_shaun_bioluminescent_spore_lanterns",
         "branch_shaun_magnetohydrodynamic_brine_pumps",
-        "branch_shaun_barometric_cavern_whistles"
+        "branch_shaun_barometric_cavern_whistles",
+        "branch_shaun_superconducting_flux_levitation",
+        "branch_shaun_geochemical_mineral_precipitators"
       ],
       "lanePaths": [
         "src/Chimera.Core/",
@@ -447,7 +449,7 @@
       "id": "branch_shaun_magnetohydrodynamic_brine_pumps",
       "branchName": "feat/shaun-magnetohydrodynamic-brine-pumps",
       "title": "Magnetohydrodynamic Brine Pumps, Lorentz-Force Conduit Flow & Electrolysis Gas Bleed",
-      "status": "OPEN_FOR_SHAUN",
+      "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
@@ -467,7 +469,7 @@
       "id": "branch_shaun_barometric_cavern_whistles",
       "branchName": "feat/shaun-barometric-cavern-whistles",
       "title": "Barometric Cavern Whistles, Helmholtz Pressure-Drop Sirens & Draft Warning Networks",
-      "status": "OPEN_FOR_SHAUN",
+      "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
@@ -479,6 +481,46 @@
       "milestones": [
         "M1: Pure C# 0-GC BarometricCavernWhistleEngine with orifice Bernoulli draft flow, Helmholtz resonance & Strouhal vortex tone",
         "M2: Couple cavern pressure-wave warning tones to VoxelWorld sealed bulkheads, WeatherEngine & CausalFluxBus",
+        "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
+      ],
+      "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
+    },
+    {
+      "id": "branch_shaun_superconducting_flux_levitation",
+      "branchName": "feat/shaun-superconducting-flux-levitation",
+      "title": "Superconducting Flux-Pinning Levitation Pads, Meissner Quench & Cryo-Bearing Loads",
+      "status": "OPEN_FOR_SHAUN",
+      "owner": "SHAUN",
+      "prerequisites": ["trunk_main"],
+      "unlocks": [],
+      "lanePaths": [
+        "src/Chimera.Core/Physics/SuperconductingFluxLevitationEngine.cs",
+        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.SuperconductingFluxLevitation.cs",
+        "src/Chimera.Tests/Physics/SuperconductingFluxLevitationEngineTests.cs"
+      ],
+      "milestones": [
+        "M1: Pure C# 0-GC SuperconductingFluxLevitationEngine with Meissner critical-temperature curve, flux-pinning spring-damper & quench thermal runaway",
+        "M2: Couple cryo-bearing load levitation, magnetic drag & quench heat spikes to VoxelWorld, CryogenicBrinePipeEngine & CausalFluxBus",
+        "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
+      ],
+      "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
+    },
+    {
+      "id": "branch_shaun_geochemical_mineral_precipitators",
+      "branchName": "feat/shaun-geochemical-mineral-precipitators",
+      "title": "Geochemical Mineral Precipitators, Brine Supersaturation & Hydrothermal Sinter Cones",
+      "status": "OPEN_FOR_SHAUN",
+      "owner": "SHAUN",
+      "prerequisites": ["trunk_main"],
+      "unlocks": [],
+      "lanePaths": [
+        "src/Chimera.Core/Physics/GeochemicalMineralPrecipitatorEngine.cs",
+        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.GeochemicalMineralPrecipitators.cs",
+        "src/Chimera.Tests/Physics/GeochemicalMineralPrecipitatorEngineTests.cs"
+      ],
+      "milestones": [
+        "M1: Pure C# 0-GC GeochemicalMineralPrecipitatorEngine with Arrhenius solubility-supersaturation kinetics, pH/redox precipitation & scale-clogging resistance",
+        "M2: Couple mineral crystal growth & brine ore recovery to VoxelWorld, DfPressurizedHydrologyEngine & CausalFluxBus",
         "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
       ],
       "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"

@@ -2,6 +2,7 @@ using Godot;
 using Chimera.Core.Macro.Items;
 using Chimera.Core.Voxels;
 using Chimera.Presentation.Godot.Camera;
+using Chimera.Presentation.Godot.Voxel;
 using SVector3 = System.Numerics.Vector3;
 
 namespace Chimera.Presentation.Godot.World;
@@ -169,7 +170,12 @@ public partial class MainWorld
 
     private bool HandleZSliceInput(InputEvent @event)
     {
-        // 1. Mouse Wheel Z-Slicing with Ctrl (works in both Hero First-Person and Commander Orbit)
+        if (_cameraController?.Mode != CameraMode.CommanderOrbit)
+        {
+            return false;
+        }
+
+        // 1. Mouse Wheel Z-Slicing with Ctrl (Commander Orbit only)
         if (@event is InputEventMouseButton mbWheel && mbWheel.Pressed)
         {
             bool isCtrl = mbWheel.CtrlPressed || Input.IsKeyPressed(Key.Ctrl) || Input.IsPhysicalKeyPressed(Key.Ctrl);
@@ -191,52 +197,20 @@ public partial class MainWorld
             }
         }
 
-        // 2. Keyboard Z-Slicing (PageUp/PageDown, Q/E in Commander, Ctrl+Q/E in Hero)
+        // 2. Keyboard Z-Slicing (PageUp/PageDown, Q/E in Commander Orbit only)
         if (@event is InputEventKey navKey && navKey.Pressed && !navKey.Echo)
         {
-            bool isCtrl = navKey.CtrlPressed || Input.IsKeyPressed(Key.Ctrl) || Input.IsPhysicalKeyPressed(Key.Ctrl);
-
-            if (navKey.Keycode == Key.Pageup)
+            if (navKey.Keycode == Key.Pageup || navKey.Keycode == Key.E)
             {
                 StepZSlice(1.0f);
                 GetViewport().SetInputAsHandled();
                 return true;
             }
-            else if (navKey.Keycode == Key.Pagedown)
+            else if (navKey.Keycode == Key.Pagedown || navKey.Keycode == Key.Q)
             {
                 StepZSlice(-1.0f);
                 GetViewport().SetInputAsHandled();
                 return true;
-            }
-            else if (_cameraController?.Mode == CameraMode.CommanderOrbit)
-            {
-                if (navKey.Keycode == Key.E)
-                {
-                    StepZSlice(1.0f);
-                    GetViewport().SetInputAsHandled();
-                    return true;
-                }
-                else if (navKey.Keycode == Key.Q)
-                {
-                    StepZSlice(-1.0f);
-                    GetViewport().SetInputAsHandled();
-                    return true;
-                }
-            }
-            else if (_cameraController?.Mode != CameraMode.CommanderOrbit && isCtrl)
-            {
-                if (navKey.Keycode == Key.E)
-                {
-                    StepZSlice(1.0f);
-                    GetViewport().SetInputAsHandled();
-                    return true;
-                }
-                else if (navKey.Keycode == Key.Q)
-                {
-                    StepZSlice(-1.0f);
-                    GetViewport().SetInputAsHandled();
-                    return true;
-                }
             }
         }
 
@@ -245,13 +219,18 @@ public partial class MainWorld
 
     private void StepZSlice(float delta)
     {
+        if (_cameraController?.Mode != CameraMode.CommanderOrbit)
+        {
+            return;
+        }
+
         if (delta < 0.0f) // Slicing downwards into terrain
         {
-            if (_currentSliceY >= 200.0f && _cameraController != null)
+            if (_currentSliceY >= VoxelSliceCapRenderer.SliceDisabledSentinel)
             {
-                // Anchor to 4 blocks above hero feet (integer snapped) so the roof is sliced while keeping the player visible
-                float heroY = _cameraController.HeroPosition.Y;
-                _currentSliceY = MathF.Floor(heroY) + 4.0f;
+                // Anchor to 2 blocks above commander target (integer snapped)
+                float targetY = _cameraController.CommanderTarget.Y;
+                _currentSliceY = Mathf.Clamp(MathF.Floor(targetY) + 2.0f, -96.0f, 256.0f);
             }
             else
             {
@@ -261,26 +240,30 @@ public partial class MainWorld
         }
         else // Slicing upwards
         {
-            if (_currentSliceY < 200.0f && _cameraController != null && _currentSliceY >= _cameraController.HeroPosition.Y + 16.0f)
+            if (_currentSliceY >= VoxelSliceCapRenderer.SliceDisabledSentinel)
             {
-                _currentSliceY = 256.0f;
-                _lastMiningFeedback = "Z-Slice: Full Elevation Uncapped (Y = 256m)";
+                _currentSliceY = VoxelSliceCapRenderer.SliceDisabledSentinel;
+                _lastMiningFeedback = "Z-Slice: Full Elevation Uncapped";
             }
             else
             {
-                _currentSliceY = Mathf.Clamp(MathF.Floor(_currentSliceY) + 1.0f, -96.0f, 256.0f);
-                _lastMiningFeedback = $"Z-Slice (Up): Y = {_currentSliceY:F0}m [Dwarf Fortress Stratigraphy Cut]";
+                float nextSliceY = MathF.Floor(_currentSliceY) + 1.0f;
+                if (nextSliceY > 256.0f)
+                {
+                    _currentSliceY = VoxelSliceCapRenderer.SliceDisabledSentinel;
+                    _lastMiningFeedback = "Z-Slice: Full Elevation Uncapped";
+                }
+                else
+                {
+                    _currentSliceY = Mathf.Max(nextSliceY, -96.0f);
+                    _lastMiningFeedback = $"Z-Slice (Up): Y = {_currentSliceY:F0}m [Dwarf Fortress Stratigraphy Cut]";
+                }
             }
         }
 
         _voxelPresentation?.SetSliceY(_currentSliceY);
-        if (_voxelPresentation != null && _cameraController != null)
-        {
-            var capAnchor = _cameraController.Mode == CameraMode.CommanderOrbit
-                ? _cameraController.CommanderTarget
-                : _cameraController.HeroPosition;
-            _voxelPresentation.UpdateSliceCap(_currentSliceY, capAnchor);
-        }
-        GD.Print($"[Chimera.Slice] Active Z-Slice adjusted to Y = {_currentSliceY:F1}m (delta: {delta:F1}).");
+        _miningOverlay?.SetSliceY(_currentSliceY);
+        _voxelPresentation?.UpdateSliceCap(_currentSliceY, _cameraController.CommanderTarget);
+        GD.Print($"[Chimera.Slice] Active Z-Slice adjusted to Y = {(_currentSliceY >= VoxelSliceCapRenderer.SliceDisabledSentinel ? "Uncapped" : $"{_currentSliceY:F1}m")} (delta: {delta:F1}).");
     }
 }

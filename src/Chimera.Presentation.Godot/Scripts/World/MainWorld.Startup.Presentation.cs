@@ -128,6 +128,14 @@ public partial class MainWorld
                 bool isArcane = _arcaneHotbarController?.IsArcaneModeActive ?? false;
                 _heroArm.Visible = !isArcane && (mode == CameraMode.HeroFirstPerson) && !_thirdPersonSimBotFollow && !_possessionFollowOn;
             }
+
+            if (mode == CameraMode.HeroFirstPerson)
+            {
+                _currentSliceY = VoxelSliceCapRenderer.SliceDisabledSentinel;
+                _voxelPresentation?.SetSliceY(_currentSliceY);
+                _miningOverlay?.SetSliceY(_currentSliceY);
+                _voxelPresentation?.UpdateSliceCap(_currentSliceY, _cameraController.HeroPosition);
+            }
         };
 
         _cameraController.ThirdPersonSimBotFollowChanged += (active) =>
@@ -153,11 +161,11 @@ public partial class MainWorld
         };
         AddChild(_designationOverlay);
 
-        // Initialize Z-slice to full sky ceiling (256.0f) so 100% of surface hills, grass, and mountains are solid on boot;
-        // pressing Q / PageDown in Commander Mode automatically snaps to local surface elevation and slices into subterranean rock
+        // Initialize Z-slice to SliceDisabledSentinel so 100% of surface hills, grass, and mountains are solid on boot;
+        // pressing Q / PageDown in Commander Mode automatically snaps to local CommanderTarget.Y + 2 and slices into terrain
         _voxelPresentation.VoxelWorldVolume = _voxelWorld;
         _voxelPresentation.FogOfWarEngine = _fogOfWar;
-        _currentSliceY = 256.0f;
+        _currentSliceY = VoxelSliceCapRenderer.SliceDisabledSentinel;
         _voxelPresentation.SetSliceY(_currentSliceY);
         _miningOverlay.SetSliceY(_currentSliceY);
         SyncHeroArmEquippedTool();

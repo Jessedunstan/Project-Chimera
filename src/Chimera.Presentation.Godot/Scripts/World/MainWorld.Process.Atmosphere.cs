@@ -18,43 +18,36 @@ public partial class MainWorld
     /// <summary>Blends the cavern atmosphere, the hero lantern and the surface fog.</summary>
     private void UpdateCavernAtmosphere()
     {
-        if (_isRadialHollowEarthMode)
+        // Phase 14.1: Continuous Subterranean Atmosphere & Hero Lantern Fill (CavernAtmosphereBlender, 0B GC)
+        if (_worldEnvironment?.Environment == null) return;
+
+        var hPos = _cameraController != null ? _cameraController.HeroPosition : Vector3.Zero;
+        ulong microTick = _snapshotBuffer?.Current?.MicroTickIndex ?? (ulong)_currentSimMicroTick;
+        SyncDeterministicDayNight(microTick, out _, out _, out _, out _);
+
+        if (IsRadialHollowEarthActive)
         {
             ApplyRadialHollowEarthOverworldIsolation();
+            UpdateRadialHollowDynamicAtmosphere(hPos, microTick);
             return;
         }
-        // Phase 14.1: Continuous Subterranean Atmosphere & Hero Lantern Fill (CavernAtmosphereBlender, 0B GC)
-        if (_worldEnvironment?.Environment != null)
-        {
-            var hPos = _cameraController != null ? _cameraController.HeroPosition : Vector3.Zero;
-            float contSurfY = _stratigraphy != null
-                ? _stratigraphy.GetContinuousSurfaceElevation(hPos.X, hPos.Z)
-                : 60.0f;
-            ulong microTick = _snapshotBuffer?.Current?.MicroTickIndex ?? (ulong)_currentSimMicroTick;
-            SyncDeterministicDayNight(microTick, out _, out _, out _, out _);
-            var cavAtmo = CavernAtmosphereBlender.Evaluate(hPos.Y, contSurfY, in _currentCavernBiomeBlend, microTick);
-            _currentSurfaceSkyVisibility01 = 1.0f - cavAtmo.UndergroundFactor01;
-            // The water reflects the sky only where the sky is open (no sky-coloured cave pools).
-            _voxelPresentation?.SetWaterSkyVisibility(_currentSurfaceSkyVisibility01);
-            _voxelPresentation?.SetCoprimeAmbientPhases(
-                _coprimeAmbientScheduler.Torch.VisualPhase01,
-                _coprimeAmbientScheduler.Campfire.VisualPhase01,
-                _coprimeAmbientScheduler.Waterfall.VisualPhase01,
-                _coprimeAmbientScheduler.CavernAmbience.VisualPhase01);
 
-            if (_heroCavernLanternLight != null)
-            {
-                float torchFlicker = 0.96f + 0.04f * _coprimeAmbientScheduler.Torch.VisualModulation01;
-                _heroCavernLanternLight.Position = hPos + new Vector3(0.0f, 1.45f, 0.0f);
-                _heroCavernLanternLight.LightColor = new Color(cavAtmo.LanternRgb.X, cavAtmo.LanternRgb.Y, cavAtmo.LanternRgb.Z);
-                _heroCavernLanternLight.LightEnergy = cavAtmo.LanternEnergy * torchFlicker;
-                // A far-light rune torch in the backpack makes the carried light reach further (RuneEnchanting.LightRangeFactor).
-                _heroLanternBaseRangeM = cavAtmo.LanternRangeMeters;
-                _heroCavernLanternLight.OmniRange = cavAtmo.LanternRangeMeters * (_heroBackpackView == null ? 1f : RuneEnchanting.LightRangeFactor(_heroBackpackView, _runeSettings.FarLightFactor));
-                _heroCavernLanternLight.Visible = cavAtmo.LanternEnergy > 0.02f;
-            }
+        float contSurfY = _stratigraphy != null
+            ? _stratigraphy.GetContinuousSurfaceElevation(hPos.X, hPos.Z)
+            : 60.0f;
+        var cavAtmo = CavernAtmosphereBlender.Evaluate(hPos.Y, contSurfY, in _currentCavernBiomeBlend, microTick);
+        _currentSurfaceSkyVisibility01 = 1.0f - cavAtmo.UndergroundFactor01;
+        // The water reflects the sky only where the sky is open (no sky-coloured cave pools).
+        _voxelPresentation?.SetWaterSkyVisibility(_currentSurfaceSkyVisibility01);
+        _voxelPresentation?.SetCoprimeAmbientPhases(
+            _coprimeAmbientScheduler.Torch.VisualPhase01,
+            _coprimeAmbientScheduler.Campfire.VisualPhase01,
+            _coprimeAmbientScheduler.Waterfall.VisualPhase01,
+            _coprimeAmbientScheduler.CavernAmbience.VisualPhase01);
 
-            if (cavAtmo.IsSubterraneanDominant)
+        UpdateHeroLanternLight(hPos, Vector3.Up, in cavAtmo, minEnergy: 0.0f);
+
+        if (cavAtmo.IsSubterraneanDominant)
             {
                 _worldEnvironment.Environment.BackgroundMode = global::Godot.Environment.BGMode.Color;
                 _worldEnvironment.Environment.BackgroundColor = new Color(cavAtmo.AmbientRgb.X * 0.30f, cavAtmo.AmbientRgb.Y * 0.30f, cavAtmo.AmbientRgb.Z * 0.30f, 1.0f);
@@ -141,7 +134,73 @@ public partial class MainWorld
                     _worldEnvironment.Environment.FogSkyAffect = 0.10f;
                 }
             }
-        }
+    }
+
+    private void UpdateHeroLanternLight(Vector3 hPos, Vector3 localUp, in CavernAtmosphereDescriptor cavAtmo, float minEnergy)
+    {
+        if (_heroCavernLanternLight == null) return;
+        float torchFlicker = 0.96f + 0.04f * _coprimeAmbientScheduler.Torch.VisualModulation01;
+        float energy = MathF.Max(minEnergy, cavAtmo.LanternEnergy) * torchFlicker;
+        _heroCavernLanternLight.Position = hPos + (localUp * 1.45f);
+        _heroCavernLanternLight.LightColor = new Color(cavAtmo.LanternRgb.X, cavAtmo.LanternRgb.Y, cavAtmo.LanternRgb.Z);
+        _heroCavernLanternLight.LightEnergy = energy;
+        // A far-light rune torch in the backpack makes the carried light reach further (RuneEnchanting.LightRangeFactor).
+        _heroLanternBaseRangeM = cavAtmo.LanternRangeMeters;
+        _heroCavernLanternLight.OmniRange = cavAtmo.LanternRangeMeters * (_heroBackpackView == null ? 1f : RuneEnchanting.LightRangeFactor(_heroBackpackView, _runeSettings.FarLightFactor));
+        _heroCavernLanternLight.Visible = energy > 0.02f;
+    }
+
+    private void UpdateRadialHollowDynamicAtmosphere(Vector3 hPos, ulong microTick)
+    {
+        if (_worldEnvironment?.Environment == null) return;
+
+        var sc = _radialHollowConfig.SphereCenter;
+        var playerS = new System.Numerics.Vector3(hPos.X, hPos.Y, hPos.Z);
+        var offset = playerS - sc;
+        float dist = offset.Length();
+        var outwardDir = dist > 1e-4f ? offset / dist : -System.Numerics.Vector3.UnitY;
+        float localInnerR = _radialHollowConfig.InnerRadius > 1.0f
+            ? Chimera.Core.HollowEarthRadial.HollowSphereGenerator.EvaluateLocalInnerRadius(in _radialHollowConfig, outwardDir)
+            : 42.0f;
+
+        // Open interior cavern is exposed to the Dragon Sun; burrowing past localInnerR enters subterranean rock depth.
+        const float pseudoSurfaceY = 60.0f;
+        float rockDepthM = MathF.Max(0.0f, dist - localInnerR);
+        var cavAtmo = CavernAtmosphereBlender.Evaluate(pseudoSurfaceY - rockDepthM, pseudoSurfaceY, in _currentCavernBiomeBlend, microTick);
+
+        float pulse = _radialHollowSnapshot.PlayerSun.SolarPulse01;
+        float sunDot = MathF.Max(0.0f, _radialHollowSnapshot.PlayerSun.SunDot);
+        float sunExposure = Math.Clamp(0.35f + 0.65f * sunDot, 0.15f, 1.0f) * (1.0f - cavAtmo.UndergroundFactor01 * 0.80f);
+        _currentSurfaceSkyVisibility01 = 1.0f - cavAtmo.UndergroundFactor01;
+
+        Vector3 radialUp = new Vector3(-outwardDir.X, -outwardDir.Y, -outwardDir.Z);
+        float shadowFillMin = rockDepthM > 1.5f ? 0.45f : MathF.Max(0.0f, (0.35f - sunDot) * 0.85f);
+        UpdateHeroLanternLight(hPos, radialUp, in cavAtmo, minEnergy: shadowFillMin);
+
+        var env = _worldEnvironment.Environment;
+        env.BackgroundMode = global::Godot.Environment.BGMode.Color;
+        Color openBg = new Color(0.05f + pulse * 0.015f, 0.11f + pulse * 0.020f, 0.18f + pulse * 0.025f, 1.0f);
+        Color deepBg = new Color(cavAtmo.AmbientRgb.X * 0.30f, cavAtmo.AmbientRgb.Y * 0.30f, cavAtmo.AmbientRgb.Z * 0.30f, 1.0f);
+        env.BackgroundColor = openBg.Lerp(deepBg, cavAtmo.UndergroundFactor01);
+
+        env.AmbientLightSource = global::Godot.Environment.AmbientSource.Color;
+        Color openAmb = new Color(0.24f + pulse * 0.06f, 0.44f + pulse * 0.06f, 0.50f + pulse * 0.05f, 1.0f);
+        Color deepAmb = new Color(cavAtmo.AmbientRgb.X, cavAtmo.AmbientRgb.Y, cavAtmo.AmbientRgb.Z, 1.0f);
+        env.AmbientLightColor = openAmb.Lerp(deepAmb, cavAtmo.UndergroundFactor01);
+        env.AmbientLightEnergy = Mathf.Lerp(0.34f + pulse * 0.08f, cavAtmo.AmbientEnergy, cavAtmo.UndergroundFactor01) * (0.85f + 0.15f * sunExposure);
+        env.AmbientLightSkyContribution = 0.0f;
+
+        env.FogEnabled = true;
+        Color openFog = new Color(0.14f + pulse * 0.03f, 0.28f + pulse * 0.04f, 0.34f + pulse * 0.04f, 1.0f);
+        Color deepFog = new Color(cavAtmo.FogRgb.X, cavAtmo.FogRgb.Y, cavAtmo.FogRgb.Z, 1.0f);
+        env.FogLightColor = openFog.Lerp(deepFog, cavAtmo.UndergroundFactor01);
+        float baseFogDensity = _radialHollowConfig.InnerRadius > 160.0f ? 0.0052f : 0.0080f;
+        env.FogDensity = Mathf.Lerp(baseFogDensity, MathF.Max(baseFogDensity, cavAtmo.FogDensity), cavAtmo.UndergroundFactor01);
+        env.FogSkyAffect = 0.50f;
+        env.GlowEnabled = true;
+        env.GlowIntensity = 0.35f;
+        env.GlowBloom = 0.14f;
+        env.GlowHdrThreshold = 1.15f;
     }
 
     private float _worldDayTimeRadians;
@@ -251,8 +310,15 @@ public partial class MainWorld
             out Color sunCol,
             out float baseDayEnergy);
 
-        // Apply deterministic 60Hz solar elevation + azimuth + dusk/dawn color temperature (skipped rotation in headless/radial runs)
-        if (_sunLight != null && !_isRadialHollowEarthMode)
+        // Explicit radial-sky/sunlight exception: Hollow Earth is lit radially by the central Dragon Sun,
+        // so Overworld Cartesian directional sun/clouds/horizon skirt are skipped when in Hollow Earth.
+        if (IsRadialHollowEarthActive)
+        {
+            return;
+        }
+
+        // Apply deterministic 60Hz solar elevation + azimuth + dusk/dawn color temperature (skipped rotation in headless runs)
+        if (_sunLight != null)
         {
             if (DisplayServer.GetName() != "headless")
             {

@@ -3,6 +3,7 @@ using System.Numerics;
 using Chimera.Core.Common;
 using Chimera.Core.Ecology;
 using Chimera.Core.Macro.Flora;
+using Chimera.Core.Macro.Materials;
 using Chimera.Core.MathEngine;
 
 namespace Chimera.Core.Voxels.Mobile;
@@ -84,11 +85,22 @@ public sealed class GiantCrabWalker
     private readonly Vector3[] _swingFrom = new Vector3[MaxLegs];
     private readonly Vector3[] _swingTo = new Vector3[MaxLegs];
     private readonly bool[] _planted = new bool[MaxLegs];
+    private readonly bool[] _footGrounded = new bool[MaxLegs];
     private readonly float[] _phaseOffset = new float[MaxLegs];
+    private readonly float[] _swingElapsed = new float[MaxLegs];
+    private readonly float[] _footTraction = new float[MaxLegs];
+    private readonly Vector3[] _footNormals = new Vector3[MaxLegs];
     private ulong _tick;
     private bool _swingFoundNoGround;
     private float _slopeX, _slopeZ;
     private float _bodyVy, _slopeVx, _slopeVz;
+    private Vector2 _bodyVelXZ;
+    private float _yawVel;
+    private bool _hasDirectSteer;
+    private float _directThrottle;
+    private float _directTurnInput;
+    private bool _directHasTargetHeading;
+    private float _directTargetHeading;
     private readonly float _swingSeconds;
 
     public MobileVoxelPlatform Deck { get; }
@@ -116,12 +128,24 @@ public sealed class GiantCrabWalker
     public int BlockedTicks { get; private set; }
     /// <summary>Why the travel rule last stopped the body.</summary>
     public CrabBlockReason LastBlockReason { get; private set; }
+    /// <summary>Number of feet currently in verified solid voxel contact.</summary>
+    public int PlantedFootCount { get; private set; }
+    /// <summary>Mean Coulomb slope-grip traction in [0, 1] across planted feet.</summary>
+    public float MeanTraction01 { get; private set; }
+    /// <summary>Current world-space body velocity (m/s).</summary>
+    public Vector3 Velocity => new(_bodyVelXZ.X, _bodyVy, _bodyVelXZ.Y);
+    /// <summary>True when player direct steering overrides autonomous goal navigation.</summary>
+    public bool IsDirectSteering => _hasDirectSteer;
 
     /// <summary>Largest hip-to-foot distance, as a multiple of the leg length (two leg segments of 0.75 leg length; bumpy voxel terrain needs the spare reach).</summary>
     public const float MaxLegReachRatio = 1.5f;
 
     public ReadOnlySpan<Vector3> Feet => _feet.AsSpan(0, LegCount);
     public bool IsPlanted(int leg) => _planted[leg];
+    public bool IsFootGrounded(int leg) => _footGrounded[leg];
+    public float FootSlopeCos(int leg) => _footNormals[leg].Y;
+    public float FootTraction(int leg) => _footTraction[leg];
+    public Vector3 FootNormal(int leg) => _footNormals[leg];
 
     /// <summary>Tilt of the deck up axis from the world up axis, radians.</summary>
     public float DeckTiltRadians
@@ -171,7 +195,11 @@ public sealed class GiantCrabWalker
             Vector3 n = NeutralWorld(i, BodyCenter);
             _feet[i] = TerrainTop(world, n.X, n.Z, BodyCenter.Y, out float top) ? new Vector3(n.X, top, n.Z) : new Vector3(n.X, probeY, n.Z);
             _planted[i] = true;
+            _swingElapsed[i] = 0f;
+            _footNormals[i] = Vector3.UnitY;
+            _footTraction[i] = 1f;
         }
+        EvaluateAllFeetContact(world, allowRecoverySwing: false);
         FitBody(applyToDeckTwice: true);
     }
 
@@ -182,6 +210,38 @@ public sealed class GiantCrabWalker
         Arrived = false;
         Blocked = false;
         BlockedTicks = 0;
+    }
+
+    /// <summary>Engages direct rider steering with explicit throttle [-1, 1] and normalized turn rate [-1, 1].</summary>
+    public void SetDirectSteer(float throttle01, float turnRate01)
+    {
+        _hasDirectSteer = true;
+        _directHasTargetHeading = false;
+        _directThrottle = Math.Clamp(throttle01, -1f, 1f);
+        _directTurnInput = Math.Clamp(turnRate01, -1f, 1f);
+        HasGoal = false;
+        Arrived = false;
+    }
+
+    /// <summary>Engages direct rider steering toward a world heading (radians) with signed throttle [-1, 1].</summary>
+    public void SetDirectSteerDirection(float throttle01, float targetHeadingRad)
+    {
+        _hasDirectSteer = true;
+        _directHasTargetHeading = true;
+        _directThrottle = Math.Clamp(throttle01, -1f, 1f);
+        _directTargetHeading = WrapAngle(targetHeadingRad);
+        _directTurnInput = 0f;
+        HasGoal = false;
+        Arrived = false;
+    }
+
+    /// <summary>Releases direct rider steering so autonomous nomad navigation can resume.</summary>
+    public void ClearDirectSteer()
+    {
+        _hasDirectSteer = false;
+        _directHasTargetHeading = false;
+        _directThrottle = 0f;
+        _directTurnInput = 0f;
     }
 
     /// <summary>Phase of the gait cycle in [0, 1).</summary>
@@ -242,8 +302,38 @@ public sealed class GiantCrabWalker
         return true;
     }
 
+    /// <summary>
+    /// Validates whether the deck can rotate in place at <paramref name="center"/> without exceeding leg reach or deck collisions.
+    /// </summary>
+    private bool CanRotateTo(IVoxelVolume world, Vector3 center, float heading)
+    {
+        float reach = MaxLegReachRatio * LegLength;
+        Quaternion yaw = Quaternion.CreateFromAxisAngle(Vector3.UnitY, heading);
+        for (int i = 0; i < LegCount; i++)
+        {
+            if (!_planted[i]) continue;
+            Vector3 n = _neutralLocal[i];
+            Vector3 hipLocal = new(MathF.Sign(n.X) * 0.5f * Deck.SizeX, 0f, n.Z);
+            Vector3 hip = center + Vector3.Transform(hipLocal, yaw);
+            if (Vector3.DistanceSquared(hip, _feet[i]) > reach * reach) { LastBlockReason = CrabBlockReason.LegReach; return false; }
+        }
+        int now = MobilePlatformDynamics.CountHullOverlaps(Deck, world, Deck.Position, Deck.Orientation);
+        if (now > 0)
+        {
+            Quaternion tilt = Quaternion.CreateFromAxisAngle(Vector3.UnitY, heading - Heading);
+            int rotated = MobilePlatformDynamics.CountHullOverlaps(Deck, world, Deck.Position, Quaternion.Normalize(tilt * Deck.Orientation));
+            if (rotated > now) { LastBlockReason = CrabBlockReason.DeckOverlap; return false; }
+        }
+        return true;
+    }
+
     /// <summary>Stops the walk. Swinging feet finish their step and plant; the deck stays on the planted feet.</summary>
-    public void Halt() => HasGoal = false;
+    public void Halt()
+    {
+        HasGoal = false;
+        _bodyVelXZ = Vector2.Zero;
+        _yawVel = 0f;
+    }
 
     /// <summary>Top face of the terrain in the column (x, z), searched from 1 leg length above to 3 below <paramref name="hipY"/>.</summary>
     public bool TryGetTerrainTop(IVoxelVolume world, float x, float z, float hipY, out float top) => TerrainTop(world, x, z, hipY, out top);
@@ -254,83 +344,348 @@ public sealed class GiantCrabWalker
         ArgumentNullException.ThrowIfNull(world);
         _tick++;
 
-        // --- Body travel toward the goal ---
-        if (HasGoal && !Arrived)
+        // --- Per-foot contact, surface normal & Coulomb traction evaluation ---
+        EvaluateAllFeetContact(world, allowRecoverySwing: true);
+
+        bool activeDrive = _hasDirectSteer
+            ? (MathF.Abs(_directThrottle) > 0.01f || MathF.Abs(_directTurnInput) > 0.01f || _directHasTargetHeading)
+            : (HasGoal && !Arrived);
+
+        // --- Body travel & traction-modulated velocity integration ---
+        Vector2 desiredVelXZ = Vector2.Zero;
+        float footRadius = 0.5f * MathF.Sqrt((Deck.SizeX * Deck.SizeX) + (Deck.SizeZ * Deck.SizeZ)) + (0.5f * LegLength);
+        float maxTurnRate = Speed / MathF.Max(0.5f, footRadius);
+        float targetYawRate = 0f;
+
+        if (_hasDirectSteer)
+        {
+            if (_directHasTargetHeading)
+            {
+                float diff = WrapAngle(_directTargetHeading - Heading);
+                targetYawRate = Math.Clamp(diff / Dt, -maxTurnRate, maxTurnRate);
+                float alignScale = Math.Clamp(MathF.Cos(diff), 0.20f, 1f);
+                Vector2 fwdXZ = new(MathF.Sin(Heading), MathF.Cos(Heading));
+                desiredVelXZ = fwdXZ * (_directThrottle * Speed * alignScale);
+            }
+            else
+            {
+                targetYawRate = _directTurnInput * maxTurnRate;
+                Vector2 fwdXZ = new(MathF.Sin(Heading), MathF.Cos(Heading));
+                desiredVelXZ = fwdXZ * (_directThrottle * Speed);
+            }
+        }
+        else if (HasGoal && !Arrived)
         {
             var toGoal = new Vector2(Goal.X - BodyCenter.X, Goal.Z - BodyCenter.Z);
             float dist = toGoal.Length();
             if (dist <= ArrivalRadius)
             {
                 Arrived = true;
+                activeDrive = false;
             }
             else
             {
                 float wanted = MathF.Atan2(toGoal.X, toGoal.Y);
                 float diff = WrapAngle(wanted - Heading);
-                // Turn rate: the outermost foot circle moves at the walking speed (feet keep up with a turn).
-                float footRadius = 0.5f * MathF.Sqrt((Deck.SizeX * Deck.SizeX) + (Deck.SizeZ * Deck.SizeZ)) + (0.5f * LegLength);
-                float maxTurn = Speed / footRadius * Dt;
-                float heading = Heading + Math.Clamp(diff, -maxTurn, maxTurn);
-                Vector3 forward = new(MathF.Sin(heading), 0f, MathF.Cos(heading));
-                Vector3 candidate = BodyCenter + forward * (Speed * Dt);
-                if (CanTravelTo(world, candidate, heading))
+                targetYawRate = Math.Clamp(diff / Dt, -maxTurnRate, maxTurnRate);
+                // Smoothly prioritize turning when goal is far off-bow instead of side-ramming obstacles
+                float alignScale = MathF.Abs(diff) > 0.55f ? Math.Clamp(MathF.Cos(diff), 0.12f, 1f) : Math.Clamp(MathF.Cos(diff), 0.35f, 1f);
+                Vector2 fwdXZ = new(MathF.Sin(Heading), MathF.Cos(Heading));
+                desiredVelXZ = fwdXZ * (Speed * alignScale);
+            }
+        }
+
+        // Traction & planted-foot support scaling (smooth damping when < 2 feet planted instead of rigid binary halt)
+        float tractionAuthority;
+        if (PlantedFootCount < 2)
+        {
+            tractionAuthority = 0f;
+            float damp = MathF.Exp(-10f * Dt);
+            _bodyVelXZ *= damp;
+            _yawVel *= damp;
+            if (_bodyVelXZ.LengthSquared() < 1e-4f) _bodyVelXZ = Vector2.Zero;
+        }
+        else
+        {
+            float supportFactor = PlantedFootCount == 2 ? 0.55f : 1.0f;
+            tractionAuthority = supportFactor * Math.Clamp(0.25f + 0.75f * MeanTraction01, 0.20f, 1f);
+
+            float accelRate = activeDrive ? (10f * Math.Max(0.25f, MeanTraction01)) : 12f;
+            float alpha = Math.Clamp(accelRate * Dt, 0f, 1f);
+            Vector2 targetVel = desiredVelXZ * tractionAuthority;
+            _bodyVelXZ = Vector2.Lerp(_bodyVelXZ, targetVel, alpha);
+
+            // Downslope Coulomb slip if mean traction drops near friction cone limit while on a steep slope
+            if (MeanTraction01 < 0.20f && (_slopeX * _slopeX + _slopeZ * _slopeZ) > 0.04f)
+            {
+                Vector2 downslope = new Vector2(_slopeX, _slopeZ);
+                float slipScale = (0.20f - MeanTraction01) * 2.5f * Speed * Dt;
+                _bodyVelXZ += downslope * (-slipScale);
+            }
+
+            float yawAlpha = Math.Clamp(12f * Math.Max(0.25f, MeanTraction01) * Dt, 0f, 1f);
+            _yawVel += (targetYawRate * Math.Clamp(0.4f + 0.6f * tractionAuthority, 0.35f, 1f) - _yawVel) * yawAlpha;
+            if (!activeDrive && _bodyVelXZ.LengthSquared() < 1e-4f) _bodyVelXZ = Vector2.Zero;
+        }
+
+        float nextHeading = WrapAngle(Heading + _yawVel * Dt);
+        if (MathF.Abs(_yawVel) > 1e-5f && CanRotateTo(world, BodyCenter, nextHeading))
+        {
+            Heading = nextHeading;
+        }
+        else
+        {
+            nextHeading = Heading;
+        }
+
+        if (_bodyVelXZ.LengthSquared() > 1e-6f)
+        {
+            Vector3 candidate = BodyCenter + new Vector3(_bodyVelXZ.X * Dt, 0f, _bodyVelXZ.Y * Dt);
+            if (CanTravelTo(world, candidate, Heading))
+            {
+                BodyCenter = candidate;
+                Blocked = false;
+                BlockedTicks = 0;
+            }
+            else
+            {
+                // Try sliding along X or Z axis when grazing a cliff face before declaring blocked
+                bool movedSlide = false;
+                if (LastBlockReason == CrabBlockReason.DeckOverlap)
                 {
-                    Heading = heading;
-                    BodyCenter = candidate;
-                    Blocked = false;
-                    BlockedTicks = 0;
+                    float minSlideSpeed = 0.25f * Speed;
+                    Vector3 slideX = BodyCenter + new Vector3(_bodyVelXZ.X * Dt * 0.65f, 0f, 0f);
+                    Vector3 slideZ = BodyCenter + new Vector3(0f, 0f, _bodyVelXZ.Y * Dt * 0.65f);
+                    if (MathF.Abs(_bodyVelXZ.X) > MathF.Abs(_bodyVelXZ.Y) && MathF.Abs(_bodyVelXZ.X) > minSlideSpeed && CanTravelTo(world, slideX, Heading))
+                    {
+                        BodyCenter = slideX;
+                        _bodyVelXZ = new Vector2(_bodyVelXZ.X * 0.65f, 0f);
+                        movedSlide = true;
+                    }
+                    else if (MathF.Abs(_bodyVelXZ.Y) > minSlideSpeed && CanTravelTo(world, slideZ, Heading))
+                    {
+                        BodyCenter = slideZ;
+                        _bodyVelXZ = new Vector2(0f, _bodyVelXZ.Y * 0.65f);
+                        movedSlide = true;
+                    }
                 }
-                else
+
+                if (!movedSlide)
                 {
+                    // Smooth velocity damping rather than rigid binary snap
+                    _bodyVelXZ *= MathF.Exp(-12f * Dt);
+                    if (_bodyVelXZ.LengthSquared() < 1e-4f) _bodyVelXZ = Vector2.Zero;
                     Blocked = true;
                     BlockedTicks++;
                 }
+                else
+                {
+                    Blocked = false;
+                    BlockedTicks = 0;
+                }
             }
         }
-        _swingFoundNoGround = false;
-        bool walking = HasGoal && !Arrived;
+        else
+        {
+            if (activeDrive && PlantedFootCount < 2)
+            {
+                Blocked = true;
+                BlockedTicks++;
+            }
+            else if (!activeDrive)
+            {
+                Blocked = false;
+                BlockedTicks = 0;
+            }
+        }
 
-        // --- Gait: fixed two-group phase pattern ---
+        _swingFoundNoGround = false;
+        bool walking = activeDrive || _bodyVelXZ.LengthSquared() > 0.04f;
+
+        // --- Gait & smooth stride recovery ---
         float duty = _settings.DutyFactor;
-        float swingSeconds = _swingSeconds;
+        float swingSeconds = MathF.Max(Dt, _swingSeconds);
+        float maxReach = MaxLegReachRatio * LegLength;
+        float recoveryReachSq = (0.88f * maxReach) * (0.88f * maxReach);
+        float idleRecoverySq = (0.75f * StrideLength) * (0.75f * StrideLength);
+        int minSupportFeet = Math.Max(2, (LegCount / 2) - 1);
+        int currentPlanted = PlantedFootCount;
+
         for (int i = 0; i < LegCount; i++)
         {
             float phase = Frac((float)(_tick % (ulong)CycleTicks) / CycleTicks + _phaseOffset[i]);
             bool stance = phase < duty;
             if (_planted[i])
             {
-                // Feet keep stepping while the crab has a goal, also when the body is blocked: a foot that is out of
-                // reach steps back under its hip, and the body can move again.
-                if (stance || !walking) continue;
-                // Lift-off: aim at the neutral spot under the hip at touchdown, half a stride ahead.
-                Vector3 forward = new(MathF.Sin(Heading), 0f, MathF.Cos(Heading));
-                Vector3 predicted = BodyCenter + forward * (Speed * swingSeconds + 0.5f * StrideLength);
-                Vector3 n = NeutralWorld(i, predicted);
+                Vector3 hip = HipWorld(i);
+                bool overstretched = Vector3.DistanceSquared(hip, _feet[i]) > recoveryReachSq;
+                bool idleMisaligned = !walking && (HasGoal || _hasDirectSteer) &&
+                    Vector3.DistanceSquared(_feet[i], NeutralWorld(i, BodyCenter)) > idleRecoverySq;
+                bool scheduledLift = walking && !stance;
+
+                if (!overstretched && !idleMisaligned && !scheduledLift) continue;
+                // Preserve stance stability: never drop below minimum planted support unless a leg is overstretched
+                if (!overstretched && currentPlanted <= minSupportFeet) continue;
+
+                // Lift-off: predict landing ahead along actual body velocity (or heading if starting with throttle)
+                bool hasLinearCommand = !_hasDirectSteer || _directHasTargetHeading || MathF.Abs(_directThrottle) > 0.01f;
+                Vector3 velLead = _bodyVelXZ.LengthSquared() > 0.04f
+                    ? new Vector3(_bodyVelXZ.X, 0f, _bodyVelXZ.Y)
+                    : (activeDrive && hasLinearCommand
+                        ? new Vector3(MathF.Sin(Heading), 0f, MathF.Cos(Heading)) * (Speed * (_hasDirectSteer && _directThrottle < 0f ? -0.65f : 1f))
+                        : Vector3.Zero);
+                float predictedHeading = WrapAngle(Heading + (_yawVel * swingSeconds * 0.5f));
+                Vector3 predicted = overstretched
+                    ? BodyCenter
+                    : BodyCenter + velLead * swingSeconds + (velLead.LengthSquared() > 0.01f ? Vector3.Normalize(velLead) * (0.5f * StrideLength) : Vector3.Zero);
+                Vector3 n = NeutralWorld(i, predicted, predictedHeading);
                 if (!TerrainTop(world, n.X, n.Z, BodyCenter.Y, out float top))
                 {
-                    _swingFoundNoGround = true; // no ground: keep the foot planted; the body stops next tick
-                    continue;
+                    // Fallback closer to neutral hip before giving up on ground
+                    Vector3 fallbackN = NeutralWorld(i, BodyCenter, predictedHeading);
+                    if (!TerrainTop(world, fallbackN.X, fallbackN.Z, BodyCenter.Y, out top))
+                    {
+                        _swingFoundNoGround = true;
+                        continue;
+                    }
+                    n = fallbackN;
                 }
                 _swingFrom[i] = _feet[i];
                 _swingTo[i] = new Vector3(n.X, top, n.Z);
+                _swingElapsed[i] = 0f;
                 _planted[i] = false;
-            }
-            else if (stance)
-            {
-                _feet[i] = _swingTo[i]; // touchdown on the top face of a solid voxel
-                _planted[i] = true;
+                currentPlanted = Math.Max(0, currentPlanted - 1);
             }
             else
             {
-                float u = Math.Clamp((phase - duty) / (1f - duty), 0f, 1f);
-                Vector3 p = Vector3.Lerp(_swingFrom[i], _swingTo[i], u);
-                p.Y += MathF.Sin(MathF.PI * u) * SwingLiftFraction * LegLength;
-                _feet[i] = p;
+                _swingElapsed[i] += Dt;
+                float u = Math.Clamp(_swingElapsed[i] / swingSeconds, 0f, 1f);
+                if (u >= 0.999f)
+                {
+                    if (TerrainTop(world, _swingTo[i].X, _swingTo[i].Z, BodyCenter.Y, out float finalTop))
+                    {
+                        _feet[i] = new Vector3(_swingTo[i].X, finalTop, _swingTo[i].Z);
+                    }
+                    else
+                    {
+                        _feet[i] = _swingTo[i];
+                    }
+                    _planted[i] = true;
+                    _swingElapsed[i] = 0f;
+                    currentPlanted++;
+                }
+                else
+                {
+                    float s = u * u * (3f - 2f * u);
+                    Vector3 p = Vector3.Lerp(_swingFrom[i], _swingTo[i], s);
+                    p.Y += MathF.Sin(MathF.PI * u) * SwingLiftFraction * LegLength;
+                    _feet[i] = p;
+                }
             }
         }
 
+        EvaluateAllFeetContact(world, allowRecoverySwing: false);
         FitBody(applyToDeckTwice: false);
         return Arrived;
+    }
+
+    private void EvaluateAllFeetContact(IVoxelVolume world, bool allowRecoverySwing)
+    {
+        int planted = 0;
+        float tractionSum = 0f;
+        const float normalProbeSpan = 2.0f;
+
+        for (int i = 0; i < LegCount; i++)
+        {
+            if (!_planted[i])
+            {
+                _footGrounded[i] = false;
+                _footTraction[i] = 0f;
+                _footNormals[i] = Vector3.UnitY;
+                continue;
+            }
+
+            Vector3 f = _feet[i];
+            int fx = (int)MathF.Floor(f.X);
+            int fy = (int)MathF.Round(f.Y);
+            int fz = (int)MathF.Floor(f.Z);
+
+            Voxel below = world.GetVoxel(fx, fy - 1, fz);
+            Voxel atFoot = world.GetVoxel(fx, fy, fz);
+            bool validContact = below.IsSolid && !atFoot.IsSolid;
+            _footGrounded[i] = validContact;
+
+            if (!validContact)
+            {
+                _footTraction[i] = 0f;
+                _footNormals[i] = Vector3.UnitY;
+                if (allowRecoverySwing)
+                {
+                    // Ground under planted foot disappeared (mined/collapsed) -> smooth recovery swing
+                    Vector3 n = NeutralWorld(i, BodyCenter);
+                    float targetX = f.X, targetZ = f.Z, targetY = f.Y;
+                    if (TerrainTop(world, f.X, f.Z, BodyCenter.Y, out float dropTop))
+                    {
+                        targetY = dropTop;
+                    }
+                    else if (TerrainTop(world, n.X, n.Z, BodyCenter.Y, out float neutralTop))
+                    {
+                        targetX = n.X;
+                        targetZ = n.Z;
+                        targetY = neutralTop;
+                    }
+                    _swingFrom[i] = f;
+                    _swingTo[i] = new Vector3(targetX, targetY, targetZ);
+                    _swingElapsed[i] = 0f;
+                    _planted[i] = false;
+                }
+                continue;
+            }
+
+            // Sample local surface normal at stride-pad scale (±2m) so 1m voxel stairs reflect true terrain slope
+            float hpx = TerrainTop(world, f.X + normalProbeSpan, f.Z, f.Y + LegLength * 0.5f, out float tpx) ? tpx : f.Y;
+            float hnx = TerrainTop(world, f.X - normalProbeSpan, f.Z, f.Y + LegLength * 0.5f, out float tnx) ? tnx : f.Y;
+            float hpz = TerrainTop(world, f.X, f.Z + normalProbeSpan, f.Y + LegLength * 0.5f, out float tpz) ? tpz : f.Y;
+            float hnz = TerrainTop(world, f.X, f.Z - normalProbeSpan, f.Y + LegLength * 0.5f, out float tnz) ? tnz : f.Y;
+
+            float dSlopeX = (hpx - hnx) / (2f * normalProbeSpan);
+            float dSlopeZ = (hpz - hnz) / (2f * normalProbeSpan);
+            Vector3 normal = Vector3.Normalize(new Vector3(-dSlopeX, 1f, -dSlopeZ));
+            _footNormals[i] = normal;
+
+            float mu = ComputeSurfaceFriction(below, atFoot.IsFluid);
+            float cosTheta = Math.Clamp(normal.Y, 0.05f, 1f);
+            float tanTheta = MathF.Sqrt(MathF.Max(0f, 1f - cosTheta * cosTheta)) / cosTheta;
+            float coulombReserve = Math.Clamp(1f - (tanTheta / MathF.Max(mu, 0.05f)), 0f, 1f);
+            float materialGrip = Math.Clamp(mu / 0.65f, 0.18f, 1f);
+            float traction = Math.Clamp(cosTheta * coulombReserve * materialGrip, 0f, 1f);
+
+            _footTraction[i] = traction;
+            planted++;
+            tractionSum += traction;
+        }
+
+        PlantedFootCount = planted;
+        MeanTraction01 = planted > 0 ? tractionSum / planted : 0f;
+    }
+
+    private static float ComputeSurfaceFriction(in Voxel groundVoxel, bool submergedInFluid)
+    {
+        float mu = groundVoxel.Material switch
+        {
+            MaterialId.SolidIce => 0.20f,
+            MaterialId.SolidSnow => 0.35f,
+            MaterialId.SoilSand or MaterialId.SoilClay or MaterialId.SoilSilt => 0.55f,
+            _ => MaterialRegistry.GetProperties(groundVoxel.Material).Category switch
+            {
+                MaterialCategory.Soil => 0.72f,
+                MaterialCategory.Organic => 0.78f,
+                MaterialCategory.Metal => 0.75f,
+                _ => 0.88f
+            }
+        };
+        if (submergedInFluid) mu *= 0.65f;
+        return mu;
     }
 
     /// <summary>
@@ -415,9 +770,11 @@ public sealed class GiantCrabWalker
         if (applyToDeckTwice) Deck.MoveKinematic(origin, q); // first placement: zero velocity, no jump
     }
 
-    private Vector3 NeutralWorld(int leg, Vector3 center)
+    private Vector3 NeutralWorld(int leg, Vector3 center) => NeutralWorld(leg, center, Heading);
+
+    private Vector3 NeutralWorld(int leg, Vector3 center, float heading)
     {
-        Quaternion yaw = Quaternion.CreateFromAxisAngle(Vector3.UnitY, Heading);
+        Quaternion yaw = Quaternion.CreateFromAxisAngle(Vector3.UnitY, heading);
         return center + Vector3.Transform(_neutralLocal[leg], yaw);
     }
 

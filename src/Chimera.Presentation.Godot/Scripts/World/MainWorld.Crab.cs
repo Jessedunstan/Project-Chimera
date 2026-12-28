@@ -9,6 +9,7 @@ using Chimera.Core.Voxels.Mobile;
 using Chimera.Narrative;
 using Chimera.Presentation.Godot.Voxel;
 using SVector3 = System.Numerics.Vector3;
+using SQuat = System.Numerics.Quaternion;
 using CoreVoxel = Chimera.Core.Voxels.Voxel;
 
 namespace Chimera.Presentation.Godot.World;
@@ -149,7 +150,54 @@ public partial class MainWorld
         {
             nomad.Crab.Deck.SetVoxel(b.X, b.Y, b.Z, CoreVoxel.CreateArchitectural(MaterialId.WoodOak));
         }
-        while (_pendingCrabGoals.TryDequeue(out SVector3 goal)) nomad.Crab.SetGoal(goal);
+
+        bool steerActive;
+        float steerX, steerZ, steerCamYaw;
+        lock (_crabSteerLock)
+        {
+            steerActive = _crabSteerActive;
+            steerX = _crabSteerMoveX;
+            steerZ = _crabSteerMoveZ;
+            steerCamYaw = _crabSteerCamYaw;
+        }
+
+        if (steerActive)
+        {
+            float lenSq = steerX * steerX + steerZ * steerZ;
+            if (lenSq > 0.001f)
+            {
+                float camFwdX = -MathF.Sin(steerCamYaw);
+                float camFwdZ = -MathF.Cos(steerCamYaw);
+                float camRightX = MathF.Cos(steerCamYaw);
+                float camRightZ = -MathF.Sin(steerCamYaw);
+                float localFwd = steerX * camFwdX + steerZ * camFwdZ;
+                float localStrafe = steerX * camRightX + steerZ * camRightZ;
+
+                if (localFwd < -0.45f && MathF.Abs(localStrafe) < 0.35f)
+                {
+                    nomad.Crab.SetDirectSteer(-0.65f, 0f);
+                }
+                else
+                {
+                    float targetHeading = MathF.Atan2(steerX, steerZ);
+                    nomad.Crab.SetDirectSteerDirection(1.0f, targetHeading);
+                }
+            }
+            else
+            {
+                nomad.Crab.SetDirectSteer(0f, 0f);
+            }
+        }
+        else if (nomad.Crab.IsDirectSteering)
+        {
+            nomad.Crab.ClearDirectSteer();
+            nomad.Crab.SetGoal(nomad.Waypoints[nomad.CurrentWaypoint]);
+        }
+
+        while (_pendingCrabGoals.TryDequeue(out SVector3 goal))
+        {
+            if (!steerActive) nomad.Crab.SetGoal(goal);
+        }
         nomad.Step(_voxelWorld);
         PushTreeWithCrab(nomad.Crab);
         _publishedCrabPose.Publish(GiantCrabPose.Capture(nomad, microTick + 1)); // tick 0 means "no pose yet"
@@ -177,6 +225,20 @@ public partial class MainWorld
     /// </summary>
     private bool TryStepHeroOnCrabDeck(in KinematicInput intent)
     {
+        if (_phaseEMountedFlyerIndex >= 0)
+        {
+            return TryStepPhaseEMountedRider(ref _heroKinematicBody, in intent);
+        }
+        if (_phaseESteeringCrab)
+        {
+            return TryStepHeroSteeringPhaseECrab(in intent);
+        }
+        if (_heroSteeringCrab && Engine.GetPhysicsFrames() != _lastCrabSteerPhysicsFrame)
+        {
+            // Player released WASD: zero throttle immediately while remaining mounted
+            UpdateCrabSteerState(active: true, System.Numerics.Vector2.Zero);
+        }
+
         var deck = _crabDeckReplica;
         if (deck == null) return false;
         SyncCrabReplica();
@@ -197,7 +259,24 @@ public partial class MainWorld
     }
 
     private bool _heroSteeringCrab;
-    private ulong _lastCrabSteerTick;
+    private ulong _lastCrabSteerPhysicsFrame;
+    private readonly object _crabSteerLock = new();
+    private bool _crabSteerActive;
+    private float _crabSteerMoveX;
+    private float _crabSteerMoveZ;
+    private float _crabSteerCamYaw;
+
+    private void UpdateCrabSteerState(bool active, System.Numerics.Vector2 moveDir)
+    {
+        float camYaw = _cameraController?.HeroYaw ?? 0f;
+        lock (_crabSteerLock)
+        {
+            _crabSteerActive = active;
+            _crabSteerMoveX = moveDir.X;
+            _crabSteerMoveZ = moveDir.Y;
+            _crabSteerCamYaw = camYaw;
+        }
+    }
 
     /// <summary>Right-click on the Giant Crab's buildable platform: places the held block item onto the deck.</summary>
     private bool TryHandleCrabDeckClick(SVector3 origin, SVector3 dir, float maxDist)
@@ -230,7 +309,7 @@ public partial class MainWorld
         return true;
     }
 
-    /// <summary>[F] Interact: mount/dismount or take the steering saddle of the Giant Crab or SkyLeviathan.</summary>
+    /// <summary>[F] Interact: mount/dismount or take the steering saddle of the Giant Crab, Phase E2 Crab, SkyLeviathan, or Flying Mount.</summary>
     private bool TryToggleRideOrSteerWithF()
     {
         if (_mountedSkyCreatureId >= 0)
@@ -243,20 +322,46 @@ public partial class MainWorld
         if (_heroSteeringCrab)
         {
             _heroSteeringCrab = false;
+            UpdateCrabSteerState(active: false, System.Numerics.Vector2.Zero);
             _commandChat?.AddLogMessage("[color=#ffab40]🦀 Released Giant Crab steering saddle.[/color]");
             return true;
         }
 
-        var heroPos = _heroKinematicBody.Position;
+        if (TryToggleActivePhaseEMountDismount())
+        {
+            return true;
+        }
+
+        SVector3 heroPos;
+        lock (_heroInputLock) heroPos = _heroKinematicBody.Position;
+
+        if (_phaseECrabEngine != null &&
+            TryGetPhaseECrabCarapaceBounds(out SVector3 pCrabCenter, out SQuat pCrabOrient, out SVector3 pCrabHalfExtents, out _) &&
+            IsHeroOnPhaseECrabCarapace(heroPos, pCrabCenter, pCrabOrient, pCrabHalfExtents))
+        {
+            return TryMountNearestPhaseEMountWithF(heroPos);
+        }
+
         if (_crabDeckReplica != null && _crabLatestPose.Tick != 0)
         {
             SVector3 crabCenter = CrabDeckCenterFloorWorld();
-            if (SVector3.DistanceSquared(heroPos, crabCenter) <= 36.0f)
+            if (_heroCrabRide.OnDeck || SVector3.DistanceSquared(heroPos, crabCenter) <= 36.0f)
             {
+                if (!_heroCrabRide.OnDeck)
+                {
+                    TeleportHero(new Vector3(crabCenter.X, crabCenter.Y + 0.2f, crabCenter.Z));
+                }
                 _heroSteeringCrab = true;
+                _lastCrabSteerPhysicsFrame = Engine.GetPhysicsFrames();
+                UpdateCrabSteerState(active: true, System.Numerics.Vector2.Zero);
                 _commandChat?.AddLogMessage("[color=#ffab40]🦀 Mounted Giant Crab steering saddle! Use WASD to steer, [F] to release.[/color]");
                 return true;
             }
+        }
+
+        if (TryMountNearestPhaseEMountWithF(heroPos))
+        {
+            return true;
         }
 
         if (_skyCreaturePresenter != null)
@@ -280,10 +385,8 @@ public partial class MainWorld
     private void SteerCrabFromRider(System.Numerics.Vector2 moveDir)
     {
         if (_crabDeckReplica == null) return;
-        if (_simBotTick - _lastCrabSteerTick < 10) return;
-        _lastCrabSteerTick = _simBotTick;
-        SVector3 goal = _crabDeckReplica.Position + new SVector3(moveDir.X, 0.0f, moveDir.Y) * 10.0f;
-        _pendingCrabGoals.Enqueue(goal);
+        _lastCrabSteerPhysicsFrame = Engine.GetPhysicsFrames();
+        UpdateCrabSteerState(active: true, moveDir);
     }
 
     /// <summary>World point on the deck floor at the deck centre (local floor top is y = 2).</summary>
@@ -312,6 +415,8 @@ public partial class MainWorld
                 break;
             case "remove":
                 // Main thread: the replica and the presenter. The worker drops its walker at its next step.
+                _heroSteeringCrab = false;
+                UpdateCrabSteerState(active: false, System.Numerics.Vector2.Zero);
                 _crabPresenter?.QueueFree();
                 _crabPresenter = null;
                 _crabDeckReplica = null;
@@ -375,8 +480,6 @@ public partial class MainWorld
     private string CrabStatusLine()
     {
         GiantCrabPose p = _crabLatestPose;
-        int planted = 0;
-        for (int i = 0; i < p.LegCount; i++) if (p.IsPlanted(i)) planted++;
-        return $"Giant crab at ({p.BodyCenter.X:F0}, {p.BodyCenter.Y:F0}, {p.BodyCenter.Z:F0}) | speed {p.Speed:F2} m/s | gait phase {p.GaitPhase01:F2}, {planted}/{p.LegCount} feet planted | tilt {p.DeckTiltRadians * 180f / MathF.PI:F1} deg | need {p.Need:F2}{(p.IsResting ? " (resting)" : string.Empty)} | waypoint {p.CurrentWaypoint}, reached {p.WaypointsReached}, skipped {p.WaypointsSkipped} | blocked {p.Blocked} ({p.BlockReason}) | mass {p.MassKg:F0} kg | Hero on deck: {_heroCrabRide.OnDeck}";
+        return $"Giant crab at ({p.BodyCenter.X:F0}, {p.BodyCenter.Y:F0}, {p.BodyCenter.Z:F0}) | speed {p.ActualSpeedMs:F2}/{p.Speed:F2} m/s | gait phase {p.GaitPhase01:F2}, {p.PlantedFootCount}/{p.LegCount} feet planted | traction {p.MeanTraction01:F2} | tilt {p.DeckTiltRadians * 180f / MathF.PI:F1} deg | need {p.Need:F2}{(p.IsResting ? " (resting)" : string.Empty)} | waypoint {p.CurrentWaypoint}, reached {p.WaypointsReached}, skipped {p.WaypointsSkipped} | blocked {p.Blocked} ({p.BlockReason}) | mass {p.MassKg:F0} kg | Hero on deck: {_heroCrabRide.OnDeck} | steering: {_heroSteeringCrab}";
     }
 }

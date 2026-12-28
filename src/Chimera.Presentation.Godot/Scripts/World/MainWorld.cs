@@ -707,8 +707,9 @@ public partial class MainWorld : Node3D
         if (_cameraController == null) return;
         // A capture run starts from the seed only, so it must not change the spawn of normal play.
         if (_isAutomatedCaptureRun) return;
-        var pos = _cameraController.HeroPosition;
-        if (pos.LengthSquared() < 0.01f || pos.Y <= 0.0f) return;
+        Vector3 pos = _cameraController.HeroPosition;
+        bool invalidOverworldElevation = !IsRadialHollowEarthActive && pos.Y <= 0.0f;
+        if (pos.LengthSquared() < 0.01f || invalidOverworldElevation) return;
         var state = new PlayerSessionState(
             _config.Seed,
             pos.X,

@@ -60,13 +60,10 @@ public static class Program
         string persistentStatePath = GetPersistentStatePath(seed);
         TryImportPersistentState(engine, persistentStatePath);
 
-        string wwwrootPath = Path.Combine(AppContext.BaseDirectory, "wwwroot", "index.html");
-        if (!File.Exists(wwwrootPath))
-        {
-            // Fallback to source tree when invoked via dotnet run
-            string fallback = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "wwwroot", "index.html"));
-            if (File.Exists(fallback)) wwwrootPath = fallback;
-        }
+        string? repoRoot = ResolveRepoRoot();
+        string wwwrootDir = ResolveWwwrootDirectory(repoRoot);
+        string wwwrootPath = Path.Combine(wwwrootDir, "index.html");
+        Console.WriteLine($"[Observatory] RepoRoot: {repoRoot ?? "(not found)"} | wwwroot: {wwwrootDir}");
 
         var listener = new HttpListener();
         string prefix = $"http://localhost:{port}/";
@@ -107,7 +104,7 @@ public static class Program
                 break;
             }
 
-            _ = Task.Run(() => HandleRequest(ctx, engine, wwwrootPath));
+            _ = Task.Run(() => HandleRequest(ctx, engine, wwwrootPath, repoRoot));
         }
 
         _running = false;
@@ -197,7 +194,7 @@ public static class Program
         }
     }
 
-    private static void HandleRequest(HttpListenerContext ctx, ChimeraObservatoryEngine engine, string indexPath)
+    private static void HandleRequest(HttpListenerContext ctx, ChimeraObservatoryEngine engine, string indexPath, string? repoRoot)
     {
         var req = ctx.Request;
         var res = ctx.Response;
@@ -215,49 +212,61 @@ public static class Program
             }
 
             string path = req.Url?.AbsolutePath ?? "/";
+            if (path.Length > 1) path = path.TrimEnd('/');
 
             if (path == "/" || path == "/index.html")
             {
-                string html = File.Exists(indexPath)
-                    ? File.ReadAllText(indexPath)
-                    : "<h1>Chimera Observatory: index.html not found</h1>";
-                WriteBytes(res, Encoding.UTF8.GetBytes(html), "text/html; charset=utf-8");
+                string? htmlPath = ResolveWwwrootFile(indexPath, repoRoot, "index.html");
+                if (htmlPath != null)
+                {
+                    WriteBytes(res, File.ReadAllBytes(htmlPath), "text/html; charset=utf-8", 200);
+                }
+                else
+                {
+                    WriteBytes(res, Encoding.UTF8.GetBytes("<h1>Chimera Observatory: index.html not found</h1>"), "text/html; charset=utf-8", 404);
+                }
                 return;
             }
 
             if (path == "/lattice" || path == "/lattice.html")
             {
-                string latticeHtmlPath = Path.Combine(Path.GetDirectoryName(indexPath) ?? ".", "lattice.html");
-                if (!File.Exists(latticeHtmlPath))
-                    latticeHtmlPath = Path.Combine(Directory.GetCurrentDirectory(), "tools", "Chimera.Observatory", "wwwroot", "lattice.html");
-                string html = File.Exists(latticeHtmlPath)
-                    ? File.ReadAllText(latticeHtmlPath)
-                    : "<h1>Chimera Observatory: lattice.html not found</h1>";
-                WriteBytes(res, Encoding.UTF8.GetBytes(html), "text/html; charset=utf-8");
+                string? latticeHtmlPath = ResolveWwwrootFile(indexPath, repoRoot, "lattice.html");
+                if (latticeHtmlPath != null)
+                {
+                    WriteBytes(res, File.ReadAllBytes(latticeHtmlPath), "text/html; charset=utf-8", 200);
+                }
+                else
+                {
+                    WriteBytes(res, Encoding.UTF8.GetBytes("<h1>Chimera Observatory: lattice.html not found</h1>"), "text/html; charset=utf-8", 404);
+                }
                 return;
             }
 
             if (path == "/roadmap" || path == "/roadmap.html")
             {
-                string roadmapHtmlPath = Path.Combine(Path.GetDirectoryName(indexPath) ?? ".", "roadmap.html");
-                if (!File.Exists(roadmapHtmlPath))
-                    roadmapHtmlPath = Path.Combine(Directory.GetCurrentDirectory(), "tools", "Chimera.Observatory", "wwwroot", "roadmap.html");
-                string html = File.Exists(roadmapHtmlPath)
-                    ? File.ReadAllText(roadmapHtmlPath)
-                    : "<h1>Chimera Observatory: roadmap.html not found</h1>";
-                WriteBytes(res, Encoding.UTF8.GetBytes(html), "text/html; charset=utf-8");
+                string? roadmapHtmlPath = ResolveWwwrootFile(indexPath, repoRoot, "roadmap.html");
+                if (roadmapHtmlPath != null)
+                {
+                    WriteBytes(res, File.ReadAllBytes(roadmapHtmlPath), "text/html; charset=utf-8", 200);
+                }
+                else
+                {
+                    WriteBytes(res, Encoding.UTF8.GetBytes("<h1>Chimera Observatory: roadmap.html not found</h1>"), "text/html; charset=utf-8", 404);
+                }
                 return;
             }
 
             if (path == "/bestiary" || path == "/bestiary.html")
             {
-                string bestiaryHtmlPath = Path.Combine(Path.GetDirectoryName(indexPath) ?? ".", "bestiary.html");
-                if (!File.Exists(bestiaryHtmlPath))
-                    bestiaryHtmlPath = Path.Combine(Directory.GetCurrentDirectory(), "tools", "Chimera.Observatory", "wwwroot", "bestiary.html");
-                string html = File.Exists(bestiaryHtmlPath)
-                    ? File.ReadAllText(bestiaryHtmlPath)
-                    : "<h1>Chimera Observatory: bestiary.html not found</h1>";
-                WriteBytes(res, Encoding.UTF8.GetBytes(html), "text/html; charset=utf-8");
+                string? bestiaryHtmlPath = ResolveWwwrootFile(indexPath, repoRoot, "bestiary.html");
+                if (bestiaryHtmlPath != null)
+                {
+                    WriteBytes(res, File.ReadAllBytes(bestiaryHtmlPath), "text/html; charset=utf-8", 200);
+                }
+                else
+                {
+                    WriteBytes(res, Encoding.UTF8.GetBytes("<h1>Chimera Observatory: bestiary.html not found</h1>"), "text/html; charset=utf-8", 404);
+                }
                 return;
             }
 
@@ -269,35 +278,21 @@ public static class Program
 
             if (path == "/api/roadmap")
             {
-                string repoRoot = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(indexPath) ?? ".", "..", "..", ".."));
-                string boardPath = Path.Combine(repoRoot, "docs", "architecture", "BRANCH_ROADMAP_BOARD.json");
-                if (!File.Exists(boardPath))
-                    boardPath = Path.Combine(Directory.GetCurrentDirectory(), "docs", "architecture", "BRANCH_ROADMAP_BOARD.json");
-                if (File.Exists(boardPath))
-                    WriteBytes(res, File.ReadAllBytes(boardPath), "application/json; charset=utf-8");
+                string? boardPath = ResolveArchitectureFile(repoRoot, "BRANCH_ROADMAP_BOARD.json");
+                if (boardPath != null)
+                    WriteBytes(res, File.ReadAllBytes(boardPath), "application/json; charset=utf-8", 200);
                 else
-                {
-                    res.StatusCode = 404;
-                    WriteBytes(res, Encoding.UTF8.GetBytes("{\"error\":\"BRANCH_ROADMAP_BOARD.json not found\"}"), "application/json; charset=utf-8");
-                }
+                    WriteBytes(res, Encoding.UTF8.GetBytes("{\"error\":\"BRANCH_ROADMAP_BOARD.json not found\"}"), "application/json; charset=utf-8", 404);
                 return;
             }
 
             if (path == "/api/lattice")
             {
-                string repoRoot = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(indexPath) ?? ".", "..", "..", ".."));
-                string latticeJsonPath = Path.Combine(repoRoot, "docs", "architecture", "causal_lattice.json");
-                if (!File.Exists(latticeJsonPath))
-                    latticeJsonPath = Path.Combine(Directory.GetCurrentDirectory(), "docs", "architecture", "causal_lattice.json");
-                if (File.Exists(latticeJsonPath))
-                {
-                    WriteBytes(res, File.ReadAllBytes(latticeJsonPath), "application/json; charset=utf-8");
-                }
+                string? latticeJsonPath = ResolveArchitectureFile(repoRoot, "causal_lattice.json");
+                if (latticeJsonPath != null)
+                    WriteBytes(res, File.ReadAllBytes(latticeJsonPath), "application/json; charset=utf-8", 200);
                 else
-                {
-                    res.StatusCode = 404;
-                    WriteBytes(res, Encoding.UTF8.GetBytes("{\"error\":\"causal_lattice.json not found\"}"), "application/json; charset=utf-8");
-                }
+                    WriteBytes(res, Encoding.UTF8.GetBytes("{\"error\":\"causal_lattice.json not found\"}"), "application/json; charset=utf-8", 404);
                 return;
             }
 
@@ -839,14 +834,105 @@ public static class Program
         }
     }
 
+    private static string? ResolveRepoRoot()
+    {
+        foreach (string? seed in new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory })
+        {
+            if (string.IsNullOrWhiteSpace(seed)) continue;
+            DirectoryInfo? dir = new DirectoryInfo(Path.GetFullPath(seed));
+            while (dir != null)
+            {
+                string candidate = Path.Combine(dir.FullName, "docs", "architecture", "BRANCH_ROADMAP_BOARD.json");
+                if (File.Exists(candidate))
+                    return dir.FullName;
+                dir = dir.Parent;
+            }
+        }
+        return null;
+    }
+
+    private static string ResolveWwwrootDirectory(string? repoRoot)
+    {
+        if (!string.IsNullOrEmpty(repoRoot))
+        {
+            string sourceWwwroot = Path.Combine(repoRoot, "tools", "Chimera.Observatory", "wwwroot");
+            if (Directory.Exists(sourceWwwroot) && File.Exists(Path.Combine(sourceWwwroot, "index.html")))
+                return sourceWwwroot;
+        }
+
+        string appWwwroot = Path.Combine(AppContext.BaseDirectory, "wwwroot");
+        if (Directory.Exists(appWwwroot) && File.Exists(Path.Combine(appWwwroot, "index.html")))
+            return appWwwroot;
+
+        string cwdWwwroot = Path.Combine(Directory.GetCurrentDirectory(), "tools", "Chimera.Observatory", "wwwroot");
+        if (Directory.Exists(cwdWwwroot) && File.Exists(Path.Combine(cwdWwwroot, "index.html")))
+            return cwdWwwroot;
+
+        DirectoryInfo? dir = new DirectoryInfo(Path.GetFullPath(AppContext.BaseDirectory));
+        while (dir != null)
+        {
+            string direct = Path.Combine(dir.FullName, "wwwroot");
+            if (Directory.Exists(direct) && File.Exists(Path.Combine(direct, "index.html")))
+                return direct;
+
+            string nested = Path.Combine(dir.FullName, "tools", "Chimera.Observatory", "wwwroot");
+            if (Directory.Exists(nested) && File.Exists(Path.Combine(nested, "index.html")))
+                return nested;
+
+            dir = dir.Parent;
+        }
+
+        return appWwwroot;
+    }
+
+    private static string? ResolveWwwrootFile(string indexPath, string? repoRoot, string fileName)
+    {
+        string? indexDir = Path.GetDirectoryName(indexPath);
+        if (!string.IsNullOrEmpty(indexDir))
+        {
+            string besideIndex = Path.Combine(indexDir, fileName);
+            if (File.Exists(besideIndex)) return besideIndex;
+        }
+
+        if (!string.IsNullOrEmpty(repoRoot))
+        {
+            string fromRepo = Path.Combine(repoRoot, "tools", "Chimera.Observatory", "wwwroot", fileName);
+            if (File.Exists(fromRepo)) return fromRepo;
+        }
+
+        string fromAppBase = Path.Combine(AppContext.BaseDirectory, "wwwroot", fileName);
+        if (File.Exists(fromAppBase)) return fromAppBase;
+
+        string fromCwd = Path.Combine(Directory.GetCurrentDirectory(), "tools", "Chimera.Observatory", "wwwroot", fileName);
+        if (File.Exists(fromCwd)) return fromCwd;
+
+        return null;
+    }
+
+    private static string? ResolveArchitectureFile(string? repoRoot, string fileName)
+    {
+        string? effectiveRoot = repoRoot ?? ResolveRepoRoot();
+        if (!string.IsNullOrEmpty(effectiveRoot))
+        {
+            string fromRoot = Path.Combine(effectiveRoot, "docs", "architecture", fileName);
+            if (File.Exists(fromRoot)) return fromRoot;
+        }
+
+        string fromCwd = Path.Combine(Directory.GetCurrentDirectory(), "docs", "architecture", fileName);
+        if (File.Exists(fromCwd)) return fromCwd;
+
+        return null;
+    }
+
     private static void WriteJson(HttpListenerResponse res, object payload)
     {
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(payload, JsonOpts);
-        WriteBytes(res, bytes, "application/json; charset=utf-8");
+        WriteBytes(res, bytes, "application/json; charset=utf-8", 200);
     }
 
-    private static void WriteBytes(HttpListenerResponse res, byte[] data, string contentType)
+    private static void WriteBytes(HttpListenerResponse res, byte[] data, string contentType, int statusCode = 200)
     {
+        res.StatusCode = statusCode;
         res.ContentType = contentType;
         res.ContentLength64 = data.Length;
         res.OutputStream.Write(data, 0, data.Length);

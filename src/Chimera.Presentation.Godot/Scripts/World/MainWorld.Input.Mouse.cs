@@ -15,6 +15,10 @@ namespace Chimera.Presentation.Godot.World;
 /// </summary>
 public partial class MainWorld
 {
+    private bool _commanderClickPending;
+    private Vector2 _commanderMouseDownPos;
+    private MouseButton _commanderMouseDownButton;
+
     /// <summary>Mouse motion during a Commander box drag. True: the event is consumed.</summary>
     private bool TryHandleCommanderDragMotionInput(InputEvent @event)
     {
@@ -67,8 +71,12 @@ public partial class MainWorld
         {
             if (mb.Pressed)
             {
-                if (mb.ButtonIndex == MouseButton.Left || (mb.ButtonIndex == MouseButton.Right && !Input.IsKeyPressed(Key.Alt)))
+                if (mb.ButtonIndex == MouseButton.Left || (mb.ButtonIndex == MouseButton.Right && !Input.IsKeyPressed(Key.Alt) && !Input.IsPhysicalKeyPressed(Key.Alt)))
                 {
+                    _commanderClickPending = true;
+                    _commanderMouseDownPos = mb.Position;
+                    _commanderMouseDownButton = mb.ButtonIndex;
+
                     var rayOrigin = cam.ProjectRayOrigin(mb.Position);
                     var rayNormal = cam.ProjectRayNormal(mb.Position);
                     var o = new SVector3(rayOrigin.X, rayOrigin.Y, rayOrigin.Z);
@@ -85,6 +93,10 @@ public partial class MainWorld
                     else if (MathF.Abs(rayNormal.Y) > 0.0001f)
                     {
                         float t = (_currentSliceY - rayOrigin.Y) / rayNormal.Y;
+                        if (t <= 0.5f || t >= 320.0f)
+                        {
+                            return true;
+                        }
                         var pt = rayOrigin + rayNormal * t;
                         sx = (int)MathF.Floor(pt.X);
                         sy = (int)MathF.Round(_currentSliceY);
@@ -116,6 +128,14 @@ public partial class MainWorld
             }
             else // !mb.Pressed (Mouse Release)
             {
+                bool isSmallClick = _commanderClickPending &&
+                                    mb.ButtonIndex == _commanderMouseDownButton &&
+                                    mb.Position.DistanceSquaredTo(_commanderMouseDownPos) <= 36.0f;
+                if (mb.ButtonIndex == _commanderMouseDownButton)
+                {
+                    _commanderClickPending = false;
+                }
+
                 if (_dragStartVoxel.HasValue && mb.ButtonIndex == _dragStartVoxel.Value.Button)
                 {
                     var drag = _dragStartVoxel.Value;
@@ -148,6 +168,13 @@ public partial class MainWorld
 
                     if (drag.Button == MouseButton.Right)
                     {
+                        if (isSmallClick && minX == maxX && minZ == maxZ &&
+                            (_cameraController.IsCommanderFollowActive || _commanderFollowTarget.Kind != CommanderEntityKind.None))
+                        {
+                            ClearCommanderFollow("Right-Click");
+                            return true;
+                        }
+
                         // The job driver belongs to the simulation worker: it cancels the box there and shows the count.
                         _pendingArchitectOrders.EnqueueCancel(minX, drag.Y - 2, minZ, maxX, drag.Y + 2, maxZ);
                         _colonyRegistry.CancelVolume(minX, drag.Y - 2, minZ, maxX, drag.Y + 2, maxZ);
@@ -158,11 +185,31 @@ public partial class MainWorld
 
                     if (drag.Button == MouseButton.Left)
                     {
-                        if (_architectMenu != null &&
-                            _architectMenu.CurrentSelection.Category != ArchitectCategory.None &&
-                            PawnJobDriver3D.IsArchitectJobKind(_architectMenu.CurrentSelection.JobKind))
+                        bool hasBlueprint = _blueprintProjector != null && _blueprintProjector.HasActiveBlueprint;
+                        bool isArchitectJob = _architectMenu != null &&
+                                              _architectMenu.CurrentSelection.Category != ArchitectCategory.None &&
+                                              PawnJobDriver3D.IsArchitectJobKind(_architectMenu.CurrentSelection.JobKind);
+                        bool isBoxDrag = !isSmallClick || minX != maxX || minZ != maxZ;
+
+                        if (!hasBlueprint && !isBoxDrag && !isArchitectJob)
                         {
-                            var sel = _architectMenu.CurrentSelection;
+                            var o = new SVector3(rayOrigin.X, rayOrigin.Y, rayOrigin.Z);
+                            var d = new SVector3(rayNormal.X, rayNormal.Y, rayNormal.Z);
+                            if (TryPickCommanderEntityAtRay(o, d, 160.0f, out var picked))
+                            {
+                                SetCommanderFollowTarget(in picked);
+                                return true;
+                            }
+                            if (_cameraController.IsCommanderFollowActive || _commanderFollowTarget.Kind != CommanderEntityKind.None)
+                            {
+                                ClearCommanderFollow("Clicked empty ground/sky");
+                                return true;
+                            }
+                        }
+
+                        if (isArchitectJob)
+                        {
+                            var sel = _architectMenu!.CurrentSelection;
                             int count = 0;
                             for (int x = minX; x <= maxX; x++)
                             {
@@ -194,6 +241,33 @@ public partial class MainWorld
                                 _pendingEdits.Enqueue(new VoxelEditAction(drag.X, drag.Y, drag.Z, MaterialId.None, IsMine: true, default, 0, IsInstant: true));
                                 _lastMiningFeedback = $"Instant Mined ({drag.X}, {drag.Y}, {drag.Z}) [Creative Mode]";
                             }
+                            return true;
+                        }
+                    }
+                }
+                else if (isSmallClick)
+                {
+                    if (mb.ButtonIndex == MouseButton.Right &&
+                        (_cameraController.IsCommanderFollowActive || _commanderFollowTarget.Kind != CommanderEntityKind.None))
+                    {
+                        ClearCommanderFollow("Right-Click");
+                        return true;
+                    }
+
+                    if (mb.ButtonIndex == MouseButton.Left && (_blueprintProjector == null || !_blueprintProjector.HasActiveBlueprint))
+                    {
+                        var rayOrigin = cam.ProjectRayOrigin(mb.Position);
+                        var rayNormal = cam.ProjectRayNormal(mb.Position);
+                        var o = new SVector3(rayOrigin.X, rayOrigin.Y, rayOrigin.Z);
+                        var d = new SVector3(rayNormal.X, rayNormal.Y, rayNormal.Z);
+                        if (TryPickCommanderEntityAtRay(o, d, 160.0f, out var picked))
+                        {
+                            SetCommanderFollowTarget(in picked);
+                            return true;
+                        }
+                        if (_cameraController.IsCommanderFollowActive || _commanderFollowTarget.Kind != CommanderEntityKind.None)
+                        {
+                            ClearCommanderFollow("Clicked empty sky");
                             return true;
                         }
                     }

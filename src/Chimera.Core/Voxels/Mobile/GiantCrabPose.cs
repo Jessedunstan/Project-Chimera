@@ -22,11 +22,14 @@ public struct GiantCrabPose
     public Quaternion DeckOrientation;
     public Vector3 BodyCenter;
     public int LegCount;
+    public int PlantedFootCount;
+    public float MeanTraction01;
     public CrabLegPointBuffer Hips;
     public CrabLegPointBuffer Feet;
     /// <summary>Bit i is set when foot i is planted.</summary>
     public int PlantedMask;
     public float Speed;
+    public float ActualSpeedMs;
     public float StrideLength;
     public float LegLength;
     public float GaitPhase01;
@@ -57,7 +60,10 @@ public struct GiantCrabPose
             DeckOrientation = deck.Orientation,
             BodyCenter = crab.BodyCenter,
             LegCount = crab.LegCount,
-            Speed = crab.Arrived || !crab.HasGoal ? 0f : crab.Speed,
+            PlantedFootCount = crab.PlantedFootCount,
+            MeanTraction01 = crab.MeanTraction01,
+            Speed = crab.Arrived || (!crab.HasGoal && !crab.IsDirectSteering) ? 0f : crab.Speed,
+            ActualSpeedMs = crab.Velocity.Length(),
             StrideLength = crab.StrideLength,
             LegLength = crab.LegLength,
             GaitPhase01 = crab.GaitPhase01,

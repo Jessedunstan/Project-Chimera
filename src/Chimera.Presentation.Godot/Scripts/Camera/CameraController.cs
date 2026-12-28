@@ -121,9 +121,51 @@ public partial class CameraController : Node3D
     private KinematicBodyState _kinematicBody;
 
     private Vector3 _commanderTarget = new(8.0f, 65.0f, 8.0f);
+    private bool _commanderFollowActive;
+    private Vector3 _commanderFollowGoal;
     private float _orbitYaw = Mathf.DegToRad(45.0f);
     private float _orbitPitch = Mathf.DegToRad(-50.0f);
     private float _orbitDistance = 45.0f;
+
+    /// <summary>True while Commander Orbit is locked onto a clicked entity.</summary>
+    public bool IsCommanderFollowActive => _commanderFollowActive && Mode == CameraMode.CommanderOrbit;
+
+    /// <summary>Fired when Commander Orbit follow is cancelled by WASD pan, [V] mode toggle, or explicit release.</summary>
+    public event Action? CommanderFollowReleased;
+
+    /// <summary>Starts or stops smooth Commander Orbit follow tracking toward a live world position.</summary>
+    public void SetCommanderFollowActive(bool active, Vector3 initialPosition = default)
+    {
+        if (active && Mode == CameraMode.CommanderOrbit)
+        {
+            _commanderFollowActive = true;
+            _commanderFollowGoal = initialPosition;
+        }
+        else
+        {
+            CancelCommanderFollow(notify: true);
+        }
+    }
+
+    /// <summary>Updates the live 3D target position tracked smoothly by Commander Orbit each frame.</summary>
+    public void UpdateCommanderFollowPosition(Vector3 worldPos)
+    {
+        if (_commanderFollowActive && Mode == CameraMode.CommanderOrbit)
+        {
+            _commanderFollowGoal = worldPos;
+        }
+    }
+
+    /// <summary>Cancels Commander Orbit entity follow cleanly.</summary>
+    public void CancelCommanderFollow(bool notify = true)
+    {
+        if (!_commanderFollowActive) return;
+        _commanderFollowActive = false;
+        if (notify)
+        {
+            CommanderFollowReleased?.Invoke();
+        }
+    }
 
     private float _heroYaw;
     private float _heroPitch;
@@ -396,6 +438,7 @@ public partial class CameraController : Node3D
         bool wasObserver = _simBotObserverFollow;
         _simBotObserverFollow = false;
         _simBotObserverLastTick = 0;
+        CancelCommanderFollow(notify: true);
 
         Mode = Mode == CameraMode.HeroFirstPerson ? CameraMode.CommanderOrbit : CameraMode.HeroFirstPerson;
 
@@ -417,6 +460,7 @@ public partial class CameraController : Node3D
         FollowingAI = enabled;
         if (enabled && Mode == CameraMode.CommanderOrbit)
         {
+            CancelCommanderFollow(notify: true);
             Mode = CameraMode.HeroFirstPerson;
         }
         ApplyModeCursorAndAvatarVisibility();
@@ -721,16 +765,32 @@ public partial class CameraController : Node3D
             : new Vector3(Mathf.Cos(_orbitYaw), 0f, -Mathf.Sin(_orbitYaw)).Normalized();
 
         Vector3 move = Vector3.Zero;
-        if (Input.IsKeyPressed(Key.W) || Input.IsKeyPressed(Key.Up)) move += forward;
-        if (Input.IsKeyPressed(Key.S) || Input.IsKeyPressed(Key.Down)) move -= forward;
-        if (Input.IsKeyPressed(Key.D) || Input.IsKeyPressed(Key.Right)) move += right;
-        if (Input.IsKeyPressed(Key.A) || Input.IsKeyPressed(Key.Left)) move -= right;
+        if (Input.IsKeyPressed(Key.W) || Input.IsPhysicalKeyPressed(Key.W) || Input.IsKeyPressed(Key.Up)) move += forward;
+        if (Input.IsKeyPressed(Key.S) || Input.IsPhysicalKeyPressed(Key.S) || Input.IsKeyPressed(Key.Down)) move -= forward;
+        if (Input.IsKeyPressed(Key.D) || Input.IsPhysicalKeyPressed(Key.D) || Input.IsKeyPressed(Key.Right)) move += right;
+        if (Input.IsKeyPressed(Key.A) || Input.IsPhysicalKeyPressed(Key.A) || Input.IsKeyPressed(Key.Left)) move -= right;
         if (Input.IsKeyPressed(Key.Pageup)) move += up;
         if (Input.IsKeyPressed(Key.Pagedown)) move -= up;
 
         if (move != Vector3.Zero)
         {
+            if (_commanderFollowActive)
+            {
+                CancelCommanderFollow(notify: true);
+            }
             _commanderTarget += move.Normalized() * PanSpeed * dt;
+        }
+        else if (_commanderFollowActive)
+        {
+            if (_commanderTarget.DistanceSquaredTo(_commanderFollowGoal) > 2500.0f)
+            {
+                _commanderTarget = _commanderFollowGoal;
+            }
+            else
+            {
+                float blend = 1.0f - Mathf.Exp(-10.0f * dt);
+                _commanderTarget = _commanderTarget.Lerp(_commanderFollowGoal, blend);
+            }
         }
     }
 
@@ -916,6 +976,7 @@ public partial class CameraController : Node3D
         bool wasObserver = _simBotObserverFollow;
         _simBotObserverFollow = false;
         _simBotObserverLastTick = 0;
+        CancelCommanderFollow(notify: true);
         IsCameraLocked = false;
         Mode = CameraMode.CommanderOrbit;
         _commanderTarget = target;

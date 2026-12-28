@@ -128,7 +128,7 @@ public partial class VoxelWorldPresentation : Node3D
         _terrainMaterial.SetShaderParameter("chromatic_adaptation", 0.0f);
         _terrainMaterial.SetShaderParameter("bioluminescence_boost", 2.0f);
         _terrainMaterial.SetShaderParameter("global_ambient_color", new GColor(0.2f, 0.25f, 0.35f, 1.0f));
-        _terrainMaterial.SetShaderParameter("u_slice_y", 256.0f);
+        _terrainMaterial.SetShaderParameter("u_slice_y", VoxelSliceCapRenderer.SliceDisabledSentinel);
         _terrainMaterial.SetShaderParameter("u_slice_cap_darkness", 0.28f);
         _terrainMaterial.SetShaderParameter("u_focus_alpha", 0.0f);
         _terrainMaterial.SetShaderParameter("u_focus_radius", 12.0f);
@@ -142,7 +142,7 @@ public partial class VoxelWorldPresentation : Node3D
         {
             Shader = fluidShader
         };
-        _fluidMaterial.SetShaderParameter("u_slice_y", 256.0f);
+        _fluidMaterial.SetShaderParameter("u_slice_y", VoxelSliceCapRenderer.SliceDisabledSentinel);
     }
 
     /// <summary>

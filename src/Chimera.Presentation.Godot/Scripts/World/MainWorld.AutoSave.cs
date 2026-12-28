@@ -42,7 +42,22 @@ public partial class MainWorld
     /// <summary>Simulation worker, once a second while the Hero lives: is the Hero sealed in?</summary>
     private void StepTrappedProbe(ulong microTick)
     {
-        if (_isRadialHollowEarthMode || microTick % (ulong)HeroFateSettings.TicksPerSecond != 0UL || _heroHealth.IsDead || _fate.State != HeroFateState.Alive) return;
+        if (microTick % (ulong)HeroFateSettings.TicksPerSecond != 0UL || _heroHealth.IsDead || _fate.State != HeroFateState.Alive) return;
+        if (IsRadialHollowEarthActive)
+        {
+            if (_radialHollowLoop == null) return;
+            lock (_radialHollowLock)
+            {
+                var rp = _radialHollowLoop.PlayerBody.Position + (_radialHollowLoop.PlayerBody.Up * 1.0f);
+                _heroSealedIn = _trappedProbe.IsSealed(
+                    _radialHollowLoop.World,
+                    static (_, _) => int.MaxValue,
+                    (int)System.MathF.Floor(rp.X),
+                    (int)System.MathF.Floor(rp.Y),
+                    (int)System.MathF.Floor(rp.Z));
+            }
+            return;
+        }
         System.Numerics.Vector3 p;
         lock (_heroInputLock) p = _heroKinematicBody.Position;
         _heroSealedIn = _trappedProbe.IsSealed(_voxelWorld, _stratigraphy, (int)System.MathF.Floor(p.X), (int)System.MathF.Floor(p.Y + 1.0f), (int)System.MathF.Floor(p.Z));
@@ -65,7 +80,14 @@ public partial class MainWorld
         if (fate.State == HeroFateState.Alive && !HeroHealthView().IsDead && _autoSaveRing.IsSaveDue(now, saveEvent))
         {
             _autoSaveEventPending = false;
-            SavePlayerSession();
+            if (IsRadialHollowEarthActive)
+            {
+                SaveRadialHollowEarthSession();
+            }
+            else
+            {
+                SavePlayerSession();
+            }
             if (_isAutomatedCaptureRun) _autoSaveRing.RecordSave(now); // the run keeps its clock; the player files stay untouched
         }
 
@@ -76,6 +98,9 @@ public partial class MainWorld
             if (offer != BackupOfferReason.None) FateLog($"⟲ {DescribeBackupOffer()}", new Color(0.7f, 0.85f, 1.0f));
         }
     }
+
+    /// <summary>Delegates Radial Hollow Earth auto-saves through the unified <see cref="SavePlayerSession"/> capture gate.</summary>
+    private void SaveRadialHollowEarthSession() => SavePlayerSession();
 
     /// <summary>One line: the backups, and the offer (or why there is none).</summary>
     private string DescribeBackupOffer()

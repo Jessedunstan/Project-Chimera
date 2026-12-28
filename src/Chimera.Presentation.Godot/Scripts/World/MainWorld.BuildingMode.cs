@@ -1341,41 +1341,6 @@ public partial class MainWorld
                 : $"Armed: [{tool}] on {_activeCommanderDomain} | Left-Click 3D/Z-Slice to dispatch, Right-Click to clear";
     }
 
-    private void StepUnifiedZSlice(float delta, bool uncap = false)
-    {
-        if (uncap) _currentSliceY = VoxelSliceCapRenderer.SliceDisabledSentinel;
-        else if (_currentSliceY >= 200.0f) _currentSliceY = MathF.Floor((_cameraController?.CommanderTarget ?? _shelterCenterPos).Y) + 2.0f;
-        else _currentSliceY = Mathf.Clamp(MathF.Floor(_currentSliceY) + delta, -96.0f, 256.0f);
-        _voxelPresentation?.SetSliceY(_currentSliceY);
-        if (_voxelPresentation != null && _cameraController != null) _voxelPresentation.UpdateSliceCap(_currentSliceY, _cameraController.CommanderTarget);
-        _lastMiningFeedback = _currentSliceY >= 200.0f ? "Z-Slice: Uncapped" : $"Z-Slice: Y = {_currentSliceY:F0}m";
-    }
-
-    private void FocusActiveCommanderDomain()
-    {
-        if (_cameraController == null) return;
-        if (_activeCommanderDomain == CommanderDomain.DwarvenFortress)
-            _cameraController.SetCommanderOrbitView(_shelterCenterPos, 28.0f);
-        else if (_activeCommanderDomain == CommanderDomain.ElvenTreehouse && _elvenSettlement != null)
-        {
-            _cameraController.SetCommanderOrbitView(_elvenHeartTalanPos, 32.0f);
-            _currentSliceY = MathF.Floor(_elvenHeartTalanPos.Y) + 3.0f;
-            _voxelPresentation?.SetSliceY(_currentSliceY);
-            _voxelPresentation?.UpdateSliceCap(_currentSliceY, _elvenHeartTalanPos);
-        }
-        else if (_activeCommanderDomain == CommanderDomain.CrimsonSkyIsland)
-        {
-            if (_skyIslandReplica == null) SpawnSkyIslandNearHero(out _);
-            if (_skyIslandReplica == null) return;
-            SVector3 p = SkyIslandBoardPointWorld();
-            var target = new Vector3(p.X, p.Y, p.Z);
-            _cameraController.SetCommanderOrbitView(target, 30.0f);
-            _currentSliceY = MathF.Floor(p.Y) + 4.0f;
-            _voxelPresentation?.SetSliceY(_currentSliceY);
-            _voxelPresentation?.UpdateSliceCap(_currentSliceY, target);
-        }
-    }
-
     private bool TryDispatchUnifiedCommanderClick(Vector2 mousePos)
     {
         if (_cameraController?.Camera == null || _voxelWorld == null) return false;

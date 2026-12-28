@@ -92,6 +92,8 @@ public partial class MainWorld
         RenderAcousticCavernSonar();
         RenderThermoelectricPeltierCoolers();
         RenderBioluminescentSporeLanterns();
+        RenderMagnetohydrodynamicBrinePumps();
+        RenderBarometricCavernWhistles();
         ProcessHeroFluidAndCaveInEvents();
         if (_fluidVfxSite != null)
         {

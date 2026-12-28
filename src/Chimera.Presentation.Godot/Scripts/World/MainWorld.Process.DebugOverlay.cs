@@ -322,6 +322,8 @@ public partial class MainWorld
             string acousticCavernSonarLine = GetAcousticCavernSonarDebugLine();
             string peltierCoolersLine = GetThermoelectricPeltierCoolersDebugLine();
             string sporeLanternsLine = GetBioluminescentSporeLanternsDebugLine();
+            string mhdBrinePumpsLine = GetMagnetohydrodynamicBrinePumpsDebugLine();
+            string baroWhistlesLine = GetBarometricCavernWhistlesDebugLine();
 
             string radarStage = GetStudioRadarStageCached();
             _hudLabel.Text =
@@ -382,6 +384,8 @@ public partial class MainWorld
                 $"{acousticCavernSonarLine}\n" +
                 $"{peltierCoolersLine}\n" +
                 $"{sporeLanternsLine}\n" +
+                $"{mhdBrinePumpsLine}\n" +
+                $"{baroWhistlesLine}\n" +
                 $"Creatures: Predator [{predState}], Prey 1 [{prey1State}], Prey 2 [{prey2State}], Scavenger [{scavState}] | Beast Stealth[0]: {(_activeBeastCount > 0 ? _beastDetectionRecords[0].State.ToString() : "None")}\n" +
                 $"Colonist Pawn: Job [{_colonistJobDriver?.CurrentJob}] (Queued Orders: {_queuedColonistOrderCount}) | Mood: {_colonistCurrentMood * 100:F0}% | Trauma: -{TraumaAndCatharsisSystem.CalculateNetTraumaMoodPenalty(_colonistTraumas, (long)_currentSimMicroTick):F1} | Social({(_lastSocialInteractionType)}): {_colonistOpinionOfHero:+0.0;-0.0} | Break: {colonistBreak}\n" +
                 $"{FaithOverlayLine()}\n" +

@@ -52,6 +52,16 @@ public partial class MainWorld
     private readonly ConcurrentQueue<SVector3> _phaseECrabGoalQueue = new();
     private readonly ConcurrentQueue<(int MountIndex, FlyingMountInput Input)> _phaseEFlyerInputQueue = new();
     private volatile int _phaseEMountedFlyerIndex = -1;
+    private volatile bool _phaseESteeringCrab;
+    private readonly object _phaseECrabSteerLock = new();
+    private bool _phaseECrabSteerActive;
+    private float _phaseECrabSteerMoveX;
+    private float _phaseECrabSteerMoveZ;
+    private float _phaseECrabSteerCamYaw;
+    private int _phaseECrabObstacleTicks;
+    private int _phaseECrabAvoidCooldownTicks;
+    private int _phaseECrabAvoidTurnSign = 1;
+    private int _phaseECrabSideLockTicks;
 
     // Main-thread presentation nodes (real DualContourMesher + CreatureMicroVoxelSculptor + VoxelToolMeshBuilder)
     private Node3D? _phaseEMountsRoot;
@@ -154,15 +164,95 @@ public partial class MainWorld
                 _phaseEFlyingMountEngine.SetMountInput(fin.MountIndex, in fin.Input);
             }
 
-            if (_voxelWorld != null)
+            bool steerActive;
+            float steerX, steerZ, steerCamYaw;
+            lock (_phaseECrabSteerLock)
             {
-                SVector3 crabPos = _phaseECrabEngine.BodyCenterWorld;
-                float h = _phaseECrabEngine.HeadingRad;
-                SVector3 crabFwd = new(MathF.Sin(h), 0f, MathF.Cos(h));
-                if (VoxelRaycast.Cast(_voxelWorld, crabPos + new SVector3(0f, 1.2f, 0f), crabFwd, maxDistance: 5.5f, out var crabWall))
+                steerActive = _phaseECrabSteerActive;
+                steerX = _phaseECrabSteerMoveX;
+                steerZ = _phaseECrabSteerMoveZ;
+                steerCamYaw = _phaseECrabSteerCamYaw;
+            }
+
+            if (steerActive)
+            {
+                _phaseECrabObstacleTicks = 0;
+                _phaseECrabAvoidCooldownTicks = 0;
+                float lenSq = steerX * steerX + steerZ * steerZ;
+                if (lenSq > 0.001f)
                 {
-                    SVector3 tangent = new(crabWall.Normal.Z, 0f, -crabWall.Normal.X);
-                    _phaseECrabEngine.SetRoamingTarget(crabPos + tangent * 14.0f);
+                    float camFwdX = -MathF.Sin(steerCamYaw);
+                    float camFwdZ = -MathF.Cos(steerCamYaw);
+                    float camRightX = MathF.Cos(steerCamYaw);
+                    float camRightZ = -MathF.Sin(steerCamYaw);
+                    float localFwd = steerX * camFwdX + steerZ * camFwdZ;
+                    float localStrafe = steerX * camRightX + steerZ * camRightZ;
+
+                    if (localFwd < -0.45f && MathF.Abs(localStrafe) < 0.35f)
+                    {
+                        _phaseECrabEngine.SetDirectSteer(-0.65f, 0f);
+                    }
+                    else
+                    {
+                        float targetHeading = MathF.Atan2(steerX, steerZ);
+                        _phaseECrabEngine.SetDirectSteerDirection(1.0f, targetHeading);
+                    }
+                }
+                else
+                {
+                    _phaseECrabEngine.SetDirectSteer(0f, 0f);
+                }
+            }
+            else
+            {
+                if (_phaseECrabEngine.IsDirectSteering)
+                {
+                    _phaseECrabEngine.ClearDirectSteer();
+                }
+
+                if (_voxelWorld != null)
+                {
+                    if (_phaseECrabAvoidCooldownTicks > 0) _phaseECrabAvoidCooldownTicks--;
+                    if (_phaseECrabSideLockTicks > 0) _phaseECrabSideLockTicks--;
+
+                    SVector3 crabPos = _phaseECrabEngine.BodyCenterWorld;
+                    float h = _phaseECrabEngine.HeadingRad;
+                    SVector3 rayOrigin = crabPos + new SVector3(0f, 1.55f, 0f);
+                    SVector3 crabFwd = new(MathF.Sin(h), 0f, MathF.Cos(h));
+                    const float probeRange = 6.5f;
+
+                    bool centerBlocked = VoxelRaycast.Cast(_voxelWorld, rayOrigin, crabFwd, maxDistance: probeRange, out _);
+                    if (centerBlocked)
+                    {
+                        _phaseECrabObstacleTicks++;
+                    }
+                    else if (_phaseECrabObstacleTicks > 0)
+                    {
+                        _phaseECrabObstacleTicks--;
+                    }
+
+                    if (_phaseECrabObstacleTicks >= 10 && _phaseECrabAvoidCooldownTicks == 0)
+                    {
+                        const float whiskerAngle = 0.4886922f; // 28 deg
+                        SVector3 leftDir = new(MathF.Sin(h + whiskerAngle), 0f, MathF.Cos(h + whiskerAngle));
+                        SVector3 rightDir = new(MathF.Sin(h - whiskerAngle), 0f, MathF.Cos(h - whiskerAngle));
+                        float leftClear = VoxelRaycast.Cast(_voxelWorld, rayOrigin, leftDir, maxDistance: probeRange, out var leftHit)
+                            ? leftHit.Distance : probeRange;
+                        float rightClear = VoxelRaycast.Cast(_voxelWorld, rayOrigin, rightDir, maxDistance: probeRange, out var rightHit)
+                            ? rightHit.Distance : probeRange;
+
+                        if (_phaseECrabSideLockTicks == 0)
+                        {
+                            _phaseECrabAvoidTurnSign = leftClear >= rightClear ? 1 : -1;
+                            _phaseECrabSideLockTicks = 45;
+                        }
+
+                        float steerAngle = h + _phaseECrabAvoidTurnSign * 0.95f;
+                        SVector3 clearanceDir = new(MathF.Sin(steerAngle), 0f, MathF.Cos(steerAngle));
+                        _phaseECrabEngine.SetRoamingTarget(crabPos + clearanceDir * 14.0f);
+                        _phaseECrabObstacleTicks = 0;
+                        _phaseECrabAvoidCooldownTicks = 60;
+                    }
                 }
             }
 
@@ -479,6 +569,124 @@ public partial class MainWorld
         return true;
     }
 
+    private void UpdatePhaseECrabSteerState(bool active, System.Numerics.Vector2 moveDir)
+    {
+        float camYaw = _cameraController?.HeroYaw ?? 0f;
+        lock (_phaseECrabSteerLock)
+        {
+            _phaseECrabSteerActive = active;
+            _phaseECrabSteerMoveX = moveDir.X;
+            _phaseECrabSteerMoveZ = moveDir.Y;
+            _phaseECrabSteerCamYaw = camYaw;
+        }
+    }
+
+    private bool TryToggleActivePhaseEMountDismount()
+    {
+        if (_phaseEMountedFlyerIndex >= 0 && _phaseEFlyingMountEngine != null && _voxelWorld != null)
+        {
+            SVector3 dismountPos;
+            bool ok;
+            lock (_phaseEMountsLock)
+            {
+                ok = _phaseEFlyingMountEngine.TryDismountRider(_phaseEMountedFlyerIndex, out dismountPos);
+            }
+            _phaseEMountedFlyerIndex = -1;
+            if (ok)
+            {
+                var safeBody = new KinematicBodyState(dismountPos, _heroKinematicBody.HalfExtents);
+                AabbVoxelCollider.Step(_voxelWorld, ref safeBody, default, _stratigraphy);
+                _heroKinematicBody.Position = safeBody.Position;
+                _heroKinematicBody.Velocity = SVector3.Zero;
+            }
+            _commandChat?.AddLogMessage("[color=#80deea]🪽 Dismounted Phase E2 Flying Mount.[/color]");
+            return true;
+        }
+
+        if (_phaseESteeringCrab)
+        {
+            _phaseESteeringCrab = false;
+            UpdatePhaseECrabSteerState(active: false, System.Numerics.Vector2.Zero);
+            _commandChat?.AddLogMessage("[color=#ffab40]🦀 Released Phase E2 Mobile Crab steering saddle.[/color]");
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool IsHeroOnPhaseECrabCarapace(
+        SVector3 heroPos,
+        SVector3 crabCenter,
+        SQuat crabOrient,
+        SVector3 crabHalfExtents)
+    {
+        SVector3 localFeet = SVector3.Transform(heroPos - crabCenter, SQuat.Conjugate(crabOrient));
+        return MathF.Abs(localFeet.X) <= crabHalfExtents.X + 0.35f &&
+               MathF.Abs(localFeet.Z) <= crabHalfExtents.Z + 0.35f &&
+               localFeet.Y >= crabHalfExtents.Y - 0.5f &&
+               localFeet.Y <= crabHalfExtents.Y + 2.5f;
+    }
+
+    private void BoardPhaseECrabCarapaceIfOffDeck(
+        SVector3 heroPos,
+        SVector3 crabCenter,
+        SQuat crabOrient,
+        SVector3 crabHalfExtents)
+    {
+        if (!IsHeroOnPhaseECrabCarapace(heroPos, crabCenter, crabOrient, crabHalfExtents))
+        {
+            SVector3 deckTop = crabCenter + SVector3.Transform(new SVector3(0f, crabHalfExtents.Y + 0.15f, 0f), crabOrient);
+            TeleportHero(new Vector3(deckTop.X, deckTop.Y, deckTop.Z));
+        }
+    }
+
+    private bool TryMountNearestPhaseEMountWithF(SVector3 heroPos)
+    {
+        if (_phaseECrabEngine != null && TryGetPhaseECrabCarapaceBounds(out SVector3 crabCenter, out SQuat crabOrient, out SVector3 crabHalfExtents, out _))
+        {
+            if (SVector3.DistanceSquared(heroPos, crabCenter) <= 64.0f)
+            {
+                BoardPhaseECrabCarapaceIfOffDeck(heroPos, crabCenter, crabOrient, crabHalfExtents);
+                _phaseESteeringCrab = true;
+                UpdatePhaseECrabSteerState(active: true, System.Numerics.Vector2.Zero);
+                _commandChat?.AddLogMessage("[color=#ffab40]🦀 Mounted Phase E2 Mobile Crab! Use WASD to drive, [F] to release.[/color]");
+                return true;
+            }
+        }
+
+        if (_phaseEFlyingMountEngine != null && _voxelWorld != null)
+        {
+            int idx = _phaseEFlyingMountEngine.FindNearestMount(heroPos, 10.0f);
+            if (idx >= 0)
+            {
+                lock (_phaseEMountsLock)
+                {
+                    if (_phaseEFlyingMountEngine.TryMountRider(idx, riderEntityId: 1u))
+                    {
+                        _phaseEMountedFlyerIndex = idx;
+                        _commandChat?.AddLogMessage($"[color=#80deea]🪽 Mounted Phase E2 Flying Mount #{idx + 1}! Use WASD/Space/Ctrl to fly, [F] to dismount.[/color]");
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private bool TryStepHeroSteeringPhaseECrab(in KinematicInput intent)
+    {
+        if (!_phaseESteeringCrab || _phaseECrabEngine == null || _voxelWorld == null)
+        {
+            return false;
+        }
+
+        UpdatePhaseECrabSteerState(active: true, intent.MoveDirection);
+        var rideIntent = new KinematicInput(System.Numerics.Vector2.Zero, intent.Jump, intent.Dive);
+        AabbVoxelCollider.Step(_voxelWorld, ref _heroKinematicBody, in rideIntent, _stratigraphy);
+        return true;
+    }
+
     /// <summary>
     /// Steps mounted Phase E2 Flying Mount controls and enforces <see cref="AabbVoxelCollider"/> world-voxel
     /// clearance for the rider against <see cref="VoxelWorld"/> (0B steady-state GC).
@@ -708,6 +916,10 @@ public partial class MainWorld
 
         if (parts.Length >= 2 && parts[1].Equals("dismount", StringComparison.OrdinalIgnoreCase))
         {
+            if (TryToggleActivePhaseEMountDismount())
+            {
+                return true;
+            }
             if (_phaseEMountedFlyerIndex >= 0 && _cameraController != null)
             {
                 var cam = _cameraController.Camera;
@@ -719,21 +931,45 @@ public partial class MainWorld
             return true;
         }
 
-        if (parts.Length >= 2 && parts[1].Equals("ride", StringComparison.OrdinalIgnoreCase) && _phaseEFlyingMountEngine != null && _voxelWorld != null)
+        if (parts.Length >= 2 && parts[1].Equals("ride", StringComparison.OrdinalIgnoreCase))
         {
-            int idx = _phaseEFlyingMountEngine.FindNearestMount(_heroKinematicBody.Position, 64.0f);
-            if (idx >= 0)
+            bool wantsCrab = parts.Length >= 3 && parts[2].Equals("crab", StringComparison.OrdinalIgnoreCase);
+            if (wantsCrab)
             {
-                lock (_phaseEMountsLock)
+                if (_phaseECrabEngine == null || !TryGetPhaseECrabCarapaceBounds(out SVector3 crabCenter, out SQuat crabOrient, out SVector3 crabHalfExtents, out _))
                 {
-                    if (_phaseEFlyingMountEngine.TryMountRider(idx, 1u))
-                    {
-                        _phaseEMountedFlyerIndex = idx;
-                    }
+                    _commandChat?.AddLogMessage("[color=#ef5350]Phase E2 Mobile Crab is not active yet.[/color]");
+                    return true;
                 }
-                _commandChat?.AddLogMessage($"[color=#80deea]🪽 Mounted Phase E2 Flying Mount #{idx + 1} via /mounts ride.[/color]");
+                if (_phaseEMountedFlyerIndex >= 0)
+                {
+                    TryToggleActivePhaseEMountDismount();
+                }
+                SVector3 heroPos;
+                lock (_heroInputLock) heroPos = _heroKinematicBody.Position;
+                BoardPhaseECrabCarapaceIfOffDeck(heroPos, crabCenter, crabOrient, crabHalfExtents);
+                _phaseESteeringCrab = true;
+                UpdatePhaseECrabSteerState(active: true, System.Numerics.Vector2.Zero);
+                _commandChat?.AddLogMessage("[color=#ffab40]🦀 Mounted Phase E2 Mobile Crab via /mounts ride crab! Use WASD to drive, [F] or /mounts dismount to release.[/color]");
+                return true;
             }
-            return true;
+
+            if (_phaseEFlyingMountEngine != null && _voxelWorld != null)
+            {
+                int idx = _phaseEFlyingMountEngine.FindNearestMount(_heroKinematicBody.Position, 64.0f);
+                if (idx >= 0)
+                {
+                    lock (_phaseEMountsLock)
+                    {
+                        if (_phaseEFlyingMountEngine.TryMountRider(idx, 1u))
+                        {
+                            _phaseEMountedFlyerIndex = idx;
+                        }
+                    }
+                    _commandChat?.AddLogMessage($"[color=#80deea]🪽 Mounted Phase E2 Flying Mount #{idx + 1} via /mounts ride.[/color]");
+                }
+                return true;
+            }
         }
 
         if (parts.Length >= 4 && parts[1].Equals("goal", StringComparison.OrdinalIgnoreCase)
@@ -762,7 +998,7 @@ public partial class MainWorld
 
         _commandChat?.AddLogMessage(
             $"[color=#ffab40]🦀 Phase E2 Mobile Mounts:[/color] CrabPos=({packet.Crab.BodyCenterWorld.X:F1}, {packet.Crab.BodyCenterWorld.Y:F1}, {packet.Crab.BodyCenterWorld.Z:F1}) | " +
-            $"Legs={packet.Crab.LegCount} | FlyingMounts={packet.MountCount}");
+            $"Legs={packet.Crab.PlantedFootCount}/{packet.Crab.LegCount} | Traction={packet.Crab.Traction01:F2} | DrivingCrab={_phaseESteeringCrab} | FlyingMounts={packet.MountCount}");
         return true;
     }
 }

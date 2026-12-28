@@ -64,6 +64,12 @@ public sealed class NomadRouteFollower
 
     private readonly Vector3[] _waypoints = new Vector3[MaxWaypoints];
     private readonly NomadRouteSettings _settings;
+    private int _blockedHysteresisTicks;
+    private int _detourCooldownTicks;
+    private int _detourTimerTicks;
+    private int _lastDetourSign = 1;
+    private bool _detourActive;
+    private Vector3 _detourGoal;
 
     public GiantCrabWalker Crab { get; }
     public int WaypointCount { get; }
@@ -126,12 +132,25 @@ public sealed class NomadRouteFollower
     /// <summary>Advances the nomad one 60 Hz tick: needs, rest stops, waypoint changes, then the crab gait.</summary>
     public void Step(IVoxelVolume world)
     {
+        if (Crab.IsDirectSteering)
+        {
+            _blockedHysteresisTicks = 0;
+            _detourCooldownTicks = 0;
+            _detourTimerTicks = 0;
+            _detourActive = false;
+            Crab.Step(world);
+            return;
+        }
+
         if (IsResting)
         {
             Need = MathF.Max(0f, Need - _settings.RecoveryPerSecond * Dt);
             if (Need <= _settings.ResumeThreshold)
             {
                 IsResting = false;
+                _blockedHysteresisTicks = 0;
+                _detourTimerTicks = 0;
+                _detourActive = false;
                 Crab.SetGoal(_waypoints[CurrentWaypoint]);
             }
         }
@@ -142,23 +161,131 @@ public sealed class NomadRouteFollower
             {
                 IsResting = true;
                 RestStops++;
+                _blockedHysteresisTicks = 0;
+                _detourTimerTicks = 0;
+                _detourActive = false;
                 Crab.Halt();
             }
-            else if (Crab.BlockedTicks >= BlockedCyclesBeforeSkip * Crab.CycleTicks)
+            else
             {
-                // The way is blocked (cliff, chasm, deep water): give up this waypoint and walk to the next one.
-                WaypointsSkipped++;
-                CurrentWaypoint = (CurrentWaypoint + 1) % WaypointCount;
-                Crab.SetGoal(_waypoints[CurrentWaypoint]);
-            }
-            else if (Crab.Arrived)
-            {
-                WaypointsReached++;
-                CurrentWaypoint = (CurrentWaypoint + 1) % WaypointCount;
-                Crab.SetGoal(_waypoints[CurrentWaypoint]);
+                if (_detourCooldownTicks > 0) _detourCooldownTicks--;
+
+                if (Crab.Blocked)
+                {
+                    Vector2 toGoal = new(Crab.Goal.X - Crab.BodyCenter.X, Crab.Goal.Z - Crab.BodyCenter.Z);
+                    float goalAngle = MathF.Atan2(toGoal.X, toGoal.Y);
+                    float angleErr = MathF.Abs(WrapAngle(goalAngle - Crab.Heading));
+                    // Give turning-in-place extra room before treating a large yaw alignment as blocked
+                    if (angleErr <= 0.55f || (Crab.BlockedTicks & 1) == 0)
+                    {
+                        _blockedHysteresisTicks++;
+                    }
+                }
+                else if (_blockedHysteresisTicks > 0)
+                {
+                    _blockedHysteresisTicks--;
+                }
+
+                if (_detourActive)
+                {
+                    if (_detourTimerTicks > 0) _detourTimerTicks--;
+
+                    if (Crab.Arrived)
+                    {
+                        _detourActive = false;
+                        _detourTimerTicks = 0;
+                        _detourCooldownTicks = Math.Max(1, Crab.CycleTicks / 2);
+                        _blockedHysteresisTicks = 0;
+                        Crab.SetGoal(_waypoints[CurrentWaypoint]);
+                    }
+                    else if (_blockedHysteresisTicks >= BlockedCyclesBeforeSkip * Crab.CycleTicks)
+                    {
+                        WaypointsSkipped++;
+                        CurrentWaypoint = (CurrentWaypoint + 1) % WaypointCount;
+                        _detourActive = false;
+                        _detourTimerTicks = 0;
+                        _blockedHysteresisTicks = 0;
+                        _detourCooldownTicks = Crab.CycleTicks;
+                        Crab.SetGoal(_waypoints[CurrentWaypoint]);
+                    }
+                    else if (_detourTimerTicks == 0)
+                    {
+                        _detourActive = false;
+                        _blockedHysteresisTicks = 0;
+                        _detourCooldownTicks = Crab.CycleTicks;
+                        Crab.SetGoal(_waypoints[CurrentWaypoint]);
+                    }
+                }
+                else if (_blockedHysteresisTicks >= Crab.CycleTicks && _detourCooldownTicks == 0 &&
+                         TryPickClearanceDetour(world, out Vector3 detour))
+                {
+                    _detourActive = true;
+                    _detourGoal = detour;
+                    _detourTimerTicks = 4 * Crab.CycleTicks;
+                    _blockedHysteresisTicks = 0;
+                    Crab.SetGoal(_detourGoal);
+                }
+                else if (_blockedHysteresisTicks >= BlockedCyclesBeforeSkip * Crab.CycleTicks)
+                {
+                    WaypointsSkipped++;
+                    CurrentWaypoint = (CurrentWaypoint + 1) % WaypointCount;
+                    _detourActive = false;
+                    _detourTimerTicks = 0;
+                    _blockedHysteresisTicks = 0;
+                    _detourCooldownTicks = Crab.CycleTicks;
+                    Crab.SetGoal(_waypoints[CurrentWaypoint]);
+                }
+                else if (Crab.Arrived)
+                {
+                    WaypointsReached++;
+                    CurrentWaypoint = (CurrentWaypoint + 1) % WaypointCount;
+                    _blockedHysteresisTicks = 0;
+                    Crab.SetGoal(_waypoints[CurrentWaypoint]);
+                }
             }
         }
 
         Crab.Step(world);
+    }
+
+    private bool TryPickClearanceDetour(IVoxelVolume world, out Vector3 detour)
+    {
+        float probeDist = MathF.Max(Crab.StrideLength * 2.5f, 0.75f * _settings.LegDistanceStrides * Crab.StrideLength);
+        float baseHeading = Crab.Heading;
+        float bestClimb = float.MaxValue;
+        detour = default;
+        bool found = false;
+
+        // Probe preferred turn side first, then opposite side, at 45 deg and 85 deg
+        for (int pass = 0; pass < 4; pass++)
+        {
+            int sign = (pass & 1) == 0 ? _lastDetourSign : -_lastDetourSign;
+            float angleMag = pass < 2 ? 0.7853982f : 1.4835298f; // 45 deg, 85 deg
+            float h = baseHeading + sign * angleMag;
+            float x = Crab.BodyCenter.X + MathF.Sin(h) * probeDist;
+            float z = Crab.BodyCenter.Z + MathF.Cos(h) * probeDist;
+            if (!Crab.TryGetTerrainTop(world, x, z, Crab.BodyCenter.Y, out float top)) continue;
+            if (world.GetVoxel((int)MathF.Floor(x), (int)top, (int)MathF.Floor(z)).IsFluid) continue;
+            float climb = MathF.Abs(top - (Crab.BodyCenter.Y - Crab.BodyHeightAboveFeet));
+            if (climb > Crab.LegLength * 0.9f) continue;
+
+            if (climb < bestClimb)
+            {
+                bestClimb = climb;
+                detour = new Vector3(x, top, z);
+                _lastDetourSign = sign;
+                found = true;
+                if (pass < 2) break; // prefer 45 deg smooth clearance if walkable
+            }
+        }
+
+        return found;
+    }
+
+    private static float WrapAngle(float a)
+    {
+        while (a > MathF.PI) a -= 2f * MathF.PI;
+        while (a < -MathF.PI) a += 2f * MathF.PI;
+        return a;
     }
 }

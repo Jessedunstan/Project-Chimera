@@ -24,6 +24,7 @@ public struct CrabLegStepState
     public float PhaseOffset01;
     public float SwingProgress01;
     public float StepHeightMeters;
+    public float Traction01;
     public byte IsRightSide;
     public byte IsPlanted;
     public byte GaitGroup;
@@ -56,12 +57,14 @@ public struct MobileCrabPlatformSnapshot
     public float GaitPhase01;
     public float LegLengthMeters;
     public float TotalCarapaceMassKg;
+    public float Traction01;
     public int DeckWidth;
     public int DeckLength;
     public int SolidVoxelCount;
     public int CarvedBrickCount;
     public int EditVersion;
     public int LegCount;
+    public int PlantedFootCount;
     public ushort PlantedMask;
     public byte IsMoving;
     public byte IsBlocked;
@@ -104,11 +107,18 @@ public sealed class MobileCrabPlatformEngine
     private float _verticalVelMs;
     private float _pitchVelRadS;
     private float _rollVelRadS;
+    private Vector2 _horizontalVelXZ;
     private double _massKg;
     private int _carvedBrickCount;
     private Vector3 _roamingTargetWorld;
     private bool _hasRoamingTarget;
     private ulong _nextWaypointTick;
+    private bool _isDirectSteering;
+    private bool _directHasTargetHeading;
+    private float _directThrottle;
+    private float _directTurnInput;
+    private float _directTargetHeadingRad;
+    private int _cliffAvoidTurnSign = 1;
     private MobileCrabPlatformSnapshot _snapshot;
 
     public VoxelChunk CarapaceChunk { get; }
@@ -129,6 +139,9 @@ public sealed class MobileCrabPlatformEngine
     public int CarvedBrickCount => _carvedBrickCount;
     public int EditVersion { get; private set; }
     public bool IsBlocked { get; private set; }
+    public int PlantedFootCount { get; private set; }
+    public float Traction01 { get; private set; }
+    public bool IsDirectSteering => _isDirectSteering;
 
     public ReadOnlySpan<CrabLegStepState> Legs => _legs.AsSpan(0, LegCount);
     public ref readonly MobileCrabPlatformSnapshot CurrentSnapshot => ref _snapshot;
@@ -162,6 +175,7 @@ public sealed class MobileCrabPlatformEngine
 
         BuildInitialCarapacePlatform();
         InitializeLegs(world, stratigraphy);
+        EvaluatePlantedFootTraction(world, stratigraphy, allowGroundLossUnplant: false);
         PickNextAutonomousWaypoint(0UL);
         CaptureSnapshot(0UL);
     }
@@ -199,6 +213,34 @@ public sealed class MobileCrabPlatformEngine
     public void ClearRoamingTarget()
     {
         _hasRoamingTarget = false;
+    }
+
+    /// <summary>Engages player direct throttle [-1, 1] and normalized turn rate [-1, 1] steering.</summary>
+    public void SetDirectSteer(float throttle01, float turnRate01)
+    {
+        _isDirectSteering = true;
+        _directHasTargetHeading = false;
+        _directThrottle = Math.Clamp(throttle01, -1f, 1f);
+        _directTurnInput = Math.Clamp(turnRate01, -1f, 1f);
+    }
+
+    /// <summary>Engages player direct steering toward a world heading (radians) with signed throttle [-1, 1].</summary>
+    public void SetDirectSteerDirection(float throttle01, float targetHeadingRad)
+    {
+        _isDirectSteering = true;
+        _directHasTargetHeading = true;
+        _directThrottle = Math.Clamp(throttle01, -1f, 1f);
+        _directTargetHeadingRad = WrapAngle(targetHeadingRad);
+        _directTurnInput = 0f;
+    }
+
+    /// <summary>Releases player direct steering so autonomous roaming resumes.</summary>
+    public void ClearDirectSteer()
+    {
+        _isDirectSteering = false;
+        _directHasTargetHeading = false;
+        _directThrottle = 0f;
+        _directTurnInput = 0f;
     }
 
     /// <summary>Places an architectural or organic voxel on the moving carapace local grid.</summary>
@@ -404,48 +446,101 @@ public sealed class MobileCrabPlatformEngine
     /// </summary>
     public void Step(ulong microTick, IVoxelVolume? world = null, GeologicalStratigraphyGenerator? stratigraphy = null)
     {
-        if (!_hasRoamingTarget && microTick >= _nextWaypointTick)
-        {
-            PickNextAutonomousWaypoint(microTick);
-        }
+        // 1. Evaluate planted foot-ground contact & Coulomb slope grip before computing travel traction
+        EvaluatePlantedFootTraction(world, stratigraphy, allowGroundLossUnplant: true);
 
-        Vector3 target = _roamingTargetWorld;
-        Vector2 toTarget = new(target.X - BodyCenterWorld.X, target.Z - BodyCenterWorld.Z);
-        float distSq = toTarget.LengthSquared();
-        float arrivalSq = StrideLengthMeters * StrideLengthMeters;
-
-        bool wantsMove = distSq > arrivalSq;
-        if (!wantsMove && !_hasRoamingTarget)
-        {
-            PickNextAutonomousWaypoint(microTick);
-            target = _roamingTargetWorld;
-            toTarget = new Vector2(target.X - BodyCenterWorld.X, target.Z - BodyCenterWorld.Z);
-            distSq = toTarget.LengthSquared();
-            wantsMove = distSq > arrivalSq;
-        }
-        else if (!wantsMove && _hasRoamingTarget)
-        {
-            _hasRoamingTarget = false;
-        }
-
+        bool wantsMove = false;
         float payloadFactor = Math.Clamp(1.0f - ((float)_massKg / 450_000.0f), 0.35f, 1.0f);
-        float travelSpeed = wantsMove ? BaseSpeedMs * payloadFactor : 0f;
-        float desiredHeading = wantsMove ? MathF.Atan2(toTarget.X, toTarget.Y) : HeadingRad;
-        float headingDelta = WrapAngle(desiredHeading - HeadingRad);
-        float maxTurn = 0.65f * FixedDt;
-        HeadingRad = WrapAngle(HeadingRad + Math.Clamp(headingDelta, -maxTurn, maxTurn));
+        float maxTurnRate = 0.85f;
+        float targetTurnRate = 0f;
+        Vector2 desiredVelXZ = Vector2.Zero;
 
+        if (_isDirectSteering)
+        {
+            wantsMove = MathF.Abs(_directThrottle) > 0.01f || MathF.Abs(_directTurnInput) > 0.01f || _directHasTargetHeading;
+            if (_directHasTargetHeading)
+            {
+                float headingDelta = WrapAngle(_directTargetHeadingRad - HeadingRad);
+                targetTurnRate = Math.Clamp(headingDelta / FixedDt, -maxTurnRate, maxTurnRate);
+                float alignFactor = Math.Clamp(MathF.Cos(headingDelta), 0.20f, 1.0f);
+                Vector2 fwd2 = new(MathF.Sin(HeadingRad), MathF.Cos(HeadingRad));
+                desiredVelXZ = fwd2 * (BaseSpeedMs * payloadFactor * _directThrottle * alignFactor);
+            }
+            else
+            {
+                targetTurnRate = _directTurnInput * maxTurnRate;
+                Vector2 fwd2 = new(MathF.Sin(HeadingRad), MathF.Cos(HeadingRad));
+                desiredVelXZ = fwd2 * (BaseSpeedMs * payloadFactor * _directThrottle);
+            }
+        }
+        else
+        {
+            if (!_hasRoamingTarget && microTick >= _nextWaypointTick)
+            {
+                PickNextAutonomousWaypoint(microTick);
+            }
+
+            Vector3 target = _roamingTargetWorld;
+            Vector2 toTarget = new(target.X - BodyCenterWorld.X, target.Z - BodyCenterWorld.Z);
+            float distSq = toTarget.LengthSquared();
+            float arrivalSq = StrideLengthMeters * StrideLengthMeters;
+
+            wantsMove = distSq > arrivalSq;
+            if (!wantsMove && !_hasRoamingTarget)
+            {
+                PickNextAutonomousWaypoint(microTick);
+                target = _roamingTargetWorld;
+                toTarget = new Vector2(target.X - BodyCenterWorld.X, target.Z - BodyCenterWorld.Z);
+                distSq = toTarget.LengthSquared();
+                wantsMove = distSq > arrivalSq;
+            }
+            else if (!wantsMove && _hasRoamingTarget)
+            {
+                _hasRoamingTarget = false;
+            }
+
+            if (wantsMove)
+            {
+                float desiredHeading = MathF.Atan2(toTarget.X, toTarget.Y);
+                float headingDelta = WrapAngle(desiredHeading - HeadingRad);
+                targetTurnRate = Math.Clamp(headingDelta / FixedDt, -maxTurnRate * 0.85f, maxTurnRate * 0.85f);
+                float alignFactor = Math.Clamp(MathF.Cos(headingDelta), 0.18f, 1.0f);
+                Vector2 fwd2 = new(MathF.Sin(HeadingRad), MathF.Cos(HeadingRad));
+                desiredVelXZ = fwd2 * (BaseSpeedMs * payloadFactor * alignFactor);
+            }
+        }
+
+        // Apply traction authority & damp body velocity when < 2 feet are planted
+        float tractionAuthority;
+        if (PlantedFootCount < 2)
+        {
+            tractionAuthority = 0f;
+            _horizontalVelXZ *= MathF.Exp(-10.0f * FixedDt);
+            if (_horizontalVelXZ.LengthSquared() < 1e-4f) _horizontalVelXZ = Vector2.Zero;
+            targetTurnRate *= 0.25f;
+        }
+        else
+        {
+            float supportFactor = PlantedFootCount == 2 ? 0.55f : 1.0f;
+            tractionAuthority = supportFactor * Math.Clamp(0.25f + 0.75f * Traction01, 0.20f, 1.0f);
+            float accelRate = wantsMove ? (9.0f * MathF.Max(0.25f, Traction01)) : 12.0f;
+            float alpha = Math.Clamp(accelRate * FixedDt, 0f, 1f);
+            _horizontalVelXZ = Vector2.Lerp(_horizontalVelXZ, desiredVelXZ * tractionAuthority, alpha);
+            if (!wantsMove && _horizontalVelXZ.LengthSquared() < 1e-4f) _horizontalVelXZ = Vector2.Zero;
+        }
+
+        HeadingRad = WrapAngle(HeadingRad + targetTurnRate * FixedDt);
         Vector3 forwardXZ = new(MathF.Sin(HeadingRad), 0f, MathF.Cos(HeadingRad));
-        float alignFactor = wantsMove ? Math.Clamp(MathF.Cos(headingDelta), 0.2f, 1.0f) : 0f;
-        Vector3 horizontalStep = forwardXZ * (travelSpeed * alignFactor * FixedDt);
+        Vector3 horizontalStep = new(_horizontalVelXZ.X * FixedDt, 0f, _horizontalVelXZ.Y * FixedDt);
 
         float cycleSeconds = MathF.Max(0.4f, (StrideLengthMeters * 2.0f) / MathF.Max(0.25f, BaseSpeedMs));
-        if (wantsMove)
+        if (wantsMove || _horizontalVelXZ.LengthSquared() > 0.04f)
         {
             _gaitPhase01 = (_gaitPhase01 + (FixedDt / cycleSeconds)) % 1.0f;
         }
 
-        StepArticulatedLegs(wantsMove, horizontalStep, world, stratigraphy);
+        StepArticulatedLegs(wantsMove || _horizontalVelXZ.LengthSquared() > 0.04f, horizontalStep, cycleSeconds, world, stratigraphy);
+        EvaluatePlantedFootTraction(world, stratigraphy, allowGroundLossUnplant: false);
 
         // Evaluate least-squares plane of planted feet for natural terrain-conforming carapace tilt
         float sumY = 0f, sumX = 0f, sumZ = 0f;
@@ -524,18 +619,24 @@ public sealed class MobileCrabPlatformEngine
             _verticalVelMs = MathF.Max(0f, _verticalVelMs);
         }
 
-        bool blocked = IsPathBlockedByCliff(world, stratigraphy, candidateBody.X, candidateBody.Y, candidateBody.Z);
+        bool blocked = _horizontalVelXZ.LengthSquared() > 1e-4f &&
+            IsPathBlockedByCliff(world, stratigraphy, candidateBody.X, candidateBody.Y, candidateBody.Z, _horizontalVelXZ);
         IsBlocked = blocked;
         if (blocked)
         {
-            // Pivot away deterministically if blocked by a cliff wall
-            HeadingRad = WrapAngle(HeadingRad + 0.9f * FixedDt);
-            Velocity = new Vector3(0f, _verticalVelMs, 0f);
+            // Smoothly damp forward velocity and pivot consistently when facing a sheer cliff
+            _horizontalVelXZ *= MathF.Exp(-12.0f * FixedDt);
+            if (_horizontalVelXZ.LengthSquared() < 1e-4f) _horizontalVelXZ = Vector2.Zero;
+            if (!_isDirectSteering)
+            {
+                HeadingRad = WrapAngle(HeadingRad + _cliffAvoidTurnSign * 0.85f * FixedDt);
+            }
+            Velocity = new Vector3(_horizontalVelXZ.X, _verticalVelMs, _horizontalVelXZ.Y);
             BodyCenterWorld = new Vector3(BodyCenterWorld.X, candidateBody.Y, BodyCenterWorld.Z);
         }
         else
         {
-            Velocity = new Vector3(horizontalStep.X / FixedDt, _verticalVelMs, horizontalStep.Z / FixedDt);
+            Velocity = new Vector3(_horizontalVelXZ.X, _verticalVelMs, _horizontalVelXZ.Y);
             BodyCenterWorld = candidateBody;
         }
 
@@ -546,16 +647,28 @@ public sealed class MobileCrabPlatformEngine
     private void StepArticulatedLegs(
         bool isMoving,
         Vector3 bodyDeltaXZ,
+        float cycleSeconds,
         IVoxelVolume? world,
         GeologicalStratigraphyGenerator? stratigraphy)
     {
         float duty = _settings.DutyFactor;
         float swingSpan = MathF.Max(0.05f, 1.0f - duty);
+        float swingDuration = MathF.Max(FixedDt, swingSpan * cycleSeconds);
         float maxReach = LegLengthMeters * MaxLegReachRatio;
         float maxReachSq = maxReach * maxReach;
+        float recoveryReachSq = (0.88f * maxReach) * (0.88f * maxReach);
+        float idleRecoverySq = (0.75f * StrideLengthMeters) * (0.75f * StrideLengthMeters);
         float lateralStance = 0.55f * LegLengthMeters;
-        float stepAheadLead = isMoving ? 0.45f * StrideLengthMeters : 0f;
+        bool hasLinearMotion = bodyDeltaXZ.LengthSquared() > 1e-6f;
+        float stepAheadLead = (isMoving && hasLinearMotion) ? 0.45f * StrideLengthMeters : 0f;
         Vector3 fwdXZ = new(MathF.Sin(HeadingRad), 0f, MathF.Cos(HeadingRad));
+        Vector3 rightXZ = new(fwdXZ.Z, 0f, -fwdXZ.X);
+        Vector3 moveDirXZ = hasLinearMotion
+            ? Vector3.Normalize(new Vector3(bodyDeltaXZ.X, 0f, bodyDeltaXZ.Z))
+            : fwdXZ;
+
+        int minSupportFeet = Math.Max(2, (LegCount / 2) - 1);
+        int currentPlanted = PlantedFootCount;
 
         for (int i = 0; i < LegCount; i++)
         {
@@ -565,45 +678,151 @@ public sealed class MobileCrabPlatformEngine
             bool inSwingPhase = isMoving && localPhase >= duty;
 
             float hipToFootDistSq = Vector3.DistanceSquared(hipWorld, leg.FootWorldPos);
-            bool overstretched = hipToFootDistSq > maxReachSq;
+            bool overstretched = hipToFootDistSq > maxReachSq || hipToFootDistSq > recoveryReachSq;
+
+            float sideSign = leg.IsRightSide != 0 ? 1.0f : -1.0f;
+            float neutralX = hipWorld.X + rightXZ.X * (sideSign * lateralStance);
+            float neutralZ = hipWorld.Z + rightXZ.Z * (sideSign * lateralStance);
+            float neutralDistSq = ((leg.FootWorldPos.X - neutralX) * (leg.FootWorldPos.X - neutralX)) +
+                                  ((leg.FootWorldPos.Z - neutralZ) * (leg.FootWorldPos.Z - neutralZ));
+            bool idleRecovery = !isMoving && neutralDistSq > idleRecoverySq;
 
             if (leg.IsPlanted != 0)
             {
-                if (inSwingPhase || overstretched)
+                if ((inSwingPhase || overstretched || idleRecovery) && (overstretched || currentPlanted > minSupportFeet))
                 {
                     // Initiate swing to a newly probed solid voxel landing site
                     leg.IsPlanted = 0;
+                    leg.Traction01 = 0f;
                     leg.SwingStartWorld = leg.FootWorldPos;
-                    float sideSign = leg.IsRightSide != 0 ? 1.0f : -1.0f;
-                    Vector3 rightXZ = new(fwdXZ.Z, 0f, -fwdXZ.X);
-                    float targetX = hipWorld.X + rightXZ.X * (sideSign * lateralStance) + fwdXZ.X * stepAheadLead + bodyDeltaXZ.X * 6.0f;
-                    float targetZ = hipWorld.Z + rightXZ.Z * (sideSign * lateralStance) + fwdXZ.Z * stepAheadLead + bodyDeltaXZ.Z * 6.0f;
+                    float lead = overstretched ? 0f : stepAheadLead;
+                    float targetX = neutralX + moveDirXZ.X * lead + bodyDeltaXZ.X * 6.0f;
+                    float targetZ = neutralZ + moveDirXZ.Z * lead + bodyDeltaXZ.Z * 6.0f;
                     float targetY = SampleGroundTopY(world, stratigraphy, targetX, targetZ, hipWorld.Y + LegLengthMeters * 0.6f);
                     leg.SwingTargetWorld = new Vector3(targetX, targetY, targetZ);
                     leg.SwingProgress01 = 0f;
                     leg.StepHeightMeters = MathF.Min(LegLengthMeters * SwingLiftFraction, 0.35f * LegLengthMeters);
+                    currentPlanted = Math.Max(0, currentPlanted - 1);
                 }
             }
 
             if (leg.IsPlanted == 0)
             {
-                float progress = inSwingPhase
-                    ? Math.Clamp((localPhase - duty) / swingSpan, 0f, 1f)
-                    : Math.Clamp(leg.SwingProgress01 + (FixedDt / (swingSpan * 0.8f)), 0f, 1f);
+                float progress = Math.Clamp(leg.SwingProgress01 + (FixedDt / swingDuration), 0f, 1f);
 
                 leg.SwingProgress01 = progress;
                 Vector3 linear = Vector3.Lerp(leg.SwingStartWorld, leg.SwingTargetWorld, SmoothStep01(progress));
                 float arcLift = MathF.Sin(progress * MathF.PI) * leg.StepHeightMeters;
                 leg.FootWorldPos = new Vector3(linear.X, linear.Y + arcLift, linear.Z);
 
-                if (progress >= 0.999f || (!inSwingPhase && progress >= 0.75f))
+                if (progress >= 0.999f)
                 {
-                    leg.FootWorldPos = leg.SwingTargetWorld;
+                    float finalY = SampleGroundTopY(world, stratigraphy, leg.SwingTargetWorld.X, leg.SwingTargetWorld.Z, hipWorld.Y + LegLengthMeters * 0.6f);
+                    leg.FootWorldPos = new Vector3(leg.SwingTargetWorld.X, finalY, leg.SwingTargetWorld.Z);
                     leg.IsPlanted = 1;
                     leg.SwingProgress01 = 1f;
+                    leg.Traction01 = EvaluateSingleFootTraction(world, stratigraphy, leg.FootWorldPos);
+                    currentPlanted++;
                 }
             }
         }
+    }
+
+    private void EvaluatePlantedFootTraction(
+        IVoxelVolume? world,
+        GeologicalStratigraphyGenerator? stratigraphy,
+        bool allowGroundLossUnplant)
+    {
+        int planted = 0;
+        float tractionSum = 0f;
+
+        for (int i = 0; i < LegCount; i++)
+        {
+            ref CrabLegStepState leg = ref _legs[i];
+            if (leg.IsPlanted == 0)
+            {
+                leg.Traction01 = 0f;
+                continue;
+            }
+
+            if (world != null)
+            {
+                int fx = (int)MathF.Floor(leg.FootWorldPos.X);
+                int fy = (int)MathF.Round(leg.FootWorldPos.Y);
+                int fz = (int)MathF.Floor(leg.FootWorldPos.Z);
+                bool hasGround = world.GetVoxel(fx, fy - 1, fz).IsSolid && !world.GetVoxel(fx, fy, fz).IsSolid;
+                if (!hasGround && allowGroundLossUnplant)
+                {
+                    float newTop = SampleGroundTopY(world, stratigraphy, leg.FootWorldPos.X, leg.FootWorldPos.Z, leg.FootWorldPos.Y + 1.5f);
+                    if (MathF.Abs(newTop - leg.FootWorldPos.Y) > 0.35f)
+                    {
+                        leg.IsPlanted = 0;
+                        leg.Traction01 = 0f;
+                        leg.SwingStartWorld = leg.FootWorldPos;
+                        leg.SwingTargetWorld = new Vector3(leg.FootWorldPos.X, newTop, leg.FootWorldPos.Z);
+                        leg.SwingProgress01 = 0f;
+                        leg.StepHeightMeters = MathF.Min(LegLengthMeters * SwingLiftFraction, 0.35f * LegLengthMeters);
+                        continue;
+                    }
+                }
+            }
+
+            float traction = EvaluateSingleFootTraction(world, stratigraphy, leg.FootWorldPos);
+            leg.Traction01 = traction;
+            planted++;
+            tractionSum += traction;
+        }
+
+        PlantedFootCount = planted;
+        Traction01 = planted > 0 ? tractionSum / planted : 0f;
+    }
+
+    private static float EvaluateSingleFootTraction(
+        IVoxelVolume? world,
+        GeologicalStratigraphyGenerator? stratigraphy,
+        Vector3 footPos)
+    {
+        if (world == null && stratigraphy == null) return 1.0f;
+
+        const float span = 1.5f;
+        float hpx = SampleGroundTopY(world, stratigraphy, footPos.X + span, footPos.Z, footPos.Y + 3.0f);
+        float hnx = SampleGroundTopY(world, stratigraphy, footPos.X - span, footPos.Z, footPos.Y + 3.0f);
+        float hpz = SampleGroundTopY(world, stratigraphy, footPos.X, footPos.Z + span, footPos.Y + 3.0f);
+        float hnz = SampleGroundTopY(world, stratigraphy, footPos.X, footPos.Z - span, footPos.Y + 3.0f);
+
+        float dSlopeX = (hpx - hnx) / (2.0f * span);
+        float dSlopeZ = (hpz - hnz) / (2.0f * span);
+        Vector3 normal = Vector3.Normalize(new Vector3(-dSlopeX, 1.0f, -dSlopeZ));
+
+        float mu = 0.85f;
+        if (world != null)
+        {
+            int fx = (int)MathF.Floor(footPos.X);
+            int fy = (int)MathF.Round(footPos.Y);
+            int fz = (int)MathF.Floor(footPos.Z);
+            Voxel below = world.GetVoxel(fx, fy - 1, fz);
+            Voxel above = world.GetVoxel(fx, fy, fz);
+            mu = below.Material switch
+            {
+                MaterialId.SolidIce => 0.20f,
+                MaterialId.SolidSnow => 0.35f,
+                MaterialId.SoilSand or MaterialId.SoilClay or MaterialId.SoilSilt => 0.55f,
+                _ => MaterialRegistry.GetProperties(below.Material).Category switch
+                {
+                    MaterialCategory.Soil => 0.72f,
+                    MaterialCategory.Organic => 0.78f,
+                    MaterialCategory.Metal => 0.75f,
+                    _ => 0.88f
+                }
+            };
+            if (above.IsFluid) mu *= 0.65f;
+        }
+
+        float cosTheta = Math.Clamp(normal.Y, 0.05f, 1.0f);
+        float tanTheta = MathF.Sqrt(MathF.Max(0f, 1.0f - cosTheta * cosTheta)) / cosTheta;
+        float coulombReserve = Math.Clamp(1.0f - (tanTheta / MathF.Max(mu, 0.05f)), 0f, 1.0f);
+        float materialGrip = Math.Clamp(mu / 0.65f, 0.18f, 1.0f);
+        return Math.Clamp(cosTheta * coulombReserve * materialGrip, 0f, 1.0f);
     }
 
     private void BuildInitialCarapacePlatform()
@@ -765,15 +984,28 @@ public sealed class MobileCrabPlatformEngine
         GeologicalStratigraphyGenerator? stratigraphy,
         float bodyX,
         float bodyY,
-        float bodyZ)
+        float bodyZ,
+        Vector2 travelVelXZ)
     {
-        Vector3 fwd = new(MathF.Sin(HeadingRad), 0f, MathF.Cos(HeadingRad));
+        Vector2 dir = travelVelXZ.LengthSquared() > 1e-6f
+            ? Vector2.Normalize(travelVelXZ)
+            : new Vector2(MathF.Sin(HeadingRad), MathF.Cos(HeadingRad));
         float probeDist = DeckLength * 0.55f + 1.25f;
-        float px = bodyX + fwd.X * probeDist;
-        float pz = bodyZ + fwd.Z * probeDist;
+        float px = bodyX + dir.X * probeDist;
+        float pz = bodyZ + dir.Y * probeDist;
         float aheadGroundY = SampleGroundTopY(world, stratigraphy, px, pz, bodyY + 6.0f);
         float maxStepUp = BodyClearanceMeters * 0.85f;
-        return (aheadGroundY - (bodyY - BodyClearanceMeters)) > maxStepUp;
+        if ((aheadGroundY - (bodyY - BodyClearanceMeters)) <= maxStepUp)
+        {
+            return false;
+        }
+
+        // Probe left/right clearance so autonomous cliff pivot chooses the lower/open side consistently
+        Vector2 right = new(dir.Y, -dir.X);
+        float leftY = SampleGroundTopY(world, stratigraphy, bodyX - right.X * probeDist, bodyZ - right.Y * probeDist, bodyY + 6.0f);
+        float rightY = SampleGroundTopY(world, stratigraphy, bodyX + right.X * probeDist, bodyZ + right.Y * probeDist, bodyY + 6.0f);
+        _cliffAvoidTurnSign = rightY < leftY ? -1 : 1;
+        return true;
     }
 
     private void CaptureSnapshot(ulong tick)
@@ -789,12 +1021,14 @@ public sealed class MobileCrabPlatformEngine
         _snapshot.GaitPhase01 = _gaitPhase01;
         _snapshot.LegLengthMeters = LegLengthMeters;
         _snapshot.TotalCarapaceMassKg = (float)_massKg;
+        _snapshot.Traction01 = Traction01;
         _snapshot.DeckWidth = DeckWidth;
         _snapshot.DeckLength = DeckLength;
         _snapshot.SolidVoxelCount = CarapaceChunk.NonAirCount;
         _snapshot.CarvedBrickCount = _carvedBrickCount;
         _snapshot.EditVersion = EditVersion;
         _snapshot.LegCount = LegCount;
+        _snapshot.PlantedFootCount = PlantedFootCount;
         _snapshot.IsMoving = (byte)(Velocity.X * Velocity.X + Velocity.Z * Velocity.Z > 0.01f ? 1 : 0);
         _snapshot.IsBlocked = (byte)(IsBlocked ? 1 : 0);
 

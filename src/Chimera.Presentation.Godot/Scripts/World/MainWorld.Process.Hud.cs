@@ -11,17 +11,23 @@ namespace Chimera.Presentation.Godot.World;
 /// </summary>
 public partial class MainWorld
 {
+    private Label? _commanderPointerHudLabel;
+    private StyleBoxFlat? _commanderPointerHudStyle;
+    private string _lastCommanderPointerHudText = string.Empty;
+    private byte _lastCommanderPointerHudAccent;
+
     /// <summary>Shows or hides the crosshair and the architect menu.</summary>
     private void UpdateCrosshairAndArchitectMenu()
     {
+        bool commanderOrbit = _cameraController != null && _cameraController.Mode == CameraMode.CommanderOrbit;
+
         if (_crosshairLabel != null && _cameraController != null)
         {
-            _crosshairLabel.Visible = _cameraController.Mode != CameraMode.CommanderOrbit && !_thirdPersonSimBotFollow && !_possessionFollowOn && !(_creativeMenu?.IsOpen ?? false) && !(_heroInventoryMenu?.IsOpen ?? false) && !_isPaused;
+            _crosshairLabel.Visible = !commanderOrbit && !_thirdPersonSimBotFollow && !_possessionFollowOn && !(_creativeMenu?.IsOpen ?? false) && !(_heroInventoryMenu?.IsOpen ?? false) && !_isPaused;
         }
 
         if (_architectMenu != null && _cameraController != null)
         {
-            bool commanderOrbit = _cameraController.Mode == CameraMode.CommanderOrbit;
             bool showChronicle = _architectMenu.IsChronicleOpen;
             _architectMenu.Visible = (commanderOrbit || showChronicle) && !(_creativeMenu?.IsOpen ?? false) && !_isPaused;
             _architectMenu.SetCommanderDockVisible(commanderOrbit);
@@ -30,6 +36,115 @@ public partial class MainWorld
                 SyncChoreCouncilHud();
                 SyncChronicleBroadsheetHud();
             }
+        }
+
+        UpdateCommanderPointerAndFollowHud(commanderOrbit);
+    }
+
+    private void EnsureCommanderPointerHudBuilt()
+    {
+        if (_commanderPointerHudLabel != null) return;
+        Node? parent = _landmarkCompassLabel?.GetParent() ?? _minimalHotbarLabel?.GetParent();
+        if (parent == null) return;
+
+        _commanderPointerHudStyle = new StyleBoxFlat
+        {
+            BgColor = new Color(0.067f, 0.075f, 0.098f, 0.88f),
+            BorderColor = new Color(0.24f, 0.82f, 0.96f, 0.90f),
+            BorderWidthTop = 1,
+            BorderWidthBottom = 1,
+            BorderWidthLeft = 2,
+            BorderWidthRight = 1,
+            CornerRadiusTopLeft = 6,
+            CornerRadiusTopRight = 6,
+            CornerRadiusBottomLeft = 6,
+            CornerRadiusBottomRight = 6,
+            ContentMarginLeft = 12,
+            ContentMarginRight = 12,
+            ContentMarginTop = 6,
+            ContentMarginBottom = 6
+        };
+
+        _commanderPointerHudLabel = new Label
+        {
+            Name = "CommanderPointerFollowHudLabel",
+            AnchorLeft = 1.0f,
+            AnchorRight = 1.0f,
+            AnchorTop = 1.0f,
+            AnchorBottom = 1.0f,
+            OffsetLeft = -460,
+            OffsetRight = -16,
+            OffsetTop = -84,
+            OffsetBottom = -16,
+            GrowHorizontal = Control.GrowDirection.Begin,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            Visible = false
+        };
+        _commanderPointerHudLabel.AddThemeFontSizeOverride("font_size", 13);
+        _commanderPointerHudLabel.AddThemeColorOverride("font_color", new Color(0.94f, 0.96f, 0.98f));
+        _commanderPointerHudLabel.AddThemeColorOverride("font_outline_color", new Color(0.02f, 0.03f, 0.06f, 0.95f));
+        _commanderPointerHudLabel.AddThemeConstantOverride("outline_size", 2);
+        _commanderPointerHudLabel.AddThemeStyleboxOverride("normal", _commanderPointerHudStyle);
+        parent.AddChild(_commanderPointerHudLabel);
+    }
+
+    private void UpdateCommanderPointerAndFollowHud(bool commanderOrbit)
+    {
+        EnsureCommanderPointerHudBuilt();
+        if (_commanderPointerHudLabel == null) return;
+
+        bool show = commanderOrbit && !(_creativeMenu?.IsOpen ?? false) && !_isPaused;
+        _commanderPointerHudLabel.Visible = show;
+        if (!show) return;
+
+        bool isFollowing = (_cameraController?.IsCommanderFollowActive ?? false) && _commanderFollowTarget.Kind != CommanderEntityKind.None;
+        bool isHovering = _hoveredCommanderEntity.Kind != CommanderEntityKind.None;
+
+        string text;
+        byte accent;
+        if (isFollowing && isHovering)
+        {
+            text = $"🎯 Following: {_commanderFollowTarget.DisplayName} (WASD/Esc to release)\n👆 Hover: {_hoveredCommanderEntity.DisplayName} ({_hoveredCommanderEntity.Detail}) · Click to Follow";
+            accent = 2;
+        }
+        else if (isFollowing)
+        {
+            text = $"🎯 Following: {_commanderFollowTarget.DisplayName} (WASD/Esc to release)";
+            accent = 2;
+        }
+        else if (isHovering)
+        {
+            text = $"👆 Hover: {_hoveredCommanderEntity.DisplayName} ({_hoveredCommanderEntity.Detail}) · Click to Follow";
+            accent = 1;
+        }
+        else
+        {
+            text = "📍 Commander Pointer · Click any unit to Follow";
+            accent = 0;
+        }
+
+        if (!string.Equals(_lastCommanderPointerHudText, text, StringComparison.Ordinal))
+        {
+            _lastCommanderPointerHudText = text;
+            _commanderPointerHudLabel.Text = text;
+        }
+
+        if (_lastCommanderPointerHudAccent != accent && _commanderPointerHudStyle != null)
+        {
+            _lastCommanderPointerHudAccent = accent;
+            Color border = accent switch
+            {
+                2 => new Color(1.00f, 0.84f, 0.20f, 0.98f),
+                1 => new Color(1.00f, 0.78f, 0.28f, 0.92f),
+                _ => new Color(0.24f, 0.82f, 0.96f, 0.85f)
+            };
+            Color fontCol = accent == 0
+                ? new Color(0.86f, 0.93f, 0.98f)
+                : new Color(1.00f, 0.93f, 0.66f);
+            _commanderPointerHudStyle.BorderColor = border;
+            _commanderPointerHudLabel.AddThemeColorOverride("font_color", fontCol);
         }
     }
 
@@ -67,25 +182,34 @@ public partial class MainWorld
         }
     }
 
-    /// <summary>Updates the landmark compass label.</summary>
+    /// <summary>Updates the landmark compass label across both Overworld and Hollow Earth.</summary>
     private void UpdateLandmarkCompass()
     {
-        if (_isRadialHollowEarthMode) return;
-        if (_landmarkCompassLabel != null && _cameraController != null)
+        if (_landmarkCompassLabel == null || _cameraController == null) return;
+
+        if (IsRadialHollowEarthActive)
         {
-            Vector3 heroPos = _cameraController.HeroPosition;
-            Vector3 shelterTarget = _shelterCenterPos;
-            Vector3 damTarget = ResolveTestScenarioSpawn("dam") ?? _shelterCenterPos;
-            Vector3 talusTarget = ResolveTestScenarioSpawn("talus") ?? _shelterCenterPos;
-            Vector3 forgeTarget = ResolveTestScenarioSpawn("forge") ?? _shelterCenterPos;
-            Vector3 shaftTarget = ResolveTestScenarioSpawn("shaft") ?? _shelterCenterPos;
-            float distDam = heroPos.DistanceTo(damTarget);
-            float distTalus = heroPos.DistanceTo(talusTarget);
-            float distShelter = heroPos.DistanceTo(shelterTarget);
-            float distForge = heroPos.DistanceTo(forgeTarget);
-            float distShaft = heroPos.DistanceTo(shaftTarget);
-            _landmarkCompassLabel.Text = $"🧭 Pos: ({heroPos.X:F0}, {heroPos.Y:F0}, {heroPos.Z:F0}) | 🏠 Shelter: {distShelter:F0}m | 🌊 Dam: {distDam:F0}m | 🏔️ Talus: {distTalus:F0}m | ⚒️ Forge: {distForge:F0}m | 🕳️ Shaft: {distShaft:F0}m{ElvenGroveCompassText(heroPos)} | [F4] Scenarios";
+            RadialHollowSnapshotState snap;
+            lock (_radialHollowLock)
+            {
+                snap = _radialHollowSnapshot;
+            }
+            _landmarkCompassLabel.Text = FormatRadialHollowCompassText(in snap);
+            return;
         }
+
+        Vector3 heroPos = _cameraController.HeroPosition;
+        Vector3 shelterTarget = _shelterCenterPos;
+        Vector3 damTarget = ResolveTestScenarioSpawn("dam") ?? _shelterCenterPos;
+        Vector3 talusTarget = ResolveTestScenarioSpawn("talus") ?? _shelterCenterPos;
+        Vector3 forgeTarget = ResolveTestScenarioSpawn("forge") ?? _shelterCenterPos;
+        Vector3 shaftTarget = ResolveTestScenarioSpawn("shaft") ?? _shelterCenterPos;
+        float distDam = heroPos.DistanceTo(damTarget);
+        float distTalus = heroPos.DistanceTo(talusTarget);
+        float distShelter = heroPos.DistanceTo(shelterTarget);
+        float distForge = heroPos.DistanceTo(forgeTarget);
+        float distShaft = heroPos.DistanceTo(shaftTarget);
+        _landmarkCompassLabel.Text = $"🧭 Pos: ({heroPos.X:F0}, {heroPos.Y:F0}, {heroPos.Z:F0}) | 🏠 Shelter: {distShelter:F0}m | 🌊 Dam: {distDam:F0}m | 🏔️ Talus: {distTalus:F0}m | ⚒️ Forge: {distForge:F0}m | 🕳️ Shaft: {distShaft:F0}m{ElvenGroveCompassText(heroPos)} | [F4] Scenarios";
     }
 
     /// <summary>Reveals the vision circles and updates the minimap.</summary>
