@@ -166,7 +166,7 @@ flowchart LR
 
 ## 6. Current System Health & Verification Status
 - **Requirements Watchdog:** `75 / 75 PASS` (`GAPS=0`, `CoreViolations=0`, incl. `REQ-ORB-01..14` & `REQ-PRT-01..09`)
-- **Bridge Coverage:** `148` matrix rows dynamically audited in `audit_bridge_coverage.ps1` (`22 / 22` legacy bridge subsystems rendered); [presentation_coverage_matrix.md](presentation/presentation_coverage_matrix.md) tracks `141` `🟢` rendered and `7` `🟡` in-flight rows (`148` total across Sections 2.1–2.6, with all `7` `🟡` rows in Section 2.5); `0` Godot leaks across `641` `Chimera.Core` C# files.
+- **Bridge Coverage:** `150` matrix rows dynamically audited in `audit_bridge_coverage.ps1` (`22 / 22` legacy bridge subsystems rendered); [presentation_coverage_matrix.md](presentation/presentation_coverage_matrix.md) tracks `143` `🟢` rendered and `7` `🟡` in-flight rows (`150` total across Sections 2.1–2.6, with all `7` `🟡` rows in Section 2.5); `0` Godot leaks across `641` `Chimera.Core` C# files.
 - **Creature Pipeline:** Mandatory **5-Stage Creature Creation Pipeline** ([CREATURE_REFERENCE_CATALOG.md §1A](../docs/CREATURE_REFERENCE_CATALOG.md))
 - **Active Dimension & Ported Systems:** Playable `--radial-hollow-earth`, `PROJECT GOD` systems (`SmoothMeshFractureRemesher`, `BiologicalImperativeNeuroEngine`, `GranularCohesionAndCompactionEngine`, `ForgeCreatureRigLoader`, `[F6]` `TestSeedNavigatorOverlay`)
 - **Newly Landed Multi-Physics, Transport, Telemetry, Multiplayer & Circadian Systems:**
@@ -182,5 +182,7 @@ flowchart LR
   - `WorldDaylightCycle` (`src/Chimera.Core/Ecology/WorldDaylightCycle.cs` + `CavernAtmosphereBlender.EvaluateDayNight` → `MainWorld.Process.Atmosphere.cs`, `MainWorld.EcologyBridge.cs`, `MainWorld.SimulationWorker.cs`)
   - `ThermoelectricPeltierCoolerEngine` (`src/Chimera.Core/Physics/ThermoelectricPeltierCoolerEngine.cs` → `MainWorld.ThermoelectricPeltierCoolers.cs`, `/peltier`)
   - `BioluminescentSporeLanternEngine` (`src/Chimera.Core/Ecology/BioluminescentSporeLanternEngine.cs` → `MainWorld.BioluminescentSporeLanterns.cs`, `/sporelantern`)
+  - `BarometricCavernWhistleEngine` (`src/Chimera.Core/Physics/BarometricCavernWhistleEngine.cs` → `MainWorld.BarometricCavernWhistles.cs`, `/whistle`)
+  - `MagnetohydrodynamicBrinePumpEngine` (`src/Chimera.Core/Physics/MagnetohydrodynamicBrinePumpEngine.cs` → `MainWorld.MagnetohydrodynamicBrinePumps.cs`, `/mhdpump`)
 - **Allostatic Meta-Breakthrough (`M1` — Verified `-Strict` PASS in `a514b0b`):** [`ALLOSTATIC_META_BREAKTHROUGH_BLUEPRINT.md`](../docs/ALLOSTATIC_META_BREAKTHROUGH_BLUEPRINT.md) — `CausalFluxBus`, `AllostaticPriority`, `SomaticLatentPolicy` (`MainWorld.SimulationWorker.Allostatic.cs`).
 - **Theory of Everything (`M2` — Verified `-Strict` PASS in `60710f6`):** [`CHIMERA_THEORY_OF_EVERYTHING_BLUEPRINT.md`](../docs/CHIMERA_THEORY_OF_EVERYTHING_BLUEPRINT.md) — `UnifiedPotentialField`, `UnifiedCellState`, `UnifiedSomaticState` across all 5 consolidated clusters ([`THEORY_OF_EVERYTHING_AUDIT.md`](../docs/THEORY_OF_EVERYTHING_AUDIT.md)) and `C1`–`C3` tests.

@@ -16,7 +16,8 @@
   only in a dead method still counts as reachable.
 #>
 param(
-    [string]$OutDoc = "docs/UNFINISHED_WORK_TRACKER.md"
+    [string]$OutDoc = "docs/UNFINISHED_WORK_TRACKER.md",
+    [switch]$Strict
 )
 
 $ErrorActionPreference = "Stop"
@@ -34,9 +35,9 @@ function Get-CsFiles([string]$dir) {
 function Get-DeclaredTypes([string]$cleanSrc) {
     $mods = '(?:public|internal|private|protected|static|sealed|abstract|partial|readonly|ref|unsafe|new|file)'
     $kind = '(?:record\s+(?:struct|class)|class|struct|interface|enum|record)'
-    $rx = "(?:^|\s)(?:$mods\s+)*$kind\s+([A-Za-z_][A-Za-z0-9_]*)"
+    $rx = "(?:^|[\s;{}:,\]\)])(?:$mods\s+)*$kind\s+([A-Za-z_][A-Za-z0-9_]*)"
     $matches = [regex]::Matches($cleanSrc, $rx)
-    $keywords = @('class','struct','record','interface','enum','where','partial','readonly','ref')
+    $keywords = @('class','struct','record','interface','enum','where','partial','readonly','ref','in','is','as','from','into','to','let','on','equals','by','and','or','not','with','new','null','true','false','var')
     $set = New-Object 'System.Collections.Generic.HashSet[string]'
     foreach ($m in $matches) {
         $id = $m.Groups[1].Value
@@ -230,3 +231,8 @@ $utf8Bom = New-Object System.Text.UTF8Encoding($true)
 
 Write-Output "[UNFINISHED] CoreTypeFiles=$($coreTargets.Count) Live=$($live.Count) ToolOnly=$($toolOnly.Count) CoreOrphan=$($coreOrphan.Count) StagingLinkedNoCaller=$($stagingLinkedNoCaller.Count) StagingOnly=$($stagingOnly.Count)"
 Write-Output "[UNFINISHED] Report written to $OutDoc"
+
+if ($Strict -and ($coreOrphan.Count -gt 0 -or $stagingLinkedNoCaller.Count -gt 0)) {
+    Write-Host "[UNFINISHED] STRICT FAIL: $($coreOrphan.Count) Core-Orphaned and $($stagingLinkedNoCaller.Count) Staging-Linked-No-Caller type file(s) detected." -ForegroundColor Red
+    exit 1
+}
