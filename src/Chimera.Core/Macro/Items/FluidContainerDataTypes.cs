@@ -32,7 +32,8 @@ public struct FluidContainerStateRecord : IEquatable<FluidContainerStateRecord>
         get
         {
             if (IsEmpty) return EmptyTareMassKg;
-            float densityKgPerL = ContainedMaterial == MaterialId.LiquidMagma ? 2.70f : 1.0f;
+            float densityKgPerM3 = MaterialRegistry.GetProperties(ContainedMaterial).SolidDensity;
+            float densityKgPerL = densityKgPerM3 > 0.0f ? densityKgPerM3 * 0.001f : 1.0f;
             return EmptyTareMassKg + (CurrentFluidVolumeLiters * densityKgPerL);
         }
     }

@@ -143,6 +143,104 @@ float look_hash(vec3 p) {
     return fract((p.x + p.y) * p.z);
 }
 
+// Lush tropical moss & near-field procedural fern-carpet for humid, non-freezing organic terrain.
+// Returns rgb = lush moss/fern tint, a = coverage [0..1] (also outputs micro-bump via inout bump).
+vec4 eval_tropical_moss_fern_carpet(
+    vec3 world_pos,
+    vec3 world_n,
+    float humidity,
+    float warmth,
+    float cam_dist,
+    inout float out_bump)
+{
+    float lush_gate = clamp(humidity * warmth, 0.0, 1.0);
+    if (lush_gate <= 0.01) {
+        return vec4(0.0);
+    }
+
+    vec2 xz = world_pos.xz;
+    float px_m = length(fwidth(xz));
+    float near_fade = 1.0 - smoothstep(14.0, 46.0, cam_dist);
+    float micro_fade = (1.0 - smoothstep(0.35, 1.05, px_m * 12.0)) * near_fade;
+
+    float moss_macro = terrain_fbm2D(xz * 0.09 + vec2(4.2, -7.1));
+    float moss_cushion = terrain_fbm2D(xz * 0.55 + vec2(1.7, 9.3));
+    float velvet = smooth_noise2D(xz * 9.5 + vec2(world_pos.y * 2.1, 3.4));
+
+    // Procedural radiating fern-frond rosettes in near-field
+    vec2 cell = floor(xz * 1.15);
+    vec2 f_uv = fract(xz * 1.15) - 0.5;
+    float cell_rnd = hash2D_smooth(cell);
+    float r = length(f_uv);
+    float ang = atan(f_uv.y, f_uv.x) + cell_rnd * 6.28318;
+    float spokes = 0.5 + 0.5 * cos(ang * (7.0 + floor(cell_rnd * 4.0)));
+    float pinnae = 0.5 + 0.5 * sin(r * 36.0 - spokes * 2.2);
+    float fern_shape = smoothstep(0.46, 0.10, r) * smoothstep(0.32, 0.78, spokes * 0.68 + pinnae * 0.32);
+    float fern_mask = fern_shape * step(0.44, cell_rnd) * micro_fade;
+
+    vec3 deep_velvet = vec3(0.04, 0.18, 0.09);
+    vec3 emerald_moss = vec3(0.10, 0.34, 0.12);
+    vec3 frond_chartreuse = vec3(0.22, 0.48, 0.14);
+    vec3 moss_col = mix(deep_velvet, emerald_moss, smoothstep(0.22, 0.76, moss_cushion * 0.7 + velvet * 0.3));
+    moss_col = mix(moss_col, frond_chartreuse, fern_mask * 0.72);
+
+    float up_w = smoothstep(0.45, 0.88, world_n.y);
+    float patch_w = smoothstep(0.28, 0.74, moss_macro * 0.55 + moss_cushion * 0.45);
+    float cov = clamp(up_w * patch_w * lush_gate * (0.48 + 0.52 * moss_cushion), 0.0, 0.86);
+    out_bump += (moss_cushion * 0.12 + fern_mask * 0.24) * cov;
+    return vec4(moss_col, cov);
+}
+
+// Triplanar vertical cliff-face moss drapes & hanging vine streaks on steep crags (zero 45-deg UV stretching).
+vec4 eval_cliff_moss_vine_streaks(
+    vec3 world_pos,
+    vec3 world_n,
+    vec3 tri_w,
+    float humidity,
+    float warmth,
+    float crevice,
+    float sim_time,
+    float cam_dist,
+    inout float out_bump)
+{
+    float steep_w = 1.0 - smoothstep(0.30, 0.82, abs(world_n.y));
+    float overhang_guard = smoothstep(-0.42, 0.08, world_n.y);
+    float gate = clamp(steep_w * overhang_guard * humidity * warmth, 0.0, 1.0);
+    if (gate <= 0.01) {
+        return vec4(0.0);
+    }
+
+    float detail_fade = 1.0 - smoothstep(28.0, 88.0, cam_dist);
+    // Project horizontally along cliff tangent axes (Z for +/-X faces, X for +/-Z faces)
+    float u_x = world_pos.z;
+    float u_z = world_pos.x;
+
+    float warp_x = smooth_noise2D(vec2(u_x * 0.35, world_pos.y * 0.18)) * 1.35;
+    float warp_z = smooth_noise2D(vec2(u_z * 0.35 + 7.3, world_pos.y * 0.18)) * 1.35;
+
+    // Hanging vertical vine ribbons (narrow sinuous columns with gentle wind sway)
+    float vine_col_x = abs(sin((u_x + warp_x * 0.55 + sin(world_pos.y * 0.45 + sim_time * 0.45) * 0.08) * 3.14159 * 0.85));
+    float vine_col_z = abs(sin((u_z + warp_z * 0.55 + sin(world_pos.y * 0.45 + sim_time * 0.45 + 1.9) * 0.08) * 3.14159 * 0.85));
+    float vine_x = smoothstep(0.92, 0.992, vine_col_x) * smoothstep(0.28, 0.72, smooth_noise2D(vec2(floor(u_x * 0.85), world_pos.y * 0.09 + 3.1)));
+    float vine_z = smoothstep(0.92, 0.992, vine_col_z) * smoothstep(0.28, 0.72, smooth_noise2D(vec2(floor(u_z * 0.85) + 11.0, world_pos.y * 0.09 + 5.7)));
+    float vine_streak = clamp((vine_x * tri_w.x + vine_z * tri_w.z) * (0.45 + 0.55 * detail_fade), 0.0, 1.0);
+
+    // Damp vertical moss runnels & ledge-lip drapes clinging to crag flutes & crevices
+    float moss_run_x = smooth_noise2D(vec2(u_x * 0.75 + warp_x * 0.3, world_pos.y * 0.22));
+    float moss_run_z = smooth_noise2D(vec2(u_z * 0.75 + warp_z * 0.3, world_pos.y * 0.22 + 4.4));
+    float moss_run = moss_run_x * tri_w.x + moss_run_z * tri_w.z;
+    float moss_streak = smoothstep(0.46, 0.82, moss_run * 0.72 + crevice * 0.45);
+
+    float leaf_bud = smooth_noise2D(vec2((u_x * tri_w.x + u_z * tri_w.z) * 7.5, world_pos.y * 7.5));
+    vec3 cliff_moss_col = mix(vec3(0.05, 0.19, 0.08), vec3(0.14, 0.32, 0.11), moss_run);
+    vec3 vine_leaf_col = mix(vec3(0.08, 0.28, 0.09), vec3(0.20, 0.46, 0.14), leaf_bud);
+    vec3 final_col = mix(cliff_moss_col, vine_leaf_col, vine_streak);
+
+    float cov = clamp(max(moss_streak * 0.76, vine_streak * 0.92) * gate, 0.0, 0.90);
+    out_bump += (moss_streak * 0.10 + vine_streak * 0.22) * gate;
+    return vec4(final_col, cov);
+}
+
 void vertex() {
     v_world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
     // Static chunks sit on the 16 m grid without rotation: their face patterns use world cells (no repeat per chunk).
@@ -575,6 +673,13 @@ void fragment() {
         float turf_w = clamp(core_turf_w + (mid_tuft - 0.5) * 0.24, 0.0, 1.0);
         turf_w = smoothstep(0.14, 0.76, turf_w) * (1.0 - scree_lip * 0.65);
         vec3 soil_final = mix(slope_earth_moss, lush_grass, turf_w);
+
+        // Tropical moss & fern-carpet overlay on humid, non-freezing turf & soil
+        float trop_warmth = 1.0 - smoothstep(0.18, max(u_frost_freeze_index * 0.72, 0.28), frost);
+        float trop_humidity = clamp((1.0 - u_steppe_aridity) * 0.85 + moisture * 0.65, 0.0, 1.0) * (1.0 - smoothstep(0.32, 0.68, dryness));
+        float trop_soil_bump = 0.0;
+        vec4 trop_carpet = eval_tropical_moss_fern_carpet(v_world_position, world_n, trop_humidity, trop_warmth, cam_dist, trop_soil_bump);
+        soil_final = mix(soil_final, trop_carpet.rgb, trop_carpet.a * (0.45 + 0.55 * turf_w));
         soil_final *= (1.0 - (0.38 * moisture));
 
         // 3. CORE BEDROCK: the material colour (sRGB vertex colour to linear albedo) under a weathered oxide and lichen
@@ -621,13 +726,21 @@ void fragment() {
         vec3 malachor_white = vec3(0.84, 0.88, 0.93) * (0.88 + strata_band * 0.14) * mix(0.76, 1.04, cavity_ao);
         rock_col = mix(rock_col, malachor_white, is_malachor);
 
-        // Sheltered alpine/forest moss & lichen clinging ONLY to flat horizontal moist rock shelves (zero moss on bone-dry deserts)
+        // Sheltered alpine/forest moss & lichen clinging to horizontal moist rock shelves + tropical moss/fern carpet
         float ny = world_n.y;
         float ledge_moss = smoothstep(0.85, 0.95, ny) * smoothstep(0.44, 0.76, mid_tuft)
                          * smoothstep(0.18, 0.52, moisture)
                          * smoothstep(u_sea_level_y + 2.0, u_sea_level_y + 6.0, v_world_position.y)
                          * (1.0 - smoothstep(u_sea_level_y + 50.0, u_sea_level_y + 62.0, v_world_position.y));
         rock_col = mix(rock_col, vec3(0.13, 0.24, 0.09), ledge_moss * 0.48);
+
+        // Vertical cliff-face moss drapes & hanging vine streaks on humid steep crags (zero snow/arid bleed)
+        float rock_trop_humidity = clamp((1.0 - u_steppe_aridity) * 0.90 + moisture * 0.55, 0.0, 1.0) * (1.0 - is_malachor * 0.75);
+        float cliff_vine_bump = 0.0;
+        vec4 cliff_vines = eval_cliff_moss_vine_streaks(v_world_position, world_n, tri_w, rock_trop_humidity, trop_warmth, crevice, u_sim_time, cam_dist, cliff_vine_bump);
+        rock_col = mix(rock_col, cliff_vines.rgb, cliff_vines.a);
+        vec4 rock_ledge_carpet = eval_tropical_moss_fern_carpet(v_world_position, world_n, rock_trop_humidity, trop_warmth, cam_dist, cliff_vine_bump);
+        rock_col = mix(rock_col, rock_ledge_carpet.rgb, rock_ledge_carpet.a * 0.72 * (1.0 - is_malachor * 0.75));
         rock_col *= (1.0 - (0.34 * moisture));
 
         // Preserve authentic Core VoxelColorPalette albedo for ALL registered Ore & Gem voxels (never overwritten by generic rock!)
@@ -681,7 +794,7 @@ void fragment() {
         base_color = apply_aerial_haze(base_color, cam_dist, v_world_position.y, u_sea_level_y);
 
         // Dual-scale analytical micro-normal bump strength weighted strictly by Core material class (damped on wet shorelines to prevent specular speckle)
-        bump_strength = (w_rock * u_rock_relief_strength * (1.0 + steep_slope * 0.48)) + (w_soil * mix(0.22, 0.09 + grass_bump, turf_w)) + (w_sedsnow * 0.07);
+        bump_strength = (w_rock * (u_rock_relief_strength * (1.0 + steep_slope * 0.48) + cliff_vine_bump)) + (w_soil * mix(0.22, 0.09 + grass_bump + trop_soil_bump, turf_w)) + (w_sedsnow * 0.07);
         bump_strength *= (1.0 - snow_w * 0.72) * (1.0 - moisture * 0.60);
     }
     else if (!is_architectural && !is_wood && !is_adamantine && !is_bioluminescent && !is_subterranean && v_world_position.y <= u_slice_y - 0.05) {
@@ -689,11 +802,17 @@ void fragment() {
         float ny = world_n.y;
         float macro_meadow = terrain_fbm2D(v_world_position.xz * 0.045);
         float mid_tuft = terrain_fbm2D(v_world_position.xz * 0.32 + vec2(11.3, 4.7));
+        float trop_warmth_g = 1.0 - smoothstep(0.18, max(u_frost_freeze_index * 0.72, 0.28), frost);
+        float trop_humidity_g = clamp((1.0 - u_steppe_aridity) * 0.85 + moisture * 0.60, 0.0, 1.0);
+        float trop_bump_g = 0.0;
         if (is_soil || has_grass_turf) {
             vec3 lush_grass = mix(vec3(0.12, 0.28, 0.10), vec3(0.28, 0.44, 0.15), macro_meadow * 0.65 + mid_tuft * 0.35);
             vec3 earth_loam = mix(vec3(0.28, 0.21, 0.14), vec3(0.44, 0.34, 0.22), mid_tuft);
             float grass_w = has_grass_turf ? (smoothstep(0.73, 0.88, ny) * smoothstep(0.08, 0.65, flora_growth)) : 0.0;
             base_color = mix(earth_loam, lush_grass, grass_w);
+            vec4 carpet_g = eval_tropical_moss_fern_carpet(v_world_position, world_n, trop_humidity_g, trop_warmth_g, cam_dist, trop_bump_g);
+            base_color = mix(base_color, carpet_g.rgb, carpet_g.a * (0.45 + 0.55 * grass_w));
+            bump_strength = trop_bump_g;
             mat_roughness = 0.88;
         } else {
             vec3 tri_w = triplanar_weights(world_n);
@@ -704,7 +823,11 @@ void fragment() {
             float crev_g = 1.0 - smoothstep(0.0, 0.19, j_g);
             float cav_g = clamp(mix(1.0, 1.0 - clamp(u_rock_crevice_shade * (1.20 + steep_g * 0.65), 0.0, 0.72), crev_g) * mix(0.80, 1.06, h_rock_g), 0.52, 1.06);
             base_color = mix(base_color * 0.72, base_color * 1.05, rock_fbm) * cav_g;
-            bump_strength = u_rock_relief_strength * (0.85 + steep_g * 0.45);
+            vec4 cliff_vines_g = eval_cliff_moss_vine_streaks(v_world_position, world_n, tri_w, trop_humidity_g, trop_warmth_g, crev_g, u_sim_time, cam_dist, trop_bump_g);
+            base_color = mix(base_color, cliff_vines_g.rgb, cliff_vines_g.a);
+            vec4 ledge_carpet_g = eval_tropical_moss_fern_carpet(v_world_position, world_n, trop_humidity_g, trop_warmth_g, cam_dist, trop_bump_g);
+            base_color = mix(base_color, ledge_carpet_g.rgb, ledge_carpet_g.a * 0.65);
+            bump_strength = u_rock_relief_strength * (0.85 + steep_g * 0.45) + trop_bump_g;
             mat_roughness = 0.93;
         }
         // Slope- and temperature-coupled snow from the Core frost index (same rule as the smooth terrain above).

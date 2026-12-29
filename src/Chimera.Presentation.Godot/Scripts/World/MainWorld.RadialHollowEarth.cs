@@ -45,10 +45,11 @@ public partial class MainWorld
 
     private const int RadialInitialStreamChunkRadius = 3;
     private const int RadialActiveStreamChunkRadius = 4;
-    private const int RadialMaxStreamCarvesPerTick = 4;
+    private const int RadialMaxStreamCarvesPerTick = 2;
     private const int RadialUnloadChunkDistance = 8;
     private const int RadialMaxChunkCountBeforePrune = 900;
-    private const float RadialFarShellHoleRadiusMeters = 44.0f;
+    private const int RadialMaxFluidRenderInstances = 512;
+    private const float RadialFarShellHoleRadiusMeters = 36.0f;
 
     private static readonly ChunkCoord[] s_radialStreamOffsets = BuildSortedRadialStreamOffsets(RadialActiveStreamChunkRadius);
 
@@ -124,11 +125,17 @@ public partial class MainWorld
     private MultiMesh? _radialWaterfallMistMultiMesh;
     private ulong _radialLastRenderedTick = ulong.MaxValue;
     private int _radialFluidUpdateDivider;
+    private SVector3 _radialLastFluidSamplePos = new(float.NaN, float.NaN, float.NaN);
+    private readonly int[] _radialFluidSelectedIndices = new int[RadialMaxFluidRenderInstances];
+    private int _radialLastFluidRenderCount = -1;
+    private ulong _radialLastFluidRenderHash;
     private bool _radialUnderwaterFogActive;
     private float _radialSavedDryFogDensity = 0.0052f;
     private GColor _radialSavedDryFogColor = new(0.14f, 0.28f, 0.34f, 1.0f);
 
-    // Automated proof capture state (--capture-radial-hollow-earth-proof)
+    // Automated proof capture state (--capture-radial-hollow-earth-proof / --capture-radial-biome-proof)
+    private bool _isRadial20KmScale;
+    private bool _autoCaptureRadialBiomeProof;
     private int _radialProofStep = -1;
     private int _radialProofSettleFrames;
     private ulong _radialProofWaitStartMs;
@@ -203,19 +210,58 @@ public partial class MainWorld
         lock (_radialHollowLock)
         {
             ulong seed = _config.Seed != 0 ? _config.Seed : HollowEarthSeedMirror.CanonicalTestSeed;
-            _radialHollowConfig = HollowSphereConfig.CreateTenKmScale(
-                seed: seed,
-                sphereCenter: SVector3.Zero);
-            _radialPlanetoidField = FloatingPlanetoidField.CreateDefaultHollowEarthCluster(seed);
+            _radialHollowConfig = _isRadial20KmScale
+                ? HollowSphereConfig.CreateTwentyKmScale(seed: seed, sphereCenter: SVector3.Zero)
+                : HollowSphereConfig.CreateTenKmScale(seed: seed, sphereCenter: SVector3.Zero);
 
-            int pSpawnIdx = (_radialSpawnPlanetoidIndex >= 0 && _radialSpawnPlanetoidIndex < _radialPlanetoidField.Count)
+            int pSpawnIdx = (_radialSpawnPlanetoidIndex >= 0 && _radialSpawnPlanetoidIndex < FloatingPlanetoidField.MaxPlanetoids)
                 ? _radialSpawnPlanetoidIndex
                 : -1;
-            _radialHollowLoop = HollowEarthSimulationLoop.CreateWithPlanetoidsAndSpawn(
-                seed: seed,
-                spawnPlanetoidIndex: pSpawnIdx,
-                maxEntities: 32,
-                customHollowConfig: _radialHollowConfig);
+
+            if (_radialHollowConfig.InnerRadius >= 1500.0f)
+            {
+                _radialPlanetoidField = FloatingPlanetoidField.CreateLargeScaleHollowEarthCluster(
+                    seed, _radialHollowConfig.InnerRadius, _radialHollowConfig.SphereCenter);
+                DragonSunConfig sunConfig = DragonSunConfig.CreateForHollowScale(
+                    _radialHollowConfig.InnerRadius, seed, _radialHollowConfig.SphereCenter);
+                HollowSphereWorld baseHollow = HollowSphereGenerator.CreateStreamingWorld(in _radialHollowConfig);
+                var scaledHollow = new HollowSphereWorld(
+                    baseHollow.Config, baseHollow.CarveReceipt, baseHollow.World, baseHollow.Mesher, baseHollow.MeshPool,
+                    new DragonSunLighting(in sunConfig));
+
+                if (pSpawnIdx >= 0 && pSpawnIdx < _radialPlanetoidField.Count)
+                {
+                    _radialPlanetoidField.CarvePlanetoidChunks(scaledHollow.World, in _radialHollowConfig, pSpawnIdx);
+                    _radialPlanetoidField.ComputePlanetoidSpawnPoint(
+                        scaledHollow.World, pSpawnIdx,
+                        SVector3.Normalize(_radialHollowConfig.SphereCenter - _radialPlanetoidField.GetEntry(pSpawnIdx).Center),
+                        out _, out _, out RadialBodyState pBody);
+                    RadialGravityCollider.StepSmooth(scaledHollow.World, in _radialHollowConfig, in _radialPlanetoidField, ref pBody, RadialInput.Idle);
+                    pBody.Flags |= RadialCollisionFlags.Grounded;
+                    _radialHollowLoop = new HollowEarthSimulationLoop(scaledHollow, in _radialPlanetoidField, maxEntities: 32);
+                    _radialHollowLoop.SetPlayerBody(in pBody);
+                }
+                else
+                {
+                    SVector3 spawnDir = -SVector3.UnitY;
+                    float innerR = HollowSphereGenerator.EvaluateLocalInnerRadius(in _radialHollowConfig, spawnDir);
+                    SVector3 shellSpawn = _radialHollowConfig.SphereCenter + (spawnDir * MathF.Max(2.0f, innerR));
+                    var shellBody = new RadialBodyState(shellSpawn, _radialHollowConfig.SphereCenter, gravitySign: 1.0f);
+                    _radialHollowLoop = new HollowEarthSimulationLoop(scaledHollow, in _radialPlanetoidField, initialPlayerHemisphere: spawnDir, maxEntities: 32);
+                    StreamRadialChunksAroundUnsafe(shellSpawn, 1, maxCarves: int.MaxValue);
+                    RadialGravityCollider.StepSmooth(scaledHollow.World, in _radialHollowConfig, in _radialPlanetoidField, ref shellBody, RadialInput.Idle);
+                    shellBody.Flags |= RadialCollisionFlags.Grounded;
+                    _radialHollowLoop.SetPlayerBody(in shellBody);
+                }
+                _radialHollowLoop.InitializeSprint4And5WorldState();
+            }
+            else
+            {
+                _radialPlanetoidField = FloatingPlanetoidField.CreateDefaultHollowEarthCluster(seed, _radialHollowConfig.SphereCenter);
+                pSpawnIdx = (pSpawnIdx >= 0 && pSpawnIdx < _radialPlanetoidField.Count) ? pSpawnIdx : -1;
+                _radialHollowLoop = HollowEarthSimulationLoop.CreateWithPlanetoidsAndSpawn(
+                    seed: seed, spawnPlanetoidIndex: pSpawnIdx, maxEntities: 32, customHollowConfig: _radialHollowConfig);
+            }
             _radialHollowLoop.UseSmoothSdf = _initialMesherSmooth;
             _radialHollowLoop.SpawnDefaultEcology(grazersPerHemisphere: 2, predatorsPerHemisphere: 1);
 
@@ -223,6 +269,7 @@ public partial class MainWorld
             _radialUnloadedForRender.Clear();
             _radialLastStreamCenterChunk = new ChunkCoord(int.MaxValue, int.MaxValue, int.MaxValue);
             _radialStreamRingComplete = false;
+            _radialLastFluidSamplePos = new SVector3(float.NaN, float.NaN, float.NaN);
 
             StreamRadialChunksAroundUnsafe(_radialHollowLoop.PlayerBody.Position, RadialInitialStreamChunkRadius, maxCarves: int.MaxValue);
             _radialHollowLoop.FluidSimulator.SyncFromVoxelWorld(_radialHollowLoop.World);
@@ -584,6 +631,7 @@ public partial class MainWorld
                     out RadialBodyState pBody);
                 _radialHollowLoop.SetPlayerBody(in pBody);
                 _radialStreamRingComplete = false;
+                _radialLastFluidSamplePos = new SVector3(float.NaN, float.NaN, float.NaN);
                 PruneFarRadialChunksUnsafe(_radialHollowLoop.PlayerBody.Position, maxPrune: int.MaxValue);
                 StreamRadialChunksAroundUnsafe(_radialHollowLoop.PlayerBody.Position, RadialInitialStreamChunkRadius, maxCarves: int.MaxValue);
                 _radialHollowMeshDirty = true;
@@ -597,6 +645,7 @@ public partial class MainWorld
                 hBody.Flags |= RadialCollisionFlags.Grounded;
                 _radialHollowLoop.SetPlayerBody(in hBody);
                 _radialStreamRingComplete = false;
+                _radialLastFluidSamplePos = new SVector3(float.NaN, float.NaN, float.NaN);
                 PruneFarRadialChunksUnsafe(_radialHollowLoop.PlayerBody.Position, maxPrune: int.MaxValue);
                 StreamRadialChunksAroundUnsafe(_radialHollowLoop.PlayerBody.Position, RadialInitialStreamChunkRadius, maxCarves: int.MaxValue);
                 _radialHollowMeshDirty = true;
@@ -753,49 +802,44 @@ public partial class MainWorld
 
     private void SampleRadialFluidCellsUnsafe()
     {
-        _radialFluidSnapshot.Clear();
         if (_radialHollowLoop == null) return;
         var sim = _radialHollowLoop.FluidSimulator;
-        int minX = sim.OriginX;
-        int minY = sim.OriginY;
-        int minZ = sim.OriginZ;
-        for (int z = 0; z < sim.SizeZ; z++)
+        SVector3 playerPos = _radialHollowLoop.PlayerBody.Position;
+        bool playerMovedEnough = float.IsNaN(_radialLastFluidSamplePos.X) ||
+            SVector3.DistanceSquared(playerPos, _radialLastFluidSamplePos) >= 36.0f;
+        if (sim.ActiveCellCount <= 0 && !playerMovedEnough)
         {
-            int wz = minZ + z;
-            for (int y = 0; y < sim.SizeY; y++)
-            {
-                int wy = minY + y;
-                for (int x = 0; x < sim.SizeX; x++)
-                {
-                    int wx = minX + x;
-                    var cell = sim.GetCell(wx, wy, wz);
-                    if (!cell.IsSolid && cell.WaterDepth > 0)
-                    {
-                        _radialFluidSnapshot.Add(new RadialFluidRenderCell(wx, wy, wz, cell.WaterDepth));
-                        if (_radialFluidSnapshot.Count >= 2048) return;
-                    }
-                }
-            }
+            return;
         }
 
-        if (_radialHollowLoop.World.StreamsChunks && _radialFluidSnapshot.Count < 2048)
-        {
-            SVector3 playerPos = _radialHollowLoop.PlayerBody.Position;
-            int px = (int)MathF.Floor(playerPos.X);
-            int py = (int)MathF.Floor(playerPos.Y);
-            int pz = (int)MathF.Floor(playerPos.Z);
-            const int fluidSampleRadius = 24;
+        _radialLastFluidSamplePos = playerPos;
+        _radialFluidSnapshot.Clear();
 
-            for (int dz = -fluidSampleRadius; dz <= fluidSampleRadius; dz++)
+        bool streamsChunks = _radialHollowLoop.World.StreamsChunks;
+        int px = (int)MathF.Floor(playerPos.X);
+        int py = (int)MathF.Floor(playerPos.Y);
+        int pz = (int)MathF.Floor(playerPos.Z);
+        const int fluidSampleRadius = 14;
+
+        for (int dz = -fluidSampleRadius; dz <= fluidSampleRadius; dz++)
+        {
+            int wz = pz + dz;
+            for (int dy = -fluidSampleRadius; dy <= fluidSampleRadius; dy++)
             {
-                int wz = pz + dz;
-                for (int dy = -fluidSampleRadius; dy <= fluidSampleRadius; dy++)
+                int wy = py + dy;
+                for (int dx = -fluidSampleRadius; dx <= fluidSampleRadius; dx++)
                 {
-                    int wy = py + dy;
-                    for (int dx = -fluidSampleRadius; dx <= fluidSampleRadius; dx++)
+                    int wx = px + dx;
+                    if (sim.TryGetCellSample(wx, wy, wz, out var cell))
                     {
-                        int wx = px + dx;
-                        if (sim.InBounds(wx, wy, wz)) continue;
+                        if (!cell.IsSolid && cell.WaterDepth > 0)
+                        {
+                            _radialFluidSnapshot.Add(new RadialFluidRenderCell(wx, wy, wz, cell.WaterDepth));
+                            if (_radialFluidSnapshot.Count >= 2048) return;
+                        }
+                    }
+                    else if (streamsChunks)
+                    {
                         Chimera.Core.Voxels.Voxel v = _radialHollowLoop.World.GetVoxel(wx, wy, wz);
                         if (v.IsFluid && v.FluidVolume > 0)
                         {
@@ -958,8 +1002,8 @@ public partial class MainWorld
         if (_radialDragonSunLight != null && IsInstanceValid(_radialDragonSunLight))
         {
             float pulse = snap.PlayerSun.SolarPulse01;
-            float baseEnergy = _radialHollowConfig.InnerRadius > 160.0f ? 3.4f : 2.6f;
-            _radialDragonSunLight.LightEnergy = baseEnergy + (pulse * 0.45f);
+            float baseEnergy = _radialHollowConfig.InnerRadius > 160.0f ? 1.45f : 1.25f;
+            _radialDragonSunLight.LightEnergy = baseEnergy + (pulse * 0.15f);
             _radialDragonSunLight.LightColor = new GColor(
                 1.0f,
                 0.88f + (pulse * 0.08f),
@@ -981,27 +1025,26 @@ public partial class MainWorld
                 if (_radialCavernBounceLight != null && IsInstanceValid(_radialCavernBounceLight))
                 {
                     _radialCavernBounceLight.LookAt(_radialCavernBounceLight.GlobalPosition - targetDir, upHint);
-                    _radialCavernBounceLight.LightEnergy = 0.65f + (pulse * 0.06f);
+                    _radialCavernBounceLight.LightEnergy = 0.30f + (pulse * 0.04f);
                 }
             }
-            _radialSolarFillLight.LightEnergy = (_radialHollowConfig.InnerRadius > 160.0f ? 0.62f : 0.48f) + (pulse * 0.10f);
+            _radialSolarFillLight.LightEnergy = 0.24f + (pulse * 0.04f);
         }
 
-        if (_radialFarShellMaterial != null)
-        {
-            _radialFarShellMaterial.SetShaderParameter(
-                "u_player_pos",
-                new GVector3(snap.PlayerBody.Position.X, snap.PlayerBody.Position.Y, snap.PlayerBody.Position.Z));
-        }
+        var gPlayerPos = new GVector3(snap.PlayerBody.Position.X, snap.PlayerBody.Position.Y, snap.PlayerBody.Position.Z);
+        _radialFarShellMaterial?.SetShaderParameter("u_player_pos", gPlayerPos);
+        _radialHorizonSilhouetteMaterial?.SetShaderParameter("u_player_pos", gPlayerPos);
 
+        float sunPulseAmp = _radialHollowConfig.InnerRadius >= 1500.0f ? 0.025f : 0.12f;
+        float haloPulseAmp = _radialHollowConfig.InnerRadius >= 1500.0f ? 0.020f : 0.08f;
         if (_radialDragonSunCoreMesh != null && IsInstanceValid(_radialDragonSunCoreMesh))
         {
-            float s = 1.0f + (snap.PlayerSun.SolarPulse01 * 0.12f);
+            float s = 1.0f + (snap.PlayerSun.SolarPulse01 * sunPulseAmp);
             _radialDragonSunCoreMesh.Scale = new GVector3(s, s, s);
         }
         if (_radialDragonSunCoronaMesh != null && IsInstanceValid(_radialDragonSunCoronaMesh))
         {
-            float cs = 1.0f + (snap.PlayerSun.SolarPulse01 * 0.08f);
+            float cs = 1.0f + (snap.PlayerSun.SolarPulse01 * haloPulseAmp);
             _radialDragonSunCoronaMesh.Scale = new GVector3(cs, cs, cs);
         }
 
@@ -1014,6 +1057,9 @@ public partial class MainWorld
 
         if (_worldEnvironment?.Environment is { } env)
         {
+            env.TonemapMode = global::Godot.Environment.ToneMapper.Aces;
+            env.TonemapExposure = 0.92f;
+            env.GlowHdrThreshold = 1.25f;
             float dryDensity = MathF.Min(0.0052f, 0.42f / MathF.Max(420.0f, _radialHollowConfig.InnerRadius));
             if (snap.PlayerBody.IsInWater)
             {
@@ -1040,7 +1086,7 @@ public partial class MainWorld
         if (snap.LastTick != _radialLastRenderedTick)
         {
             _radialLastRenderedTick = snap.LastTick;
-            UpdateRadialFluidMultiMesh();
+            UpdateRadialFluidMultiMesh(snap.PlayerBody.Position);
         }
 
         RenderRadialPlanetoidsAndMount();
@@ -1139,14 +1185,61 @@ public partial class MainWorld
         if (_radialStalkerMultiMesh != null) _radialStalkerMultiMesh.VisibleInstanceCount = stalkerVis;
     }
 
-    private void UpdateRadialFluidMultiMesh()
+    private void UpdateRadialFluidMultiMesh(SVector3 playerPos)
     {
         if (_radialFluidMultiMesh == null) return;
-        int vis = Math.Min(_radialFluidCellsScratch.Count, _radialFluidMultiMesh.InstanceCount);
-        SVector3 center = _radialHollowConfig.SphereCenter;
-        for (int i = 0; i < vis; i++)
+
+        int cap = Math.Min(RadialMaxFluidRenderInstances, _radialFluidMultiMesh.InstanceCount);
+        int totalCells = _radialFluidCellsScratch.Count;
+        int selCount = 0;
+        const float nearDistSq = 24.0f * 24.0f;
+        const float maxDistSq = 56.0f * 56.0f;
+
+        for (int i = 0; i < totalCells && selCount < cap; i++)
         {
             RadialFluidRenderCell c = _radialFluidCellsScratch[i];
+            float dx = (c.X + 0.5f) - playerPos.X;
+            float dy = (c.Y + 0.5f) - playerPos.Y;
+            float dz = (c.Z + 0.5f) - playerPos.Z;
+            if ((dx * dx) + (dy * dy) + (dz * dz) <= nearDistSq)
+            {
+                _radialFluidSelectedIndices[selCount++] = i;
+            }
+        }
+        for (int i = 0; i < totalCells && selCount < cap; i++)
+        {
+            RadialFluidRenderCell c = _radialFluidCellsScratch[i];
+            float dx = (c.X + 0.5f) - playerPos.X;
+            float dy = (c.Y + 0.5f) - playerPos.Y;
+            float dz = (c.Z + 0.5f) - playerPos.Z;
+            float d2 = (dx * dx) + (dy * dy) + (dz * dz);
+            if (d2 > nearDistSq && d2 <= maxDistSq)
+            {
+                _radialFluidSelectedIndices[selCount++] = i;
+            }
+        }
+
+        ulong hash = 14695981039346656037UL;
+        for (int i = 0; i < selCount; i++)
+        {
+            RadialFluidRenderCell c = _radialFluidCellsScratch[_radialFluidSelectedIndices[i]];
+            hash = (hash ^ (uint)c.X) * 1099511628211UL;
+            hash = (hash ^ (uint)c.Y) * 1099511628211UL;
+            hash = (hash ^ (uint)c.Z) * 1099511628211UL;
+            hash = (hash ^ c.Depth) * 1099511628211UL;
+        }
+
+        if (selCount == _radialLastFluidRenderCount && hash == _radialLastFluidRenderHash)
+        {
+            return;
+        }
+        _radialLastFluidRenderCount = selCount;
+        _radialLastFluidRenderHash = hash;
+
+        SVector3 center = _radialHollowConfig.SphereCenter;
+        for (int i = 0; i < selCount; i++)
+        {
+            RadialFluidRenderCell c = _radialFluidCellsScratch[_radialFluidSelectedIndices[i]];
             float fill = Math.Clamp(c.Depth / 7.0f, 0.2f, 1.0f);
             GVector3 pos = new(c.X + 0.5f, c.Y + 0.5f, c.Z + 0.5f);
 
@@ -1159,7 +1252,7 @@ public partial class MainWorld
             Basis basis = new Basis(right, up, fwd) * Basis.FromScale(new GVector3(1.05f, 0.95f * fill, 1.05f));
             _radialFluidMultiMesh.SetInstanceTransform(i, new Transform3D(basis, pos));
         }
-        _radialFluidMultiMesh.VisibleInstanceCount = vis;
+        _radialFluidMultiMesh.VisibleInstanceCount = selCount;
     }
 
     private void EnsureRadialHollowVisualNodes()
@@ -1170,165 +1263,47 @@ public partial class MainWorld
             AddChild(_radialHollowRoot);
         }
 
-        if (_radialTerrainMaterial == null)
-        {
-            SVector3 sc = _radialHollowConfig.SphereCenter;
-            float waterRadius = _radialHollowConfig.InnerRadius + 0.35f;
-            var terrainShader = new Shader
-            {
-                Code = $$"""
-                    shader_type spatial;
-                    render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
-                    uniform vec3 u_sphere_center = vec3(0.0);
-                    uniform float u_water_radius = 422.25;
-                    uniform float u_inner_radius = 5000.0;
-                    varying vec3 v_world_pos;
-                    varying vec3 v_world_normal;
-                    {{RadialGlslNoise}}
-                    void vertex() { v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz); }
-                    void fragment() {
-                        vec3 to_center = u_sphere_center - v_world_pos;
-                        float radial_dist = length(to_center);
-                        float up_dot = clamp(dot(normalize(v_world_normal), to_center / max(radial_dist, 0.001)), 0.0, 1.0);
-                        float n_mid = n3(v_world_pos * 1.4);
-                        float n_fine = n3(v_world_pos * 4.5);
-                        float n_micro = n3(v_world_pos * 11.0);
-                        float n_strata = n3(v_world_pos * vec3(0.65, 2.2, 0.65) + vec3(n_mid * 0.7));
-                        float shore_jitter = (n_mid - 0.5) * 0.45 + (n_fine - 0.5) * 0.20;
-                        float wet_band = smoothstep(u_water_radius - 1.85 + shore_jitter, u_water_radius + 0.35 + shore_jitter, radial_dist);
-                        float wet_mask = wet_band * (1.0 - smoothstep(u_water_radius + 10.0, u_water_radius + 22.0, radial_dist));
-                        float moss_mask = smoothstep(0.44, 0.72, up_dot + (n_mid - 0.5) * 0.20 + (n_micro - 0.5) * 0.14) * (1.0 - wet_mask * 0.72);
-                        float tuft = smoothstep(0.24, 0.80, n_fine * 0.42 + n_micro * 0.58);
-                        float grain = smoothstep(0.18, 0.84, n_strata * 0.46 + n_fine * 0.28 + n_micro * 0.26);
-                        float inward_h = u_inner_radius - radial_dist;
-                        float freq_scale = u_inner_radius >= 1500.0 ? sqrt(u_inner_radius / 420.0) : 1.0;
-                        vec3 dir_n = normalize(v_world_pos - u_sphere_center);
-                        float b_temp = fbm3(dir_n * (1.85 * freq_scale) + vec3(4.1, 1.7, 8.3));
-                        float b_moist = fbm3(dir_n * (2.10 * freq_scale) + vec3(9.4, 3.2, 2.8));
-                        float volcanic_w = smoothstep(0.66, 0.80, b_temp);
-                        float mesa_w = smoothstep(0.60, 0.74, b_temp) * (1.0 - smoothstep(0.32, 0.48, b_moist));
-                        float redwood_w = (1.0 - smoothstep(0.44, 0.62, b_moist)) * (1.0 - volcanic_w) * (1.0 - mesa_w);
-                        float crystal_w = smoothstep(0.66, 0.80, b_moist) * (1.0 - smoothstep(0.32, 0.48, b_temp)) * (1.0 - volcanic_w);
-                        vec3 moss_col = mix(vec3(0.08, 0.28, 0.10), vec3(0.26, 0.50, 0.16), tuft);
-                        moss_col = mix(moss_col, mix(vec3(0.14, 0.26, 0.12), vec3(0.28, 0.34, 0.14), tuft), redwood_w * 0.75);
-                        moss_col = mix(moss_col, mix(vec3(0.22, 0.20, 0.28), vec3(0.44, 0.26, 0.56), tuft), crystal_w * 0.65);
-                        vec3 stone_col = mix(vec3(0.15, 0.15, 0.14), vec3(0.32, 0.30, 0.26), grain);
-                        vec3 vtx_tint = COLOR.rgb * mix(vec3(0.70), vec3(1.05), moss_mask);
-                        float crevice = smoothstep(0.08, 0.64, n_mid * 0.45 + n_fine * 0.30 + n_micro * 0.25);
-                        float ao_factor = mix(0.62, 1.0, crevice) * mix(0.76, 1.0, smoothstep(0.18, 0.75, up_dot));
-                        float detail_shade = 0.74 + n_mid * 0.18 + n_fine * 0.12 + (n_micro - 0.5) * 0.22;
-                        vec3 base_albedo = mix(vtx_tint, mix(stone_col, moss_col, moss_mask), 0.72) * detail_shade;
-                        base_albedo = mix(base_albedo, mix(vec3(0.58, 0.34, 0.16), vec3(0.82, 0.56, 0.28), grain) * detail_shade, mesa_w * 0.80);
-                        base_albedo = mix(base_albedo, mix(vec3(0.07, 0.06, 0.08), vec3(0.18, 0.14, 0.16), grain) * detail_shade, volcanic_w * 0.85);
-                        float mtn_rock_w = smoothstep(26.0, 42.0, inward_h);
-                        float snow_cap_w = smoothstep(42.0, 56.0, inward_h) * smoothstep(0.45, 0.72, up_dot + (n_mid - 0.5) * 0.15) * (1.0 - volcanic_w);
-                        base_albedo = mix(base_albedo, mix(vec3(0.26, 0.28, 0.32), vec3(0.46, 0.48, 0.52), grain) * detail_shade, mtn_rock_w * 0.82);
-                        base_albedo = mix(base_albedo, mix(vec3(0.84, 0.89, 0.96), vec3(0.96, 0.98, 1.00), tuft), snow_cap_w * 0.92);
-                        float ember_glow = volcanic_w * smoothstep(0.76, 0.90, n_mid) * mtn_rock_w;
-                        ALBEDO = base_albedo * mix(1.0, 0.54, wet_mask);
-                        EMISSION = vec3(0.95, 0.32, 0.06) * ember_glow * 0.55;
-                        AO = ao_factor;
-                        ROUGHNESS = mix(mix(0.94 - (n_micro - 0.5) * 0.12, 0.76 + (n_micro - 0.5) * 0.10, moss_mask), 0.24, wet_mask);
-                        METALLIC = 0.0;
-                        SPECULAR = mix(0.24, 0.62, wet_mask);
-                    }
-                    """
-            };
-            _radialTerrainMaterial = new ShaderMaterial { Shader = terrainShader };
-            _radialTerrainMaterial.SetShaderParameter("u_sphere_center", new GVector3(sc.X, sc.Y, sc.Z));
-            _radialTerrainMaterial.SetShaderParameter("u_water_radius", waterRadius);
-        }
+        _radialTerrainMaterial ??= CreateRadialTerrainShaderMaterial(in _radialHollowConfig);
+        _radialTerrainMaterial.SetShaderParameter("u_snow_start_h", MathF.Max(48.0f, _radialHollowConfig.ReliefAmplitude * 0.88f));
 
         if (_radialDragonSunLight == null || !IsInstanceValid(_radialDragonSunLight))
         {
             SVector3 c = _radialHollowConfig.SphereCenter;
-            _radialDragonSunLight = new OmniLight3D { Name = "RadialDragonSunLight", Position = new GVector3(c.X, c.Y, c.Z), OmniRange = MathF.Max(140.0f, _radialHollowConfig.InnerRadius * 2.2f), OmniAttenuation = _radialHollowConfig.InnerRadius > 160.0f ? 0.16f : 0.45f, LightColor = new GColor(1.0f, 0.90f, 0.68f), LightEnergy = _radialHollowConfig.InnerRadius > 160.0f ? 3.4f : 2.6f, ShadowEnabled = false };
+            _radialDragonSunLight = new OmniLight3D { Name = "RadialDragonSunLight", Position = new GVector3(c.X, c.Y, c.Z), OmniRange = MathF.Max(140.0f, _radialHollowConfig.InnerRadius * 2.2f), OmniAttenuation = _radialHollowConfig.InnerRadius > 160.0f ? 0.16f : 0.45f, LightColor = new GColor(1.0f, 0.90f, 0.68f), LightEnergy = _radialHollowConfig.InnerRadius > 160.0f ? 1.45f : 1.25f, ShadowEnabled = false };
             _radialHollowRoot.AddChild(_radialDragonSunLight);
         }
 
         if (_radialSolarFillLight == null || !IsInstanceValid(_radialSolarFillLight))
         {
             SVector3 c = _radialHollowConfig.SphereCenter;
-            _radialSolarFillLight = new DirectionalLight3D { Name = "RadialDragonSolarFillLight", Position = new GVector3(c.X, c.Y, c.Z), LightColor = new GColor(1.0f, 0.90f, 0.72f), LightEnergy = _radialHollowConfig.InnerRadius > 160.0f ? 0.62f : 0.48f, ShadowEnabled = false };
+            _radialSolarFillLight = new DirectionalLight3D { Name = "RadialDragonSolarFillLight", Position = new GVector3(c.X, c.Y, c.Z), LightColor = new GColor(1.0f, 0.90f, 0.72f), LightEnergy = 0.24f, ShadowEnabled = false };
             _radialHollowRoot.AddChild(_radialSolarFillLight);
         }
 
         if (_radialCavernBounceLight == null || !IsInstanceValid(_radialCavernBounceLight))
         {
             SVector3 c = _radialHollowConfig.SphereCenter;
-            _radialCavernBounceLight = new DirectionalLight3D { Name = "RadialCavernBounceLight", Position = new GVector3(c.X, c.Y, c.Z), LightColor = new GColor(0.26f, 0.58f, 0.52f), LightEnergy = 0.65f, ShadowEnabled = false };
+            _radialCavernBounceLight = new DirectionalLight3D { Name = "RadialCavernBounceLight", Position = new GVector3(c.X, c.Y, c.Z), LightColor = new GColor(0.26f, 0.58f, 0.52f), LightEnergy = 0.30f, ShadowEnabled = false };
             _radialHollowRoot.AddChild(_radialCavernBounceLight);
         }
 
         if (_radialFarShellMesh == null || !IsInstanceValid(_radialFarShellMesh))
         {
             SVector3 c = _radialHollowConfig.SphereCenter;
-            var farShader = new Shader
+            _radialFarShellMaterial = CreateRadialFarShellShaderMaterial(in _radialHollowConfig);
+            int farFaceSegs = _isRadial20KmScale ? 112 : 96;
+            _radialFarShellMesh = new MeshInstance3D
             {
-                Code = $$"""
-                    shader_type spatial;
-                    render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
-                    uniform vec3 u_sphere_center = vec3(0.0);
-                    uniform vec3 u_player_pos = vec3(0.0);
-                    uniform float u_inner_hole_radius = 44.0;
-                    uniform float u_inner_radius = 5000.0;
-                    varying vec3 v_world_pos;
-                    varying vec3 v_local_pos;
-                    varying vec3 v_world_normal;
-                    {{RadialGlslNoise}}
-                    void vertex() {
-                        v_local_pos = VERTEX; v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-                        v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
-                    }
-                    void fragment() {
-                        if (distance(v_world_pos, u_player_pos) < u_inner_hole_radius) discard;
-                        vec3 radial_up = normalize(-v_local_pos);
-                        float radial_dist = length(v_world_pos - u_sphere_center);
-                        float slope_dot = clamp(dot(normalize(v_world_normal), radial_up), 0.0, 1.0);
-                        float macro = fbm3(v_world_pos * 0.008);
-                        float strata = fbm3(v_world_pos * 0.028 + radial_up * (macro * 3.0));
-                        float sun_shade = 0.72 + 0.34 * slope_dot + (macro - 0.5) * 0.18 + (strata - 0.5) * 0.12;
-                        float is_water = step(u_inner_radius + 0.35, radial_dist);
-                        ALBEDO = COLOR.rgb * mix(sun_shade, 0.95 + 0.15 * sin(v_world_pos.x * 0.05 + v_world_pos.z * 0.05), is_water);
-                        EMISSION = vec3(0.0);
-                        ROUGHNESS = mix(0.88, 0.16, is_water); METALLIC = 0.0; SPECULAR = mix(0.22, 0.78, is_water);
-                    }
-                    """
+                Name = "RadialHollowInnerCavernShell",
+                Position = new GVector3(c.X, c.Y, c.Z),
+                Mesh = BuildProceduralRadialInnerCavernShellCwMesh(in _radialHollowConfig, faceSegs: farFaceSegs),
+                MaterialOverride = _radialFarShellMaterial,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
             };
-            _radialFarShellMaterial = new ShaderMaterial { Shader = farShader };
-            _radialFarShellMaterial.SetShaderParameter("u_sphere_center", new GVector3(c.X, c.Y, c.Z));
-            _radialFarShellMaterial.SetShaderParameter("u_inner_hole_radius", RadialFarShellHoleRadiusMeters);
-            _radialFarShellMaterial.SetShaderParameter("u_inner_radius", _radialHollowConfig.InnerRadius);
-            _radialFarShellMesh = new MeshInstance3D { Name = "RadialHollowInnerCavernShell", Position = new GVector3(c.X, c.Y, c.Z), Mesh = BuildProceduralRadialInnerCavernShellCwMesh(in _radialHollowConfig, faceSegs: 64), MaterialOverride = _radialFarShellMaterial, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             _radialHollowRoot.AddChild(_radialFarShellMesh);
         }
 
-        float sunMeshScale = _radialHollowConfig.InnerRadius > 160.0f
-            ? Math.Clamp(_radialHollowConfig.InnerRadius / 56.0f, 1.0f, 48.0f)
-            : 1.0f;
-
-        if (_radialDragonSunCoreMesh == null || !IsInstanceValid(_radialDragonSunCoreMesh))
-        {
-            SVector3 c = _radialHollowConfig.SphereCenter;
-            var sunMat = new ShaderMaterial { Shader = new Shader { Code = "shader_type spatial; render_mode unshaded, depth_draw_opaque, cull_back, fog_disabled; void fragment() { float limb = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 2.2); ALBEDO = mix(vec3(1.0, 0.96, 0.80) * 2.2, vec3(1.0, 0.62, 0.18) * 1.6, limb); }" } };
-            _radialDragonSunCoreMesh = new MeshInstance3D { Name = "RadialDragonSunCore", Position = new GVector3(c.X, c.Y, c.Z), Mesh = BuildProceduralDragonEggCwMesh(1.65f * sunMeshScale, 1.65f * sunMeshScale, 24, 16), MaterialOverride = sunMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-            _radialHollowRoot.AddChild(_radialDragonSunCoreMesh);
-        }
-
-        if (_radialDragonSunCoronaMesh == null || !IsInstanceValid(_radialDragonSunCoronaMesh))
-        {
-            SVector3 c = _radialHollowConfig.SphereCenter;
-            var coronaMat = new ShaderMaterial { Shader = new Shader { Code = "shader_type spatial; render_mode blend_add, depth_draw_never, cull_back, unshaded, fog_disabled; varying vec3 v_local_pos; void vertex() { v_local_pos = VERTEX; } void fragment() { float ndv = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0); vec3 d = normalize(v_local_pos); float az = atan(d.z, d.x); float el = asin(clamp(d.y, -1.0, 1.0)); float r1 = 0.5 + 0.5 * sin(az * 11.0 + TIME * 0.55 + sin(el * 5.0 - TIME * 0.35)); float r2 = 0.5 + 0.5 * cos(el * 13.0 - TIME * 0.42 + az * 3.0); float rays = mix(0.55, 1.45, pow(r1 * 0.6 + r2 * 0.4, 1.6)); float halo = pow(ndv, 1.8) * 0.42 + pow(ndv, 4.2) * 0.90; vec3 col = mix(vec3(1.0, 0.52, 0.12), vec3(1.0, 0.86, 0.42), pow(ndv, 2.0)); ALBEDO = col * halo * rays * 1.15; ALPHA = clamp(halo * rays * 0.85, 0.0, 1.0); }" } };
-            _radialDragonSunCoronaMesh = new MeshInstance3D
-            {
-                Name = "RadialDragonSunCorona",
-                Position = new GVector3(c.X, c.Y, c.Z),
-                Mesh = BuildProceduralDragonEggCwMesh(3.45f * sunMeshScale, 3.45f * sunMeshScale, 32, 20),
-                MaterialOverride = coronaMat,
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
-            };
-            _radialHollowRoot.AddChild(_radialDragonSunCoronaMesh);
-        }
+        EnsureRadialDragonSunNodes();
 
         if (_radialGrazerMultiMeshInst == null || !IsInstanceValid(_radialGrazerMultiMeshInst)) (_radialGrazerMultiMesh, _radialGrazerMultiMeshInst) = CreateRadialCreatureMultiMesh("RadialHollowGrazers", CreatureSpeciesId.CyanLizard);
         if (_radialTitanGrazerMultiMeshInst == null || !IsInstanceValid(_radialTitanGrazerMultiMeshInst)) (_radialTitanGrazerMultiMesh, _radialTitanGrazerMultiMeshInst) = CreateRadialCreatureMultiMesh("RadialHollowTitanGrazers", CreatureSpeciesId.ForgottenBeastQuadruped);
@@ -1339,58 +1314,9 @@ public partial class MainWorld
         if (_radialFluidMultiMeshInst == null || !IsInstanceValid(_radialFluidMultiMeshInst))
         {
             ArrayMesh fluidMeniscus = BuildProceduralRadialFluidMeniscusCwMesh();
-            SVector3 sc = _radialHollowConfig.SphereCenter;
-            var fluidMat = new ShaderMaterial
-            {
-                Shader = new Shader
-                {
-                    Code = $$"""
-                        shader_type spatial;
-                        render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
-                        uniform vec3 u_sphere_center = vec3(0.0);
-                        varying vec3 v_world_pos;
-                        varying vec3 v_world_normal;
-                        {{RadialGlslNoise}}
-                        void vertex() {
-                            vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-                            float ripple = sin(wp.x * 3.1 + TIME * 2.4) * cos(wp.z * 2.7 - TIME * 1.9) * 0.025;
-                            VERTEX.y += ripple * clamp(NORMAL.y, 0.0, 1.0);
-                            v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-                            v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
-                        }
-                        void fragment() {
-                            vec3 up_dir = normalize(u_sphere_center - v_world_pos);
-                            vec2 flow_uv = v_world_pos.xz * 0.85 + vec2(v_world_pos.y * 0.37);
-                            float r1 = n3(v_world_pos * 2.2 + vec3(TIME * 0.65, -TIME * 0.40, TIME * 0.52));
-                            float r2 = n3(v_world_pos * 4.6 - vec3(TIME * 0.90, TIME * 0.35, -TIME * 0.70));
-                            vec3 ripple_n = normalize(vec3((r1 - 0.5) * 0.38, 1.0, (r2 - 0.5) * 0.38));
-                            vec3 n_view = normalize(NORMAL + (VIEW_MATRIX * vec4(ripple_n - vec3(0.0, 1.0, 0.0), 0.0)).xyz * 0.32);
-                            NORMAL = n_view;
-                            float ndv = clamp(dot(n_view, normalize(VIEW)), 0.0, 1.0);
-                            float fresnel = pow(1.0 - ndv, 4.0);
-                            float c1 = abs(sin((flow_uv.x * 3.4 + r1 * 2.4) + TIME * 1.4));
-                            float c2 = abs(cos((flow_uv.y * 3.7 - r2 * 2.2) - TIME * 1.1));
-                            float caustic = pow(1.0 - min(c1, c2), 5.0);
-                            vec3 sun_dir_view = normalize((VIEW_MATRIX * vec4(up_dir, 0.0)).xyz);
-                            vec3 half_v = normalize(sun_dir_view + normalize(VIEW));
-                            float sun_glint = pow(max(dot(n_view, half_v), 0.0), 96.0);
-                            vec3 deep_col = vec3(0.03, 0.24, 0.44);
-                            vec3 shallow_col = vec3(0.10, 0.54, 0.76);
-                            vec3 refl_col = vec3(0.36, 0.88, 0.98);
-                            vec3 base_col = mix(deep_col, shallow_col, clamp(r1 * 0.5 + 0.35, 0.0, 1.0));
-                            ALBEDO = mix(base_col, refl_col, fresnel * 0.65) + vec3(0.18, 0.58, 0.66) * caustic * 0.45;
-                            EMISSION = vec3(0.04, 0.22, 0.34) + vec3(0.22, 0.72, 0.82) * caustic * 0.38 + vec3(1.0, 0.90, 0.68) * sun_glint * 0.95;
-                            ROUGHNESS = 0.05;
-                            METALLIC = 0.08;
-                            SPECULAR = 0.92;
-                            ALPHA = mix(0.76, 0.94, fresnel);
-                        }
-                        """
-                }
-            };
-            fluidMat.SetShaderParameter("u_sphere_center", new GVector3(sc.X, sc.Y, sc.Z));
-            _radialFluidMultiMesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, InstanceCount = 2048, VisibleInstanceCount = 0, Mesh = fluidMeniscus };
-            _radialFluidMultiMeshInst = new MultiMeshInstance3D { Name = "RadialHollowFluids", Multimesh = _radialFluidMultiMesh, MaterialOverride = fluidMat };
+            ShaderMaterial fluidMat = CreateRadialFluidShaderMaterial(in _radialHollowConfig);
+            _radialFluidMultiMesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, InstanceCount = RadialMaxFluidRenderInstances, VisibleInstanceCount = 0, Mesh = fluidMeniscus };
+            _radialFluidMultiMeshInst = new MultiMeshInstance3D { Name = "RadialHollowFluids", Multimesh = _radialFluidMultiMesh, MaterialOverride = fluidMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             _radialHollowRoot.AddChild(_radialFluidMultiMeshInst);
         }
 
@@ -1428,7 +1354,7 @@ public partial class MainWorld
             }
         };
         var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = true, InstanceCount = 32, VisibleInstanceCount = 0, Mesh = mesh };
-        var inst = new MultiMeshInstance3D { Name = nodeName, Multimesh = mm, MaterialOverride = mat };
+        var inst = new MultiMeshInstance3D { Name = nodeName, Multimesh = mm, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         _radialHollowRoot!.AddChild(inst);
         return (mm, inst);
     }
@@ -1448,7 +1374,8 @@ public partial class MainWorld
                 Position = new GVector3(
                     coord.X * VoxelChunk.SizeX,
                     coord.Y * VoxelChunk.SizeY,
-                    coord.Z * VoxelChunk.SizeZ)
+                    coord.Z * VoxelChunk.SizeZ),
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
             };
             _radialHollowRoot.AddChild(inst);
             entry = (inst, RenderingServer.MeshCreate());

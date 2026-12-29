@@ -268,7 +268,9 @@ public sealed class HollowEarthParityTests
         Assert.Contains("UpdateRadialHollowDynamicAtmosphere", File.ReadAllText(Path.Combine(worldDir, "MainWorld.Process.Atmosphere.cs")));
 
         // Verify Hollow Earth keeps Hero Lantern active, bridges CausalFluxBus, uses glossy water shading, and animates creatures
-        string hollowEarthSource = File.ReadAllText(Path.Combine(worldDir, "MainWorld.RadialHollowEarth.cs"));
+        string hollowEarthSource = string.Join(
+            "\n",
+            Directory.GetFiles(worldDir, "MainWorld.RadialHollowEarth*.cs").Select(File.ReadAllText));
         Assert.DoesNotContain("HideOverworldNode(_heroCavernLanternLight)", hollowEarthSource);
         Assert.Contains("_causalFluxBus.Emit", hollowEarthSource);
         Assert.Contains("specular_schlick_ggx", hollowEarthSource);
@@ -781,18 +783,84 @@ public sealed class HollowEarthParityTests
 
         var expanded = HollowSphereConfig.CreateExpandedScale(HollowEarthSeedMirror.CanonicalTestSeed);
         Assert.Equal(900.0f, expanded.InnerRadius);
-        Assert.Equal(1020.0f, expanded.OuterRadius);
-        Assert.Equal(1080.0f, expanded.ManaSeaOuterRadius);
+        Assert.Equal(1160.0f, expanded.OuterRadius);
+        Assert.Equal(1240.0f, expanded.ManaSeaOuterRadius);
 
         var tenKm = HollowSphereConfig.CreateTenKmScale(HollowEarthSeedMirror.CanonicalTestSeed);
         Assert.Equal(5000.0f, tenKm.InnerRadius);
-        Assert.Equal(5240.0f, tenKm.OuterRadius);
-        Assert.Equal(5360.0f, tenKm.ManaSeaOuterRadius);
+        Assert.Equal(5760.0f, tenKm.OuterRadius);
+        Assert.Equal(5920.0f, tenKm.ManaSeaOuterRadius);
         var tenKmPlanetoids = FloatingPlanetoidField.CreateDefaultHollowEarthCluster(tenKm.Seed, tenKm.SphereCenter);
         var tenKmSun = new DragonSunLighting(tenKm.Seed, tenKm.SphereCenter);
         var tenKmFlora = new RadialFloraField(in tenKm, in tenKmPlanetoids, tenKmSun, microTickIndex: 0);
         Assert.True(tenKmFlora.HollowTreeCount > 0, "Expected local-horizon flora around spawn on 10km Hollow Earth.");
         Assert.True(tenKmFlora.RecenterHollowTreesAround(in tenKm, in tenKmPlanetoids, tenKmSun, Vector3.UnitX));
         Assert.True(tenKmFlora.HollowTreeCount > 0, "Expected recentered local-horizon flora on 10km wall.");
+    }
+
+    [Fact]
+    public void BiomeSpecificFloraSilhouettes_AndTwentyKmScale_WorkDeterministically()
+    {
+        var twentyKm = HollowSphereConfig.CreateTwentyKmScale(HollowEarthSeedMirror.CanonicalTestSeed);
+        Assert.Equal(10000.0f, twentyKm.InnerRadius);
+        Assert.Equal(11080.0f, twentyKm.OuterRadius);
+        Assert.Equal(11260.0f, twentyKm.ManaSeaOuterRadius);
+
+        var planetoids = FloatingPlanetoidField.CreateDefaultHollowEarthCluster(twentyKm.Seed, twentyKm.SphereCenter);
+        var sun = new DragonSunLighting(twentyKm.Seed, twentyKm.SphereCenter);
+        var flora = new RadialFloraField(in twentyKm, in planetoids, sun, microTickIndex: 0);
+        Assert.True(flora.HollowTreeCount > 0, "Expected initial local-horizon flora on 20km Hollow Earth.");
+
+        var observedArchetypes = new HashSet<RadialFloraArchetype>();
+        var biomeDirections = new Dictionary<HollowBiomeKind, List<Vector3>>();
+        const int fibSamples = 2048;
+        const float goldenAngle = 2.39996323f;
+        for (int i = 0; i < fibSamples; i++)
+        {
+            float t = (i + 0.5f) / fibSamples;
+            float y = 1.0f - (2.0f * t);
+            float xz = MathF.Sqrt(MathF.Max(0.0f, 1.0f - y * y));
+            float phi = i * goldenAngle;
+            Vector3 dir = Vector3.Normalize(new Vector3(MathF.Cos(phi) * xz, y, MathF.Sin(phi) * xz));
+            HollowBiomeKind biome = HollowSphereGenerator.EvaluateBiomeAt(in twentyKm, dir, out _, out _, out _);
+            if (!biomeDirections.TryGetValue(biome, out var list))
+            {
+                list = new List<Vector3>(3);
+                biomeDirections[biome] = list;
+            }
+            if (list.Count < 3)
+            {
+                list.Add(dir);
+            }
+        }
+
+        Assert.Equal(6, biomeDirections.Count);
+
+        foreach (var kvp in biomeDirections)
+        {
+            foreach (var dir in kvp.Value)
+            {
+                flora.RecenterHollowTreesAround(in twentyKm, in planetoids, sun, dir);
+
+                var trees = flora.AllTrees;
+                for (int t = 0; t < trees.Length; t++)
+                {
+                    ref readonly var tree = ref trees[t];
+                    Assert.False(float.IsNaN(tree.RootPosition.X) || float.IsNaN(tree.HeightMeters));
+                    Assert.InRange(tree.UpDirection.Length(), 0.98f, 1.02f);
+                    if (tree.IsOnHollowEarth)
+                    {
+                        observedArchetypes.Add(tree.Archetype);
+                    }
+                }
+            }
+        }
+
+        Assert.Contains(RadialFloraArchetype.AlpineConiferPine, observedArchetypes);
+        Assert.Contains(RadialFloraArchetype.GiantRedwoodSpire, observedArchetypes);
+        Assert.Contains(RadialFloraArchetype.MesaSaguaroCactus, observedArchetypes);
+        Assert.Contains(RadialFloraArchetype.VolcanicBasaltVent, observedArchetypes);
+        Assert.Contains(RadialFloraArchetype.AmethystCrystalSpire, observedArchetypes);
+        Assert.True(observedArchetypes.Count >= 7, $"Expected >= 7 biome-specific flora archetypes across 20km shell, got {observedArchetypes.Count}.");
     }
 }

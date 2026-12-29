@@ -452,7 +452,8 @@ public static class SubterraneanHydrologyCoupler
             return false;
         }
 
-        float rho = inflowMat == MaterialId.LiquidMagma ? 2700.0f : 1000.0f;
+        float regDensity = MaterialRegistry.GetProperties(inflowMat).SolidDensity;
+        float rho = regDensity > 0.0f ? regDensity : 1000.0f;
         maxHeadPressureKPa = VoxelWorld.CalculateHydrostaticHeadPressureKPa(maxHeadMeters, rho);
 
         byte inflowDepth = (maxHeadMeters >= 2 || world.GetVoxel(minedX, minedY + 1, minedZ).IsFluid)

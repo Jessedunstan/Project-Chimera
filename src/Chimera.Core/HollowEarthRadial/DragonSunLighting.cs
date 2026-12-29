@@ -45,6 +45,29 @@ public readonly struct DragonSunConfig : IEquatable<DragonSunConfig>
         pulseFrequencyHz: 0.25f,
         grassThreshold: 0.55f);
 
+    /// <summary>
+    /// Creates a Dragon Sun configuration scaled for the Hollow Earth interior:
+    /// 1000m radius (2000m / 2 km diameter) on 10km/20km Hollow Earth (<paramref name="innerRadius"/> &gt;= 1500m),
+    /// and 28m on smaller spheres.
+    /// </summary>
+    public static DragonSunConfig CreateForHollowScale(float innerRadius) =>
+        CreateForHollowScale(innerRadius, HollowEarthSeedMirror.CanonicalTestSeed, Vector3.Zero);
+
+    /// <summary>
+    /// Creates a Dragon Sun configuration scaled for the Hollow Earth interior with explicit seed and center.
+    /// </summary>
+    public static DragonSunConfig CreateForHollowScale(
+        float innerRadius,
+        ulong seed,
+        Vector3 sphereCenter = default) => new(
+        seed: seed,
+        sphereCenter: sphereCenter,
+        referenceRadius: innerRadius >= 1500.0f ? 1000.0f : 28.0f,
+        baseIrradiance: 1.0f,
+        pulseAmplitude: 0.18f,
+        pulseFrequencyHz: 0.25f,
+        grassThreshold: 0.55f);
+
     public DragonSunConfig(
         ulong seed = HollowEarthSeedMirror.CanonicalTestSeed,
         Vector3 sphereCenter = default,

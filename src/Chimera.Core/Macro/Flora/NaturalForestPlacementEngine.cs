@@ -71,7 +71,8 @@ public static class NaturalForestPlacementEngine
 {
     public const int CellSizeMeters = 4;
     public const int CellsPerChunkAxis = VoxelChunk.SizeX / CellSizeMeters; // 4
-    public const int MaxTreesPerChunk = CellsPerChunkAxis * CellsPerChunkAxis; // 16
+    public const int StrataSlotsPerCell = 3; // 0 = Primary/Emergent, 1 = Mid-Story, 2 = Dense Understory
+    public const int MaxTreesPerChunk = CellsPerChunkAxis * CellsPerChunkAxis * StrataSlotsPerCell; // 48
     public const float MaxSlopeDegrees = 36.0f;
     public const float MinStandSuitability = 0.25f;
 
@@ -182,7 +183,8 @@ public static class NaturalForestPlacementEngine
     }
 
     /// <summary>
-    /// Evaluates a single 4m x 4m botanical cell for tree candidacy before neighbor spacing suppression.
+    /// Evaluates a single 4m x 4m botanical cell (primary canopy/emergent slot 0) for tree candidacy
+    /// before neighbor spacing suppression.
     /// Returns false if rejected by slope (&gt; 36 deg), underwater basin (&lt;= seaLevel), low stand suitability (&lt; 0.25),
     /// or deterministic density roll.
     /// </summary>
@@ -192,14 +194,58 @@ public static class NaturalForestPlacementEngine
         int cellZ,
         out NaturalTreePlacement candidate)
     {
+        return TryEvaluateCellCandidateForSlot(stratigraphy, cellX, cellZ, slotIndex: 0, out candidate);
+    }
+
+    private static bool IsLushJungleOrLayeredBiome(BiomeId biome) =>
+        biome == BiomeId.Jungle
+        || biome == BiomeId.BambooJungle
+        || biome == BiomeId.PandoraFloatingIslands
+        || biome == BiomeId.GiantRedwoodCanopyGrove
+        || biome == BiomeId.MangroveSwamp
+        || biome == BiomeId.DarkForest
+        || biome == BiomeId.Swamp
+        || biome == BiomeId.MushroomFields
+        || biome == BiomeId.Forest
+        || biome == BiomeId.FlowerForest
+        || biome == BiomeId.CherryGrove
+        || biome == BiomeId.OldGrowthTaiga
+        || biome == BiomeId.BirchForest;
+
+    private static bool IsTropicalJungleBiome(BiomeId biome) =>
+        biome == BiomeId.Jungle || biome == BiomeId.BambooJungle || biome == BiomeId.PandoraFloatingIslands;
+
+    private static bool TryEvaluateCellCandidateForSlot(
+        GeologicalStratigraphyGenerator stratigraphy,
+        int cellX,
+        int cellZ,
+        int slotIndex,
+        out NaturalTreePlacement candidate)
+    {
         ArgumentNullException.ThrowIfNull(stratigraphy);
 
         ulong seed = stratigraphy.WorldSeed;
-        ulong cellSeed = CellHash(seed, cellX, cellZ);
+        ulong cellSeed = CellHash(seed, cellX, cellZ) ^ ((ulong)slotIndex * 0x9E3779B97F4A7C15UL);
 
-        // Stratified jitter inside the 4m x 4m cell [0.5 .. 3.5] to avoid grid-edge clipping
-        float jitterX = 0.5f + (Hash01(cellSeed ^ 0xA1UL) * 3.0f);
-        float jitterZ = 0.5f + (Hash01(cellSeed ^ 0xB2UL) * 3.0f);
+        // Stratified sub-cell jitter inside the 4m x 4m botanical cell so multi-strata slots occupy distinct root offsets
+        float jitterX;
+        float jitterZ;
+        if (slotIndex == 0)
+        {
+            jitterX = 0.5f + (Hash01(cellSeed ^ 0xA1UL) * 3.0f);
+            jitterZ = 0.5f + (Hash01(cellSeed ^ 0xB2UL) * 3.0f);
+        }
+        else if (slotIndex == 1)
+        {
+            jitterX = 0.35f + (Hash01(cellSeed ^ 0xA1UL) * 1.55f);
+            jitterZ = 2.10f + (Hash01(cellSeed ^ 0xB2UL) * 1.55f);
+        }
+        else
+        {
+            jitterX = 2.10f + (Hash01(cellSeed ^ 0xA1UL) * 1.55f);
+            jitterZ = 0.35f + (Hash01(cellSeed ^ 0xB2UL) * 1.55f);
+        }
+
         float worldX = (cellX * CellSizeMeters) + jitterX;
         float worldZ = (cellZ * CellSizeMeters) + jitterZ;
 
@@ -220,14 +266,56 @@ public static class NaturalForestPlacementEngine
             return false;
         }
 
-        // Above the bare-rock frost line, only hardy wind-pruned krummholz with sufficient suitability survive
-        if (elev > stratigraphy.BareRockLineY && soil.WindExposure01 <= 0.68f)
+        // Above the bare-rock frost line, only hardy wind-pruned krummholz with sufficient suitability survive on slot 0
+        if (elev > stratigraphy.BareRockLineY && (slotIndex > 0 || soil.WindExposure01 <= 0.68f))
         {
             candidate = default;
             return false;
         }
 
-        float spawnChance = Math.Clamp((standSuitability * 0.65f) + (isRiparian ? 0.18f : 0.0f), 0.0f, 0.92f);
+        bool isTropicalJungle = IsTropicalJungleBiome(biome);
+        bool isLushLayered = IsLushJungleOrLayeredBiome(biome);
+
+        if (slotIndex > 0 && !isLushLayered && !isRiparian)
+        {
+            candidate = default;
+            return false;
+        }
+
+        float spawnChance;
+        if (slotIndex == 0)
+        {
+            spawnChance = isTropicalJungle
+                ? Math.Clamp((standSuitability * 0.85f) + (isRiparian ? 0.14f : 0.10f), 0.0f, 0.96f)
+                : (isLushLayered
+                    ? Math.Clamp((standSuitability * 0.78f) + (isRiparian ? 0.16f : 0.08f), 0.0f, 0.94f)
+                    : Math.Clamp((standSuitability * 0.65f) + (isRiparian ? 0.18f : 0.0f), 0.0f, 0.92f));
+        }
+        else if (slotIndex == 1)
+        {
+            // Mid-story layered trees across all lush surface biomes & riparian stands
+            if (standSuitability < 0.34f)
+            {
+                candidate = default;
+                return false;
+            }
+            spawnChance = isTropicalJungle
+                ? Math.Clamp((standSuitability * 0.84f) + 0.10f, 0.0f, 0.88f)
+                : (isLushLayered ? Math.Clamp((standSuitability * 0.74f) + 0.08f, 0.0f, 0.82f) : 0.34f);
+        }
+        else
+        {
+            // Dense understory shrubs, spore umbrellas, hanging-vine saplings across all lush biomes & riparian stands
+            if (standSuitability < 0.28f)
+            {
+                candidate = default;
+                return false;
+            }
+            spawnChance = isTropicalJungle
+                ? Math.Clamp((standSuitability * 0.92f) + 0.12f, 0.0f, 0.94f)
+                : (isLushLayered ? Math.Clamp((standSuitability * 0.82f) + 0.10f, 0.0f, 0.88f) : 0.42f);
+        }
+
         float spawnRoll = Hash01(cellSeed ^ 0xC3UL);
         if (spawnRoll >= spawnChance)
         {
@@ -237,14 +325,21 @@ public static class NaturalForestPlacementEngine
 
         int rootIntX = (int)MathF.Floor(worldX);
         int rootIntZ = (int)MathF.Floor(worldZ);
-        bool allowGiant = (cellX & 3) == 0 && (cellZ & 3) == 0;
+        bool allowGiant = slotIndex == 0 && (cellX & 3) == 0 && (cellZ & 3) == 0;
+        ForestCanopyStratum stratum = slotIndex switch
+        {
+            0 => allowGiant && (isLushLayered || isRiparian || standSuitability >= 0.50f) ? ForestCanopyStratum.Emergent : ForestCanopyStratum.Auto,
+            1 => ForestCanopyStratum.MidStory,
+            _ => ForestCanopyStratum.Understory
+        };
+
         TreeGenomeParams genome = ProceduralTreeGenomeEngine.GenerateGenome(
-            seed, rootIntX, rootIntZ, in soil, biome, weirdness, allowGiant);
+            seed, rootIntX, rootIntZ, in soil, biome, weirdness, allowGiant, stratum);
 
         // Seat roots firmly into sloped ground (9-point footprint probe scaled by root spread so downhill roots never float)
         float probeR = MathF.Max(0.5f, genome.RootSpreadMeters * 0.75f);
         float minCorner = TerrainGroundingUtility.SampleMinFootprintElevation(stratigraphy, worldX, worldZ, probeR);
-        float maxSeatDrop = MathF.Max(1.5f, genome.RootSpreadMeters * 1.75f);
+        float maxSeatDrop = Math.Max(1.5f, genome.RootSpreadMeters * 1.75f);
         float seatDrop = Math.Clamp((elev - minCorner) + 0.15f, 0.125f, maxSeatDrop);
         float rootSeatY = elev - seatDrop;
 
@@ -252,9 +347,15 @@ public static class NaturalForestPlacementEngine
         return true;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ulong SlotPriority(ulong seed, int cellX, int cellZ, int slot)
+    {
+        return Mix64(CellHash(seed, cellX, cellZ) ^ (0xD4UL + ((ulong)slot * 0x9E3779B97F4A7C15UL)));
+    }
+
     /// <summary>
-    /// Generates all surviving natural micro-voxel trees inside chunk (<paramref name="chunkX"/>, <paramref name="chunkZ"/>),
-    /// enforcing minimum crown-radius spacing against neighboring cells via deterministic priority tie-breaking.
+    /// Generates all surviving natural multi-strata micro-voxel trees inside chunk (<paramref name="chunkX"/>, <paramref name="chunkZ"/>),
+    /// enforcing strata-aware crown spacing and strict non-overlapping trunk clearance across chunk boundaries.
     /// Zero heap allocations.
     /// </summary>
     public static int GenerateChunkPlacements(
@@ -276,68 +377,74 @@ public static class NaturalForestPlacementEngine
             int cellZ = baseCellZ + cz;
             for (int cx = 0; cx < CellsPerChunkAxis; cx++)
             {
-                if (count >= outPlacements.Length) return count;
-
                 int cellX = baseCellX + cx;
-                if (!TryEvaluateCellCandidate(stratigraphy, cellX, cellZ, out NaturalTreePlacement candidate))
-                    continue;
-
-                ulong myPriority = Mix64(CellHash(seed, cellX, cellZ) ^ 0xD4UL);
-                bool isCandidateGiant = candidate.Genome.TrunkRadiusMeters > 1.25f || candidate.Genome.RootSpreadMeters > 3.0f;
-                bool suppressedByNeighbor = false;
-
-                // Check surrounding 4m x 4m botanical cells symmetrically for crown/trunk overlap:
-                // - Normal trees check 3x3 ([-1..1]) plus coarse giant grid cells ((nx&3)==0 && (nz&3)==0) within [-5..5]
-                // - Giant trees check [-5..5] for normal understory spacing plus coarse giant grid cells within [-8..8]
-                int scanR = isCandidateGiant ? 5 : 1;
-                for (int dz = -scanR; dz <= scanR && !suppressedByNeighbor; dz++)
+                for (int slot = 0; slot < StrataSlotsPerCell; slot++)
                 {
-                    for (int dx = -scanR; dx <= scanR; dx++)
-                    {
-                        if (dx == 0 && dz == 0) continue;
-                        int nx = cellX + dx;
-                        int nz = cellZ + dz;
-                        if (!TryEvaluateCellCandidate(stratigraphy, nx, nz, out NaturalTreePlacement neighbor))
-                            continue;
+                    if (count >= outPlacements.Length) return count;
 
-                        if (ShouldSuppressCandidate(seed, cellX, cellZ, myPriority, in candidate, nx, nz, in neighbor))
-                        {
-                            suppressedByNeighbor = true;
-                            break;
-                        }
-                    }
-                }
+                    if (!TryEvaluateCellCandidateForSlot(stratigraphy, cellX, cellZ, slot, out NaturalTreePlacement candidate))
+                        continue;
 
-                // Also check coarse giant cells ((nx&3)==0 && (nz&3)==0) in extended ring so Giant-Normal and Giant-Giant remain symmetric
-                if (!suppressedByNeighbor)
-                {
-                    int giantScanR = isCandidateGiant ? 8 : 5;
-                    for (int dz = -giantScanR; dz <= giantScanR && !suppressedByNeighbor; dz++)
+                    ulong myPriority = SlotPriority(seed, cellX, cellZ, slot);
+                    bool isCandidateGiant = candidate.Genome.TrunkRadiusMeters > 1.25f || candidate.Genome.RootSpreadMeters > 3.0f;
+                    bool suppressedByNeighbor = false;
+
+                    // Check surrounding 4m x 4m botanical cells symmetrically across all strata slots:
+                    // - Normal/understory trees check 3x3 ([-1..1]) across all slots plus coarse giant slot-0 cells in [-5..5]
+                    // - Giant emergent trees check [-5..5] across all slots plus coarse giant slot-0 cells within [-8..8]
+                    int scanR = isCandidateGiant ? 5 : 1;
+                    for (int dz = -scanR; dz <= scanR && !suppressedByNeighbor; dz++)
                     {
-                        int nz = cellZ + dz;
-                        if ((nz & 3) != 0) continue;
-                        for (int dx = -giantScanR; dx <= giantScanR; dx++)
+                        for (int dx = -scanR; dx <= scanR && !suppressedByNeighbor; dx++)
                         {
-                            if (dx == 0 && dz == 0) continue;
-                            if (Math.Abs(dx) <= scanR && Math.Abs(dz) <= scanR) continue;
                             int nx = cellX + dx;
-                            if ((nx & 3) != 0) continue;
-
-                            if (!TryEvaluateCellCandidate(stratigraphy, nx, nz, out NaturalTreePlacement neighbor))
-                                continue;
-
-                            if (ShouldSuppressCandidate(seed, cellX, cellZ, myPriority, in candidate, nx, nz, in neighbor))
+                            int nz = cellZ + dz;
+                            for (int nSlot = 0; nSlot < StrataSlotsPerCell; nSlot++)
                             {
-                                suppressedByNeighbor = true;
-                                break;
+                                if (dx == 0 && dz == 0 && nSlot == slot) continue;
+                                if (!TryEvaluateCellCandidateForSlot(stratigraphy, nx, nz, nSlot, out NaturalTreePlacement neighbor))
+                                    continue;
+
+                                if (ShouldSuppressCandidate(seed, cellX, cellZ, slot, myPriority, in candidate, nx, nz, nSlot, in neighbor))
+                                {
+                                    suppressedByNeighbor = true;
+                                    break;
+                                }
                             }
                         }
                     }
-                }
 
-                if (!suppressedByNeighbor)
-                {
-                    outPlacements[count++] = candidate;
+                    // Also check coarse giant cells ((nx&3)==0 && (nz&3)==0, slot 0) in extended ring so Giant-Normal and Giant-Giant remain symmetric
+                    if (!suppressedByNeighbor)
+                    {
+                        int giantScanR = isCandidateGiant ? 8 : 5;
+                        for (int dz = -giantScanR; dz <= giantScanR && !suppressedByNeighbor; dz++)
+                        {
+                            int nz = cellZ + dz;
+                            if ((nz & 3) != 0) continue;
+                            for (int dx = -giantScanR; dx <= giantScanR; dx++)
+                            {
+                                if (dx == 0 && dz == 0) continue;
+                                if (Math.Abs(dx) <= scanR && Math.Abs(dz) <= scanR) continue;
+                                int nx = cellX + dx;
+                                if ((nx & 3) != 0) continue;
+
+                                if (!TryEvaluateCellCandidateForSlot(stratigraphy, nx, nz, slotIndex: 0, out NaturalTreePlacement neighbor))
+                                    continue;
+
+                                if (ShouldSuppressCandidate(seed, cellX, cellZ, slot, myPriority, in candidate, nx, nz, 0, in neighbor))
+                                {
+                                    suppressedByNeighbor = true;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+
+                    if (!suppressedByNeighbor)
+                    {
+                        outPlacements[count++] = candidate;
+                    }
                 }
             }
         }
@@ -346,34 +453,67 @@ public static class NaturalForestPlacementEngine
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int ClassifyVerticalStratum(float trunkHeightMeters)
+    {
+        if (trunkHeightMeters >= 30.0f) return 2; // Emergent mega-canopy
+        if (trunkHeightMeters >= 11.5f) return 1; // Mid-story canopy
+        return 0;                                 // Understory
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool ShouldSuppressCandidate(
         ulong seed,
         int cellX,
         int cellZ,
+        int slot,
         ulong myPriority,
         in NaturalTreePlacement candidate,
         int nx,
         int nz,
+        int nSlot,
         in NaturalTreePlacement neighbor)
     {
         float ddx = candidate.WorldX - neighbor.WorldX;
         float ddz = candidate.WorldZ - neighbor.WorldZ;
 
-        bool candGiant = candidate.Genome.TrunkRadiusMeters > 1.25f || candidate.Genome.RootSpreadMeters > 3.0f;
-        bool neighGiant = neighbor.Genome.TrunkRadiusMeters > 1.25f || neighbor.Genome.RootSpreadMeters > 3.0f;
+        int candStratum = ClassifyVerticalStratum(candidate.Genome.TrunkHeightMeters);
+        int neighStratum = ClassifyVerticalStratum(neighbor.Genome.TrunkHeightMeters);
 
-        float rootSpacing = candidate.Genome.RootSpreadMeters + neighbor.Genome.RootSpreadMeters + 0.75f;
-        float canopySpacing = (candidate.Genome.CanopyRadiusMeters + neighbor.Genome.CanopyRadiusMeters) * 0.58f;
-        float minSpacing = (candGiant != neighGiant)
-            ? MathF.Max(candidate.Genome.TrunkRadiusMeters + neighbor.Genome.TrunkRadiusMeters + 1.5f, MathF.Min(16.0f, rootSpacing))
-            : (candGiant && neighGiant)
+        // Hard physical trunk clearance across ALL strata so trunks never overlap
+        float trunkClear = candidate.Genome.TrunkRadiusMeters + neighbor.Genome.TrunkRadiusMeters + 0.55f;
+        float minSpacing;
+
+        if (candStratum != neighStratum)
+        {
+            // Different vertical strata (e.g., understory beneath emergent canopy) share vertical column space;
+            // only keep smaller stems clear of the emergent buttress core.
+            float buttressCore = MathF.Max(candidate.Genome.TrunkRadiusMeters, neighbor.Genome.TrunkRadiusMeters) * 1.45f
+                               + MathF.Min(candidate.Genome.TrunkRadiusMeters, neighbor.Genome.TrunkRadiusMeters)
+                               + 0.65f;
+            minSpacing = MathF.Max(trunkClear, buttressCore);
+        }
+        else
+        {
+            bool candGiant = candidate.Genome.TrunkRadiusMeters > 1.25f || candidate.Genome.RootSpreadMeters > 3.0f;
+            bool neighGiant = neighbor.Genome.TrunkRadiusMeters > 1.25f || neighbor.Genome.RootSpreadMeters > 3.0f;
+
+            float rootSpacing = candidate.Genome.RootSpreadMeters + neighbor.Genome.RootSpreadMeters + 0.75f;
+            float canopySpacing = (candidate.Genome.CanopyRadiusMeters + neighbor.Genome.CanopyRadiusMeters)
+                                * (candStratum == 0 ? 0.44f : 0.54f);
+            minSpacing = (candGiant && neighGiant)
                 ? MathF.Max(rootSpacing, MathF.Min(26.0f, canopySpacing))
-                : MathF.Max(rootSpacing, canopySpacing);
+                : MathF.Max(trunkClear, MathF.Max(rootSpacing, canopySpacing));
+        }
 
         if ((ddx * ddx) + (ddz * ddz) >= (minSpacing * minSpacing))
             return false;
 
-        ulong neighborPriority = Mix64(CellHash(seed, nx, nz) ^ 0xD4UL);
-        return neighborPriority > myPriority || (neighborPriority == myPriority && (nx < cellX || (nx == cellX && nz < cellZ)));
+        ulong neighborPriority = SlotPriority(seed, nx, nz, nSlot);
+        if (neighborPriority != myPriority)
+            return neighborPriority > myPriority;
+
+        if (nx != cellX) return nx < cellX;
+        if (nz != cellZ) return nz < cellZ;
+        return nSlot < slot;
     }
 }

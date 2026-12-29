@@ -15,7 +15,12 @@ public enum RadialFloraArchetype : byte
     MegafaunaHomeTree = 0,
     SpiralJunglePalm = 1,
     BioluminescentMushroom = 2,
-    TropicalFernCluster = 3
+    TropicalFernCluster = 3,
+    AlpineConiferPine = 4,
+    GiantRedwoodSpire = 5,
+    MesaSaguaroCactus = 6,
+    VolcanicBasaltVent = 7,
+    AmethystCrystalSpire = 8
 }
 
 /// <summary>
@@ -120,7 +125,12 @@ public sealed class RadialFloraField
     private const float TwoPi = MathF.PI * 2.0f;
     private const int DefaultCompactHollowCandidates = 1024;
     private const int DefaultFullScaleHollowCandidates = 7680;
+    private const int DefaultLargeWorldCandidateCapacity = 16384;
     private const int DefaultPlanetoidCandidates = 320;
+    private const float LargeWorldInnerRingRadiusMeters = 320.0f;
+    private const float LargeWorldOuterRingRadiusMeters = 2000.0f;
+    private const float LargeWorldInnerCellMeters = 6.5f;
+    private const float LargeWorldOuterCellMeters = 42.0f;
 
     private readonly RadialTreeInstance[] _trees;
     private int _count;
@@ -148,9 +158,11 @@ public sealed class RadialFloraField
             in hollowConfig,
             in planetoids,
             dragonSun,
-            hollowCandidateCount: hollowConfig.InnerRadius >= 100.0f
-                ? DefaultFullScaleHollowCandidates
-                : DefaultCompactHollowCandidates,
+            hollowCandidateCount: hollowConfig.InnerRadius >= 1500.0f
+                ? DefaultLargeWorldCandidateCapacity
+                : (hollowConfig.InnerRadius >= 100.0f
+                    ? DefaultFullScaleHollowCandidates
+                    : DefaultCompactHollowCandidates),
             planetoidCandidateCount: DefaultPlanetoidCandidates,
             microTickIndex: microTickIndex)
     {
@@ -423,7 +435,13 @@ public sealed class RadialFloraField
 
             matchCount++;
             float falloff = 1.0f - (MathF.Sqrt(dSq) / searchRadiusMeters);
-            float archWeight = tree.Archetype == RadialFloraArchetype.MegafaunaHomeTree ? 1.5f : 1.0f;
+            float archWeight = tree.Archetype switch
+            {
+                RadialFloraArchetype.MegafaunaHomeTree => 1.5f,
+                RadialFloraArchetype.GiantRedwoodSpire => 1.35f,
+                RadialFloraArchetype.VolcanicBasaltVent => 1.45f,
+                _ => 1.0f
+            };
             accumLift += falloff * (0.35f + 0.65f * tree.Bioluminescence01) * archWeight;
             if (tree.Bioluminescence01 > maxBioluminescence01)
             {
@@ -573,112 +591,63 @@ public sealed class RadialFloraField
         int writeIndex)
     {
         ulong floraSeed = HollowEarthSeedMirror.DeriveSubSeed(hollowConfig.Seed, "hollow_radial_flora"u8);
-        float angularCell = MathF.Sqrt((4.0f * MathF.PI) / MathF.Max(1, candidateCount));
-        float maxJitterAngle = angularCell * 0.28f;
         bool isLargeWorld = hollowConfig.InnerRadius >= 1500.0f;
         int globalCount = isLargeWorld ? Math.Min(512, candidateCount / 4) : candidateCount;
-        angularCell = MathF.Sqrt((4.0f * MathF.PI) / Math.Max(1, globalCount));
-        maxJitterAngle = angularCell * 0.28f;
+        int localBudget = isLargeWorld ? Math.Max(0, candidateCount - globalCount) : 0;
+        float angularCell = MathF.Sqrt((4.0f * MathF.PI) / MathF.Max(1, globalCount));
+        float maxJitterAngle = angularCell * 0.28f;
         bool isOverworld = hollowConfig.InnerRadius >= 100.0f;
         float waterTableRadius = hollowConfig.InnerRadius + 0.25f;
         float heightScale = isOverworld ? 1.0f : Math.Clamp(hollowConfig.InnerRadius / 48.0f, 0.55f, 0.90f);
 
-        if (isLargeWorld)
+        if (isLargeWorld && localBudget > 0)
         {
-            const float cellMeters = 6.0f;
-            float r = hollowConfig.InnerRadius;
-            float dPhi = cellMeters / r;
-            float centerPhi = MathF.Acos(Math.Clamp(focusDirection.Y, -1.0f, 1.0f));
-            float centerTheta = MathF.Atan2(focusDirection.Z, focusDirection.X);
-            if (centerTheta < 0.0f) centerTheta += TwoPi;
+            Vector3 unitFocus = IsFiniteUnitCandidate(focusDirection)
+                ? Vector3.Normalize(focusDirection)
+                : -Vector3.UnitY;
 
-            int phiSpan = (int)MathF.Ceiling(190.0f / cellMeters);
-            int centerPhiIdx = (int)MathF.Floor(centerPhi / dPhi);
-            int maxPhiIdx = Math.Max(1, (int)MathF.Floor(MathF.PI / dPhi));
+            // Tier 1: Inner Lush Jungle Ring (0..320m) at 6.5m cell spacing (all 9 biome archetypes).
+            writeIndex = PopulateLargeWorldRing(
+                in hollowConfig,
+                in planetoids,
+                dragonSun,
+                floraSeed,
+                unitFocus,
+                waterTableRadius,
+                isOverworld,
+                heightScale,
+                microTickIndex,
+                cellMeters: LargeWorldInnerCellMeters,
+                minArcMeters: 0.0f,
+                maxArcMeters: LargeWorldInnerRingRadiusMeters,
+                skipGroundFlora: false,
+                tierSalt: 0UL,
+                maxWriteIndex: localBudget,
+                destination,
+                writeIndex);
 
-            for (int dp = -phiSpan; dp <= phiSpan && writeIndex < candidateCount && writeIndex < destination.Length; dp++)
-            {
-                int pIdx = centerPhiIdx + dp;
-                if (pIdx <= 0 || pIdx >= maxPhiIdx) continue;
-
-                float phiBase = (pIdx + 0.5f) * dPhi;
-                float sinPhi = MathF.Max(0.12f, MathF.Sin(phiBase));
-                float dTheta = cellMeters / (r * sinPhi);
-                int maxThetaIdx = Math.Max(4, (int)MathF.Floor(TwoPi / dTheta));
-                int centerThetaIdx = (int)MathF.Floor(centerTheta / dTheta);
-                int thetaSpan = Math.Min(maxThetaIdx / 2, (int)MathF.Ceiling(190.0f / cellMeters));
-
-                for (int dt = -thetaSpan; dt <= thetaSpan && writeIndex < candidateCount && writeIndex < destination.Length; dt++)
-                {
-                    int tIdx = ((centerThetaIdx + dt) % maxThetaIdx + maxThetaIdx) % maxThetaIdx;
-                    ulong cellKey = ((ulong)(uint)pIdx << 32) | (uint)tIdx;
-                    ulong h0 = HollowEarthSeedMirror.SplitMix64(floraSeed ^ (cellKey * 0xBF58476D1CE4E5B9UL));
-                    ulong h1 = HollowEarthSeedMirror.SplitMix64(h0);
-                    if (UnitFloat(h0) > 0.82f) continue;
-
-                    float jitterPhi = (UnitFloat(h0 >> 16) - 0.5f) * dPhi * 0.72f;
-                    float jitterTheta = (UnitFloat(h0 >> 32) - 0.5f) * dTheta * 0.72f;
-                    float phi = Math.Clamp(phiBase + jitterPhi, 0.02f, MathF.PI - 0.02f);
-                    float theta = ((tIdx + 0.5f) * dTheta) + jitterTheta;
-                    float sp = MathF.Sin(phi);
-                    Vector3 dir = new(sp * MathF.Cos(theta), MathF.Cos(phi), sp * MathF.Sin(theta));
-                    float localInnerR = HollowSphereGenerator.EvaluateLocalInnerRadius(in hollowConfig, dir);
-                    if (isOverworld && localInnerR > waterTableRadius) continue;
-
-                    float lo = MathF.Max(1.0f, localInnerR - 0.55f);
-                    float hi = localInnerR + 0.55f;
-                    if (HollowSphereGenerator.EvaluateSdf(hollowConfig.SphereCenter + (dir * lo), in hollowConfig) <= 0.01f ||
-                        HollowSphereGenerator.EvaluateSdf(hollowConfig.SphereCenter + (dir * hi), in hollowConfig) >= -0.01f) continue;
-                    for (int iter = 0; iter < 8; iter++)
-                    {
-                        float mid = 0.5f * (lo + hi);
-                        if (HollowSphereGenerator.EvaluateSdf(hollowConfig.SphereCenter + (dir * mid), in hollowConfig) >= 0.0f) lo = mid; else hi = mid;
-                    }
-                    Vector3 rootPos = hollowConfig.SphereCenter + (dir * (0.5f * (lo + hi)));
-                    Vector3 surfaceNormal = HollowSphereGenerator.EvaluateSdfNormal(rootPos, in hollowConfig);
-                    if (Vector3.Dot(surfaceNormal, -dir) <= 0.1f) continue;
-                    if (dragonSun.EvaluateSurface(rootPos, surfaceNormal, microTickIndex).Classification != RadialSurfaceClassification.SunlitSlope) continue;
-                    planetoids.EvaluateGravity(rootPos, out Vector3 gDir, out _, out int domPlanetoid);
-                    if (domPlanetoid != -1 || !IsFiniteUnitCandidate(gDir)) continue;
-                    Vector3 upDir = Vector3.Normalize(-gDir);
-                    Vector3 soilProbe = rootPos + (gDir * 0.55f);
-                    Voxel soilVoxel = HollowSphereGenerator.SampleHollowSphereVoxel(in hollowConfig, (int)MathF.Floor(soilProbe.X), (int)MathF.Floor(soilProbe.Y), (int)MathF.Floor(soilProbe.Z), out _, out _);
-                    if (!IsPlantableSoil(soilVoxel.Material)) continue;
-                    if (HollowSphereGenerator.EvaluateSdf(rootPos - (upDir * 0.45f), in hollowConfig) >= -0.05f) continue;
-
-                    ulong h2 = HollowEarthSeedMirror.SplitMix64(h1 ^ 0xA24BAED4963EE407UL);
-                    float archRoll = UnitFloat(h2);
-                    RadialFloraArchetype archetype = archRoll < 0.16f ? RadialFloraArchetype.MegafaunaHomeTree : (archRoll < 0.52f ? RadialFloraArchetype.SpiralJunglePalm : (archRoll < 0.76f ? RadialFloraArchetype.BioluminescentMushroom : RadialFloraArchetype.TropicalFernCluster));
-                    float heightMeters = archetype == RadialFloraArchetype.MegafaunaHomeTree ? 24.0f + (UnitFloat(h1) * 20.0f) : (archetype == RadialFloraArchetype.SpiralJunglePalm ? (9.0f + (UnitFloat(h1) * 8.0f)) * heightScale : (archetype == RadialFloraArchetype.BioluminescentMushroom ? (3.5f + (UnitFloat(h1) * 4.0f)) * heightScale : (1.4f + (UnitFloat(h1) * 1.8f)) * heightScale));
-                    float canopyRadius = heightMeters * (archetype == RadialFloraArchetype.TropicalFernCluster ? 0.65f + (UnitFloat(h1 >> 16) * 0.22f) : 0.44f + (UnitFloat(h1 >> 16) * 0.14f));
-                    float trunkRadius = heightMeters * 0.052f;
-                    float bio01 = 0.45f + (UnitFloat(h2 >> 16) * 0.40f);
-                    if (HollowSphereGenerator.EvaluateSdf(rootPos + (upDir * MathF.Min(heightMeters, 4.0f)), in hollowConfig) <= 0.15f) continue;
-                    if (MathF.Abs(dir.Y) > 0.996f || dir.X > 0.996f)
-                    {
-                        float arcToCardinal = MathF.Min(
-                            MathF.Min(Vector3.Distance(dir, -Vector3.UnitY), Vector3.Distance(dir, Vector3.UnitY)),
-                            Vector3.Distance(dir, Vector3.UnitX)) * hollowConfig.InnerRadius;
-                        if (arcToCardinal < 16.0f) continue;
-                    }
-                    float hueRand = UnitFloat(h2 >> 32);
-                    HollowBiomeKind treeBiome = HollowSphereGenerator.EvaluateBiomeAt(in hollowConfig, dir, out _, out _, out _);
-                    float colorHue = treeBiome switch
-                    {
-                        HollowBiomeKind.EmeraldJungle => 0.15f + (hueRand * 0.18f),
-                        HollowBiomeKind.RedwoodHighlands => 0.25f + (hueRand * 0.15f),
-                        HollowBiomeKind.AlpinePeaks => 0.35f + (hueRand * 0.12f),
-                        HollowBiomeKind.SunlitMesa => 0.08f + (hueRand * 0.10f),
-                        HollowBiomeKind.VolcanicBasalt => 0.02f + (hueRand * 0.06f),
-                        HollowBiomeKind.AmethystCrystalGrove => 0.78f + (hueRand * 0.16f),
-                        _ => 0.20f + (hueRand * 0.20f)
-                    };
-                    destination[writeIndex++] = new RadialTreeInstance(rootPos, upDir, ComputeOrthogonalForward(upDir, UnitFloat(h0 >> 32) * TwoPi), heightMeters, canopyRadius, trunkRadius, -1, true, archetype, colorHue, bio01);
-                }
-            }
+            // Tier 2: Outer 2 km Canopy & Spire Ring (320m..2000m) at 42.0m cell spacing (tall canopy & spires only).
+            writeIndex = PopulateLargeWorldRing(
+                in hollowConfig,
+                in planetoids,
+                dragonSun,
+                floraSeed,
+                unitFocus,
+                waterTableRadius,
+                isOverworld,
+                heightScale,
+                microTickIndex,
+                cellMeters: LargeWorldOuterCellMeters,
+                minArcMeters: LargeWorldInnerRingRadiusMeters,
+                maxArcMeters: LargeWorldOuterRingRadiusMeters,
+                skipGroundFlora: true,
+                tierSalt: 0x94D049BB133111EBUL,
+                maxWriteIndex: localBudget,
+                destination,
+                writeIndex);
         }
 
-        for (int i = 0; i < globalCount && writeIndex < destination.Length; i++)
+        for (int i = 0; i < globalCount && writeIndex < candidateCount && writeIndex < destination.Length; i++)
         {
             ulong h0 = HollowEarthSeedMirror.SplitMix64(floraSeed ^ ((ulong)i * 0x9E3779B97F4A7C15UL));
             ulong h1 = HollowEarthSeedMirror.SplitMix64(h0);
@@ -758,7 +727,8 @@ public sealed class RadialFloraField
                 (int)MathF.Floor(soilProbe.Z),
                 out _,
                 out _);
-            if (!IsPlantableSoil(soilVoxel.Material))
+            HollowBiomeKind treeBiome = HollowSphereGenerator.EvaluateBiomeAt(in hollowConfig, dir, out _, out _, out _);
+            if (!IsPlantableForBiome(soilVoxel.Material, treeBiome))
             {
                 continue;
             }
@@ -770,45 +740,17 @@ public sealed class RadialFloraField
             }
 
             ulong h2 = HollowEarthSeedMirror.SplitMix64(h1 ^ 0xA24BAED4963EE407UL);
-            float archRoll = UnitFloat(h2);
-            RadialFloraArchetype archetype;
-            float heightMeters;
-            float canopyRadius;
-            float trunkRadius;
-            float bio01;
-
-            if (isOverworld && archRoll < 0.11f)
-            {
-                archetype = RadialFloraArchetype.MegafaunaHomeTree;
-                heightMeters = 18.0f + (UnitFloat(h1) * 18.0f);
-                canopyRadius = heightMeters * (0.44f + (UnitFloat(h1 >> 16) * 0.14f));
-                trunkRadius = heightMeters * (0.058f + (UnitFloat(h1 >> 32) * 0.022f));
-                bio01 = 0.55f + (UnitFloat(h2 >> 16) * 0.35f);
-            }
-            else if (archRoll < 0.45f)
-            {
-                archetype = RadialFloraArchetype.SpiralJunglePalm;
-                heightMeters = (5.8f + (UnitFloat(h1) * 7.2f)) * heightScale;
-                canopyRadius = heightMeters * (0.42f + (UnitFloat(h1 >> 16) * 0.14f));
-                trunkRadius = heightMeters * (0.040f + (UnitFloat(h1 >> 32) * 0.015f));
-                bio01 = 0.25f + (UnitFloat(h2 >> 16) * 0.35f);
-            }
-            else if (archRoll < 0.70f)
-            {
-                archetype = RadialFloraArchetype.BioluminescentMushroom;
-                heightMeters = (3.4f + (UnitFloat(h1) * 5.8f)) * heightScale;
-                canopyRadius = heightMeters * (0.48f + (UnitFloat(h1 >> 16) * 0.16f));
-                trunkRadius = heightMeters * (0.055f + (UnitFloat(h1 >> 32) * 0.020f));
-                bio01 = 0.70f + (UnitFloat(h2 >> 16) * 0.30f);
-            }
-            else
-            {
-                archetype = RadialFloraArchetype.TropicalFernCluster;
-                heightMeters = (1.5f + (UnitFloat(h1) * 2.1f)) * heightScale;
-                canopyRadius = heightMeters * (0.65f + (UnitFloat(h1 >> 16) * 0.22f));
-                trunkRadius = heightMeters * 0.06f;
-                bio01 = 0.35f + (UnitFloat(h2 >> 16) * 0.45f);
-            }
+            SelectBiomeFloraProfile(
+                treeBiome,
+                isOverworld,
+                heightScale,
+                h1,
+                h2,
+                out RadialFloraArchetype archetype,
+                out float heightMeters,
+                out float canopyRadius,
+                out float trunkRadius,
+                out float bio01);
 
             float headProbeDist = MathF.Min(heightMeters, 4.0f);
             if (HollowSphereGenerator.EvaluateSdf(rootPos + (upDir * headProbeDist), in hollowConfig) <= 0.15f)
@@ -830,7 +772,6 @@ public sealed class RadialFloraField
             }
 
             float hueRand = UnitFloat(h2 >> 32);
-            HollowBiomeKind treeBiome = HollowSphereGenerator.EvaluateBiomeAt(in hollowConfig, dir, out _, out _, out _);
             float colorHue = treeBiome switch
             {
                 HollowBiomeKind.EmeraldJungle => 0.15f + (hueRand * 0.18f),
@@ -856,6 +797,199 @@ public sealed class RadialFloraField
                 archetype: archetype,
                 colorHue01: colorHue,
                 bioluminescence01: bio01);
+        }
+
+        return writeIndex;
+    }
+
+    private static int PopulateLargeWorldRing(
+        in HollowSphereConfig hollowConfig,
+        in FloatingPlanetoidField planetoids,
+        DragonSunLighting dragonSun,
+        ulong floraSeed,
+        Vector3 focusDirection,
+        float waterTableRadius,
+        bool isOverworld,
+        float heightScale,
+        ulong microTickIndex,
+        float cellMeters,
+        float minArcMeters,
+        float maxArcMeters,
+        bool skipGroundFlora,
+        ulong tierSalt,
+        int maxWriteIndex,
+        RadialTreeInstance[] destination,
+        int writeIndex)
+    {
+        int writeCap = Math.Min(maxWriteIndex, destination.Length);
+        if (writeIndex >= writeCap)
+        {
+            return writeIndex;
+        }
+
+        float r = hollowConfig.InnerRadius;
+        float dPhi = cellMeters / r;
+        float centerPhi = MathF.Acos(Math.Clamp(focusDirection.Y, -1.0f, 1.0f));
+        float centerTheta = MathF.Atan2(focusDirection.Z, focusDirection.X);
+        if (centerTheta < 0.0f) centerTheta += TwoPi;
+
+        float maxAngle = MathF.Min(MathF.PI, maxArcMeters / r);
+        float cosMaxArc = MathF.Cos(maxAngle);
+        float cosMinArc = minArcMeters > 0.0f ? MathF.Cos(MathF.Min(MathF.PI, minArcMeters / r)) : 2.0f;
+        float sinCenterPhi = MathF.Sin(centerPhi);
+        float cosCenterPhi = MathF.Cos(centerPhi);
+
+        int phiSpan = (int)MathF.Ceiling(maxArcMeters / cellMeters) + 1;
+        int centerPhiIdx = (int)MathF.Floor(centerPhi / dPhi);
+        int maxPhiIdx = Math.Max(1, (int)MathF.Floor(MathF.PI / dPhi));
+
+        for (int dp = -phiSpan; dp <= phiSpan && writeIndex < writeCap; dp++)
+        {
+            int pIdx = centerPhiIdx + dp;
+            if (pIdx <= 0 || pIdx >= maxPhiIdx) continue;
+
+            float phiBase = (pIdx + 0.5f) * dPhi;
+            float sinPhiRaw = MathF.Sin(phiBase);
+            float cosPhiBase = MathF.Cos(phiBase);
+            float sinPhi = MathF.Max(0.12f, sinPhiRaw);
+            float dTheta = cellMeters / (r * sinPhi);
+            int maxThetaIdx = Math.Max(4, (int)MathF.Floor(TwoPi / dTheta));
+            int centerThetaIdx = (int)MathF.Floor(centerTheta / dTheta);
+
+            int thetaSpan;
+            float denom = sinCenterPhi * sinPhiRaw;
+            if (denom <= 1e-5f)
+            {
+                thetaSpan = maxThetaIdx / 2;
+            }
+            else
+            {
+                float cosDeltaTheta = (cosMaxArc - (cosCenterPhi * cosPhiBase)) / denom;
+                if (cosDeltaTheta <= -1.0f)
+                {
+                    thetaSpan = maxThetaIdx / 2;
+                }
+                else if (cosDeltaTheta >= 1.0f)
+                {
+                    thetaSpan = 1;
+                }
+                else
+                {
+                    float deltaThetaMax = MathF.Acos(cosDeltaTheta);
+                    thetaSpan = Math.Min(maxThetaIdx / 2, (int)MathF.Ceiling(deltaThetaMax / dTheta) + 1);
+                }
+            }
+
+            int dtMin = -thetaSpan;
+            int dtMax = (thetaSpan * 2 >= maxThetaIdx) ? (dtMin + maxThetaIdx - 1) : thetaSpan;
+
+            for (int dt = dtMin; dt <= dtMax && writeIndex < writeCap; dt++)
+            {
+                int tIdx = ((centerThetaIdx + dt) % maxThetaIdx + maxThetaIdx) % maxThetaIdx;
+                ulong cellKey = ((ulong)(uint)pIdx << 32) | (uint)tIdx;
+                ulong h0 = HollowEarthSeedMirror.SplitMix64(floraSeed ^ tierSalt ^ (cellKey * 0xBF58476D1CE4E5B9UL));
+                ulong h1 = HollowEarthSeedMirror.SplitMix64(h0);
+                if (UnitFloat(h0) > 0.82f) continue;
+
+                float jitterPhi = (UnitFloat(h0 >> 16) - 0.5f) * dPhi * 0.72f;
+                float jitterTheta = (UnitFloat(h0 >> 32) - 0.5f) * dTheta * 0.72f;
+                float phi = Math.Clamp(phiBase + jitterPhi, 0.02f, MathF.PI - 0.02f);
+                float theta = ((tIdx + 0.5f) * dTheta) + jitterTheta;
+                float sp = MathF.Sin(phi);
+                Vector3 dir = new(sp * MathF.Cos(theta), MathF.Cos(phi), sp * MathF.Sin(theta));
+
+                float dotFocus = Vector3.Dot(dir, focusDirection);
+                if (dotFocus < cosMaxArc || (minArcMeters > 0.0f && dotFocus >= cosMinArc)) continue;
+
+                float localInnerR = HollowSphereGenerator.EvaluateLocalInnerRadius(in hollowConfig, dir);
+                if (isOverworld && localInnerR > waterTableRadius) continue;
+
+                HollowBiomeKind treeBiome = HollowSphereGenerator.EvaluateBiomeAt(in hollowConfig, dir, out _, out _, out _);
+                ulong h2 = HollowEarthSeedMirror.SplitMix64(h1 ^ 0xA24BAED4963EE407UL);
+                SelectBiomeFloraProfile(
+                    treeBiome,
+                    isOverworld,
+                    heightScale,
+                    h1,
+                    h2,
+                    out RadialFloraArchetype archetype,
+                    out float heightMeters,
+                    out float canopyRadius,
+                    out float trunkRadius,
+                    out float bio01);
+
+                if (skipGroundFlora &&
+                    (archetype == RadialFloraArchetype.TropicalFernCluster ||
+                     archetype == RadialFloraArchetype.BioluminescentMushroom))
+                {
+                    continue;
+                }
+
+                float lo = MathF.Max(1.0f, localInnerR - 0.55f);
+                float hi = localInnerR + 0.55f;
+                if (HollowSphereGenerator.EvaluateSdf(hollowConfig.SphereCenter + (dir * lo), in hollowConfig) <= 0.01f ||
+                    HollowSphereGenerator.EvaluateSdf(hollowConfig.SphereCenter + (dir * hi), in hollowConfig) >= -0.01f) continue;
+                for (int iter = 0; iter < 8; iter++)
+                {
+                    float mid = 0.5f * (lo + hi);
+                    if (HollowSphereGenerator.EvaluateSdf(hollowConfig.SphereCenter + (dir * mid), in hollowConfig) >= 0.0f) lo = mid; else hi = mid;
+                }
+
+                Vector3 rootPos = hollowConfig.SphereCenter + (dir * (0.5f * (lo + hi)));
+                Vector3 surfaceNormal = HollowSphereGenerator.EvaluateSdfNormal(rootPos, in hollowConfig);
+                if (Vector3.Dot(surfaceNormal, -dir) <= 0.1f) continue;
+                RadialSurfaceClassification sunClass = dragonSun.EvaluateSurface(rootPos, surfaceNormal, microTickIndex).Classification;
+                bool allowGrazingCliff =
+                    treeBiome == HollowBiomeKind.VolcanicBasalt ||
+                    treeBiome == HollowBiomeKind.AmethystCrystalGrove;
+                if (sunClass != RadialSurfaceClassification.SunlitSlope &&
+                    !(allowGrazingCliff && sunClass == RadialSurfaceClassification.GrazingCliff))
+                {
+                    continue;
+                }
+
+                planetoids.EvaluateGravity(rootPos, out Vector3 gDir, out _, out int domPlanetoid);
+                if (domPlanetoid != -1 || !IsFiniteUnitCandidate(gDir)) continue;
+
+                Vector3 upDir = Vector3.Normalize(-gDir);
+                Vector3 soilProbe = rootPos + (gDir * 0.55f);
+                Voxel soilVoxel = HollowSphereGenerator.SampleHollowSphereVoxel(in hollowConfig, (int)MathF.Floor(soilProbe.X), (int)MathF.Floor(soilProbe.Y), (int)MathF.Floor(soilProbe.Z), out _, out _);
+                if (!IsPlantableForBiome(soilVoxel.Material, treeBiome)) continue;
+                if (HollowSphereGenerator.EvaluateSdf(rootPos - (upDir * 0.45f), in hollowConfig) >= -0.05f) continue;
+                if (HollowSphereGenerator.EvaluateSdf(rootPos + (upDir * MathF.Min(heightMeters, 4.0f)), in hollowConfig) <= 0.15f) continue;
+
+                if (MathF.Abs(dir.Y) > 0.996f || dir.X > 0.996f)
+                {
+                    float arcToCardinal = MathF.Min(
+                        MathF.Min(Vector3.Distance(dir, -Vector3.UnitY), Vector3.Distance(dir, Vector3.UnitY)),
+                        Vector3.Distance(dir, Vector3.UnitX)) * r;
+                    if (arcToCardinal < 16.0f) continue;
+                }
+
+                float hueRand = UnitFloat(h2 >> 32);
+                float colorHue = treeBiome switch
+                {
+                    HollowBiomeKind.EmeraldJungle => 0.15f + (hueRand * 0.18f),
+                    HollowBiomeKind.RedwoodHighlands => 0.25f + (hueRand * 0.15f),
+                    HollowBiomeKind.AlpinePeaks => 0.35f + (hueRand * 0.12f),
+                    HollowBiomeKind.SunlitMesa => 0.08f + (hueRand * 0.10f),
+                    HollowBiomeKind.VolcanicBasalt => 0.02f + (hueRand * 0.06f),
+                    HollowBiomeKind.AmethystCrystalGrove => 0.78f + (hueRand * 0.16f),
+                    _ => 0.20f + (hueRand * 0.20f)
+                };
+                destination[writeIndex++] = new RadialTreeInstance(
+                    rootPos,
+                    upDir,
+                    ComputeOrthogonalForward(upDir, UnitFloat(h0 >> 32) * TwoPi),
+                    heightMeters,
+                    canopyRadius,
+                    trunkRadius,
+                    -1,
+                    true,
+                    archetype,
+                    colorHue,
+                    bio01);
+            }
         }
 
         return writeIndex;
@@ -960,7 +1094,8 @@ public sealed class RadialFloraField
                 (int)MathF.Floor(soilProbeQuery.Z),
                 out _,
                 out _);
-            if (!IsPlantableSoil(soilVoxel.Material))
+            HollowBiomeKind treeBiome = HollowSphereGenerator.EvaluateBiomeAt(in hollowConfig, dir, out _, out _, out _);
+            if (!IsPlantableForBiome(soilVoxel.Material, treeBiome))
             {
                 continue;
             }
@@ -1040,6 +1175,209 @@ public sealed class RadialFloraField
         tangentU = Vector3.Normalize(Vector3.Cross(seedAxis, normal));
         tangentV = Vector3.Normalize(Vector3.Cross(normal, tangentU));
     }
+
+    private static void SelectBiomeFloraProfile(
+        HollowBiomeKind treeBiome,
+        bool isOverworld,
+        float heightScale,
+        ulong h1,
+        ulong h2,
+        out RadialFloraArchetype archetype,
+        out float heightMeters,
+        out float canopyRadius,
+        out float trunkRadius,
+        out float bio01)
+    {
+        float archRoll = UnitFloat(h2);
+        switch (treeBiome)
+        {
+            case HollowBiomeKind.RedwoodHighlands:
+                if (isOverworld && archRoll < 0.36f)
+                {
+                    archetype = RadialFloraArchetype.GiantRedwoodSpire;
+                    heightMeters = 26.0f + (UnitFloat(h1) * 18.0f);
+                    canopyRadius = heightMeters * (0.28f + (UnitFloat(h1 >> 16) * 0.08f));
+                    trunkRadius = heightMeters * (0.068f + (UnitFloat(h1 >> 32) * 0.024f));
+                    bio01 = 0.22f + (UnitFloat(h2 >> 16) * 0.24f);
+                }
+                else if (archRoll < 0.56f)
+                {
+                    archetype = RadialFloraArchetype.AlpineConiferPine;
+                    heightMeters = (9.0f + (UnitFloat(h1) * 8.0f)) * heightScale;
+                    canopyRadius = heightMeters * (0.30f + (UnitFloat(h1 >> 16) * 0.08f));
+                    trunkRadius = heightMeters * (0.042f + (UnitFloat(h1 >> 32) * 0.014f));
+                    bio01 = 0.18f + (UnitFloat(h2 >> 16) * 0.20f);
+                }
+                else if (archRoll < 0.72f)
+                {
+                    archetype = RadialFloraArchetype.BioluminescentMushroom;
+                    heightMeters = (3.0f + (UnitFloat(h1) * 4.5f)) * heightScale;
+                    canopyRadius = heightMeters * (0.45f + (UnitFloat(h1 >> 16) * 0.14f));
+                    trunkRadius = heightMeters * (0.052f + (UnitFloat(h1 >> 32) * 0.018f));
+                    bio01 = 0.65f + (UnitFloat(h2 >> 16) * 0.30f);
+                }
+                else
+                {
+                    archetype = RadialFloraArchetype.TropicalFernCluster;
+                    heightMeters = (1.6f + (UnitFloat(h1) * 2.2f)) * heightScale;
+                    canopyRadius = heightMeters * (0.68f + (UnitFloat(h1 >> 16) * 0.22f));
+                    trunkRadius = heightMeters * 0.06f;
+                    bio01 = 0.25f + (UnitFloat(h2 >> 16) * 0.35f);
+                }
+                break;
+
+            case HollowBiomeKind.AlpinePeaks:
+                if (archRoll < 0.62f)
+                {
+                    archetype = RadialFloraArchetype.AlpineConiferPine;
+                    heightMeters = (8.0f + (UnitFloat(h1) * 10.0f)) * heightScale;
+                    canopyRadius = heightMeters * (0.28f + (UnitFloat(h1 >> 16) * 0.08f));
+                    trunkRadius = heightMeters * (0.040f + (UnitFloat(h1 >> 32) * 0.014f));
+                    bio01 = 0.15f + (UnitFloat(h2 >> 16) * 0.20f);
+                }
+                else if (archRoll < 0.76f)
+                {
+                    archetype = RadialFloraArchetype.BioluminescentMushroom;
+                    heightMeters = (2.6f + (UnitFloat(h1) * 3.8f)) * heightScale;
+                    canopyRadius = heightMeters * (0.44f + (UnitFloat(h1 >> 16) * 0.14f));
+                    trunkRadius = heightMeters * (0.050f + (UnitFloat(h1 >> 32) * 0.016f));
+                    bio01 = 0.55f + (UnitFloat(h2 >> 16) * 0.30f);
+                }
+                else
+                {
+                    archetype = RadialFloraArchetype.TropicalFernCluster;
+                    heightMeters = (1.2f + (UnitFloat(h1) * 1.6f)) * heightScale;
+                    canopyRadius = heightMeters * (0.58f + (UnitFloat(h1 >> 16) * 0.18f));
+                    trunkRadius = heightMeters * 0.06f;
+                    bio01 = 0.20f + (UnitFloat(h2 >> 16) * 0.25f);
+                }
+                break;
+
+            case HollowBiomeKind.SunlitMesa:
+                if (archRoll < 0.58f)
+                {
+                    archetype = RadialFloraArchetype.MesaSaguaroCactus;
+                    heightMeters = (4.2f + (UnitFloat(h1) * 5.8f)) * heightScale;
+                    canopyRadius = heightMeters * (0.34f + (UnitFloat(h1 >> 16) * 0.10f));
+                    trunkRadius = heightMeters * (0.075f + (UnitFloat(h1 >> 32) * 0.020f));
+                    bio01 = 0.15f + (UnitFloat(h2 >> 16) * 0.15f);
+                }
+                else
+                {
+                    archetype = RadialFloraArchetype.TropicalFernCluster;
+                    heightMeters = (1.2f + (UnitFloat(h1) * 1.6f)) * heightScale;
+                    canopyRadius = heightMeters * (0.62f + (UnitFloat(h1 >> 16) * 0.20f));
+                    trunkRadius = heightMeters * 0.06f;
+                    bio01 = 0.18f + (UnitFloat(h2 >> 16) * 0.22f);
+                }
+                break;
+
+            case HollowBiomeKind.VolcanicBasalt:
+                if (archRoll < 0.55f)
+                {
+                    archetype = RadialFloraArchetype.VolcanicBasaltVent;
+                    heightMeters = (5.0f + (UnitFloat(h1) * 9.0f)) * heightScale;
+                    canopyRadius = heightMeters * (0.36f + (UnitFloat(h1 >> 16) * 0.12f));
+                    trunkRadius = heightMeters * (0.14f + (UnitFloat(h1 >> 32) * 0.05f));
+                    bio01 = 0.65f + (UnitFloat(h2 >> 16) * 0.35f);
+                }
+                else if (archRoll < 0.80f)
+                {
+                    archetype = RadialFloraArchetype.BioluminescentMushroom;
+                    heightMeters = (2.8f + (UnitFloat(h1) * 4.2f)) * heightScale;
+                    canopyRadius = heightMeters * (0.46f + (UnitFloat(h1 >> 16) * 0.14f));
+                    trunkRadius = heightMeters * (0.055f + (UnitFloat(h1 >> 32) * 0.018f));
+                    bio01 = 0.72f + (UnitFloat(h2 >> 16) * 0.28f);
+                }
+                else
+                {
+                    archetype = RadialFloraArchetype.TropicalFernCluster;
+                    heightMeters = (1.2f + (UnitFloat(h1) * 1.6f)) * heightScale;
+                    canopyRadius = heightMeters * (0.55f + (UnitFloat(h1 >> 16) * 0.18f));
+                    trunkRadius = heightMeters * 0.06f;
+                    bio01 = 0.45f + (UnitFloat(h2 >> 16) * 0.35f);
+                }
+                break;
+
+            case HollowBiomeKind.AmethystCrystalGrove:
+                if (archRoll < 0.44f)
+                {
+                    archetype = RadialFloraArchetype.AmethystCrystalSpire;
+                    heightMeters = (6.0f + (UnitFloat(h1) * 10.0f)) * heightScale;
+                    canopyRadius = heightMeters * (0.38f + (UnitFloat(h1 >> 16) * 0.12f));
+                    trunkRadius = heightMeters * (0.12f + (UnitFloat(h1 >> 32) * 0.04f));
+                    bio01 = 0.78f + (UnitFloat(h2 >> 16) * 0.22f);
+                }
+                else if (isOverworld && archRoll < 0.56f)
+                {
+                    archetype = RadialFloraArchetype.MegafaunaHomeTree;
+                    heightMeters = 18.0f + (UnitFloat(h1) * 14.0f);
+                    canopyRadius = heightMeters * (0.42f + (UnitFloat(h1 >> 16) * 0.12f));
+                    trunkRadius = heightMeters * (0.056f + (UnitFloat(h1 >> 32) * 0.020f));
+                    bio01 = 0.65f + (UnitFloat(h2 >> 16) * 0.30f);
+                }
+                else if (archRoll < 0.82f)
+                {
+                    archetype = RadialFloraArchetype.BioluminescentMushroom;
+                    heightMeters = (3.4f + (UnitFloat(h1) * 5.6f)) * heightScale;
+                    canopyRadius = heightMeters * (0.48f + (UnitFloat(h1 >> 16) * 0.16f));
+                    trunkRadius = heightMeters * (0.055f + (UnitFloat(h1 >> 32) * 0.020f));
+                    bio01 = 0.75f + (UnitFloat(h2 >> 16) * 0.25f);
+                }
+                else
+                {
+                    archetype = RadialFloraArchetype.TropicalFernCluster;
+                    heightMeters = (1.5f + (UnitFloat(h1) * 2.0f)) * heightScale;
+                    canopyRadius = heightMeters * (0.64f + (UnitFloat(h1 >> 16) * 0.20f));
+                    trunkRadius = heightMeters * 0.06f;
+                    bio01 = 0.45f + (UnitFloat(h2 >> 16) * 0.40f);
+                }
+                break;
+
+            default: // EmeraldJungle
+                if (isOverworld && archRoll < 0.12f)
+                {
+                    archetype = RadialFloraArchetype.MegafaunaHomeTree;
+                    heightMeters = 18.0f + (UnitFloat(h1) * 18.0f);
+                    canopyRadius = heightMeters * (0.44f + (UnitFloat(h1 >> 16) * 0.14f));
+                    trunkRadius = heightMeters * (0.058f + (UnitFloat(h1 >> 32) * 0.022f));
+                    bio01 = 0.55f + (UnitFloat(h2 >> 16) * 0.35f);
+                }
+                else if (archRoll < 0.46f)
+                {
+                    archetype = RadialFloraArchetype.SpiralJunglePalm;
+                    heightMeters = (5.8f + (UnitFloat(h1) * 7.2f)) * heightScale;
+                    canopyRadius = heightMeters * (0.42f + (UnitFloat(h1 >> 16) * 0.14f));
+                    trunkRadius = heightMeters * (0.040f + (UnitFloat(h1 >> 32) * 0.015f));
+                    bio01 = 0.25f + (UnitFloat(h2 >> 16) * 0.35f);
+                }
+                else if (archRoll < 0.70f)
+                {
+                    archetype = RadialFloraArchetype.BioluminescentMushroom;
+                    heightMeters = (3.4f + (UnitFloat(h1) * 5.8f)) * heightScale;
+                    canopyRadius = heightMeters * (0.48f + (UnitFloat(h1 >> 16) * 0.16f));
+                    trunkRadius = heightMeters * (0.055f + (UnitFloat(h1 >> 32) * 0.020f));
+                    bio01 = 0.70f + (UnitFloat(h2 >> 16) * 0.30f);
+                }
+                else
+                {
+                    archetype = RadialFloraArchetype.TropicalFernCluster;
+                    heightMeters = (1.5f + (UnitFloat(h1) * 2.1f)) * heightScale;
+                    canopyRadius = heightMeters * (0.65f + (UnitFloat(h1 >> 16) * 0.22f));
+                    trunkRadius = heightMeters * 0.06f;
+                    bio01 = 0.35f + (UnitFloat(h2 >> 16) * 0.45f);
+                }
+                break;
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsPlantableForBiome(MaterialId material, HollowBiomeKind biome) =>
+        IsPlantableSoil(material) ||
+        (biome == HollowBiomeKind.SunlitMesa && (material == MaterialId.SoilSand || material == MaterialId.RockSandstone)) ||
+        (biome == HollowBiomeKind.VolcanicBasalt && (material == MaterialId.RockBasalt || material == MaterialId.RockObsidian || material == MaterialId.RockGranite || material == MaterialId.RockLimestone)) ||
+        (biome == HollowBiomeKind.AlpinePeaks && material == MaterialId.RockGranite) ||
+        (biome == HollowBiomeKind.AmethystCrystalGrove && (material == MaterialId.GemAmethyst || material == MaterialId.GemCrystal || material == MaterialId.RockGranite || material == MaterialId.RockLimestone));
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool IsPlantableSoil(MaterialId material) =>

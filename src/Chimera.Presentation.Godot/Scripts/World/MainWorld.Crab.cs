@@ -151,42 +151,25 @@ public partial class MainWorld
             nomad.Crab.Deck.SetVoxel(b.X, b.Y, b.Z, CoreVoxel.CreateArchitectural(MaterialId.WoodOak));
         }
 
-        bool steerActive;
-        float steerX, steerZ, steerCamYaw;
+        bool steerActive, steerJump;
+        float steerX, steerZ, steerCamYaw, steerSpeedScale;
         lock (_crabSteerLock)
         {
             steerActive = _crabSteerActive;
             steerX = _crabSteerMoveX;
             steerZ = _crabSteerMoveZ;
             steerCamYaw = _crabSteerCamYaw;
+            steerJump = _crabSteerJump;
+            steerSpeedScale = _crabSteerSpeedScale;
         }
 
         if (steerActive)
         {
-            float lenSq = steerX * steerX + steerZ * steerZ;
-            if (lenSq > 0.001f)
-            {
-                float camFwdX = -MathF.Sin(steerCamYaw);
-                float camFwdZ = -MathF.Cos(steerCamYaw);
-                float camRightX = MathF.Cos(steerCamYaw);
-                float camRightZ = -MathF.Sin(steerCamYaw);
-                float localFwd = steerX * camFwdX + steerZ * camFwdZ;
-                float localStrafe = steerX * camRightX + steerZ * camRightZ;
-
-                if (localFwd < -0.45f && MathF.Abs(localStrafe) < 0.35f)
-                {
-                    nomad.Crab.SetDirectSteer(-0.65f, 0f);
-                }
-                else
-                {
-                    float targetHeading = MathF.Atan2(steerX, steerZ);
-                    nomad.Crab.SetDirectSteerDirection(1.0f, targetHeading);
-                }
-            }
-            else
-            {
-                nomad.Crab.SetDirectSteer(0f, 0f);
-            }
+            // Camera forward in world XZ is (-sin(camYaw), -cos(camYaw)); GiantCrabWalker Heading defines
+            // crab forward as (+sin(Heading), +cos(Heading)), so camera-aligned heading is atan2(-sin, -cos).
+            float camTargetHeading = MathF.Atan2(-MathF.Sin(steerCamYaw), -MathF.Cos(steerCamYaw));
+            var worldMoveXZ = new System.Numerics.Vector2(steerX, steerZ);
+            nomad.Crab.SetDirectSteer2D(worldMoveXZ, camTargetHeading, jumpSurge: steerJump, speedScale: steerSpeedScale);
         }
         else if (nomad.Crab.IsDirectSteering)
         {
@@ -235,8 +218,8 @@ public partial class MainWorld
         }
         if (_heroSteeringCrab && Engine.GetPhysicsFrames() != _lastCrabSteerPhysicsFrame)
         {
-            // Player released WASD: zero throttle immediately while remaining mounted
-            UpdateCrabSteerState(active: true, System.Numerics.Vector2.Zero);
+            // Player released steering or paused: zero movement while remaining mounted
+            UpdateCrabSteerState(active: true, System.Numerics.Vector2.Zero, jump: false, speedScale: 1f);
         }
 
         var deck = _crabDeckReplica;
@@ -245,7 +228,15 @@ public partial class MainWorld
         _crabPhysicsSyncFrame = Engine.GetPhysicsFrames();
         if (_crabLatestPose.Tick == 0) return false;
 
-        return MobilePlatformRider.TryStepOnPlatform(deck, _voxelWorld, ref _heroKinematicBody, in intent, ref _heroCrabRide);
+        bool steppedOnDeck = MobilePlatformRider.TryStepOnPlatform(deck, _voxelWorld, ref _heroKinematicBody, in intent, ref _heroCrabRide);
+        if (_heroSteeringCrab && !steppedOnDeck && !_heroCrabRide.OnDeck &&
+            SVector3.DistanceSquared(_heroKinematicBody.Position, CrabDeckCenterFloorWorld()) > 144.0f)
+        {
+            _heroSteeringCrab = false;
+            UpdateCrabSteerState(active: false, System.Numerics.Vector2.Zero, jump: false, speedScale: 1f);
+            _commandChat?.AddLogMessage("[color=#ffab40]🦀 Disembarked from Giant Crab steering saddle.[/color]");
+        }
+        return steppedOnDeck;
     }
 
     /// <summary>Main thread, each frame.</summary>
@@ -265,8 +256,10 @@ public partial class MainWorld
     private float _crabSteerMoveX;
     private float _crabSteerMoveZ;
     private float _crabSteerCamYaw;
+    private bool _crabSteerJump;
+    private float _crabSteerSpeedScale = 1f;
 
-    private void UpdateCrabSteerState(bool active, System.Numerics.Vector2 moveDir)
+    private void UpdateCrabSteerState(bool active, System.Numerics.Vector2 moveDir, bool jump = false, float speedScale = 1f)
     {
         float camYaw = _cameraController?.HeroYaw ?? 0f;
         lock (_crabSteerLock)
@@ -275,6 +268,8 @@ public partial class MainWorld
             _crabSteerMoveX = moveDir.X;
             _crabSteerMoveZ = moveDir.Y;
             _crabSteerCamYaw = camYaw;
+            _crabSteerJump = jump;
+            _crabSteerSpeedScale = speedScale;
         }
     }
 
@@ -380,6 +375,15 @@ public partial class MainWorld
         }
 
         return false;
+    }
+
+    private void SteerCrabFromRider(in KinematicInput intent)
+    {
+        if (_crabDeckReplica == null) return;
+        _lastCrabSteerPhysicsFrame = Engine.GetPhysicsFrames();
+        float baseMove = _cameraController?.HeroMoveSpeed ?? KinematicInput.DefaultMoveSpeed;
+        float speedScale = intent.MoveSpeed > baseMove * 1.15f ? 1.35f : 1.0f;
+        UpdateCrabSteerState(active: true, intent.MoveDirection, intent.Jump, speedScale);
     }
 
     private void SteerCrabFromRider(System.Numerics.Vector2 moveDir)

@@ -28,6 +28,7 @@ public sealed class GeologicalStratigraphyGenerator
         public float BareRockLineY;
         public float ThinSoilLineY;
         public float ContSurfaceY;
+        public float TropicalKarstMask;
         public int SurfaceY;
         public int SoilThickness;
         public byte HasSoil;
@@ -75,7 +76,7 @@ public sealed class GeologicalStratigraphyGenerator
         if (entry.Valid == 0 || entry.Seed != _worldSeed || entry.WorldX != worldX || entry.WorldZ != worldZ || entry.SeaLevelY != _seaLevelY
             || entry.BareRockLineY != _bareRockLineY || entry.ThinSoilLineY != _thinSoilLineY)
         {
-            float contY = ContinuousBiomeBlender.CalculateContinuousSurfaceElevation(_worldSeed, worldX, worldZ);
+            float contY = ComputeContinuousSurfaceElevationInternal(worldX, worldZ, out float tropicalKarstMask);
             entry.Seed = _worldSeed;
             entry.WorldX = worldX;
             entry.WorldZ = worldZ;
@@ -83,6 +84,7 @@ public sealed class GeologicalStratigraphyGenerator
             entry.BareRockLineY = _bareRockLineY;
             entry.ThinSoilLineY = _thinSoilLineY;
             entry.ContSurfaceY = contY;
+            entry.TropicalKarstMask = tropicalKarstMask;
             entry.SurfaceY = Math.Clamp((int)MathF.Floor(contY), (int)ContinuousBiomeBlender.MinWorldElevationY, (int)ContinuousBiomeBlender.MaxWorldElevationY);
             entry.HasSoil = 0;
             entry.Valid = 1;
@@ -98,12 +100,88 @@ public sealed class GeologicalStratigraphyGenerator
     }
 
     /// <summary>
-    /// Computes the exact continuous floating-point surface terrain elevation (meters) at (worldX, worldZ).
+    /// Computes the exact continuous floating-point surface terrain elevation (meters) at (worldX, worldZ),
+    /// including ~400% verticality Avatar-style tropical/jungle karst spires, towering cliffs, and stepped terraces.
     /// Used by Dual Contouring to eliminate 1m voxel staircase ripples on sweeping hillsides while preserving peaks.
     /// </summary>
     public float GetContinuousSurfaceElevation(float worldX, float worldZ)
     {
-        return ContinuousBiomeBlender.CalculateContinuousSurfaceElevation(_worldSeed, worldX, worldZ);
+        return ComputeContinuousSurfaceElevationInternal(worldX, worldZ, out _);
+    }
+
+    private static float SmoothStep(float edge0, float edge1, float x)
+    {
+        float t = Math.Clamp((x - edge0) / (edge1 - edge0), 0.0f, 1.0f);
+        return t * t * (3.0f - (2.0f * t));
+    }
+
+    private float ComputeContinuousSurfaceElevationInternal(float worldX, float worldZ, out float tropicalKarstMask)
+    {
+        float baseH = ContinuousBiomeBlender.CalculateContinuousSurfaceElevation(_worldSeed, worldX, worldZ);
+        if (baseH <= _seaLevelY + 0.5f)
+        {
+            tropicalKarstMask = 0.0f;
+            return baseH;
+        }
+
+        BiomeClimateParameters climate = ContinuousBiomeBlender.SampleClimate(_worldSeed, worldX, worldZ);
+        float temp01 = Math.Clamp((climate.Temperature + 1.0f) * 0.5f, 0.0f, 1.0f);
+        if (temp01 < 0.62f || BiomeRegistry.FindSurfaceBiome(in climate) == BiomeId.GiantRedwoodCanopyGrove)
+        {
+            tropicalKarstMask = 0.0f;
+            return baseH;
+        }
+
+        float tempT = SmoothStep(0.24f, 0.68f, climate.Temperature);
+        float moistT = SmoothStep(0.28f, 0.74f, climate.Moisture);
+        float landT = SmoothStep(-0.02f, 0.22f, climate.Continentalness);
+        float elevT = SmoothStep(_seaLevelY + 0.5f, _seaLevelY + 11.0f, baseH);
+        float pandoraBoost = SmoothStep(0.75f, 0.90f, climate.Weirdness) * tempT * moistT * landT * elevT;
+
+        tropicalKarstMask = Math.Clamp(MathF.Max(tempT * moistT * landT * elevT, pandoraBoost), 0.0f, 1.0f);
+        if (tropicalKarstMask <= 0.001f)
+        {
+            return baseH;
+        }
+
+        // Domain-warped coordinates for organic tropical karst spires, sheer cliff escarpments, and stepped terraces
+        float warpX = DeterministicNoise3D.Noise2D(_worldSeed + 7103UL, worldX * 0.0065f, worldZ * 0.0065f) * 22.0f;
+        float warpZ = DeterministicNoise3D.Noise2D(_worldSeed + 7109UL, worldX * 0.0065f, worldZ * 0.0065f) * 22.0f;
+        float wx = worldX + warpX;
+        float wz = worldZ + warpZ;
+
+        // 1. 400% verticality amplification on upland jungle relief above valley floors
+        float relAboveFloor = MathF.Max(0.0f, baseH - (_seaLevelY + 4.0f));
+        float h = baseH + (relAboveFloor * 1.15f * tropicalKarstMask);
+
+        // 2. Towering Avatar-style limestone karst spires & clustered pinnacles (+0..160m)
+        float spireNoise1 = DeterministicNoise3D.Noise2D(_worldSeed + 7111UL, wx * 0.0115f, wz * 0.0115f);
+        float spireNoise2 = DeterministicNoise3D.Noise2D(_worldSeed + 7129UL, wx * 0.0240f, wz * 0.0240f);
+        float ridge1 = 1.0f - MathF.Abs(spireNoise1);
+        float ridge2 = 1.0f - MathF.Abs(spireNoise2);
+        float pinnacle1 = MathF.Pow(SmoothStep(0.40f, 0.96f, ridge1), 1.85f);
+        float pinnacle2 = SmoothStep(0.54f, 0.96f, ridge2);
+        h += ((pinnacle1 * 112.0f) + (pinnacle1 * pinnacle2 * 48.0f)) * tropicalKarstMask;
+
+        // 3. Sheer towering cliff escarpments separating misty jungle basins from high karst plateaus (+0..88m)
+        float scarpNoise = DeterministicNoise3D.Noise2D(_worldSeed + 7151UL, wx * 0.0052f, wz * 0.0052f);
+        float cliffStep = SmoothStep(-0.18f, 0.22f, scarpNoise);
+        h += cliffStep * (54.0f + (34.0f * SmoothStep(0.15f, 0.85f, pinnacle1))) * tropicalKarstMask;
+
+        // 4. Stepped travertine & karst plateau terraces (9.5m treads with crisp risers)
+        float terraceBand = DeterministicNoise3D.Noise2D(_worldSeed + 7177UL, wx * 0.0095f, wz * 0.0095f);
+        float terraceWeight = SmoothStep(0.10f, 0.62f, terraceBand) * tropicalKarstMask;
+        if (terraceWeight > 0.001f)
+        {
+            const float stepHeight = 9.5f;
+            float u = h / stepHeight;
+            float floorU = MathF.Floor(u);
+            float frac = u - floorU;
+            float steppedH = (floorU + SmoothStep(0.72f, 0.96f, frac)) * stepHeight;
+            h += (steppedH - h) * (0.48f * terraceWeight);
+        }
+
+        return Math.Clamp(h, ContinuousBiomeBlender.MinWorldElevationY, ContinuousBiomeBlender.MaxWorldElevationY);
     }
 
     /// <summary>
@@ -238,6 +316,7 @@ public sealed class GeologicalStratigraphyGenerator
         public readonly int SedimentaryBottom;
         public readonly int MetamorphicBottom;
         public readonly float DistSqFromPipe;
+        public readonly float TropicalKarstMask;
 
         public StratigraphyColumnContext(
             int worldX,
@@ -249,6 +328,21 @@ public sealed class GeologicalStratigraphyGenerator
             int sedimentaryBottom,
             int metamorphicBottom,
             float distSqFromPipe)
+            : this(worldX, worldZ, surfaceY, soilThickness, soilMaterial, isVolcanicRegion, sedimentaryBottom, metamorphicBottom, distSqFromPipe, 0.0f)
+        {
+        }
+
+        public StratigraphyColumnContext(
+            int worldX,
+            int worldZ,
+            int surfaceY,
+            int soilThickness,
+            MaterialId soilMaterial,
+            bool isVolcanicRegion,
+            int sedimentaryBottom,
+            int metamorphicBottom,
+            float distSqFromPipe,
+            float tropicalKarstMask)
         {
             WorldX = worldX;
             WorldZ = worldZ;
@@ -259,6 +353,7 @@ public sealed class GeologicalStratigraphyGenerator
             SedimentaryBottom = sedimentaryBottom;
             MetamorphicBottom = metamorphicBottom;
             DistSqFromPipe = distSqFromPipe;
+            TropicalKarstMask = tropicalKarstMask;
         }
     }
 
@@ -312,7 +407,8 @@ public sealed class GeologicalStratigraphyGenerator
             isVolcanicRegion,
             sedimentaryBottom,
             metamorphicBottom,
-            distSqFromPipe);
+            distSqFromPipe,
+            col.TropicalKarstMask);
     }
 
     /// <summary>
@@ -449,6 +545,20 @@ public sealed class GeologicalStratigraphyGenerator
                     tensileYieldKpa: 0.0f
                 );
             }
+        }
+
+        if (IsTropicalKarstArchVoid(_worldSeed, _seaLevelY, worldX, worldY, worldZ, surfaceY, depthBelowSurface, col.TropicalKarstMask))
+        {
+            return new StratumSample(
+                StratigraphicLayerType.Air,
+                MaterialId.None,
+                MaterialId.None,
+                oreGrade: 0.0f,
+                isVein: false,
+                density: 1.2f,
+                compressiveYieldKpa: 0.0f,
+                tensileYieldKpa: 0.0f
+            );
         }
 
         if (worldY <= 5)
@@ -686,6 +796,20 @@ public sealed class GeologicalStratigraphyGenerator
             }
         }
 
+        if (IsTropicalKarstArchVoid(_worldSeed, _seaLevelY, worldX, worldY, worldZ, surfaceY, depthBelowSurface, col.TropicalKarstMask))
+        {
+            return new StratumSample(
+                StratigraphicLayerType.Air,
+                MaterialId.None,
+                MaterialId.None,
+                oreGrade: 0.0f,
+                isVein: false,
+                density: 1.2f,
+                compressiveYieldKpa: 0.0f,
+                tensileYieldKpa: 0.0f
+            );
+        }
+
         // Deep bedrock / plutonic threshold
         if (worldY <= 5)
         {
@@ -790,6 +914,38 @@ public sealed class GeologicalStratigraphyGenerator
             effectiveProps.CompressiveYield,
             effectiveProps.TensileYield
         );
+    }
+
+    /// <summary>
+    /// Carves dramatic 3D tropical karst arches, sky-bridges, and overhanging cliff recesses through
+    /// tall spires and escarpments strictly below the >= 8m solid mountain roof invariant. Zero heap allocations.
+    /// </summary>
+    private static bool IsTropicalKarstArchVoid(
+        ulong worldSeed,
+        int seaLevelY,
+        int worldX,
+        int worldY,
+        int worldZ,
+        int surfaceY,
+        int depthBelowSurface,
+        float tropicalKarstMask)
+    {
+        if (depthBelowSurface < 8 || tropicalKarstMask <= 0.18f || surfaceY < seaLevelY + 22 || worldY <= seaLevelY + 3)
+        {
+            return false;
+        }
+
+        float spireSpan = MathF.Max(16.0f, surfaceY - (seaLevelY + 4));
+        float heightFrac = (worldY - (seaLevelY + 4)) / spireSpan;
+        if (heightFrac < 0.08f || heightFrac > 0.82f)
+        {
+            return false;
+        }
+
+        float archPlane = DeterministicNoise3D.Noise3D(worldSeed + 7207UL, worldX * 0.022f, worldY * 0.017f, worldZ * 0.022f);
+        float archTunnel = DeterministicNoise3D.Noise3D(worldSeed + 7219UL, worldX * 0.036f, worldY * 0.028f, worldZ * 0.036f);
+        float archScore = (0.34f - MathF.Abs(archPlane)) + (archTunnel * 0.22f) + ((tropicalKarstMask - 0.18f) * 0.14f);
+        return archScore > 0.30f;
     }
 
     /// <summary>

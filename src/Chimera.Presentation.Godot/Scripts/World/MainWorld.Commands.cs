@@ -146,6 +146,8 @@ public partial class MainWorld
         if (verb == "/piezodamper" && HandlePiezomagneticStrainDampersCommand(parts)) return;
         if (verb == "/mrarrestor" && HandleMagnetorheologicalShockArrestorsCommand(parts)) return;
         if (verb == "/thermogalvanic" && HandleThermogalvanicBrineCellsCommand(parts)) return;
+        if (verb == "/magnetopump" && HandleMagnetostrictiveAcousticPumpsCommand(parts)) return;
+        if (verb == "/superfluid" && HandleCryogenicSuperfluidHeatpipesCommand(parts)) return;
         if (HandleMultiplayerPortalCommand(parts)) return;
         if (!isSlashCommand && TryHandleVoiceCommandFallback(dispatchCmd)) return;
         if (TryAnswerUnknownVoiceLine(cmd)) return;

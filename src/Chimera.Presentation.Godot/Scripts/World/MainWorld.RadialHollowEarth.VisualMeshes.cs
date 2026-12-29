@@ -80,6 +80,8 @@ public partial class MainWorld
         ReadOnlySpan<SVector3> faceAxisV = [SVector3.UnitY, SVector3.UnitY, -SVector3.UnitZ, SVector3.UnitZ, SVector3.UnitY, SVector3.UnitY];
 
         float waterTableR = config.InnerRadius + 0.35f;
+        float rockStartH = MathF.Max(26.0f, config.ReliefAmplitude * 0.55f);
+        float snowStartH = MathF.Max(48.0f, config.ReliefAmplitude * 0.88f);
 
         for (int f = 0; f < 6; f++)
         {
@@ -112,8 +114,18 @@ public partial class MainWorld
                     SVector3 rgb;
                     if (localR > waterTableR)
                     {
-                        float depthT = Math.Clamp((localR - waterTableR) / 10.0f, 0.0f, 1.0f);
-                        rgb = SVector3.Lerp(new SVector3(0.08f, 0.34f, 0.44f), new SVector3(0.03f, 0.14f, 0.28f), depthT);
+                        float subDepth = localR - waterTableR;
+                        if (subDepth < 0.85f)
+                        {
+                            // Organic shoreline foam -> turquoise shallows
+                            float foamT = Math.Clamp(subDepth / 0.85f, 0.0f, 1.0f);
+                            rgb = SVector3.Lerp(new SVector3(0.62f, 0.86f, 0.88f), new SVector3(0.10f, 0.44f, 0.52f), foamT);
+                        }
+                        else
+                        {
+                            float depthT = Math.Clamp((subDepth - 0.85f) / 10.0f, 0.0f, 1.0f);
+                            rgb = SVector3.Lerp(new SVector3(0.10f, 0.44f, 0.52f), new SVector3(0.03f, 0.14f, 0.28f), depthT);
+                        }
                     }
                     else
                     {
@@ -127,17 +139,30 @@ public partial class MainWorld
                             _ => new SVector3(0.28f, 0.30f, 0.34f)
                         };
 
-                        if (inwardH > 26.0f && biome != HollowBiomeKind.VolcanicBasalt)
+                        // Wet-sand / damp-bank shoreline band just above waterTableR
+                        float aboveWater = waterTableR - localR;
+                        if (aboveWater < 1.85f && slope < 0.65f)
                         {
-                            float rockT = Math.Clamp((inwardH - 26.0f) / 24.0f, 0.0f, 1.0f);
+                            float bankT = 1.0f - Math.Clamp(aboveWater / 1.85f, 0.0f, 1.0f);
+                            SVector3 wetBank = biome == HollowBiomeKind.VolcanicBasalt
+                                ? new SVector3(0.08f, 0.08f, 0.10f)
+                                : (biome == HollowBiomeKind.SunlitMesa
+                                    ? new SVector3(0.42f, 0.28f, 0.15f)
+                                    : new SVector3(0.26f, 0.24f, 0.18f));
+                            rgb = SVector3.Lerp(rgb, wetBank, bankT * 0.72f);
+                        }
+
+                        if (inwardH > rockStartH && biome != HollowBiomeKind.VolcanicBasalt)
+                        {
+                            float rockT = Math.Clamp((inwardH - rockStartH) / 24.0f, 0.0f, 1.0f);
                             rgb = SVector3.Lerp(rgb, new SVector3(0.32f, 0.34f, 0.38f), rockT);
                         }
-                        if (inwardH > 48.0f && biome != HollowBiomeKind.VolcanicBasalt && slope < 0.55f)
+                        if (inwardH > snowStartH && biome == HollowBiomeKind.AlpinePeaks && slope < 0.55f)
                         {
-                            float snowT = Math.Clamp((inwardH - 48.0f) / 24.0f, 0.0f, 1.0f);
-                            rgb = SVector3.Lerp(rgb, new SVector3(0.88f, 0.92f, 0.98f), snowT);
+                            float snowT = Math.Clamp((inwardH - snowStartH) / 24.0f, 0.0f, 1.0f);
+                            rgb = SVector3.Lerp(rgb, new SVector3(0.84f, 0.89f, 0.95f), snowT);
                         }
-                        if (slope > 0.38f && inwardH <= 48.0f)
+                        if (slope > 0.38f && (inwardH <= snowStartH || biome != HollowBiomeKind.AlpinePeaks))
                         {
                             rgb = SVector3.Lerp(rgb, new SVector3(0.22f, 0.21f, 0.20f), Math.Clamp((slope - 0.38f) * 1.6f, 0.0f, 0.85f));
                         }
@@ -299,6 +324,148 @@ public partial class MainWorld
         return st.Commit(mesh);
     }
 
+    private static ShaderMaterial CreateRadialFarShellShaderMaterial(in HollowSphereConfig config)
+    {
+        SVector3 c = config.SphereCenter;
+        var farShader = new Shader
+        {
+            Code = """
+                shader_type spatial;
+                render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
+                uniform vec3 u_sphere_center = vec3(0.0);
+                uniform vec3 u_player_pos = vec3(0.0);
+                uniform float u_inner_hole_radius = 44.0;
+                uniform float u_inner_radius = 5000.0;
+                varying vec3 v_world_pos;
+                varying vec3 v_local_pos;
+                varying vec3 v_world_normal;
+                float fh3(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+                float fn3(vec3 p) {
+                    vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+                    return mix(mix(mix(fh3(i), fh3(i + vec3(1,0,0)), f.x), mix(fh3(i + vec3(0,1,0)), fh3(i + vec3(1,1,0)), f.x), f.y),
+                               mix(mix(fh3(i + vec3(0,0,1)), fh3(i + vec3(1,0,1)), f.x), mix(fh3(i + vec3(0,1,1)), fh3(i + vec3(1,1,1)), f.x), f.y), f.z);
+                }
+                void vertex() {
+                    v_local_pos = VERTEX; v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+                    v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+                }
+                void fragment() {
+                    float view_dist = distance(v_world_pos, u_player_pos);
+                    if (view_dist < u_inner_hole_radius) discard;
+
+                    vec3 radial_up = normalize(-v_local_pos);
+                    vec3 w_n = normalize(v_world_normal);
+                    float radial_dist = length(v_world_pos - u_sphere_center);
+                    float is_water = step(u_inner_radius + 0.35, radial_dist);
+
+                    // Orthogonal tangent frame on sphere for two-scale normal perturbation
+                    vec3 up_ref = abs(radial_up.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+                    vec3 t1 = normalize(cross(up_ref, radial_up));
+                    vec3 t2 = cross(radial_up, t1);
+
+                    // Fast 2-octave noise + two-scale tangent finite-difference normals (no heavy 3-octave FBM loops)
+                    float macro_scale = u_inner_radius >= 1500.0 ? 0.0024 : 0.0085;
+                    float detail_scale = u_inner_radius >= 1500.0 ? 0.015 : 0.042;
+                    vec3 p_macro = v_world_pos * macro_scale;
+                    float m0 = fn3(p_macro);
+                    float mx = fn3(p_macro + t1 * 0.35);
+                    float mz = fn3(p_macro + t2 * 0.35);
+
+                    vec3 p_detail = v_world_pos * detail_scale + radial_up * (m0 * 1.8);
+                    float d0 = fn3(p_detail);
+                    float dx = fn3(p_detail + t1 * 0.35);
+                    float dz = fn3(p_detail + t2 * 0.35);
+
+                    float fbm2 = m0 * 0.64 + d0 * 0.36;
+                    vec3 pert_world = (t1 * ((m0 - mx) * 1.25 + (d0 - dx) * 0.60) + t2 * ((m0 - mz) * 1.25 + (d0 - dz) * 0.60)) * (1.0 - is_water * 0.88);
+                    vec3 n_world_pert = normalize(w_n + pert_world);
+                    NORMAL = normalize((VIEW_MATRIX * vec4(n_world_pert, 0.0)).xyz);
+
+                    // Analytic drifting cloud-shadow mottling projected radially from Dragon Sun
+                    vec3 c_dir = normalize(v_world_pos - u_sphere_center);
+                    float cs1 = sin(c_dir.x * 11.0 + c_dir.z * 7.0 + TIME * 0.015) * cos(c_dir.y * 9.0 - c_dir.x * 5.0 - TIME * 0.010);
+                    float cs2 = sin(c_dir.z * 19.0 - c_dir.y * 13.0 + TIME * 0.022) * cos(c_dir.x * 17.0 + c_dir.y * 11.0);
+                    float cloud_shadow = mix(0.64, 1.0, smoothstep(-0.35, 0.45, cs1 * 0.65 + cs2 * 0.35));
+
+                    float slope_dot = clamp(dot(n_world_pert, radial_up), 0.0, 1.0);
+                    float sun_shade = clamp((0.64 + 0.32 * slope_dot + (fbm2 - 0.5) * 0.22) * cloud_shadow, 0.28, 0.96);
+                    float water_ripple = clamp(0.90 + 0.10 * sin(v_world_pos.x * 0.03 + v_world_pos.z * 0.03 + m0 * 4.0), 0.76, 0.98);
+                    vec3 lit_col = clamp(COLOR.rgb * mix(sun_shade, water_ripple * mix(0.82, 1.0, cloud_shadow), is_water), 0.0, 1.0);
+
+                    // Dual-term Pandora teal-emerald height-fog + balanced Henyey-Greenstein Mie sun-scatter (<= 0.35)
+                    float height_above_sea = (u_inner_radius + 0.35) - radial_dist;
+                    float dist_scale = max(420.0, u_inner_radius);
+                    float basin_mist = exp(-max(0.0, height_above_sea) * 0.055) * smoothstep(80.0, dist_scale * 0.32, view_dist) * 0.42;
+                    float aerial_fog = (1.0 - exp(-max(0.0, view_dist - 100.0) / (dist_scale * 1.45))) * 0.62;
+                    float total_fog = clamp(max(aerial_fog, basin_mist + aerial_fog * 0.30), 0.0, 0.68);
+
+                    vec3 view_dir = normalize(v_world_pos - u_player_pos);
+                    vec3 sun_dir_player = normalize(u_sphere_center - u_player_pos);
+                    float cos_theta = dot(view_dir, sun_dir_player);
+                    float g = 0.62;
+                    float hg = (1.0 - g * g) / (4.0 * 3.14159265 * pow(max(0.05, 1.0 + g * g - 2.0 * g * cos_theta), 1.5));
+                    float mie = clamp(hg * 0.28, 0.0, 0.35);
+
+                    vec3 humid_basin_col = vec3(0.08, 0.32, 0.34);
+                    vec3 warm_aerial_col = mix(vec3(0.11, 0.34, 0.38), vec3(0.62, 0.54, 0.38), mie);
+                    vec3 fog_col = clamp(mix(warm_aerial_col, humid_basin_col, clamp(basin_mist * 1.35, 0.0, 0.85)), 0.0, 1.0);
+
+                    float ridge_glow = clamp(smoothstep(24.0, 72.0, height_above_sea) * smoothstep(0.40, 0.88, slope_dot) * (0.05 + 0.14 * mie) * cloud_shadow, 0.0, 0.16);
+                    ALBEDO = clamp(mix(lit_col, fog_col, total_fog), 0.0, 1.0);
+                    EMISSION = clamp((fog_col * total_fog * 0.14) + (vec3(0.88, 0.72, 0.44) * ridge_glow), 0.0, 0.35);
+                    ROUGHNESS = mix(0.88, 0.16, is_water);
+                    METALLIC = 0.0;
+                    SPECULAR = mix(0.22, 0.78, is_water);
+                }
+                """
+        };
+        var mat = new ShaderMaterial { Shader = farShader };
+        mat.SetShaderParameter("u_sphere_center", new GVector3(c.X, c.Y, c.Z));
+        mat.SetShaderParameter("u_inner_hole_radius", RadialFarShellHoleRadiusMeters);
+        mat.SetShaderParameter("u_inner_radius", config.InnerRadius);
+        return mat;
+    }
+
+    private static ArrayMesh BuildCwHorizonSilhouetteCardMesh()
+    {
+        // Lightweight 12-triangle crossed-card spire/canopy silhouette (zero alpha-overdraw cost)
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+
+        GColor trunkCol = new(0.36f, 0.30f, 0.26f, 1.0f);
+        GColor skirtCol = new(0.72f, 0.78f, 0.74f, 1.0f);
+        GColor crownCol = new(0.96f, 1.00f, 0.94f, 1.0f);
+
+        for (int p = 0; p < 2; p++)
+        {
+            GVector3 axis = p == 0 ? GVector3.Right : GVector3.Forward;
+            GVector3 n = p == 0 ? GVector3.Forward : GVector3.Right;
+            float hwTrunk = 0.12f;
+            float hwSkirt = 0.56f;
+            float hwUpper = 0.38f;
+
+            GVector3 bL = -axis * hwTrunk;
+            GVector3 bR = axis * hwTrunk;
+            GVector3 mL = -axis * (hwTrunk * 0.85f) + GVector3.Up * 0.32f;
+            GVector3 mR = axis * (hwTrunk * 0.85f) + GVector3.Up * 0.32f;
+            GVector3 sL = -axis * hwSkirt + GVector3.Up * 0.44f;
+            GVector3 sR = axis * hwSkirt + GVector3.Up * 0.44f;
+            GVector3 uL = -axis * hwUpper + GVector3.Up * 0.72f;
+            GVector3 uR = axis * hwUpper + GVector3.Up * 0.72f;
+            GVector3 apex = GVector3.Up * 1.0f;
+
+            GVector2 uvB = new(0.5f, 0.0f), uvM = new(0.5f, 0.35f), uvS = new(0.5f, 0.5f), uvU = new(0.5f, 0.75f), uvT = new(0.5f, 1.0f);
+            EmitTriCwUv(st, bL, bR, mR, n, n, n, trunkCol, trunkCol, trunkCol, uvB, uvB, uvM);
+            EmitTriCwUv(st, bL, mR, mL, n, n, n, trunkCol, trunkCol, trunkCol, uvB, uvM, uvM);
+            EmitTriCwUv(st, sL, sR, uR, n, n, n, skirtCol, skirtCol, crownCol, uvS, uvS, uvU);
+            EmitTriCwUv(st, sL, uR, uL, n, n, n, skirtCol, crownCol, crownCol, uvS, uvU, uvU);
+            EmitTriCwUv(st, uL, uR, apex, n, n, n, crownCol, crownCol, crownCol, uvU, uvU, uvT);
+            EmitTriCwUv(st, mL, mR, sR, n, n, n, trunkCol, trunkCol, skirtCol, uvM, uvM, uvS);
+        }
+
+        return st.Commit();
+    }
+
     private static ArrayMesh BuildWaterfallCurtainMesh()
     {
         var st = new SurfaceTool();
@@ -394,5 +561,159 @@ public partial class MainWorld
         pos = center + new GVector3(unit.X * radii.X, unit.Y * radii.Y, unit.Z * radii.Z);
         normal = new GVector3(unit.X / radii.X, unit.Y / radii.Y, unit.Z / radii.Z).Normalized();
         uv = new GVector2(phi / TwoPiTrees, Math.Clamp(0.5f + 0.5f * cosT, 0.0f, 1.0f));
+    }
+
+    private static ShaderMaterial CreateRadialTerrainShaderMaterial(in HollowSphereConfig config)
+    {
+        SVector3 sc = config.SphereCenter;
+        float waterRadius = config.InnerRadius + 0.35f;
+        float snowStartH = MathF.Max(48.0f, config.ReliefAmplitude * 0.88f);
+        var terrainShader = new Shader
+        {
+            Code = """
+                shader_type spatial;
+                render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
+                uniform vec3 u_sphere_center = vec3(0.0);
+                uniform float u_water_radius = 422.25;
+                uniform float u_inner_radius = 5000.0;
+                uniform float u_snow_start_h = 280.0;
+                varying vec3 v_world_pos;
+                varying vec3 v_world_normal;
+                varying float v_b_temp;
+                varying float v_b_moist;
+                float fh3(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+                float fn3(vec3 p) {
+                    vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+                    return mix(mix(mix(fh3(i), fh3(i + vec3(1,0,0)), f.x), mix(fh3(i + vec3(0,1,0)), fh3(i + vec3(1,1,0)), f.x), f.y),
+                               mix(mix(fh3(i + vec3(0,0,1)), fh3(i + vec3(1,0,1)), f.x), mix(fh3(i + vec3(0,1,1)), fh3(i + vec3(1,1,1)), f.x), f.y), f.z);
+                }
+                void vertex() {
+                    v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+                    v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+                    float freq_scale = u_inner_radius >= 1500.0 ? sqrt(u_inner_radius / 420.0) : 1.0;
+                    vec3 dir_n = normalize(v_world_pos - u_sphere_center);
+                    vec3 pt = dir_n * (1.85 * freq_scale) + vec3(4.1, 1.7, 8.3);
+                    vec3 pm = dir_n * (2.10 * freq_scale) + vec3(9.4, 3.2, 2.8);
+                    v_b_temp = fn3(pt) * 0.65 + fn3(pt * 2.03 + vec3(13.7, 7.1, 19.3)) * 0.35;
+                    v_b_moist = fn3(pm) * 0.65 + fn3(pm * 2.03 + vec3(13.7, 7.1, 19.3)) * 0.35;
+                }
+                void fragment() {
+                    vec3 to_center = u_sphere_center - v_world_pos;
+                    float radial_dist = length(to_center);
+                    float up_dot = clamp(dot(normalize(v_world_normal), to_center / max(radial_dist, 0.001)), 0.0, 1.0);
+                    float inward_h = u_inner_radius - radial_dist;
+
+                    // Strictly 2 fast fn3 calls in fragment() for detail/grain
+                    float n_mid = fn3(v_world_pos * 1.4);
+                    float n_fine = fn3(v_world_pos * 5.8);
+                    float n_micro = clamp(n_fine * 0.72 + n_mid * 0.28, 0.0, 1.0);
+                    float n_strata = 0.5 + 0.5 * sin(inward_h * 1.35 + n_mid * 3.8);
+
+                    float shore_jitter = (n_mid - 0.5) * 0.45 + (n_fine - 0.5) * 0.20;
+                    float wet_band = smoothstep(u_water_radius - 1.85 + shore_jitter, u_water_radius + 0.35 + shore_jitter, radial_dist);
+                    float wet_mask = wet_band * (1.0 - smoothstep(u_water_radius + 10.0, u_water_radius + 22.0, radial_dist));
+                    float moss_mask = smoothstep(0.44, 0.72, up_dot + (n_mid - 0.5) * 0.20 + (n_micro - 0.5) * 0.14) * (1.0 - wet_mask * 0.72);
+                    float tuft = smoothstep(0.24, 0.80, n_fine * 0.42 + n_micro * 0.58);
+                    float grain = smoothstep(0.18, 0.84, n_strata * 0.46 + n_fine * 0.28 + n_micro * 0.26);
+
+                    float b_temp = v_b_temp;
+                    float b_moist = v_b_moist;
+                    float mesa_w = smoothstep(0.60, 0.72, b_temp) * (1.0 - smoothstep(0.36, 0.48, b_moist));
+                    float volcanic_w = smoothstep(0.68, 0.80, b_temp) * smoothstep(0.38, 0.50, b_moist);
+                    float crystal_w = smoothstep(0.64, 0.76, b_moist) * (1.0 - smoothstep(0.32, 0.44, b_temp)) * (1.0 - volcanic_w) * (1.0 - mesa_w);
+                    float jungle_w = smoothstep(0.54, 0.66, b_moist) * (1.0 - crystal_w) * (1.0 - volcanic_w) * (1.0 - mesa_w);
+                    float redwood_w = (1.0 - smoothstep(0.46, 0.60, b_moist)) * (1.0 - volcanic_w) * (1.0 - mesa_w) * (1.0 - crystal_w);
+                    float non_alpine_w = clamp(jungle_w + volcanic_w + mesa_w + crystal_w, 0.0, 1.0);
+                    float alpine_w = (1.0 - non_alpine_w) * (1.0 - smoothstep(0.56, 0.68, b_temp));
+
+                    vec3 moss_col = mix(vec3(0.08, 0.28, 0.10), vec3(0.22, 0.46, 0.15), tuft);
+                    moss_col = mix(moss_col, mix(vec3(0.14, 0.26, 0.12), vec3(0.28, 0.34, 0.14), tuft), redwood_w * 0.75);
+                    moss_col = mix(moss_col, mix(vec3(0.22, 0.20, 0.30), vec3(0.44, 0.26, 0.56), tuft), crystal_w * 0.65);
+                    vec3 stone_col = mix(vec3(0.15, 0.15, 0.14), vec3(0.32, 0.30, 0.26), grain);
+                    vec3 vtx_tint = COLOR.rgb * mix(vec3(0.70), vec3(1.02), moss_mask);
+                    float crevice = smoothstep(0.08, 0.64, n_mid * 0.45 + n_fine * 0.30 + n_micro * 0.25);
+                    float ao_factor = mix(0.62, 1.0, crevice) * mix(0.76, 1.0, smoothstep(0.18, 0.75, up_dot));
+                    float detail_shade = 0.74 + n_mid * 0.16 + n_fine * 0.10 + (n_micro - 0.5) * 0.18;
+                    vec3 base_albedo = mix(vtx_tint, mix(stone_col, moss_col, moss_mask), 0.72) * detail_shade;
+                    base_albedo = mix(base_albedo, mix(vec3(0.54, 0.32, 0.15), vec3(0.76, 0.50, 0.24), grain) * detail_shade, mesa_w * 0.80);
+                    base_albedo = mix(base_albedo, mix(vec3(0.07, 0.06, 0.08), vec3(0.18, 0.14, 0.16), grain) * detail_shade, volcanic_w * 0.85);
+
+                    float rock_start_h = max(26.0, u_snow_start_h * 0.625);
+                    float mtn_rock_w = smoothstep(rock_start_h, rock_start_h + 22.0, inward_h) * (1.0 - mesa_w * 0.65) * (1.0 - volcanic_w);
+                    float snow_cap_w = smoothstep(u_snow_start_h, u_snow_start_h + 24.0, inward_h) * smoothstep(0.48, 0.74, up_dot + (n_mid - 0.5) * 0.14) * alpine_w;
+                    base_albedo = mix(base_albedo, mix(vec3(0.24, 0.26, 0.30), vec3(0.42, 0.44, 0.48), grain) * detail_shade, mtn_rock_w * 0.80);
+                    base_albedo = mix(base_albedo, mix(vec3(0.76, 0.82, 0.90), vec3(0.90, 0.94, 0.98), tuft), snow_cap_w * 0.90);
+
+                    float ember_glow = volcanic_w * smoothstep(0.76, 0.90, n_mid) * smoothstep(rock_start_h, rock_start_h + 22.0, inward_h);
+                    ALBEDO = clamp(base_albedo * mix(1.0, 0.54, wet_mask), 0.0, 1.0);
+                    EMISSION = clamp(vec3(0.95, 0.32, 0.06) * ember_glow * 0.48, 0.0, 0.45);
+                    AO = ao_factor;
+                    ROUGHNESS = mix(mix(0.94 - (n_micro - 0.5) * 0.12, 0.76 + (n_micro - 0.5) * 0.10, moss_mask), 0.24, wet_mask);
+                    METALLIC = 0.0;
+                    SPECULAR = mix(0.24, 0.62, wet_mask);
+                }
+                """
+        };
+        var mat = new ShaderMaterial { Shader = terrainShader };
+        mat.SetShaderParameter("u_sphere_center", new GVector3(sc.X, sc.Y, sc.Z));
+        mat.SetShaderParameter("u_water_radius", waterRadius);
+        mat.SetShaderParameter("u_inner_radius", config.InnerRadius);
+        mat.SetShaderParameter("u_snow_start_h", snowStartH);
+        return mat;
+    }
+
+    private static ShaderMaterial CreateRadialFluidShaderMaterial(in HollowSphereConfig config)
+    {
+        SVector3 sc = config.SphereCenter;
+        var fluidMat = new ShaderMaterial
+        {
+            Shader = new Shader
+            {
+                Code = $$"""
+                    shader_type spatial;
+                    render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
+                    uniform vec3 u_sphere_center = vec3(0.0);
+                    varying vec3 v_world_pos;
+                    varying vec3 v_world_normal;
+                    {{RadialGlslNoise}}
+                    void vertex() {
+                        vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+                        float ripple = sin(wp.x * 3.1 + TIME * 2.4) * cos(wp.z * 2.7 - TIME * 1.9) * 0.025;
+                        VERTEX.y += ripple * clamp(NORMAL.y, 0.0, 1.0);
+                        v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+                        v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+                    }
+                    void fragment() {
+                        vec3 up_dir = normalize(u_sphere_center - v_world_pos);
+                        vec2 flow_uv = v_world_pos.xz * 0.85 + vec2(v_world_pos.y * 0.37);
+                        float r1 = n3(v_world_pos * 2.2 + vec3(TIME * 0.65, -TIME * 0.40, TIME * 0.52));
+                        float r2 = n3(v_world_pos * 4.6 - vec3(TIME * 0.90, TIME * 0.35, -TIME * 0.70));
+                        vec3 ripple_n = normalize(vec3((r1 - 0.5) * 0.38, 1.0, (r2 - 0.5) * 0.38));
+                        vec3 n_view = normalize(NORMAL + (VIEW_MATRIX * vec4(ripple_n - vec3(0.0, 1.0, 0.0), 0.0)).xyz * 0.32);
+                        NORMAL = n_view;
+                        float ndv = clamp(dot(n_view, normalize(VIEW)), 0.0, 1.0);
+                        float fresnel = pow(1.0 - ndv, 4.0);
+                        float c1 = abs(sin((flow_uv.x * 3.4 + r1 * 2.4) + TIME * 1.4));
+                        float c2 = abs(cos((flow_uv.y * 3.7 - r2 * 2.2) - TIME * 1.1));
+                        float caustic = pow(1.0 - min(c1, c2), 5.0);
+                        vec3 sun_dir_view = normalize((VIEW_MATRIX * vec4(up_dir, 0.0)).xyz);
+                        vec3 half_v = normalize(sun_dir_view + normalize(VIEW));
+                        float sun_glint = pow(max(dot(n_view, half_v), 0.0), 96.0);
+                        vec3 deep_col = vec3(0.03, 0.24, 0.44);
+                        vec3 shallow_col = vec3(0.10, 0.54, 0.76);
+                        vec3 refl_col = vec3(0.36, 0.88, 0.98);
+                        vec3 base_col = mix(deep_col, shallow_col, clamp(r1 * 0.5 + 0.35, 0.0, 1.0));
+                        ALBEDO = mix(base_col, refl_col, fresnel * 0.65) + vec3(0.18, 0.58, 0.66) * caustic * 0.45;
+                        EMISSION = vec3(0.04, 0.22, 0.34) + vec3(0.22, 0.72, 0.82) * caustic * 0.38 + vec3(1.0, 0.90, 0.68) * sun_glint * 0.95;
+                        ROUGHNESS = 0.05;
+                        METALLIC = 0.08;
+                        SPECULAR = 0.92;
+                        ALPHA = mix(0.76, 0.94, fresnel);
+                    }
+                    """
+            }
+        };
+        fluidMat.SetShaderParameter("u_sphere_center", new GVector3(sc.X, sc.Y, sc.Z));
+        return fluidMat;
     }
 }

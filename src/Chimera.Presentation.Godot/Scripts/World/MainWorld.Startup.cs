@@ -259,6 +259,8 @@ public partial class MainWorld
         InitPiezomagneticStrainDampers();
         InitMagnetorheologicalShockArrestors();
         InitThermogalvanicBrineCells();
+        InitMagnetostrictiveAcousticPumps();
+        InitCryogenicSuperfluidHeatpipes();
         if (_isRadialHollowEarthMode)
         {
             InitRadialHollowEarth();

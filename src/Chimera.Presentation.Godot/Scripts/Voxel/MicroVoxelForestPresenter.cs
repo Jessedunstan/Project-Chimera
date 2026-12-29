@@ -27,7 +27,8 @@ namespace Chimera.Presentation.Godot.Voxel;
 /// </summary>
 public partial class MicroVoxelForestPresenter : Node3D
 {
-    private const int MaxLeafCardsPerTree = 512;
+    private const int MaxLeafCardsPerTree = 768;
+    private const int MaxVineAnchorsPerTree = 96;
     private const int MaxFarLodImpostors = 2048;
     private const int MaxSplinterParticles = 256;
     private const int MaxChunkPopulatesPerFrame = 2;
@@ -119,6 +120,8 @@ public partial class MicroVoxelForestPresenter : Node3D
     private readonly List<GVector2> _scratchUv2s = new(4096);
     private readonly List<GColor> _scratchColors = new(4096);
     private readonly List<int> _scratchIndices = new(8192);
+    private readonly GVector3[] _vineFoliageAnchors = new GVector3[MaxVineAnchorsPerTree];
+    private int _vineFoliageAnchorCount;
 
     private readonly SplinterParticle[] _splinters = new SplinterParticle[MaxSplinterParticles];
     private int _splinterCursor;
@@ -171,6 +174,17 @@ public partial class MicroVoxelForestPresenter : Node3D
     public void SetWindVelocity(GVector2 windVelMs)
     {
         _windVel = windVelMs;
+    }
+
+    public void SetSunDirection(GVector3 sunDirToLight)
+    {
+        GVector3 norm = sunDirToLight.LengthSquared() > 1e-5f ? sunDirToLight.Normalized() : new GVector3(0.45f, 0.78f, 0.42f);
+        _farLodImpostorMat?.SetShaderParameter("u_sun_dir", norm);
+        for (int i = 0; i < _activeTrees.Count; i++)
+        {
+            _activeTrees[i].BarkShaderMat.SetShaderParameter("u_sun_dir", norm);
+            _activeTrees[i].LeafShaderMat.SetShaderParameter("u_sun_dir", norm);
+        }
     }
 
     public override void _ExitTree()
@@ -446,7 +460,7 @@ public partial class MicroVoxelForestPresenter : Node3D
                 continue;
             }
 
-            bool isGiant = tree.SpeciesProfile.IsGiant != 0;
+            bool isGiant = tree.SpeciesProfile.IsGiant != 0 || tree.VisualHeightMeters >= 28.0f;
             float crossFadeStart = isGiant ? GiantNearMidCrossFadeStartMeters : NearMidCrossFadeStartMeters;
             float nearMax = isGiant ? GiantNearMidMaxDistMeters : NearMidMaxDistMeters;
             float farFadeStart = isGiant ? GiantFarLodFadeStartMeters : FarLodFadeStartMeters;
@@ -757,8 +771,20 @@ public partial class MicroVoxelForestPresenter : Node3D
         GColor bioCol = new(profile.BioluminescenceColorLinear.X, profile.BioluminescenceColorLinear.Y, profile.BioluminescenceColorLinear.Z);
         GColor heartwoodCol = new(0.76f, 0.58f, 0.34f);
 
-        bool isGiantOrAlien = profile.IsGiant != 0 || profile.IsAlien != 0;
-        float buttressZoneH = MathF.Max(1.0f, tree.Genome.TrunkHeightMeters * 0.14f);
+        bool isGiantOrAlien = profile.IsGiant != 0 || profile.IsAlien != 0 || tree.VisualHeightMeters >= 26.0f;
+        bool isTropicalCanopy = isGiantOrAlien
+                             || (profile.Species != ProceduralTreeSpecies.WindblownKrummholz
+                                 && profile.Species != ProceduralTreeSpecies.AlienCrystalSpire
+                                 && tree.VisualHeightMeters >= 10.0f);
+        float buttressZoneH = isGiantOrAlien
+            ? MathF.Max(1.8f, tree.VisualHeightMeters * 0.18f)
+            : MathF.Max(1.0f, tree.Genome.TrunkHeightMeters * 0.14f);
+        if (part == BarkBuildPart.Full)
+        {
+            _vineFoliageAnchorCount = 0;
+        }
+        int emittedCurtainVines = 0;
+        int maxCurtainVines = isGiantOrAlien ? 32 : (isTropicalCanopy ? 18 : 0);
 
         for (int i = 0; i < branchCount; i++)
         {
@@ -861,9 +887,9 @@ public partial class MicroVoxelForestPresenter : Node3D
 
             int radialSides = seg.SegmentKind switch
             {
-                TreeBranchKind.Trunk => isGiantOrAlien ? 10 : 8,
-                TreeBranchKind.ButtressRoot or TreeBranchKind.PropRoot => 6,
-                TreeBranchKind.PrimaryBough => 6,
+                TreeBranchKind.Trunk => isGiantOrAlien ? 12 : 8,
+                TreeBranchKind.ButtressRoot or TreeBranchKind.PropRoot => isGiantOrAlien ? 8 : 6,
+                TreeBranchKind.PrimaryBough => isGiantOrAlien ? 7 : 6,
                 TreeBranchKind.SecondaryLimb => 5,
                 _ => 4
             };
@@ -871,13 +897,16 @@ public partial class MicroVoxelForestPresenter : Node3D
             bool trunkKerfHit = seg.SegmentKind == TreeBranchKind.Trunk && tree.HasChopKerf &&
                 tree.KerfLocalPos.Y >= MathF.Min(start.Y, end.Y) - 0.50f &&
                 tree.KerfLocalPos.Y <= MathF.Max(start.Y, end.Y) + 0.50f;
-            int axialSteps = trunkKerfHit ? 4 : (seg.SegmentKind == TreeBranchKind.Trunk && seg.ParentIndex == 0xFFFF ? 2 : 1);
+            int axialSteps = trunkKerfHit ? 4 :
+                ((seg.SegmentKind == TreeBranchKind.Trunk && seg.ParentIndex == 0xFFFF) ||
+                 (isGiantOrAlien && seg.SegmentKind == TreeBranchKind.ButtressRoot) ? 3 : 1);
 
             float branchDepth = seg.SegmentKind switch
             {
                 TreeBranchKind.Trunk or TreeBranchKind.ButtressRoot => 0.0f,
                 TreeBranchKind.PrimaryBough or TreeBranchKind.PropRoot => 1.0f,
                 TreeBranchKind.SecondaryLimb => 1.5f,
+                TreeBranchKind.HangingTendril => 2.25f, // > 2.1 signals vine shader accent while wind clamps to 2.0
                 _ => 2.0f
             };
             float branchPhase = (seg.SplineSeed & 0xFFFF) * (1.0f / 65535.0f);
@@ -891,8 +920,12 @@ public partial class MicroVoxelForestPresenter : Node3D
             else if (seg.SegmentKind == TreeBranchKind.HangingTendril)
             {
                 segBaseCol = profile.IsAlien != 0 && profile.BioluminescenceIntensity > 0.0f
-                    ? barkBaseCol.Lerp(bioCol, 0.35f)
-                    : barkBaseCol.Lerp(leafTipBlendCol, 0.42f);
+                    ? barkBaseCol.Lerp(bioCol, 0.38f)
+                    : barkBaseCol.Lerp(leafTipBlendCol, 0.48f);
+                if (part == BarkBuildPart.Full && _vineFoliageAnchorCount < MaxVineAnchorsPerTree)
+                {
+                    _vineFoliageAnchors[_vineFoliageAnchorCount++] = start.Lerp(end, 0.65f);
+                }
             }
             else if (seg.Order >= 2)
             {
@@ -916,9 +949,10 @@ public partial class MicroVoxelForestPresenter : Node3D
                     ? 0.78f + 0.22f * Math.Clamp(center.Y / MathF.Max(1.0f, tree.VisualHeightMeters), 0.0f, 1.0f)
                     : 0.78f + 0.22f * t;
 
+                float fluteStrength = isGiantOrAlien ? 0.40f : 0.16f;
                 float rootFluteWeight = (seg.SegmentKind == TreeBranchKind.Trunk && center.Y < buttressZoneH)
-                    ? MathF.Pow(1.0f - Math.Clamp(center.Y / buttressZoneH, 0.0f, 1.0f), 1.4f) * 0.16f
-                    : (seg.SegmentKind == TreeBranchKind.ButtressRoot ? 0.12f : 0.0f);
+                    ? MathF.Pow(1.0f - Math.Clamp(center.Y / buttressZoneH, 0.0f, 1.0f), 1.35f) * fluteStrength
+                    : (seg.SegmentKind == TreeBranchKind.ButtressRoot ? (isGiantOrAlien ? 0.26f : 0.12f) : 0.0f);
 
                 for (int s = 0; s <= radialSides; s++)
                 {
@@ -928,8 +962,9 @@ public partial class MicroVoxelForestPresenter : Node3D
                     float sinA = MathF.Sin(ang);
                     GVector3 radDir = (right * cosA + binorm * sinA).Normalized();
 
+                    float fluteWave = MathF.Max(0.0f, MathF.Cos(5.0f * ang + t * 1.4f));
                     float flute = rootFluteWeight > 0.0f
-                        ? MathF.Max(0.0f, MathF.Cos(5.0f * ang + t * 1.8f)) * rootFluteWeight
+                        ? MathF.Pow(fluteWave, 1.35f) * rootFluteWeight
                         : 0.0f;
                     float rLocal = rBase * (1.0f + flute);
                     GColor vertCol = new(segBaseCol.R * ao, segBaseCol.G * ao, segBaseCol.B * ao);
@@ -978,6 +1013,85 @@ public partial class MicroVoxelForestPresenter : Node3D
             {
                 EmitKerfCapFromRing(end, dir, startVert + axialSteps * stride, radialSides, branchPhase, heartwoodCol);
             }
+
+            // Synthesize cascading CW-wound catenary hanging vine curtains across all lush/tropical/emergent trees
+            if (isTropicalCanopy &&
+                emittedCurtainVines < maxCurtainVines &&
+                (seg.SegmentKind == TreeBranchKind.PrimaryBough || seg.SegmentKind == TreeBranchKind.SecondaryLimb) &&
+                end.Y > 2.8f &&
+                (part == BarkBuildPart.Full || part == BarkBuildPart.UpperAboveKerf))
+            {
+                ulong vineSeed = tree.Genome.Seed ^ (ulong)(i * 7919 + 131);
+                float vineChance = Hash01(vineSeed);
+                if (vineChance < (isGiantOrAlien ? 0.84f : 0.62f))
+                {
+                    emittedCurtainVines++;
+                    float maxDrop = MathF.Min(end.Y - 1.25f, (isGiantOrAlien ? 16.5f : 7.5f) * (0.48f + 0.52f * Hash01(vineSeed ^ 17UL)));
+                    if (maxDrop > 1.2f)
+                    {
+                        GColor vineBioCol = profile.BioluminescenceIntensity > 0.0f ? bioCol : new GColor(0.16f, 0.88f, 0.68f);
+                        GColor vineCol = barkBaseCol.Lerp(leafTipBlendCol, 0.45f).Lerp(vineBioCol, profile.IsAlien != 0 ? 0.42f : 0.22f);
+                        EmitHangingVineTendril(end, maxDrop, isGiantOrAlien ? 0.058f : 0.038f, vineSeed, branchPhase, vineCol, recordAnchors: part == BarkBuildPart.Full);
+                    }
+                }
+            }
+        }
+    }
+
+    private void EmitHangingVineTendril(
+        GVector3 anchor,
+        float dropLength,
+        float baseRadius,
+        ulong vineSeed,
+        float branchPhase,
+        GColor vineCol,
+        bool recordAnchors)
+    {
+        const int vineSteps = 3;
+        const int vineSides = 4;
+        const int stride = vineSides + 1;
+
+        float swayAngle = Hash01(vineSeed ^ 31UL) * MathF.Tau;
+        float swayAmp = 0.25f + 0.45f * Hash01(vineSeed ^ 43UL);
+        GVector3 lateralDir = new(MathF.Cos(swayAngle), 0.0f, MathF.Sin(swayAngle));
+
+        int startVert = _scratchVerts.Count;
+        for (int step = 0; step <= vineSteps; step++)
+        {
+            float t = step / (float)vineSteps;
+            float arc = MathF.Sin(t * MathF.PI) * swayAmp;
+            GVector3 pt = anchor + new GVector3(0.0f, -dropLength * t, 0.0f) + lateralDir * arc;
+            float r = MathF.Max(0.012f, baseRadius * (1.0f - 0.58f * t));
+            float ao = 0.94f - 0.22f * t;
+
+            if (recordAnchors && step >= 1 && _vineFoliageAnchorCount < MaxVineAnchorsPerTree)
+            {
+                _vineFoliageAnchors[_vineFoliageAnchorCount++] = pt;
+            }
+
+            for (int s = 0; s <= vineSides; s++)
+            {
+                float u = s / (float)vineSides;
+                float ang = u * MathF.Tau;
+                GVector3 radDir = new(MathF.Cos(ang), 0.0f, MathF.Sin(ang));
+                _scratchVerts.Add(pt + radDir * r);
+                _scratchNorms.Add(radDir);
+                _scratchUvs.Add(new GVector2(u, t));
+                _scratchUv2s.Add(new GVector2(2.25f, branchPhase));
+                _scratchColors.Add(new GColor(vineCol.R * ao, vineCol.G * ao, vineCol.B * ao));
+            }
+        }
+
+        for (int step = 0; step < vineSteps; step++)
+        {
+            for (int s = 0; s < vineSides; s++)
+            {
+                int i0 = startVert + step * stride + s;
+                int i1 = i0 + 1;
+                int i2 = i0 + stride + 1;
+                int i3 = i0 + stride;
+                EmitQuadCwChecked(i0, i1, i2, i3);
+            }
         }
     }
 
@@ -1022,10 +1136,22 @@ public partial class MicroVoxelForestPresenter : Node3D
 
         GColor leafBase = new(tree.VisualGenome.LeafColorLinear.X, tree.VisualGenome.LeafColorLinear.Y, tree.VisualGenome.LeafColorLinear.Z);
         GColor leafTip = new(tree.VisualGenome.LeafTipColorLinear.X, tree.VisualGenome.LeafTipColorLinear.Y, tree.VisualGenome.LeafTipColorLinear.Z);
-        GColor bioCol = new(profile.BioluminescenceColorLinear.X, profile.BioluminescenceColorLinear.Y, profile.BioluminescenceColorLinear.Z);
+        GColor bioCol = profile.BioluminescenceIntensity > 0.0f
+            ? new GColor(profile.BioluminescenceColorLinear.X, profile.BioluminescenceColorLinear.Y, profile.BioluminescenceColorLinear.Z)
+            : new GColor(0.16f, 0.90f, 0.70f);
 
-        // Emit every exact TreeFoliageCluster first, plus volumetric shell cards up to MaxLeafCardsPerTree (512)
-        int cardsPerCluster = Math.Clamp(MaxLeafCardsPerTree / Math.Max(1, clusterCount), 1, 4);
+        bool isGiantTree = profile.IsGiant != 0 || tree.VisualHeightMeters >= 26.0f;
+        bool isAlienOrTropical = isGiantTree || profile.IsAlien != 0
+                              || (profile.Species != ProceduralTreeSpecies.WindblownKrummholz
+                                  && profile.Species != ProceduralTreeSpecies.AlienCrystalSpire
+                                  && tree.VisualHeightMeters >= 10.0f);
+
+        // Reserve slots for vine leaf clusters & understory root-skirt foliage across all lush/tropical/emergent trees
+        int vineCardsPerAnchor = isGiantTree ? 2 : 1;
+        int skirtTarget = isGiantTree ? 64 : (isAlienOrTropical ? 28 : 0);
+        int reservedExtra = isAlienOrTropical ? Math.Min(256, (_vineFoliageAnchorCount * vineCardsPerAnchor) + skirtTarget) : 0;
+        int clusterBudget = Math.Max(1, MaxLeafCardsPerTree - reservedExtra);
+        int cardsPerCluster = Math.Clamp(clusterBudget / Math.Max(1, clusterCount), 1, isGiantTree ? 5 : 4);
         int cursor = 0;
 
         for (int c = 0; c < clusterCount && cursor < MaxLeafCardsPerTree; c++)
@@ -1036,12 +1162,14 @@ public partial class MicroVoxelForestPresenter : Node3D
             if (outwardN.LengthSquared() < 1e-5f) outwardN = GVector3.Up;
             else outwardN = outwardN.Normalized();
 
-            float baseCardSize = Math.Clamp(cl.ClusterRadius * 1.62f, 0.82f, 6.8f);
+            float baseCardSize = Math.Clamp(cl.ClusterRadius * (isGiantTree ? 1.92f : 1.62f), 0.85f, isGiantTree ? 9.8f : 6.8f);
             float sunBias = Math.Clamp((outwardN.Y * 0.5f + 0.5f) * 0.65f + cl.ColorVariation01 * 0.35f, 0.0f, 1.0f);
             GColor clusterColor = leafBase.Lerp(leafTip, sunBias);
-            if ((cl.ClusterFlags & TreeFoliageClusterFlags.Bioluminescent) != 0 && cl.EmissiveIntensity > 0.0f)
+            if (((cl.ClusterFlags & TreeFoliageClusterFlags.Bioluminescent) != 0 && cl.EmissiveIntensity > 0.0f) ||
+                (isAlienOrTropical && cl.ColorVariation01 > 0.55f))
             {
-                clusterColor = clusterColor.Lerp(bioCol, 0.22f * cl.ColorVariation01);
+                float bioBlend = cl.EmissiveIntensity > 0.0f ? 0.28f : 0.16f;
+                clusterColor = clusterColor.Lerp(bioCol, bioBlend * cl.ColorVariation01);
             }
 
             float radialShellWeight = Math.Clamp(0.45f + (1.0f - cl.Order * 0.12f) * 0.35f + cl.SubsurfaceTranslucency * 0.20f, 0.30f, 1.0f);
@@ -1063,9 +1191,9 @@ public partial class MicroVoxelForestPresenter : Node3D
                     float cosPhi = (v * 2.0f) - 1.0f;
                     float sinPhi = MathF.Sqrt(MathF.Max(0.0f, 1.0f - cosPhi * cosPhi));
                     GVector3 offsetDir = new(sinPhi * MathF.Cos(theta), cosPhi * 0.78f, sinPhi * MathF.Sin(theta));
-                    pos += offsetDir * (cl.ClusterRadius * 0.52f * (0.45f + 0.55f * w));
+                    pos += offsetDir * (cl.ClusterRadius * 0.56f * (0.45f + 0.55f * w));
                     cardN = (outwardN * 0.75f + offsetDir * 0.25f).Normalized();
-                    size *= 0.82f + 0.30f * w;
+                    size *= 0.82f + 0.34f * w;
                     phase = Hash01(hSeed ^ 4UL);
                 }
 
@@ -1079,6 +1207,79 @@ public partial class MicroVoxelForestPresenter : Node3D
                     cardN.X * 0.5f + 0.5f,
                     cardN.Y * 0.5f + 0.5f,
                     cardN.Z * 0.5f + 0.5f,
+                    phase));
+                cursor++;
+            }
+        }
+
+        // Emit lush bioluminescent-accented vine-frond cards along all hanging vine tendrils
+        for (int v = 0; v < _vineFoliageAnchorCount && cursor < MaxLeafCardsPerTree; v++)
+        {
+            GVector3 baseVPos = _vineFoliageAnchors[v];
+            for (int sub = 0; sub < vineCardsPerAnchor && cursor < MaxLeafCardsPerTree; sub++)
+            {
+                ulong hSeed = tree.Genome.Seed ^ (ulong)(v * 293 + sub * 71 + 51);
+                float phase = Hash01(hSeed ^ 9UL);
+                float ang = Hash01(hSeed ^ 13UL) * MathF.Tau;
+                GVector3 vPos = baseVPos + (sub == 0 ? GVector3.Zero : new GVector3(MathF.Cos(ang) * 0.32f, -0.28f * Hash01(hSeed ^ 15UL), MathF.Sin(ang) * 0.32f));
+                float vSize = (isGiantTree ? 1.75f : 1.15f) * (0.75f + 0.55f * Hash01(hSeed ^ 11UL));
+                GColor vCol = leafBase.Lerp(leafTip, 0.25f + 0.45f * phase).Lerp(bioCol, 0.22f + 0.22f * phase);
+                vCol.A = 0.72f;
+
+                GVector3 vNorm = new GVector3(vPos.X, 0.25f, vPos.Z).Normalized();
+                if (vNorm.LengthSquared() < 1e-4f) vNorm = GVector3.Up;
+
+                var basis = Basis.Identity.Scaled(new GVector3(vSize, vSize * 1.30f, vSize));
+                tree.LeafMultiMesh.SetInstanceTransform(cursor, new Transform3D(basis, vPos));
+                tree.LeafMultiMesh.SetInstanceColor(cursor, vCol);
+                tree.LeafMultiMesh.SetInstanceCustomData(cursor, new GColor(
+                    vNorm.X * 0.5f + 0.5f,
+                    vNorm.Y * 0.5f + 0.5f,
+                    vNorm.Z * 0.5f + 0.5f,
+                    phase));
+                cursor++;
+            }
+        }
+
+        // Emit dense understory fern-frond & buttress epiphyte skirts around giant / tropical / emergent tree bases & mid-trunks
+        if (isAlienOrTropical && cursor < MaxLeafCardsPerTree)
+        {
+            int skirtCount = Math.Min(skirtTarget, MaxLeafCardsPerTree - cursor);
+            float rootRingBase = MathF.Max(1.4f, tree.VisualTrunkRadiusMeters * 1.35f);
+            float rootRingMax = MathF.Max(rootRingBase + 2.5f, tree.Genome.RootSpreadMeters * 1.75f);
+
+            for (int u = 0; u < skirtCount && cursor < MaxLeafCardsPerTree; u++)
+            {
+                ulong hSeed = tree.Genome.Seed ^ (ulong)(u * 409 + 997);
+                float ang = Hash01(hSeed ^ 1UL) * MathF.Tau;
+                float rFrac = Hash01(hSeed ^ 2UL);
+                float yFrac = Hash01(hSeed ^ 3UL);
+                float phase = Hash01(hSeed ^ 4UL);
+
+                // Lower 65% forms dense ground-level understory fern/moss collar around buttress roots;
+                // upper 35% forms epiphytic bromeliad/moss tufts climbing up the lower-mid trunk
+                bool isTrunkEpiphyte = u >= (int)(skirtCount * 0.65f);
+                float rad = isTrunkEpiphyte
+                    ? tree.VisualTrunkRadiusMeters * (0.95f + 0.35f * rFrac)
+                    : rootRingBase + (rootRingMax - rootRingBase) * MathF.Sqrt(rFrac);
+                float posY = isTrunkEpiphyte
+                    ? MathF.Max(2.2f, tree.VisualHeightMeters * (0.12f + 0.38f * yFrac))
+                    : 0.45f + (isGiantTree ? 2.6f : 1.4f) * yFrac;
+
+                GVector3 uPos = new(MathF.Cos(ang) * rad, posY, MathF.Sin(ang) * rad);
+                GVector3 uNorm = new GVector3(MathF.Cos(ang) * 0.7f, 0.72f, MathF.Sin(ang) * 0.7f).Normalized();
+                float uSize = (isGiantTree ? 2.5f : 1.50f) * (0.72f + 0.56f * Hash01(hSeed ^ 5UL));
+
+                GColor uCol = leafBase.Lerp(leafTip, 0.20f + 0.50f * yFrac).Lerp(bioCol, 0.16f + 0.18f * phase);
+                uCol.A = isTrunkEpiphyte ? 0.58f : 0.42f; // Shaded understory radial weight for cool chlorophyll hue-shift
+
+                var basis = Basis.Identity.Scaled(new GVector3(uSize, uSize * 0.85f, uSize));
+                tree.LeafMultiMesh.SetInstanceTransform(cursor, new Transform3D(basis, uPos));
+                tree.LeafMultiMesh.SetInstanceColor(cursor, uCol);
+                tree.LeafMultiMesh.SetInstanceCustomData(cursor, new GColor(
+                    uNorm.X * 0.5f + 0.5f,
+                    uNorm.Y * 0.5f + 0.5f,
+                    uNorm.Z * 0.5f + 0.5f,
                     phase));
                 cursor++;
             }

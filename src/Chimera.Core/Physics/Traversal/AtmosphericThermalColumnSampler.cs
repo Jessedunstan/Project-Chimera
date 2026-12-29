@@ -40,10 +40,15 @@ public static class AtmosphericThermalColumnSampler
                 for (int dx = -1; dx <= 1; dx++)
                 {
                     Voxel v = world.GetVoxel(gx + dx, y, gz + dz);
-                    if (v.Material == MaterialId.LiquidMagma || v.TemperatureK >= 600)
+                    RawMaterialProperties matProps = MaterialRegistry.GetProperties(v.Material);
+                    bool isMoltenSource = matProps.Category == MaterialCategory.Liquid && matProps.MeltingPointK >= 900.0f;
+                    if (isMoltenSource || v.TemperatureK >= 600)
                     {
                         float distM = MathF.Max(1.0f, gy - y);
-                        float heatFactor = v.Material == MaterialId.LiquidMagma ? 1.25f : Math.Clamp((v.TemperatureK - 500) / 800.0f, 0.25f, 1.0f);
+                        float effectiveTempK = MathF.Max(v.TemperatureK, isMoltenSource ? matProps.MeltingPointK * 1.37f : 0.0f);
+                        float heatFactor = isMoltenSource
+                            ? Math.Clamp((effectiveTempK - 500.0f) / 800.0f, 0.25f, 1.25f)
+                            : Math.Clamp((v.TemperatureK - 500.0f) / 800.0f, 0.25f, 1.0f);
                         thermalHeatScore += heatFactor * (1.0f - (distM / (maxScanDepthM + 2.0f)));
                     }
                 }

@@ -94,14 +94,14 @@ public readonly struct CompositeChunkCarveReceipt
 }
 
 /// <summary>
-/// Fixed-capacity unmanaged multi-well gravity &amp; composite SDF field for up to 8 destructible floating
+/// Fixed-capacity unmanaged multi-well gravity &amp; composite SDF field for up to 24 destructible floating
 /// planetoids suspended inside the Hollow Earth interior cavity.
 /// Zero heap allocations; 0-byte steady-state GC in gravity, SDF, and chunk streaming queries.
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 public struct FloatingPlanetoidField
 {
-    public const int MaxPlanetoids = 8;
+    public const int MaxPlanetoids = 24;
 
     public Vector3 HollowCenter;
     private int _count;
@@ -114,6 +114,22 @@ public struct FloatingPlanetoidField
     private FloatingPlanetoidEntry _e5;
     private FloatingPlanetoidEntry _e6;
     private FloatingPlanetoidEntry _e7;
+    private FloatingPlanetoidEntry _e8;
+    private FloatingPlanetoidEntry _e9;
+    private FloatingPlanetoidEntry _e10;
+    private FloatingPlanetoidEntry _e11;
+    private FloatingPlanetoidEntry _e12;
+    private FloatingPlanetoidEntry _e13;
+    private FloatingPlanetoidEntry _e14;
+    private FloatingPlanetoidEntry _e15;
+    private FloatingPlanetoidEntry _e16;
+    private FloatingPlanetoidEntry _e17;
+    private FloatingPlanetoidEntry _e18;
+    private FloatingPlanetoidEntry _e19;
+    private FloatingPlanetoidEntry _e20;
+    private FloatingPlanetoidEntry _e21;
+    private FloatingPlanetoidEntry _e22;
+    private FloatingPlanetoidEntry _e23;
 
     public readonly int Count => _count;
 
@@ -129,6 +145,22 @@ public struct FloatingPlanetoidField
         _e5 = default;
         _e6 = default;
         _e7 = default;
+        _e8 = default;
+        _e9 = default;
+        _e10 = default;
+        _e11 = default;
+        _e12 = default;
+        _e13 = default;
+        _e14 = default;
+        _e15 = default;
+        _e16 = default;
+        _e17 = default;
+        _e18 = default;
+        _e19 = default;
+        _e20 = default;
+        _e21 = default;
+        _e22 = default;
+        _e23 = default;
     }
 
     public FloatingPlanetoidField(Vector3 hollowCenter, ReadOnlySpan<FloatingPlanetoidEntry> entries)
@@ -158,6 +190,22 @@ public struct FloatingPlanetoidField
             case 5: _e5 = entry; break;
             case 6: _e6 = entry; break;
             case 7: _e7 = entry; break;
+            case 8: _e8 = entry; break;
+            case 9: _e9 = entry; break;
+            case 10: _e10 = entry; break;
+            case 11: _e11 = entry; break;
+            case 12: _e12 = entry; break;
+            case 13: _e13 = entry; break;
+            case 14: _e14 = entry; break;
+            case 15: _e15 = entry; break;
+            case 16: _e16 = entry; break;
+            case 17: _e17 = entry; break;
+            case 18: _e18 = entry; break;
+            case 19: _e19 = entry; break;
+            case 20: _e20 = entry; break;
+            case 21: _e21 = entry; break;
+            case 22: _e22 = entry; break;
+            case 23: _e23 = entry; break;
             default: return false;
         }
 
@@ -182,6 +230,22 @@ public struct FloatingPlanetoidField
             5 => _e5,
             6 => _e6,
             7 => _e7,
+            8 => _e8,
+            9 => _e9,
+            10 => _e10,
+            11 => _e11,
+            12 => _e12,
+            13 => _e13,
+            14 => _e14,
+            15 => _e15,
+            16 => _e16,
+            17 => _e17,
+            18 => _e18,
+            19 => _e19,
+            20 => _e20,
+            21 => _e21,
+            22 => _e22,
+            23 => _e23,
             _ => default
         };
     }
@@ -234,6 +298,81 @@ public struct FloatingPlanetoidField
                 reliefAmplitude: 2.25f,
                 reliefFrequency: 2.8f,
                 soilLayerThickness: 2.6f,
+                cavernThreshold: 0.08f,
+                hasSolidCore: false);
+
+            var entry = new FloatingPlanetoidEntry(
+                in cfg,
+                center,
+                gravityInfluenceRadius: influenceRadius,
+                transitionBandWidth: transitionBand,
+                surfaceGravityAccel: gravAccel);
+
+            field.TryAdd(in entry);
+        }
+
+        return field;
+    }
+
+    /// <summary>
+    /// Creates an 18-planetoid cluster distributed across the 360-degree interior of large-scale
+    /// Hollow Earth worlds (<c>orbitDist</c> from <c>1350m</c> to <c>innerRadius * 0.72f</c>, radii <c>55m..190m</c>)
+    /// so floating worlds are visible throughout the sky and horizon.
+    /// </summary>
+    public static FloatingPlanetoidField CreateLargeScaleHollowEarthCluster(
+        ulong seed,
+        float innerRadius,
+        Vector3 sphereCenter = default)
+    {
+        var field = new FloatingPlanetoidField(sphereCenter);
+        ulong clusterSeed = HollowEarthSeedMirror.DeriveSubSeed(seed, "hollow_large_planetoids"u8);
+
+        const int PlanetoidCount = 18;
+        const float GoldenAngle = 2.39996323f;
+
+        float maxOrbit = MathF.Max(400.0f, innerRadius * 0.72f);
+        float minOrbit = MathF.Min(1350.0f, maxOrbit * 0.55f);
+        float orbitSpan = MathF.Max(1.0f, maxOrbit - minOrbit);
+
+        for (int i = 0; i < PlanetoidCount; i++)
+        {
+            clusterSeed = HollowEarthSeedMirror.SplitMix64(clusterSeed);
+            ulong r0 = clusterSeed;
+            clusterSeed = HollowEarthSeedMirror.SplitMix64(clusterSeed);
+            ulong r1 = clusterSeed;
+
+            // Quasi-uniform 360-degree Fibonacci sphere distribution with deterministic angular jitter.
+            float t = (i + 0.5f) / PlanetoidCount;
+            float y = 1.0f - (2.0f * t);
+            float xz = MathF.Sqrt(MathF.Max(0.0f, 1.0f - (y * y)));
+            float phi = (i * GoldenAngle) + (((r0 & 0xFFFFUL) / 65535.0f) * 0.35f);
+            float jy = ((((r0 >> 16) & 0xFFFFUL) / 65535.0f) * 2.0f - 1.0f) * 0.10f;
+            Vector3 dir = Vector3.Normalize(new Vector3(MathF.Cos(phi) * xz, y + jy, MathF.Sin(phi) * xz));
+
+            float orbitFrac = (r1 & 0xFFFFUL) / 65535.0f;
+            float orbitDist = minOrbit + (orbitFrac * orbitSpan);
+            float radiusFrac = ((r1 >> 16) & 0xFFFFUL) / 65535.0f;
+            float radius = 55.0f + (radiusFrac * 135.0f); // [55m, 190m]
+
+            float reliefAmp = 4.0f + ((radius - 55.0f) * 0.08f);
+            float reliefFreq = 2.8f + (radiusFrac * 1.4f);
+            float soilThick = 3.0f + (radiusFrac * 1.5f);
+            float influenceRadius = radius + 48.0f + (radius * 0.45f);
+            float transitionBand = 24.0f;
+            float gravAccel = RadialGravityCollider.DefaultGravityAccel * (0.85f + (0.35f * radiusFrac));
+
+            Vector3 center = sphereCenter + (dir * orbitDist);
+            ulong planetSeed = HollowEarthSeedMirror.DeriveSubSeed(
+                seed ^ ((ulong)(i + 101) * 0x9E3779B97F4A7C15UL),
+                "large_planetoid"u8);
+
+            var cfg = PlanetoidConfig.CreateFloating(
+                seed: planetSeed,
+                sphereCenter: center,
+                radius: radius,
+                reliefAmplitude: reliefAmp,
+                reliefFrequency: reliefFreq,
+                soilLayerThickness: soilThick,
                 cavernThreshold: 0.08f,
                 hasSolidCore: false);
 

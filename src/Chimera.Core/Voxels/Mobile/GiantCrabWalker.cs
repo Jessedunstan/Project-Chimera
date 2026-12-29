@@ -101,6 +101,16 @@ public sealed class GiantCrabWalker
     private float _directTurnInput;
     private bool _directHasTargetHeading;
     private float _directTargetHeading;
+    private bool _directHas2DMove;
+    private Vector2 _directMoveXZ;
+    private float _directSpeedScale = 1f;
+    private bool _directJumpSurge;
+    private bool _prevDirectJumpSurge;
+    private float _surgeHeight;
+    private float _surgeVelY;
+    private float _stepClearanceBoost;
+    private float _prevBaseTargetY;
+    private bool _hasPrevBaseTargetY;
     private readonly float _swingSeconds;
 
     public MobileVoxelPlatform Deck { get; }
@@ -217,6 +227,10 @@ public sealed class GiantCrabWalker
     {
         _hasDirectSteer = true;
         _directHasTargetHeading = false;
+        _directHas2DMove = false;
+        _directMoveXZ = Vector2.Zero;
+        _directSpeedScale = 1f;
+        _directJumpSurge = false;
         _directThrottle = Math.Clamp(throttle01, -1f, 1f);
         _directTurnInput = Math.Clamp(turnRate01, -1f, 1f);
         HasGoal = false;
@@ -228,8 +242,33 @@ public sealed class GiantCrabWalker
     {
         _hasDirectSteer = true;
         _directHasTargetHeading = true;
+        _directHas2DMove = false;
+        _directMoveXZ = Vector2.Zero;
+        _directSpeedScale = 1f;
+        _directJumpSurge = false;
         _directThrottle = Math.Clamp(throttle01, -1f, 1f);
         _directTargetHeading = WrapAngle(targetHeadingRad);
+        _directTurnInput = 0f;
+        HasGoal = false;
+        Arrived = false;
+    }
+
+    /// <summary>
+    /// Engages direct rider steering with full 2D world-space horizontal velocity intent (forward/back + lateral crab-strafe),
+    /// smooth yaw alignment toward <paramref name="targetHeadingRad"/>, and optional <paramref name="jumpSurge"/> (Space)
+    /// for vertical surge / cliff step-up.
+    /// </summary>
+    public void SetDirectSteer2D(Vector2 worldMoveXZ, float targetHeadingRad, bool jumpSurge = false, float speedScale = 1f)
+    {
+        _hasDirectSteer = true;
+        _directHasTargetHeading = true;
+        _directHas2DMove = true;
+        float lenSq = worldMoveXZ.LengthSquared();
+        _directMoveXZ = lenSq > 1f ? worldMoveXZ / MathF.Sqrt(lenSq) : worldMoveXZ;
+        _directSpeedScale = Math.Clamp(speedScale, 0.25f, 1.8f);
+        _directJumpSurge = jumpSurge;
+        _directTargetHeading = WrapAngle(targetHeadingRad);
+        _directThrottle = 0f;
         _directTurnInput = 0f;
         HasGoal = false;
         Arrived = false;
@@ -240,6 +279,11 @@ public sealed class GiantCrabWalker
     {
         _hasDirectSteer = false;
         _directHasTargetHeading = false;
+        _directHas2DMove = false;
+        _directMoveXZ = Vector2.Zero;
+        _directSpeedScale = 1f;
+        _directJumpSurge = false;
+        _prevDirectJumpSurge = false;
         _directThrottle = 0f;
         _directTurnInput = 0f;
     }
@@ -277,29 +321,90 @@ public sealed class GiantCrabWalker
     }
 
     /// <summary>
-    /// Travel rule: the body may move to <paramref name="candidate"/> only when the last lift-off found ground, every
-    /// planted foot stays inside the leg reach of its hip, and the deck at the moved pose does not overlap more world
-    /// voxels than now (a cliff face stops the crab; a chasm or deep water with no ground in reach stops it too).
+    /// Travel rule: the body may move to <paramref name="candidate"/> only when ground exists under the footprint, every
+    /// planted foot stays inside the leg reach of its hip (unless airborne in a jump surge), and the deck at the moved
+    /// pose (or within a climbable step-up lift) does not overlap more world voxels than now.
     /// </summary>
-    private bool CanTravelTo(IVoxelVolume world, Vector3 candidate, float heading)
+    private bool CanTravelTo(IVoxelVolume world, Vector3 candidate, float heading, out float requiredStepLiftY)
     {
-        if (_swingFoundNoGround) { LastBlockReason = CrabBlockReason.NoGround; return false; }
-        float reach = MaxLegReachRatio * LegLength;
+        requiredStepLiftY = 0f;
+        if (_swingFoundNoGround && _surgeHeight <= 0.1f && (PlantedFootCount < 3 || !HasGroundUnderBodyFootprint(world, candidate)))
+        {
+            LastBlockReason = CrabBlockReason.NoGround;
+            return false;
+        }
+
+        float reach = MaxLegReachRatio * LegLength * (_surgeHeight > 0.15f ? 1.25f : 1.0f);
         Quaternion yaw = Quaternion.CreateFromAxisAngle(Vector3.UnitY, heading);
+        if (_surgeHeight <= 0.25f)
+        {
+            for (int i = 0; i < LegCount; i++)
+            {
+                if (!_planted[i]) continue;
+                Vector3 n = _neutralLocal[i];
+                Vector3 hipLocal = new(MathF.Sign(n.X) * 0.5f * Deck.SizeX, 0f, n.Z);
+                Vector3 hip = candidate + Vector3.Transform(hipLocal, yaw);
+                if (Vector3.DistanceSquared(hip, _feet[i]) > reach * reach) { LastBlockReason = CrabBlockReason.LegReach; return false; }
+            }
+        }
+
+        Vector3 delta = new(candidate.X - BodyCenter.X, 0f, candidate.Z - BodyCenter.Z);
+        int now = MobilePlatformDynamics.CountHullOverlaps(Deck, world, Deck.Position, Deck.Orientation);
+        int moved = MobilePlatformDynamics.CountHullOverlaps(Deck, world, Deck.Position + delta, Deck.Orientation);
+        if (moved > now)
+        {
+            // Attempt smooth terrain step-up (1-2m slopes normally, taller cliffs during Space surge/step-up)
+            float maxStepLift = _directJumpSurge
+                ? MathF.Min(3.0f, 0.50f * LegLength)
+                : MathF.Min(1.5f, 0.25f * LegLength);
+            bool cleared = false;
+            for (float lift = 0.5f; lift <= maxStepLift + 0.01f; lift += 0.5f)
+            {
+                int liftedOverlaps = MobilePlatformDynamics.CountHullOverlaps(
+                    Deck, world, Deck.Position + delta + new Vector3(0f, lift, 0f), Deck.Orientation);
+                if (liftedOverlaps <= now && FeetWithinReachAt(candidate + new Vector3(0f, lift, 0f), yaw, reach))
+                {
+                    requiredStepLiftY = lift;
+                    cleared = true;
+                    break;
+                }
+            }
+            if (!cleared)
+            {
+                LastBlockReason = CrabBlockReason.DeckOverlap;
+                return false;
+            }
+        }
+
+        LastBlockReason = CrabBlockReason.None;
+        return true;
+    }
+
+    private bool FeetWithinReachAt(Vector3 center, Quaternion yaw, float reach)
+    {
+        if (_surgeHeight > 0.25f) return true;
+        float reachSq = reach * reach;
         for (int i = 0; i < LegCount; i++)
         {
             if (!_planted[i]) continue;
             Vector3 n = _neutralLocal[i];
             Vector3 hipLocal = new(MathF.Sign(n.X) * 0.5f * Deck.SizeX, 0f, n.Z);
-            Vector3 hip = candidate + Vector3.Transform(hipLocal, yaw);
-            if (Vector3.DistanceSquared(hip, _feet[i]) > reach * reach) { LastBlockReason = CrabBlockReason.LegReach; return false; }
+            Vector3 hip = center + Vector3.Transform(hipLocal, yaw);
+            if (Vector3.DistanceSquared(hip, _feet[i]) > reachSq) return false;
         }
-        Vector3 delta = new(candidate.X - BodyCenter.X, 0f, candidate.Z - BodyCenter.Z);
-        int now = MobilePlatformDynamics.CountHullOverlaps(Deck, world, Deck.Position, Deck.Orientation);
-        int moved = MobilePlatformDynamics.CountHullOverlaps(Deck, world, Deck.Position + delta, Deck.Orientation);
-        if (moved > now) { LastBlockReason = CrabBlockReason.DeckOverlap; return false; }
-        LastBlockReason = CrabBlockReason.None;
         return true;
+    }
+
+    private bool HasGroundUnderBodyFootprint(IVoxelVolume world, Vector3 center)
+    {
+        float probeHipY = center.Y - _surgeHeight;
+        if (TerrainTop(world, center.X, center.Z, probeHipY, out _)) return true;
+        float hx = 0.45f * Deck.SizeX;
+        float hz = 0.45f * Deck.SizeZ;
+        return TerrainTop(world, center.X + hx, center.Z, probeHipY, out _)
+            || TerrainTop(world, center.X - hx, center.Z, probeHipY, out _)
+            || TerrainTop(world, center.X, center.Z + hz, probeHipY, out _)
+            || TerrainTop(world, center.X, center.Z - hz, probeHipY, out _);
     }
 
     /// <summary>
@@ -307,21 +412,27 @@ public sealed class GiantCrabWalker
     /// </summary>
     private bool CanRotateTo(IVoxelVolume world, Vector3 center, float heading)
     {
-        float reach = MaxLegReachRatio * LegLength;
+        float reach = MaxLegReachRatio * LegLength * (_hasDirectSteer ? 1.15f : 1.0f);
         Quaternion yaw = Quaternion.CreateFromAxisAngle(Vector3.UnitY, heading);
-        for (int i = 0; i < LegCount; i++)
+        if (_surgeHeight <= 0.25f)
         {
-            if (!_planted[i]) continue;
-            Vector3 n = _neutralLocal[i];
-            Vector3 hipLocal = new(MathF.Sign(n.X) * 0.5f * Deck.SizeX, 0f, n.Z);
-            Vector3 hip = center + Vector3.Transform(hipLocal, yaw);
-            if (Vector3.DistanceSquared(hip, _feet[i]) > reach * reach) { LastBlockReason = CrabBlockReason.LegReach; return false; }
+            for (int i = 0; i < LegCount; i++)
+            {
+                if (!_planted[i]) continue;
+                Vector3 n = _neutralLocal[i];
+                Vector3 hipLocal = new(MathF.Sign(n.X) * 0.5f * Deck.SizeX, 0f, n.Z);
+                Vector3 hip = center + Vector3.Transform(hipLocal, yaw);
+                if (Vector3.DistanceSquared(hip, _feet[i]) > reach * reach) { LastBlockReason = CrabBlockReason.LegReach; return false; }
+            }
         }
         int now = MobilePlatformDynamics.CountHullOverlaps(Deck, world, Deck.Position, Deck.Orientation);
         if (now > 0)
         {
             Quaternion tilt = Quaternion.CreateFromAxisAngle(Vector3.UnitY, heading - Heading);
-            int rotated = MobilePlatformDynamics.CountHullOverlaps(Deck, world, Deck.Position, Quaternion.Normalize(tilt * Deck.Orientation));
+            Quaternion qRot = Quaternion.Normalize(tilt * Deck.Orientation);
+            Vector3 localCenter = new(0.5f * Deck.SizeX, 0f, 0.5f * Deck.SizeZ);
+            Vector3 posRot = center - Vector3.Transform(localCenter, qRot);
+            int rotated = MobilePlatformDynamics.CountHullOverlaps(Deck, world, posRot, qRot);
             if (rotated > now) { LastBlockReason = CrabBlockReason.DeckOverlap; return false; }
         }
         return true;
@@ -347,22 +458,78 @@ public sealed class GiantCrabWalker
         // --- Per-foot contact, surface normal & Coulomb traction evaluation ---
         EvaluateAllFeetContact(world, allowRecoverySwing: true);
 
+        // --- Space jump/surge & step-up boost integration ---
+        if (_hasDirectSteer && _directJumpSurge)
+        {
+            if (!_prevDirectJumpSurge && _surgeHeight < 0.25f && PlantedFootCount >= 2)
+            {
+                float jumpHeight = Math.Clamp(0.30f * LegLength, 1.5f, 3.2f);
+                _surgeVelY = MathF.Sqrt(2f * _settings.GravityMs2 * jumpHeight);
+            }
+            float climbClearance = MathF.Min(1.8f, 0.22f * LegLength);
+            _stepClearanceBoost = MathF.Max(_stepClearanceBoost, climbClearance);
+        }
+        else if (_stepClearanceBoost > 0f)
+        {
+            _stepClearanceBoost = MathF.Max(0f, _stepClearanceBoost - 3.5f * Dt);
+        }
+        _prevDirectJumpSurge = _hasDirectSteer && _directJumpSurge;
+
+        if (_surgeHeight > 0f || _surgeVelY > 0f)
+        {
+            if (_surgeVelY > 0f)
+            {
+                int nowOverlaps = MobilePlatformDynamics.CountHullOverlaps(Deck, world, Deck.Position, Deck.Orientation);
+                float testDy = MathF.Max(0.25f, _surgeVelY * Dt);
+                int upOverlaps = MobilePlatformDynamics.CountHullOverlaps(Deck, world, Deck.Position + new Vector3(0f, testDy, 0f), Deck.Orientation);
+                if (upOverlaps > nowOverlaps)
+                {
+                    _surgeVelY = 0f;
+                }
+            }
+            float effGravity = (_hasDirectSteer && _directJumpSurge) ? 0.75f * _settings.GravityMs2 : _settings.GravityMs2;
+            _surgeVelY -= effGravity * Dt;
+            _surgeHeight += _surgeVelY * Dt;
+            if (_surgeHeight <= 0f)
+            {
+                _surgeHeight = 0f;
+                _surgeVelY = 0f;
+            }
+        }
+
+        bool wantsDirectTurn = _hasDirectSteer && _directHasTargetHeading && MathF.Abs(WrapAngle(_directTargetHeading - Heading)) > 0.03f;
+        bool hasDirectMove = _directHas2DMove
+            ? (_directMoveXZ.LengthSquared() > 1e-4f || _directJumpSurge)
+            : (MathF.Abs(_directThrottle) > 0.01f || MathF.Abs(_directTurnInput) > 0.01f);
         bool activeDrive = _hasDirectSteer
-            ? (MathF.Abs(_directThrottle) > 0.01f || MathF.Abs(_directTurnInput) > 0.01f || _directHasTargetHeading)
+            ? (hasDirectMove || wantsDirectTurn)
             : (HasGoal && !Arrived);
 
         // --- Body travel & traction-modulated velocity integration ---
         Vector2 desiredVelXZ = Vector2.Zero;
         float footRadius = 0.5f * MathF.Sqrt((Deck.SizeX * Deck.SizeX) + (Deck.SizeZ * Deck.SizeZ)) + (0.5f * LegLength);
-        float maxTurnRate = Speed / MathF.Max(0.5f, footRadius);
+        float baseTurnRate = Speed / MathF.Max(0.5f, footRadius);
+        float maxTurnRate = _hasDirectSteer ? MathF.Max(baseTurnRate * 5.0f, 2.2f) : baseTurnRate;
         float targetYawRate = 0f;
 
         if (_hasDirectSteer)
         {
-            if (_directHasTargetHeading)
+            if (_directHas2DMove)
+            {
+                float speedMul = _directSpeedScale;
+                if (_directJumpSurge) speedMul = MathF.Max(speedMul, 1.25f);
+                desiredVelXZ = _directMoveXZ * (Speed * speedMul);
+                float diff = WrapAngle(_directTargetHeading - Heading);
+                targetYawRate = MathF.Abs(diff) > 0.005f
+                    ? Math.Clamp(diff * 8.0f, -maxTurnRate, maxTurnRate)
+                    : 0f;
+            }
+            else if (_directHasTargetHeading)
             {
                 float diff = WrapAngle(_directTargetHeading - Heading);
-                targetYawRate = Math.Clamp(diff / Dt, -maxTurnRate, maxTurnRate);
+                targetYawRate = MathF.Abs(diff) > 0.005f
+                    ? Math.Clamp(diff * 8.0f, -maxTurnRate, maxTurnRate)
+                    : 0f;
                 float alignScale = Math.Clamp(MathF.Cos(diff), 0.20f, 1f);
                 Vector2 fwdXZ = new(MathF.Sin(Heading), MathF.Cos(Heading));
                 desiredVelXZ = fwdXZ * (_directThrottle * Speed * alignScale);
@@ -395,9 +562,17 @@ public sealed class GiantCrabWalker
             }
         }
 
-        // Traction & planted-foot support scaling (smooth damping when < 2 feet planted instead of rigid binary halt)
+        // Traction & planted-foot support scaling (preserve airborne momentum during jump surges)
         float tractionAuthority;
-        if (PlantedFootCount < 2)
+        if (_surgeHeight > 0.15f)
+        {
+            tractionAuthority = 0.5f;
+            float airAlpha = Math.Clamp(3.5f * Dt, 0f, 1f);
+            _bodyVelXZ = Vector2.Lerp(_bodyVelXZ, desiredVelXZ, airAlpha);
+            float yawAlpha = Math.Clamp(10f * Dt, 0f, 1f);
+            _yawVel += (targetYawRate - _yawVel) * yawAlpha;
+        }
+        else if (PlantedFootCount < 2)
         {
             tractionAuthority = 0f;
             float damp = MathF.Exp(-10f * Dt);
@@ -408,9 +583,9 @@ public sealed class GiantCrabWalker
         else
         {
             float supportFactor = PlantedFootCount == 2 ? 0.55f : 1.0f;
-            tractionAuthority = supportFactor * Math.Clamp(0.25f + 0.75f * MeanTraction01, 0.20f, 1f);
+            tractionAuthority = supportFactor * Math.Clamp(0.25f + 0.75f * MeanTraction01, 0.25f, 1f);
 
-            float accelRate = activeDrive ? (10f * Math.Max(0.25f, MeanTraction01)) : 12f;
+            float accelRate = activeDrive ? (10f * Math.Max(0.35f, MeanTraction01)) : 12f;
             float alpha = Math.Clamp(accelRate * Dt, 0f, 1f);
             Vector2 targetVel = desiredVelXZ * tractionAuthority;
             _bodyVelXZ = Vector2.Lerp(_bodyVelXZ, targetVel, alpha);
@@ -423,8 +598,8 @@ public sealed class GiantCrabWalker
                 _bodyVelXZ += downslope * (-slipScale);
             }
 
-            float yawAlpha = Math.Clamp(12f * Math.Max(0.25f, MeanTraction01) * Dt, 0f, 1f);
-            _yawVel += (targetYawRate * Math.Clamp(0.4f + 0.6f * tractionAuthority, 0.35f, 1f) - _yawVel) * yawAlpha;
+            float yawAlpha = Math.Clamp(12f * Math.Max(0.35f, MeanTraction01) * Dt, 0f, 1f);
+            _yawVel += (targetYawRate * Math.Clamp(0.4f + 0.6f * tractionAuthority, 0.45f, 1f) - _yawVel) * yawAlpha;
             if (!activeDrive && _bodyVelXZ.LengthSquared() < 1e-4f) _bodyVelXZ = Vector2.Zero;
         }
 
@@ -441,8 +616,13 @@ public sealed class GiantCrabWalker
         if (_bodyVelXZ.LengthSquared() > 1e-6f)
         {
             Vector3 candidate = BodyCenter + new Vector3(_bodyVelXZ.X * Dt, 0f, _bodyVelXZ.Y * Dt);
-            if (CanTravelTo(world, candidate, Heading))
+            if (CanTravelTo(world, candidate, Heading, out float stepLiftY))
             {
+                if (stepLiftY > 0f)
+                {
+                    _stepClearanceBoost = MathF.Max(_stepClearanceBoost, stepLiftY);
+                    candidate.Y += MathF.Min(stepLiftY, 0.5f);
+                }
                 BodyCenter = candidate;
                 Blocked = false;
                 BlockedTicks = 0;
@@ -453,20 +633,44 @@ public sealed class GiantCrabWalker
                 bool movedSlide = false;
                 if (LastBlockReason == CrabBlockReason.DeckOverlap)
                 {
-                    float minSlideSpeed = 0.25f * Speed;
-                    Vector3 slideX = BodyCenter + new Vector3(_bodyVelXZ.X * Dt * 0.65f, 0f, 0f);
-                    Vector3 slideZ = BodyCenter + new Vector3(0f, 0f, _bodyVelXZ.Y * Dt * 0.65f);
-                    if (MathF.Abs(_bodyVelXZ.X) > MathF.Abs(_bodyVelXZ.Y) && MathF.Abs(_bodyVelXZ.X) > minSlideSpeed && CanTravelTo(world, slideX, Heading))
+                    float minSlideSpeed = _hasDirectSteer ? (0.05f * Speed) : (0.25f * Speed);
+                    float slideScale = _hasDirectSteer ? 0.75f : 0.65f;
+                    Vector3 slideX = BodyCenter + new Vector3(_bodyVelXZ.X * Dt * slideScale, 0f, 0f);
+                    Vector3 slideZ = BodyCenter + new Vector3(0f, 0f, _bodyVelXZ.Y * Dt * slideScale);
+                    bool tryXFirst = MathF.Abs(_bodyVelXZ.X) >= MathF.Abs(_bodyVelXZ.Y);
+                    if (tryXFirst)
                     {
-                        BodyCenter = slideX;
-                        _bodyVelXZ = new Vector2(_bodyVelXZ.X * 0.65f, 0f);
-                        movedSlide = true;
+                        if (MathF.Abs(_bodyVelXZ.X) > minSlideSpeed && CanTravelTo(world, slideX, Heading, out float liftX))
+                        {
+                            if (liftX > 0f) { _stepClearanceBoost = MathF.Max(_stepClearanceBoost, liftX); slideX.Y += MathF.Min(liftX, 0.5f); }
+                            BodyCenter = slideX;
+                            _bodyVelXZ = new Vector2(_bodyVelXZ.X * slideScale, 0f);
+                            movedSlide = true;
+                        }
+                        else if (_hasDirectSteer && MathF.Abs(_bodyVelXZ.Y) > minSlideSpeed && CanTravelTo(world, slideZ, Heading, out float liftZ))
+                        {
+                            if (liftZ > 0f) { _stepClearanceBoost = MathF.Max(_stepClearanceBoost, liftZ); slideZ.Y += MathF.Min(liftZ, 0.5f); }
+                            BodyCenter = slideZ;
+                            _bodyVelXZ = new Vector2(0f, _bodyVelXZ.Y * slideScale);
+                            movedSlide = true;
+                        }
                     }
-                    else if (MathF.Abs(_bodyVelXZ.Y) > minSlideSpeed && CanTravelTo(world, slideZ, Heading))
+                    else
                     {
-                        BodyCenter = slideZ;
-                        _bodyVelXZ = new Vector2(0f, _bodyVelXZ.Y * 0.65f);
-                        movedSlide = true;
+                        if (MathF.Abs(_bodyVelXZ.Y) > minSlideSpeed && CanTravelTo(world, slideZ, Heading, out float liftZ))
+                        {
+                            if (liftZ > 0f) { _stepClearanceBoost = MathF.Max(_stepClearanceBoost, liftZ); slideZ.Y += MathF.Min(liftZ, 0.5f); }
+                            BodyCenter = slideZ;
+                            _bodyVelXZ = new Vector2(0f, _bodyVelXZ.Y * slideScale);
+                            movedSlide = true;
+                        }
+                        else if (_hasDirectSteer && MathF.Abs(_bodyVelXZ.X) > minSlideSpeed && CanTravelTo(world, slideX, Heading, out float liftX))
+                        {
+                            if (liftX > 0f) { _stepClearanceBoost = MathF.Max(_stepClearanceBoost, liftX); slideX.Y += MathF.Min(liftX, 0.5f); }
+                            BodyCenter = slideX;
+                            _bodyVelXZ = new Vector2(_bodyVelXZ.X * slideScale, 0f);
+                            movedSlide = true;
+                        }
                     }
                 }
 
@@ -487,7 +691,7 @@ public sealed class GiantCrabWalker
         }
         else
         {
-            if (activeDrive && PlantedFootCount < 2)
+            if (activeDrive && PlantedFootCount < 2 && _surgeHeight <= 0.15f)
             {
                 Blocked = true;
                 BlockedTicks++;
@@ -500,16 +704,19 @@ public sealed class GiantCrabWalker
         }
 
         _swingFoundNoGround = false;
-        bool walking = activeDrive || _bodyVelXZ.LengthSquared() > 0.04f;
+        bool isTurning = MathF.Abs(_yawVel) > 0.05f || MathF.Abs(targetYawRate) > 0.05f;
+        bool walking = activeDrive || _bodyVelXZ.LengthSquared() > 0.04f || isTurning;
 
         // --- Gait & smooth stride recovery ---
         float duty = _settings.DutyFactor;
         float swingSeconds = MathF.Max(Dt, _swingSeconds);
         float maxReach = MaxLegReachRatio * LegLength;
-        float recoveryReachSq = (0.88f * maxReach) * (0.88f * maxReach);
-        float idleRecoverySq = (0.75f * StrideLength) * (0.75f * StrideLength);
+        float stretchRatio = (isTurning || _directHas2DMove) ? 0.78f : 0.88f;
+        float recoveryReachSq = (stretchRatio * maxReach) * (stretchRatio * maxReach);
+        float idleRecoverySq = (0.65f * StrideLength) * (0.65f * StrideLength);
         int minSupportFeet = Math.Max(2, (LegCount / 2) - 1);
         int currentPlanted = PlantedFootCount;
+        float groundProbeHipY = BodyCenter.Y - _surgeHeight;
 
         for (int i = 0; i < LegCount; i++)
         {
@@ -527,28 +734,35 @@ public sealed class GiantCrabWalker
                 // Preserve stance stability: never drop below minimum planted support unless a leg is overstretched
                 if (!overstretched && currentPlanted <= minSupportFeet) continue;
 
-                // Lift-off: predict landing ahead along actual body velocity (or heading if starting with throttle)
-                bool hasLinearCommand = !_hasDirectSteer || _directHasTargetHeading || MathF.Abs(_directThrottle) > 0.01f;
+                // Lift-off: predict landing ahead along actual 2D velocity (or desired 2D velocity) + angular turn lead
                 Vector3 velLead = _bodyVelXZ.LengthSquared() > 0.04f
                     ? new Vector3(_bodyVelXZ.X, 0f, _bodyVelXZ.Y)
-                    : (activeDrive && hasLinearCommand
-                        ? new Vector3(MathF.Sin(Heading), 0f, MathF.Cos(Heading)) * (Speed * (_hasDirectSteer && _directThrottle < 0f ? -0.65f : 1f))
+                    : (activeDrive
+                        ? new Vector3(desiredVelXZ.X, 0f, desiredVelXZ.Y)
                         : Vector3.Zero);
-                float predictedHeading = WrapAngle(Heading + (_yawVel * swingSeconds * 0.5f));
+                float predictedHeading = WrapAngle(Heading + (_yawVel * swingSeconds * 0.65f));
                 Vector3 predicted = overstretched
-                    ? BodyCenter
+                    ? BodyCenter + velLead * (0.35f * swingSeconds)
                     : BodyCenter + velLead * swingSeconds + (velLead.LengthSquared() > 0.01f ? Vector3.Normalize(velLead) * (0.5f * StrideLength) : Vector3.Zero);
                 Vector3 n = NeutralWorld(i, predicted, predictedHeading);
-                if (!TerrainTop(world, n.X, n.Z, BodyCenter.Y, out float top))
+                if (!TerrainTop(world, n.X, n.Z, groundProbeHipY, out float top))
                 {
-                    // Fallback closer to neutral hip before giving up on ground
+                    // Fallback closer to neutral hip and tight body edge before reporting no ground
                     Vector3 fallbackN = NeutralWorld(i, BodyCenter, predictedHeading);
-                    if (!TerrainTop(world, fallbackN.X, fallbackN.Z, BodyCenter.Y, out top))
+                    if (!TerrainTop(world, fallbackN.X, fallbackN.Z, groundProbeHipY, out top))
                     {
-                        _swingFoundNoGround = true;
-                        continue;
+                        Vector3 tightN = 0.5f * (BodyCenter + fallbackN);
+                        if (!TerrainTop(world, tightN.X, tightN.Z, groundProbeHipY, out top))
+                        {
+                            _swingFoundNoGround = true;
+                            continue;
+                        }
+                        n = tightN;
                     }
-                    n = fallbackN;
+                    else
+                    {
+                        n = fallbackN;
+                    }
                 }
                 _swingFrom[i] = _feet[i];
                 _swingTo[i] = new Vector3(n.X, top, n.Z);
@@ -562,7 +776,7 @@ public sealed class GiantCrabWalker
                 float u = Math.Clamp(_swingElapsed[i] / swingSeconds, 0f, 1f);
                 if (u >= 0.999f)
                 {
-                    if (TerrainTop(world, _swingTo[i].X, _swingTo[i].Z, BodyCenter.Y, out float finalTop))
+                    if (TerrainTop(world, _swingTo[i].X, _swingTo[i].Z, groundProbeHipY, out float finalTop))
                     {
                         _feet[i] = new Vector3(_swingTo[i].X, finalTop, _swingTo[i].Z);
                     }
@@ -578,7 +792,7 @@ public sealed class GiantCrabWalker
                 {
                     float s = u * u * (3f - 2f * u);
                     Vector3 p = Vector3.Lerp(_swingFrom[i], _swingTo[i], s);
-                    p.Y += MathF.Sin(MathF.PI * u) * SwingLiftFraction * LegLength;
+                    p.Y += MathF.Sin(MathF.PI * u) * SwingLiftFraction * LegLength + (0.35f * _surgeHeight);
                     _feet[i] = p;
                 }
             }
@@ -657,6 +871,11 @@ public sealed class GiantCrabWalker
             float cosTheta = Math.Clamp(normal.Y, 0.05f, 1f);
             float tanTheta = MathF.Sqrt(MathF.Max(0f, 1f - cosTheta * cosTheta)) / cosTheta;
             float coulombReserve = Math.Clamp(1f - (tanTheta / MathF.Max(mu, 0.05f)), 0f, 1f);
+            // Hooked crab dactyl claws maintain mechanical grip on rocky/earthy 1:1 voxel stairs (except slick ice/fluid)
+            if (below.Material != MaterialId.SolidIce && !atFoot.IsFluid)
+            {
+                coulombReserve = MathF.Max(coulombReserve, 0.38f);
+            }
             float materialGrip = Math.Clamp(mu / 0.65f, 0.18f, 1f);
             float traction = Math.Clamp(cosTheta * coulombReserve * materialGrip, 0f, 1f);
 
@@ -729,9 +948,16 @@ public sealed class GiantCrabWalker
             slopeZ *= k;
         }
 
-        // The body follows the foot plane as a critically damped spring with a time constant of one swing. Position
-        // and velocity stay continuous, so a touchdown on a 1 m voxel step does not throw a rider off the deck.
-        float targetY = a + _settings.BodyClearanceRatio * LegLength;
+        // The body follows the foot plane as a critically damped spring, fast enough to climb 1-2m voxel stairs without
+        // clipping while keeping position and velocity continuous so riders stay planted on the deck.
+        float baseTargetY = a + _settings.BodyClearanceRatio * LegLength;
+        if (_hasPrevBaseTargetY && _surgeHeight > 0f && baseTargetY > _prevBaseTargetY)
+        {
+            _surgeHeight = MathF.Max(0f, _surgeHeight - (baseTargetY - _prevBaseTargetY));
+        }
+        _prevBaseTargetY = baseTargetY;
+        _hasPrevBaseTargetY = true;
+        float targetY = baseTargetY + _surgeHeight + _stepClearanceBoost;
         if (applyToDeckTwice)
         {
             _slopeX = slopeX;
@@ -740,8 +966,8 @@ public sealed class GiantCrabWalker
         }
         else
         {
-            // The semi-implicit spring is stable for w·Dt ≤ 1: limit w to half of that bound.
-            float w = MathF.Min(1f / _swingSeconds, 0.5f / Dt);
+            // The semi-implicit spring is stable for w·Dt ≤ 1: limit w to 0.35 / Dt.
+            float w = Math.Clamp(4.0f / MathF.Max(0.1f, _swingSeconds), 3.5f, 0.35f / Dt);
             float bodyY = BodyCenter.Y;
             Follow(ref bodyY, ref _bodyVy, targetY, w);
             Follow(ref _slopeX, ref _slopeVx, slopeX, w);

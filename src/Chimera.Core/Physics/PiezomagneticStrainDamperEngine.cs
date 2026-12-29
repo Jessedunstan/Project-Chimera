@@ -1175,8 +1175,12 @@ public sealed class PiezomagneticStrainDamperEngine
         }
 
         uCell.SubstrateMoisture01 = Math.Clamp(v.Sliders.MoistureSlider, 0.0f, 1.0f);
-        uCell.ThermalConductivityWmk = v.Material == MaterialId.SolidIce ? 2.22f :
-            (v.IsFluid ? 0.6f : (v.IsSolid ? 2.5f : 0.8f));
+        RawMaterialProperties matProps = MaterialRegistry.GetProperties(v.Material);
+        uCell.ThermalConductivityWmk = v.IsFluid
+            ? 0.6f
+            : (v.IsSolid
+                ? (matProps.Category == MaterialCategory.Liquid || (matProps.BreakShape == SingleVoxelBreakShape.IceShard && matProps.SolidDensity >= 700.0f) ? 2.22f : 2.5f)
+                : 0.8f);
 
         float tempK = v.TemperatureK > 0 ? v.TemperatureK : AmbientCavernTempK;
         float cap = UnifiedCellState.DefaultThermalCapacityJPerK + (MathF.Max(0.0f, uCell.WaterMassKg) * 4184.0f);

@@ -58,6 +58,17 @@ public readonly struct SoilFertilitySample : IEquatable<SoilFertilitySample>
 }
 
 /// <summary>
+/// Vertical jungle/forest canopy stratum for layered emergent, mid-story, and understory generation.
+/// </summary>
+public enum ForestCanopyStratum : byte
+{
+    Auto = 0,
+    Emergent = 1,
+    MidStory = 2,
+    Understory = 3
+}
+
+/// <summary>
 /// Procedural botanical &amp; xenobotanical species catalog (14 distinct species, 0..13).
 /// Preserves legacy 0=Oak, 1=Conifer, 2=Krummholz indices for full backward compatibility.
 /// </summary>
@@ -567,19 +578,19 @@ public static class ProceduralTreeGenomeEngine
                 leafColorLinear: new Vector3(0.26f, 0.48f, 0.15f), leafTipColorLinear: new Vector3(0.44f, 0.60f, 0.21f),
                 bioluminescenceIntensity: 0.0f, bioluminescenceColorLinear: Vector3.Zero),
 
-            // 6: BanyanStrangler — Broad cathedral umbrella with hanging aerial prop roots
+            // 6: BanyanStrangler — Colossal cathedral umbrella with flared buttresses, hanging prop roots, & bioluminescent epiphyte vines
             new TreeSpeciesGenomeProfile(
                 ProceduralTreeSpecies.BanyanStrangler, TreeCrownProfile.Umbrella,
                 MaterialId.WoodOak, MaterialId.FloraLeaves,
-                leafCardStyleIndex: 6, maxBranchOrder: 3, isAlien: 0, isGiant: 0,
-                minHeightMeters: 11.0f, maxHeightMeters: 32.0f, baseRadiusRatio: 0.078f, canopyRadiusRatio: 0.72f,
-                crownStartFraction: 0.46f, buttressFlareStrength: 1.85f,
-                branchDroop: 0.12f, branchCurl: 0.38f, branchTwistRad: 0.55f, phyllotaxisSpiralAngleRad: GoldenAngleRad,
+                leafCardStyleIndex: 6, maxBranchOrder: 3, isAlien: 0, isGiant: 1,
+                minHeightMeters: 22.0f, maxHeightMeters: 58.0f, baseRadiusRatio: 0.068f, canopyRadiusRatio: 0.56f,
+                crownStartFraction: 0.44f, buttressFlareStrength: 2.85f,
+                branchDroop: 0.14f, branchCurl: 0.38f, branchTwistRad: 0.55f, phyllotaxisSpiralAngleRad: GoldenAngleRad,
                 barkHue01: 0.09f, barkRoughness01: 0.78f,
                 barkColorLinear: new Vector3(0.39f, 0.33f, 0.25f), barkHighlightLinear: new Vector3(0.54f, 0.46f, 0.36f),
-                leafHue01: 0.31f, subsurfaceTranslucency01: 0.58f,
+                leafHue01: 0.31f, subsurfaceTranslucency01: 0.62f,
                 leafColorLinear: new Vector3(0.14f, 0.46f, 0.16f), leafTipColorLinear: new Vector3(0.28f, 0.64f, 0.22f),
-                bioluminescenceIntensity: 0.0f, bioluminescenceColorLinear: Vector3.Zero),
+                bioluminescenceIntensity: 1.35f, bioluminescenceColorLinear: new Vector3(0.18f, 0.88f, 0.72f)),
 
             // 7: SilverBirch — Slender white-barked curving column with luminous golden-green canopy
             new TreeSpeciesGenomeProfile(
@@ -609,41 +620,41 @@ public static class ProceduralTreeGenomeEngine
                 leafColorLinear: new Vector3(0.24f, 0.82f, 0.98f), leafTipColorLinear: new Vector3(0.84f, 0.96f, 1.00f),
                 bioluminescenceIntensity: 2.85f, bioluminescenceColorLinear: new Vector3(0.28f, 0.86f, 1.00f)),
 
-            // 9: AlienBioluminescentWillow — Pandora-inspired luminous cyan-magenta weeping willow
+            // 9: AlienBioluminescentWillow — Pandora-inspired luminous cyan-magenta weeping mega-willow
             new TreeSpeciesGenomeProfile(
                 ProceduralTreeSpecies.AlienBioluminescentWillow, TreeCrownProfile.Weeping,
                 MaterialId.FloraVine, MaterialId.FloraBioluminescentFungus,
-                leafCardStyleIndex: 9, maxBranchOrder: 3, isAlien: 1, isGiant: 0,
-                minHeightMeters: 12.0f, maxHeightMeters: 44.0f, baseRadiusRatio: 0.048f, canopyRadiusRatio: 0.56f,
-                crownStartFraction: 0.40f, buttressFlareStrength: 1.25f,
+                leafCardStyleIndex: 9, maxBranchOrder: 3, isAlien: 1, isGiant: 1,
+                minHeightMeters: 24.0f, maxHeightMeters: 58.0f, baseRadiusRatio: 0.052f, canopyRadiusRatio: 0.52f,
+                crownStartFraction: 0.40f, buttressFlareStrength: 2.55f,
                 branchDroop: 0.95f, branchCurl: 0.42f, branchTwistRad: 0.48f, phyllotaxisSpiralAngleRad: GoldenAngleRad,
                 barkHue01: 0.72f, barkRoughness01: 0.46f,
                 barkColorLinear: new Vector3(0.16f, 0.14f, 0.28f), barkHighlightLinear: new Vector3(0.32f, 0.48f, 0.78f),
                 leafHue01: 0.54f, subsurfaceTranslucency01: 0.88f,
                 leafColorLinear: new Vector3(0.12f, 0.78f, 0.86f), leafTipColorLinear: new Vector3(0.86f, 0.36f, 0.94f),
-                bioluminescenceIntensity: 3.40f, bioluminescenceColorLinear: new Vector3(0.22f, 0.92f, 0.98f)),
+                bioluminescenceIntensity: 3.65f, bioluminescenceColorLinear: new Vector3(0.22f, 0.92f, 0.98f)),
 
             // 10: AlienSporeUmbrella — Monumental glowing mushroom/fungal parasol with ribbed under-gill glow
             new TreeSpeciesGenomeProfile(
                 ProceduralTreeSpecies.AlienSporeUmbrella, TreeCrownProfile.Umbrella,
                 MaterialId.WoodTowerCap, MaterialId.FloraSporeCap,
                 leafCardStyleIndex: 10, maxBranchOrder: 2, isAlien: 1, isGiant: 0,
-                minHeightMeters: 10.0f, maxHeightMeters: 40.0f, baseRadiusRatio: 0.068f, canopyRadiusRatio: 0.64f,
-                crownStartFraction: 0.76f, buttressFlareStrength: 1.15f,
+                minHeightMeters: 12.0f, maxHeightMeters: 46.0f, baseRadiusRatio: 0.068f, canopyRadiusRatio: 0.64f,
+                crownStartFraction: 0.66f, buttressFlareStrength: 1.95f,
                 branchDroop: 0.12f, branchCurl: 0.14f, branchTwistRad: 0.22f, phyllotaxisSpiralAngleRad: 0.785398f,
                 barkHue01: 0.78f, barkRoughness01: 0.58f,
                 barkColorLinear: new Vector3(0.68f, 0.62f, 0.74f), barkHighlightLinear: new Vector3(0.86f, 0.82f, 0.92f),
                 leafHue01: 0.82f, subsurfaceTranslucency01: 0.84f,
                 leafColorLinear: new Vector3(0.58f, 0.16f, 0.74f), leafTipColorLinear: new Vector3(0.98f, 0.48f, 0.68f),
-                bioluminescenceIntensity: 2.45f, bioluminescenceColorLinear: new Vector3(0.92f, 0.34f, 0.78f)),
+                bioluminescenceIntensity: 2.65f, bioluminescenceColorLinear: new Vector3(0.92f, 0.34f, 0.78f)),
 
             // 11: AlienVoidTendril — Corkscrew helical obsidian-violet tendrils with pulsing void-amber lantern pods
             new TreeSpeciesGenomeProfile(
                 ProceduralTreeSpecies.AlienVoidTendril, TreeCrownProfile.TendrilCluster,
                 MaterialId.FloraVine, MaterialId.FloraBioluminescentFungus,
                 leafCardStyleIndex: 11, maxBranchOrder: 3, isAlien: 1, isGiant: 0,
-                minHeightMeters: 11.0f, maxHeightMeters: 38.0f, baseRadiusRatio: 0.044f, canopyRadiusRatio: 0.44f,
-                crownStartFraction: 0.30f, buttressFlareStrength: 1.10f,
+                minHeightMeters: 14.0f, maxHeightMeters: 48.0f, baseRadiusRatio: 0.044f, canopyRadiusRatio: 0.44f,
+                crownStartFraction: 0.30f, buttressFlareStrength: 1.85f,
                 branchDroop: -0.18f, branchCurl: 0.94f, branchTwistRad: 1.85f, phyllotaxisSpiralAngleRad: 2.094395f,
                 barkHue01: 0.76f, barkRoughness01: 0.32f,
                 barkColorLinear: new Vector3(0.11f, 0.08f, 0.16f), barkHighlightLinear: new Vector3(0.38f, 0.16f, 0.58f),
@@ -656,14 +667,14 @@ public static class ProceduralTreeGenomeEngine
                 ProceduralTreeSpecies.AlienFloatingCanopy, TreeCrownProfile.FloatingCanopy,
                 MaterialId.MalachorV, MaterialId.FloraBioluminescentFungus,
                 leafCardStyleIndex: 12, maxBranchOrder: 3, isAlien: 1, isGiant: 1,
-                minHeightMeters: 22.0f, maxHeightMeters: 74.0f, baseRadiusRatio: 0.036f, canopyRadiusRatio: 0.48f,
-                crownStartFraction: 0.42f, buttressFlareStrength: 1.55f,
+                minHeightMeters: 28.0f, maxHeightMeters: 60.0f, baseRadiusRatio: 0.040f, canopyRadiusRatio: 0.48f,
+                crownStartFraction: 0.42f, buttressFlareStrength: 2.35f,
                 branchDroop: -0.24f, branchCurl: 0.28f, branchTwistRad: 0.65f, phyllotaxisSpiralAngleRad: GoldenAngleRad,
                 barkHue01: 0.50f, barkRoughness01: 0.38f,
                 barkColorLinear: new Vector3(0.74f, 0.80f, 0.86f), barkHighlightLinear: new Vector3(0.32f, 0.92f, 0.84f),
                 leafHue01: 0.46f, subsurfaceTranslucency01: 0.90f,
                 leafColorLinear: new Vector3(0.10f, 0.78f, 0.62f), leafTipColorLinear: new Vector3(0.42f, 1.00f, 0.88f),
-                bioluminescenceIntensity: 2.75f, bioluminescenceColorLinear: new Vector3(0.18f, 0.96f, 0.76f)),
+                bioluminescenceIntensity: 2.95f, bioluminescenceColorLinear: new Vector3(0.18f, 0.96f, 0.76f)),
 
             // 13: AlienWorldTree — Colossal 55m-125m+ Mega-Yggdrasil with golden-cyan bioluminescent cloud canopy
             new TreeSpeciesGenomeProfile(
@@ -671,7 +682,7 @@ public static class ProceduralTreeGenomeEngine
                 MaterialId.WoodRedwood, MaterialId.FloraLeaves,
                 leafCardStyleIndex: 13, maxBranchOrder: 3, isAlien: 1, isGiant: 1,
                 minHeightMeters: 55.0f, maxHeightMeters: 125.0f, baseRadiusRatio: 0.048f, canopyRadiusRatio: 0.28f,
-                crownStartFraction: 0.44f, buttressFlareStrength: 2.75f,
+                crownStartFraction: 0.44f, buttressFlareStrength: 3.10f,
                 branchDroop: 0.08f, branchCurl: 0.32f, branchTwistRad: 0.42f, phyllotaxisSpiralAngleRad: GoldenAngleRad,
                 barkHue01: 0.11f, barkRoughness01: 0.70f,
                 barkColorLinear: new Vector3(0.42f, 0.32f, 0.20f), barkHighlightLinear: new Vector3(0.84f, 0.68f, 0.30f),
@@ -847,57 +858,77 @@ public static class ProceduralTreeGenomeEngine
         float weirdness = 0.0f,
         bool allowGiant = true)
     {
-        ulong treeSeed = Mix64(worldSeed ^ ((ulong)(uint)rootX * 0x9E3779B97F4A7C15UL) ^ ((ulong)(uint)rootZ * 0xD1B54A32D192ED03UL));
+        return GenerateGenome(worldSeed, rootX, rootZ, in soil, biome, weirdness, allowGiant, ForestCanopyStratum.Auto);
+    }
+
+    /// <summary>
+    /// Stratum- and biome-aware deterministic genome generator mapping emergent mega-canopy (35-60m+),
+    /// mid-story (12-28m), and dense understory (3-11m) species across all 14 <see cref="ProceduralTreeSpecies"/>.
+    /// Strictly 0-byte GC allocation.
+    /// </summary>
+    public static TreeGenomeParams GenerateGenome(
+        ulong worldSeed,
+        int rootX,
+        int rootZ,
+        in SoilFertilitySample soil,
+        BiomeId biome,
+        float weirdness,
+        bool allowGiant,
+        ForestCanopyStratum stratum)
+    {
+        ulong treeSeed = Mix64(worldSeed ^ ((ulong)(uint)rootX * 0x9E3779B97F4A7C15UL) ^ ((ulong)(uint)rootZ * 0xD1B54A32D192ED03UL) ^ ((ulong)stratum * 0x94D049BB133111EBUL));
         float fertility = soil.ComputeCompositeFertility01();
         float windStress = soil.WindExposure01;
         float speciesRoll = Hash01(treeSeed ^ 0x517CC1B727220A95UL);
-        float anomalyRoll = Hash01(treeSeed ^ 0xA24BAED4963EE407UL);
-
-        // Regional 250m-scale grove pocket hash so Giant & Alien groves also emerge in fertile/weird pockets on standard seeds
-        int groveCellX = rootX >> 7; // 128m macro-grove cells
-        int groveCellZ = rootZ >> 7;
-        ulong groveHash = Mix64(worldSeed ^ ((ulong)(uint)groveCellX * 0xBF58476D1CE4E5B9UL) ^ ((ulong)(uint)groveCellZ * 0x94D049BB133111EBUL));
-        float groveRoll = Hash01(groveHash ^ 0x3C6EF372FE94F82BUL);
-        bool inWeirdGrove = weirdness >= 0.34f || groveRoll >= 0.84f;
-        bool inGiantGrove = groveRoll >= 0.72f && groveRoll < 0.84f;
 
         ProceduralTreeSpecies species;
         bool useLegacyCompactScale = false;
+        float scaleMultiplier = 1.0f;
+        float minHeightOverride = 0.0f;
+        float maxHeightOverride = 0.0f;
 
         switch (biome)
         {
             case BiomeId.GiantRedwoodCanopyGrove:
-                if (allowGiant && speciesRoll < 0.58f)
+                if (allowGiant && speciesRoll < 0.72f)
                 {
-                    species = (weirdness >= 0.35f && anomalyRoll < 0.24f)
+                    species = speciesRoll < 0.30f
                         ? ProceduralTreeSpecies.AlienWorldTree
                         : ProceduralTreeSpecies.GiantRedwood;
+                    if (stratum == ForestCanopyStratum.Emergent)
+                    {
+                        minHeightOverride = 35.0f;
+                        maxHeightOverride = 60.0f;
+                    }
                 }
-                else if (speciesRoll < 0.80f)
+                else if (speciesRoll < 0.86f)
                 {
-                    species = ProceduralTreeSpecies.AlpineConifer;
+                    species = ProceduralTreeSpecies.AlienBioluminescentWillow;
                 }
                 else
                 {
-                    species = ProceduralTreeSpecies.AncientOak;
-                    useLegacyCompactScale = true;
+                    species = ProceduralTreeSpecies.AlpineConifer;
                 }
                 break;
 
             case BiomeId.OldGrowthTaiga:
-                if (allowGiant && soil.MineralDepthMeters >= 2.0f && speciesRoll < 0.26f)
+                if (allowGiant && speciesRoll < 0.45f)
                 {
-                    species = ProceduralTreeSpecies.GiantRedwood;
+                    species = speciesRoll < 0.25f ? ProceduralTreeSpecies.GiantRedwood : ProceduralTreeSpecies.AlienWorldTree;
                 }
                 else if (windStress > 0.72f)
                 {
                     species = ProceduralTreeSpecies.WindblownKrummholz;
                     useLegacyCompactScale = true;
                 }
-                else if (speciesRoll < 0.82f)
+                else if (speciesRoll < 0.72f)
                 {
                     species = ProceduralTreeSpecies.AlpineConifer;
                     useLegacyCompactScale = soil.MineralDepthMeters < 2.2f;
+                }
+                else if (speciesRoll < 0.88f)
+                {
+                    species = ProceduralTreeSpecies.AlienBioluminescentWillow;
                 }
                 else
                 {
@@ -906,8 +937,12 @@ public static class ProceduralTreeGenomeEngine
                 break;
 
             case BiomeId.PandoraFloatingIslands:
-                if (allowGiant && anomalyRoll < 0.24f)
+                if (allowGiant || stratum == ForestCanopyStratum.Emergent)
+                {
                     species = speciesRoll < 0.45f ? ProceduralTreeSpecies.AlienWorldTree : ProceduralTreeSpecies.AlienFloatingCanopy;
+                    minHeightOverride = 35.0f;
+                    maxHeightOverride = 60.0f;
+                }
                 else if (speciesRoll < 0.34f)
                     species = ProceduralTreeSpecies.AlienBioluminescentWillow;
                 else if (speciesRoll < 0.62f)
@@ -919,7 +954,7 @@ public static class ProceduralTreeGenomeEngine
                 break;
 
             case BiomeId.MushroomFields:
-                if (speciesRoll < 0.56f)
+                if (speciesRoll < 0.50f)
                     species = ProceduralTreeSpecies.AlienSporeUmbrella;
                 else if (speciesRoll < 0.80f)
                     species = ProceduralTreeSpecies.AlienBioluminescentWillow;
@@ -935,44 +970,108 @@ public static class ProceduralTreeGenomeEngine
 
             case BiomeId.Jungle:
             case BiomeId.BambooJungle:
-                if (allowGiant && soil.MineralDepthMeters >= 2.8f && anomalyRoll < 0.14f)
-                    species = ProceduralTreeSpecies.GiantRedwood;
-                else if (inWeirdGrove && anomalyRoll < 0.22f)
-                    species = speciesRoll < 0.50f ? ProceduralTreeSpecies.AlienBioluminescentWillow : ProceduralTreeSpecies.AlienSporeUmbrella;
-                else if (speciesRoll < 0.42f)
-                    species = ProceduralTreeSpecies.BanyanStrangler;
-                else if (speciesRoll < 0.68f)
-                    species = ProceduralTreeSpecies.WeepingWillow;
+                if (stratum == ForestCanopyStratum.Understory)
+                {
+                    // Dense tropical understory (3.5m - 10.5m): glowing spore umbrellas, void tendrils, weeping saplings, lush broadleaves
+                    if (speciesRoll < 0.30f)
+                        species = ProceduralTreeSpecies.AlienSporeUmbrella;
+                    else if (speciesRoll < 0.56f)
+                        species = ProceduralTreeSpecies.AlienVoidTendril;
+                    else if (speciesRoll < 0.78f)
+                        species = ProceduralTreeSpecies.AlienBioluminescentWillow;
+                    else if (speciesRoll < 0.90f)
+                        species = ProceduralTreeSpecies.WeepingWillow;
+                    else
+                        species = ProceduralTreeSpecies.AncientOak;
+
+                    minHeightOverride = 3.5f;
+                    maxHeightOverride = 10.5f;
+                }
+                else if (stratum == ForestCanopyStratum.MidStory)
+                {
+                    // Mid-story canopy (12m - 27m): spreading banyans, luminous willows, fungal parasols
+                    if (speciesRoll < 0.36f)
+                        species = ProceduralTreeSpecies.BanyanStrangler;
+                    else if (speciesRoll < 0.62f)
+                        species = ProceduralTreeSpecies.AlienBioluminescentWillow;
+                    else if (speciesRoll < 0.78f)
+                        species = ProceduralTreeSpecies.WeepingWillow;
+                    else if (speciesRoll < 0.90f)
+                        species = ProceduralTreeSpecies.AlienSporeUmbrella;
+                    else
+                        species = ProceduralTreeSpecies.AlienVoidTendril;
+
+                    minHeightOverride = 12.0f;
+                    maxHeightOverride = 27.0f;
+                }
+                else if (stratum == ForestCanopyStratum.Emergent || allowGiant)
+                {
+                    // Emergent Avatar-style mega-trees (35m - 60m): colossal buttressed banyans, bioluminescent mega-willows, floating canopies
+                    if (speciesRoll < 0.40f)
+                        species = ProceduralTreeSpecies.BanyanStrangler;
+                    else if (speciesRoll < 0.68f)
+                        species = ProceduralTreeSpecies.AlienBioluminescentWillow;
+                    else if (speciesRoll < 0.82f)
+                        species = ProceduralTreeSpecies.AlienFloatingCanopy;
+                    else if (speciesRoll < 0.92f)
+                        species = ProceduralTreeSpecies.AlienWorldTree;
+                    else
+                        species = ProceduralTreeSpecies.GiantRedwood;
+
+                    minHeightOverride = 35.0f;
+                    maxHeightOverride = 60.0f;
+                }
                 else
-                    species = ProceduralTreeSpecies.AncientOak;
+                {
+                    if (speciesRoll < 0.42f)
+                        species = ProceduralTreeSpecies.BanyanStrangler;
+                    else if (speciesRoll < 0.70f)
+                        species = ProceduralTreeSpecies.AlienBioluminescentWillow;
+                    else if (speciesRoll < 0.88f)
+                        species = ProceduralTreeSpecies.WeepingWillow;
+                    else
+                        species = ProceduralTreeSpecies.AlienSporeUmbrella;
+
+                    minHeightOverride = 12.0f;
+                    maxHeightOverride = 28.0f;
+                }
                 break;
 
             case BiomeId.Swamp:
             case BiomeId.MangroveSwamp:
             case BiomeId.DfMarsh:
-                if (inWeirdGrove && anomalyRoll < 0.24f)
-                    species = speciesRoll < 0.50f ? ProceduralTreeSpecies.AlienSporeUmbrella : ProceduralTreeSpecies.AlienBioluminescentWillow;
-                else if (speciesRoll < 0.46f)
-                    species = ProceduralTreeSpecies.WeepingWillow;
-                else if (speciesRoll < 0.82f)
-                    species = ProceduralTreeSpecies.BanyanStrangler;
-                else
+                if (stratum == ForestCanopyStratum.Emergent || allowGiant)
                 {
-                    species = ProceduralTreeSpecies.AncientOak;
-                    useLegacyCompactScale = true;
+                    species = speciesRoll < 0.52f ? ProceduralTreeSpecies.BanyanStrangler : ProceduralTreeSpecies.AlienBioluminescentWillow;
+                    minHeightOverride = 35.0f;
+                    maxHeightOverride = 56.0f;
                 }
+                else if (speciesRoll < 0.28f)
+                    species = ProceduralTreeSpecies.AlienBioluminescentWillow;
+                else if (speciesRoll < 0.48f)
+                    species = ProceduralTreeSpecies.AlienSporeUmbrella;
+                else if (speciesRoll < 0.74f)
+                    species = ProceduralTreeSpecies.WeepingWillow;
+                else
+                    species = ProceduralTreeSpecies.BanyanStrangler;
                 break;
 
             case BiomeId.BirchForest:
-                if (speciesRoll < 0.76f)
+                if (stratum == ForestCanopyStratum.Emergent || allowGiant)
+                {
+                    species = speciesRoll < 0.55f ? ProceduralTreeSpecies.AlienFloatingCanopy : ProceduralTreeSpecies.BanyanStrangler;
+                    minHeightOverride = 35.0f;
+                    maxHeightOverride = 56.0f;
+                }
+                else if (speciesRoll < 0.62f)
                     species = ProceduralTreeSpecies.SilverBirch;
-                else if (speciesRoll < 0.92f)
+                else if (speciesRoll < 0.82f)
+                    species = ProceduralTreeSpecies.AlienBioluminescentWillow;
+                else
                 {
                     species = ProceduralTreeSpecies.AncientOak;
                     useLegacyCompactScale = true;
                 }
-                else
-                    species = ProceduralTreeSpecies.WeepingWillow;
                 break;
 
             case BiomeId.Savanna:
@@ -992,14 +1091,20 @@ public static class ProceduralTreeGenomeEngine
                 break;
 
             case BiomeId.DarkForest:
-                if (allowGiant && soil.MineralDepthMeters >= 3.0f && anomalyRoll < 0.16f)
-                    species = inWeirdGrove ? ProceduralTreeSpecies.AlienWorldTree : ProceduralTreeSpecies.GiantRedwood;
-                else if (inWeirdGrove && anomalyRoll < 0.34f)
-                    species = speciesRoll < 0.50f ? ProceduralTreeSpecies.AlienSporeUmbrella : ProceduralTreeSpecies.AlienVoidTendril;
+                if (stratum == ForestCanopyStratum.Emergent || allowGiant)
+                {
+                    species = speciesRoll < 0.45f
+                        ? ProceduralTreeSpecies.AlienWorldTree
+                        : (speciesRoll < 0.75f ? ProceduralTreeSpecies.BanyanStrangler : ProceduralTreeSpecies.GiantRedwood);
+                    minHeightOverride = 35.0f;
+                    maxHeightOverride = 60.0f;
+                }
                 else if (speciesRoll < 0.30f)
-                    species = ProceduralTreeSpecies.BanyanStrangler;
-                else if (speciesRoll < 0.48f)
-                    species = ProceduralTreeSpecies.WeepingWillow;
+                    species = ProceduralTreeSpecies.AlienSporeUmbrella;
+                else if (speciesRoll < 0.54f)
+                    species = ProceduralTreeSpecies.AlienVoidTendril;
+                else if (speciesRoll < 0.76f)
+                    species = ProceduralTreeSpecies.AlienBioluminescentWillow;
                 else
                 {
                     species = ProceduralTreeSpecies.AncientOak;
@@ -1010,14 +1115,14 @@ public static class ProceduralTreeGenomeEngine
             case BiomeId.Taiga:
             case BiomeId.SnowyTundra:
             case BiomeId.StonyShore:
-                if (inWeirdGrove && windStress < 0.50f && anomalyRoll < 0.18f)
-                    species = ProceduralTreeSpecies.AlienCrystalSpire;
-                else if (windStress > 0.68f || fertility < 0.28f)
+                if (windStress > 0.68f || fertility < 0.28f)
                 {
                     species = ProceduralTreeSpecies.WindblownKrummholz;
                     useLegacyCompactScale = true;
                 }
-                else if (speciesRoll < 0.16f)
+                else if (speciesRoll < 0.18f)
+                    species = ProceduralTreeSpecies.AlienCrystalSpire;
+                else if (speciesRoll < 0.32f)
                     species = ProceduralTreeSpecies.SilverBirch;
                 else
                 {
@@ -1028,14 +1133,14 @@ public static class ProceduralTreeGenomeEngine
 
             case BiomeId.WindsweptHills:
             case BiomeId.Meadow:
-                if (inWeirdGrove && anomalyRoll < 0.18f)
-                    species = ProceduralTreeSpecies.AlienCrystalSpire;
-                else if (windStress > 0.55f || fertility < 0.32f)
+                if (windStress > 0.55f || fertility < 0.32f)
                 {
                     species = ProceduralTreeSpecies.WindblownKrummholz;
                     useLegacyCompactScale = true;
                 }
-                else if (speciesRoll < 0.55f)
+                else if (speciesRoll < 0.24f)
+                    species = ProceduralTreeSpecies.AlienCrystalSpire;
+                else if (speciesRoll < 0.64f)
                 {
                     species = ProceduralTreeSpecies.AlpineConifer;
                     useLegacyCompactScale = true;
@@ -1046,7 +1151,7 @@ public static class ProceduralTreeGenomeEngine
 
             default:
                 // Temperate Forest / FlowerForest / CherryGrove / Plains / SiltBasin:
-                // Standard oak/conifer/birch/willow stands plus regional Giant Redwood & Alien anomaly groves
+                // Pervasive 35-60m emergent mega-trees, hanging bioluminescent vines, & floating/alien canopy species alongside terrestrial stands
                 if (windStress > 0.68f || fertility < 0.28f)
                 {
                     if (windStress <= 0.72f && soil.MineralDepthMeters >= 1.5f && soil.SlopeDeg < 14.0f && speciesRoll < 0.22f)
@@ -1057,22 +1162,63 @@ public static class ProceduralTreeGenomeEngine
                         useLegacyCompactScale = true;
                     }
                 }
-                else if (allowGiant && (inGiantGrove || (soil.MineralDepthMeters >= 3.2f && soil.Moisture01 >= 0.68f)) && anomalyRoll < 0.18f)
+                else if (stratum == ForestCanopyStratum.Emergent || (allowGiant && soil.Moisture01 >= 0.45f))
                 {
-                    species = ProceduralTreeSpecies.GiantRedwood;
+                    if (speciesRoll < 0.32f)
+                        species = ProceduralTreeSpecies.BanyanStrangler;
+                    else if (speciesRoll < 0.58f)
+                        species = ProceduralTreeSpecies.AlienBioluminescentWillow;
+                    else if (speciesRoll < 0.76f)
+                        species = ProceduralTreeSpecies.AlienFloatingCanopy;
+                    else if (speciesRoll < 0.90f)
+                        species = ProceduralTreeSpecies.AlienWorldTree;
+                    else
+                        species = ProceduralTreeSpecies.GiantRedwood;
+
+                    minHeightOverride = 35.0f;
+                    maxHeightOverride = 60.0f;
                 }
-                else if (inWeirdGrove && anomalyRoll < 0.32f)
+                else if (stratum == ForestCanopyStratum.MidStory)
                 {
-                    int alienChoice = (int)(Mix64(groveHash ^ (uint)(rootX & 15)) % 6UL);
-                    if (!allowGiant && (alienChoice == 4 || alienChoice == 5))
-                        alienChoice = alienChoice == 4 ? 1 : 0; // Keep Giant alien species on coarse giant cells
-                    species = (ProceduralTreeSpecies)(8 + alienChoice);
+                    if (speciesRoll < 0.28f)
+                        species = ProceduralTreeSpecies.AlienBioluminescentWillow;
+                    else if (speciesRoll < 0.50f)
+                        species = ProceduralTreeSpecies.BanyanStrangler;
+                    else if (speciesRoll < 0.68f)
+                        species = ProceduralTreeSpecies.AlienSporeUmbrella;
+                    else if (speciesRoll < 0.84f)
+                        species = ProceduralTreeSpecies.AncientOak;
+                    else
+                        species = ProceduralTreeSpecies.AlpineConifer;
+
+                    minHeightOverride = 12.0f;
+                    maxHeightOverride = 27.0f;
+                }
+                else if (stratum == ForestCanopyStratum.Understory)
+                {
+                    if (speciesRoll < 0.26f)
+                        species = ProceduralTreeSpecies.AlienSporeUmbrella;
+                    else if (speciesRoll < 0.48f)
+                        species = ProceduralTreeSpecies.AlienVoidTendril;
+                    else if (speciesRoll < 0.68f)
+                        species = ProceduralTreeSpecies.AlienBioluminescentWillow;
+                    else if (speciesRoll < 0.85f)
+                        species = ProceduralTreeSpecies.AncientOak;
+                    else
+                        species = ProceduralTreeSpecies.AlpineConifer;
+
+                    minHeightOverride = 3.5f;
+                    maxHeightOverride = 10.5f;
                 }
                 else if (soil.OrganicNitrogen01 >= 0.55f && soil.Moisture01 >= 0.45f)
                 {
-                    if (soil.Moisture01 >= 0.85f && soil.SlopeDeg <= 9.0f && speciesRoll < 0.42f)
-                        species = speciesRoll < 0.28f ? ProceduralTreeSpecies.WeepingWillow : ProceduralTreeSpecies.BanyanStrangler;
-                    else if (soil.OrganicNitrogen01 < 0.80f && speciesRoll < 0.22f)
+                    if (speciesRoll < 0.26f)
+                        species = ProceduralTreeSpecies.AlienBioluminescentWillow;
+                    else if (speciesRoll < 0.48f)
+                        species = ProceduralTreeSpecies.BanyanStrangler;
+                    else if (speciesRoll < 0.66f)
+                        species = ProceduralTreeSpecies.AlienSporeUmbrella;
+                    else if (speciesRoll < 0.80f)
                         species = ProceduralTreeSpecies.SilverBirch;
                     else
                     {
@@ -1080,7 +1226,7 @@ public static class ProceduralTreeGenomeEngine
                         useLegacyCompactScale = true;
                     }
                 }
-                else if (soil.OrganicNitrogen01 >= 0.46f && soil.Moisture01 >= 0.45f && speciesRoll < 0.20f)
+                else if (soil.OrganicNitrogen01 >= 0.46f && soil.Moisture01 >= 0.45f && speciesRoll < 0.28f)
                 {
                     species = ProceduralTreeSpecies.SilverBirch;
                 }
@@ -1092,7 +1238,23 @@ public static class ProceduralTreeGenomeEngine
                 break;
         }
 
-        return BuildGenomeInternal(treeSeed, in soil, species, scaleMultiplier: 1.0f, useLegacyCompactScale);
+        if (stratum == ForestCanopyStratum.Emergent && minHeightOverride <= 0.0f)
+        {
+            minHeightOverride = 35.0f;
+            maxHeightOverride = 60.0f;
+        }
+        else if (stratum == ForestCanopyStratum.Understory && minHeightOverride <= 0.0f)
+        {
+            minHeightOverride = 3.2f;
+            maxHeightOverride = 10.5f;
+        }
+        else if (stratum == ForestCanopyStratum.MidStory && minHeightOverride <= 0.0f)
+        {
+            minHeightOverride = 11.5f;
+            maxHeightOverride = 26.0f;
+        }
+
+        return BuildGenomeInternal(treeSeed, in soil, species, scaleMultiplier, useLegacyCompactScale, minHeightOverride, maxHeightOverride);
     }
 
     /// <summary>
@@ -1133,7 +1295,9 @@ public static class ProceduralTreeGenomeEngine
         in SoilFertilitySample soil,
         ProceduralTreeSpecies species,
         float scaleMultiplier,
-        bool useLegacyCompactScale)
+        bool useLegacyCompactScale,
+        float minHeightOverride = 0.0f,
+        float maxHeightOverride = 0.0f)
     {
         TreeSpeciesGenomeProfile profile = GetSpeciesProfile(species);
 
@@ -1151,7 +1315,21 @@ public static class ProceduralTreeGenomeEngine
         float branchingAngleRad;
         float canopyRadius;
 
-        if (useLegacyCompactScale)
+        if (minHeightOverride > 0.0f && maxHeightOverride >= minHeightOverride)
+        {
+            float windDwarf = profile.IsGiant != 0 ? (1.0f - windStress * 0.08f) : (1.0f - windStress * 0.24f);
+            float growthT = Math.Clamp((fertility * 0.65f) + (jitterH * 0.35f), 0.0f, 1.0f);
+            float rawHeight = (minHeightOverride + ((maxHeightOverride - minHeightOverride) * growthT)) * windDwarf * clampedScale;
+            trunkHeight = Math.Clamp(rawHeight, minHeightOverride * 0.96f, maxHeightOverride);
+
+            float radiusT = 0.86f + (jitterR * 0.28f) + (windStress * 0.08f);
+            float minR = trunkHeight >= 34.0f ? 1.15f : 0.16f;
+            trunkRadius = Math.Clamp(trunkHeight * profile.BaseRadiusRatio * radiusT, minR, 6.2f);
+
+            float canopyT = 0.84f + (fertility * 0.26f) + (jitterC * 0.18f);
+            canopyRadius = Math.Clamp(trunkHeight * profile.CanopyRadiusRatio * canopyT * (1.0f - windStress * 0.18f), 1.4f, 34.0f);
+        }
+        else if (useLegacyCompactScale)
         {
             // Keep standard surface forest stands balanced with existing chunk spacing & axe felling curves
             float heightScale = 1.0f - (windStress * 0.42f);
@@ -1199,7 +1377,7 @@ public static class ProceduralTreeGenomeEngine
         float rootSpread = Math.Clamp(
             0.55f + (trunkRadius * (1.55f + profile.ButtressFlareStrength * 0.65f)) + (windStress * 0.55f),
             0.6f,
-            14.5f);
+            (profile.IsGiant != 0 || profile.ButtressFlareStrength >= 2.2f) ? 18.5f : 14.5f);
         float biomass = trunkHeight * trunkRadius * trunkRadius * 12.0f + canopyRadius * canopyRadius * canopyDensity * 4.5f;
 
         return new TreeGenomeParams(
@@ -1410,10 +1588,17 @@ public static class ProceduralTreeGenomeEngine
         // -----------------------------------------------------------------
         // 2. Flared Buttress Roots (Order 0, SegmentKind = ButtressRoot)
         // -----------------------------------------------------------------
-        int targetButtresses = visual.ButtressFlareStrength >= 1.5f ? 7 : (visual.ButtressFlareStrength >= 0.75f ? 5 : 3);
-        float buttressHeight = Math.Clamp(genome.TrunkHeightMeters * 0.095f, 0.48f, 6.8f);
-        float buttressReach = Math.Clamp(genome.RootSpreadMeters * (0.78f + visual.ButtressFlareStrength * 0.28f), 0.55f, 13.5f);
-        int buttressSteps = visual.IsGiant != 0 ? 3 : 2;
+        bool isColossalButtress = visual.ButtressFlareStrength >= 2.2f || genome.TrunkHeightMeters >= 30.0f;
+        int targetButtresses = isColossalButtress
+            ? (visual.ButtressFlareStrength >= 2.6f ? 10 : 8)
+            : (visual.ButtressFlareStrength >= 1.5f ? 7 : (visual.ButtressFlareStrength >= 0.75f ? 5 : 3));
+        float buttressHeight = isColossalButtress
+            ? Math.Clamp(genome.TrunkHeightMeters * 0.17f, 1.2f, 10.5f)
+            : Math.Clamp(genome.TrunkHeightMeters * 0.095f, 0.48f, 6.8f);
+        float buttressReach = isColossalButtress
+            ? Math.Clamp(genome.RootSpreadMeters * (0.86f + visual.ButtressFlareStrength * 0.30f), 1.4f, 17.5f)
+            : Math.Clamp(genome.RootSpreadMeters * (0.78f + visual.ButtressFlareStrength * 0.28f), 0.55f, 13.5f);
+        int buttressSteps = isColossalButtress ? 4 : (visual.IsGiant != 0 ? 3 : 2);
 
         for (int r = 0; r < targetButtresses && branchCount + buttressSteps <= outBranches.Length; r++)
         {
@@ -1426,7 +1611,7 @@ public static class ProceduralTreeGenomeEngine
             ComputeTrunkOffset(in genome, in visual, attachT, out float ax, out float az);
 
             Vector3 prev = new Vector3(ax, attachH, az) + (radialDir * (genome.TrunkRadiusMeters * 0.35f));
-            float prevR = MathF.Max(0.11f, genome.TrunkRadiusMeters * 0.48f);
+            float prevR = MathF.Max(0.11f, genome.TrunkRadiusMeters * (isColossalButtress ? 0.58f : 0.48f));
 
             for (int s = 1; s <= buttressSteps; s++)
             {
@@ -1458,20 +1643,37 @@ public static class ProceduralTreeGenomeEngine
         // -----------------------------------------------------------------
         // 3. Multi-Order Boughs -> Secondary Limbs -> Twigs -> Foliage Clusters
         // -----------------------------------------------------------------
-        int boughCount = ComputePrimaryBoughCount(in genome, in visual);
+        int boughCount = ComputePrimaryBoughCount(in genome, in visual, outBranches.Length);
         int boughSteps = visual.IsGiant != 0 ? 4 : 3;
+        bool multiTierSpreading = (visual.IsGiant != 0 || genome.TrunkHeightMeters >= 28.0f)
+            && visual.CrownProfile != TreeCrownProfile.Cone
+            && visual.CrownProfile != TreeCrownProfile.CrystallineSpire;
         float crownSpanY = MathF.Max(0.8f, genome.TrunkHeightMeters * (0.96f - visual.CrownStartFraction));
         TreeFoliageClusterFlags baseFlags = BuildBaseClusterFlags(in visual);
 
         for (int b = 0; b < boughCount && branchCount < outBranches.Length; b++)
         {
             float crownT = boughCount == 1 ? 0.5f : b / (float)(boughCount - 1);
+            int tierIdx = b & 3;
             float originFrac;
             if (visual.CrownProfile == TreeCrownProfile.FloatingCanopy)
             {
-                // Snap primary tethers into 2-3 levitating canopy disc tiers
-                int tier = b % 3;
-                originFrac = tier == 0 ? 0.52f : (tier == 1 ? 0.74f : 0.94f);
+                // Snap primary tethers into 3-4 levitating canopy disc tiers
+                int tier = b % 4;
+                originFrac = tier == 0 ? 0.46f : (tier == 1 ? 0.64f : (tier == 2 ? 0.80f : 0.94f));
+            }
+            else if (multiTierSpreading)
+            {
+                // Multi-tier spreading jungle canopy shelves (4 distinct tiers from lower sub-crown to emergent dome)
+                float tierBase = tierIdx switch
+                {
+                    0 => visual.CrownStartFraction,
+                    1 => Math.Clamp(visual.CrownStartFraction + 0.17f, 0.42f, 0.72f),
+                    2 => Math.Clamp(visual.CrownStartFraction + 0.34f, 0.58f, 0.86f),
+                    _ => 0.93f
+                };
+                float tierJitter = (Hash01(genome.Seed ^ (ulong)(150 + b)) - 0.5f) * 0.05f;
+                originFrac = Math.Clamp(tierBase + tierJitter, 0.25f, 0.97f);
             }
             else if (visual.CrownProfile == TreeCrownProfile.Umbrella)
             {
@@ -1506,14 +1708,16 @@ public static class ProceduralTreeGenomeEngine
                 (horizDir * MathF.Sin(genome.BranchingAngleRad)) + new Vector3(0.0f, pitchScale, 0.0f),
                 Vector3.UnitY);
 
-            float profileLenScale = visual.CrownProfile switch
-            {
-                TreeCrownProfile.Cone => 1.15f - (0.82f * crownT),
-                TreeCrownProfile.ColumnarMega => (1.05f - (0.58f * crownT)) * (0.85f + 0.30f * MathF.Sin(crownT * MathF.PI)),
-                TreeCrownProfile.Umbrella => 0.85f + (0.28f * crownT),
-                TreeCrownProfile.CrystallineSpire => 0.92f - (0.55f * crownT),
-                _ => 0.78f + (0.32f * MathF.Sin(crownT * MathF.PI))
-            };
+            float profileLenScale = multiTierSpreading
+                ? (tierIdx == 0 ? 1.08f : (tierIdx == 1 ? 1.16f : (tierIdx == 2 ? 0.94f : 0.72f)))
+                : visual.CrownProfile switch
+                {
+                    TreeCrownProfile.Cone => 1.15f - (0.82f * crownT),
+                    TreeCrownProfile.ColumnarMega => (1.05f - (0.58f * crownT)) * (0.85f + 0.30f * MathF.Sin(crownT * MathF.PI)),
+                    TreeCrownProfile.Umbrella => 0.85f + (0.28f * crownT),
+                    TreeCrownProfile.CrystallineSpire => 0.92f - (0.55f * crownT),
+                    _ => 0.78f + (0.32f * MathF.Sin(crownT * MathF.PI))
+                };
             float boughLen = MathF.Max(0.65f, genome.CanopyRadiusMeters * profileLenScale * (0.78f + 0.36f * Hash01(genome.Seed ^ (ulong)(60 + b))));
             float trunkRAtOrigin = EvaluateTrunkRadiusAtHeight(in genome, in visual, originY);
             float boughBaseR = MathF.Max(0.08f, trunkRAtOrigin * (visual.IsGiant != 0 ? 0.38f : 0.44f));
@@ -1750,8 +1954,15 @@ public static class ProceduralTreeGenomeEngine
         ref float peakHeight,
         ref float maxCanopyRad)
     {
-        bool isWeepingTendril = visual.CrownProfile == TreeCrownProfile.Weeping
-                             || visual.Species == ProceduralTreeSpecies.AlienVoidTendril;
+        bool isPureWeeping = visual.CrownProfile == TreeCrownProfile.Weeping
+                          || visual.Species == ProceduralTreeSpecies.AlienVoidTendril;
+        bool emitBiolumVineDrape = visual.BioluminescenceIntensity > 0.0f
+                                && (visual.IsGiant != 0
+                                    || visual.Species == ProceduralTreeSpecies.BanyanStrangler
+                                    || visual.Species == ProceduralTreeSpecies.AlienFloatingCanopy
+                                    || visual.Species == ProceduralTreeSpecies.AlienWorldTree
+                                    || visual.Species == ProceduralTreeSpecies.AlienSporeUmbrella);
+        bool isMegaHeight = genome.TrunkHeightMeters >= 28.0f;
         int twigCount = 2;
 
         for (int tw = 0; tw < twigCount && branchCount < outBranches.Length; tw++)
@@ -1759,11 +1970,13 @@ public static class ProceduralTreeGenomeEngine
             float yaw = (tw == 0 ? 0.52f : -0.52f) + ((Hash01(genome.Seed ^ (ulong)(700 + seedTag + tw)) - 0.5f) * 0.3f);
             Vector3 twigDir = RotateAroundY(parentDir, yaw);
 
-            if (isWeepingTendril)
+            if (isPureWeeping || (emitBiolumVineDrape && tw == 1))
             {
-                // Multi-segment cascading weeping tendril / void curl
-                int tendrilSteps = 2;
-                float tendrilSegLen = Math.Clamp(twigLen * 0.85f, 0.45f, 2.6f);
+                // Multi-segment cascading hanging bioluminescent vine tendril / void curl
+                int tendrilSteps = isMegaHeight ? 4 : 2;
+                float tendrilSegLen = isMegaHeight
+                    ? Math.Clamp(twigLen * 1.15f, 0.85f, 3.2f)
+                    : Math.Clamp(twigLen * 0.85f, 0.45f, 2.6f);
                 Vector3 cur = origin;
                 float curR = MathF.Max(0.014f, parentRadius * 0.72f);
                 ushort curParent = parentSegIdx;
@@ -1772,11 +1985,12 @@ public static class ProceduralTreeGenomeEngine
                 {
                     Vector3 dropDir = visual.Species == ProceduralTreeSpecies.AlienVoidTendril
                         ? SafeNormalize(twigDir + new Vector3(MathF.Sin(ts + seedTag) * 0.55f, 0.32f, MathF.Cos(ts + seedTag) * 0.55f), Vector3.UnitY)
-                        : SafeNormalize(new Vector3(twigDir.X * 0.25f, -0.95f, twigDir.Z * 0.25f), -Vector3.UnitY);
+                        : SafeNormalize(new Vector3(twigDir.X * 0.22f, -0.96f, twigDir.Z * 0.22f), -Vector3.UnitY);
 
                     Vector3 nxt = cur + (dropDir * tendrilSegLen);
-                    if (nxt.Y < 1.35f) nxt.Y = 1.35f; // Keep tendril tips clear of ground chop plane unless Giant
-                    float nxtR = MathF.Max(0.008f, curR * 0.65f);
+                    float minTipY = isMegaHeight ? 3.0f : 1.35f;
+                    if (nxt.Y < minTipY) nxt.Y = minTipY;
+                    float nxtR = MathF.Max(0.008f, curR * 0.68f);
 
                     int segId = branchCount;
                     outBranches[branchCount++] = new TreeBranchSegment
@@ -1787,7 +2001,7 @@ public static class ProceduralTreeGenomeEngine
                         EndRadius = nxtR,
                         Order = 3,
                         SegmentKind = TreeBranchKind.HangingTendril,
-                        MaterialKind = materialKind,
+                        MaterialKind = 3, // FloraVine shader accent
                         SpeciesId = genome.SpeciesId,
                         ParentIndex = curParent,
                         SplineSeed = (ushort)((seedTag * 19 + ts) & 0xFFFF)
@@ -1840,12 +2054,16 @@ public static class ProceduralTreeGenomeEngine
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int ComputePrimaryBoughCount(in TreeGenomeParams genome, in TreeVisualGenome visual)
+    private static int ComputePrimaryBoughCount(in TreeGenomeParams genome, in TreeVisualGenome visual, int branchBudget)
     {
         if (genome.SpeciesId == (byte)ProceduralTreeSpecies.WindblownKrummholz)
             return 4;
-        if (visual.IsGiant != 0)
-            return (int)Math.Clamp(10.0f + (genome.CanopyDensity01 * 8.0f), 10.0f, 18.0f);
+        if (visual.IsGiant != 0 || genome.TrunkHeightMeters >= 28.0f)
+        {
+            float maxGiant = branchBudget >= 384 ? 22.0f : 15.0f;
+            float minGiant = branchBudget >= 384 ? 12.0f : 10.0f;
+            return (int)Math.Clamp(minGiant + (genome.CanopyDensity01 * (maxGiant - minGiant)), minGiant, maxGiant);
+        }
         if (visual.CrownProfile == TreeCrownProfile.Cone || visual.CrownProfile == TreeCrownProfile.CrystallineSpire)
             return (int)Math.Clamp(7.0f + (genome.CanopyDensity01 * 6.0f), 6.0f, 14.0f);
         return (int)Math.Clamp(5.0f + (genome.CanopyDensity01 * 5.0f), 5.0f, 10.0f);

@@ -90,6 +90,14 @@ float fbm2(vec2 p) {
 	return v;
 }
 
+// Rodrigues hue rotation around perceptual luma axis (1,1,1)/sqrt(3) for painterly chlorophyll hue-shifting
+vec3 hue_shift_rgb(vec3 col, float angle_rad) {
+	const vec3 k = vec3(0.57735027);
+	float c = cos(angle_rad);
+	float s = sin(angle_rad);
+	return max(vec3(0.0), col * c + cross(k, col) * s + k * dot(k, col) * (1.0 - c));
+}
+
 vec3 eval_trunk_sway(float local_h, float trunk_h, float stiffness, vec2 wind_vel, float wind_time, vec3 root_world) {
 	float h_norm = clamp(local_h / max(1.0, trunk_h), 0.0, 1.5);
 	float gust = 1.0 + 0.28 * sin(wind_time * 1.45 + root_world.x * 0.19 + root_world.z * 0.17);
@@ -414,14 +422,20 @@ void fragment() {
 			bark_col = mix(v_color.rgb, u_bark_highlight, smoothstep(0.45, 0.92, furrow) * 0.72);
 		}
 
-		// Moss & lichen height-blend near root flares (terrestrial & non-crystal trees)
+		// Moss & lichen height-blend near root flares, upper boughs & hanging vines (terrestrial & non-crystal trees)
 		float moss_mask = 0.0;
+		bool is_hanging_vine = (v_uv2.x > 2.1);
 		if (abs(v_species - 8.0) >= 0.5 && abs(v_species - 10.0) >= 0.5) {
 			float moss_noise = fbm2(v_local_pos.xz * 2.8 + vec2(v_local_pos.y * 1.4, u_tree_seed * 0.01));
-			float root_band = smoothstep(2.4, 0.10, v_local_pos.y);
+			float root_band = smoothstep(max(2.6, u_trunk_height * 0.22), 0.10, v_local_pos.y);
+			float bough_top_moss = smoothstep(0.32, 0.85, wn.y) * smoothstep(0.5, 1.5, v_uv2.x);
 			float up_bias = smoothstep(-0.15, 0.55, wn.y + 0.25);
-			moss_mask = clamp(root_band * up_bias * smoothstep(0.32, 0.72, moss_noise), 0.0, 0.88);
-			vec3 moss_col = mix(vec3(0.13, 0.27, 0.09), vec3(0.34, 0.44, 0.22), smoothstep(0.55, 0.85, moss_noise));
+			float base_moss = clamp(max(root_band * up_bias, bough_top_moss * 0.72) * smoothstep(0.30, 0.72, moss_noise), 0.0, 0.90);
+			moss_mask = is_hanging_vine ? clamp(0.62 + 0.35 * moss_noise, 0.0, 0.95) : base_moss;
+			vec3 moss_col = mix(vec3(0.08, 0.24, 0.10), vec3(0.28, 0.44, 0.16), smoothstep(0.48, 0.85, moss_noise));
+			if (is_hanging_vine) {
+				moss_col = mix(moss_col, vec3(0.10, 0.38, 0.24), 0.45);
+			}
 			bark_col = mix(bark_col, moss_col, moss_mask);
 		}
 
@@ -429,14 +443,31 @@ void fragment() {
 		ROUGHNESS = clamp(u_bark_roughness + (0.5 - furrow) * 0.16 + moss_mask * 0.06, 0.08, 0.98);
 		SPECULAR = (abs(v_species - 8.0) < 0.5) ? 0.78 : mix(0.10, 0.26, furrow);
 
-		// Alien bioluminescent bark sap veins / crystal core glow
+		// Twilight & canopy-shade mask for bioluminescent bark sap veins & hanging vine accents
+		float twilight_f = smoothstep(0.36, -0.06, sun_dir.y);
+		float shade_f = smoothstep(0.30, -0.45, dot(wn, sun_dir));
+		float shade_twilight = clamp(max(twilight_f, shade_f * 0.72), 0.14, 1.0);
+
+		vec3 bark_emission = vec3(0.0);
 		if (v_biolum > 0.01) {
 			float bio_norm = clamp(v_biolum / 3.5, 0.0, 1.0);
 			float vein_noise = fbm2(v_local_pos.xz * 2.4 + vec2(v_local_pos.y * 1.5, u_tree_seed * 0.01));
-			float vein_mask = smoothstep(0.72, 0.95, 1.0 - furrow) * smoothstep(0.35, 0.82, vein_noise + 0.28);
+			float vein_mask = smoothstep(0.70, 0.95, 1.0 - furrow) * smoothstep(0.32, 0.82, vein_noise + 0.28);
 			float pulse = 0.65 + 0.35 * sin(u_wind_time * 2.2 + v_local_pos.y * 1.8 + v_uv.x * 6.28318);
-			EMISSION = u_biolum_color * vein_mask * bio_norm * pulse * 0.58;
+			bark_emission += u_biolum_color * vein_mask * bio_norm * pulse * mix(0.45, 0.82, shade_twilight);
 		}
+		if (is_hanging_vine) {
+			// Subtle bioluminescent tendril nodes along hanging jungle vines in shade/twilight
+			float vine_node = pow(0.5 + 0.5 * sin(v_local_pos.y * 4.6 + v_uv2.y * 19.0 + u_tree_seed * 0.1), 4.0);
+			float vine_pulse = 0.60 + 0.40 * sin(u_wind_time * 1.9 + v_uv2.y * 6.28318 + v_local_pos.y * 1.1);
+			vec3 vine_bio_col = (v_biolum > 0.01) ? u_biolum_color : vec3(0.18, 0.88, 0.68);
+			bark_emission += vine_bio_col * vine_node * vine_pulse * shade_twilight * (v_biolum > 0.01 ? 0.55 : 0.22);
+		} else if (moss_mask > 0.25 && shade_twilight > 0.35) {
+			// Subtle epiphytic spore glow in shaded buttress moss crevices
+			float spore_dot = smoothstep(0.74, 0.92, value_noise(v_local_pos.xz * 5.5 + vec2(v_local_pos.y * 3.2, u_tree_seed * 0.03)));
+			bark_emission += vec3(0.16, 0.82, 0.64) * spore_dot * moss_mask * smoothstep(0.35, 0.95, shade_twilight) * 0.14;
+		}
+		EMISSION = bark_emission;
 	} else if (u_render_mode == 2) {
 		// Mode 2: Chlorophyll Leaf-Cluster Card Mode
 		vec2 centered = v_uv * 2.0 - 1.0;
@@ -450,30 +481,56 @@ void fragment() {
 			discard;
 		}
 
-		// Chlorophyll albedo with interior crown AO + per-leaf variation + midrib accent
-		vec3 base_leaf = v_color.rgb * mix(0.84, 1.16, leaf_var);
-		float crown_ao = mix(0.60, 1.06, clamp(v_crown_radial, 0.0, 1.0));
-		vec3 leaf_col = base_leaf * crown_ao + base_leaf * vein_hi * 0.14;
+		// Lush alien chlorophyll hue-shifting across canopy depth, height & leaf variation:
+		// Sunlit upper outer crowns shift warm chartreuse-lime; shaded understory/inner crowns shift cool jade-teal.
+		float canopy_macro = fbm2(v_world_pos.xz * 0.12 + vec2(v_world_pos.y * 0.08, v_wind_phase * 3.1));
+		float radial_01 = clamp(v_crown_radial, 0.0, 1.0);
+		float height_01 = clamp(v_height_norm, 0.0, 1.0);
+		float sun_wrap_n = clamp(dot(normalize(v_world_normal), sun_dir) * 0.5 + 0.5, 0.0, 1.0);
+		float warm_canopy = clamp(radial_01 * 0.50 + height_01 * 0.32 + sun_wrap_n * 0.28 - 0.18, 0.0, 1.0);
+
+		float hue_delta = mix(0.24, -0.18, warm_canopy) + (leaf_var - 0.5) * 0.22 + (canopy_macro - 0.5) * 0.16;
+		vec3 shifted_leaf = hue_shift_rgb(v_color.rgb, hue_delta) * mix(0.82, 1.18, leaf_var);
+		// Cool teal understory tint vs warm tropical chartreuse sunlit tip
+		vec3 shadow_teal = shifted_leaf * vec3(0.76, 0.96, 1.12);
+		vec3 sunlit_chartreuse = shifted_leaf * vec3(1.12, 1.10, 0.78);
+		vec3 base_leaf = mix(shadow_teal, sunlit_chartreuse, warm_canopy);
+
+		float crown_ao = mix(0.56, 1.08, radial_01);
+		vec3 leaf_col = base_leaf * crown_ao + base_leaf * vein_hi * 0.18;
 		ALBEDO = clamp(leaf_col, vec3(0.0), vec3(1.0));
-		ROUGHNESS = mix(0.64, 0.44, v_crown_radial);
-		SPECULAR = (abs(u_leaf_style - 8.0) < 0.5) ? 0.72 : 0.34;
+		ROUGHNESS = mix(0.62, 0.40, radial_01);
+		SPECULAR = (abs(u_leaf_style - 8.0) < 0.5) ? 0.72 : 0.36;
 
-		// Dual-sided subsurface scattering & Chlorophyll sun-translucency driven by species SubsurfaceTranslucency01
-		float trans_scale = clamp(u_subsurface_translucency * 1.25, 0.18, 1.10);
-		float outer_trans = mix(0.28, 0.86, v_crown_radial) * trans_scale;
-		BACKLIGHT = ALBEDO * outer_trans * vec3(1.05, 1.14, 0.62);
+		// Dual-sided translucent subsurface leaf glow (sun-through-leaf + sky wrap + thin margin glow)
+		float trans_scale = clamp(u_subsurface_translucency * 1.45, 0.24, 1.28);
+		float outer_trans = mix(0.32, 0.92, radial_01) * trans_scale;
+		float is_alien_style = step(8.5, u_leaf_style);
+		vec3 sss_tint = mix(vec3(0.78, 1.24, 0.42), mix(vec3(0.68, 1.20, 0.88), u_biolum_color * 1.25 + vec3(0.20), 0.55), is_alien_style);
+		BACKLIGHT = ALBEDO * outer_trans * sss_tint;
 
-		float sun_backlit = pow(max(0.0, dot(view_dir, -sun_dir)), 2.8);
-		float rim = 1.0 - smoothstep(0.25, 0.85, leaf_cov);
-		vec3 sss_glow = ALBEDO * vec3(1.18, 1.08, 0.42) * sun_backlit * (0.12 + 0.24 * outer_trans + 0.12 * rim);
+		float sun_backlit = pow(max(0.0, dot(view_dir, -sun_dir)), 2.2);
+		float sky_trans = max(0.0, sun_dir.y) * (0.28 + 0.72 * radial_01);
+		float rim = 1.0 - smoothstep(0.18, 0.85, leaf_cov);
+		vec3 sss_glow = ALBEDO * sss_tint * (sun_backlit * (0.18 + 0.34 * outer_trans + 0.16 * rim) + sky_trans * outer_trans * 0.08);
 		EMISSION = sss_glow;
 
-		// Alien bioluminescence: pulsing luminescent veins & spore-clusters using species BioluminescenceColorLinear
+		// Subtle bioluminescent canopy & understory accents in shade / twilight
+		float twilight_f = smoothstep(0.36, -0.06, sun_dir.y);
+		float canopy_shade_f = clamp((1.0 - radial_01 * 0.75) * 0.65 + smoothstep(0.35, -0.45, dot(normalize(v_world_normal), sun_dir)) * 0.55, 0.0, 1.0);
+		float shade_twilight = clamp(max(twilight_f, canopy_shade_f * 0.75), 0.12, 1.0);
+		float pulse = 0.65 + 0.35 * sin(u_wind_time * 2.1 + v_wind_phase * 6.28318 + v_world_pos.x * 0.25 + v_world_pos.z * 0.25 + length(centered) * 3.8);
+
 		if (v_biolum > 0.01) {
 			float bio_norm = clamp(v_biolum / 3.5, 0.0, 1.0);
-			float pulse = 0.65 + 0.35 * sin(u_wind_time * 2.5 + v_wind_phase * 6.28318 + length(centered) * 4.2);
-			float spore_glow = smoothstep(0.30, 1.0, vein_hi) * (0.35 + 0.65 * v_crown_radial);
-			EMISSION += u_biolum_color * spore_glow * bio_norm * pulse * 0.68;
+			float spore_glow = smoothstep(0.26, 1.0, vein_hi) * (0.35 + 0.65 * radial_01);
+			EMISSION += u_biolum_color * spore_glow * bio_norm * pulse * mix(0.45, 0.92, shade_twilight);
+		} else if (shade_twilight > 0.28) {
+			// Subtle Avatar-style nocturnal/shade bioluminescent midrib & tip spore accents on tropical canopies
+			float vein_accent = smoothstep(0.38, 0.95, vein_hi) * smoothstep(0.55, 0.95, leaf_var);
+			float tip_dew = rim * smoothstep(0.65, 0.98, canopy_macro);
+			vec3 jungle_bio = mix(vec3(0.14, 0.92, 0.72), vec3(0.32, 0.84, 1.00), leaf_var);
+			EMISSION += jungle_bio * (vein_accent * 0.75 + tip_dew * 0.45) * pulse * smoothstep(0.28, 0.92, shade_twilight) * 0.20;
 		}
 	} else {
 		// Mode 3: Far-LOD Octahedral / Billboard Canopy Impostor
@@ -539,14 +596,16 @@ void fragment() {
 			NORMAL = normalize(mat3(VIEW_MATRIX) * world_n);
 
 			float sun_wrap = clamp(dot(world_n, sun_dir) * 0.42 + 0.62, 0.34, 1.05);
-			float shade = mix(0.68, 1.06, clamp(uy, 0.0, 1.0)) * sun_wrap;
-			ALBEDO = clamp(v_color.rgb * shade, vec3(0.0), vec3(1.0));
-			ROUGHNESS = 0.68;
-			SPECULAR = 0.22;
-			BACKLIGHT = ALBEDO * 0.24 * vec3(1.05, 1.12, 0.65);
+			float shade = mix(0.66, 1.08, clamp(uy, 0.0, 1.0)) * sun_wrap;
+			vec3 imp_shifted = hue_shift_rgb(v_color.rgb, mix(0.20, -0.16, clamp(uy, 0.0, 1.0)));
+			ALBEDO = clamp(imp_shifted * shade, vec3(0.0), vec3(1.0));
+			ROUGHNESS = 0.66;
+			SPECULAR = 0.24;
+			BACKLIGHT = ALBEDO * 0.32 * vec3(0.88, 1.18, 0.56);
 
-			float sun_backlit = pow(max(0.0, dot(view_dir, -sun_dir)), 2.8);
-			EMISSION = ALBEDO * vec3(1.10, 1.02, 0.40) * sun_backlit * 0.14;
+			float sun_backlit = pow(max(0.0, dot(view_dir, -sun_dir)), 2.4);
+			EMISSION = ALBEDO * vec3(0.92, 1.16, 0.46) * sun_backlit * 0.20;
+			float twilight_f = smoothstep(0.36, -0.06, sun_dir.y);
 			if (v_biolum > 0.01) {
 				float bio_norm = clamp(v_biolum / 3.85, 0.0, 1.0);
 				float pulse = 0.65 + 0.35 * sin(u_wind_time * 2.2 + v_root_y * 0.3);
@@ -555,7 +614,10 @@ void fragment() {
 				else if (abs(v_species - 11.0) < 0.5) bio_col = vec3(0.76, 0.28, 1.00);
 				else if (abs(v_species - 12.0) < 0.5) bio_col = vec3(0.18, 0.96, 0.76);
 				else if (abs(v_species - 13.0) < 0.5) bio_col = vec3(0.96, 0.78, 0.28);
-				EMISSION += bio_col * bio_norm * pulse * 0.32 * smoothstep(0.50, 0.95, crown_cov);
+				EMISSION += bio_col * bio_norm * pulse * mix(0.32, 0.58, twilight_f) * smoothstep(0.45, 0.95, crown_cov);
+			} else if (twilight_f > 0.25) {
+				float pulse = 0.65 + 0.35 * sin(u_wind_time * 1.9 + v_root_y * 0.4);
+				EMISSION += vec3(0.16, 0.88, 0.72) * twilight_f * pulse * 0.10 * smoothstep(0.55, 0.95, crown_cov);
 			}
 		} else {
 			float nx = clamp(ux / max(0.01, trunk_half_w), -1.0, 1.0);

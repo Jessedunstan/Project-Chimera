@@ -136,15 +136,15 @@ public sealed class HollowEarthPortalBridgeTests
         var abyssalEngine = new AbyssalManaLayerEngine();
         abyssalEngine.Reset(beacon.Seed);
 
-        // 1. Verify full 360-degree Outer Blue Mana Sea coverage in HollowSphereConfig.CreateFullScale (500m..540m).
+        // 1. Verify full 360-degree Outer Blue Mana Sea coverage in HollowSphereConfig.CreateFullScale (560m..620m).
         HollowSphereConfig fullCfg = beacon.HollowConfig;
         Assert.Equal(420.0f, fullCfg.InnerRadius);
-        Assert.Equal(500.0f, fullCfg.OuterRadius);
-        Assert.Equal(540.0f, fullCfg.ManaSeaOuterRadius);
+        Assert.Equal(560.0f, fullCfg.OuterRadius);
+        Assert.Equal(620.0f, fullCfg.ManaSeaOuterRadius);
 
         foreach (Vector3 dir in SixCardinalDirs)
         {
-            foreach (float r in new[] { 505.0f, 520.0f, 535.0f })
+            foreach (float r in new[] { 570.0f, 590.0f, 610.0f })
             {
                 Vector3 samplePos = fullCfg.SphereCenter + (dir * r);
                 Voxel seaVoxel = HollowSphereGenerator.SampleHollowSphereVoxel(
@@ -202,7 +202,7 @@ public sealed class HollowEarthPortalBridgeTests
         Assert.Equal(HollowEarthRealmDomain.Overworld, traveler.Domain);
 
         // 3. Swimming down into PureManaLake (surfaceY - 3234m .. surfaceY - 3320m) directly underneath AbyssalMagma MUST teleport
-        //    into the outer Blue Sea of Mana Lake (512m..528m in CreateFullScale) with GravitySign = +1f.
+        //    into the outer Blue Sea of Mana Lake (572m..608m in CreateFullScale) with GravitySign = +1f.
         float lakeTopY = AbyssalManaLayerEngine.GetPureManaLakeTopWorldY(surfaceY, in beacon.AbyssalSettings);
         float barrierTopY = AbyssalManaLayerEngine.GetTripleBarrierTopWorldY(surfaceY, in beacon.AbyssalSettings);
         Assert.Equal(surfaceY - 3234.0f, lakeTopY, precision: 3);
@@ -229,7 +229,7 @@ public sealed class HollowEarthPortalBridgeTests
 
         float arrivalR = (body.Position - fullCfg.SphereCenter).Length();
         Assert.InRange(arrivalR, fullCfg.OuterRadius + 12.0f, fullCfg.ManaSeaOuterRadius - 12.0f);
-        Assert.InRange(arrivalR, 512.0f, 528.0f);
+        Assert.InRange(arrivalR, 572.0f, 608.0f);
 
         Vector3 arrivalGDir = Vector3.Normalize(body.Position - fullCfg.SphereCenter);
         Assert.True(Vector3.Dot(body.Up, -arrivalGDir) > 0.9999f);

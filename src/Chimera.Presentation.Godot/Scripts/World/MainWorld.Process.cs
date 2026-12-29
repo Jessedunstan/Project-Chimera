@@ -102,6 +102,8 @@ public partial class MainWorld
         RenderPiezomagneticStrainDampers();
         RenderMagnetorheologicalShockArrestors();
         RenderThermogalvanicBrineCells();
+        RenderMagnetostrictiveAcousticPumps();
+        RenderCryogenicSuperfluidHeatpipes();
         ProcessHeroFluidAndCaveInEvents();
         if (_fluidVfxSite != null)
         {

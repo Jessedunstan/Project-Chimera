@@ -44,8 +44,8 @@ public readonly struct HollowSphereConfig : IEquatable<HollowSphereConfig>
 
     /// <summary>
     /// Creates a full regular-map-scale (+/-500m) Hollow Earth configuration with an 840m diameter
-    /// interior cavity (<c>InnerRadius = 420m</c>), 80m deep stratified crust (<c>OuterRadius = 500m</c>),
-    /// and a 40m deep outer bioluminescent Blue Sea of Mana Lake (<c>ManaSeaOuterRadius = 540m</c>).
+    /// interior cavity (<c>InnerRadius = 420m</c>), 140m deep stratified crust (<c>OuterRadius = 560m</c>),
+    /// and a 60m deep outer bioluminescent Blue Sea of Mana Lake (<c>ManaSeaOuterRadius = 620m</c>).
     /// Stream chunks on demand via <see cref="HollowSphereGenerator.CreateStreamingWorld"/> and
     /// <see cref="HollowSphereGenerator.CarveChunk"/>.
     /// </summary>
@@ -55,18 +55,18 @@ public readonly struct HollowSphereConfig : IEquatable<HollowSphereConfig>
         seed: seed,
         sphereCenter: sphereCenter,
         innerRadius: 420.0f,
-        outerRadius: 500.0f,
-        reliefAmplitude: 18.0f,
+        outerRadius: 560.0f,
+        reliefAmplitude: 72.0f,
         reliefFrequency: 4.5f,
         soilLayerThickness: 6.0f,
         bedrockLayerThickness: 8.0f,
         cavernThreshold: 0.095f,
-        manaSeaOuterRadius: 540.0f);
+        manaSeaOuterRadius: 620.0f);
 
     /// <summary>
     /// Creates an expanded 1.8 km interior diameter Hollow Earth configuration (<c>InnerRadius = 900m</c>,
-    /// <c>OuterRadius = 1020m</c>, <c>ManaSeaOuterRadius = 1080m</c>) — 4.6x the interior surface area of
-    /// <see cref="CreateFullScale"/> with broader continental mountain ranges and regional biomes.
+    /// <c>OuterRadius = 1160m</c>, <c>ManaSeaOuterRadius = 1240m</c>) — 4.6x the interior surface area of
+    /// <see cref="CreateFullScale"/> with dramatic 400% verticality mountain ranges and regional biomes.
     /// </summary>
     public static HollowSphereConfig CreateExpandedScale(
         ulong seed = HollowEarthSeedMirror.CanonicalTestSeed,
@@ -74,18 +74,18 @@ public readonly struct HollowSphereConfig : IEquatable<HollowSphereConfig>
         seed: seed,
         sphereCenter: sphereCenter,
         innerRadius: 900.0f,
-        outerRadius: 1020.0f,
-        reliefAmplitude: 26.0f,
+        outerRadius: 1160.0f,
+        reliefAmplitude: 104.0f,
         reliefFrequency: 6.5f,
         soilLayerThickness: 6.5f,
         bedrockLayerThickness: 10.0f,
         cavernThreshold: 0.095f,
-        manaSeaOuterRadius: 1080.0f);
+        manaSeaOuterRadius: 1240.0f);
 
     /// <summary>
     /// Creates a 10 km interior diameter Hollow Earth configuration (<c>InnerRadius = 5000m</c>,
-    /// <c>OuterRadius = 5240m</c>, <c>ManaSeaOuterRadius = 5360m</c>) — 141x the interior surface area of
-    /// <see cref="CreateFullScale"/> with continental mountain ranges (up to 155m peaks) and regional biomes.
+    /// <c>OuterRadius = 5760m</c>, <c>ManaSeaOuterRadius = 5920m</c>) — 141x the interior surface area of
+    /// <see cref="CreateFullScale"/> with dramatic 400% verticality continental mountain ranges and regional biomes.
     /// </summary>
     public static HollowSphereConfig CreateTenKmScale(
         ulong seed = HollowEarthSeedMirror.CanonicalTestSeed,
@@ -93,13 +93,32 @@ public readonly struct HollowSphereConfig : IEquatable<HollowSphereConfig>
         seed: seed,
         sphereCenter: sphereCenter,
         innerRadius: 5000.0f,
-        outerRadius: 5240.0f,
-        reliefAmplitude: 36.0f,
+        outerRadius: 5760.0f,
+        reliefAmplitude: 320.0f,
         reliefFrequency: 18.0f,
         soilLayerThickness: 7.0f,
         bedrockLayerThickness: 12.0f,
         cavernThreshold: 0.095f,
-        manaSeaOuterRadius: 5360.0f);
+        manaSeaOuterRadius: 5920.0f);
+
+    /// <summary>
+    /// Creates a 20 km interior diameter Hollow Earth configuration (<c>InnerRadius = 10000m</c>,
+    /// <c>OuterRadius = 11080m</c>, <c>ManaSeaOuterRadius = 11260m</c>) — 4x the interior surface area of
+    /// <see cref="CreateTenKmScale"/> with vast 400% verticality continental mountain chains and deep regional biomes.
+    /// </summary>
+    public static HollowSphereConfig CreateTwentyKmScale(
+        ulong seed = HollowEarthSeedMirror.CanonicalTestSeed,
+        Vector3 sphereCenter = default) => new(
+        seed: seed,
+        sphereCenter: sphereCenter,
+        innerRadius: 10000.0f,
+        outerRadius: 11080.0f,
+        reliefAmplitude: 460.0f,
+        reliefFrequency: 26.0f,
+        soilLayerThickness: 7.5f,
+        bedrockLayerThickness: 14.0f,
+        cavernThreshold: 0.095f,
+        manaSeaOuterRadius: 11260.0f);
 
     public HollowSphereConfig(
         ulong seed = HollowEarthSeedMirror.CanonicalTestSeed,
@@ -884,8 +903,8 @@ public static class HollowSphereGenerator
 
         float offset = n * config.ReliefAmplitude;
 
-        // Full-scale Hollow Earth (420m inner sphere): Overworld biome adaptation
-        // (rolling ridges, broad lake basins, and meandering river channels).
+        // Full-scale Hollow Earth (420m+ inner sphere): Overworld biome adaptation
+        // with 400% verticality multifractal ridges, spires, steep canyon walls, and terraced plateaus.
         if (config.InnerRadius >= 100.0f)
         {
             ulong ridgeSeed = reliefSeed ^ 0xA24BAED4963EE407UL;
@@ -898,9 +917,24 @@ public static class HollowSphereGenerator
                 persistence: 0.5f,
                 lacunarity: 2.0f);
             float ridge01 = 1.0f - MathF.Abs(ridgeRaw);
-            float ridgeBoost = (ridge01 * ridge01 - 0.35f) * (config.ReliefAmplitude * 0.25f);
+            float ridgeCubed = ridge01 * ridge01 * ridge01;
 
-            // Meandering river channels carved radially outward into the crust
+            float spireRaw = DeterministicNoise3D.OctaveNoise3D(
+                ridgeSeed ^ 0x517CC1B727220A95UL,
+                radialDir.X * (f * 2.15f),
+                radialDir.Y * (f * 2.15f),
+                radialDir.Z * (f * 2.15f),
+                octaves: 3,
+                persistence: 0.55f,
+                lacunarity: 2.1f);
+            float spire01 = 1.0f - MathF.Abs(spireRaw);
+            float spireSharp = spire01 * spire01 * spire01;
+
+            float ridgeBoost =
+                ((ridgeCubed - 0.16f) * (config.ReliefAmplitude * 0.52f)) +
+                (spireSharp * ridge01 * (config.ReliefAmplitude * 0.45f));
+
+            // Meandering canyon river channels carved radially outward into the crust
             ulong riverSeed = reliefSeed ^ 0x9FB21C651E98DF25UL;
             float riverWarp = DeterministicNoise3D.Noise3D(
                 riverSeed,
@@ -908,11 +942,13 @@ public static class HollowSphereGenerator
                 radialDir.Y * (f * 0.55f),
                 radialDir.Z * (f * 0.55f));
             float riverChannel = MathF.Abs(riverWarp);
+            float canyonScale = Math.Clamp(config.ReliefAmplitude / 18.0f, 1.0f, 4.5f);
             float riverCarve = 0.0f;
             if (riverChannel < 0.14f)
             {
                 float t = 1.0f - (riverChannel / 0.14f);
-                riverCarve = t * t * 5.2f;
+                float wallProfile = t * (0.35f + (0.65f * t));
+                riverCarve = wallProfile * (5.2f * canyonScale);
             }
 
             // Broad lowland lake basins
@@ -924,36 +960,38 @@ public static class HollowSphereGenerator
             if (lakeNoise > 0.32f)
             {
                 float lt = (lakeNoise - 0.32f) / 0.68f;
-                riverCarve += lt * lt * 4.5f;
+                riverCarve += lt * lt * (4.5f * canyonScale);
             }
 
-            // Multi-tier smooth-stepped travertine / jungle terraces (4-6 dramatic elevation shelves)
-            const float terraceStepMeters = 4.8f;
+            // Multi-tier smooth-stepped travertine / canyon-wall terraces
+            float terraceStepMeters = Math.Clamp(config.ReliefAmplitude * 0.16f, 4.8f, 22.0f);
             float baseOffset = (offset * 0.72f) - ridgeBoost;
             float tierScaled = baseOffset / terraceStepMeters;
             float tierFloor = MathF.Floor(tierScaled);
             float tierFrac = tierScaled - tierFloor;
-            // Smoothstep plateau with steep cliff risers (0..0.72 flat shelf, 0.72..1.0 riser)
-            float riserT = Math.Clamp((tierFrac - 0.68f) / 0.32f, 0.0f, 1.0f);
+            // Smoothstep plateau with steep cliff risers (0..0.72 flat shelf, 0.72..1.0 steep riser)
+            float riserT = Math.Clamp((tierFrac - 0.72f) / 0.28f, 0.0f, 1.0f);
             float smoothRiser = riserT * riserT * (3.0f - 2.0f * riserT);
             float terracedOffset = (tierFloor + smoothRiser) * terraceStepMeters;
 
-            offset = (baseOffset * 0.28f) + (terracedOffset * 0.72f) + riverCarve;
+            offset = (baseOffset * 0.32f) + (terracedOffset * 0.68f) + riverCarve;
 
-            // Giant surface-world-style mountain ranges soaring inward toward the center sun
+            // Giant surface-world-style mountain ranges & jagged spires soaring inward toward the center sun
             float freqScale = config.InnerRadius >= 1500.0f ? MathF.Sqrt(config.InnerRadius / 420.0f) : 1.0f;
             float mountain01 = EvaluateMountainRange01(reliefSeed, radialDir, freqScale);
-            if (mountain01 > 0.22f)
+            if (mountain01 > 0.20f)
             {
-                float peakT = Math.Clamp((mountain01 - 0.22f) / 0.78f, 0.0f, 1.0f);
-                float maxPeak = config.InnerRadius >= 1500.0f ? 150.0f : 78.0f;
-                float mountainHeight = peakT * peakT * maxPeak;
+                float peakT = Math.Clamp((mountain01 - 0.20f) / 0.80f, 0.0f, 1.0f);
+                float maxPeak = config.InnerRadius >= 1500.0f ? 360.0f : 140.0f;
+                float spireMultiplier = 1.0f + (spireSharp * 0.35f);
+                float mountainHeight = peakT * peakT * maxPeak * spireMultiplier;
                 offset -= mountainHeight;
             }
         }
 
         float localR = config.InnerRadius + offset;
-        float minSafe = MathF.Max(4.0f, config.InnerRadius - MathF.Max(config.ReliefAmplitude * 1.25f, config.InnerRadius >= 1500.0f ? 155.0f : 84.0f));
+        float maxInwardReach = MathF.Max(config.ReliefAmplitude * 1.65f, config.InnerRadius >= 1500.0f ? 380.0f : 155.0f);
+        float minSafe = MathF.Max(4.0f, config.InnerRadius - maxInwardReach);
         float maxSafe = config.OuterRadius - MathF.Max(3.5f, config.BedrockLayerThickness + 1.0f);
         return Math.Clamp(localR, minSafe, maxSafe);
     }
@@ -1032,12 +1070,36 @@ public static class HollowSphereGenerator
             {
                 Vector3 topPos = config.SphereCenter + (dir * (rCenter - 0.35f));
                 float width = 2.8f + Math.Clamp((maxDrop - 4.2f) * 0.6f, 0.0f, 5.5f);
-                output[written++] = new HollowWaterfallAnchor(
-                    topPos,
-                    upDirection: -dir,
-                    forwardDirection: bestOutwardTan,
-                    dropHeightMeters: maxDrop + 1.5f,
-                    widthMeters: width);
+                if (maxDrop >= 11.0f && written + 1 < output.Length)
+                {
+                    // Multi-step mountain valley cascade: upper ledge drop + lower stepped plunge
+                    float upperDrop = maxDrop * 0.54f;
+                    output[written++] = new HollowWaterfallAnchor(
+                        topPos,
+                        upDirection: -dir,
+                        forwardDirection: bestOutwardTan,
+                        dropHeightMeters: upperDrop + 1.0f,
+                        widthMeters: width * 0.90f);
+
+                    Vector3 stepDir2 = Vector3.Normalize(dir + bestOutwardTan * (8.5f / config.InnerRadius));
+                    float rStep2 = EvaluateLocalInnerRadiusCore(in config, reliefSeed, stepDir2);
+                    Vector3 stepPos2 = config.SphereCenter + (stepDir2 * (rStep2 - 0.35f));
+                    output[written++] = new HollowWaterfallAnchor(
+                        stepPos2,
+                        upDirection: -stepDir2,
+                        forwardDirection: bestOutwardTan,
+                        dropHeightMeters: (maxDrop - upperDrop) + 2.0f,
+                        widthMeters: width * 1.15f);
+                }
+                else
+                {
+                    output[written++] = new HollowWaterfallAnchor(
+                        topPos,
+                        upDirection: -dir,
+                        forwardDirection: bestOutwardTan,
+                        dropHeightMeters: maxDrop + 1.5f,
+                        widthMeters: width);
+                }
             }
         }
 

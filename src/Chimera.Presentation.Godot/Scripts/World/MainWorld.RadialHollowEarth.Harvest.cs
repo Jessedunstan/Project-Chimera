@@ -101,6 +101,7 @@ public partial class MainWorld
     private readonly RadialHarvestBurstParticle[] _radialHarvestBurstParticles = new RadialHarvestBurstParticle[RadialHarvestBurstMaxParticles];
     private int _radialHarvestBurstCursor;
     private ulong _radialLastBurstFrameMsec;
+    private bool _radialHarvestBurstHasActive;
 
     private void BeginRadialFloraHarvestTracking(int maxActiveFlora, int maxCanopies, int maxVines)
     {
@@ -251,7 +252,7 @@ public partial class MainWorld
             float tHit = bestRayDist;
             SVector3 hitPos = slot.RootPos;
 
-            if (slot.Archetype is RadialFloraArchetype.MegafaunaHomeTree or RadialFloraArchetype.SpiralJunglePalm)
+            if (slot.Archetype is RadialFloraArchetype.MegafaunaHomeTree or RadialFloraArchetype.SpiralJunglePalm or RadialFloraArchetype.AlpineConiferPine or RadialFloraArchetype.GiantRedwoodSpire or RadialFloraArchetype.MesaSaguaroCactus or RadialFloraArchetype.VolcanicBasaltVent or RadialFloraArchetype.AmethystCrystalSpire)
             {
                 float testHeight = MathF.Min(slot.TrunkHeight, 9.0f);
                 float trunkHitR = MathF.Max(0.45f, slot.TrunkRadius * 1.45f);
@@ -296,7 +297,7 @@ public partial class MainWorld
         blockVoxelAndEntityStrike = true;
         ref RadialFloraHarvestSlot target = ref _radialFloraSlots[bestSlot];
         StrikerGeometry striker = _radialHollowLoop.PlayerStriker;
-        bool isTree = target.Archetype is RadialFloraArchetype.MegafaunaHomeTree or RadialFloraArchetype.SpiralJunglePalm;
+        bool isTree = target.Archetype is RadialFloraArchetype.MegafaunaHomeTree or RadialFloraArchetype.SpiralJunglePalm or RadialFloraArchetype.AlpineConiferPine or RadialFloraArchetype.GiantRedwoodSpire;
 
         if (isTree)
         {
@@ -335,7 +336,12 @@ public partial class MainWorld
             SVector3 axis = SVector3.Cross(target.UpDir, horizStrike);
             target.FallAxis = axis.LengthSquared() > 1e-5f ? SVector3.Normalize(axis) : SVector3.UnitX;
 
-            int logCount = target.Archetype == RadialFloraArchetype.MegafaunaHomeTree ? 2 : 1;
+            int logCount = target.Archetype switch
+            {
+                RadialFloraArchetype.GiantRedwoodSpire => 3,
+                RadialFloraArchetype.MegafaunaHomeTree => 2,
+                _ => 1
+            };
             int backpackAdded = 0;
             int stockpileAdded = 0;
             for (int l = 0; l < logCount; l++)
@@ -382,6 +388,21 @@ public partial class MainWorld
                 {
                     itemSummary = "BioluminescentSporePod";
                 }
+            }
+            else if (target.Archetype == RadialFloraArchetype.AmethystCrystalSpire)
+            {
+                DepositRadialResourceDrop(SimItemArchetypeId.RoughGemstone, MaterialId.GemAmethyst, ref backpackAdded, ref stockpileAdded);
+                itemSummary = "RoughGemstone (Amethyst)";
+            }
+            else if (target.Archetype == RadialFloraArchetype.VolcanicBasaltVent)
+            {
+                DepositRadialResourceDrop(SimItemArchetypeId.LimestoneVoxelBlock, MaterialId.RockBasalt, ref backpackAdded, ref stockpileAdded);
+                itemSummary = "RockBasalt";
+            }
+            else if (target.Archetype == RadialFloraArchetype.MesaSaguaroCactus)
+            {
+                DepositRadialResourceDrop(SimItemArchetypeId.WildHealrootSpecimen, MaterialId.FloraPlumpHelmet, ref backpackAdded, ref stockpileAdded);
+                itemSummary = "WildHealrootSpecimen";
             }
             else
             {
@@ -668,6 +689,20 @@ public partial class MainWorld
                 }
             }
         }
+
+        if (slot.SecondarySlot >= 0)
+        {
+            MultiMesh? crownMm = slot.Archetype switch
+            {
+                RadialFloraArchetype.AlpineConiferPine => _radialPineCanopyMultiMesh,
+                RadialFloraArchetype.GiantRedwoodSpire => _radialRedwoodCrownMultiMesh,
+                _ => null
+            };
+            if (crownMm != null && (uint)slot.SecondarySlot < (uint)crownMm.InstanceCount)
+            {
+                crownMm.SetInstanceTransform(slot.SecondarySlot, tuckedXf);
+            }
+        }
     }
 
     private void ApplyHarvestedFloraVisual(in RadialFloraHarvestSlot slot)
@@ -685,11 +720,21 @@ public partial class MainWorld
                 _radialTreeTrunkMultiMesh.SetInstanceTransform(slot.TrunkSlot, new Transform3D(stubBasis, slot.BaseTrunkTransform.Origin));
             }
         }
-        else if (slot.SecondarySlot >= 0 && _radialFernMultiMesh != null)
+        else if (slot.SecondarySlot >= 0)
         {
-            Basis trimmedBasis = slot.BaseSecondaryTransform.Basis.ScaledLocal(new GVector3(0.28f, 0.22f, 0.28f));
-            _radialFernMultiMesh.SetInstanceTransform(slot.SecondarySlot, new Transform3D(trimmedBasis, slot.BaseSecondaryTransform.Origin));
-            _radialFernMultiMesh.SetInstanceColor(slot.SecondarySlot, slot.BaseTint * 0.45f);
+            MultiMesh? targetMm = slot.Archetype switch
+            {
+                RadialFloraArchetype.MesaSaguaroCactus => _radialCactusMultiMesh,
+                RadialFloraArchetype.VolcanicBasaltVent => _radialBasaltVentMultiMesh,
+                RadialFloraArchetype.AmethystCrystalSpire => _radialCrystalSpireMultiMesh,
+                _ => _radialFernMultiMesh
+            };
+            if (targetMm != null && (uint)slot.SecondarySlot < (uint)targetMm.InstanceCount)
+            {
+                Basis trimmedBasis = slot.BaseSecondaryTransform.Basis.ScaledLocal(new GVector3(0.28f, 0.22f, 0.28f));
+                targetMm.SetInstanceTransform(slot.SecondarySlot, new Transform3D(trimmedBasis, slot.BaseSecondaryTransform.Origin));
+                targetMm.SetInstanceColor(slot.SecondarySlot, slot.BaseTint * 0.45f);
+            }
         }
     }
 
@@ -755,22 +800,20 @@ public partial class MainWorld
                 Color = accentColor,
                 Active = true
             };
+            _radialHarvestBurstHasActive = true;
         }
     }
 
     private void UpdateRadialHarvestBurstParticles(float dt)
     {
-        if (_radialHarvestBurstMultiMesh == null) return;
+        if (!_radialHarvestBurstHasActive || _radialHarvestBurstMultiMesh == null) return;
         Basis tiny = Basis.FromScale(new GVector3(0.01f, 0.01f, 0.01f));
+        bool anyActive = false;
 
         for (int i = 0; i < RadialHarvestBurstMaxParticles; i++)
         {
             ref RadialHarvestBurstParticle p = ref _radialHarvestBurstParticles[i];
-            if (!p.Active)
-            {
-                _radialHarvestBurstMultiMesh.SetInstanceTransform(i, new Transform3D(tiny, GVector3.Zero));
-                continue;
-            }
+            if (!p.Active) continue;
 
             p.Age += dt;
             if (p.Age >= p.Lifetime)
@@ -780,6 +823,7 @@ public partial class MainWorld
                 continue;
             }
 
+            anyActive = true;
             p.Velocity -= p.UpDir * (7.2f * dt);
             p.Position += p.Velocity * dt;
             float lifeFrac = 1.0f - (p.Age / p.Lifetime);
@@ -788,6 +832,8 @@ public partial class MainWorld
             _radialHarvestBurstMultiMesh.SetInstanceTransform(i, new Transform3D(b, p.Position));
             _radialHarvestBurstMultiMesh.SetInstanceColor(i, p.Color);
         }
+
+        _radialHarvestBurstHasActive = anyActive;
     }
 
     private static ArrayMesh BuildProceduralRadialHarvestShardCwMesh()

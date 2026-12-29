@@ -725,6 +725,11 @@ public partial class MainWorld
                 GD.Print("[EvolutionProof] Automated LineageEvolutionEngine (/evolution) proof capture active!");
                 break;
             }
+            if (arg == "--radial-20km")
+            {
+                _isRadial20KmScale = true;
+                continue;
+            }
             if (arg == "--capture-radial-hollow-earth-proof")
             {
                 _isRadialHollowEarthMode = true;
@@ -733,6 +738,17 @@ public partial class MainWorld
                 _ttsAudioEnabled = false;
                 if (_hudLabel != null) _hudLabel.Visible = false;
                 GD.Print("[RadialHollowEarthProof] Automated Radial Hollow Earth floor/wall/ceiling proof capture active!");
+                break;
+            }
+            if (arg == "--capture-radial-biome-proof")
+            {
+                _isRadialHollowEarthMode = true;
+                _autoCaptureRadialHollowEarthProof = true;
+                _autoCaptureRadialBiomeProof = true;
+                _debugOverlayVisible = false;
+                _ttsAudioEnabled = false;
+                if (_hudLabel != null) _hudLabel.Visible = false;
+                GD.Print("[RadialHollowEarthProof] Automated Radial Biome Landmark proof capture active!");
                 break;
             }
         }

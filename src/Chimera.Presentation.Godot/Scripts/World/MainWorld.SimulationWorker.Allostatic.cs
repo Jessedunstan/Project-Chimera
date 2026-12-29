@@ -624,6 +624,7 @@ public partial class MainWorld
             StepMagnetohydrodynamicBrinePumps(microTick);
             StepBarometricCavernWhistles(microTick);
             StepSuperconductingFluxLevitation(microTick);
+            StepMagnetostrictiveAcousticPumps(microTick);
         }
         if (ShouldStepAtMinimumTier(in _allostaticPhysicsRelayState, microTick, AllostaticPriority.Divisor15Hz, phaseOffset: 3))
         {
@@ -631,6 +632,7 @@ public partial class MainWorld
             StepAcousticCavernSonar(microTick);
             StepThermoelectricPeltierCoolers(microTick);
             StepGeochemicalMineralPrecipitators(microTick);
+            StepCryogenicSuperfluidHeatpipes(microTick);
         }
     }
 }

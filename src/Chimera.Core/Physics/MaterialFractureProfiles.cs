@@ -120,7 +120,7 @@ public readonly struct MaterialFractureProfile
             case DebrisFractureShape.BrittleShatter:
                 halfExtents = new Vector3(halfSub * 1.15f, halfSub * 0.42f, halfSub * 1.10f);
                 restitution = Math.Clamp(0.30f + (props.MaxEdge / 150000.0f) * 0.15f, 0.30f, 0.48f);
-                friction = mat == MaterialId.SolidIce ? 0.12f : 0.40f;
+                friction = Math.Clamp(0.10f + (props.CompressiveYield / 40000.0f) * 0.30f, 0.12f, 0.40f);
                 plasticYield = Math.Clamp(4.0f + (props.CompressiveYield / 40000.0f), 4.0f, 30.0f);
                 shatterEnergy = Math.Clamp((props.TensileFracture / 1000.0f) * 0.35f, 1.2f, 80.0f);
                 break;

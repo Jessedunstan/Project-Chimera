@@ -60,13 +60,23 @@ public partial class MainWorld
             {
                 _initialMesherSmooth = false;
             }
+            else if (arg.Equals("--radial-20km", StringComparison.OrdinalIgnoreCase))
+            {
+                _isRadial20KmScale = true;
+            }
             else if (arg.Equals("--radial-hollow-earth", StringComparison.OrdinalIgnoreCase) ||
-                     arg.Equals("--capture-radial-hollow-earth-proof", StringComparison.OrdinalIgnoreCase))
+                     arg.Equals("--capture-radial-hollow-earth-proof", StringComparison.OrdinalIgnoreCase) ||
+                     arg.Equals("--capture-radial-biome-proof", StringComparison.OrdinalIgnoreCase))
             {
                 _isRadialHollowEarthMode = true;
                 if (arg.Equals("--capture-radial-hollow-earth-proof", StringComparison.OrdinalIgnoreCase))
                 {
                     _autoCaptureRadialHollowEarthProof = true;
+                }
+                else if (arg.Equals("--capture-radial-biome-proof", StringComparison.OrdinalIgnoreCase))
+                {
+                    _autoCaptureRadialHollowEarthProof = true;
+                    _autoCaptureRadialBiomeProof = true;
                 }
             }
             else if (arg.StartsWith("--spawn-planetoid=", StringComparison.OrdinalIgnoreCase) &&

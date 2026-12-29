@@ -95,10 +95,17 @@ public partial class MainWorld
                             _heroKinematicBody.HalfExtents = new SVector3(_heroKinematicBody.HalfExtents.X, standHalfY, _heroKinematicBody.HalfExtents.Z);
                         }
                     }
-                    if (_heroSteeringCrab && intent.MoveDirection.LengthSquared() > 0.01f)
+                    if (_heroSteeringCrab)
                     {
-                        SteerCrabFromRider(intent.MoveDirection);
-                        intent = default;
+                        SteerCrabFromRider(in intent);
+                        intent = new KinematicInput(
+                            System.Numerics.Vector2.Zero,
+                            jump: false,
+                            dive: intent.Dive,
+                            moveSpeed: 0f,
+                            jumpVelocity: intent.JumpVelocity,
+                            gravity: intent.Gravity,
+                            terminalVelocity: intent.TerminalVelocity);
                     }
                     if (!TryStepHeroOnCrabDeck(in intent) &&
                         !TryStepHeroOnSkyIsland(in intent) &&
