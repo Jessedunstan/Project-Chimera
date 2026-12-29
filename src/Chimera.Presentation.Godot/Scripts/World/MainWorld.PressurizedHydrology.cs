@@ -17,11 +17,11 @@ namespace Chimera.Presentation.Godot.World;
 /// </summary>
 public partial class MainWorld
 {
-    private const int PressurizedHydrologySizeX = 32;
-    private const int PressurizedHydrologySizeY = 24;
-    private const int PressurizedHydrologySizeZ = 32;
-    private const int PressurizedRecenterThresholdXZ = 8;
-    private const int PressurizedRecenterThresholdY = 6;
+    private const int PressurizedHydrologySizeX = 48;
+    private const int PressurizedHydrologySizeY = 28;
+    private const int PressurizedHydrologySizeZ = 48;
+    private const int PressurizedRecenterThresholdXZ = 12;
+    private const int PressurizedRecenterThresholdY = 7;
 
     private readonly record struct PressurizedHydrologyCommand(string Verb, int WorldX, int WorldY, int WorldZ);
 

@@ -37,12 +37,32 @@ public partial class MainWorld
         env.AdjustmentContrast = 1.12f;
         env.AdjustmentSaturation = 1.12f;
         env.SsaoEnabled = true;
+        env.SsilEnabled = true;
+        env.SsilRadius = 4.5f;
+        env.SsilIntensity = 0.85f;
+        env.SsilSharpness = 0.90f;
+        env.SsilNormalRejection = 1.0f;
+        env.SsrEnabled = true;
+        env.SsrMaxSteps = 48;
+        env.SsrFadeIn = 0.15f;
+        env.SsrFadeOut = 2.0f;
+        env.SsrDepthTolerance = 0.25f;
 
-        // Atmospheric Distance Fog (Natural Mountain Haze replacing the void without washing out terrain albedo)
+        // Atmospheric Distance Fog & Subtle Volumetric God-Ray Haze
         env.FogEnabled = true;
         env.FogLightColor = new Color(0.68f, 0.78f, 0.88f);
         env.FogDensity = 0.0010f;
         env.FogSkyAffect = 0.25f;
+        env.VolumetricFogEnabled = true;
+        env.VolumetricFogDensity = 0.0038f;
+        env.VolumetricFogAlbedo = new Color(0.90f, 0.94f, 0.99f);
+        env.VolumetricFogEmission = new Color(0.01f, 0.015f, 0.02f);
+        env.VolumetricFogEmissionEnergy = 0.0f;
+        env.VolumetricFogAnisotropy = 0.58f;
+        env.VolumetricFogLength = 128.0f;
+        env.VolumetricFogDetailSpread = 2.2f;
+        env.VolumetricFogSkyAffect = 0.20f;
+        env.VolumetricFogTemporalReprojectionEnabled = true;
 
         _worldEnvironment = new WorldEnvironment
         {

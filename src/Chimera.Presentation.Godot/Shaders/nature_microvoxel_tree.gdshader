@@ -98,12 +98,39 @@ vec3 hue_shift_rgb(vec3 col, float angle_rad) {
 	return max(vec3(0.0), col * c + cross(k, col) * s + k * dot(k, col) * (1.0 - c));
 }
 
+// Dual-frequency harmonic wind-field gust + high-frequency leaf flutter
+vec2 eval_harmonic_gust_field(vec3 world_pos, vec2 wind_vel, float wind_time) {
+	float w_mag = length(wind_vel);
+	vec2 w_dir = w_mag > 0.001 ? (wind_vel / w_mag) : vec2(1.0, 0.0);
+	vec2 w_perp = vec2(-w_dir.y, w_dir.x);
+	float p1 = dot(world_pos.xz, w_dir) * 0.18 + dot(world_pos.xz, w_perp) * 0.09;
+	float p2 = dot(world_pos.xz, w_dir) * 0.41 - dot(world_pos.xz, w_perp) * 0.27;
+	float gust_low = 0.65 * sin(p1 - wind_time * (1.15 + w_mag * 0.06))
+				   + 0.35 * sin(p2 - wind_time * (1.85 + w_mag * 0.09) + 1.37);
+	float cross_sway = 0.24 * sin(p2 * 1.3 - wind_time * 1.62 + 0.85);
+	return wind_vel * (1.0 + 0.32 * gust_low) + w_perp * (w_mag * cross_sway);
+}
+
+float eval_leaf_flutter_harmonic(vec3 world_pos, float phase, float wind_time) {
+	float f1 = sin(wind_time * 6.8 + world_pos.x * 2.7 + world_pos.y * 3.1 + world_pos.z * 2.3 + phase * 19.0);
+	float f2 = cos(wind_time * 9.3 - world_pos.x * 3.4 + world_pos.z * 2.9 + phase * 29.0);
+	return 0.62 * f1 + 0.38 * f2;
+}
+
+// Dual-lobe Henyey-Greenstein phase function for foliage subsurface scattering (BACKLIGHT)
+float eval_dual_lobe_hg(float cos_theta, float g_fwd, float g_back, float lobe_mix) {
+	float g1 = clamp(g_fwd, -0.92, 0.92);
+	float g2 = clamp(g_back, -0.92, 0.92);
+	float p1 = (1.0 - g1 * g1) / pow(max(0.05, 1.0 + g1 * g1 - 2.0 * g1 * cos_theta), 1.5);
+	float p2 = (1.0 - g2 * g2) / pow(max(0.05, 1.0 + g2 * g2 - 2.0 * g2 * cos_theta), 1.5);
+	return mix(p1, p2, clamp(lobe_mix, 0.0, 1.0)) * 0.25;
+}
+
 vec3 eval_trunk_sway(float local_h, float trunk_h, float stiffness, vec2 wind_vel, float wind_time, vec3 root_world) {
 	float h_norm = clamp(local_h / max(1.0, trunk_h), 0.0, 1.5);
-	float gust = 1.0 + 0.28 * sin(wind_time * 1.45 + root_world.x * 0.19 + root_world.z * 0.17);
 	float flex = h_norm * h_norm;
 	float compliance = 0.068 / max(1.5, stiffness);
-	vec2 wind = wind_vel * gust;
+	vec2 wind = eval_harmonic_gust_field(root_world, wind_vel, wind_time);
 	float dx = wind.x * flex * compliance * trunk_h;
 	float dz = wind.y * flex * compliance * trunk_h;
 	float lat = sqrt(dx * dx + dz * dz);
@@ -263,8 +290,8 @@ void vertex() {
 
 		vec3 world_origin = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
 		vec3 tree_sway = eval_trunk_sway(local_h, trunk_h, stiffness, u_wind_vel, u_wind_time, world_origin);
-		float flutter = v_is_foliage * sin(u_wind_time * 4.4 + world_origin.x * 2.7 + world_origin.y * 3.1 + world_origin.z * 2.3)
-			* (0.015 + clamp(length(u_wind_vel) * 0.004, 0.0, 0.06));
+		float flutter_h = eval_leaf_flutter_harmonic(world_origin + VERTEX, 0.0, u_wind_time);
+		float flutter = v_is_foliage * flutter_h * (0.018 + clamp(length(u_wind_vel) * 0.0045, 0.0, 0.07));
 		vec3 total_sway = tree_sway + vec3(flutter, flutter * 0.4, -flutter * 0.6);
 		VERTEX += (inverse(mat3(MODEL_MATRIX))) * total_sway;
 		v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -320,10 +347,10 @@ void vertex() {
 		float sr = sin(roll_ang);
 		vec2 rot_xy = vec2(cr * VERTEX.x - sr * VERTEX.y, sr * VERTEX.x + cr * VERTEX.y);
 
-		float flut_t = u_wind_time * 7.2 + v_wind_phase * 23.0 + VERTEX.x * 4.5 + VERTEX.y * 3.7;
-		float flut_amp = (0.025 + clamp(wind_mag * 0.012, 0.0, 0.10)) * card_size;
-		float flut_x = sin(flut_t) * flut_amp;
-		float flut_y = cos(flut_t * 1.17) * flut_amp * 0.7;
+		float flut_harm = eval_leaf_flutter_harmonic(cluster_world + vec3(VERTEX.xy, 0.0), v_wind_phase, u_wind_time);
+		float flut_amp = (0.025 + clamp(wind_mag * 0.012, 0.0, 0.10)) * card_size * (0.55 + 0.45 * v_crown_radial);
+		float flut_x = flut_harm * flut_amp;
+		float flut_y = cos(u_wind_time * 8.4 + v_wind_phase * 23.0 + VERTEX.x * 4.5 + VERTEX.y * 3.7) * flut_amp * 0.7;
 
 		// Camera-facing billboard card expansion
 		vec3 cam_right = normalize(INV_VIEW_MATRIX[0].xyz);
@@ -390,7 +417,12 @@ void fragment() {
 		float crown_sun = mix(0.86, 1.16, clamp(v_height_norm, 0.0, 1.0));
 		ALBEDO = clamp(base_col * crown_sun, vec3(0.0), vec3(1.0));
 		ROUGHNESS = mix(0.88, 0.56, v_is_foliage);
-		SPECULAR = mix(0.14, 0.42, v_is_foliage);
+		float cos_scatter = dot(view_dir, -sun_dir);
+		float hg_phase = eval_dual_lobe_hg(cos_scatter, 0.62, -0.25, 0.30);
+		float rim_sheen = pow(1.0 - clamp(dot(normalize(v_world_normal), view_dir), 0.0, 1.0), 3.0) * v_is_foliage;
+		SPECULAR = mix(0.14, 0.42 + rim_sheen * 0.28, v_is_foliage);
+		BACKLIGHT = ALBEDO * (v_is_foliage * u_subsurface_translucency * (0.45 + 0.65 * hg_phase) * vec3(0.82, 1.18, 0.52));
+		EMISSION = ALBEDO * vec3(0.85, 1.05, 0.72) * (rim_sheen * 0.14);
 	} else if (u_render_mode == 1) {
 		// Mode 1: Tapered Bark Mode
 		if (u_lod_fade < 0.999 && bayer4x4(FRAGCOORD.xy) > u_lod_fade) {
@@ -500,19 +532,26 @@ void fragment() {
 		vec3 leaf_col = base_leaf * crown_ao + base_leaf * vein_hi * 0.18;
 		ALBEDO = clamp(leaf_col, vec3(0.0), vec3(1.0));
 		ROUGHNESS = mix(0.62, 0.40, radial_01);
-		SPECULAR = (abs(u_leaf_style - 8.0) < 0.5) ? 0.72 : 0.36;
+		vec3 leaf_wn = normalize(v_world_normal);
+		float view_rim_f = pow(1.0 - clamp(dot(leaf_wn, view_dir), 0.0, 1.0), 3.0);
+		float sun_rim_wrap = 0.35 + 0.65 * clamp(dot(leaf_wn, sun_dir) * 0.5 + 0.5, 0.0, 1.0);
+		float foliage_rim_sheen = view_rim_f * sun_rim_wrap * (0.45 + 0.55 * radial_01);
+		SPECULAR = (abs(u_leaf_style - 8.0) < 0.5) ? 0.72 : (0.36 + foliage_rim_sheen * 0.34);
 
-		// Dual-sided translucent subsurface leaf glow (sun-through-leaf + sky wrap + thin margin glow)
+		// Dual-lobe Henyey-Greenstein subsurface scattering (BACKLIGHT) + view-angle foliage rim-sheen
 		float trans_scale = clamp(u_subsurface_translucency * 1.45, 0.24, 1.28);
 		float outer_trans = mix(0.32, 0.92, radial_01) * trans_scale;
 		float is_alien_style = step(8.5, u_leaf_style);
 		vec3 sss_tint = mix(vec3(0.78, 1.24, 0.42), mix(vec3(0.68, 1.20, 0.88), u_biolum_color * 1.25 + vec3(0.20), 0.55), is_alien_style);
-		BACKLIGHT = ALBEDO * outer_trans * sss_tint;
+		float cos_scatter = dot(view_dir, -sun_dir);
+		float hg_dual = eval_dual_lobe_hg(cos_scatter, 0.64, -0.26, 0.28);
+		BACKLIGHT = ALBEDO * outer_trans * sss_tint * (0.42 + 0.78 * hg_dual);
 
-		float sun_backlit = pow(max(0.0, dot(view_dir, -sun_dir)), 2.2);
 		float sky_trans = max(0.0, sun_dir.y) * (0.28 + 0.72 * radial_01);
 		float rim = 1.0 - smoothstep(0.18, 0.85, leaf_cov);
-		vec3 sss_glow = ALBEDO * sss_tint * (sun_backlit * (0.18 + 0.34 * outer_trans + 0.16 * rim) + sky_trans * outer_trans * 0.08);
+		vec3 rim_sheen_col = mix(vec3(0.74, 0.94, 0.78), vec3(1.0, 0.98, 0.86), max(sun_dir.y, 0.0));
+		vec3 sss_glow = ALBEDO * sss_tint * (hg_dual * (0.22 + 0.38 * outer_trans + 0.16 * rim) + sky_trans * outer_trans * 0.08)
+					  + ALBEDO * rim_sheen_col * (foliage_rim_sheen * 0.22);
 		EMISSION = sss_glow;
 
 		// Subtle bioluminescent canopy & understory accents in shade / twilight
@@ -600,11 +639,12 @@ void fragment() {
 			vec3 imp_shifted = hue_shift_rgb(v_color.rgb, mix(0.20, -0.16, clamp(uy, 0.0, 1.0)));
 			ALBEDO = clamp(imp_shifted * shade, vec3(0.0), vec3(1.0));
 			ROUGHNESS = 0.66;
-			SPECULAR = 0.24;
-			BACKLIGHT = ALBEDO * 0.32 * vec3(0.88, 1.18, 0.56);
+			float imp_rim = pow(1.0 - clamp(dot(world_n, view_dir), 0.0, 1.0), 3.0) * (0.4 + 0.6 * clamp(uy, 0.0, 1.0));
+			SPECULAR = 0.24 + imp_rim * 0.26;
+			float imp_hg = eval_dual_lobe_hg(dot(view_dir, -sun_dir), 0.62, -0.25, 0.30);
+			BACKLIGHT = ALBEDO * (0.28 + 0.42 * imp_hg) * vec3(0.88, 1.18, 0.56);
 
-			float sun_backlit = pow(max(0.0, dot(view_dir, -sun_dir)), 2.4);
-			EMISSION = ALBEDO * vec3(0.92, 1.16, 0.46) * sun_backlit * 0.20;
+			EMISSION = ALBEDO * vec3(0.92, 1.16, 0.46) * imp_hg * 0.22 + ALBEDO * vec3(0.84, 0.96, 0.80) * (imp_rim * 0.14);
 			float twilight_f = smoothstep(0.36, -0.06, sun_dir.y);
 			if (v_biolum > 0.01) {
 				float bio_norm = clamp(v_biolum / 3.85, 0.0, 1.0);

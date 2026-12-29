@@ -47,17 +47,27 @@ public partial class MainWorld
 
         UpdateHeroLanternLight(hPos, Vector3.Up, in cavAtmo, minEnergy: 0.0f);
 
+        float humidity01 = SampleClimateHumidity01(hPos);
+        var envNode = _worldEnvironment.Environment;
+        envNode.SsilEnabled = true;
+        envNode.SsrEnabled = true;
+
         if (cavAtmo.IsSubterraneanDominant)
             {
-                _worldEnvironment.Environment.BackgroundMode = global::Godot.Environment.BGMode.Color;
-                _worldEnvironment.Environment.BackgroundColor = new Color(cavAtmo.AmbientRgb.X * 0.30f, cavAtmo.AmbientRgb.Y * 0.30f, cavAtmo.AmbientRgb.Z * 0.30f, 1.0f);
-                _worldEnvironment.Environment.AmbientLightColor = new Color(cavAtmo.AmbientRgb.X, cavAtmo.AmbientRgb.Y, cavAtmo.AmbientRgb.Z, 1.0f);
-                _worldEnvironment.Environment.AmbientLightEnergy = cavAtmo.AmbientEnergy;
-                _worldEnvironment.Environment.AmbientLightSkyContribution = 1.0f; // underground value unchanged (Godot default)
-                _worldEnvironment.Environment.FogEnabled = true;
-                _worldEnvironment.Environment.FogLightColor = new Color(cavAtmo.FogRgb.X, cavAtmo.FogRgb.Y, cavAtmo.FogRgb.Z);
-                _worldEnvironment.Environment.FogDensity = cavAtmo.FogDensity;
-                _worldEnvironment.Environment.FogSkyAffect = 0.0f;
+                envNode.BackgroundMode = global::Godot.Environment.BGMode.Color;
+                envNode.BackgroundColor = new Color(cavAtmo.AmbientRgb.X * 0.30f, cavAtmo.AmbientRgb.Y * 0.30f, cavAtmo.AmbientRgb.Z * 0.30f, 1.0f);
+                envNode.AmbientLightColor = new Color(cavAtmo.AmbientRgb.X, cavAtmo.AmbientRgb.Y, cavAtmo.AmbientRgb.Z, 1.0f);
+                envNode.AmbientLightEnergy = cavAtmo.AmbientEnergy;
+                envNode.AmbientLightSkyContribution = 1.0f; // underground value unchanged (Godot default)
+                envNode.FogEnabled = true;
+                envNode.FogLightColor = new Color(cavAtmo.FogRgb.X, cavAtmo.FogRgb.Y, cavAtmo.FogRgb.Z);
+                envNode.FogDensity = cavAtmo.FogDensity;
+                envNode.FogSkyAffect = 0.0f;
+                envNode.VolumetricFogEnabled = true;
+                envNode.VolumetricFogDensity = Mathf.Clamp(cavAtmo.FogDensity * 0.45f, 0.0035f, 0.015f);
+                envNode.VolumetricFogAlbedo = envNode.FogLightColor;
+                envNode.VolumetricFogAnisotropy = 0.25f;
+                envNode.VolumetricFogSkyAffect = 0.0f;
                 if (_horizonSkirtRenderer != null) _horizonSkirtRenderer.Visible = false;
                 if (_cloudRenderer != null) _cloudRenderer.Visible = false;
                 if (_sunLight != null) _sunLight.Visible = false;
@@ -65,17 +75,16 @@ public partial class MainWorld
             }
             else
             {
-                _worldEnvironment.Environment.BackgroundMode = global::Godot.Environment.BGMode.Sky;
+                envNode.BackgroundMode = global::Godot.Environment.BGMode.Sky;
                 // Surface: the sun gives the contrast, the sky fills the shadows (P1-I) modulated by deterministic day/night.
                 float surfaceAmbient = Mathf.Lerp(0.18f, 0.60f, _worldDaylight01);
-                _worldEnvironment.Environment.AmbientLightEnergy = Mathf.Lerp(surfaceAmbient, 0.55f, cavAtmo.UndergroundFactor01);
-                // Shade light (P1-I): part sky radiance, part the pale sky irradiance (horizon sky mixed with the ground
-                // bounce), modulated by warm dusk/dawn and cool night sky colors.
-                if (_worldEnvironment.Environment.Sky?.SkyMaterial is ProceduralSkyMaterial shadeSky)
+                envNode.AmbientLightEnergy = Mathf.Lerp(surfaceAmbient, 0.55f, cavAtmo.UndergroundFactor01);
+                // Shade light (P1-I): analytical Rayleigh + Mie sky scattering driven by solar zenith angle & climate humidity.
+                if (envNode.Sky?.SkyMaterial is ProceduralSkyMaterial shadeSky)
                 {
-                    ApplyDayNightSkyPalette(shadeSky, _worldDaylight01, _worldTwilightWarmth01);
-                    _worldEnvironment.Environment.AmbientLightColor = shadeSky.SkyHorizonColor.Lerp(shadeSky.GroundHorizonColor, 0.5f);
-                    _worldEnvironment.Environment.AmbientLightSkyContribution = SurfaceLookSettings.Default.ShadeSkyLightShare;
+                    ApplyDayNightSkyPalette(shadeSky, _worldDaylight01, _worldTwilightWarmth01, _worldSunElevationRad, humidity01);
+                    envNode.AmbientLightColor = shadeSky.SkyHorizonColor.Lerp(shadeSky.GroundHorizonColor, 0.5f);
+                    envNode.AmbientLightSkyContribution = SurfaceLookSettings.Default.ShadeSkyLightShare;
                 }
                 if (_horizonSkirtRenderer != null) _horizonSkirtRenderer.Visible = true;
                 if (_cloudRenderer != null) _cloudRenderer.Visible = true;
@@ -87,51 +96,80 @@ public partial class MainWorld
                 }
                 if (_apexEcologyPresenter != null) _apexEcologyPresenter.Visible = true;
 
-                Color daySkyHorizon = (_worldEnvironment.Environment.Sky?.SkyMaterial as ProceduralSkyMaterial)?.SkyHorizonColor
+                Color daySkyHorizon = (envNode.Sky?.SkyMaterial as ProceduralSkyMaterial)?.SkyHorizonColor
                     ?? new Color(0.58f, 0.73f, 0.92f);
                 var env = _snapshotBuffer?.Current.Environment;
+                float goldenFactor = Mathf.Clamp(_worldTwilightWarmth01 * 1.15f + (1.0f - _worldDaylight01) * 0.22f, 0.0f, 1.0f);
+                float baseVolDensity = Mathf.Lerp(0.0018f, 0.0056f, humidity01) * Mathf.Lerp(0.78f, 1.32f, goldenFactor);
+                float baseVolAniso = Mathf.Lerp(0.42f, 0.76f, _worldDaylight01 * (0.40f + 0.60f * goldenFactor));
+                float baseVolSkyAffect = Mathf.Lerp(0.08f, 0.26f, humidity01) * (1.0f - 0.30f * _worldDaylight01);
+
                 if (_autoCaptureAtmosfarProof || (_cameraController?.Camera?.GlobalPosition.Y ?? 0f) >= 120.0f)
                 {
                     // High-altitude ATMOSFAR sky archipelago above cloud sea: crisp sunlit clarity modulated by day/night
                     Color highAltDayFog = new Color(0.74f, 0.85f, 0.96f);
-                    _worldEnvironment.Environment.FogEnabled = true;
-                    _worldEnvironment.Environment.FogLightColor = daySkyHorizon.Lerp(highAltDayFog, _worldDaylight01 * 0.65f);
-                    _worldEnvironment.Environment.FogDensity = 0.0009f;
-                    _worldEnvironment.Environment.FogSkyAffect = 0.12f;
+                    envNode.FogEnabled = true;
+                    envNode.FogLightColor = daySkyHorizon.Lerp(highAltDayFog, _worldDaylight01 * 0.65f);
+                    envNode.FogDensity = 0.0009f;
+                    envNode.FogSkyAffect = 0.12f;
+                    envNode.VolumetricFogEnabled = !_autoCaptureAtmosfarProof;
+                    envNode.VolumetricFogDensity = 0.0012f;
+                    envNode.VolumetricFogAlbedo = envNode.FogLightColor;
+                    envNode.VolumetricFogAnisotropy = baseVolAniso;
+                    envNode.VolumetricFogSkyAffect = 0.08f;
                 }
                 else if (env.HasValue && env.Value.LethalCrushingRainActive)
                 {
                     // Violent crushing downpour: dense dark slate storm fog (view distance drops to 18-24m)
-                    _worldEnvironment.Environment.FogEnabled = true;
-                    _worldEnvironment.Environment.FogLightColor = new Color(0.22f, 0.26f, 0.34f) * Mathf.Lerp(0.45f, 1.0f, _worldDaylight01);
-                    _worldEnvironment.Environment.FogDensity = 0.038f;
-                    _worldEnvironment.Environment.FogSkyAffect = 0.85f;
+                    envNode.FogEnabled = true;
+                    envNode.FogLightColor = new Color(0.22f, 0.26f, 0.34f) * Mathf.Lerp(0.45f, 1.0f, _worldDaylight01);
+                    envNode.FogDensity = 0.038f;
+                    envNode.FogSkyAffect = 0.85f;
+                    envNode.VolumetricFogEnabled = true;
+                    envNode.VolumetricFogDensity = 0.018f;
+                    envNode.VolumetricFogAlbedo = envNode.FogLightColor;
+                    envNode.VolumetricFogAnisotropy = 0.35f;
+                    envNode.VolumetricFogSkyAffect = 0.35f;
                 }
                 else if (_hazardCycle != null && _hazardCycle.CurrentPhase == RainHazardPhase.WaterAccumulation)
                 {
                     // Pre-flood accumulation storm: gray overcast fog
-                    _worldEnvironment.Environment.FogEnabled = true;
-                    _worldEnvironment.Environment.FogLightColor = new Color(0.42f, 0.48f, 0.58f) * Mathf.Lerp(0.45f, 1.0f, _worldDaylight01);
-                    _worldEnvironment.Environment.FogDensity = 0.012f;
-                    _worldEnvironment.Environment.FogSkyAffect = 0.60f;
+                    envNode.FogEnabled = true;
+                    envNode.FogLightColor = new Color(0.42f, 0.48f, 0.58f) * Mathf.Lerp(0.45f, 1.0f, _worldDaylight01);
+                    envNode.FogDensity = 0.012f;
+                    envNode.FogSkyAffect = 0.60f;
+                    envNode.VolumetricFogEnabled = true;
+                    envNode.VolumetricFogDensity = 0.0095f;
+                    envNode.VolumetricFogAlbedo = envNode.FogLightColor;
+                    envNode.VolumetricFogAnisotropy = 0.44f;
+                    envNode.VolumetricFogSkyAffect = 0.28f;
                 }
                 else if (_cameraController?.Mode == CameraMode.CommanderOrbit)
                 {
                     float dist = _cameraController.CommanderDistance;
                     float density = Mathf.Clamp(0.0035f + (dist / 160.0f) * 0.0055f, 0.0030f, 0.0090f);
-                    _worldEnvironment.Environment.FogEnabled = true;
-                    _worldEnvironment.Environment.FogLightColor = daySkyHorizon.Lerp(new Color(0.70f, 0.80f, 0.90f), _worldDaylight01 * 0.45f);
-                    _worldEnvironment.Environment.FogDensity = density;
-                    _worldEnvironment.Environment.FogSkyAffect = 0.50f;
+                    envNode.FogEnabled = true;
+                    envNode.FogLightColor = daySkyHorizon.Lerp(new Color(0.70f, 0.80f, 0.90f), _worldDaylight01 * 0.45f);
+                    envNode.FogDensity = density;
+                    envNode.FogSkyAffect = 0.50f;
+                    envNode.VolumetricFogEnabled = true;
+                    envNode.VolumetricFogDensity = Mathf.Clamp(baseVolDensity * 0.85f, 0.0015f, 0.0050f);
+                    envNode.VolumetricFogAlbedo = daySkyHorizon.Lerp(new Color(0.88f, 0.93f, 0.98f), 0.35f);
+                    envNode.VolumetricFogAnisotropy = baseVolAniso;
+                    envNode.VolumetricFogSkyAffect = baseVolSkyAffect;
                 }
                 else
                 {
-                    // Hero mode: aerial perspective toward the sky horizon colour (P1-I). A blue-violet fog turned the
-                    // warm far rock mauve; the haze of the terrain shaders uses the same sky colour.
-                    _worldEnvironment.Environment.FogEnabled = true;
-                    _worldEnvironment.Environment.FogLightColor = daySkyHorizon;
-                    _worldEnvironment.Environment.FogDensity = 0.00035f;
-                    _worldEnvironment.Environment.FogSkyAffect = 0.10f;
+                    // Hero mode: aerial perspective toward the Rayleigh+Mie sky horizon colour (P1-I) + subtle sunlit god-ray haze.
+                    envNode.FogEnabled = true;
+                    envNode.FogLightColor = daySkyHorizon;
+                    envNode.FogDensity = Mathf.Lerp(0.00028f, 0.00065f, humidity01);
+                    envNode.FogSkyAffect = Mathf.Lerp(0.08f, 0.16f, humidity01);
+                    envNode.VolumetricFogEnabled = true;
+                    envNode.VolumetricFogDensity = baseVolDensity;
+                    envNode.VolumetricFogAlbedo = daySkyHorizon.Lerp(new Color(0.95f, 0.96f, 0.99f), 0.28f);
+                    envNode.VolumetricFogAnisotropy = baseVolAniso;
+                    envNode.VolumetricFogSkyAffect = baseVolSkyAffect;
                 }
             }
     }
@@ -197,6 +235,11 @@ public partial class MainWorld
         float baseFogDensity = _radialHollowConfig.InnerRadius > 160.0f ? 0.0052f : 0.0080f;
         env.FogDensity = Mathf.Lerp(baseFogDensity, MathF.Max(baseFogDensity, cavAtmo.FogDensity), cavAtmo.UndergroundFactor01);
         env.FogSkyAffect = 0.50f;
+        env.VolumetricFogEnabled = true;
+        env.VolumetricFogDensity = Mathf.Lerp(0.0028f, 0.010f, cavAtmo.UndergroundFactor01);
+        env.VolumetricFogAlbedo = env.FogLightColor;
+        env.VolumetricFogAnisotropy = 0.35f;
+        env.VolumetricFogSkyAffect = 0.15f;
         env.GlowEnabled = true;
         env.GlowIntensity = 0.35f;
         env.GlowBloom = 0.14f;
@@ -206,6 +249,7 @@ public partial class MainWorld
     private float _worldDayTimeRadians;
     private float _worldDaylight01 = 1.0f;
     private float _worldTwilightWarmth01;
+    private float _worldSunElevationRad = 0.85f;
 
     /// <summary>Live deterministic surface daylight [0..1] (0 = midnight, 1 = solar noon), synced with microTick.</summary>
     public float Daylight01 => _worldDaylight01;
@@ -215,6 +259,35 @@ public partial class MainWorld
 
     /// <summary>Live deterministic solar orbit angle in radians [0..2*PI), synced with microTick.</summary>
     public float WorldDayTimeRadians => _worldDayTimeRadians;
+
+    private float SampleClimateHumidity01(Vector3 worldPos)
+    {
+        float rawHumidity = 0.48f;
+        if (_orographicWeatherEngine != null)
+        {
+            lock (_orographicWeatherLock)
+            {
+                rawHumidity = _orographicWeatherEngine.GetCell(8, 2, 8).RelativeHumidity;
+            }
+        }
+        float steppeAridity = AlpineSurfaceClimate.SteppeAridity01(_config.Seed, worldPos.X, worldPos.Z);
+        return Mathf.Clamp(rawHumidity * (1.0f - 0.35f * steppeAridity), 0.08f, 1.0f);
+    }
+
+    /// <summary>
+    /// Analytical Rayleigh + Mie solar transmittance for RGB wavelengths (680nm, 550nm, 440nm)
+    /// from solar elevation angle and aerosol humidity (0B GC).
+    /// </summary>
+    private static Color EvaluateRayleighMieSolarTransmittance(float sunElevationRad, float humidity01)
+    {
+        float mu = Math.Clamp(MathF.Sin(sunElevationRad), 0.0f, 1.0f);
+        float airMass = 1.0f / MathF.Sqrt((mu * mu) + 0.028f);
+        float betaMie = 0.022f * (0.55f + 0.95f * Math.Clamp(humidity01, 0.0f, 1.0f));
+        float tr = MathF.Exp(-((0.052f + betaMie) * airMass));
+        float tg = MathF.Exp(-((0.125f + betaMie) * airMass));
+        float tb = MathF.Exp(-((0.310f + betaMie) * airMass));
+        return new Color(tr, tg, tb, 1.0f);
+    }
 
     /// <summary>
     /// Evaluates deterministic 60Hz solar elevation/azimuth, daylight factor [0..1],
@@ -230,44 +303,82 @@ public partial class MainWorld
         out float twilightWarmth01,
         out Color sunColor,
         out float baseSunEnergy)
+        => EvaluateDeterministicDayNight(
+            microTick,
+            out orbitRad,
+            out sunElevDeg,
+            out sunYawDeg,
+            out _,
+            out daylight01,
+            out twilightWarmth01,
+            out sunColor,
+            out baseSunEnergy);
+
+    private static void EvaluateDeterministicDayNight(
+        ulong microTick,
+        out float orbitRad,
+        out float sunElevDeg,
+        out float sunYawDeg,
+        out float sunElevRad,
+        out float daylight01,
+        out float twilightWarmth01,
+        out Color sunColor,
+        out float baseSunEnergy)
     {
         var ephemeris = CavernAtmosphereBlender.EvaluateDayNight(microTick);
         orbitRad = ephemeris.TimeOfDay01 * MathF.Tau;
+        sunElevRad = ephemeris.SunElevationRad;
         // DirectionalLight3D shines along -Z, so positive solar elevation pitches X negative.
         sunElevDeg = -ephemeris.SunElevationRad * (180.0f / MathF.PI);
         sunYawDeg = ephemeris.SunAzimuthRad * (180.0f / MathF.PI);
         daylight01 = ephemeris.Daylight01;
         twilightWarmth01 = ephemeris.TwilightWarmth01;
 
+        Color rayleighTrans = EvaluateRayleighMieSolarTransmittance(sunElevRad, humidity01: 0.48f);
         Color nightMoonCol = new Color(0.28f, 0.38f, 0.66f);
+        Color dayScatteredCol = new Color(
+            Mathf.Clamp(rayleighTrans.R * 1.08f, 0.35f, 1.02f),
+            Mathf.Clamp(rayleighTrans.G * 1.12f, 0.28f, 0.97f),
+            Mathf.Clamp(rayleighTrans.B * 1.24f, 0.16f, 0.92f));
         Color duskDawnCol = new Color(1.00f, 0.56f, 0.28f);
-        Color goldenHourCol = new Color(0.99f, 0.80f, 0.54f);
-        Color noonDayCol = new Color(0.98f, 0.95f, 0.89f);
 
-        Color baseCol = nightMoonCol.Lerp(noonDayCol, daylight01);
-        Color warmCol = duskDawnCol.Lerp(goldenHourCol, Math.Clamp(daylight01 * 1.25f, 0.0f, 1.0f));
-        sunColor = baseCol.Lerp(warmCol, twilightWarmth01);
+        Color baseCol = nightMoonCol.Lerp(dayScatteredCol, daylight01);
+        sunColor = baseCol.Lerp(duskDawnCol, twilightWarmth01 * 0.70f);
 
         baseSunEnergy = Mathf.Lerp(0.14f, 1.48f, daylight01) * (1.0f - twilightWarmth01 * 0.18f);
     }
 
-    private static void ApplyDayNightSkyPalette(ProceduralSkyMaterial sky, float daylight01, float twilightWarmth01)
+    private static void ApplyDayNightSkyPalette(
+        ProceduralSkyMaterial sky,
+        float daylight01,
+        float twilightWarmth01,
+        float sunElevationRad,
+        float humidity01)
     {
-        Color dayTop = new Color(0.20f, 0.42f, 0.80f);
-        Color dayHorizon = new Color(0.58f, 0.73f, 0.92f);
-        Color dayGround = new Color(0.68f, 0.78f, 0.88f);
-        Color dayGroundBottom = new Color(0.38f, 0.46f, 0.54f);
+        Color rayleighTrans = EvaluateRayleighMieSolarTransmittance(sunElevationRad, humidity01);
+        float mieHaze = Math.Clamp(humidity01, 0.0f, 1.0f);
 
-        Color nightTop = new Color(0.03f, 0.05f, 0.12f);
-        Color nightHorizon = new Color(0.08f, 0.12f, 0.24f);
-        Color nightGround = new Color(0.05f, 0.07f, 0.14f);
-        Color nightGroundBottom = new Color(0.03f, 0.04f, 0.08f);
+        Color dayTop = new Color(
+            0.16f + 0.08f * mieHaze,
+            0.39f + 0.07f * mieHaze,
+            0.82f - 0.04f * mieHaze);
+        Color mieHorizonGlow = new Color(
+            Mathf.Clamp(0.54f + 0.26f * rayleighTrans.R + 0.06f * mieHaze, 0.25f, 0.96f),
+            Mathf.Clamp(0.66f + 0.14f * rayleighTrans.G + 0.04f * mieHaze, 0.25f, 0.92f),
+            Mathf.Clamp(0.84f + 0.08f * rayleighTrans.B, 0.28f, 0.95f));
+        Color dayGround = mieHorizonGlow.Lerp(new Color(0.68f, 0.78f, 0.88f), 0.45f);
+        Color dayGroundBottom = new Color(0.36f, 0.45f, 0.54f);
 
-        Color duskHorizon = new Color(0.94f, 0.54f, 0.34f);
-        Color duskTop = new Color(0.24f, 0.26f, 0.48f);
+        Color nightTop = new Color(0.025f, 0.045f, 0.115f);
+        Color nightHorizon = new Color(0.07f, 0.11f, 0.22f);
+        Color nightGround = new Color(0.045f, 0.065f, 0.135f);
+        Color nightGroundBottom = new Color(0.025f, 0.035f, 0.075f);
+
+        Color duskHorizon = new Color(0.95f, 0.53f, 0.31f).Lerp(rayleighTrans, 0.25f);
+        Color duskTop = new Color(0.22f, 0.24f, 0.46f);
 
         Color baseTop = nightTop.Lerp(dayTop, daylight01);
-        Color baseHorizon = nightHorizon.Lerp(dayHorizon, daylight01);
+        Color baseHorizon = nightHorizon.Lerp(mieHorizonGlow, daylight01);
         Color baseGround = nightGround.Lerp(dayGround, daylight01);
         Color baseBottom = nightGroundBottom.Lerp(dayGroundBottom, daylight01);
 
@@ -289,6 +400,7 @@ public partial class MainWorld
             out float orbitRad,
             out sunElevDeg,
             out sunYawDeg,
+            out float sunElevRad,
             out float daylight01,
             out float twilightWarmth01,
             out sunCol,
@@ -297,6 +409,7 @@ public partial class MainWorld
         _worldDayTimeRadians = orbitRad;
         _worldDaylight01 = daylight01;
         _worldTwilightWarmth01 = twilightWarmth01;
+        _worldSunElevationRad = sunElevRad;
     }
 
     /// <summary>Updates the volumetric clouds, the solar day/night orbit, the surface atmosphere and the cloud dimming of the sun.</summary>
@@ -339,9 +452,12 @@ public partial class MainWorld
             }
             var camPos = _cameraController.Camera?.GlobalPosition ?? _cameraController.HeroPosition;
             // Direction to the sun: a DirectionalLight3D shines along its -Z axis, so the sun is along +Z.
-            Vector3 sunDir = _sunLight != null ? _sunLight.GlobalTransform.Basis.Z : new Vector3(0.45f, 0.75f, 0.48f);
+            Vector3 sunDir = (_sunLight != null && DisplayServer.GetName() != "headless")
+                ? _sunLight.GlobalTransform.Basis.Z
+                : Basis.FromEuler(new Vector3(Mathf.DegToRad(sunElevDeg), Mathf.DegToRad(sunYawDeg), 0.0f)).Z;
             Color ambientCol = _worldEnvironment?.Environment?.AmbientLightColor ?? new Color(0.35f, 0.42f, 0.55f);
-            _cloudRenderer.UpdateAtmosphere(in weatherCell, camPos, sunDir, sunCol, ambientCol, (float)delta);
+            float effectiveSunEnergy = baseDayEnergy * _currentSurfaceSkyVisibility01;
+            _cloudRenderer.UpdateAtmosphere(in weatherCell, camPos, sunDir, sunCol, ambientCol, (float)delta, effectiveSunEnergy);
             UpdateElvenPresentation(sunDir, camPos);
 
             // Near and far terrain get the same cloud deck (cloud shadows) and the regional grass dryness (Core climate).

@@ -69,9 +69,66 @@ varying vec2 v_uv;
 varying vec3 v_wave_normal;
 varying float v_wave_foam;
 varying float v_wave_sss;
+varying float v_jacobian_det;
 
 #include "res://Shaders/ocean_waves.gdshaderinc"
 #include "res://Shaders/cloud_field.gdshaderinc"
+
+// Multi-directional trochoidal Gerstner interference (with Q pinching & 2x2 analytical Jacobian determinant)
+vec3 eval_trochoidal_gerstner_interference(
+    vec2 wp,
+    vec2 flow_dir,
+    float t,
+    float amp_base,
+    float freq_base,
+    out vec3 out_n,
+    out float out_j_det
+) {
+    const float angs[4] = float[4](0.0, 0.54, -0.71, 1.18);
+    const float wl_s[4] = float[4](1.00, 0.62, 0.41, 0.27);
+    const float amp_s[4] = float[4](0.42, 0.28, 0.18, 0.12);
+    float base_ang = atan(flow_dir.y, flow_dir.x);
+
+    vec3 disp = vec3(0.0);
+    vec3 tx = vec3(1.0, 0.0, 0.0);
+    vec3 tz = vec3(0.0, 0.0, 1.0);
+    float jxx = 1.0;
+    float jzz = 1.0;
+    float jxz = 0.0;
+
+    for (int i = 0; i < 4; i++) {
+        float ang = base_ang + angs[i];
+        vec2 d = vec2(cos(ang), sin(ang));
+        float k = freq_base / wl_s[i];
+        float a = amp_base * amp_s[i];
+        float omega = sqrt(9.80665 * k);
+        float q = clamp(0.46 / max(0.0001, k * a * 4.0), 0.0, 0.88 / max(0.0001, k * a * 4.0));
+        float qa = q * a;
+
+        float ph = k * dot(d, wp) - omega * t + float(i) * 1.17;
+        float cp = cos(ph);
+        float sp = sin(ph);
+
+        disp.x += qa * d.x * cp;
+        disp.y += a * sp;
+        disp.z += qa * d.y * cp;
+
+        float ak = a * k;
+        float qak = qa * k;
+        tx += vec3(-d.x * d.x * qak * sp, d.x * ak * cp, -d.x * d.y * qak * sp);
+        tz += vec3(-d.x * d.y * qak * sp, d.y * ak * cp, -d.y * d.y * qak * sp);
+
+        jxx -= d.x * d.x * qak * sp;
+        jzz -= d.y * d.y * qak * sp;
+        jxz -= d.x * d.y * qak * sp;
+    }
+
+    vec3 n = normalize(cross(tz, tx));
+    if (n.y < 0.0) n = -n;
+    out_n = n;
+    out_j_det = jxx * jzz - jxz * jxz;
+    return disp;
+}
 
 // 4x4 Ordered Bayer Matrix for screen-door cutaway
 float bayer4x4(vec2 screen_pos) {
@@ -141,6 +198,7 @@ void vertex() {
     v_wave_normal = NORMAL;
     v_wave_foam = 0.0;
     v_wave_sss = 0.0;
+    v_jacobian_det = 1.0;
 
     // Determine if magma (temperature/red vertex color)
     bool is_magma = (COLOR.r > 0.75 && COLOR.b < 0.35) || (COLOR.a > 0.85 && COLOR.r > COLOR.b);
@@ -167,17 +225,25 @@ void vertex() {
                 wn,
                 wf,
                 wsss);
-            // Blend subtle cavern ripples when below sea level (coprime phase-shifted so visuals never lock to audio)
-            float cp_water = u_coprime_phases.z * 6.2831853;
-            float cp_cavern = u_coprime_phases.w * 6.2831853;
-            float w1 = sin(dot(v_world_position.xz, vec2(0.89, 0.45)) * wave_frequency * 0.65 + TIME * wave_speed + cp_water);
-            float w2 = sin(dot(v_world_position.xz, vec2(-0.62, 0.78)) * wave_frequency * 0.91 + TIME * (wave_speed * 0.83) + cp_cavern);
-            float cavern_ripple = (w1 + w2) * 0.5 * (wave_amplitude * 0.25);
-            VERTEX += disp + vec3(0.0, cavern_ripple, 0.0);
+            // Multi-directional trochoidal Gerstner wave interference with Q pinching & analytical Jacobian
+            vec2 g_dir = length(u_wind_dir) > 0.001 ? normalize(u_wind_dir) : vec2(0.8944, 0.4472);
+            vec3 g_n;
+            float g_jdet;
+            vec3 g_disp = eval_trochoidal_gerstner_interference(
+                v_world_position.xz,
+                g_dir,
+                TIME * wave_speed + u_coprime_phases.z * 6.2831853,
+                wave_amplitude * 0.65,
+                wave_frequency * 0.72,
+                g_n,
+                g_jdet);
+            VERTEX += disp + g_disp;
             v_world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-            v_wave_normal = wn;
-            v_wave_foam = wf;
+            v_wave_normal = normalize(mix(g_n, wn, clamp(smoothstep(u_sea_level_y - 3.5, u_sea_level_y - 0.35, v_world_position.y), 0.0, 1.0)));
+            float local_j_foam = clamp((0.76 - g_jdet) * 2.1, 0.0, 1.0);
+            v_wave_foam = max(wf, local_j_foam);
             v_wave_sss = wsss;
+            v_jacobian_det = g_jdet;
         }
     }
 }
@@ -274,7 +340,7 @@ void fragment() {
                        + d3 * cos(ph3) * 0.12;
 
         // Dual-octave flow-aligned organic capillary ripples, footprint-filtered against distant aliasing
-        float ripple_fade = (1.0 - smoothstep(0.04, 0.36, px_footprint)) * (1.0 - smoothstep(22.0, 95.0, water_dist));
+        float ripple_fade = (1.0 - smoothstep(0.12, 0.75, px_footprint)) * (1.0 - smoothstep(85.0, 220.0, water_dist));
         if (ripple_fade > 0.005) {
             vec2 rp1 = vec2(dot(wp, flow_dir), dot(wp, flow_perp)) * 1.35 - vec2(t * 1.15, t * 0.22);
             vec2 rp2 = vec2(dot(wp, d1), dot(wp, vec2(-d1.y, d1.x))) * 2.83 - vec2(t * 0.78, -t * 0.61);
@@ -288,8 +354,8 @@ void fragment() {
         }
         vec2 flow_distortion = wave_grad;
 
-        // Gentle normal tilt blended with spectral Gerstner crest normal
-        float wave_tilt = mix(0.085, 0.022, smoothstep(12.0, 95.0, water_dist));
+        // Gentle normal tilt blended with spectral Gerstner crest normal (kept active across distant lakes/rivers)
+        float wave_tilt = mix(0.085, 0.032, smoothstep(24.0, 320.0, water_dist));
         vec3 base_wave_n = normalize(mix(v_normal, v_wave_normal, clamp(v_normal.y, 0.0, 1.0)));
         vec3 perturbed_normal = normalize(base_wave_n + vec3(flow_distortion.x, 0.0, flow_distortion.y) * wave_tilt);
         vec3 water_n_world = normalize(mix(base_wave_n, perturbed_normal, clamp(v_normal.y, 0.0, 1.0)));
@@ -325,22 +391,26 @@ void fragment() {
         float water_depth = max(0.0, linear_depth - surface_depth);
         vec3 floor_world_pos = (INV_VIEW_MATRIX * vec4(view_coords.xyz, 1.0)).xyz;
 
-        // 3. RGB Beer-Lambert Exponential Absorption & Volumetric In-Scattering
+        // 3. RGB Beer-Lambert Exponential Spectral Absorption (refracted path-length corrected) & Volumetric In-Scattering
+        vec3 view_ray = normalize(v_world_position - CAMERA_POSITION_WORLD);
+        float cos_view_path = max(0.35, abs(dot(-view_ray, water_n_world)));
+        float optical_depth = water_depth / mix(1.0, cos_view_path, 0.45);
         float inv_abs_dist = 1.0 / max(0.05, depth_absorption_distance);
-        vec3 transmittance = clamp(exp(-water_depth * vec3(0.95, 0.36, 0.22) * inv_abs_dist), vec3(0.0), vec3(1.0));
-        float absorption = clamp(1.0 - exp(-water_depth * inv_abs_dist), 0.0, 1.0);
+        vec3 beer_sigma = vec3(1.05, 0.36, 0.19) * inv_abs_dist;
+        vec3 transmittance = clamp(exp(-optical_depth * beer_sigma), vec3(0.0), vec3(1.0));
+        float absorption = clamp(1.0 - exp(-optical_depth * inv_abs_dist), 0.0, 1.0);
 
         vec3 sun_dir = normalize(u_sun_direction);
         float sun_elev = smoothstep(0.02, 0.38, max(sun_dir.y, 0.0));
         float cloud_shade = cloud_shadow_from_field(v_world_position, u_sun_direction, u_cloud_wind_offset, u_cloud_coverage, u_cloud_altitude, u_cloud_thickness) * u_sky_visibility;
 
-        // 4. Animated Dual-Layer Voronoi / Interference Underwater Caustics (depth > 0.02)
+        // 4. Split-Spectrum Chromatic Dual-Layer Voronoi Caustics (depth > 0.02)
         // Shallow-water clarity envelope peaks in sunlit shallows (0.05..2.0m) and attenuates naturally in deep abyssal water.
         vec3 caustic_col = vec3(0.0);
-        if (water_depth > 0.02 && water_dist < 85.0) {
+        if (water_depth > 0.02 && water_dist < 220.0) {
             float caustic_depth_fade = smoothstep(0.02, 0.11, water_depth);
             float shallow_clarity = mix(1.30, 0.32, smoothstep(0.65, 5.2, water_depth));
-            float caustic_dist_fade = 1.0 - smoothstep(22.0, 82.0, water_dist);
+            float caustic_dist_fade = 1.0 - smoothstep(75.0, 210.0, water_dist);
             float caustic_env = caustic_depth_fade * shallow_clarity * caustic_dist_fade * sun_elev * (1.0 - cloud_shade * 0.80) * u_sky_visibility;
             if (caustic_env > 0.004) {
                 vec2 sun_proj = -sun_dir.xz / max(0.35, sun_dir.y) * min(water_depth, 4.0) * 0.22;
@@ -352,16 +422,20 @@ void fragment() {
 
                 float phase_a = TIME * 1.45 * wave_speed + u_coprime_phases.z * 6.2831853;
                 float phase_b = TIME * 1.18 * wave_speed + u_coprime_phases.w * 6.2831853;
+                vec2 disp_vec = normalize(length(sun_proj) > 0.001 ? sun_proj : flow_dir) * (0.018 + min(water_depth, 3.0) * 0.006);
 
-                // Crisp focused caustic filaments with subtle chromatic dispersion across R/G/B channels
-                float c1_r = fluid_voronoi_edge(c_p1 + vec2(0.016, 0.0), phase_a);
-                float c1_g = fluid_voronoi_edge(c_p1, phase_a);
-                float c1_b = fluid_voronoi_edge(c_p1 - vec2(0.016, 0.0), phase_a);
-                float c2_g = fluid_voronoi_edge(c_p2, phase_b);
+                // Split-spectrum chromatic dispersion across both interference Voronoi layers
+                vec3 c1_rgb = vec3(
+                    fluid_voronoi_edge(c_p1 + disp_vec, phase_a),
+                    fluid_voronoi_edge(c_p1, phase_a),
+                    fluid_voronoi_edge(c_p1 - disp_vec, phase_a));
+                vec3 c2_rgb = vec3(
+                    fluid_voronoi_edge(c_p2 + disp_vec * 0.85, phase_b),
+                    fluid_voronoi_edge(c_p2, phase_b),
+                    fluid_voronoi_edge(c_p2 - disp_vec * 0.85, phase_b));
                 float wave_focus = 1.0 + clamp(length(flow_distortion) * 0.35, 0.0, 0.45);
-                vec3 caustic_net = pow(vec3(c1_r, c1_g, c1_b) * c2_g, vec3(0.92)) * 1.68
-                                 + vec3(c1_r + c2_g, c1_g + c2_g, c1_b + c2_g) * 0.22;
-                caustic_col = caustic_net * u_sun_color.rgb * vec3(0.76, 0.97, 1.0) * (caustic_env * wave_focus * 0.94);
+                vec3 caustic_net = pow(c1_rgb * c2_rgb, vec3(0.92)) * 1.72 + (c1_rgb + c2_rgb) * 0.20;
+                caustic_col = caustic_net * u_sun_color.rgb * vec3(0.84, 0.98, 1.0) * (caustic_env * wave_focus * 0.94);
             }
         }
 
@@ -377,7 +451,6 @@ void fragment() {
         vec3 absorbed_screen = mix(refracted_underwater + in_scatter, water_tint, absorption * 0.36);
 
         // 6. Schlick Fresnel Sky, Volumetric Cloud Deck, Grazing Mirror Sheen & Sun-Path Glitter Reflection (F0 = 0.02)
-        vec3 view_ray = normalize(v_world_position - CAMERA_POSITION_WORLD);
         float cos_view = clamp(dot(-view_ray, water_n_world), 0.0, 1.0);
         float fresnel = 0.02 + 0.98 * pow(1.0 - cos_view, 5.0);
         float grazing_sheen = pow(1.0 - cos_view, 4.0);
@@ -405,7 +478,7 @@ void fragment() {
         }
 
         float sun_align = max(dot(reflect_ray, sun_dir), 0.0);
-        float spec_tight = pow(sun_align, mix(380.0, 92.0, smoothstep(10.0, 90.0, water_dist))) * 2.05;
+        float spec_tight = pow(sun_align, mix(380.0, 92.0, smoothstep(25.0, 280.0, water_dist))) * 2.05;
         float spec_glint = pow(sun_align, 36.0) * 0.28;
         float sun_fresnel_boost = mix(0.42, 1.35, fresnel);
         float wet_meniscus_spec = meniscus_sheen * (0.28 + 0.55 * pow(1.0 - cos_view, 2.0));
@@ -422,7 +495,8 @@ void fragment() {
         float shore_lap = sin(water_depth * 16.0 - t * 3.1 + foam_cells * 5.2) * 0.5 + 0.5;
         float shore_band = (1.0 - smoothstep(0.04, 0.68, water_depth)) * shore_softness;
         float shore_break = shore_band * mix(0.25, 1.0, foam_lacy * shore_lap) * (0.45 + 0.55 * u_sky_visibility);
-        float crest_foam = clamp(v_wave_foam * mix(0.55, 1.25, foam_lacy), 0.0, 1.0);
+        float j_pinch_foam = smoothstep(0.84, 0.32, v_jacobian_det);
+        float crest_foam = clamp(max(v_wave_foam, j_pinch_foam) * mix(0.55, 1.25, foam_lacy), 0.0, 1.0);
         float foam_mask = clamp(max(crest_foam, shore_break), 0.0, 1.0);
 
         float back_sss = pow(max(dot(view_ray, -sun_dir), 0.0), 4.0) * 0.22 * (1.0 - absorption);

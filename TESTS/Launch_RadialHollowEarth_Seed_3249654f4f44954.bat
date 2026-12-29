@@ -5,7 +5,7 @@ echo ===================================================================
 echo   PROJECT CHIMERA -- RADIAL HOLLOW EARTH (SEED 3249654f4f44954)
 echo ===================================================================
 echo   - 360-degree isotropic radial gravity (gDir = normalize(pos - center))
-echo   - Central Dragon Sun lighting, DualContour shell & 0-7 radial fluids
+echo   - Central Dragon Sun lighting, DualContour shell and 0-7 radial fluids
 echo   - 2-block radial inward clearance spawn (-gDir toward Dragon Sun)
 echo   - Dedicated isolated seed: 3249654f4f44954 (0x03249654F4F44954)
 echo ===================================================================

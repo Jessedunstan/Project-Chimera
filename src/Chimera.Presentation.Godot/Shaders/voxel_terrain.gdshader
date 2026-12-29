@@ -104,6 +104,58 @@ float triplanar_fbm(vec3 p, vec3 w, float scale) {
     return nx * w.x + ny * w.y + nz * w.z;
 }
 
+// Stochastic rotated-grid anti-tiling: blends 4 jittered rotated lattice cells with variance-preserving weights
+float stochastic_rotated_fbm2D(vec2 p, float cell_freq) {
+    vec2 g = p * cell_freq;
+    vec2 i0 = floor(g);
+    vec2 f = fract(g);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    float w00 = (1.0 - u.x) * (1.0 - u.y);
+    float w10 = u.x * (1.0 - u.y);
+    float w01 = (1.0 - u.x) * u.y;
+    float w11 = u.x * u.y;
+    float inv_norm = inversesqrt(max(w00 * w00 + w10 * w10 + w01 * w01 + w11 * w11, 0.0001));
+
+    float acc = 0.0;
+    for (int j = 0; j <= 1; j++) {
+        for (int i = 0; i <= 1; i++) {
+            vec2 cid = i0 + vec2(float(i), float(j));
+            float h1 = hash2D_smooth(cid);
+            float h2 = hash2D_smooth(cid + vec2(17.3, 41.7));
+            float ang = h1 * 6.2831853;
+            float ca = cos(ang);
+            float sa = sin(ang);
+            vec2 rp = mat2(vec2(ca, sa), vec2(-sa, ca)) * p + vec2(h1, h2) * 37.0;
+            float wij = (i == 0 ? (1.0 - u.x) : u.x) * (j == 0 ? (1.0 - u.y) : u.y);
+            acc += wij * (terrain_fbm2D(rp) - 0.5);
+        }
+    }
+    return clamp(0.5 + acc * inv_norm, 0.0, 1.0);
+}
+
+float triplanar_stochastic_fbm(vec3 p, vec3 w, float scale, float cell_freq) {
+    float nx = stochastic_rotated_fbm2D(p.zy * scale, cell_freq);
+    float ny = stochastic_rotated_fbm2D(p.xz * scale, cell_freq);
+    float nz = stochastic_rotated_fbm2D(p.xy * scale, cell_freq);
+    return nx * w.x + ny * w.y + nz * w.z;
+}
+
+// 3-octave triplanar FBM scalar heightfield for analytical micro-normal perturbation
+float triplanar_fbm3(vec3 p, vec3 w) {
+    float s = 0.0;
+    float amp = 0.5;
+    float freq = 1.65;
+    for (int oct = 0; oct < 3; oct++) {
+        float nx = smooth_noise2D(p.zy * freq);
+        float ny = smooth_noise2D(p.xz * freq);
+        float nz = smooth_noise2D(p.xy * freq);
+        s += amp * (nx * w.x + ny * w.y + nz * w.z);
+        freq *= 2.13;
+        amp *= 0.5;
+    }
+    return s;
+}
+
 // Procedural geological heightfield for analytical micro-normal perturbation (craggy rock ridges, non-periodic strata, fractures)
 float rock_relief_height(vec3 p, vec3 tri_w) {
     float warp = smooth_noise2D(p.xz * 0.14) * 3.8 + smooth_noise2D(p.xy * 0.23) * 1.4;
@@ -548,8 +600,15 @@ void fragment() {
     }
     else if (is_dual_contour && !is_adamantine && !is_bioluminescent && !is_subterranean && v_world_position.y <= u_slice_y - 0.05) {
         vec3 tri_w = triplanar_weights(world_n);
-        float tri_macro = triplanar_fbm(v_world_position, tri_w, 0.055);
-        float tri_mid   = triplanar_fbm(v_world_position, tri_w, 0.28);
+        float anti_tile_w = smoothstep(16.0, 56.0, cam_dist);
+        float tri_macro_base = triplanar_fbm(v_world_position, tri_w, 0.055);
+        float tri_mid_base   = triplanar_fbm(v_world_position, tri_w, 0.28);
+        float tri_macro = (anti_tile_w > 0.001)
+            ? mix(tri_macro_base, triplanar_stochastic_fbm(v_world_position, tri_w, 0.055, 0.22), anti_tile_w)
+            : tri_macro_base;
+        float tri_mid = (anti_tile_w > 0.001)
+            ? mix(tri_mid_base, triplanar_stochastic_fbm(v_world_position, tri_w, 0.28, 0.14), anti_tile_w)
+            : tri_mid_base;
         float fine_grain = smooth_noise2D(v_world_position.xz * 4.2 + vec2(v_world_position.y * 1.9, 5.3));
         float micro_grit = smooth_noise2D(v_world_position.xz * 12.5 + vec2(v_world_position.y * 6.3, 1.7));
 
@@ -576,7 +635,10 @@ void fragment() {
         // 2. CORE SOIL: Curated Painterly Macro Biome Harmonies (NMS-D1 / BotW / RDR2)
         // Rich valley emeralds, sun-warmed golden-olive ridge meadows, cool pine-moss hollows, root loam & talus scree
         float macro_biome  = terrain_fbm2D(v_world_position.xz * 0.011 + vec2(3.7, -5.2));
-        float macro_meadow = terrain_fbm2D(v_world_position.xz * 0.042);
+        float macro_meadow_base = terrain_fbm2D(v_world_position.xz * 0.042);
+        float macro_meadow = (anti_tile_w > 0.001)
+            ? mix(macro_meadow_base, stochastic_rotated_fbm2D(v_world_position.xz * 0.042, 0.32), anti_tile_w)
+            : macro_meadow_base;
         float mid_tuft     = terrain_fbm2D(v_world_position.xz * 0.30 + vec2(11.3, 4.7));
         float alt_warmth   = smoothstep(u_sea_level_y + 4.0, u_sea_level_y + 40.0, v_world_position.y);
 
@@ -948,7 +1010,7 @@ void fragment() {
     }
 
     // Hardware backface culling (cull_back) guarantees only front faces are rasterized.
-    // Apply distance-adaptive dual-scale analytical triplanar micro-normal perturbation
+    // Apply distance-adaptive 3-octave triplanar FBM + geological micro-normal perturbation
     // strictly on organic natural terrain (0.0 on crisp architectural masonry/timber/metals).
     vec3 final_world_normal = world_n;
     if (bump_strength > 0.001) {
@@ -960,17 +1022,17 @@ void fragment() {
             rock_relief_height(v_world_position + vec3(0.0, eps, 0.0), tri_w_n) - h0,
             rock_relief_height(v_world_position + vec3(0.0, 0.0, eps), tri_w_n) - h0
         ) / eps;
-        // Layer crisp close-up micro-detail normal gradient (faded cleanly with distance to avoid aliasing)
-        if (micro_detail_fade > 0.02) {
-            float m_eps = 0.025;
-            float m0 = smooth_noise2D(v_world_position.xz * 9.5 + vec2(v_world_position.y * 5.2, 2.3));
-            vec3 dm = vec3(
-                smooth_noise2D((v_world_position.xz + vec2(m_eps, 0.0)) * 9.5 + vec2(v_world_position.y * 5.2, 2.3)) - m0,
-                smooth_noise2D(v_world_position.xz * 9.5 + vec2((v_world_position.y + m_eps) * 5.2, 2.3)) - m0,
-                smooth_noise2D((v_world_position.xz + vec2(0.0, m_eps)) * 9.5 + vec2(v_world_position.y * 5.2, 2.3)) - m0
-            ) / m_eps;
+        // 3-octave triplanar FBM micro-normal perturbation (distance-faded to prevent shimmer)
+        if (micro_detail_fade > 0.01) {
+            float f_eps = 0.04;
+            float f0 = triplanar_fbm3(v_world_position, tri_w_n);
+            vec3 df_tri = vec3(
+                triplanar_fbm3(v_world_position + vec3(f_eps, 0.0, 0.0), tri_w_n) - f0,
+                triplanar_fbm3(v_world_position + vec3(0.0, f_eps, 0.0), tri_w_n) - f0,
+                triplanar_fbm3(v_world_position + vec3(0.0, 0.0, f_eps), tri_w_n) - f0
+            ) / f_eps;
             float steep_micro = 1.0 + (1.0 - smoothstep(0.30, 0.84, abs(world_n.y))) * 0.55;
-            dh += dm * (0.16 * steep_micro * micro_detail_fade);
+            dh += df_tri * (0.38 * steep_micro * micro_detail_fade);
         }
         vec3 tangent_grad = dh - world_n * dot(dh, world_n);
         final_world_normal = normalize(world_n - tangent_grad * bump_strength);
@@ -978,14 +1040,51 @@ void fragment() {
     vec3 view_normal = (VIEW_MATRIX * vec4(final_world_normal, 0.0)).xyz;
     NORMAL = view_normal;
 
-    // Physical wet-shoreline & riverbank capillary darkening + water-edge sheen
-    if (is_dual_contour && !is_architectural) {
-        float shore_band = 1.0 - smoothstep(0.0, 1.35, abs(v_world_position.y - u_sea_level_y));
+    // Slope-aware & elevation-aware roughness/specular modulation:
+    // (a) Wet low-roughness capillary sheen near/below sea level & riverbanks
+    // (b) Crisp mineral sparkle on fractured steep crags
+    if (!is_architectural && !is_subterranean) {
+        float water_elev_delta = v_world_position.y - u_sea_level_y;
+        float wet_capillary = (1.0 - smoothstep(-0.35, 1.85, max(0.0, water_elev_delta))) * smoothstep(-0.25, 0.65, world_n.y);
+        float shore_band = max(wet_capillary, 1.0 - smoothstep(0.0, 1.35, abs(water_elev_delta)));
         if (shore_band > 0.001) {
-            base_color *= mix(1.0, 0.72, shore_band);
-            mat_roughness = mix(mat_roughness, 0.18, shore_band * 0.85);
-            surface_specular = mix(surface_specular, 0.68, shore_band * 0.65);
+            float wet_strength = shore_band * (is_dual_contour ? 1.0 : 0.72);
+            base_color *= mix(1.0, 0.72, wet_strength);
+            mat_roughness = mix(mat_roughness, 0.12, wet_strength * 0.88);
+            surface_specular = mix(surface_specular, 0.78, wet_strength * 0.76);
         }
+
+        // Fractured crag mineral micro-facet sparkle on steep un-snowed rock slopes
+        float slope_steep = 1.0 - smoothstep(0.28, 0.82, abs(world_n.y));
+        float sparkle_dist_fade = 1.0 - smoothstep(12.0, 46.0, cam_dist);
+        if (slope_steep > 0.02 && sparkle_dist_fade > 0.01 && !is_soil) {
+            vec3 crag_cell = floor(v_world_position * 13.5);
+            float fh1 = look_hash(crag_cell);
+            float fh2 = look_hash(crag_cell + vec3(19.7, 7.3, 31.1));
+            float fh3 = look_hash(crag_cell + vec3(5.1, 29.3, 11.7));
+            vec3 view_dir_w = normalize(CAMERA_POSITION_WORLD - v_world_position);
+            vec3 sun_dir_w = normalize(u_sun_direction);
+            vec3 half_w = normalize(view_dir_w + sun_dir_w);
+            vec3 facet_n = normalize(final_world_normal + (vec3(fh1, fh2, fh3) - 0.5) * 0.58);
+            float glint_raw = pow(max(dot(facet_n, half_w), 0.0), 48.0) * step(0.72, fh1);
+            float sun_vis = smoothstep(0.0, 0.25, dot(world_n, sun_dir_w));
+            float crag_sparkle = glint_raw * slope_steep * sparkle_dist_fade * sun_vis * (1.0 - moisture * 0.65);
+            mat_roughness = mix(mat_roughness, 0.34, clamp(crag_sparkle * 1.4, 0.0, 0.85));
+            surface_specular = clamp(surface_specular + slope_steep * 0.14 + crag_sparkle * 0.58, 0.0, 1.0);
+            mat_emission += crag_sparkle * 0.09;
+        }
+    }
+
+    // Smooth C1 atmospheric aerial-perspective distance blend across outdoor terrain (height-density + forward Mie sun scatter)
+    if (!is_subterranean) {
+        float atm_onset = smoothstep(36.0, 132.0, cam_dist);
+        float height_density = exp(-max(v_world_position.y - u_sea_level_y, 0.0) * 0.0085);
+        float atm_tau = (1.0 - exp(-max(cam_dist - 36.0, 0.0) * (u_haze_density * 0.85 * height_density))) * (u_haze_max * 0.85) * atm_onset;
+        vec3 view_ray_w = normalize(v_world_position - CAMERA_POSITION_WORLD);
+        float sun_scatter = pow(max(dot(view_ray_w, normalize(u_sun_direction)), 0.0), 4.0);
+        vec3 atm_tint = mix(u_haze_sky_color.rgb * mix(0.86, 1.0, smoothstep(u_sea_level_y, u_sea_level_y + 64.0, v_world_position.y)),
+                            vec3(1.0, 0.94, 0.84), sun_scatter * 0.28);
+        base_color = mix(base_color, atm_tint, clamp(atm_tau, 0.0, u_haze_max));
     }
 
     // Storm rain-wetness darkening & specular sheen on exposed terrain
