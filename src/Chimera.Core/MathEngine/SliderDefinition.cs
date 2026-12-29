@@ -175,7 +175,7 @@ public sealed class ContinuousParameterBank : ISliderModifiable
         Register(new SliderDefinition(SliderId.ThermoForceVectorX, SliderCategory.Thermodynamics, "ForceVectorX", "N", -10000.0f, 10000.0f, 0.0f));
         Register(new SliderDefinition(SliderId.ThermoForceVectorY, SliderCategory.Thermodynamics, "ForceVectorY", "N", -10000.0f, 10000.0f, 0.0f));
         Register(new SliderDefinition(SliderId.ThermoForceVectorZ, SliderCategory.Thermodynamics, "ForceVectorZ", "N", -10000.0f, 10000.0f, 0.0f));
-        Register(new SliderDefinition(SliderId.ThermoAcousticDamping, SliderCategory.Thermodynamics, "AcousticDamping", "normalized [0..1]", 0.0f, 1.0f, 0.0f));
+        Register(new SliderDefinition(SliderId.ThermoEchoDamping, SliderCategory.Thermodynamics, "AcousticDamping", "normalized [0..1]", 0.0f, 1.0f, 0.0f));
         Register(new SliderDefinition(SliderId.ThermoNeuralDisruption, SliderCategory.Thermodynamics, "NeuralDisruption", "normalized [0..1]", 0.0f, 1.0f, 0.0f));
         Register(new SliderDefinition(SliderId.ThermoPhotonicFlux, SliderCategory.Thermodynamics, "PhotonicFlux", "normalized [0..1]", 0.0f, 1.0f, 0.0f));
         Register(new SliderDefinition(SliderId.ThermoAmbientHumidity, SliderCategory.Thermodynamics, "AmbientHumidity", "normalized [0..1]", 0.0f, 1.0f, 0.3f));

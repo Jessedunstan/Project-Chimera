@@ -157,7 +157,7 @@ public partial class MainWorld
                 if (_lastGraduatedSurgeryResult.IsSuccess)
                 {
                     PawnBodyPartIndex targetPart = RunicAugmentationRegistry.GetDef(graftKind).TargetPart;
-                    if (BionicsSurgeryEngine.IsPartCompatible(targetPart, graftKind))
+                    if (RunicProstheticSurgeryEngine.IsPartCompatible(targetPart, graftKind))
                     {
                         _colonistHealth.SetInstalledAugmentation(targetPart, graftKind);
                         _colonistHealth.CalculateCapacities(out _, out _, out _, out _, out _, out _, out _, out _);

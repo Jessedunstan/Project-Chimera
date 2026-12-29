@@ -891,7 +891,7 @@
 
                                       ],
                       "sensoryGate":  "",
-                      "filePath":  "src/Chimera.Core/Macro/Structural/DfStructuralIntegrityScanner.cs",
+                      "filePath":  "src/Chimera.Core/Macro/Structural/StonewrightIntegrityCheck.cs",
                       "notes":  ""
                   },
                   {
@@ -4486,7 +4486,7 @@
                                       ],
                       "sensoryGate":  "",
                       "filePath":  "",
-                      "notes":  "Electrical generation/batteries, room cooling, and temperature-dependent rot."
+                      "notes":  "Aether-spark generation/vessels, room cooling, and temperature-dependent rot."
                   },
                   {
                       "id":  "rw_miss_world_caravans",
@@ -4555,8 +4555,8 @@
                       "notes":  "Breachers, sappers, mortar sieges, and drop-pod assaults."
                   },
                   {
-                      "id":  "rw_miss_bionics_surgery",
-                      "label":  "RimWorld Bionics, Organ Transplants \u0026 Surgical Failure",
+                      "id":  "rw_miss_runic_prosthetics_surgery",
+                      "label":  "RimWorld Runic Prosthetics, Organ Transplants \u0026 Surgical Failure",
                       "status":  "rimworld_missing",
                       "zone":  "external_world",
                       "group":  "df_rimworld_missing",
@@ -4575,11 +4575,11 @@
                                       ],
                       "sensoryGate":  "",
                       "filePath":  "",
-                      "notes":  "Medical bill operations, anesthesia, surgeon skill failure risk, and bionic part swaps."
+                      "notes":  "Medical bill operations, anesthesia, surgeon skill failure risk, and runic prosthetic part swaps."
                   },
                   {
-                      "id":  "rw_miss_room_hvac",
-                      "label":  "RimWorld Room Thermodynamics (Vents, Coolers \u0026 Heaters)",
+                      "id":  "rw_miss_chamber_climate",
+                      "label":  "RimWorld Chamber Climate (Frost-Runes, Vents \u0026 Braziers)",
                       "status":  "rimworld_missing",
                       "zone":  "external_world",
                       "group":  "df_rimworld_missing",

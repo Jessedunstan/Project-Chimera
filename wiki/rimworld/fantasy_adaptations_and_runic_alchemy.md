@@ -22,10 +22,10 @@ In Project Chimera, all futuristic and sci-fi technology from vanilla RimWorld i
 ```mermaid
 flowchart LR
     subgraph SciFi["Vanilla RimWorld (Sci-Fi)"]
-        Bionics["Bionics & Archotech"]
-        Drugs["Industrial Drugs (Go-Juice, Wake-Up, Psychite)"]
-        ChargeRifles["Charge Rifles & Lasers"]
-        Mechanoids["Mechanoids & Centipedes"]
+        GraftSrc["Artifice & Ancient Implants"]
+        Drugs["Industrial Elixirs"]
+        ChargeRifles["Arcane Beam Weapons"]
+        Mechanoids["Ancient Automata"]
     end
 
     subgraph Fantasy["Project Chimera (High-Fantasy)"]
@@ -35,7 +35,7 @@ flowchart LR
         Golems["Ancient Dwarven Automata & Elementals"]
     end
 
-    Bionics ==> Grafts
+    GraftSrc ==> Grafts
     Drugs ==> Alchemy
     ChargeRifles ==> Staves
     Mechanoids ==> Golems
@@ -45,18 +45,18 @@ flowchart LR
 
 ## 2. Runic Augmentations & Arcane Grafts (`RunicAugmentationRegistry.cs`)
 
-Replacing synthetic cybernetics, pawns and heroes in Adventure mode can be augmented through ancient craft:
+Replacing synthetic implants, pawns and heroes in Adventure mode can be augmented through ancient craft:
 
-| RimWorld Bionic / Implant | Chimera Fantasy Equivalent | Target Part | Efficiency | Magical Lore & Effect |
+| Vanilla RimWorld Implant | Chimera Fantasy Equivalent | Target Part | Efficiency | Magical Lore & Effect |
 |---|---|---|---|---|
 | **Peg Leg** | `IronwoodPegLeg` | Leg / Foot | $60\%$ | Carved from living elder ironwood; basic mobility restoration. |
-| **Bionic Arm** | `DwarvenClockworkArm` | Arm / Hand | $100\%$ | Hand-forged dwarven brass gears and piston fingers. |
-| **Bionic Leg** | `DwarvenClockworkLeg` | Leg / Foot | $100\%$ | Steam-piston stride mechanism matching natural muscle. |
-| **Bionic Spine** | `MythrilRunicSpine` | Spine | $115\%$ | Mythril vertebral plates etched with dwarven endurance runes; cures paralysis. |
+| **Artifice Arm** | `DwarvenClockworkArm` | Arm / Hand | $100\%$ | Hand-forged dwarven brass gears and piston fingers. |
+| **Artifice Leg** | `DwarvenClockworkLeg` | Leg / Foot | $100\%$ | Steam-piston stride mechanism matching natural muscle. |
+| **Artifice Spine** | `MythrilRunicSpine` | Spine | $115\%$ | Mythril vertebral plates etched with dwarven endurance runes; cures paralysis. |
 | **Archotech Arm** | `ArcaneGolemArm` | Arm / Hand | $125\%$ | Animated runic granite limb; strikes with crushing earth force. |
 | **Archotech Eye** | `DragonEyeJewel` | Eye | $135\%$ | Faceted wyrm jewel; grants infravision and $+35\%$ sight acuity. |
-| **Bionic Heart** | `TrollBloodHeartGraft` | Heart | $130\%$ | Infused troll myocardium; accelerates wound healing and vitality. |
-| **Bionic Lung** | `SylphWingLungs` | Lung | $125\%$ | Gossamer spirit weave; renders pawn immune to smoke and suffocation. |
+| **Artifice Heart** | `TrollBloodHeartGraft` | Heart | $130\%$ | Infused troll myocardium; accelerates wound healing and vitality. |
+| **Artifice Lung** | `SylphWingLungs` | Lung | $125\%$ | Gossamer spirit weave; renders pawn immune to smoke and suffocation. |
 
 ---
 

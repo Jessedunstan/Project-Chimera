@@ -4,11 +4,11 @@ using Chimera.Staging.ProceduralMagicSliders;
 namespace Chimera.Presentation.Godot.World;
 
 /// <summary>
-/// Command Chat: brewing, strange moods, Malachor V shards, spells and rune enchanting.
+/// Command Chat: brewing, strange moods, Shattered Spires shards, spells and rune enchanting.
 /// </summary>
 public partial class MainWorld
 {
-    /// <summary>Chat commands for brewing, strange moods, Malachor V shards, spells and rune enchanting. Returns true when the verb was one of them.</summary>
+    /// <summary>Chat commands for brewing, strange moods, Shattered Spires shards, spells and rune enchanting. Returns true when the verb was one of them.</summary>
     private bool TryHandleItemCommand(string verb, string[] parts)
     {
         switch (verb)
@@ -45,7 +45,7 @@ public partial class MainWorld
                 TryHandleSmeltCommand(verb, parts);
                 break;
 
-            case "/malachor":
+            case "/spires":
                 // The worker inserts the shards; the mass message shows when the last result arrives (MainWorld.HeroInventory.cs).
                 const int MalachorShardsGiven = 4; // shards that the debug command gives
                 if (!_heroInventoryCommands.HasRoomFor(MalachorShardsGiven))
@@ -55,7 +55,7 @@ public partial class MainWorld
                 }
                 for (int m = 0; m < MalachorShardsGiven; m++)
                 {
-                    var shard = SimItemOwnershipEngine.CreateInstance(SimItemArchetypeId.MalachorVShard, quality: SimItemQuality.Standard);
+                    var shard = SimItemOwnershipEngine.CreateInstance(SimItemArchetypeId.ShatteredSpireShard, quality: SimItemQuality.Standard);
                     _heroInventoryCommands.EnqueueInsert(m == MalachorShardsGiven - 1 ? InventoryTagMalachorLastShard : InventoryTagMalachorShard, in shard);
                 }
                 break;

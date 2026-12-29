@@ -58,7 +58,7 @@ public class SkyIslandSailerTests
                 {
                     MaterialId m = body.GetVoxel(x, y, z).Material;
                     if (!body.GetVoxel(x, y, z).IsSolid) continue;
-                    if (m == MaterialId.MalachorV) malachor++;
+                    if (m == MaterialId.ShatteredSpireStone) malachor++;
                     else if (m == MaterialId.SoilLoam) soil++;
                     else if (m == MaterialId.RockLimestone) rock++;
                     else if (m == MaterialId.FloraVine) vine++;
@@ -106,7 +106,7 @@ public class SkyIslandSailerTests
             for (int dz = -1; dz <= 1; dz++)
                 island.Body.SetVoxel(l.DeckX + 2 + dx, l.DeckY, l.DeckZ + dz, Voxel.CreateArchitectural(MaterialId.RockGranite));
         float eqAfter = island.EquilibriumAltitudeM;
-        float expected = MalachorMagneticBuoyancyEngine.EvaluateEquilibriumAltitudeMeters(island.MalachorKg, island.Body.MassKg + 400f);
+        float expected = ShatteredSpireBuoyancyEngine.EvaluateEquilibriumAltitudeMeters(island.MalachorKg, island.Body.MassKg + 400f);
         Assert.Equal(expected, eqAfter, 1e-3f);
         Settle(island, Vector2.Zero, sky, 60 * 60);
         float after = island.Body.CenterOfMassWorld.Y;

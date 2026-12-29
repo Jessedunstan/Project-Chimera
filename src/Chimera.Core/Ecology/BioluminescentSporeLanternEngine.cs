@@ -624,7 +624,7 @@ public sealed class BioluminescentSporeLanternEngine
     }
 
     /// <summary>
-    /// Convenience alias for <see cref="Step"/> matching <see cref="FungalMyceliumTelegraphEngine"/>.
+    /// Convenience alias for <see cref="Step"/> matching <see cref="FungalSporeWhisperVineEngine"/>.
     /// </summary>
     public void Tick(
         ulong microTickIndex,

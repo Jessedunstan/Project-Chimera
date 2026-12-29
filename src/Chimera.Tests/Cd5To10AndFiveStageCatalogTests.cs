@@ -176,13 +176,13 @@ public class Cd5To10AndFiveStageCatalogTests
     }
 
     // -------------------------------------------------------------------------
-    // 3. PressurizedSubmarineState & SkyStoneAirshipState (CD-8 / CD-10)
+    // 3. BrassBathysphereState & SkyStoneAirshipState (CD-8 / CD-10)
     // -------------------------------------------------------------------------
 
     [Fact]
     public void SubmarineAndAirship_BallastCrushAndShutterLockBehavior()
     {
-        var sub = new PressurizedSubmarineState
+        var sub = new BrassBathysphereState
         {
             DepthMeters = 0f,
             BallastFill01 = 0f,
@@ -227,7 +227,7 @@ public class Cd5To10AndFiveStageCatalogTests
     [Fact]
     public void SubmarineAndAirship_Step_ZeroByteGcSteadyState()
     {
-        var sub = new PressurizedSubmarineState { HullYieldKpa = 1200f, InternalPressureKpa = 101.325f };
+        var sub = new BrassBathysphereState { HullYieldKpa = 1200f, InternalPressureKpa = 101.325f };
         var airship = new SkyStoneAirshipState { TargetLockAltitudeM = 100f };
 
         sub.Step(1f / 60f, 0.5f);

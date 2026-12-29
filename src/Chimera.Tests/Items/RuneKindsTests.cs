@@ -59,13 +59,13 @@ public sealed class RuneKindsTests
     public void Shard_TakesTheLodestoneRune_LiftRisesAndMassStays()
     {
         const float factor = 3f;
-        var bag = BagWith(SimItemArchetypeId.MalachorVShard, SimItemArchetypeId.MalachorVShard, SimItemArchetypeId.Runestone);
+        var bag = BagWith(SimItemArchetypeId.ShatteredSpireShard, SimItemArchetypeId.ShatteredSpireShard, SimItemArchetypeId.Runestone);
         float mass = RuneEnchanting.MalachorMassKg(bag);
-        float shard = SimItemArchetypeRegistry.GetDefinition(SimItemArchetypeId.MalachorVShard).BaseMassKg;
+        float shard = SimItemArchetypeRegistry.GetDefinition(SimItemArchetypeId.ShatteredSpireShard).BaseMassKg;
         Assert.Equal(2f * shard, mass, 4);
         Assert.Equal(mass, RuneEnchanting.MalachorLiftKg(bag, factor), 4); // plain shards: the lift mass is the real mass
 
-        Assert.True(RuneEnchanting.TryEnchant(bag, SimItemArchetypeId.MalachorVShard, out _));
+        Assert.True(RuneEnchanting.TryEnchant(bag, SimItemArchetypeId.ShatteredSpireShard, out _));
         Assert.Equal(mass, RuneEnchanting.MalachorMassKg(bag), 4); // the rune does not change the mass (Law X)
         Assert.Equal(shard + (factor * shard), RuneEnchanting.MalachorLiftKg(bag, factor), 4); // one shard pulls factor times
     }
@@ -74,10 +74,10 @@ public sealed class RuneKindsTests
     public void BuoyancyRule_UsesTheLiftMass_ForTheLift_AndTheRealMass_ForTheWeight()
     {
         const float dry = 75f, kg = 2f, y = 120f;
-        var plain = MalachorMagneticBuoyancyEngine.EvaluateCarriedBuoyancy(dry, kg, y);
-        var same = MalachorMagneticBuoyancyEngine.EvaluateCarriedBuoyancy(dry, kg, y, liftMalachorKg: kg);
+        var plain = ShatteredSpireBuoyancyEngine.EvaluateCarriedBuoyancy(dry, kg, y);
+        var same = ShatteredSpireBuoyancyEngine.EvaluateCarriedBuoyancy(dry, kg, y, liftMalachorKg: kg);
         Assert.Equal(plain.EffectiveGravityScale, same.EffectiveGravityScale); // the default keeps the old rule
-        var rune = MalachorMagneticBuoyancyEngine.EvaluateCarriedBuoyancy(dry, kg, y, liftMalachorKg: 3f * kg);
+        var rune = ShatteredSpireBuoyancyEngine.EvaluateCarriedBuoyancy(dry, kg, y, liftMalachorKg: 3f * kg);
         Assert.Equal(plain.DownwardGravityNewtons, rune.DownwardGravityNewtons); // the weight is the real mass
         Assert.Equal(3f * plain.UpwardMagneticLiftNewtons, rune.UpwardMagneticLiftNewtons, 3);
         Assert.True(rune.EffectiveGravityScale < plain.EffectiveGravityScale);

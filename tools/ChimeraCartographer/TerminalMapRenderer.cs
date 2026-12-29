@@ -10,7 +10,7 @@ namespace Chimera.Cartographer;
 /// </summary>
 public static class TerminalMapRenderer
 {
-    public static void Render(ScanResult scan, GeologicalFormationScanner scanner)
+    public static void Render(ScanResult scan, StrataSurveyor scanner)
     {
         int minCx = scan.MinChunkX;
         int maxCx = scan.MaxChunkX;
@@ -82,7 +82,7 @@ public static class TerminalMapRenderer
                     int wz = cz * 16 + 8;
                     int elev = scanner.Stratigraphy.GetSurfaceElevation(wx, wz);
 
-                    if (elev < GeologicalFormationScanner.WaterSeaLevelY)
+                    if (elev < StrataSurveyor.WaterSeaLevelY)
                     {
                         sb.Append("\u001b[34m~ \u001b[0m");
                     }

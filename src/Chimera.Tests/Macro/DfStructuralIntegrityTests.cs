@@ -12,19 +12,19 @@ public sealed class DfStructuralIntegrityTests
     public void CalculateMaxUnsupportedSpan_CalculatesExpectedSpansAcrossMaterials()
     {
         // 1. Sandstone
-        float sandstoneSpan = DfStructuralIntegrityScanner.CalculateMaxUnsupportedSpan(MaterialId.RockSandstone);
+        float sandstoneSpan = StonewrightIntegrityCheck.CalculateMaxUnsupportedSpan(MaterialId.RockSandstone);
         Assert.True(sandstoneSpan >= 4.0f && sandstoneSpan <= 10.0f, $"Sandstone span was {sandstoneSpan}");
 
         // 2. Granite (high bending fracture)
-        float graniteSpan = DfStructuralIntegrityScanner.CalculateMaxUnsupportedSpan(MaterialId.RockGranite);
+        float graniteSpan = StonewrightIntegrityCheck.CalculateMaxUnsupportedSpan(MaterialId.RockGranite);
         Assert.True(graniteSpan > sandstoneSpan, $"Granite ({graniteSpan}) should exceed Sandstone ({sandstoneSpan})");
 
         // 3. Adamantine (legendary strength)
-        float adamantineSpan = DfStructuralIntegrityScanner.CalculateMaxUnsupportedSpan(MaterialId.MetalAdamantine);
+        float adamantineSpan = StonewrightIntegrityCheck.CalculateMaxUnsupportedSpan(MaterialId.MetalAdamantine);
         Assert.True(adamantineSpan > 40.0f, $"Adamantine ({adamantineSpan}) should support massive spans");
 
         // 4. Soil (weak sediment)
-        float soilSpan = DfStructuralIntegrityScanner.CalculateMaxUnsupportedSpan(MaterialId.SoilLoam);
+        float soilSpan = StonewrightIntegrityCheck.CalculateMaxUnsupportedSpan(MaterialId.SoilLoam);
         Assert.True(soilSpan < 3.0f, $"Soil ({soilSpan}) should have minimal cantilever span");
     }
 
@@ -37,7 +37,7 @@ public sealed class DfStructuralIntegrityTests
         world.SetVoxel(2, 0, 2, new Voxel(MaterialId.RockGranite));
         world.SetVoxel(2, 1, 2, new Voxel(MaterialId.RockSandstone));
 
-        bool supported = DfStructuralIntegrityScanner.CheckStructuralIntegrity(
+        bool supported = StonewrightIntegrityCheck.CheckStructuralIntegrity(
             world, 2, 1, 2, out int distanceToPillar, out float maxAllowedSpan);
 
         Assert.True(supported);
@@ -60,7 +60,7 @@ public sealed class DfStructuralIntegrityTests
         world.SetVoxel(1, 4, 0, new Voxel(MaterialId.RockSandstone));
         world.SetVoxel(2, 4, 0, new Voxel(MaterialId.RockSandstone));
 
-        bool supported = DfStructuralIntegrityScanner.CheckStructuralIntegrity(
+        bool supported = StonewrightIntegrityCheck.CheckStructuralIntegrity(
             world, 2, 4, 0, out int distanceToPillar, out float maxAllowedSpan);
 
         Assert.True(supported);
@@ -85,7 +85,7 @@ public sealed class DfStructuralIntegrityTests
             world.SetVoxel(x, 4, 0, new Voxel(MaterialId.RockSandstone));
         }
 
-        bool supported = DfStructuralIntegrityScanner.CheckStructuralIntegrity(
+        bool supported = StonewrightIntegrityCheck.CheckStructuralIntegrity(
             world, 15, 4, 0, out int distanceToPillar, out float maxAllowedSpan);
 
         // Distance 15 > maxSpan (~6.8) -> unsupported!
@@ -105,7 +105,7 @@ public sealed class DfStructuralIntegrityTests
         world.SetVoxel(5, 8, 5, new Voxel(MaterialId.RockSandstone));
 
         Span<DfCaveInEvent> events = stackalloc DfCaveInEvent[16];
-        int count = DfStructuralIntegrityScanner.ScanAndExecuteCaveIns(world, 5, 8, 5, events, scanRadius: 4, scanHeight: 10);
+        int count = StonewrightIntegrityCheck.ScanAndExecuteCaveIns(world, 5, 8, 5, events, scanRadius: 4, scanHeight: 10);
 
         Assert.True(count > 0, "Cave-in should be triggered for floating block");
         Assert.True(world.GetVoxel(5, 8, 5).IsAir, "Original floating block position should now be air");
@@ -154,7 +154,7 @@ public sealed class DfStructuralIntegrityTests
         Assert.Equal(MaterialId.RockGranite, minedMat);
 
         Span<DfCaveInEvent> events = stackalloc DfCaveInEvent[32];
-        int count = DfStructuralIntegrityScanner.ScanAndExecuteCaveIns(world, 0, 2, 0, events, scanRadius: 6, scanHeight: 6);
+        int count = StonewrightIntegrityCheck.ScanAndExecuteCaveIns(world, 0, 2, 0, events, scanRadius: 6, scanHeight: 6);
 
         // Ceiling blocks that were dependent on the center pillar should collapse!
         Assert.True(count > 0, "Removing center pillar should trigger cave-in of unsupported soil roof");
@@ -175,7 +175,7 @@ public sealed class DfStructuralIntegrityTests
         world.SetVoxel(3, 8, 3, new Voxel(MaterialId.RockGranite));
 
         Span<DfCaveInEvent> events = stackalloc DfCaveInEvent[16];
-        int count = DfStructuralIntegrityScanner.ScanAndExecuteCaveIns(world, 3, 6, 3, events, scanRadius: 3, scanHeight: 8);
+        int count = StonewrightIntegrityCheck.ScanAndExecuteCaveIns(world, 3, 6, 3, events, scanRadius: 3, scanHeight: 8);
 
         Assert.Equal(3, count);
 
@@ -205,7 +205,7 @@ public sealed class DfStructuralIntegrityTests
         }
 
         Span<DfCaveInEvent> events = stackalloc DfCaveInEvent[16];
-        int count = DfStructuralIntegrityScanner.ScanAndExecuteCaveIns(world, 0, 0, 0, events, scanRadius: 3, scanHeight: 4);
+        int count = StonewrightIntegrityCheck.ScanAndExecuteCaveIns(world, 0, 0, 0, events, scanRadius: 3, scanHeight: 4);
 
         Assert.Equal(0, count);
     }

@@ -665,7 +665,7 @@ public static class ProceduralTreeGenomeEngine
             // 12: AlienFloatingCanopy — Tiered levitating foliage discs tethered by diamagnetic vine filaments
             new TreeSpeciesGenomeProfile(
                 ProceduralTreeSpecies.AlienFloatingCanopy, TreeCrownProfile.FloatingCanopy,
-                MaterialId.MalachorV, MaterialId.FloraBioluminescentFungus,
+                MaterialId.ShatteredSpireStone, MaterialId.FloraBioluminescentFungus,
                 leafCardStyleIndex: 12, maxBranchOrder: 3, isAlien: 1, isGiant: 1,
                 minHeightMeters: 28.0f, maxHeightMeters: 60.0f, baseRadiusRatio: 0.040f, canopyRadiusRatio: 0.48f,
                 crownStartFraction: 0.42f, buttressFlareStrength: 2.35f,
@@ -1538,7 +1538,7 @@ public static class ProceduralTreeGenomeEngine
 
         byte materialKind = visual.WoodMaterial switch
         {
-            MaterialId.GemCrystal or MaterialId.MalachorV => 1,
+            MaterialId.GemCrystal or MaterialId.ShatteredSpireStone => 1,
             MaterialId.WoodTowerCap => 2,
             MaterialId.FloraVine => 3,
             _ => 0

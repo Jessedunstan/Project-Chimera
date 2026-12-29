@@ -4,7 +4,7 @@
 A coordinator brief MAY ADD criteria; it may NEVER remove or soften any criterion below.
 
 ## 1. What the project is
-A **FANTASY realm** (dwarves, elves, goblins, giants, runes, aether, quicksilver, dragons, mythic beasts, hand-forged machinery of wood/stone/iron/water). It is NOT sci-fi. No ion thrusters, plasma, lasers, reactors, circuits, satellites, nano, cyber, drones, or lab-physics jargon on the **player-facing surface** (type/enum/command names, HUD and Label3D text, roadmap titles, docs, handoffs). Real physics math may live inside the simulation, but it must be *presented* as fantasy (a rune, an aether current, quicksilver, a dwarven bellows). If a concept cannot be made fantasy by the agent, **STOP AND ASK THE OWNER** and state exactly what it is. Never guess, never ship it as-is, never silently drop it.
+A **FANTASY realm** (dwarves, elves, goblins, giants, runes, aether, quicksilver, dragons, mythic beasts, hand-forged machinery of wood/stone/iron/water). It is NOT sci-fi. No sci-fi propulsion, arcane-tech beams, automata swarms, starships, or modern lab-physics jargon on the **player-facing surface** (type/enum/command names, HUD and Label3D text, roadmap titles, docs, handoffs). Real physics math may live inside the simulation, but it must be *presented* as fantasy (a rune, an aether current, quicksilver, a dwarven bellows). If a concept cannot be made fantasy by the agent, **STOP AND ASK THE OWNER** and state exactly what it is. Never guess, never ship it as-is, never silently drop it.
 
 ## 2. Independence (Invariant VI, absolute)
 - Whoever writes code NEVER writes its tests, never audits it, never grades it, never runs its acceptance check.

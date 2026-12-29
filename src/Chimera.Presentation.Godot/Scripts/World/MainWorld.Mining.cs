@@ -216,7 +216,7 @@ public partial class MainWorld
             MaterialId.RockBasalt or MaterialId.RockObsidian => SimItemArchetypeId.BasaltVoxelBlock,
             MaterialId.RockLimestone or MaterialId.RockSandstone or MaterialId.RockDolomite or MaterialId.RockChalk => SimItemArchetypeId.LimestoneVoxelBlock,
             MaterialId.MetalAdamantine => SimItemArchetypeId.AdamantineWafer,
-            MaterialId.MalachorV => SimItemArchetypeId.MalachorVShard,
+            MaterialId.ShatteredSpireStone => SimItemArchetypeId.ShatteredSpireShard,
             MaterialId.FloraPlumpHelmet => SimItemArchetypeId.PlumpHelmetMushroom,
             _ => SimItemArchetypeId.None
         };

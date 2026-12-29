@@ -192,16 +192,16 @@ public partial class ScenarioNavigatorModal : Control
         ),
         new(
             "steam",
-            "Geothermal Steam Vent Kinetics & Turbine Power",
+            "Geothermal Steam Vent Kinetics & Pressure-Wheel Power",
             "💨",
             new Vector3(475, 60, -342),
-            "Choked Sonic Nozzle (543 m/s) & 1,897 kW Turbine",
-            "Sonic nozzle gas discharge, automatic spring-loaded safety relief valve at >=2,000 kPa, and 1,897 kW impulse turbine generation at 1,728 RPM.",
+            "Choked Steam Nozzle (543 m/s) & 1,897 Force-Spin Wheel",
+            "Steam nozzle discharge, automatic spring-loaded safety relief valve at >=2,000 pressure, and 1,897 impulse wheel rotation at 1,728 spin.",
             "Physics & Mechanics",
             "2026-11-26",
             "steam_vent.png",
-            "1. Warp to the geothermal vent perimeter.\n2. Observe the rotating impulse turbine and steam plume.\n3. Press [F3] to monitor live kPa chamber pressure and relief valve status.",
-            "[T] /test steam  |  [F3] Live kPa & Turbine kW"
+            "1. Warp to the geothermal vent perimeter.\n2. Observe the rotating impulse wheel and steam plume.\n3. Press [F3] to monitor live chamber pressure and relief valve status.",
+            "[T] /test steam  |  [F3] Live Pressure & Wheel Spin"
         ),
         new(
             "gear",
@@ -469,7 +469,7 @@ public partial class ScenarioNavigatorModal : Control
             "🔥",
             new Vector3(470, -46, -345),
             "3D Fourier Heat Conduction, Obsidian Vitrification & Ice Fracture",
-            "Discrete 60Hz 3D Fourier heat conduction, continuous sigmoid enthalpy phase fractions (/enthalpy), magma-water obsidian quenching, and cryogenic ice-wedge fractures.",
+            "Discrete 60Hz 3D Fourier heat conduction, continuous sigmoid enthalpy phase fractions (/enthalpy), magma-water obsidian quenching, and glacial ice-wedge fractures.",
             "Physics & Mechanics",
             "2026-11-14",
             "magma_caldera.png",
@@ -478,16 +478,16 @@ public partial class ScenarioNavigatorModal : Control
         ),
         new(
             "sky",
-            "ATMOSFAR Sky Archipelago & Malachor V",
+            "Sky Archipelago & Shattered Spires",
             "☁️",
             new Vector3(458, 165, -359),
-            "Floating Malachor V Islands, Volumetric Cloud Sea & Rideable Sky Creatures",
-            "Pale white diamagnetic Malachor V floating islands suspended above a 108m volumetric cloud sea, rideable SoarMantas, and buildable SkyLeviathan nomad decks.",
+            "Floating Sky-Stone Islands, Volumetric Cloud Sea & Rideable Sky Creatures",
+            "Pale white lodestone-buoyant floating islands suspended above a 108m volumetric cloud sea, rideable SoarMantas, and buildable SkyLeviathan nomad decks.",
             "Exploration",
             "2026-12-06",
             "atmosfar_sky_archipelago_proof.png",
-            "1. Warp to the floating sky archipelago or type /sky in [T] Command Chat.\n2. Type /malachor for magnetic levitation or /mount to ride a SoarManta / SkyLeviathan.",
-            "[T] /test sky  |  [T] /sky  |  [T] /malachor  |  [T] /mount"
+            "1. Warp to the floating sky archipelago or type /sky in [T] Command Chat.\n2. Type /spires for aether buoyancy shards or /mount to ride a SoarManta / SkyLeviathan.",
+            "[T] /test sky  |  [T] /sky  |  [T] /spires  |  [T] /mount"
         ),
         new(
             "spawn",

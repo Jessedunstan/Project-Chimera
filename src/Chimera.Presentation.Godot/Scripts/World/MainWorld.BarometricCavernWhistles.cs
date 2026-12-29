@@ -19,7 +19,7 @@ namespace Chimera.Presentation.Godot.World;
 /// Couples Helmholtz/organ-pipe cavern whistle bulkheads to <see cref="VoxelWorld"/> sealed cavities,
 /// <see cref="Chimera.Core.Macro.Atmosphere.AtmosphericWeatherEngine"/> /
 /// <see cref="Chimera.Core.Macro.Atmosphere.DfAtmosphericWeatherEngine"/> barometric fronts,
-/// <see cref="TectonicSeismicGridEngine"/> crustal strain precursors, and <see cref="Chimera.Core.Simulation.CausalFluxBus"/>;
+/// <see cref="EarthPulseLoomEngine"/> crustal strain precursors, and <see cref="Chimera.Core.Simulation.CausalFluxBus"/>;
 /// consumes lock-free <see cref="DoubleBufferedSnapshot{T}"/> telemetry; renders a sculpted
 /// <see cref="VoxelToolMeshBuilder"/> stepped organ-pipe resonator flue and procedural CW
 /// <see cref="ArrayMesh"/> pressure baffle &amp; fipple labium (<see cref="BaseMaterial3D.CullModeEnum.Back"/>,
@@ -209,7 +209,7 @@ public partial class MainWorld
                     "WHISTLE #{0} [{1}] | {2:F1} dB\n" +
                     "f0={3:F1} Hz | Shed={4:F1} Hz | Match {5:P0}\n" +
                     "dP={6:F0} Pa | Draft {7:F1} m/s | Seal {8:P0}\n" +
-                    "Storm {9:P0} | Seismic {10:P0} | Vol {11:F0} m³",
+                    "Storm {9:P0} | Earth-Tremor {10:P0} | Vol {11:F0} m³",
                     node.NodeId,
                     stateTag,
                     node.ToneIntensityDb,
@@ -246,7 +246,7 @@ public partial class MainWorld
         CoreWhistleSnapshotFrame s = snap.Summary;
         return string.Format(
             CultureInfo.InvariantCulture,
-            "Baro Whistles: Active={0} ({1}) | Peak={2:F1} dB | f0={3:F1} Hz | dP={4:F0} Pa | Draft={5:F1} m/s | Seal={6:P0} | Storm={7:P0} | Seismic={8:P0} | Shock={9} [/whistle]",
+            "Baro Whistles: Active={0} ({1}) | Peak={2:F1} dB | f0={3:F1} Hz | dP={4:F0} Pa | Draft={5:F1} m/s | Seal={6:P0} | Storm={7:P0} | Earth-Tremor={8:P0} | Shock={9} [/whistle]",
             s.ActiveWhistleCount,
             s.NetworkAlertLevel,
             s.PeakToneIntensityDb,
@@ -296,8 +296,8 @@ public partial class MainWorld
                     targetPos,
                     BarometricCavernWhistleEngine.DefaultOrificeAreaM2,
                     hasCoords));
-                _commandChat?.AddLogMessage("[color=#4dd0e1]🌬️ Barometric Whistle:[/color] Helmholtz organ-pipe resonator placement queued.");
-                TriggerAlertBanner("🌬️ Barometric Cavern Whistle Placed", 2.0f, new GColor(0.32f, 0.88f, 0.96f));
+                _commandChat?.AddLogMessage("[color=#4dd0e1]🌬️ Cavern Draft Whistle:[/color] Great organ-pipe air horn placement queued.");
+                TriggerAlertBanner("🌬️ Cavern Draft Whistle Placed", 2.0f, new GColor(0.32f, 0.88f, 0.96f));
                 return true;
             }
 
@@ -403,7 +403,7 @@ public partial class MainWorld
                     CultureInfo.InvariantCulture,
                     "[color=#4dd0e1]🌬️ Barometric Cavern Whistles ({0} active, Alert={1}):[/color] " +
                     "Peak={2:F1} dB | Mean f0={3:F1} Hz | Peak dP={4:F0} Pa | Draft={5:F1} m/s | " +
-                    "Seal={6:P0} | Storm={7:P0} | Seismic={8:P0} | Shockwaves={9}",
+                    "Seal={6:P0} | Storm={7:P0} | Earth-Tremor={8:P0} | Shockwaves={9}",
                     s.ActiveWhistleCount,
                     s.NetworkAlertLevel,
                     s.PeakToneIntensityDb,

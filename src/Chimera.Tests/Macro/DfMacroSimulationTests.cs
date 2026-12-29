@@ -367,15 +367,15 @@ public sealed class DfMacroSimulationTests
         var sandstone = DfMaterialManifest.Get(DfMaterialManifest.MatSandstone);
 
         // Compute safe span for sandstone (typically 2-4 meters)
-        float maxSpan = DfStructuralIntegrityScanner.CalculateMaxUnsupportedSpan(sandstone, 1.0f);
+        float maxSpan = StonewrightIntegrityCheck.CalculateMaxUnsupportedSpan(sandstone, 1.0f);
         Assert.True(maxSpan > 0.5f && maxSpan < 20.0f);
 
         // Within safe span -> No collapse
-        var safeEvent = DfStructuralIntegrityScanner.EvaluateCeilingSupport(sandstone, 0, 10, 0, distanceToPillarVoxels: 1);
+        var safeEvent = StonewrightIntegrityCheck.EvaluateCeilingSupport(sandstone, 0, 10, 0, distanceToPillarVoxels: 1);
         Assert.False(safeEvent.TriggeredCollapse);
 
         // Far beyond safe span (e.g. 50 meters from any pillar) -> Cave-in collapses with kinetic energy
-        var caveInEvent = DfStructuralIntegrityScanner.EvaluateCeilingSupport(sandstone, 0, 10, 0, distanceToPillarVoxels: 50, fallHeightMeters: 8.0f);
+        var caveInEvent = StonewrightIntegrityCheck.EvaluateCeilingSupport(sandstone, 0, 10, 0, distanceToPillarVoxels: 50, fallHeightMeters: 8.0f);
         Assert.True(caveInEvent.TriggeredCollapse);
         Assert.True(caveInEvent.KineticEnergyJoules > 1000.0f);
     }

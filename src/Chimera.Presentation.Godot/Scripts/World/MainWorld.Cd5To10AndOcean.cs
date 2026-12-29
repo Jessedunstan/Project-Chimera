@@ -24,7 +24,7 @@ namespace Chimera.Presentation.Godot.World;
 /// <list type="bullet">
 /// <item>CD-5 / CD-6: <see cref="PickpocketAndJailEngine"/> (dynamic pickpockets, rope hogtie, shoulder carry, voxel jail).</item>
 /// <item>CD-7: <see cref="AllometricWyvernState"/> (Kleiber's-Law M^0.75 allometric growth &amp; saddle capacity).</item>
-/// <item>CD-8: <see cref="PressurizedSubmarineState"/> (ballast flood/purge &amp; hydrostatic hull crush).</item>
+/// <item>CD-8: <see cref="BrassBathysphereState"/> (riveted bronze &amp; iron pressure-bell with ballast cisterns).</item>
 /// <item>CD-10: <see cref="SkyStoneAirshipState"/> (shuttered altitude-locked magnetic sky-stone airship).</item>
 /// <item>Ocean Soliton: <see cref="SpectralOceanField.SampleShoalingAndSolitonWave"/> KdV sech^2 swell &amp; shoaling foam.</item>
 /// </list>
@@ -76,7 +76,7 @@ public partial class MainWorld
         public float Daylight01;
         public SVector3 WyvernAnchor;
 
-        public PressurizedSubmarineState Submarine;
+        public BrassBathysphereState Submarine;
         public SVector3 SubmarineAnchor;
         public float SubmarineVelocityY;
 
@@ -127,7 +127,7 @@ public partial class MainWorld
     private MultiSpeciesGenome _wyvernGenome;
     private SVector3 _cdWyvernAnchor;
 
-    private PressurizedSubmarineState _submarineState;
+    private BrassBathysphereState _submarineState;
     private float _submarineTargetBallast01;
     private float _prevSubmarineDepthMeters = 4.0f;
     private float _submarineVelocityY;
@@ -188,7 +188,7 @@ public partial class MainWorld
     /// <summary>
     /// Startup hook (`_Ready` in `MainWorld.Startup.cs`): initializes CD-5..CD-10 engines
     /// (<see cref="PickpocketAndJailEngine"/>, <see cref="AllometricWyvernState"/>,
-    /// <see cref="PressurizedSubmarineState"/>, <see cref="SkyStoneAirshipState"/>) and
+    /// <see cref="BrassBathysphereState"/>, <see cref="SkyStoneAirshipState"/>) and
     /// <see cref="SpectralOceanField.SampleShoalingAndSolitonWave"/> telemetry, grounded from real terrain/ocean anchors.
     /// </summary>
     public void InitCd5To10AndOcean()
@@ -224,7 +224,7 @@ public partial class MainWorld
             initialDaylight01: 1.0f);
         _wyvernState.Vitality.BodyScale = _wyvernSomatic.SizeScale;
         _wyvernState.Vitality.MetabolicRate = _wyvernSomatic.MetabolismScale;
-        _submarineState = new PressurizedSubmarineState
+        _submarineState = new BrassBathysphereState
         {
             DepthMeters = 4.0f,
             BallastFill01 = 0.25f,
@@ -492,7 +492,7 @@ public partial class MainWorld
             _cdWyvernBodyMat.EmissionEnergyMultiplier = (0.25f + heatGlow * 2.2f) * stateGlow * staminaAmp;
         }
 
-        // 3. CD-8 Pressurized Submarine
+        // 3. CD-8 Brass Bathysphere (riveted bronze & iron pressure-bell with ballast cisterns)
         if (_cdSubmarineMesh != null && _cdSubmarineMat != null)
         {
             _cdSubmarineMesh.Position = new GVector3(
@@ -518,7 +518,7 @@ public partial class MainWorld
     }
 
     /// <summary>
-    /// Command Chat router for `/pickpocket`, `/jail`, `/wyvern`, `/submarine`, `/skyship`, `/ocean_soliton`.
+    /// Command Chat router for `/pickpocket`, `/jail`, `/wyvern`, `/bathysphere` (`/divingbell`), `/skyship`, `/ocean_soliton`.
     /// </summary>
     public bool TryHandleCd5To10AndOceanCommand(string verb, string[] parts)
     {
@@ -530,8 +530,9 @@ public partial class MainWorld
                 return HandleJailCommand(parts);
             case "/wyvern":
                 return HandleWyvernCommand(parts);
-            case "/submarine":
-                return HandleSubmarineCommand(parts);
+            case "/bathysphere":
+            case "/divingbell":
+                return HandleBathysphereCommand(parts);
             case "/skyship":
                 return HandleSkyshipCommand(parts);
             case "/ocean_soliton":
@@ -691,7 +692,7 @@ public partial class MainWorld
         }
     }
 
-    private bool HandleSubmarineCommand(string[] parts)
+    private bool HandleBathysphereCommand(string[] parts)
     {
         string sub = parts.Length >= 2 ? parts[1].ToLowerInvariant() : "status";
         switch (sub)
@@ -702,14 +703,14 @@ public partial class MainWorld
                     ? Math.Clamp(b, 0.0f, 1.0f)
                     : 1.0f;
                 _pendingCd5To10Requests.Enqueue(new Cd5To10Request(Cd5To10RequestKind.SetSubmarineBallast, FloatA: ballast));
-                _commandChat?.AddLogMessage($"[color=#26c6da]⚓ Pressurized Submarine (CD-8):[/color] Flooding ballast to {ballast:P0}.");
+                _commandChat?.AddLogMessage($"[color=#26c6da]⚓ Brass Bathysphere (CD-8):[/color] Flooding ballast cisterns to {ballast:P0}.");
                 return true;
             }
 
             case "surface":
             case "purge":
                 _pendingCd5To10Requests.Enqueue(new Cd5To10Request(Cd5To10RequestKind.SetSubmarineBallast, FloatA: 0.0f));
-                _commandChat?.AddLogMessage("[color=#26c6da]⚓ Pressurized Submarine (CD-8):[/color] Purging ballast (0%) to surface.");
+                _commandChat?.AddLogMessage("[color=#26c6da]⚓ Brass Bathysphere (CD-8):[/color] Purging ballast cisterns (0%) to surface.");
                 return true;
 
             case "pressurize":
@@ -718,13 +719,13 @@ public partial class MainWorld
                     ? Math.Clamp(p, 101.325f, 5000.0f)
                     : 450.0f;
                 _pendingCd5To10Requests.Enqueue(new Cd5To10Request(Cd5To10RequestKind.PressurizeSubmarine, FloatA: kpa, IntA: 1));
-                _commandChat?.AddLogMessage($"[color=#26c6da]⚓ Pressurized Submarine (CD-8):[/color] Cabin internal pressure set to {kpa:F1} kPa.");
+                _commandChat?.AddLogMessage($"[color=#26c6da]⚓ Brass Bathysphere (CD-8):[/color] Pressure-bell cabin internal pressure set to {kpa:F1} kPa.");
                 return true;
             }
 
             case "reset":
                 _pendingCd5To10Requests.Enqueue(new Cd5To10Request(Cd5To10RequestKind.ResetSubmarine));
-                _commandChat?.AddLogMessage("[color=#26c6da]⚓ Pressurized Submarine (CD-8):[/color] Hull repaired and surfaced.");
+                _commandChat?.AddLogMessage("[color=#26c6da]⚓ Brass Bathysphere (CD-8):[/color] Riveted bronze & iron pressure-bell repaired and surfaced.");
                 return true;
 
             case "status":
@@ -734,7 +735,7 @@ public partial class MainWorld
                 var s = snap != null ? snap.Submarine : _submarineState;
                 float extKpa = 101.325f + (1025.0f * 9.81f * s.DepthMeters) / 1000.0f;
                 _commandChat?.AddLogMessage(
-                    $"[color=#26c6da]⚓ Pressurized Submarine (CD-8):[/color] Depth={s.DepthMeters:F1}m | Ballast={s.BallastFill01:P0} | ExtP={extKpa:F1}kPa vs IntP={s.InternalPressureKpa:F1}kPa (Yield={s.HullYieldKpa:F0}kPa) | Crushed={s.IsHullCrushed} | Subcommands: `/submarine dive [0..1]`, `surface`, `pressurize [kpa]`, `reset`");
+                    $"[color=#26c6da]⚓ Brass Bathysphere (CD-8):[/color] riveted bronze & iron pressure-bell with ballast cisterns | Depth={s.DepthMeters:F1}m | Ballast={s.BallastFill01:P0} | ExtP={extKpa:F1}kPa vs IntP={s.InternalPressureKpa:F1}kPa (Yield={s.HullYieldKpa:F0}kPa) | Crushed={s.IsHullCrushed} | Subcommands: `/bathysphere dive [0..1]`, `surface`, `pressurize [kpa]`, `reset` (alias `/divingbell`)");
                 return true;
             }
         }
@@ -827,7 +828,7 @@ public partial class MainWorld
         var snap = _cd5To10SnapshotBuffer?.Current;
         var sample = snap != null ? snap.SolitonCenterSample : _latestSolitonSample;
         _commandChat?.AddLogMessage(
-            $"[color=#4dd0e1]🌊 Ocean Soliton (SampleShoalingAndSolitonWave):[/color] Height={sample.HeightOffsetMeters:F2}m | EffAmp={sample.EffectiveAmplitudeMeters:F2}m | Foam={sample.JacobianFoam:P0} | OrbitalVel=({sample.OrbitalVelX:F2}, {sample.OrbitalVelY:F2}, {sample.OrbitalVelZ:F2}) m/s | Usage: `/ocean_soliton spawn [ampM] [speedMs] [depthM]`");
+            $"[color=#4dd0e1]🌊 Ocean Soliton (SampleShoalingAndSolitonWave):[/color] Height={sample.HeightOffsetMeters:F2}m | EffAmp={sample.EffectiveAmplitudeMeters:F2}m | Foam={sample.JacobianFoam:P0} | WaveVel=({sample.OrbitalVelX:F2}, {sample.OrbitalVelY:F2}, {sample.OrbitalVelZ:F2}) m/s | Usage: `/ocean_soliton spawn [ampM] [speedMs] [depthM]`");
         return true;
     }
 
@@ -932,7 +933,7 @@ public partial class MainWorld
                     break;
 
                 case Cd5To10RequestKind.ResetSubmarine:
-                    _submarineState = new PressurizedSubmarineState
+                    _submarineState = new BrassBathysphereState
                     {
                         DepthMeters = 4.0f,
                         BallastFill01 = 0.25f,
@@ -1138,7 +1139,7 @@ public partial class MainWorld
         _cdWyvernNode.AddChild(_cdWyvernRightWingMesh);
         _cd5To10Root.AddChild(_cdWyvernNode);
 
-        // 3. Pressurized Submarine (procedural CW stepped bathyscaphe hull)
+        // 3. Brass Bathysphere (riveted bronze & iron pressure-bell with ballast cisterns)
         _cdSubmarineMat = new StandardMaterial3D
         {
             VertexColorUseAsAlbedo = true,
@@ -1149,7 +1150,7 @@ public partial class MainWorld
         };
         _cdSubmarineMesh = new MeshInstance3D
         {
-            Name = "Cd8PressurizedSubmarine",
+            Name = "Cd8BrassBathysphere",
             Mesh = BuildProceduralSubmarineCwMesh(),
             MaterialOverride = _cdSubmarineMat
         };

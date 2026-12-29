@@ -46,7 +46,7 @@ public enum StructuralSupportStatus : byte
     Braced = 3
 }
 
-/// <summary>Record of an unsupported cantilever flagged (and optionally braced) by <see cref="DfStructuralIntegrityScanner"/>.</summary>
+/// <summary>Record of an unsupported cantilever flagged (and optionally braced) by <see cref="StonewrightIntegrityCheck"/>.</summary>
 public readonly record struct StructuralValidationFlag(
     int X,
     int Y,
@@ -198,7 +198,7 @@ public sealed partial class BlueprintBuilderCrew
     /// <summary>Optional ColonyDesignationRegistry wired for unified Commander [V] multi-settlement routing.</summary>
     public ColonyDesignationRegistry? DesignationRegistry { get; set; }
 
-    /// <summary>When true (default), <see cref="DfStructuralIntegrityScanner"/> validates support/cantilever limits before placing solid blueprint voxels.</summary>
+    /// <summary>When true (default), <see cref="StonewrightIntegrityCheck"/> validates support/cantilever limits before placing solid blueprint voxels.</summary>
     public bool EnforceStructuralIntegrity { get; set; } = true;
 
     /// <summary>When true (default), unsupported cantilevers are automatically braced down to solid ground when material is available.</summary>
@@ -336,7 +336,7 @@ public sealed partial class BlueprintBuilderCrew
 
     /// <summary>
     /// Validates a blueprint layout placement using both foundation plinth checks and
-    /// <see cref="DfStructuralIntegrityScanner"/> cantilever beam span limits.
+    /// <see cref="StonewrightIntegrityCheck"/> cantilever beam span limits.
     /// </summary>
     public static BlueprintPlacementReport ValidateSiteStructuralIntegrity(
         VoxelWorld world,
@@ -381,7 +381,7 @@ public sealed partial class BlueprintBuilderCrew
                 if (dist < minHorizDist) minHorizDist = dist;
             }
 
-            float maxSpan = DfStructuralIntegrityScanner.CalculateMaxUnsupportedSpan(cell.Material);
+            float maxSpan = StonewrightIntegrityCheck.CalculateMaxUnsupportedSpan(cell.Material);
             if (minHorizDist == int.MaxValue || (float)minHorizDist > maxSpan)
             {
                 unsupportedCantileverCount++;
@@ -1013,10 +1013,10 @@ public sealed partial class BlueprintBuilderCrew
         out int distanceToPillar,
         out float maxAllowedSpan)
     {
-        maxAllowedSpan = DfStructuralIntegrityScanner.CalculateMaxUnsupportedSpan(step.Material);
+        maxAllowedSpan = StonewrightIntegrityCheck.CalculateMaxUnsupportedSpan(step.Material);
 
         if (world.GetVoxel(step.X, step.Y - 1, step.Z).IsSolid ||
-            DfStructuralIntegrityScanner.IsColumnGrounded(world, step.X, step.Y - 1, step.Z))
+            StonewrightIntegrityCheck.IsColumnGrounded(world, step.X, step.Y - 1, step.Z))
         {
             distanceToPillar = 0;
             return true;
@@ -1030,7 +1030,7 @@ public sealed partial class BlueprintBuilderCrew
             int nz = step.Z + (dir == 4 ? 1 : dir == 5 ? -1 : 0);
 
             if (world.GetVoxel(nx, ny, nz).IsAir) continue;
-            if (DfStructuralIntegrityScanner.CheckStructuralIntegrity(world, nx, ny, nz, out int neighborDist, out _))
+            if (StonewrightIntegrityCheck.CheckStructuralIntegrity(world, nx, ny, nz, out int neighborDist, out _))
             {
                 int cand = (dir == 3 && neighborDist == 0) ? 0 : neighborDist + 1;
                 if (cand < bestDist) bestDist = cand;
@@ -1156,7 +1156,7 @@ public sealed partial class BlueprintBuilderCrew
             }
 
             if (world.GetVoxel(step.X, cy, step.Z).IsSolid &&
-                DfStructuralIntegrityScanner.IsColumnGrounded(world, step.X, cy, step.Z))
+                StonewrightIntegrityCheck.IsColumnGrounded(world, step.X, cy, step.Z))
             {
                 groundY = cy;
                 break;

@@ -69,7 +69,7 @@ public partial class MainWorld
         st.Begin(Mesh.PrimitiveType.Triangles);
 
         // Cube-sphere topology (6 uniform faces, zero polar pinching/pinwheels)
-        const float shellBiasMeters = 0.75f;
+        const float shellBiasMeters = 6.0f;
         int stride = faceSegs + 1;
         var pts = new GVector3[stride * stride];
         var norms = new GVector3[stride * stride];
@@ -133,9 +133,9 @@ public partial class MainWorld
                         {
                             HollowBiomeKind.EmeraldJungle => SVector3.Lerp(new SVector3(0.11f, 0.34f, 0.14f), new SVector3(0.22f, 0.48f, 0.18f), moist),
                             HollowBiomeKind.RedwoodHighlands => SVector3.Lerp(new SVector3(0.16f, 0.28f, 0.13f), new SVector3(0.28f, 0.24f, 0.15f), slope),
-                            HollowBiomeKind.SunlitMesa => SVector3.Lerp(new SVector3(0.66f, 0.42f, 0.20f), new SVector3(0.48f, 0.26f, 0.14f), slope),
-                            HollowBiomeKind.VolcanicBasalt => SVector3.Lerp(new SVector3(0.10f, 0.09f, 0.11f), new SVector3(0.24f, 0.14f, 0.12f), Math.Clamp(inwardH / 90.0f, 0.0f, 1.0f)),
-                            HollowBiomeKind.AmethystCrystalGrove => SVector3.Lerp(new SVector3(0.20f, 0.22f, 0.28f), new SVector3(0.42f, 0.24f, 0.56f), moist),
+                            HollowBiomeKind.SunlitMesa => SVector3.Lerp(new SVector3(0.84f, 0.42f, 0.18f), new SVector3(0.68f, 0.24f, 0.10f), slope),
+                            HollowBiomeKind.VolcanicBasalt => SVector3.Lerp(new SVector3(0.06f, 0.06f, 0.08f), new SVector3(0.16f, 0.10f, 0.10f), Math.Clamp(inwardH / 90.0f, 0.0f, 1.0f)),
+                            HollowBiomeKind.AmethystCrystalGrove => SVector3.Lerp(new SVector3(0.24f, 0.12f, 0.42f), new SVector3(0.48f, 0.20f, 0.68f), moist),
                             _ => new SVector3(0.28f, 0.30f, 0.34f)
                         };
 
@@ -147,7 +147,7 @@ public partial class MainWorld
                             SVector3 wetBank = biome == HollowBiomeKind.VolcanicBasalt
                                 ? new SVector3(0.08f, 0.08f, 0.10f)
                                 : (biome == HollowBiomeKind.SunlitMesa
-                                    ? new SVector3(0.42f, 0.28f, 0.15f)
+                                    ? new SVector3(0.46f, 0.18f, 0.08f)
                                     : new SVector3(0.26f, 0.24f, 0.18f));
                             rgb = SVector3.Lerp(rgb, wetBank, bankT * 0.72f);
                         }
@@ -428,7 +428,7 @@ public partial class MainWorld
 
     private static ArrayMesh BuildCwHorizonSilhouetteCardMesh()
     {
-        // Lightweight 12-triangle crossed-card spire/canopy silhouette (zero alpha-overdraw cost)
+        // Lightweight 18-triangle 3-plane 60-degree star spire/canopy silhouette (never vanishes edge-on)
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
 
@@ -436,10 +436,14 @@ public partial class MainWorld
         GColor skirtCol = new(0.72f, 0.78f, 0.74f, 1.0f);
         GColor crownCol = new(0.96f, 1.00f, 0.94f, 1.0f);
 
-        for (int p = 0; p < 2; p++)
+        const float SixtyDegRad = MathF.PI / 3.0f;
+        for (int p = 0; p < 3; p++)
         {
-            GVector3 axis = p == 0 ? GVector3.Right : GVector3.Forward;
-            GVector3 n = p == 0 ? GVector3.Forward : GVector3.Right;
+            float angle = p * SixtyDegRad;
+            float cosA = MathF.Cos(angle);
+            float sinA = MathF.Sin(angle);
+            GVector3 axis = new(cosA, 0.0f, sinA);
+            GVector3 n = new(-sinA, 0.0f, cosA);
             float hwTrunk = 0.12f;
             float hwSkirt = 0.56f;
             float hwUpper = 0.38f;
@@ -577,80 +581,321 @@ public partial class MainWorld
                 uniform float u_water_radius = 422.25;
                 uniform float u_inner_radius = 5000.0;
                 uniform float u_snow_start_h = 280.0;
+                uniform vec3 u_biome_tint = vec3(0.14, 0.38, 0.16);
+                uniform float u_biome_tint_strength = 0.0;
+                uniform float u_amethyst_mist = 0.0;
                 varying vec3 v_world_pos;
                 varying vec3 v_world_normal;
-                varying float v_b_temp;
-                varying float v_b_moist;
-                float fh3(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
-                float fn3(vec3 p) {
-                    vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-                    return mix(mix(mix(fh3(i), fh3(i + vec3(1,0,0)), f.x), mix(fh3(i + vec3(0,1,0)), fh3(i + vec3(1,1,0)), f.x), f.y),
-                               mix(mix(fh3(i + vec3(0,0,1)), fh3(i + vec3(1,0,1)), f.x), mix(fh3(i + vec3(0,1,1)), fh3(i + vec3(1,1,1)), f.x), f.y), f.z);
+                vec4 permute289(vec4 x) {
+                    return mod(((x * 34.0) + 10.0) * x, 289.0);
+                }
+                vec4 snoise_grad_core(vec3 v_local, vec3 off_289) {
+                    vec3 i_local = floor(v_local + dot(v_local, vec3(1.0 / 3.0)));
+                    vec3 x0 = v_local - i_local + dot(i_local, vec3(1.0 / 6.0));
+                    vec3 g = step(x0.yzx, x0.xyz);
+                    vec3 l = 1.0 - g;
+                    vec3 i1 = min(g.xyz, l.zxy);
+                    vec3 i2 = max(g.xyz, l.zxy);
+                    vec3 x1 = x0 - i1 + vec3(1.0 / 6.0);
+                    vec3 x2 = x0 - i2 + vec3(1.0 / 3.0);
+                    vec3 x3 = x0 - vec3(0.5);
+                    vec3 i = mod(off_289 + i_local, 289.0);
+                    vec4 ix = mod(i.x + vec4(0.0, i1.x, i2.x, 1.0), 289.0);
+                    vec4 iy = mod(i.y + vec4(0.0, i1.y, i2.y, 1.0), 289.0);
+                    vec4 iz = mod(i.z + vec4(0.0, i1.z, i2.z, 1.0), 289.0);
+                    vec4 p = permute289(permute289(permute289(iz) + iy) + ix);
+                    vec4 j = p - 49.0 * floor(p * (1.0 / 49.0));
+                    vec4 x_ = floor(j * (1.0 / 7.0));
+                    vec4 y_ = floor(j - 7.0 * x_);
+                    vec4 x = x_ * (2.0 / 7.0) - (6.0 / 7.0);
+                    vec4 y = y_ * (2.0 / 7.0) - (6.0 / 7.0);
+                    vec4 h = 1.0 - abs(x) - abs(y);
+                    vec4 b0 = vec4(x.xy, y.xy);
+                    vec4 b1 = vec4(x.zw, y.zw);
+                    vec4 s0 = floor(b0) * 2.0 + 1.0;
+                    vec4 s1 = floor(b1) * 2.0 + 1.0;
+                    vec4 sh = -step(h, vec4(0.0));
+                    vec4 a0 = b0.xzyw + s0.xzyw * sh.xxyy;
+                    vec4 a1 = b1.xzyw + s1.xzyw * sh.zzww;
+                    vec3 p0 = normalize(vec3(a0.xy, h.x));
+                    vec3 p1 = normalize(vec3(a0.zw, h.y));
+                    vec3 p2 = normalize(vec3(a1.xy, h.z));
+                    vec3 p3 = normalize(vec3(a1.zw, h.w));
+                    vec4 m = max(0.6 - vec4(dot(x0, x0), dot(x1, x1), dot(x2, x2), dot(x3, x3)), 0.0);
+                    vec4 m2 = m * m;
+                    vec4 m3 = m2 * m;
+                    vec4 m4 = m2 * m2;
+                    vec4 px = vec4(dot(p0, x0), dot(p1, x1), dot(p2, x2), dot(p3, x3));
+                    vec4 temp = 8.0 * m3 * px;
+                    vec3 grad = 42.0 * (m4.x * p0 + m4.y * p1 + m4.z * p2 + m4.w * p3
+                                      - (temp.x * x0 + temp.y * x1 + temp.z * x2 + temp.w * x3));
+                    return vec4(42.0 * dot(m4, px), grad);
+                }
+                vec4 snoise_grad_rot(vec3 p_local, vec3 c_mod, float freq, mat3 rot_int) {
+                    vec3 v_local = (rot_int * p_local) * (freq / 3.0);
+                    vec3 offset_mod = rot_int * (c_mod * freq);
+                    float k_skew = (c_mod.x + c_mod.y + c_mod.z) * freq;
+                    vec3 off_289 = mod(offset_mod + vec3(k_skew), 289.0);
+                    vec4 res = snoise_grad_core(v_local, off_289);
+                    res.yzw = (res.yzw * rot_int) * (freq / 3.0);
+                    return res;
                 }
                 void vertex() {
                     v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
                     v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
-                    float freq_scale = u_inner_radius >= 1500.0 ? sqrt(u_inner_radius / 420.0) : 1.0;
-                    vec3 dir_n = normalize(v_world_pos - u_sphere_center);
-                    vec3 pt = dir_n * (1.85 * freq_scale) + vec3(4.1, 1.7, 8.3);
-                    vec3 pm = dir_n * (2.10 * freq_scale) + vec3(9.4, 3.2, 2.8);
-                    v_b_temp = fn3(pt) * 0.65 + fn3(pt * 2.03 + vec3(13.7, 7.1, 19.3)) * 0.35;
-                    v_b_moist = fn3(pm) * 0.65 + fn3(pm * 2.03 + vec3(13.7, 7.1, 19.3)) * 0.35;
                 }
                 void fragment() {
                     vec3 to_center = u_sphere_center - v_world_pos;
                     float radial_dist = length(to_center);
-                    float up_dot = clamp(dot(normalize(v_world_normal), to_center / max(radial_dist, 0.001)), 0.0, 1.0);
+                    vec3 radial_up = to_center / max(radial_dist, 0.001);
+                    vec3 world_n = normalize(v_world_normal);
+                    float up_dot = clamp(dot(world_n, radial_up), 0.0, 1.0);
+                    float slope = 1.0 - up_dot;
                     float inward_h = u_inner_radius - radial_dist;
 
-                    // Strictly 2 fast fn3 calls in fragment() for detail/grain
-                    float n_mid = fn3(v_world_pos * 1.4);
-                    float n_fine = fn3(v_world_pos * 5.8);
-                    float n_micro = clamp(n_fine * 0.72 + n_mid * 0.28, 0.0, 1.0);
-                    float n_strata = 0.5 + 0.5 * sin(inward_h * 1.35 + n_mid * 3.8);
+                    float cam_dist = length(VERTEX);
+                    float lod1 = smoothstep(55.0, 12.0, cam_dist);
+                    float lod2 = smoothstep(18.0, 3.0, cam_dist);
+                    float lod3 = smoothstep(6.0, 0.8, cam_dist);
 
-                    float shore_jitter = (n_mid - 0.5) * 0.45 + (n_fine - 0.5) * 0.20;
+                    vec3 wind_seed = abs(radial_up.y) < 0.9 ? vec3(0.35, 0.90, -0.25) : vec3(0.90, -0.25, 0.35);
+                    vec3 wind_dir = normalize(cross(radial_up, wind_seed));
+
+                    // Precision-safe local coordinate decomposition (sub-micrometer float32 precision even at r=10km)
+                    vec3 cam_world = INV_VIEW_MATRIX[3].xyz;
+                    vec3 rel_world = (INV_VIEW_MATRIX * vec4(VERTEX, 0.0)).xyz;
+                    vec3 c6 = 6.0 * floor(cam_world / 18.0);
+                    vec3 p_local18 = (cam_world - 3.0 * c6) + rel_world;
+                    vec3 c6_mod = mod(c6, 289.0);
+                    vec3 c12 = 12.0 * floor(cam_world / 36.0);
+                    vec3 p_local36 = (cam_world - 3.0 * c12) + rel_world;
+
+                    mat3 rot0 = mat3(vec3(2.0, 2.0, -1.0), vec3(-1.0, 2.0, 2.0), vec3(2.0, -1.0, 2.0));
+                    mat3 rot1 = mat3(vec3(2.0, -1.0, 2.0), vec3(2.0, 2.0, -1.0), vec3(-1.0, 2.0, 2.0));
+                    mat3 rot2 = mat3(vec3(-1.0, 2.0, 2.0), vec3(2.0, -1.0, 2.0), vec3(2.0, 2.0, -1.0));
+                    mat3 rot3 = mat3(vec3(2.0, -1.0, 2.0), vec3(-1.0, 2.0, 2.0), vec3(2.0, 2.0, -1.0));
+
+                    // C3-continuous multi-scale 3D simplex analytical gradient noise (0.65m macro + 2.5, 11.0, 42.0, 140.0)
+                    vec4 s_macro = snoise_grad_core(v_world_pos * 0.65, vec3(0.0));
+                    s_macro.yzw *= 0.65;
+                    vec4 s0 = snoise_grad_rot(p_local36, c12, 2.5, rot0);
+                    vec4 s1 = lod1 > 0.005 ? snoise_grad_rot(p_local18, c6_mod, 11.0, rot1) : vec4(0.0);
+                    vec4 s2 = lod2 > 0.005 ? snoise_grad_rot(p_local18, c6_mod, 42.0, rot2) : vec4(0.0);
+                    vec4 s3 = lod3 > 0.005 ? snoise_grad_rot(p_local18, c6_mod, 140.0, rot3) : vec4(0.0);
+
+                    float n_macro_s = s_macro.x;
+                    float n_macro = clamp(0.5 + 0.5 * n_macro_s, 0.0, 1.0);
+                    vec3 g_macro = 0.5 * s_macro.yzw;
+
+                    float n0_s = s0.x;
+                    float n0 = clamp(0.5 + 0.5 * n0_s, 0.0, 1.0);
+                    vec3 g0 = 0.5 * s0.yzw;
+
+                    float n1_s = s1.x;
+                    float n1 = clamp(0.5 + 0.5 * n1_s * lod1, 0.0, 1.0);
+                    vec3 g1 = 0.5 * s1.yzw * lod1;
+
+                    float n2_s = s2.x;
+                    float n2 = clamp(0.5 + 0.5 * n2_s * lod2, 0.0, 1.0);
+                    vec3 g2 = 0.5 * s2.yzw * lod2;
+
+                    float n3_s = s3.x;
+                    float n3 = clamp(0.5 + 0.5 * n3_s * lod3, 0.0, 1.0);
+                    vec3 g3 = 0.5 * s3.yzw * lod3;
+
+                    float n_micro = clamp(n0 * 0.30 + n1 * 0.34 + n2 * 0.22 + n3 * 0.14, 0.0, 1.0);
+                    vec3 fbm_micro_grad = g0 * 0.055 + g1 * 0.015 + g2 * 0.0046 + g3 * 0.0014;
+
+                    float shore_jitter = n_macro_s * 0.35 + n0_s * 0.18;
                     float wet_band = smoothstep(u_water_radius - 1.85 + shore_jitter, u_water_radius + 0.35 + shore_jitter, radial_dist);
                     float wet_mask = wet_band * (1.0 - smoothstep(u_water_radius + 10.0, u_water_radius + 22.0, radial_dist));
-                    float moss_mask = smoothstep(0.44, 0.72, up_dot + (n_mid - 0.5) * 0.20 + (n_micro - 0.5) * 0.14) * (1.0 - wet_mask * 0.72);
-                    float tuft = smoothstep(0.24, 0.80, n_fine * 0.42 + n_micro * 0.58);
-                    float grain = smoothstep(0.18, 0.84, n_strata * 0.46 + n_fine * 0.28 + n_micro * 0.26);
 
-                    float b_temp = v_b_temp;
-                    float b_moist = v_b_moist;
-                    float mesa_w = smoothstep(0.60, 0.72, b_temp) * (1.0 - smoothstep(0.36, 0.48, b_moist));
-                    float volcanic_w = smoothstep(0.68, 0.80, b_temp) * smoothstep(0.38, 0.50, b_moist);
-                    float crystal_w = smoothstep(0.64, 0.76, b_moist) * (1.0 - smoothstep(0.32, 0.44, b_temp)) * (1.0 - volcanic_w) * (1.0 - mesa_w);
-                    float jungle_w = smoothstep(0.54, 0.66, b_moist) * (1.0 - crystal_w) * (1.0 - volcanic_w) * (1.0 - mesa_w);
-                    float redwood_w = (1.0 - smoothstep(0.46, 0.60, b_moist)) * (1.0 - volcanic_w) * (1.0 - mesa_w) * (1.0 - crystal_w);
-                    float non_alpine_w = clamp(jungle_w + volcanic_w + mesa_w + crystal_w, 0.0, 1.0);
-                    float alpine_w = (1.0 - non_alpine_w) * (1.0 - smoothstep(0.56, 0.68, b_temp));
+                    float crevice = smoothstep(0.08, 0.68, n_macro * 0.42 + n0 * 0.32 + n1 * 0.18 + n2 * 0.08);
+                    float ao_factor = mix(0.58, 1.0, crevice) * mix(0.74, 1.0, smoothstep(0.18, 0.75, up_dot));
 
-                    vec3 moss_col = mix(vec3(0.08, 0.28, 0.10), vec3(0.22, 0.46, 0.15), tuft);
-                    moss_col = mix(moss_col, mix(vec3(0.14, 0.26, 0.12), vec3(0.28, 0.34, 0.14), tuft), redwood_w * 0.75);
-                    moss_col = mix(moss_col, mix(vec3(0.22, 0.20, 0.30), vec3(0.44, 0.26, 0.56), tuft), crystal_w * 0.65);
-                    vec3 stone_col = mix(vec3(0.15, 0.15, 0.14), vec3(0.32, 0.30, 0.26), grain);
-                    vec3 vtx_tint = COLOR.rgb * mix(vec3(0.70), vec3(1.02), moss_mask);
-                    float crevice = smoothstep(0.08, 0.64, n_mid * 0.45 + n_fine * 0.30 + n_micro * 0.25);
-                    float ao_factor = mix(0.62, 1.0, crevice) * mix(0.76, 1.0, smoothstep(0.18, 0.75, up_dot));
-                    float detail_shade = 0.74 + n_mid * 0.16 + n_fine * 0.10 + (n_micro - 0.5) * 0.18;
-                    vec3 base_albedo = mix(vtx_tint, mix(stone_col, moss_col, moss_mask), 0.72) * detail_shade;
-                    base_albedo = mix(base_albedo, mix(vec3(0.54, 0.32, 0.15), vec3(0.76, 0.50, 0.24), grain) * detail_shade, mesa_w * 0.80);
-                    base_albedo = mix(base_albedo, mix(vec3(0.07, 0.06, 0.08), vec3(0.18, 0.14, 0.16), grain) * detail_shade, volcanic_w * 0.85);
+                    // Decode material class from COLOR.rgb + slope + inward_h
+                    vec3 raw_col = COLOR.rgb;
+                    float max_c = max(raw_col.r, max(raw_col.g, raw_col.b));
+                    float min_c = min(raw_col.r, min(raw_col.g, raw_col.b));
+                    float sat = max_c > 0.001 ? (max_c - min_c) / max_c : 0.0;
+                    bool is_snow_or_ice = (raw_col.r > 0.80 && raw_col.g > 0.82 && raw_col.b > 0.85) || (raw_col.b > raw_col.r * 1.10 && raw_col.b > 0.70);
+                    bool is_water = (raw_col.b > raw_col.r * 1.15 && raw_col.b > raw_col.g * 1.05 && raw_col.b > 0.45);
+                    bool is_crystal_or_ore = (sat >= 0.58);
 
-                    float rock_start_h = max(26.0, u_snow_start_h * 0.625);
-                    float mtn_rock_w = smoothstep(rock_start_h, rock_start_h + 22.0, inward_h) * (1.0 - mesa_w * 0.65) * (1.0 - volcanic_w);
-                    float snow_cap_w = smoothstep(u_snow_start_h, u_snow_start_h + 24.0, inward_h) * smoothstep(0.48, 0.74, up_dot + (n_mid - 0.5) * 0.14) * alpine_w;
-                    base_albedo = mix(base_albedo, mix(vec3(0.24, 0.26, 0.30), vec3(0.42, 0.44, 0.48), grain) * detail_shade, mtn_rock_w * 0.80);
-                    base_albedo = mix(base_albedo, mix(vec3(0.76, 0.82, 0.90), vec3(0.90, 0.94, 0.98), tuft), snow_cap_w * 0.90);
+                    float amethyst_w = (!is_snow_or_ice && !is_water && !is_crystal_or_ore) ? clamp(u_amethyst_mist, 0.0, 1.0) : 0.0;
+                    float mesa_w = (!is_snow_or_ice && !is_water && !is_crystal_or_ore)
+                        ? smoothstep(0.56, 0.72, raw_col.r) * smoothstep(1.03, 1.12, raw_col.r / max(raw_col.g, 0.01)) * smoothstep(1.10, 1.24, raw_col.g / max(raw_col.b, 0.01)) * (1.0 - amethyst_w)
+                        : 0.0;
+                    float volcanic_w = (!is_snow_or_ice && !is_water && !is_crystal_or_ore)
+                        ? (1.0 - smoothstep(0.24, 0.36, max_c)) * smoothstep(0.92, 1.04, raw_col.b / max(raw_col.r, 0.01)) * (1.0 - amethyst_w)
+                        : 0.0;
+                    float obsidian_w = volcanic_w * (1.0 - smoothstep(0.12, 0.20, max_c));
+                    float emerald_w = (!is_snow_or_ice && !is_water && !is_crystal_or_ore)
+                        ? clamp(1.0 - mesa_w - volcanic_w - amethyst_w, 0.0, 1.0)
+                        : 0.0;
 
-                    float ember_glow = volcanic_w * smoothstep(0.76, 0.90, n_mid) * smoothstep(rock_start_h, rock_start_h + 22.0, inward_h);
-                    ALBEDO = clamp(base_albedo * mix(1.0, 0.54, wet_mask), 0.0, 1.0);
-                    EMISSION = clamp(vec3(0.95, 0.32, 0.06) * ember_glow * 0.48, 0.0, 0.45);
+                    // 1. Sandstone / Mesa: horizontal sedimentary strata + wind-carved micro-ridges + warm ochre/terracotta/rust
+                    float strata_coord = inward_h * 1.85 + n_macro_s * 1.45 + n0_s * 0.45;
+                    vec3 strata_coord_grad = 1.85 * radial_up + 1.45 * g_macro + 0.45 * g0;
+                    float st_p1 = strata_coord * 2.2;
+                    float st_p2 = strata_coord * 5.7 + 1.1;
+                    float st_p3 = strata_coord * 13.5 + n1_s * 1.4;
+                    float strata_wave = 0.50 * sin(st_p1) + 0.30 * sin(st_p2) + 0.20 * sin(st_p3);
+                    float strata_band = smoothstep(-0.65, 0.75, strata_wave);
+                    vec3 strata_grad = (0.50 * 2.2 * cos(st_p1) + 0.30 * 5.7 * cos(st_p2)) * strata_coord_grad
+                                     + (0.20 * cos(st_p3)) * (13.5 * strata_coord_grad + 1.4 * g1) * lod1;
+
+                    float flat_w = 1.0 - smoothstep(0.08, 0.46, slope);
+                    float rip_phase = dot(v_world_pos, wind_dir) * 5.2 + n0_s * 3.1 + n1_s * 0.85;
+                    float r_sin = sin(rip_phase);
+                    float r_denom = sqrt(r_sin * r_sin + 0.025);
+                    float r_ridge = clamp(1.0 - r_denom, 0.0, 1.0);
+                    float r_deriv = -(r_sin * cos(rip_phase)) / r_denom;
+                    vec3 rip_grad = r_deriv * (5.2 * wind_dir + 3.1 * g0 + 0.85 * g1) * flat_w;
+
+                    float elev_t = clamp(inward_h / 56.0, 0.0, 1.0);
+                    vec3 rust_col = vec3(0.58, 0.21, 0.09);
+                    vec3 terra_col = vec3(0.78, 0.36, 0.16);
+                    vec3 ochre_col = vec3(0.89, 0.64, 0.32);
+                    vec3 dune_col = vec3(0.93, 0.79, 0.54);
+                    vec3 mesa_strata_col = mix(rust_col, terra_col, smoothstep(0.15, 0.65, strata_band));
+                    mesa_strata_col = mix(mesa_strata_col, ochre_col, clamp(elev_t * 0.65 + smoothstep(0.62, 0.96, strata_band) * 0.45, 0.0, 1.0));
+                    vec3 mesa_col = mix(mesa_strata_col, dune_col, clamp(flat_w * (0.40 + 0.42 * r_ridge), 0.0, 0.88));
+                    mesa_col = mix(raw_col, mesa_col, 0.74) * mix(0.68, 1.08, crevice * 0.75 + n2 * 0.25);
+                    vec3 mesa_grad = strata_grad * 0.055 * (0.35 + 0.65 * slope) + rip_grad * 0.042 + fbm_micro_grad;
+
+                    // 2. Volcanic / Basalt: glassy obsidian specular highlights, cooled ropey pahoehoe ripples, ash-dusted crevices, low fissure embers
+                    float flow_phase = dot(v_world_pos, wind_dir) * 2.8 + n_macro_s * 4.5 + n0_s * 1.8;
+                    float p_sin = sin(flow_phase);
+                    float p_cos = cos(flow_phase);
+                    float p_denom = sqrt(p_sin * p_sin + 0.03);
+                    float rope_crest = clamp(1.0 - p_denom, 0.0, 1.0);
+                    float flow_mask = 1.0 - smoothstep(0.35, 0.85, slope);
+                    vec3 rope_grad = -(p_sin * p_cos / p_denom) * (2.8 * wind_dir + 4.5 * g_macro + 1.8 * g0) * flow_mask;
+
+                    float crack_dist = abs(n0_s);
+                    float fissure_mask = 1.0 - smoothstep(0.0, 0.18, crack_dist);
+                    float s_crack = n0_s / sqrt(n0_s * n0_s + 0.008);
+                    vec3 fracture_grad = s_crack * s0.yzw * 0.048;
+
+                    float glass_w = clamp(max(obsidian_w, smoothstep(0.15, 0.58, n_macro_s) * (1.0 - fissure_mask) * smoothstep(0.36, 0.74, n0)), 0.0, 1.0);
+                    float ash_mask = clamp((1.0 - smoothstep(0.04, 0.34, crack_dist)) * (0.45 + 0.55 * n1) * 0.78 + (1.0 - rope_crest) * 0.28 * flow_mask, 0.0, 1.0) * (1.0 - glass_w * 0.75);
+                    float pock = smoothstep(0.68, 0.90, n1 * 0.6 + n2 * 0.4) * (1.0 - glass_w);
+
+                    vec3 basalt_col = mix(vec3(0.11, 0.11, 0.13), vec3(0.035, 0.042, 0.068), glass_w);
+                    basalt_col = mix(basalt_col, vec3(0.24, 0.23, 0.22), ash_mask * 0.62);
+                    basalt_col = mix(basalt_col, vec3(0.18, 0.12, 0.11), pock * 0.42);
+                    vec3 volc_col = mix(raw_col, basalt_col * mix(0.42, 1.08, 1.0 - fissure_mask * 0.72), 0.76);
+                    vec3 volc_grad = fracture_grad + rope_grad * 0.045 + fbm_micro_grad * mix(1.05, 0.38, glass_w);
+                    float volc_rough = clamp(mix(0.90, 0.12, glass_w) + ash_mask * 0.14 - (n2 - 0.5) * 0.08 * glass_w - (n3 - 0.5) * 0.05 * glass_w, 0.08, 0.96);
+                    float volc_spec = mix(0.18, 0.82, glass_w);
+
+                    float low_fissure = (1.0 - smoothstep(1.5, 16.0, max(0.0, inward_h))) * fissure_mask * smoothstep(0.35, 0.82, n1);
+                    float ember_w = low_fissure * (0.76 + 0.24 * sin(TIME * 1.8 + n_macro_s * 6.28318)) * (1.0 - wet_mask);
+
+                    // 3. Jungle / Moss / Soil: humus-to-moss gradient on flatter slopes + exposed root/slate striations on cliffs + micro-pebble grain
+                    float slate_phase = inward_h * 2.1 + n_macro_s * 3.8 + n0_s * 1.4;
+                    float slate_rib = 0.5 + 0.5 * sin(slate_phase);
+                    float rock_height = 0.50 * n0 + 0.32 * slate_rib + 0.18 * n1;
+                    float soil_height = 0.58 * n1 + 0.42 * (1.0 - n0);
+                    float slope_bias = smoothstep(0.24, 0.52, slope);
+                    float cliff_w = clamp((slope_bias * 1.35 + rock_height * 0.45 - soil_height * 0.45 - 0.30) * 6.0, 0.0, 1.0);
+
+                    float moist_patch = smoothstep(0.22, 0.78, n_macro * 0.55 + n0 * 0.25 + (1.0 - slope) * 0.20);
+                    vec3 humus_col = vec3(0.15, 0.10, 0.06);
+                    vec3 moss_col = mix(vec3(0.10, 0.28, 0.10), vec3(0.22, 0.45, 0.15), moist_patch);
+                    vec3 humus_moss = mix(humus_col, moss_col, smoothstep(0.24, 0.68, moist_patch + n1 * 0.18));
+                    vec3 soil_clod = mix(raw_col, humus_moss, smoothstep(0.44, 0.06, slope) * (1.0 - cliff_w) * 0.78);
+
+                    float root_coord = dot(v_world_pos, wind_dir) * 2.4 + n_macro_s * 4.0 + inward_h * 0.35;
+                    float root_sin = sin(root_coord);
+                    float root_band = (1.0 - smoothstep(0.0, 0.12, abs(root_sin))) * smoothstep(0.18, 0.55, slope) * (1.0 - smoothstep(0.65, 0.90, slope)) * smoothstep(0.32, 0.74, n0);
+                    vec3 root_grad = -(root_sin * cos(root_coord) / sqrt(root_sin * root_sin + 0.01)) * (2.4 * wind_dir + 4.0 * g_macro + 0.35 * radial_up) * root_band;
+
+                    vec3 cliff_slate = mix(vec3(0.23, 0.25, 0.29), vec3(0.45, 0.46, 0.43), slate_rib);
+                    cliff_slate = mix(cliff_slate, vec3(0.24, 0.15, 0.09), root_band * 0.85);
+                    float pebble = smoothstep(0.56, 0.88, n2 * 0.62 + n3 * 0.38);
+                    vec3 emerald_col = mix(soil_clod, cliff_slate, cliff_w) * mix(0.72, 1.12, n_micro * 0.65 + pebble * 0.35);
+                    vec3 cliff_grad = cos(slate_phase) * (2.1 * radial_up + 3.8 * g_macro + 1.4 * g0) * 0.032 + root_grad * 0.038;
+                    vec3 emerald_grad = mix(fbm_micro_grad * 0.92, cliff_grad + fbm_micro_grad * 1.10, cliff_w) + (g2 * 0.0022 + g3 * 0.0008);
+
+                    // 4. Amethyst / Indigo: dark crystalline slate with subtle specular facets + bioluminescent mineral veins
+                    float facet_spec = smoothstep(0.42, 0.82, n1 * 0.58 + n2 * 0.42);
+                    vec3 am_slate = mix(vec3(0.06, 0.05, 0.12), vec3(0.13, 0.11, 0.22), facet_spec);
+                    am_slate = mix(am_slate, vec3(0.09, 0.15, 0.14), smoothstep(0.42, 0.78, n_macro) * (1.0 - slope) * 0.45);
+
+                    float vein_dist = abs(n0_s + n1_s * 0.26);
+                    float vein_core = 1.0 - smoothstep(0.0, 0.055, vein_dist);
+                    float vein_halo = (1.0 - smoothstep(0.02, 0.16, vein_dist)) * 0.42;
+                    float vein_mask = (vein_core + vein_halo) * smoothstep(0.28, 0.74, n_macro);
+                    float vein_pulse = 0.80 + 0.20 * sin(TIME * 1.35 + n_macro_s * 5.0 + inward_h * 0.4);
+                    vec3 vein_col = mix(vec3(0.56, 0.22, 0.96), vec3(0.34, 0.72, 1.00), vein_core);
+
+                    vec3 am_ground = mix(raw_col * 0.40, am_slate * mix(0.68, 1.10, n_micro), 0.78);
+                    am_ground = mix(am_ground, vein_col, vein_mask * 0.58);
+                    vec3 am_grad = g0 * 0.05 + g1 * 0.024 + g2 * 0.0075 + g3 * 0.0018;
+
+                    vec3 base_albedo = (is_snow_or_ice || is_water || is_crystal_or_ore)
+                        ? raw_col * (1.0 + (n_micro - 0.5) * 0.24)
+                        : (mesa_col * mesa_w + volc_col * volcanic_w + emerald_col * emerald_w + am_ground * amethyst_w);
+
+                    if (!is_snow_or_ice && !is_crystal_or_ore && !is_water && u_biome_tint_strength > 0.01) {
+                        base_albedo = mix(base_albedo, u_biome_tint, u_biome_tint_strength);
+                    }
+
+                    // Alpine-only snow: active strictly when Core COLOR.rgb matches true snow/ice
+                    float alpine_w = (raw_col.r > 0.80 && raw_col.g > 0.82 && raw_col.b > 0.85)
+                        ? smoothstep(u_snow_start_h, u_snow_start_h + 24.0, inward_h) * smoothstep(0.48, 0.74, up_dot + n0_s * 0.07)
+                        : 0.0;
+                    float tuft = smoothstep(0.24, 0.80, n1 * 0.45 + n2 * 0.35 + n3 * 0.20);
+                    base_albedo = mix(base_albedo, mix(vec3(0.80, 0.86, 0.94), vec3(0.92, 0.96, 1.00), tuft), alpine_w * 0.55);
+
+                    // Analytical tangent-plane normal perturbation (zero finite-difference pixelation)
+                    vec3 combined_grad = (is_snow_or_ice || is_water || is_crystal_or_ore)
+                        ? fbm_micro_grad * 0.75
+                        : (mesa_grad * mesa_w + volc_grad * volcanic_w + emerald_grad * emerald_w + am_grad * amethyst_w);
+                    vec3 tang_grad = combined_grad - world_n * dot(combined_grad, world_n);
+                    float grad_len = length(tang_grad);
+                    if (grad_len > 0.0001) {
+                        tang_grad *= (min(grad_len, 0.88) / grad_len);
+                    }
+                    float bump_atten = (1.0 - alpine_w * 0.65) * (is_water ? 0.08 : 1.0);
+                    vec3 n_world_pert = normalize(world_n - tang_grad * bump_atten);
+                    NORMAL = normalize((VIEW_MATRIX * vec4(n_world_pert, 0.0)).xyz);
+
+                    vec3 final_albedo = base_albedo * mix(1.0, 0.54, wet_mask);
+                    vec3 final_emission = is_crystal_or_ore ? raw_col * 0.18 : vec3(0.0);
+                    final_emission += vec3(1.0, 0.28, 0.04) * (ember_w * volcanic_w * 0.55);
+                    final_emission += vein_col * (vein_mask * amethyst_w * 0.48 * vein_pulse);
+
+                    if (u_amethyst_mist > 0.01 && !is_snow_or_ice && !is_water) {
+                        float inward_h_local = inward_h - 2.0;
+                        float height_att = exp(-max(0.0, inward_h_local) * 0.22);
+                        float crevice_hug = mix(1.0, 0.35, crevice);
+                        float drift = 0.65 + 0.35 * sin(n0 * 6.28318 + TIME * 0.45);
+                        float mist_w = clamp(u_amethyst_mist * height_att * crevice_hug * smoothstep(0.62, 0.06, slope) * drift, 0.0, 1.0);
+                        vec3 mist_col = vec3(0.45, 0.14, 0.78);
+                        float mist_scatter = mix(0.28, 0.48, n1);
+                        final_albedo = mix(final_albedo, mist_col, mist_w * 0.38);
+                        final_emission += mist_col * mist_w * mist_scatter;
+                    }
+
+                    float mesa_rough = mix(0.92, 0.78, flat_w * r_ridge);
+                    float emerald_rough = mix(0.92, 0.80, cliff_w) - pebble * 0.06;
+                    float am_rough = mix(0.76, 0.18, facet_spec);
+                    float mat_rough = mesa_rough * mesa_w + volc_rough * volcanic_w + emerald_rough * emerald_w + am_rough * amethyst_w;
+                    float mat_spec = 0.24 * mesa_w + volc_spec * volcanic_w + mix(0.18, 0.30, cliff_w) * emerald_w + mix(0.30, 0.82, facet_spec) * amethyst_w;
+                    if (is_snow_or_ice || is_crystal_or_ore) {
+                        mat_rough = 0.52;
+                        mat_spec = 0.48;
+                    }
+
+                    ALBEDO = clamp(final_albedo, 0.0, 1.0);
+                    EMISSION = clamp(final_emission, 0.0, 1.0);
                     AO = ao_factor;
-                    ROUGHNESS = mix(mix(0.94 - (n_micro - 0.5) * 0.12, 0.76 + (n_micro - 0.5) * 0.10, moss_mask), 0.24, wet_mask);
+                    ROUGHNESS = is_water ? 0.12 : clamp(mix(mat_rough - (n_micro - 0.5) * 0.06, 0.24, wet_mask), 0.08, 0.96);
                     METALLIC = 0.0;
-                    SPECULAR = mix(0.24, 0.62, wet_mask);
+                    SPECULAR = is_water ? 0.78 : mix(mat_spec, 0.62, wet_mask);
                 }
                 """
         };

@@ -33,7 +33,7 @@ public class VoxelSurfaceLookTests
     [Theory]
     [InlineData(MaterialId.SolidSnow, VoxelSurfaceKind.Snow)]
     [InlineData(MaterialId.SolidIce, VoxelSurfaceKind.Ice)]
-    [InlineData(MaterialId.MalachorV, VoxelSurfaceKind.Rock)]
+    [InlineData(MaterialId.ShatteredSpireStone, VoxelSurfaceKind.Rock)]
     [InlineData(MaterialId.RockMarble, VoxelSurfaceKind.Rock)]
     [InlineData(MaterialId.RockLimestone, VoxelSurfaceKind.Rock)]
     [InlineData(MaterialId.GemOpal, VoxelSurfaceKind.OreGem)]

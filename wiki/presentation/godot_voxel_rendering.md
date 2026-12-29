@@ -90,7 +90,7 @@ Greedy (block) faces carry a look code in `UV2.y` above 256: the material id, pl
 - **Masonry / Timber / Metal** (built stone, wood, metal): a tone for each block or plank from a position hash, soft edges (`VoxelLookEdgeDarkening`, `VoxelLookEdgeWidth`). This replaces the old dark 1 m grout grid on these faces.
 - **Snow / Ice / Rock** (natural blocks): soft drifts, fracture lines, micro-voxel tone grain. Rock undersides (the keel of a sky island) are dark with hanging drip tips; rock sides have seep streaks.
 - **Cloth** (built vine, the island sail): woven threads, soft folds between stitched 2 m panel seams, a darker hem on the thin side. The sail stays one voxel thick (Law IV); the hem and folds make it read as cloth.
-- **Ore / gem**: only these kinds get the crystal and vein effects. Before, snow and Malachor V passed the RGB "opal" test and showed stripes and moire.
+- **Ore / gem**: only these kinds get the crystal and vein effects. Before, snow and Shattered Spire stone passed the RGB "opal" test and showed stripes and moire.
 Every ramp has 3:1 contrast and a hue shift (`VoxelSurfaceLookTests`). Patterns use the world grid on static chunks and the body grid on moving bodies (falling tree, sailing island). Proof: `--capture-visual-audit-proof` -> `TESTS/proofs/61_visual_audit/`.
 
 ---
@@ -163,10 +163,10 @@ The Hero controller links directly to pure C# [`AabbVoxelCollider.cs`](../../src
 
 `MainWorld.cs` translates environmental cycle thresholds into visual banners and real-time audio:
 - **Tactical Alert Banner:** Top-center emergency status display reflecting `RainHazardPhase` transitions:
-  - *PrecycleTremor:* Amber warning with tremor intensity percentage (`⚠ TACTICAL WARNING: PRECYCLE SEISMIC TREMORS DETECTED`).
-  - *WaterAccumulation:* Orange alert with countdown to bunker sealing (`🌧 CRITICAL ALERT: WATER ACCUMULATION & FLOOD DETECTED`).
-  - *LethalDownpour:* Flashing crimson banner (`☠ DILUVIAN EMERGENCY: LETHAL DOWNPOUR ACTIVE (>15,000 N CRUSH)`).
-  - *ShelterHibernation:* Cyan safe indicator (`🛡 HIBERNATION ACTIVE: CREATURES SAFE IN BUNKER ALPHA`).
+  - *PrecycleTremor:* Amber warning with tremor intensity percentage (`⚠ TACTICAL WARNING: PRECYCLE EARTH-TREMOR DETECTED`).
+  - *WaterAccumulation:* Orange alert with countdown to vault sealing (`🌧 CRITICAL ALERT: WATER ACCUMULATION & FLOOD DETECTED`).
+  - *LethalDownpour:* Flashing crimson banner (`☠ DELUGE EMERGENCY: LETHAL DOWNPOUR ACTIVE (>15,000 N CRUSH)`).
+  - *ShelterHibernation:* Cyan safe indicator (`🛡 HIBERNATION ACTIVE: CREATURES SAFE IN STONE VAULT ALPHA`).
 
 ---
 

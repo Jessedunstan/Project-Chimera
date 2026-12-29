@@ -1,4 +1,4 @@
-{
+﻿{
   "schemaVersion": "1.0.0",
   "updatedAt": "2026-12-28T23:36:00Z",
   "shaunQuickstart": "Run `git pull`, pick any branch with status `OPEN_FOR_SHAUN` (never touch `IN_PROGRESS_LOCAL` or `LOCKED_BY_PREREQ`), checkout `branchName`, execute all `milestones` under AGENTS.md, pass `scripts/verify_all.ps1` + 2-seat Read-Only Tribunal, and push the branch.",
@@ -17,32 +17,32 @@
         "branch_shaun_ecology_orphans",
         "branch_shaun_coop_airship_crew",
         "branch_shaun_multiverse_gate_sync",
-        "branch_shaun_orbital_beacon_relay",
-        "branch_shaun_tectonic_seismic_grid",
-        "branch_shaun_magnetic_monorail_couplers",
-        "branch_shaun_abyssal_sonar_cartography",
-        "branch_shaun_geothermal_steam_turbines",
-        "branch_shaun_fungal_mycelium_telegraph",
-        "branch_shaun_cryogenic_brine_pipes",
-        "branch_shaun_piezo_crystal_resonators",
-        "branch_shaun_electrostatic_dust_precipitators",
-        "branch_shaun_acoustic_cavern_sonar",
-        "branch_shaun_thermoelectric_peltier_coolers",
+        "branch_shaun_sky_mirror_beacons",
+        "branch_shaun_earth_pulse_loom",
+        "branch_shaun_lodestone_minecart_rail",
+        "branch_shaun_abyssal_sounding_horns",
+        "branch_shaun_magma_vent_pressure_wheels",
+        "branch_shaun_spore_whisper_vines",
+        "branch_shaun_frost_line_brine_conduits",
+        "branch_shaun_singing_quartz_resonators",
+        "branch_shaun_soot_ward_runes",
+        "branch_shaun_stone_echo_horns",
+        "branch_shaun_frost_rune_chillers",
         "branch_shaun_bioluminescent_spore_lanterns",
-        "branch_shaun_magnetohydrodynamic_brine_pumps",
+        "branch_shaun_lodestone_brine_siphons",
         "branch_shaun_barometric_cavern_whistles",
-        "branch_shaun_superconducting_flux_levitation",
-        "branch_shaun_geochemical_mineral_precipitators",
-        "branch_shaun_magnetocaloric_cryo_regenerators",
-        "branch_shaun_triboelectric_dust_harvesters",
-        "branch_shaun_thermoacoustic_cryocoolers",
-        "branch_shaun_piezomagnetic_strain_dampers",
-        "branch_shaun_magnetorheological_shock_arrestors",
-        "branch_shaun_thermogalvanic_brine_cells",
-        "branch_shaun_magnetostrictive_acoustic_pumps",
-        "branch_shaun_cryogenic_superfluid_heatpipes",
-        "branch_shaun_electrohydrodynamic_ion_thrusters",
-        "branch_shaun_spin_caloritronic_heat_valves"
+        "branch_shaun_aether_levitation_anchors",
+        "branch_shaun_alchemical_brine_crystallizers",
+        "branch_shaun_lodestone_chill_wheels",
+        "branch_shaun_friction_rune_harvesters",
+        "branch_shaun_resonant_frost_chimes",
+        "branch_shaun_lodestone_pillar_wards",
+        "branch_shaun_quicksilver_rune_gaskets",
+        "branch_shaun_ember_brine_rune_cells",
+        "branch_shaun_singing_lodestone_pumps",
+        "branch_shaun_glacial_aether_conduits",
+        "branch_shaun_aether_storm_sails",
+        "branch_shaun_lodestone_heat_valves"
       ],
       "lanePaths": [
         "src/Chimera.Core/",
@@ -97,7 +97,7 @@
       "status": "MERGED_ON_MAIN",
       "owner": "1 - COMMANDER (Overnight Relay)",
       "prerequisites": ["trunk_main"],
-      "unlocks": ["branch_shaun_bionics_surgery"],
+      "unlocks": ["branch_shaun_runic_prosthetics_surgery"],
       "lanePaths": [
         "src/Staging/MedicalTriage/"
       ],
@@ -115,7 +115,7 @@
       "status": "MERGED_ON_MAIN",
       "owner": "1 - COMMANDER (Overnight Relay)",
       "prerequisites": ["trunk_main"],
-      "unlocks": ["branch_shaun_hvac_spoilage"],
+      "unlocks": ["branch_shaun_chamber_climate_spoilage"],
       "lanePaths": [
         "src/Staging/LogisticsOrders/"
       ],
@@ -145,26 +145,26 @@
       "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
     },
     {
-      "id": "branch_shaun_bionics_surgery",
-      "branchName": "feat/shaun-rw-bionics-surgery",
-      "title": "RimWorld Bionics, Organ Transplants & Surgical Failure Risk",
+      "id": "branch_shaun_runic_prosthetics_surgery",
+      "branchName": "feat/shaun-rw-runic-prosthetics-surgery",
+      "title": "RimWorld Runic Prosthetics, Organ Transplants & Surgical Failure Risk",
       "status": "MERGED_ON_MAIN",
       "owner": "1 - COMMANDER (Overnight Relay)",
       "prerequisites": ["branch_shaun_hospital"],
       "unlocks": [],
       "lanePaths": [
-        "src/Staging/BionicsSurgery/"
+        "src/Staging/RunicProstheticsSurgery/"
       ],
       "milestones": [
         "M1: Surgical bill operations, anesthesia & skill-gated failure table",
-        "M2: Bionic & RunicProsthetics integration with DfBodyPartAnatomy"
+        "M2: RunicProsthetics integration with DfBodyPartAnatomy"
       ],
       "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
     },
     {
-      "id": "branch_shaun_hvac_spoilage",
-      "branchName": "feat/shaun-rw-hvac-spoilage",
-      "title": "RimWorld Room HVAC (Coolers/Vents/Heaters) & Food Spoilage",
+      "id": "branch_shaun_chamber_climate_spoilage",
+      "branchName": "feat/shaun-rw-chamber-climate-spoilage",
+      "title": "RimWorld Room Climate Control (Frost-Runes/Vents/Braziers) & Food Spoilage",
       "status": "MERGED_ON_MAIN",
       "owner": "1 - COMMANDER (Overnight Relay)",
       "prerequisites": ["branch_shaun_workorders"],
@@ -232,204 +232,204 @@
       "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
     },
     {
-      "id": "branch_shaun_orbital_beacon_relay",
-      "branchName": "feat/shaun-orbital-beacon-relay",
-      "title": "Orbital Beacon Relay, Skyship Signal Triangulation & Long-Range Telemetry",
+      "id": "branch_shaun_sky_mirror_beacons",
+      "branchName": "feat/shaun-sky-mirror-beacons",
+      "title": "Sky Mirror Beacons, Skyship Signal Triangulation & Long-Range Waypoints",
       "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
       "lanePaths": [
-        "src/Staging/OrbitalBeaconRelay/"
+        "src/Staging/SkyMirrorBeacon/"
       ],
       "milestones": [
-        "M1: Pure C# 0-GC OrbitalBeaconRelayEngine with voxel line-of-sight occlusion & signal attenuation",
+        "M1: Pure C# 0-GC SkyMirrorBeaconEngine with voxel line-of-sight occlusion & signal attenuation",
         "M2: Skyship & fortress beacon receiver coupling with continuous phase-lock telemetry curves",
         "M3: 1,000-tick chaos fuzz tests (0B GC) + causal_lattice.json update"
       ],
       "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
     },
     {
-      "id": "branch_shaun_tectonic_seismic_grid",
-      "branchName": "feat/shaun-tectonic-seismic-grid",
-      "title": "Tectonic Seismic Grid, Crustal Stress Waves & Deep-Cavern Tremor Propagation",
+      "id": "branch_shaun_earth_pulse_loom",
+      "branchName": "feat/shaun-earth-pulse-loom",
+      "title": "Earth-Pulse Loom, Crustal Stress Waves & Deep-Cavern Tremor Propagation",
       "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
       "lanePaths": [
-        "src/Staging/TectonicSeismicGrid/"
+        "src/Staging/EarthPulseLoom/"
       ],
       "milestones": [
-        "M1: Pure C# 0-GC TectonicSeismicGridEngine with continuous wave propagation across VoxelWorld strata",
-        "M2: Couple crustal shear accumulation to DfStructuralIntegrityScanner cavern instability",
+        "M1: Pure C# 0-GC EarthPulseLoomEngine with continuous wave propagation across VoxelWorld strata",
+        "M2: Couple crustal shear accumulation to StonewrightIntegrityCheck cavern instability",
         "M3: 1,000-tick chaos fuzz tests (0B GC) + causal_lattice.json update"
       ],
       "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
     },
     {
-      "id": "branch_shaun_magnetic_monorail_couplers",
-      "branchName": "feat/shaun-magnetic-monorail-couplers",
-      "title": "Magnetic Monorail Couplers, Maglev Bogie Kinetics & Multi-Car Train Coupling",
+      "id": "branch_shaun_lodestone_minecart_rail",
+      "branchName": "feat/shaun-lodestone-minecart-rail",
+      "title": "Lodestone Minecart Rail Couplers, Floating Bogie Kinetics & Multi-Car Train Coupling",
       "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
       "lanePaths": [
-        "src/Staging/MagneticMonorail/"
+        "src/Staging/LodestoneMinecartRail/"
       ],
       "milestones": [
-        "M1: Pure C# 0-GC MagneticMonorailEngine with spring-damper coupler dynamics & track spline guidance",
-        "M2: Couple maglev train loads & regenerative braking to VoxelWorld rail bed",
+        "M1: Pure C# 0-GC LodestoneMinecartRailEngine with spring-damper coupler dynamics & track spline guidance",
+        "M2: Couple levitating train loads & regenerative braking to VoxelWorld rail bed",
         "M3: 1,000-tick chaos fuzz tests (0B GC) + causal_lattice.json update"
       ],
       "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
     },
     {
-      "id": "branch_shaun_abyssal_sonar_cartography",
-      "branchName": "feat/shaun-abyssal-sonar-cartography",
-      "title": "Abyssal Sonar Cartography, Acoustic Bathymetry & Sub-Ocean Cavern Ping Mapping",
+      "id": "branch_shaun_abyssal_sounding_horns",
+      "branchName": "feat/shaun-abyssal-sounding-horns",
+      "title": "Abyssal Sounding Horns, Acoustic Bathymetry & Sub-Ocean Cavern Ping Mapping",
       "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
       "lanePaths": [
-        "src/Staging/AbyssalSonar/"
+        "src/Staging/AbyssalSoundingHorn/"
       ],
       "milestones": [
-        "M1: Pure C# 0-GC AbyssalSonarEngine with raymarched acoustic ping reflections in flooded VoxelWorld caverns",
+        "M1: Pure C# 0-GC AbyssalSoundingHornEngine with raymarched acoustic ping reflections in flooded VoxelWorld caverns",
         "M2: Continuous bathymetry echo-return buffer & submerged obstacle triangulation",
         "M3: 1,000-tick chaos fuzz tests (0B GC) + causal_lattice.json update"
       ],
       "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
     },
     {
-      "id": "branch_shaun_geothermal_steam_turbines",
-      "branchName": "feat/shaun-geothermal-steam-turbines",
-      "title": "Geothermal Steam Turbines, Rankine Cycle Condensation & Cavern Shaft Power Grid",
+      "id": "branch_shaun_magma_vent_pressure_wheels",
+      "branchName": "feat/shaun-magma-vent-pressure-wheels",
+      "title": "Magma Vent Pressure Wheels, Steam-Cycle Condensation & Cavern Shaft Power Grid",
       "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
       "lanePaths": [
-        "src/Staging/GeothermalTurbines/"
+        "src/Staging/MagmaVentPressureWheels/"
       ],
       "milestones": [
-        "M1: Pure C# 0-GC GeothermalTurbineEngine with Rankine enthalpy drop, condenser cooling & overspeed governor",
+        "M1: Pure C# 0-GC MagmaVentPressureWheelEngine with steam-enthalpy drop, condenser cooling & overspeed governor",
         "M2: Couple geothermal steam pressure and cavern heat exhaust to VoxelWorld & DfThermodynamicsEngine",
         "M3: 1,000-tick chaos fuzz tests (0B GC) + causal_lattice.json update"
       ],
       "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
     },
     {
-      "id": "branch_shaun_fungal_mycelium_telegraph",
-      "branchName": "feat/shaun-fungal-mycelium-telegraph",
-      "title": "Fungal Mycelium Telegraph, Bio-Electric Impulse Routing & Subterranean Root Signaling",
+      "id": "branch_shaun_spore_whisper_vines",
+      "branchName": "feat/shaun-spore-whisper-vines",
+      "title": "Spore-Whisper Vines, Root-Pulse Signal Routing & Subterranean Root Signaling",
       "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
       "lanePaths": [
-        "src/Staging/MyceliumTelegraph/"
+        "src/Staging/SporeWhisperVine/"
       ],
       "milestones": [
-        "M1: Pure C# 0-GC FungalMyceliumTelegraphEngine with action-potential wave attenuation & refractory windows",
+        "M1: Pure C# 0-GC FungalSporeWhisperVineEngine with action-potential wave attenuation & refractory windows",
         "M2: Couple mycelial network signal propagation to VoxelWorld soil moisture & subterranean spore chambers",
         "M3: 1,000-tick chaos fuzz tests (0B GC) + causal_lattice.json update"
       ],
       "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
     },
     {
-      "id": "branch_shaun_cryogenic_brine_pipes",
-      "branchName": "feat/shaun-cryogenic-brine-pipes",
-      "title": "Cryogenic Brine Pipes, Sub-Zero Heat Exchangers & Cavern Frost-Heave Conduits",
+      "id": "branch_shaun_frost_line_brine_conduits",
+      "branchName": "feat/shaun-frost-line-brine-conduits",
+      "title": "Frost-Line Brine Conduits, Sub-Zero Heat Exchangers & Cavern Frost-Heave Conduits",
       "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
       "lanePaths": [
-        "src/Staging/CryoBrinePipes/"
+        "src/Staging/FrostLineBrineConduits/"
       ],
       "milestones": [
-        "M1: Pure C# 0-GC CryogenicBrinePipeEngine with salinity-dependent freezing point, laminar/turbulent Reynolds flow & thermal conduction",
-        "M2: Couple cryogenic pipe heat extraction and frost crystallization to VoxelWorld & DfThermodynamicsEngine",
+        "M1: Pure C# 0-GC FrostLineBrineConduitEngine with salinity-dependent freezing point, laminar/turbulent flow & thermal conduction",
+        "M2: Couple frost-line pipe heat extraction and frost crystallization to VoxelWorld & DfThermodynamicsEngine",
         "M3: 1,000-tick chaos fuzz tests (0B GC) + causal_lattice.json update"
       ],
       "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
     },
     {
-      "id": "branch_shaun_piezo_crystal_resonators",
-      "branchName": "feat/shaun-piezo-crystal-resonators",
-      "title": "Piezoelectric Crystal Resonators, Stress-Voltage Transduction & Cavern Harmonic Arrays",
+      "id": "branch_shaun_singing_quartz_resonators",
+      "branchName": "feat/shaun-singing-quartz-resonators",
+      "title": "Singing Quartz Resonators, Stress-Charge Transduction & Cavern Harmonic Arrays",
       "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
       "lanePaths": [
-        "src/Staging/PiezoResonators/"
+        "src/Staging/SingingQuartzResonators/"
       ],
       "milestones": [
-        "M1: Pure C# 0-GC PiezoCrystalResonatorEngine with stress-charge piezoelectric tensor, Q-factor resonance & capacitive discharge",
+        "M1: Pure C# 0-GC SingingQuartzResonatorEngine with stress-charge crystal tensor, Q-factor resonance & stored charge discharge",
         "M2: Couple crystal strain energy harvesting and harmonic pulse emission to VoxelWorld strata",
         "M3: 1,000-tick chaos fuzz tests (0B GC) + causal_lattice.json update"
       ],
       "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
     },
     {
-      "id": "branch_shaun_electrostatic_dust_precipitators",
-      "branchName": "feat/shaun-electrostatic-dust-precipitators",
-      "title": "Electrostatic Dust Precipitators, High-Voltage Ionizers & Cavern Particulate Scrubbing",
+      "id": "branch_shaun_soot_ward_runes",
+      "branchName": "feat/shaun-soot-ward-runes",
+      "title": "Soot-Ward Runes, High-Charge Spark Wards & Cavern Particulate Scrubbing",
       "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
       "lanePaths": [
-        "src/Chimera.Core/Physics/ElectrostaticDustPrecipitatorEngine.cs",
-        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.ElectrostaticPrecipitators.cs",
-        "src/Chimera.Tests/Physics/ElectrostaticDustPrecipitatorEngineTests.cs"
+        "src/Chimera.Core/Physics/SootWardRuneEngine.cs",
+        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.SootWardRunes.cs",
+        "src/Chimera.Tests/Physics/SootWardRuneEngineTests.cs"
       ],
       "milestones": [
-        "M1: Pure C# 0-GC ElectrostaticDustPrecipitatorEngine with Deutsch-Anderson collection efficiency, corona discharge & spark-over breakdown",
+        "M1: Pure C# 0-GC SootWardRuneEngine with soot-collection efficiency, aura-spark discharge & arc-over breakdown",
         "M2: Couple particulate scrubbing, ozone byproduct & collected mineral dust hoppers to VoxelWorld air cells",
         "M3: 1,000-tick chaos fuzz tests (0B GC) + causal_lattice.json update"
       ],
       "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
     },
     {
-      "id": "branch_shaun_acoustic_cavern_sonar",
-      "branchName": "feat/shaun-acoustic-cavern-sonar",
-      "title": "Acoustic Cavern Sonar, Subterranean Echolocation Tomographs & Void Mapping",
+      "id": "branch_shaun_stone_echo_horns",
+      "branchName": "feat/shaun-stone-echo-horns",
+      "title": "Stone Echo-Horns, Subterranean Echolocation Soundings & Void Mapping",
       "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
       "lanePaths": [
-        "src/Chimera.Core/Physics/AcousticCavernSonarEngine.cs",
-        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.AcousticCavernSonar.cs",
-        "src/Chimera.Tests/Physics/AcousticCavernSonarEngineTests.cs"
+        "src/Chimera.Core/Physics/StoneEchoHornEngine.cs",
+        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.StoneEchoHorn.cs",
+        "src/Chimera.Tests/Physics/StoneEchoHornEngineTests.cs"
       ],
       "milestones": [
-        "M1: Pure C# 0-GC AcousticCavernSonarEngine with airborne/rockborne P-wave time-of-flight reflection & material acoustic impedance",
+        "M1: Pure C# 0-GC StoneEchoHornEngine with airborne/rockborne P-wave time-of-flight reflection & material acoustic impedance",
         "M2: Couple subterranean void/ore pocket echo tomography to VoxelWorld & FogOfWar discovery",
         "M3: 1,000-tick chaos fuzz tests (0B GC) + causal_lattice.json update"
       ],
       "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
     },
     {
-      "id": "branch_shaun_thermoelectric_peltier_coolers",
-      "branchName": "feat/shaun-thermoelectric-peltier-coolers",
-      "title": "Thermoelectric Peltier Coolers, Solid-State Heat Pumps & Dew-Point Condensation",
+      "id": "branch_shaun_frost_rune_chillers",
+      "branchName": "feat/shaun-frost-rune-chillers",
+      "title": "Frost-Rune Chillers, Solid-Rune Heat Pumps & Dew-Point Condensation",
       "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
       "lanePaths": [
-        "src/Chimera.Core/Physics/ThermoelectricPeltierCoolerEngine.cs",
-        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.ThermoelectricPeltierCoolers.cs",
-        "src/Chimera.Tests/Physics/ThermoelectricPeltierCoolerEngineTests.cs"
+        "src/Chimera.Core/Physics/FrostRuneChillerEngine.cs",
+        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.FrostRuneChillers.cs",
+        "src/Chimera.Tests/Physics/FrostRuneChillerEngineTests.cs"
       ],
       "milestones": [
-        "M1: Pure C# 0-GC ThermoelectricPeltierCoolerEngine with Seebeck/Peltier coefficient flux, Joule heating & Fourier back-conduction",
+        "M1: Pure C# 0-GC FrostRuneChillerEngine with rune-heat draw flux, spark heating & Fourier back-conduction",
         "M2: Couple cold-side condensation harvesting & hot-side exhaust heat sinks to VoxelWorld & DfThermodynamicsEngine",
         "M3: 1,000-tick chaos fuzz tests (0B GC) + causal_lattice.json update"
       ],
@@ -438,7 +438,7 @@
     {
       "id": "branch_shaun_bioluminescent_spore_lanterns",
       "branchName": "feat/shaun-bioluminescent-spore-lanterns",
-      "title": "Bioluminescent Spore Lanterns, Luciferin-Luciferase Kinetics & Subterranean Myco-Beacons",
+      "title": "Bioluminescent Spore Lanterns, Spore-Glow Enzyme Kinetics & Subterranean Myco-Beacons",
       "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
@@ -449,27 +449,27 @@
         "src/Chimera.Tests/Ecology/BioluminescentSporeLanternEngineTests.cs"
       ],
       "milestones": [
-        "M1: Pure C# 0-GC BioluminescentSporeLanternEngine with Michaelis-Menten luciferin turnover, oxygen-gated glow & moisture coupling",
+        "M1: Pure C# 0-GC BioluminescentSporeLanternEngine with Michaelis-Menten spore-glow turnover, oxygen-gated glow & moisture coupling",
         "M2: Couple subterranean spore lantern lux emission & fungal spore dispersion to VoxelWorld & FogOfWar visibility",
         "M3: 1,000-tick chaos fuzz tests (0B GC) + causal_lattice.json update"
       ],
       "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
     },
     {
-      "id": "branch_shaun_magnetohydrodynamic_brine_pumps",
-      "branchName": "feat/shaun-magnetohydrodynamic-brine-pumps",
-      "title": "Magnetohydrodynamic Brine Pumps, Lorentz-Force Conduit Flow & Electrolysis Gas Bleed",
+      "id": "branch_shaun_lodestone_brine_siphons",
+      "branchName": "feat/shaun-lodestone-brine-siphons",
+      "title": "Lodestone Brine Siphons, Lodestone-Force Conduit Flow & Alchemy Gas Bleed",
       "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
       "lanePaths": [
-        "src/Chimera.Core/Physics/MagnetohydrodynamicBrinePumpEngine.cs",
-        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.MagnetohydrodynamicBrinePumps.cs",
-        "src/Chimera.Tests/Physics/MagnetohydrodynamicBrinePumpEngineTests.cs"
+        "src/Chimera.Core/Physics/LodestoneBrineSiphonEngine.cs",
+        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.LodestoneBrineSiphons.cs",
+        "src/Chimera.Tests/Physics/LodestoneBrineSiphonEngineTests.cs"
       ],
       "milestones": [
-        "M1: Pure C# 0-GC MagnetohydrodynamicBrinePumpEngine with JxB Lorentz thrust, salinity conductivity & Hartmann back-EMF drag",
+        "M1: Pure C# 0-GC LodestoneBrineSiphonEngine with JxB Lorentz thrust, salinity conductivity & Hartmann back-EMF drag",
         "M2: Couple silent brine pumping, Joule heating & chlorine/hydrogen off-gas to VoxelWorld & CausalFluxBus",
         "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
       ],
@@ -496,240 +496,240 @@
       "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
     },
     {
-      "id": "branch_shaun_superconducting_flux_levitation",
-      "branchName": "feat/shaun-superconducting-flux-levitation",
-      "title": "Superconducting Flux-Pinning Levitation Pads, Meissner Quench & Cryo-Bearing Loads",
+      "id": "branch_shaun_aether_levitation_anchors",
+      "branchName": "feat/shaun-aether-levitation-anchors",
+      "title": "Aether Levitation Anchors, Anchor-Pinning Pads, Quench & Frost-Bearing Loads",
       "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
       "lanePaths": [
-        "src/Chimera.Core/Physics/SuperconductingFluxLevitationEngine.cs",
-        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.SuperconductingFluxLevitation.cs",
-        "src/Chimera.Tests/Physics/SuperconductingFluxLevitationEngineTests.cs"
+        "src/Chimera.Core/Physics/AetherLevitationAnchorEngine.cs",
+        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.AetherLevitationAnchor.cs",
+        "src/Chimera.Tests/Physics/AetherLevitationAnchorEngineTests.cs"
       ],
       "milestones": [
-        "M1: Pure C# 0-GC SuperconductingFluxLevitationEngine with Meissner critical-temperature curve, flux-pinning spring-damper & quench thermal runaway",
-        "M2: Couple cryo-bearing load levitation, magnetic drag & quench heat spikes to VoxelWorld, CryogenicBrinePipeEngine & CausalFluxBus",
+        "M1: Pure C# 0-GC AetherLevitationAnchorEngine with aether-anchor critical-temperature curve, flux-pinning spring-damper & quench thermal runaway",
+        "M2: Couple cryo-bearing load levitation, magnetic drag & quench heat spikes to VoxelWorld, FrostLineBrineConduitEngine & CausalFluxBus",
         "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
       ],
       "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
     },
     {
-      "id": "branch_shaun_geochemical_mineral_precipitators",
-      "branchName": "feat/shaun-geochemical-mineral-precipitators",
-      "title": "Geochemical Mineral Precipitators, Brine Supersaturation & Hydrothermal Sinter Cones",
+      "id": "branch_shaun_alchemical_brine_crystallizers",
+      "branchName": "feat/shaun-alchemical-brine-crystallizers",
+      "title": "Alchemical Brine Crystallizers, Brine Supersaturation & Hydrothermal Sinter Cones",
       "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
       "lanePaths": [
-        "src/Chimera.Core/Physics/GeochemicalMineralPrecipitatorEngine.cs",
-        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.GeochemicalMineralPrecipitators.cs",
-        "src/Chimera.Tests/Physics/GeochemicalMineralPrecipitatorEngineTests.cs"
+        "src/Chimera.Core/Physics/AlchemicalBrineCrystallizerEngine.cs",
+        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.AlchemicalBrineCrystallizers.cs",
+        "src/Chimera.Tests/Physics/AlchemicalBrineCrystallizerEngineTests.cs"
       ],
       "milestones": [
-        "M1: Pure C# 0-GC GeochemicalMineralPrecipitatorEngine with Arrhenius solubility-supersaturation kinetics, pH/redox precipitation & scale-clogging resistance",
+        "M1: Pure C# 0-GC AlchemicalBrineCrystallizerEngine with heat-rate solubility-supersaturation kinetics, alchemy precipitation & scale-clogging resistance",
         "M2: Couple mineral crystal growth & brine ore recovery to VoxelWorld, DfPressurizedHydrologyEngine & CausalFluxBus",
         "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
       ],
       "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
     },
     {
-      "id": "branch_shaun_magnetocaloric_cryo_regenerators",
-      "branchName": "feat/shaun-magnetocaloric-cryo-regenerators",
-      "title": "Magnetocaloric Cryo-Regenerators, Adiabatic Demagnetization & Gd-Alloy Thermal Cascades",
+      "id": "branch_shaun_lodestone_chill_wheels",
+      "branchName": "feat/shaun-lodestone-chill-wheels",
+      "title": "Lodestone Chill-Wheels, Rotating Demagnetization & Mythril-Alloy Thermal Cascades",
       "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
       "lanePaths": [
-        "src/Chimera.Core/Physics/MagnetocaloricCryoRegeneratorEngine.cs",
-        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.MagnetocaloricCryoRegenerators.cs",
-        "src/Chimera.Tests/Physics/MagnetocaloricCryoRegeneratorEngineTests.cs"
+        "src/Chimera.Core/Physics/LodestoneChillWheelEngine.cs",
+        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.LodestoneChillWheels.cs",
+        "src/Chimera.Tests/Physics/LodestoneChillWheelEngineTests.cs"
       ],
       "milestones": [
-        "M1: Pure C# 0-GC MagnetocaloricCryoRegeneratorEngine with Weiss-Curie magnetocaloric entropy delta, Brayton/Ericsson regeneration & coil hysteresis losses",
-        "M2: Couple sub-40K cryogenic cooling sinks & waste heat rejection to VoxelWorld, CryogenicBrinePipeEngine & CausalFluxBus",
+        "M1: Pure C# 0-GC LodestoneChillWheelEngine with lodestone chill-entropy delta, cycle regeneration & coil hysteresis losses",
+        "M2: Couple deep-frost cooling sinks & waste heat rejection to VoxelWorld, FrostLineBrineConduitEngine & CausalFluxBus",
         "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
       ],
       "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
     },
     {
-      "id": "branch_shaun_triboelectric_dust_harvesters",
-      "branchName": "feat/shaun-triboelectric-dust-harvesters",
-      "title": "Triboelectric Dust Harvesters, Aeolian Particulate Electrostatics & Cavern Charge Towers",
+      "id": "branch_shaun_friction_rune_harvesters",
+      "branchName": "feat/shaun-friction-rune-harvesters",
+      "title": "Friction-Rune Harvesters, Wind-Dust Spark Gathering & Cavern Charge Towers",
       "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
       "lanePaths": [
-        "src/Chimera.Core/Physics/TriboelectricDustHarvesterEngine.cs",
-        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.TriboelectricDustHarvesters.cs",
-        "src/Chimera.Tests/Physics/TriboelectricDustHarvesterEngineTests.cs"
+        "src/Chimera.Core/Physics/FrictionRuneHarvesterEngine.cs",
+        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.FrictionRuneHarvesters.cs",
+        "src/Chimera.Tests/Physics/FrictionRuneHarvesterEngineTests.cs"
       ],
       "milestones": [
-        "M1: Pure C# 0-GC TriboelectricDustHarvesterEngine with tribo-series charge separation, Paschen breakdown discharge & wind-borne dust flux",
+        "M1: Pure C# 0-GC FrictionRuneHarvesterEngine with friction-series charge separation, arc breakdown discharge & wind-borne dust flux",
         "M2: Couple particulate static harvesting & arc-pulse emission to VoxelWorld, OrographicWeatherEngine & CausalFluxBus",
         "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
       ],
       "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
     },
     {
-      "id": "branch_shaun_thermoacoustic_cryocoolers",
-      "branchName": "feat/shaun-thermoacoustic-cryocoolers",
-      "title": "Thermoacoustic Cryocoolers, Standing-Wave Stirling Regenerators & Resonant Cold Heads",
+      "id": "branch_shaun_resonant_frost_chimes",
+      "branchName": "feat/shaun-resonant-frost-chimes",
+      "title": "Resonant Frost-Chimes, Standing-Wave Song Regenerators & Resonant Cold Heads",
       "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
       "lanePaths": [
-        "src/Chimera.Core/Physics/ThermoacousticCryocoolerEngine.cs",
-        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.ThermoacousticCryocoolers.cs",
-        "src/Chimera.Tests/Physics/ThermoacousticCryocoolerEngineTests.cs"
+        "src/Chimera.Core/Physics/ResonantFrostChimeEngine.cs",
+        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.ResonantFrostChimes.cs",
+        "src/Chimera.Tests/Physics/ResonantFrostChimeEngineTests.cs"
       ],
       "milestones": [
-        "M1: Pure C# 0-GC ThermoacousticCryocoolerEngine with standing/traveling-wave acoustic impedance, Rott thermoacoustic heat pumping & pulse-tube losses",
+        "M1: Pure C# 0-GC ResonantFrostChimeEngine with standing/traveling-wave acoustic impedance, harmonic frost heat pumping & chime-tube losses",
         "M2: Couple acoustic cold-head heat extraction & resonator SPL emissions to VoxelWorld, DfThermodynamicsEngine & CausalFluxBus",
         "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
       ],
       "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
     },
     {
-      "id": "branch_shaun_piezomagnetic_strain_dampers",
-      "branchName": "feat/shaun-piezomagnetic-strain-dampers",
-      "title": "Piezomagnetic Strain Dampers, Magnetostrictive Eddy Shunts & Cavern Pillar Arrestors",
+      "id": "branch_shaun_lodestone_pillar_wards",
+      "branchName": "feat/shaun-lodestone-pillar-wards",
+      "title": "Lodestone Pillar-Wards, Resonance Eddy Shunts & Cavern Pillar Arrestors",
       "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
       "lanePaths": [
-        "src/Chimera.Core/Physics/PiezomagneticStrainDamperEngine.cs",
-        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.PiezomagneticStrainDampers.cs",
-        "src/Chimera.Tests/Physics/PiezomagneticStrainDamperEngineTests.cs"
+        "src/Chimera.Core/Physics/LodestonePillarWardEngine.cs",
+        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.LodestonePillarWards.cs",
+        "src/Chimera.Tests/Physics/LodestonePillarWardEngineTests.cs"
       ],
       "milestones": [
-        "M1: Pure C# 0-GC PiezomagneticStrainDamperEngine with Villari magnetostrictive coupling, RL shunt damping & hysteresis heating",
-        "M2: Couple crustal vibration attenuation & induced flux pulses to VoxelWorld, DfStructuralIntegrityScanner & CausalFluxBus",
+        "M1: Pure C# 0-GC LodestonePillarWardEngine with singing-iron lodestone coupling, ward shunt damping & hysteresis heating",
+        "M2: Couple crustal vibration attenuation & induced flux pulses to VoxelWorld, StonewrightIntegrityCheck & CausalFluxBus",
         "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
       ],
       "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
     },
     {
-      "id": "branch_shaun_magnetorheological_shock_arrestors",
-      "branchName": "feat/shaun-magnetorheological-shock-arrestors",
-      "title": "Magnetorheological Shock Arrestors, Bingham-Plastic Yield Dampers & Drawbridge Buffers",
+      "id": "branch_shaun_quicksilver_rune_gaskets",
+      "branchName": "feat/shaun-quicksilver-rune-gaskets",
+      "title": "Quicksilver Rune Gaskets, Stiffening Fluid Dampers & Drawbridge Buffers",
       "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
       "lanePaths": [
-        "src/Chimera.Core/Physics/MagnetorheologicalShockArrestorEngine.cs",
-        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.MagnetorheologicalShockArrestors.cs",
-        "src/Chimera.Tests/Physics/MagnetorheologicalShockArrestorEngineTests.cs"
+        "src/Chimera.Core/Physics/QuicksilverRuneGasketEngine.cs",
+        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.QuicksilverRuneGaskets.cs",
+        "src/Chimera.Tests/Physics/QuicksilverRuneGasketEngineTests.cs"
       ],
       "milestones": [
-        "M1: Pure C# 0-GC MagnetorheologicalShockArrestorEngine with Bingham-plastic yield stress, field-dependent dynamic viscosity & orifice pressure drop",
+        "M1: Pure C# 0-GC QuicksilverRuneGasketEngine with quicksilver yield stiffness, rune-charge viscosity & orifice pressure drop",
         "M2: Couple heavy drawbridge/elevator impact arrest & shear heat dissipation to VoxelWorld, DfThermodynamicsEngine & CausalFluxBus",
         "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
       ],
       "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
     },
     {
-      "id": "branch_shaun_thermogalvanic_brine_cells",
-      "branchName": "feat/shaun-thermogalvanic-brine-cells",
-      "title": "Thermogalvanic Brine Cells, Soret-Effect Thermal Batteries & Cavern Redox Stacks",
+      "id": "branch_shaun_ember_brine_rune_cells",
+      "branchName": "feat/shaun-ember-brine-rune-cells",
+      "title": "Ember-Brine Rune Cells, Heat-Gap Essence Batteries & Cavern Alchemy Stacks",
       "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
       "lanePaths": [
-        "src/Chimera.Core/Physics/ThermogalvanicBrineCellEngine.cs",
-        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.ThermogalvanicBrineCells.cs",
-        "src/Chimera.Tests/Physics/ThermogalvanicBrineCellEngineTests.cs"
+        "src/Chimera.Core/Physics/EmberBrineRuneCellEngine.cs",
+        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.EmberBrineRuneCells.cs",
+        "src/Chimera.Tests/Physics/EmberBrineRuneCellEngineTests.cs"
       ],
       "milestones": [
-        "M1: Pure C# 0-GC ThermogalvanicBrineCellEngine with Seebeck ionic thermopower, Soret concentration polarization & Butler-Volmer redox kinetics",
+        "M1: Pure C# 0-GC EmberBrineRuneCellEngine with rune-heat brine thermopower, thermal-drift concentration & alchemical exchange kinetics",
         "M2: Couple subterranean magma-brine thermal gradient harvesting & electrode fouling to VoxelWorld, DfPressurizedHydrologyEngine & CausalFluxBus",
         "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
       ],
       "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
     },
     {
-      "id": "branch_shaun_magnetostrictive_acoustic_pumps",
-      "branchName": "feat/shaun-magnetostrictive-acoustic-pumps",
-      "title": "Magnetostrictive Acoustic Pumps, Terfenol-D Cavitation Transducers & Deep-Well Peristalsis",
+      "id": "branch_shaun_singing_lodestone_pumps",
+      "branchName": "feat/shaun-singing-lodestone-pumps",
+      "title": "Singing Lodestone Pumps, Resonance Piston Transducers & Deep-Well Peristalsis",
       "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
       "lanePaths": [
-        "src/Chimera.Core/Physics/MagnetostrictiveAcousticPumpEngine.cs",
-        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.MagnetostrictiveAcousticPumps.cs",
-        "src/Chimera.Tests/Physics/MagnetostrictiveAcousticPumpEngineTests.cs"
+        "src/Chimera.Core/Physics/SingingLodestonePumpEngine.cs",
+        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.SingingLodestonePumps.cs",
+        "src/Chimera.Tests/Physics/SingingLodestonePumpEngineTests.cs"
       ],
       "milestones": [
-        "M1: Pure C# 0-GC MagnetostrictiveAcousticPumpEngine with Terfenol-D Joule magnetostriction, acoustic impedance matching & cavitation threshold clamping",
+        "M1: Pure C# 0-GC SingingLodestonePumpEngine with dwarven singing-iron flexure, acoustic impedance matching & cavitation threshold clamping",
         "M2: Couple acoustic head-pressure pumping & eddy-current Joule heating to VoxelWorld, DfPressurizedHydrologyEngine & CausalFluxBus",
         "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
       ],
       "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
     },
     {
-      "id": "branch_shaun_cryogenic_superfluid_heatpipes",
-      "branchName": "feat/shaun-cryogenic-superfluid-heatpipes",
-      "title": "Cryogenic Superfluid Heatpipes, Landau Two-Fluid Counterflow & Fountain-Effect Conduits",
+      "id": "branch_shaun_glacial_aether_conduits",
+      "branchName": "feat/shaun-glacial-aether-conduits",
+      "title": "Glacial Aether Conduits, Dual-Current Counterflow & Frost-Well Conduits",
       "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
       "lanePaths": [
-        "src/Chimera.Core/Physics/CryogenicSuperfluidHeatpipeEngine.cs",
-        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.CryogenicSuperfluidHeatpipes.cs",
-        "src/Chimera.Tests/Physics/CryogenicSuperfluidHeatpipeEngineTests.cs"
+        "src/Chimera.Core/Physics/GlacialAetherConduitEngine.cs",
+        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.GlacialAetherConduits.cs",
+        "src/Chimera.Tests/Physics/GlacialAetherConduitEngineTests.cs"
       ],
       "milestones": [
-        "M1: Pure C# 0-GC CryogenicSuperfluidHeatpipeEngine with Landau-Tisza two-fluid counterflow, London-Gorter thermomechanical fountain pressure & critical velocity quench",
-        "M2: Couple ultra-high-conductivity cryogenic heat extraction & quench boil-off venting to VoxelWorld, DfThermodynamicsEngine & CausalFluxBus",
+        "M1: Pure C# 0-GC GlacialAetherConduitEngine with dual-fluid counterflow, frost-well pressure head & critical velocity quench",
+        "M2: Couple ultra-high-conductivity frost-aether heat extraction & quench boil-off venting to VoxelWorld, DfThermodynamicsEngine & CausalFluxBus",
         "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
       ],
       "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
     },
     {
-      "id": "branch_shaun_electrohydrodynamic_ion_thrusters",
-      "branchName": "feat/shaun-electrohydrodynamic-ion-thrusters",
-      "title": "Electrohydrodynamic Ion Thrusters, Corona Wind Emitters & Cavern Air-Curtain Blowers",
+      "id": "branch_shaun_aether_storm_sails",
+      "branchName": "feat/shaun-aether-storm-sails",
+      "title": "Aether Storm-Sails, Gale-Rune Emitters & Cavern Air-Curtain Blowers",
       "status": "OPEN_FOR_SHAUN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
       "lanePaths": [
-        "src/Chimera.Core/Physics/ElectrohydrodynamicIonThrusterEngine.cs",
-        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.ElectrohydrodynamicIonThrusters.cs",
-        "src/Chimera.Tests/Physics/ElectrohydrodynamicIonThrusterEngineTests.cs"
+        "src/Chimera.Core/Physics/AetherStormSailEngine.cs",
+        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.AetherStormSails.cs",
+        "src/Chimera.Tests/Physics/AetherStormSailEngineTests.cs"
       ],
       "milestones": [
-        "M1: Pure C# 0-GC ElectrohydrodynamicIonThrusterEngine with Peek corona inception voltage, Townsend space-charge ion drift & ionic wind momentum thrust",
+        "M1: Pure C# 0-GC AetherStormSailEngine with storm-rune inception charge, space-charge aether drift & wind-sail momentum thrust",
         "M2: Couple ozone/dust purge airflow & dielectric breakdown arcing to VoxelWorld, UnifiedPotentialField & CausalFluxBus",
         "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
       ],
       "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
     },
     {
-      "id": "branch_shaun_spin_caloritronic_heat_valves",
-      "branchName": "feat/shaun-spin-caloritronic-heat-valves",
-      "title": "Spin-Caloritronic Heat Valves, Magnon Seebeck Switches & Non-Reciprocal Thermal Diodes",
+      "id": "branch_shaun_lodestone_heat_valves",
+      "branchName": "feat/shaun-lodestone-heat-valves",
+      "title": "Lodestone Heat Valves, Rune-Polarity Switches & One-Way Thermal Gates",
       "status": "OPEN_FOR_SHAUN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
       "lanePaths": [
-        "src/Chimera.Core/Physics/SpinCaloritronicHeatValveEngine.cs",
-        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.SpinCaloritronicHeatValves.cs",
-        "src/Chimera.Tests/Physics/SpinCaloritronicHeatValveEngineTests.cs"
+        "src/Chimera.Core/Physics/LodestoneHeatValveEngine.cs",
+        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.LodestoneHeatValves.cs",
+        "src/Chimera.Tests/Physics/LodestoneHeatValveEngineTests.cs"
       ],
       "milestones": [
-        "M1: Pure C# 0-GC SpinCaloritronicHeatValveEngine with magnon-drag Spin-Seebeck coupling, YIG/Pt interfacial thermal conductance & magnetic rectification ratio",
+        "M1: Pure C# 0-GC LodestoneHeatValveEngine with directional rune-heat flow, crystal-interface thermal conductance & lodestone polarity gating",
         "M2: Couple directional cavern heat routing & thermal diode lockout to VoxelWorld, DfThermodynamicsEngine & CausalFluxBus",
         "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
       ],

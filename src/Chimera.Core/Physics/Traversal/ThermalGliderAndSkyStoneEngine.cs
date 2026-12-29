@@ -7,7 +7,7 @@ namespace Chimera.Core.Physics.Traversal;
 /// <summary>
 /// Unmanaged state for Thermal Gliding &amp; Shuttered Magnetic Sky-Stone Lift Harnesses (CD-2).
 /// Zero sci-fi jetpacks: lift comes from aerodynamic wing glide + thermal updrafts +
-/// shuttered diamagnetic Sky-Stone ballast coupled to <see cref="MalachorMagneticBuoyancyEngine"/>.
+/// shuttered diamagnetic Sky-Stone ballast coupled to <see cref="ShatteredSpireBuoyancyEngine"/>.
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 public struct ThermalGliderHarnessState
@@ -40,7 +40,7 @@ public static class ThermalGliderAndSkyStoneEngine
         float totalMass = MathF.Max(20.0f, state.BodyMassKg + state.SkyStoneBallastKg);
 
         // 1. Gravity
-        Vector3 netForce = new(0.0f, -totalMass * MalachorMagneticBuoyancyEngine.GravityMs2, 0.0f);
+        Vector3 netForce = new(0.0f, -totalMass * ShatteredSpireBuoyancyEngine.GravityMs2, 0.0f);
 
         // 2. Shuttered Altitude-Locked Magnetic Sky-Stone Lift (F_y = m_skystone * alpha * B(y) * shutter)
         if (state.HasSkyStoneHarnessUnlocked != 0 && state.SkyStoneBallastKg > 0.0f)
@@ -48,7 +48,7 @@ public static class ThermalGliderAndSkyStoneEngine
             float shutter = Math.Clamp(state.ShutterOpen01, 0.0f, 1.0f);
             float effectiveBallast = state.SkyStoneBallastKg * shutter;
             float dryMass = MathF.Max(1.0f, state.BodyMassKg);
-            var mag = MalachorMagneticBuoyancyEngine.EvaluateCarriedBuoyancy(
+            var mag = ShatteredSpireBuoyancyEngine.EvaluateCarriedBuoyancy(
                 dryMass,
                 effectiveBallast,
                 state.Position.Y);

@@ -197,6 +197,7 @@ public static class PixelArtRasterizer
             case "soul_lantern":
                 DrawMasterSoulLantern(canvas);
                 break;
+            case "bestiary_lens":
             case "bio_scanner":
             case "scanner":
                 DrawMasterBioScanner(canvas);

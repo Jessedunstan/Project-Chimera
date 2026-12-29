@@ -1202,7 +1202,16 @@ public static class HollowSphereGenerator
                         pz * 0.45f);
                     if (tuftNoise > 0.58f)
                     {
-                        return Voxel.CreateSolid(MaterialId.FloraBioluminescentFungus, Voxel.StandardRoomTemperatureK, bioluminescence: 145);
+                        HollowBiomeKind tuftBiome = EvaluateBiomeAt(in config, dir, out _, out _, out _);
+                        if (tuftBiome != HollowBiomeKind.VolcanicBasalt && tuftBiome != HollowBiomeKind.SunlitMesa)
+                        {
+                            if (tuftBiome == HollowBiomeKind.AmethystCrystalGrove)
+                            {
+                                return Voxel.CreateSolid(MaterialId.SoilHumus, Voxel.StandardRoomTemperatureK);
+                            }
+
+                            return Voxel.CreateSolid(MaterialId.FloraBioluminescentFungus, Voxel.StandardRoomTemperatureK, bioluminescence: 145);
+                        }
                     }
                 }
             }
@@ -1256,6 +1265,7 @@ public static class HollowSphereGenerator
             float crag = DeterministicNoise3D.Noise3D(mineralSeed, px * 0.16f, py * 0.16f, pz * 0.16f);
             float moistureNoise = DeterministicNoise3D.Noise3D(moistureSeed, px * 0.07f, py * 0.07f, pz * 0.07f);
             float moisture01 = Math.Clamp(0.55f + (moistureNoise * 0.35f), 0.10f, 0.95f);
+            HollowBiomeKind biome = isOverworld ? EvaluateBiomeAt(in config, dir, out _, out _, out _) : HollowBiomeKind.EmeraldJungle;
 
             if (crag > 0.58f)
             {
@@ -1264,7 +1274,22 @@ public static class HollowSphereGenerator
                 if (isOverworld)
                 {
                     if (crag > 0.78f) return Voxel.CreateSolid(MaterialId.OreNativeGold, Voxel.StandardRoomTemperatureK, 0, rockSliders);
-                    if (crag > 0.70f) return Voxel.CreateSolid(MaterialId.GemCrystal, Voxel.StandardRoomTemperatureK, bioluminescence: 165, rockSliders);
+                    if (crag > 0.70f)
+                    {
+                        if (biome == HollowBiomeKind.AmethystCrystalGrove)
+                        {
+                            return Voxel.CreateSolid(MaterialId.RockBasalt, Voxel.StandardRoomTemperatureK, 0, rockSliders);
+                        }
+                        if (biome == HollowBiomeKind.VolcanicBasalt)
+                        {
+                            return Voxel.CreateSolid(MaterialId.RockBasalt, (ushort)(Voxel.StandardRoomTemperatureK + 28), 0, rockSliders);
+                        }
+                        if (biome == HollowBiomeKind.SunlitMesa)
+                        {
+                            return Voxel.CreateSolid(MaterialId.RockSandstone, Voxel.StandardRoomTemperatureK, 0, rockSliders);
+                        }
+                        return Voxel.CreateSolid(MaterialId.GemCrystal, Voxel.StandardRoomTemperatureK, bioluminescence: 165, rockSliders);
+                    }
                     if (crag > 0.64f) return Voxel.CreateSolid(MaterialId.OreHematite, Voxel.StandardRoomTemperatureK, 0, rockSliders);
                 }
                 return Voxel.CreateSolid(MaterialId.RockLimestone, Voxel.StandardRoomTemperatureK, 0, rockSliders);
@@ -1273,8 +1298,9 @@ public static class HollowSphereGenerator
             if (isOverworld)
             {
                 float inwardHeight = config.InnerRadius - localInnerRadius;
-                HollowBiomeKind biome = EvaluateBiomeAt(in config, dir, out _, out _, out _);
-                if (inwardHeight > 38.0f)
+                float rockPeakStart = MathF.Max(38.0f, config.ReliefAmplitude * 0.55f);
+                float snowPeakStart = MathF.Max(50.0f, config.ReliefAmplitude * 0.88f);
+                if (inwardHeight > rockPeakStart)
                 {
                     isSoilSurface = false;
                     if (biome == HollowBiomeKind.VolcanicBasalt)
@@ -1283,7 +1309,7 @@ public static class HollowSphereGenerator
                         return Voxel.CreateSolid(volcMat, (ushort)(Voxel.StandardRoomTemperatureK + 42));
                     }
 
-                    if (inwardHeight > 50.0f)
+                    if (biome == HollowBiomeKind.AlpinePeaks && inwardHeight > snowPeakStart)
                     {
                         MaterialId peakMat = crag > 0.25f ? MaterialId.SolidIce : MaterialId.SolidSnow;
                         return Voxel.CreateSolid(peakMat, (ushort)(Voxel.StandardRoomTemperatureK - 20));
@@ -1309,7 +1335,7 @@ public static class HollowSphereGenerator
                 if (biome == HollowBiomeKind.AmethystCrystalGrove && crag > 0.32f)
                 {
                     isSoilSurface = false;
-                    return Voxel.CreateSolid(MaterialId.GemAmethyst, Voxel.StandardRoomTemperatureK, bioluminescence: 135);
+                    return Voxel.CreateSolid(MaterialId.RockLimestone, Voxel.StandardRoomTemperatureK);
                 }
             }
 
@@ -1329,6 +1355,19 @@ public static class HollowSphereGenerator
         float veinNoise = DeterministicNoise3D.Noise3D(mineralSeed ^ 0x9E3779B97F4A7C15UL, px * 0.19f, py * 0.19f, pz * 0.19f);
         if (veinNoise > 0.62f)
         {
+            HollowBiomeKind subBiome = isOverworld ? EvaluateBiomeAt(in config, dir, out _, out _, out _) : HollowBiomeKind.EmeraldJungle;
+            if (subBiome == HollowBiomeKind.AmethystCrystalGrove)
+            {
+                return Voxel.CreateSolid(MaterialId.RockLimestone, Voxel.StandardRoomTemperatureK);
+            }
+            if (subBiome == HollowBiomeKind.VolcanicBasalt)
+            {
+                return Voxel.CreateSolid(MaterialId.RockObsidian, Voxel.StandardRoomTemperatureK);
+            }
+            if (subBiome == HollowBiomeKind.SunlitMesa)
+            {
+                return Voxel.CreateSolid(MaterialId.RockSandstone, Voxel.StandardRoomTemperatureK);
+            }
             return Voxel.CreateSolid(MaterialId.GemCrystal, Voxel.StandardRoomTemperatureK, bioluminescence: 180);
         }
         if (veinNoise < -0.60f)

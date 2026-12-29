@@ -1088,7 +1088,7 @@ public partial class MainWorld
                 _voxelWorld.SetVoxel(op.VoxelX, op.VoxelY, op.VoxelZ, Chimera.Core.Voxels.Voxel.Air);
                 _microBrickPool.RemoveBrick(op.VoxelX, op.VoxelY, op.VoxelZ);
                 _detonateEngine.WakeDebrisNear(new SVector3(op.VoxelX + 0.5f, op.VoxelY + 0.5f, op.VoxelZ + 0.5f), 2.5f);
-                DfStructuralIntegrityScanner.ScanAndExecuteCaveIns(_voxelWorld, op.VoxelX, op.VoxelY, op.VoxelZ, _mpCaveInScratch.AsSpan());
+                StonewrightIntegrityCheck.ScanAndExecuteCaveIns(_voxelWorld, op.VoxelX, op.VoxelY, op.VoxelZ, _mpCaveInScratch.AsSpan());
                 _needsRemesh = true;
             }
         }

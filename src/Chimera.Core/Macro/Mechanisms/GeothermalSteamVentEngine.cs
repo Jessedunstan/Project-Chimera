@@ -66,7 +66,7 @@ namespace Chimera.Core.Macro.Mechanisms
     /// <summary>
     /// Pure C# Geothermal Steam Vent &amp; Turbine Power Adapter.
     /// Delegates vent nozzle thermodynamics, choked sonic discharge, and impulse turbine work extraction
-    /// to <see cref="GeothermalSteamTurbineEngine"/> + <see cref="UnifiedPotentialField"/> with zero
+    /// to <see cref="MagmaVentPressureWheelEngine"/> + <see cref="UnifiedPotentialField"/> with zero
     /// steady-state heap allocations.
     /// </summary>
     public static class GeothermalSteamVentEngine
@@ -125,7 +125,7 @@ namespace Chimera.Core.Macro.Mechanisms
         /// <summary>
         /// Evaluates geothermal steam recharge, choked nozzle expansion, safety valve release,
         /// and turbine work extraction across a discrete 60Hz simulation step (dt = 1/60s),
-        /// delegating nozzle thermodynamics to <see cref="GeothermalSteamTurbineEngine"/> and
+        /// delegating nozzle thermodynamics to <see cref="MagmaVentPressureWheelEngine"/> and
         /// attached <see cref="UnifiedPotentialField"/>.
         /// </summary>
         public static void StepSteamKinetics(
@@ -167,7 +167,7 @@ namespace Chimera.Core.Macro.Mechanisms
                 }
             }
 
-            GeothermalSteamTurbineEngine.EvaluateVentNozzleThermodynamics(
+            MagmaVentPressureWheelEngine.EvaluateVentNozzleThermodynamics(
                 ref state.ReservoirPressureKPa,
                 state.SteamTemperatureKelvin,
                 state.ReliefValveThresholdKPa,
@@ -191,7 +191,7 @@ namespace Chimera.Core.Macro.Mechanisms
                 float reliefOverpressureKPa = state.IsReliefValveOpen == 1
                     ? MathF.Max(0.0f, state.ReservoirPressureKPa - AmbientPressureKPa)
                     : 0.0f;
-                GeothermalSteamTurbineEngine.InjectVentExhaust(
+                MagmaVentPressureWheelEngine.InjectVentExhaust(
                     unifiedField,
                     state.Position,
                     exhaustHeatKw,

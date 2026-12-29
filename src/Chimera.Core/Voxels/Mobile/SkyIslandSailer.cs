@@ -66,7 +66,7 @@ public readonly struct SkyIslandSpawn
 
 /// <summary>
 /// A free sky island that sails: a <see cref="MobileVoxelPlatform"/> cut from the sky archipelago rule, held up by the
-/// Malachor V magnetic lift (<see cref="MalachorMagneticBuoyancyEngine"/>), pushed by the wind on its sail, held on its
+/// Malachor V magnetic lift (<see cref="ShatteredSpireBuoyancyEngine"/>), pushed by the wind on its sail, held on its
 /// heading by the magnetic keel, turned by its helm. Fixed 60 Hz ticks, zero heap allocation in <see cref="Step"/>,
 /// deterministic.
 /// <para>
@@ -169,7 +169,7 @@ public sealed class SkyIslandSailer
     }
 
     /// <summary>Float height of the centre of mass (lift = weight) for the present Malachor V mass and total mass, m.</summary>
-    public float EquilibriumAltitudeM => MalachorMagneticBuoyancyEngine.EvaluateEquilibriumAltitudeMeters(MalachorKg, TotalMassKg);
+    public float EquilibriumAltitudeM => ShatteredSpireBuoyancyEngine.EvaluateEquilibriumAltitudeMeters(MalachorKg, TotalMassKg);
 
     /// <summary>
     /// Steady speed along the heading in the wind <paramref name="wind"/> with the present sail: the speed where the
@@ -211,9 +211,9 @@ public sealed class SkyIslandSailer
         Vector3 v = Velocity;
 
         // Vertical: Malachor V lift at the height of the centre of mass, weight, magnetic damping (implicit).
-        float lift = MalachorKg * MalachorMagneticBuoyancyEngine.SpecificMagneticLiftPerKg
-            * MalachorMagneticBuoyancyEngine.EvaluateMagneticFieldStrength01(com.Y);
-        float weight = m * MalachorMagneticBuoyancyEngine.GravityMs2;
+        float lift = MalachorKg * ShatteredSpireBuoyancyEngine.SpecificMagneticLiftPerKg
+            * ShatteredSpireBuoyancyEngine.EvaluateMagneticFieldStrength01(com.Y);
+        float weight = m * ShatteredSpireBuoyancyEngine.GravityMs2;
         float vy = (v.Y + ((lift - weight) / m * Dt)) / (1f + (_settings.VerticalDampingPerSecond * Dt));
         LastVerticalForce = new Vector3(0f, m * (vy - v.Y) / Dt, 0f);
 
@@ -326,7 +326,7 @@ public sealed class SkyIslandSailer
     private void RefreshMassData()
     {
         _massVersion = Body.EditVersion;
-        float malachor = MobileVoxelPlatform.DensityOf(MaterialId.MalachorV);
+        float malachor = MobileVoxelPlatform.DensityOf(MaterialId.ShatteredSpireStone);
         int malachorCount = 0, sail = 0, hull = 0;
         _probeCount = 0;
         for (int z = 0; z < Body.SizeZ; z++)
@@ -339,7 +339,7 @@ public sealed class SkyIslandSailer
                     if (!v.IsSolid) continue;
                     if (lo < 0) lo = y;
                     hiY = y;
-                    if (v.Material == MaterialId.MalachorV) malachorCount++;
+                    if (v.Material == MaterialId.ShatteredSpireStone) malachorCount++;
                     if (Layout.IsSailCell(x, y, z)) sail++;
                 }
                 if (lo < 0) continue;

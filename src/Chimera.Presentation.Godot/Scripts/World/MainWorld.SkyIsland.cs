@@ -297,7 +297,7 @@ public partial class MainWorld
     /// <summary>
     /// Main thread: resolves the Hero's active held hotbar item via <see cref="MicroVoxelItemCatalog"/> /
     /// <see cref="SimItemArchetypeRegistry"/>, verifies the Hero carries one in <c>_heroBackpackView</c>,
-    /// validates cantilever support via <see cref="DfStructuralIntegrityScanner"/> (bracing overhangs when possible),
+    /// validates cantilever support via <see cref="StonewrightIntegrityCheck"/> (bracing overhangs when possible),
     /// places it on the replica, and enqueues consumption + placement on the simulation worker.
     /// </summary>
     private bool PlaceSkyIslandBlock(int x, int y, int z, bool allowAutoBrace = true)
@@ -348,7 +348,7 @@ public partial class MainWorld
             return false;
         }
 
-        // Validate cantilever & structural support via DfStructuralIntegrityScanner before placing.
+        // Validate cantilever & structural support via StonewrightIntegrityCheck before placing.
         int bracesPlaced = 0;
         if (!ValidateSkyIslandVoxelSupport(replica.Body, replica.Layout, x, y, z, material, out int distToSupport, out float maxSpan, out string warning))
         {
@@ -371,7 +371,7 @@ public partial class MainWorld
     }
 
     /// <summary>
-    /// Evaluates sky-island voxel/tether cantilever support using <see cref="DfStructuralIntegrityScanner"/>.
+    /// Evaluates sky-island voxel/tether cantilever support using <see cref="StonewrightIntegrityCheck"/>.
     /// Accepts columns grounded at keel y=0 or Malachor V buoyancy cores within cantilever bending limits.
     /// </summary>
     private static bool ValidateSkyIslandVoxelSupport(
@@ -385,7 +385,7 @@ public partial class MainWorld
     {
         var props = MaterialRegistry.GetProperties(material);
         var tensor = props.ToDfMaterialTensor();
-        maxAllowedSpan = DfStructuralIntegrityScanner.CalculateMaxUnsupportedSpan(in tensor);
+        maxAllowedSpan = StonewrightIntegrityCheck.CalculateMaxUnsupportedSpan(in tensor);
 
         bool wasAir = body.GetVoxel(x, y, z).IsAir;
         if (wasAir)
@@ -395,10 +395,10 @@ public partial class MainWorld
 
         try
         {
-            if (DfStructuralIntegrityScanner.CheckStructuralIntegrity(body, x, y, z, out distanceToSupport, out float scannerSpan, maxSearchRadius: 8))
+            if (StonewrightIntegrityCheck.CheckStructuralIntegrity(body, x, y, z, out distanceToSupport, out float scannerSpan, maxSearchRadius: 8))
             {
                 maxAllowedSpan = scannerSpan;
-                var eval = DfStructuralIntegrityScanner.EvaluateCeilingSupport(in tensor, x, y, z, distanceToSupport);
+                var eval = StonewrightIntegrityCheck.EvaluateCeilingSupport(in tensor, x, y, z, distanceToSupport);
                 if (!eval.TriggeredCollapse)
                 {
                     warning = string.Empty;
@@ -409,7 +409,7 @@ public partial class MainWorld
             // Fallback for local-grid Malachor V diamagnetic keel buoyancy (local y < 90 on MobileVoxelPlatform).
             if (TryMeasureSkyIslandMalachorSupport(body, x, y, z, maxSearchRadius: 8, out distanceToSupport))
             {
-                var eval = DfStructuralIntegrityScanner.EvaluateCeilingSupport(in tensor, x, y, z, distanceToSupport);
+                var eval = StonewrightIntegrityCheck.EvaluateCeilingSupport(in tensor, x, y, z, distanceToSupport);
                 if (!eval.TriggeredCollapse && distanceToSupport <= maxAllowedSpan)
                 {
                     warning = string.Empty;
@@ -434,12 +434,12 @@ public partial class MainWorld
 
     private static bool IsSkyIslandColumnAnchored(MobileVoxelPlatform body, int x, int y, int z)
     {
-        if (DfStructuralIntegrityScanner.IsColumnGrounded(body, x, y, z)) return true;
+        if (StonewrightIntegrityCheck.IsColumnGrounded(body, x, y, z)) return true;
         if (!body.IsInBounds(x, y, z)) return false;
         for (int cy = y; cy >= 0; cy--)
         {
             var v = body.GetVoxel(x, cy, z);
-            if (v.Material == MaterialId.MalachorV) return true;
+            if (v.Material == MaterialId.ShatteredSpireStone) return true;
             if (v.IsAir) return false;
         }
         return true;
@@ -581,7 +581,7 @@ public partial class MainWorld
 
     /// <summary>
     /// Unified Commander &amp; <c>/island tether</c> loop: extends a structurally validated tether/deck arm
-    /// across the sky island, checking every voxel with <see cref="DfStructuralIntegrityScanner"/> and bracing cantilevers.
+    /// across the sky island, checking every voxel with <see cref="StonewrightIntegrityCheck"/> and bracing cantilevers.
     /// </summary>
     private int TryPlaceSkyIslandTetherOrDeck(int lengthBlocks, out string summary)
     {

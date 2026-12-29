@@ -9,7 +9,7 @@ source_files:
   - "src/Chimera.Core/Navigation/VoxelPathfinder.cs"
   - "src/Chimera.Core/Physics/AabbVoxelCollider.cs"
   - "src/Chimera.Core/Macro/Materials/UniversalKineticStrikerEngine.cs"
-  - "src/Chimera.Core/Macro/Geology/DfStructuralIntegrityScanner.cs"
+  - "src/Chimera.Core/Macro/Geology/StonewrightIntegrityCheck.cs"
   - "src/Chimera.Core/Ecology/Realization/EcologyRealizer.cs"
   - "src/Chimera.Core/Presentation/DoubleBufferedSnapshot.cs"
   - "src/Chimera.Core/Macro/Anatomy/DfBodyPartAnatomy.cs"
@@ -59,8 +59,8 @@ flowchart TD
         VP["VoxelPathfinder.cs\n(3D A* Euclidean Grid Navigation)"]
         AVC["AabbVoxelCollider.cs\n(Swept 60Hz Kinematic Collisions)"]
         UKSE["UniversalKineticStrikerEngine.cs\n(Physical Striker Kinetic & Fracture Tensors)"]
-        DSIS["DfStructuralIntegrityScanner.cs\n(Cantilever Overhang Stress & Cave-Ins)"]
-        SSIE["SubterraneanSporeInhalationEngine.cs\n(60Hz Respiratory Density & Gas Mask Filtration)"]
+        DSIS["StonewrightIntegrityCheck.cs\n(Cantilever Overhang Stress & Cave-Ins)"]
+        SSIE["SubterraneanSporeInhalationEngine.cs\n(60Hz Respiratory Density & Spore-Cloth Filtration)"]
         SSH["SunkenSeaHydraulicField.cs\n(Directional Hydraulic Current Vectors)"]
     end
         DPHE["DfPressurizedHydrologyEngine.cs\n(Hydrostatic Head Pressure & Dam Blowouts)"]
@@ -250,7 +250,7 @@ classDiagram
         +GetFluidPressure(int x, int y, int z) byte
     }
 
-    class DfStructuralIntegrityScanner {
+    class StonewrightIntegrityCheck {
         +ScanChunkStability(VoxelWorld world, ChunkCoord coord) StabilityReport
         +TriggerCollapseIfUnsupported(VoxelWorld world, int x, int y, int z) bool
     }
@@ -390,7 +390,7 @@ classDiagram
         +float FallDistanceMeters
     }
 
-    class DfStructuralIntegrityScanner {
+    class StonewrightIntegrityCheck {
         +CalculateMaxUnsupportedSpan(in DfMaterialTensor, float)$ float
         +CalculateMaxUnsupportedSpan(MaterialId, float)$ float
         +CheckStructuralIntegrity(IVoxelVolume, int, int, int, out int, out float, int)$ bool
@@ -505,7 +505,7 @@ classDiagram
         +DfBridgeState State
         +Vector3 Origin
         +uint TransitionProgressTicks
-        +bool AtomSmashCrushExecuted
+        +bool BridgeCrushExecuted
     }
 
     class DfBridgeEngine {
@@ -599,8 +599,8 @@ classDiagram
     DfPressurizedHydrologyEngine ..> VoxelWorld : Advances continuous 0-7 fluid flow
     DfAnatomicalDamageEvaluator ..> DfBodyPartAnatomy : Updates
     DfMechanicalPowerGrid ..> DfSubterraneanHydrologyEngine : Pumps fluid
-    DfStructuralIntegrityScanner ..> VoxelWorld : Evaluates support & executes collapses
-    DfStructuralIntegrityScanner ..> DfCaveInEvent : Emits
+    StonewrightIntegrityCheck ..> VoxelWorld : Evaluates support & executes collapses
+    StonewrightIntegrityCheck ..> DfCaveInEvent : Emits
     UniversalKineticStrikerEngine ..> StrikerGeometry : Evaluates shear stress
     UniversalKineticStrikerEngine ..> ShrapnelFragment : Generates on tau >= Fracture
     DfSiegeProjectile ..> StrikerGeometry : Converts to continuous continuum
@@ -715,5 +715,5 @@ Per **Law IV** and **Law V**, isolated synthetic box-room proving scenes (`Math.
 - **Seed Standard:** Hardened deterministic whole-world Seed `3249654f4f44954` (`0x03249654F4F44954` / `226475459341404500`).
 - **Dynamic Test Scenario & Spawn Routing:** `MainWorld._Ready()` parses CLI flags `--test <name>` and `--spawn <x,y,z>`, automatically resolving 16 canonical geological landmarks with solid footing and 2-block open-air headroom.
 - **In-Game Chat Command Teleportation:** In-game Minecraft command chat (`[T]`/`[/]`) supports `/test <name>` to instantaneously transition avatars between test facilities without engine restarts.
-- **Cyber-Industrial Proving Grounds Console:** `docs/dashboard/test_grounds.html` provides a 1-click launcher and clipboard card directory with auto-prepended project paths.
+- **Arcane-Industrial Proving Grounds Console:** `docs/dashboard/test_grounds.html` provides a 1-click launcher and clipboard card directory with auto-prepended project paths.
 

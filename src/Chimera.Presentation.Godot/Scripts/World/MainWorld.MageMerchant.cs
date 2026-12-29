@@ -124,7 +124,7 @@ public partial class MainWorld
         string name = parts.Length >= 2 ? parts[1].ToLowerInvariant() : "";
         var target = name is "bladder" or "airbladder" ? SimItemArchetypeId.DiverAirBladder
             : name is "torch" ? SimItemArchetypeId.MinersSafetyTorch
-            : name is "shard" or "malachor" ? SimItemArchetypeId.MalachorVShard
+            : name is "shard" or "spire" ? SimItemArchetypeId.ShatteredSpireShard
             : MarketGoods.TryParse(name, out var good) ? MarketGoods.ArchetypeOf(good)
             : SimItemArchetypeRegistry.TryGetDefinition(name, out var def) ? def.ArchetypeId
             : SimItemArchetypeId.None;
@@ -200,8 +200,8 @@ public partial class MainWorld
         if (target == SimItemArchetypeId.None)
         {
             string why = CountBackpackArchetype(SimItemArchetypeId.Runestone) <= 0
-                ? "Carry an unenchanted item (DiverAirBladder, MinersSafetyTorch, or MalachorVShard) and a Runestone (/market mage)."
-                : "You carry no unenchanted DiverAirBladder, MinersSafetyTorch, or MalachorVShard.";
+                ? "Carry an unenchanted item (DiverAirBladder, MinersSafetyTorch, or ShatteredSpireShard) and a Runestone (/market mage)."
+                : "You carry no unenchanted DiverAirBladder, MinersSafetyTorch, or ShatteredSpireShard.";
             _commandChat?.AddLogMessage($"[color=#ffcc80]🔮 Rune Table:[/color] {why}");
             GD.Print($"[Chimera.Mage] Rune Table refused: {why}");
             return true;
@@ -215,7 +215,7 @@ public partial class MainWorld
     {
         if (HasPlainItemInView(SimItemArchetypeId.DiverAirBladder)) return SimItemArchetypeId.DiverAirBladder;
         if (HasPlainItemInView(SimItemArchetypeId.MinersSafetyTorch)) return SimItemArchetypeId.MinersSafetyTorch;
-        if (HasPlainItemInView(SimItemArchetypeId.MalachorVShard)) return SimItemArchetypeId.MalachorVShard;
+        if (HasPlainItemInView(SimItemArchetypeId.ShatteredSpireShard)) return SimItemArchetypeId.ShatteredSpireShard;
         return SimItemArchetypeId.None;
     }
 
@@ -223,7 +223,7 @@ public partial class MainWorld
     {
         if (RuneEnchanting.EffectFor(target) == RuneEnchantment.None)
         {
-            _commandChat?.AddLogMessage("[color=#ffcc80]🔮 Enchant:[/color] Name an item that takes a rune: /enchant bladder (Diver Air Bladder: deep breath), /enchant torch (Miner's Safety Torch: far light), /enchant shard (Malachor V shard: lodestone).");
+            _commandChat?.AddLogMessage("[color=#ffcc80]🔮 Enchant:[/color] Name an item that takes a rune: /enchant bladder (Diver Air Bladder: deep breath), /enchant torch (Miner's Safety Torch: far light), /enchant shard (Shattered Spire shard: lodestone).");
             return false;
         }
         if (_enchantTarget != SimItemArchetypeId.None)

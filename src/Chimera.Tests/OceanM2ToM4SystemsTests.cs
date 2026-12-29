@@ -57,7 +57,7 @@ public class OceanM2ToM4SystemsTests
     [Fact]
     public void BioScannerCodexEngine_DiscoversNearestCreature_AndPopulatesRigTelemetry()
     {
-        var codex = new BioScannerCodexEngine();
+        var codex = new BestiaryLoreLensEngine();
         var creatures = new MarineCreatureRenderState[]
         {
             new()
@@ -113,7 +113,7 @@ public class OceanM2ToM4SystemsTests
     [Fact]
     public void BioScannerCodexEngine_TryEvaluateSeverYield_SeversWhenShearExceedsThreshold()
     {
-        bool severed = BioScannerCodexEngine.TryEvaluateSeverYield(
+        bool severed = BestiaryLoreLensEngine.TryEvaluateSeverYield(
             CreatureSpeciesId.ReefMantaRay,
             0,
             50000f,

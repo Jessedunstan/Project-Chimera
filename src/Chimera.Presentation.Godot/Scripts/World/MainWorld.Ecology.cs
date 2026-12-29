@@ -34,13 +34,13 @@ public partial class MainWorld
     private static readonly string[] LizardDenTripNames = { "Red", "White", "Cyan" };
     private static readonly int[] LizardDenTripAgents = { 0, 8, 9 }; // the creature agent of each den trip (the worker step order)
 
-    private CamouflageConcealmentSettings _camoConcealSettings = CamouflageConcealmentSettings.FromBank(new ContinuousParameterBank());
-    private CavernDenSettings _lizardDenSettings = CavernDenSettings.FromBank(new ContinuousParameterBank());
+    private CamouflageConcealmentSettings _camoConcealSettings;
+    private CavernDenSettings _lizardDenSettings;
     private readonly CavernDenTrip?[] _lizardDenTrips = new CavernDenTrip?[3];
     private readonly DenTripPhase[] _lizardDenTripLastPhase = new DenTripPhase[3];
     private readonly ConcurrentQueue<string> _ecologyLogQueue = new();
     private readonly NaturalDenFinder _naturalDenFinder = new();
-    private NaturalDenSettings _naturalDenSettings = NaturalDenSettings.FromBank(new ContinuousParameterBank());
+    private NaturalDenSettings _naturalDenSettings;
     private readonly bool[] _lizardDenSearched = new bool[3];
     private readonly SVector3[] _claimedLizardDens = new SVector3[3]; // the dens of the other lizards in this hazard
     private ulong _lastLizardDenSearchTick = ulong.MaxValue;
@@ -50,7 +50,7 @@ public partial class MainWorld
     private int _lizardDenSearchTrip = -1; // the lizard whose den search is in progress, or -1
     private int _lizardDenSearchTicks;
     private double _lizardDenSearchMaxTickMs;
-    private StormWaterSettings _stormSettings = StormWaterSettings.FromBank(new ContinuousParameterBank());
+    private StormWaterSettings _stormSettings;
     private bool _hazardDriverLogged;
     private float _lastHazardCloudWater;
     private int _hazardEndedByCommand;

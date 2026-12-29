@@ -99,7 +99,7 @@ public partial class MinecraftCommandChat : Control
         new("/tp", "/tp <x> <y> <z>", "Teleport avatar to authoritative world coordinates", "👤 Avatar & Kinematics", "/tp 0 75 0"),
         new("/spawn", "/spawn", "Reset avatar to surface elevation with 2-block clearance", "👤 Avatar & Kinematics"),
         new("/sky", "/sky", "Board the SkyLeviathan nomad deck above the 108m cloud sea & inspect Sky Nomad history", "🧪 Proving Grounds"),
-        new("/malachor", "/malachor", "Grant 4 Malachor V shards (10 kg) to experience magnetic buoyancy", "🔬 Physics & Atmosphere"),
+        new("/spires", "/spires", "Grant 4 Shattered Spire shards (10 kg) to experience aetheric buoyancy", "🔬 Physics & Atmosphere"),
         new("/mount", "/mount", "Mount or dismount the nearest SoarManta or SkyLeviathan", "👤 Avatar & Kinematics"),
         new("/wounds", "/wounds", "List each wounded body part, its state, its bleed rate and the blood volume", "👤 Avatar & Kinematics"),
         new("/bandage", "/bandage", "Bandage all open wounds: the bleeding stops at once", "👤 Avatar & Kinematics"),

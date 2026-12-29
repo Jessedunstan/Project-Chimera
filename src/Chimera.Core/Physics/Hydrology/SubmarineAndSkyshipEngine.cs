@@ -5,12 +5,12 @@ namespace Chimera.Core.Physics.Hydrology;
 
 /// <summary>
 /// Pure C# Core CD-8 / CD-10 vehicle physics:
-/// 1. Pressurized Voxel Submarine (ballast flood/purge + hydrostatic hull crush P = P0 + rho * g * h).
+/// 1. Brass Bathysphere (riveted bronze &amp; iron pressure-bell with ballast cisterns; ballast flood/purge + hydrostatic hull crush P = P0 + rho * g * h).
 /// 2. Shuttered Altitude-Locked Magnetic Sky-Stone Airship (lift + wind sail thrust).
 /// Zero Godot references. Zero steady-state heap allocations.
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]
-public struct PressurizedSubmarineState
+public struct BrassBathysphereState
 {
     public float DepthMeters;
     public float BallastFill01;   // 0 = buoyant surface, 1 = dive

@@ -47,7 +47,7 @@ public readonly struct RuneEnchantSettings
 /// that can take one (<see cref="EffectFor"/>) and has none yet. The effect then works through the existing rule of the item:
 /// for the Diver Air Bladder, the breath rule (<see cref="ExtraBreaths"/> feeds <c>FluidSubmersionState.ApplyBreathingAids</c>);
 /// for the Miner's Safety Torch, the Hero lantern range of the cavern atmosphere (<see cref="LightRangeFactor"/>); for the
-/// Malachor V shard, the carried magnetic buoyancy (<see cref="MalachorLiftKg"/> feeds <c>MalachorMagneticBuoyancyEngine</c>).
+/// Malachor V shard, the carried magnetic buoyancy (<see cref="MalachorLiftKg"/> feeds <c>ShatteredSpireBuoyancyEngine</c>).
 /// No heap allocation.
 /// </summary>
 public static class RuneEnchanting
@@ -57,7 +57,7 @@ public static class RuneEnchanting
     {
         SimItemArchetypeId.DiverAirBladder => RuneEnchantment.DeepBreath,
         SimItemArchetypeId.MinersSafetyTorch => RuneEnchantment.FarLight,
-        SimItemArchetypeId.MalachorVShard => RuneEnchantment.Lodestone,
+        SimItemArchetypeId.ShatteredSpireShard => RuneEnchantment.Lodestone,
         _ => RuneEnchantment.None
     };
 
@@ -131,7 +131,7 @@ public static class RuneEnchanting
         {
             if (!bag.IsSlotOccupied(i)) continue;
             ref readonly var item = ref bag.GetSlot(i);
-            if (item.Archetype != SimItemArchetypeId.MalachorVShard) continue;
+            if (item.Archetype != SimItemArchetypeId.ShatteredSpireShard) continue;
             kg += item.Enchantment == RuneEnchantment.Lodestone ? item.MassKg * lodestoneFactor : item.MassKg;
         }
         return kg;

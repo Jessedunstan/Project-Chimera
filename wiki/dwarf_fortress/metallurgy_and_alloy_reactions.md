@@ -10,7 +10,7 @@
 
 Metallurgy in Dwarf Fortress is a masterclass in realistic pre-industrial chemical engineering. Smelting transforms raw geological ores into refined metal ingots, while crucible furnaces combine specific proportions of reagents with flux stones (Limestone, Dolomite, Chalk, Marble, Calcite) to catalyze the decarbonization and alloying of steel.
 
-In Project Chimera, we ground metallurgy in **Arrhenius thermal reaction kinetics and continuous stoichiometry**:
+In Project Chimera, we ground metallurgy in **thermal crucible reaction kinetics and continuous stoichiometry**:
 
 ```mermaid
 flowchart TD
@@ -24,8 +24,8 @@ flowchart TD
     subgraph Kinetics ["Continuous Smelting Kinetics Engine"]
         Heat --> TempGate{"Crucible Temp >= Melting Point?"}
         TempGate -- No --> Chill["Zero Reaction (Solid Ingot)"]
-        TempGate -- Yes --> Arrhenius["Arrhenius Rate k(T) = A * exp(-Ea / RT)"]
-        Arrhenius --> Progress["Reaction Progress Rate dXi/dt"]
+        TempGate -- Yes --> ThermalRate["Thermal Rate k(T) = A * exp(-Ea / RT)"]
+        ThermalRate --> Progress["Reaction Progress Rate dXi/dt"]
         Flux --> Catalysis["Flux Purity Multiplier"]
         Catalysis --> Progress
     end

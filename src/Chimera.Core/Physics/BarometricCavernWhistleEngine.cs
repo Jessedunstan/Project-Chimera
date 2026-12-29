@@ -179,7 +179,7 @@ public sealed class BarometricWhistleSnapshotBuffer
 /// orifice Bernoulli draft velocity from <see cref="AtmosphericWeatherEngine"/> /
 /// <see cref="DfAtmosphericWeatherEngine"/> storm pressure drops and <see cref="IVoxelVolume"/>
 /// sealed bulkheads, Strouhal vortex-shedding lock-in tone intensity (dB),
-/// <see cref="TectonicSeismicGridEngine"/> crustal compression precursors, and
+/// <see cref="EarthPulseLoomEngine"/> crustal compression precursors, and
 /// <see cref="CausalFluxBus"/> acoustic shockwave emission &amp; strain/hydrology sampling.
 /// Zero Godot references. Zero steady-state heap allocations.
 /// </summary>
@@ -542,7 +542,7 @@ public sealed class BarometricCavernWhistleEngine
     /// Advances all active barometric cavern whistles by one deterministic 60 Hz micro-tick,
     /// coupling <see cref="IVoxelVolume"/> sealed bulkheads, <see cref="AtmosphericWeatherEngine"/>
     /// and <see cref="DfAtmosphericWeatherEngine"/> barometric pressure fronts,
-    /// <see cref="TectonicSeismicGridEngine"/> crustal strain precursors, and <see cref="CausalFluxBus"/>.
+    /// <see cref="EarthPulseLoomEngine"/> crustal strain precursors, and <see cref="CausalFluxBus"/>.
     /// Strictly 0-byte steady-state GC allocation.
     /// </summary>
     public BarometricWhistleSnapshotFrame Step(
@@ -550,7 +550,7 @@ public sealed class BarometricCavernWhistleEngine
         IVoxelVolume? voxelVolume = null,
         AtmosphericWeatherEngine? weather = null,
         DfAtmosphericWeatherEngine? dfWeather = null,
-        TectonicSeismicGridEngine? seismicGrid = null,
+        EarthPulseLoomEngine? seismicGrid = null,
         CausalFluxBus? fluxBus = null)
     {
         fluxBus ??= _fluxBus;
@@ -626,7 +626,7 @@ public sealed class BarometricCavernWhistleEngine
                 node.NeckLengthM);
             node.HelmholtzFreqHz = helmholtzHz;
 
-            // 4. Sample TectonicSeismicGridEngine crustal pumping & CausalFluxBus strain/hydrology pressure
+            // 4. Sample EarthPulseLoomEngine crustal pumping & CausalFluxBus strain/hydrology pressure
             SampleSeismicAndFluxPumping(
                 node.Position,
                 microTickIndex,
@@ -1064,7 +1064,7 @@ public sealed class BarometricCavernWhistleEngine
         ulong microTickIndex,
         float airDensity,
         float speedOfSound,
-        TectonicSeismicGridEngine? seismicGrid,
+        EarthPulseLoomEngine? seismicGrid,
         CausalFluxBus? fluxBus,
         out float seismicCavernPumpPa,
         out float hydrologyCavernOverpressurePa,
@@ -1082,7 +1082,7 @@ public sealed class BarometricCavernWhistleEngine
 
             float waveVel = float.IsFinite(cell.WaveVelocity) ? cell.WaveVelocity : 0.0f;
             float shearRatio = float.IsFinite(cell.ShearStressPa)
-                ? Math.Clamp(cell.ShearStressPa / TectonicSeismicGridEngine.DefaultRockFractureThresholdPa, 0.0f, 2.0f)
+                ? Math.Clamp(cell.ShearStressPa / EarthPulseLoomEngine.DefaultRockFractureThresholdPa, 0.0f, 2.0f)
                 : 0.0f;
             float accelRatio = float.IsFinite(accelMs2) ? Math.Clamp(accelMs2 / 12.0f, 0.0f, 2.0f) : 0.0f;
 

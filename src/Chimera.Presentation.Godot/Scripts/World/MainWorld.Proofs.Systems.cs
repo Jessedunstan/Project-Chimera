@@ -394,7 +394,7 @@ public partial class MainWorld
         if (_autoCaptureFrameCountdown == 60)
         {
             _commandChat?.AddLogMessage($"[color=#80deea]🍄 Subterranean Fungal Bioluminescence:[/color] {_activeSporeEmitterCount} World Emitters | [b]{_lastSporeIlluminanceLux:F2} Lux[/b] (RH: [b]{_lastSporeHumidity * 100f:F0}%[/b])");
-            _commandChat?.AddLogMessage("[color=#a7ffeb]Dynamic Cave Lighting:[/color] Enzymatic Luciferin-Luciferase active | Beer-Lambert aerosol falloff | Zero GC alloc");
+            _commandChat?.AddLogMessage("[color=#a7ffeb]Dynamic Cave Lighting:[/color] Living Glow-Sap luminescence active | Haze aerosol falloff | Zero GC alloc");
             _lastMiningFeedback = $"[SPORE LIGHT] {_activeSporeEmitterCount} Emitters | {_lastSporeIlluminanceLux:F2} Lux | {_lastSporeHumidity * 100f:F0}% RH | Beer-Lambert";
         }
         else if (_autoCaptureFrameCountdown == 30)
@@ -732,7 +732,7 @@ public partial class MainWorld
         if (_autoCaptureFrameCountdown == 60)
         {
             _commandChat?.AddLogMessage($"[color=#80deea]♨️ Geothermal Steam Vent:[/color] Reservoir Pressure: [b]{_shelterSteamVent.ReservoirPressureKPa:F0} kPa[/b] | Superheated Steam: [b]{_shelterSteamVent.SteamTemperatureKelvin:F0} K[/b]");
-            _commandChat?.AddLogMessage($"[color=#4dd0e1]Impulse Turbine Work:[/color] Sonic Jet Velocity: [b]{_shelterSteamVent.JetVelocityMps:F0} m/s[/b] -> Rotor: [b]{_shelterSteamVent.TurbineRpm:F0} RPM[/b] | Power: [b]{_shelterSteamVent.TurbinePowerOutputWatts / 1000.0f:F1} kW[/b]");
+            _commandChat?.AddLogMessage($"[color=#4dd0e1]Impulse Pressure-Wheel Work:[/color] Steam Jet Velocity: [b]{_shelterSteamVent.JetVelocityMps:F0} m/s[/b] -> Wheel: [b]{_shelterSteamVent.TurbineRpm:F0} spin[/b] | Force: [b]{_shelterSteamVent.TurbinePowerOutputWatts / 1000.0f:F1}[/b]");
             _lastMiningFeedback = $"[STEAM VENT] Pressure: {_shelterSteamVent.ReservoirPressureKPa:F0} kPa | Relief: {(_shelterSteamVent.IsVenting ? "OPEN" : "CLOSED")} | Turbine: {_shelterSteamVent.TurbinePowerOutputWatts / 1000.0f:F1} kW ({_shelterSteamVent.TurbineRpm:F0} RPM)";
         }
         else if (_autoCaptureFrameCountdown == 30)

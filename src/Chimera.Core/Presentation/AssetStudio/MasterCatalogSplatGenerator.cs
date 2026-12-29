@@ -292,9 +292,9 @@ public static class MasterCatalogSplatGenerator
             1.40f, 0.00f, 60.0f, "Wrought iron lantern radiating cold azure soul flame.",
             () => DwarvenRelicsSculptor.BuildSoulLantern(), new Vector3(0, -0.08f, 0), Vector3.Zero, Vector3.Zero);
 
-        Register("bio_scanner", "Diagnostic Bio-Scanner", MasterItemCategory.Utility, MaterialId.MetalSteel,
-            0.65f, 0.00f, 30.0f, "Hexagonal handheld scanner with electric cyan telemetry readout.",
-            BuildFromPixelArt("bio_scanner", MaterialId.MetalSteel, 2, 0.010f), new Vector3(0, -0.05f, 0), Vector3.Zero, Vector3.Zero);
+        Register("bestiary_lens", "Bestiary Lore-Lens", MasterItemCategory.Utility, MaterialId.MetalSteel,
+            0.65f, 0.00f, 30.0f, "Runic sight-lens with glowing cyan crystal readout.",
+            BuildFromPixelArt("bestiary_lens", MaterialId.MetalSteel, 2, 0.010f), new Vector3(0, -0.05f, 0), Vector3.Zero, Vector3.Zero);
 
         Register("water_bucket", "Iron Banded Water Bucket", MasterItemCategory.Utility, MaterialId.MetalIron,
             2.20f, 0.00f, 180.0f, "Oak staves with forged iron hoops carrying 1000L pressurized fluid.",
@@ -874,7 +874,7 @@ public static class MasterCatalogSplatGenerator
         return voxels.ToArray();
     }
 
-    private static ToolMicroVoxel[] BuildBioScanner()
+    private static ToolMicroVoxel[] BuildBestiaryLens()
     {
         var voxels = new List<ToolMicroVoxel>(20);
         const float vs = 0.015f;

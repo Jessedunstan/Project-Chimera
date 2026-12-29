@@ -120,7 +120,7 @@ Dwarf Fortress stratigraphy is sliced along the continuous vertical Y-axis:
 
 `CameraController` supports three seamless camera perspectives cycled via `Tab` (or `H`), with `F5` toggling directly between 1st-Person and 3rd-Person:
 - **`HeroFirstPerson`:** Camera positioned at canonical Minecraft eye height ($1.38\text{m}$ above feet); hero rig hidden to prevent view occlusion.
-- **`HeroThirdPerson`:** Over-the-shoulder orbital chase camera with MouseWheel zoom ($1.8\text{m}..10.0\text{m}$, default $4.2\text{m}$), `VoxelRaycast.Cast` spring-arm anti-clipping against solid cave walls, and an articulated `HumanoidVoxelRigNode` displaying procedural walk/sprint leg-and-arm swings and right-arm mining/building swings.
+- **`HeroThirdPerson`:** Over-the-shoulder chase camera with MouseWheel zoom ($1.8\text{m}..10.0\text{m}$, default $4.2\text{m}$), `VoxelRaycast.Cast` spring-arm anti-clipping against solid cave walls, and an articulated `HumanoidVoxelRigNode` displaying procedural walk/sprint leg-and-arm swings and right-arm mining/building swings.
 - **`CommanderOrbit`:** Free-pan RTS orbit camera with Z-level slicing (`Q`/`E`) and bottom `ArchitectMenu` dock.
 - **WASD Movement:** Authoritative horizontal vector relative to camera yaw ($\theta_{\text{yaw}}$) in both `HeroFirstPerson` and `HeroThirdPerson`.
 - **Space Jump:** Velocity loft $v_y = 8.65\text{ m/s}$ cleanly clearing 1-block steps.

@@ -535,7 +535,7 @@ public partial class MainWorld
                 }
                 OnVoxelMinedPressurizedHydrology(priorOrder.TargetX, priorOrder.TargetY, priorOrder.TargetZ, _currentSimMicroTick, out _);
                 SubterraneanHydrologyCoupler.PropagateLocalVoxelBreach(_voxelWorld, priorOrder.TargetX, priorOrder.TargetY, priorOrder.TargetZ, out _);
-                int caveInCount = DfStructuralIntegrityScanner.ScanAndExecuteCaveIns(_voxelWorld, priorOrder.TargetX, priorOrder.TargetY, priorOrder.TargetZ, caveInScratch);
+                int caveInCount = StonewrightIntegrityCheck.ScanAndExecuteCaveIns(_voxelWorld, priorOrder.TargetX, priorOrder.TargetY, priorOrder.TargetZ, caveInScratch);
                 for (int i = 0; i < caveInCount; i++)
                 {
                     activeCaveIns.Add(caveInScratch[i]);

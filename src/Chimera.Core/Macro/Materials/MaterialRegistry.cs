@@ -767,7 +767,7 @@ public static class MaterialRegistry
             maxEdge: 55000f), "Lapis Lazuli");
 
         Register(new RawMaterialProperties(
-            MaterialId.MalachorV, MaterialCategory.MetamorphicRock,
+            MaterialId.ShatteredSpireStone, MaterialCategory.MetamorphicRock,
             solidDensity: 2150f, specificHeat: 840f, meltingPointK: 2100f, boilingPointK: 3400f,
             impactYield: 240000f, impactFracture: 260000f, impactStrainAtYield: 160f,
             compressiveYield: 240000f, compressiveFracture: 260000f, compressiveStrainAtYield: 160f,

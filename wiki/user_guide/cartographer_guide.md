@@ -6,7 +6,7 @@ last_updated: "2026-11-10"
 owner_role: "1 - COMMANDER"
 source_files:
   - "tools/ChimeraCartographer/Program.cs"
-  - "tools/ChimeraCartographer/GeologicalFormationScanner.cs"
+  - "tools/ChimeraCartographer/StrataSurveyor.cs"
   - "tools/ChimeraCartographer/InteractiveGuiGenerator.cs"
   - "tools/ChimeraCartographer/TerminalMapRenderer.cs"
 depends_on:

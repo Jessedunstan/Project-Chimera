@@ -456,13 +456,13 @@ public sealed partial class ChimeraObservatoryEngine
         _hospitalTriage.RegisterBed(hospX, hospY, hospZ, cleanliness01: 0.90f, medicalQuality01: 0.85f);
         _hospitalTriage.RegisterBed((int)BarnOrigin.X, barnY, (int)BarnOrigin.Z, cleanliness01: 0.78f, medicalQuality01: 0.75f);
 
-        _roomHvac = new RoomHvacAndSpoilageEngine(maxZones: 8, maxDevices: 16, maxFoodStacks: 16);
-        _roomHvac.AddOrUpdateZone(RoomThermalZone.Create(1, 120.0f, targetTempK: 294.15f, initialTempK: 293.15f, exteriorTempK: 293.15f, insulationFactor01: 0.75f, isEnclosed: true, hearthX, hearthY, hearthZ));
-        _roomHvac.AddOrUpdateZone(RoomThermalZone.Create(2, 64.0f, targetTempK: 275.15f, initialTempK: 278.15f, exteriorTempK: 293.15f, insulationFactor01: 0.85f, isEnclosed: true, hospX, hospY, hospZ));
-        _roomHvac.AddOrUpdateDevice(HvacDevice.CreateHeater(1, sourceZoneIndex: 0, powerWatts: 2500.0f, targetTempK: 294.15f));
-        _roomHvac.AddOrUpdateDevice(HvacDevice.CreateCooler(2, sourceZoneIndex: 1, sinkZoneIndex: 0, powerWatts: 3000.0f, targetTempK: 275.15f, copEfficiency: 2.5f));
-        _roomHvac.AddOrUpdateFoodStack(PerishableFoodStack.Create(1, SimItemArchetypeId.PlumpHelmetMushroom, zoneIndex: 1, unitCount: 12));
-        _roomHvac.AddOrUpdateFoodStack(PerishableFoodStack.Create(2, SimItemArchetypeId.CaveMushroomStew, zoneIndex: 0, unitCount: 6));
+        _roomClimate = new RoomClimateAndSpoilageEngine(maxZones: 8, maxDevices: 16, maxFoodStacks: 16);
+        _roomClimate.AddOrUpdateZone(RoomThermalZone.Create(1, 120.0f, targetTempK: 294.15f, initialTempK: 293.15f, exteriorTempK: 293.15f, insulationFactor01: 0.75f, isEnclosed: true, hearthX, hearthY, hearthZ));
+        _roomClimate.AddOrUpdateZone(RoomThermalZone.Create(2, 64.0f, targetTempK: 275.15f, initialTempK: 278.15f, exteriorTempK: 293.15f, insulationFactor01: 0.85f, isEnclosed: true, hospX, hospY, hospZ));
+        _roomClimate.AddOrUpdateDevice(RoomClimateDevice.CreateHeater(1, sourceZoneIndex: 0, powerWatts: 2500.0f, targetTempK: 294.15f));
+        _roomClimate.AddOrUpdateDevice(RoomClimateDevice.CreateCooler(2, sourceZoneIndex: 1, sinkZoneIndex: 0, powerWatts: 3000.0f, targetTempK: 275.15f, copEfficiency: 2.5f));
+        _roomClimate.AddOrUpdateFoodStack(PerishableFoodStack.Create(1, SimItemArchetypeId.PlumpHelmetMushroom, zoneIndex: 1, unitCount: 12));
+        _roomClimate.AddOrUpdateFoodStack(PerishableFoodStack.Create(2, SimItemArchetypeId.CaveMushroomStew, zoneIndex: 0, unitCount: 6));
 
         _ecologyBridge = new UnifiedEcologyRealizationBridge();
         _foodWeb = new FoodWebEcosystem();
@@ -501,12 +501,12 @@ public sealed partial class ChimeraObservatoryEngine
 
     private void StepMacroSubsystems()
     {
-        if (_roomHvac.ZoneCount > 0)
+        if (_roomClimate.ZoneCount > 0)
         {
             float extTemp = NightFactor01 > 0.5f ? 281.15f : 295.15f;
-            _roomHvac.GetZone(0).ExteriorTempK = extTemp;
+            _roomClimate.GetZone(0).ExteriorTempK = extTemp;
         }
-        _roomHvac.Step(1.0f / 60.0f);
+        _roomClimate.Step(1.0f / 60.0f);
 
         if (CurrentTick % 30UL == 0UL)
         {
@@ -852,7 +852,7 @@ public sealed partial class ChimeraObservatoryEngine
             }
         }
 
-        // 5. HospitalTriageEngine & BionicsSurgeryEngine (0B GC)
+        // 5. HospitalTriageEngine & RunicProstheticSurgeryEngine (0B GC)
         if (_botHealth[slot] < 95.0f || _botWoundInfection[slot].IsActive != 0 || _botPawnHealth[slot].Pain > 0.05f || _botPawnHealth[slot].BloodLoss > 0.01f)
         {
             if (nearHospital || nearestLivePeer >= 0)
@@ -897,13 +897,13 @@ public sealed partial class ChimeraObservatoryEngine
                 anesthesiaDepth01: 0.90f,
                 surgeonSkill: 10.0f,
                 roomCleanliness01: clean01);
-            if (BionicsSurgeryEngine.TryExecuteSurgery(ref _botPawnHealth[slot], in bill, Seed ^ CurrentTick ^ (ulong)slot, out var outcome))
+            if (RunicProstheticSurgeryEngine.TryExecuteSurgery(ref _botPawnHealth[slot], in bill, Seed ^ CurrentTick ^ (ulong)slot, out var outcome))
             {
-                TotalBionicSurgeriesSucceeded++;
+                TotalRunicProstheticSurgeriesSucceeded++;
             }
             else
             {
-                TotalBionicSurgeriesFailed++;
+                TotalRunicProstheticSurgeriesFailed++;
                 if (outcome.InfectionSeed01 > 0.15f && _botWoundInfection[slot].IsActive == 0)
                 {
                     _botWoundInfection[slot] = WoundInfectionState.CreateActive((ulong)(slot + 1), PawnBodyPartIndex.LeftLeg, outcome.InfectionSeed01 * 0.5f);

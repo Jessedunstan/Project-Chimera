@@ -43,7 +43,7 @@ public partial class MainWorld
                     TeleportHero(new Vector3(deckPos.X, deckPos.Y, deckPos.Z));
                     SetRidingThirdPersonCamera(true);
                 }
-                _commandChat?.AddLogMessage($"[color=#80e5ff]☁️ Sky Archipelago:[/color] Mounted SkyLeviathan Nomad Deck above cloud sea (108m). Sky Nomads 2000-yr outsiders w/ Malachor tech: [b]{_chronicleGenerator?.OutsidersWithSkyTechCount ?? 0}[/b].");
+                _commandChat?.AddLogMessage($"[color=#80e5ff]☁️ Sky Archipelago:[/color] Mounted SkyLeviathan Nomad Deck above cloud sea (108m). Sky Nomads 2000-yr outsiders w/ sky-stone craft: [b]{_chronicleGenerator?.OutsidersWithSkyTechCount ?? 0}[/b].");
                 break;
 
             case "/mount":

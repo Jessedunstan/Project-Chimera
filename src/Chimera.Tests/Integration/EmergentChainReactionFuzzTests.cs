@@ -13,7 +13,7 @@ using Xunit;
 /// Runs a 1,000-tick deterministic multi-pillar chaos simulation combining:
 /// 1. Voxel mining with Newton's third law tool dulling &amp; micro-fissure strain (`bits 0..5`)
 /// 2. Subterranean pressurized 0-7 hydrology &amp; permanent mud silt deposition (`bits 6..7`)
-/// 3. Structural cave-in scanning &amp; falling boulder collapses (`DfStructuralIntegrityScanner`)
+/// 3. Structural cave-in scanning &amp; falling boulder collapses (`StonewrightIntegrityCheck`)
 /// 4. High-kinetic boulder/siege shrapnel impacts &amp; extreme slider multipliers
 /// Verifies zero NaN/Infinity propagation, zero bitfield corruption, and 0-byte steady-state GC allocation.
 /// </summary>
@@ -56,7 +56,7 @@ public class EmergentChainReactionFuzzTests
         // Warm-up pass to initialize lazy thread-local buffers and static ArraySortHelper<CollapsingVoxelRecord> (requires >= 2 collapsing blocks)
         world.SetVoxel(4, 7, 4, limestone);
         world.SetVoxel(5, 7, 4, limestone);
-        _ = DfStructuralIntegrityScanner.ScanAndExecuteCaveIns(world, 4, 4, 4, caveInEvents, scanRadius: 3, scanHeight: 4);
+        _ = StonewrightIntegrityCheck.ScanAndExecuteCaveIns(world, 4, 4, 4, caveInEvents, scanRadius: 3, scanHeight: 4);
         _ = world.MineVoxelWithStriker(2, 2, 2, in basePickaxe, out _, out _, out _);
         var warmupShatterBoulder = baseBoulder.WithSliders(12f, 12f, 5f);
         _ = world.ImpactVoxelWithHighKineticProjectile(3, 2, 3, in warmupShatterBoulder, Vector3.UnitY, shrapnelBuffer, out _, out _, out _);
@@ -173,7 +173,7 @@ public class EmergentChainReactionFuzzTests
             // D. Run structural cave-in scanner every 25 ticks
             if (tick % 25 == 0)
             {
-                int collapses = DfStructuralIntegrityScanner.ScanAndExecuteCaveIns(
+                int collapses = StonewrightIntegrityCheck.ScanAndExecuteCaveIns(
                     world, tx, ty, tz, caveInEvents, scanRadius: 3, scanHeight: 4);
 
                 for (int c = 0; c < collapses; c++)

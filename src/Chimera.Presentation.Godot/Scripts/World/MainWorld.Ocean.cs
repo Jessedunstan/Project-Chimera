@@ -35,7 +35,7 @@ public partial class MainWorld
     private OceanVesselPresenter? _oceanVesselPresenter;
     private readonly HydrothermalVentEngine _hydrothermalVents = new();
     private readonly BoidSchoolEngine _boidSchool = new();
-    private readonly BioScannerCodexEngine _bioScannerCodex = new();
+    private readonly BestiaryLoreLensEngine _bestiaryLoreLens = new();
     private SVector3 _oceanAnchorOrigin;
     private ulong _oceanLastSimTick;
 
@@ -260,7 +260,7 @@ public partial class MainWorld
 
         if (verb is "/scan" or "scan")
         {
-            return HandleBioScannerCommand();
+            return HandleBestiaryLoreLensCommand();
         }
 
         if (verb is "/codex" or "codex")
@@ -268,7 +268,7 @@ public partial class MainWorld
             return HandleCodexCommand();
         }
 
-        if (verb is "/sonar" or "sonar")
+        if (verb is "/soundinghorn" or "soundinghorn")
         {
             return HandleRuneSonarCommand();
         }
@@ -459,12 +459,12 @@ public partial class MainWorld
         return false;
     }
 
-    private bool HandleBioScannerCommand()
+    private bool HandleBestiaryLoreLensCommand()
     {
         var list = _snapshotBuffer?.Current.MarineCreatures;
         if (list == null || list.Count == 0)
         {
-            _commandChat?.AddLogMessage("[color=#ffeb3b]📡 Bio-Scanner: No marine creatures within telemetry range.[/color]");
+            _commandChat?.AddLogMessage("[color=#ffeb3b]🔮 Bestiary Lore-Lens: No marine creatures within lore-lens range.[/color]");
             return true;
         }
 
@@ -473,28 +473,28 @@ public partial class MainWorld
             : new MarineCreatureRenderState[list.Count];
         for (int i = 0; i < list.Count; i++) span[i] = list[i];
 
-        if (_bioScannerCodex.TryScanNearest(_heroKinematicBody.Position, span, 120.0f, out var entry, out bool newlyDiscovered))
+        if (_bestiaryLoreLens.TryScanNearest(_heroKinematicBody.Position, span, 120.0f, out var entry, out bool newlyDiscovered))
         {
             string tag = newlyDiscovered ? "NEW DISCOVERY" : "UPDATED";
             _commandChat?.AddLogMessage(
-                $"[color=#26c6da]📡 Bio-Scanner [{tag}]:[/color] {entry.DisplayName} (`{entry.CanonicalAssetId}`) | Depth={entry.RecordedDepthMeters:F1}m | Mass={entry.BaseMassKg:F0}kg | Bones={entry.BoneCount}, Tendons={entry.TendonCount}, SeverPts={entry.SeverPointCount} | Codex={_bioScannerCodex.DiscoveredCount}/{BasicCreatureRigCatalog.AllBlueprints.Length}");
+                $"[color=#26c6da]🔮 Bestiary Lore-Lens [{tag}]:[/color] {entry.DisplayName} (`{entry.CanonicalAssetId}`) | Depth={entry.RecordedDepthMeters:F1}m | Mass={entry.BaseMassKg:F0}kg | Bones={entry.BoneCount}, Tendons={entry.TendonCount}, SeverPts={entry.SeverPointCount} | Codex={_bestiaryLoreLens.DiscoveredCount}/{BasicCreatureRigCatalog.AllBlueprints.Length}");
         }
         else
         {
-            _commandChat?.AddLogMessage("[color=#ffeb3b]📡 Bio-Scanner: Move within 120m of a marine creature (try `/ocean dive`).[/color]");
+            _commandChat?.AddLogMessage("[color=#ffeb3b]🔮 Bestiary Lore-Lens: Move within 120m of a marine creature (try `/ocean dive`).[/color]");
         }
         return true;
     }
 
     private bool HandleCodexCommand()
     {
-        if (_bioScannerCodex.DiscoveredCount == 0)
+        if (_bestiaryLoreLens.DiscoveredCount == 0)
         {
             _commandChat?.AddLogMessage("[color=#80cbc4]📘 Marine Discovery Codex:[/color] Empty. Use `/scan` near marine life to catalog species.");
             return true;
         }
 
-        foreach (var kv in _bioScannerCodex.Discovered)
+        foreach (var kv in _bestiaryLoreLens.Discovered)
         {
             var e = kv.Value;
             _commandChat?.AddLogMessage($"[color=#80cbc4]📘 {e.DisplayName}[/color] (`{e.CanonicalAssetId}`) — Depth {e.RecordedDepthMeters:F1}m, {e.BoneCount} bones, {e.TendonCount} tendons");
@@ -518,7 +518,7 @@ public partial class MainWorld
             ? (_oceanVesselEngine.State.IsHullBreached ? 0f : Math.Clamp((1f - _oceanVesselEngine.State.CurrentPressureMPa / Math.Max(0.01f, _oceanVesselEngine.State.HullCrushToleranceMPa)) * 100f, 0f, 100f))
             : 100f;
         _commandChat?.AddLogMessage(
-            $"[color=#26c6da]📡 Dwarven Rune-Sonar Ping:[/color] Depth={depth:F1}m ({pressure:F2}/6.50 MPa) | Hull={hullPct:F0}% | Nearest Black Smoker={ventTxt} | Boids={_boidSchool.BoidCount}");
+            $"[color=#26c6da]📡 Dwarven Sounding-Horn Ping:[/color] Depth={depth:F1}m ({pressure:F2}/6.50 MPa) | Hull={hullPct:F0}% | Nearest Black Smoker={ventTxt} | Boids={_boidSchool.BoidCount}");
         return true;
     }
 

@@ -38,6 +38,7 @@ public partial class MainWorld
             }
             if (arg == "--log-remesh-writers") _logRemeshWriters = true;
             if (arg == "--log-frame-sections") _logFrameSections = true;
+            if (arg == "--audit-mesh-winding") { _ttsAudioEnabled = false; ScheduleMeshWindingAudit(); }
             if (arg.StartsWith("--capture-"))
             {
                 _ttsAudioEnabled = false; // Suppress TTS speech during automated proof captures to prevent COM thread hangs

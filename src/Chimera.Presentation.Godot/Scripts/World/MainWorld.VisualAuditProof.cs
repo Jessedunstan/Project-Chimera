@@ -283,7 +283,7 @@ public partial class MainWorld
 
     private static readonly MaterialId[] VisualAuditSampleMaterials =
     {
-        MaterialId.SolidSnow, MaterialId.SolidIce, MaterialId.MalachorV, MaterialId.RockLimestone, MaterialId.RockMarble,
+        MaterialId.SolidSnow, MaterialId.SolidIce, MaterialId.ShatteredSpireStone, MaterialId.RockLimestone, MaterialId.RockMarble,
         MaterialId.RockGranite, MaterialId.WoodOak, MaterialId.WoodPine, MaterialId.MetalBronze
     };
 
@@ -317,7 +317,7 @@ public partial class MainWorld
                 for (int y = VisualAuditIslandMinY; y <= VisualAuditIslandMaxY; y += 2)
                 {
                     var v = _voxelWorld.GetVoxel(x, y, z);
-                    if (!v.IsSolid || v.Material != MaterialId.MalachorV) continue;
+                    if (!v.IsSolid || v.Material != MaterialId.ShatteredSpireStone) continue;
                     float d = ((x - from.X) * (x - from.X)) + ((z - from.Z) * (z - from.Z));
                     if (d < best)
                     {

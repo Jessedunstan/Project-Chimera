@@ -94,7 +94,7 @@ public enum MaterialId : ushort
     GemCrystal = 355, // Luminescent subterranean crystal clusters
     GemOpal = 356, // Photonic thin-film play-of-color silica
     GemLapisLazuli = 357, // Ultramarine lazurite matrix with brass pyrite & calcite veins
-    MalachorV = 358, // Pale white diamagnetic sky-levitation rock (Malachor V)
+    ShatteredSpireStone = 358, // Pale white aether-buoyant sky-levitation rock (Shattered Spire)
 
     // --- Organics & Fluids (400 - 450) ---
     WoodOak = 400,

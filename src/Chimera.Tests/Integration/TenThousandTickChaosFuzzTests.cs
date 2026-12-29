@@ -203,7 +203,7 @@ public class TenThousandTickChaosFuzzTests
             // 5. Cave-in scan.
             if (tick % 25 == 0)
             {
-                int collapses = DfStructuralIntegrityScanner.ScanAndExecuteCaveIns(world, tx, ty, tz, caveInEvents, scanRadius: 3, scanHeight: 4);
+                int collapses = StonewrightIntegrityCheck.ScanAndExecuteCaveIns(world, tx, ty, tz, caveInEvents, scanRadius: 3, scanHeight: 4);
                 caveIns += collapses;
                 for (int c = 0; c < collapses; c++) Assert.True(float.IsFinite(caveInEvents[c].KineticEnergyJoules), $"Cave-in energy at tick {tick}");
             }

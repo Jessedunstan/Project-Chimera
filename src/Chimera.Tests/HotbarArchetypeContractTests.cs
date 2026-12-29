@@ -17,7 +17,7 @@ public class HotbarArchetypeContractTests
         // Tier 1
         ["pickaxe"] = "IronPickaxe",
         ["scalpel"] = "SurgicalScalpel",
-        ["scanner"] = "DiagnosticBioScanner",
+        ["scanner"] = "BestiaryLoreLens",
         ["torch"] = "MinersSafetyTorch",
         ["feed"] = "PlumpHelmetMushroom",
         ["water_bucket"] = "IronBandedWaterBucket",

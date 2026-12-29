@@ -232,7 +232,7 @@ public partial class MainWorld
                     : (isInspected ? new GColor(1.0f, 0.92f, 0.40f) : new GColor(0.45f, 1.0f, 0.86f));
                 label.Text = string.Format(
                     CultureInfo.InvariantCulture,
-                    "{0}LANTERN #{1} | {2:F1} Lux ({3:F1}m)\n[S]={4:F2}mM v={5:F3}mM/s | O2={6:P0}{7}",
+                    "{0}LANTERN #{1} | {2:F1} Lux ({3:F1}m)\nSpore-Nectar={4:F2} Rate={5:F3}/s | Breath-Air={6:P0}{7}",
                     isInspected ? "[INSPECT] " : string.Empty,
                     node.NodeId,
                     node.LuminanceLux,
@@ -240,7 +240,7 @@ public partial class MainWorld
                     node.LuciferinConcentrationMm,
                     node.ReactionRateMmPerSec,
                     node.OxygenFraction01,
-                    node.OxygenQuenched != 0 ? " [O2 QUENCHED]" : string.Empty);
+                    node.OxygenQuenched != 0 ? " [AIR QUENCHED]" : string.Empty);
             }
         }
 
@@ -269,7 +269,7 @@ public partial class MainWorld
         CoreSporeLanternSnapshot s = snap.Summary;
         return string.Format(
             CultureInfo.InvariantCulture,
-            "Spore Lanterns: Active={0}/{1} | Glow={2} | Quenched={3} | Lux={4:F1} (Peak {5:F1}) | [S]={6:F2}mM v={7:F3}mM/s | O2={8:P0} H2O={9:P0} | Spores={10} | Fog={11} [/sporelantern]",
+            "Spore Lanterns: Active={0}/{1} | Glow={2} | Quenched={3} | Lux={4:F1} (Peak {5:F1}) | Spore-Nectar={6:F2} Rate={7:F3}/s | Breath-Air={8:P0} Dew={9:P0} | Spores={10} | Fog={11} [/sporelantern]",
             s.ActiveLanternCount,
             BioluminescentSporeLanternEngine.MaxLanternNodes,
             s.GlowingLanternCount,
@@ -285,7 +285,7 @@ public partial class MainWorld
     }
 
     /// <summary>
-    /// Handles <c>/sporelantern [status|place [x y z]|feed [mM] [id]|pulse [intensity] [id]|inspect [id]]</c>
+    /// Handles <c>/sporelantern [status|place [x y z]|feed [nectar] [id]|pulse [intensity] [id]|inspect [id]]</c>
     /// Command Chat directives. Hook for <c>MainWorld.Commands.cs</c>.
     /// </summary>
     public bool HandleBioluminescentSporeLanternsCommand(string[] parts)
@@ -351,10 +351,10 @@ public partial class MainWorld
                     HasExplicitPosition: false));
                 _commandChat?.AddLogMessage(string.Format(
                     CultureInfo.InvariantCulture,
-                    "[color=#64ffda]🧪 Spore Lantern Feed:[/color] Queued +{0:F2} mM luciferin substrate{1}.",
+                    "[color=#64ffda]🧪 Spore Lantern Feed:[/color] Queued +{0:F2} Glow-Sap nectar{1}.",
                     feedMm,
                     nodeId != 0u ? $" on Lantern #{nodeId}" : " across all active lanterns"));
-                TriggerAlertBanner($"🧪 Luciferin Fed (+{feedMm:F1} mM)", 2.0f, new GColor(0.30f, 0.95f, 0.72f));
+                TriggerAlertBanner($"🧪 Glow-Sap Fed (+{feedMm:F1})", 2.0f, new GColor(0.30f, 0.95f, 0.72f));
                 return true;
             }
 
@@ -446,8 +446,8 @@ public partial class MainWorld
                 _commandChat?.AddLogMessage(string.Format(
                     CultureInfo.InvariantCulture,
                     "[color=#ffe082]🔬 Lantern #{0} @ ({1:F1},{2:F1},{3:F1}):[/color] " +
-                    "Lux={4:F2} (R={5:F1}m) | [S]={6:F2} mM (Km={7:F2}) | v={8:F3} mM/s | " +
-                    "O2={9:P0}{10} | H2O={11:P0} | T={12:F1}K | Spores={13:F0}/m³ (Res={14:P0}) | Fog={15}",
+                    "Lux={4:F2} (R={5:F1}m) | Spore-Nectar={6:F2} (Half={7:F2}) | Rate={8:F3}/s | " +
+                    "Breath-Air={9:P0}{10} | Dew={11:P0} | T={12:F1}K | Spores={13:F0}/m³ (Res={14:P0}) | Fog={15}",
                     n.NodeId, n.Position.X, n.Position.Y, n.Position.Z,
                     n.LuminanceLux, n.EffectiveLightRadiusMeters,
                     n.LuciferinConcentrationMm, BioluminescentSporeLanternEngine.DefaultKmMm, n.ReactionRateMmPerSec,
@@ -471,8 +471,8 @@ public partial class MainWorld
                 CoreSporeLanternSnapshot s = snap.Summary;
                 _commandChat?.AddLogMessage(string.Format(
                     CultureInfo.InvariantCulture,
-                    "[color=#64ffda]🍄 Bioluminescent Spore Lanterns ({0}/{1} active, {2} glowing, {3} O2-quenched):[/color] " +
-                    "TotalLux={4:F1} (Peak {5:F1}) | Mean [S]={6:F2} mM | v={7:F3} mM/s | O2={8:P0} | H2O={9:P0} | " +
+                    "[color=#64ffda]🍄 Bioluminescent Spore Lanterns ({0}/{1} active, {2} glowing, {3} air-quenched):[/color] " +
+                    "TotalLux={4:F1} (Peak {5:F1}) | Mean Spore-Nectar={6:F2} | Rate={7:F3}/s | Breath-Air={8:P0} | Dew={9:P0} | " +
                     "Aerosol={10:F0}/m³ | SporesDispersed={11} | FogRevealed={12}",
                     s.ActiveLanternCount,
                     BioluminescentSporeLanternEngine.MaxLanternNodes,

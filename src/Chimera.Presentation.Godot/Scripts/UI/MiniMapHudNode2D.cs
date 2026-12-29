@@ -494,7 +494,7 @@ public partial class MiniMapHudNode2D : Control
 
         string territoryLine = IsDiplomacyOverlayEnabled && _hasDiplomacyData
             ? _territoryName
-            : (_isSubterraneanMode ? "Sonar: Cavern" : "Topo: Surface");
+            : (_isSubterraneanMode ? "Echo: Cavern" : "Topo: Surface");
         Color territoryColor = _borderFriction > 0.45f
             ? new Color(1.0f, 0.40f, 0.20f)
             : bezelBorderColor;

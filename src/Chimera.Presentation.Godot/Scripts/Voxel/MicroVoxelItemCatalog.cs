@@ -98,7 +98,7 @@ public static class MicroVoxelItemCatalog
         {
             "pickaxe" => "iron_pickaxe",
             "scalpel" => "surgical_scalpel",
-            "scanner" => "bio_scanner",
+            "scanner" => "bestiary_lens",
             "torch" => "safety_torch",
             "battleaxe" => "steel_battleaxe",
             "crossbow" => "hunting_crossbow",
@@ -180,7 +180,7 @@ public static class MicroVoxelItemCatalog
         "troll_salve" => SimItemArchetypeId.TrollSalvePot,
         "safety_torch" => SimItemArchetypeId.MinersSafetyTorch,
         "soul_lantern" => SimItemArchetypeId.SoulSoilLantern,
-        "bio_scanner" => SimItemArchetypeId.DiagnosticBioScanner,
+        "bestiary_lens" => SimItemArchetypeId.BestiaryLoreLens,
         "water_bucket" => SimItemArchetypeId.IronBandedWaterBucket,
         "magma_crucible" => SimItemArchetypeId.VolcanicMagmaCrucible,
         "backpack" => SimItemArchetypeId.ExpeditionRucksack,
@@ -202,7 +202,7 @@ public static class MicroVoxelItemCatalog
         "adamantine_wafer" => SimItemArchetypeId.AdamantineWafer,
         "spore_gas_mask" => SimItemArchetypeId.SporeFilterGasMask,
         "runic_spring_bucket" => SimItemArchetypeId.RunicSpringBucket,
-        "malachor_v_shard" => SimItemArchetypeId.MalachorVShard,
+        "shattered_spire_shard" => SimItemArchetypeId.ShatteredSpireShard,
         "dwarven_wine" => SimItemArchetypeId.DwarvenWine,
         "dwarven_beer" => SimItemArchetypeId.DwarvenBeer,
         "dwarven_rum" => SimItemArchetypeId.DwarvenRum,
@@ -228,7 +228,7 @@ public static class MicroVoxelItemCatalog
     {
         "pickaxe" => "iron_pickaxe",
         "scalpel" => "surgical_scalpel",
-        "scanner" => "bio_scanner",
+        "scanner" => "bestiary_lens",
         "torch" => "safety_torch",
         "feed" => "plump_helmet",
         "battleaxe" => "steel_battleaxe",
@@ -377,7 +377,7 @@ public static class MicroVoxelItemCatalog
         Register(new ItemDefinition(
             "adamantine_blade", "Adamantine Shortsword", ItemCategory.Weapons, MaterialId.MetalAdamantine,
             0.35f, 1.80f, 1.2f, 98000f,
-            "Divine wafer-forged sword. Practically weightless with a monomolecular cutting edge.",
+            "Divine wafer-forged sword. Practically weightless with a razor-honed runic edge.",
             BuildAdamantineBlade,
             "DF", "Spun from raw adamantine wafers. Slices through steel breastplates like silk."
         ));
@@ -404,7 +404,7 @@ public static class MicroVoxelItemCatalog
         Register(new ItemDefinition(
             "steam_valve", "Steam Boiler Pressure Valve", ItemCategory.Engineering, MaterialId.MetalBronze,
             5.20f, 0.00f, 110.0f, 5800f,
-            "Heavy forged bronze wheel valve. Regulates geothermal steam pressure and geyser turbines.",
+            "Heavy forged bronze wheel valve. Regulates geothermal steam pressure and geyser pressure-wheels.",
             BuildSteamValve,
             "RimWorld / DF", "Replaces high-tech thermal generator components with era-appropriate steam engineering."
         ));
@@ -414,7 +414,7 @@ public static class MicroVoxelItemCatalog
             6.50f, 0.10f, 90.0f, 6200f,
             "High-pressure bronze actuator cylinder. Converts geothermal steam thrust into mechanical work.",
             BuildPneumaticPiston,
-            "RimWorld", "Replaces hydraulic bionics/machinery with authentic steam-driven brass actuators."
+            "RimWorld", "Dwarven steam-driven brass actuator restoring full steamcraft utility."
         ));
 
         Register(new ItemDefinition(
@@ -465,7 +465,7 @@ public static class MicroVoxelItemCatalog
             4.60f, 0.15f, 45.0f, 5600f,
             "Masterwork brass prosthesis with internal clockwork gears and steam-piston fingers.",
             BuildClockworkArm,
-            "RimWorld", "Replaces Bionic Arm. Fully restores 100% anatomical manipulation via clockwork."
+            "RimWorld", "Masterwork brass clockwork arm restoring full anatomical manipulation."
         ));
 
         Register(new ItemDefinition(
@@ -473,7 +473,7 @@ public static class MicroVoxelItemCatalog
             5.80f, 0.10f, 75.0f, 5900f,
             "Reinforced bronze leg assembly with articulated ankle shock damper and pneumatic stride.",
             BuildClockworkLeg,
-            "RimWorld", "Replaces Bionic Leg. Fully restores 100% locomotive speed via piston strides."
+            "RimWorld", "Masterwork brass clockwork leg restoring full locomotive stride."
         ));
 
         Register(new ItemDefinition(
@@ -481,7 +481,7 @@ public static class MicroVoxelItemCatalog
             1.25f, 0.00f, 30.0f, 8500f,
             "Segmented mythril vertebrae etched with cyan endurance runes. Cures somatic paralysis.",
             BuildMythrilSpine,
-            "RimWorld", "Replaces Bionic Spine. Restores 115% spinal efficiency without cybernetics."
+            "RimWorld", "Runic mythril spine restoring 115% spinal resilience through dwarven smithcraft."
         ));
 
         Register(new ItemDefinition(
@@ -489,7 +489,7 @@ public static class MicroVoxelItemCatalog
             0.15f, 0.00f, 15.0f, 9200f,
             "Faceted ruby wyrm jewel with vertical iris slit. Grants thermal vision in pitch-black caverns.",
             BuildDragonEyeJewel,
-            "RimWorld", "Replaces Bionic Eye with a mystical dragon-jewel ocular prosthetic (+35% sight)."
+            "RimWorld", "Mystical wyrm-jewel ocular graft granting sharp cavern sight (+35% sight)."
         ));
 
         // =========================================================================
@@ -571,10 +571,10 @@ public static class MicroVoxelItemCatalog
         ));
 
         Register(new ItemDefinition(
-            "bio_scanner", "Diagnostic Bio-Scanner", ItemCategory.Utility, MaterialId.MetalSteel,
+            "bestiary_lens", "Bestiary Lore-Lens", ItemCategory.Utility, MaterialId.MetalSteel,
             0.65f, 0.00f, 30.0f, 4500f,
-            "Crystalline HUD scanner. Evaluates pawn tissue damage, health, and morph sliders.",
-            BuildBioScanner,
+            "Runic sight-lens. Evaluates creature tissue wounds, vitality, and somatic traits.",
+            BuildBestiaryLoreLens,
             "RW", "Runic optical inspection lens evaluating anatomical layer wounds."
         ));
 
@@ -753,11 +753,11 @@ public static class MicroVoxelItemCatalog
         ));
 
         Register(new ItemDefinition(
-            "malachor_v_shard", "Malachor V Shard", ItemCategory.Blocks, MaterialId.MalachorV,
+            "shattered_spire_shard", "Shattered Spire Shard", ItemCategory.Blocks, MaterialId.ShatteredSpireStone,
             2.50f, 0.15f, 120.0f, 24000f,
-            "Pale white diamagnetic crystal-rock that generates upward magnetic lift in the planetary field, reducing weight or launching carriers skyward.",
-            BuildMalachorVShard,
-            "ATMOSFAR / Chimera", "Carrying shards lowers effective gravity; high purity shards lift islands and carriers to magnetic equilibrium."
+            "Pale white buoyant crystal-rock that lifts carriers skyward in the world-ether field.",
+            BuildShatteredSpireShard,
+            "Sky Archipelago / Chimera", "Carrying shards lowers effective weight; high-purity shards lift islands and sky-vessels."
         ));
 
         Register(new ItemDefinition("dwarven_wine", "Dwarven Wine", ItemCategory.Alchemy, MaterialId.FloraPlumpHelmet, 1.15f, 0.00f, 35.0f, 95f, "Fermented plump helmet wine.", BuildDwarvenAle, "DF", "Dwarven cellar vintage brewed from Plump Helmets."));
@@ -983,7 +983,7 @@ public static class MicroVoxelItemCatalog
         return voxels.ToArray();
     }
 
-    private static ToolMicroVoxel[] BuildBioScanner()
+    private static ToolMicroVoxel[] BuildBestiaryLoreLens()
     {
         var voxels = new List<ToolMicroVoxel>(30);
         // Handle
@@ -993,7 +993,7 @@ public static class MicroVoxelItemCatalog
         }
         // Hexagonal Frame
         voxels.Add(new ToolMicroVoxel(new Vector3(0, 5 * 0.018f + 0.03f, 0), new Vector3(0.075f, 0.065f, 0.022f), 0xFF3182CE, MaterialId.MetalSteel));
-        // Glowing Hologram Lens
+        // Glowing Runic Sight-Lens
         voxels.Add(new ToolMicroVoxel(new Vector3(0, 5 * 0.018f + 0.03f, 0.005f), new Vector3(0.055f, 0.045f, 0.015f), 0xFF38FFB0, MaterialId.GemEmerald));
         return voxels.ToArray();
     }
@@ -1122,13 +1122,13 @@ public static class MicroVoxelItemCatalog
         return voxels.ToArray();
     }
 
-    private static ToolMicroVoxel[] BuildMalachorVShard()
+    private static ToolMicroVoxel[] BuildShatteredSpireShard()
     {
         var voxels = new List<ToolMicroVoxel>(8);
         // Pale ivory-white Malachor V diamagnetic spire with subtle sky-blue magnetic core
-        voxels.Add(new ToolMicroVoxel(new Vector3(0, 0.03f, 0), new Vector3(0.055f, 0.085f, 0.050f), 0xFFEEF3FA, MaterialId.MalachorV));
-        voxels.Add(new ToolMicroVoxel(new Vector3(0.015f, 0.075f, 0.005f), new Vector3(0.036f, 0.055f, 0.034f), 0xFFFFFFFF, MaterialId.MalachorV));
-        voxels.Add(new ToolMicroVoxel(new Vector3(-0.016f, 0.018f, -0.010f), new Vector3(0.032f, 0.042f, 0.030f), 0xFFD9E6F7, MaterialId.MalachorV));
+        voxels.Add(new ToolMicroVoxel(new Vector3(0, 0.03f, 0), new Vector3(0.055f, 0.085f, 0.050f), 0xFFEEF3FA, MaterialId.ShatteredSpireStone));
+        voxels.Add(new ToolMicroVoxel(new Vector3(0.015f, 0.075f, 0.005f), new Vector3(0.036f, 0.055f, 0.034f), 0xFFFFFFFF, MaterialId.ShatteredSpireStone));
+        voxels.Add(new ToolMicroVoxel(new Vector3(-0.016f, 0.018f, -0.010f), new Vector3(0.032f, 0.042f, 0.030f), 0xFFD9E6F7, MaterialId.ShatteredSpireStone));
         return voxels.ToArray();
     }
 

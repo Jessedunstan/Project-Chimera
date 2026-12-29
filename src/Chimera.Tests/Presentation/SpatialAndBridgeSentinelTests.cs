@@ -39,7 +39,7 @@ public class SpatialAndBridgeSentinelTests
             "VoxelChunkStreamer",
             "GeologicalStratigraphyGenerator",
             "UniversalKineticStrikerEngine",
-            "DfStructuralIntegrityScanner",
+            "StonewrightIntegrityCheck",
             "DfSubterraneanHydrologyEngine",
             "DfSubterraneanEcosystemEngine",
             "DfAtmosphericWeatherEngine",

@@ -163,7 +163,7 @@ public partial class MainWorld
             _commandChat?.AddLogMessage($"[color=#ffd54f]🌉 /bridge {sub}:[/color] Queued drawbridge actuation on 60Hz worker.");
             return;
         }
-        _commandChat?.AddLogMessage($"[color=#90caf9]Bridge State:[/color] {_shelterDrawbridge.State} | AtomSmash: {_shelterDrawbridge.AtomSmashCrushExecuted} | Usage: /bridge <raise|lower|toggle|tp>");
+        _commandChat?.AddLogMessage($"[color=#90caf9]Bridge State:[/color] {_shelterDrawbridge.State} | BridgeCrush: {_shelterDrawbridge.AtomSmashCrushExecuted} | Usage: /bridge <raise|lower|toggle|tp>");
     }
 
     private void HandleSiegeCommand(string[] parts)

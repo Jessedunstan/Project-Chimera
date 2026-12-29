@@ -88,7 +88,7 @@ public partial class MainWorld
                         : $"[HARVEST] Backpack full: the Cave Wheat sheaf ({result.Item.MassKg:0.00}kg) is lost.";
                     break;
                 case InventoryTagMalachorLastShard:
-                    _commandChat?.AddLogMessage($"[color=#e0f7fa]💎 Malachor V:[/color] Carried Malachor V mass = [b]{ComputeCarriedMalachorMassKg():F1} kg[/b] (magnetic buoyancy active in AabbVoxelCollider).");
+                    _commandChat?.AddLogMessage($"[color=#e0f7fa]💎 Shattered Spires:[/color] Carried Sky-Stone mass = [b]{ComputeCarriedMalachorMassKg():F1} kg[/b] (aetheric buoyancy active).");
                     break;
                 case InventoryTagCrateToBackpack:
                 case InventoryTagBackpackToCrate:

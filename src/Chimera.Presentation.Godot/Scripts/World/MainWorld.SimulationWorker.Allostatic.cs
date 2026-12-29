@@ -37,17 +37,17 @@ public partial class MainWorld
     private ThermalThermodynamicsEngine? _attachedThermalThermo;
     private DfThermodynamicsEngine? _attachedWorkOrderDfThermo;
     private GeothermalThermodynamicsEngine? _attachedGraduatedGeothermal;
-    private CryogenicBrinePipeEngine? _attachedCryoBrine;
-    private GeothermalSteamTurbineEngine? _attachedGeothermalTurbine;
-    private SuperconductingFluxLevitationEngine? _attachedMaglevEngine;
-    private GeochemicalMineralPrecipitatorEngine? _attachedPrecipitatorEngine;
-    private MagnetocaloricCryoRegeneratorEngine? _attachedMagnetocaloricEngine;
-    private TriboelectricDustHarvesterEngine? _attachedTriboEngine;
-    private ThermoacousticCryocoolerEngine? _attachedThermoacousticEngine;
-    private PiezomagneticStrainDamperEngine? _attachedPiezoDamperEngine;
+    private FrostLineBrineConduitEngine? _attachedCryoBrine;
+    private MagmaVentPressureWheelEngine? _attachedMagmaVentPressureWheel;
+    private AetherLevitationAnchorEngine? _attachedMaglevEngine;
+    private AlchemicalBrineCrystallizerEngine? _attachedPrecipitatorEngine;
+    private LodestoneChillWheelEngine? _attachedMagnetocaloricEngine;
+    private FrictionRuneHarvesterEngine? _attachedTriboEngine;
+    private ResonantFrostChimeEngine? _attachedThermoacousticEngine;
+    private LodestonePillarWardEngine? _attachedPiezoDamperEngine;
     private DetonateStructuralJointEngine? _attachedDetonate;
     private MicroSeismicAcousticsEngine? _attachedMicroSeismic;
-    private TectonicSeismicGridEngine? _attachedTectonicSeismic;
+    private EarthPulseLoomEngine? _attachedTectonicSeismic;
     private DfSubterraneanHydrologyEngine? _attachedHydrology;
     private DfPressurizedHydrologyEngine? _attachedPressurizedHydrology;
     private int _attachedPressurizedOx;
@@ -60,7 +60,7 @@ public partial class MainWorld
     private int _attachedFluvialOy;
     private int _attachedFluvialOz;
     private CavernFloraSimEngine? _attachedCavernFlora;
-    private FungalMyceliumTelegraphEngine? _attachedMyceliumTelegraph;
+    private FungalSporeWhisperVineEngine? _attachedSporeWhisperVine;
     private FoodWebEcosystem? _attachedFoodWeb;
     private AutonomousOffscreenEcosystem? _attachedOffscreenEco;
 
@@ -238,7 +238,7 @@ public partial class MainWorld
     {
         if (!_staticUnifiedFieldAttached)
         {
-            DfStructuralIntegrityScanner.AttachUnifiedField(_unifiedPotentialField);
+            StonewrightIntegrityCheck.AttachUnifiedField(_unifiedPotentialField);
             GeothermalSteamVentEngine.AttachUnifiedField(_unifiedPotentialField);
             StructuralCrackPropagationEngine.AttachUnifiedField(_unifiedPotentialField);
             _staticUnifiedFieldAttached = true;
@@ -253,7 +253,7 @@ public partial class MainWorld
 
         if (_workOrderDfThermo != null && !ReferenceEquals(_attachedWorkOrderDfThermo, _workOrderDfThermo))
         {
-            lock (_workOrderHvacSync)
+            lock (_workOrderClimateSync)
             {
                 if (_workOrderDfThermo != null && !ReferenceEquals(_attachedWorkOrderDfThermo, _workOrderDfThermo))
                 {
@@ -275,26 +275,26 @@ public partial class MainWorld
             }
         }
 
-        if (_cryoBrinePipeEngine != null && !ReferenceEquals(_attachedCryoBrine, _cryoBrinePipeEngine))
+        if (_frostLineBrineConduitEngine != null && !ReferenceEquals(_attachedCryoBrine, _frostLineBrineConduitEngine))
         {
-            lock (_cryoBrinePipeLock)
+            lock (_frostLineBrineConduitLock)
             {
-                if (_cryoBrinePipeEngine != null && !ReferenceEquals(_attachedCryoBrine, _cryoBrinePipeEngine))
+                if (_frostLineBrineConduitEngine != null && !ReferenceEquals(_attachedCryoBrine, _frostLineBrineConduitEngine))
                 {
-                    _cryoBrinePipeEngine.AttachUnifiedField(_unifiedPotentialField);
-                    _attachedCryoBrine = _cryoBrinePipeEngine;
+                    _frostLineBrineConduitEngine.AttachUnifiedField(_unifiedPotentialField);
+                    _attachedCryoBrine = _frostLineBrineConduitEngine;
                 }
             }
         }
 
-        if (_geothermalTurbineEngine != null && !ReferenceEquals(_attachedGeothermalTurbine, _geothermalTurbineEngine))
+        if (_magmaVentPressureWheelEngine != null && !ReferenceEquals(_attachedMagmaVentPressureWheel, _magmaVentPressureWheelEngine))
         {
-            lock (_geothermalTurbineLock)
+            lock (_magmaVentPressureWheelLock)
             {
-                if (_geothermalTurbineEngine != null && !ReferenceEquals(_attachedGeothermalTurbine, _geothermalTurbineEngine))
+                if (_magmaVentPressureWheelEngine != null && !ReferenceEquals(_attachedMagmaVentPressureWheel, _magmaVentPressureWheelEngine))
                 {
-                    _geothermalTurbineEngine.AttachUnifiedField(_unifiedPotentialField);
-                    _attachedGeothermalTurbine = _geothermalTurbineEngine;
+                    _magmaVentPressureWheelEngine.AttachUnifiedField(_unifiedPotentialField);
+                    _attachedMagmaVentPressureWheel = _magmaVentPressureWheelEngine;
                 }
             }
         }
@@ -383,14 +383,14 @@ public partial class MainWorld
             _attachedCavernFlora = _cavernFloraEngine;
         }
 
-        if (_myceliumTelegraphEngine != null && !ReferenceEquals(_attachedMyceliumTelegraph, _myceliumTelegraphEngine))
+        if (_myceliumTelegraphEngine != null && !ReferenceEquals(_attachedSporeWhisperVine, _myceliumTelegraphEngine))
         {
             lock (_myceliumTelegraphLock)
             {
-                if (_myceliumTelegraphEngine != null && !ReferenceEquals(_attachedMyceliumTelegraph, _myceliumTelegraphEngine))
+                if (_myceliumTelegraphEngine != null && !ReferenceEquals(_attachedSporeWhisperVine, _myceliumTelegraphEngine))
                 {
                     _myceliumTelegraphEngine.AttachUnifiedField(_unifiedPotentialField);
-                    _attachedMyceliumTelegraph = _myceliumTelegraphEngine;
+                    _attachedSporeWhisperVine = _myceliumTelegraphEngine;
                 }
             }
         }
@@ -535,8 +535,8 @@ public partial class MainWorld
         if (ShouldStepAtMinimumTier(in _allostaticGraduatedState, microTick, AllostaticPriority.Divisor15Hz))
         {
             StepGraduatedPsychology(microTick);
-            StepHospitalAndBionics(microTick);
-            StepWorkOrdersAndHvac(microTick);
+            StepHospitalAndRunicProsthetics(microTick);
+            StepWorkOrdersAndClimate(microTick);
             StepMindBridge(microTick);
             StepClusterCollapseAndAutoConvert(microTick);
             StepGraduatedUnifiedPhysics(microTick);
@@ -601,38 +601,38 @@ public partial class MainWorld
         }
         if (ShouldStepAtMinimumTier(in _allostaticPhysicsRelayState, microTick, AllostaticPriority.Divisor15Hz, phaseOffset: 0))
         {
-            StepOrbitalBeaconRelay(microTick);
-            StepTectonicSeismicGrid(microTick);
-            StepPiezoResonators(microTick);
-            StepMagnetocaloricCryoRegenerators(microTick);
-            StepThermoacousticCryocoolers(microTick);
+            StepSkyMirrorBeacon(microTick);
+            StepEarthPulseLoom(microTick);
+            StepSingingQuartzResonators(microTick);
+            StepLodestoneChillWheels(microTick);
+            StepResonantFrostChimes(microTick);
         }
         if (ShouldStepAtMinimumTier(in _allostaticPhysicsRelayState, microTick, AllostaticPriority.Divisor15Hz, phaseOffset: 1))
         {
-            StepMagneticMonorail(microTick);
-            StepGeothermalTurbines(microTick);
-            StepCryogenicBrinePipes(microTick);
-            StepTriboelectricDustHarvesters(microTick);
-            StepPiezomagneticStrainDampers(microTick);
-            StepMagnetorheologicalShockArrestors(microTick);
-            StepThermogalvanicBrineCells(microTick);
+            StepLodestoneMinecartRail(microTick);
+            StepMagmaVentPressureWheels(microTick);
+            StepFrostLineBrineConduits(microTick);
+            StepFrictionRuneHarvesters(microTick);
+            StepLodestonePillarWards(microTick);
+            StepQuicksilverRuneGaskets(microTick);
+            StepEmberBrineRuneCells(microTick);
         }
         if (ShouldStepAtMinimumTier(in _allostaticPhysicsRelayState, microTick, AllostaticPriority.Divisor15Hz, phaseOffset: 2))
         {
-            StepAbyssalSonar(microTick);
-            StepMyceliumTelegraph(microTick);
-            StepMagnetohydrodynamicBrinePumps(microTick);
+            StepAbyssalSoundingHorn(microTick);
+            StepSporeWhisperVine(microTick);
+            StepLodestoneBrineSiphons(microTick);
             StepBarometricCavernWhistles(microTick);
-            StepSuperconductingFluxLevitation(microTick);
-            StepMagnetostrictiveAcousticPumps(microTick);
+            StepAetherLevitationAnchor(microTick);
+            StepSingingLodestonePumps(microTick);
         }
         if (ShouldStepAtMinimumTier(in _allostaticPhysicsRelayState, microTick, AllostaticPriority.Divisor15Hz, phaseOffset: 3))
         {
-            StepElectrostaticPrecipitators(microTick);
-            StepAcousticCavernSonar(microTick);
-            StepThermoelectricPeltierCoolers(microTick);
-            StepGeochemicalMineralPrecipitators(microTick);
-            StepCryogenicSuperfluidHeatpipes(microTick);
+            StepSootWardRunes(microTick);
+            StepStoneEchoHorn(microTick);
+            StepFrostRuneChillers(microTick);
+            StepAlchemicalBrineCrystallizers(microTick);
+            StepGlacialAetherConduits(microTick);
         }
     }
 }

@@ -708,7 +708,7 @@ public static class BlueprintCatalog
             for (int z = 3; z <= 7; z++)
             {
                 bool isCore = x >= 4 && x <= 6 && z >= 4 && z <= 6;
-                voxels.Add(new BlueprintVoxel(x, 0, z, isCore ? MaterialId.MalachorV : MaterialId.RockBasalt));
+                voxels.Add(new BlueprintVoxel(x, 0, z, isCore ? MaterialId.ShatteredSpireStone : MaterialId.RockBasalt));
                 voxels.Add(new BlueprintVoxel(x, 1, z, isCore ? MaterialId.OreSkyStone : MaterialId.RockMarble));
             }
         }

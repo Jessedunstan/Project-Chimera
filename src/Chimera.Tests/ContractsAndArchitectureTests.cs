@@ -646,11 +646,11 @@ public class ContractsAndArchitectureTests
     {
         string solutionDir = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
 
-        // 1. Verify MainWorld.cs hooks DfStructuralIntegrityScanner into interactive mining
+        // 1. Verify MainWorld.cs hooks StonewrightIntegrityCheck into interactive mining
         string mainWorldPath = System.IO.Path.Combine(solutionDir, "src", "Chimera.Presentation.Godot", "Scripts", "World", "MainWorld.cs");
         Assert.True(System.IO.File.Exists(mainWorldPath), $"MainWorld.cs must exist at {mainWorldPath}");
         string mainWorldCode = MainWorldSource.ReadAll(mainWorldPath);
-        Assert.Contains("DfStructuralIntegrityScanner.ScanAndExecuteCaveIns", mainWorldCode);
+        Assert.Contains("StonewrightIntegrityCheck.ScanAndExecuteCaveIns", mainWorldCode);
         Assert.Contains("CaveInEvents", mainWorldCode);
 
         // 2. Verify that any presentation scene performing excavation under overhangs hooks structural scanning or physics engine
@@ -662,7 +662,7 @@ public class ContractsAndArchitectureTests
             string code = System.IO.File.ReadAllText(file);
             if (code.Contains("Overhang") && code.Contains("Collapse") && code.Contains("SetVoxel"))
             {
-                bool hasStructuralHook = code.Contains("DfStructuralIntegrityScanner") ||
+                bool hasStructuralHook = code.Contains("StonewrightIntegrityCheck") ||
                                          code.Contains("ScanAndExecuteCaveIns") ||
                                          code.Contains("UniversalPhysicsEngine") ||
                                          code.Contains("UnifiedPhysics");

@@ -65,7 +65,7 @@ item | SporeFilterGasMask | hat, cap, helmet, headgear, mask, gas mask, respirat
 item | ExpeditionRucksack | bag, pack, rucksack, backpack
 item | MinersSafetyTorch | torch, light
 item | SoulSoilLantern | lantern, lamp
-item | DiagnosticBioScanner | scanner, bio scanner
+item | BestiaryLoreLens | lore lens, bestiary lens, lens, scanner
 item | IronBandedWaterBucket | bucket, water bucket, pail
 item | VolcanicMagmaCrucible | crucible, magma crucible, lava bucket
 item | HealrootHerbalPoultice | bandage, poultice, medicine

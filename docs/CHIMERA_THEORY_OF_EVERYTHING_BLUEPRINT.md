@@ -10,7 +10,7 @@
 
 `M1` (`Unified Allostatic Chimera Core`, [`ALLOSTATIC_META_BREAKTHROUGH_BLUEPRINT.md`](ALLOSTATIC_META_BREAKTHROUGH_BLUEPRINT.md)) established the cross-pillar signaling ring (`src/Chimera.Core/Simulation/CausalFluxBus.cs:25-60`), Schmitt-trigger cadence scheduler (`src/Chimera.Core/Simulation/AllostaticPriority.cs:11-57`), and allostatic somatic policy (`src/Chimera.Core/Simulation/SomaticLatentPolicy.cs:15-56`). However, [`docs/THEORY_OF_EVERYTHING_AUDIT.md`](THEORY_OF_EVERYTHING_AUDIT.md) (`lines 1-93`) measures **5/5 conflicting subsystem clusters** and **0/3 unified foundation contracts** (`UnifiedPotentialField`, `UnifiedCellState`, `UnifiedSomaticState` all `MISSING`):
 
-- **Cluster 1 (Thermal & Steam):** 3 incompatible thermal grids (`TemperatureUrist` vs `TemperatureKelvin`), direct `IVoxelVolume.SetVoxel` bypasses in `src/Chimera.Core/Physics/CryogenicBrinePipeEngine.cs:855-885`, and dual steam engines (`GeothermalSteamTurbineEngine.cs:251-555` vs `GeothermalSteamVentEngine.cs:25-61`).
+- **Cluster 1 (Thermal & Steam):** 3 incompatible thermal grids (`TemperatureUrist` vs `TemperatureKelvin`), direct `IVoxelVolume.SetVoxel` bypasses in `src/Chimera.Core/Physics/FrostLineBrineConduitEngine.cs:855-885`, and dual steam engines (`MagmaVentPressureWheelEngine.cs:251-555` vs `GeothermalSteamVentEngine.cs:25-61`).
 - **Cluster 2 (Structural, Seismic & Acoustics):** 5 disconnected stress/wave/crack/acoustic/joint grids operating without a shared potential field.
 - **Cluster 3 (Fluids & Erosion):** 4 separate 3D fluid grids plus an isolated static slurry solver (`src/Chimera.Core/Macro/Hydrology/FluidSlurryErosionEngine.cs:11-40`), ununified with `src/Chimera.Core/Voxels/SubterraneanHydrologyCoupler.cs:14-45`.
 - **Cluster 4 (Ecology, FoodWeb & Flora):** 5 disjoint biomass, room-graph, voxel-crop, and mycelium stores (`FoodWebEcosystem.cs` allocates string-keyed `Dictionary<string, TrophicBiomassNode>`).
@@ -68,7 +68,7 @@ flowchart TD
 - **`T1` Physical Potential Unification (`SunyaWM` × `Unity Ontology` × Clusters 1–3):** Introduces unmanaged `UnifiedCellState` (`src/Chimera.Core/Simulation/UnifiedCellState.cs`) and `UnifiedPotentialField` (`src/Chimera.Core/Simulation/UnifiedPotentialField.cs`) storing canonical Kelvin enthalpy, hydrostatic pressure head & slurry packing fraction, elastic/Griffith fracture stress, and acoustic impedance in contiguous `Span<T>` buffers (`0 B` GC).
 - **`T2` Action-Induced Flux Geometry (`Geometry of Action-Induced Change` × `WorldRUA` × `M1 CausalFluxBus`):** Replaces uncoupled `SetVoxel` mutations with conservative flux exchange driven by `CausalFluxBus` (`CausalFluxBus.cs:25-60`) and `UnifiedPotentialField` divergence operators.
 - **`T3` Unified Somatic Manifold (`Agent-Venus` × `Roll-JEPA` × Cluster 5):** Introduces unmanaged `UnifiedSomaticState` (`src/Chimera.Core/Simulation/UnifiedSomaticState.cs`) resolving the `MoodConstants.BaselineMood = 0.32f` (`MoodConstants.cs:14`) vs `BrainBubbleClosedLoopEngine` `0.55f`/`0.65f` split (`BrainBubbleClosedLoopEngine.cs:169, 251-252, 265`), unifying `BotSomaticSliders`, `SpatialComfortProfile`, `ChronicTraumaRecord`, `PawnAlchemicalState`, and `AllostaticLoadVector` (`SomaticLatentPolicy.cs:31-40`).
-- **`T4` Trophic & Mycelial Conservation (`Unity Ontology` × `WorldRUA` × Cluster 4):** Binds `TrophicBiomassRegister`, `FoodWebEcosystem`, `AutonomousOffscreenEcosystem`, `CavernFloraSimEngine`, and `FungalMyceliumTelegraphEngine` into conserved nutrient, moisture, and bio-electric fluxes coupled to `UnifiedPotentialField` and `CausalFluxBus`.
+- **`T4` Trophic & Mycelial Conservation (`Unity Ontology` × `WorldRUA` × Cluster 4):** Binds `TrophicBiomassRegister`, `FoodWebEcosystem`, `AutonomousOffscreenEcosystem`, `CavernFloraSimEngine`, and `FungalSporeWhisperVineEngine` into conserved nutrient, moisture, and bio-electric fluxes coupled to `UnifiedPotentialField` and `CausalFluxBus`.
 
 ### Round 2 — Cross-Domain Couplings (`U1`, `U2`)
 - **`U1` Conservative Multi-Physics & Trophic Flow (`T1 × T2 × T4`):** Thermal, fluid/slurry, structural/seismic/acoustic, and flora/mycelial domains exchange energy and mass through a single Onsager-symmetric mobility operator $\mathcal{M}_{\text{phys}}(\Phi)$ on `UnifiedPotentialField`, dynamically throttled across `60Hz`/`15Hz`/`4Hz`/`1Hz` tiers by `AllostaticPriority` (`AllostaticPriority.cs:41-57`).
@@ -81,7 +81,7 @@ $$\Delta \Phi = -\mathcal{M}(\Phi)\,\nabla \mu(\Phi) + H_{\text{RUA}}(a_t)$$
 - **$\Phi = (\Phi_{\text{cell}}, \Phi_{\text{eco}}, \Phi_{\text{soma}})$:** Unified discrete-tick (`ulong microTickIndex`) state vector over `UnifiedCellState`, conserved trophic registers, and `UnifiedSomaticState`.
 - **$\mu(\Phi) = \frac{\delta \mathcal{F}}{\delta \Phi}$:** Generalized free-energy & allostatic discomfort potential gradient (combining thermal/pressure/stress potentials, trophic scarcity, and somatic homeostatic error).
 - **$\mathcal{M}(\Phi) \succeq 0$:** Positive semi-definite Onsager mobility tensor (**Geometry of Action-Induced Change**) modulated by material permeability/conductance (`src/Chimera.Core/Voxels/SubterraneanHydrologyCoupler.cs:14-45`) and `AllostaticPriority` cadence divisors.
-- **$H_{\text{RUA}}(a_t)$:** Deterministic **WorldRUA / The Harness** action-forcing operator encapsulating mining impacts, cryo-pipes, steam turbines, joint detonations, flora harvesting, and agent motor/behavioral acts via `CausalFluxBus`.
+- **$H_{\text{RUA}}(a_t)$:** Deterministic **WorldRUA / The Harness** action-forcing operator encapsulating mining impacts, frost-line conduits, magma-vent pressure wheels, joint detonations, flora harvesting, and agent motor/behavioral acts via `CausalFluxBus`.
 
 ---
 
@@ -112,7 +112,7 @@ public struct UnifiedCellState
 
     // Cluster 3: Fluids, Darcy Head & Slurry Rheology
     public float WaterMassKg;                // 4B conserved liquid mass (maps 0..7 DF depth)
-    public float HydrostaticHeadMeters;      // 4B piezometric head
+    public float HydrostaticHeadMeters;      // 4B fluid-column pressure head
     public float SlurryPackingFraction;      // 4B [0..0.55f] Einstein-Roscoe solid volume fraction
     public float SiltMassKg;                 // 4B suspended/deposited silt mass
 
@@ -198,8 +198,8 @@ public struct UnifiedPotentialField
 
 ### 4.3 Spatial & Graph Indexing Strategy (`0 B` Steady-State GC)
 1. **3D Chunk Cells (`16×16×16`):** Active `VoxelWorld` chunks map via an open-addressed integer chunk-slot hash (`_chunkKeys` / `_chunkSlots`, `int[]`) into contiguous 4,096-cell blocks (`_cells`, `_scratchCells` of `UnifiedCellState`, `cellIdx = (slot << 12) | ((y & 15) << 8) | ((z & 15) << 4) | (x & 15)`).
-2. **2D Crustal Projection:** A contiguous `(x, z)` array (`CrustalProjectionCell[] _crustal2D`, `idx = z * CrustalWidthX + x`) couples `TectonicSeismicGridEngine` crustal strain/rupture and `FluvialHydrologyEngine` surface runoff to the underlying 3D chunk columns.
-3. **Sparse Crop Hash:** An open-addressed fixed-capacity slot array (`SparseCropSlot[] _cropSlots`, keyed by packed 64-bit `(x, y, z)` voxel coordinate hash) tracks `CavernFloraSimEngine` `PlumpHelmetCrop` and `FungalMyceliumTelegraphEngine` relay nodes without `Dictionary<string, ...>` or per-tick allocations.
+2. **2D Crustal Projection:** A contiguous `(x, z)` array (`CrustalProjectionCell[] _crustal2D`, `idx = z * CrustalWidthX + x`) couples `EarthPulseLoomEngine` crustal strain/rupture and `FluvialHydrologyEngine` surface runoff to the underlying 3D chunk columns.
+3. **Sparse Crop Hash:** An open-addressed fixed-capacity slot array (`SparseCropSlot[] _cropSlots`, keyed by packed 64-bit `(x, y, z)` voxel coordinate hash) tracks `CavernFloraSimEngine` `PlumpHelmetCrop` and `FungalSporeWhisperVineEngine` relay nodes without `Dictionary<string, ...>` or per-tick allocations.
 4. **Room Centroid Graph:** Contiguous `RoomCentroidNode[] _rooms` and `RoomFluxEdge[] _roomEdges` indexed by `int roomId` (`AutonomousOffscreenEcosystem` `MacroRoom` + `TrophicBiomassRegister`), eliminating `FoodWebEcosystem`'s string-keyed `Dictionary<string, TrophicBiomassNode>` and `List<PredationLink>`.
 
 ### 4.4 Discrete Explicit-Euler CFL Stability & Multi-Rate Flux Accumulators
@@ -210,7 +210,7 @@ public struct UnifiedPotentialField
 
 ### 4.5 `MainWorld*.cs` & `DoubleBufferedSnapshot<T>` Presentation Plan
 - **`WorldRenderSnapshot` (`src/Chimera.Core/Presentation/WorldRenderSnapshot.cs`):** Embed `UnifiedPotentialField` telemetry summary (total enthalpy, fluid/silt mass, peak seismic strain, trophic biomass, mean colony `Mood01` / allostatic load) inside the ping-pong `WorldRenderSnapshot` frames (`_workerSnapshotA`/`_workerSnapshotB`) published via `DoubleBufferedSnapshot<WorldRenderSnapshot>` (`src/Chimera.Core/Presentation/DoubleBufferedSnapshot.cs`).
-- **Simulation Worker (`src/Chimera.Presentation.Godot/Scripts/World/MainWorld.SimulationWorker.cs`):** Step `UnifiedPotentialField` inside `StepGraduatedCoreSimsAllostatic(microTick)` alongside `EmitWorkerCausalFlux` / `EvaluateAllostaticWorkerCadence`, feeding legacy presenter buffers (`MainWorld.CryoBrinePipes.cs`, `MainWorld.GeothermalTurbines.cs`, `MainWorld.TectonicSeismicGrid.cs`, `MainWorld.MyceliumTelegraph.cs`, `MainWorld.Colonists.cs`, `MainWorld.MindBridge.cs`) from the unified state.
+- **Simulation Worker (`src/Chimera.Presentation.Godot/Scripts/World/MainWorld.SimulationWorker.cs`):** Step `UnifiedPotentialField` inside `StepGraduatedCoreSimsAllostatic(microTick)` alongside `EmitWorkerCausalFlux` / `EvaluateAllostaticWorkerCadence`, feeding legacy presenter buffers (`MainWorld.FrostLineBrineConduits.cs`, `MainWorld.MagmaVentPressureWheels.cs`, `MainWorld.EarthPulseLoom.cs`, `MainWorld.SporeWhisperVine.cs`, `MainWorld.Colonists.cs`, `MainWorld.MindBridge.cs`) from the unified state.
 - **Godot Main Thread (`MainWorld.Process.Hud.cs`, `MainWorld.Process.DebugOverlay.cs`, `MainWorld.Process.Atmosphere.cs`):** Read `DoubleBufferedSnapshot<WorldRenderSnapshot>.Current` lock-free to drive F3 telemetry, HUD mood/allostatic indicators, and terrain/atmosphere shader uniforms while keeping every `MainWorld*.cs` file below the 1,500-line ceiling (`docs/MAINWORLD_FILE_MAP.md`).
 
 ### 4.6 xUnit Test-Impact Migration (`0.55f`/`0.65f -> 0.32f`)
@@ -218,7 +218,7 @@ Unifying `MoodConstants.BaselineMood = 0.32f` (`MoodConstants.cs:14`) across `Br
 - `src/Chimera.Core/Micro/Psychology/BrainBubbleClosedLoopEngine.cs:169, 265`: Migrate `CreateDefault` `Mood01` and `StepTick` baseline from `0.65f`/`0.55f` to `MoodConstants.BaselineMood` (`0.32f`) plus `ContinuousMoodModel.CalculateTargetMood(...)` offsets.
 - `src/Chimera.Core/Psychology/UnifiedMindBreakBridge.cs:77`: Default `initialMood01 = MoodConstants.BaselineMood` (`0.32f`).
 - `src/Chimera.Tests/Micro/BrainBubbleClosedLoopTests.cs:18, 78`: Exercises `BrainBubbleState.CreateDefault` & `StepTick` (currently asserts `Hunger01`, `WantEat01`, `DopamineLevel01`, and `0L` GC; add explicit baseline parity assertion at `0.32f`).
-- `src/Chimera.Tests/Logistics/WorkOrdersHvacEcologyMindTests.cs:328-430`: Explicitly sets `brainBubble.Mood01 = 0.80f`, `initialMood01: 0.75f`, and `externalMood01 = 0.70f` for Strange Mood testing (remains valid; keep explicit high-mood setup for Strange Mood trigger while verifying default constructor convergence at `0.32f`).
+- `src/Chimera.Tests/Logistics/WorkOrdersClimateEcologyMindTests.cs:328-430`: Explicitly sets `brainBubble.Mood01 = 0.80f`, `initialMood01: 0.75f`, and `externalMood01 = 0.70f` for Strange Mood testing (remains valid; keep explicit high-mood setup for Strange Mood trigger while verifying default constructor convergence at `0.32f`).
 - `src/Chimera.Tests/Simulation/AllostaticCoreBreakthroughTests.cs:293, 498` & `src/Chimera.Tests/Micro/PsychologyStorytellerIntegrationTests.cs:123, 149`: Audit `CreateDefault` consumers and distinguish explicit storyteller test inputs (`0.65f`) from resting baseline (`0.32f`).
 
 ---
@@ -233,15 +233,15 @@ All file paths and line numbers below are verified against [`docs/THEORY_OF_EVER
 | `src/Chimera.Core/Macro/Thermodynamics/DfThermodynamicsEngine.cs:17-18, 40, 202` | **Thin Adapter Facade** | Preserve public API; map canonical Kelvin enthalpy ↔ legacy `TemperatureUrist = 10080.0f` (`:40`) & exchange divisor `1.8f` (`:202`); **deprecate** private `_cells` (`DfThermalCell[]`) & `_newTemps`. |
 | `src/Chimera.Core/Macro/Thermodynamics/GeothermalThermodynamicsEngine.cs:30-31, 80, 234, 240, 254` | **Thin Adapter Facade** | Delegate Kelvin thermal state, magma quenching, and steam flash to `UnifiedPotentialField`; **deprecate** duplicate `_cells` / `_nextCells` (`VoxelThermalState[]`). |
 | `src/Chimera.Core/Macro/Thermodynamics/ThermalThermodynamicsEngine.cs:37, 99-100, 107-108` | **Thin Adapter Facade** | Route Kelvin (`RoomTempKelvin = 293.15f` at `:37`) & ice hoop stress (`:99-100`) through `UnifiedPotentialField`; **deprecate** private `_cells` / `_scratch`. |
-| `src/Chimera.Core/Physics/CryogenicBrinePipeEngine.cs:140, 275, 409, 855-885` | **Pipe Network + Flux Facade** | Keep `CausalFluxBus` attachment (`:140, 275, 409`); replace direct `voxelVolume.SetVoxel(...)` bypasses (`:855, 865, 881, 885`) with conservative `UnifiedPotentialField` enthalpy extraction + phase-change commits. |
-| `src/Chimera.Core/Physics/GeothermalSteamTurbineEngine.cs:18-30, 76, 80, 98, 251-555, 606-622` | **Canonical Steam Engine** | Retain `GeothermalTurbineUnit` Rankine-cycle `Tick(...)` (`:251-555`) & `CausalFluxBus` wiring (`:80, 98`); route `InjectExhaustHeat` (`:606-622`) into `UnifiedPotentialField`. |
-| `src/Chimera.Core/Macro/Mechanisms/GeothermalSteamVentEngine.cs:25-61, 69, 113` | **Deprecated Duplicate** | **Deprecate** standalone `StepSteamKinetics(...)` & `GeothermalSteamVentState`; delegate vent nozzle thermodynamics as a thin emitter facade over `GeothermalSteamTurbineEngine` + `UnifiedPotentialField`. |
+| `src/Chimera.Core/Physics/FrostLineBrineConduitEngine.cs:140, 275, 409, 855-885` | **Pipe Network + Flux Facade** | Keep `CausalFluxBus` attachment (`:140, 275, 409`); replace direct `voxelVolume.SetVoxel(...)` bypasses (`:855, 865, 881, 885`) with conservative `UnifiedPotentialField` enthalpy extraction + phase-change commits. |
+| `src/Chimera.Core/Physics/MagmaVentPressureWheelEngine.cs:18-30, 76, 80, 98, 251-555, 606-622` | **Canonical Steam Engine** | Retain `MagmaVentPressureWheelUnit` Rankine-cycle `Tick(...)` (`:251-555`) & `CausalFluxBus` wiring (`:80, 98`); route `InjectExhaustHeat` (`:606-622`) into `UnifiedPotentialField`. |
+| `src/Chimera.Core/Macro/Mechanisms/GeothermalSteamVentEngine.cs:25-61, 69, 113` | **Deprecated Duplicate** | **Deprecate** standalone `StepSteamKinetics(...)` & `GeothermalSteamVentState`; delegate vent nozzle thermodynamics as a thin emitter facade over `MagmaVentPressureWheelEngine` + `UnifiedPotentialField`. |
 
 ### Cluster 2 — Structural, Seismic & Acoustics (`THEORY_OF_EVERYTHING_AUDIT.md:31-39`)
 | Symbol & Verified Location | Role Under `M2` | Consolidation Action |
 | :--- | :--- | :--- |
-| `src/Chimera.Core/Macro/Geology/DfStructuralIntegrityScanner.cs:49-63, 508, 521` | **Thin Adapter Facade** | Retain BFS support/cave-in signature & `StructuralScanBuffers`; read/write stress in `UnifiedCellState` and emit `CausalFluxKind.StructuralCaveIn` impulses instead of uncoupled `world.SetVoxel` (`:508, 521`). |
-| `src/Chimera.Core/Physics/TectonicSeismicGridEngine.cs:190-196` | **Macro Crustal Facade** | Couple `_cells` (`CrustalStressCell[]`) boundary strain and rupture waves (`:190-196`) into `UnifiedPotentialField` 2D crustal projection + `CausalFluxKind.SeismicStrain`. |
+| `src/Chimera.Core/Macro/Geology/StonewrightIntegrityCheck.cs:49-63, 508, 521` | **Thin Adapter Facade** | Retain BFS support/cave-in signature & `StructuralScanBuffers`; read/write stress in `UnifiedCellState` and emit `CausalFluxKind.StructuralCaveIn` impulses instead of uncoupled `world.SetVoxel` (`:508, 521`). |
+| `src/Chimera.Core/Physics/EarthPulseLoomEngine.cs:190-196` | **Macro Crustal Facade** | Couple `_cells` (`CrustalStressCell[]`) boundary strain and rupture waves (`:190-196`) into `UnifiedPotentialField` 2D crustal projection + `CausalFluxKind.SeismicStrain`. |
 | `src/Chimera.Core/Macro/Structural/StructuralCrackPropagationEngine.cs:145, 235-236` | **Stateless Fracture Kernel** | Keep `SimulateCrackLattice` & `PropagateMiningImpactCracks` as pure `Span<CrackLatticeNode>` kernels reading/updating `UnifiedCellState.FractureDamage01`. |
 | `src/Chimera.Core/Macro/Acoustics/MicroSeismicAcousticsEngine.cs:113-117` | **Sensor Facade / Deprecate Grid** | Retain `RunicResonatorSensor[]` (`_sensors`); **deprecate** separate 3D `_gridA` / `_gridB` (`AcousticVoxelState[]`) in favor of `UnifiedCellState.AcousticImpedance`. |
 | `src/Chimera.Core/Physics/DetonateStructuralJointEngine.cs:155-162, 1785, 1854, 1983` | **Joint Graph Facade** | Keep discrete `_bodies` / `_joints` / `_debris` solver; route blast load & wood/joint detachment through `UnifiedPotentialField` + `CausalFluxKind.KineticShockwave` rather than direct `world.SetVoxel(..., Voxel.Air)` (`:1785, 1854, 1983`). |
@@ -263,7 +263,7 @@ All file paths and line numbers below are verified against [`docs/THEORY_OF_EVER
 | `src/Chimera.Core/Ecology/FoodWeb/FoodWebEcosystem.cs:12-13, 51` | **Thin Adapter Facade** | **Deprecate** string-keyed `Dictionary<string, TrophicBiomassNode>` & `List<PredationLink>` hot-path allocation; delegate trophic transfers to contiguous `TrophicBiomassRegister` spans. |
 | `src/Chimera.Core/Ecology/FoodWeb/AutonomousOffscreenEcosystem.cs:15, 30, 57-59, 104` | **Deterministic Macro Facade** | Replace `StepMacroTick(..., Random rng)` (`System.Random`) with deterministic `ulong microTickIndex` hashing; bind `MacroRoom.BiomassRegisters` to `UnifiedPotentialField` room-centroid fluxes. |
 | `src/Chimera.Core/Macro/Flora/CavernFloraSimEngine.cs:15, 124, 144, 167, 194-212, 354` | **Thin Flora Facade** | Couple `_crops` (`PlumpHelmetCrop[]`) via the sparse crop hash, moisture uptake, and spore harvest to `UnifiedPotentialField` + `TrophicBiomassRegister` instead of isolated `SetVoxel` mutations. |
-| `src/Chimera.Core/Ecology/FungalMyceliumTelegraphEngine.cs:134-135, 144, 162, 288, 302, 602` | **Canonical Bio-Electric Relay** | Retain `ContiguousBuffer<MyceliumRelayNode>` & `CausalFluxBus` attachment (`:144, 162, 288`); switch `SampleLocalSubstrateMoisture` (`:602`) from direct `IVoxelVolume` polling to `UnifiedCellState`. |
+| `src/Chimera.Core/Ecology/FungalSporeWhisperVineEngine.cs:134-135, 144, 162, 288, 302, 602` | **Canonical Bio-Electric Relay** | Retain `ContiguousBuffer<MyceliumRelayNode>` & `CausalFluxBus` attachment (`:144, 162, 288`); switch `SampleLocalSubstrateMoisture` (`:602`) from direct `IVoxelVolume` polling to `UnifiedCellState`. |
 
 ### Cluster 5 — Psychology & Somatic (`THEORY_OF_EVERYTHING_AUDIT.md:65-78`)
 | Symbol & Verified Location | Role Under `M2` | Consolidation Action |
@@ -287,7 +287,7 @@ Verification is strictly split between static auditing and runtime xUnit executi
 1. **`C1` — Mass-Energy & Trophic Conservation:**  
    Across any closed control volume in `UnifiedPotentialField` (thermal enthalpy, fluid volume + slurry/silt mass, elastic/fracture energy, and trophic biomass across `TrophicBiomassRegister`, including throttled `AllostaticPriority` accumulators), total conserved stock $Q_{\text{total}}(t)$ satisfies:
    $$\left| Q_{\text{total}}(t_0 + N) - Q_{\text{total}}(t_0) - \sum_{k=0}^{N-1} \Phi_{\text{boundary}, k} \right| \le \epsilon_{\text{tol}} \quad \forall N \ge 1{,}000 \text{ ticks}$$
-   *(Zero silent creation or destruction across adapter boundaries, `CryogenicBrinePipeEngine`, or flora/mycelial transfers.)*
+   *(Zero silent creation or destruction across adapter boundaries, `FrostLineBrineConduitEngine`, or flora/mycelial transfers.)*
 
 2. **`C2` — Lyapunov Stability & Monotone Dissipation:**  
    For the composite Lyapunov functional $V(\Phi) = \mathcal{F}_{\text{field}}(\Phi_{\text{cell}}) + \mathcal{L}_{\text{soma}}(\Phi_{\text{soma}})$ under CFL-bounded explicit steps ($\Delta t \le 0.5\,\Delta x^2 / \max(M)$):

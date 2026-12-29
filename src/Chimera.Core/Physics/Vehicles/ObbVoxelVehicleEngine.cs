@@ -147,13 +147,13 @@ public static class ObbVoxelVehicleEngine
         float safeDt = Math.Clamp(dt, 1e-4f, 0.05f);
         float mass = MathF.Max(100.0f, vehicle.TotalMassKg);
 
-        Vector3 netForce = new(0.0f, -mass * MalachorMagneticBuoyancyEngine.GravityMs2, 0.0f);
+        Vector3 netForce = new(0.0f, -mass * ShatteredSpireBuoyancyEngine.GravityMs2, 0.0f);
 
         if (vehicle.Kind == ObbVoxelVehicleKind.SkyAirship)
         {
             // CD-9: Altitude-Locked Magnetic Sky-Stone buoyancy + wind sail propulsion
             float dryMass = MathF.Max(1.0f, mass - vehicle.SkyStoneBallastKg);
-            var mag = MalachorMagneticBuoyancyEngine.EvaluateCarriedBuoyancy(
+            var mag = ShatteredSpireBuoyancyEngine.EvaluateCarriedBuoyancy(
                 dryMass,
                 vehicle.SkyStoneBallastKg,
                 vehicle.Center.Y);
@@ -191,7 +191,7 @@ public static class ObbVoxelVehicleEngine
                 : Math.Clamp(vehicle.BreachFlood01 * 0.85f, 0.0f, 1.0f);
 
             float buoyancyMultiplier = 1.65f * (1.0f - floodPenalty);
-            netForce.Y += mass * MalachorMagneticBuoyancyEngine.GravityMs2 * avgSubmerged * buoyancyMultiplier;
+            netForce.Y += mass * ShatteredSpireBuoyancyEngine.GravityMs2 * avgSubmerged * buoyancyMultiplier;
 
             // Hydrostatic crush pressure P = P0 + rho * g * h
             float depthBelowSea = MathF.Max(0.0f, seaLevelY - vehicle.Center.Y);

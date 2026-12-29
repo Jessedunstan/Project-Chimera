@@ -104,16 +104,30 @@ public partial class MainWorld
 
             while (!token.IsCancellationRequested && await timer.WaitForNextTickAsync(token))
             {
-                _simWorkerThreadId = System.Environment.CurrentManagedThreadId;
-                if (_teleportPrewarm.TryTake(out long prewarmRequest))
+                try
                 {
-                    ServiceTeleportPrewarmOnWorker(prewarmRequest);
-                }
+                _simWorkerThreadId = System.Environment.CurrentManagedThreadId;
 
                 if (_isPaused)
                 {
                     ServiceHeroInventoryOnWorker(); // backpack actions need no simulation time; nothing else steps while paused
                     continue;
+                }
+
+                if (IsRadialHollowEarthActive)
+                {
+                    microTick++;
+                    _currentSimMicroTick = (uint)microTick;
+                    long radialTickStart = BeginWorkerTick();
+                    ServiceHeroInventoryOnWorker();
+                    StepRadialHollowEarth(microTick);
+                    EndWorkerTick(radialTickStart);
+                    continue;
+                }
+
+                if (_teleportPrewarm.TryTake(out long prewarmRequest))
+                {
+                    ServiceTeleportPrewarmOnWorker(prewarmRequest);
                 }
 
                 microTick++;
@@ -315,7 +329,7 @@ public partial class MainWorld
                             }
                             GD.Print($"[Chimera.Mining] {minedMaterial} shattered at ({edit.X},{edit.Y},{edit.Z})! Stress: {outcome.AppliedShearStressKpa:N0} kPa | Dulling: S={resultingStriker.SharpnessRatio:F3}");
 
-                            int caveInCount = DfStructuralIntegrityScanner.ScanAndExecuteCaveIns(_voxelWorld, edit.X, edit.Y, edit.Z, caveInEvents.AsSpan());
+                            int caveInCount = StonewrightIntegrityCheck.ScanAndExecuteCaveIns(_voxelWorld, edit.X, edit.Y, edit.Z, caveInEvents.AsSpan());
                             for (int i = 0; i < caveInCount; i++)
                             {
                                 activeCaveIns.Add(caveInEvents[i]);
@@ -427,7 +441,7 @@ public partial class MainWorld
                                     bool breachedPressurized = OnVoxelMinedPressurizedHydrology(edit.X, edit.Y, edit.Z, microTick, out float pressHeadKPa);
                                     bool breachedLocal = SubterraneanHydrologyCoupler.PropagateLocalVoxelBreach(_voxelWorld, edit.X, edit.Y, edit.Z, out float breachKPa);
                                     breachKPa = MathF.Max(breachKPa, pressHeadKPa);
-                                    int caveInCount = DfStructuralIntegrityScanner.ScanAndExecuteCaveIns(_voxelWorld, edit.X, edit.Y, edit.Z, caveInEvents.AsSpan());
+                                    int caveInCount = StonewrightIntegrityCheck.ScanAndExecuteCaveIns(_voxelWorld, edit.X, edit.Y, edit.Z, caveInEvents.AsSpan());
                                     for (int i = 0; i < caveInCount; i++)
                                     {
                                         activeCaveIns.Add(caveInEvents[i]);
@@ -483,7 +497,7 @@ public partial class MainWorld
 
                             _needsRemesh = true;
                             _detonateEngine.WakeDebrisNear(new System.Numerics.Vector3(edit.X + 0.5f, edit.Y + 0.5f, edit.Z + 0.5f), 2.0f);
-                            int caveInCount = DfStructuralIntegrityScanner.ScanAndExecuteCaveIns(_voxelWorld, edit.X, edit.Y, edit.Z, caveInEvents.AsSpan(), scanRadius: 4, scanHeight: 4);
+                            int caveInCount = StonewrightIntegrityCheck.ScanAndExecuteCaveIns(_voxelWorld, edit.X, edit.Y, edit.Z, caveInEvents.AsSpan(), scanRadius: 4, scanHeight: 4);
                             for (int i = 0; i < caveInCount; i++)
                             {
                                 activeCaveIns.Add(caveInEvents[i]);
@@ -867,6 +881,15 @@ public partial class MainWorld
                 _snapshotBuffer.Publish(backSlot);
                 MarkWorkerSection(WorkerSection.SnapshotCopyAndPublish, wt);
                 EndWorkerTick(tickStart);
+                }
+                catch (OperationCanceledException) when (token.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    GD.PrintErr($"[SimulationWorker] Unhandled tick fault at microTick={microTick}: {ex}");
+                }
             }
         }, token);
     }

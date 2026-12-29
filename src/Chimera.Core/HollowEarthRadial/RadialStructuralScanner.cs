@@ -71,7 +71,7 @@ public readonly struct RadialCaveInEvent : IEquatable<RadialCaveInEvent>
 }
 
 /// <summary>
-/// Pure C# radial structural integrity &amp; cave-in scanner adapting <see cref="DfStructuralIntegrityScanner"/>
+/// Pure C# radial structural integrity &amp; cave-in scanner adapting <see cref="StonewrightIntegrityCheck"/>
 /// (<c>CalculateMaxUnsupportedSpan</c>, <see cref="DfMaterialTensor"/>, <c>No-Floating-Blocks</c> invariant)
 /// to 360-degree Hollow Earth spherical geometry.
 /// Anchors solid voxels at the outer crust (<c>r &gt;= OuterAnchorRadius</c> or <see cref="MaterialId.RockSlade"/>),
@@ -81,7 +81,7 @@ public readonly struct RadialCaveInEvent : IEquatable<RadialCaveInEvent>
 /// </summary>
 public sealed class RadialStructuralScanner
 {
-    public const float EarthGravity = DfStructuralIntegrityScanner.EarthGravity;
+    public const float EarthGravity = StonewrightIntegrityCheck.EarthGravity;
     public const int MaxLocalBoxRadius = 6;
 
     private static readonly int[] DirX = { 1, -1, 0, 0, 0, 0 };
@@ -222,11 +222,11 @@ public sealed class RadialStructuralScanner
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static float CalculateMaxUnsupportedSpan(in DfMaterialTensor rock, float beamThicknessMeters = 1.0f) =>
-        DfStructuralIntegrityScanner.CalculateMaxUnsupportedSpan(in rock, beamThicknessMeters);
+        StonewrightIntegrityCheck.CalculateMaxUnsupportedSpan(in rock, beamThicknessMeters);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static float CalculateMaxUnsupportedSpan(MaterialId materialId, float beamThicknessMeters = 1.0f) =>
-        DfStructuralIntegrityScanner.CalculateMaxUnsupportedSpan(materialId, beamThicknessMeters);
+        StonewrightIntegrityCheck.CalculateMaxUnsupportedSpan(materialId, beamThicknessMeters);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Vector3 ComputeRadialGravityDirection(Vector3 worldPos, Vector3 sphereCenter, float gravitySign = 1.0f)

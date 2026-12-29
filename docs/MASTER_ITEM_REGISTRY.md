@@ -15,7 +15,7 @@ Every item in Project Chimera is grounded in one of the three foundational pilla
 ### The Dwarven Era-Appropriate Adaptation Mandate
 To maintain deep cohesive worldbuilding:
 1. **Automata & Steam Mechanisms over Sci-Fi Robotics:** RimWorld high-tech mechanoids and subcores are adapted into Dwarven clockwork automata powered by brass gear trains, steam pressure regulators, pneumatic pistons, and resonant soul gems.
-2. **Runic Prosthetics & Arcane Grafts over Cybernetics:** RimWorld bionics and archotech implants are adapted into carved ironwood prosthetics, articulated dwarven brass clockwork limbs, mythril runic vertebral braces, and animated golem stone grafts.
+2. **Runic Prosthetics & Arcane Grafts over Synthetic Limbs:** Artificial prosthetics and ancient implants are adapted into carved ironwood prosthetics, articulated dwarven brass clockwork limbs, mythril runic vertebral braces, and animated golem stone grafts.
 3. **Alchemical Pharmacokinetics over Modern Drugs:** RimWorld pharmaceuticals (Smokeleaf, Psychite, WakeUp, Go-Juice) are translated into deep medieval-fantasy alchemy: Dreamweed pipe sachets, MoonDust spirit pollen, Cinder Tincture, and Berserker Draught.
 
 ---
@@ -36,7 +36,7 @@ To maintain deep cohesive worldbuilding:
 | **hunting_crossbow**| Ash Wood Crossbow | Weapons | DF | Cranequin crossbow firing iron bolts | 2.80 | 0.90 | 10.0 | `WoodOak` |
 | **round_shield** | Iron-Rimmed Round Shield | Weapons | DF / MC | Oak buckler with forged iron center boss | 3.60 | 0.00 | 350.0 | `WoodOak` |
 | **warhammer** | Dwarven Warhammer | Weapons | DF | Heavy forged steel hammer that fractures bones | 4.80 | 0.02 | 95.0 | `MetalSteel` |
-| **adamantine_blade**| Adamantine Shortsword | Weapons | DF | Divine wafer-forged blade with monomolecular edge | 0.35 | 1.80 | 1.2 | `MetalAdamantine` |
+| **adamantine_blade**| Adamantine Shortsword | Weapons | DF | Divine wafer-forged blade with razor-honed runic edge | 0.35 | 1.80 | 1.2 | `MetalAdamantine` |
 | **quiver_bolts** | Quiver of Iron Bolts | Weapons | DF | Leather back quiver with 20 fletched bolts | 1.60 | 0.85 | 12.0 | `MetalIron` |
 | **clockwork_core** | Clockwork Automaton Core| Engineering | RW | Brass gear cage encasing a resonant soul gem | 3.80 | 0.05 | 60.0 | `MetalBronze` |
 | **steam_valve** | Steam Boiler Valve | Engineering | RW / DF | Heavy forged bronze wheel regulator valve | 5.20 | 0.00 | 110.0 | `MetalBronze` |
@@ -59,7 +59,7 @@ To maintain deep cohesive worldbuilding:
 | **troll_salve** | Troll Salve Pot | Alchemy | RW | Alabaster pot of regenerative green troll marrow | 0.45 | 0.00 | 30.0 | `RockLimestone` |
 | **safety_torch** | Miner's Safety Torch | Utility | DF / MC | Caged iron Davy lantern that tilts in cave drafts | 0.85 | 0.00 | 45.0 | `WoodOak` |
 | **soul_lantern** | Soul Soil Lantern | Utility | MC | Wrought iron lantern radiating cold azure soul flame| 1.40 | 0.00 | 60.0 | `MetalIron` |
-| **bio_scanner** | Diagnostic Bio-Scanner | Utility | RW | Runic lens evaluating tissue damage & mood sliders | 0.65 | 0.00 | 30.0 | `MetalSteel` |
+| **bestiary_lens** | Bestiary Lore-Lens | Utility | RW | Runic sight-lens evaluating tissue wounds & mood traits | 0.65 | 0.00 | 30.0 | `MetalSteel` |
 | **water_bucket** | Iron Banded Water Bucket| Utility | MC / DF | Oak bucket carrying 1000L pressurized fluid | 2.20 | 0.00 | 180.0 | `MetalIron` |
 | **magma_crucible** | Volcanic Magma Crucible | Utility | DF | Refractory basalt vessel holding 1450K lava | 4.50 | 0.00 | 200.0 | `RockBasalt` |
 | **backpack** | Expedition Rucksack | Utility | DF / MC | Heavy leather pack with brass buckles & bedroll | 1.80 | 0.00 | 250.0 | `WoodOak` |

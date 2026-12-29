@@ -900,42 +900,42 @@ public partial class MainWorld
         else if (normal == GVector3.Right)
         {
             st.AddVertex(p + new GVector3(1, 0, 0));
-            st.AddVertex(p + new GVector3(1, h, 0));
             st.AddVertex(p + new GVector3(1, h, 1));
+            st.AddVertex(p + new GVector3(1, h, 0));
 
             st.AddVertex(p + new GVector3(1, 0, 0));
-            st.AddVertex(p + new GVector3(1, h, 1));
             st.AddVertex(p + new GVector3(1, 0, 1));
+            st.AddVertex(p + new GVector3(1, h, 1));
         }
         else if (normal == GVector3.Left)
         {
             st.AddVertex(p + new GVector3(0, 0, 1));
-            st.AddVertex(p + new GVector3(0, h, 1));
             st.AddVertex(p + new GVector3(0, h, 0));
+            st.AddVertex(p + new GVector3(0, h, 1));
 
             st.AddVertex(p + new GVector3(0, 0, 1));
-            st.AddVertex(p + new GVector3(0, h, 0));
             st.AddVertex(p + new GVector3(0, 0, 0));
+            st.AddVertex(p + new GVector3(0, h, 0));
         }
         else if (normal == GVector3.Back)
         {
             st.AddVertex(p + new GVector3(0, 0, 1));
-            st.AddVertex(p + new GVector3(1, 0, 1));
             st.AddVertex(p + new GVector3(1, h, 1));
+            st.AddVertex(p + new GVector3(1, 0, 1));
 
             st.AddVertex(p + new GVector3(0, 0, 1));
-            st.AddVertex(p + new GVector3(1, h, 1));
             st.AddVertex(p + new GVector3(0, h, 1));
+            st.AddVertex(p + new GVector3(1, h, 1));
         }
         else if (normal == GVector3.Forward)
         {
             st.AddVertex(p + new GVector3(1, 0, 0));
-            st.AddVertex(p + new GVector3(0, 0, 0));
             st.AddVertex(p + new GVector3(0, h, 0));
+            st.AddVertex(p + new GVector3(0, 0, 0));
 
             st.AddVertex(p + new GVector3(1, 0, 0));
-            st.AddVertex(p + new GVector3(0, h, 0));
             st.AddVertex(p + new GVector3(1, h, 0));
+            st.AddVertex(p + new GVector3(0, h, 0));
         }
     }
 }

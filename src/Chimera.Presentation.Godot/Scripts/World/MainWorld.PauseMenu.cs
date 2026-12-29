@@ -485,7 +485,7 @@ public partial class MainWorld
         if (_pauseMusicLabel != null) _pauseMusicLabel.Text = $"Music Volume: {(musicMuted ? "MUTED" : $"{musicLin * 100:F0}%")}";
         if (_pauseMusicSlider != null) _pauseMusicSlider.SetValueNoSignal(musicLin * 100);
         if (_pauseMusicToggleBtn != null) _pauseMusicToggleBtn.Text = musicMuted ? "♫ Music: MUTED (Click to Turn ON)" : "♫ Music: ON (Click to Mute)";
-        if (_pauseMusicDroneBtn != null) _pauseMusicDroneBtn.Text = (_musicManager?.ContinuousDroneEnabled ?? GameSettings.ContinuousDrone) ? "🌊 Continuous Drone: ON" : "🌊 Continuous Drone: OFF";
+        if (_pauseMusicDroneBtn != null) _pauseMusicDroneBtn.Text = (_musicManager?.ContinuousDroneEnabled ?? GameSettings.ContinuousDrone) ? "🌊 Continuous Hum: ON" : "🌊 Continuous Hum: OFF";
         if (_pauseMusicModeBtn != null) _pauseMusicModeBtn.Text = _musicManager?.CurrentMode == Audio.MusicSourceMode.CustomAudioTrack ? "📻 Source: Custom Track" : "📻 Source: Procedural Ambient";
 
         // SFX

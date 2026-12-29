@@ -152,7 +152,7 @@ World events (mine strikes, beast kills, migrations, battles) are recorded in an
 
 ---
 
-## 7. Structural Integrity & Cave-In Mechanics (`DfStructuralIntegrityScanner.cs`)
+## 7. Structural Integrity & Cave-In Mechanics (`StonewrightIntegrityCheck.cs`)
 
 Project Chimera breaks away from standard Minecraft float-physics by enforcing the **No-Floating-Blocks Invariant** and authentic Dwarf Fortress structural cave-in mechanics:
 
@@ -169,7 +169,7 @@ Where:
 
 ### 2. Multi-Source BFS Support Propagation & No-Floating-Blocks Invariant:
 When interactive mining occurs in `MainWorld.cs`:
-1. `DfStructuralIntegrityScanner.ScanAndExecuteCaveIns` runs a bounded multi-source Breadth-First Search (BFS) starting from all column-grounded blocks (blocks whose column extends down to bedrock).
+1. `StonewrightIntegrityCheck.ScanAndExecuteCaveIns` runs a bounded multi-source Breadth-First Search (BFS) starting from all column-grounded blocks (blocks whose column extends down to bedrock).
 2. Any block disconnected from ground (floating island, cut pillar, or distance to nearest grounded pillar $> L_{\text{crit}}$) fails structural equilibrium.
 3. Collapsing voxels are sorted by elevation ($Y$ ascending) and fall downward along $-\hat{Y}$ until impacting the solid floor below.
 4. The airborne block is cleared (`Voxel.Air`), impact debris is placed on the floor (`Voxel(material)`), stacking naturally into rubble heaps.

@@ -813,7 +813,7 @@ public sealed class ProceduralHistoricalChronicleGenerator
         if (NextUnit() < 1.0f / _settings.MeanReignYears)
         {
             CrownNewRuler(i);
-            RecordLineageDetail(i, year, tick, HistoricalEventType.Coronation, " crowned a new ruler.");
+            RecordLineageDetail(i, year, tick, HistoricalEventType.RulerCrowned, " crowned a new ruler.");
         }
 
         s.Stability = MathF.Min(1.0f, s.Stability + _settings.StabilityRecoveryPerYear);
@@ -1076,7 +1076,7 @@ public sealed class ProceduralHistoricalChronicleGenerator
             5,
             outsider.CapitalX, outsider.CapitalY, outsider.CapitalZ,
             w.Text,
-            metadataFlags: (uint)MaterialId.MalachorV);
+            metadataFlags: (uint)MaterialId.ShatteredSpireStone);
     }
 
     private void RecordNecromancerSpire(int year, ulong tick)

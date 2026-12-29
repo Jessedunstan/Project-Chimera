@@ -94,7 +94,7 @@ The result: two agents that work on two features edit different files. They shar
 | `MainWorld.Commands.Creature.cs` | Beasts, lizards, evolution and sky creatures |
 | `MainWorld.Commands.Debug.cs` | SimBot playtest reports, frame rate and the pause menu |
 | `MainWorld.Commands.Dialogue.cs` | Dialogue, teaching, world history and grimoire lore |
-| `MainWorld.Commands.Item.cs` | Brewing, strange moods, Malachor V shards and spells |
+| `MainWorld.Commands.Item.cs` | Brewing, strange moods, Shattered Spire shards and spells |
 | `MainWorld.Commands.Machine.cs` | Minecarts, gears, power, hoists and vertical shafts |
 | `MainWorld.Commands.Physics.cs` | Physics, geology and kinematics readouts |
 | `MainWorld.Commands.Rendering.cs` | The mesher, Z-slice, camera, speed, wireframe and beacons |
@@ -108,7 +108,7 @@ The result: two agents that work on two features edit different files. They shar
 | File | Content |
 |---|---|
 | `MainWorld.Beasts.cs` | Forgotten Beasts, Hero syndromes, necromantic thralls and the grimoire |
-| `MainWorld.BuildingMode.cs` | Commander Building Mode: blueprints, hologram, placement, builder crew |
+| `MainWorld.BuildingMode.cs` | Commander Building Mode: blueprints, aether ghost, placement, builder crew |
 | `MainWorld.ColonistTalk.cs` | The colonist answers a spoken or typed question from its real state, in a speech bubble |
 | `MainWorld.Crab.cs` | Giant crab: worker step of the walker and nomad route, published pose, deck replica, Hero riding, `/crab` commands |
 | `MainWorld.Economy.cs` | NPC market economy: start-up build and 2,000-year history run, worker step at 1 Hz, depot market board and Hero sales and purchases, `/market` commands, caravan merchants, air bladder breath bonus |
@@ -128,7 +128,7 @@ The result: two agents that work on two features edit different files. They shar
 | `MainWorld.CreatureFlightProof.cs` | Proof capture `--capture-creature-flight-proof` (too heavy Red Apex, White Lizard buys wings, take-off, climb, set distance, glide, landing, streaming, energy) |
 | `MainWorld.CreaturesRound5Proof.cs` | Proof capture `--capture-creatures-round5-proof` (Hero and White Lizard chunks unload and the bodies hold, fly back, same place; AI Cyan brakes a fall with genome wings; White buys wings, offspring keeps them by genome; Red Apex climbs with wings as legs) |
 | `MainWorld.WallWalkingProof.cs` | Proof capture `--capture-wall-walking-proof` (a wall with a roof found near the White Lizard, walk there, floor to wall, wall to ceiling, hang, Space lets go, land, step cost) |
-| `MainWorld.SkyIsland.cs` | Sailing sky island: worker step of the free Malachor V island, published pose, replica grid, Hero riding and helm, `/island` commands |
+| `MainWorld.SkyIsland.cs` | Sailing sky island: worker step of the free Shattered Spire island, published pose, replica grid, Hero riding and helm, `/island` commands |
 | `MainWorld.SkyIslandProof.cs` | Proof capture `--capture-sailing-island-proof`: board, sail, turn, build under way, jump off and land |
 | `MainWorld.TreeFelling.cs` | Tree felling: worker chop queue and fall step (`TreeFellingEngine`), crab push, Hero hit, falling-body presenter, splash on landing |
 | `MainWorld.TreeFellProof.cs` | Proof capture `--capture-tree-fall-proof`: chop a real tree until it falls, crab push, a fall into water |
@@ -161,7 +161,7 @@ The result: two agents that work on two features edit different files. They shar
 | `MainWorld.Workshops.cs` | Brewing and artifact workshops, and the mood command |
 | `MainWorld.Phase4RefinedMarkets.cs` | Phase 4 refined material pipeline, minimal workstations, Golden-Angle spiral market bubbles, and grounded Legendary Master rumors (`/refine`, `/bubbles`, `/rumor`, `/masters`, `/master learn`) |
 | `MainWorld.ProjectGodSites.cs` | PROJECT GOD test seed sites (`nature_foundry`, `bot_neuro_arena`, `snow_test`, `geothermal_geyser`, `creature_bestiary`), `TestSeedSiteRegistry`, [F6] `TestSeedNavigatorOverlay`, `InitProjectGodSites`, `StepProjectGodSites`, `RenderProjectGodSites`, `TryHandleProjectGodSitesCommand` (`/follow_bot`, `/erupt`, `/snowman_test`, `/sites`, `/chop`, `/spawn_bot`, etc.) |
-| `MainWorld.Cd5To10AndOcean.cs` | CD-5..CD-10 (`PickpocketAndJailEngine`, `AllometricWyvernState`, `PressurizedSubmarineState`, `SkyStoneAirshipState`) & `SpectralOceanField.SampleShoalingAndSolitonWave` 60Hz worker/snapshot bridge, procedural CW `CullModeEnum.Back` rendering, and `/pickpocket`, `/jail`, `/wyvern`, `/submarine`, `/skyship`, `/ocean_soliton` commands |
+| `MainWorld.Cd5To10AndOcean.cs` | CD-5..CD-10 (`PickpocketAndJailEngine`, `AllometricWyvernState`, `BrassBathysphereState`, `SkyStoneAirshipState`) & `SpectralOceanField.SampleShoalingAndSolitonWave` 60Hz worker/snapshot bridge, procedural CW `CullModeEnum.Back` rendering, and `/pickpocket`, `/jail`, `/wyvern`, `/bathysphere`, `/divingbell`, `/skyship`, `/ocean_soliton` commands |
 | `MainWorld.AssetStudioGraduated.cs` | Phase B Cluster 5 Graduation: `HumanoidAnatomy` (wearable pockets, dental arcade, craniofacial morphs, hand rigs, 2-bone IK, severed gibs), `ContinuousVoxelSliders` terrain + 0..255 hydrology, Dwarven `SplattingAvatar` turntable, and presentation node setup |
 | `MainWorld.AssetStudioCatalogs.cs` | Graduated AssetStudio P1/CD (25 models) and Stage 5 creature rig (16 species) catalog caches, mesh/node spawners, full-catalog gallery, Blockbench `.bbmodel` export, showcase presentation rebuilders, and `/assetstudio` + `/bbmodel` Command Chat handlers |
 

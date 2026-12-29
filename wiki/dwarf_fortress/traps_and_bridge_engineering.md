@@ -1,4 +1,4 @@
-# Dwarf Fortress Traps, Bridges & Atom-Smasher Physics
+# Dwarf Fortress Traps, Bridges & Bridge-Crusher Physics
 **Project Chimera — Living Architectural Sub-Wiki**  
 **Directory:** `wiki/dwarf_fortress/`  
 **System Owner:** `df-simulation` (Dwarf Fortress Macro-Simulation Specialist)  
@@ -8,7 +8,7 @@
 
 ## 1. Executive Summary & Dwarven Mechanical Engineering
 
-Bridges and pressure plates form the backbone of dwarven engineering defense in Dwarf Fortress. Bridges operate not merely as pathways across chasms, but as dynamic barriers and destructive machines. Most famously, a lowering Raising Bridge acts as the **"Dwarven Atom Smasher"**, generating near-infinite compressive crushing stress that deletes any item, fluid voxel, or non-megabeast creature beneath its footprint.
+Bridges and pressure plates form the backbone of dwarven engineering defense in Dwarf Fortress. Bridges operate not merely as pathways across chasms, but as dynamic barriers and destructive machines. Most famously, a lowering Raising Bridge acts as the **"Dwarven Bridge-Crusher"**, generating near-infinite compressive crushing stress that deletes any item, fluid voxel, or non-megabeast creature beneath its footprint.
 
 ```mermaid
 stateDiagram-v2
@@ -16,8 +16,8 @@ stateDiagram-v2
     Lowered --> Raising: Signal Active (Open Command)
     Raising --> Raised: Vertical Wall Barrier (Raising) or Open Gap (Retracting)
     Raised --> Lowering: Signal Inactive (Close Command)
-    Lowering --> AtomSmashTouchdown: Touchdown on Footprint
-    AtomSmashTouchdown --> Lowered: Compress / Delete Submerged Entities
+    Lowering --> BridgeCrushTouchdown: Touchdown on Footprint
+    BridgeCrushTouchdown --> Lowered: Compress / Delete Submerged Entities
 ```
 
 ---
@@ -28,10 +28,10 @@ stateDiagram-v2
 - **Retracting Bridge:** Expands or retracts into surrounding stone. When open, voxels become empty air, dropping walking entities into chasms, magma pools, or spike pits below.
 - **Raising Bridge:** Hinged on a chosen side. When raised, forms a solid, unpassable vertical wall (immune to standard building destroyers). When lowered, drops with immense structural mass.
 
-### The Dwarven Atom Smasher Invariant
+### The Dwarven Bridge-Crusher Invariant
 In original Dwarf Fortress, lowering a drawbridge onto solid ground obliterates any items or regular creatures caught beneath it:
 $$\sigma_{\text{crush}} = \infty, \quad \text{Volume} \to 0$$
-In Project Chimera DoD staging, when `bridge.State == Lowering` completes its transition to `Lowered`, `AtomSmashCrushExecuted` flags true, causing all intersecting fluid volumes, debris items, and vulnerable creatures to be cleanly atomized with zero residual corpses or debris, preventing clutter-induced lag.
+In Project Chimera DoD staging, when `bridge.State == Lowering` completes its transition to `Lowered`, `BridgeCrushExecuted` flags true, causing all intersecting fluid volumes, debris items, and vulnerable creatures to be cleanly obliterated with zero residual corpses or debris, preventing clutter-induced lag.
 
 ### Pressure Plate Triggers
 Pressure plates monitor weight ($M \ge M_{\text{threshold}}$) or fluid level ($D_{\text{fluid}} \ge 4$). Modulated by `PressurePlateSensitivitySliderId`, sensor pulses trigger mechanical link networks without GC memory allocation.

@@ -38,7 +38,7 @@ public class SkyArchipelagoAndCreatureTests
                             for (int x = 0; x < VoxelChunk.SizeX; x++)
                             {
                                 MaterialId mat = chunk.GetVoxel(x, y, z).Material;
-                                if (mat == MaterialId.MalachorV) malachorCount++;
+                                if (mat == MaterialId.ShatteredSpireStone) malachorCount++;
                                 else if (mat == MaterialId.SoilLoam) soilCount++;
                                 else if (mat == MaterialId.FloraVine) vineCount++;
                             }
@@ -75,7 +75,7 @@ public class SkyArchipelagoAndCreatureTests
                         for (int x = 0; x < VoxelChunk.SizeX; x++)
                         {
                             totalVoxels++;
-                            if (chunk.GetVoxel(x, y, z).Material == MaterialId.MalachorV)
+                            if (chunk.GetVoxel(x, y, z).Material == MaterialId.ShatteredSpireStone)
                             {
                                 traceCount++;
                             }

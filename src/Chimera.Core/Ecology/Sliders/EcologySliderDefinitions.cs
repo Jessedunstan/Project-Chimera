@@ -34,7 +34,7 @@ public static class EcologySliderDefinitions
     public const SliderId EcologyBuoyancyFactor = (SliderId)419;
     public const SliderId EcologySubmersionTolerance = (SliderId)420;
     public const SliderId EcologyDropbugAmbushRadius = (SliderId)421;
-    public const SliderId EcologyCentipedeShockVoltage = (SliderId)422;
+    public const SliderId EcologyCentipedeShockCharge = (SliderId)422;
     public const SliderId EcologyCentipedeCarapaceHardness = (SliderId)423;
     public const SliderId EcologyVultureWingFlapLift = (SliderId)424;
     public const SliderId EcologyVultureHarpoonWinchSpeed = (SliderId)425;

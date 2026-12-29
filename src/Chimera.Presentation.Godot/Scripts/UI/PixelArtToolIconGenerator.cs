@@ -195,6 +195,7 @@ public static class PixelArtToolIconGenerator
             case "soul_lantern":
                 DrawSoulLantern(img);
                 break;
+            case "bestiary_lens":
             case "bio_scanner":
             case "scanner":
                 DrawBioScanner(img);

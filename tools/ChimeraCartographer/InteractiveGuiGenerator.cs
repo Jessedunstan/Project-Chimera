@@ -12,7 +12,7 @@ namespace Chimera.Cartographer;
 /// </summary>
 public static class InteractiveGuiGenerator
 {
-    public static void GenerateHtml(ScanResult scan, GeologicalFormationScanner scanner, string outputPath)
+    public static void GenerateHtml(ScanResult scan, StrataSurveyor scanner, string outputPath)
     {
         int minCx = scan.MinChunkX;
         int maxCx = scan.MaxChunkX;

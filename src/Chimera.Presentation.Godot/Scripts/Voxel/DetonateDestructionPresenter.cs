@@ -869,6 +869,10 @@ public partial class DetonateDestructionPresenter : Node3D
 
     private static void EmitQuadCw(SurfaceTool st, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 normal, Color color)
     {
+        if ((b - a).Cross(c - a).Dot(normal) > 0f)
+        {
+            (b, d) = (d, b);
+        }
         st.SetNormal(normal); st.SetColor(color); st.AddVertex(a);
         st.SetNormal(normal); st.SetColor(color); st.AddVertex(b);
         st.SetNormal(normal); st.SetColor(color); st.AddVertex(c);

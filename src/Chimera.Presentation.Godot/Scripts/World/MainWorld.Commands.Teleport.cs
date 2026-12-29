@@ -1,5 +1,9 @@
 using Godot;
+using Chimera.Core.HollowEarthRadial;
+using Chimera.Core.Physics;
 using Chimera.Core.WorldGen.CavernBiomes;
+using Chimera.Presentation.Godot.Camera;
+using SVector3 = System.Numerics.Vector3;
 
 namespace Chimera.Presentation.Godot.World;
 
@@ -64,6 +68,11 @@ public partial class MainWorld
             case "goto":
             case "/tp":
             case "tp":
+                if (IsRadialHollowEarthActive)
+                {
+                    HandleRadialHollowEarthTeleportCommand(parts);
+                    break;
+                }
                 if (parts.Length >= 4 && float.TryParse(parts[1], out float tx) && float.TryParse(parts[2], out float ty) && float.TryParse(parts[3], out float tz))
                 {
                     TeleportHero(new Vector3(tx, ty, tz));
@@ -78,7 +87,7 @@ public partial class MainWorld
                     {
                         TeleportHero(spawn.Value);
                         _activeFluidVfxSiteId = targetName is "fluid_vfx" or "fluid" or "vfx" or "flux" ? "fluid_vfx" : string.Empty;
-                        if (targetName is "sky" or "atmosfar" or "malachor" or "leviathan" or "46")
+                        if (targetName is "sky" or "spires" or "leviathan" or "46")
                         {
                             EnsureSkyIslandActiveForSkyScenario();
                         }
@@ -142,7 +151,7 @@ public partial class MainWorld
                     {
                         TeleportHero(spawn.Value);
                         _activeFluidVfxSiteId = target is "fluid_vfx" or "fluid" or "vfx" or "flux" ? "fluid_vfx" : string.Empty;
-                        if (target is "sky" or "atmosfar" or "malachor" or "leviathan" or "46")
+                        if (target is "sky" or "spires" or "leviathan" or "46")
                         {
                             EnsureSkyIslandActiveForSkyScenario();
                         }
@@ -171,5 +180,174 @@ public partial class MainWorld
         }
 
         return true;
+    }
+
+    private void HandleRadialHollowEarthTeleportCommand(string[] parts)
+    {
+        if (parts.Length >= 4 &&
+            float.TryParse(parts[1], out float tx) &&
+            float.TryParse(parts[2], out float ty) &&
+            float.TryParse(parts[3], out float tz))
+        {
+            TeleportRadialHollowEarthToPosition(new SVector3(tx, ty, tz));
+            _commandChat?.AddLogMessage($"[color=#00e676]★ Hollow Earth Teleported to ({tx:F1}, {ty:F1}, {tz:F1})[/color]");
+            TriggerAlertBanner($"★ Hollow Earth ({tx:F0}, {ty:F0}, {tz:F0})", 3.0f, new Color(0.28f, 0.90f, 1.0f));
+            return;
+        }
+
+        if (parts.Length <= 1)
+        {
+            _commandChat?.AddLogMessage("[color=#ffeb3b]Usage: /teleport <x> <y> <z> OR /teleport <floor|wall|ceiling|mesa|volcanic|amethyst|jungle|redwood|alpine|planetoid 0..17>[/color]");
+            return;
+        }
+
+        string targetName = parts[1].ToLowerInvariant();
+        if (targetName is "planetoid" or "planet" ||
+            (targetName.StartsWith("planetoid", StringComparison.Ordinal) && targetName.Length > "planetoid".Length))
+        {
+            int pIdx = 0;
+            bool hasIdx = false;
+            if (parts.Length >= 3 && int.TryParse(parts[2], out int argIdx))
+            {
+                pIdx = argIdx;
+                hasIdx = true;
+            }
+            else if (targetName.Length > "planetoid".Length && int.TryParse(targetName["planetoid".Length..], out int suffixIdx))
+            {
+                pIdx = suffixIdx;
+                hasIdx = true;
+            }
+            else if (targetName is "planetoid" or "planet")
+            {
+                hasIdx = true;
+            }
+
+            if (hasIdx)
+            {
+                int maxIdx = Math.Max(0, _radialPlanetoidField.Count - 1);
+                int clamped = Math.Clamp(pIdx, 0, maxIdx);
+                TeleportRadialHollowEarthToPlanetoid(clamped);
+                SVector3 pPos = _radialHollowSnapshot.PlayerBody.Position;
+                _commandChat?.AddLogMessage($"[color=#69f0ae]🪐 Teleported to Planetoid #{clamped} at ({pPos.X:F0}, {pPos.Y:F0}, {pPos.Z:F0})[/color]");
+                TriggerAlertBanner($"★ Planetoid #{clamped}", 3.0f, new Color(0.41f, 0.94f, 0.68f));
+                return;
+            }
+        }
+
+        SVector3? targetDir = targetName switch
+        {
+            "floor" => -SVector3.UnitY,
+            "wall" => SVector3.UnitX,
+            "ceiling" => SVector3.UnitY,
+            "mesa" or "sunlit_mesa" => FindSunlitBiomeDirection(in _radialHollowConfig, HollowBiomeKind.SunlitMesa),
+            "volcanic" or "basalt" => FindSunlitBiomeDirection(in _radialHollowConfig, HollowBiomeKind.VolcanicBasalt),
+            "amethyst" or "crystal" => FindSunlitBiomeDirection(in _radialHollowConfig, HollowBiomeKind.AmethystCrystalGrove),
+            "jungle" or "emerald" => FindSunlitBiomeDirection(in _radialHollowConfig, HollowBiomeKind.EmeraldJungle),
+            "redwood" or "highlands" => FindSunlitBiomeDirection(in _radialHollowConfig, HollowBiomeKind.RedwoodHighlands),
+            "alpine" or "peaks" => FindSunlitBiomeDirection(in _radialHollowConfig, HollowBiomeKind.AlpinePeaks),
+            _ => null
+        };
+
+        if (targetDir.HasValue)
+        {
+            TeleportRadialHollowEarthToDirection(targetDir.Value);
+            SVector3 pos = _radialHollowSnapshot.PlayerBody.Position;
+            _commandChat?.AddLogMessage($"[color=#00e676]★ Hollow Earth Teleported to {targetName.ToUpperInvariant()} at ({pos.X:F0}, {pos.Y:F0}, {pos.Z:F0})[/color]");
+            TriggerAlertBanner($"★ Hollow Earth: {targetName.ToUpperInvariant()}", 3.0f, new Color(0.28f, 0.90f, 1.0f));
+        }
+        else
+        {
+            _commandChat?.AddLogMessage($"[color=#ffeb3b]Unknown Hollow Earth target '{targetName}'. Usage: /teleport <x> <y> <z> OR /teleport <floor|wall|ceiling|mesa|volcanic|amethyst|jungle|redwood|alpine|planetoid 0..17>[/color]");
+        }
+    }
+
+    public void TeleportRadialHollowEarthToDirection(SVector3 targetDir)
+    {
+        if (!IsRadialHollowEarthActive) return;
+        if (!_radialHollowInitialized) InitRadialHollowEarth();
+        SVector3 spawnPos = ComputeRadialShellSpawnPosition(in _radialHollowConfig, targetDir);
+        TeleportRadialHollowEarthBody(new RadialBodyState(spawnPos, _radialHollowConfig.SphereCenter, gravitySign: 1.0f)
+        {
+            Velocity = SVector3.Zero,
+            Flags = RadialCollisionFlags.Grounded
+        });
+    }
+
+    public void TeleportRadialHollowEarthToPosition(SVector3 targetPos)
+    {
+        TeleportRadialHollowEarthBody(new RadialBodyState(targetPos, _radialHollowConfig.SphereCenter, gravitySign: 1.0f)
+        {
+            Velocity = SVector3.Zero
+        });
+    }
+
+    public void TeleportRadialHollowEarthToPlanetoid(int planetoidIndex)
+    {
+        if (!IsRadialHollowEarthActive) return;
+        if (!_radialHollowInitialized) InitRadialHollowEarth();
+        int clamped = Math.Clamp(planetoidIndex, 0, Math.Max(0, _radialPlanetoidField.Count - 1));
+        lock (_radialInputLock) { _radialPendingHemisphereSpawn = null; _radialPendingPlanetoidIndex = -1; }
+        RadialHollowSnapshotState snap;
+        lock (_radialHollowLock)
+        {
+            if (_radialHollowLoop == null) return;
+            _radialPlanetoidField.CarvePlanetoidChunks(_radialHollowLoop.World, in _radialHollowConfig, clamped);
+            _radialPlanetoidField.ComputePlanetoidSpawnPoint(_radialHollowLoop.World, clamped, SVector3.Zero, out _, out _, out RadialBodyState pBody);
+            FinalizeRadialTeleportUnsafe(in pBody, out snap);
+        }
+        SyncRadialPresentationAfterTeleport(in snap);
+    }
+
+    private void TeleportRadialHollowEarthBody(RadialBodyState body)
+    {
+        if (!IsRadialHollowEarthActive) return;
+        if (!_radialHollowInitialized) InitRadialHollowEarth();
+        lock (_radialInputLock) { _radialPendingHemisphereSpawn = null; _radialPendingPlanetoidIndex = -1; }
+        RadialHollowSnapshotState snap;
+        lock (_radialHollowLock)
+        {
+            if (_radialHollowLoop == null) return;
+            FinalizeRadialTeleportUnsafe(in body, out snap);
+        }
+        SyncRadialPresentationAfterTeleport(in snap);
+    }
+
+    private void FinalizeRadialTeleportUnsafe(in RadialBodyState body, out RadialHollowSnapshotState snap)
+    {
+        _radialHollowLoop!.SetPlayerBody(in body);
+        _radialStreamRingComplete = false;
+        _radialLastFluidSamplePos = new SVector3(float.NaN, float.NaN, float.NaN);
+        PruneFarRadialChunksUnsafe(body.Position, maxPrune: int.MaxValue);
+        StreamRadialChunksAroundUnsafe(body.Position, RadialTeleportStreamChunkRadius, maxCarves: int.MaxValue);
+        _radialHollowMeshDirty = true;
+        EnsureRadialInitialMeshesUnsafe();
+        CopyRadialSnapshotUnsafe(_radialHollowSnapshot.LastTick);
+        snap = _radialHollowSnapshot;
+    }
+
+    private void SyncRadialPresentationAfterTeleport(in RadialHollowSnapshotState snap)
+    {
+        if (_radialHollowLoop != null && _radialFloraField != null)
+        {
+            _radialFloraField.RecenterHollowTreesAround(
+                in _radialHollowConfig,
+                in _radialPlanetoidField,
+                _radialHollowLoop.DragonSun,
+                snap.PlayerBody.Position - _radialHollowConfig.SphereCenter,
+                minArcMoveMeters: 0.0f,
+                microTickIndex: snap.LastTick);
+        }
+        EnsureRadialHollowVisualNodes();
+        EnsureRadialTreesInitializedUnsafe(forceRebuild: true);
+        UpdateRadialFloraFx(snap.PlayerBody.Position);
+        _cameraController?.SetRadialFrameActive(true);
+        _cameraController?.ApplyAuthoritativeRadialBody(in snap.PlayerBody, snap.LastTick);
+        _heroKinematicBody = new KinematicBodyState(
+            feetPosition: snap.PlayerBody.Position,
+            halfExtents: new SVector3(CameraController.PlayerWidth * 0.5f, CameraController.PlayerHeight * 0.5f, CameraController.PlayerWidth * 0.5f))
+        {
+            Velocity = snap.PlayerBody.Velocity,
+            Flags = snap.PlayerBody.IsGrounded ? KinematicCollisionFlags.Grounded : KinematicCollisionFlags.None
+        };
     }
 }

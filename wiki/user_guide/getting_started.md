@@ -80,21 +80,21 @@ The simulation runs a parameterized environmental cycle tracking barometric pres
 ```mermaid
 stateDiagram-v2
     [*] --> Calm: Cycle Start
-    Calm --> PrecycleTremor: Seismic Warning (Audio Rumble + Amber Banner)
+    Calm --> PrecycleTremor: Earth-Tremor Warning (Audio Rumble + Amber Banner)
     PrecycleTremor --> WaterAccumulation: Surface Flooding (Orange Countdown)
     WaterAccumulation --> LethalDownpour: Catastrophic Crush (>15,000 N, Red Alert)
-    LethalDownpour --> ShelterHibernation: Safe in Bunker Alpha (Bunker Sealed)
+    LethalDownpour --> ShelterHibernation: Safe in Stone Vault Alpha (Vault Sealed)
     ShelterHibernation --> Calm: Reset Cycle
 ```
 
 ### Hazard Alert Indicators:
-1. **Calm:** Creatures hunt and forage. The shelter bunker door displays a welcoming green emissive glow.
-2. **Precycle Tremors:** Low-frequency seismic audio rumbles shake the ground and an **Amber Tactical Banner** warns:  
-   `⚠ TACTICAL WARNING: PRECYCLE SEISMIC TREMORS DETECTED — SEEK SHELTER IMMEDIATELY`.  
-   Creatures will break off hunting/foraging and flee toward the surface shelter bunker.
+1. **Calm:** Creatures hunt and forage. The stone shelter vault door displays a welcoming green emissive glow.
+2. **Precycle Tremors:** Low-frequency earth-tremor audio rumbles shake the ground and an **Amber Tactical Banner** warns:  
+   `⚠ TACTICAL WARNING: PRECYCLE EARTH-TREMOR DETECTED — SEEK SHELTER IMMEDIATELY`.  
+   Creatures will break off hunting/foraging and flee toward the surface stone shelter vault.
 3. **Water Accumulation:** An **Orange Alert Banner** counts down remaining seconds until shelter door lockout.
 4. **Lethal Downpour:** A **Crimson Emergency Banner** alerts:  
-   `☠ DILUVIAN EMERGENCY: LETHAL DOWNPOUR ACTIVE (>15,000 N CRUSH) — BUNKER LOCKED`.  
+   `☠ DELUGE EMERGENCY: LETHAL DOWNPOUR ACTIVE (>15,000 N CRUSH) — VAULT LOCKED`.  
    The shelter door seals shut with glowing red lights. Unshielded entities outside suffer lethal hydraulic crush damage!
 
 ---
@@ -105,5 +105,5 @@ The top-left tactical HUD displays continuous simulation telemetry:
 - **FPS & Camera Mode:** Current framerate and active view controller.
 - **Greedy Mesh Count:** Real-time quad and triangle count rendered on the GPU.
 - **Hazard Phase & Crush Force:** Current cycle phase, downpour kinetic force in Newtons ($N$), and seconds to lethal onset.
-- **Shelter Bunker Alpha Status:** Door lock state and occupancy count (`X / 4`).
+- **Stone Vault Alpha Status:** Door lock state and occupancy count (`X / 4`).
 - **Creature Telemetry:** Dynamic internal behavior state (`Hunting`, `Fleeing`, `ShelterSeeking`, `InShelter`) per entity.

@@ -10,10 +10,10 @@ namespace Chimera.Core.Voxels;
 /// <summary>
 /// Pure C# Procedural ATMOSFAR-Style Floating Sky Archipelago &amp; Deep Underground Malachor V Generator.
 /// - Generates real 3D VoxelWorld floating islands (zero fake BoxMesh props) with pale white
-///   <see cref="MaterialId.MalachorV"/> cores, tapered rocky undersides, mossy crowns, and trailing <see cref="MaterialId.FloraVine"/> roots.
-/// - Island equilibrium altitude Y_eq is derived physically from <see cref="MalachorMagneticBuoyancyEngine"/>
+///   <see cref="MaterialId.ShatteredSpireStone"/> cores, tapered rocky undersides, mossy crowns, and trailing <see cref="MaterialId.FloraVine"/> roots.
+/// - Island equilibrium altitude Y_eq is derived physically from <see cref="ShatteredSpireBuoyancyEngine"/>
 ///   based on each island's Malachor V mass fraction vs. dirt/rock overburden.
-/// - Also embeds small sparse trace bits of <see cref="MaterialId.MalachorV"/> deep underground (Y &lt;= 24).
+/// - Also embeds small sparse trace bits of <see cref="MaterialId.ShatteredSpireStone"/> deep underground (Y &lt;= 24).
 /// </summary>
 public static class SkyArchipelagoGenerator
 {
@@ -84,7 +84,7 @@ public static class SkyArchipelagoGenerator
 
         // Physical equilibrium altitude from Malachor V magnetic force balance:
         // Heavy overburden (low purity) floats lower (~136m..150m); pure Malachor V floats higher (~165m..195m)
-        float eqY = MalachorMagneticBuoyancyEngine.EvaluateEquilibriumAltitudeMeters(malachorPurity * 100f, 100f);
+        float eqY = ShatteredSpireBuoyancyEngine.EvaluateEquilibriumAltitudeMeters(malachorPurity * 100f, 100f);
         if (eqY < 105f) eqY = 120f + malachorPurity * 28f;
         return new SkyIslandShape(centerX, eqY, centerZ, radius, spireHeight, malachorPurity);
     }
@@ -138,13 +138,13 @@ public static class SkyArchipelagoGenerator
         if (wy >= maxSolidY - 1 && radialNorm < 0.88f)
         {
             // Mossy living crown soil (with less dirt on high-purity Malachor spires)
-            return island.MalachorPurity > 0.78f && radialNorm > 0.55f ? MaterialId.MalachorV : MaterialId.SoilLoam;
+            return island.MalachorPurity > 0.78f && radialNorm > 0.55f ? MaterialId.ShatteredSpireStone : MaterialId.SoilLoam;
         }
 
         // Pale white Malachor V core + weathered limestone/marble shell
         float coreMask = DeterministicNoise3D.Fbm3D(wx * 0.16f, wy * 0.16f, wz * 0.16f, worldSeed ^ 0xBADC0FFEUL, 2);
         bool isMalachorCore = radialNorm < (0.45f + island.MalachorPurity * 0.45f) || coreMask < (island.MalachorPurity - 0.15f);
-        return isMalachorCore ? MaterialId.MalachorV : MaterialId.RockLimestone;
+        return isMalachorCore ? MaterialId.ShatteredSpireStone : MaterialId.RockLimestone;
     }
 
     /// <summary>True when a sky tree of the island rule stands at the column (one column in 128).</summary>
@@ -414,7 +414,7 @@ public static class SkyArchipelagoGenerator
         Voxel existing = chunk.GetVoxel(lx, ly, lz);
         if (existing.IsSolid && existing.Material != MaterialId.RockSlade)
         {
-            chunk.SetVoxel(lx, ly, lz, Voxel.CreateSolid(MaterialId.MalachorV));
+            chunk.SetVoxel(lx, ly, lz, Voxel.CreateSolid(MaterialId.ShatteredSpireStone));
         }
     }
 

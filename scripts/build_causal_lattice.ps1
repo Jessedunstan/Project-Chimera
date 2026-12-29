@@ -213,7 +213,7 @@ Add-Node -Id "ext_aabb_physics" -Label "Swept AABB & Kinetic Physics" -Status "w
     -Inputs @("ext_voxel_world") -Outputs @("sense_touch_pain") -FilePath "src/Chimera.Core/Physics/AabbVoxelCollider.cs"
 
 Add-Node -Id "ext_structural_cavein" -Label "DF Structural Integrity & Cave-Ins" -Status "wired_running" -Zone "external_world" -Group "voxel_physics" `
-    -Inputs @("ext_voxel_world") -Outputs @("sense_sound","sense_touch_pain") -FilePath "src/Chimera.Core/Macro/Structural/DfStructuralIntegrityScanner.cs"
+    -Inputs @("ext_voxel_world") -Outputs @("sense_sound","sense_touch_pain") -FilePath "src/Chimera.Core/Macro/Structural/StonewrightIntegrityCheck.cs"
 
 Add-Node -Id "ext_hydrology" -Label "DF Subterranean Hydrology & Silt" -Status "wired_running" -Zone "external_world" -Group "voxel_physics" `
     -Inputs @("ext_voxel_world") -Outputs @("sense_taste_smell","ext_fluid_immersion") -FilePath "src/Chimera.Core/Macro/Hydrology/DfSubterraneanHydrologyEngine.cs"
@@ -306,12 +306,12 @@ $missing = @(
     @{ id="rw_miss_work_priorities"; label="RimWorld 1-4 Work Priorities & 24h Schedule"; status="rimworld_missing"; outputs=@("ext_job_driver"); notes="Per-pawn 1..4 priority grid and hourly Work/Rec/Sleep/Anything timetable." },
     @{ id="rw_miss_zones_areas"; label="RimWorld Allowed Areas & Home/Stockpile Zones"; status="rimworld_missing"; outputs=@("ext_job_driver"); notes="Zone masks restricting colonists/pets during raids or toxic fallout." },
     @{ id="rw_miss_hediff_infection"; label="RimWorld Infection vs. Immunity Race & Diseases"; status="rimworld_missing"; inputs=@("ext_df_anatomy"); outputs=@("sense_interoception"); notes="Wound infection progression vs. immunity %, tending quality, plague/malaria/flu." },
-    @{ id="rw_miss_power_spoilage"; label="RimWorld Power Grid, Freezers & Food Spoilage"; status="rimworld_missing"; inputs=@("ext_thermodynamics"); outputs=@("ext_brewing_food","sense_taste_smell"); notes="Electrical generation/batteries, room cooling, and temperature-dependent rot." },
+    @{ id="rw_miss_power_spoilage"; label="RimWorld Power Grid, Freezers & Food Spoilage"; status="rimworld_missing"; inputs=@("ext_thermodynamics"); outputs=@("ext_brewing_food","sense_taste_smell"); notes="Aether-spark generation/vessels, room cooling, and temperature-dependent rot." },
     @{ id="rw_miss_world_caravans"; label="RimWorld World-Map Caravans & Ambushes"; status="rimworld_missing"; outputs=@("ext_social_web","ext_job_driver"); notes="Multi-day overland trade/raid travel, pack animals, and dynamic ambushes." },
     @{ id="rw_miss_pregnancy_childcare"; label="RimWorld Pregnancy, Birth & Childcare"; status="rimworld_missing"; inputs=@("ext_social_web","gene_dwarf_genome"); outputs=@("sense_sight","sense_touch_pain"); notes="Gestation, infant feeding/learning, and generational colony growth." },
     @{ id="rw_miss_raid_archetypes"; label="RimWorld Wealth-Scaled Raid Archetypes (Sappers/Siege/Drop)"; status="rimworld_missing"; outputs=@("sense_sight","ext_anatomical_combat"); notes="Breachers, sappers, mortar sieges, and drop-pod assaults." },
-    @{ id="rw_miss_bionics_surgery"; label="RimWorld Bionics, Organ Transplants & Surgical Failure"; status="rimworld_missing"; inputs=@("ext_df_anatomy"); outputs=@("sense_interoception","sense_touch_pain"); notes="Medical bill operations, anesthesia, surgeon skill failure risk, and bionic part swaps." },
-    @{ id="rw_miss_room_hvac"; label="RimWorld Room Thermodynamics (Vents, Coolers & Heaters)"; status="rimworld_missing"; inputs=@("ext_thermodynamics"); outputs=@("sense_thermo_atmo"); notes="Active room climate control, heat-wave/cold-snap insulation, and exhaust vents." },
+    @{ id="rw_miss_runic_prosthetics_surgery"; label="RimWorld Runic Prosthetics, Organ Transplants & Surgical Failure"; status="rimworld_missing"; inputs=@("ext_df_anatomy"); outputs=@("sense_interoception","sense_touch_pain"); notes="Medical bill operations, anesthesia, surgeon skill failure risk, and runic prosthetic part swaps." },
+    @{ id="rw_miss_chamber_climate"; label="RimWorld Chamber Climate (Frost-Runes, Vents & Braziers)"; status="rimworld_missing"; inputs=@("ext_thermodynamics"); outputs=@("sense_thermo_atmo"); notes="Active room climate control, heat-wave/cold-snap insulation, and exhaust vents." },
     @{ id="rw_miss_drug_policies"; label="RimWorld Drug Policies, Tolerance & Withdrawal Schedules"; status="rimworld_missing"; inputs=@("ext_pharmacokinetics"); outputs=@("sense_interoception","ext_job_driver"); notes="Scheduled social/mood/addiction dosing policies and chemical withdrawal cascades." },
     @{ id="rw_miss_bill_filters"; label="RimWorld Workbench Bills (Do Until X, Skill & Radius)"; status="rimworld_missing"; outputs=@("ext_job_driver"); notes="Fine-grained workbench bill quotas, ingredient radius limits, and crafter skill bounds." }
 )

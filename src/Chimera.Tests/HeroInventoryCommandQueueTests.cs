@@ -44,8 +44,8 @@ public class HeroInventoryCommandQueueTests
     {
         var backpack = NewBackpack(capacity: 2, maxKg: 10f);
         var queue = new HeroInventoryCommandQueue();
-        queue.EnqueueInsert(1, Item(SimItemArchetypeId.MalachorVShard, 6f));
-        queue.EnqueueInsert(2, Item(SimItemArchetypeId.MalachorVShard, 6f)); // 12 kg > 10 kg
+        queue.EnqueueInsert(1, Item(SimItemArchetypeId.ShatteredSpireShard, 6f));
+        queue.EnqueueInsert(2, Item(SimItemArchetypeId.ShatteredSpireShard, 6f)); // 12 kg > 10 kg
         queue.EnqueueInsert(3, Item(SimItemArchetypeId.CaveWheatSheaf, 1f));
         queue.EnqueueInsert(4, Item(SimItemArchetypeId.CaveWheatSheaf, 1f)); // no free slot
         queue.Service(backpack);
@@ -68,7 +68,7 @@ public class HeroInventoryCommandQueueTests
         var backpack = NewBackpack();
         var crate = new SimItemContainer(102, new FixedString64("Crate"), capacity: 1, maxWeightKg: 100f, voxelX: 5, voxelY: 5, voxelZ: 5);
         var wheat = Item(SimItemArchetypeId.CaveWheatSheaf, 0.35f);
-        var shard = Item(SimItemArchetypeId.MalachorVShard, 2f);
+        var shard = Item(SimItemArchetypeId.ShatteredSpireShard, 2f);
         backpack.TryInsertItem(ref wheat, out int wheatSlot);
         backpack.TryInsertItem(ref shard, out int shardSlot);
         var queue = new HeroInventoryCommandQueue();
@@ -101,7 +101,7 @@ public class HeroInventoryCommandQueueTests
         queue.EnqueueTransfer(1, backpack, slot, crate, torch.InstanceId);
         queue.EnqueueTransfer(2, backpack, slot, crate, torch.InstanceId); // the double click
         queue.Service(backpack);
-        var drop = Item(SimItemArchetypeId.MalachorVShard, 2f);
+        var drop = Item(SimItemArchetypeId.ShatteredSpireShard, 2f);
         backpack.TryInsertItem(ref drop, out int dropSlot);
         Assert.Equal(slot, dropSlot);
         queue.EnqueueTransfer(3, backpack, slot, crate, torch.InstanceId); // a third click, sent before the redraw
@@ -113,7 +113,7 @@ public class HeroInventoryCommandQueueTests
         Assert.True(first.Done);
         Assert.Equal(HeroInventoryRefusal.NotFound, second.Reason);
         Assert.Equal(HeroInventoryRefusal.NotFound, third.Reason);
-        Assert.Equal(SimItemArchetypeId.MalachorVShard, backpack.GetSlot(slot).Archetype);
+        Assert.Equal(SimItemArchetypeId.ShatteredSpireShard, backpack.GetSlot(slot).Archetype);
         Assert.Equal(1, crate.ItemCount);
     }
 
@@ -218,7 +218,7 @@ public class HeroInventoryCommandQueueTests
         }
         var queue = new HeroInventoryCommandQueue();
         var stone = Item(SimItemArchetypeId.CaveWheatSheaf, 1f);
-        var gem = Item(SimItemArchetypeId.MalachorVShard, 0.5f);
+        var gem = Item(SimItemArchetypeId.ShatteredSpireShard, 0.5f);
         int senderFinished = 0;
         int doneResults = 0;
         using var startGate = new Barrier(2); // both threads start their rounds at the same time
@@ -234,7 +234,7 @@ public class HeroInventoryCommandQueueTests
                     if (backpack.TryInsertItem(ref g, out _)) doneResults++;
                     for (int s = 0; s < backpack.Capacity; s++)
                     {
-                        if (backpack.IsSlotOccupied(s) && backpack.GetSlot(s).Archetype == SimItemArchetypeId.MalachorVShard)
+                        if (backpack.IsSlotOccupied(s) && backpack.GetSlot(s).Archetype == SimItemArchetypeId.ShatteredSpireShard)
                         {
                             if (backpack.TryExtractItem(s, out _)) doneResults++;
                             break;
@@ -244,7 +244,7 @@ public class HeroInventoryCommandQueueTests
                 else
                 {
                     while (!queue.EnqueueInsert(round, gem)) Thread.Yield();
-                    while (!queue.EnqueueTakeFirstOf(round, SimItemArchetypeId.MalachorVShard)) Thread.Yield();
+                    while (!queue.EnqueueTakeFirstOf(round, SimItemArchetypeId.ShatteredSpireShard)) Thread.Yield();
                 }
                 while (queue.TryDequeueResult(out var r)) if (r.Done) doneResults++;
             }

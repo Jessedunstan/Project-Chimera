@@ -463,7 +463,7 @@ public partial class ItemViewerGalleryModal : Control
 
         var row2 = new HBoxContainer(); row2.AddThemeConstantOverride("separation", 3);
         _filterPillContainer.AddChild(row2);
-        CreateFilterBtn(row2, "Bionics", MicroVoxelItemCatalog.ItemCategory.Prosthetics);
+        CreateFilterBtn(row2, "Grafts", MicroVoxelItemCatalog.ItemCategory.Prosthetics);
         CreateFilterBtn(row2, "Alchemy", MicroVoxelItemCatalog.ItemCategory.Alchemy);
         CreateFilterBtn(row2, "Organics", MicroVoxelItemCatalog.ItemCategory.Organics);
         CreateFilterBtn(row2, "Blocks", MicroVoxelItemCatalog.ItemCategory.Blocks);

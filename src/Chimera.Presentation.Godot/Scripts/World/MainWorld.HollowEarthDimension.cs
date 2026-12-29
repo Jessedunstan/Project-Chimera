@@ -24,7 +24,7 @@ namespace Chimera.Presentation.Godot.World;
 /// <list type="bullet">
 /// <item>REQ-PRT-08: <see cref="PrimordialDragonAndEcologyEngine"/> (<c>PrimordialDragon</c> / <c>FalseSun</c> / <c>ManaGrazer</c> / Predator ecology).</item>
 /// <item>REQ-PRT-09: <see cref="HollowEarthDimensionEngine"/> Option A flat-grid <c>+Y</c> up voxel dimension
-/// (<see cref="AabbVoxelCollider"/>, 0-7 <c>DfPressurizedHydrologyEngine</c>, <c>DfStructuralIntegrityScanner</c>)
+/// (<see cref="AabbVoxelCollider"/>, 0-7 <c>DfPressurizedHydrologyEngine</c>, <c>StonewrightIntegrityCheck</c>)
 /// paired with the overhead inverted <c>AntipodalSky</c> projection.</item>
 /// </list>
 /// Uses lock-free <see cref="DoubleBufferedSnapshot{T}"/>, pre-allocated buffers (0-byte steady-state GC),
@@ -183,7 +183,7 @@ public partial class MainWorld
     /// 60Hz simulation worker hook: drains commands, steps the <see cref="PrimordialDragonAndEcologyEngine"/>
     /// (<c>FalseSun</c> metamorphosis &amp; <c>ManaGrazer</c>/Predator rapid evolution), steps the separate
     /// flat-grid <see cref="HollowEarthDimensionEngine"/> (<c>AabbVoxelCollider</c>, 0-7 pressurized fluids,
-    /// <c>DfStructuralIntegrityScanner</c>, and <c>AntipodalSky</c>), remeshes dirty dimension chunks,
+    /// <c>StonewrightIntegrityCheck</c>, and <c>AntipodalSky</c>), remeshes dirty dimension chunks,
     /// and publishes the lock-free snapshot. Zero steady-state heap allocations.
     /// </summary>
     public void StepHollowEarthDimension(ulong microTick)
@@ -307,7 +307,7 @@ public partial class MainWorld
         {
             case "enter":
                 _pendingHollowDimRequests.Enqueue(new HollowDimRequest(HollowDimRequestKind.EnterDimension));
-                _commandChat?.AddLogMessage("[color=#ffb74d]🐉 HollowEarthDimension:[/color] Entering Option A flat-grid Hollow Earth (+Y up, AntipodalSky active).");
+                _commandChat?.AddLogMessage("[color=#ffb74d]🐉 HollowEarthDimension:[/color] Entering Inner World Shell (+Y up, AntipodalSky active).");
                 return true;
 
             case "exit":
@@ -355,7 +355,7 @@ public partial class MainWorld
                     int.TryParse(parts[4], out int z))
                 {
                     _pendingHollowDimRequests.Enqueue(new HollowDimRequest(HollowDimRequestKind.MineSample, IntA: x, IntB: y, IntC: z));
-                    _commandChat?.AddLogMessage($"[color=#ffd54f]⛏ HollowEarthDimension:[/color] Kinetic strike & DfStructuralIntegrityScanner check at ({x},{y},{z}).");
+                    _commandChat?.AddLogMessage($"[color=#ffd54f]⛏ HollowEarthDimension:[/color] Kinetic strike & StonewrightIntegrityCheck check at ({x},{y},{z}).");
                 }
                 else
                 {
@@ -990,7 +990,7 @@ public partial class MainWorld
         if (_hollowDimHeaderLabel != null)
         {
             string mode = dim.IsPlayerInsideDimension != 0
-                ? "INSIDE HOLLOW EARTH (Option A +Y Flat-Grid)"
+                ? "INSIDE HOLLOW EARTH (Inner World Shell)"
                 : "Overworld (Hollow Earth Sim Active)";
             _hollowDimHeaderLabel.Text = $"Hollow Earth & Primordial Dragon  |  {mode}";
         }
@@ -1012,7 +1012,7 @@ public partial class MainWorld
         if (_hollowDimSpaceLabel != null)
         {
             _hollowDimSpaceLabel.Text =
-                $"DimensionWorld: Chunks {dim.DimensionChunkCount} | WaterVol {dim.TotalWaterVolume} (MaxP {dim.MaxFluidPressureKPa:F1} kPa) | " +
+                $"DimensionWorld: Chunks {dim.DimensionChunkCount} | WaterVol {dim.TotalWaterVolume} (Deep Pressure {dim.MaxFluidPressureKPa:F1}) | " +
                 $"CaveIns {dim.TotalCaveInsTriggered} | AntipodalSky: {dim.AntipodalSky.SampledCellCount} cells (MeanElev {dim.AntipodalSky.MeanAntipodalElevation:F1}m)";
         }
     }
@@ -1105,12 +1105,12 @@ public partial class MainWorld
 
                 // Winding oriented downward (-Y) into the Hollow Earth interior cavity (Godot CW front-face)
                 indices[k++] = i00;
-                indices[k++] = i10;
                 indices[k++] = i11;
+                indices[k++] = i10;
 
                 indices[k++] = i00;
-                indices[k++] = i11;
                 indices[k++] = i01;
+                indices[k++] = i11;
             }
         }
         return indices;

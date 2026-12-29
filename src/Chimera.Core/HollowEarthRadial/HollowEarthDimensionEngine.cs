@@ -139,7 +139,7 @@ public struct HollowEarthDimensionSnapshot
 /// <item>Separate flat-grid <c>+Y</c> up <see cref="VoxelWorld"/> (<see cref="DimensionWorld"/>) completely isolated from the overworld,</item>
 /// <item>Native <see cref="AabbVoxelCollider"/> 60Hz kinematics (<c>+Y</c> up, 2-block spawn clearance),</item>
 /// <item>Native 0-7 pressurized <see cref="DfPressurizedHydrologyEngine"/> (<see cref="FluidSimulator"/>) synced with <see cref="DimensionWorld"/>,</item>
-/// <item>Native <see cref="DfStructuralIntegrityScanner"/> cave-in enforcement on excavation,</item>
+/// <item>Native <see cref="StonewrightIntegrityCheck"/> cave-in enforcement on excavation,</item>
 /// <item>Inverted <c>AntipodalSky</c> projection mapping opposite interior terrain &amp; central Primordial Dragon overhead.</item>
 /// </list>
 /// Zero Godot references, zero <c>System.Random</c>, and 0-byte steady-state GC allocation.
@@ -306,7 +306,7 @@ public sealed class HollowEarthDimensionEngine : IHollowEarthFloorSampler
 
     /// <summary>
     /// Excavates a solid voxel inside <see cref="DimensionWorld"/> using kinetic striker physics,
-    /// wakes <see cref="FluidSimulator"/>, and schedules <see cref="DfStructuralIntegrityScanner"/> cave-in checks.
+    /// wakes <see cref="FluidSimulator"/>, and schedules <see cref="StonewrightIntegrityCheck"/> cave-in checks.
     /// </summary>
     public bool TryMineVoxel(int worldX, int worldY, int worldZ, in StrikerGeometry striker, out MaterialId minedMaterial)
     {
@@ -378,7 +378,7 @@ public sealed class HollowEarthDimensionEngine : IHollowEarthFloorSampler
     }
 
     /// <summary>
-    /// Requests an immediate <see cref="DfStructuralIntegrityScanner"/> cave-in sweep around (<paramref name="worldX"/>, <paramref name="worldY"/>, <paramref name="worldZ"/>).
+    /// Requests an immediate <see cref="StonewrightIntegrityCheck"/> cave-in sweep around (<paramref name="worldX"/>, <paramref name="worldY"/>, <paramref name="worldZ"/>).
     /// </summary>
     public void RequestStructuralScan(int worldX, int worldY, int worldZ)
     {
@@ -475,7 +475,7 @@ public sealed class HollowEarthDimensionEngine : IHollowEarthFloorSampler
     /// <summary>
     /// Advances the Option A flat-grid Hollow Earth dimension by one fixed 60Hz micro-tick:
     /// native <see cref="AabbVoxelCollider.Step"/>, 0-7 <see cref="DfPressurizedHydrologyEngine"/>,
-    /// <see cref="DfStructuralIntegrityScanner"/> cave-ins, and <c>AntipodalSky</c> projection.
+    /// <see cref="StonewrightIntegrityCheck"/> cave-ins, and <c>AntipodalSky</c> projection.
     /// Allocates 0 bytes.
     /// </summary>
     public void StepMicroTick(
@@ -519,7 +519,7 @@ public sealed class HollowEarthDimensionEngine : IHollowEarthFloorSampler
         if (_pendingStructuralScan)
         {
             _pendingStructuralScan = false;
-            int collapses = DfStructuralIntegrityScanner.ScanAndExecuteCaveIns(
+            int collapses = StonewrightIntegrityCheck.ScanAndExecuteCaveIns(
                 _dimensionWorld,
                 _pendingScanX,
                 _pendingScanY,

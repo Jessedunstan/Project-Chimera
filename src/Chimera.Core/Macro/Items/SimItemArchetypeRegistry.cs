@@ -118,7 +118,7 @@ public static class SimItemArchetypeRegistry
         // 6. Lighting, Utility & Containers
         Register(SimItemArchetypeId.MinersSafetyTorch, "safety_torch", MaterialId.WoodOak, 0.85f, 0.00f, 45.0f, 600f, SimItemClassification.LightingUtility);
         Register(SimItemArchetypeId.SoulSoilLantern, "soul_lantern", MaterialId.MetalIron, 1.40f, 0.00f, 60.0f, 1800f, SimItemClassification.LightingUtility);
-        Register(SimItemArchetypeId.DiagnosticBioScanner, "bio_scanner", MaterialId.MetalSteel, 0.65f, 0.00f, 30.0f, 4500f, SimItemClassification.Tool);
+        Register(SimItemArchetypeId.BestiaryLoreLens, "bestiary_lens", MaterialId.MetalSteel, 0.65f, 0.00f, 30.0f, 4500f, SimItemClassification.Tool);
         Register(SimItemArchetypeId.IronBandedWaterBucket, "water_bucket", MaterialId.MetalIron, 2.20f, 0.00f, 180.0f, 1800f, SimItemClassification.Tool);
         Register(SimItemArchetypeId.VolcanicMagmaCrucible, "magma_crucible", MaterialId.RockBasalt, 4.50f, 0.00f, 200.0f, 6200f, SimItemClassification.Tool);
         Register(SimItemArchetypeId.ExpeditionRucksack, "backpack", MaterialId.WoodOak, 1.80f, 0.00f, 250.0f, 1200f, SimItemClassification.WearableContainer);
@@ -146,7 +146,7 @@ public static class SimItemArchetypeRegistry
         // 9. Protective Subterranean Gear & Runic Artifacts (Law I, IV, VIII, IX)
         Register(SimItemArchetypeId.SporeFilterGasMask, "spore_gas_mask", MaterialId.MetalBronze, 1.20f, 0.00f, 150.0f, 3200f, SimItemClassification.WearableContainer, SimItemCapabilityFlags.WearableApparel | SimItemCapabilityFlags.RespiratoryApparatus);
         Register(SimItemArchetypeId.RunicSpringBucket, "runic_spring_bucket", MaterialId.MetalSteel, 3.80f, 0.00f, 300.0f, 5400f, SimItemClassification.Tool, SimItemCapabilityFlags.FluidContainer | SimItemCapabilityFlags.RunicTransducer);
-        Register(SimItemArchetypeId.MalachorVShard, "malachor_v_shard", MaterialId.MalachorV, 2.50f, 0.15f, 120.0f, 24000f, SimItemClassification.SolidVoxelBlock);
+        Register(SimItemArchetypeId.ShatteredSpireShard, "shattered_spire_shard", MaterialId.ShatteredSpireStone, 2.50f, 0.15f, 120.0f, 24000f, SimItemClassification.SolidVoxelBlock);
 
         // 10. Dwarven Brews, Crafted Artifacts & Strange Mood Demand Materials (P1-B)
         Register(SimItemArchetypeId.DwarvenWine, "dwarven_wine", MaterialId.FloraPlumpHelmet, 1.15f, 0.00f, 35.0f, 95f, SimItemClassification.AlchemicalConsumable);

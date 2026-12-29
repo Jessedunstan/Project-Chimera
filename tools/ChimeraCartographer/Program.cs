@@ -30,7 +30,7 @@ public static class Program
         Console.WriteLine($"\u001b[36m• Formation Filter:\u001b[0m {config.Filter}");
         Console.WriteLine("\u001b[90mEvaluating continuous procedural terrain via GeologicalStratigraphyGenerator & CavernRegionCarver...\u001b[0m\n");
 
-        var scanner = new GeologicalFormationScanner(config.Seed);
+        var scanner = new StrataSurveyor(config.Seed);
 
         int minChunk = -config.RadiusChunks;
         int maxChunk = config.RadiusChunks - 1;

@@ -90,7 +90,7 @@ Every injury, disease, or implant is a `Hediff` targeting either a specific `Bod
 - **Mechanical Damage:** `Cut`, `Stab`, `BluntTrauma`, `Bite`, `Gunshot`, `Burn`, `Frostbite`.
 - **Destruction / Amputation:** If a part's current HP drops to $0$, it suffers `MissingBodyPart`. All child parts in the hierarchy are instantly destroyed or severed! (e.g. Severing the Left Shoulder destroys the Arm, Hand, and all 5 Fingers).
 - **Systemic Conditions:** `BloodLoss` (scales smoothly from minor to fatal shock), `Infection`, `Hypothermia`, `Heatstroke`, `ToxicBuildup`.
-- **Prosthetics & Bionics:** Peg legs, wooden feet, bionic arms, archotech eyes that replace the natural part and override its efficiency.
+- **Prosthetics & Runic Grafts:** Peg legs, wooden feet, clockwork arms, dragon-eye jewels that replace the natural part and override its efficiency.
 
 ### 2.3 Continuous Pawn Capacities (`PawnCapacityDef`)
 Body parts roll up into continuous, multiplicative physical capacities $[0.0, 1.0+]$:

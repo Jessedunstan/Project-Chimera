@@ -22,7 +22,7 @@ public partial class TactileHotbarHud : Control
     {
         new("pickaxe", "Iron Pickaxe", "Heavy excavation tool; strikes fracture tensors", "pickaxe"),
         new("scalpel", "Surgical Scalpel", "Precision surgical blade; severs unmanaged tissue", "scalpel"),
-        new("scanner", "Diagnostic Bio-Scanner", "Scans specimen vitals, DF tissues & morph tensors", "scanner"),
+        new("scanner", "Bestiary Lore-Lens", "Inspects creature vitals, tissues & somatic traits", "scanner"),
         new("torch", "Miner's Safety Torch", "Airway indicator & high-beam cavern illuminator", "torch"),
         new("feed", "Plump Helmet Nutrient", "Fungal cave crop; dispenses biological food", "feed"),
         new("water_bucket", "Water Bucket", "Contains 1000L pressurized subterranean water", "water_bucket"),

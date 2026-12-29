@@ -15,7 +15,7 @@ public enum SkyCreatureKind : byte
 
 /// <summary>
 /// Unmanaged 64-byte state for an autonomous soaring air creature (rideable &amp; buildable mobile sky-base).
-/// Uses <see cref="MalachorMagneticBuoyancyEngine"/> for natural altitude equilibrium.
+/// Uses <see cref="ShatteredSpireBuoyancyEngine"/> for natural altitude equilibrium.
 /// </summary>
 [StructLayout(LayoutKind.Sequential, Pack = 4)]
 public struct SkyCreatureState
@@ -89,7 +89,7 @@ public sealed class SkyCreatureEcologyEngine
         float dryMass = kind == SkyCreatureKind.SkyLeviathan ? 18_000f : 320f;
         // Malachor V ballast glands naturally balance the creature in the sky archipelago [145m..175m]
         float glandMass = kind == SkyCreatureKind.SkyLeviathan ? 4_200f : 72f;
-        float eqAlt = MalachorMagneticBuoyancyEngine.EvaluateEquilibriumAltitudeMeters(glandMass, dryMass + glandMass);
+        float eqAlt = ShatteredSpireBuoyancyEngine.EvaluateEquilibriumAltitudeMeters(glandMass, dryMass + glandMass);
 
         int id = _count++;
         uint seed = (uint)(0x567100u + id * 31);
@@ -151,7 +151,7 @@ public sealed class SkyCreatureEcologyEngine
         c.HasNomadDeckBuilt = 1;
         if (c.AddedDeckBlockCount < 24) c.AddedDeckBlockCount++;
         // Adding base structures lowers equilibrium altitude until more Malachor V ballast is added!
-        c.TargetCruiseAltitudeM = MalachorMagneticBuoyancyEngine.EvaluateEquilibriumAltitudeMeters(c.MalachorGlandMassKg, c.TotalMassKg);
+        c.TargetCruiseAltitudeM = ShatteredSpireBuoyancyEngine.EvaluateEquilibriumAltitudeMeters(c.MalachorGlandMassKg, c.TotalMassKg);
         return true;
     }
 
@@ -230,7 +230,7 @@ public sealed class SkyCreatureEcologyEngine
             c.Velocity.Z += (desiredHoriz.Z - c.Velocity.Z) * (2.5f * FixedDt);
 
             // Real Malachor V magnetic gland buoyancy + gentle wing thermal lift (roosting settles slightly lower)
-            var mag = MalachorMagneticBuoyancyEngine.EvaluateCarriedBuoyancy(
+            var mag = ShatteredSpireBuoyancyEngine.EvaluateCarriedBuoyancy(
                 c.DryMassKg + c.DeckPayloadMassKg,
                 c.MalachorGlandMassKg,
                 c.Position.Y);

@@ -20,8 +20,8 @@ namespace Chimera.Presentation.Godot.World;
 /// </summary>
 public partial class MainWorld
 {
-    private GrappleSettings _grappleSettings = GrappleSettings.FromBank(new ContinuousParameterBank());
-    private ClimbSettings _climbSettings = ClimbSettings.FromBank(new ContinuousParameterBank());
+    private GrappleSettings _grappleSettings;
+    private ClimbSettings _climbSettings;
     private GrappleHookState _heroGrapple;
     private ClimberState _heroClimber = ClimberState.Fresh;
     private ClimbOutcome _lastHeroClimbOutcome;

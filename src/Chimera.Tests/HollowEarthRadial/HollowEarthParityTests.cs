@@ -4,9 +4,12 @@ using System;
 using System.IO;
 using System.Numerics;
 using Chimera.Core.HollowEarthRadial;
+using Chimera.Core.Macro.Items;
 using Chimera.Core.Macro.Materials;
+using Chimera.Core.MathEngine;
 using Chimera.Core.Simulation;
 using Chimera.Core.Voxels;
+using Chimera.Voice;
 using Xunit;
 
 namespace Chimera.Tests.HollowEarthRadial;
@@ -862,5 +865,32 @@ public sealed class HollowEarthParityTests
         Assert.Contains(RadialFloraArchetype.VolcanicBasaltVent, observedArchetypes);
         Assert.Contains(RadialFloraArchetype.AmethystCrystalSpire, observedArchetypes);
         Assert.True(observedArchetypes.Count >= 7, $"Expected >= 7 biome-specific flora archetypes across 20km shell, got {observedArchetypes.Count}.");
+    }
+
+    [Fact]
+    public void VoiceEntityIndex_CreateDefault_ResolvesAllSynonymKeys_WithoutFormatException()
+    {
+        VoiceEntityIndex? index = null;
+        Exception? ex = Record.Exception(() =>
+            index = VoiceEntityIndex.CreateDefault(VoiceResolverSettings.FromBank(new ContinuousParameterBank())));
+
+        Assert.Null(ex);
+        Assert.NotNull(index);
+        Assert.True(index!.EntryCount >= SimItemArchetypeRegistry.AllArchetypes.Count + MaterialRegistry.AllMaterials.Count);
+
+        var ranked = new VoiceEntityRef[8];
+        foreach (var def in SimItemArchetypeRegistry.AllArchetypes)
+        {
+            string phrase = SimItemArchetypeRegistry.GetCanonicalKey(def.ArchetypeId).Replace('_', ' ');
+            var res = index.Resolve(phrase, ranked, VoiceKindMask.Item);
+            Assert.False(res.IsMiss, $"Missing or unresolvable SimItemArchetypeId '{def.ArchetypeId}' ('{phrase}').");
+        }
+
+        foreach (var props in MaterialRegistry.AllMaterials)
+        {
+            string phrase = MaterialRegistry.GetMaterialName(props.Id);
+            var res = index.Resolve(phrase, ranked, VoiceKindMask.Material);
+            Assert.False(res.IsMiss, $"Missing or unresolvable MaterialId '{props.Id}' ('{phrase}').");
+        }
     }
 }

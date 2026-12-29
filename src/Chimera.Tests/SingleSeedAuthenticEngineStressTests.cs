@@ -82,7 +82,7 @@ public class SingleSeedAuthenticEngineStressTests
             // Periodic structural overhang cave-in scan (every 50 ticks)
             if (tick % 50 == 0)
             {
-                int caveIns = DfStructuralIntegrityScanner.ScanAndExecuteCaveIns(
+                int caveIns = StonewrightIntegrityCheck.ScanAndExecuteCaveIns(
                     world,
                     (int)actor.Position.X,
                     (int)actor.Position.Y,

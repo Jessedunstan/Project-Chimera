@@ -16,7 +16,7 @@ public enum ThermodynamicPhase : byte
     Solid = 0,
     Liquid = 1,
     Gas = 2,
-    SupercriticalPlasma = 3
+    IncandescentAether = 3
 }
 
 /// <summary>

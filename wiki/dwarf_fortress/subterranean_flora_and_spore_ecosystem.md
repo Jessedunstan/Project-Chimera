@@ -107,7 +107,7 @@ The subterranean spore ecosystem is natively integrated into `Chimera.Core.Macro
 
 ---
 
-## 7. Subterranean Respiratory Pathology & Gas Mask Filtration
+## 7. Subterranean Respiratory Pathology & Spore-Cloth Filtration
 
 Cavern Layer 1 spore clouds pose continuous physiological hazards to human and elven colonists:
 
@@ -118,8 +118,8 @@ Cavern Layer 1 spore clouds pose continuous physiological hazards to human and e
   - `BronchospasmSeverity`: [0.0..1.0] inducing involuntary coughing audio, reduced movement speed, and vision impairment.
   - `MaskFilterSaturation`: [0.0..1.0] representing particulate accumulation in the activated charcoal matrix.
 
-### 7.2 Dwarven Gas Mask Filtration
-- **Active Filtration:** Equipping a Dwarven Gas Mask reduces inhaled spore mass by $95\%$.
+### 7.2 Dwarven Spore-Cloth Filtration
+- **Active Filtration:** Equipping a Dwarven Spore-Cloth reduces inhaled spore mass by $95\%$.
 - **Dwarven Immunity Invariant:** Dwarves possess natural subterranean respiratory tolerance, experiencing $75\%$ slower spore accumulation and zero lethal bronchospasms in vaulted cavern chambers.
 
 

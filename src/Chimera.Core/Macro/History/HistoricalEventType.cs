@@ -19,7 +19,7 @@ public enum HistoricalEventType : ushort
     CorpseRaised = 9,
 
     // --- Dynasties & Political Rulers (50 - 99) ---
-    Coronation = 50,
+    RulerCrowned = 50,
     RulerAbdication = 51,
     RulerAssassinated = 52,
     DynastyExtinction = 53,

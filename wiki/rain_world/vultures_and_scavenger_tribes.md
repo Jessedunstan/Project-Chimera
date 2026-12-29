@@ -9,7 +9,7 @@
 ## 1. Executive Summary & Design Vision
 
 Rain World's aerial and tribal ecosystem introduces high-level cognitive and kinetic pressure:
-1. **Vultures & King Vultures:** Apex aerial hunters supported by thoracic gas sacs for buoyant levitation, periodic aerodynamic wing flaps, detachable bone masks, and twin pneumatic laser-locked harpoon winches.
+1. **Vultures & King Vultures:** Apex aerial hunters supported by thoracic gas sacs for buoyant levitation, periodic aerodynamic wing flaps, detachable bone masks, and twin pneumatic sight-locked harpoon winches.
 2. **Scavengers:** Tool-using, socially cohesive primates operating in mobile squads, trading pearls, defending toll-posts, and launching muscle-driven ballistic spears.
 
 ---
@@ -30,7 +30,7 @@ Vultures possess a protective bone mask:
 
 ### 2.3 King Vulture Pneumatic Harpoons
 King Vultures carry two wing-mounted pneumatic harpoon pylons:
-- **Laser Aim Warning:** Projects a targeting laser beam for $1.0\text{ s}$ prior to release.
+- **Aim Warning:** Projects a crimson sight-beam for $1.0\text{ s}$ prior to release.
 - **Ballistic Launch:** High sectional density harpoon spear launched at $v_0 = 45\text{ m/s}$.
 - **Tension Winch:** Upon embedding in prey, a high-torque mechanical tendon winch reels the prey in at $v_{\text{winch}} = 5.5\text{ m/s}$ (max cable reach: $35.0\text{ m}$).
 

@@ -72,6 +72,33 @@ if ($null -eq $procExitCode -or $procExitCode -ne 0 -or ($outText + "`n" + $errT
 }
 Write-Host "[SUCCESS] Godot engine booted and executed 180 ticks cleanly." -ForegroundColor Green
 
+# Step 2b: Live Mesh Winding & Backface-Cull Audit
+Write-Host "`n[2b/3] Auditing all live MeshInstance3D nodes for CW winding (no inside-out meshes)..." -ForegroundColor Yellow
+$windPsi = New-Object System.Diagnostics.ProcessStartInfo
+$windPsi.FileName = $GodotExe
+$windPsi.Arguments = "--headless --path `"$PresentationDir`" -- --seed 3249654f4f44954 --audit-mesh-winding"
+$windPsi.UseShellExecute = $false
+$windPsi.RedirectStandardOutput = $true
+$windPsi.RedirectStandardError = $true
+$windPsi.CreateNoWindow = $true
+$windProc = [System.Diagnostics.Process]::Start($windPsi)
+$windOutTask = $windProc.StandardOutput.ReadToEndAsync()
+$windErrTask = $windProc.StandardError.ReadToEndAsync()
+if (-not $windProc.WaitForExit(60000)) {
+    try { $windProc.Kill() } catch {}
+    Write-Host "[ERROR] Mesh winding audit timed out!" -ForegroundColor Red
+    exit 1
+}
+$windProc.WaitForExit()
+$windOut = if ($windOutTask.Wait(5000)) { $windOutTask.Result } else { "" }
+$windErr = if ($windErrTask.Wait(5000)) { $windErrTask.Result } else { "" }
+if ($windProc.ExitCode -ne 0) {
+    Write-Host "[ERROR] Inside-out / CCW meshes detected:" -ForegroundColor Red
+    ($windOut + "`n" + $windErr) -split "`n" | Where-Object { $_ -match "MESH_WINDING" } | ForEach-Object { Write-Host $_ -ForegroundColor Red }
+    exit $windProc.ExitCode
+}
+($windOut -split "`n" | Where-Object { $_ -match "MESH_WINDING_AUDIT" }) | ForEach-Object { Write-Host $_ -ForegroundColor Green }
+
 # Step 3: Run Chaos Fuzzer & Allocation Benchmarks
 Write-Host "`n[3/3] Running 1,000-Tick Multi-Pillar Chaos Fuzzer & 0-Byte GC Alloc Benchmarks..." -ForegroundColor Yellow
 $testOutput = & powershell -ExecutionPolicy Bypass -File "$RepoRoot\scripts\run_tests_compact.ps1" -Target "$RepoRoot\src\Chimera.Tests\Chimera.Tests.csproj" -Filter "FullyQualifiedName~SingleSeedAuthenticEngineStressTests|FullyQualifiedName~StagingSteadyStateAllocationBenchmarkTests" | Out-String

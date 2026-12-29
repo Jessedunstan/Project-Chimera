@@ -126,7 +126,7 @@ public partial class MainWorld
         {
             try
             {
-                var scanner = new GeologicalFormationScanner(_config.Seed);
+                var scanner = new StrataSurveyor(_config.Seed);
                 int r = Math.Min(_config.RenderDistanceChunks + 8, 24);
                 var scanResult = scanner.Scan(-r, r, -r, r, FormationType.All);
                 int rawCount = scanResult.Formations.Count;

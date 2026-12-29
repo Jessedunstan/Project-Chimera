@@ -9,7 +9,7 @@ using Xunit;
 
 /// <summary>
 /// Executable verification suite for `chimera-structural-guard`.
-/// Stress-tests <see cref="DfStructuralIntegrityScanner"/> against pillar knockouts,
+/// Stress-tests <see cref="StonewrightIntegrityCheck"/> against pillar knockouts,
 /// cantilever beam overhang limits, zero floating blocks, &lt;2ms scan latency, and 0-byte GC allocation.
 /// </summary>
 [Collection(Chimera.Tests.PerfTestCollection.Name)]
@@ -47,7 +47,7 @@ public class StructuralCaveInStressTests
         }
 
         // Verify roof center is initially grounded through the pillar
-        Assert.True(DfStructuralIntegrityScanner.IsColumnGrounded(world, 8, 6, 8));
+        Assert.True(StonewrightIntegrityCheck.IsColumnGrounded(world, 8, 6, 8));
 
         // 4. Knock out the pillar at Y = 2..5 (simulating player mining out the support column)
         for (int y = 2; y <= 5; y++)
@@ -56,7 +56,7 @@ public class StructuralCaveInStressTests
         }
 
         Span<DfCaveInEvent> events = stackalloc DfCaveInEvent[64];
-        int collapsedCount = DfStructuralIntegrityScanner.ScanAndExecuteCaveIns(
+        int collapsedCount = StonewrightIntegrityCheck.ScanAndExecuteCaveIns(
             world,
             originX: 8,
             originY: 4,
@@ -92,10 +92,10 @@ public class StructuralCaveInStressTests
     [Fact]
     public void StructuralGuard_CantileverSpan_ScalesMonotonicallyWithMaterialBendingStrength()
     {
-        float soilSpan = DfStructuralIntegrityScanner.CalculateMaxUnsupportedSpan(MaterialId.SoilLoam);
-        float limestoneSpan = DfStructuralIntegrityScanner.CalculateMaxUnsupportedSpan(MaterialId.RockLimestone);
-        float graniteSpan = DfStructuralIntegrityScanner.CalculateMaxUnsupportedSpan(MaterialId.RockGranite);
-        float steelSpan = DfStructuralIntegrityScanner.CalculateMaxUnsupportedSpan(MaterialId.MetalSteel);
+        float soilSpan = StonewrightIntegrityCheck.CalculateMaxUnsupportedSpan(MaterialId.SoilLoam);
+        float limestoneSpan = StonewrightIntegrityCheck.CalculateMaxUnsupportedSpan(MaterialId.RockLimestone);
+        float graniteSpan = StonewrightIntegrityCheck.CalculateMaxUnsupportedSpan(MaterialId.RockGranite);
+        float steelSpan = StonewrightIntegrityCheck.CalculateMaxUnsupportedSpan(MaterialId.MetalSteel);
 
         Assert.True(soilSpan > 0f && float.IsFinite(soilSpan));
         Assert.True(limestoneSpan > soilSpan, $"Expected Limestone span ({limestoneSpan:F2}m) > Loam span ({soilSpan:F2}m)");
@@ -124,7 +124,7 @@ public class StructuralCaveInStressTests
         // Warm-up ThreadLocal<StructuralScanBuffers>
         for (int i = 0; i < 10; i++)
         {
-            _ = DfStructuralIntegrityScanner.ScanAndExecuteCaveIns(world, 8, 2, 8, events, scanRadius: 5, scanHeight: 8);
+            _ = StonewrightIntegrityCheck.ScanAndExecuteCaveIns(world, 8, 2, 8, events, scanRadius: 5, scanHeight: 8);
         }
 
         long allocBefore = GC.GetAllocatedBytesForCurrentThread();
@@ -133,7 +133,7 @@ public class StructuralCaveInStressTests
         const int iterations = 50;
         for (int i = 0; i < iterations; i++)
         {
-            _ = DfStructuralIntegrityScanner.ScanAndExecuteCaveIns(world, 8, 2, 8, events, scanRadius: 5, scanHeight: 8);
+            _ = StonewrightIntegrityCheck.ScanAndExecuteCaveIns(world, 8, 2, 8, events, scanRadius: 5, scanHeight: 8);
         }
 
         long elapsedTicks = Stopwatch.GetTimestamp() - startTicks;

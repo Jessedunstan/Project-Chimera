@@ -17,7 +17,7 @@ public enum RuneSynergyKind : byte
 {
     Amplified = 0,
     SteamShock = 1,
-    PlasmaArc = 2,
+    StormfireArc = 2,
     ShrapnelFreeze = 3,
 }
 
@@ -94,7 +94,7 @@ public static class SimRuneCoreEngine
         if ((a == ElementalInjectionKind.Lightning && b == ElementalInjectionKind.Fire) ||
             (a == ElementalInjectionKind.Fire && b == ElementalInjectionKind.Lightning))
         {
-            return RuneSynergyKind.PlasmaArc;
+            return RuneSynergyKind.StormfireArc;
         }
 
         if ((a == ElementalInjectionKind.Cryo && b == ElementalInjectionKind.Earth) ||

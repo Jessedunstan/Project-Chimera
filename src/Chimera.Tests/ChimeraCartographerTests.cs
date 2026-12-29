@@ -14,7 +14,7 @@ public class ChimeraCartographerTests
     [Fact]
     public void Cartographer_PureCSharp_HasZeroGodotReferences()
     {
-        var assemblies = new[] { typeof(GeologicalFormationScanner).Assembly, typeof(CartographerConfig).Assembly };
+        var assemblies = new[] { typeof(StrataSurveyor).Assembly, typeof(CartographerConfig).Assembly };
         foreach (var asm in assemblies)
         {
             var referencedAssemblies = asm.GetReferencedAssemblies();
@@ -54,7 +54,7 @@ public class ChimeraCartographerTests
     [Fact]
     public void Cartographer_MultithreadedScanning_Scans32x32Region_Under500ms()
     {
-        var scanner = new GeologicalFormationScanner(1337UL);
+        var scanner = new StrataSurveyor(1337UL);
 
         // Warm up JIT + thread-pool workers on a tiny 2x2 patch so cold-start compilation
         // and full-solution parallel test contention do not skew the steady-state scan benchmark.
@@ -84,7 +84,7 @@ public class ChimeraCartographerTests
     [Fact]
     public void Cartographer_OutputsExactCoordinates_ReliefDrop_WaterVolume_AndCantileverRatio()
     {
-        var scanner = new GeologicalFormationScanner(1337UL);
+        var scanner = new StrataSurveyor(1337UL);
         var scanResult = scanner.Scan(-16, 15, -16, 15, FormationType.All);
 
         Assert.NotEmpty(scanResult.Formations);
@@ -123,7 +123,7 @@ public class ChimeraCartographerTests
     [Fact]
     public void Cartographer_FormationDetection_FindsAllRequiredCategories()
     {
-        var scanner = new GeologicalFormationScanner(1337UL);
+        var scanner = new StrataSurveyor(1337UL);
         var scanResult = scanner.Scan(-16, 15, -16, 15, FormationType.All);
 
         bool hasLakes = scanResult.Formations.Any(f => f.Type == FormationType.Lake);
@@ -143,9 +143,9 @@ public class ChimeraCartographerTests
     public void Cartographer_CoordinateHashing_IsDeterministicAndUniform()
     {
         ulong seed = 1337UL;
-        ulong hash1 = GeologicalFormationScanner.ChunkCoordHash(5, -12, seed);
-        ulong hash2 = GeologicalFormationScanner.ChunkCoordHash(5, -12, seed);
-        ulong hashDiff = GeologicalFormationScanner.ChunkCoordHash(5, -11, seed);
+        ulong hash1 = StrataSurveyor.ChunkCoordHash(5, -12, seed);
+        ulong hash2 = StrataSurveyor.ChunkCoordHash(5, -12, seed);
+        ulong hashDiff = StrataSurveyor.ChunkCoordHash(5, -11, seed);
 
         Assert.Equal(hash1, hash2);
         Assert.NotEqual(hash1, hashDiff);
@@ -154,7 +154,7 @@ public class ChimeraCartographerTests
     [Fact]
     public void Cartographer_InteractiveGuiGenerator_ProducesStandaloneHtml()
     {
-        var scanner = new GeologicalFormationScanner(1337UL);
+        var scanner = new StrataSurveyor(1337UL);
         var scanResult = scanner.Scan(-4, 3, -4, 3, FormationType.All);
 
         string tempHtmlPath = Path.Combine(Path.GetTempPath(), $"cartographer_test_{Guid.NewGuid():N}.html");
@@ -186,7 +186,7 @@ public class ChimeraCartographerTests
     [Fact]
     public void Cartographer_SubterraneanCavernLayers_ContainValidCavernBitmasks()
     {
-        var scanner = new GeologicalFormationScanner(1337UL);
+        var scanner = new StrataSurveyor(1337UL);
         var scanResult = scanner.Scan(-8, 7, -8, 7, FormationType.All);
 
         string tempHtmlPath = Path.Combine(Path.GetTempPath(), $"cartographer_cavern_{Guid.NewGuid():N}.html");
@@ -215,7 +215,7 @@ public class ChimeraCartographerTests
     [Fact]
     public void Cartographer_LakeDetection_ClustersContiguousWaterIntoUnifiedLakes()
     {
-        var scanner = new GeologicalFormationScanner(1337UL);
+        var scanner = new StrataSurveyor(1337UL);
         var scanResult = scanner.Scan(-16, 15, -16, 15, FormationType.Lake);
 
         // Region has 1,024 chunks. Without clustering, hundreds of chunks with water would emit pins.

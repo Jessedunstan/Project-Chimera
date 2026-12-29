@@ -67,7 +67,7 @@ public partial class HorizonMountainImpostorRenderer : Node3D
     }
 
     /// <summary>
-    /// Populates the MultiMesh with distant mountain formations discovered by the GeologicalFormationScanner.
+    /// Populates the MultiMesh with distant mountain formations discovered by the StrataSurveyor.
     /// </summary>
     public void PopulateImpostors(IReadOnlyList<GeologicalFormation> formations)
     {

@@ -43,7 +43,7 @@ public enum SliderId : ushort
     ThermoForceVectorX = 201,
     ThermoForceVectorY = 202,
     ThermoForceVectorZ = 203,
-    ThermoAcousticDamping = 204,
+    ThermoEchoDamping = 204,
     ThermoNeuralDisruption = 205,
     ThermoPhotonicFlux = 206,
     ThermoAmbientHumidity = 207,
@@ -145,16 +145,16 @@ public enum SliderId : ushort
    - Fire and Ice exist on the same continuous temperature axis.
    - Humidity attenuation:
      $$T_{new} = T_{cur} + \frac{\Delta T \cdot \left(\Delta T \ge 0 ? (1 - 0.65 H) : (1 + 0.50 H)\right)}{\text{ThermalInertia}}$$
-2. **Arrhenius Combustion Reaction:**
+2. **Thermal Ignition Combustion Reaction:**
    $$R_{combust} = A \cdot \exp\left(-\frac{E_a}{R_{gas} \cdot T}\right) \cdot [\text{Fuel}] \cdot [\text{Oxidant}] \cdot (1.0 - 0.85 H)$$
-3. **Continuous Planckian / Cryogenic Particle Color Mapping ($T \to RGBA$):**
-   - $T \le 150K$: Deep cryogenic violet-blue `(0.10, 0.15, 0.90)`.
+3. **Continuous Blackbody / Frost-Line Particle Color Mapping ($T \to RGBA$):**
+   - $T \le 150K$: Deep frost-line violet-blue `(0.10, 0.15, 0.90)`.
    - $150K < T \le 273.15K$: Sub-zero cyan frost `(0.20, 0.65, 1.00)`.
    - $273.15K < T \le 450K$: Ambient gray smoke `(0.55, 0.45, 0.35)`.
    - $450K < T \le 850K$: Cherry smolder `(0.90, 0.15, 0.02)`.
    - $850K < T \le 1600K$: Fiery orange `(1.00, 0.55, 0.05)`.
    - $1600K < T \le 2800K$: Incandescent yellow-white `(1.00, 0.98, 0.50)`.
-   - $T > 2800K$: Hyper-thermal arc plasma blue-white `(0.70, 0.85, 1.00)`.
+   - $T > 2800K$: Hyper-thermal incandescent aether blue-white `(0.70, 0.85, 1.00)`.
 4. **Status & Field Vectors:**
    $$\tau_{stun} = \frac{|\vec{F}| \cdot \Delta t \cdot 0.05 + \nu \cdot 3.5}{(M_{target} + \text{Constitution} \cdot 50) \cdot 0.015}$$
    $$R_{sound} = R_0 \cdot \sqrt{|\vec{F}|} \cdot (1 - \alpha)$$

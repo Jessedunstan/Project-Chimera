@@ -60,7 +60,7 @@ public partial class MainWorld
             "crossbow" or "ballistics" or "range" or "30" => GroundedAnchor(0.0f, -5.0f, 1.2f),
             "psychology" or "colonist" or "thoughts" or "pawn" or "32" => new Vector3(_creatureAgents != null && _creatureAgents.Length > 4 ? _creatureAgents[4].Position.X : sx + 2.0f, (_creatureAgents != null && _creatureAgents.Length > 4 ? _creatureAgents[4].Position.Y : sy) + 0.2f, _creatureAgents != null && _creatureAgents.Length > 4 ? _creatureAgents[4].Position.Z : sz + 2.0f),
             "hoist" or "winch" or "cable" or "33" or "shaft" => GroundedAnchor(30.0f, -28.0f),
-            "bridge" or "drawbridge" or "atomsmasher" => GroundedAnchor(10.0f, -10.0f),
+            "bridge" or "drawbridge" or "bridgecrush" => GroundedAnchor(10.0f, -10.0f),
             "siege" or "catapult" or "ballista" => GroundedAnchor(16.0f, -14.0f),
             "chasm" or "karst" or "sinkhole" or "ravine" => GroundedAnchor(8.0f, -16.0f, 2.0f),
             "interior" or "cantilever" or "grammar" or "room" => GroundedAnchor(26.0f, 24.0f),
@@ -86,7 +86,7 @@ public partial class MainWorld
             "sh_radiance" or "radiance" => ShelterFloorCentre(),
             "seismic_shock" or "shock" => ShelterFloorCentre(),
             "spire" or "necromancer" or "tower" => _chronicleGenerator.Spires != null && _chronicleGenerator.Spires.Length > 0 ? new Vector3(_chronicleGenerator.Spires[0].LocationX, _chronicleGenerator.Spires[0].LocationY + 1.0f, _chronicleGenerator.Spires[0].LocationZ + 5.0f) : new Vector3(sx, sy + 20.0f, sz),
-            "sky" or "atmosfar" or "malachor" or "leviathan" or "46" => FindNearestSkyIslandPoint(),
+            "sky" or "spires" or "leviathan" or "46" => FindNearestSkyIslandPoint(),
             "ocean" or "ocean_waves" or "waves" => ResolveOceanVantageSpawn(),
             "deep_ocean" or "abyss" or "dive" => ResolveOceanVantageSpawn() is { } ov ? new Vector3(ov.X, _config.WaterSeaLevelY - 45.0f, ov.Z) : null,
             "fluid_vfx" or "fluid" or "vfx" or "flux" => GroundedAnchor(-28.0f, -34.0f),
@@ -183,14 +183,20 @@ public partial class MainWorld
         SetupBuildingMode();
         SetupElvenSettlement();
         SetupEvolvedLineages();
-        SetupCompanions();
+        InitializeCommandChat();
+        try
+        {
+            SetupCompanions();
+        }
+        catch (Exception ex)
+        {
+            GD.PrintErr($"[Startup] SetupCompanions failed: {ex.Message}");
+        }
         SetupHeroFate();
         SetupGrappleAndClimb();
         SetupAutoSave();
         SetupHumanCastle();
         SetupCrab();
-
-        InitializeCommandChat();
 
         InitializeNarrativeDirector();
 
@@ -237,30 +243,30 @@ public partial class MainWorld
         InitCd5To10AndOcean();
         InitializeCoopAirshipAndGateSync();
         InitMultiplayerPortal();
-        InitOrbitalBeaconRelay();
-        InitTectonicSeismicGrid();
-        InitMagneticMonorail();
-        InitAbyssalSonar();
-        InitGeothermalTurbines();
-        InitMyceliumTelegraph();
-        InitCryogenicBrinePipes();
-        InitPiezoResonators();
-        InitElectrostaticPrecipitators();
-        InitAcousticCavernSonar();
-        InitThermoelectricPeltierCoolers();
+        InitSkyMirrorBeacon();
+        InitEarthPulseLoom();
+        InitLodestoneMinecartRail();
+        InitAbyssalSoundingHorn();
+        InitMagmaVentPressureWheels();
+        InitSporeWhisperVine();
+        InitFrostLineBrineConduits();
+        InitSingingQuartzResonators();
+        InitSootWardRunes();
+        InitStoneEchoHorn();
+        InitFrostRuneChillers();
         InitBioluminescentSporeLanterns();
-        InitMagnetohydrodynamicBrinePumps();
+        InitLodestoneBrineSiphons();
         InitBarometricCavernWhistles();
-        InitSuperconductingFluxLevitation();
-        InitGeochemicalMineralPrecipitators();
-        InitMagnetocaloricCryoRegenerators();
-        InitTriboelectricDustHarvesters();
-        InitThermoacousticCryocoolers();
-        InitPiezomagneticStrainDampers();
-        InitMagnetorheologicalShockArrestors();
-        InitThermogalvanicBrineCells();
-        InitMagnetostrictiveAcousticPumps();
-        InitCryogenicSuperfluidHeatpipes();
+        InitAetherLevitationAnchor();
+        InitAlchemicalBrineCrystallizers();
+        InitLodestoneChillWheels();
+        InitFrictionRuneHarvesters();
+        InitResonantFrostChimes();
+        InitLodestonePillarWards();
+        InitQuicksilverRuneGaskets();
+        InitEmberBrineRuneCells();
+        InitSingingLodestonePumps();
+        InitGlacialAetherConduits();
         if (_isRadialHollowEarthMode)
         {
             InitRadialHollowEarth();

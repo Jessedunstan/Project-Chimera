@@ -14,13 +14,13 @@ Spells are defined as unmanaged blittable structs evaluated across discrete 60Hz
 | :--- | :--- | :--- |
 | **Vector Topology (`MagicVectorShape`)** | 0 to 5 | Geometry delivery pattern: Collimated Beam, Ballistic Orb, Conical Wave, Radial Shockwave, Celestial Cascade, Vortex Singularity. |
 | **Cascade Count (`CascadeCount`)** | 1 to 16 | Number of simultaneous bolides/missiles cascading down in celestial showers. |
-| **Substance Core (`MagicSubstanceCore`)** | 0 to 8 | Water, Magma, Granite, Steam, Lightning, Void, Force (Acoustic), Plasma (Solar). |
+| **Substance Core (`MagicSubstanceCore`)** | 0 to 8 | Water, Magma, Granite, Steam, Lightning, Void, Force (Acoustic), Sunfire (Solar). |
 | **Source Discipline (`MagicSourceDiscipline`)** | 0.0 to 1.0 | Ambient Extraction (zero mana in humid caves), Substrate Transmutation, Planar Conjuration. |
-| **Thermal Enthalpy (`TemperatureKelvin`)** | 150K to 3000K | Authentic Dwarf Fortress phase state: Cryo Ice (<273K), Liquid (273-373K), Steam (373-1100K), Magma (1050-1700K), Solar Plasma (>1700K). |
+| **Thermal Enthalpy (`TemperatureKelvin`)** | 150K to 3000K | Authentic Dwarf Fortress phase state: Cryo Ice (<273K), Liquid (273-373K), Steam (373-1100K), Magma (1050-1700K), Solar Sunfire (>1700K). |
 | **Mass Flow Rate (`MassFlowRateKgPerSec`)** | 0.1 to 100 kg/s | Continuous mass generation; determines momentum thrust ($F = \dot{m} v$) and kinetic power ($P = \frac{1}{2} \dot{m} v^2$). |
 | **Muzzle Velocity (`MuzzleVelocityMps`)** | 1.0 to 65.0 m/s | Velocity of projected stream or bolides. |
 | **Destructive Overpressure (`DestructiveYieldOverpressureKpa`)** | 0 to 50,000 kPa | Blast overpressure exceeding material yield strength pulverizes and craters geometry. |
-| **Area of Effect (`AreaOfEffectRadiusM`)** | 0.5 to 16.0 meters | Spherical blast radius, dispersion boundary, or orbital shower footprint. |
+| **Area of Effect (`AreaOfEffectRadiusM`)** | 0.5 to 16.0 meters | Spherical blast radius, dispersion boundary, or meteor-shower footprint. |
 | **Brittleness Modifier (`BrittlenessModifier`)** | 0.01 to 5.0 | Modulates material yield stress (e.g. 0.04 reduces granite yield from 4,800 kPa to 200 kPa for rapid excavation). |
 | **Gravity Tensor (`GravityTensorFactor`)** | -2.0 to +3.0 | Modulates local gravitational acceleration: -2.0g (levitation / singularity pull) to +3.0g (crushing hyper-gravity). |
 
@@ -69,7 +69,7 @@ Implemented in `src/Staging/ProceduralMagicSliders/ProceduralSpellTensorEngine.c
   where:
   - $\dot{m}$: Mass flow rate ($\text{kg/s}$).
   - $v$: Muzzle velocity ($\text{m/s}$).
-  - $c_p$: Specific heat capacity ($\text{J}/(\text{kg}\cdot\text{K})$): Water $4,184$, Magma $1,250$, Granite $790$, Steam $2,080$, Plasma $5,200$.
+  - $c_p$: Specific heat capacity ($\text{J}/(\text{kg}\cdot\text{K})$): Water $4,184$, Magma $1,250$, Granite $790$, Steam $2,080$, Sunfire $5,200$.
   - $\Delta T$: Absolute delta between spell temperature and ambient temperature $|T_{\text{spell}} - T_{\text{ambient}}|$.
   - $\Phi_{\text{entropy}}$: Caster skill efficiency penalty factor ($\Phi = 1.0 + 2.5(1 - \text{SkillRank})$).
   - Instantaneous Mana draw: $1\text{ Mana/sec}$ per $10,000\text{ Watts}$ of thermodynamic energy.

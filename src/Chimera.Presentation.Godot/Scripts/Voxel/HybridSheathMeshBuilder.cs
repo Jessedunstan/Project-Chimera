@@ -130,6 +130,13 @@ public static class HybridSheathMeshBuilder
             ProjectVertex(archetype, halfExtents, curvature01, ref d, out nd, flatNormal);
         }
 
+        Vector3 nSum = na + nb + nc + nd;
+        if ((b - a).Cross(c - a).Dot(nSum) > 0f)
+        {
+            (b, d) = (d, b);
+            (nb, nd) = (nd, nb);
+        }
+
         st.SetColor(col); st.SetNormal(na); st.AddVertex(a);
         st.SetColor(col); st.SetNormal(nb); st.AddVertex(b);
         st.SetColor(col); st.SetNormal(nc); st.AddVertex(c);

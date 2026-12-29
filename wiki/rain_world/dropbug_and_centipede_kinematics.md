@@ -10,7 +10,7 @@
 
 In Rain World, two creatures define the terror of subterranean tunnels and cavern environments:
 1. **Dropbugs (Dropwigs):** Masters of static stealth that cling upside-down to cavern ceilings, wait for unsuspecting prey to pass underneath, and drop with gravitational acceleration into an instantaneous neck-clamp grapple.
-2. **Centipedes (Centiwings, Aquapedes, Red Centipedes):** Multi-segmented arthropods with reversible bi-directional locomotion, protective chitin carapace armor, and high-voltage bio-electric shock discharges that stun or kill on dual-contact grasp.
+2. **Centipedes (Centiwings, Aquapedes, Red Centipedes):** Multi-segmented arthropods with reversible bi-directional locomotion, protective chitin carapace armor, and high-charge storm-spark discharges that stun or kill on dual-contact grasp.
 
 In Project Chimera, both creature paradigms are translated into pure unmanaged C# (.NET 8.0) operating at discrete 60Hz micro-ticks with zero heap allocations.
 
@@ -72,7 +72,7 @@ $$\text{AbsorbableEnergy} = \text{PlateHealth} \cdot \text{PlateHardness} \cdot 
 - Strikes exceeding $\text{AbsorbableEnergy}$ shatter and dislodge the plate (`HasPlate = false`), exposing vulnerable soft tissue underneath.
 
 ### 3.3 Allometric Bio-Electric Discharge
-When both ends (or 2+ segments) grasp a target entity, the centipede's bio-capacitor discharges:
+When both ends (or 2+ segments) grasp a target entity, the centipede's charge-organ discharges:
 $$V_{\text{discharge}} = V_0 \cdot \left(\frac{M_{\text{total}}}{10.0}\right)^{1.2} \cdot \text{Charge}_{01}$$
 $$E_{\text{shock}} = \frac{V_{\text{discharge}}^2}{R_{\text{internal}}} \cdot \Delta t_{\text{pulse}}$$
 - For a small centipede ($M \approx 4\text{ kg}$), $V \approx 40\text{ V}$ (non-lethal stun).
@@ -83,5 +83,5 @@ $$E_{\text{shock}} = \frac{V_{\text{discharge}}^2}{R_{\text{internal}}} \cdot \D
 
 ## 4. Universal Continuous Sliders
 - `SliderId.EcologyDropbugAmbushRadius = 421` ($1.0\text{ m} .. 6.0\text{ m}$)
-- `SliderId.EcologyCentipedeShockVoltage = 422` ($50\text{ V} .. 1000\text{ V}$)
+- `SliderId.EcologyCentipedeShockCharge = 422` ($50 .. 1000\text{ charge}$)
 - `SliderId.EcologyCentipedeCarapaceHardness = 423` ($0.5\times .. 3.0\times$)

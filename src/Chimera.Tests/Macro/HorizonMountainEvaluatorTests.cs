@@ -65,7 +65,7 @@ public sealed class HorizonMountainEvaluatorTests
     [Fact]
     public void GeologicalScanner_IntegratesWithHorizonImpostorCandidateFilter()
     {
-        var scanner = new GeologicalFormationScanner(1337UL);
+        var scanner = new StrataSurveyor(1337UL);
         var result = scanner.Scan(-8, 8, -8, 8, FormationType.All);
 
         int impostorCount = 0;

@@ -1254,7 +1254,7 @@ public sealed class RadialFloraField
                 break;
 
             case HollowBiomeKind.SunlitMesa:
-                if (archRoll < 0.58f)
+                if (archRoll < 0.62f)
                 {
                     archetype = RadialFloraArchetype.MesaSaguaroCactus;
                     heightMeters = (4.2f + (UnitFloat(h1) * 5.8f)) * heightScale;
@@ -1300,7 +1300,7 @@ public sealed class RadialFloraField
                 break;
 
             case HollowBiomeKind.AmethystCrystalGrove:
-                if (archRoll < 0.44f)
+                if (archRoll < 0.52f)
                 {
                     archetype = RadialFloraArchetype.AmethystCrystalSpire;
                     heightMeters = (6.0f + (UnitFloat(h1) * 10.0f)) * heightScale;
@@ -1308,7 +1308,7 @@ public sealed class RadialFloraField
                     trunkRadius = heightMeters * (0.12f + (UnitFloat(h1 >> 32) * 0.04f));
                     bio01 = 0.78f + (UnitFloat(h2 >> 16) * 0.22f);
                 }
-                else if (isOverworld && archRoll < 0.56f)
+                else if (isOverworld && archRoll < 0.62f)
                 {
                     archetype = RadialFloraArchetype.MegafaunaHomeTree;
                     heightMeters = 18.0f + (UnitFloat(h1) * 14.0f);
@@ -1377,7 +1377,7 @@ public sealed class RadialFloraField
         (biome == HollowBiomeKind.SunlitMesa && (material == MaterialId.SoilSand || material == MaterialId.RockSandstone)) ||
         (biome == HollowBiomeKind.VolcanicBasalt && (material == MaterialId.RockBasalt || material == MaterialId.RockObsidian || material == MaterialId.RockGranite || material == MaterialId.RockLimestone)) ||
         (biome == HollowBiomeKind.AlpinePeaks && material == MaterialId.RockGranite) ||
-        (biome == HollowBiomeKind.AmethystCrystalGrove && (material == MaterialId.GemAmethyst || material == MaterialId.GemCrystal || material == MaterialId.RockGranite || material == MaterialId.RockLimestone));
+        (biome == HollowBiomeKind.AmethystCrystalGrove && (material == MaterialId.GemAmethyst || material == MaterialId.GemCrystal || material == MaterialId.RockGranite || material == MaterialId.RockLimestone || material == MaterialId.RockBasalt));
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool IsPlantableSoil(MaterialId material) =>

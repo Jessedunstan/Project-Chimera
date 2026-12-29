@@ -239,7 +239,7 @@ public class GroundClastAndTurfWearTests
         chunk.SetVoxel(9, 12, 7, sandstone);
 
         Span<Chimera.Core.Macro.Geology.DfCaveInEvent> events = new Chimera.Core.Macro.Geology.DfCaveInEvent[16];
-        int evCount = Chimera.Core.Macro.Geology.DfStructuralIntegrityScanner.ScanAndExecuteCaveIns(world, 7, 12, 7, events, scanRadius: 4, scanHeight: 6);
+        int evCount = Chimera.Core.Macro.Geology.StonewrightIntegrityCheck.ScanAndExecuteCaveIns(world, 7, 12, 7, events, scanRadius: 4, scanHeight: 6);
 
         Assert.True(evCount >= 1);
         Assert.True(events[0].TriggeredCollapse);

@@ -229,10 +229,10 @@ public sealed class UnifiedCommanderAndElvenCanopyTests
     }
 
     [Fact]
-    public void BlueprintBuilderCrew_DfStructuralIntegrityScanner_FlagsAndBracesUnsupportedCantilevers()
+    public void BlueprintBuilderCrew_StonewrightIntegrityCheck_FlagsAndBracesUnsupportedCantilevers()
     {
         // SoilSilt has a short cantilever limit (~1.17 m), so a 2-voxel overhang exceeds max span.
-        float siltMaxSpan = DfStructuralIntegrityScanner.CalculateMaxUnsupportedSpan(MaterialId.SoilSilt);
+        float siltMaxSpan = StonewrightIntegrityCheck.CalculateMaxUnsupportedSpan(MaterialId.SoilSilt);
         Assert.InRange(siltMaxSpan, 0.5f, 2.0f);
 
         StructureBlueprint bp = CreateCantileverOverhangBlueprint(MaterialId.SoilSilt, overhangLength: 2);
@@ -270,7 +270,7 @@ public sealed class UnifiedCommanderAndElvenCanopyTests
         }
 
         Assert.True(site.IsComplete, $"Cantilever site did not finish: {site.CompletedSteps}/{site.TotalSteps}");
-        Assert.True(crew.FlaggedCantileverCount > 0, "Expected DfStructuralIntegrityScanner to flag unsupported cantilever steps.");
+        Assert.True(crew.FlaggedCantileverCount > 0, "Expected StonewrightIntegrityCheck to flag unsupported cantilever steps.");
         Assert.True(crew.BracesPlaced > 0, "Expected AutoBraceCantilevers to place grounding brace voxels.");
 
         Span<StructuralValidationFlag> flags = stackalloc StructuralValidationFlag[16];
@@ -279,8 +279,8 @@ public sealed class UnifiedCommanderAndElvenCanopyTests
         Assert.True(flags[0].Braced);
         Assert.True(flags[0].DistanceToPillar > flags[0].MaxAllowedSpan);
 
-        // Verify the braced cantilever column is grounded down to bedrock via DfStructuralIntegrityScanner.
-        Assert.True(DfStructuralIntegrityScanner.IsColumnGrounded(world, ox + 2, oy + 1, oz));
+        // Verify the braced cantilever column is grounded down to bedrock via StonewrightIntegrityCheck.
+        Assert.True(StonewrightIntegrityCheck.IsColumnGrounded(world, ox + 2, oy + 1, oz));
     }
 
     [Fact]

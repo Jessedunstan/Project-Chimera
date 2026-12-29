@@ -335,11 +335,11 @@ public sealed class BarometricCavernWhistleEngineTests
         Assert.True(stormSnap.StormAlertCount >= 1);
         Assert.True(MathF.Abs(stormNode.DraftVelocityMps) > 10.0f);
 
-        // Part B: TectonicSeismicGridEngine crustal compression & ground-piston pumping
+        // Part B: EarthPulseLoomEngine crustal compression & ground-piston pumping
         var world = new VoxelWorld();
-        var seismic = new TectonicSeismicGridEngine(
-            gridSize: TectonicSeismicGridEngine.GridSize32,
-            cellSizeMeters: TectonicSeismicGridEngine.DefaultCellSizeMeters,
+        var seismic = new EarthPulseLoomEngine(
+            gridSize: EarthPulseLoomEngine.GridSize32,
+            cellSizeMeters: EarthPulseLoomEngine.DefaultCellSizeMeters,
             gridOriginWorld: Vector3.Zero);
         var seismicWhistles = new BarometricCavernWhistleEngine();
 
@@ -450,9 +450,9 @@ public sealed class BarometricCavernWhistleEngineTests
     public void SteadyState1000Ticks_WithVoxelWorldSeismicFluxBusAndSnapshotReadback_ZeroHeapAllocationAndZeroNaNs()
     {
         var world = new VoxelWorld();
-        var seismic = new TectonicSeismicGridEngine(
-            gridSize: TectonicSeismicGridEngine.GridSize32,
-            cellSizeMeters: TectonicSeismicGridEngine.DefaultCellSizeMeters,
+        var seismic = new EarthPulseLoomEngine(
+            gridSize: EarthPulseLoomEngine.GridSize32,
+            cellSizeMeters: EarthPulseLoomEngine.DefaultCellSizeMeters,
             gridOriginWorld: Vector3.Zero);
         var weather = new AtmosphericWeatherEngine(dimX: 16, dimY: 8, dimZ: 16);
         var dfWeather = new DfAtmosphericWeatherEngine(width: 16, length: 16);

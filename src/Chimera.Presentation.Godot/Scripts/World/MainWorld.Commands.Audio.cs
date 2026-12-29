@@ -67,16 +67,17 @@ public partial class MainWorld
                 }
                 break;
 
-            case "/drone":
-            case "drone":
+            case "/hum":
+            case "hum":
                 if (_musicManager != null)
                 {
                     _musicManager.ContinuousDroneEnabled = !_musicManager.ContinuousDroneEnabled;
                     GameSettings.ContinuousDrone = _musicManager.ContinuousDroneEnabled;
                     GameSettings.Save();
-                    string droneTxt = _musicManager.ContinuousDroneEnabled ? "[color=#80d8ff]ENABLED[/color]" : "[color=#ff5252]DISABLED[/color]";
-                    _commandChat?.AddLogMessage($"♫ Continuous Cavern Drone is now: {droneTxt}");
-                    TriggerAlertBanner($"♫ Cavern Drone: {(_musicManager.ContinuousDroneEnabled ? "ON" : "OFF")}", 2.0f, new Color(0.4f, 0.8f, 1.0f));
+                    string humTxt = _musicManager.ContinuousDroneEnabled ? "[color=#80d8ff]ENABLED[/color]" : "[color=#ff5252]DISABLED[/color]";
+                    string humState = _musicManager.ContinuousDroneEnabled ? "ON" : "OFF";
+                    _commandChat?.AddLogMessage($"♫ Continuous Cavern Hum is now: {humTxt}");
+                    TriggerAlertBanner($"♫ Cavern Hum: {humState}", 2.0f, new Color(0.4f, 0.8f, 1.0f));
                 }
                 break;
 

@@ -202,7 +202,7 @@ public sealed partial class ChimeraObservatoryEngine
     private readonly PawnHealthSet[] _botPawnHealth = new PawnHealthSet[MaxBots];
     private readonly WoundTreatmentState[] _botWoundTreatment = new WoundTreatmentState[MaxBots];
     private readonly WoundInfectionState[] _botWoundInfection = new WoundInfectionState[MaxBots];
-    private RoomHvacAndSpoilageEngine _roomHvac = null!;
+    private RoomClimateAndSpoilageEngine _roomClimate = null!;
     private UnifiedEcologyRealizationBridge _ecologyBridge = null!;
     private FoodWebEcosystem _foodWeb = null!;
     private AutonomousOffscreenEcosystem _offscreenEco = null!;
@@ -270,14 +270,14 @@ public sealed partial class ChimeraObservatoryEngine
     public int TotalAnomaliesLogged { get; private set; }
     public ConditionalWorkOrderEngine WorkOrders => _workOrders;
     public HospitalTriageEngine HospitalTriage => _hospitalTriage;
-    public RoomHvacAndSpoilageEngine RoomHvac => _roomHvac;
+    public RoomClimateAndSpoilageEngine RoomClimate => _roomClimate;
     public UnifiedEcologyRealizationBridge EcologyBridge => _ecologyBridge;
     public EcologyRealizationSnapshot LastEcologySnapshot => _lastEcologySnapshot;
     public CausalFluxBus FluxBus => _fluxBus;
     public int ActiveWorkOrderCount => _activeWorkOrderCount;
     public int TotalWorkOrdersCompleted { get; private set; }
-    public int TotalBionicSurgeriesSucceeded { get; private set; }
-    public int TotalBionicSurgeriesFailed { get; private set; }
+    public int TotalRunicProstheticSurgeriesSucceeded { get; private set; }
+    public int TotalRunicProstheticSurgeriesFailed { get; private set; }
     public int TotalConceptScripts => ConceptRecognizerEngine.ScriptCount;
 
     public int TotalLockedConceptScripts
@@ -408,8 +408,8 @@ public sealed partial class ChimeraObservatoryEngine
         _treeCount = 0;
         _activeWorkOrderCount = 0;
         TotalWorkOrdersCompleted = 0;
-        TotalBionicSurgeriesSucceeded = 0;
-        TotalBionicSurgeriesFailed = 0;
+        TotalRunicProstheticSurgeriesSucceeded = 0;
+        TotalRunicProstheticSurgeriesFailed = 0;
         _counterfactualCount = 0;
         _failedNeuroticismAccum = 0.0f;
         _failedCuriosityAccum = 0.0f;
@@ -1008,8 +1008,8 @@ public sealed partial class ChimeraObservatoryEngine
                 continue;
             }
 
-            float roomThermoComfort = _roomHvac.ZoneCount > 0 && nearHearth
-                ? Math.Clamp(1.0f - MathF.Abs(_roomHvac.GetZone(0).CurrentTempK - 294.15f) / 30.0f, 0.2f, 1.0f)
+            float roomThermoComfort = _roomClimate.ZoneCount > 0 && nearHearth
+                ? Math.Clamp(1.0f - MathF.Abs(_roomClimate.GetZone(0).CurrentTempK - 294.15f) / 30.0f, 0.2f, 1.0f)
                 : 0.65f;
 
             var sensory = new SensoryMembraneInput

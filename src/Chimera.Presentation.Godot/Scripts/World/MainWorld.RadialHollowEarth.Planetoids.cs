@@ -123,6 +123,26 @@ public partial class MainWorld
     private const int RadialFloatingMonolithCount = 64;
     private const int RadialVinesPerMonolith = 9;
 
+    private static GVector3 NudgeRadialDirClearOfProofAxes(GVector3 dir, float innerR)
+    {
+        float maxChord = MathF.Min(0.65f, 220.0f / MathF.Max(1.0f, innerR));
+        float maxChordSq = maxChord * maxChord, targetChord = maxChord * 1.05f;
+        float cosTheta = 1.0f - 0.5f * targetChord * targetChord;
+        float sinTheta = MathF.Sqrt(MathF.Max(0.0f, 1.0f - cosTheta * cosTheta));
+        ReadOnlySpan<GVector3> axes = stackalloc GVector3[] { GVector3.Down, GVector3.Right, GVector3.Up };
+        for (int a = 0; a < axes.Length; a++)
+        {
+            GVector3 axis = axes[a];
+            if (dir.DistanceSquaredTo(axis) >= maxChordSq) continue;
+            GVector3 tangent = dir - axis * dir.Dot(axis);
+            tangent = tangent.LengthSquared() < 1e-6f
+                ? (MathF.Abs(axis.Z) < 0.9f ? GVector3.Back : GVector3.Right).Cross(axis).Normalized()
+                : tangent.Normalized();
+            return (axis * cosTheta + tangent * sinTheta).Normalized();
+        }
+        return dir;
+    }
+
     private static void EvaluateFloatingMonolithPlacement(
         in HollowSphereConfig config,
         int index,
@@ -139,7 +159,9 @@ public partial class MainWorld
         float y = 1.0f - (2.0f * t);
         float radXZ = MathF.Sqrt(MathF.Max(0.0f, 1.0f - y * y));
         float phi = index * goldenAngle + ((mSeed & 0xFFUL) * 0.02f);
-        dir = new GVector3(MathF.Cos(phi) * radXZ, y, MathF.Sin(phi) * radXZ).Normalized();
+        dir = NudgeRadialDirClearOfProofAxes(
+            new GVector3(MathF.Cos(phi) * radXZ, y, MathF.Sin(phi) * radXZ).Normalized(),
+            config.InnerRadius);
 
         float distFrac = (mSeed & 0xFFFFUL) / 65535.0f;
         float widthFrac = ((mSeed >> 16) & 0xFFFFUL) / 65535.0f;
@@ -245,13 +267,14 @@ public partial class MainWorld
                             float inner_amber = exp(-outer_t * 4.2) * (1.0 - outer_t);
                             float outer_mie = pow(clamp(1.0 - outer_t, 0.0, 1.0), 1.85) * smoothstep(0.0, 0.32, outer_t + 0.08);
                             float disc_suppress = mix(0.14, 1.0, smoothstep(0.18, 0.28, b_norm));
-                            ALBEDO = (vec3(1.00, 0.68, 0.20) * (inner_amber * 0.68) + vec3(0.16, 0.78, 0.90) * (outer_mie * 0.42)) * rays * disc_suppress;
-                            ALPHA = clamp((inner_amber * 0.58 + outer_mie * 0.38) * rays * disc_suppress, 0.0, 0.72);
+                            float edge_fade = pow(clamp((ndv - 0.12) / 0.88, 0.0, 1.0), 2.8);
+                            ALBEDO = (vec3(1.00, 0.68, 0.20) * (inner_amber * 0.68) + vec3(0.16, 0.78, 0.90) * (outer_mie * 0.42)) * rays * disc_suppress * edge_fade;
+                            ALPHA = clamp((inner_amber * 0.58 + outer_mie * 0.38) * rays * disc_suppress, 0.0, 0.72) * edge_fade;
                         }
                         """
                 }
             };
-            _radialDragonSunCoronaMesh = new MeshInstance3D { Name = "RadialDragonSunCorona", Position = new GVector3(c.X, c.Y, c.Z), Mesh = BuildProceduralDragonEggCwMesh(sunHaloRadius, sunHaloRadius, 40, 24), MaterialOverride = coronaMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            _radialDragonSunCoronaMesh = new MeshInstance3D { Name = "RadialDragonSunCorona", Position = new GVector3(c.X, c.Y, c.Z), Mesh = BuildCwSoftSporeSphereMesh(sunHaloRadius, latSegs: 24, lonSegs: 48), MaterialOverride = coronaMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             _radialHollowRoot.AddChild(_radialDragonSunCoronaMesh);
         }
     }
@@ -346,7 +369,15 @@ public partial class MainWorld
             }
         }
 
+        EnsureRadialSporeMotes(center, mSeed);
+        EnsureRadialCloudStrata();
+    }
+
+    private void EnsureRadialSporeMotes(GVector3 center, ulong mSeed)
+    {
+        if (_radialHollowRoot == null) return;
         const int sporeCount = 320;
+        const float goldenAngle = 2.39996323f;
         var sporeMat = new ShaderMaterial
         {
             Shader = new Shader
@@ -355,14 +386,17 @@ public partial class MainWorld
                     shader_type spatial;
                     render_mode blend_add, depth_draw_never, cull_back, unshaded;
                     void fragment() {
-                        float ndotv = max(dot(normalize(NORMAL), normalize(VIEW)), 0.0);
+                        float rim = pow(clamp(dot(normalize(NORMAL), VIEW), 0.0, 1.0), 2.5);
                         float pulse = 0.76 + 0.24 * sin(TIME * 2.2 + UV.x * 12.0 + UV.y * 7.0);
-                        ALBEDO = COLOR.rgb * (pow(ndotv, 2.2) * 0.78 + smoothstep(0.62, 0.98, ndotv) * 0.22) * 0.95 * pulse;
+                        float camDist = length(VERTEX);
+                        float camFade = smoothstep(6.0, 12.0, camDist);
+                        ALBEDO = COLOR.rgb * rim * 0.90 * pulse * camFade;
+                        ALPHA = rim * camFade * 0.25;
                     }
                     """
             }
         };
-        _radialSporeMoteMultiMesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, InstanceCount = sporeCount, VisibleInstanceCount = sporeCount, Mesh = BuildCwSoftSporeSphereMesh(radius: 0.32f, latSegs: 6, lonSegs: 10) };
+        _radialSporeMoteMultiMesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, InstanceCount = sporeCount, VisibleInstanceCount = sporeCount, Mesh = BuildCwSoftSporeSphereMesh(radius: 0.09f, latSegs: 6, lonSegs: 10) };
         _radialSporeMoteInst = new MultiMeshInstance3D { Name = "RadialBioluminescentSporeMotes", Multimesh = _radialSporeMoteMultiMesh, MaterialOverride = sporeMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         _radialHollowRoot.AddChild(_radialSporeMoteInst);
 
@@ -377,12 +411,10 @@ public partial class MainWorld
             GVector3 dir = new GVector3(MathF.Cos(phi) * radXZ, y, MathF.Sin(phi) * radXZ).Normalized();
             float distFrac = ((mSeed >> 8) & 0xFFFFUL) / 65535.0f;
             float dist = (i % 3 == 0) ? shellBandStart + distFrac * (maxSporeDist - shellBandStart) : minSporeDist + distFrac * (maxSporeDist - minSporeDist);
-            float s = 0.65f + (((mSeed >> 24) & 0xFFFFUL) / 65535.0f) * 0.95f;
+            float s = 0.55f + (((mSeed >> 24) & 0xFFFFUL) / 65535.0f) * 0.45f;
             _radialSporeMoteMultiMesh.SetInstanceTransform(i, new Transform3D(Basis.FromScale(new GVector3(s, s, s)), center + dir * dist));
             _radialSporeMoteMultiMesh.SetInstanceColor(i, (i % 3) switch { 0 => new GColor(0.24f, 1.0f, 0.90f), 1 => new GColor(0.72f, 0.44f, 1.0f), _ => new GColor(0.34f, 1.0f, 0.56f) });
         }
-
-        EnsureRadialCloudStrata();
     }
 
     private void EnsureRadialCloudStrata()
@@ -410,7 +442,8 @@ public partial class MainWorld
                         float fresnelFade = pow(ndotv, 1.05);
                         float radialFade = smoothstep(1.0, 0.12, UV.x);
                         float wisp = 0.72 + 0.28 * sin(UV.y * 12.56637 + TIME * 0.26 + UV.x * 4.5) * cos(UV.x * 6.28318 - TIME * 0.18);
-                        ALPHA = clamp(fresnelFade * radialFade * wisp * 0.32, 0.0, 0.32);
+                        float camDist = length(VERTEX);
+                        ALPHA = clamp(fresnelFade * radialFade * wisp * 0.32, 0.0, 0.32) * smoothstep(3.0, 8.0, camDist);
                         ALBEDO = mix(COLOR.rgb, vec3(0.76, 0.88, 0.94), 0.65);
                     }
                     """
@@ -422,8 +455,12 @@ public partial class MainWorld
 
         const float goldenAngle = 2.39996323f;
         GVector3 center = new(_radialHollowConfig.SphereCenter.X, _radialHollowConfig.SphereCenter.Y, _radialHollowConfig.SphereCenter.Z);
-        float maxDist = _radialHollowConfig.InnerRadius >= 1500.0f ? _radialHollowConfig.InnerRadius - 140.0f : MathF.Min(330.0f, MathF.Max(155.0f, _radialHollowConfig.InnerRadius - 18.0f));
-        float minDist = _radialHollowConfig.InnerRadius >= 1500.0f ? MathF.Max(1750.0f, _radialHollowConfig.InnerRadius * 0.42f) : MathF.Min(140.0f, maxDist - 10.0f);
+        float maxDist = _radialHollowConfig.InnerRadius >= 1500.0f
+            ? _radialHollowConfig.InnerRadius - 140.0f
+            : MathF.Min(330.0f, MathF.Max(64.0f, _radialHollowConfig.InnerRadius - 24.0f));
+        float minDist = _radialHollowConfig.InnerRadius >= 1500.0f
+            ? MathF.Min(maxDist - 20.0f, MathF.Max(1350.0f, _radialHollowConfig.InnerRadius * 0.42f))
+            : MathF.Min(140.0f, maxDist - 12.0f);
         float cloudRadiusMul = _radialHollowConfig.InnerRadius >= 1500.0f ? Math.Clamp(_radialHollowConfig.InnerRadius / 1100.0f, 1.0f, 6.0f) : 1.0f;
         float bandSpan = MathF.Max(10.0f, maxDist - minDist) / 3.0f;
 
@@ -432,13 +469,28 @@ public partial class MainWorld
             cSeed = HollowEarthSeedMirror.SplitMix64(cSeed);
             float t = (i + 0.5f) / cloudCount, y = 1.0f - (2.0f * t), radXZ = MathF.Sqrt(MathF.Max(0.0f, 1.0f - y * y));
             float phi = i * goldenAngle + ((cSeed & 0xFFUL) * 0.025f);
-            GVector3 dir = new GVector3(MathF.Cos(phi) * radXZ, y, MathF.Sin(phi) * radXZ).Normalized();
+            GVector3 dir = NudgeRadialDirClearOfProofAxes(
+                new GVector3(MathF.Cos(phi) * radXZ, y, MathF.Sin(phi) * radXZ).Normalized(),
+                _radialHollowConfig.InnerRadius);
             int band = i % 3;
             float orbitDist = minDist + (band + (((cSeed >> 8) & 0xFFFFUL) / 65535.0f)) * bandSpan;
             float radius = (24.0f + (((cSeed >> 24) & 0xFFFFUL) / 65535.0f) * 31.0f) * cloudRadiusMul;
             float yawJitter = (((cSeed >> 40) & 0xFFFFUL) / 65535.0f) * MathF.Tau;
             GVector3 up = -dir, refFwd = MathF.Abs(up.Y) < 0.9f ? GVector3.Forward : GVector3.Right;
             GVector3 right = refFwd.Cross(up).Normalized(), fwd = right.Cross(up).Normalized();
+            // Enforce >= 12m clearance from both InnerRadius and local shell relief across the full cloud footprint
+            float tanStep = radius / MathF.Max(40.0f, orbitDist);
+            SVector3 sCenter = new(dir.X, dir.Y, dir.Z), sRight = new(right.X, right.Y, right.Z), sFwd = new(fwd.X, fwd.Y, fwd.Z);
+            float minLocalShellR = HollowSphereGenerator.EvaluateLocalInnerRadius(in _radialHollowConfig, sCenter);
+            minLocalShellR = MathF.Min(minLocalShellR, HollowSphereGenerator.EvaluateLocalInnerRadius(in _radialHollowConfig, SVector3.Normalize(sCenter + sRight * tanStep)));
+            minLocalShellR = MathF.Min(minLocalShellR, HollowSphereGenerator.EvaluateLocalInnerRadius(in _radialHollowConfig, SVector3.Normalize(sCenter - sRight * tanStep)));
+            minLocalShellR = MathF.Min(minLocalShellR, HollowSphereGenerator.EvaluateLocalInnerRadius(in _radialHollowConfig, SVector3.Normalize(sCenter + sFwd * tanStep)));
+            minLocalShellR = MathF.Min(minLocalShellR, HollowSphereGenerator.EvaluateLocalInnerRadius(in _radialHollowConfig, SVector3.Normalize(sCenter - sFwd * tanStep)));
+            float capR = MathF.Min(_radialHollowConfig.InnerRadius, minLocalShellR) - 12.0f;
+            radius = MathF.Min(radius, MathF.Max(10.0f, capR * 0.45f));
+            float targetBound = MathF.Max(20.0f, capR - (0.14f * radius));
+            float maxSafeOrbit = MathF.Sqrt(MathF.Max(100.0f, (targetBound * targetBound) - (radius * radius)));
+            orbitDist = MathF.Min(orbitDist, maxSafeOrbit);
             Basis orient = new Basis(right, up, fwd).Rotated(up, yawJitter).ScaledLocal(new GVector3(radius, radius, radius));
             _radialCloudStrataMultiMesh.SetInstanceTransform(i, new Transform3D(orient, center + dir * orbitDist));
             _radialCloudStrataMultiMesh.SetInstanceColor(i, band switch { 0 => new GColor(0.84f, 0.90f, 0.92f), 1 => new GColor(0.76f, 0.88f, 0.94f), _ => new GColor(0.70f, 0.86f, 0.94f) });
@@ -968,12 +1020,15 @@ public partial class MainWorld
                     v_custom = INSTANCE_CUSTOM;
                 }
                 void fragment() {
-                    float streak = 0.55 + 0.45 * sin(UV.x * 22.0 + sin(UV.y * 8.0 - TIME * 4.5)) * cos(UV.y * 14.0 - TIME * 6.2);
-                    float edge = smoothstep(0.0, 0.22, UV.x) * smoothstep(1.0, 0.78, UV.x);
-                    float ends = smoothstep(0.0, 0.06, UV.y) * smoothstep(1.0, 0.85, UV.y);
-                    vec3 col = mix(COLOR.rgb, vec3(0.86, 0.98, 1.0), clamp(streak * 0.65, 0.0, 1.0));
+                    float camDist = length(VERTEX);
+                    float hfDamp = 1.0 - smoothstep(350.0, 1400.0, camDist) * 0.85;
+                    float streakWave = sin(UV.x * 16.0 + sin(UV.y * 6.0 - TIME * 4.2)) * cos(UV.y * 10.0 - TIME * 5.8);
+                    float streak = 0.68 + 0.32 * streakWave * hfDamp;
+                    float edge = smoothstep(0.0, 0.36, UV.x) * smoothstep(1.0, 0.64, UV.x);
+                    float ends = smoothstep(0.0, 0.10, UV.y) * smoothstep(1.0, 0.80, UV.y);
+                    vec3 col = mix(COLOR.rgb, vec3(0.86, 0.98, 1.0), clamp(streak * 0.60, 0.0, 1.0));
                     ALBEDO = col;
-                    ALPHA = clamp((0.32 + 0.34 * streak) * edge * ends * max(0.35, v_custom.x), 0.0, 0.72);
+                    ALPHA = clamp((0.30 + 0.32 * streak) * edge * ends * max(0.35, v_custom.x), 0.0, 0.68);
                 }
                 """
         };
@@ -1084,7 +1139,7 @@ public partial class MainWorld
                 {
                     ref readonly var wf = ref _radialPlanetoidWfSnap[i];
                     if (wf.Active == 0) continue;
-                    _radialPlanetoidWfMultiMesh.SetInstanceTransform(vis, new Transform3D(BuildRightHandedBasis(-new GVector3(wf.RadialOutwardDir.X, wf.RadialOutwardDir.Y, wf.RadialOutwardDir.Z), GVector3.Forward, new GVector3(wf.WidthMeters, wf.DropDistanceMeters, wf.WidthMeters * 0.5f)), new GVector3(wf.SourcePosition.X, wf.SourcePosition.Y, wf.SourcePosition.Z)));
+                    _radialPlanetoidWfMultiMesh.SetInstanceTransform(vis, new Transform3D(BuildRightHandedBasis(-new GVector3(wf.RadialOutwardDir.X, wf.RadialOutwardDir.Y, wf.RadialOutwardDir.Z), GVector3.Forward, new GVector3(wf.WidthMeters * 1.8f, wf.DropDistanceMeters, wf.WidthMeters * 0.9f)), new GVector3(wf.SourcePosition.X, wf.SourcePosition.Y, wf.SourcePosition.Z)));
                     _radialPlanetoidWfMultiMesh.SetInstanceColor(vis, new GColor(0.24f, 0.82f, 0.96f));
                     _radialPlanetoidWfMultiMesh.SetInstanceCustomData(vis++, new GColor(0.85f, wf.PlumePhase, 0f, 0f));
                 }
@@ -1143,6 +1198,10 @@ public partial class MainWorld
             }
         }
 
+        if (_radialBossCrystalInst != null && IsInstanceValid(_radialBossCrystalInst))
+        {
+            _radialBossCrystalInst.Visible = !_autoCaptureRadialBiomeProof;
+        }
         if (_radialBossCrystalMultiMesh != null)
         {
             ulong h = basisHash;
@@ -1169,9 +1228,9 @@ public partial class MainWorld
 
         if (_radialBossCoreInst != null && IsInstanceValid(_radialBossCoreInst))
         {
-            bool vis = _radialBossSnap.TotalWeakpoints > 0 && _radialBossSnap.BossDefeated == 0;
+            bool vis = !_autoCaptureRadialBiomeProof && _radialBossSnap.TotalWeakpoints > 0 && _radialBossSnap.BossDefeated == 0;
             ulong ch = vis ? MixFloatHash(MixSprintHash(basisHash, 1UL), _radialBossSnap.PulsePhase) : 0UL;
-            if (firstSync || ch != _lastBossCoreHash)
+            if (firstSync || ch != _lastBossCoreHash || (!vis && _radialBossCoreInst.Visible))
             {
                 _lastBossCoreHash = ch;
                 _radialBossCoreInst.Visible = vis;
@@ -1185,9 +1244,9 @@ public partial class MainWorld
 
         if (_radialBossShockwaveInst != null && IsInstanceValid(_radialBossShockwaveInst))
         {
-            bool vis = _radialBossShockwaveSnap.Active != 0;
+            bool vis = !_autoCaptureRadialBiomeProof && _radialBossShockwaveSnap.Active != 0;
             ulong sh = vis ? MixFloatHash(MixSprintHash(basisHash, 1UL), _radialBossShockwaveSnap.CurrentRadiusMeters) : 0UL;
-            if (firstSync || sh != _lastShockwaveHash)
+            if (firstSync || sh != _lastShockwaveHash || (!vis && _radialBossShockwaveInst.Visible))
             {
                 _lastShockwaveHash = sh;
                 _radialBossShockwaveInst.Visible = vis;

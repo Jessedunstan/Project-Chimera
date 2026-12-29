@@ -137,14 +137,14 @@ Explore the specialized deep-dive articles for every facet of the Dwarf Fortress
 15. [**Drainage Basins & Fluvial Erosion**](drainage_basins_and_fluvial_erosion.md)  
     Worldgen fluvial hydrology, D8 steepest descent drainage routing, cumulative catchment basin accumulation, and stream power bedrock canyon incision.
 
-16. [**Traps, Bridges & Atom-Smasher Physics**](traps_and_bridge_engineering.md)  
-    Retracting and raising drawbridges, pressure plate triggers (weight & fluid), and the canonical Dwarven Atom Smasher infinite compressive crush physics.
+16. [**Traps, Bridges & Bridge-Crusher Physics**](traps_and_bridge_engineering.md)  
+    Retracting and raising drawbridges, pressure plate triggers (weight & fluid), and the canonical Dwarven Bridge-Crusher infinite compressive crush physics.
 
 17. [**Procedural Forgotten Beasts & Titans**](procedural_beasts_and_titans.md)  
     Combinatorial generation from physical material tensors, unmanaged anatomical morphology, mass and volume scaling, and biochemical syndrome attack vectors (rot dust, deadly webs, toxic stings).
 
 18. [**Metallurgical Smelting & Alloy Reactions**](metallurgy_and_alloy_reactions.md)  
-    Arrhenius thermal reaction kinetics, stoichiometric alloy recipes (Bronze, Bismuth Bronze, Brass, Electrum, Steel), flux stone catalysis (calcite, marble, limestone), and crucible thermal gating in Degrees Urist.
+    Thermal reaction kinetics, stoichiometric alloy recipes (Bronze, Bismuth Bronze, Brass, Electrum, Steel), flux stone catalysis (calcite, marble, limestone), and crucible thermal gating in Degrees Urist.
 
 19. [**Fermentation, Brewing & Alcohol Chemistry**](fermentation_and_brewing_chemistry.md)  
     Subterranean fungal fermentation (Plump Helmet wine, Cave Wheat beer, Pig Tail ale, Sweet Pod rum), continuous enzyme kinetics, seed preservation invariants, dwarven alcohol dependency, and BAC clearance curves.

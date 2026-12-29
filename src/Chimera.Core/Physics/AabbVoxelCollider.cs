@@ -101,7 +101,7 @@ public static class AabbVoxelCollider
 
         if (carriedMalachorMassKg > 0.001f)
         {
-            var mag = MalachorMagneticBuoyancyEngine.EvaluateCarriedBuoyancy(bodyDryMassKg, carriedMalachorMassKg, body.Position.Y, liftMalachorMassKg);
+            var mag = ShatteredSpireBuoyancyEngine.EvaluateCarriedBuoyancy(bodyDryMassKg, carriedMalachorMassKg, body.Position.Y, liftMalachorMassKg);
             gravity *= mag.EffectiveGravityScale;
             if (mag.EffectiveGravityScale <= 0.05f)
             {

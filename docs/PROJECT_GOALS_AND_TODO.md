@@ -32,7 +32,7 @@ When automating (`/do-all`, `/goal`, or autonomous sprints) without the owner pr
     - Wired Hero + `VoxelWorld` / `AabbVoxelCollider` physical collision for `ProvingGroundsGraduated`, `UnifiedPhysicsGraduated`, `ThermalNecroGraduated`, `AssetStudioGraduated`, `CampfireAndAbyss`, `PortalsAndGuild`, `TestSeedSnowTestSite`, `Cd5To10AndOcean` (`JailCell`/`Wyvern`/`Submarine`/`Airship`), and `PhaseEHeroTraversalCombat` overlay targets; replaced `ApexCavernEcologyPresenter` `AddBox`/`BuildCwBoxArrayMesh` rigs with `ToolMicroVoxel` + `VoxelToolMeshBuilder` micro-voxel rigs.
 13. **Giant/Alien Chlorophyll & SpeedTree Forest Overhaul + Branch Integrations:** **DONE 2026-12-28:**
     - Upgraded `ProceduralTreeGenomeEngine` (14 giant/alien chlorophyll & SpeedTree-grade species), `NaturalForestPlacementEngine`, `MicroVoxelForestPresenter`, and `nature_microvoxel_tree.gdshader` for organic multi-tier foliage crowns and micro-voxel canopy lighting (`MainWorld.TreeLeavesProof.cs`).
-    - Integrated `branch_shaun_electrostatic_dust_precipitators` (`ElectrostaticDustPrecipitatorEngine`, `MainWorld.ElectrostaticPrecipitators.cs`) and `branch_shaun_acoustic_cavern_sonar` (`AcousticCavernSonarEngine`, `MainWorld.AcousticCavernSonar.cs`).
+    - Integrated `branch_shaun_soot_ward_runes` (`SootWardRuneEngine`, `MainWorld.SootWardRunes.cs`) and `branch_shaun_stone_echo_horns` (`StoneEchoHornEngine`, `MainWorld.StoneEchoHorn.cs`).
 
 ---
 
@@ -56,7 +56,7 @@ When automating (`/do-all`, `/goal`, or autonomous sprints) without the owner pr
   2. Convert the 44 static source-scan tests into real runtime behavioral tests. **DONE 2026-12-10:** the 10,000-tick multi-system chaos fuzz test (`TenThousandTickChaosFuzzTests`).
 
 ### Pillar 2: Commander Building Mode (`[V]` Key) & Settlement Loop
-- **Current Gap:** `[V]` camera toggle, `BlueprintCatalog`, `HolographicBlueprintProjector`, `ArchitectMenu`, and `ColonyDesignationRegistry` exist, but end-to-end blueprint placement + pledged-companion construction + room/settlement habitation is not wired.
+- **Current Gap:** `[V]` camera toggle, `BlueprintCatalog`, `AetherBlueprintProjector`, `ArchitectMenu`, and `ColonyDesignationRegistry` exist, but end-to-end blueprint placement + pledged-companion construction + room/settlement habitation is not wired.
 - **Do First:**
   1. **DONE 2026-12-10 (PR `feat/building-mode-1`):** `BlueprintCatalog` placement in `[V]` Commander Mode (`MainWorld.BuildingMode.cs` + `BlueprintConstructionSite.cs`); players place multi-voxel blueprints in `TEST SEED 3249654f4f44954`.
   2. **DONE 2026-12-10 (PR `feat/building-mode-2`):** `BlueprintBuilderCrew` (7 builders) hauls matching `MaterialId` block units from `ConstructionMaterialStockpile` and constructs the blueprint voxels on `StartSimulationWorker`. Open: a mining/hauling supply loop for the stockpile and scaffolds (backlog `BM-3`).

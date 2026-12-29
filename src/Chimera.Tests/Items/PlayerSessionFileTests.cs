@@ -122,7 +122,7 @@ public sealed class PlayerSessionFileTests
     public void CorruptBackpack_WrongMassValue_IsRefused()
     {
         var bag = NewBackpack();
-        var shard = SimItemOwnershipEngine.CreateInstance(SimItemArchetypeId.MalachorVShard);
+        var shard = SimItemOwnershipEngine.CreateInstance(SimItemArchetypeId.ShatteredSpireShard);
         bag.TryInsertItem(ref shard, out _);
         string text = PlayerSessionFile.Write(new PlayerSessionState(Seed, 1f, 70f, 1f, 0f, 0f, 1, 0L), bag);
         Assert.True(PlayerSessionFile.TryRead(text, Seed, out var loaded));

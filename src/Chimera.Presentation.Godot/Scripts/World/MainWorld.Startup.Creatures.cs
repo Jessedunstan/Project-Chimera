@@ -311,8 +311,8 @@ public partial class MainWorld
         InitializeEcosystemFoodWeb(playerBaseX, playerBaseZ);
         InitializePawnMind(playerBaseX, playerBaseZ);
         InitializePhysicsAndMath(playerBaseX, playerBaseZ);
-        InitializeHospitalAndBionics();
-        InitializeWorkOrdersAndHvac();
+        InitializeHospitalAndRunicProsthetics();
+        InitializeWorkOrdersAndClimate();
         InitializeEcologyBridge();
         InitializeMindBridge();
         InitializeClusterCollapseAndAutoConvert();

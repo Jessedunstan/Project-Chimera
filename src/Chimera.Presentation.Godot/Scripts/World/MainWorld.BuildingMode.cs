@@ -17,30 +17,30 @@ using SVector3 = System.Numerics.Vector3;
 namespace Chimera.Presentation.Godot.World;
 
 /// <summary>
-/// Commander Building Mode: [V] (Commander) -> Architect dock -> [Blueprints] -> hologram -> Left-Click.
+/// Commander Building Mode: [V] (Commander) -> Architect dock -> [Blueprints] -> aether projection -> Left-Click.
 /// A placed blueprint becomes a <see cref="BlueprintConstructionSite"/>. The builder crew
 /// (<see cref="BlueprintBuilderCrew"/>) carries block units from the colony stockpile to the site and places
 /// them from the bottom layer up as real architectural voxels in <see cref="VoxelWorld"/> (Laws IV and IX).
 /// In Creative mode the site assembles itself (one voxel per tick, no materials).
-/// Main thread: hologram, input, HUD, carried-block visuals. Simulation worker: crew, stockpile, all voxel writes.
+/// Main thread: aether projection, input, HUD, carried-block visuals. Simulation worker: crew, stockpile, all voxel writes.
 /// </summary>
 public partial class MainWorld
 {
     private readonly record struct PendingBlueprintPlacement(StructureBlueprint Blueprint, int OriginX, int OriginY, int OriginZ, int RotationSteps);
 
-    private HolographicBlueprintProjector? _blueprintProjector;
+    private AetherBlueprintProjector? _blueprintProjector;
     private readonly ColonyConstructionLedger _constructionLedger = new();
     private readonly ConcurrentQueue<PendingBlueprintPlacement> _pendingBlueprintPlacements = new();
     private readonly BlueprintBuildStep[] _constructionModifiedScratch = new BlueprintBuildStep[ColonyConstructionLedger.MaxActiveSites];
 
     // Written by the simulation worker, read by the HUD and the proof capture on the main thread.
     private volatile string _constructionHudStatus = "No active sites";
-    private volatile string _constructionStructuralStatus = "DF Structural: ready";
+    private volatile string _constructionStructuralStatus = "Stonewright: ready";
     private volatile int _constructionCompletedSites;
     private volatile int _constructionActiveSites;
     private volatile float _constructionLeadSiteProgress;
 
-    // --- DfStructuralIntegrityScanner hologram cache + Unified [V] Commander (DF + Elven + Crimson Sky) ---
+    // --- StonewrightIntegrityCheck aether projection cache + Unified [V] Commander (DF + Elven + Crimson Sky) ---
     private enum CommanderDomain : byte { DwarvenFortress = 0, ElvenTreehouse = 1, CrimsonSkyIsland = 2 }
     private enum UnifiedDesignationTool : byte { None = 0, DfRoomDig = 1, DfFloorBuild = 2, ElvenTalanDesignate = 3, ElvenSongBuild = 4, ElvenTendGrove = 5, ElvenForageCanopy = 6, SkyDeckBrace = 7, SkyTetherExtend = 8 }
     private readonly record struct BlueprintStructuralReport(bool IsSupported, int UnsupportedCantileverCells, int MaxOverhangVoxels, float MaxAllowedSpanMeters, string StatusText);
@@ -160,7 +160,7 @@ public partial class MainWorld
 
     private void SetupBuildingMode()
     {
-        _blueprintProjector = new HolographicBlueprintProjector { Name = "BlueprintProjector" };
+        _blueprintProjector = new AetherBlueprintProjector { Name = "BlueprintProjector" };
         AddChild(_blueprintProjector);
 
         _blueprintStructuralTag = new Label3D
@@ -519,12 +519,12 @@ public partial class MainWorld
                     }
                     OnSolidVoxelPlacedPressurizedHydrology(step.X, step.Y, step.Z, step.Material);
                     if (step.Action == BlueprintBuildAction.PlaceSolid && !step.IsFoundationPlinth &&
-                        !DfStructuralIntegrityScanner.CheckStructuralIntegrity(_voxelWorld, step.X, step.Y, step.Z, out int distToPillar, out float maxSpan, maxSearchRadius: 8))
+                        !StonewrightIntegrityCheck.CheckStructuralIntegrity(_voxelWorld, step.X, step.Y, step.Z, out int distToPillar, out float maxSpan, maxSearchRadius: 8))
                     {
                         _constructionStructuralStatus = $"⚠ Real-time cantilever stress at ({step.X},{step.Y},{step.Z}): {(distToPillar == int.MaxValue ? "floating" : $"{distToPillar}m")} > {maxSpan:F1}m";
                         if (distToPillar == int.MaxValue)
                         {
-                            DfStructuralIntegrityScanner.ScanAndExecuteCaveIns(_voxelWorld, step.X, step.Y, step.Z, _quarryCaveInScratch.AsSpan());
+                            StonewrightIntegrityCheck.ScanAndExecuteCaveIns(_voxelWorld, step.X, step.Y, step.Z, _quarryCaveInScratch.AsSpan());
                             _lastMiningFeedback = _constructionStructuralStatus;
                         }
                     }
@@ -639,7 +639,7 @@ public partial class MainWorld
             bool breachedPressurized = OnVoxelMinedPressurizedHydrology(e.X, e.Y, e.Z, _currentSimMicroTick, out float pressHeadKPa);
             bool breachedLocal = SubterraneanHydrologyCoupler.PropagateLocalVoxelBreach(_voxelWorld, e.X, e.Y, e.Z, out float breachKPa);
             breachKPa = MathF.Max(breachKPa, pressHeadKPa);
-            int caveIns = Chimera.Core.Macro.Geology.DfStructuralIntegrityScanner.ScanAndExecuteCaveIns(_voxelWorld, e.X, e.Y, e.Z, _quarryCaveInScratch.AsSpan());
+            int caveIns = Chimera.Core.Macro.Geology.StonewrightIntegrityCheck.ScanAndExecuteCaveIns(_voxelWorld, e.X, e.Y, e.Z, _quarryCaveInScratch.AsSpan());
             TriggerGranularAvalancheFromMining(e.X, e.Y, e.Z, e.Material);
             NotifyElvesOfBrokenVoxel(e.X, e.Y, e.Z);
             TriggerVolumetricAcousticImpulse(e.X, e.Y, e.Z, e.Material);
@@ -1174,7 +1174,7 @@ public partial class MainWorld
             _decisionSnapshotBuffers[front].AsSpan(0, Math.Min(_decisionSnapshotCount, _decisionSnapshotBuffers[front].Length)));
     }
 
-    // --- DfStructuralIntegrityScanner Hologram Evaluation & Unified [V] Commander Dock ---
+    // --- StonewrightIntegrityCheck Hologram Evaluation & Unified [V] Commander Dock ---
 
     private void UpdateBlueprintStructuralHologram()
     {
@@ -1199,7 +1199,7 @@ public partial class MainWorld
 
     private BlueprintStructuralReport EvaluateBlueprintStructuralIntegrity(BlueprintLayout layout, int originX, int originY, int originZ)
     {
-        if (_voxelWorld == null) return new BlueprintStructuralReport(true, 0, 0, 4.0f, "DF Structural: world pending");
+        if (_voxelWorld == null) return new BlueprintStructuralReport(true, 0, 0, 4.0f, "Stonewright: world pending");
         var cells = layout.Cells;
         var solidSet = new System.Collections.Generic.HashSet<(int X, int Y, int Z)>(cells.Length);
         var supportedSet = new System.Collections.Generic.HashSet<(int X, int Y, int Z)>(cells.Length);
@@ -1209,7 +1209,7 @@ public partial class MainWorld
         {
             if (cells[i].Action != BlueprintBuildAction.PlaceSolid) continue;
             int wx = originX + cells[i].RelX, wy = originY + cells[i].RelY, wz = originZ + cells[i].RelZ;
-            if (!solidSet.Contains((wx, wy - 1, wz)) && DfStructuralIntegrityScanner.IsColumnGrounded(_voxelWorld, wx, wy - 1, wz)) supportedSet.Add((wx, wy, wz));
+            if (!solidSet.Contains((wx, wy - 1, wz)) && StonewrightIntegrityCheck.IsColumnGrounded(_voxelWorld, wx, wy - 1, wz)) supportedSet.Add((wx, wy, wz));
         }
         bool progressed = true;
         while (progressed)
@@ -1225,11 +1225,11 @@ public partial class MainWorld
             if (cells[i].Action != BlueprintBuildAction.PlaceSolid) continue;
             int wx = originX + cells[i].RelX, wy = originY + cells[i].RelY, wz = originZ + cells[i].RelZ;
             if (supportedSet.Contains((wx, wy, wz))) continue;
-            float maxSpan = DfStructuralIntegrityScanner.CalculateMaxUnsupportedSpan(cells[i].Material);
+            float maxSpan = StonewrightIntegrityCheck.CalculateMaxUnsupportedSpan(cells[i].Material);
             minSpanLimit = MathF.Min(minSpanLimit, maxSpan);
             int bestDist = int.MaxValue;
             foreach (var sup in supportedSet) bestDist = Math.Min(bestDist, Math.Abs(sup.X - wx) + Math.Abs(sup.Y - wy) + Math.Abs(sup.Z - wz));
-            if (bestDist == int.MaxValue && DfStructuralIntegrityScanner.CheckStructuralIntegrity(_voxelWorld, wx, wy - 1, wz, out int wDist, out float wSpan, 8))
+            if (bestDist == int.MaxValue && StonewrightIntegrityCheck.CheckStructuralIntegrity(_voxelWorld, wx, wy - 1, wz, out int wDist, out float wSpan, 8))
             {
                 bestDist = wDist + 1;
                 maxSpan = MathF.Min(maxSpan, wSpan);
@@ -1237,11 +1237,11 @@ public partial class MainWorld
             maxOverhang = Math.Max(maxOverhang, bestDist == int.MaxValue ? 99 : bestDist);
             if (bestDist == int.MaxValue) { unsupported++; continue; }
             var tensor = MaterialRegistry.GetProperties(cells[i].Material).ToDfMaterialTensor();
-            if (DfStructuralIntegrityScanner.EvaluateCeilingSupport(in tensor, wx, wy, wz, bestDist).TriggeredCollapse || bestDist > maxSpan) unsupported++;
+            if (StonewrightIntegrityCheck.EvaluateCeilingSupport(in tensor, wx, wy, wz, bestDist).TriggeredCollapse || bestDist > maxSpan) unsupported++;
         }
         float spanDisplay = minSpanLimit == float.MaxValue ? 3.5f : minSpanLimit;
         string text = unsupported == 0
-            ? $"✔ DF Structural: SUPPORTED (max cantilever {maxOverhang}/{spanDisplay:F1}m)"
+            ? $"✔ Stonewright: SUPPORTED (max cantilever {maxOverhang}/{spanDisplay:F1}m)"
             : $"⚠ CANTILEVER WARNING: {unsupported} unsupported cell(s) (span {maxOverhang}m > {spanDisplay:F1}m — brace/pillar needed)";
         return new BlueprintStructuralReport(unsupported == 0, unsupported, maxOverhang, spanDisplay, text);
     }
@@ -1260,7 +1260,7 @@ public partial class MainWorld
         headerRow.AddThemeConstantOverride("separation", 6);
         vbox.AddChild(headerRow);
         _unifiedDomainButtons = new Button[3];
-        string[] domainLabels = { "⛏ DF Fortress", "🌲 Elven Treehouse", "⛵ Crimson Sky" };
+        string[] domainLabels = { "⛏ Dwarven Fortress", "🌲 Elven Treehouse", "⛵ Crimson Sky" };
         for (int i = 0; i < 3; i++)
         {
             var dom = (CommanderDomain)i;
@@ -1376,7 +1376,7 @@ public partial class MainWorld
                     _colonyRegistry.AddDesignation(in order);
                 }
             _designationOverlay?.Redraw();
-            _lastMiningFeedback = $"DF {(isFloor ? "Room Floor" : "Room Dig")} designated (9 voxels at Y={wy})";
+            _lastMiningFeedback = $"Dwarven {(isFloor ? "Room Floor" : "Room Dig")} designated (9 voxels at Y={wy})";
             return true;
         }
         int jobIdx = FindNearestElvenJob(wx, wy, wz);

@@ -57,7 +57,7 @@ public enum SimItemArchetypeId : ushort
     // --- Lighting, Utility & Containers (DF / MC) ---
     MinersSafetyTorch = 34,
     SoulSoilLantern = 35,
-    DiagnosticBioScanner = 36,
+    BestiaryLoreLens = 36,
     IronBandedWaterBucket = 37,
     VolcanicMagmaCrucible = 38,
     ExpeditionRucksack = 39,
@@ -87,7 +87,7 @@ public enum SimItemArchetypeId : ushort
 
     // --- Runic Artifacts & Atmospheric Moisture Transducers (Law XI & Scenario 37/35) ---
     RunicSpringBucket = 57,
-    MalachorVShard = 58,
+    ShatteredSpireShard = 58,
 
     // --- Dwarven Brews, Crafted Artifacts & Strange Mood Demand Materials (P1-B) ---
     DwarvenWine = 59,

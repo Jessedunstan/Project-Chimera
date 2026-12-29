@@ -40,7 +40,7 @@ public partial class MainWorld
     private int _round4TradesBefore;
     private float _round4LightBefore;
     private float _round4LightBaseBefore;
-    private MalachorBuoyancyState _round4PlainLift;
+    private ShatteredSpireBuoyancyState _round4PlainLift;
     private float _round4PlainMassKg;
     private int _round4Keeper = -1;
     private int _round4Store = -1;
@@ -96,7 +96,7 @@ public partial class MainWorld
                     var stone = SimItemOwnershipEngine.CreateInstance(SimItemArchetypeId.Runestone, quality: SimItemQuality.Standard);
                     _heroInventoryCommands.EnqueueInsert(0, in stone);
                 }
-                var shard = SimItemOwnershipEngine.CreateInstance(SimItemArchetypeId.MalachorVShard, quality: SimItemQuality.Standard);
+                var shard = SimItemOwnershipEngine.CreateInstance(SimItemArchetypeId.ShatteredSpireShard, quality: SimItemQuality.Standard);
                 _heroInventoryCommands.EnqueueInsert(0, in shard);
                 var sheaf = SimItemOwnershipEngine.CreateInstance(SimItemArchetypeId.CaveWheatSheaf, quality: SimItemQuality.Standard);
                 _heroInventoryCommands.EnqueueInsert(0, in sheaf);
@@ -111,13 +111,13 @@ public partial class MainWorld
             }
             case 2:
             {
-                bool kit = CountBackpackArchetype(SimItemArchetypeId.Runestone) >= 2 && CountBackpackArchetype(SimItemArchetypeId.MalachorVShard) >= 1
+                bool kit = CountBackpackArchetype(SimItemArchetypeId.Runestone) >= 2 && CountBackpackArchetype(SimItemArchetypeId.ShatteredSpireShard) >= 1
                     && CountBackpackArchetype(SimItemArchetypeId.CaveWheatSheaf) >= 1 && CountBackpackArchetype(SimItemArchetypeId.MinersSafetyTorch) >= 1;
                 if (!kit && now - _round4WaitStartMs < Round4ProofStepTimeoutMs) break;
                 _round4LightBefore = _heroCavernLanternLight?.OmniRange ?? 0f;
                 _round4LightBaseBefore = _heroLanternBaseRangeM;
                 _round4PlainMassKg = ComputeCarriedMalachorMassKg();
-                _round4PlainLift = MalachorMagneticBuoyancyEngine.EvaluateCarriedBuoyancy(Round4ProofDryMassKg, _round4PlainMassKg, _cameraController.HeroPosition.Y, ComputeMalachorLiftKg());
+                _round4PlainLift = ShatteredSpireBuoyancyEngine.EvaluateCarriedBuoyancy(Round4ProofDryMassKg, _round4PlainMassKg, _cameraController.HeroPosition.Y, ComputeMalachorLiftKg());
                 _round4EnchantsBefore = _enchantsDone;
                 HandleChatCommand("/enchant torch");
                 Round4Result("enchant_torch_started", kit && _enchantTarget == SimItemArchetypeId.MinersSafetyTorch,
@@ -145,11 +145,11 @@ public partial class MainWorld
             }
             case 4:
             {
-                bool viewDone = !HasPlainItemInView(SimItemArchetypeId.MalachorVShard);
+                bool viewDone = !HasPlainItemInView(SimItemArchetypeId.ShatteredSpireShard);
                 if ((_enchantsDone == _round4EnchantsBefore || !viewDone) && now - _round4WaitStartMs < Round4ProofStepTimeoutMs + (ulong)(_runeSettings.EnchantSeconds * 1000f)) break;
                 float mass = ComputeCarriedMalachorMassKg(), liftKg = ComputeMalachorLiftKg();
                 // The same rule and the same values as the Hero collider call in MainWorld.HeroPhysics.cs.
-                var rune = MalachorMagneticBuoyancyEngine.EvaluateCarriedBuoyancy(Round4ProofDryMassKg, mass, _cameraController.HeroPosition.Y, liftKg);
+                var rune = ShatteredSpireBuoyancyEngine.EvaluateCarriedBuoyancy(Round4ProofDryMassKg, mass, _cameraController.HeroPosition.Y, liftKg);
                 float liftRatio = rune.UpwardMagneticLiftNewtons / MathF.Max(0.0001f, _round4PlainLift.UpwardMagneticLiftNewtons);
                 bool pass = _enchantsDone > _round4EnchantsBefore && _lastEnchantSucceeded && viewDone && _round4PlainMassKg > 0f
                     && MathF.Abs(mass - _round4PlainMassKg) < 0.0001f && MathF.Abs(rune.DownwardGravityNewtons - _round4PlainLift.DownwardGravityNewtons) < 0.001f

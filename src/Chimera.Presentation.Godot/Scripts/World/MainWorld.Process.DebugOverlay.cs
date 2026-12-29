@@ -272,8 +272,8 @@ public partial class MainWorld
                 ? $"Airship Crew & Gate Sync: Boarded={airshipSnap.AirshipControl.BoardedCrewCount} | Manned={airshipSnap.AirshipControl.MannedStationCount}/{airshipSnap.StationCount} | Center=({airshipSnap.DeckTransform.WorldCenter.X:F1},{airshipSnap.DeckTransform.WorldCenter.Y:F1},{airshipSnap.DeckTransform.WorldCenter.Z:F1}) | Sail={airshipSnap.AirshipControl.SailTrim01:F2} | Broadside={airshipSnap.AirshipControl.BroadsideReadyRatio01:P0} | Caravan={airshipSnap.CaravanSync.TotalLocalMassKg:F0}kg (Settled:{airshipSnap.CaravanSync.SettledInboundCount}, Dup:{airshipSnap.CaravanSync.RejectedDuplicateCount})"
                 : "Airship Crew & Gate Sync: Offline";
 
-            var beaconSnap = LatestOrbitalBeaconSnapshot;
-            string orbitalBeaconLine = "Orbital Beacon: Offline";
+            var beaconSnap = LatestSkyMirrorBeaconSnapshot;
+            string skyMirrorBeaconLine = "Sky Mirror Beacon: Offline";
             if (beaconSnap != null && beaconSnap.Initialized)
             {
                 int lockedCount = 0;
@@ -289,55 +289,55 @@ public partial class MainWorld
                         skyPll = rx.PhaseLockQuality01;
                     }
                 }
-                orbitalBeaconLine = $"Orbital Beacon: Beacons={beaconSnap.BeaconCount} | Locked={lockedCount}/{beaconSnap.ReceiverCount} | Skyship SNR={skySnr:F1}dB | PLL={skyPll:F2} [/beacon]";
+                skyMirrorBeaconLine = $"Sky Mirror Beacon: Beacons={beaconSnap.BeaconCount} | Locked={lockedCount}/{beaconSnap.ReceiverCount} | Skyship Clarity={skySnr:F1} | Bind={skyPll:F2} [/skymirror]";
             }
 
             var seismicSnap = LatestTectonicSeismicSnapshot;
             string tectonicSeismicLine = seismicSnap != null
-                ? $"Tectonic Seismic: Active={seismicSnap.ActiveCellCount} | PeakAmp={seismicSnap.PeakWaveAmplitude:F3}m | PeakShear={seismicSnap.PeakShearStressPa / 1_000_000.0f:F2} MPa | PeakAccel={seismicSnap.PeakGroundAccelerationMs2:F2} m/s² | Tremors={seismicSnap.TotalTremorEvents} (Max Mw {seismicSnap.MaxMagnitudeMw:F1}) | CaveIns={seismicSnap.TotalCaveInsTriggered} [/seismic]"
-                : "Tectonic Seismic: Offline";
+                ? $"Earth-Pulse Loom: Active={seismicSnap.ActiveCellCount} | PeakAmp={seismicSnap.PeakWaveAmplitude:F3}m | PeakShear={seismicSnap.PeakShearStressPa / 1_000_000.0f:F2} | PeakAccel={seismicSnap.PeakGroundAccelerationMs2:F2} m/s² | Tremors={seismicSnap.TotalTremorEvents} (Scale {seismicSnap.MaxMagnitudeMw:F1}) | CaveIns={seismicSnap.TotalCaveInsTriggered} [/earthloom]"
+                : "Earth-Pulse Loom: Offline";
 
-            var monorailSnap = LatestMonorailSnapshot;
-            string monorailLine = (monorailSnap != null && monorailSnap.Initialized)
-                ? $"Magnetic Monorail: Cars={monorailSnap.Summary.CarCount} (Coupled={monorailSnap.Summary.CoupledPairCount}) | Track={monorailSnap.Summary.TotalTrackLengthM:F1}m ({monorailSnap.Summary.PoweredNodeCount}/{monorailSnap.Summary.TrackNodeCount} powered) | LeadSpeed={monorailSnap.Summary.LeadCarSpeedMps:F2} m/s | MeanGap={monorailSnap.Summary.MeanLevitationGapMm:F1}mm | PeakCoupler={monorailSnap.Summary.PeakCouplerForceN:F0}N [/monorail]"
-                : "Magnetic Monorail: Offline";
+            var lodestoneMinecartRailSnap = LatestLodestoneMinecartRailSnapshot;
+            string lodestoneMinecartRailLine = (lodestoneMinecartRailSnap != null && lodestoneMinecartRailSnap.Initialized)
+                ? $"Lodestone Minecart Rail: Cars={lodestoneMinecartRailSnap.Summary.CarCount} (Coupled={lodestoneMinecartRailSnap.Summary.CoupledPairCount}) | Track={lodestoneMinecartRailSnap.Summary.TotalTrackLengthM:F1}m ({lodestoneMinecartRailSnap.Summary.PoweredNodeCount}/{lodestoneMinecartRailSnap.Summary.TrackNodeCount} warded) | LeadSpeed={lodestoneMinecartRailSnap.Summary.LeadCarSpeedMps:F2} m/s | MeanGap={lodestoneMinecartRailSnap.Summary.MeanLevitationGapMm:F1}mm | PeakCoupler={lodestoneMinecartRailSnap.Summary.PeakCouplerForceN:F0}N [/lodestonerail]"
+                : "Lodestone Minecart Rail: Offline";
 
-            var sonarSnap = LatestAbyssalSonarSnapshot;
+            var sonarSnap = LatestAbyssalSoundingHornSnapshot;
             string abyssalSonarLine = sonarSnap.Initialized
-                ? $"Abyssal Sonar: Submerged={(sonarSnap.Summary.IsEmitterSubmerged != 0 ? "Yes" : "No")} | Depth={sonarSnap.Summary.SubmersionDepthMeters:F1}m | c={sonarSnap.Summary.LocalSoundSpeedMps:F0} m/s | Echoes={sonarSnap.EchoCount} | Bathy={sonarSnap.Summary.ValidBathymetryCellCount}/1024 | Nearest={sonarSnap.Summary.MinDetectedRangeMeters:F1}m ({sonarSnap.Summary.NearestMaterialId}) [/sonar]"
-                : "Abyssal Sonar: Offline";
+                ? $"Abyssal Sounding Horn: Submerged={(sonarSnap.Summary.IsEmitterSubmerged != 0 ? "Yes" : "No")} | Depth={sonarSnap.Summary.SubmersionDepthMeters:F1}m | Speed={sonarSnap.Summary.LocalSoundSpeedMps:F0} m/s | Echoes={sonarSnap.EchoCount} | Soundings={sonarSnap.Summary.ValidBathymetryCellCount}/1024 | Nearest={sonarSnap.Summary.MinDetectedRangeMeters:F1}m ({sonarSnap.Summary.NearestMaterialId}) [/soundinghorn]"
+                : "Abyssal Sounding Horn: Offline";
 
-            var turbineSnap = LatestGeothermalTurbineSnapshot;
-            string geothermalTurbinesLine = (turbineSnap != null && turbineSnap.Initialized)
-                ? $"Geothermal Turbines: Active={turbineSnap.Summary.ActiveTurbineCount} | Power={turbineSnap.Summary.TotalPowerOutputKw:F1} kW | PeakRPM={turbineSnap.Summary.PeakRotorRpm:F0} (Target={turbineSnap.GovernorTargetRpm:F0}) | PeakP={turbineSnap.Summary.PeakSteamPressureKpa:F0} kPa | Cond={turbineSnap.Summary.MeanCondenserTempK:F1} K | Trips={turbineSnap.Summary.OverspeedTripCount} [/turbine]"
-                : "Geothermal Turbines: Offline";
+            var turbineSnap = LatestMagmaVentPressureWheelSnapshot;
+            string magmaVentPressureWheelsLine = (turbineSnap != null && turbineSnap.Initialized)
+                ? $"Magma Vent Pressure Wheels: Active={turbineSnap.Summary.ActiveTurbineCount} | Draw={turbineSnap.Summary.TotalPowerOutputKw:F1} | PeakSpin={turbineSnap.Summary.PeakRotorRpm:F0} (Target={turbineSnap.GovernorTargetRpm:F0}) | PeakP={turbineSnap.Summary.PeakSteamPressureKpa:F0} kPa | Cond={turbineSnap.Summary.MeanCondenserTempK:F1} K | Trips={turbineSnap.Summary.OverspeedTripCount} [/ventwheel]"
+                : "Magma Vent Pressure Wheels: Offline";
 
-            var myceliumSnap = LatestMyceliumTelegraphSnapshot;
+            var myceliumSnap = LatestSporeWhisperVineSnapshot;
             string myceliumTelegraphLine = (myceliumSnap != null && myceliumSnap.Initialized)
-                ? $"Mycelium Telegraph: Nodes={myceliumSnap.Summary.ActiveNodeCount}/{myceliumSnap.Nodes.Length} | Waves={myceliumSnap.Summary.ActiveWaveCount} | Moisture={myceliumSnap.Summary.MeanMoisture01:P0} | Peak={myceliumSnap.Summary.PeakMembranePotentialMv:F1} mV | Fired={myceliumSnap.Summary.TotalImpulsesFired} | Delivered={myceliumSnap.Summary.TotalImpulsesDelivered} [/mycelium]"
-                : "Mycelium Telegraph: Offline";
+                ? $"Spore Whisper Vine: Nodes={myceliumSnap.Summary.ActiveNodeCount}/{myceliumSnap.Nodes.Length} | Pulses={myceliumSnap.Summary.ActiveWaveCount} | Moisture={myceliumSnap.Summary.MeanMoisture01:P0} | PeakPulse={myceliumSnap.Summary.PeakMembranePotentialMv:F1} | Sent={myceliumSnap.Summary.TotalImpulsesFired} | Heard={myceliumSnap.Summary.TotalImpulsesDelivered} [/whispervine]"
+                : "Spore Whisper Vine: Offline";
 
-            string cryoBrineLine = GetCryogenicBrinePipesDebugLine();
-            string piezoResonatorLine = BuildPiezoResonatorsDebugOverlayLine();
-            string electrostaticPrecipitatorLine = GetElectrostaticPrecipitatorsDebugLine();
-            string acousticCavernSonarLine = GetAcousticCavernSonarDebugLine();
-            string peltierCoolersLine = GetThermoelectricPeltierCoolersDebugLine();
+            string cryoBrineLine = GetFrostLineBrineConduitsDebugLine();
+            string singingQuartzResonatorLine = BuildSingingQuartzResonatorsDebugOverlayLine();
+            string sootWardRuneLine = GetSootWardRunesDebugLine();
+            string acousticCavernSonarLine = GetStoneEchoHornDebugLine();
+            string frostRuneChillersLine = GetFrostRuneChillersDebugLine();
             string sporeLanternsLine = GetBioluminescentSporeLanternsDebugLine();
-            string mhdBrinePumpsLine = GetMagnetohydrodynamicBrinePumpsDebugLine();
+            string mhdBrinePumpsLine = GetLodestoneBrineSiphonsDebugLine();
             string baroWhistlesLine = GetBarometricCavernWhistlesDebugLine();
-            string maglevLine = GetSuperconductingFluxLevitationDebugLine();
-            string precipitatorLine = GetGeochemicalMineralPrecipitatorsDebugLine();
-            string magnetocaloricLine = GetMagnetocaloricCryoRegeneratorsDebugLine();
-            string triboLine = GetTriboelectricDustHarvestersDebugLine();
-            string thermoacousticLine = GetThermoacousticCryocoolersDebugLine();
-            string piezoDamperLine = GetPiezomagneticStrainDampersDebugLine();
-            string mrArrestorLine = GetMagnetorheologicalShockArrestorsDebugLine();
-            string tbcLine = GetThermogalvanicBrineCellsDebugLine();
-            string magnetoPumpLine = GetMagnetostrictiveAcousticPumpsDebugLine();
-            string superfluidHeatpipeLine = GetCryogenicSuperfluidHeatpipesDebugLine();
+            string maglevLine = GetAetherLevitationAnchorDebugLine();
+            string precipitatorLine = GetAlchemicalBrineCrystallizersDebugLine();
+            string magnetocaloricLine = GetLodestoneChillWheelsDebugLine();
+            string triboLine = GetFrictionRuneHarvestersDebugLine();
+            string thermoacousticLine = GetResonantFrostChimesDebugLine();
+            string piezoDamperLine = GetLodestonePillarWardsDebugLine();
+            string mrArrestorLine = GetQuicksilverRuneGasketsDebugLine();
+            string tbcLine = GetEmberBrineRuneCellsDebugLine();
+            string magnetoPumpLine = GetSingingLodestonePumpsDebugLine();
+            string superfluidHeatpipeLine = GetGlacialAetherConduitsDebugLine();
             var toeField = currentSnap?.UnifiedFieldTelemetry ?? default;
             var heroSomatic = currentSnap?.HeroSomaticSummary ?? UnifiedSomaticState.CreateDefault();
-            string toeFieldLine = $"TOE Field: Chunks={toeField.ActiveChunkCount} | H={toeField.TotalThermalEnthalpyJ:F0} J | Fluid={toeField.TotalFluidAndSiltMassKg:F0} kg | Trophic={toeField.TotalTrophicBiomassKg:F1} kg | CFL={toeField.CflSubstepsThisTick} ({toeField.AppliedCflSubstepDt * 1000f:F2}ms) | Mood01={heroSomatic.Mood01:F2}";
+            string toeFieldLine = $"World-Ether Field: Chunks={toeField.ActiveChunkCount} | H={toeField.TotalThermalEnthalpyJ:F0} J | Fluid={toeField.TotalFluidAndSiltMassKg:F0} kg | Trophic={toeField.TotalTrophicBiomassKg:F1} kg | CFL={toeField.CflSubstepsThisTick} ({toeField.AppliedCflSubstepDt * 1000f:F2}ms) | Mood01={heroSomatic.Mood01:F2}";
 
             string radarStage = GetStudioRadarStageCached();
             _hudLabel.Text =
@@ -356,7 +356,7 @@ public partial class MainWorld
                 $"Mechanical Network: Pressure Plate [{(_entrancePressurePlate.IsTripped ? "TRIPPED" : "ARMED")} ({_entrancePressurePlate.CurrentLoadMassKg:F0}kg)] | Spike Trap [{(_perimeterSpikeTrap.IsTripped ? "DISCHARGED" : "ARMED")} ({_perimeterSpikeTrap.KineticSpringEnergyJoules:F0}J)]\n" +
                 $"Spore Lighting: {_activeSporeEmitterCount} Active World Emitters | {_lastSporeIlluminanceLux:F2} Lux | RH: {_lastSporeHumidity * 100f:F0}% | Beer-Lambert Gradient\n" +
                 $"Hero Integrity: {HeroHealthView().GetOverallHealthFraction() * 100f:F0}% (Pain: {HeroHealthView().Pain * 100f:F0}%, Syndromes: {_activeHeroSyndromeCount}, WorkMod: {GetHeroWorkSpeedMultiplier():F2}x) | Forgotten Beasts: {CountAliveBeasts()}/{_activeBeastCount} | Artifacts: {_craftedArtifactCount}\n" +
-                $"Drawbridge: {_shelterDrawbridge.State} (AtomSmash: {_shelterDrawbridge.AtomSmashCrushExecuted}) | Siege: Catapult [{(_catapultEngine.IsPrimed ? "PRIMED" : "WINDING")}] Ballista [{(_ballistaEngine.IsPrimed ? "PRIMED" : "WINDING")}]\n" +
+                $"Drawbridge: {_shelterDrawbridge.State} (BridgeCrush: {_shelterDrawbridge.AtomSmashCrushExecuted}) | Siege: Catapult [{(_catapultEngine.IsPrimed ? "PRIMED" : "WINDING")}] Ballista [{(_ballistaEngine.IsPrimed ? "PRIMED" : "WINDING")}]\n" +
                 $"Construction Sites: {_constructionHudStatus} | {_builderCrewHudStatus}\n" +
                 $"{_elvenHudStatus}\n" +
                 $"Diplomacy & Trade: {_tradeDepotState.ActiveSeason} [{_tradeDepotState.CaravanStatus}] | Trees Felled: {_treesFelledCount} | Elven Friction: {_elvenDiplomaticFriction:F1}/100 {(_isAtWarWithElves ? "[WAR]" : "")}\n" +
@@ -364,8 +364,8 @@ public partial class MainWorld
                 $"Minecart Switch: Turnout [{(_shelterTrackSwitch.CurrentDirection == TrackSwitchDirection.Straight ? "STRAIGHT" : "DIVERGENT")}] | Brake: {_shelterTrackSwitch.ActiveBraking} (Dissipated: {_shelterTrackSwitch.KineticEnergyDissipatedJoules:F0}J, Brake Shoe: {_shelterTrackSwitch.BrakeShoeTemperatureK:F1}K)\n" +
                 $"Cable Hoist: Spool [{_shelterCableHoistState.ActiveCableLengthMeters:F1}m / {_shelterCableHoist.MaxCableLengthMeters:F0}m] | Tension: {_shelterCableHoistState.CableTensionNewtons:F0} N (Yield: {_shelterCableHoistTelemetry.TensionToYieldRatio * 100:F1}%) | Brake: {_shelterCableHoistState.BrakeState} | Speed: {_shelterCableHoistState.CurrentSpeedMps:F2} m/s\n" +
                 $"Gear Assembly: Ratio {_shelterGearAssembly.GearRatio:F1}:1 | In: {_shelterGearAssembly.InputRpm:F0} RPM, {_shelterGearAssembly.InputTorqueNm:F0} N·m | Out: {_shelterGearAssembly.OutputRpm:F0} RPM, {_shelterGearAssembly.OutputTorqueNm:F1} N·m (Eff: {_shelterGearAssembly.MeshingEfficiency * 100:F0}%) | Clutch: {(_shelterGearAssembly.IsEngaged ? "ENGAGED" : "DISENGAGED")}\n" +
-                $"Steam Vent: {_shelterSteamVent.ReservoirPressureKPa:F0} kPa ({_shelterSteamVent.SteamTemperatureKelvin:F0}K) | Flow: {_shelterSteamVent.MassFlowRateKgPerSec:F1} kg/s | Turbine: {_shelterSteamVent.TurbineRpm:F0} RPM ({_shelterSteamVent.TurbinePowerOutputWatts / 1000.0f:F1} kW) | Relief: {(_shelterSteamVent.IsVenting ? "VENTING" : "CLOSED")} (Max: {_shelterSteamVent.ReliefValveThresholdKPa:F0} kPa)\n" +
-                $"Cavern Acoustics: RT60: {_shelterAcoustics.ReverberationTimeRt60Sec:F1}s | Helmholtz: {_shelterAcoustics.HelmholtzResonanceHz:F1} Hz | Echo Delay: {_shelterAcoustics.EchoDelayMs:F0} ms (Wall: {_shelterAcoustics.NearestBoundaryDistanceM:F0}m) | Resonance: {(_shelterAcoustics.IsActive ? "ACTIVE" : "DAMPED")}\n" +
+                $"Steam Vent: {_shelterSteamVent.ReservoirPressureKPa:F0} kPa ({_shelterSteamVent.SteamTemperatureKelvin:F0}K) | Flow: {_shelterSteamVent.MassFlowRateKgPerSec:F1} kg/s | Wheel: {_shelterSteamVent.TurbineRpm:F0} spin ({_shelterSteamVent.TurbinePowerOutputWatts / 1000.0f:F1} force) | Relief: {(_shelterSteamVent.IsVenting ? "VENTING" : "CLOSED")} (Max: {_shelterSteamVent.ReliefValveThresholdKPa:F0} kPa)\n" +
+                $"Cavern Acoustics: RingTime: {_shelterAcoustics.ReverberationTimeRt60Sec:F1}s | CavityTone: {_shelterAcoustics.HelmholtzResonanceHz:F1} Hz | Echo Delay: {_shelterAcoustics.EchoDelayMs:F0} ms (Wall: {_shelterAcoustics.NearestBoundaryDistanceM:F0}m) | Resonance: {(_shelterAcoustics.IsActive ? "ACTIVE" : "DAMPED")}\n" +
                 $"Cavern Impulse Reverb (Sabine/Eyring): RT60: {_shelterReverbParams.ReverberationTimeRt60Sec:F2}s | ITDG: {_shelterReverbParams.EarlyReflectionDelayMs:F1}ms | Wet: {_shelterReverbParams.WetMixRatio * 100f:F0}% | LPF Cutoff: {_shelterReverbParams.LowPassCutoffHz:F0}Hz | C80: {_shelterReverbParams.ClarityIndexC80Db:F1}dB [Model: {(_shelterReverbParams.IsEyringModelUsed == 1 ? "Eyring" : "Sabine")}]\n" +
                 $"Geothermal Geyser: Ticks: {_geothermalGeyserEngine.TotalTicksExecuted} (60Hz) | Cells: {_geothermalGeyserEngine.TotalCells} | Peak Temp: {_geothermalGeyserEngine.GetCell(8, 1, 8).TemperatureK}K | Pressure: {_geothermalGeyserEngine.GetCell(8, 1, 8).PressureKPa:F1} kPa (0-Byte GC)\n" +
                 $"Thermal Thermodynamics: Ticks: {_thermalThermodynamicsEngine.TotalTicksExecuted} (60Hz) | Quenched Obsidian: {_thermalThermodynamicsEngine.TotalObsidianFormed} | Ice Hoop Fractures: {_thermalThermodynamicsEngine.TotalRockFracturesFromIce} | Steam Flashes: {_thermalThermodynamicsEngine.TotalSteamFlashEvents}\n" +
@@ -386,17 +386,17 @@ public partial class MainWorld
                 $"Fluvial Slurry: Flow: {_fluvialSlurrySample.FlowVelocityMps:F1} m/s | Silt: {_fluvialSlurrySample.SuspendedSiltMassKg:F1} kg | Viscosity: {_fluvialSlurrySample.DynamicViscosityPaS * 1000f:F2} mPa·s | Eroded: {_fluvialSlurryTelemetry.TotalErodedMassKg:F0} kg | Deposited: {_fluvialSlurryTelemetry.TotalDepositedMassKg:F0} kg | Fans: {_fluvialSlurryTelemetry.DepositionFanCount} | Fluvial Ticks: {_fluvialHydrologyEngine.SimulationTicks} | Wheel: {(_fluvialHydrologyEngine.WaterwheelCount > 0 ? _fluvialHydrologyEngine.GetWaterwheel(0).MechanicalPowerWatts : 0f):F1} W\n" +
                 $"Pressurized Hydrology: Head: {(_snapshotBuffer?.Current?.PressurizedHydrology.MaxPressureHeadKPa ?? 0f):F1} kPa | Blowouts: {_snapshotBuffer?.Current?.PressurizedHydrology.TotalWallBlowouts ?? 0} | Silt Scour/Dep: {_snapshotBuffer?.Current?.PressurizedHydrology.TotalSiltScoured ?? 0}/{_snapshotBuffer?.Current?.PressurizedHydrology.TotalSiltDeposited ?? 0} | Vol: {_snapshotBuffer?.Current?.PressurizedHydrology.TotalWaterVolume ?? 0} | [/pressurized /surge /breach]\n" +
                 $"{airshipGateLine}\n" +
-                $"{orbitalBeaconLine}\n" +
+                $"{skyMirrorBeaconLine}\n" +
                 $"{tectonicSeismicLine}\n" +
-                $"{monorailLine}\n" +
+                $"{lodestoneMinecartRailLine}\n" +
                 $"{abyssalSonarLine}\n" +
-                $"{geothermalTurbinesLine}\n" +
+                $"{magmaVentPressureWheelsLine}\n" +
                 $"{myceliumTelegraphLine}\n" +
                 $"{cryoBrineLine}\n" +
-                $"{piezoResonatorLine}\n" +
-                $"{electrostaticPrecipitatorLine}\n" +
+                $"{singingQuartzResonatorLine}\n" +
+                $"{sootWardRuneLine}\n" +
                 $"{acousticCavernSonarLine}\n" +
-                $"{peltierCoolersLine}\n" +
+                $"{frostRuneChillersLine}\n" +
                 $"{sporeLanternsLine}\n" +
                 $"{mhdBrinePumpsLine}\n" +
                 $"{baroWhistlesLine}\n" +
