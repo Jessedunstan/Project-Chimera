@@ -82,6 +82,7 @@ Invoke-GateStep "audit_rule_conflicts" { powershell -ExecutionPolicy Bypass -Fil
 Invoke-GateStep "audit_requirements_watchdog" { powershell -ExecutionPolicy Bypass -Command "& 'scripts/audit_requirements_watchdog.ps1' -UpdateDocs:`$false" }
 Invoke-GateStep "audit_causal_lattice" { powershell -ExecutionPolicy Bypass -File scripts/audit_causal_lattice.ps1 }
 Invoke-GateStep "audit_branch_board" { powershell -ExecutionPolicy Bypass -File scripts/audit_branch_board.ps1 }
+Invoke-GateStep "audit_fantasy_theme" { powershell -ExecutionPolicy Bypass -File scripts/audit_fantasy_theme.ps1 }
 Invoke-GateStep "consolidate_learning" { powershell -ExecutionPolicy Bypass -File scripts/consolidate_learning.ps1 }
 
 } finally {

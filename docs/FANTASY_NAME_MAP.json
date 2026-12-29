@@ -1,0 +1,34 @@
+{
+  "_comment": "Owner mandate 2026-12-29: Project Chimera is a FANTASY realm. Stem-level renames (Pascal stem; plural = stem + 's'; camelCase derived). New stems intentionally do NOT end in 's'. Commands map old verb(s) -> new verb. Fantasy flavor text: dwarven/elven/rune/aether/lodestone/quicksilver/ember/frost/wyrm.",
+  "stems": [
+    {"old":"MagnetorheologicalShockArrestor","new":"QuicksilverRuneGasket","cmdOld":["/mrarrestor"],"cmdNew":"/gasket","flavor":"Quicksilver-filled rune gasket that stiffens when charged; drawbridge/elevator buffer"},
+    {"old":"ThermogalvanicBrineCell","new":"EmberBrineRuneCell","cmdOld":["/thermogalvanic"],"cmdNew":"/embercell","flavor":"Rune cell fed by the heat gap between magma and cold brine"},
+    {"old":"MagnetohydrodynamicBrinePump","new":"LodestoneBrineSiphon","cmdOld":["/mhdpump"],"cmdNew":"/siphon","flavor":"Lodestone-driven brine siphon"},
+    {"old":"SuperconductingFluxLevitation","new":"AetherLevitationAnchor","cmdOld":["/maglev"],"cmdNew":"/levitate","flavor":"Aether-anchored levitation stones"},
+    {"old":"AcousticCavernSonar","new":"StoneEchoHorn","cmdOld":["/cavesonar","/acousticsonar"],"cmdNew":"/echohorn","flavor":"Dwarven echo-horn mapping caverns by resonance"},
+    {"old":"ElectrostaticDustPrecipitator","new":"SootWardRune","cmdOld":["/precipitator"],"cmdNew":"/sootward","flavor":"Storm-rune that pulls soot and dust out of cavern air"},
+    {"old":"ThermoelectricPeltierCooler","new":"FrostRuneChiller","cmdOld":["/peltier"],"cmdNew":"/frostrune","flavor":"Frost-rune hearth chiller"},
+    {"old":"MagnetostrictiveAcousticPump","new":"SingingLodestonePump","cmdOld":["/magnetopump"],"cmdNew":"/singpump","flavor":"Lodestone that sings to drive a water piston"},
+    {"old":"CryogenicSuperfluidHeatpipe","new":"GlacialAetherConduit","cmdOld":["/superfluid"],"cmdNew":"/conduit","flavor":"Glacial aether conduit that carries heat away with no resistance"},
+    {"old":"ThermoacousticCryocooler","new":"ResonantFrostChime","cmdOld":["/thermoacoustic"],"cmdNew":"/frostchime","flavor":"A resonant chime whose song draws heat out"},
+    {"old":"PiezomagneticStrainDamper","new":"LodestonePillarWard","cmdOld":["/piezodamper"],"cmdNew":"/pillarward","flavor":"Lodestone ward that quiets stress in cavern pillars"},
+    {"old":"TriboelectricDustHarvester","new":"FrictionRuneHarvester","cmdOld":["/tribo"],"cmdNew":"/frictionrune","flavor":"Friction-rune that gathers spark from wind-blown dust"},
+    {"old":"MagnetocaloricCryoRegenerator","new":"LodestoneChillWheel","cmdOld":["/magnetocaloric"],"cmdNew":"/chillwheel","flavor":"Lodestone wheel that trades heat as it turns"},
+    {"old":"PiezoCrystalResonator","new":"SingingQuartzResonator","cmdOld":["/piezo"],"cmdNew":"/quartz","flavor":"Singing quartz tuning crystals"},
+    {"old":"GeochemicalMineralPrecipitator","new":"AlchemicalBrineCrystallizer","cmdOld":["/precipitate"],"cmdNew":"/crystallize","flavor":"Alchemist's basin that grows crystals from brine"},
+    {"old":"GeothermalSteamTurbine","new":"MagmaVentPressureWheel","cmdOld":["/turbine"],"cmdNew":"/ventwheel","flavor":"Water-wheel driven by magma-vent steam"},
+    {"old":"TectonicSeismicGrid","new":"EarthPulseLoom","cmdOld":["/seismic"],"cmdNew":"/earthloom","flavor":"Dwarven loom of earth-pulse sensing stones"},
+    {"old":"CryogenicBrinePipe","new":"FrostLineBrineConduit","cmdOld":["/cryo"],"cmdNew":"/frostline","flavor":"Frost-line brine conduit"},
+    {"old":"ElectrohydrodynamicIonThruster","new":"AetherStormSail","cmdOld":["/ionthruster"],"cmdNew":"/stormsail","flavor":"Aether storm-sail that drives wind through the cavern"},
+    {"old":"MagneticMonorail","new":"LodestoneMinecartRail","cmdOld":["/monorail"],"cmdNew":"/lodestonerail","flavor":"Lodestone-guided minecart rails"},
+    {"old":"OrbitalBeaconRelay","new":"SkyMirrorBeacon","cmdOld":["/beacon"],"cmdNew":"/skymirror","flavor":"Mirror beacons that flash signals between peaks"},
+    {"old":"AbyssalSonar","new":"AbyssalSoundingHorn","cmdOld":["/sonar"],"cmdNew":"/soundinghorn","flavor":"Sounding horn for the deep trenches"},
+    {"old":"MyceliumTelegraph","new":"SporeWhisperVine","cmdOld":["/telegraph"],"cmdNew":"/whispervine","flavor":"Fungal whisper-vines carrying messages"}
+  ],
+  "rules": [
+    "Any further term flagged by scripts/audit_fantasy_theme.ps1 that is NOT in this map: choose a fantasy name ONLY if the concept is obvious; otherwise add it to docs/FANTASY_OWNER_QUESTIONS.md with: current name, what it really is, why you cannot theme it, 2 candidate fantasy options. Never guess, never exempt silently.",
+    "Player-facing text (Label3D, HUD/debug lines, command log messages, tooltips) must use fantasy nouns: charge not voltage, aether-draw not watts-of-electricity, etc. Units like kPa/K/N may remain only as plain numbers, never as lab jargon labels (no 'Voc', 'Seebeck', 'Butler-Volmer').",
+    "Do not rename or edit anything under docs/archive, TESTS/proofs, scratch, .git, bin, obj.",
+    "Behavior must be byte-for-byte unchanged apart from names/text: full dotnet test must be identical in pass count."
+  ]
+}
