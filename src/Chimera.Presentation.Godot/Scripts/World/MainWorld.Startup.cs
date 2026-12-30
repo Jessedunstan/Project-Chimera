@@ -285,6 +285,8 @@ public partial class MainWorld
         InitAmberFumeAlembics();
         InitQuicksilverPendulumClocks();
         InitBasaltSlagGranulators();
+        InitObsidianTuningMonoliths();
+        InitMithrilBellowsPumps();
         if (_isRadialHollowEarthMode)
         {
             InitRadialHollowEarth();

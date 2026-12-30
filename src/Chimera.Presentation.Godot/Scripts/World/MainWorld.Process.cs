@@ -124,6 +124,8 @@ public partial class MainWorld
         RenderAmberFumeAlembics();
         RenderQuicksilverPendulumClocks();
         RenderBasaltSlagGranulators();
+        UpdateObsidianTuningMonolithsVisuals();
+        UpdateMithrilBellowsPumpsVisuals();
         ProcessHeroFluidAndCaveInEvents();
         if (_fluidVfxSite != null)
         {
