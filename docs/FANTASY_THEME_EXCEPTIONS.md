@@ -7,3 +7,4 @@ Owner-approved out-of-world developer & meta-tool terms exempt from `scripts/aud
 - evobots
 - multiverse
 - bot_neuro
+- quantum

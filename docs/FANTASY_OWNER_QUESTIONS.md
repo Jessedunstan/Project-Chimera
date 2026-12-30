@@ -1,15 +1,8 @@
-﻿# Fantasy Theme Owner Questions
+﻿# Fantasy Theme Owner Questions — RESOLVED (`2026-12-30`)
 
-Items below remain **unrenamed** pending owner decision per `docs/TRIBUNAL_RUBRIC.md`.
-
-*(Resolved items: #1 SimBot/EvoBots/BotNeuro & #2 Multiverse recorded as out-of-world developer/meta-tool exceptions in `docs/FANTASY_THEME_EXCEPTIONS.md`; #4 `PressurizedSubmarineState` / `/submarine` applied as `BrassBathysphereState` / `/bathysphere` with `/divingbell` alias; #5 `GeologicalFormationScanner` & `DfStructuralIntegrityScanner` applied as `StrataSurveyor` & `StonewrightIntegrityCheck`.)*
-
----
-
-## 3. `Quantum` / `Quantum Foveated Presentation`
-- **Current names & files:** `Quantum` / `Quantum Foveated Presentation` (`docs/PROJECT_GOALS_AND_TODO.md` Pillar 6, `ObserverDetailScorer.cs`, `FoveatedChunkSelector.cs`, `FoveatedDetailMesher.cs`, `MainWorld.Fovea.cs`, `/fovea`)
-- **What it really is:** Continuous terrain blend states that resolve into discrete 12.5 cm micro-voxels on fracture/inspection, paired with gaze-cone + angular-velocity LOD detail selection (`DualContourMesher` / `AdaptiveOctreeQefCollapser`).
-- **Why we cannot theme it without owner input:** "Quantum" is modern physics terminology, and it is unclear whether the concept is purely an internal rendering/simulation term or should be given a diegetic fantasy name (e.g., observer-collapse magic vs perception-bound reality) on player-facing surfaces.
-- **2 candidate fantasy options:**
-  1. `ObserverGazeRefinement` / `FarsightDetail` (diegetic perception/focus framing: detail crystallizes under the beholder's gaze)
-  2. `UnmanifestFlux` / `GazeCrystallization` (arcane lore framing: unformed aether-stone solidifies when witnessed)
+All 5 items below were reviewed and resolved by the owner:
+1. **`SimBot` / `EvolutionaryRobotState` / `EvoBots` / `LLM Bots` / `TestSeedBotNeuroArenaSite`:** Owner-approved meta/developer tool (`docs/FANTASY_THEME_EXCEPTIONS.md`).
+2. **`MultiverseMarketLedgerEngine` / `/multiverse` / `/gatesync`:** Owner-approved meta/developer tool (`docs/FANTASY_THEME_EXCEPTIONS.md`).
+3. **`Quantum` / `Quantum Foveated Presentation`:** Owner-approved behind-the-scenes meta/developer concept (`docs/FANTASY_THEME_EXCEPTIONS.md`).
+4. **`PressurizedSubmarineState` / `/submarine`:** Reskinned to `BrassBathysphereState` (`/bathysphere`, `/divingbell`).
+5. **`GeologicalFormationScanner` / `DfStructuralIntegrityScanner`:** Reskinned to `StrataSurveyor` / `StonewrightIntegrityCheck`.

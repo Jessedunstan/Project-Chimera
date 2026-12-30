@@ -269,6 +269,8 @@ public partial class MainWorld
         InitGlacialAetherConduits();
         InitAetherStormSails();
         InitLodestoneHeatValves();
+        InitRunicLeylineAccumulators();
+        InitAstralTideChronometers();
         if (_isRadialHollowEarthMode)
         {
             InitRadialHollowEarth();

@@ -106,6 +106,8 @@ public partial class MainWorld
         RenderGlacialAetherConduits();
         RenderAetherStormSails();
         RenderLodestoneHeatValves();
+        RenderRunicLeylineAccumulators();
+        RenderAstralTideChronometers();
         ProcessHeroFluidAndCaveInEvents();
         if (_fluidVfxSite != null)
         {

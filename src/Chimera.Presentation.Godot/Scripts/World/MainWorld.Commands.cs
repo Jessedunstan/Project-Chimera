@@ -150,6 +150,8 @@ public partial class MainWorld
         if (verb == "/conduit" && HandleGlacialAetherConduitsCommand(parts)) return;
         if (verb == "/stormsail" && HandleAetherStormSailsCommand(parts)) return;
         if (verb == "/heatvalve" && HandleLodestoneHeatValvesCommand(parts)) return;
+        if (verb == "/leyline" && HandleRunicLeylineAccumulatorsCommand(parts)) return;
+        if (verb == "/tideclock" && HandleAstralTideChronometersCommand(parts)) return;
         if (HandleMultiplayerPortalCommand(parts)) return;
         if (!isSlashCommand && TryHandleVoiceCommandFallback(dispatchCmd)) return;
         if (TryAnswerUnknownVoiceLine(cmd)) return;

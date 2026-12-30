@@ -626,6 +626,7 @@ public partial class MainWorld
             StepBarometricCavernWhistles(microTick);
             StepAetherLevitationAnchor(microTick);
             StepSingingLodestonePumps(microTick);
+            StepRunicLeylineAccumulators(microTick);
         }
         if (ShouldStepAtMinimumTier(in _allostaticPhysicsRelayState, microTick, AllostaticPriority.Divisor15Hz, phaseOffset: 3))
         {
@@ -635,6 +636,7 @@ public partial class MainWorld
             StepAlchemicalBrineCrystallizers(microTick);
             StepGlacialAetherConduits(microTick);
             StepLodestoneHeatValves(microTick);
+            StepAstralTideChronometers(microTick);
         }
     }
 }
