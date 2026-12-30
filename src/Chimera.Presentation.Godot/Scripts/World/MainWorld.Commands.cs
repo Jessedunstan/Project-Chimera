@@ -159,6 +159,8 @@ public partial class MainWorld
         if (verb == "/amberres" && HandleSylvanAmberResonatorCommand(parts)) return;
         if (verb == "/prismgate" && HandleObsidianPrismGateCommand(parts)) return;
         if (verb == "/brinewheel" && HandleGlacierBrineWaterwheelCommand(parts)) return;
+        if (verb == "/bellowsorgan" && TryHandleBasaltBellowsCommand(parts)) return;
+        if (verb == "/moonstone" && TryHandleMoonstoneDewCommand(parts)) return;
         if (HandleMultiplayerPortalCommand(parts)) return;
         if (!isSlashCommand && TryHandleVoiceCommandFallback(dispatchCmd)) return;
         if (TryAnswerUnknownVoiceLine(cmd)) return;

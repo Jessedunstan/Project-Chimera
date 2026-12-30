@@ -277,6 +277,8 @@ public partial class MainWorld
         InitializeSylvanAmberResonators();
         InitializeObsidianPrismGates();
         InitializeGlacierBrineWaterwheels();
+        InitBasaltBellowsOrgans();
+        InitMoonstoneDewCondensers();
         if (_isRadialHollowEarthMode)
         {
             InitRadialHollowEarth();

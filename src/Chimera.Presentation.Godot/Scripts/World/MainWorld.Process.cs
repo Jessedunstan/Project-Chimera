@@ -116,6 +116,8 @@ public partial class MainWorld
         RenderSylvanAmberResonators();
         RenderObsidianPrismGates();
         RenderGlacierBrineWaterwheels();
+        RenderBasaltBellowsOrgans();
+        RenderMoonstoneDewCondensers();
         ProcessHeroFluidAndCaveInEvents();
         if (_fluidVfxSite != null)
         {
