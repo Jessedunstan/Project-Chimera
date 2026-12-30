@@ -651,8 +651,11 @@ public partial class MainWorld
                     float fbm2 = m0 * 0.64 + d0 * 0.36;
                     vec4 r1 = fn3_grad(v_world_pos * 0.018);
                     vec4 r2 = fn3_grad(v_world_pos * 0.075);
-                    float micro_lod = 1.0 - smoothstep(140.0, 950.0, view_dist);
-                    float fine_lod = 1.0 - smoothstep(65.0, 340.0, view_dist);
+                    float far_pixel_footprint = max(length(fwidth(v_world_pos)), 0.01);
+                    float far_aa_micro = 1.0 - smoothstep(0.95, 2.80, far_pixel_footprint);
+                    float far_aa_fine = 1.0 - smoothstep(0.28, 0.85, far_pixel_footprint);
+                    float micro_lod = (1.0 - smoothstep(140.0, 950.0, view_dist)) * far_aa_micro;
+                    float fine_lod = (1.0 - smoothstep(65.0, 340.0, view_dist)) * far_aa_fine;
                     vec4 r3 = micro_lod > 0.005 ? fn3_grad(v_world_pos * 0.32) : vec4(0.5, 0.0, 0.0, 0.0);
                     vec4 r4 = fine_lod > 0.005 ? fn3_grad(v_world_pos * 1.15) : vec4(0.5, 0.0, 0.0, 0.0);
                     float rock_f1 = r1.x;

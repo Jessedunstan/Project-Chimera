@@ -430,40 +430,51 @@ public partial class MainWorld
         {
             Shader = new Shader
             {
-                Code = """
+                Code = $$"""
                     shader_type spatial;
-                    render_mode blend_mix, depth_draw_never, cull_back, unshaded;
+                    render_mode blend_mix, depth_draw_never, cull_back, unshaded, fog_disabled;
+                    varying vec3 v_local_pos;
+                    varying vec3 v_world_pos;
+                    {{RadialGlslNoise}}
                     void vertex() {
                         float phase = dot(MODEL_MATRIX[3].xyz, vec3(0.031, 0.047, 0.059));
-                        VERTEX.x += sin(TIME * 0.18 + phase) * 0.14;
-                        VERTEX.z += cos(TIME * 0.14 + phase * 1.31) * 0.14;
-                        VERTEX.y += sin(TIME * 0.22 + phase * 0.87) * 0.03;
+                        VERTEX.x += sin(TIME * 0.18 + phase) * 0.08;
+                        VERTEX.z += cos(TIME * 0.14 + phase * 1.31) * 0.08;
+                        VERTEX.y += sin(TIME * 0.22 + phase * 0.87) * 0.02;
+                        v_local_pos = VERTEX;
+                        v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
                     }
                     void fragment() {
-                        float ndotv = max(dot(normalize(NORMAL), normalize(VIEW)), 0.0);
-                        float fresnelFade = pow(ndotv, 1.05);
-                        float radialFade = smoothstep(1.0, 0.12, UV.x);
-                        float wisp = 0.72 + 0.28 * sin(UV.y * 12.56637 + TIME * 0.26 + UV.x * 4.5) * cos(UV.x * 6.28318 - TIME * 0.18);
+                        float ellip_r = length(v_local_pos / vec3(1.0, 0.24, 1.0));
+                        float radialFade = smoothstep(0.92, 0.16, ellip_r);
+                        radialFade *= radialFade;
+                        float ndotv = abs(dot(normalize(NORMAL), normalize(VIEW)));
+                        float viewFade = smoothstep(0.08, 0.54, ndotv);
+                        float d = fbm3(v_world_pos * 0.011 + vec3(TIME * 0.025, 0.0, -TIME * 0.018));
+                        float d_detail = fbm3(v_world_pos * 0.028 - vec3(TIME * 0.015, TIME * 0.008, 0.0));
+                        float wisp = smoothstep(0.32, 0.78, d * 0.68 + d_detail * 0.32);
                         float camDist = length(VERTEX);
-                        ALPHA = clamp(fresnelFade * radialFade * wisp * 0.32, 0.0, 0.32) * smoothstep(3.0, 8.0, camDist);
-                        ALBEDO = mix(COLOR.rgb, vec3(0.76, 0.88, 0.94), 0.65);
+                        float nearFade = smoothstep(28.0, 96.0, camDist);
+                        ALPHA = clamp(radialFade * viewFade * wisp * 0.22, 0.0, 0.22) * nearFade;
+                        vec3 sunCloud = mix(COLOR.rgb, vec3(0.92, 0.96, 0.99), 0.58 + 0.24 * wisp);
+                        ALBEDO = mix(sunCloud, vec3(0.24, 0.44, 0.52), smoothstep(1400.0, 5200.0, camDist) * 0.35);
                     }
                     """
             }
         };
-        _radialCloudStrataMultiMesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, InstanceCount = cloudCount, VisibleInstanceCount = cloudCount, Mesh = BuildCwEllipsoidUvMesh(1.0f, 0.14f, 1.0f, latSegs: 6, lonSegs: 16, radialUv: true) };
+        _radialCloudStrataMultiMesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, InstanceCount = cloudCount, VisibleInstanceCount = cloudCount, Mesh = BuildCwEllipsoidUvMesh(1.0f, 0.24f, 1.0f, latSegs: 12, lonSegs: 28, radialUv: true) };
         _radialCloudStrataInst = new MultiMeshInstance3D { Name = "RadialAtmosphericCloudStrata", Multimesh = _radialCloudStrataMultiMesh, MaterialOverride = cloudMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         _radialHollowRoot.AddChild(_radialCloudStrataInst);
 
         const float goldenAngle = 2.39996323f;
         GVector3 center = new(_radialHollowConfig.SphereCenter.X, _radialHollowConfig.SphereCenter.Y, _radialHollowConfig.SphereCenter.Z);
         float maxDist = _radialHollowConfig.InnerRadius >= 1500.0f
-            ? _radialHollowConfig.InnerRadius - 140.0f
-            : MathF.Min(330.0f, MathF.Max(64.0f, _radialHollowConfig.InnerRadius - 24.0f));
+            ? _radialHollowConfig.InnerRadius - MathF.Max(280.0f, _radialHollowConfig.ReliefAmplitude + 160.0f)
+            : MathF.Min(315.0f, MathF.Max(64.0f, _radialHollowConfig.InnerRadius - 32.0f));
         float minDist = _radialHollowConfig.InnerRadius >= 1500.0f
-            ? MathF.Min(maxDist - 20.0f, MathF.Max(1350.0f, _radialHollowConfig.InnerRadius * 0.42f))
+            ? MathF.Min(maxDist - 60.0f, MathF.Max(1550.0f, _radialHollowConfig.InnerRadius * 0.45f))
             : MathF.Min(140.0f, maxDist - 12.0f);
-        float cloudRadiusMul = _radialHollowConfig.InnerRadius >= 1500.0f ? Math.Clamp(_radialHollowConfig.InnerRadius / 1100.0f, 1.0f, 6.0f) : 1.0f;
+        float cloudRadiusMul = _radialHollowConfig.InnerRadius >= 1500.0f ? Math.Clamp(_radialHollowConfig.InnerRadius / 1450.0f, 1.0f, 3.6f) : 1.0f;
         float bandSpan = MathF.Max(10.0f, maxDist - minDist) / 3.0f;
 
         for (int i = 0; i < cloudCount; i++)
@@ -476,11 +487,11 @@ public partial class MainWorld
                 _radialHollowConfig.InnerRadius);
             int band = i % 3;
             float orbitDist = minDist + (band + (((cSeed >> 8) & 0xFFFFUL) / 65535.0f)) * bandSpan;
-            float radius = (24.0f + (((cSeed >> 24) & 0xFFFFUL) / 65535.0f) * 31.0f) * cloudRadiusMul;
+            float radius = (18.0f + (((cSeed >> 24) & 0xFFFFUL) / 65535.0f) * 20.0f) * cloudRadiusMul;
             float yawJitter = (((cSeed >> 40) & 0xFFFFUL) / 65535.0f) * MathF.Tau;
             GVector3 up = -dir, refFwd = MathF.Abs(up.Y) < 0.9f ? GVector3.Forward : GVector3.Right;
             GVector3 right = refFwd.Cross(up).Normalized(), fwd = right.Cross(up).Normalized();
-            // Enforce >= 12m clearance from both InnerRadius and local shell relief across the full cloud footprint
+            // Enforce generous clearance from InnerRadius and local shell relief so clouds stay high in the vault
             float tanStep = radius / MathF.Max(40.0f, orbitDist);
             SVector3 sCenter = new(dir.X, dir.Y, dir.Z), sRight = new(right.X, right.Y, right.Z), sFwd = new(fwd.X, fwd.Y, fwd.Z);
             float minLocalShellR = HollowSphereGenerator.EvaluateLocalInnerRadius(in _radialHollowConfig, sCenter);
@@ -488,9 +499,10 @@ public partial class MainWorld
             minLocalShellR = MathF.Min(minLocalShellR, HollowSphereGenerator.EvaluateLocalInnerRadius(in _radialHollowConfig, SVector3.Normalize(sCenter - sRight * tanStep)));
             minLocalShellR = MathF.Min(minLocalShellR, HollowSphereGenerator.EvaluateLocalInnerRadius(in _radialHollowConfig, SVector3.Normalize(sCenter + sFwd * tanStep)));
             minLocalShellR = MathF.Min(minLocalShellR, HollowSphereGenerator.EvaluateLocalInnerRadius(in _radialHollowConfig, SVector3.Normalize(sCenter - sFwd * tanStep)));
-            float capR = MathF.Min(_radialHollowConfig.InnerRadius, minLocalShellR) - 12.0f;
-            radius = MathF.Min(radius, MathF.Max(10.0f, capR * 0.45f));
-            float targetBound = MathF.Max(20.0f, capR - (0.14f * radius));
+            float vaultPad = _radialHollowConfig.InnerRadius >= 1500.0f ? 110.0f : 18.0f;
+            float capR = MathF.Min(_radialHollowConfig.InnerRadius, minLocalShellR) - vaultPad;
+            radius = MathF.Min(radius, MathF.Max(10.0f, capR * 0.40f));
+            float targetBound = MathF.Max(20.0f, capR - (0.24f * radius));
             float maxSafeOrbit = MathF.Sqrt(MathF.Max(100.0f, (targetBound * targetBound) - (radius * radius)));
             orbitDist = MathF.Min(orbitDist, maxSafeOrbit);
             Basis orient = new Basis(right, up, fwd).Rotated(up, yawJitter).ScaledLocal(new GVector3(radius, radius, radius));

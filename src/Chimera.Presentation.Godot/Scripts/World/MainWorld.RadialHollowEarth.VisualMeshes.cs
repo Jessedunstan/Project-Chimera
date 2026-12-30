@@ -596,14 +596,24 @@ public partial class MainWorld
                     float radial_dist = length(to_center);
                     vec3 radial_up = to_center / max(radial_dist, 0.001);
                     vec3 world_n = normalize(v_world_normal);
+                    float raw_up_dot = clamp(dot(world_n, radial_up), 0.0, 1.0);
+                    if (u_amethyst_mist > 0.01) {
+                        float rock_or_gem_hint = smoothstep(0.15, 0.85, v_uv2.y);
+                        float am_normal_smooth = clamp(u_amethyst_mist, 0.0, 1.0) * smoothstep(0.28, 0.76, raw_up_dot) * mix(0.35, 0.74, rock_or_gem_hint);
+                        world_n = normalize(mix(world_n, radial_up, am_normal_smooth));
+                    }
                     float up_dot = clamp(dot(world_n, radial_up), 0.0, 1.0);
                     float slope = 1.0 - up_dot;
                     float inward_h = u_inner_radius - radial_dist;
 
                     float cam_dist = length(VERTEX);
-                    float lod1 = smoothstep(55.0, 12.0, cam_dist);
-                    float lod2 = smoothstep(18.0, 3.0, cam_dist);
-                    float lod3 = smoothstep(6.0, 0.8, cam_dist);
+                    float pixel_footprint = max(length(fwidth(v_world_pos)), 0.0005);
+                    float aa1 = 1.0 - smoothstep(0.028, 0.085, pixel_footprint);
+                    float aa2 = 1.0 - smoothstep(0.007, 0.020, pixel_footprint);
+                    float aa3 = 1.0 - smoothstep(0.002, 0.006, pixel_footprint);
+                    float lod1 = smoothstep(55.0, 12.0, cam_dist) * aa1;
+                    float lod2 = smoothstep(18.0, 3.0, cam_dist) * aa2;
+                    float lod3 = smoothstep(6.0, 0.8, cam_dist) * aa3;
 
                     vec3 wind_seed = abs(radial_up.y) < 0.9 ? vec3(0.35, 0.90, -0.25) : vec3(0.90, -0.25, 0.35);
                     vec3 wind_dir = normalize(cross(radial_up, wind_seed));
@@ -651,7 +661,7 @@ public partial class MainWorld
                     vec3 g3 = 0.5 * s3.yzw * lod3;
 
                     float n_micro = clamp(n0 * 0.30 + n1 * 0.34 + n2 * 0.22 + n3 * 0.14, 0.0, 1.0);
-                    vec3 fbm_micro_grad = g0 * 0.055 + g1 * 0.015 + g2 * 0.0046 + g3 * 0.0014;
+                    vec3 fbm_micro_grad = g0 * 0.050 + g1 * 0.013 + g2 * 0.0034 + g3 * 0.0008;
 
                     float shore_jitter = n_macro_s * 0.35 + n0_s * 0.18;
                     float wave_lap = 0.18 * sin(TIME * 1.6 + n_macro_s * 5.0);
@@ -661,41 +671,47 @@ public partial class MainWorld
                     float crevice = smoothstep(0.08, 0.68, n_macro * 0.42 + n0 * 0.32 + n1 * 0.18 + n2 * 0.08);
                     float ao_factor = mix(0.58, 1.0, crevice) * mix(0.74, 1.0, smoothstep(0.18, 0.75, up_dot));
 
-                    // Decode material class from UV2.y (0=soil/water/snow/flora, 1=rock, 2+=ore/gem) + COLOR.rgb + COLOR.a
+                    // Smooth material weights from UV2.y (0=soil/water/snow/flora, 1=rock, 2+=ore/gem) + COLOR.rgb + COLOR.a
                     vec3 raw_col = COLOR.rgb;
                     float max_c = max(raw_col.r, max(raw_col.g, raw_col.b));
                     float min_c = min(raw_col.r, min(raw_col.g, raw_col.b));
                     float sat = max_c > 0.001 ? (max_c - min_c) / max_c : 0.0;
-                    bool is_ore_or_gem = (v_uv2.y >= 1.5);
-                    bool is_rock = (v_uv2.y >= 0.5 && v_uv2.y < 1.5);
-                    bool is_warm_white_sand_col = (!is_ore_or_gem && !is_rock) && (raw_col.r > 0.82 && raw_col.g > 0.79 && raw_col.b > 0.74 && raw_col.r > raw_col.b + 0.025);
-                    bool is_snow_or_ice = (!is_ore_or_gem && !is_rock && !is_warm_white_sand_col) && ((raw_col.r > 0.80 && raw_col.g > 0.82 && raw_col.b > 0.85 && raw_col.b >= raw_col.r - 0.015) || (raw_col.b > raw_col.r * 1.10 && raw_col.b > 0.70));
-                    bool is_water = (!is_ore_or_gem && !is_rock) && (raw_col.b > raw_col.r * 1.15 && raw_col.b > raw_col.g * 1.05 && raw_col.b > 0.45);
-                    bool is_gem_crystal = is_ore_or_gem && (v_bio > 0.15 || min_c > 0.86 || (sat >= 0.44 && max_c > 0.65 && !(raw_col.r > 0.72 && raw_col.g > 0.64 && raw_col.b < 0.35)));
-                    bool is_ore = is_ore_or_gem && !is_gem_crystal;
-                    float warm_white_sand_w = (!is_ore_or_gem && !is_rock && !is_snow_or_ice && !is_water)
-                        ? (smoothstep(0.80, 0.90, raw_col.r) * smoothstep(0.77, 0.87, raw_col.g) * smoothstep(0.02, 0.055, raw_col.r - raw_col.b))
-                        : 0.0;
-                    float coastal_white_band = (!is_ore_or_gem && !is_rock && !is_snow_or_ice && !is_water)
-                        ? (smoothstep(u_water_radius - 4.0, u_water_radius - 2.6, radial_dist)
+                    float mat_warp = n_macro_s * 0.22 + n0_s * 0.12;
+                    float rock_or_gem_w = smoothstep(0.12, 0.88, v_uv2.y + mat_warp);
+                    float ore_or_gem_w = smoothstep(1.12, 1.88, v_uv2.y + mat_warp);
+                    float rock_w = clamp(rock_or_gem_w - ore_or_gem_w, 0.0, 1.0);
+                    float non_rock_w = 1.0 - rock_or_gem_w;
+
+                    float warm_sand_match = smoothstep(0.80, 0.88, raw_col.r) * smoothstep(0.77, 0.85, raw_col.g) * smoothstep(0.72, 0.80, raw_col.b) * smoothstep(0.015, 0.045, raw_col.r - raw_col.b);
+                    float snow_col_match = max(
+                        smoothstep(0.78, 0.86, raw_col.r) * smoothstep(0.80, 0.88, raw_col.g) * smoothstep(0.83, 0.90, raw_col.b) * smoothstep(-0.025, 0.015, raw_col.b - raw_col.r),
+                        smoothstep(1.06, 1.16, raw_col.b / max(raw_col.r, 0.01)) * smoothstep(0.66, 0.76, raw_col.b));
+                    float snow_or_ice_w = non_rock_w * (1.0 - warm_sand_match) * snow_col_match;
+                    float water_w = non_rock_w * smoothstep(1.10, 1.22, raw_col.b / max(raw_col.r, 0.01)) * smoothstep(1.02, 1.12, raw_col.b / max(raw_col.g, 0.01)) * smoothstep(0.40, 0.52, raw_col.b);
+                    float bio_gem_w = smoothstep(0.08, 0.30, v_bio);
+                    float sat_gem_w = smoothstep(0.38, 0.52, sat) * smoothstep(0.58, 0.72, max_c) * (1.0 - smoothstep(0.68, 0.76, raw_col.r) * smoothstep(0.60, 0.68, raw_col.g) * (1.0 - smoothstep(0.30, 0.42, raw_col.b)));
+                    float gem_crystal_w = ore_or_gem_w * max(bio_gem_w, max(smoothstep(0.82, 0.90, min_c), sat_gem_w));
+                    float ore_w = ore_or_gem_w * (1.0 - gem_crystal_w);
+
+                    float warm_white_sand_w = non_rock_w * (1.0 - snow_or_ice_w) * (1.0 - water_w)
+                        * (smoothstep(0.80, 0.90, raw_col.r) * smoothstep(0.77, 0.87, raw_col.g) * smoothstep(0.02, 0.055, raw_col.r - raw_col.b));
+                    float coastal_white_band = non_rock_w * (1.0 - snow_or_ice_w) * (1.0 - water_w)
+                        * (smoothstep(u_water_radius - 4.0, u_water_radius - 2.6, radial_dist)
                            * (1.0 - smoothstep(u_water_radius + 4.5, u_water_radius + 6.0, radial_dist))
                            * (1.0 - smoothstep(0.24, 0.42, slope))
                            * smoothstep(0.68, 0.82, raw_col.r)
-                           * smoothstep(0.03, 0.09, raw_col.r - raw_col.b))
-                        : 0.0;
+                           * smoothstep(0.03, 0.09, raw_col.r - raw_col.b));
                     float white_sand_w = clamp(max(warm_white_sand_w, coastal_white_band), 0.0, 1.0);
 
-                    float amethyst_w = (!is_snow_or_ice && !is_water && !is_ore_or_gem && !is_rock) ? clamp(u_amethyst_mist, 0.0, 1.0) : 0.0;
-                    float mesa_w = (!is_snow_or_ice && !is_water && !is_ore_or_gem)
-                        ? smoothstep(0.48, 0.64, raw_col.r) * smoothstep(1.04, 1.14, raw_col.r / max(raw_col.g, 0.01)) * smoothstep(1.08, 1.22, raw_col.g / max(raw_col.b, 0.01)) * (1.0 - amethyst_w)
-                        : 0.0;
-                    float volcanic_w = (!is_snow_or_ice && !is_water && !is_ore_or_gem)
-                        ? (1.0 - smoothstep(0.26, 0.36, max_c)) * smoothstep(0.90, 1.02, raw_col.b / max(raw_col.r, 0.01)) * (1.0 - amethyst_w)
-                        : 0.0;
+                    float bio_surface = (1.0 - snow_or_ice_w) * (1.0 - water_w) * (1.0 - ore_or_gem_w);
+                    float amethyst_w = clamp(u_amethyst_mist, 0.0, 1.0) * bio_surface * mix(1.0, 0.72, rock_w);
+                    float non_amethyst = clamp(bio_surface - amethyst_w, 0.0, 1.0);
+                    float mesa_w = non_amethyst
+                        * smoothstep(0.48, 0.64, raw_col.r) * smoothstep(1.04, 1.14, raw_col.r / max(raw_col.g, 0.01)) * smoothstep(1.08, 1.22, raw_col.g / max(raw_col.b, 0.01));
+                    float volcanic_w = non_amethyst
+                        * (1.0 - smoothstep(0.26, 0.36, max_c)) * smoothstep(0.90, 1.02, raw_col.b / max(raw_col.r, 0.01));
                     float obsidian_w = volcanic_w * (1.0 - smoothstep(0.12, 0.20, max_c));
-                    float emerald_w = (!is_snow_or_ice && !is_water && !is_ore_or_gem)
-                        ? clamp(1.0 - mesa_w - volcanic_w - amethyst_w, 0.0, 1.0)
-                        : 0.0;
+                    float emerald_w = clamp(non_amethyst - mesa_w - volcanic_w, 0.0, 1.0);
 
                     // 1. Sandstone / Mesa: horizontal sedimentary strata + wind-carved micro-ridges + warm ochre/terracotta/rust
                     float strata_coord = inward_h * 1.85 + n_macro_s * 1.45 + n0_s * 0.45;
@@ -803,9 +819,9 @@ public partial class MainWorld
                     vec3 emerald_grad = mix(fbm_micro_grad * 0.92, cliff_grad + fbm_micro_grad * 1.10, cliff_w) + (g2 * 0.0022 + g3 * 0.0008);
 
                     // 4. Amethyst / Indigo: dark crystalline slate with subtle specular facets + bioluminescent mineral veins
-                    float facet_spec = smoothstep(0.42, 0.82, n1 * 0.58 + n2 * 0.42);
-                    vec3 am_slate = mix(vec3(0.06, 0.05, 0.12), vec3(0.13, 0.11, 0.22), facet_spec);
-                    am_slate = mix(am_slate, vec3(0.09, 0.15, 0.14), smoothstep(0.42, 0.78, n_macro) * (1.0 - slope) * 0.45);
+                    float facet_spec = smoothstep(0.42, 0.82, n1 * 0.65 + n2 * 0.35);
+                    vec3 am_slate = mix(vec3(0.08, 0.06, 0.16), vec3(0.16, 0.12, 0.28), facet_spec);
+                    am_slate = mix(am_slate, vec3(0.11, 0.17, 0.18), smoothstep(0.42, 0.78, n_macro) * (1.0 - slope) * 0.38);
 
                     float vein_dist = abs(n0_s + n1_s * 0.26);
                     float vein_core = 1.0 - smoothstep(0.0, 0.055, vein_dist);
@@ -814,40 +830,36 @@ public partial class MainWorld
                     float vein_pulse = 0.80 + 0.20 * sin(TIME * 1.35 + n_macro_s * 5.0 + inward_h * 0.4);
                     vec3 vein_col = mix(vec3(0.56, 0.22, 0.96), vec3(0.34, 0.72, 1.00), vein_core);
 
-                    vec3 am_ground = mix(raw_col * 0.40, am_slate * mix(0.68, 1.10, n_micro), 0.78);
-                    am_ground = mix(am_ground, vein_col, vein_mask * 0.20);
-                    vec3 am_grad = g0 * 0.05 + g1 * 0.024 + g2 * 0.0075 + g3 * 0.0018;
+                    vec3 am_ground = mix(raw_col * 0.36, am_slate * mix(0.76, 1.08, n_micro), 0.84);
+                    am_ground = mix(am_ground, vein_col, vein_mask * 0.22);
+                    vec3 am_grad = g0 * 0.048 + g1 * 0.018 + g2 * 0.0042 + g3 * 0.0009;
 
                     // 5. Full 54-material geological rock, ore, gem, and clay/peat/sand soil refinement
-                    float coal_w = is_rock ? (1.0 - smoothstep(0.22, 0.28, max_c)) * step(raw_col.b, raw_col.r + 0.015) : 0.0;
-                    float pale_rock_w = is_rock ? smoothstep(0.62, 0.74, min_c) * (1.0 - smoothstep(0.12, 0.20, raw_col.r - raw_col.b)) : 0.0;
+                    float coal_w = rock_w * (1.0 - smoothstep(0.22, 0.28, max_c)) * smoothstep(raw_col.r - 0.01, raw_col.r + 0.025, raw_col.b);
+                    float pale_rock_w = rock_w * smoothstep(0.62, 0.74, min_c) * (1.0 - smoothstep(0.12, 0.20, raw_col.r - raw_col.b));
                     float foliation = 0.5 + 0.5 * sin(strata_coord * 3.8 + n0_s * 2.0);
                     float marble_vein = 1.0 - smoothstep(0.0, 0.09, abs(n0_s + n1_s * 0.35));
-                    float mineral_fleck = mix(0.76, 1.18, smoothstep(0.28, 0.78, n2 * 0.55 + n3 * 0.45));
+                    float mineral_fleck = mix(0.80, 1.14, smoothstep(0.28, 0.78, n1 * 0.45 + n2 * 0.40 + n3 * 0.15));
                     vec3 rock_shaded = raw_col * mineral_fleck * mix(0.84, 1.08, strata_band * 0.55 + foliation * 0.45);
                     rock_shaded = mix(rock_shaded, vec3(0.54, 0.52, 0.48), pale_rock_w * marble_vein * 0.32);
-                    rock_shaded = mix(rock_shaded, raw_col * mix(0.68, 1.18, n2), coal_w);
+                    rock_shaded = mix(rock_shaded, raw_col * mix(0.72, 1.14, n2), coal_w);
+                    rock_shaded = mix(rock_shaded, am_slate * 1.18, clamp(u_amethyst_mist, 0.0, 1.0) * 0.72);
 
                     float ore_vein_mask = smoothstep(0.34, 0.76, n1 * 0.55 + n2 * 0.45);
                     vec3 ore_host = mix(vec3(0.28, 0.27, 0.26), raw_col * 0.62, 0.45) * mix(0.72, 1.08, n0);
                     vec3 ore_col = mix(ore_host, raw_col * (0.94 + 0.26 * n3), ore_vein_mask);
                     vec3 gem_col = raw_col * (0.92 + 0.32 * smoothstep(0.35, 0.85, n2 * 0.6 + n3 * 0.4));
 
-                    float is_clay = (!is_rock && !is_ore_or_gem && !is_snow_or_ice && !is_water)
-                        ? smoothstep(0.52, 0.66, raw_col.r) * smoothstep(1.35, 1.65, raw_col.r / max(raw_col.g, 0.01)) * smoothstep(0.45, 0.62, sat)
-                        : 0.0;
+                    float is_clay = non_rock_w * (1.0 - snow_or_ice_w) * (1.0 - water_w)
+                        * smoothstep(0.52, 0.66, raw_col.r) * smoothstep(1.35, 1.65, raw_col.r / max(raw_col.g, 0.01)) * smoothstep(0.45, 0.62, sat);
 
                     vec3 biome_albedo = mesa_col * mesa_w + volc_col * volcanic_w + emerald_col * emerald_w + am_ground * amethyst_w;
-                    if (is_rock) {
-                        biome_albedo = mix(biome_albedo, rock_shaded, mix(0.72, 0.92, max(pale_rock_w, coal_w)));
-                    }
-                    if (is_clay > 0.01) {
-                        biome_albedo = mix(biome_albedo, raw_col * mix(0.76, 1.12, n_micro), is_clay * 0.78);
-                    }
+                    biome_albedo = mix(biome_albedo, rock_shaded, rock_w * mix(0.72, 0.92, max(pale_rock_w, coal_w)) * (1.0 - amethyst_w * 0.55));
+                    biome_albedo = mix(biome_albedo, raw_col * mix(0.76, 1.12, n_micro), is_clay * 0.78);
 
-                    vec3 base_albedo = (is_snow_or_ice || is_water)
-                        ? raw_col * (1.0 + (n_micro - 0.5) * 0.24)
-                        : (is_gem_crystal ? gem_col : (is_ore ? ore_col : biome_albedo));
+                    vec3 base_albedo = mix(biome_albedo, ore_col, ore_w);
+                    base_albedo = mix(base_albedo, gem_col, gem_crystal_w);
+                    base_albedo = mix(base_albedo, raw_col * (1.0 + (n_micro - 0.5) * 0.24), clamp(snow_or_ice_w + water_w, 0.0, 1.0));
 
                     // Warm-white coral/quartz sand (SoilWhiteSand): multi-octave wind-swept dune ripples + fine quartz grain
                     vec3 cross_wind = normalize(cross(radial_up, wind_dir));
@@ -869,35 +881,31 @@ public partial class MainWorld
                     vec3 white_sand_grad = (ws_r1_grad * 0.048 + ws_r2_grad * 0.022 + g2 * 0.008 + g3 * 0.003) * (1.0 - smoothstep(0.32, 0.65, slope));
                     base_albedo = mix(base_albedo, white_sand_col, white_sand_w);
 
-                    if (!is_snow_or_ice && !is_ore_or_gem && !is_water && u_biome_tint_strength > 0.01) {
-                        float tint_w = (is_rock ? u_biome_tint_strength * 0.42 : u_biome_tint_strength) * (1.0 - white_sand_w);
+                    if (u_biome_tint_strength > 0.01) {
+                        float tint_w = mix(u_biome_tint_strength, u_biome_tint_strength * 0.42, rock_w) * (1.0 - white_sand_w) * (1.0 - snow_or_ice_w) * (1.0 - ore_or_gem_w) * (1.0 - water_w);
                         base_albedo = mix(base_albedo, u_biome_tint, tint_w);
                     }
 
                     // Alpine-only snow: active strictly when Core COLOR.rgb matches true snow/ice
-                    float alpine_w = is_snow_or_ice && (raw_col.r > 0.80 && raw_col.g > 0.82 && raw_col.b > 0.85)
-                        ? smoothstep(u_snow_start_h, u_snow_start_h + 24.0, inward_h) * smoothstep(0.48, 0.74, up_dot + n0_s * 0.07)
-                        : 0.0;
+                    float alpine_w = snow_or_ice_w * smoothstep(0.78, 0.84, raw_col.r) * smoothstep(0.80, 0.86, raw_col.g) * smoothstep(0.83, 0.89, raw_col.b)
+                        * smoothstep(u_snow_start_h, u_snow_start_h + 24.0, inward_h) * smoothstep(0.48, 0.74, up_dot + n0_s * 0.07);
                     float tuft = smoothstep(0.24, 0.80, n1 * 0.45 + n2 * 0.35 + n3 * 0.20);
                     base_albedo = mix(base_albedo, mix(vec3(0.80, 0.86, 0.94), vec3(0.92, 0.96, 1.00), tuft), alpine_w * 0.55);
 
-                    // Analytical tangent-plane normal perturbation + high-frequency rock-fracture cleavage detail
-                    float rock_frac_s1 = n1_s / sqrt(n1_s * n1_s + 0.012);
-                    float rock_frac_s2 = n2_s / sqrt(n2_s * n2_s + 0.018);
-                    vec3 rock_frac_grad = (rock_frac_s1 * g1 * 0.036 + rock_frac_s2 * g2 * 0.018) * (is_rock ? 1.0 : clamp(cliff_w + mesa_w * 0.8 + volcanic_w * 0.8, 0.0, 1.0));
-                    vec3 combined_grad = (is_snow_or_ice || is_water)
-                        ? fbm_micro_grad * 0.75
-                        : (is_gem_crystal
-                            ? (g1 * 0.065 + g2 * 0.032)
-                            : (is_ore
-                                ? (fbm_micro_grad * 1.15 + g1 * 0.035 + rock_frac_grad * 0.65)
-                                : mix(mesa_grad * mesa_w + volc_grad * volcanic_w + emerald_grad * emerald_w + am_grad * amethyst_w + rock_frac_grad, white_sand_grad, white_sand_w)));
+                    // Analytical tangent-plane normal perturbation + band-limited rock-fracture cleavage detail
+                    float rock_frac_s1 = (n1_s * lod1) / sqrt((n1_s * lod1) * (n1_s * lod1) + 0.012);
+                    float rock_frac_s2 = (n2_s * lod2) / sqrt((n2_s * lod2) * (n2_s * lod2) + 0.018);
+                    vec3 rock_frac_grad = (rock_frac_s1 * g1 * 0.028 + rock_frac_s2 * g2 * 0.008) * mix(clamp(cliff_w + mesa_w * 0.8 + volcanic_w * 0.8, 0.0, 1.0), 1.0, rock_w) * mix(1.0, 0.45, amethyst_w);
+                    vec3 terrain_grad = mix(mesa_grad * mesa_w + volc_grad * volcanic_w + emerald_grad * emerald_w + am_grad * amethyst_w + rock_frac_grad, white_sand_grad, white_sand_w);
+                    vec3 combined_grad = mix(terrain_grad, fbm_micro_grad * 1.15 + g1 * 0.030 + rock_frac_grad * 0.65, ore_w);
+                    combined_grad = mix(combined_grad, g1 * 0.055 + g2 * 0.022, gem_crystal_w);
+                    combined_grad = mix(combined_grad, fbm_micro_grad * 0.75, clamp(snow_or_ice_w + water_w, 0.0, 1.0));
                     vec3 tang_grad = combined_grad - world_n * dot(combined_grad, world_n);
                     float grad_len = length(tang_grad);
                     if (grad_len > 0.0001) {
                         tang_grad *= (min(grad_len, 0.88) / grad_len);
                     }
-                    float bump_atten = (1.0 - alpine_w * 0.65) * (is_water ? 0.08 : 1.0) * mix(1.0, 1.0 - wet_mask * 0.55, white_sand_w);
+                    float bump_atten = (1.0 - alpine_w * 0.65) * mix(1.0, 0.08, water_w) * mix(1.0, 1.0 - wet_mask * 0.55, white_sand_w);
                     vec3 n_world_pert = normalize(world_n - tang_grad * bump_atten);
                     NORMAL = normalize((VIEW_MATRIX * vec4(n_world_pert, 0.0)).xyz);
 
@@ -911,24 +919,24 @@ public partial class MainWorld
                     vec3 q_half = normalize(q_view_dir + radial_up);
                     vec3 q_facet = normalize(n_world_pert + (q_hash_vec - 0.5) * 0.42);
                     float q_glint = pow(max(dot(q_facet, q_half), 0.0), 72.0) * step(0.84, q_hash_vec.x);
-                    float dist_fade = clamp(max(smoothstep(45.0, 260.0, cam_dist), smoothstep(0.25, 2.5, length(fwidth(v_world_pos)))), 0.0, 1.0);
+                    float dist_fade = clamp(max(smoothstep(45.0, 260.0, cam_dist), smoothstep(0.25, 2.5, pixel_footprint)), 0.0, 1.0);
                     float fwidth_n = length(fwidth(NORMAL));
                     float quartz_sparkle = q_glint * white_sand_w * lod2 * (1.0 - wet_mask * 0.78) * smoothstep(0.0, 0.25, up_dot) * (1.0 - dist_fade);
 
                     vec3 final_albedo = base_albedo * mix(1.0, 0.54, wet_mask);
-                    vec3 final_emission = is_gem_crystal
-                        ? raw_col * (0.04 + 0.28 * v_bio)
-                        : ((!is_rock && !is_ore && !is_snow_or_ice && !is_water && v_bio > 0.25) ? raw_col * (0.16 * v_bio) : vec3(0.0));
+                    float bio_emit_w = smoothstep(0.10, 0.35, v_bio) * (1.0 - rock_or_gem_w) * (1.0 - snow_or_ice_w) * (1.0 - water_w);
+                    vec3 final_emission = mix(raw_col * (0.16 * v_bio) * bio_emit_w, raw_col * (0.04 + 0.28 * v_bio), gem_crystal_w);
                     final_emission += vec3(1.0, 0.28, 0.04) * (ember_w * volcanic_w * 0.55);
                     final_emission += vein_col * (vein_mask * amethyst_w * 0.18 * vein_pulse);
                     final_emission += vec3(1.0, 0.97, 0.90) * (quartz_sparkle * 0.16);
 
-                    if (u_amethyst_mist > 0.01 && !is_snow_or_ice && !is_water) {
+                    if (u_amethyst_mist > 0.01) {
+                        float mist_mask = (1.0 - snow_or_ice_w) * (1.0 - water_w);
                         float inward_h_local = inward_h - 2.0;
                         float height_att = exp(-max(0.0, inward_h_local) * 0.22);
                         float crevice_hug = mix(1.0, 0.35, crevice);
                         float drift = 0.65 + 0.35 * sin(n0 * 6.28318 + TIME * 0.45);
-                        float mist_w = clamp(u_amethyst_mist * height_att * crevice_hug * smoothstep(0.62, 0.06, slope) * drift, 0.0, 1.0);
+                        float mist_w = clamp(u_amethyst_mist * mist_mask * height_att * crevice_hug * smoothstep(0.66, 0.06, slope) * drift, 0.0, 1.0);
                         vec3 mist_col = vec3(0.45, 0.14, 0.78);
                         float mist_scatter = mix(0.10, 0.18, n1);
                         final_albedo = mix(final_albedo, mist_col, mist_w * 0.14);
@@ -937,34 +945,28 @@ public partial class MainWorld
 
                     float mesa_rough = mix(0.95, 0.84, flat_w * r_ridge);
                     float emerald_rough = mix(0.95, 0.84, cliff_w) - pebble * 0.03;
-                    float am_rough = mix(0.88, 0.34, facet_spec * 0.65);
+                    float am_rough = mix(0.88, 0.38, facet_spec * 0.55);
                     float mat_rough = mesa_rough * mesa_w + mix(0.86, volc_rough, glass_w) * volcanic_w + emerald_rough * emerald_w + am_rough * amethyst_w;
-                    float mat_spec = 0.14 * mesa_w + mix(0.14, volc_spec, glass_w) * volcanic_w + mix(0.12, 0.20, cliff_w) * emerald_w + mix(0.18, 0.56, facet_spec) * amethyst_w;
+                    float mat_spec = 0.14 * mesa_w + mix(0.14, volc_spec, glass_w) * volcanic_w + mix(0.12, 0.20, cliff_w) * emerald_w + mix(0.18, 0.50, facet_spec) * amethyst_w;
                     mat_rough = mix(mat_rough, 0.82, white_sand_w);
                     mat_spec = mix(mat_spec, 0.28, white_sand_w) + quartz_sparkle * 0.62;
-                    if (is_rock) {
-                        mat_rough = mix(mat_rough, mix(0.88, 0.44, smoothstep(0.82, 0.92, min_c)), max(pale_rock_w * 0.55, coal_w * 0.80));
-                        mat_spec = mix(mat_spec, 0.36, max(pale_rock_w * 0.45, coal_w * 0.65));
-                    }
-                    if (is_gem_crystal) {
-                        mat_rough = 0.12;
-                        mat_spec = 0.84;
-                    } else if (is_ore) {
-                        mat_rough = mix(0.82, 0.32, ore_vein_mask);
-                        mat_spec = mix(0.18, 0.68, ore_vein_mask);
-                    } else if (is_snow_or_ice) {
-                        mat_rough = 0.48;
-                        mat_spec = 0.46;
-                    }
+                    mat_rough = mix(mat_rough, mix(0.88, 0.44, smoothstep(0.82, 0.92, min_c)), rock_w * max(pale_rock_w * 0.55, coal_w * 0.80) * (1.0 - amethyst_w * 0.65));
+                    mat_spec = mix(mat_spec, 0.36, rock_w * max(pale_rock_w * 0.45, coal_w * 0.65) * (1.0 - amethyst_w * 0.65));
+                    mat_rough = mix(mat_rough, mix(0.82, 0.32, ore_vein_mask), ore_w);
+                    mat_spec = mix(mat_spec, mix(0.18, 0.68, ore_vein_mask), ore_w);
+                    mat_rough = mix(mat_rough, 0.12, gem_crystal_w);
+                    mat_spec = mix(mat_spec, 0.84, gem_crystal_w);
+                    mat_rough = mix(mat_rough, 0.48, snow_or_ice_w);
+                    mat_spec = mix(mat_spec, 0.46, snow_or_ice_w);
 
                     ALBEDO = clamp(final_albedo, 0.0, 1.0);
                     EMISSION = clamp(final_emission, 0.0, 1.0);
                     AO = ao_factor;
-                    float base_rough = is_water ? 0.06 : clamp(mix(mat_rough - (n_micro - 0.5) * 0.04, 0.30, wet_mask * 0.85), 0.06, 0.96);
-                    ROUGHNESS = max(base_rough, clamp(fwidth_n * 0.6 + dist_fade * 0.35, 0.15, 0.94));
-                    METALLIC = is_ore ? (0.32 * ore_vein_mask) : 0.0;
-                    float base_spec = is_water ? 0.78 : mix(mat_spec, 0.46, wet_mask * 0.75);
-                    SPECULAR = base_spec * mix(1.0, 0.22, dist_fade);
+                    float base_rough = mix(clamp(mix(mat_rough - (n_micro - 0.5) * 0.04, 0.30, wet_mask * 0.85), 0.06, 0.96), 0.06, water_w);
+                    ROUGHNESS = max(base_rough, clamp(fwidth_n * 0.75 + grad_len * 0.22 + dist_fade * 0.35, 0.16, 0.94));
+                    METALLIC = 0.32 * ore_vein_mask * ore_w;
+                    float base_spec = mix(mix(mat_spec, 0.46, wet_mask * 0.75), 0.78, water_w);
+                    SPECULAR = base_spec * mix(1.0, 0.22, dist_fade) * (1.0 - clamp(fwidth_n * 0.50, 0.0, 0.48));
                 }
                 """
         };

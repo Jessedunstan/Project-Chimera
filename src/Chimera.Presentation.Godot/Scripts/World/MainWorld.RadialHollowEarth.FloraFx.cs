@@ -1178,6 +1178,7 @@ public partial class MainWorld
                     shader_type spatial;
                     render_mode blend_mix, depth_draw_never, unshaded, cull_disabled;
 
+                    uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
                     varying vec3 v_world_pos;
                     varying vec3 v_local_n;
                     varying vec4 v_inst_data;
@@ -1247,7 +1248,15 @@ public partial class MainWorld
                         vec3 mist_col = mix(col_violet, col_magenta, clamp(n2 * 0.72 + v_inst_data.r * 0.35, 0.0, 1.0));
                         mist_col = mix(mist_col, COLOR.rgb, 0.32);
 
-                        float alpha = radial_fade * vert_fade * angle_fade * wisp * v_inst_data.b * v_inst_data.a * COLOR.a;
+                        float raw_depth = texture(depth_tex, SCREEN_UV).x;
+                        float ground_fade = 1.0;
+                        if (raw_depth > 0.00001) {
+                            vec4 sp = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, raw_depth, 1.0);
+                            if (abs(sp.w) > 1e-6) {
+                                ground_fade = smoothstep(0.0, 0.72, max(0.0, -(sp.z / sp.w) - (-VERTEX.z)));
+                            }
+                        }
+                        float alpha = radial_fade * vert_fade * angle_fade * wisp * v_inst_data.b * v_inst_data.a * COLOR.a * ground_fade;
                         ALBEDO = mist_col;
                         ALPHA = clamp(alpha, 0.0, 0.16);
                     }
