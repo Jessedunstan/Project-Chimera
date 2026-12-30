@@ -114,6 +114,8 @@ public partial class MainWorld
         UpdateStarlightPrismaticBeaconsPresentation();
         RenderMithrilAqueductSiphons();
         RenderSylvanAmberResonators();
+        RenderObsidianPrismGates();
+        RenderGlacierBrineWaterwheels();
         ProcessHeroFluidAndCaveInEvents();
         if (_fluidVfxSite != null)
         {

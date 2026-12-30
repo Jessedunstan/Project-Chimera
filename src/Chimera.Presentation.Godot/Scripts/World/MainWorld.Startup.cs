@@ -275,6 +275,8 @@ public partial class MainWorld
         InitializeStarlightPrismaticBeacons();
         InitializeMithrilAqueductSiphons();
         InitializeSylvanAmberResonators();
+        InitializeObsidianPrismGates();
+        InitializeGlacierBrineWaterwheels();
         if (_isRadialHollowEarthMode)
         {
             InitRadialHollowEarth();
