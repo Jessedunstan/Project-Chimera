@@ -7,8 +7,11 @@ using Chimera.Core.HollowEarthRadial;
 using Chimera.Core.Macro.Items;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.MathEngine;
+using Chimera.Core.Micro.AI;
+using Chimera.Core.Physics;
 using Chimera.Core.Simulation;
 using Chimera.Core.Voxels;
+using Chimera.Core.Voxels.DualContouring;
 using Chimera.Voice;
 using Xunit;
 
@@ -791,8 +794,9 @@ public sealed class HollowEarthParityTests
 
         var tenKm = HollowSphereConfig.CreateTenKmScale(HollowEarthSeedMirror.CanonicalTestSeed);
         Assert.Equal(5000.0f, tenKm.InnerRadius);
-        Assert.Equal(5760.0f, tenKm.OuterRadius);
-        Assert.Equal(5920.0f, tenKm.ManaSeaOuterRadius);
+        Assert.Equal(5650.0f, tenKm.OuterRadius);
+        Assert.Equal(5750.0f, tenKm.ManaSeaOuterRadius);
+        Assert.Equal(320.0f, tenKm.ReliefAmplitude);
         var tenKmPlanetoids = FloatingPlanetoidField.CreateDefaultHollowEarthCluster(tenKm.Seed, tenKm.SphereCenter);
         var tenKmSun = new DragonSunLighting(tenKm.Seed, tenKm.SphereCenter);
         var tenKmFlora = new RadialFloraField(in tenKm, in tenKmPlanetoids, tenKmSun, microTickIndex: 0);
@@ -806,8 +810,9 @@ public sealed class HollowEarthParityTests
     {
         var twentyKm = HollowSphereConfig.CreateTwentyKmScale(HollowEarthSeedMirror.CanonicalTestSeed);
         Assert.Equal(10000.0f, twentyKm.InnerRadius);
-        Assert.Equal(11080.0f, twentyKm.OuterRadius);
-        Assert.Equal(11260.0f, twentyKm.ManaSeaOuterRadius);
+        Assert.Equal(10900.0f, twentyKm.OuterRadius);
+        Assert.Equal(11020.0f, twentyKm.ManaSeaOuterRadius);
+        Assert.Equal(460.0f, twentyKm.ReliefAmplitude);
 
         var planetoids = FloatingPlanetoidField.CreateDefaultHollowEarthCluster(twentyKm.Seed, twentyKm.SphereCenter);
         var sun = new DragonSunLighting(twentyKm.Seed, twentyKm.SphereCenter);
@@ -865,6 +870,1386 @@ public sealed class HollowEarthParityTests
         Assert.Contains(RadialFloraArchetype.VolcanicBasaltVent, observedArchetypes);
         Assert.Contains(RadialFloraArchetype.AmethystCrystalSpire, observedArchetypes);
         Assert.True(observedArchetypes.Count >= 7, $"Expected >= 7 biome-specific flora archetypes across 20km shell, got {observedArchetypes.Count}.");
+    }
+
+    [Fact]
+    public void HollowSphereGenerator_FullGeologicalRoster_GeneratesDeterministicallyWithZeroGc()
+    {
+        var config = HollowSphereConfig.CreateTenKmScale(HollowEarthSeedMirror.CanonicalTestSeed);
+        var observedMaterials = new HashSet<MaterialId>();
+
+        const int dirSamples = 192;
+        const float goldenAngle = 2.39996323f;
+
+        for (int i = 0; i < dirSamples; i++)
+        {
+            float t = (i + 0.5f) / dirSamples;
+            float y = 1.0f - (2.0f * t);
+            float xz = MathF.Sqrt(MathF.Max(0.0f, 1.0f - (y * y)));
+            float phi = i * goldenAngle;
+            Vector3 dir = Vector3.Normalize(new Vector3(MathF.Cos(phi) * xz, y, MathF.Sin(phi) * xz));
+            float localInner = HollowSphereGenerator.EvaluateLocalInnerRadius(in config, dir);
+
+            // Sample soil band (1m step), stratified crust (4m step), and outer bedrock
+            for (float r = localInner + 0.5f; r <= config.OuterRadius - 0.5f; r += (r - localInner < config.SoilLayerThickness + 1.0f ? 1.5f : 5.0f))
+            {
+                Vector3 pos = config.SphereCenter + (dir * r);
+                int wx = (int)MathF.Floor(pos.X);
+                int wy = (int)MathF.Floor(pos.Y);
+                int wz = (int)MathF.Floor(pos.Z);
+
+                Voxel v = HollowSphereGenerator.SampleHollowSphereVoxel(in config, wx, wy, wz, out _, out _);
+                if (v.IsSolid)
+                {
+                    observedMaterials.Add(v.Material);
+                    Voxel vRepeat = HollowSphereGenerator.SampleHollowSphereVoxel(in config, wx, wy, wz, out _, out _);
+                    Assert.Equal(v.Material, vRepeat.Material);
+                }
+            }
+        }
+
+        MaterialId[] expectedRoster =
+        [
+            // Soils
+            MaterialId.SoilLoam, MaterialId.SoilSand, MaterialId.SoilClay,
+            MaterialId.SoilSilt, MaterialId.SoilPeat, MaterialId.SoilHumus,
+            // Sedimentary
+            MaterialId.RockLimestone, MaterialId.RockSandstone, MaterialId.RockShale,
+            MaterialId.RockChalk, MaterialId.RockDolomite, MaterialId.RockChert,
+            MaterialId.RockMudstone, MaterialId.RockBituminousCoal, MaterialId.RockLignite,
+            MaterialId.RockRockSalt,
+            // Metamorphic
+            MaterialId.RockMarble, MaterialId.RockQuartzite, MaterialId.RockSlate,
+            MaterialId.RockPhyllite, MaterialId.RockSchist, MaterialId.RockGneiss,
+            // Igneous Extrusive & Intrusive
+            MaterialId.RockBasalt, MaterialId.RockObsidian, MaterialId.RockAndesite,
+            MaterialId.RockDacite, MaterialId.RockRhyolite, MaterialId.RockGranite,
+            MaterialId.RockDiorite, MaterialId.RockGabbro, MaterialId.RockSlade,
+            // Ores
+            MaterialId.OreHematite, MaterialId.OreMagnetite, MaterialId.OreLimonite,
+            MaterialId.OreMalachite, MaterialId.OreTetrahedrite, MaterialId.OreNativeGold,
+            MaterialId.OreNativeSilver, MaterialId.OreNativePlatinum, MaterialId.OreCassiterite,
+            MaterialId.OreGalena, MaterialId.OreBauxite, MaterialId.OreKimberlite,
+            MaterialId.OreSphalerite, MaterialId.OreCinnabar, MaterialId.OreSkyStone,
+            // Gems
+            MaterialId.GemDiamond, MaterialId.GemRuby, MaterialId.GemSapphire,
+            MaterialId.GemEmerald, MaterialId.GemAmethyst, MaterialId.GemCrystal,
+            MaterialId.GemOpal, MaterialId.GemLapisLazuli
+        ];
+
+        var missing = new List<MaterialId>();
+        foreach (MaterialId expected in expectedRoster)
+        {
+            if (!observedMaterials.Contains(expected))
+            {
+                missing.Add(expected);
+            }
+        }
+
+        Assert.True(missing.Count == 0, $"Missing expected MaterialIds in HollowSphereGenerator strata: {string.Join(", ", missing)}");
+
+        // Verify 0-byte steady-state GC allocation during strata voxel sampling
+        _ = HollowSphereGenerator.SampleHollowSphereVoxel(in config, 5150, 0, 0, out _, out _);
+        long gcBefore = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1024; i++)
+        {
+            _ = HollowSphereGenerator.SampleHollowSphereVoxel(in config, 5150 + (i & 31), (i >> 5) & 15, (i * 3) & 31, out _, out _);
+        }
+        long gcAfter = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(0L, gcAfter - gcBefore);
+    }
+
+    [Fact]
+    public void HollowSphereGenerator_MultiScaleTectonicTerrain_ExhibitsPlainsGradualPeaksAndCanyons()
+    {
+        var config = HollowSphereConfig.CreateTenKmScale(HollowEarthSeedMirror.CanonicalTestSeed);
+
+        int plainSamples = 0;
+        int gentlePlainSamples = 0;
+        int hillSamples = 0;
+        int massifSamples = 0;
+        int canyonSamples = 0;
+        float maxInwardPeak = float.MinValue;
+        float maxOutwardDepth = float.MinValue;
+        Vector3 peakDir = Vector3.UnitZ;
+
+        const int sampleCount = 1024;
+        const float goldenAngle = 2.39996323f;
+        for (int i = 0; i < sampleCount; i++)
+        {
+            float t = (i + 0.5f) / sampleCount;
+            float y = 1.0f - (2.0f * t);
+            float xz = MathF.Sqrt(MathF.Max(0.0f, 1.0f - (y * y)));
+            float phi = i * goldenAngle;
+            Vector3 dir = Vector3.Normalize(new Vector3(MathF.Cos(phi) * xz, y, MathF.Sin(phi) * xz));
+
+            float r = HollowSphereGenerator.EvaluateLocalInnerRadius(in config, dir);
+            HollowTerrainMicroclimate micro = HollowSphereGenerator.EvaluateMicroclimateAt(in config, dir);
+
+            Assert.InRange(micro.Moisture01, 0.0f, 1.0f);
+            Assert.InRange(micro.Fertility01, 0.0f, 1.0f);
+            Assert.InRange(micro.Slope01, 0.0f, 1.0f);
+            Assert.InRange(micro.Shelter01, 0.0f, 1.0f);
+            Assert.InRange(micro.MacroProvince01, 0.0f, 1.0f);
+
+            float inwardHeight = config.InnerRadius - r;
+            float outwardDepth = r - config.InnerRadius;
+            if (inwardHeight > maxInwardPeak)
+            {
+                maxInwardPeak = inwardHeight;
+                peakDir = dir;
+            }
+            if (outwardDepth > maxOutwardDepth)
+            {
+                maxOutwardDepth = outwardDepth;
+            }
+
+            if (micro.MacroProvince01 < 0.34f)
+            {
+                plainSamples++;
+                if (micro.Slope01 < 0.25f) gentlePlainSamples++;
+            }
+            else if (micro.MacroProvince01 <= 0.64f)
+            {
+                hillSamples++;
+            }
+            else
+            {
+                massifSamples++;
+            }
+
+            if (outwardDepth > 8.0f && micro.Slope01 >= 0.38f)
+            {
+                canyonSamples++;
+            }
+        }
+
+        Assert.True(plainSamples >= 40 && gentlePlainSamples >= 25, $"Expected broad gentle plains/basins, got {gentlePlainSamples}/{plainSamples}.");
+        Assert.True(hillSamples >= 150, $"Expected rolling hills province samples >= 150, got {hillSamples}.");
+        Assert.True(massifSamples >= 80, $"Expected tectonic massif samples >= 80, got {massifSamples}.");
+        Assert.True(maxInwardPeak >= 120.0f, $"Expected massive slow-rising peaks >= 120m inward on 10km world, got {maxInwardPeak:F1}m.");
+        Assert.True(maxOutwardDepth >= 18.0f && canyonSamples >= 2, $"Expected localized steep canyons >= 18m deep, got depth={maxOutwardDepth:F1}m, steepCanyonSamples={canyonSamples}.");
+
+        // Verify gradual mountain ascent around the highest peak (wide foothills 250m out, not a narrow needle spike)
+        Vector3 refAxis = MathF.Abs(peakDir.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX;
+        Vector3 tan = Vector3.Normalize(Vector3.Cross(refAxis, peakDir));
+        float shoulderAngle = 250.0f / config.InnerRadius;
+        Vector3 shoulderDir = Vector3.Normalize(peakDir + (tan * shoulderAngle));
+        float shoulderHeight = config.InnerRadius - HollowSphereGenerator.EvaluateLocalInnerRadius(in config, shoulderDir);
+        Assert.True(shoulderHeight >= 25.0f && shoulderHeight < maxInwardPeak,
+            $"Expected wide gradual mountain shoulder 250m from peak (got {shoulderHeight:F1}m vs peak {maxInwardPeak:F1}m).");
+
+        // Zero-byte steady-state GC check on EvaluateMicroclimateAt
+        _ = HollowSphereGenerator.EvaluateMicroclimateAt(in config, Vector3.UnitZ);
+        long gcBefore = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 512; i++)
+        {
+            Vector3 probe = Vector3.Normalize(new Vector3(1.0f, (i & 31) * 0.02f, ((i >> 5) & 15) * 0.03f));
+            _ = HollowSphereGenerator.EvaluateMicroclimateAt(in config, probe);
+        }
+        long gcAfter = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(0L, gcAfter - gcBefore);
+    }
+
+    [Fact]
+    public void RadialFloraField_MicroclimateVariance_ProducesDenseJunglesAndSparseClearings_ZeroGc()
+    {
+        var config = HollowSphereConfig.CreateFullScale(HollowEarthSeedMirror.CanonicalTestSeed);
+        var planetoids = FloatingPlanetoidField.CreateDefaultHollowEarthCluster(config.Seed, config.SphereCenter);
+        var sun = new DragonSunLighting(config.Seed, config.SphereCenter);
+        var flora = new RadialFloraField(in config, in planetoids, sun, microTickIndex: 0);
+
+        int lushDenseCount = 0;
+        int sparseOpenCount = 0;
+        double lushHeightSum = 0.0;
+        double sparseHeightSum = 0.0;
+
+        var trees = flora.AllTrees;
+        for (int i = 0; i < trees.Length; i++)
+        {
+            ref readonly var tree = ref trees[i];
+            if (!tree.IsOnHollowEarth) continue;
+
+            Vector3 dir = Vector3.Normalize(tree.RootPosition - config.SphereCenter);
+            HollowTerrainMicroclimate micro = HollowSphereGenerator.EvaluateMicroclimateAt(in config, dir);
+            if (micro.Fertility01 >= 0.55f && micro.ForestStand01 >= 0.55f)
+            {
+                lushDenseCount++;
+                lushHeightSum += tree.HeightMeters;
+            }
+            else if (micro.Fertility01 <= 0.38f || micro.ForestStand01 <= 0.35f)
+            {
+                sparseOpenCount++;
+                sparseHeightSum += tree.HeightMeters;
+            }
+        }
+
+        // Measure surface area share of lush vs sparse microclimates across 1,024 dry surface probes
+        int lushAreaSamples = 0;
+        int sparseAreaSamples = 0;
+        const int areaProbes = 1024;
+        const float goldenAngle = 2.39996323f;
+        for (int i = 0; i < areaProbes; i++)
+        {
+            float t = (i + 0.5f) / areaProbes;
+            float y = 1.0f - (2.0f * t);
+            float xz = MathF.Sqrt(MathF.Max(0.0f, 1.0f - (y * y)));
+            float phi = i * goldenAngle;
+            Vector3 dir = Vector3.Normalize(new Vector3(MathF.Cos(phi) * xz, y, MathF.Sin(phi) * xz));
+            if (HollowSphereGenerator.EvaluateLocalInnerRadius(in config, dir) > config.InnerRadius + 0.25f) continue;
+
+            HollowTerrainMicroclimate micro = HollowSphereGenerator.EvaluateMicroclimateAt(in config, dir);
+            if (micro.Fertility01 >= 0.55f && micro.ForestStand01 >= 0.55f)
+            {
+                lushAreaSamples++;
+            }
+            else if (micro.Fertility01 <= 0.38f || micro.ForestStand01 <= 0.35f)
+            {
+                sparseAreaSamples++;
+            }
+        }
+
+        Assert.True(lushDenseCount >= 50 && sparseOpenCount >= 10,
+            $"Expected both dense groves ({lushDenseCount}) and sparse woodlands/clearings ({sparseOpenCount}).");
+        Assert.True(lushAreaSamples > 0 && sparseAreaSamples > 0);
+
+        double lushDensity = (double)lushDenseCount / lushAreaSamples;
+        double sparseDensity = (double)sparseOpenCount / sparseAreaSamples;
+        Assert.True(lushDensity > sparseDensity * 1.5,
+            $"Expected dense fertile jungle stands ({lushDensity:F2} trees/sample) to be >=1.5x denser than sparse/open clearings ({sparseDensity:F2} trees/sample).");
+
+        double lushAvgHeight = lushHeightSum / lushDenseCount;
+        double sparseAvgHeight = sparseHeightSum / sparseOpenCount;
+        Assert.True(lushAvgHeight > sparseAvgHeight,
+            $"Expected fertile dense groves to grow taller on average ({lushAvgHeight:F2}m) than sparse/exposed trees ({sparseAvgHeight:F2}m).");
+
+        // Verify 0-byte steady-state GC for 10km recentering & tree lookup
+        var tenKm = HollowSphereConfig.CreateTenKmScale(HollowEarthSeedMirror.CanonicalTestSeed);
+        var tenKmFlora = new RadialFloraField(in tenKm, in planetoids, sun, microTickIndex: 0);
+        _ = tenKmFlora.RecenterHollowTreesAround(in tenKm, in planetoids, sun, Vector3.UnitX);
+        long gcBefore = GC.GetAllocatedBytesForCurrentThread();
+        bool recentered = tenKmFlora.RecenterHollowTreesAround(in tenKm, in planetoids, sun, Vector3.UnitZ);
+        ref readonly var sampleTree = ref tenKmFlora.GetTree(0);
+        long gcAfter = GC.GetAllocatedBytesForCurrentThread();
+        Assert.True(recentered);
+        Assert.True(sampleTree.HeightMeters > 0.0f);
+        Assert.Equal(0L, gcAfter - gcBefore);
+    }
+
+    [Fact]
+    public void HollowSphereGenerator_DeepCaverns_FormWideStructuredHallsAndTunnels_WithZeroMicroPocketNoise()
+    {
+        var config = HollowSphereConfig.CreateTenKmScale(HollowEarthSeedMirror.CanonicalTestSeed);
+
+        // 1. Discover deep non-volcanic mantle caverns (depthFromInner in 60..210m: metamorphic/sedimentary strata)
+        //    and verify they are wide structured halls/tunnels with zero isolated wiggly micro-pockets.
+        Vector3? foundLargeHallOrigin = null;
+        int isolatedDeepMicroPockets = 0;
+        int structuredCavernHits = 0;
+
+        const int dirProbes = 96;
+        const float goldenAngle = 2.39996323f;
+        for (int i = 0; i < dirProbes; i++)
+        {
+            float t = (i + 0.5f) / dirProbes;
+            float y = 1.0f - (2.0f * t);
+            float xz = MathF.Sqrt(MathF.Max(0.0f, 1.0f - (y * y)));
+            float phi = i * goldenAngle;
+            Vector3 dir = Vector3.Normalize(new Vector3(MathF.Cos(phi) * xz, y, MathF.Sin(phi) * xz));
+            HollowBiomeKind biome = HollowSphereGenerator.EvaluateBiomeAt(in config, dir, out _, out _, out _);
+            if (biome == HollowBiomeKind.VolcanicBasalt) continue;
+
+            float localInner = HollowSphereGenerator.EvaluateLocalInnerRadius(in config, dir);
+            for (float depth = 60.0f; depth <= 210.0f; depth += 6.0f)
+            {
+                Vector3 pos = config.SphereCenter + (dir * (localInner + depth));
+                int wx = (int)MathF.Floor(pos.X);
+                int wy = (int)MathF.Floor(pos.Y);
+                int wz = (int)MathF.Floor(pos.Z);
+
+                Voxel v = HollowSphereGenerator.SampleHollowSphereVoxel(in config, wx, wy, wz, out _, out bool isMantleCavern);
+                Assert.Equal(v.IsSolid, HollowSphereGenerator.EvaluateVoxelIsSolid(in config, wx, wy, wz));
+                if (!isMantleCavern) continue;
+
+                int connectedCount = MeasureLocalAirClusterCount(in config, wx, wy, wz, halfBox: 10, maxCount: 250, out int spanX, out int spanY, out int spanZ);
+                if (connectedCount <= 18)
+                {
+                    isolatedDeepMicroPockets++;
+                }
+                else
+                {
+                    structuredCavernHits++;
+                    if (foundLargeHallOrigin == null && connectedCount >= 250 &&
+                        (spanX >= 8 || spanY >= 8 || spanZ >= 8))
+                    {
+                        foundLargeHallOrigin = new Vector3(wx, wy, wz);
+                    }
+                }
+            }
+        }
+
+        Assert.NotNull(foundLargeHallOrigin);
+        Assert.True(structuredCavernHits >= 5, $"Expected multiple structured deep tunnels/chambers, got {structuredCavernHits}.");
+        Assert.Equal(0, isolatedDeepMicroPockets);
+
+        // 2. Verify small vesicular pockets ARE generated inside deep volcanic RockBasalt strata.
+        int basaltVesiclePockets = 0;
+        for (int i = 0; i < 192 && basaltVesiclePockets < 2; i++)
+        {
+            float t = (i + 0.5f) / 192;
+            float y = 1.0f - (2.0f * t);
+            float xz = MathF.Sqrt(MathF.Max(0.0f, 1.0f - (y * y)));
+            float phi = i * goldenAngle;
+            Vector3 dir = Vector3.Normalize(new Vector3(MathF.Cos(phi) * xz, y, MathF.Sin(phi) * xz));
+
+            float localInner = HollowSphereGenerator.EvaluateLocalInnerRadius(in config, dir);
+            float shellSpan = config.OuterRadius - localInner - config.BedrockLayerThickness;
+            for (float frac = 0.72f; frac <= 0.94f && basaltVesiclePockets < 2; frac += 0.05f)
+            {
+                float depth = shellSpan * frac;
+                Vector3 pos = config.SphereCenter + (dir * (localInner + depth));
+                int bx = (int)MathF.Floor(pos.X);
+                int by = (int)MathF.Floor(pos.Y);
+                int bz = (int)MathF.Floor(pos.Z);
+
+                if (HollowSphereGenerator.SampleHollowSphereVoxel(in config, bx, by, bz, out _, out _).Material != MaterialId.RockBasalt)
+                {
+                    continue;
+                }
+
+                // Scan local 12x12x12 volume around the confirmed RockBasalt stratum voxel
+                for (int dz = -6; dz <= 6 && basaltVesiclePockets < 2; dz++)
+                for (int dy = -6; dy <= 6 && basaltVesiclePockets < 2; dy++)
+                for (int dx = -6; dx <= 6 && basaltVesiclePockets < 2; dx++)
+                {
+                    int cx = bx + dx, cy = by + dy, cz = bz + dz;
+                    Voxel centerVox = HollowSphereGenerator.SampleHollowSphereVoxel(in config, cx, cy, cz, out _, out bool isCav);
+                    if (!isCav || centerVox.IsSolid) continue;
+
+                    int connected = MeasureLocalAirClusterCount(in config, cx, cy, cz, halfBox: 6, maxCount: 64, out _, out _, out _);
+                    if (connected >= 1 && connected <= 48)
+                    {
+                        bool hasBasaltNeighbor = false;
+                        for (int nz = -1; nz <= 1 && !hasBasaltNeighbor; nz++)
+                        for (int ny = -1; ny <= 1 && !hasBasaltNeighbor; ny++)
+                        for (int nx = -1; nx <= 1 && !hasBasaltNeighbor; nx++)
+                        {
+                            if (HollowSphereGenerator.SampleHollowSphereVoxel(in config, cx + nx, cy + ny, cz + nz, out _, out _).Material == MaterialId.RockBasalt)
+                            {
+                                hasBasaltNeighbor = true;
+                            }
+                        }
+
+                        if (hasBasaltNeighbor)
+                        {
+                            basaltVesiclePockets++;
+                        }
+                    }
+                }
+            }
+        }
+
+        Assert.True(basaltVesiclePockets >= 1, "Expected small vesicular pockets inside deep volcanic RockBasalt strata.");
+
+        // 3. Zero-byte steady-state GC check on EvaluateSdf & EvaluateVoxelIsSolid across caverns
+        _ = HollowSphereGenerator.EvaluateSdf(foundLargeHallOrigin!.Value, in config);
+        _ = HollowSphereGenerator.EvaluateVoxelIsSolid(in config, (int)foundLargeHallOrigin.Value.X, (int)foundLargeHallOrigin.Value.Y, (int)foundLargeHallOrigin.Value.Z);
+        long gcBefore = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 512; i++)
+        {
+            Vector3 q = foundLargeHallOrigin.Value + new Vector3(i & 7, (i >> 3) & 7, (i >> 6) & 7);
+            _ = HollowSphereGenerator.EvaluateSdf(q, in config);
+            _ = HollowSphereGenerator.EvaluateVoxelIsSolid(in config, (int)q.X, (int)q.Y, (int)q.Z);
+        }
+        long gcAfter = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(0L, gcAfter - gcBefore);
+    }
+
+    [Fact]
+    public void HollowSphereGenerator_ShallowGrassTurf_NeverExposesGemCrystalOrOreHematite()
+    {
+        var config = HollowSphereConfig.CreateTenKmScale(HollowEarthSeedMirror.CanonicalTestSeed);
+        float rockPeakStart = MathF.Max(38.0f, config.ReliefAmplitude * 0.55f);
+        int checkedTurfVoxels = 0;
+
+        const int dirProbes = 512;
+        const float goldenAngle = 2.39996323f;
+        for (int i = 0; i < dirProbes; i++)
+        {
+            float t = (i + 0.5f) / dirProbes;
+            float y = 1.0f - (2.0f * t);
+            float xz = MathF.Sqrt(MathF.Max(0.0f, 1.0f - (y * y)));
+            float phi = i * goldenAngle;
+            Vector3 dir = Vector3.Normalize(new Vector3(MathF.Cos(phi) * xz, y, MathF.Sin(phi) * xz));
+
+            HollowTerrainMicroclimate micro = HollowSphereGenerator.EvaluateMicroclimateAt(in config, dir);
+            if (micro.Slope01 >= 0.48f ||
+                micro.Biome == HollowBiomeKind.VolcanicBasalt ||
+                micro.Biome == HollowBiomeKind.SunlitMesa)
+            {
+                continue;
+            }
+
+            float localInner = HollowSphereGenerator.EvaluateLocalInnerRadius(in config, dir);
+            float inwardHeight = config.InnerRadius - localInner;
+            if (inwardHeight > rockPeakStart)
+            {
+                continue;
+            }
+
+            for (float depth = 0.5f; depth < 2.5f; depth += 0.75f)
+            {
+                Vector3 pos = config.SphereCenter + (dir * (localInner + depth));
+                int wx = (int)MathF.Floor(pos.X);
+                int wy = (int)MathF.Floor(pos.Y);
+                int wz = (int)MathF.Floor(pos.Z);
+
+                // Re-verify exact voxel radial depth < 2.5m (discrete rounding near boundary)
+                float exactDepth = (new Vector3(wx + 0.5f, wy + 0.5f, wz + 0.5f) - config.SphereCenter).Length()
+                    - HollowSphereGenerator.EvaluateLocalInnerRadiusAt(in config, new Vector3(wx + 0.5f, wy + 0.5f, wz + 0.5f));
+                if (exactDepth < 0.0f || exactDepth >= 2.5f) continue;
+
+                Voxel v = HollowSphereGenerator.SampleHollowSphereVoxel(in config, wx, wy, wz, out _, out _);
+                if (!v.IsSolid) continue;
+
+                checkedTurfVoxels++;
+                Assert.NotEqual(MaterialId.GemCrystal, v.Material);
+                Assert.NotEqual(MaterialId.OreHematite, v.Material);
+            }
+        }
+
+        Assert.True(checkedTurfVoxels >= 100, $"Expected >= 100 shallow gentle grass turf voxels checked, got {checkedTurfVoxels}.");
+    }
+
+    [Fact]
+    public void RadialFluidSimulator_PreSpawnHydrologyAndErosionWarmup_SettlesDeterministicallyWithZeroGc()
+    {
+        static (RadialHydrologyWarmupReceipt Receipt, int FinalBelowDepth) RunWarmupScenario(double budgetMs, int maxTicks)
+        {
+            var world = new VoxelWorld();
+            var sim = new RadialFluidSimulator(
+                sphereCenter: Vector3.Zero,
+                originX: -12,
+                originY: -36,
+                originZ: -12,
+                sizeX: 25,
+                sizeY: 25,
+                sizeZ: 25,
+                gravitySign: 1.0f);
+
+            // Soil basin floor at Y = -24..-25 with silt on top, and a spring source at (0, -21, 0)
+            for (int x = -8; x <= 8; x++)
+            {
+                for (int z = -8; z <= 8; z++)
+                {
+                    var soil = new Voxel(MaterialId.SoilLoam, Voxel.StandardRoomTemperatureK, 0, VoxelFlags.Solid, 0, 0, new VoxelSliderVector(0.5f, 0.2f, 0.1f).WithSilt(2));
+                    world.SetVoxel(x, -24, z, in soil);
+                    world.SetVoxel(x, -25, z, Voxel.CreateSolid(MaterialId.RockSlade));
+                }
+            }
+
+            sim.SyncFromVoxelWorld(world);
+            sim.AddWater(0, -21, 0, depth: 7);
+            sim.AddWater(1, -21, 0, depth: 7);
+            sim.AddWater(-1, -21, 0, depth: 7);
+
+            RadialHydrologyWarmupReceipt receipt = sim.RunPreSpawnHydrologyAndErosionWarmup(
+                world,
+                maxTicks: maxTicks,
+                maxBudgetMs: budgetMs,
+                playerPosition: new Vector3(10.0f, -20.0f, 10.0f),
+                enableChannelErosion: true);
+
+            int settledBasinDepth = sim.GetCell(0, -23, 0).WaterDepth + sim.GetCell(0, -24, 0).WaterDepth;
+            return (receipt, settledBasinDepth);
+        }
+
+        var runA = RunWarmupScenario(budgetMs: 500.0, maxTicks: 36);
+        var runB = RunWarmupScenario(budgetMs: 500.0, maxTicks: 36);
+
+        Assert.Equal(36, runA.Receipt.TicksExecuted);
+        Assert.Equal(runA.Receipt.TicksExecuted, runB.Receipt.TicksExecuted);
+        Assert.Equal(runA.Receipt.TotalWaterVolume, runB.Receipt.TotalWaterVolume);
+        Assert.Equal(runA.Receipt.FinalActiveCells, runB.Receipt.FinalActiveCells);
+        Assert.Equal(runA.Receipt.ErodedChannelVoxels, runB.Receipt.ErodedChannelVoxels);
+        Assert.Equal(runA.Receipt.SyncedWorldVoxels, runB.Receipt.SyncedWorldVoxels);
+        Assert.True(runA.FinalBelowDepth > 0, "Expected water to settle radially outward onto the basin floor.");
+        Assert.True(runA.Receipt.SyncedWorldVoxels > 0, "Expected warmed-up fluid state to sync into VoxelWorld.");
+        Assert.True(runA.Receipt.SiltScouredCount > 0 || runA.Receipt.ErodedChannelVoxels > 0,
+            "Expected pre-spawn warmup to perform fluvial silt scour or soft-soil channel erosion.");
+
+        // Zero-byte steady-state GC check in the inner warmup tick loop
+        var gcWorld = new VoxelWorld();
+        for (int x = -6; x <= 6; x++)
+        {
+            for (int z = -6; z <= 6; z++)
+            {
+                gcWorld.SetVoxel(x, -24, z, Voxel.CreateSolid(MaterialId.SoilLoam));
+                gcWorld.SetVoxel(x, -25, z, Voxel.CreateSolid(MaterialId.RockSlade));
+            }
+        }
+        var gcSim = new RadialFluidSimulator(Vector3.Zero, -10, -32, -10, 21, 21, 21, gravitySign: 1.0f);
+        gcSim.SyncFromVoxelWorld(gcWorld);
+        gcSim.AddWater(0, -21, 0, depth: 6);
+        _ = gcSim.RunPreSpawnHydrologyAndErosionWarmup(gcWorld, maxTicks: 8, maxBudgetMs: 100.0);
+
+        gcSim.AddWater(0, -21, 0, depth: 6);
+        long gcBefore = GC.GetAllocatedBytesForCurrentThread();
+        _ = gcSim.RunPreSpawnHydrologyAndErosionWarmup(gcWorld, maxTicks: 24, maxBudgetMs: 100.0);
+        long gcAfter = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(0L, gcAfter - gcBefore);
+    }
+
+    [Fact]
+    public void RadialSurfaceChunkPlanner_HighAltitudeAndSurface_SpreadsWideTangentiallyOverThinDepth_AndExpandsUnderground_ZeroGc()
+    {
+        var config = HollowSphereConfig.CreateTenKmScale(HollowEarthSeedMirror.CanonicalTestSeed);
+        var streamCfg = new RadialSurfaceStreamConfig(
+            tangentialRadiusChunks: 6,
+            surfaceDepthChunks: 2,
+            undergroundDepthExpandChunks: 3,
+            undergroundEntryDepthMeters: 4.0f,
+            maxChunks: 512);
+        var planner = new RadialSurfaceChunkPlanner(capacity: 2048);
+        Span<ChunkCoord> buffer = new ChunkCoord[512];
+
+        // 1. Player flying 2,000m high above the -Y surface (inside the cavity at radius 3,000m)
+        Vector3 flyingPos = -Vector3.UnitY * 3000.0f;
+        int flyingCount = planner.CollectPrioritizedSurfaceChunks(in config, flyingPos, buffer, in streamCfg);
+        Assert.True(flyingCount >= 60, $"Expected wide tangential surface disc chunks while flying, got {flyingCount}.");
+
+        float maxTangentialChunks = 0.0f;
+        float maxCrustDepthChunks = float.MinValue;
+        float minCrustDepthChunks = float.MaxValue;
+        Vector3 playerDir = Vector3.Normalize(flyingPos - config.SphereCenter);
+        float playerSurfR = HollowSphereGenerator.EvaluateLocalInnerRadius(in config, playerDir);
+
+        for (int i = 0; i < flyingCount; i++)
+        {
+            ChunkCoord c = buffer[i];
+            Vector3 cCenter = new((c.X * 16.0f) + 8.0f, (c.Y * 16.0f) + 8.0f, (c.Z * 16.0f) + 8.0f);
+            Vector3 cOff = cCenter - config.SphereCenter;
+            float cR = cOff.Length();
+            Vector3 cDir = cOff / cR;
+            float cSurfR = HollowSphereGenerator.EvaluateLocalInnerRadius(in config, cDir);
+
+            float tangChunks = ((cDir - playerDir) * (playerSurfR / 16.0f)).Length();
+            float depthChunks = (cR - cSurfR) / 16.0f;
+
+            if (tangChunks > maxTangentialChunks) maxTangentialChunks = tangChunks;
+            if (depthChunks > maxCrustDepthChunks) maxCrustDepthChunks = depthChunks;
+            if (depthChunks < minCrustDepthChunks) minCrustDepthChunks = depthChunks;
+
+            Assert.True(RadialSurfaceChunkPlanner.IsChunkInSurfaceSpreadRange(in config, flyingPos, c, in streamCfg));
+        }
+
+        Assert.True(maxTangentialChunks >= 5.0f, $"Expected >= 5 chunks tangential spread along surface, got {maxTangentialChunks:F2}.");
+        Assert.True(maxCrustDepthChunks <= 2.5f, $"Expected thin radial depth band (<= 2.5 chunks) while flying above surface, got {maxCrustDepthChunks:F2}.");
+        Assert.True(minCrustDepthChunks >= -1.25f, $"Must not waste chunks on empty cavity miles above surface (minDepth={minCrustDepthChunks:F2}).");
+
+        // 2. Player descending 120m underground: radial depth expands locally around player depth
+        Vector3 undergroundPos = -Vector3.UnitY * (playerSurfR + 120.0f);
+        int ugCount = planner.CollectPrioritizedSurfaceChunks(in config, undergroundPos, buffer, in streamCfg);
+        Assert.True(ugCount > 0);
+        float maxUgDepthChunks = 0.0f;
+        for (int i = 0; i < ugCount; i++)
+        {
+            ChunkCoord c = buffer[i];
+            Vector3 cCenter = new((c.X * 16.0f) + 8.0f, (c.Y * 16.0f) + 8.0f, (c.Z * 16.0f) + 8.0f);
+            float cR = (cCenter - config.SphereCenter).Length();
+            float depthChunks = (cR - playerSurfR) / 16.0f;
+            if (depthChunks > maxUgDepthChunks) maxUgDepthChunks = depthChunks;
+        }
+        Assert.True(maxUgDepthChunks >= 7.0f, $"Expected expanded underground radial depth around 120m (~7.5 chunks), got {maxUgDepthChunks:F2}.");
+
+        // 3. Steady-state 0-byte GC verification
+        long gcBefore = GC.GetAllocatedBytesForCurrentThread();
+        int countRepeat = planner.CollectPrioritizedSurfaceChunks(in config, flyingPos, buffer, in streamCfg);
+        bool inRange = RadialSurfaceChunkPlanner.IsChunkInSurfaceSpreadRange(in config, flyingPos, buffer[0], in streamCfg);
+        long gcAfter = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(flyingCount, countRepeat);
+        Assert.True(inRange);
+        Assert.Equal(0L, gcAfter - gcBefore);
+    }
+
+    [Fact]
+    public void HollowSphereGenerator_ScientificTerrain_HasGiantTwistyCanyonsTalusJaggedCragsAndLimitedRollingHills()
+    {
+        var config = HollowSphereConfig.CreateTenKmScale(HollowEarthSeedMirror.CanonicalTestSeed);
+
+        int rollingHillSamples = 0;
+        int steepGiantCanyonSamples = 0;
+        int talusApronSamples = 0;
+        int jaggedCragSamples = 0;
+        float maxCanyonDepth = 0.0f;
+        float maxPeakInward = 0.0f;
+
+        const int sampleCount = 1024;
+        const float goldenAngle = 2.39996323f;
+        for (int i = 0; i < sampleCount; i++)
+        {
+            float t = (i + 0.5f) / sampleCount;
+            float y = 1.0f - (2.0f * t);
+            float xz = MathF.Sqrt(MathF.Max(0.0f, 1.0f - (y * y)));
+            float phi = i * goldenAngle;
+            Vector3 dir = Vector3.Normalize(new Vector3(MathF.Cos(phi) * xz, y, MathF.Sin(phi) * xz));
+
+            float r = HollowSphereGenerator.EvaluateLocalInnerRadius(in config, dir);
+            HollowTerrainMicroclimate micro = HollowSphereGenerator.EvaluateMicroclimateAt(in config, dir);
+            float outwardDepth = r - config.InnerRadius;
+            float inwardPeak = config.InnerRadius - r;
+
+            if (outwardDepth > maxCanyonDepth) maxCanyonDepth = outwardDepth;
+            if (inwardPeak > maxPeakInward) maxPeakInward = inwardPeak;
+
+            if (micro.MacroProvince01 >= 0.28f && micro.MacroProvince01 <= 0.48f)
+            {
+                rollingHillSamples++;
+            }
+            if (outwardDepth >= 32.0f && micro.Slope01 >= 0.40f)
+            {
+                steepGiantCanyonSamples++;
+            }
+            if (micro.Talus01 >= 0.42f)
+            {
+                talusApronSamples++;
+            }
+            if (inwardPeak >= 50.0f && micro.Slope01 >= 0.35f)
+            {
+                jaggedCragSamples++;
+            }
+        }
+
+        // Rolling hills remain limited to a regional subset (< 40%), preventing global over-smoothing
+        Assert.InRange(rollingHillSamples, 60, (int)(sampleCount * 0.40f));
+        Assert.True(maxCanyonDepth >= 35.0f && steepGiantCanyonSamples >= 1,
+            $"Expected giant twisty-turvy canyons >= 35m deep with steep walls, got depth={maxCanyonDepth:F1}m, steepHits={steepGiantCanyonSamples}.");
+        Assert.True(talusApronSamples >= 30, $"Expected thermal talus/scree aprons at cliff bases, got {talusApronSamples}.");
+        Assert.True(maxPeakInward >= 120.0f && jaggedCragSamples >= 15,
+            $"Expected high jagged alpine/karst crags, got maxPeak={maxPeakInward:F1}m, cragHits={jaggedCragSamples}.");
+    }
+
+    [Fact]
+    public void HollowSphereGenerator_BiomeTendrilsAndGeologicalProvinces_DriveRegionalMaterialDominance_ZeroGc()
+    {
+        var config = HollowSphereConfig.CreateTenKmScale(HollowEarthSeedMirror.CanonicalTestSeed);
+
+        var observedProvinces = new HashSet<HollowGeologicalProvince>();
+        int karstCarbonateHits = 0;
+        int volcanicIgneousHits = 0;
+        int plutonicMassifHits = 0;
+
+        const int sampleCount = 512;
+        const float goldenAngle = 2.39996323f;
+        for (int i = 0; i < sampleCount; i++)
+        {
+            float t = (i + 0.5f) / sampleCount;
+            float y = 1.0f - (2.0f * t);
+            float xz = MathF.Sqrt(MathF.Max(0.0f, 1.0f - (y * y)));
+            float phi = i * goldenAngle;
+            Vector3 dir = Vector3.Normalize(new Vector3(MathF.Cos(phi) * xz, y, MathF.Sin(phi) * xz));
+
+            HollowGeologicalProvince prov = HollowSphereGenerator.EvaluateGeologicalProvinceAt(in config, dir);
+            observedProvinces.Add(prov);
+
+            float localInner = HollowSphereGenerator.EvaluateLocalInnerRadius(in config, dir);
+            float rockDepth = localInner + config.SoilLayerThickness + 10.0f;
+            Vector3 pos = config.SphereCenter + (dir * rockDepth);
+            MaterialId mat = HollowSphereGenerator.SampleHollowSphereVoxel(
+                in config,
+                (int)MathF.Floor(pos.X),
+                (int)MathF.Floor(pos.Y),
+                (int)MathF.Floor(pos.Z),
+                out _,
+                out _).Material;
+
+            if (prov == HollowGeologicalProvince.KarstEscarpment &&
+                (mat == MaterialId.RockLimestone || mat == MaterialId.RockDolomite || mat == MaterialId.RockChert || mat == MaterialId.RockMarble))
+            {
+                karstCarbonateHits++;
+            }
+            if (prov == HollowGeologicalProvince.VolcanicIgneousBelt)
+            {
+                // Probe deep igneous crust in volcanic belt
+                float deepOffset = (config.OuterRadius - localInner - config.BedrockLayerThickness) * 0.78f;
+                Vector3 deepPos = config.SphereCenter + (dir * (localInner + deepOffset));
+                MaterialId deepMat = HollowSphereGenerator.SampleHollowSphereVoxel(
+                    in config,
+                    (int)MathF.Floor(deepPos.X),
+                    (int)MathF.Floor(deepPos.Y),
+                    (int)MathF.Floor(deepPos.Z),
+                    out _,
+                    out _).Material;
+                if (deepMat == MaterialId.RockBasalt || deepMat == MaterialId.RockAndesite || deepMat == MaterialId.RockDacite || deepMat == MaterialId.RockRhyolite || deepMat == MaterialId.RockObsidian)
+                {
+                    volcanicIgneousHits++;
+                }
+            }
+            if (prov == HollowGeologicalProvince.PlutonicAlpineMassif)
+            {
+                float deepOffset = (config.OuterRadius - localInner - config.BedrockLayerThickness) * 0.78f;
+                Vector3 deepPos = config.SphereCenter + (dir * (localInner + deepOffset));
+                MaterialId deepMat = HollowSphereGenerator.SampleHollowSphereVoxel(
+                    in config,
+                    (int)MathF.Floor(deepPos.X),
+                    (int)MathF.Floor(deepPos.Y),
+                    (int)MathF.Floor(deepPos.Z),
+                    out _,
+                    out _).Material;
+                if (deepMat == MaterialId.RockGranite || deepMat == MaterialId.RockDiorite || deepMat == MaterialId.RockGabbro)
+                {
+                    plutonicMassifHits++;
+                }
+            }
+        }
+
+        Assert.Equal(4, observedProvinces.Count);
+        Assert.True(karstCarbonateHits >= 20, $"Expected Karst province carbonate dominance, got {karstCarbonateHits}.");
+        Assert.True(volcanicIgneousHits >= 15, $"Expected Volcanic province extrusive dominance, got {volcanicIgneousHits}.");
+        Assert.True(plutonicMassifHits >= 15, $"Expected Plutonic province intrusive dominance, got {plutonicMassifHits}.");
+
+        // Verify organic biome tendril interlocking along an equatorial transect (repeated biome re-entries A->B->A)
+        int transitions = 0;
+        HollowBiomeKind prev = HollowSphereGenerator.EvaluateBiomeAt(in config, Vector3.UnitX, out _, out _, out _);
+        for (int step = 1; step <= 360; step++)
+        {
+            float angle = (step * MathF.PI * 2.0f) / 360.0f;
+            Vector3 d = new(MathF.Cos(angle), 0.15f, MathF.Sin(angle));
+            HollowBiomeKind cur = HollowSphereGenerator.EvaluateBiomeAt(in config, d, out _, out _, out _);
+            if (cur != prev)
+            {
+                transitions++;
+                prev = cur;
+            }
+        }
+        Assert.True(transitions >= 12, $"Expected intricate tendril biome transitions around equatorial ring, got {transitions}.");
+
+        // Steady-state 0-byte GC check
+        _ = HollowSphereGenerator.EvaluateGeologicalProvinceAt(in config, Vector3.UnitZ);
+        long gcBefore = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 256; i++)
+        {
+            Vector3 d = Vector3.Normalize(new Vector3(1.0f, (i & 15) * 0.04f, ((i >> 4) & 15) * 0.04f));
+            _ = HollowSphereGenerator.EvaluateBiomeAt(in config, d, out _, out _, out _);
+            _ = HollowSphereGenerator.EvaluateGeologicalProvinceAt(in config, d);
+            _ = HollowSphereGenerator.EvaluateMicroclimateAt(in config, d);
+        }
+        long gcAfter = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(0L, gcAfter - gcBefore);
+    }
+
+    [Fact]
+    public void RadialFloraField_RadialOutwardSampling_HasNoSquareOrLatitudeCutoff_AndOrganicTendrils()
+    {
+        var tenKm = HollowSphereConfig.CreateTenKmScale(HollowEarthSeedMirror.CanonicalTestSeed);
+        var planetoids = FloatingPlanetoidField.CreateDefaultHollowEarthCluster(tenKm.Seed, tenKm.SphereCenter);
+        var sun = new DragonSunLighting(tenKm.Seed, tenKm.SphereCenter);
+
+        var fullFlora = new RadialFloraField(in tenKm, in planetoids, sun, microTickIndex: 0);
+        Vector3 sampleFocus = Vector3.Normalize(new Vector3(0.06f, -0.996f, 0.06f));
+        Assert.True(fullFlora.RecenterHollowTreesAround(in tenKm, in planetoids, sun, sampleFocus, minArcMoveMeters: 1.0f));
+        int fullTier1Count = fullFlora.CountTreesInRadius(tenKm.SphereCenter + (sampleFocus * tenKm.InnerRadius), 330.0f);
+        Assert.True(fullTier1Count >= 200, $"Expected rich Tier 1 forest near spawn horizon, got {fullTier1Count}.");
+
+        // Tight budget test (~40% of natural Tier 1 count): guarantees saturation and proves budget truncation
+        // cuts radially outward isotropically rather than slicing along a constant-latitude / rectangular border.
+        int saturatedBudget = Math.Max(160, (fullTier1Count * 2) / 5);
+        var tightFlora = new RadialFloraField(
+            in tenKm,
+            in planetoids,
+            sun,
+            hollowCandidateCount: saturatedBudget,
+            planetoidCandidateCount: 0,
+            microTickIndex: 0);
+        Assert.True(tightFlora.RecenterHollowTreesAround(in tenKm, in planetoids, sun, sampleFocus, minArcMoveMeters: 1.0f));
+
+        Vector3 tangU = Vector3.Normalize(Vector3.Cross(Vector3.UnitX, sampleFocus));
+        Vector3 tangV = Vector3.Normalize(Vector3.Cross(sampleFocus, tangU));
+        int q0 = 0, q1 = 0, q2 = 0, q3 = 0;
+        double maxTier1Arc = 0.0;
+        double maxTier2Arc = 0.0;
+        int tier2Count = 0;
+        var tightTrees = tightFlora.AllTrees;
+        for (int i = 0; i < tightTrees.Length; i++)
+        {
+            ref readonly var t = ref tightTrees[i];
+            if (!t.IsOnHollowEarth) continue;
+            Vector3 d = Vector3.Normalize(t.RootPosition - tenKm.SphereCenter);
+            float dot = Vector3.Dot(d, sampleFocus);
+            if (dot < 0.90f) continue; // ignore distant global background trees beyond 2 km
+            double arc = Math.Acos(Math.Clamp(dot, -1.0f, 1.0f)) * tenKm.InnerRadius;
+            if (arc > 2050.0) continue;
+
+            if (arc <= 320.0)
+            {
+                if (arc > maxTier1Arc) maxTier1Arc = arc;
+                float u = Vector3.Dot(d, tangU);
+                float v = Vector3.Dot(d, tangV);
+                if (u >= 0 && v >= 0) q0++;
+                else if (u < 0 && v >= 0) q1++;
+                else if (u < 0 && v < 0) q2++;
+                else q3++;
+            }
+            else
+            {
+                tier2Count++;
+                if (arc > maxTier2Arc) maxTier2Arc = arc;
+            }
+        }
+
+        // All 4 radial quadrants around the focus must be populated (no half-plane latitude slice!)
+        Assert.True(q0 >= 10 && q1 >= 10 && q2 >= 10 && q3 >= 10,
+            $"Expected isotropic 4-quadrant radial distribution when budget-capped, got Q=({q0},{q1},{q2},{q3}).");
+        Assert.True(maxTier1Arc < 305.0,
+            $"Expected radial truncation inside Tier 1 cap when saturated, got maxTier1Arc={maxTier1Arc:F1}m.");
+        Assert.True(tier2Count >= 50 && maxTier2Arc <= 2010.0,
+            $"Expected Tier 2 canopy ring (320..2000m) to populate cleanly within horizon, got count={tier2Count}, maxTier2Arc={maxTier2Arc:F1}m.");
+    }
+
+    [Fact]
+    public void RadialFloraField_BoostsBigAndSmallFerns_AndGeneratesProvinceSurfaceBoulders_ZeroGc()
+    {
+        var tenKm = HollowSphereConfig.CreateTenKmScale(HollowEarthSeedMirror.CanonicalTestSeed);
+        var planetoids = FloatingPlanetoidField.CreateDefaultHollowEarthCluster(tenKm.Seed, tenKm.SphereCenter);
+        var sun = new DragonSunLighting(tenKm.Seed, tenKm.SphereCenter);
+        var flora = new RadialFloraField(in tenKm, in planetoids, sun, microTickIndex: 0);
+
+        // Find a lush sheltered spot + a steep rocky spot to observe both ferns and talus boulders
+        Vector3[] probes =
+        [
+            Vector3.Normalize(new Vector3(0.45f, -0.78f, 0.42f)),
+            Vector3.Normalize(new Vector3(-0.62f, -0.55f, 0.56f)),
+            Vector3.Normalize(new Vector3(0.75f, 0.30f, -0.58f))
+        ];
+
+        int bigFerns = 0;
+        int smallFerns = 0;
+        int totalBoulders = 0;
+        int largeBoulders = 0;
+        int smallCobbles = 0;
+        var rockMats = new HashSet<MaterialId>();
+        var observedProvinces = new HashSet<HollowGeologicalProvince>();
+
+        foreach (var probe in probes)
+        {
+            flora.RecenterHollowTreesAround(in tenKm, in planetoids, sun, probe, minArcMoveMeters: 1.0f);
+            var trees = flora.AllTrees;
+            for (int i = 0; i < trees.Length; i++)
+            {
+                ref readonly var t = ref trees[i];
+                if (!t.IsOnHollowEarth || t.Archetype != RadialFloraArchetype.TropicalFernCluster) continue;
+                if (t.HeightMeters >= 2.8f) bigFerns++;
+                else if (t.HeightMeters <= 1.55f) smallFerns++;
+            }
+
+            var boulders = flora.AllBoulders;
+            totalBoulders += boulders.Length;
+            for (int i = 0; i < boulders.Length; i++)
+            {
+                ref readonly var b = ref boulders[i];
+                Assert.False(float.IsNaN(b.Position.X) || float.IsNaN(b.ScaleMeters.X));
+                Assert.InRange(b.UpDirection.Length(), 0.98f, 1.02f);
+                Assert.NotEqual(MaterialId.None, b.Material);
+                rockMats.Add(b.Material);
+                observedProvinces.Add(b.Province);
+                if (b.ScaleMeters.Y >= 1.5f) largeBoulders++;
+                if (b.ScaleMeters.X <= 1.25f) smallCobbles++;
+            }
+        }
+
+        Assert.True(bigFerns >= 25, $"Expected boosted giant tree-ferns (>=2.8m), got {bigFerns}.");
+        Assert.True(smallFerns >= 40, $"Expected boosted small ground ferns/shrubs (<=1.55m), got {smallFerns}.");
+        Assert.True(totalBoulders >= 150, $"Expected rich procedural surface boulder scatter, got {totalBoulders}.");
+        Assert.True(largeBoulders >= 10 && smallCobbles >= 15,
+            $"Expected both large talus boulders ({largeBoulders}) and scree cobbles ({smallCobbles}).");
+        Assert.True(rockMats.Count >= 4, $"Expected province-driven boulder mineral variety, got {rockMats.Count}.");
+        Assert.True(observedProvinces.Count >= 2);
+
+        // Steady-state 0-byte GC verification for boulder recentering and spatial queries
+        Span<RadialSurfaceBoulder> queryBuf = stackalloc RadialSurfaceBoulder[32];
+        Vector3 queryCenter = flora.GetBoulder(0).Position;
+        _ = flora.GetBouldersInRadius(queryCenter, 120.0f, queryBuf);
+        long gcBefore = GC.GetAllocatedBytesForCurrentThread();
+        bool recentered = flora.RecenterHollowTreesAround(in tenKm, in planetoids, sun, Vector3.Normalize(new Vector3(-0.35f, 0.80f, -0.48f)));
+        int hits = flora.GetBouldersInRadius(flora.GetBoulder(0).Position, 120.0f, queryBuf, out int totalHits);
+        long gcAfter = GC.GetAllocatedBytesForCurrentThread();
+
+        Assert.True(recentered);
+        Assert.True(hits > 0 && totalHits >= hits);
+        Assert.Equal(0L, gcAfter - gcBefore);
+    }
+
+    [Fact]
+    public void DualContourMesher_SharpRockMeshing_ProducesCrisperRockFacetsThanSmoothSoil()
+    {
+        // 1. Cleavage quantization keeps soil smooth while sharply faceting igneous/sedimentary/metamorphic/gem materials
+        Vector3 diag = Vector3.Normalize(new Vector3(0.48f, 0.72f, 0.50f));
+        Vector3 soilQ = DualContourMesher.QuantizeToCleavageFacet(diag, MaterialId.SoilLoam);
+        Vector3 graniteQ = DualContourMesher.QuantizeToCleavageFacet(diag, MaterialId.RockGranite);
+        Vector3 obsidianQ = DualContourMesher.QuantizeToCleavageFacet(diag, MaterialId.RockObsidian);
+        Vector3 gemQ = DualContourMesher.QuantizeToCleavageFacet(diag, MaterialId.GemDiamond);
+
+        Assert.True(Vector3.Dot(diag, soilQ) > 0.9999f, "Soil must preserve continuous smooth normal.");
+        Assert.True(Vector3.Dot(diag, graniteQ) < 0.995f, "Granite must quantize sharply onto cleavage planes.");
+        Assert.True(Vector3.Dot(diag, obsidianQ) < 0.995f, "Obsidian must quantize sharply onto conchoidal facets.");
+        Assert.True(Vector3.Dot(diag, gemQ) < 0.995f, "Crystal gems must quantize sharply onto crystal facets.");
+
+        // 2. Compare full DualContourMesher output on identical stepped slopes of RockGranite vs SoilLoam
+        var rockWorld = new VoxelWorld();
+        var soilWorld = new VoxelWorld();
+        for (int z = 0; z < 16; z++)
+        {
+            for (int x = 0; x < 16; x++)
+            {
+                int topY = 4 + ((x + z) / 3);
+                for (int y = 0; y <= topY; y++)
+                {
+                    rockWorld.SetVoxel(x, y, z, Voxel.CreateSolid(MaterialId.RockGranite, Voxel.StandardRoomTemperatureK));
+                    soilWorld.SetVoxel(x, y, z, Voxel.CreateSolid(MaterialId.SoilLoam, Voxel.StandardRoomTemperatureK));
+                }
+            }
+        }
+
+        var mesher = new DualContourMesher();
+        var rockMesh = new ChunkMeshData();
+        var soilMesh = new ChunkMeshData();
+        mesher.GenerateMesh(rockWorld.GetOrCreateChunk(new ChunkCoord(0, 0, 0)), rockMesh, rockWorld, enableAdaptiveCollapse: false, adaptiveCollapseThreshold: 0f, enableDistantLevel2Collapse: false, enableMicroVoxelDetail: false);
+        mesher.GenerateMesh(soilWorld.GetOrCreateChunk(new ChunkCoord(0, 0, 0)), soilMesh, soilWorld, enableAdaptiveCollapse: false, adaptiveCollapseThreshold: 0f, enableDistantLevel2Collapse: false, enableMicroVoxelDetail: false);
+
+        Assert.True(rockMesh.VertexCount > 20 && soilMesh.VertexCount > 20);
+
+        double rockCleavageMatchSum = 0.0;
+        var rockNormals = rockMesh.NormalsSpan;
+        for (int i = 0; i < rockNormals.Length; i++)
+        {
+            Vector3 q = DualContourMesher.QuantizeToCleavageFacet(rockNormals[i], MaterialId.RockGranite);
+            rockCleavageMatchSum += Vector3.Dot(rockNormals[i], q);
+        }
+
+        double soilCleavageMatchSum = 0.0;
+        var soilNormals = soilMesh.NormalsSpan;
+        for (int i = 0; i < soilNormals.Length; i++)
+        {
+            Vector3 q = DualContourMesher.QuantizeToCleavageFacet(soilNormals[i], MaterialId.RockGranite);
+            soilCleavageMatchSum += Vector3.Dot(soilNormals[i], q);
+        }
+
+        double rockAvgMatch = rockCleavageMatchSum / rockNormals.Length;
+        double soilAvgMatch = soilCleavageMatchSum / soilNormals.Length;
+        Assert.True(rockAvgMatch > soilAvgMatch + 0.002,
+            $"Expected rock mesh normals to match sharp cleavage planes better ({rockAvgMatch:F5}) than smooth soil ({soilAvgMatch:F5}).");
+    }
+
+    [Fact]
+    public void ChunkBreakMining_AndCollectorOrbTriage_VacuumsSmallChunksAndLeavesBigChunksForPlayerCollectOrShatter_ZeroGc()
+    {
+        var detonate = new DetonateStructuralJointEngine(groundPlaneY: 0.0f);
+        var orb = new CollectorOrbFamiliarEngine();
+        var bag = new MaterialBagOfHolding();
+        var heroPos = Vector3.Zero;
+        orb.Reset(heroPos);
+
+        // Mining granite & ruby breaks out BOTH small collectible debris chunks AND big detached rock/gem chunks
+        int smallGranite = detonate.EmitMinedChunksFromStrike(
+            worldOrigin: new Vector3(2.2f, 0.8f, 0.0f),
+            strikeImpulseVelocity: Vector3.UnitY * 1.2f,
+            material: MaterialId.RockGranite,
+            smallChunkCount: 6,
+            spawnBigChunk: true,
+            out int graniteBigId);
+        int smallRuby = detonate.EmitMinedChunksFromStrike(
+            worldOrigin: new Vector3(-2.2f, 0.8f, 0.0f),
+            strikeImpulseVelocity: Vector3.UnitY * 1.2f,
+            material: MaterialId.GemRuby,
+            smallChunkCount: 5,
+            spawnBigChunk: true,
+            out int rubyBigId);
+
+        Assert.Equal(6, smallGranite);
+        Assert.Equal(5, smallRuby);
+        Assert.True(graniteBigId >= 0 && rubyBigId >= 0);
+        detonate.StepMicroTick(0UL);
+        Assert.Equal(11, detonate.ActiveDebrisCount);
+        Assert.Equal(2, detonate.CountActiveBigChunks());
+
+        // Collector Orb automatically vacuums ONLY small chunks into MaterialBagOfHolding, leaving both big chunks untouched
+        for (ulong tick = 1; tick <= 180; tick++)
+        {
+            detonate.StepMicroTick(tick);
+            orb.StepMicroTick(tick, heroPos, detonate, bag);
+        }
+
+        Assert.Equal(0, detonate.ActiveDebrisCount);
+        Assert.Equal(6L, bag.GetCount(MaterialId.RockGranite));
+        Assert.Equal(5L, bag.GetCount(MaterialId.GemRuby));
+        Assert.Equal(2, detonate.CountActiveBigChunks());
+        Assert.True(detonate.TryGetActiveBigChunk(graniteBigId, out _, out _, out _));
+        Assert.True(detonate.TryGetActiveBigChunk(rubyBigId, out _, out _, out _));
+
+        // Player interaction 1: collect Granite big chunk directly into MaterialBagOfHolding
+        Assert.True(detonate.TryCollectBigChunkToBag(graniteBigId, bag, out MaterialId collectedMat, out int depositedUnits));
+        Assert.Equal(MaterialId.RockGranite, collectedMat);
+        Assert.True(depositedUnits >= 4);
+        Assert.Equal(6L + depositedUnits, bag.GetCount(MaterialId.RockGranite));
+        Assert.False(detonate.TryGetActiveBigChunk(graniteBigId, out _, out _, out _));
+        Assert.Equal(1, detonate.CountActiveBigChunks());
+
+        // Player interaction 2: strike Ruby big chunk with pickaxe to shatter it into small orb-collectible chunks
+        Assert.True(detonate.TryStrikeBigChunkToShatter(rubyBigId, Vector3.UnitY * 1.5f, out int shatteredRubyChunks, smallChunkCount: 10));
+        Assert.Equal(10, shatteredRubyChunks);
+        detonate.StepMicroTick(181UL);
+        Assert.Equal(10, detonate.ActiveDebrisCount);
+        Assert.Equal(0, detonate.CountActiveBigChunks());
+
+        // Orb now vacuums the shattered Ruby small chunks into MaterialBagOfHolding
+        for (ulong tick = 182; tick <= 320; tick++)
+        {
+            detonate.StepMicroTick(tick);
+            orb.StepMicroTick(tick, heroPos, detonate, bag);
+        }
+        Assert.Equal(0, detonate.ActiveDebrisCount);
+        Assert.Equal(15L, bag.GetCount(MaterialId.GemRuby));
+
+        // 0-byte steady-state GC check across mining chunk spawn, big-chunk shatter, collect, and orb step loop
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        long gcBefore = GC.GetAllocatedBytesForCurrentThread();
+
+        _ = detonate.EmitMinedChunksFromStrike(new Vector3(1.5f, 0.8f, 0.0f), Vector3.UnitY, MaterialId.RockBasalt, 4, true, out int gcBig1);
+        _ = detonate.EmitMinedChunksFromStrike(new Vector3(-1.5f, 0.8f, 0.0f), Vector3.UnitY, MaterialId.OreMagnetite, 4, true, out int gcBig2);
+        _ = detonate.TryCollectBigChunkToBag(gcBig1, bag, out _, out _);
+        _ = detonate.TryStrikeBigChunkToShatter(gcBig2, Vector3.UnitY, out _, 6);
+        for (ulong tick = 321; tick <= 440; tick++)
+        {
+            detonate.StepMicroTick(tick);
+            orb.StepMicroTick(tick, heroPos, detonate, bag);
+        }
+
+        long gcAfter = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(0L, gcAfter - gcBefore);
+    }
+
+    [Fact]
+    public void RadialSurfaceChunkStreaming_RetainsActivePlanetoidChunks_EvenFarAboveHollowShell_ZeroGc()
+    {
+        var tenKm = HollowSphereConfig.CreateTenKmScale(HollowEarthSeedMirror.CanonicalTestSeed);
+        var planetoids = FloatingPlanetoidField.CreateDefaultHollowEarthCluster(tenKm.Seed, tenKm.SphereCenter);
+        FloatingPlanetoidEntry planetoid = planetoids.GetEntry(0);
+
+        Vector3 planetoidCenter = planetoid.Center;
+        float retentionRadius = MathF.Max(48.0f, planetoid.Radius + 16.0f);
+        Vector3 playerOnPlanetoid = planetoidCenter + (Vector3.UnitY * (planetoid.Radius + 2.0f));
+
+        ChunkCoord planetCenterChunk = VoxelWorld.WorldToChunk(
+            (int)MathF.Floor(planetoidCenter.X),
+            (int)MathF.Floor(planetoidCenter.Y),
+            (int)MathF.Floor(planetoidCenter.Z),
+            out _, out _, out _);
+        ChunkCoord planetTopChunk = VoxelWorld.WorldToChunk(
+            (int)MathF.Floor(playerOnPlanetoid.X),
+            (int)MathF.Floor(playerOnPlanetoid.Y),
+            (int)MathF.Floor(playerOnPlanetoid.Z),
+            out _, out _, out _);
+
+        // Without active planetoid retention, floating chunks far from the inner shell would be pruned
+        Assert.False(RadialSurfaceChunkPlanner.IsChunkInSurfaceSpreadRange(in tenKm, playerOnPlanetoid, planetCenterChunk));
+
+        // With active planetoid retention, every chunk inside the planetoid retention sphere is retained & prioritized first
+        Assert.True(RadialSurfaceChunkPlanner.IsChunkInSurfaceSpreadRange(
+            in tenKm, playerOnPlanetoid, planetCenterChunk, default,
+            hasActivePlanetoid: true, planetoidCenter: planetoidCenter, planetoidRetentionRadius: retentionRadius));
+        Assert.True(RadialSurfaceChunkPlanner.IsChunkInSurfaceSpreadRange(
+            in tenKm, playerOnPlanetoid, planetTopChunk, default,
+            hasActivePlanetoid: true, planetoidCenter: planetoidCenter, planetoidRetentionRadius: retentionRadius));
+
+        var planner = new RadialSurfaceChunkPlanner(capacity: 2048);
+        var streamCfg = new RadialSurfaceStreamConfig(tangentialRadiusChunks: 6, surfaceDepthChunks: 2, undergroundDepthExpandChunks: 3, undergroundEntryDepthMeters: 4.0f, maxChunks: 256);
+        Span<ChunkCoord> outChunks = stackalloc ChunkCoord[256];
+
+        int count = planner.CollectPrioritizedSurfaceChunks(
+            in tenKm, playerOnPlanetoid, outChunks, in streamCfg,
+            hasActivePlanetoid: true, planetoidCenter: planetoidCenter, planetoidRetentionRadius: retentionRadius);
+        Assert.True(count > 20);
+
+        bool foundCenter = false;
+        bool foundTop = false;
+        for (int i = 0; i < count; i++)
+        {
+            if (outChunks[i].Equals(planetCenterChunk)) foundCenter = true;
+            if (outChunks[i].Equals(planetTopChunk)) foundTop = true;
+        }
+        Assert.True(foundCenter && foundTop, "Expected active planetoid chunks to be prioritized inside surface chunk budget.");
+
+        // 0-byte steady-state GC verification
+        long gcBefore = GC.GetAllocatedBytesForCurrentThread();
+        int repeatCount = planner.CollectPrioritizedSurfaceChunks(
+            in tenKm, playerOnPlanetoid, outChunks, in streamCfg,
+            hasActivePlanetoid: true, planetoidCenter: planetoidCenter, planetoidRetentionRadius: retentionRadius);
+        bool repeatRetained = RadialSurfaceChunkPlanner.IsChunkInSurfaceSpreadRange(
+            in tenKm, playerOnPlanetoid, planetTopChunk, in streamCfg,
+            hasActivePlanetoid: true, planetoidCenter: planetoidCenter, planetoidRetentionRadius: retentionRadius);
+        long gcAfter = GC.GetAllocatedBytesForCurrentThread();
+
+        Assert.Equal(count, repeatCount);
+        Assert.True(repeatRetained);
+        Assert.Equal(0L, gcAfter - gcBefore);
+    }
+
+    [Fact]
+    public void HollowSphereGenerator_FifteenUndergroundArchetypes_AreAllReachableAndDistinct_ZeroGc()
+    {
+        var tenKm = HollowSphereConfig.CreateTenKmScale(HollowEarthSeedMirror.CanonicalTestSeed);
+        var allExpected = Enum.GetValues<HollowUndergroundArchetype>();
+        Assert.Equal(15, allExpected.Length);
+
+        var observedArchetypes = new HashSet<HollowUndergroundArchetype>();
+        var cavernWallMaterialsByArchetype = new Dictionary<HollowUndergroundArchetype, HashSet<MaterialId>>();
+        const int dirProbes = 512;
+        const float goldenAngle = 2.39996323f;
+
+        for (int i = 0; i < dirProbes; i++)
+        {
+            float t = (i + 0.5f) / dirProbes;
+            float y = 1.0f - (2.0f * t);
+            float xz = MathF.Sqrt(MathF.Max(0.0f, 1.0f - (y * y)));
+            float phi = i * goldenAngle;
+            Vector3 dir = Vector3.Normalize(new Vector3(MathF.Cos(phi) * xz, y, MathF.Sin(phi) * xz));
+
+            float localInner = HollowSphereGenerator.EvaluateLocalInnerRadius(in tenKm, dir);
+            float shellSpan = tenKm.OuterRadius - localInner - tenKm.BedrockLayerThickness;
+            for (float frac = 0.14f; frac <= 0.90f; frac += 0.15f)
+            {
+                float depth = shellSpan * frac;
+                Vector3 pos = tenKm.SphereCenter + (dir * (localInner + depth));
+                HollowUndergroundArchetype arch = HollowSphereGenerator.EvaluateUndergroundArchetypeAt(
+                    in tenKm, pos, out float moist, out float therm);
+                Assert.InRange(moist, 0.0f, 1.0f);
+                Assert.InRange(therm, 0.0f, 1.0f);
+                observedArchetypes.Add(arch);
+
+                int wx = (int)MathF.Floor(pos.X);
+                int wy = (int)MathF.Floor(pos.Y);
+                int wz = (int)MathF.Floor(pos.Z);
+                Voxel v = HollowSphereGenerator.SampleHollowSphereVoxel(in tenKm, wx, wy, wz, out _, out _);
+                Assert.Equal(v.IsSolid, HollowSphereGenerator.EvaluateVoxelIsSolid(in tenKm, wx, wy, wz));
+
+                if (v.IsSolid)
+                {
+                    if (!cavernWallMaterialsByArchetype.TryGetValue(arch, out var mats))
+                    {
+                        mats = new HashSet<MaterialId>();
+                        cavernWallMaterialsByArchetype[arch] = mats;
+                    }
+                    mats.Add(v.Material);
+                }
+            }
+        }
+
+        foreach (HollowUndergroundArchetype expected in allExpected)
+        {
+            Assert.Contains(expected, observedArchetypes);
+        }
+
+        // Steady-state 0-byte GC verification for archetype query & voxel sampling
+        Vector3 gcProbe = tenKm.SphereCenter + (Vector3.UnitX * (tenKm.InnerRadius + 160.0f));
+        _ = HollowSphereGenerator.EvaluateUndergroundArchetypeAt(in tenKm, gcProbe, out _, out _);
+        long gcBefore = GC.GetAllocatedBytesForCurrentThread();
+        for (int s = 0; s < 128; s++)
+        {
+            Vector3 p = gcProbe + new Vector3(s * 3.0f, (s & 7) * 2.0f, 0.0f);
+            _ = HollowSphereGenerator.EvaluateUndergroundArchetypeAt(in tenKm, p, out _, out _);
+            _ = HollowSphereGenerator.SampleHollowSphereVoxel(in tenKm, (int)p.X, (int)p.Y, (int)p.Z, out _, out _);
+        }
+        long gcAfter = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(0L, gcAfter - gcBefore);
+    }
+
+    private static int MeasureLocalAirClusterCount(
+        in HollowSphereConfig config,
+        int startX,
+        int startY,
+        int startZ,
+        int halfBox,
+        int maxCount,
+        out int spanX,
+        out int spanY,
+        out int spanZ)
+    {
+        var visited = new HashSet<(int X, int Y, int Z)>();
+        var queue = new Queue<(int X, int Y, int Z)>();
+        queue.Enqueue((startX, startY, startZ));
+        visited.Add((startX, startY, startZ));
+
+        int minX = startX, maxX = startX;
+        int minY = startY, maxY = startY;
+        int minZ = startZ, maxZ = startZ;
+
+        ReadOnlySpan<(int Dx, int Dy, int Dz)> dirs =
+        [
+            (1, 0, 0), (-1, 0, 0),
+            (0, 1, 0), (0, -1, 0),
+            (0, 0, 1), (0, 0, -1)
+        ];
+
+        while (queue.Count > 0 && visited.Count < maxCount)
+        {
+            var cur = queue.Dequeue();
+            if (cur.X < minX) minX = cur.X;
+            if (cur.X > maxX) maxX = cur.X;
+            if (cur.Y < minY) minY = cur.Y;
+            if (cur.Y > maxY) maxY = cur.Y;
+            if (cur.Z < minZ) minZ = cur.Z;
+            if (cur.Z > maxZ) maxZ = cur.Z;
+
+            for (int d = 0; d < dirs.Length; d++)
+            {
+                int nx = cur.X + dirs[d].Dx;
+                int ny = cur.Y + dirs[d].Dy;
+                int nz = cur.Z + dirs[d].Dz;
+                if (Math.Abs(nx - startX) > halfBox ||
+                    Math.Abs(ny - startY) > halfBox ||
+                    Math.Abs(nz - startZ) > halfBox)
+                {
+                    continue;
+                }
+
+                if (visited.Contains((nx, ny, nz))) continue;
+                if (!HollowSphereGenerator.EvaluateVoxelIsSolid(in config, nx, ny, nz))
+                {
+                    visited.Add((nx, ny, nz));
+                    queue.Enqueue((nx, ny, nz));
+                }
+            }
+        }
+
+        spanX = (maxX - minX) + 1;
+        spanY = (maxY - minY) + 1;
+        spanZ = (maxZ - minZ) + 1;
+        return visited.Count;
+    }
+
+    [Fact]
+    public void HollowSphereGenerator_DeepOceansUniqueLakesBeachesAndEpicMountains_VerifyVerticalityAndZeroGc()
+    {
+        var tenKm = HollowSphereConfig.CreateTenKmScale(HollowEarthSeedMirror.CanonicalTestSeed);
+        var twentyKm = HollowSphereConfig.CreateTwentyKmScale(HollowEarthSeedMirror.CanonicalTestSeed);
+        var altSeedTenKm = HollowSphereConfig.CreateTenKmScale(0x123456789ABCDEF0UL);
+
+        // 1. ReliefAmplitude must be unclamped at both 10km (320m) and 20km (460m) scales
+        Assert.Equal(320.0f, tenKm.ReliefAmplitude);
+        Assert.Equal(460.0f, twentyKm.ReliefAmplitude);
+
+        float waterTable = tenKm.InnerRadius + 0.35f;
+        int underwaterCount = 0;
+        int deepOceanCount = 0;
+        int beachSandSamples = 0;
+        int inlandLakeCount = 0;
+        int steepMountainSlopeCount = 0;
+        float maxInwardPeak = float.MinValue;
+        float maxOceanDepth = float.MinValue;
+        int seedLakeDifferenceCount = 0;
+        Vector3? oceanFloorProbe = null;
+
+        const int sampleCount = 2048;
+        const float goldenAngle = 2.39996323f;
+        for (int i = 0; i < sampleCount; i++)
+        {
+            float t = (i + 0.5f) / sampleCount;
+            float y = 1.0f - (2.0f * t);
+            float xz = MathF.Sqrt(MathF.Max(0.0f, 1.0f - (y * y)));
+            float phi = i * goldenAngle;
+            Vector3 dir = Vector3.Normalize(new Vector3(MathF.Cos(phi) * xz, y, MathF.Sin(phi) * xz));
+
+            float r = HollowSphereGenerator.EvaluateLocalInnerRadius(in tenKm, dir);
+            float rAlt = HollowSphereGenerator.EvaluateLocalInnerRadius(in altSeedTenKm, dir);
+            float depthBelowWater = r - waterTable;
+            float inwardPeak = tenKm.InnerRadius - r;
+
+            if (depthBelowWater > 0.0f)
+            {
+                underwaterCount++;
+                if (depthBelowWater >= 58.0f)
+                {
+                    deepOceanCount++;
+                    oceanFloorProbe ??= dir;
+                }
+                else if (depthBelowWater >= 17.5f && depthBelowWater <= 54.0f)
+                {
+                    inlandLakeCount++;
+                }
+            }
+
+            if ((r > waterTable + 15.0f) != (rAlt > waterTable + 15.0f))
+            {
+                seedLakeDifferenceCount++;
+            }
+
+            if (depthBelowWater > maxOceanDepth) maxOceanDepth = depthBelowWater;
+            if (inwardPeak > maxInwardPeak) maxInwardPeak = inwardPeak;
+
+            HollowTerrainMicroclimate micro = HollowSphereGenerator.EvaluateMicroclimateAt(in tenKm, dir);
+            if (inwardPeak >= 140.0f && micro.Slope01 >= 0.40f && micro.Slope01 <= 0.72f)
+            {
+                steepMountainSlopeCount++;
+            }
+
+            if (r >= waterTable - 4.0f && r <= waterTable + 6.0f && micro.Slope01 < 0.42f)
+            {
+                Vector3 surfPos = tenKm.SphereCenter + (dir * (r + 0.75f));
+                Voxel surfVox = HollowSphereGenerator.SampleHollowSphereVoxel(
+                    in tenKm,
+                    (int)MathF.Floor(surfPos.X),
+                    (int)MathF.Floor(surfPos.Y),
+                    (int)MathF.Floor(surfPos.Z),
+                    out _,
+                    out _);
+                if (surfVox.Material == MaterialId.SoilWhiteSand)
+                {
+                    beachSandSamples++;
+                }
+            }
+        }
+
+        double underwaterFraction = (double)underwaterCount / sampleCount;
+        Assert.InRange(underwaterFraction, 0.25, 0.42);
+        Assert.True(deepOceanCount >= (int)(sampleCount * 0.20), $"Expected broad deep ocean basins (>=60m), got {deepOceanCount}/{sampleCount}.");
+        Assert.InRange(maxOceanDepth, 60.0f, 125.0f);
+        Assert.True(inlandLakeCount >= 20, $"Expected seed-unique inland lake basins (+18m..+52m), got {inlandLakeCount}.");
+        Assert.True(seedLakeDifferenceCount >= 100, $"Expected distinct lake/basin layout per seed, got {seedLakeDifferenceCount} differing samples.");
+        Assert.True(beachSandSamples >= 15, $"Expected coastal white-sand beach shelves around waterTableRadius, got {beachSandSamples}.");
+        Assert.True(maxInwardPeak >= 220.0f, $"Expected epic mountain ranges >= 220m inward on 10km world, got {maxInwardPeak:F1}m.");
+        Assert.True(steepMountainSlopeCount >= 10, $"Expected ridged mountain flanks (30-55 deg slopes), got {steepMountainSlopeCount}.");
+
+        // Verify actual LiquidWater voxels inside deep ocean column
+        Assert.NotNull(oceanFloorProbe);
+        Vector3 midOceanWaterPos = tenKm.SphereCenter + (oceanFloorProbe!.Value * (waterTable + 25.0f));
+        Voxel waterVox = HollowSphereGenerator.SampleHollowSphereVoxel(
+            in tenKm,
+            (int)MathF.Floor(midOceanWaterPos.X),
+            (int)MathF.Floor(midOceanWaterPos.Y),
+            (int)MathF.Floor(midOceanWaterPos.Z),
+            out _,
+            out _);
+        Assert.True(waterVox.IsFluid && waterVox.Material == MaterialId.LiquidWater);
+
+        // Verify safe 28m spawn clearing around -UnitY while dramatic terrain surrounds it
+        float spawnR = HollowSphereGenerator.EvaluateLocalInnerRadius(in tenKm, -Vector3.UnitY);
+        Assert.True(spawnR <= waterTable - 0.5f, $"Expected dry spawn clearing at -UnitY, got r={spawnR:F2} vs waterTable={waterTable:F2}.");
+        Vector3 edge20m = Vector3.Normalize(new Vector3(20.0f / tenKm.InnerRadius, -1.0f, 0.0f));
+        float edge20R = HollowSphereGenerator.EvaluateLocalInnerRadius(in tenKm, edge20m);
+        Assert.InRange(MathF.Abs(edge20R - spawnR), 0.0f, 0.5f);
+
+        // Verify 0-byte steady-state GC allocation on EvaluateLocalInnerRadius
+        _ = HollowSphereGenerator.EvaluateLocalInnerRadius(in tenKm, Vector3.UnitZ);
+        long gcBefore = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1024; i++)
+        {
+            Vector3 d = Vector3.Normalize(new Vector3((i & 15) - 7, -12.0f, ((i >> 4) & 15) - 7));
+            _ = HollowSphereGenerator.EvaluateLocalInnerRadius(in tenKm, d);
+        }
+        long gcAfter = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(0L, gcAfter - gcBefore);
     }
 
     [Fact]

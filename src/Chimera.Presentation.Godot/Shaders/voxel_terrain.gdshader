@@ -181,6 +181,20 @@ float rock_relief_height(vec3 p, vec3 tri_w) {
     return strata * (0.75 * u_rock_strata_contrast) + ridge1 * ridge1 * 0.58 + fine_ridge * 0.32 + cliff_flute * 0.42 + crag_ledge;
 }
 
+// Multi-octave mathematical wind-swept coastal dune ripples + fine quartz grain heightfield (Law X).
+float white_sand_ripple_height(vec3 p, vec2 wind_dir, float detail_fade) {
+    vec2 wdir = length(wind_dir) > 0.001 ? normalize(wind_dir) : vec2(0.84, 0.54);
+    vec2 cdir = vec2(-wdir.y, wdir.x);
+    float warp = terrain_fbm2D(p.xz * 0.12) * 2.8 + smooth_noise2D(p.xz * 0.45) * 0.85;
+    float swell = sin(dot(p.xz, wdir) * 1.45 + warp * 0.9) * 0.32;
+    float p1 = dot(p.xz, wdir) * 14.8 + warp * 2.2 + dot(p.xz, cdir) * 1.8;
+    float r1 = sin(p1) + 0.32 * sin(2.0 * p1 - 0.55);
+    float p2 = dot(p.xz, normalize(wdir * 0.88 + cdir * 0.47)) * 31.0 - warp * 1.4;
+    float r2 = sin(p2) * 0.45;
+    float grain = (smooth_noise2D(p.xz * 26.0 + vec2(p.y * 5.0, 2.1)) - 0.5) * 0.25;
+    return swell + (r1 * 0.28 + r2 * 0.12 + grain * 0.10) * detail_fade;
+}
+
 #include "res://Shaders/cloud_field.gdshaderinc"
 
 // Sun shadow [0..1] of the cloud deck at a world position (the same cloud field as volumetric_clouds.gdshader).
@@ -410,6 +424,9 @@ void fragment() {
     float mat_metallic = 0.04;
     float mat_emission = 0.0;
     float bump_strength = 0.0;
+    float white_sand_w = 0.0;
+    float white_sand_bump = 0.0;
+    bool is_white_sand_color = (v_vertex_color.r > 0.82 && v_vertex_color.g > 0.79 && v_vertex_color.b > 0.74 && v_vertex_color.r > v_vertex_color.b + 0.025);
 
     // Continuous Physical Sliders decoded from UV2:
     float moisture = clamp(v_uv2.x, 0.0, 1.0);
@@ -419,7 +436,7 @@ void fragment() {
     float flora_growth = (has_grass_turf && !is_architectural) ? (flora_growth_raw > 0.001 ? flora_growth_raw : 0.85) : 0.0;
 
     // Coarse Aggregate Gravel blending on Greedy soil (Contrast-preserving height-blend)
-    if (!is_dual_contour && is_soil && !is_architectural && gravel > 0.01) {
+    if (!is_dual_contour && is_soil && !is_white_sand_color && !is_architectural && gravel > 0.01) {
         float pebble_noise = fract(sin(dot(floor(block_uv * 16.0), vec2(12.9898, 78.233))) * 43758.5453);
         float pebble_dist = length(fract(block_uv * 16.0) - vec2(0.5));
         float pebble_height = clamp(1.0 - pebble_dist * 2.0, 0.0, 1.0);
@@ -826,6 +843,22 @@ void fragment() {
         sed_snow_col *= (1.0 - (0.44 * moisture));
         float sed_rough = mix(0.84, 0.18, moisture * moisture);
 
+        float warm_white_sand_mask = smoothstep(0.82, 0.91, base_color.r)
+            * smoothstep(0.79, 0.88, base_color.g)
+            * smoothstep(0.02, 0.05, base_color.r - base_color.b);
+        float coastal_shore_sand_mask = (1.0 - smoothstep(1.5, 5.5, abs(v_world_position.y - u_sea_level_y)))
+            * smoothstep(0.74, 0.90, world_n.y)
+            * smoothstep(0.72, 0.84, base_color.r)
+            * smoothstep(0.04, 0.12, base_color.r - base_color.b);
+        white_sand_w = w_sedsnow * clamp(max(warm_white_sand_mask, coastal_shore_sand_mask), 0.0, 1.0);
+        if (white_sand_w > 0.001) {
+            float sand_h = white_sand_ripple_height(v_world_position, u_wind_dir, micro_detail_fade);
+            vec3 coral_white_sand = vec3(0.95, 0.92, 0.86)
+                * (0.91 + clamp(sand_h * 0.14, -0.09, 0.11) + (micro_grit - 0.5) * 0.05 * micro_detail_fade);
+            coral_white_sand *= (1.0 - (0.38 * moisture));
+            sed_snow_col = mix(sed_snow_col, coral_white_sand, clamp(white_sand_w / max(w_sedsnow, 0.001), 0.0, 1.0));
+        }
+
         // Composite final Core-authoritative terrain surface with crisp height-modulated soil-over-rock boundary
         float soil_rock_pair = w_soil + w_rock;
         float sharp_soil_w = soil_rock_pair * sharp_dirt_mask;
@@ -856,8 +889,9 @@ void fragment() {
         base_color = apply_aerial_haze(base_color, cam_dist, v_world_position.y, u_sea_level_y);
 
         // Dual-scale analytical micro-normal bump strength weighted strictly by Core material class (damped on wet shorelines to prevent specular speckle)
-        bump_strength = (w_rock * (u_rock_relief_strength * (1.0 + steep_slope * 0.48) + cliff_vine_bump)) + (w_soil * mix(0.22, 0.09 + grass_bump + trop_soil_bump, turf_w)) + (w_sedsnow * 0.07);
+        bump_strength = (w_rock * (u_rock_relief_strength * (1.0 + steep_slope * 0.48) + cliff_vine_bump)) + (w_soil * mix(0.22, 0.09 + grass_bump + trop_soil_bump, turf_w)) + (w_sedsnow * 0.07 * (1.0 - white_sand_w));
         bump_strength *= (1.0 - snow_w * 0.72) * (1.0 - moisture * 0.60);
+        white_sand_bump = white_sand_w * 0.42 * (1.0 - snow_w * 0.72) * (1.0 - moisture * 0.65);
     }
     else if (!is_architectural && !is_wood && !is_adamantine && !is_bioluminescent && !is_subterranean && v_world_position.y <= u_slice_y - 0.05) {
         // Fallback shading path for GreedyVoxelMesher organic terrain mode
@@ -867,7 +901,15 @@ void fragment() {
         float trop_warmth_g = 1.0 - smoothstep(0.18, max(u_frost_freeze_index * 0.72, 0.28), frost);
         float trop_humidity_g = clamp((1.0 - u_steppe_aridity) * 0.85 + moisture * 0.60, 0.0, 1.0);
         float trop_bump_g = 0.0;
-        if (is_soil || has_grass_turf) {
+        if (is_white_sand_color) {
+            float sand_h_g = white_sand_ripple_height(v_world_position, u_wind_dir, micro_detail_fade);
+            float micro_grit_g = smooth_noise2D(v_world_position.xz * 12.5 + vec2(v_world_position.y * 6.3, 1.7));
+            base_color = vec3(0.95, 0.92, 0.86) * (0.91 + clamp(sand_h_g * 0.14, -0.09, 0.11) + (micro_grit_g - 0.5) * 0.05 * micro_detail_fade);
+            base_color *= (1.0 - (0.38 * moisture));
+            white_sand_w = 1.0;
+            white_sand_bump = 0.38 * (1.0 - moisture * 0.65);
+            mat_roughness = mix(0.84, 0.38, moisture * moisture);
+        } else if (is_soil || has_grass_turf) {
             vec3 lush_grass = mix(vec3(0.12, 0.28, 0.10), vec3(0.28, 0.44, 0.15), macro_meadow * 0.65 + mid_tuft * 0.35);
             vec3 earth_loam = mix(vec3(0.28, 0.21, 0.14), vec3(0.44, 0.34, 0.22), mid_tuft);
             float grass_w = has_grass_turf ? (smoothstep(0.73, 0.88, ny) * smoothstep(0.08, 0.65, flora_growth)) : 0.0;
@@ -1037,6 +1079,19 @@ void fragment() {
         vec3 tangent_grad = dh - world_n * dot(dh, world_n);
         final_world_normal = normalize(world_n - tangent_grad * bump_strength);
     }
+    if (white_sand_bump > 0.001) {
+        float s_eps = 0.035;
+        float sh0 = white_sand_ripple_height(v_world_position, u_wind_dir, micro_detail_fade);
+        vec3 sdh = vec3(
+            white_sand_ripple_height(v_world_position + vec3(s_eps, 0.0, 0.0), u_wind_dir, micro_detail_fade) - sh0,
+            white_sand_ripple_height(v_world_position + vec3(0.0, s_eps, 0.0), u_wind_dir, micro_detail_fade) - sh0,
+            white_sand_ripple_height(v_world_position + vec3(0.0, 0.0, s_eps), u_wind_dir, micro_detail_fade) - sh0
+        ) / s_eps;
+        vec3 s_tang = sdh - final_world_normal * dot(sdh, final_world_normal);
+        float s_len = length(s_tang);
+        if (s_len > 0.85) s_tang *= (0.85 / s_len);
+        final_world_normal = normalize(final_world_normal - s_tang * white_sand_bump);
+    }
     vec3 view_normal = (VIEW_MATRIX * vec4(final_world_normal, 0.0)).xyz;
     NORMAL = view_normal;
 
@@ -1072,6 +1127,23 @@ void fragment() {
             mat_roughness = mix(mat_roughness, 0.34, clamp(crag_sparkle * 1.4, 0.0, 0.85));
             surface_specular = clamp(surface_specular + slope_steep * 0.14 + crag_sparkle * 0.58, 0.0, 1.0);
             mat_emission += crag_sparkle * 0.09;
+        }
+
+        // Fine sparkling quartz grain glint on sunlit dry SoilWhiteSand
+        if (white_sand_w > 0.01 && sparkle_dist_fade > 0.01) {
+            vec3 q_cell = floor(v_world_position * 26.0);
+            float qh1 = look_hash(q_cell);
+            float qh2 = look_hash(q_cell + vec3(13.7, 29.3, 5.1));
+            float qh3 = look_hash(q_cell + vec3(7.9, 11.3, 37.7));
+            vec3 view_dir_q = normalize(CAMERA_POSITION_WORLD - v_world_position);
+            vec3 sun_dir_q = normalize(u_sun_direction);
+            vec3 half_q = normalize(view_dir_q + sun_dir_q);
+            vec3 q_facet_n = normalize(final_world_normal + (vec3(qh1, qh2, qh3) - 0.5) * 0.44);
+            float q_glint = pow(max(dot(q_facet_n, half_q), 0.0), 72.0) * step(0.84, qh1);
+            float q_sun_vis = smoothstep(0.0, 0.25, dot(world_n, sun_dir_q));
+            float quartz_sparkle = q_glint * white_sand_w * sparkle_dist_fade * q_sun_vis * (1.0 - moisture * 0.78);
+            surface_specular = clamp(surface_specular + quartz_sparkle * 0.65, 0.0, 1.0);
+            mat_emission += quartz_sparkle * 0.14;
         }
     }
 

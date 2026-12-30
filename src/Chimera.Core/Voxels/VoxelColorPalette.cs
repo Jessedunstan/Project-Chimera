@@ -27,6 +27,7 @@ public static class VoxelColorPalette
         Palette[(int)MaterialId.SoilSilt] = new Vector3(0.48f, 0.42f, 0.35f);
         Palette[(int)MaterialId.SoilPeat] = new Vector3(0.28f, 0.22f, 0.15f);
         Palette[(int)MaterialId.SoilHumus] = new Vector3(0.25f, 0.18f, 0.12f);
+        Palette[(int)MaterialId.SoilWhiteSand] = new Vector3(0.96f, 0.94f, 0.89f); // Crisp warm-white beach sand (#F4EFE2)
 
         // Sedimentary Rocks (Cream, Tan, Pale Gray, Coal)
         Palette[(int)MaterialId.RockLimestone] = new Vector3(0.78f, 0.75f, 0.68f);

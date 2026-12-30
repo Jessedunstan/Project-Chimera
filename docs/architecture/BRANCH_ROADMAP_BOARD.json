@@ -1,6 +1,6 @@
 ﻿{
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-28T23:36:00Z",
+  "updatedAt": "2026-12-30T02:25:00Z",
   "shaunQuickstart": "Run `git pull`, pick any branch with status `OPEN_FOR_SHAUN` (never touch `IN_PROGRESS_LOCAL` or `LOCKED_BY_PREREQ`), checkout `branchName`, execute all `milestones` under AGENTS.md, pass `scripts/verify_all.ps1` + 2-seat Read-Only Tribunal, and push the branch.",
   "branches": [
     {
@@ -46,7 +46,9 @@
         "branch_shaun_runic_leyline_accumulators",
         "branch_shaun_astral_tide_chronometers",
         "branch_shaun_wyrmfire_bellows_forges",
-        "branch_shaun_starlight_prismatic_beacons"
+        "branch_shaun_starlight_prismatic_beacons",
+        "branch_shaun_mithril_aqueduct_siphons",
+        "branch_shaun_sylvan_amber_resonators"
       ],
       "lanePaths": [
         "src/Chimera.Core/",
@@ -783,7 +785,7 @@
       "id": "branch_shaun_wyrmfire_bellows_forges",
       "branchName": "feat/shaun-wyrmfire-bellows-forges",
       "title": "Wyrmfire Bellows Forges, Hearth-Draft Tuyeres & Runic Crucible Smelters",
-      "status": "OPEN_FOR_SHAUN",
+      "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
@@ -803,7 +805,7 @@
       "id": "branch_shaun_starlight_prismatic_beacons",
       "branchName": "feat/shaun-starlight-prismatic-beacons",
       "title": "Starlight Prismatic Beacons, Moonstone Lenses & Cavern Ward Relays",
-      "status": "OPEN_FOR_SHAUN",
+      "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
@@ -815,6 +817,46 @@
       "milestones": [
         "M1: Pure C# 0-GC StarlightPrismaticBeaconEngine with faceted crystal beam splitting, moonstone phase alignment & dusk-ward attenuation",
         "M2: Couple subterranean beam line-of-sight occlusion & shadow-spore dispersal to VoxelWorld, UnifiedPotentialField & CausalFluxBus",
+        "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
+      ],
+      "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
+    },
+    {
+      "id": "branch_shaun_mithril_aqueduct_siphons",
+      "branchName": "feat/shaun-mithril-aqueduct-siphons",
+      "title": "Mithril Aqueduct Siphons, Inverted-Bend Weir Locks & Deep-Delve Surge Channels",
+      "status": "OPEN_FOR_SHAUN",
+      "owner": "SHAUN",
+      "prerequisites": ["trunk_main"],
+      "unlocks": [],
+      "lanePaths": [
+        "src/Chimera.Core/Physics/MithrilAqueductSiphonEngine.cs",
+        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.MithrilAqueductSiphons.cs",
+        "src/Chimera.Tests/Physics/MithrilAqueductSiphonEngineTests.cs"
+      ],
+      "milestones": [
+        "M1: Pure C# 0-GC MithrilAqueductSiphonEngine with inverted U-bend air-lock priming, crest cavitation bleed & weir discharge head",
+        "M2: Couple subterranean aqueduct water transfer, silt entrainment & breach flood venting to VoxelWorld, DfPressurizedHydrologyEngine & CausalFluxBus",
+        "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
+      ],
+      "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
+    },
+    {
+      "id": "branch_shaun_sylvan_amber_resonators",
+      "branchName": "feat/shaun-sylvan-amber-resonators",
+      "title": "Sylvan Amber Resonators, Heartwood Chime Pillars & Root-Song Ward Veins",
+      "status": "OPEN_FOR_SHAUN",
+      "owner": "SHAUN",
+      "prerequisites": ["trunk_main"],
+      "unlocks": [],
+      "lanePaths": [
+        "src/Chimera.Core/Physics/SylvanAmberResonatorEngine.cs",
+        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.SylvanAmberResonators.cs",
+        "src/Chimera.Tests/Physics/SylvanAmberResonatorEngineTests.cs"
+      ],
+      "milestones": [
+        "M1: Pure C# 0-GC SylvanAmberResonatorEngine with amber-sap harmonic decay, heartwood tuning forks & root-vein ward coupling",
+        "M2: Couple subterranean flora vitality, cavern spore pacification & acoustic tremor damping to VoxelWorld, UnifiedPotentialField & CausalFluxBus",
         "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
       ],
       "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"

@@ -45,7 +45,9 @@ public partial class MainWorld
         {
             RenderGraduatedProvingGrounds();
             RenderProjectGodSites();
+            UpdateOverworldAaaGrass();
         }
+        UpdateCoastalBeachLife();
         RenderOverworldAndTwinHollowPortalBeacons();
         RenderPhaseEHeroTraversalCombat();
         RenderPhaseEMobileMounts();
@@ -108,6 +110,8 @@ public partial class MainWorld
         RenderLodestoneHeatValves();
         RenderRunicLeylineAccumulators();
         RenderAstralTideChronometers();
+        UpdateWyrmfireBellowsForgesPresentation();
+        UpdateStarlightPrismaticBeaconsPresentation();
         ProcessHeroFluidAndCaveInEvents();
         if (_fluidVfxSite != null)
         {

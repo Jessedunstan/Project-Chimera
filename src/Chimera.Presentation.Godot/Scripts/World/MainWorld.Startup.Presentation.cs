@@ -97,6 +97,12 @@ public partial class MainWorld
                 _microVoxelForestPresenter.QueueChunkPopulate(c.X, c.Z);
             }
         }
+
+        if (!_isRadialHollowEarthMode)
+        {
+            InitializeOverworldAaaGrass();
+        }
+        InitializeCoastalBeachLife();
     }
 
     /// <summary>Adds the camera, the hero arm, the mining and selection overlays, and sets the first Z-slice.</summary>

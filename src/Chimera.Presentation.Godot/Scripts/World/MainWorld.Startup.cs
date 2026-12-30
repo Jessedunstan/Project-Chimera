@@ -271,6 +271,8 @@ public partial class MainWorld
         InitLodestoneHeatValves();
         InitRunicLeylineAccumulators();
         InitAstralTideChronometers();
+        InitializeWyrmfireBellowsForges();
+        InitializeStarlightPrismaticBeacons();
         if (_isRadialHollowEarthMode)
         {
             InitRadialHollowEarth();

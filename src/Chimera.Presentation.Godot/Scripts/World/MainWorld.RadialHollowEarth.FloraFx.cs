@@ -1,5 +1,6 @@
 using System;
 using Chimera.Core.HollowEarthRadial;
+using Chimera.Core.Voxels;
 using Godot;
 using GColor = Godot.Color;
 using GVector2 = Godot.Vector2;
@@ -38,6 +39,9 @@ public partial class MainWorld
     private MultiMesh? _radialAmethystMistMultiMesh;
     private MultiMeshInstance3D? _radialAmethystMistMultiMeshInst;
     private ShaderMaterial? _radialAmethystMistMaterial;
+    private MultiMesh? _radialSurfaceBoulderMultiMesh;
+    private MultiMeshInstance3D? _radialSurfaceBoulderMultiMeshInst;
+    private ShaderMaterial? _radialSurfaceBoulderMaterial;
     private readonly OmniLight3D?[] _mushroomLightPool = new OmniLight3D?[MushroomLightPoolSize];
 
     private int[] _lod0LeafTreeSlots = Array.Empty<int>();
@@ -123,6 +127,7 @@ public partial class MainWorld
         UpdateMushroomLightPoolUnsafe(camPos);
         UpdateRadialLeafCardsUnsafe(camPos);
         UpdateAmethystMistUnsafe(camPos, sphereCenter);
+        UpdateRadialGrassAndDetailUnsafe(camPos, sphereCenter);
     }
 
     private void EnsureAmethystCrystalSlotsScannedUnsafe()
@@ -163,7 +168,7 @@ public partial class MainWorld
             Name = "RadialForegroundLeafCards",
             Multimesh = _radialLeafCardMultiMesh,
             MaterialOverride = _radialLeafCardMaterial,
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.On
         };
         _radialHollowRoot!.AddChild(_radialLeafCardMultiMeshInst);
         _floraFxDirty = true;
@@ -504,8 +509,56 @@ public partial class MainWorld
                     varying vec2 v_uv;
                     varying vec3 v_tang_view;
                     varying vec3 v_bitang_view;
+                    varying float v_bark_style;
+                    varying float v_bark_seed;
+                    varying float v_is_bio_flag;
+
+                    float eval_bark_height(vec2 uv, float style, float seed, out float lenticel_dark) {
+                        float u = uv.x;
+                        float v = uv.y;
+                        float ph = seed * 6.28318;
+
+                        // 0.00: Deep vertical-fissured Oak / Redwood / Giant Canopy bark
+                        float warp = sin(v * 11.0 + ph) * 1.45;
+                        float p1 = u * 37.6991 + warp;
+                        float p2 = u * 75.3982 - cos(v * 23.0 + u * 6.28318 + ph) * 1.15;
+                        float p3 = v * 48.0 + sin(p1) * 0.65;
+                        float h_fissure = 0.5 + 0.30 * sin(p1) + 0.14 * sin(p2) + 0.06 * sin(p3);
+
+                        // 0.33: Horizontal lenticel-banded Birch / Pale / Silverwood bark
+                        float band_w = 0.5 + 0.5 * cos(v * 34.0 + sin(u * 12.56637 + ph) * 0.75);
+                        float lent_wave = sin(v * 82.0 + cos(u * 18.84956 + ph * 1.7) * 1.45);
+                        float lent_slit = pow(max(0.0, lent_wave), 5.0) * (0.45 + 0.55 * sin(u * 25.13274 + v * 14.0 + ph));
+                        float h_birch = 0.62 + 0.16 * band_w - 0.42 * lent_slit + 0.05 * sin(v * 118.0);
+
+                        // 0.67: Overlapping scaly / plated Conifer / Pine / Spruce bark
+                        float su = u * 31.41592 + sin(v * 16.0 + ph) * 0.65;
+                        float sv = v * 28.0 + ph;
+                        float diamond = sin(su + sv) * sin(su - sv);
+                        float plate = smoothstep(-0.32, 0.52, diamond);
+                        float plate_grain = 0.5 + 0.5 * sin(v * 64.0 + u * 37.6991);
+                        float h_conifer = 0.18 + 0.66 * plate + 0.16 * plate_grain;
+
+                        // 1.00: Fibrous ringed / spiral Palm & Bioluminescent Mushroom stalk
+                        float ring_p = v * 54.0 + u * 12.56637 + sin(v * 13.0 + ph) * 0.42;
+                        float ring_ridge = pow(0.5 + 0.5 * sin(ring_p), 2.2);
+                        float fiber = 0.5 + 0.5 * sin(u * 87.96459 + v * 18.0 + ph);
+                        float h_palm = 0.25 + 0.55 * ring_ridge + 0.20 * fiber;
+
+                        float w_fissure = 1.0 - smoothstep(0.0, 0.22, style);
+                        float w_birch = (1.0 - smoothstep(0.22, 0.45, abs(style - 0.33))) * (1.0 - w_fissure);
+                        float w_conifer = (1.0 - smoothstep(0.22, 0.45, abs(style - 0.67))) * (1.0 - w_birch);
+                        float w_palm = clamp(1.0 - w_fissure - w_birch - w_conifer, 0.0, 1.0);
+
+                        lenticel_dark = clamp(lent_slit * w_birch, 0.0, 1.0);
+                        return h_fissure * w_fissure + h_birch * w_birch + h_conifer * w_conifer + h_palm * w_palm;
+                    }
+
                     void vertex() {
                         v_uv = UV;
+                        v_bark_style = INSTANCE_CUSTOM.r;
+                        v_bark_seed = INSTANCE_CUSTOM.g;
+                        v_is_bio_flag = INSTANCE_CUSTOM.a;
                         vec3 n = normalize(NORMAL);
                         vec3 up_ref = abs(n.y) < 0.92 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
                         vec3 tang = normalize(cross(up_ref, n));
@@ -514,37 +567,30 @@ public partial class MainWorld
                         v_bitang_view = normalize((MODELVIEW_MATRIX * vec4(bitang, 0.0)).xyz);
                     }
                     void fragment() {
-                        float is_bio_stalk = smoothstep(0.45, 0.70, COLOR.b);
-                        float u = v_uv.x;
-                        float v = v_uv.y;
-                        float warp = sin(v * 11.0) * 1.45;
-                        float p1 = u * 37.6991 + warp;
-                        float p2 = u * 75.3982 - cos(v * 23.0 + u * 6.28318) * 1.15;
-                        float p3 = v * 48.0 + sin(p1) * 0.65;
+                        float is_bio_stalk = max(step(0.5, v_is_bio_flag), smoothstep(0.45, 0.70, COLOR.b) * step(0.85, v_bark_style));
+                        float eps = 0.004;
+                        float lenticel_dark = 0.0;
+                        float h0 = eval_bark_height(v_uv, v_bark_style, v_bark_seed, lenticel_dark);
+                        float dummy1 = 0.0;
+                        float dummy2 = 0.0;
+                        float hu = eval_bark_height(v_uv + vec2(eps, 0.0), v_bark_style, v_bark_seed, dummy1);
+                        float hv = eval_bark_height(v_uv + vec2(0.0, eps), v_bark_style, v_bark_seed, dummy2);
 
-                        float h1 = sin(p1);
-                        float h2 = sin(p2) * 0.45;
-                        float h3 = sin(p3) * 0.22;
-                        float furrow01 = clamp(0.5 + 0.30 * h1 + 0.14 * h2 + 0.06 * h3, 0.0, 1.0);
-
-                        // Analytical partial derivatives of the bark relief height function
-                        float dh_du = cos(p1) * 37.6991
-                                    + cos(p2) * (75.3982 + sin(v * 23.0 + u * 6.28318) * 1.15 * 6.28318) * 0.45
-                                    + cos(p3) * (cos(p1) * 37.6991 * 0.65) * 0.22;
-                        float dh_dv = cos(p1) * (cos(v * 11.0) * 11.0 * 1.45)
-                                    + cos(p2) * (sin(v * 23.0 + u * 6.28318) * 23.0 * 1.15) * 0.45
-                                    + cos(p3) * (48.0 + cos(p1) * cos(v * 11.0) * 11.0 * 1.45 * 0.65) * 0.22;
-
-                        float bump_amp = mix(0.011, 0.0025, is_bio_stalk);
+                        float dh_du = (hu - h0) / eps;
+                        float dh_dv = (hv - h0) / eps;
+                        float bump_amp = mix(0.013, 0.0035, is_bio_stalk);
                         vec3 t_v = normalize(v_tang_view);
                         vec3 b_v = normalize(v_bitang_view);
-                        NORMAL = normalize(NORMAL - t_v * (dh_du * bump_amp) - b_v * (dh_dv * bump_amp * 0.65));
+                        NORMAL = normalize(NORMAL - t_v * (dh_du * bump_amp) - b_v * (dh_dv * bump_amp * 0.80));
 
-                        float cavity_shade = mix(mix(0.62, 1.14, furrow01), mix(0.84, 1.06, furrow01), is_bio_stalk);
-                        ALBEDO = COLOR.rgb * cavity_shade;
+                        float furrow01 = clamp(h0, 0.0, 1.0);
+                        float cavity_shade = mix(mix(0.72, 1.18, furrow01), mix(0.86, 1.08, furrow01), is_bio_stalk);
+                        vec3 bark_col = COLOR.rgb * cavity_shade;
+                        bark_col = mix(bark_col, bark_col * vec3(0.28, 0.24, 0.22), lenticel_dark * 0.82);
+                        ALBEDO = bark_col;
                         EMISSION = COLOR.rgb * (0.14 * is_bio_stalk * (0.65 + 0.35 * furrow01));
-                        ROUGHNESS = mix(mix(0.94, 0.78, furrow01), 0.48, is_bio_stalk);
-                        SPECULAR = mix(0.14, 0.36, is_bio_stalk);
+                        ROUGHNESS = mix(mix(0.95, 0.82, furrow01), 0.50, is_bio_stalk);
+                        SPECULAR = mix(0.11, 0.32, is_bio_stalk);
                     }
                     """
             }
@@ -630,128 +676,10 @@ public partial class MainWorld
     }
 
     private ShaderMaterial CreateRadialMushroomShaderMaterial(GVector3 sphereCenter)
-    {
-        var mat = new ShaderMaterial
-        {
-            Shader = new Shader
-            {
-                Code = """
-                    shader_type spatial;
-                    render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley;
-                    uniform vec3 u_sphere_center = vec3(0.0);
-                    varying vec3 v_world_pos;
-                    void vertex() {
-                        v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-                    }
-                    void fragment() {
-                        float pulse = 0.84 + 0.16 * sin(TIME * 2.2 + UV.x * 6.28318);
-                        float is_gill_zone = smoothstep(0.72, 0.78, UV.y);
-                        float gill_rib = pow(0.5 + 0.5 * sin(UV.x * 24.0 * 6.28318), 2.0);
-                        float cap_margin = smoothstep(0.45, 0.68, UV.y) * (1.0 - is_gill_zone);
-
-                        // Velvety upper cap (EMISSION <= 0.18) + HDR 2.4-3.8 underside radial gill ribs + SSS cap margin
-                        float upper_emit = (0.07 + 0.09 * cap_margin) * pulse;
-                        float gill_hdr = mix(2.4, 3.8, gill_rib) * smoothstep(0.72, 0.96, UV.y) * pulse;
-
-                        vec3 sun_world = normalize(u_sphere_center - v_world_pos);
-                        vec3 sun_view = normalize((VIEW_MATRIX * vec4(sun_world, 0.0)).xyz);
-                        float sss = pow(clamp(dot(normalize(-VIEW), sun_view), 0.0, 1.0), 2.6) * cap_margin;
-
-                        ALBEDO = COLOR.rgb * mix(0.92, 1.05, is_gill_zone);
-                        float cap_emit = min(0.18, upper_emit + sss * 0.04);
-                        EMISSION = COLOR.rgb * mix(cap_emit, gill_hdr, is_gill_zone);
-                        BACKLIGHT = COLOR.rgb * (0.55 + 1.15 * cap_margin);
-                        ROUGHNESS = mix(0.62, 0.24, is_gill_zone);
-                        SPECULAR = mix(0.22, 0.55, is_gill_zone);
-                    }
-                    """
-            }
-        };
-        mat.SetShaderParameter("u_sphere_center", sphereCenter);
-        _radialMushroomMaterial = mat;
-        return mat;
-    }
+        => CreateRadialMushroomShaderMaterialV2(sphereCenter);
 
     private static ShaderMaterial CreateRadialBasaltVentShaderMaterial()
-    {
-        return new ShaderMaterial
-        {
-            Shader = new Shader
-            {
-                Code = """
-                    shader_type spatial;
-                    render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley;
-                    varying vec3 v_local_pos;
-                    varying vec3 v_local_n;
-
-                    vec3 hash33_v(vec3 p) {
-                        p = vec3(dot(p, vec3(127.1, 311.7, 74.7)), dot(p, vec3(269.5, 183.3, 246.1)), dot(p, vec3(113.5, 271.9, 124.6)));
-                        return fract(sin(p) * 43758.5453123);
-                    }
-
-                    vec2 voronoi_f1_f2(vec3 x) {
-                        vec3 n = floor(x);
-                        vec3 f = fract(x);
-                        float f1 = 8.0;
-                        float f2 = 8.0;
-                        for (int k = -1; k <= 1; k++) {
-                            for (int j = -1; j <= 1; j++) {
-                                for (int i = -1; i <= 1; i++) {
-                                    vec3 g = vec3(float(i), float(j), float(k));
-                                    vec3 o = hash33_v(n + g);
-                                    vec3 r = g + o - f;
-                                    float d = dot(r, r);
-                                    if (d < f1) { f2 = f1; f1 = d; }
-                                    else if (d < f2) { f2 = d; }
-                                }
-                            }
-                        }
-                        return vec2(sqrt(f1), sqrt(f2));
-                    }
-
-                    vec3 blackbody_magma(float t) {
-                        vec3 crust = vec3(0.05, 0.04, 0.05);
-                        vec3 ember = vec3(0.62, 0.05, 0.01);
-                        vec3 crimson = vec3(1.35, 0.18, 0.02);
-                        vec3 gold_hdr = vec3(3.00, 2.05, 0.42);
-                        vec3 c = mix(crust, ember, smoothstep(0.0, 0.30, t));
-                        c = mix(c, crimson, smoothstep(0.30, 0.65, t));
-                        c = mix(c, gold_hdr, smoothstep(0.65, 1.0, t));
-                        return c;
-                    }
-
-                    void vertex() {
-                        v_local_pos = VERTEX;
-                        v_local_n = normalize(NORMAL);
-                    }
-
-                    void fragment() {
-                        float is_pool = step(0.95, UV.y);
-                        vec3 cell_coord = v_local_pos * mix(4.6, 5.4, is_pool) + vec3(0.0, is_pool * TIME * 0.25, 0.0);
-                        vec2 vor = voronoi_f1_f2(cell_coord);
-                        float edge = vor.y - vor.x;
-
-                        // Confine fissures strictly to recessed throat & inner column crevices
-                        float radial_len = length(v_local_pos.xz);
-                        float inward_face = smoothstep(0.25, -0.55, dot(normalize(v_local_pos.xz + vec2(1e-4)), normalize(v_local_n.xz + vec2(1e-4))));
-                        float recess_zone = clamp(max(inward_face, smoothstep(0.62, 0.32, radial_len)) * smoothstep(0.08, 0.32, v_local_pos.y) * smoothstep(1.02, 0.56, v_local_pos.y), 0.0, 1.0);
-                        float fissure_mask = (1.0 - smoothstep(0.015, 0.13, edge)) * recess_zone;
-                        float pool_heat = mix(0.62, 1.0, 1.0 - smoothstep(0.04, 0.26, edge));
-                        float pulse = 0.86 + 0.14 * sin(TIME * 2.4 + vor.x * 6.0);
-                        float heat = clamp(max(fissure_mask * 0.94, is_pool * pool_heat) * pulse, 0.0, 1.0);
-
-                        vec3 basalt_col = COLOR.rgb * mix(0.55, 0.92, clamp(v_local_pos.y, 0.0, 1.0));
-                        vec3 magma_hdr = blackbody_magma(heat);
-
-                        ALBEDO = mix(basalt_col, min(magma_hdr, vec3(1.0)), smoothstep(0.18, 0.55, heat));
-                        EMISSION = magma_hdr * smoothstep(0.14, 0.28, heat);
-                        ROUGHNESS = mix(0.90, 0.26, smoothstep(0.18, 0.72, heat));
-                        SPECULAR = mix(0.12, 0.45, heat);
-                    }
-                    """
-            }
-        };
-    }
+        => CreateRadialBasaltVentShaderMaterialV2();
 
     private static ShaderMaterial CreateRadialCrystalShaderMaterial()
     {
@@ -777,24 +705,24 @@ public partial class MainWorld
                         float ndv = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
                         float fresnel = 0.04 + 0.96 * pow(1.0 - ndv, 5.0);
 
-                        // Faux refraction parallax into an internal glowing quartz core (IOR 1.544)
+                        // Faux refraction parallax into deep violet internal fracture veins (IOR 1.544)
                         vec3 view_local = normalize(v_local_pos - v_local_cam);
                         vec3 refr_dir = refract(view_local, normalize(v_local_n), 1.0 / 1.544);
                         vec3 inner_p = v_local_pos + refr_dir * 0.24;
                         float axis_dist = length(inner_p.xz);
                         float striation = 0.5 + 0.5 * sin(inner_p.y * 28.0 + inner_p.x * 9.0 + inner_p.z * 7.0);
-                        float core_mask = smoothstep(0.46, 0.06, axis_dist) * (0.68 + 0.32 * striation);
+                        float fracture_vein = pow(0.5 + 0.5 * sin(inner_p.y * 24.0 + inner_p.x * 15.0 - inner_p.z * 13.0), 3.0);
                         float pulse = 0.86 + 0.14 * sin(TIME * 1.9 + UV.x * 6.28318);
-                        float hdr_core = mix(0.45, 1.05, core_mask) * clamp(0.45 + 0.55 * UV.y, 0.0, 1.0) * pulse;
+                        float core_mask = smoothstep(0.46, 0.06, axis_dist) * (0.28 + 0.72 * max(striation * 0.45, fracture_vein)) * pulse;
 
                         vec3 basalt_collar = COLOR.rgb * 0.78;
-                        vec3 crystal_albedo = mix(COLOR.rgb * 0.55, vec3(0.56, 0.24, 0.92), fresnel * 0.38);
-                        vec3 crystal_emit = COLOR.rgb * hdr_core + vec3(0.58, 0.24, 0.92) * (fresnel * 0.38);
+                        vec3 crystal_albedo = COLOR.rgb * vec3(0.24, 0.07, 0.45);
+                        vec3 crystal_emit = vec3(0.32, 0.05, 0.68) * core_mask * 0.85 + vec3(0.22, 0.04, 0.48) * fresnel * 0.35;
 
                         ALBEDO = mix(basalt_collar, crystal_albedo, is_crystal);
                         EMISSION = crystal_emit * is_crystal;
-                        ROUGHNESS = mix(0.90, 0.06, is_crystal);
-                        SPECULAR = mix(0.10, 0.95, is_crystal);
+                        ROUGHNESS = mix(0.90, 0.08, is_crystal);
+                        SPECULAR = mix(0.10, 0.90, is_crystal);
                     }
                     """
             }
@@ -1280,5 +1208,89 @@ public partial class MainWorld
                     """
             }
         };
+    }
+
+    private void EnsureRadialSurfaceBouldersUpdatedUnsafe(GVector3 sphereCenter)
+    {
+        if (_radialFloraField == null || _radialHollowRoot == null) return;
+        ReadOnlySpan<RadialSurfaceBoulder> boulders = _radialFloraField.AllBoulders;
+        int count = boulders.Length;
+        _radialSurfaceBoulderMaterial ??= CreateRadialSurfaceBoulderShaderMaterial(sphereCenter);
+        _radialSurfaceBoulderMaterial.SetShaderParameter(UniformSphereCenter, sphereCenter);
+        int cap = Math.Max(1, count);
+        if (_radialSurfaceBoulderMultiMeshInst == null || !IsInstanceValid(_radialSurfaceBoulderMultiMeshInst))
+            (_radialSurfaceBoulderMultiMesh, _radialSurfaceBoulderMultiMeshInst) = CreateRadialFloraLayer(
+                "RadialSurfaceBoulders", cap, BuildCraggySurfaceBoulderMesh(), _radialSurfaceBoulderMaterial);
+        if (_radialSurfaceBoulderMultiMesh != null && _radialSurfaceBoulderMultiMesh.InstanceCount < cap) _radialSurfaceBoulderMultiMesh.InstanceCount = cap;
+        for (int i = 0; i < count; i++)
+        {
+            ref readonly RadialSurfaceBoulder b = ref boulders[i];
+            GVector3 up = new GVector3(b.UpDirection.X, b.UpDirection.Y, b.UpDirection.Z).Normalized();
+            GVector3 fwd = new(b.ForwardDirection.X, b.ForwardDirection.Y, b.ForwardDirection.Z);
+            GVector3 right = fwd.Cross(up);
+            if (right.LengthSquared() < 1e-6f) right = up.Cross(MathF.Abs(up.Y) < 0.9f ? GVector3.Up : GVector3.Right);
+            right = right.Normalized();
+            GVector3 orthoFwd = right.Cross(up).Normalized();
+            GVector3 scale = new(MathF.Max(0.15f, b.ScaleMeters.X), MathF.Max(0.15f, b.ScaleMeters.Y), MathF.Max(0.15f, b.ScaleMeters.Z));
+            GVector3 pos = new GVector3(b.Position.X, b.Position.Y, b.Position.Z) + up * (scale.Y * 0.44f - b.EmbedDepthMeters);
+            _radialSurfaceBoulderMultiMesh!.SetInstanceTransform(i, new Transform3D(new Basis(right, up, orthoFwd).ScaledLocal(scale), pos));
+            System.Numerics.Vector3 rgb = VoxelColorPalette.GetBaseColor(b.Material);
+            float shade = b.IsClusterRock ? 0.91f : 1.03f;
+            _radialSurfaceBoulderMultiMesh.SetInstanceColor(i, new GColor(Math.Clamp(rgb.X * shade, 0f, 1f), Math.Clamp(rgb.Y * shade, 0f, 1f), Math.Clamp(rgb.Z * shade, 0f, 1f), 1.0f));
+        }
+        _radialSurfaceBoulderMultiMesh!.VisibleInstanceCount = count;
+    }
+
+    private static ShaderMaterial CreateRadialSurfaceBoulderShaderMaterial(GVector3 sphereCenter)
+    {
+        var mat = new ShaderMaterial
+        {
+            Shader = new Shader
+            {
+                Code = """
+                    shader_type spatial;
+                    render_mode cull_back, depth_draw_opaque;
+                    uniform vec3 u_sphere_center = vec3(0.0);
+                    varying vec3 v_world_pos;
+                    varying vec3 v_world_n;
+                    varying vec3 v_radial_up;
+                    float hash31(vec3 p) {
+                        p = fract(p * 0.1031);
+                        p += dot(p, p.yzx + 33.33);
+                        return fract((p.x + p.y) * p.z);
+                    }
+                    float rock_noise(vec3 p) {
+                        vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+                        return mix(mix(mix(hash31(i), hash31(i + vec3(1,0,0)), f.x), mix(hash31(i + vec3(0,1,0)), hash31(i + vec3(1,1,0)), f.x), f.y),
+                                   mix(mix(hash31(i + vec3(0,0,1)), hash31(i + vec3(1,0,1)), f.x), mix(hash31(i + vec3(0,1,1)), hash31(i + vec3(1,1,1)), f.x), f.y), f.z);
+                    }
+                    void vertex() {
+                        vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+                        v_world_pos = w;
+                        v_world_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+                        v_radial_up = normalize(u_sphere_center - w);
+                    }
+                    void fragment() {
+                        vec3 p = v_world_pos * 1.85;
+                        vec3 wn = normalize(v_world_n);
+                        vec3 t = normalize(cross(abs(wn.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), wn));
+                        vec3 b = normalize(cross(wn, t));
+                        float h0 = rock_noise(p) * 0.65 + rock_noise(p * 3.1) * 0.35;
+                        float hx = rock_noise(p + t * 0.09) * 0.65 + rock_noise((p + t * 0.09) * 3.1) * 0.35;
+                        float hz = rock_noise(p + b * 0.09) * 0.65 + rock_noise((p + b * 0.09) * 3.1) * 0.35;
+                        vec3 w_pert = normalize(wn + t * ((h0 - hx) * 1.65) + b * ((h0 - hz) * 1.65));
+                        NORMAL = normalize((VIEW_MATRIX * vec4(w_pert, 0.0)).xyz);
+                        float strata = 0.86 + 0.24 * rock_noise(v_world_pos * vec3(1.4, 5.2, 1.4));
+                        float top_moss = smoothstep(0.52, 0.86, dot(w_pert, normalize(v_radial_up))) * smoothstep(0.42, 0.76, h0);
+                        vec3 rock_col = COLOR.rgb * strata * (0.86 + 0.26 * h0);
+                        ALBEDO = mix(rock_col, rock_col * vec3(0.62, 0.78, 0.48), top_moss * 0.32);
+                        ROUGHNESS = 0.88;
+                        SPECULAR = 0.14;
+                    }
+                    """
+            }
+        };
+        mat.SetShaderParameter(UniformSphereCenter, sphereCenter);
+        return mat;
     }
 }

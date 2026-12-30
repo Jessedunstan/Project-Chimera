@@ -33,6 +33,7 @@ public partial class MainWorld
         {
             _voxelPresentation.ApplyChunkMesh(remeshedChunks[i]);
         }
+        _overworldGrassDirty = true;
 
         string mesherName = smooth ? "Dual Contouring (Smooth Isosurfaces + QEF Corners)" : "Greedy Voxel Mesher (Blocky 1m³)";
         string colorTag = smooth ? "#00e676" : "#ff9800";
@@ -152,6 +153,8 @@ public partial class MainWorld
         if (verb == "/heatvalve" && HandleLodestoneHeatValvesCommand(parts)) return;
         if (verb == "/leyline" && HandleRunicLeylineAccumulatorsCommand(parts)) return;
         if (verb == "/tideclock" && HandleAstralTideChronometersCommand(parts)) return;
+        if (verb == "/wyrmfire" && HandleWyrmfireBellowsForgeCommand(parts)) return;
+        if (verb == "/starbeacon" && HandleStarlightPrismaticBeaconCommand(parts)) return;
         if (HandleMultiplayerPortalCommand(parts)) return;
         if (!isSlashCommand && TryHandleVoiceCommandFallback(dispatchCmd)) return;
         if (TryAnswerUnknownVoiceLine(cmd)) return;

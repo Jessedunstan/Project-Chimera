@@ -15,6 +15,7 @@ public enum MaterialId : ushort
     SoilSilt = 4,
     SoilPeat = 5,
     SoilHumus = 6,
+    SoilWhiteSand = 7,
 
     // --- Sedimentary Rocks (50 - 99) ---
     RockLimestone = 50,

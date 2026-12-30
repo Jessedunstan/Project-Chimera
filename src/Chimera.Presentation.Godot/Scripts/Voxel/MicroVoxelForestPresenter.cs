@@ -264,7 +264,7 @@ public partial class MicroVoxelForestPresenter : Node3D
                 Name = "MicroVoxelForestFarLodImpostors",
                 Multimesh = _farLodImpostorMultiMesh,
                 MaterialOverride = _farLodImpostorMat,
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.On
             };
             AddChild(_farLodImpostorInstance);
         }

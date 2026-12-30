@@ -75,6 +75,13 @@ public partial class MainWorld
     private AllostaticPriorityState _allostaticDimensionState = AllostaticPriorityState.CreateDefault();
     private AllostaticPriorityState _allostaticPhysicsRelayState = AllostaticPriorityState.CreateDefault();
 
+    private readonly CoastalEcologyEngine _coastalEcologyEngine = new();
+    private readonly object _coastalEcologyLock = new();
+    private bool _coastalRegionInitialized;
+    private CoastalRealmKind _coastalLastRealm;
+    private SVector3 _coastalLastPopulateCenter;
+    private ulong _coastalLastWorkerTick = ulong.MaxValue;
+
     private const int BaseRemeshChunkBudget = 12;
     private const int MaxRemeshChunkBudget = 48;
 
@@ -524,6 +531,7 @@ public partial class MainWorld
         EnsureUnifiedFieldAttached();
         _diluvianHazardEngine?.SyncFromHazardCycle(_hazardCycle, microTick);
         StepPhysicsAndMath(microTick);
+        StepCoastalEcologyOnWorker(microTick);
         if (ShouldStepAtMinimumTier(in _allostaticEcologyState, microTick, AllostaticPriority.Divisor15Hz))
         {
             StepDynamicEcology(microTick);
@@ -563,6 +571,7 @@ public partial class MainWorld
         if (IsRadialHollowEarthActive)
         {
             StepRadialHollowEarth(microTick);
+            StepCoastalEcologyOnWorker(microTick);
         }
         else
         {
@@ -627,6 +636,7 @@ public partial class MainWorld
             StepAetherLevitationAnchor(microTick);
             StepSingingLodestonePumps(microTick);
             StepRunicLeylineAccumulators(microTick);
+            StepWyrmfireBellowsForges(microTick);
         }
         if (ShouldStepAtMinimumTier(in _allostaticPhysicsRelayState, microTick, AllostaticPriority.Divisor15Hz, phaseOffset: 3))
         {
@@ -637,6 +647,81 @@ public partial class MainWorld
             StepGlacialAetherConduits(microTick);
             StepLodestoneHeatValves(microTick);
             StepAstralTideChronometers(microTick);
+            StepStarlightPrismaticBeacons(microTick);
+        }
+    }
+
+    private void StepCoastalEcologyOnWorker(ulong microTick)
+    {
+        if (IsRadialHollowEarthActive)
+        {
+            if (_radialHollowInitialized)
+            {
+                StepCoastalEcologyHollowEarthIfNeeded();
+            }
+            return;
+        }
+
+        if (_stratigraphy == null || _voxelWorld == null) return;
+
+        SVector3 heroPos;
+        lock (_heroInputLock)
+        {
+            heroPos = _heroKinematicBody.Position;
+        }
+
+        lock (_coastalEcologyLock)
+        {
+            float dx = heroPos.X - _coastalLastPopulateCenter.X;
+            float dz = heroPos.Z - _coastalLastPopulateCenter.Z;
+            if (!_coastalRegionInitialized ||
+                _coastalLastRealm != CoastalRealmKind.Overworld ||
+                ((dx * dx) + (dz * dz)) >= 36.0f * 36.0f)
+            {
+                _coastalEcologyEngine.PopulateOverworldBeachRegion(_config.Seed, _stratigraphy, heroPos, radiusMeters: 64.0f, clearExisting: true);
+                _coastalRegionInitialized = true;
+                _coastalLastRealm = CoastalRealmKind.Overworld;
+                _coastalLastPopulateCenter = heroPos;
+            }
+
+            _coastalEcologyEngine.Step(microTick, heroPos, _voxelWorld, _stratigraphy);
+            _coastalLastWorkerTick = microTick;
+        }
+    }
+
+    private void StepCoastalEcologyHollowEarthIfNeeded()
+    {
+        if (!IsRadialHollowEarthActive || !_radialHollowInitialized) return;
+
+        ulong radialTick;
+        SVector3 playerPos;
+        lock (_radialSnapshotLock)
+        {
+            radialTick = _radialHollowSnapshot.LastTick;
+            playerPos = _radialHollowSnapshot.PlayerBody.Position;
+        }
+
+        lock (_coastalEcologyLock)
+        {
+            if (_coastalRegionInitialized &&
+                _coastalLastRealm == CoastalRealmKind.HollowEarth &&
+                _coastalLastWorkerTick == radialTick)
+            {
+                return;
+            }
+
+            if (!_coastalRegionInitialized ||
+                _coastalLastRealm != CoastalRealmKind.HollowEarth ||
+                SVector3.DistanceSquared(playerPos, _coastalLastPopulateCenter) >= 36.0f * 36.0f)
+            {
+                _coastalEcologyEngine.PopulateHollowEarthBeachRegion(in _radialHollowConfig, playerPos, arcRadiusMeters: 64.0f, clearExisting: true);
+                _coastalRegionInitialized = true;
+                _coastalLastRealm = CoastalRealmKind.HollowEarth;
+                _coastalLastPopulateCenter = playerPos;
+            }
+
+            _coastalEcologyEngine.Step(radialTick, playerPos, _voxelWorld, stratigraphy: null);
+            _coastalLastWorkerTick = radialTick;
         }
     }
 }

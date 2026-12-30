@@ -615,6 +615,7 @@ public sealed class DualContourHybridMesherTests
                     shorelineTotal++;
                     var shoreCat = MaterialRegistry.GetCategory(topSample.EffectiveMaterial);
                     if (topSample.EffectiveMaterial == MaterialId.SoilSand ||
+                        topSample.EffectiveMaterial == MaterialId.SoilWhiteSand ||
                         topSample.EffectiveMaterial == MaterialId.SoilSilt ||
                         shoreCat == MaterialCategory.SedimentaryRock ||
                         shoreCat == MaterialCategory.MetamorphicRock ||

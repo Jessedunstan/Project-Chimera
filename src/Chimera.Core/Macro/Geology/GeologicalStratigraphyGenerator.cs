@@ -118,10 +118,12 @@ public sealed class GeologicalStratigraphyGenerator
     private float ComputeContinuousSurfaceElevationInternal(float worldX, float worldZ, out float tropicalKarstMask)
     {
         float baseH = ContinuousBiomeBlender.CalculateContinuousSurfaceElevation(_worldSeed, worldX, worldZ);
-        if (baseH <= _seaLevelY + 0.5f)
+        float duneOffset = ComputeCoastalDuneOffset(worldX, worldZ, baseH);
+        float coastalH = baseH + duneOffset;
+        if (coastalH <= _seaLevelY + 0.5f)
         {
             tropicalKarstMask = 0.0f;
-            return baseH;
+            return coastalH;
         }
 
         BiomeClimateParameters climate = ContinuousBiomeBlender.SampleClimate(_worldSeed, worldX, worldZ);
@@ -129,19 +131,19 @@ public sealed class GeologicalStratigraphyGenerator
         if (temp01 < 0.62f || BiomeRegistry.FindSurfaceBiome(in climate) == BiomeId.GiantRedwoodCanopyGrove)
         {
             tropicalKarstMask = 0.0f;
-            return baseH;
+            return coastalH;
         }
 
         float tempT = SmoothStep(0.24f, 0.68f, climate.Temperature);
         float moistT = SmoothStep(0.28f, 0.74f, climate.Moisture);
         float landT = SmoothStep(-0.02f, 0.22f, climate.Continentalness);
-        float elevT = SmoothStep(_seaLevelY + 0.5f, _seaLevelY + 11.0f, baseH);
+        float elevT = SmoothStep(_seaLevelY + 0.5f, _seaLevelY + 11.0f, coastalH);
         float pandoraBoost = SmoothStep(0.75f, 0.90f, climate.Weirdness) * tempT * moistT * landT * elevT;
 
         tropicalKarstMask = Math.Clamp(MathF.Max(tempT * moistT * landT * elevT, pandoraBoost), 0.0f, 1.0f);
         if (tropicalKarstMask <= 0.001f)
         {
-            return baseH;
+            return coastalH;
         }
 
         // Domain-warped coordinates for organic tropical karst spires, sheer cliff escarpments, and stepped terraces
@@ -151,8 +153,8 @@ public sealed class GeologicalStratigraphyGenerator
         float wz = worldZ + warpZ;
 
         // 1. 400% verticality amplification on upland jungle relief above valley floors
-        float relAboveFloor = MathF.Max(0.0f, baseH - (_seaLevelY + 4.0f));
-        float h = baseH + (relAboveFloor * 1.15f * tropicalKarstMask);
+        float relAboveFloor = MathF.Max(0.0f, coastalH - (_seaLevelY + 4.0f));
+        float h = coastalH + (relAboveFloor * 1.15f * tropicalKarstMask);
 
         // 2. Towering Avatar-style limestone karst spires & clustered pinnacles (+0..160m)
         float spireNoise1 = DeterministicNoise3D.Noise2D(_worldSeed + 7111UL, wx * 0.0115f, wz * 0.0115f);
@@ -1008,15 +1010,68 @@ public sealed class GeologicalStratigraphyGenerator
         return MacroGeomorphologyTileCache.ComputeErodibilityFromMaterial(rock);
     }
 
+    private float ComputeCoastalDuneOffset(float worldX, float worldZ, float baseH)
+    {
+        if (baseH < _seaLevelY - 0.25f || baseH > _seaLevelY + 4.5f)
+        {
+            return 0.0f;
+        }
+
+        float rockMask = ContinuousBiomeBlender.SampleRockyOutcropIntensity(_worldSeed, worldX, worldZ);
+        float notRocky = 1.0f - SmoothStep(0.30f, 0.60f, rockMask);
+        if (notRocky <= 0.001f)
+        {
+            return 0.0f;
+        }
+
+        float riverChannel = ContinuousBiomeBlender.SampleRiverChannelFactor(_worldSeed, worldX, worldZ, inland: 0.25f);
+        float notRiver = 1.0f - SmoothStep(0.18f, 0.42f, riverChannel);
+        if (notRiver <= 0.001f)
+        {
+            return 0.0f;
+        }
+
+        float beachBand = SmoothStep(_seaLevelY - 0.25f, _seaLevelY + 0.85f, baseH)
+                        * (1.0f - SmoothStep(_seaLevelY + 2.6f, _seaLevelY + 4.5f, baseH));
+        if (beachBand <= 0.001f)
+        {
+            return 0.0f;
+        }
+
+        // Wind-swept aeolian coastal dune crests + fine ripple ridges aligned with prevailing onshore breeze
+        float warp = DeterministicNoise3D.Noise2D(_worldSeed + 521UL, worldX * 0.018f, worldZ * 0.018f) * 3.2f;
+        float windAxis = (worldX * 0.78f) + (worldZ * 0.62f) + warp;
+        float crossAxis = (worldZ * 0.78f) - (worldX * 0.62f);
+        float duneWave = 0.5f + (0.5f * MathF.Sin((windAxis * 0.145f) + (0.35f * MathF.Sin(crossAxis * 0.06f))));
+        float duneMound = 0.5f + (0.5f * DeterministicNoise3D.Noise2D(_worldSeed + 523UL, worldX * 0.032f, worldZ * 0.032f));
+        float ripple = 0.5f + (0.5f * MathF.Sin(windAxis * 0.52f));
+
+        float duneHeightMeters = (duneMound * 0.75f) + (duneWave * 0.48f) + (ripple * 0.12f);
+        return duneHeightMeters * beachBand * notRocky * notRiver;
+    }
+
     private MaterialId PickSoilMaterial(int worldX, int worldZ, int surfaceY)
     {
+        BiomeId biome = ContinuousBiomeBlender.GetBiomeAt(_worldSeed, worldX, worldZ);
         float shoreNoise = DeterministicNoise3D.Noise2D(_worldSeed + 509UL, worldX * 0.025f, worldZ * 0.025f);
+        float riverChannel = ContinuousBiomeBlender.SampleRiverChannelFactor(_worldSeed, worldX, worldZ, inland: 0.5f);
+
+        // Authentic white-sand coastal beaches (BiomeId.Beach & coastal shoreline up to _seaLevelY + 3)
+        if (biome == BiomeId.Beach && surfaceY >= _seaLevelY - 3 && surfaceY <= _seaLevelY + 6)
+        {
+            return MaterialId.SoilWhiteSand;
+        }
+
+        if (surfaceY <= _seaLevelY + 3 && surfaceY >= _seaLevelY - 2 && riverChannel <= 0.22f)
+        {
+            return MaterialId.SoilWhiteSand;
+        }
+
         MacroGeomorphologyTileCache.Sample(_worldSeed, worldX, worldZ, out _, out _, out float sedimentDepth, out _);
         if (sedimentDepth > 0.35f)
         {
             return shoreNoise > 0.38f ? MaterialId.SoilSand : MaterialId.SoilSilt;
         }
-        float riverChannel = ContinuousBiomeBlender.SampleRiverChannelFactor(_worldSeed, worldX, worldZ, inland: 0.5f);
 
         // Authentic fluvial riverbeds & fertile alluvial silt floodplains along seed-driven river corridors
         if (riverChannel > 0.22f && surfaceY <= _seaLevelY + 5)
@@ -1033,17 +1088,16 @@ public sealed class GeologicalStratigraphyGenerator
             return shoreNoise > 0.42f ? MaterialId.SoilSand : MaterialId.SoilSilt;
         }
 
-        // Authentic coastal beaches & submerged lakebeds (Sim-driven shoreline sediment)
-        if (surfaceY <= _seaLevelY + 2)
+        // Submerged coastal seabed below foreshore
+        if (surfaceY <= _seaLevelY + 3)
         {
             if (surfaceY <= _seaLevelY - 3)
             {
-                return shoreNoise > 0.1f ? MaterialId.SoilSand : MaterialId.SoilSilt;
+                return shoreNoise > 0.1f ? MaterialId.SoilWhiteSand : MaterialId.SoilSilt;
             }
-            return shoreNoise > -0.35f ? MaterialId.SoilSand : MaterialId.SoilSilt;
+            return shoreNoise > -0.35f ? MaterialId.SoilWhiteSand : MaterialId.SoilSilt;
         }
 
-        BiomeId biome = ContinuousBiomeBlender.GetBiomeAt(_worldSeed, worldX, worldZ);
         ref readonly var def = ref BiomeRegistry.Get(biome);
         if (def.SurfaceSoilMaterial != MaterialId.None)
         {

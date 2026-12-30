@@ -102,6 +102,7 @@ public static class MaterialRegistry
         CarbonPercentageTable[(ushort)MaterialId.MetalSteel] = 0.85f;
         CarbonPercentageTable[(ushort)MaterialId.MetalPigIron] = 4.2f;
         SoilGravelFractionTable[(ushort)MaterialId.SoilSand] = 0.35f;
+        SoilGravelFractionTable[(ushort)MaterialId.SoilWhiteSand] = 0.08f;
 
         // ----------------------------------------------------
         // SOILS & SEDIMENTS
@@ -159,6 +160,16 @@ public static class MaterialRegistry
             tensileYield: 30f, tensileFracture: 70f, tensileStrainAtYield: 7200f,
             shearYield: 60f, shearFracture: 120f, shearStrainAtYield: 7200f,
             maxEdge: 60f), "Humus");
+
+        Register(new RawMaterialProperties(
+            MaterialId.SoilWhiteSand, MaterialCategory.Soil,
+            solidDensity: 1550f, specificHeat: 830f, meltingPointK: 1980f, boilingPointK: 2500f,
+            impactYield: 260f, impactFracture: 440f, impactStrainAtYield: 7400f,
+            compressiveYield: 260f, compressiveFracture: 440f, compressiveStrainAtYield: 7400f,
+            tensileYield: 8f, tensileFracture: 24f, tensileStrainAtYield: 7400f,
+            shearYield: 42f, shearFracture: 85f, shearStrainAtYield: 7400f,
+            maxEdge: 100f,
+            breakShape: SingleVoxelBreakShape.SandClump), "White Sand");
 
         // ----------------------------------------------------
         // SEDIMENTARY ROCKS

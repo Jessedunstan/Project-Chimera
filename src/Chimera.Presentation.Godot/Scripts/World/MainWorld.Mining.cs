@@ -104,6 +104,7 @@ public partial class MainWorld
                 _shelterTalusSlope = aprons[0];
             }
             _needsRemesh = true;
+            _overworldGrassDirty = true;
 
             if (telemetry.PeakKineticImpactForceN > 100.0f)
             {
@@ -294,7 +295,7 @@ public partial class MainWorld
             }
         }
 
-        // Priority: Direct Pickaxe/Tool Strike on ANY Detonate/Teardown Structural Body (Planks on Deck, Bolted Boards, Barn Doors, or Fallen Debris!)
+        // Priority: Direct Pickaxe/Tool Strike on ANY Detonate/Teardown Structural Body (Big Rock/Gem Chunks, Planks on Deck, Bolted Boards, Barn Doors, or Fallen Debris!)
         bool hitTerrain = VoxelRaycast.Cast(_voxelWorld, origin, dir, maxDistance: maxDist, out var terrainProbe);
         float terrainLimitDist = hitTerrain ? terrainProbe.Distance : maxDist;
         if (_detonateEngine.RaycastStructuralBody(origin, dir, terrainLimitDist, out int struckBodyId, out var struckPos, out _, out _))
@@ -302,8 +303,19 @@ public partial class MainWorld
             _cameraController.TriggerHeroActionSwing();
             _heroArm?.TriggerSwing(0.18f);
 
+            if (_detonateEngine.TryGetActiveBigChunk(struckBodyId, out _, out var bigChunkMat, out _) &&
+                _detonateEngine.TryStrikeBigChunkToShatter(struckBodyId, new SVector3(dir.X * 1.4f, 1.9f, dir.Z * 1.4f), out int smallChunks, 12))
+            {
+                _pendingDebrisWakes.Enqueue((struckPos, 2.5f));
+                _detonatePresenter?.SyncFromEngine(_detonateEngine);
+                _placementAudioPlayer?.Play();
+                _lastMiningFeedback = $"Pickaxe Shattered big {bigChunkMat} chunk into {smallChunks} small Orb-collectible chunks!";
+                _heroStrikeCooldownTimer = 0.22f;
+                return;
+            }
+
             HeroHealthView().CalculateCapacities(out float cons, out _, out float manip, out _, out _, out _, out _, out _);
-        float workSpeed = GetHeroWorkSpeedMultiplier();
+            float workSpeed = GetHeroWorkSpeedMultiplier();
             var (_, toolStriker, _, _, _, _) = GetActiveStriker(workSpeed);
             float strikeForceN = MathF.Max(3400.0f, toolStriker.MassKg * MathF.Max(10.0f, toolStriker.VelocityMs) * 240.0f);
             if (_detonateEngine.ApplyPlayerToolStrike(struckBodyId, struckPos, dir, strikeForceN, out int carved, out bool split, out bool shattered))
@@ -317,6 +329,21 @@ public partial class MainWorld
                 _heroStrikeCooldownTimer = 0.22f;
                 return;
             }
+        }
+        SVector3 strikeProbe = hitTerrain
+            ? new SVector3(terrainProbe.VoxelX + 0.5f, terrainProbe.VoxelY + 0.5f, terrainProbe.VoxelZ + 0.5f)
+            : origin + dir * 2.5f;
+        if ((!hitTerrain || terrainLimitDist <= 4.5f) &&
+            _detonateEngine.TryStrikeNearestBigChunkToShatter(strikeProbe, 1.25f, new SVector3(dir.X * 1.3f, 1.9f, dir.Z * 1.3f), out int nearChunkId, out int nearSmallChunks, 12))
+        {
+            _cameraController.TriggerHeroActionSwing();
+            _heroArm?.TriggerSwing(0.18f);
+            _pendingDebrisWakes.Enqueue((strikeProbe, 2.5f));
+            _detonatePresenter?.SyncFromEngine(_detonateEngine);
+            _placementAudioPlayer?.Play();
+            _lastMiningFeedback = $"Pickaxe Shattered big chunk #{nearChunkId} into {nearSmallChunks} small Orb-collectible chunks!";
+            _heroStrikeCooldownTimer = 0.22f;
+            return;
         }
 
         // Priority 1b: Physical [LMB] Axe Strike on Nature Foundry & Micro-Voxel Genome Forest Trees
@@ -414,6 +441,7 @@ public partial class MainWorld
                     return;
                 }
                 EnqueueExactVoxelWrite(hit.VoxelX, hit.VoxelY, hit.VoxelZ, targetVoxel, Chimera.Core.Voxels.Voxel.Air); // the worker writes it
+                _overworldGrassDirty = true;
                 var cropItem = SimItemOwnershipEngine.CreateInstance(SimItemArchetypeId.CaveWheatSheaf, quality: SimItemQuality.Standard);
                 cropItem.Location = ItemSpatialLocationKind.InWorldVoxelGround;
                 cropItem.WorldPosition = new System.Numerics.Vector3(hit.VoxelX + 0.5f, hit.VoxelY + 0.1f, hit.VoxelZ + 0.5f);
@@ -433,6 +461,7 @@ public partial class MainWorld
             if (GameManager.IsCreativeMode)
             {
                 _pendingEdits.Enqueue(new VoxelEditAction(hit.VoxelX, hit.VoxelY, hit.VoxelZ, MaterialId.None, IsMine: true, default, 0, IsInstant: true));
+                _overworldGrassDirty = true;
                 _pendingDebrisWakes.Enqueue((new SVector3(hit.VoxelX + 0.5f, hit.VoxelY + 0.5f, hit.VoxelZ + 0.5f), 2.5f));
                 _lastMiningFeedback = $"Instant Mined ({hit.VoxelX}, {hit.VoxelY}, {hit.VoxelZ}) [Creative Mode]";
                 _miningOverlay?.TriggerStrike(hit.VoxelX, hit.VoxelY, hit.VoxelZ, hitNormal, targetVoxel.Material, 1.0f, exposedMask, DfStrikeResultType.Shattered);
@@ -455,6 +484,7 @@ public partial class MainWorld
                 }
 
                 _pendingEdits.Enqueue(new VoxelEditAction(hit.VoxelX, hit.VoxelY, hit.VoxelZ, MaterialId.None, IsMine: true, Striker: toolStriker, SlotIndex: slotIdx, IsInstant: false, LocalHit: localHit, StrikeDir: dir));
+                _overworldGrassDirty = true;
                 _pendingDebrisWakes.Enqueue((new SVector3(hit.VoxelX + 0.5f, hit.VoxelY + 0.5f, hit.VoxelZ + 0.5f), 2.5f));
 
                 float priorProgress = PredictMiningProgress(hitCoord, targetVoxel.Material, in toolStriker, includeNextStrike: false);

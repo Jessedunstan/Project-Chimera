@@ -26,6 +26,8 @@ public partial class MainWorld
     private MultiMeshInstance3D? _radialTreeCanopyMultiMeshInst;
     private MultiMesh? _radialMushroomCapMultiMesh;
     private MultiMeshInstance3D? _radialMushroomCapMultiMeshInst;
+    private MultiMesh? _radialMushroomStemMultiMesh;
+    private MultiMeshInstance3D? _radialMushroomStemMultiMeshInst;
     private MultiMesh? _radialFernMultiMesh;
     private MultiMeshInstance3D? _radialFernMultiMeshInst;
     private MultiMesh? _radialHangingVineMultiMesh;
@@ -89,6 +91,7 @@ public partial class MainWorld
             IsInstanceValid(_radialTreeTrunkMultiMeshInst) &&
             IsInstanceValid(_radialTreeCanopyMultiMeshInst) &&
             IsInstanceValid(_radialMushroomCapMultiMeshInst) &&
+            IsInstanceValid(_radialMushroomStemMultiMeshInst) &&
             IsInstanceValid(_radialFernMultiMeshInst) &&
             IsInstanceValid(_radialHangingVineMultiMeshInst) &&
             IsInstanceValid(_radialPineCanopyMultiMeshInst) &&
@@ -96,6 +99,7 @@ public partial class MainWorld
             IsInstanceValid(_radialCactusMultiMeshInst) &&
             IsInstanceValid(_radialBasaltVentMultiMeshInst) &&
             IsInstanceValid(_radialCrystalSpireMultiMeshInst) &&
+            IsInstanceValid(_radialSurfaceBoulderMultiMeshInst) &&
             IsInstanceValid(_radialLeafCardMultiMeshInst))
         {
             return;
@@ -184,19 +188,23 @@ public partial class MainWorld
         static void EnsureMultiMeshCapacity(MultiMesh? mm, int needed) { if (mm != null && mm.InstanceCount < needed) mm.InstanceCount = needed; }
 
         if (_radialTreeTrunkMultiMeshInst == null || !IsInstanceValid(_radialTreeTrunkMultiMeshInst))
-            (_radialTreeTrunkMultiMesh, _radialTreeTrunkMultiMeshInst) = CreateRadialFloraLayer("RadialOrganicTreeTrunks", trunkCapacity, BuildFlaredButtressTrunkMesh(0.42f, 0.105f, 1.0f, 14), CreateRadialBarkShaderMaterial());
+            (_radialTreeTrunkMultiMesh, _radialTreeTrunkMultiMeshInst) = CreateRadialFloraLayer("RadialOrganicTreeTrunks", trunkCapacity, BuildFlaredButtressTrunkMesh(0.42f, 0.105f, 1.0f, 14), CreateRadialBarkShaderMaterial(), useCustomData: true, castShadow: GeometryInstance3D.ShadowCastingSetting.On);
         EnsureMultiMeshCapacity(_radialTreeTrunkMultiMesh, trunkCapacity);
 
         if (_radialTreeCanopyMultiMeshInst == null || !IsInstanceValid(_radialTreeCanopyMultiMeshInst))
-            (_radialTreeCanopyMultiMesh, _radialTreeCanopyMultiMeshInst) = CreateRadialFloraLayer("RadialOrganicTreeCanopies", canopyCapacity, BuildOrganicCanopyClusterMesh(), CreateUpgradedRadialCanopyShaderMaterial(sphereCenter));
+            (_radialTreeCanopyMultiMesh, _radialTreeCanopyMultiMeshInst) = CreateRadialFloraLayer("RadialOrganicTreeCanopies", canopyCapacity, BuildOrganicCanopyClusterMesh(), CreateUpgradedRadialCanopyShaderMaterial(sphereCenter), castShadow: GeometryInstance3D.ShadowCastingSetting.On);
         EnsureMultiMeshCapacity(_radialTreeCanopyMultiMesh, canopyCapacity);
 
         if (_radialMushroomCapMultiMeshInst == null || !IsInstanceValid(_radialMushroomCapMultiMeshInst))
-            (_radialMushroomCapMultiMesh, _radialMushroomCapMultiMeshInst) = CreateRadialFloraLayer("RadialBioluminescentMushrooms", mushroomCapacity, BuildFlutedMushroomCapMesh(), CreateRadialMushroomShaderMaterial(sphereCenter));
+            (_radialMushroomCapMultiMesh, _radialMushroomCapMultiMeshInst) = CreateRadialFloraLayer("RadialBioluminescentMushrooms", mushroomCapacity, BuildFlutedMushroomCapMesh(), CreateRadialMushroomShaderMaterial(sphereCenter), castShadow: GeometryInstance3D.ShadowCastingSetting.On);
         EnsureMultiMeshCapacity(_radialMushroomCapMultiMesh, mushroomCapacity);
 
+        if (_radialMushroomStemMultiMeshInst == null || !IsInstanceValid(_radialMushroomStemMultiMeshInst))
+            (_radialMushroomStemMultiMesh, _radialMushroomStemMultiMeshInst) = CreateRadialFloraLayer("RadialBioluminescentMushroomStems", mushroomCapacity, BuildBioluminescentMushroomStemMesh(), _radialTreeTrunkMultiMeshInst!.MaterialOverride, useCustomData: true, castShadow: GeometryInstance3D.ShadowCastingSetting.On);
+        EnsureMultiMeshCapacity(_radialMushroomStemMultiMesh, mushroomCapacity);
+
         if (_radialFernMultiMeshInst == null || !IsInstanceValid(_radialFernMultiMeshInst))
-            (_radialFernMultiMesh, _radialFernMultiMeshInst) = CreateRadialFloraLayer("RadialTropicalFerns", fernCapacity, BuildFernFrondClusterMesh(), new StandardMaterial3D { VertexColorUseAsAlbedo = true, AlbedoColor = Colors.White, Roughness = 0.72f, CullMode = BaseMaterial3D.CullModeEnum.Back });
+            (_radialFernMultiMesh, _radialFernMultiMeshInst) = CreateRadialFloraLayer("RadialTropicalFerns", fernCapacity, BuildFernFrondClusterMesh(), CreateUpgradedRadialFernShaderMaterial(sphereCenter));
         EnsureMultiMeshCapacity(_radialFernMultiMesh, fernCapacity);
 
         if (_radialHangingVineMultiMeshInst == null || !IsInstanceValid(_radialHangingVineMultiMeshInst))
@@ -227,15 +235,15 @@ public partial class MainWorld
         EnsureMultiMeshCapacity(_radialHangingVineMultiMesh, vineCapacity);
 
         if (_radialPineCanopyMultiMeshInst == null || !IsInstanceValid(_radialPineCanopyMultiMeshInst))
-            (_radialPineCanopyMultiMesh, _radialPineCanopyMultiMeshInst) = CreateRadialFloraLayer("RadialAlpinePineCrowns", pineCapacity, BuildConiferPineCrownMesh(), CreateUpgradedConiferNeedleShaderMaterial());
+            (_radialPineCanopyMultiMesh, _radialPineCanopyMultiMeshInst) = CreateRadialFloraLayer("RadialAlpinePineCrowns", pineCapacity, BuildConiferPineCrownMesh(), CreateUpgradedConiferNeedleShaderMaterial(), castShadow: GeometryInstance3D.ShadowCastingSetting.On);
         EnsureMultiMeshCapacity(_radialPineCanopyMultiMesh, pineCapacity);
 
         if (_radialRedwoodCrownMultiMeshInst == null || !IsInstanceValid(_radialRedwoodCrownMultiMeshInst))
-            (_radialRedwoodCrownMultiMesh, _radialRedwoodCrownMultiMeshInst) = CreateRadialFloraLayer("RadialGiantRedwoodCrowns", redwoodCapacity, BuildRedwoodBoughCrownMesh(), CreateUpgradedConiferNeedleShaderMaterial());
+            (_radialRedwoodCrownMultiMesh, _radialRedwoodCrownMultiMeshInst) = CreateRadialFloraLayer("RadialGiantRedwoodCrowns", redwoodCapacity, BuildRedwoodBoughCrownMesh(), CreateUpgradedConiferNeedleShaderMaterial(), castShadow: GeometryInstance3D.ShadowCastingSetting.On);
         EnsureMultiMeshCapacity(_radialRedwoodCrownMultiMesh, redwoodCapacity);
 
         if (_radialCactusMultiMeshInst == null || !IsInstanceValid(_radialCactusMultiMeshInst))
-            (_radialCactusMultiMesh, _radialCactusMultiMeshInst) = CreateRadialFloraLayer("RadialMesaSaguaroCacti", cactusCapacity, BuildSaguaroCactusMesh(), new StandardMaterial3D { VertexColorUseAsAlbedo = true, AlbedoColor = Colors.White, Roughness = 0.78f, CullMode = BaseMaterial3D.CullModeEnum.Back });
+            (_radialCactusMultiMesh, _radialCactusMultiMeshInst) = CreateRadialFloraLayer("RadialMesaSaguaroCacti", cactusCapacity, BuildSaguaroCactusMesh(), CreateUpgradedRadialCactusShaderMaterial(sphereCenter), castShadow: GeometryInstance3D.ShadowCastingSetting.On);
         EnsureMultiMeshCapacity(_radialCactusMultiMesh, cactusCapacity);
 
         if (_radialBasaltVentMultiMeshInst == null || !IsInstanceValid(_radialBasaltVentMultiMeshInst))
@@ -298,13 +306,15 @@ public partial class MainWorld
 
             if (t.Archetype == RadialFloraArchetype.TropicalFernCluster)
             {
-                float fScale = canopyR * (0.88f + nCluster * 0.35f);
-                GVector3 fernRoot = rootPos - tiltedUp * 0.45f;
-                Transform3D fernXf = new(orient.ScaledLocal(new GVector3(fScale, t.HeightMeters * (0.66f + nTilt * 0.25f), fScale)), fernRoot);
+                float fernSpread = Math.Clamp(t.CanopyRadiusMeters * (0.88f + nCluster * 0.28f), 0.38f, 6.2f);
+                float fernHeight = Math.Clamp(t.HeightMeters * (0.96f + nTilt * 0.22f), 0.42f, 6.8f);
+                float fernEmbed = Math.Clamp(fernHeight * 0.08f, 0.04f, 0.24f);
+                GVector3 fernRoot = rootPos - tiltedUp * fernEmbed;
+                Transform3D fernXf = new(orient.ScaledLocal(new GVector3(fernSpread, fernHeight, fernSpread)), fernRoot);
                 _radialFernMultiMesh!.SetInstanceTransform(fernIdx, fernXf);
                 GColor fCol = EvaluateFloraPaletteColor(nHue, t.ColorHue01, t.Bioluminescence01, isAccentViolet: nCluster > 0.86f || t.ColorHue01 > 0.75f);
                 _radialFernMultiMesh.SetInstanceColor(fernIdx, fCol);
-                RegisterRadialFloraHarvestSlot(i, in t, tiltedUp, trunkHeight, canopyR, -1, default, 0, 0, 0, 0, -1, fernIdx, fernXf, fCol);
+                RegisterRadialFloraHarvestSlot(i, in t, tiltedUp, trunkHeight, MathF.Max(0.45f, fernSpread), -1, default, 0, 0, 0, 0, -1, fernIdx, fernXf, fCol);
                 fernIdx++;
                 continue;
             }
@@ -356,24 +366,16 @@ public partial class MainWorld
                 continue;
             }
 
-            // Embed flared buttress trunks 1.45m-2.20m into sloped DualContour terrain along -tiltedUp (+gDir) so roots never float
-            float trunkEmbed = t.Archetype == RadialFloraArchetype.BioluminescentMushroom
-                ? Math.Clamp(t.HeightMeters * 0.25f, 1.25f, 1.85f)
-                : Math.Clamp(MathF.Max(1.45f, t.TrunkRadiusMeters * 2.15f), 1.45f, 2.20f);
-            rootPos -= tiltedUp * trunkEmbed;
-            trunkHeight += trunkEmbed * 0.55f;
-            Transform3D trunkXf = new(orient.ScaledLocal(new GVector3(trunkScaleXZ, trunkHeight, trunkScaleXZ)), rootPos);
-            _radialTreeTrunkMultiMesh!.SetInstanceTransform(trunkIdx, trunkXf);
-            GColor trunkCol = t.Archetype == RadialFloraArchetype.BioluminescentMushroom
-                ? (t.ColorHue01 > 0.75f
-                    ? new GColor(0.56f + nHue * 0.16f, 0.34f + nCluster * 0.14f, 0.88f)
-                    : new GColor(0.38f + nHue * 0.18f, 0.72f + nCluster * 0.16f, 0.88f))
-                : new GColor(0.36f + nHue * 0.12f, 0.24f + nTilt * 0.08f, 0.17f + nCluster * 0.07f);
-            int assignedTrunkSlot = trunkIdx;
-            _radialTreeTrunkMultiMesh.SetInstanceColor(trunkIdx++, trunkCol);
-
             if (t.Archetype == RadialFloraArchetype.BioluminescentMushroom)
             {
+                float stemEmbed = Math.Clamp(t.HeightMeters * 0.25f, 1.25f, 1.85f);
+                rootPos -= tiltedUp * stemEmbed;
+                trunkHeight += stemEmbed * 0.55f;
+                Transform3D stemXf = new(orient.ScaledLocal(new GVector3(trunkScaleXZ, trunkHeight, trunkScaleXZ)), rootPos);
+                _radialMushroomStemMultiMesh!.SetInstanceTransform(mushIdx, stemXf);
+                _radialMushroomStemMultiMesh.SetInstanceColor(mushIdx, new GColor(0.85f, 0.78f, 0.94f));
+                _radialMushroomStemMultiMesh.SetInstanceCustomData(mushIdx, new GColor(1.0f, nHue, 0.0f, 1.0f));
+
                 float capR = MathF.Min(2.2f, canopyR * (0.95f + nCluster * 0.28f));
                 Basis capBasis = orient.ScaledLocal(new GVector3(capR, capR * (0.44f + nTilt * 0.14f), capR));
                 GVector3 capPos = rootPos + tiltedUp * (trunkHeight * 0.96f);
@@ -403,14 +405,42 @@ public partial class MainWorld
                     };
                 }
                 _radialMushroomCapMultiMesh.SetInstanceColor(mushIdx, mCol);
-                RegisterRadialFloraHarvestSlot(i, in t, tiltedUp, trunkHeight, capR, assignedTrunkSlot, trunkXf, 0, 0, 0, 0, mushIdx, -1, capXf, mCol);
+                RegisterRadialFloraHarvestSlot(i, in t, tiltedUp, trunkHeight, capR, -1, stemXf, 0, 0, 0, 0, mushIdx, -1, capXf, mCol);
                 if (_radialActiveFloraCount > 0 && _radialFloraSlots[_radialActiveFloraCount - 1].TreeIndex == i)
                 {
                     RegisterRadialFloraFxSlot(_radialActiveFloraCount - 1, t.Archetype);
                 }
                 mushIdx++;
+                continue;
             }
-            else if (t.Archetype == RadialFloraArchetype.MegafaunaHomeTree)
+
+            // Embed flared buttress trunks 1.45m-2.20m into sloped DualContour terrain along -tiltedUp (+gDir) so roots never float
+            float trunkEmbed = Math.Clamp(MathF.Max(1.45f, t.TrunkRadiusMeters * 2.15f), 1.45f, 2.20f);
+            rootPos -= tiltedUp * trunkEmbed;
+            trunkHeight += trunkEmbed * 0.55f;
+            Transform3D trunkXf = new(orient.ScaledLocal(new GVector3(trunkScaleXZ, trunkHeight, trunkScaleXZ)), rootPos);
+            _radialTreeTrunkMultiMesh!.SetInstanceTransform(trunkIdx, trunkXf);
+            bool isPaleSilverBirch = t.Archetype == RadialFloraArchetype.MegafaunaHomeTree && (nHue > 0.68f || t.ColorHue01 > 0.68f);
+            float barkStyle = t.Archetype switch
+            {
+                RadialFloraArchetype.AlpineConiferPine => 0.67f,
+                RadialFloraArchetype.SpiralJunglePalm => 1.00f,
+                _ => isPaleSilverBirch ? 0.33f : 0.00f
+            };
+            GColor trunkCol = t.Archetype switch
+            {
+                RadialFloraArchetype.GiantRedwoodSpire => new GColor(0.42f + nHue * 0.10f, 0.19f + nTilt * 0.06f, 0.13f + nCluster * 0.05f),
+                RadialFloraArchetype.AlpineConiferPine => new GColor(0.38f + nHue * 0.10f, 0.28f + nTilt * 0.07f, 0.21f + nCluster * 0.05f),
+                RadialFloraArchetype.SpiralJunglePalm => new GColor(0.44f + nHue * 0.10f, 0.36f + nTilt * 0.07f, 0.24f + nCluster * 0.05f),
+                _ => isPaleSilverBirch
+                    ? new GColor(0.74f + nHue * 0.12f, 0.70f + nTilt * 0.10f, 0.64f + nCluster * 0.08f)
+                    : new GColor(0.36f + nHue * 0.12f, 0.24f + nTilt * 0.08f, 0.17f + nCluster * 0.07f)
+            };
+            int assignedTrunkSlot = trunkIdx;
+            _radialTreeTrunkMultiMesh.SetInstanceCustomData(trunkIdx, new GColor(barkStyle, nCluster, 0.0f, 0.0f));
+            _radialTreeTrunkMultiMesh.SetInstanceColor(trunkIdx++, trunkCol);
+
+            if (t.Archetype == RadialFloraArchetype.MegafaunaHomeTree)
             {
                 // 3 wide staggered non-intersecting umbrella tiers + 2 outer satellite sub-crown clusters
                 System.Numerics.Vector3 treeDir = new(t.RootPosition.X - _radialHollowConfig.SphereCenter.X, t.RootPosition.Y - _radialHollowConfig.SphereCenter.Y, t.RootPosition.Z - _radialHollowConfig.SphereCenter.Z);
@@ -549,6 +579,7 @@ public partial class MainWorld
         _radialTreeTrunkMultiMesh!.VisibleInstanceCount = trunkIdx;
         _radialTreeCanopyMultiMesh!.VisibleInstanceCount = canopyIdx;
         _radialMushroomCapMultiMesh!.VisibleInstanceCount = mushIdx;
+        _radialMushroomStemMultiMesh!.VisibleInstanceCount = mushIdx;
         _radialFernMultiMesh!.VisibleInstanceCount = fernIdx;
         _radialHangingVineMultiMesh!.VisibleInstanceCount = vineIdx;
         _radialPineCanopyMultiMesh!.VisibleInstanceCount = pineIdx;
@@ -559,6 +590,8 @@ public partial class MainWorld
         CompleteRadialFloraHarvestTracking();
         EnsureUpgradedRadialLeafCardLayerUnsafe(sphereCenter);
         UpdateRadialFloraFx(_radialHollowLoop.PlayerBody.Position);
+        EnsureRadialSurfaceBouldersUpdatedUnsafe(sphereCenter);
+        PopulateRadialUnderstoryClustersUnsafe(sphereCenter, innerR);
         EnsureRadialHorizonSilhouettesInitializedUnsafe(forceRebuild);
     }
 
@@ -580,7 +613,7 @@ public partial class MainWorld
             Name = "RadialForegroundLeafCards",
             Multimesh = _radialLeafCardMultiMesh,
             MaterialOverride = _radialLeafCardMaterial,
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.On
         };
         _radialHollowRoot!.AddChild(_radialLeafCardMultiMeshInst);
         _floraFxDirty = true;
@@ -619,145 +652,8 @@ public partial class MainWorld
         return st.Commit();
     }
 
-    private static ShaderMaterial CreateUpgradedRadialLeafCardShaderMaterial(GVector3 sphereCenter)
-    {
-        var mat = new ShaderMaterial
-        {
-            Shader = new Shader
-            {
-                Code = """
-                    shader_type spatial;
-                    render_mode blend_mix, depth_draw_opaque, cull_disabled, diffuse_burley;
-                    uniform vec3 u_sphere_center = vec3(0.0);
-                    varying vec3 v_sphere_view_n;
-                    varying vec3 v_sphere_world_n;
-                    varying vec3 v_world_pos;
-                    varying vec3 v_radial_up;
-                    varying float v_phase;
-                    void vertex() {
-                        vec3 sphere_n = normalize(INSTANCE_CUSTOM.rgb * 2.0 - 1.0);
-                        v_phase = INSTANCE_CUSTOM.a * 6.28318;
-                        vec3 wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-                        vec3 radial_up = normalize(u_sphere_center - wpos);
-                        vec3 ref_ax = abs(radial_up.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
-                        vec3 tang_a = normalize(cross(ref_ax, radial_up));
-                        vec3 tang_b = normalize(cross(radial_up, tang_a));
-                        float edge_w = clamp(length(UV - 0.5) * 2.0, 0.0, 1.0);
-                        float gust = sin(TIME * 2.2 + v_phase + dot(wpos, vec3(0.25, 0.19, 0.29)));
-                        float flutter = cos(TIME * 4.0 + v_phase * 2.0 + UV.x * 5.0) * 0.42;
-                        wpos += (tang_a * gust + tang_b * flutter) * (0.085 * edge_w);
-                        VERTEX = (inverse(MODEL_MATRIX) * vec4(wpos, 1.0)).xyz;
-                        v_world_pos = wpos;
-                        v_radial_up = radial_up;
-                        v_sphere_world_n = sphere_n;
-                        v_sphere_view_n = normalize((VIEW_MATRIX * vec4(sphere_n, 0.0)).xyz);
-                    }
-                    void fragment() {
-                        vec2 p = (UV - 0.5) * 2.0;
-                        float r = length(p);
-                        float ang = atan(p.y, p.x);
-                        float lobe_a = sin(ang * 7.0 + v_phase);
-                        float lobe_b = cos(ang * 11.0 - v_phase * 1.7);
-                        float serr = 0.085 * sin(ang * 28.0 + r * 14.0);
-                        float outer_env = 0.80 + 0.16 * lobe_a + 0.08 * lobe_b + serr;
-                        float stem_gap = smoothstep(0.06, 0.22, abs(sin(ang * 3.5 + v_phase * 0.5)) + r * 0.52);
-                        float outer_leaf = (1.0 - smoothstep(outer_env - 0.10, outer_env + 0.02, r)) * stem_gap;
-                        float inner_leaf = 1.0 - smoothstep(0.45 + 0.10 * lobe_b + serr * 0.7, 0.55 + 0.10 * lobe_b, r);
-                        ALPHA = clamp(max(outer_leaf, inner_leaf * 0.92), 0.0, 1.0);
-                        ALPHA_SCISSOR_THRESHOLD = 0.44;
-                        NORMAL = normalize(v_sphere_view_n);
-                        float tip_t = clamp((r - 0.18) / 0.74, 0.0, 1.0) * (0.64 + 0.36 * max(0.0, lobe_a));
-                        float vein = 0.5 + 0.5 * cos((p.x * 8.5 + sin(p.y * 9.5) * 1.4) + v_phase);
-                        float is_cool_bio = step(COLOR.g * 1.12, COLOR.b);
-                        vec3 olive_shadow = COLOR.rgb * vec3(0.54, 0.62, 0.36);
-                        vec3 deep_emerald = COLOR.rgb * vec3(0.76, 1.06, 0.66);
-                        vec3 sunlit_lime = COLOR.rgb * vec3(1.22, 1.32, 0.54) + vec3(0.05, 0.08, 0.01);
-                        vec3 leaf_col = mix(olive_shadow, deep_emerald, smoothstep(0.14, 0.60, tip_t + vein * 0.18));
-                        leaf_col = mix(leaf_col, sunlit_lime, smoothstep(0.54, 0.96, tip_t) * (1.0 - is_cool_bio * 0.75));
-                        float up_sun = smoothstep(-0.35, 0.65, dot(normalize(v_sphere_world_n), normalize(v_radial_up)));
-                        vec3 sun_world = normalize(u_sphere_center - v_world_pos);
-                        vec3 sun_view = normalize((VIEW_MATRIX * vec4(sun_world, 0.0)).xyz);
-                        float sss = pow(clamp(dot(normalize(-VIEW), sun_view), 0.0, 1.0), 2.8) * (0.50 + 0.50 * tip_t);
-                        ALBEDO = mix(olive_shadow, leaf_col, 0.35 + 0.65 * up_sun);
-                        BACKLIGHT = leaf_col * vec3(1.04, 1.24, 0.56) * 0.62;
-                        EMISSION = mix(leaf_col * vec3(0.32, 0.52, 0.14) * (sss * 0.60), COLOR.rgb * 0.18, is_cool_bio * 0.5);
-                        ROUGHNESS = mix(0.74, 0.56, tip_t);
-                        SPECULAR = 0.18;
-                    }
-                    """
-            }
-        };
-        mat.SetShaderParameter("u_sphere_center", sphereCenter);
-        return mat;
-    }
-
     private ShaderMaterial CreateUpgradedRadialCanopyShaderMaterial(GVector3 sphereCenter)
-    {
-        var mat = new ShaderMaterial
-        {
-            Shader = new Shader
-            {
-                Code = """
-                    shader_type spatial;
-                    render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley;
-                    uniform vec3 u_sphere_center = vec3(0.0);
-                    varying vec3 v_local_pos;
-                    varying vec3 v_world_n;
-                    varying vec3 v_radial_up;
-                    varying vec3 v_tang_view;
-                    varying vec3 v_bitang_view;
-                    vec3 hash33_uc(vec3 p) {
-                        p = vec3(dot(p, vec3(127.1, 311.7, 74.7)), dot(p, vec3(269.5, 183.3, 246.1)), dot(p, vec3(113.5, 271.9, 124.6)));
-                        return fract(sin(p) * 43758.5453123);
-                    }
-                    float voronoi_uc(vec3 x) {
-                        vec3 n = floor(x), f = fract(x);
-                        float md = 4.0;
-                        for (int k = -1; k <= 1; k++) for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
-                            vec3 g = vec3(float(i), float(j), float(k));
-                            vec3 r = g + hash33_uc(n + g) - f;
-                            md = min(md, dot(r, r));
-                        }
-                        return sqrt(md);
-                    }
-                    void vertex() {
-                        v_local_pos = VERTEX;
-                        vec3 wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-                        v_world_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
-                        v_radial_up = normalize(u_sphere_center - wpos);
-                        vec3 n = normalize(NORMAL);
-                        vec3 up_ref = abs(n.y) < 0.92 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
-                        vec3 tang = normalize(cross(up_ref, n));
-                        vec3 bitang = normalize(cross(n, tang));
-                        v_tang_view = normalize((MODELVIEW_MATRIX * vec4(tang, 0.0)).xyz);
-                        v_bitang_view = normalize((MODELVIEW_MATRIX * vec4(bitang, 0.0)).xyz);
-                    }
-                    void fragment() {
-                        vec3 vp = v_local_pos * 6.4;
-                        float f1 = voronoi_uc(vp);
-                        float fx = voronoi_uc(vp + vec3(0.07, 0.0, 0.0));
-                        float fz = voronoi_uc(vp + vec3(0.0, 0.0, 0.07));
-                        NORMAL = normalize(NORMAL + normalize(v_tang_view) * ((fx - f1) * 4.8) + normalize(v_bitang_view) * ((fz - f1) * 4.8));
-                        float sun_dot = smoothstep(-0.35, 0.72, dot(normalize(v_world_n), normalize(v_radial_up)));
-                        float tip_mask = clamp((1.0 - f1 * 0.90) * (0.45 + 0.55 * sun_dot), 0.0, 1.0);
-                        float is_cool_bio = step(COLOR.g * 1.12, COLOR.b);
-                        vec3 olive_sh = COLOR.rgb * vec3(0.56, 0.64, 0.36);
-                        vec3 em_core = COLOR.rgb * vec3(0.78, 1.06, 0.68);
-                        vec3 lime_tip = COLOR.rgb * vec3(1.18, 1.28, 0.56) + vec3(0.04, 0.07, 0.01);
-                        vec3 col = mix(olive_sh, em_core, smoothstep(0.18, 0.62, tip_mask));
-                        col = mix(col, lime_tip, smoothstep(0.60, 0.95, tip_mask) * (1.0 - is_cool_bio * 0.75));
-                        ALBEDO = col;
-                        EMISSION = mix(col * (0.04 + 0.06 * sun_dot), COLOR.rgb * 0.16, is_cool_bio * 0.5);
-                        ROUGHNESS = mix(0.84, 0.62, tip_mask);
-                        SPECULAR = 0.16;
-                    }
-                    """
-            }
-        };
-        mat.SetShaderParameter("u_sphere_center", sphereCenter);
-        _radialCanopyMaterial = mat;
-        return mat;
-    }
+        => CreateTier2CanopyCardShaderMaterial(sphereCenter);
 
     private static ShaderMaterial CreateUpgradedConiferNeedleShaderMaterial()
     {
@@ -801,9 +697,9 @@ public partial class MainWorld
         System.Numerics.Vector3 sc = _radialHollowConfig.SphereCenter;
         float innerR = _radialHollowConfig.InnerRadius;
         float waterTableR = innerR + 0.35f;
-        float minHorizonDist = innerR >= 1500.0f ? 95.0f : MathF.Max(60.0f, innerR * 0.25f);
+        float minHorizonDist = innerR >= 1500.0f ? 145.0f : MathF.Max(60.0f, innerR * 0.25f);
         float maxHorizonDist = innerR * 2.15f;
-        float minHorizonDistSq = innerR >= 1500.0f ? 95.0f * 95.0f : minHorizonDist * minHorizonDist;
+        float minHorizonDistSq = minHorizonDist * minHorizonDist;
         float maxHorizonDistSq = maxHorizonDist * maxHorizonDist;
         GVector3 sphereCenter = new(sc.X, sc.Y, sc.Z);
         GVector3 focusPos = new(
@@ -828,17 +724,17 @@ public partial class MainWorld
                     void fragment() {
                         float view_dist = distance(v_world_pos, u_player_pos);
                         float dist_scale = max(480.0, u_inner_radius);
-                        float aerial_fog = (1.0 - exp(-max(0.0, view_dist - 180.0) / (dist_scale * 1.45))) * 0.42;
+                        float aerial_fog = (1.0 - exp(-max(0.0, view_dist - 110.0) / (dist_scale * 1.45))) * 0.62;
                         vec3 view_dir = normalize(v_world_pos - u_player_pos);
                         vec3 sun_dir = normalize(u_sphere_center - u_player_pos);
                         float cos_theta = dot(view_dir, sun_dir);
                         float g = 0.62;
                         float hg = (1.0 - g * g) / (4.0 * 3.14159265 * pow(max(0.05, 1.0 + g * g - 2.0 * g * cos_theta), 1.5));
-                        float mie = clamp(hg * 0.42, 0.0, 0.85);
-                        vec3 fog_col = mix(vec3(0.08, 0.22, 0.26), vec3(0.42, 0.36, 0.22), clamp(mie * 0.55, 0.0, 1.0));
-                        vec3 lit = COLOR.rgb * mix(0.62, 0.94, clamp(UV.y, 0.0, 1.0));
-                        ALBEDO = mix(lit, fog_col, clamp(aerial_fog, 0.0, 0.42));
-                        EMISSION = COLOR.rgb * 0.04 + fog_col * (aerial_fog * 0.05);
+                        float mie = clamp(hg * 0.34, 0.0, 0.55);
+                        vec3 fog_col = mix(vec3(0.08, 0.30, 0.31), vec3(0.18, 0.42, 0.38), clamp(mie * 0.65, 0.0, 1.0));
+                        vec3 lit = COLOR.rgb * mix(0.76, 1.00, clamp(UV.y, 0.0, 1.0));
+                        ALBEDO = mix(lit, fog_col, clamp(aerial_fog, 0.0, 0.62));
+                        EMISSION = COLOR.rgb * 0.06 + fog_col * (aerial_fog * 0.12);
                         ROUGHNESS = 0.90;
                         SPECULAR = 0.08;
                     }
@@ -883,7 +779,7 @@ public partial class MainWorld
             float localR = HollowSphereGenerator.EvaluateLocalInnerRadius(in _radialHollowConfig, dir);
             if (localR > waterTableR) continue;
 
-            float horizonSink = innerR >= 1500.0f ? 2.10f : 1.65f;
+            float horizonSink = innerR >= 1500.0f ? 9.50f : 6.50f;
             GVector3 rootPos = sphereCenter + new GVector3(dir.X * (localR + horizonSink), dir.Y * (localR + horizonSink), dir.Z * (localR + horizonSink));
             float distSq = rootPos.DistanceSquaredTo(focusPos);
             if (distSq < minHorizonDistSq || distSq > maxHorizonDistSq) continue;
@@ -891,6 +787,12 @@ public partial class MainWorld
 
             HollowBiomeKind biome = HollowSphereGenerator.EvaluateBiomeAt(in _radialHollowConfig, dir, out _, out float moist, out _);
             if (biome == HollowBiomeKind.VolcanicBasalt || biome == HollowBiomeKind.SunlitMesa) continue;
+
+            System.Numerics.Vector3 surfPos = sc + (dir * localR);
+            System.Numerics.Vector3 surfNormal = HollowSphereGenerator.EvaluateSdfNormal(surfPos, in _radialHollowConfig);
+            float normalDot = System.Numerics.Vector3.Dot(surfNormal, -dir);
+            if (normalDot < 0.72f) continue;
+
             float wFrac = ((hSeed >> 8) & 0xFFFFUL) / 65535.0f;
             float hFrac = ((hSeed >> 24) & 0xFFFFUL) / 65535.0f;
             float yawJitter = (((hSeed >> 40) & 0xFFFFUL) / 65535.0f) * TwoPiTrees;
@@ -898,10 +800,10 @@ public partial class MainWorld
             float dist = MathF.Sqrt(distSq);
             float farHemisphereT = Math.Clamp((dist - innerR * 0.85f) / MathF.Max(1.0f, innerR * 0.65f), 0.0f, 1.0f);
             float width = innerR >= 1500.0f
-                ? ((24.0f + wFrac * 32.0f) * (1.0f + 0.35f * farHemisphereT))
+                ? Math.Clamp((12.0f + wFrac * 10.0f) * (1.0f + 0.18f * farHemisphereT), 12.0f, 24.0f)
                 : (5.0f + wFrac * 5.0f);
             float height = innerR >= 1500.0f
-                ? ((36.0f + hFrac * 44.0f) + farHemisphereT * (9.0f + hFrac * 6.0f))
+                ? Math.Clamp((20.0f + hFrac * 16.0f) + farHemisphereT * (3.0f + hFrac * 3.0f), 20.0f, 40.0f)
                 : (9.0f + hFrac * 10.0f);
 
             GVector3 up = new GVector3(-dir.X, -dir.Y, -dir.Z).Normalized();
@@ -912,14 +814,14 @@ public partial class MainWorld
 
             GColor col = biome switch
             {
-                HollowBiomeKind.AlpinePeaks => new GColor(0.06f, 0.20f, 0.18f),
-                HollowBiomeKind.RedwoodHighlands => new GColor(0.06f, 0.22f, 0.09f),
-                HollowBiomeKind.AmethystCrystalGrove => new GColor(0.28f, 0.16f, 0.48f),
+                HollowBiomeKind.AlpinePeaks => new GColor(0.14f, 0.36f, 0.34f),
+                HollowBiomeKind.RedwoodHighlands => new GColor(0.14f, 0.34f, 0.24f),
+                HollowBiomeKind.AmethystCrystalGrove => new GColor(0.32f, 0.24f, 0.52f),
                 _ => (hFrac < 0.34f
-                    ? new GColor(0.04f, 0.22f + moist * 0.08f, 0.10f)
+                    ? new GColor(0.11f, 0.34f + moist * 0.08f, 0.26f)
                     : (hFrac < 0.68f
-                        ? new GColor(0.05f, 0.26f + moist * 0.08f, 0.16f)
-                        : new GColor(0.05f, 0.22f + moist * 0.06f, 0.22f)))
+                        ? new GColor(0.12f, 0.38f + moist * 0.08f, 0.32f)
+                        : new GColor(0.13f, 0.35f + moist * 0.07f, 0.36f)))
             };
 
             _radialHorizonSilhouetteMultiMesh!.SetInstanceTransform(placed, new Transform3D(orient, rootPos));
@@ -1049,10 +951,16 @@ public partial class MainWorld
         return rot * basis;
     }
 
-    private (MultiMesh, MultiMeshInstance3D) CreateRadialFloraLayer(string name, int count, ArrayMesh mesh, Material mat)
+    private (MultiMesh, MultiMeshInstance3D) CreateRadialFloraLayer(
+        string name,
+        int count,
+        ArrayMesh mesh,
+        Material mat,
+        bool useCustomData = false,
+        GeometryInstance3D.ShadowCastingSetting castShadow = GeometryInstance3D.ShadowCastingSetting.Off)
     {
-        var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, InstanceCount = count, VisibleInstanceCount = 0, Mesh = mesh };
-        var inst = new MultiMeshInstance3D { Name = name, Multimesh = mm, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = useCustomData, InstanceCount = count, VisibleInstanceCount = 0, Mesh = mesh };
+        var inst = new MultiMeshInstance3D { Name = name, Multimesh = mm, MaterialOverride = mat, CastShadow = castShadow };
         _radialHollowRoot!.AddChild(inst);
         return (mm, inst);
     }
