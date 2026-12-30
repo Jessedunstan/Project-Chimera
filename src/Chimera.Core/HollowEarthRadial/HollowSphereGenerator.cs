@@ -717,13 +717,24 @@ public static class HollowSphereGenerator
         float dOuter = r - config.OuterRadius; // < 0 inside shell, > 0 in Mana Sea / exterior
         float shellSdf = MathF.Max(dInner, dOuter);
 
-        // Natural stone arches & cliff overhangs bridging across multi-tier canyons (full-scale only)
-        if (config.InnerRadius >= 100.0f)
+        // Natural stone cave entrance arches & reinforced buttress shoulders (~3% of dry land, full-scale only)
+        if (config.InnerRadius >= 100.0f && config.CavernThreshold > 0.0f)
         {
-            float archSdf = EvaluateArchOverhangSdf(worldPos, localInnerRadius, r, reliefSeed);
-            if (archSdf < shellSdf)
+            ulong cavernSeedArch = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_caverns"u8);
+            EvaluateCaveEntranceArch(
+                in config,
+                reliefSeed,
+                cavernSeedArch,
+                dir,
+                localInnerRadius,
+                r,
+                out float archCrownSdf,
+                out _,
+                out _,
+                out _);
+            if (archCrownSdf < shellSdf)
             {
-                shellSdf = archSdf;
+                shellSdf = archCrownSdf;
             }
         }
 
@@ -906,6 +917,7 @@ public static class HollowSphereGenerator
         }
 
         float marginFromInner = config.InnerRadius >= 100.0f ? 48.0f : CavernMarginFromInner;
+        float portalVoidSdf = -100.0f;
         if (config.InnerRadius >= 100.0f)
         {
             // Keep oceans, lakes, and deep basins on a solid rock/bedrock base (>= 180m cavern-free).
@@ -914,15 +926,23 @@ public static class HollowSphereGenerator
                 return -100.0f;
             }
 
-            // Rare discrete cave entrances reaching near the surface (~3% of dry land).
-            float entranceNoise = DeterministicNoise3D.Noise3D(
-                cavernSeed ^ 0x51C4A9E2F3B18047UL,
-                dir.X * 22.0f,
-                dir.Y * 22.0f,
-                dir.Z * 22.0f);
-            if (entranceNoise > 0.72f)
+            // Sculpted parametric natural cave entrance arches (~3% of dry land) opening smoothly into deep caverns.
+            EvaluateCaveEntranceArch(
+                in config,
+                reliefSeed,
+                cavernSeed,
+                dir,
+                localInnerRadius,
+                r,
+                out _,
+                out portalVoidSdf,
+                out _,
+                out float entranceOpen01);
+            if (entranceOpen01 > 0.02f)
             {
-                marginFromInner = 4.0f;
+                float openT = Math.Clamp((entranceOpen01 - 0.05f) / 0.22f, 0.0f, 1.0f);
+                openT = openT * openT * (3.0f - (2.0f * openT));
+                marginFromInner = 48.0f * (1.0f - openT);
             }
         }
         float bandDist = MathF.Min(
@@ -1066,7 +1086,8 @@ public static class HollowSphereGenerator
 
         // 4. Depth suppression: below ShallowMicroPocketMaxDepthMeters, suppress tiny openings and
         //    wiggly micro-pockets in non-volcanic strata; allow vesicular pores ONLY inside RockBasalt.
-        float deepSdf = majorCavernSdf;
+        //    Carved natural cave entrance throats (portalVoidSdf) smoothly breach the shallow crust.
+        float deepSdf = MathF.Max(majorCavernSdf, portalVoidSdf);
         if (depthFromInner <= ShallowMicroPocketMaxDepthMeters)
         {
             float shallowKarst = DeterministicNoise3D.Noise3D(
@@ -1156,13 +1177,27 @@ public static class HollowSphereGenerator
         Vector3 dir = r > 1e-4f ? offset / r : Vector3.UnitX;
 
         ulong reliefSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_relief"u8);
+        ulong cavernSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_caverns"u8);
         float localInnerRadius = EvaluateLocalInnerRadiusCore(in config, reliefSeed, dir, out float macroProvince01);
         if (r < localInnerRadius)
         {
-            if (config.InnerRadius >= 100.0f &&
-                EvaluateArchOverhangSdf(new Vector3(px, py, pz), localInnerRadius, r, reliefSeed) <= 0.0f)
+            if (config.InnerRadius >= 100.0f && config.CavernThreshold > 0.0f)
             {
-                return true;
+                EvaluateCaveEntranceArch(
+                    in config,
+                    reliefSeed,
+                    cavernSeed,
+                    dir,
+                    localInnerRadius,
+                    r,
+                    out float archCrownSdf,
+                    out _,
+                    out _,
+                    out _);
+                if (archCrownSdf <= 0.0f)
+                {
+                    return true;
+                }
             }
             return false;
         }
@@ -1176,7 +1211,6 @@ public static class HollowSphereGenerator
 
         if (config.CavernThreshold > 0.0f)
         {
-            ulong cavernSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_caverns"u8);
             ulong mineralSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_minerals"u8);
             ulong moistureSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_moisture"u8);
             if (EvaluateCavernSdf(
@@ -1665,7 +1699,8 @@ public static class HollowSphereGenerator
             lacunarity: 2.0f);
         oceanDepth01 = Math.Clamp(0.50f + (abyssRaw * 0.75f), 0.0f, 1.0f);
 
-        // Epic mountain uplift: broad S-curve foothills + sharp 4-octave Ridged Multifractal crests (30-55 deg slopes).
+        // Epic mountain uplift: broad S-curve foothills + sharp 4-octave Ridged Multifractal crests,
+        // sharpened multi-octave (1 - |noise|) knife-edge arêtes, and glacial cirque amphitheater headwall carving.
         float upliftBase = Math.Clamp((macroProvince01 - 0.50f) / 0.50f, 0.0f, 1.0f);
         float gradualApron = upliftBase * upliftBase * (3.0f - (2.0f * upliftBase));
         float ridgeFreq = 1.95f * scaleFreq;
@@ -1677,8 +1712,41 @@ public static class HollowSphereGenerator
             octaves: 4,
             lacunarity: 2.08f,
             gain: 0.52f);
+        float arete = EvaluateKnifeEdgeArete3D(
+            reliefSeed ^ 0xA24BAED4963EE407UL,
+            warpedDir.X * (2.65f * scaleFreq),
+            warpedDir.Y * (2.65f * scaleFreq),
+            warpedDir.Z * (2.65f * scaleFreq));
+        float areteT = Math.Clamp((upliftBase - 0.22f) / 0.48f, 0.0f, 1.0f);
+        float areteBlend = areteT * areteT * (3.0f - (2.0f * areteT)) * 0.42f;
+        float combinedRidge = (ridged * (1.0f - areteBlend)) + (arete * areteBlend);
+
         float oceanUpliftDamp = 1.0f - Math.Clamp(oceanBasin01 * 2.4f, 0.0f, 1.0f);
-        mountainUplift01 = Math.Clamp(gradualApron * (0.34f + (0.66f * ridged)) * oceanUpliftDamp * spawnMask, 0.0f, 1.0f);
+        float rawUplift = Math.Clamp(gradualApron * (0.32f + (0.68f * combinedRidge)) * oceanUpliftDamp * spawnMask, 0.0f, 1.0f);
+
+        // Glacial cirque amphitheater carving into upper-mid alpine massif flanks (steep arcuate headwall + tarn floor)
+        float cirqueMask = 0.0f;
+        float cirqueFlankBand = 0.0f;
+        if (rawUplift > 0.28f && rawUplift < 0.92f)
+        {
+            float cirqueFreq = 4.10f * scaleFreq;
+            float cirqueNoise = DeterministicNoise3D.OctaveNoise3D(
+                reliefSeed ^ 0xC17C0E5A7B913D2FUL,
+                warpedDir.X * cirqueFreq,
+                warpedDir.Y * cirqueFreq,
+                warpedDir.Z * cirqueFreq,
+                octaves: 2,
+                persistence: 0.48f,
+                lacunarity: 2.05f);
+            if (cirqueNoise > 0.14f)
+            {
+                float ct = Math.Clamp((cirqueNoise - 0.14f) / 0.34f, 0.0f, 1.0f);
+                cirqueMask = ct * ct * (3.0f - (2.0f * ct));
+                cirqueFlankBand = MathF.Sin(Math.Clamp((rawUplift - 0.28f) / 0.64f, 0.0f, 1.0f) * MathF.PI);
+            }
+        }
+        float cirqueCarve = cirqueMask * cirqueFlankBand * 0.19f;
+        mountainUplift01 = Math.Clamp(rawUplift - cirqueCarve, 0.0f, 1.0f);
 
         // Seed-unique inland lakes: multi-scale domain-warped basins (+18m to +52m deep) on continental land.
         ulong lakeSeed = reliefSeed ^ 0x9E3779B97F4A7C15UL;
@@ -1773,14 +1841,15 @@ public static class HollowSphereGenerator
         float slopeProxy = Math.Clamp(0.22f + (macroProvince01 * 0.78f), 0.1f, 1.0f);
         fluvialIncision01 = Math.Clamp(drainageAreaProxy * MathF.Pow(slopeProxy, 0.7f) * 1.45f * (1.0f - oceanBasin01) * spawnMask, 0.0f, 1.0f);
 
-        // Thermal talus / scree slope relaxation apron (34-40 deg scree banks at cliff & massif bases).
+        // Thermal talus / scree slope relaxation apron (34-40 deg scree banks at cliff, cirque headwall & massif bases).
         float cliffFootMask = upliftBase > 0.04f && upliftBase < 0.42f
             ? MathF.Sin(Math.Clamp((upliftBase - 0.04f) / 0.38f, 0.0f, 1.0f) * MathF.PI)
             : 0.0f;
+        float cirqueFootMask = cirqueMask * cirqueFlankBand * (1.0f - cirqueMask) * 2.4f;
         float canyonFootMask = canyonCarve01 > 0.16f && canyonCarve01 < 0.50f
             ? MathF.Sin(Math.Clamp((canyonCarve01 - 0.16f) / 0.34f, 0.0f, 1.0f) * MathF.PI) * 0.85f
             : 0.0f;
-        talusApron01 = Math.Clamp(MathF.Max(cliffFootMask, canyonFootMask) * (1.0f - oceanBasin01) * spawnMask, 0.0f, 1.0f);
+        talusApron01 = Math.Clamp(MathF.Max(MathF.Max(cliffFootMask, cirqueFootMask), canyonFootMask) * (1.0f - oceanBasin01) * spawnMask, 0.0f, 1.0f);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1932,13 +2001,38 @@ public static class HollowSphereGenerator
             float fluvialDepth = config.InnerRadius >= 1500.0f ? 26.0f : 11.0f;
             float fluvialOffset = fluvialIncision01 * fluvialDepth;
 
-            // Epic ridged multifractal mountain massifs soaring -140m to -280m+ inward toward the Dragon Sun
+            // Epic ridged multifractal mountain massifs soaring -140m to -280m+ inward toward the Dragon Sun:
+            // multi-octave (1 - |noise|) knife-edge arêtes, cliff strata terracing, and talus slope scree accumulation.
             float maxPeak = config.InnerRadius >= 8000.0f ? 380.0f : (config.InnerRadius >= 1500.0f ? 280.0f : 125.0f);
-            float summitCrest = mountainUplift01 > 0.50f
-                ? MathF.Max(0.0f, detailNoise) * (mountainUplift01 - 0.50f) * 0.45f * maxPeak
-                : 0.0f;
-            float talusLift = talusApron01 * (config.InnerRadius >= 1500.0f ? 14.0f : 6.0f);
-            float mountainHeight = (mountainUplift01 * maxPeak) + summitCrest + talusLift;
+            float summitCrest = 0.0f;
+            if (mountainUplift01 > 0.38f)
+            {
+                float crestSpine = EvaluateKnifeEdgeArete3D(
+                    reliefSeed ^ 0x4B1D5E7F9A2C3011UL,
+                    warpedDir.X * detailFreq,
+                    warpedDir.Y * detailFreq,
+                    warpedDir.Z * detailFreq);
+                summitCrest = ((crestSpine * 0.72f) + (MathF.Max(0.0f, detailNoise) * 0.28f)) *
+                              (mountainUplift01 - 0.38f) * 0.48f * maxPeak;
+            }
+
+            float rawMountainSpan = (mountainUplift01 * maxPeak) + summitCrest;
+            if (mountainUplift01 > 0.22f && rawMountainSpan > 12.0f)
+            {
+                float alpineStrataStep = config.InnerRadius >= 1500.0f ? 14.0f : 6.5f;
+                float strataScaled = rawMountainSpan / alpineStrataStep;
+                float strataFloor = MathF.Floor(strataScaled);
+                float strataFrac = strataScaled - strataFloor;
+                float strataRiserT = Math.Clamp((strataFrac - 0.68f) / 0.32f, 0.0f, 1.0f);
+                float strataSmooth = strataRiserT * strataRiserT * (3.0f - (2.0f * strataRiserT));
+                float terracedMountain = (strataFloor + strataSmooth) * alpineStrataStep;
+                float cliffWallBand = MathF.Sin(Math.Clamp((mountainUplift01 - 0.22f) / 0.68f, 0.0f, 1.0f) * MathF.PI);
+                float strataBlend = cliffWallBand * (geoProvince == HollowGeologicalProvince.PlutonicAlpineMassif ? 0.28f : 0.20f);
+                rawMountainSpan = (rawMountainSpan * (1.0f - strataBlend)) + (terracedMountain * strataBlend);
+            }
+
+            float talusLift = talusApron01 * (config.InnerRadius >= 1500.0f ? 16.5f : 7.0f);
+            float mountainHeight = rawMountainSpan + talusLift;
 
             // Bimodal continental elevation lift keeps non-oceanic plains and rolling hills naturally dry above sea level
             // (with smooth coastal drop toward ocean & inland lake shorelines) while oceans and lakes plunge below waterTableRadius.
@@ -2015,28 +2109,125 @@ public static class HollowSphereGenerator
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static float EvaluateArchOverhangSdf(Vector3 worldPos, float localInnerRadius, float r, ulong reliefSeed)
+    private static float EvaluateKnifeEdgeArete3D(ulong seed, float x, float y, float z)
     {
+        float sum = 0.0f;
+        float frequency = 1.0f;
+        float amplitude = 0.55f;
+        float norm = 0.0f;
+
+        for (int i = 0; i < 3; i++)
+        {
+            float n = DeterministicNoise3D.Noise3D(
+                seed + ((ulong)i * 0x517CC1B727220A95UL),
+                x * frequency,
+                y * frequency,
+                z * frequency);
+            float ridge = 1.0f - MathF.Abs(n);
+            ridge *= ridge * ridge;
+            sum += ridge * amplitude;
+            norm += amplitude;
+            frequency *= 2.12f;
+            amplitude *= 0.48f;
+        }
+
+        return norm > 0.0f ? Math.Clamp(sum / norm, 0.0f, 1.0f) : 0.0f;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void EvaluateCaveEntranceArch(
+        in HollowSphereConfig config,
+        ulong reliefSeed,
+        ulong cavernSeed,
+        Vector3 dir,
+        float localInnerRadius,
+        float r,
+        out float archCrownSdf,
+        out float portalVoidSdf,
+        out float shoulderReinforce01,
+        out float entranceOpen01)
+    {
+        archCrownSdf = 100.0f;
+        portalVoidSdf = -100.0f;
+        shoulderReinforce01 = 0.0f;
+        entranceOpen01 = 0.0f;
+
+        if (config.InnerRadius < 100.0f || config.CavernThreshold <= 0.0f)
+        {
+            return;
+        }
+
+        float waterTableRadius = config.InnerRadius + 0.35f;
+        if (localInnerRadius > waterTableRadius - 0.5f)
+        {
+            return;
+        }
+
+        float depthFromInner = r - localInnerRadius;
+        if (depthFromInner < -14.0f || depthFromInner > 58.0f)
+        {
+            return;
+        }
+
+        float cardinalClear = MathF.Max(MathF.Abs(dir.Y), MathF.Abs(dir.X));
+        float spawnArcMeters = config.InnerRadius * MathF.Sqrt(MathF.Max(0.0f, 1.0f - (cardinalClear * cardinalClear)));
+        if (spawnArcMeters < 48.0f)
+        {
+            return;
+        }
+
+        // Continuous noise-gated cave entrance arch pockets targeting ~3% of dry land surface area.
+        float angularFreq = Math.Clamp(config.InnerRadius / 24.0f, 18.0f, 420.0f);
+        const float gateThreshold = 0.445f;
+        float pocketNoise = DeterministicNoise3D.Noise3D(
+            cavernSeed ^ 0x51C4A9E2F3B18047UL,
+            dir.X * angularFreq,
+            dir.Y * angularFreq,
+            dir.Z * angularFreq);
+        if (pocketNoise <= gateThreshold - 0.055f)
+        {
+            return;
+        }
+
+        float shoulderT = Math.Clamp((pocketNoise - (gateThreshold - 0.045f)) / 0.065f, 0.0f, 1.0f);
+        float shoulderZone = shoulderT * shoulderT * (3.0f - (2.0f * shoulderT));
+
+        float portalCore = Math.Clamp((pocketNoise - gateThreshold) / 0.16f, 0.0f, 1.0f);
+        float portalOpenT = Math.Clamp((portalCore - 0.04f) / 0.28f, 0.0f, 1.0f);
+        float portalOpen = portalOpenT * portalOpenT * (3.0f - (2.0f * portalOpenT));
+
+        float ribbon = DeterministicNoise3D.Noise3D(
+            cavernSeed ^ 0xA4093822299F31D0UL,
+            dir.X * (angularFreq * 1.35f),
+            dir.Y * (angularFreq * 1.35f),
+            dir.Z * (angularFreq * 1.35f));
+        float u = MathF.Abs(ribbon) / 0.30f;
+        float archSpanOpen = u < 0.85f ? 1.0f - ((u * u) / (0.85f * 0.85f)) : 0.0f;
+        entranceOpen01 = portalOpen * archSpanOpen;
+
+        float shoulderEnvelope = Math.Clamp(1.12f - (u * 0.65f), 0.0f, 1.0f) * shoulderZone;
+        shoulderReinforce01 = shoulderZone * Math.Clamp(1.25f - u, 0.0f, 1.0f);
+
         float heightAbove = localInnerRadius - r;
-        if (heightAbove <= -2.5f || heightAbove >= 15.0f)
+        if (shoulderEnvelope > 0.01f && depthFromInner <= 14.0f)
         {
-            return 100.0f;
+            float vaultClearance = 6.5f * entranceOpen01;
+            float crownThick = (3.4f + (1.4f * (1.0f - archSpanOpen))) * shoulderZone;
+            float outerTop = (vaultClearance + crownThick) * shoulderEnvelope;
+            float innerBottom = (6.5f * entranceOpen01) - (3.5f * (1.0f - entranceOpen01));
+            archCrownSdf = MathF.Max(innerBottom - heightAbove, heightAbove - outerTop);
         }
 
-        ulong archSeed = reliefSeed ^ 0x6A09E667F3BCC909UL;
-        float archField = DeterministicNoise3D.Noise3D(archSeed, worldPos.X * 0.032f, worldPos.Y * 0.032f, worldPos.Z * 0.032f);
-        float archRibbon = MathF.Abs(DeterministicNoise3D.Noise3D(archSeed ^ 0xBB67AE8584CAA73BUL, worldPos.X * 0.055f, worldPos.Y * 0.055f, worldPos.Z * 0.055f));
-        if (archField < 0.44f || archRibbon > 0.14f)
+        if (entranceOpen01 > 0.01f)
         {
-            return 100.0f;
+            float throatT = Math.Clamp((entranceOpen01 - 0.12f) / 0.36f, 0.0f, 1.0f);
+            float throatSmooth = throatT * throatT * (3.0f - (2.0f * throatT));
+            float maxThroatDepth = 52.0f * throatSmooth;
+            float underVaultDist = (6.5f * entranceOpen01) - heightAbove;
+            float depthDist = maxThroatDepth - depthFromInner;
+            float throatWallDist = (entranceOpen01 - 0.08f) * 18.0f;
+            portalVoidSdf = MathF.Min(underVaultDist, MathF.Min(depthDist, throatWallDist));
         }
-
-        float archSpan01 = Math.Clamp((archField - 0.44f) / 0.26f, 0.0f, 1.0f);
-        float bandCenter = archSpan01 * 9.5f;
-        float halfThick = 1.65f + (1.0f - archSpan01) * 2.4f;
-        float verticalSdf = MathF.Abs(heightAbove - bandCenter) - halfThick;
-        float ribbonSdf = (archRibbon - 0.14f) * 14.0f;
-        return MathF.Max(verticalSdf, ribbonSdf);
     }
 
     /// <summary>
@@ -2202,10 +2393,28 @@ public static class HollowSphereGenerator
                     return Voxel.CreateFluid(MaterialId.LiquidWater, temperatureK: 294, bioluminescence: 64, fluidVolume: 255);
                 }
 
-                // Natural stone arches & mossy cliff overhangs
-                if (EvaluateArchOverhangSdf(new Vector3(px, py, pz), localInnerRadius, r, reliefSeed) <= 0.0f)
+                // Sculpted natural stone cave entrance arches & reinforced buttress shoulders (~3% of dry land)
+                if (config.CavernThreshold > 0.0f)
                 {
-                    return Voxel.CreateSolid(MaterialId.SoilLoam, Voxel.StandardRoomTemperatureK);
+                    EvaluateCaveEntranceArch(
+                        in config,
+                        reliefSeed,
+                        cavernSeed,
+                        dir,
+                        localInnerRadius,
+                        r,
+                        out float archCrownSdf,
+                        out _,
+                        out float shoulderReinforce01,
+                        out _);
+                    if (archCrownSdf <= 0.0f)
+                    {
+                        isInnerCavity = false;
+                        HollowGeologicalProvince archProvince = EvaluateGeologicalProvinceCore(reliefSeed, config.InnerRadius, dir);
+                        HollowBiomeKind archBiome = EvaluateBiomeAt(in config, dir, out _, out float archMoist, out _);
+                        float archCrag = DeterministicNoise3D.Noise3D(mineralSeed, px * 0.16f, py * 0.16f, pz * 0.16f);
+                        return SelectCaveArchStoneVoxel(archBiome, archProvince, archCrag, archMoist, shoulderReinforce01);
+                    }
                 }
             }
 
@@ -2282,6 +2491,28 @@ public static class HollowSphereGenerator
 
         // Inner living surface crust: soil/humus depth driven by slope, talus scree aprons, and geological province.
         HollowGeologicalProvince province = EvaluateGeologicalProvinceCore(reliefSeed, config.InnerRadius, dir);
+        if (isOverworld && config.CavernThreshold > 0.0f && depthFromInner < 14.0f)
+        {
+            EvaluateCaveEntranceArch(
+                in config,
+                reliefSeed,
+                cavernSeed,
+                dir,
+                localInnerRadius,
+                r,
+                out _,
+                out _,
+                out float shoulderReinforce01,
+                out _);
+            if (shoulderReinforce01 > 0.18f)
+            {
+                isSoilSurface = false;
+                HollowBiomeKind archBiome = EvaluateBiomeAt(in config, dir, out _, out float archMoist, out _);
+                float archCrag = DeterministicNoise3D.Noise3D(mineralSeed, px * 0.16f, py * 0.16f, pz * 0.16f);
+                return SelectCaveArchStoneVoxel(archBiome, province, archCrag, archMoist, shoulderReinforce01);
+            }
+        }
+
         if (depthFromInner < config.SoilLayerThickness * 1.25f)
         {
             HollowTerrainMicroclimate micro = EvaluateMicroclimateCore(
@@ -2294,6 +2525,85 @@ public static class HollowSphereGenerator
             HollowBiomeKind surfaceBiome = micro.Biome;
             float crag = DeterministicNoise3D.Noise3D(mineralSeed, px * 0.16f, py * 0.16f, pz * 0.16f);
             float moisture01 = micro.Moisture01;
+
+            if (isOverworld)
+            {
+                float inwardHeight = config.InnerRadius - localInnerRadius;
+                float rockPeakStart = MathF.Max(32.0f, config.ReliefAmplitude * 0.24f);
+                float snowPeakStart = MathF.Max(46.0f, config.ReliefAmplitude * 0.40f);
+                if (inwardHeight > rockPeakStart ||
+                    (surfaceBiome == HollowBiomeKind.AlpinePeaks && (micro.Slope01 > 0.48f || depthFromInner >= config.SoilLayerThickness * 0.45f || inwardHeight > rockPeakStart * 0.80f)))
+                {
+                    isSoilSurface = false;
+                    if (surfaceBiome == HollowBiomeKind.VolcanicBasalt || province == HollowGeologicalProvince.VolcanicIgneousBelt)
+                    {
+                        MaterialId volcMat = inwardHeight > 54.0f
+                            ? (crag > 0.0f ? MaterialId.RockObsidian : MaterialId.RockRhyolite)
+                            : (crag > 0.0f ? MaterialId.RockBasalt : MaterialId.RockDacite);
+                        return Voxel.CreateSolid(volcMat, (ushort)(Voxel.StandardRoomTemperatureK + 42));
+                    }
+
+                    if (surfaceBiome == HollowBiomeKind.AlpinePeaks)
+                    {
+                        float scaleFreq = config.InnerRadius >= 1500.0f ? MathF.Sqrt(config.InnerRadius / 420.0f) : 1.0f;
+                        float cirqueGlacierField = DeterministicNoise3D.OctaveNoise3D(
+                            reliefSeed ^ 0xC17C0E5A7B913D2FUL,
+                            dir.X * (4.10f * scaleFreq),
+                            dir.Y * (4.10f * scaleFreq),
+                            dir.Z * (4.10f * scaleFreq),
+                            octaves: 2,
+                            persistence: 0.48f,
+                            lacunarity: 2.05f);
+
+                        // Glacial cirque bowls & high alpine ridges hold blue glacial ice + packed snow,
+                        // while sheer knife-edge arêtes & headwalls (Slope01 > 0.62) expose stratified cliff rock.
+                        bool inSnowZone = inwardHeight > snowPeakStart || (cirqueGlacierField > 0.16f && inwardHeight > snowPeakStart * 0.72f);
+                        if (inSnowZone && micro.Slope01 <= 0.62f && depthFromInner < config.SoilLayerThickness * 0.90f)
+                        {
+                            MaterialId peakMat = (cirqueGlacierField > 0.22f || crag > 0.22f)
+                                ? MaterialId.SolidIce
+                                : MaterialId.SolidSnow;
+                            var snowSliders = new VoxelSliderVector(moisture01 * 0.5f, floraGrowth01: 0.0f, aggregateGravel01: 0.05f);
+                            return Voxel.CreateSolid(peakMat, (ushort)(Voxel.StandardRoomTemperatureK - 20), 0, snowSliders);
+                        }
+
+                        // Cliff strata terracing + talus scree clasts on steep alpine rock walls
+                        if (micro.Talus01 > 0.40f && micro.Slope01 < 0.56f)
+                        {
+                            var talusSliders = new VoxelSliderVector(moisture01 * 0.35f, floraGrowth01: 0.0f, aggregateGravel01: 0.85f);
+                            MaterialId talusRock = crag > 0.15f ? MaterialId.RockGneiss : MaterialId.RockGranite;
+                            return Voxel.CreateSolid(talusRock, Voxel.StandardRoomTemperatureK, 0, talusSliders);
+                        }
+
+                        float alpineStrataNoise = DeterministicNoise3D.Noise3D(mineralSeed ^ 0xA5A5A5A55A5A5A5AUL, px * 0.035f, py * 0.035f, pz * 0.035f);
+                        float strataWave = MathF.Sin((inwardHeight * 0.34f) + (alpineStrataNoise * 2.8f));
+                        MaterialId alpineRock = strataWave > 0.48f
+                            ? MaterialId.RockQuartzite
+                            : (crag > 0.20f ? MaterialId.RockGneiss
+                                : (strataWave < -0.45f ? MaterialId.RockSlate
+                                    : (crag < -0.20f ? MaterialId.RockDiorite : MaterialId.RockGranite)));
+                        var cliffSliders = new VoxelSliderVector(moisture01 * 0.30f, floraGrowth01: 0.0f, aggregateGravel01: 0.68f);
+                        return Voxel.CreateSolid(alpineRock, Voxel.StandardRoomTemperatureK, 0, cliffSliders);
+                    }
+
+                    MaterialId highRock = crag > 0.22f
+                        ? MaterialId.RockGneiss
+                        : (crag < -0.22f ? MaterialId.RockDiorite : MaterialId.RockGranite);
+                    return Voxel.CreateSolid(highRock, Voxel.StandardRoomTemperatureK);
+                }
+
+                // Thermal talus / scree aprons at cliff & cirque bases accumulate coarse angular scree
+                if (micro.Talus01 > 0.38f && crag > 0.08f)
+                {
+                    isSoilSurface = crag <= 0.32f;
+                    MaterialId screeMat = crag > 0.32f
+                        ? SelectSurfaceCragRock(surfaceBiome, province, moisture01)
+                        : (moisture01 > 0.50f ? MaterialId.SoilClay : MaterialId.SoilSand);
+                    var screeSliders = new VoxelSliderVector(moisture01 * 0.55f, floraGrowth01: micro.Fertility01 * 0.4f, aggregateGravel01: 0.82f);
+                    return Voxel.CreateSolid(screeMat, Voxel.StandardRoomTemperatureK, 0, screeSliders);
+                }
+            }
+
             // Pre-weathered stability: steep slopes (>0.50) shed loose soil to expose solid bedrock/crag
             float effectiveSoilThickness = micro.Slope01 > 0.50f ? 0.0f : EvaluateSurfaceSoilThickness(in config, in micro);
 
@@ -2391,43 +2701,6 @@ public static class HollowSphereGenerator
 
                 if (isOverworld)
                 {
-                    float inwardHeight = config.InnerRadius - localInnerRadius;
-                    float rockPeakStart = MathF.Max(38.0f, config.ReliefAmplitude * 0.36f);
-                    float snowPeakStart = MathF.Max(50.0f, config.ReliefAmplitude * 0.58f);
-                    if (inwardHeight > rockPeakStart)
-                    {
-                        isSoilSurface = false;
-                        if (surfaceBiome == HollowBiomeKind.VolcanicBasalt || province == HollowGeologicalProvince.VolcanicIgneousBelt)
-                        {
-                            MaterialId volcMat = inwardHeight > 54.0f
-                                ? (crag > 0.0f ? MaterialId.RockObsidian : MaterialId.RockRhyolite)
-                                : (crag > 0.0f ? MaterialId.RockBasalt : MaterialId.RockDacite);
-                            return Voxel.CreateSolid(volcMat, (ushort)(Voxel.StandardRoomTemperatureK + 42));
-                        }
-
-                        if (surfaceBiome == HollowBiomeKind.AlpinePeaks && inwardHeight > snowPeakStart)
-                        {
-                            MaterialId peakMat = crag > 0.25f ? MaterialId.SolidIce : MaterialId.SolidSnow;
-                            return Voxel.CreateSolid(peakMat, (ushort)(Voxel.StandardRoomTemperatureK - 20));
-                        }
-
-                        MaterialId alpineRock = crag > 0.22f
-                            ? MaterialId.RockGneiss
-                            : (crag < -0.22f ? MaterialId.RockDiorite : MaterialId.RockGranite);
-                        return Voxel.CreateSolid(alpineRock, Voxel.StandardRoomTemperatureK);
-                    }
-
-                    // Thermal talus / scree aprons at cliff bases accumulate coarse sand, clay & crushed stone
-                    if (micro.Talus01 > 0.42f && crag > 0.12f)
-                    {
-                        isSoilSurface = true;
-                        MaterialId screeMat = crag > 0.36f
-                            ? SelectSurfaceCragRock(surfaceBiome, province, moisture01)
-                            : (moisture01 > 0.50f ? MaterialId.SoilClay : MaterialId.SoilSand);
-                        var screeSliders = new VoxelSliderVector(moisture01 * 0.6f, floraGrowth01: micro.Fertility01 * 0.5f, aggregateGravel01: 0.72f);
-                        return Voxel.CreateSolid(screeMat, Voxel.StandardRoomTemperatureK, 0, screeSliders);
-                    }
-
                     if (surfaceBiome == HollowBiomeKind.SunlitMesa)
                     {
                         isSoilSurface = depthFromInner < 1.5f;
@@ -2498,6 +2771,25 @@ public static class HollowSphereGenerator
 
         if (isOverworld && config.CavernThreshold > 0.0f && cavernSdf > -0.65f)
         {
+            if (depthFromInner < 18.0f)
+            {
+                EvaluateCaveEntranceArch(
+                    in config,
+                    reliefSeed,
+                    cavernSeed,
+                    dir,
+                    localInnerRadius,
+                    r,
+                    out _,
+                    out _,
+                    out float archShoulder01,
+                    out _);
+                if (archShoulder01 > 0.18f)
+                {
+                    return SelectCaveArchStoneVoxel(biome, province, bedNoise, cavernMoisture01, archShoulder01);
+                }
+            }
+
             return SelectArchetypeWallVoxel(
                 cavernArchetype,
                 heightAboveFloor,
@@ -2510,6 +2802,37 @@ public static class HollowSphereGenerator
 
         MaterialId rockMat = SelectStratifiedRock(warpedProgress, strataNoise, bedNoise, biome, province);
         return Voxel.CreateSolid(rockMat, rockTemp);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Voxel SelectCaveArchStoneVoxel(
+        HollowBiomeKind biome,
+        HollowGeologicalProvince province,
+        float crag,
+        float moisture01,
+        float shoulderReinforce01)
+    {
+        MaterialId archMat = province switch
+        {
+            HollowGeologicalProvince.VolcanicIgneousBelt =>
+                crag > 0.20f ? MaterialId.RockBasalt : MaterialId.RockAndesite,
+            HollowGeologicalProvince.KarstEscarpment =>
+                crag > 0.28f ? MaterialId.RockMarble : MaterialId.RockLimestone,
+            HollowGeologicalProvince.PlutonicAlpineMassif =>
+                crag > 0.24f ? MaterialId.RockQuartzite : (crag < -0.18f ? MaterialId.RockGneiss : MaterialId.RockGranite),
+            _ => biome == HollowBiomeKind.SunlitMesa
+                ? MaterialId.RockSandstone
+                : (crag > 0.12f ? MaterialId.RockDolomite : MaterialId.RockLimestone)
+        };
+
+        float mossFlora01 = biome is HollowBiomeKind.EmeraldJungle or HollowBiomeKind.RedwoodHighlands or HollowBiomeKind.AmethystCrystalGrove
+            ? Math.Clamp(moisture01 * 0.65f * (1.0f - (shoulderReinforce01 * 0.3f)), 0.0f, 0.55f)
+            : 0.0f;
+        var sliders = new VoxelSliderVector(
+            moisture01: moisture01 * 0.45f,
+            floraGrowth01: mossFlora01,
+            aggregateGravel01: 0.68f);
+        return Voxel.CreateSolid(archMat, Voxel.StandardRoomTemperatureK, 0, sliders);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

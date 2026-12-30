@@ -107,6 +107,8 @@ public sealed class RadialStructuralScanner
     private readonly Voxel[] _voxelGrid;
     private readonly short[] _distances;
     private readonly int[] _queue;
+    private readonly int[] _rootIndex;
+    private readonly byte[] _archBridged;
     private readonly CollapsingVoxelRecord[] _collapsing;
 
     [StructLayout(LayoutKind.Sequential, Pack = 4)]
@@ -210,6 +212,8 @@ public sealed class RadialStructuralScanner
         _voxelGrid = new Voxel[TotalCapacity];
         _distances = new short[TotalCapacity];
         _queue = new int[TotalCapacity];
+        _rootIndex = new int[TotalCapacity];
+        _archBridged = new byte[TotalCapacity];
         _collapsing = new CollapsingVoxelRecord[Math.Clamp(maxCollapsingPerScan, 1024, TotalCapacity)];
     }
 
@@ -392,6 +396,41 @@ public sealed class RadialStructuralScanner
         return ScanLocalBoxCore(world, originX, originY, originZ, Math.Max(1, scanRadius), in well, eventsBuffer);
     }
 
+    /// <summary>
+    /// Validates arch connectivity and enforces zero floating stone/dirt blocks around carved cave entrances
+    /// using bounded multi-pass stabilization. Returns <c>true</c> when the region stabilizes with zero
+    /// remaining floating or unsupported blocks. Allocates 0 bytes.
+    /// </summary>
+    public bool ValidateArchConnectivity(
+        VoxelWorld world,
+        int originX,
+        int originY,
+        int originZ,
+        int scanRadius,
+        Span<RadialCaveInEvent> eventsBuffer,
+        out int totalCollapsedEvents)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        int clampedRadius = Math.Clamp(scanRadius, 1, MaxLocalBoxRadius);
+        ScanGravityWell well = DefaultWell;
+        totalCollapsedEvents = 0;
+
+        for (int pass = 0; pass < 4; pass++)
+        {
+            Span<RadialCaveInEvent> remaining = totalCollapsedEvents < eventsBuffer.Length
+                ? eventsBuffer.Slice(totalCollapsedEvents)
+                : Span<RadialCaveInEvent>.Empty;
+            int passEvents = ScanLocalBoxCore(world, originX, originY, originZ, clampedRadius, in well, remaining);
+            totalCollapsedEvents += passEvents;
+            if (LastScanCollapsedCount == 0)
+            {
+                return true;
+            }
+        }
+
+        return LastScanCollapsedCount == 0;
+    }
+
     private int ScanLocalBoxCore(
         VoxelWorld world,
         int originX,
@@ -449,6 +488,8 @@ public sealed class RadialStructuralScanner
 
         world.CopyVoxelRegion(minX, minY, minZ, sx, sy, sz, _voxelGrid.AsSpan(0, total), out _);
         _distances.AsSpan(0, total).Fill(-1);
+        _rootIndex.AsSpan(0, total).Fill(-1);
+        _archBridged.AsSpan(0, total).Clear();
 
         int head = 0;
         int tail = 0;
@@ -457,13 +498,11 @@ public sealed class RadialStructuralScanner
         for (int dz = 0; dz < sz; dz++)
         {
             int wz = minZ + dz;
-            bool isBorderZ = dz == 0 || dz == sz - 1;
             int zBase = dz * sy;
 
             for (int dy = 0; dy < sy; dy++)
             {
                 int wy = minY + dy;
-                bool isBorderY = dy == 0 || dy == sy - 1;
                 int rowBase = (zBase + dy) * sx;
 
                 for (int dx = 0; dx < sx; dx++)
@@ -498,34 +537,35 @@ public sealed class RadialStructuralScanner
 
                     if (!grounded && useBorderAnchors)
                     {
-                        bool isBorderX = dx == 0 || dx == sx - 1;
-                        if (isBorderX || isBorderY || isBorderZ)
+                        if ((dx == 0 && IsRadiallyGrounded(world, wx - 1, wy, wz, in well)) ||
+                            (dx == sx - 1 && IsRadiallyGrounded(world, wx + 1, wy, wz, in well)) ||
+                            (dy == 0 && IsRadiallyGrounded(world, wx, wy - 1, wz, in well)) ||
+                            (dy == sy - 1 && IsRadiallyGrounded(world, wx, wy + 1, wz, in well)) ||
+                            (dz == 0 && IsRadiallyGrounded(world, wx, wy, wz - 1, in well)) ||
+                            (dz == sz - 1 && IsRadiallyGrounded(world, wx, wy, wz + 1, in well)))
                         {
-                            int checkX = dx == 0 ? wx - 1 : (dx == sx - 1 ? wx + 1 : wx);
-                            int checkY = dy == 0 ? wy - 1 : (dy == sy - 1 ? wy + 1 : wy);
-                            int checkZ = dz == 0 ? wz - 1 : (dz == sz - 1 ? wz + 1 : wz);
-                            if (IsRadiallyGrounded(world, checkX, checkY, checkZ, in well))
-                            {
-                                grounded = true;
-                            }
+                            grounded = true;
                         }
                     }
 
                     if (grounded)
                     {
                         _distances[idx] = 0;
+                        _rootIndex[idx] = idx;
                         _queue[tail++] = idx;
                     }
                 }
             }
         }
 
-        // 2. Propagate structural support inward and tangentially across solid 6-neighbors.
+        // 2. Propagate structural support inward and tangentially across solid 6-neighbors,
+        //    recording dual-buttress compression arch bridges across distinct grounded anchor roots.
         int planeStride = sx * sy;
         while (head < tail)
         {
             int cIdx = _queue[head++];
             short dist = _distances[cIdx];
+            int cRoot = _rootIndex[cIdx];
 
             int dz = cIdx / planeStride;
             int rem = cIdx - (dz * planeStride);
@@ -543,10 +583,41 @@ public sealed class RadialStructuralScanner
                 }
 
                 int nIdx = nx + sx * (ny + sy * nz);
-                if (_distances[nIdx] == -1 && _voxelGrid[nIdx].IsSolid)
+                if (!_voxelGrid[nIdx].IsSolid)
+                {
+                    continue;
+                }
+
+                if (_distances[nIdx] == -1)
                 {
                     _distances[nIdx] = (short)(dist + 1);
+                    _rootIndex[nIdx] = cRoot;
                     _queue[tail++] = nIdx;
+                }
+                else if (dist >= 2 && _distances[nIdx] >= 2 && cRoot >= 0)
+                {
+                    int nRoot = _rootIndex[nIdx];
+                    if (nRoot >= 0 && nRoot != cRoot)
+                    {
+                        int rcz = cRoot / planeStride;
+                        int rcrem = cRoot - (rcz * planeStride);
+                        int rcy = rcrem / sx;
+                        int rcx = rcrem - (rcy * sx);
+
+                        int rnz = nRoot / planeStride;
+                        int rnrem = nRoot - (rnz * planeStride);
+                        int rny = rnrem / sx;
+                        int rnx = rnrem - (rny * sx);
+
+                        int rdx = rcx - rnx;
+                        int rdy = rcy - rny;
+                        int rdz = rcz - rnz;
+                        if ((rdx * rdx) + (rdy * rdy) + (rdz * rdz) >= 16)
+                        {
+                            _archBridged[cIdx] = 1;
+                            _archBridged[nIdx] = 1;
+                        }
+                    }
                 }
             }
         }
@@ -580,7 +651,9 @@ public sealed class RadialStructuralScanner
                     }
 
                     short dist = _distances[idx];
-                    float maxSpan = CalculateMaxUnsupportedSpan(v.Material);
+                    float maxSpan = (_archBridged[idx] != 0 && MaterialRegistry.GetProperties(v.Material).Category != MaterialCategory.Soil)
+                        ? CalculateMaxUnsupportedSpan(v.Material, beamThicknessMeters: 2.5f)
+                        : CalculateMaxUnsupportedSpan(v.Material);
                     if (dist == -1 || (float)dist > maxSpan)
                     {
                         if (collapsingCount < _collapsing.Length)

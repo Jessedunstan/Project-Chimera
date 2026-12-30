@@ -31,6 +31,26 @@ public struct RadialPlanetoidWaterfallEmitter
 }
 
 /// <summary>
+/// Unmanaged continuous cliff/arch/monolith Waterfall emitter state.
+/// Injects fluid into plunge-pool cells on the radial fluid grid with bounded steady-state drain.
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+public struct RadialCliffWaterfallEmitter
+{
+    public int Id;
+    public Vector3 SourcePosition;
+    public Vector3 RadialOutwardDir;
+    public Vector3 PlungeTargetPosition;
+    public float WidthMeters;
+    public float DropDistanceMeters;
+    public float FlowRateLitersPerSec;
+    public float PlumePhase;
+    public byte Active;
+    public byte InjectsIntoFluidGrid;
+    private ushort _pad;
+}
+
+/// <summary>
 /// Unmanaged Outer Mana Sea Breach state (Sprint 5).
 /// High-pressure bioluminescent Mana Sea water at <c>OuterRadius..ManaSeaOuterRadius</c>
 /// surges radially inward toward the Hollow Earth interior cavity when fractured.
@@ -157,6 +177,7 @@ public sealed class RadialFluidSimulator
 {
     public const int DefaultMaxActiveCellsPerTick = 512;
     public const int MaxWaterfallEmitters = 16;
+    public const int MaxCliffWaterfallEmitters = 128;
     public const int MaxManaSeaBreaches = 8;
     public const int MaxHydroPuzzles = 8;
     public const int MaxManaSeaSurgeEvents = 16;
@@ -203,22 +224,27 @@ public sealed class RadialFluidSimulator
     private readonly byte[] _activeFlags;
     private readonly DfHydrologyBreachEvent[] _breachBuffer = new DfHydrologyBreachEvent[64];
     private readonly RadialPlanetoidWaterfallEmitter[] _waterfallEmitters = new RadialPlanetoidWaterfallEmitter[MaxWaterfallEmitters];
+    private readonly RadialCliffWaterfallEmitter[] _cliffWaterfallEmitters = new RadialCliffWaterfallEmitter[MaxCliffWaterfallEmitters];
     private readonly OuterManaSeaBreachState[] _manaSeaBreaches = new OuterManaSeaBreachState[MaxManaSeaBreaches];
     private readonly OuterManaSeaBreachSurgeEvent[] _manaSeaSurgeEvents = new OuterManaSeaBreachSurgeEvent[MaxManaSeaSurgeEvents];
     private readonly AbyssalHydroPuzzleNode[] _hydroPuzzles = new AbyssalHydroPuzzleNode[MaxHydroPuzzles];
 
     private int _activeCount;
     private int _activeRingCursor;
+    private int _drainCursor;
     private int _breachCount;
     private int _waterfallEmitterCount;
+    private int _cliffWaterfallEmitterCount;
     private int _manaSeaBreachCount;
     private int _manaSeaSurgeEventCount;
     private int _hydroPuzzleCount;
 
     public ReadOnlySpan<RadialPlanetoidWaterfallEmitter> WaterfallEmitters => _waterfallEmitters.AsSpan(0, _waterfallEmitterCount);
+    public ReadOnlySpan<RadialCliffWaterfallEmitter> CliffWaterfallEmitters => _cliffWaterfallEmitters.AsSpan(0, _cliffWaterfallEmitterCount);
     public ReadOnlySpan<OuterManaSeaBreachState> ManaSeaBreaches => _manaSeaBreaches.AsSpan(0, _manaSeaBreachCount);
     public ReadOnlySpan<AbyssalHydroPuzzleNode> HydroPuzzles => _hydroPuzzles.AsSpan(0, _hydroPuzzleCount);
     public int WaterfallEmitterCount => _waterfallEmitterCount;
+    public int CliffWaterfallEmitterCount => _cliffWaterfallEmitterCount;
     public int ManaSeaBreachCount => _manaSeaBreachCount;
     public int HydroPuzzleCount => _hydroPuzzleCount;
 
@@ -634,6 +660,7 @@ public sealed class RadialFluidSimulator
     }
 
     public void ClearWaterfallEmitters() => _waterfallEmitterCount = 0;
+    public void ClearCliffWaterfallEmitters() => _cliffWaterfallEmitterCount = 0;
     public void ClearManaSeaBreaches() { _manaSeaBreachCount = 0; _manaSeaSurgeEventCount = 0; }
     public void ClearHydroPuzzles() => _hydroPuzzleCount = 0;
 
@@ -644,6 +671,67 @@ public sealed class RadialFluidSimulator
         _waterfallEmitters[idx] = emitter;
         if (_waterfallEmitters[idx].Id == 0) _waterfallEmitters[idx].Id = idx + 1;
         return idx;
+    }
+
+    public int RegisterCliffWaterfallEmitter(in RadialCliffWaterfallEmitter emitter)
+    {
+        if (_cliffWaterfallEmitterCount >= MaxCliffWaterfallEmitters) return -1;
+        int idx = _cliffWaterfallEmitterCount++;
+        _cliffWaterfallEmitters[idx] = emitter;
+        if (_cliffWaterfallEmitters[idx].Id == 0) _cliffWaterfallEmitters[idx].Id = idx + 1;
+        return idx;
+    }
+
+    /// <summary>
+    /// Discovers cliff/arch waterfall anchors from <paramref name="config"/> and registers them
+    /// as continuous plunge-pool fluid emitters. Allocates 0 bytes.
+    /// </summary>
+    public int RegisterCliffWaterfallAnchors(in HollowSphereConfig config, bool clearExisting = true)
+    {
+        if (clearExisting)
+        {
+            ClearCliffWaterfallEmitters();
+        }
+
+        Span<HollowWaterfallAnchor> anchors = stackalloc HollowWaterfallAnchor[96];
+        int count = HollowSphereGenerator.GenerateWaterfallAnchors(in config, anchors);
+        int registered = 0;
+
+        for (int i = 0; i < count; i++)
+        {
+            ref readonly var wf = ref anchors[i];
+            Vector3 up = wf.UpDirection.LengthSquared() > 1e-6f ? Vector3.Normalize(wf.UpDirection) : Vector3.UnitY;
+            Vector3 fwd = wf.ForwardDirection - (up * Vector3.Dot(wf.ForwardDirection, up));
+            fwd = fwd.LengthSquared() > 1e-6f ? Vector3.Normalize(fwd) : Vector3.UnitZ;
+
+            float wideW = MathF.Max(8.5f, wf.WidthMeters * 2.4f);
+            float tallDrop = wf.DropHeightMeters * 1.4f;
+            Vector3 plungeGuess = wf.TopPosition - (up * tallDrop) + (fwd * 1.65f);
+            Vector3 offset = plungeGuess - config.SphereCenter;
+            Vector3 plungeDir = offset.LengthSquared() > 1e-6f ? Vector3.Normalize(offset) : -up;
+            float shellR = HollowSphereGenerator.EvaluateLocalInnerRadius(in config, plungeDir);
+            Vector3 plungePos = config.SphereCenter + (plungeDir * MathF.Max(4.0f, shellR - 0.55f));
+
+            var emitter = new RadialCliffWaterfallEmitter
+            {
+                Id = _cliffWaterfallEmitterCount + 1,
+                SourcePosition = wf.TopPosition,
+                RadialOutwardDir = plungeDir,
+                PlungeTargetPosition = plungePos,
+                WidthMeters = wideW,
+                DropDistanceMeters = tallDrop,
+                FlowRateLitersPerSec = Math.Clamp(wideW * 16.0f + tallDrop * 2.5f, 120.0f, 480.0f),
+                PlumePhase = (i * 0.73f) % (MathF.PI * 2.0f),
+                Active = 1,
+                InjectsIntoFluidGrid = 1
+            };
+            if (RegisterCliffWaterfallEmitter(in emitter) >= 0)
+            {
+                registered++;
+            }
+        }
+
+        return registered;
     }
 
     public int RegisterManaSeaBreach(in OuterManaSeaBreachState breach)
@@ -726,23 +814,186 @@ public sealed class RadialFluidSimulator
 
             if (wf.InjectsIntoFluidGrid != 0 && (microTickIndex % 6UL) == (ulong)(i % 6))
             {
-                int tx = (int)MathF.Floor(wf.FlowTargetPosition.X);
-                int ty = (int)MathF.Floor(wf.FlowTargetPosition.Y);
-                int tz = (int)MathF.Floor(wf.FlowTargetPosition.Z);
-                if (InBounds(tx, ty, tz))
+                InjectWaterfallPlungePool(
+                    wf.FlowTargetPosition,
+                    wf.RadialOutwardDir,
+                    wf.WidthMeters,
+                    wf.FlowRateLitersPerSec);
+            }
+        }
+
+        for (int i = 0; i < _cliffWaterfallEmitterCount; i++)
+        {
+            ref var wf = ref _cliffWaterfallEmitters[i];
+            if (wf.Active == 0) continue;
+
+            wf.PlumePhase = (wf.PlumePhase + (FixedDt * 2.8f)) % (MathF.PI * 2.0f);
+
+            if (wf.InjectsIntoFluidGrid != 0 && (microTickIndex % 6UL) == (ulong)(i % 6))
+            {
+                InjectWaterfallPlungePool(
+                    wf.PlungeTargetPosition,
+                    wf.RadialOutwardDir,
+                    wf.WidthMeters,
+                    wf.FlowRateLitersPerSec);
+            }
+        }
+
+        if ((_waterfallEmitterCount > 0 || _cliffWaterfallEmitterCount > 0) && microTickIndex > 0UL)
+        {
+            StepWaterfallPlungeDrain(microTickIndex);
+        }
+    }
+
+    private void InjectWaterfallPlungePool(
+        Vector3 targetPos,
+        Vector3 radialOutwardDir,
+        float widthMeters,
+        float flowRateLitersPerSec)
+    {
+        Vector3 outDir = radialOutwardDir.LengthSquared() > 1e-6f
+            ? Vector3.Normalize(radialOutwardDir)
+            : -Vector3.UnitY;
+
+        int tx = (int)MathF.Floor(targetPos.X);
+        int ty = (int)MathF.Floor(targetPos.Y);
+        int tz = (int)MathF.Floor(targetPos.Z);
+        if (!InBounds(tx, ty, tz))
+        {
+            return;
+        }
+
+        // If the exact plunge target sits inside solid shell rock, step radially inward up to 3 voxels
+        // to locate the open basin air/water cell directly above the plunge floor.
+        int centerIdx = GetIndex(tx, ty, tz);
+        if (_cells[centerIdx].IsSolid)
+        {
+            bool foundOpen = false;
+            for (int step = 1; step <= 3; step++)
+            {
+                int ix = (int)MathF.Floor(targetPos.X - (outDir.X * step));
+                int iy = (int)MathF.Floor(targetPos.Y - (outDir.Y * step));
+                int iz = (int)MathF.Floor(targetPos.Z - (outDir.Z * step));
+                if (!InBounds(ix, iy, iz)) continue;
+                int probeIdx = GetIndex(ix, iy, iz);
+                if (!_cells[probeIdx].IsSolid)
                 {
-                    int idx = GetIndex(tx, ty, tz);
-                    ref var cell = ref _cells[idx];
-                    if (!cell.IsSolid && cell.WaterDepth < 6)
-                    {
-                        cell.WaterDepth = (byte)Math.Min(6, cell.WaterDepth + 2);
-                        Vector3 flow = wf.RadialOutwardDir * 8.5f;
-                        cell.FlowVelocityX = flow.X;
-                        cell.FlowVelocityY = flow.Y;
-                        cell.FlowVelocityZ = flow.Z;
-                        EnsureActive(idx);
-                    }
+                    tx = ix;
+                    ty = iy;
+                    tz = iz;
+                    centerIdx = probeIdx;
+                    foundOpen = true;
+                    break;
                 }
+            }
+            if (!foundOpen)
+            {
+                return;
+            }
+        }
+
+        float impactSpeed = Math.Clamp(6.5f + (flowRateLitersPerSec * 0.01f), 7.5f, 12.0f);
+        ref var centerCell = ref _cells[centerIdx];
+        if (!centerCell.IsSolid && centerCell.WaterDepth < 6)
+        {
+            centerCell.WaterDepth = (byte)Math.Min(6, centerCell.WaterDepth + 2);
+            Vector3 flow = outDir * impactSpeed;
+            centerCell.FlowVelocityX = flow.X;
+            centerCell.FlowVelocityY = flow.Y;
+            centerCell.FlowVelocityZ = flow.Z;
+            EnsureActive(centerIdx);
+        }
+
+        // Inject surrounding plunge-pool basin ring scaled by waterfall width (0-byte stack math)
+        Vector3 refAxis = MathF.Abs(outDir.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX;
+        Vector3 tanA = Vector3.Normalize(Vector3.Cross(refAxis, outDir));
+        Vector3 tanB = Vector3.Cross(outDir, tanA);
+        int poolRadius = Math.Clamp((int)MathF.Round(widthMeters * 0.18f), 1, 2);
+        int maxRingSq = (poolRadius * poolRadius) + 1;
+
+        for (int da = -poolRadius; da <= poolRadius; da++)
+        {
+            for (int db = -poolRadius; db <= poolRadius; db++)
+            {
+                if (da == 0 && db == 0) continue;
+                if ((da * da) + (db * db) > maxRingSq) continue;
+
+                float fx = (tx + 0.5f) + (tanA.X * da) + (tanB.X * db);
+                float fy = (ty + 0.5f) + (tanA.Y * da) + (tanB.Y * db);
+                float fz = (tz + 0.5f) + (tanA.Z * da) + (tanB.Z * db);
+                int px = (int)MathF.Floor(fx);
+                int py = (int)MathF.Floor(fy);
+                int pz = (int)MathF.Floor(fz);
+                if (!InBounds(px, py, pz)) continue;
+
+                int pIdx = GetIndex(px, py, pz);
+                if (_cells[pIdx].IsSolid)
+                {
+                    int ix = (int)MathF.Floor(fx - outDir.X);
+                    int iy = (int)MathF.Floor(fy - outDir.Y);
+                    int iz = (int)MathF.Floor(fz - outDir.Z);
+                    if (!InBounds(ix, iy, iz)) continue;
+                    pIdx = GetIndex(ix, iy, iz);
+                }
+
+                ref var ringCell = ref _cells[pIdx];
+                if (!ringCell.IsSolid && ringCell.WaterDepth < 4)
+                {
+                    ringCell.WaterDepth = (byte)Math.Min(4, ringCell.WaterDepth + 1);
+                    Vector3 splashTan = Vector3.Normalize((tanA * da) + (tanB * db));
+                    Vector3 splashVel = (outDir * 0.35f + splashTan * 0.65f) * 4.5f;
+                    ringCell.FlowVelocityX = splashVel.X;
+                    ringCell.FlowVelocityY = splashVel.Y;
+                    ringCell.FlowVelocityZ = splashVel.Z;
+                    EnsureActive(pIdx);
+                }
+            }
+        }
+    }
+
+    private void StepWaterfallPlungeDrain(ulong microTickIndex)
+    {
+        if (_activeCount == 0)
+        {
+            _drainCursor = 0;
+            return;
+        }
+
+        int activeBudget = Math.Max(64, MaxActiveCellsPerTick);
+        bool highFill = _activeCount > (activeBudget / 2);
+        bool overCapacity = _activeCount >= activeBudget;
+        int drainCadence = overCapacity ? 3 : (highFill ? 6 : 18);
+
+        int scanCount = Math.Min(_activeCount, 256);
+        if (_drainCursor >= _activeCount)
+        {
+            _drainCursor = 0;
+        }
+
+        for (int s = 0; s < scanCount; s++)
+        {
+            int idx = _activeIndices[_drainCursor];
+            _drainCursor++;
+            if (_drainCursor >= _activeCount)
+            {
+                _drainCursor = 0;
+            }
+
+            ref var cell = ref _cells[idx];
+            if (cell.IsSolid || cell.WaterDepth == 0) continue;
+            if (cell.IsConfined && cell.PressureHeadKPa > 12.0f && !overCapacity) continue;
+
+            if (((microTickIndex + (ulong)idx) % (ulong)drainCadence) != 0UL)
+            {
+                continue;
+            }
+
+            // Evaporate thin outer runoff films or drain excess depth when plunge pools approach capacity
+            bool thinRunoffFilm = cell.WaterDepth <= 2 && cell.PressureHeadKPa < 2.5f;
+            bool excessPoolOverflow = highFill && cell.WaterDepth >= 5 && !cell.IsConfined;
+            if (overCapacity || thinRunoffFilm || excessPoolOverflow)
+            {
+                cell.WaterDepth--;
             }
         }
     }

@@ -82,9 +82,11 @@ public partial class MainWorld
             Code = """
                 shader_type spatial;
                 render_mode blend_mix, depth_draw_never, cull_disabled, unshaded;
-                varying float v_is_monolith;
+                varying vec4 v_custom;
                 void vertex() {
-                    v_is_monolith = INSTANCE_CUSTOM.r;
+                    v_custom = INSTANCE_CUSTOM;
+                    float sway = sin(TIME * 2.2 + v_custom.g * 6.2831 + UV.y * 4.5) * 0.028 * UV.y;
+                    VERTEX.x += sway;
                 }
                 float wfHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
                 float wfNoise(vec2 p) {
@@ -96,32 +98,58 @@ public partial class MainWorld
                     for (int i = 0; i < 3; i++) { v += a * wfNoise(p); p = p * 2.07 + vec2(13.7, 7.3); a *= 0.5; }
                     return v;
                 }
+                float wfCaustic(vec2 p, float t) {
+                    vec2 warp = vec2(wfNoise(p * 1.4 + vec2(0.0, -t * 1.4)), wfNoise(p * 1.9 + vec2(5.2, -t * 1.9)));
+                    vec2 q = p + warp * 0.65;
+                    float w1 = 1.0 - abs(sin(q.x * 7.2 + sin(q.y * 3.1 - t * 2.4)));
+                    float w2 = 1.0 - abs(sin(q.x * 11.5 - q.y * 2.2 - t * 3.1));
+                    return pow(clamp(w1 * w2, 0.0, 1.0), 2.1);
+                }
                 void fragment() {
-                    float turbMain = wfFbm(vec2(UV.x * 7.5, UV.y * 2.8 - TIME * 1.85));
-                    float turbDetail = wfFbm(vec2(UV.x * 16.0 + turbMain * 1.4, UV.y * 5.2 - TIME * 2.95));
-                    float turbFine = wfFbm(vec2(UV.x * 26.0 - turbDetail * 1.1, UV.y * 9.0 - TIME * 3.80));
-                    float crestFoam = smoothstep(0.22, 0.0, UV.y) * (0.55 + 0.45 * turbDetail);
-                    float plungeFoam = smoothstep(0.62, 1.0, UV.y) * (0.60 + 0.40 * turbMain) * (1.0 - step(0.5, v_is_monolith) * 0.65);
-                    float cascadeFoam = smoothstep(0.40, 0.84, turbMain * 0.60 + turbDetail * 0.40) * 0.78;
-                    float foam = clamp(cascadeFoam + crestFoam + plungeFoam + turbFine * 0.24, 0.0, 1.0);
-                    vec3 deepAqua = vec3(0.08, 0.50, 0.72);
-                    vec3 midCascade = vec3(0.22, 0.76, 0.90);
-                    vec3 brightFoam = vec3(0.88, 0.96, 0.96);
+                    float isMono = step(0.5, v_custom.r);
+                    float phase = v_custom.g * 6.2831853;
+                    float dropScale = max(0.35, v_custom.b);
+                    float widthScale = max(0.5, v_custom.a);
+                    float flowSpeed = 1.85 + dropScale * 0.75;
+                    float t = TIME + phase;
+
+                    vec2 flowUv = vec2(UV.x * 7.5 * widthScale, UV.y * (2.6 * dropScale) - t * flowSpeed);
+                    float turbMain = wfFbm(flowUv);
+                    float turbDetail = wfFbm(vec2(UV.x * 15.5 * widthScale + turbMain * 1.35, UV.y * (5.2 * dropScale) - t * (flowSpeed * 1.55)));
+                    float turbFine = wfFbm(vec2(UV.x * 26.0 * widthScale - turbDetail * 1.05, UV.y * (9.0 * dropScale) - t * (flowSpeed * 2.05)));
+
+                    float causticStreaks = wfCaustic(vec2(UV.x * 3.4 * widthScale, UV.y * (1.8 * dropScale)), t * (0.9 + 0.3 * dropScale));
+                    float ndv = abs(dot(normalize(NORMAL), normalize(VIEW)));
+                    float fresnel = pow(clamp(1.0 - ndv, 0.0, 1.0), 2.15);
+
+                    float crestFoam = smoothstep(0.24, 0.0, UV.y) * (0.58 + 0.42 * turbDetail);
+                    float plungeFoam = smoothstep(0.58, 1.0, UV.y) * (0.64 + 0.36 * turbMain) * (1.0 - isMono * 0.55);
+                    float cascadeFoam = smoothstep(0.38, 0.82, turbMain * 0.55 + turbDetail * 0.45) * 0.74;
+                    float streakHighlight = causticStreaks * (0.58 + 0.42 * fresnel) * 0.88;
+                    float foam = clamp(cascadeFoam + crestFoam + plungeFoam + streakHighlight + turbFine * 0.22, 0.0, 1.0);
+
+                    vec3 deepAqua = vec3(0.06, 0.46, 0.68);
+                    vec3 midCascade = vec3(0.18, 0.74, 0.89);
+                    vec3 causticGlow = vec3(0.58, 0.94, 0.98);
+                    vec3 brightFoam = vec3(0.90, 0.97, 0.98);
+
                     vec3 col = mix(deepAqua, midCascade, clamp(turbMain * 1.15, 0.0, 1.0));
+                    col = mix(col, causticGlow, clamp(causticStreaks * 0.65 + fresnel * 0.48, 0.0, 0.85));
                     col = mix(col, brightFoam, foam);
-                    ALBEDO = min(col, vec3(0.94));
+                    ALBEDO = min(col, vec3(0.96));
+
                     float edgeWarp = (turbMain - 0.5) * 0.14;
                     float sideFade = smoothstep(0.0, 0.20, UV.x + edgeWarp) * smoothstep(1.0, 0.80, UV.x + edgeWarp);
                     float topFade = smoothstep(0.0, 0.035, UV.y + (turbDetail - 0.5) * 0.02);
                     float monoBottomFade = smoothstep(1.0, 0.65, UV.y - (turbMain - 0.5) * 0.05);
                     float groundBottomFade = smoothstep(1.0, 0.80, UV.y - (turbMain - 0.5) * 0.06);
-                    float bottomFade = mix(groundBottomFade, monoBottomFade, step(0.5, v_is_monolith));
-                    float baseAlpha = clamp(0.28 + foam * 0.26 + turbDetail * 0.06, 0.22, 0.58);
-                    ALPHA = min(0.58, baseAlpha * sideFade * topFade * bottomFade);
+                    float bottomFade = mix(groundBottomFade, monoBottomFade, isMono);
+                    float baseAlpha = clamp(0.28 + foam * 0.24 + fresnel * 0.18 + turbDetail * 0.06, 0.22, 0.68);
+                    ALPHA = min(0.68, baseAlpha * sideFade * topFade * bottomFade);
                 }
                 """
         };
-        _radialWaterfallMultiMesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, InstanceCount = totalCount, VisibleInstanceCount = totalCount, Mesh = BuildWaterfallCurtainMesh() };
+        _radialWaterfallMultiMesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, InstanceCount = totalCount, VisibleInstanceCount = totalCount, Mesh = BuildUpgradedWaterfallCurtainMesh() };
         _radialWaterfallMultiMeshInst = new MultiMeshInstance3D { Name = "RadialHollowWaterfalls", Multimesh = _radialWaterfallMultiMesh, MaterialOverride = new ShaderMaterial { Shader = wfShader }, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         _radialHollowRoot.AddChild(_radialWaterfallMultiMeshInst);
 
@@ -129,18 +157,56 @@ public partial class MainWorld
         {
             Code = """
                 shader_type spatial;
-                render_mode blend_mix, depth_draw_never, cull_back, unshaded;
+                render_mode blend_mix, depth_draw_never, cull_disabled, unshaded;
+                varying vec4 v_custom;
+                void vertex() {
+                    v_custom = INSTANCE_CUSTOM;
+                    float phase = v_custom.r * 6.2831853;
+                    float windAz = v_custom.b;
+                    float windStr = v_custom.a;
+                    float h = clamp(UV.y, 0.0, 1.0);
+                    float riseLift = sin(TIME * 1.15 + phase + UV.x * 6.2831) * 0.08 * h;
+                    float gust = 0.82 + 0.18 * sin(TIME * 0.75 + phase * 1.7 + h * 2.6);
+                    vec2 windDir = vec2(cos(windAz), sin(windAz));
+                    float advect = pow(h, 1.30) * windStr * gust * 0.85;
+                    float flare = 1.0 + h * 0.68;
+                    VERTEX.xz *= flare;
+                    VERTEX.x += windDir.x * advect;
+                    VERTEX.z += windDir.y * advect;
+                    VERTEX.y += riseLift + h * 0.18 * v_custom.g;
+                }
+                float mistHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+                float mistNoise(vec2 p) {
+                    vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+                    return mix(mix(mistHash(i), mistHash(i + vec2(1.0, 0.0)), u.x), mix(mistHash(i + vec2(0.0, 1.0)), mistHash(i + vec2(1.0, 1.0)), u.x), u.y);
+                }
+                float mistFbm(vec2 p) {
+                    float v = 0.0; float a = 0.5;
+                    for (int i = 0; i < 3; i++) { v += a * mistNoise(p); p = p * 2.05 + vec2(9.1, 17.3); a *= 0.5; }
+                    return v;
+                }
                 void fragment() {
-                    float ndv = max(dot(normalize(NORMAL), normalize(VIEW)), 0.0);
-                    float radialFalloff = pow(ndv, 1.55);
-                    float billow = 0.76 + 0.24 * sin(UV.x * 12.566 + TIME * 0.9) * cos(UV.y * 8.0 - TIME * 0.7);
-                    float heightFade = smoothstep(0.0, 0.22, UV.y) * smoothstep(1.0, 0.18, UV.y);
-                    ALBEDO = vec3(0.76, 0.92, 0.96);
-                    ALPHA = clamp(radialFalloff * billow * heightFade * 0.35, 0.0, 0.35);
+                    float phase = v_custom.r * 6.2831853;
+                    float energy = clamp(v_custom.g, 0.5, 1.6);
+                    float windStr = v_custom.a;
+                    float ndv = abs(dot(normalize(NORMAL), normalize(VIEW)));
+                    float radialFalloff = pow(clamp(ndv, 0.0, 1.0), 1.35);
+
+                    float t = TIME + phase;
+                    vec2 driftUv = vec2(UV.x * 4.5 - t * (0.28 * windStr), UV.y * 2.8 - t * (0.95 + 0.25 * energy));
+                    float plumeFbm = mistFbm(driftUv);
+                    float fineSpray = mistFbm(vec2(UV.x * 9.5 + plumeFbm * 0.9, UV.y * 5.5 - t * 1.65));
+                    float wispMask = smoothstep(0.24, 0.84, plumeFbm * 0.65 + fineSpray * 0.35);
+
+                    float baseSpray = smoothstep(0.0, 0.14, UV.y) * smoothstep(1.0, 0.22, UV.y);
+                    float coreDense = mix(0.65, 1.0, COLOR.r);
+                    vec3 sprayTint = mix(vec3(0.70, 0.90, 0.95), vec3(0.92, 0.98, 1.0), fineSpray * 0.6 + (1.0 - UV.y) * 0.35);
+                    ALBEDO = sprayTint;
+                    ALPHA = clamp(radialFalloff * wispMask * baseSpray * coreDense * (0.30 + 0.12 * energy), 0.0, 0.44);
                 }
                 """
         };
-        _radialWaterfallMistMultiMesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, InstanceCount = totalCount, VisibleInstanceCount = totalCount, Mesh = BuildWaterfallMistCloudMesh() };
+        _radialWaterfallMistMultiMesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, InstanceCount = totalCount, VisibleInstanceCount = totalCount, Mesh = BuildVerticalSprayMistPlumeMesh() };
         _radialWaterfallMistMultiMeshInst = new MultiMeshInstance3D { Name = "RadialHollowWaterfallMist", Multimesh = _radialWaterfallMistMultiMesh, MaterialOverride = new ShaderMaterial { Shader = mistShader }, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         _radialHollowRoot.AddChild(_radialWaterfallMistMultiMeshInst);
 
@@ -149,37 +215,72 @@ public partial class MainWorld
             Code = """
                 shader_type spatial;
                 render_mode blend_mix, depth_draw_never, cull_disabled, diffuse_burley, specular_schlick_ggx;
+                varying vec4 v_custom;
+                void vertex() {
+                    v_custom = INSTANCE_CUSTOM;
+                }
+                float plHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+                float plNoise(vec2 p) {
+                    vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+                    return mix(mix(plHash(i), plHash(i + vec2(1.0, 0.0)), u.x), mix(plHash(i + vec2(0.0, 1.0)), plHash(i + vec2(1.0, 1.0)), u.x), u.y);
+                }
+                float plFbm(vec2 p) {
+                    float v = 0.0; float a = 0.5;
+                    for (int i = 0; i < 3; i++) { v += a * plNoise(p); p = p * 2.03 + vec2(11.3, 5.7); a *= 0.5; }
+                    return v;
+                }
                 void fragment() {
                     vec2 p = UV * 2.0 - 1.0;
                     float dist = length(p);
-                    float ang = atan(p.y, p.x);
+                    float phase = v_custom.r * 6.2831853;
+                    float energy = max(0.5, v_custom.g);
+                    vec2 strikeOffset = vec2(0.0, 0.08);
+                    vec2 fromStrike = p - strikeOffset;
+                    float strikeDist = length(fromStrike);
+                    float ang = atan(fromStrike.y, fromStrike.x);
 
-                    vec3 deepCenter = vec3(0.03, 0.28, 0.36);
-                    vec3 midWater = vec3(0.08, 0.52, 0.58);
-                    vec3 waterCol = mix(deepCenter, midWater, smoothstep(0.10, 0.72, dist));
+                    vec3 deepCenter = vec3(0.03, 0.28, 0.38);
+                    vec3 midWater = vec3(0.08, 0.54, 0.62);
+                    vec3 waterCol = mix(deepCenter, midWater, smoothstep(0.08, 0.76, dist));
 
-                    float rippleWave = 0.5 + 0.5 * sin(dist * 26.0 - TIME * 4.2 + sin(ang * 3.0) * 0.35);
-                    float rippleMask = smoothstep(0.12, 0.28, dist) * smoothstep(0.96, 0.35, dist);
-                    float rippleCrest = smoothstep(0.62, 0.96, rippleWave) * rippleMask;
-                    waterCol = mix(waterCol, vec3(0.12, 0.62, 0.66), rippleCrest * 0.28);
+                    float t = TIME + phase;
+                    float turb = plFbm(vec2(cos(ang) * 2.4 + strikeDist * 3.5, sin(ang) * 2.4 - t * 0.85));
+                    float causticNet = plFbm(p * 6.5 + vec2(t * 0.45, -t * 0.55));
+                    float causticHighlight = smoothstep(0.56, 0.86, causticNet) * smoothstep(0.90, 0.24, dist);
+                    waterCol = mix(waterCol, vec3(0.24, 0.78, 0.84), causticHighlight * 0.34);
 
-                    float angNoise = 0.5 + 0.5 * sin(ang * 5.0 + TIME * 2.1) * cos(ang * 3.0 - TIME * 1.5);
-                    float impactRing = smoothstep(0.14, 0.0, abs(dist - 0.19 + (angNoise - 0.5) * 0.04));
-                    float innerChurn = smoothstep(0.30, 0.06, dist) * (0.35 + 0.45 * rippleWave);
-                    float splashMask = step(dist, 0.32) * smoothstep(0.32, 0.22, dist);
-                    float splashFoam = clamp((impactRing * 0.72 + innerChurn * 0.48) * splashMask, 0.0, 0.85);
-                    vec3 foamCol = vec3(0.76, 0.90, 0.92);
+                    // Expanding concentric plunge-pool foam rings radiating outward from cascade strike
+                    float ringSpeed = 0.42 + 0.14 * energy;
+                    float ringCoord = strikeDist * 3.4 - t * ringSpeed + (turb - 0.5) * 0.32;
+                    float ringPhaseA = fract(ringCoord);
+                    float ringPhaseB = fract(ringCoord + 0.5);
+                    float ringCrestA = smoothstep(0.08, 0.0, abs(ringPhaseA - 0.14)) * (0.55 + 0.45 * turb);
+                    float ringCrestB = smoothstep(0.07, 0.0, abs(ringPhaseB - 0.14)) * (0.45 + 0.55 * plNoise(vec2(ang * 4.0, strikeDist * 7.0)));
+                    float ringEnvelope = smoothstep(0.08, 0.22, strikeDist) * smoothstep(0.92, 0.32, dist);
+                    float expandingRings = clamp((ringCrestA + ringCrestB * 0.75) * ringEnvelope, 0.0, 1.0);
+
+                    // Turbulent whitewater impact boil & shoreline foam against rim boulders
+                    float boilRipple = 0.5 + 0.5 * sin(strikeDist * 28.0 - t * 4.8 + turb * 3.2);
+                    float impactRing = smoothstep(0.12, 0.0, abs(strikeDist - 0.18 + (turb - 0.5) * 0.05));
+                    float innerChurn = smoothstep(0.30, 0.04, strikeDist) * (0.42 + 0.48 * boilRipple);
+                    float shoreFoam = smoothstep(0.73, 0.88, dist + (turb - 0.5) * 0.08) * smoothstep(0.96, 0.84, dist) * 0.62;
+                    float splashFoam = clamp(impactRing * 0.76 + innerChurn * 0.68 + expandingRings * 0.84 + shoreFoam, 0.0, 0.94);
+
+                    float ndv = abs(dot(normalize(NORMAL), normalize(VIEW)));
+                    float fresnel = pow(clamp(1.0 - ndv, 0.0, 1.0), 2.8);
+                    vec3 foamCol = vec3(0.84, 0.95, 0.97);
                     vec3 finalCol = mix(waterCol, foamCol, splashFoam);
-                    finalCol = mix(finalCol, vec3(0.03, 0.16, 0.20), smoothstep(0.76, 0.94, dist) * 0.55);
+                    finalCol = mix(finalCol, vec3(0.45, 0.86, 0.92), fresnel * 0.26 * (1.0 - splashFoam));
+                    finalCol = mix(finalCol, vec3(0.03, 0.16, 0.20), smoothstep(0.82, 0.95, dist) * 0.45);
 
-                    float shorelineAlpha = smoothstep(0.95, 0.72, dist);
-                    float waterAlpha = mix(0.68, 0.54, smoothstep(0.0, 0.75, dist));
+                    float shorelineAlpha = smoothstep(0.96, 0.74, dist);
+                    float waterAlpha = mix(0.72, 0.56, smoothstep(0.0, 0.78, dist));
 
                     ALBEDO = finalCol;
-                    EMISSION = min(finalCol * 0.08 + vec3(0.01, 0.04, 0.05) * rippleCrest, vec3(0.08));
-                    ROUGHNESS = mix(0.10, 0.42, splashFoam);
-                    SPECULAR = 0.68;
-                    ALPHA = clamp((waterAlpha + splashFoam * 0.20) * shorelineAlpha, 0.0, 0.84);
+                    EMISSION = min(finalCol * 0.09 + vec3(0.03, 0.08, 0.10) * (causticHighlight + expandingRings * 0.55), vec3(0.14));
+                    ROUGHNESS = mix(0.08, 0.48, splashFoam);
+                    SPECULAR = 0.74;
+                    ALPHA = clamp((waterAlpha + splashFoam * 0.24 + fresnel * 0.12) * shorelineAlpha, 0.0, 0.88);
                 }
                 """
         };
@@ -199,13 +300,15 @@ public partial class MainWorld
             }
         };
         var plungeMat = new ShaderMaterial { Shader = plungeShader };
-        _radialPlungePoolMultiMesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, InstanceCount = totalCount, VisibleInstanceCount = totalCount, Mesh = BuildPlungePoolDiscMesh(plungeMat, sourceRockMat) };
+        _radialPlungePoolMultiMesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, InstanceCount = totalCount, VisibleInstanceCount = totalCount, Mesh = BuildPlungePoolDiscMesh(plungeMat, sourceRockMat) };
         _radialPlungePoolMultiMeshInst = new MultiMeshInstance3D { Name = "RadialHollowPlungePools", Multimesh = _radialPlungePoolMultiMesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         _radialHollowRoot.AddChild(_radialPlungePoolMultiMeshInst);
 
         _radialWaterfallSourceRockMultiMesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, InstanceCount = Math.Max(1, sourceRockCount), VisibleInstanceCount = sourceRockCount, Mesh = BuildCraggyOverhangShelfMesh() };
         _radialWaterfallSourceRockMultiMeshInst = new MultiMeshInstance3D { Name = "RadialWaterfallSourceRocks", Multimesh = _radialWaterfallSourceRockMultiMesh, MaterialOverride = sourceRockMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         _radialHollowRoot.AddChild(_radialWaterfallSourceRockMultiMeshInst);
+
+        _radialHollowLoop.FluidSimulator.ClearCliffWaterfallEmitters();
 
         int idx = 0;
         for (int i = 0; i < cavityCount; i++)
@@ -325,12 +428,27 @@ public partial class MainWorld
         }
 
         Basis wfBasis = orient.ScaledLocal(new GVector3(width, dropHeight, 1.0f));
+        float phaseOffset = (idx * 0.61803398875f) % 1.0f;
+        float dropScale = Math.Clamp(dropHeight / 32.0f, 0.45f, 1.65f);
+        float widthScale = Math.Clamp(width / 12.0f, 0.60f, 2.0f);
+
         _radialWaterfallMultiMesh!.SetInstanceTransform(idx, new Transform3D(wfBasis, topPos));
-        _radialWaterfallMultiMesh.SetInstanceCustomData(idx, new GColor(isMonolith ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f));
+        _radialWaterfallMultiMesh.SetInstanceCustomData(idx, new GColor(isMonolith ? 1.0f : 0.0f, phaseOffset, dropScale, widthScale));
+
+        // Deterministic radial-wind advection direction projected onto local tangential plane (right, fwd)
+        GVector3 worldOutward = (plungePos - sphereCenter);
+        GVector3 radialDir = worldOutward.LengthSquared() > 1e-6f ? worldOutward.Normalized() : -up;
+        GVector3 globalWindAxis = new GVector3(0.32f, 0.88f, 0.35f).Normalized();
+        GVector3 tangentWind = globalWindAxis.Cross(radialDir);
+        if (tangentWind.LengthSquared() < 1e-5f) tangentWind = right;
+        else tangentWind = tangentWind.Normalized();
+        float windAzimuth = MathF.Atan2(tangentWind.Dot(fwd), tangentWind.Dot(right));
+        float windStrength = Math.Clamp(0.65f + (dropHeight * 0.012f), 0.65f, 1.35f);
 
         float mistR = width * 0.72f * 1.6f;
-        Basis mistBasis = orient.ScaledLocal(new GVector3(mistR, mistR * 0.58f, mistR));
-        _radialWaterfallMistMultiMesh!.SetInstanceTransform(idx, new Transform3D(mistBasis, plungePos + up * (mistR * 0.14f)));
+        Basis mistBasis = orient.ScaledLocal(new GVector3(mistR * 1.05f, mistR * 1.35f, mistR * 1.05f));
+        _radialWaterfallMistMultiMesh!.SetInstanceTransform(idx, new Transform3D(mistBasis, plungePos + up * (mistR * 0.08f)));
+        _radialWaterfallMistMultiMesh.SetInstanceCustomData(idx, new GColor(phaseOffset, dropScale, windAzimuth, windStrength));
 
         float poolR = isMonolith ? 0.01f : (isHeroCliff ? 13.5f : MathF.Max(10.0f, width * 1.15f));
         float poolYScale = isMonolith ? 0.01f : 1.0f;
@@ -338,5 +456,149 @@ public partial class MainWorld
         Basis poolOrient = orient;
         Basis poolBasis = poolOrient.ScaledLocal(new GVector3(poolR, poolYScale, poolR * 0.92f));
         _radialPlungePoolMultiMesh!.SetInstanceTransform(idx, new Transform3D(poolBasis, poolTargetPos));
+        _radialPlungePoolMultiMesh.SetInstanceCustomData(idx, new GColor(phaseOffset, dropScale, Math.Clamp(width / MathF.Max(1.0f, poolR), 0.3f, 1.5f), isMonolith ? 1.0f : 0.0f));
+
+        if (_radialHollowLoop != null)
+        {
+            var emitter = new RadialCliffWaterfallEmitter
+            {
+                Id = idx + 1,
+                SourcePosition = new System.Numerics.Vector3(topPos.X, topPos.Y, topPos.Z),
+                RadialOutwardDir = new System.Numerics.Vector3(radialDir.X, radialDir.Y, radialDir.Z),
+                PlungeTargetPosition = new System.Numerics.Vector3(plungePos.X, plungePos.Y, plungePos.Z),
+                WidthMeters = width,
+                DropDistanceMeters = dropHeight,
+                FlowRateLitersPerSec = Math.Clamp(width * 16.0f + dropHeight * 2.5f, 120.0f, 480.0f),
+                PlumePhase = phaseOffset * MathF.Tau,
+                Active = 1,
+                InjectsIntoFluidGrid = 1
+            };
+            _radialHollowLoop.FluidSimulator.RegisterCliffWaterfallEmitter(in emitter);
+        }
+    }
+
+    private static void EmitWaterTriCwUv(
+        SurfaceTool st,
+        GVector3 a, GVector3 b, GVector3 c,
+        GVector3 na, GVector3 nb, GVector3 nc,
+        GColor ca, GColor cb, GColor cc,
+        GVector2 uva, GVector2 uvb, GVector2 uvc)
+    {
+        GVector3 avgN = na + nb + nc;
+        if ((b - a).Cross(c - a).Dot(avgN) > 0.0f)
+        {
+            (b, c) = (c, b);
+            (nb, nc) = (nc, nb);
+            (cb, cc) = (cc, cb);
+            (uvb, uvc) = (uvc, uvb);
+        }
+        st.SetNormal(na); st.SetColor(ca); st.SetUV(uva); st.AddVertex(a);
+        st.SetNormal(nb); st.SetColor(cb); st.SetUV(uvb); st.AddVertex(b);
+        st.SetNormal(nc); st.SetColor(cc); st.SetUV(uvc); st.AddVertex(c);
+    }
+
+    private static ArrayMesh BuildUpgradedWaterfallCurtainMesh()
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+
+        const int xSegs = 14;
+        const int ySegs = 22;
+        for (int iy = 0; iy < ySegs; iy++)
+        {
+            float v0 = (float)iy / ySegs;
+            float v1 = (float)(iy + 1) / ySegs;
+            float y0 = -v0;
+            float y1 = -v1;
+            float wScale0 = 1.0f + 0.58f * MathF.Pow(v0, 0.82f);
+            float wScale1 = 1.0f + 0.58f * MathF.Pow(v1, 0.82f);
+            float zBase0 = MathF.Sin(v0 * MathF.PI * 0.5f) * 1.65f;
+            float zBase1 = MathF.Sin(v1 * MathF.PI * 0.5f) * 1.65f;
+
+            for (int ix = 0; ix < xSegs; ix++)
+            {
+                float u0 = (float)ix / xSegs;
+                float u1 = (float)(ix + 1) / xSegs;
+                float x0Top = (u0 - 0.5f) * wScale0;
+                float x1Top = (u1 - 0.5f) * wScale0;
+                float x0Bot = (u0 - 0.5f) * wScale1;
+                float x1Bot = (u1 - 0.5f) * wScale1;
+
+                float arch0 = 0.24f * MathF.Sin(u0 * MathF.PI);
+                float arch1 = 0.24f * MathF.Sin(u1 * MathF.PI);
+                float r00 = (arch0 * (0.35f + 0.65f * v0)) + (0.12f * MathF.Sin(u0 * MathF.PI * 3.0f + v0 * 2.4f) + 0.06f * MathF.Cos(u0 * MathF.PI * 5.0f - v0 * 3.2f)) * v0;
+                float r10 = (arch1 * (0.35f + 0.65f * v0)) + (0.12f * MathF.Sin(u1 * MathF.PI * 3.0f + v0 * 2.4f) + 0.06f * MathF.Cos(u1 * MathF.PI * 5.0f - v0 * 3.2f)) * v0;
+                float r11 = (arch1 * (0.35f + 0.65f * v1)) + (0.12f * MathF.Sin(u1 * MathF.PI * 3.0f + v1 * 2.4f) + 0.06f * MathF.Cos(u1 * MathF.PI * 5.0f - v1 * 3.2f)) * v1;
+                float r01 = (arch0 * (0.35f + 0.65f * v1)) + (0.12f * MathF.Sin(u0 * MathF.PI * 3.0f + v1 * 2.4f) + 0.06f * MathF.Cos(u0 * MathF.PI * 5.0f - v1 * 3.2f)) * v1;
+
+                GVector3 a = new(x0Top, y0, zBase0 + r00);
+                GVector3 b = new(x1Top, y0, zBase0 + r10);
+                GVector3 c = new(x1Bot, y1, zBase1 + r11);
+                GVector3 d = new(x0Bot, y1, zBase1 + r01);
+
+                GVector3 n0 = new GVector3((u0 - 0.5f) * 0.55f, 0.16f, 1.0f).Normalized();
+                GVector3 n1 = new GVector3((u1 - 0.5f) * 0.55f, 0.16f, 1.0f).Normalized();
+                GVector2 uv00 = new(u0, v0), uv10 = new(u1, v0), uv11 = new(u1, v1), uv01 = new(u0, v1);
+
+                EmitWaterTriCwUv(st, a, b, c, n0, n1, n1, Colors.White, Colors.White, Colors.White, uv00, uv10, uv11);
+                EmitWaterTriCwUv(st, a, c, d, n0, n1, n0, Colors.White, Colors.White, Colors.White, uv00, uv11, uv01);
+            }
+        }
+        return st.Commit();
+    }
+
+    private static ArrayMesh BuildVerticalSprayMistPlumeMesh()
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+
+        // Two concentric rising plume skirts + billowing spray dome (UV.y = 0 at pool surface -> 1 at crest)
+        ReadOnlySpan<(float rBase, float rTop, float hMax, float density)> shells = stackalloc[]
+        {
+            (0.48f, 0.86f, 1.35f, 1.00f),
+            (0.76f, 1.12f, 0.92f, 0.65f)
+        };
+        const int ySegs = 8;
+        const int lonSegs = 14;
+        const float TwoPi = MathF.PI * 2.0f;
+
+        for (int s = 0; s < shells.Length; s++)
+        {
+            var (rBase, rTop, hMax, density) = shells[s];
+            GColor shellCol = new(density, density, density, 1.0f);
+
+            for (int iy = 0; iy < ySegs; iy++)
+            {
+                float v0 = (float)iy / ySegs;
+                float v1 = (float)(iy + 1) / ySegs;
+                float y0 = -0.06f + v0 * hMax;
+                float y1 = -0.06f + v1 * hMax;
+                float rad0 = rBase + (rTop - rBase) * MathF.Sin(v0 * MathF.PI * 0.68f);
+                float rad1 = rBase + (rTop - rBase) * MathF.Sin(v1 * MathF.PI * 0.68f);
+
+                for (int il = 0; il < lonSegs; il++)
+                {
+                    float u0 = (float)il / lonSegs;
+                    float u1 = (float)(il + 1) / lonSegs;
+                    float p0 = u0 * TwoPi;
+                    float p1 = u1 * TwoPi;
+                    float c0 = MathF.Cos(p0), s0 = MathF.Sin(p0);
+                    float c1 = MathF.Cos(p1), s1 = MathF.Sin(p1);
+                    float lobe0 = 1.0f + 0.14f * MathF.Sin(p0 * 3.0f + v0 * 2.2f);
+                    float lobe1 = 1.0f + 0.14f * MathF.Sin(p1 * 3.0f + v0 * 2.2f);
+
+                    GVector3 a = new(c0 * rad0 * lobe0, y0, s0 * rad0 * lobe0);
+                    GVector3 b = new(c1 * rad0 * lobe1, y0, s1 * rad0 * lobe1);
+                    GVector3 c = new(c1 * rad1 * lobe1, y1, s1 * rad1 * lobe1);
+                    GVector3 d = new(c0 * rad1 * lobe0, y1, s0 * rad1 * lobe0);
+
+                    GVector3 na = new GVector3(c0, 0.35f, s0).Normalized();
+                    GVector3 nb = new GVector3(c1, 0.35f, s1).Normalized();
+                    EmitWaterTriCwUv(st, a, d, c, na, na, nb, shellCol, shellCol, shellCol, new(u0, v0), new(u0, v1), new(u1, v1));
+                    EmitWaterTriCwUv(st, a, c, b, na, nb, nb, shellCol, shellCol, shellCol, new(u0, v0), new(u1, v1), new(u1, v0));
+                }
+            }
+        }
+        return st.Commit();
     }
 }

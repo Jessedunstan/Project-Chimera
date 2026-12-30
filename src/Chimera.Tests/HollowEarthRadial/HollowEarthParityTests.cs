@@ -2353,4 +2353,388 @@ public sealed class HollowEarthParityTests
         Assert.Equal(0, loop.StructuralScanner.TotalCollapsedVoxels);
         Assert.Equal(0, loop.FluidSimulator.TotalWallBlowouts);
     }
+
+    [Fact]
+    public void Milestone2_AlpineRidgeReliefAndStrata_ExhibitsSharpRidgeCrestsVarianceAndStratification()
+    {
+        var config = HollowSphereConfig.CreateTenKmScale(HollowEarthSeedMirror.CanonicalTestSeed);
+
+        var alpineDirs = new List<Vector3>();
+        var alpineElevations = new List<float>();
+        var alpineSlopes = new List<float>();
+        int sharpRidgeCrestCount = 0;
+
+        const int sampleCount = 1024;
+        const float goldenAngle = 2.39996323f;
+        for (int i = 0; i < sampleCount; i++)
+        {
+            float t = (i + 0.5f) / sampleCount;
+            float y = 1.0f - (2.0f * t);
+            float xz = MathF.Sqrt(MathF.Max(0.0f, 1.0f - (y * y)));
+            float phi = i * goldenAngle;
+            Vector3 dir = Vector3.Normalize(new Vector3(MathF.Cos(phi) * xz, y, MathF.Sin(phi) * xz));
+
+            HollowBiomeKind biome = HollowSphereGenerator.EvaluateBiomeAt(in config, dir, out float mountainFactor01, out _, out _);
+            if (biome != HollowBiomeKind.AlpinePeaks)
+            {
+                continue;
+            }
+
+            Assert.True(mountainFactor01 >= 0.42f, $"Expected AlpinePeaks sample to have mountainFactor01 >= 0.42, got {mountainFactor01:F3}.");
+
+            float rCenter = HollowSphereGenerator.EvaluateLocalInnerRadius(in config, dir);
+            float inwardHeight = config.InnerRadius - rCenter;
+            HollowTerrainMicroclimate micro = HollowSphereGenerator.EvaluateMicroclimateAt(in config, dir);
+
+            alpineDirs.Add(dir);
+            alpineElevations.Add(inwardHeight);
+            alpineSlopes.Add(micro.Slope01);
+
+            // Probe perpendicular tangent axes to detect sharp ridge-crest relief (convex crest or steep ridge flank)
+            Vector3 refAxis = MathF.Abs(dir.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX;
+            Vector3 tanA = Vector3.Normalize(Vector3.Cross(refAxis, dir));
+            Vector3 tanB = Vector3.Cross(dir, tanA);
+            float angularStep = 30.0f / config.InnerRadius;
+
+            float rPosA = HollowSphereGenerator.EvaluateLocalInnerRadius(in config, Vector3.Normalize(dir + (tanA * angularStep)));
+            float rNegA = HollowSphereGenerator.EvaluateLocalInnerRadius(in config, Vector3.Normalize(dir - (tanA * angularStep)));
+            float rPosB = HollowSphereGenerator.EvaluateLocalInnerRadius(in config, Vector3.Normalize(dir + (tanB * angularStep)));
+            float rNegB = HollowSphereGenerator.EvaluateLocalInnerRadius(in config, Vector3.Normalize(dir - (tanB * angularStep)));
+
+            // Positive drop-off means neighbors sit at larger radius (lower elevation than inward crest)
+            float crestDropA = ((rPosA - rCenter) + (rNegA - rCenter)) * 0.5f;
+            float crestDropB = ((rPosB - rCenter) + (rNegB - rCenter)) * 0.5f;
+            float maxCrestDrop = MathF.Max(crestDropA, crestDropB);
+            if (micro.Slope01 >= 0.30f && maxCrestDrop >= 1.5f)
+            {
+                sharpRidgeCrestCount++;
+            }
+        }
+
+        Assert.True(alpineDirs.Count >= 15, $"Expected >= 15 AlpinePeaks samples across 10km shell, got {alpineDirs.Count}.");
+
+        // Compute elevation variance & range across alpine mountain samples (must be non-flat)
+        double mean = 0.0;
+        float minElev = float.MaxValue;
+        float maxElev = float.MinValue;
+        for (int i = 0; i < alpineElevations.Count; i++)
+        {
+            float e = alpineElevations[i];
+            mean += e;
+            if (e < minElev) minElev = e;
+            if (e > maxElev) maxElev = e;
+        }
+        mean /= alpineElevations.Count;
+
+        double variance = 0.0;
+        float maxSlope = 0.0f;
+        for (int i = 0; i < alpineElevations.Count; i++)
+        {
+            double diff = alpineElevations[i] - mean;
+            variance += diff * diff;
+            if (alpineSlopes[i] > maxSlope) maxSlope = alpineSlopes[i];
+        }
+        variance /= alpineElevations.Count;
+
+        Assert.True(maxElev - minElev >= 40.0f, $"Expected non-flat alpine elevation range >= 40m, got {maxElev - minElev:F2}m.");
+        Assert.True(variance >= 100.0, $"Expected non-flat alpine elevation variance >= 100 m^2, got {variance:F2}.");
+        Assert.True(maxSlope >= 0.35f, $"Expected steep alpine slopes >= 0.35, got {maxSlope:F3}.");
+        Assert.True(sharpRidgeCrestCount >= 3, $"Expected sharp alpine ridge-crest relief samples >= 3, got {sharpRidgeCrestCount}.");
+
+        // Verify alpine strata: snow/ice/crag cap near summit (depth < SoilLayerThickness*1.25) and stratified rock underneath
+        var observedStrata = new HashSet<MaterialId>();
+        int peakCapHits = 0;
+        float rockPeakStart = MathF.Max(38.0f, config.ReliefAmplitude * 0.36f);
+        for (int i = 0; i < alpineDirs.Count; i++)
+        {
+            Vector3 dir = alpineDirs[i];
+            float localInner = HollowSphereGenerator.EvaluateLocalInnerRadius(in config, dir);
+            float inwardHeight = config.InnerRadius - localInner;
+            float shellSpan = config.OuterRadius - localInner - config.BedrockLayerThickness;
+
+            if (inwardHeight > rockPeakStart)
+            {
+                for (float capDepth = 1.5f; capDepth <= 4.0f; capDepth += 1.25f)
+                {
+                    Vector3 capPos = config.SphereCenter + (dir * (localInner + capDepth));
+                    Voxel capVox = HollowSphereGenerator.SampleHollowSphereVoxel(
+                        in config,
+                        (int)MathF.Floor(capPos.X),
+                        (int)MathF.Floor(capPos.Y),
+                        (int)MathF.Floor(capPos.Z),
+                        out _,
+                        out _);
+                    if (!capVox.IsSolid) continue;
+
+                    observedStrata.Add(capVox.Material);
+                    if (capVox.Material == MaterialId.SolidSnow || capVox.Material == MaterialId.SolidIce ||
+                        capVox.Material == MaterialId.RockQuartzite || capVox.Material == MaterialId.RockGneiss ||
+                        capVox.Material == MaterialId.RockGranite || capVox.Material == MaterialId.RockDiorite)
+                    {
+                        peakCapHits++;
+                    }
+                }
+            }
+
+            if ((i % Math.Max(1, alpineDirs.Count / 12)) == 0)
+            {
+                for (float frac = 0.05f; frac <= 0.85f; frac += 0.14f)
+                {
+                    float depth = MathF.Max(4.0f, shellSpan * frac);
+                    Vector3 pos = config.SphereCenter + (dir * (localInner + depth));
+                    Voxel v = HollowSphereGenerator.SampleHollowSphereVoxel(
+                        in config,
+                        (int)MathF.Floor(pos.X),
+                        (int)MathF.Floor(pos.Y),
+                        (int)MathF.Floor(pos.Z),
+                        out _,
+                        out _);
+                    if (v.IsSolid)
+                    {
+                        observedStrata.Add(v.Material);
+                    }
+                }
+            }
+        }
+
+        Assert.True(peakCapHits >= 1, "Expected alpine summit cap strata (snow/ice/quartzite/gneiss/granite/diorite).");
+        Assert.True(observedStrata.Count >= 4, $"Expected stratified alpine crust (>= 4 distinct materials), got {observedStrata.Count}.");
+    }
+
+    [Fact]
+    public void Milestone2_CaveEntranceArchesAndZeroFloatingBlocks_OpenRareDryLandEntrancesWithoutFloatingVoxels()
+    {
+        var config = HollowSphereConfig.CreateTenKmScale(HollowEarthSeedMirror.CanonicalTestSeed);
+        float waterTable = config.InnerRadius + 0.35f;
+
+        int dryLandSamples = 0;
+        int subsurfaceCaveEntrances = 0;
+        int archOverhangOpenings = 0;
+        var regionsToScan = new List<(Vector3 SurfacePos, int Wx, int Wy, int Wz)>();
+
+        const int sampleCount = 2048;
+        const float goldenAngle = 2.39996323f;
+        for (int i = 0; i < sampleCount; i++)
+        {
+            float t = (i + 0.5f) / sampleCount;
+            float y = 1.0f - (2.0f * t);
+            float xz = MathF.Sqrt(MathF.Max(0.0f, 1.0f - (y * y)));
+            float phi = i * goldenAngle;
+            Vector3 dir = Vector3.Normalize(new Vector3(MathF.Cos(phi) * xz, y, MathF.Sin(phi) * xz));
+
+            float localInner = HollowSphereGenerator.EvaluateLocalInnerRadius(in config, dir);
+            if (localInner > waterTable - 0.5f)
+            {
+                continue; // skip oceans, lakes, and water table shorelines
+            }
+
+            dryLandSamples++;
+
+            // 1. Probe shallow subsurface band (4.5m..24m below local surface) for discrete cave entrance openings
+            bool hasSubsurfaceEntrance = false;
+            for (float depth = 4.5f; depth <= 24.0f; depth += 2.5f)
+            {
+                Vector3 probePos = config.SphereCenter + (dir * (localInner + depth));
+                int px = (int)MathF.Floor(probePos.X);
+                int py = (int)MathF.Floor(probePos.Y);
+                int pz = (int)MathF.Floor(probePos.Z);
+                Voxel v = HollowSphereGenerator.SampleHollowSphereVoxel(in config, px, py, pz, out _, out bool isMantleCavern);
+                if (isMantleCavern && !v.IsSolid)
+                {
+                    hasSubsurfaceEntrance = true;
+                    break;
+                }
+            }
+
+            // 2. Probe above-surface stone arch openings (solid arch crown at 3.5..12m with open air cavity underneath at 0.5..3.0m)
+            bool hasOpenArchAbove = false;
+            bool hasAirUnderneath = false;
+            for (float heightAbove = 0.75f; heightAbove <= 3.0f; heightAbove += 0.75f)
+            {
+                Vector3 underPos = config.SphereCenter + (dir * (localInner - heightAbove));
+                Voxel underVox = HollowSphereGenerator.SampleHollowSphereVoxel(
+                    in config,
+                    (int)MathF.Floor(underPos.X),
+                    (int)MathF.Floor(underPos.Y),
+                    (int)MathF.Floor(underPos.Z),
+                    out _,
+                    out _);
+                if (!underVox.IsSolid)
+                {
+                    hasAirUnderneath = true;
+                }
+                else if (hasAirUnderneath)
+                {
+                    hasOpenArchAbove = true;
+                    break;
+                }
+            }
+            if (hasAirUnderneath && !hasOpenArchAbove)
+            {
+                for (float heightAbove = 3.75f; heightAbove <= 12.0f; heightAbove += 1.25f)
+                {
+                    Vector3 crownPos = config.SphereCenter + (dir * (localInner - heightAbove));
+                    Voxel crownVox = HollowSphereGenerator.SampleHollowSphereVoxel(
+                        in config,
+                        (int)MathF.Floor(crownPos.X),
+                        (int)MathF.Floor(crownPos.Y),
+                        (int)MathF.Floor(crownPos.Z),
+                        out _,
+                        out _);
+                    if (crownVox.IsSolid)
+                    {
+                        hasOpenArchAbove = true;
+                        break;
+                    }
+                }
+            }
+
+            if (hasSubsurfaceEntrance) subsurfaceCaveEntrances++;
+            if (hasSubsurfaceEntrance || hasOpenArchAbove) archOverhangOpenings++;
+
+            if ((hasSubsurfaceEntrance || hasOpenArchAbove) && regionsToScan.Count < 8)
+            {
+                Vector3 surf = config.SphereCenter + (dir * localInner);
+                regionsToScan.Add((surf, (int)MathF.Floor(surf.X), (int)MathF.Floor(surf.Y), (int)MathF.Floor(surf.Z)));
+            }
+            else if (regionsToScan.Count < 12 && (dryLandSamples % 96) == 0)
+            {
+                Vector3 surf = config.SphereCenter + (dir * localInner);
+                regionsToScan.Add((surf, (int)MathF.Floor(surf.X), (int)MathF.Floor(surf.Y), (int)MathF.Floor(surf.Z)));
+            }
+        }
+
+        Assert.True(dryLandSamples >= 800, $"Expected >= 800 dry land samples, got {dryLandSamples}.");
+        double entranceRate = (double)subsurfaceCaveEntrances / dryLandSamples;
+        double archOpeningRate = (double)archOverhangOpenings / dryLandSamples;
+        Assert.InRange(entranceRate, 0.01, 0.065);
+        Assert.InRange(archOpeningRate, 0.01, 0.065);
+        Assert.True(archOverhangOpenings >= 8, $"Expected >= 8 cave entrance / open arch portals across dry land, got {archOverhangOpenings}.");
+
+        // Carve local 3x3x3 chunk neighborhoods around sampled cave-entrance/arch and general land regions
+        // and verify RadialStructuralScanner finds zero disconnected floating terrain voxels.
+        Span<RadialCaveInEvent> caveEvents = stackalloc RadialCaveInEvent[128];
+        float anchorRadius = config.OuterRadius - config.BedrockLayerThickness;
+        foreach (var region in regionsToScan)
+        {
+            var world = new VoxelWorld { StreamsChunks = true };
+            ChunkCoord centerChunk = VoxelWorld.WorldToChunk(region.Wx, region.Wy, region.Wz, out _, out _, out _);
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                for (int dy = -1; dy <= 1; dy++)
+                {
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        HollowSphereGenerator.CarveChunk(world, in config, centerChunk.Step(dx, dy, dz));
+                    }
+                }
+            }
+
+            const int halfBox = 12;
+            int span = (halfBox * 2) + 1;
+            var scanner = new RadialStructuralScanner(
+                config.SphereCenter,
+                anchorRadius,
+                region.Wx - halfBox,
+                region.Wy - halfBox,
+                region.Wz - halfBox,
+                span,
+                span,
+                span,
+                gravitySign: 1.0f,
+                anchorAtInnerCore: false);
+
+            int collapsed = scanner.ScanAndCollapse(world, region.Wx, region.Wy, region.Wz, scanRadius: 6, caveEvents);
+            Assert.Equal(0, collapsed);
+            Assert.Equal(0, scanner.TotalCollapsedVoxels);
+        }
+    }
+
+    [Fact]
+    public void Milestone2_WaterfallPlungePool_IncreasesPoolFluidVolumeWithZeroSteadyStateGc()
+    {
+        var sim = new RadialFluidSimulator(
+            sphereCenter: Vector3.Zero,
+            originX: -12,
+            originY: -36,
+            originZ: -12,
+            sizeX: 25,
+            sizeY: 25,
+            sizeZ: 25,
+            gravitySign: 1.0f);
+
+        // Build a solid granite plunge-pool basin at y = -26 with retaining rim walls at |x|==5 or |z|==5
+        for (int z = -5; z <= 5; z++)
+        {
+            for (int x = -5; x <= 5; x++)
+            {
+                sim.SetSolid(x, -26, z, MaterialId.RockGranite);
+                if (Math.Abs(x) == 5 || Math.Abs(z) == 5)
+                {
+                    for (int y = -25; y <= -22; y++)
+                    {
+                        sim.SetSolid(x, y, z, MaterialId.RockGranite);
+                    }
+                }
+            }
+        }
+
+        // Register an active cliff waterfall emitter pouring radially outward (-Y) into the open basin
+        var emitter = new RadialCliffWaterfallEmitter
+        {
+            Id = 1,
+            SourcePosition = new Vector3(0.5f, -15.5f, 0.5f),
+            RadialOutwardDir = -Vector3.UnitY,
+            PlungeTargetPosition = new Vector3(0.5f, -20.5f, 0.5f),
+            WidthMeters = 8.5f,
+            DropDistanceMeters = 10.0f,
+            FlowRateLitersPerSec = 260.0f,
+            PlumePhase = 0.0f,
+            Active = 1,
+            InjectsIntoFluidGrid = 1
+        };
+        int emitterIdx = sim.RegisterCliffWaterfallEmitter(in emitter);
+        Assert.Equal(0, emitterIdx);
+        Assert.Equal(1, sim.CliffWaterfallEmitterCount);
+
+        int MeasurePlungePoolVolume(RadialFluidSimulator fluidSim)
+        {
+            int vol = 0;
+            for (int y = -25; y <= -20; y++)
+                for (int z = -4; z <= 4; z++)
+                    for (int x = -4; x <= 4; x++)
+                        vol += fluidSim.GetCell(x, y, z).WaterDepth;
+            return vol;
+        }
+
+        Assert.Equal(0, MeasurePlungePoolVolume(sim));
+
+        var playerRef = new Vector3(0.5f, -24.5f, 0.5f);
+        // Step enough ticks for waterfall injection (every 6 ticks) and radial gravity settling into the plunge pool
+        for (ulong t = 0; t < 24; t++)
+        {
+            sim.StepEmittersBreachesAndPuzzles(t, playerRef, playerGrounded: true);
+            sim.Step(t);
+        }
+
+        int poolVolumeAfterWarmup = MeasurePlungePoolVolume(sim);
+        Assert.True(poolVolumeAfterWarmup > 0, $"Expected plunge-pool fluid cell volume > 0 after waterfall stepping, got {poolVolumeAfterWarmup}.");
+
+        // Measure 0-byte steady-state GC allocation across 120 ticks while waterfall keeps feeding & pool spreads
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        long gcBefore = GC.GetAllocatedBytesForCurrentThread();
+        for (ulong t = 24; t < 144; t++)
+        {
+            sim.StepEmittersBreachesAndPuzzles(t, playerRef, playerGrounded: true);
+            sim.Step(t);
+        }
+        long gcAfter = GC.GetAllocatedBytesForCurrentThread();
+
+        int poolVolumeAfterSteady = MeasurePlungePoolVolume(sim);
+        Assert.Equal(0L, gcAfter - gcBefore);
+        Assert.True(poolVolumeAfterSteady > poolVolumeAfterWarmup,
+            $"Expected plunge-pool volume to keep increasing ({poolVolumeAfterSteady} > {poolVolumeAfterWarmup}).");
+    }
 }
