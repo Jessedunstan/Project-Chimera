@@ -1,6 +1,6 @@
 ﻿{
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-30T12:35:00Z",
+  "updatedAt": "2026-12-30T12:42:00Z",
   "shaunQuickstart": "Run `git pull`, pick any branch with status `OPEN_FOR_SHAUN` (never touch `IN_PROGRESS_LOCAL` or `LOCKED_BY_PREREQ`), checkout `branchName`, execute all `milestones` under AGENTS.md, pass `scripts/verify_all.ps1` + 2-seat Read-Only Tribunal, and push the branch.",
   "branches": [
     {
@@ -56,7 +56,9 @@
         "branch_shaun_cinder_crucible_kilns",
         "branch_shaun_star_iron_astrolabes",
         "branch_shaun_runestone_tide_weirs",
-        "branch_shaun_amber_fume_alembics"
+        "branch_shaun_amber_fume_alembics",
+        "branch_shaun_quicksilver_pendulum_clocks",
+        "branch_shaun_basalt_slag_granulators"
       ],
       "lanePaths": [
         "src/Chimera.Core/",
@@ -993,7 +995,7 @@
       "id": "branch_shaun_runestone_tide_weirs",
       "branchName": "feat/shaun-runestone-tide-weirs",
       "title": "Runestone Tide Weirs, Abyssal Flood-Gates & Sluice-Hammer Spillways",
-      "status": "OPEN_FOR_SHAUN",
+      "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
@@ -1013,7 +1015,7 @@
       "id": "branch_shaun_amber_fume_alembics",
       "branchName": "feat/shaun-amber-fume-alembics",
       "title": "Amber Fume Alembics, Copper Serpentine Stills & Spore-Tincture Condensers",
-      "status": "OPEN_FOR_SHAUN",
+      "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
@@ -1025,6 +1027,46 @@
       "milestones": [
         "M1: Pure C# 0-GC AmberFumeAlembicEngine with boiling amber-resin retorts, coiled copper vapor condensers & alembic pressure seals",
         "M2: Couple cavern vapor-fume buoyancy, aromatic spore-tincture drips & hearth overheating relief to VoxelWorld, DfThermodynamicsEngine & CausalFluxBus",
+        "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
+      ],
+      "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
+    },
+    {
+      "id": "branch_shaun_quicksilver_pendulum_clocks",
+      "branchName": "feat/shaun-quicksilver-pendulum-clocks",
+      "title": "Quicksilver Pendulum Clocks, Dwarven Escapement Chimes & Torsion-Spring Bell Towers",
+      "status": "OPEN_FOR_SHAUN",
+      "owner": "SHAUN",
+      "prerequisites": ["trunk_main"],
+      "unlocks": [],
+      "lanePaths": [
+        "src/Chimera.Core/Physics/QuicksilverPendulumClockEngine.cs",
+        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.QuicksilverPendulumClocks.cs",
+        "src/Chimera.Tests/Physics/QuicksilverPendulumClockEngineTests.cs"
+      ],
+      "milestones": [
+        "M1: Pure C# 0-GC QuicksilverPendulumClockEngine with temperature-compensated quicksilver bob pendulums, anchor-escapement gear trains & torsion-spring counterweight drums",
+        "M2: Couple cavern seismic-tremor detuning, hourly bronze-bell acoustic chimes & rune-watch cadence sync to VoxelWorld, VolumetricAcousticWaveEngine & CausalFluxBus",
+        "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
+      ],
+      "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
+    },
+    {
+      "id": "branch_shaun_basalt_slag_granulators",
+      "branchName": "feat/shaun-basalt-slag-granulators",
+      "title": "Basalt Slag Granulators, Quench-Trough Grit Mills & Pumice-Glass Sifters",
+      "status": "OPEN_FOR_SHAUN",
+      "owner": "SHAUN",
+      "prerequisites": ["trunk_main"],
+      "unlocks": [],
+      "lanePaths": [
+        "src/Chimera.Core/Physics/BasaltSlagGranulatorEngine.cs",
+        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.BasaltSlagGranulators.cs",
+        "src/Chimera.Tests/Physics/BasaltSlagGranulatorEngineTests.cs"
+      ],
+      "milestones": [
+        "M1: Pure C# 0-GC BasaltSlagGranulatorEngine with molten basalt-slag sluice jets, quench-trough thermal shattering & rotating bronze sieve drums",
+        "M2: Couple quenched volcanic-glass grit yield, steam-plume boil-off & mortar-sand hopper deposits to VoxelWorld, DfThermodynamicsEngine & CausalFluxBus",
         "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
       ],
       "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"

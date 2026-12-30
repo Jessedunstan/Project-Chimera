@@ -281,6 +281,8 @@ public partial class MainWorld
         InitMoonstoneDewCondensers();
         InitCinderCrucibleKilns();
         InitStarIronAstrolabes();
+        InitRunestoneTideWeirs();
+        InitAmberFumeAlembics();
         if (_isRadialHollowEarthMode)
         {
             InitRadialHollowEarth();

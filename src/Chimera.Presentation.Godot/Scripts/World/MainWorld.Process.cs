@@ -120,6 +120,8 @@ public partial class MainWorld
         RenderMoonstoneDewCondensers();
         RenderCinderCrucibleKilns();
         RenderStarIronAstrolabes();
+        RenderRunestoneTideWeirs();
+        RenderAmberFumeAlembics();
         ProcessHeroFluidAndCaveInEvents();
         if (_fluidVfxSite != null)
         {

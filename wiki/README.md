@@ -166,7 +166,7 @@ flowchart LR
 
 ## 6. Current System Health & Verification Status
 - **Requirements Watchdog:** `75 / 75 PASS` (`GAPS=0`, `CoreViolations=0`, incl. `REQ-ORB-01..14` & `REQ-PRT-01..09`)
-- **Bridge Coverage:** `175` matrix rows dynamically audited in `audit_bridge_coverage.ps1` (`22 / 22` legacy bridge subsystems rendered); [presentation_coverage_matrix.md](presentation/presentation_coverage_matrix.md) tracks `168` `🟢` rendered and `7` `🟡` in-flight rows (`175` total across Sections 2.1–2.6, with all `7` `🟡` rows in Section 2.5); `0` Godot leaks across `661` `Chimera.Core` C# files.
+- **Bridge Coverage:** `177` matrix rows dynamically audited in `audit_bridge_coverage.ps1` (`22 / 22` legacy bridge subsystems rendered); [presentation_coverage_matrix.md](presentation/presentation_coverage_matrix.md) tracks `170` `🟢` rendered and `7` `🟡` in-flight rows (`177` total across Sections 2.1–2.6, with all `7` `🟡` rows in Section 2.5); `0` Godot leaks across `661` `Chimera.Core` C# files.
 - **Creature Pipeline:** Mandatory **5-Stage Creature Creation Pipeline** ([CREATURE_REFERENCE_CATALOG.md §1A](../docs/CREATURE_REFERENCE_CATALOG.md))
 - **Active Dimension & Ported Systems:** Playable `--radial-hollow-earth`, `PROJECT GOD` systems (`SmoothMeshFractureRemesher`, `BiologicalImperativeNeuroEngine`, `GranularCohesionAndCompactionEngine`, `ForgeCreatureRigLoader`, `[F6]` `TestSeedNavigatorOverlay`)
 - **Newly Landed Multi-Physics, Transport, Telemetry, Multiplayer & Circadian Systems:**
