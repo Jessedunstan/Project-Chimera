@@ -279,6 +279,8 @@ public partial class MainWorld
         InitializeGlacierBrineWaterwheels();
         InitBasaltBellowsOrgans();
         InitMoonstoneDewCondensers();
+        InitCinderCrucibleKilns();
+        InitStarIronAstrolabes();
         if (_isRadialHollowEarthMode)
         {
             InitRadialHollowEarth();

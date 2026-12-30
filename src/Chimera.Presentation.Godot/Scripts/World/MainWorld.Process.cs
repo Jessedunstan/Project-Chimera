@@ -118,6 +118,8 @@ public partial class MainWorld
         RenderGlacierBrineWaterwheels();
         RenderBasaltBellowsOrgans();
         RenderMoonstoneDewCondensers();
+        RenderCinderCrucibleKilns();
+        RenderStarIronAstrolabes();
         ProcessHeroFluidAndCaveInEvents();
         if (_fluidVfxSite != null)
         {

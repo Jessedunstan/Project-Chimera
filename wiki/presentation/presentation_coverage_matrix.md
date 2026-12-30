@@ -24,11 +24,11 @@ This living matrix tracks the **bi-directional actualization** between pure C# s
 
 ## 1. Systemic Coverage Dashboard
 
-> **Scope Note:** `scripts/audit_bridge_coverage.ps1` dynamically audits all `173` matrix rows in `Sections 2.1–2.6` (plus the `22` legacy bridge checks), currently tracking **`166` `🟢` Rendered** and **`7` `🟡` In-Flight** rows (all `7` `🟡` rows live in Section 2.5).
+> **Scope Note:** `scripts/audit_bridge_coverage.ps1` dynamically audits all `175` matrix rows in `Sections 2.1–2.6` (plus the `22` legacy bridge checks), currently tracking **`168` `🟢` Rendered** and **`7` `🟡` In-Flight** rows (all `7` `🟡` rows live in Section 2.5).
 
 ```mermaid
-pie title Presentation Actualization Status (173 Tracked Matrix Rows)
-    "🟢 Fully Rendered & Verified" : 166
+pie title Presentation Actualization Status (175 Tracked Matrix Rows)
+    "🟢 Fully Rendered & Verified" : 168
     "🟡 Core Ready (Presentation Hook In Flight)" : 7
     "⚪ Simulation Staged / Planned" : 0
 ```
@@ -244,6 +244,8 @@ pie title Presentation Actualization Status (173 Tracked Matrix Rows)
 | **Glacier Brine Waterwheels** | `Physics/GlacierBrineWaterwheelEngine.cs` | `MainWorld.GlacierBrineWaterwheels.cs` (`MainWorld.GlacierBrineWaterwheels.Meshes.cs`, `ArrayMesh`, `Label3D`, `/brinewheel`, `F3`) | 🟢 Fully Rendered | Sub-zero brine waterwheels with Law XIV fantasy CW meshes, `CausalFluxBus` coupling, and Invariant VI tests (`7ff1309`, 0B steady-state GC). |
 | **Basalt Bellows Organs** | `Physics/BasaltBellowsOrganEngine.cs` | `MainWorld.BasaltBellowsOrgans.cs` (`MainWorld.BasaltBellowsOrgans.Meshes.cs`, `ArrayMesh`, `Label3D`, `/bellowsorgan`, `F3`) | 🟢 Fully Rendered | Volcanic updraft reed organs with Law XIV fantasy CW meshes, `VolumetricAcousticWaveEngine` + `CausalFluxBus` coupling, and Invariant VI tests (0B steady-state GC). |
 | **Moonstone Dew Condensers** | `Physics/MoonstoneDewCondenserEngine.cs` | `MainWorld.MoonstoneDewCondensers.cs` (`MainWorld.MoonstoneDewCondensers.Meshes.cs`, `ArrayMesh`, `Label3D`, `/moonstone`, `F3`) | 🟢 Fully Rendered | Lunar-chill mist-weave dew harvesters with Law XIV fantasy CW meshes, `DfPressurizedHydrologyEngine` + `CausalFluxBus` coupling, and Invariant VI tests (0B steady-state GC). |
+| **Cinder Crucible Kilns** | `Physics/CinderCrucibleKilnEngine.cs` | `MainWorld.CinderCrucibleKilns.cs` (`MainWorld.CinderCrucibleKilns.Meshes.cs`, `ArrayMesh`, `Label3D`, `/cinderkiln`, `F3`) | 🟢 Fully Rendered | Refractory firebrick kilns, tuyere draft-shutter firing, runic slag cupel separation & glaze vitrification with Law XIV fantasy CW meshes, `CausalFluxBus` coupling, and Invariant VI tests (0B steady-state GC). |
+| **Star-Iron Astrolabes** | `Physics/StarIronAstrolabeEngine.cs` | `MainWorld.StarIronAstrolabes.cs` (`MainWorld.StarIronAstrolabes.Meshes.cs`, `ArrayMesh`, `Label3D`, `/astrolabe`, `F3`) | 🟢 Fully Rendered | Gimballed star-iron ley-compass rings, runic vernier precession & deep-delve ore-vein triangulation with Law XIV fantasy CW meshes, `UnifiedPotentialField` + `CausalFluxBus` coupling, and Invariant VI tests (0B steady-state GC). |
 
 ---
 

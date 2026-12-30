@@ -166,7 +166,7 @@ flowchart LR
 
 ## 6. Current System Health & Verification Status
 - **Requirements Watchdog:** `75 / 75 PASS` (`GAPS=0`, `CoreViolations=0`, incl. `REQ-ORB-01..14` & `REQ-PRT-01..09`)
-- **Bridge Coverage:** `173` matrix rows dynamically audited in `audit_bridge_coverage.ps1` (`22 / 22` legacy bridge subsystems rendered); [presentation_coverage_matrix.md](presentation/presentation_coverage_matrix.md) tracks `166` `🟢` rendered and `7` `🟡` in-flight rows (`173` total across Sections 2.1–2.6, with all `7` `🟡` rows in Section 2.5); `0` Godot leaks across `661` `Chimera.Core` C# files.
+- **Bridge Coverage:** `175` matrix rows dynamically audited in `audit_bridge_coverage.ps1` (`22 / 22` legacy bridge subsystems rendered); [presentation_coverage_matrix.md](presentation/presentation_coverage_matrix.md) tracks `168` `🟢` rendered and `7` `🟡` in-flight rows (`175` total across Sections 2.1–2.6, with all `7` `🟡` rows in Section 2.5); `0` Godot leaks across `661` `Chimera.Core` C# files.
 - **Creature Pipeline:** Mandatory **5-Stage Creature Creation Pipeline** ([CREATURE_REFERENCE_CATALOG.md §1A](../docs/CREATURE_REFERENCE_CATALOG.md))
 - **Active Dimension & Ported Systems:** Playable `--radial-hollow-earth`, `PROJECT GOD` systems (`SmoothMeshFractureRemesher`, `BiologicalImperativeNeuroEngine`, `GranularCohesionAndCompactionEngine`, `ForgeCreatureRigLoader`, `[F6]` `TestSeedNavigatorOverlay`)
 - **Newly Landed Multi-Physics, Transport, Telemetry, Multiplayer & Circadian Systems:**
@@ -205,5 +205,9 @@ flowchart LR
   - `SylvanAmberResonatorEngine` (`src/Chimera.Core/Physics/SylvanAmberResonatorEngine.cs` → `MainWorld.SylvanAmberResonators.cs`, `/amberres`)
   - `ObsidianPrismGateEngine` (`src/Chimera.Core/Physics/ObsidianPrismGateEngine.cs` → `MainWorld.ObsidianPrismGates.cs`, `/prismgate`)
   - `GlacierBrineWaterwheelEngine` (`src/Chimera.Core/Physics/GlacierBrineWaterwheelEngine.cs` → `MainWorld.GlacierBrineWaterwheels.cs`, `/brinewheel`)
+  - `BasaltBellowsOrganEngine` (`src/Chimera.Core/Physics/BasaltBellowsOrganEngine.cs` → `MainWorld.BasaltBellowsOrgans.cs`, `/bellowsorgan`)
+  - `MoonstoneDewCondenserEngine` (`src/Chimera.Core/Physics/MoonstoneDewCondenserEngine.cs` → `MainWorld.MoonstoneDewCondensers.cs`, `/moonstone`)
+  - `CinderCrucibleKilnEngine` (`src/Chimera.Core/Physics/CinderCrucibleKilnEngine.cs` → `MainWorld.CinderCrucibleKilns.cs`, `/cinderkiln`)
+  - `StarIronAstrolabeEngine` (`src/Chimera.Core/Physics/StarIronAstrolabeEngine.cs` → `MainWorld.StarIronAstrolabes.cs`, `/astrolabe`)
 - **Allostatic Meta-Breakthrough (`M1` — Verified `-Strict` PASS in `a514b0b`):** [`ALLOSTATIC_META_BREAKTHROUGH_BLUEPRINT.md`](../docs/ALLOSTATIC_META_BREAKTHROUGH_BLUEPRINT.md) — `CausalFluxBus`, `AllostaticPriority`, `SomaticLatentPolicy` (`MainWorld.SimulationWorker.Allostatic.cs`).
 - **Theory of Everything (`M2` — Verified `-Strict` PASS in `60710f6`):** [`CHIMERA_THEORY_OF_EVERYTHING_BLUEPRINT.md`](../docs/CHIMERA_THEORY_OF_EVERYTHING_BLUEPRINT.md) — `UnifiedPotentialField`, `UnifiedCellState`, `UnifiedSomaticState` across all 5 consolidated clusters ([`THEORY_OF_EVERYTHING_AUDIT.md`](../docs/THEORY_OF_EVERYTHING_AUDIT.md)) and `C1`–`C3` tests.

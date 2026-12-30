@@ -1,6 +1,6 @@
 ﻿{
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-30T12:05:00Z",
+  "updatedAt": "2026-12-30T12:35:00Z",
   "shaunQuickstart": "Run `git pull`, pick any branch with status `OPEN_FOR_SHAUN` (never touch `IN_PROGRESS_LOCAL` or `LOCKED_BY_PREREQ`), checkout `branchName`, execute all `milestones` under AGENTS.md, pass `scripts/verify_all.ps1` + 2-seat Read-Only Tribunal, and push the branch.",
   "branches": [
     {
@@ -54,7 +54,9 @@
         "branch_shaun_basalt_bellows_organ",
         "branch_shaun_moonstone_dew_condensers",
         "branch_shaun_cinder_crucible_kilns",
-        "branch_shaun_star_iron_astrolabes"
+        "branch_shaun_star_iron_astrolabes",
+        "branch_shaun_runestone_tide_weirs",
+        "branch_shaun_amber_fume_alembics"
       ],
       "lanePaths": [
         "src/Chimera.Core/",
@@ -951,7 +953,7 @@
       "id": "branch_shaun_cinder_crucible_kilns",
       "branchName": "feat/shaun-cinder-crucible-kilns",
       "title": "Cinder Crucible Kilns, Runic Slag Cupels & Magma-Hearth Glaze Furnaces",
-      "status": "OPEN_FOR_SHAUN",
+      "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
@@ -971,7 +973,7 @@
       "id": "branch_shaun_star_iron_astrolabes",
       "branchName": "feat/shaun-star-iron-astrolabes",
       "title": "Star-Iron Astrolabes, Subterranean Ley-Compass Rings & Deep-Delve Surveying Gimbals",
-      "status": "OPEN_FOR_SHAUN",
+      "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
@@ -983,6 +985,46 @@
       "milestones": [
         "M1: Pure C# 0-GC StarIronAstrolabeEngine with gimballed star-iron needle torque, runic vernier ring precession & lodestone-anomaly damping",
         "M2: Couple deep-delve ore-vein bearing triangulation & ley-field drift warnings to VoxelWorld, UnifiedPotentialField & CausalFluxBus",
+        "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
+      ],
+      "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
+    },
+    {
+      "id": "branch_shaun_runestone_tide_weirs",
+      "branchName": "feat/shaun-runestone-tide-weirs",
+      "title": "Runestone Tide Weirs, Abyssal Flood-Gates & Sluice-Hammer Spillways",
+      "status": "OPEN_FOR_SHAUN",
+      "owner": "SHAUN",
+      "prerequisites": ["trunk_main"],
+      "unlocks": [],
+      "lanePaths": [
+        "src/Chimera.Core/Physics/RunestoneTideWeirEngine.cs",
+        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.RunestoneTideWeirs.cs",
+        "src/Chimera.Tests/Physics/RunestoneTideWeirEngineTests.cs"
+      ],
+      "milestones": [
+        "M1: Pure C# 0-GC RunestoneTideWeirEngine with notched basalt weir crests, Torricelli spillway crest discharge & counterweighted flood-gate leaves",
+        "M2: Couple subterranean cistern cresting, sluice-hammer waterwheel surges & silt-bed scouring to VoxelWorld, DfPressurizedHydrologyEngine & CausalFluxBus",
+        "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
+      ],
+      "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
+    },
+    {
+      "id": "branch_shaun_amber_fume_alembics",
+      "branchName": "feat/shaun-amber-fume-alembics",
+      "title": "Amber Fume Alembics, Copper Serpentine Stills & Spore-Tincture Condensers",
+      "status": "OPEN_FOR_SHAUN",
+      "owner": "SHAUN",
+      "prerequisites": ["trunk_main"],
+      "unlocks": [],
+      "lanePaths": [
+        "src/Chimera.Core/Physics/AmberFumeAlembicEngine.cs",
+        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.AmberFumeAlembics.cs",
+        "src/Chimera.Tests/Physics/AmberFumeAlembicEngineTests.cs"
+      ],
+      "milestones": [
+        "M1: Pure C# 0-GC AmberFumeAlembicEngine with boiling amber-resin retorts, coiled copper vapor condensers & alembic pressure seals",
+        "M2: Couple cavern vapor-fume buoyancy, aromatic spore-tincture drips & hearth overheating relief to VoxelWorld, DfThermodynamicsEngine & CausalFluxBus",
         "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
       ],
       "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"

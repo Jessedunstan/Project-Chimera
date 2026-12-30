@@ -161,6 +161,8 @@ public partial class MainWorld
         if (verb == "/brinewheel" && HandleGlacierBrineWaterwheelCommand(parts)) return;
         if (verb == "/bellowsorgan" && TryHandleBasaltBellowsCommand(parts)) return;
         if (verb == "/moonstone" && TryHandleMoonstoneDewCommand(parts)) return;
+        if (verb == "/cinderkiln" && TryHandleCinderCrucibleCommand(parts)) return;
+        if (verb == "/astrolabe" && TryHandleStarIronAstrolabeCommand(parts)) return;
         if (HandleMultiplayerPortalCommand(parts)) return;
         if (!isSlashCommand && TryHandleVoiceCommandFallback(dispatchCmd)) return;
         if (TryAnswerUnknownVoiceLine(cmd)) return;
