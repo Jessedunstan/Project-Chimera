@@ -155,6 +155,8 @@ public partial class MainWorld
         if (verb == "/tideclock" && HandleAstralTideChronometersCommand(parts)) return;
         if (verb == "/wyrmfire" && HandleWyrmfireBellowsForgeCommand(parts)) return;
         if (verb == "/starbeacon" && HandleStarlightPrismaticBeaconCommand(parts)) return;
+        if (verb == "/aqueduct" && HandleMithrilAqueductSiphonsCommand(parts)) return;
+        if (verb == "/amberres" && HandleSylvanAmberResonatorCommand(parts)) return;
         if (HandleMultiplayerPortalCommand(parts)) return;
         if (!isSlashCommand && TryHandleVoiceCommandFallback(dispatchCmd)) return;
         if (TryAnswerUnknownVoiceLine(cmd)) return;

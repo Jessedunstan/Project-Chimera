@@ -1,6 +1,6 @@
 ﻿{
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-30T02:25:00Z",
+  "updatedAt": "2026-12-30T09:00:00Z",
   "shaunQuickstart": "Run `git pull`, pick any branch with status `OPEN_FOR_SHAUN` (never touch `IN_PROGRESS_LOCAL` or `LOCKED_BY_PREREQ`), checkout `branchName`, execute all `milestones` under AGENTS.md, pass `scripts/verify_all.ps1` + 2-seat Read-Only Tribunal, and push the branch.",
   "branches": [
     {
@@ -48,7 +48,9 @@
         "branch_shaun_wyrmfire_bellows_forges",
         "branch_shaun_starlight_prismatic_beacons",
         "branch_shaun_mithril_aqueduct_siphons",
-        "branch_shaun_sylvan_amber_resonators"
+        "branch_shaun_sylvan_amber_resonators",
+        "branch_shaun_obsidian_prism_gates",
+        "branch_shaun_glacier_brine_waterwheels"
       ],
       "lanePaths": [
         "src/Chimera.Core/",
@@ -825,7 +827,7 @@
       "id": "branch_shaun_mithril_aqueduct_siphons",
       "branchName": "feat/shaun-mithril-aqueduct-siphons",
       "title": "Mithril Aqueduct Siphons, Inverted-Bend Weir Locks & Deep-Delve Surge Channels",
-      "status": "OPEN_FOR_SHAUN",
+      "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
@@ -845,7 +847,7 @@
       "id": "branch_shaun_sylvan_amber_resonators",
       "branchName": "feat/shaun-sylvan-amber-resonators",
       "title": "Sylvan Amber Resonators, Heartwood Chime Pillars & Root-Song Ward Veins",
-      "status": "OPEN_FOR_SHAUN",
+      "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
@@ -857,6 +859,46 @@
       "milestones": [
         "M1: Pure C# 0-GC SylvanAmberResonatorEngine with amber-sap harmonic decay, heartwood tuning forks & root-vein ward coupling",
         "M2: Couple subterranean flora vitality, cavern spore pacification & acoustic tremor damping to VoxelWorld, UnifiedPotentialField & CausalFluxBus",
+        "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
+      ],
+      "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
+    },
+    {
+      "id": "branch_shaun_obsidian_prism_gates",
+      "branchName": "feat/shaun-obsidian-prism-gates",
+      "title": "Obsidian Prism Gates, Runic Shadow-Sluice Locks & Cavern Light Barriers",
+      "status": "OPEN_FOR_SHAUN",
+      "owner": "SHAUN",
+      "prerequisites": ["trunk_main"],
+      "unlocks": [],
+      "lanePaths": [
+        "src/Chimera.Core/Physics/ObsidianPrismGateEngine.cs",
+        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.ObsidianPrismGates.cs",
+        "src/Chimera.Tests/Physics/ObsidianPrismGateEngineTests.cs"
+      ],
+      "milestones": [
+        "M1: Pure C# 0-GC ObsidianPrismGateEngine with faceted obsidian refraction gating, rune-seal threshold lock & shadow-mist attenuation",
+        "M2: Couple cavern light-barrier ward seals & subterranean intrusion deterrence to VoxelWorld, UnifiedPotentialField & CausalFluxBus",
+        "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
+      ],
+      "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
+    },
+    {
+      "id": "branch_shaun_glacier_brine_waterwheels",
+      "branchName": "feat/shaun-glacier-brine-waterwheels",
+      "title": "Glacier Brine Waterwheels, Frost-Slurry Undershot Mills & Sub-Zero Torque Shafts",
+      "status": "OPEN_FOR_SHAUN",
+      "owner": "SHAUN",
+      "prerequisites": ["trunk_main"],
+      "unlocks": [],
+      "lanePaths": [
+        "src/Chimera.Core/Physics/GlacierBrineWaterwheelEngine.cs",
+        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.GlacierBrineWaterwheels.cs",
+        "src/Chimera.Tests/Physics/GlacierBrineWaterwheelEngineTests.cs"
+      ],
+      "milestones": [
+        "M1: Pure C# 0-GC GlacierBrineWaterwheelEngine with sub-zero brine paddle impulse, rime-ice rim drag & bronze axle torque coupling",
+        "M2: Couple subterranean glacial sluice flow & frost-mill shaft power to VoxelWorld, DfPressurizedHydrologyEngine & CausalFluxBus",
         "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
       ],
       "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"

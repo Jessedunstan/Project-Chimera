@@ -112,6 +112,8 @@ public partial class MainWorld
         RenderAstralTideChronometers();
         UpdateWyrmfireBellowsForgesPresentation();
         UpdateStarlightPrismaticBeaconsPresentation();
+        RenderMithrilAqueductSiphons();
+        RenderSylvanAmberResonators();
         ProcessHeroFluidAndCaveInEvents();
         if (_fluidVfxSite != null)
         {

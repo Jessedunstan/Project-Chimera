@@ -273,6 +273,8 @@ public partial class MainWorld
         InitAstralTideChronometers();
         InitializeWyrmfireBellowsForges();
         InitializeStarlightPrismaticBeacons();
+        InitializeMithrilAqueductSiphons();
+        InitializeSylvanAmberResonators();
         if (_isRadialHollowEarthMode)
         {
             InitRadialHollowEarth();
