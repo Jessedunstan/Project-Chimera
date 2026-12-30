@@ -10,13 +10,17 @@ namespace Chimera.Presentation.Godot.World;
 
 /// <summary>
 /// High-detail foreground flora shaders, 0–180m LOD0 octagonal leaf-cluster cards,
-/// airborne low-crawling Amethyst Crystal Grove mist volumes, and
-/// 24-light shadowless mushroom/amethyst ground-illumination pool for Radial Hollow Earth.
+/// airborne low-crawling Amethyst Crystal Grove mist volumes,
+/// 24-light mushroom/amethyst ground-illumination pool (with closest-light shadows),
+/// and radial creature/understory shadow + organic motion sync for Radial Hollow Earth.
 /// Allocates 0 bytes in steady-state frame updates.
 /// </summary>
 public partial class MainWorld
 {
     private const int MushroomLightPoolSize = 24;
+    private const int MaxShadowedMushroomLights = 4;
+    private const float MushroomLightShadowFadeStartMeters = 22.0f;
+    private const float MushroomLightShadowMaxDistMeters = 34.0f;
     private const int MaxLod0LeafCards = 8192;
     private const int MaxActiveLod0LeafTrees = 256;
     private const int MaxAmethystMistVolumes = 640;
@@ -57,6 +61,16 @@ public partial class MainWorld
     private GVector3 _lastAmethystMistCamPos;
     private bool _floraFxDirty = true;
     private bool _amethystMistDirty = true;
+    private ulong _upgradedMantaMatId;
+    private ulong _upgradedSporeMoteMatId;
+    private ulong _upgradedGrazerMatId;
+    private ulong _upgradedTitanGrazerMatId;
+    private ulong _upgradedPredatorMatId;
+    private ulong _upgradedWyrmMatId;
+    private ulong _upgradedStalkerMatId;
+    private ulong _upgradedVineMatId;
+    private ulong _upgradedMushroomMatId;
+    private ulong _upgradedSmallMushroomMatId;
 
     private void ResetRadialFloraFxSlots(int maxTrees)
     {
@@ -128,6 +142,7 @@ public partial class MainWorld
         UpdateRadialLeafCardsUnsafe(camPos);
         UpdateAmethystMistUnsafe(camPos, sphereCenter);
         UpdateRadialGrassAndDetailUnsafe(camPos, sphereCenter);
+        SyncRadialCreatureAndUnderstoryShadowsAndMotionUnsafe(sphereCenter);
     }
 
     private void EnsureAmethystCrystalSlotsScannedUnsafe()
@@ -210,6 +225,11 @@ public partial class MainWorld
             {
                 Name = $"RadialMushroomGlowLight_{i}",
                 ShadowEnabled = false,
+                OmniShadowMode = OmniLight3D.ShadowMode.DualParaboloid,
+                ShadowBias = 0.06f,
+                ShadowNormalBias = 1.35f,
+                ShadowBlur = 1.25f,
+                ShadowOpacity = 0.88f,
                 OmniRange = 18.0f,
                 OmniAttenuation = 0.85f,
                 LightEnergy = 0.0f,
@@ -295,6 +315,7 @@ public partial class MainWorld
             int slotIdx = bestSlots[k];
             if (slotIdx < 0)
             {
+                if (light.ShadowEnabled) light.ShadowEnabled = false;
                 if (light.Visible)
                 {
                     light.LightEnergy = 0.0f;
@@ -313,9 +334,24 @@ public partial class MainWorld
 
             if (fade <= 0.01f)
             {
+                if (light.ShadowEnabled) light.ShadowEnabled = false;
                 light.LightEnergy = 0.0f;
                 light.Visible = false;
                 continue;
+            }
+
+            bool wantShadow = k < MaxShadowedMushroomLights && dist < MushroomLightShadowMaxDistMeters && fade > 0.04f;
+            if (wantShadow)
+            {
+                float shT = Math.Clamp(
+                    (dist - MushroomLightShadowFadeStartMeters) / (MushroomLightShadowMaxDistMeters - MushroomLightShadowFadeStartMeters),
+                    0.0f, 1.0f);
+                light.ShadowOpacity = 0.88f * (1.0f - (shT * shT * (3.0f - 2.0f * shT)));
+                if (!light.ShadowEnabled) light.ShadowEnabled = true;
+            }
+            else if (light.ShadowEnabled)
+            {
+                light.ShadowEnabled = false;
             }
 
             if (slot.Archetype == RadialFloraArchetype.AmethystCrystalSpire)
@@ -612,6 +648,7 @@ public partial class MainWorld
                     varying vec3 v_radial_up;
                     varying vec3 v_tang_view;
                     varying vec3 v_bitang_view;
+                    varying float v_inst_phase;
 
                     vec3 hash33_c(vec3 p) {
                         p = vec3(dot(p, vec3(127.1, 311.7, 74.7)), dot(p, vec3(269.5, 183.3, 246.1)), dot(p, vec3(113.5, 271.9, 124.6)));
@@ -637,9 +674,16 @@ public partial class MainWorld
 
                     void vertex() {
                         v_local_pos = VERTEX;
+                        v_inst_phase = dot(MODEL_MATRIX[3].xyz, vec3(0.17, 0.23, 0.19));
                         vec3 wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-                        v_world_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
                         v_radial_up = normalize(u_sphere_center - wpos);
+                        vec3 ref_ax = abs(v_radial_up.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+                        vec3 ta = normalize(cross(ref_ax, v_radial_up));
+                        vec3 tb = normalize(cross(v_radial_up, ta));
+                        float edge_w = smoothstep(0.15, 0.95, length(VERTEX.xz));
+                        wpos += (ta * sin(TIME * 1.45 + v_inst_phase + VERTEX.x * 0.9) + tb * cos(TIME * 1.15 + v_inst_phase * 1.3 + VERTEX.z * 0.9)) * (0.045 * edge_w);
+                        VERTEX = (inverse(MODEL_MATRIX) * vec4(wpos, 1.0)).xyz;
+                        v_world_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
                         vec3 n = normalize(NORMAL);
                         vec3 up_ref = abs(n.y) < 0.92 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
                         vec3 tang = normalize(cross(up_ref, n));
@@ -659,7 +703,7 @@ public partial class MainWorld
 
                         float cavity_ao = mix(0.62, 1.08, smoothstep(0.05, 0.72, 1.0 - f1 * 0.85));
                         float under_mask = smoothstep(0.25, -0.45, dot(normalize(v_world_n), normalize(v_radial_up)));
-                        float pulse = 0.85 + 0.15 * sin(TIME * 1.8 + v_local_pos.x * 3.1 + v_local_pos.z * 2.7);
+                        float pulse = 0.85 + 0.15 * sin(TIME * 1.8 + v_inst_phase + v_local_pos.x * 3.1 + v_local_pos.z * 2.7);
                         vec3 bio_glow_tint = mix(vec3(0.10, 0.82, 0.88), vec3(0.72, 0.24, 0.96), smoothstep(0.18, 0.46, COLOR.r));
 
                         ALBEDO = COLOR.rgb * cavity_ao * 0.96;
@@ -693,10 +737,12 @@ public partial class MainWorld
                     varying vec3 v_local_pos;
                     varying vec3 v_local_n;
                     varying vec3 v_local_cam;
+                    varying float v_inst_phase;
 
                     void vertex() {
                         v_local_pos = VERTEX;
                         v_local_n = normalize(NORMAL);
+                        v_inst_phase = dot(MODEL_MATRIX[3].xyz, vec3(0.23, 0.17, 0.29));
                         v_local_cam = (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz;
                     }
 
@@ -712,7 +758,7 @@ public partial class MainWorld
                         float axis_dist = length(inner_p.xz);
                         float striation = 0.5 + 0.5 * sin(inner_p.y * 28.0 + inner_p.x * 9.0 + inner_p.z * 7.0);
                         float fracture_vein = pow(0.5 + 0.5 * sin(inner_p.y * 24.0 + inner_p.x * 15.0 - inner_p.z * 13.0), 3.0);
-                        float pulse = 0.86 + 0.14 * sin(TIME * 1.9 + UV.x * 6.28318);
+                        float pulse = 0.86 + 0.14 * sin(TIME * 1.9 + v_inst_phase + UV.x * 6.28318);
                         float core_mask = smoothstep(0.46, 0.06, axis_dist) * (0.28 + 0.72 * max(striation * 0.45, fracture_vein)) * pulse;
 
                         vec3 basalt_collar = COLOR.rgb * 0.78;
@@ -1292,5 +1338,151 @@ public partial class MainWorld
         };
         mat.SetShaderParameter(UniformSphereCenter, sphereCenter);
         return mat;
+    }
+
+    private void SyncRadialCreatureAndUnderstoryShadowsAndMotionUnsafe(GVector3 sphereCenter)
+    {
+        EnsureCastShadowOn(_radialGrazerMultiMeshInst); EnsureCastShadowOn(_radialTitanGrazerMultiMeshInst);
+        EnsureCastShadowOn(_radialPredatorMultiMeshInst); EnsureCastShadowOn(_radialWyrmMultiMeshInst);
+        EnsureCastShadowOn(_radialStalkerMultiMeshInst); EnsureCastShadowOn(_radialSkyMantaInst);
+        EnsureCastShadowOn(_radialFernMultiMeshInst); EnsureCastShadowOn(_radialSmallCactiMultiMeshInst);
+        EnsureCastShadowOn(_radialSmallMushroomsMultiMeshInst); EnsureCastShadowOn(_radialVolcanicRosetteMultiMeshInst);
+        EnsureCastShadowOn(_radialSurfaceBoulderMultiMeshInst);
+
+        UpgradeRadialCreatureShaderOnce(_radialGrazerMultiMeshInst, ref _upgradedGrazerMatId);
+        UpgradeRadialCreatureShaderOnce(_radialTitanGrazerMultiMeshInst, ref _upgradedTitanGrazerMatId);
+        UpgradeRadialCreatureShaderOnce(_radialPredatorMultiMeshInst, ref _upgradedPredatorMatId);
+        UpgradeRadialCreatureShaderOnce(_radialWyrmMultiMeshInst, ref _upgradedWyrmMatId);
+        UpgradeRadialCreatureShaderOnce(_radialStalkerMultiMeshInst, ref _upgradedStalkerMatId);
+        UpgradeRadialSkyMantaShaderOnce();
+        UpgradeRadialSporeMoteShaderOnce(sphereCenter);
+        PatchRadialVineShaderOnce();
+        PatchRadialMushroomShaderOnce(_radialMushroomMaterial, ref _upgradedMushroomMatId);
+        if (_radialSmallMushroomsMultiMeshInst?.MaterialOverride is ShaderMaterial sm && !ReferenceEquals(sm, _radialMushroomMaterial))
+            PatchRadialMushroomShaderOnce(sm, ref _upgradedSmallMushroomMatId);
+    }
+
+    private static void EnsureCastShadowOn(MultiMeshInstance3D? inst)
+    {
+        if (inst != null && IsInstanceValid(inst) && inst.CastShadow != GeometryInstance3D.ShadowCastingSetting.On)
+            inst.CastShadow = GeometryInstance3D.ShadowCastingSetting.On;
+    }
+
+    private static void UpgradeRadialCreatureShaderOnce(MultiMeshInstance3D? inst, ref ulong upgradedId)
+    {
+        if (inst == null || !IsInstanceValid(inst) || inst.MaterialOverride is not ShaderMaterial sm || sm.Shader == null) return;
+        ulong id = sm.GetInstanceId();
+        if (id == upgradedId) return;
+        upgradedId = id;
+        sm.Shader.Code = """
+            shader_type spatial;
+            render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
+            void vertex() {
+                float phase = INSTANCE_CUSTOM.r, move_amp = INSTANCE_CUSTOM.g, grazing = INSTANCE_CUSTOM.b, is_serpent = INSTANCE_CUSTOM.a;
+                float w_phase = dot(MODEL_MATRIX[3].xyz, vec3(0.19, 0.23, 0.29)) + phase * 0.31;
+                if (is_serpent > 0.5) {
+                    float tail_w = smoothstep(0.10, -0.65, VERTEX.z);
+                    VERTEX.x += sin(phase * 1.4 - VERTEX.z * 3.4) * 0.22 * (0.35 + move_amp) + sin(TIME * 2.1 + w_phase - VERTEX.z * 4.2) * 0.045 * tail_w;
+                    VERTEX.y += cos(phase * 1.4 - VERTEX.z * 2.6) * 0.06 * (0.35 + move_amp) + sin(TIME * 3.0 + w_phase * 1.3) * 0.018;
+                } else {
+                    float limb_w = (1.0 - smoothstep(0.08, 0.22, VERTEX.y)) * smoothstep(0.06, 0.14, abs(VERTEX.x));
+                    float diag = (VERTEX.x >= 0.0 ? 1.0 : -1.0) * (VERTEX.z >= 0.0 ? 1.0 : -1.0);
+                    VERTEX.z += sin(phase + diag * 1.5707963) * 0.085 * (0.15 + move_amp) * limb_w;
+                    VERTEX.y += max(0.0, cos(phase + diag * 1.5707963)) * 0.055 * (0.15 + move_amp) * limb_w;
+                    float tail_w = smoothstep(-0.15, -0.55, VERTEX.z), head_w = smoothstep(0.15, 0.50, VERTEX.z);
+                    VERTEX.x += sin(phase * 1.2 + VERTEX.z * 3.2) * 0.075 * (0.25 + move_amp) * tail_w + sin(TIME * 1.55 + w_phase) * 0.024 * (head_w * 0.65 + tail_w);
+                    VERTEX.y -= grazing * 0.08 * smoothstep(0.15, 0.40, VERTEX.z);
+                    float breathe = sin(TIME * 2.6 + w_phase);
+                    VERTEX.y += breathe * 0.015 * (1.0 - limb_w) + cos(TIME * 1.9 + w_phase) * 0.012 * head_w;
+                    VERTEX.x *= 1.0 + breathe * 0.022 * (1.0 - limb_w);
+                }
+            }
+            void fragment() { ALBEDO = COLOR.rgb; ROUGHNESS = 0.52; METALLIC = 0.12; SPECULAR = 0.45; }
+            """;
+    }
+
+    private void UpgradeRadialSkyMantaShaderOnce()
+    {
+        if (_radialSkyMantaInst == null || !IsInstanceValid(_radialSkyMantaInst) || _radialSkyMantaInst.MaterialOverride is not ShaderMaterial sm || sm.Shader == null) return;
+        ulong id = sm.GetInstanceId();
+        if (id == _upgradedMantaMatId) return;
+        _upgradedMantaMatId = id;
+        sm.Shader.Code = """
+            shader_type spatial;
+            render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley;
+            varying vec4 v_custom; varying float v_wphase;
+            void vertex() {
+                v_custom = INSTANCE_CUSTOM; v_wphase = dot(MODEL_MATRIX[3].xyz, vec3(0.07, 0.11, 0.09));
+                float wingSpan = abs(VERTEX.x), tailW = smoothstep(-0.15, -0.90, VERTEX.z);
+                VERTEX.y += sin(INSTANCE_CUSTOM.x - wingSpan * 1.65) * 0.28 * wingSpan + sin(TIME * 1.35 + v_wphase) * 0.055 + cos(TIME * 2.4 + v_wphase - VERTEX.z * 3.0) * 0.045 * tailW;
+                VERTEX.x += sin(TIME * 1.85 + v_wphase - VERTEX.z * 2.5) * 0.055 * tailW;
+            }
+            void fragment() {
+                ALBEDO = COLOR.rgb; ROUGHNESS = 0.42;
+                EMISSION = COLOR.rgb * (0.28 + 0.45 * v_custom.y) * (0.84 + 0.16 * sin(TIME * 2.3 + v_wphase));
+            }
+            """;
+    }
+
+    private void UpgradeRadialSporeMoteShaderOnce(GVector3 sphereCenter)
+    {
+        if (_radialSporeMoteInst == null || !IsInstanceValid(_radialSporeMoteInst) || _radialSporeMoteInst.MaterialOverride is not ShaderMaterial sm || sm.Shader == null) return;
+        ulong id = sm.GetInstanceId();
+        if (id != _upgradedSporeMoteMatId)
+        {
+            _upgradedSporeMoteMatId = id;
+            sm.Shader.Code = """
+                shader_type spatial;
+                render_mode blend_add, depth_draw_never, cull_back, unshaded;
+                uniform vec3 u_sphere_center = vec3(0.0);
+                varying float v_wphase;
+                void vertex() {
+                    vec3 ip = MODEL_MATRIX[3].xyz; v_wphase = dot(ip, vec3(0.29, 0.37, 0.41));
+                    vec3 ru = normalize(u_sphere_center - ip);
+                    vec3 ta = normalize(cross(abs(ru.y) < 0.9 ? vec3(0,1,0) : vec3(1,0,0), ru)), tb = normalize(cross(ru, ta));
+                    vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz + ta * (sin(TIME * 0.85 + v_wphase) * 0.24) + tb * (cos(TIME * 0.72 + v_wphase * 1.3) * 0.24) + ru * (sin(TIME * 1.15 + v_wphase * 0.7) * 0.16);
+                    VERTEX = (inverse(MODEL_MATRIX) * vec4(wp, 1.0)).xyz;
+                }
+                void fragment() {
+                    float rim = pow(clamp(dot(normalize(NORMAL), VIEW), 0.0, 1.0), 2.5);
+                    float pulse = 0.68 + 0.32 * sin(TIME * 2.4 + v_wphase + UV.x * 6.0);
+                    float camFade = smoothstep(6.0, 12.0, length(VERTEX));
+                    ALBEDO = COLOR.rgb * rim * 0.95 * pulse * camFade; ALPHA = rim * camFade * 0.28;
+                }
+                """;
+        }
+        sm.SetShaderParameter(UniformSphereCenter, sphereCenter);
+    }
+
+    private void PatchRadialVineShaderOnce()
+    {
+        if (_radialHangingVineMultiMeshInst == null || !IsInstanceValid(_radialHangingVineMultiMeshInst) || _radialHangingVineMultiMeshInst.MaterialOverride is not ShaderMaterial sm || sm.Shader == null) return;
+        ulong id = sm.GetInstanceId();
+        if (id == _upgradedVineMatId) return;
+        _upgradedVineMatId = id;
+        string code = sm.Shader.Code;
+        if (!code.Contains("v_vine_phase", StringComparison.Ordinal))
+        {
+            code = code.Replace("v_hang_t = tipWeight;", "v_hang_t = tipWeight;\nfloat v_vine_phase = dot(MODEL_MATRIX[3].xyz, vec3(0.37, 0.29, 0.41));", StringComparison.Ordinal)
+                .Replace("VERTEX.x += sin(TIME * 1.65 + tipWeight * 5.0 + VERTEX.z * 3.0) * 0.08 * tipWeight;", "VERTEX.x += sin(TIME * 1.65 + v_vine_phase + tipWeight * 5.0 + VERTEX.z * 3.0) * 0.095 * tipWeight;\nVERTEX.y += sin(TIME * 0.95 + v_vine_phase * 1.4 + tipWeight * 3.0) * 0.025 * tipWeight;", StringComparison.Ordinal)
+                .Replace("VERTEX.z += cos(TIME * 1.25 + tipWeight * 4.0) * 0.05 * tipWeight;", "VERTEX.z += cos(TIME * 1.25 + v_vine_phase * 1.2 + tipWeight * 4.0) * 0.065 * tipWeight;", StringComparison.Ordinal);
+            sm.Shader.Code = code;
+        }
+    }
+
+    private static void PatchRadialMushroomShaderOnce(ShaderMaterial? sm, ref ulong upgradedId)
+    {
+        if (sm == null || sm.Shader == null) return;
+        ulong id = sm.GetInstanceId();
+        if (id == upgradedId) return;
+        upgradedId = id;
+        string code = sm.Shader.Code;
+        if (!code.Contains("v_mush_phase", StringComparison.Ordinal))
+        {
+            code = code.Replace("varying vec3 v_bitang_view;", "varying vec3 v_bitang_view;\nvarying float v_mush_phase;", StringComparison.Ordinal)
+                .Replace("v_local_pos = VERTEX;", "v_local_pos = VERTEX;\nv_mush_phase = dot(MODEL_MATRIX[3].xyz, vec3(0.27, 0.31, 0.23));\nfloat m_sway_w = smoothstep(-0.08, 0.40, VERTEX.y);\nVERTEX.x += sin(TIME * 1.35 + v_mush_phase) * 0.032 * m_sway_w;\nVERTEX.z += cos(TIME * 1.05 + v_mush_phase * 1.3) * 0.028 * m_sway_w;\nVERTEX.y += sin(TIME * 2.1 + v_mush_phase * 0.7) * 0.016 * m_sway_w;", StringComparison.Ordinal)
+                .Replace("sin(TIME * 2.2 + UV.x * 6.28318)", "sin(TIME * 2.2 + v_mush_phase + UV.x * 6.28318)", StringComparison.Ordinal);
+            sm.Shader.Code = code;
+        }
     }
 }

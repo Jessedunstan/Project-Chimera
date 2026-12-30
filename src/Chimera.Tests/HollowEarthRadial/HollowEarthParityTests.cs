@@ -2737,4 +2737,132 @@ public sealed class HollowEarthParityTests
         Assert.True(poolVolumeAfterSteady > poolVolumeAfterWarmup,
             $"Expected plunge-pool volume to keep increasing ({poolVolumeAfterSteady} > {poolVolumeAfterWarmup}).");
     }
+
+    [Fact]
+    public void Milestone3_FastFlight24Ms_AcrossBiomesOceansAndMonoliths_StreamsContinuouslyWithZeroSteadyStateGc()
+    {
+        var loop = HollowEarthSimulationLoop.CreateWithPlanetoidsAndSpawn(
+            seed: HollowEarthSeedMirror.CanonicalTestSeed,
+            spawnPlanetoidIndex: -1,
+            maxEntities: 16);
+
+        Assert.True(loop.TryCastSummonFlyingMountSpell());
+        Assert.True(loop.TryMountOrDismount());
+        Assert.True(loop.IsRidingFlyingMount);
+
+        HollowSphereConfig cfg = loop.HollowWorld!.Config;
+        var streamCfg = new RadialSurfaceStreamConfig(
+            tangentialRadiusChunks: 7,
+            surfaceDepthChunks: 2,
+            undergroundDepthExpandChunks: 3,
+            undergroundEntryDepthMeters: 4.0f,
+            maxChunks: 768);
+        var planner = new RadialSurfaceChunkPlanner(capacity: 2048);
+        var chunkBuffer = new ChunkCoord[768];
+        Span<ChunkCoord> chunkSpan = chunkBuffer;
+
+        // Warmup climb to ~20m above the inner crust and stabilize 24 m/s tangential flight & JIT buffers.
+        for (ulong t = 1; t <= 90; t++)
+        {
+            var warmupInput = new HollowEarthPlayerInput(
+                moveDirection: Vector2.UnitY,
+                jump: t <= 50);
+            loop.Tick(t, in warmupInput);
+
+            int domIdx = loop.PlayerDominantPlanetoidIndex;
+            bool hasPlanetoid = domIdx >= 0;
+            Vector3 pCenter = hasPlanetoid ? loop.PlanetoidField.GetEntry(domIdx).Center : default;
+            float pRetR = hasPlanetoid ? MathF.Max(48.0f, loop.PlanetoidField.GetEntry(domIdx).Radius + 16.0f) : 0.0f;
+            _ = planner.CollectPrioritizedSurfaceChunks(
+                in cfg, loop.PlayerBody.Position, chunkSpan, in streamCfg,
+                hasActivePlanetoid: hasPlanetoid, planetoidCenter: pCenter, planetoidRetentionRadius: pRetR);
+        }
+
+        // Pre-allocated telemetry tracking (bitmasks, zero heap allocations in the measured loop).
+        uint biomesMask = 0;
+        bool crossedOcean = false;
+        bool crossedMonolithOrPlanetoidPeak = false;
+        float peakFlightSpeed = 0.0f;
+        int minStreamedChunks = int.MaxValue;
+        float waterTableR = cfg.InnerRadius + 0.35f;
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        long gcBefore = GC.GetAllocatedBytesForCurrentThread();
+
+        const ulong steadyStartTick = 91;
+        const ulong steadyEndTick = 1290; // 20 seconds at 60Hz (~480m tangential flight across the 420m sphere)
+        for (ulong t = steadyStartTick; t <= steadyEndTick; t++)
+        {
+            Vector3 pos = loop.PlayerBody.Position;
+            Vector3 off = pos - cfg.SphereCenter;
+            float playerR = off.Length();
+            Vector3 dir = playerR > 1e-4f ? off / playerR : -Vector3.UnitY;
+            float localInnerR = HollowSphereGenerator.EvaluateLocalInnerRadius(in cfg, dir);
+
+            // Maintain safe 12m..28m sky clearance above local terrain peaks & oceans so flight stays unobstructed.
+            float clearance = localInnerR - playerR;
+            bool ascend = clearance < 14.0f;
+            bool descend = clearance > 28.0f;
+
+            var flightInput = new HollowEarthPlayerInput(
+                moveDirection: Vector2.UnitY,
+                jump: ascend,
+                crouch: descend);
+            loop.Tick(t, in flightInput);
+
+            Vector3 vel = loop.FlyingMount.Velocity;
+            float speed = vel.Length();
+            Assert.True(float.IsFinite(speed) && float.IsFinite(loop.PlayerBody.Position.X));
+            if (speed > peakFlightSpeed)
+            {
+                peakFlightSpeed = speed;
+            }
+
+            int domIdx = loop.PlayerDominantPlanetoidIndex;
+            bool hasPlanetoid = domIdx >= 0;
+            Vector3 pCenter = hasPlanetoid ? loop.PlanetoidField.GetEntry(domIdx).Center : default;
+            float pRetR = hasPlanetoid ? MathF.Max(48.0f, loop.PlanetoidField.GetEntry(domIdx).Radius + 16.0f) : 0.0f;
+
+            int streamedCount = planner.CollectPrioritizedSurfaceChunks(
+                in cfg, loop.PlayerBody.Position, chunkSpan, in streamCfg,
+                hasActivePlanetoid: hasPlanetoid, planetoidCenter: pCenter, planetoidRetentionRadius: pRetR);
+            if (streamedCount < minStreamedChunks)
+            {
+                minStreamedChunks = streamedCount;
+            }
+            if (streamedCount > 0)
+            {
+                bool headInRange = RadialSurfaceChunkPlanner.IsChunkInSurfaceSpreadRange(
+                    in cfg, loop.PlayerBody.Position, chunkSpan[0], in streamCfg,
+                    hasActivePlanetoid: hasPlanetoid, planetoidCenter: pCenter, planetoidRetentionRadius: pRetR);
+                if (!headInRange)
+                {
+                    minStreamedChunks = -1;
+                }
+            }
+
+            HollowBiomeKind biome = HollowSphereGenerator.EvaluateBiomeAt(in cfg, dir, out _, out _, out _);
+            biomesMask |= 1u << ((int)biome & 31);
+            if (localInnerR > waterTableR + 1.0f)
+            {
+                crossedOcean = true;
+            }
+            if (hasPlanetoid || (cfg.InnerRadius - localInnerR) >= 12.0f)
+            {
+                crossedMonolithOrPlanetoidPeak = true;
+            }
+        }
+
+        long gcAfter = GC.GetAllocatedBytesForCurrentThread();
+
+        int distinctBiomes = BitOperations.PopCount(biomesMask);
+        Assert.Equal(0L, gcAfter - gcBefore);
+        Assert.True(peakFlightSpeed >= 22.5f, $"Expected >= 22.5 m/s flight speed (24 m/s target), got {peakFlightSpeed:F2}.");
+        Assert.True(minStreamedChunks >= 60, $"Expected continuous prioritized chunk coverage (>= 60 chunks/tick), got min={minStreamedChunks}.");
+        Assert.True(distinctBiomes >= 2, $"Expected flight path to cross >= 2 biome seams, observed {distinctBiomes}.");
+        Assert.True(crossedOcean, "Expected 24 m/s flight path to traverse an ocean/lake basin.");
+        Assert.True(crossedMonolithOrPlanetoidPeak, "Expected 24 m/s flight path to cross high-relief monolith/spire ridge or planetoid zone.");
+    }
 }

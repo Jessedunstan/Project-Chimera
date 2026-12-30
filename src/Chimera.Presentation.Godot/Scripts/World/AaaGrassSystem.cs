@@ -626,6 +626,10 @@ public static class AaaGrassSystem
                     vec3 up_view = normalize((VIEW_MATRIX * vec4(normalize(v_up_dir), 0.0)).xyz);
                     NORMAL = normalize(mix(n_pert, up_view, dist_flat * 0.84));
 
+                    float fwidth_n = length(fwidth(NORMAL));
+                    float fwidth_p = length(fwidth(v_world_pos));
+                    float aa_dist = clamp(max(dist_flat, smoothstep(0.18, 1.65, fwidth_p)), 0.0, 1.0);
+
                     // Root AO (0.38 base -> 1.0 tip) + Hue-shifted painterly grass ramp
                     float root_ao = mix(0.38, 1.0, smoothstep(0.0, 0.78, t));
                     vec3 em_base = COLOR.rgb * vec3(0.42, 0.56, 0.30);
@@ -638,14 +642,15 @@ public static class AaaGrassSystem
                     vec3 blade_col = mix(lush_col, dry_col, clamp(v_inst.r, 0.0, 1.0));
                     blade_col *= mix(vec3(0.92, 1.02, 0.94), vec3(1.08, 1.02, 0.86), v_inst.b);
 
-                    float gust_bright = 1.0 + (v_gust_sheen - 0.5) * 0.16 * t * (1.0 - dist_flat * 0.5);
+                    float gust_bright = 1.0 + (v_gust_sheen - 0.5) * 0.16 * t * (1.0 - aa_dist * 0.5);
 
                     // Strictly shadow-aware PBR shading (zero fake EMISSION, zero unshadowed ALBEDO sheen)
                     ALBEDO = blade_col * root_ao * gust_bright;
                     AO = root_ao;
-                    BACKLIGHT = blade_col * mix(0.82, 0.36, dist_flat) * (0.42 + 0.58 * t);
-                    ROUGHNESS = mix(mix(0.56, 0.24, smoothstep(0.25, 0.95, t)), 0.76, dist_flat);
-                    SPECULAR = mix(0.52, 0.20, dist_flat);
+                    BACKLIGHT = blade_col * mix(0.82, 0.36, aa_dist) * (0.42 + 0.58 * t);
+                    float base_rough = mix(mix(0.56, 0.24, smoothstep(0.25, 0.95, t)), 0.78, aa_dist);
+                    ROUGHNESS = clamp(max(base_rough, fwidth_n * 0.65 + aa_dist * 0.32), 0.24, 0.94);
+                    SPECULAR = mix(0.52, 0.18, aa_dist) * (1.0 - clamp(fwidth_n * 0.95, 0.0, 0.75));
                 }
                 """
         };

@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -64,21 +63,41 @@ public readonly struct RadialSurfaceStreamConfig : IEquatable<RadialSurfaceStrea
 /// Projects any player/camera position (including high-altitude flight near Dragon Sun) onto the
 /// spherical interior surface and enumerates chunks in priority order across a wide tangential surface disc
 /// with a thin radial crust depth band, expanding depth locally only when descending underground.
+/// Supports velocity-predictive forward tangent cone biasing during high-speed flight.
 /// </summary>
 public sealed class RadialSurfaceChunkPlanner
 {
     private const float ChunkSizeMeters = VoxelChunk.SizeX;
     private const float TangentialSampleStepMeters = 6.0f;
     private const float RadialSampleStepMeters = 4.0f;
+    private const float LookaheadMinSpeedMs = 8.0f;
+    private const float LookaheadFullSpeedMs = RadialFlyingMount.DefaultFlightSpeed;
 
-    private readonly HashSet<ChunkCoord> _seen;
+    private readonly ChunkCoord[] _seenKeys;
+    private readonly int[] _seenGen;
+    private readonly int _seenMask;
+    private readonly int _seenMaxEntries;
+    private readonly int _seenRejectedLimit;
+    private int _seenGeneration;
+    private int _seenCount;
+
     private readonly ChunkCoord[] _candidates;
     private readonly float[] _priorities;
 
     public RadialSurfaceChunkPlanner(int capacity = 2048)
     {
         int cap = Math.Max(64, capacity);
-        _seen = new HashSet<ChunkCoord>(cap);
+        int minTable = Math.Max(cap * 16, 16384);
+        int tableSize = (int)BitOperations.RoundUpToPowerOf2((uint)minTable);
+
+        _seenKeys = new ChunkCoord[tableSize];
+        _seenGen = new int[tableSize];
+        _seenMask = tableSize - 1;
+        _seenMaxEntries = (tableSize * 3) / 4;
+        _seenRejectedLimit = _seenMaxEntries - cap;
+        _seenGeneration = 1;
+        _seenCount = 0;
+
         _candidates = new ChunkCoord[cap];
         _priorities = new float[cap];
     }
@@ -88,6 +107,8 @@ public sealed class RadialSurfaceChunkPlanner
     /// with 0-byte steady-state heap allocations. When <paramref name="hasActivePlanetoid"/> is true,
     /// chunks intersecting the active Floating Planetoid retention sphere are always retained and prioritized
     /// so planetoid terrain never unloads underneath floating flora or the player.
+    /// When <paramref name="velocity"/> exceeds <see cref="LookaheadMinSpeedMs"/>, priority is biased toward
+    /// the forward tangent flight cone so chunks ahead load before the camera arrives.
     /// </summary>
     public int CollectPrioritizedSurfaceChunks(
         in HollowSphereConfig config,
@@ -96,7 +117,8 @@ public sealed class RadialSurfaceChunkPlanner
         in RadialSurfaceStreamConfig streamConfig = default,
         bool hasActivePlanetoid = false,
         Vector3 planetoidCenter = default,
-        float planetoidRetentionRadius = 0.0f)
+        float planetoidRetentionRadius = 0.0f,
+        Vector3 velocity = default)
     {
         if (destination.IsEmpty)
         {
@@ -135,8 +157,9 @@ public sealed class RadialSurfaceChunkPlanner
         }
 
         BuildPoleSafeTangentBasis(radialDir, out Vector3 tanU, out Vector3 tanV);
+        ComputeLookaheadBasis(radialDir, velocity, out Vector3 forwardTanDir, out float lookaheadStrength);
 
-        _seen.Clear();
+        ClearSeen();
         int count = 0;
 
         if (hasActivePlanetoid && float.IsFinite(planetoidRetentionRadius) && planetoidRetentionRadius > 0.0f)
@@ -176,7 +199,7 @@ public sealed class RadialSurfaceChunkPlanner
                         }
 
                         var coord = new ChunkCoord(cx, cy, cz);
-                        if (!_seen.Add(coord))
+                        if (!TryMarkSeen(coord))
                         {
                             continue;
                         }
@@ -232,7 +255,7 @@ public sealed class RadialSurfaceChunkPlanner
                         (int)MathF.Floor(worldPos.Z),
                         out _, out _, out _);
 
-                    if (!_seen.Add(coord))
+                    if (IsSeen(coord))
                     {
                         continue;
                     }
@@ -246,6 +269,15 @@ public sealed class RadialSurfaceChunkPlanner
                             planetoidCenter,
                             planetoidRetentionRadius))
                     {
+                        if (_seenCount < _seenRejectedLimit)
+                        {
+                            TryMarkSeen(coord);
+                        }
+                        continue;
+                    }
+
+                    if (!TryMarkSeen(coord))
+                    {
                         continue;
                     }
 
@@ -255,7 +287,9 @@ public sealed class RadialSurfaceChunkPlanner
                         radialDir,
                         playerSurfaceRChunks,
                         playerR,
-                        isUnderground);
+                        isUnderground,
+                        forwardTanDir,
+                        lookaheadStrength);
                     _candidates[count] = coord;
                     _priorities[count] = priority;
                     count++;
@@ -280,7 +314,7 @@ public sealed class RadialSurfaceChunkPlanner
                         }
 
                         ChunkCoord neighbor = baseCoord.Step(dx, dy, dz);
-                        if (!_seen.Add(neighbor))
+                        if (IsSeen(neighbor))
                         {
                             continue;
                         }
@@ -294,6 +328,10 @@ public sealed class RadialSurfaceChunkPlanner
                                 planetoidCenter,
                                 planetoidRetentionRadius))
                         {
+                            if (_seenCount < _seenRejectedLimit)
+                            {
+                                TryMarkSeen(neighbor);
+                            }
                             continue;
                         }
 
@@ -310,8 +348,17 @@ public sealed class RadialSurfaceChunkPlanner
                             float nDepthChunks = (nR - nSurfR) / ChunkSizeMeters;
                             if (nDepthChunks < -1.0f || nDepthChunks > cfg.SurfaceDepthChunks + 0.45f)
                             {
+                                if (_seenCount < _seenRejectedLimit)
+                                {
+                                    TryMarkSeen(neighbor);
+                                }
                                 continue;
                             }
+                        }
+
+                        if (!TryMarkSeen(neighbor))
+                        {
+                            continue;
                         }
 
                         _candidates[count] = neighbor;
@@ -321,7 +368,9 @@ public sealed class RadialSurfaceChunkPlanner
                             radialDir,
                             playerSurfaceRChunks,
                             playerR,
-                            isUnderground);
+                            isUnderground,
+                            forwardTanDir,
+                            lookaheadStrength);
                         count++;
                     }
                 }
@@ -413,13 +462,117 @@ public sealed class RadialSurfaceChunkPlanner
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void ClearSeen()
+    {
+        _seenCount = 0;
+        if (_seenGeneration == int.MaxValue)
+        {
+            Array.Clear(_seenGen);
+            _seenGeneration = 1;
+        }
+        else
+        {
+            _seenGeneration++;
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static uint HashCoord(ChunkCoord c)
+    {
+        unchecked
+        {
+            uint h = (uint)c.X * 73856093u;
+            h ^= (uint)c.Y * 19349663u;
+            h ^= (uint)c.Z * 83492791u;
+            h ^= h >> 16;
+            h *= 0x85ebca6bu;
+            h ^= h >> 13;
+            return h;
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool IsSeen(ChunkCoord coord)
+    {
+        uint idx = HashCoord(coord) & (uint)_seenMask;
+        int gen = _seenGeneration;
+        while (_seenGen[idx] == gen)
+        {
+            if (_seenKeys[idx].Equals(coord))
+            {
+                return true;
+            }
+            idx = (idx + 1u) & (uint)_seenMask;
+        }
+        return false;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool TryMarkSeen(ChunkCoord coord)
+    {
+        uint idx = HashCoord(coord) & (uint)_seenMask;
+        int gen = _seenGeneration;
+        while (_seenGen[idx] == gen)
+        {
+            if (_seenKeys[idx].Equals(coord))
+            {
+                return false;
+            }
+            idx = (idx + 1u) & (uint)_seenMask;
+        }
+
+        if (_seenCount >= _seenMaxEntries)
+        {
+            return false;
+        }
+
+        _seenGen[idx] = gen;
+        _seenKeys[idx] = coord;
+        _seenCount++;
+        return true;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void ComputeLookaheadBasis(
+        Vector3 radialDir,
+        Vector3 velocity,
+        out Vector3 forwardTanDir,
+        out float lookaheadStrength)
+    {
+        if (!float.IsFinite(velocity.X) || !float.IsFinite(velocity.Y) || !float.IsFinite(velocity.Z))
+        {
+            forwardTanDir = Vector3.Zero;
+            lookaheadStrength = 0.0f;
+            return;
+        }
+
+        Vector3 tanVel = velocity - (radialDir * Vector3.Dot(velocity, radialDir));
+        float tanSpeedSq = tanVel.LengthSquared();
+        if (tanSpeedSq <= LookaheadMinSpeedMs * LookaheadMinSpeedMs)
+        {
+            forwardTanDir = Vector3.Zero;
+            lookaheadStrength = 0.0f;
+            return;
+        }
+
+        float tanSpeed = MathF.Sqrt(tanSpeedSq);
+        forwardTanDir = tanVel / tanSpeed;
+        lookaheadStrength = Math.Clamp(
+            (tanSpeed - LookaheadMinSpeedMs) / (LookaheadFullSpeedMs - LookaheadMinSpeedMs),
+            0.0f,
+            1.0f);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static float ComputeChunkPriority(
         in HollowSphereConfig config,
         ChunkCoord coord,
         Vector3 playerDir,
         float playerSurfaceRChunks,
         float playerR,
-        bool isUnderground)
+        bool isUnderground,
+        Vector3 forwardTanDir,
+        float lookaheadStrength)
     {
         Vector3 chunkCenter = new(
             (coord.X * ChunkSizeMeters) + (ChunkSizeMeters * 0.5f),
@@ -429,7 +582,19 @@ public sealed class RadialSurfaceChunkPlanner
         float cR = cOff.Length();
         Vector3 cDir = cR > 1e-4f ? cOff / cR : playerDir;
 
-        float tangDistSq = ((cDir - playerDir) * playerSurfaceRChunks).LengthSquared();
+        Vector3 tangDeltaChunks = (cDir - playerDir) * playerSurfaceRChunks;
+        float tangDistSq = tangDeltaChunks.LengthSquared();
+        if (lookaheadStrength > 0.0f && tangDistSq > 1e-4f)
+        {
+            float tangDist = MathF.Sqrt(tangDistSq);
+            float forwardAlign = Math.Clamp(Vector3.Dot(tangDeltaChunks, forwardTanDir) / tangDist, -1.0f, 1.0f);
+            float forwardCone = Math.Clamp((forwardAlign - 0.15f) / 0.85f, 0.0f, 1.0f);
+            float rearCone = Math.Clamp(-forwardAlign, 0.0f, 1.0f);
+            float scale = 1.0f - (0.55f * lookaheadStrength * forwardCone) + (0.50f * lookaheadStrength * rearCone);
+            float weightedDist = tangDist * scale;
+            tangDistSq = weightedDist * weightedDist;
+        }
+
         if (!isUnderground)
         {
             float localSurfR = HollowSphereGenerator.EvaluateLocalInnerRadius(in config, cDir);

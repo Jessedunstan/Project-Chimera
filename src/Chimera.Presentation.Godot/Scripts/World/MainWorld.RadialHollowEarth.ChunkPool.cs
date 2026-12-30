@@ -48,41 +48,29 @@ public partial class MainWorld
 
         bool hasActivePlanetoid = planetoidRetentionRadius > 0.0f;
 
-        bool ShouldKeepRadialChunk(ChunkCoord coord)
-        {
-            if (pRetSq > 0.0f)
-            {
-                SVector3 chunkCenter = new((coord.X * VoxelChunk.SizeX) + 8.0f, (coord.Y * VoxelChunk.SizeY) + 8.0f, (coord.Z * VoxelChunk.SizeZ) + 8.0f);
-                if (SVector3.DistanceSquared(chunkCenter, planetoidCenter) <= pRetSq) return true;
-            }
-            if (RadialSurfaceChunkPlanner.IsChunkInSurfaceSpreadRange(
-                    in _radialHollowConfig,
-                    centerPos,
-                    coord,
-                    in s_radialSurfaceStreamConfig,
-                    hasActivePlanetoid,
-                    planetoidCenter,
-                    planetoidRetentionRadius))
-            {
-                return true;
-            }
-            if (!allowLocalFlightBubble) return false;
-            int dx = coord.X - centerChunk.X;
-            int dy = coord.Y - centerChunk.Y;
-            int dz = coord.Z - centerChunk.Z;
-            return ((dx * dx) + (dy * dy) + (dz * dz)) <= 16;
-        }
-
         int pruned = 0;
 
         if (maxPrune == int.MaxValue)
         {
             _radialPruneAllScratch.Clear();
-            foreach (ChunkCoord coord in world.Chunks.Keys)
+            if (world.Chunks is Dictionary<ChunkCoord, VoxelChunk> concreteChunks)
             {
-                if (!ShouldKeepRadialChunk(coord))
+                foreach (ChunkCoord coord in concreteChunks.Keys)
                 {
-                    _radialPruneAllScratch.Add(coord);
+                    if (!ShouldKeepRadialChunk(in _radialHollowConfig, centerPos, centerChunk, allowLocalFlightBubble, hasActivePlanetoid, planetoidCenter, planetoidRetentionRadius, pRetSq, coord))
+                    {
+                        _radialPruneAllScratch.Add(coord);
+                    }
+                }
+            }
+            else
+            {
+                foreach (ChunkCoord coord in world.Chunks.Keys)
+                {
+                    if (!ShouldKeepRadialChunk(in _radialHollowConfig, centerPos, centerChunk, allowLocalFlightBubble, hasActivePlanetoid, planetoidCenter, planetoidRetentionRadius, pRetSq, coord))
+                    {
+                        _radialPruneAllScratch.Add(coord);
+                    }
                 }
             }
 
@@ -106,7 +94,7 @@ public partial class MainWorld
 
             for (int i = _radialLoadedChunks.Count - 1; i >= 0; i--)
             {
-                if (!ShouldKeepRadialChunk(_radialLoadedChunks[i]))
+                if (!ShouldKeepRadialChunk(in _radialHollowConfig, centerPos, centerChunk, allowLocalFlightBubble, hasActivePlanetoid, planetoidCenter, planetoidRetentionRadius, pRetSq, _radialLoadedChunks[i]))
                 {
                     int last = _radialLoadedChunks.Count - 1;
                     _radialLoadedChunks[i] = _radialLoadedChunks[last];
@@ -121,7 +109,7 @@ public partial class MainWorld
             for (int i = _radialLoadedChunks.Count - 1; i >= 0 && pruned < maxPrune; i--)
             {
                 ChunkCoord coord = _radialLoadedChunks[i];
-                if (ShouldKeepRadialChunk(coord)) continue;
+                if (ShouldKeepRadialChunk(in _radialHollowConfig, centerPos, centerChunk, allowLocalFlightBubble, hasActivePlanetoid, planetoidCenter, planetoidRetentionRadius, pRetSq, coord)) continue;
                 if (world.UnloadChunk(coord))
                 {
                     if (_radialPendingByCoord.TryGetValue(coord, out ChunkMeshData? pending))
@@ -137,6 +125,40 @@ public partial class MainWorld
                 _radialLoadedChunks.RemoveAt(last);
             }
         }
+    }
+
+    private static bool ShouldKeepRadialChunk(
+        in HollowSphereConfig config,
+        SVector3 centerPos,
+        ChunkCoord centerChunk,
+        bool allowLocalFlightBubble,
+        bool hasActivePlanetoid,
+        SVector3 planetoidCenter,
+        float planetoidRetentionRadius,
+        float pRetSq,
+        ChunkCoord coord)
+    {
+        if (pRetSq > 0.0f)
+        {
+            SVector3 chunkCenter = new((coord.X * VoxelChunk.SizeX) + 8.0f, (coord.Y * VoxelChunk.SizeY) + 8.0f, (coord.Z * VoxelChunk.SizeZ) + 8.0f);
+            if (SVector3.DistanceSquared(chunkCenter, planetoidCenter) <= pRetSq) return true;
+        }
+        if (RadialSurfaceChunkPlanner.IsChunkInSurfaceSpreadRange(
+                in config,
+                centerPos,
+                coord,
+                in s_radialSurfaceStreamConfig,
+                hasActivePlanetoid,
+                planetoidCenter,
+                planetoidRetentionRadius))
+        {
+            return true;
+        }
+        if (!allowLocalFlightBubble) return false;
+        int dx = coord.X - centerChunk.X;
+        int dy = coord.Y - centerChunk.Y;
+        int dz = coord.Z - centerChunk.Z;
+        return ((dx * dx) + (dy * dy) + (dz * dz)) <= 16;
     }
 
     private void EnsureRadialInitialMeshesUnsafe(int maxChunks = RadialMaxRemeshChunksPerTick)
@@ -233,8 +255,15 @@ public partial class MainWorld
         }
 
         _radialPendingMeshesScratch.Clear();
+        _radialRemeshWatch.Restart();
+        int meshedCount = 0;
         for (int i = 0; i < toMesh; i++)
         {
+            if (i > 0 && _radialRemeshWatch.Elapsed.TotalMilliseconds >= RadialMaxRemeshBudgetMs)
+            {
+                break;
+            }
+
             (ChunkCoord coord, VoxelChunk chunk, _) = _radialDirtyRemeshScratch[i];
             for (int nz = -1; nz <= 1; nz++)
             {
@@ -255,6 +284,7 @@ public partial class MainWorld
             _radialRemeshNeighborhood.Clear();
             chunk.IsDirty = false;
             _radialPendingMeshesScratch.Add(mesh);
+            meshedCount++;
         }
 
         lock (_radialSnapshotLock)
@@ -271,7 +301,7 @@ public partial class MainWorld
         }
         _radialPendingMeshesScratch.Clear();
         _radialDirtyRemeshScratch.Clear();
-        _radialHollowMeshDirty = dirtyCount > toMesh;
+        _radialHollowMeshDirty = dirtyCount > meshedCount;
     }
 
     private void RecycleOrFreeRadialChunkNode(ChunkCoord coord)
@@ -309,6 +339,7 @@ public partial class MainWorld
         _radialTerrainMaterial ??= CreateRadialTerrainShaderMaterial(in _radialHollowConfig);
         _radialTerrainMaterial.SetShaderParameter("u_snow_start_h", MathF.Max(48.0f, _radialHollowConfig.ReliefAmplitude * 0.88f));
         _radialChunkWaterMaterial ??= CreateRadialChunkWaterShaderMaterial(in _radialHollowConfig);
+        SyncRadialWaterShellHoleUniforms(_radialChunkWaterMaterial);
 
         if (_radialDragonSunLight == null || !IsInstanceValid(_radialDragonSunLight))
         {
@@ -347,6 +378,7 @@ public partial class MainWorld
         {
             SVector3 c = _radialHollowConfig.SphereCenter;
             _radialFarShellMaterial = CreateRadialFarShellShaderMaterial(in _radialHollowConfig);
+            SyncRadialWaterShellHoleUniforms(_radialFarShellMaterial);
             int farFaceSegs = _radialHollowConfig.InnerRadius >= 1500.0f ? 224 : 128;
             _radialFarShellMesh = new MeshInstance3D
             {
@@ -374,6 +406,7 @@ public partial class MainWorld
             };
             _radialHollowRoot.AddChild(_radialWaterShellMesh);
         }
+        SyncRadialWaterShellHoleUniforms(_radialWaterShellMaterial);
 
         EnsureRadialFarLodInitializedUnsafe();
         EnsureRadialDragonSunNodes();
@@ -586,5 +619,101 @@ public partial class MainWorld
         RenderingServer.InstanceSetBase(entry.Instance.GetInstance(), entry.MeshRid);
         entry.Instance.MaterialOverride = null;
         ApplyUploadedChunkOcclusionVisibility(coord, entry.Instance);
+    }
+
+    private static void SyncRadialWaterShellHoleUniforms(ShaderMaterial? mat)
+    {
+        if (mat == null || !IsInstanceValid(mat)) return;
+        mat.SetShaderParameter(UniformInnerHoleRadius, RadialFarShellHoleRadiusMeters);
+        mat.SetShaderParameter(UniformShellHoleRadius, RadialFarShellHoleRadiusMeters);
+        mat.SetShaderParameter(UniformFadeBandMeters, RadialShellWaterFadeBandMeters);
+    }
+
+    private static bool ContainsChunkCoord(List<ChunkCoord> list, ChunkCoord coord)
+    {
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (list[i].Equals(coord)) return true;
+        }
+        return false;
+    }
+
+    private static void RemoveChunkCoord(List<ChunkCoord> list, ChunkCoord coord)
+    {
+        for (int i = list.Count - 1; i >= 0; i--)
+        {
+            if (list[i].Equals(coord))
+            {
+                int last = list.Count - 1;
+                list[i] = list[last];
+                list.RemoveAt(last);
+            }
+        }
+    }
+
+    private int ProcessRadialChunkEvictionsAndUploadsWithBudget(int uploadCount)
+    {
+        _radialGpuUploadWatch.Restart();
+
+        // Remove any coord about to be re-uploaded from deferred evictions before recycling.
+        if (_radialUnloadedRenderScratch.Count > 0 && uploadCount > 0)
+        {
+            for (int i = 0; i < uploadCount; i++)
+            {
+                RemoveChunkCoord(_radialUnloadedRenderScratch, _radialMainUploadScratch[i].Coord);
+            }
+        }
+
+        // Evict unloaded chunks within budget (drain up to 1.0ms when uploads are queued, or full 2.8ms when idle).
+        double evictBudgetMs = uploadCount > 0 ? 1.0 : MaxRadialGpuUploadBudgetMs;
+        int evicted = 0;
+        while (_radialUnloadedRenderScratch.Count > 0)
+        {
+            if (evicted >= 32 && _radialGpuUploadWatch.Elapsed.TotalMilliseconds >= evictBudgetMs)
+            {
+                break;
+            }
+            int last = _radialUnloadedRenderScratch.Count - 1;
+            ChunkCoord unloadedCoord = _radialUnloadedRenderScratch[last];
+            _radialUnloadedRenderScratch.RemoveAt(last);
+            RecycleOrFreeRadialChunkNode(unloadedCoord);
+            evicted++;
+        }
+
+        int uploadedCount = 0;
+        for (int i = 0; i < uploadCount; i++)
+        {
+            if (i > 0 && _radialGpuUploadWatch.Elapsed.TotalMilliseconds >= MaxRadialGpuUploadBudgetMs)
+            {
+                break;
+            }
+
+            UploadRadialChunkMesh(_radialMainUploadScratch[i].Coord, _radialMainUploadScratch[i].Mesh);
+            _radialMainUploadScratch[i].Mesh.ReturnToPool();
+            uploadedCount++;
+        }
+
+        if (uploadedCount < uploadCount)
+        {
+            lock (_radialSnapshotLock)
+            {
+                for (int i = uploadedCount; i < uploadCount; i++)
+                {
+                    ChunkCoord deferredCoord = _radialMainUploadScratch[i].Coord;
+                    ChunkMeshData deferredMesh = _radialMainUploadScratch[i].Mesh;
+                    if (_radialPendingByCoord.ContainsKey(deferredCoord) || ContainsChunkCoord(_radialUnloadedForRender, deferredCoord))
+                    {
+                        deferredMesh.ReturnToPool();
+                    }
+                    else
+                    {
+                        _radialPendingByCoord[deferredCoord] = deferredMesh;
+                    }
+                }
+            }
+        }
+
+        _radialMainUploadScratch.Clear();
+        return uploadedCount;
     }
 }

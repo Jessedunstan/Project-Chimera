@@ -642,6 +642,7 @@ public partial class MainWorld
             StepBasaltBellowsOrgansInWorker(microTick);
             StepCinderCrucibleKilnsInWorker(microTick);
             StepRunestoneTideWeirsInWorker(microTick);
+            StepQuicksilverPendulumClocksInWorker(microTick);
         }
         if (ShouldStepAtMinimumTier(in _allostaticPhysicsRelayState, microTick, AllostaticPriority.Divisor15Hz, phaseOffset: 3))
         {
@@ -658,6 +659,7 @@ public partial class MainWorld
             StepMoonstoneDewCondensersInWorker(microTick);
             StepStarIronAstrolabesInWorker(microTick);
             StepAmberFumeAlembicsInWorker(microTick);
+            StepBasaltSlagGranulatorsInWorker(microTick);
         }
     }
 

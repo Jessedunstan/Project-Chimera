@@ -976,29 +976,51 @@ public partial class MainWorld
         return mat;
     }
 
+    private const string RadialWaterCrossFadeGlsl = """
+        const float WATER_CROSS_FADE_HALF_BAND_M = 3.5;
+        float eval_cam_tangent_dist(vec3 world_pos, vec3 sphere_center, vec3 cam_pos) {
+            vec3 frag_off = world_pos - sphere_center;
+            vec3 cam_off = cam_pos - sphere_center;
+            float frag_r = length(frag_off);
+            float cam_r = length(cam_off);
+            return (frag_r > 1e-4 && cam_r > 1e-4)
+                ? length((frag_off / frag_r) - (cam_off / cam_r)) * frag_r
+                : distance(world_pos, cam_pos);
+        }
+        """;
+
     private static ShaderMaterial CreateRadialFluidShaderMaterial(in HollowSphereConfig config)
     {
         SVector3 sc = config.SphereCenter;
         var fluidMat = new ShaderMaterial
         {
+            RenderPriority = 1,
             Shader = new Shader
             {
                 Code = $$"""
                     shader_type spatial;
                     render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
                     uniform vec3 u_sphere_center = vec3(0.0);
+                    uniform float u_outer_fade_radius = {{RadialFarShellHoleRadiusMeters.ToString(System.Globalization.CultureInfo.InvariantCulture)}};
                     varying vec3 v_world_pos;
                     varying vec3 v_world_normal;
                     {{RadialGlslNoise}}
                     {{RadialWaterDepthAndAaGlsl}}
+                    {{RadialWaterCrossFadeGlsl}}
                     void vertex() {
                         vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
                         float ripple = sin(wp.x * 3.1 + TIME * 2.4) * cos(wp.z * 2.7 - TIME * 1.9) * 0.025;
-                        VERTEX.y += ripple * clamp(NORMAL.y, 0.0, 1.0);
+                        // Subtle upward depth-bias offset keeps fluid meniscus cleanly above chunk water & shell.
+                        VERTEX.y += 0.022 + ripple * clamp(NORMAL.y, 0.0, 1.0);
                         v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
                         v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
                     }
                     void fragment() {
+                        float cam_tangent_dist = eval_cam_tangent_dist(v_world_pos, u_sphere_center, CAMERA_POSITION_WORLD);
+                        float fade_lo = max(0.0, u_outer_fade_radius - WATER_CROSS_FADE_HALF_BAND_M);
+                        float fade_hi = u_outer_fade_radius + WATER_CROSS_FADE_HALF_BAND_M;
+                        if (cam_tangent_dist > fade_hi) discard;
+                        float fluid_fade = 1.0 - smoothstep(fade_lo, fade_hi, cam_tangent_dist);
                         vec3 up_dir = normalize(u_sphere_center - v_world_pos);
                         vec2 flow_uv = v_world_pos.xz * 0.85 + vec2(v_world_pos.y * 0.37);
                         float r1 = n3(v_world_pos * 2.2 + vec3(TIME * 0.65, -TIME * 0.40, TIME * 0.52));
@@ -1036,7 +1058,7 @@ public partial class MainWorld
                         ROUGHNESS = max(mix(0.05, 0.42, foam * 0.75), clamp(fwidth_n * 0.6 + dist_fade * 0.35, 0.15, 0.94));
                         METALLIC = 0.08 * (1.0 - foam * 0.75);
                         SPECULAR = mix(0.92, 0.32, foam * 0.65) * mix(1.0, 0.22, dist_fade);
-                        ALPHA = clamp(max(mix(0.76, 0.94, fresnel), foam * 0.88), 0.35, 0.94) * edge_fade;
+                        ALPHA = clamp(max(mix(0.76, 0.94, fresnel), foam * 0.88), 0.35, 0.94) * edge_fade * fluid_fade;
                     }
                     """
             }
@@ -1149,6 +1171,7 @@ public partial class MainWorld
         SVector3 sc = config.SphereCenter;
         var mat = new ShaderMaterial
         {
+            RenderPriority = -1,
             Shader = new Shader
             {
                 Code = $$"""
@@ -1161,13 +1184,22 @@ public partial class MainWorld
                     varying vec2 v_uv;
                     {{RadialGlslNoise}}
                     {{RadialWaterDepthAndAaGlsl}}
+                    {{RadialWaterCrossFadeGlsl}}
                     void vertex() {
+                        vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+                        vec3 radial_out = normalize(wp - u_sphere_center);
+                        // Subtle outward radial depth-bias offset eliminates Z-fighting with chunk water in the 100.5..107.5m band.
+                        VERTEX += radial_out * 0.035;
                         v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
                         v_uv = UV;
                     }
                     void fragment() {
+                        float cam_tangent_dist = eval_cam_tangent_dist(v_world_pos, u_sphere_center, CAMERA_POSITION_WORLD);
+                        float fade_lo = max(0.0, u_inner_hole_radius - WATER_CROSS_FADE_HALF_BAND_M);
+                        float fade_hi = u_inner_hole_radius + WATER_CROSS_FADE_HALF_BAND_M;
+                        if (cam_tangent_dist < fade_lo) discard;
+                        float shell_fade = smoothstep(fade_lo, fade_hi, cam_tangent_dist);
                         float view_dist = distance(v_world_pos, u_player_pos);
-                        if (view_dist < u_inner_hole_radius) discard;
                         float sub_depth = v_uv.x;
                         if (sub_depth < -0.75) discard;
                         vec3 radial_up = normalize(u_sphere_center - v_world_pos);
@@ -1203,7 +1235,7 @@ public partial class MainWorld
                         ROUGHNESS = max(base_rough, clamp(fwidth_n * 0.6 + dist_fade * 0.35, 0.15, 0.94));
                         METALLIC = 0.08 * (1.0 - foam * 0.75);
                         SPECULAR = mix(0.75, 0.18, max(far_damp, dist_fade)) * (1.0 - foam * 0.55);
-                        ALPHA = clamp(max(mix(COLOR.a, 0.92, fres), foam * 0.88), 0.32, 0.94) * shore_alpha_fade;
+                        ALPHA = clamp(max(mix(COLOR.a, 0.92, fres), foam * 0.88), 0.32, 0.94) * shore_alpha_fade * shell_fade;
                     }
                     """
             }
@@ -1217,19 +1249,31 @@ public partial class MainWorld
         SVector3 sc = config.SphereCenter;
         var mat = new ShaderMaterial
         {
+            RenderPriority = 0,
             Shader = new Shader
             {
                 Code = $$"""
                     shader_type spatial;
                     render_mode blend_mix, depth_draw_opaque, cull_disabled, diffuse_burley, specular_schlick_ggx;
                     uniform vec3 u_sphere_center = vec3(0.0, 0.0, 0.0);
+                    uniform float u_outer_fade_radius = {{RadialFarShellHoleRadiusMeters.ToString(System.Globalization.CultureInfo.InvariantCulture)}};
                     varying vec3 v_world_pos;
                     {{RadialGlslNoise}}
                     {{RadialWaterDepthAndAaGlsl}}
+                    {{RadialWaterCrossFadeGlsl}}
                     void vertex() {
+                        vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+                        vec3 radial_up = normalize(u_sphere_center - wp);
+                        // Subtle inward radial depth-bias offset pairs with WaterShell (-0.035m) for 4.7cm Z-buffer separation.
+                        VERTEX += radial_up * 0.012;
                         v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
                     }
                     void fragment() {
+                        float cam_tangent_dist = eval_cam_tangent_dist(v_world_pos, u_sphere_center, CAMERA_POSITION_WORLD);
+                        float fade_lo = max(0.0, u_outer_fade_radius - WATER_CROSS_FADE_HALF_BAND_M);
+                        float fade_hi = u_outer_fade_radius + WATER_CROSS_FADE_HALF_BAND_M;
+                        if (cam_tangent_dist > fade_hi) discard;
+                        float chunk_fade = 1.0 - smoothstep(fade_lo, fade_hi, cam_tangent_dist);
                         vec3 radial_up = normalize(u_sphere_center - v_world_pos);
                         vec3 up_ref = abs(radial_up.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
                         vec3 t1 = normalize(cross(up_ref, radial_up));
@@ -1258,7 +1302,7 @@ public partial class MainWorld
                         ROUGHNESS = max(mix(mix(0.12, 0.04, fres), 0.52, foam * 0.65), clamp(fwidth_n * 0.6 + dist_fade * 0.35, 0.15, 0.94));
                         METALLIC = 0.06 * (1.0 - foam * 0.75);
                         SPECULAR = mix(0.90, 0.22, dist_fade) * (1.0 - foam * 0.55);
-                        ALPHA = clamp(max(mix(0.72, 0.92, fres), foam * 0.88), 0.35, 0.94) * edge_fade;
+                        ALPHA = clamp(max(mix(0.72, 0.92, fres), foam * 0.88), 0.35, 0.94) * edge_fade * chunk_fade;
                     }
                     """
             }

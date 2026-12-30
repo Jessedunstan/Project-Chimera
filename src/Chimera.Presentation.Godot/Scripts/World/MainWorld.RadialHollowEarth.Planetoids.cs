@@ -94,7 +94,7 @@ public partial class MainWorld
                 Transform = new Transform3D(orient.ScaledLocal(new GVector3(r, r, r)), pCenter),
                 Mesh = planetoidWorldMesh,
                 MaterialOverride = planetoidWorldMat,
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.On
             };
             _radialHollowRoot.AddChild(inst);
             _radialPlanetoidImpostors[i] = inst;
@@ -143,15 +143,8 @@ public partial class MainWorld
         return dir;
     }
 
-    private static void EvaluateFloatingMonolithPlacement(
-        in HollowSphereConfig config,
-        int index,
-        ref ulong mSeed,
-        out GVector3 dir,
-        out float orbitDist,
-        out float width,
-        out float height,
-        out float yawOrEdge)
+    private static void EvaluateFloatingMonolithPlacement(in HollowSphereConfig config, int index, ref ulong mSeed,
+        out GVector3 dir, out float orbitDist, out float width, out float height, out float yawOrEdge)
     {
         const float goldenAngle = 2.39996323f;
         mSeed = HollowEarthSeedMirror.SplitMix64(mSeed);
@@ -290,12 +283,12 @@ public partial class MainWorld
 
         var rockMat = CreateCraggyRockMaterial(cyanEmeraldOnly: false, emissionEnergy: 0.65f);
         _radialFloatingMonolithRockMultiMesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, InstanceCount = monolithCount, VisibleInstanceCount = monolithCount, Mesh = BuildCraggyMonolithMesh() };
-        _radialFloatingMonolithRockInst = new MultiMeshInstance3D { Name = "RadialFloatingMonolithRocks", Multimesh = _radialFloatingMonolithRockMultiMesh, MaterialOverride = rockMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        _radialFloatingMonolithRockInst = new MultiMeshInstance3D { Name = "RadialFloatingMonolithRocks", Multimesh = _radialFloatingMonolithRockMultiMesh, MaterialOverride = rockMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.On };
         _radialHollowRoot.AddChild(_radialFloatingMonolithRockInst);
 
         var mossMat = CreateCraggyMossMaterial();
         _radialFloatingMonolithMossMultiMesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, InstanceCount = monolithCount, VisibleInstanceCount = monolithCount, Mesh = BuildCraggyMossCrownMesh() };
-        _radialFloatingMonolithMossInst = new MultiMeshInstance3D { Name = "RadialFloatingMonolithMoss", Multimesh = _radialFloatingMonolithMossMultiMesh, MaterialOverride = mossMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        _radialFloatingMonolithMossInst = new MultiMeshInstance3D { Name = "RadialFloatingMonolithMoss", Multimesh = _radialFloatingMonolithMossMultiMesh, MaterialOverride = mossMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.On };
         _radialHollowRoot.AddChild(_radialFloatingMonolithMossInst);
 
         var vineMat = new ShaderMaterial
@@ -306,16 +299,30 @@ public partial class MainWorld
                     shader_type spatial;
                     render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley;
                     void vertex() {
-                        float phase = dot(MODEL_MATRIX[3].xyz, vec3(0.37, 0.53, 0.71));
-                        VERTEX.x += sin(TIME * 1.45 + phase + UV.y * 4.5) * 0.07 * UV.y;
-                        VERTEX.z += cos(TIME * 1.15 + phase * 1.3 + UV.y * 3.8) * 0.05 * UV.y;
+                        vec3 anchor = MODEL_MATRIX[3].xyz;
+                        float phase = dot(anchor, vec3(0.37, 0.53, 0.71));
+                        float gust = 0.55 + 0.45 * sin(TIME * 0.42 + dot(anchor, vec3(0.09, 0.13, 0.11)));
+                        float weight = pow(UV.y, 1.35);
+                        float sx = (sin(TIME * 1.25 + phase + UV.y * 3.4) * 0.065 + sin(TIME * 2.75 + phase * 1.618 + UV.y * 6.8) * 0.028 + sin(TIME * 5.40 + phase * 2.31 + UV.y * 11.5) * 0.011) * gust * weight;
+                        float sz = (cos(TIME * 1.05 + phase * 1.3 + UV.y * 3.1) * 0.052 + cos(TIME * 2.45 + phase * 1.9 + UV.y * 6.1) * 0.022 + cos(TIME * 4.95 + phase * 2.7 + UV.y * 10.2) * 0.009) * gust * weight;
+                        VERTEX.x += sx;
+                        VERTEX.z += sz;
+                        VERTEX.y += (abs(sx) + abs(sz)) * 0.14;
                     }
-                    void fragment() { ALBEDO = COLOR.rgb; EMISSION = vec3(0.0); ROUGHNESS = 0.86; SPECULAR = 0.12; }
+                    void fragment() {
+                        float node = UV.x, tip = smoothstep(0.35, 1.0, UV.y);
+                        vec3 barkTint = COLOR.rgb * vec3(0.76, 0.70, 0.58);
+                        vec3 leafTint = COLOR.rgb * vec3(0.96, 1.18, 0.88);
+                        ALBEDO = mix(barkTint, leafTint, clamp(node * 0.85 + tip * 0.25, 0.0, 1.0));
+                        EMISSION = ALBEDO * (0.015 + 0.045 * node * tip);
+                        ROUGHNESS = mix(0.92, 0.62, node);
+                        SPECULAR = mix(0.08, 0.22, node);
+                    }
                     """
             }
         };
         _radialMonolithVineMultiMesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, InstanceCount = monolithCount * vinesPerMonolith, VisibleInstanceCount = monolithCount * vinesPerMonolith, Mesh = BuildCwRootVineMesh() };
-        _radialMonolithVineInst = new MultiMeshInstance3D { Name = "RadialFloatingMonolithRootVines", Multimesh = _radialMonolithVineMultiMesh, MaterialOverride = vineMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        _radialMonolithVineInst = new MultiMeshInstance3D { Name = "RadialFloatingMonolithRootVines", Multimesh = _radialMonolithVineMultiMesh, MaterialOverride = vineMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.On };
         _radialHollowRoot.AddChild(_radialMonolithVineInst);
 
         const float goldenAngle = 2.39996323f;
@@ -323,15 +330,8 @@ public partial class MainWorld
         int vineIdx = 0;
         for (int i = 0; i < monolithCount; i++)
         {
-            EvaluateFloatingMonolithPlacement(
-                in _radialHollowConfig,
-                i,
-                ref mSeed,
-                out GVector3 dir,
-                out float orbitDist,
-                out float width,
-                out float height,
-                out float yawJitter);
+            EvaluateFloatingMonolithPlacement(in _radialHollowConfig, i, ref mSeed,
+                out GVector3 dir, out float orbitDist, out float width, out float height, out float yawJitter);
 
             GVector3 up = -dir;
             GVector3 refFwd = MathF.Abs(up.Y) < 0.9f ? GVector3.Forward : GVector3.Right;
@@ -364,7 +364,9 @@ public partial class MainWorld
                 GVector3 localOffset = (orient.X * MathF.Cos(vAngle) + orient.Z * MathF.Sin(vAngle)) * (width * radialFrac) + up * startY;
                 Basis vBasis = orient.Rotated(up, vAngle).ScaledLocal(new GVector3(vineThick, vineLen, vineThick));
                 _radialMonolithVineMultiMesh.SetInstanceTransform(vineIdx, new Transform3D(vBasis, pos + localOffset));
-                _radialMonolithVineMultiMesh.SetInstanceColor(vineIdx, (v % 3) == 0 ? new GColor(0.84f, 0.88f, 0.74f) : ((v % 3) == 1 ? new GColor(0.96f, 0.98f, 0.88f) : new GColor(0.76f, 0.74f, 0.64f)));
+                float hueVar = (((mSeed >> 40) & 0xFFUL) / 255.0f) * 0.14f - 0.07f;
+                GColor baseTint = (v % 3) == 0 ? new GColor(0.84f, 0.90f, 0.72f) : ((v % 3) == 1 ? new GColor(0.94f, 0.98f, 0.84f) : new GColor(0.74f, 0.78f, 0.62f));
+                _radialMonolithVineMultiMesh.SetInstanceColor(vineIdx, new GColor(Math.Clamp(baseTint.R + hueVar, 0.5f, 1f), Math.Clamp(baseTint.G + hueVar * 0.6f, 0.5f, 1f), Math.Clamp(baseTint.B - hueVar * 0.5f, 0.45f, 1f)));
                 vineIdx++;
             }
         }
@@ -802,8 +804,7 @@ public partial class MainWorld
 
     private static ArrayMesh BuildCwRootVineMesh()
     {
-        const int segs = 6;
-        const int sides = 5;
+        const int segs = 8, sides = 5;
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
 
@@ -811,23 +812,24 @@ public partial class MainWorld
         var ringCols = new GColor[segs + 1];
         var ringUvs = new global::Godot.Vector2[segs + 1];
 
-        GColor rootDark = new(0.10f, 0.24f, 0.12f);
-        GColor midMoss = new(0.14f, 0.29f, 0.14f);
-        GColor rootTip = new(0.18f, 0.34f, 0.16f);
+        GColor rootBark = new(0.16f, 0.15f, 0.10f), midMoss = new(0.13f, 0.28f, 0.13f), leafNode = new(0.20f, 0.44f, 0.18f), rootTip = new(0.24f, 0.48f, 0.26f);
 
         for (int i = 0; i <= segs; i++)
         {
             float t = (float)i / segs;
-            float r = 0.28f - t * (0.28f - 0.10f);
+            float nodePulse = MathF.Pow(MathF.Max(0.0f, MathF.Sin(t * MathF.PI * 4.0f)), 2.0f);
+            float baseR = 0.30f * MathF.Pow(1.0f - t, 0.68f) + 0.032f;
             float cx = MathF.Sin(t * 4.2f) * 0.065f;
             float cz = MathF.Cos(t * 3.6f) * 0.055f - 0.055f;
             float cy = -t;
 
-            ringCols[i] = t < 0.55f ? rootDark.Lerp(midMoss, t / 0.55f) : midMoss.Lerp(rootTip, (t - 0.55f) / 0.45f);
-            ringUvs[i] = new global::Godot.Vector2(0.0f, t);
+            GColor stemCol = t < 0.45f ? rootBark.Lerp(midMoss, t / 0.45f) : midMoss.Lerp(rootTip, (t - 0.45f) / 0.55f);
+            ringCols[i] = stemCol.Lerp(leafNode, nodePulse * 0.72f);
+            ringUvs[i] = new global::Godot.Vector2(nodePulse, t);
             for (int s = 0; s < sides; s++)
             {
-                float a = (2.0f * MathF.PI * s) / sides + t * 0.7f;
+                float a = (2.0f * MathF.PI * s) / sides + t * 0.85f;
+                float r = baseR * (1.0f + nodePulse * (((s & 1) == 0) ? 0.58f : 0.16f));
                 ringVerts[i, s] = new GVector3(cx + MathF.Cos(a) * r, cy, cz + MathF.Sin(a) * r);
             }
         }
@@ -839,16 +841,10 @@ public partial class MainWorld
             for (int s = 0; s < sides; s++)
             {
                 int sNext = (s + 1) % sides;
-                GVector3 a = ringVerts[i, s];
-                GVector3 b = ringVerts[i, sNext];
-                GVector3 c = ringVerts[i + 1, sNext];
-                GVector3 d = ringVerts[i + 1, s];
-                GVector3 out1 = ((a + b + c) / 3.0f) - spine;
-                out1.Y = 0f;
+                GVector3 a = ringVerts[i, s], b = ringVerts[i, sNext], c = ringVerts[i + 1, sNext], d = ringVerts[i + 1, s];
+                GVector3 out1 = ((a + b + c) / 3.0f) - spine; out1.Y = 0f;
                 EmitFacetedTriCw(st, a, b, c, ringCols[i], ringCols[i], ringCols[i + 1], ringUvs[i], ringUvs[i], ringUvs[i + 1], out1.Normalized());
-
-                GVector3 out2 = ((a + c + d) / 3.0f) - spine;
-                out2.Y = 0f;
+                GVector3 out2 = ((a + c + d) / 3.0f) - spine; out2.Y = 0f;
                 EmitFacetedTriCw(st, a, c, d, ringCols[i], ringCols[i + 1], ringCols[i + 1], ringUvs[i], ringUvs[i + 1], ringUvs[i + 1], out2.Normalized());
             }
         }
@@ -902,12 +898,8 @@ public partial class MainWorld
         st.SetNormal(new GVector3(c.X * invRx2, c.Y * invRy2, c.Z * invRz2).Normalized()); st.SetUV(uvC); st.AddVertex(c);
     }
 
-    private static void EmitFacetedTriCw(
-        SurfaceTool st,
-        GVector3 a, GVector3 b, GVector3 c,
-        GColor ca, GColor cb, GColor cc,
-        global::Godot.Vector2 uva, global::Godot.Vector2 uvb, global::Godot.Vector2 uvc,
-        GVector3 outwardRef)
+    private static void EmitFacetedTriCw(SurfaceTool st, GVector3 a, GVector3 b, GVector3 c, GColor ca, GColor cb, GColor cc,
+        global::Godot.Vector2 uva, global::Godot.Vector2 uvb, global::Godot.Vector2 uvc, GVector3 outwardRef)
     {
         GVector3 cross = (b - a).Cross(c - a);
         if (cross.LengthSquared() < 1e-10f) return;

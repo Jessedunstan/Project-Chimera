@@ -1133,7 +1133,7 @@ public partial class MainWorld
             {
                 Code = """
                     shader_type spatial;
-                    render_mode depth_draw_opaque, cull_back, diffuse_burley;
+                    render_mode depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
                     uniform float u_is_radial = 0.0;
                     uniform vec3 u_sphere_center = vec3(0.0);
                     uniform float u_sim_time = 0.0;
@@ -1144,8 +1144,10 @@ public partial class MainWorld
                     varying vec2 v_uv;
                     varying vec3 v_world_pos;
                     varying vec3 v_world_n;
+                    varying vec3 v_up_dir;
                     varying vec3 v_tang_view;
                     varying vec3 v_bitang_view;
+                    varying float v_gust_sheen;
 
                     float frond_leaflet_h(vec2 uv) {
                         float edge = abs(uv.x - 0.5) * 2.0;
@@ -1157,16 +1159,31 @@ public partial class MainWorld
                     void vertex() {
                         v_uv = UV;
                         vec3 wroot = MODEL_MATRIX[3].xyz;
-                        float phase = dot(wroot, vec3(0.19, 0.27, 0.31)) + INSTANCE_CUSTOM.x * 6.283185;
-                        float sway_t = smoothstep(0.08, 1.0, UV.y);
-                        float gust = sin(u_sim_time * 1.65 + phase + UV.y * 2.2) * 0.16 * u_wind_strength * sway_t;
-                        float flutter = sin(u_sim_time * 3.8 + phase * 1.7 + UV.x * 6.0) * 0.045 * u_wind_strength * sway_t;
-                        VERTEX.x += u_wind_dir.x * gust + flutter;
-                        VERTEX.z += u_wind_dir.y * gust + flutter * 0.7;
-                        VERTEX.y -= abs(gust) * 0.18;
+                        vec3 up_dir = (u_is_radial > 0.5) ? normalize(u_sphere_center - wroot) : vec3(0.0, 1.0, 0.0);
+                        vec3 raw_wind = vec3(u_wind_dir.x, 0.0, u_wind_dir.y);
+                        vec3 wind_tan = raw_wind - up_dir * dot(raw_wind, up_dir);
+                        if (dot(wind_tan, wind_tan) < 1e-5) wind_tan = cross(up_dir, vec3(0.37, 0.81, -0.45));
+                        vec3 wind_dir = normalize(wind_tan);
+                        vec3 cross_wind = normalize(cross(up_dir, wind_dir));
 
-                        v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+                        float phase = dot(wroot, vec3(0.19, 0.27, 0.31)) + INSTANCE_CUSTOM.x * 6.283185;
+                        float adv = dot(wroot, wind_dir) * 0.075 - u_sim_time * 0.92 + INSTANCE_CUSTOM.x * 6.283185;
+                        float macro_gust = 0.5 + 0.5 * (0.58 * sin(adv) + 0.28 * sin(adv * 2.13 + 1.37) + 0.14 * cos(adv * 3.71 - 0.84));
+                        float cross_eddy = sin(dot(wroot, cross_wind) * 0.16 - u_sim_time * 1.45 + phase * 0.6);
+                        float sway_t = smoothstep(0.08, 1.0, UV.y);
+                        float gust = (0.20 + 0.80 * macro_gust) * 0.19 * u_wind_strength * sway_t;
+                        float flutter = sin(u_sim_time * 4.4 + phase * 1.7 + UV.x * 6.0 + UV.y * 2.8) * 0.048 * u_wind_strength * sway_t;
+
+                        vec3 wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+                        wpos += wind_dir * (gust + flutter)
+                              + cross_wind * (cross_eddy * 0.055 * u_wind_strength * sway_t)
+                              - up_dir * (abs(gust) * 0.22);
+                        VERTEX = (inverse(MODEL_MATRIX) * vec4(wpos, 1.0)).xyz;
+
+                        v_world_pos = wpos;
                         v_world_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+                        v_up_dir = up_dir;
+                        v_gust_sheen = macro_gust;
                         vec3 n = normalize(NORMAL);
                         vec3 up_r = abs(n.y) < 0.92 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
                         vec3 tang = normalize(cross(up_r, n));
@@ -1175,21 +1192,32 @@ public partial class MainWorld
                     }
 
                     void fragment() {
+                        float cam_dist = length(v_world_pos - CAMERA_POSITION_WORLD);
+                        float dist_flat = smoothstep(22.0, 95.0, cam_dist);
                         float h0 = frond_leaflet_h(v_uv);
                         float hx = frond_leaflet_h(v_uv + vec2(0.008, 0.0));
                         float hy = frond_leaflet_h(v_uv + vec2(0.0, 0.008));
-                        NORMAL = normalize(NORMAL - normalize(v_tang_view) * ((hx - h0) * 3.2)
-                                                  - normalize(v_bitang_view) * ((hy - h0) * 3.2));
+                        float bump_atten = 1.0 - dist_flat * 0.85;
+                        vec3 n_pert = normalize(NORMAL - normalize(v_tang_view) * ((hx - h0) * 3.2 * bump_atten)
+                                                       - normalize(v_bitang_view) * ((hy - h0) * 3.2 * bump_atten));
+                        vec3 up_view = normalize((VIEW_MATRIX * vec4(normalize(v_up_dir), 0.0)).xyz);
+                        NORMAL = normalize(mix(n_pert, up_view, dist_flat * 0.78));
+
+                        float fwidth_n = length(fwidth(NORMAL));
+                        float fwidth_p = length(fwidth(v_world_pos));
+                        float aa_dist = clamp(max(dist_flat, smoothstep(0.18, 1.65, fwidth_p)), 0.0, 1.0);
 
                         vec3 sun_w = (u_is_radial > 0.5) ? normalize(u_sphere_center - v_world_pos) : normalize(u_sun_dir);
                         float sun_dot = smoothstep(-0.30, 0.75, dot(normalize(v_world_n), sun_w));
                         vec3 cool_deep = COLOR.rgb * vec3(0.46, 0.58, 0.48);
                         vec3 warm_tip = COLOR.rgb * vec3(1.24, 1.28, 0.64) + vec3(0.04, 0.06, 0.01);
                         vec3 col = mix(cool_deep, warm_tip, clamp(v_uv.y * 0.65 + h0 * 0.35, 0.0, 1.0));
-                        ALBEDO = col * (0.58 + 0.42 * sun_dot);
-                        BACKLIGHT = warm_tip * 0.52;
-                        ROUGHNESS = mix(0.68, 0.44, v_uv.y);
-                        SPECULAR = 0.28;
+                        float gust_bright = 1.0 + (v_gust_sheen - 0.5) * 0.14 * v_uv.y * (1.0 - aa_dist * 0.5);
+                        ALBEDO = col * (0.58 + 0.42 * sun_dot) * gust_bright;
+                        BACKLIGHT = mix(col, warm_tip, 0.55) * mix(0.76, 0.32, aa_dist) * (0.38 + 0.62 * v_uv.y);
+                        float base_rough = mix(mix(0.68, 0.38, v_uv.y), 0.78, aa_dist);
+                        ROUGHNESS = clamp(max(base_rough, fwidth_n * 0.65 + aa_dist * 0.32), 0.36, 0.94);
+                        SPECULAR = mix(0.36, 0.16, aa_dist) * (1.0 - clamp(fwidth_n * 0.95, 0.0, 0.75));
                     }
                     """
             }
@@ -1204,7 +1232,7 @@ public partial class MainWorld
             {
                 Code = """
                     shader_type spatial;
-                    render_mode depth_draw_opaque, cull_back, diffuse_burley;
+                    render_mode depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
                     uniform float u_is_radial = 0.0;
                     uniform vec3 u_sphere_center = vec3(0.0);
                     uniform float u_sim_time = 0.0;
@@ -1214,8 +1242,10 @@ public partial class MainWorld
 
                     varying vec2 v_uv;
                     varying vec3 v_world_pos;
+                    varying vec3 v_up_dir;
                     varying vec3 v_tang_view;
                     varying vec3 v_bitang_view;
+                    varying float v_gust_sheen;
 
                     float pampas_plume_h(vec2 uv) {
                         float silk = 0.5 + 0.5 * sin(uv.x * 68.0 + uv.y * 24.0) * cos(uv.y * 86.0);
@@ -1226,15 +1256,31 @@ public partial class MainWorld
                     void vertex() {
                         v_uv = UV;
                         vec3 wroot = MODEL_MATRIX[3].xyz;
-                        float phase = dot(wroot, vec3(0.29, 0.17, 0.23)) + INSTANCE_CUSTOM.x * 6.283185;
-                        float h_factor = pow(clamp(UV.y, 0.0, 1.0), 1.45);
-                        float breeze = sin(u_sim_time * 2.15 + phase + UV.y * 1.8) * 0.22 * u_wind_strength * h_factor;
-                        float ripple = cos(u_sim_time * 4.10 + phase * 1.4 + UV.y * 4.2) * 0.055 * u_wind_strength * h_factor;
-                        VERTEX.x += u_wind_dir.x * breeze + ripple;
-                        VERTEX.z += u_wind_dir.y * breeze + ripple * 0.8;
-                        VERTEX.y -= abs(breeze) * 0.15;
+                        vec3 up_dir = (u_is_radial > 0.5) ? normalize(u_sphere_center - wroot) : vec3(0.0, 1.0, 0.0);
+                        vec3 raw_wind = vec3(u_wind_dir.x, 0.0, u_wind_dir.y);
+                        vec3 wind_tan = raw_wind - up_dir * dot(raw_wind, up_dir);
+                        if (dot(wind_tan, wind_tan) < 1e-5) wind_tan = cross(up_dir, vec3(0.37, 0.81, -0.45));
+                        vec3 wind_dir = normalize(wind_tan);
+                        vec3 cross_wind = normalize(cross(up_dir, wind_dir));
 
-                        v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+                        float phase = dot(wroot, vec3(0.29, 0.17, 0.23)) + INSTANCE_CUSTOM.x * 6.283185;
+                        float adv = dot(wroot, wind_dir) * 0.085 - u_sim_time * 1.05 + INSTANCE_CUSTOM.x * 6.283185;
+                        float macro_gust = 0.5 + 0.5 * (0.56 * sin(adv) + 0.30 * sin(adv * 2.17 + 0.91) + 0.14 * cos(adv * 3.83 - 1.21));
+                        float cross_eddy = sin(dot(wroot, cross_wind) * 0.18 - u_sim_time * 1.60 + phase * 0.7);
+                        float h = clamp(UV.y, 0.0, 1.0);
+                        float h_factor = pow(h, 1.45);
+                        float breeze = (0.18 + 0.82 * macro_gust) * 0.24 * u_wind_strength * h_factor;
+                        float ripple = cos(u_sim_time * 4.55 + phase * 1.4 + UV.y * 4.2 + UV.x * 3.1) * 0.055 * u_wind_strength * h_factor;
+
+                        vec3 wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+                        wpos += wind_dir * (breeze + ripple)
+                              + cross_wind * (cross_eddy * 0.065 * u_wind_strength * h_factor)
+                              - up_dir * (abs(breeze) * 0.18);
+                        VERTEX = (inverse(MODEL_MATRIX) * vec4(wpos, 1.0)).xyz;
+
+                        v_world_pos = wpos;
+                        v_up_dir = up_dir;
+                        v_gust_sheen = macro_gust;
                         vec3 n = normalize(NORMAL);
                         vec3 up_r = abs(n.y) < 0.92 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
                         vec3 tang = normalize(cross(up_r, n));
@@ -1243,19 +1289,34 @@ public partial class MainWorld
                     }
 
                     void fragment() {
+                        float t = clamp(v_uv.y, 0.0, 1.0);
+                        float cam_dist = length(v_world_pos - CAMERA_POSITION_WORLD);
+                        float dist_flat = smoothstep(22.0, 95.0, cam_dist);
                         float h0 = pampas_plume_h(v_uv);
                         float hx = pampas_plume_h(v_uv + vec2(0.008, 0.0));
                         float hy = pampas_plume_h(v_uv + vec2(0.0, 0.008));
-                        NORMAL = normalize(NORMAL - normalize(v_tang_view) * ((hx - h0) * 3.0)
-                                                  - normalize(v_bitang_view) * ((hy - h0) * 3.0));
+                        float bump_atten = 1.0 - dist_flat * 0.85;
+                        vec3 n_pert = normalize(NORMAL - normalize(v_tang_view) * ((hx - h0) * 3.0 * bump_atten)
+                                                       - normalize(v_bitang_view) * ((hy - h0) * 3.0 * bump_atten));
+                        vec3 up_view = normalize((VIEW_MATRIX * vec4(normalize(v_up_dir), 0.0)).xyz);
+                        NORMAL = normalize(mix(n_pert, up_view, dist_flat * 0.82));
 
-                        float is_plume = smoothstep(0.45, 0.56, v_uv.y);
+                        float fwidth_n = length(fwidth(NORMAL));
+                        float fwidth_p = length(fwidth(v_world_pos));
+                        float aa_dist = clamp(max(dist_flat, smoothstep(0.18, 1.65, fwidth_p)), 0.0, 1.0);
+
+                        float is_plume = smoothstep(0.45, 0.56, t);
+                        float root_ao = mix(0.44, 1.0, smoothstep(0.0, 0.44, t));
                         vec3 blade_col = mix(vec3(0.24, 0.36, 0.16), vec3(0.54, 0.62, 0.30), h0);
                         vec3 plume_col = mix(COLOR.rgb * vec3(0.76, 0.72, 0.68), COLOR.rgb * vec3(1.12, 1.08, 0.98), h0);
-                        ALBEDO = mix(blade_col, plume_col, is_plume);
-                        BACKLIGHT = plume_col * (0.48 * is_plume);
-                        ROUGHNESS = mix(0.74, 0.56, is_plume);
-                        SPECULAR = 0.20;
+                        vec3 col = mix(blade_col, plume_col, is_plume);
+                        float gust_bright = 1.0 + (v_gust_sheen - 0.5) * 0.16 * t * (1.0 - aa_dist * 0.5);
+                        ALBEDO = col * root_ao * gust_bright;
+                        AO = root_ao;
+                        BACKLIGHT = mix(blade_col * 0.92, plume_col * 1.05, is_plume) * mix(0.78, 0.34, aa_dist) * (0.40 + 0.60 * t);
+                        float base_rough = mix(mix(0.68, 0.48, is_plume), 0.80, aa_dist);
+                        ROUGHNESS = clamp(max(base_rough, fwidth_n * 0.65 + aa_dist * 0.32), 0.44, 0.94);
+                        SPECULAR = mix(0.32, 0.14, aa_dist) * (1.0 - clamp(fwidth_n * 0.95, 0.0, 0.75));
                     }
                     """
             }

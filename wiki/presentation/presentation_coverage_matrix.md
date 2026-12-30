@@ -24,11 +24,11 @@ This living matrix tracks the **bi-directional actualization** between pure C# s
 
 ## 1. Systemic Coverage Dashboard
 
-> **Scope Note:** `scripts/audit_bridge_coverage.ps1` dynamically audits all `177` matrix rows in `Sections 2.1–2.6` (plus the `22` legacy bridge checks), currently tracking **`170` `🟢` Rendered** and **`7` `🟡` In-Flight** rows (all `7` `🟡` rows live in Section 2.5).
+> **Scope Note:** `scripts/audit_bridge_coverage.ps1` dynamically audits all `179` matrix rows in `Sections 2.1–2.6` (plus the `22` legacy bridge checks), currently tracking **`172` `🟢` Rendered** and **`7` `🟡` In-Flight** rows (all `7` `🟡` rows live in Section 2.5).
 
 ```mermaid
-pie title Presentation Actualization Status (177 Tracked Matrix Rows)
-    "🟢 Fully Rendered & Verified" : 170
+pie title Presentation Actualization Status (179 Tracked Matrix Rows)
+    "🟢 Fully Rendered & Verified" : 172
     "🟡 Core Ready (Presentation Hook In Flight)" : 7
     "⚪ Simulation Staged / Planned" : 0
 ```
@@ -248,6 +248,8 @@ pie title Presentation Actualization Status (177 Tracked Matrix Rows)
 | **Star-Iron Astrolabes** | `Physics/StarIronAstrolabeEngine.cs` | `MainWorld.StarIronAstrolabes.cs` (`MainWorld.StarIronAstrolabes.Meshes.cs`, `ArrayMesh`, `Label3D`, `/astrolabe`, `F3`) | 🟢 Fully Rendered | Gimballed star-iron ley-compass rings, runic vernier precession & deep-delve ore-vein triangulation with Law XIV fantasy CW meshes, `UnifiedPotentialField` + `CausalFluxBus` coupling, and Invariant VI tests (0B steady-state GC). |
 | **Runestone Tide Weirs** | `Physics/RunestoneTideWeirEngine.cs` | `MainWorld.RunestoneTideWeirs.cs` (`MainWorld.RunestoneTideWeirs.Meshes.cs`, `ArrayMesh`, `Label3D`, `/tideweir`, `F3`) | 🟢 Fully Rendered | Notched basalt weir crests, Torricelli spillway crest discharge, counterweighted flood-gate leaves & sluice-hammer surges with Law XIV fantasy CW meshes, `DfPressurizedHydrologyEngine` + `CausalFluxBus` coupling, and Invariant VI tests (0B steady-state GC). |
 | **Amber Fume Alembics** | `Physics/AmberFumeAlembicEngine.cs` | `MainWorld.AmberFumeAlembics.cs` (`MainWorld.AmberFumeAlembics.Meshes.cs`, `ArrayMesh`, `Label3D`, `/alembic`, `F3`) | 🟢 Fully Rendered | Boiling amber-resin retorts, coiled copper serpentine vapor condensers, pressure seals & spore-tincture drips with Law XIV fantasy CW meshes, `DfThermodynamicsEngine` + `CausalFluxBus` coupling, and Invariant VI tests (0B steady-state GC). |
+| **Quicksilver Pendulum Clocks** | `Physics/QuicksilverPendulumClockEngine.cs` | `MainWorld.QuicksilverPendulumClocks.cs` (`MainWorld.QuicksilverPendulumClocks.Meshes.cs`, `ArrayMesh`, `Label3D`, `/pendulumclock`, `F3`) | 🟢 Fully Rendered | Temperature-compensated quicksilver bob pendulums, anchor-escapement gear trains, torsion-spring counterweight drums, flared chime bells & rune-watch cadence sync with Law XIV fantasy CW meshes, `VolumetricAcousticWaveEngine` + `CausalFluxBus` coupling, and Invariant VI tests (0B steady-state GC). |
+| **Basalt Slag Granulators** | `Physics/BasaltSlagGranulatorEngine.cs` | `MainWorld.BasaltSlagGranulators.cs` (`MainWorld.BasaltSlagGranulators.Meshes.cs`, `ArrayMesh`, `Label3D`, `/slaggranulator`, `F3`) | 🟢 Fully Rendered | Molten basalt-slag sluice jets, quench-trough thermal shattering, rotating verdigris bronze sieve drums, mortar-sand hoppers & steam-plume boil-off with Law XIV fantasy CW meshes, `DfThermodynamicsEngine` + `CausalFluxBus` coupling, and Invariant VI tests (0B steady-state GC). |
 
 ---
 

@@ -122,6 +122,8 @@ public partial class MainWorld
         RenderStarIronAstrolabes();
         RenderRunestoneTideWeirs();
         RenderAmberFumeAlembics();
+        RenderQuicksilverPendulumClocks();
+        RenderBasaltSlagGranulators();
         ProcessHeroFluidAndCaveInEvents();
         if (_fluidVfxSite != null)
         {

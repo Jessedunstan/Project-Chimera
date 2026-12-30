@@ -283,6 +283,8 @@ public partial class MainWorld
         InitStarIronAstrolabes();
         InitRunestoneTideWeirs();
         InitAmberFumeAlembics();
+        InitQuicksilverPendulumClocks();
+        InitBasaltSlagGranulators();
         if (_isRadialHollowEarthMode)
         {
             InitRadialHollowEarth();

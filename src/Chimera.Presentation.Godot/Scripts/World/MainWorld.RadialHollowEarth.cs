@@ -50,14 +50,20 @@ public partial class MainWorld
     private const int RadialMaxStreamCarvesPerTick = 12;
     private const double RadialMaxStreamCarveBudgetMs = 3.5;
     private const int RadialMaxRemeshChunksPerTick = 6;
+    private const double RadialMaxRemeshBudgetMs = 2.8;
     private const int MaxRadialGpuUploadsPerFrame = 8;
-    private const int MaxRadialRecycledChunkNodes = 512;
+    private const double MaxRadialGpuUploadBudgetMs = 2.8;
+    private const int MaxRadialRecycledChunkNodes = 768;
     private const int RadialUnloadChunkDistance = 9;
     private const int RadialMaxChunkCountBeforePrune = 1200;
     private const int RadialMaxFluidRenderInstances = 512;
     private const float RadialFarShellHoleRadiusMeters = 104.0f;
+    private const float RadialShellWaterFadeBandMeters = 16.0f;
 
     private static readonly StringName UniformPlayerPos = new("u_player_pos");
+    private static readonly StringName UniformInnerHoleRadius = new("u_inner_hole_radius");
+    private static readonly StringName UniformShellHoleRadius = new("u_shell_hole_radius");
+    private static readonly StringName UniformFadeBandMeters = new("u_fade_band_m");
     private static readonly RadialSurfaceStreamConfig s_radialSurfaceStreamConfig = new(
         tangentialRadiusChunks: RadialActiveStreamChunkRadius,
         surfaceDepthChunks: 2,
@@ -73,6 +79,8 @@ public partial class MainWorld
     private readonly object _radialSnapshotLock = new();
     private readonly object _radialInputLock = new();
     private readonly System.Diagnostics.Stopwatch _radialStreamWatch = new();
+    private readonly System.Diagnostics.Stopwatch _radialRemeshWatch = new();
+    private readonly System.Diagnostics.Stopwatch _radialGpuUploadWatch = new();
 
     private HollowSphereConfig _radialHollowConfig;
     private HollowEarthSimulationLoop? _radialHollowLoop;
@@ -90,20 +98,21 @@ public partial class MainWorld
     private readonly HollowEarthEntityState[] _radialEntitiesSnapshot = new HollowEarthEntityState[HollowEarthSimulationLoop.DefaultMaxEntities];
     private readonly List<RadialFluidRenderCell> _radialFluidCellsScratch = new(2048);
     private readonly List<RadialFluidRenderCell> _radialFluidSnapshot = new(2048);
-    private readonly List<ChunkMeshData> _radialPendingMeshesScratch = new(64);
-    private readonly Dictionary<ChunkCoord, ChunkMeshData> _radialPendingByCoord = new(64);
-    private readonly List<(ChunkCoord Coord, ChunkMeshData Mesh, float DistSq)> _radialMainUploadScratch = new(64);
+    private readonly List<ChunkMeshData> _radialPendingMeshesScratch = new(128);
+    private readonly Dictionary<ChunkCoord, ChunkMeshData> _radialPendingByCoord = new(1280);
+    private readonly List<(ChunkCoord Coord, ChunkMeshData Mesh, float DistSq)> _radialMainUploadScratch = new(1280);
     private readonly List<(ChunkCoord Coord, VoxelChunk Chunk, float DistSq)> _radialDirtyRemeshScratch = new(1280);
     private readonly ChunkNeighborhood _radialRemeshNeighborhood = new();
     private readonly List<ChunkCoord> _radialLoadedChunks = new(1280);
     private readonly List<ChunkCoord> _radialPruneAllScratch = new(1280);
-    private readonly List<ChunkCoord> _radialUnloadedForRender = new(128);
-    private readonly List<ChunkCoord> _radialUnloadedRenderScratch = new(128);
+    private readonly List<ChunkCoord> _radialUnloadedForRender = new(256);
+    private readonly List<ChunkCoord> _radialUnloadedRenderScratch = new(1280);
     private readonly RadialSurfaceChunkPlanner _radialSurfacePlanner = new(capacity: 2048);
     private readonly ChunkCoord[] _radialPlannedChunksScratch = new ChunkCoord[768];
     private int _radialPlannedChunkCount;
     private int _radialLastStreamRadius = -1;
     private ChunkCoord _radialLastStreamCenterChunk = new(int.MaxValue, int.MaxValue, int.MaxValue);
+    private SVector3 _radialLastStreamVelocity;
     private bool _radialStreamRingComplete;
 
     // Main-thread Godot nodes & RenderingServer RIDs
@@ -129,8 +138,8 @@ public partial class MainWorld
         """;
 
     private ShaderMaterial? _radialTerrainMaterial;
-    private readonly Dictionary<ChunkCoord, (MeshInstance3D Instance, Rid MeshRid)> _radialChunkRids = new(64);
-    private readonly Queue<(MeshInstance3D Instance, Rid MeshRid)> _radialRecycledChunkNodes = new(128);
+    private readonly Dictionary<ChunkCoord, (MeshInstance3D Instance, Rid MeshRid)> _radialChunkRids = new(1280);
+    private readonly Queue<(MeshInstance3D Instance, Rid MeshRid)> _radialRecycledChunkNodes = new(MaxRadialRecycledChunkNodes);
     private RadialFloraField? _radialFloraFieldStaging;
     private Task<(bool Recentered, RadialFloraField Staging)>? _radialFloraRecenterTask;
     private SVector3 _radialFloraActiveDir = -SVector3.UnitY;
@@ -259,6 +268,7 @@ public partial class MainWorld
             _radialLoadedChunks.Clear();
             _radialUnloadedForRender.Clear();
             _radialLastStreamCenterChunk = new ChunkCoord(int.MaxValue, int.MaxValue, int.MaxValue);
+            _radialLastStreamVelocity = SVector3.Zero;
             _radialStreamRingComplete = false;
             _radialLastFluidSamplePos = new SVector3(float.NaN, float.NaN, float.NaN);
             _radialFloraRecenterTask = null;
@@ -399,7 +409,7 @@ public partial class MainWorld
         }
     }
 
-    private int StreamRadialChunksAroundUnsafe(SVector3 centerPos, int chunkRadius, int maxCarves)
+    private int StreamRadialChunksAroundUnsafe(SVector3 centerPos, int chunkRadius, int maxCarves, SVector3 velocity = default)
     {
         if (_radialHollowLoop == null || !_radialHollowLoop.World.StreamsChunks) return 0;
 
@@ -419,7 +429,11 @@ public partial class MainWorld
             return 0;
         }
 
-        if (!centerChunk.Equals(_radialLastStreamCenterChunk) || _radialLastStreamRadius != effectiveTangRadius)
+        bool velocityShiftedWhileCarving = !_radialStreamRingComplete &&
+            SVector3.DistanceSquared(velocity, _radialLastStreamVelocity) > 64.0f;
+        if (!centerChunk.Equals(_radialLastStreamCenterChunk) ||
+            _radialLastStreamRadius != effectiveTangRadius ||
+            velocityShiftedWhileCarving)
         {
             var cfg = effectiveTangRadius == s_radialSurfaceStreamConfig.TangentialRadiusChunks
                 ? s_radialSurfaceStreamConfig
@@ -438,9 +452,11 @@ public partial class MainWorld
                 in cfg,
                 hasActivePlanetoid: hasActivePlanetoid,
                 planetoidCenter: pCenter,
-                planetoidRetentionRadius: pKeepR);
+                planetoidRetentionRadius: pKeepR,
+                velocity: velocity);
             _radialLastStreamCenterChunk = centerChunk;
             _radialLastStreamRadius = effectiveTangRadius;
+            _radialLastStreamVelocity = velocity;
             _radialStreamRingComplete = false;
         }
 
@@ -635,10 +651,14 @@ public partial class MainWorld
                     Chimera.Core.Simulation.CausalFluxKind.HydrologyPressure, sourcePillarId: 3));
             }
 
+            SVector3 activeStreamVelocity = _radialHollowLoop.IsRidingFlyingMount
+                ? _radialHollowLoop.FlyingMount.Velocity
+                : _radialHollowLoop.PlayerBody.Velocity;
             int newlyCarved = StreamRadialChunksAroundUnsafe(
                 _radialHollowLoop.PlayerBody.Position,
                 RadialActiveStreamChunkRadius,
-                maxCarves: RadialMaxStreamCarvesPerTick);
+                maxCarves: RadialMaxStreamCarvesPerTick,
+                velocity: activeStreamVelocity);
 
             if (_radialHollowLoop.World.ChunkCount > RadialMaxChunkCountBeforePrune ||
                 _radialLoadedChunks.Count > 1100)
@@ -875,7 +895,6 @@ public partial class MainWorld
         ApplyRadialHollowEarthOverworldIsolation();
 
         RadialHollowSnapshotState snap;
-        _radialUnloadedRenderScratch.Clear();
         _radialMainUploadScratch.Clear();
         int uploadCount = 0;
         lock (_radialSnapshotLock)
@@ -887,7 +906,7 @@ public partial class MainWorld
                 for (int i = 0; i < _radialUnloadedForRender.Count; i++)
                 {
                     ChunkCoord uc = _radialUnloadedForRender[i];
-                    if (!_radialPendingByCoord.ContainsKey(uc))
+                    if (!_radialPendingByCoord.ContainsKey(uc) && !ContainsChunkCoord(_radialUnloadedRenderScratch, uc))
                     {
                         _radialUnloadedRenderScratch.Add(uc);
                     }
@@ -946,22 +965,7 @@ public partial class MainWorld
             }
         }
 
-        if (_radialUnloadedRenderScratch.Count > 0)
-        {
-            for (int i = 0; i < _radialUnloadedRenderScratch.Count; i++)
-            {
-                ChunkCoord unloadedCoord = _radialUnloadedRenderScratch[i];
-                RecycleOrFreeRadialChunkNode(unloadedCoord);
-            }
-            _radialUnloadedRenderScratch.Clear();
-        }
-
-        for (int i = 0; i < uploadCount; i++)
-        {
-            UploadRadialChunkMesh(_radialMainUploadScratch[i].Coord, _radialMainUploadScratch[i].Mesh);
-            _radialMainUploadScratch[i].Mesh.ReturnToPool();
-        }
-        _radialMainUploadScratch.Clear();
+        int uploadedCount = ProcessRadialChunkEvictionsAndUploadsWithBudget(uploadCount);
 
         if (_radialDragonSunLight != null && IsInstanceValid(_radialDragonSunLight))
         {
@@ -997,7 +1001,10 @@ public partial class MainWorld
         var gPlayerPos = new GVector3(snap.PlayerBody.Position.X, snap.PlayerBody.Position.Y, snap.PlayerBody.Position.Z);
         _radialFarShellMaterial?.SetShaderParameter(UniformPlayerPos, gPlayerPos);
         _radialWaterShellMaterial?.SetShaderParameter(UniformPlayerPos, gPlayerPos);
+        _radialChunkWaterMaterial?.SetShaderParameter(UniformPlayerPos, gPlayerPos);
         _radialHorizonSilhouetteMaterial?.SetShaderParameter(UniformPlayerPos, gPlayerPos);
+        SyncRadialWaterShellHoleUniforms(_radialWaterShellMaterial);
+        SyncRadialWaterShellHoleUniforms(_radialChunkWaterMaterial);
 
         float sunPulseAmp = _radialHollowConfig.InnerRadius >= 1500.0f ? 0.025f : 0.12f;
         float haloPulseAmp = _radialHollowConfig.InnerRadius >= 1500.0f ? 0.020f : 0.08f;
@@ -1013,7 +1020,7 @@ public partial class MainWorld
         }
 
         UpdateRadialEcologyMultiMeshes(snap.EntityCount);
-        UpdateRadialTreesAsyncOrThrottled(snap.PlayerBody.Position, uploadCount);
+        UpdateRadialTreesAsyncOrThrottled(snap.PlayerBody.Position, uploadedCount);
         UpdateRadialFloraHarvestVisuals();
         UpdateRadialFarLodAndOcclusion(snap.PlayerBody.Position);
 

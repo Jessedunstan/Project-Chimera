@@ -165,6 +165,8 @@ public partial class MainWorld
         if (verb == "/astrolabe" && TryHandleStarIronAstrolabeCommand(parts)) return;
         if (verb == "/tideweir" && TryHandleRunestoneTideWeirCommand(parts)) return;
         if (verb == "/alembic" && TryHandleAmberFumeAlembicCommand(parts)) return;
+        if (verb == "/pendulumclock" && TryHandleQuicksilverPendulumClockCommand(parts)) return;
+        if (verb == "/slaggranulator" && TryHandleBasaltSlagGranulatorCommand(parts)) return;
         if (HandleMultiplayerPortalCommand(parts)) return;
         if (!isSlashCommand && TryHandleVoiceCommandFallback(dispatchCmd)) return;
         if (TryAnswerUnknownVoiceLine(cmd)) return;
