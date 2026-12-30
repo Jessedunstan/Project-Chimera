@@ -1064,6 +1064,21 @@ public sealed class HollowEarthSimulationLoop
     }
 
     /// <summary>
+    /// Runs a deterministic, bounded pre-spawn hydrological &amp; surface erosion warmup so rivers,
+    /// waterfalls, lakes, and eroded soil channels are settled before handing control to the player.
+    /// </summary>
+    public RadialHydrologyWarmupReceipt RunPreSpawnHydrologyWarmup(
+        int maxTicks = 48,
+        double maxBudgetMs = 40.0,
+        bool enableChannelErosion = true) =>
+        FluidSimulator.RunPreSpawnHydrologyAndErosionWarmup(
+            World,
+            maxTicks: maxTicks,
+            maxBudgetMs: maxBudgetMs,
+            playerPosition: _playerBody.Position,
+            enableChannelErosion: enableChannelErosion);
+
+    /// <summary>
     /// Applies a kinetic combat strike to the entity at <paramref name="entityIndex"/>,
     /// computing HP damage from striker kinetic energy and applying both tangential and radial-inward impulse
     /// relative to the entity's local radial basis. Allocates 0 bytes.

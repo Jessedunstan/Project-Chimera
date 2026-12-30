@@ -83,71 +83,7 @@ public partial class MainWorld
         EmitQuad(b1, t1, t2, b2, botCol, topCol, topCol, botCol, GVector3.Right);
     }
 
-    private static ArrayMesh BuildOrganicCanopyClusterMesh()
-    {
-        var st = new SurfaceTool();
-        st.Begin(Mesh.PrimitiveType.Triangles);
-
-        // 3 visible angled dark-bark sub-branches radiating from the crown base
-        GColor barkBot = new(0.14f, 0.09f, 0.07f, 1.0f), barkTop = new(0.24f, 0.16f, 0.11f, 1.0f);
-        for (int b = 0; b < 3; b++)
-        {
-            float yaw = 0.35f + b * (TwoPiTrees / 3.0f);
-            GVector3 bCenter = new(MathF.Sin(yaw) * 0.32f, -0.15f, MathF.Cos(yaw) * 0.32f);
-            EmitFacetedBoxCw(st, bCenter, new GVector3(0.09f, 0.40f, 0.09f), yaw, pitch: 0.74f, barkBot, barkTop, topTaper: 0.54f);
-        }
-
-        // 26 overlapping asymmetric multi-tiered leaf clusters with strong cavity AO
-        for (int i = 0; i < 26; i++)
-        {
-            float h0 = MathF.Sin(i * 12.9898f + 4.14f) * 43758.5453f, r0 = h0 - MathF.Floor(h0);
-            float h1 = MathF.Sin(i * 78.233f + 1.97f) * 28411.317f, r1 = h1 - MathF.Floor(h1);
-            float a, radial, yPos, tierScale;
-            if (i < 11)
-            {
-                a = (i / 11.0f) * TwoPiTrees + (r0 - 0.5f) * 0.36f;
-                radial = 0.72f + r1 * 0.36f; yPos = -0.04f + (r0 - 0.35f) * 0.18f; tierScale = 1.06f;
-            }
-            else if (i < 20)
-            {
-                a = ((i - 11) / 9.0f) * TwoPiTrees + 0.38f + (r0 - 0.5f) * 0.42f;
-                radial = 0.38f + r1 * 0.28f; yPos = 0.17f + r0 * 0.15f; tierScale = 0.96f;
-            }
-            else
-            {
-                a = ((i - 20) / 6.0f) * TwoPiTrees + 0.22f + (r0 - 0.5f) * 0.48f;
-                radial = 0.06f + r1 * 0.24f; yPos = 0.36f + r0 * 0.18f; tierScale = 0.86f;
-            }
-            EmitVoxelLeafCluster(st, i, a, radial, yPos, tierScale, r0, r1);
-        }
-        return st.Commit();
-    }
-
-    private static void EmitVoxelLeafCluster(
-        SurfaceTool st, int idx, float angle, float radial, float yPos, float tierScale, float r0, float r1)
-    {
-        GVector3 center = new(MathF.Cos(angle) * radial, yPos, MathF.Sin(angle) * radial);
-        float hx = (0.22f + r0 * 0.11f) * tierScale;
-        float hy = (0.13f + r1 * 0.07f) * tierScale;
-        float hz = (0.21f + ((r0 + r1) * 0.5f) * 0.10f) * tierScale;
-        float yaw = angle + (r0 - 0.5f) * 0.65f;
-        float pitch = (r1 - 0.5f) * 0.26f;
-
-        int pal = idx % 3;
-        // Rich cavity-to-crown neutral AO gradient so InstanceColor + Voronoi bump + underside glow read cleanly.
-        float aoDeep = 0.36f + pal * 0.03f;
-        float aoMid = 0.68f + pal * 0.03f;
-        float aoTop = 0.94f + pal * 0.03f;
-        GColor deepCol = new(aoDeep, aoDeep, aoDeep, 1.0f);
-        GColor midCol = new(aoMid, aoMid, aoMid, 1.0f);
-        GColor topCol = new(aoTop, aoTop, aoTop, 1.0f);
-
-        // 3-tier organic stepped foliage cluster (lower skirt + core lobe + beveled crown tuft)
-        EmitFacetedBoxCw(st, center - new GVector3(0f, hy * 0.38f, 0f), new GVector3(hx * 1.12f, hy * 0.48f, hz * 1.10f), yaw - 0.22f, pitch * 0.4f, deepCol, midCol, topTaper: 0.94f);
-        EmitFacetedBoxCw(st, center, new GVector3(hx, hy, hz), yaw, pitch, midCol, topCol, topTaper: 0.88f);
-        GVector3 stepCenter = center + new GVector3((r0 - 0.5f) * 0.12f, hy * 0.94f, (r1 - 0.5f) * 0.12f);
-        EmitFacetedBoxCw(st, stepCenter, new GVector3(hx * 0.64f, hy * 0.58f, hz * 0.62f), yaw + 0.36f, pitch * 0.5f, midCol, topCol, topTaper: 0.80f);
-    }
+    private static ArrayMesh BuildOrganicCanopyClusterMesh() => BuildAlphaCutoutCanopyClusterMesh();
 
     private static ArrayMesh BuildOctagonalLeafCardMesh()
     {
@@ -185,11 +121,11 @@ public partial class MainWorld
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
 
-        const int radialSegs = 24;
-        const int upperRings = 6;
-        const int gillRings = 5;
+        const int radialSegs = 32;
+        const int upperRings = 5;
+        const int gillRings = 4;
 
-        // Upper parabolic umbonate bell with 12-flute scalloped margin
+        // Upper multi-ring organic bell/dome profile with smoothly undulating margin
         for (int r = 0; r < upperRings; r++)
         {
             float f0 = (float)r / upperRings;
@@ -209,7 +145,7 @@ public partial class MainWorld
             }
         }
 
-        // Underside flared gills radiating from inner stalk collar to scalloped rim
+        // Smooth concave underside gill vault radiating from inner stalk collar to undulating rim
         for (int r = 0; r < gillRings; r++)
         {
             float f0 = (float)r / gillRings;
@@ -219,10 +155,10 @@ public partial class MainWorld
                 float p0 = TwoPiTrees * s / radialSegs;
                 float p1 = TwoPiTrees * (s + 1) / radialSegs;
 
-                EvalMushroomGill(f0, p0, s, out GVector3 a, out GVector3 na, out GColor ca, out GVector2 uva);
-                EvalMushroomGill(f1, p0, s, out GVector3 b, out GVector3 nb, out GColor cb, out GVector2 uvb);
-                EvalMushroomGill(f1, p1, s + 1, out GVector3 c, out GVector3 nc, out GColor cc, out GVector2 uvc);
-                EvalMushroomGill(f0, p1, s + 1, out GVector3 d, out GVector3 nd, out GColor cd, out GVector2 uvd);
+                EvalMushroomGill(f0, p0, out GVector3 a, out GVector3 na, out GColor ca, out GVector2 uva);
+                EvalMushroomGill(f1, p0, out GVector3 b, out GVector3 nb, out GColor cb, out GVector2 uvb);
+                EvalMushroomGill(f1, p1, out GVector3 c, out GVector3 nc, out GColor cc, out GVector2 uvc);
+                EvalMushroomGill(f0, p1, out GVector3 d, out GVector3 nd, out GColor cd, out GVector2 uvd);
 
                 EmitTriCwUv(st, a, b, c, na, nb, nc, ca, cb, cc, uva, uvb, uvc);
                 EmitTriCwUv(st, a, c, d, na, nc, nd, ca, cc, cd, uva, uvc, uvd);
@@ -232,40 +168,126 @@ public partial class MainWorld
         return st.Commit();
     }
 
+    private static void EvalMushroomRimShape(float phi, out float marginRadius, out float marginY)
+    {
+        marginRadius = 1.0f + 0.045f * MathF.Cos(4.0f * phi + 0.35f) + 0.025f * MathF.Sin(7.0f * phi - 0.6f);
+        marginY = -0.04f + 0.040f * MathF.Sin(5.0f * phi + 0.45f) + 0.024f * MathF.Cos(3.0f * phi - 0.8f);
+    }
+
+    private static GVector3 EvalMushroomUpperPoint(float f, float phi)
+    {
+        EvalMushroomRimShape(phi, out float marginRadius, out float marginY);
+        float flare = f * f;
+        float r = MathF.Max(0.002f, MathF.Sin(f * MathF.PI * 0.5f) * (1.0f + (marginRadius - 1.0f) * flare));
+        float dome = 0.92f * MathF.Pow(MathF.Max(0.0f, MathF.Cos(f * MathF.PI * 0.5f)), 0.78f);
+        float umbo = 0.14f * MathF.Exp(-flare * 6.5f) * (1.0f - flare);
+        float y = dome + umbo + marginY * flare;
+        return new GVector3(MathF.Cos(phi) * r, y, MathF.Sin(phi) * r);
+    }
+
     private static void EvalMushroomUpper(float f, float phi, out GVector3 pos, out GVector3 normal, out GColor col, out GVector2 uv)
     {
-        float flute = MathF.Cos(12.0f * phi);
-        float flare = f * f;
-        float r = MathF.Max(0.002f, f * (1.0f + 0.08f * flare * flute));
-        float umbo = 0.24f * MathF.Exp(-f * f * 9.0f);
-        float y = 0.62f * (1.0f - f * f) + umbo + 0.085f * flare * MathF.Sin(12.0f * phi);
+        pos = EvalMushroomUpperPoint(f, phi);
+        if (f < 0.015f)
+        {
+            normal = GVector3.Up;
+        }
+        else
+        {
+            const float epsF = 0.012f;
+            const float epsP = 0.02f;
+            float fLo = MathF.Max(0.0f, f - epsF);
+            float fHi = MathF.Min(1.0f, f + epsF);
+            GVector3 df = EvalMushroomUpperPoint(fHi, phi) - EvalMushroomUpperPoint(fLo, phi);
+            GVector3 dp = EvalMushroomUpperPoint(f, phi + epsP) - EvalMushroomUpperPoint(f, phi - epsP);
+            normal = dp.Cross(df);
+            normal = normal.LengthSquared() > 1e-8f ? normal.Normalized() : GVector3.Up;
+        }
 
-        float cosP = MathF.Cos(phi);
-        float sinP = MathF.Sin(phi);
-        pos = new GVector3(cosP * r, y, sinP * r);
-        normal = new GVector3(cosP * (0.45f + 0.55f * f), 0.85f - 0.35f * f, sinP * (0.45f + 0.55f * f)).Normalized();
-        float ao = Math.Clamp(0.68f + 0.30f * (1.0f - f) + 0.08f * flute * flare, 0.50f, 1.02f);
+        float flare = f * f;
+        float ao = Math.Clamp(0.88f - 0.24f * flare, 0.58f, 0.92f);
         col = new GColor(ao, ao, ao, 1.0f);
         uv = new GVector2(phi / TwoPiTrees, Math.Clamp(0.05f + 0.63f * flare, 0.0f, 0.68f));
     }
 
-    private static void EvalMushroomGill(float f, float phi, int segIndex, out GVector3 pos, out GVector3 normal, out GColor col, out GVector2 uv)
+    private static GVector3 EvalMushroomGillPoint(float f, float phi)
     {
-        float flute = MathF.Cos(12.0f * phi);
-        float flare = f * f;
-        float r = 0.14f + (1.0f - 0.14f) * f * (1.0f + 0.08f * flare * flute);
-        bool isGillCrest = (segIndex & 1) == 0;
-        float gillDepth = (isGillCrest ? -0.14f : 0.03f) * MathF.Sin(f * MathF.PI);
-        float rimY = 0.085f * flare * MathF.Sin(12.0f * phi);
-        float archY = -0.16f + 0.16f * f + rimY + gillDepth;
+        EvalMushroomRimShape(phi, out float marginRadius, out float marginY);
+        float r = 0.14f + (marginRadius - 0.14f) * f;
+        float sinArch = MathF.Sin(f * MathF.PI);
+        float archY = -0.18f * (1.0f - f) + marginY * f + 0.16f * sinArch + 0.006f * MathF.Sin(12.0f * phi) * sinArch;
+        return new GVector3(MathF.Cos(phi) * r, archY, MathF.Sin(phi) * r);
+    }
 
-        float cosP = MathF.Cos(phi);
-        float sinP = MathF.Sin(phi);
-        pos = new GVector3(cosP * r, archY, sinP * r);
-        normal = new GVector3(cosP * 0.28f, -0.92f, sinP * 0.28f).Normalized();
-        float ao = isGillCrest ? 1.02f : 0.48f;
+    private static void EvalMushroomGill(float f, float phi, out GVector3 pos, out GVector3 normal, out GColor col, out GVector2 uv)
+    {
+        pos = EvalMushroomGillPoint(f, phi);
+        const float epsF = 0.015f;
+        const float epsP = 0.02f;
+        float fLo = MathF.Max(0.0f, f - epsF);
+        float fHi = MathF.Min(1.0f, f + epsF);
+        GVector3 df = EvalMushroomGillPoint(fHi, phi) - EvalMushroomGillPoint(fLo, phi);
+        GVector3 dp = EvalMushroomGillPoint(f, phi + epsP) - EvalMushroomGillPoint(f, phi - epsP);
+        normal = df.Cross(dp);
+        normal = normal.LengthSquared() > 1e-8f ? normal.Normalized() : GVector3.Down;
+
+        float ao = Math.Clamp(0.56f + 0.30f * MathF.Sin(f * MathF.PI) + 0.14f * f, 0.52f, 0.88f);
         col = new GColor(ao, ao, ao, 1.0f);
-        uv = new GVector2(phi / TwoPiTrees, isGillCrest ? 0.98f : 0.76f);
+        uv = new GVector2(phi / TwoPiTrees, Math.Clamp(0.78f + 0.18f * MathF.Sin(f * MathF.PI * 0.65f), 0.76f, 0.96f));
+    }
+
+    private static ArrayMesh BuildBioluminescentMushroomStemMesh(float baseRadius = 0.34f, float topRadius = 0.15f, float height = 1.0f, int radialSegs = 16)
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+
+        const int vSegs = 7;
+        const float minF = -0.20f;
+        const float fSpan = 1.20f;
+        GColor baseStemCol = new(0.32f, 0.24f, 0.42f, 1.0f);
+        GColor gillStemCol = new(0.48f, 0.34f, 0.58f, 1.0f);
+
+        static void EvalStemVertex(
+            float f, float angle, float rBase, float rTop, float h, GColor botCol, GColor topCol,
+            out GVector3 pos, out GVector3 normal, out GColor col, out GVector2 uv)
+        {
+            float f01 = Math.Clamp(f, 0.0f, 1.0f);
+            float bulb = 0.14f * rBase * MathF.Exp(-f01 * f01 * 12.0f);
+            float collarFlare = f01 > 0.78f ? MathF.Pow((f01 - 0.78f) / 0.22f, 2.0f) * 0.28f * rTop : 0.0f;
+            float r = rBase + (rTop - rBase) * MathF.Pow(f01, 0.75f) + bulb + collarFlare;
+            if (f < 0.0f) r *= 1.0f + (-f / 0.20f) * 0.18f;
+
+            float swayX = 0.05f * MathF.Sin(f01 * MathF.PI);
+            float swayZ = 0.03f * (1.0f - MathF.Cos(f01 * MathF.PI));
+            float cosA = MathF.Cos(angle);
+            float sinA = MathF.Sin(angle);
+
+            pos = new GVector3(cosA * r + swayX, f * h, sinA * r + swayZ);
+            normal = new GVector3(cosA, 0.08f, sinA).Normalized();
+            col = botCol.Lerp(topCol, f01);
+            uv = new GVector2(angle / TwoPiTrees, f);
+        }
+
+        for (int v = 0; v < vSegs; v++)
+        {
+            float f0 = minF + fSpan * ((float)v / vSegs);
+            float f1 = minF + fSpan * ((float)(v + 1) / vSegs);
+            for (int i = 0; i < radialSegs; i++)
+            {
+                float a0 = TwoPiTrees * i / radialSegs;
+                float a1 = TwoPiTrees * (i + 1) / radialSegs;
+
+                EvalStemVertex(f0, a0, baseRadius, topRadius, height, baseStemCol, gillStemCol, out GVector3 b0, out GVector3 nb0, out GColor cb0, out GVector2 uvb0);
+                EvalStemVertex(f0, a1, baseRadius, topRadius, height, baseStemCol, gillStemCol, out GVector3 b1, out GVector3 nb1, out GColor cb1, out GVector2 uvb1);
+                EvalStemVertex(f1, a1, baseRadius, topRadius, height, baseStemCol, gillStemCol, out GVector3 t1, out GVector3 nt1, out GColor ct1, out GVector2 uvt1);
+                EvalStemVertex(f1, a0, baseRadius, topRadius, height, baseStemCol, gillStemCol, out GVector3 t0, out GVector3 nt0, out GColor ct0, out GVector2 uvt0);
+
+                EmitTriCwUv(st, b0, b1, t1, nb0, nb1, nt1, cb0, cb1, ct1, uvb0, uvb1, uvt1);
+                EmitTriCwUv(st, b0, t1, t0, nb0, nt1, nt0, cb0, ct1, ct0, uvb0, uvt1, uvt0);
+            }
+        }
+
+        return st.Commit();
     }
 
     private static ArrayMesh BuildFlaredButtressTrunkMesh(float baseRadius, float topRadius, float height, int radialSegs)
@@ -414,39 +436,179 @@ public partial class MainWorld
         uv = new GVector2(angle / TwoPiTrees, f);
     }
 
+    private static readonly GVector3 PalmTrunkLocalApex = EvalPalmTrunkSpine(1.0f);
+
+    private static GVector3 EvalPalmTrunkSpine(float f)
+    {
+        float fClamped = Math.Clamp(f, 0.0f, 1.0f);
+        float leanX = 0.22f * MathF.Sin(fClamped * MathF.PI * 0.72f) + 0.06f * fClamped * fClamped;
+        float leanZ = 0.09f * (1.0f - MathF.Cos(fClamped * MathF.PI * 0.85f));
+        return new GVector3(leanX, f, leanZ);
+    }
+
+    private static void EvalPalmTrunkVertex(
+        float f, float angle, float baseRadius, float topRadius, float height,
+        out GVector3 pos, out GVector3 normal, out GColor aoCol, out GVector2 uv)
+    {
+        float fClamped = MathF.Max(0.0f, f);
+        float taperR = baseRadius + (topRadius - baseRadius) * MathF.Pow(fClamped, 0.65f);
+        float rootBole = 0.34f * baseRadius * MathF.Exp(-fClamped * fClamped * 32.0f);
+        float undergroundFlare = f < 0.0f ? (1.0f + (-f / 0.22f) * 0.24f) : 1.0f;
+
+        // Annular leaf-scar rings along the slender curved palm stem (no forked boughs)
+        float ringMod = 0.0f;
+        float ringShade = 1.0f;
+        if (fClamped > 0.04f && fClamped < 0.92f)
+        {
+            float ringT = (fClamped - 0.04f) * 11.5f;
+            float ringPhase = ringT - MathF.Floor(ringT);
+            float saw = ringPhase < 0.78f ? (ringPhase / 0.78f) : (1.0f - (ringPhase - 0.78f) / 0.22f);
+            ringMod = (saw * 0.13f - 0.03f) * taperR;
+            ringShade = 0.84f + 0.18f * saw;
+        }
+        float crownShaft = fClamped > 0.90f ? MathF.Sin(((fClamped - 0.90f) / 0.10f) * MathF.PI) * 0.16f * topRadius : 0.0f;
+
+        float r = (taperR + rootBole + ringMod + crownShaft) * undergroundFlare;
+        GVector3 spine = EvalPalmTrunkSpine(fClamped);
+        float cosA = MathF.Cos(angle);
+        float sinA = MathF.Sin(angle);
+
+        pos = new GVector3(spine.X + cosA * r, f * height, spine.Z + sinA * r);
+        normal = new GVector3(cosA, 0.10f, sinA).Normalized();
+        float ao = Math.Clamp((0.62f + 0.32f * MathF.Sin(fClamped * MathF.PI * 0.85f)) * ringShade, 0.48f, 0.98f);
+        aoCol = new GColor(ao, ao, ao, 1.0f);
+        uv = new GVector2(angle / TwoPiTrees, f);
+    }
+
+    private static ArrayMesh BuildRingedPalmTrunkMesh(float baseRadius = 0.26f, float topRadius = 0.11f, float height = 1.0f, int radialSegs = 12)
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+
+        const int vSegs = 30;
+        const float minF = -0.22f;
+        const float fSpan = 1.22f;
+        for (int v = 0; v < vSegs; v++)
+        {
+            float f0 = minF + fSpan * ((float)v / vSegs);
+            float f1 = minF + fSpan * ((float)(v + 1) / vSegs);
+            for (int i = 0; i < radialSegs; i++)
+            {
+                float a0 = TwoPiTrees * i / radialSegs;
+                float a1 = TwoPiTrees * (i + 1) / radialSegs;
+
+                EvalPalmTrunkVertex(f0, a0, baseRadius, topRadius, height, out GVector3 b0, out GVector3 nb0, out GColor cb0, out GVector2 uvb0);
+                EvalPalmTrunkVertex(f0, a1, baseRadius, topRadius, height, out GVector3 b1, out GVector3 nb1, out GColor cb1, out GVector2 uvb1);
+                EvalPalmTrunkVertex(f1, a1, baseRadius, topRadius, height, out GVector3 t1, out GVector3 nt1, out GColor ct1, out GVector2 uvt1);
+                EvalPalmTrunkVertex(f1, a0, baseRadius, topRadius, height, out GVector3 t0, out GVector3 nt0, out GColor ct0, out GVector2 uvt0);
+
+                EmitTriCwUv(st, b0, b1, t1, nb0, nb1, nt1, cb0, cb1, ct1, uvb0, uvb1, uvt1);
+                EmitTriCwUv(st, b0, t1, t0, nb0, nt1, nt0, cb0, ct1, ct0, uvb0, uvt1, uvt0);
+            }
+        }
+
+        // Cap the top crownshaft socket cleanly
+        GVector3 apexCenter = EvalPalmTrunkSpine(1.0f) * new GVector3(1f, height, 1f);
+        GColor apexCol = new(0.84f, 0.84f, 0.84f, 1.0f);
+        for (int i = 0; i < radialSegs; i++)
+        {
+            float a0 = TwoPiTrees * i / radialSegs;
+            float a1 = TwoPiTrees * (i + 1) / radialSegs;
+            EvalPalmTrunkVertex(1.0f, a0, baseRadius, topRadius, height, out GVector3 p0, out _, out GColor c0, out GVector2 u0);
+            EvalPalmTrunkVertex(1.0f, a1, baseRadius, topRadius, height, out GVector3 p1, out _, out GColor c1, out GVector2 u1);
+            EmitTriCwUv(st, p0, p1, apexCenter, GVector3.Up, GVector3.Up, GVector3.Up, c0, c1, apexCol, u0, u1, new GVector2(0.5f, 1.0f));
+        }
+
+        return st.Commit();
+    }
+
     private static ArrayMesh BuildCurvedVineMesh()
     {
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
 
-        // Dual orthogonal catenary/drooping liana ribbons hanging from Y=0 (canopy) down to Y=-1 (tip)
-        const int segs = 16;
-        for (int ribbon = 0; ribbon < 2; ribbon++)
+        // 1) Slender 5-sided curved woody liana stem hanging from Y=0 (canopy) down to Y=-1 (tip).
+        // UV.y < -0.05 signals solid mossy stem in the vine shader; UV.y >= 0.0 renders serrated hanging leaf fronds.
+        const int stemSegs = 14;
+        const int radialSegs = 5;
+        GColor stemDark = new(0.46f, 0.48f, 0.34f, 1.0f);
+        GColor stemTip = new(0.58f, 0.62f, 0.40f, 1.0f);
+        for (int i = 0; i < stemSegs; i++)
         {
-            GVector3 widthAxis = ribbon == 0 ? GVector3.Right : GVector3.Back;
-            GVector3 faceNormal = ribbon == 0 ? GVector3.Forward : GVector3.Right;
+            float t0 = (float)i / stemSegs;
+            float t1 = (float)(i + 1) / stemSegs;
+            EvalVinePoint(t0, out GVector3 c0, out _);
+            EvalVinePoint(t1, out GVector3 c1, out _);
+            float r0 = 0.036f * (1.0f - t0 * 0.62f);
+            float r1 = 0.036f * (1.0f - t1 * 0.62f);
+            float uvY0 = -0.10f - t0 * 0.85f;
+            float uvY1 = -0.10f - t1 * 0.85f;
+            GColor col0 = stemDark.Lerp(stemTip, t0);
+            GColor col1 = stemDark.Lerp(stemTip, t1);
 
-            for (int i = 0; i < segs; i++)
+            for (int s = 0; s < radialSegs; s++)
             {
-                float t0 = (float)i / segs;
-                float t1 = (float)(i + 1) / segs;
-
-                EvalVinePoint(t0, out GVector3 c0, out float w0);
-                EvalVinePoint(t1, out GVector3 c1, out float w1);
-
-                GVector3 a = c0 - widthAxis * w0;
-                GVector3 b = c0 + widthAxis * w0;
-                GVector3 c = c1 + widthAxis * w1;
-                GVector3 d = c1 - widthAxis * w1;
-
-                float lobeShade0 = 0.70f + 0.30f * MathF.Abs(MathF.Sin(t0 * MathF.PI * 5.0f));
-                float lobeShade1 = 0.70f + 0.30f * MathF.Abs(MathF.Sin(t1 * MathF.PI * 5.0f));
-                GColor col0 = new GColor(lobeShade0 * 0.90f, lobeShade0, lobeShade0 * 0.92f, 1.0f);
-                GColor col1 = new GColor(lobeShade1 * 0.90f, lobeShade1, lobeShade1 * 0.92f, 1.0f);
-
-                EmitTriCwUv(st, a, b, c, faceNormal, faceNormal, faceNormal, col0, col0, col1, new GVector2(0f, t0), new GVector2(1f, t0), new GVector2(1f, t1));
-                EmitTriCwUv(st, a, c, d, faceNormal, faceNormal, faceNormal, col0, col1, col1, new GVector2(0f, t0), new GVector2(1f, t1), new GVector2(0f, t1));
+                float a0 = TwoPiTrees * s / radialSegs;
+                float a1 = TwoPiTrees * (s + 1) / radialSegs;
+                GVector3 n0 = new GVector3(MathF.Cos(a0), 0.05f, MathF.Sin(a0)).Normalized();
+                GVector3 n1 = new GVector3(MathF.Cos(a1), 0.05f, MathF.Sin(a1)).Normalized();
+                GVector3 b0 = c0 + new GVector3(n0.X * r0, 0f, n0.Z * r0);
+                GVector3 b1 = c0 + new GVector3(n1.X * r0, 0f, n1.Z * r0);
+                GVector3 p1 = c1 + new GVector3(n1.X * r1, 0f, n1.Z * r1);
+                GVector3 p0 = c1 + new GVector3(n0.X * r1, 0f, n0.Z * r1);
+                float u0 = (float)s / radialSegs;
+                float u1 = (float)(s + 1) / radialSegs;
+                EmitTriCwUv(st, b0, b1, p1, n0, n1, n1, col0, col0, col1, new GVector2(u0, uvY0), new GVector2(u1, uvY0), new GVector2(u1, uvY1));
+                EmitTriCwUv(st, b0, p1, p0, n0, n1, n0, col0, col1, col1, new GVector2(u0, uvY0), new GVector2(u1, uvY1), new GVector2(u0, uvY1));
             }
+        }
+
+        // 2) 15 spiraling V-folded serrated hanging leaf fronds radiating down the liana stem
+        const int frondCount = 15;
+        const float goldenAngle = 2.39996323f;
+        for (int f = 0; f < frondCount; f++)
+        {
+            float tAnchor = 0.05f + (f / (float)(frondCount - 1)) * 0.90f;
+            EvalVinePoint(tAnchor, out GVector3 anchor, out _);
+            bool isTerminal = f == frondCount - 1;
+            float az = f * goldenAngle;
+            GVector3 outDir = isTerminal
+                ? new GVector3(0.08f, 0f, 0.04f)
+                : new GVector3(MathF.Cos(az), 0f, MathF.Sin(az));
+            GVector3 frondDir = isTerminal
+                ? new GVector3(0.10f, -0.98f, 0.05f).Normalized()
+                : (outDir * 0.62f + GVector3.Down * 0.78f).Normalized();
+            GVector3 side = new GVector3(-outDir.Z, 0f, outDir.X);
+            if (side.LengthSquared() < 1e-4f) side = GVector3.Right;
+            side = side.Normalized();
+            GVector3 foldUp = frondDir.Cross(side).Normalized();
+
+            float sizeScale = isTerminal ? 0.85f : (1.0f - tAnchor * 0.28f);
+            float frondLen = 0.34f * sizeScale;
+            float frondHalfW = 0.19f * sizeScale;
+
+            GVector3 root = anchor;
+            GVector3 mid = anchor + frondDir * (frondLen * 0.52f) + foldUp * (0.04f * sizeScale);
+            GVector3 tip = anchor + frondDir * frondLen - outDir * (0.04f * sizeScale);
+
+            GVector3 midL = mid - side * frondHalfW - foldUp * (0.045f * sizeScale);
+            GVector3 midR = mid + side * frondHalfW - foldUp * (0.045f * sizeScale);
+            GVector3 tipL = tip - side * (frondHalfW * 0.38f) - foldUp * (0.025f * sizeScale);
+            GVector3 tipR = tip + side * (frondHalfW * 0.38f) - foldUp * (0.025f * sizeScale);
+
+            GVector3 nL = (foldUp - side * 0.32f).Normalized();
+            GVector3 nR = (foldUp + side * 0.32f).Normalized();
+            float shade = 0.78f + 0.20f * MathF.Sin(f * 1.73f);
+            GColor cBase = new(0.62f * shade, 0.72f * shade, 0.58f * shade, 1.0f);
+            GColor cMid = new(0.86f * shade, 0.96f * shade, 0.82f * shade, 1.0f);
+            GColor cTip = new(1.04f * shade, 1.08f * shade, 0.90f * shade, 1.0f);
+
+            EmitTriCwUv(st, root, midL, mid, foldUp, nL, foldUp, cBase, cMid, cMid, new GVector2(0.5f, 0f), new GVector2(0f, 0.52f), new GVector2(0.5f, 0.52f));
+            EmitTriCwUv(st, root, mid, midR, foldUp, foldUp, nR, cBase, cMid, cMid, new GVector2(0.5f, 0f), new GVector2(0.5f, 0.52f), new GVector2(1f, 0.52f));
+            EmitTriCwUv(st, mid, midL, tipL, foldUp, nL, nL, cMid, cMid, cTip, new GVector2(0.5f, 0.52f), new GVector2(0f, 0.52f), new GVector2(0.18f, 1.0f));
+            EmitTriCwUv(st, mid, tipL, tip, foldUp, nL, foldUp, cMid, cTip, cTip, new GVector2(0.5f, 0.52f), new GVector2(0.18f, 1.0f), new GVector2(0.5f, 1.0f));
+            EmitTriCwUv(st, mid, tip, tipR, foldUp, foldUp, nR, cMid, cTip, cTip, new GVector2(0.5f, 0.52f), new GVector2(0.5f, 1.0f), new GVector2(0.82f, 1.0f));
+            EmitTriCwUv(st, mid, tipR, midR, foldUp, nR, nR, cMid, cTip, cMid, new GVector2(0.5f, 0.52f), new GVector2(0.82f, 1.0f), new GVector2(1f, 0.52f));
         }
 
         return st.Commit();
@@ -528,20 +690,20 @@ public partial class MainWorld
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
 
-        // 6 overlapping multi-tier evergreen bough whorls with drooping needle-spray fans & snow-dusted apex
-        const int tiers = 6;
+        // 7 overlapping multi-tier evergreen bough whorls with feathered 3D needle-spray fans & snow-dusted apex
+        const int tiers = 7;
         for (int tier = 0; tier < tiers; tier++)
         {
             float tierT = tier / (float)(tiers - 1);
-            float baseY = tier * 0.145f;
-            float boughLen = (1.0f - tierT * 0.72f) * 1.05f;
-            int boughCount = tier >= 4 ? 7 : 9;
-            float twist = tier * 0.41f;
-            float droop = 0.14f * (1.0f - tierT * 0.65f);
-            float width = (0.30f - tierT * 0.14f);
+            float baseY = tier * 0.125f;
+            float boughLen = (1.0f - tierT * 0.76f) * 1.08f;
+            int boughCount = tier >= 5 ? 6 : (tier >= 3 ? 8 : 9);
+            float twist = tier * 0.43f;
+            float droop = 0.15f * (1.0f - tierT * 0.65f);
+            float width = 0.32f - tierT * 0.15f;
 
             GColor innerCol = new(0.38f + tierT * 0.14f, 0.42f + tierT * 0.14f, 0.42f + tierT * 0.16f, 1.0f);
-            GColor tipCol = tier >= 4
+            GColor tipCol = tier >= 5
                 ? new GColor(0.90f, 0.95f, 1.0f, 1.0f)
                 : new GColor(0.72f + tierT * 0.12f, 0.80f + tierT * 0.10f, 0.78f + tierT * 0.12f, 1.0f);
 
@@ -551,14 +713,13 @@ public partial class MainWorld
                 GVector3 dir = new(MathF.Cos(az), 0f, MathF.Sin(az));
                 GVector3 side = new(-dir.Z, 0f, dir.X);
                 float len = boughLen * ((b & 1) == 0 ? 1.0f : 0.86f);
-                EmitDroopingNeedleBoughFanCw(st, baseY + 0.10f, dir, side, len, width, droop, archLift: 0.04f, innerCol, tipCol);
+                EmitDroopingNeedleBoughFanCw(st, baseY + 0.09f, dir, side, len, width, droop, archLift: 0.045f, tipLift: 0.025f, innerCol, tipCol);
             }
 
-            // Inner whorl cone core to seal gaps between radiating bough fans
-            GVector3 apex = new(0f, baseY + 0.28f - tierT * 0.06f, 0f);
-            GVector3 centerBot = new(0f, baseY + 0.03f, 0f);
-            float coreR = boughLen * 0.48f;
-            const int coreSegs = 8;
+            // Narrow inner woody-shoot collar inside the dense needle rachis band (UV.x = 0.46..0.54 stays solid)
+            GVector3 apex = new(0f, baseY + 0.24f - tierT * 0.05f, 0f);
+            float coreR = boughLen * 0.16f;
+            const int coreSegs = 6;
             for (int s = 0; s < coreSegs; s++)
             {
                 float a0 = twist + (TwoPiTrees * s) / coreSegs;
@@ -566,8 +727,7 @@ public partial class MainWorld
                 GVector3 p0 = new(MathF.Cos(a0) * coreR, baseY + 0.02f, MathF.Sin(a0) * coreR);
                 GVector3 p1 = new(MathF.Cos(a1) * coreR, baseY + 0.02f, MathF.Sin(a1) * coreR);
                 GVector3 outN = ((p0 + p1) * 0.5f + new GVector3(0f, coreR * 0.6f, 0f)).Normalized();
-                EmitTriCwUv(st, p0, apex, p1, outN, GVector3.Up, outN, innerCol, tipCol, innerCol, new GVector2(0f, 0f), new GVector2(0.5f, 1f), new GVector2(1f, 0f));
-                EmitTriCwUv(st, p0, p1, centerBot, GVector3.Down, GVector3.Down, GVector3.Down, innerCol * 0.7f, innerCol * 0.7f, innerCol * 0.5f, new GVector2(0f, 0f), new GVector2(1f, 0f), new GVector2(0.5f, 0.5f));
+                EmitTriCwUv(st, p0, apex, p1, outN, GVector3.Up, outN, innerCol, tipCol, innerCol, new GVector2(0.46f, 0.12f), new GVector2(0.50f, 0.52f), new GVector2(0.54f, 0.12f));
             }
         }
         return st.Commit();
@@ -578,14 +738,14 @@ public partial class MainWorld
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
 
-        // 6 staggered tiers of layered drooping ancient-redwood needle-bough fans
-        const int tiers = 6;
+        // 7 staggered tiers of layered drooping ancient-redwood needle-bough fans with upturned feathered tips
+        const int tiers = 7;
         for (int tier = 0; tier < tiers; tier++)
         {
             float tierT = tier / (float)(tiers - 1);
-            float y = 0.06f + tier * 0.17f;
-            float tierScale = 1.12f - tierT * 0.62f;
-            int boughs = tier >= 4 ? 5 : 7;
+            float y = 0.04f + tier * 0.145f;
+            float tierScale = 1.14f - tierT * 0.64f;
+            int boughs = tier >= 5 ? 5 : 7;
             GColor innerCol = new(0.40f + tierT * 0.08f, 0.42f + tierT * 0.08f, 0.40f + tierT * 0.08f, 1.0f);
             GColor tipCol = new(0.88f + tierT * 0.06f, 0.92f + tierT * 0.04f, 0.86f + tierT * 0.06f, 1.0f);
 
@@ -594,10 +754,10 @@ public partial class MainWorld
                 float a = (l / (float)boughs) * TwoPiTrees + tier * 0.56f;
                 GVector3 dir = new(MathF.Cos(a), 0f, MathF.Sin(a));
                 GVector3 side = new(-dir.Z, 0f, dir.X);
-                float len = (0.94f + ((l & 1) == 0 ? 0.16f : -0.06f)) * tierScale;
-                float w = 0.36f * tierScale;
-                float droop = 0.16f * tierScale;
-                EmitDroopingNeedleBoughFanCw(st, y, dir, side, len, w, droop, archLift: 0.07f * tierScale, innerCol, tipCol);
+                float len = (0.96f + ((l & 1) == 0 ? 0.16f : -0.06f)) * tierScale;
+                float w = 0.38f * tierScale;
+                float droop = 0.17f * tierScale;
+                EmitDroopingNeedleBoughFanCw(st, y, dir, side, len, w, droop, archLift: 0.07f * tierScale, tipLift: 0.065f * tierScale, innerCol, tipCol);
             }
         }
         return st.Commit();
@@ -612,43 +772,54 @@ public partial class MainWorld
         float halfWidth,
         float droop,
         float archLift,
+        float tipLift,
         GColor innerCol,
         GColor tipCol)
     {
-        const int segs = 3;
-        GVector3 root = new(0f, rootY, 0f);
+        const int segs = 4;
+        GVector3 upAxis = GVector3.Up;
+        // Canted cross-plane vectors so every needle bough has 3D feathered needle volume from any angle
+        GVector3 crossSide = (side * 0.58f + upAxis * 0.81f).Normalized();
+        GVector3 crossNormal = (side * 0.81f - upAxis * 0.58f).Normalized();
+
         for (int s = 0; s < segs; s++)
         {
             float t0 = (float)s / segs;
             float t1 = (float)(s + 1) / segs;
-            float r0 = 0.06f + t0 * length;
-            float r1 = 0.06f + t1 * length;
-            float y0 = rootY + archLift * MathF.Sin(t0 * MathF.PI) - droop * t0 * t0;
-            float y1 = rootY + archLift * MathF.Sin(t1 * MathF.PI) - droop * t1 * t1;
+            float r0 = 0.05f + t0 * length;
+            float r1 = 0.05f + t1 * length;
+            float y0 = rootY + archLift * MathF.Sin(t0 * MathF.PI) - droop * t0 * t0 + tipLift * MathF.Pow(t0, 3.0f);
+            float y1 = rootY + archLift * MathF.Sin(t1 * MathF.PI) - droop * t1 * t1 + tipLift * MathF.Pow(t1, 3.0f);
             float w0 = halfWidth * MathF.Sin(Math.Clamp(t0 * 0.85f + 0.15f, 0f, 1f) * MathF.PI);
             float w1 = halfWidth * MathF.Sin(Math.Clamp(t1 * 0.85f + 0.15f, 0f, 1f) * MathF.PI);
 
-            GVector3 m0 = root * 0f + dir * r0 + GVector3.Up * (y0 + 0.03f * (1f - t0));
-            GVector3 m1 = dir * r1 + GVector3.Up * (y1 + 0.03f * (1f - t1));
-            GVector3 l0 = dir * r0 - side * w0 + GVector3.Up * (y0 - w0 * 0.24f);
-            GVector3 l1 = dir * r1 - side * w1 + GVector3.Up * (y1 - w1 * 0.24f);
-            GVector3 rPt0 = dir * r0 + side * w0 + GVector3.Up * (y0 - w0 * 0.24f);
-            GVector3 rPt1 = dir * r1 + side * w1 + GVector3.Up * (y1 - w1 * 0.24f);
+            GVector3 m0 = dir * r0 + upAxis * (y0 + 0.03f * (1f - t0));
+            GVector3 m1 = dir * r1 + upAxis * (y1 + 0.03f * (1f - t1));
+            GVector3 l0 = dir * r0 - side * w0 + upAxis * (y0 - w0 * 0.22f);
+            GVector3 l1 = dir * r1 - side * w1 + upAxis * (y1 - w1 * 0.22f);
+            GVector3 rPt0 = dir * r0 + side * w0 + upAxis * (y0 - w0 * 0.22f);
+            GVector3 rPt1 = dir * r1 + side * w1 + upAxis * (y1 - w1 * 0.22f);
 
-            GVector3 nL = (GVector3.Up - side * 0.38f + dir * 0.15f).Normalized();
-            GVector3 nR = (GVector3.Up + side * 0.38f + dir * 0.15f).Normalized();
-            GVector3 nBot = (GVector3.Down - dir * 0.12f).Normalized();
+            GVector3 nL = (upAxis - side * 0.36f + dir * 0.15f).Normalized();
+            GVector3 nR = (upAxis + side * 0.36f + dir * 0.15f).Normalized();
             GColor c0 = innerCol.Lerp(tipCol, t0);
             GColor c1 = innerCol.Lerp(tipCol, t1);
 
-            EmitTriCwUv(st, m0, l0, l1, GVector3.Up, nL, nL, c0, c0, c1, new GVector2(0.5f, t0), new GVector2(0f, t0), new GVector2(0f, t1));
-            EmitTriCwUv(st, m0, l1, m1, GVector3.Up, nL, GVector3.Up, c0, c1, c1, new GVector2(0.5f, t0), new GVector2(0f, t1), new GVector2(0.5f, t1));
-            EmitTriCwUv(st, m0, rPt1, rPt0, GVector3.Up, nR, nR, c0, c1, c0, new GVector2(0.5f, t0), new GVector2(1f, t1), new GVector2(1f, t0));
-            EmitTriCwUv(st, m0, m1, rPt1, GVector3.Up, GVector3.Up, nR, c0, c1, c1, new GVector2(0.5f, t0), new GVector2(0.5f, t1), new GVector2(1f, t1));
+            // Primary V-folded horizontal feathered needle spray (cull_disabled renders upper & underside cleanly)
+            EmitTriCwUv(st, m0, l0, l1, upAxis, nL, nL, c0, c0, c1, new GVector2(0.5f, t0), new GVector2(0f, t0), new GVector2(0f, t1));
+            EmitTriCwUv(st, m0, l1, m1, upAxis, nL, upAxis, c0, c1, c1, new GVector2(0.5f, t0), new GVector2(0f, t1), new GVector2(0.5f, t1));
+            EmitTriCwUv(st, m0, rPt1, rPt0, upAxis, nR, nR, c0, c1, c0, new GVector2(0.5f, t0), new GVector2(1f, t1), new GVector2(1f, t0));
+            EmitTriCwUv(st, m0, m1, rPt1, upAxis, upAxis, nR, c0, c1, c1, new GVector2(0.5f, t0), new GVector2(0.5f, t1), new GVector2(1f, t1));
 
-            // Underside closing plate for solid cull_back rendering
-            EmitTriCwUv(st, l0, rPt0, rPt1, nBot, nBot, nBot, c0 * 0.62f, c0 * 0.62f, c1 * 0.62f, new GVector2(0f, t0), new GVector2(1f, t0), new GVector2(1f, t1));
-            EmitTriCwUv(st, l0, rPt1, l1, nBot, nBot, nBot, c0 * 0.62f, c1 * 0.62f, c1 * 0.62f, new GVector2(0f, t0), new GVector2(1f, t1), new GVector2(0f, t1));
+            // Intersecting canted upper needle-tuft fin for lush 3D needle silhouette depth
+            float cw0 = w0 * 0.66f;
+            float cw1 = w1 * 0.66f;
+            GVector3 cL0 = m0 - crossSide * cw0;
+            GVector3 cR0 = m0 + crossSide * cw0;
+            GVector3 cL1 = m1 - crossSide * cw1;
+            GVector3 cR1 = m1 + crossSide * cw1;
+            EmitTriCwUv(st, cL0, cL1, cR1, crossNormal, crossNormal, crossNormal, c0 * 0.94f, c1 * 0.94f, c1 * 0.94f, new GVector2(0f, t0), new GVector2(0f, t1), new GVector2(1f, t1));
+            EmitTriCwUv(st, cL0, cR1, cR0, crossNormal, crossNormal, crossNormal, c0 * 0.94f, c1 * 0.94f, c0 * 0.94f, new GVector2(0f, t0), new GVector2(1f, t1), new GVector2(1f, t0));
         }
     }
 
@@ -1002,36 +1173,53 @@ public partial class MainWorld
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
 
-        // Dark basalt/geode collar chunks ringing the base (UV.y <= 0.16 signals basalt matrix in crystalMat)
+        // 8 pointed hexagonal/octagonal basalt-crystal collar prisms ringing the base (UV.y <= 0.16 signals basalt matrix in crystalMat)
         const int collarChunks = 8;
         GColor geodeDark = new(0.13f, 0.12f, 0.15f, 1.0f);
-        GColor geodeRim = new(0.22f, 0.20f, 0.26f, 1.0f);
+        GColor geodeRim = new(0.24f, 0.21f, 0.28f, 1.0f);
+        GColor geodeTip = new(0.42f, 0.34f, 0.56f, 1.0f);
+        Span<GVector3> collarBotRing = stackalloc GVector3[8];
+        Span<GVector3> collarMidRing = stackalloc GVector3[8];
         for (int g = 0; g < collarChunks; g++)
         {
+            int cSegs = (g % 2 == 0) ? 6 : 8;
             float ga = (TwoPiTrees * g) / collarChunks + 0.18f;
             float dist = 0.34f + (g % 2) * 0.08f;
-            GVector3 cPos = new(MathF.Cos(ga) * dist, 0.07f + (g % 3) * 0.02f, MathF.Sin(ga) * dist);
-            float hx = 0.22f + (g % 2) * 0.05f;
-            float hy = 0.13f + (g % 3) * 0.03f;
-            float hz = 0.20f + ((g + 1) % 2) * 0.05f;
-            // Emit collar box with UV.y mapped into 0.0..0.15
-            Basis rot = new Basis(GVector3.Up, ga + 0.4f) * new Basis(GVector3.Right, 0.18f);
-            GVector3 b0 = cPos + rot * new GVector3(-hx, -hy, -hz), b1 = cPos + rot * new GVector3(hx, -hy, -hz);
-            GVector3 b2 = cPos + rot * new GVector3(hx, -hy, hz), b3 = cPos + rot * new GVector3(-hx, -hy, hz);
-            GVector3 t0 = cPos + rot * new GVector3(-hx * 0.78f, hy, -hz * 0.78f), t1 = cPos + rot * new GVector3(hx * 0.78f, hy, -hz * 0.78f);
-            GVector3 t2 = cPos + rot * new GVector3(hx * 0.78f, hy, hz * 0.78f), t3 = cPos + rot * new GVector3(-hx * 0.78f, hy, hz * 0.78f);
-            GVector2 gu0 = new(0f, 0.02f), gu1 = new(1f, 0.14f);
-            void EmitCollarQuad(GVector3 p0, GVector3 p1, GVector3 p2, GVector3 p3, GVector3 outLocal)
+            GVector3 cPos = new(MathF.Cos(ga) * dist, -0.02f + (g % 3) * 0.015f, MathF.Sin(ga) * dist);
+            float prismR = 0.17f + (g % 3) * 0.032f;
+            float prismH = 0.24f + (g % 3) * 0.055f;
+            float shoulderH = prismH * 0.62f;
+            float tilt = 0.44f + (g % 3) * 0.14f;
+            Basis rot = new Basis(GVector3.Up, -ga + MathF.PI * 0.5f) * new Basis(GVector3.Right, tilt);
+            GVector3 localTip = new(0.05f * prismR * ((g & 1) == 0 ? 1f : -1f), prismH, -0.04f * prismR);
+            GVector3 worldTip = cPos + rot * localTip;
+            GVector3 worldBotCenter = cPos;
+            GVector3 downN = (rot * GVector3.Down).Normalized();
+
+            for (int s = 0; s < cSegs; s++)
             {
-                GVector3 n = rot * outLocal;
-                EmitFacetedTriCwUv(st, p0, p1, p2, geodeDark, geodeRim, geodeRim, gu0, gu1, gu1, n);
-                EmitFacetedTriCwUv(st, p0, p2, p3, geodeDark, geodeRim, geodeDark, gu0, gu1, gu0, n);
+                float a = (TwoPiTrees * s) / cSegs;
+                float rx = MathF.Cos(a) * prismR;
+                float rz = MathF.Sin(a) * prismR;
+                float bevel = 1.0f + 0.08f * MathF.Sin(a * 3.0f + g);
+                collarBotRing[s] = cPos + rot * new GVector3(rx * bevel, 0.0f, rz * bevel);
+                collarMidRing[s] = cPos + rot * new GVector3(rx * 0.84f, shoulderH * (0.90f + 0.14f * MathF.Cos(a * 2.0f + g)), rz * 0.84f);
             }
-            EmitCollarQuad(t0, t3, t2, t1, GVector3.Up);
-            EmitCollarQuad(b0, t0, t1, b1, GVector3.Forward);
-            EmitCollarQuad(b2, t2, t3, b3, GVector3.Back);
-            EmitCollarQuad(b3, t3, t0, b0, GVector3.Left);
-            EmitCollarQuad(b1, t1, t2, b2, GVector3.Right);
+
+            for (int s = 0; s < cSegs; s++)
+            {
+                int sNext = (s + 1) % cSegs;
+                float aMid = (TwoPiTrees * (s + 0.5f)) / cSegs;
+                GVector3 wallOut = (rot * new GVector3(MathF.Cos(aMid), 0.14f, MathF.Sin(aMid))).Normalized();
+                GVector3 tipOut = (rot * new GVector3(MathF.Cos(aMid) * 0.72f, 0.70f, MathF.Sin(aMid) * 0.72f)).Normalized();
+                float u0 = (float)s / cSegs;
+                float u1 = (float)(s + 1) / cSegs;
+
+                EmitFacetedTriCwUv(st, collarBotRing[s], collarMidRing[s], collarMidRing[sNext], geodeDark, geodeRim, geodeRim, new GVector2(u0, 0.02f), new GVector2(u0, 0.14f), new GVector2(u1, 0.14f), wallOut);
+                EmitFacetedTriCwUv(st, collarBotRing[s], collarMidRing[sNext], collarBotRing[sNext], geodeDark, geodeRim, geodeDark, new GVector2(u0, 0.02f), new GVector2(u1, 0.14f), new GVector2(u1, 0.02f), wallOut);
+                EmitFacetedTriCwUv(st, collarMidRing[s], worldTip, collarMidRing[sNext], geodeRim, geodeTip, geodeRim, new GVector2(u0, 0.14f), new GVector2(0.5f, 0.27f), new GVector2(u1, 0.14f), tipOut);
+                EmitFacetedTriCwUv(st, collarBotRing[s], collarBotRing[sNext], worldBotCenter, geodeDark, geodeDark, geodeDark, new GVector2(u0, 0.02f), new GVector2(u1, 0.02f), new GVector2(0.5f, 0.02f), downN);
+            }
         }
 
         // 7 faceted 6-sided amethyst prisms + exact asymmetric 3-facet quartz terminations (strict flat normals)
@@ -1103,6 +1291,163 @@ public partial class MainWorld
                 EmitFacetedTriCwUv(st, mRing[i1], worldApex, mRing[i2], tipCol, tipCol, tipCol, new GVector2(0.5f, 0.78f), new GVector2(0.5f, 1.0f), new GVector2(1f, 0.78f), facetOut);
             }
         }
+        return st.Commit();
+    }
+
+    private static ShaderMaterial CreateUpgradedRadialLeafCardShaderMaterial(GVector3 sphereCenter)
+    {
+        var mat = new ShaderMaterial
+        {
+            Shader = new Shader
+            {
+                Code = """
+                    shader_type spatial;
+                    render_mode blend_mix, depth_draw_opaque, cull_disabled, diffuse_burley;
+                    uniform vec3 u_sphere_center = vec3(0.0);
+                    varying vec3 v_sphere_view_n;
+                    varying vec3 v_sphere_world_n;
+                    varying vec3 v_world_pos;
+                    varying vec3 v_radial_up;
+                    varying vec3 v_tang_view;
+                    varying vec3 v_bitang_view;
+                    varying float v_phase;
+                    float leaf_card_vein_h(vec2 lp, float phase) {
+                        float lr = length(lp);
+                        float la = atan(lp.y, lp.x);
+                        float lobe_phase = fract((la + phase) * (7.0 / 6.2831853) + 0.5) - 0.5;
+                        float midrib = exp(-abs(lobe_phase) * 14.0) * smoothstep(0.08, 0.24, lr) * (1.0 - smoothstep(0.84, 0.98, lr));
+                        float lat_vein = pow(0.5 + 0.5 * cos((lr * 24.0 - abs(lobe_phase) * 14.0) * 3.14159265), 3.0)
+                                       * smoothstep(0.16, 0.34, lr) * (1.0 - smoothstep(0.80, 0.96, lr));
+                        return midrib * 0.68 + lat_vein * 0.44;
+                    }
+                    void vertex() {
+                        vec3 sphere_n = normalize(INSTANCE_CUSTOM.rgb * 2.0 - 1.0);
+                        v_phase = INSTANCE_CUSTOM.a * 6.28318;
+                        vec3 wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+                        vec3 radial_up = normalize(u_sphere_center - wpos);
+                        vec3 ref_ax = abs(radial_up.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+                        vec3 tang_a = normalize(cross(ref_ax, radial_up));
+                        vec3 tang_b = normalize(cross(radial_up, tang_a));
+                        float edge_w = clamp(length(UV - 0.5) * 2.0, 0.0, 1.0);
+                        float gust = sin(TIME * 2.2 + v_phase + dot(wpos, vec3(0.25, 0.19, 0.29)));
+                        float flutter = cos(TIME * 4.0 + v_phase * 2.0 + UV.x * 5.0) * 0.42;
+                        wpos += (tang_a * gust + tang_b * flutter) * (0.085 * edge_w);
+                        VERTEX = (inverse(MODEL_MATRIX) * vec4(wpos, 1.0)).xyz;
+                        v_world_pos = wpos;
+                        v_radial_up = radial_up;
+                        v_sphere_world_n = sphere_n;
+                        v_sphere_view_n = normalize((VIEW_MATRIX * vec4(sphere_n, 0.0)).xyz);
+                        vec3 n = normalize(NORMAL);
+                        vec3 up_ref = abs(n.y) < 0.92 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+                        vec3 tang = normalize(cross(up_ref, n));
+                        vec3 bitang = normalize(cross(n, tang));
+                        v_tang_view = normalize((MODELVIEW_MATRIX * vec4(tang, 0.0)).xyz);
+                        v_bitang_view = normalize((MODELVIEW_MATRIX * vec4(bitang, 0.0)).xyz);
+                    }
+                    void fragment() {
+                        vec2 p = (UV - 0.5) * 2.0;
+                        float r = length(p);
+                        float ang = atan(p.y, p.x);
+                        float lobe_a = sin(ang * 7.0 + v_phase);
+                        float lobe_b = cos(ang * 11.0 - v_phase * 1.7);
+                        float serr = 0.085 * sin(ang * 28.0 + r * 14.0);
+                        float outer_env = 0.80 + 0.16 * lobe_a + 0.08 * lobe_b + serr;
+                        float stem_gap = smoothstep(0.06, 0.22, abs(sin(ang * 3.5 + v_phase * 0.5)) + r * 0.52);
+                        float outer_leaf = (1.0 - smoothstep(outer_env - 0.10, outer_env + 0.02, r)) * stem_gap;
+                        float inner_leaf = 1.0 - smoothstep(0.45 + 0.10 * lobe_b + serr * 0.7, 0.55 + 0.10 * lobe_b, r);
+                        ALPHA = clamp(max(outer_leaf, inner_leaf * 0.92), 0.0, 1.0);
+                        ALPHA_SCISSOR_THRESHOLD = 0.44;
+                        float vh0 = leaf_card_vein_h(p, v_phase);
+                        float vhx = leaf_card_vein_h(p + vec2(0.014, 0.0), v_phase);
+                        float vhy = leaf_card_vein_h(p + vec2(0.0, 0.014), v_phase);
+                        float dv_dx = (vhx - vh0) / 0.014;
+                        float dv_dy = (vhy - vh0) / 0.014;
+                        vec3 n_pert = normalize(v_sphere_view_n - normalize(v_tang_view) * (dv_dx * 0.055) - normalize(v_bitang_view) * (dv_dy * 0.055));
+                        NORMAL = n_pert;
+                        float tip_t = clamp((r - 0.18) / 0.74, 0.0, 1.0) * (0.64 + 0.36 * max(0.0, lobe_a));
+                        float vein = clamp(vh0, 0.0, 1.0);
+                        float is_cool_bio = step(COLOR.g * 1.12, COLOR.b);
+                        vec3 olive_shadow = COLOR.rgb * vec3(0.54, 0.62, 0.36);
+                        vec3 deep_emerald = COLOR.rgb * vec3(0.76, 1.06, 0.66);
+                        vec3 sunlit_lime = COLOR.rgb * vec3(1.22, 1.32, 0.54) + vec3(0.05, 0.08, 0.01);
+                        vec3 leaf_col = mix(olive_shadow, deep_emerald, smoothstep(0.14, 0.60, tip_t + vein * 0.24));
+                        leaf_col = mix(leaf_col, sunlit_lime, smoothstep(0.52, 0.96, tip_t + vein * 0.16) * (1.0 - is_cool_bio * 0.75));
+                        float up_sun = smoothstep(-0.35, 0.65, dot(normalize(v_sphere_world_n), normalize(v_radial_up)));
+                        vec3 sun_world = normalize(u_sphere_center - v_world_pos);
+                        vec3 sun_view = normalize((VIEW_MATRIX * vec4(sun_world, 0.0)).xyz);
+                        vec3 view_dir = normalize(VIEW);
+                        float ndv = clamp(dot(n_pert, view_dir), 0.0, 1.0);
+                        float rim = pow(1.0 - ndv, 2.2);
+                        float sss = pow(clamp(dot(-view_dir, sun_view), 0.0, 1.0), 2.5) * (0.45 + 0.55 * tip_t);
+                        float rim_glow = (rim * (0.38 + 0.62 * up_sun) + sss * 0.85) * (0.40 + 0.60 * tip_t + 0.25 * vein);
+                        ALBEDO = mix(olive_shadow, leaf_col, 0.35 + 0.65 * up_sun);
+                        BACKLIGHT = leaf_col * vec3(1.06, 1.28, 0.56) * 0.68;
+                        EMISSION = mix(leaf_col * vec3(0.36, 0.58, 0.14) * (rim_glow * 0.45), COLOR.rgb * 0.18, is_cool_bio * 0.5);
+                        ROUGHNESS = mix(0.74, 0.50, clamp(tip_t * 0.8 + vein * 0.2, 0.0, 1.0));
+                        SPECULAR = 0.20;
+                    }
+                    """
+            }
+        };
+        mat.SetShaderParameter("u_sphere_center", sphereCenter);
+        return mat;
+    }
+
+    private static ShaderMaterial CreateUpgradedRadialFernShaderMaterial(GVector3 sphereCenter)
+        => CreateUpgradedRadialFernShaderMaterialV2(sphereCenter);
+
+    private static ShaderMaterial CreateUpgradedRadialCactusShaderMaterial(GVector3 sphereCenter)
+        => CreateUpgradedRadialCactusShaderMaterialV2(sphereCenter);
+
+    private static ArrayMesh BuildCraggySurfaceBoulderMesh()
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        const int rings = 4;
+        const int sectors = 8;
+
+        static GVector3 EvalBoulderPt(int r, int s)
+        {
+            if (r == 0) return new GVector3(0.0f, -0.46f, 0.0f);
+            if (r == rings) return new GVector3(0.04f, 0.49f, -0.03f);
+            float lat = (r - 2) * (MathF.PI * 0.27f);
+            float lon = (s % sectors) * (TwoPiTrees / sectors) + (r % 2) * 0.24f;
+            float crag = 1.0f
+                + 0.16f * MathF.Sin(lon * 3.0f + r * 1.45f)
+                + 0.11f * MathF.Cos(lon * 5.0f - r * 2.15f)
+                + 0.07f * MathF.Sin(lon * 2.0f + 0.85f);
+            float cosLat = MathF.Cos(lat);
+            float y = MathF.Sin(lat) * 0.50f * crag;
+            if (y < 0.0f) y *= 0.84f;
+            return new GVector3(cosLat * MathF.Cos(lon) * 0.53f * crag, y, cosLat * MathF.Sin(lon) * 0.53f * crag);
+        }
+
+        static GColor BoulderCol(GVector3 p)
+        {
+            float shade = Math.Clamp(0.72f + (p.Y + 0.46f) * 0.30f, 0.68f, 1.02f);
+            return new GColor(shade, shade, shade, 1.0f);
+        }
+
+        for (int r = 0; r < rings; r++)
+        {
+            for (int s = 0; s < sectors; s++)
+            {
+                int sNext = (s + 1) % sectors;
+                GVector3 a = EvalBoulderPt(r, s);
+                GVector3 b = EvalBoulderPt(r, sNext);
+                GVector3 c = EvalBoulderPt(r + 1, sNext);
+                GVector3 d = EvalBoulderPt(r + 1, s);
+                GVector2 u0 = new((float)s / sectors, (float)r / rings);
+                GVector2 u1 = new((float)(s + 1) / sectors, (float)r / rings);
+                GVector2 u2 = new((float)(s + 1) / sectors, (float)(r + 1) / rings);
+                GVector2 u3 = new((float)s / sectors, (float)(r + 1) / rings);
+                if (r > 0)
+                    EmitFacetedTriCwUv(st, a, c, b, BoulderCol(a), BoulderCol(c), BoulderCol(b), u0, u2, u1, a + c + b);
+                if (r < rings - 1)
+                    EmitFacetedTriCwUv(st, a, d, c, BoulderCol(a), BoulderCol(d), BoulderCol(c), u0, u3, u2, a + d + c);
+            }
+        }
+
         return st.Commit();
     }
 

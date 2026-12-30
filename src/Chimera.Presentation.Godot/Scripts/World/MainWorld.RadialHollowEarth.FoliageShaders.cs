@@ -37,29 +37,68 @@ public partial class MainWorld
         st.SetColor(colC); st.SetNormal(nC.Normalized()); st.SetUV(uvC); st.SetUV2(uv2); st.AddVertex(c);
     }
 
-    private static void EmitBarkBoxWithUv2Cw(
-        SurfaceTool st, GVector3 center, GVector3 halfExtents, float yaw, float pitch, GColor botCol, GColor topCol, float topTaper)
+    private static void EmitTaperedBranchTubeWithUv2Cw(
+        SurfaceTool st,
+        ReadOnlySpan<GVector3> spine,
+        ReadOnlySpan<float> radii,
+        int segs,
+        GColor botCol,
+        GColor topCol)
     {
-        Basis rot = new Basis(GVector3.Up, yaw) * new Basis(GVector3.Right, pitch);
-        float hx = halfExtents.X, hy = halfExtents.Y, hz = halfExtents.Z, tx = hx * topTaper, tz = hz * topTaper;
-        GVector3 b0 = center + rot * new GVector3(-hx, -hy, -hz), b1 = center + rot * new GVector3(hx, -hy, -hz);
-        GVector3 b2 = center + rot * new GVector3(hx, -hy, hz), b3 = center + rot * new GVector3(-hx, -hy, hz);
-        GVector3 t0 = center + rot * new GVector3(-tx, hy, -tz), t1 = center + rot * new GVector3(tx, hy, -tz);
-        GVector3 t2 = center + rot * new GVector3(tx, hy, tz), t3 = center + rot * new GVector3(-tx, hy, tz);
-        GVector2 u00 = new(0f, 0f), u10 = new(1f, 0f), u11 = new(1f, 1f), u01 = new(0f, 1f);
         GVector2 barkUv2 = new(-1.0f, 0.0f);
-        void EmitQuad(GVector3 p0, GVector3 p1, GVector3 p2, GVector3 p3, GColor c0, GColor c1, GColor c2, GColor c3, GVector3 outDir)
+        for (int sIdx = 0; sIdx < spine.Length - 1; sIdx++)
         {
-            GVector3 n = rot * outDir;
-            EmitTriCwUv2(st, p0, p1, p2, n, n, n, c0, c1, c2, u00, u10, u11, barkUv2);
-            EmitTriCwUv2(st, p0, p2, p3, n, n, n, c0, c2, c3, u00, u11, u01, barkUv2);
+            GVector3 p0 = spine[sIdx];
+            GVector3 p1 = spine[sIdx + 1];
+            GVector3 tang0 = (sIdx == 0 ? (p1 - p0) : (spine[sIdx + 1] - spine[sIdx - 1])).Normalized();
+            GVector3 tang1 = (sIdx + 2 < spine.Length ? (spine[sIdx + 2] - p0) : (p1 - p0)).Normalized();
+
+            GVector3 ref0 = MathF.Abs(tang0.Y) < 0.92f ? GVector3.Up : GVector3.Right;
+            GVector3 u0 = ref0.Cross(tang0).Normalized();
+            GVector3 w0 = tang0.Cross(u0).Normalized();
+            GVector3 ref1 = MathF.Abs(tang1.Y) < 0.92f ? GVector3.Up : GVector3.Right;
+            GVector3 u1 = ref1.Cross(tang1).Normalized();
+            GVector3 w1 = tang1.Cross(u1).Normalized();
+
+            float f0 = (float)sIdx / (spine.Length - 1);
+            float f1 = (float)(sIdx + 1) / (spine.Length - 1);
+            GColor c0 = botCol.Lerp(topCol, f0);
+            GColor c1 = botCol.Lerp(topCol, f1);
+
+            for (int i = 0; i < segs; i++)
+            {
+                float a0 = TwoPiTrees * i / segs;
+                float a1 = TwoPiTrees * (i + 1) / segs;
+                float ca0 = MathF.Cos(a0), sa0 = MathF.Sin(a0);
+                float ca1 = MathF.Cos(a1), sa1 = MathF.Sin(a1);
+
+                GVector3 n00 = (u0 * ca0 + w0 * sa0).Normalized();
+                GVector3 n01 = (u0 * ca1 + w0 * sa1).Normalized();
+                GVector3 n10 = (u1 * ca0 + w1 * sa0).Normalized();
+                GVector3 n11 = (u1 * ca1 + w1 * sa1).Normalized();
+
+                GVector3 v00 = p0 + n00 * radii[sIdx];
+                GVector3 v01 = p0 + n01 * radii[sIdx];
+                GVector3 v10 = p1 + n10 * radii[sIdx + 1];
+                GVector3 v11 = p1 + n11 * radii[sIdx + 1];
+
+                float uTex0 = (float)i / segs;
+                float uTex1 = (float)(i + 1) / segs;
+                EmitTriCwUv2(st, v00, v01, v11, n00, n01, n11, c0, c0, c1, new GVector2(uTex0, f0), new GVector2(uTex1, f0), new GVector2(uTex1, f1), barkUv2);
+                EmitTriCwUv2(st, v00, v11, v10, n00, n11, n10, c0, c1, c1, new GVector2(uTex0, f0), new GVector2(uTex1, f1), new GVector2(uTex0, f1), barkUv2);
+
+                if (sIdx == 0)
+                {
+                    GVector3 capN = -tang0;
+                    EmitTriCwUv2(st, p0, v01, v00, capN, capN, capN, c0, c0, c0, new GVector2(0.5f, 0f), new GVector2(uTex1, 0f), new GVector2(uTex0, 0f), barkUv2);
+                }
+                if (sIdx == spine.Length - 2)
+                {
+                    GVector3 capN = tang1;
+                    EmitTriCwUv2(st, p1, v10, v11, capN, capN, capN, c1, c1, c1, new GVector2(0.5f, 1f), new GVector2(uTex0, 1f), new GVector2(uTex1, 1f), barkUv2);
+                }
+            }
         }
-        EmitQuad(t0, t3, t2, t1, topCol, topCol, topCol, topCol, GVector3.Up);
-        EmitQuad(b0, b1, b2, b3, botCol, botCol, botCol, botCol, GVector3.Down);
-        EmitQuad(b0, t0, t1, b1, botCol, topCol, topCol, botCol, GVector3.Forward);
-        EmitQuad(b2, t2, t3, b3, botCol, topCol, topCol, botCol, GVector3.Back);
-        EmitQuad(b3, t3, t0, b0, botCol, topCol, topCol, botCol, GVector3.Left);
-        EmitQuad(b1, t1, t2, b2, botCol, topCol, topCol, botCol, GVector3.Right);
     }
 
     private static void EmitCrossedCardQuadCw(
@@ -89,12 +128,34 @@ public partial class MainWorld
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
 
-        GColor barkBot = new(0.92f, 0.88f, 0.84f, 1.0f), barkTop = new(0.92f, 0.88f, 0.84f, 1.0f);
+        GColor barkBot = new(0.84f, 0.78f, 0.74f, 1.0f), barkTop = new(0.96f, 0.92f, 0.88f, 1.0f);
+        Span<GVector3> branchSpine = stackalloc GVector3[4];
+        Span<float> branchRadii = stackalloc float[4];
+        Span<GVector3> twigSpine = stackalloc GVector3[3];
+        Span<float> twigRadii = stackalloc float[3];
         for (int b = 0; b < 3; b++)
         {
             float yaw = 0.35f + b * (TwoPiTrees / 3.0f);
-            GVector3 bCenter = new(MathF.Sin(yaw) * 0.32f, -0.15f, MathF.Cos(yaw) * 0.32f);
-            EmitBarkBoxWithUv2Cw(st, bCenter, new GVector3(0.08f, 0.38f, 0.08f), yaw, pitch: 0.74f, barkBot, barkTop, topTaper: 0.52f);
+            GVector3 dirOut = new(MathF.Sin(yaw), 0f, MathF.Cos(yaw));
+            GVector3 dirTan = new(dirOut.Z, 0f, -dirOut.X);
+            branchSpine[0] = new GVector3(0f, -0.34f, 0f);
+            branchSpine[1] = dirOut * 0.22f + dirTan * 0.04f + new GVector3(0f, -0.16f, 0f);
+            branchSpine[2] = dirOut * 0.48f - dirTan * 0.03f + new GVector3(0f, 0.02f, 0f);
+            branchSpine[3] = dirOut * 0.72f + new GVector3(0f, 0.16f, 0f);
+            branchRadii[0] = 0.082f;
+            branchRadii[1] = 0.062f;
+            branchRadii[2] = 0.040f;
+            branchRadii[3] = 0.018f;
+            EmitTaperedBranchTubeWithUv2Cw(st, branchSpine, branchRadii, segs: 6, barkBot, barkTop);
+
+            float forkSign = (b & 1) == 0 ? 1.0f : -1.0f;
+            twigSpine[0] = branchSpine[1];
+            twigSpine[1] = branchSpine[1] + dirOut * 0.20f + dirTan * (0.18f * forkSign) + new GVector3(0f, 0.15f, 0f);
+            twigSpine[2] = branchSpine[1] + dirOut * 0.36f + dirTan * (0.30f * forkSign) + new GVector3(0f, 0.28f, 0f);
+            twigRadii[0] = 0.048f;
+            twigRadii[1] = 0.030f;
+            twigRadii[2] = 0.014f;
+            EmitTaperedBranchTubeWithUv2Cw(st, twigSpine, twigRadii, segs: 6, barkBot, barkTop);
         }
 
         // 34 crossed multi-tiered foliage card clusters (replaces solid boxes on Tier 2 trees)
@@ -122,13 +183,15 @@ public partial class MainWorld
             GVector3 cPos = new(MathF.Cos(angle) * radial, yPos, MathF.Sin(angle) * radial);
             GVector3 radDir = new GVector3(MathF.Cos(angle), 0.22f + r0 * 0.25f, MathF.Sin(angle)).Normalized();
             GVector3 side = new(-MathF.Sin(angle), 0f, MathF.Cos(angle));
-            float hueJit = (r0 - 0.5f) * 0.16f;
-            GColor cBase = new(0.46f + hueJit * 0.5f, 0.54f + hueJit * 0.3f, 0.36f, 1.0f);
-            GColor cTip = new(0.84f + hueJit, 0.96f + hueJit * 0.4f, 0.58f + r1 * 0.18f, 1.0f);
+            float hueJit = (r0 - 0.5f) * 0.14f;
+            float shadeBase = 0.56f + hueJit * 0.25f;
+            float shadeTip = 0.94f + r1 * 0.06f;
+            GColor cBase = new(shadeBase, shadeBase, shadeBase, 1.0f);
+            GColor cTip = new(shadeTip, shadeTip, shadeTip, 1.0f);
             GVector3 nUp = (radDir * 0.55f + GVector3.Up * 0.85f).Normalized();
 
-            EmitCrossedCardQuadCw(st, cPos, side * scale, (radDir * 0.88f + GVector3.Up * 0.35f).Normalized() * scale, nUp, cBase, cTip, r0);
-            EmitCrossedCardQuadCw(st, cPos, (radDir * 0.72f + side * 0.68f).Normalized() * scale, GVector3.Up * (scale * 0.85f) + radDir * (scale * 0.28f), nUp, cBase * 0.92f, cTip, r1);
+            EmitCrossedCardQuadCw(st, cPos, side * (scale * 0.92f), (radDir * 0.86f + GVector3.Up * 0.38f).Normalized() * (scale * 0.92f), nUp, cBase, cTip, r0);
+            EmitCrossedCardQuadCw(st, cPos, (radDir * 0.72f + side * 0.68f).Normalized() * (scale * 0.90f), GVector3.Up * (scale * 0.82f) + radDir * (scale * 0.28f), nUp, cBase * 0.92f, cTip, r1);
         }
         return st.Commit();
     }
@@ -150,41 +213,90 @@ public partial class MainWorld
                     varying vec3 v_radial_up;
                     varying vec3 v_tang_view;
                     varying vec3 v_bitang_view;
-                    float serrated_leaflet_mask(vec2 p, vec2 root, float angle, float len, float wid) {
+
+                    void eval_serrated_leaflet(
+                        vec2 p, vec2 root, float angle, float len, float wid, float leaf_seed,
+                        inout float best_alpha, inout float out_lx, inout float out_t,
+                        inout float out_tooth, inout float out_seed)
+                    {
                         vec2 d = p - root;
                         float c = cos(angle), s = sin(angle);
                         float lx = d.x * c - d.y * s;
                         float ly = d.x * s + d.y * c;
                         float t = clamp(ly / len, 0.0, 1.0);
                         float in_len = step(0.0, ly) * step(ly, len);
-                        float tooth = 1.0 - 0.18 * max(0.0, sin(t * 28.0));
-                        float env = wid * pow(sin(t * 3.14159265), 0.72) * tooth;
-                        return in_len * (1.0 - smoothstep(env * 0.78, env + 0.018, abs(lx)));
+                        float tooth_wave = max(0.0, sin(t * 34.0 + leaf_seed * 6.28318));
+                        float tooth = 1.0 - 0.22 * pow(tooth_wave, 1.35) * smoothstep(0.08, 0.26, t) * (1.0 - smoothstep(0.82, 0.98, t));
+                        float env = max(0.008, wid * pow(sin(t * 3.14159265), 0.68) * (1.08 - 0.24 * t) * tooth);
+                        float cov = in_len * (1.0 - smoothstep(env * 0.72, env + 0.015, abs(lx)));
+                        if (cov > best_alpha) {
+                            best_alpha = cov;
+                            out_lx = clamp(lx / env, -1.0, 1.0);
+                            out_t = t;
+                            out_tooth = tooth_wave;
+                            out_seed = leaf_seed;
+                        }
                     }
-                    float leaf_spray_alpha(vec2 uv, float seed) {
+
+                    float eval_canopy_cluster(
+                        vec2 uv, float seed,
+                        out float out_lx, out float out_t, out float out_tooth,
+                        out float out_is_twig, out float out_leaf_seed)
+                    {
                         vec2 p = vec2((uv.x - 0.5) * 2.0, uv.y);
-                        float tilt = (seed - 0.5) * 0.24;
-                        p.x += sin(uv.y * 2.4 + seed * 6.28) * 0.05;
-                        float twig = (1.0 - smoothstep(0.018, 0.036, abs(p.x - tilt * uv.y * 0.4))) * step(0.02, uv.y) * step(uv.y, 0.86);
-                        float m = twig;
-                        // 3 angled serrated leaflet pairs + terminal serrated tip leaflet (7 leaflets per twig spray)
-                        m = max(m, serrated_leaflet_mask(p, vec2(0.0, 0.18),  0.76 + tilt, 0.52, 0.18));
-                        m = max(m, serrated_leaflet_mask(p, vec2(0.0, 0.22), -0.78 + tilt, 0.50, 0.18));
-                        m = max(m, serrated_leaflet_mask(p, vec2(0.0, 0.42),  0.64 + tilt, 0.56, 0.19));
-                        m = max(m, serrated_leaflet_mask(p, vec2(0.0, 0.46), -0.66 + tilt, 0.54, 0.19));
-                        m = max(m, serrated_leaflet_mask(p, vec2(0.0, 0.65),  0.48 + tilt, 0.46, 0.16));
-                        m = max(m, serrated_leaflet_mask(p, vec2(0.0, 0.68), -0.50 + tilt, 0.44, 0.16));
-                        m = max(m, serrated_leaflet_mask(p, vec2(0.0, 0.72),  0.04 + tilt * 0.5, 0.28, 0.14));
-                        return m;
+                        float tilt = (seed - 0.5) * 0.26;
+                        p.x += sin(uv.y * 2.8 + seed * 6.28318) * 0.045;
+
+                        // Branching central rachis + two lateral sub-twigs
+                        float main_twig = (1.0 - smoothstep(0.013, 0.028, abs(p.x - tilt * uv.y * 0.35))) * step(0.01, uv.y) * step(uv.y, 0.90);
+                        vec2 p_l = p - vec2(-0.02, 0.22);
+                        float side_l = (1.0 - smoothstep(0.010, 0.022, abs(p_l.x * 0.80 + p_l.y * 0.60))) * step(0.0, p_l.y) * step(p_l.y, 0.36);
+                        vec2 p_r = p - vec2(0.02, 0.28);
+                        float side_r = (1.0 - smoothstep(0.010, 0.022, abs(p_r.x * 0.80 - p_r.y * 0.60))) * step(0.0, p_r.y) * step(p_r.y, 0.36);
+                        float twig_m = max(main_twig, max(side_l, side_r));
+
+                        float best_a = 0.0;
+                        out_lx = 0.0;
+                        out_t = clamp(uv.y, 0.0, 1.0);
+                        out_tooth = 0.0;
+                        out_leaf_seed = seed;
+
+                        // Lower lateral shoot leaflets (left & right)
+                        eval_serrated_leaflet(p, vec2(-0.18, 0.30),  1.12 + tilt, 0.34, 0.115, fract(seed + 0.11), best_a, out_lx, out_t, out_tooth, out_leaf_seed);
+                        eval_serrated_leaflet(p, vec2(-0.26, 0.39),  0.88 + tilt, 0.32, 0.105, fract(seed + 0.23), best_a, out_lx, out_t, out_tooth, out_leaf_seed);
+                        eval_serrated_leaflet(p, vec2(-0.14, 0.26),  1.42 + tilt, 0.28, 0.095, fract(seed + 0.37), best_a, out_lx, out_t, out_tooth, out_leaf_seed);
+                        eval_serrated_leaflet(p, vec2( 0.18, 0.36), -1.10 + tilt, 0.34, 0.115, fract(seed + 0.43), best_a, out_lx, out_t, out_tooth, out_leaf_seed);
+                        eval_serrated_leaflet(p, vec2( 0.26, 0.45), -0.86 + tilt, 0.32, 0.105, fract(seed + 0.57), best_a, out_lx, out_t, out_tooth, out_leaf_seed);
+                        eval_serrated_leaflet(p, vec2( 0.14, 0.32), -1.40 + tilt, 0.28, 0.095, fract(seed + 0.61), best_a, out_lx, out_t, out_tooth, out_leaf_seed);
+
+                        // Central spray: 4 staggered serrated pairs + terminal leaflet
+                        eval_serrated_leaflet(p, vec2(0.00, 0.14),  0.96 + tilt, 0.38, 0.120, fract(seed + 0.17), best_a, out_lx, out_t, out_tooth, out_leaf_seed);
+                        eval_serrated_leaflet(p, vec2(0.00, 0.17), -0.98 + tilt, 0.37, 0.120, fract(seed + 0.29), best_a, out_lx, out_t, out_tooth, out_leaf_seed);
+                        eval_serrated_leaflet(p, vec2(0.01, 0.38),  0.76 + tilt, 0.41, 0.125, fract(seed + 0.47), best_a, out_lx, out_t, out_tooth, out_leaf_seed);
+                        eval_serrated_leaflet(p, vec2(-0.01, 0.41), -0.78 + tilt, 0.40, 0.125, fract(seed + 0.53), best_a, out_lx, out_t, out_tooth, out_leaf_seed);
+                        eval_serrated_leaflet(p, vec2(0.01, 0.58),  0.56 + tilt, 0.37, 0.115, fract(seed + 0.67), best_a, out_lx, out_t, out_tooth, out_leaf_seed);
+                        eval_serrated_leaflet(p, vec2(-0.01, 0.61), -0.58 + tilt, 0.36, 0.115, fract(seed + 0.73), best_a, out_lx, out_t, out_tooth, out_leaf_seed);
+                        eval_serrated_leaflet(p, vec2(0.00, 0.74),  0.34 + tilt, 0.28, 0.095, fract(seed + 0.81), best_a, out_lx, out_t, out_tooth, out_leaf_seed);
+                        eval_serrated_leaflet(p, vec2(0.00, 0.76), -0.36 + tilt, 0.28, 0.095, fract(seed + 0.89), best_a, out_lx, out_t, out_tooth, out_leaf_seed);
+                        eval_serrated_leaflet(p, vec2(0.00, 0.78),  0.04 + tilt * 0.5, 0.26, 0.100, fract(seed + 0.95), best_a, out_lx, out_t, out_tooth, out_leaf_seed);
+
+                        out_is_twig = step(best_a, twig_m * 0.95) * step(0.35, twig_m);
+                        return max(twig_m, best_a);
                     }
-                    float leaf_midrib_bump(vec2 uv) {
-                        float u_s = (uv.x - 0.5) * 2.0;
-                        float au = abs(u_s);
-                        float mid_trench = -exp(-au * 22.0) * 0.65;
-                        float lat_vein = pow(0.5 + 0.5 * cos((uv.y * 26.0 - au * 10.0) * 3.14159265), 3.0) * smoothstep(0.05, 0.25, au) * 0.52;
-                        float micro_cell = 0.16 * sin(uv.x * 52.0) * cos(uv.y * 58.0);
-                        return mid_trench + lat_vein + micro_cell;
+
+                    float leaflet_vein_height(vec2 uv, float seed) {
+                        float lx, lt, ltooth, is_twig, lseed;
+                        eval_canopy_cluster(uv, seed, lx, lt, ltooth, is_twig, lseed);
+                        float alx = abs(lx);
+                        float midrib = -exp(-alx * 13.0) * 0.58 * (1.0 - smoothstep(0.86, 1.0, lt) * 0.45);
+                        float lat_vein = pow(0.5 + 0.5 * cos((lt * 13.0 - alx * 4.8) * 3.14159265), 3.0)
+                                       * smoothstep(0.08, 0.28, alx) * (1.0 - smoothstep(0.85, 1.0, alx)) * 0.46;
+                        float cupped = (1.0 - lx * lx) * 0.26;
+                        float serr_bevel = smoothstep(0.62, 0.98, alx) * (ltooth - 0.5) * 0.34;
+                        float micro_cell = 0.09 * sin(uv.x * 78.0) * cos(uv.y * 84.0);
+                        return midrib + lat_vein + cupped + serr_bevel + micro_cell;
                     }
+
                     void vertex() {
                         v_uv = UV;
                         v_uv2 = UV2;
@@ -205,40 +317,66 @@ public partial class MainWorld
                         v_tang_view = normalize((MODELVIEW_MATRIX * vec4(tang, 0.0)).xyz);
                         v_bitang_view = normalize((MODELVIEW_MATRIX * vec4(cross(n, tang), 0.0)).xyz);
                     }
+
                     void fragment() {
+                        float uv_fw = max(length(fwidth(v_uv)), 1e-4);
+                        float dist_aa = smoothstep(0.012, 0.085, uv_fw);
                         if (v_uv2.x < -0.5) {
                             ALPHA = 1.0;
-                            ALPHA_SCISSOR_THRESHOLD = 0.44;
-                            float bark_furrow = 0.5 + 0.5 * sin(v_uv.x * 48.0 + sin(v_uv.y * 16.0));
-                            ALBEDO = vec3(0.36, 0.24, 0.16) * mix(0.76, 1.14, bark_furrow);
-                            ROUGHNESS = 0.90;
-                            SPECULAR = 0.12;
+                            ALPHA_SCISSOR_THRESHOLD = 0.45;
+                            float eps = 0.012;
+                            float b0 = 0.5 + 0.5 * sin(v_uv.x * 48.0 + sin(v_uv.y * 16.0));
+                            float bx = 0.5 + 0.5 * sin((v_uv.x + eps) * 48.0 + sin(v_uv.y * 16.0));
+                            float by = 0.5 + 0.5 * sin(v_uv.x * 48.0 + sin((v_uv.y + eps) * 16.0));
+                            float bump_fade = 1.0 - dist_aa * 0.72;
+                            vec3 n_bark = normalize(NORMAL - normalize(v_tang_view) * ((bx - b0) * 1.4 * bump_fade) - normalize(v_bitang_view) * ((by - b0) * 0.9 * bump_fade));
+                            NORMAL = FRONT_FACING ? n_bark : -n_bark;
+                            ALBEDO = vec3(0.36, 0.24, 0.16) * mix(0.74, 1.16, b0);
+                            ROUGHNESS = clamp(mix(0.88, 0.95, dist_aa), 0.80, 0.96);
+                            SPECULAR = 0.10;
                         } else {
-                            float alpha = leaf_spray_alpha(v_uv, v_uv2.x);
+                            float lx, lt, ltooth, is_twig, lseed;
+                            float alpha = eval_canopy_cluster(v_uv, v_uv2.x, lx, lt, ltooth, is_twig, lseed);
                             ALPHA = alpha;
-                            ALPHA_SCISSOR_THRESHOLD = 0.44;
-                            float h0 = leaf_midrib_bump(v_uv);
-                            float hx = leaf_midrib_bump(v_uv + vec2(0.014, 0.0));
-                            float hy = leaf_midrib_bump(v_uv + vec2(0.0, 0.014));
-                            vec3 n_pert = normalize(NORMAL - normalize(v_tang_view) * ((hx - h0) * 2.1) - normalize(v_bitang_view) * ((hy - h0) * 2.1));
+                            ALPHA_SCISSOR_THRESHOLD = 0.46;
+
+                            float eps = clamp(0.010 + uv_fw * 0.25, 0.010, 0.028);
+                            float h0 = leaflet_vein_height(v_uv, v_uv2.x);
+                            float hx = leaflet_vein_height(v_uv + vec2(eps, 0.0), v_uv2.x);
+                            float hy = leaflet_vein_height(v_uv + vec2(0.0, eps), v_uv2.x);
+                            float bump_scale = mix(2.35, 0.65, dist_aa) * (1.0 - is_twig * 0.7);
+                            vec3 n_pert = normalize(NORMAL - normalize(v_tang_view) * ((hx - h0) * bump_scale) - normalize(v_bitang_view) * ((hy - h0) * bump_scale));
                             NORMAL = FRONT_FACING ? n_pert : -n_pert;
-                            float sun_dot = smoothstep(-0.35, 0.72, dot(normalize(v_world_n), normalize(v_radial_up)));
-                            float base_grad = smoothstep(0.0, 0.52, v_uv.y);
-                            vec3 petiole_col = COLOR.rgb * vec3(0.56, 0.58, 0.34);
-                            vec3 mid_col = COLOR.rgb * vec3(0.86, 1.08, 0.68);
-                            vec3 crown_col = COLOR.rgb * vec3(1.22, 1.28, 0.54) + vec3(0.04, 0.06, 0.01);
-                            vec3 col = mix(petiole_col, mid_col, base_grad);
-                            col = mix(col, crown_col, smoothstep(0.45, 0.95, v_uv.y) * (0.45 + 0.55 * sun_dot));
+
+                            float sun_dot = smoothstep(-0.38, 0.75, dot(normalize(v_world_n), normalize(v_radial_up)));
+                            float vein_hi = smoothstep(0.15, 0.65, h0);
+                            float is_green = step(COLOR.r * 0.98, COLOR.g) * step(COLOR.b * 0.98, COLOR.g);
+                            vec3 shadow_mul = mix(vec3(0.46, 0.42, 0.66), vec3(0.36, 0.48, 0.54), is_green);
+                            vec3 mid_mul = mix(vec3(0.92, 0.88, 1.08), vec3(0.84, 1.06, 0.74), is_green);
+                            vec3 sun_mul = mix(vec3(1.18, 1.04, 1.28), vec3(1.20, 1.26, 0.60), is_green);
+                            vec3 sun_add = mix(vec3(0.03, 0.01, 0.05), vec3(0.03, 0.05, 0.005), is_green);
+
+                            float leaf_var = 0.86 + 0.26 * lseed;
+                            vec3 shadow_col = COLOR.rgb * shadow_mul * (0.85 + 0.15 * lt);
+                            vec3 mid_col = COLOR.rgb * mid_mul * leaf_var;
+                            vec3 crown_col = COLOR.rgb * sun_mul * leaf_var + sun_add;
+                            float grad_t = clamp(lt * 0.68 + v_uv.y * 0.32, 0.0, 1.0);
+                            vec3 col = mix(shadow_col, mid_col, smoothstep(0.06, 0.55, grad_t + vein_hi * 0.16));
+                            col = mix(col, crown_col, smoothstep(0.48, 0.96, grad_t) * (0.35 + 0.65 * sun_dot));
+                            col = mix(col, COLOR.rgb * vec3(0.54, 0.44, 0.32), is_twig);
+
                             vec3 sun_view = normalize((VIEW_MATRIX * vec4(normalize(u_sphere_center - v_world_pos), 0.0)).xyz);
                             float rim = pow(1.0 - clamp(abs(dot(n_pert, normalize(VIEW))), 0.0, 1.0), 2.1);
                             float backlit = pow(clamp(dot(-normalize(VIEW), sun_view), 0.0, 1.0), 2.4);
-                            float sss = (rim * 0.55 + backlit * 0.75) * (0.35 + 0.65 * v_uv.y);
-                            float waxy = step(0.45, v_uv2.x);
+                            float sss = (rim * 0.48 + backlit * 0.72) * (0.30 + 0.70 * lt) * (1.0 - is_twig);
+                            float waxy = step(0.45, v_uv2.x) * (1.0 - is_twig);
+
                             ALBEDO = col;
-                            BACKLIGHT = col * vec3(1.05, 1.30, 0.54) * 0.68;
-                            EMISSION = col * vec3(0.32, 0.56, 0.16) * (sss * 0.34);
-                            ROUGHNESS = mix(mix(0.76, 0.62, v_uv.y), mix(0.46, 0.30, v_uv.y), waxy);
-                            SPECULAR = mix(0.18, 0.38, waxy);
+                            BACKLIGHT = col * mix(vec3(0.94, 0.92, 1.18), vec3(1.04, 1.24, 0.56), is_green) * (0.62 * (1.0 - is_twig));
+                            EMISSION = col * mix(vec3(0.68, 0.52, 1.05), vec3(0.36, 0.60, 0.18), is_green) * (sss * 0.24);
+                            float base_rough = mix(mix(0.76, 0.58, lt), mix(0.50, 0.34, lt), waxy);
+                            ROUGHNESS = clamp(mix(mix(base_rough, 0.88, is_twig), 0.86, dist_aa), 0.34, 0.90);
+                            SPECULAR = mix(mix(0.16, 0.32, waxy) * (1.0 - is_twig * 0.5), 0.10, dist_aa);
                         }
                     }
                     """
@@ -326,8 +464,11 @@ public partial class MainWorld
                         v_bitang_view = normalize((MODELVIEW_MATRIX * vec4(cross(n, tang), 0.0)).xyz);
                     }
                     void fragment() {
+                        float uv_fw = max(length(fwidth(v_uv)), 1e-4);
+                        float dist_aa = smoothstep(0.018, 0.11, uv_fw);
                         float crease = (v_uv.x - 0.5) * 2.0;
-                        vec3 n_pert = normalize(NORMAL + normalize(v_tang_view) * (-crease * 0.48) + normalize(v_bitang_view) * (cos(v_uv.y * 38.0) * 0.04));
+                        float bump_fade = 1.0 - dist_aa * 0.65;
+                        vec3 n_pert = normalize(NORMAL + normalize(v_tang_view) * (-crease * 0.48 * bump_fade) + normalize(v_bitang_view) * (cos(v_uv.y * 38.0) * 0.04 * bump_fade));
                         NORMAL = FRONT_FACING ? n_pert : -n_pert;
                         float t = clamp(v_uv.y, 0.0, 1.0);
                         vec3 em_base = COLOR.rgb * vec3(0.38, 0.52, 0.28);
@@ -337,12 +478,12 @@ public partial class MainWorld
                         vec3 blade_col = mix(mix(em_base, em_tip, smoothstep(0.10, 0.92, t)), mix(wheat_base, wheat_tip, smoothstep(0.15, 0.88, t)), v_inst.r);
                         vec3 sun_view = normalize((VIEW_MATRIX * vec4(v_radial_up, 0.0)).xyz);
                         float backlit = pow(clamp(dot(-normalize(VIEW), sun_view), 0.0, 1.0), 2.5);
-                        float sheen = pow(clamp(dot(n_pert, normalize(VIEW + sun_view)), 0.0, 1.0), 10.0) * smoothstep(0.25, 0.95, t);
+                        float sheen = pow(clamp(dot(n_pert, normalize(VIEW + sun_view)), 0.0, 1.0), 10.0) * smoothstep(0.25, 0.95, t) * (1.0 - dist_aa * 0.75);
                         ALBEDO = blade_col + vec3(0.16, 0.18, 0.08) * sheen;
                         BACKLIGHT = blade_col * 0.72;
                         EMISSION = blade_col * (backlit * 0.28 * t);
-                        ROUGHNESS = mix(0.58, 0.26, smoothstep(0.25, 0.95, t));
-                        SPECULAR = 0.46;
+                        ROUGHNESS = clamp(mix(mix(0.58, 0.28, smoothstep(0.25, 0.95, t)), 0.86, dist_aa), 0.28, 0.88);
+                        SPECULAR = mix(0.42, 0.12, dist_aa);
                     }
                     """
             }
@@ -544,11 +685,14 @@ public partial class MainWorld
                     float fern_vein_bump(vec2 uv) {
                         float u_s = (uv.x - 0.5) * 2.0, au = abs(u_s);
                         float midrib_trench = -exp(-au * 22.0) * 0.85 * (1.0 - smoothstep(0.84, 1.0, uv.y) * 0.5);
-                        float lat = pow(0.5 + 0.5 * cos((uv.y * 30.0 - au * 10.0) * 3.14159265), 2.8) * smoothstep(0.06, 0.22, au) * (1.0 - smoothstep(0.86, 1.0, au));
-                        return midrib_trench + lat * 0.55;
+                        float phase_p = (uv.y * 16.0 - au * 4.4) * 3.14159265;
+                        float pinna_ridge = pow(0.5 + 0.5 * cos(phase_p), 2.2) * smoothstep(0.06, 0.22, au) * (1.0 - smoothstep(0.88, 1.0, au));
+                        float lat = pow(0.5 + 0.5 * cos((uv.y * 38.0 - au * 12.0) * 3.14159265), 2.8) * smoothstep(0.08, 0.24, au) * (1.0 - smoothstep(0.88, 1.0, au));
+                        float serr_bevel = smoothstep(0.58, 0.95, au) * 0.24 * sin(uv.y * 74.0 - au * 22.0);
+                        return midrib_trench + pinna_ridge * 0.44 + lat * 0.48 + serr_bevel;
                     }
                     float fern_cuticle_bump(vec2 uv) {
-                        return 0.24 * sin(uv.x * 68.0 + sin(uv.y * 42.0)) * cos(uv.y * 84.0) + 0.14 * sin((uv.x + uv.y) * 110.0);
+                        return 0.22 * sin(uv.x * 74.0 + sin(uv.y * 44.0)) * cos(uv.y * 92.0) + 0.12 * sin((uv.x + uv.y) * 116.0);
                     }
                     void vertex() {
                         v_uv = UV;
@@ -575,42 +719,48 @@ public partial class MainWorld
                         v_bitang_view = normalize((MODELVIEW_MATRIX * vec4(cross(n, tang), 0.0)).xyz);
                     }
                     void fragment() {
+                        float uv_fw = max(length(fwidth(v_uv)), 1e-4);
+                        float dist_aa = smoothstep(0.012, 0.085, uv_fw);
                         float u_s = (v_uv.x - 0.5) * 2.0, au = abs(u_s);
-                        // Fractal pinnae + pinnule leaflet open gaps
-                        float rachis = 1.0 - smoothstep(0.04, 0.14, au);
-                        float pinna = abs(sin((v_uv.y * 14.0 - au * 3.8) * 3.14159265));
-                        float pinnule = abs(sin((v_uv.y * 42.0 - au * 10.5) * 3.14159265));
-                        float blade_envelope = smoothstep(0.98, 0.32, au / max(0.18, 1.0 - v_uv.y * 0.65));
-                        float cutout = max(rachis, blade_envelope * smoothstep(0.18, 0.44, pinna * 0.72 + pinnule * 0.28));
+                        // Crisp serrated pinnae + pinnule leaflet cluster cutout
+                        float rachis = (1.0 - smoothstep(0.032, 0.095, au * (0.75 + 0.45 * v_uv.y))) * step(v_uv.y, 0.96);
+                        float pinna = abs(sin((v_uv.y * 16.0 - au * 4.4) * 3.14159265));
+                        float pinnule_tooth = 0.84 + 0.16 * sin((v_uv.y * 48.0 - au * 13.0) * 3.14159265);
+                        float taper = max(0.16, 1.0 - v_uv.y * 0.70);
+                        float blade_envelope = smoothstep(0.98, 0.34, au / (taper * pinnule_tooth));
+                        float cutout = max(rachis, blade_envelope * smoothstep(0.28, 0.56, pinna));
                         ALPHA = cutout;
-                        ALPHA_SCISSOR_THRESHOLD = 0.42;
+                        ALPHA_SCISSOR_THRESHOLD = 0.45;
 
-                        float v0 = fern_vein_bump(v_uv), vx = fern_vein_bump(v_uv + vec2(0.012, 0)), vy = fern_vein_bump(v_uv + vec2(0, 0.012));
+                        float eps_v = clamp(0.010 + uv_fw * 0.25, 0.010, 0.025);
+                        float v0 = fern_vein_bump(v_uv), vx = fern_vein_bump(v_uv + vec2(eps_v, 0)), vy = fern_vein_bump(v_uv + vec2(0, eps_v));
                         float c0 = fern_cuticle_bump(v_uv), cx = fern_cuticle_bump(v_uv + vec2(0.008, 0)), cy = fern_cuticle_bump(v_uv + vec2(0, 0.008));
-                        vec3 n_pert = normalize(NORMAL - normalize(v_tang_view) * (((vx - v0) * 3.4) + (cx - c0) * 1.4)
-                                                       - normalize(v_bitang_view) * (((vy - v0) * 3.4) + (cy - c0) * 1.4));
+                        float bump_fade = 1.0 - dist_aa * 0.72;
+                        vec3 n_pert = normalize(NORMAL - normalize(v_tang_view) * (((vx - v0) * 3.4 + (cx - c0) * 1.2) * bump_fade)
+                                                       - normalize(v_bitang_view) * (((vy - v0) * 3.4 + (cy - c0) * 1.2) * bump_fade));
                         NORMAL = FRONT_FACING ? n_pert : -n_pert;
 
                         float sun_dot = smoothstep(-0.35, 0.72, dot(normalize(v_world_n), normalize(v_radial_up)));
-                        float tip_t = clamp(v_uv.y * 0.72 + au * 0.40, 0.0, 1.0);
-                        float is_cool_bio = step(COLOR.g * 1.12, COLOR.b);
-                        vec3 base_petiole = COLOR.rgb * vec3(0.42, 0.40, 0.20);
-                        vec3 em_mid = COLOR.rgb * vec3(0.76, 1.10, 0.62);
-                        vec3 lime_tip = COLOR.rgb * vec3(1.18, 1.32, 0.52) + vec3(0.04, 0.07, 0.01);
-                        vec3 leaf_col = mix(base_petiole, em_mid, smoothstep(0.04, 0.46, v_uv.y + au * 0.25));
-                        leaf_col = mix(leaf_col, lime_tip, smoothstep(0.54, 0.96, tip_t) * (1.0 - is_cool_bio * 0.72));
+                        float tip_t = clamp(v_uv.y * 0.70 + au * 0.42, 0.0, 1.0);
+                        float is_cool_bio = step(COLOR.g * 1.08, max(COLOR.b, COLOR.r * 0.95));
+                        vec3 base_petiole = COLOR.rgb * mix(vec3(0.42, 0.46, 0.52), vec3(0.46, 0.40, 0.62), is_cool_bio);
+                        vec3 em_mid = COLOR.rgb * mix(vec3(0.76, 1.08, 0.64), vec3(0.92, 0.90, 1.08), is_cool_bio);
+                        vec3 lime_tip = COLOR.rgb * mix(vec3(1.18, 1.28, 0.54), vec3(1.14, 1.04, 1.24), is_cool_bio) + mix(vec3(0.03, 0.05, 0.005), vec3(0.02, 0.01, 0.04), is_cool_bio);
+                        vec3 leaf_col = mix(base_petiole, em_mid, smoothstep(0.06, 0.48, v_uv.y + au * 0.25));
+                        leaf_col = mix(leaf_col, lime_tip, smoothstep(0.50, 0.96, tip_t));
 
                         vec3 sun_view = normalize((VIEW_MATRIX * vec4(normalize(u_sphere_center - v_world_pos), 0.0)).xyz);
                         vec3 view_dir = normalize(VIEW);
                         float rim = pow(1.0 - clamp(abs(dot(n_pert, view_dir)), 0.0, 1.0), 2.1);
                         float backlit = pow(clamp(dot(-view_dir, sun_view), 0.0, 1.0), 2.4);
-                        float sss_rim = (rim * (0.45 + 0.55 * sun_dot) + backlit * 0.85) * (0.35 + 0.65 * tip_t);
+                        float sss_rim = (rim * (0.42 + 0.58 * sun_dot) + backlit * 0.80) * (0.35 + 0.65 * tip_t);
                         float waxy_species = step(0.42, COLOR.g);
                         ALBEDO = mix(base_petiole, leaf_col, 0.38 + 0.62 * sun_dot);
-                        BACKLIGHT = leaf_col * vec3(1.05, 1.26, 0.54) * 0.68;
-                        EMISSION = mix(leaf_col * vec3(0.32, 0.54, 0.14) * (sss_rim * 0.42), COLOR.rgb * 0.16, is_cool_bio * 0.5);
-                        ROUGHNESS = mix(mix(0.80, 0.62, tip_t), mix(0.54, 0.32, tip_t), waxy_species);
-                        SPECULAR = mix(0.16, 0.36, waxy_species);
+                        BACKLIGHT = leaf_col * mix(vec3(1.04, 1.24, 0.54), vec3(0.94, 0.92, 1.16), is_cool_bio) * 0.64;
+                        EMISSION = mix(leaf_col * vec3(0.32, 0.54, 0.14) * (sss_rim * 0.32), COLOR.rgb * 0.14, is_cool_bio * 0.55);
+                        float base_rough = mix(mix(0.78, 0.60, tip_t), mix(0.52, 0.34, tip_t), waxy_species);
+                        ROUGHNESS = clamp(mix(base_rough, 0.86, dist_aa), 0.34, 0.90);
+                        SPECULAR = mix(mix(0.16, 0.34, waxy_species), 0.10, dist_aa);
                     }
                     """
             }

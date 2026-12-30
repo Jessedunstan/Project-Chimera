@@ -164,12 +164,55 @@ public partial class MainWorld
                 "RadialGlowingDropPods", MaxUnderstoryClusterInstances, BuildGlowingDropPodMesh(), _radialDropPodMaterial);
     }
 
+    private const float RadialFloraMinSlopeDot = 0.72f;
+    private const float RadialWaterSurfaceOffsetMeters = 0.35f;
+
+    private static void EvaluateRadialTerrainSurfaceAndNormal(
+        in HollowSphereConfig config,
+        GVector3 sphereCenter,
+        SVector3 radialDir,
+        out float surfR,
+        out GVector3 surfPos,
+        out GVector3 radialUp,
+        out GVector3 terrainNormal,
+        out float slopeDot)
+    {
+        surfR = HollowSphereGenerator.EvaluateLocalInnerRadius(in config, radialDir);
+        surfPos = sphereCenter + new GVector3(radialDir.X, radialDir.Y, radialDir.Z) * surfR;
+        radialUp = new GVector3(-radialDir.X, -radialDir.Y, -radialDir.Z);
+
+        SVector3 refAx = MathF.Abs(radialDir.Y) < 0.9f ? SVector3.UnitY : SVector3.UnitX;
+        SVector3 tanA = SVector3.Normalize(SVector3.Cross(refAx, radialDir));
+        SVector3 tanB = SVector3.Cross(radialDir, tanA);
+        float angStep = 1.0f / MathF.Max(16.0f, surfR);
+
+        float rPosA = HollowSphereGenerator.EvaluateLocalInnerRadius(in config, SVector3.Normalize(radialDir + tanA * angStep));
+        float rNegA = HollowSphereGenerator.EvaluateLocalInnerRadius(in config, SVector3.Normalize(radialDir - tanA * angStep));
+        float rPosB = HollowSphereGenerator.EvaluateLocalInnerRadius(in config, SVector3.Normalize(radialDir + tanB * angStep));
+        float rNegB = HollowSphereGenerator.EvaluateLocalInnerRadius(in config, SVector3.Normalize(radialDir - tanB * angStep));
+
+        // Smaller radius = higher inward elevation along radialUp = -radialDir
+        float gradA = -(rPosA - rNegA) * 0.5f;
+        float gradB = -(rPosB - rNegB) * 0.5f;
+        GVector3 gTanA = new(tanA.X, tanA.Y, tanA.Z);
+        GVector3 gTanB = new(tanB.X, tanB.Y, tanB.Z);
+        terrainNormal = (radialUp - gTanA * gradA - gTanB * gradB).Normalized();
+
+        float centralDot = terrainNormal.Dot(radialUp);
+        float maxOneSided = MathF.Max(
+            MathF.Max(MathF.Abs(rPosA - surfR), MathF.Abs(rNegA - surfR)),
+            MathF.Max(MathF.Abs(rPosB - surfR), MathF.Abs(rNegB - surfR)));
+        float oneSidedDot = 1.0f / MathF.Sqrt(1.0f + (maxOneSided * maxOneSided));
+        slopeDot = MathF.Min(centralDot, oneSidedDot);
+    }
+
     private void PopulateRadialUnderstoryClustersUnsafe(GVector3 sphereCenter, float innerR)
     {
         if (_radialFloraField == null || _radialHollowRoot == null) return;
         EnsureGrassAndDetailLayersInitialized(sphereCenter);
         _grassAndDetailDirty = true;
 
+        float waterTableR = innerR + RadialWaterSurfaceOffsetMeters;
         var trees = _radialFloraField.AllTrees;
         int moundIdx = 0, smallCactiIdx = 0, smallMushIdx = 0, podIdx = 0;
 
@@ -196,13 +239,36 @@ public partial class MainWorld
                 or RadialFloraArchetype.BioluminescentMushroom;
             if (wantsRootMound && moundIdx < MaxUnderstoryClusterInstances)
             {
-                float mr = Math.Clamp(MathF.Max(t.TrunkRadiusMeters * 2.1f, 0.55f), 0.50f, 2.2f);
-                Basis mb = new Basis(right, up, orthoFwd).ScaledLocal(new GVector3(mr, mr * 0.42f, mr));
-                _radialRootMoundMultiMesh!.SetInstanceTransform(moundIdx, new Transform3D(mb, rootPos - up * 0.08f));
-                GColor mCol = t.Archetype == RadialFloraArchetype.MesaSaguaroCactus
-                    ? new GColor(0.62f, 0.34f, 0.16f)
-                    : new GColor(0.18f, 0.14f, 0.09f);
-                _radialRootMoundMultiMesh.SetInstanceColor(moundIdx++, mCol);
+                SVector3 rootOff = new(rootPos.X - sphereCenter.X, rootPos.Y - sphereCenter.Y, rootPos.Z - sphereCenter.Z);
+                if (rootOff.LengthSquared() > 1e-4f)
+                {
+                    SVector3 rootDir = SVector3.Normalize(rootOff);
+                    EvaluateRadialTerrainSurfaceAndNormal(
+                        in _radialHollowConfig,
+                        sphereCenter,
+                        rootDir,
+                        out float rootSurfR,
+                        out GVector3 rootSurfPos,
+                        out GVector3 rootRadialUp,
+                        out GVector3 rootNormal,
+                        out float rootSlopeDot);
+
+                    if (rootSurfR <= waterTableR - 0.15f && rootSlopeDot >= RadialFloraMinSlopeDot)
+                    {
+                        float mr = Math.Clamp(MathF.Max(t.TrunkRadiusMeters * 2.1f, 0.55f), 0.50f, 2.2f);
+                        float slopeTan = MathF.Sqrt(MathF.Max(0.0f, 1.0f - (rootSlopeDot * rootSlopeDot))) / MathF.Max(0.1f, rootSlopeDot);
+                        GVector3 mUp = (rootRadialUp + rootNormal).Normalized();
+                        GVector3 mRight = (right - mUp * right.Dot(mUp));
+                        mRight = mRight.LengthSquared() > 1e-6f ? mRight.Normalized() : mUp.Cross(MathF.Abs(mUp.Y) < 0.9f ? GVector3.Up : GVector3.Right).Normalized();
+                        GVector3 mFwd = mRight.Cross(mUp).Normalized();
+                        Basis mb = new Basis(mRight, mUp, mFwd).ScaledLocal(new GVector3(mr, mr * 0.42f, mr));
+                        _radialRootMoundMultiMesh!.SetInstanceTransform(moundIdx, new Transform3D(mb, rootSurfPos - mUp * (0.08f + mr * 0.32f * slopeTan)));
+                        GColor mCol = t.Archetype == RadialFloraArchetype.MesaSaguaroCactus
+                            ? new GColor(0.62f, 0.34f, 0.16f)
+                            : new GColor(0.18f, 0.14f, 0.09f);
+                        _radialRootMoundMultiMesh.SetInstanceColor(moundIdx++, mCol);
+                    }
+                }
             }
 
             if (t.Archetype == RadialFloraArchetype.MesaSaguaroCactus)
@@ -216,12 +282,27 @@ public partial class MainWorld
                     float sc = 0.42f + (((ch >> 32) & 0xFFFFUL) / 65535.0f) * 0.52f;
                     GVector3 cand = rootPos + (right * MathF.Cos(ang) + orthoFwd * MathF.Sin(ang)) * dist;
                     SVector3 candOff = new(cand.X - sphereCenter.X, cand.Y - sphereCenter.Y, cand.Z - sphereCenter.Z);
+                    if (candOff.LengthSquared() < 1e-4f) continue;
                     SVector3 cDir = SVector3.Normalize(candOff);
-                    float surfR = HollowSphereGenerator.EvaluateLocalInnerRadius(in _radialHollowConfig, cDir);
-                    GVector3 cPos = sphereCenter + new GVector3(cDir.X, cDir.Y, cDir.Z) * surfR;
-                    GVector3 cUp = new(-cDir.X, -cDir.Y, -cDir.Z);
-                    Basis cb = new Basis(right, cUp, right.Cross(cUp).Normalized()).ScaledLocal(new GVector3(sc, sc * 0.92f, sc));
-                    _radialSmallCactiMultiMesh!.SetInstanceTransform(smallCactiIdx, new Transform3D(cb, cPos - cUp * 0.06f));
+                    EvaluateRadialTerrainSurfaceAndNormal(
+                        in _radialHollowConfig,
+                        sphereCenter,
+                        cDir,
+                        out float surfR,
+                        out GVector3 cPos,
+                        out GVector3 cUp,
+                        out GVector3 cNormal,
+                        out float slopeDot);
+
+                    if (surfR > waterTableR - 0.15f || slopeDot < RadialFloraMinSlopeDot) continue;
+
+                    float slopeTan = MathF.Sqrt(MathF.Max(0.0f, 1.0f - (slopeDot * slopeDot))) / MathF.Max(0.1f, slopeDot);
+                    GVector3 cAlignUp = (cUp + cNormal * 0.5f).Normalized();
+                    GVector3 cRight = (right - cAlignUp * right.Dot(cAlignUp));
+                    cRight = cRight.LengthSquared() > 1e-6f ? cRight.Normalized() : cAlignUp.Cross(MathF.Abs(cAlignUp.Y) < 0.9f ? GVector3.Up : GVector3.Right).Normalized();
+                    GVector3 cFwd = cRight.Cross(cAlignUp).Normalized();
+                    Basis cb = new Basis(cRight, cAlignUp, cFwd).ScaledLocal(new GVector3(sc, sc * 0.92f, sc));
+                    _radialSmallCactiMultiMesh!.SetInstanceTransform(smallCactiIdx, new Transform3D(cb, cPos - cAlignUp * ((0.06f + 0.28f * slopeTan) * sc)));
                     _radialSmallCactiMultiMesh.SetInstanceColor(smallCactiIdx++, new GColor(0.24f, 0.52f, 0.24f));
                 }
             }
@@ -234,8 +315,28 @@ public partial class MainWorld
                     float ang = ((mh & 0xFFFFUL) / 65535.0f) * TwoPiTrees;
                     float dist = 0.55f + (((mh >> 16) & 0xFFFFUL) / 65535.0f) * MathF.Max(0.8f, t.CanopyRadiusMeters * 0.85f);
                     float ms = 0.28f + (((mh >> 32) & 0xFFFFUL) / 65535.0f) * 0.42f;
-                    GVector3 mPos = rootPos + (right * MathF.Cos(ang) + orthoFwd * MathF.Sin(ang)) * dist + up * (ms * 0.65f);
-                    Basis mb = new Basis(right, up, orthoFwd).ScaledLocal(new GVector3(ms, ms * 0.58f, ms));
+                    GVector3 cand = rootPos + (right * MathF.Cos(ang) + orthoFwd * MathF.Sin(ang)) * dist;
+                    SVector3 candOff = new(cand.X - sphereCenter.X, cand.Y - sphereCenter.Y, cand.Z - sphereCenter.Z);
+                    if (candOff.LengthSquared() < 1e-4f) continue;
+                    SVector3 mDir = SVector3.Normalize(candOff);
+                    EvaluateRadialTerrainSurfaceAndNormal(
+                        in _radialHollowConfig,
+                        sphereCenter,
+                        mDir,
+                        out float surfR,
+                        out GVector3 mSurfPos,
+                        out GVector3 mRadialUp,
+                        out GVector3 mNormal,
+                        out float slopeDot);
+
+                    if (surfR > waterTableR - 0.10f || slopeDot < RadialFloraMinSlopeDot) continue;
+
+                    GVector3 mUp = (mRadialUp + mNormal).Normalized();
+                    GVector3 mRight = (right - mUp * right.Dot(mUp));
+                    mRight = mRight.LengthSquared() > 1e-6f ? mRight.Normalized() : mUp.Cross(MathF.Abs(mUp.Y) < 0.9f ? GVector3.Up : GVector3.Right).Normalized();
+                    GVector3 mFwd = mRight.Cross(mUp).Normalized();
+                    GVector3 mPos = mSurfPos + mUp * (ms * 0.18f);
+                    Basis mb = new Basis(mRight, mUp, mFwd).ScaledLocal(new GVector3(ms, ms * 0.58f, ms));
                     _radialSmallMushroomsMultiMesh!.SetInstanceTransform(smallMushIdx, new Transform3D(mb, mPos));
                     _radialSmallMushroomsMultiMesh.SetInstanceColor(smallMushIdx++, t.ColorHue01 > 0.65f ? new GColor(0.76f, 0.28f, 0.96f) : new GColor(0.14f, 0.82f, 0.94f));
                 }
@@ -602,7 +703,17 @@ public partial class MainWorld
                     if (micro.Biome == HollowBiomeKind.VolcanicBasalt || micro.Biome == HollowBiomeKind.SunlitMesa) continue;
                     if (micro.Talus01 > 0.42f && micro.Fertility01 < 0.35f) continue;
 
-                    GVector3 up = new(-cellDir.X, -cellDir.Y, -cellDir.Z);
+                    EvaluateRadialTerrainSurfaceAndNormal(
+                        in _radialHollowConfig,
+                        sphereCenter,
+                        cellDir,
+                        out _,
+                        out _,
+                        out GVector3 up,
+                        out _,
+                        out float slopeDot);
+                    if (slopeDot < RadialFloraMinSlopeDot) continue;
+
                     GVector3 refAx = MathF.Abs(up.Y) < 0.9f ? GVector3.Up : GVector3.Right;
                     GVector3 right = refAx.Cross(up).Normalized();
                     float yaw = u2 * TwoPiTrees;
@@ -614,7 +725,8 @@ public partial class MainWorld
                     float gWidth = 0.66f + u0 * 0.44f;
                     float gHeight = (0.54f + u1 * 0.56f) * (0.85f + micro.Fertility01 * 0.30f);
                     Basis scaledBasis = basis.ScaledLocal(new GVector3(gWidth, gHeight, gWidth));
-                    GVector3 instOrigin = wPos - up * 0.04f;
+                    float slopeTan = MathF.Sqrt(MathF.Max(0.0f, 1.0f - (slopeDot * slopeDot))) / MathF.Max(0.1f, slopeDot);
+                    GVector3 instOrigin = wPos - up * (0.04f + 0.18f * slopeTan * gWidth);
 
                     GColor gCol = micro.Biome switch
                     {
@@ -701,30 +813,39 @@ public partial class MainWorld
                     _ => new SVector3(cA, cB, cDom)
                 };
                 SVector3 cellDir = SVector3.Normalize(rawOff);
-                float surfR = HollowSphereGenerator.EvaluateLocalInnerRadius(in _radialHollowConfig, cellDir);
-                if (surfR > waterTableR) continue;
+                EvaluateRadialTerrainSurfaceAndNormal(
+                    in _radialHollowConfig,
+                    sphereCenter,
+                    cellDir,
+                    out float surfR,
+                    out GVector3 wPos,
+                    out GVector3 up,
+                    out GVector3 terrainNormal,
+                    out float slopeDot);
+                if (surfR > waterTableR - 0.15f) continue;
+                if (slopeDot < RadialFloraMinSlopeDot) continue;
 
                 float inwardH = innerR - surfR;
                 if (inwardH <= 8.0f) continue;
 
-                GVector3 wPos = sphereCenter + new GVector3(cellDir.X, cellDir.Y, cellDir.Z) * surfR;
                 if (wPos.DistanceSquaredTo(camPos) > maxDistSq) continue;
 
                 HollowBiomeKind biome = HollowSphereGenerator.EvaluateBiomeAt(in _radialHollowConfig, cellDir, out _, out _, out _);
                 if (biome != HollowBiomeKind.VolcanicBasalt) continue;
 
-                GVector3 up = new(-cellDir.X, -cellDir.Y, -cellDir.Z);
-                GVector3 refAx = MathF.Abs(up.Y) < 0.9f ? GVector3.Up : GVector3.Right;
-                GVector3 right = refAx.Cross(up).Normalized();
+                GVector3 alignUp = (up + terrainNormal).Normalized();
+                GVector3 refAx = MathF.Abs(alignUp.Y) < 0.9f ? GVector3.Up : GVector3.Right;
+                GVector3 right = refAx.Cross(alignUp).Normalized();
                 float yaw = u2 * TwoPiTrees;
-                GVector3 rotRight = (right * MathF.Cos(yaw) + up.Cross(right) * MathF.Sin(yaw)).Normalized();
-                GVector3 rotFwd = rotRight.Cross(up).Normalized();
-                Basis basis = new(rotRight, up, rotFwd);
+                GVector3 rotRight = (right * MathF.Cos(yaw) + alignUp.Cross(right) * MathF.Sin(yaw)).Normalized();
+                GVector3 rotFwd = rotRight.Cross(alignUp).Normalized();
+                Basis basis = new(rotRight, alignUp, rotFwd);
 
                 float rs = 0.65f + u0 * 0.95f;
+                float slopeTan = MathF.Sqrt(MathF.Max(0.0f, 1.0f - (slopeDot * slopeDot))) / MathF.Max(0.1f, slopeDot);
                 _radialVolcanicRosetteMultiMesh.SetInstanceTransform(
                     rosetteIdx,
-                    new Transform3D(basis.ScaledLocal(new GVector3(rs, rs * 0.72f, rs)), wPos - up * 0.06f));
+                    new Transform3D(basis.ScaledLocal(new GVector3(rs, rs * 0.72f, rs)), wPos - alignUp * ((0.06f + 0.24f * slopeTan) * rs)));
                 _radialVolcanicRosetteMultiMesh.SetInstanceColor(
                     rosetteIdx++,
                     new GColor(0.32f + u2 * 0.12f, 0.46f + u3 * 0.14f, 0.20f));

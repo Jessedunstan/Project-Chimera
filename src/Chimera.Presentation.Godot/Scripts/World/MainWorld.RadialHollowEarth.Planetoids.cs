@@ -960,7 +960,7 @@ public partial class MainWorld
         if (_radialFlyingMountNode != null && IsInstanceValid(_radialFlyingMountNode))
         {
             RadialFlyingMountState m;
-            lock (_radialHollowLock) { m = _radialFlyingMountSnapshot; }
+            lock (_radialSnapshotLock) { m = _radialFlyingMountSnapshot; }
 
             _radialFlyingMountNode.Visible = m.IsSummoned;
             if (m.IsSummoned)

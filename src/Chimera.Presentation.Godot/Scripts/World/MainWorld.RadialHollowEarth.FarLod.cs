@@ -540,4 +540,259 @@ public partial class MainWorld
             }
         }
     }
+
+    private const string RadialWaterDepthAndAaGlsl = """
+        uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
+        float eval_scene_depth_diff(vec2 screen_uv, vec3 view_pos, mat4 inv_proj, float fallback_depth) {
+            float raw_depth = texture(depth_tex, screen_uv).x;
+            if (raw_depth <= 0.00001) return fallback_depth;
+            vec4 sp = inv_proj * vec4(screen_uv * 2.0 - 1.0, raw_depth, 1.0);
+            if (abs(sp.w) < 1e-6) return fallback_depth;
+            float scene_z = -(sp.z / sp.w);
+            return max(0.0, scene_z - (-view_pos.z));
+        }
+        vec2 eval_dual_wave_shore_foam(float shore_dist, float n_a, float n_b, float detail_n, float t, float freq_scale, float max_reach) {
+            float warp = (n_a - 0.5) * 0.45 + (n_b - 0.5) * 0.25;
+            float sd = max(0.0, shore_dist + warp * 0.45);
+            float w1 = sin(sd * (6.5 * freq_scale) - t * 2.1 + n_a * 3.2);
+            float w2 = sin(sd * (11.5 * freq_scale) + t * 1.45 - n_b * 4.0);
+            float c1 = smoothstep(0.54, 0.94, w1) * (1.0 - smoothstep(0.10 * max_reach, max_reach, sd));
+            float c2 = smoothstep(0.58, 0.96, w2) * (1.0 - smoothstep(0.05 * max_reach, 0.68 * max_reach, sd));
+            float contact = (1.0 - smoothstep(0.0, 0.24 * max_reach, shore_dist)) * (0.55 + 0.45 * n_a);
+            float foam = clamp(max(contact, max(c1 * 0.92, c2 * 0.72)) * (0.58 + 0.42 * detail_n), 0.0, 1.0);
+            float wet_shore = 1.0 - smoothstep(0.0, 0.35 * max_reach, shore_dist);
+            return vec2(foam, wet_shore);
+        }
+        """;
+
+    private static ShaderMaterial CreateRadialFarShellShaderMaterial(in HollowSphereConfig config)
+    {
+        SVector3 c = config.SphereCenter;
+        var farShader = new Shader
+        {
+            Code = """
+                shader_type spatial;
+                render_mode depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
+                uniform vec3 u_sphere_center = vec3(0.0);
+                uniform vec3 u_player_pos = vec3(0.0);
+                uniform float u_inner_hole_radius = 104.0;
+                uniform float u_inner_radius = 5000.0;
+                uniform vec3 u_biome_tint = vec3(0.14, 0.38, 0.16);
+                uniform float u_biome_tint_strength = 0.0;
+                varying vec3 v_world_pos;
+                varying vec3 v_local_pos;
+                varying vec3 v_world_normal;
+                varying vec2 v_uv;
+                varying vec2 v_uv2;
+                float fh3(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+                float fn3(vec3 p) {
+                    vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+                    return mix(mix(mix(fh3(i), fh3(i + vec3(1,0,0)), f.x), mix(fh3(i + vec3(0,1,0)), fh3(i + vec3(1,1,0)), f.x), f.y),
+                               mix(mix(fh3(i + vec3(0,0,1)), fh3(i + vec3(1,0,1)), f.x), mix(fh3(i + vec3(0,1,1)), fh3(i + vec3(1,1,1)), f.x), f.y), f.z);
+                }
+                vec4 fn3_grad(vec3 p) {
+                    vec3 i = floor(p);
+                    vec3 f = fract(p);
+                    vec3 u = f * f * (3.0 - 2.0 * f);
+                    vec3 du = 6.0 * f * (1.0 - f);
+                    float a = fh3(i);
+                    float b = fh3(i + vec3(1.0, 0.0, 0.0));
+                    float c = fh3(i + vec3(0.0, 1.0, 0.0));
+                    float d = fh3(i + vec3(1.0, 1.0, 0.0));
+                    float e = fh3(i + vec3(0.0, 0.0, 1.0));
+                    float g = fh3(i + vec3(1.0, 0.0, 1.0));
+                    float h = fh3(i + vec3(0.0, 1.0, 1.0));
+                    float k = fh3(i + vec3(1.0, 1.0, 1.0));
+                    float k1 = b - a;
+                    float k2 = c - a;
+                    float k3 = e - a;
+                    float k4 = a - b - c + d;
+                    float k5 = a - c - e + h;
+                    float k6 = a - b - e + g;
+                    float k7 = -a + b + c - d + e - g - h + k;
+                    float val = a + k1 * u.x + k2 * u.y + k3 * u.z + k4 * u.x * u.y + k5 * u.y * u.z + k6 * u.z * u.x + k7 * u.x * u.y * u.z;
+                    vec3 grad = du * vec3(
+                        k1 + k4 * u.y + k6 * u.z + k7 * u.y * u.z,
+                        k2 + k5 * u.z + k4 * u.x + k7 * u.z * u.x,
+                        k3 + k6 * u.x + k5 * u.y + k7 * u.x * u.y
+                    );
+                    return vec4(val, grad);
+                }
+                void vertex() {
+                    v_local_pos = VERTEX; v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+                    v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+                    v_uv = UV;
+                    v_uv2 = UV2;
+                }
+                void fragment() {
+                    float view_dist = distance(v_world_pos, u_player_pos);
+                    if (view_dist < u_inner_hole_radius) discard;
+
+                    vec3 radial_up = normalize(u_sphere_center - v_world_pos);
+                    vec3 w_n = normalize(v_world_normal);
+                    float is_water = max(step(0.5, COLOR.a), step(0.5, v_uv2.x));
+
+                    vec3 up_ref = abs(radial_up.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+                    vec3 t1 = normalize(cross(up_ref, radial_up));
+                    vec3 t2 = cross(radial_up, t1);
+
+                    float macro_scale = u_inner_radius >= 1500.0 ? 0.0024 : 0.0085;
+                    float detail_scale = u_inner_radius >= 1500.0 ? 0.015 : 0.042;
+                    vec3 p_macro = v_world_pos * macro_scale;
+                    float m0 = fn3(p_macro);
+                    float mx = fn3(p_macro + t1 * 0.35);
+                    float mz = fn3(p_macro + t2 * 0.35);
+
+                    vec3 p_detail = v_world_pos * detail_scale + radial_up * (m0 * 1.8);
+                    float d0 = fn3(p_detail);
+                    float dx = fn3(p_detail + t1 * 0.35);
+                    float dz = fn3(p_detail + t2 * 0.35);
+
+                    float fbm2 = m0 * 0.64 + d0 * 0.36;
+                    vec4 r1 = fn3_grad(v_world_pos * 0.018);
+                    vec4 r2 = fn3_grad(v_world_pos * 0.075);
+                    float micro_lod = 1.0 - smoothstep(140.0, 950.0, view_dist);
+                    float fine_lod = 1.0 - smoothstep(65.0, 340.0, view_dist);
+                    vec4 r3 = micro_lod > 0.005 ? fn3_grad(v_world_pos * 0.32) : vec4(0.5, 0.0, 0.0, 0.0);
+                    vec4 r4 = fine_lod > 0.005 ? fn3_grad(v_world_pos * 1.15) : vec4(0.5, 0.0, 0.0, 0.0);
+                    float rock_f1 = r1.x;
+                    float rock_f2 = r2.x;
+                    float rock_f3 = r3.x;
+                    float rock_f4 = r4.x;
+                    vec3 grad_f1 = r1.yzw * 0.018;
+                    vec3 grad_f2 = r2.yzw * 0.075;
+                    vec3 grad_f3 = r3.yzw * (0.32 * micro_lod);
+                    vec3 grad_f4 = r4.yzw * (1.15 * fine_lod);
+                    float height_above_sea = v_uv.x;
+                    float strata_phase = height_above_sea * 0.28 + rock_f1 * 4.2 + rock_f2 * 1.4 + rock_f3 * 0.45;
+                    float strata_band = 0.5 + 0.5 * sin(strata_phase);
+                    float strata_deriv = 0.5 * cos(strata_phase);
+                    vec3 grad_strata = strata_deriv * (0.28 * radial_up + 4.2 * grad_f1 + 1.4 * grad_f2 + 0.45 * grad_f3);
+                    float ridge_crag = 1.0 - abs(rock_f2 * 2.0 - 1.0);
+                    float canopy_tuft = mix(0.78, 1.14, rock_f3 * 0.60 + rock_f4 * 0.40);
+                    float rock_mod = mix(0.72, 1.10, rock_f1 * 0.36 + rock_f2 * 0.28 + strata_band * 0.20 + ridge_crag * 0.16) * canopy_tuft;
+
+                    float frac_sign = (rock_f2 - 0.5) / sqrt((rock_f2 - 0.5) * (rock_f2 - 0.5) + 0.015);
+                    vec3 rock_grad = grad_f1 * 12.0 + grad_f2 * 5.2 + grad_f3 * 1.65 + grad_f4 * 0.45 + grad_strata * 2.6 + (frac_sign * grad_f2 * 3.2);
+                    vec3 rock_pert_world = (rock_grad - w_n * dot(w_n, rock_grad)) * (1.0 - is_water);
+                    vec3 macro_pert_world = (t1 * ((m0 - mx) * 1.25 + (d0 - dx) * 0.60) + t2 * ((m0 - mz) * 1.25 + (d0 - dz) * 0.60)) * (1.0 - is_water * 0.88);
+                    vec3 pert_world = macro_pert_world - rock_pert_world;
+                    float pert_len = length(pert_world);
+                    if (pert_len > 0.92) pert_world *= (0.92 / pert_len);
+                    vec3 n_world_pert = normalize(w_n + pert_world);
+                    NORMAL = normalize((VIEW_MATRIX * vec4(n_world_pert, 0.0)).xyz);
+
+                    vec3 c_raw = COLOR.rgb;
+                    float shore_slope = v_uv2.y;
+                    float is_far_white_color = smoothstep(0.76, 0.88, c_raw.r) * smoothstep(0.73, 0.85, c_raw.g) * smoothstep(0.02, 0.055, c_raw.r - c_raw.b);
+                    float far_shore_band = (1.0 - is_water) * smoothstep(-0.15, 0.25, height_above_sea) * (1.0 - smoothstep(2.6, 4.2, height_above_sea)) * (1.0 - smoothstep(0.24, 0.42, shore_slope));
+                    float far_white_sand_w = clamp(max(is_far_white_color * (1.0 - is_water), far_shore_band), 0.0, 1.0);
+
+                    vec3 far_wind_dir = normalize(t1 * 0.82 + t2 * 0.57);
+                    vec3 far_cross_dir = cross(radial_up, far_wind_dir);
+                    float far_rip_phase = dot(v_world_pos, far_wind_dir) * 1.45 + rock_f1 * 3.8 + rock_f2 * 1.2 + dot(v_world_pos, far_cross_dir) * 0.25;
+                    float far_rip_wave = sin(far_rip_phase) + 0.30 * sin(2.0 * far_rip_phase - 0.55);
+                    if (far_white_sand_w > 0.01) {
+                        vec3 far_rip_grad = (cos(far_rip_phase) + 0.60 * cos(2.0 * far_rip_phase - 0.55))
+                                          * (1.45 * far_wind_dir + 0.25 * far_cross_dir + grad_f1 * 3.8 + grad_f2 * 1.2)
+                                          * (0.28 + 0.72 * micro_lod);
+                        vec3 far_sand_micro = grad_f3 * 0.45 + grad_f4 * 0.35;
+                        vec3 sand_pert_world = ((far_rip_grad - w_n * dot(w_n, far_rip_grad)) * 0.32)
+                                             + ((far_sand_micro - w_n * dot(w_n, far_sand_micro)) * 0.35);
+                        pert_world = mix(pert_world, sand_pert_world, far_white_sand_w);
+                        n_world_pert = normalize(w_n + pert_world);
+                        NORMAL = normalize((VIEW_MATRIX * vec4(n_world_pert, 0.0)).xyz);
+                    }
+
+                    vec3 c_dir = normalize(v_world_pos - u_sphere_center);
+                    float cs1 = sin(c_dir.x * 11.0 + c_dir.z * 7.0 + TIME * 0.015) * cos(c_dir.y * 9.0 - c_dir.x * 5.0 - TIME * 0.010);
+                    float cs2 = sin(c_dir.z * 19.0 - c_dir.y * 13.0 + TIME * 0.022) * cos(c_dir.x * 17.0 + c_dir.y * 11.0);
+                    float cloud_shadow = mix(0.64, 1.0, smoothstep(-0.35, 0.45, cs1 * 0.65 + cs2 * 0.35));
+
+                    float c_max = max(c_raw.r, max(c_raw.g, c_raw.b));
+                    float far_amethyst_w = (1.0 - is_water) * smoothstep(1.08, 1.35, c_raw.b / max(c_raw.r, 0.02)) * smoothstep(1.35, 1.95, c_raw.b / max(c_raw.g, 0.02));
+                    float far_mesa_w = (1.0 - is_water) * smoothstep(0.32, 0.54, c_raw.r) * smoothstep(1.20, 1.65, c_raw.r / max(c_raw.g, 0.02)) * smoothstep(1.30, 1.95, c_raw.g / max(c_raw.b, 0.02));
+                    float is_mesa_tint = smoothstep(0.30, 0.50, u_biome_tint.r) * smoothstep(1.35, 2.10, u_biome_tint.r / max(u_biome_tint.g, 0.02));
+                    float near_biome_w = (1.0 - is_water) * (1.0 - smoothstep(140.0, 520.0, view_dist));
+                    far_mesa_w = clamp(max(far_mesa_w, is_mesa_tint * near_biome_w * clamp(u_biome_tint_strength * 2.5, 0.0, 1.0)), 0.0, 1.0);
+                    float far_volcanic_w = (1.0 - is_water) * (1.0 - smoothstep(0.18, 0.28, c_max)) * (1.0 - far_amethyst_w) * (1.0 - far_mesa_w);
+                    float far_jungle_w = clamp(1.0 - far_mesa_w - far_volcanic_w - far_amethyst_w, 0.0, 1.0);
+
+                    vec3 mesa_canyon_col = mix(vec3(0.44, 0.19, 0.08), vec3(0.72, 0.34, 0.14), strata_band);
+                    vec3 far_base_col = mix(c_raw, mesa_canyon_col, far_mesa_w * 0.72);
+                    if (is_water < 0.5 && u_biome_tint_strength > 0.01) {
+                        far_base_col = mix(far_base_col, u_biome_tint, near_biome_w * u_biome_tint_strength * (1.0 - far_white_sand_w));
+                    }
+                    float slope_dot = clamp(dot(n_world_pert, radial_up), 0.0, 1.0);
+                    float sun_shade = clamp((0.62 + 0.34 * slope_dot + (fbm2 - 0.5) * 0.24 + (rock_f2 - 0.5) * 0.14) * cloud_shadow, 0.24, 0.98);
+                    float cliff_strata = mix(1.0, 0.78 + 0.28 * strata_band, (1.0 - slope_dot) * (1.0 - is_water));
+                    float water_ripple = clamp(0.90 + 0.10 * sin(v_world_pos.x * 0.03 + v_world_pos.z * 0.03 + m0 * 4.0), 0.76, 0.98);
+                    vec3 lit_col = clamp(far_base_col * mix(rock_mod * cliff_strata * sun_shade, water_ripple * mix(0.82, 1.0, cloud_shadow), is_water), 0.0, 1.0);
+                    float rock_strata_albedo = clamp(mix(0.78, 1.10, strata_band * 0.6 + rock_f2 * 0.4) * mix(0.88, 1.04, rock_f1), 0.72, 1.10);
+                    lit_col = clamp(lit_col * mix(rock_strata_albedo, 1.0, is_water), 0.0, 1.0);
+                    float far_sand_wet = 1.0 - smoothstep(0.0, 0.95, max(0.0, height_above_sea));
+                    float far_shore_wet = (1.0 - is_water) * smoothstep(-1.1, 0.0, height_above_sea) * (1.0 - smoothstep(0.15, 1.85, height_above_sea)) * (1.0 - smoothstep(0.42, 0.78, shore_slope));
+                    lit_col *= mix(1.0, 0.56, far_shore_wet * (1.0 - far_white_sand_w));
+                    if (far_white_sand_w > 0.01) {
+                        vec3 far_sand_col = vec3(0.95, 0.92, 0.86) * (0.91 + clamp(far_rip_wave * 0.06, -0.06, 0.07) + (rock_f4 - 0.5) * 0.05 * fine_lod);
+                        far_sand_col *= mix(1.0, 0.66, far_sand_wet);
+                        float far_sand_shade = clamp((0.72 + 0.28 * slope_dot) * cloud_shadow, 0.34, 1.0);
+                        lit_col = mix(lit_col, clamp(far_sand_col * far_sand_shade, 0.0, 1.0), far_white_sand_w);
+                    }
+
+                    float dist_scale = max(420.0, u_inner_radius);
+                    float basin_mist = exp(-max(0.0, height_above_sea) * 0.055) * smoothstep(80.0, dist_scale * 0.32, view_dist) * 0.42;
+                    float aerial_fog = (1.0 - exp(-max(0.0, view_dist - 100.0) / (dist_scale * 1.45))) * 0.62;
+                    float total_fog = clamp(max(aerial_fog, basin_mist + aerial_fog * 0.30), 0.0, 0.68);
+
+                    vec3 view_dir = normalize(v_world_pos - u_player_pos);
+                    vec3 sun_dir_player = normalize(u_sphere_center - u_player_pos);
+                    float cos_theta = dot(view_dir, sun_dir_player);
+                    float g = 0.62;
+                    float hg = (1.0 - g * g) / (4.0 * 3.14159265 * pow(max(0.05, 1.0 + g * g - 2.0 * g * cos_theta), 1.5));
+                    float mie = clamp(hg * 0.28, 0.0, 0.35);
+
+                    vec3 jungle_haze = mix(vec3(0.06, 0.28, 0.28), vec3(0.14, 0.40, 0.36), mie * 0.65);
+                    vec3 mesa_haze = mix(vec3(0.54, 0.34, 0.19), vec3(0.76, 0.52, 0.28), mie * 0.75);
+                    vec3 volcanic_haze = mix(vec3(0.07, 0.07, 0.09), vec3(0.16, 0.12, 0.13), mie * 0.50);
+                    vec3 amethyst_haze = mix(vec3(0.12, 0.08, 0.24), vec3(0.24, 0.15, 0.42), mie * 0.60);
+
+                    vec3 biome_aerial_col = (jungle_haze * far_jungle_w)
+                                          + (mesa_haze * far_mesa_w)
+                                          + (volcanic_haze * far_volcanic_w)
+                                          + (amethyst_haze * far_amethyst_w);
+                    vec3 humid_basin_col = vec3(0.05, 0.26, 0.27);
+                    vec3 valley_haze_col = mix(humid_basin_col, biome_aerial_col, clamp(far_volcanic_w * 0.75 + far_amethyst_w * 0.65 + far_mesa_w * 0.35, 0.0, 1.0));
+                    vec3 fog_col = clamp(mix(biome_aerial_col, valley_haze_col, clamp(basin_mist * 1.35, 0.0, 0.85)), 0.0, 1.0);
+
+                    vec3 ridge_tint = mix(biome_aerial_col * 1.35 + vec3(0.08), vec3(0.86, 0.64, 0.36), far_mesa_w);
+                    float ridge_glow = clamp(smoothstep(24.0, 72.0, height_above_sea) * smoothstep(0.40, 0.88, slope_dot) * (0.04 + 0.12 * mie) * cloud_shadow, 0.0, 0.14);
+                    float matte_rough = mix(0.95, 0.85, rock_f2 * 0.55 + rock_f3 * 0.45);
+                    matte_rough = mix(matte_rough, 0.28, far_shore_wet * (1.0 - far_white_sand_w));
+                    matte_rough = mix(matte_rough, mix(0.76, 0.24, far_sand_wet), far_white_sand_w);
+
+                    float fwidth_n = length(fwidth(NORMAL));
+                    float fwidth_p = length(fwidth(v_world_pos));
+                    float dist_fade = clamp(max(smoothstep(90.0, 900.0, view_dist), smoothstep(0.35, 3.8, fwidth_p)), 0.0, 1.0);
+
+                    ALBEDO = clamp(mix(lit_col, fog_col, total_fog), 0.0, 1.0);
+                    EMISSION = clamp((fog_col * total_fog * 0.10) + (ridge_tint * ridge_glow), 0.0, 0.28);
+                    float far_water_damp = smoothstep(180.0, 1400.0, view_dist);
+                    float base_rough = mix(matte_rough, mix(0.18, 0.62, far_water_damp), is_water);
+                    ROUGHNESS = max(base_rough, clamp(fwidth_n * 0.6 + dist_fade * 0.35, 0.15, 0.94));
+                    METALLIC = 0.0;
+                    float base_spec = mix(mix(0.12, mix(0.28, 0.52, far_sand_wet), far_white_sand_w), mix(0.55, 0.18, far_water_damp), is_water);
+                    base_spec = mix(base_spec, 0.44, far_shore_wet * (1.0 - far_white_sand_w));
+                    SPECULAR = base_spec * mix(1.0, 0.20, dist_fade);
+                }
+                """
+        };
+        var mat = new ShaderMaterial { Shader = farShader };
+        mat.SetShaderParameter("u_sphere_center", new GVector3(c.X, c.Y, c.Z));
+        mat.SetShaderParameter("u_inner_hole_radius", RadialFarShellHoleRadiusMeters);
+        mat.SetShaderParameter("u_inner_radius", config.InnerRadius);
+        mat.SetShaderParameter("u_biome_tint", new GVector3(0.14f, 0.38f, 0.16f));
+        mat.SetShaderParameter("u_biome_tint_strength", 0.0f);
+        return mat;
+    }
 }

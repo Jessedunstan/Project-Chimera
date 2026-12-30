@@ -1,5 +1,6 @@
 ﻿using System;
 using Chimera.Core.HollowEarthRadial;
+using Chimera.Core.Voxels;
 using Chimera.Presentation.Godot.Camera;
 using Godot;
 using GVector3 = Godot.Vector3;
@@ -19,6 +20,14 @@ public partial class MainWorld
     private bool _hasRadialProofPrevPos;
     private ulong _radialProofStageWaitStartMs;
     private int _radialProofUiClearWaitFrames;
+    private bool _radialProofCameraPrepared;
+    private float _radialProofStageYaw;
+    private float _radialProofStagePitch = 0.92f;
+    private float _radialProofStageFov = 92.0f;
+    private float _radialProofStageElevateMeters;
+    private GVector3 _radialProofLockedCamPos;
+    private Basis _radialProofLockedCamBasis = Basis.Identity;
+    private int _radialProofCameraRenderWaitFrames;
 
     private void ProcessRadialHollowEarthProofCapture()
     {
@@ -78,11 +87,14 @@ public partial class MainWorld
 
             case 0: // Stage 0: Floor (-Y)
                 if (++_radialProofSettleFrames < 20) return;
+                if (!IsRadialStreamAndMeshReadyForCapture() && _radialProofSettleFrames < 90) return;
                 if (!EnsureRadialProofUnpausedAndReadyToCapture()) return;
+                if (!AdvanceRadialProofCameraClearance(basePitchRad: 0.92f, baseFov: 92.0f, maxElevateMeters: 7.4f)) return;
                 VerifyAndCaptureRadialStage(
                     stageName: "floor",
                     expectedUp: GVector3.Up,
-                    fileName: "radial_hollow_earth_floor.png");
+                    fileName: "radial_hollow_earth_floor.png",
+                    pitchRad: _radialProofStagePitch);
                 QueueRadialProofTeleport(SVector3.UnitX, nextStep: 1, now);
                 break;
 
@@ -94,11 +106,14 @@ public partial class MainWorld
                     if (_cameraController.Camera != null) _cameraController.Camera.Fov = 92.0f;
                 }
                 if (_radialProofSettleFrames < 28) return;
+                if (!IsRadialStreamAndMeshReadyForCapture() && _radialProofSettleFrames < 90) return;
                 if (!EnsureRadialProofUnpausedAndReadyToCapture()) return;
+                if (!AdvanceRadialProofCameraClearance(basePitchRad: 0.92f, baseFov: 92.0f, maxElevateMeters: 7.4f)) return;
                 VerifyAndCaptureRadialStage(
                     stageName: "wall",
                     expectedUp: GVector3.Left,
-                    fileName: "radial_hollow_earth_wall.png");
+                    fileName: "radial_hollow_earth_wall.png",
+                    pitchRad: _radialProofStagePitch);
                 QueueRadialProofTeleport(SVector3.UnitY, nextStep: 2, now);
                 break;
 
@@ -110,11 +125,14 @@ public partial class MainWorld
                     if (_cameraController.Camera != null) _cameraController.Camera.Fov = 92.0f;
                 }
                 if (_radialProofSettleFrames < 28) return;
+                if (!IsRadialStreamAndMeshReadyForCapture() && _radialProofSettleFrames < 90) return;
                 if (!EnsureRadialProofUnpausedAndReadyToCapture()) return;
+                if (!AdvanceRadialProofCameraClearance(basePitchRad: 0.92f, baseFov: 92.0f, maxElevateMeters: 7.4f)) return;
                 VerifyAndCaptureRadialStage(
                     stageName: "ceiling",
                     expectedUp: GVector3.Down,
-                    fileName: "radial_hollow_earth_ceiling.png");
+                    fileName: "radial_hollow_earth_ceiling.png",
+                    pitchRad: _radialProofStagePitch);
                 GD.Print($"[RadialHollowEarthProof] SUMMARY: passed={_radialProofPassed}, failed={_radialProofFailed}");
                 _radialProofStep = done;
                 SafeQuitAutomatedCapture("[RadialHollowEarthProof] Automated floor/wall/ceiling capture complete. Quitting.");
@@ -129,12 +147,14 @@ public partial class MainWorld
                     if (_cameraController.Camera != null) _cameraController.Camera.Fov = 90.0f;
                 }
                 if (_radialProofSettleFrames < 28) return;
+                if (!IsRadialStreamAndMeshReadyForCapture() && _radialProofSettleFrames < 90) return;
                 if (!EnsureRadialProofUnpausedAndReadyToCapture()) return;
+                if (!AdvanceRadialProofCameraClearance(basePitchRad: 0.30f, baseFov: 90.0f, maxElevateMeters: 3.5f)) return;
                 VerifyAndCaptureRadialStage(
                     stageName: "biome_mesa",
                     expectedUp: new GVector3(-_radialProofTargetDir.X, -_radialProofTargetDir.Y, -_radialProofTargetDir.Z),
                     fileName: "radial_biome_mesa.png",
-                    pitchRad: 0.30f);
+                    pitchRad: _radialProofStagePitch);
                 SetRadialTerrainBiomeTint(new GVector3(0.04f, 0.04f, 0.06f), 0.25f, 0.0f);
                 QueueRadialProofTeleport(FindSunlitBiomeDirection(in _radialHollowConfig, HollowBiomeKind.VolcanicBasalt), nextStep: 11, now);
                 break;
@@ -148,12 +168,14 @@ public partial class MainWorld
                     if (_cameraController.Camera != null) _cameraController.Camera.Fov = 90.0f;
                 }
                 if (_radialProofSettleFrames < 28) return;
+                if (!IsRadialStreamAndMeshReadyForCapture() && _radialProofSettleFrames < 90) return;
                 if (!EnsureRadialProofUnpausedAndReadyToCapture()) return;
+                if (!AdvanceRadialProofCameraClearance(basePitchRad: 0.30f, baseFov: 90.0f, maxElevateMeters: 3.5f)) return;
                 VerifyAndCaptureRadialStage(
                     stageName: "biome_volcanic",
                     expectedUp: new GVector3(-_radialProofTargetDir.X, -_radialProofTargetDir.Y, -_radialProofTargetDir.Z),
                     fileName: "radial_biome_volcanic.png",
-                    pitchRad: 0.30f);
+                    pitchRad: _radialProofStagePitch);
                 SetRadialTerrainBiomeTint(new GVector3(0.20f, 0.08f, 0.42f), 0.0f, 1.0f);
                 QueueRadialProofTeleport(FindSunlitBiomeDirection(in _radialHollowConfig, HollowBiomeKind.AmethystCrystalGrove), nextStep: 12, now);
                 break;
@@ -167,12 +189,14 @@ public partial class MainWorld
                     if (_cameraController.Camera != null) _cameraController.Camera.Fov = 90.0f;
                 }
                 if (_radialProofSettleFrames < 28) return;
+                if (!IsRadialStreamAndMeshReadyForCapture() && _radialProofSettleFrames < 90) return;
                 if (!EnsureRadialProofUnpausedAndReadyToCapture()) return;
+                if (!AdvanceRadialProofCameraClearance(basePitchRad: 0.30f, baseFov: 90.0f, maxElevateMeters: 3.5f)) return;
                 VerifyAndCaptureRadialStage(
                     stageName: "biome_amethyst",
                     expectedUp: new GVector3(-_radialProofTargetDir.X, -_radialProofTargetDir.Y, -_radialProofTargetDir.Z),
                     fileName: "radial_biome_amethyst.png",
-                    pitchRad: 0.30f);
+                    pitchRad: _radialProofStagePitch);
                 GD.Print($"[RadialHollowEarthProof] SUMMARY: passed={_radialProofPassed}, failed={_radialProofFailed}");
                 _radialProofStep = done;
                 SafeQuitAutomatedCapture("[RadialHollowEarthProof] Automated biome landmark capture complete. Quitting.");
@@ -182,10 +206,18 @@ public partial class MainWorld
 
     private void QueueRadialProofTeleport(SVector3 targetDir, int nextStep, ulong nowMs)
     {
+        if (_cameraController != null)
+        {
+            _cameraController.IsCameraLocked = false;
+        }
+        _radialProofCameraPrepared = false;
+        _radialProofCameraRenderWaitFrames = 0;
+        _radialProofStageElevateMeters = 0.0f;
         lock (_radialHollowLock)
         {
             _radialProofPrevPos = _radialHollowSnapshot.PlayerBody.Position;
             _hasRadialProofPrevPos = true;
+            _radialStreamRingComplete = false;
         }
         _radialProofTargetDir = targetDir.LengthSquared() > 1e-6f ? SVector3.Normalize(targetDir) : -SVector3.UnitY;
         lock (_radialInputLock)
@@ -195,6 +227,16 @@ public partial class MainWorld
         _radialProofSettleFrames = 0;
         _radialProofStageWaitStartMs = nowMs;
         _radialProofStep = nextStep;
+    }
+
+    private bool IsRadialStreamAndMeshReadyForCapture()
+    {
+        lock (_radialHollowLock)
+        {
+            return _radialStreamRingComplete &&
+                   !_radialHollowMeshDirty &&
+                   _radialPendingByCoord.Count == 0;
+        }
     }
 
     private bool WaitUntilMovedToTargetHemisphere(string stageName, ulong nowMs, int doneStep)
@@ -239,15 +281,63 @@ public partial class MainWorld
         return false;
     }
 
-    private static SVector3 FindSunlitBiomeDirection(in HollowSphereConfig config, HollowBiomeKind targetBiome)
+    private bool IsRadialCandidateWalkableAndClear(in HollowSphereConfig config, VoxelWorld? world, SVector3 dir)
+    {
+        SVector3 feet = ComputeRadialShellSpawnPosition(in config, dir);
+        SVector3 up = -dir;
+        SVector3 sdfNormal = HollowSphereGenerator.EvaluateSdfNormal(feet, in config);
+        float normalDot = SVector3.Dot(sdfNormal, up);
+        if (MathF.Abs(normalDot) < 0.78f || normalDot < 0.78f)
+        {
+            return false;
+        }
+
+        for (int k = 1; k <= 4; k++)
+        {
+            SVector3 probe = feet + (up * (k * 0.5f));
+            int wx = (int)MathF.Floor(probe.X);
+            int wy = (int)MathF.Floor(probe.Y);
+            int wz = (int)MathF.Floor(probe.Z);
+            ChunkCoord coord = VoxelWorld.WorldToChunk(wx, wy, wz, out _, out _, out _);
+            bool isSolid;
+            if (world != null && world.TryGetChunk(coord, out _))
+            {
+                isSolid = world.GetVoxel(wx, wy, wz).IsSolid;
+            }
+            else
+            {
+                isSolid = HollowSphereGenerator.SampleHollowSphereVoxel(in config, wx, wy, wz, out _, out _).IsSolid ||
+                          _radialPlanetoidField.EvaluateCompositeSdf(new SVector3(wx + 0.5f, wy + 0.5f, wz + 0.5f), in config) <= 0.0f;
+            }
+
+            if (isSolid)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private SVector3 FindSunlitBiomeDirection(in HollowSphereConfig config, HollowBiomeKind targetBiome)
     {
         const int samples = 4096;
         const float goldenAngle = 2.39996323f;
         float waterTableR = config.InnerRadius + 0.25f;
+        VoxelWorld? world;
+        lock (_radialHollowLock)
+        {
+            world = _radialHollowLoop?.World;
+        }
+
         SVector3 fallback = -SVector3.UnitY;
         bool hasFallback = false;
         SVector3 dryFallback = -SVector3.UnitY;
         bool hasDryFallback = false;
+        SVector3 clearFallback = -SVector3.UnitY;
+        bool hasClearFallback = false;
+        SVector3 clearDryFallback = -SVector3.UnitY;
+        bool hasClearDryFallback = false;
         SVector3 nearFlatDryFallback = -SVector3.UnitY;
         bool hasNearFlatDryFallback = false;
         SVector3 interiorNearFlatDryFallback = -SVector3.UnitY;
@@ -280,8 +370,9 @@ public partial class MainWorld
             SVector3 sdfNormal = HollowSphereGenerator.EvaluateSdfNormal(pos, in config);
             float slope = 1.0f - Math.Clamp(SVector3.Dot(sdfNormal, up), 0.0f, 1.0f);
             float headroomSdf = HollowSphereGenerator.EvaluateSdf(pos + (up * 2.5f), in config);
+            bool walkableAndClear = IsRadialCandidateWalkableAndClear(in config, world, dir);
 
-            if (deepInterior && localR <= waterTableR && slope < 0.14f && headroomSdf > 0.5f)
+            if (deepInterior && localR <= waterTableR && slope < 0.14f && headroomSdf > 0.5f && walkableAndClear)
             {
                 float r0 = HollowSphereGenerator.EvaluateLocalInnerRadius(in config, SVector3.Normalize((dir * localR) + (tangentA * 4.0f)));
                 float r1 = HollowSphereGenerator.EvaluateLocalInnerRadius(in config, SVector3.Normalize((dir * localR) - (tangentA * 4.0f)));
@@ -297,15 +388,25 @@ public partial class MainWorld
                     return dir;
                 }
             }
-            if (deepInterior && localR <= waterTableR && slope < 0.22f && headroomSdf > 0.5f && !hasInteriorNearFlatDryFallback)
+            if (deepInterior && localR <= waterTableR && slope < 0.22f && headroomSdf > 0.5f && walkableAndClear && !hasInteriorNearFlatDryFallback)
             {
                 interiorNearFlatDryFallback = dir;
                 hasInteriorNearFlatDryFallback = true;
             }
-            if (localR <= waterTableR && slope < 0.22f && headroomSdf > 0.5f && !hasNearFlatDryFallback)
+            if (localR <= waterTableR && slope < 0.22f && headroomSdf > 0.5f && walkableAndClear && !hasNearFlatDryFallback)
             {
                 nearFlatDryFallback = dir;
                 hasNearFlatDryFallback = true;
+            }
+            if (localR <= waterTableR && walkableAndClear && !hasClearDryFallback)
+            {
+                clearDryFallback = dir;
+                hasClearDryFallback = true;
+            }
+            if (walkableAndClear && !hasClearFallback)
+            {
+                clearFallback = dir;
+                hasClearFallback = true;
             }
             if (localR <= waterTableR && !hasDryFallback)
             {
@@ -319,7 +420,7 @@ public partial class MainWorld
             }
         }
 
-        if (!hasFallback)
+        if (!hasClearFallback)
         {
             // Full-sphere fallback in case a biome lies exclusively at high latitudes on a given seed.
             for (int i = 0; i < samples; i++)
@@ -329,18 +430,31 @@ public partial class MainWorld
                 float xz = MathF.Sqrt(MathF.Max(0.0f, 1.0f - y * y));
                 float phi = i * goldenAngle;
                 SVector3 dir = SVector3.Normalize(new SVector3(MathF.Cos(phi) * xz, y, MathF.Sin(phi) * xz));
-                if (HollowSphereGenerator.EvaluateBiomeAt(in config, dir, out _, out _, out _) == targetBiome)
+                if (HollowSphereGenerator.EvaluateBiomeAt(in config, dir, out _, out _, out _) != targetBiome) continue;
+
+                if (IsRadialCandidateWalkableAndClear(in config, world, dir))
+                {
+                    clearFallback = dir;
+                    hasClearFallback = true;
+                    break;
+                }
+                if (!hasFallback)
                 {
                     fallback = dir;
                     hasFallback = true;
-                    break;
                 }
             }
         }
 
         return hasInteriorNearFlatDryFallback
             ? interiorNearFlatDryFallback
-            : (hasNearFlatDryFallback ? nearFlatDryFallback : (hasDryFallback ? dryFallback : fallback));
+            : (hasNearFlatDryFallback
+                ? nearFlatDryFallback
+                : (hasClearDryFallback
+                    ? clearDryFallback
+                    : (hasClearFallback
+                        ? clearFallback
+                        : (hasDryFallback ? dryFallback : fallback))));
     }
 
     private void HideRadialBossNodesForBiomeProof()
@@ -352,10 +466,18 @@ public partial class MainWorld
 
     private void SetRadialTerrainBiomeTint(GVector3 tint, float strength, float amethystMist = 0.0f)
     {
-        if (_radialTerrainMaterial == null || !IsInstanceValid(_radialTerrainMaterial)) return;
-        _radialTerrainMaterial.SetShaderParameter("u_biome_tint", tint);
-        _radialTerrainMaterial.SetShaderParameter("u_biome_tint_strength", strength);
-        _radialTerrainMaterial.SetShaderParameter("u_amethyst_mist", amethystMist);
+        if (_radialTerrainMaterial != null && IsInstanceValid(_radialTerrainMaterial))
+        {
+            _radialTerrainMaterial.SetShaderParameter("u_biome_tint", tint);
+            _radialTerrainMaterial.SetShaderParameter("u_biome_tint_strength", strength);
+            _radialTerrainMaterial.SetShaderParameter("u_amethyst_mist", amethystMist);
+        }
+
+        if (_radialFarShellMaterial != null && IsInstanceValid(_radialFarShellMaterial))
+        {
+            _radialFarShellMaterial.SetShaderParameter("u_biome_tint", tint);
+            _radialFarShellMaterial.SetShaderParameter("u_biome_tint_strength", strength);
+        }
     }
 
     private bool IsRadialProofPauseOrModalVisible()
@@ -469,6 +591,250 @@ public partial class MainWorld
         return true;
     }
 
+    private bool AdvanceRadialProofCameraClearance(float basePitchRad, float baseFov, float maxElevateMeters)
+    {
+        if (_cameraController == null || _cameraController.Camera == null) return true;
+
+        if (!_radialProofCameraPrepared)
+        {
+            RadialHollowSnapshotState snap;
+            lock (_radialHollowLock)
+            {
+                snap = _radialHollowSnapshot;
+            }
+
+            SVector3 feet = snap.PlayerBody.Position;
+            SVector3 up = snap.PlayerBody.Up.LengthSquared() > 1e-6f ? SVector3.Normalize(snap.PlayerBody.Up) : -SVector3.UnitY;
+            SVector3 fwd = snap.PlayerBody.Forward;
+            fwd -= up * SVector3.Dot(fwd, up);
+            if (fwd.LengthSquared() < 1e-6f)
+            {
+                SVector3 fb = MathF.Abs(up.Y) < 0.9f ? SVector3.UnitY : SVector3.UnitX;
+                fwd = fb - up * SVector3.Dot(fb, up);
+            }
+            fwd = SVector3.Normalize(fwd);
+            SVector3 right = SVector3.Normalize(SVector3.Cross(fwd, up));
+            fwd = SVector3.Normalize(SVector3.Cross(up, right));
+
+            const int yawSteps = 24;
+            ReadOnlySpan<float> elevSteps = maxElevateMeters > 4.0f
+                ? stackalloc float[] { 0.0f, 2.8f, 4.8f, 6.4f, 7.4f }
+                : stackalloc float[] { 0.0f, 2.0f, 3.5f };
+
+            float bestScore = float.MaxValue;
+            float bestYaw = 0.0f;
+            float bestElev = 0.0f;
+            float bestPitch = basePitchRad;
+            float bestFov = baseFov;
+
+            for (int e = 0; e < elevSteps.Length; e++)
+            {
+                float elev = MathF.Min(elevSteps[e], maxElevateMeters);
+                SVector3 eyePos = feet + up * (CameraController.PlayerEyeHeight + elev);
+                if (elev > 0.05f && HollowSphereGenerator.EvaluateSdf(eyePos + up * 0.6f, in _radialHollowConfig) <= 0.4f)
+                {
+                    continue;
+                }
+
+                float pitch = elev > 0.05f
+                    ? Math.Clamp(basePitchRad - elev * 0.011f, basePitchRad >= 0.8f ? 0.84f : 0.22f, basePitchRad)
+                    : basePitchRad;
+                float fov = elev > 0.05f ? MathF.Max(baseFov, 96.0f) : baseFov;
+
+                for (int y = 0; y < yawSteps; y++)
+                {
+                    float yaw = (y * MathF.PI * 2.0f) / yawSteps;
+                    if (yaw > MathF.PI) yaw -= MathF.PI * 2.0f;
+                    SVector3 lookHoriz = SVector3.Normalize(fwd * MathF.Cos(yaw) - right * MathF.Sin(yaw));
+                    SVector3 camFwd = SVector3.Normalize(lookHoriz * MathF.Cos(pitch) + up * MathF.Sin(pitch));
+
+                    float obstruction = EvaluateRadialForegroundFloraObstruction(eyePos, camFwd, up, feet);
+                    float totalScore = obstruction + elev * 0.25f + MathF.Abs(yaw) * 0.04f;
+                    if (totalScore < bestScore)
+                    {
+                        bestScore = totalScore;
+                        bestYaw = yaw;
+                        bestElev = elev;
+                        bestPitch = pitch;
+                        bestFov = fov;
+                    }
+
+                    if (obstruction <= 0.001f && elev <= 0.01f && y == 0)
+                    {
+                        break;
+                    }
+                }
+
+                if (bestScore <= 0.01f) break;
+            }
+
+            _radialProofStageYaw = bestYaw;
+            _radialProofStagePitch = bestPitch;
+            _radialProofStageFov = bestFov;
+            _radialProofStageElevateMeters = bestElev;
+
+            _cameraController.IsCameraLocked = false;
+            _cameraController.SetHeroOrientation(_radialProofStageYaw, _radialProofStagePitch);
+            _cameraController.Camera.Fov = _radialProofStageFov;
+
+            if (_radialProofStageElevateMeters > 0.05f)
+            {
+                GVector3 baseEye = _cameraController.Camera.GlobalPosition;
+                GVector3 camUp = _cameraController.RadialUp;
+                _radialProofLockedCamPos = baseEye + camUp * _radialProofStageElevateMeters;
+                _radialProofLockedCamBasis = _cameraController.Camera.GlobalBasis;
+                _cameraController.IsCameraLocked = true;
+                _cameraController.Camera.GlobalPosition = _radialProofLockedCamPos;
+                _cameraController.Camera.GlobalBasis = _radialProofLockedCamBasis;
+            }
+            else
+            {
+                _radialProofLockedCamPos = _cameraController.Camera.GlobalPosition;
+                _radialProofLockedCamBasis = _cameraController.Camera.GlobalBasis;
+            }
+
+            _radialProofCameraPrepared = true;
+            _radialProofCameraRenderWaitFrames = 0;
+            return false;
+        }
+
+        if (_radialProofStageElevateMeters > 0.05f)
+        {
+            _cameraController.IsCameraLocked = true;
+            _cameraController.Camera.GlobalPosition = _radialProofLockedCamPos;
+            _cameraController.Camera.GlobalBasis = _radialProofLockedCamBasis;
+        }
+
+        if (++_radialProofCameraRenderWaitFrames < 3)
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private float EvaluateRadialForegroundFloraObstruction(SVector3 eyePos, SVector3 camFwd, SVector3 up, SVector3 proofPlayerPos)
+    {
+        if (_radialFloraField == null) return 0.0f;
+
+        var trees = _radialFloraField.AllTrees;
+        SVector3 sc = _radialHollowConfig.SphereCenter;
+        float innerR = _radialHollowConfig.InnerRadius;
+        float penalty = 0.0f;
+
+        for (int i = 0; i < trees.Length; i++)
+        {
+            ref readonly RadialTreeInstance t = ref trees[i];
+            if (ShouldSkipTreeForProofClearanceMirror(in t, sc, innerR, proofPlayerPos)) continue;
+
+            SVector3 root = t.RootPosition;
+            SVector3 tUp = t.UpDirection.LengthSquared() > 1e-6f ? SVector3.Normalize(t.UpDirection) : up;
+            float fHeight;
+            float fRadius;
+            SVector3 volCenter;
+            if (t.Archetype == RadialFloraArchetype.TropicalFernCluster)
+            {
+                fRadius = Math.Clamp(t.CanopyRadiusMeters * 1.16f, 0.45f, 6.5f) * 1.15f;
+                fHeight = Math.Clamp(t.HeightMeters * 1.18f, 0.5f, 6.8f);
+                volCenter = root + tUp * (fHeight * 0.48f);
+            }
+            else if (t.Archetype is RadialFloraArchetype.MegafaunaHomeTree or RadialFloraArchetype.SpiralJunglePalm
+                or RadialFloraArchetype.GiantRedwoodSpire or RadialFloraArchetype.AlpineConiferPine)
+            {
+                fRadius = MathF.Max(t.TrunkRadiusMeters * 1.6f, t.CanopyRadiusMeters * 1.25f);
+                fHeight = t.HeightMeters * 1.05f;
+                volCenter = root + tUp * (fHeight * 0.72f);
+            }
+            else
+            {
+                fRadius = MathF.Max(t.TrunkRadiusMeters * 1.4f, t.CanopyRadiusMeters * 1.1f);
+                fHeight = t.HeightMeters;
+                volCenter = root + tUp * (fHeight * 0.55f);
+            }
+
+            // Immediate camera-burial sphere check
+            float eyeDist = SVector3.Distance(eyePos, volCenter);
+            if (eyeDist < fRadius + 1.6f)
+            {
+                penalty += (fRadius + 1.6f - eyeDist) * 12.0f + 25.0f;
+            }
+
+            // Trunk base / column proximity check
+            float hAlong = SVector3.Dot(eyePos - root, tUp);
+            if (hAlong >= -1.0f && hAlong <= fHeight + 1.0f)
+            {
+                SVector3 radialDelta = (eyePos - root) - tUp * hAlong;
+                float cylClear = t.Archetype == RadialFloraArchetype.TropicalFernCluster ? fRadius : (t.TrunkRadiusMeters * 1.8f + 1.2f);
+                float rDist = radialDelta.Length();
+                if (rDist < cylClear)
+                {
+                    penalty += (cylClear - rDist) * 8.0f + 15.0f;
+                }
+            }
+
+            // Forward sightline cone check (0..22m) for foliage/canopy/trunk blockers (never steer away from biome crystal/vent/cactus landmarks beyond 5m)
+            bool isBiomeLandmark = t.Archetype is RadialFloraArchetype.AmethystCrystalSpire
+                or RadialFloraArchetype.VolcanicBasaltVent
+                or RadialFloraArchetype.MesaSaguaroCactus;
+            float maxSightDist = isBiomeLandmark ? 5.0f : 22.0f;
+            SVector3 toVol = volCenter - eyePos;
+            float along = SVector3.Dot(toVol, camFwd);
+            if (along > -1.0f && along < maxSightDist)
+            {
+                float perpSq = MathF.Max(0.0f, toVol.LengthSquared() - along * along);
+                float perp = MathF.Sqrt(perpSq);
+                float coneLimit = fRadius + 0.9f + MathF.Max(0.0f, along) * 0.16f;
+                if (perp < coneLimit)
+                {
+                    float weight = Math.Clamp(1.0f - MathF.Max(0.0f, along) / 22.0f, 0.15f, 1.0f);
+                    penalty += (coneLimit - perp) * weight * 4.5f;
+                }
+            }
+        }
+
+        return penalty;
+    }
+
+    private bool ShouldSkipTreeForProofClearanceMirror(in RadialTreeInstance t, SVector3 sphereCenter, float innerR, SVector3 proofPlayerPos)
+    {
+        float clearance = t.Archetype switch
+        {
+            RadialFloraArchetype.MegafaunaHomeTree => 34.0f,
+            RadialFloraArchetype.GiantRedwoodSpire => 34.0f,
+            RadialFloraArchetype.SpiralJunglePalm => 26.0f,
+            RadialFloraArchetype.AlpineConiferPine => 20.0f,
+            RadialFloraArchetype.VolcanicBasaltVent => 20.0f,
+            RadialFloraArchetype.AmethystCrystalSpire => 20.0f,
+            RadialFloraArchetype.BioluminescentMushroom => 10.0f,
+            RadialFloraArchetype.TropicalFernCluster => 8.0f,
+            _ => 8.0f
+        };
+
+        SVector3 offset = t.RootPosition - sphereCenter;
+        float lenSq = offset.LengthSquared();
+        if (lenSq >= 1e-6f)
+        {
+            SVector3 dir = offset / MathF.Sqrt(lenSq);
+            float maxChord = clearance / MathF.Max(1.0f, innerR);
+            float maxChordSq = maxChord * maxChord;
+            if (SVector3.DistanceSquared(dir, -SVector3.UnitY) < maxChordSq ||
+                SVector3.DistanceSquared(dir, SVector3.UnitX) < maxChordSq ||
+                SVector3.DistanceSquared(dir, SVector3.UnitY) < maxChordSq)
+            {
+                return true;
+            }
+        }
+
+        if (_autoCaptureRadialBiomeProof &&
+            t.Archetype != RadialFloraArchetype.TropicalFernCluster &&
+            SVector3.DistanceSquared(t.RootPosition, proofPlayerPos) < (7.0f * 7.0f))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
     private void VerifyAndCaptureRadialStage(string stageName, GVector3 expectedUp, string fileName, float pitchRad = 0.92f)
     {
         if (_cameraController == null || _cameraController.Camera == null) return;
@@ -492,8 +858,25 @@ public partial class MainWorld
         }
 
         // Frame foreground terrain, oriented viewmodel, and central Dragon Sun cleanly
-        _cameraController.SetHeroOrientation(yawRad: 0.0f, pitchRad: pitchRad);
-        _cameraController.Camera.Fov = 92.0f;
+        if (_radialProofCameraPrepared)
+        {
+            if (_radialProofStageElevateMeters > 0.05f)
+            {
+                _cameraController.IsCameraLocked = true;
+                _cameraController.Camera.GlobalPosition = _radialProofLockedCamPos;
+                _cameraController.Camera.GlobalBasis = _radialProofLockedCamBasis;
+            }
+            else
+            {
+                _cameraController.SetHeroOrientation(yawRad: _radialProofStageYaw, pitchRad: _radialProofStagePitch);
+            }
+            _cameraController.Camera.Fov = _radialProofStageFov;
+        }
+        else
+        {
+            _cameraController.SetHeroOrientation(yawRad: 0.0f, pitchRad: pitchRad);
+            _cameraController.Camera.Fov = 92.0f;
+        }
 
         RadialHollowSnapshotState snap;
         bool inwardClear2Blocks = true;
@@ -559,10 +942,16 @@ public partial class MainWorld
 
         GD.Print($"[RadialHollowEarthProof] {(pass ? "PASS" : "FAIL")} {stageName}: " +
                  $"pos=({snap.PlayerBody.Position.X:F2},{snap.PlayerBody.Position.Y:F2},{snap.PlayerBody.Position.Z:F2}), " +
+                 $"yaw={_radialProofStageYaw:F2}, elev={_radialProofStageElevateMeters:F2}, " +
                  $"up=({camUp.X:F2},{camUp.Y:F2},{camUp.Z:F2}), upAlign={upAlignment:F3}, grounded={snap.PlayerBody.IsGrounded}, " +
                  $"inward2mClear={inwardClear2Blocks}, camDet={basisDet:F3}, viewmodelOk={viewmodelAligned}, mmDetOk={multiMeshesRightHanded}, modalClear={uiModalClear}, sunDot={snap.PlayerSun.SunDot:F2}");
 
         SaveRadialHollowEarthProofScreenshot(fileName);
+        if (_cameraController != null)
+        {
+            _cameraController.IsCameraLocked = false;
+        }
+        _radialProofCameraPrepared = false;
     }
 
     private static bool CheckMultiMeshRightHanded(MultiMesh? mm)

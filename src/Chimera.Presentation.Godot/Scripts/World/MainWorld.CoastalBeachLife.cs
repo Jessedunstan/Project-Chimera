@@ -9,6 +9,7 @@ using Godot;
 using GColor = Godot.Color;
 using GVector2 = Godot.Vector2;
 using GVector3 = Godot.Vector3;
+using SVector3 = System.Numerics.Vector3;
 
 namespace Chimera.Presentation.Godot.World;
 
@@ -23,6 +24,29 @@ public partial class MainWorld
 {
     private const float CoastalTwoPi = MathF.PI * 2.0f;
     private const int MaxCrabLegs = CoastalEcologyEngine.MaxCritters * 6;
+    private const float CoastalPalmMinSlopeDot = 0.72f;
+    private const float CoastalPampasMinSlopeDot = 0.72f;
+    private const float CoastalCritterMinSlopeDot = 0.80f;
+    private const float CoastalShellMinSlopeDot = 0.80f;
+    private const float CoastalCoconutMinSlopeDot = 0.75f;
+
+    // Wet intertidal band (relative to seaLevel / waterRadius; > 0 = above water, < 0 = shallow submerged)
+    private const float StarfishMinElev = -0.45f;
+    private const float StarfishMaxElev = 0.65f;
+    private const float HermitCrabMinElev = -0.08f;
+    private const float HermitCrabMaxElev = 2.40f;
+    private const float SeashellMinElev = -0.20f;
+    private const float SeashellMaxElev = 2.20f;
+
+    // Dry upper-beach / dune band (strictly above waterline)
+    private const float CoconutMinElev = 0.40f;
+    private const float CoconutMaxElev = 4.20f;
+    private const float PampasMinElev = 0.60f;
+    private const float PampasMaxElev = 4.20f;
+    private const float PalmMinElev = 0.75f;
+    private const float PalmMaxElev = 4.50f;
+
+    private static readonly bool s_isHeadlessDisplay = DisplayServer.GetName() == "headless";
 
     private static readonly StringName CoastalUniformIsRadial = new("u_is_radial");
     private static readonly StringName CoastalUniformSphereCenter = new("u_sphere_center");
@@ -75,9 +99,13 @@ public partial class MainWorld
     private ShaderMaterial? _coastalCoconutMat;
 
     private bool _coastalLifeInitialized;
-    private ulong _coastalLastRenderedSimTick = ulong.MaxValue;
     private float _coastalLastRenderedSliceY = VoxelSliceCapRenderer.SliceDisabledSentinel;
     private bool _coastalLastRenderedHollow;
+    private int _coastalCachedPropCount = -1;
+    private uint _coastalCachedFirstPropId;
+    private uint _coastalCachedLastPropId;
+    private SVector3 _coastalCachedFirstPropPos;
+    private ulong _coastalCachedSeed;
 
     private void InitializeCoastalBeachLife()
     {
@@ -312,7 +340,7 @@ public partial class MainWorld
             windStrength = 0.90f;
         }
 
-        GVector3 sunDir = (_sunLight != null && IsInstanceValid(_sunLight) && DisplayServer.GetName() != "headless")
+        GVector3 sunDir = (_sunLight != null && IsInstanceValid(_sunLight) && !s_isHeadlessDisplay)
             ? _sunLight.GlobalTransform.Basis.Z
             : new GVector3(0.40f, 0.84f, 0.36f);
         GVector3 sphereCenter = isHollow
@@ -330,7 +358,7 @@ public partial class MainWorld
         bool sliceActive = !isHollow && _currentSliceY < VoxelSliceCapRenderer.SliceDisabledSentinel - 1.0f;
         float sliceY = _currentSliceY;
 
-        // 1. Update Critters (Hermit Crabs + Starfish)
+        // 1. Update Critters (Hermit Crabs + Starfish) with strict shoreline elevation & terrain-normal slope alignment
         ReadOnlySpan<CoastalCritterState> critters = snapshot.ActiveCritters;
         int crabShellIdx = 0;
         int crabBodyIdx = 0;
@@ -343,8 +371,33 @@ public partial class MainWorld
             if (c.Kind == CoastalCritterKind.None) continue;
             if (sliceActive && c.Position.Y > sliceY + 0.5f) continue;
 
-            GVector3 pos = new(c.Position.X, c.Position.Y, c.Position.Z);
-            Basis basis = BuildCoastalOrientationBasis(c.UpDirection, c.ForwardDirection);
+            GVector3 rawPos = new(c.Position.X, c.Position.Y, c.Position.Z);
+            if (!TrySampleCoastalTerrainAndWaterBand(
+                    isHollow,
+                    in rawPos,
+                    in sphereCenter,
+                    out GVector3 pos,
+                    out _,
+                    out GVector3 terrainNormal,
+                    out float slopeDot,
+                    out float elevAboveWater))
+            {
+                continue;
+            }
+
+            if (slopeDot < CoastalCritterMinSlopeDot) continue;
+            if (sliceActive && pos.Y > sliceY + 0.5f) continue;
+
+            if (c.Kind == CoastalCritterKind.Starfish)
+            {
+                if (elevAboveWater < StarfishMinElev || elevAboveWater > StarfishMaxElev) continue;
+            }
+            else if (c.Kind is CoastalCritterKind.HermitCrabLarge or CoastalCritterKind.HermitCrabSmall)
+            {
+                if (elevAboveWater < HermitCrabMinElev || elevAboveWater > HermitCrabMaxElev) continue;
+            }
+
+            Basis basis = BuildCoastalOrientationBasis(terrainNormal, c.ForwardDirection);
             float scale = Math.Clamp(c.Scale, 0.25f, 2.5f);
             float hash01 = (c.SeedHash & 0xFFFFu) / 65535.0f;
 
@@ -443,20 +496,35 @@ public partial class MainWorld
         _coastalStarfishMm!.VisibleInstanceCount = starfishIdx;
 
         // 2. Update Props (3 Palm varieties, Pampas Grass, Conch & Scallop Seashells, Fallen Coconuts)
+        ReadOnlySpan<CoastalPropState> props = snapshot.ActiveProps;
+        int propCount = props.Length;
+        uint firstPropId = propCount > 0 ? props[0].PropId : 0u;
+        uint lastPropId = propCount > 0 ? props[propCount - 1].PropId : 0u;
+        SVector3 firstPropPos = propCount > 0 ? props[0].Position : SVector3.Zero;
+        ulong activeSeed = isHollow ? _radialHollowConfig.Seed : _config.Seed;
+        bool terrainReady = isHollow ? _radialHollowInitialized : (_stratigraphy != null);
+
         bool propStaticDirty =
-            _coastalLastRenderedSimTick != snapshot.Summary.MicroTickIndex ||
+            _coastalCachedPropCount != propCount ||
+            _coastalCachedFirstPropId != firstPropId ||
+            _coastalCachedLastPropId != lastPropId ||
+            _coastalCachedFirstPropPos != firstPropPos ||
+            _coastalCachedSeed != activeSeed ||
             MathF.Abs(_coastalLastRenderedSliceY - sliceY) > 0.05f ||
             _coastalLastRenderedHollow != isHollow;
 
-        // Note: Props only change when Populate* runs (on realm switch / region move) or slice changes,
-        // so we can update transforms cleanly whenever snapshot tick or slice changes (0B GC).
-        if (propStaticDirty)
+        // Props only change when Populate* runs (on realm switch / region move) or slice changes,
+        // so terrain elevation/normal validation only runs when the prop buffer or slice changes (0B GC).
+        if (propStaticDirty && terrainReady)
         {
-            _coastalLastRenderedSimTick = snapshot.Summary.MicroTickIndex;
+            _coastalCachedPropCount = propCount;
+            _coastalCachedFirstPropId = firstPropId;
+            _coastalCachedLastPropId = lastPropId;
+            _coastalCachedFirstPropPos = firstPropPos;
+            _coastalCachedSeed = activeSeed;
             _coastalLastRenderedSliceY = sliceY;
             _coastalLastRenderedHollow = isHollow;
 
-            ReadOnlySpan<CoastalPropState> props = snapshot.ActiveProps;
             int palmLeanIdx = 0;
             int palmFanIdx = 0;
             int palmTwinIdx = 0;
@@ -465,24 +533,41 @@ public partial class MainWorld
             int scallopIdx = 0;
             int coconutIdx = 0;
 
-            for (int i = 0; i < props.Length; i++)
+            for (int i = 0; i < propCount; i++)
             {
                 ref readonly CoastalPropState p = ref props[i];
                 if (p.Kind == CoastalPropKind.None) continue;
                 if (sliceActive && p.Position.Y > sliceY + 0.5f) continue;
 
-                GVector3 pos = new(p.Position.X, p.Position.Y, p.Position.Z);
-                Basis baseBasis = BuildCoastalOrientationBasis(p.UpDirection, p.ForwardDirection);
+                GVector3 rawPos = new(p.Position.X, p.Position.Y, p.Position.Z);
+                if (!TrySampleCoastalTerrainAndWaterBand(
+                        isHollow,
+                        in rawPos,
+                        in sphereCenter,
+                        out GVector3 pos,
+                        out GVector3 radialUp,
+                        out GVector3 terrainNormal,
+                        out float slopeDot,
+                        out float elevAboveWater))
+                {
+                    continue;
+                }
+                if (sliceActive && pos.Y > sliceY + 0.5f) continue;
+
                 float scale = Math.Clamp(p.Scale, 0.25f, 3.0f);
                 float hue = p.ColorTintHue01;
+                float slopeTan = MathF.Sqrt(MathF.Max(0.0f, 1.0f - (slopeDot * slopeDot))) / MathF.Max(0.1f, slopeDot);
 
                 switch (p.Kind)
                 {
                     case CoastalPropKind.PalmCoconutLeaning:
                     {
                         if (palmLeanIdx >= CoastalEcologyEngine.MaxProps) break;
+                        if (slopeDot < CoastalPalmMinSlopeDot || elevAboveWater < PalmMinElev || elevAboveWater > PalmMaxElev) break;
+                        Basis baseBasis = BuildCoastalOrientationBasis(radialUp, p.ForwardDirection);
                         Basis leanBasis = baseBasis * new Basis(GVector3.Right, p.LeanAngleRad);
-                        Transform3D xf = new(leanBasis.ScaledLocal(new GVector3(scale, scale, scale)), pos - baseBasis.Y * 0.08f);
+                        float embed = (0.14f + 0.44f * slopeTan) * scale;
+                        Transform3D xf = new(leanBasis.ScaledLocal(new GVector3(scale, scale, scale)), pos - radialUp * embed);
                         _coastalPalmLeaningTrunkMm!.SetInstanceTransform(palmLeanIdx, xf);
                         _coastalPalmLeaningTrunkMm.SetInstanceColor(palmLeanIdx, new GColor(0.54f + hue * 0.08f, 0.43f + hue * 0.06f, 0.31f));
                         _coastalPalmPinnateCrownMm!.SetInstanceTransform(palmLeanIdx, xf);
@@ -494,8 +579,11 @@ public partial class MainWorld
                     case CoastalPropKind.PalmTallFan:
                     {
                         if (palmFanIdx >= CoastalEcologyEngine.MaxProps) break;
+                        if (slopeDot < CoastalPalmMinSlopeDot || elevAboveWater < PalmMinElev || elevAboveWater > PalmMaxElev) break;
+                        Basis baseBasis = BuildCoastalOrientationBasis(radialUp, p.ForwardDirection);
                         Basis leanBasis = baseBasis * new Basis(GVector3.Right, p.LeanAngleRad * 0.5f);
-                        Transform3D xf = new(leanBasis.ScaledLocal(new GVector3(scale, scale, scale)), pos - baseBasis.Y * 0.08f);
+                        float embed = (0.14f + 0.44f * slopeTan) * scale;
+                        Transform3D xf = new(leanBasis.ScaledLocal(new GVector3(scale, scale, scale)), pos - radialUp * embed);
                         _coastalPalmTallFanTrunkMm!.SetInstanceTransform(palmFanIdx, xf);
                         _coastalPalmTallFanTrunkMm.SetInstanceColor(palmFanIdx, new GColor(0.50f + hue * 0.08f, 0.42f + hue * 0.05f, 0.34f));
                         _coastalPalmFanCrownMm!.SetInstanceTransform(palmFanIdx, xf);
@@ -507,8 +595,11 @@ public partial class MainWorld
                     case CoastalPropKind.PalmTwinIsland:
                     {
                         if (palmTwinIdx >= CoastalEcologyEngine.MaxProps) break;
+                        if (slopeDot < CoastalPalmMinSlopeDot || elevAboveWater < PalmMinElev || elevAboveWater > PalmMaxElev) break;
+                        Basis baseBasis = BuildCoastalOrientationBasis(radialUp, p.ForwardDirection);
                         Basis leanBasis = baseBasis * new Basis(GVector3.Right, p.LeanAngleRad * 0.65f);
-                        Transform3D xf = new(leanBasis.ScaledLocal(new GVector3(scale, scale, scale)), pos - baseBasis.Y * 0.08f);
+                        float embed = (0.14f + 0.44f * slopeTan) * scale;
+                        Transform3D xf = new(leanBasis.ScaledLocal(new GVector3(scale, scale, scale)), pos - radialUp * embed);
                         _coastalPalmTwinTrunkMm!.SetInstanceTransform(palmTwinIdx, xf);
                         _coastalPalmTwinTrunkMm.SetInstanceColor(palmTwinIdx, new GColor(0.52f + hue * 0.08f, 0.40f + hue * 0.06f, 0.28f));
                         _coastalPalmTwinCrownMm!.SetInstanceTransform(palmTwinIdx, xf);
@@ -520,7 +611,11 @@ public partial class MainWorld
                     case CoastalPropKind.PampasGrass:
                     {
                         if (pampasIdx >= CoastalEcologyEngine.MaxProps) break;
-                        Transform3D xf = new(baseBasis.ScaledLocal(new GVector3(scale, scale, scale)), pos - baseBasis.Y * 0.04f);
+                        if (slopeDot < CoastalPampasMinSlopeDot || elevAboveWater < PampasMinElev || elevAboveWater > PampasMaxElev) break;
+                        GVector3 pampasUp = (radialUp + terrainNormal).Normalized();
+                        Basis baseBasis = BuildCoastalOrientationBasis(pampasUp, p.ForwardDirection);
+                        float embed = (0.06f + 0.25f * slopeTan) * scale;
+                        Transform3D xf = new(baseBasis.ScaledLocal(new GVector3(scale, scale, scale)), pos - pampasUp * embed);
                         _coastalPampasGrassMm!.SetInstanceTransform(pampasIdx, xf);
                         _coastalPampasGrassMm.SetInstanceColor(pampasIdx, new GColor(0.92f - hue * 0.06f, 0.86f - hue * 0.04f, 0.74f + hue * 0.08f));
                         _coastalPampasGrassMm.SetInstanceCustomData(pampasIdx, new GColor(hue, scale, 0.0f, 0.0f));
@@ -530,8 +625,10 @@ public partial class MainWorld
                     case CoastalPropKind.SeashellConch:
                     {
                         if (conchIdx >= CoastalEcologyEngine.MaxProps) break;
+                        if (slopeDot < CoastalShellMinSlopeDot || elevAboveWater < SeashellMinElev || elevAboveWater > SeashellMaxElev) break;
+                        Basis baseBasis = BuildCoastalOrientationBasis(terrainNormal, p.ForwardDirection);
                         float s = scale * 0.92f;
-                        Transform3D xf = new(baseBasis.ScaledLocal(new GVector3(s, s, s)), pos + baseBasis.Y * (0.04f * s));
+                        Transform3D xf = new(baseBasis.ScaledLocal(new GVector3(s, s, s)), pos + terrainNormal * (0.035f * s));
                         _coastalConchShellMm!.SetInstanceTransform(conchIdx, xf);
                         _coastalConchShellMm.SetInstanceColor(conchIdx, new GColor(0.95f, 0.76f + hue * 0.14f, 0.70f + hue * 0.14f));
                         conchIdx++;
@@ -540,8 +637,10 @@ public partial class MainWorld
                     case CoastalPropKind.SeashellScallop:
                     {
                         if (scallopIdx >= CoastalEcologyEngine.MaxProps) break;
+                        if (slopeDot < CoastalShellMinSlopeDot || elevAboveWater < SeashellMinElev || elevAboveWater > SeashellMaxElev) break;
+                        Basis baseBasis = BuildCoastalOrientationBasis(terrainNormal, p.ForwardDirection);
                         float s = scale * 0.95f;
-                        Transform3D xf = new(baseBasis.ScaledLocal(new GVector3(s, s, s)), pos + baseBasis.Y * (0.025f * s));
+                        Transform3D xf = new(baseBasis.ScaledLocal(new GVector3(s, s, s)), pos + terrainNormal * (0.020f * s));
                         _coastalScallopShellMm!.SetInstanceTransform(scallopIdx, xf);
                         _coastalScallopShellMm.SetInstanceColor(scallopIdx, new GColor(0.96f, 0.88f + hue * 0.08f, 0.82f + hue * 0.10f));
                         scallopIdx++;
@@ -550,8 +649,10 @@ public partial class MainWorld
                     case CoastalPropKind.Coconut:
                     {
                         if (coconutIdx >= CoastalEcologyEngine.MaxProps) break;
+                        if (slopeDot < CoastalCoconutMinSlopeDot || elevAboveWater < CoconutMinElev || elevAboveWater > CoconutMaxElev) break;
+                        Basis baseBasis = BuildCoastalOrientationBasis(terrainNormal, p.ForwardDirection);
                         Basis tilt = baseBasis * new Basis(GVector3.Forward, (hue - 0.5f) * 0.45f);
-                        Transform3D xf = new(tilt.ScaledLocal(new GVector3(scale, scale, scale)), pos + baseBasis.Y * (0.08f * scale));
+                        Transform3D xf = new(tilt.ScaledLocal(new GVector3(scale, scale, scale)), pos + terrainNormal * (0.075f * scale));
                         _coastalCoconutMm!.SetInstanceTransform(coconutIdx, xf);
                         _coastalCoconutMm.SetInstanceColor(coconutIdx, new GColor(0.36f + hue * 0.10f, 0.22f + hue * 0.06f, 0.12f));
                         coconutIdx++;
@@ -573,6 +674,104 @@ public partial class MainWorld
         }
     }
 
+    private bool TrySampleCoastalTerrainAndWaterBand(
+        bool isHollow,
+        in GVector3 pos,
+        in GVector3 sphereCenter,
+        out GVector3 snappedPos,
+        out GVector3 radialUp,
+        out GVector3 terrainNormal,
+        out float slopeDot,
+        out float elevAboveWater)
+    {
+        if (isHollow)
+        {
+            if (!_radialHollowInitialized)
+            {
+                snappedPos = pos;
+                radialUp = GVector3.Up;
+                terrainNormal = GVector3.Up;
+                slopeDot = 0.0f;
+                elevAboveWater = -1000.0f;
+                return false;
+            }
+
+            GVector3 off = pos - sphereCenter;
+            float lenSq = off.LengthSquared();
+            if (lenSq < 1e-4f)
+            {
+                snappedPos = pos;
+                radialUp = GVector3.Up;
+                terrainNormal = GVector3.Up;
+                slopeDot = 0.0f;
+                elevAboveWater = -1000.0f;
+                return false;
+            }
+
+            float invLen = 1.0f / MathF.Sqrt(lenSq);
+            SVector3 radialDir = new(off.X * invLen, off.Y * invLen, off.Z * invLen);
+            float waterRadius = _radialHollowConfig.InnerRadius + 0.35f;
+            float localInnerR = HollowSphereGenerator.EvaluateLocalInnerRadius(in _radialHollowConfig, radialDir);
+            elevAboveWater = waterRadius - localInnerR;
+            snappedPos = sphereCenter + new GVector3(radialDir.X, radialDir.Y, radialDir.Z) * localInnerR;
+            radialUp = new GVector3(-radialDir.X, -radialDir.Y, -radialDir.Z);
+
+            SVector3 refAx = MathF.Abs(radialDir.Y) < 0.9f ? SVector3.UnitY : SVector3.UnitX;
+            SVector3 tanA = SVector3.Normalize(SVector3.Cross(refAx, radialDir));
+            SVector3 tanB = SVector3.Cross(radialDir, tanA);
+            float angStep = 1.0f / MathF.Max(16.0f, localInnerR);
+
+            float rPosA = HollowSphereGenerator.EvaluateLocalInnerRadius(in _radialHollowConfig, SVector3.Normalize(radialDir + tanA * angStep));
+            float rNegA = HollowSphereGenerator.EvaluateLocalInnerRadius(in _radialHollowConfig, SVector3.Normalize(radialDir - tanA * angStep));
+            float rPosB = HollowSphereGenerator.EvaluateLocalInnerRadius(in _radialHollowConfig, SVector3.Normalize(radialDir + tanB * angStep));
+            float rNegB = HollowSphereGenerator.EvaluateLocalInnerRadius(in _radialHollowConfig, SVector3.Normalize(radialDir - tanB * angStep));
+
+            float gradA = -(rPosA - rNegA) * 0.5f;
+            float gradB = -(rPosB - rNegB) * 0.5f;
+            GVector3 gTanA = new(tanA.X, tanA.Y, tanA.Z);
+            GVector3 gTanB = new(tanB.X, tanB.Y, tanB.Z);
+            terrainNormal = (radialUp - gTanA * gradA - gTanB * gradB).Normalized();
+
+            float centralDot = terrainNormal.Dot(radialUp);
+            float maxOneSided = MathF.Max(
+                MathF.Max(MathF.Abs(rPosA - localInnerR), MathF.Abs(rNegA - localInnerR)),
+                MathF.Max(MathF.Abs(rPosB - localInnerR), MathF.Abs(rNegB - localInnerR)));
+            float oneSidedDot = 1.0f / MathF.Sqrt(1.0f + (maxOneSided * maxOneSided));
+            slopeDot = MathF.Min(centralDot, oneSidedDot);
+            return true;
+        }
+
+        if (_stratigraphy == null)
+        {
+            snappedPos = pos;
+            radialUp = GVector3.Up;
+            terrainNormal = GVector3.Up;
+            slopeDot = 0.0f;
+            elevAboveWater = -1000.0f;
+            return false;
+        }
+
+        float seaLevel = _stratigraphy.SeaLevelY;
+        float h0 = _stratigraphy.GetContinuousSurfaceElevation(pos.X, pos.Z);
+        float hL = _stratigraphy.GetContinuousSurfaceElevation(pos.X - 1.0f, pos.Z);
+        float hR = _stratigraphy.GetContinuousSurfaceElevation(pos.X + 1.0f, pos.Z);
+        float hB = _stratigraphy.GetContinuousSurfaceElevation(pos.X, pos.Z - 1.0f);
+        float hF = _stratigraphy.GetContinuousSurfaceElevation(pos.X, pos.Z + 1.0f);
+
+        elevAboveWater = h0 - seaLevel;
+        snappedPos = new GVector3(pos.X, h0, pos.Z);
+        radialUp = GVector3.Up;
+        terrainNormal = new GVector3(hL - hR, 2.0f, hB - hF).Normalized();
+
+        float owCentralDot = terrainNormal.Y;
+        float owMaxOneSided = MathF.Max(
+            MathF.Max(MathF.Abs(hR - h0), MathF.Abs(hL - h0)),
+            MathF.Max(MathF.Abs(hF - h0), MathF.Abs(hB - h0)));
+        float owOneSidedDot = 1.0f / MathF.Sqrt(1.0f + (owMaxOneSided * owMaxOneSided));
+        slopeDot = MathF.Min(owCentralDot, owOneSidedDot);
+        return true;
+    }
+
     private void ZeroCoastalVisibleCounts()
     {
         if (_coastalCrabShellMm != null) _coastalCrabShellMm.VisibleInstanceCount = 0;
@@ -591,11 +790,9 @@ public partial class MainWorld
         if (_coastalCoconutMm != null) _coastalCoconutMm.VisibleInstanceCount = 0;
     }
 
-    private static Basis BuildCoastalOrientationBasis(System.Numerics.Vector3 upVec, System.Numerics.Vector3 fwdVec)
+    private static Basis BuildCoastalOrientationBasis(GVector3 upInput, SVector3 fwdVec)
     {
-        GVector3 up = new(upVec.X, upVec.Y, upVec.Z);
-        if (up.LengthSquared() < 1e-6f) up = GVector3.Up;
-        else up = up.Normalized();
+        GVector3 up = upInput.LengthSquared() < 1e-6f ? GVector3.Up : upInput.Normalized();
 
         GVector3 fwd = new(fwdVec.X, fwdVec.Y, fwdVec.Z);
         fwd -= up * fwd.Dot(up);
