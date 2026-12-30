@@ -42,7 +42,9 @@
         "branch_shaun_singing_lodestone_pumps",
         "branch_shaun_glacial_aether_conduits",
         "branch_shaun_aether_storm_sails",
-        "branch_shaun_lodestone_heat_valves"
+        "branch_shaun_lodestone_heat_valves",
+        "branch_shaun_runic_leyline_accumulators",
+        "branch_shaun_astral_tide_chronometers"
       ],
       "lanePaths": [
         "src/Chimera.Core/",
@@ -699,7 +701,7 @@
       "id": "branch_shaun_aether_storm_sails",
       "branchName": "feat/shaun-aether-storm-sails",
       "title": "Aether Storm-Sails, Gale-Rune Emitters & Cavern Air-Curtain Blowers",
-      "status": "OPEN_FOR_SHAUN",
+      "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
@@ -719,7 +721,7 @@
       "id": "branch_shaun_lodestone_heat_valves",
       "branchName": "feat/shaun-lodestone-heat-valves",
       "title": "Lodestone Heat Valves, Rune-Polarity Switches & One-Way Thermal Gates",
-      "status": "OPEN_FOR_SHAUN",
+      "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
@@ -731,6 +733,46 @@
       "milestones": [
         "M1: Pure C# 0-GC LodestoneHeatValveEngine with directional rune-heat flow, crystal-interface thermal conductance & lodestone polarity gating",
         "M2: Couple directional cavern heat routing & thermal diode lockout to VoxelWorld, DfThermodynamicsEngine & CausalFluxBus",
+        "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
+      ],
+      "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
+    },
+    {
+      "id": "branch_shaun_runic_leyline_accumulators",
+      "branchName": "feat/shaun-runic-leyline-accumulators",
+      "title": "Runic Leyline Accumulators, Earth-Vein Aether Reservoirs & Surge Discharge Bells",
+      "status": "OPEN_FOR_SHAUN",
+      "owner": "SHAUN",
+      "prerequisites": ["trunk_main"],
+      "unlocks": [],
+      "lanePaths": [
+        "src/Chimera.Core/Physics/RunicLeylineAccumulatorEngine.cs",
+        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.RunicLeylineAccumulators.cs",
+        "src/Chimera.Tests/Physics/RunicLeylineAccumulatorEngineTests.cs"
+      ],
+      "milestones": [
+        "M1: Pure C# 0-GC RunicLeylineAccumulatorEngine with earth-vein aether seepage, rune-crystal saturation & controlled surge discharge",
+        "M2: Couple subterranean leyline pressure tapping & mana-well overflow venting to VoxelWorld, UnifiedPotentialField & CausalFluxBus",
+        "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
+      ],
+      "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
+    },
+    {
+      "id": "branch_shaun_astral_tide_chronometers",
+      "branchName": "feat/shaun-astral-tide-chronometers",
+      "title": "Astral Tide Chronometers, Harmonic Pendulum Anchors & Cavern Ebb-Surge Gauges",
+      "status": "OPEN_FOR_SHAUN",
+      "owner": "SHAUN",
+      "prerequisites": ["trunk_main"],
+      "unlocks": [],
+      "lanePaths": [
+        "src/Chimera.Core/Physics/AstralTideChronometerEngine.cs",
+        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.AstralTideChronometers.cs",
+        "src/Chimera.Tests/Physics/AstralTideChronometerEngineTests.cs"
+      ],
+      "milestones": [
+        "M1: Pure C# 0-GC AstralTideChronometerEngine with celestial-tide phase tracking, harmonic pendulum resonance & spring-escapement drift",
+        "M2: Couple cavern flood-tide prediction & subterranean sluice timing to VoxelWorld, DfPressurizedHydrologyEngine & CausalFluxBus",
         "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
       ],
       "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"

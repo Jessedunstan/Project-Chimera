@@ -13,6 +13,10 @@
 - Proof captures (`--seed 3249654f4f44954 --radial-hollow-earth`): `passed=3, failed=0` on both `--capture-radial-hollow-earth-proof` and `--capture-radial-biome-proof`, `modalClear=True` on all 6 PNGs, **0 shader errors**.
 - All 9 `MainWorld.RadialHollowEarth*.cs` files are strictly `< 1500` lines (`Trees.cs` = 1485, `Planetoids.cs` = 1489, `FloraFx.cs` = 1363, `MainWorld.RadialHollowEarth.cs` = 1442, `VisualMeshes.cs` = 1066, `TreeMeshes.cs` = 1195, `Proof.cs` = 707, `Harvest.cs` = 874, `PortalBridge.cs` = 524).
 
+## Branch Roadmap Integration (`docs/architecture/BRANCH_ROADMAP_BOARD.json`)
+- **Merged on `main`:** `branch_shaun_aether_storm_sails` (`AetherStormSails`, `/stormsail`) and `branch_shaun_lodestone_heat_valves` (`LodestoneHeatValves`, `/heatvalve`) wired into `MainWorld` startup, 15Hz worker, render, debug overlay, and commands.
+- **Open for Shaun (`OPEN_FOR_SHAUN`):** `branch_shaun_runic_leyline_accumulators` (`RunicLeylineAccumulatorEngine.cs` / `MainWorld.RunicLeylineAccumulators.cs`) and `branch_shaun_astral_tide_chronometers` (`AstralTideChronometerEngine.cs` / `MainWorld.AstralTideChronometers.cs`).
+
 ## Priority 1 — New User Architectural & World-Gen Mandates (`/do-all`)
 1. **Halve Crust Depth to Save Memory (`src/Chimera.Core/HollowEarthRadial/HollowSphereGenerator.cs`):**
    - Keep `InnerRadius` unchanged (`5000f` for 10 km, `10000f` for 20 km).

@@ -606,6 +606,7 @@ public partial class MainWorld
             StepSingingQuartzResonators(microTick);
             StepLodestoneChillWheels(microTick);
             StepResonantFrostChimes(microTick);
+            StepAetherStormSails(microTick);
         }
         if (ShouldStepAtMinimumTier(in _allostaticPhysicsRelayState, microTick, AllostaticPriority.Divisor15Hz, phaseOffset: 1))
         {
@@ -633,6 +634,7 @@ public partial class MainWorld
             StepFrostRuneChillers(microTick);
             StepAlchemicalBrineCrystallizers(microTick);
             StepGlacialAetherConduits(microTick);
+            StepLodestoneHeatValves(microTick);
         }
     }
 }

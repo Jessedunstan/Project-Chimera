@@ -104,6 +104,8 @@ public partial class MainWorld
         RenderEmberBrineRuneCells();
         RenderSingingLodestonePumps();
         RenderGlacialAetherConduits();
+        RenderAetherStormSails();
+        RenderLodestoneHeatValves();
         ProcessHeroFluidAndCaveInEvents();
         if (_fluidVfxSite != null)
         {

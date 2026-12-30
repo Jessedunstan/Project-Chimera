@@ -267,6 +267,8 @@ public partial class MainWorld
         InitEmberBrineRuneCells();
         InitSingingLodestonePumps();
         InitGlacialAetherConduits();
+        InitAetherStormSails();
+        InitLodestoneHeatValves();
         if (_isRadialHollowEarthMode)
         {
             InitRadialHollowEarth();
