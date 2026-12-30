@@ -308,6 +308,7 @@ public partial class MainWorld
 
         _radialTerrainMaterial ??= CreateRadialTerrainShaderMaterial(in _radialHollowConfig);
         _radialTerrainMaterial.SetShaderParameter("u_snow_start_h", MathF.Max(48.0f, _radialHollowConfig.ReliefAmplitude * 0.88f));
+        _radialChunkWaterMaterial ??= CreateRadialChunkWaterShaderMaterial(in _radialHollowConfig);
 
         if (_radialDragonSunLight == null || !IsInstanceValid(_radialDragonSunLight))
         {
@@ -356,6 +357,22 @@ public partial class MainWorld
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
             };
             _radialHollowRoot.AddChild(_radialFarShellMesh);
+        }
+
+        if (_radialWaterShellMesh == null || !IsInstanceValid(_radialWaterShellMesh))
+        {
+            SVector3 c = _radialHollowConfig.SphereCenter;
+            _radialWaterShellMaterial = CreateRadialWaterShellShaderMaterial(in _radialHollowConfig);
+            int waterFaceSegs = _radialHollowConfig.InnerRadius >= 1500.0f ? 224 : 128;
+            _radialWaterShellMesh = new MeshInstance3D
+            {
+                Name = "RadialHollowWaterShell",
+                Position = new GVector3(c.X, c.Y, c.Z),
+                Mesh = BuildProceduralRadialWaterShellCwMesh(in _radialHollowConfig, faceSegs: waterFaceSegs),
+                MaterialOverride = _radialWaterShellMaterial,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+            };
+            _radialHollowRoot.AddChild(_radialWaterShellMesh);
         }
 
         EnsureRadialFarLodInitializedUnsafe();
@@ -463,7 +480,9 @@ public partial class MainWorld
     {
         if (_radialHollowRoot == null || !IsInstanceValid(_radialHollowRoot)) return;
 
-        bool isEmpty = chunkMesh.VertexCount <= 0 || chunkMesh.IndexCount <= 0;
+        bool hasSolid = chunkMesh.VertexCount > 0 && chunkMesh.IndexCount > 0;
+        bool hasFluid = chunkMesh.FluidVertexCount > 0 && chunkMesh.FluidIndexCount > 0;
+        bool isEmpty = !hasSolid && !hasFluid;
         if (!_radialChunkRids.TryGetValue(coord, out var entry) || !IsInstanceValid(entry.Instance))
         {
             if (entry.MeshRid.IsValid && !IsInstanceValid(entry.Instance))
@@ -529,18 +548,43 @@ public partial class MainWorld
         }
 
         RenderingServer.MeshClear(entry.MeshRid);
-        _radialMeshArrays[(int)Mesh.ArrayType.Vertex] = Variant.CreateFrom(CastSpan<SVector3, GVector3>(chunkMesh.VerticesSpan));
-        _radialMeshArrays[(int)Mesh.ArrayType.Normal] = Variant.CreateFrom(CastSpan<SVector3, GVector3>(chunkMesh.NormalsSpan));
-        _radialMeshArrays[(int)Mesh.ArrayType.Color] = Variant.CreateFrom(CastSpan<SVector4, GColor>(chunkMesh.ColorsSpan));
-        _radialMeshArrays[(int)Mesh.ArrayType.TexUV] = Variant.CreateFrom(CastSpan<SVector2, GVector2>(chunkMesh.UVsSpan));
-        _radialMeshArrays[(int)Mesh.ArrayType.TexUV2] = Variant.CreateFrom(CastSpan<SVector2, GVector2>(chunkMesh.UV2sSpan));
-        _radialMeshArrays[(int)Mesh.ArrayType.Index] = Variant.CreateFrom(CastSpan<int, int>(chunkMesh.IndicesSpan));
+        int surfaceIdx = 0;
+        if (hasSolid)
+        {
+            _radialMeshArrays[(int)Mesh.ArrayType.Vertex] = Variant.CreateFrom(CastSpan<SVector3, GVector3>(chunkMesh.VerticesSpan));
+            _radialMeshArrays[(int)Mesh.ArrayType.Normal] = Variant.CreateFrom(CastSpan<SVector3, GVector3>(chunkMesh.NormalsSpan));
+            _radialMeshArrays[(int)Mesh.ArrayType.Color] = Variant.CreateFrom(CastSpan<SVector4, GColor>(chunkMesh.ColorsSpan));
+            _radialMeshArrays[(int)Mesh.ArrayType.TexUV] = Variant.CreateFrom(CastSpan<SVector2, GVector2>(chunkMesh.UVsSpan));
+            _radialMeshArrays[(int)Mesh.ArrayType.TexUV2] = Variant.CreateFrom(CastSpan<SVector2, GVector2>(chunkMesh.UV2sSpan));
+            _radialMeshArrays[(int)Mesh.ArrayType.Index] = Variant.CreateFrom(CastSpan<int, int>(chunkMesh.IndicesSpan));
 
-        RenderingServer.MeshAddSurfaceFromArrays(entry.MeshRid, RenderingServer.PrimitiveType.Triangles, _radialMeshArrays);
-        ClearProvingArraySlots(_radialMeshArrays);
+            RenderingServer.MeshAddSurfaceFromArrays(entry.MeshRid, RenderingServer.PrimitiveType.Triangles, _radialMeshArrays);
+            if (_radialTerrainMaterial != null)
+            {
+                RenderingServer.MeshSurfaceSetMaterial(entry.MeshRid, surfaceIdx, _radialTerrainMaterial.GetRid());
+            }
+            ClearProvingArraySlots(_radialMeshArrays);
+            surfaceIdx++;
+        }
+
+        if (hasFluid)
+        {
+            _radialMeshArrays[(int)Mesh.ArrayType.Vertex] = Variant.CreateFrom(CastSpan<SVector3, GVector3>(chunkMesh.FluidVerticesSpan));
+            _radialMeshArrays[(int)Mesh.ArrayType.Normal] = Variant.CreateFrom(CastSpan<SVector3, GVector3>(chunkMesh.FluidNormalsSpan));
+            _radialMeshArrays[(int)Mesh.ArrayType.Color] = Variant.CreateFrom(CastSpan<SVector4, GColor>(chunkMesh.FluidColorsSpan));
+            _radialMeshArrays[(int)Mesh.ArrayType.TexUV] = Variant.CreateFrom(CastSpan<SVector2, GVector2>(chunkMesh.FluidUVsSpan));
+            _radialMeshArrays[(int)Mesh.ArrayType.Index] = Variant.CreateFrom(CastSpan<int, int>(chunkMesh.FluidIndicesSpan));
+
+            RenderingServer.MeshAddSurfaceFromArrays(entry.MeshRid, RenderingServer.PrimitiveType.Triangles, _radialMeshArrays);
+            if (_radialChunkWaterMaterial != null)
+            {
+                RenderingServer.MeshSurfaceSetMaterial(entry.MeshRid, surfaceIdx, _radialChunkWaterMaterial.GetRid());
+            }
+            ClearProvingArraySlots(_radialMeshArrays);
+        }
 
         RenderingServer.InstanceSetBase(entry.Instance.GetInstance(), entry.MeshRid);
-        entry.Instance.MaterialOverride = _radialTerrainMaterial;
+        entry.Instance.MaterialOverride = null;
         ApplyUploadedChunkOcclusionVisibility(coord, entry.Instance);
     }
 }

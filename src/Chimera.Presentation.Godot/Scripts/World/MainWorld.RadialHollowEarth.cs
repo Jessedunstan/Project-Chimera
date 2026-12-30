@@ -115,6 +115,9 @@ public partial class MainWorld
     private MeshInstance3D? _radialDragonSunCoronaMesh;
     private MeshInstance3D? _radialFarShellMesh;
     private ShaderMaterial? _radialFarShellMaterial;
+    private MeshInstance3D? _radialWaterShellMesh;
+    private ShaderMaterial? _radialWaterShellMaterial;
+    private ShaderMaterial? _radialChunkWaterMaterial;
     private const string RadialGlslNoise = """
         float h3(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
         float n3(vec3 p) {
@@ -993,6 +996,7 @@ public partial class MainWorld
 
         var gPlayerPos = new GVector3(snap.PlayerBody.Position.X, snap.PlayerBody.Position.Y, snap.PlayerBody.Position.Z);
         _radialFarShellMaterial?.SetShaderParameter(UniformPlayerPos, gPlayerPos);
+        _radialWaterShellMaterial?.SetShaderParameter(UniformPlayerPos, gPlayerPos);
         _radialHorizonSilhouetteMaterial?.SetShaderParameter(UniformPlayerPos, gPlayerPos);
 
         float sunPulseAmp = _radialHollowConfig.InnerRadius >= 1500.0f ? 0.025f : 0.12f;

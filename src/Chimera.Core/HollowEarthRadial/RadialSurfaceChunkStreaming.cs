@@ -217,7 +217,10 @@ public sealed class RadialSurfaceChunkPlanner
                 float projLenSq = projectedPos.LengthSquared();
                 Vector3 sampleDir = projLenSq > 1e-8f ? projectedPos / MathF.Sqrt(projLenSq) : radialDir;
 
-                float localSurfR = HollowSphereGenerator.EvaluateLocalInnerRadius(in config, sampleDir);
+                float rawSurfR = HollowSphereGenerator.EvaluateLocalInnerRadius(in config, sampleDir);
+                float localSurfR = config.InnerRadius >= 100.0f
+                    ? MathF.Min(rawSurfR, config.InnerRadius + 0.35f)
+                    : rawSurfR;
                 for (float d = minDepthM; d <= maxDepthM + 0.01f && count < _candidates.Length; d += RadialSampleStepMeters)
                 {
                     float clampedD = MathF.Min(d, maxDepthM);
@@ -395,7 +398,10 @@ public sealed class RadialSurfaceChunkPlanner
             return false;
         }
 
-        float chunkSurfR = HollowSphereGenerator.EvaluateLocalInnerRadius(in config, chunkDir);
+        float rawChunkSurfR = HollowSphereGenerator.EvaluateLocalInnerRadius(in config, chunkDir);
+        float chunkSurfR = config.InnerRadius >= 100.0f
+            ? MathF.Min(rawChunkSurfR, config.InnerRadius + 0.35f)
+            : rawChunkSurfR;
         if (!isUnderground)
         {
             float depthChunks = (chunkR - chunkSurfR) / ChunkSizeMeters;

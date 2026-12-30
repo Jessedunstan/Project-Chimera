@@ -905,7 +905,26 @@ public static class HollowSphereGenerator
             return -100.0f;
         }
 
-        float marginFromInner = config.InnerRadius >= 100.0f ? 4.0f : CavernMarginFromInner;
+        float marginFromInner = config.InnerRadius >= 100.0f ? 48.0f : CavernMarginFromInner;
+        if (config.InnerRadius >= 100.0f)
+        {
+            // Keep oceans, lakes, and deep basins on a solid rock/bedrock base (>= 180m cavern-free).
+            if (localInnerRadius > config.InnerRadius + 0.25f && depthFromInner < 180.0f)
+            {
+                return -100.0f;
+            }
+
+            // Rare discrete cave entrances reaching near the surface (~3% of dry land).
+            float entranceNoise = DeterministicNoise3D.Noise3D(
+                cavernSeed ^ 0x51C4A9E2F3B18047UL,
+                dir.X * 22.0f,
+                dir.Y * 22.0f,
+                dir.Z * 22.0f);
+            if (entranceNoise > 0.72f)
+            {
+                marginFromInner = 4.0f;
+            }
+        }
         float bandDist = MathF.Min(
             depthFromInner - marginFromInner,
             distFromOuter - (config.BedrockLayerThickness + 0.5f));
@@ -1927,8 +1946,8 @@ public static class HollowSphereGenerator
                                    Math.Clamp(1.0f - (inlandLake01 * 2.5f), 0.0f, 1.0f);
             float continentalLift = Math.Clamp(config.ReliefAmplitude * 0.075f, 3.5f, 24.0f) * coastSlopeFade * spawnMask;
 
-            // Keep the 28m spawn clearing dry (~1.2m above waterTableRadius) and smoothly transition outward
-            float spawnDryLift = (1.0f - spawnMask) * -1.2f;
+            // Keep the 28m spawn clearing dry as a lush inland meadow (~14m above waterTableRadius) and smoothly transition outward
+            float spawnDryLift = (1.0f - spawnMask) * -14.0f;
             float offset = spawnDryLift - continentalLift + shapedHillOffset + oceanCarve + lakeCarve + basinCarve + canyonOffset + fluvialOffset - mountainHeight;
             float localR = config.InnerRadius + offset;
 
@@ -2188,31 +2207,6 @@ public static class HollowSphereGenerator
                 {
                     return Voxel.CreateSolid(MaterialId.SoilLoam, Voxel.StandardRoomTemperatureK);
                 }
-
-                // Lush bioluminescent ground moss/fungus tufts (smooth multi-tier trees are rendered by RadialFloraField)
-                float heightAboveGround = localInnerRadius - r;
-                if (localInnerRadius <= waterTableRadius - 0.4f && heightAboveGround > 0.02f && heightAboveGround <= 0.95f)
-                {
-                    ulong floraSeed = reliefSeed ^ 0xD6E8FEB86659FD93UL;
-                    float tuftNoise = DeterministicNoise3D.Noise3D(
-                        floraSeed ^ 0x3C6EF372FE94F82AUL,
-                        px * 0.45f,
-                        py * 0.45f,
-                        pz * 0.45f);
-                    if (tuftNoise > 0.58f)
-                    {
-                        HollowBiomeKind tuftBiome = EvaluateBiomeAt(in config, dir, out _, out _, out _);
-                        if (tuftBiome != HollowBiomeKind.VolcanicBasalt && tuftBiome != HollowBiomeKind.SunlitMesa)
-                        {
-                            if (tuftBiome == HollowBiomeKind.AmethystCrystalGrove)
-                            {
-                                return Voxel.CreateSolid(MaterialId.SoilHumus, Voxel.StandardRoomTemperatureK);
-                            }
-
-                            return Voxel.CreateSolid(MaterialId.FloraBioluminescentFungus, Voxel.StandardRoomTemperatureK, bioluminescence: 145);
-                        }
-                    }
-                }
             }
 
             return Voxel.Air;
@@ -2300,7 +2294,8 @@ public static class HollowSphereGenerator
             HollowBiomeKind surfaceBiome = micro.Biome;
             float crag = DeterministicNoise3D.Noise3D(mineralSeed, px * 0.16f, py * 0.16f, pz * 0.16f);
             float moisture01 = micro.Moisture01;
-            float effectiveSoilThickness = EvaluateSurfaceSoilThickness(in config, in micro);
+            // Pre-weathered stability: steep slopes (>0.50) shed loose soil to expose solid bedrock/crag
+            float effectiveSoilThickness = micro.Slope01 > 0.50f ? 0.0f : EvaluateSurfaceSoilThickness(in config, in micro);
 
             if (depthFromInner < effectiveSoilThickness)
             {
@@ -2320,12 +2315,30 @@ public static class HollowSphereGenerator
                     micro.Slope01 < 0.42f &&
                     depthFromInner < MathF.Max(3.0f, effectiveSoilThickness))
                 {
-                    isSoilSurface = true;
-                    float beachMoisture = localInnerRadius >= waterTableRadius - 0.8f
-                        ? 0.42f
-                        : Math.Clamp(0.10f + (0.32f * ((localInnerRadius - (waterTableRadius - 4.0f)) / 3.2f)), 0.10f, 0.42f);
-                    var beachSliders = new VoxelSliderVector(moisture01: beachMoisture, floraGrowth01: 0.06f, aggregateGravel01: 0.08f);
-                    return Voxel.CreateSolid(MaterialId.SoilWhiteSand, Voxel.StandardRoomTemperatureK, 0, beachSliders);
+                    EvaluateTectonicRelief(
+                        reliefSeed,
+                        config.InnerRadius,
+                        dir,
+                        out _,
+                        out _,
+                        out _,
+                        out _,
+                        out _,
+                        out _,
+                        out _,
+                        out float beachOcean01,
+                        out float beachLake01,
+                        out _,
+                        out _);
+                    if (beachOcean01 > 0.12f || beachLake01 > 0.12f)
+                    {
+                        isSoilSurface = true;
+                        float beachMoisture = localInnerRadius >= waterTableRadius - 0.8f
+                            ? 0.42f
+                            : Math.Clamp(0.10f + (0.32f * ((localInnerRadius - (waterTableRadius - 4.0f)) / 3.2f)), 0.10f, 0.42f);
+                        var beachSliders = new VoxelSliderVector(moisture01: beachMoisture, floraGrowth01: 0.06f, aggregateGravel01: 0.08f);
+                        return Voxel.CreateSolid(MaterialId.SoilWhiteSand, Voxel.StandardRoomTemperatureK, 0, beachSliders);
+                    }
                 }
 
                 bool isShallowGrassTurf =

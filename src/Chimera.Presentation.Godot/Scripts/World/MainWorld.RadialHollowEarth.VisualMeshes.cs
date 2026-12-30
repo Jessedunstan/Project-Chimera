@@ -578,9 +578,10 @@ public partial class MainWorld
                     matte_rough = mix(matte_rough, mix(0.76, 0.24, far_sand_wet), far_white_sand_w);
                     ALBEDO = clamp(mix(lit_col, fog_col, total_fog), 0.0, 1.0);
                     EMISSION = clamp((fog_col * total_fog * 0.10) + (ridge_tint * ridge_glow), 0.0, 0.28);
-                    ROUGHNESS = mix(matte_rough, 0.06, is_water);
+                    float far_water_damp = smoothstep(180.0, 1400.0, view_dist);
+                    ROUGHNESS = mix(matte_rough, mix(0.18, 0.58, far_water_damp), is_water);
                     METALLIC = 0.0;
-                    SPECULAR = mix(mix(0.12, mix(0.28, 0.52, far_sand_wet), far_white_sand_w), 0.78, is_water);
+                    SPECULAR = mix(mix(0.12, mix(0.28, 0.52, far_sand_wet), far_white_sand_w), mix(0.55, 0.18, far_water_damp), is_water);
                 }
                 """
         };
@@ -1283,5 +1284,166 @@ public partial class MainWorld
         var inst = new MultiMeshInstance3D { Name = nodeName, Multimesh = mm, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         _radialHollowRoot!.AddChild(inst);
         return (mm, inst);
+    }
+
+    private static ArrayMesh BuildProceduralRadialWaterShellCwMesh(in HollowSphereConfig config, int faceSegs = 224)
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        float waterTableR = config.InnerRadius + 0.35f;
+        int stride = faceSegs + 1;
+        var pts = new GVector3[stride * stride];
+        var norms = new GVector3[stride * stride];
+        var cols = new GColor[stride * stride];
+        var uvs = new GVector2[stride * stride];
+        var uv2s = new GVector2[stride * stride];
+        var subDepths = new float[stride * stride];
+
+        for (int face = 0; face < 6; face++)
+        {
+            for (int iy = 0; iy <= faceSegs; iy++)
+            {
+                float v = (iy / (float)faceSegs) * 2.0f - 1.0f;
+                for (int ix = 0; ix <= faceSegs; ix++)
+                {
+                    float u = (ix / (float)faceSegs) * 2.0f - 1.0f;
+                    SVector3 cube = face switch
+                    {
+                        0 => new SVector3(1.0f, v, -u),
+                        1 => new SVector3(-1.0f, v, u),
+                        2 => new SVector3(u, 1.0f, -v),
+                        3 => new SVector3(u, -1.0f, v),
+                        4 => new SVector3(u, v, 1.0f),
+                        _ => new SVector3(-u, v, -1.0f)
+                    };
+                    SVector3 dir = SVector3.Normalize(cube);
+                    float localR = HollowSphereGenerator.EvaluateLocalInnerRadius(in config, dir);
+                    float subDepth = localR - waterTableR;
+                    int idx = (iy * stride) + ix;
+                    subDepths[idx] = subDepth;
+                    SVector3 pW = dir * waterTableR;
+                    pts[idx] = new GVector3(pW.X, pW.Y, pW.Z);
+                    norms[idx] = new GVector3(-dir.X, -dir.Y, -dir.Z);
+                    float depth01 = Math.Clamp(subDepth / 36.0f, 0.0f, 1.0f);
+                    SVector3 col = SVector3.Lerp(new SVector3(0.14f, 0.56f, 0.62f), new SVector3(0.03f, 0.16f, 0.34f), depth01);
+                    cols[idx] = new GColor(col.X, col.Y, col.Z, Math.Clamp(0.68f + depth01 * 0.24f, 0.0f, 0.94f));
+                    uvs[idx] = new GVector2(subDepth, depth01);
+                    uv2s[idx] = new GVector2(1.0f, 0.0f);
+                }
+            }
+
+            for (int iy = 0; iy < faceSegs; iy++)
+            {
+                for (int ix = 0; ix < faceSegs; ix++)
+                {
+                    int i00 = (iy * stride) + ix, i10 = i00 + 1, i01 = ((iy + 1) * stride) + ix, i11 = i01 + 1;
+                    // Only emit water shell quads where at least one vertex is in/near an ocean or lake depression
+                    if (subDepths[i00] <= -1.5f && subDepths[i10] <= -1.5f && subDepths[i01] <= -1.5f && subDepths[i11] <= -1.5f)
+                    {
+                        continue;
+                    }
+                    EmitHollowInwardCwTri(st, pts[i00], pts[i01], pts[i11], norms[i00], norms[i01], norms[i11], cols[i00], cols[i01], cols[i11], uvs[i00], uvs[i01], uvs[i11], uv2s[i00], uv2s[i01], uv2s[i11]);
+                    EmitHollowInwardCwTri(st, pts[i00], pts[i11], pts[i10], norms[i00], norms[i11], norms[i10], cols[i00], cols[i11], cols[i10], uvs[i00], uvs[i11], uvs[i10], uv2s[i00], uv2s[i11], uv2s[i10]);
+                }
+            }
+        }
+        return st.Commit();
+    }
+
+    private ShaderMaterial CreateRadialWaterShellShaderMaterial(in HollowSphereConfig config)
+    {
+        SVector3 sc = config.SphereCenter;
+        var mat = new ShaderMaterial
+        {
+            Shader = new Shader
+            {
+                Code = $$"""
+                    shader_type spatial;
+                    render_mode blend_mix, depth_draw_opaque, cull_disabled, diffuse_burley, specular_schlick_ggx;
+                    uniform vec3 u_sphere_center = vec3(0.0, 0.0, 0.0);
+                    uniform vec3 u_player_pos = vec3(0.0, 0.0, 0.0);
+                    uniform float u_inner_hole_radius = {{RadialFarShellHoleRadiusMeters.ToString(System.Globalization.CultureInfo.InvariantCulture)}};
+                    varying vec3 v_world_pos;
+                    varying vec2 v_uv;
+                    {{RadialGlslNoise}}
+                    void vertex() {
+                        v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+                        v_uv = UV;
+                    }
+                    void fragment() {
+                        float view_dist = distance(v_world_pos, u_player_pos);
+                        if (view_dist < u_inner_hole_radius) discard;
+                        float sub_depth = v_uv.x;
+                        if (sub_depth < -0.25) discard;
+                        vec3 radial_up = normalize(u_sphere_center - v_world_pos);
+                        vec3 up_ref = abs(radial_up.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+                        vec3 t1 = normalize(cross(up_ref, radial_up));
+                        vec3 t2 = cross(radial_up, t1);
+                        vec3 p_wave = v_world_pos * 0.065 + vec3(TIME * 0.18, 0.0, TIME * 0.12);
+                        float w0 = fbm3(p_wave);
+                        float wx = fbm3(p_wave + t1 * 0.25);
+                        float wz = fbm3(p_wave + t2 * 0.25);
+                        float far_damp = smoothstep(180.0, 1400.0, view_dist);
+                        vec3 wave_n = normalize(radial_up + (t1 * (w0 - wx) + t2 * (w0 - wz)) * mix(1.45, 0.25, far_damp));
+                        NORMAL = normalize((VIEW_MATRIX * vec4(wave_n, 0.0)).xyz);
+                        vec3 view_dir = normalize(CAMERA_POSITION_WORLD - v_world_pos);
+                        float fres = pow(1.0 - max(dot(wave_n, view_dir), 0.0), 4.0);
+                        float foam = smoothstep(0.55, 0.0, sub_depth) * (0.45 + 0.55 * w0);
+                        vec3 water_col = mix(COLOR.rgb, vec3(0.52, 0.84, 0.92), fres * 0.65);
+                        water_col = mix(water_col, vec3(0.88, 0.96, 0.98), foam * 0.75);
+                        ALBEDO = water_col;
+                        ROUGHNESS = mix(mix(0.14, 0.04, fres), 0.42, far_damp);
+                        METALLIC = 0.08;
+                        SPECULAR = mix(0.75, 0.24, far_damp);
+                        ALPHA = clamp(max(COLOR.a, foam * 0.85), 0.45, 0.94);
+                    }
+                    """
+            }
+        };
+        mat.SetShaderParameter("u_sphere_center", new GVector3(sc.X, sc.Y, sc.Z));
+        return mat;
+    }
+
+    private ShaderMaterial CreateRadialChunkWaterShaderMaterial(in HollowSphereConfig config)
+    {
+        SVector3 sc = config.SphereCenter;
+        var mat = new ShaderMaterial
+        {
+            Shader = new Shader
+            {
+                Code = $$"""
+                    shader_type spatial;
+                    render_mode blend_mix, depth_draw_opaque, cull_disabled, diffuse_burley, specular_schlick_ggx;
+                    uniform vec3 u_sphere_center = vec3(0.0, 0.0, 0.0);
+                    varying vec3 v_world_pos;
+                    {{RadialGlslNoise}}
+                    void vertex() {
+                        v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+                    }
+                    void fragment() {
+                        vec3 radial_up = normalize(u_sphere_center - v_world_pos);
+                        vec3 up_ref = abs(radial_up.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+                        vec3 t1 = normalize(cross(up_ref, radial_up));
+                        vec3 t2 = cross(radial_up, t1);
+                        vec3 p_wave = v_world_pos * 0.22 + vec3(TIME * 0.35, 0.0, TIME * 0.24);
+                        float w0 = fbm3(p_wave);
+                        float wx = fbm3(p_wave + t1 * 0.25);
+                        float wz = fbm3(p_wave + t2 * 0.25);
+                        vec3 wave_n = normalize(radial_up + (t1 * (w0 - wx) + t2 * (w0 - wz)) * 1.65);
+                        NORMAL = normalize((VIEW_MATRIX * vec4(wave_n, 0.0)).xyz);
+                        vec3 view_dir = normalize(CAMERA_POSITION_WORLD - v_world_pos);
+                        float fres = pow(1.0 - max(dot(wave_n, view_dir), 0.0), 4.0);
+                        vec3 base_water = mix(vec3(0.08, 0.42, 0.56), vec3(0.46, 0.80, 0.90), fres * 0.62);
+                        ALBEDO = base_water;
+                        ROUGHNESS = mix(0.12, 0.04, fres);
+                        METALLIC = 0.06;
+                        SPECULAR = 0.90;
+                        ALPHA = clamp(mix(0.72, 0.92, fres), 0.70, 0.94);
+                    }
+                    """
+            }
+        };
+        mat.SetShaderParameter("u_sphere_center", new GVector3(sc.X, sc.Y, sc.Z));
+        return mat;
     }
 }

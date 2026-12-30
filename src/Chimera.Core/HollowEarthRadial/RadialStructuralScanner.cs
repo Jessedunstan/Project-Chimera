@@ -752,6 +752,12 @@ public sealed class RadialStructuralScanner
             }
 
             Voxel nv = ReadVoxelCached(world, vw, voxelGrid, useGrid, minX, minY, minZ, sx, sy, sz, vx, vy, vz, ref cachedCoord, ref cachedChunk);
+            // In streamed large-scale worlds (AnchorRadius > 75m), marching radially outward past the streamed surface skin
+            // enters unstreamed deep rock/bedrock crust rather than empty air — treat unloaded deep chunks as grounded.
+            if (!well.AnchorAtInnerCore && well.AnchorRadius > 75.0f && vw != null && cachedChunk == null && rSq >= startR * startR)
+            {
+                return true;
+            }
             if (!nv.IsSolid)
             {
                 // If marching inward through >= 4 solid mantle voxels reaches a dug-out core tunnel right at the origin,

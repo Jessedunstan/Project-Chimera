@@ -2278,4 +2278,79 @@ public sealed class HollowEarthParityTests
             Assert.False(res.IsMiss, $"Missing or unresolvable MaterialId '{props.Id}' ('{phrase}').");
         }
     }
+
+    [Fact]
+    public void PreSettledStability_ZeroMassLandslides_DryMeadowSpawn_AndSolidOceanBase()
+    {
+        HollowSphereConfig tenKm = HollowSphereConfig.CreateTenKmScale(0x03249654F4F44954UL);
+        float waterTable = tenKm.InnerRadius + 0.35f;
+
+        // 1. Spawn (-UnitY) must be lush dry inland meadow, NOT a dry white-sand beach
+        float spawnR = HollowSphereGenerator.EvaluateLocalInnerRadius(in tenKm, -Vector3.UnitY);
+        Assert.True(spawnR <= waterTable - 8.0f, $"Spawn must be dry inland meadow well above waterTable, got r={spawnR:F2} vs waterTable={waterTable:F2}.");
+        Vector3 spawnSurface = tenKm.SphereCenter + (-Vector3.UnitY * (spawnR + 0.5f));
+        Voxel spawnVox = HollowSphereGenerator.SampleHollowSphereVoxel(
+            in tenKm,
+            (int)MathF.Floor(spawnSurface.X),
+            (int)MathF.Floor(spawnSurface.Y),
+            (int)MathF.Floor(spawnSurface.Z),
+            out _,
+            out _);
+        Assert.NotEqual(MaterialId.SoilWhiteSand, spawnVox.Material);
+        Assert.True(spawnVox.IsSolid, $"Expected solid soil/rock at spawn surface, got {spawnVox.Material}.");
+
+        // 2. Ocean floor must have a solid rock/bedrock base >= 180m cavern-free
+        Vector3? oceanDir = null;
+        for (int i = 0; i < 400; i++)
+        {
+            float y = 1.0f - (2.0f * (i + 0.5f) / 400.0f);
+            float r2 = MathF.Sqrt(MathF.Max(0.0f, 1.0f - y * y));
+            float theta = i * 2.39996323f;
+            Vector3 d = Vector3.Normalize(new Vector3(MathF.Cos(theta) * r2, y, MathF.Sin(theta) * r2));
+            float localR = HollowSphereGenerator.EvaluateLocalInnerRadius(in tenKm, d);
+            if (localR >= waterTable + 45.0f)
+            {
+                oceanDir = d;
+                break;
+            }
+        }
+        Assert.NotNull(oceanDir);
+        float oceanFloorR = HollowSphereGenerator.EvaluateLocalInnerRadius(in tenKm, oceanDir!.Value);
+        for (float depth = 2.0f; depth <= 140.0f; depth += 8.0f)
+        {
+            Vector3 p = tenKm.SphereCenter + (oceanDir.Value * (oceanFloorR + depth));
+            Voxel v = HollowSphereGenerator.SampleHollowSphereVoxel(
+                in tenKm,
+                (int)MathF.Floor(p.X),
+                (int)MathF.Floor(p.Y),
+                (int)MathF.Floor(p.Z),
+                out _,
+                out _);
+            Assert.True(v.IsSolid, $"Expected solid rock base {depth}m below ocean floor, got {v.Material}.");
+        }
+
+        // 3. Structural scanner + fluid simulator over 300 ticks at spawn must cause 0 mass landslides
+        var loop = HollowEarthSimulationLoop.CreateWithPlanetoidsAndSpawn(
+            seed: tenKm.Seed,
+            spawnPlanetoidIndex: -1,
+            maxEntities: 8,
+            customHollowConfig: tenKm);
+        var streamCfg = new RadialSurfaceStreamConfig(2, 2, 3, 4.0f, 128);
+        var planner = new RadialSurfaceChunkPlanner(256);
+        var planned = new ChunkCoord[128];
+        int count = planner.CollectPrioritizedSurfaceChunks(in tenKm, loop.PlayerBody.Position, planned, in streamCfg);
+        for (int i = 0; i < count; i++)
+        {
+            HollowSphereGenerator.CarveChunk(loop.World, in tenKm, planned[i]);
+        }
+
+        var input = HollowEarthPlayerInput.Idle;
+        for (ulong t = 1; t <= 300; t++)
+        {
+            loop.Tick(t, in input);
+        }
+
+        Assert.Equal(0, loop.StructuralScanner.TotalCollapsedVoxels);
+        Assert.Equal(0, loop.FluidSimulator.TotalWallBlowouts);
+    }
 }

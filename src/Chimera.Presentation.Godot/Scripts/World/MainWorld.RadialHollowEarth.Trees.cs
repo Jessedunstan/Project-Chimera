@@ -22,6 +22,8 @@ public partial class MainWorld
     private RadialFloraField? _radialFloraField;
     private MultiMesh? _radialTreeTrunkMultiMesh;
     private MultiMeshInstance3D? _radialTreeTrunkMultiMeshInst;
+    private MultiMesh? _radialPalmTrunkMultiMesh;
+    private MultiMeshInstance3D? _radialPalmTrunkMultiMeshInst;
     private MultiMesh? _radialTreeCanopyMultiMesh;
     private MultiMeshInstance3D? _radialTreeCanopyMultiMeshInst;
     private MultiMesh? _radialMushroomCapMultiMesh;
@@ -89,6 +91,7 @@ public partial class MainWorld
         if (!forceRebuild &&
             _radialTreeTrunkMultiMesh != null && _radialTreeTrunkMultiMesh.VisibleInstanceCount > 0 &&
             IsInstanceValid(_radialTreeTrunkMultiMeshInst) &&
+            IsInstanceValid(_radialPalmTrunkMultiMeshInst) &&
             IsInstanceValid(_radialTreeCanopyMultiMeshInst) &&
             IsInstanceValid(_radialMushroomCapMultiMeshInst) &&
             IsInstanceValid(_radialMushroomStemMultiMeshInst) &&
@@ -143,6 +146,8 @@ public partial class MainWorld
 
         var trees = _radialFloraField.AllTrees;
         int activeTreeCount = 0;
+        int nonPalmTrunkCount = 0;
+        int palmCount = 0;
         int trunkCapCount = 0;
         int mushroomCount = 0;
         int fernCount = 0;
@@ -158,12 +163,12 @@ public partial class MainWorld
             if (ShouldSkipRadialFloraForClearance(trees[i].Archetype, pos, sphereCenter, innerR, proofPlayerPos, heroPlungePoolCenters, heroPlungePoolFootprints)) continue;
             switch (trees[i].Archetype)
             {
-                case RadialFloraArchetype.MegafaunaHomeTree: activeTreeCount++; trunkCapCount += 5; vineCount += 4; break;
-                case RadialFloraArchetype.SpiralJunglePalm: activeTreeCount++; trunkCapCount += 2; break;
+                case RadialFloraArchetype.MegafaunaHomeTree: activeTreeCount++; nonPalmTrunkCount++; trunkCapCount += 5; vineCount += 4; break;
+                case RadialFloraArchetype.SpiralJunglePalm: activeTreeCount++; palmCount++; trunkCapCount += 2; break;
                 case RadialFloraArchetype.BioluminescentMushroom: activeTreeCount++; mushroomCount++; break;
                 case RadialFloraArchetype.TropicalFernCluster: fernCount++; break;
-                case RadialFloraArchetype.AlpineConiferPine: activeTreeCount++; pineCount++; break;
-                case RadialFloraArchetype.GiantRedwoodSpire: activeTreeCount++; redwoodCount++; break;
+                case RadialFloraArchetype.AlpineConiferPine: activeTreeCount++; nonPalmTrunkCount++; pineCount++; break;
+                case RadialFloraArchetype.GiantRedwoodSpire: activeTreeCount++; nonPalmTrunkCount++; redwoodCount++; break;
                 case RadialFloraArchetype.MesaSaguaroCactus: cactusCount++; break;
                 case RadialFloraArchetype.VolcanicBasaltVent: basaltVentCount++; break;
                 case RadialFloraArchetype.AmethystCrystalSpire: crystalSpireCount++; break;
@@ -174,7 +179,8 @@ public partial class MainWorld
         const int PreallocMediumFloraCapacity = 4096;
         int safeCanopies = Math.Max(1, trunkCapCount);
         int safeVines = Math.Max(1, vineCount);
-        int trunkCapacity = Math.Max(PreallocLargeFloraCapacity, Math.Max(1, activeTreeCount));
+        int trunkCapacity = Math.Max(PreallocLargeFloraCapacity, Math.Max(1, nonPalmTrunkCount));
+        int palmCapacity = Math.Max(PreallocMediumFloraCapacity, Math.Max(1, palmCount));
         int canopyCapacity = Math.Max(PreallocLargeFloraCapacity, safeCanopies);
         int fernCapacity = Math.Max(PreallocLargeFloraCapacity, Math.Max(1, fernCount));
         int mushroomCapacity = Math.Max(PreallocMediumFloraCapacity, Math.Max(1, mushroomCount));
@@ -190,6 +196,10 @@ public partial class MainWorld
         if (_radialTreeTrunkMultiMeshInst == null || !IsInstanceValid(_radialTreeTrunkMultiMeshInst))
             (_radialTreeTrunkMultiMesh, _radialTreeTrunkMultiMeshInst) = CreateRadialFloraLayer("RadialOrganicTreeTrunks", trunkCapacity, BuildFlaredButtressTrunkMesh(0.42f, 0.105f, 1.0f, 14), CreateRadialBarkShaderMaterial(), useCustomData: true, castShadow: GeometryInstance3D.ShadowCastingSetting.On);
         EnsureMultiMeshCapacity(_radialTreeTrunkMultiMesh, trunkCapacity);
+
+        if (_radialPalmTrunkMultiMeshInst == null || !IsInstanceValid(_radialPalmTrunkMultiMeshInst))
+            (_radialPalmTrunkMultiMesh, _radialPalmTrunkMultiMeshInst) = CreateRadialFloraLayer("RadialRingedPalmTrunks", palmCapacity, BuildRingedPalmTrunkMesh(0.26f, 0.11f, 1.0f, 12), _radialTreeTrunkMultiMeshInst!.MaterialOverride, useCustomData: true, castShadow: GeometryInstance3D.ShadowCastingSetting.On);
+        EnsureMultiMeshCapacity(_radialPalmTrunkMultiMesh, palmCapacity);
 
         if (_radialTreeCanopyMultiMeshInst == null || !IsInstanceValid(_radialTreeCanopyMultiMeshInst))
             (_radialTreeCanopyMultiMesh, _radialTreeCanopyMultiMeshInst) = CreateRadialFloraLayer("RadialOrganicTreeCanopies", canopyCapacity, BuildOrganicCanopyClusterMesh(), CreateUpgradedRadialCanopyShaderMaterial(sphereCenter), castShadow: GeometryInstance3D.ShadowCastingSetting.On);
@@ -215,22 +225,70 @@ public partial class MainWorld
                 {
                     Code = """
                         shader_type spatial;
-                        render_mode blend_mix, depth_draw_opaque, cull_disabled, diffuse_burley;
+                        render_mode depth_draw_opaque, cull_disabled, diffuse_burley;
+                        varying vec2 v_uv;
+                        varying float v_hang_t;
+                        varying vec3 v_tang_view;
+                        varying vec3 v_bitang_view;
+                        float vine_leaf_bump(vec2 uv) {
+                            float u_s = (uv.x - 0.5) * 2.0;
+                            float au = abs(u_s);
+                            float midrib = -exp(-au * 18.0) * 0.68;
+                            float lat = pow(0.5 + 0.5 * cos((uv.y * 22.0 - au * 8.5) * 3.14159265), 2.8) * smoothstep(0.06, 0.24, au) * 0.50;
+                            float micro = 0.14 * sin(uv.x * 48.0) * cos(uv.y * 54.0);
+                            return midrib + lat + micro;
+                        }
                         void vertex() {
-                            float tipWeight = clamp(UV.y, 0.0, 1.0);
-                            VERTEX.x += sin(TIME * 1.65 + UV.y * 5.0 + VERTEX.z * 3.0) * 0.09 * tipWeight;
-                            VERTEX.z += cos(TIME * 1.25 + UV.y * 4.0) * 0.05 * tipWeight;
+                            v_uv = UV;
+                            float tipWeight = clamp(-VERTEX.y, 0.0, 1.0);
+                            v_hang_t = tipWeight;
+                            VERTEX.x += sin(TIME * 1.65 + tipWeight * 5.0 + VERTEX.z * 3.0) * 0.08 * tipWeight;
+                            VERTEX.z += cos(TIME * 1.25 + tipWeight * 4.0) * 0.05 * tipWeight;
+                            vec3 n = normalize(NORMAL);
+                            vec3 up_r = abs(n.y) < 0.92 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+                            vec3 tang = normalize(cross(up_r, n));
+                            v_tang_view = normalize((MODELVIEW_MATRIX * vec4(tang, 0.0)).xyz);
+                            v_bitang_view = normalize((MODELVIEW_MATRIX * vec4(cross(n, tang), 0.0)).xyz);
                         }
                         void fragment() {
-                            ALBEDO = COLOR.rgb * mix(0.82, 1.04, clamp(UV.y, 0.0, 1.0));
-                            EMISSION = vec3(0.0);
-                            ROUGHNESS = 0.88;
-                            SPECULAR = 0.10;
+                            if (v_uv.y < -0.05) {
+                                ALPHA = 1.0;
+                                ALPHA_SCISSOR_THRESHOLD = 0.44;
+                                float eps = 0.014;
+                                float s0 = 0.5 + 0.5 * sin(v_uv.x * 31.4159 + v_uv.y * 28.0);
+                                float sx = 0.5 + 0.5 * sin((v_uv.x + eps) * 31.4159 + v_uv.y * 28.0);
+                                float sy = 0.5 + 0.5 * sin(v_uv.x * 31.4159 + (v_uv.y + eps) * 28.0);
+                                vec3 n_stem = normalize(NORMAL - normalize(v_tang_view) * ((sx - s0) * 1.6) - normalize(v_bitang_view) * ((sy - s0) * 1.1));
+                                NORMAL = FRONT_FACING ? n_stem : -n_stem;
+                                ALBEDO = COLOR.rgb * vec3(0.76, 0.72, 0.48) * mix(0.74, 1.14, s0);
+                                ROUGHNESS = 0.88;
+                                SPECULAR = 0.14;
+                            } else {
+                                float t = clamp(v_uv.y, 0.0, 1.0);
+                                float u_s = (v_uv.x - 0.5) * 2.0;
+                                float petiole = (1.0 - smoothstep(0.04, 0.09, abs(u_s))) * step(t, 0.18);
+                                float tooth = 1.0 - 0.17 * max(0.0, sin(t * 26.0));
+                                float blade_w = 0.92 * pow(sin(clamp((t - 0.04) / 0.96, 0.0, 1.0) * 3.14159265), 0.62) * (1.12 - 0.24 * t) * tooth;
+                                float blade = step(0.04, t) * (1.0 - smoothstep(blade_w * 0.78, blade_w + 0.025, abs(u_s)));
+                                ALPHA = max(petiole, blade);
+                                ALPHA_SCISSOR_THRESHOLD = 0.44;
+                                float h0 = vine_leaf_bump(v_uv);
+                                float hx = vine_leaf_bump(v_uv + vec2(0.014, 0.0));
+                                float hy = vine_leaf_bump(v_uv + vec2(0.0, 0.014));
+                                vec3 n_leaf = normalize(NORMAL - normalize(v_tang_view) * ((hx - h0) * 2.2) - normalize(v_bitang_view) * ((hy - h0) * 2.2));
+                                NORMAL = FRONT_FACING ? n_leaf : -n_leaf;
+                                vec3 col = COLOR.rgb * mix(vec3(0.68, 0.76, 0.48), vec3(1.06, 1.16, 0.74), t * 0.75 + 0.25 * (1.0 - v_hang_t));
+                                ALBEDO = col;
+                                BACKLIGHT = col * vec3(0.95, 1.15, 0.54) * 0.55;
+                                EMISSION = vec3(0.0);
+                                ROUGHNESS = mix(0.68, 0.42, t);
+                                SPECULAR = 0.26;
+                            }
                         }
                         """
                 }
             };
-            (_radialHangingVineMultiMesh, _radialHangingVineMultiMeshInst) = CreateRadialFloraLayer("RadialHangingBioluminescentVines", vineCapacity, BuildCurvedVineMesh(), vineMat);
+            (_radialHangingVineMultiMesh, _radialHangingVineMultiMeshInst) = CreateRadialFloraLayer("RadialHangingBioluminescentVines", vineCapacity, BuildCurvedVineMesh(), vineMat, castShadow: GeometryInstance3D.ShadowCastingSetting.On);
         }
         EnsureMultiMeshCapacity(_radialHangingVineMultiMesh, vineCapacity);
 
@@ -251,12 +309,12 @@ public partial class MainWorld
         EnsureMultiMeshCapacity(_radialBasaltVentMultiMesh, basaltVentCapacity);
 
         if (_radialCrystalSpireMultiMeshInst == null || !IsInstanceValid(_radialCrystalSpireMultiMeshInst))
-            (_radialCrystalSpireMultiMesh, _radialCrystalSpireMultiMeshInst) = CreateRadialFloraLayer("RadialAmethystCrystalSpires", crystalCapacity, BuildAmethystCrystalSpireMesh(), CreateRadialCrystalShaderMaterial());
+            (_radialCrystalSpireMultiMesh, _radialCrystalSpireMultiMeshInst) = CreateRadialFloraLayer("RadialAmethystCrystalSpires", crystalCapacity, BuildAmethystCrystalSpireMesh(), CreateRadialCrystalShaderMaterial(), castShadow: GeometryInstance3D.ShadowCastingSetting.On);
         EnsureMultiMeshCapacity(_radialCrystalSpireMultiMesh, crystalCapacity);
 
         BeginRadialFloraHarvestTracking(activeTreeCount, safeCanopies, safeVines);
         ResetRadialFloraFxSlots(activeTreeCount);
-        int trunkIdx = 0, canopyIdx = 0, mushIdx = 0, fernIdx = 0, vineIdx = 0, pineIdx = 0, redwoodIdx = 0, cactusIdx = 0, basaltVentIdx = 0, crystalIdx = 0;
+        int trunkIdx = 0, palmIdx = 0, canopyIdx = 0, mushIdx = 0, fernIdx = 0, vineIdx = 0, pineIdx = 0, redwoodIdx = 0, cactusIdx = 0, basaltVentIdx = 0, crystalIdx = 0;
 
         for (int i = 0; i < trees.Length; i++)
         {
@@ -414,12 +472,10 @@ public partial class MainWorld
                 continue;
             }
 
-            // Embed flared buttress trunks 1.45m-2.20m into sloped DualContour terrain along -tiltedUp (+gDir) so roots never float
+            // Embed flared buttress / ringed palm trunks 1.45m-2.20m into sloped DualContour terrain along -tiltedUp (+gDir) so roots never float
             float trunkEmbed = Math.Clamp(MathF.Max(1.45f, t.TrunkRadiusMeters * 2.15f), 1.45f, 2.20f);
             rootPos -= tiltedUp * trunkEmbed;
             trunkHeight += trunkEmbed * 0.55f;
-            Transform3D trunkXf = new(orient.ScaledLocal(new GVector3(trunkScaleXZ, trunkHeight, trunkScaleXZ)), rootPos);
-            _radialTreeTrunkMultiMesh!.SetInstanceTransform(trunkIdx, trunkXf);
             bool isPaleSilverBirch = t.Archetype == RadialFloraArchetype.MegafaunaHomeTree && (nHue > 0.68f || t.ColorHue01 > 0.68f);
             float barkStyle = t.Archetype switch
             {
@@ -436,6 +492,52 @@ public partial class MainWorld
                     ? new GColor(0.74f + nHue * 0.12f, 0.70f + nTilt * 0.10f, 0.64f + nCluster * 0.08f)
                     : new GColor(0.36f + nHue * 0.12f, 0.24f + nTilt * 0.08f, 0.17f + nCluster * 0.07f)
             };
+
+            if (t.Archetype == RadialFloraArchetype.SpiralJunglePalm)
+            {
+                // Dedicated slender curved ringed palm trunk (no oak-style forked boughs)
+                float palmScaleXZ = MathF.Max(0.32f, (t.TrunkRadiusMeters / 0.26f) * (0.86f + nCluster * 0.28f));
+                float palmHeight = MathF.Max(2.2f, t.HeightMeters * (0.82f + nTilt * 0.12f));
+                Transform3D palmTrunkXf = new(orient.ScaledLocal(new GVector3(palmScaleXZ, palmHeight, palmScaleXZ)), rootPos);
+                int assignedPalmSlot = palmIdx++;
+                _radialPalmTrunkMultiMesh!.SetInstanceTransform(assignedPalmSlot, palmTrunkXf);
+                _radialPalmTrunkMultiMesh.SetInstanceCustomData(assignedPalmSlot, new GColor(barkStyle, nCluster, 0.0f, 0.0f));
+                _radialPalmTrunkMultiMesh.SetInstanceColor(assignedPalmSlot, trunkCol);
+
+                System.Numerics.Vector3 palmDir = new(t.RootPosition.X - _radialHollowConfig.SphereCenter.X, t.RootPosition.Y - _radialHollowConfig.SphereCenter.Y, t.RootPosition.Z - _radialHollowConfig.SphereCenter.Z);
+                HollowBiomeKind palmBiome = HollowSphereGenerator.EvaluateBiomeAt(in _radialHollowConfig, palmDir, out _, out _, out _);
+                float palmInwardH = _radialHollowConfig.InnerRadius - palmDir.Length();
+                GColor pCol = EvaluateCanopyTintColor(nHue, t.ColorHue01, t.Bioluminescence01, warmShift: nCluster > 0.65f, palmBiome, palmInwardH);
+                int slotCanopyStart = canopyIdx;
+                GVector3 canopyTop = palmTrunkXf * PalmTrunkLocalApex;
+                Basis canopyBasis0 = orient.ScaledLocal(new GVector3(canopyR * 1.10f, canopyR * 0.60f, canopyR * 1.10f));
+                Transform3D palmXf0 = new(canopyBasis0, canopyTop);
+                RecordRadialCanopyBaseTransform(canopyIdx, palmXf0);
+                _radialTreeCanopyMultiMesh!.SetInstanceTransform(canopyIdx, palmXf0);
+                _radialTreeCanopyMultiMesh.SetInstanceColor(canopyIdx++, pCol);
+
+                if (canopyIdx < safeCanopies)
+                {
+                    float crownRot = 1.45f + nYaw * 2.0f;
+                    Basis upperOrient = RotateBasisAroundUp(orient, tiltedUp, crownRot);
+                    GVector3 upperOffset = (right * MathF.Cos(crownRot) + orthoFwd * MathF.Sin(crownRot)) * (canopyR * 0.16f);
+                    Basis canopyBasis1 = upperOrient.ScaledLocal(new GVector3(canopyR * 0.78f, canopyR * 0.54f, canopyR * 0.78f));
+                    Transform3D palmXf1 = new(canopyBasis1, canopyTop + tiltedUp * (canopyR * 0.36f) + upperOffset);
+                    RecordRadialCanopyBaseTransform(canopyIdx, palmXf1);
+                    _radialTreeCanopyMultiMesh.SetInstanceTransform(canopyIdx, palmXf1);
+                    _radialTreeCanopyMultiMesh.SetInstanceColor(canopyIdx++, pCol.Lightened(0.08f));
+                }
+
+                RegisterRadialFloraHarvestSlot(i, in t, tiltedUp, palmHeight, canopyR, -1, palmTrunkXf, slotCanopyStart, canopyIdx - slotCanopyStart, 0, 0, -1, assignedPalmSlot, palmTrunkXf, pCol);
+                if (_radialActiveFloraCount > 0 && _radialFloraSlots[_radialActiveFloraCount - 1].TreeIndex == i)
+                {
+                    RegisterRadialFloraFxSlot(_radialActiveFloraCount - 1, t.Archetype);
+                }
+                continue;
+            }
+
+            Transform3D trunkXf = new(orient.ScaledLocal(new GVector3(trunkScaleXZ, trunkHeight, trunkScaleXZ)), rootPos);
+            _radialTreeTrunkMultiMesh!.SetInstanceTransform(trunkIdx, trunkXf);
             int assignedTrunkSlot = trunkIdx;
             _radialTreeTrunkMultiMesh.SetInstanceCustomData(trunkIdx, new GColor(barkStyle, nCluster, 0.0f, 0.0f));
             _radialTreeTrunkMultiMesh.SetInstanceColor(trunkIdx++, trunkCol);
@@ -577,6 +679,7 @@ public partial class MainWorld
         }
 
         _radialTreeTrunkMultiMesh!.VisibleInstanceCount = trunkIdx;
+        _radialPalmTrunkMultiMesh!.VisibleInstanceCount = palmIdx;
         _radialTreeCanopyMultiMesh!.VisibleInstanceCount = canopyIdx;
         _radialMushroomCapMultiMesh!.VisibleInstanceCount = mushIdx;
         _radialMushroomStemMultiMesh!.VisibleInstanceCount = mushIdx;
@@ -663,21 +766,67 @@ public partial class MainWorld
             {
                 Code = """
                     shader_type spatial;
-                    render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley;
+                    render_mode depth_draw_opaque, cull_disabled, diffuse_burley;
+                    varying vec2 v_uv;
+                    varying vec3 v_tang_view;
+                    varying vec3 v_bitang_view;
+                    float conifer_needle_height(vec2 uv) {
+                        float u_s = (uv.x - 0.5) * 2.0;
+                        float au = abs(u_s);
+                        float twig_ridge = exp(-au * 16.0) * 0.72;
+                        float needle_ridge = pow(0.5 + 0.5 * cos((uv.y * 56.0 - au * 20.0) * 3.14159265), 2.0) * 0.58;
+                        float shoot_rib = 0.26 * sin((uv.y * 10.5 - au * 3.4) * 3.14159265);
+                        return twig_ridge + needle_ridge + shoot_rib;
+                    }
+                    void vertex() {
+                        v_uv = UV;
+                        float tip_w = smoothstep(0.25, 1.0, UV.y);
+                        float phase = dot(MODEL_MATRIX[3].xyz, vec3(0.21, 0.29, 0.17));
+                        VERTEX.x += sin(TIME * 1.85 + phase + UV.y * 3.0) * 0.022 * tip_w;
+                        VERTEX.z += cos(TIME * 1.55 + phase * 1.3 + UV.x * 2.5) * 0.018 * tip_w;
+                        vec3 n = normalize(NORMAL);
+                        vec3 up_r = abs(n.y) < 0.92 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+                        vec3 tang = normalize(cross(up_r, n));
+                        v_tang_view = normalize((MODELVIEW_MATRIX * vec4(tang, 0.0)).xyz);
+                        v_bitang_view = normalize((MODELVIEW_MATRIX * vec4(cross(n, tang), 0.0)).xyz);
+                    }
                     void fragment() {
-                        float edge_dist = abs(UV.x - 0.5) * 2.0;
-                        float needle = 0.5 + 0.5 * sin(edge_dist * 38.0 + UV.y * 22.0);
-                        float tip_t = clamp(UV.y * 0.78 + edge_dist * 0.28, 0.0, 1.0);
+                        float u_s = (v_uv.x - 0.5) * 2.0;
+                        float au = abs(u_s);
+                        float t = clamp(v_uv.y, 0.0, 1.0);
+                        float rachis = (1.0 - smoothstep(0.04, 0.11, au * (0.62 + 0.52 * t))) * step(t, 0.94);
+                        float shoot_band = abs(sin((t * 10.5 - au * 3.4) * 3.14159265));
+                        float needle_comb = 0.5 + 0.5 * cos((t * 56.0 - au * 20.0) * 3.14159265);
+                        float env = sin(clamp(t * 0.88 + 0.10, 0.0, 1.0) * 3.14159265);
+                        float bristle_edge = env * (0.78 + 0.24 * needle_comb + 0.14 * shoot_band);
+                        float tip_bristles = 1.0 - smoothstep(0.76, 1.0, t - 0.16 * needle_comb * (1.0 - au * 0.5));
+                        float needle_mask = (1.0 - smoothstep(bristle_edge * 0.72, bristle_edge + 0.06, au))
+                                          * smoothstep(0.22, 0.54, shoot_band * 0.62 + needle_comb * 0.38)
+                                          * tip_bristles;
+                        ALPHA = clamp(max(rachis, needle_mask), 0.0, 1.0);
+                        ALPHA_SCISSOR_THRESHOLD = 0.44;
+
+                        float h0 = conifer_needle_height(v_uv);
+                        float hx = conifer_needle_height(v_uv + vec2(0.012, 0.0));
+                        float hy = conifer_needle_height(v_uv + vec2(0.0, 0.012));
+                        vec3 n_pert = normalize(NORMAL - normalize(v_tang_view) * ((hx - h0) * 2.4) - normalize(v_bitang_view) * ((hy - h0) * 2.4));
+                        NORMAL = FRONT_FACING ? n_pert : -n_pert;
+
+                        float tip_t = clamp(t * 0.78 + au * 0.28, 0.0, 1.0);
                         float is_frost = step(COLOR.g * 0.92, COLOR.b);
-                        vec3 olive_sh = COLOR.rgb * vec3(0.58, 0.64, 0.42);
-                        vec3 emerald_mid = COLOR.rgb * vec3(0.82, 1.04, 0.74);
-                        vec3 sunlit_tip = mix(COLOR.rgb * vec3(1.16, 1.24, 0.58), COLOR.rgb * 1.12, is_frost);
-                        vec3 col = mix(olive_sh, emerald_mid, smoothstep(0.15, 0.60, tip_t + needle * 0.18));
-                        col = mix(col, sunlit_tip, smoothstep(0.62, 0.98, tip_t));
-                        ALBEDO = col * mix(0.88, 1.08, needle);
+                        vec3 woody_twig = COLOR.rgb * vec3(0.56, 0.42, 0.28);
+                        vec3 olive_sh = COLOR.rgb * vec3(0.54, 0.62, 0.40);
+                        vec3 emerald_mid = COLOR.rgb * vec3(0.84, 1.06, 0.74);
+                        vec3 sunlit_tip = mix(COLOR.rgb * vec3(1.18, 1.26, 0.58), COLOR.rgb * 1.14, is_frost);
+                        vec3 col = mix(olive_sh, emerald_mid, smoothstep(0.14, 0.60, tip_t + needle_comb * 0.18));
+                        col = mix(col, sunlit_tip, smoothstep(0.60, 0.98, tip_t));
+                        col = mix(col, woody_twig, rachis * (1.0 - tip_t * 0.75) * 0.65);
+
+                        ALBEDO = col * mix(0.86, 1.10, needle_comb);
+                        BACKLIGHT = col * vec3(0.88, 1.08, 0.52) * 0.46;
                         EMISSION = col * 0.03;
-                        ROUGHNESS = mix(0.86, 0.68, tip_t);
-                        SPECULAR = 0.14;
+                        ROUGHNESS = mix(0.84, 0.62, tip_t);
+                        SPECULAR = 0.18;
                     }
                     """
             }
@@ -1043,334 +1192,4 @@ public partial class MainWorld
         return false;
     }
 
-    private readonly struct MonolithWaterfallAnchor(GVector3 topPos, GVector3 up, GVector3 forward, float widthMeters, float dropHeightMeters)
-    {
-        public readonly GVector3 TopPos = topPos;
-        public readonly GVector3 Up = up;
-        public readonly GVector3 Forward = forward;
-        public readonly float WidthMeters = widthMeters;
-        public readonly float DropHeightMeters = dropHeightMeters;
-    }
-
-    private void EnsureRadialWaterfallsInitializedUnsafe()
-    {
-        if (_radialHollowRoot == null || !IsInstanceValid(_radialHollowRoot) || _radialHollowLoop == null) return;
-        if (_radialWaterfallMultiMeshInst != null && IsInstanceValid(_radialWaterfallMultiMeshInst) &&
-            IsInstanceValid(_radialPlungePoolMultiMeshInst) && IsInstanceValid(_radialWaterfallSourceRockMultiMeshInst)) return;
-
-        Span<HollowWaterfallAnchor> anchors = stackalloc HollowWaterfallAnchor[96];
-        int cavityCount = HollowSphereGenerator.GenerateWaterfallAnchors(in _radialHollowConfig, anchors);
-
-        GVector3 sphereCenter = new(_radialHollowConfig.SphereCenter.X, _radialHollowConfig.SphereCenter.Y, _radialHollowConfig.SphereCenter.Z);
-
-        // Add dramatic waterfalls cascading off the rims of floating monoliths straight along radial gravity to the shell
-        Span<MonolithWaterfallAnchor> monolithWaterfalls = stackalloc MonolithWaterfallAnchor[16];
-        int monolithWfCount = 0;
-        if (_radialHollowConfig.InnerRadius >= 100.0f)
-        {
-            ulong mSeed = HollowEarthSeedMirror.DeriveSubSeed(_radialHollowConfig.Seed, "hollow_floating_monoliths"u8);
-            float minWfOrbit = _radialHollowConfig.InnerRadius >= 1500.0f ? _radialHollowConfig.InnerRadius * 0.48f : 225.0f;
-            float minWfWidth = _radialHollowConfig.InnerRadius >= 1500.0f ? 32.0f : 10.2f;
-
-            for (int i = 0; i < RadialFloatingMonolithCount && monolithWfCount < monolithWaterfalls.Length; i++)
-            {
-                EvaluateFloatingMonolithPlacement(
-                    in _radialHollowConfig,
-                    i,
-                    ref mSeed,
-                    out GVector3 dir,
-                    out float orbitDist,
-                    out float width,
-                    out float height,
-                    out float edgeAngle);
-
-                // Keep PRNG stream 100% synchronized with MainWorld.RadialHollowEarth.Planetoids.cs
-                for (int v = 0; v < RadialVinesPerMonolith; v++) mSeed = HollowEarthSeedMirror.SplitMix64(mSeed);
-
-                if ((width < minWfWidth && (i % 3) != 0) || orbitDist < minWfOrbit) continue;
-
-                GVector3 monolithPos = sphereCenter + dir * orbitDist;
-                GVector3 up = -(monolithPos - sphereCenter).Normalized();
-                GVector3 refFwd = MathF.Abs(up.Y) < 0.9f ? GVector3.Forward : GVector3.Right;
-                GVector3 right = refFwd.Cross(up).Normalized();
-                GVector3 fwd = up.Cross(right).Normalized();
-
-                GVector3 edgeDir = (right * MathF.Cos(edgeAngle) + fwd * MathF.Sin(edgeAngle)).Normalized();
-                GVector3 lipPos = monolithPos + up * (height * 0.42f) + edgeDir * (width * 0.78f);
-                float wfWidth = MathF.Max(8.5f, width * (_radialHollowConfig.InnerRadius >= 1500.0f ? 0.55f : 0.95f));
-                float wfDrop = _radialHollowConfig.InnerRadius >= 1500.0f
-                    ? Math.Clamp(height * 0.55f, 36.0f, 120.0f)
-                    : Math.Clamp(24.0f + ((width - 6.5f) / 14.0f) * 12.0f, 24.0f, 36.0f);
-
-                monolithWaterfalls[monolithWfCount++] = new MonolithWaterfallAnchor(lipPos, up, edgeDir, wfWidth, wfDrop);
-            }
-        }
-
-        // Natural terrain waterfalls only (no copy-pasted cardinal pyramid mockups)
-        int totalCount = cavityCount + monolithWfCount;
-        int sourceRockCount = monolithWfCount;
-        if (totalCount <= 0) return;
-
-        var wfShader = new Shader
-        {
-            Code = """
-                shader_type spatial;
-                render_mode blend_mix, depth_draw_never, cull_disabled, unshaded;
-                varying float v_is_monolith;
-                void vertex() {
-                    v_is_monolith = INSTANCE_CUSTOM.r;
-                }
-                float wfHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
-                float wfNoise(vec2 p) {
-                    vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
-                    return mix(mix(wfHash(i), wfHash(i + vec2(1.0, 0.0)), u.x), mix(wfHash(i + vec2(0.0, 1.0)), wfHash(i + vec2(1.0, 1.0)), u.x), u.y);
-                }
-                float wfFbm(vec2 p) {
-                    float v = 0.0; float a = 0.5;
-                    for (int i = 0; i < 3; i++) { v += a * wfNoise(p); p = p * 2.07 + vec2(13.7, 7.3); a *= 0.5; }
-                    return v;
-                }
-                void fragment() {
-                    float turbMain = wfFbm(vec2(UV.x * 7.5, UV.y * 2.8 - TIME * 1.85));
-                    float turbDetail = wfFbm(vec2(UV.x * 16.0 + turbMain * 1.4, UV.y * 5.2 - TIME * 2.95));
-                    float turbFine = wfFbm(vec2(UV.x * 26.0 - turbDetail * 1.1, UV.y * 9.0 - TIME * 3.80));
-                    float crestFoam = smoothstep(0.22, 0.0, UV.y) * (0.55 + 0.45 * turbDetail);
-                    float plungeFoam = smoothstep(0.62, 1.0, UV.y) * (0.60 + 0.40 * turbMain) * (1.0 - step(0.5, v_is_monolith) * 0.65);
-                    float cascadeFoam = smoothstep(0.40, 0.84, turbMain * 0.60 + turbDetail * 0.40) * 0.78;
-                    float foam = clamp(cascadeFoam + crestFoam + plungeFoam + turbFine * 0.24, 0.0, 1.0);
-                    vec3 deepAqua = vec3(0.08, 0.50, 0.72);
-                    vec3 midCascade = vec3(0.22, 0.76, 0.90);
-                    vec3 brightFoam = vec3(0.88, 0.96, 0.96);
-                    vec3 col = mix(deepAqua, midCascade, clamp(turbMain * 1.15, 0.0, 1.0));
-                    col = mix(col, brightFoam, foam);
-                    ALBEDO = min(col, vec3(0.94));
-                    float edgeWarp = (turbMain - 0.5) * 0.14;
-                    float sideFade = smoothstep(0.0, 0.20, UV.x + edgeWarp) * smoothstep(1.0, 0.80, UV.x + edgeWarp);
-                    float topFade = smoothstep(0.0, 0.035, UV.y + (turbDetail - 0.5) * 0.02);
-                    float monoBottomFade = smoothstep(1.0, 0.65, UV.y - (turbMain - 0.5) * 0.05);
-                    float groundBottomFade = smoothstep(1.0, 0.80, UV.y - (turbMain - 0.5) * 0.06);
-                    float bottomFade = mix(groundBottomFade, monoBottomFade, step(0.5, v_is_monolith));
-                    float baseAlpha = clamp(0.28 + foam * 0.26 + turbDetail * 0.06, 0.22, 0.58);
-                    ALPHA = min(0.58, baseAlpha * sideFade * topFade * bottomFade);
-                }
-                """
-        };
-        _radialWaterfallMultiMesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, InstanceCount = totalCount, VisibleInstanceCount = totalCount, Mesh = BuildWaterfallCurtainMesh() };
-        _radialWaterfallMultiMeshInst = new MultiMeshInstance3D { Name = "RadialHollowWaterfalls", Multimesh = _radialWaterfallMultiMesh, MaterialOverride = new ShaderMaterial { Shader = wfShader }, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-        _radialHollowRoot.AddChild(_radialWaterfallMultiMeshInst);
-
-        var mistShader = new Shader
-        {
-            Code = """
-                shader_type spatial;
-                render_mode blend_mix, depth_draw_never, cull_back, unshaded;
-                void fragment() {
-                    float ndv = max(dot(normalize(NORMAL), normalize(VIEW)), 0.0);
-                    float radialFalloff = pow(ndv, 1.55);
-                    float billow = 0.76 + 0.24 * sin(UV.x * 12.566 + TIME * 0.9) * cos(UV.y * 8.0 - TIME * 0.7);
-                    float heightFade = smoothstep(0.0, 0.22, UV.y) * smoothstep(1.0, 0.18, UV.y);
-                    ALBEDO = vec3(0.76, 0.92, 0.96);
-                    ALPHA = clamp(radialFalloff * billow * heightFade * 0.35, 0.0, 0.35);
-                }
-                """
-        };
-        _radialWaterfallMistMultiMesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, InstanceCount = totalCount, VisibleInstanceCount = totalCount, Mesh = BuildWaterfallMistCloudMesh() };
-        _radialWaterfallMistMultiMeshInst = new MultiMeshInstance3D { Name = "RadialHollowWaterfallMist", Multimesh = _radialWaterfallMistMultiMesh, MaterialOverride = new ShaderMaterial { Shader = mistShader }, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-        _radialHollowRoot.AddChild(_radialWaterfallMistMultiMeshInst);
-
-        var plungeShader = new Shader
-        {
-            Code = """
-                shader_type spatial;
-                render_mode blend_mix, depth_draw_never, cull_disabled, diffuse_burley, specular_schlick_ggx;
-                void fragment() {
-                    vec2 p = UV * 2.0 - 1.0;
-                    float dist = length(p);
-                    float ang = atan(p.y, p.x);
-
-                    vec3 deepCenter = vec3(0.03, 0.28, 0.36);
-                    vec3 midWater = vec3(0.08, 0.52, 0.58);
-                    vec3 waterCol = mix(deepCenter, midWater, smoothstep(0.10, 0.72, dist));
-
-                    float rippleWave = 0.5 + 0.5 * sin(dist * 26.0 - TIME * 4.2 + sin(ang * 3.0) * 0.35);
-                    float rippleMask = smoothstep(0.12, 0.28, dist) * smoothstep(0.96, 0.35, dist);
-                    float rippleCrest = smoothstep(0.62, 0.96, rippleWave) * rippleMask;
-                    waterCol = mix(waterCol, vec3(0.12, 0.62, 0.66), rippleCrest * 0.28);
-
-                    float angNoise = 0.5 + 0.5 * sin(ang * 5.0 + TIME * 2.1) * cos(ang * 3.0 - TIME * 1.5);
-                    float impactRing = smoothstep(0.14, 0.0, abs(dist - 0.19 + (angNoise - 0.5) * 0.04));
-                    float innerChurn = smoothstep(0.30, 0.06, dist) * (0.35 + 0.45 * rippleWave);
-                    float splashMask = step(dist, 0.32) * smoothstep(0.32, 0.22, dist);
-                    float splashFoam = clamp((impactRing * 0.72 + innerChurn * 0.48) * splashMask, 0.0, 0.85);
-                    vec3 foamCol = vec3(0.76, 0.90, 0.92);
-                    vec3 finalCol = mix(waterCol, foamCol, splashFoam);
-                    finalCol = mix(finalCol, vec3(0.03, 0.16, 0.20), smoothstep(0.76, 0.94, dist) * 0.55);
-
-                    float shorelineAlpha = smoothstep(0.95, 0.72, dist);
-                    float waterAlpha = mix(0.68, 0.54, smoothstep(0.0, 0.75, dist));
-
-                    ALBEDO = finalCol;
-                    EMISSION = min(finalCol * 0.08 + vec3(0.01, 0.04, 0.05) * rippleCrest, vec3(0.08));
-                    ROUGHNESS = mix(0.10, 0.42, splashFoam);
-                    SPECULAR = 0.68;
-                    ALPHA = clamp((waterAlpha + splashFoam * 0.20) * shorelineAlpha, 0.0, 0.84);
-                }
-                """
-        };
-        var sourceRockMat = new ShaderMaterial
-        {
-            Shader = new Shader
-            {
-                Code = """
-                    shader_type spatial;
-                    render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley;
-                    void fragment() {
-                        ALBEDO = COLOR.rgb * 0.55;
-                        ROUGHNESS = 0.94;
-                        SPECULAR = 0.08;
-                    }
-                    """
-            }
-        };
-        var plungeMat = new ShaderMaterial { Shader = plungeShader };
-        _radialPlungePoolMultiMesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, InstanceCount = totalCount, VisibleInstanceCount = totalCount, Mesh = BuildPlungePoolDiscMesh(plungeMat, sourceRockMat) };
-        _radialPlungePoolMultiMeshInst = new MultiMeshInstance3D { Name = "RadialHollowPlungePools", Multimesh = _radialPlungePoolMultiMesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-        _radialHollowRoot.AddChild(_radialPlungePoolMultiMeshInst);
-
-        _radialWaterfallSourceRockMultiMesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, InstanceCount = Math.Max(1, sourceRockCount), VisibleInstanceCount = sourceRockCount, Mesh = BuildCraggyOverhangShelfMesh() };
-        _radialWaterfallSourceRockMultiMeshInst = new MultiMeshInstance3D { Name = "RadialWaterfallSourceRocks", Multimesh = _radialWaterfallSourceRockMultiMesh, MaterialOverride = sourceRockMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-        _radialHollowRoot.AddChild(_radialWaterfallSourceRockMultiMeshInst);
-
-        int idx = 0;
-        for (int i = 0; i < cavityCount; i++)
-        {
-            ref readonly var wf = ref anchors[i];
-            GVector3 up = new GVector3(wf.UpDirection.X, wf.UpDirection.Y, wf.UpDirection.Z).Normalized();
-            GVector3 fwd = new GVector3(wf.ForwardDirection.X, wf.ForwardDirection.Y, wf.ForwardDirection.Z);
-            fwd = (fwd - up * fwd.Dot(up)).Normalized();
-            if (fwd.LengthSquared() < 1e-6f) fwd = GVector3.Forward;
-
-            float wideW = MathF.Max(8.5f, wf.WidthMeters * 2.4f);
-            float tallDrop = wf.DropHeightMeters * 1.4f;
-            GVector3 topPos = new(wf.TopPosition.X, wf.TopPosition.Y, wf.TopPosition.Z);
-            SetWaterfallAndMistTransform(idx++, sphereCenter, topPos, up, fwd, wideW, tallDrop, rockIdx: -1, isMonolith: false, isHeroCliff: false);
-        }
-
-        int rockIdx = 0;
-        for (int m = 0; m < monolithWfCount; m++)
-        {
-            ref readonly var mwf = ref monolithWaterfalls[m];
-            SetWaterfallAndMistTransform(idx++, sphereCenter, mwf.TopPos, mwf.Up, mwf.Forward, mwf.WidthMeters, mwf.DropHeightMeters, rockIdx++, isMonolith: true, isHeroCliff: false);
-        }
-    }
-
-    private static void BuildHeroWaterfallAnchors(in HollowSphereConfig config, GVector3 sphereCenter, Span<MonolithWaterfallAnchor> heroWaterfalls)
-    {
-        float r = config.InnerRadius;
-        ReadOnlySpan<GVector3> cardinalVps = stackalloc[]
-        {
-            new GVector3(0.0f, -(r - 3.0f), 0.0f),
-            new GVector3(r - 5.0f, 0.0f, 0.0f),
-            new GVector3(0.0f, r, 0.0f)
-        };
-        for (int h = 0; h < cardinalVps.Length && h < heroWaterfalls.Length; h++)
-        {
-            GVector3 vp = cardinalVps[h];
-            GVector3 hUp = (sphereCenter - vp).Normalized();
-            float ax = MathF.Abs(hUp.X), ay = MathF.Abs(hUp.Y), az = MathF.Abs(hUp.Z);
-            GVector3 seedAxis = (ax <= ay && ax <= az) ? GVector3.Right : (ay <= az ? GVector3.Up : new GVector3(0.0f, 0.0f, 1.0f));
-            GVector3 hFwd = (seedAxis - hUp * seedAxis.Dot(hUp)).Normalized();
-            GVector3 hRight = hFwd.Cross(hUp).Normalized();
-
-            float distAhead = 64.0f + h * 1.5f;
-            float sideOffset = 0.0f;
-            float crestAboveGround = 44.0f;
-            float wfWidth = 15.5f + h * 0.8f;
-
-            GVector3 groundGuess = vp + hFwd * distAhead + hRight * sideOffset;
-            GVector3 groundDir = (groundGuess - sphereCenter).Normalized();
-            float shellR = HollowSphereGenerator.EvaluateLocalInnerRadius(
-                in config,
-                new System.Numerics.Vector3(groundDir.X, groundDir.Y, groundDir.Z));
-            GVector3 groundPos = sphereCenter + groundDir * shellR;
-
-            GVector3 topPos = groundPos + hUp * crestAboveGround;
-            float wfDrop = 28.5f; // Drops 28.5m down from 44m crest onto plunge pool at groundPos + hUp * 15.5f
-            GVector3 wfFwd = (-hFwd * 0.86f + hRight * 0.51f).Normalized();
-            heroWaterfalls[h] = new MonolithWaterfallAnchor(topPos, hUp, wfFwd, wfWidth, wfDrop);
-        }
-    }
-
-    private static GVector3 ComputeWaterfallPlungePos(
-        in HollowSphereConfig config,
-        GVector3 sphereCenter,
-        GVector3 topPos,
-        GVector3 up,
-        GVector3 fwd,
-        float dropHeight,
-        bool snapToShell)
-    {
-        GVector3 plungePos = topPos - up * dropHeight + fwd * 1.65f;
-        if (!snapToShell) return plungePos;
-
-        GVector3 plungeDir = (plungePos - sphereCenter).Normalized();
-        float shellR = HollowSphereGenerator.EvaluateLocalInnerRadius(
-            in config,
-            new System.Numerics.Vector3(plungeDir.X, plungeDir.Y, plungeDir.Z));
-        return sphereCenter + plungeDir * MathF.Max(4.0f, shellR - 0.45f);
-    }
-
-    private void SetWaterfallAndMistTransform(
-        int idx,
-        GVector3 sphereCenter,
-        GVector3 topPos,
-        GVector3 up,
-        GVector3 fwd,
-        float width,
-        float dropHeight,
-        int rockIdx,
-        bool isMonolith,
-        bool isHeroCliff)
-    {
-        GVector3 right = up.Cross(fwd).Normalized();
-        Basis orient = new(right, up, fwd);
-
-        GVector3 plungePos = ComputeWaterfallPlungePos(
-            in _radialHollowConfig, sphereCenter, topPos, up, fwd, dropHeight, snapToShell: !isMonolith && !isHeroCliff);
-
-        if (rockIdx >= 0 && _radialWaterfallSourceRockMultiMesh != null)
-        {
-            if (isHeroCliff)
-            {
-                float shelfW = width * 2.15f;
-                float shelfH = 48.0f;
-                float shelfD = Math.Clamp(width * 1.95f, 16.0f, 34.0f);
-                Basis rockBasis = orient.ScaledLocal(new GVector3(shelfW, shelfH, shelfD));
-                _radialWaterfallSourceRockMultiMesh.SetInstanceTransform(rockIdx, new Transform3D(rockBasis, topPos - fwd * (shelfD * 0.20f)));
-            }
-            else
-            {
-                float shelfW = width * 1.38f;
-                float shelfH = Math.Clamp(width * 0.95f, 8.5f, 18.0f);
-                float shelfD = Math.Clamp(width * 1.15f, 9.5f, 28.0f);
-                Basis rockBasis = orient.ScaledLocal(new GVector3(shelfW, shelfH, shelfD));
-                _radialWaterfallSourceRockMultiMesh.SetInstanceTransform(rockIdx, new Transform3D(rockBasis, topPos));
-            }
-        }
-
-        Basis wfBasis = orient.ScaledLocal(new GVector3(width, dropHeight, 1.0f));
-        _radialWaterfallMultiMesh!.SetInstanceTransform(idx, new Transform3D(wfBasis, topPos));
-        _radialWaterfallMultiMesh.SetInstanceCustomData(idx, new GColor(isMonolith ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f));
-
-        float mistR = width * 0.72f * 1.6f;
-        Basis mistBasis = orient.ScaledLocal(new GVector3(mistR, mistR * 0.58f, mistR));
-        _radialWaterfallMistMultiMesh!.SetInstanceTransform(idx, new Transform3D(mistBasis, plungePos + up * (mistR * 0.14f)));
-
-        float poolR = isMonolith ? 0.01f : (isHeroCliff ? 13.5f : MathF.Max(10.0f, width * 1.15f));
-        float poolYScale = isMonolith ? 0.01f : 1.0f;
-        GVector3 poolTargetPos = isMonolith ? (plungePos - up * 2.5f) : plungePos;
-        Basis poolOrient = orient;
-        Basis poolBasis = poolOrient.ScaledLocal(new GVector3(poolR, poolYScale, poolR * 0.92f));
-        _radialPlungePoolMultiMesh!.SetInstanceTransform(idx, new Transform3D(poolBasis, poolTargetPos));
-    }
 }

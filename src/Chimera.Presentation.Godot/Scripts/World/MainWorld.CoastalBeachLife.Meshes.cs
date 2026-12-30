@@ -73,10 +73,10 @@ public partial class MainWorld
     {
         GVector3 fn = frontN.LengthSquared() > 1e-8f ? frontN.Normalized() : GVector3.Up;
         GVector3 bn = -fn;
-        EmitCoastalTriCw(st, p00, p01, p11, fn, fn, fn, c00, c01, c11, uv00, uv01, uv11);
-        EmitCoastalTriCw(st, p00, p11, p10, fn, fn, fn, c00, c11, c10, uv00, uv11, uv10);
-        EmitCoastalTriCw(st, p00, p11, p01, bn, bn, bn, c00, c11, c01, uv00, uv11, uv01);
-        EmitCoastalTriCw(st, p00, p10, p11, bn, bn, bn, c00, c10, c11, uv00, uv10, uv11);
+        EmitCoastalTriCwUv2(st, p00, p01, p11, fn, fn, fn, c00, c01, c11, uv00, uv01, uv11, GVector2.Zero, GVector2.Zero, GVector2.Zero);
+        EmitCoastalTriCwUv2(st, p00, p11, p10, fn, fn, fn, c00, c11, c10, uv00, uv11, uv10, GVector2.Zero, GVector2.Zero, GVector2.Zero);
+        EmitCoastalTriCwUv2(st, p00, p11, p01, bn, bn, bn, c00, c11, c01, uv00, uv11, uv01, GVector2.Zero, GVector2.Zero, GVector2.Zero);
+        EmitCoastalTriCwUv2(st, p00, p10, p11, bn, bn, bn, c00, c10, c11, uv00, uv10, uv11, GVector2.Zero, GVector2.Zero, GVector2.Zero);
     }
 
     private static void EmitLoftedTubeCw(

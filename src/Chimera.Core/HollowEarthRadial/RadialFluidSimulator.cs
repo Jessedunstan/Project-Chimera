@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -102,6 +103,45 @@ public struct AbyssalHydroPuzzleNode
     public byte IsUnlocked;
     public byte LatchUnlocked;
     private byte _pad;
+}
+
+/// <summary>
+/// Unmanaged summary receipt produced by <see cref="RadialFluidSimulator.RunPreSpawnHydrologyAndErosionWarmup"/>.
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+public readonly struct RadialHydrologyWarmupReceipt
+{
+    public readonly int TicksExecuted;
+    public readonly int InitialActiveCells;
+    public readonly int FinalActiveCells;
+    public readonly int TotalWaterVolume;
+    public readonly int SiltScouredCount;
+    public readonly int SiltDepositedCount;
+    public readonly int ErodedChannelVoxels;
+    public readonly int SyncedWorldVoxels;
+    public readonly float ElapsedMilliseconds;
+
+    public RadialHydrologyWarmupReceipt(
+        int ticksExecuted,
+        int initialActiveCells,
+        int finalActiveCells,
+        int totalWaterVolume,
+        int siltScouredCount,
+        int siltDepositedCount,
+        int erodedChannelVoxels,
+        int syncedWorldVoxels,
+        float elapsedMilliseconds)
+    {
+        TicksExecuted = ticksExecuted;
+        InitialActiveCells = initialActiveCells;
+        FinalActiveCells = finalActiveCells;
+        TotalWaterVolume = totalWaterVolume;
+        SiltScouredCount = siltScouredCount;
+        SiltDepositedCount = siltDepositedCount;
+        ErodedChannelVoxels = erodedChannelVoxels;
+        SyncedWorldVoxels = syncedWorldVoxels;
+        ElapsedMilliseconds = elapsedMilliseconds;
+    }
 }
 
 /// <summary>
@@ -1000,6 +1040,12 @@ public sealed class RadialFluidSimulator
             int wy = OriginY + ly;
             int wz = OriginZ + lz;
 
+            if (world.StreamsChunks &&
+                !world.TryGetChunk(VoxelWorld.WorldToChunk(wx, wy, wz, out _, out _, out _), out _))
+            {
+                continue;
+            }
+
             Voxel existing = world.GetVoxel(wx, wy, wz);
             if (cell.WaterDepth > 0)
             {
@@ -1467,7 +1513,9 @@ public sealed class RadialFluidSimulator
                     ? MaterialRegistry.GetProperties((MaterialId)wall.VoxelMaterialId).ShearYield
                     : DfMaterialManifest.Get(wall.MaterialId).ShearYield;
 
-                if (shearYield > 0.0f && water.PressureHeadKPa > shearYield)
+                // Natural equilibrium ocean/lake shorelines (~10-115 kPa) are pre-settled; only extreme overpressure (>220 kPa) blows out walls.
+                float effectiveBlowoutThreshold = MathF.Max(shearYield, 220.0f);
+                if (shearYield > 0.0f && water.PressureHeadKPa > effectiveBlowoutThreshold)
                 {
                     ushort breachedDfMat = wall.MaterialId;
                     ushort breachedVoxelMat = wall.VoxelMaterialId != 0
@@ -1874,4 +1922,159 @@ public sealed class RadialFluidSimulator
             }
         }
     }
+
+    /// <summary>
+    /// Runs a deterministic, bounded pre-spawn hydrological and surface fluvial erosion warmup so
+    /// seeded springs, waterfalls, lakes, and eroded channels are settled before player control begins.
+    /// Allocates 0 bytes in the tick loop.
+    /// </summary>
+    public RadialHydrologyWarmupReceipt RunPreSpawnHydrologyAndErosionWarmup(
+        VoxelWorld? world = null,
+        int maxTicks = 48,
+        double maxBudgetMs = 40.0,
+        Vector3? playerPosition = null,
+        bool enableChannelErosion = true)
+    {
+        int clampedTicks = Math.Clamp(maxTicks, 1, 256);
+        double clampedBudgetMs = (double.IsFinite(maxBudgetMs) && maxBudgetMs > 0.0) ? maxBudgetMs : 40.0;
+        Vector3 refPos = playerPosition ?? SphereCenter;
+        int initialActive = _activeCount;
+        int scouredBefore = TotalSiltScoured;
+        int depositedBefore = TotalSiltDeposited;
+        int erodedChannels = 0;
+        int ticksRun = 0;
+
+        long startStamp = Stopwatch.GetTimestamp();
+        double ticksPerMs = Stopwatch.Frequency / 1000.0;
+
+        for (int tick = 1; tick <= clampedTicks; tick++)
+        {
+            if (_activeCount == 0 && _waterfallEmitterCount == 0 && _manaSeaBreachCount == 0)
+            {
+                break;
+            }
+
+            ulong microTick = (ulong)tick;
+            StepEmittersBreachesAndPuzzles(microTick, refPos, playerGrounded: true);
+            Step(microTick);
+            ticksRun++;
+
+            if (enableChannelErosion && (tick % 3 == 0))
+            {
+                erodedChannels += StepChannelErosion(world, refPos, maxErodePerTick: 4);
+            }
+
+            double elapsedMs = (Stopwatch.GetTimestamp() - startStamp) / ticksPerMs;
+            if (elapsedMs >= clampedBudgetMs)
+            {
+                break;
+            }
+        }
+
+        int synced = world != null ? SyncToVoxelWorld(world) : 0;
+        float totalElapsedMs = (float)((Stopwatch.GetTimestamp() - startStamp) / ticksPerMs);
+
+        return new RadialHydrologyWarmupReceipt(
+            ticksExecuted: ticksRun,
+            initialActiveCells: initialActive,
+            finalActiveCells: _activeCount,
+            totalWaterVolume: TotalWaterVolume,
+            siltScouredCount: TotalSiltScoured - scouredBefore,
+            siltDepositedCount: TotalSiltDeposited - depositedBefore,
+            erodedChannelVoxels: erodedChannels,
+            syncedWorldVoxels: synced,
+            elapsedMilliseconds: totalElapsedMs);
+    }
+
+    private int StepChannelErosion(VoxelWorld? world, Vector3 protectedOrigin, int maxErodePerTick)
+    {
+        if (_activeCount == 0 || maxErodePerTick <= 0)
+        {
+            return 0;
+        }
+
+        float minErodeSpeed = MathF.Max(ErosionVelocityThreshold, 2.5f);
+        int eroded = 0;
+        Span<int> rankedDirs = stackalloc int[6];
+        Span<float> rankedDots = stackalloc float[6];
+
+        for (int i = 0; i < _activeCount && eroded < maxErodePerTick; i++)
+        {
+            int idx = _activeIndices[i];
+            ref var cell = ref _cells[idx];
+            if (cell.IsSolid || cell.WaterDepth < 3 || cell.VelocityMagnitude < minErodeSpeed)
+            {
+                continue;
+            }
+
+            DecodeLocalCoords(idx, out int lx, out int ly, out int lz);
+            RankCardinalNeighbors(_gDirs[idx], rankedDirs, rankedDots);
+            int outwardDir = rankedDirs[0];
+            if (rankedDots[0] <= OutwardFallDotMin)
+            {
+                continue;
+            }
+
+            int ox = lx + DirX[outwardDir];
+            int oy = ly + DirY[outwardDir];
+            int oz = lz + DirZ[outwardDir];
+            if ((uint)ox >= (uint)SizeX || (uint)oy >= (uint)SizeY || (uint)oz >= (uint)SizeZ)
+            {
+                continue;
+            }
+
+            int nIdx = GetLocalIndex(ox, oy, oz);
+            ref var floor = ref _cells[nIdx];
+            if (!floor.IsSolid || !IsErodibleSurfaceSoil((MaterialId)floor.VoxelMaterialId))
+            {
+                continue;
+            }
+
+            int wx = OriginX + ox;
+            int wy = OriginY + oy;
+            int wz = OriginZ + oz;
+            float dx = (wx + 0.5f) - protectedOrigin.X;
+            float dy = (wy + 0.5f) - protectedOrigin.Y;
+            float dz = (wz + 0.5f) - protectedOrigin.Z;
+            if (((dx * dx) + (dy * dy) + (dz * dz)) <= 9.0f)
+            {
+                continue;
+            }
+
+            if (world != null && world.StreamsChunks &&
+                !world.TryGetChunk(VoxelWorld.WorldToChunk(wx, wy, wz, out _, out _, out _), out _))
+            {
+                continue;
+            }
+
+            floor.IsSolid = false;
+            floor.MaterialId = DfMaterialManifest.MatNone;
+            floor.VoxelMaterialId = 0;
+            floor.MudSilt = 0;
+
+            byte transfer = (byte)Math.Clamp(cell.WaterDepth / 2, 1, 7);
+            cell.WaterDepth -= transfer;
+            floor.WaterDepth = transfer;
+            floor.FlowVelocityX = cell.FlowVelocityX;
+            floor.FlowVelocityY = cell.FlowVelocityY;
+            floor.FlowVelocityZ = cell.FlowVelocityZ;
+            cell.SuspendedSilt = (byte)Math.Min(10, cell.SuspendedSilt + 1);
+            TotalSiltScoured++;
+            EnsureActive(nIdx);
+
+            world?.SetVoxel(wx, wy, wz, Voxel.Air);
+            eroded++;
+        }
+
+        return eroded;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsErodibleSurfaceSoil(MaterialId mat) =>
+        mat == MaterialId.SoilLoam ||
+        mat == MaterialId.SoilSand ||
+        mat == MaterialId.SoilClay ||
+        mat == MaterialId.SoilSilt ||
+        mat == MaterialId.SoilPeat ||
+        mat == MaterialId.SoilHumus;
 }
