@@ -177,6 +177,7 @@ public partial class MainWorld
         InitializeVoxelPresentation(initialMeshes);
 
         InitializeCameraAndOverlays(spawnPos);
+        InitializeEmbodiedHero();
         InitializeHistomapOverlay();
 
         InitializeHeroMenus();

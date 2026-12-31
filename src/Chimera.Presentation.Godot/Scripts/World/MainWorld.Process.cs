@@ -20,6 +20,23 @@ public partial class MainWorld
         UpdateCloudAtmosphere(delta);
         t = MarkFrameSection(FrameSection.CloudAtmosphere, t);
         UpdateSnapshotPresenters();
+        if (_cameraController != null && !IsRadialHollowEarthActive && !_cameraController.IsHeroDeadView && _cameraController.Mode != Chimera.Presentation.Godot.Camera.CameraMode.CommanderOrbit)
+        {
+            ToggleEmbodiedHeroVisibility(true);
+            bool isFirstPerson = _cameraController.Mode == Chimera.Presentation.Godot.Camera.CameraMode.HeroFirstPerson
+                && !_cameraController.IsPossessionFollowActive
+                && !_cameraController.IsThirdPersonSimBotFollowActive
+                && !_cameraController.FollowingAI;
+            UpdateEmbodiedHeroFromSnapshot(
+                in _heroShieldingIkState,
+                _cameraController.HeroPosition,
+                _cameraController.HeroYaw,
+                isFirstPerson);
+        }
+        else
+        {
+            ToggleEmbodiedHeroVisibility(false);
+        }
         t = MarkFrameSection(FrameSection.SnapshotPresenters, t);
         UpdateSimBotRigs();
         UpdateThirdPersonSimBotObserverFollow();

@@ -155,6 +155,19 @@ public partial class MainWorld
             }
             _cameraController.ApplyAuthoritativeHeroState(in _heroKinematicBody);
 
+            float heroYaw = _cameraController.HeroYaw;
+            SVector3 heroForward = new(-MathF.Sin(heroYaw), 0.0f, -MathF.Cos(heroYaw));
+            SVector3 heroRight = new(MathF.Cos(heroYaw), 0.0f, -MathF.Sin(heroYaw));
+            float heroEyeHeight = _cameraController.IsCrouching ? 0.85f : CameraController.PlayerEyeHeight;
+            StepEmbodiedHeroCore(
+                _voxelWorld,
+                _heroKinematicBody.Position,
+                heroForward,
+                heroRight,
+                _heroKinematicBody.Velocity,
+                heroEyeHeight,
+                (ulong)_currentSimMicroTick);
+
             if (GroundVibrationPhysicsEngine.TryEvaluateFootstepImpulse(
                     _voxelWorld,
                     _heroKinematicBody.Position,
