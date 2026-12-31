@@ -79,10 +79,11 @@ public partial class MainWorld
 
         var wfShader = new Shader
         {
-            Code = """
+            Code = $$"""
                 shader_type spatial;
                 render_mode blend_mix, depth_draw_never, cull_disabled, unshaded;
                 varying vec4 v_custom;
+                {{RadialWaterDepthAndAaGlsl}}
                 void vertex() {
                     v_custom = INSTANCE_CUSTOM;
                     float sway = sin(TIME * 2.2 + v_custom.g * 6.2831 + UV.y * 4.5) * 0.028 * UV.y;
@@ -145,7 +146,9 @@ public partial class MainWorld
                     float groundBottomFade = smoothstep(1.0, 0.80, UV.y - (turbMain - 0.5) * 0.06);
                     float bottomFade = mix(groundBottomFade, monoBottomFade, isMono);
                     float baseAlpha = clamp(0.28 + foam * 0.24 + fresnel * 0.18 + turbDetail * 0.06, 0.22, 0.68);
-                    ALPHA = min(0.68, baseAlpha * sideFade * topFade * bottomFade);
+                    float depthDiff = eval_scene_depth_diff(SCREEN_UV, VERTEX, INV_PROJECTION_MATRIX, 32.0);
+                    float terrainFade = smoothstep(0.0, 1.4, depthDiff);
+                    ALPHA = min(0.68, baseAlpha * sideFade * topFade * bottomFade * terrainFade);
                 }
                 """
         };
@@ -155,25 +158,28 @@ public partial class MainWorld
 
         var mistShader = new Shader
         {
-            Code = """
+            Code = $$"""
                 shader_type spatial;
                 render_mode blend_mix, depth_draw_never, cull_disabled, unshaded;
                 varying vec4 v_custom;
+                varying vec3 v_world_pos;
+                {{RadialWaterDepthAndAaGlsl}}
                 void vertex() {
                     v_custom = INSTANCE_CUSTOM;
                     float phase = v_custom.r * 6.2831853;
                     float windAz = v_custom.b;
                     float windStr = v_custom.a;
                     float h = clamp(UV.y, 0.0, 1.0);
-                    float riseLift = sin(TIME * 1.15 + phase + UV.x * 6.2831) * 0.08 * h;
+                    float riseLift = sin(TIME * 1.15 + phase + UV.x * 6.2831) * 0.05 * h;
                     float gust = 0.82 + 0.18 * sin(TIME * 0.75 + phase * 1.7 + h * 2.6);
                     vec2 windDir = vec2(cos(windAz), sin(windAz));
-                    float advect = pow(h, 1.30) * windStr * gust * 0.85;
-                    float flare = 1.0 + h * 0.68;
+                    float advect = pow(h, 1.30) * windStr * gust * 0.30;
+                    float flare = 1.0 + h * 0.24;
                     VERTEX.xz *= flare;
                     VERTEX.x += windDir.x * advect;
                     VERTEX.z += windDir.y * advect;
-                    VERTEX.y += riseLift + h * 0.18 * v_custom.g;
+                    VERTEX.y += riseLift + h * 0.12 * v_custom.g;
+                    v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
                 }
                 float mistHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
                 float mistNoise(vec2 p) {
@@ -190,19 +196,23 @@ public partial class MainWorld
                     float energy = clamp(v_custom.g, 0.5, 1.6);
                     float windStr = v_custom.a;
                     float ndv = abs(dot(normalize(NORMAL), normalize(VIEW)));
-                    float radialFalloff = pow(clamp(ndv, 0.0, 1.0), 1.35);
+                    float radialFalloff = pow(clamp(ndv, 0.0, 1.0), 1.95);
 
                     float t = TIME + phase;
-                    vec2 driftUv = vec2(UV.x * 4.5 - t * (0.28 * windStr), UV.y * 2.8 - t * (0.95 + 0.25 * energy));
+                    vec2 driftUv = vec2(v_world_pos.x * 0.18 + v_world_pos.z * 0.16 - t * (0.28 * windStr), UV.y * 2.6 - t * (0.85 + 0.22 * energy));
                     float plumeFbm = mistFbm(driftUv);
-                    float fineSpray = mistFbm(vec2(UV.x * 9.5 + plumeFbm * 0.9, UV.y * 5.5 - t * 1.65));
-                    float wispMask = smoothstep(0.24, 0.84, plumeFbm * 0.65 + fineSpray * 0.35);
+                    float fineSpray = mistFbm(vec2(v_world_pos.z * 0.34 - v_world_pos.x * 0.28 + plumeFbm * 0.9, UV.y * 5.0 - t * 1.45));
+                    float wispMask = smoothstep(0.28, 0.86, plumeFbm * 0.65 + fineSpray * 0.35);
 
-                    float baseSpray = smoothstep(0.0, 0.14, UV.y) * smoothstep(1.0, 0.22, UV.y);
-                    float coreDense = mix(0.65, 1.0, COLOR.r);
+                    float baseSpray = smoothstep(0.05, 0.28, UV.y) * smoothstep(0.98, 0.26, UV.y);
+                    float coreDense = mix(0.60, 1.0, COLOR.r);
+                    float camDist = length(VERTEX);
+                    float nearFade = smoothstep(4.0, 14.0, camDist);
+                    float depthDiff = eval_scene_depth_diff(SCREEN_UV, VERTEX, INV_PROJECTION_MATRIX, 32.0);
+                    float terrainFade = smoothstep(0.0, 3.2, depthDiff);
                     vec3 sprayTint = mix(vec3(0.70, 0.90, 0.95), vec3(0.92, 0.98, 1.0), fineSpray * 0.6 + (1.0 - UV.y) * 0.35);
                     ALBEDO = sprayTint;
-                    ALPHA = clamp(radialFalloff * wispMask * baseSpray * coreDense * (0.30 + 0.12 * energy), 0.0, 0.44);
+                    ALPHA = clamp(radialFalloff * wispMask * baseSpray * coreDense * (0.26 + 0.10 * energy), 0.0, 0.34) * nearFade * terrainFade;
                 }
                 """
         };
@@ -445,8 +455,10 @@ public partial class MainWorld
         float windAzimuth = MathF.Atan2(tangentWind.Dot(fwd), tangentWind.Dot(right));
         float windStrength = Math.Clamp(0.65f + (dropHeight * 0.012f), 0.65f, 1.35f);
 
-        float mistR = width * 0.72f * 1.6f;
-        Basis mistBasis = orient.ScaledLocal(new GVector3(mistR * 1.05f, mistR * 1.35f, mistR * 1.05f));
+        float mistR = isMonolith
+            ? Math.Clamp(width * 0.38f, 3.5f, 12.0f)
+            : Math.Clamp(width * 0.62f, 4.5f, 11.5f);
+        Basis mistBasis = orient.ScaledLocal(new GVector3(mistR, mistR * 1.05f, mistR));
         _radialWaterfallMistMultiMesh!.SetInstanceTransform(idx, new Transform3D(mistBasis, plungePos + up * (mistR * 0.08f)));
         _radialWaterfallMistMultiMesh.SetInstanceCustomData(idx, new GColor(phaseOffset, dropScale, windAzimuth, windStrength));
 

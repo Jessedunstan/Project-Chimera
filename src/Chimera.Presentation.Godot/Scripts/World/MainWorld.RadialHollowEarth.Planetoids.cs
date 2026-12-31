@@ -325,7 +325,6 @@ public partial class MainWorld
         _radialMonolithVineInst = new MultiMeshInstance3D { Name = "RadialFloatingMonolithRootVines", Multimesh = _radialMonolithVineMultiMesh, MaterialOverride = vineMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.On };
         _radialHollowRoot.AddChild(_radialMonolithVineInst);
 
-        const float goldenAngle = 2.39996323f;
         GVector3 center = new(_radialHollowConfig.SphereCenter.X, _radialHollowConfig.SphereCenter.Y, _radialHollowConfig.SphereCenter.Z);
         int vineIdx = 0;
         for (int i = 0; i < monolithCount; i++)
@@ -433,48 +432,46 @@ public partial class MainWorld
                 Code = $$"""
                     shader_type spatial;
                     render_mode blend_mix, depth_draw_never, cull_back, unshaded, fog_disabled;
-                    varying vec3 v_local_pos;
                     varying vec3 v_world_pos;
                     {{RadialGlslNoise}}
+                    {{RadialWaterDepthAndAaGlsl}}
                     void vertex() {
                         float phase = dot(MODEL_MATRIX[3].xyz, vec3(0.031, 0.047, 0.059));
-                        VERTEX.x += sin(TIME * 0.18 + phase) * 0.08;
-                        VERTEX.z += cos(TIME * 0.14 + phase * 1.31) * 0.08;
-                        VERTEX.y += sin(TIME * 0.22 + phase * 0.87) * 0.02;
-                        v_local_pos = VERTEX;
+                        VERTEX.x += sin(TIME * 0.18 + phase) * 0.06;
+                        VERTEX.z += cos(TIME * 0.14 + phase * 1.31) * 0.06;
+                        VERTEX.y += sin(TIME * 0.22 + phase * 0.87) * 0.025;
                         v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
                     }
                     void fragment() {
-                        float ellip_r = length(v_local_pos / vec3(1.0, 0.24, 1.0));
-                        float radialFade = smoothstep(0.92, 0.16, ellip_r);
-                        radialFade *= radialFade;
                         float ndotv = abs(dot(normalize(NORMAL), normalize(VIEW)));
-                        float viewFade = smoothstep(0.08, 0.54, ndotv);
+                        float limbFade = pow(smoothstep(0.10, 0.78, ndotv), 1.5);
                         float d = fbm3(v_world_pos * 0.011 + vec3(TIME * 0.025, 0.0, -TIME * 0.018));
                         float d_detail = fbm3(v_world_pos * 0.028 - vec3(TIME * 0.015, TIME * 0.008, 0.0));
-                        float wisp = smoothstep(0.32, 0.78, d * 0.68 + d_detail * 0.32);
+                        float wisp = smoothstep(0.36, 0.78, d * 0.65 + d_detail * 0.35);
                         float camDist = length(VERTEX);
-                        float nearFade = smoothstep(28.0, 96.0, camDist);
-                        ALPHA = clamp(radialFade * viewFade * wisp * 0.22, 0.0, 0.22) * nearFade;
+                        float nearFade = smoothstep(42.0, 140.0, camDist);
+                        float depthDiff = eval_scene_depth_diff(SCREEN_UV, VERTEX, INV_PROJECTION_MATRIX, 120.0);
+                        float terrainFade = smoothstep(0.0, 28.0, depthDiff);
+                        ALPHA = clamp(limbFade * wisp * 0.20, 0.0, 0.20) * nearFade * terrainFade;
                         vec3 sunCloud = mix(COLOR.rgb, vec3(0.92, 0.96, 0.99), 0.58 + 0.24 * wisp);
                         ALBEDO = mix(sunCloud, vec3(0.24, 0.44, 0.52), smoothstep(1400.0, 5200.0, camDist) * 0.35);
                     }
                     """
             }
         };
-        _radialCloudStrataMultiMesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, InstanceCount = cloudCount, VisibleInstanceCount = cloudCount, Mesh = BuildCwEllipsoidUvMesh(1.0f, 0.24f, 1.0f, latSegs: 12, lonSegs: 28, radialUv: true) };
+        _radialCloudStrataMultiMesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, InstanceCount = cloudCount, VisibleInstanceCount = cloudCount, Mesh = BuildCwEllipsoidUvMesh(1.0f, 0.36f, 1.0f, latSegs: 12, lonSegs: 28, radialUv: true) };
         _radialCloudStrataInst = new MultiMeshInstance3D { Name = "RadialAtmosphericCloudStrata", Multimesh = _radialCloudStrataMultiMesh, MaterialOverride = cloudMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         _radialHollowRoot.AddChild(_radialCloudStrataInst);
 
         const float goldenAngle = 2.39996323f;
         GVector3 center = new(_radialHollowConfig.SphereCenter.X, _radialHollowConfig.SphereCenter.Y, _radialHollowConfig.SphereCenter.Z);
         float maxDist = _radialHollowConfig.InnerRadius >= 1500.0f
-            ? _radialHollowConfig.InnerRadius - MathF.Max(280.0f, _radialHollowConfig.ReliefAmplitude + 160.0f)
+            ? _radialHollowConfig.InnerRadius - MathF.Max(340.0f, _radialHollowConfig.ReliefAmplitude + 200.0f)
             : MathF.Min(315.0f, MathF.Max(64.0f, _radialHollowConfig.InnerRadius - 32.0f));
         float minDist = _radialHollowConfig.InnerRadius >= 1500.0f
             ? MathF.Min(maxDist - 60.0f, MathF.Max(1550.0f, _radialHollowConfig.InnerRadius * 0.45f))
             : MathF.Min(140.0f, maxDist - 12.0f);
-        float cloudRadiusMul = _radialHollowConfig.InnerRadius >= 1500.0f ? Math.Clamp(_radialHollowConfig.InnerRadius / 1450.0f, 1.0f, 3.6f) : 1.0f;
+        float cloudRadiusMul = _radialHollowConfig.InnerRadius >= 1500.0f ? Math.Clamp(_radialHollowConfig.InnerRadius / 1500.0f, 1.0f, 3.2f) : 1.0f;
         float bandSpan = MathF.Max(10.0f, maxDist - minDist) / 3.0f;
 
         for (int i = 0; i < cloudCount; i++)
@@ -499,10 +496,10 @@ public partial class MainWorld
             minLocalShellR = MathF.Min(minLocalShellR, HollowSphereGenerator.EvaluateLocalInnerRadius(in _radialHollowConfig, SVector3.Normalize(sCenter - sRight * tanStep)));
             minLocalShellR = MathF.Min(minLocalShellR, HollowSphereGenerator.EvaluateLocalInnerRadius(in _radialHollowConfig, SVector3.Normalize(sCenter + sFwd * tanStep)));
             minLocalShellR = MathF.Min(minLocalShellR, HollowSphereGenerator.EvaluateLocalInnerRadius(in _radialHollowConfig, SVector3.Normalize(sCenter - sFwd * tanStep)));
-            float vaultPad = _radialHollowConfig.InnerRadius >= 1500.0f ? 110.0f : 18.0f;
+            float vaultPad = _radialHollowConfig.InnerRadius >= 1500.0f ? 160.0f : 22.0f;
             float capR = MathF.Min(_radialHollowConfig.InnerRadius, minLocalShellR) - vaultPad;
             radius = MathF.Min(radius, MathF.Max(10.0f, capR * 0.40f));
-            float targetBound = MathF.Max(20.0f, capR - (0.24f * radius));
+            float targetBound = MathF.Max(20.0f, capR - (0.36f * radius));
             float maxSafeOrbit = MathF.Sqrt(MathF.Max(100.0f, (targetBound * targetBound) - (radius * radius)));
             orbitDist = MathF.Min(orbitDist, maxSafeOrbit);
             Basis orient = new Basis(right, up, fwd).Rotated(up, yawJitter).ScaledLocal(new GVector3(radius, radius, radius));
@@ -1016,10 +1013,11 @@ public partial class MainWorld
 
         var jetShader = new Shader
         {
-            Code = """
+            Code = $$"""
                 shader_type spatial;
                 render_mode blend_mix, depth_draw_never, cull_disabled, unshaded;
                 varying vec4 v_custom;
+                {{RadialWaterDepthAndAaGlsl}}
                 void vertex() {
                     v_custom = INSTANCE_CUSTOM;
                 }
@@ -1030,9 +1028,12 @@ public partial class MainWorld
                     float streak = 0.68 + 0.32 * streakWave * hfDamp;
                     float edge = smoothstep(0.0, 0.36, UV.x) * smoothstep(1.0, 0.64, UV.x);
                     float ends = smoothstep(0.0, 0.10, UV.y) * smoothstep(1.0, 0.80, UV.y);
+                    float depthDiff = eval_scene_depth_diff(SCREEN_UV, VERTEX, INV_PROJECTION_MATRIX, 32.0);
+                    float terrainFade = smoothstep(0.0, 2.0, depthDiff);
+                    float nearFade = smoothstep(3.5, 10.0, camDist);
                     vec3 col = mix(COLOR.rgb, vec3(0.86, 0.98, 1.0), clamp(streak * 0.60, 0.0, 1.0));
                     ALBEDO = col;
-                    ALPHA = clamp((0.30 + 0.32 * streak) * edge * ends * max(0.35, v_custom.x), 0.0, 0.68);
+                    ALPHA = clamp((0.30 + 0.32 * streak) * edge * ends * max(0.35, v_custom.x), 0.0, 0.68) * terrainFade * nearFade;
                 }
                 """
         };
