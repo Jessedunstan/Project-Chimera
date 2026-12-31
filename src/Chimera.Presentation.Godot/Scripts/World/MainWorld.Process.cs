@@ -37,6 +37,7 @@ public partial class MainWorld
         {
             ToggleEmbodiedHeroVisibility(false);
         }
+        UpdateElementalMagicPresentation(in _latestElementalMagicSnapshot);
         t = MarkFrameSection(FrameSection.SnapshotPresenters, t);
         UpdateSimBotRigs();
         UpdateThirdPersonSimBotObserverFollow();

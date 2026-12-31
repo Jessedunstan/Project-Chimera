@@ -167,6 +167,7 @@ public partial class MainWorld
                 _heroKinematicBody.Velocity,
                 heroEyeHeight,
                 (ulong)_currentSimMicroTick);
+            StepElementalMagicCore(_voxelWorld, _heroKinematicBody.Position, (ulong)_currentSimMicroTick);
 
             if (GroundVibrationPhysicsEngine.TryEvaluateFootstepImpulse(
                     _voxelWorld,

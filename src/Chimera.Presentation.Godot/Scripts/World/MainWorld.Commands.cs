@@ -139,7 +139,18 @@ public partial class MainWorld
         if ((verb == "/sporelantern" || verb == "/sporelanterns") && HandleBioluminescentSporeLanternsCommand(parts)) return;
         if (verb == "/siphon" && HandleLodestoneBrineSiphonsCommand(parts)) return;
         if ((verb == "/whistle" || verb == "/barowhistle") && HandleBarometricCavernWhistlesCommand(parts)) return;
-        if (verb == "/levitate" && HandleAetherLevitationAnchorCommand(parts)) return;
+        if (verb == "/levitate" &&
+            parts.Length >= 2 &&
+            parts[1].ToLowerInvariant() is "status" or "place" or "load" or "quench" or "reset" or "inspect" &&
+            HandleAetherLevitationAnchorCommand(parts)) return;
+        if (TryHandleElementalMagicCommand(verb, parts, out var magicFeedback))
+        {
+            if (!string.IsNullOrEmpty(magicFeedback))
+            {
+                _commandChat?.AddLogMessage($"[color=#64ffda]✨ Elemental Magic:[/color] {magicFeedback}");
+            }
+            return;
+        }
         if (verb == "/crystallize" && HandleAlchemicalBrineCrystallizersCommand(parts)) return;
         if (verb == "/chillwheel" && HandleLodestoneChillWheelsCommand(parts)) return;
         if (verb == "/frictionrune" && HandleFrictionRuneHarvestersCommand(parts)) return;

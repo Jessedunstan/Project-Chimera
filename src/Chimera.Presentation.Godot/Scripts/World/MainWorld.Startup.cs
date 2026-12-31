@@ -178,6 +178,7 @@ public partial class MainWorld
 
         InitializeCameraAndOverlays(spawnPos);
         InitializeEmbodiedHero();
+        InitializeElementalMagic();
         InitializeHistomapOverlay();
 
         InitializeHeroMenus();
