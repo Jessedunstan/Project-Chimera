@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Globalization;
 using Godot;
@@ -268,23 +268,23 @@ public partial class MainWorld
             airVessel.Position = new GVector3(0.0f, 0.88f, 1.02f);
             airVessel.Scale = new GVector3(domePulse, domePulse, domePulse);
 
-            frameMat.SetShaderParameter("u_silt_fouling01", pump.SumpSiltFouling01);
-            frameMat.SetShaderParameter("u_wetness01", pump.SumpWaterDepth01);
-            frameMat.SetShaderParameter("u_sim_time", simTimeSec + (pump.PumpId * 0.25f));
+            frameMat.SetShaderParameter(ApparatusUniforms.Get("u_silt_fouling01"), pump.SumpSiltFouling01);
+            frameMat.SetShaderParameter(ApparatusUniforms.Get("u_wetness01"), pump.SumpWaterDepth01);
+            frameMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (pump.PumpId * 0.25f));
 
-            beamMat.SetShaderParameter("u_drive_power01", pump.DrivePower01);
-            beamMat.SetShaderParameter("u_hammer01", pump.WaterHammerIndex01);
-            beamMat.SetShaderParameter("u_sim_time", simTimeSec);
+            beamMat.SetShaderParameter(ApparatusUniforms.Get("u_drive_power01"), pump.DrivePower01);
+            beamMat.SetShaderParameter(ApparatusUniforms.Get("u_hammer01"), pump.WaterHammerIndex01);
+            beamMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec);
 
-            chamberMat.SetShaderParameter("u_compression01", pump.BellowsCompression01);
-            chamberMat.SetShaderParameter("u_seal_integrity01", pump.SealIntegrity01);
-            chamberMat.SetShaderParameter("u_silt_fouling01", pump.SumpSiltFouling01);
-            chamberMat.SetShaderParameter("u_sim_time", simTimeSec);
+            chamberMat.SetShaderParameter(ApparatusUniforms.Get("u_compression01"), pump.BellowsCompression01);
+            chamberMat.SetShaderParameter(ApparatusUniforms.Get("u_seal_integrity01"), pump.SealIntegrity01);
+            chamberMat.SetShaderParameter(ApparatusUniforms.Get("u_silt_fouling01"), pump.SumpSiltFouling01);
+            chamberMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec);
 
-            vesselMat.SetShaderParameter("u_pressure01", vesselPressure01);
-            vesselMat.SetShaderParameter("u_damping01", pump.SurgeDampingRatio01);
-            vesselMat.SetShaderParameter("u_hammer01", pump.WaterHammerIndex01);
-            vesselMat.SetShaderParameter("u_sim_time", simTimeSec);
+            vesselMat.SetShaderParameter(ApparatusUniforms.Get("u_pressure01"), vesselPressure01);
+            vesselMat.SetShaderParameter(ApparatusUniforms.Get("u_damping01"), pump.SurgeDampingRatio01);
+            vesselMat.SetShaderParameter(ApparatusUniforms.Get("u_hammer01"), pump.WaterHammerIndex01);
+            vesselMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec);
 
             if (refreshLabels)
             {
@@ -325,10 +325,10 @@ public partial class MainWorld
             jetMesh.Rotation = new GVector3(0.0f, yaw, 0.0f);
             jetMesh.Scale = new GVector3(radius, MathF.Max(0.45f, MathF.Abs(span.Y)), MathF.Max(0.45f, horizDist));
 
-            jetMat.SetShaderParameter("u_flow01", Math.Clamp(plume.DischargeFlowLps / 35.0f, 0.0f, 1.0f));
-            jetMat.SetShaderParameter("u_silt_turbidity01", plume.SiltTurbidity01);
-            jetMat.SetShaderParameter("u_mist01", plume.AirVesselMist01);
-            jetMat.SetShaderParameter("u_sim_time", simTimeSec + (p * 0.4f));
+            jetMat.SetShaderParameter(ApparatusUniforms.Get("u_flow01"), Math.Clamp(plume.DischargeFlowLps / 35.0f, 0.0f, 1.0f));
+            jetMat.SetShaderParameter(ApparatusUniforms.Get("u_silt_turbidity01"), plume.SiltTurbidity01);
+            jetMat.SetShaderParameter(ApparatusUniforms.Get("u_mist01"), plume.AirVesselMist01);
+            jetMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (p * 0.4f));
         }
     }
 

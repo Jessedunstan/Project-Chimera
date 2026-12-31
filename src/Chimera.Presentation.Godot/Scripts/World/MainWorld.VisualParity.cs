@@ -358,7 +358,7 @@ public partial class MainWorld
         _heatWaveMat?.SetShaderParameter(ParitySimTimeName, _visualParitySimTime);
         _amethystCrystalMat?.SetShaderParameter(ParitySimTimeName, _visualParitySimTime);
         _amethystCrystalMat?.SetShaderParameter(ParitySliceYName, _currentSliceY);
-        if (_visualParityAuditTick++ % 45 == 0) AuditAndAttachVisualParity();
+        if (_visualParityAuditTick++ % 180 == 0) AuditAndAttachVisualParity();
 
         Vector3 heroPos = _cameraController != null ? _cameraController.HeroPosition : new Vector3(_heroKinematicBody.Position.X, _heroKinematicBody.Position.Y, _heroKinematicBody.Position.Z);
         if (_heroReflectionOrb != null)
@@ -375,7 +375,7 @@ public partial class MainWorld
             }
             _heroReflectionOrb.AmbientColor = new Color(rSum / wSum, gSum / wSum, bSum / wSum);
             _heroReflectionOrb.Intensity = Math.Clamp(0.95f + Math.Min(_reflectCount, 6) * 0.06f, 0.95f, 1.35f);
-            if (float.IsNaN(_lastHeroProbeRefreshPos.X) || orbPos.DistanceSquaredTo(_lastHeroProbeRefreshPos) > 6.25f)
+            if (float.IsNaN(_lastHeroProbeRefreshPos.X) || orbPos.DistanceSquaredTo(_lastHeroProbeRefreshPos) > 64.0f)
             { _lastHeroProbeRefreshPos = orbPos; _heroReflectionOrb.UpdateMode = ReflectionProbe.UpdateModeEnum.Once; }
         }
         for (int i = 0; i < MaxParityOmniLights; i++)
@@ -393,11 +393,17 @@ public partial class MainWorld
         while (_auditStack.Count > 0)
         {
             Node node = _auditStack.Pop();
-            if (node == _visualParityRoot || node is CanvasLayer) continue;
-            string nodeName = node.Name.ToString();
-            if (HasTok(nodeName, "RadialHollow")) continue;
+            if (node == _visualParityRoot || node == _voxelPresentation || node == _overworldGrassRoot || node is CanvasLayer) continue;
+            if (node is Node3D n3d && n3d.IsVisibleInTree())
+            {
+                if (n3d.GlobalPosition.DistanceSquaredTo(heroPos) <= 120.0f * 120.0f)
+                {
+                    string nodeName = node.Name.ToString();
+                    if (HasTok(nodeName, "RadialHollow")) continue;
+                    InspectParityNode3D(n3d, nodeName, heroPos);
+                }
+            }
             if (node is OmniLight3D el && el.Visible && _existingLightCount < _existingLightPositions.Length) _existingLightPositions[_existingLightCount++] = el.GlobalPosition;
-            if (node is Node3D n3d && n3d.IsVisibleInTree()) InspectParityNode3D(n3d, nodeName, heroPos);
             int cc = node.GetChildCount();
             for (int i = 0; i < cc; i++) _auditStack.Push(node.GetChild(i));
         }

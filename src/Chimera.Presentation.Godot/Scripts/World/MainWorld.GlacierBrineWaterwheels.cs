@@ -311,18 +311,18 @@ public partial class MainWorld
             ShaderMaterial? bronzeMat = _brineWheelBronzeMaterials[i];
             if (bronzeMat != null)
             {
-                bronzeMat.SetShaderParameter("u_sim_time", simTimeSec);
-                bronzeMat.SetShaderParameter("u_rime_01", node.RimeIceThickness01);
-                bronzeMat.SetShaderParameter("u_torque_01", Math.Clamp(node.BronzeAxleTorqueNm / 1500.0f, 0.0f, 1.0f));
-                bronzeMat.SetShaderParameter("u_integrity_01", node.AxleIntegrity01);
+                bronzeMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec);
+                bronzeMat.SetShaderParameter(ApparatusUniforms.Get("u_rime_01"), node.RimeIceThickness01);
+                bronzeMat.SetShaderParameter(ApparatusUniforms.Get("u_torque_01"), Math.Clamp(node.BronzeAxleTorqueNm / 1500.0f, 0.0f, 1.0f));
+                bronzeMat.SetShaderParameter(ApparatusUniforms.Get("u_integrity_01"), node.AxleIntegrity01);
             }
 
             ShaderMaterial? rimeMat = _brineWheelRimeMaterials[i];
             if (rimeMat != null)
             {
-                rimeMat.SetShaderParameter("u_sim_time", simTimeSec);
-                rimeMat.SetShaderParameter("u_rime_01", node.RimeIceThickness01);
-                rimeMat.SetShaderParameter("u_slush_01", node.SlushBlockage01);
+                rimeMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec);
+                rimeMat.SetShaderParameter(ApparatusUniforms.Get("u_rime_01"), node.RimeIceThickness01);
+                rimeMat.SetShaderParameter(ApparatusUniforms.Get("u_slush_01"), node.SlushBlockage01);
             }
 
             // Animated sub-zero brine sluice stream ribbon
@@ -336,10 +336,10 @@ public partial class MainWorld
                 ShaderMaterial? streamMat = _brineWheelStreamMaterials[i];
                 if (streamMat != null)
                 {
-                    streamMat.SetShaderParameter("u_sim_time", simTimeSec);
-                    streamMat.SetShaderParameter("u_flow_speed", Math.Clamp(node.SluiceFlowVelocityMps, 0.1f, 8.0f));
-                    streamMat.SetShaderParameter("u_slush_01", node.SlushBlockage01);
-                    streamMat.SetShaderParameter("u_salinity_01", node.SalinityMassFrac01 / GlacierBrineWaterwheelEngine.MaxSalinityMassFrac01);
+                    streamMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec);
+                    streamMat.SetShaderParameter(ApparatusUniforms.Get("u_flow_speed"), Math.Clamp(node.SluiceFlowVelocityMps, 0.1f, 8.0f));
+                    streamMat.SetShaderParameter(ApparatusUniforms.Get("u_slush_01"), node.SlushBlockage01);
+                    streamMat.SetShaderParameter(ApparatusUniforms.Get("u_salinity_01"), node.SalinityMassFrac01 / GlacierBrineWaterwheelEngine.MaxSalinityMassFrac01);
                 }
             }
 
@@ -361,9 +361,9 @@ public partial class MainWorld
                 ShaderMaterial? sprayMat = _brineWheelSprayMaterials[i];
                 if (sprayMat != null)
                 {
-                    sprayMat.SetShaderParameter("u_sim_time", simTimeSec);
-                    sprayMat.SetShaderParameter("u_rime_01", Math.Max(0.45f, node.RimeIceThickness01));
-                    sprayMat.SetShaderParameter("u_slush_01", 0.35f);
+                    sprayMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec);
+                    sprayMat.SetShaderParameter(ApparatusUniforms.Get("u_rime_01"), Math.Max(0.45f, node.RimeIceThickness01));
+                    sprayMat.SetShaderParameter(ApparatusUniforms.Get("u_slush_01"), 0.35f);
                 }
             }
 

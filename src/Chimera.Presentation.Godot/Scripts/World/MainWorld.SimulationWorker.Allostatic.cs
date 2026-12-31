@@ -585,6 +585,7 @@ public partial class MainWorld
             }
         }
         StepPhaseEHeroTraversalCombat(microTick);
+        StepDirectionalMelee(microTick);
         StepPhaseEMobileMounts(microTick);
         StepPhaseEFoveatedLod(microTick);
         if (ShouldStepAtMinimumTier(in _allostaticPhaseEState, microTick, AllostaticPriority.Divisor15Hz))

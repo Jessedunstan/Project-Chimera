@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Globalization;
 using Godot;
@@ -216,26 +216,26 @@ public partial class MainWorld
                 1.0f);
             float jetFlow01 = Math.Clamp(gran.SlagSluiceJetFlowKgPerSec / 2.6f, 0.0f, 1.0f);
 
-            troughMat.SetShaderParameter("u_quench_jet01", gran.QuenchJetFlow01);
-            troughMat.SetShaderParameter("u_shock01", gran.ThermalShockRate01);
-            troughMat.SetShaderParameter("u_clog01", gran.TroughSlagClog01);
-            troughMat.SetShaderParameter("u_water_heat01", troughHeat01);
-            troughMat.SetShaderParameter("u_sim_time", simTimeSec + (gran.GranulatorId * 0.35f));
+            troughMat.SetShaderParameter(ApparatusUniforms.Get("u_quench_jet01"), gran.QuenchJetFlow01);
+            troughMat.SetShaderParameter(ApparatusUniforms.Get("u_shock01"), gran.ThermalShockRate01);
+            troughMat.SetShaderParameter(ApparatusUniforms.Get("u_clog01"), gran.TroughSlagClog01);
+            troughMat.SetShaderParameter(ApparatusUniforms.Get("u_water_heat01"), troughHeat01);
+            troughMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (gran.GranulatorId * 0.35f));
 
             // Glowing molten basalt-slag sluice jet swells with flow rate
             slagJet.Visible = gran.SlagJetGlow01 > 0.04f && gran.SlagChargeMassKg > 0.02f;
             float jetWidth = 0.35f + (0.75f * jetFlow01);
             slagJet.Scale = new GVector3(jetWidth, 1.0f, jetWidth);
-            jetMat.SetShaderParameter("u_slag_glow01", gran.SlagJetGlow01);
-            jetMat.SetShaderParameter("u_jet_flow01", jetFlow01);
-            jetMat.SetShaderParameter("u_sim_time", simTimeSec + (gran.GranulatorId * 0.5f));
+            jetMat.SetShaderParameter(ApparatusUniforms.Get("u_slag_glow01"), gran.SlagJetGlow01);
+            jetMat.SetShaderParameter(ApparatusUniforms.Get("u_jet_flow01"), jetFlow01);
+            jetMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (gran.GranulatorId * 0.5f));
 
             // Rotating bronze sieve drum spins continuously around its tilted Z axis
             sieveDrum.Position = new GVector3(0.0f, 0.96f, 0.45f);
             sieveDrum.Rotation = new GVector3(0.14f, 0.0f, gran.SieveDrumAngleRad);
-            sieveMat.SetShaderParameter("u_drum_speed01", Math.Clamp(gran.SieveDrumAngularVelRadPerSec / BasaltSlagGranulatorEngine.MaxDrumAngularVelRadPerSec, 0.0f, 1.0f));
-            sieveMat.SetShaderParameter("u_shock01", gran.ThermalShockRate01);
-            sieveMat.SetShaderParameter("u_sim_time", simTimeSec);
+            sieveMat.SetShaderParameter(ApparatusUniforms.Get("u_drum_speed01"), Math.Clamp(gran.SieveDrumAngularVelRadPerSec / BasaltSlagGranulatorEngine.MaxDrumAngularVelRadPerSec, 0.0f, 1.0f));
+            sieveMat.SetShaderParameter(ApparatusUniforms.Get("u_shock01"), gran.ThermalShockRate01);
+            sieveMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec);
 
             // Volcanic-glass grit & mortar-sand hopper mound grows smoothly with fill level
             float gritFill01 = Math.Clamp(
@@ -245,9 +245,9 @@ public partial class MainWorld
             gritPile.Visible = gran.VolcanicGlassGritKg > 0.05f || gran.MortarSandHopperKg > 0.05f;
             gritPile.Position = new GVector3(0.86f, 0.24f, 0.42f);
             gritPile.Scale = new GVector3(0.70f + 0.35f * gritFill01, 0.35f + 0.95f * gritFill01, 0.70f + 0.35f * gritFill01);
-            gritMat.SetShaderParameter("u_grit_fill01", gritFill01);
-            gritMat.SetShaderParameter("u_pumice_mix01", gran.FeedKind == SlagFeedKind.PumiceFrothSlag ? 0.85f : 0.32f);
-            gritMat.SetShaderParameter("u_sim_time", simTimeSec);
+            gritMat.SetShaderParameter(ApparatusUniforms.Get("u_grit_fill01"), gritFill01);
+            gritMat.SetShaderParameter(ApparatusUniforms.Get("u_pumice_mix01"), gran.FeedKind == SlagFeedKind.PumiceFrothSlag ? 0.85f : 0.32f);
+            gritMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec);
 
             if (refreshLabels)
             {
@@ -283,9 +283,9 @@ public partial class MainWorld
             plumeMesh.GlobalPosition = new GVector3(plume.Origin.X, plume.Origin.Y, plume.Origin.Z);
             plumeMesh.Scale = new GVector3(radius, height, radius);
 
-            plumeMat.SetShaderParameter("u_steam01", plume.SteamDensity01);
-            plumeMat.SetShaderParameter("u_pumice_dust01", plume.PumiceDustDensity01);
-            plumeMat.SetShaderParameter("u_sim_time", simTimeSec + (p * 0.55f));
+            plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_steam01"), plume.SteamDensity01);
+            plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_pumice_dust01"), plume.PumiceDustDensity01);
+            plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (p * 0.55f));
         }
     }
 

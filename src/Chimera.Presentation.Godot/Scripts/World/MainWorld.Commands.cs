@@ -176,6 +176,7 @@ public partial class MainWorld
         if ((verb == "/vane" || verb == "/updraft") && HandleBasaltUpdraftVaneCommand(parts)) return;
         if ((verb == "/siphon" || verb == "/magmawheel") && HandleMagmaSiphonWheelCommand(parts)) return;
         if ((verb == "/runebell" || verb == "/wardchime") && TryHandleRunestoneResonanceBellCommand(dispatchCmd)) return;
+        if ((verb == "/melee" || verb == "/throw" || verb == "/kick") && TryHandleDirectionalMeleeCommand(verb, parts)) return;
         if (HandleMultiplayerPortalCommand(parts)) return;
         if (!isSlashCommand && TryHandleVoiceCommandFallback(dispatchCmd)) return;
         if (TryAnswerUnknownVoiceLine(cmd)) return;

@@ -235,11 +235,11 @@ public partial class MainWorld
 
             float ring01 = Math.Clamp(b.SplAt1mDb / 110.0f, 0.0f, 1.0f);
             ShaderMaterial bronze = _runeBellBronzeMaterials[i]!;
-            bronze.SetShaderParameter("u_ring01", ring01);
-            bronze.SetShaderParameter("u_crack01", b.CrackLevel01);
-            bronze.SetShaderParameter("u_sim_time", simTimeSec);
-            bronze.SetShaderParameter("u_hz", b.FundamentalHz);
-            _runeBellMasonryMaterials[i]!.SetShaderParameter("u_sim_time", simTimeSec);
+            bronze.SetShaderParameter(ApparatusUniforms.Get("u_ring01"), ring01);
+            bronze.SetShaderParameter(ApparatusUniforms.Get("u_crack01"), b.CrackLevel01);
+            bronze.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec);
+            bronze.SetShaderParameter(ApparatusUniforms.Get("u_hz"), b.FundamentalHz);
+            _runeBellMasonryMaterials[i]!.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec);
 
             float sinceStrike = b.LastStrikeTick == 0UL ? 9999.0f : (tick >= b.LastStrikeTick ? tick - b.LastStrikeTick : 9999.0f);
             float flash = MathF.Exp(-sinceStrike / 18.0f) * (b.TollCount > 0 ? 1.0f : 0.0f);
@@ -252,7 +252,13 @@ public partial class MainWorld
             label.Position = new GVector3(0.0f, hangY + b.BellHeightMeters + 1.0f, 0.0f);
             if (refreshLabels || b.StrikePulse != 0)
             {
-                label.Text = BuildRuneBellLabel(in b);
+                GVector3 camPos = _cameraController?.HeroPosition ?? GVector3.Zero;
+                bool nearCamera = root.Position.DistanceSquaredTo(camPos) <= 32.0f * 32.0f;
+                label.Visible = nearCamera;
+                if (nearCamera)
+                {
+                    label.Text = BuildRuneBellLabel(in b);
+                }
             }
         }
 
@@ -273,9 +279,9 @@ public partial class MainWorld
             float r = wave.RadiusMeters;
             mi.Scale = new GVector3(r, r, r);
             ShaderMaterial wm = _runeBellWaveMaterials[w]!;
-            wm.SetShaderParameter("u_alpha", Math.Clamp(wave.FrontPressurePa / 6.0f, 0.02f, 0.45f));
-            wm.SetShaderParameter("u_gen", wave.Generation > 0 ? 1.0f : 0.0f);
-            wm.SetShaderParameter("u_sim_time", simTimeSec);
+            wm.SetShaderParameter(ApparatusUniforms.Get("u_alpha"), Math.Clamp(wave.FrontPressurePa / 6.0f, 0.02f, 0.45f));
+            wm.SetShaderParameter(ApparatusUniforms.Get("u_gen"), wave.Generation > 0 ? 1.0f : 0.0f);
+            wm.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec);
         }
     }
 

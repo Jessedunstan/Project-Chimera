@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Globalization;
 using Godot;
@@ -264,14 +264,14 @@ public partial class MainWorld
             float tupBaseY = 1.18f + hammer.PistonStrokeMeters;
             tupMesh.Position = new GVector3(0.0f, tupBaseY, 0.0f);
 
-            frameMat.SetShaderParameter("u_anvil_ring01", ring01);
-            frameMat.SetShaderParameter("u_quench01", hammer.QuenchSteamIntensity01);
-            frameMat.SetShaderParameter("u_sim_time", simTimeSec + (hammer.HammerId * 0.35f));
+            frameMat.SetShaderParameter(ApparatusUniforms.Get("u_anvil_ring01"), ring01);
+            frameMat.SetShaderParameter(ApparatusUniforms.Get("u_quench01"), hammer.QuenchSteamIntensity01);
+            frameMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (hammer.HammerId * 0.35f));
 
-            boilerMat.SetShaderParameter("u_pressure01", pressure01);
-            boilerMat.SetShaderParameter("u_boiler_heat01", boilerHeat01);
-            boilerMat.SetShaderParameter("u_valve01", hammer.SteamValveOpen01);
-            boilerMat.SetShaderParameter("u_sim_time", simTimeSec + (hammer.HammerId * 0.5f));
+            boilerMat.SetShaderParameter(ApparatusUniforms.Get("u_pressure01"), pressure01);
+            boilerMat.SetShaderParameter(ApparatusUniforms.Get("u_boiler_heat01"), boilerHeat01);
+            boilerMat.SetShaderParameter(ApparatusUniforms.Get("u_valve01"), hammer.SteamValveOpen01);
+            boilerMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (hammer.HammerId * 0.5f));
 
             // Glowing ingot blank flattens & widens gently as ForgingProgress01 advances
             bool hasIngot = hammer.IngotAlloy != RuneforgeIngotAlloy.None && hammer.IngotMassKg > 0.05f;
@@ -284,10 +284,10 @@ public partial class MainWorld
                 ingotMesh.Scale = new GVector3(widen, flatten, widen);
 
                 float scaleCrust01 = Math.Clamp(hammer.OxideScaleMassKg / 0.55f, 0.0f, 1.0f);
-                ingotMat.SetShaderParameter("u_ingot_heat01", glow01);
-                ingotMat.SetShaderParameter("u_scale_crust01", scaleCrust01);
-                ingotMat.SetShaderParameter("u_quench01", hammer.QuenchSteamIntensity01);
-                ingotMat.SetShaderParameter("u_sim_time", simTimeSec + (hammer.HammerId * 0.25f));
+                ingotMat.SetShaderParameter(ApparatusUniforms.Get("u_ingot_heat01"), glow01);
+                ingotMat.SetShaderParameter(ApparatusUniforms.Get("u_scale_crust01"), scaleCrust01);
+                ingotMat.SetShaderParameter(ApparatusUniforms.Get("u_quench01"), hammer.QuenchSteamIntensity01);
+                ingotMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (hammer.HammerId * 0.25f));
             }
 
             // Pooled glowing ingot OmniLight3D (REQ-VIS-05)
@@ -309,9 +309,9 @@ public partial class MainWorld
                 heatMesh.Visible = heatActivity > 0.12f;
                 if (heatMesh.Visible)
                 {
-                    heatMat.SetShaderParameter("u_sim_time", simTimeSec + (hammer.HammerId * 0.7f));
-                    heatMat.SetShaderParameter("u_heat_intensity", Math.Clamp(heatActivity * 1.35f, 0.25f, 2.2f));
-                    heatMat.SetShaderParameter("u_tint_warm", new GColor(1.00f, 0.60f, 0.22f, 1.0f));
+                    heatMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (hammer.HammerId * 0.7f));
+                    heatMat.SetShaderParameter(ApparatusUniforms.Get("u_heat_intensity"), Math.Clamp(heatActivity * 1.35f, 0.25f, 2.2f));
+                    heatMat.SetShaderParameter(ApparatusUniforms.Get("u_tint_warm"), new GColor(1.00f, 0.60f, 0.22f, 1.0f));
                 }
             }
 
@@ -322,8 +322,8 @@ public partial class MainWorld
                 float haloExpand = 1.0f + ((1.0f - ring01) * 0.85f) + (0.18f * MathF.Sin(hammer.AnvilRingPhaseRad));
                 haloMesh.Scale = new GVector3(haloExpand, 1.0f + (0.25f * ring01), haloExpand);
                 haloMesh.Rotation = new GVector3(0.0f, simTimeSec * 1.4f, 0.0f);
-                haloMat.SetShaderParameter("u_ring_amp01", ring01);
-                haloMat.SetShaderParameter("u_sim_time", simTimeSec + hammer.AnvilRingPhaseRad);
+                haloMat.SetShaderParameter(ApparatusUniforms.Get("u_ring_amp01"), ring01);
+                haloMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + hammer.AnvilRingPhaseRad);
             }
 
             // Inject anvil-shock acoustic waves into VolumetricAcousticWaveEngine on main thread
@@ -376,10 +376,10 @@ public partial class MainWorld
             plumeMesh.GlobalPosition = new GVector3(plume.Origin.X, plume.Origin.Y, plume.Origin.Z);
             plumeMesh.Scale = new GVector3(radius, height, radius);
 
-            plumeMat.SetShaderParameter("u_steam01", plume.SteamDensity01);
-            plumeMat.SetShaderParameter("u_heat01", plume.HeatIntensity01);
-            plumeMat.SetShaderParameter("u_is_quench", plume.IsQuenchFlash != 0 ? 1.0f : 0.0f);
-            plumeMat.SetShaderParameter("u_sim_time", simTimeSec + (p * 0.45f));
+            plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_steam01"), plume.SteamDensity01);
+            plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_heat01"), plume.HeatIntensity01);
+            plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_is_quench"), plume.IsQuenchFlash != 0 ? 1.0f : 0.0f);
+            plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (p * 0.45f));
         }
 
         // Ballistic quenched slag scale chips
@@ -404,8 +404,8 @@ public partial class MainWorld
             slagMesh.Scale = new GVector3(chipScale, chipScale * 0.45f, chipScale);
 
             float slagGlow01 = Math.Clamp((slag.TempK - 650.0f) / 680.0f, 0.0f, 1.0f);
-            slagMat.SetShaderParameter("u_slag_heat01", slagGlow01);
-            slagMat.SetShaderParameter("u_quenched", slag.IsQuenched != 0 ? 1.0f : 0.0f);
+            slagMat.SetShaderParameter(ApparatusUniforms.Get("u_slag_heat01"), slagGlow01);
+            slagMat.SetShaderParameter(ApparatusUniforms.Get("u_quenched"), slag.IsQuenched != 0 ? 1.0f : 0.0f);
         }
     }
 

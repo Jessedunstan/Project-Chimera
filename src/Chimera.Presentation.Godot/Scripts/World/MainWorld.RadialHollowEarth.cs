@@ -1015,7 +1015,9 @@ public partial class MainWorld
             }
         }
 
+        long rProfT = _logFrameSections ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         int uploadedCount = ProcessRadialChunkEvictionsAndUploadsWithBudget(uploadCount);
+        rProfT = MarkFrameSection(FrameSection.RadialUploads, rProfT);
 
         if (_radialDragonSunLight != null && IsInstanceValid(_radialDragonSunLight))
         {
@@ -1072,7 +1074,9 @@ public partial class MainWorld
         UpdateRadialEcologyMultiMeshes(snap.EntityCount);
         UpdateRadialTreesAsyncOrThrottled(snap.PlayerBody.Position, uploadedCount);
         UpdateRadialFloraHarvestVisuals();
+        rProfT = MarkFrameSection(FrameSection.RadialEcologyTrees, rProfT);
         UpdateRadialFarLodAndOcclusion(snap.PlayerBody.Position);
+        MarkFrameSection(FrameSection.RadialFarLod, rProfT);
 
         if (_campfireAbyssPanel != null && IsInstanceValid(_campfireAbyssPanel)) { _campfireAbyssPanel.Visible = false; _campfireAbyssPanel.Position = new GVector2(-10000f, -10000f); }
         if (_manaBossPanel != null && IsInstanceValid(_manaBossPanel)) { _manaBossPanel.Visible = false; _manaBossPanel.Position = new GVector2(-10000f, -10000f); }

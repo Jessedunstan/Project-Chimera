@@ -505,14 +505,9 @@ public partial class MainWorld
         _lastHiZCullCamFwd = camFwd;
         _lastHiZCullNodeCount = clampedCount;
 
-        if (_radialHiZGpuActive && _hiZRd != null)
-        {
-            DispatchGpuConcaveHiZIndirectCull(camPos, clampedCount);
-        }
-        else
-        {
-            EvaluateCpuConcaveHiZCulling(camPos, clampedCount);
-        }
+        // Per-frame culling uses the pre-baked CPU Concave Hi-Z mip pyramid (<0.1ms, 0B alloc)
+        // to avoid synchronous _hiZRd.Submit()/_hiZRd.Sync()/BufferGetData() GPU stalls on the main thread.
+        EvaluateCpuConcaveHiZCulling(camPos, clampedCount);
     }
 
     private void DispatchGpuConcaveHiZIndirectCull(SVector3 camPos, int nodeCount)

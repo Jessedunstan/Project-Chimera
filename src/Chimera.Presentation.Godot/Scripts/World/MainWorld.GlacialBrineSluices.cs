@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Globalization;
 using Godot;
@@ -284,28 +284,28 @@ public partial class MainWorld
             spillIceMesh.Scale = new GVector3(widScale * 1.06f, 0.15f + (sluice.SpillwayIceSheet01 * 1.35f), lenScale * 0.42f);
 
             float frostChill01 = Math.Clamp((GlacialBrineSluiceEngine.FreshWaterFreezeTempK - sluice.BrineTempK) / 18.0f, 0.0f, 1.0f);
-            stoneMat.SetShaderParameter("u_frost_chill01", frostChill01);
-            stoneMat.SetShaderParameter("u_wetness01", Math.Clamp(sluice.HeadWaterDepth01, 0.0f, 1.0f));
-            stoneMat.SetShaderParameter("u_sim_time", simTimeSec + (sluice.SluiceId * 0.3f));
+            stoneMat.SetShaderParameter(ApparatusUniforms.Get("u_frost_chill01"), frostChill01);
+            stoneMat.SetShaderParameter(ApparatusUniforms.Get("u_wetness01"), Math.Clamp(sluice.HeadWaterDepth01, 0.0f, 1.0f));
+            stoneMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (sluice.SluiceId * 0.3f));
 
-            gateMat.SetShaderParameter("u_gate_frost01", sluice.GateSealFrost01);
-            gateMat.SetShaderParameter("u_gate_open01", sluice.GateOpening01);
-            gateMat.SetShaderParameter("u_sim_time", simTimeSec);
+            gateMat.SetShaderParameter(ApparatusUniforms.Get("u_gate_frost01"), sluice.GateSealFrost01);
+            gateMat.SetShaderParameter(ApparatusUniforms.Get("u_gate_open01"), sluice.GateOpening01);
+            gateMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec);
 
-            rimeMat.SetShaderParameter("u_rime01", sluice.WeirRimeThickness01);
-            rimeMat.SetShaderParameter("u_shear_pulse01", sluice.ShearBreakawayPulse01);
-            rimeMat.SetShaderParameter("u_salinity01", Math.Clamp(sluice.SalinityMassFrac01 / GlacialBrineSluiceEngine.MaxSalinityMassFrac01, 0.0f, 1.0f));
-            rimeMat.SetShaderParameter("u_sim_time", simTimeSec + (i * 0.4f));
+            rimeMat.SetShaderParameter(ApparatusUniforms.Get("u_rime01"), sluice.WeirRimeThickness01);
+            rimeMat.SetShaderParameter(ApparatusUniforms.Get("u_shear_pulse01"), sluice.ShearBreakawayPulse01);
+            rimeMat.SetShaderParameter(ApparatusUniforms.Get("u_salinity01"), Math.Clamp(sluice.SalinityMassFrac01 / GlacialBrineSluiceEngine.MaxSalinityMassFrac01, 0.0f, 1.0f));
+            rimeMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (i * 0.4f));
 
-            slurryMat.SetShaderParameter("u_flow01", flow01);
-            slurryMat.SetShaderParameter("u_slurry_load01", sluice.BedSlurryLoad01);
-            slurryMat.SetShaderParameter("u_ore_grade", (float)sluice.OreGrade);
-            slurryMat.SetShaderParameter("u_sim_time", simTimeSec + (i * 0.25f));
+            slurryMat.SetShaderParameter(ApparatusUniforms.Get("u_flow01"), flow01);
+            slurryMat.SetShaderParameter(ApparatusUniforms.Get("u_slurry_load01"), sluice.BedSlurryLoad01);
+            slurryMat.SetShaderParameter(ApparatusUniforms.Get("u_ore_grade"), (float)sluice.OreGrade);
+            slurryMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (i * 0.25f));
 
-            spillIceMat.SetShaderParameter("u_rime01", sluice.SpillwayIceSheet01);
-            spillIceMat.SetShaderParameter("u_shear_pulse01", sluice.ShearBreakawayPulse01);
-            spillIceMat.SetShaderParameter("u_salinity01", Math.Clamp(sluice.SalinityMassFrac01 / GlacialBrineSluiceEngine.MaxSalinityMassFrac01, 0.0f, 1.0f));
-            spillIceMat.SetShaderParameter("u_sim_time", simTimeSec + 1.1f);
+            spillIceMat.SetShaderParameter(ApparatusUniforms.Get("u_rime01"), sluice.SpillwayIceSheet01);
+            spillIceMat.SetShaderParameter(ApparatusUniforms.Get("u_shear_pulse01"), sluice.ShearBreakawayPulse01);
+            spillIceMat.SetShaderParameter(ApparatusUniforms.Get("u_salinity01"), Math.Clamp(sluice.SalinityMassFrac01 / GlacialBrineSluiceEngine.MaxSalinityMassFrac01, 0.0f, 1.0f));
+            spillIceMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + 1.1f);
 
             if (refreshLabels)
             {
@@ -348,10 +348,10 @@ public partial class MainWorld
                 MathF.Max(0.55f, MathF.Abs(span.Y)),
                 MathF.Max(0.55f, horizDist));
 
-            plumeMat.SetShaderParameter("u_flow01", Math.Clamp(plume.SpillwayFlowLps / 45.0f, 0.0f, 1.0f));
-            plumeMat.SetShaderParameter("u_turbidity01", plume.SlurryTurbidity01);
-            plumeMat.SetShaderParameter("u_shard_burst01", plume.RimeShardBurst01);
-            plumeMat.SetShaderParameter("u_sim_time", simTimeSec + (p * 0.35f));
+            plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_flow01"), Math.Clamp(plume.SpillwayFlowLps / 45.0f, 0.0f, 1.0f));
+            plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_turbidity01"), plume.SlurryTurbidity01);
+            plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_shard_burst01"), plume.RimeShardBurst01);
+            plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (p * 0.35f));
         }
     }
 

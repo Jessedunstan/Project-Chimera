@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Globalization;
 using Godot;
@@ -305,27 +305,27 @@ public partial class MainWorld
             ShaderMaterial? plateMat = _moonstonePlateMaterials[i];
             if (plateMat != null)
             {
-                plateMat.SetShaderParameter("u_sim_time", simTimeSec);
-                plateMat.SetShaderParameter("u_chill_01", node.MoonstoneChillPower01);
-                plateMat.SetShaderParameter("u_frost_01", node.FrostAccretion01);
-                plateMat.SetShaderParameter("u_nucleation_01", Math.Clamp(node.VaporSupersaturation01, 0.0f, 1.0f));
+                plateMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec);
+                plateMat.SetShaderParameter(ApparatusUniforms.Get("u_chill_01"), node.MoonstoneChillPower01);
+                plateMat.SetShaderParameter(ApparatusUniforms.Get("u_frost_01"), node.FrostAccretion01);
+                plateMat.SetShaderParameter(ApparatusUniforms.Get("u_nucleation_01"), Math.Clamp(node.VaporSupersaturation01, 0.0f, 1.0f));
             }
 
             ShaderMaterial? weaveMat = _moonstoneWeaveMaterials[i];
             if (weaveMat != null)
             {
-                weaveMat.SetShaderParameter("u_sim_time", simTimeSec);
-                weaveMat.SetShaderParameter("u_humidity_01", node.CavernHumidity01);
-                weaveMat.SetShaderParameter("u_fouling_01", Math.Clamp(1.0f - node.WeavePorosity01, 0.0f, 1.0f));
-                weaveMat.SetShaderParameter("u_aperture_01", node.WeaveAperture01);
+                weaveMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec);
+                weaveMat.SetShaderParameter(ApparatusUniforms.Get("u_humidity_01"), node.CavernHumidity01);
+                weaveMat.SetShaderParameter(ApparatusUniforms.Get("u_fouling_01"), Math.Clamp(1.0f - node.WeavePorosity01, 0.0f, 1.0f));
+                weaveMat.SetShaderParameter(ApparatusUniforms.Get("u_aperture_01"), node.WeaveAperture01);
             }
 
             ShaderMaterial? dewMat = _moonstoneDewMaterials[i];
             if (dewMat != null)
             {
-                dewMat.SetShaderParameter("u_sim_time", simTimeSec);
-                dewMat.SetShaderParameter("u_trickle_01", Math.Clamp(node.DripTrickleLitersPerSec * 2.5f, 0.0f, 1.0f));
-                dewMat.SetShaderParameter("u_overflow_01", Math.Clamp(node.CisternOverflowLitersPerSec * 0.8f, 0.0f, 1.0f));
+                dewMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec);
+                dewMat.SetShaderParameter(ApparatusUniforms.Get("u_trickle_01"), Math.Clamp(node.DripTrickleLitersPerSec * 2.5f, 0.0f, 1.0f));
+                dewMat.SetShaderParameter(ApparatusUniforms.Get("u_overflow_01"), Math.Clamp(node.CisternOverflowLitersPerSec * 0.8f, 0.0f, 1.0f));
             }
 
             if (refreshLabels && _moonstoneLabels[i] != null)

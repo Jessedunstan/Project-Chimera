@@ -230,6 +230,7 @@ public partial class MainWorld
         if (!_isRadialHollowEarthMode && spawnPos != worldStart) TeleportHero(spawnPos);
 
         InitPhaseEHeroTraversalCombat();
+        InitDirectionalMelee();
         InitPhaseEMobileMounts();
         InitPhaseEFoveatedLod();
         InitOrbProgression();

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Globalization;
 using Godot;
@@ -318,24 +318,24 @@ public partial class MainWorld
                     ? 0.015f * MathF.Sin(simTimeSec * 6.5f + kiln.KilnId)
                     : 0.0f;
                 crucibleMesh.Position = new GVector3(0.0f, 1.12f + vaporBob, 0.0f);
-                crucibleMat.SetShaderParameter("u_crucible_glow01", crucibleGlow01);
-                crucibleMat.SetShaderParameter("u_melt_frac01", kiln.CrucibleMeltFraction01);
-                crucibleMat.SetShaderParameter("u_anneal01", kiln.AnnealWaveIntensity01);
-                crucibleMat.SetShaderParameter("u_sim_time", simTimeSec + (kiln.KilnId * 0.4f));
+                crucibleMat.SetShaderParameter(ApparatusUniforms.Get("u_crucible_glow01"), crucibleGlow01);
+                crucibleMat.SetShaderParameter(ApparatusUniforms.Get("u_melt_frac01"), kiln.CrucibleMeltFraction01);
+                crucibleMat.SetShaderParameter(ApparatusUniforms.Get("u_anneal01"), kiln.AnnealWaveIntensity01);
+                crucibleMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (kiln.KilnId * 0.4f));
             }
 
-            domeMat.SetShaderParameter("u_dome_glow01", domeGlow01);
-            domeMat.SetShaderParameter("u_thermal_stress01", kiln.DomeThermalStress01);
-            domeMat.SetShaderParameter("u_lining_integrity01", kiln.RefractoryLiningIntegrity01);
-            domeMat.SetShaderParameter("u_sim_time", simTimeSec + (kiln.KilnId * 0.3f));
+            domeMat.SetShaderParameter(ApparatusUniforms.Get("u_dome_glow01"), domeGlow01);
+            domeMat.SetShaderParameter(ApparatusUniforms.Get("u_thermal_stress01"), kiln.DomeThermalStress01);
+            domeMat.SetShaderParameter(ApparatusUniforms.Get("u_lining_integrity01"), kiln.RefractoryLiningIntegrity01);
+            domeMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (kiln.KilnId * 0.3f));
 
-            bellowsMat.SetShaderParameter("u_airflow01", Math.Clamp(kiln.DraftAirflowKgPerSec / 1.4f, 0.0f, 1.0f));
-            bellowsMat.SetShaderParameter("u_hero_pump01", kiln.HeroPumpBoost01);
-            bellowsMat.SetShaderParameter("u_sim_time", simTimeSec + (kiln.KilnId * 0.5f));
+            bellowsMat.SetShaderParameter(ApparatusUniforms.Get("u_airflow01"), Math.Clamp(kiln.DraftAirflowKgPerSec / 1.4f, 0.0f, 1.0f));
+            bellowsMat.SetShaderParameter(ApparatusUniforms.Get("u_hero_pump01"), kiln.HeroPumpBoost01);
+            bellowsMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (kiln.KilnId * 0.5f));
 
-            flueMat.SetShaderParameter("u_ember01", ember01);
-            flueMat.SetShaderParameter("u_slag_tap01", kiln.SlagTapValveOpen01);
-            flueMat.SetShaderParameter("u_sim_time", simTimeSec + (kiln.KilnId * 0.25f));
+            flueMat.SetShaderParameter(ApparatusUniforms.Get("u_ember01"), ember01);
+            flueMat.SetShaderParameter(ApparatusUniforms.Get("u_slag_tap01"), kiln.SlagTapValveOpen01);
+            flueMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (kiln.KilnId * 0.25f));
 
             float lightIntensity = MathF.Max(ember01, crucibleGlow01);
             light.Visible = lightIntensity > 0.04f;
@@ -354,9 +354,9 @@ public partial class MainWorld
                 heatMesh.Visible = heatActivity > 0.14f;
                 if (heatMesh.Visible)
                 {
-                    heatMat.SetShaderParameter("u_sim_time", simTimeSec + (kiln.KilnId * 0.65f));
-                    heatMat.SetShaderParameter("u_heat_intensity", Math.Clamp(heatActivity * 1.4f, 0.25f, 2.2f));
-                    heatMat.SetShaderParameter("u_tint_warm", new GColor(1.00f, 0.56f, 0.20f, 1.0f));
+                    heatMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (kiln.KilnId * 0.65f));
+                    heatMat.SetShaderParameter(ApparatusUniforms.Get("u_heat_intensity"), Math.Clamp(heatActivity * 1.4f, 0.25f, 2.2f));
+                    heatMat.SetShaderParameter(ApparatusUniforms.Get("u_tint_warm"), new GColor(1.00f, 0.56f, 0.20f, 1.0f));
                 }
             }
 
@@ -395,10 +395,10 @@ public partial class MainWorld
             plumeMesh.GlobalPosition = new GVector3(plume.Origin.X, plume.Origin.Y, plume.Origin.Z);
             plumeMesh.Scale = new GVector3(radius, height, radius);
 
-            plumeMat.SetShaderParameter("u_ember01", plume.EmberDensity01);
-            plumeMat.SetShaderParameter("u_heat01", plume.HeatIntensity01);
-            plumeMat.SetShaderParameter("u_is_anneal", plume.IsAnnealSteamBurst != 0 ? 1.0f : 0.0f);
-            plumeMat.SetShaderParameter("u_sim_time", simTimeSec + (p * 0.45f));
+            plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_ember01"), plume.EmberDensity01);
+            plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_heat01"), plume.HeatIntensity01);
+            plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_is_anneal"), plume.IsAnnealSteamBurst != 0 ? 1.0f : 0.0f);
+            plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (p * 0.45f));
         }
 
         // Vitrified glaze slag tapping streams & beads
@@ -425,8 +425,8 @@ public partial class MainWorld
                 : new GVector3(beadScale, beadScale * 1.55f, beadScale);
 
             float slagGlow01 = Math.Clamp((slag.TempK - 720.0f) / 760.0f, 0.0f, 1.0f);
-            slagMat.SetShaderParameter("u_slag_heat01", slagGlow01);
-            slagMat.SetShaderParameter("u_vitrified01", slag.Vitrification01);
+            slagMat.SetShaderParameter(ApparatusUniforms.Get("u_slag_heat01"), slagGlow01);
+            slagMat.SetShaderParameter(ApparatusUniforms.Get("u_vitrified01"), slag.Vitrification01);
         }
 
         // Expanding thermal shock anneal wave rings
@@ -450,8 +450,8 @@ public partial class MainWorld
             waveMesh.Scale = new GVector3(r, 1.0f + (0.4f * wave.Amplitude01), r);
             waveMesh.Rotation = new GVector3(0.0f, simTimeSec * 1.8f + w, 0.0f);
 
-            waveMat.SetShaderParameter("u_amp01", wave.Amplitude01);
-            waveMat.SetShaderParameter("u_sim_time", simTimeSec + (w * 0.3f));
+            waveMat.SetShaderParameter(ApparatusUniforms.Get("u_amp01"), wave.Amplitude01);
+            waveMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (w * 0.3f));
         }
     }
 

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Globalization;
 using Godot;
@@ -226,31 +226,31 @@ public partial class MainWorld
                 0.0f,
                 1.0f);
 
-            hearthMat.SetShaderParameter("u_hearth_heat01", retortHeat01);
-            hearthMat.SetShaderParameter("u_relief01", alembic.HearthOverheatRelief01);
-            hearthMat.SetShaderParameter("u_sim_time", simTimeSec + (alembic.AlembicId * 0.35f));
+            hearthMat.SetShaderParameter(ApparatusUniforms.Get("u_hearth_heat01"), retortHeat01);
+            hearthMat.SetShaderParameter(ApparatusUniforms.Get("u_relief01"), alembic.HearthOverheatRelief01);
+            hearthMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (alembic.AlembicId * 0.35f));
 
-            retortMat.SetShaderParameter("u_boil01", alembic.ResinBoilFraction01);
-            retortMat.SetShaderParameter("u_heat01", retortHeat01);
-            retortMat.SetShaderParameter("u_resin_fill01", Math.Clamp(alembic.AmberResinChargeKg / 24.0f, 0.08f, 1.0f));
-            retortMat.SetShaderParameter("u_sim_time", simTimeSec + (alembic.AlembicId * 0.5f));
+            retortMat.SetShaderParameter(ApparatusUniforms.Get("u_boil01"), alembic.ResinBoilFraction01);
+            retortMat.SetShaderParameter(ApparatusUniforms.Get("u_heat01"), retortHeat01);
+            retortMat.SetShaderParameter(ApparatusUniforms.Get("u_resin_fill01"), Math.Clamp(alembic.AmberResinChargeKg / 24.0f, 0.08f, 1.0f));
+            retortMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (alembic.AlembicId * 0.5f));
 
-            coilMat.SetShaderParameter("u_verdigris01", alembic.CoilVerdigris01);
-            coilMat.SetShaderParameter("u_coil_flow01", alembic.CondenserCoilFlow01);
-            coilMat.SetShaderParameter("u_coil_heat01", coilHeat01);
-            coilMat.SetShaderParameter("u_sim_time", simTimeSec);
+            coilMat.SetShaderParameter(ApparatusUniforms.Get("u_verdigris01"), alembic.CoilVerdigris01);
+            coilMat.SetShaderParameter(ApparatusUniforms.Get("u_coil_flow01"), alembic.CondenserCoilFlow01);
+            coilMat.SetShaderParameter(ApparatusUniforms.Get("u_coil_heat01"), coilHeat01);
+            coilMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec);
 
             // Weighted pressure seal cap lifts & tilts open when vapor pressure pops or vents
             float liftY = 1.98f + (0.24f * alembic.PressureSealLift01);
             sealCap.Position = new GVector3(0.0f, liftY, 0.0f);
             sealCap.Rotation = new GVector3(alembic.PressureSealLift01 * 0.28f, 0.0f, 0.0f);
-            sealMat.SetShaderParameter("u_seal_lift01", alembic.PressureSealLift01);
-            sealMat.SetShaderParameter("u_pressure01", pressure01);
+            sealMat.SetShaderParameter(ApparatusUniforms.Get("u_seal_lift01"), alembic.PressureSealLift01);
+            sealMat.SetShaderParameter(ApparatusUniforms.Get("u_pressure01"), pressure01);
 
-            phialMat.SetShaderParameter("u_fill01", alembic.PhialFillFraction01);
-            phialMat.SetShaderParameter("u_potency01", alembic.TincturePotency01);
-            phialMat.SetShaderParameter("u_drip01", alembic.IsCondensingTincture ? 1.0f : 0.0f);
-            phialMat.SetShaderParameter("u_sim_time", simTimeSec);
+            phialMat.SetShaderParameter(ApparatusUniforms.Get("u_fill01"), alembic.PhialFillFraction01);
+            phialMat.SetShaderParameter(ApparatusUniforms.Get("u_potency01"), alembic.TincturePotency01);
+            phialMat.SetShaderParameter(ApparatusUniforms.Get("u_drip01"), alembic.IsCondensingTincture ? 1.0f : 0.0f);
+            phialMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec);
 
             int visiblePhials = Math.Clamp(1 + Math.Min(2, alembic.FilledTincturePhials), 1, 3);
             for (int p = 0; p < 3; p++)
@@ -294,10 +294,10 @@ public partial class MainWorld
             plumeMesh.GlobalPosition = new GVector3(plume.Origin.X, plume.Origin.Y, plume.Origin.Z);
             plumeMesh.Scale = new GVector3(radius, height, radius);
 
-            plumeMat.SetShaderParameter("u_fume01", plume.AmberFumeDensity01);
-            plumeMat.SetShaderParameter("u_spore01", plume.SporeAroma01);
-            plumeMat.SetShaderParameter("u_relief01", plume.IsReliefVenting != 0 ? 1.0f : 0.0f);
-            plumeMat.SetShaderParameter("u_sim_time", simTimeSec + (p * 0.55f));
+            plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_fume01"), plume.AmberFumeDensity01);
+            plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_spore01"), plume.SporeAroma01);
+            plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_relief01"), plume.IsReliefVenting != 0 ? 1.0f : 0.0f);
+            plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (p * 0.55f));
         }
     }
 

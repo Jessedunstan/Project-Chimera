@@ -43,7 +43,7 @@ public partial class MainWorld
         if (IsRadialHollowEarthActive)
         {
             RenderRadialHollowEarth();
-            t = MarkFrameSection(FrameSection.RadialHollowEarth, t);
+            t = MarkFrameSection(FrameSection.RadialPlanetoidsGrass, t);
         }
         else
         {
@@ -58,6 +58,7 @@ public partial class MainWorld
         UpdateCoastalBeachLife();
         RenderOverworldAndTwinHollowPortalBeacons();
         RenderPhaseEHeroTraversalCombat();
+        RenderDirectionalMelee();
         RenderPhaseEMobileMounts();
         RenderPhaseEFoveatedLod();
         RenderOrbProgression();

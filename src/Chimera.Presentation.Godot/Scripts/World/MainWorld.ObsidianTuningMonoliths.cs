@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Globalization;
 using Godot;
@@ -247,16 +247,16 @@ public partial class MainWorld
             malletPivot.Rotation = new GVector3(0.0f, 0.0f, monolith.MalletSwingAngleRad);
 
             GColor stateTint = SelectMonolithStateTint(monolith.OperationalState, monolith.StrikeMode);
-            obsidianMat.SetShaderParameter("u_wave_amp01", amp01);
-            obsidianMat.SetShaderParameter("u_overtone_ratio", monolith.OvertoneRatio);
-            obsidianMat.SetShaderParameter("u_q_factor01", Math.Clamp(monolith.QualityFactorQ / 90.0f, 0.0f, 1.0f));
-            obsidianMat.SetShaderParameter("u_rune_tint", stateTint);
-            obsidianMat.SetShaderParameter("u_sim_time", simTimeSec + (monolith.MonolithId * 0.45f));
+            obsidianMat.SetShaderParameter(ApparatusUniforms.Get("u_wave_amp01"), amp01);
+            obsidianMat.SetShaderParameter(ApparatusUniforms.Get("u_overtone_ratio"), monolith.OvertoneRatio);
+            obsidianMat.SetShaderParameter(ApparatusUniforms.Get("u_q_factor01"), Math.Clamp(monolith.QualityFactorQ / 90.0f, 0.0f, 1.0f));
+            obsidianMat.SetShaderParameter(ApparatusUniforms.Get("u_rune_tint"), stateTint);
+            obsidianMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (monolith.MonolithId * 0.45f));
 
             float strikeGlow = Math.Clamp(monolith.MalletStrikeTimerSec / 0.42f, 0.0f, 1.0f);
-            bronzeMat.SetShaderParameter("u_strike_glow01", strikeGlow);
-            bronzeMat.SetShaderParameter("u_wave_amp01", amp01);
-            bronzeMat.SetShaderParameter("u_rune_tint", stateTint);
+            bronzeMat.SetShaderParameter(ApparatusUniforms.Get("u_strike_glow01"), strikeGlow);
+            bronzeMat.SetShaderParameter(ApparatusUniforms.Get("u_wave_amp01"), amp01);
+            bronzeMat.SetShaderParameter(ApparatusUniforms.Get("u_rune_tint"), stateTint);
 
             waveHalo.Visible = amp01 > 0.02f;
             if (waveHalo.Visible)
@@ -267,10 +267,10 @@ public partial class MainWorld
                 waveHalo.Scale = new GVector3(haloScale, 1.0f + (0.25f * amp01), haloScale);
                 waveHalo.Rotation = new GVector3(0.0f, simTimeSec * (0.85f * monolith.OvertoneRatio), 0.0f);
 
-                haloMat.SetShaderParameter("u_wave_amp01", amp01);
-                haloMat.SetShaderParameter("u_clarity", 0.35f + (0.95f * MathF.Max(amp01, monolith.ChorusClarity01)));
-                haloMat.SetShaderParameter("u_halo_tint", stateTint);
-                haloMat.SetShaderParameter("u_sim_time", simTimeSec + monolith.StandingWavePhaseRad);
+                haloMat.SetShaderParameter(ApparatusUniforms.Get("u_wave_amp01"), amp01);
+                haloMat.SetShaderParameter(ApparatusUniforms.Get("u_clarity"), 0.35f + (0.95f * MathF.Max(amp01, monolith.ChorusClarity01)));
+                haloMat.SetShaderParameter(ApparatusUniforms.Get("u_halo_tint"), stateTint);
+                haloMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + monolith.StandingWavePhaseRad);
             }
 
             if (injectAcousticsThisFrame && monolith.AcousticPowerWatts > 0.03f && _volumetricAcoustics != null)
@@ -324,10 +324,10 @@ public partial class MainWorld
             GColor oreTint = ore.IsGemOrCrystal != 0
                 ? new GColor(0.55f, 0.94f, 1.00f)
                 : new GColor(1.00f, 0.76f, 0.28f);
-            oreMat.SetShaderParameter("u_wave_amp01", ore.RingingIntensity01);
-            oreMat.SetShaderParameter("u_clarity", 0.45f + ore.RingingIntensity01);
-            oreMat.SetShaderParameter("u_halo_tint", oreTint);
-            oreMat.SetShaderParameter("u_sim_time", simTimeSec + (v * 0.3f));
+            oreMat.SetShaderParameter(ApparatusUniforms.Get("u_wave_amp01"), ore.RingingIntensity01);
+            oreMat.SetShaderParameter(ApparatusUniforms.Get("u_clarity"), 0.45f + ore.RingingIntensity01);
+            oreMat.SetShaderParameter(ApparatusUniforms.Get("u_halo_tint"), oreTint);
+            oreMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (v * 0.3f));
         }
 
         // M2: Sympathetic Rune-Spire Chorus Arcs
@@ -369,10 +369,10 @@ public partial class MainWorld
             GColor chorusTint = link.HasRockOcclusion
                 ? new GColor(0.95f, 0.56f, 0.30f)
                 : new GColor(0.72f, 0.58f, 1.00f);
-            arcMat.SetShaderParameter("u_wave_amp01", Math.Clamp(link.CoupledGainWatts * 0.25f, 0.2f, 1.0f));
-            arcMat.SetShaderParameter("u_clarity", 0.35f + (1.15f * link.ChorusClarity01));
-            arcMat.SetShaderParameter("u_halo_tint", chorusTint);
-            arcMat.SetShaderParameter("u_sim_time", simTimeSec + link.PhaseErrorRad);
+            arcMat.SetShaderParameter(ApparatusUniforms.Get("u_wave_amp01"), Math.Clamp(link.CoupledGainWatts * 0.25f, 0.2f, 1.0f));
+            arcMat.SetShaderParameter(ApparatusUniforms.Get("u_clarity"), 0.35f + (1.15f * link.ChorusClarity01));
+            arcMat.SetShaderParameter(ApparatusUniforms.Get("u_halo_tint"), chorusTint);
+            arcMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + link.PhaseErrorRad);
         }
     }
 

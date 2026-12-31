@@ -290,9 +290,12 @@ public partial class MainWorld
         }
     }
 
+    private int _glitchPatrolAuditFrameCounter;
+
     private void RunThrottledPresentationAudits(GlitchPatrolSnapshotFrame snap, bool hollowActive, bool forceFullSweep = false)
     {
         if (_glitchPatrolEngine == null || snap.ActiveBotCount == 0) return;
+        if (!forceFullSweep && (++_glitchPatrolAuditFrameCounter % 30) != 0) return;
 
         if (hollowActive)
         {
@@ -305,15 +308,17 @@ public partial class MainWorld
                 Rid meshRid = kvp.Value.MeshRid;
                 if (!IsInstanceValid(mi) || !mi.Visible || !meshRid.IsValid) continue;
 
+                ulong cacheKey = ((ulong)(uint)kvp.Key.X << 42) ^ ((ulong)(uint)kvp.Key.Y << 21) ^ (uint)kvp.Key.Z;
+                if (!forceFullSweep && _auditedMeshTriCache.ContainsKey(cacheKey)) continue;
+
                 GVector3 mp = mi.GlobalPosition;
                 if (!FindNearestBotWithinRadius(snap, new SVector3(mp.X + 8.0f, mp.Y + 8.0f, mp.Z + 8.0f), GlitchPatrolAuditRadiusSq, out int nearBot)) continue;
 
                 if (RenderingServer.MeshGetSurfaceCount(meshRid) <= 0) continue;
+                checks++;
                 global::Godot.Collections.Array arrays = RenderingServer.MeshSurfaceGetArrays(meshRid, 0);
-                ulong cacheKey = ((ulong)(uint)kvp.Key.X << 42) ^ ((ulong)(uint)kvp.Key.Y << 21) ^ (uint)kvp.Key.Z;
                 if (AuditSurfaceArraysForBot(mi, arrays, cacheKey, snap, nearBot, forceFullSweep))
                 {
-                    checks++;
                     CheckHollowChunkSeamGaps(kvp.Key, nearBot, snap.Bots[nearBot].Position);
                 }
             }

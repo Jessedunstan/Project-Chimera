@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Globalization;
 using Godot;
@@ -283,11 +283,11 @@ public partial class MainWorld
             ShaderMaterial? conduitMat = _aqueductConduitMaterials[i];
             if (conduitMat != null)
             {
-                conduitMat.SetShaderParameter("u_sim_time", simTimeSec);
-                conduitMat.SetShaderParameter("u_primed_01", node.PrimingProgress01);
-                conduitMat.SetShaderParameter("u_cavitation_01", node.CavitationVaporFraction01);
-                conduitMat.SetShaderParameter("u_silt_01", node.DepositedSiltFraction01);
-                conduitMat.SetShaderParameter("u_integrity_01", node.ConduitIntegrity01);
+                conduitMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec);
+                conduitMat.SetShaderParameter(ApparatusUniforms.Get("u_primed_01"), node.PrimingProgress01);
+                conduitMat.SetShaderParameter(ApparatusUniforms.Get("u_cavitation_01"), node.CavitationVaporFraction01);
+                conduitMat.SetShaderParameter(ApparatusUniforms.Get("u_silt_01"), node.DepositedSiltFraction01);
+                conduitMat.SetShaderParameter(ApparatusUniforms.Get("u_integrity_01"), node.ConduitIntegrity01);
             }
 
             // Animated water stream & weir overflow sheet
@@ -301,10 +301,10 @@ public partial class MainWorld
                 ShaderMaterial? waterMat = _aqueductWaterMaterials[i];
                 if (waterMat != null)
                 {
-                    waterMat.SetShaderParameter("u_sim_time", simTimeSec);
-                    waterMat.SetShaderParameter("u_flow_speed", Math.Clamp(node.FlowVelocityMps, 0.2f, 8.0f));
-                    waterMat.SetShaderParameter("u_silt_01", node.DepositedSiltFraction01);
-                    waterMat.SetShaderParameter("u_cavitation_01", node.CavitationVaporFraction01);
+                    waterMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec);
+                    waterMat.SetShaderParameter(ApparatusUniforms.Get("u_flow_speed"), Math.Clamp(node.FlowVelocityMps, 0.2f, 8.0f));
+                    waterMat.SetShaderParameter(ApparatusUniforms.Get("u_silt_01"), node.DepositedSiltFraction01);
+                    waterMat.SetShaderParameter(ApparatusUniforms.Get("u_cavitation_01"), node.CavitationVaporFraction01);
                 }
             }
 
@@ -329,10 +329,10 @@ public partial class MainWorld
                 ShaderMaterial? jetMat = _aqueductJetMaterials[i];
                 if (jetMat != null)
                 {
-                    jetMat.SetShaderParameter("u_sim_time", simTimeSec);
-                    jetMat.SetShaderParameter("u_flow_speed", node.IsBreached ? 5.5f : 2.6f);
-                    jetMat.SetShaderParameter("u_silt_01", node.IsBreached ? 0.35f : 0.05f);
-                    jetMat.SetShaderParameter("u_cavitation_01", node.IsBreached ? 0.95f : node.CavitationVaporFraction01);
+                    jetMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec);
+                    jetMat.SetShaderParameter(ApparatusUniforms.Get("u_flow_speed"), node.IsBreached ? 5.5f : 2.6f);
+                    jetMat.SetShaderParameter(ApparatusUniforms.Get("u_silt_01"), node.IsBreached ? 0.35f : 0.05f);
+                    jetMat.SetShaderParameter(ApparatusUniforms.Get("u_cavitation_01"), node.IsBreached ? 0.95f : node.CavitationVaporFraction01);
                 }
             }
 

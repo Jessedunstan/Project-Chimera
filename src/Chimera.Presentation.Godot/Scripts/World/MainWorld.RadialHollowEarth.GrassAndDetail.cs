@@ -71,6 +71,39 @@ public partial class MainWorld
     private GVector3 _lastRosetteCamPos;
     private bool _grassAndDetailDirty = true;
 
+    private sealed class RadialGrassRingSliceState
+    {
+        public bool InProgress;
+        public int NextDa;
+        public int BaseA;
+        public int BaseB;
+        public int HalfCells;
+        public int DomAxis;
+        public float DomSign;
+        public float InnerR;
+        public float WaterTableR;
+        public float CellMeters;
+        public float MinDist;
+        public float MaxDist;
+        public int MaxCapacity;
+        public ulong SeedSalt;
+        public GVector3 CamPos;
+        public GVector3 SphereCenter;
+        public int GrassIdx;
+        public GVector3 MinBounds;
+        public GVector3 MaxBounds;
+        public readonly float[] StagingBuffer;
+
+        public RadialGrassRingSliceState(int capacity)
+        {
+            StagingBuffer = new float[capacity * AaaGrassSystem.MultiMeshFloatsPerInstance];
+        }
+    }
+
+    private readonly RadialGrassRingSliceState _radialRingSlice0 = new(AaaGrassSystem.Lod0InstanceCapacity);
+    private readonly RadialGrassRingSliceState _radialRingSlice1 = new(AaaGrassSystem.Lod1InstanceCapacity);
+    private readonly RadialGrassRingSliceState _radialRingSlice2 = new(AaaGrassSystem.Lod2InstanceCapacity);
+
     private void EnsureGrassAndDetailLayersInitialized(GVector3 sphereCenter)
     {
         if (_radialHollowRoot == null || !IsInstanceValid(_radialHollowRoot)) return;
@@ -470,12 +503,12 @@ public partial class MainWorld
         CheckRadialRingMoved(camOff, AaaGrassSystem.Lod1CellMeters, ref _radialGrassLastBaseX1, ref _radialGrassLastBaseY1, ref _radialGrassLastBaseZ1, ref _radialGrassDirty1);
         CheckRadialRingMoved(camOff, AaaGrassSystem.Lod2CellMeters, ref _radialGrassLastBaseX2, ref _radialGrassLastBaseY2, ref _radialGrassLastBaseZ2, ref _radialGrassDirty2);
 
-        // Stagger ring rebuilds (max 1 ring per frame)
-        if (_radialGrassDirty0)
+        // Time-budgeted / row-sliced ring rebuilds (<= 1.1ms/frame steady state)
+        if (_radialGrassDirty0 && !_radialRingSlice0.InProgress)
         {
             _radialGrassDirty0 = false;
-            UpdateRadialAaaGrassRingUnsafe(
-                _radialGrassLod0Mm, _radialGrassBuf0,
+            BeginRadialGrassRingSlice(
+                _radialRingSlice0,
                 camPos, sphereCenter, innerR, waterTableR,
                 domAxis, domSign, camA, camB,
                 AaaGrassSystem.Lod0CellMeters, AaaGrassSystem.Lod0HalfCells,
@@ -483,11 +516,11 @@ public partial class MainWorld
                 AaaGrassSystem.Lod0InstanceCapacity,
                 seedSalt ^ 0x1A2B3C4D5E6F7788UL);
         }
-        else if (_radialGrassDirty1)
+        else if (_radialGrassDirty1 && !_radialRingSlice1.InProgress)
         {
             _radialGrassDirty1 = false;
-            UpdateRadialAaaGrassRingUnsafe(
-                _radialGrassLod1Mm, _radialGrassBuf1,
+            BeginRadialGrassRingSlice(
+                _radialRingSlice1,
                 camPos, sphereCenter, innerR, waterTableR,
                 domAxis, domSign, camA, camB,
                 AaaGrassSystem.Lod1CellMeters, AaaGrassSystem.Lod1HalfCells,
@@ -495,17 +528,30 @@ public partial class MainWorld
                 AaaGrassSystem.Lod1InstanceCapacity,
                 seedSalt ^ 0x2B3C4D5E6F778899UL);
         }
-        else if (_radialGrassDirty2)
+        else if (_radialGrassDirty2 && !_radialRingSlice2.InProgress)
         {
             _radialGrassDirty2 = false;
-            UpdateRadialAaaGrassRingUnsafe(
-                _radialGrassLod2Mm, _radialGrassBuf2,
+            BeginRadialGrassRingSlice(
+                _radialRingSlice2,
                 camPos, sphereCenter, innerR, waterTableR,
                 domAxis, domSign, camA, camB,
                 AaaGrassSystem.Lod2CellMeters, AaaGrassSystem.Lod2HalfCells,
                 AaaGrassSystem.Lod2MinDistMeters, AaaGrassSystem.Lod2MaxDistMeters,
                 AaaGrassSystem.Lod2InstanceCapacity,
                 seedSalt ^ 0x3C4D5E6F778899AAUL);
+        }
+
+        if (_radialRingSlice0.InProgress)
+        {
+            StepRadialGrassRingSlice(_radialGrassLod0Mm, _radialGrassBuf0, _radialRingSlice0);
+        }
+        else if (_radialRingSlice1.InProgress)
+        {
+            StepRadialGrassRingSlice(_radialGrassLod1Mm, _radialGrassBuf1, _radialRingSlice1);
+        }
+        else if (_radialRingSlice2.InProgress)
+        {
+            StepRadialGrassRingSlice(_radialGrassLod2Mm, _radialGrassBuf2, _radialRingSlice2);
         }
 
         if (_radialVolcanicRosetteMultiMesh != null &&
@@ -617,9 +663,8 @@ public partial class MainWorld
         mat.SetShaderParameter(AaaGrassSystem.UniformActorPos2, actorPos2);
     }
 
-    private void UpdateRadialAaaGrassRingUnsafe(
-        MultiMesh mm,
-        float[] bulkBuffer,
+    private static void BeginRadialGrassRingSlice(
+        RadialGrassRingSliceState state,
         GVector3 camPos,
         GVector3 sphereCenter,
         float innerR,
@@ -635,11 +680,51 @@ public partial class MainWorld
         int maxCapacity,
         ulong seedSalt)
     {
-        int baseA = (int)MathF.Floor(camA / cellMeters);
-        int baseB = (int)MathF.Floor(camB / cellMeters);
+        state.InProgress = true;
+        state.NextDa = -halfCells;
+        state.BaseA = (int)MathF.Floor(camA / cellMeters);
+        state.BaseB = (int)MathF.Floor(camB / cellMeters);
+        state.HalfCells = halfCells;
+        state.DomAxis = domAxis;
+        state.DomSign = domSign;
+        state.InnerR = innerR;
+        state.WaterTableR = waterTableR;
+        state.CellMeters = cellMeters;
+        state.MinDist = minDist;
+        state.MaxDist = maxDist;
+        state.MaxCapacity = maxCapacity;
+        state.SeedSalt = seedSalt;
+        state.CamPos = camPos;
+        state.SphereCenter = sphereCenter;
+        state.GrassIdx = 0;
+        state.MinBounds = new GVector3(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity);
+        state.MaxBounds = new GVector3(float.NegativeInfinity, float.NegativeInfinity, float.NegativeInfinity);
+    }
 
-        float paddedMin = MathF.Max(0.0f, minDist - cellMeters * 1.5f);
-        float paddedMax = maxDist + cellMeters * 1.5f;
+    private void StepRadialGrassRingSlice(
+        MultiMesh mm,
+        float[] liveBuffer,
+        RadialGrassRingSliceState state)
+    {
+        long startTicks = System.Diagnostics.Stopwatch.GetTimestamp();
+        double budgetMs = mm.VisibleInstanceCount == 0 ? 4.0 : 1.1;
+        long budgetTicks = (long)(budgetMs * System.Diagnostics.Stopwatch.Frequency / 1000.0);
+
+        int baseA = state.BaseA;
+        int baseB = state.BaseB;
+        int halfCells = state.HalfCells;
+        int domAxis = state.DomAxis;
+        float domSign = state.DomSign;
+        float innerR = state.InnerR;
+        float waterTableR = state.WaterTableR;
+        float cellMeters = state.CellMeters;
+        GVector3 camPos = state.CamPos;
+        GVector3 sphereCenter = state.SphereCenter;
+        int maxCapacity = state.MaxCapacity;
+        ulong seedSalt = state.SeedSalt;
+
+        float paddedMin = MathF.Max(0.0f, state.MinDist - cellMeters * 1.5f);
+        float paddedMax = state.MaxDist + cellMeters * 1.5f;
         float paddedMinSq = paddedMin * paddedMin;
         float paddedMaxSq = paddedMax * paddedMax;
         float quickMaxSq = (paddedMax + 2.0f * cellMeters) * (paddedMax + 2.0f * cellMeters);
@@ -648,104 +733,106 @@ public partial class MainWorld
         bool hasBeaches = innerR >= 100.0f;
         float beachMinR = waterTableR - 4.0f;
 
-        GVector3 minBounds = new(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity);
-        GVector3 maxBounds = new(float.NegativeInfinity, float.NegativeInfinity, float.NegativeInfinity);
-        int grassIdx = 0;
+        GVector3 minBounds = state.MinBounds;
+        GVector3 maxBounds = state.MaxBounds;
+        int grassIdx = state.GrassIdx;
+        float[] bulkBuffer = state.StagingBuffer;
 
-        for (int dA = -halfCells; dA <= halfCells && grassIdx < maxCapacity; dA++)
+        for (; state.NextDa <= halfCells && grassIdx < maxCapacity; state.NextDa++)
         {
+            int dA = state.NextDa;
             int iA = baseA + dA;
             float colA = (iA + 0.5f) * cellMeters;
             float minAbsA = iA >= 0 ? iA * cellMeters : MathF.Abs((iA + 1) * cellMeters);
 
-            for (int dB = -halfCells; dB <= halfCells && grassIdx < maxCapacity; dB++)
+            bool lockEntered = _radialHollowLoop != null && System.Threading.Monitor.TryEnter(_radialHollowLock);
+            VoxelWorld? world = lockEntered ? _radialHollowLoop!.World : null;
+            try
             {
-                int iB = baseB + dB;
-                float colB = (iB + 0.5f) * cellMeters;
-                float minAbsB = iB >= 0 ? iB * cellMeters : MathF.Abs((iB + 1) * cellMeters);
-                if ((minAbsA * minAbsA) + (minAbsB * minAbsB) > maxAllowedRSq) continue;
-
-                float remColSq = (innerR * innerR) - (colA * colA) - (colB * colB);
-                if (remColSq <= 1.0f) continue;
-
-                float cDomGuess = domSign * MathF.Sqrt(remColSq);
-                SVector3 guessOff = domAxis switch
+                for (int dB = -halfCells; dB <= halfCells && grassIdx < maxCapacity; dB++)
                 {
-                    0 => new SVector3(cDomGuess, colA, colB),
-                    1 => new SVector3(colA, cDomGuess, colB),
-                    _ => new SVector3(colA, colB, cDomGuess)
-                };
-                float approxSurfR = HollowSphereGenerator.EvaluateLocalInnerRadius(in _radialHollowConfig, SVector3.Normalize(guessOff));
-                float remSurfSq = (approxSurfR * approxSurfR) - (colA * colA) - (colB * colB);
-                if (remSurfSq <= 0.0f && (approxSurfR * approxSurfR) - (minAbsA * minAbsA) - (minAbsB * minAbsB) <= 0.0f)
-                {
-                    continue;
-                }
+                    int iB = baseB + dB;
+                    float colB = (iB + 0.5f) * cellMeters;
+                    float minAbsB = iB >= 0 ? iB * cellMeters : MathF.Abs((iB + 1) * cellMeters);
+                    if ((minAbsA * minAbsA) + (minAbsB * minAbsB) > maxAllowedRSq) continue;
 
-                float cDomSurf = domSign * MathF.Sqrt(MathF.Max(0.0f, remSurfSq));
-                int iDomCenter = (int)MathF.Floor(cDomSurf / cellMeters);
+                    float remColSq = (innerR * innerR) - (colA * colA) - (colB * colB);
+                    if (remColSq <= 1.0f) continue;
 
-                for (int dDom = -3; dDom <= 3 && grassIdx < maxCapacity; dDom++)
-                {
-                    int iDom = iDomCenter + dDom;
-                    int ix = domAxis == 0 ? iDom : iA;
-                    int iy = domAxis == 0 ? iA : (domAxis == 1 ? iDom : iB);
-                    int iz = domAxis == 2 ? iDom : iB;
-
-                    ulong h = HashRadialGrassCell3D(seedSalt, ix, iy, iz);
-                    float u3 = ((h >> 48) & 0xFFFFUL) / 65535.0f;
-                    if (u3 <= 0.14f) continue;
-
-                    float u0 = (h & 0xFFFFUL) / 65535.0f;
-                    float u1 = ((h >> 16) & 0xFFFFUL) / 65535.0f;
-                    float u2 = ((h >> 32) & 0xFFFFUL) / 65535.0f;
-
-                    SVector3 cellPos = new(
-                        (ix + 0.05f + 0.90f * u0) * cellMeters,
-                        (iy + 0.05f + 0.90f * u1) * cellMeters,
-                        (iz + 0.05f + 0.90f * u2) * cellMeters);
-
-                    float qDx = (sphereCenter.X + cellPos.X) - camPos.X;
-                    float qDy = (sphereCenter.Y + cellPos.Y) - camPos.Y;
-                    float qDz = (sphereCenter.Z + cellPos.Z) - camPos.Z;
-                    if ((qDx * qDx) + (qDy * qDy) + (qDz * qDz) > quickMaxSq) continue;
-
-                    float rCellSq = cellPos.LengthSquared();
-                    if (rCellSq < 1.0f) continue;
-                    float rCell = MathF.Sqrt(rCellSq);
-                    if (MathF.Abs(rCell - approxSurfR) > cellMeters * 1.45f) continue;
-
-                    SVector3 cellDir = cellPos / rCell;
-                    float surfR = HollowSphereGenerator.EvaluateLocalInnerRadius(in _radialHollowConfig, cellDir);
-                    SVector3 surfacePt = cellDir * surfR;
-
-                    // Continuous 3D world-space cell ownership (zero octant boundary teleportation)
-                    if ((int)MathF.Floor(surfacePt.X / cellMeters) != ix ||
-                        (int)MathF.Floor(surfacePt.Y / cellMeters) != iy ||
-                        (int)MathF.Floor(surfacePt.Z / cellMeters) != iz)
+                    float cDomGuess = domSign * MathF.Sqrt(remColSq);
+                    SVector3 guessOff = domAxis switch
+                    {
+                        0 => new SVector3(cDomGuess, colA, colB),
+                        1 => new SVector3(colA, cDomGuess, colB),
+                        _ => new SVector3(colA, colB, cDomGuess)
+                    };
+                    float approxSurfR = HollowSphereGenerator.EvaluateLocalInnerRadius(in _radialHollowConfig, SVector3.Normalize(guessOff));
+                    float remSurfSq = (approxSurfR * approxSurfR) - (colA * colA) - (colB * colB);
+                    if (remSurfSq <= 0.0f && (approxSurfR * approxSurfR) - (minAbsA * minAbsA) - (minAbsB * minAbsB) <= 0.0f)
                     {
                         continue;
                     }
 
-                    if (surfR > waterTableR - 0.15f) continue;
-                    if (hasBeaches && surfR >= beachMinR) continue;
+                    float cDomSurf = domSign * MathF.Sqrt(MathF.Max(0.0f, remSurfSq));
+                    int iDomCenter = (int)MathF.Floor(cDomSurf / cellMeters);
 
-                    GVector3 wPos = sphereCenter + new GVector3(surfacePt.X, surfacePt.Y, surfacePt.Z);
-                    float distSq = wPos.DistanceSquaredTo(camPos);
-                    if (distSq > paddedMaxSq || distSq < paddedMinSq) continue;
-
-                    float inwardH = innerR - surfR;
-                    if (inwardH > rockPeakStart) continue;
-
-                    HollowTerrainMicroclimate micro = HollowSphereGenerator.EvaluateMicroclimateAt(in _radialHollowConfig, cellDir);
-                    if (micro.Slope01 > 0.42f) continue;
-                    if (micro.Biome == HollowBiomeKind.VolcanicBasalt || micro.Biome == HollowBiomeKind.SunlitMesa) continue;
-                    if (micro.Talus01 > 0.42f && micro.Fertility01 < 0.35f) continue;
-
-                    bool lockEntered = _radialHollowLoop != null && System.Threading.Monitor.TryEnter(_radialHollowLock);
-                    VoxelWorld? world = lockEntered ? _radialHollowLoop!.World : null;
-                    try
+                    for (int dDom = -3; dDom <= 3 && grassIdx < maxCapacity; dDom++)
                     {
+                        int iDom = iDomCenter + dDom;
+                        int ix = domAxis == 0 ? iDom : iA;
+                        int iy = domAxis == 0 ? iA : (domAxis == 1 ? iDom : iB);
+                        int iz = domAxis == 2 ? iDom : iB;
+
+                        ulong h = HashRadialGrassCell3D(seedSalt, ix, iy, iz);
+                        float u3 = ((h >> 48) & 0xFFFFUL) / 65535.0f;
+                        if (u3 <= 0.14f) continue;
+
+                        float u0 = (h & 0xFFFFUL) / 65535.0f;
+                        float u1 = ((h >> 16) & 0xFFFFUL) / 65535.0f;
+                        float u2 = ((h >> 32) & 0xFFFFUL) / 65535.0f;
+
+                        SVector3 cellPos = new(
+                            (ix + 0.05f + 0.90f * u0) * cellMeters,
+                            (iy + 0.05f + 0.90f * u1) * cellMeters,
+                            (iz + 0.05f + 0.90f * u2) * cellMeters);
+
+                        float qDx = (sphereCenter.X + cellPos.X) - camPos.X;
+                        float qDy = (sphereCenter.Y + cellPos.Y) - camPos.Y;
+                        float qDz = (sphereCenter.Z + cellPos.Z) - camPos.Z;
+                        if ((qDx * qDx) + (qDy * qDy) + (qDz * qDz) > quickMaxSq) continue;
+
+                        float rCellSq = cellPos.LengthSquared();
+                        if (rCellSq < 1.0f) continue;
+                        float rCell = MathF.Sqrt(rCellSq);
+                        if (MathF.Abs(rCell - approxSurfR) > cellMeters * 1.45f) continue;
+
+                        SVector3 cellDir = cellPos / rCell;
+                        float surfR = HollowSphereGenerator.EvaluateLocalInnerRadius(in _radialHollowConfig, cellDir);
+                        SVector3 surfacePt = cellDir * surfR;
+
+                        // Continuous 3D world-space cell ownership (zero octant boundary teleportation)
+                        if ((int)MathF.Floor(surfacePt.X / cellMeters) != ix ||
+                            (int)MathF.Floor(surfacePt.Y / cellMeters) != iy ||
+                            (int)MathF.Floor(surfacePt.Z / cellMeters) != iz)
+                        {
+                            continue;
+                        }
+
+                        if (surfR > waterTableR - 0.15f) continue;
+                        if (hasBeaches && surfR >= beachMinR) continue;
+
+                        GVector3 wPos = sphereCenter + new GVector3(surfacePt.X, surfacePt.Y, surfacePt.Z);
+                        float distSq = wPos.DistanceSquaredTo(camPos);
+                        if (distSq > paddedMaxSq || distSq < paddedMinSq) continue;
+
+                        float inwardH = innerR - surfR;
+                        if (inwardH > rockPeakStart) continue;
+
+                        HollowTerrainMicroclimate micro = HollowSphereGenerator.EvaluateMicroclimateAt(in _radialHollowConfig, cellDir);
+                        if (micro.Slope01 > 0.42f) continue;
+                        if (micro.Biome == HollowBiomeKind.VolcanicBasalt || micro.Biome == HollowBiomeKind.SunlitMesa) continue;
+                        if (micro.Talus01 > 0.42f && micro.Fertility01 < 0.35f) continue;
+
                         if (!EvaluateRadialTerrainSurfaceAndNormal(
                             in _radialHollowConfig,
                             sphereCenter,
@@ -789,20 +876,32 @@ public partial class MainWorld
                         if (instOrigin.Y > maxBounds.Y) maxBounds.Y = instOrigin.Y;
                         if (instOrigin.Z > maxBounds.Z) maxBounds.Z = instOrigin.Z;
                     }
-                    finally
-                    {
-                        if (lockEntered) System.Threading.Monitor.Exit(_radialHollowLock);
-                    }
                 }
+            }
+            finally
+            {
+                if (lockEntered) System.Threading.Monitor.Exit(_radialHollowLock);
+            }
+
+            if ((System.Diagnostics.Stopwatch.GetTimestamp() - startTicks) >= budgetTicks)
+            {
+                state.NextDa++;
+                state.GrassIdx = grassIdx;
+                state.MinBounds = minBounds;
+                state.MaxBounds = maxBounds;
+                return;
             }
         }
 
+        state.InProgress = false;
+        state.GrassIdx = grassIdx;
+        Array.Copy(bulkBuffer, liveBuffer, bulkBuffer.Length);
         mm.VisibleInstanceCount = grassIdx;
         if (grassIdx > 0)
         {
             GVector3 pad = new(1.5f, 1.5f, 1.5f);
             mm.CustomAabb = new Aabb(minBounds - pad, (maxBounds - minBounds) + pad * 2.0f);
-            RenderingServer.MultimeshSetBuffer(mm.GetRid(), bulkBuffer);
+            RenderingServer.MultimeshSetBuffer(mm.GetRid(), liveBuffer);
         }
         else
         {

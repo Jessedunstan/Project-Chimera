@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Globalization;
 using Godot;
@@ -326,21 +326,21 @@ public partial class MainWorld
             float brakeHeat01 = Math.Clamp((v.BrakeShoeHeatK - BasaltUpdraftVaneEngine.AmbientCavernTempK) / 280.0f, 0.0f, 1.0f);
             float weave01 = v.IsWeaving ? Math.Clamp(v.WeaveProgress01, 0.1f, 1.0f) : 0.0f;
 
-            chimneyMat.SetShaderParameter("u_heat01", heat01);
-            chimneyMat.SetShaderParameter("u_cowl01", v.CowlAperture01);
-            chimneyMat.SetShaderParameter("u_sim_time", simTimeSec + (v.VaneId * 0.3f));
+            chimneyMat.SetShaderParameter(ApparatusUniforms.Get("u_heat01"), heat01);
+            chimneyMat.SetShaderParameter(ApparatusUniforms.Get("u_cowl01"), v.CowlAperture01);
+            chimneyMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (v.VaneId * 0.3f));
 
-            sailMat.SetShaderParameter("u_feather01", v.FeatherAngle01);
-            sailMat.SetShaderParameter("u_updraft01", updraft01);
-            sailMat.SetShaderParameter("u_sim_time", simTimeSec + (v.VaneId * 0.4f));
+            sailMat.SetShaderParameter(ApparatusUniforms.Get("u_feather01"), v.FeatherAngle01);
+            sailMat.SetShaderParameter(ApparatusUniforms.Get("u_updraft01"), updraft01);
+            sailMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (v.VaneId * 0.4f));
 
-            flywheelMat.SetShaderParameter("u_brake01", v.GovernorBrakeEngagement01);
-            flywheelMat.SetShaderParameter("u_brake_heat01", brakeHeat01);
-            flywheelMat.SetShaderParameter("u_sim_time", simTimeSec + (v.VaneId * 0.5f));
+            flywheelMat.SetShaderParameter(ApparatusUniforms.Get("u_brake01"), v.GovernorBrakeEngagement01);
+            flywheelMat.SetShaderParameter(ApparatusUniforms.Get("u_brake_heat01"), brakeHeat01);
+            flywheelMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (v.VaneId * 0.5f));
 
-            loomMat.SetShaderParameter("u_weave01", weave01);
-            loomMat.SetShaderParameter("u_grade_idx", (float)v.WeaveGrade);
-            loomMat.SetShaderParameter("u_sim_time", simTimeSec + (v.VaneId * 0.6f));
+            loomMat.SetShaderParameter(ApparatusUniforms.Get("u_weave01"), weave01);
+            loomMat.SetShaderParameter(ApparatusUniforms.Get("u_grade_idx"), (float)v.WeaveGrade);
+            loomMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (v.VaneId * 0.6f));
 
             // Geothermal chimney throat light
             hearthLight.Visible = heat01 > 0.08f;
@@ -400,10 +400,10 @@ public partial class MainWorld
             plumeMesh.GlobalPosition = new GVector3(plume.Origin.X, plume.Origin.Y, plume.Origin.Z);
             plumeMesh.Scale = new GVector3(radius, height, radius);
 
-            plumeMat.SetShaderParameter("u_draft01", plume.DraftDensity01);
-            plumeMat.SetShaderParameter("u_heat01", plume.ThermalGlow01);
-            plumeMat.SetShaderParameter("u_is_surge", plume.IsSurgePlume != 0 ? 1.0f : 0.0f);
-            plumeMat.SetShaderParameter("u_sim_time", simTimeSec + (p * 0.42f));
+            plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_draft01"), plume.DraftDensity01);
+            plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_heat01"), plume.ThermalGlow01);
+            plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_is_surge"), plume.IsSurgePlume != 0 ? 1.0f : 0.0f);
+            plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (p * 0.42f));
         }
     }
 

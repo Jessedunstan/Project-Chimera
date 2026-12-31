@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Globalization;
 using Godot;
@@ -216,30 +216,30 @@ public partial class MainWorld
                 0.0f,
                 1.0f);
 
-            brickMat.SetShaderParameter("u_brick_heat01", brickHeat01);
-            brickMat.SetShaderParameter("u_ash_clog01", kiln.FlueAshClog01);
-            brickMat.SetShaderParameter("u_quench01", kiln.SteamBurstIntensity01);
-            brickMat.SetShaderParameter("u_sim_time", simTimeSec + (kiln.KilnId * 0.4f));
+            brickMat.SetShaderParameter(ApparatusUniforms.Get("u_brick_heat01"), brickHeat01);
+            brickMat.SetShaderParameter(ApparatusUniforms.Get("u_ash_clog01"), kiln.FlueAshClog01);
+            brickMat.SetShaderParameter(ApparatusUniforms.Get("u_quench01"), kiln.SteamBurstIntensity01);
+            brickMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (kiln.KilnId * 0.4f));
 
             // Articulated tuyere draft-shutter swings and slides open smoothly
             shutter.Position = new GVector3(0.0f, 0.34f + (0.28f * kiln.TuyereShutterOpen01), 0.94f);
             shutter.Rotation = new GVector3(-kiln.TuyereShutterOpen01 * 0.52f, 0.0f, 0.0f);
-            shutterMat.SetShaderParameter("u_shutter_open01", kiln.TuyereShutterOpen01);
-            shutterMat.SetShaderParameter("u_brick_heat01", brickHeat01);
+            shutterMat.SetShaderParameter(ApparatusUniforms.Get("u_shutter_open01"), kiln.TuyereShutterOpen01);
+            shutterMat.SetShaderParameter(ApparatusUniforms.Get("u_brick_heat01"), brickHeat01);
 
             // Runic slag cupel sits in hearth cradle and tilts when skimming/tapping
             cupel.Position = new GVector3(-0.78f, 0.46f, 0.72f);
             cupel.Rotation = new GVector3(kiln.CupelTiltingAngleRad, 0.0f, 0.0f);
-            cupelMat.SetShaderParameter("u_brick_heat01", brickHeat01);
-            cupelMat.SetShaderParameter("u_molten01", kiln.MoltenPoolFraction01);
-            cupelMat.SetShaderParameter("u_slag_sep01", kiln.SlagTapFraction01);
-            cupelMat.SetShaderParameter("u_sim_time", simTimeSec);
+            cupelMat.SetShaderParameter(ApparatusUniforms.Get("u_brick_heat01"), brickHeat01);
+            cupelMat.SetShaderParameter(ApparatusUniforms.Get("u_molten01"), kiln.MoltenPoolFraction01);
+            cupelMat.SetShaderParameter(ApparatusUniforms.Get("u_slag_sep01"), kiln.SlagTapFraction01);
+            cupelMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec);
 
             // Ceramic glaze vessels on side hearth shelf show progressive vitrification sheen
-            glazeMat.SetShaderParameter("u_vitrify01", kiln.GlazeVitrification01);
-            glazeMat.SetShaderParameter("u_luster01", kiln.GlazeLuster01);
-            glazeMat.SetShaderParameter("u_brick_heat01", brickHeat01);
-            glazeMat.SetShaderParameter("u_sim_time", simTimeSec);
+            glazeMat.SetShaderParameter(ApparatusUniforms.Get("u_vitrify01"), kiln.GlazeVitrification01);
+            glazeMat.SetShaderParameter(ApparatusUniforms.Get("u_luster01"), kiln.GlazeLuster01);
+            glazeMat.SetShaderParameter(ApparatusUniforms.Get("u_brick_heat01"), brickHeat01);
+            glazeMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec);
 
             int showVessels = Math.Clamp(kiln.GlazeBatchCount > 0 ? kiln.GlazeBatchCount : kiln.VitrifiedVesselCount, 0, 4);
             for (int v = 0; v < 4; v++)
@@ -286,10 +286,10 @@ public partial class MainWorld
                 (plume.FlueTempK - CinderCrucibleKilnEngine.AmbientCavernTempK) / 820.0f,
                 0.0f,
                 1.0f);
-            plumeMat.SetShaderParameter("u_steam01", plume.SteamDensity01);
-            plumeMat.SetShaderParameter("u_ash01", plume.AshDensity01);
-            plumeMat.SetShaderParameter("u_flue_heat01", flueHeat01);
-            plumeMat.SetShaderParameter("u_sim_time", simTimeSec + (p * 0.6f));
+            plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_steam01"), plume.SteamDensity01);
+            plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_ash01"), plume.AshDensity01);
+            plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_flue_heat01"), flueHeat01);
+            plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (p * 0.6f));
         }
     }
 

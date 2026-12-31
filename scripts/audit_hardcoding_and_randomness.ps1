@@ -48,7 +48,7 @@ foreach ($file in $rngFiles) {
 foreach ($entry in $cachedSimFiles) {
     $file = $entry.File
     $lines = $entry.Lines
-    $isSim = $file.FullName -match '[/\\](Chimera\.Core|Staging)[/\\]' -and $file.Name -notmatch 'Exporter|Importer|Cli|Tool|PlayerSessionState'
+    $isSim = $file.FullName -match '[/\\](Chimera\.Core|Staging)[/\\]' -and $file.Name -notmatch 'Exporter|Importer|Cli|Tool|^PlayerSessionState\.cs$'
     $isWorldConfigSeed = $file.Name -eq "WorldConfig.cs"
     for ($i = 0; $i -lt $lines.Count; $i++) {
         $line = $lines[$i]
@@ -154,7 +154,7 @@ if (Test-Path $mainWorldFile) {
     $mainWorldFiles = Get-ChildItem -Path (Split-Path $mainWorldFile) -Filter 'MainWorld*.cs' | Sort-Object Name
 }
 foreach ($mwFile in $mainWorldFiles) {
-    $mwRaw = Get-Content $mwFile.FullName -Raw
+    $mwRaw = Get-Content $mwFile.FullName -Raw -Encoding UTF8
     if ([string]::IsNullOrWhiteSpace($mwRaw)) { continue }
     $mwLines = (Strip-CsCommentsAndStrings $mwRaw) -split "\r?\n"
     for ($i = 0; $i -lt $mwLines.Count; $i++) {
@@ -165,7 +165,11 @@ foreach ($mwFile in $mainWorldFiles) {
                 ($line -match "Key\.H\b" -and $line -match "fate\.Path\s*!=\s*HeroFatePath\.None") -or
                 ($line -match "Key\.G\b" -and $line -match "fate\.IsSpiritForm")
             )
-            if ($isLegitAfterlifeGameplay) { continue }
+            # Law VIII: Allow explicitly state-gated DirectionalMelee off-hand throwable binding in MainWorld.DirectionalMelee.cs ([G] ThrowOffHand).
+            $isLegitDirectionalMeleeGameplay = ($mwFile.Name -eq "MainWorld.DirectionalMelee.cs") -and (
+                $line -match "Key\.G\b" -and $line -match "HeroBodyCanAct\("
+            )
+            if ($isLegitAfterlifeGameplay -or $isLegitDirectionalMeleeGameplay) { continue }
             $violations += [PSCustomObject]@{
                 Category = "Banned Debug Hotkey"
                 Severity = "HIGH (Law VIII Violation)"

@@ -24,7 +24,7 @@ public partial class MainWorld
     private const int FarLodMaxNodes = 1024;
     private const int FarLodMaxLeafSlots = 160;
     private const int FarLodMaxBuildsPerFrame = 2;
-    private const int FarLodWarmupBuildsPerFrame = 24;
+    private const int FarLodWarmupBuildsPerFrame = 4;
 
     private struct FarLodNode
     {
@@ -93,6 +93,10 @@ public partial class MainWorld
     private readonly GColor[] _farLodCols = new GColor[FarLodTotalVertCount];
     private readonly GVector2[] _farLodUvs = new GVector2[FarLodTotalVertCount];
     private readonly GVector2[] _farLodUv2s = new GVector2[FarLodTotalVertCount];
+    private volatile bool _farLodAsyncInFlight;
+    private volatile bool _farLodAsyncReady;
+    private int _farLodAsyncNodeIdx = -1;
+    private int _farLodAsyncSlotIdx = -1;
     private readonly int[] _farLodIndices = BuildFarLodPatchIndices();
     private readonly global::Godot.Collections.Array _farLodMeshArrays = CreateRadialMeshArrayBuffer();
 
@@ -219,7 +223,13 @@ public partial class MainWorld
 
         _farLodFrameCounter++;
         _farLodBuildsThisFrame = 0;
-        int buildLimit = _farLodFrameCounter <= 3 ? FarLodWarmupBuildsPerFrame : FarLodMaxBuildsPerFrame;
+        if (_farLodAsyncReady)
+        {
+            UploadFarLodPatchFromBuffers(_farLodAsyncNodeIdx, _farLodAsyncSlotIdx);
+            _farLodAsyncReady = false;
+            _farLodAsyncInFlight = false;
+        }
+        int buildLimit = _farLodFrameCounter <= 2 ? FarLodWarmupBuildsPerFrame : FarLodMaxBuildsPerFrame;
 
         Span<Plane> frustum = stackalloc Plane[5];
         ExtractZeroAllocFrustumPlanes(cam, frustum);
@@ -297,6 +307,26 @@ public partial class MainWorld
         int slotIdx = _farLodNodes[nodeIdx].SlotIndex;
         if (slotIdx < 0 || _farLodSlots[slotIdx].NodeIndex != nodeIdx)
         {
+            if (_farLodFrameCounter > 2)
+            {
+                if (_farLodAsyncInFlight || _farLodAsyncReady)
+                {
+                    return false;
+                }
+                slotIdx = AllocateFarLodSlot(nodeIdx);
+                if (slotIdx < 0) return false;
+                _farLodAsyncNodeIdx = nodeIdx;
+                _farLodAsyncSlotIdx = slotIdx;
+                _farLodAsyncInFlight = true;
+                FarLodNode nodeCopy = _farLodNodes[nodeIdx];
+                HollowSphereConfig cfgCopy = _radialHollowConfig;
+                System.Threading.Tasks.Task.Run(() =>
+                {
+                    BuildFarLodPatchCpu(in nodeCopy, in cfgCopy);
+                    _farLodAsyncReady = true;
+                });
+                return false;
+            }
             if (_farLodBuildsThisFrame >= buildLimit)
             {
                 return false;
@@ -335,14 +365,19 @@ public partial class MainWorld
 
     private void BuildAndUploadFarLodPatch(int nodeIdx, int slotIdx)
     {
-        ref readonly FarLodNode node = ref _farLodNodes[nodeIdx];
+        BuildFarLodPatchCpu(in _farLodNodes[nodeIdx], in _radialHollowConfig);
+        UploadFarLodPatchFromBuffers(nodeIdx, slotIdx);
+    }
+
+    private void BuildFarLodPatchCpu(in FarLodNode node, in HollowSphereConfig cfg)
+    {
         SVector3 fn = s_farLodFaceNormals[node.Face];
         SVector3 fu = s_farLodFaceU[node.Face];
         SVector3 fv = s_farLodFaceV[node.Face];
-        SVector3 center = _radialHollowConfig.SphereCenter;
-        float waterTableR = _radialHollowConfig.InnerRadius + 0.35f;
-        float rockStartH = MathF.Max(26.0f, _radialHollowConfig.ReliefAmplitude * 0.55f);
-        float snowStartH = MathF.Max(48.0f, _radialHollowConfig.ReliefAmplitude * 0.88f);
+        SVector3 center = cfg.SphereCenter;
+        float waterTableR = cfg.InnerRadius + 0.35f;
+        float rockStartH = MathF.Max(26.0f, cfg.ReliefAmplitude * 0.55f);
+        float snowStartH = MathF.Max(48.0f, cfg.ReliefAmplitude * 0.88f);
         float uSpan = node.UMax - node.UMin;
         float eps = Math.Clamp(uSpan * 0.04f, 0.0012f, 0.025f);
         float patchBias = Math.Clamp((1.0f / (1 << node.Level)) * 4.2f, 0.35f, 5.5f);
@@ -355,22 +390,22 @@ public partial class MainWorld
             {
                 float tu = node.UMin + (uSpan * ix / (FarLodGridSize - 1));
                 SVector3 dir = SVector3.Normalize(fn + (fu * tu) + (fv * tv));
-                float localR = HollowSphereGenerator.EvaluateLocalInnerRadius(in _radialHollowConfig, dir);
+                float localR = HollowSphereGenerator.EvaluateLocalInnerRadius(in cfg, dir);
                 float shellR = localR + patchBias;
                 SVector3 worldPos = center + (dir * shellR);
 
                 SVector3 epsU = SVector3.Normalize(dir + (fu * eps));
                 SVector3 epsV = SVector3.Normalize(dir + (fv * eps));
                 SVector3 p0 = dir * localR;
-                SVector3 pU = epsU * HollowSphereGenerator.EvaluateLocalInnerRadius(in _radialHollowConfig, epsU);
-                SVector3 pV = epsV * HollowSphereGenerator.EvaluateLocalInnerRadius(in _radialHollowConfig, epsV);
+                SVector3 pU = epsU * HollowSphereGenerator.EvaluateLocalInnerRadius(in cfg, epsU);
+                SVector3 pV = epsV * HollowSphereGenerator.EvaluateLocalInnerRadius(in cfg, epsV);
                 SVector3 geomN = SVector3.Cross(pU - p0, pV - p0);
                 if (SVector3.Dot(geomN, -dir) < 0.0f) geomN = -geomN;
                 SVector3 nInward = geomN.LengthSquared() > 1e-8f ? SVector3.Normalize(geomN) : -dir;
 
-                float inwardH = _radialHollowConfig.InnerRadius - localR;
+                float inwardH = cfg.InnerRadius - localR;
                 float slope = 1.0f - Math.Clamp(SVector3.Dot(nInward, -dir), 0.0f, 1.0f);
-                HollowBiomeKind biome = HollowSphereGenerator.EvaluateBiomeAt(in _radialHollowConfig, dir, out _, out float moist, out _);
+                HollowBiomeKind biome = HollowSphereGenerator.EvaluateBiomeAt(in cfg, dir, out _, out float moist, out _);
                 bool isWater = localR > waterTableR;
                 SVector3 rgb = EvaluateFarLodSurfaceColor(biome, localR, waterTableR, inwardH, rockStartH, snowStartH, moist, slope);
 
@@ -393,7 +428,11 @@ public partial class MainWorld
             CopySkirtVertex(i * FarLodGridSize, skLeft + i, center, skirtDepth);
             CopySkirtVertex((i * FarLodGridSize) + (FarLodGridSize - 1), skRight + i, center, skirtDepth);
         }
+    }
 
+    private void UploadFarLodPatchFromBuffers(int nodeIdx, int slotIdx)
+    {
+        if (slotIdx < 0 || slotIdx >= FarLodMaxLeafSlots) return;
         Rid rid = _farLodSlots[slotIdx].MeshRid;
         RenderingServer.MeshClear(rid);
         _farLodMeshArrays[(int)Mesh.ArrayType.Vertex] = Variant.CreateFrom(_farLodVerts.AsSpan());

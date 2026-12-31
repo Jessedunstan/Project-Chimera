@@ -13,6 +13,7 @@ public partial class MainWorld
     private readonly object _detonateObserverLock = new();
     private System.Numerics.Vector3 _detonateObserverPos;
     private bool _hasDetonateObserverPos;
+    private readonly List<ChunkMeshData> _meshHandoffBatch = new(64);
 
     /// <summary>Moves the chunk streaming center to the hero, the possessed creature or the Commander target.</summary>
     private void UpdateStreamingCenter()
@@ -85,31 +86,31 @@ public partial class MainWorld
 
         // Lossless Chunk Mesh Handoff: Drain all remeshed chunk meshes from the 60Hz worker thread.
         // Guarantees zero dropped chunks, zero missing terrain holes, and immediate appearance of placed blocks!
-        List<ChunkMeshData>? immediateMeshBatch = null;
+        _meshHandoffBatch.Clear();
         while (_completedChunkMeshes.TryDequeue(out var meshData))
         {
-            immediateMeshBatch ??= new List<ChunkMeshData>();
-            immediateMeshBatch.Add(meshData);
+            _meshHandoffBatch.Add(meshData);
             TrackFoveaChunkMesh(meshData);
         }
-        if (immediateMeshBatch != null)
+        if (_meshHandoffBatch.Count > 0)
         {
-            if (immediateMeshBatch.Count <= 8)
+            if (_meshHandoffBatch.Count <= 8)
             {
                 // Immediate GPU update for interactive player block placement & mining
-                for (int i = 0; i < immediateMeshBatch.Count; i++)
+                for (int i = 0; i < _meshHandoffBatch.Count; i++)
                 {
-                    _voxelPresentation.ApplyChunkMesh(immediateMeshBatch[i]);
+                    _voxelPresentation.ApplyChunkMesh(_meshHandoffBatch[i]);
                 }
             }
             else
             {
-                for (int i = 0; i < immediateMeshBatch.Count; i++)
+                for (int i = 0; i < _meshHandoffBatch.Count; i++)
                 {
-                    _voxelPresentation.EnqueueMeshUpload(immediateMeshBatch[i]);
+                    _voxelPresentation.EnqueueMeshUpload(_meshHandoffBatch[i]);
                 }
                 _voxelPresentation.ProcessQueuedMeshUploads();
             }
+            _meshHandoffBatch.Clear();
         }
     }
 }

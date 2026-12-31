@@ -75,6 +75,12 @@ Every game Project Chimera draws mechanics/worldgen from MUST have its own dedic
 | **Elden Ring** | **Golden Erdtree Canopy & Graveyard Plateau** | Colossal luminous world-tree, golden leaf-fall, catacomb entrances, ancient stone monoliths. |
 | **Teardown** | **Quarry & Timber-Frame Stronghold** | Stress-coupled destructible micro-voxel masonry, flammable timber beams, multi-route heist/demolition compounds. |
 
+### 2.1 Biome Rollout Priority & Transition Rules
+1. **Tier 1 (Immediate Vertical Slice):** `DF Mountainhome & Deep Caverns` (underground backbone), `Ardenfall Windswept Alien Plains & Ruins`, `Ardenfall Stormy Flooded Wetlands & Fungal Mire`.
+2. **Tier 2 (Hazard & Traversal Coupling):** `Rain World Cyclopean Aqueducts & Shelters`, `Rain World Shaded Bioluminescent Sump`, `Crimson Desert Pywel Highlands & Sky-Stone Peaks`.
+3. **Tier 3 (Structural & Storyteller Diversity):** `Quarry & Timber-Frame Stronghold` (Teardown stress-coupled masonry), `RimWorld Frontier Scrubland & Ancient Vaults`, `Voxel Overworld & Deep-Slate Karst`, `Golden Erdtree Canopy & Graveyard Plateau`, `DF Haunted / Terrifying Tundra & Savanna`.
+- **Anti-Clashing Boundary Law:** Adjacent biomes blend elevation/soil smoothly via continuous noise gradients, but flora, weather cycles, and modular ruin palettes remain strictly biome-locked so alien swamp fungi never bleed into arid highlands.
+
 ---
 
 ## 3. Seed-Driven Modular Buildings, Dungeons, Ruins & Great Walls
@@ -85,11 +91,11 @@ All world structures MUST generate from **combinatorial voxel modules** driven b
    - Parametric/voxel modules (halls, corridors, stairwells, ramps, archways, towers, wall segments, gatehouses, bridges, collapsed ruin variants, vertical shafts) with typed **Connection Sockets** (width, height, elevation delta, material palette).
 2. **Elevation-Adaptive Stitching:**
    - Modules automatically adapt to terrain slope and Z-level changes (stepped stairs, buttress plinths, retaining walls, arches) so modules clip together cleanly in millions of combinations with zero floating blocks (Law IV).
-3. **Strict 4-Pass Generation Pipeline:**
-   - **Pass 1 — Macro Placement & Affinity:** Structures prefer specific **biomes, Z-levels, and terrain features** (e.g., Great Walls along mountain ridges/choke points; Dwarven/Ruin Dungeons deep underground; Sunken Shrines in Wetlands; Watchtowers on peaks).
-   - **Pass 2 — Structural Socket Assembly & Decay:** Recursive socket clipping + elevation-adaptive connectors + ruin weathering/collapse pass.
-   - **Pass 3 — Enemy & Trap Population (Before Loot):** Spawn biome- and structure-appropriate enemies, patrols, and traps first.
-   - **Pass 4 — Causal Loot & Environmental Storytelling:** Loot spawn probability and tier scale directly from Pass 3 enemy presence and Pass 1/2 access difficulty (guarded areas = vastly higher loot chance; magic-gated areas = dead mage + spellbook/drawers/arcane chest).
+3. **Strict 4-Pass Generation Pipeline (Priority-Ordered & Budgeted):**
+   - **Pass 1 — Macro Placement & Affinity (Priority 1, `<0.4ms`/region):** Structures query `GetSurfaceElevation` + `BiomeId` + Z-level (Great Walls on mountain ridges/chokes; Dwarven/Ruin Dungeons deep underground; Sunken Shrines in Wetlands; Watchtowers on peaks) using deterministic region seed hashes.
+   - **Pass 2 — Structural Socket Assembly & Decay (Priority 2, `<0.8ms`/chunk):** Recursive socket clipping + elevation-adaptive stone plinth/buttress grounding (zero floating blocks, Law IV) + weather/erosion decay pass before any entities spawn.
+   - **Pass 3 — Enemy & Trap Population (Priority 3, Before Loot):** Spawn biome- and structure-appropriate enemies, patrols, alarm sentries, and mechanical/runic traps first, computing an exact **Threat Score** per room/chamber.
+   - **Pass 4 — Causal Loot & Environmental Storytelling (Priority 4):** Loot spawn probability, tier, and storytelling props (e.g., fallen mage + spellbook/arcane chest in magic-gated rooms) scale directly from Pass 3 Threat Score and Pass 1/2 access difficulty—zero unguarded high-tier loot, zero random junk.
 
 ---
 

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Globalization;
 using Godot;
@@ -247,21 +247,21 @@ public partial class MainWorld
             float syncGlow01 = Math.Clamp(clock.RuneSyncClarity01, 0.0f, 1.0f);
             GColor cadenceTint = SelectClockCadenceTint(clock.OperationalState, clock.CadenceMode);
 
-            graniteMat.SetShaderParameter("u_tremor01", clock.SeismicTremorIntensity01);
-            graniteMat.SetShaderParameter("u_sync_glow01", syncGlow01);
-            graniteMat.SetShaderParameter("u_rune_tint", cadenceTint);
-            graniteMat.SetShaderParameter("u_sim_time", simTimeSec);
+            graniteMat.SetShaderParameter(ApparatusUniforms.Get("u_tremor01"), clock.SeismicTremorIntensity01);
+            graniteMat.SetShaderParameter(ApparatusUniforms.Get("u_sync_glow01"), syncGlow01);
+            graniteMat.SetShaderParameter(ApparatusUniforms.Get("u_rune_tint"), cadenceTint);
+            graniteMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec);
 
-            bronzeMat.SetShaderParameter("u_wind01", clock.TorsionWind01);
-            bronzeMat.SetShaderParameter("u_bell_ring01", bellRing01);
+            bronzeMat.SetShaderParameter(ApparatusUniforms.Get("u_wind01"), clock.TorsionWind01);
+            bronzeMat.SetShaderParameter(ApparatusUniforms.Get("u_bell_ring01"), bellRing01);
 
-            hgMat.SetShaderParameter("u_hg_fill01", clock.QuicksilverFill01);
-            hgMat.SetShaderParameter("u_hg_temp01", hgTemp01);
-            hgMat.SetShaderParameter("u_sim_time", simTimeSec + (clock.ClockId * 0.4f));
+            hgMat.SetShaderParameter(ApparatusUniforms.Get("u_hg_fill01"), clock.QuicksilverFill01);
+            hgMat.SetShaderParameter(ApparatusUniforms.Get("u_hg_temp01"), hgTemp01);
+            hgMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (clock.ClockId * 0.4f));
 
-            bellMat.SetShaderParameter("u_bell_ring01", bellRing01);
-            bellMat.SetShaderParameter("u_rune_tint", cadenceTint);
-            bellMat.SetShaderParameter("u_sim_time", simTimeSec + (clock.ClockId * 0.7f));
+            bellMat.SetShaderParameter(ApparatusUniforms.Get("u_bell_ring01"), bellRing01);
+            bellMat.SetShaderParameter(ApparatusUniforms.Get("u_rune_tint"), cadenceTint);
+            bellMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (clock.ClockId * 0.7f));
 
             // Articulated pendulum rod & liquid quicksilver bob
             float lengthScale = Math.Clamp(clock.EffectiveLengthM / QuicksilverPendulumClockEngine.DefaultNominalLengthM, 0.55f, 1.85f);
@@ -355,9 +355,9 @@ public partial class MainWorld
             GColor linkTint = link.HasRockOcclusion
                 ? new GColor(0.92f, 0.56f, 0.28f)
                 : new GColor(0.76f, 0.90f, 1.00f);
-            arcMat.SetShaderParameter("u_sync_tint", linkTint);
-            arcMat.SetShaderParameter("u_clarity", 0.35f + (1.20f * link.SyncClarity01));
-            arcMat.SetShaderParameter("u_sim_time", simTimeSec + link.PhaseErrorRad);
+            arcMat.SetShaderParameter(ApparatusUniforms.Get("u_sync_tint"), linkTint);
+            arcMat.SetShaderParameter(ApparatusUniforms.Get("u_clarity"), 0.35f + (1.20f * link.SyncClarity01));
+            arcMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + link.PhaseErrorRad);
         }
     }
 

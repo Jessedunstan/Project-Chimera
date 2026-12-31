@@ -53,6 +53,12 @@ public partial class MainWorld
             return;
         }
 
+        if (TryHandleDirectionalMeleeInput(@event))
+        {
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+
         // 1. Interactive Voxel Mining & Placing in 3D / Commander Multi-Block Drag Designations
         if (@event is InputEventMouseButton mb)
         {

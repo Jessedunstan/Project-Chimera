@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Globalization;
 using Godot;
@@ -194,9 +194,9 @@ public partial class MainWorld
             float glowEnergy = node.Status == SylvanResonatorStatus.SapDepleted
                 ? 0.08f
                 : 0.45f + (1.45f * node.HarmonicAmplitude01);
-            crystalMat.SetShaderParameter("u_amber_tint", statusTint);
-            crystalMat.SetShaderParameter("u_glow_energy", glowEnergy);
-            crystalMat.SetShaderParameter("u_sim_time", simTimeSec);
+            crystalMat.SetShaderParameter(ApparatusUniforms.Get("u_amber_tint"), statusTint);
+            crystalMat.SetShaderParameter(ApparatusUniforms.Get("u_glow_energy"), glowEnergy);
+            crystalMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec);
 
             if (refreshLabels)
             {
@@ -248,9 +248,9 @@ public partial class MainWorld
             GColor arcTint = arc.HasStoneAttenuation
                 ? new GColor(0.88f, 0.62f, 0.24f)
                 : new GColor(0.56f, 0.94f, 0.42f);
-            arcMat.SetShaderParameter("u_vein_tint", arcTint);
-            arcMat.SetShaderParameter("u_pulse_strength", 0.35f + (1.15f * arc.CouplingStrength01));
-            arcMat.SetShaderParameter("u_sim_time", simTimeSec + arc.PhaseOffsetRad);
+            arcMat.SetShaderParameter(ApparatusUniforms.Get("u_vein_tint"), arcTint);
+            arcMat.SetShaderParameter(ApparatusUniforms.Get("u_pulse_strength"), 0.35f + (1.15f * arc.CouplingStrength01));
+            arcMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + arc.PhaseOffsetRad);
         }
     }
 

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Globalization;
 using Godot;
@@ -211,18 +211,18 @@ public partial class MainWorld
             needle.Rotation = new GVector3(node.GimbalInnerPitchRad * 0.85f, node.NeedleBearingRad, 0.0f);
 
             GColor needleTint = SelectAstrolabeStateTint(node.OperationalState);
-            plinthMat.SetShaderParameter("u_pulse_energy", node.SurveyPulseEnergy01);
-            plinthMat.SetShaderParameter("u_sim_time", simTimeSec + (node.AstrolabeId * 0.45f));
+            plinthMat.SetShaderParameter(ApparatusUniforms.Get("u_pulse_energy"), node.SurveyPulseEnergy01);
+            plinthMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (node.AstrolabeId * 0.45f));
 
-            vernierMat.SetShaderParameter("u_vernier_tint", new GColor(0.92f, 0.74f, 0.32f));
-            vernierMat.SetShaderParameter("u_calibration", node.CalibrationIntegrity01);
-            vernierMat.SetShaderParameter("u_drift_warning", node.HasLeyDriftWarning != 0 ? node.LeyDriftWarning01 : 0.0f);
-            vernierMat.SetShaderParameter("u_sim_time", simTimeSec + (node.AstrolabeId * 0.55f));
+            vernierMat.SetShaderParameter(ApparatusUniforms.Get("u_vernier_tint"), new GColor(0.92f, 0.74f, 0.32f));
+            vernierMat.SetShaderParameter(ApparatusUniforms.Get("u_calibration"), node.CalibrationIntegrity01);
+            vernierMat.SetShaderParameter(ApparatusUniforms.Get("u_drift_warning"), node.HasLeyDriftWarning != 0 ? node.LeyDriftWarning01 : 0.0f);
+            vernierMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (node.AstrolabeId * 0.55f));
 
-            needleMat.SetShaderParameter("u_needle_tint", needleTint);
-            needleMat.SetShaderParameter("u_vein_richness", node.TriangulatedVeinRichness01);
-            needleMat.SetShaderParameter("u_pulse_energy", node.SurveyPulseEnergy01);
-            needleMat.SetShaderParameter("u_sim_time", simTimeSec + (node.AstrolabeId * 0.70f));
+            needleMat.SetShaderParameter(ApparatusUniforms.Get("u_needle_tint"), needleTint);
+            needleMat.SetShaderParameter(ApparatusUniforms.Get("u_vein_richness"), node.TriangulatedVeinRichness01);
+            needleMat.SetShaderParameter(ApparatusUniforms.Get("u_pulse_energy"), node.SurveyPulseEnergy01);
+            needleMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (node.AstrolabeId * 0.70f));
 
             if (refreshLabels)
             {
@@ -282,9 +282,9 @@ public partial class MainWorld
                 : chord.TargetsOreVein
                     ? new GColor(0.98f, 0.80f, 0.34f)
                     : new GColor(0.46f, 0.86f, 1.00f);
-            chordMat.SetShaderParameter("u_chord_tint", chordTint);
-            chordMat.SetShaderParameter("u_confidence", 0.35f + (1.10f * chord.TriangulationConfidence01));
-            chordMat.SetShaderParameter("u_sim_time", simTimeSec + chord.PhaseOffsetRad);
+            chordMat.SetShaderParameter(ApparatusUniforms.Get("u_chord_tint"), chordTint);
+            chordMat.SetShaderParameter(ApparatusUniforms.Get("u_confidence"), 0.35f + (1.10f * chord.TriangulationConfidence01));
+            chordMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + chord.PhaseOffsetRad);
         }
     }
 

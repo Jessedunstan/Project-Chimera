@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Globalization;
 using Godot;
@@ -218,9 +218,9 @@ public partial class MainWorld
             float pressure01 = Math.Clamp(organ.WindchestPressurePa / BasaltBellowsOrganEngine.ReliefValvePressurePa, 0.0f, 1.0f);
             GColor chordTint = SelectBasaltOrganChordTint(organ.OperationalState, organ.ChordMode);
 
-            chestMat.SetShaderParameter("u_magma_heat01", heat01);
-            chestMat.SetShaderParameter("u_pressure01", pressure01);
-            chestMat.SetShaderParameter("u_sim_time", simTimeSec);
+            chestMat.SetShaderParameter(ApparatusUniforms.Get("u_magma_heat01"), heat01);
+            chestMat.SetShaderParameter(ApparatusUniforms.Get("u_pressure01"), pressure01);
+            chestMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec);
 
             // Twin pleated bellows animate out-of-phase to keep continuous windchest pressure
             float leftScaleY = 0.55f + (0.65f * organ.BellowsCompression01);
@@ -230,13 +230,13 @@ public partial class MainWorld
             rightBellows.Scale = new GVector3(1.0f, rightScaleY, 1.0f);
             rightBellows.Rotation = new GVector3(0.0f, 0.0f, -(organ.BellowsCompression01 - 0.5f) * 0.14f);
 
-            bellowsMat.SetShaderParameter("u_compression01", organ.BellowsCompression01);
-            bellowsMat.SetShaderParameter("u_heat01", heat01);
+            bellowsMat.SetShaderParameter(ApparatusUniforms.Get("u_compression01"), organ.BellowsCompression01);
+            bellowsMat.SetShaderParameter(ApparatusUniforms.Get("u_heat01"), heat01);
 
-            pipeMat.SetShaderParameter("u_reed_amp01", organ.ReedVibrationAmplitude01);
-            pipeMat.SetShaderParameter("u_heat01", heat01);
-            pipeMat.SetShaderParameter("u_chord_tint", chordTint);
-            pipeMat.SetShaderParameter("u_sim_time", simTimeSec + (organ.OrganId * 0.5f));
+            pipeMat.SetShaderParameter(ApparatusUniforms.Get("u_reed_amp01"), organ.ReedVibrationAmplitude01);
+            pipeMat.SetShaderParameter(ApparatusUniforms.Get("u_heat01"), heat01);
+            pipeMat.SetShaderParameter(ApparatusUniforms.Get("u_chord_tint"), chordTint);
+            pipeMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (organ.OrganId * 0.5f));
 
             // 7 stepped basalt reed pipes respond to pressure and harmonic reed vibration
             for (int p = 0; p < BasaltBellowsOrganEngine.PipesPerOrgan; p++)
@@ -318,9 +318,9 @@ public partial class MainWorld
             GColor linkTint = link.HasRockOcclusion
                 ? new GColor(0.95f, 0.45f, 0.24f)
                 : new GColor(1.00f, 0.68f, 0.28f);
-            arcMat.SetShaderParameter("u_chorus_tint", linkTint);
-            arcMat.SetShaderParameter("u_clarity", 0.35f + (1.25f * link.ResonanceClarity01));
-            arcMat.SetShaderParameter("u_sim_time", simTimeSec + link.PhaseOffsetRad);
+            arcMat.SetShaderParameter(ApparatusUniforms.Get("u_chorus_tint"), linkTint);
+            arcMat.SetShaderParameter(ApparatusUniforms.Get("u_clarity"), 0.35f + (1.25f * link.ResonanceClarity01));
+            arcMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + link.PhaseOffsetRad);
         }
     }
 
@@ -550,7 +550,7 @@ public partial class MainWorld
             (stops & BasaltOrganStopRank.SubBassBourdon16) != 0 ? "16'" : string.Empty,
             (stops & BasaltOrganStopRank.PrincipalDiapason8) != 0 ? "8'" : string.Empty,
             (stops & BasaltOrganStopRank.ForgeOctave4) != 0 ? "4'" : string.Empty,
-            (stops & BasaltOrganStopRank.QuicksilverTwelfth) != 0 ? "2⅔'" : string.Empty,
+            (stops & BasaltOrganStopRank.QuicksilverTwelfth) != 0 ? "2â…”'" : string.Empty,
             (stops & BasaltOrganStopRank.EmberFifteenth2) != 0 ? "2'" : string.Empty);
     }
 

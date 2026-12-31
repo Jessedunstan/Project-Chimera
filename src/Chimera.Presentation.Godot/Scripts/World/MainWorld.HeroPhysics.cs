@@ -886,6 +886,9 @@ public partial class MainWorld
             }
         }
 
+        // 11b. Phase 10A Directional Melee sparring duelist targets
+        ResolveDirectionalMeleeHeroCollision();
+
         // 12. Co-op Airship OBB Voxel Hull & Relative-Frame Deck Walking
         ResolveCoopAirshipDeckCollision();
 

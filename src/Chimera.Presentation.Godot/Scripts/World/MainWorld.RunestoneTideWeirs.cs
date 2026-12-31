@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Globalization;
 using Godot;
@@ -326,38 +326,38 @@ public partial class MainWorld
             ShaderMaterial? basaltMat = _tideWeirBasaltMaterials[i];
             if (basaltMat != null)
             {
-                basaltMat.SetShaderParameter("u_sim_time", simTimeSec);
-                basaltMat.SetShaderParameter("u_strain_01", strain01);
-                basaltMat.SetShaderParameter("u_silt_01", node.SiltCrestAccumulation01);
+                basaltMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec);
+                basaltMat.SetShaderParameter(ApparatusUniforms.Get("u_strain_01"), strain01);
+                basaltMat.SetShaderParameter(ApparatusUniforms.Get("u_silt_01"), node.SiltCrestAccumulation01);
             }
 
             ShaderMaterial? glyphMat = _tideWeirGlyphMaterials[i];
             if (glyphMat != null)
             {
-                glyphMat.SetShaderParameter("u_sim_time", simTimeSec);
-                glyphMat.SetShaderParameter("u_rune_glow_01", Math.Clamp(0.25f + (discharge01 * 0.55f) + (node.SluiceHammerCharge01 * 0.35f), 0.20f, 1.0f));
-                glyphMat.SetShaderParameter("u_surge_01", surge01);
+                glyphMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec);
+                glyphMat.SetShaderParameter(ApparatusUniforms.Get("u_rune_glow_01"), Math.Clamp(0.25f + (discharge01 * 0.55f) + (node.SluiceHammerCharge01 * 0.35f), 0.20f, 1.0f));
+                glyphMat.SetShaderParameter(ApparatusUniforms.Get("u_surge_01"), surge01);
             }
 
             ShaderMaterial? bronzeMat = _tideWeirBronzeMaterials[i];
             if (bronzeMat != null)
             {
-                bronzeMat.SetShaderParameter("u_sim_time", simTimeSec);
-                bronzeMat.SetShaderParameter("u_surge_01", surge01);
+                bronzeMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec);
+                bronzeMat.SetShaderParameter(ApparatusUniforms.Get("u_surge_01"), surge01);
             }
 
             ShaderMaterial? waterMat = _tideWeirWaterMaterials[i];
             if (waterMat != null)
             {
-                waterMat.SetShaderParameter("u_sim_time", simTimeSec);
-                waterMat.SetShaderParameter("u_discharge_01", discharge01);
-                waterMat.SetShaderParameter("u_surge_01", surge01);
+                waterMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec);
+                waterMat.SetShaderParameter(ApparatusUniforms.Get("u_discharge_01"), discharge01);
+                waterMat.SetShaderParameter(ApparatusUniforms.Get("u_surge_01"), surge01);
             }
 
             ShaderMaterial? siltMat = _tideWeirSiltMaterials[i];
             if (siltMat != null)
             {
-                siltMat.SetShaderParameter("u_silt_01", node.SiltCrestAccumulation01);
+                siltMat.SetShaderParameter(ApparatusUniforms.Get("u_silt_01"), node.SiltCrestAccumulation01);
             }
 
             if (refreshLabels && _tideWeirLabels[i] != null)

@@ -309,27 +309,27 @@ public partial class MainWorld
             float slag01 = w.SlagCrustLoad01;
             float exchange01 = Math.Clamp(w.HeatExchangedWatts / 12000.0f, 0.0f, 1.0f);
 
-            channelMat.SetShaderParameter("u_flow01", flow01);
-            channelMat.SetShaderParameter("u_heat01", heat01);
-            channelMat.SetShaderParameter("u_sim_time", simTimeSec + (w.WheelId * 0.25f));
+            channelMat.SetShaderParameter(ApparatusUniforms.Get("u_flow01"), flow01);
+            channelMat.SetShaderParameter(ApparatusUniforms.Get("u_heat01"), heat01);
+            channelMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (w.WheelId * 0.25f));
 
-            magmaMat.SetShaderParameter("u_flow01", flow01);
-            magmaMat.SetShaderParameter("u_viscosity01", viscosity01);
-            magmaMat.SetShaderParameter("u_heat01", heat01);
-            magmaMat.SetShaderParameter("u_sim_time", simTimeSec + (w.WheelId * 0.35f));
+            magmaMat.SetShaderParameter(ApparatusUniforms.Get("u_flow01"), flow01);
+            magmaMat.SetShaderParameter(ApparatusUniforms.Get("u_viscosity01"), viscosity01);
+            magmaMat.SetShaderParameter(ApparatusUniforms.Get("u_heat01"), heat01);
+            magmaMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (w.WheelId * 0.35f));
 
-            wheelMat.SetShaderParameter("u_slag01", slag01);
-            wheelMat.SetShaderParameter("u_heat01", heat01);
-            wheelMat.SetShaderParameter("u_brake01", w.BrakeEngaged != 0 ? 1.0f : 0.0f);
-            wheelMat.SetShaderParameter("u_sim_time", simTimeSec + (w.WheelId * 0.45f));
+            wheelMat.SetShaderParameter(ApparatusUniforms.Get("u_slag01"), slag01);
+            wheelMat.SetShaderParameter(ApparatusUniforms.Get("u_heat01"), heat01);
+            wheelMat.SetShaderParameter(ApparatusUniforms.Get("u_brake01"), w.BrakeEngaged != 0 ? 1.0f : 0.0f);
+            wheelMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (w.WheelId * 0.45f));
 
-            exchangerMat.SetShaderParameter("u_exchange01", exchange01);
-            exchangerMat.SetShaderParameter("u_heat01", heat01);
-            exchangerMat.SetShaderParameter("u_sim_time", simTimeSec + (w.WheelId * 0.55f));
+            exchangerMat.SetShaderParameter(ApparatusUniforms.Get("u_exchange01"), exchange01);
+            exchangerMat.SetShaderParameter(ApparatusUniforms.Get("u_heat01"), heat01);
+            exchangerMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (w.WheelId * 0.55f));
 
-            flumeMat.SetShaderParameter("u_slag_flow01", Math.Clamp(w.SlagChiselPulse01 + (slag01 * 0.35f), 0.0f, 1.0f));
-            flumeMat.SetShaderParameter("u_heat01", heat01);
-            flumeMat.SetShaderParameter("u_sim_time", simTimeSec + (w.WheelId * 0.65f));
+            flumeMat.SetShaderParameter(ApparatusUniforms.Get("u_slag_flow01"), Math.Clamp(w.SlagChiselPulse01 + (slag01 * 0.35f), 0.0f, 1.0f));
+            flumeMat.SetShaderParameter(ApparatusUniforms.Get("u_heat01"), heat01);
+            flumeMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (w.WheelId * 0.65f));
 
             magmaLight.Visible = heat01 > 0.12f && w.IsWaterQuenched == 0;
             if (magmaLight.Visible)
@@ -355,14 +355,20 @@ public partial class MainWorld
 
             if (refreshLabels)
             {
-                string inspectTag = w.WheelId == _inspectedMagmaSiphonWheelId ? " [INSPECTED]" : string.Empty;
-                string anchorTag = w.IsAnchoredInBasalt != 0 ? "BASALT-SEATED" : "LOOSE-BED";
-                label.Position = new GVector3(0.0f, 4.35f, 0.0f);
-                label.Text =
-                    $"MAGMA SIPHON WHEEL #{w.WheelId} [{w.OperationalState} | {w.Discipline}]{inspectTag}\n" +
-                    $"Head={w.ConvectionHeadPressureKPa:F1}kPa | Magma={w.ReservoirMagmaTempK:F0}K ({w.MagmaMassFlowKgPerSec:F1}kg/s) | Valve={w.SiphonValveAperture01:P0} | {anchorTag}\n" +
-                    $"Wheel={w.AngularVelocityRadPerSec:F2}rad/s | Power={w.ShaftPowerWatts:F0}W | Exchanger={w.HeatExchangedWatts * 0.001f:F1}kJ/s (Plume {w.PlumeDraftVelocityMps:F1}m/s)\n" +
-                    $"ObsidianSlag={w.SlagCrustThicknessMm:F1}mm [{w.SlagState}] | Shed={w.TotalObsidianSlagShedKg:F1}kg ({w.SlagShardCountShed} shards)";
+                GVector3 camPos = _cameraController?.HeroPosition ?? GVector3.Zero;
+                bool nearCamera = root.GlobalPosition.DistanceSquaredTo(camPos) <= 32.0f * 32.0f;
+                label.Visible = nearCamera;
+                if (nearCamera)
+                {
+                    string inspectTag = w.WheelId == _inspectedMagmaSiphonWheelId ? " [INSPECTED]" : string.Empty;
+                    string anchorTag = w.IsAnchoredInBasalt != 0 ? "BASALT-SEATED" : "LOOSE-BED";
+                    label.Position = new GVector3(0.0f, 4.35f, 0.0f);
+                    label.Text =
+                        $"MAGMA SIPHON WHEEL #{w.WheelId} [{w.OperationalState} | {w.Discipline}]{inspectTag}\n" +
+                        $"Head={w.ConvectionHeadPressureKPa:F1}kPa | Magma={w.ReservoirMagmaTempK:F0}K ({w.MagmaMassFlowKgPerSec:F1}kg/s) | Valve={w.SiphonValveAperture01:P0} | {anchorTag}\n" +
+                        $"Wheel={w.AngularVelocityRadPerSec:F2}rad/s | Power={w.ShaftPowerWatts:F0}W | Exchanger={w.HeatExchangedWatts * 0.001f:F1}kJ/s (Plume {w.PlumeDraftVelocityMps:F1}m/s)\n" +
+                        $"ObsidianSlag={w.SlagCrustThicknessMm:F1}mm [{w.SlagState}] | Shed={w.TotalObsidianSlagShedKg:F1}kg ({w.SlagShardCountShed} shards)";
+                }
             }
         }
 
@@ -388,10 +394,10 @@ public partial class MainWorld
             plumeMesh.GlobalPosition = new GVector3(plume.Origin.X, plume.Origin.Y, plume.Origin.Z);
             plumeMesh.Scale = new GVector3(radius, height, radius);
 
-            plumeMat.SetShaderParameter("u_draft01", plume.DraftDensity01);
-            plumeMat.SetShaderParameter("u_heat01", plume.ThermalGlow01);
-            plumeMat.SetShaderParameter("u_is_surge", plume.IsSurgePlume != 0 ? 1.0f : 0.0f);
-            plumeMat.SetShaderParameter("u_sim_time", simTimeSec + (p * 0.37f));
+            plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_draft01"), plume.DraftDensity01);
+            plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_heat01"), plume.ThermalGlow01);
+            plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_is_surge"), plume.IsSurgePlume != 0 ? 1.0f : 0.0f);
+            plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (p * 0.37f));
         }
 
         // Render Shed Obsidian Slag Shards travelling down the angled slag flume
@@ -416,8 +422,8 @@ public partial class MainWorld
             shardMesh.Rotation = new GVector3(shard.AgeSec * 2.4f, shard.AgeSec * 1.7f, 0.0f);
             shardMesh.Scale = new GVector3(scale, scale * 0.72f, scale);
 
-            shardMat.SetShaderParameter("u_glow01", shard.Glow01);
-            shardMat.SetShaderParameter("u_sim_time", simTimeSec + (s * 0.19f));
+            shardMat.SetShaderParameter(ApparatusUniforms.Get("u_glow01"), shard.Glow01);
+            shardMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (s * 0.19f));
         }
     }
 

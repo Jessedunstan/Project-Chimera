@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Globalization;
 using Godot;
@@ -206,9 +206,9 @@ public partial class MainWorld
             float sealGlow = gate.SealState == ObsidianGateSealState.UnsealedDormant
                 ? 0.14f
                 : 0.48f + (1.55f * gate.RuneSealCharge01);
-            sealMat.SetShaderParameter("u_seal_tint", sealTint);
-            sealMat.SetShaderParameter("u_glow_energy", sealGlow);
-            sealMat.SetShaderParameter("u_sim_time", simTimeSec);
+            sealMat.SetShaderParameter(ApparatusUniforms.Get("u_seal_tint"), sealTint);
+            sealMat.SetShaderParameter(ApparatusUniforms.Get("u_glow_energy"), sealGlow);
+            sealMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec);
 
             // Shimmering cavern light-barrier plane inside archway aperture
             bool showBarrier = gate.IsBarrierEngaged != 0 && gate.LightBarrierIntegrity01 > 0.04f;
@@ -223,10 +223,10 @@ public partial class MainWorld
                 GColor barrierTint = gate.IsDeterringIntrusion
                     ? new GColor(0.92f, 0.46f, 0.98f)
                     : new GColor(0.44f, 0.82f, 1.00f);
-                barrierMat.SetShaderParameter("u_barrier_tint", barrierTint);
-                barrierMat.SetShaderParameter("u_barrier_integrity", gate.LightBarrierIntegrity01);
-                barrierMat.SetShaderParameter("u_mist_atten", gate.ShadowMistAttenuation01);
-                barrierMat.SetShaderParameter("u_sim_time", simTimeSec + (gate.GateId * 0.65f));
+                barrierMat.SetShaderParameter(ApparatusUniforms.Get("u_barrier_tint"), barrierTint);
+                barrierMat.SetShaderParameter(ApparatusUniforms.Get("u_barrier_integrity"), gate.LightBarrierIntegrity01);
+                barrierMat.SetShaderParameter(ApparatusUniforms.Get("u_mist_atten"), gate.ShadowMistAttenuation01);
+                barrierMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (gate.GateId * 0.65f));
             }
 
             if (refreshLabels)
@@ -280,9 +280,9 @@ public partial class MainWorld
             GColor beamTint = beam.HasTerrainOcclusion
                 ? new GColor(0.68f, 0.40f, 0.92f)
                 : new GColor(0.52f, 0.88f, 1.00f);
-            beamMat.SetShaderParameter("u_beam_tint", beamTint);
-            beamMat.SetShaderParameter("u_clarity", 0.35f + (1.20f * beam.RefractionClarity01));
-            beamMat.SetShaderParameter("u_sim_time", simTimeSec + beam.PhaseOffsetRad);
+            beamMat.SetShaderParameter(ApparatusUniforms.Get("u_beam_tint"), beamTint);
+            beamMat.SetShaderParameter(ApparatusUniforms.Get("u_clarity"), 0.35f + (1.20f * beam.RefractionClarity01));
+            beamMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + beam.PhaseOffsetRad);
         }
     }
 
