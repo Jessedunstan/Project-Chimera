@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using Chimera.Core.Common;
 using Chimera.Core.Ecology;
@@ -666,6 +666,8 @@ public partial class MainWorld
             StepMithrilBellowsPumps(microTick);
             StepGlacialBrineSluices(microTick);
             StepBasaltUpdraftVanes(microTick);
+            StepMagmaSiphonWheels(microTick);
+            StepRunestoneResonanceBells(microTick);
         }
     }
 

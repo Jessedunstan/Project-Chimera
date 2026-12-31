@@ -66,7 +66,9 @@
         "branch_shaun_aether_kiln_retorts",
         "branch_shaun_basalt_updraft_vanes",
         "branch_shaun_magma_siphon_wheels",
-        "branch_shaun_runestone_resonance_bells"
+        "branch_shaun_runestone_resonance_bells",
+        "branch_shaun_aether_sluice_lockgates",
+        "branch_shaun_obsidian_bellows_blastfurnaces"
       ],
       "lanePaths": [
         "src/Chimera.Core/",
@@ -1203,7 +1205,7 @@
       "id": "branch_shaun_magma_siphon_wheels",
       "branchName": "feat/shaun-magma-siphon-wheels",
       "title": "Magma Siphon Paddlewheels, Basalt Heat Exchangers & Obsidian Slag Flumes",
-      "status": "OPEN_FOR_SHAUN",
+      "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
@@ -1223,7 +1225,7 @@
       "id": "branch_shaun_runestone_resonance_bells",
       "branchName": "feat/shaun-runestone-resonance-bells",
       "title": "Runestone Resonance Bells, Cavern Acoustic Beacons & Echo-Ward Chimes",
-      "status": "OPEN_FOR_SHAUN",
+      "status": "MERGED_ON_MAIN",
       "owner": "SHAUN",
       "prerequisites": ["trunk_main"],
       "unlocks": [],
@@ -1235,6 +1237,46 @@
       "milestones": [
         "M1: Pure C# 0-GC RunestoneResonanceBellEngine with cast-bronze rune bells, pendulum strikers & cavern acoustic wave propagation",
         "M2: Couple cavern echo-wave damping, harmonic shatter thresholds & ward-chime morale aura to VoxelWorld, VolumetricAcoustics & CausalFluxBus",
+        "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
+      ],
+      "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
+    },
+    {
+      "id": "branch_shaun_aether_sluice_lockgates",
+      "branchName": "feat/shaun-aether-sluice-lockgates",
+      "title": "Aether Sluice Lockgates, Hydraulic Counterweight Chambers & Runic Spillways",
+      "status": "OPEN_FOR_SHAUN",
+      "owner": "SHAUN",
+      "prerequisites": ["trunk_main"],
+      "unlocks": [],
+      "lanePaths": [
+        "src/Chimera.Core/Physics/AetherSluiceLockgateEngine.cs",
+        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.AetherSluiceLockgates.cs",
+        "src/Chimera.Tests/Physics/AetherSluiceLockgateEngineTests.cs"
+      ],
+      "milestones": [
+        "M1: Pure C# 0-GC AetherSluiceLockgateEngine with twin bronze-framed sluice gates, stone counterweight wells & equalization culverts",
+        "M2: Couple hydrostatic chamber head pressure, barge buoyancy lift & spillway surge waves to VoxelWorld, DfFluidEngine & CausalFluxBus",
+        "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
+      ],
+      "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
+    },
+    {
+      "id": "branch_shaun_obsidian_bellows_blastfurnaces",
+      "branchName": "feat/shaun-obsidian-bellows-blastfurnaces",
+      "title": "Obsidian Bellows Blastfurnaces, Tuyere Blast Nozzles & Pig-Iron Tap Hearths",
+      "status": "OPEN_FOR_SHAUN",
+      "owner": "SHAUN",
+      "prerequisites": ["trunk_main"],
+      "unlocks": [],
+      "lanePaths": [
+        "src/Chimera.Core/Physics/ObsidianBlastfurnaceEngine.cs",
+        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.ObsidianBlastfurnaces.cs",
+        "src/Chimera.Tests/Physics/ObsidianBlastfurnaceEngineTests.cs"
+      ],
+      "milestones": [
+        "M1: Pure C# 0-GC ObsidianBlastfurnaceEngine with refractory obsidian-lined shafts, twin water-driven tuyere bellows & slag-skimming tap hearths",
+        "M2: Couple blast air enrichment, coke-bed thermal stratification & molten iron tapping to VoxelWorld, DfThermodynamicsEngine & CausalFluxBus",
         "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
       ],
       "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"

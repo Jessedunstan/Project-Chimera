@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Text.Json;
 using Godot;
@@ -359,6 +359,8 @@ public partial class MainWorld
             string glacialBrineSluicesLine = BuildGlacialBrineSluicesDebugLine();
             string aetherKilnRetortsLine = BuildAetherKilnRetortsDebugLine();
             string basaltUpdraftVanesLine = BuildBasaltUpdraftVanesDebugLine();
+        string magmaSiphonWheelsLine = BuildMagmaSiphonWheelsDebugLine();
+            string runestoneResonanceBellsLine = BuildRunestoneResonanceBellsDebugLine();
             var toeField = currentSnap?.UnifiedFieldTelemetry ?? default;
             var heroSomatic = currentSnap?.HeroSomaticSummary ?? UnifiedSomaticState.CreateDefault();
             string toeFieldLine = $"World-Ether Field: Chunks={toeField.ActiveChunkCount} | H={toeField.TotalThermalEnthalpyJ:F0} J | Fluid={toeField.TotalFluidAndSiltMassKg:F0} kg | Trophic={toeField.TotalTrophicBiomassKg:F1} kg | CFL={toeField.CflSubstepsThisTick} ({toeField.AppliedCflSubstepDt * 1000f:F2}ms) | Mood01={heroSomatic.Mood01:F2}";
@@ -458,6 +460,8 @@ public partial class MainWorld
                 $"{glacialBrineSluicesLine}\n" +
                 $"{aetherKilnRetortsLine}\n" +
                 $"{basaltUpdraftVanesLine}\n" +
+            $"{magmaSiphonWheelsLine}\n" +
+                $"{runestoneResonanceBellsLine}\n" +
                 $"{toeFieldLine}\n" +
                 $"Creatures: Predator [{predState}], Prey 1 [{prey1State}], Prey 2 [{prey2State}], Scavenger [{scavState}] | Beast Stealth[0]: {(_activeBeastCount > 0 ? _beastDetectionRecords[0].State.ToString() : "None")}\n" +
                 $"Colonist Pawn: Job [{_colonistJobDriver?.CurrentJob}] (Queued Orders: {_queuedColonistOrderCount}) | Mood: {_colonistCurrentMood * 100:F0}% | Trauma: -{TraumaAndCatharsisSystem.CalculateNetTraumaMoodPenalty(_colonistTraumas, (long)_currentSimMicroTick):F1} | Social({(_lastSocialInteractionType)}): {_colonistOpinionOfHero:+0.0;-0.0} | Break: {colonistBreak}\n" +

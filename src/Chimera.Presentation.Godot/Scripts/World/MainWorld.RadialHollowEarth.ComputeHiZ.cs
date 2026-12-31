@@ -365,26 +365,28 @@ public partial class MainWorld
             _hiZRd.ComputeListDispatch(cl, groups0, groups0, 1);
         }
 
+        _hiZRd.ComputeListEnd();
+
         int srcDim = HiZFaceSize;
         for (int m = 1; m < HiZMipLevels; m++)
         {
-            _hiZRd.ComputeListAddBarrier(cl);
+            long mipCl = _hiZRd.ComputeListBegin();
             int dstDim = Math.Max(1, srcDim >> 1);
             uint g = (uint)Math.Max(1, (dstDim + 7) / 8);
-            _hiZRd.ComputeListBindComputePipeline(cl, _rdDownsamplePipeline);
+            _hiZRd.ComputeListBindComputePipeline(mipCl, _rdDownsamplePipeline);
             for (int f = 0; f < 6; f++)
             {
                 pu[0] = (uint)f;
                 pu[1] = (uint)dstDim;
                 pu[2] = (uint)(m - 1);
                 pu[3] = (uint)srcDim;
-                _hiZRd.ComputeListBindUniformSet(cl, _rdDownsampleUniformSets[m, f], 0);
-                _hiZRd.ComputeListSetPushConstant(cl, push, 16);
-                _hiZRd.ComputeListDispatch(cl, g, g, 1);
+                _hiZRd.ComputeListBindUniformSet(mipCl, _rdDownsampleUniformSets[m, f], 0);
+                _hiZRd.ComputeListSetPushConstant(mipCl, push, 16);
+                _hiZRd.ComputeListDispatch(mipCl, g, g, 1);
             }
+            _hiZRd.ComputeListEnd();
             srcDim = dstDim;
         }
-        _hiZRd.ComputeListEnd();
         _hiZRd.Submit();
         _hiZRd.Sync();
     }

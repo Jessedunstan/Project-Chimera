@@ -487,6 +487,7 @@ public partial class MainWorld
     private void QueueGlitchPatrolCapture(in GlitchAnomalyEvent anomaly, string triggerReason)
     {
         if (_glitchPatrolCapturePending) return;
+        if (_glitchPatrolEngine == null || !_glitchPatrolEngine.TryAcquireCaptureSlot(_glitchPatrolEngine.LatestSnapshot?.TickIndex ?? 0UL)) return; // 5 per 30 min cap
 
         EnsureGlitchPatrolCaptureViewport();
         _glitchPatrolPendingAnomaly = anomaly;

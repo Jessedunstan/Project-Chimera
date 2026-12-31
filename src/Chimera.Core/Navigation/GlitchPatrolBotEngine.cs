@@ -165,6 +165,28 @@ public sealed class GlitchPatrolBotEngine
     private ulong _worldSeed;
     private int _activeBotCount;
     private ulong _currentTick;
+
+    /// <summary>Anti-gaming cap: at most this many captures per sliding window.</summary>
+    public const int MaxCapturesPer30Min = 5;
+    public const int CaptureWindowSeconds = 1800;
+    private const ulong CaptureWindowTicks = (ulong)CaptureWindowSeconds * 60UL; // fixed 60 Hz ticks
+    private readonly ulong[] _captureTicks = new ulong[MaxCapturesPer30Min];
+    private int _captureHead;
+    private int _captureCount;
+
+    /// <summary>Sliding-window limiter (zero-alloc ring of 5 tick stamps); records capture if allowed.</summary>
+    public bool TryAcquireCaptureSlot(ulong tick)
+    {
+        if (_captureCount == MaxCapturesPer30Min)
+        {
+            ulong oldest = _captureTicks[_captureHead];
+            if (tick >= oldest && (tick - oldest) < CaptureWindowTicks) return false;
+        }
+        _captureTicks[_captureHead] = tick;
+        _captureHead = (_captureHead + 1) % MaxCapturesPer30Min;
+        if (_captureCount < MaxCapturesPer30Min) _captureCount++;
+        return true;
+    }
     private bool _initialized;
 
     public GlitchPatrolBotEngine()

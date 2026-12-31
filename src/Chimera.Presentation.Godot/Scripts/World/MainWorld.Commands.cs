@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using Godot;
 using Chimera.Core.Voxels;
 using Chimera.Voice;
@@ -174,6 +174,8 @@ public partial class MainWorld
         if (TryHandleGlacialBrineSluiceCommand(dispatchCmd)) return;
         if ((verb == "/kiln" || verb == "/retort") && HandleAetherKilnRetortCommand(parts)) return;
         if ((verb == "/vane" || verb == "/updraft") && HandleBasaltUpdraftVaneCommand(parts)) return;
+        if ((verb == "/siphon" || verb == "/magmawheel") && HandleMagmaSiphonWheelCommand(parts)) return;
+        if ((verb == "/runebell" || verb == "/wardchime") && TryHandleRunestoneResonanceBellCommand(dispatchCmd)) return;
         if (HandleMultiplayerPortalCommand(parts)) return;
         if (!isSlashCommand && TryHandleVoiceCommandFallback(dispatchCmd)) return;
         if (TryAnswerUnknownVoiceLine(cmd)) return;

@@ -1,4 +1,4 @@
-using Godot;
+﻿using Godot;
 using Chimera.Core.Voxels;
 using Chimera.Core.WorldGen.CavernBiomes;
 
@@ -291,6 +291,8 @@ public partial class MainWorld
         InitGlacialBrineSluices();
         InitAetherKilnRetorts();
         InitBasaltUpdraftVanes();
+        InitMagmaSiphonWheels();
+        InitRunestoneResonanceBells();
         if (_isRadialHollowEarthMode)
         {
             InitRadialHollowEarth();

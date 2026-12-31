@@ -13,7 +13,7 @@ param(
     [string]$SpecificImage = "",
     [string]$ExpectedValidation = "",
     [string]$RubricPath = "docs/VISION_CRITIC_RUBRIC.json",
-    [string]$VisionModel = "moondream"
+    [string]$VisionModel = "qwen2.5vl:3b"
 )
 
 $ErrorActionPreference = "Continue"
@@ -74,6 +74,12 @@ if (-not $ollamaRunning) {
 }
 
 $resolvedTarget = [System.IO.Path]::GetFullPath((Join-Path $parentDir $TargetFolder))
+$patrolPendingDir = Join-Path $parentDir "TESTS/proofs/glitch_patrol/pending"
+$patrolConfirmedDir = Join-Path $parentDir "TESTS/proofs/glitch_patrol/confirmed"
+$patrolDismissedDir = Join-Path $parentDir "TESTS/proofs/glitch_patrol/dismissed"
+foreach ($d in @($patrolPendingDir, $patrolConfirmedDir, $patrolDismissedDir)) {
+    if (-not (Test-Path $d)) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
+}
 $imagesToAudit = @()
 if ($SpecificImage -ne "" -and (Test-Path $SpecificImage)) {
     $imagesToAudit += (Get-Item $SpecificImage)
@@ -171,6 +177,7 @@ foreach ($img in $imagesToAudit) {
                 model  = $VisionModel
                 prompt = $fullPrompt
                 stream = $false
+                think  = $false
                 images = @($b64)
             } | ConvertTo-Json -Depth 4
             $resp = Invoke-RestMethod -Uri "$ollamaUri/api/generate" -Method Post -Body $payload -ContentType "application/json" -TimeoutSec 45
@@ -195,6 +202,23 @@ foreach ($img in $imagesToAudit) {
     }
 
     Write-Host "[$($reportItem.verdict)] $($img.Name) -- $($reportItem.checks[-1])" -ForegroundColor $(if ($reportItem.verdict -eq "PASS") { "Green" } else { "Red" })
+    if ($reportItem.verdict -ne "PASS") {
+        $qName = "patrol_$($img.Name)"
+        $alreadyTriaged = (Test-Path (Join-Path $patrolConfirmedDir $qName)) -or (Test-Path (Join-Path $patrolDismissedDir $qName))
+        if (-not $alreadyTriaged) {
+            $destPng = Join-Path $patrolPendingDir $qName
+            Copy-Item -Path $img.FullName -Destination $destPng -Force
+            $meta = [ordered]@{
+                dimension     = if ($img.Name -match 'hollow_earth|radial') { "HollowEarth" } else { "Overworld" }
+                seed          = "3249654f4f44954"
+                botId         = "VisionPatrol ($VisionModel)"
+                pos           = $relPath
+                triggerReason = ($reportItem.checks[-1] -replace '\s+', ' ').Substring(0, [Math]::Min(180, ($reportItem.checks[-1] -replace '\s+', ' ').Length))
+                localVerdict  = $reportItem.verdict
+            }
+            $meta | ConvertTo-Json -Depth 3 | Set-Content -Path ([System.IO.Path]::ChangeExtension($destPng, ".json")) -Encoding UTF8
+        }
+    }
     $auditResults += $reportItem
 }
 

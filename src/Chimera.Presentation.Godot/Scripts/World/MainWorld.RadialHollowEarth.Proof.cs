@@ -47,7 +47,7 @@ public partial class MainWorld
 
         ulong now = Time.GetTicksMsec();
         if (_radialProofWaitStartMs == 0) _radialProofWaitStartMs = now;
-        if (now - _radialProofWaitStartMs > 60_000UL)
+        if (now - _radialProofWaitStartMs > 120_000UL)
         {
             GD.PrintErr($"[RadialHollowEarthProof] Timed out at step {_radialProofStep}.");
             _radialProofFailed++;

@@ -159,6 +159,50 @@
     }
     .toast.show { opacity: 1; transform: translateY(0); }
     .toast.is-error { background: var(--danger); color: #fff; }
+    .subhub-tabs {
+      display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; border-bottom: 1px solid var(--border); padding-bottom: 12px;
+    }
+    .subhub-tab {
+      background: var(--surface); color: var(--muted); border: 1px solid var(--border); border-radius: 8px;
+      padding: 9px 16px; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 8px;
+      transition: all 0.15s ease;
+    }
+    .subhub-tab:hover { color: #fff; border-color: var(--accent); }
+    .subhub-tab.is-active { background: rgba(0, 229, 255, 0.14); color: var(--accent); border-color: var(--accent); }
+    .tab-badge {
+      background: var(--surface-alt); color: var(--text); border-radius: 99px; padding: 2px 8px; font-size: 11px; font-family: var(--font-mono);
+    }
+    .tab-pane { display: none; }
+    .tab-pane.is-active { display: block; }
+    .status-banner {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+      background: var(--surface); border: 1px solid var(--border-bright); border-radius: 10px; padding: 12px 16px; margin-bottom: 14px;
+    }
+    .pill-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: var(--warn); }
+    .pill-dot.online { background: var(--success); box-shadow: 0 0 8px var(--success); }
+    .pill-dot.offline { background: var(--danger); }
+    .patrol-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 16px; }
+    .patrol-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column;
+    }
+    .patrol-card img { width: 100%; height: 220px; object-fit: cover; background: #05080f; cursor: zoom-in; }
+    .patrol-card-body { padding: 12px; display: grid; gap: 8px; }
+    .chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip {
+      background: var(--bg); color: var(--muted); border: 1px solid var(--border); border-radius: 99px;
+      padding: 4px 10px; font-size: 11px; cursor: pointer;
+    }
+    .chip:hover { border-color: var(--accent); color: var(--accent); }
+    .dropzone {
+      border: 2px dashed var(--border-bright); border-radius: 10px; padding: 28px 18px; text-align: center;
+      background: var(--bg-surface); cursor: pointer; transition: border-color 0.15s, background 0.15s;
+    }
+    .dropzone:hover, .dropzone.is-dragover { border-color: var(--accent); background: rgba(0, 229, 255, 0.06); }
+    .verdict-box {
+      border-radius: 8px; padding: 12px 14px; border: 1px solid var(--border); background: var(--bg-surface); margin-top: 12px;
+    }
+    .verdict-box.is-artifact { border-color: var(--danger); background: rgba(255, 23, 68, 0.08); }
+    .verdict-box.is-clean { border-color: var(--success); background: rgba(0, 230, 118, 0.08); }
     @media (prefers-reduced-motion: reduce) {
       article.card, .toast { transition: none; }
       article.card:hover { transform: none; }
@@ -191,6 +235,100 @@
 
     <section class="stats" id="statsBar"></section>
 
+    <div class="status-banner">
+      <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
+        <span id="hubLiveBadge" style="font-size:13px; font-weight:700;"><span class="pill-dot" id="hubDot"></span>Connecting to Chimera Vision Hub...</span>
+        <span id="ollamaLiveBadge" class="mono" style="color:var(--muted);">Ollama: checking...</span>
+      </div>
+      <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+        <span class="mono" id="trainerMetrics">Accuracy: —</span>
+        <button type="button" class="btn" id="refreshPatrolBtn">&#128260; Refresh</button>
+      </div>
+    </div>
+
+    <div class="subhub-tabs" role="tablist" aria-label="Vision Hub Sections">
+      <button type="button" class="subhub-tab is-active" role="tab" aria-selected="true" data-tab="patrol">&#129302; Glitch Patrol Review <span class="tab-badge" id="pendingBadge">0</span></button>
+      <button type="button" class="subhub-tab" role="tab" aria-selected="false" data-tab="trainer">&#129514; Upload &amp; Train Local AI</button>
+      <button type="button" class="subhub-tab" role="tab" aria-selected="false" data-tab="learned">&#9989; Confirmed Glitches &amp; Rules <span class="tab-badge" id="rulesBadge">0</span></button>
+      <button type="button" class="subhub-tab" role="tab" aria-selected="false" data-tab="gallery">&#128248; Milestone Proof Gallery</button>
+    </div>
+
+    <section class="tab-pane is-active" id="tab-patrol">
+      <div class="panel" style="margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; gap:14px; flex-wrap:wrap;">
+        <div>
+          <h2 style="margin-bottom:4px;">Bot Glitch Patrol Queue (Hollow Earth &amp; Test Seed)</h2>
+          <p style="font-size:13px; color:var(--muted);">Review screenshots captured by roaming patrol bots or run the local AI Vision Patrol on proof renders.</p>
+          <div id="patrolRunStatus" class="mono" style="margin-top:6px; color:var(--accent);"></div>
+        </div>
+        <button type="button" class="btn btn-primary" id="startPatrolBtn">&#9654; Start AI Patrol</button>
+      </div>
+      <div id="patrolQueueList" class="patrol-grid"></div>
+    </section>
+
+    <section class="tab-pane" id="tab-trainer">
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(340px, 1fr)); gap:18px;">
+        <div class="panel">
+          <h2>1. Drop, Paste, or Choose a Screenshot</h2>
+          <div class="dropzone" id="uploadDropzone" tabindex="0" role="button" aria-label="Drop or click to upload an image">
+            <div style="font-size:28px; margin-bottom:6px;">&#128444;&#65039;</div>
+            <div style="font-weight:700; font-size:14px; color:#fff;">Drag &amp; drop an image here, click to browse, or press Ctrl+V</div>
+            <div style="font-size:12px; color:var(--muted); margin-top:4px;">Supports PNG, JPG, WEBP from Hollow Earth or Test Seed</div>
+            <input type="file" id="uploadTestFile" accept="image/*" hidden>
+          </div>
+          <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:12px;">
+            <label for="visionModelSelect" style="font-size:12px; color:var(--muted);">Local AI Model:</label>
+            <select id="visionModelSelect" style="flex:1; background:var(--bg); color:var(--text); border:1px solid var(--border); border-radius:6px; padding:7px 10px; font-size:13px;">
+              <option value="qwen3-vl:4b">qwen3-vl:4b (Recommended)</option>
+              <option value="qwen2.5vl:3b">qwen2.5vl:3b</option>
+              <option value="moondream">moondream:latest (Fast)</option>
+              <option value="chimera-photographer">chimera-photographer</option>
+            </select>
+            <button type="button" class="btn btn-success" id="runVisionTestBtn">&#129514; Analyze Image</button>
+          </div>
+          <img id="uploadPreviewImg" alt="Uploaded test preview" style="display:none; width:100%; max-height:300px; object-fit:contain; background:#05080f; border-radius:8px; border:1px solid var(--border); margin-top:12px;">
+        </div>
+
+        <div class="panel">
+          <h2>2. AI Verdict &amp; Bidirectional Calibration</h2>
+          <p style="font-size:12px; color:var(--muted); margin-bottom:10px;">Grade the local AI's answer. Your feedback immediately updates its training rules for future scans in both directions.</p>
+          <div id="visionResultCard" class="verdict-box" style="display:none;">
+            <div id="visionVerdictBadge" style="font-weight:800; font-size:15px; margin-bottom:6px;"></div>
+            <pre id="visionTestOut" style="white-space:pre-wrap; font-family:var(--font-sans); font-size:13px; color:var(--text); margin:0;"></pre>
+          </div>
+          <div id="visionPlaceholder" class="mono" style="color:var(--muted); padding:24px 0;">Upload an image and click "Analyze Image" to test the local AI.</div>
+          <div id="visionFeedbackBar" style="display:none; gap:10px; flex-direction:column; margin-top:14px;">
+            <div class="chip-row" id="trainerChips">
+              <button type="button" class="chip" data-chip="Inside-out geometry / backface hole">Inside-out geometry</button>
+              <button type="button" class="chip" data-chip="Hollow thin-shell terrain tear">Terrain tear / hole</button>
+              <button type="button" class="chip" data-chip="Blobby overlapping cyan fluid discs">Blobby fluid discs</button>
+              <button type="button" class="chip" data-chip="Clean terrain & water, no glitch">Clean scene (not a glitch)</button>
+            </div>
+            <input id="visionFeedbackNote" type="text" placeholder="Optional note explaining what the AI missed or misread..." style="width:100%; background:var(--bg); color:var(--text); border:1px solid var(--border); border-radius:6px; padding:8px 10px; font-size:13px;">
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-success" data-fb="correct" style="flex:1; justify-content:center;">&#128077; Model Was Right</button>
+              <button type="button" class="btn" style="flex:1; justify-content:center; border-color:var(--danger); color:#ff8a80;" data-fb="missed_artifact">&#128078; Missed Glitch (Flag This)</button>
+              <button type="button" class="btn" style="flex:1; justify-content:center; border-color:var(--warn); color:#ffd180;" data-fb="false_positive">&#8617;&#65039; False Alarm (Adjust Opposite)</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="tab-pane" id="tab-learned">
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(340px, 1fr)); gap:18px;">
+        <div class="panel">
+          <h2>Confirmed Glitches (<span id="confirmedCountLabel">0</span>)</h2>
+          <div id="confirmedGlitchList" style="display:grid; gap:10px; max-height:520px; overflow:auto;"></div>
+        </div>
+        <div class="panel">
+          <h2>Learned AI Rules (Flag vs. Ignore)</h2>
+          <div id="learnedRulesList" style="display:grid; gap:8px; max-height:520px; overflow:auto;"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="tab-pane" id="tab-gallery">
+
     <search class="toolbar">
       <label for="searchInput" style="font-size:12px; color:var(--muted);">Filter:</label>
       <input id="searchInput" type="search" placeholder="Search milestone folder, filename, or critic notes...">
@@ -220,6 +358,7 @@
         </section>
       </aside>
     </div>
+    </section>
   </div>
 
   <dialog id="lightbox">
@@ -2100,6 +2239,254 @@
     populateFilters();
     renderGrid();
     renderRail();
+
+    // --- Glitch Patrol Queue & Local Vision Trainer ---
+    const API_BASE = window.location.origin.startsWith("http://127.0.0.1:18999") ? "" : "http://127.0.0.1:18999";
+    let uploadedBase64 = "";
+    const hubDot = document.getElementById("hubDot");
+    const hubLiveBadge = document.getElementById("hubLiveBadge");
+    const ollamaLiveBadge = document.getElementById("ollamaLiveBadge");
+    const trainerMetrics = document.getElementById("trainerMetrics");
+    const patrolQueueList = document.getElementById("patrolQueueList");
+
+    document.querySelectorAll(".subhub-tab").forEach(tab => {
+      tab.addEventListener("click", () => {
+        document.querySelectorAll(".subhub-tab").forEach(t => { t.classList.remove("is-active"); t.setAttribute("aria-selected", "false"); });
+        document.querySelectorAll(".tab-pane").forEach(p => p.classList.remove("is-active"));
+        tab.classList.add("is-active");
+        tab.setAttribute("aria-selected", "true");
+        document.getElementById("tab-" + tab.dataset.tab).classList.add("is-active");
+      });
+    });
+
+    function updateMetricsUI(m, count) {
+      if (!m) return;
+      const total = (m.correct || 0) + (m.missedArtifacts || 0) + (m.falsePositives || 0);
+      const pct = total > 0 ? Math.round(((m.correct || 0) / total) * 100) + "%" : "—";
+      trainerMetrics.textContent = `Accuracy: ${pct} (Right: ${m.correct || 0} • Missed: ${m.missedArtifacts || 0} • False Alarm: ${m.falsePositives || 0})`;
+      if (count !== undefined) document.getElementById("rulesBadge").textContent = count;
+    }
+
+    async function loadPatrolQueue() {
+      try {
+        const [hRes, pRes] = await Promise.all([
+          fetch(API_BASE + "/api/health"),
+          fetch(API_BASE + "/api/patrol-captures")
+        ]);
+        const h = await hRes.json();
+        const d = await pRes.json();
+        hubDot.className = "pill-dot online";
+        hubLiveBadge.innerHTML = '<span class="pill-dot online"></span>Vision Hub Live';
+        ollamaLiveBadge.textContent = h.ollamaRunning ? `Ollama Ready (${(h.models || []).length} models)` : "Ollama Starting...";
+        updateMetricsUI(d.metrics, d.trainingCount);
+
+        const items = d.items || [];
+        const pending = items.filter(x => x.bucket === "pending");
+        const confirmed = items.filter(x => x.bucket === "confirmed");
+        document.getElementById("pendingBadge").textContent = pending.length;
+        document.getElementById("confirmedCountLabel").textContent = confirmed.length;
+
+        if (pending.length === 0) {
+          patrolQueueList.innerHTML = '<div class="panel" style="grid-column:1/-1; text-align:center; padding:32px;"><div style="font-size:28px; margin-bottom:8px;">&#9989;</div><div style="font-weight:700; color:#fff;">No pending patrol captures right now</div><div style="font-size:12px; color:var(--muted); margin-top:4px;">When Hollow Earth &amp; Test Seed patrol bots detect broken geometry, inside-out faces, or fluid discs, they appear here for 1-click review.</div></div>';
+        } else {
+          patrolQueueList.innerHTML = pending.map(it => `
+            <article class="patrol-card" data-file="${esc(it.filename)}">
+              <img src="${it.dataUrl}" alt="${esc(it.filename)}" data-lb="${it.dataUrl}" data-title="${esc(it.dimension + ' • ' + it.botId)}">
+              <div class="patrol-card-body">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                  <span class="badge" style="background:rgba(0,229,255,0.12); color:var(--accent);">${esc(it.dimension)}</span>
+                  <span class="mono">${esc(it.botId)}</span>
+                </div>
+                <div style="font-size:12px; color:#fff;">${esc(it.triggerReason)}</div>
+                <div class="mono">${esc(it.pos)}</div>
+                <div class="chip-row">
+                  <button type="button" class="chip patrol-chip" data-text="Inside-out geometry">Inside-out</button>
+                  <button type="button" class="chip patrol-chip" data-text="Terrain hole / tear">Terrain hole</button>
+                  <button type="button" class="chip patrol-chip" data-text="Blobby fluid discs">Fluid discs</button>
+                  <button type="button" class="chip patrol-chip" data-text="Clean scene, false alarm">Clean scene</button>
+                </div>
+                <input type="text" class="patrol-note" placeholder="Optional note for AI training..." style="width:100%; background:var(--bg); color:var(--text); border:1px solid var(--border); border-radius:6px; padding:6px 8px; font-size:12px;">
+                <div style="display:flex; gap:8px;">
+                  <button type="button" class="btn btn-success patrol-act" data-dec="confirm_glitch" data-dim="${esc(it.dimension)}" data-pos="${esc(it.pos)}" style="flex:1; justify-content:center;">&#9989; Confirm Glitch</button>
+                  <button type="button" class="btn patrol-act" data-dec="dismiss_false_positive" data-dim="${esc(it.dimension)}" data-pos="${esc(it.pos)}" style="flex:1; justify-content:center;">&#128465;&#65039; Dismiss</button>
+                </div>
+              </div>
+            </article>`).join("");
+        }
+
+        patrolQueueList.querySelectorAll(".patrol-chip").forEach(ch => {
+          ch.addEventListener("click", () => {
+            ch.closest(".patrol-card").querySelector(".patrol-note").value = ch.dataset.text;
+          });
+        });
+
+        patrolQueueList.querySelectorAll("img[data-lb]").forEach(img => {
+          img.addEventListener("click", () => {
+            document.getElementById("lbImg").src = img.dataset.lb;
+            document.getElementById("lbTitle").textContent = img.dataset.title;
+            document.getElementById("lightbox").showModal();
+          });
+        });
+
+        patrolQueueList.querySelectorAll(".patrol-act").forEach(btn => {
+          btn.addEventListener("click", async () => {
+            const card = btn.closest("[data-file]");
+            const note = card.querySelector(".patrol-note").value.trim();
+            const r = await fetch(API_BASE + "/api/patrol-review", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ filename: card.dataset.file, decision: btn.dataset.dec, dimension: btn.dataset.dim, pos: btn.dataset.pos, note })
+            });
+            const out = await r.json();
+            showToast(out.ok ? `Saved & trained ${out.trainId}` : (out.error || "Error"), !out.ok);
+            loadPatrolQueue();
+          });
+        });
+
+        const confEl = document.getElementById("confirmedGlitchList");
+        confEl.innerHTML = confirmed.length ? confirmed.map(c => `
+          <div style="display:flex; gap:10px; align-items:center; border:1px solid var(--border); border-radius:8px; padding:8px; background:var(--bg);">
+            <img src="${c.dataUrl}" alt="${esc(c.filename)}" style="width:96px; height:64px; object-fit:cover; border-radius:4px;">
+            <div style="font-size:12px;"><b>${esc(c.dimension)}</b> &bull; ${esc(c.botId)}<br><span style="color:var(--muted);">${esc(c.triggerReason)}</span></div>
+          </div>`).join("") : '<div class="mono" style="color:var(--muted);">No confirmed glitches yet.</div>';
+
+        const rulesEl = document.getElementById("learnedRulesList");
+        const ex = (d.trainingExamples || []).slice().reverse();
+        rulesEl.innerHTML = ex.map(t => `
+          <div style="border-left:3px solid ${t.expectedVerdict === "FAIL" ? "var(--danger)" : "var(--success)"}; padding:6px 10px; background:var(--bg); border-radius:4px; font-size:12px;">
+            <b>${esc(t.id)}</b> &bull; <span style="color:${t.expectedVerdict === "FAIL" ? "#ff8a80" : "var(--success)"};">${t.expectedVerdict === "FAIL" ? "FLAG AS GLITCH" : "IGNORE (CLEAN)"}</span><br>
+            <span style="color:var(--muted);">${esc(t.lesson)}</span>
+          </div>`).join("");
+      } catch {
+        hubDot.className = "pill-dot offline";
+        hubLiveBadge.innerHTML = '<span class="pill-dot offline"></span>Hub Offline — double-click open_vision_hub.bat to connect live AI &amp; Patrol';
+        ollamaLiveBadge.textContent = "";
+        patrolQueueList.innerHTML = '<div class="panel" style="grid-column:1/-1; text-align:center; padding:32px; border-color:var(--danger);"><div style="font-size:28px; margin-bottom:8px;">&#9888;&#65039;</div><div style="font-weight:700; color:#fff;">Vision Hub Server Offline (port 18999)</div><div style="font-size:12px; color:var(--muted); margin-top:6px;">Double-click <code>open_vision_hub.bat</code> in your Project Chimera folder (or open <code>http://127.0.0.1:18999/vision_review.html</code>) to start live AI &amp; Glitch Patrol.</div></div>';
+      }
+    }
+
+    async function pollPatrolStatus() {
+      try {
+        const s = await (await fetch(API_BASE + "/api/patrol-status")).json();
+        const el = document.getElementById("patrolRunStatus");
+        if (!el) return;
+        if (s.running) {
+          el.textContent = `AI Patrol running (PID ${s.pid})...`;
+          setTimeout(pollPatrolStatus, 2500);
+        } else if (s.exitCode !== null && s.exitCode !== undefined) {
+          el.textContent = `Last AI Patrol finished (exit ${s.exitCode}).`;
+          loadPatrolQueue();
+        }
+      } catch {}
+    }
+
+    document.getElementById("startPatrolBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("startPatrolBtn");
+      const el = document.getElementById("patrolRunStatus");
+      btn.disabled = true;
+      el.textContent = "Starting AI Patrol...";
+      try {
+        const r = await fetch(API_BASE + "/api/start-patrol", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ targetFolder: "TESTS/proofs/51_radial_hollow_earth" })
+        });
+        const out = await r.json();
+        el.textContent = out.message || "AI Patrol started.";
+        showToast(out.message || "AI Patrol started", !out.ok);
+        setTimeout(pollPatrolStatus, 1500);
+      } catch {
+        el.textContent = "Hub offline — double-click open_vision_hub.bat first.";
+        showToast("Vision Hub server offline", true);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById("refreshPatrolBtn").addEventListener("click", loadPatrolQueue);
+
+    const dropzone = document.getElementById("uploadDropzone");
+    const fileInput = document.getElementById("uploadTestFile");
+    function handleImageFile(f) {
+      if (!f || !f.type.startsWith("image/")) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        uploadedBase64 = String(reader.result || "");
+        const img = document.getElementById("uploadPreviewImg");
+        img.src = uploadedBase64;
+        img.style.display = "block";
+        document.getElementById("visionResultCard").style.display = "none";
+        document.getElementById("visionFeedbackBar").style.display = "none";
+        document.getElementById("visionPlaceholder").style.display = "block";
+        document.getElementById("visionPlaceholder").textContent = "Image ready — click 'Analyze Image' to test the local AI.";
+      };
+      reader.readAsDataURL(f);
+    }
+
+    dropzone.addEventListener("click", () => fileInput.click());
+    dropzone.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileInput.click(); } });
+    dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("is-dragover"); });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("is-dragover"));
+    dropzone.addEventListener("drop", (e) => { e.preventDefault(); dropzone.classList.remove("is-dragover"); handleImageFile(e.dataTransfer?.files?.[0]); });
+    fileInput.addEventListener("change", (ev) => handleImageFile(ev.target.files?.[0]));
+    window.addEventListener("paste", (ev) => {
+      const item = Array.from(ev.clipboardData?.items || []).find(i => i.type.startsWith("image/"));
+      if (item) handleImageFile(item.getAsFile());
+    });
+
+    document.querySelectorAll("#trainerChips .chip").forEach(ch => {
+      ch.addEventListener("click", () => { document.getElementById("visionFeedbackNote").value = ch.dataset.chip; });
+    });
+
+    document.getElementById("runVisionTestBtn").addEventListener("click", async () => {
+      if (!uploadedBase64) { showToast("Drop, paste, or select an image first.", true); return; }
+      const card = document.getElementById("visionResultCard");
+      const badge = document.getElementById("visionVerdictBadge");
+      const outEl = document.getElementById("visionTestOut");
+      const model = document.getElementById("visionModelSelect").value;
+      document.getElementById("visionPlaceholder").style.display = "none";
+      card.style.display = "block";
+      card.className = "verdict-box";
+      badge.textContent = `Analyzing with ${model}...`;
+      outEl.textContent = "Running local vision model with learned rules...";
+      try {
+        const res = await fetch(API_BASE + "/api/vision-test", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ imageBase64: uploadedBase64, model })
+        });
+        const d = await res.json();
+        if (!d.ok) { badge.textContent = "Error"; outEl.textContent = d.error || "Unknown error"; return; }
+        const isArt = d.verdict === "ARTIFACT";
+        card.className = "verdict-box " + (isArt ? "is-artifact" : "is-clean");
+        badge.textContent = isArt ? `⚠️ ARTIFACT / GLITCH DETECTED (${d.model})` : `✅ LOOKS CLEAN (${d.model})`;
+        badge.style.color = isArt ? "#ff8a80" : "var(--success)";
+        outEl.textContent = d.rawResponse;
+        document.getElementById("visionFeedbackBar").style.display = "flex";
+        updateMetricsUI(d.metrics, d.trainingCount);
+      } catch {
+        badge.textContent = "Hub Offline";
+        outEl.textContent = "Double-click open_vision_hub.bat in your Project Chimera folder to connect the local AI.";
+      }
+    });
+
+    document.querySelectorAll("#visionFeedbackBar [data-fb]").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const model = document.getElementById("visionModelSelect").value;
+        const note = document.getElementById("visionFeedbackNote").value.trim();
+        const res = await fetch(API_BASE + "/api/vision-feedback", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ outcome: btn.dataset.fb, model, note, imageBase64: uploadedBase64 })
+        });
+        const d = await res.json();
+        updateMetricsUI(d.metrics, d.trainingCount);
+        showToast(d.trainId ? `Calibrated ${d.trainId} (${btn.dataset.fb})` : "Recorded correct pass!", false);
+        loadPatrolQueue();
+      });
+    });
+
+    loadPatrolQueue();
   </script>
   <script src="chimera_visual_feedback.js" defer></script>
 </body>

@@ -1,4 +1,4 @@
-namespace Chimera.Presentation.Godot.World;
+﻿namespace Chimera.Presentation.Godot.World;
 
 /// <summary>
 /// The frame update (_Process): applies simulation results to the scene, updates the HUD and runs the proof captures.
@@ -25,28 +25,35 @@ public partial class MainWorld
         UpdateThirdPersonSimBotObserverFollow();
         t = MarkFrameSection(FrameSection.SimBotRigs, t);
         UpdateSporeLight();
+        t = MarkFrameSection(FrameSection.SporeLight, t);
         UpdateCrabPresentation();
         UpdateSkyIslandPresentation();
         UpdateTreeFallPresentation();
         UpdateMicroVoxelForestPresentation((float)delta);
         UpdateMarketBodies();
         UpdatePhase4RefinedMarketsPresentation();
+        t = MarkFrameSection(FrameSection.ForestAndMounts, t);
         RenderGraduatedEcology();
         RenderGraduatedPsychology();
         RenderGraduatedGenetics();
         RenderGraduatedUnifiedPhysics();
         RenderGraduatedAssetStudio();
         RenderGraduatedThermalNecro();
+        t = MarkFrameSection(FrameSection.GraduatedPresenters, t);
         if (IsRadialHollowEarthActive)
         {
             RenderRadialHollowEarth();
+            t = MarkFrameSection(FrameSection.RadialHollowEarth, t);
         }
         else
         {
             RenderGraduatedProvingGrounds();
             RenderProjectGodSites();
+            t = MarkFrameSection(FrameSection.ProvingAndGodSites, t);
             UpdateOverworldAaaGrass();
+            t = MarkFrameSection(FrameSection.OverworldGrass, t);
             UpdateVisualParity(delta);
+            t = MarkFrameSection(FrameSection.VisualParity, t);
         }
         UpdateCoastalBeachLife();
         RenderOverworldAndTwinHollowPortalBeacons();
@@ -65,7 +72,7 @@ public partial class MainWorld
         RenderClusterCollapseAndAutoConvert();
         RenderPlanetaryCollision();
         RenderEcologyBridgeHud();
-        t = MarkFrameSection(FrameSection.SporeLight, t);
+        t = MarkFrameSection(FrameSection.PhaseEAndWorldRenderers, t);
         long handoffStart = System.Diagnostics.Stopwatch.GetTimestamp();
         ProcessChunkMeshHandoff();
         _lastMeshHandoffMs = (System.Diagnostics.Stopwatch.GetTimestamp() - handoffStart) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
@@ -96,6 +103,7 @@ public partial class MainWorld
         RenderFrostRuneChillers();
         RenderBioluminescentSporeLanterns();
         RenderLodestoneBrineSiphons();
+        t = MarkFrameSection(FrameSection.ApparatusBatch1, t);
         RenderBarometricCavernWhistles();
         RenderAetherLevitationAnchor();
         RenderAlchemicalBrineCrystallizers();
@@ -111,6 +119,7 @@ public partial class MainWorld
         RenderLodestoneHeatValves();
         RenderRunicLeylineAccumulators();
         RenderAstralTideChronometers();
+        t = MarkFrameSection(FrameSection.ApparatusBatch2, t);
         UpdateWyrmfireBellowsForgesPresentation();
         UpdateStarlightPrismaticBeaconsPresentation();
         RenderMithrilAqueductSiphons();
@@ -125,13 +134,18 @@ public partial class MainWorld
         RenderAmberFumeAlembics();
         RenderQuicksilverPendulumClocks();
         RenderBasaltSlagGranulators();
+        t = MarkFrameSection(FrameSection.ApparatusBatch3, t);
         UpdateObsidianTuningMonolithsVisuals();
         UpdateMithrilBellowsPumpsVisuals();
         RenderRuneforgeSteamHammers();
         RenderGlacialBrineSluices();
         RenderAetherKilnRetorts();
         RenderBasaltUpdraftVanes();
+        RenderMagmaSiphonWheels();
+        RenderRunestoneResonanceBells();
+        t = MarkFrameSection(FrameSection.ApparatusBatch4, t);
         StepAndRenderGlitchPatrol(_simBotTick, delta);
+        t = MarkFrameSection(FrameSection.GlitchPatrol, t);
         ProcessHeroFluidAndCaveInEvents();
         if (_fluidVfxSite != null)
         {
