@@ -151,3 +151,14 @@ When automating (`/do-all`, `/goal`, or autonomous sprints) without the owner pr
 - **Phase 2 — Closed-Loop Brain & Gene Wiring in `Chimera.Core` (`DONE`):** Unified `DwarfGenome` + `ContinuousNeedCurves` + `ActiveInferenceCuriosityEngine` + `TriadicInnerSenate` + satiation-gated dopamine in `BrainBubbleClosedLoopEngine.cs` with 0-GC tests (`BrainBubbleClosedLoopTests.cs`).
 - **Phase 3 — Interactive Split-Pane Lattice Workbench (`tools/Chimera.Observatory`) (`DONE`):** Resizable left inventory sidebar (word-wrapping, 6 color-coded statuses) + filterable right causal lattice (stretchy Brain Bubble + sensory membrane + upstream/downstream highlight) at `/lattice` + `/api/lattice`.
 - **Phase 4 — Live Fortress NPC Telemetry (`DONE`):** Wired 60Hz 0-GC `BrainBubbleState` per SimBot into `ChimeraObservatoryEngine`, exposed `/api/lattice/live`, and added live NPC brain polling & node glow in `lattice.html`.
+
+---
+
+### Pillar 10: Ardenfall Sandbox RPG, Game-Biome Registry, Modular Seed Structures & Embodied Dwarf
+> **Full Specification:** [ARDENFALL_BIOME_MODULAR_ARCHITECTURE_BACKLOG.md](ARDENFALL_BIOME_MODULAR_ARCHITECTURE_BACKLOG.md)
+- **Dependency-Ordered Queue:**
+  1. **Phase 10A — Tactile Directional Melee, Kick & Sandbox Throwables:** Mouse-vector directional weapon swings (slash/cleave/thrust/chop on the same weapon), charged heavy attacks, directional jump/evade, physical kick, timed parry, and throwable knives/potions/scrolls.
+  2. **Phase 10B — Elemental Magic Synergy & Traversal Spells:** Levitation, Mark & Recall, Ice Wall/Summoning, Silence potions, fire/lightning-wet elemental lattice coupling, enemy mage wards, and camp alarm gongs.
+  3. **Phase 10C — Seed-Driven Modular Buildings, Dungeons, Ruins & Great Walls (4-Pass):** Socketed elevation-adaptive voxel modules clipping together in millions of combinations; Pass 1 (biome/Z-level/feature affinity) -> Pass 2 (socket assembly + decay) -> Pass 3 (enemies/traps) -> Pass 4 (causal loot scaled to enemies & obstacle: e.g., dead mage with spellbook/drawers for magic-gated rooms).
+  4. **Phase 10D — Game-Inspired Biome Registry & Flora/Alchemy:** Dedicated biome per copied game (split where needed: *Ardenfall* Plains + Flooded Wetlands, *DF* Mountainhome + Haunted Tundra, *Rain World* Cyclopean Aqueducts + Shaded Sump, *RimWorld* Frontier, *Crimson Desert* Highlands, *Minecraft* Overworld/Karst, *Elden Ring* Erdtree, *Teardown* Quarry/Stronghold) with biome-foraged alchemy.
+  5. **Phase 10E — Embodied Dwarf Hero & Movement-Driven Lag Testing:** Hybrid blocky + smooth 3D model (articulated fingers/limbs, bones/tendons/muscles, severable ears/parts), wall-shielding left hand IK in 1st/3rd person, real 1st-person visible feet, and mandatory **moving-player** lag/frame-budget benchmarks across chunk boundaries.

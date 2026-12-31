@@ -172,6 +172,8 @@ public partial class MainWorld
         if (TryHandleGlitchPatrolCommand(verb, parts)) return;
         if (TryHandleRuneforgeSteamHammerCommand(dispatchCmd)) return;
         if (TryHandleGlacialBrineSluiceCommand(dispatchCmd)) return;
+        if ((verb == "/kiln" || verb == "/retort") && HandleAetherKilnRetortCommand(parts)) return;
+        if ((verb == "/vane" || verb == "/updraft") && HandleBasaltUpdraftVaneCommand(parts)) return;
         if (HandleMultiplayerPortalCommand(parts)) return;
         if (!isSlashCommand && TryHandleVoiceCommandFallback(dispatchCmd)) return;
         if (TryAnswerUnknownVoiceLine(cmd)) return;

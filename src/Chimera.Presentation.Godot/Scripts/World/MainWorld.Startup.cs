@@ -289,6 +289,8 @@ public partial class MainWorld
         InitMithrilBellowsPumps();
         InitRuneforgeSteamHammers();
         InitGlacialBrineSluices();
+        InitAetherKilnRetorts();
+        InitBasaltUpdraftVanes();
         if (_isRadialHollowEarthMode)
         {
             InitRadialHollowEarth();
