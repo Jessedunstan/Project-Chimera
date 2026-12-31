@@ -1,19 +1,15 @@
-# HANDOFF_STATE.md — 1 - COMMANDER (Batch 14 Complete -> Pillar 10 Queued)
+# HANDOFF_STATE.md — 1 - COMMANDER (Batch 14 Overnight Relay Complete)
 
 **From:** `1 - COMMANDER (Mainline & Gameplay)` (2026-12-31)
 **Target Chat:** `1 - COMMANDER (Mainline & Gameplay)`
+**Status:** Batch 14 Complete (`MERGED_ON_MAIN`); zero `OPEN_FOR_SHAUN` branches remaining in `docs/architecture/BRANCH_ROADMAP_BOARD.json`.
 **Archive:** Prior handoff snapshots are stored in `docs/archive/`.
 
 ## Completed in This Session
-1. **Batch 14 (`branch_shaun_aether_kiln_retorts` & `branch_shaun_basalt_updraft_vanes`) — `MERGED_ON_MAIN`:**
-   - Core: `src/Chimera.Core/Physics/AetherKilnRetortEngine.cs` & `src/Chimera.Core/Physics/BasaltUpdraftVaneEngine.cs` (pure C#, 60Hz, 0B steady-state GC, `DoubleBufferedSnapshot<T>`). Fixed brake torque lock, post-integration `LoomShaftRpm` sync, dome radiative/conductive insulation balance, and crucible distillation/slag rates.
-   - Presentation: `MainWorld.AetherKilnRetorts.cs` + `.Meshes.cs`, `MainWorld.BasaltUpdraftVanes.cs` + `.Meshes.cs` wired into `MainWorld.Startup.cs`, `MainWorld.Process.cs`, `MainWorld.SimulationWorker.Allostatic.cs`, `MainWorld.Commands.cs`, and `MainWorld.Process.DebugOverlay.cs`.
-   - Tests: `AetherKilnRetortEngineTests.cs` (`7/7` passed) & `BasaltUpdraftVaneEngineTests.cs` (`7/7` passed) — `14/14` passed, `0 B` steady-state GC.
-   - Audits: 2-Seat Read-Only Tribunal (`VERDICT: SATISFIED`), `audit_fantasy_theme.ps1` (`PASS`), `audit_physical_collisions.ps1` (`0` violations), `audit_full_job_bs_gate.ps1` (`PASS`), `audit_branch_board.ps1` (`PASS`), `audit_requirements_watchdog.ps1` (`PASS=80 | GAPS=0`).
-2. **Pillar 10 Backlog Added (`docs/ARDENFALL_BIOME_MODULAR_ARCHITECTURE_BACKLOG.md` + `docs/PROJECT_GOALS_AND_TODO.md`):**
-   - Dissected *Ardenfall* (`yWaOhkLSZ4I`): directional melee (mouse-vector swings + directional jump), charged heavy attacks, physical kick, timed parry, throwable knives/potions/scrolls, levitation, Mark & Recall, elemental lattice coupling, enemy mage wards/alarm gongs, causal loot provenance, and biome-foraged alchemy.
-   - Added **Game-Inspired Biome Registry** (1 biome per copied game, split where needed: *Ardenfall*, *DF*, *Rain World*, *RimWorld*, *Crimson Desert*, *Minecraft*, *Elden Ring*, *Teardown*).
-   - Added **4-Pass Seed-Driven Modular Buildings/Dungeons/Ruins/Great Walls**, **Movement-Driven Lag Testing**, and **Embodied Dwarf Hero** (wall-shielding left hand IK, hybrid smooth/blocky articulated anatomy with severable ears/parts, real 1st-person visible feet).
-
-## Next Unblocked Milestone
-- Begin **Pillar 10A** (Tactile Directional Melee, Kick & Sandbox Throwables) and **Pillar 10E** (Embodied Dwarf wall-shielding left hand, hybrid smooth/blocky rig, real 1st-person feet, and movement-driven lag benchmark) in `TEST SEED 3249654f4f44954`.
+1. **Glitch Patrol Bots + Batch 13 + Hollow Earth REQ-VIS-01..05:** Verified (`16/16` `verify_all.ps1` gates, `3,561/3,561` `dotnet test`) and pushed (`62f8988`); deleted `docs/handoffs/hollow-earth-to-commander.md`.
+2. **Batch 14 (`branch_shaun_aether_kiln_retorts` & `branch_shaun_basalt_updraft_vanes`):**
+   - Core: `src/Chimera.Core/Physics/AetherKilnRetortEngine.cs` (1,716L) & `src/Chimera.Core/Physics/BasaltUpdraftVaneEngine.cs` (1,339L) — pure C#, 60Hz, 0B steady-state GC, `DoubleBufferedSnapshot<T>`, `VoxelWorld` + `DfThermodynamicsEngine` + `UnifiedPotentialField` + `CausalFluxBus` coupling.
+   - Presentation: `MainWorld.AetherKilnRetorts.cs` (742L) + `.Meshes.cs` (855L), `MainWorld.BasaltUpdraftVanes.cs` (703L) + `.Meshes.cs` (673L) — CW winding, `cull_back`, `CastShadow = On`, procedural bump shaders, Hero physical collision, `/kiln`, `/retort`, `/vane`, `/updraft` Command Chat, wired into `MainWorld.Startup.cs`, `MainWorld.SimulationWorker.Allostatic.cs`, `MainWorld.Process.cs`, `MainWorld.Commands.cs`, `MainWorld.Process.DebugOverlay.cs`.
+   - Tests (Invariant VI): `AetherKilnRetortEngineTests.cs` (7/7) & `BasaltUpdraftVaneEngineTests.cs` (7/7) — `14/14` passed, `0 B` steady-state GC over 1,000-tick chaos fuzzing.
+   - 2-Seat Read-Only Tribunal (`EnableWriteTools: false`, `Model: "flash_lite"`): both seats `VERDICT: SATISFIED`.
+   - `audit_unfinished_work.ps1`: `CoreOrphan=0`, `StagingLinkedNoCaller=0`, `StagingOnly=0`.

@@ -64,7 +64,9 @@
         "branch_shaun_runeforge_steam_hammers",
         "branch_shaun_glacial_brine_sluices",
         "branch_shaun_aether_kiln_retorts",
-        "branch_shaun_basalt_updraft_vanes"
+        "branch_shaun_basalt_updraft_vanes",
+        "branch_shaun_magma_siphon_wheels",
+        "branch_shaun_runestone_resonance_bells"
       ],
       "lanePaths": [
         "src/Chimera.Core/",
@@ -1193,6 +1195,46 @@
       "milestones": [
         "M1: Pure C# 0-GC BasaltUpdraftVaneEngine with vertical-axis basalt-framed sail vanes, geothermal chimney draft torque & stone flywheel governor brakes",
         "M2: Couple subterranean thermal chimney draft velocity, vane stall-feathering & rune-loom shaft drive to VoxelWorld, DfThermodynamicsEngine & CausalFluxBus",
+        "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
+      ],
+      "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
+    },
+    {
+      "id": "branch_shaun_magma_siphon_wheels",
+      "branchName": "feat/shaun-magma-siphon-wheels",
+      "title": "Magma Siphon Paddlewheels, Basalt Heat Exchangers & Obsidian Slag Flumes",
+      "status": "OPEN_FOR_SHAUN",
+      "owner": "SHAUN",
+      "prerequisites": ["trunk_main"],
+      "unlocks": [],
+      "lanePaths": [
+        "src/Chimera.Core/Physics/MagmaSiphonWheelEngine.cs",
+        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.MagmaSiphonWheels.cs",
+        "src/Chimera.Tests/Physics/MagmaSiphonWheelEngineTests.cs"
+      ],
+      "milestones": [
+        "M1: Pure C# 0-GC MagmaSiphonWheelEngine with basalt-lined magma siphon channels, stone paddlewheels & obsidian slag-crust shedding",
+        "M2: Couple magma convection head pressure, basalt heat-exchanger plumes & shaft torque to VoxelWorld, DfThermodynamicsEngine & CausalFluxBus",
+        "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
+      ],
+      "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
+    },
+    {
+      "id": "branch_shaun_runestone_resonance_bells",
+      "branchName": "feat/shaun-runestone-resonance-bells",
+      "title": "Runestone Resonance Bells, Cavern Acoustic Beacons & Echo-Ward Chimes",
+      "status": "OPEN_FOR_SHAUN",
+      "owner": "SHAUN",
+      "prerequisites": ["trunk_main"],
+      "unlocks": [],
+      "lanePaths": [
+        "src/Chimera.Core/Physics/RunestoneResonanceBellEngine.cs",
+        "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.RunestoneResonanceBells.cs",
+        "src/Chimera.Tests/Physics/RunestoneResonanceBellEngineTests.cs"
+      ],
+      "milestones": [
+        "M1: Pure C# 0-GC RunestoneResonanceBellEngine with cast-bronze rune bells, pendulum strikers & cavern acoustic wave propagation",
+        "M2: Couple cavern echo-wave damping, harmonic shatter thresholds & ward-chime morale aura to VoxelWorld, VolumetricAcoustics & CausalFluxBus",
         "M3: 1,000-tick chaos fuzz tests (0B GC) + DoubleBufferedSnapshot & MainWorld presentation hook"
       ],
       "exitGate": "scripts/verify_all.ps1 + 2-seat Read-Only Tribunal"
