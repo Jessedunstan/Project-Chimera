@@ -12,6 +12,27 @@ public partial class MainWorld
     /// <summary>Command chat, modal menus (Escape/E) and the pause menu. True: the event is consumed (also while chat is open or the game is paused).</summary>
     private bool TryHandleModalAndPauseInput(InputEvent @event)
     {
+        // -2. Pre-spawn gate lock: Character Creation & Fresh Birth Chronicle lock movement/camera/interactions
+        if (IsPreSpawnGateActive)
+        {
+            if (Input.MouseMode != Input.MouseModeEnum.Visible)
+            {
+                Input.MouseMode = Input.MouseModeEnum.Visible;
+            }
+            if ((_histomapOverlay == null || !_histomapOverlay.IsOpen) &&
+                IsBirthChronicleGateActive &&
+                @event is InputEventKey birthKey &&
+                birthKey.Pressed &&
+                !birthKey.Echo &&
+                (_orbNameInput == null || !_orbNameInput.HasFocus()) &&
+                birthKey.Keycode is not (Key.Shift or Key.Ctrl or Key.Alt or Key.Meta or Key.Capslock or Key.Numlock or Key.Scrolllock))
+            {
+                DismissBirthChronicleIntro();
+            }
+            GetViewport().SetInputAsHandled();
+            return true;
+        }
+
         // -1. Intercept command chat interactions (Law VIII)
         if (_commandChat != null && _commandChat.IsOpen)
         {
@@ -160,9 +181,19 @@ public partial class MainWorld
             return true;
         }
 
-        // 0c. Open Inventory via Key I or Key E (Law VIII & Survival Standard)
+        // 0c. Collect nearby detached big rock/gem chunk via [E] first; otherwise toggle Inventory via Key I or Key E (Law VIII & Survival Standard)
         if (@event is InputEventKey invKey && invKey.Pressed && !invKey.Echo && (invKey.Keycode == Key.I || invKey.Keycode == Key.E))
         {
+            if (invKey.Keycode == Key.E &&
+                !(_creativeMenu?.IsOpen ?? false) &&
+                !(_heroInventoryMenu?.IsOpen ?? false) &&
+                _cameraController?.Mode != CameraMode.CommanderOrbit &&
+                !_isRadialHollowEarthMode &&
+                TryCollectNearestBigChunkWithFeedback())
+            {
+                GetViewport().SetInputAsHandled();
+                return true;
+            }
             if (GameManager.IsCreativeMode)
             {
                 _creativeMenu?.Toggle();
@@ -344,6 +375,11 @@ public partial class MainWorld
                     return true;
                 }
                 if (TryToggleRideOrSteerWithF())
+                {
+                    GetViewport().SetInputAsHandled();
+                    return true;
+                }
+                if (TryCollectNearestBigChunkWithFeedback())
                 {
                     GetViewport().SetInputAsHandled();
                     return true;

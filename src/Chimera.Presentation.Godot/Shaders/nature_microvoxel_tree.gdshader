@@ -138,46 +138,60 @@ vec3 eval_trunk_sway(float local_h, float trunk_h, float stiffness, vec2 wind_ve
 	return vec3(dx, arc_drop, dz);
 }
 
-// Procedural bark furrow height for smooth normal perturbation without external textures
-float eval_bark_furrow(vec2 uv, vec3 local_pos, float species) {
+// Procedural bark furrow height with thick upward-flowing ribs, occasional smooth cambium patches & knots,
+// and thickened pronounced ridges near branch junctions (REQ-VIS-03, applied across all trees/plants).
+float eval_bark_furrow(vec2 uv, vec2 uv2, vec3 local_pos, float species, float trunk_h, float seed_val, float junction_hint) {
 	float u_ang = uv.x * 6.2831853;
 	float v_h = local_pos.y;
+	// Branch junction proximity: explicit segment attachment hint + bough collar base/fork + trunk whorl bands
+	float bough_collar = step(0.45, uv2.x) * max(1.0 - smoothstep(0.0, 0.30, uv.y), smoothstep(0.76, 1.0, uv.y) * 0.65);
+	float crown_whorl = step(uv2.x, 0.45) * pow(max(0.0, sin(v_h * 1.45 + seed_val * 0.37)), 6.0) * smoothstep(0.24, 0.65, v_h / max(1.0, trunk_h));
+	float root_flare_j = 1.0 - smoothstep(0.0, max(1.6, trunk_h * 0.14), v_h);
+	float junction = clamp(max(junction_hint, max(bough_collar, max(crown_whorl * 0.78, root_flare_j * 0.72))), 0.0, 1.0);
+
+	// Occasional smooth healed-cambium patches & swirling bark knots/burls
+	float smooth_patch = smoothstep(0.56, 0.80, fbm2(vec2(u_ang * 0.85 + 4.1, v_h * 0.36 + seed_val * 0.13)));
+	vec2 knot_grid = vec2(u_ang * 1.15, v_h * 0.48 + seed_val * 0.17);
+	vec2 knot_cell = floor(knot_grid);
+	vec2 knot_rnd = hash22(knot_cell + vec2(seed_val * 0.11, 7.3));
+	vec2 knot_delta = fract(knot_grid) - (0.25 + 0.50 * knot_rnd);
+	float knot_dist = length(knot_delta);
+	float knot_gate = step(0.68, knot_rnd.x);
+	float knot_swirl = exp(-knot_dist * knot_dist * 16.0) * knot_gate;
+	float knot_rings = (0.5 + 0.5 * cos(knot_dist * 24.0)) * knot_swirl;
+
+	float base_h;
 	if (abs(species - 7.0) < 0.5) {
-		// SilverBirch: smooth papery bark with horizontal lenticel bands
-		float band = sin(v_h * 9.5 + fbm2(vec2(u_ang * 1.5, v_h * 0.8)) * 2.4);
+		// SilverBirch: smooth papery bark with horizontal lenticel bands + occasional knot scars
+		float band = sin(v_h * 8.5 + fbm2(vec2(u_ang * 1.4, v_h * 0.7)) * 2.2);
 		float fine = value_noise(vec2(u_ang * 3.0, v_h * 8.0)) - 0.5;
-		return 0.5 + 0.34 * band + 0.16 * fine;
+		base_h = 0.5 + 0.30 * band + 0.14 * fine;
 	} else if (abs(species - 8.0) < 0.5) {
 		// AlienCrystalSpire: sharp faceted prismatic planes
 		float facet = abs(sin(u_ang * 3.0 + v_h * 0.65));
 		float stria = sin(v_h * 8.0 + u_ang * 2.0);
-		return 0.3 + 0.5 * facet + 0.2 * stria;
+		return 0.3 + 0.5 * facet + 0.2 * stria + junction * 0.12;
 	} else if (abs(species - 10.0) < 0.5) {
-		// AlienSporeUmbrella: smooth ribbed fungal stipe
-		float gill = sin(u_ang * 12.0 + value_noise(vec2(u_ang * 2.0, v_h * 1.5)) * 1.4);
-		return 0.5 + 0.36 * gill;
-	} else if (species > 8.5) {
-		// Alien bioluminescent bark (9, 11, 12, 13): sweeping helical veins + porous nodes
-		float spiral = sin(u_ang * 5.0 + v_h * 2.4 + fbm2(vec2(u_ang * 2.0, v_h * 1.2)) * 3.5);
-		float nodes = value_noise(vec2(u_ang * 4.5, v_h * 3.2));
-		return 0.5 + 0.35 * spiral + 0.15 * (nodes - 0.5);
-	} else if (abs(species - 1.0) < 0.5 || abs(species - 3.0) < 0.5) {
-		// AlpineConifer / GiantRedwood: overlapping scaly plates / deep vertical redwood ridges
-		float band = floor(v_h * 4.5 + sin(u_ang * 3.0) * 0.4);
-		float plate = sin(u_ang * 7.0 + band * 2.1 + fbm2(vec2(u_ang * 3.0, v_h * 2.5)) * 2.2);
-		float crack = sin(v_h * 14.0 + value_noise(vec2(u_ang * 5.0, v_h * 4.0)) * 2.0);
-		return 0.5 + 0.34 * plate + 0.16 * crack;
-	} else if (abs(species - 2.0) < 0.5) {
-		// Alpine Krummholz: twisted windswept grain
-		float twist = sin((u_ang * 4.0 + v_h * 3.4) + fbm2(vec2(u_ang * 2.5, v_h * 2.0)) * 3.0);
-		return 0.5 + 0.42 * twist;
+		// AlienSporeUmbrella: thick upward-flowing fibrous fungal stipe ribs that flare near cap collar
+		float flow = fbm2(vec2(u_ang * 1.6, v_h * 0.40)) * 1.9 + knot_swirl * 1.4;
+		float rib = pow(0.5 + 0.5 * cos(u_ang * 10.0 + flow), 1.35);
+		base_h = mix(0.24, 0.88, rib);
 	} else {
-		// Broadleaf Oak / Willow / Baobab / Banyan: longitudinal bark fissures
-		float warp = fbm2(vec2(u_ang * 2.2, v_h * 1.1)) * 2.8;
-		float ridge = sin(u_ang * 9.0 + warp);
-		float fine = value_noise(vec2(u_ang * 14.0, v_h * 7.0)) - 0.5;
-		return 0.5 + 0.38 * ridge + 0.16 * fine;
+		// Thick vertical upward-flowing bark ribs (species-modulated rib count & upward flow warp)
+		float rib_count = (abs(species - 1.0) < 0.5 || abs(species - 3.0) < 0.5) ? 6.0
+			: (species > 8.5 ? 5.0 : (abs(species - 2.0) < 0.5 ? 4.0 : 7.0));
+		float twist_shear = (abs(species - 2.0) < 0.5 || species > 8.5) ? 1.65 : 0.28;
+		float upward_flow = fbm2(vec2(u_ang * 1.35, v_h * 0.32 + seed_val * 0.05)) * 2.6 + v_h * twist_shear + knot_swirl * 2.1;
+		float thick_rib = pow(0.5 + 0.5 * cos(u_ang * rib_count + upward_flow), 1.45);
+		float sub_rib = pow(0.5 + 0.5 * cos(u_ang * (rib_count * 2.0) + upward_flow * 1.35 + 1.1), 1.6) * 0.28;
+		float fine_grain = (value_noise(vec2(u_ang * 12.0, v_h * 5.5)) - 0.5) * 0.14;
+		base_h = clamp(0.18 + thick_rib * 0.66 + sub_rib + fine_grain, 0.0, 1.0);
 	}
+
+	// Smooth out intermittently into calm cambium, thicken & deepen near branch junctions & knots
+	float smoothed = mix(base_h, 0.50 + (base_h - 0.50) * 0.24, smooth_patch * (1.0 - junction * 0.75));
+	float thickened = mix(smoothed, smoothstep(0.18, 0.86, smoothed) * 1.16 + 0.06, junction * 0.78);
+	return clamp(mix(thickened, 0.62 + knot_rings * 0.38, knot_swirl * 0.75), 0.0, 1.25);
 }
 
 // Procedural Voronoi multi-leaf cluster cutout (zero external textures)
@@ -286,6 +300,7 @@ void vertex() {
 		float trunk_h = max(1.0, INSTANCE_CUSTOM.g);
 		float stiffness = max(1.5, INSTANCE_CUSTOM.b);
 		v_is_foliage = INSTANCE_CUSTOM.a;
+		v_species = u_species_id;
 		v_height_norm = clamp(local_h / trunk_h, 0.0, 1.4);
 
 		vec3 world_origin = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
@@ -412,8 +427,22 @@ void fragment() {
 	vec3 sun_dir = normalize(u_sun_dir);
 
 	if (u_render_mode == 0) {
-		// Legacy Cube Mode
+		// Legacy Cube Mode (bark cubes receive the same upward flowing vertical bark ribs & knots)
 		vec3 base_col = COLOR.rgb;
+		if (v_is_foliage < 0.5) {
+			vec2 bark_uv = vec2(atan(v_world_pos.z, v_world_pos.x) * 0.1591549 + 0.5, v_height_norm);
+			float furrow0 = eval_bark_furrow(bark_uv, vec2(0.0), v_world_pos, v_species, u_trunk_height, u_tree_seed, 0.0);
+			float f_eps = 0.02;
+			float fu0 = eval_bark_furrow(bark_uv + vec2(f_eps, 0.0), vec2(0.0), v_world_pos, v_species, u_trunk_height, u_tree_seed, 0.0);
+			float fv0 = eval_bark_furrow(bark_uv, vec2(0.0), v_world_pos + vec3(0.0, f_eps * 3.0, 0.0), v_species, u_trunk_height, u_tree_seed, 0.0);
+			vec3 wn0 = normalize(v_world_normal);
+			vec3 up0 = abs(wn0.y) < 0.95 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+			vec3 t0 = normalize(cross(up0, wn0));
+			vec3 b0 = normalize(cross(wn0, t0));
+			vec3 pn0 = normalize(wn0 + t0 * ((furrow0 - fu0) * 5.0) + b0 * ((furrow0 - fv0) * 3.6));
+			NORMAL = normalize(mat3(VIEW_MATRIX) * pn0);
+			base_col *= mix(0.82, 1.16, clamp(furrow0, 0.0, 1.0));
+		}
 		float crown_sun = mix(0.86, 1.16, clamp(v_height_norm, 0.0, 1.0));
 		ALBEDO = clamp(base_col * crown_sun, vec3(0.0), vec3(1.0));
 		ROUGHNESS = mix(0.88, 0.56, v_is_foliage);
@@ -429,21 +458,22 @@ void fragment() {
 			discard;
 		}
 
-		float furrow = eval_bark_furrow(v_uv, v_local_pos, v_species);
+		float junction_hint = clamp(1.0 - v_color.a, 0.0, 1.0);
+		float furrow = eval_bark_furrow(v_uv, v_uv2, v_local_pos, v_species, u_trunk_height, u_tree_seed, junction_hint);
 
 		// Finite-difference normal perturbation in object/world tangent frame
 		float eps = 0.015;
-		float fu = eval_bark_furrow(v_uv + vec2(eps, 0.0), v_local_pos, v_species);
-		float fv = eval_bark_furrow(v_uv, v_local_pos + vec3(0.0, eps * 4.0, 0.0), v_species);
+		float fu = eval_bark_furrow(v_uv + vec2(eps, 0.0), v_uv2, v_local_pos, v_species, u_trunk_height, u_tree_seed, junction_hint);
+		float fv = eval_bark_furrow(v_uv, v_uv2, v_local_pos + vec3(0.0, eps * 4.0, 0.0), v_species, u_trunk_height, u_tree_seed, junction_hint);
 		vec3 wn = normalize(v_world_normal);
 		vec3 up_ref = abs(wn.y) < 0.95 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
 		vec3 tang = normalize(cross(up_ref, wn));
 		vec3 bitang = normalize(cross(wn, tang));
-		float bump_strength = (v_species > 2.5) ? 0.42 : 0.34;
+		float bump_strength = ((v_species > 2.5) ? 0.46 : 0.38) * (1.0 + junction_hint * 0.55);
 		vec3 perturbed_wn = normalize(wn + tang * ((furrow - fu) * bump_strength * 14.0) + bitang * ((furrow - fv) * bump_strength * 10.0));
 		NORMAL = normalize(mat3(VIEW_MATRIX) * perturbed_wn);
 
-		vec3 bark_col = mix(v_color.rgb * 0.86, u_bark_highlight, furrow * 0.28) * mix(0.80, 1.15, furrow);
+		vec3 bark_col = mix(v_color.rgb * 0.84, u_bark_highlight, clamp(furrow, 0.0, 1.0) * 0.30) * mix(0.78, 1.18, clamp(furrow, 0.0, 1.0));
 
 		// SilverBirch horizontal dark lenticels
 		if (abs(v_species - 7.0) < 0.5) {

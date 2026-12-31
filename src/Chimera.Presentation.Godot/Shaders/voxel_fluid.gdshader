@@ -210,6 +210,13 @@ void vertex() {
             float m_wave2 = cos(v_world_position.z * 1.8 + TIME * (wave_speed * 0.35));
             VERTEX.y += (m_wave1 + m_wave2) * 0.5 * (wave_amplitude * 0.6);
         } else {
+            // Damp Gerstner/ocean vertex displacement on thin shoreline, sloped, and partial-depth vertices
+            // so close-up 1m squares stay coherent with surrounding water instead of tilting independently.
+            float frac_off = abs(fract(v_world_position.y + 0.5) - 0.5);
+            float slope_damp = smoothstep(0.84, 0.992, NORMAL.y);
+            float depth_damp = 1.0 - smoothstep(0.025, 0.14, frac_off);
+            float vert_wave_weight = slope_damp * depth_damp;
+
             vec3 wn;
             float wf;
             float wsss;
@@ -225,25 +232,35 @@ void vertex() {
                 wn,
                 wf,
                 wsss);
-            // Multi-directional trochoidal Gerstner wave interference with Q pinching & analytical Jacobian
+            // Multi-directional trochoidal Gerstner wave interference; clamp vertex frequency above 1m Nyquist limit
+            // to prevent sub-voxel aliasing from tilting individual 1m squares independently up close.
             vec2 g_dir = length(u_wind_dir) > 0.001 ? normalize(u_wind_dir) : vec2(0.8944, 0.4472);
             vec3 g_n;
             float g_jdet;
+            float safe_vert_freq = min(wave_frequency * 0.72, 1.35);
             vec3 g_disp = eval_trochoidal_gerstner_interference(
                 v_world_position.xz,
                 g_dir,
                 TIME * wave_speed + u_coprime_phases.z * 6.2831853,
-                wave_amplitude * 0.65,
-                wave_frequency * 0.72,
+                wave_amplitude * 0.55 * vert_wave_weight,
+                safe_vert_freq,
                 g_n,
                 g_jdet);
-            VERTEX += disp + g_disp;
+
+            vec3 total_disp = (disp + g_disp) * vert_wave_weight;
+            // Clamp vertical displacement amplitude proportionally on transitional/shallow vertices
+            float max_shore_disp = mix(0.015, 14.0, vert_wave_weight);
+            total_disp.y = clamp(total_disp.y, -max_shore_disp, max_shore_disp);
+            total_disp.xz *= mix(0.15, 1.0, vert_wave_weight);
+
+            VERTEX += total_disp;
             v_world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-            v_wave_normal = normalize(mix(g_n, wn, clamp(smoothstep(u_sea_level_y - 3.5, u_sea_level_y - 0.35, v_world_position.y), 0.0, 1.0)));
+            vec3 raw_wave_n = normalize(mix(g_n, wn, clamp(smoothstep(u_sea_level_y - 3.5, u_sea_level_y - 0.35, v_world_position.y), 0.0, 1.0)));
+            v_wave_normal = normalize(mix(NORMAL, raw_wave_n, vert_wave_weight));
             float local_j_foam = clamp((0.76 - g_jdet) * 2.1, 0.0, 1.0);
-            v_wave_foam = max(wf, local_j_foam);
-            v_wave_sss = wsss;
-            v_jacobian_det = g_jdet;
+            v_wave_foam = max(wf, local_j_foam) * vert_wave_weight;
+            v_wave_sss = wsss * vert_wave_weight;
+            v_jacobian_det = mix(1.0, g_jdet, vert_wave_weight);
         }
     }
 }

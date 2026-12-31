@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.Materials;
+using Chimera.Core.Physics.Granular;
 using Chimera.Core.Simulation;
 using Chimera.Core.Voxels;
 
@@ -311,44 +312,103 @@ public sealed partial class DetonateStructuralJointEngine
         _compactedChunkCount++;
     }
 
-    private bool CompactDebrisIntoVoxelWorld(in MicroDebrisParticle p, VoxelWorld vw)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsRockOrMineralMaterial(MaterialId mat)
     {
-        int tx = (int)MathF.Floor(p.Position.X);
-        int ty = (int)MathF.Floor(p.Position.Y);
-        int tz = (int)MathF.Floor(p.Position.Z);
+        if (mat == MaterialId.None) return false;
+        MaterialCategory cat = MaterialRegistry.GetCategory(mat);
+        return cat == MaterialCategory.SedimentaryRock ||
+               cat == MaterialCategory.MetamorphicRock ||
+               cat == MaterialCategory.IgneousExtrusiveRock ||
+               cat == MaterialCategory.IgneousIntrusiveRock ||
+               cat == MaterialCategory.Ore ||
+               cat == MaterialCategory.Gem;
+    }
 
-        Voxel cur = vw.GetVoxel(tx, ty, tz);
-        if (cur.IsSolid && !cur.IsMicroCarved)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static float ComputeDebrisGrainDiameterMm(in MicroDebrisParticle p)
+    {
+        if (IsRockOrMineralMaterial(p.Material))
         {
-            ty++;
-            cur = vw.GetVoxel(tx, ty, tz);
-            if (cur.IsSolid && !cur.IsMicroCarved)
-            {
-                return false;
-            }
+            float density = MaterialRegistry.GetProperties(p.Material).SolidDensity;
+            float densityBoost = 1.0f + MathF.Max(0.0f, (density - 1600.0f) / 2500.0f);
+            return Math.Clamp(MathF.Max(p.ScaleMeters * 1000.0f, 55.0f) * densityBoost, 55.0f, 500.0f);
         }
 
-        float vol = MathF.Max(1e-4f, p.HalfExtents.X * p.HalfExtents.Y * p.HalfExtents.Z * 8.0f);
-        const float subVol = MicroVoxelBrick8x8x8.SubVoxelSizeMeters * MicroVoxelBrick8x8x8.SubVoxelSizeMeters * MicroVoxelBrick8x8x8.SubVoxelSizeMeters;
-        int subCount = Math.Clamp((int)MathF.Round(vol / subVol), 1, 64);
+        if (MaterialRegistry.GetCategory(p.Material) == MaterialCategory.Soil)
+        {
+            return Math.Clamp(p.ScaleMeters * 200.0f, 2.0f, 45.0f);
+        }
 
-        if (!vw.MicroBricks.TryGetBrick(tx, ty, tz, out MicroVoxelBrick8x8x8 brick))
+        return Math.Clamp(p.ScaleMeters * 500.0f, 12.0f, 250.0f);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static float ComputeVoxelGrainDiameterMm(in Voxel v)
+    {
+        if (v.IsAir || !v.IsSolid) return 0.0f;
+        if (IsRockOrMineralMaterial(v.Material))
+        {
+            float density = MaterialRegistry.GetProperties(v.Material).SolidDensity;
+            return Math.Clamp(160.0f + MathF.Max(0.0f, (density - 1600.0f) * 0.08f), 140.0f, 420.0f);
+        }
+        if (MaterialRegistry.GetCategory(v.Material) == MaterialCategory.Soil)
+        {
+            return 10.0f + v.Sliders.AggregateGravelSlider * 30.0f;
+        }
+        return 80.0f;
+    }
+
+    private static bool TryComputeCompactMoundBrick(
+        VoxelWorld vw,
+        int tx,
+        int ty,
+        int tz,
+        Vector3 worldPos,
+        int subCount,
+        out MicroVoxelBrick8x8x8 brick)
+    {
+        if (!vw.MicroBricks.TryGetBrick(tx, ty, tz, out brick))
         {
             brick = MicroVoxelBrick8x8x8.Empty;
         }
 
-        int lx0 = Math.Clamp((int)((p.Position.X - tx) * 8.0f), 0, 7);
-        int lz0 = Math.Clamp((int)((p.Position.Z - tz) * 8.0f), 0, 7);
-        int filled = 0;
+        int cx = Math.Clamp((int)MathF.Floor((worldPos.X - tx) * 8.0f), 0, 7);
+        int cz = Math.Clamp((int)MathF.Floor((worldPos.Z - tz) * 8.0f), 0, 7);
 
+        // Gravity-settled concentric mound deposition around (cx, cz), filling lower layers with smooth radial taper
+        int filled = 0;
         for (int sy = 0; sy < 8 && filled < subCount; sy++)
         {
-            for (int dz = 0; dz < 8 && filled < subCount; dz++)
+            int maxR = Math.Max(1, 7 - sy);
+            for (int r = 0; r <= maxR && filled < subCount; r++)
             {
-                int sz = (lz0 + dz) & 7;
-                for (int dx = 0; dx < 8 && filled < subCount; dx++)
+                for (int dz = -r; dz <= r && filled < subCount; dz++)
                 {
-                    int sx = (lx0 + dx) & 7;
+                    int sz = cz + dz;
+                    if ((uint)sz >= 8u) continue;
+                    for (int dx = -r; dx <= r && filled < subCount; dx++)
+                    {
+                        if (Math.Max(Math.Abs(dx), Math.Abs(dz)) != r) continue;
+                        int sx = cx + dx;
+                        if ((uint)sx >= 8u) continue;
+                        if (!brick.GetSubVoxel(sx, sy, sz))
+                        {
+                            brick.SetSubVoxel(sx, sy, sz, true);
+                            filled++;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Fallback pass if local cone around (cx, cz) was already occupied
+        for (int sy = 0; sy < 8 && filled < subCount; sy++)
+        {
+            for (int sz = 0; sz < 8 && filled < subCount; sz++)
+            {
+                for (int sx = 0; sx < 8 && filled < subCount; sx++)
+                {
                     if (!brick.GetSubVoxel(sx, sy, sz))
                     {
                         brick.SetSubVoxel(sx, sy, sz, true);
@@ -358,16 +418,144 @@ public sealed partial class DetonateStructuralJointEngine
             }
         }
 
-        if (filled == 0 && !brick.IsFull) return false;
+        return filled > 0 || brick.IsFull;
+    }
 
-        if (brick.IsFull)
+    private bool CompactDebrisIntoVoxelWorld(in MicroDebrisParticle p, VoxelWorld vw)
+    {
+        int tx = (int)MathF.Floor(p.Position.X);
+        int ty = (int)MathF.Floor(p.Position.Y);
+        int tz = (int)MathF.Floor(p.Position.Z);
+
+        Voxel cur = vw.GetVoxel(tx, ty, tz);
+        if (cur.IsSolid && !cur.IsMicroCarved)
         {
-            UnifiedPotentialField.CommitConservativeVoxelSet(vw, tx, ty, tz, Voxel.CreateSolid(p.Material), _unifiedField);
+            // Brazil-Nut Kinetic Sieving across vertical soil/rock column during liquefaction/collapse:
+            // large/heavy rock clasts segregate upward onto the surface while fine dirt settles below.
+            bool incomingIsRock = IsRockOrMineralMaterial(p.Material);
+            bool curIsSoil = MaterialRegistry.GetCategory(cur.Material) == MaterialCategory.Soil;
+
+            if (incomingIsRock && curIsSoil)
+            {
+                Voxel below = vw.GetVoxel(tx, ty - 1, tz);
+                Span<GranularCellState> sieveCol = stackalloc GranularCellState[3];
+                sieveCol[0] = below.IsSolid ? new GranularCellState
+                {
+                    MaterialId = (ushort)below.Material,
+                    MeanGrainDiameterMm = ComputeVoxelGrainDiameterMm(in below),
+                    GrainPackingFraction = 175,
+                    Flags = p.WasInFluid ? GranularCellFlags.Liquefied : GranularCellFlags.Active
+                } : GranularCellState.Air;
+                sieveCol[1] = new GranularCellState
+                {
+                    MaterialId = (ushort)cur.Material,
+                    MeanGrainDiameterMm = ComputeVoxelGrainDiameterMm(in cur),
+                    GrainPackingFraction = 165,
+                    Flags = p.WasInFluid ? GranularCellFlags.Liquefied : GranularCellFlags.Active
+                };
+                sieveCol[2] = new GranularCellState
+                {
+                    MaterialId = (ushort)p.Material,
+                    MeanGrainDiameterMm = ComputeDebrisGrainDiameterMm(in p),
+                    GrainPackingFraction = 160,
+                    Flags = p.WasInFluid ? GranularCellFlags.Liquefied : GranularCellFlags.Active
+                };
+
+                float vibAccel = p.WasInFluid ? 18.5f : 14.0f;
+                float meanBedDiam = (sieveCol[1].MeanGrainDiameterMm + sieveCol[2].MeanGrainDiameterMm) * 0.5f;
+                float sieveSegregation = KineticSievingKernel.ComputeVerticalSegregationVelocity(
+                    sieveCol[2].MeanGrainDiameterMm, meanBedDiam, vibAccel, 0.65f);
+                KineticSievingKernel.StepColumnSegregation(sieveCol, vibAccel, FixedDeltaSeconds);
+
+                if (sieveSegregation > 0.0f)
+                {
+                    // Elevate underlying soil slightly in gravel fraction & deposit rock clast cleanly on the upper surface
+                    Voxel enrichedSoil = cur.WithAggregateGravel(Math.Clamp(cur.Sliders.AggregateGravelSlider + 0.15f, 0f, 1f));
+                    UnifiedPotentialField.CommitConservativeVoxelSet(vw, tx, ty, tz, enrichedSoil, _unifiedField);
+                }
+            }
+
+            ty++;
+            cur = vw.GetVoxel(tx, ty, tz);
+            if (cur.IsSolid && !cur.IsMicroCarved)
+            {
+                return false;
+            }
+        }
+
+        // Brazil-Nut column sieving against the immediate underlying voxel:
+        // if fine dirt compacts onto a surface rock clast under liquefaction, percolate fine dirt below so rock stays on top.
+        MaterialId compactMaterial = p.Material;
+        Voxel belowCell = vw.GetVoxel(tx, ty - 1, tz);
+        bool pIsSoil = MaterialRegistry.GetCategory(p.Material) == MaterialCategory.Soil;
+        bool belowIsRock = belowCell.IsSolid && !belowCell.IsArchitectural && IsRockOrMineralMaterial(belowCell.Material);
+        bool liquefiedContext = p.WasInFluid || cur.IsFluid || (belowCell.Sliders.MoistureSlider >= 0.55f);
+
+        if (pIsSoil && belowIsRock && liquefiedContext)
+        {
+            Span<GranularCellState> col = stackalloc GranularCellState[2];
+            col[0] = new GranularCellState
+            {
+                MaterialId = (ushort)belowCell.Material,
+                MeanGrainDiameterMm = ComputeVoxelGrainDiameterMm(in belowCell),
+                GrainPackingFraction = 165,
+                Flags = GranularCellFlags.Liquefied
+            };
+            col[1] = new GranularCellState
+            {
+                MaterialId = (ushort)p.Material,
+                MeanGrainDiameterMm = ComputeDebrisGrainDiameterMm(in p),
+                GrainPackingFraction = 160,
+                Flags = GranularCellFlags.Liquefied
+            };
+
+            float meanDiam = (col[0].MeanGrainDiameterMm + col[1].MeanGrainDiameterMm) * 0.5f;
+            float sieveSegregation = KineticSievingKernel.ComputeVerticalSegregationVelocity(
+                col[1].MeanGrainDiameterMm, meanDiam, 18.5f, 0.65f);
+            KineticSievingKernel.StepColumnSegregation(col, 18.5f, FixedDeltaSeconds);
+
+            if (sieveSegregation < 0.0f && col[1].SegregationDisplacement > 0)
+            {
+                // Fine dirt percolates beneath the surface rock clast; rock clast rises to occupy the surface cell
+                Voxel settledDirt = Voxel.CreateSolid(
+                    p.Material,
+                    sliders: new VoxelSliderVector(
+                        moisture01: p.WasInFluid ? 0.85f : 0.45f,
+                        floraGrowth01: 0.0f,
+                        aggregateGravel01: 0.25f,
+                        strain01: 0.1f));
+                UnifiedPotentialField.CommitConservativeVoxelSet(vw, tx, ty - 1, tz, settledDirt, _unifiedField);
+                EnqueueCompactedChunk(tx >> 4, (ty - 1) >> 4, tz >> 4);
+                compactMaterial = belowCell.Material;
+            }
+        }
+
+        float vol = MathF.Max(1e-4f, p.HalfExtents.X * p.HalfExtents.Y * p.HalfExtents.Z * 8.0f);
+        const float subVol = MicroVoxelBrick8x8x8.SubVoxelSizeMeters * MicroVoxelBrick8x8x8.SubVoxelSizeMeters * MicroVoxelBrick8x8x8.SubVoxelSizeMeters;
+        int subCount = Math.Clamp((int)MathF.Round(vol / subVol), 1, 64);
+
+        if (!TryComputeCompactMoundBrick(vw, tx, ty, tz, p.Position, subCount, out MicroVoxelBrick8x8x8 brick))
+        {
+            return false;
+        }
+
+        float fillFrac = brick.MassFraction;
+        bool isNaturalTerrain = !GreedyVoxelMesher.IsArchitecturalVoxel(Voxel.CreateSolid(compactMaterial));
+        float moisture01 = p.WasInFluid ? 0.85f : (cur.IsFluid ? 0.85f : Math.Clamp(cur.Sliders.MoistureSlider, 0.15f, 0.75f));
+        float gravel01 = IsRockOrMineralMaterial(compactMaterial) ? 0.85f : 0.25f;
+        // Map partial compacted fill into continuous strain so DualContourMesher blends sloped mounds smoothly
+        float strain01 = brick.IsFull ? 0.0f : Math.Clamp(1.0f - fillFrac, 0.05f, 0.85f);
+        VoxelSliderVector compactedSliders = new(moisture01, 0.0f, gravel01, strain01);
+
+        if (brick.IsFull || (isNaturalTerrain && (brick.PopCount() >= 256 || p.ShapeKind == DebrisFractureShape.PlasticClump || p.CompressionStrain01 >= 0.35f)))
+        {
+            vw.MicroBricks.RemoveBrick(tx, ty, tz);
+            UnifiedPotentialField.CommitConservativeVoxelSet(vw, tx, ty, tz, Voxel.CreateSolid(compactMaterial, sliders: compactedSliders), _unifiedField);
         }
         else
         {
-            UnifiedPotentialField.CommitConservativeVoxelSet(vw, tx, ty, tz, Voxel.CreateSolid(p.Material).WithMicroCarved(), _unifiedField);
-            vw.MicroBricks.UpdateBrick(tx, ty, tz, in brick, p.Material);
+            UnifiedPotentialField.CommitConservativeVoxelSet(vw, tx, ty, tz, Voxel.CreateSolid(compactMaterial, sliders: compactedSliders).WithMicroCarved(), _unifiedField);
+            vw.MicroBricks.UpdateBrick(tx, ty, tz, in brick, compactMaterial);
         }
 
         WorldVoxelsMutatedCount++;
@@ -1565,6 +1753,9 @@ public sealed partial class DetonateStructuralJointEngine
             }
         }
 
+        // Kinetic sieving (Brazil Nut Effect) across active/liquefying rubble columns before sleep/compaction
+        ApplyBrazilNutSieving(activeWorld);
+
         VoxelWorld? vw = activeWorld as VoxelWorld;
         int activeDebris = 0;
         int sleepingDebris = 0;
@@ -1631,6 +1822,146 @@ public sealed partial class DetonateStructuralJointEngine
 
         ActiveDebrisCount = activeDebris;
         SleepingDebrisCount = sleepingDebris;
+    }
+
+    private void ApplyBrazilNutSieving(IVoxelVolume? activeWorld)
+    {
+        int bodySlotCap = _bodies.Capacity;
+        Span<int> colIndices = stackalloc int[8];
+        Span<GranularCellState> colStates = stackalloc GranularCellState[8];
+
+        for (int d = 0; d < _debris.Length; d++)
+        {
+            ref var p = ref _debris[d];
+            if (!p.IsActive) continue;
+
+            // Activate sieving when debris is liquefying (in/near fluid or wet soil) or recently agitated/collapsing
+            bool isWetOrLiquefied = p.WasInFluid || p.ShapeKind == DebrisFractureShape.PlasticClump;
+            if (!isWetOrLiquefied && activeWorld != null)
+            {
+                int wx = (int)MathF.Floor(p.Position.X);
+                int wy = (int)MathF.Floor(p.Position.Y);
+                int wz = (int)MathF.Floor(p.Position.Z);
+                Voxel host = activeWorld.GetVoxel(wx, wy, wz);
+                Voxel under = activeWorld.GetVoxel(wx, wy - 1, wz);
+                if (host.IsFluid || host.Sliders.MoistureSlider >= 0.55f || under.Sliders.MoistureSlider >= 0.55f)
+                {
+                    isWetOrLiquefied = true;
+                }
+            }
+
+            if (!isWetOrLiquefied && p.IsSleeping && p.AgeSeconds > 4.5f) continue;
+
+            int tx = (int)MathF.Floor(p.Position.X);
+            int ty = (int)MathF.Floor(p.Position.Y);
+            int tz = (int)MathF.Floor(p.Position.Z);
+
+            // Gather debris in this (tx, tz) vertical column across dy in [-1..+1]; process once per column via lowest index
+            int count = 0;
+            int minIdx = d;
+            bool anyMovingOrLiquefied = isWetOrLiquefied || !p.IsSleeping;
+
+            for (int dy = -1; dy <= 1 && count < 8; dy++)
+            {
+                int cur = _hashHeads[HashCell(tx, ty + dy, tz)];
+                while (cur >= 0 && count < 8)
+                {
+                    if (cur >= bodySlotCap)
+                    {
+                        int otherIdx = cur - bodySlotCap;
+                        ref readonly var other = ref _debris[otherIdx];
+                        if (other.IsActive &&
+                            (int)MathF.Floor(other.Position.X) == tx &&
+                            (int)MathF.Floor(other.Position.Z) == tz &&
+                            MathF.Abs(other.Position.Y - p.Position.Y) <= 1.25f)
+                        {
+                            if (otherIdx < minIdx) minIdx = otherIdx;
+                            if (other.WasInFluid || !other.IsSleeping) anyMovingOrLiquefied = true;
+                            colIndices[count++] = otherIdx;
+                        }
+                    }
+                    cur = _hashNext[cur];
+                }
+            }
+
+            if (minIdx != d || count < 2 || !anyMovingOrLiquefied) continue;
+
+            // Sort column indices ascending by Y (0-alloc insertion sort)
+            for (int i = 1; i < count; i++)
+            {
+                int keyIdx = colIndices[i];
+                float keyY = _debris[keyIdx].Position.Y;
+                int j = i - 1;
+                while (j >= 0 && _debris[colIndices[j]].Position.Y > keyY)
+                {
+                    colIndices[j + 1] = colIndices[j];
+                    j--;
+                }
+                colIndices[j + 1] = keyIdx;
+            }
+
+            float sumDiam = 0.0f;
+            float sumPacking = 0.0f;
+            for (int i = 0; i < count; i++)
+            {
+                ref readonly var dp = ref _debris[colIndices[i]];
+                float diamMm = ComputeDebrisGrainDiameterMm(in dp);
+                byte packByte = (byte)Math.Clamp((int)(140 + dp.CompressionStrain01 * 80.0f), 64, 230);
+                sumDiam += diamMm;
+                sumPacking += packByte / 255.0f;
+
+                colStates[i] = new GranularCellState
+                {
+                    MaterialId = (ushort)dp.Material,
+                    InternalFrictionAngleDeg = 35,
+                    GrainPackingFraction = packByte,
+                    MeanGrainDiameterMm = diamMm,
+                    SegregationDisplacement = 0,
+                    Flags = (dp.WasInFluid ? GranularCellFlags.Liquefied : GranularCellFlags.Active) |
+                            (dp.IsSleeping ? GranularCellFlags.Settled : GranularCellFlags.None)
+                };
+            }
+
+            float vibrationalAccelMs2 = isWetOrLiquefied ? 18.5f : 13.5f;
+            float meanDiam = sumDiam / count;
+            float meanPacking = sumPacking / count;
+
+            Span<GranularCellState> activeCol = colStates.Slice(0, count);
+            KineticSievingKernel.StepColumnSegregation(activeCol, vibrationalAccelMs2, FixedDeltaSeconds);
+
+            // Apply physical segregation: rising large rock clasts move upward, finer soil settles below
+            for (int i = 0; i < count - 1; i++)
+            {
+                if (activeCol[i + 1].SegregationDisplacement > 0)
+                {
+                    int lowerIdx = colIndices[i];
+                    int upperIdx = colIndices[i + 1];
+                    ref var lowP = ref _debris[lowerIdx];
+                    ref var upP = ref _debris[upperIdx];
+
+                    // StepColumnSegregation swapped states if lower had higher segregation velocity than upper;
+                    // match the physical particle positions if upper particle is still finer/smaller than lower!
+                    float lowDiam = ComputeDebrisGrainDiameterMm(in lowP);
+                    float upDiam = ComputeDebrisGrainDiameterMm(in upP);
+                    if (lowDiam > upDiam * 1.1f)
+                    {
+                        float sieveSegregation = KineticSievingKernel.ComputeVerticalSegregationVelocity(
+                            lowDiam, meanDiam, vibrationalAccelMs2, meanPacking);
+
+                        float ySwap = lowP.Position.Y;
+                        lowP.Position.Y = MathF.Max(ySwap, upP.Position.Y);
+                        upP.Position.Y = ySwap;
+
+                        lowP.Velocity.Y = MathF.Max(lowP.Velocity.Y, Math.Clamp(sieveSegregation * 0.25f, 0.08f, 0.85f));
+                        upP.Velocity.Y = MathF.Min(upP.Velocity.Y, -0.05f);
+                        lowP.IsSleeping = false;
+                        lowP.SleepTicks = 0;
+                        upP.IsSleeping = false;
+                        upP.SleepTicks = 0;
+                    }
+                }
+            }
+        }
     }
 
     private bool TryCompactSettledCell(int d, ref MicroDebrisParticle p, VoxelWorld vw)

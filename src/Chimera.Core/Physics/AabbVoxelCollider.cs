@@ -302,10 +302,12 @@ public static class AabbVoxelCollider
                           HasSolidSupportNearSurface(world, p.X, sdfFace, p.Z);
             }
 
+            bool solidAtAllSolidTop = stratigraphy == null || HasSmoothSdfSolidInFootprint(world, stratigraphy, p.X, allSolidFace - 0.15f, p.Z, h);
+            float belowSearchSpan = solidAtAllSolidTop ? stepHeight : (stepHeight + 1.0f);
             if (!hitSdfY && hitAllSolidY &&
                 (stratigraphy != null || !world.GetVoxel(FloorToInt(p.X), FloorToInt(allSolidFace), FloorToInt(p.Z)).IsSolid) &&
                 SmoothVoxelSdfEvaluator.TryFindSurfaceInColumn(
-                    world, stratigraphy, p.X, p.Z, allSolidFace - stepHeight, allSolidFace, allSolidFace,
+                    world, stratigraphy, p.X, p.Z, allSolidFace - belowSearchSpan, allSolidFace, allSolidFace,
                     out float sdfBelow, out Vector3 normBelow) &&
                 normBelow.Y > 0.1f &&
                 !OverlapsDiscrete(world, Aabb.FromFeetCenter(new Vector3(p.X, sdfBelow, p.Z), h), stratigraphy == null) &&
@@ -315,7 +317,8 @@ public static class AabbVoxelCollider
             }
 
             if (hitSdfY && hitAllSolidY &&
-                (allSolidFace - sdfFace > stepHeight ||
+                ((allSolidFace - sdfFace > stepHeight && solidAtAllSolidTop) ||
+                 allSolidFace - sdfFace > stepHeight + 1.0f ||
                  (stratigraphy == null && world.GetVoxel(FloorToInt(p.X), FloorToInt(allSolidFace), FloorToInt(p.Z)).IsSolid) ||
                  OverlapsSmoothSdfUpperBody(world, stratigraphy, p.X, sdfFace, p.Z, h, height)))
             {
@@ -1207,6 +1210,35 @@ public static class AabbVoxelCollider
         float checkY = p.Y + MathF.Min(0.45f, h.Y);
         return SmoothVoxelSdfEvaluator.SampleDensity(world, stratigraphy, checkX, checkY, checkZ) > SmoothVoxelSdfEvaluator.IsoLevel
             && !IsArchitecturalAirClearance(world, checkX, checkY, checkZ);
+    }
+
+    private static bool HasSmoothSdfSolidInFootprint(
+        IVoxelVolume world,
+        GeologicalStratigraphyGenerator? stratigraphy,
+        float x,
+        float y,
+        float z,
+        Vector3 halfExtents)
+    {
+        if (SmoothVoxelSdfEvaluator.SampleDensity(world, stratigraphy, x, y, z) > SmoothVoxelSdfEvaluator.IsoLevel)
+        {
+            return true;
+        }
+
+        float rx = MathF.Max(0f, halfExtents.X - Skin);
+        float rz = MathF.Max(0f, halfExtents.Z - Skin);
+        for (int sx = -1; sx <= 1; sx += 2)
+        {
+            for (int sz = -1; sz <= 1; sz += 2)
+            {
+                if (SmoothVoxelSdfEvaluator.SampleDensity(world, stratigraphy, x + sx * rx, y, z + sz * rz) > SmoothVoxelSdfEvaluator.IsoLevel)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private static bool HasSolidSupportNearSurface(IVoxelVolume world, float x, float surfY, float z)

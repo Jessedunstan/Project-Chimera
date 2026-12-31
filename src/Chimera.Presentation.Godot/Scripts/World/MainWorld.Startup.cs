@@ -298,6 +298,7 @@ public partial class MainWorld
         InitializeSimdMesherStats();
 
         CheckMainWorldAutoCaptureArgs();
+        SyncPreSpawnGateAfterStartupArgs();
 
         GD.Print($"[Chimera] Voxel World Ready! Total Greedy Quads: {_totalQuads}, Triangles: {_totalTriangles}");
     }

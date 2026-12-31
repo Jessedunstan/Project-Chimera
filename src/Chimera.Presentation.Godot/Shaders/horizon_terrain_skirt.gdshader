@@ -52,6 +52,23 @@ float cloud_shadow_at(vec3 world_pos) {
     return cloud_shadow_from_field(world_pos, u_sun_direction, u_cloud_wind_offset, u_cloud_coverage, u_cloud_altitude, u_cloud_thickness);
 }
 
+// Multi-octave rock relief heightfield for far-LOD boulders, peaks, and cliffs (REQ-VIS-02).
+float far_rock_relief_height(vec2 xz, float y) {
+    float macro_ridge = 1.0 - abs(terrain_fbm2D(xz * 0.045 + vec2(y * 0.03, -y * 0.02)) * 2.0 - 1.0);
+    float mid_crag = 1.0 - abs(terrain_fbm2D(xz * 0.11 + vec2(4.7, 9.1)) * 2.0 - 1.0);
+    float fine_fracture = terrain_fbm2D(xz * 0.28 + vec2(y * 0.14)) * 0.42;
+    return macro_ridge * 0.65 + mid_crag * 0.48 + fine_fracture;
+}
+
+// Dual-layer ground macro + medium bump heightfield with distinct dirt vs grass frequencies and dirt-patch edge relief (REQ-VIS-01).
+float far_ground_dual_height(vec2 xz, float dirt_w, float edge_ring) {
+    float macro_swell = terrain_fbm2D(xz * 0.085 + vec2(2.3, -4.1)) * 0.52;
+    float dirt_clods = (1.0 - abs(terrain_fbm2D(xz * 0.34 + vec2(5.1, 1.7)) * 2.0 - 1.0)) * 0.42;
+    float grass_mounds = terrain_fbm2D(xz * 0.22 + vec2(7.3, 3.1)) * 0.26;
+    float med = mix(grass_mounds, dirt_clods, dirt_w);
+    return macro_swell + med + (1.0 - dirt_w) * 0.14 + edge_ring * 0.22;
+}
+
 void vertex() {
     v_world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
     v_normal = NORMAL;
@@ -159,15 +176,15 @@ void fragment() {
         rock *= mix(1.0, 0.72, far_crevice * smoothstep(0.18, 0.55, slope));
 
         float rock_w = max(1.0 - turf, smoothstep(0.30, 0.55, slope));
-        if (rock_w > 0.15) {
-            float crag_eps = 1.5;
-            float ch0 = 1.0 - abs(terrain_fbm2D(v_world_position.xz * 0.09) * 2.0 - 1.0);
-            float chx = 1.0 - abs(terrain_fbm2D((v_world_position.xz + vec2(crag_eps, 0.0)) * 0.09) * 2.0 - 1.0);
-            float chz = 1.0 - abs(terrain_fbm2D((v_world_position.xz + vec2(0.0, crag_eps)) * 0.09) * 2.0 - 1.0);
-            vec3 crag_n = normalize(n - vec3((chx - ch0) / crag_eps, 0.0, (chz - ch0) / crag_eps) * (0.48 * rock_w));
-            NORMAL = (VIEW_MATRIX * vec4(crag_n, 0.0)).xyz;
-        }
-        col = mix(grass, rock, rock_w);
+        // Crisp dirt patch breakup & edge detail around brown dirt patches on grass (REQ-VIS-01)
+        float fine_patch = smooth_noise2D(v_world_position.xz * 0.85 + vec2(3.1, 7.4));
+        float turf_patch_w = smoothstep(0.36, 0.56, clamp(turf + (mid_tuft - 0.5) * 0.34 + (fine_patch - 0.5) * 0.18, 0.0, 1.0));
+        float dirt_patch_w = (1.0 - turf_patch_w) * (1.0 - rock_w);
+        float dirt_edge_ring = clamp(4.0 * turf_patch_w * (1.0 - turf_patch_w), 0.0, 1.0) * (1.0 - rock_w);
+        vec3 dirt_patch_col = apply_surface_tone(vec3(0.32, 0.23, 0.14) * mix(0.82, 1.16, fine_patch), v_world_position, 0.0);
+        dirt_patch_col *= mix(1.0, 0.82, dirt_edge_ring * 0.65);
+        vec3 ground_col = mix(dirt_patch_col, grass, turf_patch_w);
+        col = mix(ground_col, rock, rock_w);
         // Scree apron where grass meets rock
         col = mix(col, vec3(0.38, 0.35, 0.31), smoothstep(0.16, 0.30, slope) * (1.0 - smoothstep(0.30, 0.50, slope)) * 0.55);
 
@@ -182,6 +199,28 @@ void fragment() {
         float snow_w = smoothstep(0.25, 0.55, snow_thermal * snow_hold + (snow_patch - 0.5) * 0.5);
         vec3 snow_col = mix(vec3(0.72, 0.80, 0.93), vec3(0.90, 0.93, 0.97), smoothstep(0.3, 0.7, mid_tuft));
         col = mix(col, snow_col, snow_w);
+
+        // Distance-adaptive multi-octave rock relief + dual-layer ground/dirt-patch bump mapping (REQ-VIS-01 & REQ-VIS-02)
+        float far_bump_fade = (1.0 - smoothstep(260.0, 1800.0, cam_dist)) * (1.0 - snow_w * 0.65);
+        if (far_bump_fade > 0.01) {
+            float eps_f = mix(0.65, 2.2, smoothstep(140.0, 900.0, cam_dist));
+            vec3 perturbed_n = n;
+            if (rock_w > 0.05) {
+                float rh0 = far_rock_relief_height(v_world_position.xz, v_world_position.y);
+                float rhx = far_rock_relief_height(v_world_position.xz + vec2(eps_f, 0.0), v_world_position.y);
+                float rhz = far_rock_relief_height(v_world_position.xz + vec2(0.0, eps_f), v_world_position.y);
+                perturbed_n = normalize(perturbed_n - vec3((rhx - rh0) / eps_f, 0.0, (rhz - rh0) / eps_f) * (0.62 * rock_w * far_bump_fade));
+            }
+            float ground_w = 1.0 - rock_w;
+            if (ground_w > 0.05) {
+                float gh0 = far_ground_dual_height(v_world_position.xz, dirt_patch_w, dirt_edge_ring);
+                float ghx = far_ground_dual_height(v_world_position.xz + vec2(eps_f, 0.0), dirt_patch_w, dirt_edge_ring);
+                float ghz = far_ground_dual_height(v_world_position.xz + vec2(0.0, eps_f), dirt_patch_w, dirt_edge_ring);
+                float g_amp = mix(0.32, 0.52, dirt_patch_w) * (1.0 + dirt_edge_ring * 0.35) * ground_w * far_bump_fade;
+                perturbed_n = normalize(perturbed_n - vec3((ghx - gh0) / eps_f, 0.0, (ghz - gh0) / eps_f) * g_amp);
+            }
+            NORMAL = (VIEW_MATRIX * vec4(perturbed_n, 0.0)).xyz;
+        }
 
         ROUGHNESS = mix(mix(0.88, 0.96, slope), 0.58, snow_w);
         METALLIC = 0.0;

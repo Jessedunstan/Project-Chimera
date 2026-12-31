@@ -39,7 +39,9 @@ public partial class VoxelWorldPresentation : Node3D
     private readonly HashSet<uint> _activeProjectileIds = new();
     private readonly List<uint> _projectileIdsToRemove = new();
     private static ArrayMesh? _siegeBoulderMesh;
+    private static ShaderMaterial? _siegeBoulderMaterial;
     private static ArrayMesh? _siegeBoltMesh;
+    private static StandardMaterial3D? _siegeBoltMaterial;
     private static readonly Dictionary<CreatureSpeciesId, Mesh> _speciesMeshCache = new();
 
     private static Mesh GetOrCreatePawnSpeciesMesh(CreatureSpeciesId speciesId)
@@ -719,11 +721,9 @@ public partial class VoxelWorldPresentation : Node3D
                     Name = $"SiegeProj_{p.ProjectileId}",
                     Mesh = p.EngineType == 0 ? GetOrCreateSiegeBoulderMesh() : GetOrCreateSiegeBoltMesh()
                 };
-                var mat = VoxelToolMeshBuilder.CreateMaterial();
-                mat.CullMode = BaseMaterial3D.CullModeEnum.Back;
-                mat.VertexColorUseAsAlbedo = false;
-                mat.AlbedoColor = p.EngineType == 0 ? new Color(0.45f, 0.44f, 0.46f) : new Color(0.72f, 0.75f, 0.80f);
-                mi.MaterialOverride = mat;
+                mi.MaterialOverride = p.EngineType == 0
+                    ? GetOrCreateSiegeBoulderMaterial()
+                    : GetOrCreateSiegeBoltMaterial();
                 AddChild(mi);
                 _siegeProjectileNodes[p.ProjectileId] = mi;
             }
@@ -752,11 +752,31 @@ public partial class VoxelWorldPresentation : Node3D
         }
     }
 
+    private static StandardMaterial3D GetOrCreateSiegeBoltMaterial()
+    {
+        if (_siegeBoltMaterial != null) return _siegeBoltMaterial;
+        var mat = VoxelToolMeshBuilder.CreateMaterial();
+        mat.CullMode = BaseMaterial3D.CullModeEnum.Back;
+        mat.VertexColorUseAsAlbedo = false;
+        mat.AlbedoColor = new Color(0.72f, 0.75f, 0.80f);
+        _siegeBoltMaterial = mat;
+        return _siegeBoltMaterial;
+    }
+
+    private static ShaderMaterial GetOrCreateSiegeBoulderMaterial()
+    {
+        return _siegeBoulderMaterial ??= VoxelToolMeshBuilder.CreateBoulderBumpShaderMaterial(
+            new Color(0.45f, 0.44f, 0.46f),
+            useVertexColor: false);
+    }
+
     private static ArrayMesh GetOrCreateSiegeBoulderMesh()
     {
         if (_siegeBoulderMesh != null) return _siegeBoulderMesh;
         var vox = new[] { new ToolMicroVoxel(System.Numerics.Vector3.Zero, new System.Numerics.Vector3(0.55f, 0.55f, 0.55f), 0xFF706E72u, Chimera.Core.Macro.Materials.MaterialId.RockGranite) };
         _siegeBoulderMesh = (ArrayMesh)VoxelToolMeshBuilder.BuildMesh(vox);
+        if (_siegeBoulderMesh.GetSurfaceCount() > 0)
+            _siegeBoulderMesh.SurfaceSetMaterial(0, GetOrCreateSiegeBoulderMaterial());
         return _siegeBoulderMesh;
     }
 

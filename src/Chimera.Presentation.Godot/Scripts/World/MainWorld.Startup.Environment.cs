@@ -45,6 +45,7 @@ public partial class MainWorld
         AddChild(_cloudRenderer);
         var surfaceLook = SurfaceLookSettings.Default;
         _cloudRenderer.SetHorizonFade(surfaceLook.CloudFadeLowSin, surfaceLook.CloudFadeHighSin);
+        _cloudRenderer?.SetTerrainSampler(_stratigraphy, _config.WaterSeaLevelY);
         InitializeSpectralOcean();
     }
 

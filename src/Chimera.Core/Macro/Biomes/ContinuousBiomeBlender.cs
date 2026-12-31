@@ -135,39 +135,87 @@ public static class ContinuousBiomeBlender
     }
 
     /// <summary>
-    /// Evaluates the continuous deterministic watershed valley corridor potential [0..1] at (worldX, worldZ).
-    /// Uses Quilez domain-warped zero-crossing creases of tectonic drainage noise to form winding,
-    /// coherent river valleys across the infinite seed with zero heap allocations.
+    /// Evaluates the continuous deterministic watershed valley corridor potential [0..1] at (worldX, worldZ)
+    /// directly from the Priority-Flood + D8 watershed-routed drainage accumulation network, enhanced with
+    /// multi-scale fractal meandering. Zero heap allocations.
     /// </summary>
     public static float SampleWatershedValleyFactor(ulong worldSeed, float worldX, float worldZ)
     {
-        float warpX = DeterministicNoise3D.Noise2D(worldSeed + 9991UL, worldX * 0.014f, worldZ * 0.014f) * 34.0f;
-        float warpZ = DeterministicNoise3D.Noise2D(worldSeed + 9992UL, worldX * 0.014f, worldZ * 0.014f) * 34.0f;
-        float riverCrease = MathF.Abs(DeterministicNoise3D.Noise2D(worldSeed + 6401UL, (worldX + warpX) * 0.0028f, (worldZ + warpZ) * 0.0028f));
-        return 1.0f - SmoothStep(0.0f, 0.11f, riverCrease);
+        MacroGeomorphologyTileCache.Sample(worldSeed, worldX, worldZ, out _, out float drainageArea, out float sedimentDepth, out float lakeWaterY);
+        return ComputeWatershedValleyFromDrainage(worldSeed, worldX, worldZ, drainageArea, sedimentDepth, lakeWaterY);
+    }
+
+    private static float ComputeWatershedValleyFromDrainage(
+        ulong worldSeed,
+        float worldX,
+        float worldZ,
+        float drainageArea,
+        float sedimentDepth,
+        float lakeWaterY)
+    {
+        float logArea = MathF.Log2(MathF.Max(1.0f, drainageArea));
+        // Primary watershed valley corridors track real accumulated runoff (drainageArea >= ~10..36+)
+        float trunkValley = SmoothStep(2.4f, 4.9f, logArea);
+
+        // Sub-grid fractal meander modulation so 16m drainage cells flow into organic winding valleys
+        float meander = DeterministicNoise3D.OctaveNoise2D(worldSeed + 6407UL, worldX * 0.0085f, worldZ * 0.0085f, 2, 0.5f);
+        float valleyMod = 0.82f + (0.28f * meander);
+
+        float alluvialBoost = SmoothStep(0.35f, 1.8f, sedimentDepth) * 0.35f;
+
+        return Math.Clamp(MathF.Max(trunkValley * valleyMod, alluvialBoost), 0.0f, 1.0f);
     }
 
     /// <summary>
-    /// Evaluates a secondary tributary watershed crease [0..1] that feeds into primary river valleys
-    /// and flares into wide coastal estuaries near shorelines. Zero heap allocations.
+    /// Evaluates a watershed-routed fractal branching river channel [0..1] derived from real D8 drainage
+    /// accumulation in MacroGeomorphologyTileCache, fractal dendritic tributaries, and coastal estuary flare.
+    /// Zero heap allocations.
     /// </summary>
     public static float SampleRiverChannelFactor(ulong worldSeed, float worldX, float worldZ, float inland)
     {
-        float warpX = DeterministicNoise3D.Noise2D(worldSeed + 9991UL, worldX * 0.014f, worldZ * 0.014f) * 34.0f;
-        float warpZ = DeterministicNoise3D.Noise2D(worldSeed + 9992UL, worldX * 0.014f, worldZ * 0.014f) * 34.0f;
+        MacroGeomorphologyTileCache.Sample(worldSeed, worldX, worldZ, out _, out float drainageArea, out float sedimentDepth, out float lakeWaterY);
+        return ComputeWatershedRiverChannelFactor(worldSeed, worldX, worldZ, inland, drainageArea, sedimentDepth, lakeWaterY);
+    }
+
+    private static float ComputeWatershedRiverChannelFactor(
+        ulong worldSeed,
+        float worldX,
+        float worldZ,
+        float inland,
+        float drainageArea,
+        float sedimentDepth,
+        float lakeWaterY)
+    {
+        float logArea = MathF.Log2(MathF.Max(1.0f, drainageArea));
+        if (logArea < 1.15f && sedimentDepth < 0.25f)
+        {
+            return 0.0f;
+        }
+
+        // Multi-scale fractal domain warp for natural meandering sinuosity (no straight noise creases)
+        float warpX = DeterministicNoise3D.OctaveNoise2D(worldSeed + 9991UL, worldX * 0.0075f, worldZ * 0.0075f, 2, 0.5f) * 26.0f;
+        float warpZ = DeterministicNoise3D.OctaveNoise2D(worldSeed + 9992UL, worldX * 0.0075f, worldZ * 0.0075f, 2, 0.5f) * 26.0f;
         float wx = worldX + warpX;
         float wz = worldZ + warpZ;
 
-        // Primary mainstem river flares smoothly into wider alluvial estuaries as inland -> 0
-        float estuaryFlare = 1.0f + (0.45f * (1.0f - SmoothStep(0.05f, 0.45f, inland)));
-        float primaryCrease = MathF.Abs(DeterministicNoise3D.Noise2D(worldSeed + 6401UL, wx * 0.0028f, wz * 0.0028f));
-        float primary = 1.0f - SmoothStep(0.0f, 0.11f * estuaryFlare, primaryCrease);
+        // Primary mainstem river channel driven directly by routed drainage area, flaring into coastal estuaries
+        float estuaryFlare = 1.0f - SmoothStep(0.05f, 0.45f, inland);
+        float trunkThresholdLow = 2.00f - (0.40f * estuaryFlare);
+        float trunk = SmoothStep(trunkThresholdLow, 5.60f, logArea);
 
-        // Secondary tributary streams feeding inland valleys (narrower channels)
-        float tribCrease = MathF.Abs(DeterministicNoise3D.Noise2D(worldSeed + 6419UL, wx * 0.0046f, wz * 0.0046f));
-        float tributary = (1.0f - SmoothStep(0.0f, 0.068f, tribCrease)) * 0.78f;
+        // Fractal dendritic tributary network: organic branching streams emerging within real accumulating sub-basins
+        float subBasin = SmoothStep(1.20f, 4.20f, logArea);
+        float branchField1 = DeterministicNoise3D.OctaveNoise2D(worldSeed + 6419UL, wx * 0.0085f, wz * 0.0085f, 3, 0.50f);
+        float branchField2 = DeterministicNoise3D.OctaveNoise2D(worldSeed + 6437UL, wx * 0.0185f, wz * 0.0185f, 2, 0.48f);
+        // Smooth Gaussian filament around zero-mean dendritic contour (C1 continuous, slope-bounded)
+        float filament1 = MathF.Exp(-branchField1 * branchField1 * 6.5f);
+        float filament2 = MathF.Exp(-branchField2 * branchField2 * 8.0f);
+        float dendritic = subBasin * MathF.Max(filament1 * 0.84f, filament1 * 0.45f + filament2 * 0.52f);
 
-        return MathF.Max(primary, tributary);
+        // Alluvial sediment fans widen channels naturally
+        float deltaChannel = SmoothStep(0.45f, 2.2f, sedimentDepth) * SmoothStep(1.6f, 3.4f, logArea) * 0.72f;
+
+        return Math.Clamp(MathF.Max(MathF.Max(trunk, dendritic), deltaChannel), 0.0f, 1.0f);
     }
 
     /// <summary>
@@ -304,33 +352,9 @@ public static class ContinuousBiomeBlender
 
         float h = baseY + relief + tectonicUplift + cragLift + escarpmentDrop;
 
-        // Seed-driven fluvial valley corridor & climate-gated channel incision
+        // Note: real watershed-routed rivers and valley incision are computed post-routing in
+        // MacroGeomorphologyTileCache + CalculateContinuousSurfaceElevation so D8 routes cleanly over tectonic relief.
         float seaLevelF = GeologicalStratigraphyGenerator.DefaultSeaLevelY;
-        if (inland > 0.04f && h > seaLevelF - 2.0f)
-        {
-            float riverFactor = SampleRiverChannelFactor(worldSeed, worldX, worldZ, inland);
-            if (riverFactor > 0.001f)
-            {
-                float valleyScale = SmoothStep(seaLevelF - 1.0f, seaLevelF + 18.0f, h) * inland;
-                h -= riverFactor * 9.5f * valleyScale;
-
-                if (riverFactor > 0.36f && h > seaLevelF - 4.5f)
-                {
-                    float moisture = Math.Clamp(
-                        DeterministicNoise3D.Noise2D(worldSeed + MoistureSeedOffset, wx * 0.0010f, wz * 0.0010f) * ClimateContrast,
-                        -1.0f, 1.0f);
-                    float wetClimate = SmoothStep(-0.68f, -0.28f, moisture);
-                    float channelProfile = SmoothStep(0.36f, 0.90f, riverFactor);
-                    float targetBedY = seaLevelF - 1.2f - (3.3f * channelProfile);
-                    float bedBlend = channelProfile * wetClimate * SmoothStep(0.04f, 0.22f, inland);
-                    if (bedBlend > 0.001f && h > targetBedY)
-                    {
-                        float neededDrop = MathF.Min(h - targetBedY, 13.5f);
-                        h -= neededDrop * bedBlend;
-                    }
-                }
-            }
-        }
 
         // Seed-driven alpine tarn / glacial cirque lake basins
         if (inland > 0.30f && h > seaLevelF + 14.0f)
@@ -383,14 +407,70 @@ public static class ContinuousBiomeBlender
 
     /// <summary>
     /// Computes exact continuous floating-point surface elevation (meters) combining Voronoi plate tectonics,
-    /// bimodal ocean bathymetry, towering convergent mountain orogeny, and infinite pooled Stream Power Law
-    /// macro-tile fluvial erosion. Ranges between -64.0m and 384.0m with zero steady-state heap allocations.
+    /// bimodal ocean bathymetry, towering convergent mountain orogeny, infinite pooled Stream Power Law
+    /// macro-tile fluvial erosion, watershed-routed fractal river channels, and spillway lake basins.
+    /// Ranges between -64.0m and 384.0m with zero steady-state heap allocations.
     /// </summary>
     public static float CalculateContinuousSurfaceElevation(ulong worldSeed, float worldX, float worldZ)
     {
-        float baseH = CalculateTectonicBaseElevation(worldSeed, worldX, worldZ, out _);
-        MacroGeomorphologyTileCache.Sample(worldSeed, worldX, worldZ, out float erodedDelta, out _, out _, out _);
-        return Math.Clamp(baseH + erodedDelta, MinWorldElevationY, MaxWorldElevationY);
+        float baseH = CalculateTectonicBaseElevation(worldSeed, worldX, worldZ, out TectonicPlateSample plate);
+        MacroGeomorphologyTileCache.Sample(worldSeed, worldX, worldZ, out float erodedDelta, out float drainageArea, out float sedimentDepth, out float lakeWaterY);
+        float h = baseH + erodedDelta;
+
+        float seaLevelF = GeologicalStratigraphyGenerator.DefaultSeaLevelY;
+        float warpX = DeterministicNoise3D.Noise2D(worldSeed + 9991UL, worldX * 0.035f, worldZ * 0.035f) * 16.0f;
+        float warpZ = DeterministicNoise3D.Noise2D(worldSeed + 9992UL, worldX * 0.035f, worldZ * 0.035f) * 16.0f;
+        float wx = worldX + warpX;
+        float wz = worldZ + warpZ;
+        float c = SampleCrustalContinentalness(worldSeed, plate, wx, wz);
+        float inland = SmoothStep(-0.30f, 0.30f, c);
+
+        // Wire real watershed-routed drainageArea & fractal branching into river channel & valley incision
+        if (inland > 0.04f && h > seaLevelF - 3.5f)
+        {
+            float riverFactor = ComputeWatershedRiverChannelFactor(worldSeed, worldX, worldZ, inland, drainageArea, sedimentDepth, lakeWaterY);
+            if (riverFactor > 0.01f)
+            {
+                float dischargeNorm = SmoothStep(1.4f, 6.2f, MathF.Log2(MathF.Max(1.0f, drainageArea)));
+                float valleyScale = SmoothStep(seaLevelF - 1.5f, seaLevelF + 22.0f, h) * inland;
+                h -= riverFactor * (4.5f + (5.5f * dischargeNorm)) * valleyScale;
+
+                if (riverFactor > 0.36f && h > seaLevelF - 4.5f && h < seaLevelF + 22.0f)
+                {
+                    float rawMoist = DeterministicNoise3D.Noise2D(worldSeed + MoistureSeedOffset, wx * 0.0010f, wz * 0.0010f) * ClimateContrast;
+                    float moisture = Math.Clamp(rawMoist - (plate.RainShadow * 0.65f), -1.0f, 1.0f);
+                    float wetClimate = SmoothStep(-0.72f, -0.22f, moisture);
+                    float lowlandEnvelope = 1.0f - SmoothStep(seaLevelF + 6.0f, seaLevelF + 22.0f, h);
+                    float channelProfile = SmoothStep(0.36f, 0.88f, riverFactor);
+                    float targetBedY = seaLevelF - 1.2f - (3.4f * channelProfile);
+                    float bedBlend = channelProfile * MathF.Max(wetClimate, dischargeNorm * 0.65f) * SmoothStep(0.04f, 0.22f, inland) * lowlandEnvelope;
+                    if (bedBlend > 0.001f && h > targetBedY)
+                    {
+                        float neededDrop = MathF.Min(h - targetBedY, 9.5f);
+                        h -= neededDrop * bedBlend;
+                    }
+                }
+            }
+        }
+
+        // Wire Priority-Flood spillway lake water tables (lakeWaterY) smoothly without cliff jumps
+        if (float.IsFinite(lakeWaterY) && lakeWaterY >= seaLevelF + 4.0f && h < lakeWaterY)
+        {
+            float lakeDepth = lakeWaterY - h;
+            float shoreTaper = SmoothStep(0.0f, 3.0f, lakeDepth) * (1.0f - SmoothStep(8.0f, 16.0f, lakeDepth));
+            float basinFloor = lakeWaterY - 1.25f - MathF.Min(2.5f, lakeDepth * 0.75f);
+            float delta = Math.Clamp(basinFloor - h, -2.0f, 1.0f);
+            h += delta * shoreTaper * 0.5f;
+        }
+
+        // Gentle alluvial sediment aggradation along low-slope floodplains
+        if (sedimentDepth > 0.25f && h > seaLevelF - 2.0f && h < seaLevelF + 18.0f)
+        {
+            float plainMask = 1.0f - SmoothStep(seaLevelF + 4.0f, seaLevelF + 18.0f, h);
+            h += MathF.Min(1.2f, sedimentDepth * 0.22f) * plainMask;
+        }
+
+        return Math.Clamp(h, MinWorldElevationY, MaxWorldElevationY);
     }
 
     /// <summary>

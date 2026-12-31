@@ -104,7 +104,6 @@ public partial class HistomapOverlay : CanvasLayer
     {
         if (_rootPanel == null) return;
         _rootPanel.Visible = false;
-        Input.MouseMode = Input.MouseModeEnum.Captured;
     }
 
     public void ToggleOverlay()
@@ -212,14 +211,19 @@ public partial class HistomapOverlay : CanvasLayer
     {
         _rootPanel = new PanelContainer
         {
-            AnchorLeft = 0.02f,
-            AnchorRight = 0.98f,
-            AnchorTop = 0.03f,
-            AnchorBottom = 0.97f
+            AnchorLeft = 0.0f,
+            AnchorRight = 1.0f,
+            AnchorTop = 0.0f,
+            AnchorBottom = 1.0f,
+            OffsetLeft = 0.0f,
+            OffsetRight = 0.0f,
+            OffsetTop = 0.0f,
+            OffsetBottom = 0.0f,
+            MouseFilter = Control.MouseFilterEnum.Stop
         };
         var style = new StyleBoxFlat
         {
-            BgColor = new Color(0.06f, 0.07f, 0.09f, 0.97f),
+            BgColor = new Color(0.06f, 0.07f, 0.09f, 1.0f),
             BorderColor = new Color(0.75f, 0.60f, 0.28f, 1.0f),
             BorderWidthLeft = 2,
             BorderWidthRight = 2,

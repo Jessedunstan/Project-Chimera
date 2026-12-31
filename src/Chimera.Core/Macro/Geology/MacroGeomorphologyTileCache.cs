@@ -21,9 +21,10 @@ public static class MacroGeomorphologyTileCache
     public const float CellSize = 16.0f;
     public const float CoreWorldSize = CoreStride * CellSize;   // 768.0m
     private const int CellCount = TileGrid * TileGrid;
-    private const int PoolSize = 8;
-    private const int StreamPowerIterations = 5;
-    private const float TimeStep = 0.35f;
+    private const int PoolSize = 16;
+    private const int StreamPowerIterations = 12;
+    private const float TimeStep = 0.40f;
+    private const float OverlapBlendHalfWidth = 64.0f; // 4 cells inside the 8-cell (128m) apron
 
     public sealed class GeomorphTile
     {
@@ -41,6 +42,10 @@ public static class MacroGeomorphologyTileCache
         public readonly float[] LakeWaterY = new float[CellCount];
         public readonly float[] Uplift = new float[CellCount];
         public readonly float[] Erodibility = new float[CellCount];
+        public readonly float[] Runoff = new float[CellCount];
+        public readonly float[] ThermalProximity = new float[CellCount];
+        public readonly float[] SedimentCapacity = new float[CellCount];
+        public readonly float[] LatticeFactor = new float[CellCount];
         public readonly float[] DrainageArea = new float[CellCount];
         public readonly float[] Sediment = new float[CellCount];
         public readonly int[] FlowReceiver = new int[CellCount];
@@ -79,7 +84,8 @@ public static class MacroGeomorphologyTileCache
     private static ThreadPoolState GetPool() => t_pool ??= new ThreadPoolState();
 
     /// <summary>
-    /// Samples the macro geomorphology field at infinite (worldX, worldZ) coordinates.
+    /// Samples the macro geomorphology field at infinite (worldX, worldZ) coordinates using seamless
+    /// overlapping apron boundary blending across adjacent 768m tiles (zero tile-seam valley pinching).
     /// Zero heap allocations after thread pool warm-up.
     /// </summary>
     public static void Sample(
@@ -93,8 +99,121 @@ public static class MacroGeomorphologyTileCache
     {
         int tileX = (int)MathF.Floor(worldX / CoreWorldSize);
         int tileZ = (int)MathF.Floor(worldZ / CoreWorldSize);
-        GeomorphTile tile = GetOrBakeTile(worldSeed, tileX, tileZ);
+        float localX = worldX - (tileX * CoreWorldSize);
+        float localZ = worldZ - (tileZ * CoreWorldSize);
 
+        // Seamless overlapping apron weights across 768m seams (C1 partition of unity within the 128m apron).
+        int tx0 = tileX, tx1 = tileX;
+        float wx0 = 1.0f, wx1 = 0.0f;
+        if (localX < OverlapBlendHalfWidth)
+        {
+            tx0 = tileX - 1;
+            tx1 = tileX;
+            float t = SmoothStep01((localX + OverlapBlendHalfWidth) / (2.0f * OverlapBlendHalfWidth));
+            wx0 = 1.0f - t;
+            wx1 = t;
+        }
+        else if (localX > CoreWorldSize - OverlapBlendHalfWidth)
+        {
+            tx0 = tileX;
+            tx1 = tileX + 1;
+            float d = CoreWorldSize - localX;
+            float t = SmoothStep01((OverlapBlendHalfWidth - d) / (2.0f * OverlapBlendHalfWidth));
+            wx0 = 1.0f - t;
+            wx1 = t;
+        }
+
+        int tz0 = tileZ, tz1 = tileZ;
+        float wz0 = 1.0f, wz1 = 0.0f;
+        if (localZ < OverlapBlendHalfWidth)
+        {
+            tz0 = tileZ - 1;
+            tz1 = tileZ;
+            float t = SmoothStep01((localZ + OverlapBlendHalfWidth) / (2.0f * OverlapBlendHalfWidth));
+            wz0 = 1.0f - t;
+            wz1 = t;
+        }
+        else if (localZ > CoreWorldSize - OverlapBlendHalfWidth)
+        {
+            tz0 = tileZ;
+            tz1 = tileZ + 1;
+            float d = CoreWorldSize - localZ;
+            float t = SmoothStep01((OverlapBlendHalfWidth - d) / (2.0f * OverlapBlendHalfWidth));
+            wz0 = 1.0f - t;
+            wz1 = t;
+        }
+
+        erodedDelta = 0.0f;
+        drainageArea = 0.0f;
+        sedimentDepth = 0.0f;
+        lakeWaterY = float.NegativeInfinity;
+        float weightSum = 0.0f;
+
+        AccumulateTileSample(worldSeed, tx0, tz0, wx0 * wz0, worldX, worldZ,
+            ref erodedDelta, ref drainageArea, ref sedimentDepth, ref lakeWaterY, ref weightSum);
+        if (wx1 > 0.0001f)
+        {
+            AccumulateTileSample(worldSeed, tx1, tz0, wx1 * wz0, worldX, worldZ,
+                ref erodedDelta, ref drainageArea, ref sedimentDepth, ref lakeWaterY, ref weightSum);
+        }
+        if (wz1 > 0.0001f)
+        {
+            AccumulateTileSample(worldSeed, tx0, tz1, wx0 * wz1, worldX, worldZ,
+                ref erodedDelta, ref drainageArea, ref sedimentDepth, ref lakeWaterY, ref weightSum);
+        }
+        if (wx1 > 0.0001f && wz1 > 0.0001f)
+        {
+            AccumulateTileSample(worldSeed, tx1, tz1, wx1 * wz1, worldX, worldZ,
+                ref erodedDelta, ref drainageArea, ref sedimentDepth, ref lakeWaterY, ref weightSum);
+        }
+
+        if (weightSum > 0.0001f && MathF.Abs(weightSum - 1.0f) > 0.0001f)
+        {
+            float inv = 1.0f / weightSum;
+            erodedDelta *= inv;
+            drainageArea *= inv;
+            sedimentDepth *= inv;
+        }
+    }
+
+    private static void AccumulateTileSample(
+        ulong worldSeed,
+        int tileX,
+        int tileZ,
+        float weight,
+        float worldX,
+        float worldZ,
+        ref float erodedDelta,
+        ref float drainageArea,
+        ref float sedimentDepth,
+        ref float lakeWaterY,
+        ref float weightSum)
+    {
+        if (weight <= 0.0001f) return;
+
+        GeomorphTile tile = GetOrBakeTile(worldSeed, tileX, tileZ);
+        SampleSingleTile(tile, worldX, worldZ, out float ed, out float da, out float sd, out float ly);
+
+        erodedDelta += ed * weight;
+        drainageArea += da * weight;
+        sedimentDepth += sd * weight;
+        weightSum += weight;
+
+        if (weight > 0.05f && float.IsFinite(ly) && ly > lakeWaterY)
+        {
+            lakeWaterY = ly;
+        }
+    }
+
+    private static void SampleSingleTile(
+        GeomorphTile tile,
+        float worldX,
+        float worldZ,
+        out float erodedDelta,
+        out float drainageArea,
+        out float sedimentDepth,
+        out float lakeWaterY)
+    {
         float fx = (worldX - tile.OriginWorldX) / CellSize;
         float fz = (worldZ - tile.OriginWorldZ) / CellSize;
         fx = Math.Clamp(fx, 0.0f, TileGrid - 1.001f);
@@ -116,9 +235,12 @@ public static class MacroGeomorphologyTileCache
         float d11 = tile.Elev[i11] - tile.BaseElev[i11];
         erodedDelta = Bilerp(d00, d10, d01, d11, tx, tz);
 
-        drainageArea = Bilerp(
-            tile.DrainageArea[i00], tile.DrainageArea[i10],
-            tile.DrainageArea[i01], tile.DrainageArea[i11], tx, tz);
+        drainageArea = MathF.Pow(2.0f, Bilerp(
+            MathF.Log2(MathF.Max(1e-3f, tile.DrainageArea[i00])),
+            MathF.Log2(MathF.Max(1e-3f, tile.DrainageArea[i10])),
+            MathF.Log2(MathF.Max(1e-3f, tile.DrainageArea[i01])),
+            MathF.Log2(MathF.Max(1e-3f, tile.DrainageArea[i11])),
+            tx, tz));
 
         sedimentDepth = Bilerp(
             tile.Sediment[i00], tile.Sediment[i10],
@@ -128,20 +250,17 @@ public static class MacroGeomorphologyTileCache
         float l10 = tile.LakeWaterY[i10];
         float l01 = tile.LakeWaterY[i01];
         float l11 = tile.LakeWaterY[i11];
-        lakeWaterY = MathF.Max(MathF.Max(l00, l10), MathF.Max(l01, l11));
-
-        // Softly taper the geomorphology delta toward 0 across the outermost 2 core cells so tile edges are always seamless.
-        float localCoreX = (worldX - (tileX * CoreWorldSize)) / CoreWorldSize;
-        float localCoreZ = (worldZ - (tileZ * CoreWorldSize)) / CoreWorldSize;
-        float edgeFadeX = SmoothEdgeFade(localCoreX, 0.06f);
-        float edgeFadeZ = SmoothEdgeFade(localCoreZ, 0.06f);
-        float borderWeight = edgeFadeX * edgeFadeZ;
-        erodedDelta *= borderWeight;
-        sedimentDepth *= borderWeight;
-        if (borderWeight < 0.15f)
-        {
-            lakeWaterY = float.NegativeInfinity;
-        }
+        float w00 = (1.0f - tx) * (1.0f - tz);
+        float w10 = tx * (1.0f - tz);
+        float w01 = (1.0f - tx) * tz;
+        float w11 = tx * tz;
+        float lakeWSum = 0.0f;
+        float lakeValSum = 0.0f;
+        if (float.IsFinite(l00)) { lakeWSum += w00; lakeValSum += l00 * w00; }
+        if (float.IsFinite(l10)) { lakeWSum += w10; lakeValSum += l10 * w10; }
+        if (float.IsFinite(l01)) { lakeWSum += w01; lakeValSum += l01 * w01; }
+        if (float.IsFinite(l11)) { lakeWSum += w11; lakeValSum += l11 * w11; }
+        lakeWaterY = lakeWSum >= 0.5f ? (lakeValSum / lakeWSum) : float.NegativeInfinity;
     }
 
     /// <summary>
@@ -224,7 +343,8 @@ public static class MacroGeomorphologyTileCache
 
         float seaLevelF = GeologicalStratigraphyGenerator.DefaultSeaLevelY;
 
-        // 1. Sample tectonic base elevation, uplift rate U, and world-Y-anchored bedrock erodibility K(M)
+        // 1. Sample tectonic base elevation, uplift rate U, precipitation/runoff, thermal/volcanic proximity,
+        //    and world-Y-anchored bedrock erodibility K(M) into the weighted multi-factor geology lattice.
         for (int z = 0; z < TileGrid; z++)
         {
             float wz = tile.OriginWorldZ + (z * CellSize);
@@ -240,24 +360,46 @@ public static class MacroGeomorphologyTileCache
                 tile.FilledElev[idx] = baseH;
                 tile.LakeWaterY[idx] = float.NegativeInfinity;
                 tile.Sediment[idx] = 0.0f;
-                tile.DrainageArea[idx] = 1.0f;
+                tile.SedimentCapacity[idx] = 0.0f;
                 tile.FlowReceiver[idx] = -1;
                 tile.Visited[idx] = 0;
 
+                // Thermal / volcanic proximity: volcanic province field + active plate boundary arc/rift heat
+                float volcanicField = DeterministicNoise3D.Noise2D(worldSeed + 404UL, wx * 0.005f, wz * 0.005f);
+                float volcanicProx = SmoothStep01(Math.Clamp((volcanicField - 0.10f) / 0.60f, 0.0f, 1.0f));
+                float tectonicHeat = plate.BoundaryProximity * MathF.Min(1.0f, MathF.Abs(plate.Convergence) * 1.25f);
+                float thermalProx = Math.Clamp((volcanicProx * 0.72f) + (tectonicHeat * 0.45f), 0.0f, 1.0f);
+                tile.ThermalProximity[idx] = thermalProx;
+
+                // Precipitation / runoff: climate moisture minus rain shadow + orographic mountain lift + altitude cooling
+                float rawMoist = DeterministicNoise3D.Noise2D(worldSeed + 2002UL, wx * 0.0010f, wz * 0.0010f) * 1.6f;
+                float effMoist01 = Math.Clamp(((rawMoist - (plate.RainShadow * 0.65f)) + 1.0f) * 0.5f, 0.0f, 1.0f);
+                float orographic = MathF.Max(0.0f, plate.Convergence) * plate.BoundaryProximity * 0.45f;
+                float altRain = SmoothStep01(Math.Clamp((baseH - seaLevelF) / 140.0f, 0.0f, 1.0f)) * 0.35f;
+                float runoff = Math.Clamp(0.28f + (effMoist01 * 1.15f) + orographic + altRain, 0.25f, 2.25f);
+                tile.Runoff[idx] = runoff;
+                tile.DrainageArea[idx] = runoff; // Strictly > 0 so topological accumulation monotonically increases
+
+                // Tectonic uplift U: convergent continental orogeny + thermal/magmatic buoyancy + crustal background
                 float uplift = (!plate.IsOceanic && plate.Convergence > 0.05f)
-                    ? (plate.Convergence * plate.BoundaryProximity * 0.45f)
-                    : 0.02f;
+                    ? (plate.Convergence * plate.BoundaryProximity * 0.72f)
+                    : 0.028f;
+                uplift += thermalProx * (!plate.IsOceanic ? 0.14f : 0.04f);
                 tile.Uplift[idx] = uplift;
 
                 MaterialId hostRock = GeologicalStratigraphyGenerator.SampleWorldAnchoredRockStatic(worldSeed, (int)wx, (int)baseH - 4, (int)wz);
-                tile.Erodibility[idx] = ComputeErodibilityFromMaterial(hostRock);
+                float baseK = ComputeErodibilityFromMaterial(hostRock);
+                // Thermal fracturing increases local bedrock susceptibility unless masked by dense basalt
+                float thermalWeathering = 1.0f + (0.30f * thermalProx);
+                tile.Erodibility[idx] = baseK * thermalWeathering;
+                tile.LatticeFactor[idx] = tile.Erodibility[idx];
             }
         }
 
         // 2. Priority-Flood depression filling (Barnes 2014) + spillway lakes + D8 routing
         int popCount = RunPriorityFloodAndRouting(tile, seaLevelF);
 
-        // 3. Reverse topological order drainage accumulation A[i] (strictly increases downstream)
+        // 3. Reverse topological order runoff-weighted drainage accumulation A[i] (strictly increases downstream)
         for (int p = popCount - 1; p >= 0; p--)
         {
             int idx = tile.PopOrder[p];
@@ -268,7 +410,7 @@ public static class MacroGeomorphologyTileCache
             }
         }
 
-        // 4. Time-stepped implicit Stream Power Law (stable erosion toward fluvial valley profile)
+        // 4. Time-stepped implicit Stream Power Law driven by the weighted multi-factor geology lattice
         for (int iter = 0; iter < StreamPowerIterations; iter++)
         {
             for (int p = 0; p < popCount; p++)
@@ -283,35 +425,84 @@ public static class MacroGeomorphologyTileCache
                 float zRec = tile.Elev[rec];
                 if (zRec >= zCur) continue;
 
-                float aTerm = MathF.Sqrt(tile.DrainageArea[idx]);
-                float k = tile.Erodibility[idx];
-                float dx = CellSize;
-                float c = (TimeStep * k * aTerm) / dx;
-                float zNew = (zCur + (TimeStep * tile.Uplift[idx]) + (c * zRec)) / (1.0f + c);
+                float slope = MathF.Max(0.0f, zCur - zRec) / CellSize;
+                float aTerm = MathF.Sqrt(MathF.Max(0.25f, tile.DrainageArea[idx]));
 
-                // Bound incision per tile pass to preserve smooth continuous valleys (max delta <= 14m relative to base)
-                float minAllowed = MathF.Max(seaLevelF - 4.0f, tile.BaseElev[idx] - 14.0f);
-                float maxAllowed = tile.BaseElev[idx] + 6.0f;
+                // Weighted interaction lattice: erodibility * slope shear * thermal fracturing * alluvial sediment armoring
+                float slopeWeight = 0.65f + (0.65f * SmoothStep01(Math.Clamp((slope - 0.02f) / 0.42f, 0.0f, 1.0f)));
+                float thermalFactor = 1.0f + (0.28f * tile.ThermalProximity[idx]);
+                float sedimentShield = 1.0f / (1.0f + (0.45f * tile.Sediment[idx]));
+                float kEff = tile.Erodibility[idx] * slopeWeight * thermalFactor * sedimentShield;
+                tile.LatticeFactor[idx] = kEff;
+
+                float c = (TimeStep * 5.0f * kEff * aTerm) / CellSize;
+                float uEff = tile.Uplift[idx] * (1.0f + (0.20f * tile.ThermalProximity[idx]));
+                float zNew = (zCur + (TimeStep * 1.5f * uEff) + (c * zRec)) / (1.0f + c);
+
+                // Deeper mountain valley incision + tall convergent ridge growth while protecting low coastal plains
+                float heightAboveSea = MathF.Max(0.0f, tile.BaseElev[idx] - seaLevelF);
+                float maxIncision = 16.0f + MathF.Min(34.0f, heightAboveSea * 0.35f);
+                float maxUpliftGrow = 10.0f + MathF.Min(22.0f, tile.Uplift[idx] * 28.0f);
+                float minAllowed = MathF.Max(seaLevelF - 4.0f, tile.BaseElev[idx] - maxIncision);
+                float maxAllowed = MathF.Min(ContinuousBiomeBlender.MaxWorldElevationY, tile.BaseElev[idx] + maxUpliftGrow);
                 zNew = Math.Clamp(zNew, minAllowed, maxAllowed);
 
                 float eroded = zCur - zNew;
                 tile.Elev[idx] = zNew;
 
-                if (eroded > 0.02f)
+                float capacity = 0.85f * aTerm * MathF.Pow(MathF.Max(0.002f, slope), 1.10f) * (1.0f + (0.25f * tile.Runoff[idx]));
+                tile.SedimentCapacity[idx] = capacity;
+
+                if (eroded > 0.01f)
                 {
-                    // Advect eroded sediment downstream and deposit where local slope drops (alluvial fans / floodplains)
-                    float recSlope = MathF.Max(0.0f, zCur - zRec) / dx;
-                    float capacity = aTerm * recSlope * 0.65f;
                     float incoming = tile.Sediment[idx] + eroded;
                     if (incoming > capacity)
                     {
-                        float deposit = (incoming - capacity) * 0.35f;
-                        tile.Sediment[rec] = MathF.Min(6.0f, tile.Sediment[rec] + deposit);
+                        float deposit = (incoming - capacity) * 0.38f;
+                        tile.Sediment[rec] = MathF.Min(8.0f, tile.Sediment[rec] + deposit);
+                        // Gentle alluvial aggradation on flat floodplains/deltas
+                        if (slope < 0.07f && tile.Elev[rec] > seaLevelF - 2.0f)
+                        {
+                            tile.Elev[rec] = MathF.Min(tile.BaseElev[rec] + 4.0f, tile.Elev[rec] + MathF.Min(0.25f, deposit * 0.12f));
+                        }
                     }
                     else
                     {
-                        tile.Sediment[rec] = MathF.Min(6.0f, tile.Sediment[rec] + (eroded * 0.2f));
+                        tile.Sediment[rec] = MathF.Min(8.0f, tile.Sediment[rec] + (eroded * 0.22f));
                     }
+                }
+            }
+        }
+
+        // 5. Hillslope colluvial diffusion pass (2 iterations) so deep valley walls relax naturally
+        //    and 16m cell transitions never create artificial tile-grid cliffs.
+        for (int pass = 0; pass < 2; pass++)
+        {
+            for (int z = 1; z < TileGrid - 1; z++)
+            {
+                int row = z * TileGrid;
+                for (int x = 1; x < TileGrid - 1; x++)
+                {
+                    int idx = row + x;
+                    if (tile.BaseElev[idx] <= seaLevelF + 1.0f) continue;
+
+                    float zc = tile.Elev[idx];
+                    float avgN = 0.25f * (tile.Elev[idx - 1] + tile.Elev[idx + 1] + tile.Elev[idx - TileGrid] + tile.Elev[idx + TileGrid]);
+                    float diff = avgN - zc;
+                    // Stronger diffusion on steep concave/convex edges or softer rock
+                    float relaxRate = Math.Clamp(0.08f + (tile.Erodibility[idx] * 2.5f), 0.08f, 0.22f);
+                    tile.FilledElev[idx] = zc + (diff * relaxRate);
+                }
+            }
+
+            for (int z = 1; z < TileGrid - 1; z++)
+            {
+                int row = z * TileGrid;
+                for (int x = 1; x < TileGrid - 1; x++)
+                {
+                    int idx = row + x;
+                    if (tile.BaseElev[idx] <= seaLevelF + 1.0f) continue;
+                    tile.Elev[idx] = tile.FilledElev[idx];
                 }
             }
         }
@@ -364,7 +555,7 @@ public static class MacroGeomorphologyTileCache
                 {
                     float filled = curElev + 0.002f;
                     tile.FilledElev[nIdx] = filled;
-                    if (filled - rawElev > 0.35f && filled > seaLevelF + 2.0f)
+                    if (filled - rawElev > 0.35f && filled > seaLevelF + 4.0f && rawElev > seaLevelF + 1.5f)
                     {
                         tile.LakeWaterY[nIdx] = filled;
                     }
@@ -427,12 +618,9 @@ public static class MacroGeomorphologyTileCache
         return a + ((b - a) * tz);
     }
 
-    private static float SmoothEdgeFade(float u, float width)
+    private static float SmoothStep01(float t)
     {
-        float distFromEdge = MathF.Min(u, 1.0f - u);
-        if (distFromEdge >= width) return 1.0f;
-        if (distFromEdge <= 0.0f) return 0.0f;
-        float t = distFromEdge / width;
+        t = Math.Clamp(t, 0.0f, 1.0f);
         return t * t * (3.0f - (2.0f * t));
     }
 }

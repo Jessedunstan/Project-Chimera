@@ -468,21 +468,52 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                             {
                                 // Top sloped fluid quad (X=j, Y=q, Z=i)
                                 (int cellX, int cellY, int cellZ) = MapAxes(1, 2, 0, q, i, j);
-                                float y00 = GetFluidCornerElevation(queryVolume, cellX + offsetX, cellY + offsetY, cellZ + offsetZ) - offsetY;
-                                float y10 = GetFluidCornerElevation(queryVolume, cellX + 1 + offsetX, cellY + offsetY, cellZ + offsetZ) - offsetY;
-                                float y11 = GetFluidCornerElevation(queryVolume, cellX + 1 + offsetX, cellY + offsetY, cellZ + 1 + offsetZ) - offsetY;
-                                float y01 = GetFluidCornerElevation(queryVolume, cellX + offsetX, cellY + offsetY, cellZ + 1 + offsetZ) - offsetY;
+                                int wx0 = cellX + offsetX;
+                                int wy0 = cellY + offsetY;
+                                int wz0 = cellZ + offsetZ;
+                                float y00 = GetFluidCornerElevation(queryVolume, wx0, wy0, wz0) - offsetY;
+                                float y10 = GetFluidCornerElevation(queryVolume, wx0 + 1, wy0, wz0) - offsetY;
+                                float y11 = GetFluidCornerElevation(queryVolume, wx0 + 1, wy0, wz0 + 1) - offsetY;
+                                float y01 = GetFluidCornerElevation(queryVolume, wx0, wy0, wz0 + 1) - offsetY;
 
                                 Vector3 fv0 = new(cellX, y00, cellZ);
                                 Vector3 fv1 = new(cellX, y01, cellZ + 1);
                                 Vector3 fv2 = new(cellX + 1, y11, cellZ + 1);
                                 Vector3 fv3 = new(cellX + 1, y10, cellZ);
 
+                                float minY = MathF.Min(MathF.Min(y00, y10), MathF.Min(y11, y01));
+                                float maxY = MathF.Max(MathF.Max(y00, y10), MathF.Max(y11, y01));
+                                bool isFlat = (maxY - minY) < 1e-4f;
+
+                                Vector3 n00 = isFlat ? Vector3.UnitY : ComputeFluidCornerNormal(queryVolume, wx0, wy0, wz0, y00 + offsetY);
+                                Vector3 n01 = isFlat ? Vector3.UnitY : ComputeFluidCornerNormal(queryVolume, wx0, wy0, wz0 + 1, y01 + offsetY);
+                                Vector3 n11 = isFlat ? Vector3.UnitY : ComputeFluidCornerNormal(queryVolume, wx0 + 1, wy0, wz0 + 1, y11 + offsetY);
+                                Vector3 n10 = isFlat ? Vector3.UnitY : ComputeFluidCornerNormal(queryVolume, wx0 + 1, wy0, wz0, y10 + offsetY);
+
                                 Vector3 norm = Vector3.Cross(fv2 - fv0, fv3 - fv1);
                                 if (norm.Y < 0) norm = -norm;
                                 norm = norm == Vector3.Zero ? Vector3.UnitY : Vector3.Normalize(norm);
 
-                                outputMesh.AddFluidQuad(fv0, fv1, fv2, fv3, norm, color, 1f, 1f);
+                                // Choose flatter quad triangulation diagonal so +X/+Z and -X/-Z shorelines stay symmetric
+                                bool flipDiagonal = MathF.Abs(y00 - y11) > MathF.Abs(y10 - y01) + 1e-4f;
+                                if (flipDiagonal)
+                                {
+                                    outputMesh.AddFluidQuad(fv1, fv2, fv3, fv0, norm, color, 1f, 1f);
+                                    int baseV = outputMesh.FluidVertexCount - 4;
+                                    outputMesh.FluidNormals[baseV + 0] = n01;
+                                    outputMesh.FluidNormals[baseV + 1] = n11;
+                                    outputMesh.FluidNormals[baseV + 2] = n10;
+                                    outputMesh.FluidNormals[baseV + 3] = n00;
+                                }
+                                else
+                                {
+                                    outputMesh.AddFluidQuad(fv0, fv1, fv2, fv3, norm, color, 1f, 1f);
+                                    int baseV = outputMesh.FluidVertexCount - 4;
+                                    outputMesh.FluidNormals[baseV + 0] = n00;
+                                    outputMesh.FluidNormals[baseV + 1] = n01;
+                                    outputMesh.FluidNormals[baseV + 2] = n11;
+                                    outputMesh.FluidNormals[baseV + 3] = n10;
+                                }
                             }
                             else if (d == 0)
                             {
@@ -604,20 +635,90 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
 
     /// <summary>
     /// Computes the top Y elevation for a fluid corner at grid corner (cornerX, cornerZ) for a cell at cellY.
-    /// Smooths corner elevations across adjacent fluid cells (1/7 to 7/7 depth), applies a subtle concave
-    /// capillary meniscus lift (+0.05m to +0.075m) along solid terrain contacts, and feathers shoreline/waterfall
-    /// edges smoothly down toward dry ground instead of emitting 1m vertical steps.
+    /// Smooths corner elevations across multi-neighbor fluid cells (1/7 to 7/7 depth), applies a subtle concave
+    /// capillary meniscus lift (+0.05m to +0.075m) along solid terrain contacts, and feathers curved/diagonal
+    /// shoreline and waterfall edges symmetrically without emitting tilted 1m squares.
     /// </summary>
     public static float GetFluidCornerElevation(IVoxelVolume volume, int cornerX, int cellY, int cornerZ)
     {
+        if (!TryComputeBaseFluidCornerElevation(
+                volume, cornerX, cellY, cornerZ,
+                out float baseElev, out float avg, out int openEdgeCount, out int solidCount,
+                out bool hasFloor, out bool hasDepthVariance))
+        {
+            return cellY + 1.0f;
+        }
+
+        if (openEdgeCount > 0 && hasFloor)
+        {
+            // Multi-neighbor smoothing along shoreline corners so curved and +X/+Z transitions feather coherently.
+            float sum = baseElev;
+            int weight = 2;
+            for (int dir = 0; dir < 4; dir++)
+            {
+                int nx = cornerX + (dir == 0 ? -1 : (dir == 1 ? 1 : 0));
+                int nz = cornerZ + (dir == 2 ? -1 : (dir == 3 ? 1 : 0));
+                if (TryComputeBaseFluidCornerElevation(
+                        volume, nx, cellY, nz,
+                        out float nbElev, out _, out int nbOpen, out _, out bool nbFloor, out _) &&
+                    nbOpen > 0 && nbFloor)
+                {
+                    sum += nbElev;
+                    weight++;
+                }
+            }
+
+            float minLip = MathF.Min(0.045f, avg);
+            return Math.Clamp(sum / weight, cellY + minLip, cellY + avg);
+        }
+
+        if (hasDepthVariance && hasFloor && openEdgeCount == 0 && solidCount == 0)
+        {
+            // Smooth partial-depth ripples across adjacent non-shoreline fluid corners on solid floors.
+            float sum = baseElev * 2.0f;
+            int weight = 2;
+            for (int dir = 0; dir < 4; dir++)
+            {
+                int nx = cornerX + (dir == 0 ? -1 : (dir == 1 ? 1 : 0));
+                int nz = cornerZ + (dir == 2 ? -1 : (dir == 3 ? 1 : 0));
+                if (TryComputeBaseFluidCornerElevation(
+                        volume, nx, cellY, nz,
+                        out float nbElev, out _, out int nbOpen, out int nbSolid, out _, out _) &&
+                    nbOpen == 0 && nbSolid == 0)
+                {
+                    sum += nbElev;
+                    weight++;
+                }
+            }
+            return sum / weight;
+        }
+
+        return baseElev;
+    }
+
+    private static bool TryComputeBaseFluidCornerElevation(
+        IVoxelVolume volume,
+        int cornerX,
+        int cellY,
+        int cornerZ,
+        out float elevation,
+        out float avg,
+        out int openEdgeCount,
+        out int solidCount,
+        out bool hasFloor,
+        out bool hasDepthVariance)
+    {
         int fluidCount = 0;
-        int solidCount = 0;
+        solidCount = 0;
         int solidWallAboveCount = 0;
         int dryBankCount = 0;
         int waterfallDropCount = 0;
         float depthSum = 0f;
+        float minDepth = float.MaxValue;
+        float maxDepth = float.MinValue;
         bool hasFluidAbove = false;
         bool hasSolidAboveFluid = false;
+        hasFloor = false;
 
         for (int dz = -1; dz <= 0; dz++)
         {
@@ -626,7 +727,6 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                 int nx = cornerX + dx;
                 int nz = cornerZ + dz;
 
-                // Check if submerged under a higher fluid voxel
                 Voxel above = volume.GetVoxel(nx, cellY + 1, nz);
                 if (above.IsFluid)
                 {
@@ -639,6 +739,10 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                     if (above.IsSolid)
                     {
                         hasSolidAboveFluid = true;
+                    }
+                    if (!hasFloor && volume.GetVoxel(nx, cellY - 1, nz).IsSolid)
+                    {
+                        hasFloor = true;
                     }
 
                     float fraction;
@@ -659,6 +763,8 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                         fraction = 1.0f;
                     }
                     depthSum += fraction;
+                    if (fraction < minDepth) minDepth = fraction;
+                    if (fraction > maxDepth) maxDepth = fraction;
                     fluidCount++;
                 }
                 else if (cur.IsSolid)
@@ -671,7 +777,6 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                 }
                 else
                 {
-                    // Empty air cell at cellY: distinguish dry shoreline bank (solid below) vs open drop-off
                     if (volume.GetVoxel(nx, cellY - 1, nz).IsSolid)
                     {
                         dryBankCount++;
@@ -684,55 +789,63 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
             }
         }
 
-        if (hasFluidAbove)
+        if (hasFluidAbove || fluidCount == 0)
         {
-            return cellY + 1.0f;
+            elevation = cellY + 1.0f;
+            avg = 1.0f;
+            openEdgeCount = 0;
+            hasDepthVariance = false;
+            return false;
         }
 
-        if (fluidCount == 0)
-        {
-            return cellY + 1.0f;
-        }
+        avg = depthSum / fluidCount;
+        hasDepthVariance = (maxDepth - minDepth) > 0.01f;
+        openEdgeCount = dryBankCount + waterfallDropCount;
 
-        float avg = depthSum / fluidCount;
-        int openEdgeCount = dryBankCount + waterfallDropCount;
-
-        if (openEdgeCount > 0 && HasSolidFloorUnderCornerFluid(volume, cornerX, cellY, cornerZ))
+        if (openEdgeCount > 0 && hasFloor)
         {
-            // Feather shoreline and waterfall edges smoothly toward the bank/lip instead of a 1m vertical step.
             float minLip = MathF.Min(0.045f, avg);
-            float taperFactor = openEdgeCount switch
+            float taperFactor;
+            if (solidCount > 0)
             {
-                1 => 0.55f,
-                2 => 0.14f,
-                _ => 0.06f
-            };
+                // Smoothly bridge solid terrain wall contacts to open beach lips without a vertical twist
+                taperFactor = openEdgeCount == 1 ? 0.72f : 0.42f;
+            }
+            else
+            {
+                taperFactor = openEdgeCount switch
+                {
+                    1 => 0.55f,
+                    2 => 0.14f,
+                    _ => 0.06f
+                };
+            }
             float feathered = Math.Clamp(avg * taperFactor, minLip, avg);
-            return cellY + feathered;
+            elevation = cellY + feathered;
+            return true;
         }
 
         if (solidCount > 0 && !hasSolidAboveFluid)
         {
-            // Subtle concave capillary meniscus lift (+0.05m to +0.075m) along solid terrain contact edges
             float lift = solidWallAboveCount > 0
                 ? (solidCount >= 2 ? 0.075f : 0.060f)
                 : (solidCount >= 2 ? 0.060f : 0.050f);
             float maxElevation = solidWallAboveCount > 0 ? 1.08f : (avg < 0.99f ? 1.02f : 1.055f);
-            return cellY + MathF.Min(avg + lift, maxElevation);
+            elevation = cellY + MathF.Min(avg + lift, maxElevation);
+            return true;
         }
 
-        return cellY + avg;
+        elevation = cellY + avg;
+        return true;
     }
 
-    private static bool HasSolidFloorUnderCornerFluid(IVoxelVolume volume, int cornerX, int cellY, int cornerZ)
+    private static bool HasFluidCorner(IVoxelVolume volume, int cornerX, int cellY, int cornerZ)
     {
         for (int dz = -1; dz <= 0; dz++)
         {
             for (int dx = -1; dx <= 0; dx++)
             {
-                int nx = cornerX + dx;
-                int nz = cornerZ + dz;
-                if (volume.GetVoxel(nx, cellY, nz).IsFluid && volume.GetVoxel(nx, cellY - 1, nz).IsSolid)
+                if (volume.GetVoxel(cornerX + dx, cellY, cornerZ + dz).IsFluid)
                 {
                     return true;
                 }
@@ -741,8 +854,32 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
         return false;
     }
 
+    private static Vector3 ComputeFluidCornerNormal(IVoxelVolume volume, int cornerX, int cellY, int cornerZ, float centerY)
+    {
+        bool hasNegX = HasFluidCorner(volume, cornerX - 1, cellY, cornerZ);
+        bool hasPosX = HasFluidCorner(volume, cornerX + 1, cellY, cornerZ);
+        bool hasNegZ = HasFluidCorner(volume, cornerX, cellY, cornerZ - 1);
+        bool hasPosZ = HasFluidCorner(volume, cornerX, cellY, cornerZ + 1);
+
+        float hNegX = hasNegX ? GetFluidCornerElevation(volume, cornerX - 1, cellY, cornerZ) : centerY;
+        float hPosX = hasPosX ? GetFluidCornerElevation(volume, cornerX + 1, cellY, cornerZ) : centerY;
+        float hNegZ = hasNegZ ? GetFluidCornerElevation(volume, cornerX, cellY, cornerZ - 1) : centerY;
+        float hPosZ = hasPosZ ? GetFluidCornerElevation(volume, cornerX, cellY, cornerZ + 1) : centerY;
+
+        float dhdx = (hasNegX && hasPosX) ? (hPosX - hNegX) * 0.5f : (hasPosX ? (hPosX - centerY) : (hasNegX ? (centerY - hNegX) : 0.0f));
+        float dhdz = (hasNegZ && hasPosZ) ? (hPosZ - hNegZ) * 0.5f : (hasPosZ ? (hPosZ - centerY) : (hasNegZ ? (centerY - hNegZ) : 0.0f));
+
+        Vector3 grad = new(-dhdx, 1.0f, -dhdz);
+        return Vector3.Normalize(grad);
+    }
+
     private static bool HasUnequalFluidNeighbor(IVoxelVolume volume, int x, int y, int z, byte myDepth, byte myVolume)
     {
+        // Submerged fluid blocks have a flat top at y + 1.0f and can greedy-merge cleanly
+        if (volume.GetVoxel(x, y + 1, z).IsFluid)
+        {
+            return false;
+        }
         bool sourceHasSolidFloor = volume.GetVoxel(x, y - 1, z).IsSolid;
         bool sourceHasSolidAbove = volume.GetVoxel(x, y + 1, z).IsSolid;
         for (int dz = -1; dz <= 1; dz++)

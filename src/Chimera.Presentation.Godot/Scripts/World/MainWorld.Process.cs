@@ -46,6 +46,7 @@ public partial class MainWorld
             RenderGraduatedProvingGrounds();
             RenderProjectGodSites();
             UpdateOverworldAaaGrass();
+            UpdateVisualParity(delta);
         }
         UpdateCoastalBeachLife();
         RenderOverworldAndTwinHollowPortalBeacons();

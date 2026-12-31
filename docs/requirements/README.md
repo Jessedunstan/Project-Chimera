@@ -20,6 +20,9 @@
 | `09_VOICE_AI` | Voice-to-Sim & LLM Dialogue | [REQ_VOICE_AI.md](REQ_VOICE_AI.md) | `VoiceIntentParser`, `VoiceEntityIndex`, `VoiceSynonyms.txt`, Ollama NPC humanizer, deterministic fallback |
 | `10_VECTOR_SDF` | Vector Graphics, MSDF & SDFs | [REQ_VECTOR_GRAPHICS_AND_SDF.md](REQ_VECTOR_GRAPHICS_AND_SDF.md) | Hidden SDF primitives, SDF ground-contact shadows, MSDF diegetic text/UI, parametric anatomy/cuts |
 | `11_TURN_COOP` | Isometric Turn-Mode & Co-op Pause | [REQ_ISOMETRIC_TURN_AND_COOP_PAUSE.md](REQ_ISOMETRIC_TURN_AND_COOP_PAUSE.md) | Turn-mode auto-pause/unpause, BG3 min-distance approach, Host authority, proximity pause bubble |
+| `12_ORB_POSSESSION` | Soul Orb, Possession & Codex | [REQ_ORB_AND_POSSESSION.md](REQ_ORB_AND_POSSESSION.md) | Birth intro, orb familiar, spellcraft, afterlife possession, Creature Codex, Conspiracy Director |
+| `13_PORTALS_ENDGAME` | Portals, Quest Guild & Endgame | [REQ_PORTALS_AND_ENDGAME.md](REQ_PORTALS_AND_ENDGAME.md) | Alien physics portals, central portal column, Quest Guild, Campfires, Abyssal strata, Hollow Earth |
+| `14_VISUAL_PHYSICS_PARITY` | Visual & Physical Parity (Retroactive + Future) | [REQ_VISUAL_PHYSICS_PARITY.md](REQ_VISUAL_PHYSICS_PARITY.md) | Dual-layer ground bump, rock/boulder bump, tree bark ribs & tree/mushroom collision, GTA 6 proximity reflection orbs & amethyst geodes, heat-wave refraction & real self-light |
 
 ---
 

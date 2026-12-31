@@ -34,7 +34,7 @@ function Get-WatchHash {
         $full = Join-Path $repoRoot $rp
         if (Test-Path $full) {
             if ((Get-Item $full).PSIsContainer) {
-                $files = Get-ChildItem $full -Recurse -File -Include *.cs,*.gd,*.tscn,*.glb,*.ps1 -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch "\\bin\\|\\obj\\|\\\.godot\\" }
+                $files = Get-ChildItem $full -Recurse -File -Include *.cs,*.gd,*.tscn,*.glb,*.ps1,*.gdshader,*.gdshaderinc -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch "\\bin\\|\\obj\\|\\\.godot\\" }
                 foreach ($f in ($files | Sort-Object FullName)) {
                     $h = (Get-FileHash -Algorithm SHA256 -Path $f.FullName).Hash
                     [void]$sb.AppendLine("$($f.FullName):$h")
@@ -156,23 +156,24 @@ $checks = @{
         }
     }
     "REQ-MAT-02" = @{
-        Watch = @("src\Chimera.Core\Physics", "src\Staging")
+        Watch = @("src\Chimera.Core", "src\Staging")
         Verify = {
             $detTxt = Strip-CsCommentsAndStrings (Get-Content -Raw -Encoding UTF8 "src\Chimera.Core\Physics\DetonateStructuralJointEngine.cs")
             if ($detTxt -notmatch "MaterialRegistry") {
                 return @{ Pass = $false; Note = "DetonateStructuralJointEngine.cs does not query MaterialRegistry" }
             }
-            foreach ($dir in @("src\Chimera.Core\Physics", "src\Staging")) {
+            foreach ($dir in @("src\Chimera.Core", "src\Staging")) {
                 if (-not (Test-Path $dir)) { continue }
                 $files = Get-ChildItem $dir -Recurse -File -Filter *.cs | Where-Object { $_.FullName -notmatch "\\(bin|obj|Tests)\\" -and $_.Name -ne "MaterialRegistry.cs" }
                 foreach ($cf in $files) {
                     $cTxt = Strip-CsCommentsAndStrings (Get-Content -Raw -Encoding UTF8 $cf.FullName)
-                    if ($cTxt -match "(?:==|!=)\s*MaterialId\.(Wood|Rock|Soil|Metal|Ore|Gem)\w*[^?;\r\n]*\?\s*[0-9]*\.?[0-9]+") {
+                    if ($cTxt -match "(?:==|!=)\s*MaterialId\.(Wood|Rock|Soil|Metal|Ore|Gem|Flora|Liquid|Solid|Bone|Mineral|MalachorV)\w*[^?;\r\n]*\?\s*[0-9]*\.?[0-9]+" -or
+                        $cTxt -match "MaterialId\.(Wood|Rock|Soil|Metal|Ore|Gem|Flora|Liquid|Solid|Bone|Mineral|MalachorV)\w*\s*(?:==|!=)[^?;\r\n]*\?\s*[0-9]*\.?[0-9]+") {
                         return @{ Pass = $false; Note = "Hardcoded MaterialId ternary in $($cf.Name)" }
                     }
                 }
             }
-            return @{ Pass = $true; Note = "Physics & Staging query MaterialRegistry without hardcoded ternaries" }
+            return @{ Pass = $true; Note = "Core & Staging query MaterialRegistry without hardcoded ternaries" }
         }
     }
     "REQ-MAT-03" = @{
@@ -750,6 +751,73 @@ $checks = @{
             $hasStaging = Test-Path "src\Staging\HollowEarthRadial"
             $ok = $hasFlatDim -and $hasStaging
             return @{ Pass = $ok; Note = if ($ok) { "Hollow Earth Option A flat-grid dimension, antipodal sky & radial R&D folder present" } else { "Missing Hollow Earth Option A flat-grid dimension/antipodal sky ($hasFlatDim) & src/Staging/HollowEarthRadial ($hasStaging)" } }
+        }
+    }
+
+    # 14_VISUAL_PHYSICS_PARITY
+    "REQ-VIS-01" = @{
+        Watch = @("src\Chimera.Presentation.Godot\Shaders\voxel_terrain.gdshader", "src\Chimera.Presentation.Godot\Shaders\surface_look.gdshaderinc")
+        Verify = {
+            $vt = if (Test-Path "src\Chimera.Presentation.Godot\Shaders\voxel_terrain.gdshader") { Get-Content -Raw -Encoding UTF8 "src\Chimera.Presentation.Godot\Shaders\voxel_terrain.gdshader" } else { "" }
+            $sl = if (Test-Path "src\Chimera.Presentation.Godot\Shaders\surface_look.gdshaderinc") { Get-Content -Raw -Encoding UTF8 "src\Chimera.Presentation.Godot\Shaders\surface_look.gdshaderinc" } else { "" }
+            $combined = $vt + "`n" + $sl
+            $hasDirtBump = $combined -match "dirt_bump|soil_bump_height|dirt_bump_height|dirt_clod_ridges|ground_dual_layer_height"
+            $hasGrassBump = $combined -match "grass_bump_height|grass_blade_bump|grass_mounds"
+            $hasPatchSeamBump = $combined -match "dirt_patch_seam_bump|patch_edge_bump|dirt_grass_seam_bump|dirt_edge_ring"
+            $ok = $hasDirtBump -and $hasGrassBump -and $hasPatchSeamBump
+            return @{ Pass = $ok; Note = if ($ok) { "Dual-layer macro/medium/fine dirt vs grass bump & dirt-patch seam bump wired" } else { "Missing distinct dual-layer dirt vs grass bump & dirt-patch seam bump in terrain shaders (DirtBump=$hasDirtBump, GrassBump=$hasGrassBump, PatchSeam=$hasPatchSeamBump)" } }
+        }
+    }
+    "REQ-VIS-02" = @{
+        Watch = @("src\Chimera.Presentation.Godot\Shaders", "src\Chimera.Presentation.Godot\Scripts\Voxel\VoxelWorldPresentation.cs", "src\Chimera.Presentation.Godot\Scripts\Voxel\TestSeedBotNeuroArenaSite.cs", "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.RadialHollowEarth.FloraFx.cs")
+        Verify = {
+            $sh = Get-ChildItem "src\Chimera.Presentation.Godot\Shaders" -Recurse -File -Include *.gdshader,*.gdshaderinc -ErrorAction SilentlyContinue
+            $hasTerrainRockBump = ($null -ne ($sh | Select-String -Pattern "rock_relief_height" | Select-Object -First 1))
+            $radialTxt = if (Test-Path "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.RadialHollowEarth.FloraFx.cs") { Get-Content -Raw -Encoding UTF8 "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.RadialHollowEarth.FloraFx.cs" } else { "" }
+            $siegeTxt = if (Test-Path "src\Chimera.Presentation.Godot\Scripts\Voxel\VoxelWorldPresentation.cs") { Get-Content -Raw -Encoding UTF8 "src\Chimera.Presentation.Godot\Scripts\Voxel\VoxelWorldPresentation.cs" } else { "" }
+            $arenaTxt = if (Test-Path "src\Chimera.Presentation.Godot\Scripts\Voxel\TestSeedBotNeuroArenaSite.cs") { Get-Content -Raw -Encoding UTF8 "src\Chimera.Presentation.Godot\Scripts\Voxel\TestSeedBotNeuroArenaSite.cs" } else { "" }
+            $hasRadialBoulderBump = $radialTxt -match "CreateRadialSurfaceBoulderShaderMaterial" -and $radialTxt -match "rock_noise"
+            $hasSiegeBoulderBump = ($siegeTxt -notmatch "GetOrCreateSiegeBoulderMesh[\s\S]{0,600}VoxelToolMeshBuilder\.CreateMaterial") -and ($siegeTxt -match "SiegeBoulderShader|ProceduralRockBump|CreateBoulderBumpShader")
+            $hasArenaBoulderBump = ($arenaTxt -match "ProceduralRockBump|CreateBoulderBumpShader|rock_noise") -or ($arenaTxt -match "voxel_terrain\.gdshader")
+            $ok = $hasTerrainRockBump -and $hasRadialBoulderBump -and $hasSiegeBoulderBump -and $hasArenaBoulderBump
+            return @{ Pass = $ok; Note = if ($ok) { "Universal procedural bump mapping present on terrain rock and all boulders" } else { "Missing procedural bump mapping on all rocks/boulders (Terrain=$hasTerrainRockBump, RadialBoulder=$hasRadialBoulderBump, SiegeBoulder=$hasSiegeBoulderBump, ArenaBoulder=$hasArenaBoulderBump)" } }
+        }
+    }
+    "REQ-VIS-03" = @{
+        Watch = @("src\Chimera.Presentation.Godot\Shaders\nature_microvoxel_tree.gdshader", "src\Chimera.Presentation.Godot\Scripts", "src\Chimera.Core")
+        Verify = {
+            $treeSh = if (Test-Path "src\Chimera.Presentation.Godot\Shaders\nature_microvoxel_tree.gdshader") { Get-Content -Raw -Encoding UTF8 "src\Chimera.Presentation.Godot\Shaders\nature_microvoxel_tree.gdshader" } else { "" }
+            $hasBarkFlowAndJunction = ($treeSh -match "junction|branch_knot|bark_knot|bough_collar") -and ($treeSh -match "bark_rib|rib_thick|eval_bark_furrow")
+            $hasTreeCollision = Test-PatternInFiles @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts") "TreeTrunkCollid|TreeCollision|RegisterTreeCollider|ColliderSegments"
+            $hasMushroomCollision = Test-PatternInFiles @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts") "MushroomCollid|MushroomTrunkCollid|RegisterMushroomCollider|isMushroomUmbrella"
+            $ok = $hasBarkFlowAndJunction -and $hasTreeCollision -and $hasMushroomCollision
+            return @{ Pass = $ok; Note = if ($ok) { "Upward bark ribs/knotting/junction thickening & solid tree/mushroom collision wired (excluding leaves/bushes/crab legs)" } else { "Missing bark rib/junction thickening or solid tree/mushroom collision (BarkFlow=$hasBarkFlowAndJunction, TreeCol=$hasTreeCollision, MushroomCol=$hasMushroomCollision)" } }
+        }
+    }
+    "REQ-VIS-04" = @{
+        Watch = @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts", "src\Chimera.Presentation.Godot\Shaders")
+        Verify = {
+            $hasReflectionProbe = Test-PatternInFiles @("src\Chimera.Presentation.Godot\Scripts") "ReflectionProbe"
+            $hasPlayerOrb = Test-PatternInFiles @("src\Chimera.Presentation.Godot\Scripts") "PlayerReflectionOrb|AmalgamateReflection|HeroReflectionProbe|HeroCarriedReflectionOrb|_heroReflectionOrb"
+            $hasAmethystGeode = Test-PatternInFiles @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts") "AmethystVein|AmethystGeode|GeodeBeneathCrystal"
+            $sh = Get-ChildItem "src\Chimera.Presentation.Godot\Shaders" -Recurse -File -Include *.gdshader,*.gdshaderinc -ErrorAction SilentlyContinue | Where-Object { $_.Name -match "amethyst|crystal|gem" }
+            $hasCrystalGlassBump = $false
+            foreach ($s in $sh) {
+                $st = Get-Content -Raw -Encoding UTF8 $s.FullName
+                if ($st -match "ALPHA\s*=" -and $st -match "NORMAL\s*=") { $hasCrystalGlassBump = $true; break }
+            }
+            $ok = $hasReflectionProbe -and $hasPlayerOrb -and $hasAmethystGeode -and $hasCrystalGlassBump
+            return @{ Pass = $ok; Note = if ($ok) { "GTA 6 style proximity ReflectionProbes, player amalgamating reflection orb, crystal glass+bump & amethyst geode veins wired" } else { "Missing reflective proximity orbs / crystal glass+bump / amethyst geode veins (Probe=$hasReflectionProbe, PlayerOrb=$hasPlayerOrb, Geode=$hasAmethystGeode, CrystalGlassBump=$hasCrystalGlassBump)" } }
+        }
+    }
+    "REQ-VIS-05" = @{
+        Watch = @("src\Chimera.Presentation.Godot\Scripts", "src\Chimera.Presentation.Godot\Shaders")
+        Verify = {
+            $sh = Get-ChildItem "src\Chimera.Presentation.Godot\Shaders" -Recurse -File -Include *.gdshader,*.gdshaderinc -ErrorAction SilentlyContinue
+            $hasHeatWave = ($null -ne ($sh | Select-String -Pattern "heat_wave|heat_distortion|heatwave|u_heat_intensity" | Select-Object -First 1))
+            $hasRealSelfLight = Test-PatternInFiles @("src\Chimera.Presentation.Godot\Scripts") "SelfLightEmitter|AttachGlowLight|GlowLightRegistry|ParitySelfLight_|_parityOmniLights"
+            $ok = $hasHeatWave -and $hasRealSelfLight
+            return @{ Pass = $ok; Note = if ($ok) { "Low-cost heat-wave air refraction on hot objects & universal real self-light emission on glowing/pulsating objects wired" } else { "Missing heat-wave air refraction on hot objects (magma vents, sun) or universal real self-light emitter on glowing/pulsating objects (HeatWave=$hasHeatWave, SelfLight=$hasRealSelfLight)" } }
         }
     }
 }

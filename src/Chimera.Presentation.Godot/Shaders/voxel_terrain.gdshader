@@ -181,6 +181,32 @@ float rock_relief_height(vec3 p, vec3 tri_w) {
     return strata * (0.75 * u_rock_strata_contrast) + ridge1 * ridge1 * 0.58 + fine_ridge * 0.32 + cliff_flute * 0.42 + crag_ledge;
 }
 
+// Multi-octave rock relief + 3-octave triplanar FBM wrapper for rock and boulder normal perturbation.
+float rock_multi_octave_height(vec3 p, vec3 tri_w, float micro_fade) {
+    float base_relief = rock_relief_height(p, tri_w);
+    float med_fracture = triplanar_fbm(p, tri_w, 0.58) * 0.34;
+    float fine_detail = micro_fade > 0.01 ? (triplanar_fbm3(p, tri_w) * 0.38 * micro_fade) : 0.0;
+    return base_relief + med_fracture + fine_detail;
+}
+
+// Dual-layer ground bump heightfield (macro + medium layer underneath fine ground bump) with distinct
+// frequencies/amplitudes for dirt vs grass, plus crisp edge relief around brown dirt patches on grass.
+float ground_dual_layer_height(vec3 p, vec3 tri_w, float dirt_w, float dirt_edge_ring, float micro_fade) {
+    // Layer 1 (Macro): broad rolling terrain swells & earthen mounds visible from far away
+    float macro_earth = terrain_fbm2D(p.xz * 0.11 + vec2(2.3, -4.1)) * 0.55
+                      + triplanar_fbm(p, tri_w, 0.15) * 0.25;
+    // Layer 2 (Medium): distinct cloddy ruts for dirt vs broader turf pillow swells for grass
+    float dirt_clods_raw = triplanar_fbm(p, tri_w, 0.68);
+    float dirt_clod_ridges = (1.0 - abs(dirt_clods_raw * 2.0 - 1.0)) * 0.52 + dirt_clods_raw * 0.26;
+    float grass_mounds = terrain_fbm2D(p.xz * 0.42 + vec2(7.1, 3.3)) * 0.32
+                       + terrain_fbm2D(p.xz * 0.96 - vec2(1.9, 5.4)) * 0.16;
+    float medium_layer = mix(grass_mounds, dirt_clod_ridges, dirt_w);
+    // Layer 3 (Fine): crisp close-range grit/pebbles + raised turf root-lip at dirt patch edges
+    float fine_soil = micro_fade > 0.01 ? (triplanar_fbm3(p * 1.35, tri_w) * mix(0.14, 0.30, dirt_w) * micro_fade) : 0.0;
+    float edge_lip = (1.0 - dirt_w) * 0.18 + dirt_edge_ring * (0.18 + 0.16 * smooth_noise2D(p.xz * 7.5));
+    return macro_earth + medium_layer + fine_soil + edge_lip;
+}
+
 // Multi-octave mathematical wind-swept coastal dune ripples + fine quartz grain heightfield (Law X).
 float white_sand_ripple_height(vec3 p, vec2 wind_dir, float detail_fade) {
     vec2 wdir = length(wind_dir) > 0.001 ? normalize(wind_dir) : vec2(0.84, 0.54);
@@ -424,6 +450,9 @@ void fragment() {
     float mat_metallic = 0.04;
     float mat_emission = 0.0;
     float bump_strength = 0.0;
+    float ground_bump_strength = 0.0;
+    float ground_dirt_w = 0.0;
+    float ground_edge_ring = 0.0;
     float white_sand_w = 0.0;
     float white_sand_bump = 0.0;
     bool is_white_sand_color = (v_vertex_color.r > 0.82 && v_vertex_color.g > 0.79 && v_vertex_color.b > 0.74 && v_vertex_color.r > v_vertex_color.b + 0.025);
@@ -749,8 +778,14 @@ void fragment() {
         vec3 scree_col = mix(vec3(0.26, 0.24, 0.21), vec3(0.44, 0.41, 0.37), pebble_speck);
         slope_earth_moss = mix(slope_earth_moss, scree_col, scree_lip * 0.55);
 
-        float turf_w = clamp(core_turf_w + (mid_tuft - 0.5) * 0.24, 0.0, 1.0);
-        turf_w = smoothstep(0.14, 0.76, turf_w) * (1.0 - scree_lip * 0.65);
+        // Crisp organic dirt-patch edge breakup & raised root/pebble lip around brown dirt patches on grass (REQ-VIS-01)
+        float patch_breakup = (mid_tuft - 0.5) * 0.34 + (fine_grain - 0.5) * 0.22 + (micro_grit - 0.5) * 0.10 * micro_detail_fade;
+        float turf_raw = clamp(core_turf_w + patch_breakup, 0.0, 1.0);
+        float turf_w = smoothstep(0.38, 0.56, turf_raw) * (1.0 - scree_lip * 0.65);
+        float dirt_patch_w = clamp(1.0 - turf_w, 0.0, 1.0);
+        float dirt_edge_ring = clamp(4.0 * turf_w * dirt_patch_w, 0.0, 1.0);
+        float edge_pebbles = smooth_noise2D(v_world_position.xz * 8.4 + vec2(v_world_position.y * 2.1, 3.7));
+        slope_earth_moss *= mix(1.0, 0.78 + edge_pebbles * 0.36, dirt_edge_ring * 0.68);
         vec3 soil_final = mix(slope_earth_moss, lush_grass, turf_w);
 
         // Tropical moss & fern-carpet overlay on humid, non-freezing turf & soil
@@ -889,8 +924,12 @@ void fragment() {
         base_color = apply_aerial_haze(base_color, cam_dist, v_world_position.y, u_sea_level_y);
 
         // Dual-scale analytical micro-normal bump strength weighted strictly by Core material class (damped on wet shorelines to prevent specular speckle)
-        bump_strength = (w_rock * (u_rock_relief_strength * (1.0 + steep_slope * 0.48) + cliff_vine_bump)) + (w_soil * mix(0.22, 0.09 + grass_bump + trop_soil_bump, turf_w)) + (w_sedsnow * 0.07 * (1.0 - white_sand_w));
+        bump_strength = (w_rock * (u_rock_relief_strength * (1.0 + steep_slope * 0.48) + cliff_vine_bump)) + (w_sedsnow * 0.07 * (1.0 - white_sand_w));
         bump_strength *= (1.0 - snow_w * 0.72) * (1.0 - moisture * 0.60);
+        ground_dirt_w = dirt_patch_w;
+        ground_edge_ring = dirt_edge_ring;
+        ground_bump_strength = w_soil * mix(0.28, 0.46, dirt_patch_w) * (1.0 + grass_bump + trop_soil_bump * 1.4 + dirt_edge_ring * 0.45);
+        ground_bump_strength *= (1.0 - snow_w * 0.72) * (1.0 - moisture * 0.55);
         white_sand_bump = white_sand_w * 0.42 * (1.0 - snow_w * 0.72) * (1.0 - moisture * 0.65);
     }
     else if (!is_architectural && !is_wood && !is_adamantine && !is_bioluminescent && !is_subterranean && v_world_position.y <= u_slice_y - 0.05) {
@@ -898,6 +937,7 @@ void fragment() {
         float ny = world_n.y;
         float macro_meadow = terrain_fbm2D(v_world_position.xz * 0.045);
         float mid_tuft = terrain_fbm2D(v_world_position.xz * 0.32 + vec2(11.3, 4.7));
+        float fine_g = smooth_noise2D(v_world_position.xz * 4.2 + vec2(v_world_position.y * 1.9, 5.3));
         float trop_warmth_g = 1.0 - smoothstep(0.18, max(u_frost_freeze_index * 0.72, 0.28), frost);
         float trop_humidity_g = clamp((1.0 - u_steppe_aridity) * 0.85 + moisture * 0.60, 0.0, 1.0);
         float trop_bump_g = 0.0;
@@ -912,11 +952,17 @@ void fragment() {
         } else if (is_soil || has_grass_turf) {
             vec3 lush_grass = mix(vec3(0.12, 0.28, 0.10), vec3(0.28, 0.44, 0.15), macro_meadow * 0.65 + mid_tuft * 0.35);
             vec3 earth_loam = mix(vec3(0.28, 0.21, 0.14), vec3(0.44, 0.34, 0.22), mid_tuft);
-            float grass_w = has_grass_turf ? (smoothstep(0.73, 0.88, ny) * smoothstep(0.08, 0.65, flora_growth)) : 0.0;
+            float edge_breakup_g = (mid_tuft - 0.5) * 0.32 + (fine_g - 0.5) * 0.20;
+            float grass_w = has_grass_turf ? (smoothstep(0.73, 0.88, ny) * smoothstep(0.36, 0.54, clamp(flora_growth + edge_breakup_g, 0.0, 1.0))) : 0.0;
+            float dirt_w_g = 1.0 - grass_w;
+            float edge_ring_g = clamp(4.0 * grass_w * dirt_w_g, 0.0, 1.0);
+            earth_loam *= mix(1.0, 0.78 + fine_g * 0.34, edge_ring_g * 0.65);
             base_color = mix(earth_loam, lush_grass, grass_w);
             vec4 carpet_g = eval_tropical_moss_fern_carpet(v_world_position, world_n, trop_humidity_g, trop_warmth_g, cam_dist, trop_bump_g);
             base_color = mix(base_color, carpet_g.rgb, carpet_g.a * (0.45 + 0.55 * grass_w));
-            bump_strength = trop_bump_g;
+            ground_dirt_w = dirt_w_g;
+            ground_edge_ring = edge_ring_g;
+            ground_bump_strength = mix(0.26, 0.44, dirt_w_g) * (1.0 + trop_bump_g * 1.4 + edge_ring_g * 0.40);
             mat_roughness = 0.88;
         } else {
             vec3 tri_w = triplanar_weights(world_n);
@@ -931,7 +977,7 @@ void fragment() {
             base_color = mix(base_color, cliff_vines_g.rgb, cliff_vines_g.a);
             vec4 ledge_carpet_g = eval_tropical_moss_fern_carpet(v_world_position, world_n, trop_humidity_g, trop_warmth_g, cam_dist, trop_bump_g);
             base_color = mix(base_color, ledge_carpet_g.rgb, ledge_carpet_g.a * 0.65);
-            bump_strength = u_rock_relief_strength * (0.85 + steep_g * 0.45) + trop_bump_g;
+            bump_strength = max(u_rock_relief_strength, 0.24) * (0.95 + steep_g * 0.45) + trop_bump_g;
             mat_roughness = 0.93;
         }
         // Slope- and temperature-coupled snow from the Core frost index (same rule as the smooth terrain above).
@@ -941,11 +987,16 @@ void fragment() {
         mat_roughness = mix(mat_roughness, 0.58, snow_w_g);
     }
     else if (!is_architectural && abs(v_normal.y) < 0.7 && !is_wood && !is_adamantine && !is_bioluminescent) {
-        // Subterranean rock cliff strata banding without surface grass fringe
+        // Subterranean rock cliff strata banding + multi-octave normal perturbation without surface grass fringe
         float strata = sin(v_world_position.y * 3.14159 * 0.75 + sin(v_world_position.x * 0.1 + v_world_position.z * 0.1) * 1.5);
         float strata_band = smoothstep(-0.2, 0.2, strata);
         vec3 strata_tint = mix(vec3(0.85, 0.80, 0.74), vec3(0.58, 0.54, 0.48), strata_band);
         base_color = mix(base_color, base_color * strata_tint, 0.40);
+        bump_strength = max(u_rock_relief_strength, 0.24) * 1.15;
+    }
+    else if (!is_architectural && !is_wood && !is_adamantine && !is_bioluminescent && !is_soil && !has_grass_turf) {
+        // Ensure subterranean rock floors/ceilings and raw boulders also receive multi-octave rock bump mapping (REQ-VIS-02)
+        bump_strength = max(u_rock_relief_strength, 0.22);
     }
 
     // 2b. Embedded Crystalline Mineral & Ore Vein Flecks (Scenario 10 Ingestion)
@@ -1052,32 +1103,37 @@ void fragment() {
     }
 
     // Hardware backface culling (cull_back) guarantees only front faces are rasterized.
-    // Apply distance-adaptive 3-octave triplanar FBM + geological micro-normal perturbation
+    // Apply multi-octave rock relief + dual-layer ground (macro/medium + fine + dirt-patch edge) normal perturbation
     // strictly on organic natural terrain (0.0 on crisp architectural masonry/timber/metals).
     vec3 final_world_normal = world_n;
+    if (block_look && look_kind == 9) {
+        bump_strength = max(bump_strength, u_rock_relief_strength * 0.65);
+    }
     if (bump_strength > 0.001) {
         vec3 tri_w_n = triplanar_weights(world_n);
         float eps = 0.06;
-        float h0 = rock_relief_height(v_world_position, tri_w_n);
+        float h0 = rock_multi_octave_height(v_world_position, tri_w_n, micro_detail_fade);
         vec3 dh = vec3(
-            rock_relief_height(v_world_position + vec3(eps, 0.0, 0.0), tri_w_n) - h0,
-            rock_relief_height(v_world_position + vec3(0.0, eps, 0.0), tri_w_n) - h0,
-            rock_relief_height(v_world_position + vec3(0.0, 0.0, eps), tri_w_n) - h0
+            rock_multi_octave_height(v_world_position + vec3(eps, 0.0, 0.0), tri_w_n, micro_detail_fade) - h0,
+            rock_multi_octave_height(v_world_position + vec3(0.0, eps, 0.0), tri_w_n, micro_detail_fade) - h0,
+            rock_multi_octave_height(v_world_position + vec3(0.0, 0.0, eps), tri_w_n, micro_detail_fade) - h0
         ) / eps;
-        // 3-octave triplanar FBM micro-normal perturbation (distance-faded to prevent shimmer)
-        if (micro_detail_fade > 0.01) {
-            float f_eps = 0.04;
-            float f0 = triplanar_fbm3(v_world_position, tri_w_n);
-            vec3 df_tri = vec3(
-                triplanar_fbm3(v_world_position + vec3(f_eps, 0.0, 0.0), tri_w_n) - f0,
-                triplanar_fbm3(v_world_position + vec3(0.0, f_eps, 0.0), tri_w_n) - f0,
-                triplanar_fbm3(v_world_position + vec3(0.0, 0.0, f_eps), tri_w_n) - f0
-            ) / f_eps;
-            float steep_micro = 1.0 + (1.0 - smoothstep(0.30, 0.84, abs(world_n.y))) * 0.55;
-            dh += df_tri * (0.38 * steep_micro * micro_detail_fade);
-        }
         vec3 tangent_grad = dh - world_n * dot(dh, world_n);
         final_world_normal = normalize(world_n - tangent_grad * bump_strength);
+    }
+    if (ground_bump_strength > 0.001) {
+        vec3 tri_w_g = triplanar_weights(world_n);
+        float g_eps = mix(0.09, 0.28, smoothstep(24.0, 140.0, cam_dist));
+        float gh0 = ground_dual_layer_height(v_world_position, tri_w_g, ground_dirt_w, ground_edge_ring, micro_detail_fade);
+        vec3 gdh = vec3(
+            ground_dual_layer_height(v_world_position + vec3(g_eps, 0.0, 0.0), tri_w_g, ground_dirt_w, ground_edge_ring, micro_detail_fade) - gh0,
+            ground_dual_layer_height(v_world_position + vec3(0.0, g_eps, 0.0), tri_w_g, ground_dirt_w, ground_edge_ring, micro_detail_fade) - gh0,
+            ground_dual_layer_height(v_world_position + vec3(0.0, 0.0, g_eps), tri_w_g, ground_dirt_w, ground_edge_ring, micro_detail_fade) - gh0
+        ) / g_eps;
+        vec3 g_tang = gdh - final_world_normal * dot(gdh, final_world_normal);
+        float g_len = length(g_tang);
+        if (g_len > 1.15) g_tang *= (1.15 / g_len);
+        final_world_normal = normalize(final_world_normal - g_tang * ground_bump_strength);
     }
     if (white_sand_bump > 0.001) {
         float s_eps = 0.035;

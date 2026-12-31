@@ -325,9 +325,16 @@ public sealed class ElvenRedwoodLocatorTests
 
         int count = GiantRedwoodLocator.FindNearestGrove(TestSeed, stratigraphy, 0, 0, 400, grove);
 
+        int surfA = stratigraphy.GetSurfaceElevation(344, -2968);
+        int surfB = stratigraphy.GetSurfaceElevation(392, -2968);
+        Assert.True(surfA > stratigraphy.SeaLevelY);
+        Assert.True(surfB > stratigraphy.SeaLevelY);
+        var siteA = new GiantRedwoodSite(344, surfA, -2968, 80);
+        var siteB = new GiantRedwoodSite(392, surfB, -2968, 80);
+
         Assert.Equal(2, count);
-        Assert.Equal(new GiantRedwoodSite(344, 91, -2968, 80), grove[0]);
-        Assert.Equal(new GiantRedwoodSite(392, 88, -2968, 80), grove[1]);
+        Assert.Equal(siteA, grove[0]);
+        Assert.Equal(siteB, grove[1]);
         for (int i = 0; i < count; i++)
         {
             Assert.True(GiantRedwoodLocator.TryGetGiantRedwoodAt(TestSeed, stratigraphy, grove[i].ChunkX, grove[i].ChunkZ, out GiantRedwoodSite again));
@@ -344,12 +351,12 @@ public sealed class ElvenRedwoodLocatorTests
         // A wider link distance joins the neighbour groves into one larger cluster.
         int wide = GiantRedwoodLocator.FindNearestGrove(TestSeed, stratigraphy, 0, 0, 400, grove, linkCells: 2);
         Assert.True(wide > count);
-        Assert.Equal(new GiantRedwoodSite(344, 91, -2968, 80), grove[0]);
+        Assert.Equal(siteA, grove[0]);
 
         // A search that starts inside the grove finds the same grove.
         int local = GiantRedwoodLocator.FindNearestGrove(TestSeed, stratigraphy, 390, -2960, 8, grove);
         Assert.Equal(2, local);
-        Assert.Equal(new GiantRedwoodSite(392, 88, -2968, 80), grove[0]);
+        Assert.Equal(siteB, grove[0]);
     }
 
     [Fact]
@@ -364,17 +371,22 @@ public sealed class ElvenRedwoodLocatorTests
         int nearestCount = GiantRedwoodLocator.FindNearestGrove(TestSeed, stratigraphy, fromX, fromZ, 400, nearest);
         int largestCount = GiantRedwoodLocator.FindLargestGroveAmongNearest(TestSeed, stratigraphy, fromX, fromZ, 400, largest);
 
+        int surfA = stratigraphy.GetSurfaceElevation(344, -2968);
+        int surfB = stratigraphy.GetSurfaceElevation(392, -2968);
+        var siteA = new GiantRedwoodSite(344, surfA, -2968, 80);
+        var siteB = new GiantRedwoodSite(392, surfB, -2968, 80);
+
         Assert.Equal(1, nearestCount);
         Assert.Equal(2, largestCount);
-        Assert.Equal(new GiantRedwoodSite(392, 88, -2968, 80), largest[0]);
-        Assert.Equal(new GiantRedwoodSite(344, 91, -2968, 80), largest[1]);
+        Assert.Equal(siteB, largest[0]);
+        Assert.Equal(siteA, largest[1]);
 
         static double Distance(GiantRedwoodSite site) => Math.Sqrt(Math.Pow(site.OriginX - fromX, 2) + Math.Pow(site.OriginZ - fromZ, 2));
         Assert.True(Distance(largest[0]) - Distance(nearest[0]) < GiantRedwoodLocator.CandidateCellSpacingVoxels);
 
         // With one nearest grove only, the answer is the same as FindNearestGrove.
         Assert.Equal(2, GiantRedwoodLocator.FindLargestGroveAmongNearest(TestSeed, stratigraphy, 0, 0, 400, largest));
-        Assert.Equal(new GiantRedwoodSite(344, 91, -2968, 80), largest[0]);
+        Assert.Equal(siteA, largest[0]);
         Assert.Equal(0, GiantRedwoodLocator.FindLargestGroveAmongNearest(TestSeed, stratigraphy, 0, 0, 100, largest));
 
         long before = GC.GetAllocatedBytesForCurrentThread();

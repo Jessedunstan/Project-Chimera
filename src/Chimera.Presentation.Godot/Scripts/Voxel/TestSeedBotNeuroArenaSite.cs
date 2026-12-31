@@ -53,6 +53,7 @@ public partial class TestSeedBotNeuroArenaSite : Node3D
     private ArrayMesh? _wolfMesh;
     private ArrayMesh? _boulderMesh;
     private StandardMaterial3D? _voxelMat;
+    private ShaderMaterial? _boulderMat;
 
     public string TelemetrySummary { get; private set; } = "NeuroArena: Idle";
 
@@ -64,6 +65,7 @@ public partial class TestSeedBotNeuroArenaSite : Node3D
             Roughness = 0.78f,
             CullMode = BaseMaterial3D.CullModeEnum.Back
         };
+        _boulderMat = VoxelToolMeshBuilder.CreateBoulderBumpShaderMaterial(Colors.White, useVertexColor: true);
         _humanoidMesh = BuildHumanoid3DVoxelMesh(new Color(0.24f, 0.70f, 0.88f), new Color(0.95f, 0.80f, 0.65f));
         _bearMesh = BuildQuadruped3DVoxelMesh(new Color(0.48f, 0.28f, 0.16f), new Color(0.32f, 0.18f, 0.10f), scaleX: 1.35f, scaleY: 1.20f, scaleZ: 1.45f);
         _wolfMesh = BuildQuadruped3DVoxelMesh(new Color(0.68f, 0.72f, 0.78f), new Color(0.45f, 0.48f, 0.54f), scaleX: 0.85f, scaleY: 0.85f, scaleZ: 1.05f);
@@ -530,7 +532,7 @@ public partial class TestSeedBotNeuroArenaSite : Node3D
         while (_objectNodes.Count < objs.Length)
         {
             var root = new Node3D { Name = $"ManipulableBoulder_{_objectNodes.Count}" };
-            root.AddChild(new MeshInstance3D { Mesh = _boulderMesh, MaterialOverride = _voxelMat });
+            root.AddChild(new MeshInstance3D { Mesh = _boulderMesh, MaterialOverride = (Material?)_boulderMat ?? _voxelMat });
             AddChild(root);
             _objectNodes.Add(root);
         }

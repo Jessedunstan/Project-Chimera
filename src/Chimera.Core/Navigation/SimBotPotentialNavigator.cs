@@ -43,6 +43,19 @@ public struct SimBotPotentialNavigator
         in SimBotPotentialNavigator config,
         in Vector3 botPosition,
         IVoxelVolume world)
+        => ComputeSteeringForce(in config, in botPosition, world, curlSign: 1.0f);
+
+    /// <summary>
+    /// Computes the continuous steering force F_total = F_att + F_rep + F_hazard + F_circ
+    /// with an explicit tangential circulation sign (<paramref name="curlSign"/>) to break saddle traps.
+    /// Evaluates with strictly 0-byte GC allocations.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector3 ComputeSteeringForce(
+        in SimBotPotentialNavigator config,
+        in Vector3 botPosition,
+        IVoxelVolume world,
+        float curlSign)
     {
         // 1. Conic-Parabolic Attractive Goal Potential (-grad Phi_att)
         Vector3 delta = config.GoalPosition - botPosition;
@@ -119,7 +132,7 @@ public struct SimBotPotentialNavigator
         if (fRep.LengthSquared() > 0.01f)
         {
             Vector3 normalRep = Vector3.Normalize(fRep);
-            fCirc = Vector3.Cross(Vector3.UnitY, normalRep) * config.CurlGain;
+            fCirc = Vector3.Cross(Vector3.UnitY, normalRep) * (config.CurlGain * curlSign);
         }
 
         return fAtt + fRep + fHazard + fCirc;

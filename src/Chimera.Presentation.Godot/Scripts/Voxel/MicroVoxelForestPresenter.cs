@@ -60,9 +60,10 @@ public partial class MicroVoxelForestPresenter : Node3D
         public readonly TreeMicroVoxelNode[] Nodes = new TreeMicroVoxelNode[ProceduralTreeGenomeEngine.MaxNodesPerTree];
         public int NodeCount;
 
-        public const int MaxColliderSegmentsPerTree = 64;
+        public const int MaxColliderSegmentsPerTree = 128;
         public readonly TreeBranchSegment[] ColliderSegments = new TreeBranchSegment[MaxColliderSegmentsPerTree];
         public int ColliderSegmentCount;
+        public float MaxColliderRadiusMeters;
 
         public Node3D TreeRootNode = null!;
         public Node3D UpperPivotNode = null!;
@@ -120,6 +121,7 @@ public partial class MicroVoxelForestPresenter : Node3D
     private readonly List<GVector2> _scratchUv2s = new(4096);
     private readonly List<GColor> _scratchColors = new(4096);
     private readonly List<int> _scratchIndices = new(8192);
+    private readonly bool[] _branchJunctionScratch = new bool[ProceduralTreeGenomeEngine.MaxBranchSegmentsPerTree];
     private readonly GVector3[] _vineFoliageAnchors = new GVector3[MaxVineAnchorsPerTree];
     private int _vineFoliageAnchorCount;
 
@@ -305,6 +307,7 @@ public partial class MicroVoxelForestPresenter : Node3D
             pooled.HasChopKerf = false;
             pooled.StumpTopLocalY = 0.0f;
             pooled.ColliderSegmentCount = 0;
+            pooled.MaxColliderRadiusMeters = 0.0f;
             pooled.RemainingCrossSection01 = 1.0f;
             pooled.FallAngleRad = 0.0f;
             pooled.FallAngularVel = 0.0f;
@@ -763,6 +766,20 @@ public partial class MicroVoxelForestPresenter : Node3D
         if (part == BarkBuildPart.Full)
         {
             tree.ColliderSegmentCount = 0;
+            tree.MaxColliderRadiusMeters = MathF.Max(tree.VisualTrunkRadiusMeters, tree.Genome.RootSpreadMeters);
+        }
+
+        // Precompute parent-child branch junctions (0B GC) so bark ribs thicken around branch collars
+        int junctionLen = Math.Min(branchCount, _branchJunctionScratch.Length);
+        Array.Clear(_branchJunctionScratch, 0, junctionLen);
+        for (int j = 0; j < junctionLen; j++)
+        {
+            ref readonly TreeBranchSegment childSeg = ref _branchScratch[j];
+            if ((childSeg.SegmentKind == TreeBranchKind.PrimaryBough || childSeg.SegmentKind == TreeBranchKind.SecondaryLimb)
+                && childSeg.ParentIndex < junctionLen)
+            {
+                _branchJunctionScratch[childSeg.ParentIndex] = true;
+            }
         }
 
         GColor barkBaseCol = new(tree.VisualGenome.BarkColorLinear.X, tree.VisualGenome.BarkColorLinear.Y, tree.VisualGenome.BarkColorLinear.Z);
@@ -801,11 +818,13 @@ public partial class MicroVoxelForestPresenter : Node3D
                 r0 *= 1.06f;
             }
 
+            bool isMushroomUmbrella = profile.Species == ProceduralTreeSpecies.AlienSporeUmbrella;
             if (part == BarkBuildPart.Full &&
                 tree.ColliderSegmentCount < TreeInstanceState.MaxColliderSegmentsPerTree &&
                 (seg.SegmentKind == TreeBranchKind.Trunk ||
                  seg.SegmentKind == TreeBranchKind.ButtressRoot ||
-                 seg.SegmentKind == TreeBranchKind.PropRoot))
+                 seg.SegmentKind == TreeBranchKind.PropRoot ||
+                 (isMushroomUmbrella && seg.SegmentKind == TreeBranchKind.PrimaryBough)))
             {
                 tree.ColliderSegments[tree.ColliderSegmentCount++] = new TreeBranchSegment
                 {
@@ -820,6 +839,9 @@ public partial class MicroVoxelForestPresenter : Node3D
                     ParentIndex = seg.ParentIndex,
                     SplineSeed = seg.SplineSeed
                 };
+                float rHoriz0 = MathF.Sqrt((start.X * start.X) + (start.Z * start.Z)) + r0;
+                float rHoriz1 = MathF.Sqrt((end.X * end.X) + (end.Z * end.Z)) + r1;
+                tree.MaxColliderRadiusMeters = MathF.Max(tree.MaxColliderRadiusMeters, MathF.Max(rHoriz0, rHoriz1));
             }
 
             bool capStart = false;
@@ -967,7 +989,16 @@ public partial class MicroVoxelForestPresenter : Node3D
                         ? MathF.Pow(fluteWave, 1.35f) * rootFluteWeight
                         : 0.0f;
                     float rLocal = rBase * (1.0f + flute);
-                    GColor vertCol = new(segBaseCol.R * ao, segBaseCol.G * ao, segBaseCol.B * ao);
+                    float junctionWeight = 0.0f;
+                    if (seg.SegmentKind == TreeBranchKind.PrimaryBough || seg.SegmentKind == TreeBranchKind.SecondaryLimb)
+                    {
+                        junctionWeight = MathF.Max(1.0f - Math.Clamp(t * 3.2f, 0.0f, 1.0f), Math.Clamp((t - 0.72f) * 2.5f, 0.0f, 0.65f));
+                    }
+                    else if (i < junctionLen && _branchJunctionScratch[i])
+                    {
+                        junctionWeight = 0.85f * (0.45f + 0.55f * MathF.Sin(t * MathF.PI));
+                    }
+                    GColor vertCol = new(segBaseCol.R * ao, segBaseCol.G * ao, segBaseCol.B * ao, 1.0f - Math.Clamp(junctionWeight, 0.0f, 0.95f));
 
                     if (trunkKerfHit)
                     {
@@ -1331,7 +1362,7 @@ public partial class MicroVoxelForestPresenter : Node3D
             var tree = _activeTrees[i];
             if (tree.ColliderSegmentCount <= 0) continue;
 
-            float maxTreeRad = MathF.Max(tree.VisualTrunkRadiusMeters, tree.Genome.RootSpreadMeters) + heroRadius + 2.5f;
+            float maxTreeRad = MathF.Max(tree.MaxColliderRadiusMeters, MathF.Max(tree.VisualTrunkRadiusMeters, tree.Genome.RootSpreadMeters)) + heroRadius + 2.5f;
             float dxTree = feetPos.X - tree.RootWorldPos.X;
             float dzTree = feetPos.Z - tree.RootWorldPos.Z;
             if ((dxTree * dxTree) + (dzTree * dzTree) > maxTreeRad * maxTreeRad)
@@ -1401,11 +1432,17 @@ public partial class MicroVoxelForestPresenter : Node3D
                     ? Math.Clamp((((feetPos.X - p0x) * dxSeg) + ((feetPos.Z - p0z) * dzSeg)) / lenSqXZ, tMin, tMax)
                     : tMin;
 
-                // Evaluate closest horizontal point AND lower overlap endpoint so flared trunk bases never clip
+                // Evaluate closest horizontal point AND endpoints/midpoint so flared bases, swells, and angled roots never clip
                 ResolveTrunkSegmentSample(ref feetPos, ref vel, heroRadius, heroHalf, p0x, p0z, dxSeg, dzSeg, seg.StartRadius, seg.EndRadius, tBest);
-                if (seg.SegmentKind == TreeBranchKind.Trunk && MathF.Abs(tMin - tBest) > 1e-3f)
+                if (seg.SegmentKind == TreeBranchKind.Trunk)
                 {
-                    ResolveTrunkSegmentSample(ref feetPos, ref vel, heroRadius, heroHalf, p0x, p0z, dxSeg, dzSeg, seg.StartRadius, seg.EndRadius, tMin);
+                    if (MathF.Abs(tMin - tBest) > 1e-3f)
+                        ResolveTrunkSegmentSample(ref feetPos, ref vel, heroRadius, heroHalf, p0x, p0z, dxSeg, dzSeg, seg.StartRadius, seg.EndRadius, tMin);
+                    if (MathF.Abs(tMax - tBest) > 1e-3f)
+                        ResolveTrunkSegmentSample(ref feetPos, ref vel, heroRadius, heroHalf, p0x, p0z, dxSeg, dzSeg, seg.StartRadius, seg.EndRadius, tMax);
+                    float tMid = 0.5f * (tMin + tMax);
+                    if (MathF.Abs(tMid - tBest) > 0.08f)
+                        ResolveTrunkSegmentSample(ref feetPos, ref vel, heroRadius, heroHalf, p0x, p0z, dxSeg, dzSeg, seg.StartRadius, seg.EndRadius, tMid);
                 }
             }
         }
@@ -1454,6 +1491,23 @@ public partial class MicroVoxelForestPresenter : Node3D
         if (_voxelWorld == null || !AabbVoxelCollider.Overlaps(_voxelWorld, Chimera.Core.Physics.Aabb.FromFeetCenter(pushed, heroHalf)))
         {
             feetPos = pushed;
+        }
+        else
+        {
+            // Prevent sloped ground voxels at ankle height from causing silent trunk/mushroom phase-through
+            SVector3 steppedPush = new(pushed.X, feetPos.Y + 0.25f, pushed.Z);
+            if (!AabbVoxelCollider.Overlaps(_voxelWorld, Chimera.Core.Physics.Aabb.FromFeetCenter(steppedPush, heroHalf)))
+            {
+                feetPos = steppedPush;
+            }
+            else
+            {
+                SVector3 halfPush = new(feetPos.X + (nx * push * 0.5f), feetPos.Y, feetPos.Z + (nz * push * 0.5f));
+                if (!AabbVoxelCollider.Overlaps(_voxelWorld, Chimera.Core.Physics.Aabb.FromFeetCenter(halfPush, heroHalf)))
+                {
+                    feetPos = halfPush;
+                }
+            }
         }
 
         float vn = (vel.X * nx) + (vel.Z * nz);

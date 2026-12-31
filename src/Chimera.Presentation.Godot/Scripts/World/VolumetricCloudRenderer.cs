@@ -1,6 +1,8 @@
 using System;
 using Godot;
 using Chimera.Core.Macro.Atmosphere;
+using Chimera.Core.Macro.Biomes;
+using Chimera.Core.Macro.Geology;
 
 namespace Chimera.Presentation.Godot.World;
 
@@ -19,11 +21,26 @@ public partial class VolumetricCloudRenderer : Node3D
     private const float CirrusOffsetAboveDeckM = 92.0f;
     private const float MeshSizeM = 4800.0f;
     private const int CanopySubdivisions = 8;
+    private const float DefaultValleyCloudAltitudeM = 60.0f;
+    private const float DefaultValleyCloudThicknessM = 24.0f;
+    private const float ValleyBoxHalfSizeM = 240.0f;
+    private const int ValleyTerrainMapSize = 64;
+    private const float ValleyTerrainMapSpanM = 2048.0f;
+    private const float ValleyTerrainResampleStepM = 96.0f;
 
     private MeshInstance3D? _meshInstance;
     private ShaderMaterial? _material;
     private MeshInstance3D? _cirrusMeshInstance;
     private ShaderMaterial? _cirrusMaterial;
+    private MeshInstance3D? _valleyMeshInstance;
+    private ShaderMaterial? _valleyMaterial;
+    private GeologicalStratigraphyGenerator? _stratigraphy;
+    private float _seaLevelY = 56.0f;
+    private Image? _valleyTerrainImage;
+    private ImageTexture? _valleyTerrainTexture;
+    private readonly byte[] _valleyTerrainBytes = new byte[ValleyTerrainMapSize * ValleyTerrainMapSize * 2];
+    private float _lastValleySampleX = float.NaN;
+    private float _lastValleySampleZ = float.NaN;
     private Vector3 _windOffset = Vector3.Zero;
     private float _cloudAltitude = DefaultCloudAltitudeM;
     private float _cloudThickness = DefaultCloudThicknessM;
@@ -103,6 +120,92 @@ public partial class VolumetricCloudRenderer : Node3D
             Position = new Vector3(0, _cloudAltitude + _cloudThickness + CirrusOffsetAboveDeckM, 0)
         };
         AddChild(_cirrusMeshInstance);
+
+        Shader valleyShader = new Shader
+        {
+            Code = ValleyHuggingCloudShaderCode
+        };
+        _valleyMaterial = new ShaderMaterial
+        {
+            Shader = valleyShader
+        };
+        _valleyMaterial.SetShaderParameter(ValleyAltitudeName, DefaultValleyCloudAltitudeM);
+        _valleyMaterial.SetShaderParameter(ValleyThicknessName, DefaultValleyCloudThicknessM);
+        _valleyMaterial.SetShaderParameter(ValleyDensityName, 0.72f);
+        _valleyMaterial.SetShaderParameter(CloudCoverageName, FairWeatherCoverage);
+        _valleyMaterial.SetShaderParameter(WindOffsetName, Vector3.Zero);
+        _valleyMaterial.SetShaderParameter(SunEnergyName, 1.0f);
+        _valleyMaterial.SetShaderParameter(ValleyHasMapName, 0.0f);
+        _valleyMaterial.SetShaderParameter(ValleyMapSpanName, ValleyTerrainMapSpanM);
+
+        _valleyMeshInstance = new MeshInstance3D
+        {
+            Name = "ValleyHuggingCloudVolume",
+            Mesh = BuildClockwiseInwardBoxMesh(ValleyBoxHalfSizeM),
+            MaterialOverride = _valleyMaterial,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            ExtraCullMargin = 8192.0f
+        };
+        AddChild(_valleyMeshInstance);
+    }
+
+    /// <summary>
+    /// Optional terrain stratigraphy hook so the low valley-hugging cloud layer tracks the seed's
+    /// real winding valleys and lets tall mountains poke cleanly above the mist deck.
+    /// </summary>
+    public void SetTerrainSampler(GeologicalStratigraphyGenerator? stratigraphy, float seaLevelY)
+    {
+        _stratigraphy = stratigraphy;
+        _seaLevelY = seaLevelY;
+        _lastValleySampleX = float.NaN;
+        if (_valleyMaterial != null)
+        {
+            _valleyMaterial.SetShaderParameter(ValleyAltitudeName, seaLevelY + 4.0f);
+        }
+    }
+
+    /// <summary>
+    /// Builds a strictly Godot CW-wound inward-facing bounding box ArrayMesh (zero BoxMesh) with cull_back
+    /// so any camera inside the box renders every ray direction cleanly.
+    /// </summary>
+    private static ArrayMesh BuildClockwiseInwardBoxMesh(float half)
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+
+        Vector3 p000 = new(-half, -half, -half);
+        Vector3 p100 = new(half, -half, -half);
+        Vector3 p110 = new(half, half, -half);
+        Vector3 p010 = new(-half, half, -half);
+        Vector3 p001 = new(-half, -half, half);
+        Vector3 p101 = new(half, -half, half);
+        Vector3 p111 = new(half, half, half);
+        Vector3 p011 = new(-half, half, half);
+
+        void EmitInwardQuad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 inwardN)
+        {
+            st.SetNormal(inwardN);
+            // Godot CW front-face: (b - a) x (c - a) points OPPOSITE inwardN
+            if ((b - a).Cross(c - a).Dot(inwardN) > 0.0f)
+            {
+                st.AddVertex(a); st.AddVertex(c); st.AddVertex(b);
+                st.AddVertex(a); st.AddVertex(d); st.AddVertex(c);
+            }
+            else
+            {
+                st.AddVertex(a); st.AddVertex(b); st.AddVertex(c);
+                st.AddVertex(a); st.AddVertex(c); st.AddVertex(d);
+            }
+        }
+
+        EmitInwardQuad(p010, p110, p111, p011, Vector3.Down);
+        EmitInwardQuad(p000, p001, p101, p100, Vector3.Up);
+        EmitInwardQuad(p000, p100, p110, p010, Vector3.Back);
+        EmitInwardQuad(p101, p001, p011, p111, Vector3.Forward);
+        EmitInwardQuad(p001, p000, p010, p011, Vector3.Right);
+        EmitInwardQuad(p100, p101, p111, p110, Vector3.Left);
+
+        return st.Commit();
     }
 
     /// <summary>
@@ -297,6 +400,69 @@ public partial class VolumetricCloudRenderer : Node3D
             _cirrusMaterial.SetShaderParameter(SunEnergyName, clampedSunEnergy);
             _cirrusMaterial.SetShaderParameter(AmbientColorName, ambientSkyColor);
         }
+
+        if (_valleyMeshInstance != null && _valleyMaterial != null)
+        {
+            _valleyMeshInstance.GlobalPosition = cameraPosition;
+            UpdateValleyTerrainMapIfMoved(cameraPosition);
+            float valleyDensity = Mathf.Lerp(0.56f, 1.05f, density01);
+            _valleyMaterial.SetShaderParameter(ValleyDensityName, valleyDensity);
+            _valleyMaterial.SetShaderParameter(CloudCoverageName, mappedCoverage);
+            _valleyMaterial.SetShaderParameter(WindOffsetName, _windOffset);
+            _valleyMaterial.SetShaderParameter(SunDirectionName, alignedSunDir);
+            _valleyMaterial.SetShaderParameter(SunColorName, sunColor);
+            _valleyMaterial.SetShaderParameter(SunEnergyName, clampedSunEnergy);
+            _valleyMaterial.SetShaderParameter(AmbientColorName, ambientSkyColor);
+            _valleyMaterial.SetShaderParameter(CloudBaseColorName, cloudBaseTint);
+            _valleyMaterial.SetShaderParameter(CloudShadowColorName, cloudShadowTint);
+        }
+    }
+
+    private void UpdateValleyTerrainMapIfMoved(Vector3 cameraPosition)
+    {
+        if (_stratigraphy == null || _valleyMaterial == null) return;
+        float snapX = MathF.Floor(cameraPosition.X / ValleyTerrainResampleStepM) * ValleyTerrainResampleStepM;
+        float snapZ = MathF.Floor(cameraPosition.Z / ValleyTerrainResampleStepM) * ValleyTerrainResampleStepM;
+        if (!float.IsNaN(_lastValleySampleX) &&
+            MathF.Abs(snapX - _lastValleySampleX) < ValleyTerrainResampleStepM &&
+            MathF.Abs(snapZ - _lastValleySampleZ) < ValleyTerrainResampleStepM)
+        {
+            return;
+        }
+        _lastValleySampleX = snapX;
+        _lastValleySampleZ = snapZ;
+
+        ulong seed = _stratigraphy.WorldSeed;
+        float cellStep = ValleyTerrainMapSpanM / ValleyTerrainMapSize;
+        float halfSpan = ValleyTerrainMapSpanM * 0.5f;
+        for (int z = 0; z < ValleyTerrainMapSize; z++)
+        {
+            float wz = snapZ - halfSpan + (z + 0.5f) * cellStep;
+            for (int x = 0; x < ValleyTerrainMapSize; x++)
+            {
+                float wx = snapX - halfSpan + (x + 0.5f) * cellStep;
+                float elev = _stratigraphy.GetContinuousSurfaceElevation(wx, wz);
+                float elevNorm = Math.Clamp((elev - _seaLevelY) / 96.0f, 0.0f, 1.0f);
+                float valleyFactor = ContinuousBiomeBlender.SampleWatershedValleyFactor(seed, wx, wz);
+                int idx = ((z * ValleyTerrainMapSize) + x) * 2;
+                _valleyTerrainBytes[idx] = (byte)Math.Clamp((int)(elevNorm * 255.0f), 0, 255);
+                _valleyTerrainBytes[idx + 1] = (byte)Math.Clamp((int)(valleyFactor * 255.0f), 0, 255);
+            }
+        }
+
+        if (_valleyTerrainImage == null)
+        {
+            _valleyTerrainImage = Image.CreateFromData(ValleyTerrainMapSize, ValleyTerrainMapSize, false, Image.Format.Rg8, _valleyTerrainBytes);
+            _valleyTerrainTexture = ImageTexture.CreateFromImage(_valleyTerrainImage);
+            _valleyMaterial.SetShaderParameter(ValleyTerrainMapName, _valleyTerrainTexture);
+        }
+        else
+        {
+            _valleyTerrainImage.SetData(ValleyTerrainMapSize, ValleyTerrainMapSize, false, Image.Format.Rg8, _valleyTerrainBytes);
+            _valleyTerrainTexture?.Update(_valleyTerrainImage);
+        }
+        _valleyMaterial.SetShaderParameter(ValleyMapOriginName, new Vector3(snapX, _seaLevelY, snapZ));
+        _valleyMaterial.SetShaderParameter(ValleyHasMapName, 1.0f);
     }
 
     // Volumetric cumulus raymarcher shader using shared cloud_field math, Beers-Powder multiple-scattering
@@ -678,6 +844,149 @@ public partial class VolumetricCloudRenderer : Node3D
         }
         """;
 
+    // Low valley-hugging cloud shader: clouds flow through winding valleys while tall mountains poke above
+    // via scene depth reconstruction + optional watershed terrain map. Uses cull_back against CW inward box.
+    private const string ValleyHuggingCloudShaderCode = """
+        shader_type spatial;
+        render_mode blend_mix, depth_draw_never, depth_test_disabled, cull_back, unshaded;
+
+        uniform float u_valley_cloud_altitude : hint_range(20.0, 140.0) = 60.0;
+        uniform float u_valley_cloud_thickness : hint_range(6.0, 48.0) = 24.0;
+        uniform float u_valley_cloud_density : hint_range(0.0, 3.0) = 0.72;
+        uniform float u_cloud_coverage : hint_range(0.0, 1.0) = 0.35;
+        uniform vec3 u_wind_offset = vec3(0.0);
+        uniform vec3 u_sun_direction = vec3(0.45, 0.75, 0.48);
+        uniform vec4 u_sun_color : source_color = vec4(1.0, 0.95, 0.86, 1.0);
+        uniform float u_sun_energy : hint_range(0.0, 3.0) = 1.0;
+        uniform vec4 u_ambient_color : source_color = vec4(0.38, 0.50, 0.68, 1.0);
+        uniform vec4 u_cloud_base_color : source_color = vec4(0.95, 0.96, 0.98, 1.0);
+        uniform vec4 u_cloud_shadow_color : source_color = vec4(0.42, 0.50, 0.62, 1.0);
+        uniform float u_valley_has_terrain_map = 0.0;
+        uniform vec3 u_valley_map_origin = vec3(0.0, 56.0, 0.0);
+        uniform float u_valley_map_span = 2048.0;
+        uniform sampler2D u_valley_terrain_map : filter_linear, repeat_clamp;
+        uniform sampler2D depth_texture : hint_depth_texture, filter_nearest;
+
+        varying vec3 v_world_position;
+        varying vec3 v_camera_position;
+
+        float v_hash2D(vec2 p) {
+            vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+            p3 += dot(p3, p3.yzx + 33.33);
+            return fract((p3.x + p3.y) * p3.z);
+        }
+
+        float v_noise2D(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            vec2 u = f * f * (3.0 - 2.0 * f);
+            return mix(mix(v_hash2D(i), v_hash2D(i + vec2(1.0, 0.0)), u.x),
+                       mix(v_hash2D(i + vec2(0.0, 1.0)), v_hash2D(i + vec2(1.0, 1.0)), u.x), u.y);
+        }
+
+        float v_fbm2(vec2 p) {
+            float v = v_noise2D(p) * 0.52;
+            v += v_noise2D(p * 2.09 + vec2(4.1, 7.3)) * 0.28;
+            v += v_noise2D(p * 4.21 + vec2(9.2, 1.7)) * 0.20;
+            return v;
+        }
+
+        float sampleValleyCloud(vec3 p, out float hFrac) {
+            float vBottom = u_valley_cloud_altitude;
+            float vTop = u_valley_cloud_altitude + u_valley_cloud_thickness;
+            hFrac = clamp((p.y - vBottom) / max(1.0, u_valley_cloud_thickness), 0.0, 1.0);
+            if (p.y < vBottom || p.y > vTop) return 0.0;
+
+            vec2 advXZ = p.xz + u_wind_offset.xz * 0.28;
+            vec2 q = advXZ * 0.0042;
+            vec2 warp = vec2(v_noise2D(q * 0.75 + vec2(3.1, 8.7)), v_noise2D(q * 0.75 + vec2(9.4, 2.3))) - 0.5;
+            float winding = 1.0 - abs(v_fbm2(q + warp * 1.45) * 2.0 - 1.0);
+            float valleyMask = smoothstep(0.42, 0.84, winding);
+
+            if (u_valley_has_terrain_map > 0.5) {
+                vec2 mapUV = (p.xz - u_valley_map_origin.xz) / max(1.0, u_valley_map_span) + 0.5;
+                if (all(greaterThanEqual(mapUV, vec2(0.01))) && all(lessThanEqual(mapUV, vec2(0.99)))) {
+                    vec2 tSample = texture(u_valley_terrain_map, mapUV).rg;
+                    float terrainElevY = u_valley_map_origin.y + tSample.r * 96.0;
+                    float watershedVal = tSample.g;
+                    float belowPeak = 1.0 - smoothstep(p.y - 4.0, p.y + 6.0, terrainElevY);
+                    valleyMask = mix(valleyMask, clamp(watershedVal * 0.75 + winding * 0.45, 0.0, 1.0), 0.70) * belowPeak;
+                }
+            }
+
+            if (valleyMask <= 0.02) return 0.0;
+            float vertProfile = smoothstep(0.0, 0.14, hFrac) * smoothstep(1.0, 0.34, hFrac);
+            float billow = v_fbm2(advXZ * 0.032 + vec2(p.y * 0.09, -p.y * 0.07));
+            return clamp(valleyMask * vertProfile * smoothstep(0.24, 0.72, billow) * u_valley_cloud_density, 0.0, 1.0);
+        }
+
+        void vertex() {
+            v_world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+            v_camera_position = CAMERA_POSITION_WORLD;
+        }
+
+        void fragment() {
+            vec3 rayOrigin = v_camera_position;
+            vec3 rayDir = normalize(v_world_position - rayOrigin);
+
+            float sceneDepth = texture(depth_texture, SCREEN_UV).r;
+            vec4 sceneView = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, sceneDepth, 1.0);
+            vec3 sceneWorld = (INV_VIEW_MATRIX * vec4(sceneView.xyz / sceneView.w, 1.0)).xyz;
+            float sceneDist = length(sceneWorld - rayOrigin);
+
+            float vBottom = u_valley_cloud_altitude;
+            float vTop = u_valley_cloud_altitude + u_valley_cloud_thickness;
+            float tNear = 0.0;
+            float tFar = min(sceneDist, 980.0);
+            if (abs(rayDir.y) > 0.002) {
+                float tb = (vBottom - rayOrigin.y) / rayDir.y;
+                float tt = (vTop - rayOrigin.y) / rayDir.y;
+                tNear = max(0.0, min(tb, tt));
+                tFar = min(tFar, max(tb, tt));
+            } else if (rayOrigin.y < vBottom || rayOrigin.y > vTop) {
+                discard;
+            }
+            if (tNear >= tFar || tFar <= 0.5) {
+                discard;
+            }
+
+            float marchLen = min(tFar - tNear, 280.0);
+            const int numSteps = 20;
+            float stepSize = marchLen / float(numSteps);
+            float jitter = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
+            vec3 curPos = rayOrigin + rayDir * (tNear + stepSize * jitter);
+
+            vec3 sunDir = normalize(u_sun_direction);
+            float cosTheta = dot(rayDir, sunDir);
+            float sunScatter = pow(max(0.0, cosTheta), 5.0) * smoothstep(-0.1, 0.25, sunDir.y);
+
+            vec3 accumCol = vec3(0.0);
+            float accumA = 0.0;
+            for (int i = 0; i < numSteps; i++) {
+                float hFrac = 0.0;
+                float d = sampleValleyCloud(curPos, hFrac);
+                if (d > 0.01) {
+                    float stepDist = tNear + stepSize * (float(i) + 0.5);
+                    float mountainSoft = smoothstep(0.0, 6.5, sceneDist - stepDist);
+                    float distFade = (1.0 - smoothstep(460.0, 960.0, length(curPos.xz - rayOrigin.xz))) * smoothstep(2.0, 9.0, stepDist);
+                    float stepA = (1.0 - exp(-d * stepSize * 0.062)) * mountainSoft * distFade;
+                    vec3 stepC = mix(mix(u_cloud_shadow_color.rgb, u_ambient_color.rgb, 0.45), mix(u_cloud_base_color.rgb, u_sun_color.rgb, 0.18), 0.35 + 0.65 * hFrac);
+                    stepC += u_sun_color.rgb * sunScatter * 0.28 * clamp(u_sun_energy, 0.2, 1.5);
+                    accumCol += (1.0 - accumA) * stepC * stepA;
+                    accumA += (1.0 - accumA) * stepA;
+                    if (accumA > 0.90) break;
+                }
+                curPos += rayDir * stepSize;
+            }
+
+            if (accumA < 0.008) {
+                discard;
+            }
+            ALBEDO = clamp(accumCol / max(accumA, 0.001), vec3(0.10), vec3(1.06));
+            ALPHA = clamp(accumA, 0.0, 0.82);
+        }
+        """;
+
     // Each frame: cached names, so no StringName is made from a string in every call.
     private static readonly StringName CloudCoverageName = "u_cloud_coverage";
     private static readonly StringName CloudDensityName = "u_cloud_density";
@@ -692,4 +1001,11 @@ public partial class VolumetricCloudRenderer : Node3D
     private static readonly StringName CloudShadowColorName = "u_cloud_shadow_color";
     private static readonly StringName HorizonFadeLowName = "u_horizon_fade_low";
     private static readonly StringName HorizonFadeHighName = "u_horizon_fade_high";
+    private static readonly StringName ValleyAltitudeName = "u_valley_cloud_altitude";
+    private static readonly StringName ValleyThicknessName = "u_valley_cloud_thickness";
+    private static readonly StringName ValleyDensityName = "u_valley_cloud_density";
+    private static readonly StringName ValleyHasMapName = "u_valley_has_terrain_map";
+    private static readonly StringName ValleyMapOriginName = "u_valley_map_origin";
+    private static readonly StringName ValleyMapSpanName = "u_valley_map_span";
+    private static readonly StringName ValleyTerrainMapName = "u_valley_terrain_map";
 }

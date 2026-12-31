@@ -259,48 +259,99 @@ public sealed class GeologicalStratigraphyGenerator
             return 0;
         }
 
-        // Steep cliff faces, escarpments, river gorges & rocky outcrop hillsides expose real bedrock directly in Core simulation
-        if (surfaceElevation >= _seaLevelY)
+        float slope = GetSurfaceSlopeFromKnown(worldX, worldZ, contSurfaceY);
+
+        // Sheer cliffs & escarpments remain strong exposed bedrock directly in Core simulation
+        if (surfaceElevation >= _seaLevelY && slope > 0.60f)
         {
-            float slope = GetSurfaceSlopeFromKnown(worldX, worldZ, contSurfaceY);
-            if (slope > 0.64f)
+            return 0;
+        }
+
+        // Sample watershed & macro sediment/drainage context for river-mouth stony beaches & colluvium
+        MacroGeomorphologyTileCache.Sample(_worldSeed, worldX, worldZ, out _, out float drainageArea, out float sedimentDepth, out _);
+        float riverValley = ContinuousBiomeBlender.SampleWatershedValleyFactor(_worldSeed, worldX, worldZ);
+        float riverChannel = ContinuousBiomeBlender.SampleRiverChannelFactor(_worldSeed, worldX, worldZ, inland: 0.35f);
+
+        // Carved river gorge walls expose stratified bedrock at steeper cutbanks (~23+ deg)
+        if (surfaceElevation >= _seaLevelY + 2 && riverValley > 0.30f && slope > 0.44f)
+        {
+            return 0;
+        }
+
+        // Rocky upland flanks strip topsoil at moderate slopes without stripping flat valley floors
+        if (surfaceElevation >= _seaLevelY + 3 && rockyOutcrop > 0.50f && slope > 0.32f)
+        {
+            return 0;
+        }
+
+        // Steep crag shoulders expose bare fractured rock spurs where 3D crag fracture juts outward
+        if (surfaceElevation >= _seaLevelY + 4 && slope > 0.48f && rockyOutcrop > 0.35f
+            && ContinuousBiomeBlender.SampleRockCragFracture3D(_worldSeed, worldX, surfaceElevation, worldZ) > 0.25f)
+        {
+            return 0;
+        }
+
+        // Stony beaches near volcanic areas and high-energy river mouths: expose cobblestone/bedrock shingle bars
+        float volcanicActivity = DeterministicNoise3D.Noise2D(_worldSeed + 404UL, worldX * 0.005f, worldZ * 0.005f);
+        float shoreNoise = DeterministicNoise3D.Noise2D(_worldSeed + 509UL, worldX * 0.025f, worldZ * 0.025f);
+        bool isShoreZone = surfaceElevation >= _seaLevelY - 2 && surfaceElevation <= _seaLevelY + 3;
+        if (isShoreZone)
+        {
+            bool isVolcanicCoast = volcanicActivity > 0.35f;
+            if (isVolcanicCoast && (shoreNoise > -0.15f || rockyOutcrop > 0.25f))
             {
-                return 0;
+                return 0; // Volcanic basalt/andesite/obsidian stony shingle beach
             }
-            // Carved river gorge walls expose stratified bedrock at steeper cutbanks (~23+ deg)
-            float riverValley = ContinuousBiomeBlender.SampleWatershedValleyFactor(_worldSeed, worldX, worldZ);
-            if (riverValley > 0.30f && slope > 0.44f && surfaceElevation >= _seaLevelY + 2)
+
+            bool isRiverMouth = riverChannel > 0.28f || (riverValley > 0.35f && drainageArea > 8.0f);
+            if (isRiverMouth && (shoreNoise > 0.12f || rockyOutcrop > 0.32f))
             {
-                return 0;
-            }
-            // Rocky upland flanks strip topsoil at gentler slopes (~16+ deg) without stripping flat valley floors
-            if (rockyOutcrop > 0.50f && slope > 0.32f && surfaceElevation >= _seaLevelY + 3)
-            {
-                return 0;
-            }
-            // Steep crag shoulders expose bare fractured rock spurs where 3D crag fracture juts outward
-            if (slope > 0.48f && rockyOutcrop > 0.35f && surfaceElevation >= _seaLevelY + 4
-                && ContinuousBiomeBlender.SampleRockCragFracture3D(_worldSeed, worldX, surfaceElevation, worldZ) > 0.25f)
-            {
-                return 0;
-            }
-            // Steep earthen embankments retain 2m root-soil mantle (never 1m, preventing subsurface rock poke-through)
-            if (slope > 0.36f)
-            {
-                return 2;
+                return 0; // River-mouth cobblestone & gravel bar beach
             }
         }
 
-        if (rockyOutcrop > 0.40f && surfaceElevation >= _seaLevelY + 3)
-        {
-            return 2;
-        }
+        // Downslope colluvium / talus redistribution: sample 4 cardinal neighbors (5m span) to detect
+        // upslope cliff shedding and concave toe-slope deposition so soil settles into smooth gradients.
+        const float tapSpan = 5.0f;
+        float hPx = GetContinuousSurfaceElevation(worldX + tapSpan, worldZ);
+        float hNx = GetContinuousSurfaceElevation(worldX - tapSpan, worldZ);
+        float hPz = GetContinuousSurfaceElevation(worldX, worldZ + tapSpan);
+        float hNz = GetContinuousSurfaceElevation(worldX, worldZ - tapSpan);
+
+        float avgNeighborY = 0.25f * (hPx + hNx + hPz + hNz);
+        float curvature = avgNeighborY - contSurfaceY; // > 0 concave hollow/toe-slope, < 0 convex ridge crest
+        float maxUpslopeRise = MathF.Max(
+            MathF.Max(hPx - contSurfaceY, hNx - contSurfaceY),
+            MathF.Max(hPz - contSurfaceY, hNz - contSurfaceY));
+        float upslopeSlope = MathF.Max(0.0f, maxUpslopeRise) / tapSpan;
+
+        // Colluvium/talus accumulates at gentler toes below steeper cliffs/escarpments
+        float colluvialSupply = SmoothStep(0.36f, 0.72f, upslopeSlope) * (1.0f - SmoothStep(0.35f, 0.60f, slope));
+        float hollowRetention = SmoothStep(0.15f, 1.40f, curvature) * 0.85f;
+        float crestExposure = SmoothStep(-0.25f, -1.60f, curvature) * SmoothStep(0.18f, 0.52f, slope);
 
         float noise = DeterministicNoise3D.Noise2D(_worldSeed + 303UL, worldX * 0.03f, worldZ * 0.03f);
-        int thickness = surfaceElevation > _thinSoilLineY
-            ? 2 + (int)((noise + 1.0f) * 0.75f) // High mountain shoulders above the freezing level: 2 to 3 meters
-            : 3 + (int)((noise + 1.0f) * 1.0f); // Plains, forests & valleys: 3 to 5 meters of deep fertile soil
-        return Math.Clamp(thickness, 0, 5);
+        float baseDepth = surfaceElevation > _thinSoilLineY
+            ? 2.0f + ((noise + 1.0f) * 0.5f)  // High mountain shoulders above freezing: 2.0 to 3.0 m
+            : 3.1f + ((noise + 1.0f) * 0.95f); // Plains, forests & valleys: 3.1 to 5.0 m
+
+        // Smooth continuous attenuation across slopes and convex ridges instead of hard steps
+        float slopeRetention = 1.0f - (0.85f * SmoothStep(0.24f, 0.60f, slope));
+        float outcropThin = 1.0f - (0.55f * SmoothStep(0.32f, 0.72f, rockyOutcrop));
+        float colluvialDeposit = (colluvialSupply * 1.45f) + hollowRetention + MathF.Min(1.15f, sedimentDepth * 0.38f);
+
+        float continuousDepth = (baseDepth * slopeRetention * outcropThin) + colluvialDeposit - (crestExposure * 1.35f);
+
+        // Gentle non-volcanic, non-stony beaches retain a smooth 1-3m sandy mantle sloping into the sea
+        if (isShoreZone && slope <= 0.45f)
+        {
+            float beachDepth = 2.4f - (1.4f * SmoothStep(0.12f, 0.45f, slope));
+            continuousDepth = MathF.Max(continuousDepth, beachDepth);
+        }
+
+        int maxCap = surfaceElevation > _thinSoilLineY ? 3 : 5;
+        int thickness = (int)MathF.Round(continuousDepth);
+        return Math.Clamp(thickness, 0, maxCap);
     }
 
     /// <summary>
@@ -441,20 +492,23 @@ public sealed class GeologicalStratigraphyGenerator
             }
 
             // Seed-driven spillway lake water table from Priority-Flood depression filling (parity with SampleVoxel)
-            MacroGeomorphologyTileCache.Sample(_worldSeed, worldX, worldZ, out _, out _, out _, out float spillwayLakeY);
-            if (spillwayLakeY >= _seaLevelY + 3.0f && worldY <= spillwayLakeY && surfaceY < spillwayLakeY)
+            if (surfaceY >= _seaLevelY + 1)
             {
-                var waterProps = MaterialRegistry.GetProperties(MaterialId.LiquidWater);
-                return new StratumSample(
-                    StratigraphicLayerType.Air,
-                    MaterialId.LiquidWater,
-                    MaterialId.None,
-                    oreGrade: 0.0f,
-                    isVein: false,
-                    density: waterProps.SolidDensity,
-                    compressiveYieldKpa: waterProps.CompressiveYield,
-                    tensileYieldKpa: waterProps.TensileYield
-                );
+                MacroGeomorphologyTileCache.Sample(_worldSeed, worldX, worldZ, out _, out _, out _, out float spillwayLakeY);
+                if (spillwayLakeY >= _seaLevelY + 3.0f && worldY <= spillwayLakeY && surfaceY < spillwayLakeY)
+                {
+                    var waterProps = MaterialRegistry.GetProperties(MaterialId.LiquidWater);
+                    return new StratumSample(
+                        StratigraphicLayerType.Air,
+                        MaterialId.LiquidWater,
+                        MaterialId.None,
+                        oreGrade: 0.0f,
+                        isVein: false,
+                        density: waterProps.SolidDensity,
+                        compressiveYieldKpa: waterProps.CompressiveYield,
+                        tensileYieldKpa: waterProps.TensileYield
+                    );
+                }
             }
 
             // Seed-driven alpine tarn / mountain lake water (parity with SampleVoxel)
@@ -682,20 +736,23 @@ public sealed class GeologicalStratigraphyGenerator
             }
 
             // Seed-driven spillway lake water table from Priority-Flood depression filling (MacroGeomorphologyTileCache)
-            MacroGeomorphologyTileCache.Sample(_worldSeed, worldX, worldZ, out _, out _, out _, out float spillwayLakeY);
-            if (spillwayLakeY >= _seaLevelY + 3.0f && worldY <= spillwayLakeY && surfaceY < spillwayLakeY)
+            if (surfaceY >= _seaLevelY + 1)
             {
-                var waterProps = MaterialRegistry.GetProperties(MaterialId.LiquidWater);
-                return new StratumSample(
-                    StratigraphicLayerType.Air,
-                    MaterialId.LiquidWater,
-                    MaterialId.None,
-                    oreGrade: 0.0f,
-                    isVein: false,
-                    density: waterProps.SolidDensity,
-                    compressiveYieldKpa: waterProps.CompressiveYield,
-                    tensileYieldKpa: waterProps.TensileYield
-                );
+                MacroGeomorphologyTileCache.Sample(_worldSeed, worldX, worldZ, out _, out _, out _, out float spillwayLakeY);
+                if (spillwayLakeY >= _seaLevelY + 3.0f && worldY <= spillwayLakeY && surfaceY < spillwayLakeY)
+                {
+                    var waterProps = MaterialRegistry.GetProperties(MaterialId.LiquidWater);
+                    return new StratumSample(
+                        StratigraphicLayerType.Air,
+                        MaterialId.LiquidWater,
+                        MaterialId.None,
+                        oreGrade: 0.0f,
+                        isVein: false,
+                        density: waterProps.SolidDensity,
+                        compressiveYieldKpa: waterProps.CompressiveYield,
+                        tensileYieldKpa: waterProps.TensileYield
+                    );
+                }
             }
 
             // Seed-driven alpine tarn / mountain lake water (strictly bank-clamped: only where surfaceY < tarnWaterY)
@@ -1055,25 +1112,35 @@ public sealed class GeologicalStratigraphyGenerator
         BiomeId biome = ContinuousBiomeBlender.GetBiomeAt(_worldSeed, worldX, worldZ);
         float shoreNoise = DeterministicNoise3D.Noise2D(_worldSeed + 509UL, worldX * 0.025f, worldZ * 0.025f);
         float riverChannel = ContinuousBiomeBlender.SampleRiverChannelFactor(_worldSeed, worldX, worldZ, inland: 0.5f);
+        float volcanicActivity = DeterministicNoise3D.Noise2D(_worldSeed + 404UL, worldX * 0.005f, worldZ * 0.005f);
+        MacroGeomorphologyTileCache.Sample(_worldSeed, worldX, worldZ, out _, out float drainageArea, out float sedimentDepth, out _);
 
-        // Authentic white-sand coastal beaches (BiomeId.Beach & coastal shoreline up to _seaLevelY + 3)
+        // Volcanic beaches & river-mouth pockets emit coarse dark/tan SoilSand or SoilSilt alongside exposed stone bars
+        if (surfaceY <= _seaLevelY + 3 && surfaceY >= _seaLevelY - 2)
+        {
+            if (volcanicActivity > 0.35f)
+            {
+                return MaterialId.SoilSand;
+            }
+            if (riverChannel > 0.25f || drainageArea > 12.0f)
+            {
+                return shoreNoise > 0.05f ? MaterialId.SoilSand : MaterialId.SoilSilt;
+            }
+            return MaterialId.SoilWhiteSand;
+        }
+
+        // Authentic white-sand coastal dunes & beaches (BiomeId.Beach up to _seaLevelY + 6)
         if (biome == BiomeId.Beach && surfaceY >= _seaLevelY - 3 && surfaceY <= _seaLevelY + 6)
         {
-            return MaterialId.SoilWhiteSand;
+            return volcanicActivity > 0.35f ? MaterialId.SoilSand : MaterialId.SoilWhiteSand;
         }
 
-        if (surfaceY <= _seaLevelY + 3 && surfaceY >= _seaLevelY - 2 && riverChannel <= 0.22f)
-        {
-            return MaterialId.SoilWhiteSand;
-        }
-
-        MacroGeomorphologyTileCache.Sample(_worldSeed, worldX, worldZ, out _, out _, out float sedimentDepth, out _);
         if (sedimentDepth > 0.35f)
         {
             return shoreNoise > 0.38f ? MaterialId.SoilSand : MaterialId.SoilSilt;
         }
 
-        // Authentic fluvial riverbeds & fertile alluvial silt floodplains along seed-driven river corridors
+        // Authentic fluvial riverbeds & fertile alluvial silt floodplains along watershed-routed river corridors
         if (riverChannel > 0.22f && surfaceY <= _seaLevelY + 5)
         {
             if (surfaceY < _seaLevelY)

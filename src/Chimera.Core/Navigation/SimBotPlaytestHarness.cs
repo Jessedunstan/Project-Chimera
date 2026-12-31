@@ -62,6 +62,8 @@ public sealed class SimBotPlaytestHarness
     private float _totalDistanceMeters;
     private ulong _ticksExecuted;
     private Vector3 _lastCheckPos;
+    private Vector2 _stuckAnchorXZ;
+    private float _curlSign = 1.0f;
     private SimBotPlaytestTelemetry _telemetry;
     private BotMultiHorizonRingBuffer _horizons;
     private BotReflectionTrigger _lastReflectionTrigger;
@@ -92,6 +94,7 @@ public sealed class SimBotPlaytestHarness
             feetPosition: spawnFeetPos,
             halfExtents: new Vector3(0.30f, 0.90f, 0.30f));
         _lastCheckPos = spawnFeetPos;
+        _stuckAnchorXZ = new Vector2(spawnFeetPos.X, spawnFeetPos.Z);
 
         // Procedurally derive an 8-point orbital exploration circuit anchored to spawn & real terrain elevation (Law V)
         for (int i = 0; i < WaypointCount; i++)
@@ -120,7 +123,7 @@ public sealed class SimBotPlaytestHarness
         Vector3 prevPos = _body.Position;
 
         // 1. Evaluate continuous potential steering force F_total = F_att + F_rep + F_hazard + F_circ
-        Vector3 force = SimBotPotentialNavigator.ComputeSteeringForce(in _navigator, in _body.Position, world);
+        Vector3 force = SimBotPotentialNavigator.ComputeSteeringForce(in _navigator, in _body.Position, world, _curlSign);
         Vector2 moveDir = new(force.X, force.Z);
         float horizLenSq = moveDir.LengthSquared();
         if (horizLenSq > 1e-5f)
@@ -144,7 +147,7 @@ public sealed class SimBotPlaytestHarness
         // 2. Embodied obstacle & fluid reflex (authentic jump/swim via swept AABB physics, zero teleportation)
         bool hitWall = _body.HitWallX || _body.HitWallZ;
         bool needFluidSwim = _body.InFluid;
-        bool wantJump = (hitWall && _body.IsGrounded) || needFluidSwim || (_stuckTicks > 25 && (_stuckTicks % 15 == 0));
+        bool wantJump = (hitWall && _body.IsGrounded && _stuckTicks < 40) || needFluidSwim || (_stuckTicks > 25 && (_stuckTicks % 30 == 0));
 
         if (wantJump && _body.IsGrounded) _jumpCount++;
         if (needFluidSwim) _fluidEscapeCount++;
@@ -185,18 +188,24 @@ public sealed class SimBotPlaytestHarness
             }
         }
 
-        // 5. Stuck watchdog & waypoint progression
+        // 5. Stuck watchdog & waypoint progression (tracks horizontal XZ progress so jumping in place at a cliff still counts as stuck)
         if ((microTickIndex % 10UL) == 0UL)
         {
-            float progress = Vector3.Distance(_body.Position, _lastCheckPos);
-            if (progress < 0.08f)
+            Vector2 posXZ = new(_body.Position.X, _body.Position.Z);
+            float horizProgress = Vector2.Distance(posXZ, _stuckAnchorXZ);
+            if (horizProgress < 0.25f)
             {
                 _stuckTicks += 10;
                 if (_stuckTicks > _maxStuckTicks) _maxStuckTicks = _stuckTicks;
+                if (_stuckTicks == 40 || _stuckTicks == 80)
+                {
+                    _curlSign = -_curlSign;
+                }
             }
             else
             {
                 _stuckTicks = 0;
+                _stuckAnchorXZ = posXZ;
             }
             _lastCheckPos = _body.Position;
         }
@@ -210,6 +219,8 @@ public sealed class SimBotPlaytestHarness
         {
             if (reachedWaypoint) _waypointsReached++;
             _stuckTicks = 0;
+            _curlSign = 1.0f;
+            _stuckAnchorXZ = new Vector2(_body.Position.X, _body.Position.Z);
             _currentWaypointIndex = (_currentWaypointIndex + 1) % WaypointCount;
             _navigator.GoalPosition = _waypoints[_currentWaypointIndex];
         }

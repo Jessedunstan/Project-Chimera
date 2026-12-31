@@ -28,6 +28,41 @@ namespace Chimera.Core.Macro.Granular
         private static readonly sbyte[] s_dz = new sbyte[8] { 0, 0, 1, -1, 1, 1, -1, -1 };
         private static readonly float[] s_distStep = new float[8] { 1.0f, 1.0f, 1.0f, 1.0f, 1.41421356f, 1.41421356f, 1.41421356f, 1.41421356f };
 
+        // Multi-voxel neighborhood offsets spanning 1..3 cell radius (28 neighbors, closest-first, 0-byte GC)
+        private static readonly sbyte[] s_radDx = new sbyte[28]
+        {
+            // Radius 1 (4 cardinal + 4 diagonal)
+            1, -1, 0, 0, 1, -1, 1, -1,
+            // Radius 2 (cardinal + knight + diagonal)
+            2, -2, 0, 0, 2, -2, 2, -2, 1, -1, 1, -1,
+            // Radius 3 (cardinal + near-diagonal)
+            3, -3, 0, 0, 2, -2, 2, -2
+        };
+
+        private static readonly sbyte[] s_radDz = new sbyte[28]
+        {
+            // Radius 1
+            0, 0, 1, -1, 1, 1, -1, -1,
+            // Radius 2
+            0, 0, 2, -2, 1, 1, -1, -1, 2, 2, -2, -2,
+            // Radius 3
+            0, 0, 3, -3, 2, 2, -2, -2
+        };
+
+        private static readonly float[] s_radDist = new float[28]
+        {
+            1.0f, 1.0f, 1.0f, 1.0f, 1.41421356f, 1.41421356f, 1.41421356f, 1.41421356f,
+            2.0f, 2.0f, 2.0f, 2.0f, 2.23606798f, 2.23606798f, 2.23606798f, 2.23606798f, 2.23606798f, 2.23606798f, 2.23606798f, 2.23606798f,
+            3.0f, 3.0f, 3.0f, 3.0f, 2.82842712f, 2.82842712f, 2.82842712f, 2.82842712f
+        };
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static bool IsDisplaceableSpace(in Voxel v) => v.IsAir || v.IsFluid;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static bool HasSolidSupportBelow(VoxelWorld world, int x, int y, int z) =>
+            world.GetVoxel(x, y - 1, z).IsSolid;
+
         /// <summary>
         /// Calculates the critical elevation delta (m) across adjacent cells before Mohr-Coulomb shear slip occurs:
         /// deltaH_crit = deltaX * tan(phi_repose)
@@ -58,12 +93,19 @@ namespace Chimera.Core.Macro.Granular
                 MaterialId.RockLimestone => 35.0f,
                 MaterialId.RockSandstone => 34.0f,
                 MaterialId.RockShale => 33.0f,
-                MaterialId.RockMarble => 37.0f,
-                MaterialId.RockSlate => 36.0f,
-                MaterialId.RockQuartzite => 40.0f,
+                MaterialId.RockMarble => 38.0f,
+                MaterialId.RockSlate => 36.5f,
+                MaterialId.RockQuartzite => 41.0f,
+                MaterialId.RockGneiss => 41.0f,
+                MaterialId.RockSchist => 38.0f,
+                MaterialId.RockAndesite => 40.0f,
+                MaterialId.RockDacite => 41.0f,
+                MaterialId.RockDolomite => 38.0f,
+                MaterialId.RockChert => 42.0f,
                 MaterialId.SoilLoam => 32.0f,
                 MaterialId.SoilClay => 31.0f,
                 MaterialId.SoilSand => 33.0f,
+                MaterialId.SoilWhiteSand => 32.0f,
                 MaterialId.SoilSilt => 30.5f,
                 MaterialId.SoilPeat or MaterialId.SoilHumus => 30.0f,
                 _ => 36.5f
@@ -71,12 +113,11 @@ namespace Chimera.Core.Macro.Granular
         }
 
         /// <summary>
-        /// Evaluates a 3D slope-aware multi-directional granular cascade around an excavated voxel (originX, originY, originZ).
-        /// Scans all 4 cardinal directions (+X, -X, +Z, -Z) and 4 diagonals to identify over-steepened slopes exceeding
-        /// the Mohr-Coulomb angle of repose (deltaH / L > tan(phi)), as well as unsupported vertical overhang columns.
-        /// Displaces unstable solid voxels downward and along the steepest gradient vector into lower resting air cells
-        /// with STRICT VOXEL MASS CONSERVATION (total voxels in world is constant).
-        /// Populates telemetry and talus apron descriptors with 0-byte GC allocation.
+        /// Evaluates a 3D slope-aware multi-directional granular cascade around an excavated or shoreline voxel
+        /// (originX, originY, originZ). Scans a 2-3 cell radius neighborhood (28 columns) to evaluate material-specific
+        /// Mohr-Coulomb repose stability (soil ~30-33 deg slumping into smooth beaches vs strong rock ~38-45 deg holding
+        /// sheer cliffs) and allows overburden and lateral slumping into both Air and LiquidWater (IsFluid) with
+        /// STRICT SOLID VOXEL MASS CONSERVATION and 0-byte GC allocation.
         /// </summary>
         public static bool StepSlopeAwareMultiDirectionalVoxelCascade(
             VoxelWorld world,
@@ -97,38 +138,55 @@ namespace Chimera.Core.Macro.Granular
             // A leaf hangs in a tree crown, not on a granular slope: the tree felling rule moves tree mass, not a slump.
             if (MaterialRegistry.IsLeaf(minedMaterial)) return false;
 
+            const float degToRad = MathF.PI / 180.0f;
             float frictionDeg = GetMaterialReposeAngleDeg(minedMaterial);
-            float tanPhi = MathF.Tan(frictionDeg * (MathF.PI / 180.0f));
 
-            // Direction offsets: 4 cardinal followed by 4 diagonal
-            // Cardinal L = 1.0, Diagonal L = 1.41421356f
-            ReadOnlySpan<sbyte> dx = s_dx;
-            ReadOnlySpan<sbyte> dz = s_dz;
-            ReadOnlySpan<float> distStep = s_distStep;
+            ReadOnlySpan<sbyte> radDx = s_radDx;
+            ReadOnlySpan<sbyte> radDz = s_radDz;
+            ReadOnlySpan<float> radDist = s_radDist;
+
+            // Determine resting base elevation at (originX, originY, originZ)
+            int originRestingY = originY;
+            var originVoxel = world.GetVoxel(originX, originY, originZ);
+            if (IsDisplaceableSpace(in originVoxel))
+            {
+                int scanY = originY - 1;
+                while (scanY >= originY - 4 && IsDisplaceableSpace(world.GetVoxel(originX, scanY, originZ)))
+                {
+                    scanY--;
+                }
+                originRestingY = scanY + 1;
+            }
 
             int bestDirIdx = -1;
             float maxOverSteep = 0.0f;
             int maxTopY = originY;
 
-            // 1. Multi-direction slope gradient analysis: find steepest over-steepened cliff face
-            for (int d = 0; d < 8; d++)
+            // 1. Multi-voxel 2-3 cell radius neighborhood slope analysis:
+            //    Find steepest over-steepened cliff/bank relative to its actual material repose angle.
+            for (int d = 0; d < radDx.Length; d++)
             {
-                int sampleX = originX + dx[d];
-                int sampleZ = originZ + dz[d];
+                int sampleX = originX + radDx[d];
+                int sampleZ = originZ + radDz[d];
 
-                // Find highest solid block in this column within elevation range
                 int topSolidY = originY - 1;
-                for (int sy = originY + 6; sy >= originY - 3; sy--)
+                MaterialId topMat = minedMaterial;
+                for (int sy = originY + 7; sy >= originY - 4; sy--)
                 {
-                    if (world.GetVoxel(sampleX, sy, sampleZ).IsSolid)
+                    var sv = world.GetVoxel(sampleX, sy, sampleZ);
+                    if (sv.IsSolid)
                     {
                         topSolidY = sy;
+                        topMat = sv.Material;
                         break;
                     }
                 }
 
-                float deltaH = topSolidY - originY;
-                float criticalDelta = distStep[d] * tanPhi;
+                if (topSolidY < originRestingY) continue;
+
+                float colTanPhi = MathF.Tan(GetMaterialReposeAngleDeg(topMat) * degToRad);
+                float deltaH = topSolidY - originRestingY;
+                float criticalDelta = radDist[d] * colTanPhi;
                 float overSteep = deltaH - criticalDelta;
 
                 if (overSteep > maxOverSteep)
@@ -139,85 +197,178 @@ namespace Chimera.Core.Macro.Granular
                 }
             }
 
-            // 2. Vertical Overburden Collapse directly above the excavated cavity:
-            // If the voxel at (originX, originY, originZ) is air, any solid voxel column directly above
-            // that is unsupported will slump downward into the cavity.
-            if (world.GetVoxel(originX, originY, originZ).IsAir)
+            // 2. Vertical Overburden Collapse directly above the excavated or water-undercut cavity (Air OR LiquidWater):
+            if (IsDisplaceableSpace(world.GetVoxel(originX, originY, originZ)))
             {
-                // Trace up to 6 voxels upward
                 for (int sy = originY + 1; sy <= originY + 6; sy++)
                 {
                     var aboveVoxel = world.GetVoxel(originX, sy, originZ);
                     if (aboveVoxel.IsSolid && !aboveVoxel.IsAir)
                     {
-                        // Find lowest air cell in the column to rest this solid voxel
                         int targetY = sy - 1;
-                        while (targetY >= originY && world.GetVoxel(originX, targetY, originZ).IsAir)
+                        while (targetY >= originY - 4 && IsDisplaceableSpace(world.GetVoxel(originX, targetY, originZ)))
                         {
                             targetY--;
                         }
-                        targetY++; // first air position
+                        targetY++; // first open air/fluid cell above solid support
 
-                        if (targetY < sy)
+                        if (targetY < sy && HasSolidSupportBelow(world, originX, targetY, originZ))
                         {
-                            world.SetVoxel(originX, sy, originZ, Voxel.Air);
+                            var targetExisting = world.GetVoxel(originX, targetY, originZ);
+                            bool sourceSubmerged = world.GetVoxel(originX, sy + 1, originZ).IsFluid;
+                            world.SetVoxel(originX, sy, originZ, (targetExisting.IsFluid && sourceSubmerged) ? targetExisting : Voxel.Air);
                             world.SetVoxel(originX, targetY, originZ, aboveVoxel);
                             voxelsDisplacedCount++;
                         }
                     }
                     else
                     {
-                        // Hit air above, stop vertical column scan
                         break;
                     }
                 }
             }
 
-            // 3. Slope-Aware Lateral Cliff Slump along the steepest over-steepened direction:
-            if (bestDirIdx >= 0 && maxOverSteep > 0.05f)
+            // 3. Multi-voxel 2-3 cell lateral slump from over-steepened cliffs/banks into Air OR LiquidWater:
+            //    Check the steepest unstable columns across the 2-3 cell radius (up to 4 passes for smooth beach grading).
+            for (int d = 0; d < radDx.Length; d++)
             {
-                int cliffX = originX + dx[bestDirIdx];
-                int cliffZ = originZ + dz[bestDirIdx];
+                // Always prioritize bestDirIdx first, then remaining unstable columns in radius 1..3
+                int dirIdx = d == 0 && bestDirIdx >= 0 ? bestDirIdx : (d == bestDirIdx ? 0 : d);
+                int cliffX = originX + radDx[dirIdx];
+                int cliffZ = originZ + radDz[dirIdx];
+                float dist = radDist[dirIdx];
 
-                // Examine blocks at the crest of the unstable cliff
-                for (int cy = maxTopY; cy >= originY; cy--)
+                int colTopY = originY - 1;
+                for (int sy = originY + 7; sy >= originY; sy--)
+                {
+                    if (world.GetVoxel(cliffX, sy, cliffZ).IsSolid)
+                    {
+                        colTopY = sy;
+                        break;
+                    }
+                }
+                if (colTopY <= originRestingY) continue;
+
+                // Walk down from crest of this neighbor column
+                for (int cy = colTopY; cy >= originY; cy--)
                 {
                     var cliffVoxel = world.GetVoxel(cliffX, cy, cliffZ);
                     if (!cliffVoxel.IsSolid || cliffVoxel.IsAir) continue;
 
-                    // Check if this block exceeds repose angle relative to origin or lower slope
-                    float deltaH = cy - originY;
-                    if (deltaH > distStep[bestDirIdx] * tanPhi)
+                    float blockTanPhi = MathF.Tan(GetMaterialReposeAngleDeg(cliffVoxel.Material) * degToRad);
+
+                    // Find lowest supported Air or LiquidWater landing cell along the downhill line toward origin
+                    int bestTargetX = originX;
+                    int bestTargetZ = originZ;
+                    int bestTargetY = int.MaxValue;
+
+                    // Candidate 0: origin column itself (must have solid support below)
+                    int tyOrigin = FindLowestSupportedOpenY(world, originX, originZ, originRestingY - 2, cy - 1);
+                    if (tyOrigin != int.MinValue)
                     {
-                        // Seek resting air cell in the excavation or adjacent downhill apron
-                        int targetX = originX;
-                        int targetZ = originZ;
-                        int targetY = originY;
+                        bestTargetY = tyOrigin;
+                    }
 
-                        // Check if origin is already filled; if so, seek next lowest air cell in column
-                        if (!world.GetVoxel(targetX, targetY, targetZ).IsAir)
+                    // Candidate 1: intermediate step along (cliff -> origin) for radius >= 2 columns so slumps build smooth aprons
+                    if (dist > 1.5f)
+                    {
+                        int midX = originX + Math.Sign(radDx[dirIdx]);
+                        int midZ = originZ + Math.Sign(radDz[dirIdx]);
+                        int tyMid = FindLowestSupportedOpenY(world, midX, midZ, originRestingY - 2, cy - 1);
+                        if (tyMid != int.MinValue && tyMid < bestTargetY)
                         {
-                            targetY = originY + 1;
-                            while (targetY <= originY + 4 && !world.GetVoxel(targetX, targetY, targetZ).IsAir)
-                            {
-                                targetY++;
-                            }
+                            bestTargetX = midX;
+                            bestTargetZ = midZ;
+                            bestTargetY = tyMid;
                         }
+                    }
 
-                        // If resting cell is available and lower than source
-                        if (targetY < cy && world.GetVoxel(targetX, targetY, targetZ).IsAir)
-                        {
-                            world.SetVoxel(cliffX, cy, cliffZ, Voxel.Air);
-                            world.SetVoxel(targetX, targetY, targetZ, cliffVoxel);
-                            voxelsDisplacedCount++;
-                        }
+                    if (bestTargetY >= cy) continue;
+
+                    float targetDist = MathF.Sqrt(((cliffX - bestTargetX) * (cliffX - bestTargetX)) + ((cliffZ - bestTargetZ) * (cliffZ - bestTargetZ)));
+                    if (targetDist < 0.5f) targetDist = dist;
+
+                    float deltaH = cy - bestTargetY;
+                    if (deltaH > (targetDist * blockTanPhi) + 0.05f && HasSolidSupportBelow(world, bestTargetX, bestTargetY, bestTargetZ))
+                    {
+                        var targetExisting = world.GetVoxel(bestTargetX, bestTargetY, bestTargetZ);
+                        bool sourceSubmerged = world.GetVoxel(cliffX, cy + 1, cliffZ).IsFluid;
+                        world.SetVoxel(cliffX, cy, cliffZ, (targetExisting.IsFluid && sourceSubmerged) ? targetExisting : Voxel.Air);
+                        world.SetVoxel(bestTargetX, bestTargetY, bestTargetZ, cliffVoxel);
+                        voxelsDisplacedCount++;
+                    }
+                    else
+                    {
+                        break; // Stable below this elevation
                     }
                 }
             }
 
-            // 4. Populate 1D cellular profile along primary slide axis for telemetry & apron evaluation
-            int primaryDx = bestDirIdx >= 0 ? dx[bestDirIdx] : 1;
-            int primaryDz = bestDirIdx >= 0 ? dz[bestDirIdx] : 0;
+            // 4. Shoreline Bank-to-Water Collapse: if (originX, originY, originZ) sits on an over-steepened soil bank
+            //    above adjacent supported LiquidWater / lower ground within radius 1..3, slump downhill into water!
+            var centerTopVoxel = world.GetVoxel(originX, originY, originZ);
+            if (centerTopVoxel.IsSolid && !centerTopVoxel.IsAir)
+            {
+                int centerCrestY = originY;
+                while (centerCrestY < originY + 5 && world.GetVoxel(originX, centerCrestY + 1, originZ).IsSolid)
+                {
+                    centerCrestY++;
+                }
+
+                for (int cy = centerCrestY; cy >= originY; cy--)
+                {
+                    var bankVoxel = world.GetVoxel(originX, cy, originZ);
+                    if (!bankVoxel.IsSolid || bankVoxel.IsAir) continue;
+
+                    float bankTanPhi = MathF.Tan(GetMaterialReposeAngleDeg(bankVoxel.Material) * degToRad);
+                    int slumpX = 0, slumpZ = 0, slumpY = int.MaxValue;
+                    float bestScore = 0.0f;
+
+                    for (int d = 0; d < radDx.Length; d++)
+                    {
+                        int nx = originX + radDx[d];
+                        int nz = originZ + radDz[d];
+                        int ty = FindLowestSupportedOpenY(world, nx, nz, originY - 4, cy - 1);
+                        if (ty == int.MinValue) continue;
+
+                        // Prefer slumping into LiquidWater or lowest supported basin when exceeding repose angle
+                        var destVoxel = world.GetVoxel(nx, ty, nz);
+                        if (!destVoxel.IsFluid && !destVoxel.IsAir) continue;
+
+                        float deltaH = cy - ty;
+                        float over = deltaH - (radDist[d] * bankTanPhi);
+                        if (over > 0.05f)
+                        {
+                            float score = over + (destVoxel.IsFluid ? 0.25f : 0.0f);
+                            if (score > bestScore)
+                            {
+                                bestScore = score;
+                                slumpX = nx;
+                                slumpZ = nz;
+                                slumpY = ty;
+                            }
+                        }
+                    }
+
+                    if (bestScore > 0.05f && HasSolidSupportBelow(world, slumpX, slumpY, slumpZ))
+                    {
+                        var destExisting = world.GetVoxel(slumpX, slumpY, slumpZ);
+                        bool sourceSubmerged = world.GetVoxel(originX, cy + 1, originZ).IsFluid;
+                        world.SetVoxel(originX, cy, originZ, (destExisting.IsFluid && sourceSubmerged) ? destExisting : Voxel.Air);
+                        world.SetVoxel(slumpX, slumpY, slumpZ, bankVoxel);
+                        voxelsDisplacedCount++;
+                    }
+                    else
+                    {
+                        break;
+                    }
+                }
+            }
+
+            // 5. Populate 1D cellular profile along primary slide axis for telemetry & apron evaluation
+            int primaryDx = bestDirIdx >= 0 ? Math.Sign(radDx[bestDirIdx]) : 1;
+            int primaryDz = bestDirIdx >= 0 ? Math.Sign(radDz[bestDirIdx]) : 0;
+            if (primaryDx == 0 && primaryDz == 0) primaryDx = 1;
 
             int profileLen = Math.Min(outProfileCells.Length, 5);
             for (int i = 0; i < profileLen; i++)
@@ -257,6 +408,19 @@ namespace Chimera.Core.Macro.Granular
                 out telemetry);
 
             return voxelsDisplacedCount > 0 || telemetry.TotalDisplacedVolumeM3 > 0.05f;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static int FindLowestSupportedOpenY(VoxelWorld world, int x, int z, int minY, int maxY)
+        {
+            for (int y = minY; y <= maxY; y++)
+            {
+                if (IsDisplaceableSpace(world.GetVoxel(x, y, z)) && HasSolidSupportBelow(world, x, y, z))
+                {
+                    return y;
+                }
+            }
+            return int.MinValue;
         }
 
         /// <summary>

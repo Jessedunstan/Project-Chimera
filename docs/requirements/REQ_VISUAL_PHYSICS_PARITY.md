@@ -1,0 +1,15 @@
+﻿# Requirement Sheet: 14 — Visual & Physical Parity (`REQ_VISUAL_PHYSICS_PARITY`)
+
+> **Domain:** `Chimera.Presentation.Godot.Shaders`, `Chimera.Presentation.Godot.Scripts`, `Chimera.Core`
+> **Governing Laws:** Law III (Definition of Done & Physical Collision Compliance), Law IV (Voxel Primacy), Law IX (Embodied Agency), Law X (Procedural Bump Mapping), Law XIII (Sim-First Visual Goal & Presentation-Sim Sync)
+> **Scope:** **Permanent Retroactive + Future Rule.** Every addition or update to these rules MUST trigger a retroactive audit and fix pass across all existing terrain, flora, rocks, boulders, crystals, magma vents, suns, and glowing/pulsating objects in the workspace.
+
+---
+
+## Checklist
+
+- [x] **[REQ-VIS-01] Ground Dual-Layer Procedural Bump & Dirt-Patch Seam Detail (Retroactive + Future):** `voxel_terrain.gdshader` and `surface_look.gdshaderinc` MUST compute macro, medium, and fine procedural bump layers with distinct height/normal profiles for dirt versus grass, plus crisp procedural bump and edge micro-detail around dirt patches on grass (`dirt_bump`, `grass_bump`, and dirt-patch seam normal perturbation).
+- [x] **[REQ-VIS-02] Universal Rock & Boulder Procedural Bump Mapping (Retroactive + Future):** ALL rock and boulder surfaces—including terrain cliffs, subterranean rock, `ManipulableBoulder`, `_siegeBoulderMesh`, `_radialSurfaceBoulderMaterial`, and all future stone props—MUST use multi-octave mathematical procedural bump/normal perturbation (zero flat or unbumped rock surfaces).
+- [x] **[REQ-VIS-03] Tree & Plant Bark Rib Flow + Universal Trunk & Mushroom Collision (Retroactive + Future):** Procedural bark (`nature_microvoxel_tree.gdshader`) MUST exhibit thick vertical bark ribs flowing upward, natural smoothing/knotting, and thickening at branch junctions; ALL trees and mushrooms (retroactive and future) MUST have solid physical collision (`AabbVoxelCollider` / active `StaticBody3D` wired to `MainWorld`), explicitly **excluding** leaves, bushes, and giant crab legs.
+- [x] **[REQ-VIS-04] Reflective Material Proximity Orbs (GTA 6 Style) & Amethyst Geode Formations (Retroactive + Future):** Every reflective material (including `GemAmethyst` and `GemCrystal`) MUST have unique procedural crystal/facet bump mapping, glass-like semi-transparency, at least one (`>= 1`) local reflection orb (`ReflectionProbe`) in proximity, a player-carried reflection orb (`ReflectionProbe`) that amalgamates local reflections, and an underlying amethyst vein/geode formation beneath surface crystals.
+- [x] **[REQ-VIS-05] Heat-Wave Air Refraction, Self-Light Emission & Retroactive Parity Scan (Retroactive + Future):** ALL hot objects (magma spire vents, sun, molten vents) MUST emit low-cost heat-wave air-distortion refraction effects (`SCREEN_TEXTURE` / screen-space UV perturbation); ALL glowing or pulsating objects MUST emit their own real light (`OmniLight3D` / `SpotLight3D` / real local light source—never emissive-only flat glow); and every rule addition or update in this sheet triggers a full retroactive scan across all existing items.

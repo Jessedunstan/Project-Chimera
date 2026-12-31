@@ -889,12 +889,49 @@ public partial class MainWorld
         // 12. Co-op Airship OBB Voxel Hull & Relative-Frame Deck Walking
         ResolveCoopAirshipDeckCollision();
 
-        // 13. Micro-Voxel Forest Standing Trunks, Buttress Roots & Rooted Stumps (0B GC, all 14 species)
+        // 13. Micro-Voxel Forest Standing Trunks, Buttress Roots, Giant Mushrooms & Rooted Stumps (0B GC, all 14 species)
         _microVoxelForestPresenter?.ResolveHeroTrunkCollision(
             ref _heroKinematicBody.Position,
             ref _heroKinematicBody.Velocity,
             _heroKinematicBody.HalfExtents.X,
             _heroKinematicBody.HalfExtents.Y * 2.0f);
+
+        // 14. Nature Foundry Overworld tree trunks when active (excludes leaves, bushes, and giant crab legs)
+        if (_natureFoundrySite != null && _activeProjectGodSiteId == "nature_foundry")
+        {
+            ResolveNatureFoundryTreeTrunkCollisions();
+        }
+    }
+
+    private readonly MultiMeshInstance3D?[] _natureFoundryTreeCache = new MultiMeshInstance3D?[6];
+    private bool _natureFoundryTreeCacheBuilt;
+
+    private void ResolveNatureFoundryTreeTrunkCollisions()
+    {
+        if (_natureFoundrySite == null) return;
+        if (!_natureFoundryTreeCacheBuilt)
+        {
+            int idx = 0;
+            int childCount = _natureFoundrySite.GetChildCount();
+            for (int i = 0; i < childCount && idx < _natureFoundryTreeCache.Length; i++)
+            {
+                if (_natureFoundrySite.GetChild(i) is MultiMeshInstance3D mmi && mmi.Name.ToString().StartsWith("ProceduralMicroVoxelTree_", StringComparison.Ordinal))
+                {
+                    _natureFoundryTreeCache[idx++] = mmi;
+                }
+            }
+            if (idx > 0) _natureFoundryTreeCacheBuilt = true;
+        }
+
+        for (int i = 0; i < _natureFoundryTreeCache.Length; i++)
+        {
+            var treeNode = _natureFoundryTreeCache[i];
+            if (treeNode == null || !IsInstanceValid(treeNode) || !treeNode.Visible) continue;
+            var mm = treeNode.Multimesh;
+            if (mm == null || mm.VisibleInstanceCount <= 0) continue;
+            Vector3 gp = treeNode.GlobalPosition;
+            ResolveHeroHorizontalEntitySeparation(new SVector3(gp.X, gp.Y, gp.Z), entityRadius: 0.42f, entityHeight: 5.5f);
+        }
     }
 
     private void ResolveHeroObbPlatformCollision(

@@ -22,6 +22,15 @@ uniform vec4 u_cloud_shadow_color : source_color = vec4(0.42, 0.50, 0.62, 1.0);
 uniform float u_horizon_fade_low = 0.052;  // sin(3 deg): rays below this are fully faded
 uniform float u_horizon_fade_high = 0.242; // sin(14 deg): rays above this have full opacity
 
+// Low Overworld Valley-Hugging Cloud Layer (clouds follow winding valleys while tall mountains poke through)
+uniform float u_valley_cloud_altitude : hint_range(20.0, 140.0) = 62.0;
+uniform float u_valley_cloud_thickness : hint_range(6.0, 48.0) = 22.0;
+uniform float u_valley_cloud_density : hint_range(0.0, 3.0) = 0.72;
+uniform float u_valley_has_terrain_map = 0.0;
+uniform vec3 u_valley_map_origin = vec3(0.0, 56.0, 0.0);
+uniform float u_valley_map_span = 2048.0;
+uniform sampler2D u_valley_terrain_map : filter_linear, repeat_clamp;
+
 uniform sampler2D depth_texture : hint_depth_texture, filter_nearest;
 
 #include "res://Shaders/cloud_field.gdshaderinc"
@@ -98,6 +107,37 @@ float sampleCloudDensity(vec3 p, out float heightFraction, bool withErosion) {
         density = smoothstep(0.05, 0.58, density - erosion);
     }
     return clamp(density, 0.0, 1.0) * 2.4 * u_cloud_density;
+}
+
+// Low valley-hugging cloud field: follows winding river valleys & basins while tall mountains poke cleanly through.
+float sampleValleyCloudDensity(vec3 p, out float hFrac) {
+    float vBottom = u_valley_cloud_altitude;
+    float vTop = u_valley_cloud_altitude + u_valley_cloud_thickness;
+    hFrac = clamp((p.y - vBottom) / max(1.0, u_valley_cloud_thickness), 0.0, 1.0);
+    if (p.y < vBottom || p.y > vTop) return 0.0;
+
+    vec2 advXZ = p.xz + u_wind_offset.xz * 0.28;
+    vec2 q = advXZ * 0.0042;
+    vec2 warp = vec2(cloud_noise2D(q * 0.75 + vec2(3.1, 8.7)), cloud_noise2D(q * 0.75 + vec2(9.4, 2.3))) - 0.5;
+    float valleyChannel = 1.0 - abs(cloud_noise2D(q + warp * 1.45) * 2.0 - 1.0);
+    float valleyMask = smoothstep(0.42, 0.84, valleyChannel);
+
+    if (u_valley_has_terrain_map > 0.5) {
+        vec2 mapUV = (p.xz - u_valley_map_origin.xz) / max(1.0, u_valley_map_span) + 0.5;
+        if (all(greaterThanEqual(mapUV, vec2(0.01))) && all(lessThanEqual(mapUV, vec2(0.99)))) {
+            vec2 tSample = texture(u_valley_terrain_map, mapUV).rg;
+            float terrainElevY = u_valley_map_origin.y + tSample.r * 96.0;
+            float watershedVal = tSample.g;
+            float belowPeak = 1.0 - smoothstep(p.y - 4.0, p.y + 6.0, terrainElevY);
+            valleyMask = mix(valleyMask, clamp(watershedVal * 0.75 + valleyChannel * 0.45, 0.0, 1.0), 0.70) * belowPeak;
+        }
+    }
+
+    if (valleyMask <= 0.02) return 0.0;
+    float vertProfile = smoothstep(0.0, 0.14, hFrac) * smoothstep(1.0, 0.34, hFrac);
+    float wisp = fbm3D((p + u_wind_offset * 0.25) * 0.048);
+    float d = valleyMask * vertProfile * smoothstep(0.24, 0.72, wisp);
+    return clamp(d * u_valley_cloud_density, 0.0, 1.0);
 }
 
 void vertex() {
@@ -212,6 +252,37 @@ void fragment() {
     }
 
     float finalAlpha = clamp(accumAlpha * horizonFade, 0.0, 0.92);
+
+    // Low valley-hugging cloud layer (visible below upper deck; tall mountains poke through via sceneDist clamp)
+    float sceneDist = length(sceneWorld - rayOrigin);
+    float vBottom = u_valley_cloud_altitude;
+    float vTop = u_valley_cloud_altitude + u_valley_cloud_thickness;
+    float vInvY = abs(rayDir.y) > 0.002 ? (1.0 / rayDir.y) : 500.0;
+    float vt0 = (vBottom - rayOrigin.y) * vInvY;
+    float vt1 = (vTop - rayOrigin.y) * vInvY;
+    float vtNear = abs(rayDir.y) > 0.002 ? max(0.0, min(vt0, vt1)) : 0.0;
+    float vtFar = abs(rayDir.y) > 0.002 ? min(max(vt0, vt1), sceneDist) : sceneDist;
+    if (vtFar > vtNear + 1.0 && accumAlpha < 0.95) {
+        float vSpan = min(vtFar - vtNear, 220.0);
+        const int vSteps = 16;
+        float vStep = vSpan / float(vSteps);
+        vec3 vPos = rayOrigin + rayDir * (vtNear + vStep * jitter);
+        for (int vi = 0; vi < vSteps; vi++) {
+            float vh = 0.0;
+            float vd = sampleValleyCloudDensity(vPos, vh);
+            if (vd > 0.01) {
+                float depthSoft = smoothstep(0.0, 6.0, sceneDist - (vtNear + vStep * (float(vi) + 0.5)));
+                float va = (1.0 - exp(-vd * vStep * 0.055)) * depthSoft * (1.0 - smoothstep(420.0, 1280.0, length(vPos.xz - rayOrigin.xz)));
+                vec3 vCol = mix(u_ambient_color.rgb * 1.15, mix(u_cloud_base_color.rgb, u_sun_color.rgb, 0.14), 0.55 + 0.45 * vh);
+                accumColor += (1.0 - accumAlpha) * vCol * va;
+                accumAlpha += (1.0 - accumAlpha) * va;
+                finalAlpha = max(finalAlpha, clamp(accumAlpha, 0.0, 0.86));
+                if (accumAlpha > 0.94) break;
+            }
+            vPos += rayDir * vStep;
+        }
+    }
+
     if (finalAlpha < 0.008) {
         discard;
     }

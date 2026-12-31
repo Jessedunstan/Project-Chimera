@@ -3,11 +3,13 @@ using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using Godot;
 using Chimera.Core.Combat;
+using Chimera.Core.Macro.Anatomy;
 using Chimera.Core.Macro.Items;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.MathEngine;
 using Chimera.Core.Physics;
 using Chimera.Core.Possession;
+using Chimera.Presentation.Godot.Game;
 using Chimera.Presentation.Godot.UI;
 using SVector3 = System.Numerics.Vector3;
 
@@ -89,19 +91,24 @@ public partial class MainWorld
 
     // Main-thread visual & UI nodes (lazy-initialized on main thread only)
     private CanvasLayer? _birthIntroCanvas;
+    private ColorRect? _birthIntroBackdrop;
     private PanelContainer? _birthIntroPanel;
     private TextureRect? _ageUpSlideshowImage;
     private ImageTexture? _ageUpSlideTexture;
     private Label? _birthIntroTitleLabel;
     private Label? _birthIntroStageLabel;
     private Label? _birthIntroLoreLabel;
+    private Label? _birthIntroSkipHintLabel;
     private ProgressBar? _birthIntroProgressBar;
     private Button? _birthIntroNextBtn;
     private Button? _birthIntroBondEqualBtn;
     private Button? _birthIntroBondSuperiorBtn;
     private Button? _birthIntroEnterWorldBtn;
+    private Button? _birthIntroSkipBtn;
     private byte _renderedSlideIndex = byte.MaxValue;
     private ulong _renderedSlideSeed;
+    private bool _birthChronicleDismissedByPlayer;
+    private bool _wasPreSpawnGateActive;
 
     private MeshInstance3D? _orbBondHaloMeshInstance;
     private StandardMaterial3D? _orbBondHaloMaterial;
@@ -115,6 +122,120 @@ public partial class MainWorld
     private int _ejectionTransferCount;
     private readonly object _ejectionTransferLock = new();
 
+    internal bool IsBirthChronicleGateActive =>
+        !ShouldSuppressBirthChronicleIntro() &&
+        !_birthChronicleDismissedByPlayer &&
+        (_birthAgeUpEngine.IsFreshBirthIntroActive || (_birthIntroCanvas?.Visible ?? false));
+
+    internal bool IsPreSpawnGateActive =>
+        (_histomapOverlay?.IsOpen ?? false) || IsBirthChronicleGateActive;
+
+    private bool ShouldSuppressBirthChronicleIntro()
+    {
+        if (_isRadialHollowEarthMode) return true;
+        if (DisplayServer.GetName() == "headless") return true;
+        if (_autoCaptureSimBotProof || _autoQuitSimulation || GameManager.FollowBotIndexOnStart >= 0 || _thirdPersonSimBotFollow)
+        {
+            return true;
+        }
+
+        bool hasBirthProofArg = false;
+        bool hasSuppressingArg = false;
+
+        void ScanArgs(string[] args)
+        {
+            for (int i = 0; i < args.Length; i++)
+            {
+                string a = args[i];
+                if (a.Equals("--capture-birth-chronicle-proof", StringComparison.OrdinalIgnoreCase))
+                {
+                    hasBirthProofArg = true;
+                }
+                else if (a.StartsWith("--capture-", StringComparison.OrdinalIgnoreCase) ||
+                         a.Equals("--self-test", StringComparison.OrdinalIgnoreCase) ||
+                         a.StartsWith("--quit-after=", StringComparison.OrdinalIgnoreCase) ||
+                         a.Equals("--follow-simbot", StringComparison.OrdinalIgnoreCase) ||
+                         a.Equals("--follow_simbot", StringComparison.OrdinalIgnoreCase) ||
+                         a.Equals("--follow-bot", StringComparison.OrdinalIgnoreCase) ||
+                         a.StartsWith("--follow-bot=", StringComparison.OrdinalIgnoreCase) ||
+                         a.Contains("simbot_playtest", StringComparison.OrdinalIgnoreCase))
+                {
+                    hasSuppressingArg = true;
+                }
+            }
+        }
+
+        ScanArgs(OS.GetCmdlineArgs());
+        ScanArgs(OS.GetCmdlineUserArgs());
+
+        if (hasBirthProofArg) return false;
+        return _isAutomatedCaptureRun || hasSuppressingArg;
+    }
+
+    internal void SyncPreSpawnGateInputLock()
+    {
+        bool active = IsPreSpawnGateActive;
+        if (active)
+        {
+            _wasPreSpawnGateActive = true;
+            if (_cameraController != null)
+            {
+                _cameraController.IsUiModalOpen = true;
+            }
+            if (Input.MouseMode != Input.MouseModeEnum.Visible)
+            {
+                Input.MouseMode = Input.MouseModeEnum.Visible;
+            }
+            return;
+        }
+
+        if (_wasPreSpawnGateActive)
+        {
+            _wasPreSpawnGateActive = false;
+            if (_cameraController != null)
+            {
+                bool otherModalOpen = _isPaused ||
+                    (_creativeMenu?.IsOpen ?? false) ||
+                    (_heroInventoryMenu?.IsOpen ?? false) ||
+                    (_commandChat?.IsOpen ?? false) ||
+                    (_scenarioNavigator?.IsOpen ?? false);
+                _cameraController.IsUiModalOpen = otherModalOpen;
+                if (!otherModalOpen && _cameraController.Mode != Chimera.Presentation.Godot.Camera.CameraMode.CommanderOrbit)
+                {
+                    Input.MouseMode = Input.MouseModeEnum.Captured;
+                }
+            }
+        }
+    }
+
+    internal void DismissBirthChronicleIntro()
+    {
+        _birthChronicleDismissedByPlayer = true;
+        _pendingOrbProgressionRequests.Enqueue(new OrbProgressionRequest(OrbProgressionRequestKind.CompleteIntro));
+        if (_birthIntroCanvas != null)
+        {
+            _birthIntroCanvas.Visible = false;
+        }
+        SyncPreSpawnGateInputLock();
+    }
+
+    internal void SyncPreSpawnGateAfterStartupArgs()
+    {
+        if (ShouldSuppressBirthChronicleIntro())
+        {
+            _birthChronicleDismissedByPlayer = true;
+            _birthAgeUpEngine.CompleteIntroToOpenWorld();
+            if (_birthIntroCanvas != null) _birthIntroCanvas.Visible = false;
+            if (_histomapOverlay != null && _histomapOverlay.IsOpen)
+            {
+                _histomapOverlay.HideOverlay();
+                _isPaused = false;
+            }
+            PublishOrbProgressionSnapshot(0UL);
+        }
+        SyncPreSpawnGateInputLock();
+    }
+
     /// <summary>
     /// Startup hook: loads continuous slider &amp; WorldConfig thresholds and initializes BirthIntro,
     /// OrbBond/KeepFilter/CliffDump, and OrbSpellcraft engines.
@@ -126,13 +247,20 @@ public partial class MainWorld
         _orbBondAndFilterSettings = OrbBondAndFilterSettings.FromBank(_commandLineSliderBank);
         _orbSpellcraftSettings = OrbSpellcraftSettings.FromBank(_commandLineSliderBank);
 
-        _birthAgeUpEngine.StartFreshBirthIntro(worldSeed, in _birthAgeUpSettings, isFirstPlaythrough: true);
+        bool suppressIntro = ShouldSuppressBirthChronicleIntro();
+        _birthChronicleDismissedByPlayer = suppressIntro;
+        _birthAgeUpEngine.StartFreshBirthIntro(worldSeed, in _birthAgeUpSettings, isFirstPlaythrough: !suppressIntro);
         _orbBondAndFilterEngine.Reset(worldSeed ^ 0xA1B2C3D4UL, _birthAgeUpEngine.CurrentAgeYears, OrbBondRank.UnbondedProtoLight);
         _orbSpellcraftEngine.Reset(worldSeed ^ 0x5EED9911UL);
 
         _collectorOrbEngine.AttachBondAndFilterEngine(_orbBondAndFilterEngine, enforceAgeBondGate: true);
 
         PublishOrbProgressionSnapshot(0UL);
+        if (!suppressIntro)
+        {
+            EnsureBirthIntroUiInitialized();
+        }
+        SyncPreSpawnGateInputLock();
     }
 
     /// <summary>
@@ -506,21 +634,55 @@ public partial class MainWorld
         _birthIntroCanvas = new CanvasLayer
         {
             Name = "BirthIntroCanvas",
-            Layer = 30
+            Layer = 35
         };
+
+        _birthIntroBackdrop = new ColorRect
+        {
+            Name = "BirthIntroBackdrop",
+            AnchorLeft = 0.0f,
+            AnchorRight = 1.0f,
+            AnchorTop = 0.0f,
+            AnchorBottom = 1.0f,
+            Color = new Color(0.04f, 0.05f, 0.08f, 1.0f),
+            MouseFilter = Control.MouseFilterEnum.Stop
+        };
+        _birthIntroCanvas.AddChild(_birthIntroBackdrop);
+
+        var centerContainer = new CenterContainer
+        {
+            Name = "BirthIntroCenterContainer",
+            AnchorLeft = 0.0f,
+            AnchorRight = 1.0f,
+            AnchorTop = 0.0f,
+            AnchorBottom = 1.0f,
+            MouseFilter = Control.MouseFilterEnum.Stop
+        };
+        _birthIntroCanvas.AddChild(centerContainer);
 
         _birthIntroPanel = new PanelContainer
         {
             Name = "BirthIntroAgeUpSlideshowPanel",
-            AnchorLeft = 0.5f,
-            AnchorRight = 0.5f,
-            AnchorTop = 0.5f,
-            AnchorBottom = 0.5f,
-            OffsetLeft = -320f,
-            OffsetRight = 320f,
-            OffsetTop = -250f,
-            OffsetBottom = 250f
+            CustomMinimumSize = new Vector2(720f, 540f)
         };
+        var panelStyle = new StyleBoxFlat
+        {
+            BgColor = new Color(0.08f, 0.09f, 0.13f, 1.0f),
+            BorderColor = new Color(0.75f, 0.60f, 0.28f, 1.0f),
+            BorderWidthLeft = 2,
+            BorderWidthRight = 2,
+            BorderWidthTop = 2,
+            BorderWidthBottom = 2,
+            CornerRadiusTopLeft = 8,
+            CornerRadiusTopRight = 8,
+            CornerRadiusBottomLeft = 8,
+            CornerRadiusBottomRight = 8,
+            ContentMarginLeft = 20,
+            ContentMarginRight = 20,
+            ContentMarginTop = 16,
+            ContentMarginBottom = 16
+        };
+        _birthIntroPanel.AddThemeStyleboxOverride("panel", panelStyle);
 
         var vbox = new VBoxContainer { Name = "SlideshowLayout" };
         vbox.AddThemeConstantOverride("separation", 10);
@@ -534,9 +696,10 @@ public partial class MainWorld
 
         _ageUpSlideshowImage = new TextureRect
         {
-            CustomMinimumSize = new Vector2(600f, 240f),
+            CustomMinimumSize = new Vector2(640f, 320f),
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            TextureFilter = CanvasItem.TextureFilterEnum.Nearest
         };
         vbox.AddChild(_ageUpSlideshowImage);
 
@@ -582,9 +745,12 @@ public partial class MainWorld
         buttonRow.AddChild(_birthIntroBondSuperiorBtn);
 
         _birthIntroEnterWorldBtn = new Button { Text = "Enter Open World" };
-        _birthIntroEnterWorldBtn.Pressed += () =>
-            _pendingOrbProgressionRequests.Enqueue(new OrbProgressionRequest(OrbProgressionRequestKind.CompleteIntro));
+        _birthIntroEnterWorldBtn.Pressed += DismissBirthChronicleIntro;
         buttonRow.AddChild(_birthIntroEnterWorldBtn);
+
+        _birthIntroSkipBtn = new Button { Text = "Skip Chronicle [Any Key]" };
+        _birthIntroSkipBtn.Pressed += DismissBirthChronicleIntro;
+        buttonRow.AddChild(_birthIntroSkipBtn);
 
         vbox.AddChild(buttonRow);
 
@@ -606,8 +772,17 @@ public partial class MainWorld
         nameRow.AddChild(_orbNameInput);
         nameRow.AddChild(_orbNameProposeBtn);
         vbox.AddChild(nameRow);
+
+        _birthIntroSkipHintLabel = new Label
+        {
+            Text = "Press any key or click Skip Chronicle to enter the open world.",
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
+        _birthIntroSkipHintLabel.AddThemeColorOverride("font_color", new Color(0.70f, 0.76f, 0.86f));
+        vbox.AddChild(_birthIntroSkipHintLabel);
+
         _birthIntroPanel.AddChild(vbox);
-        _birthIntroCanvas.AddChild(_birthIntroPanel);
+        centerContainer.AddChild(_birthIntroPanel);
         AddChild(_birthIntroCanvas);
     }
 
@@ -615,8 +790,16 @@ public partial class MainWorld
     {
         if (_birthIntroCanvas == null || _birthIntroPanel == null) return;
 
-        bool show = snap.Birth.IsFreshBirthIntroActive && !_isRadialHollowEarthMode;
+        if (!snap.Birth.IsFreshBirthIntroActive)
+        {
+            _birthChronicleDismissedByPlayer = false;
+        }
+
+        bool show = snap.Birth.IsFreshBirthIntroActive &&
+                    !_birthChronicleDismissedByPlayer &&
+                    !ShouldSuppressBirthChronicleIntro();
         _birthIntroCanvas.Visible = show;
+        SyncPreSpawnGateInputLock();
         if (!show) return;
 
         if (_renderedSlideIndex != snap.Birth.CurrentSlideIndex || _renderedSlideSeed != snap.Birth.SlidePromptSeed)
@@ -650,52 +833,246 @@ public partial class MainWorld
         if (_birthIntroBondEqualBtn != null) _birthIntroBondEqualBtn.Disabled = !canBond;
         if (_birthIntroBondSuperiorBtn != null) _birthIntroBondSuperiorBtn.Disabled = !canBond;
         if (_birthIntroEnterWorldBtn != null) _birthIntroEnterWorldBtn.Disabled = !snap.Birth.IsOrbBondUnlocked;
+        if (_birthIntroSkipBtn != null) _birthIntroSkipBtn.Disabled = false;
     }
 
     private void RegenerateAgeUpSlideTexture(AgeUpSlideKind kind, ulong promptSeed)
     {
         if (_ageUpSlideshowImage == null) return;
 
-        const int width = 96;
-        const int height = 48;
+        const int width = 160;
+        const int height = 80;
         var img = Image.CreateEmpty(width, height, false, Image.Format.Rgba8);
         var prng = new DeterministicPrng(promptSeed);
 
         Color skyTop = kind switch
         {
-            AgeUpSlideKind.NewbornCradleAndLight => new Color(0.08f, 0.10f, 0.22f),
-            AgeUpSlideKind.ToddlerFirstSteps => new Color(0.14f, 0.22f, 0.34f),
-            AgeUpSlideKind.ChildhoodWonder => new Color(0.18f, 0.34f, 0.48f),
-            AgeUpSlideKind.ApprenticeTraining => new Color(0.24f, 0.26f, 0.42f),
-            AgeUpSlideKind.ComingOfAgeOrbBond => new Color(0.12f, 0.32f, 0.45f),
-            _ => new Color(0.32f, 0.44f, 0.56f)
+            AgeUpSlideKind.NewbornCradleAndLight => new Color(0.07f, 0.09f, 0.20f),
+            AgeUpSlideKind.ToddlerFirstSteps => new Color(0.13f, 0.20f, 0.32f),
+            AgeUpSlideKind.ChildhoodWonder => new Color(0.16f, 0.30f, 0.44f),
+            AgeUpSlideKind.ApprenticeTraining => new Color(0.22f, 0.22f, 0.36f),
+            AgeUpSlideKind.ComingOfAgeOrbBond => new Color(0.11f, 0.28f, 0.42f),
+            _ => new Color(0.28f, 0.42f, 0.58f)
         };
-        Color groundCol = new(0.14f + 0.04f * (int)kind, 0.12f, 0.10f);
+        Color groundCol = kind == AgeUpSlideKind.NewbornCradleAndLight
+            ? new Color(0.18f, 0.14f, 0.11f)
+            : new Color(0.15f + 0.03f * (int)kind, 0.13f + 0.02f * (int)kind, 0.10f);
         Color orbCol = kind >= AgeUpSlideKind.ComingOfAgeOrbBond
             ? new Color(0.45f, 0.95f, 1.0f)
-            : new Color(0.95f, 0.92f, 0.68f);
+            : new Color(0.96f, 0.92f, 0.66f);
 
-        float orbCx = width * (0.35f + 0.3f * prng.NextFloat01());
-        float orbCy = height * 0.38f;
-        float orbR = kind >= AgeUpSlideKind.ComingOfAgeOrbBond ? 8.5f : 5.0f;
+        int groundTopY = (int)(height * 0.72f);
+        float orbCx = kind switch
+        {
+            AgeUpSlideKind.NewbornCradleAndLight => width * 0.52f,
+            AgeUpSlideKind.ToddlerFirstSteps => width * 0.38f,
+            AgeUpSlideKind.ChildhoodWonder => width * 0.60f,
+            AgeUpSlideKind.ApprenticeTraining => width * 0.62f,
+            AgeUpSlideKind.ComingOfAgeOrbBond => width * 0.60f,
+            _ => width * 0.63f
+        };
+        float orbCy = kind switch
+        {
+            AgeUpSlideKind.NewbornCradleAndLight => height * 0.34f,
+            AgeUpSlideKind.ToddlerFirstSteps => height * 0.40f,
+            AgeUpSlideKind.ChildhoodWonder => height * 0.34f,
+            AgeUpSlideKind.ApprenticeTraining => height * 0.36f,
+            AgeUpSlideKind.ComingOfAgeOrbBond => height * 0.32f,
+            _ => height * 0.28f
+        };
+        float orbR = kind >= AgeUpSlideKind.ComingOfAgeOrbBond ? 10.5f : 6.5f;
 
+        // 1. Sky, stars/ridge silhouettes, ground, and radial Orb light
         for (int y = 0; y < height; y++)
         {
             float v = y / (float)(height - 1);
-            Color rowBase = y > height * 0.68f ? groundCol : skyTop.Lerp(new Color(0.04f, 0.05f, 0.09f), v * 0.5f);
             for (int x = 0; x < width; x++)
             {
+                Color baseCol;
+                if (y >= groundTopY)
+                {
+                    float depth = (y - groundTopY) / (float)Math.Max(1, height - groundTopY);
+                    baseCol = groundCol.Lerp(new Color(0.06f, 0.05f, 0.05f), depth * 0.6f);
+                }
+                else
+                {
+                    baseCol = skyTop.Lerp(new Color(0.04f, 0.05f, 0.10f), v * 0.45f);
+                    if (kind == AgeUpSlideKind.OpenWorldDeparture)
+                    {
+                        float ridge = groundTopY - 8.0f - MathF.Abs(MathF.Sin(x * 0.055f + 0.7f)) * 12.0f - MathF.Sin(x * 0.13f) * 3.0f;
+                        if (y > ridge) baseCol = new Color(0.11f, 0.16f, 0.24f);
+                    }
+                    else if (kind == AgeUpSlideKind.NewbornCradleAndLight && (y < 6 || x < 10 || x > width - 11))
+                    {
+                        baseCol = new Color(0.10f, 0.08f, 0.07f); // Stone chamber framing
+                    }
+                }
+
                 float dx = x - orbCx;
                 float dy = y - orbCy;
                 float d = MathF.Sqrt(dx * dx + dy * dy);
                 float glow = MathF.Exp(-d / orbR);
-                float grain = (prng.NextFloat01() - 0.5f) * 0.03f;
-                Color px = rowBase.Lerp(orbCol, Math.Clamp(glow, 0.0f, 1.0f));
+                float core = d < 2.2f ? 1.0f : 0.0f;
+                float grain = (prng.NextFloat01() - 0.5f) * 0.025f;
+                Color px = baseCol.Lerp(orbCol, Math.Clamp(glow * 0.85f + core, 0.0f, 1.0f));
                 px.R = Math.Clamp(px.R + grain, 0.0f, 1.0f);
                 px.G = Math.Clamp(px.G + grain, 0.0f, 1.0f);
                 px.B = Math.Clamp(px.B + grain, 0.0f, 1.0f);
                 img.SetPixel(x, y, px);
             }
+        }
+
+        // 2. Character palette driven by active player morph weights
+        Color skinCol = _activePlayerMorphWeights.Race switch
+        {
+            HumanoidRace.Elf => new Color(0.92f, 0.84f, 0.75f),
+            HumanoidRace.Dwarf => new Color(0.84f, 0.64f, 0.50f),
+            HumanoidRace.Goblin => new Color(0.45f, 0.66f, 0.36f),
+            HumanoidRace.Giant => new Color(0.72f, 0.70f, 0.74f),
+            _ => new Color(0.86f, 0.69f, 0.56f)
+        };
+        Color hairCol = _activePlayerMorphWeights.Race switch
+        {
+            HumanoidRace.Elf => new Color(0.88f, 0.82f, 0.55f),
+            HumanoidRace.Dwarf => new Color(0.55f, 0.28f, 0.14f),
+            HumanoidRace.Goblin => new Color(0.16f, 0.22f, 0.14f),
+            _ => new Color(0.28f, 0.18f, 0.12f)
+        };
+        Color tunicCol = kind switch
+        {
+            AgeUpSlideKind.NewbornCradleAndLight => new Color(0.78f, 0.72f, 0.60f),
+            AgeUpSlideKind.ApprenticeTraining => new Color(0.48f, 0.34f, 0.22f),
+            AgeUpSlideKind.ComingOfAgeOrbBond => new Color(0.22f, 0.44f, 0.58f),
+            AgeUpSlideKind.OpenWorldDeparture => new Color(0.26f, 0.48f, 0.34f),
+            _ => new Color(0.32f, 0.42f, 0.60f)
+        };
+        Color darkCol = new(0.10f, 0.08f, 0.09f);
+        Color woodCol = new(0.44f, 0.28f, 0.16f);
+        Color stoneCol = new(0.36f, 0.38f, 0.42f);
+
+        void FillRect(int rx, int ry, int rw, int rh, Color col)
+        {
+            for (int yy = Math.Max(0, ry); yy < Math.Min(height, ry + rh); yy++)
+            {
+                for (int xx = Math.Max(0, rx); xx < Math.Min(width, rx + rw); xx++)
+                {
+                    img.SetPixel(xx, yy, col);
+                }
+            }
+        }
+
+        void DrawCharacterHead(int cx, int topY, int radius, bool lookRight)
+        {
+            FillRect(cx - radius, topY, radius * 2 + 1, radius * 2 + 1, skinCol);
+            FillRect(cx - radius, topY, radius * 2 + 1, Math.Max(2, radius / 2 + 1), hairCol);
+            if (_activePlayerMorphWeights.Race == HumanoidRace.Elf)
+            {
+                FillRect(cx - radius - 2, topY + radius / 2, 2, 2, skinCol);
+                FillRect(cx + radius + 1, topY + radius / 2, 2, 2, skinCol);
+            }
+            if (_activePlayerMorphWeights.Race == HumanoidRace.Dwarf && kind >= AgeUpSlideKind.ApprenticeTraining)
+            {
+                FillRect(cx - radius, topY + radius + 1, radius * 2 + 1, Math.Max(2, radius), hairCol);
+            }
+            int eyeX = lookRight ? cx + 1 : cx - 2;
+            FillRect(eyeX, topY + radius, 2, 2, darkCol);
+        }
+
+        // 3. Stage-specific scene props & character depiction
+        if (kind == AgeUpSlideKind.NewbornCradleAndLight)
+        {
+            // Wooden cradle with swaddled infant inside
+            int cradleX = 64;
+            int cradleY = groundTopY - 12;
+            FillRect(cradleX - 2, cradleY + 9, 32, 3, woodCol); // rockers
+            FillRect(cradleX, cradleY, 28, 10, woodCol);
+            FillRect(cradleX + 2, cradleY + 1, 24, 6, new Color(0.62f, 0.56f, 0.46f)); // pillow/bed
+            FillRect(cradleX + 8, cradleY + 2, 16, 6, tunicCol); // swaddle
+            FillRect(cradleX + 4, cradleY + 1, 7, 7, skinCol); // infant head
+            FillRect(cradleX + 4, cradleY + 1, 7, 2, hairCol);
+            FillRect(cradleX + 8, cradleY + 3, 2, 1, darkCol); // eye
+        }
+        else if (kind == AgeUpSlideKind.ToddlerFirstSteps)
+        {
+            // Stepping stone blocks + toddler reaching toward the orb
+            FillRect(68, groundTopY, 28, 6, stoneCol);
+            int cx = 78;
+            int feetY = groundTopY;
+            FillRect(cx - 2, feetY - 5, 2, 5, darkCol); // left leg
+            FillRect(cx + 1, feetY - 5, 2, 5, darkCol); // right leg
+            FillRect(cx - 3, feetY - 13, 7, 8, tunicCol); // torso
+            FillRect(cx - 6, feetY - 12, 3, 2, skinCol); // outstretched arm toward orb
+            FillRect(cx + 4, feetY - 11, 2, 4, skinCol);
+            DrawCharacterHead(cx, feetY - 21, 3, lookRight: false);
+        }
+        else if (kind == AgeUpSlideKind.ChildhoodWonder)
+        {
+            // Warm hearth glow on left, child gazing up at the orb on right
+            FillRect(26, groundTopY - 22, 18, 22, stoneCol);
+            FillRect(30, groundTopY - 12, 10, 12, new Color(0.95f, 0.48f, 0.14f));
+            int cx = 74;
+            int feetY = groundTopY;
+            FillRect(cx - 3, feetY - 8, 2, 8, darkCol);
+            FillRect(cx + 1, feetY - 8, 2, 8, darkCol);
+            FillRect(cx - 4, feetY - 19, 9, 11, tunicCol);
+            FillRect(cx + 5, feetY - 18, 4, 2, skinCol);
+            DrawCharacterHead(cx, feetY - 28, 4, lookRight: true);
+        }
+        else if (kind == AgeUpSlideKind.ApprenticeTraining)
+        {
+            // Stone anvil + apprentice holding pickaxe/hammer
+            FillRect(94, groundTopY - 8, 12, 8, stoneCol);
+            FillRect(91, groundTopY - 11, 18, 3, new Color(0.50f, 0.52f, 0.58f));
+            int cx = 74;
+            int feetY = groundTopY;
+            FillRect(cx - 4, feetY - 12, 3, 12, darkCol);
+            FillRect(cx + 1, feetY - 12, 3, 12, darkCol);
+            FillRect(cx - 5, feetY - 25, 11, 13, tunicCol);
+            FillRect(cx + 6, feetY - 24, 6, 2, skinCol);
+            FillRect(cx + 11, feetY - 30, 2, 10, woodCol); // tool shaft
+            FillRect(cx + 9, feetY - 31, 6, 2, new Color(0.75f, 0.78f, 0.85f)); // tool head
+            DrawCharacterHead(cx, feetY - 35, 4, lookRight: true);
+        }
+        else if (kind == AgeUpSlideKind.ComingOfAgeOrbBond)
+        {
+            // Young adult raising hand toward the radiant Orb with energy tether
+            int cx = 66;
+            int feetY = groundTopY;
+            FillRect(cx - 4, feetY - 15, 3, 15, darkCol);
+            FillRect(cx + 1, feetY - 15, 3, 15, darkCol);
+            FillRect(cx - 6, feetY - 31, 13, 16, tunicCol);
+            FillRect(cx + 7, feetY - 32, 7, 3, skinCol); // raised hand
+            DrawCharacterHead(cx, feetY - 41, 4, lookRight: true);
+
+            // Radiant bond tether between hand and orb
+            int hx = cx + 14;
+            int hy = feetY - 31;
+            int ox = (int)orbCx;
+            int oy = (int)orbCy;
+            for (int s = 0; s <= 16; s++)
+            {
+                float t = s / 16.0f;
+                int tx = (int)MathF.Round(hx + (ox - hx) * t);
+                int ty = (int)MathF.Round(hy + (oy - hy) * t);
+                FillRect(tx, ty, 2, 2, orbCol);
+            }
+        }
+        else
+        {
+            // OpenWorldDeparture: adult Hero with pack overlooking mountains & portal arch
+            FillRect(114, groundTopY - 28, 4, 28, stoneCol);
+            FillRect(130, groundTopY - 28, 4, 28, stoneCol);
+            FillRect(114, groundTopY - 32, 20, 4, stoneCol);
+            FillRect(118, groundTopY - 28, 12, 28, new Color(0.28f, 0.72f, 0.88f));
+
+            int cx = 62;
+            int feetY = groundTopY;
+            FillRect(cx - 4, feetY - 16, 3, 16, darkCol);
+            FillRect(cx + 1, feetY - 16, 3, 16, darkCol);
+            FillRect(cx - 9, feetY - 32, 4, 12, woodCol); // traveler pack
+            FillRect(cx - 5, feetY - 33, 11, 17, tunicCol);
+            FillRect(cx + 6, feetY - 30, 3, 10, skinCol);
+            DrawCharacterHead(cx, feetY - 43, 4, lookRight: true);
         }
 
         _ageUpSlideTexture = ImageTexture.CreateFromImage(img);

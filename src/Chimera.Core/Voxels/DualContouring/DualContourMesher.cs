@@ -153,87 +153,106 @@ public sealed class DualContourMesher : IVoxelMesher
         => SmoothVoxelSdfEvaluator.Evaluate27TapCornerDensity(volume, x, y, z);
 
     /// <summary>
-    /// Enforces crystallographic cleavage facets for exposed natural rock (igneous, sedimentary, metamorphic)
+    /// Enforces crisp crystallographic cleavage facets for exposed natural rock, ores, and gems
     /// while allowing soft soils and sediments to retain smooth organic curvature.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Vector3 QuantizeToCleavageFacet(Vector3 normal, MaterialId material)
     {
-        // Igneous crystalline rock (Granite, Basalt, Gabbro, Diorite, Andesite, Dacite, Rhyolite):
-        // Orthogonal joint snapping on steep/flat axes + angular faceted fracture planes on slanted crags
+        // Igneous crystalline rock (Granite, Basalt, Gabbro, Diorite, Andesite, Dacite, Rhyolite, Slade):
+        // Crisp joint snapping + finer 3-step angular cleavage fracture planes
         if (material == MaterialId.RockGranite || material == MaterialId.RockBasalt || material == MaterialId.RockGabbro ||
             material == MaterialId.RockDiorite || material == MaterialId.RockAndesite || material == MaterialId.RockDacite ||
-            material == MaterialId.RockRhyolite)
+            material == MaterialId.RockRhyolite || material == MaterialId.RockSlade)
         {
             float ax = MathF.Abs(normal.X);
             float ay = MathF.Abs(normal.Y);
             float az = MathF.Abs(normal.Z);
 
-            if (ay > 0.95f) return new Vector3(0f, MathF.Sign(normal.Y), 0f);
-            if (ax > 0.95f) return new Vector3(MathF.Sign(normal.X), 0f, 0f);
-            if (az > 0.95f) return new Vector3(0f, 0f, MathF.Sign(normal.Z));
+            if (ay > 0.90f) return new Vector3(0f, MathF.Sign(normal.Y), 0f);
+            if (ax > 0.90f) return new Vector3(MathF.Sign(normal.X), 0f, 0f);
+            if (az > 0.90f) return new Vector3(0f, 0f, MathF.Sign(normal.Z));
 
             Vector3 facet = new(
-                MathF.Round(normal.X * 2.0f) * 0.5f,
-                MathF.Round(normal.Y * 2.0f) * 0.5f,
-                MathF.Round(normal.Z * 2.0f) * 0.5f);
+                MathF.Round(normal.X * 3.0f) / 3.0f,
+                MathF.Round(normal.Y * 3.0f) / 3.0f,
+                MathF.Round(normal.Z * 3.0f) / 3.0f);
             float facetLenSq = facet.LengthSquared();
             if (facetLenSq > 1e-4f)
             {
                 facet /= MathF.Sqrt(facetLenSq);
-                return Vector3.Normalize(Vector3.Lerp(normal, facet, 0.48f));
+                return Vector3.Normalize(Vector3.Lerp(normal, facet, 0.78f));
             }
             return normal;
         }
 
-        // Obsidian: Conchoidal fracture scalpel facet
+        // Obsidian: Ultra-crisp conchoidal fracture scalpel facet
         if (material == MaterialId.RockObsidian)
         {
             Vector3 conchoidal = new(
-                MathF.Round(normal.X * 2.0f) * 0.5f,
-                MathF.Round(normal.Y * 2.0f) * 0.5f,
-                MathF.Round(normal.Z * 2.0f) * 0.5f);
+                MathF.Round(normal.X * 3.0f) / 3.0f,
+                MathF.Round(normal.Y * 3.0f) / 3.0f,
+                MathF.Round(normal.Z * 3.0f) / 3.0f);
             float lenSq = conchoidal.LengthSquared();
             return lenSq > 1e-4f ? (conchoidal / MathF.Sqrt(lenSq)) : normal;
         }
 
-        // Sedimentary rock (Limestone, Sandstone, Shale, Dolomite, Chalk, Mudstone, Chert):
-        // Flatter horizontal bedding ledges + sharper sub-vertical cliff risers
+        // Sedimentary & evaporite rock (Limestone, Sandstone, Shale, Dolomite, Chalk, Mudstone, Chert, Coal, Salt):
+        // Crisp horizontal bedding ledges + sharp faceted sub-vertical cliff risers
         if (material == MaterialId.RockLimestone || material == MaterialId.RockSandstone || material == MaterialId.RockShale ||
             material == MaterialId.RockDolomite || material == MaterialId.RockChalk || material == MaterialId.RockMudstone ||
-            material == MaterialId.RockChert)
+            material == MaterialId.RockChert || material == MaterialId.RockBituminousCoal || material == MaterialId.RockLignite ||
+            material == MaterialId.RockRockSalt)
         {
             float ay = MathF.Abs(normal.Y);
-            if (ay > 0.86f)
+            if (ay > 0.80f)
             {
-                return Vector3.Normalize(Vector3.Lerp(normal, new Vector3(0f, MathF.Sign(normal.Y), 0f), 0.52f));
+                return Vector3.Normalize(Vector3.Lerp(normal, new Vector3(0f, MathF.Sign(normal.Y), 0f), 0.74f));
             }
-            if (ay < 0.55f)
+            if (ay < 0.60f)
             {
-                Vector3 steepened = new(normal.X, normal.Y * 0.45f, normal.Z);
+                Vector3 steepened = new(
+                    MathF.Round(normal.X * 3.0f) / 3.0f,
+                    normal.Y * 0.30f,
+                    MathF.Round(normal.Z * 3.0f) / 3.0f);
                 float lenSq = steepened.LengthSquared();
                 if (lenSq > 1e-4f)
                 {
-                    return Vector3.Normalize(Vector3.Lerp(normal, steepened / MathF.Sqrt(lenSq), 0.42f));
+                    return Vector3.Normalize(Vector3.Lerp(normal, steepened / MathF.Sqrt(lenSq), 0.68f));
                 }
             }
             return normal;
         }
 
-        // Metamorphic rock (Slate, Gneiss, Schist, Quartzite, Marble, Phyllite): foliated cleavage facets
+        // Metamorphic rock (Slate, Gneiss, Schist, Quartzite, Marble, Phyllite): crisp foliated cleavage facets
         if (material == MaterialId.RockSlate || material == MaterialId.RockGneiss || material == MaterialId.RockSchist ||
             material == MaterialId.RockQuartzite || material == MaterialId.RockMarble || material == MaterialId.RockPhyllite)
         {
             Vector3 foliated = new(
-                MathF.Round(normal.X * 2.5f) * 0.4f,
-                MathF.Round(normal.Y * 2.5f) * 0.4f,
-                MathF.Round(normal.Z * 2.5f) * 0.4f);
+                MathF.Round(normal.X * 3.0f) / 3.0f,
+                MathF.Round(normal.Y * 3.0f) / 3.0f,
+                MathF.Round(normal.Z * 3.0f) / 3.0f);
             float lenSq = foliated.LengthSquared();
             if (lenSq > 1e-4f)
             {
-                return Vector3.Normalize(Vector3.Lerp(normal, foliated / MathF.Sqrt(lenSq), 0.36f));
+                return Vector3.Normalize(Vector3.Lerp(normal, foliated / MathF.Sqrt(lenSq), 0.72f));
             }
             return normal;
+        }
+
+        // Exposed Ores & Crystal Gems: crisp angular crystal/cleavage planes
+        MaterialCategory cat = MaterialRegistry.GetCategory(material);
+        if (cat == MaterialCategory.Ore || cat == MaterialCategory.Gem)
+        {
+            Vector3 crystal = new(
+                MathF.Round(normal.X * 3.0f) / 3.0f,
+                MathF.Round(normal.Y * 3.0f) / 3.0f,
+                MathF.Round(normal.Z * 3.0f) / 3.0f);
+            float lenSq = crystal.LengthSquared();
+            if (lenSq > 1e-4f)
+            {
+                return Vector3.Normalize(Vector3.Lerp(normal, crystal / MathF.Sqrt(lenSq), 0.76f));
+            }
         }
 
         // Natural terrain soils (Loam, Clay, Sand, Silt, Peat, Humus) & Snow: Retain smooth continuous curvature
@@ -242,6 +261,12 @@ public sealed class DualContourMesher : IVoxelMesher
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool IsRockCategory(MaterialCategory cat) => SmoothVoxelSdfEvaluator.IsRockCategory(cat);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsRockOrMineralCategory(MaterialCategory cat) =>
+        SmoothVoxelSdfEvaluator.IsRockCategory(cat) ||
+        cat == MaterialCategory.Ore ||
+        cat == MaterialCategory.Gem;
 
     // Search order of FindNearestNaturalSolid: the cell's own layer, then the floor below, then the layers above;
     // in each layer the cell corners (0, +1) before the outer ring (-1, +2).
@@ -450,7 +475,16 @@ public sealed class DualContourMesher : IVoxelMesher
         Span<Voxel> slab = ws.VoxelSlab.AsSpan();
         Span<float> rawDensities = ws.RawDensities.AsSpan();
         bool decoupleMicroCarved = enableMicroVoxelDetail && MicroBrickPool != null;
-        bool hasArchitectural = PopulateSlabAndRawDensities(queryVolume, slab, rawDensities, decoupleMicroCarved, out bool hasMicroCarved);
+        bool hasArchitectural = PopulateSlabAndRawDensities(
+            queryVolume,
+            slab,
+            rawDensities,
+            chunkWorldX,
+            chunkWorldY,
+            chunkWorldZ,
+            MicroBrickPool,
+            decoupleMicroCarved,
+            out bool hasArchitecturalMicroCarved);
 
         // Vectorized separable 27-tap [1, 2, 1]^3 / 64 density evaluation across all 18^3 corners (shared with SmoothVoxelSdfEvaluator).
         Span<float> cornerDensities = ws.CornerDensities.AsSpan();
@@ -477,6 +511,7 @@ public sealed class DualContourMesher : IVoxelMesher
 
                         int worldX = chunkWorldX + cx;
                         ref readonly Voxel center = ref slab[SlabIdx(cx, cy, cz)];
+                        if (center.IsMicroCarved && !IsArchitecturalVoxel(in center)) continue;
                         ref readonly Voxel below = ref slab[SlabIdx(cx, cy - 1, cz)];
                         ref readonly Voxel above = ref slab[SlabIdx(cx, cy + 1, cz)];
                         ref readonly Voxel nbNegX = ref slab[SlabIdx(cx - 1, cy, cz)];
@@ -601,10 +636,6 @@ public sealed class DualContourMesher : IVoxelMesher
                         }
 
                         bool isArch = false;
-                        Vector3 localOptimalPos = QefSolver.Solve(
-                            edgeIntersections, edgeNormals, crossingCount, Vector3.Zero, cellSize: 1.0f, isArchitectural: isArch);
-                        Vector3 optimalPos = cellMin + localOptimalPos;
-
                         MaterialId mat = sampleVoxel.Material;
                         MaterialCategory matCat = MaterialRegistry.GetCategory(mat);
                         bool isEarthSoil = mat == MaterialId.SoilLoam ||
@@ -612,11 +643,41 @@ public sealed class DualContourMesher : IVoxelMesher
                                            mat == MaterialId.SoilSilt ||
                                            mat == MaterialId.SoilPeat ||
                                            mat == MaterialId.SoilHumus;
-                        bool isNaturalRock = IsRockCategory(matCat);
+                        bool isNaturalRock = IsRockOrMineralCategory(matCat);
+                        float rockDampingScale = 0.18f;
+                        if (isNaturalRock && crossingCount >= 2)
+                        {
+                            Vector3 nSum = edgeNormals[0];
+                            float minDot = 1.0f;
+                            for (int k = 1; k < crossingCount; k++)
+                            {
+                                nSum += edgeNormals[k];
+                                float dot = Vector3.Dot(edgeNormals[0], edgeNormals[k]);
+                                if (dot < minDot) minDot = dot;
+                            }
+                            float meanNormLenSq = nSum.LengthSquared() / (crossingCount * crossingCount);
+                            bool isUnderOrThinNeck = minDot < 0.25f || meanNormLenSq < 0.45f || (nSum.Y < -0.15f * crossingCount);
+                            if (isUnderOrThinNeck)
+                            {
+                                // Smoothly stabilize QEF near mass centroid on thin rock overhang necks & half-open rock undersides
+                                float spread01 = Math.Clamp(1.0f - MathF.Sqrt(MathF.Max(0.0f, meanNormLenSq)), 0.0f, 1.0f);
+                                rockDampingScale = Math.Clamp(0.45f + spread01 * 0.75f, 0.45f, 1.15f);
+                            }
+                        }
+
+                        Vector3 localOptimalPos = QefSolver.Solve(
+                            edgeIntersections,
+                            edgeNormals,
+                            crossingCount,
+                            Vector3.Zero,
+                            cellSize: 1.0f,
+                            isArchitectural: isArch,
+                            dampingScale: isNaturalRock ? rockDampingScale : 1.0f);
+                        Vector3 optimalPos = cellMin + localOptimalPos;
 
                         Vector3 smoothNormal = EvaluateTrilinearNormalLocal(cornerDensities, x, y, z, localOptimalPos);
                         Vector3 normal = isNaturalRock
-                            ? Vector3.Normalize(Vector3.Lerp(smoothNormal, QuantizeToCleavageFacet(smoothNormal, mat), 0.42f))
+                            ? Vector3.Normalize(Vector3.Lerp(smoothNormal, QuantizeToCleavageFacet(smoothNormal, mat), 0.80f))
                             : smoothNormal;
 
                         float aboveShore = useContinuousSdf
@@ -799,7 +860,7 @@ public sealed class DualContourMesher : IVoxelMesher
             ws.FluidMesher.GenerateArchitecturalMeshOnly(chunk, outputMesh, queryVolume);
         }
 
-        if (hasMicroCarved && decoupleMicroCarved && MicroBrickPool != null)
+        if (hasArchitecturalMicroCarved && decoupleMicroCarved && MicroBrickPool != null)
         {
             EmitMicroVoxelBricksMesh(chunk, outputMesh, MicroBrickPool);
         }
@@ -821,9 +882,14 @@ public sealed class DualContourMesher : IVoxelMesher
                     {
                         if (fVerts[i].Y > seaTopLocalY - 0.99f && fVerts[i].Y < seaTopLocalY + 0.15f && fColors[i].Z > fColors[i].X)
                         {
-                            int vx = Math.Clamp((int)MathF.Floor(fVerts[i].X), 0, sizeX - 1);
-                            int vz = Math.Clamp((int)MathF.Floor(fVerts[i].Z), 0, sizeZ - 1);
-                            if (!slab[SlabIdx(vx, aboveLocalY, vz)].IsFluid)
+                            int cx = Math.Clamp((int)MathF.Round(fVerts[i].X), 0, sizeX);
+                            int cz = Math.Clamp((int)MathF.Round(fVerts[i].Z), 0, sizeZ);
+                            bool cornerHasFluidAbove =
+                                slab[SlabIdx(cx - 1, aboveLocalY, cz - 1)].IsFluid ||
+                                slab[SlabIdx(cx, aboveLocalY, cz - 1)].IsFluid ||
+                                slab[SlabIdx(cx - 1, aboveLocalY, cz)].IsFluid ||
+                                slab[SlabIdx(cx, aboveLocalY, cz)].IsFluid;
+                            if (!cornerHasFluidAbove)
                             {
                                 fVerts[i].Y = Math.Max(seaTopLocalY - 1.00f, fVerts[i].Y - 1.00f);
                             }
@@ -838,8 +904,12 @@ public sealed class DualContourMesher : IVoxelMesher
         IVoxelVolume queryVolume,
         Span<Voxel> slab,
         Span<float> rawDensities,
+        int chunkWorldX,
+        int chunkWorldY,
+        int chunkWorldZ,
+        CopyOnWriteMicroBrickPool? microBrickPool,
         bool decoupleMicroCarved,
-        out bool hasMicroCarved)
+        out bool hasArchitecturalMicroCarved)
     {
         if (queryVolume is ChunkNeighborhood cn)
         {
@@ -875,27 +945,38 @@ public sealed class DualContourMesher : IVoxelMesher
         }
 
         bool hasArchitectural = false;
-        hasMicroCarved = false;
-        for (int i = 0; i < SlabVolume; i++)
+        hasArchitecturalMicroCarved = false;
+        for (int sz = -1; sz <= VoxelChunk.SizeZ + 2; sz++)
         {
-            ref readonly Voxel v = ref slab[i];
-            if (!v.IsAir && v.IsMicroCarved)
+            for (int sy = -1; sy <= VoxelChunk.SizeY + 2; sy++)
             {
-                hasMicroCarved = true;
-                if (decoupleMicroCarved)
+                int rowIdx = SlabIdx(-1, sy, sz);
+                for (int sx = -1; sx <= VoxelChunk.SizeX + 2; sx++)
                 {
-                    rawDensities[i] = -1.0f;
-                    continue;
+                    int i = rowIdx + (sx + 1);
+                    ref readonly Voxel v = ref slab[i];
+                    if (!v.IsAir && IsArchitecturalVoxel(in v))
+                    {
+                        if (v.IsMicroCarved) hasArchitecturalMicroCarved = true;
+                        rawDensities[i] = -1.0f;
+                        hasArchitectural = true;
+                        continue;
+                    }
+
+                    // Natural terrain MicroCarved / compacted rubble cells remain in the smooth SDF field
+                    // using their micro-brick fill fraction so settled rubble & carved slopes transition smoothly.
+                    if (!v.IsAir && v.IsMicroCarved && microBrickPool != null &&
+                        microBrickPool.TryGetBrick(chunkWorldX + sx, chunkWorldY + sy, chunkWorldZ + sz, out MicroVoxelBrick8x8x8 brick, out _))
+                    {
+                        float fill = brick.MassFraction;
+                        rawDensities[i] = fill <= 0.0f
+                            ? -1.0f
+                            : Math.Clamp((fill * 2.0f) - 1.0f, -0.88f, SmoothVoxelSdfEvaluator.EvaluateRawDensity(in v));
+                        continue;
+                    }
+
+                    rawDensities[i] = SmoothVoxelSdfEvaluator.EvaluateRawDensity(in v);
                 }
-            }
-            if (!v.IsAir && IsArchitecturalVoxel(in v))
-            {
-                rawDensities[i] = -1.0f;
-                hasArchitectural = true;
-            }
-            else
-            {
-                rawDensities[i] = SmoothVoxelSdfEvaluator.EvaluateRawDensity(in v);
             }
         }
 
@@ -904,7 +985,9 @@ public sealed class DualContourMesher : IVoxelMesher
 
     /// <summary>
     /// Emits true 12.5 cm (<see cref="MicroVoxelBrick8x8x8"/>) culled sub-voxel geometry directly into
-    /// <paramref name="outputMesh"/> for foveal Level-0 chunks with zero steady-state GC allocation.
+    /// <paramref name="outputMesh"/> for architectural / timber <see cref="VoxelFlags.MicroCarved"/> cells
+    /// in foveal Level-0 chunks with zero steady-state GC allocation. Natural terrain rubble &amp; carved earth
+    /// mesh smoothly via the Dual Contouring SDF field.
     /// </summary>
     private static void EmitMicroVoxelBricksMesh(VoxelChunk chunk, ChunkMeshData outputMesh, CopyOnWriteMicroBrickPool pool)
     {
@@ -921,7 +1004,7 @@ public sealed class DualContourMesher : IVoxelMesher
                 for (int x = 0; x < VoxelChunk.SizeX; x++)
                 {
                     Voxel v = chunk.GetVoxel(x, y, z);
-                    if (!v.IsSolid || !v.IsMicroCarved)
+                    if (!v.IsSolid || !v.IsMicroCarved || !IsArchitecturalVoxel(in v))
                     {
                         continue;
                     }
@@ -1012,16 +1095,20 @@ public sealed class DualContourMesher : IVoxelMesher
 
         if ((d0 > 0f) != (d1 > 0f))
         {
+            Voxel sampleVoxel = slab[SlabIdx(x, y, z)];
+            if (sampleVoxel.IsAir) sampleVoxel = slab[SlabIdx(x + dx, y + dy, z + dz)];
+            bool isRockEdge = IsRockOrMineralCategory(MaterialRegistry.GetCategory(sampleVoxel.Material));
+
             float denom = d1 - d0;
-            float t = MathF.Abs(denom) > 1e-5f ? Math.Clamp(-d0 / denom, 0.05f, 0.95f) : 0.5f;
+            float clampMin = isRockEdge ? 0.02f : 0.05f;
+            float clampMax = isRockEdge ? 0.98f : 0.95f;
+            float t = MathF.Abs(denom) > 1e-5f ? Math.Clamp(-d0 / denom, clampMin, clampMax) : 0.5f;
 
             Vector3 localP0 = new(x - cellX, y - cellY, z - cellZ);
             Vector3 localIntersection = localP0 + t * new Vector3(dx, dy, dz);
 
             intersections[count] = localIntersection;
             Vector3 rawNormal = EvaluateTrilinearNormalLocal(cornerDensities, cellX, cellY, cellZ, localIntersection);
-            Voxel sampleVoxel = slab[SlabIdx(x, y, z)];
-            if (sampleVoxel.IsAir) sampleVoxel = slab[SlabIdx(x + dx, y + dy, z + dz)];
             normals[count] = QuantizeToCleavageFacet(rawNormal, sampleVoxel.Material);
             count++;
         }
@@ -1210,13 +1297,13 @@ public sealed class DualContourMesher : IVoxelMesher
         Vector3 ab = b - a;
         Vector3 ac = c - a;
         float crossLenSq = Vector3.Cross(ab, ac).LengthSquared();
-        if (crossLenSq < 1e-7f)
+        if (crossLenSq < 1e-9f)
         {
             return true;
         }
         float maxLenSq = MathF.Max(ab.LengthSquared(), MathF.Max(ac.LengthSquared(), Vector3.DistanceSquared(b, c)));
-        // Reject needle-thin slivers (aspect ratio > ~200:1) that cause dark grazing artifacts
-        return crossLenSq < (maxLenSq * maxLenSq * 2.5e-5f);
+        // Reject only extreme needle-thin slivers (aspect ratio > ~500:1) so valid overhang/edge quads are preserved
+        return crossLenSq < (maxLenSq * maxLenSq * 4.0e-6f);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1231,8 +1318,10 @@ public sealed class DualContourMesher : IVoxelMesher
     {
         bool tri1Valid = c0 != c1 && c1 != c2 && c2 != c0;
         bool tri2Valid = c0 != c2 && c2 != c3 && c3 != c0;
+        bool alt1Valid = c0 != c1 && c1 != c3 && c3 != c0;
+        bool alt2Valid = c1 != c2 && c2 != c3 && c3 != c1;
 
-        if (!tri1Valid && !tri2Valid)
+        if (!tri1Valid && !tri2Valid && !alt1Valid && !alt2Valid)
         {
             eliminatedTriangles += 2;
             return;
@@ -1243,7 +1332,8 @@ public sealed class DualContourMesher : IVoxelMesher
         ref readonly DualContourVertex v2 = ref ws.VertexBuffer[c2];
         ref readonly DualContourVertex v3 = ref ws.VertexBuffer[c3];
 
-        float maxEdge = enableLevel2 ? 4.6f : (enableAdaptiveCollapse ? 2.6f : 2.4f);
+        // Bound check matches true adjacent cell/octant diagonals so valid overhang/collapsed quads are never dropped
+        float maxEdge = enableLevel2 ? 10.2f : (enableAdaptiveCollapse ? 5.2f : 2.8f);
         float maxEdgeDistSq = maxEdge * maxEdge;
         if (Vector3.DistanceSquared(v0.Position, v1.Position) > maxEdgeDistSq ||
             Vector3.DistanceSquared(v1.Position, v2.Position) > maxEdgeDistSq ||
@@ -1261,13 +1351,88 @@ public sealed class DualContourMesher : IVoxelMesher
         {
             tri2Valid = false;
         }
-        if (!tri1Valid && !tri2Valid)
+
+        // If primary diagonal (c0-c2) drops a triangle (e.g. collinear crease on half-open rock),
+        // evaluate alternate diagonal (c1-c3) and prefer whichever diagonal yields more valid triangles.
+        bool useAltDiagonal = false;
+        int primaryCount = (tri1Valid ? 1 : 0) + (tri2Valid ? 1 : 0);
+        if (primaryCount < 2)
+        {
+            if (alt1Valid && IsDegenerateSliver(in v0.Position, in v1.Position, in v3.Position))
+            {
+                alt1Valid = false;
+            }
+            if (alt2Valid && IsDegenerateSliver(in v1.Position, in v2.Position, in v3.Position))
+            {
+                alt2Valid = false;
+            }
+            int altCount = (alt1Valid ? 1 : 0) + (alt2Valid ? 1 : 0);
+            if (altCount > primaryCount)
+            {
+                useAltDiagonal = true;
+            }
+        }
+
+        if (!useAltDiagonal && primaryCount == 0)
         {
             eliminatedTriangles += 2;
             return;
         }
 
         ws.EnsureIndexCapacity(indexCount + 6);
+
+        if (useAltDiagonal)
+        {
+            if (solidToAir)
+            {
+                if (alt1Valid)
+                {
+                    ws.IndexBuffer[indexCount++] = c0;
+                    ws.IndexBuffer[indexCount++] = c3;
+                    ws.IndexBuffer[indexCount++] = c1;
+                }
+                else
+                {
+                    eliminatedTriangles++;
+                }
+
+                if (alt2Valid)
+                {
+                    ws.IndexBuffer[indexCount++] = c1;
+                    ws.IndexBuffer[indexCount++] = c3;
+                    ws.IndexBuffer[indexCount++] = c2;
+                }
+                else
+                {
+                    eliminatedTriangles++;
+                }
+            }
+            else
+            {
+                if (alt1Valid)
+                {
+                    ws.IndexBuffer[indexCount++] = c0;
+                    ws.IndexBuffer[indexCount++] = c1;
+                    ws.IndexBuffer[indexCount++] = c3;
+                }
+                else
+                {
+                    eliminatedTriangles++;
+                }
+
+                if (alt2Valid)
+                {
+                    ws.IndexBuffer[indexCount++] = c1;
+                    ws.IndexBuffer[indexCount++] = c2;
+                    ws.IndexBuffer[indexCount++] = c3;
+                }
+                else
+                {
+                    eliminatedTriangles++;
+                }
+            }
+            return;
+        }
 
         if (solidToAir)
         {

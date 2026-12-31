@@ -82,7 +82,7 @@ public partial class MainWorld
             ReleaseHistomapModalLock();
         };
 
-        if (!_isAutomatedCaptureRun && DisplayServer.GetName() != "headless")
+        if (!_isRadialHollowEarthMode && !_isAutomatedCaptureRun && DisplayServer.GetName() != "headless" && !ShouldSuppressBirthChronicleIntro())
         {
             OpenHistomapModalLock();
         }
@@ -91,6 +91,12 @@ public partial class MainWorld
     public void ToggleHistomapOverlay()
     {
         if (_histomapOverlay == null) return;
+        if (_isRadialHollowEarthMode)
+        {
+            _histomapOverlay.HideOverlay();
+            ReleaseHistomapModalLock();
+            return;
+        }
         if (_histomapOverlay.IsOpen)
         {
             _histomapOverlay.HideOverlay();
@@ -116,15 +122,12 @@ public partial class MainWorld
     private void ReleaseHistomapModalLock()
     {
         _isPaused = false;
-        if (_cameraController != null)
-        {
-            _cameraController.IsUiModalOpen = false;
-        }
-        Input.MouseMode = Input.MouseModeEnum.Captured;
+        SyncPreSpawnGateInputLock();
     }
 
     private void ApplyPlayerMorphWeights()
     {
+        _renderedSlideIndex = byte.MaxValue;
         _cameraController?.ApplyHeroMorphWeights(in _activePlayerMorphWeights);
 
         var heroRig = GetNodeOrNull<Node3D>("HeroVisualRig");

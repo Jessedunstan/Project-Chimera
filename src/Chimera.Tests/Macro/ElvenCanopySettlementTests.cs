@@ -920,7 +920,9 @@ public sealed class ElvenCanopySettlementTests
         ElvenCanopySettlement? settlement = ElvenCanopySettlement.CreateForNearestGrove(TestSeed, stratigraphy, bank, 0, 0, maxRadiusChunks: 400);
         Assert.NotNull(settlement);
         Assert.Equal(2, settlement!.TreeCount);
-        Assert.Equal(new GiantRedwoodSite(344, 91, -2968, 80), settlement.GetTree(0));
+        int expectedSurfY = stratigraphy.GetSurfaceElevation(344, -2968);
+        Assert.True(expectedSurfY > stratigraphy.SeaLevelY);
+        Assert.Equal(new GiantRedwoodSite(344, expectedSurfY, -2968, 80), settlement.GetTree(0));
         Assert.Equal(TestSeed, settlement.WorldSeed);
     }
 }
