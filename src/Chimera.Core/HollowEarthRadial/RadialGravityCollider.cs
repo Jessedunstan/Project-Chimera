@@ -303,7 +303,32 @@ public static class RadialGravityCollider
         ref RadialBodyState body,
         in RadialInput input,
         float gravityAccel = DefaultGravityAccel,
-        float gravitySign = 1.0f)
+        float gravitySign = 1.0f) =>
+        StepCore(world, sphereCenter, ref body, in input, floraField: null, gravityAccel, gravitySign);
+
+    /// <summary>
+    /// Advances <paramref name="body"/> by one fixed 60Hz tick (<see cref="Dt"/>) under radial gravity
+    /// with physical collision against solid voxels and <see cref="RadialFloraField.AllTrees"/> trunks and
+    /// giant mushrooms (excluding leaves and fern bushes). Allocates 0 bytes.
+    /// </summary>
+    public static void Step(
+        IVoxelVolume world,
+        Vector3 sphereCenter,
+        RadialFloraField? floraField,
+        ref RadialBodyState body,
+        in RadialInput input,
+        float gravityAccel = DefaultGravityAccel,
+        float gravitySign = 1.0f) =>
+        StepCore(world, sphereCenter, ref body, in input, floraField, gravityAccel, gravitySign);
+
+    private static void StepCore(
+        IVoxelVolume world,
+        Vector3 sphereCenter,
+        ref RadialBodyState body,
+        in RadialInput input,
+        RadialFloraField? floraField,
+        float gravityAccel,
+        float gravitySign)
     {
         ArgumentNullException.ThrowIfNull(world);
 
@@ -384,6 +409,16 @@ public static class RadialGravityCollider
         bool hitWall = false;
         bool steppedUp = false;
 
+        ReadOnlySpan<RadialTreeInstance> floraTrees = floraField != null
+            ? floraField.AllTrees
+            : ReadOnlySpan<RadialTreeInstance>.Empty;
+        Span<int> nearbyFloraBuf = stackalloc int[32];
+        float floraQueryPad = (MathF.Abs(vUp) * Dt) + (input.MoveSpeed * Dt) + stepHeight + 2.0f;
+        int nearbyFloraCount = floraTrees.IsEmpty
+            ? 0
+            : GatherNearbyCollidableFlora(floraTrees, pos, height, radius, floraQueryPad, nearbyFloraBuf);
+        ReadOnlySpan<int> nearbyFlora = nearbyFloraBuf.Slice(0, nearbyFloraCount);
+
         // --- Phase 1: Swept radial motion along local (up / +gDir) ---
         float dUp = vUp * Dt;
         float maxSubDist = MathF.Max(0.05f, radius * 0.45f);
@@ -395,6 +430,8 @@ public static class RadialGravityCollider
             pos += up * subUp;
             ResolveCapsuleOverlaps(
                 world,
+                floraTrees,
+                nearbyFlora,
                 ref pos,
                 up,
                 radius,
@@ -430,6 +467,8 @@ public static class RadialGravityCollider
             Vector3 resolvedProbe = probePos;
             ResolveCapsuleOverlaps(
                 world,
+                floraTrees,
+                nearbyFlora,
                 ref resolvedProbe,
                 up,
                 radius,
@@ -465,6 +504,8 @@ public static class RadialGravityCollider
                 Vector3 directPos = pos + subDelta;
                 ResolveCapsuleOverlaps(
                     world,
+                    floraTrees,
+                    nearbyFlora,
                     ref directPos,
                     up,
                     radius,
@@ -489,6 +530,8 @@ public static class RadialGravityCollider
                 {
                     if (TryRadialStepUp(
                         world,
+                        floraTrees,
+                        nearbyFlora,
                         pos,
                         subDelta,
                         subDeltaDir,
@@ -752,7 +795,19 @@ public static class RadialGravityCollider
         float gravityAccel = DefaultGravityAccel)
     {
         var evaluator = new HollowSphereSdfEvaluator(in config);
-        StepSmoothCore(world, in evaluator, ref body, in input, gravityAccel);
+        StepSmoothCore(world, in evaluator, floraField: null, ref body, in input, gravityAccel);
+    }
+
+    public static void StepSmooth(
+        IVoxelVolume world,
+        in HollowSphereConfig config,
+        RadialFloraField? floraField,
+        ref RadialBodyState body,
+        in RadialInput input,
+        float gravityAccel = DefaultGravityAccel)
+    {
+        var evaluator = new HollowSphereSdfEvaluator(in config);
+        StepSmoothCore(world, in evaluator, floraField, ref body, in input, gravityAccel);
     }
 
     /// <summary>
@@ -768,7 +823,19 @@ public static class RadialGravityCollider
         float gravityAccel = DefaultGravityAccel)
     {
         var evaluator = new PlanetoidSdfEvaluator(in config);
-        StepSmoothCore(world, in evaluator, ref body, in input, gravityAccel);
+        StepSmoothCore(world, in evaluator, floraField: null, ref body, in input, gravityAccel);
+    }
+
+    public static void StepSmooth(
+        IVoxelVolume world,
+        in PlanetoidConfig config,
+        RadialFloraField? floraField,
+        ref RadialBodyState body,
+        in RadialInput input,
+        float gravityAccel = DefaultGravityAccel)
+    {
+        var evaluator = new PlanetoidSdfEvaluator(in config);
+        StepSmoothCore(world, in evaluator, floraField, ref body, in input, gravityAccel);
     }
 
     /// <summary>
@@ -784,12 +851,26 @@ public static class RadialGravityCollider
         float gravityAccel = DefaultGravityAccel)
     {
         var evaluator = new CompositeHollowEarthSdfEvaluator(in hollowConfig, in planetoids);
-        StepSmoothCore(world, in evaluator, ref body, in input, gravityAccel);
+        StepSmoothCore(world, in evaluator, floraField: null, ref body, in input, gravityAccel);
+    }
+
+    public static void StepSmooth(
+        IVoxelVolume world,
+        in HollowSphereConfig hollowConfig,
+        in FloatingPlanetoidField planetoids,
+        RadialFloraField? floraField,
+        ref RadialBodyState body,
+        in RadialInput input,
+        float gravityAccel = DefaultGravityAccel)
+    {
+        var evaluator = new CompositeHollowEarthSdfEvaluator(in hollowConfig, in planetoids);
+        StepSmoothCore(world, in evaluator, floraField, ref body, in input, gravityAccel);
     }
 
     private static void StepSmoothCore<TSdf>(
         IVoxelVolume world,
         in TSdf sdfEvaluator,
+        RadialFloraField? floraField,
         ref RadialBodyState body,
         in RadialInput input,
         float gravityAccel)
@@ -872,6 +953,16 @@ public static class RadialGravityCollider
         bool steppedUp = false;
         Vector3 contactNormal = up;
 
+        ReadOnlySpan<RadialTreeInstance> floraTrees = floraField != null
+            ? floraField.AllTrees
+            : ReadOnlySpan<RadialTreeInstance>.Empty;
+        Span<int> nearbyFloraBuf = stackalloc int[32];
+        float floraQueryPad = (MathF.Abs(vUp) * Dt) + (input.MoveSpeed * Dt) + stepHeight + 2.0f;
+        int nearbyFloraCount = floraTrees.IsEmpty
+            ? 0
+            : GatherNearbyCollidableFlora(floraTrees, pos, height, radius, floraQueryPad, nearbyFloraBuf);
+        ReadOnlySpan<int> nearbyFlora = nearbyFloraBuf.Slice(0, nearbyFloraCount);
+
         // --- Phase 1: Swept radial motion along local (up / +gDir) ---
         float dUp = vUp * Dt;
         float maxSubDist = MathF.Max(0.05f, radius * 0.45f);
@@ -884,6 +975,8 @@ public static class RadialGravityCollider
             ResolveSmoothCapsuleOverlaps(
                 world,
                 in sdfEvaluator,
+                floraTrees,
+                nearbyFlora,
                 ref pos,
                 up,
                 radius,
@@ -951,6 +1044,8 @@ public static class RadialGravityCollider
                 ResolveSmoothCapsuleOverlaps(
                     world,
                     in sdfEvaluator,
+                    floraTrees,
+                    nearbyFlora,
                     ref directPos,
                     up,
                     radius,
@@ -978,6 +1073,8 @@ public static class RadialGravityCollider
                     if (TrySmoothStepUp(
                         world,
                         in sdfEvaluator,
+                        floraTrees,
+                        nearbyFlora,
                         pos,
                         stepDelta,
                         subDeltaDir,
@@ -1139,6 +1236,8 @@ public static class RadialGravityCollider
 
     private static bool TryRadialStepUp(
         IVoxelVolume world,
+        ReadOnlySpan<RadialTreeInstance> floraTrees,
+        ReadOnlySpan<int> nearbyFlora,
         Vector3 startPos,
         Vector3 subDelta,
         Vector3 subDeltaDir,
@@ -1164,7 +1263,7 @@ public static class RadialGravityCollider
         for (int i = 0; i < liftSteps; i++)
         {
             lifted += up * liftInc;
-            ResolveCapsuleOverlaps(world, ref lifted, up, radius, height, out _, out bool liftCeiling, out _);
+            ResolveCapsuleOverlaps(world, floraTrees, nearbyFlora, ref lifted, up, radius, height, out _, out bool liftCeiling, out _);
             if (liftCeiling)
             {
                 break;
@@ -1182,7 +1281,7 @@ public static class RadialGravityCollider
         for (int p = 1; p <= 3; p++)
         {
             Vector3 probePos = lifted + (subDeltaDir * (probeDist * (p / 3.0f)));
-            if (OverlapsSolidVoxel(world, probePos, up, radius, height))
+            if (OverlapsSolidVoxel(world, floraTrees, nearbyFlora, probePos, up, radius, height))
             {
                 return false;
             }
@@ -1190,7 +1289,7 @@ public static class RadialGravityCollider
 
         // 2. Advance tangentially at the lifted elevation.
         lifted += subDelta;
-        ResolveCapsuleOverlaps(world, ref lifted, up, radius, height, out bool advGrounded, out _, out _);
+        ResolveCapsuleOverlaps(world, floraTrees, nearbyFlora, ref lifted, up, radius, height, out bool advGrounded, out _, out _);
 
         float liftedProgress = Vector3.Dot(lifted - startPos, subDeltaDir);
         if (liftedProgress <= directProgress + 1e-4f || liftedProgress < subDeltaLen * 0.35f)
@@ -1207,7 +1306,7 @@ public static class RadialGravityCollider
         for (int i = 0; i < dropSteps; i++)
         {
             Vector3 next = lifted + (gDir * dropInc);
-            if (!OverlapsSolidVoxel(world, next, up, radius, height))
+            if (!OverlapsSolidVoxel(world, floraTrees, nearbyFlora, next, up, radius, height))
             {
                 lifted = next;
                 continue;
@@ -1218,7 +1317,7 @@ public static class RadialGravityCollider
             for (int b = 0; b < 5; b++)
             {
                 float mid = 0.5f * (lo + hi);
-                if (OverlapsSolidVoxel(world, lifted + (gDir * mid), up, radius, height))
+                if (OverlapsSolidVoxel(world, floraTrees, nearbyFlora, lifted + (gDir * mid), up, radius, height))
                 {
                     hi = mid;
                 }
@@ -1252,6 +1351,8 @@ public static class RadialGravityCollider
 
     private static bool OverlapsSolidVoxel(
         IVoxelVolume world,
+        ReadOnlySpan<RadialTreeInstance> floraTrees,
+        ReadOnlySpan<int> nearbyFlora,
         Vector3 pos,
         Vector3 up,
         float radius,
@@ -1260,6 +1361,11 @@ public static class RadialGravityCollider
         float segLen = MathF.Max(0.0f, height - (2.0f * radius));
         Vector3 segA = pos + (up * radius);
         Vector3 segB = segA + (up * segLen);
+
+        if (!nearbyFlora.IsEmpty && OverlapsFloraColliders(floraTrees, nearbyFlora, segA, segB, radius))
+        {
+            return true;
+        }
 
         float minX = MathF.Min(segA.X, segB.X) - radius - Skin;
         float maxX = MathF.Max(segA.X, segB.X) + radius + Skin;
@@ -1301,6 +1407,8 @@ public static class RadialGravityCollider
 
     private static void ResolveCapsuleOverlaps(
         IVoxelVolume world,
+        ReadOnlySpan<RadialTreeInstance> floraTrees,
+        ReadOnlySpan<int> nearbyFlora,
         ref Vector3 pos,
         Vector3 up,
         float radius,
@@ -1383,6 +1491,26 @@ public static class RadialGravityCollider
                             }
                         }
                     }
+                }
+            }
+
+            if (!nearbyFlora.IsEmpty)
+            {
+                Vector3 dummyNormal = up;
+                float floraPen = ResolveFloraCapsuleOverlaps(
+                    floraTrees,
+                    nearbyFlora,
+                    ref pos,
+                    up,
+                    radius,
+                    height,
+                    ref hitGround,
+                    ref hitCeiling,
+                    ref accumulatedWallPush,
+                    ref dummyNormal);
+                if (floraPen > maxPenetration)
+                {
+                    maxPenetration = floraPen;
                 }
             }
 
@@ -1546,6 +1674,8 @@ public static class RadialGravityCollider
     private static bool TrySmoothStepUp<TSdf>(
         IVoxelVolume world,
         in TSdf sdfEvaluator,
+        ReadOnlySpan<RadialTreeInstance> floraTrees,
+        ReadOnlySpan<int> nearbyFlora,
         Vector3 startPos,
         Vector3 subDelta,
         Vector3 subDeltaDir,
@@ -1573,7 +1703,7 @@ public static class RadialGravityCollider
         for (int i = 0; i < liftSteps; i++)
         {
             lifted += up * liftInc;
-            ResolveSmoothCapsuleOverlaps(world, in sdfEvaluator, ref lifted, up, radius, height, out _, out bool liftCeiling, out _, out _);
+            ResolveSmoothCapsuleOverlaps(world, in sdfEvaluator, floraTrees, nearbyFlora, ref lifted, up, radius, height, out _, out bool liftCeiling, out _, out _);
             if (liftCeiling)
             {
                 break;
@@ -1590,14 +1720,14 @@ public static class RadialGravityCollider
         for (int p = 1; p <= 3; p++)
         {
             Vector3 probePos = lifted + (subDeltaDir * (probeDist * (p / 3.0f)));
-            if (OverlapsSmoothSurface(world, in sdfEvaluator, probePos, up, radius, height))
+            if (OverlapsSmoothSurface(world, in sdfEvaluator, floraTrees, nearbyFlora, probePos, up, radius, height))
             {
                 return false;
             }
         }
 
         lifted += subDelta;
-        ResolveSmoothCapsuleOverlaps(world, in sdfEvaluator, ref lifted, up, radius, height, out bool advGrounded, out _, out _, out Vector3 advNormal);
+        ResolveSmoothCapsuleOverlaps(world, in sdfEvaluator, floraTrees, nearbyFlora, ref lifted, up, radius, height, out bool advGrounded, out _, out _, out Vector3 advNormal);
 
         float liftedProgress = Vector3.Dot(lifted - startPos, subDeltaDir);
         if (liftedProgress <= directProgress + 1e-4f || liftedProgress < subDeltaLen * 0.35f)
@@ -1614,7 +1744,7 @@ public static class RadialGravityCollider
         for (int i = 0; i < dropSteps; i++)
         {
             Vector3 next = lifted + (gDir * dropInc);
-            if (!OverlapsSmoothSurface(world, in sdfEvaluator, next, up, radius, height))
+            if (!OverlapsSmoothSurface(world, in sdfEvaluator, floraTrees, nearbyFlora, next, up, radius, height))
             {
                 lifted = next;
                 continue;
@@ -1625,7 +1755,7 @@ public static class RadialGravityCollider
             for (int b = 0; b < 5; b++)
             {
                 float mid = 0.5f * (lo + hi);
-                if (OverlapsSmoothSurface(world, in sdfEvaluator, lifted + (gDir * mid), up, radius, height))
+                if (OverlapsSmoothSurface(world, in sdfEvaluator, floraTrees, nearbyFlora, lifted + (gDir * mid), up, radius, height))
                 {
                     hi = mid;
                 }
@@ -1636,7 +1766,7 @@ public static class RadialGravityCollider
             }
 
             lifted += gDir * lo;
-            ResolveSmoothCapsuleOverlaps(world, in sdfEvaluator, ref lifted, up, radius, height, out bool snapGrounded, out _, out _, out Vector3 snapNormal);
+            ResolveSmoothCapsuleOverlaps(world, in sdfEvaluator, floraTrees, nearbyFlora, ref lifted, up, radius, height, out bool snapGrounded, out _, out _, out Vector3 snapNormal);
             landed = snapGrounded || true;
             landedNormal = snapNormal;
             break;
@@ -1663,6 +1793,8 @@ public static class RadialGravityCollider
     private static bool OverlapsSmoothSurface<TSdf>(
         IVoxelVolume world,
         in TSdf sdfEvaluator,
+        ReadOnlySpan<RadialTreeInstance> floraTrees,
+        ReadOnlySpan<int> nearbyFlora,
         Vector3 pos,
         Vector3 up,
         float radius,
@@ -1671,6 +1803,12 @@ public static class RadialGravityCollider
     {
         float segLen = MathF.Max(0.0f, height - (2.0f * radius));
         Vector3 segA = pos + (up * radius);
+        Vector3 segB = segA + (up * segLen);
+        if (!nearbyFlora.IsEmpty && OverlapsFloraColliders(floraTrees, nearbyFlora, segA, segB, radius))
+        {
+            return true;
+        }
+
         const int SampleCount = 4;
 
         for (int i = 0; i < SampleCount; i++)
@@ -1690,6 +1828,8 @@ public static class RadialGravityCollider
     private static void ResolveSmoothCapsuleOverlaps<TSdf>(
         IVoxelVolume world,
         in TSdf sdfEvaluator,
+        ReadOnlySpan<RadialTreeInstance> floraTrees,
+        ReadOnlySpan<int> nearbyFlora,
         ref Vector3 pos,
         Vector3 up,
         float radius,
@@ -1758,6 +1898,25 @@ public static class RadialGravityCollider
                         hitGround = true;
                         dominantGroundNormal = normal;
                     }
+                }
+            }
+
+            if (!nearbyFlora.IsEmpty)
+            {
+                float floraPen = ResolveFloraCapsuleOverlaps(
+                    floraTrees,
+                    nearbyFlora,
+                    ref pos,
+                    up,
+                    radius,
+                    height,
+                    ref hitGround,
+                    ref hitCeiling,
+                    ref accumulatedWallPush,
+                    ref dominantGroundNormal);
+                if (floraPen > maxPenetration)
+                {
+                    maxPenetration = floraPen;
                 }
             }
 
@@ -1919,6 +2078,488 @@ public static class RadialGravityCollider
         {
             normal = sdfEvaluator.EvaluateSdfNormal(p);
         }
+    }
+
+    /// <summary>
+    /// Resolves solid physical capsule collisions against <see cref="RadialFloraField.AllTrees"/> trunks and
+    /// giant mushroom stems/caps (excluding leaves, fern bushes, and creature legs). Allocates 0 bytes.
+    /// </summary>
+    public static void ResolveFloraCollisions(RadialFloraField? floraField, ref RadialBodyState body)
+    {
+        if (floraField == null || floraField.Count == 0)
+        {
+            return;
+        }
+
+        ReadOnlySpan<RadialTreeInstance> floraTrees = floraField.AllTrees;
+        float radius = body.Radius > 0.05f ? body.Radius : DefaultRadius;
+        float height = body.Height >= (radius * 2.0f) + 0.05f ? body.Height : DefaultHeight;
+        Vector3 up = body.Up.LengthSquared() > 1e-6f ? Vector3.Normalize(body.Up) : -Vector3.UnitX;
+
+        Span<int> nearbyBuf = stackalloc int[32];
+        int nearbyCount = GatherNearbyCollidableFlora(floraTrees, body.Position, height, radius, 2.0f, nearbyBuf);
+        if (nearbyCount == 0)
+        {
+            return;
+        }
+
+        ReadOnlySpan<int> nearby = nearbyBuf.Slice(0, nearbyCount);
+        bool hitGround = body.IsGrounded;
+        bool hitCeiling = body.HitCeiling;
+        Vector3 wallPush = Vector3.Zero;
+        Vector3 groundNormal = body.SurfaceNormal.LengthSquared() > 1e-6f ? body.SurfaceNormal : up;
+        Vector3 pos = body.Position;
+
+        for (int iter = 0; iter < OverlapSolverIterations; iter++)
+        {
+            float pen = ResolveFloraCapsuleOverlaps(
+                floraTrees,
+                nearby,
+                ref pos,
+                up,
+                radius,
+                height,
+                ref hitGround,
+                ref hitCeiling,
+                ref wallPush,
+                ref groundNormal);
+            if (pen < 1e-5f)
+            {
+                break;
+            }
+        }
+
+        body.Position = pos;
+        body.SurfaceNormal = groundNormal;
+        if (hitGround) body.Flags |= RadialCollisionFlags.Grounded;
+        if (hitCeiling) body.Flags |= RadialCollisionFlags.Ceiling;
+        if (wallPush.LengthSquared() > 1e-8f)
+        {
+            body.Flags |= RadialCollisionFlags.Wall;
+            Vector3 pushHoriz = wallPush - (up * Vector3.Dot(wallPush, up));
+            float pushSq = pushHoriz.LengthSquared();
+            if (pushSq > 1e-8f)
+            {
+                Vector3 pushUnit = pushHoriz / MathF.Sqrt(pushSq);
+                float intoWall = Vector3.Dot(body.Velocity, pushUnit);
+                if (intoWall < 0.0f)
+                {
+                    body.Velocity -= pushUnit * intoWall;
+                }
+            }
+        }
+    }
+
+    private static int GatherNearbyCollidableFlora(
+        ReadOnlySpan<RadialTreeInstance> trees,
+        Vector3 pos,
+        float bodyHeight,
+        float bodyRadius,
+        float padding,
+        Span<int> destination)
+    {
+        int written = 0;
+        for (int i = 0; i < trees.Length; i++)
+        {
+            ref readonly RadialTreeInstance tree = ref trees[i];
+            if (tree.Archetype == RadialFloraArchetype.TropicalFernCluster)
+            {
+                continue; // Exclude fern bushes and ground shrubs.
+            }
+
+            float radialExtent = tree.Archetype == RadialFloraArchetype.BioluminescentMushroom
+                ? MathF.Max(tree.TrunkRadiusMeters, MathF.Min(2.2f, tree.CanopyRadiusMeters))
+                : tree.TrunkRadiusMeters;
+            float maxDist = tree.HeightMeters + radialExtent + bodyHeight + bodyRadius + padding;
+            if (Vector3.DistanceSquared(pos, tree.RootPosition) <= maxDist * maxDist)
+            {
+                destination[written++] = i;
+                if (written >= destination.Length)
+                {
+                    break;
+                }
+            }
+        }
+        return written;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void GetCollidableTrunkGeometry(
+        in RadialTreeInstance tree,
+        Vector3 fallbackUp,
+        out Vector3 trunkBase,
+        out Vector3 trunkTop,
+        out float trunkRadius,
+        out bool hasMushroomCap,
+        out Vector3 capMid,
+        out float capRadius,
+        out float capHalfHeight,
+        out Vector3 treeUp)
+    {
+        float upLenSq = tree.UpDirection.LengthSquared();
+        treeUp = upLenSq > 1e-6f ? tree.UpDirection / MathF.Sqrt(upLenSq) : fallbackUp;
+
+        float trunkHeight;
+        switch (tree.Archetype)
+        {
+            case RadialFloraArchetype.BioluminescentMushroom:
+                trunkHeight = MathF.Max(0.8f, tree.HeightMeters * 0.78f);
+                trunkRadius = MathF.Max(0.18f, tree.TrunkRadiusMeters);
+                hasMushroomCap = true;
+                capRadius = MathF.Min(2.2f, MathF.Max(0.6f, tree.CanopyRadiusMeters));
+                float capThick = MathF.Max(0.35f, capRadius * 0.44f);
+                capHalfHeight = capThick * 0.5f;
+                capMid = tree.RootPosition + (treeUp * (trunkHeight + capHalfHeight));
+                break;
+
+            case RadialFloraArchetype.VolcanicBasaltVent:
+            case RadialFloraArchetype.AmethystCrystalSpire:
+                trunkHeight = MathF.Max(0.8f, tree.HeightMeters);
+                trunkRadius = MathF.Max(0.25f, tree.TrunkRadiusMeters * 0.95f);
+                hasMushroomCap = false;
+                capMid = Vector3.Zero;
+                capRadius = 0.0f;
+                capHalfHeight = 0.0f;
+                break;
+
+            case RadialFloraArchetype.MesaSaguaroCactus:
+                trunkHeight = MathF.Max(0.8f, tree.HeightMeters);
+                trunkRadius = MathF.Max(0.22f, tree.TrunkRadiusMeters);
+                hasMushroomCap = false;
+                capMid = Vector3.Zero;
+                capRadius = 0.0f;
+                capHalfHeight = 0.0f;
+                break;
+
+            default:
+                // Solid tree trunks only (canopy leaves are excluded).
+                trunkHeight = MathF.Max(0.8f, tree.HeightMeters * 0.75f);
+                trunkRadius = MathF.Max(0.20f, tree.TrunkRadiusMeters);
+                hasMushroomCap = false;
+                capMid = Vector3.Zero;
+                capRadius = 0.0f;
+                capHalfHeight = 0.0f;
+                break;
+        }
+
+        trunkBase = tree.RootPosition - (treeUp * 0.5f);
+        trunkTop = tree.RootPosition + (treeUp * trunkHeight);
+    }
+
+    private static bool OverlapsFloraColliders(
+        ReadOnlySpan<RadialTreeInstance> trees,
+        ReadOnlySpan<int> nearbyIndices,
+        Vector3 segA,
+        Vector3 segB,
+        float radius)
+    {
+        for (int k = 0; k < nearbyIndices.Length; k++)
+        {
+            ref readonly RadialTreeInstance tree = ref trees[nearbyIndices[k]];
+            GetCollidableTrunkGeometry(
+                in tree,
+                Vector3.UnitY,
+                out Vector3 trunkBase,
+                out Vector3 trunkTop,
+                out float trunkRadius,
+                out bool hasMushroomCap,
+                out Vector3 capMid,
+                out float capRadius,
+                out float capHalfHeight,
+                out Vector3 treeUp);
+
+            ClosestPointsBetweenSegments(segA, segB, trunkBase, trunkTop, out Vector3 pBody, out Vector3 pTrunk);
+            float minSep = radius + trunkRadius - Skin;
+            if (Vector3.DistanceSquared(pBody, pTrunk) < minSep * minSep)
+            {
+                return true;
+            }
+
+            if (hasMushroomCap && ComputeCapsuleCylinderPush(segA, segB, radius, capMid, treeUp, capHalfHeight, capRadius, out _))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static float ResolveFloraCapsuleOverlaps(
+        ReadOnlySpan<RadialTreeInstance> trees,
+        ReadOnlySpan<int> nearbyIndices,
+        ref Vector3 pos,
+        Vector3 up,
+        float radius,
+        float height,
+        ref bool hitGround,
+        ref bool hitCeiling,
+        ref Vector3 accumulatedWallPush,
+        ref Vector3 dominantGroundNormal)
+    {
+        float segLen = MathF.Max(0.0f, height - (2.0f * radius));
+        Vector3 segA = pos + (up * radius);
+        Vector3 segB = segA + (up * segLen);
+        float maxPenetration = 0.0f;
+
+        for (int k = 0; k < nearbyIndices.Length; k++)
+        {
+            ref readonly RadialTreeInstance tree = ref trees[nearbyIndices[k]];
+            GetCollidableTrunkGeometry(
+                in tree,
+                up,
+                out Vector3 trunkBase,
+                out Vector3 trunkTop,
+                out float trunkRadius,
+                out bool hasMushroomCap,
+                out Vector3 capMid,
+                out float capRadius,
+                out float capHalfHeight,
+                out Vector3 treeUp);
+
+            // 1. Trunk / stem capsule collision
+            ClosestPointsBetweenSegments(segA, segB, trunkBase, trunkTop, out Vector3 pBody, out Vector3 pTrunk);
+            Vector3 diff = pBody - pTrunk;
+            float distSq = diff.LengthSquared();
+            float minSep = radius + trunkRadius;
+            if (distSq < (minSep - Skin) * (minSep - Skin))
+            {
+                Vector3 pushDir;
+                float dist;
+                if (distSq > 1e-10f)
+                {
+                    dist = MathF.Sqrt(distSq);
+                    pushDir = diff / dist;
+                }
+                else
+                {
+                    dist = 0.0f;
+                    Vector3 refAxis = MathF.Abs(treeUp.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX;
+                    Vector3 radialFallback = Vector3.Cross(refAxis, treeUp);
+                    pushDir = radialFallback.LengthSquared() > 1e-8f ? Vector3.Normalize(radialFallback) : Vector3.UnitX;
+                }
+
+                float pen = minSep - dist;
+                if (pen > maxPenetration)
+                {
+                    maxPenetration = pen;
+                }
+
+                Vector3 push = pushDir * pen;
+                pos += push;
+                segA += push;
+                segB += push;
+
+                float upDot = Vector3.Dot(pushDir, up);
+                if (upDot >= GroundNormalThreshold)
+                {
+                    hitGround = true;
+                    dominantGroundNormal = pushDir;
+                }
+                else if (upDot <= CeilingNormalThreshold)
+                {
+                    hitCeiling = true;
+                }
+                else
+                {
+                    accumulatedWallPush += push;
+                }
+            }
+
+            // 2. Giant mushroom cap disc collision
+            if (hasMushroomCap && ComputeCapsuleCylinderPush(segA, segB, radius, capMid, treeUp, capHalfHeight, capRadius, out Vector3 capPush))
+            {
+                float capPenSq = capPush.LengthSquared();
+                if (capPenSq > 1e-12f)
+                {
+                    float capPen = MathF.Sqrt(capPenSq);
+                    if (capPen > maxPenetration)
+                    {
+                        maxPenetration = capPen;
+                    }
+
+                    pos += capPush;
+                    segA += capPush;
+                    segB += capPush;
+
+                    Vector3 capPushDir = capPush / capPen;
+                    float upDot = Vector3.Dot(capPushDir, up);
+                    if (upDot >= GroundNormalThreshold)
+                    {
+                        hitGround = true;
+                        dominantGroundNormal = capPushDir;
+                    }
+                    else if (upDot <= CeilingNormalThreshold)
+                    {
+                        hitCeiling = true;
+                    }
+                    else
+                    {
+                        accumulatedWallPush += capPush;
+                    }
+                }
+            }
+        }
+
+        return maxPenetration;
+    }
+
+    private static bool ComputeCapsuleCylinderPush(
+        Vector3 segA,
+        Vector3 segB,
+        float capsuleRadius,
+        Vector3 cylMid,
+        Vector3 cylUp,
+        float cylHalfHeight,
+        float cylRadius,
+        out Vector3 bestPush)
+    {
+        bestPush = Vector3.Zero;
+        float bestPenSq = 0.0f;
+        bool hit = false;
+
+        Vector3 ab = segB - segA;
+        // Include segment parameter closest to cylMid plane so capsule mid-span catches thin cap rims.
+        float abLenSq = ab.LengthSquared();
+        float tPlane = 0.5f;
+        if (abLenSq > 1e-8f)
+        {
+            float abUp = Vector3.Dot(ab, cylUp);
+            if (MathF.Abs(abUp) > 1e-5f)
+            {
+                tPlane = Math.Clamp(Vector3.Dot(cylMid - segA, cylUp) / abUp, 0.0f, 1.0f);
+            }
+        }
+
+        Span<float> sampleTs = stackalloc float[4];
+        sampleTs[0] = 0.0f;
+        sampleTs[1] = 0.5f;
+        sampleTs[2] = 1.0f;
+        sampleTs[3] = tPlane;
+
+        for (int i = 0; i < 4; i++)
+        {
+            Vector3 p = segA + (ab * sampleTs[i]);
+            Vector3 d = p - cylMid;
+            float ax = Vector3.Dot(d, cylUp);
+            Vector3 radVec = d - (cylUp * ax);
+            float radLenSq = radVec.LengthSquared();
+            float radLen = radLenSq > 1e-10f ? MathF.Sqrt(radLenSq) : 0.0f;
+
+            float axClamped = Math.Clamp(ax, -cylHalfHeight, cylHalfHeight);
+            bool insideAxial = MathF.Abs(ax) <= cylHalfHeight;
+            bool insideRadial = radLen <= cylRadius;
+
+            Vector3 push;
+            if (!insideAxial || !insideRadial)
+            {
+                Vector3 radClamped = radLen > cylRadius ? radVec * (cylRadius / radLen) : radVec;
+                Vector3 q = cylMid + (cylUp * axClamped) + radClamped;
+                Vector3 diff = p - q;
+                float distSq = diff.LengthSquared();
+                if (distSq >= (capsuleRadius - Skin) * (capsuleRadius - Skin))
+                {
+                    continue;
+                }
+
+                if (distSq > 1e-10f)
+                {
+                    float dist = MathF.Sqrt(distSq);
+                    push = (diff / dist) * (capsuleRadius - dist);
+                }
+                else
+                {
+                    push = cylUp * capsuleRadius;
+                }
+            }
+            else
+            {
+                float dTop = cylHalfHeight - ax;
+                float dBot = ax + cylHalfHeight;
+                float dRim = cylRadius - radLen;
+
+                if (dTop <= dBot && dTop <= dRim)
+                {
+                    push = cylUp * (dTop + capsuleRadius);
+                }
+                else if (dBot <= dRim)
+                {
+                    push = -cylUp * (dBot + capsuleRadius);
+                }
+                else
+                {
+                    Vector3 radDir = radLen > 1e-6f ? radVec / radLen : Vector3.UnitX;
+                    push = radDir * (dRim + capsuleRadius);
+                }
+            }
+
+            float pSq = push.LengthSquared();
+            if (pSq > bestPenSq)
+            {
+                bestPenSq = pSq;
+                bestPush = push;
+                hit = true;
+            }
+        }
+
+        return hit;
+    }
+
+    private static void ClosestPointsBetweenSegments(
+        Vector3 p1,
+        Vector3 q1,
+        Vector3 p2,
+        Vector3 q2,
+        out Vector3 c1,
+        out Vector3 c2)
+    {
+        Vector3 d1 = q1 - p1;
+        Vector3 d2 = q2 - p2;
+        Vector3 r = p1 - p2;
+        float a = Vector3.Dot(d1, d1);
+        float e = Vector3.Dot(d2, d2);
+        float f = Vector3.Dot(d2, r);
+
+        float s, t;
+        if (a <= 1e-8f && e <= 1e-8f)
+        {
+            c1 = p1;
+            c2 = p2;
+            return;
+        }
+
+        if (a <= 1e-8f)
+        {
+            s = 0.0f;
+            t = Math.Clamp(f / e, 0.0f, 1.0f);
+        }
+        else
+        {
+            float c = Vector3.Dot(d1, r);
+            if (e <= 1e-8f)
+            {
+                t = 0.0f;
+                s = Math.Clamp(-c / a, 0.0f, 1.0f);
+            }
+            else
+            {
+                float b = Vector3.Dot(d1, d2);
+                float denom = (a * e) - (b * b);
+                s = denom != 0.0f ? Math.Clamp(((b * f) - (c * e)) / denom, 0.0f, 1.0f) : 0.0f;
+                t = ((b * s) + f) / e;
+                if (t < 0.0f)
+                {
+                    t = 0.0f;
+                    s = Math.Clamp(-c / a, 0.0f, 1.0f);
+                }
+                else if (t > 1.0f)
+                {
+                    t = 1.0f;
+                    s = Math.Clamp((b - c) / a, 0.0f, 1.0f);
+                }
+            }
+        }
+
+        c1 = p1 + (d1 * s);
+        c2 = p2 + (d2 * t);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

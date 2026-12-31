@@ -59,6 +59,27 @@ public partial class MainWorld
         SVector3.UnitY, SVector3.UnitY, SVector3.UnitZ, -SVector3.UnitZ, SVector3.UnitY, SVector3.UnitY
     ];
 
+    private readonly struct RadialChunkOcclusionInfo
+    {
+        public readonly float SurfR;
+        public readonly float R;
+        public readonly bool NearCaveArch;
+
+        public RadialChunkOcclusionInfo(float surfR, float r, bool nearCaveArch)
+        {
+            SurfR = surfR;
+            R = r;
+            NearCaveArch = nearCaveArch;
+        }
+    }
+
+    private readonly Dictionary<ChunkCoord, RadialChunkOcclusionInfo> _radialChunkOcclusionCache = new(1280);
+    private SVector3 _lastCullCamPos = new(float.NaN, float.NaN, float.NaN);
+    private SVector3 _lastCullCamFwd = new(0.0f, 0.0f, -1.0f);
+    private SVector3 _lastCullPlayerPos = new(float.NaN, float.NaN, float.NaN);
+    private int _lastCullChunkCount = -1;
+    private int _lastCullRefreshFrame = -1;
+
     private readonly FarLodNode[] _farLodNodes = new FarLodNode[FarLodMaxNodes];
     private int _farLodNodeCount;
     private readonly FarLodPatchSlot[] _farLodSlots = new FarLodPatchSlot[FarLodMaxLeafSlots];
@@ -204,6 +225,10 @@ public partial class MainWorld
         ExtractZeroAllocFrustumPlanes(cam, frustum);
         GVector3 gCamPos = cam.GlobalPosition;
         SVector3 camPos = new(gCamPos.X, gCamPos.Y, gCamPos.Z);
+        GVector3 gCamFwd = -cam.GlobalTransform.Basis.Z.Normalized();
+        SVector3 camFwd = new(gCamFwd.X, gCamFwd.Y, gCamFwd.Z);
+
+        UpdateRadialConcaveHiZCulling(camPos, camFwd, _farLodNodeCount);
 
         for (int f = 0; f < 6; f++)
         {
@@ -219,7 +244,7 @@ public partial class MainWorld
             }
         }
 
-        UpdateRadialChunkOcclusionCulling(camPos, playerPos, frustum);
+        UpdateRadialChunkOcclusionCulling(camPos, camFwd, playerPos, frustum);
     }
 
     private bool TraverseFarLodNode(int nodeIdx, SVector3 camPos, SVector3 playerPos, ReadOnlySpan<Plane> frustum, int buildLimit)
@@ -233,6 +258,7 @@ public partial class MainWorld
 
         float distToPlayer = SVector3.Distance(playerPos, node.Center);
         if (distToPlayer + node.BoundingRadius < RadialFarShellHoleRadiusMeters - 8.0f) return false;
+        if (IsFarLodNodeOccludedByConcaveHiZ(nodeIdx)) return false;
 
         float distToCam = SVector3.Distance(camPos, node.Center);
         bool wantsSplit = node.Level < _farLodMaxLevel && (node.BoundingRadius / MathF.Max(20.0f, distToCam)) > 0.36f;
@@ -461,7 +487,70 @@ public partial class MainWorld
         planes[4] = new Plane((fwd * sinV - up * cosV).Normalized(), pos);
     }
 
-    private bool ShouldRadialChunkBeVisible(ChunkCoord coord, SVector3 camPos, SVector3 playerPos, ReadOnlySpan<Plane> frustum, bool cameraAboveSurface)
+    private RadialChunkOcclusionInfo CacheAndGetRadialChunkOcclusionInfo(ChunkCoord coord, bool forceRecompute = false)
+    {
+        if (!forceRecompute && _radialChunkOcclusionCache.TryGetValue(coord, out RadialChunkOcclusionInfo cached))
+        {
+            return cached;
+        }
+
+        float cx = (coord.X * VoxelChunk.SizeX) + 8.0f;
+        float cy = (coord.Y * VoxelChunk.SizeY) + 8.0f;
+        float cz = (coord.Z * VoxelChunk.SizeZ) + 8.0f;
+        SVector3 chunkPos = new(cx, cy, cz);
+        SVector3 offset = chunkPos - _radialHollowConfig.SphereCenter;
+        float r = offset.Length();
+        if (r <= 1e-4f)
+        {
+            var zeroInfo = new RadialChunkOcclusionInfo(_radialHollowConfig.InnerRadius, 0.0f, false);
+            _radialChunkOcclusionCache[coord] = zeroInfo;
+            return zeroInfo;
+        }
+
+        SVector3 dir = offset / r;
+        float surfR = HollowSphereGenerator.EvaluateLocalInnerRadius(in _radialHollowConfig, dir);
+        float deltaR = surfR - r;
+        bool nearCaveArch = false;
+
+        // Detect cave-entrance arches (archCrownSdf / portalVoidSdf) so terrain under half-open rock is never force-culled
+        if (_radialHollowConfig.InnerRadius >= 100.0f &&
+            _radialHollowConfig.CavernThreshold > 0.0f &&
+            deltaR < -14.0f &&
+            deltaR > -78.0f)
+        {
+            SVector3 refAx = MathF.Abs(dir.Y) < 0.9f ? SVector3.UnitY : SVector3.UnitX;
+            SVector3 tanA = SVector3.Normalize(SVector3.Cross(refAx, dir));
+            SVector3 tanB = SVector3.Cross(dir, tanA);
+            float angOff = 18.0f / MathF.Max(100.0f, surfR);
+
+            for (int s = 0; s < 5; s++)
+            {
+                SVector3 sDir = s switch
+                {
+                    1 => SVector3.Normalize(dir + tanA * angOff),
+                    2 => SVector3.Normalize(dir - tanA * angOff),
+                    3 => SVector3.Normalize(dir + tanB * angOff),
+                    4 => SVector3.Normalize(dir - tanB * angOff),
+                    _ => dir
+                };
+                float sSurfR = s == 0 ? surfR : HollowSphereGenerator.EvaluateLocalInnerRadius(in _radialHollowConfig, sDir);
+                float sdfAbove = HollowSphereGenerator.EvaluateSdf(_radialHollowConfig.SphereCenter + (sDir * (sSurfR - 3.5f)), in _radialHollowConfig);
+                float sdfThroat12 = HollowSphereGenerator.EvaluateSdf(_radialHollowConfig.SphereCenter + (sDir * (sSurfR + 12.0f)), in _radialHollowConfig);
+                float sdfThroat24 = HollowSphereGenerator.EvaluateSdf(_radialHollowConfig.SphereCenter + (sDir * (sSurfR + 24.0f)), in _radialHollowConfig);
+                if (sdfAbove < 3.2f || sdfThroat12 > -10.0f || sdfThroat24 > -18.0f)
+                {
+                    nearCaveArch = true;
+                    break;
+                }
+            }
+        }
+
+        var info = new RadialChunkOcclusionInfo(surfR, r, nearCaveArch);
+        _radialChunkOcclusionCache[coord] = info;
+        return info;
+    }
+
+    private bool ShouldRadialChunkBeVisible(ChunkCoord coord, SVector3 playerPos, ReadOnlySpan<Plane> frustum, bool cameraAboveSurface)
     {
         float cx = (coord.X * VoxelChunk.SizeX) + 8.0f;
         float cy = (coord.Y * VoxelChunk.SizeY) + 8.0f;
@@ -477,20 +566,38 @@ public partial class MainWorld
             SVector3 chunkPos = new(cx, cy, cz);
             if (SVector3.DistanceSquared(chunkPos, playerPos) > 34.0f * 34.0f)
             {
-                SVector3 offset = chunkPos - _radialHollowConfig.SphereCenter;
-                float r = offset.Length();
-                if (r > 1e-4f)
+                RadialChunkOcclusionInfo info = CacheAndGetRadialChunkOcclusionInfo(coord);
+                if (info.R > 1e-4f)
                 {
-                    float surfR = HollowSphereGenerator.EvaluateLocalInnerRadius(in _radialHollowConfig, offset / r);
-                    if ((surfR - r) < -22.0f) return false;
+                    float cutoff = info.NearCaveArch ? -76.0f : -22.0f;
+                    if ((info.SurfR - info.R) < cutoff) return false;
                 }
             }
         }
         return true;
     }
 
-    private void UpdateRadialChunkOcclusionCulling(SVector3 camPos, SVector3 playerPos, ReadOnlySpan<Plane> frustum)
+    private void UpdateRadialChunkOcclusionCulling(SVector3 camPos, SVector3 camFwd, SVector3 playerPos, ReadOnlySpan<Plane> frustum)
     {
+        int chunkCount = _radialChunkRids.Count;
+        bool camMoved = !float.IsFinite(_lastCullCamPos.X) ||
+            SVector3.DistanceSquared(camPos, _lastCullCamPos) >= (0.75f * 0.75f) ||
+            SVector3.Dot(camFwd, _lastCullCamFwd) < 0.9998f;
+        bool playerMoved = !float.IsFinite(_lastCullPlayerPos.X) ||
+            SVector3.DistanceSquared(playerPos, _lastCullPlayerPos) >= (1.5f * 1.5f);
+        bool countChanged = chunkCount != _lastCullChunkCount;
+        bool periodicSync = (_farLodFrameCounter - _lastCullRefreshFrame) >= 30;
+        if (!camMoved && !playerMoved && !countChanged && !periodicSync)
+        {
+            return;
+        }
+
+        _lastCullCamPos = camPos;
+        _lastCullCamFwd = camFwd;
+        _lastCullPlayerPos = playerPos;
+        _lastCullChunkCount = chunkCount;
+        _lastCullRefreshFrame = _farLodFrameCounter;
+
         SVector3 camOff = camPos - _radialHollowConfig.SphereCenter;
         float camR = camOff.Length();
         bool camAboveSurface = camR > 1e-4f &&
@@ -499,13 +606,14 @@ public partial class MainWorld
         {
             if (IsInstanceValid(kvp.Value.Instance))
             {
-                kvp.Value.Instance.Visible = ShouldRadialChunkBeVisible(kvp.Key, camPos, playerPos, frustum, camAboveSurface);
+                kvp.Value.Instance.Visible = ShouldRadialChunkBeVisible(kvp.Key, playerPos, frustum, camAboveSurface);
             }
         }
     }
 
     private void ApplyUploadedChunkOcclusionVisibility(ChunkCoord coord, MeshInstance3D inst)
     {
+        CacheAndGetRadialChunkOcclusionInfo(coord, forceRecompute: true);
         Camera3D? cam = _cameraController?.Camera ?? GetViewport()?.GetCamera3D();
         if (cam == null)
         {
@@ -519,7 +627,7 @@ public partial class MainWorld
         SVector3 camOff = camPos - _radialHollowConfig.SphereCenter;
         float camR = camOff.Length();
         bool camAbove = camR > 1e-4f && (HollowSphereGenerator.EvaluateLocalInnerRadius(in _radialHollowConfig, camOff / camR) - camR) > 2.0f;
-        inst.Visible = ShouldRadialChunkBeVisible(coord, camPos, _radialHollowSnapshot.PlayerBody.Position, frustum, camAbove);
+        inst.Visible = ShouldRadialChunkBeVisible(coord, _radialHollowSnapshot.PlayerBody.Position, frustum, camAbove);
     }
 
     private void FindNearestPlanetoidRetentionBounds(SVector3 centerPos, out SVector3 planetoidCenter, out float planetoidRetentionRadius)
@@ -544,6 +652,7 @@ public partial class MainWorld
     private const string RadialWaterDepthAndAaGlsl = """
         uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
         float eval_scene_depth_diff(vec2 screen_uv, vec3 view_pos, mat4 inv_proj, float fallback_depth) {
+            if (length(view_pos) >= 250.0) return fallback_depth;
             float raw_depth = texture(depth_tex, screen_uv).x;
             if (raw_depth <= 0.00001) return fallback_depth;
             vec4 sp = inv_proj * vec4(screen_uv * 2.0 - 1.0, raw_depth, 1.0);
@@ -579,6 +688,9 @@ public partial class MainWorld
                 uniform float u_inner_radius = 5000.0;
                 uniform vec3 u_biome_tint = vec3(0.14, 0.38, 0.16);
                 uniform float u_biome_tint_strength = 0.0;
+                uniform sampler2DArray u_macro_albedo_array : filter_linear, repeat_disable;
+                uniform sampler2DArray u_macro_normal_array : filter_linear, repeat_disable;
+                uniform float u_has_baked_macro_arrays = 0.0;
                 varying vec3 v_world_pos;
                 varying vec3 v_local_pos;
                 varying vec3 v_world_normal;
@@ -635,35 +747,40 @@ public partial class MainWorld
                     vec3 up_ref = abs(radial_up.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
                     vec3 t1 = normalize(cross(up_ref, radial_up));
                     vec3 t2 = cross(radial_up, t1);
+                    vec3 far_wind_dir = normalize(t1 * 0.82 + t2 * 0.57);
+                    vec3 far_cross_dir = cross(radial_up, far_wind_dir);
+
+                    float far_pixel_footprint = max(length(fwidth(v_world_pos)), 0.01);
+                    float far_aa_med = 1.0 - smoothstep(2.2, 6.5, far_pixel_footprint);
+                    float far_aa_micro = 1.0 - smoothstep(0.95, 2.80, far_pixel_footprint);
+                    float far_aa_fine = 1.0 - smoothstep(0.28, 0.85, far_pixel_footprint);
+                    float med_lod = (1.0 - smoothstep(420.0, 1650.0, view_dist)) * far_aa_med;
+                    float micro_lod = (1.0 - smoothstep(140.0, 950.0, view_dist)) * far_aa_micro;
+                    float fine_lod = (1.0 - smoothstep(65.0, 340.0, view_dist)) * far_aa_fine;
 
                     float macro_scale = u_inner_radius >= 1500.0 ? 0.0024 : 0.0085;
                     float detail_scale = u_inner_radius >= 1500.0 ? 0.015 : 0.042;
                     vec3 p_macro = v_world_pos * macro_scale;
-                    float m0 = fn3(p_macro);
-                    float mx = fn3(p_macro + t1 * 0.35);
-                    float mz = fn3(p_macro + t2 * 0.35);
+                    vec4 m_grad = fn3_grad(p_macro);
+                    float m0 = m_grad.x;
+                    vec3 grad_macro_w = m_grad.yzw * macro_scale;
 
                     vec3 p_detail = v_world_pos * detail_scale + radial_up * (m0 * 1.8);
-                    float d0 = fn3(p_detail);
-                    float dx = fn3(p_detail + t1 * 0.35);
-                    float dz = fn3(p_detail + t2 * 0.35);
+                    vec4 d_grad = (is_water < 0.5 && view_dist < 2200.0) ? fn3_grad(p_detail) : vec4(0.5, 0.0, 0.0, 0.0);
+                    float d0 = d_grad.x;
+                    vec3 grad_detail_w = d_grad.yzw * detail_scale;
 
                     float fbm2 = m0 * 0.64 + d0 * 0.36;
-                    vec4 r1 = fn3_grad(v_world_pos * 0.018);
-                    vec4 r2 = fn3_grad(v_world_pos * 0.075);
-                    float far_pixel_footprint = max(length(fwidth(v_world_pos)), 0.01);
-                    float far_aa_micro = 1.0 - smoothstep(0.95, 2.80, far_pixel_footprint);
-                    float far_aa_fine = 1.0 - smoothstep(0.28, 0.85, far_pixel_footprint);
-                    float micro_lod = (1.0 - smoothstep(140.0, 950.0, view_dist)) * far_aa_micro;
-                    float fine_lod = (1.0 - smoothstep(65.0, 340.0, view_dist)) * far_aa_fine;
-                    vec4 r3 = micro_lod > 0.005 ? fn3_grad(v_world_pos * 0.32) : vec4(0.5, 0.0, 0.0, 0.0);
-                    vec4 r4 = fine_lod > 0.005 ? fn3_grad(v_world_pos * 1.15) : vec4(0.5, 0.0, 0.0, 0.0);
+                    vec4 r1 = is_water < 0.5 ? fn3_grad(v_world_pos * 0.018) : vec4(0.5, 0.0, 0.0, 0.0);
+                    vec4 r2 = (is_water < 0.5 && med_lod > 0.005) ? fn3_grad(v_world_pos * 0.075) : vec4(0.5, 0.0, 0.0, 0.0);
+                    vec4 r3 = (is_water < 0.5 && micro_lod > 0.005) ? fn3_grad(v_world_pos * 0.32) : vec4(0.5, 0.0, 0.0, 0.0);
+                    vec4 r4 = (is_water < 0.5 && fine_lod > 0.005) ? fn3_grad(v_world_pos * 1.15) : vec4(0.5, 0.0, 0.0, 0.0);
                     float rock_f1 = r1.x;
-                    float rock_f2 = r2.x;
+                    float rock_f2 = mix(0.5, r2.x, med_lod);
                     float rock_f3 = r3.x;
                     float rock_f4 = r4.x;
                     vec3 grad_f1 = r1.yzw * 0.018;
-                    vec3 grad_f2 = r2.yzw * 0.075;
+                    vec3 grad_f2 = r2.yzw * (0.075 * med_lod);
                     vec3 grad_f3 = r3.yzw * (0.32 * micro_lod);
                     vec3 grad_f4 = r4.yzw * (1.15 * fine_lod);
                     float height_above_sea = v_uv.x;
@@ -675,24 +792,80 @@ public partial class MainWorld
                     float canopy_tuft = mix(0.78, 1.14, rock_f3 * 0.60 + rock_f4 * 0.40);
                     float rock_mod = mix(0.72, 1.10, rock_f1 * 0.36 + rock_f2 * 0.28 + strata_band * 0.20 + ridge_crag * 0.16) * canopy_tuft;
 
-                    float frac_sign = (rock_f2 - 0.5) / sqrt((rock_f2 - 0.5) * (rock_f2 - 0.5) + 0.015);
-                    vec3 rock_grad = grad_f1 * 12.0 + grad_f2 * 5.2 + grad_f3 * 1.65 + grad_f4 * 0.45 + grad_strata * 2.6 + (frac_sign * grad_f2 * 3.2);
-                    vec3 rock_pert_world = (rock_grad - w_n * dot(w_n, rock_grad)) * (1.0 - is_water);
-                    vec3 macro_pert_world = (t1 * ((m0 - mx) * 1.25 + (d0 - dx) * 0.60) + t2 * ((m0 - mz) * 1.25 + (d0 - dz) * 0.60)) * (1.0 - is_water * 0.88);
-                    vec3 pert_world = macro_pert_world - rock_pert_world;
-                    float pert_len = length(pert_world);
-                    if (pert_len > 0.92) pert_world *= (0.92 / pert_len);
-                    vec3 n_world_pert = normalize(w_n + pert_world);
-                    NORMAL = normalize((VIEW_MATRIX * vec4(n_world_pert, 0.0)).xyz);
-
                     vec3 c_raw = COLOR.rgb;
                     float shore_slope = v_uv2.y;
                     float is_far_white_color = smoothstep(0.76, 0.88, c_raw.r) * smoothstep(0.73, 0.85, c_raw.g) * smoothstep(0.02, 0.055, c_raw.r - c_raw.b);
                     float far_shore_band = (1.0 - is_water) * smoothstep(-0.15, 0.25, height_above_sea) * (1.0 - smoothstep(2.6, 4.2, height_above_sea)) * (1.0 - smoothstep(0.24, 0.42, shore_slope));
                     float far_white_sand_w = clamp(max(is_far_white_color * (1.0 - is_water), far_shore_band), 0.0, 1.0);
 
-                    vec3 far_wind_dir = normalize(t1 * 0.82 + t2 * 0.57);
-                    vec3 far_cross_dir = cross(radial_up, far_wind_dir);
+                    float c_max = max(c_raw.r, max(c_raw.g, c_raw.b));
+                    float far_amethyst_w = (1.0 - is_water) * smoothstep(1.08, 1.35, c_raw.b / max(c_raw.r, 0.02)) * smoothstep(1.35, 1.95, c_raw.b / max(c_raw.g, 0.02));
+                    float far_mesa_w = (1.0 - is_water) * smoothstep(0.32, 0.54, c_raw.r) * smoothstep(1.20, 1.65, c_raw.r / max(c_raw.g, 0.02)) * smoothstep(1.30, 1.95, c_raw.g / max(c_raw.b, 0.02));
+                    float is_mesa_tint = smoothstep(0.30, 0.50, u_biome_tint.r) * smoothstep(1.35, 2.10, u_biome_tint.r / max(u_biome_tint.g, 0.02));
+                    float near_biome_w = (1.0 - is_water) * (1.0 - smoothstep(140.0, 520.0, view_dist));
+                    far_mesa_w = clamp(max(far_mesa_w, is_mesa_tint * near_biome_w * clamp(u_biome_tint_strength * 2.5, 0.0, 1.0)), 0.0, 1.0);
+                    float far_volcanic_w = (1.0 - is_water) * (1.0 - smoothstep(0.18, 0.28, c_max)) * (1.0 - far_amethyst_w) * (1.0 - far_mesa_w);
+                    float far_jungle_w = clamp(1.0 - far_mesa_w - far_volcanic_w - far_amethyst_w, 0.0, 1.0);
+
+                    // Distinct macro + medium ground bump layers underneath fine bump (grass turf vs dirt) + crisp brown dirt patch rim
+                    float far_grass_region = far_jungle_w * (1.0 - far_white_sand_w) * (1.0 - is_water)
+                        * smoothstep(0.04, 0.38, c_raw.g - c_raw.r * 0.60)
+                        * (1.0 - smoothstep(0.30, 0.56, shore_slope));
+                    float far_dirt_field = m0 * 0.42 + rock_f1 * 0.38 + rock_f2 * 0.20;
+                    float far_dirt_patch = (1.0 - smoothstep(0.33, 0.49, far_dirt_field)) * far_grass_region;
+                    float far_dirt_slope = far_jungle_w * (1.0 - far_white_sand_w) * (1.0 - is_water) * (1.0 - far_grass_region)
+                        * (1.0 - smoothstep(0.42, 0.72, shore_slope));
+                    float far_dirt_w = clamp(far_dirt_patch + far_dirt_slope, 0.0, 1.0);
+                    float far_turf_w = clamp(far_grass_region - far_dirt_patch, 0.0, 1.0);
+                    float far_patch_delta = far_dirt_field - 0.41;
+                    float far_patch_rim = exp(-(far_patch_delta * far_patch_delta) * 185.0) * far_grass_region;
+                    vec3 grad_far_patch = grad_macro_w * 0.42 + grad_f1 * 0.38 + grad_f2 * 0.20;
+                    vec3 far_patch_rim_grad = -far_patch_delta * 22.0 * far_patch_rim * grad_far_patch;
+
+                    float frac_sign = (rock_f2 - 0.5) / sqrt((rock_f2 - 0.5) * (rock_f2 - 0.5) + 0.015);
+                    vec3 rock_grad = grad_f1 * 12.0 + grad_f2 * 5.2 + grad_f3 * 1.65 + grad_f4 * 0.45 + grad_strata * 2.6 + (frac_sign * grad_f2 * 3.2);
+                    float grass_swale = dot(v_world_pos, far_wind_dir) * 0.24 + rock_f1 * 2.8;
+                    vec3 far_grass_macro_med = grad_macro_w * 28.0 + grad_f1 * 9.5 + (cos(grass_swale) * (0.24 * far_wind_dir + grad_f1 * 2.8)) * 0.26
+                                             + grad_detail_w * 9.0 + grad_f2 * 3.8;
+                    float far_clod_s = (rock_f2 - 0.5) / sqrt((rock_f2 - 0.5) * (rock_f2 - 0.5) + 0.018);
+                    float far_rill_s = (rock_f1 - 0.5) / sqrt((rock_f1 - 0.5) * (rock_f1 - 0.5) + 0.025);
+                    vec3 far_dirt_macro_med = grad_macro_w * 42.0 + far_rill_s * grad_f1 * 15.0 + grad_detail_w * 16.0 + far_clod_s * grad_f2 * 7.8;
+                    vec3 far_soil_fine = grad_f3 * mix(1.35, 2.15, far_dirt_w) + grad_f4 * mix(0.40, 0.72, far_dirt_w);
+                    vec3 far_soil_grad = (far_grass_macro_med * far_turf_w) + (far_dirt_macro_med * far_dirt_w) + far_soil_fine * (far_turf_w + far_dirt_w) + far_patch_rim_grad;
+                    vec3 ground_grad = mix(rock_grad, far_soil_grad, clamp(far_turf_w + far_dirt_w, 0.0, 1.0));
+
+                    vec3 rock_pert_world = (ground_grad - w_n * dot(w_n, ground_grad)) * (1.0 - is_water);
+                    vec3 m_tang = m_grad.yzw - w_n * dot(w_n, m_grad.yzw);
+                    vec3 d_tang = d_grad.yzw - w_n * dot(w_n, d_grad.yzw);
+                    vec3 macro_pert_world = -(m_tang * 0.4375 + d_tang * 0.21) * (1.0 - is_water * 0.88);
+                    vec3 pert_world = macro_pert_world - rock_pert_world;
+                    float pert_len = length(pert_world);
+                    if (pert_len > 0.92) pert_world *= (0.92 / pert_len);
+                    vec3 n_world_pert = normalize(w_n + pert_world);
+                    if (u_has_baked_macro_arrays > 0.5 && view_dist > 260.0) {
+                        vec3 b_dir = normalize(v_world_pos - u_sphere_center);
+                        vec3 bad = abs(b_dir);
+                        int bface = 0;
+                        float bu = 0.0, bv = 0.0;
+                        if (bad.x >= bad.y && bad.x >= bad.z) {
+                            bface = b_dir.x >= 0.0 ? 0 : 1;
+                            bu = (b_dir.x >= 0.0 ? b_dir.z : -b_dir.z) / bad.x;
+                            bv = b_dir.y / bad.x;
+                        } else if (bad.y >= bad.x && bad.y >= bad.z) {
+                            bface = b_dir.y >= 0.0 ? 2 : 3;
+                            bu = b_dir.x / bad.y;
+                            bv = (b_dir.y >= 0.0 ? b_dir.z : -b_dir.z) / bad.y;
+                        } else {
+                            bface = b_dir.z >= 0.0 ? 4 : 5;
+                            bu = (b_dir.z >= 0.0 ? -b_dir.x : b_dir.x) / bad.z;
+                            bv = b_dir.y / bad.z;
+                        }
+                        vec3 baked_n = texture(u_macro_normal_array, vec3(bu * 0.5 + 0.5, bv * 0.5 + 0.5, float(bface))).xyz * 2.0 - 1.0;
+                        float macro_blend = smoothstep(260.0, 960.0, view_dist) * (1.0 - is_water);
+                        n_world_pert = normalize(mix(n_world_pert, normalize(baked_n), macro_blend * 0.35));
+                    }
+                    NORMAL = normalize((VIEW_MATRIX * vec4(n_world_pert, 0.0)).xyz);
+
                     float far_rip_phase = dot(v_world_pos, far_wind_dir) * 1.45 + rock_f1 * 3.8 + rock_f2 * 1.2 + dot(v_world_pos, far_cross_dir) * 0.25;
                     float far_rip_wave = sin(far_rip_phase) + 0.30 * sin(2.0 * far_rip_phase - 0.55);
                     if (far_white_sand_w > 0.01) {
@@ -712,19 +885,33 @@ public partial class MainWorld
                     float cs2 = sin(c_dir.z * 19.0 - c_dir.y * 13.0 + TIME * 0.022) * cos(c_dir.x * 17.0 + c_dir.y * 11.0);
                     float cloud_shadow = mix(0.64, 1.0, smoothstep(-0.35, 0.45, cs1 * 0.65 + cs2 * 0.35));
 
-                    float c_max = max(c_raw.r, max(c_raw.g, c_raw.b));
-                    float far_amethyst_w = (1.0 - is_water) * smoothstep(1.08, 1.35, c_raw.b / max(c_raw.r, 0.02)) * smoothstep(1.35, 1.95, c_raw.b / max(c_raw.g, 0.02));
-                    float far_mesa_w = (1.0 - is_water) * smoothstep(0.32, 0.54, c_raw.r) * smoothstep(1.20, 1.65, c_raw.r / max(c_raw.g, 0.02)) * smoothstep(1.30, 1.95, c_raw.g / max(c_raw.b, 0.02));
-                    float is_mesa_tint = smoothstep(0.30, 0.50, u_biome_tint.r) * smoothstep(1.35, 2.10, u_biome_tint.r / max(u_biome_tint.g, 0.02));
-                    float near_biome_w = (1.0 - is_water) * (1.0 - smoothstep(140.0, 520.0, view_dist));
-                    far_mesa_w = clamp(max(far_mesa_w, is_mesa_tint * near_biome_w * clamp(u_biome_tint_strength * 2.5, 0.0, 1.0)), 0.0, 1.0);
-                    float far_volcanic_w = (1.0 - is_water) * (1.0 - smoothstep(0.18, 0.28, c_max)) * (1.0 - far_amethyst_w) * (1.0 - far_mesa_w);
-                    float far_jungle_w = clamp(1.0 - far_mesa_w - far_volcanic_w - far_amethyst_w, 0.0, 1.0);
-
                     vec3 mesa_canyon_col = mix(vec3(0.44, 0.19, 0.08), vec3(0.72, 0.34, 0.14), strata_band);
                     vec3 far_base_col = mix(c_raw, mesa_canyon_col, far_mesa_w * 0.72);
+                    if (u_has_baked_macro_arrays > 0.5 && view_dist > 320.0) {
+                        vec3 c_bdir = normalize(v_world_pos - u_sphere_center);
+                        vec3 cbad = abs(c_bdir);
+                        int cbface = 0;
+                        float cbu = 0.0, cbv = 0.0;
+                        if (cbad.x >= cbad.y && cbad.x >= cbad.z) {
+                            cbface = c_bdir.x >= 0.0 ? 0 : 1;
+                            cbu = (c_bdir.x >= 0.0 ? c_bdir.z : -c_bdir.z) / cbad.x;
+                            cbv = c_bdir.y / cbad.x;
+                        } else if (cbad.y >= cbad.x && cbad.y >= cbad.z) {
+                            cbface = c_bdir.y >= 0.0 ? 2 : 3;
+                            cbu = c_bdir.x / cbad.y;
+                            cbv = (c_bdir.y >= 0.0 ? c_bdir.z : -c_bdir.z) / cbad.y;
+                        } else {
+                            cbface = c_bdir.z >= 0.0 ? 4 : 5;
+                            cbu = (c_bdir.z >= 0.0 ? -c_bdir.x : c_bdir.x) / cbad.z;
+                            cbv = c_bdir.y / cbad.z;
+                        }
+                        vec3 baked_albedo = texture(u_macro_albedo_array, vec3(cbu * 0.5 + 0.5, cbv * 0.5 + 0.5, float(cbface))).rgb;
+                        far_base_col = mix(far_base_col, baked_albedo, smoothstep(320.0, 1100.0, view_dist) * (1.0 - is_water) * 0.40);
+                    }
+                    vec3 far_dirt_col = mix(vec3(0.20, 0.13, 0.08), vec3(0.34, 0.22, 0.13), rock_f2 * 0.55 + rock_f3 * 0.45);
+                    far_base_col = mix(far_base_col, far_dirt_col, far_dirt_patch * 0.86) * mix(1.0, 0.74, far_patch_rim * 0.85);
                     if (is_water < 0.5 && u_biome_tint_strength > 0.01) {
-                        far_base_col = mix(far_base_col, u_biome_tint, near_biome_w * u_biome_tint_strength * (1.0 - far_white_sand_w));
+                        far_base_col = mix(far_base_col, u_biome_tint, near_biome_w * u_biome_tint_strength * (1.0 - far_white_sand_w) * (1.0 - far_dirt_patch * 0.75));
                     }
                     float slope_dot = clamp(dot(n_world_pert, radial_up), 0.0, 1.0);
                     float sun_shade = clamp((0.62 + 0.34 * slope_dot + (fbm2 - 0.5) * 0.24 + (rock_f2 - 0.5) * 0.14) * cloud_shadow, 0.24, 0.98);
@@ -771,6 +958,7 @@ public partial class MainWorld
                     vec3 ridge_tint = mix(biome_aerial_col * 1.35 + vec3(0.08), vec3(0.86, 0.64, 0.36), far_mesa_w);
                     float ridge_glow = clamp(smoothstep(24.0, 72.0, height_above_sea) * smoothstep(0.40, 0.88, slope_dot) * (0.04 + 0.12 * mie) * cloud_shadow, 0.0, 0.14);
                     float matte_rough = mix(0.95, 0.85, rock_f2 * 0.55 + rock_f3 * 0.45);
+                    matte_rough = mix(matte_rough, 0.80, far_dirt_w * 0.85);
                     matte_rough = mix(matte_rough, 0.28, far_shore_wet * (1.0 - far_white_sand_w));
                     matte_rough = mix(matte_rough, mix(0.76, 0.24, far_sand_wet), far_white_sand_w);
 
@@ -784,7 +972,8 @@ public partial class MainWorld
                     float base_rough = mix(matte_rough, mix(0.18, 0.62, far_water_damp), is_water);
                     ROUGHNESS = max(base_rough, clamp(fwidth_n * 0.6 + dist_fade * 0.35, 0.15, 0.94));
                     METALLIC = 0.0;
-                    float base_spec = mix(mix(0.12, mix(0.28, 0.52, far_sand_wet), far_white_sand_w), mix(0.55, 0.18, far_water_damp), is_water);
+                    float land_spec = mix(0.12, 0.20, far_dirt_w);
+                    float base_spec = mix(mix(land_spec, mix(0.28, 0.52, far_sand_wet), far_white_sand_w), mix(0.55, 0.18, far_water_damp), is_water);
                     base_spec = mix(base_spec, 0.44, far_shore_wet * (1.0 - far_white_sand_w));
                     SPECULAR = base_spec * mix(1.0, 0.20, dist_fade);
                 }
@@ -796,6 +985,7 @@ public partial class MainWorld
         mat.SetShaderParameter("u_inner_radius", config.InnerRadius);
         mat.SetShaderParameter("u_biome_tint", new GVector3(0.14f, 0.38f, 0.16f));
         mat.SetShaderParameter("u_biome_tint_strength", 0.0f);
+        mat.SetShaderParameter("u_has_baked_macro_arrays", 0.0f);
         return mat;
     }
 }

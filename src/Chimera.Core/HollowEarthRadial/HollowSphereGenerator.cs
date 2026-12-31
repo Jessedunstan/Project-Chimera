@@ -423,6 +423,127 @@ public static class HollowSphereGenerator
     private const float CavernMarginFromInner = 2.5f;
     private const float ShallowMicroPocketMaxDepthMeters = 28.0f;
     private const float MaxEagerCarveRadius = 160.0f;
+    private const int CubeSphereBrickSize = 32;
+    private const int CubeSphereBrickArea = CubeSphereBrickSize * CubeSphereBrickSize;
+    private const int CubeSphereBrickCacheSlots = 32;
+
+    private readonly struct HollowSphereDerivedSeeds
+    {
+        public readonly ulong BaseSeed;
+        public readonly ulong ReliefSeed;
+        public readonly ulong CavernSeed;
+        public readonly ulong MineralSeed;
+        public readonly ulong MoistureSeed;
+        public readonly ulong BiomeSeed;
+        public readonly ulong LakeSeed;
+        public readonly ulong WaterfallSeed;
+
+        public HollowSphereDerivedSeeds(ulong seed)
+        {
+            BaseSeed = seed;
+            ReliefSeed = HollowEarthSeedMirror.DeriveSubSeed(seed, "hollow_relief"u8);
+            CavernSeed = HollowEarthSeedMirror.DeriveSubSeed(seed, "hollow_caverns"u8);
+            MineralSeed = HollowEarthSeedMirror.DeriveSubSeed(seed, "hollow_minerals"u8);
+            MoistureSeed = HollowEarthSeedMirror.DeriveSubSeed(seed, "hollow_moisture"u8);
+            BiomeSeed = seed ^ 0x4E67C6A7B8F91D23UL;
+            LakeSeed = ReliefSeed ^ 0x9E3779B97F4A7C15UL;
+            WaterfallSeed = HollowEarthSeedMirror.DeriveSubSeed(seed, "hollow_waterfalls"u8);
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
+    private struct CubeSphereColumnField
+    {
+        public float LocalInnerRadius;
+        public float MacroProvince01;
+        public float MountainUplift01;
+        public float CanyonCarve01;
+        public float FluvialIncision01;
+        public float TalusApron01;
+        public float OceanBasin01;
+        public float OceanDepth01;
+        public float InlandLake01;
+        public float LakeDepth01;
+        public float RockHardness01;
+        public float WatershedFlow01;
+        public float CoastalRock01;
+        public float Moisture01;
+        public float Fertility01;
+        public float Slope01;
+        public float Shelter01;
+        public float ForestStand01;
+        public float BiomeMoisture01;
+        public float Temperature01;
+        public HollowBiomeKind Biome;
+        public HollowGeologicalProvince Province;
+        public byte Valid;
+        private byte _pad;
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
+    private struct CubeSphereBrickSlot
+    {
+        public ulong Seed;
+        public float InnerRadius;
+        public float OuterRadius;
+        public float ReliefAmplitude;
+        public float ReliefFrequency;
+        public float SoilLayerThickness;
+        public float BedrockLayerThickness;
+        public int Face;
+        public int BrickX;
+        public int BrickY;
+        public uint LastUsedTick;
+        public byte Occupied;
+        private byte _pad0;
+        private ushort _pad1;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly bool Matches(in HollowSphereConfig cfg, int face, int bx, int by) =>
+            Occupied != 0 &&
+            Face == face &&
+            BrickX == bx &&
+            BrickY == by &&
+            Seed == cfg.Seed &&
+            InnerRadius.Equals(cfg.InnerRadius) &&
+            OuterRadius.Equals(cfg.OuterRadius) &&
+            ReliefAmplitude.Equals(cfg.ReliefAmplitude) &&
+            ReliefFrequency.Equals(cfg.ReliefFrequency) &&
+            SoilLayerThickness.Equals(cfg.SoilLayerThickness) &&
+            BedrockLayerThickness.Equals(cfg.BedrockLayerThickness);
+    }
+
+    private sealed class CubeSphereFieldLruCache
+    {
+        public readonly CubeSphereBrickSlot[] Slots = new CubeSphereBrickSlot[CubeSphereBrickCacheSlots];
+        public readonly CubeSphereColumnField[] Columns = new CubeSphereColumnField[CubeSphereBrickCacheSlots * CubeSphereBrickArea];
+        public uint LruClock;
+        public int LastSlot = -1;
+    }
+
+    [ThreadStatic]
+    private static HollowSphereDerivedSeeds t_cachedSeeds;
+    [ThreadStatic]
+    private static bool t_hasCachedSeeds;
+    [ThreadStatic]
+    private static CubeSphereFieldLruCache? t_brickCache;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void GetDerivedSeeds(ulong seed, out HollowSphereDerivedSeeds seeds)
+    {
+        if (t_hasCachedSeeds && t_cachedSeeds.BaseSeed == seed)
+        {
+            seeds = t_cachedSeeds;
+            return;
+        }
+
+        seeds = new HollowSphereDerivedSeeds(seed);
+        t_cachedSeeds = seeds;
+        t_hasCachedSeeds = true;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static CubeSphereFieldLruCache GetBrickCache() => t_brickCache ??= new CubeSphereFieldLruCache();
 
     /// <summary>
     /// Creates a fresh <see cref="VoxelWorld"/>, carves the compact hollow sphere defined by <paramref name="config"/>,
@@ -502,19 +623,27 @@ public static class HollowSphereGenerator
     {
         ArgumentNullException.ThrowIfNull(world);
 
-        ulong reliefSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_relief"u8);
-        ulong cavernSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_caverns"u8);
-        ulong mineralSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_minerals"u8);
-        ulong moistureSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_moisture"u8);
+        VoxelChunk chunk = world.GetOrCreateChunk(coord);
+        return CarveDetachedChunk(chunk, in config);
+    }
 
-        CarveChunkWithSeeds(
-            world,
+    /// <summary>
+    /// Pure per-chunk carve into a detached <see cref="VoxelChunk"/> (thread-safe, zero world lock).
+    /// </summary>
+    public static HollowSphereCarveReceipt CarveDetachedChunk(
+        VoxelChunk chunk,
+        in HollowSphereConfig config)
+    {
+        ArgumentNullException.ThrowIfNull(chunk);
+
+        GetDerivedSeeds(config.Seed, out HollowSphereDerivedSeeds seeds);
+        ChunkCoord coord = chunk.Coord;
+
+        CarveChunkWithSeedsInto(
+            chunk,
             in config,
             coord,
-            reliefSeed,
-            cavernSeed,
-            mineralSeed,
-            moistureSeed,
+            in seeds,
             out long solidCount,
             out long airCavityCount,
             out long mantleCavernCount,
@@ -551,10 +680,7 @@ public static class HollowSphereGenerator
                 "Use CreateStreamingWorld() and CarveChunk() to stream +/-500m worlds lazily.");
         }
 
-        ulong reliefSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_relief"u8);
-        ulong cavernSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_caverns"u8);
-        ulong mineralSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_minerals"u8);
-        ulong moistureSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_moisture"u8);
+        GetDerivedSeeds(config.Seed, out HollowSphereDerivedSeeds seeds);
 
         int padding = 2;
         int minWx = (int)MathF.Floor(config.SphereCenter.X - effectiveRadius - padding);
@@ -587,10 +713,7 @@ public static class HollowSphereGenerator
                         world,
                         in config,
                         coord,
-                        reliefSeed,
-                        cavernSeed,
-                        mineralSeed,
-                        moistureSeed,
+                        in seeds,
                         out long cSolid,
                         out long cAir,
                         out long cCavern,
@@ -621,14 +744,78 @@ public static class HollowSphereGenerator
             manaSeaCount);
     }
 
+    private static void FillChunkUniform(VoxelChunk chunk, in Voxel voxel)
+    {
+        for (int lz = 0; lz < VoxelChunk.SizeZ; lz++)
+        {
+            for (int ly = 0; ly < VoxelChunk.SizeY; ly++)
+            {
+                for (int lx = 0; lx < VoxelChunk.SizeX; lx++)
+                {
+                    chunk.SetVoxel(lx, ly, lz, in voxel);
+                }
+            }
+        }
+        chunk.IsDirty = true;
+    }
+
+    private static void ComputeChunkRadialBounds(
+        Vector3 sphereCenter,
+        int baseX,
+        int baseY,
+        int baseZ,
+        out float rMin,
+        out float rMax)
+    {
+        float x0 = baseX + VoxelCenterOffset;
+        float y0 = baseY + VoxelCenterOffset;
+        float z0 = baseZ + VoxelCenterOffset;
+        float x1 = baseX + (VoxelChunk.SizeX - 1) + VoxelCenterOffset;
+        float y1 = baseY + (VoxelChunk.SizeY - 1) + VoxelCenterOffset;
+        float z1 = baseZ + (VoxelChunk.SizeZ - 1) + VoxelCenterOffset;
+
+        float cx = Math.Clamp(sphereCenter.X, x0, x1) - sphereCenter.X;
+        float cy = Math.Clamp(sphereCenter.Y, y0, y1) - sphereCenter.Y;
+        float cz = Math.Clamp(sphereCenter.Z, z0, z1) - sphereCenter.Z;
+        float minSq = (cx * cx) + (cy * cy) + (cz * cz);
+        rMin = minSq > 1e-8f ? MathF.Sqrt(minSq) : 0.0f;
+
+        float fx = MathF.Max(MathF.Abs(sphereCenter.X - x0), MathF.Abs(sphereCenter.X - x1));
+        float fy = MathF.Max(MathF.Abs(sphereCenter.Y - y0), MathF.Abs(sphereCenter.Y - y1));
+        float fz = MathF.Max(MathF.Abs(sphereCenter.Z - z0), MathF.Abs(sphereCenter.Z - z1));
+        float maxSq = (fx * fx) + (fy * fy) + (fz * fz);
+        rMax = maxSq > 1e-8f ? MathF.Sqrt(maxSq) : 0.0f;
+    }
+
     private static void CarveChunkWithSeeds(
         VoxelWorld world,
         in HollowSphereConfig config,
         ChunkCoord coord,
-        ulong reliefSeed,
-        ulong cavernSeed,
-        ulong mineralSeed,
-        ulong moistureSeed,
+        in HollowSphereDerivedSeeds seeds,
+        out long solidCount,
+        out long airCavityCount,
+        out long mantleCavernCount,
+        out long soilSurfaceCount,
+        out long manaSeaCount)
+    {
+        VoxelChunk chunk = world.GetOrCreateChunk(coord);
+        CarveChunkWithSeedsInto(
+            chunk,
+            in config,
+            coord,
+            in seeds,
+            out solidCount,
+            out airCavityCount,
+            out mantleCavernCount,
+            out soilSurfaceCount,
+            out manaSeaCount);
+    }
+
+    private static void CarveChunkWithSeedsInto(
+        VoxelChunk chunk,
+        in HollowSphereConfig config,
+        ChunkCoord coord,
+        in HollowSphereDerivedSeeds seeds,
         out long solidCount,
         out long airCavityCount,
         out long mantleCavernCount,
@@ -638,13 +825,62 @@ public static class HollowSphereGenerator
         int baseX = coord.X * VoxelChunk.SizeX;
         int baseY = coord.Y * VoxelChunk.SizeY;
         int baseZ = coord.Z * VoxelChunk.SizeZ;
-        VoxelChunk chunk = world.GetOrCreateChunk(coord);
 
         solidCount = 0;
         airCavityCount = 0;
         mantleCavernCount = 0;
         soilSurfaceCount = 0;
         manaSeaCount = 0;
+
+        // Radial AABB shell early-outs for air/solid/Mana-Sea shells well outside the relief band.
+        ComputeChunkRadialBounds(config.SphereCenter, baseX, baseY, baseZ, out float rMin, out float rMax);
+        const int chunkVoxelCount = VoxelChunk.SizeX * VoxelChunk.SizeY * VoxelChunk.SizeZ;
+
+        if (rMin > config.EffectiveOuterRadius + 0.05f)
+        {
+            FillChunkUniform(chunk, Voxel.Air);
+            return;
+        }
+
+        if (config.HasManaSea && rMin > config.OuterRadius + 0.05f && rMax <= config.ManaSeaOuterRadius - 0.05f)
+        {
+            Voxel manaVoxel = Voxel.CreateFluid(MaterialId.LiquidWater, temperatureK: 310, bioluminescence: 220, fluidVolume: 255);
+            FillChunkUniform(chunk, in manaVoxel);
+            manaSeaCount = chunkVoxelCount;
+            return;
+        }
+
+        float bedrockInner = config.OuterRadius - config.BedrockLayerThickness;
+        if (rMin >= bedrockInner + 0.05f && rMax <= config.OuterRadius - 0.05f)
+        {
+            Voxel bedrockVoxel = Voxel.CreateSolid(MaterialId.RockSlade, (ushort)(Voxel.StandardRoomTemperatureK + 18));
+            FillChunkUniform(chunk, in bedrockVoxel);
+            solidCount = chunkVoxelCount;
+            return;
+        }
+
+        float minPossibleInner;
+        if (config.ReliefAmplitude <= 0.0f)
+        {
+            minPossibleInner = config.InnerRadius;
+        }
+        else if (config.InnerRadius >= 100.0f)
+        {
+            float maxInwardReach = MathF.Max(config.ReliefAmplitude * 1.15f, config.InnerRadius >= 1500.0f ? 360.0f : 155.0f);
+            float archMargin = config.CavernThreshold > 0.0f ? 12.0f : 0.0f;
+            minPossibleInner = MathF.Max(4.0f, config.InnerRadius - maxInwardReach) - archMargin;
+        }
+        else
+        {
+            minPossibleInner = MathF.Max(4.0f, config.InnerRadius - (config.ReliefAmplitude * 1.65f));
+        }
+
+        if (rMax < minPossibleInner - 1.5f && rMax < config.InnerRadius - 1.5f)
+        {
+            FillChunkUniform(chunk, Voxel.Air);
+            airCavityCount = chunkVoxelCount;
+            return;
+        }
 
         for (int lz = 0; lz < VoxelChunk.SizeZ; lz++)
         {
@@ -657,10 +893,7 @@ public static class HollowSphereGenerator
                     int wx = baseX + lx;
                     Voxel voxel = EvaluateVoxelWithSeeds(
                         in config,
-                        reliefSeed,
-                        cavernSeed,
-                        mineralSeed,
-                        moistureSeed,
+                        in seeds,
                         wx, wy, wz,
                         out bool isInnerCavity,
                         out bool isMantleCavern,
@@ -710,8 +943,9 @@ public static class HollowSphereGenerator
         float r = distSq > 1e-8f ? MathF.Sqrt(distSq) : 0.0f;
         Vector3 dir = r > 1e-4f ? offset / r : Vector3.UnitX;
 
-        ulong reliefSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_relief"u8);
-        float localInnerRadius = EvaluateLocalInnerRadiusCore(in config, reliefSeed, dir, out float macroProvince01);
+        GetDerivedSeeds(config.Seed, out HollowSphereDerivedSeeds seeds);
+        SampleColumnFieldBilinear(in config, in seeds, dir, out CubeSphereColumnField col);
+        float localInnerRadius = col.LocalInnerRadius;
 
         float dInner = localInnerRadius - r;   // > 0 inside interior cavity, < 0 inside shell
         float dOuter = r - config.OuterRadius; // < 0 inside shell, > 0 in Mana Sea / exterior
@@ -720,11 +954,10 @@ public static class HollowSphereGenerator
         // Natural stone cave entrance arches & reinforced buttress shoulders (~3% of dry land, full-scale only)
         if (config.InnerRadius >= 100.0f && config.CavernThreshold > 0.0f)
         {
-            ulong cavernSeedArch = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_caverns"u8);
             EvaluateCaveEntranceArch(
                 in config,
-                reliefSeed,
-                cavernSeedArch,
+                seeds.ReliefSeed,
+                seeds.CavernSeed,
                 dir,
                 localInnerRadius,
                 r,
@@ -742,21 +975,15 @@ public static class HollowSphereGenerator
         {
             float depthFromInner = r - localInnerRadius;
             float distFromOuter = config.OuterRadius - r;
-            ulong cavernSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_caverns"u8);
-            ulong mineralSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_minerals"u8);
-            ulong moistureSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_moisture"u8);
             float cavernSdf = EvaluateCavernSdf(
                 in config,
-                reliefSeed,
-                cavernSeed,
-                mineralSeed,
-                moistureSeed,
+                in seeds,
+                in col,
                 worldPos.X,
                 worldPos.Y,
                 worldPos.Z,
                 r,
                 dir,
-                localInnerRadius,
                 depthFromInner,
                 distFromOuter,
                 out _,
@@ -784,24 +1011,21 @@ public static class HollowSphereGenerator
         float r = distSq > 1e-8f ? MathF.Sqrt(distSq) : 0.0f;
         Vector3 dir = r > 1e-4f ? offset / r : Vector3.UnitX;
 
-        ulong reliefSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_relief"u8);
-        ulong cavernSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_caverns"u8);
-        ulong moistureSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_moisture"u8);
+        GetDerivedSeeds(config.Seed, out HollowSphereDerivedSeeds seeds);
+        SampleColumnFieldBilinear(in config, in seeds, dir, out CubeSphereColumnField col);
 
-        float localInner = EvaluateLocalInnerRadiusCore(in config, reliefSeed, dir);
-        float depthFromInner = MathF.Max(0.0f, r - localInner);
-        float shellSpan = MathF.Max(1.0f, config.OuterRadius - localInner - config.BedrockLayerThickness);
+        float depthFromInner = MathF.Max(0.0f, r - col.LocalInnerRadius);
+        float shellSpan = MathF.Max(1.0f, config.OuterRadius - col.LocalInnerRadius - config.BedrockLayerThickness);
         float shellProgress = Math.Clamp(depthFromInner / shellSpan, 0.0f, 1.0f);
-        HollowGeologicalProvince province = EvaluateGeologicalProvinceCore(reliefSeed, config.InnerRadius, dir);
 
         return EvaluateUndergroundArchetypeCore(
-            cavernSeed,
-            moistureSeed,
+            seeds.CavernSeed,
+            seeds.MoistureSeed,
             worldPos.X,
             worldPos.Y,
             worldPos.Z,
             shellProgress,
-            province,
+            col.Province,
             out moisture01,
             out thermal01);
     }
@@ -889,16 +1113,13 @@ public static class HollowSphereGenerator
     /// </summary>
     private static float EvaluateCavernSdf(
         in HollowSphereConfig config,
-        ulong reliefSeed,
-        ulong cavernSeed,
-        ulong mineralSeed,
-        ulong moistureSeed,
+        in HollowSphereDerivedSeeds seeds,
+        in CubeSphereColumnField col,
         float px,
         float py,
         float pz,
         float r,
         Vector3 dir,
-        float localInnerRadius,
         float depthFromInner,
         float distFromOuter,
         out HollowUndergroundArchetype archetype,
@@ -915,6 +1136,12 @@ public static class HollowSphereGenerator
         {
             return -100.0f;
         }
+
+        ulong reliefSeed = seeds.ReliefSeed;
+        ulong cavernSeed = seeds.CavernSeed;
+        ulong mineralSeed = seeds.MineralSeed;
+        ulong moistureSeed = seeds.MoistureSeed;
+        float localInnerRadius = col.LocalInnerRadius;
 
         float marginFromInner = config.InnerRadius >= 100.0f ? 48.0f : CavernMarginFromInner;
         float portalVoidSdf = -100.0f;
@@ -965,7 +1192,7 @@ public static class HollowSphereGenerator
 
         float shellSpan = MathF.Max(1.0f, config.OuterRadius - localInnerRadius - config.BedrockLayerThickness);
         float shellProgress = Math.Clamp(depthFromInner / shellSpan, 0.0f, 1.0f);
-        HollowGeologicalProvince province = EvaluateGeologicalProvinceCore(reliefSeed, config.InnerRadius, dir);
+        HollowGeologicalProvince province = col.Province;
         archetype = EvaluateUndergroundArchetypeCore(
             cavernSeed,
             moistureSeed,
@@ -1111,7 +1338,7 @@ public static class HollowSphereGenerator
                 float warpedProgress = Math.Clamp(shellProgress + (strataNoise * 0.06f), 0.0f, 1.0f);
                 float bedNoise = DeterministicNoise3D.Noise3D(mineralSeed ^ 0x517CC1B727220A95UL, px * 0.08f, py * 0.08f, pz * 0.08f)
                     + (MathF.Sin((r * 0.42f) + (strataNoise * 3.1f)) * 0.22f);
-                HollowBiomeKind biome = EvaluateBiomeAt(in config, dir, out _, out _, out _);
+                HollowBiomeKind biome = col.Biome;
                 MaterialId hostRock = SelectStratifiedRock(warpedProgress, strataNoise, bedNoise, biome, province);
                 if (hostRock == MaterialId.RockBasalt)
                 {
@@ -1176,17 +1403,17 @@ public static class HollowSphereGenerator
         float r = distSq > 1e-8f ? MathF.Sqrt(distSq) : 0.0f;
         Vector3 dir = r > 1e-4f ? offset / r : Vector3.UnitX;
 
-        ulong reliefSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_relief"u8);
-        ulong cavernSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_caverns"u8);
-        float localInnerRadius = EvaluateLocalInnerRadiusCore(in config, reliefSeed, dir, out float macroProvince01);
+        GetDerivedSeeds(config.Seed, out HollowSphereDerivedSeeds seeds);
+        SampleColumnFieldBilinear(in config, in seeds, dir, out CubeSphereColumnField col);
+        float localInnerRadius = col.LocalInnerRadius;
         if (r < localInnerRadius)
         {
             if (config.InnerRadius >= 100.0f && config.CavernThreshold > 0.0f)
             {
                 EvaluateCaveEntranceArch(
                     in config,
-                    reliefSeed,
-                    cavernSeed,
+                    seeds.ReliefSeed,
+                    seeds.CavernSeed,
                     dir,
                     localInnerRadius,
                     r,
@@ -1211,20 +1438,15 @@ public static class HollowSphereGenerator
 
         if (config.CavernThreshold > 0.0f)
         {
-            ulong mineralSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_minerals"u8);
-            ulong moistureSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_moisture"u8);
             if (EvaluateCavernSdf(
                 in config,
-                reliefSeed,
-                cavernSeed,
-                mineralSeed,
-                moistureSeed,
+                in seeds,
+                in col,
                 px,
                 py,
                 pz,
                 r,
                 dir,
-                localInnerRadius,
                 depthFromInner,
                 distFromOuter,
                 out _,
@@ -1246,8 +1468,11 @@ public static class HollowSphereGenerator
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static float EvaluateLocalInnerRadius(in HollowSphereConfig config, Vector3 radialDirection)
     {
-        ulong reliefSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_relief"u8);
-        return EvaluateLocalInnerRadiusCore(in config, reliefSeed, radialDirection);
+        float lenSq = radialDirection.LengthSquared();
+        Vector3 dir = lenSq > 1e-8f ? radialDirection / MathF.Sqrt(lenSq) : Vector3.UnitX;
+        GetDerivedSeeds(config.Seed, out HollowSphereDerivedSeeds seeds);
+        SampleColumnFieldBilinear(in config, in seeds, dir, out CubeSphereColumnField col);
+        return col.LocalInnerRadius;
     }
 
     /// <summary>
@@ -1274,17 +1499,11 @@ public static class HollowSphereGenerator
         out bool isInnerCavity,
         out bool isMantleCavern)
     {
-        ulong reliefSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_relief"u8);
-        ulong cavernSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_caverns"u8);
-        ulong mineralSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_minerals"u8);
-        ulong moistureSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_moisture"u8);
+        GetDerivedSeeds(config.Seed, out HollowSphereDerivedSeeds seeds);
 
         return EvaluateVoxelWithSeeds(
             in config,
-            reliefSeed,
-            cavernSeed,
-            mineralSeed,
-            moistureSeed,
+            in seeds,
             worldX, worldY, worldZ,
             out isInnerCavity,
             out isMantleCavern,
@@ -1300,8 +1519,9 @@ public static class HollowSphereGenerator
     {
         float lenSq = radialDirection.LengthSquared();
         Vector3 dir = lenSq > 1e-8f ? radialDirection / MathF.Sqrt(lenSq) : Vector3.UnitX;
-        ulong reliefSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_relief"u8);
-        return EvaluateGeologicalProvinceCore(reliefSeed, config.InnerRadius, dir);
+        GetDerivedSeeds(config.Seed, out HollowSphereDerivedSeeds seeds);
+        SampleColumnFieldBilinear(in config, in seeds, dir, out CubeSphereColumnField col);
+        return col.Province;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1349,25 +1569,27 @@ public static class HollowSphereGenerator
     {
         float lenSq = radialDirection.LengthSquared();
         Vector3 dir = lenSq > 1e-8f ? radialDirection / MathF.Sqrt(lenSq) : Vector3.UnitX;
-        ulong reliefSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_relief"u8);
-        ulong biomeSeed = config.Seed ^ 0x4E67C6A7B8F91D23UL;
-        float freqScale = config.InnerRadius >= 1500.0f ? MathF.Sqrt(config.InnerRadius / 420.0f) : 1.0f;
+        GetDerivedSeeds(config.Seed, out HollowSphereDerivedSeeds seeds);
+        SampleColumnFieldBilinear(in config, in seeds, dir, out CubeSphereColumnField col);
+        mountainFactor01 = col.MountainUplift01;
+        moisture01 = col.BiomeMoisture01;
+        temperature01 = col.Temperature01;
+        return col.Biome;
+    }
 
-        EvaluateTectonicRelief(
-            reliefSeed,
-            config.InnerRadius,
-            dir,
-            out _,
-            out mountainFactor01,
-            out float canyonCarve01,
-            out float fluvialIncision01,
-            out _,
-            out _,
-            out _,
-            out _,
-            out _,
-            out _,
-            out _);
+    private static HollowBiomeKind EvaluateBiomeFromRelief(
+        in HollowSphereConfig config,
+        in HollowSphereDerivedSeeds seeds,
+        Vector3 dir,
+        float mountainFactor01,
+        float canyonCarve01,
+        float fluvialIncision01,
+        HollowGeologicalProvince province,
+        out float moisture01,
+        out float temperature01)
+    {
+        ulong biomeSeed = seeds.BiomeSeed;
+        float freqScale = config.InnerRadius >= 1500.0f ? MathF.Sqrt(config.InnerRadius / 420.0f) : 1.0f;
 
         // Two-stage anisotropic curl/advection warp so biomes crawl naturally in long organic tendrils
         // rather than forming circular/compact blobs.
@@ -1403,8 +1625,6 @@ public static class HollowSphereGenerator
         temperature01 = Math.Clamp(
             0.50f + (0.54f * rawTemp) - (mountainFactor01 * 0.18f) - (canyonCarve01 * 0.08f),
             0.0f, 1.0f);
-
-        HollowGeologicalProvince province = EvaluateGeologicalProvinceCore(reliefSeed, config.InnerRadius, dir);
 
         if (mountainFactor01 >= 0.42f)
         {
@@ -1447,83 +1667,384 @@ public static class HollowSphereGenerator
     {
         float lenSq = radialDirection.LengthSquared();
         Vector3 dir = lenSq > 1e-8f ? radialDirection / MathF.Sqrt(lenSq) : Vector3.UnitX;
-        ulong reliefSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_relief"u8);
-        ulong moistureSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_moisture"u8);
-        float localInnerR = EvaluateLocalInnerRadiusCore(in config, reliefSeed, dir, out float macroProvince01);
-        return EvaluateMicroclimateCore(in config, reliefSeed, moistureSeed, dir, localInnerR, macroProvince01);
+        GetDerivedSeeds(config.Seed, out HollowSphereDerivedSeeds seeds);
+        SampleColumnFieldBilinear(in config, in seeds, dir, out CubeSphereColumnField col);
+        return new HollowTerrainMicroclimate(
+            col.Moisture01,
+            col.Fertility01,
+            col.Slope01,
+            col.Shelter01,
+            col.MacroProvince01,
+            col.ForestStand01,
+            col.TalusApron01,
+            col.Biome,
+            col.Province);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static HollowTerrainMicroclimate EvaluateMicroclimateCore(
-        in HollowSphereConfig config,
-        ulong reliefSeed,
-        ulong moistureSeed,
-        Vector3 dir,
-        float localInnerR,
-        float macroProvince01)
+    private static void DirectionToCubeFaceUv(Vector3 dir, out int face, out float u, out float v)
     {
-        HollowBiomeKind biome;
-        float mountainFactor01;
-        float biomeMoisture01;
-        float temperature01;
-        if (config.InnerRadius >= 100.0f)
+        float ax = MathF.Abs(dir.X);
+        float ay = MathF.Abs(dir.Y);
+        float az = MathF.Abs(dir.Z);
+
+        if (ax >= ay && ax >= az)
         {
-            biome = EvaluateBiomeAt(in config, dir, out mountainFactor01, out biomeMoisture01, out temperature01);
+            float inv = ax > 1e-8f ? 1.0f / ax : 1.0f;
+            if (dir.X >= 0.0f)
+            {
+                face = 0;
+                u = -dir.Z * inv;
+                v = -dir.Y * inv;
+            }
+            else
+            {
+                face = 1;
+                u = dir.Z * inv;
+                v = -dir.Y * inv;
+            }
+        }
+        else if (ay >= ax && ay >= az)
+        {
+            float inv = ay > 1e-8f ? 1.0f / ay : 1.0f;
+            if (dir.Y >= 0.0f)
+            {
+                face = 2;
+                u = dir.X * inv;
+                v = dir.Z * inv;
+            }
+            else
+            {
+                face = 3;
+                u = dir.X * inv;
+                v = -dir.Z * inv;
+            }
         }
         else
         {
-            biome = HollowBiomeKind.EmeraldJungle;
-            mountainFactor01 = 0.0f;
-            biomeMoisture01 = 0.58f;
-            temperature01 = 0.50f;
+            float inv = az > 1e-8f ? 1.0f / az : 1.0f;
+            if (dir.Z >= 0.0f)
+            {
+                face = 4;
+                u = dir.X * inv;
+                v = -dir.Y * inv;
+            }
+            else
+            {
+                face = 5;
+                u = -dir.X * inv;
+                v = -dir.Y * inv;
+            }
         }
 
-        HollowGeologicalProvince province = EvaluateGeologicalProvinceCore(reliefSeed, config.InnerRadius, dir);
-        float canyonCarve01 = 0.0f;
-        float talusApron01 = 0.0f;
-        if (config.InnerRadius >= 100.0f)
+        u = Math.Clamp(u, -1.0f, 1.0f);
+        v = Math.Clamp(v, -1.0f, 1.0f);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector3 CubeFaceUvToDirection(int face, float u, float v)
+    {
+        Vector3 raw = face switch
         {
-            EvaluateTectonicRelief(
-                reliefSeed,
-                config.InnerRadius,
-                dir,
-                out _,
-                out _,
-                out canyonCarve01,
-                out _,
-                out talusApron01,
-                out _,
-                out _,
-                out _,
-                out _,
-                out _,
-                out _);
+            0 => new Vector3(1.0f, -v, -u),
+            1 => new Vector3(-1.0f, -v, u),
+            2 => new Vector3(u, 1.0f, v),
+            3 => new Vector3(u, -1.0f, -v),
+            4 => new Vector3(u, -v, 1.0f),
+            _ => new Vector3(-u, -v, -1.0f)
+        };
+        return Vector3.Normalize(raw);
+    }
+
+    private static int GetOrAcquireBrickSlot(
+        CubeSphereFieldLruCache cache,
+        in HollowSphereConfig config,
+        int face,
+        int brickX,
+        int brickY)
+    {
+        if (cache.LruClock == uint.MaxValue)
+        {
+            for (int i = 0; i < CubeSphereBrickCacheSlots; i++)
+            {
+                if (cache.Slots[i].Occupied != 0)
+                {
+                    cache.Slots[i].LastUsedTick = 1;
+                }
+            }
+            cache.LruClock = 1;
+        }
+        uint stamp = ++cache.LruClock;
+
+        int last = cache.LastSlot;
+        if ((uint)last < CubeSphereBrickCacheSlots && cache.Slots[last].Matches(in config, face, brickX, brickY))
+        {
+            cache.Slots[last].LastUsedTick = stamp;
+            return last;
         }
 
-        // Tangent finite-difference probe for natural terrain slope & concavity/shelter.
-        Vector3 refAxis = MathF.Abs(dir.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX;
-        Vector3 tanA = Vector3.Normalize(Vector3.Cross(refAxis, dir));
-        Vector3 tanB = Vector3.Cross(dir, tanA);
-        float stepMeters = config.InnerRadius >= 1500.0f ? 8.0f : 4.5f;
-        float angularStep = stepMeters / MathF.Max(16.0f, config.InnerRadius);
+        int emptySlot = -1;
+        int lruSlot = 0;
+        uint oldestTick = uint.MaxValue;
 
-        float rPosA = EvaluateLocalInnerRadiusCore(in config, reliefSeed, Vector3.Normalize(dir + (tanA * angularStep)), out _);
-        float rNegA = EvaluateLocalInnerRadiusCore(in config, reliefSeed, Vector3.Normalize(dir - (tanA * angularStep)), out _);
-        float rPosB = EvaluateLocalInnerRadiusCore(in config, reliefSeed, Vector3.Normalize(dir + (tanB * angularStep)), out _);
-        float rNegB = EvaluateLocalInnerRadiusCore(in config, reliefSeed, Vector3.Normalize(dir - (tanB * angularStep)), out _);
+        for (int i = 0; i < CubeSphereBrickCacheSlots; i++)
+        {
+            ref CubeSphereBrickSlot slot = ref cache.Slots[i];
+            if (slot.Occupied == 0)
+            {
+                if (emptySlot < 0)
+                {
+                    emptySlot = i;
+                }
+                continue;
+            }
 
-        float gradA = (rPosA - rNegA) / (2.0f * stepMeters);
-        float gradB = (rPosB - rNegB) / (2.0f * stepMeters);
-        float slopeGrade = MathF.Sqrt((gradA * gradA) + (gradB * gradB));
-        float slope01 = Math.Clamp(slopeGrade / (0.85f + slopeGrade), 0.0f, 1.0f);
+            if (slot.Matches(in config, face, brickX, brickY))
+            {
+                slot.LastUsedTick = stamp;
+                cache.LastSlot = i;
+                return i;
+            }
 
-        // Concave valleys/canyon floors (localInnerR > avgNeighborR) provide wind/sun shelter; exposed peaks have low shelter.
-        float avgNeighborR = 0.25f * (rPosA + rNegA + rPosB + rNegB);
-        float concavity = (localInnerR - avgNeighborR) / MathF.Max(1.0f, stepMeters * 0.45f);
-        float inwardElevation01 = Math.Clamp((config.InnerRadius - localInnerR) / MathF.Max(20.0f, config.ReliefAmplitude * 1.4f), 0.0f, 1.0f);
+            if (slot.LastUsedTick < oldestTick)
+            {
+                oldestTick = slot.LastUsedTick;
+                lruSlot = i;
+            }
+        }
+
+        int targetSlot = emptySlot >= 0 ? emptySlot : lruSlot;
+        Array.Clear(cache.Columns, targetSlot * CubeSphereBrickArea, CubeSphereBrickArea);
+        cache.Slots[targetSlot] = new CubeSphereBrickSlot
+        {
+            Seed = config.Seed,
+            InnerRadius = config.InnerRadius,
+            OuterRadius = config.OuterRadius,
+            ReliefAmplitude = config.ReliefAmplitude,
+            ReliefFrequency = config.ReliefFrequency,
+            SoilLayerThickness = config.SoilLayerThickness,
+            BedrockLayerThickness = config.BedrockLayerThickness,
+            Face = face,
+            BrickX = brickX,
+            BrickY = brickY,
+            LastUsedTick = stamp,
+            Occupied = 1
+        };
+        cache.LastSlot = targetSlot;
+        return targetSlot;
+    }
+
+    private static ref readonly CubeSphereColumnField GetOrComputeColumnTexel(
+        CubeSphereFieldLruCache cache,
+        in HollowSphereConfig config,
+        in HollowSphereDerivedSeeds seeds,
+        int texelsPerFace,
+        int face,
+        int texelX,
+        int texelY)
+    {
+        int brickX = texelX >> 5;
+        int brickY = texelY >> 5;
+        int localX = texelX & 31;
+        int localY = texelY & 31;
+
+        int slot = GetOrAcquireBrickSlot(cache, in config, face, brickX, brickY);
+        int idx = (slot * CubeSphereBrickArea) + (localY * CubeSphereBrickSize) + localX;
+        ref CubeSphereColumnField col = ref cache.Columns[idx];
+        if (col.Valid == 0)
+        {
+            float invSpan = texelsPerFace > 1 ? 2.0f / (texelsPerFace - 1) : 0.0f;
+            float u = (texelX * invSpan) - 1.0f;
+            float v = (texelY * invSpan) - 1.0f;
+            Vector3 dir = CubeFaceUvToDirection(face, u, v);
+            ComputeColumnField(in config, in seeds, dir, out col);
+            col.Valid = 1;
+        }
+        return ref col;
+    }
+
+    private static void SampleColumnFieldBilinear(
+        in HollowSphereConfig config,
+        in HollowSphereDerivedSeeds seeds,
+        Vector3 dir,
+        out CubeSphereColumnField result)
+    {
+        int bricksPerFace = Math.Clamp((int)MathF.Ceiling(config.InnerRadius / 8.0f), 4, 512);
+        int texelsPerFace = bricksPerFace * CubeSphereBrickSize;
+
+        DirectionToCubeFaceUv(dir, out int face, out float u, out float v);
+        float fx = ((u * 0.5f) + 0.5f) * (texelsPerFace - 1);
+        float fy = ((v * 0.5f) + 0.5f) * (texelsPerFace - 1);
+
+        int ix0 = Math.Clamp((int)MathF.Floor(fx), 0, texelsPerFace - 1);
+        int iy0 = Math.Clamp((int)MathF.Floor(fy), 0, texelsPerFace - 1);
+        int ix1 = Math.Min(ix0 + 1, texelsPerFace - 1);
+        int iy1 = Math.Min(iy0 + 1, texelsPerFace - 1);
+
+        float tx = fx - ix0;
+        float ty = fy - iy0;
+        float w00 = (1.0f - tx) * (1.0f - ty);
+        float w10 = tx * (1.0f - ty);
+        float w01 = (1.0f - tx) * ty;
+        float w11 = tx * ty;
+
+        CubeSphereFieldLruCache cache = GetBrickCache();
+        ref readonly CubeSphereColumnField c00 = ref GetOrComputeColumnTexel(cache, in config, in seeds, texelsPerFace, face, ix0, iy0);
+        ref readonly CubeSphereColumnField c10 = ref GetOrComputeColumnTexel(cache, in config, in seeds, texelsPerFace, face, ix1, iy0);
+        ref readonly CubeSphereColumnField c01 = ref GetOrComputeColumnTexel(cache, in config, in seeds, texelsPerFace, face, ix0, iy1);
+        ref readonly CubeSphereColumnField c11 = ref GetOrComputeColumnTexel(cache, in config, in seeds, texelsPerFace, face, ix1, iy1);
+
+        ref readonly CubeSphereColumnField nearest = ref (tx >= 0.5f
+            ? ref (ty >= 0.5f ? ref c11 : ref c10)
+            : ref (ty >= 0.5f ? ref c01 : ref c00));
+
+        result = new CubeSphereColumnField
+        {
+            LocalInnerRadius = (c00.LocalInnerRadius * w00) + (c10.LocalInnerRadius * w10) + (c01.LocalInnerRadius * w01) + (c11.LocalInnerRadius * w11),
+            MacroProvince01 = (c00.MacroProvince01 * w00) + (c10.MacroProvince01 * w10) + (c01.MacroProvince01 * w01) + (c11.MacroProvince01 * w11),
+            MountainUplift01 = (c00.MountainUplift01 * w00) + (c10.MountainUplift01 * w10) + (c01.MountainUplift01 * w01) + (c11.MountainUplift01 * w11),
+            CanyonCarve01 = (c00.CanyonCarve01 * w00) + (c10.CanyonCarve01 * w10) + (c01.CanyonCarve01 * w01) + (c11.CanyonCarve01 * w11),
+            FluvialIncision01 = (c00.FluvialIncision01 * w00) + (c10.FluvialIncision01 * w10) + (c01.FluvialIncision01 * w01) + (c11.FluvialIncision01 * w11),
+            TalusApron01 = (c00.TalusApron01 * w00) + (c10.TalusApron01 * w10) + (c01.TalusApron01 * w01) + (c11.TalusApron01 * w11),
+            OceanBasin01 = (c00.OceanBasin01 * w00) + (c10.OceanBasin01 * w10) + (c01.OceanBasin01 * w01) + (c11.OceanBasin01 * w11),
+            OceanDepth01 = (c00.OceanDepth01 * w00) + (c10.OceanDepth01 * w10) + (c01.OceanDepth01 * w01) + (c11.OceanDepth01 * w11),
+            InlandLake01 = (c00.InlandLake01 * w00) + (c10.InlandLake01 * w10) + (c01.InlandLake01 * w01) + (c11.InlandLake01 * w11),
+            LakeDepth01 = (c00.LakeDepth01 * w00) + (c10.LakeDepth01 * w10) + (c01.LakeDepth01 * w01) + (c11.LakeDepth01 * w11),
+            RockHardness01 = (c00.RockHardness01 * w00) + (c10.RockHardness01 * w10) + (c01.RockHardness01 * w01) + (c11.RockHardness01 * w11),
+            WatershedFlow01 = (c00.WatershedFlow01 * w00) + (c10.WatershedFlow01 * w10) + (c01.WatershedFlow01 * w01) + (c11.WatershedFlow01 * w11),
+            CoastalRock01 = (c00.CoastalRock01 * w00) + (c10.CoastalRock01 * w10) + (c01.CoastalRock01 * w01) + (c11.CoastalRock01 * w11),
+            Moisture01 = (c00.Moisture01 * w00) + (c10.Moisture01 * w10) + (c01.Moisture01 * w01) + (c11.Moisture01 * w11),
+            Fertility01 = (c00.Fertility01 * w00) + (c10.Fertility01 * w10) + (c01.Fertility01 * w01) + (c11.Fertility01 * w11),
+            Slope01 = (c00.Slope01 * w00) + (c10.Slope01 * w10) + (c01.Slope01 * w01) + (c11.Slope01 * w11),
+            Shelter01 = (c00.Shelter01 * w00) + (c10.Shelter01 * w10) + (c01.Shelter01 * w01) + (c11.Shelter01 * w11),
+            ForestStand01 = (c00.ForestStand01 * w00) + (c10.ForestStand01 * w10) + (c01.ForestStand01 * w01) + (c11.ForestStand01 * w11),
+            BiomeMoisture01 = (c00.BiomeMoisture01 * w00) + (c10.BiomeMoisture01 * w10) + (c01.BiomeMoisture01 * w01) + (c11.BiomeMoisture01 * w11),
+            Temperature01 = (c00.Temperature01 * w00) + (c10.Temperature01 * w10) + (c01.Temperature01 * w01) + (c11.Temperature01 * w11),
+            Biome = nearest.Biome,
+            Province = nearest.Province,
+            Valid = 1
+        };
+    }
+
+    private static void ComputeColumnField(
+        in HollowSphereConfig config,
+        in HollowSphereDerivedSeeds seeds,
+        Vector3 dir,
+        out CubeSphereColumnField col)
+    {
+        ulong reliefSeed = seeds.ReliefSeed;
+        ulong moistureSeed = seeds.MoistureSeed;
+        HollowGeologicalProvince province = EvaluateGeologicalProvinceCore(reliefSeed, config.InnerRadius, dir);
+
+        if (config.ReliefAmplitude <= 0.0f || config.InnerRadius < 100.0f)
+        {
+            float localInner = EvaluateLocalInnerRadiusCore(in config, reliefSeed, dir, out float macroProv);
+            float stepMeters = 4.5f;
+            float angularStep = stepMeters / MathF.Max(16.0f, config.InnerRadius);
+            Vector3 refAxis = MathF.Abs(dir.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX;
+            Vector3 tanA = Vector3.Normalize(Vector3.Cross(refAxis, dir));
+            Vector3 tanB = Vector3.Cross(dir, tanA);
+
+            float rPosA = EvaluateLocalInnerRadiusCore(in config, reliefSeed, Vector3.Normalize(dir + (tanA * angularStep)), out _);
+            float rNegA = EvaluateLocalInnerRadiusCore(in config, reliefSeed, Vector3.Normalize(dir - (tanA * angularStep)), out _);
+            float rPosB = EvaluateLocalInnerRadiusCore(in config, reliefSeed, Vector3.Normalize(dir + (tanB * angularStep)), out _);
+            float rNegB = EvaluateLocalInnerRadiusCore(in config, reliefSeed, Vector3.Normalize(dir - (tanB * angularStep)), out _);
+            float gradA = (rPosA - rNegA) / (2.0f * stepMeters);
+            float gradB = (rPosB - rNegB) / (2.0f * stepMeters);
+            float slopeGrade = MathF.Sqrt((gradA * gradA) + (gradB * gradB));
+            float slope01 = Math.Clamp(slopeGrade / (0.85f + slopeGrade), 0.0f, 1.0f);
+            float avgNeighborR = 0.25f * (rPosA + rNegA + rPosB + rNegB);
+            float concavity = (localInner - avgNeighborR) / MathF.Max(1.0f, stepMeters * 0.45f);
+            float shelter01 = Math.Clamp(0.50f + (concavity * 0.42f) - (slope01 * 0.16f), 0.05f, 0.98f);
+
+            col = new CubeSphereColumnField
+            {
+                LocalInnerRadius = localInner,
+                MacroProvince01 = macroProv,
+                RockHardness01 = 0.55f,
+                Moisture01 = 0.58f,
+                Fertility01 = 0.65f,
+                Slope01 = slope01,
+                Shelter01 = shelter01,
+                ForestStand01 = 0.65f,
+                BiomeMoisture01 = 0.58f,
+                Temperature01 = 0.50f,
+                Biome = HollowBiomeKind.EmeraldJungle,
+                Province = province,
+                Valid = 1
+            };
+            return;
+        }
+
+        EvaluateTectonicRelief(
+            reliefSeed,
+            config.InnerRadius,
+            dir,
+            out float macroProvince01,
+            out float mountainUplift01,
+            out float canyonCarve01,
+            out float fluvialIncision01,
+            out float talusApron01,
+            out float oceanBasin01,
+            out float oceanDepth01,
+            out float inlandLake01,
+            out float lakeDepth01,
+            out Vector3 warpedDir,
+            out float spawnMask,
+            out float rockHardness01,
+            out float watershedFlow01,
+            out float coastalRock01);
+
+        float localInnerR = EvaluateLocalInnerRadiusFromRelief(
+            in config,
+            reliefSeed,
+            dir,
+            province,
+            macroProvince01,
+            mountainUplift01,
+            canyonCarve01,
+            fluvialIncision01,
+            talusApron01,
+            oceanBasin01,
+            oceanDepth01,
+            inlandLake01,
+            lakeDepth01,
+            warpedDir,
+            spawnMask);
+
+        HollowBiomeKind biome = EvaluateBiomeFromRelief(
+            in config,
+            in seeds,
+            dir,
+            mountainUplift01,
+            canyonCarve01,
+            fluvialIncision01,
+            province,
+            out float biomeMoisture01,
+            out float temperature01);
+
+        Vector3 rAxis = MathF.Abs(dir.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX;
+        Vector3 tA = Vector3.Normalize(Vector3.Cross(rAxis, dir));
+        Vector3 tB = Vector3.Cross(dir, tA);
+        float sMeters = config.InnerRadius >= 1500.0f ? 8.0f : 4.5f;
+        float aStep = sMeters / MathF.Max(16.0f, config.InnerRadius);
+
+        float nrPosA = EvaluateLocalInnerRadiusCore(in config, reliefSeed, Vector3.Normalize(dir + (tA * aStep)), out _);
+        float nrNegA = EvaluateLocalInnerRadiusCore(in config, reliefSeed, Vector3.Normalize(dir - (tA * aStep)), out _);
+        float nrPosB = EvaluateLocalInnerRadiusCore(in config, reliefSeed, Vector3.Normalize(dir + (tB * aStep)), out _);
+        float nrNegB = EvaluateLocalInnerRadiusCore(in config, reliefSeed, Vector3.Normalize(dir - (tB * aStep)), out _);
+
+        float gA = (nrPosA - nrNegA) / (2.0f * sMeters);
+        float gB = (nrPosB - nrNegB) / (2.0f * sMeters);
+        float sGrade = MathF.Sqrt((gA * gA) + (gB * gB));
+        float colSlope01 = Math.Clamp(sGrade / (0.85f + sGrade), 0.0f, 1.0f);
+
+        float avgNR = 0.25f * (nrPosA + nrNegA + nrPosB + nrNegB);
+        float conc = (localInnerR - avgNR) / MathF.Max(1.0f, sMeters * 0.45f);
+        float inwardElev01 = Math.Clamp((config.InnerRadius - localInnerR) / MathF.Max(20.0f, config.ReliefAmplitude * 1.4f), 0.0f, 1.0f);
         float canyonShelterBoost = canyonCarve01 > 0.25f ? (canyonCarve01 - 0.25f) * 0.42f : 0.0f;
-        float shelter01 = Math.Clamp(
-            0.50f + (concavity * 0.42f) + canyonShelterBoost - (inwardElevation01 * 0.34f) - (slope01 * 0.16f),
+        float colShelter01 = Math.Clamp(
+            0.50f + (conc * 0.42f) + canyonShelterBoost - (inwardElev01 * 0.34f) - (colSlope01 * 0.16f),
             0.05f,
             0.98f);
 
@@ -1536,16 +2057,16 @@ public static class HollowSphereGenerator
             octaves: 3,
             persistence: 0.5f,
             lacunarity: 2.0f);
-        float moisture01 = Math.Clamp(
+        float colMoisture01 = Math.Clamp(
             (biomeMoisture01 * 0.52f) +
             (0.28f + (regionalMoist * 0.30f)) +
-            ((shelter01 - 0.5f) * 0.22f) +
-            (canyonShelterBoost * 0.24f) -
-            (inwardElevation01 * 0.16f),
+            ((colShelter01 - 0.5f) * 0.22f) +
+            (canyonShelterBoost * 0.24f) +
+            (watershedFlow01 * 0.16f) -
+            (inwardElev01 * 0.16f),
             0.06f,
             0.98f);
 
-        // Macro forest-stand patchiness (dense old-growth groves vs open savannas/meadows/clearings).
         float standNoise = DeterministicNoise3D.OctaveNoise3D(
             moistureSeed ^ 0xD6E8FEB86659FD93UL,
             dir.X * (4.1f * scaleFreq),
@@ -1566,25 +2087,41 @@ public static class HollowSphereGenerator
             HollowBiomeKind.VolcanicBasalt => 0.42f,
             _ => 0.85f
         };
-        float slopeRetention = Math.Clamp(1.0f - (slope01 * 0.72f), 0.15f, 1.0f);
-        float altitudeFactor = Math.Clamp(1.0f - (inwardElevation01 * 0.48f) - (mountainFactor01 * 0.18f), 0.25f, 1.0f);
-        float rawFertility = ((moisture01 * 0.48f) + (shelter01 * 0.30f) + (forestStand01 * 0.22f)) * biomeFertilityScale * slopeRetention * altitudeFactor;
-        if (temperature01 > 0.78f && moisture01 < 0.35f)
+        float slopeRetention = Math.Clamp(1.0f - (colSlope01 * 0.72f), 0.15f, 1.0f);
+        float altitudeFactor = Math.Clamp(1.0f - (inwardElev01 * 0.48f) - (mountainUplift01 * 0.18f), 0.25f, 1.0f);
+        float rawFertility = ((colMoisture01 * 0.48f) + (colShelter01 * 0.30f) + (forestStand01 * 0.22f)) * biomeFertilityScale * slopeRetention * altitudeFactor;
+        if (temperature01 > 0.78f && colMoisture01 < 0.35f)
         {
             rawFertility *= 0.65f;
         }
         float fertility01 = Math.Clamp(rawFertility, 0.04f, 0.98f);
 
-        return new HollowTerrainMicroclimate(
-            moisture01,
-            fertility01,
-            slope01,
-            shelter01,
-            macroProvince01,
-            forestStand01,
-            talusApron01,
-            biome,
-            province);
+        col = new CubeSphereColumnField
+        {
+            LocalInnerRadius = localInnerR,
+            MacroProvince01 = macroProvince01,
+            MountainUplift01 = mountainUplift01,
+            CanyonCarve01 = canyonCarve01,
+            FluvialIncision01 = fluvialIncision01,
+            TalusApron01 = talusApron01,
+            OceanBasin01 = oceanBasin01,
+            OceanDepth01 = oceanDepth01,
+            InlandLake01 = inlandLake01,
+            LakeDepth01 = lakeDepth01,
+            RockHardness01 = rockHardness01,
+            WatershedFlow01 = watershedFlow01,
+            CoastalRock01 = coastalRock01,
+            Moisture01 = colMoisture01,
+            Fertility01 = fertility01,
+            Slope01 = colSlope01,
+            Shelter01 = colShelter01,
+            ForestStand01 = forestStand01,
+            BiomeMoisture01 = biomeMoisture01,
+            Temperature01 = temperature01,
+            Biome = biome,
+            Province = province,
+            Valid = 1
+        };
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1624,6 +2161,207 @@ public static class HollowSphereGenerator
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void SampleGeologyLatticeNode(
+        ulong reliefSeed,
+        float scaleFreq,
+        Vector3 dir,
+        out float elevation01,
+        out float hardness01)
+    {
+        float macroFreq = 1.05f * scaleFreq;
+        float prov = DeterministicNoise3D.OctaveNoise3D(
+            reliefSeed ^ 0x5555555555555555UL,
+            dir.X * macroFreq,
+            dir.Y * macroFreq,
+            dir.Z * macroFreq,
+            octaves: 2,
+            persistence: 0.52f,
+            lacunarity: 2.0f);
+        float macro01 = Math.Clamp(0.50f + (prov * 0.85f), 0.0f, 1.0f);
+
+        float oceanFreq = 1.08f * scaleFreq;
+        float oceanRaw = DeterministicNoise3D.OctaveNoise3D(
+            reliefSeed ^ 0x3A8F1D9C2E7B4051UL,
+            dir.X * oceanFreq,
+            dir.Y * oceanFreq,
+            dir.Z * oceanFreq,
+            octaves: 2,
+            persistence: 0.50f,
+            lacunarity: 2.02f);
+        float oceanT = Math.Clamp((oceanRaw - 0.105f) / 0.115f, 0.0f, 1.0f);
+
+        float hardNoise = DeterministicNoise3D.OctaveNoise3D(
+            reliefSeed ^ 0x8F158014B29D4C3AUL,
+            dir.X * (2.9f * scaleFreq),
+            dir.Y * (2.9f * scaleFreq),
+            dir.Z * (2.9f * scaleFreq),
+            octaves: 2,
+            persistence: 0.50f,
+            lacunarity: 2.05f);
+        hardness01 = Math.Clamp(0.52f + (hardNoise * 0.42f) + ((macro01 - 0.5f) * 0.28f), 0.15f, 1.0f);
+        elevation01 = (macro01 * (0.78f + (0.36f * hardness01))) - (oceanT * 0.65f);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void EvaluateWeightedGeologyLattice(
+        ulong reliefSeed,
+        float scaleFreq,
+        Vector3 warpedDir,
+        float macroProvince01,
+        float upliftBase,
+        float mountainUplift01,
+        float cirqueMask,
+        float cirqueFlankBand,
+        float canyonCarve01,
+        float oceanBasin01,
+        float spawnMask,
+        out float rockHardness01,
+        out float watershedFlow01,
+        out float fluvialIncision01,
+        out float talusApron01,
+        out float coastalRock01)
+    {
+        // Build orthonormal tangent basis on the sphere around warpedDir (zero +Y bias).
+        float ax = MathF.Abs(warpedDir.X);
+        float ay = MathF.Abs(warpedDir.Y);
+        float az = MathF.Abs(warpedDir.Z);
+        Vector3 seedAxis = (ax <= ay && ax <= az)
+            ? Vector3.UnitX
+            : (ay <= az ? Vector3.UnitY : Vector3.UnitZ);
+        Vector3 tanU = Vector3.Normalize(Vector3.Cross(seedAxis, warpedDir));
+        Vector3 tanV = Vector3.Cross(warpedDir, tanU);
+
+        SampleGeologyLatticeNode(reliefSeed, scaleFreq, warpedDir, out float hCenter, out float hardCenter);
+        float provFreq = 1.10f * scaleFreq;
+        float provHardBias = DeterministicNoise3D.Noise3D(
+            reliefSeed ^ 0x6C62272E07BB0142UL,
+            warpedDir.X * provFreq,
+            warpedDir.Y * provFreq,
+            warpedDir.Z * provFreq);
+        rockHardness01 = Math.Clamp(hardCenter + (provHardBias * 0.22f), 0.15f, 1.0f);
+
+        // 6-tap local hex lattice + 6-tap macro catchment lattice for real downslope watershed accumulation.
+        float localStep = 0.030f / MathF.Max(0.5f, scaleFreq);
+        float macroStep = 0.085f / MathF.Max(0.5f, scaleFreq);
+
+        float upslopeContrib = 0.0f;
+        float macroContrib = 0.0f;
+        float maxUpslopeDiff = 0.0f;
+        float maxDownslopeDiff = 0.0f;
+        Vector3 upslopeGrad = Vector3.Zero;
+
+        const float cos60 = 0.5f;
+        const float sin60 = 0.8660254f;
+        for (int k = 0; k < 6; k++)
+        {
+            (float cu, float cv) = k switch
+            {
+                0 => (1.0f, 0.0f),
+                1 => (cos60, sin60),
+                2 => (-cos60, sin60),
+                3 => (-1.0f, 0.0f),
+                4 => (-cos60, -sin60),
+                _ => (cos60, -sin60)
+            };
+            Vector3 offsetTan = (tanU * cu) + (tanV * cv);
+
+            Vector3 localDir = Vector3.Normalize(warpedDir + (offsetTan * localStep));
+            SampleGeologyLatticeNode(reliefSeed, scaleFreq, localDir, out float hLocal, out _);
+            float diffLocal = hLocal - hCenter;
+            if (diffLocal > 0.0f)
+            {
+                upslopeContrib += diffLocal;
+                if (diffLocal > maxUpslopeDiff)
+                {
+                    maxUpslopeDiff = diffLocal;
+                }
+            }
+            else
+            {
+                float down = -diffLocal;
+                if (down > maxDownslopeDiff)
+                {
+                    maxDownslopeDiff = down;
+                }
+            }
+            upslopeGrad += offsetTan * diffLocal;
+
+            Vector3 macroDir = Vector3.Normalize(warpedDir + (offsetTan * macroStep));
+            SampleGeologyLatticeNode(reliefSeed, scaleFreq, macroDir, out float hMacro, out _);
+            float diffMacro = hMacro - hCenter;
+            if (diffMacro > 0.0f)
+            {
+                macroContrib += diffMacro;
+            }
+        }
+
+        // Catchment convergence along valley thalwegs (ridges have ~0 inflow, valleys accumulate macro + local runoff).
+        float localConvergence = Math.Clamp(upslopeContrib * 6.5f, 0.0f, 1.0f);
+        float macroConvergence = Math.Clamp(macroContrib * 3.8f, 0.0f, 1.0f);
+        float valleyThalweg = Math.Clamp((localConvergence * 0.45f) + (macroConvergence * 0.55f), 0.0f, 1.0f);
+
+        // Downslope-advected fractal river thread network branching along valley floors.
+        Vector3 downslopeTan = -upslopeGrad;
+        float gradLenSq = downslopeTan.LengthSquared();
+        Vector3 flowShift = gradLenSq > 1e-8f ? (downslopeTan / MathF.Sqrt(gradLenSq)) * 0.14f : Vector3.Zero;
+        Vector3 flowDir = Vector3.Normalize(warpedDir + flowShift);
+
+        float riverWarp = DeterministicNoise3D.OctaveNoise3D(
+            reliefSeed ^ 0x1F83D9ABFB41BD6BUL,
+            flowDir.X * (2.60f * scaleFreq),
+            flowDir.Y * (2.60f * scaleFreq),
+            flowDir.Z * (2.60f * scaleFreq),
+            octaves: 2,
+            persistence: 0.50f,
+            lacunarity: 2.05f);
+        float riverDetail = DeterministicNoise3D.OctaveNoise3D(
+            reliefSeed ^ 0x5BE0CD19137E2179UL,
+            flowDir.X * (5.20f * scaleFreq),
+            flowDir.Y * (5.20f * scaleFreq),
+            flowDir.Z * (5.20f * scaleFreq),
+            octaves: 2,
+            persistence: 0.48f,
+            lacunarity: 2.10f);
+        float mainChannel = MathF.Max(0.0f, 1.0f - (MathF.Abs(riverWarp) / 0.16f));
+        float branchChannel = MathF.Max(0.0f, 1.0f - (MathF.Abs(riverDetail) / 0.19f));
+        float fractalRiverThread = MathF.Max(mainChannel, branchChannel * 0.72f);
+
+        watershedFlow01 = Math.Clamp(
+            ((valleyThalweg * 0.48f) + (fractalRiverThread * 0.72f * (0.42f + (0.58f * valleyThalweg)))) * (1.0f - (oceanBasin01 * 0.85f)),
+            0.0f,
+            1.0f);
+
+        // Stream-power incision: I = K(hardness) * Q^m * S^n
+        float erodibility = 1.18f - (0.64f * rockHardness01);
+        float slopeTerm = Math.Clamp(0.36f + (maxDownslopeDiff * 3.4f) + (macroProvince01 * 0.42f), 0.24f, 1.0f);
+        fluvialIncision01 = Math.Clamp(
+            erodibility * MathF.Pow(watershedFlow01, 1.12f) * MathF.Pow(slopeTerm, 0.65f) * 1.65f * (1.0f - oceanBasin01) * spawnMask,
+            0.0f,
+            1.0f);
+
+        // Colluvium talus / scree accumulation at cliff feet, cirque headwalls, canyon walls & repose breaks.
+        float reposeThreshold = 0.042f + (0.040f * rockHardness01);
+        float latticeTalus = Math.Clamp((maxUpslopeDiff - reposeThreshold) * 8.5f, 0.0f, 1.0f) *
+                             Math.Clamp(localConvergence * 1.4f, 0.25f, 1.0f);
+        float cliffFootMask = upliftBase > 0.04f && upliftBase < 0.42f
+            ? MathF.Sin(Math.Clamp((upliftBase - 0.04f) / 0.38f, 0.0f, 1.0f) * MathF.PI)
+            : 0.0f;
+        float cirqueFootMask = cirqueMask * cirqueFlankBand * (1.0f - cirqueMask) * 2.4f;
+        float canyonFootMask = canyonCarve01 > 0.16f && canyonCarve01 < 0.50f
+            ? MathF.Sin(Math.Clamp((canyonCarve01 - 0.16f) / 0.34f, 0.0f, 1.0f) * MathF.PI) * 0.85f
+            : 0.0f;
+        float combinedTalus = MathF.Max(MathF.Max(latticeTalus, cliffFootMask), MathF.Max(cirqueFootMask, canyonFootMask));
+        talusApron01 = Math.Clamp(combinedTalus * (1.0f - oceanBasin01) * spawnMask, 0.0f, 1.0f);
+
+        // Coastal rock-vs-dirt gradient: hard rock + steep wave-cut slope -> rocky headlands; soft rock + river delta -> dirt/sand.
+        float steepCoast = Math.Clamp((MathF.Max(maxDownslopeDiff, maxUpslopeDiff) - 0.03f) * 4.2f, 0.0f, 1.0f);
+        coastalRock01 = Math.Clamp(
+            (MathF.Max(0.0f, rockHardness01 - 0.22f) * 0.68f) + (steepCoast * 0.44f) + (mountainUplift01 * 0.24f) - (watershedFlow01 * 0.35f),
+            0.0f,
+            1.0f);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void EvaluateTectonicRelief(
         ulong reliefSeed,
         float innerRadius,
@@ -1638,7 +2376,10 @@ public static class HollowSphereGenerator
         out float inlandLake01,
         out float lakeDepth01,
         out Vector3 warpedDir,
-        out float spawnMask)
+        out float spawnMask,
+        out float rockHardness01,
+        out float watershedFlow01,
+        out float coastalRock01)
     {
         // Distance-based 28m flat spawn clearing around cardinal spawn axes (-Y/+Y/±X),
         // smoothly transitioning via C2 quintic smootherstep over 28m..208m so the clearing and 96m planner disc stay
@@ -1825,38 +2566,34 @@ public static class HollowSphereGenerator
             }
         }
 
-        // Stream-power fluvial valley incision (K * A^m * S^n proxy): branching dendritic river valleys.
-        float tribA = 1.0f - MathF.Abs(DeterministicNoise3D.Noise3D(
-            reliefSeed ^ 0x1F83D9ABFB41BD6BUL,
-            canyonDir.X * (2.35f * scaleFreq),
-            canyonDir.Y * (2.35f * scaleFreq),
-            canyonDir.Z * (2.35f * scaleFreq)));
-        float tribB = 1.0f - MathF.Abs(DeterministicNoise3D.Noise3D(
-            reliefSeed ^ 0x5BE0CD19137E2179UL,
-            canyonDir.X * (4.85f * scaleFreq),
-            canyonDir.Y * (4.85f * scaleFreq),
-            canyonDir.Z * (4.85f * scaleFreq)));
-        float drainageAreaProxy = MathF.Pow(Math.Clamp(tribA, 0.0f, 1.0f), 2.3f) *
-            (0.55f + (0.45f * MathF.Pow(Math.Clamp(tribB, 0.0f, 1.0f), 2.1f)));
-        float slopeProxy = Math.Clamp(0.22f + (macroProvince01 * 0.78f), 0.1f, 1.0f);
-        fluvialIncision01 = Math.Clamp(drainageAreaProxy * MathF.Pow(slopeProxy, 0.7f) * 1.45f * (1.0f - oceanBasin01) * spawnMask, 0.0f, 1.0f);
+        // Weighted geology lattice (rock hardness, uplift, watershed flow, colluvium talus, coastal gradient).
+        EvaluateWeightedGeologyLattice(
+            reliefSeed,
+            scaleFreq,
+            warpedDir,
+            macroProvince01,
+            upliftBase,
+            mountainUplift01,
+            cirqueMask,
+            cirqueFlankBand,
+            canyonCarve01,
+            oceanBasin01,
+            spawnMask,
+            out rockHardness01,
+            out watershedFlow01,
+            out fluvialIncision01,
+            out talusApron01,
+            out coastalRock01);
 
-        // Thermal talus / scree slope relaxation apron (34-40 deg scree banks at cliff, cirque headwall & massif bases).
-        float cliffFootMask = upliftBase > 0.04f && upliftBase < 0.42f
-            ? MathF.Sin(Math.Clamp((upliftBase - 0.04f) / 0.38f, 0.0f, 1.0f) * MathF.PI)
-            : 0.0f;
-        float cirqueFootMask = cirqueMask * cirqueFlankBand * (1.0f - cirqueMask) * 2.4f;
-        float canyonFootMask = canyonCarve01 > 0.16f && canyonCarve01 < 0.50f
-            ? MathF.Sin(Math.Clamp((canyonCarve01 - 0.16f) / 0.34f, 0.0f, 1.0f) * MathF.PI) * 0.85f
-            : 0.0f;
-        talusApron01 = Math.Clamp(MathF.Max(MathF.Max(cliffFootMask, cirqueFootMask), canyonFootMask) * (1.0f - oceanBasin01) * spawnMask, 0.0f, 1.0f);
+        // Hard resistant lithology preserves taller mountain ranges while soft strata erode into winding valleys.
+        mountainUplift01 = Math.Clamp(mountainUplift01 * (0.86f + (0.28f * rockHardness01)), 0.0f, 1.0f);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static float EvaluateMountainRange01(ulong reliefSeed, Vector3 radialDir, float freqScale = 1.0f)
     {
         float innerApprox = freqScale > 1.05f ? 420.0f * (freqScale * freqScale) : 420.0f;
-        EvaluateTectonicRelief(reliefSeed, innerApprox, radialDir, out _, out float mountainUplift01, out _, out _, out _, out _, out _, out _, out _, out _, out _);
+        EvaluateTectonicRelief(reliefSeed, innerApprox, radialDir, out _, out float mountainUplift01, out _, out _, out _, out _, out _, out _, out _, out _, out _, out _, out _, out _);
         return mountainUplift01;
     }
 
@@ -1877,10 +2614,6 @@ public static class HollowSphereGenerator
             return config.InnerRadius;
         }
 
-        // Full-scale Hollow Earth (420m+ inner sphere): Multi-scale scientific terrain with
-        // bimodal deep oceanic basins, seed-unique inland lakes, limited rolling-hill zones,
-        // giant twisty canyons, stream-power fluvial valleys, 34-40 deg thermal talus aprons,
-        // karst escarpments, and epic ridged multifractal mountain ranges.
         if (config.InnerRadius >= 100.0f)
         {
             EvaluateTectonicRelief(
@@ -1897,9 +2630,64 @@ public static class HollowSphereGenerator
                 out float inlandLake01,
                 out float lakeDepth01,
                 out Vector3 warpedDir,
-                out float spawnMask);
+                out float spawnMask,
+                out _,
+                out _,
+                out _);
 
             HollowGeologicalProvince geoProvince = EvaluateGeologicalProvinceCore(reliefSeed, config.InnerRadius, radialDir);
+            return EvaluateLocalInnerRadiusFromRelief(
+                in config,
+                reliefSeed,
+                radialDir,
+                geoProvince,
+                macroProvince01,
+                mountainUplift01,
+                canyonCarve01,
+                fluvialIncision01,
+                talusApron01,
+                oceanBasin01,
+                oceanDepth01,
+                inlandLake01,
+                lakeDepth01,
+                warpedDir,
+                spawnMask);
+        }
+
+        macroProvince01 = 0.5f;
+        float f = config.ReliefFrequency;
+        float n = DeterministicNoise3D.OctaveNoise3D(
+            reliefSeed,
+            radialDir.X * f,
+            radialDir.Y * f,
+            radialDir.Z * f,
+            octaves: 4,
+            persistence: 0.5f,
+            lacunarity: 2.0f);
+
+        float compactLocalR = config.InnerRadius + (n * config.ReliefAmplitude);
+        float compactMin = MathF.Max(4.0f, config.InnerRadius - (config.ReliefAmplitude * 1.65f));
+        float compactMax = config.OuterRadius - MathF.Max(3.5f, config.BedrockLayerThickness + 1.0f);
+        return Math.Clamp(compactLocalR, compactMin, compactMax);
+    }
+
+    private static float EvaluateLocalInnerRadiusFromRelief(
+        in HollowSphereConfig config,
+        ulong reliefSeed,
+        Vector3 radialDir,
+        HollowGeologicalProvince geoProvince,
+        float macroProvince01,
+        float mountainUplift01,
+        float canyonCarve01,
+        float fluvialIncision01,
+        float talusApron01,
+        float oceanBasin01,
+        float oceanDepth01,
+        float inlandLake01,
+        float lakeDepth01,
+        Vector3 warpedDir,
+        float spawnMask)
+    {
 
             float scaleFreq = config.InnerRadius >= 1500.0f ? MathF.Sqrt(config.InnerRadius / 420.0f) : 1.0f;
             float hillFreq = 2.85f * scaleFreq;
@@ -2091,23 +2879,6 @@ public static class HollowSphereGenerator
             return Math.Clamp(localR, minSafe, maxSafe);
         }
 
-        macroProvince01 = 0.5f;
-        float f = config.ReliefFrequency;
-        float n = DeterministicNoise3D.OctaveNoise3D(
-            reliefSeed,
-            radialDir.X * f,
-            radialDir.Y * f,
-            radialDir.Z * f,
-            octaves: 4,
-            persistence: 0.5f,
-            lacunarity: 2.0f);
-
-        float compactLocalR = config.InnerRadius + (n * config.ReliefAmplitude);
-        float compactMin = MathF.Max(4.0f, config.InnerRadius - (config.ReliefAmplitude * 1.65f));
-        float compactMax = config.OuterRadius - MathF.Max(3.5f, config.BedrockLayerThickness + 1.0f);
-        return Math.Clamp(compactLocalR, compactMin, compactMax);
-    }
-
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static float EvaluateKnifeEdgeArete3D(ulong seed, float x, float y, float z)
     {
@@ -2241,8 +3012,8 @@ public static class HollowSphereGenerator
             return 0;
         }
 
-        ulong reliefSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_relief"u8);
-        ulong wfSeed = HollowEarthSeedMirror.DeriveSubSeed(config.Seed, "hollow_waterfalls"u8);
+        GetDerivedSeeds(config.Seed, out HollowSphereDerivedSeeds seeds);
+        ulong wfSeed = seeds.WaterfallSeed;
         const float goldenAngle = 2.39996323f;
         const int candidates = 768;
         int written = 0;
@@ -2255,7 +3026,7 @@ public static class HollowSphereGenerator
             float phi = i * goldenAngle + ((wfSeed & 0xFFUL) * 0.01f);
             Vector3 dir = Vector3.Normalize(new Vector3(MathF.Cos(phi) * radXZ, y, MathF.Sin(phi) * radXZ));
 
-            float rCenter = EvaluateLocalInnerRadiusCore(in config, reliefSeed, dir);
+            float rCenter = EvaluateLocalInnerRadius(in config, dir);
             Vector3 refAxis = MathF.Abs(dir.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX;
             Vector3 tanA = Vector3.Normalize(Vector3.Cross(refAxis, dir));
             Vector3 tanB = Vector3.Cross(dir, tanA);
@@ -2266,7 +3037,7 @@ public static class HollowSphereGenerator
             {
                 Vector3 stepDir = k switch { 0 => tanA, 1 => -tanA, 2 => tanB, _ => -tanB };
                 Vector3 probeDir = Vector3.Normalize(dir + stepDir * (7.0f / config.InnerRadius));
-                float rProbe = EvaluateLocalInnerRadiusCore(in config, reliefSeed, probeDir);
+                float rProbe = EvaluateLocalInnerRadius(in config, probeDir);
                 float drop = rProbe - rCenter;
                 if (drop > maxDrop)
                 {
@@ -2291,7 +3062,7 @@ public static class HollowSphereGenerator
                         widthMeters: width * 0.90f);
 
                     Vector3 stepDir2 = Vector3.Normalize(dir + bestOutwardTan * (8.5f / config.InnerRadius));
-                    float rStep2 = EvaluateLocalInnerRadiusCore(in config, reliefSeed, stepDir2);
+                    float rStep2 = EvaluateLocalInnerRadius(in config, stepDir2);
                     Vector3 stepPos2 = config.SphereCenter + (stepDir2 * (rStep2 - 0.35f));
                     output[written++] = new HollowWaterfallAnchor(
                         stepPos2,
@@ -2317,10 +3088,7 @@ public static class HollowSphereGenerator
 
     private static Voxel EvaluateVoxelWithSeeds(
         in HollowSphereConfig config,
-        ulong reliefSeed,
-        ulong cavernSeed,
-        ulong mineralSeed,
-        ulong moistureSeed,
+        in HollowSphereDerivedSeeds seeds,
         int wx,
         int wy,
         int wz,
@@ -2368,7 +3136,13 @@ public static class HollowSphereGenerator
         isManaSea = false;
         Vector3 dir = r > 1e-4f ? offset / r : Vector3.UnitX;
 
-        float localInnerRadius = EvaluateLocalInnerRadiusCore(in config, reliefSeed, dir, out float macroProvince01);
+        ulong reliefSeed = seeds.ReliefSeed;
+        ulong cavernSeed = seeds.CavernSeed;
+        ulong mineralSeed = seeds.MineralSeed;
+        ulong moistureSeed = seeds.MoistureSeed;
+
+        SampleColumnFieldBilinear(in config, in seeds, dir, out CubeSphereColumnField col);
+        float localInnerRadius = col.LocalInnerRadius;
         bool isOverworld = config.InnerRadius >= 100.0f;
         float waterTableRadius = config.InnerRadius + 0.35f;
 
@@ -2380,15 +3154,20 @@ public static class HollowSphereGenerator
 
             if (isOverworld)
             {
-                // Surface lakes, river channels & terraced rimstone ponds
+                // Surface lakes, fractal river channels & terraced rimstone ponds
                 float terraceBowl = DeterministicNoise3D.Noise3D(
                     reliefSeed ^ 0x517CC1B727220A95UL,
                     dir.X * 14.0f,
                     dir.Y * 14.0f,
                     dir.Z * 14.0f);
                 bool isTerracePond = terraceBowl > 0.56f && r >= localInnerRadius - 0.35f && r <= localInnerRadius + 1.15f;
+                bool isFractalRiver = col.WatershedFlow01 > 0.70f &&
+                                      col.FluvialIncision01 > 0.30f &&
+                                      col.OceanBasin01 < 0.25f &&
+                                      r >= localInnerRadius - 0.20f &&
+                                      r <= localInnerRadius + 1.25f;
 
-                if ((localInnerRadius > waterTableRadius && r >= waterTableRadius) || isTerracePond)
+                if ((localInnerRadius > waterTableRadius && r >= waterTableRadius) || isTerracePond || isFractalRiver)
                 {
                     return Voxel.CreateFluid(MaterialId.LiquidWater, temperatureK: 294, bioluminescence: 64, fluidVolume: 255);
                 }
@@ -2410,10 +3189,8 @@ public static class HollowSphereGenerator
                     if (archCrownSdf <= 0.0f)
                     {
                         isInnerCavity = false;
-                        HollowGeologicalProvince archProvince = EvaluateGeologicalProvinceCore(reliefSeed, config.InnerRadius, dir);
-                        HollowBiomeKind archBiome = EvaluateBiomeAt(in config, dir, out _, out float archMoist, out _);
                         float archCrag = DeterministicNoise3D.Noise3D(mineralSeed, px * 0.16f, py * 0.16f, pz * 0.16f);
-                        return SelectCaveArchStoneVoxel(archBiome, archProvince, archCrag, archMoist, shoulderReinforce01);
+                        return SelectCaveArchStoneVoxel(col.Biome, col.Province, archCrag, col.BiomeMoisture01, shoulderReinforce01);
                     }
                 }
             }
@@ -2445,16 +3222,13 @@ public static class HollowSphereGenerator
         {
             cavernSdf = EvaluateCavernSdf(
                 in config,
-                reliefSeed,
-                cavernSeed,
-                mineralSeed,
-                moistureSeed,
+                in seeds,
+                in col,
                 px,
                 py,
                 pz,
                 r,
                 dir,
-                localInnerRadius,
                 depthFromInner,
                 distFromOuter,
                 out cavernArchetype,
@@ -2490,7 +3264,7 @@ public static class HollowSphereGenerator
         isMantleCavern = false;
 
         // Inner living surface crust: soil/humus depth driven by slope, talus scree aprons, and geological province.
-        HollowGeologicalProvince province = EvaluateGeologicalProvinceCore(reliefSeed, config.InnerRadius, dir);
+        HollowGeologicalProvince province = col.Province;
         if (isOverworld && config.CavernThreshold > 0.0f && depthFromInner < 14.0f)
         {
             EvaluateCaveEntranceArch(
@@ -2507,24 +3281,26 @@ public static class HollowSphereGenerator
             if (shoulderReinforce01 > 0.18f)
             {
                 isSoilSurface = false;
-                HollowBiomeKind archBiome = EvaluateBiomeAt(in config, dir, out _, out float archMoist, out _);
                 float archCrag = DeterministicNoise3D.Noise3D(mineralSeed, px * 0.16f, py * 0.16f, pz * 0.16f);
-                return SelectCaveArchStoneVoxel(archBiome, province, archCrag, archMoist, shoulderReinforce01);
+                return SelectCaveArchStoneVoxel(col.Biome, province, archCrag, col.BiomeMoisture01, shoulderReinforce01);
             }
         }
 
         if (depthFromInner < config.SoilLayerThickness * 1.25f)
         {
-            HollowTerrainMicroclimate micro = EvaluateMicroclimateCore(
-                in config,
-                reliefSeed,
-                moistureSeed,
-                dir,
-                localInnerRadius,
-                macroProvince01);
-            HollowBiomeKind surfaceBiome = micro.Biome;
+            var micro = new HollowTerrainMicroclimate(
+                col.Moisture01,
+                col.Fertility01,
+                col.Slope01,
+                col.Shelter01,
+                col.MacroProvince01,
+                col.ForestStand01,
+                col.TalusApron01,
+                col.Biome,
+                province);
+            HollowBiomeKind surfaceBiome = col.Biome;
             float crag = DeterministicNoise3D.Noise3D(mineralSeed, px * 0.16f, py * 0.16f, pz * 0.16f);
-            float moisture01 = micro.Moisture01;
+            float moisture01 = col.Moisture01;
 
             if (isOverworld)
             {
@@ -2592,8 +3368,13 @@ public static class HollowSphereGenerator
                     return Voxel.CreateSolid(highRock, Voxel.StandardRoomTemperatureK);
                 }
 
+                bool inGentleBeachBand =
+                    localInnerRadius >= waterTableRadius - 4.0f &&
+                    localInnerRadius <= waterTableRadius + 6.0f &&
+                    micro.Slope01 < 0.42f;
+
                 // Thermal talus / scree aprons at cliff & cirque bases accumulate coarse angular scree
-                if (micro.Talus01 > 0.38f && crag > 0.08f)
+                if (micro.Talus01 > 0.38f && crag > 0.08f && !inGentleBeachBand)
                 {
                     isSoilSurface = crag <= 0.32f;
                     MaterialId screeMat = crag > 0.32f
@@ -2622,32 +3403,36 @@ public static class HollowSphereGenerator
                 if (isOverworld &&
                     localInnerRadius >= waterTableRadius - 4.0f &&
                     localInnerRadius <= waterTableRadius + 6.0f &&
-                    micro.Slope01 < 0.42f &&
                     depthFromInner < MathF.Max(3.0f, effectiveSoilThickness))
                 {
-                    EvaluateTectonicRelief(
-                        reliefSeed,
-                        config.InnerRadius,
-                        dir,
-                        out _,
-                        out _,
-                        out _,
-                        out _,
-                        out _,
-                        out _,
-                        out _,
-                        out float beachOcean01,
-                        out float beachLake01,
-                        out _,
-                        out _);
-                    if (beachOcean01 > 0.12f || beachLake01 > 0.12f)
+                    bool isCoastalShelf =
+                        col.OceanBasin01 > 0.05f ||
+                        col.InlandLake01 > 0.05f ||
+                        (localInnerRadius >= waterTableRadius - 3.25f &&
+                         col.CanyonCarve01 < 0.32f &&
+                         col.MountainUplift01 < 0.22f &&
+                         surfaceBiome != HollowBiomeKind.VolcanicBasalt &&
+                         surfaceBiome != HollowBiomeKind.AlpinePeaks);
+                    if (isCoastalShelf)
                     {
+                        float rockGrad = col.CoastalRock01 + (crag * 0.16f);
+                        if (rockGrad > 0.68f || micro.Slope01 >= 0.42f)
+                        {
+                            isSoilSurface = false;
+                            var coastRockSliders = new VoxelSliderVector(moisture01: 0.38f, floraGrowth01: 0.0f, aggregateGravel01: 0.78f);
+                            MaterialId coastRock = SelectSurfaceCragRock(surfaceBiome, province, moisture01);
+                            return Voxel.CreateSolid(coastRock, Voxel.StandardRoomTemperatureK, 0, coastRockSliders);
+                        }
+
                         isSoilSurface = true;
                         float beachMoisture = localInnerRadius >= waterTableRadius - 0.8f
                             ? 0.42f
                             : Math.Clamp(0.10f + (0.32f * ((localInnerRadius - (waterTableRadius - 4.0f)) / 3.2f)), 0.10f, 0.42f);
+                        MaterialId coastSoil = col.WatershedFlow01 > 0.72f && col.FluvialIncision01 > 0.35f
+                            ? (crag < 0.0f ? MaterialId.SoilSilt : MaterialId.SoilClay)
+                            : MaterialId.SoilWhiteSand;
                         var beachSliders = new VoxelSliderVector(moisture01: beachMoisture, floraGrowth01: 0.06f, aggregateGravel01: 0.08f);
-                        return Voxel.CreateSolid(MaterialId.SoilWhiteSand, Voxel.StandardRoomTemperatureK, 0, beachSliders);
+                        return Voxel.CreateSolid(coastSoil, Voxel.StandardRoomTemperatureK, 0, beachSliders);
                     }
                 }
 
@@ -2736,7 +3521,7 @@ public static class HollowSphereGenerator
         }
 
         isSoilSurface = false;
-        HollowBiomeKind biome = isOverworld ? EvaluateBiomeAt(in config, dir, out _, out _, out _) : HollowBiomeKind.EmeraldJungle;
+        HollowBiomeKind biome = isOverworld ? col.Biome : HollowBiomeKind.EmeraldJungle;
 
         // Stratified shell rock + mineral/crystal veins toward outer crust:
         // Province-weighted Upper Sedimentary -> Mid-Crust Metamorphic -> Deep Igneous Batholiths/Extrusives.

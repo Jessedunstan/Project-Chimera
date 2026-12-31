@@ -18,12 +18,16 @@ namespace Chimera.Presentation.Godot.World;
 public partial class MainWorld
 {
     private const int MushroomLightPoolSize = 24;
-    private const int MaxShadowedMushroomLights = 4;
+    private const int MaxShadowedMushroomLights = 1;
     private const float MushroomLightShadowFadeStartMeters = 22.0f;
     private const float MushroomLightShadowMaxDistMeters = 34.0f;
     private const int MaxLod0LeafCards = 8192;
     private const int MaxActiveLod0LeafTrees = 256;
+    private const float LeafCardRebuildHysteresisMeters = 8.0f;
     private const int MaxAmethystMistVolumes = 640;
+    private const int MaxRadialLocalReflectionOrbs = 6;
+    private const int MaxRadialHeatWavePlumes = 24;
+    private const int MaxRadialSelfLights = 16;
     private const float Lod0LeafDistanceMeters = 180.0f;
     private const float Lod0LeafFadeStartMeters = 148.0f;
     private const float MushroomLightFadeStartMeters = 36.0f;
@@ -35,6 +39,14 @@ public partial class MainWorld
     private const float GoldenAngleRad = 2.39996323f;
     private static readonly StringName UniformSphereCenter = new("u_sphere_center");
 
+    private struct RadialGlowAnchor
+    {
+        public GVector3 Pos;
+        public GVector3 Up;
+        public float Height;
+        public float Radius;
+    }
+
     private MultiMesh? _radialLeafCardMultiMesh;
     private MultiMeshInstance3D? _radialLeafCardMultiMeshInst;
     private ShaderMaterial? _radialLeafCardMaterial;
@@ -43,10 +55,22 @@ public partial class MainWorld
     private MultiMesh? _radialAmethystMistMultiMesh;
     private MultiMeshInstance3D? _radialAmethystMistMultiMeshInst;
     private ShaderMaterial? _radialAmethystMistMaterial;
+    private MultiMesh? _radialAmethystGeodeMultiMesh;
+    private MultiMeshInstance3D? _radialAmethystGeodeMultiMeshInst;
+    private ShaderMaterial? _radialAmethystGeodeMaterial;
+    private MultiMesh? _radialVentHeatWaveMultiMesh;
+    private MultiMeshInstance3D? _radialVentHeatWaveInst;
+    private ShaderMaterial? _radialVentHeatWaveMaterial;
     private MultiMesh? _radialSurfaceBoulderMultiMesh;
     private MultiMeshInstance3D? _radialSurfaceBoulderMultiMeshInst;
     private ShaderMaterial? _radialSurfaceBoulderMaterial;
     private readonly OmniLight3D?[] _mushroomLightPool = new OmniLight3D?[MushroomLightPoolSize];
+    private readonly OmniLight3D?[] _radialSelfLightPool = new OmniLight3D?[MaxRadialSelfLights];
+    private readonly ReflectionProbe?[] _radialLocalReflectionOrbs = new ReflectionProbe?[MaxRadialLocalReflectionOrbs];
+    private readonly GVector3[] _radialLocalOrbRefreshPos = new GVector3[MaxRadialLocalReflectionOrbs];
+    private ReflectionProbe? _radialHeroReflectionOrb;
+    private GVector3 _lastRadialHeroProbeRefreshPos = new(float.NaN, 0f, 0f);
+    private readonly float[] _radialLeafCardBuffer = new float[MaxLod0LeafCards * AaaGrassSystem.MultiMeshFloatsPerInstance];
 
     private int[] _lod0LeafTreeSlots = Array.Empty<int>();
     private int _lod0LeafTreeSlotCount;
@@ -55,6 +79,10 @@ public partial class MainWorld
     private int[] _amethystCrystalSlots = Array.Empty<int>();
     private int _amethystCrystalSlotCount;
     private bool _amethystSlotsScanned;
+    private RadialGlowAnchor[] _basaltVentAnchors = Array.Empty<RadialGlowAnchor>();
+    private int _basaltVentAnchorCount;
+    private GVector3 _lastVentHeatWaveCamPos = new(float.NaN, 0f, 0f);
+    private int _lastVentHeatWaveAnchorCount = -1;
     private readonly int[] _activeLod0TreeWatch = new int[MaxActiveLod0LeafTrees];
     private int _activeLod0TreeWatchCount;
     private GVector3 _lastLeafCardCamPos;
@@ -82,9 +110,27 @@ public partial class MainWorld
         _mushroomCapSlotCount = 0;
         _amethystCrystalSlotCount = 0;
         _amethystSlotsScanned = false;
+        _basaltVentAnchorCount = 0;
+        _lastVentHeatWaveAnchorCount = -1;
         _activeLod0TreeWatchCount = 0;
         _floraFxDirty = true;
         _amethystMistDirty = true;
+    }
+
+    private void RegisterRadialBasaltVentAnchor(GVector3 rootPos, GVector3 up, float height, float radius)
+    {
+        if (_basaltVentAnchorCount >= _basaltVentAnchors.Length)
+        {
+            int nextLen = Math.Max(64, _basaltVentAnchors.Length * 2);
+            Array.Resize(ref _basaltVentAnchors, nextLen);
+        }
+        _basaltVentAnchors[_basaltVentAnchorCount++] = new RadialGlowAnchor
+        {
+            Pos = rootPos,
+            Up = up,
+            Height = height,
+            Radius = radius
+        };
     }
 
     private void RegisterRadialFloraFxSlot(int floraSlotIdx, RadialFloraArchetype archetype)
@@ -133,12 +179,25 @@ public partial class MainWorld
         EnsureRadialLeafCardLayerInitialized(sphereCenter);
         EnsureRadialAmethystMistLayerInitialized();
         EnsureMushroomLightPoolInitialized();
+        EnsureRadialReflectionProbesInitialized();
+        EnsureRadialVentHeatWaveInitialized();
+        EnsureRadialSelfLightPoolInitialized();
 
+        float simTime = _radialHollowSnapshot.LastTick * Chimera.Core.Common.SimulationConstants.FixedMicroDeltaTime;
         _radialLeafCardMaterial?.SetShaderParameter(UniformSphereCenter, sphereCenter);
         _radialCanopyMaterial?.SetShaderParameter(UniformSphereCenter, sphereCenter);
         _radialMushroomMaterial?.SetShaderParameter(UniformSphereCenter, sphereCenter);
+        if (_radialCrystalSpireMultiMeshInst?.MaterialOverride is ShaderMaterial crystalMat)
+        {
+            crystalMat.SetShaderParameter(UniformSimTime, simTime);
+        }
+        _radialAmethystGeodeMaterial?.SetShaderParameter(UniformSimTime, simTime);
+        _radialVentHeatWaveMaterial?.SetShaderParameter(UniformSimTime, simTime);
 
         UpdateMushroomLightPoolUnsafe(camPos);
+        UpdateRadialSelfLightPoolUnsafe(camPos, simTime);
+        UpdateRadialReflectionProbesUnsafe(camPos, playerPos, sphereCenter);
+        UpdateRadialVentHeatWavesUnsafe(camPos);
         UpdateRadialLeafCardsUnsafe(camPos);
         UpdateAmethystMistUnsafe(camPos, sphereCenter);
         UpdateRadialGrassAndDetailUnsafe(camPos, sphereCenter);
@@ -183,7 +242,7 @@ public partial class MainWorld
             Name = "RadialForegroundLeafCards",
             Multimesh = _radialLeafCardMultiMesh,
             MaterialOverride = _radialLeafCardMaterial,
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.On
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
         };
         _radialHollowRoot!.AddChild(_radialLeafCardMultiMeshInst);
         _floraFxDirty = true;
@@ -412,7 +471,7 @@ public partial class MainWorld
             }
         }
 
-        if (!_floraFxDirty && !anyWatchedFelled && camPos.DistanceSquaredTo(_lastLeafCardCamPos) < (0.35f * 0.35f))
+        if (!_floraFxDirty && !anyWatchedFelled && camPos.DistanceSquaredTo(_lastLeafCardCamPos) < (LeafCardRebuildHysteresisMeters * LeafCardRebuildHysteresisMeters))
         {
             return;
         }
@@ -424,6 +483,8 @@ public partial class MainWorld
         float maxDistSq = Lod0LeafDistanceMeters * Lod0LeafDistanceMeters;
         int cardIdx = 0;
         int activeCount = _radialActiveFloraCount;
+        GVector3 minBounds = new(float.MaxValue, float.MaxValue, float.MaxValue);
+        GVector3 maxBounds = new(float.MinValue, float.MinValue, float.MinValue);
 
         for (int i = 0; i < _lod0LeafTreeSlotCount && cardIdx < MaxLod0LeafCards; i++)
         {
@@ -519,204 +580,33 @@ public partial class MainWorld
                     1.0f);
                 float phase01 = ((c * 0.173f) + slot.ColorHue01) % 1.0f;
 
-                _radialLeafCardMultiMesh.SetInstanceTransform(cardIdx, new Transform3D(cardBasis, cardPos));
-                _radialLeafCardMultiMesh.SetInstanceColor(cardIdx, cardCol);
-                _radialLeafCardMultiMesh.SetInstanceCustomData(cardIdx, new GColor(
+                GColor customData = new(
                     sphereN.X * 0.5f + 0.5f,
                     sphereN.Y * 0.5f + 0.5f,
                     sphereN.Z * 0.5f + 0.5f,
-                    phase01));
-                cardIdx++;
+                    phase01);
+                AaaGrassSystem.WriteMultiMeshInstance(_radialLeafCardBuffer, cardIdx++, in cardBasis, in cardPos, in cardCol, in customData);
+
+                if (cardPos.X < minBounds.X) minBounds.X = cardPos.X;
+                if (cardPos.Y < minBounds.Y) minBounds.Y = cardPos.Y;
+                if (cardPos.Z < minBounds.Z) minBounds.Z = cardPos.Z;
+                if (cardPos.X > maxBounds.X) maxBounds.X = cardPos.X;
+                if (cardPos.Y > maxBounds.Y) maxBounds.Y = cardPos.Y;
+                if (cardPos.Z > maxBounds.Z) maxBounds.Z = cardPos.Z;
             }
         }
 
         _radialLeafCardMultiMesh.VisibleInstanceCount = cardIdx;
-    }
-
-    private static ShaderMaterial CreateRadialBarkShaderMaterial()
-    {
-        return new ShaderMaterial
+        if (cardIdx > 0)
         {
-            Shader = new Shader
-            {
-                Code = """
-                    shader_type spatial;
-                    render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley;
-                    varying vec2 v_uv;
-                    varying vec3 v_tang_view;
-                    varying vec3 v_bitang_view;
-                    varying float v_bark_style;
-                    varying float v_bark_seed;
-                    varying float v_is_bio_flag;
-
-                    float eval_bark_height(vec2 uv, float style, float seed, out float lenticel_dark) {
-                        float u = uv.x;
-                        float v = uv.y;
-                        float ph = seed * 6.28318;
-
-                        // 0.00: Deep vertical-fissured Oak / Redwood / Giant Canopy bark
-                        float warp = sin(v * 11.0 + ph) * 1.45;
-                        float p1 = u * 37.6991 + warp;
-                        float p2 = u * 75.3982 - cos(v * 23.0 + u * 6.28318 + ph) * 1.15;
-                        float p3 = v * 48.0 + sin(p1) * 0.65;
-                        float h_fissure = 0.5 + 0.30 * sin(p1) + 0.14 * sin(p2) + 0.06 * sin(p3);
-
-                        // 0.33: Horizontal lenticel-banded Birch / Pale / Silverwood bark
-                        float band_w = 0.5 + 0.5 * cos(v * 34.0 + sin(u * 12.56637 + ph) * 0.75);
-                        float lent_wave = sin(v * 82.0 + cos(u * 18.84956 + ph * 1.7) * 1.45);
-                        float lent_slit = pow(max(0.0, lent_wave), 5.0) * (0.45 + 0.55 * sin(u * 25.13274 + v * 14.0 + ph));
-                        float h_birch = 0.62 + 0.16 * band_w - 0.42 * lent_slit + 0.05 * sin(v * 118.0);
-
-                        // 0.67: Overlapping scaly / plated Conifer / Pine / Spruce bark
-                        float su = u * 31.41592 + sin(v * 16.0 + ph) * 0.65;
-                        float sv = v * 28.0 + ph;
-                        float diamond = sin(su + sv) * sin(su - sv);
-                        float plate = smoothstep(-0.32, 0.52, diamond);
-                        float plate_grain = 0.5 + 0.5 * sin(v * 64.0 + u * 37.6991);
-                        float h_conifer = 0.18 + 0.66 * plate + 0.16 * plate_grain;
-
-                        // 1.00: Fibrous ringed / spiral Palm & Bioluminescent Mushroom stalk
-                        float ring_p = v * 54.0 + u * 12.56637 + sin(v * 13.0 + ph) * 0.42;
-                        float ring_ridge = pow(0.5 + 0.5 * sin(ring_p), 2.2);
-                        float fiber = 0.5 + 0.5 * sin(u * 87.96459 + v * 18.0 + ph);
-                        float h_palm = 0.25 + 0.55 * ring_ridge + 0.20 * fiber;
-
-                        float w_fissure = 1.0 - smoothstep(0.0, 0.22, style);
-                        float w_birch = (1.0 - smoothstep(0.22, 0.45, abs(style - 0.33))) * (1.0 - w_fissure);
-                        float w_conifer = (1.0 - smoothstep(0.22, 0.45, abs(style - 0.67))) * (1.0 - w_birch);
-                        float w_palm = clamp(1.0 - w_fissure - w_birch - w_conifer, 0.0, 1.0);
-
-                        lenticel_dark = clamp(lent_slit * w_birch, 0.0, 1.0);
-                        return h_fissure * w_fissure + h_birch * w_birch + h_conifer * w_conifer + h_palm * w_palm;
-                    }
-
-                    void vertex() {
-                        v_uv = UV;
-                        v_bark_style = INSTANCE_CUSTOM.r;
-                        v_bark_seed = INSTANCE_CUSTOM.g;
-                        v_is_bio_flag = INSTANCE_CUSTOM.a;
-                        vec3 n = normalize(NORMAL);
-                        vec3 up_ref = abs(n.y) < 0.92 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
-                        vec3 tang = normalize(cross(up_ref, n));
-                        vec3 bitang = normalize(cross(n, tang));
-                        v_tang_view = normalize((MODELVIEW_MATRIX * vec4(tang, 0.0)).xyz);
-                        v_bitang_view = normalize((MODELVIEW_MATRIX * vec4(bitang, 0.0)).xyz);
-                    }
-                    void fragment() {
-                        float is_bio_stalk = max(step(0.5, v_is_bio_flag), smoothstep(0.45, 0.70, COLOR.b) * step(0.85, v_bark_style));
-                        float eps = 0.004;
-                        float lenticel_dark = 0.0;
-                        float h0 = eval_bark_height(v_uv, v_bark_style, v_bark_seed, lenticel_dark);
-                        float dummy1 = 0.0;
-                        float dummy2 = 0.0;
-                        float hu = eval_bark_height(v_uv + vec2(eps, 0.0), v_bark_style, v_bark_seed, dummy1);
-                        float hv = eval_bark_height(v_uv + vec2(0.0, eps), v_bark_style, v_bark_seed, dummy2);
-
-                        float dh_du = (hu - h0) / eps;
-                        float dh_dv = (hv - h0) / eps;
-                        float bump_amp = mix(0.013, 0.0035, is_bio_stalk);
-                        vec3 t_v = normalize(v_tang_view);
-                        vec3 b_v = normalize(v_bitang_view);
-                        NORMAL = normalize(NORMAL - t_v * (dh_du * bump_amp) - b_v * (dh_dv * bump_amp * 0.80));
-
-                        float furrow01 = clamp(h0, 0.0, 1.0);
-                        float cavity_shade = mix(mix(0.72, 1.18, furrow01), mix(0.86, 1.08, furrow01), is_bio_stalk);
-                        vec3 bark_col = COLOR.rgb * cavity_shade;
-                        bark_col = mix(bark_col, bark_col * vec3(0.28, 0.24, 0.22), lenticel_dark * 0.82);
-                        ALBEDO = bark_col;
-                        EMISSION = COLOR.rgb * (0.14 * is_bio_stalk * (0.65 + 0.35 * furrow01));
-                        ROUGHNESS = mix(mix(0.95, 0.82, furrow01), 0.50, is_bio_stalk);
-                        SPECULAR = mix(0.11, 0.32, is_bio_stalk);
-                    }
-                    """
-            }
-        };
-    }
-
-    private ShaderMaterial CreateRadialCanopyShaderMaterial(GVector3 sphereCenter)
-    {
-        var mat = new ShaderMaterial
+            GVector3 pad = new(4.0f, 4.0f, 4.0f);
+            _radialLeafCardMultiMesh.CustomAabb = new Aabb(minBounds - pad, (maxBounds - minBounds) + pad * 2.0f);
+            RenderingServer.MultimeshSetBuffer(_radialLeafCardMultiMesh.GetRid(), _radialLeafCardBuffer);
+        }
+        else
         {
-            Shader = new Shader
-            {
-                Code = """
-                    shader_type spatial;
-                    render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley;
-                    uniform vec3 u_sphere_center = vec3(0.0);
-                    varying vec3 v_local_pos;
-                    varying vec3 v_world_n;
-                    varying vec3 v_radial_up;
-                    varying vec3 v_tang_view;
-                    varying vec3 v_bitang_view;
-                    varying float v_inst_phase;
-
-                    vec3 hash33_c(vec3 p) {
-                        p = vec3(dot(p, vec3(127.1, 311.7, 74.7)), dot(p, vec3(269.5, 183.3, 246.1)), dot(p, vec3(113.5, 271.9, 124.6)));
-                        return fract(sin(p) * 43758.5453123);
-                    }
-                    float voronoi_leaf_f1(vec3 x) {
-                        vec3 n = floor(x);
-                        vec3 f = fract(x);
-                        float md = 4.0;
-                        for (int k = -1; k <= 1; k++) {
-                            for (int j = -1; j <= 1; j++) {
-                                for (int i = -1; i <= 1; i++) {
-                                    vec3 g = vec3(float(i), float(j), float(k));
-                                    vec3 o = hash33_c(n + g);
-                                    vec3 r = g + o - f;
-                                    float d = dot(r, r);
-                                    if (d < md) md = d;
-                                }
-                            }
-                        }
-                        return sqrt(md);
-                    }
-
-                    void vertex() {
-                        v_local_pos = VERTEX;
-                        v_inst_phase = dot(MODEL_MATRIX[3].xyz, vec3(0.17, 0.23, 0.19));
-                        vec3 wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-                        v_radial_up = normalize(u_sphere_center - wpos);
-                        vec3 ref_ax = abs(v_radial_up.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
-                        vec3 ta = normalize(cross(ref_ax, v_radial_up));
-                        vec3 tb = normalize(cross(v_radial_up, ta));
-                        float edge_w = smoothstep(0.15, 0.95, length(VERTEX.xz));
-                        wpos += (ta * sin(TIME * 1.45 + v_inst_phase + VERTEX.x * 0.9) + tb * cos(TIME * 1.15 + v_inst_phase * 1.3 + VERTEX.z * 0.9)) * (0.045 * edge_w);
-                        VERTEX = (inverse(MODEL_MATRIX) * vec4(wpos, 1.0)).xyz;
-                        v_world_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
-                        vec3 n = normalize(NORMAL);
-                        vec3 up_ref = abs(n.y) < 0.92 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
-                        vec3 tang = normalize(cross(up_ref, n));
-                        vec3 bitang = normalize(cross(n, tang));
-                        v_tang_view = normalize((MODELVIEW_MATRIX * vec4(tang, 0.0)).xyz);
-                        v_bitang_view = normalize((MODELVIEW_MATRIX * vec4(bitang, 0.0)).xyz);
-                    }
-
-                    void fragment() {
-                        vec3 vp = v_local_pos * 5.2;
-                        float f1 = voronoi_leaf_f1(vp);
-                        float fx = voronoi_leaf_f1(vp + vec3(0.08, 0.0, 0.0));
-                        float fz = voronoi_leaf_f1(vp + vec3(0.0, 0.0, 0.08));
-                        float bump_dx = (fx - f1) * 4.5;
-                        float bump_dz = (fz - f1) * 4.5;
-                        NORMAL = normalize(NORMAL + normalize(v_tang_view) * bump_dx + normalize(v_bitang_view) * bump_dz);
-
-                        float cavity_ao = mix(0.62, 1.08, smoothstep(0.05, 0.72, 1.0 - f1 * 0.85));
-                        float under_mask = smoothstep(0.25, -0.45, dot(normalize(v_world_n), normalize(v_radial_up)));
-                        float pulse = 0.85 + 0.15 * sin(TIME * 1.8 + v_inst_phase + v_local_pos.x * 3.1 + v_local_pos.z * 2.7);
-                        vec3 bio_glow_tint = mix(vec3(0.10, 0.82, 0.88), vec3(0.72, 0.24, 0.96), smoothstep(0.18, 0.46, COLOR.r));
-
-                        ALBEDO = COLOR.rgb * cavity_ao * 0.96;
-                        EMISSION = (COLOR.rgb * 0.05) + bio_glow_tint * (under_mask * (0.38 + 0.42 * (1.0 - f1)) * pulse);
-                        ROUGHNESS = mix(0.86, 0.68, 1.0 - f1);
-                        SPECULAR = 0.16;
-                    }
-                    """
-            }
-        };
-        mat.SetShaderParameter("u_sphere_center", sphereCenter);
-        _radialCanopyMaterial = mat;
-        return mat;
+            _radialLeafCardMultiMesh.CustomAabb = new Aabb(camPos, GVector3.One);
+        }
     }
 
     private ShaderMaterial CreateRadialMushroomShaderMaterial(GVector3 sphereCenter)
@@ -725,152 +615,323 @@ public partial class MainWorld
     private static ShaderMaterial CreateRadialBasaltVentShaderMaterial()
         => CreateRadialBasaltVentShaderMaterialV2();
 
-    private static ShaderMaterial CreateRadialCrystalShaderMaterial()
+    private void EnsureRadialReflectionProbesInitialized()
     {
-        return new ShaderMaterial
+        if (_radialHollowRoot == null || !IsInstanceValid(_radialHollowRoot)) return;
+        if (_radialHeroReflectionOrb == null || !IsInstanceValid(_radialHeroReflectionOrb))
         {
-            Shader = new Shader
+            _radialHeroReflectionOrb = new ReflectionProbe
             {
-                Code = """
-                    shader_type spatial;
-                    render_mode blend_mix, depth_draw_opaque, cull_back;
-                    varying vec3 v_local_pos;
-                    varying vec3 v_local_n;
-                    varying vec3 v_local_cam;
-                    varying float v_inst_phase;
-
-                    void vertex() {
-                        v_local_pos = VERTEX;
-                        v_local_n = normalize(NORMAL);
-                        v_inst_phase = dot(MODEL_MATRIX[3].xyz, vec3(0.23, 0.17, 0.29));
-                        v_local_cam = (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz;
-                    }
-
-                    void fragment() {
-                        float is_crystal = smoothstep(0.18, 0.22, UV.y);
-                        float ndv = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
-                        float fresnel = 0.04 + 0.96 * pow(1.0 - ndv, 5.0);
-
-                        // Faux refraction parallax into deep violet internal fracture veins (IOR 1.544)
-                        vec3 view_local = normalize(v_local_pos - v_local_cam);
-                        vec3 refr_dir = refract(view_local, normalize(v_local_n), 1.0 / 1.544);
-                        vec3 inner_p = v_local_pos + refr_dir * 0.24;
-                        float axis_dist = length(inner_p.xz);
-                        float striation = 0.5 + 0.5 * sin(inner_p.y * 28.0 + inner_p.x * 9.0 + inner_p.z * 7.0);
-                        float fracture_vein = pow(0.5 + 0.5 * sin(inner_p.y * 24.0 + inner_p.x * 15.0 - inner_p.z * 13.0), 3.0);
-                        float pulse = 0.86 + 0.14 * sin(TIME * 1.9 + v_inst_phase + UV.x * 6.28318);
-                        float core_mask = smoothstep(0.46, 0.06, axis_dist) * (0.28 + 0.72 * max(striation * 0.45, fracture_vein)) * pulse;
-
-                        vec3 basalt_collar = COLOR.rgb * 0.78;
-                        vec3 crystal_albedo = COLOR.rgb * vec3(0.24, 0.07, 0.45);
-                        vec3 crystal_emit = vec3(0.32, 0.05, 0.68) * core_mask * 0.85 + vec3(0.22, 0.04, 0.48) * fresnel * 0.35;
-
-                        ALBEDO = mix(basalt_collar, crystal_albedo, is_crystal);
-                        EMISSION = crystal_emit * is_crystal;
-                        ROUGHNESS = mix(0.90, 0.08, is_crystal);
-                        SPECULAR = mix(0.10, 0.90, is_crystal);
-                    }
-                    """
-            }
-        };
+                Name = "RadialHeroCarriedReflectionOrb",
+                Size = new GVector3(28f, 20f, 28f),
+                BlendDistance = 6f,
+                BoxProjection = true,
+                AmbientMode = ReflectionProbe.AmbientModeEnum.Environment,
+                EnableShadows = false,
+                UpdateMode = ReflectionProbe.UpdateModeEnum.Once
+            };
+            _radialHollowRoot.AddChild(_radialHeroReflectionOrb);
+        }
+        for (int i = 0; i < MaxRadialLocalReflectionOrbs; i++)
+        {
+            if (_radialLocalReflectionOrbs[i] != null && IsInstanceValid(_radialLocalReflectionOrbs[i])) continue;
+            _radialLocalReflectionOrbs[i] = new ReflectionProbe
+            {
+                Name = $"RadialLocalReflectionOrb_{i}",
+                Size = new GVector3(18f, 14f, 18f),
+                BlendDistance = 4.5f,
+                BoxProjection = true,
+                AmbientMode = ReflectionProbe.AmbientModeEnum.Environment,
+                EnableShadows = false,
+                UpdateMode = ReflectionProbe.UpdateModeEnum.Once,
+                Visible = false
+            };
+            _radialLocalOrbRefreshPos[i] = new GVector3(float.NaN, 0f, 0f);
+            _radialHollowRoot.AddChild(_radialLocalReflectionOrbs[i]);
+        }
     }
 
-    private static ShaderMaterial CreateRadialLeafCardShaderMaterial(GVector3 sphereCenter)
+    private void UpdateRadialReflectionProbesUnsafe(GVector3 camPos, System.Numerics.Vector3 playerPos, GVector3 sphereCenter)
     {
-        var mat = new ShaderMaterial
+        Span<float> bestDistSq = stackalloc float[MaxRadialLocalReflectionOrbs];
+        Span<int> bestSlots = stackalloc int[MaxRadialLocalReflectionOrbs];
+        for (int k = 0; k < MaxRadialLocalReflectionOrbs; k++)
         {
-            Shader = new Shader
+            bestDistSq[k] = 110.0f * 110.0f;
+            bestSlots[k] = -1;
+        }
+
+        int activeCount = _radialActiveFloraCount;
+        for (int i = 0; i < _amethystCrystalSlotCount; i++)
+        {
+            int slotIdx = _amethystCrystalSlots[i];
+            if ((uint)slotIdx >= (uint)activeCount) continue;
+            ref readonly RadialFloraHarvestSlot slot = ref _radialFloraSlots[slotIdx];
+            if (slot.State != RadialFloraHarvestState.Intact) continue;
+            GVector3 pos = slot.SecondarySlot >= 0 ? slot.BaseSecondaryTransform.Origin : new GVector3(slot.RootPos.X, slot.RootPos.Y, slot.RootPos.Z);
+            float dSq = pos.DistanceSquaredTo(camPos);
+            if (dSq >= bestDistSq[MaxRadialLocalReflectionOrbs - 1]) continue;
+            int ins = MaxRadialLocalReflectionOrbs - 1;
+            while (ins > 0 && dSq < bestDistSq[ins - 1])
             {
-                Code = """
-                    shader_type spatial;
-                    render_mode blend_mix, depth_draw_opaque, cull_disabled, diffuse_burley;
-                    uniform vec3 u_sphere_center = vec3(0.0);
-                    varying vec3 v_sphere_view_n;
-                    varying vec3 v_sphere_world_n;
-                    varying vec3 v_world_pos;
-                    varying vec3 v_radial_up;
-                    varying float v_phase;
-
-                    vec2 hash22_l(vec2 p) {
-                        p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
-                        return fract(sin(p) * 43758.5453123);
-                    }
-
-                    vec2 voronoi2d_leaves(vec2 x) {
-                        vec2 n = floor(x);
-                        vec2 f = fract(x);
-                        float f1 = 8.0;
-                        float f2 = 8.0;
-                        for (int j = -1; j <= 1; j++) {
-                            for (int i = -1; i <= 1; i++) {
-                                vec2 g = vec2(float(i), float(j));
-                                vec2 o = hash22_l(n + g);
-                                vec2 r = g + o - f;
-                                float d = dot(r, r);
-                                if (d < f1) { f2 = f1; f1 = d; }
-                                else if (d < f2) { f2 = d; }
-                            }
-                        }
-                        return vec2(sqrt(f1), sqrt(f2));
-                    }
-
-                    void vertex() {
-                        vec3 sphere_n = normalize(INSTANCE_CUSTOM.rgb * 2.0 - 1.0);
-                        v_phase = INSTANCE_CUSTOM.a * 6.28318;
-                        vec3 wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-                        vec3 radial_up = normalize(u_sphere_center - wpos);
-
-                        // Radial wind sway perpendicular to local radial-up
-                        vec3 ref_ax = abs(radial_up.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
-                        vec3 tang_a = normalize(cross(ref_ax, radial_up));
-                        vec3 tang_b = normalize(cross(radial_up, tang_a));
-                        float edge_w = clamp(length(UV - 0.5) * 2.0, 0.0, 1.0);
-                        float gust = sin(TIME * 2.3 + v_phase + dot(wpos, vec3(0.27, 0.19, 0.31)));
-                        float flutter = cos(TIME * 4.1 + v_phase * 2.0 + UV.x * 5.0) * 0.45;
-                        vec3 world_sway = (tang_a * gust + tang_b * flutter) * (0.095 * edge_w);
-                        wpos += world_sway;
-                        VERTEX = (inverse(MODEL_MATRIX) * vec4(wpos, 1.0)).xyz;
-
-                        v_world_pos = wpos;
-                        v_radial_up = radial_up;
-                        v_sphere_world_n = sphere_n;
-                        v_sphere_view_n = normalize((VIEW_MATRIX * vec4(sphere_n, 0.0)).xyz);
-                    }
-
-                    void fragment() {
-                        vec2 p = (UV - 0.5) * 2.0;
-                        float oct_dist = max(max(abs(p.x), abs(p.y)), (abs(p.x) + abs(p.y)) * 0.70710678);
-                        float oct_mask = 1.0 - smoothstep(0.92, 1.0, oct_dist);
-
-                        vec2 leaf_uv = p * 2.85 + vec2(v_phase * 1.37, v_phase * 0.89);
-                        vec2 vor = voronoi2d_leaves(leaf_uv);
-                        float leaf_cell = 1.0 - smoothstep(0.18, 0.56, vor.x);
-                        float leaf_vein_gap = smoothstep(0.03, 0.14, vor.y - vor.x);
-                        float leaf_alpha = oct_mask * clamp(leaf_cell * (0.65 + 0.35 * leaf_vein_gap), 0.0, 1.0);
-
-                        ALPHA = leaf_alpha;
-                        ALPHA_SCISSOR_THRESHOLD = 0.48;
-
-                        NORMAL = normalize(v_sphere_view_n);
-
-                        vec3 sun_world = normalize(u_sphere_center - v_world_pos);
-                        vec3 sun_view = normalize((VIEW_MATRIX * vec4(sun_world, 0.0)).xyz);
-                        float sss = pow(clamp(dot(normalize(-VIEW), sun_view), 0.0, 1.0), 2.8) * (0.55 + 0.45 * (1.0 - vor.x));
-
-                        float under_bio = smoothstep(0.25, -0.45, dot(normalize(v_sphere_world_n), normalize(v_radial_up)));
-                        vec3 bio_tint = mix(vec3(0.10, 0.80, 0.86), vec3(0.72, 0.24, 0.96), smoothstep(0.18, 0.46, COLOR.r));
-
-                        ALBEDO = COLOR.rgb * mix(0.84, 1.14, 1.0 - vor.x);
-                        BACKLIGHT = COLOR.rgb * vec3(1.10, 1.35, 0.62) * 0.72;
-                        EMISSION = COLOR.rgb * vec3(0.45, 0.74, 0.26) * (sss * 0.78) + bio_tint * (under_bio * 0.38);
-                        ROUGHNESS = 0.68;
-                        SPECULAR = 0.20;
-                    }
-                    """
+                bestDistSq[ins] = bestDistSq[ins - 1];
+                bestSlots[ins] = bestSlots[ins - 1];
+                ins--;
             }
+            bestDistSq[ins] = dSq;
+            bestSlots[ins] = slotIdx;
+        }
+
+        int activeOrbs = 0;
+        for (int k = 0; k < MaxRadialLocalReflectionOrbs; k++)
+        {
+            ReflectionProbe? orb = _radialLocalReflectionOrbs[k];
+            if (orb == null || !IsInstanceValid(orb)) continue;
+            int slotIdx = bestSlots[k];
+            if (slotIdx < 0)
+            {
+                orb.Visible = false;
+                continue;
+            }
+
+            ref readonly RadialFloraHarvestSlot slot = ref _radialFloraSlots[slotIdx];
+            GVector3 up = new(slot.UpDir.X, slot.UpDir.Y, slot.UpDir.Z);
+            up = up.LengthSquared() > 1e-6f ? up.Normalized() : GVector3.Up;
+            GVector3 rootPos = slot.SecondarySlot >= 0 ? slot.BaseSecondaryTransform.Origin : new GVector3(slot.RootPos.X, slot.RootPos.Y, slot.RootPos.Z);
+            GVector3 targetPos = rootPos + up * Math.Clamp(slot.TrunkHeight * 0.45f, 1.0f, 3.0f);
+            orb.GlobalPosition = targetPos;
+            orb.AmbientColor = new GColor(Math.Clamp(slot.BaseTint.R * 1.15f, 0.45f, 1f), Math.Clamp(slot.BaseTint.G * 0.85f, 0.16f, 0.52f), Math.Clamp(slot.BaseTint.B * 1.12f, 0.78f, 1f));
+            orb.Visible = true;
+            activeOrbs++;
+            if (float.IsNaN(_radialLocalOrbRefreshPos[k].X) || targetPos.DistanceSquaredTo(_radialLocalOrbRefreshPos[k]) > 4.0f)
+            {
+                _radialLocalOrbRefreshPos[k] = targetPos;
+                orb.UpdateMode = ReflectionProbe.UpdateModeEnum.Once;
+            }
+        }
+
+        if (_radialHeroReflectionOrb != null && IsInstanceValid(_radialHeroReflectionOrb))
+        {
+            GVector3 pPos = new(playerPos.X, playerPos.Y, playerPos.Z);
+            GVector3 toCenter = sphereCenter - pPos;
+            GVector3 up = toCenter.LengthSquared() > 1e-4f ? toCenter.Normalized() : GVector3.Up;
+            GVector3 orbPos = pPos + up * 1.45f;
+            _radialHeroReflectionOrb.GlobalPosition = orbPos;
+            float rSum = 0.25f, gSum = 0.28f, bSum = 0.36f, wSum = 1.0f;
+            for (int k = 0; k < MaxRadialLocalReflectionOrbs; k++)
+            {
+                ReflectionProbe? local = _radialLocalReflectionOrbs[k];
+                if (local == null || !local.Visible) continue;
+                float w = 6.0f / (4.0f + orbPos.DistanceSquaredTo(local.GlobalPosition));
+                rSum += local.AmbientColor.R * w;
+                gSum += local.AmbientColor.G * w;
+                bSum += local.AmbientColor.B * w;
+                wSum += w;
+            }
+            _radialHeroReflectionOrb.AmbientColor = new GColor(rSum / wSum, gSum / wSum, bSum / wSum);
+            _radialHeroReflectionOrb.Intensity = Math.Clamp(0.95f + activeOrbs * 0.06f, 0.95f, 1.35f);
+            if (float.IsNaN(_lastRadialHeroProbeRefreshPos.X) || orbPos.DistanceSquaredTo(_lastRadialHeroProbeRefreshPos) > 6.25f)
+            {
+                _lastRadialHeroProbeRefreshPos = orbPos;
+                _radialHeroReflectionOrb.UpdateMode = ReflectionProbe.UpdateModeEnum.Once;
+            }
+        }
+    }
+
+    private void EnsureRadialVentHeatWaveInitialized()
+    {
+        if (_radialHollowRoot == null || !IsInstanceValid(_radialHollowRoot)) return;
+        if (_radialVentHeatWaveInst != null && IsInstanceValid(_radialVentHeatWaveInst)) return;
+        _radialVentHeatWaveMaterial = CreateRadialHeatWaveShaderMaterial(22.0f, 82.0f, 1.15f, 0.0095f, 2.1f);
+        _radialVentHeatWaveMultiMesh = new MultiMesh
+        {
+            TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+            InstanceCount = MaxRadialHeatWavePlumes,
+            VisibleInstanceCount = 0,
+            Mesh = BuildCwHeatWavePlumeMesh(0.85f, 1.35f, 2.6f, 10)
         };
-        mat.SetShaderParameter("u_sphere_center", sphereCenter);
-        return mat;
+        _radialVentHeatWaveInst = new MultiMeshInstance3D
+        {
+            Name = "RadialBasaltVentHeatWaves",
+            Multimesh = _radialVentHeatWaveMultiMesh,
+            MaterialOverride = _radialVentHeatWaveMaterial,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+        };
+        _radialHollowRoot.AddChild(_radialVentHeatWaveInst);
+    }
+
+    private void UpdateRadialVentHeatWavesUnsafe(GVector3 camPos)
+    {
+        if (_radialVentHeatWaveMultiMesh == null) return;
+        if (_lastVentHeatWaveAnchorCount == _basaltVentAnchorCount &&
+            !float.IsNaN(_lastVentHeatWaveCamPos.X) &&
+            camPos.DistanceSquaredTo(_lastVentHeatWaveCamPos) < 9.0f)
+        {
+            return;
+        }
+        _lastVentHeatWaveAnchorCount = _basaltVentAnchorCount;
+        _lastVentHeatWaveCamPos = camPos;
+
+        Span<float> bestDistSq = stackalloc float[MaxRadialHeatWavePlumes];
+        Span<int> bestIndices = stackalloc int[MaxRadialHeatWavePlumes];
+        for (int k = 0; k < MaxRadialHeatWavePlumes; k++)
+        {
+            bestDistSq[k] = 82.0f * 82.0f;
+            bestIndices[k] = -1;
+        }
+
+        for (int i = 0; i < _basaltVentAnchorCount; i++)
+        {
+            ref readonly RadialGlowAnchor a = ref _basaltVentAnchors[i];
+            float dSq = a.Pos.DistanceSquaredTo(camPos);
+            if (dSq >= bestDistSq[MaxRadialHeatWavePlumes - 1]) continue;
+            int ins = MaxRadialHeatWavePlumes - 1;
+            while (ins > 0 && dSq < bestDistSq[ins - 1])
+            {
+                bestDistSq[ins] = bestDistSq[ins - 1];
+                bestIndices[ins] = bestIndices[ins - 1];
+                ins--;
+            }
+            bestDistSq[ins] = dSq;
+            bestIndices[ins] = i;
+        }
+
+        int vis = 0;
+        for (int k = 0; k < MaxRadialHeatWavePlumes; k++)
+        {
+            int idx = bestIndices[k];
+            if (idx < 0) continue;
+            ref readonly RadialGlowAnchor a = ref _basaltVentAnchors[idx];
+            GVector3 up = a.Up.LengthSquared() > 1e-6f ? a.Up.Normalized() : GVector3.Up;
+            GVector3 refFwd = MathF.Abs(up.Y) < 0.9f ? GVector3.Forward : GVector3.Right;
+            GVector3 right = refFwd.Cross(up).Normalized();
+            GVector3 fwd = right.Cross(up).Normalized();
+            float sXZ = Math.Clamp(a.Radius * 1.10f, 0.85f, 3.2f);
+            float sY = Math.Clamp(a.Height * 0.55f, 0.95f, 3.8f);
+            Basis basis = new Basis(right, up, fwd).ScaledLocal(new GVector3(sXZ, sY, sXZ));
+            _radialVentHeatWaveMultiMesh.SetInstanceTransform(vis++, new Transform3D(basis, a.Pos + up * (a.Height * 0.62f)));
+        }
+        _radialVentHeatWaveMultiMesh.VisibleInstanceCount = vis;
+    }
+
+    private void EnsureRadialSelfLightPoolInitialized()
+    {
+        if (_radialHollowRoot == null || !IsInstanceValid(_radialHollowRoot)) return;
+        for (int i = 0; i < MaxRadialSelfLights; i++)
+        {
+            if (_radialSelfLightPool[i] != null && IsInstanceValid(_radialSelfLightPool[i])) continue;
+            var l = new OmniLight3D
+            {
+                Name = $"RadialParitySelfLight_{i}",
+                ShadowEnabled = false,
+                OmniRange = 13.0f,
+                OmniAttenuation = 1.35f,
+                LightEnergy = 0.0f,
+                LightBakeMode = Light3D.BakeMode.Disabled,
+                Visible = false
+            };
+            _radialHollowRoot.AddChild(l);
+            _radialSelfLightPool[i] = l;
+        }
+    }
+
+    private void UpdateRadialSelfLightPoolUnsafe(GVector3 camPos, float simTime)
+    {
+        Span<float> bestDistSq = stackalloc float[MaxRadialSelfLights];
+        Span<GVector3> bestPos = stackalloc GVector3[MaxRadialSelfLights];
+        Span<GColor> bestCol = stackalloc GColor[MaxRadialSelfLights];
+        Span<float> bestRange = stackalloc float[MaxRadialSelfLights];
+        Span<float> bestEnergy = stackalloc float[MaxRadialSelfLights];
+        for (int k = 0; k < MaxRadialSelfLights; k++)
+        {
+            bestDistSq[k] = 56.0f * 56.0f;
+            bestEnergy[k] = -1.0f;
+        }
+
+        static void TryInsert(
+            GVector3 targetCamPos,
+            GVector3 pos,
+            GColor col,
+            float range,
+            float energy,
+            Span<float> bestDistSq,
+            Span<GVector3> bestPos,
+            Span<GColor> bestCol,
+            Span<float> bestRange,
+            Span<float> bestEnergy)
+        {
+            float dSq = pos.DistanceSquaredTo(targetCamPos);
+            if (dSq >= bestDistSq[MaxRadialSelfLights - 1]) return;
+            int ins = MaxRadialSelfLights - 1;
+            while (ins > 0 && dSq < bestDistSq[ins - 1])
+            {
+                bestDistSq[ins] = bestDistSq[ins - 1];
+                bestPos[ins] = bestPos[ins - 1];
+                bestCol[ins] = bestCol[ins - 1];
+                bestRange[ins] = bestRange[ins - 1];
+                bestEnergy[ins] = bestEnergy[ins - 1];
+                ins--;
+            }
+            bestDistSq[ins] = dSq;
+            bestPos[ins] = pos;
+            bestCol[ins] = col;
+            bestRange[ins] = range;
+            bestEnergy[ins] = energy;
+        }
+
+        for (int i = 0; i < _basaltVentAnchorCount; i++)
+        {
+            ref readonly RadialGlowAnchor a = ref _basaltVentAnchors[i];
+            GVector3 pos = a.Pos + a.Up * Math.Clamp(a.Height * 0.80f, 0.9f, 3.2f);
+            float pulse = 0.85f + 0.20f * MathF.Sin(simTime * 2.4f + i * 0.9f);
+            TryInsert(camPos, pos, new GColor(1.0f, 0.42f, 0.10f), Math.Clamp(10.0f + a.Height * 1.1f, 11.0f, 18.0f), 1.45f * pulse, bestDistSq, bestPos, bestCol, bestRange, bestEnergy);
+        }
+
+        int activeCount = _radialActiveFloraCount;
+        for (int i = 0; i < _amethystCrystalSlotCount; i++)
+        {
+            int slotIdx = _amethystCrystalSlots[i];
+            if ((uint)slotIdx >= (uint)activeCount) continue;
+            ref readonly RadialFloraHarvestSlot slot = ref _radialFloraSlots[slotIdx];
+            if (slot.State != RadialFloraHarvestState.Intact) continue;
+            GVector3 up = new(slot.UpDir.X, slot.UpDir.Y, slot.UpDir.Z);
+            if (up.LengthSquared() < 1e-6f) up = GVector3.Up;
+            GVector3 rootPos = slot.SecondarySlot >= 0 ? slot.BaseSecondaryTransform.Origin : new GVector3(slot.RootPos.X, slot.RootPos.Y, slot.RootPos.Z);
+            GVector3 pos = rootPos + up * Math.Clamp(slot.TrunkHeight * 0.48f, 0.9f, 2.8f);
+            float pulse = 0.82f + 0.18f * MathF.Sin(simTime * 2.1f + slotIdx * 0.7f);
+            TryInsert(camPos, pos, new GColor(0.68f, 0.28f, 0.98f), Math.Clamp(9.0f + slot.TrunkHeight * 0.8f, 10.0f, 16.0f), 1.15f * pulse, bestDistSq, bestPos, bestCol, bestRange, bestEnergy);
+        }
+
+        for (int i = 0; i < _radialSporeMoteCount; i++)
+        {
+            GVector3 pos = _radialSporeMotePositions[i];
+            float pulse = 0.76f + 0.24f * MathF.Sin(simTime * 2.2f + i * 1.3f);
+            TryInsert(camPos, pos, _radialSporeMoteColors[i], 9.0f, 0.85f * pulse, bestDistSq, bestPos, bestCol, bestRange, bestEnergy);
+        }
+
+        for (int k = 0; k < MaxRadialSelfLights; k++)
+        {
+            OmniLight3D? l = _radialSelfLightPool[k];
+            if (l == null || !IsInstanceValid(l)) continue;
+            if (bestEnergy[k] <= 0.0f)
+            {
+                if (l.Visible) { l.LightEnergy = 0.0f; l.Visible = false; }
+                continue;
+            }
+            float dist = MathF.Sqrt(bestDistSq[k]);
+            float fade = 1.0f - Math.Clamp((dist - 36.0f) / 20.0f, 0.0f, 1.0f);
+            if (fade <= 0.01f)
+            {
+                l.LightEnergy = 0.0f;
+                l.Visible = false;
+                continue;
+            }
+            l.GlobalPosition = bestPos[k];
+            l.LightColor = bestCol[k];
+            l.OmniRange = bestRange[k];
+            l.LightEnergy = bestEnergy[k] * fade;
+            l.Visible = true;
+        }
     }
 
     private void UpdateAmethystMistUnsafe(GVector3 camPos, GVector3 sphereCenter)
@@ -1168,103 +1229,6 @@ public partial class MainWorld
         return st.Commit();
     }
 
-    private static ShaderMaterial CreateAmethystMistShaderMaterial()
-    {
-        return new ShaderMaterial
-        {
-            Shader = new Shader
-            {
-                Code = """
-                    shader_type spatial;
-                    render_mode blend_mix, depth_draw_never, unshaded, cull_disabled;
-
-                    uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
-                    varying vec3 v_world_pos;
-                    varying vec3 v_local_n;
-                    varying vec4 v_inst_data;
-
-                    float mist_hash3(vec3 p) {
-                        p = fract(p * vec3(0.1031, 0.1030, 0.0973));
-                        p += dot(p, p.yxz + 33.33);
-                        return fract((p.x + p.y) * p.z);
-                    }
-
-                    // C2-continuous quintic Hermite 3D value noise (6t^5 - 15t^4 + 10t^3)
-                    float mist_c2_noise(vec3 x) {
-                        vec3 i = floor(x);
-                        vec3 f = fract(x);
-                        vec3 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-
-                        float n000 = mist_hash3(i + vec3(0.0, 0.0, 0.0));
-                        float n100 = mist_hash3(i + vec3(1.0, 0.0, 0.0));
-                        float n010 = mist_hash3(i + vec3(0.0, 1.0, 0.0));
-                        float n110 = mist_hash3(i + vec3(1.0, 1.0, 0.0));
-                        float n001 = mist_hash3(i + vec3(0.0, 0.0, 1.0));
-                        float n101 = mist_hash3(i + vec3(1.0, 0.0, 1.0));
-                        float n011 = mist_hash3(i + vec3(0.0, 1.0, 1.0));
-                        float n111 = mist_hash3(i + vec3(1.0, 1.0, 1.0));
-
-                        float nx00 = mix(n000, n100, u.x);
-                        float nx10 = mix(n010, n110, u.x);
-                        float nx01 = mix(n001, n101, u.x);
-                        float nx11 = mix(n011, n111, u.x);
-                        float nxy0 = mix(nx00, nx10, u.y);
-                        float nxy1 = mix(nx01, nx11, u.y);
-                        return mix(nxy0, nxy1, u.z);
-                    }
-
-                    void vertex() {
-                        v_inst_data = INSTANCE_CUSTOM;
-                        v_local_n = NORMAL;
-                        float phase = INSTANCE_CUSTOM.g * 6.28318;
-                        vec3 wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-                        float drift = sin(TIME * 0.42 + phase + dot(wpos, vec3(0.13, 0.09, 0.11))) * 0.16;
-                        float lift = cos(TIME * 0.34 + phase * 1.7 + dot(wpos, vec3(0.07, 0.15, 0.09))) * 0.08;
-                        wpos += vec3(drift, lift, -drift * 0.6);
-                        VERTEX = (inverse(MODEL_MATRIX) * vec4(wpos, 1.0)).xyz;
-                        v_world_pos = wpos;
-                    }
-
-                    void fragment() {
-                        vec2 p = (UV - 0.5) * 2.0;
-                        float radial_fade = smoothstep(1.0, 0.16, length(p));
-                        float is_horiz = step(0.5, abs(v_local_n.y));
-                        float vert_fade = mix(
-                            smoothstep(0.0, 0.24, UV.y) * smoothstep(1.0, 0.18, UV.y),
-                            1.0,
-                            is_horiz);
-
-                        float ndv = abs(dot(normalize(NORMAL), normalize(VIEW)));
-                        float angle_fade = smoothstep(0.08, 0.36, ndv);
-
-                        vec3 np = v_world_pos * 0.24 + vec3(TIME * 0.10, -TIME * 0.03, TIME * 0.08) + vec3(v_inst_data.g * 19.7);
-                        float n1 = mist_c2_noise(np);
-                        float n2 = mist_c2_noise(np * 2.15 - vec3(TIME * 0.06, 0.0, TIME * 0.05));
-                        float wisp = smoothstep(0.24, 0.78, n1 * 0.64 + n2 * 0.36);
-
-                        // Deep saturated indigo-violet luminescence
-                        vec3 col_violet = vec3(0.28, 0.09, 0.52);
-                        vec3 col_magenta = vec3(0.48, 0.16, 0.72);
-                        vec3 mist_col = mix(col_violet, col_magenta, clamp(n2 * 0.72 + v_inst_data.r * 0.35, 0.0, 1.0));
-                        mist_col = mix(mist_col, COLOR.rgb, 0.32);
-
-                        float raw_depth = texture(depth_tex, SCREEN_UV).x;
-                        float ground_fade = 1.0;
-                        if (raw_depth > 0.00001) {
-                            vec4 sp = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, raw_depth, 1.0);
-                            if (abs(sp.w) > 1e-6) {
-                                ground_fade = smoothstep(0.0, 0.72, max(0.0, -(sp.z / sp.w) - (-VERTEX.z)));
-                            }
-                        }
-                        float alpha = radial_fade * vert_fade * angle_fade * wisp * v_inst_data.b * v_inst_data.a * COLOR.a * ground_fade;
-                        ALBEDO = mist_col;
-                        ALPHA = clamp(alpha, 0.0, 0.16);
-                    }
-                    """
-            }
-        };
-    }
-
     private void EnsureRadialSurfaceBouldersUpdatedUnsafe(GVector3 sphereCenter)
     {
         if (_radialFloraField == null || _radialHollowRoot == null) return;
@@ -1319,6 +1283,10 @@ public partial class MainWorld
                         return mix(mix(mix(hash31(i), hash31(i + vec3(1,0,0)), f.x), mix(hash31(i + vec3(0,1,0)), hash31(i + vec3(1,1,0)), f.x), f.y),
                                    mix(mix(hash31(i + vec3(0,0,1)), hash31(i + vec3(1,0,1)), f.x), mix(hash31(i + vec3(0,1,1)), hash31(i + vec3(1,1,1)), f.x), f.y), f.z);
                     }
+                    float rock_fbm4(vec3 p) {
+                        float ridge = 1.0 - abs(rock_noise(p * 2.45) * 2.0 - 1.0);
+                        return rock_noise(p) * 0.44 + rock_noise(p * 2.17) * 0.24 + rock_noise(p * 4.63) * 0.14 + rock_noise(p * 9.81) * 0.08 + ridge * 0.10;
+                    }
                     void vertex() {
                         vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
                         v_world_pos = w;
@@ -1330,14 +1298,14 @@ public partial class MainWorld
                         vec3 wn = normalize(v_world_n);
                         vec3 t = normalize(cross(abs(wn.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), wn));
                         vec3 b = normalize(cross(wn, t));
-                        float h0 = rock_noise(p) * 0.65 + rock_noise(p * 3.1) * 0.35;
-                        float hx = rock_noise(p + t * 0.09) * 0.65 + rock_noise((p + t * 0.09) * 3.1) * 0.35;
-                        float hz = rock_noise(p + b * 0.09) * 0.65 + rock_noise((p + b * 0.09) * 3.1) * 0.35;
-                        vec3 w_pert = normalize(wn + t * ((h0 - hx) * 1.65) + b * ((h0 - hz) * 1.65));
+                        float h0 = rock_fbm4(p);
+                        float hx = rock_fbm4(p + t * 0.08);
+                        float hz = rock_fbm4(p + b * 0.08);
+                        vec3 w_pert = normalize(wn + t * ((h0 - hx) * 2.15) + b * ((h0 - hz) * 2.15));
                         NORMAL = normalize((VIEW_MATRIX * vec4(w_pert, 0.0)).xyz);
-                        float strata = 0.86 + 0.24 * rock_noise(v_world_pos * vec3(1.4, 5.2, 1.4));
+                        float strata = 0.84 + 0.28 * rock_noise(v_world_pos * vec3(1.4, 5.2, 1.4));
                         float top_moss = smoothstep(0.52, 0.86, dot(w_pert, normalize(v_radial_up))) * smoothstep(0.42, 0.76, h0);
-                        vec3 rock_col = COLOR.rgb * strata * (0.86 + 0.26 * h0);
+                        vec3 rock_col = COLOR.rgb * strata * (0.82 + 0.34 * h0);
                         ALBEDO = mix(rock_col, rock_col * vec3(0.62, 0.78, 0.48), top_moss * 0.32);
                         ROUGHNESS = 0.88;
                         SPECULAR = 0.14;
@@ -1354,9 +1322,11 @@ public partial class MainWorld
         EnsureCastShadowOn(_radialGrazerMultiMeshInst); EnsureCastShadowOn(_radialTitanGrazerMultiMeshInst);
         EnsureCastShadowOn(_radialPredatorMultiMeshInst); EnsureCastShadowOn(_radialWyrmMultiMeshInst);
         EnsureCastShadowOn(_radialStalkerMultiMeshInst); EnsureCastShadowOn(_radialSkyMantaInst);
-        EnsureCastShadowOn(_radialFernMultiMeshInst); EnsureCastShadowOn(_radialSmallCactiMultiMeshInst);
-        EnsureCastShadowOn(_radialSmallMushroomsMultiMeshInst); EnsureCastShadowOn(_radialVolcanicRosetteMultiMeshInst);
-        EnsureCastShadowOn(_radialSurfaceBoulderMultiMeshInst);
+        EnsureCastShadowOff(_radialLeafCardMultiMeshInst);
+        EnsureCastShadowOff(_radialFernMultiMeshInst); EnsureCastShadowOff(_radialSmallCactiMultiMeshInst);
+        EnsureCastShadowOff(_radialSmallMushroomsMultiMeshInst); EnsureCastShadowOff(_radialVolcanicRosetteMultiMeshInst);
+        EnsureCastShadowOff(_radialRootMoundMultiMeshInst); EnsureCastShadowOff(_radialDropPodMultiMeshInst);
+        EnsureCastShadowOff(_radialSurfaceBoulderMultiMeshInst); EnsureCastShadowOff(_radialAmethystGeodeMultiMeshInst);
 
         UpgradeRadialCreatureShaderOnce(_radialGrazerMultiMeshInst, ref _upgradedGrazerMatId);
         UpgradeRadialCreatureShaderOnce(_radialTitanGrazerMultiMeshInst, ref _upgradedTitanGrazerMatId);
@@ -1377,121 +1347,9 @@ public partial class MainWorld
             inst.CastShadow = GeometryInstance3D.ShadowCastingSetting.On;
     }
 
-    private static void UpgradeRadialCreatureShaderOnce(MultiMeshInstance3D? inst, ref ulong upgradedId)
+    private static void EnsureCastShadowOff(MultiMeshInstance3D? inst)
     {
-        if (inst == null || !IsInstanceValid(inst) || inst.MaterialOverride is not ShaderMaterial sm || sm.Shader == null) return;
-        ulong id = sm.GetInstanceId();
-        if (id == upgradedId) return;
-        upgradedId = id;
-        sm.Shader.Code = """
-            shader_type spatial;
-            render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
-            void vertex() {
-                float phase = INSTANCE_CUSTOM.r, move_amp = INSTANCE_CUSTOM.g, grazing = INSTANCE_CUSTOM.b, is_serpent = INSTANCE_CUSTOM.a;
-                float w_phase = dot(MODEL_MATRIX[3].xyz, vec3(0.19, 0.23, 0.29)) + phase * 0.31;
-                if (is_serpent > 0.5) {
-                    float tail_w = smoothstep(0.10, -0.65, VERTEX.z);
-                    VERTEX.x += sin(phase * 1.4 - VERTEX.z * 3.4) * 0.22 * (0.35 + move_amp) + sin(TIME * 2.1 + w_phase - VERTEX.z * 4.2) * 0.045 * tail_w;
-                    VERTEX.y += cos(phase * 1.4 - VERTEX.z * 2.6) * 0.06 * (0.35 + move_amp) + sin(TIME * 3.0 + w_phase * 1.3) * 0.018;
-                } else {
-                    float limb_w = (1.0 - smoothstep(0.08, 0.22, VERTEX.y)) * smoothstep(0.06, 0.14, abs(VERTEX.x));
-                    float diag = (VERTEX.x >= 0.0 ? 1.0 : -1.0) * (VERTEX.z >= 0.0 ? 1.0 : -1.0);
-                    VERTEX.z += sin(phase + diag * 1.5707963) * 0.085 * (0.15 + move_amp) * limb_w;
-                    VERTEX.y += max(0.0, cos(phase + diag * 1.5707963)) * 0.055 * (0.15 + move_amp) * limb_w;
-                    float tail_w = smoothstep(-0.15, -0.55, VERTEX.z), head_w = smoothstep(0.15, 0.50, VERTEX.z);
-                    VERTEX.x += sin(phase * 1.2 + VERTEX.z * 3.2) * 0.075 * (0.25 + move_amp) * tail_w + sin(TIME * 1.55 + w_phase) * 0.024 * (head_w * 0.65 + tail_w);
-                    VERTEX.y -= grazing * 0.08 * smoothstep(0.15, 0.40, VERTEX.z);
-                    float breathe = sin(TIME * 2.6 + w_phase);
-                    VERTEX.y += breathe * 0.015 * (1.0 - limb_w) + cos(TIME * 1.9 + w_phase) * 0.012 * head_w;
-                    VERTEX.x *= 1.0 + breathe * 0.022 * (1.0 - limb_w);
-                }
-            }
-            void fragment() { ALBEDO = COLOR.rgb; ROUGHNESS = 0.52; METALLIC = 0.12; SPECULAR = 0.45; }
-            """;
-    }
-
-    private void UpgradeRadialSkyMantaShaderOnce()
-    {
-        if (_radialSkyMantaInst == null || !IsInstanceValid(_radialSkyMantaInst) || _radialSkyMantaInst.MaterialOverride is not ShaderMaterial sm || sm.Shader == null) return;
-        ulong id = sm.GetInstanceId();
-        if (id == _upgradedMantaMatId) return;
-        _upgradedMantaMatId = id;
-        sm.Shader.Code = """
-            shader_type spatial;
-            render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley;
-            varying vec4 v_custom; varying float v_wphase;
-            void vertex() {
-                v_custom = INSTANCE_CUSTOM; v_wphase = dot(MODEL_MATRIX[3].xyz, vec3(0.07, 0.11, 0.09));
-                float wingSpan = abs(VERTEX.x), tailW = smoothstep(-0.15, -0.90, VERTEX.z);
-                VERTEX.y += sin(INSTANCE_CUSTOM.x - wingSpan * 1.65) * 0.28 * wingSpan + sin(TIME * 1.35 + v_wphase) * 0.055 + cos(TIME * 2.4 + v_wphase - VERTEX.z * 3.0) * 0.045 * tailW;
-                VERTEX.x += sin(TIME * 1.85 + v_wphase - VERTEX.z * 2.5) * 0.055 * tailW;
-            }
-            void fragment() {
-                ALBEDO = COLOR.rgb; ROUGHNESS = 0.42;
-                EMISSION = COLOR.rgb * (0.28 + 0.45 * v_custom.y) * (0.84 + 0.16 * sin(TIME * 2.3 + v_wphase));
-            }
-            """;
-    }
-
-    private void UpgradeRadialSporeMoteShaderOnce(GVector3 sphereCenter)
-    {
-        if (_radialSporeMoteInst == null || !IsInstanceValid(_radialSporeMoteInst) || _radialSporeMoteInst.MaterialOverride is not ShaderMaterial sm || sm.Shader == null) return;
-        ulong id = sm.GetInstanceId();
-        if (id != _upgradedSporeMoteMatId)
-        {
-            _upgradedSporeMoteMatId = id;
-            sm.Shader.Code = """
-                shader_type spatial;
-                render_mode blend_add, depth_draw_never, cull_back, unshaded;
-                uniform vec3 u_sphere_center = vec3(0.0);
-                varying float v_wphase;
-                void vertex() {
-                    vec3 ip = MODEL_MATRIX[3].xyz; v_wphase = dot(ip, vec3(0.29, 0.37, 0.41));
-                    vec3 ru = normalize(u_sphere_center - ip);
-                    vec3 ta = normalize(cross(abs(ru.y) < 0.9 ? vec3(0,1,0) : vec3(1,0,0), ru)), tb = normalize(cross(ru, ta));
-                    vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz + ta * (sin(TIME * 0.85 + v_wphase) * 0.24) + tb * (cos(TIME * 0.72 + v_wphase * 1.3) * 0.24) + ru * (sin(TIME * 1.15 + v_wphase * 0.7) * 0.16);
-                    VERTEX = (inverse(MODEL_MATRIX) * vec4(wp, 1.0)).xyz;
-                }
-                void fragment() {
-                    float rim = pow(clamp(dot(normalize(NORMAL), VIEW), 0.0, 1.0), 2.5);
-                    float pulse = 0.68 + 0.32 * sin(TIME * 2.4 + v_wphase + UV.x * 6.0);
-                    float camFade = smoothstep(6.0, 12.0, length(VERTEX));
-                    ALBEDO = COLOR.rgb * rim * 0.95 * pulse * camFade; ALPHA = rim * camFade * 0.28;
-                }
-                """;
-        }
-        sm.SetShaderParameter(UniformSphereCenter, sphereCenter);
-    }
-
-    private void PatchRadialVineShaderOnce()
-    {
-        if (_radialHangingVineMultiMeshInst == null || !IsInstanceValid(_radialHangingVineMultiMeshInst) || _radialHangingVineMultiMeshInst.MaterialOverride is not ShaderMaterial sm || sm.Shader == null) return;
-        ulong id = sm.GetInstanceId();
-        if (id == _upgradedVineMatId) return;
-        _upgradedVineMatId = id;
-        string code = sm.Shader.Code;
-        if (!code.Contains("v_vine_phase", StringComparison.Ordinal))
-        {
-            code = code.Replace("v_hang_t = tipWeight;", "v_hang_t = tipWeight;\nfloat v_vine_phase = dot(MODEL_MATRIX[3].xyz, vec3(0.37, 0.29, 0.41));", StringComparison.Ordinal)
-                .Replace("VERTEX.x += sin(TIME * 1.65 + tipWeight * 5.0 + VERTEX.z * 3.0) * 0.08 * tipWeight;", "VERTEX.x += sin(TIME * 1.65 + v_vine_phase + tipWeight * 5.0 + VERTEX.z * 3.0) * 0.095 * tipWeight;\nVERTEX.y += sin(TIME * 0.95 + v_vine_phase * 1.4 + tipWeight * 3.0) * 0.025 * tipWeight;", StringComparison.Ordinal)
-                .Replace("VERTEX.z += cos(TIME * 1.25 + tipWeight * 4.0) * 0.05 * tipWeight;", "VERTEX.z += cos(TIME * 1.25 + v_vine_phase * 1.2 + tipWeight * 4.0) * 0.065 * tipWeight;", StringComparison.Ordinal);
-            sm.Shader.Code = code;
-        }
-    }
-
-    private static void PatchRadialMushroomShaderOnce(ShaderMaterial? sm, ref ulong upgradedId)
-    {
-        if (sm == null || sm.Shader == null) return;
-        ulong id = sm.GetInstanceId();
-        if (id == upgradedId) return;
-        upgradedId = id;
-        string code = sm.Shader.Code;
-        if (!code.Contains("v_mush_phase", StringComparison.Ordinal))
-        {
-            code = code.Replace("varying vec3 v_bitang_view;", "varying vec3 v_bitang_view;\nvarying float v_mush_phase;", StringComparison.Ordinal)
-                .Replace("v_local_pos = VERTEX;", "v_local_pos = VERTEX;\nv_mush_phase = dot(MODEL_MATRIX[3].xyz, vec3(0.27, 0.31, 0.23));\nfloat m_sway_w = smoothstep(-0.08, 0.40, VERTEX.y);\nVERTEX.x += sin(TIME * 1.35 + v_mush_phase) * 0.032 * m_sway_w;\nVERTEX.z += cos(TIME * 1.05 + v_mush_phase * 1.3) * 0.028 * m_sway_w;\nVERTEX.y += sin(TIME * 2.1 + v_mush_phase * 0.7) * 0.016 * m_sway_w;", StringComparison.Ordinal)
-                .Replace("sin(TIME * 2.2 + UV.x * 6.28318)", "sin(TIME * 2.2 + v_mush_phase + UV.x * 6.28318)", StringComparison.Ordinal);
-            sm.Shader.Code = code;
-        }
+        if (inst != null && IsInstanceValid(inst) && inst.CastShadow != GeometryInstance3D.ShadowCastingSetting.Off)
+            inst.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
     }
 }

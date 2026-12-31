@@ -287,10 +287,13 @@ public partial class MainWorld
         InitBasaltSlagGranulators();
         InitObsidianTuningMonoliths();
         InitMithrilBellowsPumps();
+        InitRuneforgeSteamHammers();
+        InitGlacialBrineSluices();
         if (_isRadialHollowEarthMode)
         {
             InitRadialHollowEarth();
         }
+        InitializeGlitchPatrol(IsRadialHollowEarthActive, _config.SeedString ?? CanonicalTestSeedString);
 
         // 9. Start background deterministic simulation worker thread
         StartSimulationWorker();

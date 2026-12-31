@@ -169,6 +169,9 @@ public partial class MainWorld
         if (verb == "/slaggranulator" && TryHandleBasaltSlagGranulatorCommand(parts)) return;
         if (verb == "/tuningmonolith" && HandleObsidianTuningMonolithCommand(parts)) return;
         if (verb == "/bellowspump" && HandleMithrilBellowsPumpCommand(parts)) return;
+        if (TryHandleGlitchPatrolCommand(verb, parts)) return;
+        if (TryHandleRuneforgeSteamHammerCommand(dispatchCmd)) return;
+        if (TryHandleGlacialBrineSluiceCommand(dispatchCmd)) return;
         if (HandleMultiplayerPortalCommand(parts)) return;
         if (!isSlashCommand && TryHandleVoiceCommandFallback(dispatchCmd)) return;
         if (TryAnswerUnknownVoiceLine(cmd)) return;

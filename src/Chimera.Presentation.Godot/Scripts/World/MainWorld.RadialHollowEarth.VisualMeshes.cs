@@ -608,9 +608,12 @@ public partial class MainWorld
 
                     float cam_dist = length(VERTEX);
                     float pixel_footprint = max(length(fwidth(v_world_pos)), 0.0005);
+                    float aa0 = 1.0 - smoothstep(0.11, 0.34, pixel_footprint);
                     float aa1 = 1.0 - smoothstep(0.028, 0.085, pixel_footprint);
                     float aa2 = 1.0 - smoothstep(0.007, 0.020, pixel_footprint);
                     float aa3 = 1.0 - smoothstep(0.002, 0.006, pixel_footprint);
+                    float lod_macro = smoothstep(240.0, 95.0, cam_dist);
+                    float lod0 = smoothstep(155.0, 52.0, cam_dist) * aa0;
                     float lod1 = smoothstep(55.0, 12.0, cam_dist) * aa1;
                     float lod2 = smoothstep(18.0, 3.0, cam_dist) * aa2;
                     float lod3 = smoothstep(6.0, 0.8, cam_dist) * aa3;
@@ -632,21 +635,21 @@ public partial class MainWorld
                     mat3 rot2 = mat3(vec3(-1.0, 2.0, 2.0), vec3(2.0, -1.0, 2.0), vec3(2.0, 2.0, -1.0));
                     mat3 rot3 = mat3(vec3(2.0, -1.0, 2.0), vec3(-1.0, 2.0, 2.0), vec3(2.0, 2.0, -1.0));
 
-                    // C3-continuous multi-scale 3D simplex analytical gradient noise (0.65m macro + 2.5, 11.0, 42.0, 140.0)
-                    vec4 s_macro = snoise_grad_core(v_world_pos * 0.65, vec3(0.0));
-                    s_macro.yzw *= 0.65;
-                    vec4 s0 = snoise_grad_rot(p_local36, c12, 2.5, rot0);
+                    // C3-continuous multi-scale 3D simplex analytical gradient noise (0.22m^-1 macro + 2.5, 11.0, 42.0, 140.0)
+                    vec4 s_macro = lod_macro > 0.005 ? snoise_grad_core(v_world_pos * 0.22, vec3(0.0)) : vec4(0.0);
+                    s_macro.yzw *= 0.22 * lod_macro;
+                    vec4 s0 = lod0 > 0.005 ? snoise_grad_rot(p_local36, c12, 2.5, rot0) : vec4(0.0);
                     vec4 s1 = lod1 > 0.005 ? snoise_grad_rot(p_local18, c6_mod, 11.0, rot1) : vec4(0.0);
                     vec4 s2 = lod2 > 0.005 ? snoise_grad_rot(p_local18, c6_mod, 42.0, rot2) : vec4(0.0);
                     vec4 s3 = lod3 > 0.005 ? snoise_grad_rot(p_local18, c6_mod, 140.0, rot3) : vec4(0.0);
 
-                    float n_macro_s = s_macro.x;
+                    float n_macro_s = s_macro.x * lod_macro;
                     float n_macro = clamp(0.5 + 0.5 * n_macro_s, 0.0, 1.0);
                     vec3 g_macro = 0.5 * s_macro.yzw;
 
-                    float n0_s = s0.x;
+                    float n0_s = s0.x * lod0;
                     float n0 = clamp(0.5 + 0.5 * n0_s, 0.0, 1.0);
-                    vec3 g0 = 0.5 * s0.yzw;
+                    vec3 g0 = 0.5 * s0.yzw * lod0;
 
                     float n1_s = s1.x;
                     float n1 = clamp(0.5 + 0.5 * n1_s * lod1, 0.0, 1.0);
@@ -801,10 +804,22 @@ public partial class MainWorld
                     float cliff_w = clamp((slope_bias * 1.35 + rock_height * 0.45 - soil_height * 0.45 - 0.30) * 6.0, 0.0, 1.0);
 
                     float moist_patch = smoothstep(0.22, 0.78, n_macro * 0.55 + n0 * 0.25 + (1.0 - slope) * 0.20);
-                    vec3 humus_col = vec3(0.15, 0.10, 0.06);
+                    float dirt_patch_field = moist_patch + n1 * 0.16 + (n2 - 0.5) * 0.08 * lod2;
+                    float grass_cover = smoothstep(0.32, 0.52, dirt_patch_field);
+                    float core_brown_dirt = smoothstep(1.04, 1.16, raw_col.r / max(raw_col.g, 0.01))
+                                          * smoothstep(1.12, 1.30, raw_col.r / max(raw_col.b, 0.01))
+                                          * (1.0 - smoothstep(0.45, 0.65, slope));
+                    float dirt_patch_w = clamp(max(1.0 - grass_cover, core_brown_dirt), 0.0, 1.0) * (1.0 - cliff_w);
+                    float grass_turf_w = clamp((1.0 - dirt_patch_w) * (1.0 - cliff_w), 0.0, 1.0);
+                    float patch_delta = dirt_patch_field - 0.42;
+                    float patch_rim = exp(-(patch_delta * patch_delta) * 165.0) * (1.0 - core_brown_dirt) * (1.0 - cliff_w);
+                    vec3 grad_patch = 0.55 * g_macro + 0.25 * g0 + 0.16 * g1 + 0.08 * g2;
+                    vec3 patch_rim_grad = -patch_delta * 16.0 * patch_rim * grad_patch;
+
+                    vec3 humus_col = mix(vec3(0.14, 0.09, 0.055), vec3(0.25, 0.16, 0.095), n0 * 0.60 + n1 * 0.40);
                     vec3 moss_col = mix(vec3(0.10, 0.28, 0.10), vec3(0.22, 0.45, 0.15), moist_patch);
-                    vec3 humus_moss = mix(humus_col, moss_col, smoothstep(0.24, 0.68, moist_patch + n1 * 0.18));
-                    vec3 soil_clod = mix(raw_col, humus_moss, smoothstep(0.44, 0.06, slope) * (1.0 - cliff_w) * 0.78);
+                    vec3 humus_moss = mix(humus_col, moss_col, grass_cover) * mix(1.0, 0.72, patch_rim * 0.85);
+                    vec3 soil_clod = mix(raw_col, humus_moss, smoothstep(0.44, 0.06, slope) * (1.0 - cliff_w) * 0.82);
 
                     float root_coord = dot(v_world_pos, wind_dir) * 2.4 + n_macro_s * 4.0 + inward_h * 0.35;
                     float root_sin = sin(root_coord);
@@ -816,7 +831,14 @@ public partial class MainWorld
                     float pebble = smoothstep(0.56, 0.88, n2 * 0.62 + n3 * 0.38);
                     vec3 emerald_col = mix(soil_clod, cliff_slate, cliff_w) * mix(0.72, 1.12, n_micro * 0.65 + pebble * 0.35);
                     vec3 cliff_grad = cos(slate_phase) * (2.1 * radial_up + 3.8 * g_macro + 1.4 * g0) * 0.032 + root_grad * 0.038;
-                    vec3 emerald_grad = mix(fbm_micro_grad * 0.92, cliff_grad + fbm_micro_grad * 1.10, cliff_w) + (g2 * 0.0022 + g3 * 0.0008);
+                    float swale_phase = dot(p_local36, wind_dir) * 1.45 + n_macro_s * 2.2;
+                    vec3 grass_macro_med_grad = g_macro * 0.044 + (cos(swale_phase) * (1.45 * wind_dir + 2.2 * g_macro)) * 0.012 + g0 * 0.036;
+                    float clod_s = n0_s / sqrt(n0_s * n0_s + 0.018);
+                    float rill_s = n_macro_s / sqrt(n_macro_s * n_macro_s + 0.025);
+                    vec3 dirt_macro_med_grad = g_macro * 0.072 + rill_s * g_macro * 0.042 + g0 * 0.048 + clod_s * g0 * 0.046;
+                    vec3 soil_macro_med_grad = grass_macro_med_grad * grass_turf_w + dirt_macro_med_grad * dirt_patch_w + patch_rim_grad;
+                    vec3 soil_fine_grad = mix(fbm_micro_grad * 0.78, fbm_micro_grad * 1.24 + g2 * 0.0045 + g3 * 0.0014, dirt_patch_w);
+                    vec3 emerald_grad = mix(soil_macro_med_grad + soil_fine_grad, cliff_grad + fbm_micro_grad * 1.10, cliff_w) + (g2 * 0.0022 + g3 * 0.0008);
 
                     // 4. Amethyst / Indigo: dark crystalline slate with subtle specular facets + bioluminescent mineral veins
                     float facet_spec = smoothstep(0.42, 0.82, n1 * 0.65 + n2 * 0.35);
@@ -944,10 +966,10 @@ public partial class MainWorld
                     }
 
                     float mesa_rough = mix(0.95, 0.84, flat_w * r_ridge);
-                    float emerald_rough = mix(0.95, 0.84, cliff_w) - pebble * 0.03;
+                    float emerald_rough = mix(mix(0.95, 0.80, dirt_patch_w * 0.85), 0.84, cliff_w) - pebble * 0.03;
                     float am_rough = mix(0.88, 0.38, facet_spec * 0.55);
                     float mat_rough = mesa_rough * mesa_w + mix(0.86, volc_rough, glass_w) * volcanic_w + emerald_rough * emerald_w + am_rough * amethyst_w;
-                    float mat_spec = 0.14 * mesa_w + mix(0.14, volc_spec, glass_w) * volcanic_w + mix(0.12, 0.20, cliff_w) * emerald_w + mix(0.18, 0.50, facet_spec) * amethyst_w;
+                    float mat_spec = 0.14 * mesa_w + mix(0.14, volc_spec, glass_w) * volcanic_w + mix(mix(0.10, 0.20, dirt_patch_w), 0.22, cliff_w) * emerald_w + mix(0.18, 0.50, facet_spec) * amethyst_w;
                     mat_rough = mix(mat_rough, 0.82, white_sand_w);
                     mat_spec = mix(mat_spec, 0.28, white_sand_w) + quartz_sparkle * 0.62;
                     mat_rough = mix(mat_rough, mix(0.88, 0.44, smoothstep(0.82, 0.92, min_c)), rock_w * max(pale_rock_w * 0.55, coal_w * 0.80) * (1.0 - amethyst_w * 0.65));
@@ -1039,7 +1061,7 @@ public partial class MainWorld
                         vec3 half_v = normalize(sun_dir_view + normalize(VIEW));
                         float sun_glint = pow(max(dot(n_view, half_v), 0.0), 96.0);
                         float cam_dist = length(VERTEX);
-                        float depth_diff = eval_scene_depth_diff(SCREEN_UV, VERTEX, INV_PROJECTION_MATRIX, 16.0);
+                        float depth_diff = cam_dist < 250.0 ? eval_scene_depth_diff(SCREEN_UV, VERTEX, INV_PROJECTION_MATRIX, 16.0) : 16.0;
                         float edge_fade = smoothstep(0.0, 0.34, depth_diff);
                         vec2 foam_wet = eval_dual_wave_shore_foam(depth_diff, r1, r2, n3(v_world_pos * 5.5 + TIME * 0.3), TIME, 1.35, 1.35);
                         float foam = foam_wet.x;
@@ -1202,6 +1224,7 @@ public partial class MainWorld
                         if (cam_tangent_dist < fade_lo) discard;
                         float shell_fade = smoothstep(fade_lo, fade_hi, cam_tangent_dist);
                         float view_dist = distance(v_world_pos, u_player_pos);
+                        float cam_dist = length(VERTEX);
                         float sub_depth = v_uv.x;
                         if (sub_depth < -0.75) discard;
                         vec3 radial_up = normalize(u_sphere_center - v_world_pos);
@@ -1209,17 +1232,19 @@ public partial class MainWorld
                         vec3 t1 = normalize(cross(up_ref, radial_up));
                         vec3 t2 = cross(radial_up, t1);
                         vec3 p_wave = v_world_pos * 0.065 + vec3(TIME * 0.18, 0.0, TIME * 0.12);
-                        float w0 = fbm3(p_wave);
-                        float wx = fbm3(p_wave + t1 * 0.25);
-                        float wz = fbm3(p_wave + t2 * 0.25);
+                        float w0 = cam_dist < 600.0 ? fbm3(p_wave) : n3(p_wave);
+                        float wx = cam_dist < 420.0 ? fbm3(p_wave + t1 * 0.25) : w0;
+                        float wz = cam_dist < 420.0 ? fbm3(p_wave + t2 * 0.25) : w0;
                         float far_damp = smoothstep(180.0, 1400.0, view_dist);
                         vec3 wave_n = normalize(radial_up + (t1 * (w0 - wx) + t2 * (w0 - wz)) * mix(1.45, 0.25, far_damp));
                         NORMAL = normalize((VIEW_MATRIX * vec4(wave_n, 0.0)).xyz);
                         vec3 view_dir = normalize(CAMERA_POSITION_WORLD - v_world_pos);
                         float fres = pow(1.0 - max(dot(wave_n, view_dir), 0.0), 4.0);
-                        float depth_diff = eval_scene_depth_diff(SCREEN_UV, VERTEX, INV_PROJECTION_MATRIX, max(0.5, sub_depth + 4.0));
+                        float fallback_d = max(0.5, sub_depth + 4.0);
+                        float depth_diff = cam_dist < 250.0 ? eval_scene_depth_diff(SCREEN_UV, VERTEX, INV_PROJECTION_MATRIX, fallback_d) : fallback_d;
                         float shore_dist = min(depth_diff, max(0.0, sub_depth + 0.18));
-                        vec2 foam_wet = eval_dual_wave_shore_foam(shore_dist, w0, wx, fbm3(p_wave * 2.1), TIME, 1.0, 2.6);
+                        float foam_detail = cam_dist < 280.0 ? fbm3(p_wave * 2.1) : 0.5;
+                        vec2 foam_wet = eval_dual_wave_shore_foam(shore_dist, w0, wx, foam_detail, TIME, 1.0, 2.6);
                         float foam = foam_wet.x * mix(1.0, 0.45, far_damp);
                         float wet_shore = foam_wet.y;
                         float fade_span = mix(0.26, 0.70, far_damp);
@@ -1289,7 +1314,7 @@ public partial class MainWorld
                         vec3 view_dir = normalize(CAMERA_POSITION_WORLD - v_world_pos);
                         float fres = pow(1.0 - max(dot(wave_n, view_dir), 0.0), 4.0);
                         float cam_dist = length(VERTEX);
-                        float depth_diff = eval_scene_depth_diff(SCREEN_UV, VERTEX, INV_PROJECTION_MATRIX, 16.0);
+                        float depth_diff = cam_dist < 250.0 ? eval_scene_depth_diff(SCREEN_UV, VERTEX, INV_PROJECTION_MATRIX, 16.0) : 16.0;
                         float edge_fade = smoothstep(0.0, 0.34, depth_diff);
                         vec2 foam_wet = eval_dual_wave_shore_foam(depth_diff, w0, wx, fbm3(p_wave * 2.0), TIME, 1.2, 1.6);
                         float foam = foam_wet.x;

@@ -325,15 +325,19 @@ public partial class MainWorld
                             ALPHA = 1.0;
                             ALPHA_SCISSOR_THRESHOLD = 0.45;
                             float eps = 0.012;
-                            float b0 = 0.5 + 0.5 * sin(v_uv.x * 48.0 + sin(v_uv.y * 16.0));
-                            float bx = 0.5 + 0.5 * sin((v_uv.x + eps) * 48.0 + sin(v_uv.y * 16.0));
-                            float by = 0.5 + 0.5 * sin(v_uv.x * 48.0 + sin((v_uv.y + eps) * 16.0));
+                            float b_junction = max(1.0 - smoothstep(0.0, 0.30, v_uv.y), smoothstep(0.75, 1.0, v_uv.y) * 0.72);
+                            float b_flow = sin(v_uv.y * 8.0 + v_uv.x * 6.28318) * 0.85 + v_uv.y * 1.4;
+                            float b_knot = exp(-pow(length(fract(vec2(v_uv.x * 2.0, v_uv.y * 3.0)) - 0.5) * 3.2, 2.0));
+                            float b0 = mix(pow(0.5 + 0.5 * cos(v_uv.x * 37.699 + b_flow + b_knot * 2.0), 1.4), 0.55, smoothstep(0.55, 0.82, sin(v_uv.y * 13.0)) * 0.45);
+                            b0 = mix(b0, smoothstep(0.18, 0.84, b0) * 1.18, b_junction * 0.75);
+                            float bx = pow(0.5 + 0.5 * cos((v_uv.x + eps) * 37.699 + b_flow + b_knot * 2.0), 1.4);
+                            float by = pow(0.5 + 0.5 * cos(v_uv.x * 37.699 + sin((v_uv.y + eps) * 8.0 + v_uv.x * 6.28318) * 0.85 + (v_uv.y + eps) * 1.4 + b_knot * 2.0), 1.4);
                             float bump_fade = 1.0 - dist_aa * 0.72;
-                            vec3 n_bark = normalize(NORMAL - normalize(v_tang_view) * ((bx - b0) * 1.4 * bump_fade) - normalize(v_bitang_view) * ((by - b0) * 0.9 * bump_fade));
+                            vec3 n_bark = normalize(NORMAL - normalize(v_tang_view) * ((bx - b0) * 1.9 * bump_fade) - normalize(v_bitang_view) * ((by - b0) * 1.2 * bump_fade));
                             NORMAL = FRONT_FACING ? n_bark : -n_bark;
-                            ALBEDO = vec3(0.36, 0.24, 0.16) * mix(0.74, 1.16, b0);
-                            ROUGHNESS = clamp(mix(0.88, 0.95, dist_aa), 0.80, 0.96);
-                            SPECULAR = 0.10;
+                            ALBEDO = vec3(0.36, 0.24, 0.16) * mix(0.70, 1.20, clamp(b0, 0.0, 1.0));
+                            ROUGHNESS = clamp(mix(0.86, 0.95, dist_aa), 0.78, 0.96);
+                            SPECULAR = 0.11;
                         } else {
                             float lx, lt, ltooth, is_twig, lseed;
                             float alpha = eval_canopy_cluster(v_uv, v_uv2.x, lx, lt, ltooth, is_twig, lseed);
@@ -528,18 +532,21 @@ public partial class MainWorld
                         return mix(mix(mix(gh3(i), gh3(i+vec3(1,0,0)), f.x), mix(gh3(i+vec3(0,1,0)), gh3(i+vec3(1,1,0)), f.x), f.y),
                                    mix(mix(gh3(i+vec3(0,0,1)), gh3(i+vec3(1,0,1)), f.x), mix(gh3(i+vec3(0,1,1)), gh3(i+vec3(1,1,1)), f.x), f.y), f.z);
                     }
+                    float g_fbm4(vec3 p) {
+                        return gn3(p) * 0.50 + gn3(p * 2.17) * 0.27 + gn3(p * 4.61) * 0.15 + gn3(p * 9.53) * 0.08;
+                    }
                     void vertex() {
                         v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
                         v_world_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
                     }
                     void fragment() {
-                        vec3 p = v_world_pos * 4.5;
-                        float h0 = gn3(p), hx = gn3(p + vec3(0.08, 0, 0)), hz = gn3(p + vec3(0, 0, 0.08));
+                        vec3 p = v_world_pos * 2.8;
                         vec3 wn = normalize(v_world_n);
                         vec3 t = normalize(cross(abs(wn.y) < 0.9 ? vec3(0,1,0) : vec3(1,0,0), wn));
                         vec3 b = normalize(cross(wn, t));
-                        NORMAL = normalize((VIEW_MATRIX * vec4(normalize(wn + t * (h0 - hx) * 1.4 + b * (h0 - hz) * 1.4), 0.0)).xyz);
-                        ALBEDO = COLOR.rgb * mix(0.76, 1.14, h0);
+                        float h0 = g_fbm4(p), hx = g_fbm4(p + t * 0.06), hz = g_fbm4(p + b * 0.06);
+                        NORMAL = normalize((VIEW_MATRIX * vec4(normalize(wn + t * (h0 - hx) * 2.2 + b * (h0 - hz) * 2.2), 0.0)).xyz);
+                        ALBEDO = COLOR.rgb * mix(0.72, 1.18, h0);
                         ROUGHNESS = 0.90;
                         SPECULAR = 0.12;
                     }
@@ -952,8 +959,8 @@ public partial class MainWorld
                         vec2 v = voronoi_mv(cp);
                         float crack = smoothstep(0.02, 0.20, v.y - v.x);
                         float ropy = 0.5 + 0.5 * sin(length(p.xz) * 28.0 + noise3d_mv(p * 12.0) * 4.5);
-                        float micro = noise3d_mv(p * 24.0) * 0.35 + noise3d_mv(p * 52.0) * 0.15;
-                        return crack * 0.62 + ropy * 0.24 + micro;
+                        float micro = noise3d_mv(p * 6.0) * 0.28 + noise3d_mv(p * 12.5) * 0.20 + noise3d_mv(p * 26.0) * 0.14 + noise3d_mv(p * 54.0) * 0.08;
+                        return crack * 0.54 + ropy * 0.20 + micro;
                     }
                     vec3 blackbody_mv(float t) {
                         vec3 c = mix(vec3(0.05, 0.04, 0.05), vec3(0.62, 0.05, 0.01), smoothstep(0.0, 0.30, t));

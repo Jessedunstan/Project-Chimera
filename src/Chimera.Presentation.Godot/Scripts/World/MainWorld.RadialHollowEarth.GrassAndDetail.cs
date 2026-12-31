@@ -1,6 +1,7 @@
 using System;
 using Chimera.Core.Common;
 using Chimera.Core.HollowEarthRadial;
+using Chimera.Core.Voxels;
 using Godot;
 using GColor = Godot.Color;
 using GVector2 = Godot.Vector2;
@@ -167,7 +168,7 @@ public partial class MainWorld
     private const float RadialFloraMinSlopeDot = 0.72f;
     private const float RadialWaterSurfaceOffsetMeters = 0.35f;
 
-    private static void EvaluateRadialTerrainSurfaceAndNormal(
+    private static bool EvaluateRadialTerrainSurfaceAndNormal(
         in HollowSphereConfig config,
         GVector3 sphereCenter,
         SVector3 radialDir,
@@ -175,11 +176,48 @@ public partial class MainWorld
         out GVector3 surfPos,
         out GVector3 radialUp,
         out GVector3 terrainNormal,
-        out float slopeDot)
+        out float slopeDot,
+        VoxelWorld? world = null)
     {
         surfR = HollowSphereGenerator.EvaluateLocalInnerRadius(in config, radialDir);
         surfPos = sphereCenter + new GVector3(radialDir.X, radialDir.Y, radialDir.Z) * surfR;
         radialUp = new GVector3(-radialDir.X, -radialDir.Y, -radialDir.Z);
+
+        // Verify solid ground via EvaluateSdf (prevents floating grass/flora over cave-arch voids & buried inside arch crowns)
+        SVector3 sCenter = config.SphereCenter;
+        SVector3 probeSub = sCenter + (radialDir * (surfR + 0.65f));
+        SVector3 probeSubDeep = sCenter + (radialDir * (surfR + 1.50f));
+        SVector3 probeAir = sCenter + (radialDir * (surfR - 1.10f));
+        if (HollowSphereGenerator.EvaluateSdf(probeSub, in config) > -0.10f ||
+            HollowSphereGenerator.EvaluateSdf(probeSubDeep, in config) > -0.10f ||
+            HollowSphereGenerator.EvaluateSdf(probeAir, in config) <= 0.05f)
+        {
+            terrainNormal = radialUp;
+            slopeDot = 0.0f;
+            return false;
+        }
+
+        // Also verify VoxelWorld solidity when a loaded chunk is available (handles mined pits & carved arch mouths)
+        if (world != null)
+        {
+            int wxSub = (int)MathF.Floor(probeSub.X);
+            int wySub = (int)MathF.Floor(probeSub.Y);
+            int wzSub = (int)MathF.Floor(probeSub.Z);
+            ChunkCoord ccSub = VoxelWorld.WorldToChunk(wxSub, wySub, wzSub, out int lxSub, out int lySub, out int lzSub);
+            if (world.TryGetChunk(ccSub, out VoxelChunk? chunkSub) && !chunkSub.GetVoxel(lxSub, lySub, lzSub).IsSolid)
+            {
+                int wxDeep = (int)MathF.Floor(probeSubDeep.X);
+                int wyDeep = (int)MathF.Floor(probeSubDeep.Y);
+                int wzDeep = (int)MathF.Floor(probeSubDeep.Z);
+                ChunkCoord ccDeep = VoxelWorld.WorldToChunk(wxDeep, wyDeep, wzDeep, out int lxDeep, out int lyDeep, out int lzDeep);
+                if (!world.TryGetChunk(ccDeep, out VoxelChunk? chunkDeep) || !chunkDeep.GetVoxel(lxDeep, lyDeep, lzDeep).IsSolid)
+                {
+                    terrainNormal = radialUp;
+                    slopeDot = 0.0f;
+                    return false;
+                }
+            }
+        }
 
         SVector3 refAx = MathF.Abs(radialDir.Y) < 0.9f ? SVector3.UnitY : SVector3.UnitX;
         SVector3 tanA = SVector3.Normalize(SVector3.Cross(refAx, radialDir));
@@ -204,6 +242,7 @@ public partial class MainWorld
             MathF.Max(MathF.Abs(rPosB - surfR), MathF.Abs(rNegB - surfR)));
         float oneSidedDot = 1.0f / MathF.Sqrt(1.0f + (maxOneSided * maxOneSided));
         slopeDot = MathF.Min(centralDot, oneSidedDot);
+        return true;
     }
 
     private void PopulateRadialUnderstoryClustersUnsafe(GVector3 sphereCenter, float innerR)
@@ -243,7 +282,7 @@ public partial class MainWorld
                 if (rootOff.LengthSquared() > 1e-4f)
                 {
                     SVector3 rootDir = SVector3.Normalize(rootOff);
-                    EvaluateRadialTerrainSurfaceAndNormal(
+                    if (EvaluateRadialTerrainSurfaceAndNormal(
                         in _radialHollowConfig,
                         sphereCenter,
                         rootDir,
@@ -251,9 +290,9 @@ public partial class MainWorld
                         out GVector3 rootSurfPos,
                         out GVector3 rootRadialUp,
                         out GVector3 rootNormal,
-                        out float rootSlopeDot);
-
-                    if (rootSurfR <= waterTableR - 0.15f && rootSlopeDot >= RadialFloraMinSlopeDot)
+                        out float rootSlopeDot) &&
+                        rootSurfR <= waterTableR - 0.15f &&
+                        rootSlopeDot >= RadialFloraMinSlopeDot)
                     {
                         float mr = Math.Clamp(MathF.Max(t.TrunkRadiusMeters * 2.1f, 0.55f), 0.50f, 2.2f);
                         float slopeTan = MathF.Sqrt(MathF.Max(0.0f, 1.0f - (rootSlopeDot * rootSlopeDot))) / MathF.Max(0.1f, rootSlopeDot);
@@ -284,7 +323,7 @@ public partial class MainWorld
                     SVector3 candOff = new(cand.X - sphereCenter.X, cand.Y - sphereCenter.Y, cand.Z - sphereCenter.Z);
                     if (candOff.LengthSquared() < 1e-4f) continue;
                     SVector3 cDir = SVector3.Normalize(candOff);
-                    EvaluateRadialTerrainSurfaceAndNormal(
+                    if (!EvaluateRadialTerrainSurfaceAndNormal(
                         in _radialHollowConfig,
                         sphereCenter,
                         cDir,
@@ -292,7 +331,7 @@ public partial class MainWorld
                         out GVector3 cPos,
                         out GVector3 cUp,
                         out GVector3 cNormal,
-                        out float slopeDot);
+                        out float slopeDot)) continue;
 
                     if (surfR > waterTableR - 0.15f || slopeDot < RadialFloraMinSlopeDot) continue;
 
@@ -319,7 +358,7 @@ public partial class MainWorld
                     SVector3 candOff = new(cand.X - sphereCenter.X, cand.Y - sphereCenter.Y, cand.Z - sphereCenter.Z);
                     if (candOff.LengthSquared() < 1e-4f) continue;
                     SVector3 mDir = SVector3.Normalize(candOff);
-                    EvaluateRadialTerrainSurfaceAndNormal(
+                    if (!EvaluateRadialTerrainSurfaceAndNormal(
                         in _radialHollowConfig,
                         sphereCenter,
                         mDir,
@@ -327,7 +366,7 @@ public partial class MainWorld
                         out GVector3 mSurfPos,
                         out GVector3 mRadialUp,
                         out GVector3 mNormal,
-                        out float slopeDot);
+                        out float slopeDot)) continue;
 
                     if (surfR > waterTableR - 0.10f || slopeDot < RadialFloraMinSlopeDot) continue;
 
@@ -703,47 +742,57 @@ public partial class MainWorld
                     if (micro.Biome == HollowBiomeKind.VolcanicBasalt || micro.Biome == HollowBiomeKind.SunlitMesa) continue;
                     if (micro.Talus01 > 0.42f && micro.Fertility01 < 0.35f) continue;
 
-                    EvaluateRadialTerrainSurfaceAndNormal(
-                        in _radialHollowConfig,
-                        sphereCenter,
-                        cellDir,
-                        out _,
-                        out _,
-                        out GVector3 up,
-                        out _,
-                        out float slopeDot);
-                    if (slopeDot < RadialFloraMinSlopeDot) continue;
-
-                    GVector3 refAx = MathF.Abs(up.Y) < 0.9f ? GVector3.Up : GVector3.Right;
-                    GVector3 right = refAx.Cross(up).Normalized();
-                    float yaw = u2 * TwoPiTrees;
-                    GVector3 rotRight = (right * MathF.Cos(yaw) + up.Cross(right) * MathF.Sin(yaw)).Normalized();
-                    GVector3 rotFwd = rotRight.Cross(up).Normalized();
-                    Basis basis = new(rotRight, up, rotFwd);
-
-                    float dryness01 = Math.Clamp((1.0f - micro.Moisture01 * 1.45f) + micro.Slope01 * 0.35f + (u2 - 0.5f) * 0.14f, 0.0f, 1.0f);
-                    float gWidth = 0.66f + u0 * 0.44f;
-                    float gHeight = (0.54f + u1 * 0.56f) * (0.85f + micro.Fertility01 * 0.30f);
-                    Basis scaledBasis = basis.ScaledLocal(new GVector3(gWidth, gHeight, gWidth));
-                    float slopeTan = MathF.Sqrt(MathF.Max(0.0f, 1.0f - (slopeDot * slopeDot))) / MathF.Max(0.1f, slopeDot);
-                    GVector3 instOrigin = wPos - up * (0.04f + 0.18f * slopeTan * gWidth);
-
-                    GColor gCol = micro.Biome switch
+                    bool lockEntered = _radialHollowLoop != null && System.Threading.Monitor.TryEnter(_radialHollowLock);
+                    VoxelWorld? world = lockEntered ? _radialHollowLoop!.World : null;
+                    try
                     {
-                        HollowBiomeKind.AmethystCrystalGrove => new GColor(0.20f, 0.52f + u2 * 0.15f, 0.46f + u3 * 0.18f),
-                        HollowBiomeKind.RedwoodHighlands => new GColor(0.22f + u2 * 0.10f, 0.52f + u1 * 0.14f, 0.18f),
-                        _ => new GColor(0.16f + u2 * 0.12f, 0.58f + micro.Moisture01 * 0.18f, 0.20f + u3 * 0.08f)
-                    };
-                    GColor customData = new(dryness01, u2, u3, gHeight);
+                        if (!EvaluateRadialTerrainSurfaceAndNormal(
+                            in _radialHollowConfig,
+                            sphereCenter,
+                            cellDir,
+                            out _,
+                            out _,
+                            out GVector3 up,
+                            out _,
+                            out float slopeDot,
+                            world)) continue;
+                        if (slopeDot < RadialFloraMinSlopeDot) continue;
 
-                    AaaGrassSystem.WriteMultiMeshInstance(bulkBuffer, grassIdx++, in scaledBasis, in instOrigin, in gCol, in customData);
+                        GVector3 refAx = MathF.Abs(up.Y) < 0.9f ? GVector3.Up : GVector3.Right;
+                        GVector3 right = refAx.Cross(up).Normalized();
+                        float yaw = u2 * TwoPiTrees;
+                        GVector3 rotRight = (right * MathF.Cos(yaw) + up.Cross(right) * MathF.Sin(yaw)).Normalized();
+                        GVector3 rotFwd = rotRight.Cross(up).Normalized();
+                        Basis basis = new(rotRight, up, rotFwd);
 
-                    if (instOrigin.X < minBounds.X) minBounds.X = instOrigin.X;
-                    if (instOrigin.Y < minBounds.Y) minBounds.Y = instOrigin.Y;
-                    if (instOrigin.Z < minBounds.Z) minBounds.Z = instOrigin.Z;
-                    if (instOrigin.X > maxBounds.X) maxBounds.X = instOrigin.X;
-                    if (instOrigin.Y > maxBounds.Y) maxBounds.Y = instOrigin.Y;
-                    if (instOrigin.Z > maxBounds.Z) maxBounds.Z = instOrigin.Z;
+                        float dryness01 = Math.Clamp((1.0f - micro.Moisture01 * 1.45f) + micro.Slope01 * 0.35f + (u2 - 0.5f) * 0.14f, 0.0f, 1.0f);
+                        float gWidth = 0.66f + u0 * 0.44f;
+                        float gHeight = (0.54f + u1 * 0.56f) * (0.85f + micro.Fertility01 * 0.30f);
+                        Basis scaledBasis = basis.ScaledLocal(new GVector3(gWidth, gHeight, gWidth));
+                        float slopeTan = MathF.Sqrt(MathF.Max(0.0f, 1.0f - (slopeDot * slopeDot))) / MathF.Max(0.1f, slopeDot);
+                        GVector3 instOrigin = wPos - up * (0.04f + 0.18f * slopeTan * gWidth);
+
+                        GColor gCol = micro.Biome switch
+                        {
+                            HollowBiomeKind.AmethystCrystalGrove => new GColor(0.20f, 0.52f + u2 * 0.15f, 0.46f + u3 * 0.18f),
+                            HollowBiomeKind.RedwoodHighlands => new GColor(0.22f + u2 * 0.10f, 0.52f + u1 * 0.14f, 0.18f),
+                            _ => new GColor(0.16f + u2 * 0.12f, 0.58f + micro.Moisture01 * 0.18f, 0.20f + u3 * 0.08f)
+                        };
+                        GColor customData = new(dryness01, u2, u3, gHeight);
+
+                        AaaGrassSystem.WriteMultiMeshInstance(bulkBuffer, grassIdx++, in scaledBasis, in instOrigin, in gCol, in customData);
+
+                        if (instOrigin.X < minBounds.X) minBounds.X = instOrigin.X;
+                        if (instOrigin.Y < minBounds.Y) minBounds.Y = instOrigin.Y;
+                        if (instOrigin.Z < minBounds.Z) minBounds.Z = instOrigin.Z;
+                        if (instOrigin.X > maxBounds.X) maxBounds.X = instOrigin.X;
+                        if (instOrigin.Y > maxBounds.Y) maxBounds.Y = instOrigin.Y;
+                        if (instOrigin.Z > maxBounds.Z) maxBounds.Z = instOrigin.Z;
+                    }
+                    finally
+                    {
+                        if (lockEntered) System.Threading.Monitor.Exit(_radialHollowLock);
+                    }
                 }
             }
         }
@@ -813,7 +862,7 @@ public partial class MainWorld
                     _ => new SVector3(cA, cB, cDom)
                 };
                 SVector3 cellDir = SVector3.Normalize(rawOff);
-                EvaluateRadialTerrainSurfaceAndNormal(
+                if (!EvaluateRadialTerrainSurfaceAndNormal(
                     in _radialHollowConfig,
                     sphereCenter,
                     cellDir,
@@ -821,7 +870,7 @@ public partial class MainWorld
                     out GVector3 wPos,
                     out GVector3 up,
                     out GVector3 terrainNormal,
-                    out float slopeDot);
+                    out float slopeDot)) continue;
                 if (surfR > waterTableR - 0.15f) continue;
                 if (slopeDot < RadialFloraMinSlopeDot) continue;
 

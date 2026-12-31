@@ -127,6 +127,9 @@ public partial class MainWorld
         RenderBasaltSlagGranulators();
         UpdateObsidianTuningMonolithsVisuals();
         UpdateMithrilBellowsPumpsVisuals();
+        RenderRuneforgeSteamHammers();
+        RenderGlacialBrineSluices();
+        StepAndRenderGlitchPatrol(_simBotTick, delta);
         ProcessHeroFluidAndCaveInEvents();
         if (_fluidVfxSite != null)
         {

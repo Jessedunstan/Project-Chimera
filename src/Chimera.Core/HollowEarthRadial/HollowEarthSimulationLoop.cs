@@ -1418,14 +1418,14 @@ public sealed class HollowEarthSimulationLoop
             {
                 if (UseSmoothSdf)
                 {
-                    RadialGravityCollider.StepSmooth(World, in _hollowConfig, in _planetoidField, ref _playerBody, in playerRadialInput);
+                    RadialGravityCollider.StepSmooth(World, in _hollowConfig, in _planetoidField, _floraField, ref _playerBody, in playerRadialInput);
                 }
                 else
                 {
                     _planetoidField.EvaluateGravity(_playerBody.Position, out _, out float pAccel, out int pDom);
                     Vector3 gCenter = pDom >= 0 ? _planetoidField.GetEntry(pDom).Center : SphereCenter;
                     float gSign = pDom >= 0 ? -1.0f : GravitySign;
-                    RadialGravityCollider.Step(World, gCenter, ref _playerBody, in playerRadialInput, pAccel, gSign);
+                    RadialGravityCollider.Step(World, gCenter, _floraField, ref _playerBody, in playerRadialInput, pAccel, gSign);
                 }
                 UpdatePlayerGravityDomain();
             }
@@ -1433,16 +1433,16 @@ public sealed class HollowEarthSimulationLoop
             {
                 if (IsPlanetoid)
                 {
-                    RadialGravityCollider.StepSmooth(World, in _planetoidConfig, ref _playerBody, in playerRadialInput);
+                    RadialGravityCollider.StepSmooth(World, in _planetoidConfig, _floraField, ref _playerBody, in playerRadialInput);
                 }
                 else
                 {
-                    RadialGravityCollider.StepSmooth(World, in _hollowConfig, ref _playerBody, in playerRadialInput);
+                    RadialGravityCollider.StepSmooth(World, in _hollowConfig, _floraField, ref _playerBody, in playerRadialInput);
                 }
             }
             else
             {
-                RadialGravityCollider.Step(World, SphereCenter, ref _playerBody, in playerRadialInput, gravitySign: GravitySign);
+                RadialGravityCollider.Step(World, SphereCenter, _floraField, ref _playerBody, in playerRadialInput, gravitySign: GravitySign);
             }
         }
 
@@ -1788,19 +1788,19 @@ public sealed class HollowEarthSimulationLoop
         {
             if (UseSmoothSdf)
             {
-                RadialGravityCollider.StepSmooth(World, in _hollowConfig, in _planetoidField, ref body, in input);
+                RadialGravityCollider.StepSmooth(World, in _hollowConfig, in _planetoidField, _floraField, ref body, in input);
             }
             else
             {
                 _planetoidField.EvaluateGravity(body.Position, out _, out float npcAccel, out int npcDom);
                 Vector3 gCenter = npcDom >= 0 ? _planetoidField.GetEntry(npcDom).Center : SphereCenter;
                 float gSign = npcDom >= 0 ? -1.0f : GravitySign;
-                RadialGravityCollider.Step(World, gCenter, ref body, in input, npcAccel, gSign);
+                RadialGravityCollider.Step(World, gCenter, _floraField, ref body, in input, npcAccel, gSign);
             }
             return;
         }
 
-        RadialGravityCollider.Step(World, SphereCenter, ref body, in input, gravitySign: GravitySign);
+        RadialGravityCollider.Step(World, SphereCenter, _floraField, ref body, in input, gravitySign: GravitySign);
     }
 
     private void StepPredator(int index, ref HollowEarthEntityState predator, ulong microTickIndex)

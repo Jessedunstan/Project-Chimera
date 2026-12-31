@@ -22,20 +22,20 @@ public readonly struct RadialSurfaceStreamConfig : IEquatable<RadialSurfaceStrea
 
     public static RadialSurfaceStreamConfig Default => new(
         tangentialRadiusChunks: 6,
-        surfaceDepthChunks: 2,
+        surfaceDepthChunks: 4,
         undergroundDepthExpandChunks: 3,
         undergroundEntryDepthMeters: 4.0f,
         maxChunks: 512);
 
     public RadialSurfaceStreamConfig(
         int tangentialRadiusChunks = 6,
-        int surfaceDepthChunks = 2,
+        int surfaceDepthChunks = 4,
         int undergroundDepthExpandChunks = 3,
         float undergroundEntryDepthMeters = 4.0f,
         int maxChunks = 512)
     {
         TangentialRadiusChunks = Math.Clamp(tangentialRadiusChunks, 2, 12);
-        SurfaceDepthChunks = Math.Clamp(surfaceDepthChunks, 1, 4);
+        SurfaceDepthChunks = Math.Clamp(surfaceDepthChunks, 1, 6);
         UndergroundDepthExpandChunks = Math.Clamp(undergroundDepthExpandChunks, 1, 6);
         UndergroundEntryDepthMeters = Math.Clamp(undergroundEntryDepthMeters, 1.0f, 32.0f);
         MaxChunks = Math.Clamp(maxChunks, 16, 2048);
@@ -144,9 +144,10 @@ public sealed class RadialSurfaceChunkPlanner
         float maxDepthM;
         if (!isUnderground)
         {
-            // Surface & high-altitude flight mode: thin radial band hugging the inner crust surface.
+            // Surface & high-altitude flight mode: radial band hugging the inner crust surface,
+            // guaranteed >= 60m deep so 52m-deep cave entrance arch throats (portalVoidSdf) mesh cleanly.
             minDepthM = -4.0f;
-            maxDepthM = (cfg.SurfaceDepthChunks * ChunkSizeMeters) - 2.0f;
+            maxDepthM = MathF.Max(60.0f, (cfg.SurfaceDepthChunks * ChunkSizeMeters) - 2.0f);
         }
         else
         {
@@ -346,7 +347,8 @@ public sealed class RadialSurfaceChunkPlanner
                             Vector3 nDir = nR > 1e-4f ? nOff / nR : radialDir;
                             float nSurfR = HollowSphereGenerator.EvaluateLocalInnerRadius(in config, nDir);
                             float nDepthChunks = (nR - nSurfR) / ChunkSizeMeters;
-                            if (nDepthChunks < -1.0f || nDepthChunks > cfg.SurfaceDepthChunks + 0.45f)
+                            float maxDepthChunks = MathF.Max(4.0f, cfg.SurfaceDepthChunks + 0.45f);
+                            if (nDepthChunks < -1.0f || nDepthChunks > maxDepthChunks)
                             {
                                 if (_seenCount < _seenRejectedLimit)
                                 {
@@ -454,7 +456,8 @@ public sealed class RadialSurfaceChunkPlanner
         if (!isUnderground)
         {
             float depthChunks = (chunkR - chunkSurfR) / ChunkSizeMeters;
-            return depthChunks >= -1.0f && depthChunks <= cfg.SurfaceDepthChunks + 0.75f;
+            float maxDepthChunks = MathF.Max(4.0f, cfg.SurfaceDepthChunks + 0.75f);
+            return depthChunks >= -1.0f && depthChunks <= maxDepthChunks;
         }
 
         float distFromPlayerDepthChunks = MathF.Abs(chunkR - playerR) / ChunkSizeMeters;

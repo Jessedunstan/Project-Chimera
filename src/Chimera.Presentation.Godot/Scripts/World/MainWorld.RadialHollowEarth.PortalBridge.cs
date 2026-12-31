@@ -116,6 +116,8 @@ public partial class MainWorld
         {
             if (!_radialHollowInitialized || _radialHollowLoop == null)
             {
+                _radialChunkGenPool?.Dispose();
+                _radialChunkGenPool = null;
                 ulong seed = _hollowPortalBeacon.Seed;
                 _radialHollowConfig = _hollowPortalBeacon.HollowConfig;
                 _radialPlanetoidField = FloatingPlanetoidField.CreateDefaultHollowEarthCluster(seed);
@@ -143,7 +145,7 @@ public partial class MainWorld
         }
 
         _isInsidePortalHollowEarthDimension = true;
-        ApplyRadialHollowEarthOverworldIsolation();
+        ApplyRadialHollowEarthOverworldIsolation(force: true);
         if (_radialHollowRoot != null && IsInstanceValid(_radialHollowRoot))
         {
             _radialHollowRoot.Visible = true;
@@ -183,6 +185,8 @@ public partial class MainWorld
     private void ExitPortalHollowEarthDimensionToOverworld(in HollowEarthPortalTransition transition)
     {
         _isInsidePortalHollowEarthDimension = false;
+        _radialOverworldIsolationApplied = false;
+        _radialOverworldIsolationDirty = true;
 
         if (_radialHollowRoot != null && IsInstanceValid(_radialHollowRoot))
         {

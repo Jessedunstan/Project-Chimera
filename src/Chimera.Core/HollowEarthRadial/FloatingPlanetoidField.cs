@@ -657,8 +657,22 @@ public struct FloatingPlanetoidField
         ChunkCoord coord)
     {
         ArgumentNullException.ThrowIfNull(world);
+        VoxelChunk chunk = world.GetOrCreateChunk(coord);
+        return CarveDetachedChunkWithPlanetoids(chunk, in hollowConfig);
+    }
 
-        HollowSphereCarveReceipt hollowReceipt = HollowSphereGenerator.CarveChunk(world, in hollowConfig, coord);
+    /// <summary>
+    /// Pure per-chunk carve into a detached <see cref="VoxelChunk"/> combining the Hollow Earth shell/Mana Sea
+    /// and any overlapping floating planetoids (thread-safe, zero world lock).
+    /// </summary>
+    public readonly CompositeChunkCarveReceipt CarveDetachedChunkWithPlanetoids(
+        VoxelChunk chunk,
+        in HollowSphereConfig hollowConfig)
+    {
+        ArgumentNullException.ThrowIfNull(chunk);
+
+        ChunkCoord coord = chunk.Coord;
+        HollowSphereCarveReceipt hollowReceipt = HollowSphereGenerator.CarveDetachedChunk(chunk, in hollowConfig);
 
         int baseX = coord.X * VoxelChunk.SizeX;
         int baseY = coord.Y * VoxelChunk.SizeY;
@@ -668,7 +682,6 @@ public struct FloatingPlanetoidField
 
         long planetoidSolid = 0;
         int overlappingCount = 0;
-        VoxelChunk? chunk = null;
 
         for (int i = 0; i < _count; i++)
         {
@@ -678,7 +691,6 @@ public struct FloatingPlanetoidField
                 continue;
             }
 
-            chunk ??= world.GetOrCreateChunk(coord);
             overlappingCount++;
             Vector3 corr = planet.Config.SphereCenter - planet.Center;
 

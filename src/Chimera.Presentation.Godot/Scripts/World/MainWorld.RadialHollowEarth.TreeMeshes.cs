@@ -16,7 +16,8 @@ public partial class MainWorld
         GVector3 a, GVector3 b, GVector3 c,
         GVector3 nA, GVector3 nB, GVector3 nC,
         GColor colA, GColor colB, GColor colC,
-        GVector2 uvA, GVector2 uvB, GVector2 uvC)
+        GVector2 uvA, GVector2 uvB, GVector2 uvC,
+        GVector2 uv2A = default, GVector2 uv2B = default, GVector2 uv2C = default)
     {
         GVector3 faceN = nA + nB + nC;
         if (faceN.LengthSquared() < 1e-8f)
@@ -31,11 +32,12 @@ public partial class MainWorld
             (nB, nC) = (nC, nB);
             (colB, colC) = (colC, colB);
             (uvB, uvC) = (uvC, uvB);
+            (uv2B, uv2C) = (uv2C, uv2B);
         }
 
-        st.SetColor(colA); st.SetNormal(nA.Normalized()); st.SetUV(uvA); st.AddVertex(a);
-        st.SetColor(colB); st.SetNormal(nB.Normalized()); st.SetUV(uvB); st.AddVertex(b);
-        st.SetColor(colC); st.SetNormal(nC.Normalized()); st.SetUV(uvC); st.AddVertex(c);
+        st.SetColor(colA); st.SetNormal(nA.Normalized()); st.SetUV(uvA); st.SetUV2(uv2A); st.AddVertex(a);
+        st.SetColor(colB); st.SetNormal(nB.Normalized()); st.SetUV(uvB); st.SetUV2(uv2B); st.AddVertex(b);
+        st.SetColor(colC); st.SetNormal(nC.Normalized()); st.SetUV(uvC); st.SetUV2(uv2C); st.AddVertex(c);
     }
 
     private static void EmitFacetedTriCwUv(
@@ -312,8 +314,12 @@ public partial class MainWorld
                 EvalTrunkVertex(f1, a1, baseRadius, topRadius, height, out GVector3 t1, out GVector3 nt1, out GColor ct1, out GVector2 uvt1);
                 EvalTrunkVertex(f1, a0, baseRadius, topRadius, height, out GVector3 t0, out GVector3 nt0, out GColor ct0, out GVector2 uvt0);
 
-                EmitTriCwUv(st, b0, b1, t1, nb0, nb1, nt1, cb0, cb1, ct1, uvb0, uvb1, uvt1);
-                EmitTriCwUv(st, b0, t1, t0, nb0, nt1, nt0, cb0, ct1, ct0, uvb0, uvt1, uvt0);
+                float j0 = Math.Clamp(MathF.Exp(-MathF.Pow((f0 - 0.68f) / 0.14f, 2.0f)) * 0.90f + Math.Clamp(1.0f - MathF.Max(0.0f, f0) / 0.22f, 0.0f, 1.0f) * 0.85f, 0.0f, 1.0f);
+                float j1 = Math.Clamp(MathF.Exp(-MathF.Pow((f1 - 0.68f) / 0.14f, 2.0f)) * 0.90f + Math.Clamp(1.0f - MathF.Max(0.0f, f1) / 0.22f, 0.0f, 1.0f) * 0.85f, 0.0f, 1.0f);
+                GVector2 uv2b = new(0.0f, j0);
+                GVector2 uv2t = new(0.0f, j1);
+                EmitTriCwUv(st, b0, b1, t1, nb0, nb1, nt1, cb0, cb1, ct1, uvb0, uvb1, uvt1, uv2b, uv2b, uv2t);
+                EmitTriCwUv(st, b0, t1, t0, nb0, nt1, nt0, cb0, ct1, ct0, uvb0, uvt1, uvt0, uv2b, uv2t, uv2t);
             }
         }
 
@@ -343,7 +349,7 @@ public partial class MainWorld
             radii[1] = rBase * 0.72f;
             radii[2] = rBase * 0.44f;
             radii[3] = rBase * 0.22f;
-            EmitTaperedBranchTubeCw(st, spine, radii, segs: 6, vBase: 0.62f, vSpan: 0.34f);
+            EmitTaperedBranchTubeCw(st, spine, radii, segs: 6, vBase: 0.62f, vSpan: 0.34f, branchDepth: 1.0f);
 
             // Secondary fork splitting laterally from each primary bough
             float forkSign = (b & 1) == 0 ? 1.0f : -1.0f;
@@ -353,7 +359,7 @@ public partial class MainWorld
             forkRadii[0] = radii[1] * 0.76f;
             forkRadii[1] = radii[1] * 0.46f;
             forkRadii[2] = radii[1] * 0.18f;
-            EmitTaperedBranchTubeCw(st, forkSpine, forkRadii, segs: 5, vBase: 0.74f, vSpan: 0.24f);
+            EmitTaperedBranchTubeCw(st, forkSpine, forkRadii, segs: 5, vBase: 0.74f, vSpan: 0.24f, branchDepth: 2.0f);
         }
 
         return st.Commit();
@@ -365,7 +371,8 @@ public partial class MainWorld
         ReadOnlySpan<float> radii,
         int segs,
         float vBase,
-        float vSpan)
+        float vSpan,
+        float branchDepth = 1.0f)
     {
         for (int sIdx = 0; sIdx < spine.Length - 1; sIdx++)
         {
@@ -386,6 +393,8 @@ public partial class MainWorld
             float v1 = vBase + f1 * vSpan;
             GColor c0 = new(0.58f + 0.24f * f0, 0.58f + 0.24f * f0, 0.58f + 0.24f * f0, 1.0f);
             GColor c1 = new(0.58f + 0.24f * f1, 0.58f + 0.24f * f1, 0.58f + 0.24f * f1, 1.0f);
+            GVector2 uv2_0 = new(branchDepth, f0);
+            GVector2 uv2_1 = new(branchDepth, f1);
 
             for (int i = 0; i < segs; i++)
             {
@@ -406,8 +415,8 @@ public partial class MainWorld
 
                 float uTex0 = (float)i / segs;
                 float uTex1 = (float)(i + 1) / segs;
-                EmitTriCwUv(st, v00, v01, v11, n00, n01, n11, c0, c0, c1, new GVector2(uTex0, v0), new GVector2(uTex1, v0), new GVector2(uTex1, v1));
-                EmitTriCwUv(st, v00, v11, v10, n00, n11, n10, c0, c1, c1, new GVector2(uTex0, v0), new GVector2(uTex1, v1), new GVector2(uTex0, v1));
+                EmitTriCwUv(st, v00, v01, v11, n00, n01, n11, c0, c0, c1, new GVector2(uTex0, v0), new GVector2(uTex1, v0), new GVector2(uTex1, v1), uv2_0, uv2_0, uv2_1);
+                EmitTriCwUv(st, v00, v11, v10, n00, n11, n10, c0, c1, c1, new GVector2(uTex0, v0), new GVector2(uTex1, v1), new GVector2(uTex0, v1), uv2_0, uv2_1, uv2_1);
             }
         }
     }
@@ -1294,103 +1303,70 @@ public partial class MainWorld
         return st.Commit();
     }
 
-    private static ShaderMaterial CreateUpgradedRadialLeafCardShaderMaterial(GVector3 sphereCenter)
+    private static ArrayMesh BuildAmethystGeodeVeinMesh()
     {
-        var mat = new ShaderMaterial
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        const int sides = 12;
+        GColor crustBot = new(0.14f, 0.13f, 0.18f, 1f), crustRim = new(0.28f, 0.22f, 0.36f, 1f);
+        Span<GVector3> bRing = stackalloc GVector3[sides];
+        Span<GVector3> tRing = stackalloc GVector3[sides];
+        for (int i = 0; i < sides; i++)
         {
-            Shader = new Shader
+            float a = (TwoPiTrees * i) / sides;
+            float rMod = 1.05f + 0.24f * MathF.Sin(i * 2.3f) + 0.12f * MathF.Cos(i * 5.0f);
+            bRing[i] = new GVector3(MathF.Cos(a) * rMod * 1.18f, -0.34f, MathF.Sin(a) * rMod * 1.18f);
+            tRing[i] = new GVector3(MathF.Cos(a) * rMod * 0.84f, 0.14f + 0.06f * MathF.Cos(i * 3.1f), MathF.Sin(a) * rMod * 0.84f);
+        }
+        GVector3 basinFloor = new(0f, 0.04f, 0f);
+        for (int i = 0; i < sides; i++)
+        {
+            int next = (i + 1) % sides;
+            GVector3 wallOut = ((bRing[i] + bRing[next] + tRing[i] + tRing[next]) * 0.25f).Normalized();
+            float u0 = (float)i / sides, u1 = (float)(i + 1) / sides;
+            EmitFacetedTriCwUv(st, bRing[i], tRing[i], tRing[next], crustBot, crustRim, crustRim, new GVector2(u0, 0.04f), new GVector2(u0, 0.36f), new GVector2(u1, 0.36f), wallOut);
+            EmitFacetedTriCwUv(st, bRing[i], tRing[next], bRing[next], crustBot, crustRim, crustBot, new GVector2(u0, 0.04f), new GVector2(u1, 0.36f), new GVector2(u1, 0.04f), wallOut);
+            EmitFacetedTriCwUv(st, tRing[i], basinFloor, tRing[next], crustRim, crustBot, crustRim, new GVector2(u0, 0.36f), new GVector2(0.5f, 0.38f), new GVector2(u1, 0.36f), GVector3.Up);
+        }
+
+        // 10 radiating amethyst druzy teeth + 4 ground-hugging crystal veins around the geode basin (UV.y >= 0.60)
+        GColor druzyBase = new(0.46f, 0.16f, 0.78f, 1f), druzyTip = new(0.92f, 0.58f, 1.0f, 1f);
+        for (int d = 0; d < 10; d++)
+        {
+            float ang = (TwoPiTrees * d) / 10f + 0.19f;
+            float rad = 0.52f + (d % 3) * 0.14f;
+            GVector3 root = new(MathF.Cos(ang) * rad, 0.06f, MathF.Sin(ang) * rad);
+            GVector3 tip = root + new GVector3(MathF.Cos(ang) * 0.20f, 0.26f + (d % 3) * 0.11f, MathF.Sin(ang) * 0.20f);
+            float w = 0.11f + (d % 2) * 0.03f;
+            for (int k = 0; k < 4; k++)
             {
-                Code = """
-                    shader_type spatial;
-                    render_mode blend_mix, depth_draw_opaque, cull_disabled, diffuse_burley;
-                    uniform vec3 u_sphere_center = vec3(0.0);
-                    varying vec3 v_sphere_view_n;
-                    varying vec3 v_sphere_world_n;
-                    varying vec3 v_world_pos;
-                    varying vec3 v_radial_up;
-                    varying vec3 v_tang_view;
-                    varying vec3 v_bitang_view;
-                    varying float v_phase;
-                    float leaf_card_vein_h(vec2 lp, float phase) {
-                        float lr = length(lp);
-                        float la = atan(lp.y, lp.x);
-                        float lobe_phase = fract((la + phase) * (7.0 / 6.2831853) + 0.5) - 0.5;
-                        float midrib = exp(-abs(lobe_phase) * 14.0) * smoothstep(0.08, 0.24, lr) * (1.0 - smoothstep(0.84, 0.98, lr));
-                        float lat_vein = pow(0.5 + 0.5 * cos((lr * 24.0 - abs(lobe_phase) * 14.0) * 3.14159265), 3.0)
-                                       * smoothstep(0.16, 0.34, lr) * (1.0 - smoothstep(0.80, 0.96, lr));
-                        return midrib * 0.68 + lat_vein * 0.44;
-                    }
-                    void vertex() {
-                        vec3 sphere_n = normalize(INSTANCE_CUSTOM.rgb * 2.0 - 1.0);
-                        v_phase = INSTANCE_CUSTOM.a * 6.28318;
-                        vec3 wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-                        vec3 radial_up = normalize(u_sphere_center - wpos);
-                        vec3 ref_ax = abs(radial_up.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
-                        vec3 tang_a = normalize(cross(ref_ax, radial_up));
-                        vec3 tang_b = normalize(cross(radial_up, tang_a));
-                        float edge_w = clamp(length(UV - 0.5) * 2.0, 0.0, 1.0);
-                        float gust = sin(TIME * 2.2 + v_phase + dot(wpos, vec3(0.25, 0.19, 0.29)));
-                        float flutter = cos(TIME * 4.0 + v_phase * 2.0 + UV.x * 5.0) * 0.42;
-                        wpos += (tang_a * gust + tang_b * flutter) * (0.085 * edge_w);
-                        VERTEX = (inverse(MODEL_MATRIX) * vec4(wpos, 1.0)).xyz;
-                        v_world_pos = wpos;
-                        v_radial_up = radial_up;
-                        v_sphere_world_n = sphere_n;
-                        v_sphere_view_n = normalize((VIEW_MATRIX * vec4(sphere_n, 0.0)).xyz);
-                        vec3 n = normalize(NORMAL);
-                        vec3 up_ref = abs(n.y) < 0.92 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
-                        vec3 tang = normalize(cross(up_ref, n));
-                        vec3 bitang = normalize(cross(n, tang));
-                        v_tang_view = normalize((MODELVIEW_MATRIX * vec4(tang, 0.0)).xyz);
-                        v_bitang_view = normalize((MODELVIEW_MATRIX * vec4(bitang, 0.0)).xyz);
-                    }
-                    void fragment() {
-                        vec2 p = (UV - 0.5) * 2.0;
-                        float r = length(p);
-                        float ang = atan(p.y, p.x);
-                        float lobe_a = sin(ang * 7.0 + v_phase);
-                        float lobe_b = cos(ang * 11.0 - v_phase * 1.7);
-                        float serr = 0.085 * sin(ang * 28.0 + r * 14.0);
-                        float outer_env = 0.80 + 0.16 * lobe_a + 0.08 * lobe_b + serr;
-                        float stem_gap = smoothstep(0.06, 0.22, abs(sin(ang * 3.5 + v_phase * 0.5)) + r * 0.52);
-                        float outer_leaf = (1.0 - smoothstep(outer_env - 0.10, outer_env + 0.02, r)) * stem_gap;
-                        float inner_leaf = 1.0 - smoothstep(0.45 + 0.10 * lobe_b + serr * 0.7, 0.55 + 0.10 * lobe_b, r);
-                        ALPHA = clamp(max(outer_leaf, inner_leaf * 0.92), 0.0, 1.0);
-                        ALPHA_SCISSOR_THRESHOLD = 0.44;
-                        float vh0 = leaf_card_vein_h(p, v_phase);
-                        float vhx = leaf_card_vein_h(p + vec2(0.014, 0.0), v_phase);
-                        float vhy = leaf_card_vein_h(p + vec2(0.0, 0.014), v_phase);
-                        float dv_dx = (vhx - vh0) / 0.014;
-                        float dv_dy = (vhy - vh0) / 0.014;
-                        vec3 n_pert = normalize(v_sphere_view_n - normalize(v_tang_view) * (dv_dx * 0.055) - normalize(v_bitang_view) * (dv_dy * 0.055));
-                        NORMAL = n_pert;
-                        float tip_t = clamp((r - 0.18) / 0.74, 0.0, 1.0) * (0.64 + 0.36 * max(0.0, lobe_a));
-                        float vein = clamp(vh0, 0.0, 1.0);
-                        float is_cool_bio = step(COLOR.g * 1.12, COLOR.b);
-                        vec3 olive_shadow = COLOR.rgb * vec3(0.54, 0.62, 0.36);
-                        vec3 deep_emerald = COLOR.rgb * vec3(0.76, 1.06, 0.66);
-                        vec3 sunlit_lime = COLOR.rgb * vec3(1.22, 1.32, 0.54) + vec3(0.05, 0.08, 0.01);
-                        vec3 leaf_col = mix(olive_shadow, deep_emerald, smoothstep(0.14, 0.60, tip_t + vein * 0.24));
-                        leaf_col = mix(leaf_col, sunlit_lime, smoothstep(0.52, 0.96, tip_t + vein * 0.16) * (1.0 - is_cool_bio * 0.75));
-                        float up_sun = smoothstep(-0.35, 0.65, dot(normalize(v_sphere_world_n), normalize(v_radial_up)));
-                        vec3 sun_world = normalize(u_sphere_center - v_world_pos);
-                        vec3 sun_view = normalize((VIEW_MATRIX * vec4(sun_world, 0.0)).xyz);
-                        vec3 view_dir = normalize(VIEW);
-                        float ndv = clamp(dot(n_pert, view_dir), 0.0, 1.0);
-                        float rim = pow(1.0 - ndv, 2.2);
-                        float sss = pow(clamp(dot(-view_dir, sun_view), 0.0, 1.0), 2.5) * (0.45 + 0.55 * tip_t);
-                        float rim_glow = (rim * (0.38 + 0.62 * up_sun) + sss * 0.85) * (0.40 + 0.60 * tip_t + 0.25 * vein);
-                        ALBEDO = mix(olive_shadow, leaf_col, 0.35 + 0.65 * up_sun);
-                        BACKLIGHT = leaf_col * vec3(1.06, 1.28, 0.56) * 0.68;
-                        EMISSION = mix(leaf_col * vec3(0.36, 0.58, 0.14) * (rim_glow * 0.45), COLOR.rgb * 0.18, is_cool_bio * 0.5);
-                        ROUGHNESS = mix(0.74, 0.50, clamp(tip_t * 0.8 + vein * 0.2, 0.0, 1.0));
-                        SPECULAR = 0.20;
-                    }
-                    """
+                float ka0 = (TwoPiTrees * k) / 4f, ka1 = (TwoPiTrees * (k + 1)) / 4f;
+                GVector3 p0 = root + new GVector3(MathF.Cos(ka0) * w, 0f, MathF.Sin(ka0) * w);
+                GVector3 p1 = root + new GVector3(MathF.Cos(ka1) * w, 0f, MathF.Sin(ka1) * w);
+                GVector3 outN = new GVector3(MathF.Cos((ka0 + ka1) * 0.5f), 0.32f, MathF.Sin((ka0 + ka1) * 0.5f)).Normalized();
+                EmitFacetedTriCwUv(st, p0, tip, p1, druzyBase, druzyTip, druzyBase, new GVector2(0f, 0.62f), new GVector2(0.5f, 0.98f), new GVector2(1f, 0.62f), outN);
             }
-        };
-        mat.SetShaderParameter("u_sphere_center", sphereCenter);
-        return mat;
+        }
+        return st.Commit();
+    }
+
+    private static ArrayMesh BuildCwHeatWavePlumeMesh(float bottomRadius = 0.85f, float topRadius = 1.35f, float height = 2.6f, int sides = 10)
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        for (int i = 0; i < sides; i++)
+        {
+            float a0 = (TwoPiTrees * i) / sides, a1 = (TwoPiTrees * (i + 1)) / sides;
+            GVector3 p00 = new(MathF.Cos(a0) * bottomRadius, 0f, MathF.Sin(a0) * bottomRadius);
+            GVector3 p10 = new(MathF.Cos(a1) * bottomRadius, 0f, MathF.Sin(a1) * bottomRadius);
+            GVector3 p01 = new(MathF.Cos(a0) * topRadius, height, MathF.Sin(a0) * topRadius);
+            GVector3 p11 = new(MathF.Cos(a1) * topRadius, height, MathF.Sin(a1) * topRadius);
+            GVector3 nOut = new GVector3(MathF.Cos((a0 + a1) * 0.5f), 0.12f, MathF.Sin((a0 + a1) * 0.5f)).Normalized();
+            float u0 = (float)i / sides, u1 = (float)(i + 1) / sides;
+            EmitFacetedTriCwUv(st, p00, p01, p11, Colors.White, Colors.White, Colors.White, new GVector2(u0, 0f), new GVector2(u0, 1f), new GVector2(u1, 1f), nOut);
+            EmitFacetedTriCwUv(st, p00, p11, p10, Colors.White, Colors.White, Colors.White, new GVector2(u0, 0f), new GVector2(u1, 1f), new GVector2(u1, 0f), nOut);
+        }
+        return st.Commit();
     }
 
     private static ShaderMaterial CreateUpgradedRadialFernShaderMaterial(GVector3 sphereCenter)

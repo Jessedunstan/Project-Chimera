@@ -102,6 +102,7 @@ public partial class MainWorld
             IsInstanceValid(_radialCactusMultiMeshInst) &&
             IsInstanceValid(_radialBasaltVentMultiMeshInst) &&
             IsInstanceValid(_radialCrystalSpireMultiMeshInst) &&
+            IsInstanceValid(_radialAmethystGeodeMultiMeshInst) &&
             IsInstanceValid(_radialSurfaceBoulderMultiMeshInst) &&
             IsInstanceValid(_radialLeafCardMultiMeshInst))
         {
@@ -312,6 +313,13 @@ public partial class MainWorld
             (_radialCrystalSpireMultiMesh, _radialCrystalSpireMultiMeshInst) = CreateRadialFloraLayer("RadialAmethystCrystalSpires", crystalCapacity, BuildAmethystCrystalSpireMesh(), CreateRadialCrystalShaderMaterial(), castShadow: GeometryInstance3D.ShadowCastingSetting.On);
         EnsureMultiMeshCapacity(_radialCrystalSpireMultiMesh, crystalCapacity);
 
+        if (_radialAmethystGeodeMultiMeshInst == null || !IsInstanceValid(_radialAmethystGeodeMultiMeshInst))
+        {
+            _radialAmethystGeodeMaterial ??= CreateRadialAmethystGeodeShaderMaterial();
+            (_radialAmethystGeodeMultiMesh, _radialAmethystGeodeMultiMeshInst) = CreateRadialFloraLayer("RadialAmethystGeodeVeins", crystalCapacity, BuildAmethystGeodeVeinMesh(), _radialAmethystGeodeMaterial, castShadow: GeometryInstance3D.ShadowCastingSetting.Off);
+        }
+        EnsureMultiMeshCapacity(_radialAmethystGeodeMultiMesh, crystalCapacity);
+
         BeginRadialFloraHarvestTracking(activeTreeCount, safeCanopies, safeVines);
         ResetRadialFloraFxSlots(activeTreeCount);
         int trunkIdx = 0, palmIdx = 0, canopyIdx = 0, mushIdx = 0, fernIdx = 0, vineIdx = 0, pineIdx = 0, redwoodIdx = 0, cactusIdx = 0, basaltVentIdx = 0, crystalIdx = 0;
@@ -402,6 +410,7 @@ public partial class MainWorld
                 _radialBasaltVentMultiMesh!.SetInstanceTransform(basaltVentIdx, ventXf);
                 GColor vCol = new(0.26f + nHue * 0.08f, 0.22f + nTilt * 0.06f, 0.24f + nCluster * 0.06f);
                 _radialBasaltVentMultiMesh.SetInstanceColor(basaltVentIdx, vCol);
+                RegisterRadialBasaltVentAnchor(ventRoot, tiltedUp, ventH, vScaleXZ);
                 RegisterRadialFloraHarvestSlot(i, in t, tiltedUp, ventH, canopyR, -1, default, 0, 0, 0, 0, -1, basaltVentIdx, ventXf, vCol);
                 basaltVentIdx++;
                 continue;
@@ -419,6 +428,9 @@ public partial class MainWorld
                     ? new GColor(0.62f + nCluster * 0.16f, 0.24f + nTilt * 0.10f, 0.94f)
                     : new GColor(0.46f + nCluster * 0.14f, 0.34f + nTilt * 0.12f, 0.96f);
                 _radialCrystalSpireMultiMesh.SetInstanceColor(crystalIdx, xCol);
+                Transform3D geodeXf = new(orient.ScaledLocal(new GVector3(xScaleXZ * 1.18f, MathF.Max(0.75f, crystalH * 0.42f), xScaleXZ * 1.18f)), rootPos - tiltedUp * 0.14f);
+                _radialAmethystGeodeMultiMesh!.SetInstanceTransform(crystalIdx, geodeXf);
+                _radialAmethystGeodeMultiMesh.SetInstanceColor(crystalIdx, new GColor(0.24f + nHue * 0.08f, 0.18f + nTilt * 0.06f, 0.34f + nCluster * 0.10f));
                 RegisterRadialFloraHarvestSlot(i, in t, tiltedUp, crystalH, canopyR, -1, default, 0, 0, 0, 0, -1, crystalIdx, crystalXf, xCol);
                 crystalIdx++;
                 continue;
@@ -690,6 +702,7 @@ public partial class MainWorld
         _radialCactusMultiMesh!.VisibleInstanceCount = cactusIdx;
         _radialBasaltVentMultiMesh!.VisibleInstanceCount = basaltVentIdx;
         _radialCrystalSpireMultiMesh!.VisibleInstanceCount = crystalIdx;
+        _radialAmethystGeodeMultiMesh!.VisibleInstanceCount = crystalIdx;
         CompleteRadialFloraHarvestTracking();
         EnsureUpgradedRadialLeafCardLayerUnsafe(sphereCenter);
         UpdateRadialFloraFx(_radialHollowLoop.PlayerBody.Position);
@@ -716,7 +729,7 @@ public partial class MainWorld
             Name = "RadialForegroundLeafCards",
             Multimesh = _radialLeafCardMultiMesh,
             MaterialOverride = _radialLeafCardMaterial,
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.On
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
         };
         _radialHollowRoot!.AddChild(_radialLeafCardMultiMeshInst);
         _floraFxDirty = true;

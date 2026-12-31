@@ -20,6 +20,17 @@ namespace Chimera.Presentation.Godot.World;
 /// </summary>
 public partial class MainWorld
 {
+    private const int RadialParallelRemeshBatchCap = 32;
+    private readonly ChunkNeighborhood[] _radialParallelNeighborhoods = CreateParallelRemeshNeighborhoods();
+    private readonly ChunkMeshData?[] _radialParallelMeshes = new ChunkMeshData?[RadialParallelRemeshBatchCap];
+
+    private static ChunkNeighborhood[] CreateParallelRemeshNeighborhoods()
+    {
+        var arr = new ChunkNeighborhood[RadialParallelRemeshBatchCap];
+        for (int i = 0; i < arr.Length; i++) arr[i] = new ChunkNeighborhood();
+        return arr;
+    }
+
     private static global::Godot.Collections.Array CreateRadialMeshArrayBuffer()
     {
         var arr = new global::Godot.Collections.Array();
@@ -163,41 +174,11 @@ public partial class MainWorld
 
     private void EnsureRadialInitialMeshesUnsafe(int maxChunks = RadialMaxRemeshChunksPerTick)
     {
-        if (_radialHollowLoop == null) return;
+        if (_radialHollowLoop == null || maxChunks <= 0) return;
 
         VoxelWorld world = _radialHollowLoop.HollowWorld.World;
         IVoxelMesher mesher = _radialHollowLoop.HollowWorld.Mesher;
         ChunkMeshDataPool? meshPool = _radialHollowLoop.HollowWorld.MeshPool;
-
-        if (maxChunks >= int.MaxValue)
-        {
-            _radialPendingMeshesScratch.Clear();
-            world.RemeshDirty(
-                mesher,
-                _radialPendingMeshesScratch,
-                fogOfWar: null,
-                streamer: null,
-                meshPool: meshPool,
-                maxChunks: maxChunks);
-
-            lock (_radialSnapshotLock)
-            {
-                for (int i = 0; i < _radialPendingMeshesScratch.Count; i++)
-                {
-                    ChunkMeshData mesh = _radialPendingMeshesScratch[i];
-                    if (_radialPendingByCoord.TryGetValue(mesh.Coord, out ChunkMeshData? existing))
-                    {
-                        existing.ReturnToPool();
-                    }
-                    _radialPendingByCoord[mesh.Coord] = mesh;
-                }
-            }
-            _radialPendingMeshesScratch.Clear();
-            _radialHollowMeshDirty = world.BudgetDeferredCount > 0;
-            return;
-        }
-
-        if (maxChunks <= 0) return;
 
         SVector3 playerPos = _radialHollowLoop.PlayerBody.Position;
         _radialDirtyRemeshScratch.Clear();
@@ -234,57 +215,82 @@ public partial class MainWorld
         }
 
         int toMesh = Math.Min(maxChunks, dirtyCount);
-        for (int i = 0; i < toMesh; i++)
+        if (toMesh < dirtyCount)
         {
-            int bestIdx = i;
-            float bestDistSq = _radialDirtyRemeshScratch[i].DistSq;
-            for (int j = i + 1; j < dirtyCount; j++)
+            for (int i = 0; i < toMesh; i++)
             {
-                float dSq = _radialDirtyRemeshScratch[j].DistSq;
-                if (dSq < bestDistSq)
+                int bestIdx = i;
+                float bestDistSq = _radialDirtyRemeshScratch[i].DistSq;
+                for (int j = i + 1; j < dirtyCount; j++)
                 {
-                    bestDistSq = dSq;
-                    bestIdx = j;
+                    float dSq = _radialDirtyRemeshScratch[j].DistSq;
+                    if (dSq < bestDistSq)
+                    {
+                        bestDistSq = dSq;
+                        bestIdx = j;
+                    }
                 }
-            }
-            if (bestIdx != i)
-            {
-                (_radialDirtyRemeshScratch[i], _radialDirtyRemeshScratch[bestIdx]) =
-                    (_radialDirtyRemeshScratch[bestIdx], _radialDirtyRemeshScratch[i]);
+                if (bestIdx != i)
+                {
+                    (_radialDirtyRemeshScratch[i], _radialDirtyRemeshScratch[bestIdx]) =
+                        (_radialDirtyRemeshScratch[bestIdx], _radialDirtyRemeshScratch[i]);
+                }
             }
         }
 
+        bool enforceBudget = maxChunks < int.MaxValue;
         _radialPendingMeshesScratch.Clear();
         _radialRemeshWatch.Restart();
         int meshedCount = 0;
-        for (int i = 0; i < toMesh; i++)
+
+        for (int start = 0; start < toMesh; start += RadialParallelRemeshBatchCap)
         {
-            if (i > 0 && _radialRemeshWatch.Elapsed.TotalMilliseconds >= RadialMaxRemeshBudgetMs)
+            if (enforceBudget && start > 0 && _radialRemeshWatch.Elapsed.TotalMilliseconds >= RadialMaxRemeshBudgetMs)
             {
                 break;
             }
 
-            (ChunkCoord coord, VoxelChunk chunk, _) = _radialDirtyRemeshScratch[i];
-            for (int nz = -1; nz <= 1; nz++)
+            int batchCount = Math.Min(RadialParallelRemeshBatchCap, toMesh - start);
+            for (int b = 0; b < batchCount; b++)
             {
-                for (int ny = -1; ny <= 1; ny++)
+                (ChunkCoord coord, VoxelChunk chunk, _) = _radialDirtyRemeshScratch[start + b];
+                ChunkNeighborhood nb = _radialParallelNeighborhoods[b];
+                for (int nz = -1; nz <= 1; nz++)
                 {
-                    for (int nx = -1; nx <= 1; nx++)
+                    for (int ny = -1; ny <= 1; ny++)
                     {
-                        VoxelChunk? slotChunk = (nx == 0 && ny == 0 && nz == 0)
-                            ? chunk
-                            : (world.TryGetChunk(coord.Step(nx, ny, nz), out VoxelChunk? nChunk) ? nChunk : null);
-                        _radialRemeshNeighborhood.SetNeighbor(nx, ny, nz, slotChunk);
+                        for (int nx = -1; nx <= 1; nx++)
+                        {
+                            VoxelChunk? slotChunk = (nx == 0 && ny == 0 && nz == 0)
+                                ? chunk
+                                : (world.TryGetChunk(coord.Step(nx, ny, nz), out VoxelChunk? nChunk) ? nChunk : null);
+                            nb.SetNeighbor(nx, ny, nz, slotChunk);
+                        }
                     }
                 }
+                _radialParallelMeshes[b] = meshPool != null ? meshPool.Rent(coord) : new ChunkMeshData();
             }
 
-            ChunkMeshData mesh = meshPool != null ? meshPool.Rent(coord) : new ChunkMeshData();
-            mesher.GenerateMesh(chunk, mesh, _radialRemeshNeighborhood);
-            _radialRemeshNeighborhood.Clear();
-            chunk.IsDirty = false;
-            _radialPendingMeshesScratch.Add(mesh);
-            meshedCount++;
+            if (batchCount == 1)
+            {
+                mesher.GenerateMesh(_radialDirtyRemeshScratch[start].Chunk, _radialParallelMeshes[0]!, _radialParallelNeighborhoods[0]);
+            }
+            else
+            {
+                Parallel.For(0, batchCount, b =>
+                {
+                    mesher.GenerateMesh(_radialDirtyRemeshScratch[start + b].Chunk, _radialParallelMeshes[b]!, _radialParallelNeighborhoods[b]);
+                });
+            }
+
+            for (int b = 0; b < batchCount; b++)
+            {
+                _radialParallelNeighborhoods[b].Clear();
+                _radialDirtyRemeshScratch[start + b].Chunk.IsDirty = false;
+                _radialPendingMeshesScratch.Add(_radialParallelMeshes[b]!);
+                _radialParallelMeshes[b] = null;
+                meshedCount++;
+            }
         }
 
         lock (_radialSnapshotLock)
@@ -306,6 +312,7 @@ public partial class MainWorld
 
     private void RecycleOrFreeRadialChunkNode(ChunkCoord coord)
     {
+        _radialChunkOcclusionCache.Remove(coord);
         if (!_radialChunkRids.Remove(coord, out var entry)) return;
         if (IsInstanceValid(entry.Instance))
         {
@@ -333,6 +340,7 @@ public partial class MainWorld
         if (_radialHollowRoot == null || !IsInstanceValid(_radialHollowRoot))
         {
             _radialHollowRoot = new Node3D { Name = "RadialHollowEarthRoot" };
+            _radialHollowRoot.TreeExiting += DisposeRadialComputeHiZAndChunkPool;
             AddChild(_radialHollowRoot);
         }
 
@@ -358,11 +366,11 @@ public partial class MainWorld
                 LightColor = new GColor(1.0f, 0.90f, 0.72f),
                 LightEnergy = 0.14f,
                 ShadowEnabled = true,
-                DirectionalShadowMaxDistance = 160.0f,
+                DirectionalShadowMaxDistance = 80.0f,
                 ShadowBias = 0.06f,
                 ShadowNormalBias = 1.6f,
                 DirectionalShadowBlendSplits = true,
-                DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel4Splits
+                DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits
             };
             _radialHollowRoot.AddChild(_radialSolarFillLight);
         }
@@ -379,7 +387,9 @@ public partial class MainWorld
             SVector3 c = _radialHollowConfig.SphereCenter;
             _radialFarShellMaterial = CreateRadialFarShellShaderMaterial(in _radialHollowConfig);
             SyncRadialWaterShellHoleUniforms(_radialFarShellMaterial);
-            int farFaceSegs = _radialHollowConfig.InnerRadius >= 1500.0f ? 224 : 128;
+            EnsureRadialComputeHiZInitialized();
+            ApplyBakedMacroTexturesToFarShellMaterial();
+            const int farFaceSegs = 32;
             _radialFarShellMesh = new MeshInstance3D
             {
                 Name = "RadialHollowInnerCavernShell",

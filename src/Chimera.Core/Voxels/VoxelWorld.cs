@@ -1081,6 +1081,155 @@ public sealed class VoxelWorld : IVoxelVolume
     }
 
     /// <summary>
+    /// Inserts a detached pre-generated chunk into the world without running overworld structure placement
+    /// or 26-neighbor dirty cascades. Optionally marks only the 6 face neighbors whose boundary crosses the isosurface.
+    /// </summary>
+    public VoxelChunk InsertGeneratedChunkRaw(VoxelChunk generated, bool markIsosurfaceFaceNeighborsDirty = true)
+    {
+        ArgumentNullException.ThrowIfNull(generated);
+        ChunkCoord coord = generated.Coord;
+
+        VoxelChunk? existing;
+        lock (_chunkSyncLock)
+        {
+            _chunks.TryGetValue(coord, out existing);
+            _chunks[coord] = generated;
+        }
+
+        if (existing != null && !ReferenceEquals(existing, generated))
+        {
+            for (int y = 0; y < VoxelChunk.SizeY; y++)
+                for (int z = 0; z < VoxelChunk.SizeZ; z++)
+                    for (int x = 0; x < VoxelChunk.SizeX; x++)
+                    {
+                        Voxel kept = existing.GetVoxel(x, y, z);
+                        if (!kept.IsAir && IsOpenForStructure(generated.GetVoxel(x, y, z))) generated.SetVoxel(x, y, z, kept);
+                    }
+            lock (_chunkSyncLock) RetireChunkLocked(existing);
+        }
+
+        if (markIsosurfaceFaceNeighborsDirty)
+        {
+            MarkIsosurfaceFaceNeighborsDirty(generated);
+        }
+
+        return generated;
+    }
+
+    /// <summary>
+    /// Marks only the 6 face-adjacent neighbors whose touching boundary crosses the solid/non-solid or fluid
+    /// isosurface, avoiding 26-neighbor dirty cascades on deep underground or pure-cavity chunks.
+    /// </summary>
+    public void MarkIsosurfaceFaceNeighborsDirty(VoxelChunk chunk)
+    {
+        ArgumentNullException.ThrowIfNull(chunk);
+        ChunkCoord coord = chunk.Coord;
+
+        CheckFaceNeighborIsosurface(chunk, coord, -1, 0, 0);
+        CheckFaceNeighborIsosurface(chunk, coord, 1, 0, 0);
+        CheckFaceNeighborIsosurface(chunk, coord, 0, -1, 0);
+        CheckFaceNeighborIsosurface(chunk, coord, 0, 1, 0);
+        CheckFaceNeighborIsosurface(chunk, coord, 0, 0, -1);
+        CheckFaceNeighborIsosurface(chunk, coord, 0, 0, 1);
+    }
+
+    private void CheckFaceNeighborIsosurface(VoxelChunk chunk, ChunkCoord coord, int dx, int dy, int dz)
+    {
+        if (!TryGetChunk(coord.Step(dx, dy, dz), out VoxelChunk? neighbor))
+        {
+            return;
+        }
+
+        bool chunkHasSolid = false;
+        bool chunkHasNonSolid = false;
+        bool chunkHasFluid = false;
+        bool nbHasSolid = false;
+        bool nbHasNonSolid = false;
+
+        if (dx != 0)
+        {
+            int c0 = dx < 0 ? 0 : VoxelChunk.SizeX - 2;
+            int c1 = dx < 0 ? 1 : VoxelChunk.SizeX - 1;
+            int nbX = dx < 0 ? VoxelChunk.SizeX - 1 : 0;
+            for (int z = 0; z < VoxelChunk.SizeZ; z++)
+            {
+                for (int y = 0; y < VoxelChunk.SizeY; y++)
+                {
+                    Voxel v0 = chunk.GetVoxel(c0, y, z);
+                    Voxel v1 = chunk.GetVoxel(c1, y, z);
+                    if (v0.IsSolid || v1.IsSolid) chunkHasSolid = true;
+                    if (!v0.IsSolid || !v1.IsSolid) chunkHasNonSolid = true;
+                    if (v0.IsFluid || v1.IsFluid) chunkHasFluid = true;
+
+                    Voxel nv = neighbor.GetVoxel(nbX, y, z);
+                    if (nv.IsSolid) nbHasSolid = true;
+                    else nbHasNonSolid = true;
+
+                    if ((chunkHasSolid && chunkHasNonSolid) || (nbHasSolid && nbHasNonSolid) || (chunkHasSolid != nbHasSolid) || chunkHasFluid)
+                    {
+                        neighbor.IsDirty = true;
+                        return;
+                    }
+                }
+            }
+        }
+        else if (dy != 0)
+        {
+            int c0 = dy < 0 ? 0 : VoxelChunk.SizeY - 2;
+            int c1 = dy < 0 ? 1 : VoxelChunk.SizeY - 1;
+            int nbY = dy < 0 ? VoxelChunk.SizeY - 1 : 0;
+            for (int z = 0; z < VoxelChunk.SizeZ; z++)
+            {
+                for (int x = 0; x < VoxelChunk.SizeX; x++)
+                {
+                    Voxel v0 = chunk.GetVoxel(x, c0, z);
+                    Voxel v1 = chunk.GetVoxel(x, c1, z);
+                    if (v0.IsSolid || v1.IsSolid) chunkHasSolid = true;
+                    if (!v0.IsSolid || !v1.IsSolid) chunkHasNonSolid = true;
+                    if (v0.IsFluid || v1.IsFluid) chunkHasFluid = true;
+
+                    Voxel nv = neighbor.GetVoxel(x, nbY, z);
+                    if (nv.IsSolid) nbHasSolid = true;
+                    else nbHasNonSolid = true;
+
+                    if ((chunkHasSolid && chunkHasNonSolid) || (nbHasSolid && nbHasNonSolid) || (chunkHasSolid != nbHasSolid) || chunkHasFluid)
+                    {
+                        neighbor.IsDirty = true;
+                        return;
+                    }
+                }
+            }
+        }
+        else
+        {
+            int c0 = dz < 0 ? 0 : VoxelChunk.SizeZ - 2;
+            int c1 = dz < 0 ? 1 : VoxelChunk.SizeZ - 1;
+            int nbZ = dz < 0 ? VoxelChunk.SizeZ - 1 : 0;
+            for (int y = 0; y < VoxelChunk.SizeY; y++)
+            {
+                for (int x = 0; x < VoxelChunk.SizeX; x++)
+                {
+                    Voxel v0 = chunk.GetVoxel(x, y, c0);
+                    Voxel v1 = chunk.GetVoxel(x, y, c1);
+                    if (v0.IsSolid || v1.IsSolid) chunkHasSolid = true;
+                    if (!v0.IsSolid || !v1.IsSolid) chunkHasNonSolid = true;
+                    if (v0.IsFluid || v1.IsFluid) chunkHasFluid = true;
+
+                    Voxel nv = neighbor.GetVoxel(x, y, nbZ);
+                    if (nv.IsSolid) nbHasSolid = true;
+                    else nbHasNonSolid = true;
+
+                    if ((chunkHasSolid && chunkHasNonSolid) || (nbHasSolid && nbHasNonSolid) || (chunkHasSolid != nbHasSolid) || chunkHasFluid)
+                    {
+                        neighbor.IsDirty = true;
+                        return;
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// Generates a single chunk at <paramref name="coord"/> combining surface stratigraphy, subterranean caverns, and procedural structures.
     /// </summary>
     public VoxelChunk GenerateSingleChunk(GeologicalStratigraphyGenerator stratigraphy, DfCavernStratigraphyGenerator cavernGen, ChunkCoord coord)

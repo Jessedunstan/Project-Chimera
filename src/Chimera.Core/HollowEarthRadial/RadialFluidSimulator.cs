@@ -165,6 +165,55 @@ public readonly struct RadialHydrologyWarmupReceipt
 }
 
 /// <summary>
+/// Unmanaged snapshot of an active fluid cell produced by iterating <see cref="RadialFluidSimulator.ActiveIndices"/>
+/// directly (0-byte steady-state GC, avoiding full 3D bounding-box scans).
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+public readonly struct RadialActiveFluidCellSample : IEquatable<RadialActiveFluidCellSample>
+{
+    public readonly int WorldX;
+    public readonly int WorldY;
+    public readonly int WorldZ;
+    public readonly byte WaterDepth;
+    public readonly byte MudSilt;
+    public readonly byte IsConfined;
+    private readonly byte _pad;
+    public readonly float PressureHeadKPa;
+
+    public RadialActiveFluidCellSample(
+        int worldX,
+        int worldY,
+        int worldZ,
+        byte waterDepth,
+        byte mudSilt,
+        bool isConfined,
+        float pressureHeadKPa)
+    {
+        WorldX = worldX;
+        WorldY = worldY;
+        WorldZ = worldZ;
+        WaterDepth = waterDepth;
+        MudSilt = mudSilt;
+        IsConfined = isConfined ? (byte)1 : (byte)0;
+        _pad = 0;
+        PressureHeadKPa = pressureHeadKPa;
+    }
+
+    public bool Equals(RadialActiveFluidCellSample other) =>
+        WorldX == other.WorldX &&
+        WorldY == other.WorldY &&
+        WorldZ == other.WorldZ &&
+        WaterDepth == other.WaterDepth &&
+        MudSilt == other.MudSilt &&
+        IsConfined == other.IsConfined &&
+        PressureHeadKPa.Equals(other.PressureHeadKPa);
+
+    public override bool Equals(object? obj) => obj is RadialActiveFluidCellSample other && Equals(other);
+
+    public override int GetHashCode() => HashCode.Combine(WorldX, WorldY, WorldZ, WaterDepth, PressureHeadKPa);
+}
+
+/// <summary>
 /// Pure C# 60Hz 3D pressurized hydrology simulator for Hollow Earth radial gravity.
 /// Reuses <see cref="DfPressurizedFluidCell"/> (0-7 WaterDepth, 0-3 MudSilt, PressureHeadKPa,
 /// IsConfined, FlowVelocityX/Y/Z) over a preallocated bounded 3D grid covering the carved hollow sphere.
@@ -243,6 +292,7 @@ public sealed class RadialFluidSimulator
     public ReadOnlySpan<RadialCliffWaterfallEmitter> CliffWaterfallEmitters => _cliffWaterfallEmitters.AsSpan(0, _cliffWaterfallEmitterCount);
     public ReadOnlySpan<OuterManaSeaBreachState> ManaSeaBreaches => _manaSeaBreaches.AsSpan(0, _manaSeaBreachCount);
     public ReadOnlySpan<AbyssalHydroPuzzleNode> HydroPuzzles => _hydroPuzzles.AsSpan(0, _hydroPuzzleCount);
+    public ReadOnlySpan<int> ActiveIndices => _activeIndices.AsSpan(0, _activeCount);
     public int WaterfallEmitterCount => _waterfallEmitterCount;
     public int CliffWaterfallEmitterCount => _cliffWaterfallEmitterCount;
     public int ManaSeaBreachCount => _manaSeaBreachCount;
@@ -624,6 +674,99 @@ public sealed class RadialFluidSimulator
         cell = _cells[GetIndex(worldX, worldY, worldZ)];
         return true;
     }
+
+    /// <summary>
+    /// Reads an active fluid cell by its slot in <see cref="ActiveIndices"/> (<c>0..ActiveCellCount - 1</c>)
+    /// without scanning surrounding 3D blocks. Allocates 0 bytes.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public bool TryGetActiveCellBySlot(
+        int activeSlot,
+        out int worldX,
+        out int worldY,
+        out int worldZ,
+        out DfPressurizedFluidCell cell)
+    {
+        if ((uint)activeSlot >= (uint)_activeCount)
+        {
+            worldX = 0;
+            worldY = 0;
+            worldZ = 0;
+            cell = default;
+            return false;
+        }
+
+        int idx = _activeIndices[activeSlot];
+        DecodeLocalCoords(idx, out int lx, out int ly, out int lz);
+        worldX = OriginX + lx;
+        worldY = OriginY + ly;
+        worldZ = OriginZ + lz;
+        cell = _cells[idx];
+        return !cell.IsSolid && cell.WaterDepth > 0;
+    }
+
+    /// <summary>
+    /// Collects active fluid cells by iterating <see cref="ActiveIndices"/> directly (0-byte steady-state GC)
+    /// rather than scanning 3D blocks. When <paramref name="maxRadiusMeters"/> is positive, only cells within
+    /// <paramref name="maxRadiusMeters"/> of <paramref name="center"/> are returned.
+    /// </summary>
+    public int CollectActiveFluidCells(
+        Vector3 center,
+        float maxRadiusMeters,
+        Span<RadialActiveFluidCellSample> destination)
+    {
+        if (destination.IsEmpty || _activeCount == 0)
+        {
+            return 0;
+        }
+
+        bool filterRadius = float.IsFinite(maxRadiusMeters) && maxRadiusMeters > 0.0f;
+        float maxDistSq = filterRadius ? maxRadiusMeters * maxRadiusMeters : float.PositiveInfinity;
+        int written = 0;
+
+        for (int i = 0; i < _activeCount && written < destination.Length; i++)
+        {
+            int idx = _activeIndices[i];
+            ref readonly var cell = ref _cells[idx];
+            if (cell.IsSolid || cell.WaterDepth == 0)
+            {
+                continue;
+            }
+
+            DecodeLocalCoords(idx, out int lx, out int ly, out int lz);
+            int wx = OriginX + lx;
+            int wy = OriginY + ly;
+            int wz = OriginZ + lz;
+
+            if (filterRadius)
+            {
+                float dx = (wx + 0.5f) - center.X;
+                float dy = (wy + 0.5f) - center.Y;
+                float dz = (wz + 0.5f) - center.Z;
+                if (((dx * dx) + (dy * dy) + (dz * dz)) > maxDistSq)
+                {
+                    continue;
+                }
+            }
+
+            destination[written++] = new RadialActiveFluidCellSample(
+                wx,
+                wy,
+                wz,
+                cell.WaterDepth,
+                cell.MudSilt,
+                cell.IsConfined,
+                cell.PressureHeadKPa);
+        }
+
+        return written;
+    }
+
+    /// <summary>
+    /// Collects all active fluid cells by iterating <see cref="ActiveIndices"/> directly with 0-byte GC.
+    /// </summary>
+    public int CollectActiveFluidCells(Span<RadialActiveFluidCellSample> destination) =>
+        CollectActiveFluidCells(Vector3.Zero, 0.0f, destination);
 
     public void ResetGrid()
     {
