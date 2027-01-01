@@ -107,6 +107,7 @@ public partial class MainWorld
         ProcessMinecartRiding(delta);
         t = MarkFrameSection(FrameSection.MinecartRiding, t);
         FlushMultiplayerVoxelBroadcasts();
+        FlushPendingArtifactDisplaysOnMainThread();
         ProcessMultiplayerPortal(delta);
         RenderCoopAirshipAndGateSync();
         RenderSkyMirrorBeacon();

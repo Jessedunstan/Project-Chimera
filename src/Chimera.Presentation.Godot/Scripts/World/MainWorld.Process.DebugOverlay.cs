@@ -25,6 +25,7 @@ public partial class MainWorld
 {
     private const int WalkabilitySliceCells = 48;
     private const int WalkabilityDisplayPx = 192; // 48 * 4 (multiple of 8)
+    private const ulong DebugOverlayRefreshIntervalMs = 170; // <= 6 Hz text & walkability refresh
 
     private PanelContainer? _walkabilityOverlayPanel;
     private TextureRect? _walkabilityTextureRect;
@@ -37,6 +38,9 @@ public partial class MainWorld
     private int _lastWalkabilityHeroY = int.MinValue;
     private int _lastWalkabilityHeroZ = int.MinValue;
     private ulong _lastWalkabilityRefreshTick;
+    private ulong _lastDebugOverlayRefreshMs;
+    private bool _wasDebugOverlayVisible;
+    private readonly System.Text.StringBuilder _debugHotbarSb = new(512);
     private string? _cachedStudioRadarStage;
 
     /// <summary>Creates the 8px-grid Walkability Debug Overlay widget inside the HUD CanvasLayer (hidden until F3).</summary>
@@ -191,9 +195,26 @@ public partial class MainWorld
             _walkabilityOverlayPanel.Visible = _debugOverlayVisible;
         }
 
-        if (_debugOverlayVisible && _hudLabel != null && _snapshotBuffer != null)
+        if (!_debugOverlayVisible || _hudLabel == null || _snapshotBuffer == null)
+        {
+            _wasDebugOverlayVisible = false;
+            return;
+        }
+
+        ulong nowMs = Time.GetTicksMsec();
+        if (_wasDebugOverlayVisible && (nowMs - _lastDebugOverlayRefreshMs) < DebugOverlayRefreshIntervalMs)
+        {
+            return;
+        }
+        _wasDebugOverlayVisible = true;
+        _lastDebugOverlayRefreshMs = nowMs;
+
+        if (_walkabilityOverlayPanel != null && _walkabilityOverlayPanel.Visible)
         {
             UpdateWalkabilityOverlay();
+        }
+        if (true)
+        {
             int fps = (int)Engine.GetFramesPerSecond();
             string modeStr = _cameraController != null ? _cameraController.Mode.ToString() : "N/A";
             var env = _snapshotBuffer.Current.Environment;
@@ -502,18 +523,20 @@ public partial class MainWorld
 
             if (_tactileHotbarHud != null)
             {
-                var sb = new System.Text.StringBuilder("Hotbar: ");
+                var sb = _debugHotbarSb;
+                sb.Clear();
+                sb.Append("Hotbar: ");
                 for (int i = 0; i < TactileHotbarHud.SlotCount; i++)
                 {
                     int slotNum = i + 1;
                     var slotItem = _tactileHotbarHud.GetSlotItem(i);
                     if (slotNum == _activeHotbarSlot)
-                        sb.Append($">>> [{slotNum}] {slotItem.Name} <<< | ");
+                        sb.Append(">>> [").Append(slotNum).Append("] ").Append(slotItem.Name).Append(" <<< | ");
                     else
-                        sb.Append($"[{slotNum}] {slotItem.Name} | ");
+                        sb.Append('[').Append(slotNum).Append("] ").Append(slotItem.Name).Append(" | ");
                 }
                 if (sb.Length > 3) sb.Length -= 3;
-                sb.Append($"\nMaintenance: [R] Hone Edge | [F] Anvil Reforge ({_metalIngotInventory} Ingots)");
+                sb.Append("\nMaintenance: [R] Hone Edge | [F] Anvil Reforge (").Append(_metalIngotInventory).Append(" Ingots)");
                 hotbarStr = sb.ToString();
             }
             else

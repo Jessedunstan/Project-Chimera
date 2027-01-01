@@ -51,6 +51,11 @@ public partial class MainWorld
             ProcessMainWorldFaithProofCapture();
         }
 
+        if (_autoCaptureMythWorkshopProof)
+        {
+            ProcessMythWorkshopProofCapture();
+        }
+
         if (_autoCaptureVoiceProof)
         {
             ProcessMainWorldVoiceProofCapture();

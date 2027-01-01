@@ -772,4 +772,92 @@ public partial class MainWorld
             GD.PrintErr($"[MainWorld] Crossbow proof screenshot error: {ex.Message}");
         }
     }
+
+    private bool _autoCaptureMythWorkshopProof;
+
+    private static void BotPressKey(Key key)
+    {
+        Input.ParseInputEvent(new InputEventKey { Keycode = key, Pressed = true });
+        Input.ParseInputEvent(new InputEventKey { Keycode = key, Pressed = false });
+    }
+
+    private void ProcessMythWorkshopProofCapture()
+    {
+        _autoCaptureFrameCountdown--;
+
+        // Step 0: Aim Hero/camera at the 3D Runeforge voxel station and physically interact via VoxelRaycastHit
+        if (_autoCaptureFrameCountdown == 105 && _cameraController?.Camera != null && _proceduralWorkshopsPlaced)
+        {
+            var target = new Vector3(_runeforgeAnchor.X + 0.5f, _runeforgeAnchor.Y + 0.8f, _runeforgeAnchor.Z + 0.5f);
+            _cameraController.Camera.GlobalPosition = target + new Vector3(-2.6f, 2.0f, 3.2f);
+            _cameraController.Camera.LookAt(target, Vector3.Up);
+            TryHandleProceduralWorkshopInput(new Chimera.Core.Voxels.VoxelRaycastHit
+            {
+                VoxelX = _runeforgeAnchor.X,
+                VoxelY = _runeforgeAnchor.Y + 1,
+                VoxelZ = _runeforgeAnchor.Z
+            });
+        }
+        // Step 1: Physically press [T] to open chat and submit /myth via real LineEdit + Enter
+        else if (_autoCaptureFrameCountdown == 95)
+        {
+            BotPressKey(Key.T);
+        }
+        else if (_autoCaptureFrameCountdown == 92)
+        {
+            _commandChat?.BotTypeAndPressEnter("/myth");
+        }
+        // Step 2: Physically press [T] and submit /research advance
+        else if (_autoCaptureFrameCountdown == 80)
+        {
+            BotPressKey(Key.T);
+        }
+        else if (_autoCaptureFrameCountdown == 77)
+        {
+            _commandChat?.BotTypeAndPressEnter("/research advance");
+        }
+        // Step 3: Physically press [T] and submit /mood trigger
+        else if (_autoCaptureFrameCountdown == 65)
+        {
+            BotPressKey(Key.T);
+        }
+        else if (_autoCaptureFrameCountdown == 62)
+        {
+            _commandChat?.BotTypeAndPressEnter("/mood trigger");
+        }
+        // Step 4: Physically press [T] and submit /mood fulfill (real 60Hz sim fulfills & logs forged artifact)
+        else if (_autoCaptureFrameCountdown == 50)
+        {
+            BotPressKey(Key.T);
+        }
+        else if (_autoCaptureFrameCountdown == 47)
+        {
+            _commandChat?.BotTypeAndPressEnter("/mood fulfill");
+        }
+        // Step 5: Flush 3D artifact sculpture on RelicAltar, aim camera at RelicAltar + artifact, re-open chat, capture
+        else if (_autoCaptureFrameCountdown == 25)
+        {
+            FlushPendingArtifactDisplaysOnMainThread();
+            if (_cameraController != null && _proceduralWorkshopsPlaced)
+            {
+                _cameraController.SetProcess(false);
+                _cameraController.SetPhysicsProcess(false);
+                if (_cameraController.Camera != null)
+                {
+                    var altarTarget = new Vector3(_relicAltarAnchor.X + 0.5f, _relicAltarAnchor.Y + 1.8f, _relicAltarAnchor.Z + 0.5f);
+                    _cameraController.Camera.GlobalPosition = altarTarget + new Vector3(-2.4f, 1.4f, 2.8f);
+                    _cameraController.Camera.LookAt(altarTarget, Vector3.Up);
+                }
+            }
+            BotPressKey(Key.T);
+        }
+        else if (_autoCaptureFrameCountdown == 18)
+        {
+            CaptureMatrixProofScreenshot("myth_workshop", "screenshot_myth_workshop.png");
+        }
+        else if (_autoCaptureFrameCountdown <= 0)
+        {
+            SafeQuitAutomatedCapture("[MainWorld] Automated Procedural Myth & Workshop physical-bot proof capture complete. Quitting.");
+        }
+    }
 }

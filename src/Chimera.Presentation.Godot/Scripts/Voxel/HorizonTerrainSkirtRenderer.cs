@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Godot;
 using Chimera.Core.Macro.Atmosphere;
@@ -31,9 +33,13 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
     private const float OuterWaterSinkMeters = 0.12f;
 
     private GeologicalStratigraphyGenerator? _strat;
+    private ulong _monumentStratSeed;
     private MeshInstance3D? _meshInstance;
     private MeshInstance3D? _outerMeshInstance;
-    private MeshInstance3D? _erdtreeLodMeshInstance;
+    private ArrayMesh? _innerArrayMesh;
+    private ArrayMesh? _outerArrayMesh;
+    private readonly global::Godot.Collections.Array _innerGodotArrays = new();
+    private readonly global::Godot.Collections.Array _outerGodotArrays = new();
     private StandardMaterial3D? _erdtreeLodMaterial;
     private ShaderMaterial? _material;
     private NecromancerSpireRecord[] _farSpires = Array.Empty<NecromancerSpireRecord>();
@@ -49,12 +55,65 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
     private Color _hazeSkyColor = new(0.58f, 0.73f, 0.92f); // default ProceduralSkyMaterial horizon of SetupEnvironment
     private Color _skyTopColor = new(0.20f, 0.42f, 0.80f);
     private Task<SkirtArrays?>? _pendingBuild; // the background rebuild in flight, if any
+    private readonly ConcurrentBag<SkirtBuildScratch> _skirtScratchPool = new();
+
+    private readonly record struct MonumentKey(bool IsSpire, int X, int Z);
+    private readonly record struct MonumentBuildRequest(MonumentKey Key, bool IsSpire, ErdtreeLandmarkDescriptor Erdtree, NecromancerSpireRecord Spire);
+    private readonly record struct MonumentBuildResult(MonumentKey Key, Vector3[] Vertices, Color[] Colors, Vector3[] Normals);
+    private readonly record struct MonumentBatchOutput(int Generation, List<MonumentBuildResult> Built);
+
+    private readonly Dictionary<MonumentKey, MeshInstance3D> _cachedMonuments = new(32);
+    private readonly List<MonumentBuildRequest> _monumentBuildQueue = new(16);
+    private Task<MonumentBatchOutput>? _pendingMonumentBuild;
+    private int _monumentGeneration;
+
+    private sealed class RingScratch
+    {
+        public float[] Heights = Array.Empty<float>();
+        public float[] TrueHeights = Array.Empty<float>();
+        public Vector3[] SmoothNormals = Array.Empty<Vector3>();
+        public Color[] VertexColors = Array.Empty<Color>();
+        public float[] TurfWeights = Array.Empty<float>();
+        public Vector3[] OutputVertices = Array.Empty<Vector3>();
+        public Color[] OutputColors = Array.Empty<Color>();
+        public Vector3[] OutputNormals = Array.Empty<Vector3>();
+        public Vector2[] OutputUvs = Array.Empty<Vector2>();
+
+        public void EnsureGridCapacity(int cellCount)
+        {
+            if (Heights.Length < cellCount)
+            {
+                Heights = new float[cellCount];
+                TrueHeights = new float[cellCount];
+                SmoothNormals = new Vector3[cellCount];
+                VertexColors = new Color[cellCount];
+                TurfWeights = new float[cellCount];
+            }
+        }
+
+        public void EnsureOutputCapacity(int exactVertCount)
+        {
+            if (OutputVertices.Length != exactVertCount)
+            {
+                OutputVertices = new Vector3[exactVertCount];
+                OutputColors = new Color[exactVertCount];
+                OutputNormals = new Vector3[exactVertCount];
+                OutputUvs = new Vector2[exactVertCount];
+            }
+        }
+    }
+
+    private sealed class SkirtBuildScratch
+    {
+        public readonly RingScratch Inner = new();
+        public readonly RingScratch Outer = new();
+    }
 
     /// <summary>The vertex data of one concentric skirt ring. Built off the main thread; the mesh is created on the main thread.</summary>
     private sealed record RingArrays(Vector3[] Vertices, Color[] Colors, Vector3[] Normals, Vector2[] Uvs);
 
     /// <summary>Combined vertex data of both concentric skirt rings (inner 640 m + outer 3,840 m).</summary>
-    private sealed record SkirtArrays(RingArrays? Inner, RingArrays? Outer);
+    private sealed record SkirtArrays(RingArrays? Inner, RingArrays? Outer, SkirtBuildScratch Scratch);
 
     public int RebuildCount { get; private set; }
 
@@ -108,7 +167,12 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
         int seaLevelY,
         ReadOnlySpan<NecromancerSpireRecord> spires = default)
     {
+        if (_strat != null && _monumentStratSeed != strat.WorldSeed)
+        {
+            ClearCachedMonuments();
+        }
         _strat = strat;
+        _monumentStratSeed = strat.WorldSeed;
         _innerCells = Math.Max(1, renderDistanceChunks - 2); // Overlap outer chunk ring to eliminate edge voids
         _waterLevel = seaLevelY;
         if (!spires.IsEmpty)
@@ -125,8 +189,23 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
     public void SetFarMonuments(ReadOnlySpan<NecromancerSpireRecord> spires)
     {
         _farSpires = spires.IsEmpty ? Array.Empty<NecromancerSpireRecord>() : spires.ToArray();
+        ClearCachedMonuments();
         _erdtreeSnapX = int.MinValue;
         _erdtreeSnapZ = int.MinValue;
+    }
+
+    private void ClearCachedMonuments()
+    {
+        _monumentGeneration++;
+        _pendingMonumentBuild = null;
+        foreach (var kvp in _cachedMonuments)
+        {
+            if (IsInstanceValid(kvp.Value))
+            {
+                kvp.Value.QueueFree();
+            }
+        }
+        _cachedMonuments.Clear();
     }
 
     public override void _Ready()
@@ -163,14 +242,8 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
             CullMode = BaseMaterial3D.CullModeEnum.Back,
             ShadingMode = BaseMaterial3D.ShadingModeEnum.PerPixel
         };
-        _erdtreeLodMeshInstance = new MeshInstance3D
-        {
-            Name = "ErdtreeFarLodMesh",
-            MaterialOverride = _erdtreeLodMaterial,
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            ExtraCullMargin = 4096.0f
-        };
-        AddChild(_erdtreeLodMeshInstance);
+        _innerGodotArrays.Resize((int)Mesh.ArrayType.Max);
+        _outerGodotArrays.Resize((int)Mesh.ArrayType.Max);
     }
 
     /// <summary>Call every frame with the camera world position; rebuilds only on snapped-centre change.</summary>
@@ -181,26 +254,43 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
             return;
         }
 
+        if (_pendingMonumentBuild != null && _pendingMonumentBuild.IsCompleted)
+        {
+            ApplyMonumentBuildResult(_pendingMonumentBuild.Result);
+            _pendingMonumentBuild = null;
+        }
+
         int sx = (int)MathF.Floor(cameraPos.X / SnapMeters) * SnapMeters;
         int sz = (int)MathF.Floor(cameraPos.Z / SnapMeters) * SnapMeters;
+        bool firstBuild = _meshInstance.Mesh == null || (_outerMeshInstance != null && _outerMeshInstance.Mesh == null);
         if (sx != _erdtreeSnapX || sz != _erdtreeSnapZ)
         {
             _erdtreeSnapX = sx;
             _erdtreeSnapZ = sz;
-            UpdateFarMonuments(_strat, sx, sz, _innerCells, _farSpires);
+            UpdateFarMonuments(_strat, sx, sz, _innerCells, _farSpires, syncFirstBuild: firstBuild);
         }
 
-        bool firstBuild = _meshInstance.Mesh == null || (_outerMeshInstance != null && _outerMeshInstance.Mesh == null);
         bool largeJump = !firstBuild &&
             (Math.Abs(sx - _snapX) > (GridHalfCells * CellSizeMeters) ||
              Math.Abs(sz - _snapZ) > (GridHalfCells * CellSizeMeters));
 
         if (firstBuild || largeJump)
         {
-            _pendingBuild = null; // supersede any stale in-flight build on startup or >640m teleport
+            if (_pendingBuild != null)
+            {
+                var stale = _pendingBuild;
+                _pendingBuild = null;
+                _ = stale.ContinueWith(t =>
+                {
+                    if (t.IsCompletedSuccessfully && t.Result != null)
+                    {
+                        ReturnSkirtScratch(t.Result.Scratch);
+                    }
+                });
+            }
             _snapX = sx;
             _snapZ = sz;
-            ApplyArrays(BuildArrays(_strat, sx, sz, _waterLevel, _innerCells, in _climate));
+            ApplyArrays(BuildArrays(_strat, sx, sz, _waterLevel, _innerCells, in _climate, RentSkirtScratch()));
             return;
         }
 
@@ -222,7 +312,19 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
         int waterLevel = _waterLevel;
         int innerCells = _innerCells;
         var climate = _climate;
-        _pendingBuild = Task.Run(() => BuildArrays(strat, sx, sz, waterLevel, innerCells, in climate));
+        var scratch = RentSkirtScratch();
+        _pendingBuild = Task.Run(() => BuildArrays(strat, sx, sz, waterLevel, innerCells, in climate, scratch));
+    }
+
+    private SkirtBuildScratch RentSkirtScratch()
+        => _skirtScratchPool.TryTake(out SkirtBuildScratch? scratch) ? scratch : new SkirtBuildScratch();
+
+    private void ReturnSkirtScratch(SkirtBuildScratch scratch)
+    {
+        if (_skirtScratchPool.Count < 3)
+        {
+            _skirtScratchPool.Add(scratch);
+        }
     }
 
     private void UpdateFarMonuments(
@@ -230,21 +332,23 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
         int snapX,
         int snapZ,
         int innerCells,
-        NecromancerSpireRecord[] spires)
+        NecromancerSpireRecord[] spires,
+        bool syncFirstBuild)
     {
-        if (_erdtreeLodMeshInstance == null) return;
+        if (_erdtreeLodMaterial == null) return;
+
         Span<ErdtreeLandmarkDescriptor> landmarks = stackalloc ErdtreeLandmarkDescriptor[32];
         float maxRadius = OuterGridHalfCells * OuterCellSizeMeters;
         float maxDistSq = maxRadius * maxRadius;
         float minDistSq = (innerCells * CellSizeMeters) * (float)(innerCells * CellSizeMeters);
         int erdCount = ErdtreeLandmarkLocator.FindErdtreesNear(strat.WorldSeed, strat, snapX, snapZ, maxRadius, landmarks);
 
-        const int trunkSides = 16;
-        const int boughCount = 8;
-        var verts = new System.Collections.Generic.List<Vector3>();
-        var cols = new System.Collections.Generic.List<Color>();
-        var norms = new System.Collections.Generic.List<Vector3>();
-        int drawnErdtrees = 0;
+        foreach (var kvp in _cachedMonuments)
+        {
+            kvp.Value.Visible = false;
+        }
+
+        _monumentBuildQueue.Clear();
         for (int i = 0; i < erdCount; i++)
         {
             ref readonly var d = ref landmarks[i];
@@ -252,11 +356,17 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
             float dz = d.OriginZ - snapZ;
             if ((dx * dx) + (dz * dz) < minDistSq) continue;
 
-            AppendErdtreeFarLodMesh(in d, trunkSides, boughCount, verts, cols, norms);
-            drawnErdtrees++;
+            var key = new MonumentKey(false, d.OriginX, d.OriginZ);
+            if (_cachedMonuments.TryGetValue(key, out MeshInstance3D? existing))
+            {
+                existing.Visible = true;
+            }
+            else
+            {
+                _monumentBuildQueue.Add(new MonumentBuildRequest(key, false, d, default));
+            }
         }
 
-        int drawnSpires = 0;
         for (int i = 0; i < spires.Length; i++)
         {
             ref readonly var spire = ref spires[i];
@@ -265,27 +375,107 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
             float dSq = (dx * dx) + (dz * dz);
             if (dSq < minDistSq || dSq > maxDistSq) continue;
 
-            AppendNecromancerSpireFarLodMesh(in spire, verts, cols, norms);
-            drawnSpires++;
+            var key = new MonumentKey(true, spire.LocationX, spire.LocationZ);
+            if (_cachedMonuments.TryGetValue(key, out MeshInstance3D? existing))
+            {
+                existing.Visible = true;
+            }
+            else
+            {
+                _monumentBuildQueue.Add(new MonumentBuildRequest(key, true, default, spire));
+            }
         }
 
-        if (verts.Count == 0)
+        if (_monumentBuildQueue.Count == 0)
         {
-            _erdtreeLodMeshInstance.Mesh = null;
-            GD.Print($"[FarMonumentsLod] snap=({snapX},{snapZ}) erdtrees={erdCount} spires={spires.Length} drawn=0 (all within minDist={innerCells * CellSizeMeters}m or out of {maxRadius:F0}m range)");
             return;
         }
 
-        var arrays = new global::Godot.Collections.Array();
-        arrays.Resize((int)Mesh.ArrayType.Max);
-        arrays[(int)Mesh.ArrayType.Vertex] = verts.ToArray();
-        arrays[(int)Mesh.ArrayType.Color] = cols.ToArray();
-        arrays[(int)Mesh.ArrayType.Normal] = norms.ToArray();
-        var mesh = new ArrayMesh();
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-        _erdtreeLodMeshInstance.Mesh = mesh;
-        string firstErd = erdCount > 0 ? $"firstErd=({landmarks[0].OriginX},{landmarks[0].BaseY},{landmarks[0].OriginZ}) H={landmarks[0].HeightMeters}m" : "firstErd=none";
-        GD.Print($"[FarMonumentsLod] snap=({snapX},{snapZ}) erdtrees={drawnErdtrees}/{erdCount} spires={drawnSpires}/{spires.Length} verts={verts.Count} {firstErd}");
+        MonumentBuildRequest[] requests = _monumentBuildQueue.ToArray();
+        int gen = _monumentGeneration;
+        if (syncFirstBuild)
+        {
+            ApplyMonumentBuildResult(BuildMonumentBatch(requests, gen));
+        }
+        else if (_pendingMonumentBuild == null)
+        {
+            _pendingMonumentBuild = Task.Run(() => BuildMonumentBatch(requests, gen));
+        }
+    }
+
+    private void ApplyMonumentBuildResult(MonumentBatchOutput output)
+    {
+        if (output.Generation != _monumentGeneration || _erdtreeLodMaterial == null) return;
+
+        float maxRadius = OuterGridHalfCells * OuterCellSizeMeters;
+        float maxDistSq = maxRadius * maxRadius;
+        float minDistSq = (_innerCells * CellSizeMeters) * (float)(_innerCells * CellSizeMeters);
+        var godotArrays = new global::Godot.Collections.Array();
+        godotArrays.Resize((int)Mesh.ArrayType.Max);
+
+        for (int i = 0; i < output.Built.Count; i++)
+        {
+            MonumentBuildResult res = output.Built[i];
+            if (_cachedMonuments.ContainsKey(res.Key)) continue;
+
+            godotArrays[(int)Mesh.ArrayType.Vertex] = res.Vertices;
+            godotArrays[(int)Mesh.ArrayType.Color] = res.Colors;
+            godotArrays[(int)Mesh.ArrayType.Normal] = res.Normals;
+            var mesh = new ArrayMesh();
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, godotArrays);
+
+            float dx = res.Key.X - _erdtreeSnapX;
+            float dz = res.Key.Z - _erdtreeSnapZ;
+            float dSq = (dx * dx) + (dz * dz);
+            bool visibleNow = _erdtreeSnapX != int.MinValue && dSq >= minDistSq && dSq <= maxDistSq;
+
+            var inst = new MeshInstance3D
+            {
+                Name = res.Key.IsSpire ? $"SpireFarLod_{res.Key.X}_{res.Key.Z}" : $"ErdtreeFarLod_{res.Key.X}_{res.Key.Z}",
+                Mesh = mesh,
+                MaterialOverride = _erdtreeLodMaterial,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                ExtraCullMargin = 4096.0f,
+                Visible = visibleNow
+            };
+            AddChild(inst);
+            _cachedMonuments[res.Key] = inst;
+        }
+    }
+
+    private static MonumentBatchOutput BuildMonumentBatch(MonumentBuildRequest[] requests, int generation)
+    {
+        const int trunkSides = 16;
+        const int boughCount = 8;
+        var built = new List<MonumentBuildResult>(requests.Length);
+        var verts = new List<Vector3>(2048);
+        var cols = new List<Color>(2048);
+        var norms = new List<Vector3>(2048);
+
+        for (int i = 0; i < requests.Length; i++)
+        {
+            verts.Clear();
+            cols.Clear();
+            norms.Clear();
+            ref readonly MonumentBuildRequest req = ref requests[i];
+            if (req.IsSpire)
+            {
+                NecromancerSpireRecord spire = req.Spire;
+                AppendNecromancerSpireFarLodMesh(in spire, verts, cols, norms);
+            }
+            else
+            {
+                ErdtreeLandmarkDescriptor erdtree = req.Erdtree;
+                AppendErdtreeFarLodMesh(in erdtree, trunkSides, boughCount, verts, cols, norms);
+            }
+
+            if (verts.Count > 0)
+            {
+                built.Add(new MonumentBuildResult(req.Key, verts.ToArray(), cols.ToArray(), norms.ToArray()));
+            }
+        }
+
+        return new MonumentBatchOutput(generation, built);
     }
 
     /// <summary>
@@ -320,12 +510,12 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
         float trunkHeightSpan = (height * 0.86f) + 10f;
         const int buttressCount = 7;
 
-        var prevRingPos = new Vector3[trunkSides];
-        var prevRingNorm = new Vector3[trunkSides];
-        var prevRingCol = new Color[trunkSides];
-        var curRingPos = new Vector3[trunkSides];
-        var curRingNorm = new Vector3[trunkSides];
-        var curRingCol = new Color[trunkSides];
+        Span<Vector3> prevRingPos = stackalloc Vector3[trunkSides];
+        Span<Vector3> prevRingNorm = stackalloc Vector3[trunkSides];
+        Span<Color> prevRingCol = stackalloc Color[trunkSides];
+        Span<Vector3> curRingPos = stackalloc Vector3[trunkSides];
+        Span<Vector3> curRingNorm = stackalloc Vector3[trunkSides];
+        Span<Color> curRingCol = stackalloc Color[trunkSides];
 
         for (int rIdx = 0; rIdx < ringT.Length; rIdx++)
         {
@@ -366,9 +556,9 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
                 }
             }
 
-            Array.Copy(curRingPos, prevRingPos, trunkSides);
-            Array.Copy(curRingNorm, prevRingNorm, trunkSides);
-            Array.Copy(curRingCol, prevRingCol, trunkSides);
+            curRingPos.CopyTo(prevRingPos);
+            curRingNorm.CopyTo(prevRingNorm);
+            curRingCol.CopyTo(prevRingCol);
         }
 
         // 2. Seven spreading buttress root spurs anchoring the base
@@ -480,15 +670,17 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
         ReadOnlySpan<float> ringRFrac = stackalloc float[] { 0.68f, 1.00f, 0.86f, 0.48f };
         ReadOnlySpan<float> ringShade = stackalloc float[] { 0.08f, 0.45f, 0.78f, 0.96f };
 
-        var ringPos = new Vector3[ringYFrac.Length, sides];
-        var ringNorm = new Vector3[ringYFrac.Length, sides];
-        var ringCol = new Color[ringYFrac.Length, sides];
+        int ringStride = sides;
+        Span<Vector3> ringPos = stackalloc Vector3[ringYFrac.Length * ringStride];
+        Span<Vector3> ringNorm = stackalloc Vector3[ringYFrac.Length * ringStride];
+        Span<Color> ringCol = stackalloc Color[ringYFrac.Length * ringStride];
 
         for (int r = 0; r < ringYFrac.Length; r++)
         {
             float yf = ringYFrac[r];
             float rf = ringRFrac[r];
             float shadeBase = ringShade[r];
+            int rowBase = r * ringStride;
             for (int s = 0; s < sides; s++)
             {
                 float a = (s / (float)sides) * MathF.Tau;
@@ -499,11 +691,11 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
                 float py = center.Y + (yf * radiusY);
                 float pz = center.Z + (nz * radiusXZ * rf * lobe);
 
-                ringPos[r, s] = new Vector3(px, py, pz);
-                ringNorm[r, s] = new Vector3(nx * rf, yf * 1.15f, nz * rf).Normalized();
+                ringPos[rowBase + s] = new Vector3(px, py, pz);
+                ringNorm[rowBase + s] = new Vector3(nx * rf, yf * 1.15f, nz * rf).Normalized();
 
                 float shade = Math.Clamp(shadeBase + (0.08f * MathF.Sin((a * 3f) + phase)), 0f, 1f);
-                ringCol[r, s] = shade < 0.5f
+                ringCol[rowBase + s] = shade < 0.5f
                     ? shadowCol.Lerp(midCol, shade * 2f)
                     : midCol.Lerp(highlightCol, (shade - 0.5f) * 2f);
             }
@@ -519,29 +711,31 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
             // Underside cap (dark shaded interior foliage)
             AddOutwardTri(
                 verts, cols, norms,
-                ringPos[0, s], bottomPole, ringPos[0, sNext],
-                ringCol[0, s], shadowCol, ringCol[0, sNext],
-                ringNorm[0, s], Vector3.Down, ringNorm[0, sNext],
-                ringPos[0, s] - center + Vector3.Down);
+                ringPos[s], bottomPole, ringPos[sNext],
+                ringCol[s], shadowCol, ringCol[sNext],
+                ringNorm[s], Vector3.Down, ringNorm[sNext],
+                ringPos[s] - center + Vector3.Down);
 
             // Middle latitude bands
             for (int r = 0; r < ringYFrac.Length - 1; r++)
             {
+                int r0 = r * ringStride;
+                int r1 = (r + 1) * ringStride;
                 AddOutwardQuad(
                     verts, cols, norms,
-                    ringPos[r, s], ringPos[r, sNext], ringPos[r + 1, sNext], ringPos[r + 1, s],
-                    ringCol[r, s], ringCol[r, sNext], ringCol[r + 1, sNext], ringCol[r + 1, s],
-                    ringNorm[r, s], ringNorm[r, sNext], ringNorm[r + 1, sNext], ringNorm[r + 1, s]);
+                    ringPos[r0 + s], ringPos[r0 + sNext], ringPos[r1 + sNext], ringPos[r1 + s],
+                    ringCol[r0 + s], ringCol[r0 + sNext], ringCol[r1 + sNext], ringCol[r1 + s],
+                    ringNorm[r0 + s], ringNorm[r0 + sNext], ringNorm[r1 + sNext], ringNorm[r1 + s]);
             }
 
             // Sunlit upper crown cap
-            int last = ringYFrac.Length - 1;
+            int lastBase = (ringYFrac.Length - 1) * ringStride;
             AddOutwardTri(
                 verts, cols, norms,
-                ringPos[last, s], ringPos[last, sNext], topPole,
-                ringCol[last, s], ringCol[last, sNext], highlightCol,
-                ringNorm[last, s], ringNorm[last, sNext], Vector3.Up,
-                ringPos[last, s] - center + Vector3.Up);
+                ringPos[lastBase + s], ringPos[lastBase + sNext], topPole,
+                ringCol[lastBase + s], ringCol[lastBase + sNext], highlightCol,
+                ringNorm[lastBase + s], ringNorm[lastBase + sNext], Vector3.Up,
+                ringPos[lastBase + s] - center + Vector3.Up);
         }
     }
 
@@ -572,12 +766,12 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
         ReadOnlySpan<float> ringY = stackalloc float[] { -6.0f, 0.0f, 4.0f, 12.0f, 19.0f, 22.0f };
         ReadOnlySpan<float> ringR = stackalloc float[] { 5.8f, 5.2f, 4.4f, 3.8f, 4.1f, 4.5f };
 
-        var prevPos = new Vector3[sides];
-        var prevNorm = new Vector3[sides];
-        var prevCol = new Color[sides];
-        var curPos = new Vector3[sides];
-        var curNorm = new Vector3[sides];
-        var curCol = new Color[sides];
+        Span<Vector3> prevPos = stackalloc Vector3[sides];
+        Span<Vector3> prevNorm = stackalloc Vector3[sides];
+        Span<Color> prevCol = stackalloc Color[sides];
+        Span<Vector3> curPos = stackalloc Vector3[sides];
+        Span<Vector3> curNorm = stackalloc Vector3[sides];
+        Span<Color> curCol = stackalloc Color[sides];
 
         for (int r = 0; r < ringY.Length; r++)
         {
@@ -611,9 +805,9 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
                 }
             }
 
-            Array.Copy(curPos, prevPos, sides);
-            Array.Copy(curNorm, prevNorm, sides);
-            Array.Copy(curCol, prevCol, sides);
+            curPos.CopyTo(prevPos);
+            curNorm.CopyTo(prevNorm);
+            curCol.CopyTo(prevCol);
         }
 
         // Parapet roof cap at baseY + 22m
@@ -695,41 +889,52 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
 
         if (_meshInstance != null)
         {
-            _meshInstance.Mesh = CreateArrayMesh(built.Inner);
+            _meshInstance.Mesh = UpdateArrayMesh(ref _innerArrayMesh, built.Inner, _innerGodotArrays);
         }
         if (_outerMeshInstance != null)
         {
-            _outerMeshInstance.Mesh = CreateArrayMesh(built.Outer);
+            _outerMeshInstance.Mesh = UpdateArrayMesh(ref _outerArrayMesh, built.Outer, _outerGodotArrays);
         }
+        ReturnSkirtScratch(built.Scratch);
         RebuildCount++;
     }
 
-    private static ArrayMesh? CreateArrayMesh(RingArrays? ring)
+    private static ArrayMesh? UpdateArrayMesh(ref ArrayMesh? mesh, RingArrays? ring, global::Godot.Collections.Array arrays)
     {
         if (ring == null)
         {
             return null;
         }
 
-        var arrays = new global::Godot.Collections.Array();
-        arrays.Resize((int)Mesh.ArrayType.Max);
+        if (arrays.Count != (int)Mesh.ArrayType.Max)
+        {
+            arrays.Resize((int)Mesh.ArrayType.Max);
+        }
         arrays[(int)Mesh.ArrayType.Vertex] = ring.Vertices;
         arrays[(int)Mesh.ArrayType.Color] = ring.Colors;
         arrays[(int)Mesh.ArrayType.Normal] = ring.Normals;
         arrays[(int)Mesh.ArrayType.TexUV] = ring.Uvs;
-        var mesh = new ArrayMesh();
+        if (mesh == null)
+        {
+            mesh = new ArrayMesh();
+        }
+        else
+        {
+            mesh.ClearSurfaces();
+        }
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
         return mesh;
     }
 
-    /// <summary>Any thread: samples the terrain around the centre for both concentric rings. Reads no field.</summary>
+    /// <summary>Any thread: samples the terrain around the centre for both concentric rings using pooled scratch buffers.</summary>
     private static SkirtArrays? BuildArrays(
         GeologicalStratigraphyGenerator strat,
         int centerX,
         int centerZ,
         int waterLevel,
         int innerCells,
-        in AlpineClimateSettings climate)
+        in AlpineClimateSettings climate,
+        SkirtBuildScratch scratch)
     {
         int innerRadiusMeters = GridHalfCells * CellSizeMeters; // 640 m
         RingArrays? inner = BuildSkirtRing(
@@ -738,6 +943,7 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
             centerZ,
             waterLevel,
             in climate,
+            scratch.Inner,
             gridHalfCells: GridHalfCells,
             cellSizeMeters: CellSizeMeters,
             innerSkipCells: innerCells,
@@ -754,6 +960,7 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
             centerZ,
             waterLevel,
             in climate,
+            scratch.Outer,
             gridHalfCells: OuterGridHalfCells,
             cellSizeMeters: OuterCellSizeMeters,
             innerSkipCells: -1,
@@ -766,10 +973,10 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
 
         if (inner == null && outer == null)
         {
-            return null;
+            return new SkirtArrays(null, null, scratch);
         }
 
-        return new SkirtArrays(inner, outer);
+        return new SkirtArrays(inner, outer, scratch);
     }
 
     private static RingArrays? BuildSkirtRing(
@@ -778,6 +985,7 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
         int centerZ,
         int waterLevel,
         in AlpineClimateSettings climate,
+        RingScratch ringScratch,
         int gridHalfCells,
         int cellSizeMeters,
         int innerSkipCells,
@@ -789,11 +997,12 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
         float overlapWaterSinkMeters)
     {
         int n = (gridHalfCells * 2) + 1;
-        var heights = new float[n * n];
-        var trueHeights = new float[n * n];
-        var smoothNormals = new Vector3[n * n];
-        var vertexColors = new Color[n * n];
-        var turfWeights = new float[n * n];
+        ringScratch.EnsureGridCapacity(n * n);
+        float[] heights = ringScratch.Heights;
+        float[] trueHeights = ringScratch.TrueHeights;
+        Vector3[] smoothNormals = ringScratch.SmoothNormals;
+        Color[] vertexColors = ringScratch.VertexColors;
+        float[] turfWeights = ringScratch.TurfWeights;
         ulong seed = strat.WorldSeed;
 
         var climateCopy = climate;
@@ -848,19 +1057,54 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
             }
         });
 
-        var verts = new System.Collections.Generic.List<Vector3>(n * n * 4);
-        var colors = new System.Collections.Generic.List<Color>(n * n * 4);
-        var normals = new System.Collections.Generic.List<Vector3>(n * n * 4);
-        var uvs = new System.Collections.Generic.List<Vector2>(n * n * 4);
+        int activeCells = 0;
+        for (int iz = 0; iz < n - 1; iz++)
+        {
+            int relZ0 = (iz - gridHalfCells) * cellSizeMeters;
+            int relZ1 = relZ0 + cellSizeMeters;
+            for (int ix = 0; ix < n - 1; ix++)
+            {
+                if (innerSkipCells > 0)
+                {
+                    int dx = Math.Abs(ix - gridHalfCells);
+                    int dz = Math.Abs(iz - gridHalfCells);
+                    if (Math.Max(dx, dz) < innerSkipCells) continue;
+                }
+                else if (skipBoxHalfMeters > 0)
+                {
+                    int relX0 = (ix - gridHalfCells) * cellSizeMeters;
+                    int relX1 = relX0 + cellSizeMeters;
+                    if (relX0 >= -skipBoxHalfMeters && relX1 <= skipBoxHalfMeters &&
+                        relZ0 >= -skipBoxHalfMeters && relZ1 <= skipBoxHalfMeters)
+                    {
+                        continue;
+                    }
+                }
+                activeCells++;
+            }
+        }
+
+        if (activeCells == 0)
+        {
+            return null;
+        }
+
+        int totalVerts = activeCells * 6;
+        ringScratch.EnsureOutputCapacity(totalVerts);
+        Vector3[] verts = ringScratch.OutputVertices;
+        Color[] colors = ringScratch.OutputColors;
+        Vector3[] normals = ringScratch.OutputNormals;
+        Vector2[] uvs = ringScratch.OutputUvs;
+        int writeIdx = 0;
 
         for (int iz = 0; iz < n - 1; iz++)
         {
+            int relZ0 = (iz - gridHalfCells) * cellSizeMeters;
+            int relZ1 = relZ0 + cellSizeMeters;
             for (int ix = 0; ix < n - 1; ix++)
             {
                 int relX0 = (ix - gridHalfCells) * cellSizeMeters;
-                int relZ0 = (iz - gridHalfCells) * cellSizeMeters;
                 int relX1 = relX0 + cellSizeMeters;
-                int relZ1 = relZ0 + cellSizeMeters;
 
                 if (innerSkipCells > 0)
                 {
@@ -893,32 +1137,22 @@ public partial class HorizonTerrainSkirtRenderer : Node3D
                 var c = new Vector3(x0, heights[i01] - OverlapRingSink(relX0, relZ1, sinkInsideMeters, trueHeights[i01] < waterLevel, overlapLandSinkMeters, overlapWaterSinkMeters), z1);
                 var d = new Vector3(x1, heights[i11] - OverlapRingSink(relX1, relZ1, sinkInsideMeters, trueHeights[i11] < waterLevel, overlapLandSinkMeters, overlapWaterSinkMeters), z1);
 
-                AddSmoothTri(verts, colors, normals, a, b, c, smoothNormals[i00], smoothNormals[i10], smoothNormals[i01], vertexColors[i00], vertexColors[i10], vertexColors[i01]);
-                uvs.Add(new Vector2(turfWeights[i00], trueHeights[i00])); uvs.Add(new Vector2(turfWeights[i10], trueHeights[i10])); uvs.Add(new Vector2(turfWeights[i01], trueHeights[i01]));
-                AddSmoothTri(verts, colors, normals, b, d, c, smoothNormals[i10], smoothNormals[i11], smoothNormals[i01], vertexColors[i10], vertexColors[i11], vertexColors[i01]);
-                uvs.Add(new Vector2(turfWeights[i10], trueHeights[i10])); uvs.Add(new Vector2(turfWeights[i11], trueHeights[i11])); uvs.Add(new Vector2(turfWeights[i01], trueHeights[i01]));
+                var uv00 = new Vector2(turfWeights[i00], trueHeights[i00]);
+                var uv10 = new Vector2(turfWeights[i10], trueHeights[i10]);
+                var uv01 = new Vector2(turfWeights[i01], trueHeights[i01]);
+                var uv11 = new Vector2(turfWeights[i11], trueHeights[i11]);
+
+                verts[writeIdx] = a; normals[writeIdx] = smoothNormals[i00]; colors[writeIdx] = vertexColors[i00]; uvs[writeIdx] = uv00; writeIdx++;
+                verts[writeIdx] = b; normals[writeIdx] = smoothNormals[i10]; colors[writeIdx] = vertexColors[i10]; uvs[writeIdx] = uv10; writeIdx++;
+                verts[writeIdx] = c; normals[writeIdx] = smoothNormals[i01]; colors[writeIdx] = vertexColors[i01]; uvs[writeIdx] = uv01; writeIdx++;
+
+                verts[writeIdx] = b; normals[writeIdx] = smoothNormals[i10]; colors[writeIdx] = vertexColors[i10]; uvs[writeIdx] = uv10; writeIdx++;
+                verts[writeIdx] = d; normals[writeIdx] = smoothNormals[i11]; colors[writeIdx] = vertexColors[i11]; uvs[writeIdx] = uv11; writeIdx++;
+                verts[writeIdx] = c; normals[writeIdx] = smoothNormals[i01]; colors[writeIdx] = vertexColors[i01]; uvs[writeIdx] = uv01; writeIdx++;
             }
         }
 
-        if (verts.Count == 0)
-        {
-            return null;
-        }
-
-        return new RingArrays(verts.ToArray(), colors.ToArray(), normals.ToArray(), uvs.ToArray());
-    }
-
-    private static void AddSmoothTri(
-        System.Collections.Generic.List<Vector3> verts,
-        System.Collections.Generic.List<Color> colors,
-        System.Collections.Generic.List<Vector3> normals,
-        Vector3 p0, Vector3 p1, Vector3 p2,
-        Vector3 n0, Vector3 n1, Vector3 n2,
-        Color c0, Color c1, Color c2)
-    {
-        verts.Add(p0); normals.Add(n0); colors.Add(c0);
-        verts.Add(p1); normals.Add(n1); colors.Add(c1);
-        verts.Add(p2); normals.Add(n2); colors.Add(c2);
+        return new RingArrays(verts, colors, normals, uvs);
     }
 
     /// <summary>

@@ -236,6 +236,10 @@ public partial class MainWorld
             TriggerAlembicHearthInteraction();
             return true;
         }
+        if (TryHandleProceduralWorkshopInput(hit))
+        {
+            return true;
+        }
         if (MathF.Abs(hit.VoxelX - _tradeDepotState.AnchorPosition.X) <= 2 && MathF.Abs(hit.VoxelZ - _tradeDepotState.AnchorPosition.Z) <= 2 && hit.VoxelY >= _tradeDepotState.AnchorPosition.Y - 1 && hit.VoxelY <= _tradeDepotState.AnchorPosition.Y + 2)
         {
             TriggerTradeDepotInteraction();

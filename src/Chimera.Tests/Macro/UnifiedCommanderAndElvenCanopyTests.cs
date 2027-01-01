@@ -231,9 +231,9 @@ public sealed class UnifiedCommanderAndElvenCanopyTests
     [Fact]
     public void BlueprintBuilderCrew_StonewrightIntegrityCheck_FlagsAndBracesUnsupportedCantilevers()
     {
-        // SoilSilt has a short cantilever limit (~1.17 m), so a 2-voxel overhang exceeds max span.
+        // SoilSilt cannot cantilever horizontally (0m span), so any overhang >= 1 voxel requires bracing.
         float siltMaxSpan = StonewrightIntegrityCheck.CalculateMaxUnsupportedSpan(MaterialId.SoilSilt);
-        Assert.InRange(siltMaxSpan, 0.5f, 2.0f);
+        Assert.Equal(0.0f, siltMaxSpan);
 
         StructureBlueprint bp = CreateCantileverOverhangBlueprint(MaterialId.SoilSilt, overhangLength: 2);
         BlueprintLayout layout = BlueprintLayout.Resolve(bp);

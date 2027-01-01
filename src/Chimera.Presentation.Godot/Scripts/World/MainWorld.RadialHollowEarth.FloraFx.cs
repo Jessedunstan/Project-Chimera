@@ -26,6 +26,11 @@ public partial class MainWorld
     private const float LeafCardRebuildHysteresisMeters = 8.0f;
     private const int MaxAmethystMistVolumes = 640;
     private const int MaxRadialLocalReflectionOrbs = 6;
+    private const float ReflectionProbeMoveHysteresisSq = 2304.0f; // 48.0m displacement squared
+    private const float ReflectionProbeFastMoveSpeedSq = 16.0f;     // |vel| > 4.0 m/s blocks probe bakes
+    private const double ReflectionProbeBakeCooldownSeconds = 4.0;  // >= 4.0s cooldown between bakes
+    private const uint ReflectionProbeSkyTerrainCullMask = 1u;      // Layer 1 only (sky/terrain/far-LOD), excluding Layer 2+ grass/leaf/entity layers
+    private const uint RadialFloraFxDetailLayerMask = 1u << 1;      // Layer 2: foreground leaf cards / mist / FX excluded from ReflectionProbes
     private const int MaxRadialHeatWavePlumes = 24;
     private const int MaxRadialSelfLights = 16;
     private const float Lod0LeafDistanceMeters = 180.0f;
@@ -70,7 +75,10 @@ public partial class MainWorld
     private readonly GVector3[] _radialLocalOrbRefreshPos = new GVector3[MaxRadialLocalReflectionOrbs];
     private ReflectionProbe? _radialHeroReflectionOrb;
     private GVector3 _lastRadialHeroProbeRefreshPos = new(float.NaN, 0f, 0f);
-    private readonly float[] _radialLeafCardBuffer = new float[MaxLod0LeafCards * AaaGrassSystem.MultiMeshFloatsPerInstance];
+    private float[] _radialLeafCardBuffer = new float[MaxLod0LeafCards * AaaGrassSystem.MultiMeshFloatsPerInstance];
+    private float[] _radialLeafCardStagingBuffer = new float[MaxLod0LeafCards * AaaGrassSystem.MultiMeshFloatsPerInstance];
+    private float[] _amethystMistBuffer = new float[MaxAmethystMistVolumes * AaaGrassSystem.MultiMeshFloatsPerInstance];
+    private float[] _amethystMistStagingBuffer = new float[MaxAmethystMistVolumes * AaaGrassSystem.MultiMeshFloatsPerInstance];
 
     private int[] _lod0LeafTreeSlots = Array.Empty<int>();
     private int _lod0LeafTreeSlotCount;
@@ -81,14 +89,48 @@ public partial class MainWorld
     private bool _amethystSlotsScanned;
     private RadialGlowAnchor[] _basaltVentAnchors = Array.Empty<RadialGlowAnchor>();
     private int _basaltVentAnchorCount;
+
+    private int[] _stagingLod0LeafTreeSlots = Array.Empty<int>();
+    private int _stagingLod0LeafTreeSlotCount;
+    private int[] _stagingMushroomCapSlots = Array.Empty<int>();
+    private int _stagingMushroomCapSlotCount;
+    private int[] _stagingAmethystCrystalSlots = Array.Empty<int>();
+    private int _stagingAmethystCrystalSlotCount;
+    private RadialGlowAnchor[] _stagingBasaltVentAnchors = Array.Empty<RadialGlowAnchor>();
+    private int _stagingBasaltVentAnchorCount;
+    private GVector3 _lastLeafCardCamFwd = new(0f, 0f, -1f);
     private GVector3 _lastVentHeatWaveCamPos = new(float.NaN, 0f, 0f);
     private int _lastVentHeatWaveAnchorCount = -1;
-    private readonly int[] _activeLod0TreeWatch = new int[MaxActiveLod0LeafTrees];
+    private int[] _activeLod0TreeWatch = new int[MaxActiveLod0LeafTrees];
+    private int[] _activeLod0TreeWatchStaging = new int[MaxActiveLod0LeafTrees];
     private int _activeLod0TreeWatchCount;
+    private bool _leafCardSliceInProgress;
+    private int _leafCardSliceNextTreeIdx;
+    private int _leafCardSliceCardIdx;
+    private int _leafCardSliceWatchCount;
+    private GVector3 _leafCardSliceCamPos;
+    private GVector3 _leafCardSliceCamFwd;
+    private GVector3 _leafCardSliceMinBounds;
+    private GVector3 _leafCardSliceMaxBounds;
     private GVector3 _lastLeafCardCamPos;
     private GVector3 _lastAmethystMistCamPos;
     private bool _floraFxDirty = true;
     private bool _amethystMistDirty = true;
+    private bool _amethystMistSliceInProgress;
+    private int _amethystMistSliceNextDa;
+    private int _amethystMistSliceNextDb;
+    private int _amethystMistSliceBaseA;
+    private int _amethystMistSliceBaseB;
+    private int _amethystMistSliceDomAxis;
+    private float _amethystMistSliceDomSign;
+    private float _amethystMistSliceCamA;
+    private float _amethystMistSliceCamB;
+    private float _amethystMistSliceInnerR;
+    private float _amethystMistSliceWaterTableR;
+    private ulong _amethystMistSliceSeedSalt;
+    private GVector3 _amethystMistSliceCamPos;
+    private GVector3 _amethystMistSliceSphereCenter;
+    private int _amethystMistSliceIdx;
     private ulong _upgradedMantaMatId;
     private ulong _upgradedSporeMoteMatId;
     private ulong _upgradedGrazerMatId;
@@ -99,6 +141,34 @@ public partial class MainWorld
     private ulong _upgradedVineMatId;
     private ulong _upgradedMushroomMatId;
     private ulong _upgradedSmallMushroomMatId;
+    private bool _floraFxNodesInitialized;
+    private ulong _lastFloraFxSimTick = ulong.MaxValue;
+    private ShaderMaterial? _radialCrystalSpireMaterial;
+    private GVector3 _lastMushroomLightCamPos = new(float.NaN, 0f, 0f);
+    private bool _mushroomLightPoolDirty = true;
+    private readonly int[] _mushroomLightAssignedSlot = new int[MushroomLightPoolSize];
+    private GVector3 _lastSelfLightCamPos = new(float.NaN, 0f, 0f);
+    private bool _selfLightPoolDirty = true;
+    private int _selfLightSporeRescanCounter;
+    private readonly bool[] _selfLightSlotValid = new bool[MaxRadialSelfLights];
+    private readonly GVector3[] _selfLightCachedPos = new GVector3[MaxRadialSelfLights];
+    private readonly GColor[] _selfLightCachedCol = new GColor[MaxRadialSelfLights];
+    private readonly float[] _selfLightCachedRange = new float[MaxRadialSelfLights];
+    private readonly float[] _selfLightCachedBaseEnergy = new float[MaxRadialSelfLights];
+    private readonly float[] _selfLightCachedPulseBase = new float[MaxRadialSelfLights];
+    private readonly float[] _selfLightCachedPulseAmp = new float[MaxRadialSelfLights];
+    private readonly float[] _selfLightCachedPulseRate = new float[MaxRadialSelfLights];
+    private readonly float[] _selfLightCachedPulsePhase = new float[MaxRadialSelfLights];
+    private readonly float[] _selfLightCachedFade = new float[MaxRadialSelfLights];
+    private GVector3 _lastReflectionProbesCamPos = new(float.NaN, 0f, 0f);
+    private GVector3 _lastReflectionProbesPlayerPos = new(float.NaN, 0f, 0f);
+    private double _lastRadialHeroProbeBakeTimeSec = double.NegativeInfinity;
+    private readonly double[] _radialLocalOrbLastBakeTimeSec = new double[MaxRadialLocalReflectionOrbs];
+    private bool _reflectionProbesDirty = true;
+    private bool _hasPendingReflectionProbeRefresh;
+    private readonly int[] _localOrbAssignedSlot = new int[MaxRadialLocalReflectionOrbs];
+    private uint _radialShadowShaderSyncedMask;
+    private bool _radialAllShadowsShadersSynced;
 
     private void ResetRadialFloraFxSlots(int maxTrees)
     {
@@ -113,18 +183,48 @@ public partial class MainWorld
         _basaltVentAnchorCount = 0;
         _lastVentHeatWaveAnchorCount = -1;
         _activeLod0TreeWatchCount = 0;
+        _leafCardSliceInProgress = false;
+        _leafCardSliceNextTreeIdx = 0;
+        _leafCardSliceCardIdx = 0;
+        _leafCardSliceWatchCount = 0;
         _floraFxDirty = true;
         _amethystMistDirty = true;
+        _amethystMistSliceInProgress = false;
+        _floraFxNodesInitialized = false;
+        _lastFloraFxSimTick = ulong.MaxValue;
+        _radialCrystalSpireMaterial = null;
+        _mushroomLightPoolDirty = true;
+        _lastMushroomLightCamPos = new GVector3(float.NaN, 0f, 0f);
+        Array.Fill(_mushroomLightAssignedSlot, -1);
+        _selfLightPoolDirty = true;
+        _lastSelfLightCamPos = new GVector3(float.NaN, 0f, 0f);
+        _selfLightSporeRescanCounter = 0;
+        Array.Clear(_selfLightSlotValid, 0, _selfLightSlotValid.Length);
+        _reflectionProbesDirty = true;
+        _hasPendingReflectionProbeRefresh = false;
+        _lastReflectionProbesCamPos = new GVector3(float.NaN, 0f, 0f);
+        _lastReflectionProbesPlayerPos = new GVector3(float.NaN, 0f, 0f);
+        _lastRadialHeroProbeBakeTimeSec = double.NegativeInfinity;
+        Array.Fill(_radialLocalOrbLastBakeTimeSec, double.NegativeInfinity);
+        Array.Fill(_localOrbAssignedSlot, -1);
+        _radialShadowShaderSyncedMask = 0;
+        _radialAllShadowsShadersSynced = false;
     }
 
-    private void RegisterRadialBasaltVentAnchor(GVector3 rootPos, GVector3 up, float height, float radius)
+    private static void RegisterRadialBasaltVentAnchorInto(
+        ref RadialGlowAnchor[] anchors,
+        ref int count,
+        GVector3 rootPos,
+        GVector3 up,
+        float height,
+        float radius)
     {
-        if (_basaltVentAnchorCount >= _basaltVentAnchors.Length)
+        if (count >= anchors.Length)
         {
-            int nextLen = Math.Max(64, _basaltVentAnchors.Length * 2);
-            Array.Resize(ref _basaltVentAnchors, nextLen);
+            int nextLen = Math.Max(64, anchors.Length * 2);
+            Array.Resize(ref anchors, nextLen);
         }
-        _basaltVentAnchors[_basaltVentAnchorCount++] = new RadialGlowAnchor
+        anchors[count++] = new RadialGlowAnchor
         {
             Pos = rootPos,
             Up = up,
@@ -133,7 +233,20 @@ public partial class MainWorld
         };
     }
 
-    private void RegisterRadialFloraFxSlot(int floraSlotIdx, RadialFloraArchetype archetype)
+    private void RegisterRadialBasaltVentAnchor(GVector3 rootPos, GVector3 up, float height, float radius)
+    {
+        RegisterRadialBasaltVentAnchorInto(ref _basaltVentAnchors, ref _basaltVentAnchorCount, rootPos, up, height, radius);
+    }
+
+    private static void RegisterRadialFloraFxSlotInto(
+        int floraSlotIdx,
+        RadialFloraArchetype archetype,
+        int[] lod0TreeSlots,
+        ref int lod0TreeSlotCount,
+        int[] mushroomCapSlots,
+        ref int mushroomCapSlotCount,
+        int[] amethystCrystalSlots,
+        ref int amethystCrystalSlotCount)
     {
         if (floraSlotIdx < 0) return;
         if (archetype is RadialFloraArchetype.MegafaunaHomeTree
@@ -141,32 +254,77 @@ public partial class MainWorld
             or RadialFloraArchetype.SpiralJunglePalm
             or RadialFloraArchetype.AlpineConiferPine)
         {
-            if (_lod0LeafTreeSlotCount < _lod0LeafTreeSlots.Length)
+            if (lod0TreeSlotCount < lod0TreeSlots.Length)
             {
-                _lod0LeafTreeSlots[_lod0LeafTreeSlotCount++] = floraSlotIdx;
+                lod0TreeSlots[lod0TreeSlotCount++] = floraSlotIdx;
             }
         }
         else if (archetype == RadialFloraArchetype.BioluminescentMushroom)
         {
-            if (_mushroomCapSlotCount < _mushroomCapSlots.Length)
+            if (mushroomCapSlotCount < mushroomCapSlots.Length)
             {
-                _mushroomCapSlots[_mushroomCapSlotCount++] = floraSlotIdx;
+                mushroomCapSlots[mushroomCapSlotCount++] = floraSlotIdx;
             }
         }
         else if (archetype == RadialFloraArchetype.AmethystCrystalSpire)
         {
-            if (_amethystCrystalSlotCount < _amethystCrystalSlots.Length)
+            if (amethystCrystalSlotCount < amethystCrystalSlots.Length)
             {
-                _amethystCrystalSlots[_amethystCrystalSlotCount++] = floraSlotIdx;
+                amethystCrystalSlots[amethystCrystalSlotCount++] = floraSlotIdx;
             }
         }
     }
 
+    private void RegisterRadialFloraFxSlot(int floraSlotIdx, RadialFloraArchetype archetype)
+    {
+        RegisterRadialFloraFxSlotInto(
+            floraSlotIdx,
+            archetype,
+            _lod0LeafTreeSlots,
+            ref _lod0LeafTreeSlotCount,
+            _mushroomCapSlots,
+            ref _mushroomCapSlotCount,
+            _amethystCrystalSlots,
+            ref _amethystCrystalSlotCount);
+    }
+
+    private void CommitStagingFloraFxToLive()
+    {
+        (_lod0LeafTreeSlots, _stagingLod0LeafTreeSlots) = (_stagingLod0LeafTreeSlots, _lod0LeafTreeSlots);
+        _lod0LeafTreeSlotCount = _stagingLod0LeafTreeSlotCount;
+        (_mushroomCapSlots, _stagingMushroomCapSlots) = (_stagingMushroomCapSlots, _mushroomCapSlots);
+        _mushroomCapSlotCount = _stagingMushroomCapSlotCount;
+        (_amethystCrystalSlots, _stagingAmethystCrystalSlots) = (_stagingAmethystCrystalSlots, _amethystCrystalSlots);
+        _amethystCrystalSlotCount = _stagingAmethystCrystalSlotCount;
+        _amethystSlotsScanned = true;
+        (_basaltVentAnchors, _stagingBasaltVentAnchors) = (_stagingBasaltVentAnchors, _basaltVentAnchors);
+        _basaltVentAnchorCount = _stagingBasaltVentAnchorCount;
+        _lastVentHeatWaveAnchorCount = -1;
+        _activeLod0TreeWatchCount = 0;
+        _leafCardSliceInProgress = false;
+        _leafCardSliceNextTreeIdx = 0;
+        _leafCardSliceCardIdx = 0;
+        _leafCardSliceWatchCount = 0;
+        _floraFxDirty = true;
+        _amethystMistDirty = true;
+        _mushroomLightPoolDirty = true;
+        _selfLightPoolDirty = true;
+        _reflectionProbesDirty = true;
+        _hasPendingReflectionProbeRefresh = false;
+        _lastMushroomLightCamPos = new GVector3(float.NaN, 0f, 0f);
+        _lastSelfLightCamPos = new GVector3(float.NaN, 0f, 0f);
+        _lastReflectionProbesCamPos = new GVector3(float.NaN, 0f, 0f);
+        Array.Fill(_mushroomLightAssignedSlot, -1);
+        Array.Clear(_selfLightSlotValid, 0, _selfLightSlotValid.Length);
+        Array.Fill(_localOrbAssignedSlot, -1);
+    }
+
     private void UpdateRadialFloraFx(System.Numerics.Vector3 playerPos)
     {
-        if (_radialHollowRoot == null || !IsInstanceValid(_radialHollowRoot) || !_radialFloraTrackingReady) return;
+        if (!_radialFloraTrackingReady || _radialHollowRoot == null) return;
+        if (!_floraFxNodesInitialized && !IsInstanceValid(_radialHollowRoot)) return;
 
-        GVector3 camPos = _cameraController?.Camera != null && IsInstanceValid(_cameraController.Camera)
+        GVector3 camPos = _cameraController?.Camera != null
             ? _cameraController.Camera.GlobalPosition
             : new GVector3(playerPos.X, playerPos.Y, playerPos.Z);
 
@@ -175,33 +333,64 @@ public partial class MainWorld
             _radialHollowConfig.SphereCenter.Y,
             _radialHollowConfig.SphereCenter.Z);
 
-        EnsureAmethystCrystalSlotsScannedUnsafe();
-        EnsureRadialLeafCardLayerInitialized(sphereCenter);
-        EnsureRadialAmethystMistLayerInitialized();
-        EnsureMushroomLightPoolInitialized();
-        EnsureRadialReflectionProbesInitialized();
-        EnsureRadialVentHeatWaveInitialized();
-        EnsureRadialSelfLightPoolInitialized();
-
-        float simTime = _radialHollowSnapshot.LastTick * Chimera.Core.Common.SimulationConstants.FixedMicroDeltaTime;
-        _radialLeafCardMaterial?.SetShaderParameter(UniformSphereCenter, sphereCenter);
-        _radialCanopyMaterial?.SetShaderParameter(UniformSphereCenter, sphereCenter);
-        _radialMushroomMaterial?.SetShaderParameter(UniformSphereCenter, sphereCenter);
-        if (_radialCrystalSpireMultiMeshInst?.MaterialOverride is ShaderMaterial crystalMat)
+        if (!_floraFxNodesInitialized)
         {
-            crystalMat.SetShaderParameter(UniformSimTime, simTime);
+            if (!IsInstanceValid(_radialHollowRoot)) return;
+            EnsureAmethystCrystalSlotsScannedUnsafe();
+            EnsureRadialLeafCardLayerInitialized(sphereCenter);
+            EnsureRadialAmethystMistLayerInitialized();
+            EnsureMushroomLightPoolInitialized();
+            EnsureRadialReflectionProbesInitialized();
+            EnsureRadialVentHeatWaveInitialized();
+            EnsureRadialSelfLightPoolInitialized();
+            _radialLeafCardMaterial?.SetShaderParameter(UniformSphereCenter, sphereCenter);
+            _radialCanopyMaterial?.SetShaderParameter(UniformSphereCenter, sphereCenter);
+            _radialMushroomMaterial?.SetShaderParameter(UniformSphereCenter, sphereCenter);
+            _radialCrystalSpireMaterial = _radialCrystalSpireMultiMeshInst?.MaterialOverride as ShaderMaterial;
+            _floraFxNodesInitialized = true;
         }
-        _radialAmethystGeodeMaterial?.SetShaderParameter(UniformSimTime, simTime);
-        _radialVentHeatWaveMaterial?.SetShaderParameter(UniformSimTime, simTime);
+
+        ulong simTick = _radialHollowSnapshot.LastTick;
+        bool simTimeChanged = simTick != _lastFloraFxSimTick;
+        float simTime = simTick * Chimera.Core.Common.SimulationConstants.FixedMicroDeltaTime;
+        if (simTimeChanged)
+        {
+            _lastFloraFxSimTick = simTick;
+            _radialCrystalSpireMaterial?.SetShaderParameter(UniformSimTime, simTime);
+            _radialAmethystGeodeMaterial?.SetShaderParameter(UniformSimTime, simTime);
+            _radialVentHeatWaveMaterial?.SetShaderParameter(UniformSimTime, simTime);
+        }
+
+        bool startupUnfilled = !_grassAndDetailNodesInitialized ||
+            (_radialLeafCardMultiMesh != null && _radialLeafCardMultiMesh.VisibleInstanceCount == 0 && _lod0LeafTreeSlotCount > 0) ||
+            (_radialGrassLod0Mm != null && _radialGrassLod0Mm.VisibleInstanceCount == 0);
+        long fxStartTicks = System.Diagnostics.Stopwatch.GetTimestamp();
+        long fxBudgetTicks = (long)((startupUnfilled ? 0.60 : 0.20) * System.Diagnostics.Stopwatch.Frequency / 1000.0);
+        long fxDeadlineTicks = fxStartTicks + fxBudgetTicks;
 
         UpdateMushroomLightPoolUnsafe(camPos);
-        UpdateRadialSelfLightPoolUnsafe(camPos, simTime);
+        UpdateRadialSelfLightPoolUnsafe(camPos, simTime, simTimeChanged);
         UpdateRadialReflectionProbesUnsafe(camPos, playerPos, sphereCenter);
         UpdateRadialVentHeatWavesUnsafe(camPos);
-        UpdateRadialLeafCardsUnsafe(camPos);
-        UpdateAmethystMistUnsafe(camPos, sphereCenter);
-        UpdateRadialGrassAndDetailUnsafe(camPos, sphereCenter);
-        SyncRadialCreatureAndUnderstoryShadowsAndMotionUnsafe(sphereCenter);
+
+        bool leafBusyBefore = _leafCardSliceInProgress;
+        UpdateRadialLeafCardsUnsafe(camPos, fxDeadlineTicks);
+        bool leafRanHeavy = leafBusyBefore || _leafCardSliceInProgress;
+
+        bool mistRanHeavy = false;
+        if ((!leafRanHeavy || startupUnfilled) && System.Diagnostics.Stopwatch.GetTimestamp() < fxDeadlineTicks)
+        {
+            bool mistBusyBefore = _amethystMistSliceInProgress;
+            UpdateAmethystMistUnsafe(camPos, sphereCenter, fxDeadlineTicks);
+            mistRanHeavy = mistBusyBefore || _amethystMistSliceInProgress;
+        }
+        bool allowGrassHeavy = !_grassAndDetailNodesInitialized ||
+            ((!leafRanHeavy && !mistRanHeavy || startupUnfilled) && System.Diagnostics.Stopwatch.GetTimestamp() < fxDeadlineTicks);
+        UpdateRadialGrassAndDetailUnsafe(camPos, sphereCenter, simTimeChanged, allowGrassHeavy, fxDeadlineTicks);
+        if (!_radialAllShadowsShadersSynced)
+        {
+            SyncRadialCreatureAndUnderstoryShadowsAndMotionUnsafe(sphereCenter);
+        }
     }
 
     private void EnsureAmethystCrystalSlotsScannedUnsafe()
@@ -242,7 +431,8 @@ public partial class MainWorld
             Name = "RadialForegroundLeafCards",
             Multimesh = _radialLeafCardMultiMesh,
             MaterialOverride = _radialLeafCardMaterial,
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            Layers = RadialFloraFxDetailLayerMask
         };
         _radialHollowRoot!.AddChild(_radialLeafCardMultiMeshInst);
         _floraFxDirty = true;
@@ -268,6 +458,7 @@ public partial class MainWorld
             Multimesh = _radialAmethystMistMultiMesh,
             MaterialOverride = _radialAmethystMistMaterial,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            Layers = RadialFloraFxDetailLayerMask,
             ExtraCullMargin = 16.0f
         };
         _radialHollowRoot!.AddChild(_radialAmethystMistMultiMeshInst);
@@ -303,6 +494,15 @@ public partial class MainWorld
 
     private void UpdateMushroomLightPoolUnsafe(GVector3 camPos)
     {
+        if (!_mushroomLightPoolDirty &&
+            !float.IsNaN(_lastMushroomLightCamPos.X) &&
+            camPos.DistanceSquaredTo(_lastMushroomLightCamPos) < (1.25f * 1.25f))
+        {
+            return;
+        }
+        _lastMushroomLightCamPos = camPos;
+        _mushroomLightPoolDirty = false;
+
         Span<float> bestDistSq = stackalloc float[MushroomLightPoolSize];
         Span<int> bestSlots = stackalloc int[MushroomLightPoolSize];
         for (int k = 0; k < MushroomLightPoolSize; k++)
@@ -374,28 +574,33 @@ public partial class MainWorld
             int slotIdx = bestSlots[k];
             if (slotIdx < 0)
             {
-                if (light.ShadowEnabled) light.ShadowEnabled = false;
-                if (light.Visible)
+                if (_mushroomLightAssignedSlot[k] != -1)
                 {
-                    light.LightEnergy = 0.0f;
-                    light.Visible = false;
+                    _mushroomLightAssignedSlot[k] = -1;
+                    if (light.ShadowEnabled) light.ShadowEnabled = false;
+                    if (light.Visible)
+                    {
+                        light.LightEnergy = 0.0f;
+                        light.Visible = false;
+                    }
                 }
                 continue;
             }
 
             ref readonly RadialFloraHarvestSlot slot = ref _radialFloraSlots[slotIdx];
-            GVector3 up = new(slot.UpDir.X, slot.UpDir.Y, slot.UpDir.Z);
-            if (up.LengthSquared() < 1e-6f) up = GVector3.Up;
-
             float dist = MathF.Sqrt(bestDistSq[k]);
             float t = Math.Clamp((dist - MushroomLightFadeStartMeters) / (MushroomLightFadeEndMeters - MushroomLightFadeStartMeters), 0.0f, 1.0f);
             float fade = 1.0f - (t * t * (3.0f - 2.0f * t));
 
             if (fade <= 0.01f)
             {
-                if (light.ShadowEnabled) light.ShadowEnabled = false;
-                light.LightEnergy = 0.0f;
-                light.Visible = false;
+                if (_mushroomLightAssignedSlot[k] != -1 || light.Visible)
+                {
+                    _mushroomLightAssignedSlot[k] = -1;
+                    if (light.ShadowEnabled) light.ShadowEnabled = false;
+                    light.LightEnergy = 0.0f;
+                    light.Visible = false;
+                }
                 continue;
             }
 
@@ -413,81 +618,145 @@ public partial class MainWorld
                 light.ShadowEnabled = false;
             }
 
+            bool slotChanged = _mushroomLightAssignedSlot[k] != slotIdx;
             if (slot.Archetype == RadialFloraArchetype.AmethystCrystalSpire)
             {
-                GVector3 rootPos = slot.SecondarySlot >= 0
-                    ? slot.BaseSecondaryTransform.Origin
-                    : new GVector3(slot.RootPos.X, slot.RootPos.Y, slot.RootPos.Z);
-                float undersideOffset = Math.Clamp(slot.TrunkHeight * 0.36f, 0.75f, 2.40f);
-                light.Position = rootPos + up * undersideOffset;
-                light.OmniRange = Math.Clamp(8.5f + slot.TrunkHeight * 0.75f, 9.5f, 14.5f);
-                light.OmniAttenuation = 1.35f;
-                light.LightColor = new GColor(
-                    Math.Clamp(slot.BaseTint.R * 1.34f, 0.60f, 1.0f),
-                    Math.Clamp(slot.BaseTint.G * 1.05f, 0.18f, 0.52f),
-                    Math.Clamp(slot.BaseTint.B * 1.15f, 0.86f, 1.0f));
+                if (slotChanged)
+                {
+                    GVector3 up = new(slot.UpDir.X, slot.UpDir.Y, slot.UpDir.Z);
+                    if (up.LengthSquared() < 1e-6f) up = GVector3.Up;
+                    GVector3 rootPos = slot.SecondarySlot >= 0
+                        ? slot.BaseSecondaryTransform.Origin
+                        : new GVector3(slot.RootPos.X, slot.RootPos.Y, slot.RootPos.Z);
+                    float undersideOffset = Math.Clamp(slot.TrunkHeight * 0.36f, 0.75f, 2.40f);
+                    light.Position = rootPos + up * undersideOffset;
+                    light.OmniRange = Math.Clamp(8.5f + slot.TrunkHeight * 0.75f, 9.5f, 14.5f);
+                    light.OmniAttenuation = 1.35f;
+                    light.LightColor = new GColor(
+                        Math.Clamp(slot.BaseTint.R * 1.34f, 0.60f, 1.0f),
+                        Math.Clamp(slot.BaseTint.G * 1.05f, 0.18f, 0.52f),
+                        Math.Clamp(slot.BaseTint.B * 1.15f, 0.86f, 1.0f));
+                    light.Visible = true;
+                    _mushroomLightAssignedSlot[k] = slotIdx;
+                }
                 light.LightEnergy = (0.90f + 0.42f * slot.Bioluminescence01) * fade;
             }
             else
             {
-                GVector3 rootPos = slot.TrunkSlot >= 0
-                    ? slot.BaseTrunkTransform.Origin
-                    : new GVector3(slot.RootPos.X, slot.RootPos.Y, slot.RootPos.Z);
-                GVector3 capPos = rootPos + up * (slot.TrunkHeight * 0.96f);
-                float underCapDrop = Math.Clamp(slot.TrunkHeight * 0.30f, 0.75f, 2.15f);
-                light.Position = capPos - up * underCapDrop;
-                light.OmniRange = Math.Clamp(8.5f + slot.TrunkHeight * 0.85f, 9.5f, 14.5f);
-                light.OmniAttenuation = 1.35f;
                 bool isPinkMagenta = slot.BaseTint.R > 0.35f;
                 float pinkEnergyBoost = isPinkMagenta ? 1.12f : 1.0f;
-                light.LightColor = isPinkMagenta
-                    ? new GColor(
-                        Math.Clamp(slot.BaseTint.R * 1.28f, 0.72f, 1.0f),
-                        Math.Clamp(slot.BaseTint.G * 1.06f, 0.16f, 0.52f),
-                        Math.Clamp(slot.BaseTint.B * 1.18f, 0.78f, 1.0f))
-                    : new GColor(
-                        Math.Clamp(slot.BaseTint.R * 1.18f, 0.12f, 1.0f),
-                        Math.Clamp(slot.BaseTint.G * 1.14f, 0.14f, 1.0f),
-                        Math.Clamp(slot.BaseTint.B * 1.18f, 0.22f, 1.0f));
+                if (slotChanged)
+                {
+                    GVector3 up = new(slot.UpDir.X, slot.UpDir.Y, slot.UpDir.Z);
+                    if (up.LengthSquared() < 1e-6f) up = GVector3.Up;
+                    GVector3 rootPos = slot.TrunkSlot >= 0
+                        ? slot.BaseTrunkTransform.Origin
+                        : new GVector3(slot.RootPos.X, slot.RootPos.Y, slot.RootPos.Z);
+                    GVector3 capPos = rootPos + up * (slot.TrunkHeight * 0.96f);
+                    float underCapDrop = Math.Clamp(slot.TrunkHeight * 0.30f, 0.75f, 2.15f);
+                    light.Position = capPos - up * underCapDrop;
+                    light.OmniRange = Math.Clamp(8.5f + slot.TrunkHeight * 0.85f, 9.5f, 14.5f);
+                    light.OmniAttenuation = 1.35f;
+                    light.LightColor = isPinkMagenta
+                        ? new GColor(
+                            Math.Clamp(slot.BaseTint.R * 1.28f, 0.72f, 1.0f),
+                            Math.Clamp(slot.BaseTint.G * 1.06f, 0.16f, 0.52f),
+                            Math.Clamp(slot.BaseTint.B * 1.18f, 0.78f, 1.0f))
+                        : new GColor(
+                            Math.Clamp(slot.BaseTint.R * 1.18f, 0.12f, 1.0f),
+                            Math.Clamp(slot.BaseTint.G * 1.14f, 0.14f, 1.0f),
+                            Math.Clamp(slot.BaseTint.B * 1.18f, 0.22f, 1.0f));
+                    light.Visible = true;
+                    _mushroomLightAssignedSlot[k] = slotIdx;
+                }
                 light.LightEnergy = (0.96f * pinkEnergyBoost + 0.47f * slot.Bioluminescence01) * fade;
             }
-
-            light.Visible = true;
         }
     }
 
-    private void UpdateRadialLeafCardsUnsafe(GVector3 camPos)
+    private void UpdateRadialLeafCardsUnsafe(GVector3 camPos, long fxDeadlineTicks)
     {
         if (_radialLeafCardMultiMesh == null) return;
 
-        bool anyWatchedFelled = false;
-        for (int w = 0; w < _activeLod0TreeWatchCount; w++)
+        Camera3D? cam = _cameraController?.Camera ?? GetViewport()?.GetCamera3D();
+        GVector3 camFwd = cam != null ? -cam.GlobalTransform.Basis.Z.Normalized() : _lastLeafCardCamFwd;
+
+        if (_floraFxDirty)
         {
-            int sIdx = _activeLod0TreeWatch[w];
-            if ((uint)sIdx >= (uint)_radialActiveFloraCount || _radialFloraSlots[sIdx].State != RadialFloraHarvestState.Intact)
+            _leafCardSliceInProgress = false;
+        }
+
+        if (!_leafCardSliceInProgress)
+        {
+            bool anyWatchedFelled = false;
+            for (int w = 0; w < _activeLod0TreeWatchCount; w++)
             {
-                anyWatchedFelled = true;
-                break;
+                int sIdx = _activeLod0TreeWatch[w];
+                if ((uint)sIdx >= (uint)_radialActiveFloraCount || _radialFloraSlots[sIdx].State != RadialFloraHarvestState.Intact)
+                {
+                    anyWatchedFelled = true;
+                    break;
+                }
             }
+
+            bool camTurned = cam != null && camFwd.Dot(_lastLeafCardCamFwd) < 0.935f;
+
+            if (!_floraFxDirty && !anyWatchedFelled && !camTurned &&
+                camPos.DistanceSquaredTo(_lastLeafCardCamPos) < (LeafCardRebuildHysteresisMeters * LeafCardRebuildHysteresisMeters))
+            {
+                return;
+            }
+
+            _lastLeafCardCamPos = camPos;
+            _lastLeafCardCamFwd = camFwd;
+            _floraFxDirty = false;
+            _leafCardSliceInProgress = true;
+            _leafCardSliceNextTreeIdx = 0;
+            _leafCardSliceCardIdx = 0;
+            _leafCardSliceWatchCount = 0;
+            _leafCardSliceCamPos = camPos;
+            _leafCardSliceCamFwd = camFwd;
+            _leafCardSliceMinBounds = new GVector3(float.MaxValue, float.MaxValue, float.MaxValue);
+            _leafCardSliceMaxBounds = new GVector3(float.MinValue, float.MinValue, float.MinValue);
         }
 
-        if (!_floraFxDirty && !anyWatchedFelled && camPos.DistanceSquaredTo(_lastLeafCardCamPos) < (LeafCardRebuildHysteresisMeters * LeafCardRebuildHysteresisMeters))
+        long startTicks = System.Diagnostics.Stopwatch.GetTimestamp();
+        double budgetMs = _radialLeafCardMultiMesh.VisibleInstanceCount == 0 ? 0.55 : 0.18;
+        long localDeadline = startTicks + (long)(budgetMs * System.Diagnostics.Stopwatch.Frequency / 1000.0);
+        long deadlineTicks = Math.Min(localDeadline, fxDeadlineTicks);
+
+        bool hasFrustum = cam != null;
+        Span<Plane> frustum = stackalloc Plane[5];
+        if (hasFrustum)
         {
-            return;
+            ExtractZeroAllocFrustumPlanes(cam!, frustum);
         }
-
-        _lastLeafCardCamPos = camPos;
-        _floraFxDirty = false;
-        _activeLod0TreeWatchCount = 0;
-
+        GVector3 sliceCamPos = _leafCardSliceCamPos;
+        System.Numerics.Vector3 sCamPos = new(sliceCamPos.X, sliceCamPos.Y, sliceCamPos.Z);
         float maxDistSq = Lod0LeafDistanceMeters * Lod0LeafDistanceMeters;
-        int cardIdx = 0;
+        const float nearKeepSq = 28.0f * 28.0f;
+        int cardIdx = _leafCardSliceCardIdx;
         int activeCount = _radialActiveFloraCount;
-        GVector3 minBounds = new(float.MaxValue, float.MaxValue, float.MaxValue);
-        GVector3 maxBounds = new(float.MinValue, float.MinValue, float.MinValue);
+        GVector3 minBounds = _leafCardSliceMinBounds;
+        GVector3 maxBounds = _leafCardSliceMaxBounds;
+        int i = _leafCardSliceNextTreeIdx;
+        int treesSinceBudgetCheck = 0;
+        bool processedAny = false;
 
-        for (int i = 0; i < _lod0LeafTreeSlotCount && cardIdx < MaxLod0LeafCards; i++)
+        for (; i < _lod0LeafTreeSlotCount && cardIdx < MaxLod0LeafCards; i++)
         {
+            if (processedAny && (treesSinceBudgetCheck & 3) == 0 &&
+                System.Diagnostics.Stopwatch.GetTimestamp() >= deadlineTicks)
+            {
+                _leafCardSliceNextTreeIdx = i;
+                _leafCardSliceCardIdx = cardIdx;
+                _leafCardSliceMinBounds = minBounds;
+                _leafCardSliceMaxBounds = maxBounds;
+                return;
+            }
+            treesSinceBudgetCheck++;
+            processedAny = true;
+
             int slotIdx = _lod0LeafTreeSlots[i];
             if ((uint)slotIdx >= (uint)activeCount) continue;
             ref readonly RadialFloraHarvestSlot slot = ref _radialFloraSlots[slotIdx];
@@ -508,12 +777,32 @@ public partial class MainWorld
             };
             GVector3 canopyCenter = rootPos + up * (slot.TrunkHeight * canopyCenterFactor);
 
-            float dSq = canopyCenter.DistanceSquaredTo(camPos);
+            float dSq = canopyCenter.DistanceSquaredTo(sliceCamPos);
             if (dSq > maxDistSq) continue;
 
-            if (_activeLod0TreeWatchCount < MaxActiveLod0LeafTrees)
+            if (hasFrustum && dSq > nearKeepSq)
             {
-                _activeLod0TreeWatch[_activeLod0TreeWatchCount++] = slotIdx;
+                // Generous margin (+24 deg equivalent) so smooth turns up to 20 deg never pop
+                float padR = slot.CanopyRadius * 1.8f + 16.0f;
+                bool inView = true;
+                for (int p = 0; p < 5; p++)
+                {
+                    if (frustum[p].DistanceTo(canopyCenter) < -padR)
+                    {
+                        inView = false;
+                        break;
+                    }
+                }
+                if (!inView) continue;
+                if (dSq > (120.0f * 120.0f) && IsSphereOccludedByConcaveHiZ(sCamPos, new System.Numerics.Vector3(canopyCenter.X, canopyCenter.Y, canopyCenter.Z), padR))
+                {
+                    continue;
+                }
+            }
+
+            if (_leafCardSliceWatchCount < MaxActiveLod0LeafTrees)
+            {
+                _activeLod0TreeWatchStaging[_leafCardSliceWatchCount++] = slotIdx;
             }
 
             float dist = MathF.Sqrt(dSq);
@@ -559,7 +848,7 @@ public partial class MainWorld
                 GVector3 cardPos = canopyCenter + radialH * ringRadius + up * vertOffset;
 
                 GVector3 sphereN = (cardPos - canopyCenter + up * (slot.CanopyRadius * 0.18f)).Normalized();
-                GVector3 toCam = (camPos - cardPos).Normalized();
+                GVector3 toCam = (sliceCamPos - cardPos).Normalized();
                 GVector3 cardZ = (sphereN * 0.62f + toCam * 0.38f).Normalized();
                 if (cardZ.LengthSquared() < 1e-6f) cardZ = sphereN;
 
@@ -585,7 +874,7 @@ public partial class MainWorld
                     sphereN.Y * 0.5f + 0.5f,
                     sphereN.Z * 0.5f + 0.5f,
                     phase01);
-                AaaGrassSystem.WriteMultiMeshInstance(_radialLeafCardBuffer, cardIdx++, in cardBasis, in cardPos, in cardCol, in customData);
+                AaaGrassSystem.WriteMultiMeshInstance(_radialLeafCardStagingBuffer, cardIdx++, in cardBasis, in cardPos, in cardCol, in customData);
 
                 if (cardPos.X < minBounds.X) minBounds.X = cardPos.X;
                 if (cardPos.Y < minBounds.Y) minBounds.Y = cardPos.Y;
@@ -594,7 +883,22 @@ public partial class MainWorld
                 if (cardPos.Y > maxBounds.Y) maxBounds.Y = cardPos.Y;
                 if (cardPos.Z > maxBounds.Z) maxBounds.Z = cardPos.Z;
             }
+
+            if (System.Diagnostics.Stopwatch.GetTimestamp() >= deadlineTicks &&
+                (i + 1) < _lod0LeafTreeSlotCount && cardIdx < MaxLod0LeafCards)
+            {
+                _leafCardSliceNextTreeIdx = i + 1;
+                _leafCardSliceCardIdx = cardIdx;
+                _leafCardSliceMinBounds = minBounds;
+                _leafCardSliceMaxBounds = maxBounds;
+                return;
+            }
         }
+
+        _leafCardSliceInProgress = false;
+        (_radialLeafCardBuffer, _radialLeafCardStagingBuffer) = (_radialLeafCardStagingBuffer, _radialLeafCardBuffer);
+        (_activeLod0TreeWatch, _activeLod0TreeWatchStaging) = (_activeLod0TreeWatchStaging, _activeLod0TreeWatch);
+        _activeLod0TreeWatchCount = _leafCardSliceWatchCount;
 
         _radialLeafCardMultiMesh.VisibleInstanceCount = cardIdx;
         if (cardIdx > 0)
@@ -605,413 +909,139 @@ public partial class MainWorld
         }
         else
         {
-            _radialLeafCardMultiMesh.CustomAabb = new Aabb(camPos, GVector3.One);
+            _radialLeafCardMultiMesh.CustomAabb = new Aabb(sliceCamPos, GVector3.One);
         }
     }
 
-    private ShaderMaterial CreateRadialMushroomShaderMaterial(GVector3 sphereCenter)
-        => CreateRadialMushroomShaderMaterialV2(sphereCenter);
-
-    private static ShaderMaterial CreateRadialBasaltVentShaderMaterial()
-        => CreateRadialBasaltVentShaderMaterialV2();
-
-    private void EnsureRadialReflectionProbesInitialized()
-    {
-        if (_radialHollowRoot == null || !IsInstanceValid(_radialHollowRoot)) return;
-        if (_radialHeroReflectionOrb == null || !IsInstanceValid(_radialHeroReflectionOrb))
-        {
-            _radialHeroReflectionOrb = new ReflectionProbe
-            {
-                Name = "RadialHeroCarriedReflectionOrb",
-                Size = new GVector3(28f, 20f, 28f),
-                BlendDistance = 6f,
-                BoxProjection = true,
-                AmbientMode = ReflectionProbe.AmbientModeEnum.Environment,
-                EnableShadows = false,
-                UpdateMode = ReflectionProbe.UpdateModeEnum.Once
-            };
-            _radialHollowRoot.AddChild(_radialHeroReflectionOrb);
-        }
-        for (int i = 0; i < MaxRadialLocalReflectionOrbs; i++)
-        {
-            if (_radialLocalReflectionOrbs[i] != null && IsInstanceValid(_radialLocalReflectionOrbs[i])) continue;
-            _radialLocalReflectionOrbs[i] = new ReflectionProbe
-            {
-                Name = $"RadialLocalReflectionOrb_{i}",
-                Size = new GVector3(18f, 14f, 18f),
-                BlendDistance = 4.5f,
-                BoxProjection = true,
-                AmbientMode = ReflectionProbe.AmbientModeEnum.Environment,
-                EnableShadows = false,
-                UpdateMode = ReflectionProbe.UpdateModeEnum.Once,
-                Visible = false
-            };
-            _radialLocalOrbRefreshPos[i] = new GVector3(float.NaN, 0f, 0f);
-            _radialHollowRoot.AddChild(_radialLocalReflectionOrbs[i]);
-        }
-    }
-
-    private void UpdateRadialReflectionProbesUnsafe(GVector3 camPos, System.Numerics.Vector3 playerPos, GVector3 sphereCenter)
-    {
-        Span<float> bestDistSq = stackalloc float[MaxRadialLocalReflectionOrbs];
-        Span<int> bestSlots = stackalloc int[MaxRadialLocalReflectionOrbs];
-        for (int k = 0; k < MaxRadialLocalReflectionOrbs; k++)
-        {
-            bestDistSq[k] = 110.0f * 110.0f;
-            bestSlots[k] = -1;
-        }
-
-        int activeCount = _radialActiveFloraCount;
-        for (int i = 0; i < _amethystCrystalSlotCount; i++)
-        {
-            int slotIdx = _amethystCrystalSlots[i];
-            if ((uint)slotIdx >= (uint)activeCount) continue;
-            ref readonly RadialFloraHarvestSlot slot = ref _radialFloraSlots[slotIdx];
-            if (slot.State != RadialFloraHarvestState.Intact) continue;
-            GVector3 pos = slot.SecondarySlot >= 0 ? slot.BaseSecondaryTransform.Origin : new GVector3(slot.RootPos.X, slot.RootPos.Y, slot.RootPos.Z);
-            float dSq = pos.DistanceSquaredTo(camPos);
-            if (dSq >= bestDistSq[MaxRadialLocalReflectionOrbs - 1]) continue;
-            int ins = MaxRadialLocalReflectionOrbs - 1;
-            while (ins > 0 && dSq < bestDistSq[ins - 1])
-            {
-                bestDistSq[ins] = bestDistSq[ins - 1];
-                bestSlots[ins] = bestSlots[ins - 1];
-                ins--;
-            }
-            bestDistSq[ins] = dSq;
-            bestSlots[ins] = slotIdx;
-        }
-
-        int activeOrbs = 0;
-        for (int k = 0; k < MaxRadialLocalReflectionOrbs; k++)
-        {
-            ReflectionProbe? orb = _radialLocalReflectionOrbs[k];
-            if (orb == null || !IsInstanceValid(orb)) continue;
-            int slotIdx = bestSlots[k];
-            if (slotIdx < 0)
-            {
-                orb.Visible = false;
-                continue;
-            }
-
-            ref readonly RadialFloraHarvestSlot slot = ref _radialFloraSlots[slotIdx];
-            GVector3 up = new(slot.UpDir.X, slot.UpDir.Y, slot.UpDir.Z);
-            up = up.LengthSquared() > 1e-6f ? up.Normalized() : GVector3.Up;
-            GVector3 rootPos = slot.SecondarySlot >= 0 ? slot.BaseSecondaryTransform.Origin : new GVector3(slot.RootPos.X, slot.RootPos.Y, slot.RootPos.Z);
-            GVector3 targetPos = rootPos + up * Math.Clamp(slot.TrunkHeight * 0.45f, 1.0f, 3.0f);
-            orb.GlobalPosition = targetPos;
-            orb.AmbientColor = new GColor(Math.Clamp(slot.BaseTint.R * 1.15f, 0.45f, 1f), Math.Clamp(slot.BaseTint.G * 0.85f, 0.16f, 0.52f), Math.Clamp(slot.BaseTint.B * 1.12f, 0.78f, 1f));
-            orb.Visible = true;
-            activeOrbs++;
-            if (float.IsNaN(_radialLocalOrbRefreshPos[k].X) || targetPos.DistanceSquaredTo(_radialLocalOrbRefreshPos[k]) > 4.0f)
-            {
-                _radialLocalOrbRefreshPos[k] = targetPos;
-                orb.UpdateMode = ReflectionProbe.UpdateModeEnum.Once;
-            }
-        }
-
-        if (_radialHeroReflectionOrb != null && IsInstanceValid(_radialHeroReflectionOrb))
-        {
-            GVector3 pPos = new(playerPos.X, playerPos.Y, playerPos.Z);
-            GVector3 toCenter = sphereCenter - pPos;
-            GVector3 up = toCenter.LengthSquared() > 1e-4f ? toCenter.Normalized() : GVector3.Up;
-            GVector3 orbPos = pPos + up * 1.45f;
-            _radialHeroReflectionOrb.GlobalPosition = orbPos;
-            float rSum = 0.25f, gSum = 0.28f, bSum = 0.36f, wSum = 1.0f;
-            for (int k = 0; k < MaxRadialLocalReflectionOrbs; k++)
-            {
-                ReflectionProbe? local = _radialLocalReflectionOrbs[k];
-                if (local == null || !local.Visible) continue;
-                float w = 6.0f / (4.0f + orbPos.DistanceSquaredTo(local.GlobalPosition));
-                rSum += local.AmbientColor.R * w;
-                gSum += local.AmbientColor.G * w;
-                bSum += local.AmbientColor.B * w;
-                wSum += w;
-            }
-            _radialHeroReflectionOrb.AmbientColor = new GColor(rSum / wSum, gSum / wSum, bSum / wSum);
-            _radialHeroReflectionOrb.Intensity = Math.Clamp(0.95f + activeOrbs * 0.06f, 0.95f, 1.35f);
-            if (float.IsNaN(_lastRadialHeroProbeRefreshPos.X) || orbPos.DistanceSquaredTo(_lastRadialHeroProbeRefreshPos) > 6.25f)
-            {
-                _lastRadialHeroProbeRefreshPos = orbPos;
-                _radialHeroReflectionOrb.UpdateMode = ReflectionProbe.UpdateModeEnum.Once;
-            }
-        }
-    }
-
-    private void EnsureRadialVentHeatWaveInitialized()
-    {
-        if (_radialHollowRoot == null || !IsInstanceValid(_radialHollowRoot)) return;
-        if (_radialVentHeatWaveInst != null && IsInstanceValid(_radialVentHeatWaveInst)) return;
-        _radialVentHeatWaveMaterial = CreateRadialHeatWaveShaderMaterial(22.0f, 82.0f, 1.15f, 0.0095f, 2.1f);
-        _radialVentHeatWaveMultiMesh = new MultiMesh
-        {
-            TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
-            InstanceCount = MaxRadialHeatWavePlumes,
-            VisibleInstanceCount = 0,
-            Mesh = BuildCwHeatWavePlumeMesh(0.85f, 1.35f, 2.6f, 10)
-        };
-        _radialVentHeatWaveInst = new MultiMeshInstance3D
-        {
-            Name = "RadialBasaltVentHeatWaves",
-            Multimesh = _radialVentHeatWaveMultiMesh,
-            MaterialOverride = _radialVentHeatWaveMaterial,
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
-        };
-        _radialHollowRoot.AddChild(_radialVentHeatWaveInst);
-    }
-
-    private void UpdateRadialVentHeatWavesUnsafe(GVector3 camPos)
-    {
-        if (_radialVentHeatWaveMultiMesh == null) return;
-        if (_lastVentHeatWaveAnchorCount == _basaltVentAnchorCount &&
-            !float.IsNaN(_lastVentHeatWaveCamPos.X) &&
-            camPos.DistanceSquaredTo(_lastVentHeatWaveCamPos) < 9.0f)
-        {
-            return;
-        }
-        _lastVentHeatWaveAnchorCount = _basaltVentAnchorCount;
-        _lastVentHeatWaveCamPos = camPos;
-
-        Span<float> bestDistSq = stackalloc float[MaxRadialHeatWavePlumes];
-        Span<int> bestIndices = stackalloc int[MaxRadialHeatWavePlumes];
-        for (int k = 0; k < MaxRadialHeatWavePlumes; k++)
-        {
-            bestDistSq[k] = 82.0f * 82.0f;
-            bestIndices[k] = -1;
-        }
-
-        for (int i = 0; i < _basaltVentAnchorCount; i++)
-        {
-            ref readonly RadialGlowAnchor a = ref _basaltVentAnchors[i];
-            float dSq = a.Pos.DistanceSquaredTo(camPos);
-            if (dSq >= bestDistSq[MaxRadialHeatWavePlumes - 1]) continue;
-            int ins = MaxRadialHeatWavePlumes - 1;
-            while (ins > 0 && dSq < bestDistSq[ins - 1])
-            {
-                bestDistSq[ins] = bestDistSq[ins - 1];
-                bestIndices[ins] = bestIndices[ins - 1];
-                ins--;
-            }
-            bestDistSq[ins] = dSq;
-            bestIndices[ins] = i;
-        }
-
-        int vis = 0;
-        for (int k = 0; k < MaxRadialHeatWavePlumes; k++)
-        {
-            int idx = bestIndices[k];
-            if (idx < 0) continue;
-            ref readonly RadialGlowAnchor a = ref _basaltVentAnchors[idx];
-            GVector3 up = a.Up.LengthSquared() > 1e-6f ? a.Up.Normalized() : GVector3.Up;
-            GVector3 refFwd = MathF.Abs(up.Y) < 0.9f ? GVector3.Forward : GVector3.Right;
-            GVector3 right = refFwd.Cross(up).Normalized();
-            GVector3 fwd = right.Cross(up).Normalized();
-            float sXZ = Math.Clamp(a.Radius * 1.10f, 0.85f, 3.2f);
-            float sY = Math.Clamp(a.Height * 0.55f, 0.95f, 3.8f);
-            Basis basis = new Basis(right, up, fwd).ScaledLocal(new GVector3(sXZ, sY, sXZ));
-            _radialVentHeatWaveMultiMesh.SetInstanceTransform(vis++, new Transform3D(basis, a.Pos + up * (a.Height * 0.62f)));
-        }
-        _radialVentHeatWaveMultiMesh.VisibleInstanceCount = vis;
-    }
-
-    private void EnsureRadialSelfLightPoolInitialized()
-    {
-        if (_radialHollowRoot == null || !IsInstanceValid(_radialHollowRoot)) return;
-        for (int i = 0; i < MaxRadialSelfLights; i++)
-        {
-            if (_radialSelfLightPool[i] != null && IsInstanceValid(_radialSelfLightPool[i])) continue;
-            var l = new OmniLight3D
-            {
-                Name = $"RadialParitySelfLight_{i}",
-                ShadowEnabled = false,
-                OmniRange = 13.0f,
-                OmniAttenuation = 1.35f,
-                LightEnergy = 0.0f,
-                LightBakeMode = Light3D.BakeMode.Disabled,
-                Visible = false
-            };
-            _radialHollowRoot.AddChild(l);
-            _radialSelfLightPool[i] = l;
-        }
-    }
-
-    private void UpdateRadialSelfLightPoolUnsafe(GVector3 camPos, float simTime)
-    {
-        Span<float> bestDistSq = stackalloc float[MaxRadialSelfLights];
-        Span<GVector3> bestPos = stackalloc GVector3[MaxRadialSelfLights];
-        Span<GColor> bestCol = stackalloc GColor[MaxRadialSelfLights];
-        Span<float> bestRange = stackalloc float[MaxRadialSelfLights];
-        Span<float> bestEnergy = stackalloc float[MaxRadialSelfLights];
-        for (int k = 0; k < MaxRadialSelfLights; k++)
-        {
-            bestDistSq[k] = 56.0f * 56.0f;
-            bestEnergy[k] = -1.0f;
-        }
-
-        static void TryInsert(
-            GVector3 targetCamPos,
-            GVector3 pos,
-            GColor col,
-            float range,
-            float energy,
-            Span<float> bestDistSq,
-            Span<GVector3> bestPos,
-            Span<GColor> bestCol,
-            Span<float> bestRange,
-            Span<float> bestEnergy)
-        {
-            float dSq = pos.DistanceSquaredTo(targetCamPos);
-            if (dSq >= bestDistSq[MaxRadialSelfLights - 1]) return;
-            int ins = MaxRadialSelfLights - 1;
-            while (ins > 0 && dSq < bestDistSq[ins - 1])
-            {
-                bestDistSq[ins] = bestDistSq[ins - 1];
-                bestPos[ins] = bestPos[ins - 1];
-                bestCol[ins] = bestCol[ins - 1];
-                bestRange[ins] = bestRange[ins - 1];
-                bestEnergy[ins] = bestEnergy[ins - 1];
-                ins--;
-            }
-            bestDistSq[ins] = dSq;
-            bestPos[ins] = pos;
-            bestCol[ins] = col;
-            bestRange[ins] = range;
-            bestEnergy[ins] = energy;
-        }
-
-        for (int i = 0; i < _basaltVentAnchorCount; i++)
-        {
-            ref readonly RadialGlowAnchor a = ref _basaltVentAnchors[i];
-            GVector3 pos = a.Pos + a.Up * Math.Clamp(a.Height * 0.80f, 0.9f, 3.2f);
-            float pulse = 0.85f + 0.20f * MathF.Sin(simTime * 2.4f + i * 0.9f);
-            TryInsert(camPos, pos, new GColor(1.0f, 0.42f, 0.10f), Math.Clamp(10.0f + a.Height * 1.1f, 11.0f, 18.0f), 1.45f * pulse, bestDistSq, bestPos, bestCol, bestRange, bestEnergy);
-        }
-
-        int activeCount = _radialActiveFloraCount;
-        for (int i = 0; i < _amethystCrystalSlotCount; i++)
-        {
-            int slotIdx = _amethystCrystalSlots[i];
-            if ((uint)slotIdx >= (uint)activeCount) continue;
-            ref readonly RadialFloraHarvestSlot slot = ref _radialFloraSlots[slotIdx];
-            if (slot.State != RadialFloraHarvestState.Intact) continue;
-            GVector3 up = new(slot.UpDir.X, slot.UpDir.Y, slot.UpDir.Z);
-            if (up.LengthSquared() < 1e-6f) up = GVector3.Up;
-            GVector3 rootPos = slot.SecondarySlot >= 0 ? slot.BaseSecondaryTransform.Origin : new GVector3(slot.RootPos.X, slot.RootPos.Y, slot.RootPos.Z);
-            GVector3 pos = rootPos + up * Math.Clamp(slot.TrunkHeight * 0.48f, 0.9f, 2.8f);
-            float pulse = 0.82f + 0.18f * MathF.Sin(simTime * 2.1f + slotIdx * 0.7f);
-            TryInsert(camPos, pos, new GColor(0.68f, 0.28f, 0.98f), Math.Clamp(9.0f + slot.TrunkHeight * 0.8f, 10.0f, 16.0f), 1.15f * pulse, bestDistSq, bestPos, bestCol, bestRange, bestEnergy);
-        }
-
-        for (int i = 0; i < _radialSporeMoteCount; i++)
-        {
-            GVector3 pos = _radialSporeMotePositions[i];
-            float pulse = 0.76f + 0.24f * MathF.Sin(simTime * 2.2f + i * 1.3f);
-            TryInsert(camPos, pos, _radialSporeMoteColors[i], 9.0f, 0.85f * pulse, bestDistSq, bestPos, bestCol, bestRange, bestEnergy);
-        }
-
-        for (int k = 0; k < MaxRadialSelfLights; k++)
-        {
-            OmniLight3D? l = _radialSelfLightPool[k];
-            if (l == null || !IsInstanceValid(l)) continue;
-            if (bestEnergy[k] <= 0.0f)
-            {
-                if (l.Visible) { l.LightEnergy = 0.0f; l.Visible = false; }
-                continue;
-            }
-            float dist = MathF.Sqrt(bestDistSq[k]);
-            float fade = 1.0f - Math.Clamp((dist - 36.0f) / 20.0f, 0.0f, 1.0f);
-            if (fade <= 0.01f)
-            {
-                l.LightEnergy = 0.0f;
-                l.Visible = false;
-                continue;
-            }
-            l.GlobalPosition = bestPos[k];
-            l.LightColor = bestCol[k];
-            l.OmniRange = bestRange[k];
-            l.LightEnergy = bestEnergy[k] * fade;
-            l.Visible = true;
-        }
-    }
-
-    private void UpdateAmethystMistUnsafe(GVector3 camPos, GVector3 sphereCenter)
+    private void UpdateAmethystMistUnsafe(GVector3 camPos, GVector3 sphereCenter, long fxDeadlineTicks)
     {
         if (_radialAmethystMistMultiMesh == null) return;
 
-        if (!_amethystMistDirty && camPos.DistanceSquaredTo(_lastAmethystMistCamPos) < (3.5f * 3.5f))
+        if (_amethystMistDirty)
         {
-            return;
+            _amethystMistSliceInProgress = false;
         }
 
-        _lastAmethystMistCamPos = camPos;
-        _amethystMistDirty = false;
-
-        GVector3 camOffset = camPos - sphereCenter;
-        float camOffsetLenSq = camOffset.LengthSquared();
-        if (camOffsetLenSq < 1e-4f)
+        if (!_amethystMistSliceInProgress)
         {
-            _radialAmethystMistMultiMesh.VisibleInstanceCount = 0;
-            return;
-        }
-
-        float innerR = _radialHollowConfig.InnerRadius;
-        float waterTableR = innerR + 0.18f;
-        GVector3 camDir = camOffset / MathF.Sqrt(camOffsetLenSq);
-        float absX = MathF.Abs(camDir.X);
-        float absY = MathF.Abs(camDir.Y);
-        float absZ = MathF.Abs(camDir.Z);
-
-        int domAxis;
-        float domSign;
-        float camA;
-        float camB;
-        if (absX >= absY && absX >= absZ)
-        {
-            domAxis = 0;
-            domSign = camDir.X >= 0.0f ? 1.0f : -1.0f;
-            camA = camOffset.Y;
-            camB = camOffset.Z;
-        }
-        else if (absY >= absZ)
-        {
-            domAxis = 1;
-            domSign = camDir.Y >= 0.0f ? 1.0f : -1.0f;
-            camA = camOffset.X;
-            camB = camOffset.Z;
-        }
-        else
-        {
-            domAxis = 2;
-            domSign = camDir.Z >= 0.0f ? 1.0f : -1.0f;
-            camA = camOffset.X;
-            camB = camOffset.Y;
-        }
-
-        int baseA = (int)MathF.Floor(camA / AmethystMistGridCellMeters);
-        int baseB = (int)MathF.Floor(camB / AmethystMistGridCellMeters);
-        float maxDistSq = AmethystMistMaxDistanceMeters * AmethystMistMaxDistanceMeters;
-        ulong seedSalt = _radialHollowConfig.Seed ^ 0xA3E74D19C82B510FUL;
-        int mistIdx = 0;
-
-        for (int dA = -AmethystMistGridHalfCells; dA <= AmethystMistGridHalfCells && mistIdx < MaxAmethystMistVolumes; dA++)
-        {
-            int iA = baseA + dA;
-            for (int dB = -AmethystMistGridHalfCells; dB <= AmethystMistGridHalfCells && mistIdx < MaxAmethystMistVolumes; dB++)
+            if (!_amethystMistDirty && camPos.DistanceSquaredTo(_lastAmethystMistCamPos) < (3.5f * 3.5f))
             {
+                return;
+            }
+
+            _lastAmethystMistCamPos = camPos;
+            _amethystMistDirty = false;
+
+            GVector3 camOffset = camPos - sphereCenter;
+            float camOffsetLenSq = camOffset.LengthSquared();
+            if (camOffsetLenSq < 1e-4f)
+            {
+                _radialAmethystMistMultiMesh.VisibleInstanceCount = 0;
+                return;
+            }
+
+            float innerR = _radialHollowConfig.InnerRadius;
+            float waterTableR = innerR + 0.18f;
+            GVector3 camDir = camOffset / MathF.Sqrt(camOffsetLenSq);
+            float absX = MathF.Abs(camDir.X);
+            float absY = MathF.Abs(camDir.Y);
+            float absZ = MathF.Abs(camDir.Z);
+
+            int initDomAxis;
+            float initDomSign;
+            float initCamA;
+            float initCamB;
+            if (absX >= absY && absX >= absZ)
+            {
+                initDomAxis = 0;
+                initDomSign = camDir.X >= 0.0f ? 1.0f : -1.0f;
+                initCamA = camOffset.Y;
+                initCamB = camOffset.Z;
+            }
+            else if (absY >= absZ)
+            {
+                initDomAxis = 1;
+                initDomSign = camDir.Y >= 0.0f ? 1.0f : -1.0f;
+                initCamA = camOffset.X;
+                initCamB = camOffset.Z;
+            }
+            else
+            {
+                initDomAxis = 2;
+                initDomSign = camDir.Z >= 0.0f ? 1.0f : -1.0f;
+                initCamA = camOffset.X;
+                initCamB = camOffset.Y;
+            }
+
+            _amethystMistSliceInProgress = true;
+            _amethystMistSliceNextDa = -AmethystMistGridHalfCells;
+            _amethystMistSliceNextDb = -AmethystMistGridHalfCells;
+            _amethystMistSliceBaseA = (int)MathF.Floor(initCamA / AmethystMistGridCellMeters);
+            _amethystMistSliceBaseB = (int)MathF.Floor(initCamB / AmethystMistGridCellMeters);
+            _amethystMistSliceDomAxis = initDomAxis;
+            _amethystMistSliceDomSign = initDomSign;
+            _amethystMistSliceCamA = initCamA;
+            _amethystMistSliceCamB = initCamB;
+            _amethystMistSliceInnerR = innerR;
+            _amethystMistSliceWaterTableR = waterTableR;
+            _amethystMistSliceSeedSalt = _radialHollowConfig.Seed ^ 0xA3E74D19C82B510FUL;
+            _amethystMistSliceCamPos = camPos;
+            _amethystMistSliceSphereCenter = sphereCenter;
+            _amethystMistSliceIdx = 0;
+        }
+
+        long startTicks = System.Diagnostics.Stopwatch.GetTimestamp();
+        double budgetMs = _radialAmethystMistMultiMesh.VisibleInstanceCount == 0 ? 0.35 : 0.16;
+        long localDeadline = startTicks + (long)(budgetMs * System.Diagnostics.Stopwatch.Frequency / 1000.0);
+        long deadlineTicks = Math.Min(localDeadline, fxDeadlineTicks);
+
+        int baseA = _amethystMistSliceBaseA;
+        int baseB = _amethystMistSliceBaseB;
+        int domAxis = _amethystMistSliceDomAxis;
+        float domSign = _amethystMistSliceDomSign;
+        float camA2 = _amethystMistSliceCamA;
+        float camB2 = _amethystMistSliceCamB;
+        float innerR2 = _amethystMistSliceInnerR;
+        float waterTableR2 = _amethystMistSliceWaterTableR;
+        ulong seedSalt = _amethystMistSliceSeedSalt;
+        GVector3 sliceCamPos = _amethystMistSliceCamPos;
+        GVector3 sliceSphereCenter = _amethystMistSliceSphereCenter;
+        float maxDistSq = AmethystMistMaxDistanceMeters * AmethystMistMaxDistanceMeters;
+        int mistIdx = _amethystMistSliceIdx;
+        int cellsChecked = 0;
+
+        for (; _amethystMistSliceNextDa <= AmethystMistGridHalfCells && mistIdx < MaxAmethystMistVolumes; _amethystMistSliceNextDa++, _amethystMistSliceNextDb = -AmethystMistGridHalfCells)
+        {
+            int iA = baseA + _amethystMistSliceNextDa;
+            for (int dB = _amethystMistSliceNextDb; dB <= AmethystMistGridHalfCells && mistIdx < MaxAmethystMistVolumes; dB++)
+            {
+                if (cellsChecked > 0 && (cellsChecked & 3) == 0 &&
+                    System.Diagnostics.Stopwatch.GetTimestamp() >= deadlineTicks)
+                {
+                    _amethystMistSliceNextDb = dB;
+                    _amethystMistSliceIdx = mistIdx;
+                    return;
+                }
+                cellsChecked++;
+
                 int iB = baseB + dB;
                 ulong h = MixAmethystMistHash(seedSalt, domAxis, domSign > 0.0f ? 1 : 0, iA, iB);
                 float u0 = (h & 0xFFFFUL) / 65535.0f;
                 float u1 = ((h >> 16) & 0xFFFFUL) / 65535.0f;
+                float cA = (iA + 0.14f + 0.72f * u0) * AmethystMistGridCellMeters;
+                float cB = (iB + 0.14f + 0.72f * u1) * AmethystMistGridCellMeters;
+                float dCA = cA - camA2;
+                float dCB = cB - camB2;
+                if ((dCA * dCA) + (dCB * dCB) > maxDistSq) continue;
+
+                float remSq = (innerR2 * innerR2) - (cA * cA) - (cB * cB);
+                if (remSq <= 1.0f) continue;
+
                 float u2 = ((h >> 32) & 0xFFFFUL) / 65535.0f;
                 float u3 = ((h >> 48) & 0xFFFFUL) / 65535.0f;
                 ulong h2 = SplitMixMist64(h ^ 0x9E3779B97F4A7C15UL);
                 float u4 = (h2 & 0xFFFFUL) / 65535.0f;
                 float u5 = ((h2 >> 16) & 0xFFFFUL) / 65535.0f;
-
-                float cA = (iA + 0.14f + 0.72f * u0) * AmethystMistGridCellMeters;
-                float cB = (iB + 0.14f + 0.72f * u1) * AmethystMistGridCellMeters;
-                float remSq = (innerR * innerR) - (cA * cA) - (cB * cB);
-                if (remSq <= 1.0f) continue;
 
                 float cDom = domSign * MathF.Sqrt(remSq);
                 System.Numerics.Vector3 rawOffset = domAxis switch
@@ -1030,10 +1060,10 @@ public partial class MainWorld
                 if (biome != HollowBiomeKind.AmethystCrystalGrove) continue;
 
                 float localR = HollowSphereGenerator.EvaluateLocalInnerRadius(in _radialHollowConfig, cellDir);
-                if (localR > waterTableR) continue;
+                if (localR > waterTableR2) continue;
 
-                GVector3 groundPos = sphereCenter + new GVector3(cellDir.X * localR, cellDir.Y * localR, cellDir.Z * localR);
-                float distSq = groundPos.DistanceSquaredTo(camPos);
+                GVector3 groundPos = sliceSphereCenter + new GVector3(cellDir.X * localR, cellDir.Y * localR, cellDir.Z * localR);
+                float distSq = groundPos.DistanceSquaredTo(sliceCamPos);
                 if (distSq > maxDistSq) continue;
 
                 float dist = MathF.Sqrt(distSq);
@@ -1100,7 +1130,7 @@ public partial class MainWorld
             GVector3 rootPos = slot.SecondarySlot >= 0
                 ? slot.BaseSecondaryTransform.Origin
                 : new GVector3(slot.RootPos.X, slot.RootPos.Y, slot.RootPos.Z);
-            float distSq = rootPos.DistanceSquaredTo(camPos);
+            float distSq = rootPos.DistanceSquaredTo(sliceCamPos);
             if (distSq > maxDistSq) continue;
 
             float dist = MathF.Sqrt(distSq);
@@ -1130,7 +1160,14 @@ public partial class MainWorld
                 hueMix01: 0.72f);
         }
 
+        _amethystMistSliceInProgress = false;
+        _amethystMistSliceIdx = mistIdx;
+        (_amethystMistBuffer, _amethystMistStagingBuffer) = (_amethystMistStagingBuffer, _amethystMistBuffer);
         _radialAmethystMistMultiMesh.VisibleInstanceCount = mistIdx;
+        if (mistIdx > 0)
+        {
+            RenderingServer.MultimeshSetBuffer(_radialAmethystMistMultiMesh.GetRid(), _amethystMistBuffer);
+        }
     }
 
     private void EmitAmethystMistInstance(
@@ -1163,14 +1200,12 @@ public partial class MainWorld
             1.000f,
             0.52f);
 
-        _radialAmethystMistMultiMesh.SetInstanceTransform(mistIdx, new Transform3D(basis, centerPos));
-        _radialAmethystMistMultiMesh.SetInstanceColor(mistIdx, col);
-        _radialAmethystMistMultiMesh.SetInstanceCustomData(mistIdx, new GColor(
+        GColor customData = new(
             heightNorm01,
             phase01,
             density01,
-            distFade));
-        mistIdx++;
+            distFade);
+        AaaGrassSystem.WriteMultiMeshInstance(_amethystMistStagingBuffer, mistIdx++, in basis, in centerPos, in col, in customData);
     }
 
     private static ulong MixAmethystMistHash(ulong seedSalt, int domAxis, int domSignBit, int iA, int iB)
@@ -1227,129 +1262,5 @@ public partial class MainWorld
             new GVector2(0f, 0f), new GVector2(1f, 1f), new GVector2(0f, 1f));
 
         return st.Commit();
-    }
-
-    private void EnsureRadialSurfaceBouldersUpdatedUnsafe(GVector3 sphereCenter)
-    {
-        if (_radialFloraField == null || _radialHollowRoot == null) return;
-        ReadOnlySpan<RadialSurfaceBoulder> boulders = _radialFloraField.AllBoulders;
-        int count = boulders.Length;
-        _radialSurfaceBoulderMaterial ??= CreateRadialSurfaceBoulderShaderMaterial(sphereCenter);
-        _radialSurfaceBoulderMaterial.SetShaderParameter(UniformSphereCenter, sphereCenter);
-        int cap = Math.Max(1, count);
-        if (_radialSurfaceBoulderMultiMeshInst == null || !IsInstanceValid(_radialSurfaceBoulderMultiMeshInst))
-            (_radialSurfaceBoulderMultiMesh, _radialSurfaceBoulderMultiMeshInst) = CreateRadialFloraLayer(
-                "RadialSurfaceBoulders", cap, BuildCraggySurfaceBoulderMesh(), _radialSurfaceBoulderMaterial);
-        if (_radialSurfaceBoulderMultiMesh != null && _radialSurfaceBoulderMultiMesh.InstanceCount < cap) _radialSurfaceBoulderMultiMesh.InstanceCount = cap;
-        for (int i = 0; i < count; i++)
-        {
-            ref readonly RadialSurfaceBoulder b = ref boulders[i];
-            GVector3 up = new GVector3(b.UpDirection.X, b.UpDirection.Y, b.UpDirection.Z).Normalized();
-            GVector3 fwd = new(b.ForwardDirection.X, b.ForwardDirection.Y, b.ForwardDirection.Z);
-            GVector3 right = fwd.Cross(up);
-            if (right.LengthSquared() < 1e-6f) right = up.Cross(MathF.Abs(up.Y) < 0.9f ? GVector3.Up : GVector3.Right);
-            right = right.Normalized();
-            GVector3 orthoFwd = right.Cross(up).Normalized();
-            GVector3 scale = new(MathF.Max(0.15f, b.ScaleMeters.X), MathF.Max(0.15f, b.ScaleMeters.Y), MathF.Max(0.15f, b.ScaleMeters.Z));
-            GVector3 pos = new GVector3(b.Position.X, b.Position.Y, b.Position.Z) + up * (scale.Y * 0.44f - b.EmbedDepthMeters);
-            _radialSurfaceBoulderMultiMesh!.SetInstanceTransform(i, new Transform3D(new Basis(right, up, orthoFwd).ScaledLocal(scale), pos));
-            System.Numerics.Vector3 rgb = VoxelColorPalette.GetBaseColor(b.Material);
-            float shade = b.IsClusterRock ? 0.91f : 1.03f;
-            _radialSurfaceBoulderMultiMesh.SetInstanceColor(i, new GColor(Math.Clamp(rgb.X * shade, 0f, 1f), Math.Clamp(rgb.Y * shade, 0f, 1f), Math.Clamp(rgb.Z * shade, 0f, 1f), 1.0f));
-        }
-        _radialSurfaceBoulderMultiMesh!.VisibleInstanceCount = count;
-    }
-
-    private static ShaderMaterial CreateRadialSurfaceBoulderShaderMaterial(GVector3 sphereCenter)
-    {
-        var mat = new ShaderMaterial
-        {
-            Shader = new Shader
-            {
-                Code = """
-                    shader_type spatial;
-                    render_mode cull_back, depth_draw_opaque;
-                    uniform vec3 u_sphere_center = vec3(0.0);
-                    varying vec3 v_world_pos;
-                    varying vec3 v_world_n;
-                    varying vec3 v_radial_up;
-                    float hash31(vec3 p) {
-                        p = fract(p * 0.1031);
-                        p += dot(p, p.yzx + 33.33);
-                        return fract((p.x + p.y) * p.z);
-                    }
-                    float rock_noise(vec3 p) {
-                        vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-                        return mix(mix(mix(hash31(i), hash31(i + vec3(1,0,0)), f.x), mix(hash31(i + vec3(0,1,0)), hash31(i + vec3(1,1,0)), f.x), f.y),
-                                   mix(mix(hash31(i + vec3(0,0,1)), hash31(i + vec3(1,0,1)), f.x), mix(hash31(i + vec3(0,1,1)), hash31(i + vec3(1,1,1)), f.x), f.y), f.z);
-                    }
-                    float rock_fbm4(vec3 p) {
-                        float ridge = 1.0 - abs(rock_noise(p * 2.45) * 2.0 - 1.0);
-                        return rock_noise(p) * 0.44 + rock_noise(p * 2.17) * 0.24 + rock_noise(p * 4.63) * 0.14 + rock_noise(p * 9.81) * 0.08 + ridge * 0.10;
-                    }
-                    void vertex() {
-                        vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-                        v_world_pos = w;
-                        v_world_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
-                        v_radial_up = normalize(u_sphere_center - w);
-                    }
-                    void fragment() {
-                        vec3 p = v_world_pos * 1.85;
-                        vec3 wn = normalize(v_world_n);
-                        vec3 t = normalize(cross(abs(wn.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), wn));
-                        vec3 b = normalize(cross(wn, t));
-                        float h0 = rock_fbm4(p);
-                        float hx = rock_fbm4(p + t * 0.08);
-                        float hz = rock_fbm4(p + b * 0.08);
-                        vec3 w_pert = normalize(wn + t * ((h0 - hx) * 2.15) + b * ((h0 - hz) * 2.15));
-                        NORMAL = normalize((VIEW_MATRIX * vec4(w_pert, 0.0)).xyz);
-                        float strata = 0.84 + 0.28 * rock_noise(v_world_pos * vec3(1.4, 5.2, 1.4));
-                        float top_moss = smoothstep(0.52, 0.86, dot(w_pert, normalize(v_radial_up))) * smoothstep(0.42, 0.76, h0);
-                        vec3 rock_col = COLOR.rgb * strata * (0.82 + 0.34 * h0);
-                        ALBEDO = mix(rock_col, rock_col * vec3(0.62, 0.78, 0.48), top_moss * 0.32);
-                        ROUGHNESS = 0.88;
-                        SPECULAR = 0.14;
-                    }
-                    """
-            }
-        };
-        mat.SetShaderParameter(UniformSphereCenter, sphereCenter);
-        return mat;
-    }
-
-    private void SyncRadialCreatureAndUnderstoryShadowsAndMotionUnsafe(GVector3 sphereCenter)
-    {
-        EnsureCastShadowOn(_radialGrazerMultiMeshInst); EnsureCastShadowOn(_radialTitanGrazerMultiMeshInst);
-        EnsureCastShadowOn(_radialPredatorMultiMeshInst); EnsureCastShadowOn(_radialWyrmMultiMeshInst);
-        EnsureCastShadowOn(_radialStalkerMultiMeshInst); EnsureCastShadowOn(_radialSkyMantaInst);
-        EnsureCastShadowOff(_radialLeafCardMultiMeshInst);
-        EnsureCastShadowOff(_radialFernMultiMeshInst); EnsureCastShadowOff(_radialSmallCactiMultiMeshInst);
-        EnsureCastShadowOff(_radialSmallMushroomsMultiMeshInst); EnsureCastShadowOff(_radialVolcanicRosetteMultiMeshInst);
-        EnsureCastShadowOff(_radialRootMoundMultiMeshInst); EnsureCastShadowOff(_radialDropPodMultiMeshInst);
-        EnsureCastShadowOff(_radialSurfaceBoulderMultiMeshInst); EnsureCastShadowOff(_radialAmethystGeodeMultiMeshInst);
-
-        UpgradeRadialCreatureShaderOnce(_radialGrazerMultiMeshInst, ref _upgradedGrazerMatId);
-        UpgradeRadialCreatureShaderOnce(_radialTitanGrazerMultiMeshInst, ref _upgradedTitanGrazerMatId);
-        UpgradeRadialCreatureShaderOnce(_radialPredatorMultiMeshInst, ref _upgradedPredatorMatId);
-        UpgradeRadialCreatureShaderOnce(_radialWyrmMultiMeshInst, ref _upgradedWyrmMatId);
-        UpgradeRadialCreatureShaderOnce(_radialStalkerMultiMeshInst, ref _upgradedStalkerMatId);
-        UpgradeRadialSkyMantaShaderOnce();
-        UpgradeRadialSporeMoteShaderOnce(sphereCenter);
-        PatchRadialVineShaderOnce();
-        PatchRadialMushroomShaderOnce(_radialMushroomMaterial, ref _upgradedMushroomMatId);
-        if (_radialSmallMushroomsMultiMeshInst?.MaterialOverride is ShaderMaterial sm && !ReferenceEquals(sm, _radialMushroomMaterial))
-            PatchRadialMushroomShaderOnce(sm, ref _upgradedSmallMushroomMatId);
-    }
-
-    private static void EnsureCastShadowOn(MultiMeshInstance3D? inst)
-    {
-        if (inst != null && IsInstanceValid(inst) && inst.CastShadow != GeometryInstance3D.ShadowCastingSetting.On)
-            inst.CastShadow = GeometryInstance3D.ShadowCastingSetting.On;
-    }
-
-    private static void EnsureCastShadowOff(MultiMeshInstance3D? inst)
-    {
-        if (inst != null && IsInstanceValid(inst) && inst.CastShadow != GeometryInstance3D.ShadowCastingSetting.Off)
-            inst.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
     }
 }

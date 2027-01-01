@@ -535,7 +535,7 @@ public sealed class RadialStructuralScanner
                             in well);
                     }
 
-                    if (!grounded && useBorderAnchors)
+                    if (!grounded && useBorderAnchors && MaterialRegistry.GetCategory(v.Material) != MaterialCategory.Soil)
                     {
                         if ((dx == 0 && IsRadiallyGrounded(world, wx - 1, wy, wz, in well)) ||
                             (dx == sx - 1 && IsRadiallyGrounded(world, wx + 1, wy, wz, in well)) ||

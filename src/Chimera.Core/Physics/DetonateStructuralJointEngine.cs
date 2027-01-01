@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Chimera.Core.Common;
 using Chimera.Core.Contracts;
+using Chimera.Core.Macro.Items;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Simulation;
 using Chimera.Core.Voxels;
@@ -51,6 +52,7 @@ public struct StructuralBody
     public uint BodyGeneration;         // Incremented on spawn / ring-recycle so presenters never serve stale meshes
     public byte SleepTicks;
     public bool IsSleeping;
+    public bool IsMinedBigChunk;
     public SheathPropArchetype SheathArchetype;
     public float SheathCurvature01;
     public IsotropicMicroVoxelGrid MicroGrid;
@@ -121,6 +123,7 @@ public struct MicroDebrisParticle
     public bool IsActive;
     public bool IsSleeping;
     public bool WasInFluid;
+    public bool IsOversizedBigChunk;
 }
 
 /// <summary>
@@ -2195,7 +2198,8 @@ public sealed partial class DetonateStructuralJointEngine : ISimulationTickable
         in MicroVoxelBrick8x8x8 islandBrick,
         Vector3 initialVelocity,
         MaterialId material,
-        float moisture01 = 0.0f)
+        float moisture01 = 0.0f,
+        bool isMinedBigChunk = false)
     {
         int popCount = islandBrick.PopCount();
         if (popCount <= 0) return -1;
@@ -2249,10 +2253,256 @@ public sealed partial class DetonateStructuralJointEngine : ISimulationTickable
             InitialMicroVoxelCount = isoGrid.TotalCapacity,
             MicroVoxelCount = popCount,
             BodyGeneration = ++_bodyGenerationCounter,
+            IsMinedBigChunk = isMinedBigChunk,
             MicroGrid = isoGrid
         };
         MicroMeshRevision++;
         return id;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool IsHardRockOreOrGemMaterial(MaterialId material)
+    {
+        if (material == MaterialId.None) return false;
+        MaterialCategory cat = MaterialRegistry.GetCategory(material);
+        return SmoothVoxelSdfEvaluator.IsRockCategory(cat) ||
+               cat == MaterialCategory.Ore ||
+               cat == MaterialCategory.Gem;
+    }
+
+    /// <summary>
+    /// Builds a jagged/faceted 8x8x8 rock or crystal chunk brick on the stack (0-byte GC)
+    /// for detached big chunks produced by mining hard stone, ores, and gems.
+    /// </summary>
+    public static MicroVoxelBrick8x8x8 CreateFacetedRockChunkBrick(MaterialId material)
+    {
+        MicroVoxelBrick8x8x8 brick = default;
+        MaterialCategory cat = MaterialRegistry.GetCategory(material);
+        bool isCrystal = cat == MaterialCategory.Gem || material == MaterialId.RockObsidian;
+        float radiusSq = isCrystal ? 11.5f : 13.0f;
+
+        for (int y = 1; y <= 6; y++)
+        {
+            float dy = y - 3.5f;
+            for (int z = 1; z <= 6; z++)
+            {
+                float dz = z - 3.5f;
+                for (int x = 1; x <= 6; x++)
+                {
+                    float dx = x - 3.5f;
+                    float metric = isCrystal
+                        ? (MathF.Abs(dx) + MathF.Abs(dy) + MathF.Abs(dz)) * 2.15f
+                        : (dx * dx) + (dy * dy) + (dz * dz);
+                    if (metric <= radiusSq)
+                    {
+                        brick.SetSubVoxel(x, y, z, true);
+                    }
+                }
+            }
+        }
+        return brick;
+    }
+
+    /// <summary>
+    /// Breaks out small orb-collectible micro-debris chunks and, for hard rock/ore/gem materials,
+    /// spawns a breakable physical big chunk (<see cref="SpawnDetachedMicroIslandBody"/>) that the Collector Orb
+    /// leaves for the player to collect directly or shatter with a pickaxe strike. Zero steady-state GC.
+    /// </summary>
+    public int EmitMinedChunksFromStrike(
+        Vector3 worldOrigin,
+        Vector3 strikeImpulseVelocity,
+        MaterialId material,
+        int smallChunkCount,
+        bool spawnBigChunk,
+        out int bigChunkBodyId,
+        float moisture01 = 0.0f)
+    {
+        bigChunkBodyId = -1;
+        int clampedSmall = Math.Clamp(smallChunkCount, 0, 32);
+        if (clampedSmall > 0)
+        {
+            EmitTerrainMicroDebris(worldOrigin, strikeImpulseVelocity, material, clampedSmall);
+        }
+
+        if (spawnBigChunk && IsHardRockOreOrGemMaterial(material))
+        {
+            MicroVoxelBrick8x8x8 chunkBrick = CreateFacetedRockChunkBrick(material);
+            Vector3 launchVel = new(
+                strikeImpulseVelocity.X * 0.45f,
+                MathF.Max(1.4f, strikeImpulseVelocity.Y + 1.4f),
+                strikeImpulseVelocity.Z * 0.45f);
+            bigChunkBodyId = SpawnDetachedMicroIslandBody(
+                worldOrigin,
+                in chunkBrick,
+                launchVel,
+                material,
+                moisture01,
+                isMinedBigChunk: true);
+        }
+
+        return clampedSmall;
+    }
+
+    public int CountActiveBigChunks()
+    {
+        int count = 0;
+        for (int i = 0; i < _bodyCount; i++)
+        {
+            ref readonly StructuralBody b = ref _bodies[i];
+            if (b.IsActive && !b.IsStaticAnchor && (b.IsMinedBigChunk || (b.MicroVoxelCount >= 13 && IsHardRockOreOrGemMaterial(b.Material))))
+            {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    public bool TryGetActiveBigChunk(int bodyId, out Vector3 position, out MaterialId material, out int microVoxelCount)
+    {
+        if ((uint)bodyId < (uint)_bodyCount)
+        {
+            ref readonly StructuralBody b = ref _bodies[bodyId];
+            if (b.IsActive && !b.IsStaticAnchor && (b.IsMinedBigChunk || b.MicroVoxelCount >= 13))
+            {
+                position = b.Position;
+                material = b.Material;
+                microVoxelCount = b.MicroVoxelCount;
+                return true;
+            }
+        }
+        position = Vector3.Zero;
+        material = MaterialId.None;
+        microVoxelCount = 0;
+        return false;
+    }
+
+    public int FindNearestBigChunk(Vector3 origin, float maxRadiusMeters, out Vector3 chunkPosition, out MaterialId material)
+    {
+        float bestDistSq = maxRadiusMeters * maxRadiusMeters;
+        int bestId = -1;
+        chunkPosition = Vector3.Zero;
+        material = MaterialId.None;
+
+        for (int i = 0; i < _bodyCount; i++)
+        {
+            ref readonly StructuralBody b = ref _bodies[i];
+            if (!b.IsActive || b.IsStaticAnchor) continue;
+            if (!b.IsMinedBigChunk && (b.MicroVoxelCount < 13 || !IsHardRockOreOrGemMaterial(b.Material))) continue;
+
+            float dSq = Vector3.DistanceSquared(origin, b.Position);
+            if (dSq <= bestDistSq)
+            {
+                bestDistSq = dSq;
+                bestId = i;
+                chunkPosition = b.Position;
+                material = b.Material;
+            }
+        }
+
+        return bestId;
+    }
+
+    /// <summary>
+    /// Lets the player pick up a detached big rock/ore/gem chunk directly into <see cref="MaterialBagOfHolding"/>.
+    /// Zero steady-state GC.
+    /// </summary>
+    public bool TryCollectBigChunkToBag(
+        int bodyId,
+        MaterialBagOfHolding materialBag,
+        out MaterialId collectedMaterial,
+        out int depositedUnits)
+    {
+        collectedMaterial = MaterialId.None;
+        depositedUnits = 0;
+        if (materialBag == null || (uint)bodyId >= (uint)_bodyCount) return false;
+
+        ref StructuralBody b = ref _bodies[bodyId];
+        if (!b.IsActive || b.IsStaticAnchor) return false;
+        if (!b.IsMinedBigChunk && b.MicroVoxelCount < 13) return false;
+        if (!MaterialBagOfHolding.CanAcceptMaterial(b.Material)) return false;
+
+        int units = Math.Clamp(Math.Max(4, b.MicroVoxelCount / 16), 4, 32);
+        if (!materialBag.TryDepositMaterial(b.Material, units)) return false;
+
+        collectedMaterial = b.Material;
+        depositedUnits = units;
+        b.IsActive = false;
+        b.IsSleeping = false;
+        b.IsMinedBigChunk = false;
+        MicroMeshRevision++;
+        return true;
+    }
+
+    /// <summary>
+    /// Reach-validated overload allowing the player to hand-collect a nearby detached big chunk into <see cref="MaterialBagOfHolding"/>.
+    /// </summary>
+    public bool TryCollectBigChunkToBag(
+        int bodyId,
+        Vector3 collectorPosition,
+        float maxReachMeters,
+        MaterialBagOfHolding materialBag,
+        out MaterialId collectedMaterial,
+        out int depositedUnits)
+    {
+        collectedMaterial = MaterialId.None;
+        depositedUnits = 0;
+        if ((uint)bodyId >= (uint)_bodyCount) return false;
+        ref readonly StructuralBody b = ref _bodies[bodyId];
+        if (!b.IsActive || b.IsStaticAnchor) return false;
+        if (Vector3.DistanceSquared(collectorPosition, b.Position) > maxReachMeters * maxReachMeters) return false;
+        return TryCollectBigChunkToBag(bodyId, materialBag, out collectedMaterial, out depositedUnits);
+    }
+
+    /// <summary>
+    /// Pickaxe strike on a detached big rock/ore/gem chunk: shatters it into smaller collectible chunks
+    /// (<see cref="EmitTerrainMicroDebris"/>) that the Collector Orb can vacuum. Zero steady-state GC.
+    /// </summary>
+    public bool TryStrikeBigChunkToShatter(
+        int bodyId,
+        Vector3 strikeImpulseVelocity,
+        out int emittedSmallChunks,
+        int smallChunkCount = 12)
+    {
+        emittedSmallChunks = 0;
+        if ((uint)bodyId >= (uint)_bodyCount) return false;
+
+        ref StructuralBody b = ref _bodies[bodyId];
+        if (!b.IsActive || b.IsStaticAnchor || b.Material == MaterialId.None) return false;
+        if (!b.IsMinedBigChunk && b.MicroVoxelCount < 13) return false;
+
+        int count = Math.Clamp(smallChunkCount > 0 ? smallChunkCount : Math.Max(8, b.MicroVoxelCount / 16), 4, 32);
+        Vector3 shatterPos = b.Position;
+        MaterialId mat = b.Material;
+
+        b.IsActive = false;
+        b.IsSleeping = false;
+        b.IsMinedBigChunk = false;
+        MicroMeshRevision++;
+
+        EmitTerrainMicroDebris(shatterPos, strikeImpulseVelocity, mat, count);
+        emittedSmallChunks = count;
+        return true;
+    }
+
+    /// <summary>
+    /// Strikes the nearest detached big chunk within <paramref name="maxReachMeters"/> of <paramref name="strikeOrigin"/>
+    /// to shatter it into orb-collectible small chunks. Zero steady-state GC.
+    /// </summary>
+    public bool TryStrikeNearestBigChunkToShatter(
+        Vector3 strikeOrigin,
+        float maxReachMeters,
+        Vector3 strikeImpulseVelocity,
+        out int struckBodyId,
+        out int emittedSmallChunks,
+        int smallChunkCount = 12)
+    {
+        struckBodyId = FindNearestBigChunk(strikeOrigin, maxReachMeters, out _, out _);
+        if (struckBodyId < 0)
+        {
+            emittedSmallChunks = 0;
+            return false;
+        }
+        return TryStrikeBigChunkToShatter(struckBodyId, strikeImpulseVelocity, out emittedSmallChunks, smallChunkCount);
     }
 
     private void EmitDebrisBurst(Vector3 origin, Vector3 baseVelocity, MaterialId material, int count)
@@ -2300,7 +2550,10 @@ public sealed partial class DetonateStructuralJointEngine : ISimulationTickable
 
     public bool TryGetActiveDebris(int index, out Vector3 position, out MaterialId material)
     {
-        if ((uint)index < (uint)_debris.Length && _debris[index].IsActive)
+        if ((uint)index < (uint)_debris.Length &&
+            _debris[index].IsActive &&
+            !_debris[index].IsOversizedBigChunk &&
+            _debris[index].ScaleMeters < 0.48f)
         {
             position = _debris[index].Position;
             material = _debris[index].Material;
@@ -2325,8 +2578,8 @@ public sealed partial class DetonateStructuralJointEngine : ISimulationTickable
         for (int i = 0; i < _debris.Length; i++)
         {
             ref readonly MicroDebrisParticle p = ref _debris[i];
-            if (!p.IsActive || p.Material == MaterialId.None) continue;
-            if (p.Material == MaterialId.LiquidWater || p.Material == MaterialId.LiquidMagma) continue;
+            if (!p.IsActive || p.IsOversizedBigChunk || p.ScaleMeters >= 0.48f) continue;
+            if (p.Material == MaterialId.None || p.Material == MaterialId.LiquidWater || p.Material == MaterialId.LiquidMagma) continue;
 
             float dSq = Vector3.DistanceSquared(origin, p.Position);
             if (dSq <= bestDistSq)

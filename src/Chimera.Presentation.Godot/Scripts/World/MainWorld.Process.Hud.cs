@@ -17,6 +17,26 @@ public partial class MainWorld
     private string _lastCommanderPointerHudText = string.Empty;
     private byte _lastCommanderPointerHudAccent;
 
+    private int _lastMinimalHotbarSlot = int.MinValue;
+    private string? _lastMinimalHotbarActiveName;
+    private string? _lastMinimalHotbarItemName;
+    private string? _lastMinimalHotbarItemDesc;
+    private bool _lastMinimalHotbarCreativeMode;
+
+    private bool _lastCompassValid;
+    private bool _lastCompassWasHollow;
+    private int _lastCompassX;
+    private int _lastCompassY;
+    private int _lastCompassZ;
+    private int _lastCompassElvenSector = int.MinValue;
+    private int _lastCompassHollowSunCentis = int.MinValue;
+    private byte _lastCompassHollowSunClass;
+    private int _lastCompassHollowGrazers = -1;
+    private int _lastCompassHollowPredators = -1;
+    private int _lastCompassHollowWaterVol = -1;
+    private bool _lastCompassHollowRidden;
+    private bool _lastCompassHollowInWater;
+
     /// <summary>Shows or hides the crosshair and the architect menu.</summary>
     private void UpdateCrosshairAndArchitectMenu()
     {
@@ -175,13 +195,30 @@ public partial class MainWorld
     /// <summary>Updates the minimal hotbar label.</summary>
     private void UpdateMinimalHotbarLabel(string activeName)
     {
-        if (_minimalHotbarLabel != null)
+        if (_minimalHotbarLabel == null) return;
+
+        bool creative = GameManager.IsCreativeMode;
+        string? hudItemName = _tactileHotbarHud?.ActiveItem.Name;
+        string? hudItemDesc = _tactileHotbarHud?.ActiveItem.Description;
+        if (_activeHotbarSlot == _lastMinimalHotbarSlot &&
+            creative == _lastMinimalHotbarCreativeMode &&
+            string.Equals(activeName, _lastMinimalHotbarActiveName, StringComparison.Ordinal) &&
+            string.Equals(hudItemName, _lastMinimalHotbarItemName, StringComparison.Ordinal) &&
+            string.Equals(hudItemDesc, _lastMinimalHotbarItemDesc, StringComparison.Ordinal))
         {
-            string itemDesc = _tactileHotbarHud != null ? $"{_tactileHotbarHud.ActiveItem.Name} ({_tactileHotbarHud.ActiveItem.Description})" : activeName;
-            string invPrompt = GameManager.IsCreativeMode ? "[E] Creative Palette" : "[E] Inventory";
-            _minimalHotbarLabel.Text =
-                $"Selected: [{_activeHotbarSlot}] {itemDesc} | [L-Click] Strike/Mine | [R-Click] Place/Use | {invPrompt} | [V/F5] Camera | [B] Beacons | [F4] Scenarios";
+            return;
         }
+
+        _lastMinimalHotbarSlot = _activeHotbarSlot;
+        _lastMinimalHotbarCreativeMode = creative;
+        _lastMinimalHotbarActiveName = activeName;
+        _lastMinimalHotbarItemName = hudItemName;
+        _lastMinimalHotbarItemDesc = hudItemDesc;
+
+        string itemDesc = _tactileHotbarHud != null ? $"{hudItemName} ({hudItemDesc})" : activeName;
+        string invPrompt = creative ? "[E] Creative Palette" : "[E] Inventory";
+        _minimalHotbarLabel.Text =
+            $"Selected: [{_activeHotbarSlot}] {itemDesc} | [L-Click] Strike/Mine | [R-Click] Place/Use | {invPrompt} | [V/F5] Camera | [B] Beacons | [F4] Scenarios";
     }
 
     /// <summary>Updates the landmark compass label across both Overworld and Hollow Earth.</summary>
@@ -196,11 +233,89 @@ public partial class MainWorld
             {
                 snap = _radialHollowSnapshot;
             }
+            var p = snap.PlayerBody.Position;
+            int px = (int)MathF.Round(MathF.Abs(p.X) < 0.5f ? 0f : p.X);
+            int py = (int)MathF.Round(MathF.Abs(p.Y) < 0.5f ? 0f : p.Y);
+            int pz = (int)MathF.Round(MathF.Abs(p.Z) < 0.5f ? 0f : p.Z);
+            int sunCentis = (int)MathF.Round(snap.PlayerSun.SunDot * 100f);
+            byte sunClass = (byte)snap.Summary.PlayerSunClassification;
+            int grazers = snap.Summary.AliveGrazers;
+            int predators = snap.Summary.AlivePredators;
+            int waterVol = snap.Summary.TotalWaterVolume;
+            bool ridden = _radialFlyingMountSnapshot.IsRidden;
+            bool inWater = snap.PlayerBody.IsInWater;
+
+            if (_lastCompassValid &&
+                _lastCompassWasHollow &&
+                px == _lastCompassX &&
+                py == _lastCompassY &&
+                pz == _lastCompassZ &&
+                sunCentis == _lastCompassHollowSunCentis &&
+                sunClass == _lastCompassHollowSunClass &&
+                grazers == _lastCompassHollowGrazers &&
+                predators == _lastCompassHollowPredators &&
+                waterVol == _lastCompassHollowWaterVol &&
+                ridden == _lastCompassHollowRidden &&
+                inWater == _lastCompassHollowInWater)
+            {
+                return;
+            }
+
+            _lastCompassValid = true;
+            _lastCompassWasHollow = true;
+            _lastCompassX = px;
+            _lastCompassY = py;
+            _lastCompassZ = pz;
+            _lastCompassHollowSunCentis = sunCentis;
+            _lastCompassHollowSunClass = sunClass;
+            _lastCompassHollowGrazers = grazers;
+            _lastCompassHollowPredators = predators;
+            _lastCompassHollowWaterVol = waterVol;
+            _lastCompassHollowRidden = ridden;
+            _lastCompassHollowInWater = inWater;
             _landmarkCompassLabel.Text = FormatRadialHollowCompassText(in snap);
             return;
         }
 
         Vector3 heroPos = _cameraController.HeroPosition;
+        int hx = (int)MathF.Round(heroPos.X);
+        int hy = (int)MathF.Round(heroPos.Y);
+        int hz = (int)MathF.Round(heroPos.Z);
+        int elvenSector = -1;
+        if (_elvenSettlement != null && _cameraController.Camera != null)
+        {
+            Vector3 to = _elvenHeartTalanPos - heroPos;
+            to.Y = 0.0f;
+            Vector3 forward = -_cameraController.Camera.GlobalTransform.Basis.Z;
+            forward.Y = 0.0f;
+            if (to.LengthSquared() < 1.0f || forward.LengthSquared() < 1e-6f)
+            {
+                elvenSector = 8;
+            }
+            else
+            {
+                float angle = MathF.Atan2((forward.X * to.Z) - (forward.Z * to.X), forward.Dot(to));
+                elvenSector = ((int)MathF.Round(angle / (MathF.PI / 4.0f)) + 8) % 8;
+            }
+        }
+
+        if (_lastCompassValid &&
+            !_lastCompassWasHollow &&
+            hx == _lastCompassX &&
+            hy == _lastCompassY &&
+            hz == _lastCompassZ &&
+            elvenSector == _lastCompassElvenSector)
+        {
+            return;
+        }
+
+        _lastCompassValid = true;
+        _lastCompassWasHollow = false;
+        _lastCompassX = hx;
+        _lastCompassY = hy;
+        _lastCompassZ = hz;
+        _lastCompassElvenSector = elvenSector;
+
         Vector3 shelterTarget = _shelterCenterPos;
         Vector3 damTarget = ResolveTestScenarioSpawn("dam") ?? _shelterCenterPos;
         Vector3 talusTarget = ResolveTestScenarioSpawn("talus") ?? _shelterCenterPos;

@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using Chimera.Core.Common;
 using Chimera.Core.Macro.Atmosphere;
@@ -25,8 +26,6 @@ namespace Chimera.Presentation.Godot.World;
 /// </summary>
 public partial class MainWorld
 {
-    private const int OwElevGridMaxStride = (48 * 2) + 2;
-
     private Node3D? _overworldGrassRoot;
     private MultiMesh? _overworldGrassLod0Mm;
     private MultiMeshInstance3D? _overworldGrassLod0Inst;
@@ -53,14 +52,32 @@ public partial class MainWorld
     private bool _owGrassRing2Dirty = true;
     private readonly float[] _owGrassBuf2 = new float[AaaGrassSystem.Lod2InstanceCapacity * AaaGrassSystem.MultiMeshFloatsPerInstance];
 
+    private struct OwGrassCachedCell
+    {
+        public int CellX;
+        public int CellZ;
+        public int VoxX;
+        public int VoxY;
+        public int VoxZ;
+        public float RootX;
+        public float RootY;
+        public float RootZ;
+        public float ContY;
+        public byte State;        // 0 = Empty/Uncached, 1 = StaticRejected, 2 = VoxelRejected, 3 = HasGrass
+        public byte GroundMat;    // (byte)MaterialId
+        public byte UsedFallback; // 1 if evaluated while chunk was unloaded
+    }
+
     private sealed class OwGrassRingSliceState
     {
         public bool InProgress;
+        public bool HasWindow;
         public int NextDx;
         public int BaseX;
         public int BaseZ;
-        public int Stride;
         public int HalfCells;
+        public int GridDim;
+        public int ElevStride;
         public float CellMeters;
         public float MinDist;
         public float MaxDist;
@@ -72,22 +89,51 @@ public partial class MainWorld
         public GVector3 MaxBounds;
         public readonly float[] StagingBuffer;
 
-        public OwGrassRingSliceState(int capacity)
+        // Toroidal elevation & cell caches (preallocated once per LOD ring, 0-byte steady-state GC)
+        public readonly OwGrassCachedCell[] Cells;
+        public readonly float[] CellData;
+        public readonly int[] ElevGx;
+        public readonly int[] ElevGz;
+        public readonly float[] ElevVal;
+
+        public OwGrassRingSliceState(int capacity, int halfCells)
         {
+            HalfCells = halfCells;
+            GridDim = (2 * halfCells) + 1;
+            ElevStride = GridDim + 1;
             StagingBuffer = new float[capacity * AaaGrassSystem.MultiMeshFloatsPerInstance];
+            Cells = new OwGrassCachedCell[GridDim * GridDim];
+            CellData = new float[GridDim * GridDim * AaaGrassSystem.MultiMeshFloatsPerInstance];
+            ElevGx = new int[ElevStride * ElevStride];
+            ElevGz = new int[ElevStride * ElevStride];
+            ElevVal = new float[ElevStride * ElevStride];
+            InvalidateCache();
+        }
+
+        public void InvalidateCache()
+        {
+            HasWindow = false;
+            InProgress = false;
+            for (int i = 0; i < Cells.Length; i++)
+            {
+                Cells[i].CellX = int.MinValue;
+                Cells[i].State = 0;
+            }
+            Array.Fill(ElevGx, int.MinValue);
         }
     }
 
-    private readonly OwGrassRingSliceState _owRingSlice0 = new(AaaGrassSystem.Lod0InstanceCapacity);
-    private readonly OwGrassRingSliceState _owRingSlice1 = new(AaaGrassSystem.Lod1InstanceCapacity);
-    private readonly OwGrassRingSliceState _owRingSlice2 = new(AaaGrassSystem.Lod2InstanceCapacity);
+    private readonly OwGrassRingSliceState _owRingSlice0 = new(AaaGrassSystem.Lod0InstanceCapacity, AaaGrassSystem.Lod0HalfCells);
+    private readonly OwGrassRingSliceState _owRingSlice1 = new(AaaGrassSystem.Lod1InstanceCapacity, AaaGrassSystem.Lod1HalfCells);
+    private readonly OwGrassRingSliceState _owRingSlice2 = new(AaaGrassSystem.Lod2InstanceCapacity, AaaGrassSystem.Lod2HalfCells);
     private int _owGrassRemeshCheckCooldown;
 
-    private readonly float[] _owElevCache = new float[OwElevGridMaxStride * OwElevGridMaxStride];
     private float _overworldGrassLastSliceY = VoxelSliceCapRenderer.SliceDisabledSentinel;
     private int _owGrassLastRemeshCount = -1;
     private int _owGrassLastLoadedChunks = -1;
-    private bool _overworldGrassDirty = true;
+    private bool _owGrassLastMesherSmooth = true;
+    private ulong _owGrassLastSeedSalt;
+    private volatile bool _overworldGrassDirty = true;
 
     private void InitializeOverworldAaaGrass()
     {
@@ -210,19 +256,30 @@ public partial class MainWorld
         if (MathF.Abs(_currentSliceY - _overworldGrassLastSliceY) > 0.1f)
         {
             _overworldGrassLastSliceY = _currentSliceY;
-            _overworldGrassDirty = true;
+            // Slice height changes only re-filter cached cells against _currentSliceY; keep toroidal cache intact.
+            _owRingSlice0.InProgress = false;
+            _owRingSlice1.InProgress = false;
+            _owRingSlice2.InProgress = false;
+            _owGrassRing0Dirty = true;
+            _owGrassRing1Dirty = true;
+            _owGrassRing2Dirty = true;
         }
 
-        if (_owGrassRemeshCheckCooldown-- <= 0)
+        int remeshSeq = Volatile.Read(ref _remeshChunkMeshCount);
+        bool remeshChanged = remeshSeq != _owGrassLastRemeshCount;
+        if (remeshChanged)
+        {
+            _owGrassLastRemeshCount = remeshSeq;
+            _owGrassLastLoadedChunks = _loadedChunkCount;
+            RevalidateAllOverworldGrassLods(checkAllChunks: true);
+        }
+        else if (_owGrassRemeshCheckCooldown-- <= 0)
         {
             _owGrassRemeshCheckCooldown = 90;
-            int remeshSeq = Volatile.Read(ref _remeshChunkMeshCount);
-            if (remeshSeq != _owGrassLastRemeshCount || _loadedChunkCount != _owGrassLastLoadedChunks)
+            if (_loadedChunkCount != _owGrassLastLoadedChunks)
             {
-                _owGrassLastRemeshCount = remeshSeq;
                 _owGrassLastLoadedChunks = _loadedChunkCount;
-                // Only LOD0 (0..36m) needs periodic remesh refresh; LOD1/LOD2 update on ring movement or slice changes.
-                _owGrassRing0Dirty = true;
+                RevalidateAllOverworldGrassLods(checkAllChunks: false);
             }
         }
 
@@ -253,28 +310,36 @@ public partial class MainWorld
         UpdateOverworldGrassUniforms(_overworldGrassLod1Mat, simTime, windDir, windStrength, heroPos, heroVel, mountPos, mountRadius, actorPos2, sunDir);
         UpdateOverworldGrassUniforms(_overworldGrassLod2Mat, simTime, windDir, windStrength, heroPos, heroVel, mountPos, mountRadius, actorPos2, sunDir);
 
-        if (_overworldGrassDirty)
+        ulong seedSalt = _config.Seed ^ 0xA3C59AC3B72D1E07UL;
+        if (_owGrassLastMesherSmooth != _initialMesherSmooth || _owGrassLastSeedSalt != seedSalt)
         {
+            _owGrassLastMesherSmooth = _initialMesherSmooth;
+            _owGrassLastSeedSalt = seedSalt;
+            InvalidateOverworldGrassCaches();
             _owGrassRing0Dirty = true;
             _owGrassRing1Dirty = true;
             _owGrassRing2Dirty = true;
             _overworldGrassDirty = false;
+        }
+        else if (_overworldGrassDirty)
+        {
+            _overworldGrassDirty = false;
+            RevalidateAllOverworldGrassLods(checkAllChunks: true);
         }
 
         CheckOwRingMoved(camPos, AaaGrassSystem.Lod0CellMeters, ref _owGrassLastBaseX0, ref _owGrassLastBaseZ0, ref _owGrassRing0Dirty);
         CheckOwRingMoved(camPos, AaaGrassSystem.Lod1CellMeters, ref _owGrassLastBaseX1, ref _owGrassLastBaseZ1, ref _owGrassRing1Dirty);
         CheckOwRingMoved(camPos, AaaGrassSystem.Lod2CellMeters, ref _owGrassLastBaseX2, ref _owGrassLastBaseZ2, ref _owGrassRing2Dirty);
 
-        ulong seedSalt = _config.Seed ^ 0xA3C59AC3B72D1E07UL;
         var climate = AlpineClimateSettings.Default;
 
-        // Time-budgeted / row-sliced ring rebuilds (<= 1.2ms/frame steady state, LOD0 priority)
+        // Time-budgeted toroidal ring updates (<= 0.8ms/frame steady state, LOD0 priority)
         if (_owGrassRing0Dirty && !_owRingSlice0.InProgress)
         {
             _owGrassRing0Dirty = false;
             BeginOverworldGrassRingSlice(
                 _owRingSlice0, camPos,
-                AaaGrassSystem.Lod0CellMeters, AaaGrassSystem.Lod0HalfCells,
+                AaaGrassSystem.Lod0CellMeters,
                 AaaGrassSystem.Lod0MinDistMeters, AaaGrassSystem.Lod0MaxDistMeters,
                 AaaGrassSystem.Lod0InstanceCapacity,
                 seedSalt ^ 0x1122334455667788UL);
@@ -284,7 +349,7 @@ public partial class MainWorld
             _owGrassRing1Dirty = false;
             BeginOverworldGrassRingSlice(
                 _owRingSlice1, camPos,
-                AaaGrassSystem.Lod1CellMeters, AaaGrassSystem.Lod1HalfCells,
+                AaaGrassSystem.Lod1CellMeters,
                 AaaGrassSystem.Lod1MinDistMeters, AaaGrassSystem.Lod1MaxDistMeters,
                 AaaGrassSystem.Lod1InstanceCapacity,
                 seedSalt ^ 0x2233445566778899UL);
@@ -294,7 +359,7 @@ public partial class MainWorld
             _owGrassRing2Dirty = false;
             BeginOverworldGrassRingSlice(
                 _owRingSlice2, camPos,
-                AaaGrassSystem.Lod2CellMeters, AaaGrassSystem.Lod2HalfCells,
+                AaaGrassSystem.Lod2CellMeters,
                 AaaGrassSystem.Lod2MinDistMeters, AaaGrassSystem.Lod2MaxDistMeters,
                 AaaGrassSystem.Lod2InstanceCapacity,
                 seedSalt ^ 0x33445566778899AAUL);
@@ -311,6 +376,32 @@ public partial class MainWorld
         else if (_owRingSlice2.InProgress)
         {
             StepOverworldGrassRingSlice(_overworldGrassLod2Mm, _owGrassBuf2, _owRingSlice2, in climate);
+        }
+    }
+
+    private void RevalidateAllOverworldGrassLods(bool checkAllChunks)
+    {
+        RevalidateOverworldGrassRing(_owRingSlice0, ref _owGrassRing0Dirty, checkAllChunks);
+        RevalidateOverworldGrassRing(_owRingSlice1, ref _owGrassRing1Dirty, checkAllChunks);
+        RevalidateOverworldGrassRing(_owRingSlice2, ref _owGrassRing2Dirty, checkAllChunks);
+    }
+
+    private void RevalidateOverworldGrassRing(OwGrassRingSliceState ring, ref bool ringDirty, bool checkAllChunks)
+    {
+        if (ring.InProgress)
+        {
+            ring.InProgress = false;
+        }
+        if (ring.HasWindow)
+        {
+            if (RevalidateRingVoxelGround(ring, checkAllChunks: checkAllChunks))
+            {
+                ringDirty = true;
+            }
+        }
+        else
+        {
+            ringDirty = true;
         }
     }
 
@@ -461,34 +552,51 @@ public partial class MainWorld
         mat.SetShaderParameter(AaaGrassSystem.UniformSunDir, sunDir);
     }
 
-    private float GetCachedOverworldElevation(int gx, int gz, int minGx, int minGz, int stride, float cellMeters)
+    private void InvalidateOverworldGrassCaches()
     {
-        int idx = (gx - minGx) * stride + (gz - minGz);
-        float cached = _owElevCache[idx];
-        if (float.IsNaN(cached))
+        _owRingSlice0.InvalidateCache();
+        _owRingSlice1.InvalidateCache();
+        _owRingSlice2.InvalidateCache();
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int WrapToroidal(int coord, int dim)
+    {
+        int m = coord % dim;
+        return m < 0 ? m + dim : m;
+    }
+
+    private float GetToroidalOverworldElevation(OwGrassRingSliceState state, int gx, int gz, float cellMeters)
+    {
+        int stride = state.ElevStride;
+        int sx = WrapToroidal(gx, stride);
+        int sz = WrapToroidal(gz, stride);
+        int idx = sx * stride + sz;
+        if (state.ElevGx[idx] == gx && state.ElevGz[idx] == gz)
         {
-            cached = _stratigraphy!.GetContinuousSurfaceElevation(gx * cellMeters, gz * cellMeters);
-            _owElevCache[idx] = cached;
+            return state.ElevVal[idx];
         }
-        return cached;
+
+        float val = _stratigraphy!.GetContinuousSurfaceElevation(gx * cellMeters, gz * cellMeters);
+        state.ElevGx[idx] = gx;
+        state.ElevGz[idx] = gz;
+        state.ElevVal[idx] = val;
+        return val;
     }
 
     private void BeginOverworldGrassRingSlice(
         OwGrassRingSliceState state,
         GVector3 camPos,
         float cellMeters,
-        int halfCells,
         float minDist,
         float maxDist,
         int maxCapacity,
         ulong seedSalt)
     {
         state.InProgress = true;
-        state.NextDx = -halfCells;
+        state.NextDx = -state.HalfCells;
         state.BaseX = (int)MathF.Floor(camPos.X / cellMeters);
         state.BaseZ = (int)MathF.Floor(camPos.Z / cellMeters);
-        state.Stride = (2 * halfCells) + 2;
-        state.HalfCells = halfCells;
         state.CellMeters = cellMeters;
         state.MinDist = minDist;
         state.MaxDist = maxDist;
@@ -498,7 +606,6 @@ public partial class MainWorld
         state.GrassIdx = 0;
         state.MinBounds = new GVector3(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity);
         state.MaxBounds = new GVector3(float.NegativeInfinity, float.NegativeInfinity, float.NegativeInfinity);
-        Array.Fill(_owElevCache, float.NaN, 0, state.Stride * state.Stride);
     }
 
     private void StepOverworldGrassRingSlice(
@@ -508,15 +615,13 @@ public partial class MainWorld
         in AlpineClimateSettings climate)
     {
         long startTicks = System.Diagnostics.Stopwatch.GetTimestamp();
-        double budgetMs = mm.VisibleInstanceCount == 0 ? 4.0 : 1.1;
+        double budgetMs = mm.VisibleInstanceCount == 0 ? 1.5 : 0.8;
         long budgetTicks = (long)(budgetMs * System.Diagnostics.Stopwatch.Frequency / 1000.0);
 
         int baseX = state.BaseX;
         int baseZ = state.BaseZ;
         int halfCells = state.HalfCells;
-        int minGx = baseX - halfCells;
-        int minGz = baseZ - halfCells;
-        int stride = state.Stride;
+        int gridDim = state.GridDim;
         float cellMeters = state.CellMeters;
         GVector3 camPos = state.CamPos;
         int maxCapacity = state.MaxCapacity;
@@ -528,6 +633,7 @@ public partial class MainWorld
         float paddedMaxSq = paddedMax * paddedMax;
 
         bool sliceActive = _currentSliceY < VoxelSliceCapRenderer.SliceDisabledSentinel;
+        float sliceLimitY = _currentSliceY + 0.02f;
         float seaWaterFloor = _config.WaterSeaLevelY + 0.55f;
         bool refineCloseSmooth = _initialMesherSmooth && cellMeters <= 1.0f;
 
@@ -535,146 +641,73 @@ public partial class MainWorld
         GVector3 maxBounds = state.MaxBounds;
         int grassIdx = state.GrassIdx;
         float[] bulkBuffer = state.StagingBuffer;
+        OwGrassCachedCell[] cells = state.Cells;
+        float[] cellData = state.CellData;
 
         ChunkCoord cachedCoord = new(int.MinValue, int.MinValue, int.MinValue);
         VoxelChunk? cachedChunk = null;
+
+        int sx = WrapToroidal(baseX + state.NextDx, gridDim);
+        int startSz = WrapToroidal(baseZ - halfCells, gridDim);
 
         for (; state.NextDx <= halfCells && grassIdx < maxCapacity; state.NextDx++)
         {
             int dX = state.NextDx;
             int iX = baseX + dX;
+            int rowOffset = sx * gridDim;
+            int sz = startSz;
+
             for (int dZ = -halfCells; dZ <= halfCells && grassIdx < maxCapacity; dZ++)
             {
                 int iZ = baseZ + dZ;
-                ulong h = HashOverworldGrassCell(seedSalt, iX, iZ);
-                float u3 = ((h >> 48) & 0xFFFFUL) / 65535.0f;
-                if (u3 <= 0.14f) continue;
+                int slot = rowOffset + sz;
+                if (++sz == gridDim) sz = 0;
 
-                float u0 = (h & 0xFFFFUL) / 65535.0f;
-                float u1 = ((h >> 16) & 0xFFFFUL) / 65535.0f;
-                float u2 = ((h >> 32) & 0xFFFFUL) / 65535.0f;
+                ref OwGrassCachedCell cell = ref cells[slot];
+                if (cell.CellX != iX || cell.CellZ != iZ)
+                {
+                    EvaluateAndCacheOverworldGrassCell(
+                        state,
+                        ref cell,
+                        slot,
+                        iX,
+                        iZ,
+                        cellMeters,
+                        seedSalt,
+                        seaWaterFloor,
+                        refineCloseSmooth,
+                        in climate,
+                        ref cachedCoord,
+                        ref cachedChunk);
+                }
 
-                float fx = 0.12f + 0.76f * u0;
-                float fz = 0.12f + 0.76f * u1;
-                float wx = (iX + fx) * cellMeters;
-                float wz = (iZ + fz) * cellMeters;
+                if (cell.State != 3) continue;
+                if (sliceActive && cell.RootY > sliceLimitY) continue;
 
-                float hDx = wx - camPos.X;
-                float hDz = wz - camPos.Z;
+                float hDx = cell.RootX - camPos.X;
+                float hDz = cell.RootZ - camPos.Z;
                 float hDistSq = (hDx * hDx) + (hDz * hDz);
                 if (hDistSq > paddedMaxSq) continue;
 
-                float h00 = GetCachedOverworldElevation(iX, iZ, minGx, minGz, stride, cellMeters);
-                float h10 = GetCachedOverworldElevation(iX + 1, iZ, minGx, minGz, stride, cellMeters);
-                float h01 = GetCachedOverworldElevation(iX, iZ + 1, minGx, minGz, stride, cellMeters);
-                float h11 = GetCachedOverworldElevation(iX + 1, iZ + 1, minGx, minGz, stride, cellMeters);
-
-                float approxY = (h00 * (1.0f - fx) + h10 * fx) * (1.0f - fz)
-                              + (h01 * (1.0f - fx) + h11 * fx) * fz;
-                if (approxY <= seaWaterFloor - 0.5f) continue;
-                if (sliceActive && approxY > _currentSliceY + 1.5f) continue;
-
-                float sdx = ((h10 - h00) * (1.0f - fz) + (h11 - h01) * fz) / cellMeters;
-                float sdz = ((h01 - h00) * (1.0f - fx) + (h11 - h10) * fx) / cellMeters;
-                float slopeSq = (sdx * sdx) + (sdz * sdz);
-                if (slopeSq > 0.48f) continue;
-
-                float contY = refineCloseSmooth
-                    ? _stratigraphy!.GetContinuousSurfaceElevation(wx, wz)
-                    : approxY;
-                if (contY <= seaWaterFloor) continue;
-
-                float dyCam = contY - camPos.Y;
+                float dyCam = cell.ContY - camPos.Y;
                 float distSq = hDistSq + (dyCam * dyCam);
                 if (distSq > paddedMaxSq || distSq < paddedMinSq) continue;
 
-                // Alpine snow line exclusion
-                float tempK = AlpineSurfaceClimate.SurfaceTemperatureK(_config.Seed, wx, contY, wz, _config.WaterSeaLevelY, in climate);
-                float frost = AlpineSurfaceClimate.FrostIndex01(tempK, in climate);
-                if (frost > 0.52f) continue;
+                int srcOff = slot * AaaGrassSystem.MultiMeshFloatsPerInstance;
+                int dstOff = grassIdx * AaaGrassSystem.MultiMeshFloatsPerInstance;
+                cellData.AsSpan(srcOff, AaaGrassSystem.MultiMeshFloatsPerInstance)
+                    .CopyTo(bulkBuffer.AsSpan(dstOff, AaaGrassSystem.MultiMeshFloatsPerInstance));
+                grassIdx++;
 
-                int voxX = (int)MathF.Floor(wx);
-                int voxZ = (int)MathF.Floor(wz);
-                int voxY = (int)MathF.Floor(contY);
-
-                float rootY = _initialMesherSmooth ? (contY - 0.04f) : (voxY + 0.97f);
-                if (sliceActive && rootY > _currentSliceY + 0.02f) continue;
-
-                MaterialId groundMat;
-                ChunkCoord coord = VoxelWorld.WorldToChunk(voxX, voxY, voxZ, out int lx, out int ly, out int lz);
-                if (coord != cachedCoord)
-                {
-                    cachedCoord = coord;
-                    _voxelWorld!.TryGetChunk(coord, out cachedChunk);
-                }
-                if (cachedChunk != null)
-                {
-                    var groundV = cachedChunk.GetVoxel(lx, ly, lz);
-                    if (!groundV.IsSolid || groundV.IsFluid) continue;
-
-                    var aboveV = (ly + 1 < VoxelChunk.SizeY)
-                        ? cachedChunk.GetVoxel(lx, ly + 1, lz)
-                        : _voxelWorld!.GetVoxel(voxX, voxY + 1, voxZ);
-                    if (aboveV.IsSolid || aboveV.IsFluid) continue;
-
-                    groundMat = groundV.Material;
-                }
-                else
-                {
-                    var col = _stratigraphy!.PrepareColumnContext(voxX, voxZ, voxY, 1);
-                    if (col.SoilThickness <= 0) continue;
-
-                    MacroGeomorphologyTileCache.Sample(_config.Seed, voxX, voxZ, out _, out _, out _, out float spillwayLakeY);
-                    if (spillwayLakeY >= _config.WaterSeaLevelY + 3.0f && voxY <= spillwayLakeY) continue;
-
-                    float tarnBasin = ContinuousBiomeBlender.SampleAlpineTarnBasin(_config.Seed, wx, wz, out int tarnWaterY);
-                    if (tarnBasin > 0.35f && voxY <= tarnWaterY) continue;
-
-                    groundMat = col.SoilMaterial;
-                }
-
-                // Grass-eligible soil only (excludes SoilSand, rock, water, built stone/wood, etc.)
-                if (groundMat != MaterialId.SoilLoam &&
-                    groundMat != MaterialId.SoilHumus &&
-                    groundMat != MaterialId.SoilPeat)
-                {
-                    continue;
-                }
-
-                float aridity = AlpineSurfaceClimate.SteppeAridity01(_config.Seed, wx, wz);
-                float dryness01 = Math.Clamp(MathF.Max(aridity, frost * 1.35f) + (slopeSq * 0.25f) + ((u2 - 0.5f) * 0.16f), 0.0f, 1.0f);
-
-                GVector3 surfNormal = new GVector3(-sdx, 1.0f, -sdz).Normalized();
-                GVector3 up = GVector3.Up.Lerp(surfNormal, 0.22f).Normalized();
-                GVector3 refAx = MathF.Abs(up.Y) < 0.9f ? GVector3.Up : GVector3.Right;
-                GVector3 right = refAx.Cross(up).Normalized();
-                float yaw = u2 * TwoPiTrees;
-                GVector3 rotRight = (right * MathF.Cos(yaw) + up.Cross(right) * MathF.Sin(yaw)).Normalized();
-                GVector3 rotFwd = rotRight.Cross(up).Normalized();
-                Basis basis = new(rotRight, up, rotFwd);
-
-                float gWidth = 0.72f + u0 * 0.44f;
-                float gHeight = (0.58f + u1 * 0.56f) * (groundMat == MaterialId.SoilHumus ? 0.92f : 1.06f);
-                Basis scaledBasis = basis.ScaledLocal(new GVector3(gWidth, gHeight, gWidth));
-                GVector3 rootPos = new(wx, rootY, wz);
-
-                GColor gCol = groundMat switch
-                {
-                    MaterialId.SoilHumus => new GColor(0.13f + u2 * 0.08f, 0.40f + u1 * 0.12f, 0.14f + u3 * 0.06f),
-                    MaterialId.SoilPeat => new GColor(0.20f + u2 * 0.09f, 0.37f + u1 * 0.11f, 0.16f + u3 * 0.05f),
-                    _ => new GColor(0.18f + u2 * 0.10f, 0.48f + u1 * 0.14f, 0.16f + u3 * 0.06f)
-                };
-                GColor customData = new(dryness01, u2, u3, gHeight);
-
-                AaaGrassSystem.WriteMultiMeshInstance(bulkBuffer, grassIdx++, in scaledBasis, in rootPos, in gCol, in customData);
-
-                if (rootPos.X < minBounds.X) minBounds.X = rootPos.X;
-                if (rootPos.Y < minBounds.Y) minBounds.Y = rootPos.Y;
-                if (rootPos.Z < minBounds.Z) minBounds.Z = rootPos.Z;
-                if (rootPos.X > maxBounds.X) maxBounds.X = rootPos.X;
-                if (rootPos.Y > maxBounds.Y) maxBounds.Y = rootPos.Y;
-                if (rootPos.Z > maxBounds.Z) maxBounds.Z = rootPos.Z;
+                if (cell.RootX < minBounds.X) minBounds.X = cell.RootX;
+                if (cell.RootY < minBounds.Y) minBounds.Y = cell.RootY;
+                if (cell.RootZ < minBounds.Z) minBounds.Z = cell.RootZ;
+                if (cell.RootX > maxBounds.X) maxBounds.X = cell.RootX;
+                if (cell.RootY > maxBounds.Y) maxBounds.Y = cell.RootY;
+                if (cell.RootZ > maxBounds.Z) maxBounds.Z = cell.RootZ;
             }
+
+            if (++sx == gridDim) sx = 0;
 
             if ((System.Diagnostics.Stopwatch.GetTimestamp() - startTicks) >= budgetTicks)
             {
@@ -687,19 +720,309 @@ public partial class MainWorld
         }
 
         state.InProgress = false;
+        state.HasWindow = true;
         state.GrassIdx = grassIdx;
-        Array.Copy(bulkBuffer, liveBuffer, bulkBuffer.Length);
-        mm.VisibleInstanceCount = grassIdx;
+
         if (grassIdx > 0)
         {
-            GVector3 pad = new(1.5f, 1.5f, 1.5f);
-            mm.CustomAabb = new Aabb(minBounds - pad, (maxBounds - minBounds) + pad * 2.0f);
-            RenderingServer.MultimeshSetBuffer(mm.GetRid(), liveBuffer);
+            int activeFloats = grassIdx * AaaGrassSystem.MultiMeshFloatsPerInstance;
+            bool unchanged = mm.VisibleInstanceCount == grassIdx
+                && bulkBuffer.AsSpan(0, activeFloats).SequenceEqual(liveBuffer.AsSpan(0, activeFloats));
+            if (!unchanged)
+            {
+                bulkBuffer.AsSpan(0, activeFloats).CopyTo(liveBuffer.AsSpan(0, activeFloats));
+                mm.VisibleInstanceCount = grassIdx;
+                GVector3 pad = new(1.5f, 1.5f, 1.5f);
+                mm.CustomAabb = new Aabb(minBounds - pad, (maxBounds - minBounds) + pad * 2.0f);
+                RenderingServer.MultimeshSetBuffer(mm.GetRid(), liveBuffer);
+            }
+        }
+        else if (mm.VisibleInstanceCount != 0)
+        {
+            mm.VisibleInstanceCount = 0;
+            mm.CustomAabb = new Aabb(camPos, GVector3.One);
+        }
+    }
+
+    private void EvaluateAndCacheOverworldGrassCell(
+        OwGrassRingSliceState state,
+        ref OwGrassCachedCell cell,
+        int slot,
+        int iX,
+        int iZ,
+        float cellMeters,
+        ulong seedSalt,
+        float seaWaterFloor,
+        bool refineCloseSmooth,
+        in AlpineClimateSettings climate,
+        ref ChunkCoord cachedCoord,
+        ref VoxelChunk? cachedChunk)
+    {
+        cell.CellX = iX;
+        cell.CellZ = iZ;
+
+        ulong h = HashOverworldGrassCell(seedSalt, iX, iZ);
+        float u3 = ((h >> 48) & 0xFFFFUL) / 65535.0f;
+        if (u3 <= 0.14f)
+        {
+            cell.State = 1;
+            return;
+        }
+
+        float u0 = (h & 0xFFFFUL) / 65535.0f;
+        float u1 = ((h >> 16) & 0xFFFFUL) / 65535.0f;
+        float u2 = ((h >> 32) & 0xFFFFUL) / 65535.0f;
+
+        float fx = 0.12f + 0.76f * u0;
+        float fz = 0.12f + 0.76f * u1;
+        float wx = (iX + fx) * cellMeters;
+        float wz = (iZ + fz) * cellMeters;
+
+        float h00 = GetToroidalOverworldElevation(state, iX, iZ, cellMeters);
+        float h10 = GetToroidalOverworldElevation(state, iX + 1, iZ, cellMeters);
+        float h01 = GetToroidalOverworldElevation(state, iX, iZ + 1, cellMeters);
+        float h11 = GetToroidalOverworldElevation(state, iX + 1, iZ + 1, cellMeters);
+
+        float approxY = (h00 * (1.0f - fx) + h10 * fx) * (1.0f - fz)
+                      + (h01 * (1.0f - fx) + h11 * fx) * fz;
+        if (approxY <= seaWaterFloor - 0.5f)
+        {
+            cell.State = 1;
+            return;
+        }
+
+        float sdx = ((h10 - h00) * (1.0f - fz) + (h11 - h01) * fz) / cellMeters;
+        float sdz = ((h01 - h00) * (1.0f - fx) + (h11 - h10) * fx) / cellMeters;
+        float slopeSq = (sdx * sdx) + (sdz * sdz);
+        if (slopeSq > 0.48f)
+        {
+            cell.State = 1;
+            return;
+        }
+
+        float contY = refineCloseSmooth
+            ? _stratigraphy!.GetContinuousSurfaceElevation(wx, wz)
+            : approxY;
+        if (contY <= seaWaterFloor)
+        {
+            cell.State = 1;
+            return;
+        }
+
+        // Alpine snow line exclusion
+        float tempK = AlpineSurfaceClimate.SurfaceTemperatureK(_config.Seed, wx, contY, wz, _config.WaterSeaLevelY, in climate);
+        float frost = AlpineSurfaceClimate.FrostIndex01(tempK, in climate);
+        if (frost > 0.52f)
+        {
+            cell.State = 1;
+            return;
+        }
+
+        int voxX = (int)MathF.Floor(wx);
+        int voxZ = (int)MathF.Floor(wz);
+        int voxY = (int)MathF.Floor(contY);
+        float rootY = _initialMesherSmooth ? (contY - 0.04f) : (voxY + 0.97f);
+
+        cell.VoxX = voxX;
+        cell.VoxY = voxY;
+        cell.VoxZ = voxZ;
+        cell.RootX = wx;
+        cell.RootY = rootY;
+        cell.RootZ = wz;
+        cell.ContY = contY;
+
+        if (!TryResolveOverworldGrassGroundMaterial(
+                wx, wz, voxX, voxY, voxZ,
+                ref cachedCoord, ref cachedChunk,
+                out MaterialId groundMat, out byte usedFallback))
+        {
+            cell.State = 2;
+            cell.GroundMat = 0;
+            cell.UsedFallback = usedFallback;
+            return;
+        }
+
+        cell.State = 3;
+        cell.GroundMat = (byte)groundMat;
+        cell.UsedFallback = usedFallback;
+
+        float aridity = AlpineSurfaceClimate.SteppeAridity01(_config.Seed, wx, wz);
+        float dryness01 = Math.Clamp(MathF.Max(aridity, frost * 1.35f) + (slopeSq * 0.25f) + ((u2 - 0.5f) * 0.16f), 0.0f, 1.0f);
+
+        GVector3 surfNormal = new GVector3(-sdx, 1.0f, -sdz).Normalized();
+        GVector3 up = GVector3.Up.Lerp(surfNormal, 0.70f).Normalized();
+        GVector3 refAx = MathF.Abs(up.Y) < 0.9f ? GVector3.Up : GVector3.Right;
+        GVector3 right = refAx.Cross(up).Normalized();
+        float yaw = u2 * TwoPiTrees;
+        GVector3 rotRight = (right * MathF.Cos(yaw) + up.Cross(right) * MathF.Sin(yaw)).Normalized();
+        GVector3 rotFwd = rotRight.Cross(up).Normalized();
+        Basis basis = new(rotRight, up, rotFwd);
+
+        float gWidth = 0.72f + u0 * 0.44f;
+        float gHeight = (0.58f + u1 * 0.56f) * (groundMat == MaterialId.SoilHumus ? 0.92f : 1.06f);
+        Basis scaledBasis = basis.ScaledLocal(new GVector3(gWidth, gHeight, gWidth));
+        float slopeTan = MathF.Sqrt(MathF.Max(0.0f, slopeSq));
+        float clumpRadius = 0.24f * gWidth;
+        float sinkY = clumpRadius * slopeTan + 0.05f;
+        float seatedY = (_initialMesherSmooth ? contY : (voxY + 1.0f)) - sinkY;
+        cell.RootY = seatedY;
+        GVector3 rootPos = new(wx, seatedY, wz);
+
+        GColor gCol = groundMat switch
+        {
+            MaterialId.SoilHumus => new GColor(0.13f + u2 * 0.08f, 0.40f + u1 * 0.12f, 0.14f + u3 * 0.06f),
+            MaterialId.SoilPeat => new GColor(0.20f + u2 * 0.09f, 0.37f + u1 * 0.11f, 0.16f + u3 * 0.05f),
+            _ => new GColor(0.18f + u2 * 0.10f, 0.48f + u1 * 0.14f, 0.16f + u3 * 0.06f)
+        };
+        GColor customData = new(dryness01, u2, u3, gHeight);
+
+        AaaGrassSystem.WriteMultiMeshInstance(state.CellData, slot, in scaledBasis, in rootPos, in gCol, in customData);
+    }
+
+    private bool TryResolveOverworldGrassGroundMaterial(
+        float wx,
+        float wz,
+        int voxX,
+        int voxY,
+        int voxZ,
+        ref ChunkCoord cachedCoord,
+        ref VoxelChunk? cachedChunk,
+        out MaterialId groundMat,
+        out byte usedFallback)
+    {
+        ChunkCoord coord = VoxelWorld.WorldToChunk(voxX, voxY, voxZ, out int lx, out int ly, out int lz);
+        if (coord != cachedCoord)
+        {
+            cachedCoord = coord;
+            _voxelWorld!.TryGetChunk(coord, out cachedChunk);
+        }
+
+        if (cachedChunk != null)
+        {
+            usedFallback = 0;
+            var groundV = cachedChunk.GetVoxel(lx, ly, lz);
+            if (!groundV.IsSolid || groundV.IsFluid)
+            {
+                groundMat = MaterialId.None;
+                return false;
+            }
+
+            var aboveV = (ly + 1 < VoxelChunk.SizeY)
+                ? cachedChunk.GetVoxel(lx, ly + 1, lz)
+                : _voxelWorld!.GetVoxel(voxX, voxY + 1, voxZ);
+            if (aboveV.IsSolid || aboveV.IsFluid)
+            {
+                groundMat = MaterialId.None;
+                return false;
+            }
+
+            groundMat = groundV.Material;
         }
         else
         {
-            mm.CustomAabb = new Aabb(camPos, GVector3.One);
+            usedFallback = 1;
+            var col = _stratigraphy!.PrepareColumnContext(voxX, voxZ, voxY, 1);
+            if (col.SoilThickness <= 0)
+            {
+                groundMat = MaterialId.None;
+                return false;
+            }
+
+            MacroGeomorphologyTileCache.Sample(_config.Seed, voxX, voxZ, out _, out _, out _, out float spillwayLakeY);
+            if (spillwayLakeY >= _config.WaterSeaLevelY + 3.0f && voxY <= spillwayLakeY)
+            {
+                groundMat = MaterialId.None;
+                return false;
+            }
+
+            float tarnBasin = ContinuousBiomeBlender.SampleAlpineTarnBasin(_config.Seed, wx, wz, out int tarnWaterY);
+            if (tarnBasin > 0.35f && voxY <= tarnWaterY)
+            {
+                groundMat = MaterialId.None;
+                return false;
+            }
+
+            groundMat = col.SoilMaterial;
         }
+
+        // Grass-eligible soil only (excludes SoilSand, rock, water, built stone/wood, etc.)
+        return groundMat == MaterialId.SoilLoam ||
+               groundMat == MaterialId.SoilHumus ||
+               groundMat == MaterialId.SoilPeat;
+    }
+
+    private bool RevalidateRingVoxelGround(OwGrassRingSliceState state, bool checkAllChunks)
+    {
+        if (!state.HasWindow) return true;
+
+        int baseX = state.BaseX;
+        int baseZ = state.BaseZ;
+        int halfCells = state.HalfCells;
+        int gridDim = state.GridDim;
+        OwGrassCachedCell[] cells = state.Cells;
+
+        ChunkCoord cachedCoord = new(int.MinValue, int.MinValue, int.MinValue);
+        VoxelChunk? cachedChunk = null;
+        bool anyChanged = false;
+
+        int sx = WrapToroidal(baseX - halfCells, gridDim);
+        int startSz = WrapToroidal(baseZ - halfCells, gridDim);
+
+        for (int dX = -halfCells; dX <= halfCells; dX++)
+        {
+            int iX = baseX + dX;
+            int rowOffset = sx * gridDim;
+            int sz = startSz;
+
+            for (int dZ = -halfCells; dZ <= halfCells; dZ++)
+            {
+                int iZ = baseZ + dZ;
+                ref OwGrassCachedCell cell = ref cells[rowOffset + sz];
+                if (++sz == gridDim) sz = 0;
+
+                if (cell.CellX != iX || cell.CellZ != iZ)
+                {
+                    anyChanged = true;
+                    continue;
+                }
+
+                if (cell.State <= 1) continue;
+                if (!checkAllChunks && cell.UsedFallback == 0) continue;
+
+                if (!checkAllChunks && cell.UsedFallback == 1)
+                {
+                    ChunkCoord coord = VoxelWorld.WorldToChunk(cell.VoxX, cell.VoxY, cell.VoxZ, out _, out _, out _);
+                    if (coord != cachedCoord)
+                    {
+                        cachedCoord = coord;
+                        _voxelWorld!.TryGetChunk(coord, out cachedChunk);
+                    }
+                    if (cachedChunk == null) continue;
+                }
+
+                bool wasEligible = cell.State == 3;
+                bool isEligible = TryResolveOverworldGrassGroundMaterial(
+                    cell.RootX, cell.RootZ,
+                    cell.VoxX, cell.VoxY, cell.VoxZ,
+                    ref cachedCoord, ref cachedChunk,
+                    out MaterialId groundMat, out byte usedFallback);
+
+                if (isEligible != wasEligible || (isEligible && (byte)groundMat != cell.GroundMat))
+                {
+                    cell.CellX = int.MinValue;
+                    cell.State = 0;
+                    anyChanged = true;
+                }
+                else
+                {
+                    cell.UsedFallback = usedFallback;
+                }
+            }
+
+            if (++sx == gridDim) sx = 0;
+        }
+
+        return anyChanged;
     }
 
     private static ulong HashOverworldGrassCell(ulong seedSalt, int iX, int iZ)

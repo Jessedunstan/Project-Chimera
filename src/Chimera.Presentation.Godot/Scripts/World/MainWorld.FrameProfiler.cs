@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using Chimera.Core.Navigation;
 using Godot;
 
 namespace Chimera.Presentation.Godot.World;
@@ -76,11 +77,29 @@ public partial class MainWorld
     }
 
     private const double FrameSectionLogWindowSeconds = 10.0; // log window of the profiler
+    private const int WindowFrameSampleCapacity = 4096;
+    private const int RunFrameSampleCapacity = 16384;
 
     private bool _logFrameSections;
     private readonly long[] _frameSectionTicksThisFrame = new long[(int)FrameSection.Count];
     private readonly long[] _frameSectionTicksSum = new long[(int)FrameSection.Count];
     private readonly long[] _frameSectionTicksWorst = new long[(int)FrameSection.Count];
+    private readonly float[] _windowFrameMsRing = new float[WindowFrameSampleCapacity];
+    private readonly float[] _windowFrameMsScratch = new float[WindowFrameSampleCapacity];
+    private int _windowFrameSampleCount;
+    private readonly float[] _runFrameMsRing = new float[RunFrameSampleCapacity];
+    private readonly float[] _runFrameMsScratch = new float[RunFrameSampleCapacity];
+    private int _runFrameSampleCount;
+    private double _runWholeFrameMsSum;
+    private float _runWholeFrameMsWorst;
+    private int _runTotalFrames;
+    private int _runFramesOverBudget;
+    private int _runFramesOverDoubleBudget;
+    private long _runStartTimestamp;
+    private long _runAllocStart;
+    private int _runGen0Start;
+    private int _runGen2Start;
+    private bool _frameProfilerShutdownLogged;
     private int _frameSectionFrames;
     private int _physicsStepsThisFrame;
     private int _physicsStepsWorst;
@@ -183,14 +202,30 @@ public partial class MainWorld
 
             int meshes = _voxelPresentation?.ProfiledMeshesApplied ?? 0;
             long whole = frame[(int)FrameSection.WholeFrame];
+            float wholeMs = (float)(whole * (1000.0 / Stopwatch.Frequency));
+            _windowFrameMsRing[_windowFrameSampleCount % WindowFrameSampleCapacity] = wholeMs;
+            _windowFrameSampleCount++;
+            _runFrameMsRing[_runFrameSampleCount % RunFrameSampleCapacity] = wholeMs;
+            _runFrameSampleCount++;
+            _runTotalFrames++;
+            _runWholeFrameMsSum += wholeMs;
+            if (wholeMs > _runWholeFrameMsWorst) _runWholeFrameMsWorst = wholeMs;
             if (whole > _slowestFrameTicks[(int)FrameSection.WholeFrame])
             {
                 Array.Copy(frame, _slowestFrameTicks, frame.Length);
                 _slowestFrameMeshes = meshes;
             }
-            double tickMs = 1000.0 / Engine.PhysicsTicksPerSecond;
-            if (whole > MsToTicks(tickMs)) _framesOverBudget++;
-            if (whole > MsToTicks(2 * tickMs)) _framesOverDoubleBudget++;
+            double tickMs = 1000.0 / Math.Max(1, Engine.PhysicsTicksPerSecond);
+            if (whole > MsToTicks(tickMs))
+            {
+                _framesOverBudget++;
+                _runFramesOverBudget++;
+            }
+            if (whole > MsToTicks(2 * tickMs))
+            {
+                _framesOverDoubleBudget++;
+                _runFramesOverDoubleBudget++;
+            }
             for (int i = 0; i < (int)FrameSection.Count; i++)
             {
                 _frameSectionTicksSum[i] += frame[i];
@@ -220,6 +255,13 @@ public partial class MainWorld
         {
             _frameSectionWindowStart = now;
             ResetFrameWindowAllocationCounters();
+            if (_runStartTimestamp == 0)
+            {
+                _runStartTimestamp = now;
+                _runAllocStart = _windowAllocatedBytesStart;
+                _runGen0Start = _windowGen0Start;
+                _runGen2Start = _windowGen2Start;
+            }
         }
         double seconds = (now - _frameSectionWindowStart) / (double)Stopwatch.Frequency;
         if (seconds >= FrameSectionLogWindowSeconds && _frameSectionFrames > 0) LogFrameSections(now, seconds);
@@ -242,12 +284,107 @@ public partial class MainWorld
         return Stopwatch.GetTimestamp();
     }
 
+    public override void _Notification(int what)
+    {
+        base._Notification(what);
+        if (what == NotificationExitTree)
+        {
+            LogFrameProfilerShutdownSummary();
+        }
+    }
+
+    private static void ComputeP95P99FromRing(float[] ring, int totalSamples, float[] scratch, out float p95Ms, out float p99Ms)
+    {
+        int count = Math.Min(totalSamples, ring.Length);
+        if (count <= 0)
+        {
+            p95Ms = 0f;
+            p99Ms = 0f;
+            return;
+        }
+        Array.Copy(ring, 0, scratch, 0, count);
+        Array.Sort(scratch, 0, count);
+        int idx95 = Math.Clamp((int)Math.Ceiling(0.95 * count) - 1, 0, count - 1);
+        int idx99 = Math.Clamp((int)Math.Ceiling(0.99 * count) - 1, 0, count - 1);
+        p95Ms = scratch[idx95];
+        p99Ms = scratch[idx99];
+    }
+
+    private void AppendBotDistances(System.Text.StringBuilder text)
+    {
+        double simBotDist = _simBotHarness != null ? _simBotHarness.BuildReport().TotalDistanceMeters : 0.0;
+        double squadDist = 0.0;
+        for (int i = 0; i < _simBotSquadHarnesses.Count; i++)
+        {
+            squadDist += _simBotSquadHarnesses[i].BuildReport().TotalDistanceMeters;
+        }
+
+        double glitchPatrolDist = 0.0;
+        int glitchBots = 0;
+        if (_glitchPatrolEngine != null && _glitchPatrolEngine.IsInitialized)
+        {
+            GlitchPatrolSnapshotFrame snap = _glitchPatrolEngine.LatestSnapshot;
+            glitchBots = Math.Clamp(snap.ActiveBotCount, 0, snap.Bots.Length);
+            for (int i = 0; i < glitchBots; i++)
+            {
+                glitchPatrolDist += snap.Bots[i].TotalDistanceMeters;
+            }
+        }
+
+        text.Append($" TotalDistanceMeters: simBot={simBotDist:F2}m");
+        if (_simBotSquadHarnesses.Count > 0)
+        {
+            text.Append($" simBotSquad={squadDist:F2}m (bots={_simBotSquadHarnesses.Count})");
+        }
+        text.Append($" glitchPatrol={glitchPatrolDist:F2}m (bots={glitchBots}).");
+    }
+
+    private void LogFrameProfilerShutdownSummary()
+    {
+        if (!_logFrameSections || _frameProfilerShutdownLogged) return;
+        _frameProfilerShutdownLogged = true;
+
+        long now = Stopwatch.GetTimestamp();
+        if (_frameSectionFrames > 0 && _frameSectionWindowStart != 0)
+        {
+            double partialSeconds = Math.Max(0.001, (now - _frameSectionWindowStart) / (double)Stopwatch.Frequency);
+            LogFrameSections(now, partialSeconds);
+        }
+
+        if (_runTotalFrames <= 0) return;
+
+        double totalSeconds = _runStartTimestamp != 0
+            ? Math.Max(0.001, (now - _runStartTimestamp) / (double)Stopwatch.Frequency)
+            : 0.001;
+        ComputeP95P99FromRing(_runFrameMsRing, _runFrameSampleCount, _runFrameMsScratch, out float runP95, out float runP99);
+        double runMean = _runWholeFrameMsSum / _runTotalFrames;
+        double tickMs = 1000.0 / Math.Max(1, Engine.PhysicsTicksPerSecond);
+        long runAllocated = Math.Max(0, GC.GetAllocatedBytesForCurrentThread() - _runAllocStart);
+        int runGen0 = Math.Max(0, GC.CollectionCount(0) - _runGen0Start);
+        int runGen2 = Math.Max(0, GC.CollectionCount(2) - _runGen2Start);
+
+        var summary = new System.Text.StringBuilder();
+        summary.Append($"[MainWorld] Frame profiler summary in {totalSeconds:F1} s: {_runTotalFrames} frames ({_runTotalFrames / totalSeconds:F1} fps), frameMs mean {runMean:F2} p95 {runP95:F2} p99 {runP99:F2} worst {_runWholeFrameMsWorst:F1}");
+        if (_runFrameSampleCount > RunFrameSampleCapacity)
+        {
+            summary.Append($" (percentiles over last {RunFrameSampleCapacity} frames)");
+        }
+        summary.Append($", frames over {tickMs:F2} ms {_runFramesOverBudget}, over {2 * tickMs:F2} ms {_runFramesOverDoubleBudget}; main thread allocated {runAllocated / _runTotalFrames} B/frame; GC gen0 {runGen0} gen2 {runGen2}.");
+        AppendBotDistances(summary);
+        GD.Print(summary.ToString());
+    }
+
     private void LogFrameSections(long now, double seconds)
     {
         double msPerTick = 1000.0 / Stopwatch.Frequency;
         int frames = _frameSectionFrames;
+        ComputeP95P99FromRing(_windowFrameMsRing, _windowFrameSampleCount, _windowFrameMsScratch, out float windowP95, out float windowP99);
+        double wholeMeanMs = _frameSectionTicksSum[(int)FrameSection.WholeFrame] * msPerTick / frames;
+        double wholeWorstMs = _frameSectionTicksWorst[(int)FrameSection.WholeFrame] * msPerTick;
+        double tickMs = 1000.0 / Math.Max(1, Engine.PhysicsTicksPerSecond);
+
         var text = new System.Text.StringBuilder();
-        text.Append($"[MainWorld] Frame sections in {seconds:F0} s: {frames} frames ({frames / seconds:F1} fps), load queue {_pendingChunkLoadCount}, physics steps/frame mean {(double)_physicsStepsSum / frames:F2} worst {_physicsStepsWorst}, meshes applied/frame mean {(double)_meshesAppliedSum / frames:F2} worst {_meshesAppliedWorst}, draw calls mean {_drawCallsSum / frames} worst {_drawCallsWorst}, primitives mean {_primitivesSum / frames}. mean/worst ms:");
+        text.Append($"[MainWorld] Frame sections in {seconds:F0} s: {frames} frames ({frames / seconds:F1} fps), frameMs mean {wholeMeanMs:F2} p95 {windowP95:F2} p99 {windowP99:F2} worst {wholeWorstMs:F1}, load queue {_pendingChunkLoadCount}, physics steps/frame mean {(double)_physicsStepsSum / frames:F2} worst {_physicsStepsWorst}, meshes applied/frame mean {(double)_meshesAppliedSum / frames:F2} worst {_meshesAppliedWorst}, draw calls mean {_drawCallsSum / frames} worst {_drawCallsWorst}, primitives mean {_primitivesSum / frames}. mean/worst ms:");
         for (int i = 0; i < (int)FrameSection.Count; i++)
         {
             double mean = _frameSectionTicksSum[i] * msPerTick / frames;
@@ -256,7 +393,7 @@ public partial class MainWorld
             text.Append($" {(FrameSection)i}={mean:F2}/{worst:F1}");
         }
         long allocated = GC.GetAllocatedBytesForCurrentThread() - _windowAllocatedBytesStart;
-        text.Append($". Frames over {1000.0 / Engine.PhysicsTicksPerSecond:F2} ms {_framesOverBudget}, over {2000.0 / Engine.PhysicsTicksPerSecond:F2} ms {_framesOverDoubleBudget}; main thread allocated {allocated / frames} B/frame; GC gen0 {GC.CollectionCount(0) - _windowGen0Start} gen2 {GC.CollectionCount(2) - _windowGen2Start}.");
+        text.Append($". Frames over {tickMs:F2} ms {_framesOverBudget}, over {2 * tickMs:F2} ms {_framesOverDoubleBudget}; main thread allocated {allocated / frames} B/frame; GC gen0 {GC.CollectionCount(0) - _windowGen0Start} gen2 {GC.CollectionCount(2) - _windowGen2Start}.");
         text.Append(" Allocated B/frame by section:");
         for (int i = 0; i < (int)FrameSection.Count; i++)
         {
@@ -270,6 +407,8 @@ public partial class MainWorld
             double ms = _slowestFrameTicks[i] * msPerTick;
             if (ms >= 0.5) text.Append($" {(FrameSection)i}={ms:F1}");
         }
+        text.Append('.');
+        AppendBotDistances(text);
         GD.Print(text.ToString());
 
         Array.Clear(_slowestFrameTicks);
@@ -281,6 +420,7 @@ public partial class MainWorld
         Array.Clear(_frameSectionTicksSum);
         Array.Clear(_frameSectionTicksWorst);
         _frameSectionFrames = 0;
+        _windowFrameSampleCount = 0;
         _physicsStepsSum = 0;
         _physicsStepsWorst = 0;
         _meshesAppliedSum = 0;

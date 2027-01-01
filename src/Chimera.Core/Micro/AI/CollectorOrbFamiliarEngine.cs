@@ -79,6 +79,25 @@ public sealed class CollectorOrbFamiliarEngine
     public Vector3 Velocity => _velocity;
 
     /// <summary>
+    /// Big/Small chunk triage invariant: Collector Orb ONLY vacuums small micro-voxel debris chunks
+    /// (&lt; 0.48m and not flagged as oversized), NEVER big detached rock/gem chunks.
+    /// </summary>
+    public static bool IsEligibleSmallChunk(in MicroDebrisParticle chunk) =>
+        chunk.IsActive &&
+        !chunk.IsOversizedBigChunk &&
+        chunk.ScaleMeters < 0.48f &&
+        MaterialBagOfHolding.CanAcceptMaterial(chunk.Material);
+
+    /// <summary>
+    /// Big/Small chunk triage invariant: detached rock/gem island bodies (<see cref="StructuralBody"/>)
+    /// are explicitly ignored by the Collector Orb so the player can either hand-collect them via
+    /// <see cref="DetonateStructuralJointEngine.TryCollectBigChunkToBag"/> or shatter them via
+    /// <see cref="DetonateStructuralJointEngine.TryStrikeBigChunkToShatter"/>.
+    /// </summary>
+    public static bool ShouldIgnoreBigChunk(in StructuralBody body) =>
+        body.IsActive && !body.IsStaticAnchor && (body.IsMinedBigChunk || body.MicroVoxelCount >= 13);
+
+    /// <summary>
     /// Attaches the <see cref="OrbBondAndFilterEngine"/> for birth manifestation, AgeBond taming,
     /// KeepFilter material triage, and idle-tick CliffDump / DumpPortal ejection (REQ-ORB-02 &amp; REQ-ORB-03).
     /// </summary>
@@ -172,7 +191,8 @@ public sealed class CollectorOrbFamiliarEngine
         // a seemingly useless glowing light that orbits quietly without vacuuming debris.
         bool activeAbilitiesUnlocked = !_requireOrbBondForActiveAbilities || (_bondAndFilter != null && _bondAndFilter.IsOrbBonded);
 
-        // 1. Validate current target or acquire nearest mined micro-voxel debris around hero
+        // 1. Big/Small Triage: validate current target or acquire nearest SMALL micro-voxel debris around hero.
+        // Big detached rock/gem chunks (StructuralBody / IsOversizedBigChunk) are explicitly excluded.
         bool hasValidTarget = false;
         if (activeAbilitiesUnlocked && _targetDebrisIndex >= 0 &&
             detonateEngine.TryGetActiveDebris(_targetDebrisIndex, out Vector3 currentTargetPos, out MaterialId currentMat) &&

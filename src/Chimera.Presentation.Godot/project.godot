@@ -69,3 +69,7 @@ project/assembly_name="Chimera.Presentation.Godot"
 [editor_plugins]
 
 enabled=PackedStringArray("res://addons/humanizer/plugin.cfg")
+
+[rendering]
+
+occlusion_culling/use_occlusion_culling=true

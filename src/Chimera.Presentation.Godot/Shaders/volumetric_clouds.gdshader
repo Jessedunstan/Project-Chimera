@@ -29,7 +29,7 @@ uniform float u_valley_cloud_density : hint_range(0.0, 3.0) = 0.72;
 uniform float u_valley_has_terrain_map = 0.0;
 uniform vec3 u_valley_map_origin = vec3(0.0, 56.0, 0.0);
 uniform float u_valley_map_span = 2048.0;
-uniform sampler2D u_valley_terrain_map : filter_linear, repeat_clamp;
+uniform sampler2D u_valley_terrain_map : filter_linear, repeat_disable;
 
 uniform sampler2D depth_texture : hint_depth_texture, filter_nearest;
 

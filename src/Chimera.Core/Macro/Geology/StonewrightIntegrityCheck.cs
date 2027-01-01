@@ -129,6 +129,11 @@ public static class StonewrightIntegrityCheck
     /// </summary>
     public static float CalculateMaxUnsupportedSpan(in DfMaterialTensor rock, float beamThicknessMeters = 1.0f)
     {
+        if (rock.Category == (byte)MaterialCategory.Soil)
+        {
+            return 0.0f;
+        }
+
         float density = MathF.Max(100.0f, rock.SolidDensity);
         float bendingKpa = MathF.Max(10.0f, rock.BendingFracture);
         float bendingPa = bendingKpa * 1000.0f; // Convert kPa to N/m^2
@@ -141,10 +146,11 @@ public static class StonewrightIntegrityCheck
 
     /// <summary>
     /// Computes the maximum safe unsupported overhang span from <see cref="MaterialId"/>.
+    /// Returns 0 for <see cref="MaterialId.None"/> and <see cref="MaterialCategory.Soil"/> (soil cannot cantilever horizontally).
     /// </summary>
     public static float CalculateMaxUnsupportedSpan(MaterialId materialId, float beamThicknessMeters = 1.0f)
     {
-        if (materialId == MaterialId.None)
+        if (materialId == MaterialId.None || MaterialRegistry.GetCategory(materialId) == MaterialCategory.Soil)
         {
             return 0.0f;
         }
@@ -492,7 +498,8 @@ public static class StonewrightIntegrityCheck
                     bool grounded = IsColumnGrounded(world, wx, wy, wz);
 
                     // Border blocks that continue into solid ground outside the scan box are treated as supported
-                    if (!grounded && (isBorderX || isBorderZ))
+                    // (soil cannot cantilever horizontally across box borders when unsupported beneath).
+                    if (!grounded && (isBorderX || isBorderZ) && MaterialRegistry.GetCategory(voxel.Material) != MaterialCategory.Soil)
                     {
                         int checkX = lx == 0 ? wx - 1 : lx == sx - 1 ? wx + 1 : wx;
                         int checkZ = lz == 0 ? wz - 1 : lz == sz - 1 ? wz + 1 : wz;

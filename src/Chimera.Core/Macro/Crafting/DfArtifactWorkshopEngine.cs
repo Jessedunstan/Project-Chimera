@@ -13,7 +13,7 @@ namespace Chimera.Core.Macro.Crafting;
 public static class DfArtifactWorkshopEngine
 {
     /// <summary>
-    /// Evaluates active strange moods across all artisan slots.
+    /// Evaluates active strange moods across all artisan slots using a default myth context.
     /// Fulfills artifact creation or initiates psychological insanity if timeout is exceeded.
     /// </summary>
     public static void Step(
@@ -24,8 +24,34 @@ public static class DfArtifactWorkshopEngine
         float artifactValueSliderVal = 0.5f,
         float berserkRatioSliderVal = 0.5f)
     {
+        WorldCreationMyth fallbackMyth = ProceduralCreationMythEngine.Generate(0x3249654F4F44954UL);
+        StepWithMyth(
+            moods,
+            outArtifacts,
+            ref artifactCount,
+            currentMicroTick,
+            in fallbackMyth,
+            artifactValueSliderVal,
+            berserkRatioSliderVal);
+    }
+
+    /// <summary>
+    /// Evaluates active strange moods across all artisan slots, linking artifact naming and
+    /// quality bias to the world's procedural Creation Myth. Zero heap allocation.
+    /// </summary>
+    public static void StepWithMyth(
+        Span<DfStrangeMoodState> moods,
+        Span<DfArtifactRecord> outArtifacts,
+        ref int artifactCount,
+        ulong currentMicroTick,
+        in WorldCreationMyth myth,
+        float artifactValueSliderVal = 0.5f,
+        float berserkRatioSliderVal = 0.5f)
+    {
         float valueMult = DfSliderDefinitions.EvaluateSliderMultiplier(
             DfSliderDefinitions.ArtifactValueMultiplierSliderId, artifactValueSliderVal);
+        float mythBias = myth.ArtifactQualityBias > 0.0f ? myth.ArtifactQualityBias : 1.0f;
+        float finalQualityMult = valueMult * mythBias;
         float berserkRatio = DfSliderDefinitions.EvaluateSliderMultiplier(
             DfSliderDefinitions.MoodInsanityBerserkRatioSliderId, berserkRatioSliderVal);
 
@@ -52,17 +78,9 @@ public static class DfArtifactWorkshopEngine
                 if (artifactCount < outArtifacts.Length)
                 {
                     uint artifactId = (uint)(artifactCount + 1001);
-                    ReadOnlySpan<char> artifactName = mood.MoodType switch
-                    {
-                        DfStrangeMoodType.Fey => "The Sun of Adamant",
-                        DfStrangeMoodType.Secretive => "The Veiled Aegis",
-                        DfStrangeMoodType.Possessed => "The Whisper of the Gods",
-                        DfStrangeMoodType.Fell => "The Flayed Masterpiece",
-                        DfStrangeMoodType.Macabre => "The Bone Scepter of Terror",
-                        _ => "The Unknown Masterwork"
-                    };
-
                     MaterialId primaryMat = ResolvePrimaryMaterial(mood.DemandsRequired, mood.MoodType);
+                    DfFixedString64 artifactName = BuildProceduralArtifactName(in myth, in mood, primaryMat, artifactId);
+
                     float baseVal = 300.0f;
                     if (MaterialRegistry.TryGetProperties(primaryMat, out var props))
                     {
@@ -71,11 +89,11 @@ public static class DfArtifactWorkshopEngine
 
                     outArtifacts[artifactCount++] = new DfArtifactRecord(
                         artifactId: artifactId,
-                        name: new DfFixedString64(artifactName),
+                        name: artifactName,
                         creatorEntityId: mood.CrafterEntityId,
                         primaryMaterialId: (ushort)primaryMat,
                         baseMaterialValue: baseVal,
-                        qualityMultiplier: valueMult,
+                        qualityMultiplier: finalQualityMult,
                         creationMicroTick: currentMicroTick
                     );
                 }
@@ -136,5 +154,64 @@ public static class DfArtifactWorkshopEngine
             case DfCraftingDemandFlags.Shells: archetype = SimItemArchetypeId.ChitinShellPlate; return true;
             default: archetype = SimItemArchetypeId.None; return false;
         }
+    }
+
+    /// <summary>
+    /// Deterministically constructs a zero-allocation procedural artifact name linked to the
+    /// world's Creation Myth, primary material, and strange mood classification.
+    /// </summary>
+    public static DfFixedString64 BuildProceduralArtifactName(
+        in WorldCreationMyth myth,
+        in DfStrangeMoodState mood,
+        MaterialId primaryMat,
+        uint artifactId)
+    {
+        uint mix = (uint)(myth.WorldSeed ^ (myth.WorldSeed >> 32)) ^ (mood.CrafterEntityId * 2654435761u) ^ (artifactId * 747796405u);
+        MythSphereKind sphere = (mix & 1u) == 0 ? myth.DominantSphere : myth.SecondarySphere;
+        ReadOnlySpan<char> sphereAdj = ProceduralCreationMythEngine.GetSphereAdjective(sphere);
+
+        ReadOnlySpan<char> matNoun = primaryMat switch
+        {
+            MaterialId.MetalAdamantine => "Adamant",
+            MaterialId.MetalElectrum => "Electrum",
+            MaterialId.MetalSilver => "Quicksilver",
+            MaterialId.MetalPlatinum => "Platinum",
+            MaterialId.MetalSteel => "Steel",
+            MaterialId.GemSapphire => "Sapphire",
+            MaterialId.GemDiamond => "Diamond",
+            MaterialId.RockGranite => "Granite",
+            MaterialId.RockObsidian => "Obsidian",
+            MaterialId.RockBasalt => "Basalt",
+            MaterialId.WoodOak => "Heartwood",
+            MaterialId.Bone => "Ivory",
+            _ => "Runestone"
+        };
+
+        ReadOnlySpan<char> formNoun = mood.MoodType switch
+        {
+            DfStrangeMoodType.Fey => (mix % 2 == 0) ? "Crown" : "Sunblade",
+            DfStrangeMoodType.Secretive => (mix % 2 == 0) ? "Aegis" : "Astrolabe",
+            DfStrangeMoodType.Possessed => (mix % 2 == 0) ? "Reliquary" : "Chalice",
+            DfStrangeMoodType.Fell => (mix % 2 == 0) ? "Cleaver" : "Idol",
+            DfStrangeMoodType.Macabre => (mix % 2 == 0) ? "Scepter" : "Censer",
+            _ => "Masterwork"
+        };
+
+        Span<char> buf = stackalloc char[64];
+        int pos = 0;
+        pos += CopyClamp("The ", buf.Slice(pos));
+        pos += CopyClamp(sphereAdj, buf.Slice(pos));
+        pos += CopyClamp(" ", buf.Slice(pos));
+        pos += CopyClamp(matNoun, buf.Slice(pos));
+        pos += CopyClamp(" ", buf.Slice(pos));
+        pos += CopyClamp(formNoun, buf.Slice(pos));
+        return new DfFixedString64(buf.Slice(0, pos));
+    }
+
+    private static int CopyClamp(ReadOnlySpan<char> src, Span<char> dst)
+    {
+        int n = Math.Min(src.Length, dst.Length);
+        src.Slice(0, n).CopyTo(dst);
+        return n;
     }
 }

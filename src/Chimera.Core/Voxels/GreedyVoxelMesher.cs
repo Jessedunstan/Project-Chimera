@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using Chimera.Core.Macro.Atmosphere;
 using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.Materials;
@@ -16,25 +17,100 @@ namespace Chimera.Core.Voxels;
 /// </summary>
 public sealed class GreedyVoxelMesher : IVoxelMesher
 {
+    private const int SlabStride = VoxelChunk.SizeX + 4; // 20 voxels [-1..18] per axis
+    private const int SlabVolume = SlabStride * SlabStride * SlabStride; // 8,000 voxels
+    private const int MaterialTableCapacity = 512;
+
+    internal const byte MatFlagArchitectural = 1 << 0;
+    internal const byte MatFlagGrassSoil = 1 << 1;
+    internal const byte MatFlagRock = 1 << 2;
+    internal const byte MatFlagOreOrGem = 1 << 3;
+
+    private static readonly byte[] s_materialFlags = BuildMaterialFlags();
+
+    private static byte[] BuildMaterialFlags()
+    {
+        var table = new byte[MaterialTableCapacity];
+        for (int i = 0; i < MaterialTableCapacity; i++)
+        {
+            var mat = (MaterialId)i;
+            if (mat == MaterialId.None) continue;
+
+            byte flags = 0;
+            MaterialCategory cat = MaterialRegistry.GetCategory(mat);
+
+            if (mat == MaterialId.WoodOak || mat == MaterialId.WoodPine || mat == MaterialId.WoodRedwood || mat == MaterialId.WoodTowerCap ||
+                mat == MaterialId.FloraPlumpHelmet || mat == MaterialId.FloraSporeCap ||
+                mat == MaterialId.FloraBioluminescentFungus || mat == MaterialId.FloraCaveWheat ||
+                mat == MaterialId.FloraVine || MaterialRegistry.IsLeaf(mat) ||
+                cat == MaterialCategory.Metal)
+            {
+                flags |= MatFlagArchitectural;
+            }
+
+            if (mat == MaterialId.SoilLoam || mat == MaterialId.SoilClay || mat == MaterialId.SoilSilt ||
+                mat == MaterialId.SoilPeat || mat == MaterialId.SoilHumus)
+            {
+                flags |= MatFlagGrassSoil;
+            }
+
+            if (cat == MaterialCategory.SedimentaryRock || cat == MaterialCategory.MetamorphicRock ||
+                cat == MaterialCategory.IgneousExtrusiveRock || cat == MaterialCategory.IgneousIntrusiveRock)
+            {
+                flags |= MatFlagRock;
+            }
+
+            if (cat == MaterialCategory.Ore || cat == MaterialCategory.Gem)
+            {
+                flags |= MatFlagOreOrGem;
+            }
+
+            table[i] = flags;
+        }
+        return table;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static byte GetMaterialFlags(MaterialId mat)
+    {
+        ushort idx = (ushort)mat;
+        return idx < MaterialTableCapacity ? s_materialFlags[idx] : (byte)0;
+    }
+
+    /// <summary>
+    /// Compact 12-byte packed face key for O(1) 2-integer greedy merge comparisons (zero struct-field branching).
+    /// </summary>
     private readonly struct FaceMask : IEquatable<FaceMask>
     {
-        public readonly bool Exists;
-        public readonly bool FacingPositive;
-        public readonly bool IsFluid;
-        public readonly MaterialId Material;
-        public readonly ushort TemperatureK;
-        public readonly byte Bioluminescence;
-        public readonly byte MudSilt;
-        public readonly bool IsFractional;
-        public readonly byte FluidDepth;
-        public readonly bool HasGrassTurf;
-        public readonly byte Moisture;
-        public readonly byte FloraGrowth;
-        public readonly byte AggregateGravel;
-        public readonly bool IsArchitectural;
-        /// <summary>The voxel carries the architectural or player-built flag (built, not grown): it selects the built look.</summary>
-        public readonly bool IsBuilt;
+        private const uint FlagExists = 1u << 16;
+        private const uint FlagFacingPositive = 1u << 17;
+        private const uint FlagIsFluid = 1u << 18;
+        private const uint FlagIsFractional = 1u << 19;
+        private const uint FlagHasGrassTurf = 1u << 20;
+        private const uint FlagIsArchitectural = 1u << 21;
+        private const uint FlagIsBuilt = 1u << 22;
 
+        public readonly ulong Key0;
+        public readonly uint Key1;
+
+        public bool Exists => (Key1 & FlagExists) != 0;
+        public bool FacingPositive => (Key1 & FlagFacingPositive) != 0;
+        public bool IsFluid => (Key1 & FlagIsFluid) != 0;
+        public bool IsFractional => (Key1 & FlagIsFractional) != 0;
+        public bool HasGrassTurf => (Key1 & FlagHasGrassTurf) != 0;
+        public bool IsArchitectural => (Key1 & FlagIsArchitectural) != 0;
+        public bool IsBuilt => (Key1 & FlagIsBuilt) != 0;
+
+        public MaterialId Material => (MaterialId)(ushort)Key0;
+        public ushort TemperatureK => (ushort)(Key0 >> 16);
+        public byte Bioluminescence => (byte)(Key0 >> 32);
+        public byte MudSilt => (byte)(Key0 >> 40);
+        public byte Moisture => (byte)(Key0 >> 48);
+        public byte FloraGrowth => (byte)(Key0 >> 56);
+        public byte AggregateGravel => (byte)Key1;
+        public byte FluidDepth => (byte)(Key1 >> 8);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public FaceMask(
             bool exists,
             bool facingPositive,
@@ -52,52 +128,55 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
             bool isArchitectural = false,
             bool isBuilt = false)
         {
-            Exists = exists;
-            FacingPositive = facingPositive;
-            IsFluid = isFluid;
-            Material = material;
-            TemperatureK = temperatureK;
-            Bioluminescence = bioluminescence;
-            MudSilt = mudSilt;
-            IsFractional = isFractional;
-            FluidDepth = fluidDepth;
-            HasGrassTurf = hasGrassTurf;
-            Moisture = moisture;
-            FloraGrowth = floraGrowth;
-            AggregateGravel = aggregateGravel;
-            IsArchitectural = isArchitectural;
-            IsBuilt = isBuilt;
+            Key0 = (ulong)(ushort)material
+                 | ((ulong)temperatureK << 16)
+                 | ((ulong)bioluminescence << 32)
+                 | ((ulong)mudSilt << 40)
+                 | ((ulong)moisture << 48)
+                 | ((ulong)floraGrowth << 56);
+
+            uint flags = 0;
+            if (exists) flags |= FlagExists;
+            if (facingPositive) flags |= FlagFacingPositive;
+            if (isFluid) flags |= FlagIsFluid;
+            if (isFractional) flags |= FlagIsFractional;
+            if (hasGrassTurf) flags |= FlagHasGrassTurf;
+            if (isArchitectural) flags |= FlagIsArchitectural;
+            if (isBuilt) flags |= FlagIsBuilt;
+
+            Key1 = (uint)aggregateGravel | ((uint)fluidDepth << 8) | flags;
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool Equals(FaceMask other)
         {
-            if (IsFractional || other.IsFractional) return false;
-            return Exists == other.Exists &&
-                   FacingPositive == other.FacingPositive &&
-                   IsFluid == other.IsFluid &&
-                   Material == other.Material &&
-                   TemperatureK == other.TemperatureK &&
-                   Bioluminescence == other.Bioluminescence &&
-                   MudSilt == other.MudSilt &&
-                   FluidDepth == other.FluidDepth &&
-                   HasGrassTurf == other.HasGrassTurf &&
-                   Moisture == other.Moisture &&
-                   FloraGrowth == other.FloraGrowth &&
-                   AggregateGravel == other.AggregateGravel &&
-                   IsArchitectural == other.IsArchitectural &&
-                   IsBuilt == other.IsBuilt;
+            return ((Key1 | other.Key1) & FlagIsFractional) == 0 && Key0 == other.Key0 && Key1 == other.Key1;
         }
+
+        /// <summary>Fast merge test when the caller already verified <c>!IsFractional</c>.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public bool EqualsNonFractional(FaceMask other) => Key0 == other.Key0 && Key1 == other.Key1;
 
         public override bool Equals(object? obj) => obj is FaceMask other && Equals(other);
 
-        public override int GetHashCode() => HashCode.Combine(Exists, FacingPositive, IsFluid, (ushort)Material, TemperatureK, Bioluminescence, MudSilt, HasGrassTurf);
+        public override int GetHashCode() => HashCode.Combine(Key0, Key1);
     }
 
-    // Reusable per-thread 2D slice buffer (max 16x16 = 256 entries) so parallel chunk meshing is 100% thread-safe
+    // Reusable per-thread 2D slice buffer (256 entries) and 20^3 voxel slab so parallel chunk meshing is 100% thread-safe
     [ThreadStatic]
     private static FaceMask[]? t_mask;
 
+    [ThreadStatic]
+    private static Voxel[]? t_slab;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static FaceMask[] GetMaskBuffer() => t_mask ??= new FaceMask[VoxelChunk.SizeX * VoxelChunk.SizeY];
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Voxel[] GetSlabBuffer() => t_slab ??= new Voxel[SlabVolume];
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int SlabIdx(int x, int y, int z) => (x + 1) + SlabStride * ((y + 1) + SlabStride * (z + 1));
 
     /// <summary>UV2.Y of a solid face holds 256 x the look code above the flora growth byte and the gravel fraction.</summary>
     public const float LookCodeStride = 256f;
@@ -143,17 +222,10 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
     /// Identifies whether a solid voxel belongs to crisp 90-degree architectural geometry
     /// (buildings, walls, foundations, dams, timber, metals, or player-placed structures).
     /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool IsArchitecturalVoxel(in Voxel v)
     {
-        if (!v.IsSolid) return false;
-        if (v.IsArchitectural) return true;
-        MaterialId mat = v.Material;
-        if (mat == MaterialId.WoodOak || mat == MaterialId.WoodPine || mat == MaterialId.WoodRedwood || mat == MaterialId.WoodTowerCap ||
-            mat == MaterialId.FloraPlumpHelmet || mat == MaterialId.FloraSporeCap ||
-            mat == MaterialId.FloraBioluminescentFungus || mat == MaterialId.FloraCaveWheat ||
-            mat == MaterialId.FloraVine || MaterialRegistry.IsLeaf(mat))
-            return true;
-        return MaterialRegistry.GetCategory(mat) == MaterialCategory.Metal;
+        return v.IsSolid && (v.IsArchitectural || (GetMaterialFlags(v.Material) & MatFlagArchitectural) != 0);
     }
 
     /// <summary>
@@ -213,11 +285,94 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
         }
 
         IVoxelVolume queryVolume = volume ?? chunk;
-        FaceMask[] mask = GetMaskBuffer();
+
+        // Fast-path pre-scan on contiguous chunk memory (4096 voxels) to skip empty architectural passes
+        // and skip all 45 interior slices on fully solid opaque non-microcarved chunks.
+        ReadOnlySpan<Voxel> chunkSpan = chunk.AsSpan();
+        if (architecturalOnly)
+        {
+            bool hasAnyArch = false;
+            for (int k = 0; k < chunkSpan.Length; k++)
+            {
+                if (IsArchitecturalVoxel(in chunkSpan[k]))
+                {
+                    hasAnyArch = true;
+                    break;
+                }
+            }
+            if (!hasAnyArch)
+            {
+                return;
+            }
+        }
+
+        bool allOpaqueNonMicro = false;
+        if (!architecturalOnly && meshSolids && chunk.IsFullySolid && !chunk.HasFluids)
+        {
+            allOpaqueNonMicro = true;
+            for (int k = 0; k < chunkSpan.Length; k++)
+            {
+                ref readonly Voxel cv = ref chunkSpan[k];
+                if (!cv.IsSolid || cv.IsMicroCarved)
+                {
+                    allOpaqueNonMicro = false;
+                    break;
+                }
+            }
+        }
+
+        // Populate flat 20^3 slab covering [-1..18]^3 once so all 3 axes & neighbor queries run without virtual dispatch.
+        Span<Voxel> slab = GetSlabBuffer().AsSpan();
         bool isWorldVolume = volume is VoxelWorld;
         int offsetX = isWorldVolume ? chunk.Coord.X * VoxelChunk.SizeX : 0;
         int offsetY = isWorldVolume ? chunk.Coord.Y * VoxelChunk.SizeY : 0;
         int offsetZ = isWorldVolume ? chunk.Coord.Z * VoxelChunk.SizeZ : 0;
+
+        ChunkNeighborhood? cn = queryVolume as ChunkNeighborhood;
+        if (cn != null)
+        {
+            cn.CopySlab20(slab);
+        }
+        else if (ReferenceEquals(queryVolume, chunk))
+        {
+            slab.Fill(Voxel.Air);
+            for (int ly = 0; ly < VoxelChunk.SizeY; ly++)
+            {
+                for (int lz = 0; lz < VoxelChunk.SizeZ; lz++)
+                {
+                    int srcIdx = VoxelChunk.GetIndex(0, ly, lz);
+                    int dstIdx = SlabIdx(0, ly, lz);
+                    chunkSpan.Slice(srcIdx, VoxelChunk.SizeX).CopyTo(slab.Slice(dstIdx, VoxelChunk.SizeX));
+                }
+            }
+        }
+        else
+        {
+            for (int sz = -1; sz <= VoxelChunk.SizeZ; sz++)
+            {
+                for (int sy = -1; sy <= VoxelChunk.SizeY; sy++)
+                {
+                    int rowBase = SlabIdx(-1, sy, sz);
+                    for (int sx = -1; sx <= VoxelChunk.SizeX; sx++)
+                    {
+                        slab[rowBase + (sx + 1)] = queryVolume.GetVoxel(sx + offsetX, sy + offsetY, sz + offsetZ);
+                    }
+                }
+            }
+        }
+
+        FaceMask[] mask = GetMaskBuffer();
+        Span<ushort> rowBits = stackalloc ushort[VoxelChunk.SizeY];
+
+        bool hasNegXNeighbor = cn == null || cn.HasChunkForVoxel(-1, 0, 0);
+        bool hasPosXNeighbor = cn == null || cn.HasChunkForVoxel(VoxelChunk.SizeX, 0, 0);
+        bool hasNegZNeighbor = cn == null || cn.HasChunkForVoxel(0, 0, -1);
+        bool hasPosZNeighbor = cn == null || cn.HasChunkForVoxel(0, 0, VoxelChunk.SizeZ);
+
+        int chunkWorldY = chunk.Coord.Y * VoxelChunk.SizeY;
+        bool canHaveGrassInChunk = !architecturalOnly && (chunkWorldY + VoxelChunk.SizeY - 1) >= 14;
+        const int SlabStrideY = SlabStride;
+        const int SlabStrideZ = SlabStride * SlabStride;
 
         // Iterate through all 3 primary axes: 0 = X, 1 = Y, 2 = Z
         for (int d = 0; d < 3; d++)
@@ -229,98 +384,110 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
             int dimU = GetDimension(u);
             int dimV = GetDimension(v);
 
+            int strideD = d == 0 ? 1 : (d == 1 ? SlabStrideY : SlabStrideZ);
+            int strideU = d == 0 ? SlabStrideY : (d == 1 ? SlabStrideZ : 1);
+            int strideV = d == 0 ? SlabStrideZ : (d == 1 ? 1 : SlabStrideY);
+
+            // Fully solid opaque non-microcarved chunks have zero interior faces in q = [0..14]: visit only q = -1 and q = 15.
+            int qStep = allOpaqueNonMicro ? dimD : 1;
+
             // Sweep through slices from -1 to dimD - 1
-            for (int q = -1; q < dimD; q++)
+            for (int q = -1; q < dimD; q += qStep)
             {
-                int maskIndex = 0;
+                bool negBorderUnloaded = d != 1 && q < 0 && ((d == 0 && !hasNegXNeighbor) || (d == 2 && !hasNegZNeighbor));
+                bool posBorderUnloaded = d != 1 && q >= dimD - 1 && ((d == 0 && !hasPosXNeighbor) || (d == 2 && !hasPosZNeighbor));
+
+                int sliceBase = d == 0 ? SlabIdx(q, 0, 0) : (d == 1 ? SlabIdx(0, q, 0) : SlabIdx(0, 0, q));
+                ushort sliceMask = 0;
 
                 // Step 1: Compute face mask across slice
                 for (int j = 0; j < dimV; j++)
                 {
+                    int rowBaseIdx = sliceBase + (j * strideV);
+                    int maskRowBase = j * dimU;
+                    ushort rowMask = 0;
+
                     for (int i = 0; i < dimU; i++)
                     {
-                        (int ax, int ay, int az) = MapAxes(d, u, v, q, i, j);
-                        (int bx, int by, int bz) = MapAxes(d, u, v, q + 1, i, j);
+                        int idxA = rowBaseIdx + (i * strideU);
+                        int idxB = idxA + strideD;
 
-                        Voxel voxelA = queryVolume.GetVoxel(ax + offsetX, ay + offsetY, az + offsetZ);
-                        Voxel voxelB = queryVolume.GetVoxel(bx + offsetX, by + offsetY, bz + offsetZ);
+                        ref readonly Voxel voxelA = ref slab[idxA];
+                        ref readonly Voxel voxelB = ref slab[idxB];
 
                         // A micro-carved cell is drawn by the brick presenter, so its faces and its neighbours' faces stay open.
-                        bool solidA = (architecturalOnly ? IsArchitecturalVoxel(voxelA) : voxelA.IsSolid) && !voxelA.IsMicroCarved;
-                        bool solidB = (architecturalOnly ? IsArchitecturalVoxel(voxelB) : voxelB.IsSolid) && !voxelB.IsMicroCarved;
+                        bool solidA = (architecturalOnly ? IsArchitecturalVoxel(in voxelA) : voxelA.IsSolid) && !voxelA.IsMicroCarved;
+                        bool solidB = (architecturalOnly ? IsArchitecturalVoxel(in voxelB) : voxelB.IsSolid) && !voxelB.IsMicroCarved;
+
+                        if (solidA && solidB)
+                        {
+                            continue;
+                        }
+
                         bool fluidA = !architecturalOnly && voxelA.IsFluid;
                         bool fluidB = !architecturalOnly && voxelB.IsFluid;
 
                         if (fluidA && fluidB)
                         {
-                            // Internal fluid-to-fluid boundary -> culled
-                            mask[maskIndex++] = default;
+                            continue;
                         }
-                        else if (fluidA && !solidB)
-                        {
-                            bool unloadedNeighbor = d != 1 && queryVolume is ChunkNeighborhood cn && !cn.HasChunkForVoxel(bx, by, bz);
-                            if (!meshFluids || q < 0 || unloadedNeighbor)
-                            {
-                                mask[maskIndex++] = default;
-                            }
-                            else
-                            {
-                                byte raw = voxelA.CustomData.RawValue;
-                                byte depth = raw > 0 ? Math.Min(raw, (byte)7) : (byte)7;
-                                (int vx, int vy, int vz) = MapAxes(d, u, v, q, i, j);
-                                bool isCapillary = voxelA.FluidVolume > 0 && voxelA.FluidVolume < 255;
-                                bool isFrac = depth < 7 || isCapillary || HasUnequalFluidNeighbor(queryVolume, vx + offsetX, vy + offsetY, vz + offsetZ, depth, voxelA.FluidVolume);
 
-                                mask[maskIndex++] = new FaceMask(
-                                    exists: true,
-                                    facingPositive: true,
-                                    material: voxelA.Material,
-                                    temperatureK: voxelA.TemperatureK,
-                                    bioluminescence: voxelA.Bioluminescence,
-                                    mudSilt: 0,
-                                    isFluid: true,
-                                    isFractional: isFrac,
-                                    fluidDepth: depth
-                                );
+                        if (fluidA && !solidB)
+                        {
+                            if (!meshFluids || q < 0 || posBorderUnloaded)
+                            {
+                                continue;
                             }
+
+                            byte raw = voxelA.CustomData.RawValue;
+                            byte depth = raw > 0 ? Math.Min(raw, (byte)7) : (byte)7;
+                            (int vx, int vy, int vz) = MapAxes(d, u, v, q, i, j);
+                            bool isCapillary = voxelA.FluidVolume > 0 && voxelA.FluidVolume < 255;
+                            bool isFrac = depth < 7 || isCapillary || HasUnequalFluidNeighborSlab(slab, vx, vy, vz, depth, voxelA.FluidVolume);
+
+                            mask[maskRowBase + i] = new FaceMask(
+                                exists: true,
+                                facingPositive: true,
+                                material: voxelA.Material,
+                                temperatureK: voxelA.TemperatureK,
+                                bioluminescence: voxelA.Bioluminescence,
+                                mudSilt: 0,
+                                isFluid: true,
+                                isFractional: isFrac,
+                                fluidDepth: depth
+                            );
+                            rowMask |= (ushort)(1 << i);
                         }
                         else if (fluidB && !solidA)
                         {
-                            bool unloadedNeighbor = d != 1 && queryVolume is ChunkNeighborhood cn && !cn.HasChunkForVoxel(ax, ay, az);
-                            if (!meshFluids || q >= dimD - 1 || unloadedNeighbor)
+                            if (!meshFluids || q >= dimD - 1 || negBorderUnloaded)
                             {
-                                mask[maskIndex++] = default;
+                                continue;
                             }
-                            else
-                            {
-                                byte raw = voxelB.CustomData.RawValue;
-                                byte depth = raw > 0 ? Math.Min(raw, (byte)7) : (byte)7;
-                                (int vx, int vy, int vz) = MapAxes(d, u, v, q + 1, i, j);
-                                // Bottom face (d == 1) of fluid B is always flat floor at q+1
-                                bool isCapillary = voxelB.FluidVolume > 0 && voxelB.FluidVolume < 255;
-                                bool isFrac = d != 1 && (depth < 7 || isCapillary || HasUnequalFluidNeighbor(queryVolume, vx + offsetX, vy + offsetY, vz + offsetZ, depth, voxelB.FluidVolume));
 
-                                mask[maskIndex++] = new FaceMask(
-                                    exists: true,
-                                    facingPositive: false,
-                                    material: voxelB.Material,
-                                    temperatureK: voxelB.TemperatureK,
-                                    bioluminescence: voxelB.Bioluminescence,
-                                    mudSilt: 0,
-                                    isFluid: true,
-                                    isFractional: isFrac,
-                                    fluidDepth: depth
-                                );
-                            }
+                            byte raw = voxelB.CustomData.RawValue;
+                            byte depth = raw > 0 ? Math.Min(raw, (byte)7) : (byte)7;
+                            (int vx, int vy, int vz) = MapAxes(d, u, v, q + 1, i, j);
+                            // Bottom face (d == 1) of fluid B is always flat floor at q+1
+                            bool isCapillary = voxelB.FluidVolume > 0 && voxelB.FluidVolume < 255;
+                            bool isFrac = d != 1 && (depth < 7 || isCapillary || HasUnequalFluidNeighborSlab(slab, vx, vy, vz, depth, voxelB.FluidVolume));
+
+                            mask[maskRowBase + i] = new FaceMask(
+                                exists: true,
+                                facingPositive: false,
+                                material: voxelB.Material,
+                                temperatureK: voxelB.TemperatureK,
+                                bioluminescence: voxelB.Bioluminescence,
+                                mudSilt: 0,
+                                isFluid: true,
+                                isFractional: isFrac,
+                                fluidDepth: depth
+                            );
+                            rowMask |= (ushort)(1 << i);
                         }
-                        else if (!meshSolids)
+                        else if (!meshSolids || solidA == solidB)
                         {
-                            mask[maskIndex++] = default;
-                        }
-                        else if (solidA == solidB)
-                        {
-                            // Both solid (internal occluded boundary) or both air -> culled
-                            mask[maskIndex++] = default;
+                            continue;
                         }
                         else if (solidA)
                         {
@@ -328,31 +495,45 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                             // voxelA is at q. Only emit if voxelA is inside this chunk (q >= 0).
                             if (q < 0)
                             {
-                                mask[maskIndex++] = default;
+                                continue;
                             }
-                            else
+
+                            byte silt = (d == 1) ? voxelA.CustomData.MudSiltLevel : (byte)0;
+                            bool isArchA = architecturalOnly || IsArchitecturalVoxel(in voxelA);
+                            bool hasGrassA = false;
+                            if (canHaveGrassInChunk && !isArchA)
                             {
-                                byte silt = (d == 1) ? voxelA.CustomData.MudSiltLevel : (byte)0;
-                                bool isArchA = architecturalOnly || IsArchitecturalVoxel(voxelA);
-                                bool hasGrassA = !isArchA && IsGrassEligibleSoil(voxelA.Material, chunk.Coord.Y * VoxelChunk.SizeY + ay) &&
-                                                 (d == 1 ? (!solidB && !fluidB) : (!queryVolume.GetVoxel(ax + offsetX, ay + 1 + offsetY, az + offsetZ).IsSolid && !queryVolume.GetVoxel(ax + offsetX, ay + 1 + offsetY, az + offsetZ).IsFluid));
-                                byte turfA = hasGrassA ? voxelA.Sliders.FloraTurfGrowthByte : (byte)0;
-                                mask[maskIndex++] = new FaceMask(
-                                    exists: true,
-                                    facingPositive: true,
-                                    material: voxelA.Material,
-                                    temperatureK: voxelA.TemperatureK,
-                                    bioluminescence: voxelA.Bioluminescence,
-                                    mudSilt: silt,
-                                    isFluid: false,
-                                    hasGrassTurf: hasGrassA,
-                                    moisture: voxelA.Sliders.MoistureByte,
-                                    floraGrowth: turfA,
-                                    aggregateGravel: voxelA.Sliders.AggregateGravelByte,
-                                    isArchitectural: isArchA,
-                                    isBuilt: voxelA.IsArchitectural || voxelA.IsPlayerBuilt
-                                );
+                                int ay = d == 0 ? i : (d == 1 ? q : j);
+                                if (IsGrassEligibleSoil(voxelA.Material, chunkWorldY + ay))
+                                {
+                                    if (d == 1)
+                                    {
+                                        hasGrassA = !solidB && !fluidB;
+                                    }
+                                    else
+                                    {
+                                        ref readonly Voxel aboveA = ref slab[idxA + SlabStrideY];
+                                        hasGrassA = !aboveA.IsSolid && !aboveA.IsFluid;
+                                    }
+                                }
                             }
+                            byte turfA = hasGrassA ? voxelA.Sliders.FloraTurfGrowthByte : (byte)0;
+                            mask[maskRowBase + i] = new FaceMask(
+                                exists: true,
+                                facingPositive: true,
+                                material: voxelA.Material,
+                                temperatureK: voxelA.TemperatureK,
+                                bioluminescence: voxelA.Bioluminescence,
+                                mudSilt: silt,
+                                isFluid: false,
+                                hasGrassTurf: hasGrassA,
+                                moisture: voxelA.Sliders.MoistureByte,
+                                floraGrowth: turfA,
+                                aggregateGravel: voxelA.Sliders.AggregateGravelByte,
+                                isArchitectural: isArchA,
+                                isBuilt: voxelA.IsArchitectural || voxelA.IsPlayerBuilt
+                            );
+                            rowMask |= (ushort)(1 << i);
                         }
                         else
                         {
@@ -360,70 +541,82 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                             // voxelB is at q+1. Only emit if voxelB is inside this chunk (q < dimD - 1).
                             if (q >= dimD - 1)
                             {
-                                mask[maskIndex++] = default;
+                                continue;
                             }
-                            else
+
+                            bool isArchB = architecturalOnly || IsArchitecturalVoxel(in voxelB);
+                            bool hasGrassB = false;
+                            if (canHaveGrassInChunk && !isArchB && d != 1)
                             {
-                                bool isArchB = architecturalOnly || IsArchitecturalVoxel(voxelB);
-                                bool hasGrassB = !isArchB && d != 1 &&
-                                                 IsGrassEligibleSoil(voxelB.Material, chunk.Coord.Y * VoxelChunk.SizeY + by) &&
-                                                 !queryVolume.GetVoxel(bx + offsetX, by + 1 + offsetY, bz + offsetZ).IsSolid &&
-                                                 !queryVolume.GetVoxel(bx + offsetX, by + 1 + offsetY, bz + offsetZ).IsFluid;
-                                byte turfB = hasGrassB ? voxelB.Sliders.FloraTurfGrowthByte : (byte)0;
-                                mask[maskIndex++] = new FaceMask(
-                                    exists: true,
-                                    facingPositive: false,
-                                    material: voxelB.Material,
-                                    temperatureK: voxelB.TemperatureK,
-                                    bioluminescence: voxelB.Bioluminescence,
-                                    mudSilt: 0,
-                                    isFluid: false,
-                                    hasGrassTurf: hasGrassB,
-                                    moisture: voxelB.Sliders.MoistureByte,
-                                    floraGrowth: turfB,
-                                    aggregateGravel: voxelB.Sliders.AggregateGravelByte,
-                                    isArchitectural: isArchB,
-                                    isBuilt: voxelB.IsArchitectural || voxelB.IsPlayerBuilt
-                                );
+                                int by = d == 0 ? i : j;
+                                if (IsGrassEligibleSoil(voxelB.Material, chunkWorldY + by))
+                                {
+                                    ref readonly Voxel aboveB = ref slab[idxB + SlabStrideY];
+                                    hasGrassB = !aboveB.IsSolid && !aboveB.IsFluid;
+                                }
                             }
+                            byte turfB = hasGrassB ? voxelB.Sliders.FloraTurfGrowthByte : (byte)0;
+                            mask[maskRowBase + i] = new FaceMask(
+                                exists: true,
+                                facingPositive: false,
+                                material: voxelB.Material,
+                                temperatureK: voxelB.TemperatureK,
+                                bioluminescence: voxelB.Bioluminescence,
+                                mudSilt: 0,
+                                isFluid: false,
+                                hasGrassTurf: hasGrassB,
+                                moisture: voxelB.Sliders.MoistureByte,
+                                floraGrowth: turfB,
+                                aggregateGravel: voxelB.Sliders.AggregateGravelByte,
+                                isArchitectural: isArchB,
+                                isBuilt: voxelB.IsArchitectural || voxelB.IsPlayerBuilt
+                            );
+                            rowMask |= (ushort)(1 << i);
                         }
                     }
+
+                    rowBits[j] = rowMask;
+                    sliceMask |= rowMask;
                 }
 
-                // Step 2: Greedy 2D quad merging over the slice mask
-                maskIndex = 0;
+                if (sliceMask == 0)
+                {
+                    continue;
+                }
+
+                // Step 2: Greedy 2D quad merging over the slice mask using per-row bitmasks
                 for (int j = 0; j < dimV; j++)
                 {
-                    for (int i = 0; i < dimU;)
+                    while (rowBits[j] != 0)
                     {
-                        FaceMask currentFace = mask[j * dimU + i];
-                        if (!currentFace.Exists)
-                        {
-                            i++;
-                            continue;
-                        }
+                        int i = BitOperations.TrailingZeroCount(rowBits[j]);
+                        int cellIdx = (j * dimU) + i;
+                        FaceMask currentFace = mask[cellIdx];
 
                         // Determine width of continuous matching faces along u axis
                         int width = 1;
                         if (!currentFace.IsFractional)
                         {
-                            while (i + width < dimU && mask[j * dimU + (i + width)].Equals(currentFace))
+                            uint bits = (uint)rowBits[j] >> (i + 1);
+                            while ((bits & 1u) != 0 && mask[cellIdx + width].EqualsNonFractional(currentFace))
                             {
                                 width++;
+                                bits >>= 1;
                             }
                         }
 
                         // Determine height of continuous matching rows along v axis
+                        ushort runMask = (ushort)(((1 << width) - 1) << i);
                         int height = 1;
-                        bool rowMatches = true;
-
                         if (!currentFace.IsFractional)
                         {
-                            while (j + height < dimV)
+                            while (j + height < dimV && (rowBits[j + height] & runMask) == runMask)
                             {
+                                int checkRowBase = ((j + height) * dimU) + i;
+                                bool rowMatches = true;
                                 for (int k = 0; k < width; k++)
                                 {
-                                    if (!mask[(j + height) * dimU + (i + k)].Equals(currentFace))
+                                    if (!mask[checkRowBase + k].EqualsNonFractional(currentFace))
                                     {
                                         rowMatches = false;
                                         break;
@@ -439,13 +632,10 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                             }
                         }
 
-                        // Clear merged cells from the mask
+                        // Clear merged bits from row bitmasks (zero mask[] struct writes needed)
                         for (int dy = 0; dy < height; dy++)
                         {
-                            for (int dx = 0; dx < width; dx++)
-                            {
-                                mask[(j + dy) * dimU + (i + dx)] = default;
-                            }
+                            rowBits[j + dy] = (ushort)(rowBits[j + dy] & ~runMask);
                         }
 
                         // Step 3: Construct 3D merged Quad
@@ -626,7 +816,6 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                             }
                         }
 
-                        i += width;
                     }
                 }
             }
@@ -873,22 +1062,48 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
         return Vector3.Normalize(grad);
     }
 
-    private static bool HasUnequalFluidNeighbor(IVoxelVolume volume, int x, int y, int z, byte myDepth, byte myVolume)
+    private static bool HasUnequalFluidNeighborSlab(ReadOnlySpan<Voxel> slab, int x, int y, int z, byte myDepth, byte myVolume)
     {
+        int centerIdx = SlabIdx(x, y, z);
+        const int strideY = SlabStride;
+        const int strideZ = SlabStride * SlabStride;
+
         // Submerged fluid blocks have a flat top at y + 1.0f and can greedy-merge cleanly
-        if (volume.GetVoxel(x, y + 1, z).IsFluid)
+        if (slab[centerIdx + strideY].IsFluid)
         {
             return false;
         }
-        bool sourceHasSolidFloor = volume.GetVoxel(x, y - 1, z).IsSolid;
-        bool sourceHasSolidAbove = volume.GetVoxel(x, y + 1, z).IsSolid;
+        bool sourceHasSolidFloor = slab[centerIdx - strideY].IsSolid;
+        bool sourceHasSolidAbove = slab[centerIdx + strideY].IsSolid;
+
         for (int dz = -1; dz <= 1; dz++)
         {
+            int rowIdx = centerIdx + (dz * strideZ);
             for (int dx = -1; dx <= 1; dx++)
             {
                 if (dx == 0 && dz == 0) continue;
-                if (CheckNeighborDepth(volume, x + dx, y, z + dz, myDepth, myVolume, sourceHasSolidFloor, sourceHasSolidAbove))
+                int nbIdx = rowIdx + dx;
+                ref readonly Voxel nb = ref slab[nbIdx];
+                if (nb.IsFluid)
                 {
+                    byte nDepth = nb.CustomData.RawValue > 0 && nb.CustomData.RawValue <= 7
+                        ? nb.CustomData.RawValue
+                        : (nb.FluidVolume > 0 ? nb.FluidDepth1To7 : (byte)7);
+                    if (nDepth != myDepth) return true;
+                    if (nb.FluidVolume != myVolume && (nb.FluidVolume > 0 || myVolume > 0)) return true;
+                    if (slab[nbIdx - strideY].IsSolid != sourceHasSolidFloor) return true;
+                }
+                else if (nb.IsSolid)
+                {
+                    // Capillary meniscus lift along solid terrain contact edges (when surface is open above)
+                    if (!sourceHasSolidAbove)
+                    {
+                        return true;
+                    }
+                }
+                else if (sourceHasSolidFloor)
+                {
+                    // Shoreline edge over dry ground or waterfall lip over open drop-off tapers smoothly
                     return true;
                 }
             }
@@ -896,52 +1111,12 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
         return false;
     }
 
-    private static bool CheckNeighborDepth(
-        IVoxelVolume volume,
-        int nx,
-        int y,
-        int nz,
-        byte myDepth,
-        byte myVolume,
-        bool sourceHasSolidFloor,
-        bool sourceHasSolidAbove)
-    {
-        Voxel nb = volume.GetVoxel(nx, y, nz);
-        if (nb.IsFluid)
-        {
-            byte nDepth = nb.CustomData.RawValue > 0 && nb.CustomData.RawValue <= 7
-                ? nb.CustomData.RawValue
-                : (nb.FluidVolume > 0 ? nb.FluidDepth1To7 : (byte)7);
-            if (nDepth != myDepth) return true;
-            if (nb.FluidVolume != myVolume && (nb.FluidVolume > 0 || myVolume > 0)) return true;
-            if (volume.GetVoxel(nx, y - 1, nz).IsSolid != sourceHasSolidFloor) return true;
-        }
-        else if (nb.IsSolid)
-        {
-            // Capillary meniscus lift along solid terrain contact edges (when surface is open above)
-            if (!sourceHasSolidAbove)
-            {
-                return true;
-            }
-        }
-        else if (sourceHasSolidFloor)
-        {
-            // Shoreline edge over dry ground or waterfall lip over open drop-off tapers smoothly
-            return true;
-        }
-        return false;
-    }
-
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool IsGrassEligibleSoil(MaterialId mat, int worldY)
     {
         // Only surface soil blocks (Loam, Clay, Silt, Peat, Humus — excluding desert Sand and all rock/wood)
         // at surface elevations (worldY >= 14) with open air directly above grow grass turf!
-        if (worldY < 14) return false;
-        return mat == MaterialId.SoilLoam ||
-               mat == MaterialId.SoilClay ||
-               mat == MaterialId.SoilSilt ||
-               mat == MaterialId.SoilPeat ||
-               mat == MaterialId.SoilHumus;
+        return worldY >= 14 && (GetMaterialFlags(mat) & MatFlagGrassSoil) != 0;
     }
 
     private static int GetDimension(int axis) => axis switch

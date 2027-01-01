@@ -88,6 +88,13 @@ public partial class MainWorld
 
     private HollowSphereConfig _radialHollowConfig;
     private HollowEarthSimulationLoop? _radialHollowLoop;
+    private volatile VoxelWorld? _radialHollowVoxelWorld;
+    private long _radialVoxelMutationEpoch;
+    private SVector3 _lastRadialMutationPos;
+    private int _radialLastTotalMined;
+    private int _radialLastTotalPlaced;
+    private int _radialLastTotalCaveIns;
+    private ulong _radialLastCoreMutationEpoch;
     private RadialInput _radialPendingMoveInput = RadialInput.Idle;
     private bool _radialQueuedMine;
     private bool _radialQueuedPlace;
@@ -120,6 +127,7 @@ public partial class MainWorld
     private int _radialLastStreamRadius = -1;
     private ChunkCoord _radialLastStreamCenterChunk = new(int.MaxValue, int.MaxValue, int.MaxValue);
     private SVector3 _radialLastStreamVelocity;
+    private long _radialLastVelocityPlannerTicks;
     private bool _radialStreamRingComplete;
 
     // Main-thread Godot nodes & RenderingServer RIDs
@@ -129,9 +137,16 @@ public partial class MainWorld
     private DirectionalLight3D? _radialCavernBounceLight;
     private MeshInstance3D? _radialDragonSunCoreMesh;
     private MeshInstance3D? _radialDragonSunCoronaMesh;
+    private const int RadialShellQuadrantCount = 24;
     private MeshInstance3D? _radialFarShellMesh;
+    private readonly MeshInstance3D?[] _radialFarShellQuadrants = new MeshInstance3D?[RadialShellQuadrantCount];
+    private readonly GVector3[] _radialFarShellQuadCenters = new GVector3[RadialShellQuadrantCount];
+    private readonly float[] _radialFarShellQuadRadii = new float[RadialShellQuadrantCount];
     private ShaderMaterial? _radialFarShellMaterial;
     private MeshInstance3D? _radialWaterShellMesh;
+    private readonly MeshInstance3D?[] _radialWaterShellQuadrants = new MeshInstance3D?[RadialShellQuadrantCount];
+    private readonly GVector3[] _radialWaterShellQuadCenters = new GVector3[RadialShellQuadrantCount];
+    private readonly float[] _radialWaterShellQuadRadii = new float[RadialShellQuadrantCount];
     private ShaderMaterial? _radialWaterShellMaterial;
     private ShaderMaterial? _radialChunkWaterMaterial;
     private const string RadialGlslNoise = """
@@ -148,10 +163,8 @@ public partial class MainWorld
     private readonly Dictionary<ChunkCoord, (MeshInstance3D Instance, Rid MeshRid)> _radialChunkRids = new(1280);
     private readonly Queue<(MeshInstance3D Instance, Rid MeshRid)> _radialRecycledChunkNodes = new(MaxRadialRecycledChunkNodes);
     private RadialFloraField? _radialFloraFieldStaging;
-    private Task<(bool Recentered, RadialFloraField Staging)>? _radialFloraRecenterTask;
     private SVector3 _radialFloraActiveDir = -SVector3.UnitY;
     private SVector3 _radialFloraScheduledDir = -SVector3.UnitY;
-    private bool _radialFloraPendingVisualRebuild;
     private ulong _radialFloraLastRecenterMs;
     private readonly global::Godot.Collections.Array _radialMeshArrays = CreateRadialMeshArrayBuffer();
     private MultiMeshInstance3D? _radialGrazerMultiMeshInst;
@@ -272,20 +285,38 @@ public partial class MainWorld
                     seed: seed, spawnPlanetoidIndex: pSpawnIdx, maxEntities: 32, customHollowConfig: _radialHollowConfig);
             }
             _radialHollowLoop.UseSmoothSdf = _initialMesherSmooth;
+            _radialHollowVoxelWorld = _radialHollowLoop.World;
+            _radialLastTotalMined = _radialHollowLoop.TotalVoxelsMined;
+            _radialLastTotalPlaced = _radialHollowLoop.TotalVoxelsPlaced;
+            _radialLastTotalCaveIns = _radialHollowLoop.TotalCaveInsTriggered;
+            System.Threading.Interlocked.Increment(ref _radialVoxelMutationEpoch);
             _radialHollowLoop.SpawnDefaultEcology(grazersPerHemisphere: 2, predatorsPerHemisphere: 1);
 
             _radialLoadedChunks.Clear();
             _radialUnloadedForRender.Clear();
             _radialLastStreamCenterChunk = new ChunkCoord(int.MaxValue, int.MaxValue, int.MaxValue);
             _radialLastStreamVelocity = SVector3.Zero;
+            _radialLastVelocityPlannerTicks = 0;
             _radialStreamRingComplete = false;
             _radialLastFluidSamplePos = new SVector3(float.NaN, float.NaN, float.NaN);
-            _radialFloraRecenterTask = null;
+            _radialFloraAsyncInFlight = false;
+            _radialFloraAsyncReady = false;
             _radialFloraFieldStaging = null;
             _radialFloraActiveDir = -SVector3.UnitY;
             _radialFloraScheduledDir = -SVector3.UnitY;
-            _radialFloraPendingVisualRebuild = false;
+            _radialInitialTreesBuilt = false;
+            _radialClusterUploadPending = false;
+            _radialFloraCullDirty = true;
             _radialFloraLastRecenterMs = 0;
+            _radialVisualNodesInitialized = false;
+            _floraFxNodesInitialized = false;
+            _grassAndDetailNodesInitialized = false;
+            _grassUniformsInitialized = false;
+            _radialHarvestBurstInitialized = false;
+            _radialShadowShaderSyncedMask = 0;
+            _radialAllShadowsShadersSynced = false;
+            _lastRadialUniformPlayerPos = new GVector3(float.NaN, 0f, 0f);
+            _lastRadialEcologyEntityCount = -1;
 
             StreamRadialChunksAroundUnsafe(_radialHollowLoop.PlayerBody.Position, RadialInitialStreamChunkRadius, maxCarves: int.MaxValue);
             _radialHollowLoop.FluidSimulator.SyncFromVoxelWorld(_radialHollowLoop.World);
@@ -406,482 +437,6 @@ public partial class MainWorld
                 lbl.Modulate = new GColor(0.0f, 0.0f, 0.0f, 0.0f);
             }
         }
-    }
-
-    private static void SeedRadialHollowEarthSprings(in HollowSphereConfig config, RadialFluidSimulator fluidSim)
-    {
-        ReadOnlySpan<SVector3> springDirs =
-        [
-            SVector3.Normalize(new SVector3(0.02f, -1.0f, 0.015f)),
-            SVector3.Normalize(new SVector3(1.0f, 0.02f, -0.02f)),
-            SVector3.Normalize(new SVector3(-0.02f, 1.0f, 0.02f))
-        ];
-
-        for (int s = 0; s < springDirs.Length; s++)
-        {
-            SVector3 dir = springDirs[s];
-            float innerR = HollowSphereGenerator.EvaluateLocalInnerRadius(in config, dir);
-            SVector3 pos = config.SphereCenter + (dir * MathF.Max(2.0f, innerR - 1.5f));
-            int cx = (int)MathF.Floor(pos.X);
-            int cy = (int)MathF.Floor(pos.Y);
-            int cz = (int)MathF.Floor(pos.Z);
-            for (int dx = -1; dx <= 1; dx++)
-            {
-                for (int dz = -1; dz <= 1; dz++)
-                {
-                    fluidSim.AddWater(cx + dx, cy, cz + dz, depth: 6);
-                }
-            }
-        }
-    }
-
-    private int StreamRadialChunksAroundUnsafe(SVector3 centerPos, int chunkRadius, int maxCarves, SVector3 velocity = default)
-    {
-        if (_radialHollowLoop == null || !_radialHollowLoop.World.StreamsChunks) return 0;
-
-        VoxelWorld world = _radialHollowLoop.World;
-        ChunkCoord centerChunk = VoxelWorld.WorldToChunk(
-            (int)MathF.Floor(centerPos.X),
-            (int)MathF.Floor(centerPos.Y),
-            (int)MathF.Floor(centerPos.Z),
-            out _, out _, out _);
-
-        int effectiveTangRadius = Math.Clamp(chunkRadius, 2, 12);
-        if (maxCarves < int.MaxValue &&
-            _radialStreamRingComplete &&
-            centerChunk.Equals(_radialLastStreamCenterChunk) &&
-            _radialLastStreamRadius == effectiveTangRadius)
-        {
-            return 0;
-        }
-
-        bool velocityShiftedWhileCarving = !_radialStreamRingComplete &&
-            SVector3.DistanceSquared(velocity, _radialLastStreamVelocity) > 64.0f;
-        if (!centerChunk.Equals(_radialLastStreamCenterChunk) ||
-            _radialLastStreamRadius != effectiveTangRadius ||
-            velocityShiftedWhileCarving)
-        {
-            var cfg = effectiveTangRadius == s_radialSurfaceStreamConfig.TangentialRadiusChunks
-                ? s_radialSurfaceStreamConfig
-                : new RadialSurfaceStreamConfig(
-                    tangentialRadiusChunks: effectiveTangRadius,
-                    surfaceDepthChunks: s_radialSurfaceStreamConfig.SurfaceDepthChunks,
-                    undergroundDepthExpandChunks: s_radialSurfaceStreamConfig.UndergroundDepthExpandChunks,
-                    undergroundEntryDepthMeters: s_radialSurfaceStreamConfig.UndergroundEntryDepthMeters,
-                    maxChunks: _radialPlannedChunksScratch.Length);
-            FindNearestPlanetoidRetentionBounds(centerPos, out SVector3 pCenter, out float pKeepR);
-            bool hasActivePlanetoid = pKeepR > 0.0f;
-            _radialPlannedChunkCount = _radialSurfacePlanner.CollectPrioritizedSurfaceChunks(
-                in _radialHollowConfig,
-                centerPos,
-                _radialPlannedChunksScratch,
-                in cfg,
-                hasActivePlanetoid: hasActivePlanetoid,
-                planetoidCenter: pCenter,
-                planetoidRetentionRadius: pKeepR,
-                velocity: velocity);
-            _radialLastStreamCenterChunk = centerChunk;
-            _radialLastStreamRadius = effectiveTangRadius;
-            _radialLastStreamVelocity = velocity;
-            _radialStreamRingComplete = false;
-        }
-
-        if (maxCarves == int.MaxValue)
-        {
-            _radialBatchCarveCoordsScratch.Clear();
-            _radialBatchCarveChunksScratch.Clear();
-            for (int i = 0; i < _radialPlannedChunkCount; i++)
-            {
-                ChunkCoord target = _radialPlannedChunksScratch[i];
-                if (!world.TryGetChunk(target, out _))
-                {
-                    _radialBatchCarveCoordsScratch.Add(target);
-                    _radialBatchCarveChunksScratch.Add(world.RentDetachedChunk(target));
-                }
-            }
-
-            int batchCount = _radialBatchCarveChunksScratch.Count;
-            if (batchCount > 1)
-            {
-                HollowSphereConfig cfgLocal = _radialHollowConfig;
-                FloatingPlanetoidField fieldLocal = _radialPlanetoidField;
-                Parallel.For(0, batchCount, i =>
-                {
-                    fieldLocal.CarveDetachedChunkWithPlanetoids(_radialBatchCarveChunksScratch[i], in cfgLocal);
-                });
-            }
-            else if (batchCount == 1)
-            {
-                _radialPlanetoidField.CarveDetachedChunkWithPlanetoids(_radialBatchCarveChunksScratch[0], in _radialHollowConfig);
-            }
-
-            for (int i = 0; i < batchCount; i++)
-            {
-                VoxelChunk carvedChunk = _radialBatchCarveChunksScratch[i];
-                world.InsertGeneratedChunkRaw(carvedChunk, markIsosurfaceFaceNeighborsDirty: true);
-                _radialLoadedChunks.Add(carvedChunk.Coord);
-            }
-            _radialBatchCarveCoordsScratch.Clear();
-            _radialBatchCarveChunksScratch.Clear();
-
-            if (effectiveTangRadius >= RadialActiveStreamChunkRadius)
-            {
-                _radialStreamRingComplete = true;
-            }
-            return batchCount;
-        }
-
-        EnsureRadialChunkGenPool(world);
-        bool allLoadedOrQueued = true;
-        for (int i = 0; i < _radialPlannedChunkCount; i++)
-        {
-            ChunkCoord target = _radialPlannedChunksScratch[i];
-            if (world.TryGetChunk(target, out _) || _radialChunkGenPool!.Contains(target))
-            {
-                continue;
-            }
-            if (!_radialChunkGenPool.TrySubmit(target))
-            {
-                allLoadedOrQueued = false;
-                break;
-            }
-        }
-
-        int carved = 0;
-        _radialStreamWatch.Restart();
-        while (carved < maxCarves && _radialChunkGenPool!.TryTakeNext(out VoxelChunk finishedChunk))
-        {
-            world.InsertGeneratedChunkRaw(finishedChunk, markIsosurfaceFaceNeighborsDirty: true);
-            _radialLoadedChunks.Add(finishedChunk.Coord);
-            carved++;
-            if (_radialStreamWatch.Elapsed.TotalMilliseconds >= RadialMaxStreamCarveBudgetMs)
-            {
-                break;
-            }
-        }
-
-        if (effectiveTangRadius >= RadialActiveStreamChunkRadius && allLoadedOrQueued && _radialChunkGenPool!.InFlightCount == 0)
-        {
-            _radialStreamRingComplete = true;
-        }
-
-        return carved;
-    }
-
-    private void EnsureRadialChunkGenPool(VoxelWorld world)
-    {
-        if (_radialChunkGenPool != null) return;
-        int workers = Math.Clamp(System.Environment.ProcessorCount - 1, 2, 6);
-        int capacity = Math.Max(64, workers * 16);
-        _radialChunkGenPool = new ChunkGenerationPool(
-            world,
-            workers,
-            capacity,
-            chunk => _radialPlanetoidField.CarveDetachedChunkWithPlanetoids(chunk, in _radialHollowConfig));
-    }
-
-    /// <summary>
-    /// 60Hz simulation worker hook for <c>--radial-hollow-earth</c>. Allocates 0 bytes in steady state.
-    /// </summary>
-    public void StepRadialHollowEarth(ulong microTick)
-    {
-        if (!IsRadialHollowEarthActive) return;
-        if (!_radialHollowInitialized)
-        {
-            InitRadialHollowEarth();
-        }
-
-        RadialInput moveInput;
-        bool mineReq;
-        bool placeReq;
-        bool strikeReq;
-        bool waterReq;
-        bool summonMountReq;
-        bool toggleMountReq;
-        int pendingPlanetoid;
-        SVector3 aimDir;
-        SVector3? pendingSpawn;
-
-        lock (_radialInputLock)
-        {
-            moveInput = _radialPendingMoveInput;
-            mineReq = _radialQueuedMine;
-            placeReq = _radialQueuedPlace;
-            strikeReq = _radialQueuedStrike;
-            waterReq = _radialQueuedWater;
-            summonMountReq = _radialQueuedSummonMount;
-            toggleMountReq = _radialQueuedToggleMount;
-            pendingPlanetoid = _radialPendingPlanetoidIndex;
-            aimDir = _radialQueuedAimDir;
-            pendingSpawn = _radialPendingHemisphereSpawn;
-
-            _radialQueuedMine = false;
-            _radialQueuedPlace = false;
-            _radialQueuedStrike = false;
-            _radialQueuedWater = false;
-            _radialQueuedSummonMount = false;
-            _radialQueuedToggleMount = false;
-            _radialPendingPlanetoidIndex = -1;
-            _radialPendingHemisphereSpawn = null;
-        }
-
-        lock (_radialHollowLock)
-        {
-            if (_radialHollowLoop == null) return;
-
-            if (pendingPlanetoid >= 0 && pendingPlanetoid < _radialPlanetoidField.Count)
-            {
-                _radialPlanetoidField.CarvePlanetoidChunks(_radialHollowLoop.World, in _radialHollowConfig, pendingPlanetoid);
-                _radialPlanetoidField.ComputePlanetoidSpawnPoint(
-                    _radialHollowLoop.World,
-                    pendingPlanetoid,
-                    SVector3.Zero,
-                    out _,
-                    out _,
-                    out RadialBodyState pBody);
-                _radialHollowLoop.SetPlayerBody(in pBody);
-                _radialStreamRingComplete = false;
-                _radialLastFluidSamplePos = new SVector3(float.NaN, float.NaN, float.NaN);
-                var pEntry = _radialPlanetoidField.GetEntry(pendingPlanetoid);
-                PruneFarRadialChunksUnsafe(_radialHollowLoop.PlayerBody.Position, pEntry.Center, pEntry.EffectiveOuterRadius + 32.0f, maxPrune: int.MaxValue);
-                StreamRadialChunksAroundUnsafe(_radialHollowLoop.PlayerBody.Position, RadialTeleportStreamChunkRadius, maxCarves: int.MaxValue);
-                EnsureRadialInitialMeshesUnsafe(maxChunks: int.MaxValue);
-            }
-            else if (pendingSpawn.HasValue)
-            {
-                SVector3 spawnPos = ComputeRadialShellSpawnPosition(in _radialHollowConfig, pendingSpawn.Value);
-                var hBody = new RadialBodyState(spawnPos, _radialHollowConfig.SphereCenter, gravitySign: 1.0f)
-                {
-                    Velocity = SVector3.Zero
-                };
-                hBody.Flags |= RadialCollisionFlags.Grounded;
-                _radialHollowLoop.SetPlayerBody(in hBody);
-                _radialStreamRingComplete = false;
-                _radialLastFluidSamplePos = new SVector3(float.NaN, float.NaN, float.NaN);
-                PruneFarRadialChunksUnsafe(spawnPos, maxPrune: int.MaxValue);
-                StreamRadialChunksAroundUnsafe(spawnPos, RadialTeleportStreamChunkRadius, maxCarves: int.MaxValue);
-                EnsureRadialInitialMeshesUnsafe(maxChunks: int.MaxValue);
-            }
-
-            if (summonMountReq)
-            {
-                _radialHollowLoop.TryCastSummonFlyingMountSpell(aimDir);
-            }
-            if (toggleMountReq)
-            {
-                _radialHollowLoop.TryMountOrDismount();
-            }
-
-            if (mineReq || strikeReq)
-            {
-                int slotIdx = Math.Clamp(_activeHotbarSlot - 1, 0, Math.Max(0, _hotbarSlots.Length - 1));
-                lock (_hotbarLock)
-                {
-                    if (slotIdx < _hotbarSlots.Length)
-                    {
-                        _radialHollowLoop.SetPlayerStriker(in _hotbarSlots[slotIdx].CurrentGeometry);
-                    }
-                }
-
-                if (TryProcessRadialFloraStrikeOnWorker(microTick, aimDir, out bool blockVoxelAndEntityStrike) && blockVoxelAndEntityStrike)
-                {
-                    mineReq = false;
-                    strikeReq = false;
-                }
-            }
-
-            MaterialId placeMat = ResolveRadialPlacementMaterial();
-            var loopInput = new HollowEarthPlayerInput(
-                moveDirection: moveInput.MoveDirection,
-                jump: moveInput.Jump,
-                mineRequested: mineReq,
-                placeRequested: placeReq,
-                strikeRequested: strikeReq,
-                injectWaterRequested: waterReq,
-                forceStructuralScan: false,
-                useExplicitTarget: false,
-                placeMaterial: placeMat,
-                aimDirection: aimDir,
-                moveSpeed: moveInput.MoveSpeed,
-                jumpSpeed: moveInput.JumpSpeed,
-                crouch: _cameraController?.IsCrouching ?? false);
-
-            HollowEarthTickSummary summary = _radialHollowLoop.Tick(microTick, in loopInput);
-
-            if (summary.CaveInTriggered != 0)
-            {
-                _causalFluxBus.Emit(Chimera.Core.Simulation.CausalFluxQuantum.Create(
-                    _radialHollowLoop.PlayerBody.Position, 1.8f, 36.0f, microTick,
-                    Chimera.Core.Simulation.CausalFluxKind.StructuralCaveIn, sourcePillarId: 1));
-            }
-            if (summary.MinedSuccess != 0 || summary.StrikeSuccess != 0)
-            {
-                _causalFluxBus.Emit(Chimera.Core.Simulation.CausalFluxQuantum.Create(
-                    _radialHollowLoop.PlayerBody.Position, 1.1f, 28.0f, microTick,
-                    Chimera.Core.Simulation.CausalFluxKind.KineticShockwave, sourcePillarId: 2));
-            }
-            if (waterReq)
-            {
-                _causalFluxBus.Emit(Chimera.Core.Simulation.CausalFluxQuantum.Create(
-                    _radialHollowLoop.PlayerBody.Position, 1.0f, 24.0f, microTick,
-                    Chimera.Core.Simulation.CausalFluxKind.HydrologyPressure, sourcePillarId: 3));
-            }
-
-            SVector3 activeStreamVelocity = _radialHollowLoop.IsRidingFlyingMount
-                ? _radialHollowLoop.FlyingMount.Velocity
-                : _radialHollowLoop.PlayerBody.Velocity;
-            int newlyCarved = StreamRadialChunksAroundUnsafe(
-                _radialHollowLoop.PlayerBody.Position,
-                RadialActiveStreamChunkRadius,
-                maxCarves: RadialMaxStreamCarvesPerTick,
-                velocity: activeStreamVelocity);
-
-            if (_radialHollowLoop.World.ChunkCount > RadialMaxChunkCountBeforePrune ||
-                _radialLoadedChunks.Count > 1100)
-            {
-                FindNearestPlanetoidRetentionBounds(_radialHollowLoop.PlayerBody.Position, out SVector3 pCenter, out float pKeepR);
-                PruneFarRadialChunksUnsafe(_radialHollowLoop.PlayerBody.Position, pCenter, pKeepR, maxPrune: 32);
-            }
-
-            if (newlyCarved > 0 || mineReq || placeReq || summary.CaveInTriggered != 0)
-            {
-                _radialHollowMeshDirty = true;
-            }
-
-            if (_radialHollowMeshDirty)
-            {
-                EnsureRadialInitialMeshesUnsafe(RadialMaxRemeshChunksPerTick);
-            }
-
-            if (waterReq)
-            {
-                _radialFluidUpdateDivider = 0;
-            }
-            CopyRadialSnapshotUnsafe(microTick);
-        }
-    }
-
-    private void CopyRadialSnapshotUnsafe(ulong microTick)
-    {
-        if (_radialHollowLoop == null) return;
-
-        RadialBodyState playerBody = _radialHollowLoop.PlayerBody;
-        DragonSunSample sunSample = _radialHollowLoop.DragonSun.EvaluateSurface(playerBody.Position, playerBody.Up, microTick);
-        var entities = _radialHollowLoop.Entities;
-        int count = Math.Min(entities.Length, _radialEntitiesSnapshot.Length);
-
-        // Refresh visible fluid sample every 24 ticks (2.5 Hz) into _radialFluidSnapshot before locking snapshot handoff
-        if ((_radialFluidUpdateDivider++ % 24) == 0)
-        {
-            SampleRadialFluidCellsUnsafe();
-        }
-
-        lock (_radialSnapshotLock)
-        {
-            _radialFlyingMountSnapshot = _radialHollowLoop.FlyingMount;
-            for (int i = 0; i < count; i++)
-            {
-                _radialEntitiesSnapshot[i] = entities[i];
-            }
-
-            _radialHollowSnapshot = new RadialHollowSnapshotState
-            {
-                LastTick = microTick,
-                PlayerBody = playerBody,
-                PlayerSun = sunSample,
-                Summary = new HollowEarthTickSummary(
-                    microTickIndex: microTick,
-                    stateHash: 0UL,
-                    minedSuccess: 0,
-                    placedSuccess: 0,
-                    strikeSuccess: 0,
-                    caveInTriggered: 0,
-                    caveInCount: _radialHollowLoop.TotalCaveInsTriggered,
-                    aliveGrazers: CountAliveByRole(entities, HollowEarthEntityRole.ManaGrazer) +
-                                  CountAliveByRole(entities, HollowEarthEntityRole.ManaTitanGrazer),
-                    alivePredators: CountAliveByRole(entities, HollowEarthEntityRole.Predator) +
-                                    CountAliveByRole(entities, HollowEarthEntityRole.AbyssalManaWyrm) +
-                                    CountAliveByRole(entities, HollowEarthEntityRole.LuminousStalker),
-                    totalWaterVolume: _radialHollowLoop.FluidSimulator.TotalWaterVolume,
-                    maxFluidPressureKPa: _radialHollowLoop.FluidSimulator.MaxPressureHeadObserved,
-                    playerSunDot: sunSample.SunDot,
-                    playerSunClassification: sunSample.Classification),
-                EntityCount = count
-            };
-        }
-    }
-
-    private static int CountAliveByRole(ReadOnlySpan<HollowEarthEntityState> entities, HollowEarthEntityRole role)
-    {
-        int total = 0;
-        for (int i = 0; i < entities.Length; i++)
-        {
-            if (entities[i].Alive != 0 && entities[i].Role == role) total++;
-        }
-        return total;
-    }
-
-    private void SampleRadialFluidCellsUnsafe()
-    {
-        if (_radialHollowLoop == null) return;
-        var sim = _radialHollowLoop.FluidSimulator;
-        SVector3 playerPos = _radialHollowLoop.PlayerBody.Position;
-        bool playerMovedEnough = float.IsNaN(_radialLastFluidSamplePos.X) ||
-            SVector3.DistanceSquared(playerPos, _radialLastFluidSamplePos) >= 36.0f;
-        if (sim.ActiveCellCount <= 0 && !playerMovedEnough)
-        {
-            return;
-        }
-
-        _radialLastFluidSamplePos = playerPos;
-        _radialFluidSnapshot.Clear();
-
-        int collected = sim.CollectActiveFluidCells(playerPos, maxRadiusMeters: 56.0f, _radialActiveFluidSampleScratch.AsSpan());
-        for (int i = 0; i < collected; i++)
-        {
-            ref readonly RadialActiveFluidCellSample sample = ref _radialActiveFluidSampleScratch[i];
-            _radialFluidSnapshot.Add(new RadialFluidRenderCell(sample.WorldX, sample.WorldY, sample.WorldZ, sample.WaterDepth));
-        }
-    }
-
-    /// <summary>
-    /// Physics-process hook for <c>--radial-hollow-earth</c>: captures radial WASD+Space intent and
-    /// syncs the authoritative <see cref="RadialBodyState"/> to <see cref="CameraController"/>.
-    /// </summary>
-    private void StepRadialHollowEarthHeroPhysics()
-    {
-        if (!IsRadialHollowEarthActive || _cameraController == null) return;
-
-        RadialHollowSnapshotState snap;
-        lock (_radialSnapshotLock)
-        {
-            snap = _radialHollowSnapshot;
-        }
-
-        if (!_isPaused && !_autoCaptureRadialHollowEarthProof)
-        {
-            RadialInput input = _cameraController.GetRadialInputIntent(in snap.PlayerBody);
-            lock (_radialInputLock)
-            {
-                _radialPendingMoveInput = input;
-            }
-        }
-        else
-        {
-            lock (_radialInputLock)
-            {
-                _radialPendingMoveInput = RadialInput.Idle;
-            }
-        }
-
-        _cameraController.ApplyAuthoritativeRadialBody(in snap.PlayerBody, snap.LastTick);
-        _heroKinematicBody = new KinematicBodyState(
-            feetPosition: snap.PlayerBody.Position,
-            halfExtents: new SVector3(CameraController.PlayerWidth * 0.5f, CameraController.PlayerHeight * 0.5f, CameraController.PlayerWidth * 0.5f))
-        {
-            Velocity = snap.PlayerBody.Velocity,
-            Flags = snap.PlayerBody.IsGrounded ? KinematicCollisionFlags.Grounded : KinematicCollisionFlags.None
-        };
     }
 
     private bool TryHandleRadialHollowEarthMouseInput(InputEventMouseButton mb, Camera3D cam)
@@ -1051,12 +606,14 @@ public partial class MainWorld
         }
 
         var gPlayerPos = new GVector3(snap.PlayerBody.Position.X, snap.PlayerBody.Position.Y, snap.PlayerBody.Position.Z);
-        _radialFarShellMaterial?.SetShaderParameter(UniformPlayerPos, gPlayerPos);
-        _radialWaterShellMaterial?.SetShaderParameter(UniformPlayerPos, gPlayerPos);
-        _radialChunkWaterMaterial?.SetShaderParameter(UniformPlayerPos, gPlayerPos);
-        _radialHorizonSilhouetteMaterial?.SetShaderParameter(UniformPlayerPos, gPlayerPos);
-        SyncRadialWaterShellHoleUniforms(_radialWaterShellMaterial);
-        SyncRadialWaterShellHoleUniforms(_radialChunkWaterMaterial);
+        if (gPlayerPos != _lastRadialUniformPlayerPos)
+        {
+            _lastRadialUniformPlayerPos = gPlayerPos;
+            _radialFarShellMaterial?.SetShaderParameter(UniformPlayerPos, gPlayerPos);
+            _radialWaterShellMaterial?.SetShaderParameter(UniformPlayerPos, gPlayerPos);
+            _radialChunkWaterMaterial?.SetShaderParameter(UniformPlayerPos, gPlayerPos);
+            _radialHorizonSilhouetteMaterial?.SetShaderParameter(UniformPlayerPos, gPlayerPos);
+        }
 
         float sunPulseAmp = _radialHollowConfig.InnerRadius >= 1500.0f ? 0.025f : 0.12f;
         float haloPulseAmp = _radialHollowConfig.InnerRadius >= 1500.0f ? 0.020f : 0.08f;
@@ -1071,7 +628,10 @@ public partial class MainWorld
             _radialDragonSunCoronaMesh.Scale = new GVector3(cs, cs, cs);
         }
 
-        UpdateRadialEcologyMultiMeshes(snap.EntityCount);
+        if (snap.LastTick != _radialLastRenderedTick || _lastRadialEcologyEntityCount < 0)
+        {
+            UpdateRadialEcologyMultiMeshes(snap.EntityCount);
+        }
         UpdateRadialTreesAsyncOrThrottled(snap.PlayerBody.Position, uploadedCount);
         UpdateRadialFloraHarvestVisuals();
         rProfT = MarkFrameSection(FrameSection.RadialEcologyTrees, rProfT);
@@ -1145,9 +705,57 @@ public partial class MainWorld
             $"Sun={snap.PlayerSun.SunDot:F2} ({sunClass}) | 🦎 {snap.Summary.AliveGrazers}G/{snap.Summary.AlivePredators}P | 💧 {snap.Summary.TotalWaterVolume}L{planetInfo}{mountInfo}{swimInfo} | [F4] Scenarios | [R] Mount | [F] Ride";
     }
 
+    private struct RadialEntityBasisCacheEntry
+    {
+        public SVector3 Up;
+        public SVector3 Fwd;
+        public GVector3 BasisRight;
+        public GVector3 BasisUp;
+        public GVector3 BasisFwd;
+        public bool Valid;
+    }
+
+    private const int RadialCreatureBufferInstances = 32;
+    private GVector3 _lastRadialUniformPlayerPos = new(float.NaN, 0f, 0f);
+    private int _lastRadialEcologyEntityCount = -1;
+    private readonly RadialEntityBasisCacheEntry[] _radialEntityBasisCache = new RadialEntityBasisCacheEntry[HollowEarthSimulationLoop.DefaultMaxEntities];
+    private float[] _radialGrazerMmBuffer = new float[RadialCreatureBufferInstances * AaaGrassSystem.MultiMeshFloatsPerInstance];
+    private float[] _radialTitanGrazerMmBuffer = new float[RadialCreatureBufferInstances * AaaGrassSystem.MultiMeshFloatsPerInstance];
+    private float[] _radialPredatorMmBuffer = new float[RadialCreatureBufferInstances * AaaGrassSystem.MultiMeshFloatsPerInstance];
+    private float[] _radialWyrmMmBuffer = new float[RadialCreatureBufferInstances * AaaGrassSystem.MultiMeshFloatsPerInstance];
+    private float[] _radialStalkerMmBuffer = new float[RadialCreatureBufferInstances * AaaGrassSystem.MultiMeshFloatsPerInstance];
+
+    private static void UploadRadialCreatureMultiMesh(MultiMesh? mm, ref float[] buffer, int visibleCount)
+    {
+        if (mm == null) return;
+        mm.VisibleInstanceCount = visibleCount;
+        if (visibleCount <= 0) return;
+        int requiredFloats = mm.InstanceCount * AaaGrassSystem.MultiMeshFloatsPerInstance;
+        if (buffer.Length != requiredFloats)
+        {
+            var resized = new float[requiredFloats];
+            Array.Copy(buffer, resized, Math.Min(buffer.Length, requiredFloats));
+            buffer = resized;
+        }
+        RenderingServer.MultimeshSetBuffer(mm.GetRid(), buffer);
+    }
+
     private void UpdateRadialEcologyMultiMeshes(int entityCount)
     {
         if (_radialGrazerMultiMesh == null || _radialPredatorMultiMesh == null) return;
+        if (entityCount <= 0 && _lastRadialEcologyEntityCount == 0) return;
+        _lastRadialEcologyEntityCount = entityCount;
+
+        Camera3D? cam = _cameraController?.Camera ?? GetViewport()?.GetCamera3D();
+        bool hasFrustum = cam != null;
+        Span<Plane> frustum = stackalloc Plane[5];
+        SVector3 camPos = default;
+        if (hasFrustum)
+        {
+            ExtractZeroAllocFrustumPlanes(cam!, frustum);
+            GVector3 gCamPos = cam!.GlobalPosition;
+            camPos = new SVector3(gCamPos.X, gCamPos.Y, gCamPos.Z);
+        }
 
         float timeSec = (float)(Time.GetTicksMsec() % 1_000_000UL) * 0.001f;
         int grazerVis = 0;
@@ -1155,34 +763,17 @@ public partial class MainWorld
         int predatorVis = 0;
         int wyrmVis = 0;
         int stalkerVis = 0;
+        int grazerCap = Math.Min(_radialGrazerMultiMesh.InstanceCount, _radialGrazerMmBuffer.Length / AaaGrassSystem.MultiMeshFloatsPerInstance);
+        int titanCap = _radialTitanGrazerMultiMesh != null ? Math.Min(_radialTitanGrazerMultiMesh.InstanceCount, _radialTitanGrazerMmBuffer.Length / AaaGrassSystem.MultiMeshFloatsPerInstance) : 0;
+        int predatorCap = Math.Min(_radialPredatorMultiMesh.InstanceCount, _radialPredatorMmBuffer.Length / AaaGrassSystem.MultiMeshFloatsPerInstance);
+        int wyrmCap = _radialWyrmMultiMesh != null ? Math.Min(_radialWyrmMultiMesh.InstanceCount, _radialWyrmMmBuffer.Length / AaaGrassSystem.MultiMeshFloatsPerInstance) : 0;
+        int stalkerCap = _radialStalkerMultiMesh != null ? Math.Min(_radialStalkerMultiMesh.InstanceCount, _radialStalkerMmBuffer.Length / AaaGrassSystem.MultiMeshFloatsPerInstance) : 0;
+        const float shadowKeepDistSq = 88.0f * 88.0f;
 
         for (int i = 0; i < entityCount; i++)
         {
             ref readonly HollowEarthEntityState e = ref _radialEntitiesSnapshot[i];
             if (e.Alive == 0) continue;
-
-            GVector3 up = new(e.Body.Up.X, e.Body.Up.Y, e.Body.Up.Z);
-            GVector3 fwd = new(e.Body.Forward.X, e.Body.Forward.Y, e.Body.Forward.Z);
-            if (up.LengthSquared() < 1e-6f) up = GVector3.Up;
-            up = up.Normalized();
-            fwd = (fwd - up * fwd.Dot(up));
-            if (fwd.LengthSquared() < 1e-6f) fwd = GVector3.Forward;
-            fwd = fwd.Normalized();
-            GVector3 right = fwd.Cross(up).Normalized();
-            fwd = up.Cross(right).Normalized();
-
-            SVector3 tangVel = e.Body.Velocity - (e.Body.Up * SVector3.Dot(e.Body.Velocity, e.Body.Up));
-            float speedNorm = Math.Clamp(tangVel.Length() / 6.0f, 0.0f, 1.0f);
-            float phaseOffset = e.Id * 1.618034f;
-            float cadence = 3.2f + (speedNorm * 7.5f);
-            float gaitPhase = (timeSec * cadence) + phaseOffset;
-
-            bool isSerpent = e.Role == HollowEarthEntityRole.AbyssalManaWyrm;
-            float bob = isSerpent
-                ? MathF.Sin(gaitPhase) * (0.04f + 0.05f * speedNorm)
-                : MathF.Abs(MathF.Sin(gaitPhase)) * (0.02f + 0.065f * speedNorm);
-            float roll = MathF.Sin(gaitPhase) * (0.02f + 0.065f * speedNorm);
-            float pitch = (e.IsGrazing != 0 ? -0.15f : (0.06f * speedNorm)) + (MathF.Cos(gaitPhase * 2.0f) * 0.03f * speedNorm);
 
             float roleScale = e.Role switch
             {
@@ -1191,24 +782,118 @@ public partial class MainWorld
                 HollowEarthEntityRole.LuminousStalker => 1.15f,
                 _ => 0.80f
             };
-            Basis gaitRot = new Basis(GVector3.Right, pitch) * new Basis(GVector3.Forward, roll);
-            Basis basis = new Basis(right, up, -fwd) * gaitRot * Basis.FromScale(new GVector3(roleScale, roleScale, roleScale));
+
+            if (hasFrustum)
+            {
+                float distSq = SVector3.DistanceSquared(camPos, e.Body.Position);
+                if (distSq > shadowKeepDistSq)
+                {
+                    float boundR = roleScale * 3.0f;
+                    GVector3 gCenter = new(e.Body.Position.X, e.Body.Position.Y, e.Body.Position.Z);
+                    bool inFrustum = true;
+                    for (int p = 0; p < 5; p++)
+                    {
+                        if (frustum[p].DistanceTo(gCenter) < -boundR)
+                        {
+                            inFrustum = false;
+                            break;
+                        }
+                    }
+                    if (!inFrustum) continue;
+                    if (distSq > (160.0f * 160.0f) && IsSphereOccludedByConcaveHiZ(camPos, e.Body.Position, boundR))
+                    {
+                        continue;
+                    }
+                }
+            }
+
+            ref RadialEntityBasisCacheEntry cache = ref _radialEntityBasisCache[i];
+            GVector3 right, up, orthoFwd;
+            if (cache.Valid && cache.Up == e.Body.Up && cache.Fwd == e.Body.Forward)
+            {
+                right = cache.BasisRight;
+                up = cache.BasisUp;
+                orthoFwd = cache.BasisFwd;
+            }
+            else
+            {
+                up = new GVector3(e.Body.Up.X, e.Body.Up.Y, e.Body.Up.Z);
+                GVector3 fwd = new(e.Body.Forward.X, e.Body.Forward.Y, e.Body.Forward.Z);
+                if (up.LengthSquared() < 1e-6f) up = GVector3.Up;
+                up = up.Normalized();
+                fwd -= up * fwd.Dot(up);
+                if (fwd.LengthSquared() < 1e-6f) fwd = GVector3.Forward;
+                fwd = fwd.Normalized();
+                right = fwd.Cross(up).Normalized();
+                orthoFwd = up.Cross(right).Normalized();
+
+                cache.Up = e.Body.Up;
+                cache.Fwd = e.Body.Forward;
+                cache.BasisRight = right;
+                cache.BasisUp = up;
+                cache.BasisFwd = orthoFwd;
+                cache.Valid = true;
+            }
+
+            SVector3 tangVel = e.Body.Velocity - (e.Body.Up * SVector3.Dot(e.Body.Velocity, e.Body.Up));
+            float tangLenSq = tangVel.LengthSquared();
+            float speedNorm = tangLenSq > 1e-6f ? Math.Clamp(MathF.Sqrt(tangLenSq) / 6.0f, 0.0f, 1.0f) : 0.0f;
+            float phaseOffset = e.Id * 1.618034f;
+            float cadence = 3.2f + (speedNorm * 7.5f);
+            float gaitPhase = (timeSec * cadence) + phaseOffset;
+
+            bool isSerpent = e.Role == HollowEarthEntityRole.AbyssalManaWyrm;
+            float sinPhase = MathF.Sin(gaitPhase);
+            float bob = isSerpent
+                ? sinPhase * (0.04f + 0.05f * speedNorm)
+                : MathF.Abs(sinPhase) * (0.02f + 0.065f * speedNorm);
+            float roll = sinPhase * (0.02f + 0.065f * speedNorm);
+            float pitch = (e.IsGrazing != 0 ? -0.15f : (0.06f * speedNorm)) + (MathF.Cos(gaitPhase * 2.0f) * 0.03f * speedNorm);
+
+            // Fast inline Basis(right, up, -orthoFwd) * RotX(pitch) * RotZ(roll) * Scale(roleScale)
+            float cp = MathF.Cos(pitch), sp = MathF.Sin(pitch);
+            float cr = MathF.Cos(roll), sr = MathF.Sin(roll);
+            GVector3 negFwd = -orthoFwd;
+            GVector3 col0 = ((right * cr) + (up * (cp * sr)) + (negFwd * (-sp * sr))) * roleScale;
+            GVector3 col1 = ((right * -sr) + (up * (cp * cr)) + (negFwd * (-sp * cr))) * roleScale;
+            GVector3 col2 = ((up * sp) + (negFwd * cp)) * roleScale;
+            Basis basis = new(col0, col1, col2);
+
             GVector3 pos = new GVector3(e.Body.Position.X, e.Body.Position.Y, e.Body.Position.Z) + (up * (bob * roleScale));
-            var xf = new Transform3D(basis, pos);
             var custom = new GColor(gaitPhase, speedNorm, e.IsGrazing != 0 ? 1.0f : 0.0f, isSerpent ? 1.0f : 0.0f);
 
-            if (e.Role == HollowEarthEntityRole.ManaGrazer && grazerVis < _radialGrazerMultiMesh.InstanceCount) { _radialGrazerMultiMesh.SetInstanceTransform(grazerVis, xf); _radialGrazerMultiMesh.SetInstanceCustomData(grazerVis, custom); _radialGrazerMultiMesh.SetInstanceColor(grazerVis++, e.IsGrazing != 0 ? new GColor(0.32f, 0.96f, 0.72f) : new GColor(0.24f, 0.80f, 0.94f)); }
-            else if (e.Role == HollowEarthEntityRole.ManaTitanGrazer && _radialTitanGrazerMultiMesh != null && titanVis < _radialTitanGrazerMultiMesh.InstanceCount) { _radialTitanGrazerMultiMesh.SetInstanceTransform(titanVis, xf); _radialTitanGrazerMultiMesh.SetInstanceCustomData(titanVis, custom); _radialTitanGrazerMultiMesh.SetInstanceColor(titanVis++, new GColor(0.18f, 1.0f, 0.85f)); }
-            else if (e.Role == HollowEarthEntityRole.Predator && predatorVis < _radialPredatorMultiMesh.InstanceCount) { _radialPredatorMultiMesh.SetInstanceTransform(predatorVis, xf); _radialPredatorMultiMesh.SetInstanceCustomData(predatorVis, custom); _radialPredatorMultiMesh.SetInstanceColor(predatorVis++, new GColor(0.95f, 0.30f, 0.25f)); }
-            else if (e.Role == HollowEarthEntityRole.AbyssalManaWyrm && _radialWyrmMultiMesh != null && wyrmVis < _radialWyrmMultiMesh.InstanceCount) { _radialWyrmMultiMesh.SetInstanceTransform(wyrmVis, xf); _radialWyrmMultiMesh.SetInstanceCustomData(wyrmVis, custom); _radialWyrmMultiMesh.SetInstanceColor(wyrmVis++, new GColor(0.78f, 0.22f, 0.98f)); }
-            else if (e.Role == HollowEarthEntityRole.LuminousStalker && _radialStalkerMultiMesh != null && stalkerVis < _radialStalkerMultiMesh.InstanceCount) { _radialStalkerMultiMesh.SetInstanceTransform(stalkerVis, xf); _radialStalkerMultiMesh.SetInstanceCustomData(stalkerVis, custom); _radialStalkerMultiMesh.SetInstanceColor(stalkerVis++, new GColor(1.0f, 0.55f, 0.18f)); }
+            if (e.Role == HollowEarthEntityRole.ManaGrazer && grazerVis < grazerCap)
+            {
+                GColor col = e.IsGrazing != 0 ? new GColor(0.32f, 0.96f, 0.72f) : new GColor(0.24f, 0.80f, 0.94f);
+                AaaGrassSystem.WriteMultiMeshInstance(_radialGrazerMmBuffer, grazerVis++, in basis, in pos, in col, in custom);
+            }
+            else if (e.Role == HollowEarthEntityRole.ManaTitanGrazer && titanVis < titanCap)
+            {
+                GColor col = new(0.18f, 1.0f, 0.85f);
+                AaaGrassSystem.WriteMultiMeshInstance(_radialTitanGrazerMmBuffer, titanVis++, in basis, in pos, in col, in custom);
+            }
+            else if (e.Role == HollowEarthEntityRole.Predator && predatorVis < predatorCap)
+            {
+                GColor col = new(0.95f, 0.30f, 0.25f);
+                AaaGrassSystem.WriteMultiMeshInstance(_radialPredatorMmBuffer, predatorVis++, in basis, in pos, in col, in custom);
+            }
+            else if (e.Role == HollowEarthEntityRole.AbyssalManaWyrm && wyrmVis < wyrmCap)
+            {
+                GColor col = new(0.78f, 0.22f, 0.98f);
+                AaaGrassSystem.WriteMultiMeshInstance(_radialWyrmMmBuffer, wyrmVis++, in basis, in pos, in col, in custom);
+            }
+            else if (e.Role == HollowEarthEntityRole.LuminousStalker && stalkerVis < stalkerCap)
+            {
+                GColor col = new(1.0f, 0.55f, 0.18f);
+                AaaGrassSystem.WriteMultiMeshInstance(_radialStalkerMmBuffer, stalkerVis++, in basis, in pos, in col, in custom);
+            }
         }
 
-        _radialGrazerMultiMesh.VisibleInstanceCount = grazerVis;
-        if (_radialTitanGrazerMultiMesh != null) _radialTitanGrazerMultiMesh.VisibleInstanceCount = titanVis;
-        _radialPredatorMultiMesh.VisibleInstanceCount = predatorVis;
-        if (_radialWyrmMultiMesh != null) _radialWyrmMultiMesh.VisibleInstanceCount = wyrmVis;
-        if (_radialStalkerMultiMesh != null) _radialStalkerMultiMesh.VisibleInstanceCount = stalkerVis;
+        UploadRadialCreatureMultiMesh(_radialGrazerMultiMesh, ref _radialGrazerMmBuffer, grazerVis);
+        UploadRadialCreatureMultiMesh(_radialTitanGrazerMultiMesh, ref _radialTitanGrazerMmBuffer, titanVis);
+        UploadRadialCreatureMultiMesh(_radialPredatorMultiMesh, ref _radialPredatorMmBuffer, predatorVis);
+        UploadRadialCreatureMultiMesh(_radialWyrmMultiMesh, ref _radialWyrmMmBuffer, wyrmVis);
+        UploadRadialCreatureMultiMesh(_radialStalkerMultiMesh, ref _radialStalkerMmBuffer, stalkerVis);
     }
 
     private void UpdateRadialFluidMultiMesh(SVector3 playerPos)

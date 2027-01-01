@@ -23,6 +23,16 @@ public partial class MainWorld
                 HandleMoodCommand(parts);
                 break;
 
+            case "/myth":
+            case "/pantheon":
+                HandleMythCommand(parts);
+                break;
+
+            case "/research":
+            case "/workshop":
+                HandleResearchCommand(parts);
+                break;
+
             case "/spellpower":
             case "spellpower":
             case "/spells":

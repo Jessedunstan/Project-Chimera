@@ -32,7 +32,8 @@ public static class QefSolver
         int count,
         Vector3 cellMin,
         float cellSize = 1.0f,
-        bool isArchitectural = false)
+        bool isArchitectural = false,
+        float dampingScale = 1.0f)
     {
         if (count <= 0)
         {
@@ -86,7 +87,9 @@ public static class QefSolver
         // 3. Regularize with mass centroid damping: (M + lambda * I) * v = r + lambda * v_mass
         // For architectural features (masonry, timber), lambda is set near zero to recover exact 90-degree corners.
         // Scale damping with cellSize so coarse collapsed octants remain well-conditioned.
-        float lambda = isArchitectural ? 0.0001f : (DampingLambda * MathF.Max(1.0f, cellSize));
+        float lambda = isArchitectural
+            ? 0.0001f
+            : (DampingLambda * Math.Clamp(dampingScale, 0.05f, 2.0f) * MathF.Max(1.0f, cellSize));
         m00 += lambda;
         m11 += lambda;
         m22 += lambda;

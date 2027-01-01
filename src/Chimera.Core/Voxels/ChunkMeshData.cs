@@ -11,13 +11,13 @@ namespace Chimera.Core.Voxels;
 /// </summary>
 public sealed class ChunkMeshDataPool
 {
-    public static readonly ChunkMeshDataPool Shared = new(maxCapacity: 512);
+    public static readonly ChunkMeshDataPool Shared = new(maxCapacity: 2048);
 
     private readonly ConcurrentQueue<ChunkMeshData> _pool = new();
     private readonly int _maxCapacity;
     private int _approxCount;
 
-    public ChunkMeshDataPool(int maxCapacity = 512)
+    public ChunkMeshDataPool(int maxCapacity = 2048)
     {
         _maxCapacity = Math.Max(16, maxCapacity);
     }
@@ -33,7 +33,7 @@ public sealed class ChunkMeshDataPool
             return mesh;
         }
 
-        return new ChunkMeshData(initialVertexCapacity: 1024, initialIndexCapacity: 1536)
+        return new ChunkMeshData(initialVertexCapacity: 2048, initialIndexCapacity: 3072)
         {
             OwnerPool = this,
             Coord = coord
@@ -104,7 +104,7 @@ public sealed class ChunkMeshData
     public int FluidQuadCount => FluidIndexCount / 6;
     public int FluidTriangleCount => FluidIndexCount / 3;
 
-    public ChunkMeshData(int initialVertexCapacity = 1024, int initialIndexCapacity = 1536)
+    public ChunkMeshData(int initialVertexCapacity = 2048, int initialIndexCapacity = 3072)
     {
         _vertices = new Vector3[initialVertexCapacity];
         _normals = new Vector3[initialVertexCapacity];

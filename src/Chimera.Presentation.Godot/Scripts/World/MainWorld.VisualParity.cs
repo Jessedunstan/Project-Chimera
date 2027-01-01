@@ -327,6 +327,11 @@ public partial class MainWorld
     // REQ-VIS-04 & REQ-VIS-05: Reflection Orbs, Amethyst Geodes, Heat-Wave & Pooled Self-Light
     // =========================================================================
     private const int MaxLocalReflectionOrbs = 10, MaxHeatWavePlumes = 10, MaxParityOmniLights = 14, MaxAmethystGeodes = 12;
+    private const float VisualParityProbeMoveHysteresisSq = 2304.0f; // 48.0m displacement squared
+    private const float VisualParityProbeFastMoveSpeedSq = 16.0f;     // |vel| > 4.0 m/s blocks probe bakes
+    private const float VisualParityProbeBakeCooldownSeconds = 4.0f;  // >= 4.0s cooldown between bakes
+    private const uint VisualParityProbeSkyTerrainCullMask = 1u;      // Layer 1 only (sky/terrain/far-LOD), excluding Layer 2+ grass/leaf/entity layers
+    private const uint VisualParityDetailLayerMask = 1u << 1;       // Layer 2: local FX excluded from ReflectionProbes
     private static readonly StringName ParitySimTimeName = new("u_sim_time"), ParitySliceYName = new("u_slice_y"), ParityCrystalBaseName = new("u_crystal_base_color");
     private struct ParityAnchor { public Vector3 Pos; public Color Tint; public float Scale, Energy, DistSq; }
 
@@ -337,6 +342,9 @@ public partial class MainWorld
     private ArrayMesh? _heatWavePlumeMesh, _amethystGeodeMesh;
     private ReflectionProbe? _heroReflectionOrb;
     private Vector3 _lastHeroProbeRefreshPos = new(float.NaN, 0f, 0f);
+    private float _lastHeroProbeBakeTimeSec = float.NegativeInfinity;
+    private readonly Vector3[] _localOrbLastBakePos = new Vector3[MaxLocalReflectionOrbs];
+    private readonly float[] _localOrbLastBakeTimeSec = new float[MaxLocalReflectionOrbs];
     private float _visualParitySimTime;
     private int _visualParityAuditTick, _reflectCount, _heatCount, _glowCount, _crystalCount, _existingLightCount;
 
@@ -346,8 +354,29 @@ public partial class MainWorld
     private readonly MeshInstance3D[] _amethystGeodes = new MeshInstance3D[MaxAmethystGeodes];
     private readonly ParityAnchor[] _reflectTargets = new ParityAnchor[32], _heatTargets = new ParityAnchor[24], _glowTargets = new ParityAnchor[48], _crystalTargets = new ParityAnchor[24];
     private readonly Vector3[] _existingLightPositions = new Vector3[64];
-    private readonly Stack<Node> _auditStack = new(128);
+    private readonly Stack<Node> _auditStack = new(512);
     private readonly HashSet<ulong> _upgradedCrystalIds = new();
+
+    [Flags]
+    private enum ParityNodeFlags : byte
+    {
+        None = 0,
+        SkipSubtree = 1 << 0,
+        Reflective = 1 << 1,
+        Crystal = 1 << 2,
+        Hot = 1 << 3,
+        Glow = 1 << 4,
+        OmniLight = 1 << 5
+    }
+
+    private struct CachedParityNode
+    {
+        public ParityNodeFlags Flags;
+        public Color GlowTint;
+        public float GlowEnergy;
+    }
+
+    private readonly Dictionary<ulong, CachedParityNode> _parityNodeCache = new(1024);
 
     /// <summary>Updates reflection orbs, heat-wave convection refraction, amethyst geodes, and glowing self-lights.</summary>
     public void UpdateVisualParity(double delta)
@@ -361,6 +390,8 @@ public partial class MainWorld
         if (_visualParityAuditTick++ % 180 == 0) AuditAndAttachVisualParity();
 
         Vector3 heroPos = _cameraController != null ? _cameraController.HeroPosition : new Vector3(_heroKinematicBody.Position.X, _heroKinematicBody.Position.Y, _heroKinematicBody.Position.Z);
+        Vector3 heroVel = _cameraController != null ? _cameraController.HeroVelocity : new Vector3(_heroKinematicBody.Velocity.X, _heroKinematicBody.Velocity.Y, _heroKinematicBody.Velocity.Z);
+        bool isMovingFast = heroVel.LengthSquared() > VisualParityProbeFastMoveSpeedSq;
         if (_heroReflectionOrb != null)
         {
             Vector3 orbPos = heroPos + new Vector3(0f, 1.45f, 0f);
@@ -375,8 +406,7 @@ public partial class MainWorld
             }
             _heroReflectionOrb.AmbientColor = new Color(rSum / wSum, gSum / wSum, bSum / wSum);
             _heroReflectionOrb.Intensity = Math.Clamp(0.95f + Math.Min(_reflectCount, 6) * 0.06f, 0.95f, 1.35f);
-            if (float.IsNaN(_lastHeroProbeRefreshPos.X) || orbPos.DistanceSquaredTo(_lastHeroProbeRefreshPos) > 64.0f)
-            { _lastHeroProbeRefreshPos = orbPos; _heroReflectionOrb.UpdateMode = ReflectionProbe.UpdateModeEnum.Once; }
+            TryScheduleVisualParityProbeBake(_heroReflectionOrb, ref _lastHeroProbeRefreshPos, ref _lastHeroProbeBakeTimeSec, orbPos, _visualParitySimTime, isMovingFast);
         }
         for (int i = 0; i < MaxParityOmniLights; i++)
             if (_parityOmniLights[i] is { Visible: true } l) l.LightEnergy = Math.Clamp(0.95f + 0.25f * MathF.Sin(_visualParitySimTime * 2.8f + i * 1.13f), 0.55f, 2.2f);
@@ -389,21 +419,37 @@ public partial class MainWorld
         EnsureVisualParityPool();
         Vector3 heroPos = _cameraController != null ? _cameraController.HeroPosition : new Vector3(_heroKinematicBody.Position.X, _heroKinematicBody.Position.Y, _heroKinematicBody.Position.Z);
         _reflectCount = 0; _heatCount = 0; _glowCount = 0; _crystalCount = 0; _existingLightCount = 0;
+        if (_parityNodeCache.Count > 8192) _parityNodeCache.Clear();
         _auditStack.Clear(); _auditStack.Push(this);
         while (_auditStack.Count > 0)
         {
             Node node = _auditStack.Pop();
-            if (node == _visualParityRoot || node == _voxelPresentation || node == _overworldGrassRoot || node is CanvasLayer) continue;
-            if (node is Node3D n3d && n3d.IsVisibleInTree())
+            if (node == _visualParityRoot || node == _voxelPresentation || node == _overworldGrassRoot || node == _microVoxelForestPresenter || node == _horizonSkirtRenderer || node == _cloudRenderer || node is CanvasLayer || node is MultiMeshInstance3D) continue;
+
+            ulong nodeId = node.GetInstanceId();
+            if (!_parityNodeCache.TryGetValue(nodeId, out CachedParityNode cached))
             {
-                if (n3d.GlobalPosition.DistanceSquaredTo(heroPos) <= 120.0f * 120.0f)
+                cached = BuildCachedParityNode(node);
+                _parityNodeCache[nodeId] = cached;
+            }
+            if ((cached.Flags & ParityNodeFlags.SkipSubtree) != 0) continue;
+
+            if ((cached.Flags & ParityNodeFlags.OmniLight) != 0 && node is OmniLight3D el && el.Visible && _existingLightCount < _existingLightPositions.Length)
+            {
+                _existingLightPositions[_existingLightCount++] = el.GlobalPosition;
+            }
+            else if ((cached.Flags & (ParityNodeFlags.Reflective | ParityNodeFlags.Crystal | ParityNodeFlags.Hot | ParityNodeFlags.Glow)) != 0 && node is Node3D n3d && n3d.IsVisibleInTree())
+            {
+                Vector3 pos = n3d.GlobalPosition;
+                if (pos.DistanceSquaredTo(heroPos) <= 120.0f * 120.0f)
                 {
-                    string nodeName = node.Name.ToString();
-                    if (HasTok(nodeName, "RadialHollow")) continue;
-                    InspectParityNode3D(n3d, nodeName, heroPos);
+                    if ((cached.Flags & ParityNodeFlags.Reflective) != 0) AddAnchor(_reflectTargets, ref _reflectCount, pos + Vector3.Up * 0.6f, cached.GlowTint, 1f, 1f, heroPos);
+                    if ((cached.Flags & ParityNodeFlags.Crystal) != 0) AddAnchor(_crystalTargets, ref _crystalCount, pos, cached.GlowTint, 1f, 1.1f, heroPos);
+                    if ((cached.Flags & ParityNodeFlags.Hot) != 0) AddAnchor(_heatTargets, ref _heatCount, pos + Vector3.Up * 0.4f, new Color(1f, 0.56f, 0.18f), 1.35f, 1.15f, heroPos);
+                    if ((cached.Flags & ParityNodeFlags.Glow) != 0) AddAnchor(_glowTargets, ref _glowCount, pos + Vector3.Up * 0.7f, cached.GlowTint, 1f, cached.GlowEnergy, heroPos);
                 }
             }
-            if (node is OmniLight3D el && el.Visible && _existingLightCount < _existingLightPositions.Length) _existingLightPositions[_existingLightCount++] = el.GlobalPosition;
+
             int cc = node.GetChildCount();
             for (int i = 0; i < cc; i++) _auditStack.Push(node.GetChild(i));
         }
@@ -427,12 +473,26 @@ public partial class MainWorld
         if (_sunLight != null && _sunLight.Visible && _currentSurfaceSkyVisibility01 > 0.25f && _sunLight.GlobalTransform.Basis.Z is { Y: > 0.04f } sunDir)
             AddAnchor(_heatTargets, ref _heatCount, heroPos + sunDir * 42.0f, new Color(1f, 0.72f, 0.28f), 3.6f, 1.35f, heroPos);
 
+        Vector3 heroVel = _cameraController != null ? _cameraController.HeroVelocity : new Vector3(_heroKinematicBody.Velocity.X, _heroKinematicBody.Velocity.Y, _heroKinematicBody.Velocity.Z);
+        bool isMovingFast = heroVel.LengthSquared() > VisualParityProbeFastMoveSpeedSq;
+        bool bakedLocalProbeThisAudit = false;
         SortClosest(_reflectTargets, _reflectCount);
         for (int i = 0; i < MaxLocalReflectionOrbs; i++)
         {
             var orb = _localReflectionOrbs[i]; orb.Visible = i < _reflectCount;
-            if (orb.Visible && orb.GlobalPosition.DistanceSquaredTo(_reflectTargets[i].Pos) > 2.25f)
-            { orb.GlobalPosition = _reflectTargets[i].Pos; orb.AmbientColor = _reflectTargets[i].Tint; orb.UpdateMode = ReflectionProbe.UpdateModeEnum.Once; }
+            if (orb.Visible)
+            {
+                if (orb.GlobalPosition.DistanceSquaredTo(_reflectTargets[i].Pos) > 2.25f)
+                {
+                    orb.GlobalPosition = _reflectTargets[i].Pos;
+                    orb.AmbientColor = _reflectTargets[i].Tint;
+                }
+                if (!bakedLocalProbeThisAudit &&
+                    TryScheduleVisualParityProbeBake(orb, ref _localOrbLastBakePos[i], ref _localOrbLastBakeTimeSec[i], _reflectTargets[i].Pos, _visualParitySimTime, isMovingFast))
+                {
+                    bakedLocalProbeThisAudit = true;
+                }
+            }
         }
         SortClosest(_heatTargets, _heatCount);
         for (int i = 0; i < MaxHeatWavePlumes; i++)
@@ -458,10 +518,23 @@ public partial class MainWorld
         for (int i = lightIdx; i < MaxParityOmniLights; i++) _parityOmniLights[i].Visible = false;
     }
 
-    private void InspectParityNode3D(Node3D n3d, string name, Vector3 heroPos)
+    private CachedParityNode BuildCachedParityNode(Node node)
     {
-        Vector3 pos = n3d.GlobalPosition;
-        if (pos.DistanceSquaredTo(heroPos) > 120.0f * 120.0f) return;
+        if (node is OmniLight3D)
+        {
+            return new CachedParityNode { Flags = ParityNodeFlags.OmniLight };
+        }
+        if (node is not Node3D n3d)
+        {
+            return default;
+        }
+
+        string name = node.Name.ToString();
+        if (HasTok(name, "RadialHollow"))
+        {
+            return new CachedParityNode { Flags = ParityNodeFlags.SkipSubtree };
+        }
+
         bool isCrystal = HasTok(name, "Amethyst") || HasTok(name, "Crystal") || HasTok(name, "Quartz") || HasTok(name, "Geode") || HasTok(name, "Prism");
         bool isReflective = isCrystal || HasTok(name, "Mirror") || HasTok(name, "Obsidian") || HasTok(name, "Silver") || HasTok(name, "Mithril") || HasTok(name, "Portal") || HasTok(name, "Astrolabe");
         bool isHot = HasTok(name, "Magma") || HasTok(name, "Lava") || HasTok(name, "Spire") || HasTok(name, "Geyser") || HasTok(name, "Forge") || HasTok(name, "Kiln") || HasTok(name, "Campfire") || HasTok(name, "Crucible") || HasTok(name, "Wyrmfire") || HasTok(name, "Bellows") || HasTok(name, "DragonEgg");
@@ -485,10 +558,19 @@ public partial class MainWorld
             }
             else if (mat is ShaderMaterial && isGlowNamed) glowEnergy = 1.2f;
         }
-        if (isReflective) AddAnchor(_reflectTargets, ref _reflectCount, pos + Vector3.Up * 0.6f, glowTint, 1f, 1f, heroPos);
-        if (isCrystal) AddAnchor(_crystalTargets, ref _crystalCount, pos, glowTint, 1f, 1.1f, heroPos);
-        if (isHot) AddAnchor(_heatTargets, ref _heatCount, pos + Vector3.Up * 0.4f, new Color(1f, 0.56f, 0.18f), 1.35f, 1.15f, heroPos);
-        if (glowEnergy > 0.05f || isGlowNamed) AddAnchor(_glowTargets, ref _glowCount, pos + Vector3.Up * 0.7f, glowTint, 1f, Math.Clamp(glowEnergy > 0f ? glowEnergy : 1f, 0.6f, 2.8f), heroPos);
+
+        ParityNodeFlags flags = ParityNodeFlags.None;
+        if (isReflective) flags |= ParityNodeFlags.Reflective;
+        if (isCrystal) flags |= ParityNodeFlags.Crystal;
+        if (isHot) flags |= ParityNodeFlags.Hot;
+        if (glowEnergy > 0.05f || isGlowNamed) flags |= ParityNodeFlags.Glow;
+
+        return new CachedParityNode
+        {
+            Flags = flags,
+            GlowTint = glowTint,
+            GlowEnergy = Math.Clamp(glowEnergy > 0f ? glowEnergy : 1f, 0.6f, 2.8f)
+        };
     }
 
     private void EnsureVisualParityPool()
@@ -503,16 +585,39 @@ public partial class MainWorld
         _heatWavePlumeMesh = BuildCwHeatPlumeMesh();
         _amethystGeodeMesh = BuildCwAmethystGeodeMesh(_geodeStoneMat, _amethystCrystalMat);
 
-        _heroReflectionOrb = new ReflectionProbe { Name = "HeroCarriedReflectionOrb", Size = new Vector3(28f, 20f, 28f), BlendDistance = 6f, BoxProjection = true, AmbientMode = ReflectionProbe.AmbientModeEnum.Environment, EnableShadows = false, UpdateMode = ReflectionProbe.UpdateModeEnum.Once };
+        _heroReflectionOrb = new ReflectionProbe { Name = "HeroCarriedReflectionOrb", Size = new Vector3(28f, 20f, 28f), BlendDistance = 6f, BoxProjection = true, AmbientMode = ReflectionProbe.AmbientModeEnum.Environment, EnableShadows = false, CullMask = VisualParityProbeSkyTerrainCullMask, UpdateMode = ReflectionProbe.UpdateModeEnum.Once };
         _visualParityRoot.AddChild(_heroReflectionOrb);
         for (int i = 0; i < MaxLocalReflectionOrbs; i++)
-        { _localReflectionOrbs[i] = new ReflectionProbe { Name = $"LocalReflectionOrb_{i}", Size = new Vector3(16f, 12f, 16f), BlendDistance = 4f, BoxProjection = true, AmbientMode = ReflectionProbe.AmbientModeEnum.Environment, EnableShadows = false, UpdateMode = ReflectionProbe.UpdateModeEnum.Once, Visible = false }; _visualParityRoot.AddChild(_localReflectionOrbs[i]); }
+        {
+            _localOrbLastBakePos[i] = new Vector3(float.NaN, 0f, 0f);
+            _localOrbLastBakeTimeSec[i] = float.NegativeInfinity;
+            _localReflectionOrbs[i] = new ReflectionProbe { Name = $"LocalReflectionOrb_{i}", Size = new Vector3(16f, 12f, 16f), BlendDistance = 4f, BoxProjection = true, AmbientMode = ReflectionProbe.AmbientModeEnum.Environment, EnableShadows = false, CullMask = VisualParityProbeSkyTerrainCullMask, UpdateMode = ReflectionProbe.UpdateModeEnum.Once, Visible = false };
+            _visualParityRoot.AddChild(_localReflectionOrbs[i]);
+        }
         for (int i = 0; i < MaxHeatWavePlumes; i++)
-        { _heatWavePlumes[i] = new MeshInstance3D { Name = $"HeatWavePlume_{i}", Mesh = _heatWavePlumeMesh, MaterialOverride = _heatWaveMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false }; _visualParityRoot.AddChild(_heatWavePlumes[i]); }
+        { _heatWavePlumes[i] = new MeshInstance3D { Name = $"HeatWavePlume_{i}", Mesh = _heatWavePlumeMesh, MaterialOverride = _heatWaveMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = VisualParityDetailLayerMask, Visible = false }; _visualParityRoot.AddChild(_heatWavePlumes[i]); }
         for (int i = 0; i < MaxParityOmniLights; i++)
         { _parityOmniLights[i] = new OmniLight3D { Name = $"ParitySelfLight_{i}", OmniRange = 10.5f, OmniAttenuation = 1.4f, ShadowEnabled = false, Visible = false }; _visualParityRoot.AddChild(_parityOmniLights[i]); }
         for (int i = 0; i < MaxAmethystGeodes; i++)
-        { _amethystGeodes[i] = new MeshInstance3D { Name = $"AmethystGeodeVein_{i}", Mesh = _amethystGeodeMesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.On, Visible = false }; _visualParityRoot.AddChild(_amethystGeodes[i]); }
+        { _amethystGeodes[i] = new MeshInstance3D { Name = $"AmethystGeodeVein_{i}", Mesh = _amethystGeodeMesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.On, Layers = VisualParityDetailLayerMask, Visible = false }; _visualParityRoot.AddChild(_amethystGeodes[i]); }
+    }
+
+    private static bool TryScheduleVisualParityProbeBake(
+        ReflectionProbe probe,
+        ref Vector3 lastBakePos,
+        ref float lastBakeTimeSec,
+        Vector3 currentPos,
+        float simTimeSec,
+        bool isMovingFast)
+    {
+        if (isMovingFast) return false;
+        if (simTimeSec - lastBakeTimeSec < VisualParityProbeBakeCooldownSeconds) return false;
+        if (!float.IsNaN(lastBakePos.X) && currentPos.DistanceSquaredTo(lastBakePos) < VisualParityProbeMoveHysteresisSq) return false;
+
+        lastBakePos = currentPos;
+        lastBakeTimeSec = simTimeSec;
+        probe.UpdateMode = ReflectionProbe.UpdateModeEnum.Once;
+        return true;
     }
 
     private static ArrayMesh BuildCwHeatPlumeMesh()

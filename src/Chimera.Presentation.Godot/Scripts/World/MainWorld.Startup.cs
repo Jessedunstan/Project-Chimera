@@ -163,6 +163,7 @@ public partial class MainWorld
 
         InitializeColonistHomeAndTroglodytes(playerBaseX, playerBaseZ);
         SetupFaithAltar();
+        SetupProceduralWorkshops();
 
         InitializeWeatherAndClouds();
 

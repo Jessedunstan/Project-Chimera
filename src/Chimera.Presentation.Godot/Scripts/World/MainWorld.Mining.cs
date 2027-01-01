@@ -105,6 +105,7 @@ public partial class MainWorld
             }
             _needsRemesh = true;
             _overworldGrassDirty = true;
+            _microVoxelForestPresenter?.NotifyVoxelMutated(x, y, z, radius: 6);
 
             if (telemetry.PeakKineticImpactForceN > 100.0f)
             {

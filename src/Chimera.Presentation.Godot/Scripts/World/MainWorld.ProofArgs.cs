@@ -79,6 +79,14 @@ public partial class MainWorld
                 GD.Print("[MainWorld] Automated Far-LOD Horizon Mountain Impostor proof capture active!");
                 break;
             }
+            if (arg == "--capture-myth-workshop-proof")
+            {
+                _autoCaptureMythWorkshopProof = true;
+                _autoCaptureFrameCountdown = 120;
+                _debugOverlayVisible = true;
+                GD.Print("[MainWorld] Automated Procedural Myth & Workshop proof capture active!");
+                break;
+            }
             if (arg == "--capture-ocean-proof")
             {
                 _autoCaptureOceanProof = true;

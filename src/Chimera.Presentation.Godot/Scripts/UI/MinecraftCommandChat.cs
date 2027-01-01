@@ -494,6 +494,21 @@ public partial class MinecraftCommandChat : Control
         OnCommandExecuted?.Invoke(cmd);
     }
 
+    /// <summary>
+    /// Bot-only real UI input helper: requires the chat input box to be open, types into the LineEdit,
+    /// and dispatches a real Godot InputEventKey (Enter) through Input.ParseInputEvent.
+    /// </summary>
+    public void BotTypeAndPressEnter(string text)
+    {
+        if (!_isOpen || _inputEdit == null) return;
+        _inputEdit.GrabFocus();
+        _inputEdit.Text = text;
+        _inputEdit.CaretColumn = text.Length;
+        ClosePalette();
+        Input.ParseInputEvent(new InputEventKey { Keycode = Key.Enter, Pressed = true });
+        Input.ParseInputEvent(new InputEventKey { Keycode = Key.Enter, Pressed = false });
+    }
+
     private void OnTextSubmitted(string text)
     {
         string raw = text.Trim();

@@ -10,30 +10,30 @@ namespace Chimera.Core.Voxels;
 /// </summary>
 public sealed class VoxelChunkStreamer
 {
-    private readonly struct RelativeChunkOffset
+    private readonly struct RelativeColumnOffset
     {
-        public readonly int Dx;
-        public readonly int Dy;
-        public readonly int Dz;
-        public readonly int DistanceMetric;
+        public readonly short Dx;
+        public readonly short Dz;
+        public readonly int HorizDistSq;
+        public readonly int ColIndex;
 
-        public RelativeChunkOffset(int dx, int dy, int dz, int distanceMetric)
+        public RelativeColumnOffset(short dx, short dz, int horizDistSq, int colIndex)
         {
             Dx = dx;
-            Dy = dy;
             Dz = dz;
-            DistanceMetric = distanceMetric;
+            HorizDistSq = horizDistSq;
+            ColIndex = colIndex;
         }
     }
 
     private readonly WorldConfig _config;
-    private readonly RelativeChunkOffset[] _sortedOffsets;
+    private readonly RelativeColumnOffset[] _sortedColumns;
     private readonly HashSet<ChunkCoord> _loadedChunks;
     private readonly Queue<ChunkCoord> _unloadQueue;
-    private readonly List<ChunkCoord> _pendingLoadList;
+    private readonly ChunkCoord[] _pendingLoadCoords;
+    private readonly int[] _pendingLoadPriorities;
     private readonly Dictionary<ChunkCoord, LandmarkChunkEntry> _landmarkLookup;
     private readonly List<ChunkCoord> _prewarmList;
-    private readonly Comparison<ChunkCoord> _loadDistanceComparison;
     private readonly int[] _columnSurfaceChunkY;   // surface chunk Y of each column in the load disc plus one ring
     private readonly int[] _columnSurfaceBandMin;  // lowest surface chunk Y of the column and its 8 neighbor columns
     private readonly int[] _columnSurfaceBandMax;  // highest surface chunk Y of the column and its 8 neighbor columns
@@ -42,7 +42,9 @@ public sealed class VoxelChunkStreamer
     private int _surfaceBandMarginChunks;
     private int _offBandVerticalWeight = 3;
     private bool _hasColumnSurface;
+    private bool _hasSampledSurfaceCache;
     private ChunkCoord _sampledCenter = new(int.MinValue, int.MinValue, int.MinValue);
+    private int _pendingLoadCount;
     private int _pendingLoadIndex;
     private int _prewarmIndex;
     private int _minChunkY = int.MinValue;
@@ -50,7 +52,7 @@ public sealed class VoxelChunkStreamer
 
     public ChunkCoord CurrentCenter { get; private set; }
     public int LoadedCount => _loadedChunks.Count;
-    public int PendingLoadCount => Math.Max(0, _pendingLoadList.Count - _pendingLoadIndex);
+    public int PendingLoadCount => Math.Max(0, _pendingLoadCount - _pendingLoadIndex);
     public int PendingUnloadCount => _unloadQueue.Count;
     public int LandmarkCount => _landmarkLookup.Count;
     public int PendingPrewarmCount => Math.Max(0, _prewarmList.Count - _prewarmIndex);
@@ -60,20 +62,15 @@ public sealed class VoxelChunkStreamer
         _config = config;
         CurrentCenter = new ChunkCoord(int.MinValue, int.MinValue, int.MinValue);
 
-        int r = _config.RenderDistanceChunks;
+        int r = Math.Max(_config.RenderDistanceChunks, _config.SurfaceSpreadRadiusChunks);
         int rSq = r * r;
-        int cavernRadius = Math.Max(3, (int)(r * 0.65f));
-        int cavernRadiusSq = cavernRadius * cavernRadius;
-        int skyRadius = Math.Max(3, (int)(r * 0.70f));
-        int skyRadiusSq = skyRadius * skyRadius;
+        _columnSpan = (2 * r) + 3; // the load disc plus one ring of neighbor columns
+        int half = (_columnSpan - 1) / 2;
 
-        // Precompute all relative (dx, dy, dz) offsets within render distance.
-        // Surface bedrock, deep valleys, subterranean mantle, mountain peaks, and Pandora sky islands (cy = -6 to 14)
-        // are all streamed together column-by-column out to full render distance.
-        // Column-first ordering (horizDistSq * 100) ensures entire vertical columns load consecutively
-        // from bedrock to sky, guaranteeing zero missing terrain foundations, no floating mountain slabs,
-        // no severed peaks, and continuous vista horizons.
-        var offsetsList = new List<RelativeChunkOffset>();
+        // Precompute all horizontal (dx, dz) columns within the maximum streaming disc sorted nearest-first.
+        // Surface-spread mode expands horizontally across SurfaceSpreadRadiusChunks within [surfaceY-2..surfaceY+3]
+        // when above ground, while underground mode keeps RenderDistanceChunks around the player's cavern depth.
+        var columnsList = new List<RelativeColumnOffset>((2 * r + 1) * (2 * r + 1));
         for (int dx = -r; dx <= r; dx++)
         {
             for (int dz = -r; dz <= r; dz++)
@@ -81,31 +78,28 @@ public sealed class VoxelChunkStreamer
                 int horizDistSq = (dx * dx) + (dz * dz);
                 if (horizDistSq <= rSq)
                 {
-                    for (int cy = -12; cy <= 40; cy++)
-                    {
-                        int metric = (horizDistSq * 100) + Math.Abs(cy - 4);
-                        offsetsList.Add(new RelativeChunkOffset(dx, cy, dz, metric));
-                    }
+                    int colIdx = ((dx + half) * _columnSpan) + dz + half;
+                    columnsList.Add(new RelativeColumnOffset((short)dx, (short)dz, horizDistSq, colIdx));
                 }
             }
         }
 
-        offsetsList.Sort((a, b) => a.DistanceMetric.CompareTo(b.DistanceMetric));
-        _sortedOffsets = offsetsList.ToArray();
+        columnsList.Sort((a, b) => a.HorizDistSq.CompareTo(b.HorizDistSq));
+        _sortedColumns = columnsList.ToArray();
 
         // Pre-allocate collections with sufficient capacity to eliminate steady-state GC allocations
-        int maxEstimate = _sortedOffsets.Length * 2;
+        const int verticalSpan = 53; // [-12..40]
+        int maxLoadCapacity = _sortedColumns.Length * verticalSpan;
+        int maxEstimate = maxLoadCapacity * 2;
         _loadedChunks = new HashSet<ChunkCoord>(maxEstimate);
         _unloadQueue = new Queue<ChunkCoord>(maxEstimate);
-        _pendingLoadList = new List<ChunkCoord>(_sortedOffsets.Length);
+        _pendingLoadCoords = new ChunkCoord[maxLoadCapacity];
+        _pendingLoadPriorities = new int[maxLoadCapacity];
         _landmarkLookup = new Dictionary<ChunkCoord, LandmarkChunkEntry>(64);
         _prewarmList = new List<ChunkCoord>(64);
-        _columnSpan = (2 * r) + 3; // the load disc plus one ring of neighbor columns
         _columnSurfaceChunkY = new int[_columnSpan * _columnSpan];
         _columnSurfaceBandMin = new int[_columnSpan * _columnSpan];
         _columnSurfaceBandMax = new int[_columnSpan * _columnSpan];
-
-        _loadDistanceComparison = (a, b) => LoadPriority(a).CompareTo(LoadPriority(b));
     }
 
     /// <summary>
@@ -121,32 +115,8 @@ public sealed class VoxelChunkStreamer
         _surfaceChunkSampler = surfaceChunkSampler;
         _surfaceBandMarginChunks = Math.Max(0, bandMarginChunks);
         _offBandVerticalWeight = Math.Max(1, offBandVerticalWeight);
+        _hasSampledSurfaceCache = false;
         _sampledCenter = new ChunkCoord(int.MinValue, int.MinValue, int.MinValue);
-    }
-
-    /// <summary>
-    /// Load priority of a chunk (lower loads first): horizontal distance squared plus a cost for the vertical distance.
-    /// Below the terrain surface, the vertical distance is to the player level (3 per squared chunk).
-    /// At or above the surface (with a surface sampler), the vertical distance is to the surface band of the column:
-    /// the surface chunks of the column and of its 8 neighbor columns, plus the band margin. So the terrain that the
-    /// player sees loads first, with the neighbors that each surface chunk needs for its mesh.
-    /// </summary>
-    private int LoadPriority(ChunkCoord c)
-    {
-        int dx = c.X - CurrentCenter.X;
-        int dz = c.Z - CurrentCenter.Z;
-        int horizontal = (dx * dx) + (dz * dz);
-        if (_hasColumnSurface)
-        {
-            int index = ColumnIndex(dx, dz);
-            int bandMin = _columnSurfaceBandMin[index] - _surfaceBandMarginChunks;
-            int bandMax = _columnSurfaceBandMax[index] + _surfaceBandMarginChunks;
-            int ds = c.Y < bandMin ? bandMin - c.Y : c.Y > bandMax ? c.Y - bandMax : 0;
-            return horizontal + (ds * ds * _offBandVerticalWeight);
-        }
-
-        int dy = c.Y - CurrentCenter.Y;
-        return horizontal + (dy * dy * 3);
     }
 
     private int ColumnIndex(int dx, int dz)
@@ -171,13 +141,17 @@ public sealed class VoxelChunkStreamer
         if (coord.Y < _minChunkY || coord.Y > _maxChunkY) return false;
         int dx = coord.X - CurrentCenter.X;
         int dz = coord.Z - CurrentCenter.Z;
-        int r = _config.RenderDistanceChunks;
+        int r = _hasColumnSurface ? _config.SurfaceSpreadRadiusChunks : _config.RenderDistanceChunks;
         if ((dx * dx) + (dz * dz) > r * r || _loadedChunks.Contains(coord)) return false;
         if (_hasColumnSurface)
         {
+            int centerIdx = ColumnIndex(0, 0);
+            int belowChunks = CurrentCenter.Y > _columnSurfaceBandMax[centerIdx] + 1
+                ? _config.SurfaceBandBelowChunks
+                : Math.Max(_config.SurfaceBandBelowChunks, 3);
             int colIdx = ColumnIndex(dx, dz);
-            bool farAboveSurface = coord.Y > _columnSurfaceBandMax[colIdx] + 2 && coord.Y > CurrentCenter.Y + 4;
-            bool farBelowSurface = coord.Y < _columnSurfaceBandMin[colIdx] - 3 && coord.Y < CurrentCenter.Y - 4;
+            bool farAboveSurface = coord.Y > _columnSurfaceBandMax[colIdx] + _config.SurfaceBandAboveChunks;
+            bool farBelowSurface = coord.Y < _columnSurfaceBandMin[colIdx] - belowChunks;
             if (farAboveSurface || farBelowSurface) return false;
         }
         return true;
@@ -195,7 +169,7 @@ public sealed class VoxelChunkStreamer
 
         int cdx = center.X - CurrentCenter.X;
         int cdz = center.Z - CurrentCenter.Z;
-        int r = _config.RenderDistanceChunks;
+        int r = _config.SurfaceSpreadRadiusChunks;
         if ((cdx * cdx) + (cdz * cdz) > r * r) return true;
 
         int cColIdx = ColumnIndex(cdx, cdz);
@@ -271,43 +245,104 @@ public sealed class VoxelChunkStreamer
             }
         }
 
-        // 2. Populate pending load list in distance order (nearest to player 3D eye-level first)
-        _pendingLoadList.Clear();
+        // 2. Populate pending load buffer in distance order (surface-spread horizontally when above ground;
+        //    cavern-centric around player depth when underground) using primitive key sorting (0 delegate calls, 0 GC).
+        _pendingLoadCount = 0;
         _pendingLoadIndex = 0;
 
-        for (int i = 0; i < _sortedOffsets.Length; i++)
+        int minY = Math.Max(-12, minChunkY);
+        int maxY = Math.Min(40, maxChunkY);
+        if (minY <= maxY)
         {
-            var offset = _sortedOffsets[i];
-            if (offset.Dy < minChunkY || offset.Dy > maxChunkY)
-            {
-                continue;
-            }
+            int baseRSq = _config.RenderDistanceChunks * _config.RenderDistanceChunks;
+            int spreadR = _config.SurfaceSpreadRadiusChunks;
+            int effectiveWeight = Math.Max(_offBandVerticalWeight, (spreadR * spreadR) + 1);
+            int centerX = CurrentCenter.X;
+            int centerY = CurrentCenter.Y;
+            int centerZ = CurrentCenter.Z;
 
-            var coord = new ChunkCoord(CurrentCenter.X + offset.Dx, offset.Dy, CurrentCenter.Z + offset.Dz);
-            if (_loadedChunks.Contains(coord))
-            {
-                continue;
-            }
-
-            // Sparse surface-band culling: skip empty sky chunks well above terrain and deep uncarved rock
-            // so expanding vertical ceiling to cy=24 (399m) has ~zero RAM/CPU impact over plains.
+            int belowChunks = 0;
+            int aboveChunks = _config.SurfaceBandAboveChunks;
             if (_hasColumnSurface)
             {
-                int colIdx = ColumnIndex(offset.Dx, offset.Dz);
-                int colMin = _columnSurfaceBandMin[colIdx];
-                int colMax = _columnSurfaceBandMax[colIdx];
-                bool farAboveSurface = offset.Dy > colMax + 2 && offset.Dy > CurrentCenter.Y + 4;
-                bool farBelowSurface = offset.Dy < colMin - 3 && offset.Dy < CurrentCenter.Y - 4;
-                if (farAboveSurface || farBelowSurface)
+                int centerIdx = ColumnIndex(0, 0);
+                belowChunks = centerY > _columnSurfaceBandMax[centerIdx] + 1
+                    ? _config.SurfaceBandBelowChunks
+                    : Math.Max(_config.SurfaceBandBelowChunks, 3);
+            }
+
+            bool alreadySorted = true;
+            int prevPriority = int.MinValue;
+            int loadCount = 0;
+
+            for (int cIdx = 0; cIdx < _sortedColumns.Length; cIdx++)
+            {
+                ref readonly RelativeColumnOffset col = ref _sortedColumns[cIdx];
+                if (!_hasColumnSurface && col.HorizDistSq > baseRSq)
                 {
-                    continue;
+                    break;
+                }
+
+                int cx = centerX + col.Dx;
+                int cz = centerZ + col.Dz;
+
+                if (_hasColumnSurface)
+                {
+                    int colMin = _columnSurfaceBandMin[col.ColIndex];
+                    int colMax = _columnSurfaceBandMax[col.ColIndex];
+                    int yStart = Math.Max(minY, colMin - belowChunks);
+                    int yEnd = Math.Min(maxY, colMax + aboveChunks);
+                    if (yStart > yEnd)
+                    {
+                        continue;
+                    }
+
+                    int bandMin = colMin - _surfaceBandMarginChunks;
+                    int bandMax = colMax + _surfaceBandMarginChunks;
+                    for (int cy = yStart; cy <= yEnd; cy++)
+                    {
+                        var coord = new ChunkCoord(cx, cy, cz);
+                        if (_loadedChunks.Contains(coord))
+                        {
+                            continue;
+                        }
+
+                        int ds = cy < bandMin ? bandMin - cy : (cy > bandMax ? cy - bandMax : 0);
+                        int priority = ds == 0 ? col.HorizDistSq : col.HorizDistSq + (ds * ds * effectiveWeight);
+                        if (priority < prevPriority) alreadySorted = false;
+                        prevPriority = priority;
+                        _pendingLoadCoords[loadCount] = coord;
+                        _pendingLoadPriorities[loadCount] = priority;
+                        loadCount++;
+                    }
+                }
+                else
+                {
+                    for (int cy = minY; cy <= maxY; cy++)
+                    {
+                        var coord = new ChunkCoord(cx, cy, cz);
+                        if (_loadedChunks.Contains(coord))
+                        {
+                            continue;
+                        }
+
+                        int dy = cy - centerY;
+                        int priority = col.HorizDistSq + (dy * dy * 3);
+                        if (priority < prevPriority) alreadySorted = false;
+                        prevPriority = priority;
+                        _pendingLoadCoords[loadCount] = coord;
+                        _pendingLoadPriorities[loadCount] = priority;
+                        loadCount++;
+                    }
                 }
             }
 
-            _pendingLoadList.Add(coord);
+            _pendingLoadCount = loadCount;
+            if (loadCount > 1 && !alreadySorted)
+            {
+                Array.Sort(_pendingLoadPriorities, _pendingLoadCoords, 0, loadCount);
+            }
         }
-
-        _pendingLoadList.Sort(_loadDistanceComparison);
 
         // 3. Populate predictive pre-warm list for high-relief landmarks within anticipatory distance
         _prewarmList.Clear();
@@ -367,8 +402,8 @@ public sealed class VoxelChunkStreamer
         _hasColumnSurface = false;
         if (_surfaceChunkSampler == null) return;
 
-        int r = _config.RenderDistanceChunks;
-        if (_sampledCenter.X != CurrentCenter.X || _sampledCenter.Z != CurrentCenter.Z)
+        int r = Math.Max(_config.RenderDistanceChunks, _config.SurfaceSpreadRadiusChunks);
+        if (!_hasSampledSurfaceCache || _sampledCenter.X != CurrentCenter.X || _sampledCenter.Z != CurrentCenter.Z)
         {
             SampleColumnSurfaceBands(r);
             _sampledCenter = CurrentCenter;
@@ -379,18 +414,75 @@ public sealed class VoxelChunkStreamer
         _hasColumnSurface = CurrentCenter.Y >= _columnSurfaceBandMin[ColumnIndex(0, 0)] - _surfaceBandMarginChunks;
     }
 
+    private void SampleAllSurfaceColumns(Func<int, int, int> sampler, int sampleR)
+    {
+        int span = _columnSpan;
+        for (int dx = -sampleR; dx <= sampleR; dx++)
+        {
+            int rowBase = (dx + sampleR) * span;
+            int worldX = CurrentCenter.X + dx;
+            for (int dz = -sampleR; dz <= sampleR; dz++)
+            {
+                _columnSurfaceChunkY[rowBase + dz + sampleR] = sampler(worldX, CurrentCenter.Z + dz);
+            }
+        }
+    }
+
     /// <summary>Samples the surface chunk Y of each column and the surface band (3 by 3 columns) of each column in the load disc.</summary>
     private void SampleColumnSurfaceBands(int r)
     {
         Func<int, int, int> sampler = _surfaceChunkSampler!;
         int sampleR = r + 1;
-        for (int dx = -sampleR; dx <= sampleR; dx++)
+        int span = _columnSpan;
+
+        if (_hasSampledSurfaceCache)
         {
-            for (int dz = -sampleR; dz <= sampleR; dz++)
+            int shiftX = CurrentCenter.X - _sampledCenter.X;
+            int shiftZ = CurrentCenter.Z - _sampledCenter.Z;
+
+            if (Math.Abs(shiftX) < span && Math.Abs(shiftZ) < span)
             {
-                _columnSurfaceChunkY[ColumnIndex(dx, dz)] = sampler(CurrentCenter.X + dx, CurrentCenter.Z + dz);
+                int ixStart = shiftX >= 0 ? 0 : span - 1;
+                int ixEnd = shiftX >= 0 ? span : -1;
+                int ixStep = shiftX >= 0 ? 1 : -1;
+
+                int izStart = shiftZ >= 0 ? 0 : span - 1;
+                int izEnd = shiftZ >= 0 ? span : -1;
+                int izStep = shiftZ >= 0 ? 1 : -1;
+
+                for (int ix = ixStart; ix != ixEnd; ix += ixStep)
+                {
+                    int srcIx = ix + shiftX;
+                    int dstRow = ix * span;
+                    bool validX = (uint)srcIx < (uint)span;
+                    int srcRow = srcIx * span;
+                    int worldX = CurrentCenter.X + ix - sampleR;
+
+                    for (int iz = izStart; iz != izEnd; iz += izStep)
+                    {
+                        int srcIz = iz + shiftZ;
+                        if (validX && (uint)srcIz < (uint)span)
+                        {
+                            _columnSurfaceChunkY[dstRow + iz] = _columnSurfaceChunkY[srcRow + srcIz];
+                        }
+                        else
+                        {
+                            _columnSurfaceChunkY[dstRow + iz] = sampler(worldX, CurrentCenter.Z + iz - sampleR);
+                        }
+                    }
+                }
+            }
+            else
+            {
+                SampleAllSurfaceColumns(sampler, sampleR);
             }
         }
+        else
+        {
+            SampleAllSurfaceColumns(sampler, sampleR);
+        }
+
+        _hasSampledSurfaceCache = true;
 
         int rSq = r * r;
         for (int dx = -r; dx <= r; dx++)
@@ -400,18 +492,24 @@ public sealed class VoxelChunkStreamer
                 if ((dx * dx) + (dz * dz) > rSq) continue;
                 int min = int.MaxValue;
                 int max = int.MinValue;
-                for (int nx = dx - 1; nx <= dx + 1; nx++)
+                int row0 = (dx - 1 + sampleR) * span + dz + sampleR;
+                int row1 = row0 + span;
+                int row2 = row1 + span;
+
+                for (int k = -1; k <= 1; k++)
                 {
-                    for (int nz = dz - 1; nz <= dz + 1; nz++)
-                    {
-                        int surface = _columnSurfaceChunkY[ColumnIndex(nx, nz)];
-                        min = Math.Min(min, surface);
-                        max = Math.Max(max, surface);
-                    }
+                    int s0 = _columnSurfaceChunkY[row0 + k];
+                    int s1 = _columnSurfaceChunkY[row1 + k];
+                    int s2 = _columnSurfaceChunkY[row2 + k];
+                    int lo = Math.Min(s0, Math.Min(s1, s2));
+                    int hi = Math.Max(s0, Math.Max(s1, s2));
+                    if (lo < min) min = lo;
+                    if (hi > max) max = hi;
                 }
 
-                _columnSurfaceBandMin[ColumnIndex(dx, dz)] = min;
-                _columnSurfaceBandMax[ColumnIndex(dx, dz)] = max;
+                int colIdx = ((dx + sampleR) * span) + dz + sampleR;
+                _columnSurfaceBandMin[colIdx] = min;
+                _columnSurfaceBandMax[colIdx] = max;
             }
         }
     }
@@ -421,9 +519,9 @@ public sealed class VoxelChunkStreamer
     /// </summary>
     public bool TryGetNextChunkToLoad(out ChunkCoord nextChunk)
     {
-        while (_pendingLoadIndex < _pendingLoadList.Count)
+        while (_pendingLoadIndex < _pendingLoadCount)
         {
-            nextChunk = _pendingLoadList[_pendingLoadIndex++];
+            nextChunk = _pendingLoadCoords[_pendingLoadIndex++];
             if (!_loadedChunks.Contains(nextChunk))
             {
                 return true;

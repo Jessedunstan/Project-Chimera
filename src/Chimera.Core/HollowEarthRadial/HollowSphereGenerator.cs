@@ -559,8 +559,11 @@ public static class HollowSphereGenerator
 
         HollowSphereCarveReceipt receipt = Carve(world, in config);
 
-        // Stratigraphy must be null so DualContourMesher uses pure 3D 27-tap SDF rather than flat-Y surface overrides.
-        var mesher = new DualContourMesher(stratigraphy: null);
+        // Stratigraphy is null for spherical Hollow Earth, while continuousSdfEvaluator preserves exact 0m-drift EvaluateSdf corners on intact terrain.
+        HollowSphereConfig sdfConfig = config;
+        var mesher = new DualContourMesher(
+            stratigraphy: null,
+            continuousSdfEvaluator: pos => EvaluateSdf(pos, in sdfConfig));
         var meshPool = new ChunkMeshDataPool(maxCapacity: 256);
         var sunConfig = new DragonSunConfig(
             seed: config.Seed,
@@ -600,7 +603,10 @@ public static class HollowSphereGenerator
             soilSurfaceVoxelCount: 0,
             manaSeaVoxelCount: 0);
 
-        var mesher = new DualContourMesher(stratigraphy: null);
+        HollowSphereConfig sdfConfig = config;
+        var mesher = new DualContourMesher(
+            stratigraphy: null,
+            continuousSdfEvaluator: pos => EvaluateSdf(pos, in sdfConfig));
         var meshPool = new ChunkMeshDataPool(maxCapacity: 256);
         var sunConfig = new DragonSunConfig(
             seed: config.Seed,
@@ -2203,6 +2209,20 @@ public static class HollowSphereGenerator
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static float SmoothStep(float edge0, float edge1, float x)
+    {
+        float t = Math.Clamp((x - edge0) / (edge1 - edge0), 0.0f, 1.0f);
+        return t * t * (3.0f - (2.0f * t));
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static float SmoothMax(float a, float b, float k)
+    {
+        float h = Math.Clamp(0.5f + (0.5f * (b - a) / k), 0.0f, 1.0f);
+        return a + ((b - a) * h) + (k * h * (1.0f - h));
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void EvaluateWeightedGeologyLattice(
         ulong reliefSeed,
         float scaleFreq,
@@ -2300,7 +2320,7 @@ public static class HollowSphereGenerator
         float macroConvergence = Math.Clamp(macroContrib * 3.8f, 0.0f, 1.0f);
         float valleyThalweg = Math.Clamp((localConvergence * 0.45f) + (macroConvergence * 0.55f), 0.0f, 1.0f);
 
-        // Downslope-advected fractal river thread network branching along valley floors.
+        // Downslope-advected fractal dendritic river network branching along valley floors.
         Vector3 downslopeTan = -upslopeGrad;
         float gradLenSq = downslopeTan.LengthSquared();
         Vector3 flowShift = gradLenSq > 1e-8f ? (downslopeTan / MathF.Sqrt(gradLenSq)) * 0.14f : Vector3.Zero;
@@ -2308,38 +2328,52 @@ public static class HollowSphereGenerator
 
         float riverWarp = DeterministicNoise3D.OctaveNoise3D(
             reliefSeed ^ 0x1F83D9ABFB41BD6BUL,
-            flowDir.X * (2.60f * scaleFreq),
-            flowDir.Y * (2.60f * scaleFreq),
-            flowDir.Z * (2.60f * scaleFreq),
-            octaves: 2,
+            flowDir.X * (2.35f * scaleFreq),
+            flowDir.Y * (2.35f * scaleFreq),
+            flowDir.Z * (2.35f * scaleFreq),
+            octaves: 3,
             persistence: 0.50f,
             lacunarity: 2.05f);
         float riverDetail = DeterministicNoise3D.OctaveNoise3D(
             reliefSeed ^ 0x5BE0CD19137E2179UL,
-            flowDir.X * (5.20f * scaleFreq),
-            flowDir.Y * (5.20f * scaleFreq),
-            flowDir.Z * (5.20f * scaleFreq),
+            flowDir.X * (4.85f * scaleFreq),
+            flowDir.Y * (4.85f * scaleFreq),
+            flowDir.Z * (4.85f * scaleFreq),
             octaves: 2,
             persistence: 0.48f,
             lacunarity: 2.10f);
-        float mainChannel = MathF.Max(0.0f, 1.0f - (MathF.Abs(riverWarp) / 0.16f));
-        float branchChannel = MathF.Max(0.0f, 1.0f - (MathF.Abs(riverDetail) / 0.19f));
-        float fractalRiverThread = MathF.Max(mainChannel, branchChannel * 0.72f);
+        float riverTributary = DeterministicNoise3D.OctaveNoise3D(
+            reliefSeed ^ 0x8F4C2A19E37B5D01UL,
+            flowDir.X * (9.40f * scaleFreq),
+            flowDir.Y * (9.40f * scaleFreq),
+            flowDir.Z * (9.40f * scaleFreq),
+            octaves: 2,
+            persistence: 0.46f,
+            lacunarity: 2.10f);
+
+        // Smooth C1 Gaussian dendritic filaments (zero V-cusp at channel thalweg, matching ContinuousBiomeBlender)
+        float mainFilament = MathF.Exp(-(riverWarp * riverWarp) * 42.0f);
+        float branchFilament = MathF.Exp(-(riverDetail * riverDetail) * 38.0f);
+        float tribFilament = MathF.Exp(-(riverTributary * riverTributary) * 48.0f);
+        float subBasin = SmoothStep(0.14f, 0.72f, valleyThalweg);
+        float tributaryBranch = Math.Clamp((branchFilament * 0.74f) + (tribFilament * 0.32f * (0.25f + (0.75f * branchFilament))), 0.0f, 1.0f);
+        float fractalRiverThread = Math.Clamp(SmoothMax(mainFilament, tributaryBranch * (0.35f + (0.65f * subBasin)), 0.12f), 0.0f, 1.0f);
 
         watershedFlow01 = Math.Clamp(
             ((valleyThalweg * 0.48f) + (fractalRiverThread * 0.72f * (0.42f + (0.58f * valleyThalweg)))) * (1.0f - (oceanBasin01 * 0.85f)),
             0.0f,
             1.0f);
 
-        // Stream-power incision: I = K(hardness) * Q^m * S^n
+        // Stream-power incision: I = K(hardness) * Q^m * S^n shaped with smoothstepped concave valley slopes
         float erodibility = 1.18f - (0.64f * rockHardness01);
         float slopeTerm = Math.Clamp(0.36f + (maxDownslopeDiff * 3.4f) + (macroProvince01 * 0.42f), 0.24f, 1.0f);
-        fluvialIncision01 = Math.Clamp(
+        float rawIncision = Math.Clamp(
             erodibility * MathF.Pow(watershedFlow01, 1.12f) * MathF.Pow(slopeTerm, 0.65f) * 1.65f * (1.0f - oceanBasin01) * spawnMask,
             0.0f,
             1.0f);
+        fluvialIncision01 = SmoothStep(0.08f, 0.92f, rawIncision) * (1.0f - oceanBasin01) * spawnMask;
 
-        // Colluvium talus / scree accumulation at cliff feet, cirque headwalls, canyon walls & repose breaks.
+        // Colluvium talus / scree accumulation + gentle concave alluvial bank flaring along river valleys
         float reposeThreshold = 0.042f + (0.040f * rockHardness01);
         float latticeTalus = Math.Clamp((maxUpslopeDiff - reposeThreshold) * 8.5f, 0.0f, 1.0f) *
                              Math.Clamp(localConvergence * 1.4f, 0.25f, 1.0f);
@@ -2350,7 +2384,10 @@ public static class HollowSphereGenerator
         float canyonFootMask = canyonCarve01 > 0.16f && canyonCarve01 < 0.50f
             ? MathF.Sin(Math.Clamp((canyonCarve01 - 0.16f) / 0.34f, 0.0f, 1.0f) * MathF.PI) * 0.85f
             : 0.0f;
-        float combinedTalus = MathF.Max(MathF.Max(latticeTalus, cliffFootMask), MathF.Max(cirqueFootMask, canyonFootMask));
+        float fluvialBankTalus = fluvialIncision01 > 0.16f && fluvialIncision01 < 0.72f && canyonCarve01 < 0.22f
+            ? MathF.Sin(Math.Clamp((fluvialIncision01 - 0.16f) / 0.56f, 0.0f, 1.0f) * MathF.PI) * 0.32f
+            : 0.0f;
+        float combinedTalus = MathF.Max(MathF.Max(latticeTalus, cliffFootMask), MathF.Max(cirqueFootMask, MathF.Max(canyonFootMask, fluvialBankTalus)));
         talusApron01 = Math.Clamp(combinedTalus * (1.0f - oceanBasin01) * spawnMask, 0.0f, 1.0f);
 
         // Coastal rock-vs-dirt gradient: hard rock + steep wave-cut slope -> rocky headlands; soft rock + river delta -> dirt/sand.
@@ -3161,10 +3198,11 @@ public static class HollowSphereGenerator
                     dir.Y * 14.0f,
                     dir.Z * 14.0f);
                 bool isTerracePond = terraceBowl > 0.56f && r >= localInnerRadius - 0.35f && r <= localInnerRadius + 1.15f;
-                bool isFractalRiver = col.WatershedFlow01 > 0.70f &&
-                                      col.FluvialIncision01 > 0.30f &&
+                bool isFractalRiver = col.WatershedFlow01 > 0.64f &&
+                                      col.FluvialIncision01 > 0.28f &&
                                       col.OceanBasin01 < 0.25f &&
-                                      r >= localInnerRadius - 0.20f &&
+                                      col.Slope01 < 0.48f &&
+                                      r >= localInnerRadius - 0.95f &&
                                       r <= localInnerRadius + 1.25f;
 
                 if ((localInnerRadius > waterTableRadius && r >= waterTableRadius) || isTerracePond || isFractalRiver)
@@ -3277,12 +3315,12 @@ public static class HollowSphereGenerator
                 out _,
                 out _,
                 out float shoulderReinforce01,
-                out _);
-            if (shoulderReinforce01 > 0.18f)
+                out float entranceOpen01);
+            if (cavernSdf > -3.5f || shoulderReinforce01 > 0.02f || entranceOpen01 > 0.005f)
             {
                 isSoilSurface = false;
                 float archCrag = DeterministicNoise3D.Noise3D(mineralSeed, px * 0.16f, py * 0.16f, pz * 0.16f);
-                return SelectCaveArchStoneVoxel(col.Biome, province, archCrag, col.BiomeMoisture01, shoulderReinforce01);
+                return SelectCaveArchStoneVoxel(col.Biome, province, archCrag, col.BiomeMoisture01, MathF.Max(shoulderReinforce01, 0.25f));
             }
         }
 
@@ -3368,6 +3406,12 @@ public static class HollowSphereGenerator
                     return Voxel.CreateSolid(highRock, Voxel.StandardRoomTemperatureK);
                 }
 
+                if (micro.Slope01 > 0.55f)
+                {
+                    isSoilSurface = false;
+                    return Voxel.CreateSolid(SelectSurfaceCragRock(surfaceBiome, province, moisture01), Voxel.StandardRoomTemperatureK);
+                }
+
                 bool inGentleBeachBand =
                     localInnerRadius >= waterTableRadius - 4.0f &&
                     localInnerRadius <= waterTableRadius + 6.0f &&
@@ -3383,13 +3427,85 @@ public static class HollowSphereGenerator
                     var screeSliders = new VoxelSliderVector(moisture01 * 0.55f, floraGrowth01: micro.Fertility01 * 0.4f, aggregateGravel01: 0.82f);
                     return Voxel.CreateSolid(screeMat, Voxel.StandardRoomTemperatureK, 0, screeSliders);
                 }
+                bool isCoastalShelf =
+                    isOverworld &&
+                    inGentleBeachBand &&
+                    (col.OceanBasin01 > 0.05f ||
+                     col.InlandLake01 > 0.05f ||
+                     (localInnerRadius >= waterTableRadius - 3.25f &&
+                      col.CanyonCarve01 < 0.32f &&
+                      col.MountainUplift01 < 0.22f &&
+                      surfaceBiome != HollowBiomeKind.VolcanicBasalt &&
+                      surfaceBiome != HollowBiomeKind.AlpinePeaks));
+
+                if (isCoastalShelf && depthFromInner < MathF.Max(3.0f, config.SoilLayerThickness))
+                {
+                    float rockGrad = col.CoastalRock01 + (crag * 0.16f);
+                    if (rockGrad > 0.68f || micro.Slope01 >= 0.42f)
+                    {
+                        isSoilSurface = false;
+                        var coastRockSliders = new VoxelSliderVector(moisture01: 0.38f, floraGrowth01: 0.0f, aggregateGravel01: 0.78f);
+                        MaterialId coastRock = SelectSurfaceCragRock(surfaceBiome, province, moisture01);
+                        return Voxel.CreateSolid(coastRock, Voxel.StandardRoomTemperatureK, 0, coastRockSliders);
+                    }
+
+                    isSoilSurface = true;
+                    float beachMoisture = localInnerRadius >= waterTableRadius - 0.8f
+                        ? 0.42f
+                        : Math.Clamp(0.10f + (0.32f * ((localInnerRadius - (waterTableRadius - 4.0f)) / 3.2f)), 0.10f, 0.42f);
+                    MaterialId coastSoil = col.WatershedFlow01 > 0.72f && col.FluvialIncision01 > 0.35f
+                        ? (crag < 0.0f ? MaterialId.SoilSilt : MaterialId.SoilClay)
+                        : MaterialId.SoilWhiteSand;
+                    var beachSliders = new VoxelSliderVector(moisture01: beachMoisture, floraGrowth01: 0.06f, aggregateGravel01: 0.08f);
+                    return Voxel.CreateSolid(coastSoil, Voxel.StandardRoomTemperatureK, 0, beachSliders);
+                }
+            }
+
+            // Progressive fluvial incision: SoilLoam/SoilHumus -> mid-channel SoilClay banks -> RockBasalt/RockGranite bed & gorge walls
+            float fluvial01 = col.FluvialIncision01;
+            float flow01 = col.WatershedFlow01;
+            float gorge01 = col.CanyonCarve01;
+            bool isFluvialBed = isOverworld && ((fluvial01 > 0.58f) || (flow01 > 0.70f && fluvial01 > 0.34f));
+            bool isSteepGorgeWall = isOverworld && ((gorge01 > 0.36f && micro.Slope01 > 0.40f) || (fluvial01 > 0.34f && micro.Slope01 > 0.48f));
+            bool isFluvialBank = isOverworld && !isFluvialBed && !isSteepGorgeWall && (fluvial01 > 0.22f || flow01 > 0.46f);
+
+            if (isFluvialBed || isSteepGorgeWall)
+            {
+                if (!isSteepGorgeWall && depthFromInner < 1.05f && fluvial01 < 0.66f && micro.Slope01 < 0.34f && crag < 0.05f)
+                {
+                    isSoilSurface = true;
+                    var claySliders = new VoxelSliderVector(Math.Clamp(moisture01 + 0.18f, 0.35f, 0.98f), floraGrowth01: 0.16f, aggregateGravel01: 0.36f);
+                    return Voxel.CreateSolid(MaterialId.SoilClay, Voxel.StandardRoomTemperatureK, 0, claySliders);
+                }
+
+                isSoilSurface = false;
+                MaterialId bedRockMat = (province == HollowGeologicalProvince.VolcanicIgneousBelt ||
+                                         surfaceBiome == HollowBiomeKind.VolcanicBasalt ||
+                                         (province != HollowGeologicalProvince.PlutonicAlpineMassif && crag < 0.08f))
+                    ? MaterialId.RockBasalt
+                    : MaterialId.RockGranite;
+                var bedRockSliders = new VoxelSliderVector(Math.Clamp(moisture01 + 0.12f, 0.25f, 0.95f), floraGrowth01: 0.0f, aggregateGravel01: 0.72f);
+                return Voxel.CreateSolid(bedRockMat, Voxel.StandardRoomTemperatureK, 0, bedRockSliders);
             }
 
             // Pre-weathered stability: steep slopes (>0.50) shed loose soil to expose solid bedrock/crag
             float effectiveSoilThickness = micro.Slope01 > 0.50f ? 0.0f : EvaluateSurfaceSoilThickness(in config, in micro);
+            if (isFluvialBank && effectiveSoilThickness > 0.0f)
+            {
+                effectiveSoilThickness *= 1.0f - (SmoothStep(0.18f, 0.68f, fluvial01) * 0.72f);
+            }
 
             if (depthFromInner < effectiveSoilThickness)
             {
+                if (isFluvialBank && (fluvial01 >= 0.32f || depthFromInner >= effectiveSoilThickness * 0.38f))
+                {
+                    isSoilSurface = true;
+                    var bankClaySliders = new VoxelSliderVector(
+                        Math.Clamp(moisture01 + 0.16f, 0.35f, 0.98f),
+                        floraGrowth01: Math.Clamp(micro.Fertility01 * 0.55f, 0.05f, 0.55f),
+                        aggregateGravel01: Math.Clamp(0.24f + (crag * 0.18f), 0.08f, 0.48f));
+                    return Voxel.CreateSolid(MaterialId.SoilClay, Voxel.StandardRoomTemperatureK, 0, bankClaySliders);
+                }
                 if (isOverworld && micro.Slope01 > 0.68f)
                 {
                     isSoilSurface = false;
@@ -3398,42 +3514,6 @@ public static class HollowSphereGenerator
                         ? MaterialId.RockGranite
                         : SelectSurfaceCragRock(surfaceBiome, province, moisture01);
                     return Voxel.CreateSolid(cliffMat, Voxel.StandardRoomTemperatureK, 0, cliffSliders);
-                }
-
-                if (isOverworld &&
-                    localInnerRadius >= waterTableRadius - 4.0f &&
-                    localInnerRadius <= waterTableRadius + 6.0f &&
-                    depthFromInner < MathF.Max(3.0f, effectiveSoilThickness))
-                {
-                    bool isCoastalShelf =
-                        col.OceanBasin01 > 0.05f ||
-                        col.InlandLake01 > 0.05f ||
-                        (localInnerRadius >= waterTableRadius - 3.25f &&
-                         col.CanyonCarve01 < 0.32f &&
-                         col.MountainUplift01 < 0.22f &&
-                         surfaceBiome != HollowBiomeKind.VolcanicBasalt &&
-                         surfaceBiome != HollowBiomeKind.AlpinePeaks);
-                    if (isCoastalShelf)
-                    {
-                        float rockGrad = col.CoastalRock01 + (crag * 0.16f);
-                        if (rockGrad > 0.68f || micro.Slope01 >= 0.42f)
-                        {
-                            isSoilSurface = false;
-                            var coastRockSliders = new VoxelSliderVector(moisture01: 0.38f, floraGrowth01: 0.0f, aggregateGravel01: 0.78f);
-                            MaterialId coastRock = SelectSurfaceCragRock(surfaceBiome, province, moisture01);
-                            return Voxel.CreateSolid(coastRock, Voxel.StandardRoomTemperatureK, 0, coastRockSliders);
-                        }
-
-                        isSoilSurface = true;
-                        float beachMoisture = localInnerRadius >= waterTableRadius - 0.8f
-                            ? 0.42f
-                            : Math.Clamp(0.10f + (0.32f * ((localInnerRadius - (waterTableRadius - 4.0f)) / 3.2f)), 0.10f, 0.42f);
-                        MaterialId coastSoil = col.WatershedFlow01 > 0.72f && col.FluvialIncision01 > 0.35f
-                            ? (crag < 0.0f ? MaterialId.SoilSilt : MaterialId.SoilClay)
-                            : MaterialId.SoilWhiteSand;
-                        var beachSliders = new VoxelSliderVector(moisture01: beachMoisture, floraGrowth01: 0.06f, aggregateGravel01: 0.08f);
-                        return Voxel.CreateSolid(coastSoil, Voxel.StandardRoomTemperatureK, 0, beachSliders);
-                    }
                 }
 
                 bool isShallowGrassTurf =
@@ -3517,6 +3597,18 @@ public static class HollowSphereGenerator
                 float gravel01 = Math.Clamp(0.15f + (crag * 0.25f) + (micro.Talus01 * 0.25f), 0.02f, 0.75f);
                 var soilSliders = new VoxelSliderVector(moisture01, floraGrowth01: micro.Fertility01, aggregateGravel01: gravel01);
                 return Voxel.CreateSolid(soilMat, Voxel.StandardRoomTemperatureK, 0, soilSliders);
+            }
+
+            if (isFluvialBank && fluvial01 > 0.26f)
+            {
+                isSoilSurface = false;
+                MaterialId bankRockMat = (province == HollowGeologicalProvince.VolcanicIgneousBelt ||
+                                          surfaceBiome == HollowBiomeKind.VolcanicBasalt ||
+                                          (province != HollowGeologicalProvince.PlutonicAlpineMassif && crag < 0.08f))
+                    ? MaterialId.RockBasalt
+                    : MaterialId.RockGranite;
+                var bankRockSliders = new VoxelSliderVector(Math.Clamp(moisture01 + 0.10f, 0.20f, 0.92f), floraGrowth01: 0.0f, aggregateGravel01: 0.68f);
+                return Voxel.CreateSolid(bankRockMat, Voxel.StandardRoomTemperatureK, 0, bankRockSliders);
             }
         }
 

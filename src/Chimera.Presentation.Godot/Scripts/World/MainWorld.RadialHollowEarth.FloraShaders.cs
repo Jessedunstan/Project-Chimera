@@ -1004,8 +1004,8 @@ public partial class MainWorld
                     ALBEDO = COLOR.rgb * rim * 0.95 * pulse * camFade; ALPHA = rim * camFade * 0.28;
                 }
                 """;
+            sm.SetShaderParameter(UniformSphereCenter, sphereCenter);
         }
-        sm.SetShaderParameter(UniformSphereCenter, sphereCenter);
     }
 
     private void PatchRadialVineShaderOnce()

@@ -14,6 +14,9 @@ public readonly struct WorldConfig : IEquatable<WorldConfig>
     public readonly string SeedString;
     public readonly int RenderDistanceChunks;   // Radius of active chunks around the player (e.g. 6 to 12)
     public readonly int UnloadDistanceChunks; // Radius beyond which chunks are retired (RenderDistance + 2)
+    public readonly int SurfaceBandBelowChunks; // Vertical chunks below local surface kept when above ground
+    public readonly int SurfaceBandAboveChunks; // Vertical chunks above local surface kept when above ground
+    public readonly int SurfaceSpreadRadiusChunks; // Expanded horizontal surface-band radius when above ground
     public readonly float CavernDensity;      // Cavern void frequency multiplier [0.5 to 2.0]
     public float CavernScale => CavernDensity;
     public readonly int WaterSeaLevelY;       // World Y elevation for surface/cavern water basins
@@ -35,12 +38,18 @@ public readonly struct WorldConfig : IEquatable<WorldConfig>
         float ageBond = 16.0f,
         float ageOpenWorld = 18.0f,
         int codexRedeemMin = 30,
-        float conspiracyDelaySec = 7200.0f)
+        float conspiracyDelaySec = 7200.0f,
+        int surfaceBandBelowChunks = 2,
+        int surfaceBandAboveChunks = 3,
+        int surfaceSpreadExtraChunks = 2)
     {
         Seed = seed;
         SeedString = string.IsNullOrWhiteSpace(seedString) ? seed.ToString() : seedString;
         RenderDistanceChunks = Math.Clamp(renderDistanceChunks, 3, 16);
-        UnloadDistanceChunks = RenderDistanceChunks + 2;
+        SurfaceBandBelowChunks = Math.Clamp(surfaceBandBelowChunks, 1, 6);
+        SurfaceBandAboveChunks = Math.Clamp(surfaceBandAboveChunks, 1, 8);
+        SurfaceSpreadRadiusChunks = Math.Clamp(RenderDistanceChunks + Math.Clamp(surfaceSpreadExtraChunks, 0, 6), RenderDistanceChunks, 20);
+        UnloadDistanceChunks = Math.Max(RenderDistanceChunks + 2, SurfaceSpreadRadiusChunks + 2);
         CavernDensity = Math.Clamp(cavernDensity, 0.2f, 3.0f);
         WaterSeaLevelY = waterSeaLevelY;
         EnableAtmosphere = enableAtmosphere;

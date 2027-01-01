@@ -21,10 +21,11 @@ public partial class MainWorld
     private const int FarLodGridVertCount = FarLodGridSize * FarLodGridSize;
     private const int FarLodSkirtVertCount = FarLodGridSize * 4;
     private const int FarLodTotalVertCount = FarLodGridVertCount + FarLodSkirtVertCount;
-    private const int FarLodMaxNodes = 1024;
-    private const int FarLodMaxLeafSlots = 160;
+    private const int FarLodMaxNodes = 2048;
+    private const int FarLodMaxLeafSlots = 384;
     private const int FarLodMaxBuildsPerFrame = 2;
-    private const int FarLodWarmupBuildsPerFrame = 4;
+    private const int FarLodWarmupBuildsPerFrame = 2;
+    private const int FarLodAsyncWorkerCount = 4;
 
     private struct FarLodNode
     {
@@ -44,6 +45,24 @@ public partial class MainWorld
         public Rid MeshRid;
         public int NodeIndex = -1;
         public int LastFrameSeen = -1;
+        public bool IsUploaded;
+    }
+
+    private sealed class FarLodAsyncWorker
+    {
+        public readonly GVector3[] Verts = new GVector3[FarLodTotalVertCount];
+        public readonly GVector3[] Norms = new GVector3[FarLodTotalVertCount];
+        public readonly GColor[] Cols = new GColor[FarLodTotalVertCount];
+        public readonly GVector2[] Uvs = new GVector2[FarLodTotalVertCount];
+        public readonly GVector2[] Uv2s = new GVector2[FarLodTotalVertCount];
+        public volatile bool InFlight;
+        public volatile bool Ready;
+        public int NodeIdx = -1;
+        public int SlotIdx = -1;
+        public int Generation;
+        public FarLodNode NodeCopy;
+        public HollowSphereConfig CfgCopy;
+        public MainWorld Owner = null!;
     }
 
     private static readonly SVector3[] s_farLodFaceNormals =
@@ -74,8 +93,8 @@ public partial class MainWorld
     }
 
     private readonly Dictionary<ChunkCoord, RadialChunkOcclusionInfo> _radialChunkOcclusionCache = new(1280);
-    private SVector3 _lastCullCamPos = new(float.NaN, float.NaN, float.NaN);
-    private SVector3 _lastCullCamFwd = new(0.0f, 0.0f, -1.0f);
+    private SVector3 _lastRadialCullCamPos = new(float.NaN, float.NaN, float.NaN);
+    private SVector3 _lastRadialCullCamFwd = new(0.0f, 0.0f, -1.0f);
     private SVector3 _lastCullPlayerPos = new(float.NaN, float.NaN, float.NaN);
     private int _lastCullChunkCount = -1;
     private int _lastCullRefreshFrame = -1;
@@ -93,11 +112,35 @@ public partial class MainWorld
     private readonly GColor[] _farLodCols = new GColor[FarLodTotalVertCount];
     private readonly GVector2[] _farLodUvs = new GVector2[FarLodTotalVertCount];
     private readonly GVector2[] _farLodUv2s = new GVector2[FarLodTotalVertCount];
-    private volatile bool _farLodAsyncInFlight;
-    private volatile bool _farLodAsyncReady;
-    private int _farLodAsyncNodeIdx = -1;
-    private int _farLodAsyncSlotIdx = -1;
+    private readonly FarLodAsyncWorker[] _farLodAsyncWorkers = CreateFarLodAsyncWorkers();
+    private int _farLodGeneration;
+    private readonly int[] _farLodPendingVisibleSlots = new int[FarLodMaxLeafSlots];
+    private int _farLodPendingVisibleCount;
+    private static readonly Action<FarLodAsyncWorker> s_farLodAsyncWorkerCallback = static worker =>
+    {
+        worker.Owner.BuildFarLodPatchCpu(
+            in worker.NodeCopy,
+            in worker.CfgCopy,
+            worker.Verts,
+            worker.Norms,
+            worker.Cols,
+            worker.Uvs,
+            worker.Uv2s);
+        System.Threading.Thread.MemoryBarrier();
+        worker.Ready = true;
+    };
+
+    private static FarLodAsyncWorker[] CreateFarLodAsyncWorkers()
+    {
+        var workers = new FarLodAsyncWorker[FarLodAsyncWorkerCount];
+        for (int i = 0; i < workers.Length; i++)
+        {
+            workers[i] = new FarLodAsyncWorker();
+        }
+        return workers;
+    }
     private readonly int[] _farLodIndices = BuildFarLodPatchIndices();
+    private Variant _farLodIndicesVariant;
     private readonly global::Godot.Collections.Array _farLodMeshArrays = CreateRadialMeshArrayBuffer();
 
     private static int[] BuildFarLodPatchIndices()
@@ -128,12 +171,12 @@ public partial class MainWorld
         for (int i = 0; i < FarLodGridSize - 1; i++)
         {
             int a = i, b = i + 1, s0 = skBot + i, s1 = s0 + 1;
-            indices[w++] = a; indices[w++] = s1; indices[w++] = b;
-            indices[w++] = a; indices[w++] = s0; indices[w++] = s1;
+            indices[w++] = a; indices[w++] = b; indices[w++] = s1;
+            indices[w++] = a; indices[w++] = s1; indices[w++] = s0;
 
             int ta = ((FarLodGridSize - 1) * FarLodGridSize) + i, tb = ta + 1, ts0 = skTop + i, ts1 = ts0 + 1;
-            indices[w++] = ta; indices[w++] = tb; indices[w++] = ts1;
-            indices[w++] = ta; indices[w++] = ts1; indices[w++] = ts0;
+            indices[w++] = ta; indices[w++] = ts1; indices[w++] = tb;
+            indices[w++] = ta; indices[w++] = ts0; indices[w++] = ts1;
 
             int la = i * FarLodGridSize, lb = (i + 1) * FarLodGridSize, ls0 = skLeft + i, ls1 = ls0 + 1;
             indices[w++] = la; indices[w++] = ls1; indices[w++] = lb;
@@ -152,6 +195,12 @@ public partial class MainWorld
         if (_radialHollowRoot == null || !IsInstanceValid(_radialHollowRoot) || _radialFarShellMaterial == null) return;
         if (_farLodInitialized && _farLodSlots[0] != null && IsInstanceValid(_farLodSlots[0].Instance)) return;
 
+        _farLodGeneration++;
+        for (int w = 0; w < FarLodAsyncWorkerCount; w++)
+        {
+            _farLodAsyncWorkers[w].Owner = this;
+        }
+
         _farLodMaxLevel = _radialHollowConfig.InnerRadius >= 1500.0f ? 6 : 4;
         _farLodNodeCount = 0;
         for (int f = 0; f < 6; f++)
@@ -165,6 +214,8 @@ public partial class MainWorld
             {
                 _farLodSlots[i].Instance.Visible = false;
                 _farLodSlots[i].NodeIndex = -1;
+                _farLodSlots[i].LastFrameSeen = -1;
+                _farLodSlots[i].IsUploaded = false;
                 continue;
             }
             var inst = new MeshInstance3D
@@ -177,11 +228,63 @@ public partial class MainWorld
             _radialHollowRoot.AddChild(inst);
             Rid rid = RenderingServer.MeshCreate();
             RenderingServer.InstanceSetBase(inst.GetInstance(), rid);
-            _farLodSlots[i] = new FarLodPatchSlot { Instance = inst, MeshRid = rid, NodeIndex = -1, LastFrameSeen = -1 };
+            _farLodSlots[i] = new FarLodPatchSlot { Instance = inst, MeshRid = rid, NodeIndex = -1, LastFrameSeen = -1, IsUploaded = false };
         }
 
         _farLodFrameCounter = 0;
+        if (_farLodIndicesVariant.VariantType == Variant.Type.Nil)
+        {
+            _farLodIndicesVariant = Variant.CreateFrom(_farLodIndices.AsSpan());
+        }
+        _farLodMeshArrays[(int)Mesh.ArrayType.Index] = _farLodIndicesVariant;
+
+        // Pre-warm Level 0, 1, and 2 across all 6 faces (6 + 24 + 96 = 126 nodes) so full-sphere FarLod coverage is immediate.
+        for (int i = 0; i < _farLodNodeCount && _farLodNodeCount + 4 <= FarLodMaxNodes; i++)
+        {
+            if (_farLodNodes[i].Level < 2 && _farLodNodes[i].FirstChild < 0)
+            {
+                SplitFarLodNodeChildren(i);
+            }
+        }
+
+        for (int nodeIdx = 0; nodeIdx < _farLodNodeCount; nodeIdx++)
+        {
+            int slotIdx = AllocateFarLodSlot(nodeIdx);
+            if (slotIdx < 0) break;
+            BuildAndUploadFarLodPatch(nodeIdx, slotIdx);
+            _farLodSlots[slotIdx].LastFrameSeen = 0;
+            _farLodSlots[slotIdx].Instance.Visible = _farLodNodes[nodeIdx].Level == 2;
+        }
+
         _farLodInitialized = true;
+        if (HasActiveFarLodCoverage())
+        {
+            for (int q = 0; q < RadialShellQuadrantCount; q++)
+            {
+                MeshInstance3D? farInst = _radialFarShellQuadrants[q];
+                if (farInst != null && IsInstanceValid(farInst) && farInst.Visible)
+                {
+                    farInst.Visible = false;
+                }
+            }
+        }
+    }
+
+    private void SplitFarLodNodeChildren(int nodeIdx)
+    {
+        ref readonly FarLodNode node = ref _farLodNodes[nodeIdx];
+        if (node.FirstChild >= 0 || _farLodNodeCount + 4 > FarLodMaxNodes) return;
+
+        int fc = _farLodNodeCount;
+        _farLodNodeCount += 4;
+        float um = 0.5f * (node.UMin + node.UMax);
+        float vm = 0.5f * (node.VMin + node.VMax);
+        int f = node.Face, lvl = node.Level + 1;
+        InitFarLodNode(fc + 0, f, lvl, node.UMin, um, node.VMin, vm);
+        InitFarLodNode(fc + 1, f, lvl, um, node.UMax, node.VMin, vm);
+        InitFarLodNode(fc + 2, f, lvl, node.UMin, um, vm, node.VMax);
+        InitFarLodNode(fc + 3, f, lvl, um, node.UMax, vm, node.VMax);
+        _farLodNodes[nodeIdx].FirstChild = fc;
     }
 
     private void InitFarLodNode(int idx, int face, int level, float u0, float u1, float v0, float v1)
@@ -223,12 +326,35 @@ public partial class MainWorld
 
         _farLodFrameCounter++;
         _farLodBuildsThisFrame = 0;
-        if (_farLodAsyncReady)
+        for (int w = 0; w < FarLodAsyncWorkerCount; w++)
         {
-            UploadFarLodPatchFromBuffers(_farLodAsyncNodeIdx, _farLodAsyncSlotIdx);
-            _farLodAsyncReady = false;
-            _farLodAsyncInFlight = false;
+            FarLodAsyncWorker worker = _farLodAsyncWorkers[w];
+            if (worker.InFlight && worker.Ready)
+            {
+                System.Threading.Thread.MemoryBarrier();
+                if (worker.Generation == _farLodGeneration &&
+                    worker.SlotIdx >= 0 &&
+                    worker.SlotIdx < FarLodMaxLeafSlots &&
+                    worker.NodeIdx >= 0 &&
+                    worker.NodeIdx < _farLodNodeCount &&
+                    _farLodSlots[worker.SlotIdx].NodeIndex == worker.NodeIdx &&
+                    _farLodNodes[worker.NodeIdx].SlotIndex == worker.SlotIdx)
+                {
+                    UploadFarLodPatchFromBuffers(
+                        worker.SlotIdx,
+                        worker.Verts,
+                        worker.Norms,
+                        worker.Cols,
+                        worker.Uvs,
+                        worker.Uv2s);
+                }
+                worker.Ready = false;
+                worker.InFlight = false;
+                worker.NodeIdx = -1;
+                worker.SlotIdx = -1;
+            }
         }
+
         int buildLimit = _farLodFrameCounter <= 2 ? FarLodWarmupBuildsPerFrame : FarLodMaxBuildsPerFrame;
 
         Span<Plane> frustum = stackalloc Plane[5];
@@ -240,9 +366,19 @@ public partial class MainWorld
 
         UpdateRadialConcaveHiZCulling(camPos, camFwd, _farLodNodeCount);
 
+        _farLodPendingVisibleCount = 0;
         for (int f = 0; f < 6; f++)
         {
             TraverseFarLodNode(f, camPos, playerPos, frustum, buildLimit);
+        }
+
+        for (int i = 0; i < _farLodPendingVisibleCount; i++)
+        {
+            int visSlot = _farLodPendingVisibleSlots[i];
+            if ((uint)visSlot < (uint)FarLodMaxLeafSlots && _farLodSlots[visSlot] != null)
+            {
+                _farLodSlots[visSlot].LastFrameSeen = _farLodFrameCounter;
+            }
         }
 
         for (int i = 0; i < FarLodMaxLeafSlots; i++)
@@ -250,11 +386,12 @@ public partial class MainWorld
             FarLodPatchSlot slot = _farLodSlots[i];
             if (slot != null && slot.Instance != null && IsInstanceValid(slot.Instance))
             {
-                slot.Instance.Visible = slot.LastFrameSeen == _farLodFrameCounter && slot.NodeIndex >= 0;
+                slot.Instance.Visible = slot.LastFrameSeen == _farLodFrameCounter && slot.NodeIndex >= 0 && slot.IsUploaded;
             }
         }
 
         UpdateRadialChunkOcclusionCulling(camPos, camFwd, playerPos, frustum);
+        UpdateRadialShellQuadrantCulling(camPos, frustum);
     }
 
     private bool TraverseFarLodNode(int nodeIdx, SVector3 camPos, SVector3 playerPos, ReadOnlySpan<Plane> frustum, int buildLimit)
@@ -263,12 +400,13 @@ public partial class MainWorld
         GVector3 gCenter = new(node.Center.X, node.Center.Y, node.Center.Z);
         for (int p = 0; p < 5; p++)
         {
-            if (frustum[p].DistanceTo(gCenter) < -node.BoundingRadius) return false;
+            // Culled nodes require nothing to be drawn, so report covered=true so parent does not double-render.
+            if (frustum[p].DistanceTo(gCenter) < -node.BoundingRadius) return true;
         }
 
         float distToPlayer = SVector3.Distance(playerPos, node.Center);
-        if (distToPlayer + node.BoundingRadius < RadialFarShellHoleRadiusMeters - 8.0f) return false;
-        if (IsFarLodNodeOccludedByConcaveHiZ(nodeIdx)) return false;
+        if (distToPlayer + node.BoundingRadius < RadialFarShellHoleRadiusMeters - 8.0f) return true;
+        if (IsFarLodNodeOccludedByConcaveHiZ(nodeIdx)) return true;
 
         float distToCam = SVector3.Distance(camPos, node.Center);
         bool wantsSplit = node.Level < _farLodMaxLevel && (node.BoundingRadius / MathF.Max(20.0f, distToCam)) > 0.36f;
@@ -277,21 +415,13 @@ public partial class MainWorld
         {
             if (node.FirstChild < 0 && _farLodNodeCount + 4 <= FarLodMaxNodes)
             {
-                int fc = _farLodNodeCount;
-                _farLodNodeCount += 4;
-                float um = 0.5f * (node.UMin + node.UMax);
-                float vm = 0.5f * (node.VMin + node.VMax);
-                int f = node.Face, lvl = node.Level + 1;
-                InitFarLodNode(fc + 0, f, lvl, node.UMin, um, node.VMin, vm);
-                InitFarLodNode(fc + 1, f, lvl, um, node.UMax, node.VMin, vm);
-                InitFarLodNode(fc + 2, f, lvl, node.UMin, um, vm, node.VMax);
-                InitFarLodNode(fc + 3, f, lvl, um, node.UMax, vm, node.VMax);
-                _farLodNodes[nodeIdx].FirstChild = fc;
+                SplitFarLodNodeChildren(nodeIdx);
             }
 
             int childStart = _farLodNodes[nodeIdx].FirstChild;
             if (childStart >= 0)
             {
+                int savedVisCount = _farLodPendingVisibleCount;
                 bool allCovered = true;
                 for (int c = 0; c < 4; c++)
                 {
@@ -301,54 +431,140 @@ public partial class MainWorld
                     }
                 }
                 if (allCovered) return true;
+
+                // Quadtree parent-hold rule: keep parent visible and never drop its SlotIndex until all 4 children finish uploading.
+                int parentSlotIdx = _farLodNodes[nodeIdx].SlotIndex;
+                if (parentSlotIdx >= 0 &&
+                    _farLodSlots[parentSlotIdx].NodeIndex == nodeIdx &&
+                    _farLodSlots[parentSlotIdx].IsUploaded)
+                {
+                    _farLodPendingVisibleCount = savedVisCount;
+                    if (_farLodPendingVisibleCount < FarLodMaxLeafSlots)
+                    {
+                        _farLodPendingVisibleSlots[_farLodPendingVisibleCount++] = parentSlotIdx;
+                    }
+                    return true;
+                }
             }
         }
 
         int slotIdx = _farLodNodes[nodeIdx].SlotIndex;
-        if (slotIdx < 0 || _farLodSlots[slotIdx].NodeIndex != nodeIdx)
+        if (slotIdx < 0 || _farLodSlots[slotIdx].NodeIndex != nodeIdx || !_farLodSlots[slotIdx].IsUploaded)
         {
-            if (_farLodFrameCounter > 2)
+            if (IsNodeInFlight(nodeIdx))
             {
-                if (_farLodAsyncInFlight || _farLodAsyncReady)
+                return false;
+            }
+
+            if (_farLodFrameCounter <= 2 && _farLodBuildsThisFrame < buildLimit)
+            {
+                slotIdx = AllocateFarLodSlot(nodeIdx);
+                if (slotIdx < 0) return false;
+                BuildAndUploadFarLodPatch(nodeIdx, slotIdx);
+                _farLodBuildsThisFrame++;
+            }
+            else
+            {
+                FarLodAsyncWorker? freeWorker = AcquireFreeFarLodWorker();
+                if (freeWorker == null)
                 {
                     return false;
                 }
                 slotIdx = AllocateFarLodSlot(nodeIdx);
                 if (slotIdx < 0) return false;
-                _farLodAsyncNodeIdx = nodeIdx;
-                _farLodAsyncSlotIdx = slotIdx;
-                _farLodAsyncInFlight = true;
-                FarLodNode nodeCopy = _farLodNodes[nodeIdx];
-                HollowSphereConfig cfgCopy = _radialHollowConfig;
-                System.Threading.Tasks.Task.Run(() =>
-                {
-                    BuildFarLodPatchCpu(in nodeCopy, in cfgCopy);
-                    _farLodAsyncReady = true;
-                });
+                freeWorker.Owner = this;
+                freeWorker.Generation = _farLodGeneration;
+                freeWorker.NodeIdx = nodeIdx;
+                freeWorker.SlotIdx = slotIdx;
+                freeWorker.NodeCopy = _farLodNodes[nodeIdx];
+                freeWorker.CfgCopy = _radialHollowConfig;
+                freeWorker.Ready = false;
+                freeWorker.InFlight = true;
+                System.Threading.ThreadPool.UnsafeQueueUserWorkItem(s_farLodAsyncWorkerCallback, freeWorker, preferLocal: false);
                 return false;
             }
-            if (_farLodBuildsThisFrame >= buildLimit)
-            {
-                return false;
-            }
-            slotIdx = AllocateFarLodSlot(nodeIdx);
-            if (slotIdx < 0) return false;
-            BuildAndUploadFarLodPatch(nodeIdx, slotIdx);
-            _farLodBuildsThisFrame++;
         }
 
-        _farLodSlots[slotIdx].LastFrameSeen = _farLodFrameCounter;
+        if (_farLodPendingVisibleCount < FarLodMaxLeafSlots)
+        {
+            _farLodPendingVisibleSlots[_farLodPendingVisibleCount++] = slotIdx;
+        }
         return true;
+    }
+
+    private FarLodAsyncWorker? AcquireFreeFarLodWorker()
+    {
+        for (int w = 0; w < FarLodAsyncWorkerCount; w++)
+        {
+            if (!_farLodAsyncWorkers[w].InFlight)
+            {
+                return _farLodAsyncWorkers[w];
+            }
+        }
+        return null;
+    }
+
+    private bool IsNodeInFlight(int nodeIdx)
+    {
+        for (int w = 0; w < FarLodAsyncWorkerCount; w++)
+        {
+            if (_farLodAsyncWorkers[w].InFlight && _farLodAsyncWorkers[w].NodeIdx == nodeIdx)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private bool IsSlotInFlight(int slotIdx)
+    {
+        for (int w = 0; w < FarLodAsyncWorkerCount; w++)
+        {
+            if (_farLodAsyncWorkers[w].InFlight && _farLodAsyncWorkers[w].SlotIdx == slotIdx)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private bool IsParentHoldingChildren(int nodeIndex)
+    {
+        if (nodeIndex < 0 || nodeIndex >= _farLodNodeCount) return false;
+        int fc = _farLodNodes[nodeIndex].FirstChild;
+        if (fc < 0) return false;
+        for (int c = 0; c < 4; c++)
+        {
+            int cs = _farLodNodes[fc + c].SlotIndex;
+            if (cs < 0 || _farLodSlots[cs].NodeIndex != fc + c || !_farLodSlots[cs].IsUploaded)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private int AllocateFarLodSlot(int nodeIdx)
     {
+        int existingSlot = _farLodNodes[nodeIdx].SlotIndex;
+        if (existingSlot >= 0 &&
+            existingSlot < FarLodMaxLeafSlots &&
+            _farLodSlots[existingSlot].NodeIndex == nodeIdx &&
+            !IsSlotInFlight(existingSlot))
+        {
+            _farLodSlots[existingSlot].IsUploaded = false;
+            return existingSlot;
+        }
+
         int oldestIdx = -1;
         int oldestFrame = int.MaxValue;
         for (int i = 0; i < FarLodMaxLeafSlots; i++)
         {
+            if (IsSlotInFlight(i)) continue;
             FarLodPatchSlot slot = _farLodSlots[i];
             if (slot.NodeIndex < 0) { oldestIdx = i; break; }
+            if (slot.LastFrameSeen >= _farLodFrameCounter - 1) continue;
+            if (slot.LastFrameSeen >= _farLodFrameCounter - 2 && IsParentHoldingChildren(slot.NodeIndex)) continue;
             if (slot.LastFrameSeen < oldestFrame) { oldestFrame = slot.LastFrameSeen; oldestIdx = i; }
         }
         if (oldestIdx < 0) return -1;
@@ -359,17 +575,32 @@ public partial class MainWorld
             _farLodNodes[prevNode].SlotIndex = -1;
         }
         _farLodSlots[oldestIdx].NodeIndex = nodeIdx;
+        _farLodSlots[oldestIdx].IsUploaded = false;
         _farLodNodes[nodeIdx].SlotIndex = oldestIdx;
         return oldestIdx;
     }
 
     private void BuildAndUploadFarLodPatch(int nodeIdx, int slotIdx)
     {
-        BuildFarLodPatchCpu(in _farLodNodes[nodeIdx], in _radialHollowConfig);
-        UploadFarLodPatchFromBuffers(nodeIdx, slotIdx);
+        BuildFarLodPatchCpu(
+            in _farLodNodes[nodeIdx],
+            in _radialHollowConfig,
+            _farLodVerts,
+            _farLodNorms,
+            _farLodCols,
+            _farLodUvs,
+            _farLodUv2s);
+        UploadFarLodPatchFromBuffers(slotIdx, _farLodVerts, _farLodNorms, _farLodCols, _farLodUvs, _farLodUv2s);
     }
 
-    private void BuildFarLodPatchCpu(in FarLodNode node, in HollowSphereConfig cfg)
+    private void BuildFarLodPatchCpu(
+        in FarLodNode node,
+        in HollowSphereConfig cfg,
+        GVector3[] verts,
+        GVector3[] norms,
+        GColor[] cols,
+        GVector2[] uvs,
+        GVector2[] uv2s)
     {
         SVector3 fn = s_farLodFaceNormals[node.Face];
         SVector3 fu = s_farLodFaceU[node.Face];
@@ -380,8 +611,8 @@ public partial class MainWorld
         float snowStartH = MathF.Max(48.0f, cfg.ReliefAmplitude * 0.88f);
         float uSpan = node.UMax - node.UMin;
         float eps = Math.Clamp(uSpan * 0.04f, 0.0012f, 0.025f);
-        float patchBias = Math.Clamp((1.0f / (1 << node.Level)) * 4.2f, 0.35f, 5.5f);
-        float skirtDepth = Math.Clamp(node.BoundingRadius * 0.14f, 5.0f, 65.0f);
+        const float patchBias = 0.0f;
+        float skirtDepth = Math.Clamp(node.BoundingRadius * 0.04f, 2.0f, 14.0f);
 
         for (int iy = 0; iy < FarLodGridSize; iy++)
         {
@@ -412,49 +643,73 @@ public partial class MainWorld
                 int idx = (iy * FarLodGridSize) + ix;
                 float isWater01 = isWater ? 1.0f : 0.0f;
                 float heightAboveSea = waterTableR - localR;
-                _farLodVerts[idx] = new GVector3(worldPos.X, worldPos.Y, worldPos.Z);
-                _farLodNorms[idx] = new GVector3(nInward.X, nInward.Y, nInward.Z);
-                _farLodCols[idx] = new GColor(rgb.X, rgb.Y, rgb.Z, isWater01);
-                _farLodUvs[idx] = new GVector2(heightAboveSea, moist);
-                _farLodUv2s[idx] = new GVector2(isWater01, slope);
+                verts[idx] = new GVector3(worldPos.X, worldPos.Y, worldPos.Z);
+                norms[idx] = new GVector3(nInward.X, nInward.Y, nInward.Z);
+                cols[idx] = new GColor(rgb.X, rgb.Y, rgb.Z, isWater01);
+                uvs[idx] = new GVector2(heightAboveSea, moist);
+                uv2s[idx] = new GVector2(isWater01, slope);
             }
         }
 
         int skBot = FarLodGridVertCount, skTop = skBot + FarLodGridSize, skLeft = skTop + FarLodGridSize, skRight = skLeft + FarLodGridSize;
         for (int i = 0; i < FarLodGridSize; i++)
         {
-            CopySkirtVertex(i, skBot + i, center, skirtDepth);
-            CopySkirtVertex(((FarLodGridSize - 1) * FarLodGridSize) + i, skTop + i, center, skirtDepth);
-            CopySkirtVertex(i * FarLodGridSize, skLeft + i, center, skirtDepth);
-            CopySkirtVertex((i * FarLodGridSize) + (FarLodGridSize - 1), skRight + i, center, skirtDepth);
+            CopySkirtVertex(i, skBot + i, center, skirtDepth, verts, norms, cols, uvs, uv2s);
+            CopySkirtVertex(((FarLodGridSize - 1) * FarLodGridSize) + i, skTop + i, center, skirtDepth, verts, norms, cols, uvs, uv2s);
+            CopySkirtVertex(i * FarLodGridSize, skLeft + i, center, skirtDepth, verts, norms, cols, uvs, uv2s);
+            CopySkirtVertex((i * FarLodGridSize) + (FarLodGridSize - 1), skRight + i, center, skirtDepth, verts, norms, cols, uvs, uv2s);
         }
     }
 
-    private void UploadFarLodPatchFromBuffers(int nodeIdx, int slotIdx)
+    private void UploadFarLodPatchFromBuffers(
+        int slotIdx,
+        GVector3[] verts,
+        GVector3[] norms,
+        GColor[] cols,
+        GVector2[] uvs,
+        GVector2[] uv2s)
     {
         if (slotIdx < 0 || slotIdx >= FarLodMaxLeafSlots) return;
         Rid rid = _farLodSlots[slotIdx].MeshRid;
         RenderingServer.MeshClear(rid);
-        _farLodMeshArrays[(int)Mesh.ArrayType.Vertex] = Variant.CreateFrom(_farLodVerts.AsSpan());
-        _farLodMeshArrays[(int)Mesh.ArrayType.Normal] = Variant.CreateFrom(_farLodNorms.AsSpan());
-        _farLodMeshArrays[(int)Mesh.ArrayType.Color] = Variant.CreateFrom(_farLodCols.AsSpan());
-        _farLodMeshArrays[(int)Mesh.ArrayType.TexUV] = Variant.CreateFrom(_farLodUvs.AsSpan());
-        _farLodMeshArrays[(int)Mesh.ArrayType.TexUV2] = Variant.CreateFrom(_farLodUv2s.AsSpan());
-        _farLodMeshArrays[(int)Mesh.ArrayType.Index] = Variant.CreateFrom(_farLodIndices.AsSpan());
+        if (_farLodIndicesVariant.VariantType == Variant.Type.Nil)
+        {
+            _farLodIndicesVariant = Variant.CreateFrom(_farLodIndices.AsSpan());
+        }
+        _farLodMeshArrays[(int)Mesh.ArrayType.Vertex] = Variant.CreateFrom(verts.AsSpan());
+        _farLodMeshArrays[(int)Mesh.ArrayType.Normal] = Variant.CreateFrom(norms.AsSpan());
+        _farLodMeshArrays[(int)Mesh.ArrayType.Color] = Variant.CreateFrom(cols.AsSpan());
+        _farLodMeshArrays[(int)Mesh.ArrayType.TexUV] = Variant.CreateFrom(uvs.AsSpan());
+        _farLodMeshArrays[(int)Mesh.ArrayType.TexUV2] = Variant.CreateFrom(uv2s.AsSpan());
+        _farLodMeshArrays[(int)Mesh.ArrayType.Index] = _farLodIndicesVariant;
         RenderingServer.MeshAddSurfaceFromArrays(rid, RenderingServer.PrimitiveType.Triangles, _farLodMeshArrays);
-        ClearProvingArraySlots(_farLodMeshArrays);
+        _farLodMeshArrays[(int)Mesh.ArrayType.Vertex] = default;
+        _farLodMeshArrays[(int)Mesh.ArrayType.Normal] = default;
+        _farLodMeshArrays[(int)Mesh.ArrayType.Color] = default;
+        _farLodMeshArrays[(int)Mesh.ArrayType.TexUV] = default;
+        _farLodMeshArrays[(int)Mesh.ArrayType.TexUV2] = default;
         _farLodSlots[slotIdx].Instance.MaterialOverride = _radialFarShellMaterial;
+        _farLodSlots[slotIdx].IsUploaded = true;
     }
 
-    private void CopySkirtVertex(int srcIdx, int dstIdx, SVector3 center, float skirtDepth)
+    private static void CopySkirtVertex(
+        int srcIdx,
+        int dstIdx,
+        SVector3 center,
+        float skirtDepth,
+        GVector3[] verts,
+        GVector3[] norms,
+        GColor[] cols,
+        GVector2[] uvs,
+        GVector2[] uv2s)
     {
-        GVector3 p = _farLodVerts[srcIdx];
+        GVector3 p = verts[srcIdx];
         GVector3 outDir = new GVector3(p.X - center.X, p.Y - center.Y, p.Z - center.Z).Normalized();
-        _farLodVerts[dstIdx] = p + (outDir * skirtDepth);
-        _farLodNorms[dstIdx] = _farLodNorms[srcIdx];
-        _farLodCols[dstIdx] = _farLodCols[srcIdx];
-        _farLodUvs[dstIdx] = _farLodUvs[srcIdx];
-        _farLodUv2s[dstIdx] = _farLodUv2s[srcIdx];
+        verts[dstIdx] = p + (outDir * skirtDepth);
+        norms[dstIdx] = norms[srcIdx];
+        cols[dstIdx] = cols[srcIdx];
+        uvs[dstIdx] = uvs[srcIdx];
+        uv2s[dstIdx] = uv2s[srcIdx];
     }
 
     private static SVector3 EvaluateFarLodSurfaceColor(
@@ -589,7 +844,7 @@ public partial class MainWorld
         return info;
     }
 
-    private bool ShouldRadialChunkBeVisible(ChunkCoord coord, SVector3 playerPos, ReadOnlySpan<Plane> frustum, bool cameraAboveSurface)
+    private bool ShouldRadialChunkBeVisible(ChunkCoord coord, SVector3 playerPos, ReadOnlySpan<Plane> frustum, bool cameraAboveSurface, ref int newOcclusionComputesRemaining)
     {
         float cx = (coord.X * VoxelChunk.SizeX) + 8.0f;
         float cy = (coord.Y * VoxelChunk.SizeY) + 8.0f;
@@ -605,7 +860,16 @@ public partial class MainWorld
             SVector3 chunkPos = new(cx, cy, cz);
             if (SVector3.DistanceSquared(chunkPos, playerPos) > 34.0f * 34.0f)
             {
-                RadialChunkOcclusionInfo info = CacheAndGetRadialChunkOcclusionInfo(coord);
+                RadialChunkOcclusionInfo info;
+                if (!_radialChunkOcclusionCache.TryGetValue(coord, out info))
+                {
+                    if (newOcclusionComputesRemaining <= 0)
+                    {
+                        return true;
+                    }
+                    newOcclusionComputesRemaining--;
+                    info = CacheAndGetRadialChunkOcclusionInfo(coord);
+                }
                 if (info.R > 1e-4f)
                 {
                     float cutoff = info.NearCaveArch ? -76.0f : -22.0f;
@@ -619,20 +883,21 @@ public partial class MainWorld
     private void UpdateRadialChunkOcclusionCulling(SVector3 camPos, SVector3 camFwd, SVector3 playerPos, ReadOnlySpan<Plane> frustum)
     {
         int chunkCount = _radialChunkRids.Count;
-        bool camMoved = !float.IsFinite(_lastCullCamPos.X) ||
-            SVector3.DistanceSquared(camPos, _lastCullCamPos) >= (0.75f * 0.75f) ||
-            SVector3.Dot(camFwd, _lastCullCamFwd) < 0.9998f;
+        bool camMoved = !float.IsFinite(_lastRadialCullCamPos.X) ||
+            SVector3.DistanceSquared(camPos, _lastRadialCullCamPos) >= (6.0f * 6.0f) ||
+            SVector3.Dot(camFwd, _lastRadialCullCamFwd) < 0.9998f;
         bool playerMoved = !float.IsFinite(_lastCullPlayerPos.X) ||
-            SVector3.DistanceSquared(playerPos, _lastCullPlayerPos) >= (1.5f * 1.5f);
+            SVector3.DistanceSquared(playerPos, _lastCullPlayerPos) >= (6.0f * 6.0f);
         bool countChanged = chunkCount != _lastCullChunkCount;
         bool periodicSync = (_farLodFrameCounter - _lastCullRefreshFrame) >= 30;
-        if (!camMoved && !playerMoved && !countChanged && !periodicSync)
+        bool hasPendingUncached = _radialChunkOcclusionPending;
+        if (!camMoved && !playerMoved && !countChanged && !periodicSync && !hasPendingUncached)
         {
             return;
         }
 
-        _lastCullCamPos = camPos;
-        _lastCullCamFwd = camFwd;
+        _lastRadialCullCamPos = camPos;
+        _lastRadialCullCamFwd = camFwd;
         _lastCullPlayerPos = playerPos;
         _lastCullChunkCount = chunkCount;
         _lastCullRefreshFrame = _farLodFrameCounter;
@@ -641,18 +906,26 @@ public partial class MainWorld
         float camR = camOff.Length();
         bool camAboveSurface = camR > 1e-4f &&
             (HollowSphereGenerator.EvaluateLocalInnerRadius(in _radialHollowConfig, camOff / camR) - camR) > 2.0f;
+        int uncachedBudget = 12;
         foreach (var kvp in _radialChunkRids)
         {
             if (IsInstanceValid(kvp.Value.Instance))
             {
-                kvp.Value.Instance.Visible = ShouldRadialChunkBeVisible(kvp.Key, playerPos, frustum, camAboveSurface);
+                bool vis = ShouldRadialChunkBeVisible(kvp.Key, playerPos, frustum, camAboveSurface, ref uncachedBudget);
+                if (kvp.Value.Instance.Visible != vis)
+                {
+                    kvp.Value.Instance.Visible = vis;
+                }
             }
         }
+        _radialChunkOcclusionPending = uncachedBudget == 0;
     }
+
+    private bool _radialChunkOcclusionPending;
 
     private void ApplyUploadedChunkOcclusionVisibility(ChunkCoord coord, MeshInstance3D inst)
     {
-        CacheAndGetRadialChunkOcclusionInfo(coord, forceRecompute: true);
+        CacheAndGetRadialChunkOcclusionInfo(coord);
         Camera3D? cam = _cameraController?.Camera ?? GetViewport()?.GetCamera3D();
         if (cam == null)
         {
@@ -666,7 +939,67 @@ public partial class MainWorld
         SVector3 camOff = camPos - _radialHollowConfig.SphereCenter;
         float camR = camOff.Length();
         bool camAbove = camR > 1e-4f && (HollowSphereGenerator.EvaluateLocalInnerRadius(in _radialHollowConfig, camOff / camR) - camR) > 2.0f;
-        inst.Visible = ShouldRadialChunkBeVisible(coord, _radialHollowSnapshot.PlayerBody.Position, frustum, camAbove);
+        int budget = 1;
+        inst.Visible = ShouldRadialChunkBeVisible(coord, _radialHollowSnapshot.PlayerBody.Position, frustum, camAbove, ref budget);
+    }
+
+    private bool HasActiveFarLodCoverage()
+    {
+        if (!_farLodInitialized) return false;
+        for (int f = 0; f < 6; f++)
+        {
+            if (!IsFarLodSubtreeCovered(f)) return false;
+        }
+        return true;
+    }
+
+    private bool IsFarLodSubtreeCovered(int nodeIdx)
+    {
+        if (nodeIdx < 0 || nodeIdx >= _farLodNodeCount) return false;
+        ref readonly FarLodNode node = ref _farLodNodes[nodeIdx];
+        int slotIdx = node.SlotIndex;
+        if (slotIdx >= 0 && _farLodSlots[slotIdx].NodeIndex == nodeIdx && _farLodSlots[slotIdx].IsUploaded)
+        {
+            return true;
+        }
+        if (node.FirstChild < 0) return false;
+        for (int c = 0; c < 4; c++)
+        {
+            if (!IsFarLodSubtreeCovered(node.FirstChild + c)) return false;
+        }
+        return true;
+    }
+
+    private void UpdateRadialShellQuadrantCulling(SVector3 camPos, ReadOnlySpan<Plane> frustum)
+    {
+        bool farLodActive = HasActiveFarLodCoverage();
+        for (int q = 0; q < RadialShellQuadrantCount; q++)
+        {
+            MeshInstance3D? waterInst = _radialWaterShellQuadrants[q];
+            if (waterInst != null && IsInstanceValid(waterInst))
+            {
+                bool vis = IsShellQuadrantVisible(camPos, _radialWaterShellQuadCenters[q], _radialWaterShellQuadRadii[q], frustum);
+                if (waterInst.Visible != vis) waterInst.Visible = vis;
+            }
+
+            MeshInstance3D? farInst = _radialFarShellQuadrants[q];
+            if (farInst != null && IsInstanceValid(farInst))
+            {
+                bool vis = !farLodActive && IsShellQuadrantVisible(camPos, _radialFarShellQuadCenters[q], _radialFarShellQuadRadii[q], frustum);
+                if (farInst.Visible != vis) farInst.Visible = vis;
+            }
+        }
+    }
+
+    private bool IsShellQuadrantVisible(SVector3 camPos, GVector3 worldCenter, float radius, ReadOnlySpan<Plane> frustum)
+    {
+        if (radius <= 0.0f) return false;
+        for (int p = 0; p < 5; p++)
+        {
+            if (frustum[p].DistanceTo(worldCenter) < -radius) return false;
+        }
+        SVector3 sCenter = new(worldCenter.X, worldCenter.Y, worldCenter.Z);
+        return !IsSphereOccludedByConcaveHiZ(camPos, sCenter, radius);
     }
 
     private void FindNearestPlanetoidRetentionBounds(SVector3 centerPos, out SVector3 planetoidCenter, out float planetoidRetentionRadius)
@@ -769,6 +1102,14 @@ public partial class MainWorld
                     );
                     return vec4(val, grad);
                 }
+                float far_bayer4x4(vec2 p) {
+                    ivec2 c = ivec2(mod(p, 4.0));
+                    int x = c.x;
+                    int y = c.y;
+                    int b0 = ((x & 1) ^ (y & 1)) * 2 + (y & 1);
+                    int b1 = (((x >> 1) & 1) ^ ((y >> 1) & 1)) * 2 + ((y >> 1) & 1);
+                    return (float(b0 * 4 + b1) + 0.5) / 16.0;
+                }
                 void vertex() {
                     v_local_pos = VERTEX; v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
                     v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
@@ -777,7 +1118,13 @@ public partial class MainWorld
                 }
                 void fragment() {
                     float view_dist = distance(v_world_pos, u_player_pos);
-                    if (view_dist < u_inner_hole_radius) discard;
+                    float hole_fade_lo = max(0.0, u_inner_hole_radius - 4.0);
+                    float hole_fade_hi = u_inner_hole_radius + 8.0;
+                    if (view_dist < hole_fade_lo) discard;
+                    if (view_dist < hole_fade_hi) {
+                        float hole_fade_t = smoothstep(hole_fade_lo, hole_fade_hi, view_dist);
+                        if (hole_fade_t <= far_bayer4x4(FRAGCOORD.xy)) discard;
+                    }
 
                     vec3 radial_up = normalize(u_sphere_center - v_world_pos);
                     vec3 w_n = normalize(v_world_normal);

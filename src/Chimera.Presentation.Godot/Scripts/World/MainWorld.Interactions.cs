@@ -734,4 +734,40 @@ public partial class MainWorld
         _commandChat?.AddLogMessage($"[color=#ffd700]🛒 Minecart {statusStr}[/color] (Speed: {_mechanicalPresenter.GetCartSpeed():F1} m/s)");
         GD.Print($"[Chimera.Minecart] Player {statusStr}");
     }
+
+    private bool TryCollectNearestBigChunkWithFeedback(float maxReachMeters = 4.2f)
+    {
+        if (_cameraController == null) return false;
+        var heroPos = new System.Numerics.Vector3(
+            _cameraController.HeroPosition.X,
+            _cameraController.HeroPosition.Y + 0.7f,
+            _cameraController.HeroPosition.Z);
+        int bodyId = _detonateEngine.FindNearestBigChunk(heroPos, maxReachMeters, out _, out _);
+        if (bodyId < 0) return false;
+
+        bool collected;
+        MaterialId collectedMaterial;
+        int depositedUnits;
+        long totalUnits;
+        lock (_materialBagReadLock)
+        {
+            collected = _detonateEngine.TryCollectBigChunkToBag(
+                bodyId,
+                heroPos,
+                maxReachMeters,
+                _materialBagOfHolding,
+                out collectedMaterial,
+                out depositedUnits);
+            totalUnits = _materialBagOfHolding.TotalMaterialUnits;
+        }
+        if (!collected) return false;
+
+        _heroArm?.TriggerSwing(0.16f);
+        _placementAudioPlayer?.Play();
+        _detonatePresenter?.SyncFromEngine(_detonateEngine);
+        _lastMiningFeedback = $"Collected big {collectedMaterial} chunk (+{depositedUnits} units -> Material Bag | Total: {totalUnits:N0})";
+        _commandChat?.AddLogMessage($"[color=#80cbc4]⛏️ Big Chunk Collected:[/color] +{depositedUnits} [b]{collectedMaterial}[/b] stored in Material Bag (strike with Pickaxe instead to shatter for Orb pickup).");
+        TriggerAlertBanner($"⛏️ +{depositedUnits} {collectedMaterial} -> Material Bag", 1.8f, new Color(0.45f, 0.92f, 0.78f));
+        return true;
+    }
 }

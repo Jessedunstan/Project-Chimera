@@ -76,8 +76,8 @@ public partial class MainWorld
             : (!string.IsNullOrWhiteSpace(_config.SeedString) ? _config.SeedString : CanonicalTestSeedString);
         ulong numericSeed = _config.Seed != 0UL ? _config.Seed : WorldConfig.HashSeed(effectiveSeed);
 
-        // Auto-activate on --radial-hollow-earth OR TestSeed when patrol flag / command is active
-        bool shouldActivate = isRadialHollowEarth || autoFlag || _glitchPatrolEnabled;
+        // Activate only when explicit launch flag (--glitch-patrol) or '/glitchpatrol on' command is active.
+        bool shouldActivate = autoFlag || _glitchPatrolEnabled;
         _glitchPatrolAutoChecked = true;
         if (!shouldActivate)
         {
@@ -123,10 +123,9 @@ public partial class MainWorld
     {
         if (!_glitchPatrolAutoChecked)
         {
-            bool autoHollow = IsRadialHollowEarthActive;
-            if (autoHollow || HasGlitchPatrolLaunchFlag())
+            if (HasGlitchPatrolLaunchFlag())
             {
-                InitializeGlitchPatrol(autoHollow, _config.SeedString ?? CanonicalTestSeedString);
+                InitializeGlitchPatrol(IsRadialHollowEarthActive, _config.SeedString ?? CanonicalTestSeedString);
             }
             else
             {

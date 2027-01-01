@@ -335,8 +335,15 @@ public partial class MainWorld
         }
     }
 
+    private bool _radialVisualNodesInitialized;
+
     private void EnsureRadialHollowVisualNodes()
     {
+        if (_radialVisualNodesInitialized && _radialHollowRoot != null && IsInstanceValid(_radialHollowRoot))
+        {
+            return;
+        }
+
         if (_radialHollowRoot == null || !IsInstanceValid(_radialHollowRoot))
         {
             _radialHollowRoot = new Node3D { Name = "RadialHollowEarthRoot" };
@@ -390,31 +397,66 @@ public partial class MainWorld
             EnsureRadialComputeHiZInitialized();
             ApplyBakedMacroTexturesToFarShellMaterial();
             const int farFaceSegs = 32;
-            _radialFarShellMesh = new MeshInstance3D
+            var farQuadMeshes = new ArrayMesh[RadialShellQuadrantCount];
+            BuildProceduralRadialInnerCavernShellQuadrants(
+                in _radialHollowConfig,
+                faceSegs: farFaceSegs,
+                farQuadMeshes,
+                _radialFarShellQuadCenters,
+                _radialFarShellQuadRadii);
+            for (int q = 0; q < RadialShellQuadrantCount; q++)
             {
-                Name = "RadialHollowInnerCavernShell",
-                Position = new GVector3(c.X, c.Y, c.Z),
-                Mesh = BuildProceduralRadialInnerCavernShellCwMesh(in _radialHollowConfig, faceSegs: farFaceSegs),
-                MaterialOverride = _radialFarShellMaterial,
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
-            };
-            _radialHollowRoot.AddChild(_radialFarShellMesh);
+                var qInst = new MeshInstance3D
+                {
+                    Name = $"RadialHollowInnerCavernShell_Q{q}",
+                    Position = new GVector3(c.X, c.Y, c.Z),
+                    Mesh = farQuadMeshes[q],
+                    MaterialOverride = _radialFarShellMaterial,
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                    Visible = false
+                };
+                _radialHollowRoot.AddChild(qInst);
+                _radialFarShellQuadrants[q] = qInst;
+            }
+            _radialFarShellMesh = _radialFarShellQuadrants[0];
         }
 
         if (_radialWaterShellMesh == null || !IsInstanceValid(_radialWaterShellMesh))
         {
             SVector3 c = _radialHollowConfig.SphereCenter;
             _radialWaterShellMaterial = CreateRadialWaterShellShaderMaterial(in _radialHollowConfig);
-            int waterFaceSegs = _radialHollowConfig.InnerRadius >= 1500.0f ? 224 : 128;
-            _radialWaterShellMesh = new MeshInstance3D
+            int waterFaceSegs = _radialHollowConfig.InnerRadius >= 1500.0f ? 80 : 64;
+            var waterQuadMeshes = new ArrayMesh?[RadialShellQuadrantCount];
+            BuildProceduralRadialWaterShellQuadrants(
+                in _radialHollowConfig,
+                faceSegs: waterFaceSegs,
+                waterQuadMeshes,
+                _radialWaterShellQuadCenters,
+                _radialWaterShellQuadRadii);
+            for (int q = 0; q < RadialShellQuadrantCount; q++)
             {
-                Name = "RadialHollowWaterShell",
-                Position = new GVector3(c.X, c.Y, c.Z),
-                Mesh = BuildProceduralRadialWaterShellCwMesh(in _radialHollowConfig, faceSegs: waterFaceSegs),
-                MaterialOverride = _radialWaterShellMaterial,
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
-            };
-            _radialHollowRoot.AddChild(_radialWaterShellMesh);
+                if (waterQuadMeshes[q] == null)
+                {
+                    _radialWaterShellQuadrants[q] = null;
+                    continue;
+                }
+                var qInst = new MeshInstance3D
+                {
+                    Name = $"RadialHollowWaterShell_Q{q}",
+                    Position = new GVector3(c.X, c.Y, c.Z),
+                    Mesh = waterQuadMeshes[q],
+                    MaterialOverride = _radialWaterShellMaterial,
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+                };
+                _radialHollowRoot.AddChild(qInst);
+                _radialWaterShellQuadrants[q] = qInst;
+                _radialWaterShellMesh ??= qInst;
+            }
+            if (_radialWaterShellMesh == null)
+            {
+                _radialWaterShellMesh = new MeshInstance3D { Name = "RadialHollowWaterShellEmpty", Visible = false };
+                _radialHollowRoot.AddChild(_radialWaterShellMesh);
+            }
         }
         SyncRadialWaterShellHoleUniforms(_radialWaterShellMaterial);
 
@@ -438,8 +480,47 @@ public partial class MainWorld
 
         EnsureRadialTreesInitializedUnsafe();
         EnsureRadialWaterfallsInitializedUnsafe();
+        _radialVisualNodesInitialized = true;
     }
 
+
+    private volatile bool _radialFloraAsyncInFlight;
+    private volatile bool _radialFloraAsyncReady;
+    private bool _radialFloraAsyncRecentered;
+    private HollowSphereConfig _radialFloraBgCfg;
+    private FloatingPlanetoidField _radialFloraBgPlanetoids;
+    private DragonSunLighting? _radialFloraBgSun;
+    private SVector3 _radialFloraBgDir;
+    private GVector3 _radialFloraBgPlayerPos;
+    private VoxelWorld? _radialFloraBgWorld;
+    private static readonly Action<MainWorld> s_radialFloraAsyncWorkCallback = static world =>
+    {
+        RadialFloraField targetStaging = world._radialFloraFieldStaging ?? new RadialFloraField(
+            in world._radialFloraBgCfg,
+            in world._radialFloraBgPlanetoids,
+            world._radialFloraBgSun!,
+            microTickIndex: 0);
+        world._radialFloraFieldStaging = targetStaging;
+        bool recentered = targetStaging.RecenterHollowTreesAround(
+            in world._radialFloraBgCfg,
+            in world._radialFloraBgPlanetoids,
+            world._radialFloraBgSun!,
+            world._radialFloraBgDir,
+            minArcMoveMeters: 0.0f);
+        if (recentered)
+        {
+            world.BuildRadialFloraStagingBatches(
+                targetStaging,
+                in world._radialFloraBgCfg,
+                world._radialFloraBgPlayerPos,
+                world._radialFloraBgDir,
+                isProofMode: false,
+                useLiveTargets: false,
+                world: world._radialFloraBgWorld);
+        }
+        world._radialFloraAsyncRecentered = recentered;
+        world._radialFloraAsyncReady = true;
+    };
 
     private void UpdateRadialTreesAsyncOrThrottled(SVector3 playerPos, int chunkUploadsThisFrame)
     {
@@ -451,72 +532,52 @@ public partial class MainWorld
             return;
         }
 
-        if (_radialFloraRecenterTask != null && _radialFloraRecenterTask.IsCompleted)
+        if (_radialFloraAsyncReady)
         {
-            if (_radialFloraRecenterTask.IsCompletedSuccessfully)
+            bool ok = _radialFloraAsyncRecentered;
+            _radialFloraAsyncReady = false;
+            _radialFloraAsyncInFlight = false;
+            if (ok && _radialFloraFieldStaging != null)
             {
-                (bool ok, RadialFloraField staging) = _radialFloraRecenterTask.Result;
-                _radialFloraFieldStaging = staging;
-                if (ok)
-                {
-                    (_radialFloraField, _radialFloraFieldStaging) = (_radialFloraFieldStaging, _radialFloraField);
-                    _radialHollowLoop.SetFloraField(_radialFloraField);
-                    _radialFloraActiveDir = _radialFloraScheduledDir;
-                    _radialFloraPendingVisualRebuild = true;
-                }
+                (_radialFloraField, _radialFloraFieldStaging) = (_radialFloraFieldStaging, _radialFloraField);
+                _radialHollowLoop.SetFloraField(_radialFloraField);
+                _radialFloraActiveDir = _radialFloraScheduledDir;
+                CommitRadialFloraStagingBatchesToLive();
             }
-            _radialFloraRecenterTask = null;
         }
 
-        if (_radialFloraPendingVisualRebuild && chunkUploadsThisFrame == 0)
+        if (_radialClusterUploadPending)
         {
-            _radialFloraPendingVisualRebuild = false;
-            EnsureRadialTreesInitializedUnsafe(forceRebuild: true);
+            StepRadialClusterUploadsWithBudget(chunkUploadsThisFrame > 0 ? 0.15 : 0.25);
         }
+
+        UpdateRadialFloraClusterVisibility();
 
         SVector3 offset = playerPos - _radialHollowConfig.SphereCenter;
         float lenSq = offset.LengthSquared();
         SVector3 dir = lenSq > 1e-8f ? offset / MathF.Sqrt(lenSq) : -SVector3.UnitY;
         float arcDist = SVector3.Distance(dir, _radialFloraActiveDir) * _radialHollowConfig.InnerRadius;
 
-        if (arcDist >= 140.0f && _radialFloraRecenterTask == null && !_radialFloraPendingVisualRebuild)
+        if (arcDist >= 140.0f && !_radialFloraAsyncInFlight && !_radialFloraAsyncReady && !_radialClusterUploadPending)
         {
             ulong nowMs = Time.GetTicksMsec();
             if (nowMs - _radialFloraLastRecenterMs >= 1000UL)
             {
                 _radialFloraLastRecenterMs = nowMs;
                 _radialFloraScheduledDir = dir;
-                HollowSphereConfig cfgSnapshot = _radialHollowConfig;
-                FloatingPlanetoidField planetoidsSnapshot = _radialPlanetoidField;
-                DragonSunLighting sunRef = _radialHollowLoop.DragonSun;
-                RadialFloraField? existingStaging = _radialFloraFieldStaging;
-                _radialFloraFieldStaging = null;
-                _radialFloraRecenterTask = Task.Run(() =>
-                {
-                    RadialFloraField targetStaging = existingStaging ?? new RadialFloraField(
-                        in cfgSnapshot,
-                        in planetoidsSnapshot,
-                        sunRef,
-                        microTickIndex: 0);
-                    bool recentered = targetStaging.RecenterHollowTreesAround(
-                        in cfgSnapshot,
-                        in planetoidsSnapshot,
-                        sunRef,
-                        dir,
-                        minArcMoveMeters: 0.0f);
-                    return (recentered, targetStaging);
-                });
+                _radialFloraBgCfg = _radialHollowConfig;
+                _radialFloraBgPlanetoids = _radialPlanetoidField;
+                _radialFloraBgSun = _radialHollowLoop.DragonSun;
+                _radialFloraBgDir = dir;
+                _radialFloraBgPlayerPos = new GVector3(playerPos.X, playerPos.Y, playerPos.Z);
+                _radialFloraBgWorld = _radialHollowVoxelWorld ?? _radialHollowLoop.World;
+                _radialFloraAsyncRecentered = false;
+                _radialFloraAsyncInFlight = true;
+                System.Threading.ThreadPool.UnsafeQueueUserWorkItem(s_radialFloraAsyncWorkCallback, this, preferLocal: false);
             }
         }
 
-        if (arcDist < 140.0f && !_radialFloraPendingVisualRebuild)
-        {
-            RefreshRadialTreesIfRecentered(playerPos);
-        }
-        else
-        {
-            UpdateRadialFloraFx(playerPos);
-        }
+        UpdateRadialFloraFx(playerPos);
     }
 
     private void UploadRadialChunkMesh(ChunkCoord coord, ChunkMeshData chunkMesh)

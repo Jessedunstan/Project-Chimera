@@ -32,12 +32,10 @@ public sealed class SimdGreedyVoxelMesher
                 // Find lowest set bit in current row
                 int xStart = BitOperations.TrailingZeroCount(rowBitmasks[y]);
 
-                // Determine width of contiguous set bits in this row
-                int width = 0;
-                while ((xStart + width) < ChunkSize && ((rowBitmasks[y] & (1 << (xStart + width))) != 0))
-                {
-                    width++;
-                }
+                // Determine width of contiguous set bits in this row in O(1) via TrailingZeroCount
+                int maxW = ChunkSize - xStart;
+                uint shiftedInv = ~(uint)(rowBitmasks[y] >> xStart);
+                int width = Math.Min(maxW, BitOperations.TrailingZeroCount(shiftedInv));
 
                 // Bitmask spanning this horizontal run: e.g. for width=3 at bit 2: (1<<3 - 1) << 2
                 ushort runMask = (ushort)(((1 << width) - 1) << xStart);

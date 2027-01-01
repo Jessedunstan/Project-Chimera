@@ -658,4 +658,146 @@ public sealed class PhaseCGraduatedSystemsTests
         long gcAfter = GC.GetAllocatedBytesForCurrentThread();
         Assert.Equal(0L, gcAfter - gcBefore);
     }
+
+    [Fact]
+    public void RadialStructuralScanner_ScanLocalBox_CollapsesUnsupportedBorderAndDistOneSoil()
+    {
+        var world = new VoxelWorld();
+        // Grounded RockSlade anchor shell at +Y = 12 across X in [-4..4], Z in [-2..2]
+        for (int x = -4; x <= 4; x++)
+        {
+            for (int z = -2; z <= 2; z++)
+            {
+                world.SetVoxel(x, 12, z, Voxel.CreateSolid(MaterialId.RockSlade));
+            }
+        }
+
+        // Grounded granite wall at X = -3 and X = +3 from Y = 8..12 (border-adjacent pillars for scan box centered at 0 with radius 2)
+        for (int y = 8; y <= 12; y++)
+        {
+            world.SetVoxel(-3, y, 0, Voxel.CreateSolid(MaterialId.RockGranite));
+            world.SetVoxel(3, y, 0, Voxel.CreateSolid(MaterialId.RockGranite));
+        }
+
+        // Unsupported soil at X = -2 (on ScanLocalBox border next to grounded X = -3!) and X = 2 (on border next to grounded X = +3)
+        // Both have Air between Y = 9..11 along outward +Y gravity, so they must NOT anchor via useBorderAnchors!
+        world.SetVoxel(-2, 8, 0, Voxel.CreateSolid(MaterialId.SoilLoam));
+        world.SetVoxel(2, 8, 0, Voxel.CreateSolid(MaterialId.SoilHumus));
+
+        // Grounded granite pillar at X = 0 (Y = 8..12), plus soil block attached horizontally at (1, 8, 0) at dist=1 over Air
+        for (int y = 8; y <= 12; y++)
+        {
+            world.SetVoxel(0, y, 0, Voxel.CreateSolid(MaterialId.RockGranite));
+        }
+        world.SetVoxel(1, 8, 0, Voxel.CreateSolid(MaterialId.SoilSilt));
+
+        var scanner = new RadialStructuralScanner(
+            sphereCenter: Vector3.Zero,
+            outerAnchorRadius: 11.5f,
+            originX: -8,
+            originY: -14,
+            originZ: -8,
+            sizeX: 17,
+            sizeY: 29,
+            sizeZ: 17);
+
+        Span<RadialCaveInEvent> events = stackalloc RadialCaveInEvent[16];
+        int collapsed = scanner.ScanLocalBox(world, 0, 9, 0, scanRadius: 2, events);
+
+        Assert.Equal(3, collapsed);
+        Assert.False(world.GetVoxel(-2, 8, 0).IsSolid);
+        Assert.False(world.GetVoxel(2, 8, 0).IsSolid);
+        Assert.False(world.GetVoxel(1, 8, 0).IsSolid);
+        // Settled radially outward along gDir = Normalize(pos)
+        Assert.Equal(MaterialId.SoilLoam, world.GetVoxel(-2, 11, 0).Material);
+        Assert.Equal(MaterialId.SoilHumus, world.GetVoxel(2, 10, 0).Material);
+        Assert.Equal(MaterialId.SoilSilt, world.GetVoxel(2, 11, 0).Material);
+    }
+
+    [Fact]
+    public void HollowEarthSimulationLoop_RingBufferMultiMine_RadialSoilSlump_AndMutationEpoch_ZeroGc()
+    {
+        // Planetoid with inward radial gravity gDir = -Normalize(pos)
+        var planetConfig = PlanetoidConfig.CreateFloating(
+            seed: HollowEarthSeedMirror.CanonicalTestSeed,
+            sphereCenter: Vector3.Zero,
+            radius: 18.0f,
+            reliefAmplitude: 1.5f,
+            hasSolidCore: true,
+            coreRadius: 4.0f);
+        var loop = new HollowEarthSimulationLoop(in planetConfig, initialPlayerHemisphere: Vector3.UnitX);
+
+        ulong initialWorldEpoch = loop.World.VoxelMutationEpoch;
+        ulong initialLoopEpoch = loop.VoxelMutationEpoch;
+
+        // Build an equatorial (+X) soil column at Y=0, Z=0 above a dug-out pit:
+        // Solid anchor at X = 12, Air pit at X = 13..15, Soil column at X = 16, 17, 18 (gravity is -X!)
+        loop.World.SetVoxel(12, 0, 0, Voxel.CreateSolid(MaterialId.RockGranite));
+        loop.World.SetVoxel(13, 0, 0, Voxel.Air);
+        loop.World.SetVoxel(14, 0, 0, Voxel.Air);
+        loop.World.SetVoxel(15, 0, 0, Voxel.CreateSolid(MaterialId.RockLimestone)); // block to be mined
+        loop.World.SetVoxel(16, 0, 0, Voxel.CreateSolid(MaterialId.SoilLoam));
+        loop.World.SetVoxel(17, 0, 0, Voxel.CreateSolid(MaterialId.SoilSand));
+        loop.World.SetVoxel(18, 0, 0, Voxel.CreateSolid(MaterialId.SoilClay));
+        loop.World.SetVoxel(19, 0, 0, Voxel.Air);
+
+        Assert.True(loop.World.VoxelMutationEpoch > initialWorldEpoch);
+
+        // Build a second pit at +Z (X=0, Y=0, Z=12..18) and mine BOTH in the same tick to test the 16-entry ring buffer
+        loop.World.SetVoxel(0, 0, 12, Voxel.CreateSolid(MaterialId.RockGranite));
+        loop.World.SetVoxel(0, 0, 13, Voxel.Air);
+        loop.World.SetVoxel(0, 0, 14, Voxel.Air);
+        loop.World.SetVoxel(0, 0, 15, Voxel.CreateSolid(MaterialId.RockLimestone));
+        loop.World.SetVoxel(0, 0, 16, Voxel.CreateSolid(MaterialId.SoilLoam));
+        loop.World.SetVoxel(0, 0, 17, Voxel.CreateSolid(MaterialId.SoilSilt));
+        loop.World.SetVoxel(0, 0, 18, Voxel.Air);
+        loop.World.SetVoxel(0, 0, 19, Voxel.Air);
+
+        // Mine first target directly (immediate slump + queued in ring buffer) and second target via Tick
+        Assert.True(loop.TryMineVoxel(15, 0, 0, loop.PlayerStriker, out _, out _));
+        Assert.True(loop.VoxelMutationEpoch > initialLoopEpoch);
+
+        // Verify the equatorial +X soil column slumped radially inward (-X) into the pit (X=13, 14, 15)
+        Assert.Equal(MaterialId.SoilLoam, loop.World.GetVoxel(13, 0, 0).Material);
+        Assert.Equal(MaterialId.SoilSand, loop.World.GetVoxel(14, 0, 0).Material);
+        Assert.Equal(MaterialId.SoilClay, loop.World.GetVoxel(15, 0, 0).Material);
+        Assert.True(loop.World.GetVoxel(16, 0, 0).IsAir);
+        Assert.True(loop.World.GetVoxel(17, 0, 0).IsAir);
+        Assert.True(loop.World.GetVoxel(18, 0, 0).IsAir);
+
+        // Queue a grounded placement at (0, 0, 11) via TryPlaceVoxel + mine at (0, 0, 15) in the same Tick
+        loop.World.SetVoxel(0, 0, 10, Voxel.CreateSolid(MaterialId.RockGranite));
+        loop.World.SetVoxel(0, 0, 11, Voxel.Air);
+        Assert.True(loop.TryPlaceVoxel(0, 0, 11, MaterialId.RockLimestone));
+        ulong epochBeforeMine2 = loop.VoxelMutationEpoch;
+        var mineInput = new HollowEarthPlayerInput(
+            moveDirection: Vector2.Zero,
+            mineRequested: true,
+            useExplicitTarget: true,
+            targetX: 0,
+            targetY: 0,
+            targetZ: 15);
+        loop.Tick(1UL, in mineInput);
+
+        Assert.True(loop.VoxelMutationEpoch > epochBeforeMine2);
+        Assert.Equal(0, loop.PendingStructuralScanCount);
+        Assert.Equal(MaterialId.SoilLoam, loop.World.GetVoxel(0, 0, 13).Material);
+        Assert.Equal(MaterialId.SoilSilt, loop.World.GetVoxel(0, 0, 14).Material);
+        Assert.True(loop.World.GetVoxel(0, 0, 16).IsAir);
+        Assert.True(loop.World.GetVoxel(0, 0, 17).IsAir);
+
+        // Steady-state 0-byte GC check for RunRadialGranularSoilSlump
+        var idle = HollowEarthPlayerInput.Idle;
+        for (ulong t = 2; t < 12; t++)
+        {
+            loop.Tick(t, in idle);
+        }
+        long gcBefore = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 20; i++)
+        {
+            _ = loop.RunRadialGranularSoilSlump(14, 0, 0, 4);
+        }
+        long gcAfter = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(0L, gcAfter - gcBefore);
+    }
 }

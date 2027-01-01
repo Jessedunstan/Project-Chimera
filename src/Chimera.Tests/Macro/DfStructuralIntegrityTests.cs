@@ -209,4 +209,53 @@ public sealed class DfStructuralIntegrityTests
 
         Assert.Equal(0, count);
     }
+
+    [Fact]
+    public void SoilMaterials_HaveZeroCantileverSpan_AndCollapseAtDistOneIncludingBoxBorders()
+    {
+        MaterialId[] soils =
+        {
+            MaterialId.SoilLoam,
+            MaterialId.SoilSand,
+            MaterialId.SoilClay,
+            MaterialId.SoilSilt,
+            MaterialId.SoilPeat,
+            MaterialId.SoilHumus,
+            MaterialId.SoilWhiteSand
+        };
+
+        foreach (MaterialId soil in soils)
+        {
+            Assert.Equal(0.0f, StonewrightIntegrityCheck.CalculateMaxUnsupportedSpan(soil));
+            var tensor = MaterialRegistry.GetProperties(soil).ToDfMaterialTensor();
+            Assert.Equal(0.0f, StonewrightIntegrityCheck.CalculateMaxUnsupportedSpan(in tensor));
+        }
+
+        var world = new VoxelWorld();
+        // Grounded granite pillar at X = 0 (Y = 0..4) and outside-border grounded pillar at X = 4 (Y = 0..4)
+        for (int y = 0; y <= 4; y++)
+        {
+            world.SetVoxel(0, y, 0, Voxel.CreateSolid(MaterialId.RockGranite));
+            world.SetVoxel(4, y, 0, Voxel.CreateSolid(MaterialId.RockGranite));
+        }
+
+        // Unsupported soil at dist=1 from pillar (1, 4, 0) AND at scan-box border (3, 4, 0) next to outside pillar (4, 4, 0)
+        world.SetVoxel(1, 4, 0, Voxel.CreateSolid(MaterialId.SoilLoam));
+        world.SetVoxel(3, 4, 0, Voxel.CreateSolid(MaterialId.SoilClay));
+        // Floor at Y = 0
+        for (int x = 0; x <= 4; x++)
+        {
+            world.SetVoxel(x, 0, 0, Voxel.CreateSolid(MaterialId.RockGranite));
+        }
+
+        Span<DfCaveInEvent> events = stackalloc DfCaveInEvent[16];
+        // Scan centered at X = 2 with radius = 1 covers X in [1..3], so X = 3 is on the scan-box border!
+        int count = StonewrightIntegrityCheck.ScanAndExecuteCaveIns(world, 2, 2, 0, events, scanRadius: 1, scanHeight: 4);
+
+        Assert.Equal(2, count);
+        Assert.True(world.GetVoxel(1, 4, 0).IsAir);
+        Assert.True(world.GetVoxel(3, 4, 0).IsAir);
+        Assert.Equal(MaterialId.SoilLoam, world.GetVoxel(1, 1, 0).Material);
+        Assert.Equal(MaterialId.SoilClay, world.GetVoxel(3, 1, 0).Material);
+    }
 }

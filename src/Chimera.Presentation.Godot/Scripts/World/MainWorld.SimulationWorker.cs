@@ -30,6 +30,7 @@ namespace Chimera.Presentation.Godot.World;
 public partial class MainWorld
 {
     private readonly System.Collections.Concurrent.ConcurrentQueue<(int X, int Y, int Z, ushort MatId, bool IsCarve)> _pendingMultiplayerVoxelBroadcasts = new();
+    private readonly List<DfCaveInEvent> _workerActiveCaveInsScratch = new(32);
 
     private void QueueMultiplayerVoxelEditBroadcast(int x, int y, int z, ushort matId, bool isCarve)
     {
@@ -94,7 +95,8 @@ public partial class MainWorld
             ulong microTick = 0;
             ulong simTick = 0;
             var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(16.666));
-            var activeCaveIns = new List<DfCaveInEvent>();
+            var activeCaveIns = _workerActiveCaveInsScratch;
+            activeCaveIns.Clear();
             int generationThreads = _streamingSettings.GenerationThreads;
             using var generationPool = generationThreads > 1
                 ? new ChunkGenerationPool(_voxelWorld, generationThreads, capacity: generationThreads * 8,
@@ -147,16 +149,25 @@ public partial class MainWorld
                     int heroCellX = (int)MathF.Floor(_heroKinematicBody.Position.X);
                     int heroCellZ = (int)MathF.Floor(_heroKinematicBody.Position.Z);
                     int heroSurfY = _stratigraphy.GetSurfaceElevation(heroCellX, heroCellZ);
+                    int heroSurfChunkY = (int)MathF.Floor(heroSurfY / 16.0f);
                     bool isHeroUnderground = _heroKinematicBody.Position.Y < (heroSurfY - 6.0f);
 
-                    int minBandY = -6;
-                    int maxBandY = 24;
+                    int minBandY;
+                    int maxBandY;
                     if (isHeroUnderground)
                     {
                         int playerChunkY = (int)MathF.Floor(_heroKinematicBody.Position.Y / 16.0f);
                         minBandY = Math.Max(-6, playerChunkY - 4);
                         maxBandY = Math.Min((int)MathF.Floor((heroSurfY - 4.0f) / 16.0f) - 1, playerChunkY + 4);
                         if (maxBandY < minBandY) maxBandY = minBandY;
+                    }
+                    else
+                    {
+                        // Above ground / high-altitude flight: hug the horizontal SurfaceSpreadRadiusChunks surface band
+                        // and retire deep underground cy layers below sea-level valleys.
+                        int seaLevelChunkY = (int)MathF.Floor(_config.WaterSeaLevelY / 16.0f);
+                        minBandY = Math.Max(-6, Math.Min(seaLevelChunkY, heroSurfChunkY) - _config.SurfaceBandBelowChunks - 2);
+                        maxBandY = Math.Min(24, Math.Max(heroSurfChunkY, _streamingCenterChunkY) + _config.SurfaceBandAboveChunks + 2);
                     }
 
                     var previousCenter = _streamer.CurrentCenter;
@@ -237,6 +248,8 @@ public partial class MainWorld
                         if (_voxelWorld.SetVoxelIfUnchanged(edit.X, edit.Y, edit.Z, edit.ExpectedVoxel, edit.ExactVoxel))
                         {
                             _needsRemesh = true;
+                            _overworldGrassDirty = true;
+                            _microVoxelForestPresenter?.NotifyVoxelMutated(edit.X, edit.Y, edit.Z);
                             QueueMultiplayerVoxelEditBroadcast(edit.X, edit.Y, edit.Z, (ushort)edit.ExactVoxel.Material, edit.ExactVoxel.IsAir);
                         }
                         continue;
@@ -257,6 +270,8 @@ public partial class MainWorld
                                 QueueMultiplayerVoxelEditBroadcast(edit.X, edit.Y, edit.Z, 0, isCarve: true);
                                 _detonateEngine.WakeDebrisNear(new System.Numerics.Vector3(edit.X + 0.5f, edit.Y + 0.5f, edit.Z + 0.5f), 2.5f);
                                 _needsRemesh = true;
+                                _overworldGrassDirty = true;
+                                _microVoxelForestPresenter?.NotifyVoxelMutated(edit.X, edit.Y, edit.Z);
                                 _accumulatedMiningDamage.Remove(key);
                                 TriggerGranularAvalancheFromMining(edit.X, edit.Y, edit.Z, targetVoxel.Material);
                                 TriggerVolumetricAcousticImpulse(edit.X, edit.Y, edit.Z, targetVoxel.Material);
@@ -291,15 +306,33 @@ public partial class MainWorld
                             if (!targetVoxelBefore.IsArchitectural && MaterialRegistry.IsWood(minedMaterial))
                                 _treesFelledCount++;
                             _needsRemesh = true;
+                            _overworldGrassDirty = true;
+                            _microVoxelForestPresenter?.NotifyVoxelMutated(edit.X, edit.Y, edit.Z);
                             QueueMultiplayerVoxelEditBroadcast(edit.X, edit.Y, edit.Z, 0, isCarve: true);
                             _accumulatedMiningDamage.Remove(key);
                             _microBrickPool.RemoveBrick(edit.X, edit.Y, edit.Z);
-                            _detonateEngine.EmitTerrainMicroDebris(
-                                new System.Numerics.Vector3(edit.X + 0.5f, edit.Y + 0.5f, edit.Z + 0.5f),
-                                new System.Numerics.Vector3(0f, 1.8f, 0f),
-                                minedMaterial,
-                                16);
-                            _detonateEngine.WakeDebrisNear(new System.Numerics.Vector3(edit.X + 0.5f, edit.Y + 0.5f, edit.Z + 0.5f), 2.5f);
+                            var chunkOrigin = new System.Numerics.Vector3(edit.X + 0.5f, edit.Y + 0.5f, edit.Z + 0.5f);
+                            if (DetonateStructuralJointEngine.IsHardRockOreOrGemMaterial(minedMaterial))
+                            {
+                                var sd = edit.StrikeDir ?? System.Numerics.Vector3.Zero;
+                                var strikeVel = new System.Numerics.Vector3(-sd.X * 0.8f, 1.8f - sd.Y * 0.4f, -sd.Z * 0.8f);
+                                _detonateEngine.EmitMinedChunksFromStrike(
+                                    chunkOrigin,
+                                    strikeVel,
+                                    minedMaterial,
+                                    smallChunkCount: 10,
+                                    spawnBigChunk: true,
+                                    out _);
+                            }
+                            else
+                            {
+                                _detonateEngine.EmitTerrainMicroDebris(
+                                    chunkOrigin,
+                                    new System.Numerics.Vector3(0f, 1.8f, 0f),
+                                    minedMaterial,
+                                    16);
+                            }
+                            _detonateEngine.WakeDebrisNear(chunkOrigin, 2.5f);
                             bool breachedHydrology = _hydrologyEngine != null && SubterraneanHydrologyCoupler.NotifyVoxelMined(_hydrologyEngine, edit.X, edit.Y, edit.Z, _hydrologyOffsetX, _hydrologyOffsetY, _hydrologyOffsetZ);
                             bool breachedPressurized = OnVoxelMinedPressurizedHydrology(edit.X, edit.Y, edit.Z, microTick, out float pressHeadKPa);
                             bool breachedLocal = SubterraneanHydrologyCoupler.PropagateLocalVoxelBreach(_voxelWorld, edit.X, edit.Y, edit.Z, out float breachKPa);
@@ -435,6 +468,8 @@ public partial class MainWorld
                                 if (brickEmptied)
                                 {
                                     _needsRemesh = true;
+                                    _overworldGrassDirty = true;
+                                    _microVoxelForestPresenter?.NotifyVoxelMutated(edit.X, edit.Y, edit.Z);
                                     QueueMultiplayerVoxelEditBroadcast(edit.X, edit.Y, edit.Z, 0, isCarve: true);
                                     _accumulatedMiningDamage.Remove(key);
                                     bool breachedHydrology = _hydrologyEngine != null && SubterraneanHydrologyCoupler.NotifyVoxelMined(_hydrologyEngine, edit.X, edit.Y, edit.Z, _hydrologyOffsetX, _hydrologyOffsetY, _hydrologyOffsetZ);
@@ -496,11 +531,16 @@ public partial class MainWorld
                             }
 
                             _needsRemesh = true;
+                            _overworldGrassDirty = true;
                             _detonateEngine.WakeDebrisNear(new System.Numerics.Vector3(edit.X + 0.5f, edit.Y + 0.5f, edit.Z + 0.5f), 2.0f);
                             int caveInCount = StonewrightIntegrityCheck.ScanAndExecuteCaveIns(_voxelWorld, edit.X, edit.Y, edit.Z, caveInEvents.AsSpan(), scanRadius: 4, scanHeight: 4);
                             for (int i = 0; i < caveInCount; i++)
                             {
                                 activeCaveIns.Add(caveInEvents[i]);
+                            }
+                            if (caveInCount > 0)
+                            {
+                                _microVoxelForestPresenter?.NotifyVoxelMutated(edit.X, edit.Y, edit.Z, radius: 6);
                             }
                         }
                         else
@@ -736,6 +776,12 @@ public partial class MainWorld
                 bool detonateMutated = _detonateEngine.WorldVoxelsMutatedCount != prevDetonateWorldMut || hasCompactedChunks;
                 if (detonateMutated)
                 {
+                    _overworldGrassDirty = true;
+                    _microVoxelForestPresenter?.NotifyVoxelMutated(
+                        (int)MathF.Floor(observerPos.X),
+                        (int)MathF.Floor(observerPos.Y),
+                        (int)MathF.Floor(observerPos.Z),
+                        radius: 28);
                     RequestRemesh(RemeshWriter.Detonate);
                 }
 
@@ -760,6 +806,7 @@ public partial class MainWorld
                             _chunkQuadCounts[m.Coord] = m.QuadCount;
                             _chunkTriCounts[m.Coord] = m.TriangleCount;
                             _completedChunkMeshes.Enqueue(m);
+                            _microVoxelForestPresenter?.NotifyChunkColumnMutated(m.Coord.X, m.Coord.Z);
                         }
                         dirtyMeshes.Clear();
                         int totalQ = 0;

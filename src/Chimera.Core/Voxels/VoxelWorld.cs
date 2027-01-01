@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using System.Threading.Tasks;
 using Chimera.Core.Macro.Geology;
 using Chimera.Core.Macro.Materials;
@@ -44,8 +45,8 @@ public sealed class VoxelWorld : IVoxelVolume
     // Recycling: a chunk removed from the world can still be read by a main-thread reader that took its reference
     // just before (GetVoxel reads after the lock). It waits in the retire ring until the reader epoch is
     // ReaderEpochsBeforeReuse past its retirement; only then can a rent refill it for another coordinate.
-    public const int MaxPooledChunks = 512;        // buffer capacity: reusable chunk buffers kept (more go to the GC)
-    public const int RetiredChunkCapacity = 512;   // buffer capacity: removed chunks waiting for the readers
+    public const int MaxPooledChunks = 2048;        // buffer capacity: reusable chunk buffers kept (more go to the GC)
+    public const int RetiredChunkCapacity = 2048;   // buffer capacity: removed chunks waiting for the readers
     public const long ReaderEpochsBeforeReuse = 2; // reader frames that must pass before a removed chunk is reused
 
     private readonly Stack<VoxelChunk> _chunkPool = new(MaxPooledChunks);
@@ -53,6 +54,7 @@ public sealed class VoxelWorld : IVoxelVolume
     private readonly long[] _retiredEpochs = new long[RetiredChunkCapacity];
     private int _retiredHead, _retiredCount;
     private long _readerEpoch;
+    private long _voxelMutationEpoch;
     private long _droppedRetiredChunkCount, _droppedPooledChunkCount;
     private readonly List<ChunkCoord> _dirtyScratch = new();
     private readonly ChunkNeighborhood _remeshNeighborhood = new();
@@ -115,6 +117,12 @@ public sealed class VoxelWorld : IVoxelVolume
     {
         get { lock (_chunkSyncLock) return _readerEpoch; }
     }
+
+    /// <summary>
+    /// Monotonically incremented whenever a voxel in this world is mutated (via <see cref="SetVoxel"/>,
+    /// micro-brick carving, or chunk generation/unload). Lock-free readable for Presentation ground-revalidation.
+    /// </summary>
+    public ulong VoxelMutationEpoch => unchecked((ulong)Interlocked.Read(ref _voxelMutationEpoch));
 
     /// <summary>
     /// The reader thread (the main thread), once each frame, when it holds no chunk reference: advances the reader epoch
@@ -377,6 +385,7 @@ public sealed class VoxelWorld : IVoxelVolume
             }
         }
 
+        Interlocked.Increment(ref _voxelMutationEpoch);
         return true;
     }
 
@@ -526,6 +535,11 @@ public sealed class VoxelWorld : IVoxelVolume
                     out carvedMicroVoxels,
                     out detachedIslandCount,
                     out bool brickEmptied);
+
+                if (carvedMicroVoxels > 0)
+                {
+                    Interlocked.Increment(ref _voxelMutationEpoch);
+                }
 
                 if (brickEmptied)
                 {
@@ -943,6 +957,7 @@ public sealed class VoxelWorld : IVoxelVolume
                 MarkDirtyIfPresent(coord.Step(0, 1, 0));
                 MarkDirtyIfPresent(coord.Step(0, 0, -1));
                 MarkDirtyIfPresent(coord.Step(0, 0, 1));
+                Interlocked.Increment(ref _voxelMutationEpoch);
                 return true;
             }
 
@@ -1076,6 +1091,7 @@ public sealed class VoxelWorld : IVoxelVolume
 
         // Dirty all 26 surrounding neighbors for watertight 3D Dual Contouring seams
         MarkAllNeighborsDirty(coord);
+        Interlocked.Increment(ref _voxelMutationEpoch);
 
         return generated;
     }
@@ -1113,6 +1129,7 @@ public sealed class VoxelWorld : IVoxelVolume
             MarkIsosurfaceFaceNeighborsDirty(generated);
         }
 
+        Interlocked.Increment(ref _voxelMutationEpoch);
         return generated;
     }
 
@@ -1372,6 +1389,11 @@ public sealed class VoxelWorld : IVoxelVolume
             }
         }
 
+        if (generated > 0)
+        {
+            Interlocked.Increment(ref _voxelMutationEpoch);
+        }
+
         return generated;
     }
 
@@ -1408,6 +1430,11 @@ public sealed class VoxelWorld : IVoxelVolume
                     if (cz == maxChunk.Z) MarkDirtyIfPresent(coord.Step(0, 0, 1));
                 }
             }
+        }
+
+        if (generated > 0)
+        {
+            Interlocked.Increment(ref _voxelMutationEpoch);
         }
 
         return generated;

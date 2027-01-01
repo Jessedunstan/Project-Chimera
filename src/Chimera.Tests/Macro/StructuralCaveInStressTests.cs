@@ -97,7 +97,7 @@ public class StructuralCaveInStressTests
         float graniteSpan = StonewrightIntegrityCheck.CalculateMaxUnsupportedSpan(MaterialId.RockGranite);
         float steelSpan = StonewrightIntegrityCheck.CalculateMaxUnsupportedSpan(MaterialId.MetalSteel);
 
-        Assert.True(soilSpan > 0f && float.IsFinite(soilSpan));
+        Assert.Equal(0f, soilSpan);
         Assert.True(limestoneSpan > soilSpan, $"Expected Limestone span ({limestoneSpan:F2}m) > Loam span ({soilSpan:F2}m)");
         Assert.True(graniteSpan >= limestoneSpan, $"Expected Granite span ({graniteSpan:F2}m) >= Limestone span ({limestoneSpan:F2}m)");
         Assert.True(steelSpan > graniteSpan, $"Expected Steel span ({steelSpan:F2}m) > Granite span ({graniteSpan:F2}m)");

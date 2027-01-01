@@ -39,6 +39,11 @@ public partial class MainWorld
     private readonly byte[] _hiZParamsBytes = new byte[64];
     private readonly byte[] _hiZIndirectResetBytes = new byte[16];
     private readonly byte[] _hiZVisibilityBytes = new byte[HiZMaxCandidates * 4];
+    private readonly float[][] _hiZSrcFloatFaces = CreateHiZSrcFloatFaces();
+    private readonly byte[][] _hiZSrcByteFaces = CreateHiZSrcByteFaces();
+    private readonly byte[] _hiZBakeImgBytesA = new byte[HiZLayerTexels * 4];
+    private readonly byte[] _hiZBakeImgBytesN = new byte[HiZLayerTexels * 4];
+    private readonly byte[] _hiZPushConstScratch = new byte[16];
     private SVector3 _lastHiZCullCamPos = new(float.NaN, float.NaN, float.NaN);
     private SVector3 _lastHiZCullCamFwd = new(0.0f, 0.0f, -1.0f);
     private int _lastHiZCullNodeCount = -1;
@@ -49,8 +54,10 @@ public partial class MainWorld
     private Rid _rdMacroAlbedoArray;
     private Rid _rdMacroNormalArray;
     private Rid _rdHiZArray;
+    private Rid _rdHiZScratchArray;
     private Rid _rdHiZSampler;
     private readonly Rid[,] _rdHiZMipLayerSlices = new Rid[HiZMipLevels, 6];
+    private readonly Rid[,] _rdHiZScratchMipSlices = new Rid[HiZMipLevels, 6];
 
     private Rid _rdBakeShader;
     private Rid _rdBakePipeline;
@@ -75,6 +82,20 @@ public partial class MainWorld
 
     private Texture2DArray? _radialBakedMacroAlbedoTexArray;
     private Texture2DArray? _radialBakedMacroNormalTexArray;
+
+    private static float[][] CreateHiZSrcFloatFaces()
+    {
+        var arr = new float[6][];
+        for (int f = 0; f < 6; f++) arr[f] = new float[HiZLayerTexels * 4];
+        return arr;
+    }
+
+    private static byte[][] CreateHiZSrcByteFaces()
+    {
+        var arr = new byte[6][];
+        for (int f = 0; f < 6; f++) arr[f] = new byte[HiZLayerTexels * 16];
+        return arr;
+    }
 
     private static float[][] CreateCpuHiZMips()
     {
@@ -106,15 +127,16 @@ public partial class MainWorld
         _lastHiZCullNodeCount = -1;
 
         var srcLayers = new global::Godot.Collections.Array<byte[]>();
-        float[] srcFloats = new float[HiZLayerTexels * 4];
         float[] mip0 = _cpuHiZMips[0];
+        HollowSphereConfig cfgSnapshot = _radialHollowConfig;
 
-        for (int face = 0; face < 6; face++)
+        System.Threading.Tasks.Parallel.For(0, 6, face =>
         {
             SVector3 fn = s_farLodFaceNormals[face];
             SVector3 fu = s_farLodFaceU[face];
             SVector3 fv = s_farLodFaceV[face];
             int layerBase = face * HiZLayerTexels;
+            float[] srcFloats = _hiZSrcFloatFaces[face];
 
             for (int iy = 0; iy < HiZFaceSize; iy++)
             {
@@ -123,9 +145,9 @@ public partial class MainWorld
                 {
                     float tu = ((2.0f * (ix + 0.5f)) / HiZFaceSize) - 1.0f;
                     SVector3 dir = SVector3.Normalize(fn + (fu * tu) + (fv * tv));
-                    float localR = HollowSphereGenerator.EvaluateLocalInnerRadius(in _radialHollowConfig, dir);
-                    HollowBiomeKind biome = HollowSphereGenerator.EvaluateBiomeAt(in _radialHollowConfig, dir, out _, out float moist, out _);
-                    float inwardH = _radialHollowConfig.InnerRadius - localR;
+                    float localR = HollowSphereGenerator.EvaluateLocalInnerRadius(in cfgSnapshot, dir);
+                    HollowBiomeKind biome = HollowSphereGenerator.EvaluateBiomeAt(in cfgSnapshot, dir, out _, out float moist, out _);
+                    float inwardH = cfgSnapshot.InnerRadius - localR;
 
                     int texIdx = (iy * HiZFaceSize) + ix;
                     mip0[layerBase + texIdx] = localR;
@@ -138,9 +160,12 @@ public partial class MainWorld
                 }
             }
 
-            byte[] layerBytes = new byte[srcFloats.Length * 4];
-            Buffer.BlockCopy(srcFloats, 0, layerBytes, 0, layerBytes.Length);
-            srcLayers.Add(layerBytes);
+            Buffer.BlockCopy(srcFloats, 0, _hiZSrcByteFaces[face], 0, _hiZSrcByteFaces[face].Length);
+        });
+
+        for (int face = 0; face < 6; face++)
+        {
+            srcLayers.Add(_hiZSrcByteFaces[face]);
         }
 
         BuildCpuConcaveHiZMipsFromMip0();
@@ -161,7 +186,7 @@ public partial class MainWorld
 
         if (!_radialHiZGpuActive)
         {
-            BakeCpuMacroNormalAlbedoArrays(srcFloats, srcLayers);
+            BakeCpuMacroNormalAlbedoArrays(_hiZSrcFloatFaces[0], srcLayers);
         }
 
         ApplyBakedMacroTexturesToFarShellMaterial();
@@ -252,9 +277,11 @@ public partial class MainWorld
             Mipmaps = HiZMipLevels,
             UsageBits = RenderingDevice.TextureUsageBits.SamplingBit |
                         RenderingDevice.TextureUsageBits.StorageBit |
-                        RenderingDevice.TextureUsageBits.CanCopyFromBit
+                        RenderingDevice.TextureUsageBits.CanCopyFromBit |
+                        RenderingDevice.TextureUsageBits.CanCopyToBit
         };
         _rdHiZArray = _hiZRd.TextureCreate(hiZFmt, new RDTextureView());
+        _rdHiZScratchArray = _hiZRd.TextureCreate(hiZFmt, new RDTextureView());
 
         for (int m = 0; m < HiZMipLevels; m++)
         {
@@ -263,8 +290,15 @@ public partial class MainWorld
                 _rdHiZMipLayerSlices[m, f] = _hiZRd.TextureCreateSharedFromSlice(
                     new RDTextureView(),
                     _rdHiZArray,
-                    (uint)m,
                     (uint)f,
+                    (uint)m,
+                    1,
+                    RenderingDevice.TextureSliceType.Slice2D);
+                _rdHiZScratchMipSlices[m, f] = _hiZRd.TextureCreateSharedFromSlice(
+                    new RDTextureView(),
+                    _rdHiZScratchArray,
+                    (uint)f,
+                    (uint)m,
                     1,
                     RenderingDevice.TextureSliceType.Slice2D);
             }
@@ -311,7 +345,7 @@ public partial class MainWorld
                 var dsUniforms = new global::Godot.Collections.Array<RDUniform>
                 {
                     MakeRdTextureUniform(0, RenderingDevice.UniformType.SamplerWithTexture, _rdHiZSampler, _rdHiZArray),
-                    MakeRdImageUniform(1, _rdHiZMipLayerSlices[m, f])
+                    MakeRdImageUniform(1, _rdHiZScratchMipSlices[m, f])
                 };
                 _rdDownsampleUniformSets[m, f] = _hiZRd.UniformSetCreate(dsUniforms, _rdDownsampleShader, 0);
             }
@@ -347,7 +381,7 @@ public partial class MainWorld
     private void DispatchBakeAndHiZPyramid()
     {
         if (_hiZRd == null) return;
-        byte[] push = new byte[16];
+        byte[] push = _hiZPushConstScratch;
         Span<uint> pu = MemoryMarshal.Cast<byte, uint>(push.AsSpan());
         Span<float> pf = MemoryMarshal.Cast<byte, float>(push.AsSpan());
 
@@ -385,6 +419,19 @@ public partial class MainWorld
                 _hiZRd.ComputeListDispatch(mipCl, g, g, 1);
             }
             _hiZRd.ComputeListEnd();
+            for (int f = 0; f < 6; f++)
+            {
+                _hiZRd.TextureCopy(
+                    _rdHiZScratchArray,
+                    _rdHiZArray,
+                    GVector3.Zero,
+                    GVector3.Zero,
+                    new GVector3(dstDim, dstDim, 1),
+                    (uint)m,
+                    (uint)m,
+                    (uint)f,
+                    (uint)f);
+            }
             srcDim = dstDim;
         }
         _hiZRd.Submit();
@@ -415,8 +462,8 @@ public partial class MainWorld
     {
         var albedoImgs = new global::Godot.Collections.Array<Image>();
         var normalImgs = new global::Godot.Collections.Array<Image>();
-        byte[] aBytes = new byte[HiZLayerTexels * 4];
-        byte[] nBytes = new byte[HiZLayerTexels * 4];
+        byte[] aBytes = _hiZBakeImgBytesA;
+        byte[] nBytes = _hiZBakeImgBytesN;
         float waterTableR = _radialHollowConfig.InnerRadius + 0.35f;
 
         for (int f = 0; f < 6; f++)
@@ -597,7 +644,7 @@ public partial class MainWorld
                 float rRay = off.Length();
                 if (rRay < 1e-4f) { occluded = false; break; }
 
-                float rMinRidge = SampleCpuHiZMinRadius(off / rRay, mip: 2);
+                float rMinRidge = SampleCpuHiZMinRadius(off / rRay, mip: 0);
                 if (rRay <= rMinRidge + node.BoundingRadius + margin)
                 {
                     occluded = false;
@@ -643,6 +690,40 @@ public partial class MainWorld
     {
         if (!_radialHiZInitialized || (uint)nodeIdx >= (uint)HiZMaxCandidates) return false;
         return !_farLodHiZVisible[nodeIdx];
+    }
+
+    /// <summary>
+    /// Lossless conservative hollow-sphere horizon-curvature &amp; ridge occlusion test using the precomputed
+    /// CPU Concave Hi-Z mip pyramid (0B steady-state GC). Returns true ONLY when the entire sight-ray passes
+    /// behind closer terrain ridges/horizon curvature.
+    /// </summary>
+    private bool IsSphereOccludedByConcaveHiZ(SVector3 camPos, SVector3 targetCenter, float boundingRadius)
+    {
+        if (!_radialHiZInitialized) return false;
+
+        SVector3 toTarget = targetCenter - camPos;
+        float distSq = toTarget.LengthSquared();
+        float minCheck = 160.0f + boundingRadius;
+        if (distSq <= minCheck * minCheck) return false;
+
+        SVector3 center = _radialHollowConfig.SphereCenter;
+        float margin = MathF.Max(14.0f, _radialHollowConfig.ReliefAmplitude * 0.22f) + boundingRadius;
+        const int steps = 8;
+        for (int s = 1; s <= steps; s++)
+        {
+            float t = 0.12f + (0.76f * s / (steps + 1));
+            SVector3 p = camPos + (toTarget * t);
+            SVector3 off = p - center;
+            float rRay = off.Length();
+            if (rRay < 1e-4f) return false;
+
+            float rMinRidge = SampleCpuHiZMinRadius(off / rRay, mip: 0);
+            if (rRay <= rMinRidge + margin)
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static Rid CompileComputeShader(RenderingDevice rd, string glsl)
@@ -702,6 +783,8 @@ public partial class MainWorld
                     _rdDownsampleUniformSets[m, f] = default;
                     if (_rdHiZMipLayerSlices[m, f].IsValid) _hiZRd.FreeRid(_rdHiZMipLayerSlices[m, f]);
                     _rdHiZMipLayerSlices[m, f] = default;
+                    if (_rdHiZScratchMipSlices[m, f].IsValid) _hiZRd.FreeRid(_rdHiZScratchMipSlices[m, f]);
+                    _rdHiZScratchMipSlices[m, f] = default;
                 }
             }
             if (_rdBakePipeline.IsValid) _hiZRd.FreeRid(_rdBakePipeline);
@@ -717,6 +800,7 @@ public partial class MainWorld
             if (_rdMacroAlbedoArray.IsValid) _hiZRd.FreeRid(_rdMacroAlbedoArray);
             if (_rdMacroNormalArray.IsValid) _hiZRd.FreeRid(_rdMacroNormalArray);
             if (_rdHiZArray.IsValid) _hiZRd.FreeRid(_rdHiZArray);
+            if (_rdHiZScratchArray.IsValid) _hiZRd.FreeRid(_rdHiZScratchArray);
             if (_bufHiZParams.IsValid) _hiZRd.FreeRid(_bufHiZParams);
             if (_bufHiZCandidates.IsValid) _hiZRd.FreeRid(_bufHiZCandidates);
             if (_bufHiZActiveIndices.IsValid) _hiZRd.FreeRid(_bufHiZActiveIndices);
@@ -736,6 +820,7 @@ public partial class MainWorld
         _rdMacroAlbedoArray = default;
         _rdMacroNormalArray = default;
         _rdHiZArray = default;
+        _rdHiZScratchArray = default;
         _bufHiZParams = default;
         _bufHiZCandidates = default;
         _bufHiZActiveIndices = default;
@@ -997,7 +1082,7 @@ public partial class MainWorld
                 float rRay = length(off);
                 if (rRay < 0.0001) { occluded = false; break; }
 
-                float rRidge = sample_hiz_min_r(off / rRay, 2);
+                float rRidge = sample_hiz_min_r(off / rRay, 0);
                 if (rRay <= rRidge + boundR + margin) {
                     occluded = false;
                     break;

@@ -32,6 +32,7 @@ public partial class MainWorld
         public MobileCrabPlatformSnapshot Crab;
         public int MountCount;
         public readonly FlyingMountState[] Mounts = new FlyingMountState[PhaseEMaxMountsRendered];
+        public readonly SVector3[] MountSeatPositions = new SVector3[PhaseEMaxMountsRendered];
     }
 
     private readonly object _phaseEMountsLock = new();
@@ -385,6 +386,7 @@ public partial class MainWorld
         for (int i = 0; i < count; i++)
         {
             packet.Mounts[i] = mounts[i];
+            packet.MountSeatPositions[i] = _phaseEFlyingMountEngine.GetRiderSeatWorldPosition(i);
         }
 
         _phaseEMountsSnapshotBuffer.Publish(packet);
@@ -714,11 +716,10 @@ public partial class MainWorld
         };
         _phaseEFlyerInputQueue.Enqueue((_phaseEMountedFlyerIndex, mountInput));
 
-        SVector3 seatPos;
-        lock (_phaseEMountsLock)
-        {
-            seatPos = _phaseEFlyingMountEngine.GetRiderSeatWorldPosition(_phaseEMountedFlyerIndex);
-        }
+        PhaseEMobileMountsPacket packet = _phaseEMountsSnapshotBuffer!.Current;
+        SVector3 seatPos = (uint)_phaseEMountedFlyerIndex < (uint)packet.MountCount
+            ? packet.MountSeatPositions[_phaseEMountedFlyerIndex]
+            : packet.Mounts[0].Position;
 
         SVector3 delta = seatPos - riderBody.Position;
         SVector3 feet = riderBody.Position;

@@ -617,10 +617,6 @@ public partial class VolumetricCloudRenderer : Node3D
 
             float tNear = max(0.0, min(tBottom, tTop));
             float tFar = max(tBottom, tTop);
-            float sceneDepth = texture(depth_texture, SCREEN_UV).r;
-            vec4 sceneView = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, sceneDepth, 1.0);
-            vec3 sceneWorld = (INV_VIEW_MATRIX * vec4(sceneView.xyz / sceneView.w, 1.0)).xyz;
-            tFar = min(tFar, length(sceneWorld - rayOrigin));
             if (tNear >= tFar || tFar <= 0.0) {
                 discard;
             }
@@ -633,8 +629,20 @@ public partial class VolumetricCloudRenderer : Node3D
                 discard;
             }
 
+            float sceneDepth = texture(depth_texture, SCREEN_UV).r;
+            vec4 sceneView = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, sceneDepth, 1.0);
+            vec3 sceneWorld = (INV_VIEW_MATRIX * vec4(sceneView.xyz / sceneView.w, 1.0)).xyz;
+            float sceneDist = length(sceneWorld - rayOrigin);
+            if (tNear >= sceneDist) {
+                discard;
+            }
+            tFar = min(tFar, sceneDist);
+            if (tNear >= tFar) {
+                discard;
+            }
+
             float marchLength = min(tFar - tNear, max(210.0, u_cloud_thickness * 4.6));
-            const int numSteps = 44;
+            const int numSteps = 22;
             float stepSize = marchLength / float(numSteps);
             vec3 rayStep = rayDir * stepSize;
             float jitter = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
@@ -657,10 +665,9 @@ public partial class VolumetricCloudRenderer : Node3D
 
                 if (density > 0.008) {
                     float dummyH = 0.0;
-                    float shadowD1 = sampleCloudDensity(currentPos + lightAlignDir * (u_cloud_thickness * 0.14), dummyH, true);
-                    float shadowD2 = sampleCloudDensity(currentPos + lightAlignDir * (u_cloud_thickness * 0.36), dummyH, false);
-                    float shadowD3 = sampleCloudDensity(currentPos + lightAlignDir * (u_cloud_thickness * 0.70), dummyH, false);
-                    float tau = (shadowD1 * 0.45 + shadowD2 * 0.35 + shadowD3 * 0.20) * 3.6;
+                    float shadowD1 = sampleCloudDensity(currentPos + lightAlignDir * (u_cloud_thickness * 0.18), dummyH, true);
+                    float shadowD2 = sampleCloudDensity(currentPos + lightAlignDir * (u_cloud_thickness * 0.55), dummyH, false);
+                    float tau = (shadowD1 * 0.58 + shadowD2 * 0.42) * 3.6;
 
                     // Beers-Powder multiple-scattering approximation across 2 scattering octaves
                     float multiScatter = beersPowder(tau) * 1.65 + beersPowder(tau * 0.35) * 0.48;
@@ -864,7 +871,7 @@ public partial class VolumetricCloudRenderer : Node3D
         uniform float u_valley_has_terrain_map = 0.0;
         uniform vec3 u_valley_map_origin = vec3(0.0, 56.0, 0.0);
         uniform float u_valley_map_span = 2048.0;
-        uniform sampler2D u_valley_terrain_map : filter_linear, repeat_clamp;
+        uniform sampler2D u_valley_terrain_map : filter_linear, repeat_disable;
         uniform sampler2D depth_texture : hint_depth_texture, filter_nearest;
 
         varying vec3 v_world_position;
@@ -929,15 +936,10 @@ public partial class VolumetricCloudRenderer : Node3D
             vec3 rayOrigin = v_camera_position;
             vec3 rayDir = normalize(v_world_position - rayOrigin);
 
-            float sceneDepth = texture(depth_texture, SCREEN_UV).r;
-            vec4 sceneView = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, sceneDepth, 1.0);
-            vec3 sceneWorld = (INV_VIEW_MATRIX * vec4(sceneView.xyz / sceneView.w, 1.0)).xyz;
-            float sceneDist = length(sceneWorld - rayOrigin);
-
             float vBottom = u_valley_cloud_altitude;
             float vTop = u_valley_cloud_altitude + u_valley_cloud_thickness;
             float tNear = 0.0;
-            float tFar = min(sceneDist, 980.0);
+            float tFar = 980.0;
             if (abs(rayDir.y) > 0.002) {
                 float tb = (vBottom - rayOrigin.y) / rayDir.y;
                 float tt = (vTop - rayOrigin.y) / rayDir.y;
@@ -950,8 +952,20 @@ public partial class VolumetricCloudRenderer : Node3D
                 discard;
             }
 
+            float sceneDepth = texture(depth_texture, SCREEN_UV).r;
+            vec4 sceneView = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, sceneDepth, 1.0);
+            vec3 sceneWorld = (INV_VIEW_MATRIX * vec4(sceneView.xyz / sceneView.w, 1.0)).xyz;
+            float sceneDist = length(sceneWorld - rayOrigin);
+            if (tNear >= sceneDist) {
+                discard;
+            }
+            tFar = min(tFar, sceneDist);
+            if (tNear >= tFar || tFar <= 0.5) {
+                discard;
+            }
+
             float marchLen = min(tFar - tNear, 280.0);
-            const int numSteps = 20;
+            const int numSteps = 12;
             float stepSize = marchLen / float(numSteps);
             float jitter = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
             vec3 curPos = rayOrigin + rayDir * (tNear + stepSize * jitter);

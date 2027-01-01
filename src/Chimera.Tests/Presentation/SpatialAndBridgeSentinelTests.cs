@@ -327,4 +327,56 @@ public class SpatialAndBridgeSentinelTests
         Assert.Contains(receivedMeshes, m => m.Coord == new ChunkCoord(1, 0, 0));
         Assert.Contains(receivedMeshes, m => m.Coord == new ChunkCoord(2, 0, 0));
     }
+
+    [Fact]
+    public void SpatialSentinel_SurfaceWorldStreamer_SpreadsWideSurfaceBandOverDepthWhenFlying_ZeroGc()
+    {
+        var config = new WorldConfig(
+            seed: 0x03249654F4F44954UL,
+            renderDistanceChunks: 4,
+            surfaceBandBelowChunks: 2,
+            surfaceBandAboveChunks: 3,
+            surfaceSpreadExtraChunks: 2);
+        var streamer = new VoxelChunkStreamer(config);
+        streamer.SetSurfaceChunkSampler((_, _) => 4, bandMarginChunks: 0);
+
+        // 1. Player flying high above ground at chunk Y = 22 (surface at Y = 4)
+        streamer.UpdateCenter(0, 22, 0, minChunkY: -6, maxChunkY: 26);
+
+        int maxHorizDistSq = 0;
+        int minQueuedY = int.MaxValue;
+        int maxQueuedY = int.MinValue;
+        int count = 0;
+
+        while (streamer.TryGetNextChunkToLoad(out ChunkCoord coord))
+        {
+            count++;
+            int hSq = (coord.X * coord.X) + (coord.Z * coord.Z);
+            if (hSq > maxHorizDistSq) maxHorizDistSq = hSq;
+            if (coord.Y < minQueuedY) minQueuedY = coord.Y;
+            if (coord.Y > maxQueuedY) maxQueuedY = coord.Y;
+        }
+
+        Assert.True(count > 0);
+        // Surface-spread expands horizontally beyond base RenderDistance (4^2 = 16 -> up to 6^2 = 36)
+        Assert.True(maxHorizDistSq >= 25, $"Expected wide horizontal surface-spread (>= 5 chunks radius), got maxHorizDistSq={maxHorizDistSq}.");
+        // Deep underground (cy < 2) and empty sky (cy > 7) are skipped when above ground
+        Assert.True(minQueuedY >= 2, $"Expected deep underground chunks skipped above ground, got minQueuedY={minQueuedY}.");
+        Assert.True(maxQueuedY <= 7, $"Expected empty high sky chunks skipped above ground, got maxQueuedY={maxQueuedY}.");
+
+        // 2. Descending underground unlocks deep subterranean layers around player depth
+        streamer.UpdateCenter(0, -3, 0, minChunkY: -6, maxChunkY: 26);
+        Assert.True(streamer.TryGetNextChunkToLoad(out ChunkCoord firstUg));
+        Assert.Equal(new ChunkCoord(0, -3, 0), firstUg);
+
+        // 3. Steady-state 0-byte GC verification
+        while (streamer.TryGetNextChunkToLoad(out ChunkCoord c)) streamer.MarkChunkLoaded(c);
+        streamer.UpdateCenter(1, 22, 0, minChunkY: -6, maxChunkY: 26);
+        while (streamer.TryGetNextChunkToLoad(out ChunkCoord c)) streamer.MarkChunkLoaded(c);
+
+        long gcBefore = GC.GetAllocatedBytesForCurrentThread();
+        streamer.UpdateCenter(2, 22, 0, minChunkY: -6, maxChunkY: 26);
+        long gcAfter = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(0L, gcAfter - gcBefore);
+    }
 }

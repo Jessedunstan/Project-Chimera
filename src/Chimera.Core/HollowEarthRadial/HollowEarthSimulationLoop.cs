@@ -2,6 +2,7 @@ using System;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Threading;
 using Chimera.Core.Ecology;
 using Chimera.Core.Ecology.FoodWeb;
 using Chimera.Core.Macro.Materials;
@@ -343,6 +344,28 @@ public sealed class HollowEarthSimulationLoop
     private const float GrazerMoveSpeed = 2.6f;
     private const float PredatorMoveSpeed = 3.8f;
     private const int DefaultStructuralScanRadius = 6;
+    private const int PendingScanRingCapacity = 16;
+    private const int MaxSlumpScanRadius = RadialStructuralScanner.MaxLocalBoxRadius;
+    private const int MaxSlumpScratchCapacity = ((MaxSlumpScanRadius * 2) + 1) * ((MaxSlumpScanRadius * 2) + 1) * ((MaxSlumpScanRadius * 2) + 1);
+    private const int MaxSlumpFallSteps = 32;
+    private const int MaxSlumpColumnCascadeSteps = 16;
+
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
+    private struct PendingScanEntry
+    {
+        public int X;
+        public int Y;
+        public int Z;
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
+    private struct SoilSlumpCandidate
+    {
+        public int X;
+        public int Y;
+        public int Z;
+        public float GravityProjection;
+    }
 
     public HollowSphereWorld? HollowWorld { get; }
     public PlanetoidWorld? Planetoid { get; }
@@ -370,6 +393,14 @@ public sealed class HollowEarthSimulationLoop
     public int TotalKineticStrikes { get; private set; }
     public int TotalCaveInsTriggered { get; private set; }
     public int LastStructuralScanCount { get; private set; }
+    public int PendingStructuralScanCount => _pendingScanCount;
+
+    /// <summary>
+    /// Monotonically incremented whenever <see cref="TryMineVoxel"/>, <see cref="TryPlaceVoxel"/>,
+    /// <see cref="RadialStructuralScanner"/>, radial granular soil slump, or fluid breach mutates any voxel.
+    /// Lock-free readable for Presentation ground-revalidation.
+    /// </summary>
+    public ulong VoxelMutationEpoch => Volatile.Read(ref _voxelMutationEpoch);
 
     private readonly HollowSphereConfig _hollowConfig;
     private readonly PlanetoidConfig _planetoidConfig;
@@ -390,10 +421,11 @@ public sealed class HollowEarthSimulationLoop
     private readonly RadialCrystalBossNode[] _crystalBossNodes = new RadialCrystalBossNode[MaxCrystalBossWeakpoints];
     private RadialCrystalBossShockwave _crystalBossShockwave;
 
-    private bool _pendingStructuralScan;
-    private int _pendingScanX;
-    private int _pendingScanY;
-    private int _pendingScanZ;
+    private readonly PendingScanEntry[] _pendingScanRing = new PendingScanEntry[PendingScanRingCapacity];
+    private int _pendingScanHead;
+    private int _pendingScanCount;
+    private readonly SoilSlumpCandidate[] _slumpScratch = new SoilSlumpCandidate[MaxSlumpScratchCapacity];
+    private ulong _voxelMutationEpoch;
 
     public ref RadialBodyState PlayerBody => ref _playerBody;
     public ref readonly RadialFlyingMountState FlyingMount => ref _flyingMount;
@@ -969,7 +1001,14 @@ public sealed class HollowEarthSimulationLoop
             {
                 FluidSimulator.SetAir(worldX, worldY, worldZ);
             }
+            IncrementVoxelMutationEpoch();
             ScheduleStructuralScan(worldX, worldY, worldZ);
+            int slumped = RunRadialGranularSoilSlump(worldX, worldY, worldZ, scanRadius: 2);
+            if (slumped > 0)
+            {
+                TotalCaveInsTriggered += slumped;
+                LastStructuralScanCount = slumped;
+            }
             TotalVoxelsMined++;
         }
 
@@ -1019,6 +1058,7 @@ public sealed class HollowEarthSimulationLoop
         {
             FluidSimulator.SetSolid(worldX, worldY, worldZ, material);
         }
+        IncrementVoxelMutationEpoch();
         ScheduleStructuralScan(worldX, worldY, worldZ);
         TotalVoxelsPlaced++;
         return true;
@@ -1059,7 +1099,10 @@ public sealed class HollowEarthSimulationLoop
 
         byte clampedDepth = Math.Clamp(depth, (byte)1, (byte)7);
         FluidSimulator.AddWater(worldX, worldY, worldZ, clampedDepth);
-        World.SetVoxel(worldX, worldY, worldZ, Voxel.CreateFluid(MaterialId.LiquidWater, temperatureK: 294, bioluminescence: 48, fluidVolume: (byte)(clampedDepth * 36)));
+        if (World.SetVoxel(worldX, worldY, worldZ, Voxel.CreateFluid(MaterialId.LiquidWater, temperatureK: 294, bioluminescence: 48, fluidVolume: (byte)(clampedDepth * 36))))
+        {
+            IncrementVoxelMutationEpoch();
+        }
         return true;
     }
 
@@ -1231,12 +1274,20 @@ public sealed class HollowEarthSimulationLoop
         }
 
         LastStructuralScanCount = count;
-        if (count > 0)
+        if (count > 0 || StructuralScanner.LastScanCollapsedCount > 0)
         {
-            TotalCaveInsTriggered += count;
+            IncrementVoxelMutationEpoch();
         }
 
-        return count;
+        int slumpedCount = RunRadialGranularSoilSlump(originX, originY, originZ, clampedRadius);
+        int totalEvents = count + slumpedCount;
+        LastStructuralScanCount = totalEvents;
+        if (totalEvents > 0)
+        {
+            TotalCaveInsTriggered += totalEvents;
+        }
+
+        return totalEvents;
     }
 
     /// <summary>
@@ -1571,7 +1622,10 @@ public sealed class HollowEarthSimulationLoop
             Voxel existing = World.GetVoxel(breach.X, breach.Y, breach.Z);
             if (existing.IsSolid && existing.Material != MaterialId.RockSlade)
             {
-                World.SetVoxel(breach.X, breach.Y, breach.Z, Voxel.Air);
+                if (World.SetVoxel(breach.X, breach.Y, breach.Z, Voxel.Air))
+                {
+                    IncrementVoxelMutationEpoch();
+                }
                 ScheduleStructuralScan(breach.X, breach.Y, breach.Z);
             }
         }
@@ -1586,13 +1640,14 @@ public sealed class HollowEarthSimulationLoop
             int scanX = input.UseExplicitTarget ? input.TargetX : (int)MathF.Floor(_playerBody.Position.X);
             int scanY = input.UseExplicitTarget ? input.TargetY : (int)MathF.Floor(_playerBody.Position.Y);
             int scanZ = input.UseExplicitTarget ? input.TargetZ : (int)MathF.Floor(_playerBody.Position.Z);
-            caveInCount = TriggerStructuralScan(scanX, scanY, scanZ, DefaultStructuralScanRadius);
-            _pendingStructuralScan = false;
+            caveInCount += TriggerStructuralScan(scanX, scanY, scanZ, DefaultStructuralScanRadius);
         }
-        else if (_pendingStructuralScan)
+        while (_pendingScanCount > 0)
         {
-            caveInCount = TriggerStructuralScan(_pendingScanX, _pendingScanY, _pendingScanZ, DefaultStructuralScanRadius);
-            _pendingStructuralScan = false;
+            PendingScanEntry entry = _pendingScanRing[_pendingScanHead];
+            _pendingScanHead = (_pendingScanHead + 1) % PendingScanRingCapacity;
+            _pendingScanCount--;
+            caveInCount += TriggerStructuralScan(entry.X, entry.Y, entry.Z, DefaultStructuralScanRadius);
         }
 
         ulong stateHash = ComputeDeterministicStateHash(microTickIndex);
@@ -2067,12 +2122,397 @@ public sealed class HollowEarthSimulationLoop
         return false;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void IncrementVoxelMutationEpoch()
+    {
+        Volatile.Write(ref _voxelMutationEpoch, Volatile.Read(ref _voxelMutationEpoch) + 1UL);
+    }
+
     private void ScheduleStructuralScan(int x, int y, int z)
     {
-        _pendingStructuralScan = true;
-        _pendingScanX = x;
-        _pendingScanY = y;
-        _pendingScanZ = z;
+        for (int i = 0; i < _pendingScanCount; i++)
+        {
+            int idx = (_pendingScanHead + i) % PendingScanRingCapacity;
+            if (_pendingScanRing[idx].X == x &&
+                _pendingScanRing[idx].Y == y &&
+                _pendingScanRing[idx].Z == z)
+            {
+                return;
+            }
+        }
+
+        if (_pendingScanCount < PendingScanRingCapacity)
+        {
+            int tail = (_pendingScanHead + _pendingScanCount) % PendingScanRingCapacity;
+            _pendingScanRing[tail] = new PendingScanEntry { X = x, Y = y, Z = z };
+            _pendingScanCount++;
+        }
+        else
+        {
+            _pendingScanRing[_pendingScanHead] = new PendingScanEntry { X = x, Y = y, Z = z };
+            _pendingScanHead = (_pendingScanHead + 1) % PendingScanRingCapacity;
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void ResolveLocalGravityCenterAndSign(Vector3 worldPos, out Vector3 gCenter, out float gSign)
+    {
+        if (HasFloatingPlanetoids)
+        {
+            _planetoidField.EvaluateGravity(worldPos, out _, out _, out int domIdx);
+            if (domIdx >= 0)
+            {
+                gCenter = _planetoidField.GetEntry(domIdx).Center;
+                gSign = -1.0f;
+                return;
+            }
+        }
+
+        gCenter = SphereCenter;
+        gSign = GravitySign;
+    }
+
+    /// <summary>
+    /// Zero-allocation radial granular soil slump/cascade pass parameterized by local radial gravity
+    /// <c>gDir</c> (e.g. <c>-Normalize(pos)</c> for inward planetoids or <c>+Normalize(pos - SphereCenter)</c>
+    /// for outward hollow shells). Slumps unsupported <see cref="MaterialCategory.Soil"/> columns radially
+    /// into dug-out pits so dirt never hovers.
+    /// </summary>
+    public int RunRadialGranularSoilSlump(int originX, int originY, int originZ, int scanRadius = DefaultStructuralScanRadius)
+    {
+        int r = Math.Clamp(scanRadius, 1, MaxSlumpScanRadius);
+        Vector3 originCenter = new(originX + 0.5f, originY + 0.5f, originZ + 0.5f);
+        ResolveLocalGravityCenterAndSign(originCenter, out Vector3 originGCenter, out float originGSign);
+        Vector3 originGDir = RadialStructuralScanner.ComputeRadialGravityDirection(originCenter, originGCenter, originGSign);
+
+        int candidateCount = 0;
+        ChunkCoord cachedCoord = new(int.MinValue, 0, 0);
+        VoxelChunk? cachedChunk = null;
+
+        for (int wz = originZ - r; wz <= originZ + r; wz++)
+        {
+            for (int wy = originY - r; wy <= originY + r; wy++)
+            {
+                for (int wx = originX - r; wx <= originX + r; wx++)
+                {
+                    Voxel v = ReadVoxelFast(wx, wy, wz, ref cachedCoord, ref cachedChunk, out bool chunkLoaded);
+                    if (!chunkLoaded || !v.IsSolid || MaterialRegistry.GetCategory(v.Material) != MaterialCategory.Soil)
+                    {
+                        continue;
+                    }
+
+                    if (candidateCount < _slumpScratch.Length)
+                    {
+                        Vector3 p = new(wx + 0.5f, wy + 0.5f, wz + 0.5f);
+                        _slumpScratch[candidateCount++] = new SoilSlumpCandidate
+                        {
+                            X = wx,
+                            Y = wy,
+                            Z = wz,
+                            GravityProjection = Vector3.Dot(p - originCenter, originGDir)
+                        };
+                    }
+                }
+            }
+        }
+
+        int totalSlumped = 0;
+        if (candidateCount > 1)
+        {
+            SortSlumpCandidatesByProjectionDescending(_slumpScratch.AsSpan(0, candidateCount));
+        }
+
+        for (int i = 0; i < candidateCount; i++)
+        {
+            SoilSlumpCandidate c = _slumpScratch[i];
+            if (TrySlumpSingleSoilVoxel(c.X, c.Y, c.Z))
+            {
+                totalSlumped++;
+                totalSlumped += CascadeSoilColumnUpward(c.X, c.Y, c.Z, -originGDir, MaxSlumpColumnCascadeSteps);
+            }
+        }
+
+        // Also check directly above the origin along -originGDir in case a tall soil column extends beyond scanRadius.
+        totalSlumped += CascadeSoilColumnUpward(originX, originY, originZ, -originGDir, r + MaxSlumpColumnCascadeSteps);
+
+        if (totalSlumped > 0)
+        {
+            IncrementVoxelMutationEpoch();
+        }
+
+        return totalSlumped;
+    }
+
+    private int CascadeSoilColumnUpward(int startX, int startY, int startZ, Vector3 upDir, int maxSteps)
+    {
+        InitSlumpDda(upDir, out int stepX, out int stepY, out int stepZ,
+            out float tMaxX, out float tMaxY, out float tMaxZ,
+            out float tDeltaX, out float tDeltaY, out float tDeltaZ);
+
+        int vx = startX;
+        int vy = startY;
+        int vz = startZ;
+        int moved = 0;
+
+        for (int s = 0; s < maxSteps; s++)
+        {
+            StepSlumpDda(ref vx, ref vy, ref vz, stepX, stepY, stepZ,
+                ref tMaxX, ref tMaxY, ref tMaxZ, tDeltaX, tDeltaY, tDeltaZ);
+
+            if (!IsWorldEditInBounds(vx, vy, vz))
+            {
+                break;
+            }
+
+            if (TrySlumpSingleSoilVoxel(vx, vy, vz))
+            {
+                moved++;
+            }
+        }
+
+        return moved;
+    }
+
+    private bool TrySlumpSingleSoilVoxel(int vx, int vy, int vz)
+    {
+        Voxel current = World.GetVoxel(vx, vy, vz);
+        if (!current.IsSolid || MaterialRegistry.GetCategory(current.Material) != MaterialCategory.Soil)
+        {
+            return false;
+        }
+
+        Vector3 startCenter = new(vx + 0.5f, vy + 0.5f, vz + 0.5f);
+        ResolveLocalGravityCenterAndSign(startCenter, out Vector3 gCenter, out float gSign);
+        Vector3 gDir = RadialStructuralScanner.ComputeRadialGravityDirection(startCenter, gCenter, gSign);
+
+        InitSlumpDda(gDir, out int stepX, out int stepY, out int stepZ,
+            out float tMaxX, out float tMaxY, out float tMaxZ,
+            out float tDeltaX, out float tDeltaY, out float tDeltaZ);
+
+        int cx = vx;
+        int cy = vy;
+        int cz = vz;
+        int landX = vx;
+        int landY = vy;
+        int landZ = vz;
+        bool foundOpenBelow = false;
+
+        ChunkCoord cachedCoord = new(int.MinValue, 0, 0);
+        VoxelChunk? cachedChunk = null;
+
+        for (int s = 0; s < MaxSlumpFallSteps; s++)
+        {
+            StepSlumpDda(ref cx, ref cy, ref cz, stepX, stepY, stepZ,
+                ref tMaxX, ref tMaxY, ref tMaxZ, tDeltaX, tDeltaY, tDeltaZ);
+
+            if (!IsWorldEditInBounds(cx, cy, cz))
+            {
+                break;
+            }
+
+            if (gSign < 0.0f)
+            {
+                Vector3 cCenter = new(cx + 0.5f, cy + 0.5f, cz + 0.5f);
+                if (Vector3.Dot(cCenter - gCenter, gDir) > 0.0f)
+                {
+                    break;
+                }
+            }
+
+            Voxel nv = ReadVoxelFast(cx, cy, cz, ref cachedCoord, ref cachedChunk, out bool chunkLoaded);
+            if (!chunkLoaded)
+            {
+                break;
+            }
+
+            if (nv.IsSolid)
+            {
+                break;
+            }
+
+            foundOpenBelow = true;
+            landX = cx;
+            landY = cy;
+            landZ = cz;
+        }
+
+        if (!foundOpenBelow || (landX == vx && landY == vy && landZ == vz))
+        {
+            return false;
+        }
+
+        Voxel displacedTarget = World.GetVoxel(landX, landY, landZ);
+        bool displacedWasFluid = displacedTarget.IsFluid;
+        Voxel backfill = displacedWasFluid ? displacedTarget : Voxel.Air;
+
+        World.SetVoxel(vx, vy, vz, in backfill);
+        World.SetVoxel(landX, landY, landZ, in current);
+
+        if (FluidSimulator.InBounds(vx, vy, vz))
+        {
+            if (displacedWasFluid)
+            {
+                byte fluidDepth = (byte)Math.Clamp((displacedTarget.FluidVolume + 35) / 36, 1, 7);
+                FluidSimulator.AddWater(vx, vy, vz, fluidDepth);
+            }
+            else
+            {
+                FluidSimulator.SetAir(vx, vy, vz);
+            }
+        }
+
+        if (FluidSimulator.InBounds(landX, landY, landZ))
+        {
+            FluidSimulator.SetSolid(landX, landY, landZ, current.Material);
+        }
+
+        return true;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private Voxel ReadVoxelFast(int wx, int wy, int wz, ref ChunkCoord cachedCoord, ref VoxelChunk? cachedChunk, out bool chunkLoaded)
+    {
+        ChunkCoord cc = VoxelWorld.WorldToChunk(wx, wy, wz, out int lx, out int ly, out int lz);
+        if (!cc.Equals(cachedCoord))
+        {
+            cachedCoord = cc;
+            World.TryGetChunk(cc, out cachedChunk);
+        }
+
+        if (cachedChunk == null)
+        {
+            chunkLoaded = !World.StreamsChunks;
+            return Voxel.Air;
+        }
+
+        chunkLoaded = true;
+        return cachedChunk.GetVoxel(lx, ly, lz);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void InitSlumpDda(
+        Vector3 dir,
+        out int stepX, out int stepY, out int stepZ,
+        out float tMaxX, out float tMaxY, out float tMaxZ,
+        out float tDeltaX, out float tDeltaY, out float tDeltaZ)
+    {
+        if (MathF.Abs(dir.X) > 1e-6f)
+        {
+            stepX = dir.X > 0.0f ? 1 : -1;
+            tDeltaX = MathF.Abs(1.0f / dir.X);
+            tMaxX = 0.5f * tDeltaX;
+        }
+        else
+        {
+            stepX = 0;
+            tDeltaX = float.PositiveInfinity;
+            tMaxX = float.PositiveInfinity;
+        }
+
+        if (MathF.Abs(dir.Y) > 1e-6f)
+        {
+            stepY = dir.Y > 0.0f ? 1 : -1;
+            tDeltaY = MathF.Abs(1.0f / dir.Y);
+            tMaxY = 0.5f * tDeltaY;
+        }
+        else
+        {
+            stepY = 0;
+            tDeltaY = float.PositiveInfinity;
+            tMaxY = float.PositiveInfinity;
+        }
+
+        if (MathF.Abs(dir.Z) > 1e-6f)
+        {
+            stepZ = dir.Z > 0.0f ? 1 : -1;
+            tDeltaZ = MathF.Abs(1.0f / dir.Z);
+            tMaxZ = 0.5f * tDeltaZ;
+        }
+        else
+        {
+            stepZ = 0;
+            tDeltaZ = float.PositiveInfinity;
+            tMaxZ = float.PositiveInfinity;
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void StepSlumpDda(
+        ref int vx, ref int vy, ref int vz,
+        int stepX, int stepY, int stepZ,
+        ref float tMaxX, ref float tMaxY, ref float tMaxZ,
+        float tDeltaX, float tDeltaY, float tDeltaZ)
+    {
+        if (tMaxX <= tMaxY && tMaxX <= tMaxZ)
+        {
+            vx += stepX;
+            tMaxX += tDeltaX;
+        }
+        else if (tMaxY <= tMaxZ)
+        {
+            vy += stepY;
+            tMaxY += tDeltaY;
+        }
+        else
+        {
+            vz += stepZ;
+            tMaxZ += tDeltaZ;
+        }
+    }
+
+    private static void SortSlumpCandidatesByProjectionDescending(Span<SoilSlumpCandidate> items)
+    {
+        QuickSortSlumpDescending(items, 0, items.Length - 1);
+    }
+
+    private static void QuickSortSlumpDescending(Span<SoilSlumpCandidate> items, int left, int right)
+    {
+        while (left < right)
+        {
+            if (right - left <= 16)
+            {
+                for (int i = left + 1; i <= right; i++)
+                {
+                    SoilSlumpCandidate key = items[i];
+                    int j = i - 1;
+                    while (j >= left && items[j].GravityProjection < key.GravityProjection)
+                    {
+                        items[j + 1] = items[j];
+                        j--;
+                    }
+                    items[j + 1] = key;
+                }
+                return;
+            }
+
+            int mid = left + ((right - left) >> 1);
+            float pivot = items[mid].GravityProjection;
+            int iPtr = left;
+            int jPtr = right;
+
+            while (iPtr <= jPtr)
+            {
+                while (items[iPtr].GravityProjection > pivot) iPtr++;
+                while (items[jPtr].GravityProjection < pivot) jPtr--;
+                if (iPtr <= jPtr)
+                {
+                    (items[iPtr], items[jPtr]) = (items[jPtr], items[iPtr]);
+                    iPtr++;
+                    jPtr--;
+                }
+            }
+
+            if (jPtr - left < right - iPtr)
+            {
+                if (left < jPtr) QuickSortSlumpDescending(items, left, jPtr);
+                left = iPtr;
+            }
+            else
+            {
+                if (iPtr < right) QuickSortSlumpDescending(items, iPtr, right);
+                right = jPtr;
+            }
+        }
     }
 
     private static bool CapsuleOverlapsVoxel(in RadialBodyState body, int vx, int vy, int vz)
