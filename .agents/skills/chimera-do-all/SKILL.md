@@ -13,9 +13,10 @@ When the user says **"DO ALL"**, Antigravity executes an autonomous sprint relay
    - Read the current backlog order and determine the currently active milestone $N$.
 2. **Sprint Formulation & Execution (TEST SEED `3249654f4f44954` Exclusive — Incident #067):**
    - Define a clear, scoped vertical sprint for Milestone $N$ targeting the real **TEST SEED (`3249654f4f44954`)** world (Design Labs are permanently eradicated and banned).
+   - **Requirements-First & Bi-Directional Sim ↔ 3D Model Parity:** Before creating ANY 3D item, feature, or placeholder, run `/gap-analysis` and register its full interaction contract in `docs/requirements/REQUIREMENTS_LATTICE.json` + `REQ_*.md`. Building a sim feature MUST include its detailed 3D voxel/micro-voxel models; building a 3D model MUST include its Core sim.
    - Implement the Core contract + unit tests (pure C#, 0 alloc).
-   - Implement the Godot presentation / consumer (`MainWorld*.cs` per `docs/MAINWORLD_FILE_MAP.md` + `/test <id>` waypoint if applicable).
-   - Run tests (`dotnet test Chimera.sln`) and capture visual proof screenshot to `TESTS/proofs/<feature>/`.
+   - Implement the Godot presentation / consumer + accurate 3D models (`MainWorld*.cs` per `docs/MAINWORLD_FILE_MAP.md` + `MicroVoxelItemCatalog.cs` + `/test <id>` waypoint if applicable).
+   - Run tests (`dotnet test Chimera.sln`) and **ALWAYS** run a real-interaction automated bot (`scripts/capture_scene_proof.ps1` / `scripts/patrol_moondream_vision_critic.ps1`) that **physically presses keys, clicks UI/buttons, types real commands, and moves/collides** in `TEST SEED 3249654f4f44954` (no direct internal handler shortcuts), captures fresh screenshots to `TESTS/proofs/<feature>/` in the same pass, inspects them via `read_file`, and passes a **Hostile Anti-Cheat Monitor Subagent** (`EnableWriteTools: false`) auditing the bot script, logs, and screenshots for shortcuts or cheating before declaring Milestone $N$ done.
 3. **Completion & Convergence Audit:**
    - Audit whether Milestone $N$ is 100% complete and satisfies its Definition of Done.
    - Confirm explicitly: *"Sprint for Milestone N complete. No additional sprint required for Milestone N."*
