@@ -73,6 +73,7 @@ public partial class MainWorld
 
     private bool _isRadialHollowEarthMode;
     private bool _autoCaptureRadialHollowEarthProof;
+    private bool _autoCaptureRadialFlightDigProof;
     private bool _radialHollowInitialized;
     private bool _radialOverworldIsolationApplied;
     private bool _radialOverworldIsolationDirty = true;

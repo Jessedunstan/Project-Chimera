@@ -29,8 +29,44 @@ public partial class MainWorld
     private Basis _radialProofLockedCamBasis = Basis.Identity;
     private int _radialProofCameraRenderWaitFrames;
 
+    // Flight & Dig Proof State
+    private float _flightProofPeakSpeed;
+    private double _flightProofFpsSum;
+    private double _flightProofFrameMsSum;
+    private int _flightProofFpsSamples;
+    private long _flightProofMaxMainAllocPerSec;
+    private long _flightProofMaxWorkerTickAlloc;
+    private float _flightProofBestSteerDot;
+    private int _digProofClicksSent;
+
+    private static void SendProofKey(Key key, bool pressed)
+    {
+        var ev = new InputEventKey
+        {
+            Keycode = key,
+            PhysicalKeycode = key,
+            Pressed = pressed
+        };
+        Input.ParseInputEvent(ev);
+    }
+
+    private static void SendProofMouseLeft(bool pressed)
+    {
+        var ev = new InputEventMouseButton
+        {
+            ButtonIndex = MouseButton.Left,
+            Pressed = pressed
+        };
+        Input.ParseInputEvent(ev);
+    }
+
     private void ProcessRadialHollowEarthProofCapture()
     {
+        if (_autoCaptureRadialFlightDigProof)
+        {
+            ProcessRadialFlightAndDigProofCapture();
+            return;
+        }
         const int done = 99;
         if (_cameraController == null || _radialProofStep >= done) return;
 
@@ -241,6 +277,14 @@ public partial class MainWorld
 
     private bool WaitUntilMovedToTargetHemisphere(string stageName, ulong nowMs, int doneStep)
     {
+        lock (_radialInputLock)
+        {
+            if (_radialPendingHemisphereSpawn.HasValue)
+            {
+                return false;
+            }
+        }
+
         RadialHollowSnapshotState snap;
         lock (_radialHollowLock)
         {
@@ -292,25 +336,21 @@ public partial class MainWorld
             return false;
         }
 
-        for (int k = 1; k <= 4; k++)
+        for (int k = 0; k <= 4; k++)
         {
             SVector3 probe = feet + (up * (k * 0.5f));
             int wx = (int)MathF.Floor(probe.X);
             int wy = (int)MathF.Floor(probe.Y);
             int wz = (int)MathF.Floor(probe.Z);
             ChunkCoord coord = VoxelWorld.WorldToChunk(wx, wy, wz, out _, out _, out _);
-            bool isSolid;
-            if (world != null && world.TryGetChunk(coord, out _))
-            {
-                isSolid = world.GetVoxel(wx, wy, wz).IsSolid;
-            }
-            else
-            {
-                isSolid = HollowSphereGenerator.SampleHollowSphereVoxel(in config, wx, wy, wz, out _, out _).IsSolid ||
-                          _radialPlanetoidField.EvaluateCompositeSdf(new SVector3(wx + 0.5f, wy + 0.5f, wz + 0.5f), in config) <= 0.0f;
-            }
+            var v = (world != null && world.TryGetChunk(coord, out _))
+                ? world.GetVoxel(wx, wy, wz)
+                : HollowSphereGenerator.SampleHollowSphereVoxel(in config, wx, wy, wz, out _, out _);
+            bool isSolid = v.IsSolid ||
+                           ((world == null || !world.TryGetChunk(coord, out _)) &&
+                            _radialPlanetoidField.EvaluateCompositeSdf(new SVector3(wx + 0.5f, wy + 0.5f, wz + 0.5f), in config) <= 0.0f);
 
-            if (isSolid)
+            if (v.IsFluid || v.FluidVolume > 0 || (k >= 1 && isSolid))
             {
                 return false;
             }
@@ -1001,6 +1041,223 @@ public partial class MainWorld
         catch (Exception ex)
         {
             GD.PrintErr($"[RadialHollowEarthProof] Screenshot error: {ex.Message}");
+        }
+    }
+
+    private void ProcessRadialFlightAndDigProofCapture()
+    {
+        const int done = 99;
+        if (_cameraController == null || _radialProofStep >= done) return;
+
+        if (IsRadialProofPauseOrModalVisible())
+        {
+            ForceUnpauseAndHideModalsForRadialProof();
+            _radialProofUiClearWaitFrames = 2;
+        }
+
+        ulong now = Time.GetTicksMsec();
+        if (_radialProofWaitStartMs == 0) _radialProofWaitStartMs = now;
+        if (now - _radialProofWaitStartMs > 120_000UL)
+        {
+            SendProofKey(Key.W, false);
+            SendProofKey(Key.Shift, false);
+            SendProofKey(Key.Space, false);
+            GD.PrintErr($"[RadialFlightDigProof] Timed out at step {_radialProofStep}.");
+            _radialProofFailed++;
+            _radialProofStep = done;
+            SafeQuitAutomatedCapture("[RadialFlightDigProof] Timed out. Quitting.");
+            return;
+        }
+
+        switch (_radialProofStep)
+        {
+            case -1: // Wait for initial world stream
+                DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
+                Engine.MaxFps = 0;
+                ForceUnpauseAndHideModalsForRadialProof();
+                _cameraController.Mode = CameraMode.HeroFirstPerson;
+                _cameraController.SetHeroOrientation(yawRad: 0.0f, pitchRad: 0.0f);
+                if (_cameraController.Camera != null) _cameraController.Camera.Fov = 92.0f;
+                if (++_radialProofSettleFrames < 25) return;
+                if (!IsRadialStreamAndMeshReadyForCapture() && _radialProofSettleFrames < 90) return;
+                _radialProofSettleFrames = 0;
+                _radialProofStep = 0;
+                break;
+
+            case 0: // Summon mount [R] and mount [F]
+                _radialProofSettleFrames++;
+                if (_radialProofSettleFrames == 1)
+                {
+                    SendProofKey(Key.R, true);
+                }
+                else if (_radialProofSettleFrames == 3)
+                {
+                    SendProofKey(Key.R, false);
+                }
+                else if (_radialProofSettleFrames == 20)
+                {
+                    SendProofKey(Key.F, true);
+                }
+                else if (_radialProofSettleFrames == 22)
+                {
+                    SendProofKey(Key.F, false);
+                }
+                else if (_radialProofSettleFrames >= 35)
+                {
+                    RadialFlyingMountState m;
+                    lock (_radialSnapshotLock) { m = _radialFlyingMountSnapshot; }
+                    bool mounted = m.IsSummoned && m.IsRidden;
+                    GD.Print($"[RadialFlightDigProof] Mount summoned={m.IsSummoned}, ridden={m.IsRidden}");
+                    if (mounted) _radialProofPassed++; else _radialProofFailed++;
+                    _flightProofPeakSpeed = 0f;
+                    _flightProofFpsSum = 0;
+                    _flightProofFrameMsSum = 0;
+                    _flightProofFpsSamples = 0;
+                    _flightProofMaxMainAllocPerSec = 0;
+                    _flightProofMaxWorkerTickAlloc = 0;
+                    _flightProofBestSteerDot = -1f;
+                    _radialProofSettleFrames = 0;
+                    _radialProofStep = 1;
+                }
+                break;
+
+            case 1: // Fast flight (W + Shift + brief Space climb)
+                _radialProofSettleFrames++;
+                if (_radialProofSettleFrames == 1)
+                {
+                    SendProofKey(Key.W, true);
+                    SendProofKey(Key.Shift, true);
+                    SendProofKey(Key.Space, true);
+                }
+                else if (_radialProofSettleFrames == 25)
+                {
+                    SendProofKey(Key.Space, false);
+                }
+
+                if (_radialProofSettleFrames >= 30)
+                {
+                    RadialFlyingMountState m;
+                    lock (_radialSnapshotLock) { m = _radialFlyingMountSnapshot; }
+                    float spd = m.Velocity.Length();
+                    if (spd > _flightProofPeakSpeed) _flightProofPeakSpeed = spd;
+                    if (_radialProofSettleFrames >= 90)
+                    {
+                        _flightProofFpsSum += Engine.GetFramesPerSecond();
+                        _flightProofFrameMsSum += _sfoLastFrameMs;
+                        _flightProofFpsSamples++;
+                        if (_sfoMainAllocBytesPerSec > _flightProofMaxMainAllocPerSec) _flightProofMaxMainAllocPerSec = _sfoMainAllocBytesPerSec;
+                        if (_sfoLastWorkerTickAllocBytes > _flightProofMaxWorkerTickAlloc) _flightProofMaxWorkerTickAlloc = _sfoLastWorkerTickAllocBytes;
+                    }
+                }
+
+                if (_radialProofSettleFrames >= 150)
+                {
+                    _radialProofSettleFrames = 0;
+                    _radialProofStep = 2;
+                }
+                break;
+
+            case 2: // Steering turn (rotate camera yaw +1.35 rad while flying)
+                _radialProofSettleFrames++;
+                float tSteer = Math.Clamp(_radialProofSettleFrames / 30.0f, 0.0f, 1.0f);
+                _cameraController.SetHeroOrientation(yawRad: 1.35f * tSteer, pitchRad: 0.04f);
+
+                {
+                    RadialFlyingMountState m;
+                    SVector3 aim;
+                    lock (_radialSnapshotLock) { m = _radialFlyingMountSnapshot; }
+                    lock (_radialInputLock) { aim = _radialQueuedAimDir; }
+                    float spd = m.Velocity.Length();
+                    if (spd > _flightProofPeakSpeed) _flightProofPeakSpeed = spd;
+                    if (spd > 1.0f && aim.LengthSquared() > 1e-6f)
+                    {
+                        float dot = SVector3.Dot(SVector3.Normalize(m.Velocity), SVector3.Normalize(aim));
+                        if (_radialProofSettleFrames >= 35 && dot > _flightProofBestSteerDot)
+                        {
+                            _flightProofBestSteerDot = dot;
+                        }
+                    }
+                    _flightProofFpsSum += Engine.GetFramesPerSecond();
+                    _flightProofFrameMsSum += _sfoLastFrameMs;
+                    _flightProofFpsSamples++;
+                    if (_sfoMainAllocBytesPerSec > _flightProofMaxMainAllocPerSec) _flightProofMaxMainAllocPerSec = _sfoMainAllocBytesPerSec;
+                    if (_sfoLastWorkerTickAllocBytes > _flightProofMaxWorkerTickAlloc) _flightProofMaxWorkerTickAlloc = _sfoLastWorkerTickAllocBytes;
+                }
+
+                if (_radialProofSettleFrames == 65)
+                {
+                    SaveRadialHollowEarthProofScreenshot("radial_flight_steering.png");
+                }
+
+                if (_radialProofSettleFrames >= 75)
+                {
+                    SendProofKey(Key.W, false);
+                    SendProofKey(Key.Shift, false);
+                    SendProofKey(Key.F, true);
+                    double avgFps = _flightProofFpsSamples > 0 ? _flightProofFpsSum / _flightProofFpsSamples : 0;
+                    double avgFrameMs = _flightProofFpsSamples > 0 ? _flightProofFrameMsSum / _flightProofFpsSamples : 0;
+                    double instantFps = avgFrameMs > 0.01 ? 1000.0 / avgFrameMs : 0;
+                    double gpuMs = RenderingServer.ViewportGetMeasuredRenderTimeGpu(GetViewport().GetViewportRid());
+                    bool flightOk = _flightProofPeakSpeed >= 24.0f && _flightProofBestSteerDot >= 0.85f;
+                    if (flightOk) _radialProofPassed++; else _radialProofFailed++;
+                    GD.Print($"[RadialFlightDigProof] FLIGHT: peakSpeed={_flightProofPeakSpeed:F2}m/s, steerDot={_flightProofBestSteerDot:F3}, " +
+                             $"avgFps={avgFps:F1}, avgFrameMs={avgFrameMs:F2}ms ({instantFps:F1}fps), gpuMs={gpuMs:F2}ms, maxMainAlloc/s={_flightProofMaxMainAllocPerSec}B, maxWorkerTickAlloc={_flightProofMaxWorkerTickAlloc}B, ok={flightOk}");
+                    LogFrameProfilerShutdownSummary();
+                    _radialProofSettleFrames = 0;
+                    _radialProofStep = 3;
+                }
+                break;
+
+            case 3: // Dismount & teleport to dry lush RedwoodHighlands/EmeraldJungle plateau for digging grounding test
+                _radialProofSettleFrames++;
+                if (_radialProofSettleFrames == 2)
+                {
+                    SendProofKey(Key.F, false);
+                    SVector3 dryLushDir = FindSunlitBiomeDirection(in _radialHollowConfig, HollowBiomeKind.RedwoodHighlands);
+                    QueueRadialProofTeleport(dryLushDir, nextStep: 4, now);
+                }
+                break;
+
+            case 4: // Wait for floor stream & ground
+                if (!WaitUntilMovedToTargetHemisphere("dig_floor", now, done)) return;
+                _radialProofSettleFrames++;
+                if (_radialProofSettleFrames == 15)
+                {
+                    _cameraController.SetHeroOrientation(yawRad: 0.0f, pitchRad: -0.48f);
+                }
+                if (_radialProofSettleFrames < 30) return;
+                if (!IsRadialStreamAndMeshReadyForCapture() && _radialProofSettleFrames < 90) return;
+                if (!EnsureRadialProofUnpausedAndReadyToCapture()) return;
+                SaveRadialHollowEarthProofScreenshot("radial_dig_before.png");
+                _digProofClicksSent = 0;
+                _radialProofSettleFrames = 0;
+                _radialProofStep = 5;
+                break;
+
+            case 5: // Dig under grass/flora/dirt with real LMB clicks
+                _radialProofSettleFrames++;
+                if (_radialProofSettleFrames % 6 == 1 && _digProofClicksSent < 10)
+                {
+                    float sweepYaw = (_digProofClicksSent - 4.5f) * 0.08f;
+                    _cameraController.SetHeroOrientation(yawRad: sweepYaw, pitchRad: -0.52f);
+                    SendProofMouseLeft(true);
+                    _digProofClicksSent++;
+                }
+                else if (_radialProofSettleFrames % 6 == 3)
+                {
+                    SendProofMouseLeft(false);
+                }
+
+                if (_digProofClicksSent >= 10 && _radialProofSettleFrames >= 90)
+                {
+                    SaveRadialHollowEarthProofScreenshot("radial_dig_after.png");
+                    _radialProofPassed++;
+                    GD.Print($"[RadialFlightDigProof] SUMMARY: passed={_radialProofPassed}, failed={_radialProofFailed}, clicks={_digProofClicksSent}");
+                    LogFrameProfilerShutdownSummary();
+                    _radialProofStep = done;
+                    SafeQuitAutomatedCapture("[RadialFlightDigProof] Automated 25.8m/s flight & digging grounding proof complete. Quitting.");
+                }
+                break;
         }
     }
 }

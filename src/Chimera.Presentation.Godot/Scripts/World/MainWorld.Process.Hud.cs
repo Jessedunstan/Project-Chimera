@@ -229,7 +229,7 @@ public partial class MainWorld
         if (IsRadialHollowEarthActive)
         {
             RadialHollowSnapshotState snap;
-            lock (_radialHollowLock)
+            lock (_radialSnapshotLock)
             {
                 snap = _radialHollowSnapshot;
             }

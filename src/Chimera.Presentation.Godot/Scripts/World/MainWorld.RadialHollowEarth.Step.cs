@@ -525,7 +525,7 @@ public partial class MainWorld
             snap = _radialHollowSnapshot;
         }
 
-        if (!_isPaused && !_autoCaptureRadialHollowEarthProof)
+        if (!_isPaused && (!_autoCaptureRadialHollowEarthProof || _autoCaptureRadialFlightDigProof))
         {
             RadialInput input = _cameraController.GetRadialInputIntent(in snap.PlayerBody);
             GVector3 gFwd = _cameraController.RadialForward;

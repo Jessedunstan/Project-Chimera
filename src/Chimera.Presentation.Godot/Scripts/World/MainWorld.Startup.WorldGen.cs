@@ -66,7 +66,8 @@ public partial class MainWorld
             }
             else if (arg.Equals("--radial-hollow-earth", StringComparison.OrdinalIgnoreCase) ||
                      arg.Equals("--capture-radial-hollow-earth-proof", StringComparison.OrdinalIgnoreCase) ||
-                     arg.Equals("--capture-radial-biome-proof", StringComparison.OrdinalIgnoreCase))
+                     arg.Equals("--capture-radial-biome-proof", StringComparison.OrdinalIgnoreCase) ||
+                     arg.Equals("--capture-radial-flight-dig-proof", StringComparison.OrdinalIgnoreCase))
             {
                 _isRadialHollowEarthMode = true;
                 if (arg.Equals("--capture-radial-hollow-earth-proof", StringComparison.OrdinalIgnoreCase))
@@ -77,6 +78,11 @@ public partial class MainWorld
                 {
                     _autoCaptureRadialHollowEarthProof = true;
                     _autoCaptureRadialBiomeProof = true;
+                }
+                else if (arg.Equals("--capture-radial-flight-dig-proof", StringComparison.OrdinalIgnoreCase))
+                {
+                    _autoCaptureRadialHollowEarthProof = true;
+                    _autoCaptureRadialFlightDigProof = true;
                 }
             }
             else if (arg.StartsWith("--spawn-planetoid=", StringComparison.OrdinalIgnoreCase) &&
