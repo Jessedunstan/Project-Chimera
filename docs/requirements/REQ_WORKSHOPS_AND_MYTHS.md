@@ -23,7 +23,8 @@
 
 ## 3. Game-Wide Interactions (Lattice Edges)
 - `ProceduralCreationMythEngine` -> `ProceduralWorkshopDiscoveryEngine` (spheres & multipliers govern reaction affinities and research speed).
-- `ProceduralCreationMythEngine` -> `FaithPowerReservoir` (`DominantFaith` & `FaithPowerMultiplier`).
+- `VoxelWorld` Workshop Adjacency (`ComputeVoxelResonanceBonus`) -> amplifies workshop discovery speed from real surrounding `SacredMaterial`, thermal (`RockObsidian`/`Magma`), and gem blocks.
+- `ProceduralCreationMythEngine` + `DfArtifactWorkshopEngine` (`ComputeArtifactFaithSurge`) -> surges `FaithPowerReservoir` for `DominantFaith` when mythic artifacts are forged.
 - `ProceduralWorkshopDiscoveryEngine` + `Alembic` temperature (`>9000°U`) -> unlocks reactions at 60Hz.
 - `DfArtifactWorkshopEngine` -> `_heroBackpack` (`CraftedArtifact`) + `DwarvenTradeDepotStation` + `_commandChat` log.
 
