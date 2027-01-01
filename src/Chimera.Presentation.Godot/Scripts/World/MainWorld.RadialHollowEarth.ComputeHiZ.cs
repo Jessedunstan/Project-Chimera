@@ -15,13 +15,15 @@ namespace Chimera.Presentation.Godot.World;
 /// </summary>
 public partial class MainWorld
 {
-    private const int HiZFaceSize = 128;
-    private const int HiZMipLevels = 8; // 128 -> 64 -> 32 -> 16 -> 8 -> 4 -> 2 -> 1
+    private const int HiZFaceSize = 512;
+    private const int HiZMipLevels = 10; // 512 -> 256 -> 128 -> 64 -> 32 -> 16 -> 8 -> 4 -> 2 -> 1
     private const int HiZLayerTexels = HiZFaceSize * HiZFaceSize;
     private const int HiZMaxCandidates = FarLodMaxNodes;
 
     private static readonly StringName UniformMacroAlbedoArray = new("u_macro_albedo_array");
     private static readonly StringName UniformMacroNormalArray = new("u_macro_normal_array");
+    private static readonly StringName UniformMacroHeightArray = new("u_macro_height_array");
+    private static readonly StringName UniformMacroFaceSize = new("u_macro_face_size");
     private static readonly StringName UniformHasBakedMacroArrays = new("u_has_baked_macro_arrays");
 
     private bool _radialHiZInitialized;
@@ -43,7 +45,8 @@ public partial class MainWorld
     private readonly byte[][] _hiZSrcByteFaces = CreateHiZSrcByteFaces();
     private readonly byte[] _hiZBakeImgBytesA = new byte[HiZLayerTexels * 4];
     private readonly byte[] _hiZBakeImgBytesN = new byte[HiZLayerTexels * 4];
-    private readonly byte[] _hiZPushConstScratch = new byte[16];
+    private readonly byte[] _hiZBakeImgBytesH = new byte[HiZLayerTexels * 4];
+    private readonly byte[] _hiZPushConstScratch = new byte[32];
     private SVector3 _lastHiZCullCamPos = new(float.NaN, float.NaN, float.NaN);
     private SVector3 _lastHiZCullCamFwd = new(0.0f, 0.0f, -1.0f);
     private int _lastHiZCullNodeCount = -1;
@@ -53,6 +56,7 @@ public partial class MainWorld
     private Rid _rdMacroSrcArray;
     private Rid _rdMacroAlbedoArray;
     private Rid _rdMacroNormalArray;
+    private Rid _rdMacroHeightArray;
     private Rid _rdHiZArray;
     private Rid _rdHiZScratchArray;
     private Rid _rdHiZSampler;
@@ -82,6 +86,7 @@ public partial class MainWorld
 
     private Texture2DArray? _radialBakedMacroAlbedoTexArray;
     private Texture2DArray? _radialBakedMacroNormalTexArray;
+    private Texture2DArray? _radialBakedMacroHeightTexArray;
 
     private static float[][] CreateHiZSrcFloatFaces()
     {
@@ -130,20 +135,28 @@ public partial class MainWorld
         float[] mip0 = _cpuHiZMips[0];
         HollowSphereConfig cfgSnapshot = _radialHollowConfig;
 
-        System.Threading.Tasks.Parallel.For(0, 6, face =>
+        const int stripsPerFace = 8;
+        int rowsPerStrip = HiZFaceSize / stripsPerFace;
+        System.Threading.Tasks.Parallel.For(0, 6 * stripsPerFace, stripIdx =>
         {
+            int face = stripIdx / stripsPerFace;
+            int strip = stripIdx % stripsPerFace;
+            int yStart = strip * rowsPerStrip;
+            int yEnd = strip == stripsPerFace - 1 ? HiZFaceSize : yStart + rowsPerStrip;
+
             SVector3 fn = s_farLodFaceNormals[face];
             SVector3 fu = s_farLodFaceU[face];
             SVector3 fv = s_farLodFaceV[face];
             int layerBase = face * HiZLayerTexels;
             float[] srcFloats = _hiZSrcFloatFaces[face];
+            float invSpan = 2.0f / (HiZFaceSize - 1);
 
-            for (int iy = 0; iy < HiZFaceSize; iy++)
+            for (int iy = yStart; iy < yEnd; iy++)
             {
-                float tv = ((2.0f * (iy + 0.5f)) / HiZFaceSize) - 1.0f;
+                float tv = (iy * invSpan) - 1.0f;
                 for (int ix = 0; ix < HiZFaceSize; ix++)
                 {
-                    float tu = ((2.0f * (ix + 0.5f)) / HiZFaceSize) - 1.0f;
+                    float tu = (ix * invSpan) - 1.0f;
                     SVector3 dir = SVector3.Normalize(fn + (fu * tu) + (fv * tv));
                     float localR = HollowSphereGenerator.EvaluateLocalInnerRadius(in cfgSnapshot, dir);
                     HollowBiomeKind biome = HollowSphereGenerator.EvaluateBiomeAt(in cfgSnapshot, dir, out _, out float moist, out _);
@@ -159,12 +172,11 @@ public partial class MainWorld
                     srcFloats[f4 + 3] = inwardH;
                 }
             }
-
-            Buffer.BlockCopy(srcFloats, 0, _hiZSrcByteFaces[face], 0, _hiZSrcByteFaces[face].Length);
         });
 
         for (int face = 0; face < 6; face++)
         {
+            Buffer.BlockCopy(_hiZSrcFloatFaces[face], 0, _hiZSrcByteFaces[face], 0, _hiZSrcByteFaces[face].Length);
             srcLayers.Add(_hiZSrcByteFaces[face]);
         }
 
@@ -266,6 +278,21 @@ public partial class MainWorld
         _rdMacroAlbedoArray = _hiZRd.TextureCreate(rgbaArrayFmt, new RDTextureView());
         _rdMacroNormalArray = _hiZRd.TextureCreate(rgbaArrayFmt, new RDTextureView());
 
+        var heightArrayFmt = new RDTextureFormat
+        {
+            TextureType = RenderingDevice.TextureType.Type2DArray,
+            Format = RenderingDevice.DataFormat.R32Sfloat,
+            Width = HiZFaceSize,
+            Height = HiZFaceSize,
+            Depth = 1,
+            ArrayLayers = 6,
+            Mipmaps = 1,
+            UsageBits = RenderingDevice.TextureUsageBits.StorageBit |
+                        RenderingDevice.TextureUsageBits.SamplingBit |
+                        RenderingDevice.TextureUsageBits.CanCopyFromBit
+        };
+        _rdMacroHeightArray = _hiZRd.TextureCreate(heightArrayFmt, new RDTextureView());
+
         var hiZFmt = new RDTextureFormat
         {
             TextureType = RenderingDevice.TextureType.Type2DArray,
@@ -336,7 +363,8 @@ public partial class MainWorld
                 MakeRdTextureUniform(0, RenderingDevice.UniformType.SamplerWithTexture, _rdHiZSampler, _rdMacroSrcArray),
                 MakeRdImageUniform(1, _rdMacroAlbedoArray),
                 MakeRdImageUniform(2, _rdMacroNormalArray),
-                MakeRdImageUniform(3, _rdHiZMipLayerSlices[0, f])
+                MakeRdImageUniform(3, _rdHiZMipLayerSlices[0, f]),
+                MakeRdImageUniform(4, _rdMacroHeightArray)
             };
             _rdBakeUniformSets[f] = _hiZRd.UniformSetCreate(bakeUniforms, _rdBakeShader, 0);
 
@@ -388,14 +416,20 @@ public partial class MainWorld
         long cl = _hiZRd.ComputeListBegin();
         _hiZRd.ComputeListBindComputePipeline(cl, _rdBakePipeline);
         uint groups0 = (uint)(HiZFaceSize / 8);
+        float rockStartH = MathF.Max(26.0f, _radialHollowConfig.ReliefAmplitude * 0.55f);
+        float snowStartH = MathF.Max(48.0f, _radialHollowConfig.ReliefAmplitude * 0.88f);
         for (int f = 0; f < 6; f++)
         {
             pu[0] = (uint)f;
             pu[1] = HiZFaceSize;
             pf[2] = _radialHollowConfig.InnerRadius;
             pf[3] = _radialHollowConfig.InnerRadius + 0.35f;
+            pf[4] = rockStartH;
+            pf[5] = snowStartH;
+            pf[6] = 0.0f;
+            pf[7] = 0.0f;
             _hiZRd.ComputeListBindUniformSet(cl, _rdBakeUniformSets[f], 0);
-            _hiZRd.ComputeListSetPushConstant(cl, push, 16);
+            _hiZRd.ComputeListSetPushConstant(cl, push, 32);
             _hiZRd.ComputeListDispatch(cl, groups0, groups0, 1);
         }
 
@@ -443,28 +477,38 @@ public partial class MainWorld
         if (_hiZRd == null) return;
         var albedoImgs = new global::Godot.Collections.Array<Image>();
         var normalImgs = new global::Godot.Collections.Array<Image>();
+        var heightImgs = new global::Godot.Collections.Array<Image>();
         for (int f = 0; f < 6; f++)
         {
             byte[] aBytes = _hiZRd.TextureGetData(_rdMacroAlbedoArray, (uint)f);
             byte[] nBytes = _hiZRd.TextureGetData(_rdMacroNormalArray, (uint)f);
+            byte[] hBytes = _hiZRd.TextureGetData(_rdMacroHeightArray, (uint)f);
             albedoImgs.Add(Image.CreateFromData(HiZFaceSize, HiZFaceSize, false, Image.Format.Rgba8, aBytes));
             normalImgs.Add(Image.CreateFromData(HiZFaceSize, HiZFaceSize, false, Image.Format.Rgba8, nBytes));
+            heightImgs.Add(Image.CreateFromData(HiZFaceSize, HiZFaceSize, false, Image.Format.Rf, hBytes));
         }
         var albedoArr = new Texture2DArray();
         albedoArr.CreateFromImages(albedoImgs);
         var normalArr = new Texture2DArray();
         normalArr.CreateFromImages(normalImgs);
+        var heightArr = new Texture2DArray();
+        heightArr.CreateFromImages(heightImgs);
         _radialBakedMacroAlbedoTexArray = albedoArr;
         _radialBakedMacroNormalTexArray = normalArr;
+        _radialBakedMacroHeightTexArray = heightArr;
     }
 
     private void BakeCpuMacroNormalAlbedoArrays(float[] unusedScratch, global::Godot.Collections.Array<byte[]> srcLayers)
     {
         var albedoImgs = new global::Godot.Collections.Array<Image>();
         var normalImgs = new global::Godot.Collections.Array<Image>();
+        var heightImgs = new global::Godot.Collections.Array<Image>();
         byte[] aBytes = _hiZBakeImgBytesA;
         byte[] nBytes = _hiZBakeImgBytesN;
+        byte[] hBytes = _hiZBakeImgBytesH;
+        Span<float> hFloats = MemoryMarshal.Cast<byte, float>(hBytes.AsSpan());
         float waterTableR = _radialHollowConfig.InnerRadius + 0.35f;
+        float invSpan = 2.0f / (HiZFaceSize - 1);
 
         for (int f = 0; f < 6; f++)
         {
@@ -473,10 +517,12 @@ public partial class MainWorld
 
             for (int y = 0; y < HiZFaceSize; y++)
             {
-                float tv = ((2.0f * (y + 0.5f)) / HiZFaceSize) - 1.0f;
+                float tv = (y * invSpan) - 1.0f;
+                float stepV = (y == 0 || y == HiZFaceSize - 1) ? 0.5f : 1.0f;
                 for (int x = 0; x < HiZFaceSize; x++)
                 {
-                    float tu = ((2.0f * (x + 0.5f)) / HiZFaceSize) - 1.0f;
+                    float tu = (x * invSpan) - 1.0f;
+                    float stepU = (x == 0 || x == HiZFaceSize - 1) ? 0.5f : 1.0f;
                     int idx = (y * HiZFaceSize) + x;
                     int f4 = idx * 4;
                     float localR = layer[f4 + 0];
@@ -492,14 +538,16 @@ public partial class MainWorld
                     float rU = layer[((yU * HiZFaceSize) + x) * 4];
 
                     SVector3 dir = SVector3.Normalize(fn + (fu * tu) + (fv * tv));
-                    float stepM = (4.0f / HiZFaceSize) * MathF.Max(64.0f, localR);
-                    SVector3 nInward = SVector3.Normalize((-dir) + fu * ((rR - rL) / stepM) + fv * ((rU - rD) / stepM));
+                    float baseStepM = (4.0f / (HiZFaceSize - 1)) * MathF.Max(64.0f, localR);
+                    SVector3 nInward = SVector3.Normalize((-dir) + fu * ((rR - rL) / (baseStepM * stepU)) + fv * ((rU - rD) / (baseStepM * stepV)));
                     float slope = 1.0f - Math.Clamp(SVector3.Dot(nInward, -dir), 0.0f, 1.0f);
                     SVector3 rgb = EvaluateFarLodSurfaceColor(
                         biome, localR, waterTableR, inwardH,
                         MathF.Max(26.0f, _radialHollowConfig.ReliefAmplitude * 0.55f),
                         MathF.Max(48.0f, _radialHollowConfig.ReliefAmplitude * 0.88f),
                         moist, slope);
+
+                    hFloats[idx] = localR;
 
                     int b4 = idx * 4;
                     aBytes[b4 + 0] = (byte)Math.Clamp((int)(rgb.X * 255.0f), 0, 255);
@@ -515,24 +563,36 @@ public partial class MainWorld
             }
             albedoImgs.Add(Image.CreateFromData(HiZFaceSize, HiZFaceSize, false, Image.Format.Rgba8, aBytes));
             normalImgs.Add(Image.CreateFromData(HiZFaceSize, HiZFaceSize, false, Image.Format.Rgba8, nBytes));
+            heightImgs.Add(Image.CreateFromData(HiZFaceSize, HiZFaceSize, false, Image.Format.Rf, hBytes));
         }
 
         var albedoArr = new Texture2DArray();
         albedoArr.CreateFromImages(albedoImgs);
         var normalArr = new Texture2DArray();
         normalArr.CreateFromImages(normalImgs);
+        var heightArr = new Texture2DArray();
+        heightArr.CreateFromImages(heightImgs);
         _radialBakedMacroAlbedoTexArray = albedoArr;
         _radialBakedMacroNormalTexArray = normalArr;
+        _radialBakedMacroHeightTexArray = heightArr;
     }
 
     private void ApplyBakedMacroTexturesToFarShellMaterial()
     {
-        if (_radialFarShellMaterial == null || !IsInstanceValid(_radialFarShellMaterial)) return;
-        if (_radialBakedMacroAlbedoTexArray != null && _radialBakedMacroNormalTexArray != null)
+        if (_radialBakedMacroAlbedoTexArray == null || _radialBakedMacroNormalTexArray == null) return;
+        if (_radialFarShellMaterial != null && IsInstanceValid(_radialFarShellMaterial))
         {
             _radialFarShellMaterial.SetShaderParameter(UniformMacroAlbedoArray, _radialBakedMacroAlbedoTexArray);
             _radialFarShellMaterial.SetShaderParameter(UniformMacroNormalArray, _radialBakedMacroNormalTexArray);
             _radialFarShellMaterial.SetShaderParameter(UniformHasBakedMacroArrays, 1.0f);
+        }
+        if (_farLodMaterial != null && IsInstanceValid(_farLodMaterial) && _radialBakedMacroHeightTexArray != null)
+        {
+            _farLodMaterial.SetShaderParameter(UniformMacroAlbedoArray, _radialBakedMacroAlbedoTexArray);
+            _farLodMaterial.SetShaderParameter(UniformMacroNormalArray, _radialBakedMacroNormalTexArray);
+            _farLodMaterial.SetShaderParameter(UniformMacroHeightArray, _radialBakedMacroHeightTexArray);
+            _farLodMaterial.SetShaderParameter(UniformMacroFaceSize, (float)HiZFaceSize);
+            _farLodMaterial.SetShaderParameter(UniformHasBakedMacroArrays, 1.0f);
         }
     }
 
@@ -681,8 +741,8 @@ public partial class MainWorld
             v = dir.Y / az;
         }
 
-        int ix = Math.Clamp((int)((u * 0.5f + 0.5f) * dim), 0, dim - 1);
-        int iy = Math.Clamp((int)((v * 0.5f + 0.5f) * dim), 0, dim - 1);
+        int ix = dim > 1 ? Math.Clamp((int)MathF.Round((u * 0.5f + 0.5f) * (dim - 1)), 0, dim - 1) : 0;
+        int iy = dim > 1 ? Math.Clamp((int)MathF.Round((v * 0.5f + 0.5f) * (dim - 1)), 0, dim - 1) : 0;
         return _cpuHiZMips[clampedMip][(face * dim * dim) + (iy * dim) + ix];
     }
 
@@ -799,6 +859,7 @@ public partial class MainWorld
             if (_rdMacroSrcArray.IsValid) _hiZRd.FreeRid(_rdMacroSrcArray);
             if (_rdMacroAlbedoArray.IsValid) _hiZRd.FreeRid(_rdMacroAlbedoArray);
             if (_rdMacroNormalArray.IsValid) _hiZRd.FreeRid(_rdMacroNormalArray);
+            if (_rdMacroHeightArray.IsValid) _hiZRd.FreeRid(_rdMacroHeightArray);
             if (_rdHiZArray.IsValid) _hiZRd.FreeRid(_rdHiZArray);
             if (_rdHiZScratchArray.IsValid) _hiZRd.FreeRid(_rdHiZScratchArray);
             if (_bufHiZParams.IsValid) _hiZRd.FreeRid(_bufHiZParams);
@@ -819,6 +880,7 @@ public partial class MainWorld
         _rdMacroSrcArray = default;
         _rdMacroAlbedoArray = default;
         _rdMacroNormalArray = default;
+        _rdMacroHeightArray = default;
         _rdHiZArray = default;
         _rdHiZScratchArray = default;
         _bufHiZParams = default;
@@ -826,6 +888,9 @@ public partial class MainWorld
         _bufHiZActiveIndices = default;
         _bufHiZIndirectArgs = default;
         _bufHiZVisibility = default;
+        _radialBakedMacroAlbedoTexArray = null;
+        _radialBakedMacroNormalTexArray = null;
+        _radialBakedMacroHeightTexArray = null;
         _radialHiZGpuActive = false;
         _radialHiZInitialized = false;
     }
@@ -838,12 +903,17 @@ public partial class MainWorld
         layout(set = 0, binding = 1, rgba8) uniform writeonly image2DArray u_out_albedo;
         layout(set = 0, binding = 2, rgba8) uniform writeonly image2DArray u_out_normal;
         layout(set = 0, binding = 3, r32f) uniform writeonly image2D u_out_hiz_mip0;
+        layout(set = 0, binding = 4, r32f) uniform writeonly image2DArray u_out_height;
 
         layout(push_constant, std430) uniform Push {
             uint face;
             uint faceSize;
             float innerRadius;
             float waterTableR;
+            float rockStartH;
+            float snowStartH;
+            float pad0;
+            float pad1;
         } u_pc;
 
         vec3 face_dir(uint f, float u, float v) {
@@ -882,13 +952,16 @@ public partial class MainWorld
             float rD = texelFetch(u_src_macro, ivec3(ix, max(0, iy - 1), f), 0).x;
             float rU = texelFetch(u_src_macro, ivec3(ix, min(N - 1, iy + 1), f), 0).x;
 
-            float tu = (2.0 * (float(ix) + 0.5) / float(N)) - 1.0;
-            float tv = (2.0 * (float(iy) + 0.5) / float(N)) - 1.0;
+            float invSpan = 2.0 / float(max(1, N - 1));
+            float tu = (float(ix) * invSpan) - 1.0;
+            float tv = (float(iy) * invSpan) - 1.0;
             vec3 dir = face_dir(u_pc.face, tu, tv);
             vec3 fu, fv;
             face_axes(u_pc.face, fu, fv);
-            float stepM = (4.0 / float(N)) * max(64.0, localR);
-            vec3 nInward = normalize(-dir + fu * ((rR - rL) / stepM) + fv * ((rU - rD) / stepM));
+            float baseStepM = (4.0 / float(max(1, N - 1))) * max(64.0, localR);
+            float stepU = (ix == 0 || ix == N - 1) ? 0.5 : 1.0;
+            float stepV = (iy == 0 || iy == N - 1) ? 0.5 : 1.0;
+            vec3 nInward = normalize(-dir + fu * ((rR - rL) / (baseStepM * stepU)) + fv * ((rU - rD) / (baseStepM * stepV)));
             float slope = 1.0 - clamp(dot(nInward, -dir), 0.0, 1.0);
 
             vec3 rgb;
@@ -905,11 +978,33 @@ public partial class MainWorld
                 else if (biome == 3) rgb = mix(vec3(0.06, 0.06, 0.08), vec3(0.16, 0.10, 0.10), clamp(inwardH / 90.0, 0.0, 1.0));
                 else if (biome == 4) rgb = mix(vec3(0.24, 0.12, 0.42), vec3(0.48, 0.20, 0.68), moist);
                 else rgb = vec3(0.28, 0.30, 0.34);
+
+                float aboveWater = u_pc.waterTableR - localR;
+                if (aboveWater < 1.85 && slope < 0.65) {
+                    float bankT = 1.0 - clamp(aboveWater / 1.85, 0.0, 1.0);
+                    vec3 wetBank = (biome == 3)
+                        ? vec3(0.08, 0.08, 0.10)
+                        : ((biome == 2) ? vec3(0.46, 0.18, 0.08) : vec3(0.26, 0.24, 0.18));
+                    rgb = mix(rgb, wetBank, bankT * 0.72);
+                }
+                if (inwardH > u_pc.rockStartH && biome != 3) {
+                    float rockT = clamp((inwardH - u_pc.rockStartH) / 24.0, 0.0, 1.0);
+                    vec3 rockTarget = (biome == 2) ? vec3(0.46, 0.24, 0.13) : vec3(0.26, 0.28, 0.31);
+                    rgb = mix(rgb, rockTarget, rockT);
+                }
+                if (inwardH > u_pc.snowStartH && biome == 5 && slope < 0.55) {
+                    rgb = mix(rgb, vec3(0.84, 0.89, 0.95), clamp((inwardH - u_pc.snowStartH) / 24.0, 0.0, 1.0));
+                }
+                if (slope > 0.38 && (inwardH <= u_pc.snowStartH || biome != 5)) {
+                    vec3 steepTarget = (biome == 2) ? vec3(0.46, 0.24, 0.13) : vec3(0.22, 0.21, 0.20);
+                    rgb = mix(rgb, steepTarget, clamp((slope - 0.38) * 1.6, 0.0, 0.85));
+                }
             }
 
             imageStore(u_out_albedo, ivec3(ix, iy, f), vec4(clamp(rgb, 0.0, 1.0), isWater));
             imageStore(u_out_normal, ivec3(ix, iy, f), vec4(nInward * 0.5 + 0.5, slope));
             imageStore(u_out_hiz_mip0, ivec2(ix, iy), vec4(localR, 0.0, 0.0, 0.0));
+            imageStore(u_out_height, ivec3(ix, iy, f), vec4(localR, 0.0, 0.0, 0.0));
         }
         """;
 
@@ -1055,8 +1150,8 @@ public partial class MainWorld
                 v = dir.y / ad.z;
             }
             int dim = max(1, int(u_p.counts.y) >> mip);
-            int ix = clamp(int((u * 0.5 + 0.5) * float(dim)), 0, dim - 1);
-            int iy = clamp(int((v * 0.5 + 0.5) * float(dim)), 0, dim - 1);
+            int ix = dim > 1 ? clamp(int(round((u * 0.5 + 0.5) * float(dim - 1))), 0, dim - 1) : 0;
+            int iy = dim > 1 ? clamp(int(round((v * 0.5 + 0.5) * float(dim - 1))), 0, dim - 1) : 0;
             return texelFetch(u_hiz, ivec3(ix, iy, face), mip).x;
         }
 

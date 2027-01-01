@@ -687,6 +687,7 @@ public partial class MainWorld
 
                 StepPressurizedHydrologyOnWorker(microTick, currentHeroBody.Position);
                 StepFluvialHydrologyFromWorld(microTick, FluvialHydrologyEngine.DeltaTime, allowHeroFollow: true);
+                StepOverworldSlurryErosionUnsafe(microTick, Chimera.Core.Common.SimulationConstants.FixedMicroDeltaTime);
 
                 wt = MarkWorkerSection(WorkerSection.Hydrology, wt);
                 // 30 Hz Cavern Layer 2 Sunken Sea Hydraulic Flow & Aquatic Predator Simulation

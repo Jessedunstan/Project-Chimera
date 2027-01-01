@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Godot;
 using Chimera.Core.Ecology;
 using Chimera.Core.HollowEarthRadial;
+using Chimera.Core.Macro.Hydrology;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Physics;
 using Chimera.Core.Presentation;
@@ -28,6 +29,10 @@ namespace Chimera.Presentation.Godot.World;
 /// </summary>
 public partial class MainWorld
 {
+    private readonly HollowSphereErosionWorkspace _radialErosionWorkspace = new();
+    private readonly HollowSphereErosionWorkspace _overworldErosionWorkspace = new();
+    private HollowErosionStepReceipt _lastRadialErosionReceipt;
+
     private static void SeedRadialHollowEarthSprings(in HollowSphereConfig config, RadialFluidSimulator fluidSim)
     {
         ReadOnlySpan<SVector3> springDirs =
@@ -345,6 +350,19 @@ public partial class MainWorld
 
             HollowEarthTickSummary summary = _radialHollowLoop.Tick(microTick, in loopInput);
 
+            _lastRadialErosionReceipt = HollowSphereErosion.StepHollowEarthErosion(
+                _radialHollowLoop.World,
+                _radialHollowLoop.FluidSimulator,
+                in _radialHollowConfig,
+                _radialErosionWorkspace,
+                microTick,
+                _radialHollowLoop.PlayerBody.Position,
+                dtSeconds: 1.0f / 60.0f,
+                particleRadiusMeters: 0.0001f,
+                maxReachesPerTick: 6);
+            _fluvialSlurrySample = _radialErosionWorkspace.RepresentativeSample;
+            _fluvialSlurryTelemetry = _radialErosionWorkspace.CumulativeTelemetry;
+
             if (summary.CaveInTriggered != 0)
             {
                 _causalFluxBus.Emit(Chimera.Core.Simulation.CausalFluxQuantum.Create(
@@ -357,7 +375,7 @@ public partial class MainWorld
                     _radialHollowLoop.PlayerBody.Position, 1.1f, 28.0f, microTick,
                     Chimera.Core.Simulation.CausalFluxKind.KineticShockwave, sourcePillarId: 2));
             }
-            if (waterReq)
+            if (waterReq || _lastRadialErosionReceipt.CaveBreakthroughs > 0)
             {
                 _causalFluxBus.Emit(Chimera.Core.Simulation.CausalFluxQuantum.Create(
                     _radialHollowLoop.PlayerBody.Position, 1.0f, 24.0f, microTick,
@@ -386,6 +404,7 @@ public partial class MainWorld
             ulong coreEpoch = _radialHollowLoop.VoxelMutationEpoch;
             bool voxelMutated = mineReq || placeReq ||
                                 summary.MinedSuccess != 0 || summary.PlacedSuccess != 0 || summary.CaveInTriggered != 0 ||
+                                _lastRadialErosionReceipt.MutatedWorld ||
                                 curMined != _radialLastTotalMined || curPlaced != _radialLastTotalPlaced || curCaveIns != _radialLastTotalCaveIns ||
                                 coreEpoch != _radialLastCoreMutationEpoch;
 
@@ -420,12 +439,47 @@ public partial class MainWorld
                 EnsureRadialInitialMeshesUnsafe(RadialMaxRemeshChunksPerTick);
             }
 
-            if (waterReq)
+            if (waterReq || _lastRadialErosionReceipt.MutatedWorld)
             {
                 _radialFluidUpdateDivider = 0;
             }
             CopyRadialSnapshotUnsafe(microTick);
         }
+    }
+
+    /// <summary>
+    /// Overworld surface &amp; subterranean <see cref="FluidSlurryErosionEngine"/> routing hook (0B steady-state GC).
+    /// Bridges <see cref="_fluvialHydrologyEngine"/> and <see cref="_voxelWorld"/> through <see cref="HollowSphereErosion"/>
+    /// so surface streams carve fractally through soil -&gt; clay -&gt; caves/bedrock.
+    /// </summary>
+    private HollowErosionStepReceipt StepOverworldSlurryErosionUnsafe(ulong microTick, float dtSeconds)
+    {
+        if (_voxelWorld == null || !_fluvialGridInitialized)
+        {
+            return default;
+        }
+
+        HollowErosionStepReceipt receipt = HollowSphereErosion.StepOverworldErosion(
+            _voxelWorld,
+            _fluvialHydrologyEngine,
+            _fluvialSampleOriginX,
+            _fluvialSampleOriginY,
+            _fluvialSampleOriginZ,
+            _overworldErosionWorkspace,
+            microTick,
+            _heroKinematicBody.Position,
+            _config.Seed,
+            dtSeconds,
+            particleRadiusMeters: 0.0001f,
+            maxReachesPerTick: 6);
+
+        _fluvialSlurrySample = _overworldErosionWorkspace.RepresentativeSample;
+        _fluvialSlurryTelemetry = _overworldErosionWorkspace.CumulativeTelemetry;
+        if (receipt.MutatedWorld)
+        {
+            RequestRemesh(RemeshWriter.HydrologySync);
+        }
+        return receipt;
     }
 
     private void CopyRadialSnapshotUnsafe(ulong microTick)
