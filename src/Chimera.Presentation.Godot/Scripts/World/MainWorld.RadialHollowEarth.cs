@@ -417,6 +417,7 @@ public partial class MainWorld
         HideOverworldNode(_treeFallPresenter); HideOverworldNode(_grappleRopePresenter); HideOverworldNode(_colonistCarryPresenter);
         HideOverworldNode(_builderCrewPresenter); HideOverworldNode(_blueprintProjector); HideOverworldNode(_fluidVfxSite); HideOverworldNode(_detonatePresenter);
         HideOverworldNode(_abyssalSonarRoot); HideOverworldNode(_sonarTelemetryLabel);
+        HideOverworldNode(_visualParityRoot);
         if (_campfireAbyssPanel != null && IsInstanceValid(_campfireAbyssPanel)) { _campfireAbyssPanel.Visible = false; _campfireAbyssPanel.Position = new GVector2(-10000f, -10000f); }
         if (_manaBossPanel != null && IsInstanceValid(_manaBossPanel)) { _manaBossPanel.Visible = false; _manaBossPanel.Position = new GVector2(-10000f, -10000f); }
         if (_abyssalSonarRoot != null && IsInstanceValid(_abyssalSonarRoot))
@@ -438,6 +439,18 @@ public partial class MainWorld
                 lbl.Modulate = new GColor(0.0f, 0.0f, 0.0f, 0.0f);
             }
         }
+        DisableExpensiveHollowEarthEnvPasses();
+    }
+
+    private void DisableExpensiveHollowEarthEnvPasses()
+    {
+        if (_worldEnvironment?.Environment is not { } env) return;
+        env.SsaoEnabled = false;
+        env.SsilEnabled = false;
+        env.SsrEnabled = false;
+        env.SdfgiEnabled = false;
+        env.VolumetricFogEnabled = false;
+        env.GlowEnabled = false;
     }
 
     private bool TryHandleRadialHollowEarthMouseInput(InputEventMouseButton mb, Camera3D cam)
@@ -644,6 +657,7 @@ public partial class MainWorld
 
         if (_worldEnvironment?.Environment is { } env)
         {
+            DisableExpensiveHollowEarthEnvPasses();
             env.TonemapMode = global::Godot.Environment.ToneMapper.Aces;
             env.TonemapExposure = 0.92f;
             env.GlowHdrThreshold = 1.25f;

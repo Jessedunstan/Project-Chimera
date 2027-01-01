@@ -195,7 +195,8 @@ public partial class MainWorld
                 AaaGrassSystem.Lod0InstanceCapacity,
                 AaaGrassSystem.BuildGrassLod0ClumpMesh(),
                 _radialGrassLod0Mat,
-                useCustomData: true);
+                useCustomData: true,
+                castShadow: GeometryInstance3D.ShadowCastingSetting.Off);
             _radialGrassLod0Inst.ExtraCullMargin = 24.0f;
         }
 
@@ -206,7 +207,8 @@ public partial class MainWorld
                 AaaGrassSystem.Lod1InstanceCapacity,
                 AaaGrassSystem.BuildGrassLod1ClumpMesh(),
                 _radialGrassLod1Mat,
-                useCustomData: true);
+                useCustomData: true,
+                castShadow: GeometryInstance3D.ShadowCastingSetting.Off);
             _radialGrassLod1Inst.ExtraCullMargin = 24.0f;
         }
 
@@ -217,36 +219,37 @@ public partial class MainWorld
                 AaaGrassSystem.Lod2InstanceCapacity,
                 AaaGrassSystem.BuildGrassLod2ClumpMesh(),
                 _radialGrassLod2Mat,
-                useCustomData: true);
+                useCustomData: true,
+                castShadow: GeometryInstance3D.ShadowCastingSetting.Off);
             _radialGrassLod2Inst.ExtraCullMargin = 24.0f;
         }
 
         if (_radialGroundDetailMultiMeshInst == null || !IsInstanceValid(_radialGroundDetailMultiMeshInst))
         {
             (_radialGroundDetailMultiMesh, _radialGroundDetailMultiMeshInst) = CreateRadialFloraLayer(
-                "RadialGroundPebblesAndLitter", MaxGroundDetailInstances, BuildGroundDetailAndRootMoundMesh(), _radialGroundDetailMaterial);
+                "RadialGroundPebblesAndLitter", MaxGroundDetailInstances, BuildGroundDetailAndRootMoundMesh(), _radialGroundDetailMaterial, castShadow: GeometryInstance3D.ShadowCastingSetting.Off);
             _radialGroundDetailMultiMeshInst.Visible = false;
         }
 
         if (_radialVolcanicRosetteMultiMeshInst == null || !IsInstanceValid(_radialVolcanicRosetteMultiMeshInst))
             (_radialVolcanicRosetteMultiMesh, _radialVolcanicRosetteMultiMeshInst) = CreateRadialFloraLayer(
-                "RadialVolcanicCushionRosettes", MaxVolcanicRosetteInstances, BuildVolcanicCushionRosetteMesh(), CreateUpgradedRadialFernShaderMaterialV2(sphereCenter));
+                "RadialVolcanicCushionRosettes", MaxVolcanicRosetteInstances, BuildVolcanicCushionRosetteMesh(), CreateUpgradedRadialFernShaderMaterialV2(sphereCenter), castShadow: GeometryInstance3D.ShadowCastingSetting.Off);
 
         if (_radialRootMoundMultiMeshInst == null || !IsInstanceValid(_radialRootMoundMultiMeshInst))
             (_radialRootMoundMultiMesh, _radialRootMoundMultiMeshInst) = CreateRadialFloraLayer(
-                "RadialFloraRootSoilMounds", MaxUnderstoryClusterInstances, BuildGroundDetailAndRootMoundMesh(), _radialGroundDetailMaterial);
+                "RadialFloraRootSoilMounds", MaxUnderstoryClusterInstances, BuildGroundDetailAndRootMoundMesh(), _radialGroundDetailMaterial, castShadow: GeometryInstance3D.ShadowCastingSetting.Off);
 
         if (_radialSmallCactiMultiMeshInst == null || !IsInstanceValid(_radialSmallCactiMultiMeshInst))
             (_radialSmallCactiMultiMesh, _radialSmallCactiMultiMeshInst) = CreateRadialFloraLayer(
-                "RadialPeyoteBarrelCacti", MaxUnderstoryClusterInstances, BuildPeyoteOrnateBarrelMesh(), CreateUpgradedRadialCactusShaderMaterialV2(sphereCenter));
+                "RadialPeyoteBarrelCacti", MaxUnderstoryClusterInstances, BuildPeyoteOrnateBarrelMesh(), CreateUpgradedRadialCactusShaderMaterialV2(sphereCenter), castShadow: GeometryInstance3D.ShadowCastingSetting.Off);
 
         if (_radialSmallMushroomsMultiMeshInst == null || !IsInstanceValid(_radialSmallMushroomsMultiMeshInst))
             (_radialSmallMushroomsMultiMesh, _radialSmallMushroomsMultiMeshInst) = CreateRadialFloraLayer(
-                "RadialUnderstoryMushrooms", MaxUnderstoryClusterInstances, BuildFlutedMushroomCapMesh(), CreateRadialMushroomShaderMaterialV2(sphereCenter));
+                "RadialUnderstoryMushrooms", MaxUnderstoryClusterInstances, BuildFlutedMushroomCapMesh(), CreateRadialMushroomShaderMaterialV2(sphereCenter), castShadow: GeometryInstance3D.ShadowCastingSetting.Off);
 
         if (_radialDropPodMultiMeshInst == null || !IsInstanceValid(_radialDropPodMultiMeshInst))
             (_radialDropPodMultiMesh, _radialDropPodMultiMeshInst) = CreateRadialFloraLayer(
-                "RadialGlowingDropPods", MaxUnderstoryClusterInstances, BuildGlowingDropPodMesh(), _radialDropPodMaterial);
+                "RadialGlowingDropPods", MaxUnderstoryClusterInstances, BuildGlowingDropPodMesh(), _radialDropPodMaterial, castShadow: GeometryInstance3D.ShadowCastingSetting.Off);
 
         _grassAndDetailNodesInitialized = true;
     }

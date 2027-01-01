@@ -372,12 +372,12 @@ public partial class MainWorld
                 Position = new GVector3(c.X, c.Y, c.Z),
                 LightColor = new GColor(1.0f, 0.90f, 0.72f),
                 LightEnergy = 0.14f,
-                ShadowEnabled = true,
-                DirectionalShadowMaxDistance = 80.0f,
+                ShadowEnabled = false,
+                DirectionalShadowMaxDistance = 40.0f,
                 ShadowBias = 0.06f,
                 ShadowNormalBias = 1.6f,
-                DirectionalShadowBlendSplits = true,
-                DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits
+                DirectionalShadowBlendSplits = false,
+                DirectionalShadowMode = DirectionalLight3D.ShadowMode.Orthogonal
             };
             _radialHollowRoot.AddChild(_radialSolarFillLight);
         }
@@ -627,7 +627,7 @@ public partial class MainWorld
                 {
                     Name = $"RadialHollowChunk_{coord.X}_{coord.Y}_{coord.Z}",
                     Position = chunkPos,
-                    CastShadow = GeometryInstance3D.ShadowCastingSetting.On
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
                 };
                 _radialHollowRoot.AddChild(pooledInst);
                 pooledRid = RenderingServer.MeshCreate();
@@ -635,7 +635,7 @@ public partial class MainWorld
             else
             {
                 pooledInst.Position = chunkPos;
-                pooledInst.CastShadow = GeometryInstance3D.ShadowCastingSetting.On;
+                pooledInst.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
                 pooledInst.Visible = true;
             }
 

@@ -212,6 +212,7 @@ public partial class MainWorld
         {
             if (_farLodSlots[i]?.Instance != null && IsInstanceValid(_farLodSlots[i].Instance))
             {
+                _farLodSlots[i].Instance.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
                 _farLodSlots[i].Instance.Visible = false;
                 _farLodSlots[i].NodeIndex = -1;
                 _farLodSlots[i].LastFrameSeen = -1;
