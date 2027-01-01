@@ -93,6 +93,91 @@ public partial class MainWorld
     private ulong _lastKilnLabelRefreshTick = ulong.MaxValue;
     private uint _lastKilnInspectedRenderId = uint.MaxValue;
 
+    private const float KilnLabelDistSq = 32.0f * 32.0f;
+    private const float KilnNearDistSq = 48.0f * 48.0f;
+    private const float KilnFarDistSq = 96.0f * 96.0f;
+
+    private struct AetherKilnLabelKey : IEquatable<AetherKilnLabelKey>
+    {
+        public uint KilnId;
+        public int State;
+        public int Discipline;
+        public bool Inspected;
+        public bool Anchored;
+        public int DomeTempK;
+        public int DomeTempC;
+        public int LiningPct;
+        public int DraftX100;
+        public int UpdraftX10;
+        public int QuartzCharge;
+        public int CrucibleTempK;
+        public int MeltPct;
+        public int Visc;
+        public int YieldX100;
+        public int SlagPoolX100;
+        public int SlagTappedX100;
+        public uint AnnealWaves;
+        public int AnnealRelPct;
+
+        public readonly bool Equals(AetherKilnLabelKey o) =>
+            KilnId == o.KilnId && State == o.State && Discipline == o.Discipline &&
+            Inspected == o.Inspected && Anchored == o.Anchored &&
+            DomeTempK == o.DomeTempK && DomeTempC == o.DomeTempC && LiningPct == o.LiningPct &&
+            DraftX100 == o.DraftX100 && UpdraftX10 == o.UpdraftX10 &&
+            QuartzCharge == o.QuartzCharge && CrucibleTempK == o.CrucibleTempK &&
+            MeltPct == o.MeltPct && Visc == o.Visc && YieldX100 == o.YieldX100 &&
+            SlagPoolX100 == o.SlagPoolX100 && SlagTappedX100 == o.SlagTappedX100 &&
+            AnnealWaves == o.AnnealWaves && AnnealRelPct == o.AnnealRelPct;
+    }
+
+    private struct AetherKilnRenderCache
+    {
+        public bool HasRendered;
+        public byte LastLodTier;
+        public GVector3 RootPos;
+        public float RootYaw;
+        public bool BellowsPosSet;
+        public float LeftCompress;
+        public float RightCompress;
+        public float CrucibleY;
+        public bool HeatTintSet;
+        public bool LabelPosSet;
+        public bool HasLabelKey;
+        public AetherKilnLabelKey LabelKey;
+    }
+
+    private struct AetherKilnPlumeRenderCache
+    {
+        public bool HasRendered;
+        public GVector3 Origin;
+        public GVector3 Scale;
+        public float IsAnneal;
+    }
+
+    private struct AetherKilnSlagRenderCache
+    {
+        public bool HasRendered;
+        public GVector3 Pos;
+        public GVector3 Rot;
+        public GVector3 Scale;
+    }
+
+    private struct AetherKilnWaveRenderCache
+    {
+        public bool HasRendered;
+        public GVector3 Origin;
+        public GVector3 Scale;
+        public float Yaw;
+    }
+
+    private readonly AetherKilnRenderCache[] _kilnRenderCaches = new AetherKilnRenderCache[AetherKilnRetortEngine.MaxKilns];
+    private readonly AetherKilnPlumeRenderCache[] _kilnPlumeCaches = new AetherKilnPlumeRenderCache[AetherKilnRetortEngine.MaxConvectionPlumes];
+    private readonly AetherKilnSlagRenderCache[] _kilnSlagCaches = new AetherKilnSlagRenderCache[AetherKilnRetortEngine.MaxSlagStreams];
+    private readonly AetherKilnWaveRenderCache[] _kilnWaveCaches = new AetherKilnWaveRenderCache[AetherKilnRetortEngine.MaxAnnealWaves];
+
+    private static bool KilnVecNear(in GVector3 a, in GVector3 b, float eps = 1e-4f) =>
+        MathF.Abs(a.X - b.X) <= eps && MathF.Abs(a.Y - b.Y) <= eps && MathF.Abs(a.Z - b.Z) <= eps;
+
     public DoubleBufferedSnapshot<AetherKilnRetortSnapshot>? AetherKilnRetortSnapshotBuffer =>
         _aetherKilnEngine?.SnapshotBuffer;
 
@@ -251,8 +336,12 @@ public partial class MainWorld
             return;
         }
 
-        _aetherKilnRoot.Visible = !_isPaused && snap.KilnCount > 0;
-        if (!_aetherKilnRoot.Visible) return;
+        bool wantRootVisible = !_isPaused && snap.KilnCount > 0;
+        if (_aetherKilnRoot.Visible != wantRootVisible)
+        {
+            _aetherKilnRoot.Visible = wantRootVisible;
+        }
+        if (!wantRootVisible) return;
 
         ulong tick = snap.Frame.MicroTickIndex;
         float simTimeSec = tick * AetherKilnRetortEngine.FixedDeltaTime;
@@ -265,16 +354,41 @@ public partial class MainWorld
             _lastKilnInspectedRenderId = _inspectedAetherKilnId;
         }
 
+        GVector3 camPos = (_cameraController?.Camera is { } cam && GodotObject.IsInstanceValid(cam) && cam.IsInsideTree())
+            ? cam.GlobalPosition
+            : (_cameraController?.HeroPosition ?? GVector3.Zero);
+
         for (int i = 0; i < AetherKilnRetortEngine.MaxKilns; i++)
         {
             bool active = i < snap.KilnCount && snap.Kilns[i].IsActive != 0;
             if (!active)
             {
-                if (_kilnNodeRoots[i] != null) _kilnNodeRoots[i]!.Visible = false;
+                if (_kilnNodeRoots[i] != null && _kilnNodeRoots[i]!.Visible)
+                {
+                    _kilnNodeRoots[i]!.Visible = false;
+                }
+                _kilnRenderCaches[i].HasRendered = false;
+                _kilnRenderCaches[i].HasLabelKey = false;
                 continue;
             }
 
             ref readonly AetherKilnRetortNode kiln = ref snap.Kilns[i];
+            ref AetherKilnRenderCache cache = ref _kilnRenderCaches[i];
+
+            GVector3 worldPos = new GVector3(kiln.Position.X, kiln.Position.Y, kiln.Position.Z);
+            float distSq = worldPos.DistanceSquaredTo(camPos);
+            byte lodTier = distSq <= KilnNearDistSq ? (byte)0 : (distSq <= KilnFarDistSq ? (byte)1 : (byte)2);
+
+            bool shouldUpdateVisuals = !cache.HasRendered ||
+                                       lodTier != cache.LastLodTier ||
+                                       lodTier == 0 ||
+                                       (lodTier == 1 && ((tick + (ulong)i) & 7UL) == 0UL) ||
+                                       (lodTier == 2 && ((tick + (ulong)i) % 12UL) == 0UL);
+            if (!shouldUpdateVisuals)
+            {
+                continue;
+            }
+
             EnsureAetherKilnVisual(i);
 
             Node3D root = _kilnNodeRoots[i]!;
@@ -290,9 +404,17 @@ public partial class MainWorld
             ShaderMaterial? heatMat = _kilnHeatWaveMaterials[i];
             Label3D label = _kilnLabels[i]!;
 
-            root.Visible = true;
-            root.GlobalPosition = new GVector3(kiln.Position.X, kiln.Position.Y, kiln.Position.Z);
-            root.Rotation = new GVector3(0.0f, kiln.FacingYawRad, 0.0f);
+            if (!root.Visible) root.Visible = true;
+            if (!cache.HasRendered || !KilnVecNear(cache.RootPos, worldPos))
+            {
+                root.GlobalPosition = worldPos;
+                cache.RootPos = worldPos;
+            }
+            if (!cache.HasRendered || MathF.Abs(cache.RootYaw - kiln.FacingYawRad) > 1e-4f)
+            {
+                root.Rotation = new GVector3(0.0f, kiln.FacingYawRad, 0.0f);
+                cache.RootYaw = kiln.FacingYawRad;
+            }
 
             float domeGlow01 = Math.Clamp(kiln.DomeGlow01, 0.0f, 1.0f);
             float crucibleGlow01 = Math.Clamp(kiln.CrucibleGlow01, 0.0f, 1.0f);
@@ -301,23 +423,39 @@ public partial class MainWorld
             // Twin runic bellows wings hinge & compress 180-deg out of phase
             float leftCompress = Math.Clamp(kiln.LeftBellowsCompression01, 0.0f, 1.0f);
             float rightCompress = Math.Clamp(kiln.RightBellowsCompression01, 0.0f, 1.0f);
-            leftBellows.Position = new GVector3(-1.05f, 0.56f, -0.26f);
-            leftBellows.Rotation = new GVector3(0.0f, 0.0f, (leftCompress - 0.5f) * 0.44f);
-            leftBellows.Scale = new GVector3(1.0f, 0.72f + (0.48f * (1.0f - leftCompress)), 1.0f);
-
-            rightBellows.Position = new GVector3(-1.05f, 0.56f, 0.26f);
-            rightBellows.Rotation = new GVector3(0.0f, 0.0f, (rightCompress - 0.5f) * 0.44f);
-            rightBellows.Scale = new GVector3(1.0f, 0.72f + (0.48f * (1.0f - rightCompress)), 1.0f);
+            if (!cache.BellowsPosSet)
+            {
+                leftBellows.Position = new GVector3(-1.05f, 0.56f, -0.26f);
+                rightBellows.Position = new GVector3(-1.05f, 0.56f, 0.26f);
+                cache.BellowsPosSet = true;
+            }
+            if (!cache.HasRendered || MathF.Abs(cache.LeftCompress - leftCompress) > 1e-4f)
+            {
+                leftBellows.Rotation = new GVector3(0.0f, 0.0f, (leftCompress - 0.5f) * 0.44f);
+                leftBellows.Scale = new GVector3(1.0f, 0.72f + (0.48f * (1.0f - leftCompress)), 1.0f);
+                cache.LeftCompress = leftCompress;
+            }
+            if (!cache.HasRendered || MathF.Abs(cache.RightCompress - rightCompress) > 1e-4f)
+            {
+                rightBellows.Rotation = new GVector3(0.0f, 0.0f, (rightCompress - 0.5f) * 0.44f);
+                rightBellows.Scale = new GVector3(1.0f, 0.72f + (0.48f * (1.0f - rightCompress)), 1.0f);
+                cache.RightCompress = rightCompress;
+            }
 
             // Crucible rises gently with retort vapor pressure when molten
             bool hasCharge = kiln.QuartzCharge != AetherKilnQuartzCharge.Empty && kiln.CrucibleChargeMassKg > 0.05f;
-            crucibleMesh.Visible = hasCharge;
+            if (crucibleMesh.Visible != hasCharge) crucibleMesh.Visible = hasCharge;
             if (hasCharge)
             {
                 float vaporBob = kiln.IsCrucibleMolten
                     ? 0.015f * MathF.Sin(simTimeSec * 6.5f + kiln.KilnId)
                     : 0.0f;
-                crucibleMesh.Position = new GVector3(0.0f, 1.12f + vaporBob, 0.0f);
+                float crucibleY = 1.12f + vaporBob;
+                if (!cache.HasRendered || MathF.Abs(cache.CrucibleY - crucibleY) > 1e-4f)
+                {
+                    crucibleMesh.Position = new GVector3(0.0f, crucibleY, 0.0f);
+                    cache.CrucibleY = crucibleY;
+                }
                 crucibleMat.SetShaderParameter(ApparatusUniforms.Get("u_crucible_glow01"), crucibleGlow01);
                 crucibleMat.SetShaderParameter(ApparatusUniforms.Get("u_melt_frac01"), kiln.CrucibleMeltFraction01);
                 crucibleMat.SetShaderParameter(ApparatusUniforms.Get("u_anneal01"), kiln.AnnealWaveIntensity01);
@@ -337,9 +475,10 @@ public partial class MainWorld
             flueMat.SetShaderParameter(ApparatusUniforms.Get("u_slag_tap01"), kiln.SlagTapValveOpen01);
             flueMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (kiln.KilnId * 0.25f));
 
-            float lightIntensity = MathF.Max(ember01, crucibleGlow01);
-            light.Visible = lightIntensity > 0.04f;
-            if (light.Visible)
+            float lightIntensity = lodTier < 2 ? MathF.Max(ember01, crucibleGlow01) : 0.0f;
+            bool wantLight = lightIntensity > 0.04f;
+            if (light.Visible != wantLight) light.Visible = wantLight;
+            if (wantLight)
             {
                 float flicker = 0.91f + (0.09f * MathF.Sin((simTimeSec * 11.5f) + kiln.KilnId));
                 GColor emberOrange = new GColor(1.00f, 0.32f, 0.07f);
@@ -350,27 +489,71 @@ public partial class MainWorld
 
             if (heatMesh != null && heatMat != null)
             {
-                float heatActivity = MathF.Max(domeGlow01 * 0.8f, MathF.Max(crucibleGlow01, kiln.AnnealWaveIntensity01));
-                heatMesh.Visible = heatActivity > 0.14f;
-                if (heatMesh.Visible)
+                float heatActivity = lodTier < 2 ? MathF.Max(domeGlow01 * 0.8f, MathF.Max(crucibleGlow01, kiln.AnnealWaveIntensity01)) : 0.0f;
+                bool wantHeat = heatActivity > 0.14f;
+                if (heatMesh.Visible != wantHeat) heatMesh.Visible = wantHeat;
+                if (wantHeat)
                 {
                     heatMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (kiln.KilnId * 0.65f));
                     heatMat.SetShaderParameter(ApparatusUniforms.Get("u_heat_intensity"), Math.Clamp(heatActivity * 1.4f, 0.25f, 2.2f));
-                    heatMat.SetShaderParameter(ApparatusUniforms.Get("u_tint_warm"), new GColor(1.00f, 0.56f, 0.20f, 1.0f));
+                    if (!cache.HeatTintSet)
+                    {
+                        heatMat.SetShaderParameter(ApparatusUniforms.Get("u_tint_warm"), new GColor(1.00f, 0.56f, 0.20f, 1.0f));
+                        cache.HeatTintSet = true;
+                    }
                 }
             }
 
-            if (refreshLabels)
+            bool nearForLabel = distSq <= KilnLabelDistSq;
+            if (label.Visible != nearForLabel)
             {
-                string inspectTag = kiln.KilnId == _inspectedAetherKilnId ? " [INSPECTED]" : string.Empty;
-                string anchorTag = kiln.IsAnchoredInBrickOrStone != 0 ? "REFRACTORY-BED" : "UNSEATED";
-                label.Position = new GVector3(0.0f, 4.45f, 0.0f);
-                label.Text =
-                    $"AETHER KILN RETORT #{kiln.KilnId} [{kiln.OperationalState} | {kiln.DraftDiscipline}]{inspectTag}\n" +
-                    $"Dome={kiln.DomeTempK:F0}K ({kiln.DomeTempC:F0}C) Lining={kiln.RefractoryLiningIntegrity01:P0} | Draft={kiln.DraftAirflowKgPerSec:F2}kg/s Updraft={kiln.ChimneyDraftVelocityMps:F1}m/s | {anchorTag}\n" +
-                    $"Crucible={kiln.QuartzCharge} {kiln.CrucibleTempK:F0}K (Melt={kiln.CrucibleMeltFraction01:P0}, Visc={kiln.CrucibleViscosityPaS:F0}Pa*s) | Yield={kiln.RetortDistillateYieldKg:F2}kg\n" +
-                    $"SlagPool={kiln.SlagPoolMassKg:F2}kg Tapped={kiln.TotalSlagTappedKg:F2}kg | AnnealWaves={kiln.AnnealWaveCount} (Rel={kiln.AnnealStressRelief01:P0})";
+                label.Visible = nearForLabel;
             }
+            if (nearForLabel && (refreshLabels || !cache.HasLabelKey))
+            {
+                if (!cache.LabelPosSet)
+                {
+                    label.Position = new GVector3(0.0f, 4.45f, 0.0f);
+                    cache.LabelPosSet = true;
+                }
+                AetherKilnLabelKey nextKey = new()
+                {
+                    KilnId = kiln.KilnId,
+                    State = (int)kiln.OperationalState,
+                    Discipline = (int)kiln.DraftDiscipline,
+                    Inspected = kiln.KilnId == _inspectedAetherKilnId,
+                    Anchored = kiln.IsAnchoredInBrickOrStone != 0,
+                    DomeTempK = (int)MathF.Round(kiln.DomeTempK),
+                    DomeTempC = (int)MathF.Round(kiln.DomeTempC),
+                    LiningPct = (int)MathF.Round(kiln.RefractoryLiningIntegrity01 * 100.0f),
+                    DraftX100 = (int)MathF.Round(kiln.DraftAirflowKgPerSec * 100.0f),
+                    UpdraftX10 = (int)MathF.Round(kiln.ChimneyDraftVelocityMps * 10.0f),
+                    QuartzCharge = (int)kiln.QuartzCharge,
+                    CrucibleTempK = (int)MathF.Round(kiln.CrucibleTempK),
+                    MeltPct = (int)MathF.Round(kiln.CrucibleMeltFraction01 * 100.0f),
+                    Visc = (int)MathF.Round(kiln.CrucibleViscosityPaS),
+                    YieldX100 = (int)MathF.Round(kiln.RetortDistillateYieldKg * 100.0f),
+                    SlagPoolX100 = (int)MathF.Round(kiln.SlagPoolMassKg * 100.0f),
+                    SlagTappedX100 = (int)MathF.Round(kiln.TotalSlagTappedKg * 100.0f),
+                    AnnealWaves = kiln.AnnealWaveCount,
+                    AnnealRelPct = (int)MathF.Round(kiln.AnnealStressRelief01 * 100.0f)
+                };
+                if (!cache.HasLabelKey || !cache.LabelKey.Equals(nextKey))
+                {
+                    cache.LabelKey = nextKey;
+                    cache.HasLabelKey = true;
+                    string inspectTag = nextKey.Inspected ? " [INSPECTED]" : string.Empty;
+                    string anchorTag = nextKey.Anchored ? "REFRACTORY-BED" : "UNSEATED";
+                    label.Text =
+                        $"AETHER KILN RETORT #{kiln.KilnId} [{kiln.OperationalState} | {kiln.DraftDiscipline}]{inspectTag}\n" +
+                        $"Dome={kiln.DomeTempK:F0}K ({kiln.DomeTempC:F0}C) Lining={kiln.RefractoryLiningIntegrity01:P0} | Draft={kiln.DraftAirflowKgPerSec:F2}kg/s Updraft={kiln.ChimneyDraftVelocityMps:F1}m/s | {anchorTag}\n" +
+                        $"Crucible={kiln.QuartzCharge} {kiln.CrucibleTempK:F0}K (Melt={kiln.CrucibleMeltFraction01:P0}, Visc={kiln.CrucibleViscosityPaS:F0}Pa*s) | Yield={kiln.RetortDistillateYieldKg:F2}kg\n" +
+                        $"SlagPool={kiln.SlagPoolMassKg:F2}kg Tapped={kiln.TotalSlagTappedKg:F2}kg | AnnealWaves={kiln.AnnealWaveCount} (Rel={kiln.AnnealStressRelief01:P0})";
+                }
+            }
+
+            cache.HasRendered = true;
+            cache.LastLodTier = lodTier;
         }
 
         // Rising chimney updraft convection plumes
@@ -379,26 +562,64 @@ public partial class MainWorld
             bool activePlume = p < snap.PlumeCount && snap.Plumes[p].IsActive != 0;
             if (!activePlume)
             {
-                if (_kilnPlumeMeshes[p] != null) _kilnPlumeMeshes[p]!.Visible = false;
+                if (_kilnPlumeMeshes[p] != null && _kilnPlumeMeshes[p]!.Visible)
+                {
+                    _kilnPlumeMeshes[p]!.Visible = false;
+                }
+                _kilnPlumeCaches[p].HasRendered = false;
                 continue;
             }
 
             ref readonly AetherKilnConvectionPlumeNode plume = ref snap.Plumes[p];
+            GVector3 origin = new GVector3(plume.Origin.X, plume.Origin.Y, plume.Origin.Z);
+            float distSq = origin.DistanceSquaredTo(camPos);
+            if (distSq > KilnFarDistSq)
+            {
+                if (_kilnPlumeMeshes[p] != null && _kilnPlumeMeshes[p]!.Visible)
+                {
+                    _kilnPlumeMeshes[p]!.Visible = false;
+                }
+                _kilnPlumeCaches[p].HasRendered = false;
+                continue;
+            }
+
+            ref AetherKilnPlumeRenderCache pCache = ref _kilnPlumeCaches[p];
+            if (distSq > KilnNearDistSq && pCache.HasRendered && ((tick + (ulong)p) & 7UL) != 0UL)
+            {
+                continue;
+            }
+
             EnsureAetherKilnPlumeVisual(p);
 
             MeshInstance3D plumeMesh = _kilnPlumeMeshes[p]!;
             ShaderMaterial plumeMat = _kilnPlumeMaterials[p]!;
-            plumeMesh.Visible = true;
+            if (!plumeMesh.Visible) plumeMesh.Visible = true;
 
             float height = MathF.Max(0.45f, plume.Apex.Y - plume.Origin.Y);
             float radius = MathF.Max(0.24f, plume.RadiusMeters);
-            plumeMesh.GlobalPosition = new GVector3(plume.Origin.X, plume.Origin.Y, plume.Origin.Z);
-            plumeMesh.Scale = new GVector3(radius, height, radius);
+            GVector3 scale = new GVector3(radius, height, radius);
 
+            if (!pCache.HasRendered || !KilnVecNear(pCache.Origin, origin))
+            {
+                plumeMesh.GlobalPosition = origin;
+                pCache.Origin = origin;
+            }
+            if (!pCache.HasRendered || !KilnVecNear(pCache.Scale, scale))
+            {
+                plumeMesh.Scale = scale;
+                pCache.Scale = scale;
+            }
+
+            float isAnneal = plume.IsAnnealSteamBurst != 0 ? 1.0f : 0.0f;
             plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_ember01"), plume.EmberDensity01);
             plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_heat01"), plume.HeatIntensity01);
-            plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_is_anneal"), plume.IsAnnealSteamBurst != 0 ? 1.0f : 0.0f);
+            if (!pCache.HasRendered || MathF.Abs(pCache.IsAnneal - isAnneal) > 1e-4f)
+            {
+                plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_is_anneal"), isAnneal);
+                pCache.IsAnneal = isAnneal;
+            }
             plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (p * 0.45f));
+            pCache.HasRendered = true;
         }
 
         // Vitrified glaze slag tapping streams & beads
@@ -407,26 +628,65 @@ public partial class MainWorld
             bool activeSlag = s < snap.SlagStreamCount && snap.SlagStreams[s].IsActive != 0;
             if (!activeSlag)
             {
-                if (_kilnSlagMeshes[s] != null) _kilnSlagMeshes[s]!.Visible = false;
+                if (_kilnSlagMeshes[s] != null && _kilnSlagMeshes[s]!.Visible)
+                {
+                    _kilnSlagMeshes[s]!.Visible = false;
+                }
+                _kilnSlagCaches[s].HasRendered = false;
                 continue;
             }
 
             ref readonly AetherKilnSlagStreamNode slag = ref snap.SlagStreams[s];
+            GVector3 pos = new GVector3(slag.Position.X, slag.Position.Y, slag.Position.Z);
+            float distSq = pos.DistanceSquaredTo(camPos);
+            if (distSq > KilnFarDistSq)
+            {
+                if (_kilnSlagMeshes[s] != null && _kilnSlagMeshes[s]!.Visible)
+                {
+                    _kilnSlagMeshes[s]!.Visible = false;
+                }
+                _kilnSlagCaches[s].HasRendered = false;
+                continue;
+            }
+
+            ref AetherKilnSlagRenderCache sCache = ref _kilnSlagCaches[s];
+            if (distSq > KilnNearDistSq && sCache.HasRendered && ((tick + (ulong)s) & 7UL) != 0UL)
+            {
+                continue;
+            }
+
             EnsureAetherKilnSlagVisual(s);
 
             MeshInstance3D slagMesh = _kilnSlagMeshes[s]!;
             ShaderMaterial slagMat = _kilnSlagMaterials[s]!;
-            slagMesh.Visible = true;
-            slagMesh.GlobalPosition = new GVector3(slag.Position.X, slag.Position.Y, slag.Position.Z);
-            slagMesh.Rotation = new GVector3(slag.AgeSec * 2.4f + s, slag.AgeSec * 3.1f, s * 0.6f);
+            if (!slagMesh.Visible) slagMesh.Visible = true;
+
+            GVector3 rot = new GVector3(slag.AgeSec * 2.4f + s, slag.AgeSec * 3.1f, s * 0.6f);
             float beadScale = 0.09f + Math.Clamp(slag.MassKg * 0.14f, 0.0f, 0.12f);
-            slagMesh.Scale = slag.IsSolidifiedBead != 0
+            GVector3 scale = slag.IsSolidifiedBead != 0
                 ? new GVector3(beadScale * 1.35f, beadScale * 0.55f, beadScale * 1.35f)
                 : new GVector3(beadScale, beadScale * 1.55f, beadScale);
+
+            if (!sCache.HasRendered || !KilnVecNear(sCache.Pos, pos))
+            {
+                slagMesh.GlobalPosition = pos;
+                sCache.Pos = pos;
+            }
+            if (!sCache.HasRendered || !KilnVecNear(sCache.Rot, rot))
+            {
+                slagMesh.Rotation = rot;
+                sCache.Rot = rot;
+            }
+            if (!sCache.HasRendered || !KilnVecNear(sCache.Scale, scale))
+            {
+                slagMesh.Scale = scale;
+                sCache.Scale = scale;
+            }
 
             float slagGlow01 = Math.Clamp((slag.TempK - 720.0f) / 760.0f, 0.0f, 1.0f);
             slagMat.SetShaderParameter(ApparatusUniforms.Get("u_slag_heat01"), slagGlow01);
             slagMat.SetShaderParameter(ApparatusUniforms.Get("u_vitrified01"), slag.Vitrification01);
+            sCache.HasRendered = true;
         }
 
         // Expanding thermal shock anneal wave rings
@@ -435,23 +695,64 @@ public partial class MainWorld
             bool activeWave = w < snap.AnnealWaveCount && snap.AnnealWaves[w].IsActive != 0;
             if (!activeWave)
             {
-                if (_kilnAnnealWaveMeshes[w] != null) _kilnAnnealWaveMeshes[w]!.Visible = false;
+                if (_kilnAnnealWaveMeshes[w] != null && _kilnAnnealWaveMeshes[w]!.Visible)
+                {
+                    _kilnAnnealWaveMeshes[w]!.Visible = false;
+                }
+                _kilnWaveCaches[w].HasRendered = false;
                 continue;
             }
 
             ref readonly AetherKilnAnnealWaveNode wave = ref snap.AnnealWaves[w];
+            GVector3 origin = new GVector3(wave.Origin.X, wave.Origin.Y, wave.Origin.Z);
+            float distSq = origin.DistanceSquaredTo(camPos);
+            float maxVisDist = 96.0f + wave.RadiusMeters;
+            if (distSq > maxVisDist * maxVisDist)
+            {
+                if (_kilnAnnealWaveMeshes[w] != null && _kilnAnnealWaveMeshes[w]!.Visible)
+                {
+                    _kilnAnnealWaveMeshes[w]!.Visible = false;
+                }
+                _kilnWaveCaches[w].HasRendered = false;
+                continue;
+            }
+
+            ref AetherKilnWaveRenderCache wCache = ref _kilnWaveCaches[w];
+            float nearWaveDist = 48.0f + wave.RadiusMeters;
+            if (distSq > nearWaveDist * nearWaveDist && wCache.HasRendered && ((tick + (ulong)w) & 7UL) != 0UL)
+            {
+                continue;
+            }
+
             EnsureAetherKilnAnnealWaveVisual(w);
 
             MeshInstance3D waveMesh = _kilnAnnealWaveMeshes[w]!;
             ShaderMaterial waveMat = _kilnAnnealWaveMaterials[w]!;
-            waveMesh.Visible = true;
-            waveMesh.GlobalPosition = new GVector3(wave.Origin.X, wave.Origin.Y, wave.Origin.Z);
+            if (!waveMesh.Visible) waveMesh.Visible = true;
+
             float r = MathF.Max(0.4f, wave.RadiusMeters);
-            waveMesh.Scale = new GVector3(r, 1.0f + (0.4f * wave.Amplitude01), r);
-            waveMesh.Rotation = new GVector3(0.0f, simTimeSec * 1.8f + w, 0.0f);
+            GVector3 scale = new GVector3(r, 1.0f + (0.4f * wave.Amplitude01), r);
+            float yaw = simTimeSec * 1.8f + w;
+
+            if (!wCache.HasRendered || !KilnVecNear(wCache.Origin, origin))
+            {
+                waveMesh.GlobalPosition = origin;
+                wCache.Origin = origin;
+            }
+            if (!wCache.HasRendered || !KilnVecNear(wCache.Scale, scale))
+            {
+                waveMesh.Scale = scale;
+                wCache.Scale = scale;
+            }
+            if (!wCache.HasRendered || MathF.Abs(wCache.Yaw - yaw) > 1e-4f)
+            {
+                waveMesh.Rotation = new GVector3(0.0f, yaw, 0.0f);
+                wCache.Yaw = yaw;
+            }
 
             waveMat.SetShaderParameter(ApparatusUniforms.Get("u_amp01"), wave.Amplitude01);
             waveMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (w * 0.3f));
+            wCache.HasRendered = true;
         }
     }
 

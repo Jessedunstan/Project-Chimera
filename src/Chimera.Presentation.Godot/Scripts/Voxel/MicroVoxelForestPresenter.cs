@@ -35,15 +35,48 @@ public partial class MicroVoxelForestPresenter : Node3D
     private const int MaxChunkPopulatesPerFrame = 2;
     private const float ShelterExclusionRadiusSq = 12.0f * 12.0f;
 
-    private const float NearMidCrossFadeStartMeters = 76.0f;
-    private const float NearMidMaxDistMeters = 92.0f;
-    private const float FarLodMaxDistMeters = 420.0f;
-    private const float FarLodFadeStartMeters = 360.0f;
+    private const float NearMidCrossFadeStartMeters = 52.0f;
+    private const float NearMidMaxDistMeters = 66.0f;
+    private const float FarLodMaxDistMeters = 360.0f;
+    private const float FarLodFadeStartMeters = 300.0f;
 
-    private const float GiantNearMidCrossFadeStartMeters = 190.0f;
-    private const float GiantNearMidMaxDistMeters = 230.0f;
-    private const float GiantFarLodMaxDistMeters = 780.0f;
-    private const float GiantFarLodFadeStartMeters = 680.0f;
+    private const float GiantNearMidCrossFadeStartMeters = 120.0f;
+    private const float GiantNearMidMaxDistMeters = 150.0f;
+    private const float GiantFarLodMaxDistMeters = 680.0f;
+    private const float GiantFarLodFadeStartMeters = 580.0f;
+
+    private const float LeafShadowMaxDistMeters = 34.0f;
+    private const float BarkShadowMaxDistMeters = 50.0f;
+    private const float GiantLeafShadowMaxDistMeters = 52.0f;
+    private const float GiantBarkShadowMaxDistMeters = 96.0f;
+
+    private const float CloseHeroWindDistSq = 24.0f * 24.0f;
+    private const float CloseHeroWindUpdateIntervalSec = 1.0f / 30.0f;
+    private const float MidWindUpdateIntervalSec = 1.0f / 18.0f;
+    private const float FarLodWindUpdateIntervalSec = 1.0f / 15.0f;
+    private const float SunUpdateIntervalSec = 1.0f / 15.0f;
+    private const float LodFadeDeltaThreshold = 0.025f;
+    private const float WindVelDeltaSqThreshold = 0.01f;
+    private const float SunDirDeltaSqThreshold = 0.00025f;
+    private const float SliceYDeltaThreshold = 0.01f;
+
+    private static readonly StringName UniformRenderMode = new("u_render_mode");
+    private static readonly StringName UniformWindVel = new("u_wind_vel");
+    private static readonly StringName UniformWindTime = new("u_wind_time");
+    private static readonly StringName UniformTrunkHeight = new("u_trunk_height");
+    private static readonly StringName UniformWoodStiffness = new("u_wood_stiffness");
+    private static readonly StringName UniformSpeciesId = new("u_species_id");
+    private static readonly StringName UniformLeafStyle = new("u_leaf_style");
+    private static readonly StringName UniformBarkRoughness = new("u_bark_roughness");
+    private static readonly StringName UniformBarkHighlight = new("u_bark_highlight");
+    private static readonly StringName UniformSubsurfaceTranslucency = new("u_subsurface_translucency");
+    private static readonly StringName UniformBiolumStrength = new("u_biolum_strength");
+    private static readonly StringName UniformBiolumColor = new("u_biolum_color");
+    private static readonly StringName UniformTreeSeed = new("u_tree_seed");
+    private static readonly StringName UniformTreeRootWorld = new("u_tree_root_world");
+    private static readonly StringName UniformSunDir = new("u_sun_dir");
+    private static readonly StringName UniformLodFade = new("u_lod_fade");
+    private static readonly StringName UniformSliceY = new("u_slice_y");
 
     private sealed class TreeInstanceState
     {
@@ -56,6 +89,8 @@ public partial class MicroVoxelForestPresenter : Node3D
         public float VisualCanopyRadiusMeters;
         public float BioluminescenceStrength;
         public GColor ImpostorCanopyColor;
+        public Basis ImpostorBasis = Basis.Identity;
+        public GColor ImpostorCustomData;
         public GVector3 RootWorldPos;
         public int SupportVoxelX;
         public int SupportVoxelY;
@@ -92,9 +127,14 @@ public partial class MicroVoxelForestPresenter : Node3D
         public GVector3 FallAxis = new(0.0f, 0.0f, 1.0f);
 
         public float LastSentWindTime = float.NaN;
+        public float NextWindUpdateTime;
         public float LastSentLodFade = float.NaN;
         public GVector2 LastSentWindVel = new(float.NaN, float.NaN);
         public GVector3 LastSentSunDir = new(float.NaN, float.NaN, float.NaN);
+        public float NextSunUpdateTime;
+        public bool LastRootVisible = true;
+        public bool LastLeafCastShadow = true;
+        public bool LastBarkCastShadow = true;
     }
 
     private enum BarkBuildPart : byte
@@ -116,6 +156,7 @@ public partial class MicroVoxelForestPresenter : Node3D
     private readonly Dictionary<(int Cx, int Cz), List<TreeInstanceState>> _chunkTrees = new();
     private readonly List<TreeInstanceState> _activeTrees = new();
     private readonly Stack<TreeInstanceState> _treePool = new();
+    private readonly Stack<List<TreeInstanceState>> _chunkListPool = new();
     private readonly HashSet<(int Cx, int Cz)> _queuedPopulateSet = new();
     private readonly ConcurrentQueue<(int Cx, int Cz)> _pendingPopulate = new();
     private readonly ConcurrentQueue<(int Cx, int Cz)> _pendingUnload = new();
@@ -159,10 +200,14 @@ public partial class MicroVoxelForestPresenter : Node3D
 
     private float _elapsed;
     private GVector2 _windVel = new(4.2f, 1.4f);
+    private GVector3 _currentSunDir = new GVector3(0.45f, 0.78f, 0.42f).Normalized();
     private float _lastFarLodWindTime = float.NaN;
     private GVector2 _lastFarLodWindVel = new(float.NaN, float.NaN);
     private float _lastFarLodSliceY = float.NaN;
     private GVector3 _lastFarLodSunDir = new(float.NaN, float.NaN, float.NaN);
+    private bool _lastFarLodVisible;
+    private bool _hasActiveSplinters;
+    private bool _lastSplintersVisible;
 
     public int ActiveTreeCount => _activeTrees.Count;
     public int TreesFelledCount { get; private set; }
@@ -208,20 +253,16 @@ public partial class MicroVoxelForestPresenter : Node3D
     public void SetSunDirection(GVector3 sunDirToLight)
     {
         GVector3 norm = sunDirToLight.LengthSquared() > 1e-5f ? sunDirToLight.Normalized() : new GVector3(0.45f, 0.78f, 0.42f);
-        if (_farLodImpostorMat != null && _lastFarLodSunDir != norm)
+        if ((_currentSunDir - norm).LengthSquared() < SunDirDeltaSqThreshold && !float.IsNaN(_lastFarLodSunDir.X))
+        {
+            return;
+        }
+
+        _currentSunDir = norm;
+        if (_farLodImpostorMat != null && (float.IsNaN(_lastFarLodSunDir.X) || (_lastFarLodSunDir - norm).LengthSquared() >= SunDirDeltaSqThreshold))
         {
             _lastFarLodSunDir = norm;
-            _farLodImpostorMat.SetShaderParameter("u_sun_dir", norm);
-        }
-        for (int i = 0; i < _activeTrees.Count; i++)
-        {
-            TreeInstanceState tree = _activeTrees[i];
-            if (tree.LastSentSunDir != norm)
-            {
-                tree.LastSentSunDir = norm;
-                tree.BarkShaderMat.SetShaderParameter("u_sun_dir", norm);
-                tree.LeafShaderMat.SetShaderParameter("u_sun_dir", norm);
-            }
+            _farLodImpostorMat.SetShaderParameter(UniformSunDir, norm);
         }
     }
 
@@ -284,9 +325,11 @@ public partial class MicroVoxelForestPresenter : Node3D
         if (_farLodImpostorMultiMesh == null)
         {
             _farLodImpostorMat = new ShaderMaterial { Shader = _treeShader };
-            _farLodImpostorMat.SetShaderParameter("u_render_mode", 3);
-            _farLodImpostorMat.SetShaderParameter("u_wind_vel", _windVel);
+            _farLodImpostorMat.SetShaderParameter(UniformRenderMode, 3);
+            _farLodImpostorMat.SetShaderParameter(UniformWindVel, _windVel);
+            _farLodImpostorMat.SetShaderParameter(UniformSunDir, _currentSunDir);
             _lastFarLodWindVel = _windVel;
+            _lastFarLodSunDir = _currentSunDir;
 
             _farLodImpostorMultiMesh = new MultiMesh
             {
@@ -303,8 +346,10 @@ public partial class MicroVoxelForestPresenter : Node3D
                 Name = "MicroVoxelForestFarLodImpostors",
                 Multimesh = _farLodImpostorMultiMesh,
                 MaterialOverride = _farLodImpostorMat,
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.On
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                Visible = false
             };
+            _lastFarLodVisible = false;
             AddChild(_farLodImpostorInstance);
         }
 
@@ -329,8 +374,10 @@ public partial class MicroVoxelForestPresenter : Node3D
                 Name = "MicroVoxelForestSplinters",
                 Multimesh = _splinterMultiMesh,
                 MaterialOverride = splinterMat,
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                Visible = false
             };
+            _lastSplintersVisible = false;
             AddChild(_splinterInstance);
         }
     }
@@ -357,9 +404,13 @@ public partial class MicroVoxelForestPresenter : Node3D
             pooled.StumpMesh.ClearSurfaces();
             pooled.StumpMeshNode.Visible = false;
             pooled.TreeRootNode.Visible = true;
+            pooled.LastRootVisible = true;
             pooled.LastSentWindTime = float.NaN;
+            pooled.NextWindUpdateTime = 0.0f;
             pooled.LastSentLodFade = float.NaN;
             pooled.LastSentWindVel = new(float.NaN, float.NaN);
+            pooled.LastSentSunDir = new(float.NaN, float.NaN, float.NaN);
+            pooled.NextSunUpdateTime = 0.0f;
             return pooled;
         }
 
@@ -370,8 +421,8 @@ public partial class MicroVoxelForestPresenter : Node3D
         rootNode.AddChild(upperPivotNode);
 
         var barkMat = new ShaderMaterial { Shader = _treeShader };
-        barkMat.SetShaderParameter("u_render_mode", 1);
-        barkMat.SetShaderParameter("u_wind_vel", _windVel);
+        barkMat.SetShaderParameter(UniformRenderMode, 1);
+        barkMat.SetShaderParameter(UniformWindVel, _windVel);
 
         var stumpMesh = new ArrayMesh();
         var stumpMeshNode = new MeshInstance3D
@@ -395,8 +446,8 @@ public partial class MicroVoxelForestPresenter : Node3D
         upperPivotNode.AddChild(barkMeshNode);
 
         var leafMat = new ShaderMaterial { Shader = _treeShader };
-        leafMat.SetShaderParameter("u_render_mode", 2);
-        leafMat.SetShaderParameter("u_wind_vel", _windVel);
+        leafMat.SetShaderParameter(UniformRenderMode, 2);
+        leafMat.SetShaderParameter(UniformWindVel, _windVel);
 
         var leafMm = new MultiMesh
         {
@@ -445,6 +496,7 @@ public partial class MicroVoxelForestPresenter : Node3D
         tree.BarkMeshNode.Position = GVector3.Zero;
         tree.LeafMultiMeshNode.Position = GVector3.Zero;
         tree.TreeRootNode.Visible = false;
+        tree.LastRootVisible = false;
         _treePool.Push(tree);
     }
 
@@ -463,6 +515,8 @@ public partial class MicroVoxelForestPresenter : Node3D
                     _activeTrees.Remove(list[i]);
                     ReturnTreeInstance(list[i]);
                 }
+                list.Clear();
+                _chunkListPool.Push(list);
             }
             _queuedPopulateSet.Remove(unloadCoord);
         }
@@ -480,17 +534,38 @@ public partial class MicroVoxelForestPresenter : Node3D
         // 2b. Revalidate tree ground support on voxel edits/mutations (uproot/fell trees when support becomes Air)
         ProcessPendingTreeGroundValidation();
 
-        // 3. Distance-based LOD, Z-slice isolation, hierarchical wind & falling trunks
+        // 3. Distance-based LOD, Z-slice isolation, frustum/shadow culling, throttled shader uniforms & falling trunks
         float safeDt = Math.Clamp(dt, 0.0f, 0.05f);
         _elapsed += safeDt;
 
         GVector3 camPos = new(_shelterCenter.X, _shelterCenter.Y, _shelterCenter.Z);
+        GVector3 camFwd = GVector3.Forward;
+        bool hasCam = false;
+        bool usePerspectiveCone = false;
+        float cosCorner = 0.0f;
+        float sinCorner = 1.0f;
+
         if (IsInsideTree())
         {
-            var cam = GetViewport()?.GetCamera3D();
+            var vp = GetViewport();
+            var cam = vp?.GetCamera3D();
             if (cam != null)
             {
                 camPos = cam.GlobalPosition;
+                camFwd = -cam.GlobalTransform.Basis.Z;
+                hasCam = true;
+
+                if (cam.Projection == Camera3D.ProjectionType.Perspective)
+                {
+                    GVector2 vpSize = vp!.GetVisibleRect().Size;
+                    float aspect = vpSize.Y > 1.0f ? (vpSize.X / vpSize.Y) : 1.7778f;
+                    float halfVFovRad = Math.Clamp(cam.Fov, 10.0f, 170.0f) * (0.5f * MathF.PI / 180.0f);
+                    float tanHalfV = MathF.Tan(halfVFovRad);
+                    float tanHalfH = tanHalfV * aspect;
+                    cosCorner = 1.0f / MathF.Sqrt(1.0f + (tanHalfH * tanHalfH) + (tanHalfV * tanHalfV));
+                    sinCorner = MathF.Sqrt(MathF.Max(0.0f, 1.0f - (cosCorner * cosCorner)));
+                    usePerspectiveCone = true;
+                }
             }
         }
 
@@ -502,8 +577,11 @@ public partial class MicroVoxelForestPresenter : Node3D
             bool visibleBySlice = tree.RootWorldPos.Y <= sliceY + 1.0f;
             if (!visibleBySlice)
             {
-                if (tree.TreeRootNode.Visible)
+                if (tree.LastRootVisible)
+                {
                     tree.TreeRootNode.Visible = false;
+                    tree.LastRootVisible = false;
+                }
                 continue;
             }
 
@@ -512,16 +590,60 @@ public partial class MicroVoxelForestPresenter : Node3D
             float nearMax = isGiant ? GiantNearMidMaxDistMeters : NearMidMaxDistMeters;
             float farFadeStart = isGiant ? GiantFarLodFadeStartMeters : FarLodFadeStartMeters;
             float farMax = isGiant ? GiantFarLodMaxDistMeters : FarLodMaxDistMeters;
+            float leafShadowMax = isGiant ? GiantLeafShadowMaxDistMeters : LeafShadowMaxDistMeters;
+            float barkShadowMax = isGiant ? GiantBarkShadowMaxDistMeters : BarkShadowMaxDistMeters;
 
             float crossFadeStartSq = crossFadeStart * crossFadeStart;
             float nearMaxSq = nearMax * nearMax;
             float farMaxSq = farMax * farMax;
+            float felledMaxSq = nearMaxSq * 2.25f;
+            float leafShadowMaxSq = leafShadowMax * leafShadowMax;
+            float barkShadowMaxSq = barkShadowMax * barkShadowMax;
 
             float distSq = tree.RootWorldPos.DistanceSquaredTo(camPos);
-            bool showNearMid = distSq <= nearMaxSq || tree.Felled;
+            bool inNearMidRange = distSq <= nearMaxSq || (tree.Felled && distSq <= felledMaxSq);
+            bool inFarLodRange = !tree.Felled && distSq >= crossFadeStartSq && distSq <= farMaxSq;
 
-            if (tree.TreeRootNode.Visible != showNearMid)
+            if (!inNearMidRange && !inFarLodRange)
+            {
+                if (tree.LastRootVisible)
+                {
+                    tree.TreeRootNode.Visible = false;
+                    tree.LastRootVisible = false;
+                }
+                continue;
+            }
+
+            bool isOutsideFrustum = false;
+            if (hasCam)
+            {
+                float midY = tree.RootWorldPos.Y + (tree.VisualHeightMeters * 0.45f);
+                float dx = tree.RootWorldPos.X - camPos.X;
+                float dy = midY - camPos.Y;
+                float dz = tree.RootWorldPos.Z - camPos.Z;
+                float fwdDot = (dx * camFwd.X) + (dy * camFwd.Y) + (dz * camFwd.Z);
+                float treeBoundR = MathF.Max(tree.VisualCanopyRadiusMeters, tree.VisualHeightMeters * 0.55f) + 4.0f;
+                if (fwdDot < -treeBoundR)
+                {
+                    isOutsideFrustum = true;
+                }
+                else if (usePerspectiveCone)
+                {
+                    float centerDist = MathF.Sqrt((dx * dx) + (dy * dy) + (dz * dz));
+                    if (centerDist > treeBoundR && fwdDot < (centerDist * cosCorner) - (treeBoundR * sinCorner) - 2.0f)
+                    {
+                        isOutsideFrustum = true;
+                    }
+                }
+            }
+
+            // Keep close shadow-casting trees alive in scene graph even if slightly off-frustum so shadows don't pop
+            bool showNearMid = inNearMidRange && (!isOutsideFrustum || distSq <= barkShadowMaxSq);
+            if (tree.LastRootVisible != showNearMid)
+            {
                 tree.TreeRootNode.Visible = showNearMid;
+                tree.LastRootVisible = showNearMid;
+            }
 
             if (showNearMid)
             {
@@ -532,29 +654,75 @@ public partial class MicroVoxelForestPresenter : Node3D
                     lodFade = 1.0f - Math.Clamp((dist - crossFadeStart) / (nearMax - crossFadeStart), 0.0f, 1.0f);
                 }
 
-                if (tree.LastSentWindTime != _elapsed)
+                // Disable shadow casting on distant leaf clusters & fading bark to save shadow cascade passes
+                bool wantLeafShadow = distSq <= leafShadowMaxSq && lodFade >= 0.80f;
+                if (tree.LastLeafCastShadow != wantLeafShadow)
                 {
-                    tree.LastSentWindTime = _elapsed;
-                    tree.BarkShaderMat.SetShaderParameter("u_wind_time", _elapsed);
-                    tree.LeafShaderMat.SetShaderParameter("u_wind_time", _elapsed);
-                }
-                if (tree.LastSentLodFade != lodFade)
-                {
-                    tree.LastSentLodFade = lodFade;
-                    tree.BarkShaderMat.SetShaderParameter("u_lod_fade", lodFade);
-                    tree.LeafShaderMat.SetShaderParameter("u_lod_fade", lodFade);
+                    tree.LastLeafCastShadow = wantLeafShadow;
+                    tree.LeafMultiMeshNode.CastShadow = wantLeafShadow
+                        ? GeometryInstance3D.ShadowCastingSetting.On
+                        : GeometryInstance3D.ShadowCastingSetting.Off;
                 }
 
-                if (!tree.Felled)
+                bool wantBarkShadow = distSq <= barkShadowMaxSq && lodFade >= 0.80f;
+                if (tree.LastBarkCastShadow != wantBarkShadow)
                 {
-                    if (tree.LastSentWindVel != _windVel)
+                    tree.LastBarkCastShadow = wantBarkShadow;
+                    var barkShadowMode = wantBarkShadow
+                        ? GeometryInstance3D.ShadowCastingSetting.On
+                        : GeometryInstance3D.ShadowCastingSetting.Off;
+                    tree.BarkMeshNode.CastShadow = barkShadowMode;
+                    tree.StumpMeshNode.CastShadow = barkShadowMode;
+                }
+
+                // Skip per-tree SetShaderParameter calls when behind camera / outside frustum
+                if (!isOutsideFrustum)
+                {
+                    float windInterval = distSq <= CloseHeroWindDistSq
+                        ? CloseHeroWindUpdateIntervalSec
+                        : MidWindUpdateIntervalSec;
+                    if (float.IsNaN(tree.LastSentWindTime) || _elapsed >= tree.NextWindUpdateTime)
+                    {
+                        float stagger = float.IsNaN(tree.LastSentWindTime) ? ((i & 3) * (windInterval * 0.25f)) : 0.0f;
+                        tree.LastSentWindTime = _elapsed;
+                        tree.NextWindUpdateTime = _elapsed + windInterval + stagger;
+                        tree.BarkShaderMat.SetShaderParameter(UniformWindTime, _elapsed);
+                        tree.LeafShaderMat.SetShaderParameter(UniformWindTime, _elapsed);
+                    }
+
+                    if (float.IsNaN(tree.LastSentLodFade) ||
+                        MathF.Abs(tree.LastSentLodFade - lodFade) >= LodFadeDeltaThreshold ||
+                        (lodFade >= 0.999f && tree.LastSentLodFade < 0.999f) ||
+                        (lodFade <= 0.001f && tree.LastSentLodFade > 0.001f))
+                    {
+                        tree.LastSentLodFade = lodFade;
+                        tree.BarkShaderMat.SetShaderParameter(UniformLodFade, lodFade);
+                        tree.LeafShaderMat.SetShaderParameter(UniformLodFade, lodFade);
+                    }
+
+                    if (!tree.Felled &&
+                        (float.IsNaN(tree.LastSentWindVel.X) || (tree.LastSentWindVel - _windVel).LengthSquared() >= WindVelDeltaSqThreshold))
                     {
                         tree.LastSentWindVel = _windVel;
-                        tree.BarkShaderMat.SetShaderParameter("u_wind_vel", _windVel);
-                        tree.LeafShaderMat.SetShaderParameter("u_wind_vel", _windVel);
+                        tree.BarkShaderMat.SetShaderParameter(UniformWindVel, _windVel);
+                        tree.LeafShaderMat.SetShaderParameter(UniformWindVel, _windVel);
+                    }
+
+                    float sunDeltaSq = float.IsNaN(tree.LastSentSunDir.X)
+                        ? float.MaxValue
+                        : (tree.LastSentSunDir - _currentSunDir).LengthSquared();
+                    if (sunDeltaSq >= SunDirDeltaSqThreshold &&
+                        (float.IsNaN(tree.LastSentSunDir.X) || _elapsed >= tree.NextSunUpdateTime || sunDeltaSq >= 0.01f))
+                    {
+                        float sunStagger = float.IsNaN(tree.LastSentSunDir.X) ? ((i & 3) * (SunUpdateIntervalSec * 0.25f)) : 0.0f;
+                        tree.LastSentSunDir = _currentSunDir;
+                        tree.NextSunUpdateTime = _elapsed + SunUpdateIntervalSec + sunStagger;
+                        tree.BarkShaderMat.SetShaderParameter(UniformSunDir, _currentSunDir);
+                        tree.LeafShaderMat.SetShaderParameter(UniformSunDir, _currentSunDir);
                     }
                 }
-                else if (tree.FallAngleRad < 1.48f)
+
+                if (tree.Felled && tree.FallAngleRad < 1.48f)
                 {
                     tree.FallAngularVel += 2.6f * safeDt;
                     tree.FallAngleRad = Math.Min(1.48f, tree.FallAngleRad + tree.FallAngularVel * safeDt);
@@ -562,8 +730,8 @@ public partial class MicroVoxelForestPresenter : Node3D
                 }
             }
 
-            // Batched Far-LOD Octahedral/Billboard Canopy Impostor
-            if (!tree.Felled && distSq >= crossFadeStartSq && distSq <= farMaxSq &&
+            // Batched Far-LOD Octahedral/Billboard Canopy Impostor (only for in-frustum trees)
+            if (inFarLodRange && !isOutsideFrustum &&
                 farLodCount < MaxFarLodImpostors && _farLodImpostorMultiMesh != null)
             {
                 float dist = MathF.Sqrt(distSq);
@@ -574,49 +742,57 @@ public partial class MicroVoxelForestPresenter : Node3D
                 float alpha = MathF.Min(fadeIn, fadeOut);
                 if (alpha > 0.02f)
                 {
-                    float width = MathF.Max(2.8f, tree.VisualCanopyRadiusMeters * 2.35f);
-                    float height = MathF.Max(3.2f, tree.VisualHeightMeters * 1.12f);
-                    var basis = Basis.Identity.Scaled(new GVector3(width, height, width));
-                    _farLodImpostorMultiMesh.SetInstanceTransform(farLodCount, new Transform3D(basis, tree.RootWorldPos));
+                    _farLodImpostorMultiMesh.SetInstanceTransform(farLodCount, new Transform3D(tree.ImpostorBasis, tree.RootWorldPos));
 
                     GColor impCol = tree.ImpostorCanopyColor;
                     impCol.A = alpha;
                     _farLodImpostorMultiMesh.SetInstanceColor(farLodCount, impCol);
-                    _farLodImpostorMultiMesh.SetInstanceCustomData(farLodCount, new GColor(
-                        tree.VisualHeightMeters,
-                        tree.Genome.WoodStiffnessGpa,
-                        (float)tree.Genome.SpeciesId,
-                        tree.BioluminescenceStrength));
+                    _farLodImpostorMultiMesh.SetInstanceCustomData(farLodCount, tree.ImpostorCustomData);
                     farLodCount++;
                 }
             }
         }
 
-        if (_farLodImpostorMultiMesh != null && _farLodImpostorMat != null)
+        if (_farLodImpostorMultiMesh != null && _farLodImpostorMat != null && _farLodImpostorInstance != null)
         {
-            _farLodImpostorMultiMesh.VisibleInstanceCount = farLodCount;
-            if (farLodCount > 0)
+            bool farLodVis = farLodCount > 0;
+            if (_lastFarLodVisible != farLodVis)
             {
-                if (_lastFarLodWindTime != _elapsed)
+                _lastFarLodVisible = farLodVis;
+                _farLodImpostorInstance.Visible = farLodVis;
+            }
+            if (farLodVis)
+            {
+                _farLodImpostorMultiMesh.VisibleInstanceCount = farLodCount;
+                if (float.IsNaN(_lastFarLodWindTime) || (_elapsed - _lastFarLodWindTime) >= FarLodWindUpdateIntervalSec)
                 {
                     _lastFarLodWindTime = _elapsed;
-                    _farLodImpostorMat.SetShaderParameter("u_wind_time", _elapsed);
+                    _farLodImpostorMat.SetShaderParameter(UniformWindTime, _elapsed);
                 }
-                if (_lastFarLodWindVel != _windVel)
+                if (float.IsNaN(_lastFarLodWindVel.X) || (_lastFarLodWindVel - _windVel).LengthSquared() >= WindVelDeltaSqThreshold)
                 {
                     _lastFarLodWindVel = _windVel;
-                    _farLodImpostorMat.SetShaderParameter("u_wind_vel", _windVel);
+                    _farLodImpostorMat.SetShaderParameter(UniformWindVel, _windVel);
                 }
-                if (_lastFarLodSliceY != sliceY)
+                if (float.IsNaN(_lastFarLodSliceY) || MathF.Abs(_lastFarLodSliceY - sliceY) >= SliceYDeltaThreshold)
                 {
                     _lastFarLodSliceY = sliceY;
-                    _farLodImpostorMat.SetShaderParameter("u_slice_y", sliceY);
+                    _farLodImpostorMat.SetShaderParameter(UniformSliceY, sliceY);
                 }
+                if (float.IsNaN(_lastFarLodSunDir.X) || (_lastFarLodSunDir - _currentSunDir).LengthSquared() >= SunDirDeltaSqThreshold)
+                {
+                    _lastFarLodSunDir = _currentSunDir;
+                    _farLodImpostorMat.SetShaderParameter(UniformSunDir, _currentSunDir);
+                }
+            }
+            else if (_farLodImpostorMultiMesh.VisibleInstanceCount != 0)
+            {
+                _farLodImpostorMultiMesh.VisibleInstanceCount = 0;
             }
         }
 
-        // 4. Step wood splinter particles
-        if (_splinterMultiMesh != null)
+        // 4. Step wood splinter particles (skip loop completely when no splinters are active)
+        if (_hasActiveSplinters && _splinterMultiMesh != null && _splinterInstance != null)
         {
             int visible = 0;
             for (int i = 0; i < MaxSplinterParticles; i++)
@@ -637,6 +813,16 @@ public partial class MicroVoxelForestPresenter : Node3D
                 visible++;
             }
             _splinterMultiMesh.VisibleInstanceCount = visible;
+            bool splintersVis = visible > 0;
+            if (_lastSplintersVisible != splintersVis)
+            {
+                _lastSplintersVisible = splintersVis;
+                _splinterInstance.Visible = splintersVis;
+            }
+            if (!splintersVis)
+            {
+                _hasActiveSplinters = false;
+            }
         }
     }
 
@@ -694,7 +880,7 @@ public partial class MicroVoxelForestPresenter : Node3D
 
             RebuildTreeGeometry(tree, rebuildLeaves: true);
 
-            list ??= new List<TreeInstanceState>(count);
+            list ??= _chunkListPool.Count > 0 ? _chunkListPool.Pop() : new List<TreeInstanceState>(count);
             list.Add(tree);
             _activeTrees.Add(tree);
         }
@@ -721,6 +907,19 @@ public partial class MicroVoxelForestPresenter : Node3D
         GColor leafA = new(visual.LeafColorLinear.X, visual.LeafColorLinear.Y, visual.LeafColorLinear.Z);
         GColor leafB = new(visual.LeafTipColorLinear.X, visual.LeafTipColorLinear.Y, visual.LeafTipColorLinear.Z);
         tree.ImpostorCanopyColor = leafA.Lerp(leafB, 0.35f + tone * 0.45f);
+        UpdateTreeImpostorCache(tree);
+    }
+
+    private static void UpdateTreeImpostorCache(TreeInstanceState tree)
+    {
+        float width = MathF.Max(2.8f, tree.VisualCanopyRadiusMeters * 2.35f);
+        float height = MathF.Max(3.2f, tree.VisualHeightMeters * 1.12f);
+        tree.ImpostorBasis = Basis.Identity.Scaled(new GVector3(width, height, width));
+        tree.ImpostorCustomData = new GColor(
+            tree.VisualHeightMeters,
+            tree.Genome.WoodStiffnessGpa,
+            (float)tree.Genome.SpeciesId,
+            tree.BioluminescenceStrength);
     }
 
     private void SyncTreeShaderUniforms(TreeInstanceState tree)
@@ -732,27 +931,37 @@ public partial class MicroVoxelForestPresenter : Node3D
         GVector3 barkHi = new(profile.BarkHighlightLinear.X, profile.BarkHighlightLinear.Y, profile.BarkHighlightLinear.Z);
         GVector3 biolumCol = new(profile.BioluminescenceColorLinear.X, profile.BioluminescenceColorLinear.Y, profile.BioluminescenceColorLinear.Z);
 
-        void ApplyCommon(ShaderMaterial mat)
-        {
-            mat.SetShaderParameter("u_wind_vel", _windVel);
-            mat.SetShaderParameter("u_trunk_height", tree.VisualHeightMeters);
-            mat.SetShaderParameter("u_wood_stiffness", tree.Genome.WoodStiffnessGpa);
-            mat.SetShaderParameter("u_species_id", speciesFloat);
-            mat.SetShaderParameter("u_leaf_style", leafStyleFloat);
-            mat.SetShaderParameter("u_bark_roughness", profile.BarkRoughness01);
-            mat.SetShaderParameter("u_bark_highlight", barkHi);
-            mat.SetShaderParameter("u_subsurface_translucency", profile.SubsurfaceTranslucency01);
-            mat.SetShaderParameter("u_biolum_strength", tree.BioluminescenceStrength);
-            mat.SetShaderParameter("u_biolum_color", biolumCol);
-            mat.SetShaderParameter("u_tree_seed", seedNorm);
-            mat.SetShaderParameter("u_tree_root_world", tree.RootWorldPos);
-            mat.SetShaderParameter("u_lod_fade", 1.0f);
-        }
-
-        ApplyCommon(tree.BarkShaderMat);
-        ApplyCommon(tree.LeafShaderMat);
+        ApplyCommonTreeShaderUniforms(tree.BarkShaderMat, tree, in profile, seedNorm, speciesFloat, leafStyleFloat, barkHi, biolumCol);
+        ApplyCommonTreeShaderUniforms(tree.LeafShaderMat, tree, in profile, seedNorm, speciesFloat, leafStyleFloat, barkHi, biolumCol);
         tree.LastSentWindVel = _windVel;
         tree.LastSentLodFade = 1.0f;
+        tree.LastSentSunDir = _currentSunDir;
+    }
+
+    private void ApplyCommonTreeShaderUniforms(
+        ShaderMaterial mat,
+        TreeInstanceState tree,
+        in TreeSpeciesGenomeProfile profile,
+        float seedNorm,
+        float speciesFloat,
+        float leafStyleFloat,
+        GVector3 barkHi,
+        GVector3 biolumCol)
+    {
+        mat.SetShaderParameter(UniformWindVel, _windVel);
+        mat.SetShaderParameter(UniformTrunkHeight, tree.VisualHeightMeters);
+        mat.SetShaderParameter(UniformWoodStiffness, tree.Genome.WoodStiffnessGpa);
+        mat.SetShaderParameter(UniformSpeciesId, speciesFloat);
+        mat.SetShaderParameter(UniformLeafStyle, leafStyleFloat);
+        mat.SetShaderParameter(UniformBarkRoughness, profile.BarkRoughness01);
+        mat.SetShaderParameter(UniformBarkHighlight, barkHi);
+        mat.SetShaderParameter(UniformSubsurfaceTranslucency, profile.SubsurfaceTranslucency01);
+        mat.SetShaderParameter(UniformBiolumStrength, tree.BioluminescenceStrength);
+        mat.SetShaderParameter(UniformBiolumColor, biolumCol);
+        mat.SetShaderParameter(UniformTreeSeed, seedNorm);
+        mat.SetShaderParameter(UniformTreeRootWorld, tree.RootWorldPos);
+        mat.SetShaderParameter(UniformSunDir, _currentSunDir);
+        mat.SetShaderParameter(UniformLodFade, 1.0f);
     }
 
     private static global::Godot.Collections.Array CreateScratchMeshArrayBuffer()
@@ -811,6 +1020,7 @@ public partial class MicroVoxelForestPresenter : Node3D
         TreeSkeletonResult skel = ProceduralTreeGenomeEngine.GenerateTreeSkeleton(in tree.Genome, _branchScratch, _foliageScratch);
         tree.VisualHeightMeters = MathF.Max(tree.Genome.TrunkHeightMeters, skel.PeakHeightMeters);
         tree.VisualCanopyRadiusMeters = MathF.Max(tree.Genome.CanopyRadiusMeters, skel.MaxCanopyRadiusMeters);
+        UpdateTreeImpostorCache(tree);
 
         BuildBarkFromSkeleton(tree, in profile, skel.BranchSegmentCount, BarkBuildPart.Full, 0.0f, out _);
         UploadScratchBarkMesh(tree.BarkMesh);
@@ -1722,8 +1932,8 @@ public partial class MicroVoxelForestPresenter : Node3D
                 ? new GVector3(-dirNorm.Z, 0.0f, dirNorm.X).Normalized()
                 : new GVector3(0.0f, 0.0f, 1.0f);
             hitTree.LastSentWindVel = GVector2.Zero;
-            hitTree.BarkShaderMat.SetShaderParameter("u_wind_vel", GVector2.Zero);
-            hitTree.LeafShaderMat.SetShaderParameter("u_wind_vel", GVector2.Zero);
+            hitTree.BarkShaderMat.SetShaderParameter(UniformWindVel, GVector2.Zero);
+            hitTree.LeafShaderMat.SetShaderParameter(UniformWindVel, GVector2.Zero);
         }
 
         MaterialId woodMat = hitTree.SpeciesProfile.WoodMaterial != MaterialId.None
@@ -1825,6 +2035,10 @@ public partial class MicroVoxelForestPresenter : Node3D
                 Scale = 0.85f + h2 * 0.55f
             };
         }
+        if (spawnCount > 0)
+        {
+            _hasActiveSplinters = true;
+        }
     }
 
     private void ProcessPendingTreeGroundValidation()
@@ -1887,8 +2101,8 @@ public partial class MicroVoxelForestPresenter : Node3D
             float fallAng = Hash01(tree.Genome.Seed ^ 0x517CC1B727220A95UL) * MathF.PI * 2.0f;
             tree.FallAxis = new GVector3(MathF.Cos(fallAng), 0.0f, MathF.Sin(fallAng)).Normalized();
             tree.LastSentWindVel = GVector2.Zero;
-            tree.BarkShaderMat.SetShaderParameter("u_wind_vel", GVector2.Zero);
-            tree.LeafShaderMat.SetShaderParameter("u_wind_vel", GVector2.Zero);
+            tree.BarkShaderMat.SetShaderParameter(UniformWindVel, GVector2.Zero);
+            tree.LeafShaderMat.SetShaderParameter(UniformWindVel, GVector2.Zero);
             SpawnWoodSplinters(tree.RootWorldPos, 12, tree.Genome.Seed);
         }
         else if (tree.StumpMeshNode.Visible)

@@ -87,6 +87,74 @@ public partial class MainWorld
     private ulong _lastBasaltVaneAcousticTick = ulong.MaxValue;
     private uint _lastBasaltVaneInspectedRenderId = uint.MaxValue;
 
+    private const float VaneLabelDistSq = 32.0f * 32.0f;
+    private const float VaneNearDistSq = 48.0f * 48.0f;
+    private const float VaneFarDistSq = 96.0f * 96.0f;
+
+    private struct BasaltVaneLabelKey : IEquatable<BasaltVaneLabelKey>
+    {
+        public uint VaneId;
+        public int State;
+        public int GovernorMode;
+        public bool Inspected;
+        public bool Anchored;
+        public int ChimneyTempK;
+        public int UpdraftX10;
+        public int MassFlowX10;
+        public int CowlPct;
+        public int SpinX100;
+        public int FeatherPct;
+        public int BrakePct;
+        public int FlywheelKjX10;
+        public int WeaveGrade;
+        public int LoomRpm;
+        public int WeavePct;
+        public int WovenMetersX10;
+        public uint CompletedBolts;
+
+        public readonly bool Equals(BasaltVaneLabelKey o) =>
+            VaneId == o.VaneId && State == o.State && GovernorMode == o.GovernorMode &&
+            Inspected == o.Inspected && Anchored == o.Anchored &&
+            ChimneyTempK == o.ChimneyTempK && UpdraftX10 == o.UpdraftX10 &&
+            MassFlowX10 == o.MassFlowX10 && CowlPct == o.CowlPct &&
+            SpinX100 == o.SpinX100 && FeatherPct == o.FeatherPct &&
+            BrakePct == o.BrakePct && FlywheelKjX10 == o.FlywheelKjX10 &&
+            WeaveGrade == o.WeaveGrade && LoomRpm == o.LoomRpm &&
+            WeavePct == o.WeavePct && WovenMetersX10 == o.WovenMetersX10 &&
+            CompletedBolts == o.CompletedBolts;
+    }
+
+    private struct BasaltVaneRenderCache
+    {
+        public bool HasRendered;
+        public byte LastLodTier;
+        public GVector3 RootPos;
+        public float RootYaw;
+        public float RotorYaw;
+        public float RotorScaleXZ;
+        public bool BladesPosSet;
+        public float BladePitchRad;
+        public float LoomPosX;
+        public float GradeIdx;
+        public bool LabelPosSet;
+        public bool HasLabelKey;
+        public BasaltVaneLabelKey LabelKey;
+    }
+
+    private struct BasaltVanePlumeRenderCache
+    {
+        public bool HasRendered;
+        public GVector3 Origin;
+        public GVector3 Scale;
+        public float IsSurge;
+    }
+
+    private readonly BasaltVaneRenderCache[] _vaneRenderCaches = new BasaltVaneRenderCache[BasaltUpdraftVaneEngine.MaxVanes];
+    private readonly BasaltVanePlumeRenderCache[] _vanePlumeCaches = new BasaltVanePlumeRenderCache[BasaltUpdraftVaneEngine.MaxPlumes];
+
+    private static bool VaneVecNear(in GVector3 a, in GVector3 b, float eps = 1e-4f) =>
+        MathF.Abs(a.X - b.X) <= eps && MathF.Abs(a.Y - b.Y) <= eps && MathF.Abs(a.Z - b.Z) <= eps;
+
     public DoubleBufferedSnapshot<BasaltUpdraftVaneSnapshot>? BasaltUpdraftVaneSnapshotBuffer =>
         _basaltUpdraftVaneEngine?.SnapshotBuffer;
 
@@ -244,8 +312,12 @@ public partial class MainWorld
             return;
         }
 
-        _basaltVaneRoot.Visible = !_isPaused && snap.VaneCount > 0;
-        if (!_basaltVaneRoot.Visible) return;
+        bool wantRootVisible = !_isPaused && snap.VaneCount > 0;
+        if (_basaltVaneRoot.Visible != wantRootVisible)
+        {
+            _basaltVaneRoot.Visible = wantRootVisible;
+        }
+        if (!wantRootVisible) return;
 
         ulong tick = snap.Frame.MicroTickIndex;
         float simTimeSec = tick * BasaltUpdraftVaneEngine.FixedDeltaTime;
@@ -266,16 +338,55 @@ public partial class MainWorld
             _lastBasaltVaneAcousticTick = tick;
         }
 
+        GVector3 camPos = (_cameraController?.Camera is { } cam && GodotObject.IsInstanceValid(cam) && cam.IsInsideTree())
+            ? cam.GlobalPosition
+            : (_cameraController?.HeroPosition ?? GVector3.Zero);
+
         for (int i = 0; i < BasaltUpdraftVaneEngine.MaxVanes; i++)
         {
             bool active = i < snap.VaneCount && snap.Vanes[i].IsActive != 0;
             if (!active)
             {
-                if (_vaneNodeRoots[i] != null) _vaneNodeRoots[i]!.Visible = false;
+                if (_vaneNodeRoots[i] != null && _vaneNodeRoots[i]!.Visible)
+                {
+                    _vaneNodeRoots[i]!.Visible = false;
+                }
+                _vaneRenderCaches[i].HasRendered = false;
+                _vaneRenderCaches[i].HasLabelKey = false;
                 continue;
             }
 
             ref readonly BasaltUpdraftVaneNode v = ref snap.Vanes[i];
+            ref BasaltVaneRenderCache cache = ref _vaneRenderCaches[i];
+
+            if (injectAcoustics && v.AcousticPowerWatts > 0.001f && _volumetricAcoustics != null)
+            {
+                int gx = (int)MathF.Floor(v.Position.X) - (int)_shelterCenterPos.X + (_volumetricAcoustics.DimX / 2);
+                int gy = (int)MathF.Floor(v.Position.Y + 1.8f) - (int)_shelterCenterPos.Y + (_volumetricAcoustics.DimY / 2);
+                int gz = (int)MathF.Floor(v.Position.Z) - (int)_shelterCenterPos.Z + (_volumetricAcoustics.DimZ / 2);
+                if (gx >= 0 && gx < _volumetricAcoustics.DimX &&
+                    gy >= 0 && gy < _volumetricAcoustics.DimY &&
+                    gz >= 0 && gz < _volumetricAcoustics.DimZ)
+                {
+                    float impulsePa = Math.Clamp(MathF.Sqrt(v.AcousticPowerWatts) * 3.5f, 0.05f, 12.0f);
+                    _volumetricAcoustics.InjectImpulse(gx, gy, gz, impulsePa);
+                }
+            }
+
+            GVector3 worldPos = new GVector3(v.Position.X, v.Position.Y, v.Position.Z);
+            float distSq = worldPos.DistanceSquaredTo(camPos);
+            byte lodTier = distSq <= VaneNearDistSq ? (byte)0 : (distSq <= VaneFarDistSq ? (byte)1 : (byte)2);
+
+            bool shouldUpdateVisuals = !cache.HasRendered ||
+                                       lodTier != cache.LastLodTier ||
+                                       lodTier == 0 ||
+                                       (lodTier == 1 && ((tick + (ulong)i) & 7UL) == 0UL) ||
+                                       (lodTier == 2 && ((tick + (ulong)i) % 12UL) == 0UL);
+            if (!shouldUpdateVisuals)
+            {
+                continue;
+            }
+
             EnsureBasaltVaneVisual(i);
 
             Node3D root = _vaneNodeRoots[i]!;
@@ -289,34 +400,63 @@ public partial class MainWorld
             ShaderMaterial loomMat = _vaneLoomMaterials[i]!;
             Label3D label = _vaneLabels[i]!;
 
-            root.Visible = true;
-            root.GlobalPosition = new GVector3(v.Position.X, v.Position.Y, v.Position.Z);
-            root.Rotation = new GVector3(0.0f, v.FacingYawRad, 0.0f);
+            if (!root.Visible) root.Visible = true;
+            if (!cache.HasRendered || !VaneVecNear(cache.RootPos, worldPos))
+            {
+                root.GlobalPosition = worldPos;
+                cache.RootPos = worldPos;
+            }
+            if (!cache.HasRendered || MathF.Abs(cache.RootYaw - v.FacingYawRad) > 1e-4f)
+            {
+                root.Rotation = new GVector3(0.0f, v.FacingYawRad, 0.0f);
+                cache.RootYaw = v.FacingYawRad;
+            }
 
             // Spin vertical-axis rotor & stone flywheel at authoritative Core angle
             float rotorScaleXZ = v.RotorRadiusMeters / BasaltUpdraftVaneEngine.DefaultRotorRadiusMeters;
-            rotorPivot.Rotation = new GVector3(0.0f, v.RotorAngleRad, 0.0f);
-            rotorPivot.Scale = new GVector3(rotorScaleXZ, 1.0f, rotorScaleXZ);
+            if (!cache.HasRendered || MathF.Abs(cache.RotorYaw - v.RotorAngleRad) > 1e-4f)
+            {
+                GVector3 spinRot = new GVector3(0.0f, v.RotorAngleRad, 0.0f);
+                rotorPivot.Rotation = spinRot;
+                flywheelMesh.Rotation = spinRot;
+                cache.RotorYaw = v.RotorAngleRad;
+            }
+            if (!cache.HasRendered || MathF.Abs(cache.RotorScaleXZ - rotorScaleXZ) > 1e-4f)
+            {
+                rotorPivot.Scale = new GVector3(rotorScaleXZ, 1.0f, rotorScaleXZ);
+                cache.RotorScaleXZ = rotorScaleXZ;
+            }
 
             // Individually feather each basalt-framed sail blade around its radial arm
             float bladePitchRad = v.FeatherAngle01 * 1.18f;
-            for (int b = 0; b < VaneSailBladeCount; b++)
+            if (!cache.BladesPosSet || MathF.Abs(cache.BladePitchRad - bladePitchRad) > 1e-4f)
             {
-                MeshInstance3D? blade = _vaneSailBladeMeshes[i, b];
-                if (blade == null) continue;
-                float armAzimuth = b * (MathF.Tau / VaneSailBladeCount);
-                float armRadius = 1.05f;
-                blade.Position = new GVector3(MathF.Cos(armAzimuth) * armRadius, 2.02f, MathF.Sin(armAzimuth) * armRadius);
-                blade.Rotation = new GVector3(bladePitchRad, -armAzimuth, 0.0f);
+                for (int b = 0; b < VaneSailBladeCount; b++)
+                {
+                    MeshInstance3D? blade = _vaneSailBladeMeshes[i, b];
+                    if (blade == null) continue;
+                    float armAzimuth = b * (MathF.Tau / VaneSailBladeCount);
+                    if (!cache.BladesPosSet)
+                    {
+                        const float armRadius = 1.05f;
+                        blade.Position = new GVector3(MathF.Cos(armAzimuth) * armRadius, 2.02f, MathF.Sin(armAzimuth) * armRadius);
+                    }
+                    blade.Rotation = new GVector3(bladePitchRad, -armAzimuth, 0.0f);
+                }
+                cache.BladesPosSet = true;
+                cache.BladePitchRad = bladePitchRad;
             }
 
-            flywheelMesh.Rotation = new GVector3(0.0f, v.RotorAngleRad, 0.0f);
-
             // Subtle shuttle oscillation on the rune-loom when driven by flywheel shaft
-            float shuttleShake = v.IsWeaving
+            float shuttleShake = (lodTier < 2 && v.IsWeaving)
                 ? 0.025f * MathF.Sin(simTimeSec * MathF.Max(1.0f, v.LoomShuttleCadenceHz) * MathF.Tau)
                 : 0.0f;
-            loomMesh.Position = new GVector3(1.55f + shuttleShake, 0.0f, 0.0f);
+            float loomX = 1.55f + shuttleShake;
+            if (!cache.HasRendered || MathF.Abs(cache.LoomPosX - loomX) > 1e-4f)
+            {
+                loomMesh.Position = new GVector3(loomX, 0.0f, 0.0f);
+                cache.LoomPosX = loomX;
+            }
 
             float heat01 = Math.Clamp(
                 (v.ChimneyFloorTempK - BasaltUpdraftVaneEngine.AmbientCavernTempK) / 560.0f,
@@ -338,44 +478,74 @@ public partial class MainWorld
             flywheelMat.SetShaderParameter(ApparatusUniforms.Get("u_brake_heat01"), brakeHeat01);
             flywheelMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (v.VaneId * 0.5f));
 
+            float gradeIdx = (float)v.WeaveGrade;
             loomMat.SetShaderParameter(ApparatusUniforms.Get("u_weave01"), weave01);
-            loomMat.SetShaderParameter(ApparatusUniforms.Get("u_grade_idx"), (float)v.WeaveGrade);
+            if (!cache.HasRendered || MathF.Abs(cache.GradeIdx - gradeIdx) > 1e-4f)
+            {
+                loomMat.SetShaderParameter(ApparatusUniforms.Get("u_grade_idx"), gradeIdx);
+                cache.GradeIdx = gradeIdx;
+            }
             loomMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (v.VaneId * 0.6f));
 
-            // Geothermal chimney throat light
-            hearthLight.Visible = heat01 > 0.08f;
-            if (hearthLight.Visible)
+            // Geothermal chimney throat light - culled beyond 96m
+            bool wantLight = lodTier < 2 && heat01 > 0.08f;
+            if (hearthLight.Visible != wantLight) hearthLight.Visible = wantLight;
+            if (wantLight)
             {
                 float pulse = 0.92f + (0.08f * MathF.Sin((simTimeSec * 8.5f) + v.VaneId));
                 hearthLight.LightColor = new GColor(0.95f, 0.34f, 0.10f).Lerp(new GColor(1.00f, 0.78f, 0.36f), heat01);
                 hearthLight.LightEnergy = (0.35f + (1.85f * heat01 * v.CowlAperture01)) * pulse;
             }
 
-            if (injectAcoustics && v.AcousticPowerWatts > 0.001f && _volumetricAcoustics != null)
+            bool nearForLabel = distSq <= VaneLabelDistSq;
+            if (label.Visible != nearForLabel)
             {
-                int gx = (int)MathF.Floor(v.Position.X) - (int)_shelterCenterPos.X + (_volumetricAcoustics.DimX / 2);
-                int gy = (int)MathF.Floor(v.Position.Y + 1.8f) - (int)_shelterCenterPos.Y + (_volumetricAcoustics.DimY / 2);
-                int gz = (int)MathF.Floor(v.Position.Z) - (int)_shelterCenterPos.Z + (_volumetricAcoustics.DimZ / 2);
-                if (gx >= 0 && gx < _volumetricAcoustics.DimX &&
-                    gy >= 0 && gy < _volumetricAcoustics.DimY &&
-                    gz >= 0 && gz < _volumetricAcoustics.DimZ)
+                label.Visible = nearForLabel;
+            }
+            if (nearForLabel && (refreshLabels || !cache.HasLabelKey))
+            {
+                if (!cache.LabelPosSet)
                 {
-                    float impulsePa = Math.Clamp(MathF.Sqrt(v.AcousticPowerWatts) * 3.5f, 0.05f, 12.0f);
-                    _volumetricAcoustics.InjectImpulse(gx, gy, gz, impulsePa);
+                    label.Position = new GVector3(0.0f, 4.45f, 0.0f);
+                    cache.LabelPosSet = true;
+                }
+                BasaltVaneLabelKey nextKey = new()
+                {
+                    VaneId = v.VaneId,
+                    State = (int)v.OperationalState,
+                    GovernorMode = (int)v.GovernorMode,
+                    Inspected = v.VaneId == _inspectedBasaltVaneId,
+                    Anchored = v.IsAnchoredInBasalt != 0,
+                    ChimneyTempK = (int)MathF.Round(v.ChimneyFloorTempK),
+                    UpdraftX10 = (int)MathF.Round(v.UpdraftVelocityMps * 10.0f),
+                    MassFlowX10 = (int)MathF.Round(v.DraftMassFlowKgPerSec * 10.0f),
+                    CowlPct = (int)MathF.Round(v.CowlAperture01 * 100.0f),
+                    SpinX100 = (int)MathF.Round(v.AngularVelocityRadPerSec * 100.0f),
+                    FeatherPct = (int)MathF.Round(v.FeatherAngle01 * 100.0f),
+                    BrakePct = (int)MathF.Round(v.GovernorBrakeEngagement01 * 100.0f),
+                    FlywheelKjX10 = (int)MathF.Round(v.FlywheelKineticEnergyJ * 0.01f),
+                    WeaveGrade = (int)v.WeaveGrade,
+                    LoomRpm = (int)MathF.Round(v.LoomShaftRpm),
+                    WeavePct = (int)MathF.Round(v.WeaveProgress01 * 100.0f),
+                    WovenMetersX10 = (int)MathF.Round(v.TotalBoltMetersWoven * 10.0f),
+                    CompletedBolts = v.CompletedBoltsCount
+                };
+                if (!cache.HasLabelKey || !cache.LabelKey.Equals(nextKey))
+                {
+                    cache.LabelKey = nextKey;
+                    cache.HasLabelKey = true;
+                    string inspectTag = nextKey.Inspected ? " [INSPECTED]" : string.Empty;
+                    string anchorTag = nextKey.Anchored ? "BASALT-SEATED" : "LOOSE-BED";
+                    label.Text =
+                        $"BASALT UPDRAFT VANE #{v.VaneId} [{v.OperationalState} | {v.GovernorMode}]{inspectTag}\n" +
+                        $"Chimney={v.ChimneyFloorTempK:F0}K | Updraft={v.UpdraftVelocityMps:F1}m/s ({v.DraftMassFlowKgPerSec:F1}kg/s) | Cowl={v.CowlAperture01:P0} | {anchorTag}\n" +
+                        $"Spin={v.AngularVelocityRadPerSec:F2}rad/s | Feather={v.FeatherAngle01:P0} | Brake={v.GovernorBrakeEngagement01:P0} | Flywheel={v.FlywheelKineticEnergyJ * 0.001f:F1}kJ\n" +
+                        $"RuneLoom={v.WeaveGrade} {v.LoomShaftRpm:F0}RPM ({v.WeaveProgress01:P0}) | Woven={v.TotalBoltMetersWoven:F1}m ({v.CompletedBoltsCount} bolts)";
                 }
             }
 
-            if (refreshLabels)
-            {
-                string inspectTag = v.VaneId == _inspectedBasaltVaneId ? " [INSPECTED]" : string.Empty;
-                string anchorTag = v.IsAnchoredInBasalt != 0 ? "BASALT-SEATED" : "LOOSE-BED";
-                label.Position = new GVector3(0.0f, 4.45f, 0.0f);
-                label.Text =
-                    $"BASALT UPDRAFT VANE #{v.VaneId} [{v.OperationalState} | {v.GovernorMode}]{inspectTag}\n" +
-                    $"Chimney={v.ChimneyFloorTempK:F0}K | Updraft={v.UpdraftVelocityMps:F1}m/s ({v.DraftMassFlowKgPerSec:F1}kg/s) | Cowl={v.CowlAperture01:P0} | {anchorTag}\n" +
-                    $"Spin={v.AngularVelocityRadPerSec:F2}rad/s | Feather={v.FeatherAngle01:P0} | Brake={v.GovernorBrakeEngagement01:P0} | Flywheel={v.FlywheelKineticEnergyJ * 0.001f:F1}kJ\n" +
-                    $"RuneLoom={v.WeaveGrade} {v.LoomShaftRpm:F0}RPM ({v.WeaveProgress01:P0}) | Woven={v.TotalBoltMetersWoven:F1}m ({v.CompletedBoltsCount} bolts)";
-            }
+            cache.HasRendered = true;
+            cache.LastLodTier = lodTier;
         }
 
         // Thermal chimney draft plumes
@@ -384,26 +554,64 @@ public partial class MainWorld
             bool activePlume = p < snap.PlumeCount && snap.Plumes[p].IsActive != 0;
             if (!activePlume)
             {
-                if (_vanePlumeMeshes[p] != null) _vanePlumeMeshes[p]!.Visible = false;
+                if (_vanePlumeMeshes[p] != null && _vanePlumeMeshes[p]!.Visible)
+                {
+                    _vanePlumeMeshes[p]!.Visible = false;
+                }
+                _vanePlumeCaches[p].HasRendered = false;
                 continue;
             }
 
             ref readonly BasaltUpdraftPlumeNode plume = ref snap.Plumes[p];
+            GVector3 origin = new GVector3(plume.Origin.X, plume.Origin.Y, plume.Origin.Z);
+            float distSq = origin.DistanceSquaredTo(camPos);
+            if (distSq > VaneFarDistSq)
+            {
+                if (_vanePlumeMeshes[p] != null && _vanePlumeMeshes[p]!.Visible)
+                {
+                    _vanePlumeMeshes[p]!.Visible = false;
+                }
+                _vanePlumeCaches[p].HasRendered = false;
+                continue;
+            }
+
+            ref BasaltVanePlumeRenderCache pCache = ref _vanePlumeCaches[p];
+            if (distSq > VaneNearDistSq && pCache.HasRendered && ((tick + (ulong)p) & 7UL) != 0UL)
+            {
+                continue;
+            }
+
             EnsureBasaltPlumeVisual(p);
 
             MeshInstance3D plumeMesh = _vanePlumeMeshes[p]!;
             ShaderMaterial plumeMat = _vanePlumeMaterials[p]!;
-            plumeMesh.Visible = true;
+            if (!plumeMesh.Visible) plumeMesh.Visible = true;
 
             float height = MathF.Max(0.60f, plume.Apex.Y - plume.Origin.Y);
             float radius = MathF.Max(0.35f, plume.RadiusMeters);
-            plumeMesh.GlobalPosition = new GVector3(plume.Origin.X, plume.Origin.Y, plume.Origin.Z);
-            plumeMesh.Scale = new GVector3(radius, height, radius);
+            GVector3 scale = new GVector3(radius, height, radius);
 
+            if (!pCache.HasRendered || !VaneVecNear(pCache.Origin, origin))
+            {
+                plumeMesh.GlobalPosition = origin;
+                pCache.Origin = origin;
+            }
+            if (!pCache.HasRendered || !VaneVecNear(pCache.Scale, scale))
+            {
+                plumeMesh.Scale = scale;
+                pCache.Scale = scale;
+            }
+
+            float isSurge = plume.IsSurgePlume != 0 ? 1.0f : 0.0f;
             plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_draft01"), plume.DraftDensity01);
             plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_heat01"), plume.ThermalGlow01);
-            plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_is_surge"), plume.IsSurgePlume != 0 ? 1.0f : 0.0f);
+            if (!pCache.HasRendered || MathF.Abs(pCache.IsSurge - isSurge) > 1e-4f)
+            {
+                plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_is_surge"), isSurge);
+                pCache.IsSurge = isSurge;
+            }
             plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (p * 0.42f));
+            pCache.HasRendered = true;
         }
     }
 

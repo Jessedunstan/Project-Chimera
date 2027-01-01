@@ -241,6 +241,35 @@ public partial class MainWorld
         return (shifted % (ulong)effectiveDiv) == 0UL;
     }
 
+    private static bool ShouldStepStaggered(
+        in AllostaticPriorityState state,
+        ulong microTick,
+        int baseDivisor,
+        int targetPhase,
+        out ulong alignedMicroTick)
+    {
+        int activeDiv = AllostaticPriority.NormalizeDivisor(state.RateDivisor);
+        int effectiveDiv = activeDiv == AllostaticPriority.Divisor60Hz
+            ? AllostaticPriority.Divisor60Hz
+            : Math.Max(activeDiv, baseDivisor);
+        if (effectiveDiv <= 1)
+        {
+            alignedMicroTick = microTick;
+            return true;
+        }
+
+        ulong div = (ulong)effectiveDiv;
+        ulong phase = (ulong)(uint)targetPhase % div;
+        if ((microTick % div) == phase)
+        {
+            alignedMicroTick = microTick - phase;
+            return true;
+        }
+
+        alignedMicroTick = microTick;
+        return false;
+    }
+
     private void EnsureUnifiedFieldAttached()
     {
         if (!_staticUnifiedFieldAttached)
@@ -532,33 +561,68 @@ public partial class MainWorld
         _diluvianHazardEngine?.SyncFromHazardCycle(_hazardCycle, microTick);
         StepPhysicsAndMath(microTick);
         StepCoastalEcologyOnWorker(microTick);
-        if (ShouldStepAtMinimumTier(in _allostaticEcologyState, microTick, AllostaticPriority.Divisor15Hz))
+
+        // Staggered 15Hz Ecology & Graduated sub-sims across distinct phases (mod 4: 0, 1, 2, 3;
+        // mod 15: 4, 1, 2, 7) with phase-aligned ticks so internal 1Hz (% 60) scans remain exact.
+        if (ShouldStepStaggered(in _allostaticEcologyState, microTick, AllostaticPriority.Divisor15Hz, targetPhase: 4, out ulong ecoPhase0Tick))
+        {
+            StepBioluminescentSporeLanterns(microTick);
+            StepEcosystemFoodWeb(ecoPhase0Tick);
+        }
+        if (ShouldStepStaggered(in _allostaticEcologyState, microTick, AllostaticPriority.Divisor15Hz, targetPhase: 1, out ulong ecoPhase1Tick))
+        {
+            StepEcologyBridge(ecoPhase1Tick);
+        }
+        if (ShouldStepStaggered(in _allostaticEcologyState, microTick, AllostaticPriority.Divisor15Hz, targetPhase: 2, out ulong ecoPhase2Tick))
         {
             StepDynamicEcology(microTick);
-            StepEcosystemFoodWeb(microTick);
-            StepGraduatedEcology(microTick);
-            StepEcologyBridge(microTick);
-            StepBioluminescentSporeLanterns(microTick);
+            StepGraduatedEcology(ecoPhase2Tick);
         }
-        if (ShouldStepAtMinimumTier(in _allostaticGraduatedState, microTick, AllostaticPriority.Divisor15Hz))
+
+        if (ShouldStepStaggered(in _allostaticGraduatedState, microTick, AllostaticPriority.Divisor15Hz, targetPhase: 4, out _))
         {
-            StepGraduatedPsychology(microTick);
             StepHospitalAndRunicProsthetics(microTick);
-            StepWorkOrdersAndClimate(microTick);
-            StepMindBridge(microTick);
-            StepClusterCollapseAndAutoConvert(microTick);
-            StepGraduatedUnifiedPhysics(microTick);
         }
-        if (ShouldStepAtMinimumTier(in _allostaticGraduatedState, microTick, AllostaticPriority.Divisor4Hz))
+        if (ShouldStepStaggered(in _allostaticGraduatedState, microTick, AllostaticPriority.Divisor15Hz, targetPhase: 1, out ulong gradPhase1Tick))
         {
-            StepDynamicPerspectiveAndGroundedWorld(microTick);
-            StepGraduatedGenetics(microTick);
-            StepGraduatedAssetStudio(microTick);
-            StepGraduatedThermalNecro(microTick);
+            StepGraduatedPsychology(gradPhase1Tick);
+            StepMindBridge(gradPhase1Tick);
         }
-        if (ShouldStepAtMinimumTier(in _allostaticGraduatedState, microTick, AllostaticPriority.Divisor1Hz))
+        if (ShouldStepStaggered(in _allostaticGraduatedState, microTick, AllostaticPriority.Divisor15Hz, targetPhase: 2, out ulong gradPhase2Tick))
+        {
+            StepWorkOrdersAndClimate(gradPhase2Tick);
+        }
+        if (ShouldStepStaggered(in _allostaticGraduatedState, microTick, AllostaticPriority.Divisor15Hz, targetPhase: 7, out ulong gradPhase3Tick))
+        {
+            StepClusterCollapseAndAutoConvert(microTick);
+            StepGraduatedUnifiedPhysics(gradPhase3Tick);
+        }
+
+        // Staggered 4Hz sub-sims across distinct non-zero phases (mod 15: 3, 6, 9, 12)
+        if (ShouldStepStaggered(in _allostaticGraduatedState, microTick, AllostaticPriority.Divisor4Hz, targetPhase: 3, out ulong hz4Phase3Tick))
+        {
+            StepDynamicPerspectiveAndGroundedWorld(hz4Phase3Tick);
+        }
+        if (ShouldStepStaggered(in _allostaticGraduatedState, microTick, AllostaticPriority.Divisor4Hz, targetPhase: 6, out ulong hz4Phase6Tick))
+        {
+            StepGraduatedGenetics(hz4Phase6Tick);
+        }
+        if (ShouldStepStaggered(in _allostaticGraduatedState, microTick, AllostaticPriority.Divisor4Hz, targetPhase: 9, out ulong hz4Phase9Tick))
+        {
+            StepGraduatedAssetStudio(hz4Phase9Tick);
+        }
+        if (ShouldStepStaggered(in _allostaticGraduatedState, microTick, AllostaticPriority.Divisor4Hz, targetPhase: 12, out ulong hz4Phase12Tick))
+        {
+            StepGraduatedThermalNecro(hz4Phase12Tick);
+        }
+
+        // Staggered 1Hz sub-sims on phases 20 & 40 (never on tick 0 or any 4Hz phase 3, 6, 9, 12)
+        if (ShouldStepStaggered(in _allostaticGraduatedState, microTick, AllostaticPriority.Divisor1Hz, targetPhase: 20, out _))
         {
             StepMultiverseEconomy(microTick);
+        }
+        if (ShouldStepStaggered(in _allostaticGraduatedState, microTick, AllostaticPriority.Divisor1Hz, targetPhase: 40, out _))
+        {
             StepPlanetaryCollision(microTick);
         }
 

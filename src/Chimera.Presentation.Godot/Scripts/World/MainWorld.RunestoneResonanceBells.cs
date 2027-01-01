@@ -51,6 +51,62 @@ public partial class MainWorld
     private ulong _lastRuneBellHeroCollisionTick = ulong.MaxValue;
     private ulong _lastRuneBellLabelRefreshTick = ulong.MaxValue;
 
+    private const float RuneBellLabelDistSq = 32.0f * 32.0f;
+    private const float RuneBellNearDistSq = 48.0f * 48.0f;
+    private const float RuneBellFarDistSq = 96.0f * 96.0f;
+
+    private struct RuneBellLabelKey : IEquatable<RuneBellLabelKey>
+    {
+        public uint BellId;
+        public int Kind;
+        public int State;
+        public int FundamentalHz;
+        public int SplDb;
+        public int CrackPct;
+        public int WardPct;
+        public int WardRadiusM;
+
+        public readonly bool Equals(RuneBellLabelKey o) =>
+            BellId == o.BellId && Kind == o.Kind && State == o.State &&
+            FundamentalHz == o.FundamentalHz && SplDb == o.SplDb &&
+            CrackPct == o.CrackPct && WardPct == o.WardPct && WardRadiusM == o.WardRadiusM;
+    }
+
+    private struct RuneBellRenderCache
+    {
+        public bool HasRendered;
+        public byte LastLodTier;
+        public GVector3 RootPos;
+        public float RootYaw;
+        public float BodyPosY;
+        public GVector3 BodyScale;
+        public float BodySwayZ;
+        public float GantryScaleX;
+        public float ClapperPosY;
+        public float ClapperAngleZ;
+        public float ClapperScaleY;
+        public float FundamentalHz;
+        public float CrackLevel01;
+        public float LightPosY;
+        public float LabelPosY;
+        public bool HasLabelKey;
+        public RuneBellLabelKey LabelKey;
+    }
+
+    private struct RuneBellWaveRenderCache
+    {
+        public bool HasRendered;
+        public GVector3 Origin;
+        public float Radius;
+        public float Gen;
+    }
+
+    private readonly RuneBellRenderCache[] _runeBellRenderCaches = new RuneBellRenderCache[RunestoneResonanceBellEngine.MaxBells];
+    private readonly RuneBellWaveRenderCache[] _runeBellWaveCaches = new RuneBellWaveRenderCache[RunestoneResonanceBellEngine.MaxWaves];
+
+    private static bool RuneBellVecNear(in GVector3 a, in GVector3 b, float eps = 1e-4f) =>
+        MathF.Abs(a.X - b.X) <= eps && MathF.Abs(a.Y - b.Y) <= eps && MathF.Abs(a.Z - b.Z) <= eps;
+
     private Node3D? _runeBellRoot;
     private ArrayMesh? _runeBellBodyMesh;
     private ArrayMesh? _runeBellPlinthMesh;
@@ -190,76 +246,189 @@ public partial class MainWorld
         EnsureRuneBellVisualRoot();
         if (_runeBellRoot == null) return;
 
-        _runeBellRoot.Visible = !_isPaused && snap.BellCount > 0;
-        if (!_runeBellRoot.Visible) return;
+        bool wantRootVisible = !_isPaused && snap.BellCount > 0;
+        if (_runeBellRoot.Visible != wantRootVisible)
+        {
+            _runeBellRoot.Visible = wantRootVisible;
+        }
+        if (!wantRootVisible) return;
 
         ulong tick = snap.Frame.MicroTickIndex;
         float simTimeSec = tick * RunestoneResonanceBellEngine.FixedDeltaTime;
         bool refreshLabels = _lastRuneBellLabelRefreshTick == ulong.MaxValue || tick - _lastRuneBellLabelRefreshTick >= 15UL;
         if (refreshLabels) _lastRuneBellLabelRefreshTick = tick;
 
+        GVector3 camPos = (_cameraController?.Camera is { } cam && GodotObject.IsInstanceValid(cam) && cam.IsInsideTree())
+            ? cam.GlobalPosition
+            : (_cameraController?.HeroPosition ?? GVector3.Zero);
+
         for (int i = 0; i < RunestoneResonanceBellEngine.MaxBells; i++)
         {
             bool active = i < snap.BellCount && snap.Bells[i].IsActive != 0;
             if (!active)
             {
-                if (_runeBellNodeRoots[i] != null) _runeBellNodeRoots[i]!.Visible = false;
+                if (_runeBellNodeRoots[i] != null && _runeBellNodeRoots[i]!.Visible)
+                {
+                    _runeBellNodeRoots[i]!.Visible = false;
+                }
+                _runeBellRenderCaches[i].HasRendered = false;
+                _runeBellRenderCaches[i].HasLabelKey = false;
                 continue;
             }
 
             ref readonly RunestoneBellNode b = ref snap.Bells[i];
+            ref RuneBellRenderCache cache = ref _runeBellRenderCaches[i];
+
+            GVector3 worldPos = new GVector3(b.Position.X, b.Position.Y, b.Position.Z);
+            float distSq = worldPos.DistanceSquaredTo(camPos);
+            byte lodTier = distSq <= RuneBellNearDistSq ? (byte)0 : (distSq <= RuneBellFarDistSq ? (byte)1 : (byte)2);
+
+            bool shouldUpdateVisuals = !cache.HasRendered ||
+                                       lodTier != cache.LastLodTier ||
+                                       b.StrikePulse != 0 ||
+                                       lodTier == 0 ||
+                                       (lodTier == 1 && ((tick + (ulong)i) & 7UL) == 0UL) ||
+                                       (lodTier == 2 && ((tick + (ulong)i) % 12UL) == 0UL);
+            if (!shouldUpdateVisuals)
+            {
+                continue;
+            }
+
             EnsureRuneBellVisual(i);
 
             Node3D root = _runeBellNodeRoots[i]!;
-            root.Visible = true;
-            root.Position = new GVector3(b.Position.X, b.Position.Y, b.Position.Z);
-            root.Rotation = new GVector3(0.0f, b.FacingYawRad, 0.0f);
+            if (!root.Visible) root.Visible = true;
+            if (!cache.HasRendered || !RuneBellVecNear(cache.RootPos, worldPos))
+            {
+                root.Position = worldPos;
+                cache.RootPos = worldPos;
+            }
+            if (!cache.HasRendered || MathF.Abs(cache.RootYaw - b.FacingYawRad) > 1e-4f)
+            {
+                root.Rotation = new GVector3(0.0f, b.FacingYawRad, 0.0f);
+                cache.RootYaw = b.FacingYawRad;
+            }
 
             float rs = b.BellRadiusMeters / RuneBellUnitRadius;
             float hs = b.BellHeightMeters / RuneBellUnitHeight;
             float hangY = RunestoneResonanceBellEngine.BellHangBottomMeters;
-            Node3D bodyPivot = _runeBellBodyPivots[i]!;
-            bodyPivot.Visible = b.IsShattered == 0;
-            bodyPivot.Position = new GVector3(0.0f, hangY, 0.0f);
-            bodyPivot.Scale = new GVector3(rs, hs, rs);
-            // Bell sways a few milliradians in reaction to every toll.
-            bodyPivot.Rotation = new GVector3(0.0f, 0.0f, -b.PendulumAngleRad * 0.04f);
+            bool notShattered = b.IsShattered == 0;
 
-            _runeBellGantryMeshes[i]!.Scale = new GVector3(MathF.Max(1.0f, (b.BellRadiusMeters + 0.40f) / 0.90f), 1.0f, 1.0f);
+            Node3D bodyPivot = _runeBellBodyPivots[i]!;
+            if (bodyPivot.Visible != notShattered) bodyPivot.Visible = notShattered;
+            if (!cache.HasRendered || MathF.Abs(cache.BodyPosY - hangY) > 1e-4f)
+            {
+                bodyPivot.Position = new GVector3(0.0f, hangY, 0.0f);
+                cache.BodyPosY = hangY;
+            }
+            GVector3 bodyScale = new GVector3(rs, hs, rs);
+            if (!cache.HasRendered || !RuneBellVecNear(cache.BodyScale, bodyScale))
+            {
+                bodyPivot.Scale = bodyScale;
+                cache.BodyScale = bodyScale;
+            }
+            // Bell sways a few milliradians in reaction to every toll.
+            float bodySwayZ = -b.PendulumAngleRad * 0.04f;
+            if (!cache.HasRendered || MathF.Abs(cache.BodySwayZ - bodySwayZ) > 1e-4f)
+            {
+                bodyPivot.Rotation = new GVector3(0.0f, 0.0f, bodySwayZ);
+                cache.BodySwayZ = bodySwayZ;
+            }
+
+            float gantryScaleX = MathF.Max(1.0f, (b.BellRadiusMeters + 0.40f) / 0.90f);
+            if (!cache.HasRendered || MathF.Abs(cache.GantryScaleX - gantryScaleX) > 1e-4f)
+            {
+                _runeBellGantryMeshes[i]!.Scale = new GVector3(gantryScaleX, 1.0f, 1.0f);
+                cache.GantryScaleX = gantryScaleX;
+            }
 
             Node3D clap = _runeBellClapperPivots[i]!;
-            clap.Visible = b.IsShattered == 0;
-            clap.Position = new GVector3(0.0f, hangY + (RuneBellUnitHeight * hs) - 0.04f, 0.0f);
-            clap.Rotation = new GVector3(0.0f, 0.0f, b.PendulumAngleRad);
-            clap.Scale = new GVector3(1.0f, hs, 1.0f);
+            if (clap.Visible != notShattered) clap.Visible = notShattered;
+            float clapPosY = hangY + (RuneBellUnitHeight * hs) - 0.04f;
+            if (!cache.HasRendered || MathF.Abs(cache.ClapperPosY - clapPosY) > 1e-4f)
+            {
+                clap.Position = new GVector3(0.0f, clapPosY, 0.0f);
+                cache.ClapperPosY = clapPosY;
+            }
+            if (!cache.HasRendered || MathF.Abs(cache.ClapperAngleZ - b.PendulumAngleRad) > 1e-4f)
+            {
+                clap.Rotation = new GVector3(0.0f, 0.0f, b.PendulumAngleRad);
+                cache.ClapperAngleZ = b.PendulumAngleRad;
+            }
+            if (!cache.HasRendered || MathF.Abs(cache.ClapperScaleY - hs) > 1e-4f)
+            {
+                clap.Scale = new GVector3(1.0f, hs, 1.0f);
+                cache.ClapperScaleY = hs;
+            }
 
             float ring01 = Math.Clamp(b.SplAt1mDb / 110.0f, 0.0f, 1.0f);
             ShaderMaterial bronze = _runeBellBronzeMaterials[i]!;
             bronze.SetShaderParameter(ApparatusUniforms.Get("u_ring01"), ring01);
-            bronze.SetShaderParameter(ApparatusUniforms.Get("u_crack01"), b.CrackLevel01);
+            if (!cache.HasRendered || MathF.Abs(cache.CrackLevel01 - b.CrackLevel01) > 1e-4f)
+            {
+                bronze.SetShaderParameter(ApparatusUniforms.Get("u_crack01"), b.CrackLevel01);
+                cache.CrackLevel01 = b.CrackLevel01;
+            }
             bronze.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec);
-            bronze.SetShaderParameter(ApparatusUniforms.Get("u_hz"), b.FundamentalHz);
+            if (!cache.HasRendered || MathF.Abs(cache.FundamentalHz - b.FundamentalHz) > 1e-4f)
+            {
+                bronze.SetShaderParameter(ApparatusUniforms.Get("u_hz"), b.FundamentalHz);
+                cache.FundamentalHz = b.FundamentalHz;
+            }
             _runeBellMasonryMaterials[i]!.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec);
 
             float sinceStrike = b.LastStrikeTick == 0UL ? 9999.0f : (tick >= b.LastStrikeTick ? tick - b.LastStrikeTick : 9999.0f);
             float flash = MathF.Exp(-sinceStrike / 18.0f) * (b.TollCount > 0 ? 1.0f : 0.0f);
+            float energy = (0.15f * ring01) + (1.6f * flash);
             OmniLight3D light = _runeBellLights[i]!;
-            light.Position = new GVector3(0.0f, hangY + (b.BellHeightMeters * 0.5f), 0.0f);
-            light.LightEnergy = (0.15f * ring01) + (1.6f * flash);
-            light.Visible = light.LightEnergy > 0.02f;
+            bool wantLight = lodTier < 2 && energy > 0.02f;
+            if (light.Visible != wantLight) light.Visible = wantLight;
+            if (wantLight)
+            {
+                float lightPosY = hangY + (b.BellHeightMeters * 0.5f);
+                if (!cache.HasRendered || MathF.Abs(cache.LightPosY - lightPosY) > 1e-4f)
+                {
+                    light.Position = new GVector3(0.0f, lightPosY, 0.0f);
+                    cache.LightPosY = lightPosY;
+                }
+                light.LightEnergy = energy;
+            }
 
             Label3D label = _runeBellLabels[i]!;
-            label.Position = new GVector3(0.0f, hangY + b.BellHeightMeters + 1.0f, 0.0f);
-            if (refreshLabels || b.StrikePulse != 0)
+            bool nearForLabel = distSq <= RuneBellLabelDistSq;
+            if (label.Visible != nearForLabel)
             {
-                GVector3 camPos = _cameraController?.HeroPosition ?? GVector3.Zero;
-                bool nearCamera = root.Position.DistanceSquaredTo(camPos) <= 32.0f * 32.0f;
-                label.Visible = nearCamera;
-                if (nearCamera)
+                label.Visible = nearForLabel;
+            }
+            if (nearForLabel && (refreshLabels || b.StrikePulse != 0 || !cache.HasLabelKey))
+            {
+                float labelPosY = hangY + b.BellHeightMeters + 1.0f;
+                if (!cache.HasRendered || MathF.Abs(cache.LabelPosY - labelPosY) > 1e-4f)
                 {
+                    label.Position = new GVector3(0.0f, labelPosY, 0.0f);
+                    cache.LabelPosY = labelPosY;
+                }
+                RuneBellLabelKey nextKey = new()
+                {
+                    BellId = b.BellId,
+                    Kind = (int)b.Kind,
+                    State = (int)b.State,
+                    FundamentalHz = (int)MathF.Round(b.FundamentalHz),
+                    SplDb = (int)MathF.Round(b.SplAt1mDb),
+                    CrackPct = (int)MathF.Round(b.CrackLevel01 * 100.0f),
+                    WardPct = (int)MathF.Round(b.WardMorale01 * 100.0f),
+                    WardRadiusM = (int)MathF.Round(b.WardRadiusMeters)
+                };
+                if (!cache.HasLabelKey || !cache.LabelKey.Equals(nextKey))
+                {
+                    cache.LabelKey = nextKey;
+                    cache.HasLabelKey = true;
                     label.Text = BuildRuneBellLabel(in b);
                 }
             }
+
+            cache.HasRendered = true;
+            cache.LastLodTier = lodTier;
         }
 
         for (int w = 0; w < RunestoneResonanceBellEngine.MaxWaves; w++)
@@ -267,21 +436,59 @@ public partial class MainWorld
             bool live = w < snap.WaveCount && snap.Waves[w].IsActive != 0 && snap.Waves[w].RadiusMeters > 0.05f;
             if (!live)
             {
-                if (_runeBellWaveMeshes[w] != null) _runeBellWaveMeshes[w]!.Visible = false;
+                if (_runeBellWaveMeshes[w] != null && _runeBellWaveMeshes[w]!.Visible)
+                {
+                    _runeBellWaveMeshes[w]!.Visible = false;
+                }
+                _runeBellWaveCaches[w].HasRendered = false;
                 continue;
             }
 
             ref readonly RunestoneBellWaveNode wave = ref snap.Waves[w];
+            GVector3 origin = new GVector3(wave.Origin.X, wave.Origin.Y, wave.Origin.Z);
+            float distSq = origin.DistanceSquaredTo(camPos);
+            float maxVisDist = 96.0f + wave.RadiusMeters;
+            if (distSq > maxVisDist * maxVisDist)
+            {
+                if (_runeBellWaveMeshes[w] != null && _runeBellWaveMeshes[w]!.Visible)
+                {
+                    _runeBellWaveMeshes[w]!.Visible = false;
+                }
+                _runeBellWaveCaches[w].HasRendered = false;
+                continue;
+            }
+
+            ref RuneBellWaveRenderCache wCache = ref _runeBellWaveCaches[w];
+            float nearWaveDist = 48.0f + wave.RadiusMeters;
+            if (distSq > nearWaveDist * nearWaveDist && wCache.HasRendered && ((tick + (ulong)w) & 7UL) != 0UL)
+            {
+                continue;
+            }
+
             EnsureRuneBellWaveVisual(w);
             MeshInstance3D mi = _runeBellWaveMeshes[w]!;
-            mi.Visible = true;
-            mi.Position = new GVector3(wave.Origin.X, wave.Origin.Y, wave.Origin.Z);
+            if (!mi.Visible) mi.Visible = true;
+            if (!wCache.HasRendered || !RuneBellVecNear(wCache.Origin, origin))
+            {
+                mi.Position = origin;
+                wCache.Origin = origin;
+            }
             float r = wave.RadiusMeters;
-            mi.Scale = new GVector3(r, r, r);
+            if (!wCache.HasRendered || MathF.Abs(wCache.Radius - r) > 1e-4f)
+            {
+                mi.Scale = new GVector3(r, r, r);
+                wCache.Radius = r;
+            }
             ShaderMaterial wm = _runeBellWaveMaterials[w]!;
+            float gen = wave.Generation > 0 ? 1.0f : 0.0f;
             wm.SetShaderParameter(ApparatusUniforms.Get("u_alpha"), Math.Clamp(wave.FrontPressurePa / 6.0f, 0.02f, 0.45f));
-            wm.SetShaderParameter(ApparatusUniforms.Get("u_gen"), wave.Generation > 0 ? 1.0f : 0.0f);
+            if (!wCache.HasRendered || MathF.Abs(wCache.Gen - gen) > 1e-4f)
+            {
+                wm.SetShaderParameter(ApparatusUniforms.Get("u_gen"), gen);
+                wCache.Gen = gen;
+            }
             wm.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec);
+            wCache.HasRendered = true;
         }
     }
 

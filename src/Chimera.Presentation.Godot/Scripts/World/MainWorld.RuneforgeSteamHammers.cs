@@ -89,6 +89,86 @@ public partial class MainWorld
     private ulong _lastHammerAcousticInjectTick = ulong.MaxValue;
     private uint _lastHammerInspectedRenderId = uint.MaxValue;
 
+    private const float HammerLabelDistSq = 32.0f * 32.0f;
+    private const float HammerNearDistSq = 48.0f * 48.0f;
+    private const float HammerFarDistSq = 96.0f * 96.0f;
+
+    private struct RuneforgeHammerLabelKey : IEquatable<RuneforgeHammerLabelKey>
+    {
+        public uint HammerId;
+        public int State;
+        public int CycleMode;
+        public bool Inspected;
+        public bool Anchored;
+        public int BoilerTempK;
+        public int BoilerPressureKPa;
+        public int BoilerWaterKgX10;
+        public int ValvePct;
+        public int TupMassKg;
+        public int StrokeCm;
+        public int LastMomentum;
+        public int LastEnergyKjX10;
+        public uint ImpactCount;
+        public int IngotAlloy;
+        public int IngotTempK;
+        public int ForgePct;
+        public int SlagShedX100;
+        public int SplDbX10;
+
+        public readonly bool Equals(RuneforgeHammerLabelKey o) =>
+            HammerId == o.HammerId && State == o.State && CycleMode == o.CycleMode &&
+            Inspected == o.Inspected && Anchored == o.Anchored &&
+            BoilerTempK == o.BoilerTempK && BoilerPressureKPa == o.BoilerPressureKPa &&
+            BoilerWaterKgX10 == o.BoilerWaterKgX10 && ValvePct == o.ValvePct &&
+            TupMassKg == o.TupMassKg && StrokeCm == o.StrokeCm &&
+            LastMomentum == o.LastMomentum && LastEnergyKjX10 == o.LastEnergyKjX10 &&
+            ImpactCount == o.ImpactCount && IngotAlloy == o.IngotAlloy &&
+            IngotTempK == o.IngotTempK && ForgePct == o.ForgePct &&
+            SlagShedX100 == o.SlagShedX100 && SplDbX10 == o.SplDbX10;
+    }
+
+    private struct RuneforgeHammerRenderCache
+    {
+        public bool HasRendered;
+        public byte LastLodTier;
+        public GVector3 RootPos;
+        public float RootYaw;
+        public float TupY;
+        public float IngotFlatten;
+        public float IngotWiden;
+        public bool IngotPosSet;
+        public bool HeatTintSet;
+        public GVector3 HaloScale;
+        public float HaloYaw;
+        public bool LabelPosSet;
+        public bool HasLabelKey;
+        public RuneforgeHammerLabelKey LabelKey;
+    }
+
+    private struct RuneforgePlumeRenderCache
+    {
+        public bool HasRendered;
+        public GVector3 Origin;
+        public GVector3 Scale;
+        public float IsQuench;
+    }
+
+    private struct RuneforgeSlagRenderCache
+    {
+        public bool HasRendered;
+        public GVector3 Pos;
+        public GVector3 Rot;
+        public GVector3 Scale;
+        public float Quenched;
+    }
+
+    private readonly RuneforgeHammerRenderCache[] _hammerRenderCaches = new RuneforgeHammerRenderCache[RuneforgeSteamHammerEngine.MaxHammers];
+    private readonly RuneforgePlumeRenderCache[] _hammerPlumeCaches = new RuneforgePlumeRenderCache[RuneforgeSteamHammerEngine.MaxSteamPlumes];
+    private readonly RuneforgeSlagRenderCache[] _hammerSlagCaches = new RuneforgeSlagRenderCache[RuneforgeSteamHammerEngine.MaxSlagScales];
+
+    private static bool HammerVecNear(in GVector3 a, in GVector3 b, float eps = 1e-4f) =>
+        MathF.Abs(a.X - b.X) <= eps && MathF.Abs(a.Y - b.Y) <= eps && MathF.Abs(a.Z - b.Z) <= eps;
+
     public DoubleBufferedSnapshot<RuneforgeSteamHammerSnapshot>? RuneforgeSteamHammerSnapshotBuffer =>
         _runeforgeHammerEngine?.SnapshotBuffer;
 
@@ -197,8 +277,12 @@ public partial class MainWorld
             return;
         }
 
-        _runeforgeHammerRoot.Visible = !_isPaused && snap.HammerCount > 0;
-        if (!_runeforgeHammerRoot.Visible) return;
+        bool wantRootVisible = !_isPaused && snap.HammerCount > 0;
+        if (_runeforgeHammerRoot.Visible != wantRootVisible)
+        {
+            _runeforgeHammerRoot.Visible = wantRootVisible;
+        }
+        if (!wantRootVisible) return;
 
         ulong tick = snap.Frame.MicroTickIndex;
         float simTimeSec = tick * RuneforgeSteamHammerEngine.FixedDeltaTime;
@@ -219,16 +303,56 @@ public partial class MainWorld
             _lastHammerAcousticInjectTick = tick;
         }
 
+        GVector3 camPos = (_cameraController?.Camera is { } cam && GodotObject.IsInstanceValid(cam) && cam.IsInsideTree())
+            ? cam.GlobalPosition
+            : (_cameraController?.HeroPosition ?? GVector3.Zero);
+
         for (int i = 0; i < RuneforgeSteamHammerEngine.MaxHammers; i++)
         {
             bool active = i < snap.HammerCount && snap.Hammers[i].IsActive != 0;
             if (!active)
             {
-                if (_hammerRoots[i] != null) _hammerRoots[i]!.Visible = false;
+                if (_hammerRoots[i] != null && _hammerRoots[i]!.Visible)
+                {
+                    _hammerRoots[i]!.Visible = false;
+                }
+                _hammerRenderCaches[i].HasRendered = false;
+                _hammerRenderCaches[i].HasLabelKey = false;
                 continue;
             }
 
             ref readonly RuneforgeHammerNode hammer = ref snap.Hammers[i];
+            ref RuneforgeHammerRenderCache cache = ref _hammerRenderCaches[i];
+
+            // Inject anvil-shock acoustic waves into VolumetricAcousticWaveEngine on main thread regardless of visual LOD
+            if (injectAcousticsThisFrame && hammer.AcousticPowerWatts > 0.08f && _volumetricAcoustics != null)
+            {
+                int gx = (int)MathF.Floor(hammer.Position.X) - (int)_shelterCenterPos.X + (_volumetricAcoustics.DimX / 2);
+                int gy = (int)MathF.Floor(hammer.Position.Y + 1.05f) - (int)_shelterCenterPos.Y + (_volumetricAcoustics.DimY / 2);
+                int gz = (int)MathF.Floor(hammer.Position.Z) - (int)_shelterCenterPos.Z + (_volumetricAcoustics.DimZ / 2);
+                if (gx >= 0 && gx < _volumetricAcoustics.DimX &&
+                    gy >= 0 && gy < _volumetricAcoustics.DimY &&
+                    gz >= 0 && gz < _volumetricAcoustics.DimZ)
+                {
+                    float impulsePa = Math.Clamp(MathF.Sqrt(hammer.AcousticPowerWatts) * 2.2f, 0.1f, 48.0f);
+                    _volumetricAcoustics.InjectImpulse(gx, gy, gz, impulsePa);
+                }
+            }
+
+            GVector3 worldPos = new GVector3(hammer.Position.X, hammer.Position.Y, hammer.Position.Z);
+            float distSq = worldPos.DistanceSquaredTo(camPos);
+            byte lodTier = distSq <= HammerNearDistSq ? (byte)0 : (distSq <= HammerFarDistSq ? (byte)1 : (byte)2);
+
+            bool shouldUpdateVisuals = !cache.HasRendered ||
+                                       lodTier != cache.LastLodTier ||
+                                       lodTier == 0 ||
+                                       (lodTier == 1 && ((tick + (ulong)i) & 7UL) == 0UL) ||
+                                       (lodTier == 2 && ((tick + (ulong)i) % 12UL) == 0UL);
+            if (!shouldUpdateVisuals)
+            {
+                continue;
+            }
+
             EnsureRuneforgeHammerVisual(i);
 
             Node3D root = _hammerRoots[i]!;
@@ -244,9 +368,17 @@ public partial class MainWorld
             ShaderMaterial? heatMat = _hammerHeatWaveMaterials[i];
             Label3D label = _hammerLabels[i]!;
 
-            root.Visible = true;
-            root.GlobalPosition = new GVector3(hammer.Position.X, hammer.Position.Y, hammer.Position.Z);
-            root.Rotation = new GVector3(0.0f, hammer.FacingYawRad, 0.0f);
+            if (!root.Visible) root.Visible = true;
+            if (!cache.HasRendered || !HammerVecNear(cache.RootPos, worldPos))
+            {
+                root.GlobalPosition = worldPos;
+                cache.RootPos = worldPos;
+            }
+            if (!cache.HasRendered || MathF.Abs(cache.RootYaw - hammer.FacingYawRad) > 1e-4f)
+            {
+                root.Rotation = new GVector3(0.0f, hammer.FacingYawRad, 0.0f);
+                cache.RootYaw = hammer.FacingYawRad;
+            }
 
             float boilerHeat01 = Math.Clamp(
                 (hammer.BoilerTempK - RuneforgeSteamHammerEngine.AmbientCavernTempK) / 310.0f,
@@ -262,7 +394,11 @@ public partial class MainWorld
 
             // Drop-tup translates vertically along cylinder piston guide (anvil die top at Y=1.02m)
             float tupBaseY = 1.18f + hammer.PistonStrokeMeters;
-            tupMesh.Position = new GVector3(0.0f, tupBaseY, 0.0f);
+            if (!cache.HasRendered || MathF.Abs(cache.TupY - tupBaseY) > 1e-4f)
+            {
+                tupMesh.Position = new GVector3(0.0f, tupBaseY, 0.0f);
+                cache.TupY = tupBaseY;
+            }
 
             frameMat.SetShaderParameter(ApparatusUniforms.Get("u_anvil_ring01"), ring01);
             frameMat.SetShaderParameter(ApparatusUniforms.Get("u_quench01"), hammer.QuenchSteamIntensity01);
@@ -275,13 +411,22 @@ public partial class MainWorld
 
             // Glowing ingot blank flattens & widens gently as ForgingProgress01 advances
             bool hasIngot = hammer.IngotAlloy != RuneforgeIngotAlloy.None && hammer.IngotMassKg > 0.05f;
-            ingotMesh.Visible = hasIngot;
+            if (ingotMesh.Visible != hasIngot) ingotMesh.Visible = hasIngot;
             if (hasIngot)
             {
                 float flatten = 1.0f - (0.34f * hammer.ForgingProgress01);
                 float widen = 1.0f + (0.28f * hammer.ForgingProgress01);
-                ingotMesh.Position = new GVector3(0.0f, 1.01f, 0.0f);
-                ingotMesh.Scale = new GVector3(widen, flatten, widen);
+                if (!cache.IngotPosSet)
+                {
+                    ingotMesh.Position = new GVector3(0.0f, 1.01f, 0.0f);
+                    cache.IngotPosSet = true;
+                }
+                if (!cache.HasRendered || MathF.Abs(cache.IngotFlatten - flatten) > 1e-4f || MathF.Abs(cache.IngotWiden - widen) > 1e-4f)
+                {
+                    ingotMesh.Scale = new GVector3(widen, flatten, widen);
+                    cache.IngotFlatten = flatten;
+                    cache.IngotWiden = widen;
+                }
 
                 float scaleCrust01 = Math.Clamp(hammer.OxideScaleMassKg / 0.55f, 0.0f, 1.0f);
                 ingotMat.SetShaderParameter(ApparatusUniforms.Get("u_ingot_heat01"), glow01);
@@ -290,10 +435,11 @@ public partial class MainWorld
                 ingotMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (hammer.HammerId * 0.25f));
             }
 
-            // Pooled glowing ingot OmniLight3D (REQ-VIS-05)
-            float lightIntensity = hasIngot ? glow01 : 0.0f;
-            ingotLight.Visible = lightIntensity > 0.04f;
-            if (ingotLight.Visible)
+            // Pooled glowing ingot OmniLight3D (REQ-VIS-05) - culled beyond 96m
+            float lightIntensity = (lodTier < 2 && hasIngot) ? glow01 : 0.0f;
+            bool wantLight = lightIntensity > 0.04f;
+            if (ingotLight.Visible != wantLight) ingotLight.Visible = wantLight;
+            if (wantLight)
             {
                 float flicker = 0.92f + (0.08f * MathF.Sin((simTimeSec * 14.0f) + hammer.HammerId));
                 GColor cherry = new GColor(1.00f, 0.26f, 0.06f);
@@ -302,56 +448,96 @@ public partial class MainWorld
                 ingotLight.LightEnergy = (0.45f + (2.65f * lightIntensity) + (1.20f * ring01)) * flicker;
             }
 
-            // Heat-wave convection refraction shell (REQ-VIS-05)
+            // Heat-wave convection refraction shell (REQ-VIS-05) - culled beyond 96m
             if (heatMesh != null && heatMat != null)
             {
-                float heatActivity = MathF.Max(glow01, MathF.Max(boilerHeat01 * 0.65f, hammer.QuenchSteamIntensity01));
-                heatMesh.Visible = heatActivity > 0.12f;
-                if (heatMesh.Visible)
+                float heatActivity = lodTier < 2 ? MathF.Max(glow01, MathF.Max(boilerHeat01 * 0.65f, hammer.QuenchSteamIntensity01)) : 0.0f;
+                bool wantHeat = heatActivity > 0.12f;
+                if (heatMesh.Visible != wantHeat) heatMesh.Visible = wantHeat;
+                if (wantHeat)
                 {
                     heatMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (hammer.HammerId * 0.7f));
                     heatMat.SetShaderParameter(ApparatusUniforms.Get("u_heat_intensity"), Math.Clamp(heatActivity * 1.35f, 0.25f, 2.2f));
-                    heatMat.SetShaderParameter(ApparatusUniforms.Get("u_tint_warm"), new GColor(1.00f, 0.60f, 0.22f, 1.0f));
+                    if (!cache.HeatTintSet)
+                    {
+                        heatMat.SetShaderParameter(ApparatusUniforms.Get("u_tint_warm"), new GColor(1.00f, 0.60f, 0.22f, 1.0f));
+                        cache.HeatTintSet = true;
+                    }
                 }
             }
 
-            // Anvil-shock cavern ringing halo
-            haloMesh.Visible = ring01 > 0.03f;
-            if (haloMesh.Visible)
+            // Anvil-shock cavern ringing halo - culled beyond 96m
+            bool wantHalo = lodTier < 2 && ring01 > 0.03f;
+            if (haloMesh.Visible != wantHalo) haloMesh.Visible = wantHalo;
+            if (wantHalo)
             {
                 float haloExpand = 1.0f + ((1.0f - ring01) * 0.85f) + (0.18f * MathF.Sin(hammer.AnvilRingPhaseRad));
-                haloMesh.Scale = new GVector3(haloExpand, 1.0f + (0.25f * ring01), haloExpand);
-                haloMesh.Rotation = new GVector3(0.0f, simTimeSec * 1.4f, 0.0f);
+                GVector3 haloScale = new GVector3(haloExpand, 1.0f + (0.25f * ring01), haloExpand);
+                if (!cache.HasRendered || !HammerVecNear(cache.HaloScale, haloScale))
+                {
+                    haloMesh.Scale = haloScale;
+                    cache.HaloScale = haloScale;
+                }
+                float haloYaw = simTimeSec * 1.4f;
+                if (!cache.HasRendered || MathF.Abs(cache.HaloYaw - haloYaw) > 1e-4f)
+                {
+                    haloMesh.Rotation = new GVector3(0.0f, haloYaw, 0.0f);
+                    cache.HaloYaw = haloYaw;
+                }
                 haloMat.SetShaderParameter(ApparatusUniforms.Get("u_ring_amp01"), ring01);
                 haloMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + hammer.AnvilRingPhaseRad);
             }
 
-            // Inject anvil-shock acoustic waves into VolumetricAcousticWaveEngine on main thread
-            if (injectAcousticsThisFrame && hammer.AcousticPowerWatts > 0.08f && _volumetricAcoustics != null)
+            bool nearForLabel = distSq <= HammerLabelDistSq;
+            if (label.Visible != nearForLabel)
             {
-                int gx = (int)MathF.Floor(hammer.Position.X) - (int)_shelterCenterPos.X + (_volumetricAcoustics.DimX / 2);
-                int gy = (int)MathF.Floor(hammer.Position.Y + 1.05f) - (int)_shelterCenterPos.Y + (_volumetricAcoustics.DimY / 2);
-                int gz = (int)MathF.Floor(hammer.Position.Z) - (int)_shelterCenterPos.Z + (_volumetricAcoustics.DimZ / 2);
-                if (gx >= 0 && gx < _volumetricAcoustics.DimX &&
-                    gy >= 0 && gy < _volumetricAcoustics.DimY &&
-                    gz >= 0 && gz < _volumetricAcoustics.DimZ)
+                label.Visible = nearForLabel;
+            }
+            if (nearForLabel && (refreshLabels || !cache.HasLabelKey))
+            {
+                if (!cache.LabelPosSet)
                 {
-                    float impulsePa = Math.Clamp(MathF.Sqrt(hammer.AcousticPowerWatts) * 2.2f, 0.1f, 48.0f);
-                    _volumetricAcoustics.InjectImpulse(gx, gy, gz, impulsePa);
+                    label.Position = new GVector3(0.0f, 4.35f, 0.0f);
+                    cache.LabelPosSet = true;
+                }
+                RuneforgeHammerLabelKey nextKey = new()
+                {
+                    HammerId = hammer.HammerId,
+                    State = (int)hammer.OperationalState,
+                    CycleMode = (int)hammer.CycleMode,
+                    Inspected = hammer.HammerId == _inspectedRuneforgeHammerId,
+                    Anchored = hammer.IsAnchoredInStone != 0,
+                    BoilerTempK = (int)MathF.Round(hammer.BoilerTempK),
+                    BoilerPressureKPa = (int)MathF.Round(hammer.BoilerPressureKPa),
+                    BoilerWaterKgX10 = (int)MathF.Round(hammer.BoilerWaterKg * 10.0f),
+                    ValvePct = (int)MathF.Round(hammer.SteamValveOpen01 * 100.0f),
+                    TupMassKg = (int)MathF.Round(hammer.TupMassKg),
+                    StrokeCm = (int)MathF.Round(hammer.PistonStrokeMeters * 100.0f),
+                    LastMomentum = (int)MathF.Round(hammer.LastImpactMomentumKgMps),
+                    LastEnergyKjX10 = (int)MathF.Round(hammer.LastImpactEnergyJ * 0.01f),
+                    ImpactCount = (uint)hammer.TotalImpactCount,
+                    IngotAlloy = (int)hammer.IngotAlloy,
+                    IngotTempK = (int)MathF.Round(hammer.IngotTempK),
+                    ForgePct = (int)MathF.Round(hammer.ForgingProgress01 * 100.0f),
+                    SlagShedX100 = (int)MathF.Round(hammer.TotalSlagScaleShedKg * 100.0f),
+                    SplDbX10 = (int)MathF.Round(hammer.AnvilSoundPressureLevelDb * 10.0f)
+                };
+                if (!cache.HasLabelKey || !cache.LabelKey.Equals(nextKey))
+                {
+                    cache.LabelKey = nextKey;
+                    cache.HasLabelKey = true;
+                    string inspectTag = nextKey.Inspected ? " [INSPECTED]" : string.Empty;
+                    string anchorTag = nextKey.Anchored ? "BEDROCK-SEATED" : "LOOSE-BED";
+                    label.Text =
+                        $"RUNEFORGE STEAM HAMMER #{hammer.HammerId} [{hammer.OperationalState} | {hammer.CycleMode}]{inspectTag}\n" +
+                        $"Boiler={hammer.BoilerTempK:F0}K ({hammer.BoilerPressureKPa:F0}kPa) | Water={hammer.BoilerWaterKg:F1}kg | Valve={hammer.SteamValveOpen01:P0} | {anchorTag}\n" +
+                        $"Tup={hammer.TupMassKg:F0}kg Stroke={hammer.PistonStrokeMeters:F2}m | LastBlow={hammer.LastImpactMomentumKgMps:F0}kg*m/s ({hammer.LastImpactEnergyJ * 0.001f:F1}kJ) | Blows={hammer.TotalImpactCount}\n" +
+                        $"Ingot={hammer.IngotAlloy} {hammer.IngotTempK:F0}K ({hammer.ForgingProgress01:P0}) | SlagShed={hammer.TotalSlagScaleShedKg:F2}kg | AnvilSPL={hammer.AnvilSoundPressureLevelDb:F1}dB";
                 }
             }
 
-            if (refreshLabels)
-            {
-                string inspectTag = hammer.HammerId == _inspectedRuneforgeHammerId ? " [INSPECTED]" : string.Empty;
-                string anchorTag = hammer.IsAnchoredInStone != 0 ? "BEDROCK-SEATED" : "LOOSE-BED";
-                label.Position = new GVector3(0.0f, 4.35f, 0.0f);
-                label.Text =
-                    $"RUNEFORGE STEAM HAMMER #{hammer.HammerId} [{hammer.OperationalState} | {hammer.CycleMode}]{inspectTag}\n" +
-                    $"Boiler={hammer.BoilerTempK:F0}K ({hammer.BoilerPressureKPa:F0}kPa) | Water={hammer.BoilerWaterKg:F1}kg | Valve={hammer.SteamValveOpen01:P0} | {anchorTag}\n" +
-                    $"Tup={hammer.TupMassKg:F0}kg Stroke={hammer.PistonStrokeMeters:F2}m | LastBlow={hammer.LastImpactMomentumKgMps:F0}kg*m/s ({hammer.LastImpactEnergyJ * 0.001f:F1}kJ) | Blows={hammer.TotalImpactCount}\n" +
-                    $"Ingot={hammer.IngotAlloy} {hammer.IngotTempK:F0}K ({hammer.ForgingProgress01:P0}) | SlagShed={hammer.TotalSlagScaleShedKg:F2}kg | AnvilSPL={hammer.AnvilSoundPressureLevelDb:F1}dB";
-            }
+            cache.HasRendered = true;
+            cache.LastLodTier = lodTier;
         }
 
         // Subterranean forge-exhaust & quench-flash steam plumes
@@ -360,26 +546,63 @@ public partial class MainWorld
             bool activePlume = p < snap.PlumeCount && snap.Plumes[p].IsActive != 0;
             if (!activePlume)
             {
-                if (_hammerPlumeMeshes[p] != null) _hammerPlumeMeshes[p]!.Visible = false;
+                if (_hammerPlumeMeshes[p] != null && _hammerPlumeMeshes[p]!.Visible)
+                {
+                    _hammerPlumeMeshes[p]!.Visible = false;
+                }
+                _hammerPlumeCaches[p].HasRendered = false;
                 continue;
             }
 
             ref readonly RuneforgeSteamPlumeNode plume = ref snap.Plumes[p];
+            GVector3 origin = new GVector3(plume.Origin.X, plume.Origin.Y, plume.Origin.Z);
+            float distSq = origin.DistanceSquaredTo(camPos);
+            if (distSq > HammerFarDistSq)
+            {
+                if (_hammerPlumeMeshes[p] != null && _hammerPlumeMeshes[p]!.Visible)
+                {
+                    _hammerPlumeMeshes[p]!.Visible = false;
+                }
+                _hammerPlumeCaches[p].HasRendered = false;
+                continue;
+            }
+
+            ref RuneforgePlumeRenderCache pCache = ref _hammerPlumeCaches[p];
+            if (distSq > HammerNearDistSq && pCache.HasRendered && ((tick + (ulong)p) & 7UL) != 0UL)
+            {
+                continue;
+            }
+
             EnsureRuneforgePlumeVisual(p);
 
             MeshInstance3D plumeMesh = _hammerPlumeMeshes[p]!;
             ShaderMaterial plumeMat = _hammerPlumeMaterials[p]!;
-            plumeMesh.Visible = true;
+            if (!plumeMesh.Visible) plumeMesh.Visible = true;
 
             float height = MathF.Max(0.45f, plume.Apex.Y - plume.Origin.Y);
             float radius = MathF.Max(0.24f, plume.RadiusMeters);
-            plumeMesh.GlobalPosition = new GVector3(plume.Origin.X, plume.Origin.Y, plume.Origin.Z);
-            plumeMesh.Scale = new GVector3(radius, height, radius);
+            GVector3 scale = new GVector3(radius, height, radius);
+            if (!pCache.HasRendered || !HammerVecNear(pCache.Origin, origin))
+            {
+                plumeMesh.GlobalPosition = origin;
+                pCache.Origin = origin;
+            }
+            if (!pCache.HasRendered || !HammerVecNear(pCache.Scale, scale))
+            {
+                plumeMesh.Scale = scale;
+                pCache.Scale = scale;
+            }
 
+            float isQuench = plume.IsQuenchFlash != 0 ? 1.0f : 0.0f;
             plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_steam01"), plume.SteamDensity01);
             plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_heat01"), plume.HeatIntensity01);
-            plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_is_quench"), plume.IsQuenchFlash != 0 ? 1.0f : 0.0f);
+            if (!pCache.HasRendered || MathF.Abs(pCache.IsQuench - isQuench) > 1e-4f)
+            {
+                plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_is_quench"), isQuench);
+                pCache.IsQuench = isQuench;
+            }
             plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (p * 0.45f));
+            pCache.HasRendered = true;
         }
 
         // Ballistic quenched slag scale chips
@@ -388,24 +611,68 @@ public partial class MainWorld
             bool activeSlag = s < snap.SlagScaleCount && snap.SlagScales[s].IsActive != 0;
             if (!activeSlag)
             {
-                if (_hammerSlagMeshes[s] != null) _hammerSlagMeshes[s]!.Visible = false;
+                if (_hammerSlagMeshes[s] != null && _hammerSlagMeshes[s]!.Visible)
+                {
+                    _hammerSlagMeshes[s]!.Visible = false;
+                }
+                _hammerSlagCaches[s].HasRendered = false;
                 continue;
             }
 
             ref readonly RuneforgeSlagScaleNode slag = ref snap.SlagScales[s];
+            GVector3 pos = new GVector3(slag.Position.X, slag.Position.Y, slag.Position.Z);
+            float distSq = pos.DistanceSquaredTo(camPos);
+            if (distSq > HammerFarDistSq)
+            {
+                if (_hammerSlagMeshes[s] != null && _hammerSlagMeshes[s]!.Visible)
+                {
+                    _hammerSlagMeshes[s]!.Visible = false;
+                }
+                _hammerSlagCaches[s].HasRendered = false;
+                continue;
+            }
+
+            ref RuneforgeSlagRenderCache sCache = ref _hammerSlagCaches[s];
+            if (distSq > HammerNearDistSq && sCache.HasRendered && ((tick + (ulong)s) & 7UL) != 0UL)
+            {
+                continue;
+            }
+
             EnsureRuneforgeSlagVisual(s);
 
             MeshInstance3D slagMesh = _hammerSlagMeshes[s]!;
             ShaderMaterial slagMat = _hammerSlagMaterials[s]!;
-            slagMesh.Visible = true;
-            slagMesh.GlobalPosition = new GVector3(slag.Position.X, slag.Position.Y, slag.Position.Z);
-            slagMesh.Rotation = new GVector3(slag.AgeSec * 5.2f + s, slag.AgeSec * 3.8f, s * 0.7f);
+            if (!slagMesh.Visible) slagMesh.Visible = true;
+
+            GVector3 rot = new GVector3(slag.AgeSec * 5.2f + s, slag.AgeSec * 3.8f, s * 0.7f);
             float chipScale = 0.07f + Math.Clamp(slag.MassKg * 0.35f, 0.0f, 0.08f);
-            slagMesh.Scale = new GVector3(chipScale, chipScale * 0.45f, chipScale);
+            GVector3 scale = new GVector3(chipScale, chipScale * 0.45f, chipScale);
+
+            if (!sCache.HasRendered || !HammerVecNear(sCache.Pos, pos))
+            {
+                slagMesh.GlobalPosition = pos;
+                sCache.Pos = pos;
+            }
+            if (!sCache.HasRendered || !HammerVecNear(sCache.Rot, rot))
+            {
+                slagMesh.Rotation = rot;
+                sCache.Rot = rot;
+            }
+            if (!sCache.HasRendered || !HammerVecNear(sCache.Scale, scale))
+            {
+                slagMesh.Scale = scale;
+                sCache.Scale = scale;
+            }
 
             float slagGlow01 = Math.Clamp((slag.TempK - 650.0f) / 680.0f, 0.0f, 1.0f);
+            float quenched = slag.IsQuenched != 0 ? 1.0f : 0.0f;
             slagMat.SetShaderParameter(ApparatusUniforms.Get("u_slag_heat01"), slagGlow01);
-            slagMat.SetShaderParameter(ApparatusUniforms.Get("u_quenched"), slag.IsQuenched != 0 ? 1.0f : 0.0f);
+            if (!sCache.HasRendered || MathF.Abs(sCache.Quenched - quenched) > 1e-4f)
+            {
+                slagMat.SetShaderParameter(ApparatusUniforms.Get("u_quenched"), quenched);
+                sCache.Quenched = quenched;
+            }
+            sCache.HasRendered = true;
         }
     }
 

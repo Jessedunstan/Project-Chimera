@@ -90,6 +90,79 @@ public partial class MainWorld
     private ulong _lastMagmaSiphonAcousticTick = ulong.MaxValue;
     private uint _lastMagmaSiphonInspectedRenderId = uint.MaxValue;
 
+    private const float SiphonLabelDistSq = 32.0f * 32.0f;
+    private const float SiphonNearDistSq = 48.0f * 48.0f;
+    private const float SiphonFarDistSq = 96.0f * 96.0f;
+
+    private struct MagmaSiphonLabelKey : IEquatable<MagmaSiphonLabelKey>
+    {
+        public uint WheelId;
+        public int State;
+        public int Discipline;
+        public bool Inspected;
+        public bool Anchored;
+        public int HeadKPaX10;
+        public int MagmaTempK;
+        public int FlowX10;
+        public int ValvePct;
+        public int SpinX100;
+        public int ShaftW;
+        public int ExchKjX10;
+        public int PlumeDraftX10;
+        public int SlagMmX10;
+        public int SlagState;
+        public int SlagShedX10;
+        public uint ShardCount;
+
+        public readonly bool Equals(MagmaSiphonLabelKey o) =>
+            WheelId == o.WheelId && State == o.State && Discipline == o.Discipline &&
+            Inspected == o.Inspected && Anchored == o.Anchored &&
+            HeadKPaX10 == o.HeadKPaX10 && MagmaTempK == o.MagmaTempK && FlowX10 == o.FlowX10 &&
+            ValvePct == o.ValvePct && SpinX100 == o.SpinX100 && ShaftW == o.ShaftW &&
+            ExchKjX10 == o.ExchKjX10 && PlumeDraftX10 == o.PlumeDraftX10 &&
+            SlagMmX10 == o.SlagMmX10 && SlagState == o.SlagState &&
+            SlagShedX10 == o.SlagShedX10 && ShardCount == o.ShardCount;
+    }
+
+    private struct MagmaSiphonRenderCache
+    {
+        public bool HasRendered;
+        public byte LastLodTier;
+        public GVector3 RootPos;
+        public float RootYaw;
+        public bool WheelPosSet;
+        public float WheelAngle;
+        public float WheelScale;
+        public float MagmaScaleY;
+        public float BrakeFloat;
+        public bool LabelPosSet;
+        public bool HasLabelKey;
+        public MagmaSiphonLabelKey LabelKey;
+    }
+
+    private struct MagmaSiphonPlumeRenderCache
+    {
+        public bool HasRendered;
+        public GVector3 Origin;
+        public GVector3 Scale;
+        public float IsSurge;
+    }
+
+    private struct MagmaSiphonShardRenderCache
+    {
+        public bool HasRendered;
+        public GVector3 Pos;
+        public GVector3 Rot;
+        public GVector3 Scale;
+    }
+
+    private readonly MagmaSiphonRenderCache[] _siphonRenderCaches = new MagmaSiphonRenderCache[MagmaSiphonWheelEngine.MaxWheels];
+    private readonly MagmaSiphonPlumeRenderCache[] _siphonPlumeCaches = new MagmaSiphonPlumeRenderCache[MagmaSiphonWheelEngine.MaxPlumes];
+    private readonly MagmaSiphonShardRenderCache[] _siphonShardCaches = new MagmaSiphonShardRenderCache[MagmaSiphonWheelEngine.MaxShards];
+
+    private static bool SiphonVecNear(in GVector3 a, in GVector3 b, float eps = 1e-4f) =>
+        MathF.Abs(a.X - b.X) <= eps && MathF.Abs(a.Y - b.Y) <= eps && MathF.Abs(a.Z - b.Z) <= eps;
+
     public DoubleBufferedSnapshot<MagmaSiphonWheelSnapshot>? MagmaSiphonWheelSnapshotBuffer =>
         _magmaSiphonWheelEngine?.SnapshotBuffer;
 
@@ -246,8 +319,12 @@ public partial class MainWorld
             return;
         }
 
-        _magmaSiphonRoot.Visible = !_isPaused && snap.WheelCount > 0;
-        if (!_magmaSiphonRoot.Visible) return;
+        bool wantRootVisible = !_isPaused && snap.WheelCount > 0;
+        if (_magmaSiphonRoot.Visible != wantRootVisible)
+        {
+            _magmaSiphonRoot.Visible = wantRootVisible;
+        }
+        if (!wantRootVisible) return;
 
         ulong tick = snap.Frame.MicroTickIndex;
         float simTimeSec = tick * MagmaSiphonWheelEngine.FixedDeltaTime;
@@ -268,16 +345,55 @@ public partial class MainWorld
             _lastMagmaSiphonAcousticTick = tick;
         }
 
+        GVector3 camPos = (_cameraController?.Camera is { } cam && GodotObject.IsInstanceValid(cam) && cam.IsInsideTree())
+            ? cam.GlobalPosition
+            : (_cameraController?.HeroPosition ?? GVector3.Zero);
+
         for (int i = 0; i < MagmaSiphonWheelEngine.MaxWheels; i++)
         {
             bool active = i < snap.WheelCount && snap.Wheels[i].IsActive != 0;
             if (!active)
             {
-                if (_siphonNodeRoots[i] != null) _siphonNodeRoots[i]!.Visible = false;
+                if (_siphonNodeRoots[i] != null && _siphonNodeRoots[i]!.Visible)
+                {
+                    _siphonNodeRoots[i]!.Visible = false;
+                }
+                _siphonRenderCaches[i].HasRendered = false;
+                _siphonRenderCaches[i].HasLabelKey = false;
                 continue;
             }
 
             ref readonly MagmaSiphonWheelNode w = ref snap.Wheels[i];
+            ref MagmaSiphonRenderCache cache = ref _siphonRenderCaches[i];
+
+            if (injectAcoustics && w.AcousticPowerWatts > 0.001f && _volumetricAcoustics != null)
+            {
+                int gx = (int)MathF.Floor(w.Position.X) - (int)_shelterCenterPos.X + (_volumetricAcoustics.DimX / 2);
+                int gy = (int)MathF.Floor(w.Position.Y + 1.8f) - (int)_shelterCenterPos.Y + (_volumetricAcoustics.DimY / 2);
+                int gz = (int)MathF.Floor(w.Position.Z) - (int)_shelterCenterPos.Z + (_volumetricAcoustics.DimZ / 2);
+                if (gx >= 0 && gx < _volumetricAcoustics.DimX &&
+                    gy >= 0 && gy < _volumetricAcoustics.DimY &&
+                    gz >= 0 && gz < _volumetricAcoustics.DimZ)
+                {
+                    float impulsePa = Math.Clamp(MathF.Sqrt(w.AcousticPowerWatts) * 3.8f, 0.05f, 12.0f);
+                    _volumetricAcoustics.InjectImpulse(gx, gy, gz, impulsePa);
+                }
+            }
+
+            GVector3 worldPos = new GVector3(w.Position.X, w.Position.Y, w.Position.Z);
+            float distSq = worldPos.DistanceSquaredTo(camPos);
+            byte lodTier = distSq <= SiphonNearDistSq ? (byte)0 : (distSq <= SiphonFarDistSq ? (byte)1 : (byte)2);
+
+            bool shouldUpdateVisuals = !cache.HasRendered ||
+                                       lodTier != cache.LastLodTier ||
+                                       lodTier == 0 ||
+                                       (lodTier == 1 && ((tick + (ulong)i) & 7UL) == 0UL) ||
+                                       (lodTier == 2 && ((tick + (ulong)i) % 12UL) == 0UL);
+            if (!shouldUpdateVisuals)
+            {
+                continue;
+            }
+
             EnsureMagmaSiphonVisual(i);
 
             Node3D root = _siphonNodeRoots[i]!;
@@ -291,17 +407,46 @@ public partial class MainWorld
             ShaderMaterial flumeMat = _siphonFlumeMaterials[i]!;
             Label3D label = _siphonLabels[i]!;
 
-            root.Visible = true;
-            root.GlobalPosition = new GVector3(w.Position.X, w.Position.Y, w.Position.Z);
-            root.Rotation = new GVector3(0.0f, w.FacingYawRad, 0.0f);
+            if (!root.Visible) root.Visible = true;
+            if (!cache.HasRendered || !SiphonVecNear(cache.RootPos, worldPos))
+            {
+                root.GlobalPosition = worldPos;
+                cache.RootPos = worldPos;
+            }
+            if (!cache.HasRendered || MathF.Abs(cache.RootYaw - w.FacingYawRad) > 1e-4f)
+            {
+                root.Rotation = new GVector3(0.0f, w.FacingYawRad, 0.0f);
+                cache.RootYaw = w.FacingYawRad;
+            }
 
             float wheelScale = w.PaddleWheelRadiusMeters / MagmaSiphonWheelEngine.DefaultWheelRadiusMeters;
-            wheelMesh.Position = new GVector3(0.0f, 1.95f, 0.0f);
-            wheelMesh.Rotation = new GVector3(0.0f, 0.0f, -w.WheelAngleRad);
-            wheelMesh.Scale = new GVector3(wheelScale, wheelScale, 1.0f);
+            if (!cache.WheelPosSet)
+            {
+                wheelMesh.Position = new GVector3(0.0f, 1.95f, 0.0f);
+                cache.WheelPosSet = true;
+            }
+            if (!cache.HasRendered || MathF.Abs(cache.WheelAngle - w.WheelAngleRad) > 1e-4f)
+            {
+                wheelMesh.Rotation = new GVector3(0.0f, 0.0f, -w.WheelAngleRad);
+                cache.WheelAngle = w.WheelAngleRad;
+            }
+            if (!cache.HasRendered || MathF.Abs(cache.WheelScale - wheelScale) > 1e-4f)
+            {
+                wheelMesh.Scale = new GVector3(wheelScale, wheelScale, 1.0f);
+                cache.WheelScale = wheelScale;
+            }
 
-            magmaMesh.Visible = w.FlumeLevel01 > 0.03f;
-            magmaMesh.Scale = new GVector3(1.0f, Math.Clamp(0.45f + (0.65f * w.FlumeLevel01), 0.35f, 1.15f), 1.0f);
+            bool wantMagma = w.FlumeLevel01 > 0.03f;
+            if (magmaMesh.Visible != wantMagma) magmaMesh.Visible = wantMagma;
+            if (wantMagma)
+            {
+                float magmaScaleY = Math.Clamp(0.45f + (0.65f * w.FlumeLevel01), 0.35f, 1.15f);
+                if (!cache.HasRendered || MathF.Abs(cache.MagmaScaleY - magmaScaleY) > 1e-4f)
+                {
+                    magmaMesh.Scale = new GVector3(1.0f, magmaScaleY, 1.0f);
+                    cache.MagmaScaleY = magmaScaleY;
+                }
+            }
 
             float heat01 = Math.Clamp((w.ReservoirMagmaTempK - 900.0f) / 700.0f, 0.0f, 1.0f);
             float flow01 = Math.Clamp(w.SiphonJetVelocityMps / 7.5f, 0.0f, 1.0f);
@@ -318,9 +463,14 @@ public partial class MainWorld
             magmaMat.SetShaderParameter(ApparatusUniforms.Get("u_heat01"), heat01);
             magmaMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (w.WheelId * 0.35f));
 
+            float brakeFloat = w.BrakeEngaged != 0 ? 1.0f : 0.0f;
             wheelMat.SetShaderParameter(ApparatusUniforms.Get("u_slag01"), slag01);
             wheelMat.SetShaderParameter(ApparatusUniforms.Get("u_heat01"), heat01);
-            wheelMat.SetShaderParameter(ApparatusUniforms.Get("u_brake01"), w.BrakeEngaged != 0 ? 1.0f : 0.0f);
+            if (!cache.HasRendered || MathF.Abs(cache.BrakeFloat - brakeFloat) > 1e-4f)
+            {
+                wheelMat.SetShaderParameter(ApparatusUniforms.Get("u_brake01"), brakeFloat);
+                cache.BrakeFloat = brakeFloat;
+            }
             wheelMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (w.WheelId * 0.45f));
 
             exchangerMat.SetShaderParameter(ApparatusUniforms.Get("u_exchange01"), exchange01);
@@ -331,38 +481,53 @@ public partial class MainWorld
             flumeMat.SetShaderParameter(ApparatusUniforms.Get("u_heat01"), heat01);
             flumeMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (w.WheelId * 0.65f));
 
-            magmaLight.Visible = heat01 > 0.12f && w.IsWaterQuenched == 0;
-            if (magmaLight.Visible)
+            bool wantLight = lodTier < 2 && heat01 > 0.12f && w.IsWaterQuenched == 0;
+            if (magmaLight.Visible != wantLight) magmaLight.Visible = wantLight;
+            if (wantLight)
             {
                 float pulse = 0.90f + (0.10f * MathF.Sin((simTimeSec * 7.2f) + w.WheelId));
                 magmaLight.LightColor = new GColor(0.95f, 0.28f, 0.05f).Lerp(new GColor(1.00f, 0.72f, 0.24f), heat01);
                 magmaLight.LightEnergy = (0.45f + (2.15f * heat01 * (0.35f + (0.65f * flow01)))) * pulse;
             }
 
-            if (injectAcoustics && w.AcousticPowerWatts > 0.001f && _volumetricAcoustics != null)
+            bool nearForLabel = distSq <= SiphonLabelDistSq;
+            if (label.Visible != nearForLabel)
             {
-                int gx = (int)MathF.Floor(w.Position.X) - (int)_shelterCenterPos.X + (_volumetricAcoustics.DimX / 2);
-                int gy = (int)MathF.Floor(w.Position.Y + 1.8f) - (int)_shelterCenterPos.Y + (_volumetricAcoustics.DimY / 2);
-                int gz = (int)MathF.Floor(w.Position.Z) - (int)_shelterCenterPos.Z + (_volumetricAcoustics.DimZ / 2);
-                if (gx >= 0 && gx < _volumetricAcoustics.DimX &&
-                    gy >= 0 && gy < _volumetricAcoustics.DimY &&
-                    gz >= 0 && gz < _volumetricAcoustics.DimZ)
-                {
-                    float impulsePa = Math.Clamp(MathF.Sqrt(w.AcousticPowerWatts) * 3.8f, 0.05f, 12.0f);
-                    _volumetricAcoustics.InjectImpulse(gx, gy, gz, impulsePa);
-                }
+                label.Visible = nearForLabel;
             }
-
-            if (refreshLabels)
+            if (nearForLabel && (refreshLabels || !cache.HasLabelKey))
             {
-                GVector3 camPos = _cameraController?.HeroPosition ?? GVector3.Zero;
-                bool nearCamera = root.GlobalPosition.DistanceSquaredTo(camPos) <= 32.0f * 32.0f;
-                label.Visible = nearCamera;
-                if (nearCamera)
+                if (!cache.LabelPosSet)
                 {
-                    string inspectTag = w.WheelId == _inspectedMagmaSiphonWheelId ? " [INSPECTED]" : string.Empty;
-                    string anchorTag = w.IsAnchoredInBasalt != 0 ? "BASALT-SEATED" : "LOOSE-BED";
                     label.Position = new GVector3(0.0f, 4.35f, 0.0f);
+                    cache.LabelPosSet = true;
+                }
+                MagmaSiphonLabelKey nextKey = new()
+                {
+                    WheelId = w.WheelId,
+                    State = (int)w.OperationalState,
+                    Discipline = (int)w.Discipline,
+                    Inspected = w.WheelId == _inspectedMagmaSiphonWheelId,
+                    Anchored = w.IsAnchoredInBasalt != 0,
+                    HeadKPaX10 = (int)MathF.Round(w.ConvectionHeadPressureKPa * 10.0f),
+                    MagmaTempK = (int)MathF.Round(w.ReservoirMagmaTempK),
+                    FlowX10 = (int)MathF.Round(w.MagmaMassFlowKgPerSec * 10.0f),
+                    ValvePct = (int)MathF.Round(w.SiphonValveAperture01 * 100.0f),
+                    SpinX100 = (int)MathF.Round(w.AngularVelocityRadPerSec * 100.0f),
+                    ShaftW = (int)MathF.Round(w.ShaftPowerWatts),
+                    ExchKjX10 = (int)MathF.Round(w.HeatExchangedWatts * 0.01f),
+                    PlumeDraftX10 = (int)MathF.Round(w.PlumeDraftVelocityMps * 10.0f),
+                    SlagMmX10 = (int)MathF.Round(w.SlagCrustThicknessMm * 10.0f),
+                    SlagState = (int)w.SlagState,
+                    SlagShedX10 = (int)MathF.Round(w.TotalObsidianSlagShedKg * 10.0f),
+                    ShardCount = w.SlagShardCountShed
+                };
+                if (!cache.HasLabelKey || !cache.LabelKey.Equals(nextKey))
+                {
+                    cache.LabelKey = nextKey;
+                    cache.HasLabelKey = true;
+                    string inspectTag = nextKey.Inspected ? " [INSPECTED]" : string.Empty;
+                    string anchorTag = nextKey.Anchored ? "BASALT-SEATED" : "LOOSE-BED";
                     label.Text =
                         $"MAGMA SIPHON WHEEL #{w.WheelId} [{w.OperationalState} | {w.Discipline}]{inspectTag}\n" +
                         $"Head={w.ConvectionHeadPressureKPa:F1}kPa | Magma={w.ReservoirMagmaTempK:F0}K ({w.MagmaMassFlowKgPerSec:F1}kg/s) | Valve={w.SiphonValveAperture01:P0} | {anchorTag}\n" +
@@ -370,6 +535,9 @@ public partial class MainWorld
                         $"ObsidianSlag={w.SlagCrustThicknessMm:F1}mm [{w.SlagState}] | Shed={w.TotalObsidianSlagShedKg:F1}kg ({w.SlagShardCountShed} shards)";
                 }
             }
+
+            cache.HasRendered = true;
+            cache.LastLodTier = lodTier;
         }
 
         // Render Basalt Heat-Exchanger Thermal Plumes
@@ -378,26 +546,64 @@ public partial class MainWorld
             bool activePlume = p < snap.PlumeCount && snap.Plumes[p].IsActive != 0;
             if (!activePlume)
             {
-                if (_siphonPlumeMeshes[p] != null) _siphonPlumeMeshes[p]!.Visible = false;
+                if (_siphonPlumeMeshes[p] != null && _siphonPlumeMeshes[p]!.Visible)
+                {
+                    _siphonPlumeMeshes[p]!.Visible = false;
+                }
+                _siphonPlumeCaches[p].HasRendered = false;
                 continue;
             }
 
             ref readonly BasaltExchangerPlumeNode plume = ref snap.Plumes[p];
+            GVector3 origin = new GVector3(plume.Origin.X, plume.Origin.Y, plume.Origin.Z);
+            float distSq = origin.DistanceSquaredTo(camPos);
+            if (distSq > SiphonFarDistSq)
+            {
+                if (_siphonPlumeMeshes[p] != null && _siphonPlumeMeshes[p]!.Visible)
+                {
+                    _siphonPlumeMeshes[p]!.Visible = false;
+                }
+                _siphonPlumeCaches[p].HasRendered = false;
+                continue;
+            }
+
+            ref MagmaSiphonPlumeRenderCache pCache = ref _siphonPlumeCaches[p];
+            if (distSq > SiphonNearDistSq && pCache.HasRendered && ((tick + (ulong)p) & 7UL) != 0UL)
+            {
+                continue;
+            }
+
             EnsureMagmaSiphonPlumeVisual(p);
 
             MeshInstance3D plumeMesh = _siphonPlumeMeshes[p]!;
             ShaderMaterial plumeMat = _siphonPlumeMaterials[p]!;
-            plumeMesh.Visible = true;
+            if (!plumeMesh.Visible) plumeMesh.Visible = true;
 
             float height = MathF.Max(0.55f, plume.Apex.Y - plume.Origin.Y);
             float radius = MathF.Max(0.32f, plume.RadiusMeters);
-            plumeMesh.GlobalPosition = new GVector3(plume.Origin.X, plume.Origin.Y, plume.Origin.Z);
-            plumeMesh.Scale = new GVector3(radius, height, radius);
+            GVector3 scale = new GVector3(radius, height, radius);
 
+            if (!pCache.HasRendered || !SiphonVecNear(pCache.Origin, origin))
+            {
+                plumeMesh.GlobalPosition = origin;
+                pCache.Origin = origin;
+            }
+            if (!pCache.HasRendered || !SiphonVecNear(pCache.Scale, scale))
+            {
+                plumeMesh.Scale = scale;
+                pCache.Scale = scale;
+            }
+
+            float isSurge = plume.IsSurgePlume != 0 ? 1.0f : 0.0f;
             plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_draft01"), plume.DraftDensity01);
             plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_heat01"), plume.ThermalGlow01);
-            plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_is_surge"), plume.IsSurgePlume != 0 ? 1.0f : 0.0f);
+            if (!pCache.HasRendered || MathF.Abs(pCache.IsSurge - isSurge) > 1e-4f)
+            {
+                plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_is_surge"), isSurge);
+                pCache.IsSurge = isSurge;
+            }
             plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (p * 0.37f));
+            pCache.HasRendered = true;
         }
 
         // Render Shed Obsidian Slag Shards travelling down the angled slag flume
@@ -406,24 +612,62 @@ public partial class MainWorld
             bool activeShard = s < snap.ShardCount && snap.Shards[s].IsActive != 0;
             if (!activeShard)
             {
-                if (_siphonShardMeshes[s] != null) _siphonShardMeshes[s]!.Visible = false;
+                if (_siphonShardMeshes[s] != null && _siphonShardMeshes[s]!.Visible)
+                {
+                    _siphonShardMeshes[s]!.Visible = false;
+                }
+                _siphonShardCaches[s].HasRendered = false;
                 continue;
             }
 
             ref readonly ObsidianSlagShardNode shard = ref snap.Shards[s];
+            GVector3 pos = new GVector3(shard.WorldPosition.X, shard.WorldPosition.Y, shard.WorldPosition.Z);
+            float distSq = pos.DistanceSquaredTo(camPos);
+            if (distSq > SiphonFarDistSq)
+            {
+                if (_siphonShardMeshes[s] != null && _siphonShardMeshes[s]!.Visible)
+                {
+                    _siphonShardMeshes[s]!.Visible = false;
+                }
+                _siphonShardCaches[s].HasRendered = false;
+                continue;
+            }
+
+            ref MagmaSiphonShardRenderCache sCache = ref _siphonShardCaches[s];
+            if (distSq > SiphonNearDistSq && sCache.HasRendered && ((tick + (ulong)s) & 7UL) != 0UL)
+            {
+                continue;
+            }
+
             EnsureObsidianSlagShardVisual(s);
 
             MeshInstance3D shardMesh = _siphonShardMeshes[s]!;
             ShaderMaterial shardMat = _siphonShardMaterials[s]!;
-            shardMesh.Visible = true;
+            if (!shardMesh.Visible) shardMesh.Visible = true;
 
             float scale = Math.Clamp(0.75f + (shard.MassKg * 0.025f), 0.70f, 1.55f);
-            shardMesh.GlobalPosition = new GVector3(shard.WorldPosition.X, shard.WorldPosition.Y, shard.WorldPosition.Z);
-            shardMesh.Rotation = new GVector3(shard.AgeSec * 2.4f, shard.AgeSec * 1.7f, 0.0f);
-            shardMesh.Scale = new GVector3(scale, scale * 0.72f, scale);
+            GVector3 rot = new GVector3(shard.AgeSec * 2.4f, shard.AgeSec * 1.7f, 0.0f);
+            GVector3 shardScale = new GVector3(scale, scale * 0.72f, scale);
+
+            if (!sCache.HasRendered || !SiphonVecNear(sCache.Pos, pos))
+            {
+                shardMesh.GlobalPosition = pos;
+                sCache.Pos = pos;
+            }
+            if (!sCache.HasRendered || !SiphonVecNear(sCache.Rot, rot))
+            {
+                shardMesh.Rotation = rot;
+                sCache.Rot = rot;
+            }
+            if (!sCache.HasRendered || !SiphonVecNear(sCache.Scale, shardScale))
+            {
+                shardMesh.Scale = shardScale;
+                sCache.Scale = shardScale;
+            }
 
             shardMat.SetShaderParameter(ApparatusUniforms.Get("u_glow01"), shard.Glow01);
             shardMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (s * 0.19f));
+            sCache.HasRendered = true;
         }
     }
 

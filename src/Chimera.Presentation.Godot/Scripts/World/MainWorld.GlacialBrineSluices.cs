@@ -85,6 +85,78 @@ public partial class MainWorld
     private ulong _lastBrineSluiceLabelRefreshTick = ulong.MaxValue;
     private uint _lastBrineSluiceInspectedRenderId = uint.MaxValue;
 
+    private const float SluiceLabelDistSq = 32.0f * 32.0f;
+    private const float SluiceNearDistSq = 48.0f * 48.0f;
+    private const float SluiceFarDistSq = 96.0f * 96.0f;
+
+    private struct GlacialBrineSluiceLabelKey : IEquatable<GlacialBrineSluiceLabelKey>
+    {
+        public uint SluiceId;
+        public int Status;
+        public int Discipline;
+        public bool Inspected;
+        public int GatePct;
+        public int FrostPct;
+        public int BrineTempCx10;
+        public int FreezeCx10;
+        public int SaltPct;
+        public int FlowX10;
+        public int JetVelX10;
+        public int WeirRimePct;
+        public int JamPct;
+        public int SpillIcePct;
+        public int OreGrade;
+        public int OreRecX100;
+        public int TrapPct;
+        public int SinkW;
+        public int HeatKjX10;
+        public int ShearKgX10;
+
+        public readonly bool Equals(GlacialBrineSluiceLabelKey o) =>
+            SluiceId == o.SluiceId && Status == o.Status && Discipline == o.Discipline &&
+            Inspected == o.Inspected && GatePct == o.GatePct && FrostPct == o.FrostPct &&
+            BrineTempCx10 == o.BrineTempCx10 && FreezeCx10 == o.FreezeCx10 && SaltPct == o.SaltPct &&
+            FlowX10 == o.FlowX10 && JetVelX10 == o.JetVelX10 && WeirRimePct == o.WeirRimePct &&
+            JamPct == o.JamPct && SpillIcePct == o.SpillIcePct && OreGrade == o.OreGrade &&
+            OreRecX100 == o.OreRecX100 && TrapPct == o.TrapPct && SinkW == o.SinkW &&
+            HeatKjX10 == o.HeatKjX10 && ShearKgX10 == o.ShearKgX10;
+    }
+
+    private struct GlacialBrineSluiceRenderCache
+    {
+        public bool HasRendered;
+        public byte LastLodTier;
+        public GVector3 RootPos;
+        public float RootYaw;
+        public GVector3 FlumeScale;
+        public GVector3 GatePos;
+        public GVector3 GateScale;
+        public GVector3 WeirPos;
+        public GVector3 WeirScale;
+        public GVector3 SlurryPos;
+        public GVector3 SlurryScale;
+        public GVector3 SpillPos;
+        public GVector3 SpillScale;
+        public float OreGradeFloat;
+        public bool LabelPosSet;
+        public bool HasLabelKey;
+        public GlacialBrineSluiceLabelKey LabelKey;
+    }
+
+    private struct GlacialBrinePlumeRenderCache
+    {
+        public bool HasRendered;
+        public GVector3 Origin;
+        public float Yaw;
+        public GVector3 Scale;
+    }
+
+    private readonly GlacialBrineSluiceRenderCache[] _brineSluiceRenderCaches = new GlacialBrineSluiceRenderCache[GlacialBrineSluiceEngine.MaxSluices];
+    private readonly GlacialBrinePlumeRenderCache[] _brineSluicePlumeCaches = new GlacialBrinePlumeRenderCache[GlacialBrineSluiceEngine.MaxPlumes];
+
+    private static bool SluiceVecNear(in GVector3 a, in GVector3 b, float eps = 1e-4f) =>
+        MathF.Abs(a.X - b.X) <= eps && MathF.Abs(a.Y - b.Y) <= eps && MathF.Abs(a.Z - b.Z) <= eps;
+
     public DoubleBufferedSnapshot<GlacialBrineSluiceSnapshot>? GlacialBrineSluiceSnapshotBuffer =>
         _brineSluiceEngine?.SnapshotBuffer;
 
@@ -208,8 +280,12 @@ public partial class MainWorld
             return;
         }
 
-        _brineSluiceRoot.Visible = !_isPaused && snap.SluiceCount > 0;
-        if (!_brineSluiceRoot.Visible) return;
+        bool wantRootVisible = !_isPaused && snap.SluiceCount > 0;
+        if (_brineSluiceRoot.Visible != wantRootVisible)
+        {
+            _brineSluiceRoot.Visible = wantRootVisible;
+        }
+        if (!wantRootVisible) return;
 
         ulong tick = snap.Frame.MicroTickIndex;
         float simTimeSec = tick * GlacialBrineSluiceEngine.FixedDeltaTime;
@@ -222,16 +298,41 @@ public partial class MainWorld
             _lastBrineSluiceInspectedRenderId = _inspectedBrineSluiceId;
         }
 
+        GVector3 camPos = (_cameraController?.Camera is { } cam && GodotObject.IsInstanceValid(cam) && cam.IsInsideTree())
+            ? cam.GlobalPosition
+            : (_cameraController?.HeroPosition ?? GVector3.Zero);
+
         for (int i = 0; i < GlacialBrineSluiceEngine.MaxSluices; i++)
         {
             bool active = i < snap.SluiceCount && snap.Sluices[i].IsActive != 0;
             if (!active)
             {
-                if (_brineSluiceNodeRoots[i] != null) _brineSluiceNodeRoots[i]!.Visible = false;
+                if (_brineSluiceNodeRoots[i] != null && _brineSluiceNodeRoots[i]!.Visible)
+                {
+                    _brineSluiceNodeRoots[i]!.Visible = false;
+                }
+                _brineSluiceRenderCaches[i].HasRendered = false;
+                _brineSluiceRenderCaches[i].HasLabelKey = false;
                 continue;
             }
 
             ref readonly GlacialBrineSluiceNode sluice = ref snap.Sluices[i];
+            ref GlacialBrineSluiceRenderCache cache = ref _brineSluiceRenderCaches[i];
+
+            GVector3 worldPos = new GVector3(sluice.Position.X, sluice.Position.Y, sluice.Position.Z);
+            float distSq = worldPos.DistanceSquaredTo(camPos);
+            byte lodTier = distSq <= SluiceNearDistSq ? (byte)0 : (distSq <= SluiceFarDistSq ? (byte)1 : (byte)2);
+
+            bool shouldUpdateVisuals = !cache.HasRendered ||
+                                       lodTier != cache.LastLodTier ||
+                                       lodTier == 0 ||
+                                       (lodTier == 1 && ((tick + (ulong)i) & 7UL) == 0UL) ||
+                                       (lodTier == 2 && ((tick + (ulong)i) % 12UL) == 0UL);
+            if (!shouldUpdateVisuals)
+            {
+                continue;
+            }
+
             EnsureBrineSluiceVisual(i);
 
             Node3D root = _brineSluiceNodeRoots[i]!;
@@ -250,40 +351,107 @@ public partial class MainWorld
             float lenScale = sluice.ChannelLengthMeters / GlacialBrineSluiceEngine.DefaultChannelLengthMeters;
             float widScale = sluice.ChannelWidthMeters / GlacialBrineSluiceEngine.DefaultChannelWidthMeters;
 
-            root.Visible = true;
-            root.GlobalPosition = new GVector3(sluice.Position.X, sluice.Position.Y, sluice.Position.Z);
-            root.Rotation = new GVector3(0.0f, sluice.FacingYawRad, 0.0f);
+            if (!root.Visible) root.Visible = true;
+            if (!cache.HasRendered || !SluiceVecNear(cache.RootPos, worldPos))
+            {
+                root.GlobalPosition = worldPos;
+                cache.RootPos = worldPos;
+            }
+            if (!cache.HasRendered || MathF.Abs(cache.RootYaw - sluice.FacingYawRad) > 1e-4f)
+            {
+                root.Rotation = new GVector3(0.0f, sluice.FacingYawRad, 0.0f);
+                cache.RootYaw = sluice.FacingYawRad;
+            }
 
-            flumeMesh.Scale = new GVector3(widScale, 1.0f, lenScale);
+            GVector3 flumeScale = new GVector3(widScale, 1.0f, lenScale);
+            if (!cache.HasRendered || !SluiceVecNear(cache.FlumeScale, flumeScale))
+            {
+                flumeMesh.Scale = flumeScale;
+                cache.FlumeScale = flumeScale;
+            }
 
             // Brine-chilled sluice gate leaf lifts vertically inside the stone gate stanchions
             float gateLiftY = 0.24f + (sluice.GateOpening01 * 0.88f);
-            gateMesh.Position = new GVector3(0.0f, gateLiftY, 0.42f * lenScale);
-            gateMesh.Scale = new GVector3(widScale, 1.0f, 1.0f);
+            GVector3 gatePos = new GVector3(0.0f, gateLiftY, 0.42f * lenScale);
+            GVector3 gateScale = new GVector3(widScale, 1.0f, 1.0f);
+            if (!cache.HasRendered || !SluiceVecNear(cache.GatePos, gatePos))
+            {
+                gateMesh.Position = gatePos;
+                cache.GatePos = gatePos;
+            }
+            if (!cache.HasRendered || !SluiceVecNear(cache.GateScale, gateScale))
+            {
+                gateMesh.Scale = gateScale;
+                cache.GateScale = gateScale;
+            }
 
             // Rime-ice weir crust grows across the weir throat and shudders during shear breakaway
             float dropAtWeir = MathF.Sin(sluice.SluiceSlopeRad) * (sluice.ChannelLengthMeters * 0.68f);
-            float shearJitter = sluice.ShearBreakawayActive != 0
+            float shearJitter = (lodTier < 2 && sluice.ShearBreakawayActive != 0)
                 ? MathF.Sin(simTimeSec * 48.0f + i) * 0.05f * sluice.ShearBreakawayPulse01
                 : 0.0f;
             float rimeScaleY = 0.12f + (sluice.WeirRimeThickness01 * 1.45f);
-            weirRimeMesh.Visible = sluice.WeirRimeThickness01 > 0.03f || sluice.ShearBreakawayActive != 0;
-            weirRimeMesh.Position = new GVector3(shearJitter, -dropAtWeir + 0.26f, 0.68f * sluice.ChannelLengthMeters);
-            weirRimeMesh.Scale = new GVector3(widScale * (0.65f + 0.45f * sluice.WeirRimeThickness01), rimeScaleY, 1.0f + sluice.WeirFreezeJam01 * 0.65f);
+            bool wantWeir = sluice.WeirRimeThickness01 > 0.03f || sluice.ShearBreakawayActive != 0;
+            if (weirRimeMesh.Visible != wantWeir) weirRimeMesh.Visible = wantWeir;
+            if (wantWeir)
+            {
+                GVector3 weirPos = new GVector3(shearJitter, -dropAtWeir + 0.26f, 0.68f * sluice.ChannelLengthMeters);
+                GVector3 weirScale = new GVector3(widScale * (0.65f + 0.45f * sluice.WeirRimeThickness01), rimeScaleY, 1.0f + sluice.WeirFreezeJam01 * 0.65f);
+                if (!cache.HasRendered || !SluiceVecNear(cache.WeirPos, weirPos))
+                {
+                    weirRimeMesh.Position = weirPos;
+                    cache.WeirPos = weirPos;
+                }
+                if (!cache.HasRendered || !SluiceVecNear(cache.WeirScale, weirScale))
+                {
+                    weirRimeMesh.Scale = weirScale;
+                    cache.WeirScale = weirScale;
+                }
+            }
 
             // Density-sorted ore-slurry stream ribbons down the sloped riffled bed
             float flow01 = Math.Clamp(sluice.SluiceFlowLps / 42.0f, 0.0f, 1.0f);
-            slurryMesh.Visible = flow01 > 0.015f;
-            slurryMesh.Position = new GVector3(0.0f, 0.22f + (0.14f * sluice.HeadWaterDepth01), 0.35f);
-            slurryMesh.Scale = new GVector3(widScale * 0.94f, 0.55f + (0.75f * sluice.HeadWaterDepth01), lenScale * 0.95f);
+            bool wantSlurry = flow01 > 0.015f;
+            if (slurryMesh.Visible != wantSlurry) slurryMesh.Visible = wantSlurry;
+            if (wantSlurry)
+            {
+                GVector3 slurryPos = new GVector3(0.0f, 0.22f + (0.14f * sluice.HeadWaterDepth01), 0.35f);
+                GVector3 slurryScale = new GVector3(widScale * 0.94f, 0.55f + (0.75f * sluice.HeadWaterDepth01), lenScale * 0.95f);
+                if (!cache.HasRendered || !SluiceVecNear(cache.SlurryPos, slurryPos))
+                {
+                    slurryMesh.Position = slurryPos;
+                    cache.SlurryPos = slurryPos;
+                }
+                if (!cache.HasRendered || !SluiceVecNear(cache.SlurryScale, slurryScale))
+                {
+                    slurryMesh.Scale = slurryScale;
+                    cache.SlurryScale = slurryScale;
+                }
+            }
 
             // Sub-zero brine spillway ice sheet freezes across the flared tail apron
             float dropLip = MathF.Sin(sluice.SluiceSlopeRad) * sluice.ChannelLengthMeters;
-            spillIceMesh.Visible = sluice.SpillwayIceSheet01 > 0.04f;
-            spillIceMesh.Position = new GVector3(0.0f, -dropLip + 0.12f, sluice.ChannelLengthMeters * 0.88f);
-            spillIceMesh.Scale = new GVector3(widScale * 1.06f, 0.15f + (sluice.SpillwayIceSheet01 * 1.35f), lenScale * 0.42f);
+            bool wantSpillIce = sluice.SpillwayIceSheet01 > 0.04f;
+            if (spillIceMesh.Visible != wantSpillIce) spillIceMesh.Visible = wantSpillIce;
+            if (wantSpillIce)
+            {
+                GVector3 spillPos = new GVector3(0.0f, -dropLip + 0.12f, sluice.ChannelLengthMeters * 0.88f);
+                GVector3 spillScale = new GVector3(widScale * 1.06f, 0.15f + (sluice.SpillwayIceSheet01 * 1.35f), lenScale * 0.42f);
+                if (!cache.HasRendered || !SluiceVecNear(cache.SpillPos, spillPos))
+                {
+                    spillIceMesh.Position = spillPos;
+                    cache.SpillPos = spillPos;
+                }
+                if (!cache.HasRendered || !SluiceVecNear(cache.SpillScale, spillScale))
+                {
+                    spillIceMesh.Scale = spillScale;
+                    cache.SpillScale = spillScale;
+                }
+            }
 
             float frostChill01 = Math.Clamp((GlacialBrineSluiceEngine.FreshWaterFreezeTempK - sluice.BrineTempK) / 18.0f, 0.0f, 1.0f);
+            float salinity01 = Math.Clamp(sluice.SalinityMassFrac01 / GlacialBrineSluiceEngine.MaxSalinityMassFrac01, 0.0f, 1.0f);
+
             stoneMat.SetShaderParameter(ApparatusUniforms.Get("u_frost_chill01"), frostChill01);
             stoneMat.SetShaderParameter(ApparatusUniforms.Get("u_wetness01"), Math.Clamp(sluice.HeadWaterDepth01, 0.0f, 1.0f));
             stoneMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (sluice.SluiceId * 0.3f));
@@ -294,29 +462,74 @@ public partial class MainWorld
 
             rimeMat.SetShaderParameter(ApparatusUniforms.Get("u_rime01"), sluice.WeirRimeThickness01);
             rimeMat.SetShaderParameter(ApparatusUniforms.Get("u_shear_pulse01"), sluice.ShearBreakawayPulse01);
-            rimeMat.SetShaderParameter(ApparatusUniforms.Get("u_salinity01"), Math.Clamp(sluice.SalinityMassFrac01 / GlacialBrineSluiceEngine.MaxSalinityMassFrac01, 0.0f, 1.0f));
+            rimeMat.SetShaderParameter(ApparatusUniforms.Get("u_salinity01"), salinity01);
             rimeMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (i * 0.4f));
 
+            float oreGradeF = (float)sluice.OreGrade;
             slurryMat.SetShaderParameter(ApparatusUniforms.Get("u_flow01"), flow01);
             slurryMat.SetShaderParameter(ApparatusUniforms.Get("u_slurry_load01"), sluice.BedSlurryLoad01);
-            slurryMat.SetShaderParameter(ApparatusUniforms.Get("u_ore_grade"), (float)sluice.OreGrade);
+            if (!cache.HasRendered || MathF.Abs(cache.OreGradeFloat - oreGradeF) > 1e-4f)
+            {
+                slurryMat.SetShaderParameter(ApparatusUniforms.Get("u_ore_grade"), oreGradeF);
+                cache.OreGradeFloat = oreGradeF;
+            }
             slurryMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (i * 0.25f));
 
             spillIceMat.SetShaderParameter(ApparatusUniforms.Get("u_rime01"), sluice.SpillwayIceSheet01);
             spillIceMat.SetShaderParameter(ApparatusUniforms.Get("u_shear_pulse01"), sluice.ShearBreakawayPulse01);
-            spillIceMat.SetShaderParameter(ApparatusUniforms.Get("u_salinity01"), Math.Clamp(sluice.SalinityMassFrac01 / GlacialBrineSluiceEngine.MaxSalinityMassFrac01, 0.0f, 1.0f));
+            spillIceMat.SetShaderParameter(ApparatusUniforms.Get("u_salinity01"), salinity01);
             spillIceMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + 1.1f);
 
-            if (refreshLabels)
+            bool nearForLabel = distSq <= SluiceLabelDistSq;
+            if (label.Visible != nearForLabel)
             {
-                string inspectTag = sluice.SluiceId == _inspectedBrineSluiceId ? " [INSPECTED]" : string.Empty;
-                label.Position = new GVector3(0.0f, 2.75f, sluice.ChannelLengthMeters * 0.50f);
-                label.Text =
-                    $"GLACIAL BRINE SLUICE #{sluice.SluiceId} [{sluice.Status} | {sluice.GateDiscipline}]{inspectTag}\n" +
-                    $"Gate={sluice.GateOpening01:P0} (Frost {sluice.GateSealFrost01:P0}) | Brine={sluice.BrineTempC:F1}C (Freeze {sluice.BrineFreezePointC:F1}C, Salt {sluice.SalinityMassFrac01:P0})\n" +
-                    $"Flow={sluice.SluiceFlowLps:F1}L/s ({sluice.JetVelocityMps:F1}m/s) | WeirRime={sluice.WeirRimeThickness01:P0} (Jam {sluice.WeirFreezeJam01:P0}) | SpillIce={sluice.SpillwayIceSheet01:P0}\n" +
-                    $"Ore [{sluice.OreGrade}] Rec={sluice.HeavyOreRecoveredKg:F2}kg (Trap {sluice.RiffleTrapEfficiency01:P0}) | Sink={sluice.FrostChillSinkWatts:F0}W ({sluice.HeatExtractedKj:F1}kJ) | Shear={sluice.TotalRimeShearedKg:F1}kg";
+                label.Visible = nearForLabel;
             }
+            if (nearForLabel && (refreshLabels || !cache.HasLabelKey))
+            {
+                if (!cache.LabelPosSet)
+                {
+                    label.Position = new GVector3(0.0f, 2.75f, sluice.ChannelLengthMeters * 0.50f);
+                    cache.LabelPosSet = true;
+                }
+                GlacialBrineSluiceLabelKey nextKey = new()
+                {
+                    SluiceId = sluice.SluiceId,
+                    Status = (int)sluice.Status,
+                    Discipline = (int)sluice.GateDiscipline,
+                    Inspected = sluice.SluiceId == _inspectedBrineSluiceId,
+                    GatePct = (int)MathF.Round(sluice.GateOpening01 * 100.0f),
+                    FrostPct = (int)MathF.Round(sluice.GateSealFrost01 * 100.0f),
+                    BrineTempCx10 = (int)MathF.Round(sluice.BrineTempC * 10.0f),
+                    FreezeCx10 = (int)MathF.Round(sluice.BrineFreezePointC * 10.0f),
+                    SaltPct = (int)MathF.Round(sluice.SalinityMassFrac01 * 100.0f),
+                    FlowX10 = (int)MathF.Round(sluice.SluiceFlowLps * 10.0f),
+                    JetVelX10 = (int)MathF.Round(sluice.JetVelocityMps * 10.0f),
+                    WeirRimePct = (int)MathF.Round(sluice.WeirRimeThickness01 * 100.0f),
+                    JamPct = (int)MathF.Round(sluice.WeirFreezeJam01 * 100.0f),
+                    SpillIcePct = (int)MathF.Round(sluice.SpillwayIceSheet01 * 100.0f),
+                    OreGrade = (int)sluice.OreGrade,
+                    OreRecX100 = (int)MathF.Round(sluice.HeavyOreRecoveredKg * 100.0f),
+                    TrapPct = (int)MathF.Round(sluice.RiffleTrapEfficiency01 * 100.0f),
+                    SinkW = (int)MathF.Round(sluice.FrostChillSinkWatts),
+                    HeatKjX10 = (int)MathF.Round(sluice.HeatExtractedKj * 10.0f),
+                    ShearKgX10 = (int)MathF.Round(sluice.TotalRimeShearedKg * 10.0f)
+                };
+                if (!cache.HasLabelKey || !cache.LabelKey.Equals(nextKey))
+                {
+                    cache.LabelKey = nextKey;
+                    cache.HasLabelKey = true;
+                    string inspectTag = nextKey.Inspected ? " [INSPECTED]" : string.Empty;
+                    label.Text =
+                        $"GLACIAL BRINE SLUICE #{sluice.SluiceId} [{sluice.Status} | {sluice.GateDiscipline}]{inspectTag}\n" +
+                        $"Gate={sluice.GateOpening01:P0} (Frost {sluice.GateSealFrost01:P0}) | Brine={sluice.BrineTempC:F1}C (Freeze {sluice.BrineFreezePointC:F1}C, Salt {sluice.SalinityMassFrac01:P0})\n" +
+                        $"Flow={sluice.SluiceFlowLps:F1}L/s ({sluice.JetVelocityMps:F1}m/s) | WeirRime={sluice.WeirRimeThickness01:P0} (Jam {sluice.WeirFreezeJam01:P0}) | SpillIce={sluice.SpillwayIceSheet01:P0}\n" +
+                        $"Ore [{sluice.OreGrade}] Rec={sluice.HeavyOreRecoveredKg:F2}kg (Trap {sluice.RiffleTrapEfficiency01:P0}) | Sink={sluice.FrostChillSinkWatts:F0}W ({sluice.HeatExtractedKj:F1}kJ) | Shear={sluice.TotalRimeShearedKg:F1}kg";
+                }
+            }
+
+            cache.HasRendered = true;
+            cache.LastLodTier = lodTier;
         }
 
         for (int p = 0; p < GlacialBrineSluiceEngine.MaxPlumes; p++)
@@ -324,34 +537,69 @@ public partial class MainWorld
             bool activePlume = p < snap.PlumeCount && snap.Plumes[p].IsActive != 0;
             if (!activePlume)
             {
-                if (_brineSluicePlumeMeshes[p] != null) _brineSluicePlumeMeshes[p]!.Visible = false;
+                if (_brineSluicePlumeMeshes[p] != null && _brineSluicePlumeMeshes[p]!.Visible)
+                {
+                    _brineSluicePlumeMeshes[p]!.Visible = false;
+                }
+                _brineSluicePlumeCaches[p].HasRendered = false;
                 continue;
             }
 
             ref readonly GlacialBrineSpillwayPlume plume = ref snap.Plumes[p];
+            GVector3 origin = new(plume.SpillwayLipPos.X, plume.SpillwayLipPos.Y, plume.SpillwayLipPos.Z);
+            float distSq = origin.DistanceSquaredTo(camPos);
+            if (distSq > SluiceFarDistSq)
+            {
+                if (_brineSluicePlumeMeshes[p] != null && _brineSluicePlumeMeshes[p]!.Visible)
+                {
+                    _brineSluicePlumeMeshes[p]!.Visible = false;
+                }
+                _brineSluicePlumeCaches[p].HasRendered = false;
+                continue;
+            }
+
+            ref GlacialBrinePlumeRenderCache pCache = ref _brineSluicePlumeCaches[p];
+            if (distSq > SluiceNearDistSq && pCache.HasRendered && ((tick + (ulong)p) & 7UL) != 0UL)
+            {
+                continue;
+            }
+
             EnsureBrineSluicePlumeVisual(p);
 
             MeshInstance3D plumeMesh = _brineSluicePlumeMeshes[p]!;
             ShaderMaterial plumeMat = _brineSluicePlumeMaterials[p]!;
-            plumeMesh.Visible = true;
+            if (!plumeMesh.Visible) plumeMesh.Visible = true;
 
-            GVector3 origin = new(plume.SpillwayLipPos.X, plume.SpillwayLipPos.Y, plume.SpillwayLipPos.Z);
             GVector3 impact = new(plume.PlumeImpactPos.X, plume.PlumeImpactPos.Y, plume.PlumeImpactPos.Z);
             GVector3 span = impact - origin;
             float horizDist = MathF.Sqrt((span.X * span.X) + (span.Z * span.Z));
             float yaw = MathF.Atan2(span.X, span.Z);
-
-            plumeMesh.GlobalPosition = origin;
-            plumeMesh.Rotation = new GVector3(0.0f, yaw, 0.0f);
-            plumeMesh.Scale = new GVector3(
+            GVector3 scale = new GVector3(
                 MathF.Max(0.32f, plume.StreamWidthMeters),
                 MathF.Max(0.55f, MathF.Abs(span.Y)),
                 MathF.Max(0.55f, horizDist));
+
+            if (!pCache.HasRendered || !SluiceVecNear(pCache.Origin, origin))
+            {
+                plumeMesh.GlobalPosition = origin;
+                pCache.Origin = origin;
+            }
+            if (!pCache.HasRendered || MathF.Abs(pCache.Yaw - yaw) > 1e-4f)
+            {
+                plumeMesh.Rotation = new GVector3(0.0f, yaw, 0.0f);
+                pCache.Yaw = yaw;
+            }
+            if (!pCache.HasRendered || !SluiceVecNear(pCache.Scale, scale))
+            {
+                plumeMesh.Scale = scale;
+                pCache.Scale = scale;
+            }
 
             plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_flow01"), Math.Clamp(plume.SpillwayFlowLps / 45.0f, 0.0f, 1.0f));
             plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_turbidity01"), plume.SlurryTurbidity01);
             plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_shard_burst01"), plume.RimeShardBurst01);
             plumeMat.SetShaderParameter(ApparatusUniforms.Get("u_sim_time"), simTimeSec + (p * 0.35f));
+            pCache.HasRendered = true;
         }
     }
 
