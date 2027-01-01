@@ -745,7 +745,9 @@ public partial class MainWorld
                 GVector3 root = slot.BaseTrunkTransform.Origin;
                 GVector3 up = new(slot.UpDir.X, slot.UpDir.Y, slot.UpDir.Z);
                 GVector3 settledOrigin = root + up * (0.22f * ease);
-                trunkMm.SetInstanceTransform(slot.TrunkSlot, new Transform3D(felledBasis, settledOrigin));
+                Transform3D felledXf = new(felledBasis, settledOrigin);
+                trunkMm.SetInstanceTransform(slot.TrunkSlot, felledXf);
+                SyncLiveClusterTransform(FloraLayerTreeTrunk, slot.ClusterIdx, slot.TrunkSlot, in felledXf);
             }
 
             if (slot.FallProgress01 >= 1.0f)
@@ -789,6 +791,100 @@ public partial class MainWorld
         UpdateRadialHarvestBurstParticles(dt);
     }
 
+    private void SyncLiveClusterTransform(int layerIdx, byte clusterIdx, int instanceIdx, in Transform3D xf)
+    {
+        if ((uint)layerIdx >= (uint)RadialFloraClusterLayerCount || (uint)clusterIdx >= (uint)RadialFloraClusterCount) return;
+        RadialClusteredFloraLayer? layer = _radialFloraLayers[layerIdx];
+        if (layer == null) return;
+        RadialClusterUploadBatch batch = layer.LiveBatch;
+        if ((uint)instanceIdx >= (uint)batch.Counts[clusterIdx]) return;
+        int stride = layer.UseCustomData ? 20 : 16;
+        int off = batch.Offsets[clusterIdx] + (instanceIdx * stride);
+        if (off + 12 > batch.Data.Length) return;
+
+        GVector3 r0 = xf.Basis.Row0;
+        GVector3 r1 = xf.Basis.Row1;
+        GVector3 r2 = xf.Basis.Row2;
+        batch.Data[off + 0] = r0.X; batch.Data[off + 1] = r0.Y; batch.Data[off + 2] = r0.Z; batch.Data[off + 3] = xf.Origin.X;
+        batch.Data[off + 4] = r1.X; batch.Data[off + 5] = r1.Y; batch.Data[off + 6] = r1.Z; batch.Data[off + 7] = xf.Origin.Y;
+        batch.Data[off + 8] = r2.X; batch.Data[off + 9] = r2.Y; batch.Data[off + 10] = r2.Z; batch.Data[off + 11] = xf.Origin.Z;
+    }
+
+    private void TuckAssociatedUnderstoryNearSlot(in RadialFloraHarvestSlot slot)
+    {
+        GVector3 rootPos = new(slot.RootPos.X, slot.RootPos.Y, slot.RootPos.Z);
+        GVector3 upDir = new(slot.UpDir.X, slot.UpDir.Y, slot.UpDir.Z);
+        upDir = upDir.LengthSquared() > 1e-6f ? upDir.Normalized() : GVector3.Up;
+
+        GVector3 tuckedPos = rootPos - (upDir * 2.0f);
+        Transform3D tuckedXf = new(Basis.FromScale(new GVector3(0.01f, 0.01f, 0.01f)), tuckedPos);
+
+        float lateralR = MathF.Max(3.0f, (slot.CanopyRadius * 1.45f) + 1.25f);
+        float lateralRSq = lateralR * lateralR;
+        float minAxial = -3.0f;
+        float maxAxial = MathF.Max(3.5f, slot.TrunkHeight + 2.0f);
+        float maxCheckRadius = MathF.Sqrt(lateralRSq + (maxAxial * maxAxial));
+
+        ReadOnlySpan<int> understoryLayers = stackalloc int[]
+        {
+            FloraLayerRootMound,
+            FloraLayerSmallMushroom,
+            FloraLayerDropPod
+        };
+
+        for (int li = 0; li < understoryLayers.Length; li++)
+        {
+            int layerIdx = understoryLayers[li];
+            RadialClusteredFloraLayer? layer = _radialFloraLayers[layerIdx];
+            if (layer == null) continue;
+            RadialClusterUploadBatch batch = layer.LiveBatch;
+            int stride = layer.UseCustomData ? 20 : 16;
+
+            for (int cIdx = 0; cIdx < RadialFloraClusterCount; cIdx++)
+            {
+                int count = batch.Counts[cIdx];
+                if (count <= 0) continue;
+                if (cIdx != slot.ClusterIdx)
+                {
+                    float clusterReach = batch.Radii[cIdx] + maxCheckRadius;
+                    if (SVector3.DistanceSquared(batch.Centers[cIdx], slot.RootPos) > clusterReach * clusterReach) continue;
+                }
+
+                MultiMesh? mm = layer.MultiMeshes[cIdx];
+                int baseOff = batch.Offsets[cIdx];
+                for (int instIdx = 0; instIdx < count; instIdx++)
+                {
+                    int off = baseOff + (instIdx * stride);
+                    if (off + stride > batch.Data.Length) break;
+
+                    float row0LenSq = (batch.Data[off + 0] * batch.Data[off + 0]) +
+                                      (batch.Data[off + 1] * batch.Data[off + 1]) +
+                                      (batch.Data[off + 2] * batch.Data[off + 2]);
+                    float row1LenSq = (batch.Data[off + 4] * batch.Data[off + 4]) +
+                                      (batch.Data[off + 5] * batch.Data[off + 5]) +
+                                      (batch.Data[off + 6] * batch.Data[off + 6]);
+                    if (row0LenSq <= 0.0005f && row1LenSq <= 0.0005f) continue;
+
+                    GVector3 instPos = new(batch.Data[off + 3], batch.Data[off + 7], batch.Data[off + 11]);
+                    GVector3 delta = instPos - rootPos;
+                    float axial = delta.Dot(upDir);
+                    if (axial < minAxial || axial > maxAxial) continue;
+
+                    float radialSq = (delta - (upDir * axial)).LengthSquared();
+                    if (radialSq > lateralRSq) continue;
+
+                    batch.Data[off + 0] = 0.01f; batch.Data[off + 1] = 0.0f;  batch.Data[off + 2] = 0.0f;  batch.Data[off + 3] = tuckedPos.X;
+                    batch.Data[off + 4] = 0.0f;  batch.Data[off + 5] = 0.01f; batch.Data[off + 6] = 0.0f;  batch.Data[off + 7] = tuckedPos.Y;
+                    batch.Data[off + 8] = 0.0f;  batch.Data[off + 9] = 0.0f;  batch.Data[off + 10] = 0.01f; batch.Data[off + 11] = tuckedPos.Z;
+                    if (mm != null && (uint)instIdx < (uint)mm.InstanceCount)
+                    {
+                        mm.SetInstanceTransform(instIdx, tuckedXf);
+                    }
+                }
+            }
+        }
+    }
+
     private void HideFelledTreeFoliage(in RadialFloraHarvestSlot slot)
     {
         // Keep strictly positive tiny scale (0.01f) buried at root so MultiMesh Basis.Determinant() remains > 0.0f.
@@ -805,6 +901,7 @@ public partial class MainWorld
                 if ((uint)idx < (uint)canopyMm.InstanceCount)
                 {
                     canopyMm.SetInstanceTransform(idx, tuckedXf);
+                    SyncLiveClusterTransform(FloraLayerTreeCanopy, slot.ClusterIdx, idx, in tuckedXf);
                 }
             }
         }
@@ -818,22 +915,33 @@ public partial class MainWorld
                 if ((uint)idx < (uint)vineMm.InstanceCount)
                 {
                     vineMm.SetInstanceTransform(idx, tuckedXf);
+                    SyncLiveClusterTransform(FloraLayerHangingVine, slot.ClusterIdx, idx, in tuckedXf);
                 }
             }
         }
 
         if (slot.SecondarySlot >= 0)
         {
-            MultiMesh? crownMm = slot.Archetype switch
+            int secLayer = slot.Archetype switch
             {
-                RadialFloraArchetype.AlpineConiferPine => GetRadialClusterMultiMesh(FloraLayerPineCanopy, slot.ClusterIdx) ?? _radialPineCanopyMultiMesh,
-                RadialFloraArchetype.GiantRedwoodSpire => GetRadialClusterMultiMesh(FloraLayerRedwoodCrown, slot.ClusterIdx) ?? _radialRedwoodCrownMultiMesh,
-                RadialFloraArchetype.SpiralJunglePalm => GetRadialClusterMultiMesh(FloraLayerPalmTrunk, slot.ClusterIdx) ?? _radialPalmTrunkMultiMesh,
-                _ => null
+                RadialFloraArchetype.AlpineConiferPine => FloraLayerPineCanopy,
+                RadialFloraArchetype.GiantRedwoodSpire => FloraLayerRedwoodCrown,
+                RadialFloraArchetype.SpiralJunglePalm => FloraLayerPalmTrunk,
+                _ => -1
             };
+            MultiMesh? crownMm = secLayer >= 0
+                ? (GetRadialClusterMultiMesh(secLayer, slot.ClusterIdx) ?? secLayer switch
+                {
+                    FloraLayerPineCanopy => _radialPineCanopyMultiMesh,
+                    FloraLayerRedwoodCrown => _radialRedwoodCrownMultiMesh,
+                    FloraLayerPalmTrunk => _radialPalmTrunkMultiMesh,
+                    _ => null
+                })
+                : null;
             if (crownMm != null && (uint)slot.SecondarySlot < (uint)crownMm.InstanceCount)
             {
                 crownMm.SetInstanceTransform(slot.SecondarySlot, tuckedXf);
+                SyncLiveClusterTransform(secLayer, slot.ClusterIdx, slot.SecondarySlot, in tuckedXf);
             }
         }
     }
@@ -846,31 +954,46 @@ public partial class MainWorld
             if (slot.MushroomCapSlot >= 0 && mushCapMm != null && (uint)slot.MushroomCapSlot < (uint)mushCapMm.InstanceCount)
             {
                 GVector3 tuckedPos = new GVector3(slot.RootPos.X, slot.RootPos.Y, slot.RootPos.Z) - new GVector3(slot.UpDir.X, slot.UpDir.Y, slot.UpDir.Z) * 0.5f;
-                mushCapMm.SetInstanceTransform(slot.MushroomCapSlot, new Transform3D(Basis.FromScale(new GVector3(0.01f, 0.01f, 0.01f)), tuckedPos));
+                Transform3D capTuckedXf = new(Basis.FromScale(new GVector3(0.01f, 0.01f, 0.01f)), tuckedPos);
+                mushCapMm.SetInstanceTransform(slot.MushroomCapSlot, capTuckedXf);
+                SyncLiveClusterTransform(FloraLayerMushroomCap, slot.ClusterIdx, slot.MushroomCapSlot, in capTuckedXf);
             }
-            MultiMesh? stemMm = GetRadialClusterMultiMesh(FloraLayerMushroomStem, slot.ClusterIdx) ?? _radialTreeTrunkMultiMesh;
+            MultiMesh? stemMm = GetRadialClusterMultiMesh(FloraLayerMushroomStem, slot.ClusterIdx) ?? _radialMushroomStemMultiMesh;
             if (slot.TrunkSlot >= 0 && stemMm != null && (uint)slot.TrunkSlot < (uint)stemMm.InstanceCount)
             {
                 Basis stubBasis = slot.BaseTrunkTransform.Basis.ScaledLocal(new GVector3(0.82f, 0.24f, 0.82f));
-                stemMm.SetInstanceTransform(slot.TrunkSlot, new Transform3D(stubBasis, slot.BaseTrunkTransform.Origin));
+                Transform3D stubXf = new(stubBasis, slot.BaseTrunkTransform.Origin);
+                stemMm.SetInstanceTransform(slot.TrunkSlot, stubXf);
+                SyncLiveClusterTransform(FloraLayerMushroomStem, slot.ClusterIdx, slot.TrunkSlot, in stubXf);
             }
         }
         else if (slot.SecondarySlot >= 0)
         {
-            MultiMesh? targetMm = slot.Archetype switch
+            int targetLayer = slot.Archetype switch
             {
-                RadialFloraArchetype.MesaSaguaroCactus => GetRadialClusterMultiMesh(FloraLayerCactus, slot.ClusterIdx) ?? _radialCactusMultiMesh,
-                RadialFloraArchetype.VolcanicBasaltVent => GetRadialClusterMultiMesh(FloraLayerBasaltVent, slot.ClusterIdx) ?? _radialBasaltVentMultiMesh,
-                RadialFloraArchetype.AmethystCrystalSpire => GetRadialClusterMultiMesh(FloraLayerCrystalSpire, slot.ClusterIdx) ?? _radialCrystalSpireMultiMesh,
-                _ => GetRadialClusterMultiMesh(FloraLayerFern, slot.ClusterIdx) ?? _radialFernMultiMesh
+                RadialFloraArchetype.MesaSaguaroCactus => FloraLayerCactus,
+                RadialFloraArchetype.VolcanicBasaltVent => FloraLayerBasaltVent,
+                RadialFloraArchetype.AmethystCrystalSpire => FloraLayerCrystalSpire,
+                _ => FloraLayerFern
+            };
+            MultiMesh? targetMm = GetRadialClusterMultiMesh(targetLayer, slot.ClusterIdx) ?? targetLayer switch
+            {
+                FloraLayerCactus => _radialCactusMultiMesh,
+                FloraLayerBasaltVent => _radialBasaltVentMultiMesh,
+                FloraLayerCrystalSpire => _radialCrystalSpireMultiMesh,
+                _ => _radialFernMultiMesh
             };
             if (targetMm != null && (uint)slot.SecondarySlot < (uint)targetMm.InstanceCount)
             {
                 Basis trimmedBasis = slot.BaseSecondaryTransform.Basis.ScaledLocal(new GVector3(0.28f, 0.22f, 0.28f));
-                targetMm.SetInstanceTransform(slot.SecondarySlot, new Transform3D(trimmedBasis, slot.BaseSecondaryTransform.Origin));
+                Transform3D trimmedXf = new(trimmedBasis, slot.BaseSecondaryTransform.Origin);
+                targetMm.SetInstanceTransform(slot.SecondarySlot, trimmedXf);
                 targetMm.SetInstanceColor(slot.SecondarySlot, slot.BaseTint * 0.45f);
+                SyncLiveClusterTransform(targetLayer, slot.ClusterIdx, slot.SecondarySlot, in trimmedXf);
             }
         }
+
+        TuckAssociatedUnderstoryNearSlot(in slot);
     }
 
     private void ClearUprootedFloraVisual(in RadialFloraHarvestSlot slot)
@@ -884,27 +1007,39 @@ public partial class MainWorld
             if (slot.MushroomCapSlot >= 0 && mushCapMm != null && (uint)slot.MushroomCapSlot < (uint)mushCapMm.InstanceCount)
             {
                 mushCapMm.SetInstanceTransform(slot.MushroomCapSlot, tuckedXf);
+                SyncLiveClusterTransform(FloraLayerMushroomCap, slot.ClusterIdx, slot.MushroomCapSlot, in tuckedXf);
             }
             MultiMesh? stemMm = GetRadialClusterMultiMesh(FloraLayerMushroomStem, slot.ClusterIdx) ?? _radialMushroomStemMultiMesh;
             if (slot.TrunkSlot >= 0 && stemMm != null && (uint)slot.TrunkSlot < (uint)stemMm.InstanceCount)
             {
                 stemMm.SetInstanceTransform(slot.TrunkSlot, tuckedXf);
+                SyncLiveClusterTransform(FloraLayerMushroomStem, slot.ClusterIdx, slot.TrunkSlot, in tuckedXf);
             }
         }
         else if (slot.SecondarySlot >= 0)
         {
-            MultiMesh? targetMm = slot.Archetype switch
+            int targetLayer = slot.Archetype switch
             {
-                RadialFloraArchetype.MesaSaguaroCactus => GetRadialClusterMultiMesh(FloraLayerCactus, slot.ClusterIdx) ?? _radialCactusMultiMesh,
-                RadialFloraArchetype.VolcanicBasaltVent => GetRadialClusterMultiMesh(FloraLayerBasaltVent, slot.ClusterIdx) ?? _radialBasaltVentMultiMesh,
-                RadialFloraArchetype.AmethystCrystalSpire => GetRadialClusterMultiMesh(FloraLayerCrystalSpire, slot.ClusterIdx) ?? _radialCrystalSpireMultiMesh,
-                _ => GetRadialClusterMultiMesh(FloraLayerFern, slot.ClusterIdx) ?? _radialFernMultiMesh
+                RadialFloraArchetype.MesaSaguaroCactus => FloraLayerCactus,
+                RadialFloraArchetype.VolcanicBasaltVent => FloraLayerBasaltVent,
+                RadialFloraArchetype.AmethystCrystalSpire => FloraLayerCrystalSpire,
+                _ => FloraLayerFern
+            };
+            MultiMesh? targetMm = GetRadialClusterMultiMesh(targetLayer, slot.ClusterIdx) ?? targetLayer switch
+            {
+                FloraLayerCactus => _radialCactusMultiMesh,
+                FloraLayerBasaltVent => _radialBasaltVentMultiMesh,
+                FloraLayerCrystalSpire => _radialCrystalSpireMultiMesh,
+                _ => _radialFernMultiMesh
             };
             if (targetMm != null && (uint)slot.SecondarySlot < (uint)targetMm.InstanceCount)
             {
                 targetMm.SetInstanceTransform(slot.SecondarySlot, tuckedXf);
+                SyncLiveClusterTransform(targetLayer, slot.ClusterIdx, slot.SecondarySlot, in tuckedXf);
             }
         }
+
+        TuckAssociatedUnderstoryNearSlot(in slot);
     }
 
     private void RevalidateRadialFloraClustersOnMainUnsafe(SVector3 mutationPos)
@@ -919,11 +1054,23 @@ public partial class MainWorld
 
         ReadOnlySpan<int> groundLayers = stackalloc int[]
         {
+            FloraLayerTreeTrunk,
+            FloraLayerPalmTrunk,
+            FloraLayerTreeCanopy,
+            FloraLayerMushroomCap,
+            FloraLayerMushroomStem,
+            FloraLayerFern,
+            FloraLayerHangingVine,
+            FloraLayerPineCanopy,
+            FloraLayerRedwoodCrown,
+            FloraLayerCactus,
+            FloraLayerBasaltVent,
+            FloraLayerCrystalSpire,
+            FloraLayerAmethystGeode,
             FloraLayerSurfaceBoulder,
             FloraLayerRootMound,
             FloraLayerSmallCacti,
             FloraLayerSmallMushroom,
-            FloraLayerAmethystGeode,
             FloraLayerDropPod
         };
 

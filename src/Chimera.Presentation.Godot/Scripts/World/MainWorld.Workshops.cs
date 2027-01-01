@@ -93,20 +93,46 @@ public partial class MainWorld
         if (!kind.HasValue) return false;
 
         EnsureWorldMythAndWorkshopsInitialized();
+        float resonanceBonus = ComputeStationVoxelResonance(kind.Value switch
+        {
+            ProceduralWorkshopKind.Runeforge => _runeforgeAnchor,
+            ProceduralWorkshopKind.ArtisanBench => _artisanBenchAnchor,
+            _ => _relicAltarAnchor
+        });
         int unlocked = ProceduralWorkshopDiscoveryEngine.StepResearch(
-            _proceduralReactions, in _worldCreationMyth, researchRatePerSecond: 30.0f, dt: 1.0f, filterKind: kind.Value);
+            _proceduralReactions, in _worldCreationMyth, researchRatePerSecond: 30.0f * resonanceBonus, dt: 1.0f, filterKind: kind.Value);
         if (unlocked >= 0)
         {
             ref readonly var rx = ref _proceduralReactions[unlocked];
-            _lastMiningFeedback = $"[{kind.Value}] Discovered '{rx.Name}'!";
-            _commandChat?.AddLogMessage($"[color=#ffd700]⚒️ [{kind.Value}] Discovered:[/color] [b]{rx.Name}[/b] ({rx.InputPrimary}+{rx.InputCatalyst}->{rx.OutputMaterial})");
+            _lastMiningFeedback = $"[{kind.Value}] Discovered '{rx.Name}' (Voxel Resonance x{resonanceBonus:F2})!";
+            _commandChat?.AddLogMessage($"[color=#ffd700]⚒️ [{kind.Value}] Discovered:[/color] [b]{rx.Name}[/b] ({rx.InputPrimary}+{rx.InputCatalyst}->{rx.OutputMaterial}) [Resonance x{resonanceBonus:F2}]");
         }
         else
         {
-            _lastMiningFeedback = $"[{kind.Value}] Conducted runic workshop study.";
-            _commandChat?.AddLogMessage($"[color=#80deea]⚒️ [{kind.Value}]:[/color] Advanced workshop research.");
+            _lastMiningFeedback = $"[{kind.Value}] Conducted runic workshop study (Resonance x{resonanceBonus:F2}).";
+            _commandChat?.AddLogMessage($"[color=#80deea]⚒️ [{kind.Value}]:[/color] Advanced workshop research (Voxel Resonance x{resonanceBonus:F2}).");
         }
         return true;
+    }
+
+    private float ComputeStationVoxelResonance(Vector3I anchor)
+    {
+        if (_voxelWorld == null) return 1.0f;
+        int sacred = 0, thermal = 0, gem = 0;
+        for (int dx = -2; dx <= 2; dx++)
+        {
+            for (int dy = -1; dy <= 2; dy++)
+            {
+                for (int dz = -2; dz <= 2; dz++)
+                {
+                    var mat = _voxelWorld.GetVoxel(anchor.X + dx, anchor.Y + dy, anchor.Z + dz).Material;
+                    if (mat == _worldCreationMyth.SacredMaterial) sacred++;
+                    if (mat is MaterialId.RockObsidian or MaterialId.LiquidMagma) thermal++;
+                    if (mat is MaterialId.GemSapphire or MaterialId.GemDiamond) gem++;
+                }
+            }
+        }
+        return ProceduralWorkshopDiscoveryEngine.ComputeVoxelResonanceBonus(in _worldCreationMyth, sacred, thermal, gem);
     }
 
     private static bool IsNearWorkshopAnchor(VoxelRaycastHit hit, Vector3I anchor) =>
@@ -149,8 +175,14 @@ public partial class MainWorld
             var artItem = SimItemOwnershipEngine.CreateInstance(SimItemArchetypeId.CraftedArtifact, quality: SimItemQuality.Artifact);
             _heroBackpack?.TryInsertItem(ref artItem, out _);
             DwarvenTradeDepotStation.DepositItem(ref _tradeDepotState, (ushort)TradeCommodityKind.MasterworkArtifact, 1, art.TotalValue, 3.2f);
-            _lastMiningFeedback = $"STRANGE MOOD ARTIFACT! Forged '{art.Name}' (Value: {art.TotalValue:F0}☼, Material #{art.PrimaryMaterialId})";
-            _commandChat?.AddLogMessage($"[color=#ffd700]⚒️ STRANGE MOOD ARTIFACT FORGED:[/color] [b]{art.Name}[/b] (Value: {art.TotalValue:F0}☼, Material #{art.PrimaryMaterialId})");
+            float faithSurge = ProceduralWorkshopDiscoveryEngine.ComputeArtifactFaithSurge(in _worldCreationMyth, in art);
+            int faithIdx = (int)_worldCreationMyth.DominantFaith;
+            if (faithIdx >= 0 && faithIdx < _faithReservoirs.Length)
+            {
+                _faithReservoirs[faithIdx].Power += faithSurge;
+            }
+            _lastMiningFeedback = $"STRANGE MOOD ARTIFACT! Forged '{art.Name}' (Value: {art.TotalValue:F0}☼, Faith +{faithSurge:F1})";
+            _commandChat?.AddLogMessage($"[color=#ffd700]⚒️ STRANGE MOOD ARTIFACT FORGED:[/color] [b]{art.Name}[/b] (Value: {art.TotalValue:F0}☼ | {_worldCreationMyth.DominantFaith} Faith +{faithSurge:F1})");
             _pendingArtifactDisplays.Enqueue(art);
         }
 

@@ -1146,6 +1146,10 @@ public sealed class RadialFloraField
         }
 
         Vector3 upDir = Vector3.Normalize(-gDir);
+        float slopeDot = Math.Clamp(Vector3.Dot(surfaceNormal, upDir), 0.10f, 1.0f);
+        float slopeTan = MathF.Sqrt(MathF.Max(0.0f, 1.0f - (slopeDot * slopeDot))) / slopeDot;
+        float slopeSink = Math.Clamp((trunkRadius * slopeTan) + 0.12f, 0.12f, 1.80f);
+
         Vector3 soilProbe = rootPos + (gDir * 0.55f);
         Voxel soilVoxel = HollowSphereGenerator.SampleHollowSphereVoxel(
             in hollowConfig,
@@ -1159,9 +1163,31 @@ public sealed class RadialFloraField
             return false;
         }
 
-        if (HollowSphereGenerator.EvaluateSdf(rootPos - (upDir * 0.45f), in hollowConfig) >= -0.05f)
+        if (HollowSphereGenerator.EvaluateSdf(rootPos - (upDir * (0.35f + slopeSink)), in hollowConfig) >= -0.04f)
         {
             return false;
+        }
+
+        float footprintR = Math.Clamp(trunkRadius * 1.15f, 0.35f, 1.85f);
+        if (!allowGrazingCliff && footprintR > 0.35f)
+        {
+            BuildPoleSafeTangentBasis(upDir, out Vector3 tanU, out Vector3 tanV);
+            for (int p = 0; p < 4; p++)
+            {
+                Vector3 radialStep = (p switch
+                {
+                    0 => tanU,
+                    1 => -tanU,
+                    2 => tanV,
+                    _ => -tanV
+                }) * footprintR;
+                float slopeDrop = -Vector3.Dot(radialStep, surfaceNormal) / slopeDot;
+                Vector3 footProbe = rootPos + radialStep + (upDir * (slopeDrop - 0.45f));
+                if (HollowSphereGenerator.EvaluateSdf(footProbe, in hollowConfig) >= -0.02f)
+                {
+                    return false;
+                }
+            }
         }
 
         if (HollowSphereGenerator.EvaluateSdf(rootPos + (upDir * MathF.Min(heightMeters, 4.0f)), in hollowConfig) <= 0.15f)

@@ -528,9 +528,13 @@ public partial class MainWorld
         if (!_isPaused && !_autoCaptureRadialHollowEarthProof)
         {
             RadialInput input = _cameraController.GetRadialInputIntent(in snap.PlayerBody);
+            GVector3 gFwd = _cameraController.RadialForward;
+            SVector3 camFwd = new SVector3(gFwd.X, gFwd.Y, gFwd.Z);
             lock (_radialInputLock)
             {
                 _radialPendingMoveInput = input;
+                if (camFwd.LengthSquared() > 1e-6f)
+                    _radialQueuedAimDir = camFwd;
             }
         }
         else

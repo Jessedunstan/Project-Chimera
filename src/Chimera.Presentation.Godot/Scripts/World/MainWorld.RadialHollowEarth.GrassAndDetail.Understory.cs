@@ -163,8 +163,10 @@ public partial class MainWorld
                         GVector3 mRight = (right - mUp * right.Dot(mUp));
                         mRight = mRight.LengthSquared() > 1e-6f ? mRight.Normalized() : mUp.Cross(MathF.Abs(mUp.Y) < 0.9f ? GVector3.Up : GVector3.Right).Normalized();
                         GVector3 mFwd = mRight.Cross(mUp).Normalized();
-                        Basis mb = new Basis(mRight, mUp, mFwd).ScaledLocal(new GVector3(mr, mr * 0.42f, mr));
-                        _understoryMoundXf[i] = new Transform3D(mb, rootSurfPos - mUp * (0.08f + mr * 0.32f * slopeTan));
+                        float moundSink = MathF.Max(0.12f, t.TrunkRadiusMeters * slopeTan + 0.12f);
+                        float moundScaleY = mr * (0.46f + 0.32f * slopeTan);
+                        Basis mb = new Basis(mRight, mUp, mFwd).ScaledLocal(new GVector3(mr, moundScaleY, mr));
+                        _understoryMoundXf[i] = new Transform3D(mb, rootSurfPos - mUp * moundSink);
                         _understoryMoundCol[i] = t.Archetype == RadialFloraArchetype.MesaSaguaroCactus
                             ? new GColor(0.62f, 0.34f, 0.16f)
                             : new GColor(0.18f, 0.14f, 0.09f);
@@ -245,8 +247,8 @@ public partial class MainWorld
                     GVector3 mRight = (right - mUp * right.Dot(mUp));
                     mRight = mRight.LengthSquared() > 1e-6f ? mRight.Normalized() : mUp.Cross(MathF.Abs(mUp.Y) < 0.9f ? GVector3.Up : GVector3.Right).Normalized();
                     GVector3 mFwd = mRight.Cross(mUp).Normalized();
-                    GVector3 mPos = mSurfPos - mUp * (ms * (0.02f + 0.14f * mSlopeTan));
-                    Basis mb = new Basis(mRight, mUp, mFwd).ScaledLocal(new GVector3(ms, ms * 0.58f, ms));
+                    GVector3 mPos = mSurfPos - mUp * (ms * (0.08f + 0.52f * mSlopeTan) + 0.04f);
+                    Basis mb = new Basis(mRight, mUp, mFwd).ScaledLocal(new GVector3(ms, ms * (0.62f + 0.18f * mSlopeTan), ms));
                     _understoryMushXf[mushOff + mc] = new Transform3D(mb, mPos);
                     mc++;
                 }

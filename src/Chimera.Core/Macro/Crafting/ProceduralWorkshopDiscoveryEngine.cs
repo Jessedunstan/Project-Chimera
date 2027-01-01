@@ -194,6 +194,34 @@ public static class ProceduralWorkshopDiscoveryEngine
         return new MythWorldModifiers(res, qual, faith, researchSpeed);
     }
 
+    /// <summary>
+    /// Computes an emergent research-speed multiplier from real surrounding VoxelWorld blocks
+    /// (sacred material blocks, magma/obsidian thermal blocks, and gem/rune inlays). Zero GC.
+    /// </summary>
+    public static float ComputeVoxelResonanceBonus(
+        in WorldCreationMyth myth,
+        int sacredVoxelCount,
+        int thermalVoxelCount,
+        int gemVoxelCount)
+    {
+        float sacred = Math.Clamp(sacredVoxelCount, 0, 12) * 0.08f;
+        float thermal = Math.Clamp(thermalVoxelCount, 0, 12) * 0.05f;
+        float gem = Math.Clamp(gemVoxelCount, 0, 12) * 0.06f;
+        float mult = myth.RunicResonanceMultiplier > 0.0f ? myth.RunicResonanceMultiplier : 1.0f;
+        return 1.0f + (sacred + thermal + gem) * mult;
+    }
+
+    /// <summary>
+    /// Computes the faith reservoir power surge granted when a Strange Mood artifact aligned
+    /// with the world's Creation Myth is forged. Zero GC.
+    /// </summary>
+    public static float ComputeArtifactFaithSurge(in WorldCreationMyth myth, in DfArtifactRecord artifact)
+    {
+        float faithMult = myth.FaithPowerMultiplier > 0.0f ? myth.FaithPowerMultiplier : 1.0f;
+        float baseVal = Math.Clamp(artifact.TotalValue, 0.0f, 5000000.0f);
+        return MathF.Log10(1.0f + baseVal) * 4.0f * faithMult;
+    }
+
     public static int CountDiscovered(ReadOnlySpan<ProceduralWorkshopReaction> reactions)
     {
         int n = 0;

@@ -458,6 +458,31 @@ public partial class MainWorld
             GVector3 pos = new(t.RootPosition.X, t.RootPosition.Y, t.RootPosition.Z);
             bool skip = ShouldSkipRadialFloraStatic(t.Archetype, pos, sphereCenter, innerR, isProofMode, focusPlayerPos, heroPlungePoolCenters, heroPlungePoolFootprints)
                      || !HasRadialVoxelGroundSupport(world, in cfgSnapshot, t.RootPosition, t.UpDirection);
+            if (!skip && t.IsOnHollowEarth)
+            {
+                System.Numerics.Vector3 sNormal = HollowSphereGenerator.EvaluateSdfNormal(t.RootPosition, in cfgSnapshot);
+                float slopeDot = Math.Clamp(System.Numerics.Vector3.Dot(sNormal, t.UpDirection), 0.10f, 1.0f);
+                if (t.Archetype is not (RadialFloraArchetype.VolcanicBasaltVent or RadialFloraArchetype.AmethystCrystalSpire or RadialFloraArchetype.TropicalFernCluster) &&
+                    slopeDot < 0.35f)
+                {
+                    skip = true;
+                }
+                else if (world != null && t.TrunkRadiusMeters >= 0.45f)
+                {
+                    float slopeTan = MathF.Sqrt(MathF.Max(0.0f, 1.0f - (slopeDot * slopeDot))) / slopeDot;
+                    System.Numerics.Vector3 tangentSlope = sNormal - (t.UpDirection * System.Numerics.Vector3.Dot(sNormal, t.UpDirection));
+                    if (tangentSlope.LengthSquared() > 1e-6f)
+                    {
+                        System.Numerics.Vector3 downhillDir = System.Numerics.Vector3.Normalize(tangentSlope);
+                        float footR = MathF.Min(t.TrunkRadiusMeters, 1.0f);
+                        System.Numerics.Vector3 downhillRoot = t.RootPosition + (downhillDir * footR) - (t.UpDirection * (footR * slopeTan));
+                        if (!HasRadialVoxelGroundSupport(world, in cfgSnapshot, downhillRoot, t.UpDirection))
+                        {
+                            skip = true;
+                        }
+                    }
+                }
+            }
             _bgTreeSkipped[i] = skip;
             if (skip) continue;
 
@@ -537,9 +562,8 @@ public partial class MainWorld
         RadialClusterUploadBatch dropPodBatch = GetBatch(FloraLayerDropPod);
         for (int i = 0; i < trees.Length; i++)
         {
-            byte cIdx = _bgTreeSkipped[i]
-                ? AssignRadialFloraCluster(new GVector3(trees[i].RootPosition.X, trees[i].RootPosition.Y, trees[i].RootPosition.Z), sphereCenter, innerR, focusDir, capT1, capT2)
-                : _bgTreeClusterIdx[i];
+            if (_bgTreeSkipped[i]) continue;
+            byte cIdx = _bgTreeClusterIdx[i];
             if (_understoryHasMound[i]) moundBatch.Counts[cIdx]++;
             if (_understoryCactiCount[i] > 0) smallCactiBatch.Counts[cIdx] += _understoryCactiCount[i];
             if (_understoryMushCount[i] > 0) smallMushBatch.Counts[cIdx] += _understoryMushCount[i];
@@ -712,9 +736,8 @@ public partial class MainWorld
         GColor cactiColor = new(0.24f, 0.52f, 0.24f);
         for (int i = 0; i < trees.Length; i++)
         {
-            byte cIdx = _bgTreeSkipped[i]
-                ? AssignRadialFloraCluster(new GVector3(trees[i].RootPosition.X, trees[i].RootPosition.Y, trees[i].RootPosition.Z), sphereCenter, innerR, focusDir, capT1, capT2)
-                : _bgTreeClusterIdx[i];
+            if (_bgTreeSkipped[i]) continue;
+            byte cIdx = _bgTreeClusterIdx[i];
 
             if (_understoryHasMound[i])
             {
@@ -816,11 +839,20 @@ public partial class MainWorld
             float trunkHeight = MathF.Max(1.2f, t.HeightMeters * (0.70f + nTilt * 0.10f));
             float canopyR = MathF.Max(0.95f, t.CanopyRadiusMeters * (0.94f + nCluster * 0.32f));
 
+            float slopeTan = 0.25f;
+            if (t.IsOnHollowEarth)
+            {
+                System.Numerics.Vector3 sNormal = HollowSphereGenerator.EvaluateSdfNormal(t.RootPosition, in cfgCopy);
+                float slopeDot = Math.Clamp(System.Numerics.Vector3.Dot(sNormal, t.UpDirection), 0.15f, 1.0f);
+                slopeTan = MathF.Sqrt(MathF.Max(0.0f, 1.0f - (slopeDot * slopeDot))) / slopeDot;
+            }
+            float slopeSink = Math.Clamp((t.TrunkRadiusMeters * slopeTan) + 0.12f, 0.12f, 2.50f);
+
             if (t.Archetype == RadialFloraArchetype.TropicalFernCluster)
             {
                 float fernSpread = Math.Clamp(t.CanopyRadiusMeters * (0.88f + nCluster * 0.28f), 0.38f, 6.2f);
                 float fernHeight = Math.Clamp(t.HeightMeters * (0.96f + nTilt * 0.22f), 0.42f, 6.8f);
-                float fernEmbed = Math.Clamp(fernHeight * 0.08f, 0.04f, 0.24f);
+                float fernEmbed = Math.Clamp(fernHeight * 0.08f, 0.04f, 0.24f) + Math.Clamp(slopeSink, 0.08f, fernHeight * 0.35f);
                 GVector3 fernRoot = rootPos - tiltedUp * fernEmbed;
                 Basis fernBasis = orient.ScaledLocal(new GVector3(fernSpread, fernHeight, fernSpread));
                 GColor fCol = EvaluateFloraPaletteColor(nHue, t.ColorHue01, t.Bioluminescence01, isAccentViolet: nCluster > 0.86f || t.ColorHue01 > 0.75f);
@@ -833,7 +865,7 @@ public partial class MainWorld
             if (t.Archetype == RadialFloraArchetype.MesaSaguaroCactus)
             {
                 float cScaleXZ = MathF.Max(0.45f, (t.TrunkRadiusMeters / 0.32f) * (0.88f + nCluster * 0.28f));
-                float cactusEmbed = Math.Clamp(t.HeightMeters * 0.26f, 1.45f, 2.05f);
+                float cactusEmbed = Math.Clamp(t.HeightMeters * 0.26f, 1.45f, 2.05f) + slopeSink;
                 GVector3 cactusRoot = rootPos - tiltedUp * cactusEmbed;
                 float cactusH = t.HeightMeters + cactusEmbed * 0.65f;
                 Basis cactusBasis = orient.ScaledLocal(new GVector3(cScaleXZ, cactusH, cScaleXZ));
@@ -847,7 +879,7 @@ public partial class MainWorld
             if (t.Archetype == RadialFloraArchetype.VolcanicBasaltVent)
             {
                 float vScaleXZ = MathF.Max(0.65f, t.TrunkRadiusMeters * (1.25f + nCluster * 0.40f));
-                float ventEmbed = Math.Clamp(t.HeightMeters * 0.24f, 1.45f, 2.15f);
+                float ventEmbed = Math.Clamp(t.HeightMeters * 0.24f, 1.45f, 2.15f) + slopeSink;
                 GVector3 ventRoot = rootPos - tiltedUp * ventEmbed;
                 float ventH = t.HeightMeters + ventEmbed * 0.55f;
                 Basis ventBasis = orient.ScaledLocal(new GVector3(vScaleXZ, ventH, vScaleXZ));
@@ -863,7 +895,7 @@ public partial class MainWorld
             if (t.Archetype == RadialFloraArchetype.AmethystCrystalSpire)
             {
                 float xScaleXZ = MathF.Max(0.55f, t.TrunkRadiusMeters * (1.15f + nCluster * 0.35f));
-                float crystalEmbed = Math.Clamp(t.HeightMeters * 0.24f, 1.45f, 2.15f);
+                float crystalEmbed = Math.Clamp(t.HeightMeters * 0.24f, 1.45f, 2.15f) + slopeSink;
                 GVector3 crystalRoot = rootPos - tiltedUp * crystalEmbed;
                 float crystalH = t.HeightMeters + crystalEmbed * 0.55f;
                 Basis crystalBasis = orient.ScaledLocal(new GVector3(xScaleXZ, crystalH, xScaleXZ));
@@ -873,7 +905,7 @@ public partial class MainWorld
                 int crystalSlot = crystalBatch.WriteCursors[cIdx];
                 WriteClusterInstance(crystalBatch, cIdx, false, in crystalBasis, in crystalRoot, in xCol);
                 Basis geodeBasis = orient.ScaledLocal(new GVector3(xScaleXZ * 1.18f, MathF.Max(0.75f, crystalH * 0.42f), xScaleXZ * 1.18f));
-                GVector3 geodePos = rootPos - tiltedUp * 0.14f;
+                GVector3 geodePos = rootPos - tiltedUp * (0.14f + slopeSink);
                 GColor geodeCol = new(0.24f + nHue * 0.08f, 0.18f + nTilt * 0.06f, 0.34f + nCluster * 0.10f);
                 WriteClusterInstance(geodeBatch, cIdx, false, in geodeBasis, in geodePos, in geodeCol);
                 RegisterRadialFloraHarvestSlotInto(targetSlots, ref targetFloraCount, cIdx, i, in t, tiltedUp, crystalH, canopyR, -1, default, 0, 0, 0, 0, -1, crystalSlot, new Transform3D(crystalBasis, crystalRoot), xCol);
@@ -884,7 +916,7 @@ public partial class MainWorld
 
             if (t.Archetype == RadialFloraArchetype.BioluminescentMushroom)
             {
-                float stemEmbed = Math.Clamp(t.HeightMeters * 0.25f, 1.25f, 1.85f);
+                float stemEmbed = Math.Clamp(t.HeightMeters * 0.25f, 1.25f, 1.85f) + slopeSink;
                 rootPos -= tiltedUp * stemEmbed;
                 trunkHeight += stemEmbed * 0.55f;
                 Basis stemBasis = orient.ScaledLocal(new GVector3(trunkScaleXZ, trunkHeight, trunkScaleXZ));
@@ -919,7 +951,7 @@ public partial class MainWorld
                 continue;
             }
 
-            float trunkEmbed = Math.Clamp(MathF.Max(1.45f, t.TrunkRadiusMeters * 2.15f), 1.45f, 2.20f);
+            float trunkEmbed = Math.Clamp(MathF.Max(1.45f, t.TrunkRadiusMeters * 2.15f), 1.45f, 2.20f) + slopeSink;
             rootPos -= tiltedUp * trunkEmbed;
             trunkHeight += trunkEmbed * 0.55f;
             bool isPaleSilverBirch = t.Archetype == RadialFloraArchetype.MegafaunaHomeTree && (nHue > 0.68f || t.ColorHue01 > 0.68f);

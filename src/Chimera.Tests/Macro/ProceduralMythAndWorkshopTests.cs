@@ -101,4 +101,19 @@ public class ProceduralMythAndWorkshopTests
 
         Assert.Equal(0L, delta);
     }
+
+    [Fact]
+    public void VoxelResonanceAndFaithSurge_ScaleDeterministically()
+    {
+        WorldCreationMyth myth = ProceduralCreationMythEngine.Generate(0x3249654F4F44954UL);
+        float baseResonance = ProceduralWorkshopDiscoveryEngine.ComputeVoxelResonanceBonus(in myth, 0, 0, 0);
+        float boostedResonance = ProceduralWorkshopDiscoveryEngine.ComputeVoxelResonanceBonus(in myth, 4, 2, 3);
+
+        Assert.Equal(1.0f, baseResonance);
+        Assert.True(boostedResonance > baseResonance);
+
+        var art = new DfArtifactRecord(1001, new DfFixedString64("The Veilspun Adamant Sunblade"), 201, (ushort)MaterialId.MetalAdamantine, 50000.0f, 5.0f, 100);
+        float surge = ProceduralWorkshopDiscoveryEngine.ComputeArtifactFaithSurge(in myth, in art);
+        Assert.True(surge > 10.0f);
+    }
 }
