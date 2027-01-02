@@ -102,9 +102,14 @@ public partial class MainWorld
                 float wfCaustic(vec2 p, float t) {
                     vec2 warp = vec2(wfNoise(p * 1.4 + vec2(0.0, -t * 1.4)), wfNoise(p * 1.9 + vec2(5.2, -t * 1.9)));
                     vec2 q = p + warp * 0.65;
-                    float w1 = 1.0 - abs(sin(q.x * 7.2 + sin(q.y * 3.1 - t * 2.4)));
-                    float w2 = 1.0 - abs(sin(q.x * 11.5 - q.y * 2.2 - t * 3.1));
-                    return pow(clamp(w1 * w2, 0.0, 1.0), 2.1);
+                    // Analytical 3-mode Fourier wave-interference caustic Light-Glyphs
+                    float ph1 = q.x * 6.8 + sin(q.y * 3.1 - t * 2.4) * 1.35;
+                    float ph2 = q.x * 10.7 - q.y * 2.6 - t * 3.1;
+                    float ph3 = (q.x * 0.78 + q.y * 0.62) * 13.4 - t * 3.7;
+                    float w1 = 1.0 - abs(sin(ph1));
+                    float w2 = 1.0 - abs(sin(ph2));
+                    float lens = clamp(0.52 + 0.24 * cos(ph1) + 0.16 * cos(ph2) + 0.12 * cos(ph3), 0.0, 1.0);
+                    return clamp(pow(clamp(w1 * w2, 0.0, 1.0), 1.95) * 0.78 + pow(lens, 3.2) * 0.42, 0.0, 1.0);
                 }
                 void fragment() {
                     float isMono = step(0.5, v_custom.r);
@@ -191,11 +196,32 @@ public partial class MainWorld
                     for (int i = 0; i < 3; i++) { v += a * mistNoise(p); p = p * 2.05 + vec2(9.1, 17.3); a *= 0.5; }
                     return v;
                 }
+                // Analytical 3-mode Fourier wave caustic Light-Glyph projected through waterfall spray & plunge-pool mist
+                float mistFourierCaustic(vec2 p, float t) {
+                    float ph0 = p.x * 2.35 + p.y * 1.15 - t * 1.65;
+                    float ph1 = p.x * -1.82 + p.y * 3.14 - t * 1.32 + 1.07;
+                    float ph2 = p.x * 3.41 + p.y * -2.28 + t * 1.88 + 2.19;
+                    float web = 1.0 - abs(sin(ph0) * cos(ph1) - cos(ph2) * 0.55);
+                    float lens = clamp(0.50 + 0.28 * cos(ph0) + 0.22 * cos(ph1) + 0.16 * cos(ph2), 0.0, 1.0);
+                    return clamp(pow(clamp(web, 0.0, 1.0), 3.1) * 0.72 + pow(lens, 3.6) * 0.45, 0.0, 1.0);
+                }
+                // Lightweight analytical volumetric light shafts slicing through spray & mist (zero extra texture reads)
+                float mistVolumetricLightShafts(vec3 worldPos, vec3 viewDir, vec3 beamViewDir, float uvY, float t, float wispMask) {
+                    vec3 beamAxis = vec3(0.288675, 0.904534, 0.312348); // normalized core-sun shaft axis
+                    vec3 perp = worldPos - beamAxis * dot(worldPos, beamAxis);
+                    float s0 = 0.5 + 0.5 * cos(perp.x * 0.85 + perp.z * 0.52 - t * 0.55);
+                    float s1 = 0.5 + 0.5 * sin(perp.z * 1.32 - perp.x * 0.74 + t * 0.41);
+                    float beamRibbons = pow(s0 * s1, 1.65);
+                    float heightMask = smoothstep(0.04, 0.24, uvY) * smoothstep(0.96, 0.16, uvY);
+                    float forwardScatter = mix(0.45, 1.45, pow(clamp(dot(-viewDir, beamViewDir), 0.0, 1.0), 2.5));
+                    return clamp(beamRibbons * heightMask * (0.35 + 0.65 * wispMask) * forwardScatter, 0.0, 1.2);
+                }
                 void fragment() {
                     float phase = v_custom.r * 6.2831853;
                     float energy = clamp(v_custom.g, 0.5, 1.6);
                     float windStr = v_custom.a;
-                    float ndv = abs(dot(normalize(NORMAL), normalize(VIEW)));
+                    vec3 viewDir = normalize(VIEW);
+                    float ndv = abs(dot(normalize(NORMAL), viewDir));
                     float radialFalloff = pow(clamp(ndv, 0.0, 1.0), 1.95);
 
                     float t = TIME + phase;
@@ -204,6 +230,13 @@ public partial class MainWorld
                     float fineSpray = mistFbm(vec2(v_world_pos.z * 0.34 - v_world_pos.x * 0.28 + plumeFbm * 0.9, UV.y * 5.0 - t * 1.45));
                     float wispMask = smoothstep(0.28, 0.86, plumeFbm * 0.65 + fineSpray * 0.35);
 
+                    // Projected wave caustics Light-Glyphs + slanted volumetric light shafts across spray and mist
+                    vec2 causticProjUv = v_world_pos.xz * 0.42 + vec2(plumeFbm * 0.55, UV.y * 1.85);
+                    float causticGlyph = mistFourierCaustic(causticProjUv, t * (0.85 + 0.2 * energy));
+                    float causticMask = smoothstep(0.84, 0.06, UV.y) * (0.30 + 0.70 * wispMask);
+                    vec3 beamViewDir = normalize((VIEW_MATRIX * vec4(0.288675, 0.904534, 0.312348, 0.0)).xyz);
+                    float volShafts = mistVolumetricLightShafts(v_world_pos, viewDir, beamViewDir, UV.y, t, wispMask);
+
                     float baseSpray = smoothstep(0.05, 0.28, UV.y) * smoothstep(0.98, 0.26, UV.y);
                     float coreDense = mix(0.60, 1.0, COLOR.r);
                     float camDist = length(VERTEX);
@@ -211,8 +244,11 @@ public partial class MainWorld
                     float depthDiff = eval_scene_depth_diff(SCREEN_UV, VERTEX, INV_PROJECTION_MATRIX, 32.0);
                     float terrainFade = smoothstep(0.0, 3.2, depthDiff);
                     vec3 sprayTint = mix(vec3(0.70, 0.90, 0.95), vec3(0.92, 0.98, 1.0), fineSpray * 0.6 + (1.0 - UV.y) * 0.35);
-                    ALBEDO = sprayTint;
-                    ALPHA = clamp(radialFalloff * wispMask * baseSpray * coreDense * (0.26 + 0.10 * energy), 0.0, 0.34) * nearFade * terrainFade;
+                    vec3 causticGlow = vec3(0.46, 0.92, 0.98) * (causticGlyph * causticMask * (0.28 + 0.12 * energy));
+                    vec3 shaftGlow = vec3(0.78, 0.95, 1.0) * (volShafts * (0.24 + 0.10 * energy));
+                    ALBEDO = min(sprayTint + causticGlow + shaftGlow, vec3(0.98));
+                    float mistAlpha = radialFalloff * wispMask * baseSpray * coreDense * (0.26 + 0.10 * energy) + volShafts * radialFalloff * coreDense * 0.065;
+                    ALPHA = clamp(mistAlpha, 0.0, 0.38) * nearFade * terrainFade;
                 }
                 """
         };
@@ -239,6 +275,14 @@ public partial class MainWorld
                     for (int i = 0; i < 3; i++) { v += a * plNoise(p); p = p * 2.03 + vec2(11.3, 5.7); a *= 0.5; }
                     return v;
                 }
+                float plFourierCaustic(vec2 p, float t) {
+                    float ph0 = p.x * 9.4 + p.y * 4.2 - t * 1.85;
+                    float ph1 = p.x * -6.1 + p.y * 10.8 - t * 1.42 + 0.95;
+                    float ph2 = p.x * 12.7 - p.y * 8.3 + t * 2.15 + 2.10;
+                    float web = 1.0 - abs(sin(ph0) * cos(ph1) - cos(ph2) * 0.52);
+                    float lens = clamp(0.50 + 0.28 * cos(ph0) + 0.22 * cos(ph1) + 0.15 * cos(ph2), 0.0, 1.0);
+                    return clamp(pow(clamp(web, 0.0, 1.0), 3.0) * 0.72 + pow(lens, 3.4) * 0.45, 0.0, 1.0);
+                }
                 void fragment() {
                     vec2 p = UV * 2.0 - 1.0;
                     float dist = length(p);
@@ -255,9 +299,11 @@ public partial class MainWorld
 
                     float t = TIME + phase;
                     float turb = plFbm(vec2(cos(ang) * 2.4 + strikeDist * 3.5, sin(ang) * 2.4 - t * 0.85));
-                    float causticNet = plFbm(p * 6.5 + vec2(t * 0.45, -t * 0.55));
-                    float causticHighlight = smoothstep(0.56, 0.86, causticNet) * smoothstep(0.90, 0.24, dist);
-                    waterCol = mix(waterCol, vec3(0.24, 0.78, 0.84), causticHighlight * 0.34);
+                    float causticFbm = plFbm(p * 6.5 + vec2(t * 0.45, -t * 0.55));
+                    float causticGlyph = plFourierCaustic(p + (turb - 0.5) * 0.14, t);
+                    float causticHighlight = clamp(max(smoothstep(0.56, 0.86, causticFbm) * 0.65, causticGlyph * 0.95), 0.0, 1.0) * smoothstep(0.90, 0.22, dist);
+                    float mistShaftPool = smoothstep(0.70, 0.12, strikeDist) * (0.45 + 0.55 * sin(p.x * 5.2 + p.y * 2.8 - t * 0.75)) * 0.24;
+                    waterCol = mix(waterCol, vec3(0.28, 0.84, 0.90), clamp(causticHighlight * 0.42 + mistShaftPool, 0.0, 0.62));
 
                     // Expanding concentric plunge-pool foam rings radiating outward from cascade strike
                     float ringSpeed = 0.42 + 0.14 * energy;

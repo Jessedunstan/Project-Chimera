@@ -6,7 +6,8 @@ render_mode blend_mix, depth_draw_opaque, cull_disabled, diffuse_burley, specula
 // Features:
 // - Physical RGB Beer-Lambert exponential depth absorption & volumetric in-scattering
 // - Edge-guarded screen-space refraction with foreground occlusion rejection
-// - Animated dual-layer Voronoi/interference underwater caustics projected onto submerged terrain (depth > 0.02)
+// - Analytical Fourier/wave caustics Light-Glyphs + dual-layer Voronoi caustics projected onto submerged beds
+// - Volumetric underwater light shafts when looking through shallow/clear water
 // - Shoreline meniscus contact darkening & wet-rock capillary sheen along shallow solid intersections
 // - Flow-aligned dual-octave capillary normal ripples & non-orthogonal wave trains
 // - Schlick Fresnel sky/cloud/sun-glitter reflections & crisp cellular shoreline/crest foam
@@ -189,6 +190,110 @@ float fluid_voronoi_edge(vec2 p, float phase) {
     }
     float edge_dist = sqrt(d2) - sqrt(d1);
     return pow(clamp(1.0 - edge_dist * 2.35, 0.0, 1.0), 2.5);
+}
+
+// Analytical 4-mode Fourier wave-focusing caustics Light-Glyph with prismatic dispersion (zero texture reads).
+// Models wave-crest optical lensing projected onto submerged floors, modulated by depth and sun angle.
+vec3 eval_fourier_caustic_light_glyph(
+    vec2 pos_xz,
+    vec2 flow_dir,
+    float t,
+    float water_depth,
+    float sun_y,
+    vec2 disp_dir
+) {
+    vec2 f_dir = dot(flow_dir, flow_dir) > 1e-5 ? normalize(flow_dir) : vec2(0.8944, 0.4472);
+    vec2 f_perp = vec2(-f_dir.y, f_dir.x);
+
+    // 4 non-orthogonal wave directions to prevent grid repetition
+    vec2 d0 = f_dir;
+    vec2 d1 = normalize(f_dir * 0.783 + f_perp * 0.622);
+    vec2 d2 = normalize(f_dir * -0.629 + f_perp * 0.777);
+    vec2 d3 = normalize(f_dir * 0.149 - f_perp * 0.989);
+
+    float ph0 = dot(pos_xz, d0) * 1.92 - t * 1.55;
+    float ph1 = dot(pos_xz, d1) * 2.68 - t * 1.21 + 1.13;
+    float ph2 = dot(pos_xz, d2) * 3.84 + t * 1.73 + 2.41;
+    float ph3 = dot(pos_xz, d3) * 5.17 - t * 1.38 + 0.71;
+
+    // Chromatic dispersion shift proportional to shallow depth & refracted sun angle
+    float sun_cos = clamp(sun_y, 0.05, 1.0);
+    float disp_amt = (0.045 + min(water_depth, 4.0) * 0.022) * (1.25 - 0.55 * sun_cos);
+    vec3 disp_off = vec3(-disp_amt, 0.0, disp_amt) * (0.65 + 0.35 * abs(dot(d0, disp_dir)));
+
+    // Depth-dependent optical focal sharpness: sharpest in 0.25..2.2m shallows, softer in deeper beds
+    float depth_soft = smoothstep(0.45, 5.8, water_depth);
+    float sun_focus = smoothstep(0.05, 0.48, sun_cos);
+    float focus_exp = mix(3.9, 2.15, depth_soft) * mix(0.75, 1.05, sun_focus);
+
+    // Analytical wave curvature (lens convergence) + counter-propagating interference web per RGB channel
+    vec3 lens_sum = 0.31 * cos(ph0 + disp_off)
+                  + 0.27 * cos(ph1 + disp_off * 0.92)
+                  + 0.23 * cos(ph2 - disp_off * 0.84)
+                  + 0.19 * cos(ph3 + disp_off * 0.76);
+    vec3 web_cross = abs(sin(ph0 + disp_off) * cos(ph1 + disp_off * 0.9) - cos(ph2 - disp_off * 0.8) * sin(ph3));
+    vec3 ridge = pow(clamp(1.0 - web_cross * 0.92, vec3(0.0), vec3(1.0)), vec3(focus_exp));
+    vec3 lens_peak = pow(clamp(lens_sum * 0.56 + 0.52, vec3(0.0), vec3(1.0)), vec3(focus_exp * 0.92));
+
+    float focal_gain = smoothstep(0.02, 0.16, water_depth) * mix(1.22, 0.45, depth_soft);
+    return clamp((ridge * 0.72 + lens_peak * 0.54) * focal_gain, vec3(0.0), vec3(1.5));
+}
+
+// Lightweight 5-step volumetric underwater light shafts projected along refracted sunbeams in shallow/clear water
+vec3 eval_underwater_light_shafts(
+    vec3 surf_world_pos,
+    vec3 floor_world_pos,
+    vec3 view_ray,
+    vec3 sun_dir,
+    vec2 flow_dir,
+    float t,
+    float clarity_mask
+) {
+    if (clarity_mask <= 0.002) {
+        return vec3(0.0);
+    }
+    vec3 sun_in_water = refract(-sun_dir, vec3(0.0, 1.0, 0.0), 0.75);
+    if (dot(sun_in_water, sun_in_water) < 0.001) {
+        sun_in_water = vec3(0.0, -1.0, 0.0);
+    } else {
+        sun_in_water = normalize(sun_in_water);
+    }
+
+    vec3 ray_to_floor = floor_world_pos - surf_world_pos;
+    float seg_len = length(ray_to_floor);
+    if (seg_len <= 0.05) {
+        return vec3(0.0);
+    }
+    vec3 seg_dir = ray_to_floor / seg_len;
+    float march_len = min(seg_len, 8.5);
+    float ds = march_len * 0.2; // 5 stratified steps
+
+    vec2 f_dir = dot(flow_dir, flow_dir) > 1e-5 ? normalize(flow_dir) : vec2(0.8944, 0.4472);
+    vec2 f_perp = vec2(-f_dir.y, f_dir.x);
+    float inv_sun_y = 1.0 / max(0.32, -sun_in_water.y);
+
+    float accum = 0.0;
+    for (int i = 0; i < 5; i++) {
+        float s = (float(i) + 0.5) * ds;
+        vec3 p_w = surf_world_pos + seg_dir * s;
+        float d_below = max(0.02, surf_world_pos.y - p_w.y);
+        vec2 entry_xz = p_w.xz - sun_in_water.xz * (d_below * inv_sun_y);
+
+        // Dual analytical Fourier sunbeam columns refracted through surface ripples
+        float beam_a = 0.5 + 0.5 * cos(dot(entry_xz, f_dir) * 1.15 - t * 0.92);
+        float beam_b = 0.5 + 0.5 * sin(dot(entry_xz, f_perp) * 1.48 + t * 0.74);
+        float beam_env = fluid_noise2D(entry_xz * 0.24 - f_dir * (t * 0.16));
+        float shaft_sample = pow(beam_a * beam_b, 1.35) * smoothstep(0.28, 0.82, beam_env);
+
+        float atten = exp(-d_below * 0.36) * (1.0 - smoothstep(1.5, 8.0, d_below));
+        accum += shaft_sample * atten;
+    }
+
+    // Mie forward-scattering phase boost when viewing toward sunlit shallow water
+    float cos_scatter = dot(view_ray, sun_dir);
+    float mie_phase = mix(0.48, 1.38, pow(clamp(cos_scatter * 0.5 + 0.5, 0.0, 1.0), 3.0));
+    float shaft_norm = (accum * ds * 0.28) * mie_phase * clarity_mask;
+    return u_sun_color.rgb * vec3(0.54, 0.90, 0.98) * clamp(shaft_norm, 0.0, 0.42);
 }
 
 void vertex() {
@@ -441,9 +546,10 @@ void fragment() {
         float sun_elev = smoothstep(0.02, 0.38, max(sun_dir.y, 0.0));
         float cloud_shade = cloud_shadow_from_field(v_world_position, u_sun_direction, u_cloud_wind_offset, u_cloud_coverage, u_cloud_altitude, u_cloud_thickness) * u_sky_visibility;
 
-        // 4. Split-Spectrum Chromatic Dual-Layer Voronoi Caustics (depth > 0.02)
+        // 4. Analytical Fourier/Wave Caustics Light-Glyphs + Split-Spectrum Voronoi Interference (depth > 0.02)
         // Shallow-water clarity envelope peaks in sunlit shallows (0.05..2.0m) and attenuates naturally in deep abyssal water.
         vec3 caustic_col = vec3(0.0);
+        vec3 underwater_shaft_col = vec3(0.0);
         if (water_depth > 0.02 && water_dist < 220.0) {
             float caustic_depth_fade = smoothstep(0.02, 0.11, water_depth);
             float shallow_clarity = mix(1.30, 0.32, smoothstep(0.65, 5.2, water_depth));
@@ -461,18 +567,51 @@ void fragment() {
                 float phase_b = TIME * 1.18 * wave_speed + u_coprime_phases.w * 6.2831853;
                 vec2 disp_vec = normalize(length(sun_proj) > 0.001 ? sun_proj : flow_dir) * (0.018 + min(water_depth, 3.0) * 0.006);
 
-                // Split-spectrum chromatic dispersion across both interference Voronoi layers
-                vec3 c1_rgb = vec3(
-                    fluid_voronoi_edge(c_p1 + disp_vec, phase_a),
-                    fluid_voronoi_edge(c_p1, phase_a),
-                    fluid_voronoi_edge(c_p1 - disp_vec, phase_a));
-                vec3 c2_rgb = vec3(
-                    fluid_voronoi_edge(c_p2 + disp_vec * 0.85, phase_b),
-                    fluid_voronoi_edge(c_p2, phase_b),
-                    fluid_voronoi_edge(c_p2 - disp_vec * 0.85, phase_b));
+                // Analytical Fourier wave-focusing caustics Light-Glyphs (depth & sun-angle modulated)
+                vec3 fourier_glyph = eval_fourier_caustic_light_glyph(
+                    c_base,
+                    flow_dir,
+                    t + u_coprime_phases.z * 6.2831853,
+                    water_depth,
+                    sun_dir.y,
+                    disp_vec);
+
+                // Split-spectrum chromatic dispersion across both interference Voronoi layers (detail close-up)
+                float voronoi_detail_w = 1.0 - smoothstep(28.0, 95.0, water_dist);
+                vec3 caustic_net = fourier_glyph * 0.92;
+                if (voronoi_detail_w > 0.01) {
+                    vec3 c1_rgb = vec3(
+                        fluid_voronoi_edge(c_p1 + disp_vec, phase_a),
+                        fluid_voronoi_edge(c_p1, phase_a),
+                        fluid_voronoi_edge(c_p1 - disp_vec, phase_a));
+                    vec3 c2_rgb = vec3(
+                        fluid_voronoi_edge(c_p2 + disp_vec * 0.85, phase_b),
+                        fluid_voronoi_edge(c_p2, phase_b),
+                        fluid_voronoi_edge(c_p2 - disp_vec * 0.85, phase_b));
+                    vec3 vor_net = pow(c1_rgb * c2_rgb, vec3(0.92)) * 1.65 + (c1_rgb + c2_rgb) * 0.18;
+                    caustic_net = mix(caustic_net, max(vor_net * 0.78, fourier_glyph * 0.86) + fourier_glyph * vor_net * 0.42, voronoi_detail_w);
+                }
+
                 float wave_focus = 1.0 + clamp(length(flow_distortion) * 0.35, 0.0, 0.45);
-                vec3 caustic_net = pow(c1_rgb * c2_rgb, vec3(0.92)) * 1.72 + (c1_rgb + c2_rgb) * 0.20;
                 caustic_col = caustic_net * u_sun_color.rgb * vec3(0.84, 0.98, 1.0) * (caustic_env * wave_focus * 0.94);
+            }
+
+            // Subtle volumetric underwater light shafts when looking through shallow/clear sunlit water
+            if (water_depth > 0.08 && water_dist < 130.0) {
+                float shaft_clarity = smoothstep(0.08, 0.45, water_depth)
+                                    * (1.0 - smoothstep(3.2, 9.5, water_depth))
+                                    * (1.0 - smoothstep(55.0, 125.0, water_dist))
+                                    * sun_elev
+                                    * (1.0 - cloud_shade * 0.78)
+                                    * u_sky_visibility;
+                underwater_shaft_col = eval_underwater_light_shafts(
+                    v_world_position,
+                    floor_world_pos,
+                    view_ray,
+                    sun_dir,
+                    flow_dir,
+                    t + u_coprime_phases.z * 6.2831853,
+                    shaft_clarity);
             }
         }
 
@@ -484,7 +623,7 @@ void fragment() {
         vec3 wet_bg = bg_color * mix(1.0, 0.50, contact_dark);
         vec3 water_tint = mix(water_shallow_color.rgb, water_deep_color.rgb, absorption);
         vec3 refracted_underwater = (wet_bg + caustic_col) * transmittance;
-        vec3 in_scatter = water_tint * (1.0 - transmittance) * mix(0.60, 1.02, sun_elev * (1.0 - cloud_shade * 0.50));
+        vec3 in_scatter = water_tint * (1.0 - transmittance) * mix(0.60, 1.02, sun_elev * (1.0 - cloud_shade * 0.50)) + underwater_shaft_col;
         vec3 absorbed_screen = mix(refracted_underwater + in_scatter, water_tint, absorption * 0.36);
 
         // 6. Schlick Fresnel Sky, Volumetric Cloud Deck, Grazing Mirror Sheen & Sun-Path Glitter Reflection (F0 = 0.02)
@@ -553,6 +692,6 @@ void fragment() {
         float base_alpha = mix(water_shallow_color.a, water_deep_color.a, absorption);
         ALPHA = clamp(mix(max(base_alpha, foam_mask * 0.94), 1.0, reflect_w) * shore_softness, 0.0, 0.98);
 
-        EMISSION = (water_tint * 0.04 + sss_glow * 0.48 * (1.0 - cloud_shade * 0.5) + sky_reflection * reflect_w * (1.0 - foam_mask * 0.72) + sun_reflection) * shore_softness;
+        EMISSION = (water_tint * 0.04 + sss_glow * 0.48 * (1.0 - cloud_shade * 0.5) + underwater_shaft_col * 0.38 * (1.0 - foam_mask * 0.65) + sky_reflection * reflect_w * (1.0 - foam_mask * 0.72) + sun_reflection) * shore_softness;
     }
 }

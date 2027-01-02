@@ -23,8 +23,9 @@ namespace Chimera.Presentation.Godot.Voxel;
 /// (<see cref="NaturalForestPlacementEngine"/> + <see cref="ProceduralTreeGenomeEngine"/>)
 /// using smooth CW-wound tapered octagonal/hexagonal bark branch meshes with flared buttress roots,
 /// instanced Chlorophyll leaf-cluster cards with spherical canopy normals &amp; 3-octave GPU wind,
-/// giant/alien species diversity, batched far-LOD octahedral/billboard impostors,
-/// and inverse wind-deflection [LMB] axe carving. Zero BoxMesh/SphereMesh/CylinderMesh mockups.
+/// giant/alien species diversity, batched distant (&gt; 25m / LOD2+) 1-quad turning-billboard foliage impostors
+/// (<see cref="FoliageTurningBillboardImpostor"/>), and inverse wind-deflection [LMB] axe carving.
+/// Zero BoxMesh/SphereMesh/CylinderMesh mockups.
 /// </summary>
 public partial class MicroVoxelForestPresenter : Node3D
 {
@@ -35,20 +36,20 @@ public partial class MicroVoxelForestPresenter : Node3D
     private const int MaxChunkPopulatesPerFrame = 2;
     private const float ShelterExclusionRadiusSq = 12.0f * 12.0f;
 
-    private const float NearMidCrossFadeStartMeters = 76.0f;
-    private const float NearMidMaxDistMeters = 92.0f;
+    private const float NearMidCrossFadeStartMeters = 25.0f;
+    private const float NearMidMaxDistMeters = 38.0f;
     private const float FarLodMaxDistMeters = 420.0f;
     private const float FarLodFadeStartMeters = 360.0f;
 
-    private const float GiantNearMidCrossFadeStartMeters = 190.0f;
-    private const float GiantNearMidMaxDistMeters = 230.0f;
+    private const float GiantNearMidCrossFadeStartMeters = 64.0f;
+    private const float GiantNearMidMaxDistMeters = 88.0f;
     private const float GiantFarLodMaxDistMeters = 780.0f;
     private const float GiantFarLodFadeStartMeters = 680.0f;
 
-    private const float LeafShadowMaxDistMeters = 48.0f;
-    private const float BarkShadowMaxDistMeters = 72.0f;
+    private const float LeafShadowMaxDistMeters = 28.0f;
+    private const float BarkShadowMaxDistMeters = 38.0f;
     private const float GiantLeafShadowMaxDistMeters = 52.0f;
-    private const float GiantBarkShadowMaxDistMeters = 96.0f;
+    private const float GiantBarkShadowMaxDistMeters = 76.0f;
 
     private const float CloseHeroWindDistSq = 24.0f * 24.0f;
     private const float CloseHeroWindUpdateIntervalSec = 1.0f / 30.0f;
@@ -195,6 +196,7 @@ public partial class MicroVoxelForestPresenter : Node3D
     private ArrayMesh? _leafCardMesh;
     private ArrayMesh? _impostorQuadMesh;
     private ArrayMesh? _splinterMesh;
+    private ImageTexture? _foliageTurningBillboardAtlas;
 
     private GeologicalStratigraphyGenerator? _stratigraphy;
     private VoxelWorld? _voxelWorld;
@@ -210,6 +212,8 @@ public partial class MicroVoxelForestPresenter : Node3D
     private GVector3 _lastFarLodSunDir = new(float.NaN, float.NaN, float.NaN);
     private float _seasonShed01;
     private float _lastFarLodSeasonShed = float.NaN;
+    private float _sunPulse01 = 0.5f;
+    private float _lastFarLodSunPulse = float.NaN;
     private bool _lastFarLodVisible;
     private bool _hasActiveSplinters;
     private bool _lastSplintersVisible;
@@ -253,6 +257,12 @@ public partial class MicroVoxelForestPresenter : Node3D
     public void SetWindVelocity(GVector2 windVelMs)
     {
         _windVel = windVelMs;
+    }
+
+    public void SetSunPulse(float sunPulse01)
+    {
+        float clamped = float.IsFinite(sunPulse01) ? Math.Clamp(sunPulse01, 0.0f, 2.0f) : 0.5f;
+        _sunPulse01 = clamped;
     }
 
     public void SetSunDirection(GVector3 sunDirToLight)
@@ -330,6 +340,8 @@ public partial class MicroVoxelForestPresenter : Node3D
         _leafCardMesh = null;
         _impostorQuadMesh?.Dispose();
         _impostorQuadMesh = null;
+        _foliageTurningBillboardAtlas?.Dispose();
+        _foliageTurningBillboardAtlas = null;
         _splinterMesh?.Dispose();
         _splinterMesh = null;
         base._ExitTree();
@@ -349,7 +361,12 @@ public partial class MicroVoxelForestPresenter : Node3D
 
         if (_impostorQuadMesh == null)
         {
-            _impostorQuadMesh = BuildCwUnitQuadMesh(centeredY: false);
+            _impostorQuadMesh = FoliageTurningBillboardImpostor.BuildSingleQuadImpostorMesh();
+        }
+
+        if (_foliageTurningBillboardAtlas == null)
+        {
+            _foliageTurningBillboardAtlas = FoliageTurningBillboardImpostor.BuildFoliageLightGlyphAtlas();
         }
 
         if (_splinterMesh == null)
@@ -359,13 +376,14 @@ public partial class MicroVoxelForestPresenter : Node3D
 
         if (_farLodImpostorMultiMesh == null)
         {
-            _farLodImpostorMat = new ShaderMaterial { Shader = _treeShader };
-            _farLodImpostorMat.SetShaderParameter(UniformRenderMode, 3);
-            _farLodImpostorMat.SetShaderParameter(UniformWindVel, _windVel);
-            _farLodImpostorMat.SetShaderParameter(UniformSunDir, _currentSunDir);
-            _farLodImpostorMat.SetShaderParameter(UniformSeasonShed, _seasonShed01);
+            _farLodImpostorMat = FoliageTurningBillboardImpostor.CreateImpostorMaterial(_foliageTurningBillboardAtlas);
+            _farLodImpostorMat.SetShaderParameter(FoliageTurningBillboardImpostor.UniformWindVel, _windVel);
+            _farLodImpostorMat.SetShaderParameter(FoliageTurningBillboardImpostor.UniformSunDir, _currentSunDir);
+            _farLodImpostorMat.SetShaderParameter(FoliageTurningBillboardImpostor.UniformSunPulse, _sunPulse01);
+            _farLodImpostorMat.SetShaderParameter(FoliageTurningBillboardImpostor.UniformSeasonShed, _seasonShed01);
             _lastFarLodWindVel = _windVel;
             _lastFarLodSunDir = _currentSunDir;
+            _lastFarLodSunPulse = _sunPulse01;
             _lastFarLodSeasonShed = _seasonShed01;
 
             _farLodImpostorMultiMesh = new MultiMesh
@@ -380,7 +398,7 @@ public partial class MicroVoxelForestPresenter : Node3D
 
             _farLodImpostorInstance = new MultiMeshInstance3D
             {
-                Name = "MicroVoxelForestFarLodImpostors",
+                Name = "MicroVoxelForestTurningBillboardFoliageImpostors",
                 Multimesh = _farLodImpostorMultiMesh,
                 MaterialOverride = _farLodImpostorMat,
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
@@ -798,7 +816,7 @@ public partial class MicroVoxelForestPresenter : Node3D
                 }
             }
 
-            // Batched Far-LOD Octahedral/Billboard Canopy Impostor (only for in-frustum trees)
+            // Batched Distant (> 25m / LOD2+) 1-Quad Turning-Billboard Foliage Impostors (only for in-frustum trees)
             if (inFarLodRange && !isOutsideFrustum &&
                 farLodCount < MaxFarLodImpostors && _farLodImpostorMultiMesh != null)
             {
@@ -835,27 +853,32 @@ public partial class MicroVoxelForestPresenter : Node3D
                 if (float.IsNaN(_lastFarLodWindTime) || (_elapsed - _lastFarLodWindTime) >= FarLodWindUpdateIntervalSec)
                 {
                     _lastFarLodWindTime = _elapsed;
-                    _farLodImpostorMat.SetShaderParameter(UniformWindTime, _elapsed);
+                    _farLodImpostorMat.SetShaderParameter(FoliageTurningBillboardImpostor.UniformSimTime, _elapsed);
                 }
                 if (float.IsNaN(_lastFarLodWindVel.X) || (_lastFarLodWindVel - _windVel).LengthSquared() >= WindVelDeltaSqThreshold)
                 {
                     _lastFarLodWindVel = _windVel;
-                    _farLodImpostorMat.SetShaderParameter(UniformWindVel, _windVel);
+                    _farLodImpostorMat.SetShaderParameter(FoliageTurningBillboardImpostor.UniformWindVel, _windVel);
                 }
                 if (float.IsNaN(_lastFarLodSliceY) || MathF.Abs(_lastFarLodSliceY - sliceY) >= SliceYDeltaThreshold)
                 {
                     _lastFarLodSliceY = sliceY;
-                    _farLodImpostorMat.SetShaderParameter(UniformSliceY, sliceY);
+                    _farLodImpostorMat.SetShaderParameter(FoliageTurningBillboardImpostor.UniformSliceY, sliceY);
                 }
                 if (float.IsNaN(_lastFarLodSunDir.X) || (_lastFarLodSunDir - _currentSunDir).LengthSquared() >= SunDirDeltaSqThreshold)
                 {
                     _lastFarLodSunDir = _currentSunDir;
-                    _farLodImpostorMat.SetShaderParameter(UniformSunDir, _currentSunDir);
+                    _farLodImpostorMat.SetShaderParameter(FoliageTurningBillboardImpostor.UniformSunDir, _currentSunDir);
+                }
+                if (float.IsNaN(_lastFarLodSunPulse) || MathF.Abs(_lastFarLodSunPulse - _sunPulse01) >= 0.005f)
+                {
+                    _lastFarLodSunPulse = _sunPulse01;
+                    _farLodImpostorMat.SetShaderParameter(FoliageTurningBillboardImpostor.UniformSunPulse, _sunPulse01);
                 }
                 if (float.IsNaN(_lastFarLodSeasonShed) || MathF.Abs(_lastFarLodSeasonShed - _seasonShed01) >= 0.002f)
                 {
                     _lastFarLodSeasonShed = _seasonShed01;
-                    _farLodImpostorMat.SetShaderParameter(UniformSeasonShed, _seasonShed01);
+                    _farLodImpostorMat.SetShaderParameter(FoliageTurningBillboardImpostor.UniformSeasonShed, _seasonShed01);
                 }
             }
             else if (_farLodImpostorMultiMesh.VisibleInstanceCount != 0)
