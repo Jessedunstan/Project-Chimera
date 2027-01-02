@@ -8,9 +8,9 @@
     "Mainline non-staging Priority 1 (VoiceTranscriptCleaner + VoiceDomainDictionary), Priority 2 (ChoreBarnAndCouncilEngine / ChoreBarnCouncilBoard), and Priority 3 (PeerNoteAndMoraleEngine + Diegetic Chronicle Broadsheet) are tracked as LIVE under mainlineFeatures below (modules[] remains 1:1 with docs/FEATURE_GAP_MANIFEST.json staging folders)."
   ],
   "summary": {
-    "LIVE": 36,
+    "LIVE": 37,
     "CORE-ONLY": 0,
-    "UNTESTED": 1,
+    "UNTESTED": 0,
     "MISSING": 0
   },
   "modules": [
@@ -124,7 +124,7 @@
         "DfSiegeEngineState",
         "DfSiegeProjectile",
         "DfStrangeMoodState",
-        "DfStructuralIntegrityScanner",
+        "StonewrightIntegrityCheck",
         "DfSubterraneanEcosystemEngine",
         "DfSubterraneanHydrologyEngine",
         "DfSyndromeDefinition",
@@ -233,12 +233,17 @@
     },
     {
       "name": "HollowEarthRadial",
-      "status": "UNTESTED",
-      "keyTypesUsedByGodot": "0/4",
-      "keyTypesUsedByGodotAndTested": [],
-      "godotConsumer": null,
-      "runtimeTest": null,
-      "missingEvidence": "no runtime test in src/Chimera.Tests or src/Staging/HollowEarthRadial (tests live in TESTS/HollowEarthRadial.Tests) and no Godot consumer of any key type"
+      "status": "LIVE",
+      "keyTypesUsedByGodot": "27/41",
+      "keyTypesUsedByGodotAndTested": [
+        "DragonSunLighting",
+        "FloatingPlanetoidField",
+        "HollowEarthPortalBridge",
+        "HollowEarthSeedMirror"
+      ],
+      "godotConsumer": "src/Chimera.Presentation.Godot/Scripts/World/MainWorld.RadialHollowEarth.cs uses DragonSunLighting, FloatingPlanetoidField, HollowEarthPortalBridge, HollowEarthSeedMirror",
+      "runtimeTest": "src/Chimera.Tests/HollowEarthRadial/HollowEarthRadialKeyTypesTests.cs::DragonSunLighting_IsIsotropicAcross360Degrees_Deterministic_AndFinite uses DragonSunLighting",
+      "missingEvidence": null
     },
     {
       "name": "HypergraphGenetics",

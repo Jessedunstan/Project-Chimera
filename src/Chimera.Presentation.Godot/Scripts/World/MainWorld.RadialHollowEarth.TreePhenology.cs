@@ -280,6 +280,33 @@ public partial class MainWorld
     }
 
     /// <summary>
+    /// Thread-safe, 0-byte steady-state GC worker hook invoked when a kinetic strike damages or fells a radial tree.
+    /// Resolves <paramref name="slotIdx"/> to its registered <see cref="TreeGrowthAndPhenologyEngine"/> tree index
+    /// and invokes <see cref="TreeGrowthAndPhenologyEngine.BreakBranches"/>.
+    /// </summary>
+    private bool NotifyRadialTreeBranchStrikeOnWorker(int slotIdx, int brokenBranches)
+    {
+        if (slotIdx < 0 || brokenBranches <= 0) return false;
+
+        lock (_treePhenologyLock)
+        {
+            TreeGrowthAndPhenologyEngine? engine = _treePhenologyEngine;
+            if (engine == null) return false;
+
+            int count = Math.Min(engine.TreeCount, TreeGrowthAndPhenologyEngine.MaxTrees);
+            for (int treeIdx = 0; treeIdx < count; treeIdx++)
+            {
+                if (_phenologyTreeToSlotIdx[treeIdx] == slotIdx)
+                {
+                    return engine.BreakBranches(treeIdx, brokenBranches);
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Main-thread presentation sync: consumes <see cref="TreeGrowthAndPhenologyEngine"/> snapshots lock-free,
     /// places <see cref="FallenFrondDropEvent"/>s flush on terrain via <c>EvaluateLocalInnerRadius</c>,
     /// updates <c>u_season_shed</c> on radial &amp; micro-voxel forest materials, and drives trunk browning via <c>INSTANCE_CUSTOM.b</c>.

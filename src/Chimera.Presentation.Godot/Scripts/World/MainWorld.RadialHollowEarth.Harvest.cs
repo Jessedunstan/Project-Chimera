@@ -356,7 +356,16 @@ public partial class MainWorld
             float trunkResistance = MathF.Max(0.65f, target.TrunkRadius * 1.65f);
             float damage01 = Math.Clamp(chopPower / trunkResistance, 0.28f, 1.0f);
 
+            float prevIntegrity = target.Integrity01;
             target.Integrity01 = MathF.Max(0.0f, target.Integrity01 - damage01);
+            float integrityDrop = prevIntegrity - target.Integrity01;
+            if (integrityDrop > 0.0f)
+            {
+                int brokenBranches = target.Integrity01 <= 0.0f
+                    ? Math.Max(3, (int)MathF.Ceiling(integrityDrop * 8.0f))
+                    : Math.Max(1, (int)MathF.Round(integrityDrop * 4.0f));
+                NotifyRadialTreeBranchStrikeOnWorker(bestSlot, brokenBranches);
+            }
             _causalFluxBus.Emit(CausalFluxQuantum.Create(
                 bestHitPos, 1.05f, 24.0f, microTick, CausalFluxKind.KineticShockwave, sourcePillarId: 2));
 
