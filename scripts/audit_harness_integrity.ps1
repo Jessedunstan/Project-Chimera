@@ -39,9 +39,20 @@ foreach ($file in $targets) {
     if ($code -match '\b(?:Wait-Process|Timeout|WaitForExit|TimeoutSec)\b|Start-Process\b[^\r\n]*-Wait' -and $code -notmatch '(?:exit\s+(?:[1-9]|\$LASTEXITCODE|\$code|\$\()|throw\b)') {
         $findings += "[WARN] $($file.Name): uses wait/timeout without explicit non-zero exit/throw guard in active code."
     }
+    if ($noComments -match '\$ErrorActionPreference\s*=\s*["'']SilentlyContinue["'']') {
+        $findings += "[WARN] $($file.Name): sets ErrorActionPreference=SilentlyContinue in verification script."
+    }
 }
 
-Write-Output "Harness Integrity Audit scanned $($targets.Count) scripts."
+$pyTargets = Get-ChildItem -Path $ScriptsDir -Filter "*.py" -File
+foreach ($py in $pyTargets) {
+    $pyRaw = Get-Content -Path $py.FullName -Raw -Encoding UTF8
+    if ($pyRaw -match '(?m)^\s*except\s*:') {
+        $findings += "[WARN] $($py.Name): uses bare 'except:' clause (can swallow SystemExit/KeyboardInterrupt/errors)."
+    }
+}
+
+Write-Output "Harness Integrity Audit scanned $($targets.Count) ps1 + $($pyTargets.Count) py scripts."
 if ($findings.Count -gt 0) {
     $findings | ForEach-Object { Write-Output $_ }
     exit 1
