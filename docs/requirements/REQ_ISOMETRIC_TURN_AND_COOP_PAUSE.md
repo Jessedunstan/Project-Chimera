@@ -37,4 +37,4 @@
 - [x] **[REQ-TURN-03]** Co-op Host-authoritative tick + Host failsafe force-unpause + public-server hotkey-only mode (`CanManualPause = false`).
 - [x] **[REQ-TURN-04]** Proximity-gated `CoopTurnBubbleRadius` disabling turn-pause for distant peers + auto-release on bubble exit/disconnect.
 - [x] **[REQ-TURN-05]** xUnit behavioral tests in `src/Chimera.Tests/` (with real `Assert.*` checks) + Godot 2D-sprite isometric Commander UI wiring.
-- [x] **[REQ-TURN-06]** 2.5D Isometric DuneCrawler Commander Camera & Sprite Projection (`CameraController.IsometricFocusLock` + `MainWorld.IsometricTurnMode.cs`).
+- [x] **[REQ-TURN-06]** **Locked 2.5D Isometric Commander View (DuneCrawler Style):** Fixed `35.26°` pitch / `45°` yaw (`CameraController.IsometricFocusLock` + `MainWorld.IsometricTurnMode.cs`, zero camera swing) with stylized ink-outline + 3-band cel shading and lightweight 2.5D Light-Glyph / impostor rendering in `[V]` Commander Mode, preserving `[V]`/`[F5]` swap to full 3D Hero mode.

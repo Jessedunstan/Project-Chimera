@@ -458,6 +458,13 @@ $checks = @{
             return @{ Pass = $ok; Note = if ($ok) { "Canopy light-glyphs & bump_lod.gdshaderinc wired in FloraShaders" } else { "Missing canopy light-glyphs or bump_lod.gdshaderinc (REQ-ECO-05)" } }
         }
     }
+    "REQ-ECO-06" = @{
+        Watch = @("src\Chimera.Presentation.Godot\Scripts", "src\Chimera.Presentation.Godot\Shaders")
+        Verify = {
+            $ok = Test-PatternInFiles @("src\Chimera.Presentation.Godot\Scripts") "TurningBillboard|BillboardImpostor|FoliageImpostor"
+            return @{ Pass = $ok; Note = if ($ok) { "Distant 1-quad turning-billboard foliage impostors wired" } else { "Missing distant 1-quad turning-billboard foliage impostors (REQ-ECO-06)" } }
+        }
+    }
 
     # 07_SETTLEMENTS
     "REQ-SET-01" = @{
@@ -534,26 +541,65 @@ $checks = @{
         }
     }
     "REQ-PRES-07" = @{
-        Watch = @("src\Chimera.Core\Physics\Hydrology\SpectralOceanField.cs", "src\Chimera.Core\Macro\Acoustics\VolumetricAcousticWaveEngine.cs", "src\Chimera.Presentation.Godot\Shaders\ocean_waves.gdshaderinc", "src\Chimera.Tests\SpectralOceanWaveTests.cs", "src\Chimera.Tests\AcousticWaveSimulationTests.cs")
+        Watch = @("src\Chimera.Presentation.Godot\Scripts\World\MainWorld.RadialHollowEarth.FloraShaders.cs", "src\Chimera.Presentation.Godot\Shaders")
         Verify = {
-            $ok = (Test-Path "src\Chimera.Core\Physics\Hydrology\SpectralOceanField.cs") -and (Test-Path "src\Chimera.Core\Macro\Acoustics\VolumetricAcousticWaveEngine.cs") -and (Test-Path "src\Chimera.Presentation.Godot\Shaders\ocean_waves.gdshaderinc") -and (Test-Path "src\Chimera.Tests\SpectralOceanWaveTests.cs")
-            return @{ Pass = $ok; Note = if ($ok) { "SpectralOceanField, VolumetricAcousticWaveEngine, ocean_waves.gdshaderinc & tests present" } else { "Missing wave compute pipeline or tests (REQ-PRES-07)" } }
+            $hasGlyph = (Test-Path "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.RadialHollowEarth.FloraShaders.cs") -and (Select-String -Path "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.RadialHollowEarth.FloraShaders.cs" -Pattern "eval_canopy_light_glyph" -Quiet)
+            $hasParallax = Test-PatternInFiles @("src\Chimera.Presentation.Godot\Scripts") "ParallaxGrass|parallax_grass"
+            $ok = $hasGlyph -and $hasParallax
+            return @{ Pass = $ok; Note = if ($ok) { "Multi-state light-glyphs & ground-projected parallax grass wired" } else { "Missing ground-projected 14-shell parallax grass or multi-state light-glyphs (REQ-PRES-07)" } }
         }
     }
     "REQ-PRES-08" = @{
+        Watch = @("src\Chimera.Presentation.Godot\Scripts\World\MainWorld.RadialHollowEarth.Waterfalls.cs", "src\Chimera.Presentation.Godot\Shaders\underwater_abyss_overlay.gdshader")
+        Verify = {
+            $wfOk = (Test-Path "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.RadialHollowEarth.Waterfalls.cs") -and (Select-String -Path "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.RadialHollowEarth.Waterfalls.cs" -Pattern "wfCaustic" -Quiet)
+            $abyssOk = (Test-Path "src\Chimera.Presentation.Godot\Shaders\underwater_abyss_overlay.gdshader") -and (Select-String -Path "src\Chimera.Presentation.Godot\Shaders\underwater_abyss_overlay.gdshader" -Pattern "caustic_cell" -Quiet)
+            $ok = $wfOk -and $abyssOk
+            return @{ Pass = $ok; Note = if ($ok) { "Waterfall caustics, underwater light shafts & mist light-glyphs wired" } else { "Missing waterfall caustics or underwater light shafts (REQ-PRES-08)" } }
+        }
+    }
+    "REQ-PRES-09" = @{
+        Watch = @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.RadialHollowEarth.FarLod.cs")
+        Verify = {
+            $ok = (Test-PatternInFiles @("src\Chimera.Core") "SphereTriangulation|DistanceLattice|ForwardConeSplat") -and (Test-Path "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.RadialHollowEarth.FarLod.cs")
+            return @{ Pass = $ok; Note = if ($ok) { "Core sphere-triangulation distance lattice & forward cone splatting wired" } else { "Missing Core sphere-triangulation distance lattice (REQ-PRES-09)" } }
+        }
+    }
+    "REQ-PRES-10" = @{
+        Watch = @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts", "src\Chimera.Presentation.Godot\Shaders")
+        Verify = {
+            $ok = Test-PatternInFiles @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts") "PulseSplatLattice|MushroomPulseSplat|PredictiveSunSplat"
+            return @{ Pass = $ok; Note = if ($ok) { "Predictive sun & bioluminescent mushroom pulse splat lattice wired" } else { "Missing predictive sun & mushroom pulse splat lattice (REQ-PRES-10)" } }
+        }
+    }
+    "REQ-PRES-11" = @{
+        Watch = @("src\Chimera.Core\Presentation\AssetStudio\GaussianSplatAnchorTable.cs", "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.AssetStudioGraduated.cs")
+        Verify = {
+            $ok = (Test-Path "src\Chimera.Core\Presentation\AssetStudio\GaussianSplatAnchorTable.cs") -and (Test-PatternInFiles @("src\Chimera.Core", "src\Chimera.Presentation.Godot\Scripts") "ImageToSplat|ImageToGaussianSplat|LightGlyphAsset")
+            return @{ Pass = $ok; Note = if ($ok) { "Image-to-Gaussian-Splat / Light-Glyph asset pipeline & Chimera Forge fallback wired" } else { "Missing Image-to-Gaussian-Splat / Light-Glyph asset pipeline (REQ-PRES-11)" } }
+        }
+    }
+    "REQ-PRES-12" = @{
+        Watch = @("src\Chimera.Core\Physics\Hydrology\SpectralOceanField.cs", "src\Chimera.Core\Macro\Acoustics\VolumetricAcousticWaveEngine.cs", "src\Chimera.Presentation.Godot\Shaders\ocean_waves.gdshaderinc", "src\Chimera.Tests\SpectralOceanWaveTests.cs", "src\Chimera.Tests\AcousticWaveSimulationTests.cs")
+        Verify = {
+            $ok = (Test-Path "src\Chimera.Core\Physics\Hydrology\SpectralOceanField.cs") -and (Test-Path "src\Chimera.Core\Macro\Acoustics\VolumetricAcousticWaveEngine.cs") -and (Test-Path "src\Chimera.Presentation.Godot\Shaders\ocean_waves.gdshaderinc") -and (Test-Path "src\Chimera.Tests\SpectralOceanWaveTests.cs")
+            return @{ Pass = $ok; Note = if ($ok) { "SpectralOceanField, VolumetricAcousticWaveEngine, ocean_waves.gdshaderinc & tests present" } else { "Missing wave compute pipeline or tests (REQ-PRES-12)" } }
+        }
+    }
+    "REQ-PRES-13" = @{
         Watch = @("src\Chimera.Presentation.Godot\Scripts\World\MainWorld.RadialHollowEarth.Waterfalls.cs", "src\Chimera.Presentation.Godot\Shaders\underwater_abyss_overlay.gdshader", "src\Chimera.Presentation.Godot\Shaders\voxel_fluid.gdshader")
         Verify = {
             $wfOk = (Test-Path "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.RadialHollowEarth.Waterfalls.cs") -and (Select-String -Path "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.RadialHollowEarth.Waterfalls.cs" -Pattern "wfCaustic" -Quiet)
             $abyssOk = (Test-Path "src\Chimera.Presentation.Godot\Shaders\underwater_abyss_overlay.gdshader") -and (Select-String -Path "src\Chimera.Presentation.Godot\Shaders\underwater_abyss_overlay.gdshader" -Pattern "caustic_cell" -Quiet)
             $ok = $wfOk -and $abyssOk -and (Test-Path "src\Chimera.Presentation.Godot\Shaders\voxel_fluid.gdshader")
-            return @{ Pass = $ok; Note = if ($ok) { "Waterfall caustics & underwater Beer-Lambert light extinction wired" } else { "Missing waterfall caustics or underwater abyss overlay (REQ-PRES-08)" } }
+            return @{ Pass = $ok; Note = if ($ok) { "Waterfall caustics & underwater Beer-Lambert light extinction wired" } else { "Missing waterfall caustics or underwater abyss overlay (REQ-PRES-13)" } }
         }
     }
-    "REQ-PRES-09" = @{
+    "REQ-PRES-14" = @{
         Watch = @("src\Chimera.Presentation.Godot\Scripts\World\MainWorld.RadialHollowEarth.FarLod.cs", "src\Chimera.Presentation.Godot\Shaders\radial_far_lod.gdshader", "src\Chimera.Tests\LongExplorationBoundedMemoryTests.cs")
         Verify = {
             $ok = (Test-Path "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.RadialHollowEarth.FarLod.cs") -and (Test-Path "src\Chimera.Presentation.Godot\Shaders\radial_far_lod.gdshader") -and (Test-Path "src\Chimera.Tests\LongExplorationBoundedMemoryTests.cs")
-            return @{ Pass = $ok; Note = if ($ok) { "6-face Cube-to-Sphere FarLod distance lattice & bounded-memory tests present" } else { "Missing FarLod sphere-triangulation distance lattice or tests (REQ-PRES-09)" } }
+            return @{ Pass = $ok; Note = if ($ok) { "6-face Cube-to-Sphere FarLod distance lattice & bounded-memory tests present" } else { "Missing FarLod sphere-triangulation distance lattice or tests (REQ-PRES-14)" } }
         }
     }
 
