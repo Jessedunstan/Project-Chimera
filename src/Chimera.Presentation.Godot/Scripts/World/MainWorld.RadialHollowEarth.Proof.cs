@@ -38,8 +38,12 @@ public partial class MainWorld
     private long _flightProofMaxMainAllocPerSec;
     private long _flightProofMaxWorkerTickAlloc;
     private float _flightProofBestSteerDot;
+    private float _flightProofPeakBankRad;
+    private float _flightProofHeadingTurnRad;
+    private SVector3 _flightProofInitialForward;
     private ulong _flightProofPhaseStartMs;
     private bool _flightProofSpaceReleased;
+    private bool _flightProofKeyDReleased;
     private bool _flightProofSteeringCaptured;
     private int _digProofClicksSent;
     private bool _digProofFloraPositioned;
@@ -53,26 +57,11 @@ public partial class MainWorld
     private ulong _digProofLastClickMs;
     private int _digProofMinedBefore;
 
-    private static void SendProofKey(Key key, bool pressed)
-    {
-        var ev = new InputEventKey
-        {
-            Keycode = key,
-            PhysicalKeycode = key,
-            Pressed = pressed
-        };
-        Input.ParseInputEvent(ev);
-    }
+    private static void SendProofKey(Key key, bool pressed) =>
+        Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = pressed });
 
-    private static void SendProofMouseLeft(bool pressed)
-    {
-        var ev = new InputEventMouseButton
-        {
-            ButtonIndex = MouseButton.Left,
-            Pressed = pressed
-        };
-        Input.ParseInputEvent(ev);
-    }
+    private static void SendProofMouseLeft(bool pressed) =>
+        Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = pressed });
 
     private void ProcessRadialHollowEarthProofCapture()
     {
@@ -1074,6 +1063,7 @@ public partial class MainWorld
         if (now - _radialProofWaitStartMs > 120_000UL)
         {
             SendProofKey(Key.W, false);
+            SendProofKey(Key.D, false);
             SendProofKey(Key.Shift, false);
             SendProofKey(Key.Space, false);
             GD.PrintErr($"[RadialFlightDigProof] Timed out at step {_radialProofStep}.");
@@ -1117,7 +1107,8 @@ public partial class MainWorld
                     if (mounted) _radialProofPassed++; else _radialProofFailed++;
                     _flightProofPeakSpeed = 0f; _flightProofFpsSum = 0; _flightProofFrameMsSum = 0; _flightProofFpsSamples = 0;
                     _flightProofMaxMainAllocPerSec = 0; _flightProofMaxWorkerTickAlloc = 0; _flightProofBestSteerDot = -1f;
-                    _flightProofSpaceReleased = false; _flightProofSteeringCaptured = false; _flightProofPhaseStartMs = now;
+                    _flightProofPeakBankRad = 0f; _flightProofHeadingTurnRad = 0f; _flightProofInitialForward = SVector3.UnitZ;
+                    _flightProofSpaceReleased = false; _flightProofKeyDReleased = false; _flightProofSteeringCaptured = false; _flightProofPhaseStartMs = now;
                     _digProofFloraPositioned = false; _digProofHasTargetFlora = false; _digProofRetriedUnitY = false;
                     _digProofMouseDown = false; _digProofWaitStartMs = 0; _digProofLastClickMs = 0; _digProofMinedBefore = 0;
                     _radialProofSettleFrames = 0;
@@ -1170,14 +1161,21 @@ public partial class MainWorld
                 }
                 break;
 
-            case 2: // Steering turn (rotate camera yaw +1.35 rad while flying, frame-rate independent)
+            case 2: // Steering turn (plane-style: press Key.D during 0..600ms to bank & turn while mouse L/R remains free-look)
                 _radialProofSettleFrames++;
-                if (_radialProofSettleFrames == 1) _flightProofPhaseStartMs = now;
+                if (_radialProofSettleFrames == 1)
+                {
+                    _flightProofPhaseStartMs = now;
+                    _flightProofKeyDReleased = false; _flightProofPeakBankRad = 0f; _flightProofHeadingTurnRad = 0f;
+                    RadialFlyingMountState mInit;
+                    lock (_radialSnapshotLock) { mInit = _radialFlyingMountSnapshot; }
+                    _flightProofInitialForward = mInit.Forward.LengthSquared() > 1e-6f ? SVector3.Normalize(mInit.Forward) : SVector3.UnitZ;
+                    SendProofKey(Key.D, true);
+                }
                 {
                     ulong elapsedMs = now - _flightProofPhaseStartMs;
-                    float tSteer = Math.Clamp(elapsedMs / 600.0f, 0.0f, 1.0f);
-                    float turnYaw = elapsedMs < 600UL ? (1.35f * tSteer) : 0.0f;
-                    _cameraController.SetHeroOrientation(yawRad: turnYaw, pitchRad: 0.04f);
+                    if (!_flightProofKeyDReleased && elapsedMs >= 600UL) { SendProofKey(Key.D, false); _flightProofKeyDReleased = true; }
+                    _cameraController.SetHeroOrientation(yawRad: 0.0f, pitchRad: 0.04f);
 
                     RadialFlyingMountState m;
                     SVector3 aim;
@@ -1185,11 +1183,17 @@ public partial class MainWorld
                     lock (_radialInputLock) { aim = _radialQueuedAimDir; }
                     float spd = m.Velocity.Length();
                     if (spd > _flightProofPeakSpeed) _flightProofPeakSpeed = spd;
+                    float absBank = MathF.Abs(m.BankAngleRad);
+                    if (absBank > _flightProofPeakBankRad) _flightProofPeakBankRad = absBank;
+                    if (m.Forward.LengthSquared() > 1e-6f && _flightProofInitialForward.LengthSquared() > 1e-6f)
+                    {
+                        float hTurn = MathF.Acos(Math.Clamp(SVector3.Dot(SVector3.Normalize(m.Forward), _flightProofInitialForward), -1.0f, 1.0f));
+                        if (hTurn > _flightProofHeadingTurnRad) _flightProofHeadingTurnRad = hTurn;
+                    }
                     if (spd > 1.0f && aim.LengthSquared() > 1e-6f)
                     {
                         float dot = SVector3.Dot(SVector3.Normalize(m.Velocity), SVector3.Normalize(aim));
-                        if (elapsedMs >= 900UL && elapsedMs <= 1300UL && dot > _flightProofBestSteerDot)
-                            _flightProofBestSteerDot = dot;
+                        if (elapsedMs >= 900UL && elapsedMs <= 1300UL && dot > _flightProofBestSteerDot) _flightProofBestSteerDot = dot;
                     }
                     _flightProofFpsSum += Engine.GetFramesPerSecond();
                     _flightProofFrameMsSum += _sfoLastFrameMs;
@@ -1197,28 +1201,21 @@ public partial class MainWorld
                     if (_sfoMainAllocBytesPerSec > _flightProofMaxMainAllocPerSec) _flightProofMaxMainAllocPerSec = _sfoMainAllocBytesPerSec;
                     if (_sfoLastWorkerTickAllocBytes > _flightProofMaxWorkerTickAlloc) _flightProofMaxWorkerTickAlloc = _sfoLastWorkerTickAllocBytes;
 
-                    if (!_flightProofSteeringCaptured && elapsedMs >= 1000UL)
-                    {
-                        SaveRadialHollowEarthProofScreenshot("radial_flight_steering.png");
-                        _flightProofSteeringCaptured = true;
-                    }
-
+                    if (!_flightProofSteeringCaptured && elapsedMs >= 1000UL) { SaveRadialHollowEarthProofScreenshot("radial_flight_steering.png"); _flightProofSteeringCaptured = true; }
                     if (elapsedMs >= 1350UL)
                     {
-                        SendProofKey(Key.W, false);
-                        SendProofKey(Key.Shift, false);
-                        SendProofKey(Key.F, true);
+                        if (!_flightProofKeyDReleased) { SendProofKey(Key.D, false); _flightProofKeyDReleased = true; }
+                        SendProofKey(Key.W, false); SendProofKey(Key.Shift, false); SendProofKey(Key.F, true);
                         double avgFps = _flightProofFpsSamples > 0 ? _flightProofFpsSum / _flightProofFpsSamples : 0;
                         double avgFrameMs = _flightProofFpsSamples > 0 ? _flightProofFrameMsSum / _flightProofFpsSamples : 0;
                         double instantFps = avgFrameMs > 0.01 ? 1000.0 / avgFrameMs : 0;
                         double gpuMs = RenderingServer.ViewportGetMeasuredRenderTimeGpu(GetViewport().GetViewportRid());
-                        bool flightOk = _flightProofPeakSpeed >= 24.0f && _flightProofBestSteerDot >= 0.85f;
+                        bool flightOk = _flightProofPeakSpeed >= 24.0f && _flightProofBestSteerDot >= 0.85f && _flightProofHeadingTurnRad >= 0.05f && _flightProofPeakBankRad >= 0.15f;
                         if (flightOk) _radialProofPassed++; else _radialProofFailed++;
-                        GD.Print($"[RadialFlightDigProof] FLIGHT: peakSpeed={_flightProofPeakSpeed:F2}m/s, steerDot={_flightProofBestSteerDot:F3}, " +
+                        GD.Print($"[RadialFlightDigProof] FLIGHT: peakSpeed={_flightProofPeakSpeed:F2}m/s, steerDot={_flightProofBestSteerDot:F3}, headingTurnRad={_flightProofHeadingTurnRad:F3}, peakBankRad={_flightProofPeakBankRad:F3}, " +
                                  $"avgFps={avgFps:F1}, avgFrameMs={avgFrameMs:F2}ms ({instantFps:F1}fps), gpuMs={gpuMs:F2}ms, maxMainAlloc/s={_flightProofMaxMainAllocPerSec}B, maxWorkerTickAlloc={_flightProofMaxWorkerTickAlloc}B, ok={flightOk}");
                         LogFrameProfilerShutdownSummary();
-                        _radialProofSettleFrames = 0;
-                        _radialProofStep = 3;
+                        _radialProofSettleFrames = 0; _radialProofStep = 3;
                     }
                 }
                 break;

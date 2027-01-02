@@ -196,7 +196,7 @@ public partial class MainWorld
                 AaaGrassSystem.BuildGrassLod0ClumpMesh(),
                 _radialGrassLod0Mat,
                 useCustomData: true,
-                castShadow: GeometryInstance3D.ShadowCastingSetting.Off);
+                castShadow: GeometryInstance3D.ShadowCastingSetting.On);
             _radialGrassLod0Inst.ExtraCullMargin = 24.0f;
         }
 
@@ -228,7 +228,7 @@ public partial class MainWorld
         {
             (_radialGroundDetailMultiMesh, _radialGroundDetailMultiMeshInst) = CreateRadialFloraLayer(
                 "RadialGroundPebblesAndLitter", MaxGroundDetailInstances, BuildGroundDetailAndRootMoundMesh(), _radialGroundDetailMaterial, castShadow: GeometryInstance3D.ShadowCastingSetting.Off);
-            _radialGroundDetailMultiMeshInst.Visible = false;
+            _radialGroundDetailMultiMeshInst.Visible = true;
         }
 
         if (_radialVolcanicRosetteMultiMeshInst == null || !IsInstanceValid(_radialVolcanicRosetteMultiMeshInst))
@@ -409,7 +409,7 @@ public partial class MainWorld
             EnsureGrassAndDetailLayersInitialized(sphereCenter);
             if (_radialGroundDetailMultiMesh != null) _radialGroundDetailMultiMesh.VisibleInstanceCount = 0;
             if (_radialGroundDetailMultiMeshInst != null && IsInstanceValid(_radialGroundDetailMultiMeshInst))
-                _radialGroundDetailMultiMeshInst.Visible = false;
+                _radialGroundDetailMultiMeshInst.Visible = true;
         }
         if (_radialGrassLod0Mm == null || _radialGrassLod1Mm == null || _radialGrassLod2Mm == null) return;
 

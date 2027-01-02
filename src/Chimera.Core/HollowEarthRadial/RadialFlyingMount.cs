@@ -20,6 +20,9 @@ public struct RadialFlyingMountState
     public Vector3 Up;
     public float Stamina;
     public float WingPhase;
+    public float ThrottleSpeed;
+    public float BankAngleRad;
+    public float PitchAngleRad;
     private byte _isSummoned;
     private byte _isRidden;
     private ushort _reserved;
@@ -57,11 +60,50 @@ public static class RadialFlyingMount
     public const float SummonDistanceMeters = 3.0f;
     public const float DefaultMaxMountDistance = 6.0f;
     public const float DefaultFlightSpeed = 24.0f;
+    public const float SprintFlightSpeed = 34.0f;
+    public const float MinCruiseGlideSpeed = 6.5f;
     public const float DefaultClimbSpeed = 14.0f;
     public const float DefaultMaxStamina = 100.0f;
     public const float MountRadius = 0.65f;
     public const float MountHeight = 1.60f;
     public const float RiderSeatOffsetUp = 0.45f;
+
+    public const float PitchDeadzoneNormalized = 0.30f;
+    public const float MaxCameraPitchRad = 88.0f * (MathF.PI / 180.0f);
+    public const float MaxMountPitchRad = 65.0f * (MathF.PI / 180.0f);
+    public const float MaxPitchSteerRateRadPerSec = 1.35f;
+    public const float MaxBankAngleRad = 32.0f * (MathF.PI / 180.0f);
+    public const float BankResponseRate = 7.5f;
+    public const float MaxYawTurnRateRadPerSec = 1.45f;
+    public const float ThrottleAccelRate = 18.0f;
+    public const float ThrottleDecelRate = 20.0f;
+    public const float SprintAccelRate = 24.0f;
+    public const float SprintThresholdMoveSpeed = 5.4f;
+
+    /// <summary>
+    /// Computes signed proportional pitch steering input in <c>[-1, +1]</c> from normalized
+    /// camera pitch <paramref name="pitchNorm"/> (<c>[-1, +1]</c>).
+    /// Inside <c>±30%</c>, returns <c>0</c> so the rider can look slightly up/down freely;
+    /// beyond <c>±30%</c>, scales smoothly as <c>sign * (abs - 0.30f) / 0.70f</c>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static float ComputeExcessPitchInput(float pitchNorm)
+    {
+        if (!float.IsFinite(pitchNorm))
+        {
+            return 0.0f;
+        }
+
+        float clamped = Math.Clamp(pitchNorm, -1.0f, 1.0f);
+        float abs = MathF.Abs(clamped);
+        if (abs <= PitchDeadzoneNormalized)
+        {
+            return 0.0f;
+        }
+
+        float sign = clamped >= 0.0f ? 1.0f : -1.0f;
+        return sign * ((abs - PitchDeadzoneNormalized) / (1.0f - PitchDeadzoneNormalized));
+    }
 
     /// <summary>
     /// Summons the flying mount ~3m ahead of the player with verified 2-block clearance,
@@ -114,6 +156,9 @@ public static class RadialFlyingMount
                         Up = up,
                         Stamina = DefaultMaxStamina,
                         WingPhase = 0.0f,
+                        ThrottleSpeed = 0.0f,
+                        BankAngleRad = 0.0f,
+                        PitchAngleRad = 0.0f,
                         IsSummoned = true,
                         IsRidden = false
                     };
@@ -129,6 +174,13 @@ public static class RadialFlyingMount
     /// <summary>
     /// Advances a summoned flying mount by one fixed 60Hz tick (<see cref="RadialGravityCollider.Dt"/>)
     /// using <see cref="IRadialSdfEvaluator"/> for smooth 3D SDF terrain collision and local gravity framing.
+    /// Implements soaring bank-and-pitch flight controls:
+    /// <list type="bullet">
+    /// <item>Free-look L/R in <paramref name="aimDirection"/> never steers mount yaw.</item>
+    /// <item>Camera pitch relative to <c>mount.Up</c> outside <c>±30%</c> smoothly pitches the mount.</item>
+    /// <item><paramref name="moveInput"/>.X banks (rolls) the mount and carves a coordinated horizontal turn.</item>
+    /// <item><paramref name="moveInput"/>.Y accelerates (<c>W</c>) or decelerates (<c>S</c> down to <see cref="MinCruiseGlideSpeed"/>), while sprint boosts speed.</item>
+    /// </list>
     /// Zero steady-state GC allocations.
     /// </summary>
     public static void Step<TSdf>(
@@ -140,6 +192,34 @@ public static class RadialFlyingMount
         bool jumpAscend,
         bool crouchDescend,
         float requestedMoveSpeed = RadialInput.DefaultMoveSpeed)
+        where TSdf : struct, RadialGravityCollider.IRadialSdfEvaluator =>
+        StepPlane(
+            world,
+            in sdfEvaluator,
+            ref mount,
+            moveInput,
+            aimDirection,
+            jumpAscend,
+            crouchDescend,
+            requestedMoveSpeed,
+            sprintBoost: float.IsFinite(requestedMoveSpeed) && requestedMoveSpeed >= SprintThresholdMoveSpeed,
+            explicitPitchNorm: null);
+
+    /// <summary>
+    /// Advances a summoned flying mount by one fixed 60Hz tick with explicit sprint boost
+    /// and optional normalized camera pitch override (<c>[-1, +1]</c>). Allocates 0 bytes.
+    /// </summary>
+    public static void StepPlane<TSdf>(
+        IVoxelVolume world,
+        in TSdf sdfEvaluator,
+        ref RadialFlyingMountState mount,
+        Vector2 moveInput,
+        Vector3 aimDirection,
+        bool jumpAscend,
+        bool crouchDescend,
+        float requestedMoveSpeed = RadialInput.DefaultMoveSpeed,
+        bool sprintBoost = false,
+        float? explicitPitchNorm = null)
         where TSdf : struct, RadialGravityCollider.IRadialSdfEvaluator
     {
         ArgumentNullException.ThrowIfNull(world);
@@ -168,7 +248,7 @@ public static class RadialFlyingMount
 
         if (!mount.IsRidden)
         {
-            // Hover calmly in place when dismounted, regenerating stamina.
+            // Hover calmly in place when dismounted, resetting flight bank/pitch/throttle and regenerating stamina.
             mount.Velocity *= MathF.Exp(-6.0f * dt);
             if (mount.Velocity.LengthSquared() < 1e-6f)
             {
@@ -178,6 +258,9 @@ public static class RadialFlyingMount
             Vector3 hoverFwd = SanitizeTangent(oldForward, localGravityUp, Vector3.UnitX);
             mount.Up = localGravityUp;
             mount.Forward = hoverFwd;
+            mount.ThrottleSpeed = 0.0f;
+            mount.BankAngleRad = 0.0f;
+            mount.PitchAngleRad = 0.0f;
             mount.Position += mount.Velocity * dt;
             ResolveMountTerrainCollision(world, in sdfEvaluator, ref mount);
 
@@ -186,88 +269,153 @@ public static class RadialFlyingMount
             return;
         }
 
-        // 1. Orient 3D flight heading from aimDirection (if supplied) or parallel-transport in local gravity frame.
-        Vector3 newForward = oldForward;
-        Vector3 newUp = oldUp;
+        // 1. Decompose current heading in the local gravity tangent frame (preserves curvature around sphere).
+        Vector3 flatFwd = SanitizeTangent(oldForward, localGravityUp, Vector3.UnitZ);
+        Vector3 unbankedRight = SanitizeUnit(Vector3.Cross(localGravityUp, flatFwd), Vector3.UnitX);
 
-        if (IsFinite(aimDirection) && aimDirection.LengthSquared() > 1e-6f)
+        float sinOldPitch = Math.Clamp(Vector3.Dot(oldForward, localGravityUp), -1.0f, 1.0f);
+        float currentPitchRad = Math.Clamp(MathF.Asin(sinOldPitch), -MaxMountPitchRad, MaxMountPitchRad);
+
+        // 2. Camera pitch > ±30% deadzone steers flight pitch; free-look L/R yaw NEVER steers mount heading.
+        float pitchNorm;
+        if (explicitPitchNorm.HasValue)
         {
-            Vector3 targetFwd = Vector3.Normalize(aimDirection);
-            float blend = 1.0f - MathF.Exp(-14.0f * dt);
-            Vector3 blended = Vector3.Lerp(oldForward, targetFwd, blend);
-            if (blended.LengthSquared() > 1e-6f)
-            {
-                newForward = Vector3.Normalize(blended);
-            }
-            else
-            {
-                newForward = targetFwd;
-            }
-
-            newUp = TransportUpBetweenForwards(oldForward, newForward, oldUp, localGravityUp);
-
-            // Gently level roll toward localGravityUp when not pitching vertically near poles.
-            float fwdDotGrav = MathF.Abs(Vector3.Dot(newForward, localGravityUp));
-            if (fwdDotGrav < 0.95f)
-            {
-                Vector3 desiredRollUp = Vector3.Normalize(localGravityUp - (newForward * Vector3.Dot(localGravityUp, newForward)));
-                Vector3 rollBlend = Vector3.Lerp(newUp, desiredRollUp, 1.0f - MathF.Exp(-5.0f * dt));
-                if (rollBlend.LengthSquared() > 1e-6f)
-                {
-                    newUp = SanitizeTangent(rollBlend, newForward, desiredRollUp);
-                }
-            }
+            pitchNorm = float.IsFinite(explicitPitchNorm.Value)
+                ? Math.Clamp(explicitPitchNorm.Value, -1.0f, 1.0f)
+                : 0.0f;
+        }
+        else if (IsFinite(aimDirection) && aimDirection.LengthSquared() > 1e-6f)
+        {
+            Vector3 aimUnit = Vector3.Normalize(aimDirection);
+            float sinCamPitch = Math.Clamp(Vector3.Dot(aimUnit, oldUp), -1.0f, 1.0f);
+            float camPitchRad = MathF.Asin(sinCamPitch);
+            pitchNorm = Math.Clamp(camPitchRad / MaxCameraPitchRad, -1.0f, 1.0f);
         }
         else
         {
-            newUp = localGravityUp;
-            newForward = SanitizeTangent(oldForward, newUp, Vector3.UnitX);
+            pitchNorm = 0.0f;
         }
 
-        Vector3 right = SanitizeUnit(Vector3.Cross(newUp, newForward), Vector3.UnitX);
-        mount.Forward = newForward;
-        mount.Up = newUp;
+        float pitchExcess = ComputeExcessPitchInput(pitchNorm);
+        float newPitchRad = Math.Clamp(
+            currentPitchRad + (pitchExcess * MaxPitchSteerRateRadPerSec * dt),
+            -MaxMountPitchRad,
+            MaxMountPitchRad);
 
-        // 2. Compute 3D flight velocity (WASD + Jump ascend toward -gDir + Crouch descend toward +gDir).
+        // 3. Sanitize WASD flight controls (A/D = bank + coordinated yaw turn; W/S = throttle; Shift = sprint boost).
         Vector2 safeMove = moveInput;
         if (!float.IsFinite(safeMove.X) || !float.IsFinite(safeMove.Y))
         {
             safeMove = Vector2.Zero;
         }
+
         float moveSq = safeMove.LengthSquared();
         if (moveSq > 1.0f)
         {
             safeMove /= MathF.Sqrt(moveSq);
+            moveSq = 1.0f;
         }
 
-        float speedScale = (float.IsFinite(requestedMoveSpeed) && requestedMoveSpeed > 0.0f)
-            ? Math.Clamp(requestedMoveSpeed / RadialInput.DefaultMoveSpeed, 0.25f, 3.0f)
+        // Preserve full turn & throttle authority on unit-circle diagonals (e.g. holding W + D simultaneously).
+        float diagScale = (moveSq > 0.98f && MathF.Abs(safeMove.X) > 0.05f && MathF.Abs(safeMove.Y) > 0.05f)
+            ? (1.0f / MathF.Max(MathF.Abs(safeMove.X), MathF.Abs(safeMove.Y)))
             : 1.0f;
+        float turnInput = Math.Clamp(safeMove.X * diagScale, -1.0f, 1.0f);
+        float throttleInput = Math.Clamp(safeMove.Y * diagScale, -1.0f, 1.0f);
 
-        float flightSpeed = DefaultFlightSpeed * speedScale;
-        float climbSpeed = DefaultClimbSpeed * speedScale;
+        float prevBankRad = float.IsFinite(mount.BankAngleRad)
+            ? Math.Clamp(mount.BankAngleRad, -MaxBankAngleRad, MaxBankAngleRad)
+            : 0.0f;
+        float targetBankRad = turnInput * MaxBankAngleRad;
+        float bankBlend = 1.0f - MathF.Exp(-BankResponseRate * dt);
+        float newBankRad = prevBankRad + ((targetBankRad - prevBankRad) * bankBlend);
+        if (MathF.Abs(turnInput) < 1e-4f && MathF.Abs(newBankRad) < 1e-4f)
+        {
+            newBankRad = 0.0f;
+        }
 
+        // Coordinated horizontal yaw turn proportional to bank angle.
+        float turnAuthority = MaxBankAngleRad > 1e-5f ? (newBankRad / MaxBankAngleRad) : turnInput;
+        float deltaYaw = MaxYawTurnRateRadPerSec * turnAuthority * dt;
+        Vector3 newFlatFwd = (flatFwd * MathF.Cos(deltaYaw)) + (unbankedRight * MathF.Sin(deltaYaw));
+        newFlatFwd = SanitizeTangent(newFlatFwd, localGravityUp, flatFwd);
+        Vector3 newUnbankedRight = SanitizeUnit(Vector3.Cross(localGravityUp, newFlatFwd), unbankedRight);
+
+        // Reconstruct 3D pitched forward and banked up vector.
+        Vector3 newForward = Vector3.Normalize((newFlatFwd * MathF.Cos(newPitchRad)) + (localGravityUp * MathF.Sin(newPitchRad)));
+        Vector3 baseUp = SanitizeTangent(localGravityUp, newForward, oldUp);
+        Vector3 newUp = Vector3.Normalize((baseUp * MathF.Cos(newBankRad)) + (newUnbankedRight * MathF.Sin(newBankRad)));
+
+        mount.Forward = newForward;
+        mount.Up = newUp;
+        mount.BankAngleRad = newBankRad;
+        mount.PitchAngleRad = newPitchRad;
+
+        // 4. Throttle & sprint boost (W accelerates, S decelerates to MinCruiseGlideSpeed, Shift engages sprint).
+        bool isSprint = sprintBoost || (float.IsFinite(requestedMoveSpeed) && requestedMoveSpeed >= SprintThresholdMoveSpeed);
+        float throttleSpeed = float.IsFinite(mount.ThrottleSpeed) && mount.ThrottleSpeed >= 0.0f
+            ? mount.ThrottleSpeed
+            : 0.0f;
+
+        if (throttleInput < -0.05f)
+        {
+            // S: decelerate smoothly down to gentle minimum cruise glide speed (never stall to 0 or reverse).
+            throttleSpeed = MathF.Max(
+                MinCruiseGlideSpeed,
+                throttleSpeed - (ThrottleDecelRate * MathF.Abs(throttleInput) * dt));
+        }
+        else if (isSprint)
+        {
+            // Shift: engage sprint boost up to SprintFlightSpeed.
+            throttleSpeed = MathF.Min(
+                SprintFlightSpeed,
+                MathF.Max(throttleSpeed, MinCruiseGlideSpeed) + (SprintAccelRate * dt));
+        }
+        else if (throttleInput > 0.05f)
+        {
+            // W: accelerate forward throttle up to DefaultFlightSpeed (or bleed down from sprint if Shift released).
+            if (throttleSpeed <= DefaultFlightSpeed)
+            {
+                throttleSpeed = MathF.Min(
+                    DefaultFlightSpeed,
+                    throttleSpeed + (ThrottleAccelRate * throttleInput * dt));
+            }
+            else
+            {
+                throttleSpeed = MathF.Max(
+                    DefaultFlightSpeed,
+                    throttleSpeed - (ThrottleDecelRate * 0.65f * dt));
+            }
+        }
+        else
+        {
+            // Neutral W/S without Shift: smoothly reach at least MinCruiseGlideSpeed and bleed excess sprint boost.
+            if (throttleSpeed < MinCruiseGlideSpeed)
+            {
+                throttleSpeed = MathF.Min(MinCruiseGlideSpeed, throttleSpeed + (ThrottleAccelRate * dt));
+            }
+            else if (throttleSpeed > DefaultFlightSpeed)
+            {
+                throttleSpeed = MathF.Max(DefaultFlightSpeed, throttleSpeed - (ThrottleDecelRate * 0.65f * dt));
+            }
+        }
+
+        mount.ThrottleSpeed = throttleSpeed;
+
+        // 5. Compute 3D flight velocity along mount.Forward plus optional Space/Ctrl vertical climb/descend assist.
         float climbInput = (jumpAscend ? 1.0f : 0.0f) - (crouchDescend ? 1.0f : 0.0f);
-        Vector3 wishVel =
-            (newForward * (safeMove.Y * flightSpeed)) +
-            (right * (safeMove.X * flightSpeed)) +
-            (localGravityUp * (climbInput * climbSpeed));
+        Vector3 wishVel = (newForward * throttleSpeed) + (localGravityUp * (climbInput * DefaultClimbSpeed));
 
-        bool hasControlInput = moveSq > 1e-5f || MathF.Abs(climbInput) > 0.5f;
-        float response = hasControlInput ? (1.0f - MathF.Exp(-10.0f * dt)) : (1.0f - MathF.Exp(-7.5f * dt));
+        float response = 1.0f - MathF.Exp(-12.0f * dt);
         Vector3 vel = Vector3.Lerp(mount.Velocity, wishVel, response);
         if (!IsFinite(vel))
         {
             vel = wishVel;
         }
-        if (!hasControlInput && vel.LengthSquared() < 1e-4f)
-        {
-            vel = Vector3.Zero;
-        }
 
         mount.Velocity = vel;
 
-        // 3. Sub-stepped 3D integration & smooth SDF collision so we never tunnel into shell or planetoids.
+        // 6. Sub-stepped 3D integration & smooth SDF collision so we never tunnel into shell or planetoids.
         Vector3 delta = vel * dt;
         float dist = delta.Length();
         int subSteps = Math.Max(1, (int)MathF.Ceiling(dist / (MountRadius * 0.5f)));
@@ -279,17 +427,18 @@ public static class RadialFlyingMount
             ResolveMountTerrainCollision(world, in sdfEvaluator, ref mount);
         }
 
-        // 4. Stamina & WingPhase animation update.
-        if (jumpAscend)
+        // 7. Stamina & WingPhase animation update.
+        if (isSprint || jumpAscend)
         {
-            mount.Stamina = MathF.Max(0.0f, mount.Stamina - (2.5f * dt));
+            float drain = (isSprint ? 3.5f : 0.0f) + (jumpAscend ? 2.5f : 0.0f);
+            mount.Stamina = MathF.Max(0.0f, mount.Stamina - (drain * dt));
         }
         else
         {
             mount.Stamina = MathF.Min(DefaultMaxStamina, mount.Stamina + (10.0f * dt));
         }
 
-        float flapFreq = hasControlInput ? (jumpAscend ? 11.5f : 9.0f) : 6.5f;
+        float flapFreq = isSprint ? 13.0f : (jumpAscend ? 11.5f : (throttleSpeed > MinCruiseGlideSpeed + 2.0f ? 9.0f : 6.5f));
         mount.WingPhase = (mount.WingPhase + (dt * flapFreq)) % (MathF.PI * 2.0f);
     }
 

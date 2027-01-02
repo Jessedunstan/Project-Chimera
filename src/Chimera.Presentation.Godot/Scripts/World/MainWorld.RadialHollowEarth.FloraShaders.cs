@@ -17,15 +17,17 @@ public partial class MainWorld
     private static readonly StringName UniformEmissionEnergy = new("u_emission_energy");
     private static readonly StringName UniformSeasonShed = new("u_season_shed");
 
-    private static ShaderMaterial CreateRadialBarkShaderMaterial()
+    private ShaderMaterial CreateRadialBarkShaderMaterial()
     {
-        return new ShaderMaterial
+        var mat = new ShaderMaterial
         {
             Shader = new Shader
             {
                 Code = """
                     shader_type spatial;
                     render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley;
+                    #include "res://Shaders/bump_lod.gdshaderinc"
+                    uniform vec3 u_sphere_center = vec3(0.0);
                     uniform float u_season_shed : hint_range(0.0, 1.0) = 0.0;
                     varying vec4 v_uv12;
                     varying vec3 v_local_pos;
@@ -205,6 +207,10 @@ public partial class MainWorld
                         bark_col = mix(bark_col, bark_col * vec3(0.42, 0.34, 0.25), palm_crevice * (1.0 - is_bio_stalk) * 0.78);
                         float brown_w = season_brown * mix(0.45, 0.85, w_palm_trunk) * (1.0 - is_bio_stalk);
                         bark_col = mix(bark_col, vec3(0.46, 0.33, 0.18) * cavity_shade, brown_w);
+                        vec3 bark_to_sun = u_sphere_center - v_world_pos;
+                        vec3 bark_sun_dir = dot(bark_to_sun, bark_to_sun) > 1.0 ? normalize(bark_to_sun) : vec3(0.40, 0.84, 0.36);
+                        float bark_dapple = eval_canopy_light_glyph(v_world_pos, bark_sun_dir, 0.85 * (1.0 - is_bio_stalk * 0.65));
+                        bark_col *= mix(1.0, bark_dapple, 0.72);
                         ALBEDO = bark_col;
                         EMISSION = COLOR.rgb * (0.14 * is_bio_stalk * (0.65 + 0.35 * furrow01));
                         ROUGHNESS = mix(mix(0.95, 0.78, furrow01), 0.48, is_bio_stalk);
@@ -214,6 +220,13 @@ public partial class MainWorld
                     """
             }
         };
+        mat.SetShaderParameter(UniformSphereCenter, new GVector3(
+            _radialHollowConfig.SphereCenter.X,
+            _radialHollowConfig.SphereCenter.Y,
+            _radialHollowConfig.SphereCenter.Z));
+        PatchRadialGrassShaderOnce();
+        PatchRadialCanopyTier2ShaderOnce();
+        return mat;
     }
 
     private ShaderMaterial CreateRadialCanopyShaderMaterial(GVector3 sphereCenter)
@@ -225,9 +238,11 @@ public partial class MainWorld
                 Code = """
                     shader_type spatial;
                     render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley;
+                    #include "res://Shaders/bump_lod.gdshaderinc"
                     uniform vec3 u_sphere_center = vec3(0.0);
                     uniform float u_season_shed : hint_range(0.0, 1.0) = 0.0;
                     varying vec3 v_local_pos;
+                    varying vec3 v_world_pos;
                     varying vec3 v_world_n;
                     varying vec3 v_radial_up;
                     varying vec3 v_tang_view;
@@ -269,6 +284,7 @@ public partial class MainWorld
                         float edge_w = smoothstep(0.15, 0.95, length(VERTEX.xz));
                         wpos += (ta * sin(TIME * 1.45 + v_inst_phase + VERTEX.x * 0.9) + tb * cos(TIME * 1.15 + v_inst_phase * 1.3 + VERTEX.z * 0.9)) * (0.045 * edge_w);
                         VERTEX = (inverse(MODEL_MATRIX) * vec4(wpos, 1.0)).xyz;
+                        v_world_pos = wpos;
                         v_world_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
                         vec3 n = normalize(NORMAL);
                         vec3 up_ref = abs(n.y) < 0.92 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
@@ -297,9 +313,14 @@ public partial class MainWorld
                         float brown_t = clamp(max(u_season_shed * (0.42 + 0.72 * bottom_frond), v_inst_brown * (0.45 + 0.65 * bottom_frond)), 0.0, 1.0);
                         vec3 dry_frond_col = mix(vec3(0.56, 0.42, 0.20), vec3(0.38, 0.26, 0.13), 1.0 - f1 * 0.75);
                         vec3 base_albedo = mix(COLOR.rgb * cavity_ao * 0.96, dry_frond_col * cavity_ao, brown_t);
+                        vec3 canopy_to_sun = u_sphere_center - v_world_pos;
+                        vec3 canopy_sun_dir = dot(canopy_to_sun, canopy_to_sun) > 1.0 ? normalize(canopy_to_sun) : normalize(v_radial_up);
+                        float canopy_glyph = eval_canopy_light_glyph(v_world_pos, canopy_sun_dir, 0.90);
+                        float canopy_beam01 = clamp((canopy_glyph - 0.28) / 0.84, 0.0, 1.0);
 
-                        ALBEDO = base_albedo;
-                        EMISSION = ((COLOR.rgb * 0.05) + bio_glow_tint * (under_mask * (0.38 + 0.42 * (1.0 - f1)) * pulse)) * (1.0 - brown_t * 0.85);
+                        ALBEDO = base_albedo * mix(0.76, 1.12, canopy_beam01);
+                        BACKLIGHT = base_albedo * vec3(1.04, 1.24, 0.56) * mix(0.28, 0.86, canopy_beam01) * (1.0 - brown_t * 0.85);
+                        EMISSION = ((COLOR.rgb * 0.05 * mix(0.65, 1.22, canopy_beam01)) + bio_glow_tint * (under_mask * (0.38 + 0.42 * (1.0 - f1)) * pulse)) * (1.0 - brown_t * 0.85);
                         ROUGHNESS = mix(mix(0.86, 0.68, 1.0 - f1), 0.92, brown_t);
                         SPECULAR = mix(0.16, 0.08, brown_t);
                     }
@@ -308,6 +329,7 @@ public partial class MainWorld
         };
         mat.SetShaderParameter(UniformSphereCenter, sphereCenter);
         _radialCanopyMaterial = mat;
+        PatchRadialGrassShaderOnce();
         return mat;
     }
 
@@ -513,7 +535,7 @@ public partial class MainWorld
         };
     }
 
-    private static ShaderMaterial CreateRadialLeafCardShaderMaterial(GVector3 sphereCenter)
+    private ShaderMaterial CreateRadialLeafCardShaderMaterial(GVector3 sphereCenter)
     {
         var mat = new ShaderMaterial
         {
@@ -522,12 +544,15 @@ public partial class MainWorld
                 Code = """
                     shader_type spatial;
                     render_mode blend_mix, depth_draw_opaque, cull_disabled, diffuse_burley;
+                    #include "res://Shaders/bump_lod.gdshaderinc"
                     uniform vec3 u_sphere_center = vec3(0.0);
+                    uniform float u_season_shed : hint_range(0.0, 1.0) = 0.0;
                     varying vec3 v_sphere_view_n;
                     varying vec3 v_sphere_world_n;
                     varying vec3 v_world_pos;
                     varying vec3 v_radial_up;
                     varying float v_phase;
+                    varying float v_inst_brown;
 
                     vec2 hash22_l(vec2 p) {
                         p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
@@ -584,9 +609,13 @@ public partial class MainWorld
                         float sss = pow(clamp(dot(normalize(-VIEW), sun_view), 0.0, 1.0), 2.8) * (0.55 + 0.45 * (1.0 - vor.x));
                         float under_bio = smoothstep(0.25, -0.45, dot(normalize(v_sphere_world_n), normalize(v_radial_up)));
                         vec3 bio_tint = mix(vec3(0.10, 0.80, 0.86), vec3(0.72, 0.24, 0.96), smoothstep(0.18, 0.46, COLOR.r));
-                        ALBEDO = COLOR.rgb * mix(0.84, 1.14, 1.0 - vor.x);
-                        BACKLIGHT = COLOR.rgb * vec3(1.10, 1.35, 0.62) * 0.72;
-                        EMISSION = COLOR.rgb * vec3(0.45, 0.74, 0.26) * (sss * 0.78) + bio_tint * (under_bio * 0.38);
+                        vec3 lc_to_sun = u_sphere_center - v_world_pos;
+                        vec3 lc_sun_dir = dot(lc_to_sun, lc_to_sun) > 1.0 ? normalize(lc_to_sun) : normalize(v_radial_up);
+                        float lc_glyph = eval_canopy_light_glyph(v_world_pos, lc_sun_dir, 0.88);
+                        float lc_beam01 = clamp((lc_glyph - 0.28) / 0.84, 0.0, 1.0);
+                        ALBEDO = COLOR.rgb * mix(0.84, 1.14, 1.0 - vor.x) * mix(0.78, 1.10, lc_beam01);
+                        BACKLIGHT = COLOR.rgb * vec3(1.10, 1.35, 0.62) * mix(0.32, 0.92, lc_beam01);
+                        EMISSION = COLOR.rgb * vec3(0.45, 0.74, 0.26) * (sss * 0.78 * mix(0.55, 1.25, lc_beam01)) + bio_tint * (under_bio * 0.38);
                         ROUGHNESS = 0.68;
                         SPECULAR = 0.20;
                     }
@@ -594,10 +623,12 @@ public partial class MainWorld
             }
         };
         mat.SetShaderParameter(UniformSphereCenter, sphereCenter);
+        PatchRadialGrassShaderOnce();
+        PatchRadialCanopyTier2ShaderOnce();
         return mat;
     }
 
-    private static ShaderMaterial CreateUpgradedRadialLeafCardShaderMaterial(GVector3 sphereCenter)
+    private ShaderMaterial CreateUpgradedRadialLeafCardShaderMaterial(GVector3 sphereCenter)
     {
         var mat = new ShaderMaterial
         {
@@ -606,6 +637,7 @@ public partial class MainWorld
                 Code = """
                     shader_type spatial;
                     render_mode blend_mix, depth_draw_opaque, cull_disabled, diffuse_burley;
+                    #include "res://Shaders/bump_lod.gdshaderinc"
                     uniform vec3 u_sphere_center = vec3(0.0);
                     uniform float u_season_shed : hint_range(0.0, 1.0) = 0.0;
                     varying vec3 v_sphere_view_n;
@@ -685,9 +717,13 @@ public partial class MainWorld
                         float brown_frond = clamp(v_inst_brown * mix(1.0, 0.38, up_sun) * (0.55 + 0.45 * tip_t), 0.0, 1.0);
                         vec3 dry_frond_col = mix(vec3(0.42, 0.30, 0.15), vec3(0.62, 0.47, 0.22), tip_t + vein * 0.20);
                         vec3 final_leaf_col = mix(mix(olive_shadow, leaf_col, 0.35 + 0.65 * up_sun), dry_frond_col, brown_frond);
-                        ALBEDO = final_leaf_col;
-                        BACKLIGHT = mix(leaf_col * vec3(1.06, 1.28, 0.56) * 0.68, dry_frond_col * 0.35, brown_frond);
-                        EMISSION = mix(leaf_col * vec3(0.36, 0.58, 0.14) * (rim_glow * 0.45), COLOR.rgb * 0.18, is_cool_bio * 0.5) * (1.0 - brown_frond * 0.85);
+                        vec3 lc_to_sun = u_sphere_center - v_world_pos;
+                        vec3 lc_sun_dir = dot(lc_to_sun, lc_to_sun) > 1.0 ? normalize(lc_to_sun) : normalize(v_radial_up);
+                        float lc_glyph = eval_canopy_light_glyph(v_world_pos, lc_sun_dir, 0.88 * (1.0 - brown_frond * 0.45));
+                        float lc_beam01 = clamp((lc_glyph - 0.28) / 0.84, 0.0, 1.0);
+                        ALBEDO = final_leaf_col * mix(0.78, 1.10, lc_beam01);
+                        BACKLIGHT = mix(leaf_col * vec3(1.06, 1.28, 0.56) * mix(0.32, 0.88, lc_beam01), dry_frond_col * 0.35, brown_frond);
+                        EMISSION = mix(leaf_col * vec3(0.36, 0.58, 0.14) * (rim_glow * 0.45 * mix(0.55, 1.25, lc_beam01)), COLOR.rgb * 0.18, is_cool_bio * 0.5) * (1.0 - brown_frond * 0.85);
                         ROUGHNESS = mix(mix(0.74, 0.50, clamp(tip_t * 0.8 + vein * 0.2, 0.0, 1.0)), 0.90, brown_frond);
                         SPECULAR = mix(0.20, 0.08, brown_frond);
                     }
@@ -695,6 +731,8 @@ public partial class MainWorld
             }
         };
         mat.SetShaderParameter(UniformSphereCenter, sphereCenter);
+        PatchRadialGrassShaderOnce();
+        PatchRadialCanopyTier2ShaderOnce();
         return mat;
     }
 
@@ -992,8 +1030,101 @@ public partial class MainWorld
         }
     };
 
-    private static void UpgradeRadialCreatureShaderOnce(MultiMeshInstance3D? inst, ref ulong upgradedId)
+    private ulong _upgradedGrassShaderId;
+    private ulong _upgradedTier2CanopyShaderId;
+
+    private void PatchRadialGrassShaderOnce()
     {
+        ShaderMaterial? gm = _radialGrassLod0Mat ?? _radialGrassLod1Mat ?? _radialGrassLod2Mat;
+        if (gm?.Shader == null) return;
+        ulong sid = gm.Shader.GetInstanceId();
+        if (sid == _upgradedGrassShaderId) return;
+        _upgradedGrassShaderId = sid;
+
+        string code = gm.Shader.Code.Replace("\r\n", "\n");
+        if (code.Contains("eval_grass_mid_self_shadow", StringComparison.Ordinal)) return;
+
+        const string renderModeAnchor = "render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;";
+        const string shadingTarget =
+            "    ALBEDO = blade_col * root_ao * gust_bright;\n" +
+            "    AO = root_ao;\n" +
+            "    BACKLIGHT = blade_col * mix(0.82, 0.36, aa_dist) * (0.42 + 0.58 * t);";
+        if (!code.Contains(renderModeAnchor, StringComparison.Ordinal) ||
+            !code.Contains(shadingTarget, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        code = code.Replace(
+            renderModeAnchor,
+            renderModeAnchor + "\n#include \"res://Shaders/bump_lod.gdshaderinc\"",
+            StringComparison.Ordinal);
+        code = code.Replace(
+            shadingTarget,
+            """
+                vec3 grass_sun_to = u_sphere_center - v_world_pos;
+                vec3 grass_sun_dir = (u_is_radial > 0.5 && dot(grass_sun_to, grass_sun_to) > 1.0)
+                    ? normalize(grass_sun_to)
+                    : (dot(u_sun_dir, u_sun_dir) > 1e-6 ? normalize(u_sun_dir) : vec3(0.40, 0.84, 0.36));
+                float mid_grass_w = smoothstep(14.0, 18.0, cam_dist) * (1.0 - smoothstep(52.0, 60.0, cam_dist));
+                float mid_self_shadow = (mid_grass_w > 0.005)
+                    ? mix(1.0, eval_grass_mid_self_shadow(v_world_pos, grass_sun_dir, t), mid_grass_w)
+                    : 1.0;
+                float forest_density_grass = clamp(mix(0.88, 0.32, clamp(v_inst.r, 0.0, 1.0)) * (1.0 - smoothstep(85.0, 145.0, cam_dist) * 0.45), 0.0, 1.0);
+                float canopy_glyph = eval_canopy_light_glyph(v_world_pos, grass_sun_dir, forest_density_grass);
+                float total_grass_shade = mid_self_shadow * canopy_glyph;
+                ALBEDO = blade_col * root_ao * gust_bright * total_grass_shade;
+                AO = clamp(root_ao * mid_self_shadow, 0.28, 1.0);
+                BACKLIGHT = blade_col * mix(0.82, 0.36, aa_dist) * (0.42 + 0.58 * t) * canopy_glyph;
+            """.Replace("\r\n", "\n"),
+            StringComparison.Ordinal);
+        gm.Shader.Code = code;
+    }
+
+    private void PatchRadialCanopyTier2ShaderOnce()
+    {
+        if (_radialCanopyMaterial?.Shader == null) return;
+        ulong sid = _radialCanopyMaterial.Shader.GetInstanceId();
+        if (sid == _upgradedTier2CanopyShaderId) return;
+        _upgradedTier2CanopyShaderId = sid;
+
+        string code = _radialCanopyMaterial.Shader.Code.Replace("\r\n", "\n");
+        if (code.Contains("eval_canopy_light_glyph", StringComparison.Ordinal)) return;
+
+        const string renderModeAnchor = "render_mode depth_draw_opaque, cull_disabled, diffuse_burley;";
+        const string shadingTarget =
+            "        ALBEDO = col;\n" +
+            "        BACKLIGHT = col * mix(vec3(0.94, 0.92, 1.18), vec3(1.04, 1.24, 0.56), is_green) * (0.62 * (1.0 - is_twig));\n" +
+            "        EMISSION = col * mix(vec3(0.68, 0.52, 1.05), vec3(0.36, 0.60, 0.18), is_green) * (sss * 0.24);";
+        if (!code.Contains(renderModeAnchor, StringComparison.Ordinal) ||
+            !code.Contains(shadingTarget, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        code = code.Replace(
+            renderModeAnchor,
+            renderModeAnchor + "\n#include \"res://Shaders/bump_lod.gdshaderinc\"",
+            StringComparison.Ordinal);
+        code = code.Replace(
+            shadingTarget,
+            """
+                    vec3 canopy_to_sun = u_sphere_center - v_world_pos;
+                    vec3 canopy_sun_dir = dot(canopy_to_sun, canopy_to_sun) > 1.0 ? normalize(canopy_to_sun) : normalize(v_radial_up);
+                    float canopy_glyph = eval_canopy_light_glyph(v_world_pos, canopy_sun_dir, 0.90);
+                    float canopy_beam01 = clamp((canopy_glyph - 0.28) / 0.84, 0.0, 1.0);
+                    ALBEDO = col * mix(0.78, 1.10, canopy_beam01);
+                    BACKLIGHT = col * mix(vec3(0.94, 0.92, 1.18), vec3(1.04, 1.24, 0.56), is_green) * (mix(0.28, 0.88, canopy_beam01) * (1.0 - is_twig));
+                    EMISSION = col * mix(vec3(0.68, 0.52, 1.05), vec3(0.36, 0.60, 0.18), is_green) * (sss * 0.24 * mix(0.65, 1.22, canopy_beam01));
+            """.Replace("\r\n", "\n"),
+            StringComparison.Ordinal);
+        _radialCanopyMaterial.Shader.Code = code;
+    }
+
+    private void UpgradeRadialCreatureShaderOnce(MultiMeshInstance3D? inst, ref ulong upgradedId)
+    {
+        PatchRadialGrassShaderOnce();
+        PatchRadialCanopyTier2ShaderOnce();
         if (inst == null || !IsInstanceValid(inst) || inst.MaterialOverride is not ShaderMaterial sm || sm.Shader == null) return;
         ulong id = sm.GetInstanceId();
         if (id == upgradedId) return;
@@ -1027,6 +1158,8 @@ public partial class MainWorld
 
     private void UpgradeRadialSkyMantaShaderOnce()
     {
+        PatchRadialGrassShaderOnce();
+        PatchRadialCanopyTier2ShaderOnce();
         if (_radialSkyMantaInst == null || !IsInstanceValid(_radialSkyMantaInst) || _radialSkyMantaInst.MaterialOverride is not ShaderMaterial sm || sm.Shader == null) return;
         ulong id = sm.GetInstanceId();
         if (id == _upgradedMantaMatId) return;
@@ -1050,6 +1183,8 @@ public partial class MainWorld
 
     private void UpgradeRadialSporeMoteShaderOnce(GVector3 sphereCenter)
     {
+        PatchRadialGrassShaderOnce();
+        PatchRadialCanopyTier2ShaderOnce();
         if (_radialSporeMoteInst == null || !IsInstanceValid(_radialSporeMoteInst) || _radialSporeMoteInst.MaterialOverride is not ShaderMaterial sm || sm.Shader == null) return;
         ulong id = sm.GetInstanceId();
         if (id != _upgradedSporeMoteMatId)
@@ -1080,6 +1215,8 @@ public partial class MainWorld
 
     private void PatchRadialVineShaderOnce()
     {
+        PatchRadialGrassShaderOnce();
+        PatchRadialCanopyTier2ShaderOnce();
         if (_radialHangingVineMultiMeshInst == null || !IsInstanceValid(_radialHangingVineMultiMeshInst) || _radialHangingVineMultiMeshInst.MaterialOverride is not ShaderMaterial sm || sm.Shader == null) return;
         ulong id = sm.GetInstanceId();
         if (id == _upgradedVineMatId) return;

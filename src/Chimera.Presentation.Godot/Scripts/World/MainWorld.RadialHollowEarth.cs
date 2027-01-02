@@ -75,6 +75,7 @@ public partial class MainWorld
     private bool _autoCaptureRadialHollowEarthProof;
     private bool _autoCaptureRadialFlightDigProof;
     private bool _radialHollowInitialized;
+    private bool _radialEnvQualityConfigured;
     private bool _radialOverworldIsolationApplied;
     private bool _radialOverworldIsolationDirty = true;
     private bool _radialOverworldIsolationWasStandalone;
@@ -310,6 +311,7 @@ public partial class MainWorld
             _radialFloraCullDirty = true;
             _radialFloraLastRecenterMs = 0;
             _radialVisualNodesInitialized = false;
+            _radialEnvQualityConfigured = false;
             _floraFxNodesInitialized = false;
             _grassAndDetailNodesInitialized = false;
             _grassUniformsInitialized = false;
@@ -439,18 +441,36 @@ public partial class MainWorld
                 lbl.Modulate = new GColor(0.0f, 0.0f, 0.0f, 0.0f);
             }
         }
-        DisableExpensiveHollowEarthEnvPasses();
+        ConfigureLightweightHollowEarthEnvPasses();
     }
 
-    private void DisableExpensiveHollowEarthEnvPasses()
+    private void ConfigureLightweightHollowEarthEnvPasses()
     {
         if (_worldEnvironment?.Environment is not { } env) return;
-        env.SsaoEnabled = false;
+        env.SsaoEnabled = true;
+        env.SsaoRadius = 1.2f;
+        env.SsaoIntensity = 0.85f;
         env.SsilEnabled = false;
         env.SsrEnabled = false;
         env.SdfgiEnabled = false;
-        env.VolumetricFogEnabled = false;
-        env.GlowEnabled = false;
+        env.VolumetricFogEnabled = true;
+        env.VolumetricFogLength = 96.0f;
+        env.VolumetricFogDetailSpread = 2.0f;
+        env.VolumetricFogTemporalReprojectionEnabled = true;
+        env.GlowEnabled = true;
+        if (!_radialEnvQualityConfigured)
+        {
+            _radialEnvQualityConfigured = true;
+            RenderingServer.EnvironmentSetSsaoQuality(RenderingServer.EnvironmentSsaoQuality.VeryLow, true, 0.5f, 2, 16.0f, 96.0f);
+            RenderingServer.EnvironmentSetVolumetricFogVolumeSize(48, 32);
+            RenderingServer.EnvironmentSetVolumetricFogFilterActive(false);
+            RenderingServer.EnvironmentGlowSetUseBicubicUpscale(false);
+            RenderingServer.DirectionalShadowAtlasSetSize(1024, true);
+            if (GetViewport() is { } vp)
+            {
+                vp.PositionalShadowAtlasSize = 1024;
+            }
+        }
     }
 
     private bool TryHandleRadialHollowEarthMouseInput(InputEventMouseButton mb, Camera3D cam)
@@ -584,8 +604,11 @@ public partial class MainWorld
             }
         }
 
+        _radialRenderPlayerPos = snap.PlayerBody.Position;
         long rProfT = _logFrameSections ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         int uploadedCount = ProcessRadialChunkEvictionsAndUploadsWithBudget(uploadCount);
+        UpdateRadialChunkShadowTiers(snap.PlayerBody.Position);
+        UpdateRadialOceanReflectionProbes(snap.PlayerBody.Position, snap.PlayerSun.DirectionToSun);
         rProfT = MarkFrameSection(FrameSection.RadialUploads, rProfT);
 
         if (_radialDragonSunLight != null && IsInstanceValid(_radialDragonSunLight))
@@ -657,7 +680,7 @@ public partial class MainWorld
 
         if (_worldEnvironment?.Environment is { } env)
         {
-            DisableExpensiveHollowEarthEnvPasses();
+            ConfigureLightweightHollowEarthEnvPasses();
             env.TonemapMode = global::Godot.Environment.ToneMapper.Aces;
             env.TonemapExposure = 0.92f;
             env.GlowHdrThreshold = 1.25f;

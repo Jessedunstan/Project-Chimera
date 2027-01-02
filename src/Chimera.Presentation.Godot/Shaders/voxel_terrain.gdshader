@@ -920,9 +920,28 @@ void fragment() {
         // 5. Cloud shadows: the real cloud deck projected along the sun direction (they drift with the wind).
         // A cloud shadow only takes away sunlight: a face that is turned away from the sun gets no cloud darkening
         // (before, those faces were darkened twice, by the missing sun and by the cloud, and showed as navy patches).
-        float cloud_shade = cloud_shadow_at(v_world_position) * smoothstep(0.0, 0.25, dot(world_n, normalize(u_sun_direction)));
+        float sun_facing = smoothstep(0.0, 0.25, dot(world_n, normalize(u_sun_direction)));
+        float cloud_shade = cloud_shadow_at(v_world_position) * sun_facing;
         base_color *= mix(1.04, 0.68, cloud_shade);
         base_color = mix(base_color, base_color * vec3(0.90, 0.95, 1.08), cloud_shade * 0.5);
+
+        // 5b. Forest floor dappled sunlight & tree-crown shadows via deterministic canopy light-glyphs (zero shadow-map draw calls).
+        float forest_floor_density = clamp(
+            w_soil * (0.42 + 0.58 * turf_w)
+            * (1.0 - snow_w)
+            * (1.0 - white_sand_w)
+            * (1.0 - smoothstep(0.45, 0.88, dryness))
+            * smoothstep(0.40, 0.85, world_n.y)
+            * smoothstep(0.22, 0.72, macro_biome * 0.52 + macro_meadow * 0.48),
+            0.0, 1.0) * sun_facing;
+        if (forest_floor_density > 0.001) {
+            float canopy_glyph = eval_canopy_light_glyph(v_world_position, u_sun_direction, forest_floor_density);
+            float crown_shadow_t = clamp((1.0 - canopy_glyph) / 0.72, 0.0, 1.0);
+            float sunbeam_t = clamp((canopy_glyph - 1.0) / 0.12, 0.0, 1.0);
+            base_color *= canopy_glyph;
+            base_color = mix(base_color, base_color * vec3(0.86, 0.96, 1.02), crown_shadow_t * 0.42);
+            base_color = mix(base_color, base_color * vec3(1.06, 1.02, 0.88), sunbeam_t * 0.45);
+        }
 
         // 6. Aerial perspective: cool blue-violet haze that grows with distance (depth separation, no whiteout).
         base_color = apply_aerial_haze(base_color, cam_dist, v_world_position.y, u_sea_level_y);
@@ -989,6 +1008,14 @@ void fragment() {
         float snow_w_g = smoothstep(0.25, 0.55, snow_thermal_g * smoothstep(u_snow_shed_cos, u_snow_hold_cos, ny) + (macro_meadow - 0.5) * 0.3);
         base_color = mix(base_color, mix(vec3(0.72, 0.80, 0.93), vec3(0.90, 0.93, 0.97), mid_tuft), snow_w_g);
         mat_roughness = mix(mat_roughness, 0.58, snow_w_g);
+
+        float sun_facing_g = smoothstep(0.0, 0.25, dot(world_n, normalize(u_sun_direction)));
+        float forest_floor_g = (is_soil || has_grass_turf)
+            ? clamp((0.35 + 0.65 * clamp(flora_growth, 0.0, 1.0)) * (1.0 - snow_w_g) * (1.0 - white_sand_w) * smoothstep(0.40, 0.85, ny) * smoothstep(0.22, 0.74, macro_meadow) * trop_humidity_g, 0.0, 1.0) * sun_facing_g
+            : 0.0;
+        if (forest_floor_g > 0.001) {
+            base_color *= eval_canopy_light_glyph(v_world_position, u_sun_direction, forest_floor_g);
+        }
     }
     else if (!is_architectural && abs(v_normal.y) < 0.7 && !is_wood && !is_adamantine && !is_bioluminescent) {
         // Subterranean rock cliff strata banding + multi-octave normal perturbation without surface grass fringe

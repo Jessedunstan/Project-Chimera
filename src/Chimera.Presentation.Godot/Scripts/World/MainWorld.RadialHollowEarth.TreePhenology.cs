@@ -1,6 +1,7 @@
 using System;
 using Chimera.Core.Ecology;
 using Chimera.Core.HollowEarthRadial;
+using Chimera.Core.Macro.Materials;
 using Godot;
 using GColor = Godot.Color;
 using GVector3 = Godot.Vector3;
@@ -44,6 +45,7 @@ public partial class MainWorld
 
     private readonly byte[] _phenologySlotSelectedScratch = new byte[20480];
     private readonly FallenFrondDropEvent[] _workerDropDrainScratch = new FallenFrondDropEvent[TreeGrowthAndPhenologyEngine.MaxDropEvents];
+    private readonly TreeTensileSnapEvent[] _workerSnapDrainScratch = new TreeTensileSnapEvent[TreeGrowthAndPhenologyEngine.MaxSnapEvents];
     private readonly FallenFrondDropEvent[] _seedWarmupDropBuffer = new FallenFrondDropEvent[MaxPhenologyQueuedDropEvents];
     private readonly FallenFrondDropEvent[] _mainDropDrainScratch = new FallenFrondDropEvent[MaxPhenologyQueuedDropEvents];
     private readonly FallenFrondDropEvent[] _queuedFallenFrondEvents = new FallenFrondDropEvent[MaxPhenologyQueuedDropEvents];
@@ -144,12 +146,20 @@ public partial class MainWorld
             float hFrac = (h & 0xFFFFUL) / 65535.0f;
             float warmupRate = isPalm ? (12.0f + hFrac * 10.0f) : 0.0f;
 
+            MaterialId woodMat = slot.Archetype switch
+            {
+                RadialFloraArchetype.AlpineConiferPine => MaterialId.WoodPine,
+                RadialFloraArchetype.GiantRedwoodSpire => MaterialId.WoodRedwood,
+                _ => MaterialId.WoodOak
+            };
+
             int treeIdx = engine.RegisterTree(
                 rootPosition: slot.RootPos,
                 kind: kind,
                 initialHeightMeters: MathF.Max(1.5f, slot.TrunkHeight),
                 initialTrunkRadiusMeters: MathF.Max(0.10f, slot.TrunkRadius),
-                growthRateMultiplier: warmupRate);
+                growthRateMultiplier: warmupRate,
+                woodMaterial: woodMat);
             if (treeIdx < 0 || treeIdx >= TreeGrowthAndPhenologyEngine.MaxTrees) return;
 
             _phenologySlotSelectedScratch[slotIdx] = 1;
@@ -261,21 +271,153 @@ public partial class MainWorld
     }
 
     /// <summary>
-    /// 60Hz worker hook stepped inside <c>StepRadialHollowEarth</c>. Allocates 0 bytes in steady state.
+    /// 60Hz worker hook stepped inside <c>StepRadialHollowEarth</c>. Passes player observer position + forward
+    /// (<see cref="TreeGrowthAndPhenologyEngine.SetPlayerObserver"/>) and wind (<see cref="TreeGrowthAndPhenologyEngine.SetWindVector"/>),
+    /// then drains frond drops and wood-fiber tensile snap events with 0-byte steady-state GC.
     /// </summary>
     private void StepTreePhenologyOnWorker(ulong microTick)
     {
+        SVector3 observerPos = _radialHollowLoop != null
+            ? _radialHollowLoop.PlayerBody.Position
+            : _radialHollowSnapshot.PlayerBody.Position;
+        SVector3 observerFwd;
+        lock (_radialInputLock)
+        {
+            observerFwd = _radialQueuedAimDir;
+        }
+        if (observerFwd.LengthSquared() < 1e-6f && _radialHollowLoop != null)
+        {
+            observerFwd = _radialHollowLoop.PlayerBody.Forward;
+        }
+        if (observerFwd.LengthSquared() < 1e-6f)
+        {
+            observerFwd = SVector3.UnitZ;
+        }
+
+        SVector3 windVec = new(1.8f, 0.0f, 0.6f);
+        if (_snapshotBuffer != null)
+        {
+            windVec = _snapshotBuffer.Current.Environment.WindVelocity;
+        }
+        else if (_weatherEngine != null)
+        {
+            ref readonly var cell = ref _weatherEngine.GetCell(8, 8);
+            windVec = new SVector3(cell.WindSpeedX, 0.0f, cell.WindSpeedZ);
+        }
+
         lock (_treePhenologyLock)
         {
             TreeGrowthAndPhenologyEngine? engine = _treePhenologyEngine;
             if (engine == null) return;
 
+            engine.SetPlayerObserver(observerPos, observerFwd);
+            engine.SetWindVector(windVec);
             engine.Tick(microTick);
+
             int drained = engine.DrainDropEvents(_workerDropDrainScratch);
             for (int i = 0; i < drained; i++)
             {
                 EnqueueFallenFrondDropOnWorkerUnsafe(in _workerDropDrainScratch[i]);
             }
+
+            int snapped = engine.DrainSnapEvents(_workerSnapDrainScratch);
+            for (int i = 0; i < snapped; i++)
+            {
+                ref readonly TreeTensileSnapEvent snapEvt = ref _workerSnapDrainScratch[i];
+                if ((uint)snapEvt.TreeIndex < (uint)TreeGrowthAndPhenologyEngine.MaxTrees)
+                {
+                    int slotIdx = _phenologyTreeToSlotIdx[snapEvt.TreeIndex];
+                    FellRadialTreeAtSnapHeightOnWorkerUnsafe(slotIdx, snapEvt.SnapHeightMeters, windVec);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Thread-safe, 0-byte steady-state GC worker hook invoked when a kinetic strike carves a radial tree trunk
+    /// at normalized height <paramref name="heightNorm"/>. Calls <see cref="TreeGrowthAndPhenologyEngine.CarveTreeVoxelsAtHeight"/>
+    /// and drains <see cref="TreeGrowthAndPhenologyEngine.DrainSnapEvents"/> so the tree snaps and collapses at
+    /// <see cref="TreeTensileSnapEvent.SnapHeightMeters"/> when wood-fiber tensile capacity fails.
+    /// </summary>
+    private bool CarveAndSnapRadialTreeOnWorker(
+        int slotIdx,
+        float heightNorm,
+        float damageFraction01,
+        MaterialId woodMat,
+        SVector3 strikeDir,
+        out float remainingSegmentFraction01,
+        out bool snappedTargetTree,
+        out float snapHeightMeters)
+    {
+        remainingSegmentFraction01 = 1.0f;
+        snappedTargetTree = false;
+        snapHeightMeters = 0.0f;
+        if (slotIdx < 0) return false;
+
+        lock (_treePhenologyLock)
+        {
+            TreeGrowthAndPhenologyEngine? engine = _treePhenologyEngine;
+            if (engine == null) return false;
+
+            int count = Math.Min(engine.TreeCount, TreeGrowthAndPhenologyEngine.MaxTrees);
+            int targetTreeIdx = -1;
+            for (int t = 0; t < count; t++)
+            {
+                if (_phenologyTreeToSlotIdx[t] == slotIdx)
+                {
+                    targetTreeIdx = t;
+                    break;
+                }
+            }
+
+            if (targetTreeIdx < 0 || !engine.TryGetTree(targetTreeIdx, out TreePhenologyState treeState))
+            {
+                return false;
+            }
+
+            float clampedH = Math.Clamp(heightNorm, 0.0f, 1.0f);
+            int segIdx = Math.Clamp((int)MathF.Floor(clampedH * treeState.SegmentCount), 0, Math.Max(0, treeState.SegmentCount - 1));
+            int voxelsRemoved = 1;
+            if (engine.TryGetSegment(targetTreeIdx, segIdx, out TreeTrunkSegmentState segBefore))
+            {
+                voxelsRemoved = Math.Max(1, (int)MathF.Ceiling(segBefore.InitialMicroVoxels * Math.Clamp(damageFraction01, 0.05f, 1.0f)));
+            }
+
+            engine.CarveTreeVoxelsAtHeight(targetTreeIdx, clampedH, voxelsRemoved, woodMat);
+
+            if (engine.TryGetSegment(targetTreeIdx, segIdx, out TreeTrunkSegmentState segAfter) &&
+                segAfter.InitialMicroVoxels > 0)
+            {
+                remainingSegmentFraction01 = Math.Clamp(segAfter.RemainingMicroVoxels / (float)segAfter.InitialMicroVoxels, 0.0f, 1.0f);
+            }
+            else
+            {
+                remainingSegmentFraction01 = 0.0f;
+            }
+
+            int snapped = engine.DrainSnapEvents(_workerSnapDrainScratch);
+            for (int i = 0; i < snapped; i++)
+            {
+                ref readonly TreeTensileSnapEvent snapEvt = ref _workerSnapDrainScratch[i];
+                if (snapEvt.TreeIndex == targetTreeIdx)
+                {
+                    snappedTargetTree = true;
+                    snapHeightMeters = snapEvt.SnapHeightMeters;
+                }
+                else if ((uint)snapEvt.TreeIndex < (uint)TreeGrowthAndPhenologyEngine.MaxTrees)
+                {
+                    int otherSlotIdx = _phenologyTreeToSlotIdx[snapEvt.TreeIndex];
+                    FellRadialTreeAtSnapHeightOnWorkerUnsafe(otherSlotIdx, snapEvt.SnapHeightMeters, strikeDir);
+                }
+            }
+
+            if (!snappedTargetTree && engine.TryGetTree(targetTreeIdx, out TreePhenologyState postState) && postState.HasSnapped != 0)
+            {
+                snappedTargetTree = true;
+                snapHeightMeters = postState.SnapHeightMeters;
+            }
+
+            return true;
         }
     }
 

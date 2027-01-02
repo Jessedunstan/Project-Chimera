@@ -71,6 +71,22 @@ public partial class MainWorld
         AddChild(_worldEnvironment);
     }
 
+    private const float OverworldOceanOrbSunShiftThresholdDeg = 2.0f;
+    private const float OverworldOceanOrbSunShiftThresholdRad = OverworldOceanOrbSunShiftThresholdDeg * (MathF.PI / 180.0f);
+    private const float OverworldOceanOrbSunCosThreshold = 0.99939083f; // cos(2 deg)
+    private const float OverworldOceanOrbWeatherShiftThreshold = 0.08f;
+    private const double OverworldOceanOrbMinBakeIntervalSec = 2.0;
+
+    private ReflectionProbe? _overworldOceanReflectionOrb;
+    private global::Godot.Timer? _overworldOceanReflectionTimer;
+    private Vector3 _lastOceanOrbSunDir = new(float.NaN, 0.0f, 0.0f);
+    private float _lastOceanOrbSunElevRad = float.NaN;
+    private float _lastOceanOrbDayTimeRad = float.NaN;
+    private float _lastOceanOrbCloudDensity = float.NaN;
+    private float _lastOceanOrbPrecip01 = float.NaN;
+    private double _lastOceanOrbBakeTimeSec = double.NegativeInfinity;
+    private bool _overworldOceanOrbPositioned;
+
     private void SetupLighting()
     {
         _sunLight = new DirectionalLight3D
@@ -99,6 +115,122 @@ public partial class MainWorld
             Visible = false
         };
         AddChild(_heroCavernLanternLight);
+
+        SetupOverworldOceanReflectionOrb();
+    }
+
+    private void SetupOverworldOceanReflectionOrb()
+    {
+        float seaY = _config.WaterSeaLevelY != 0 ? _config.WaterSeaLevelY : 56.0f;
+        _overworldOceanReflectionOrb = new ReflectionProbe
+        {
+            Name = "OverworldOceanReflectionOrb",
+            Size = new Vector3(960.0f, 192.0f, 960.0f),
+            BlendDistance = 48.0f,
+            BoxProjection = false,
+            AmbientMode = ReflectionProbe.AmbientModeEnum.Environment,
+            EnableShadows = false,
+            CullMask = 1u, // Layer 1 only: sky, terrain, far-LOD
+            UpdateMode = ReflectionProbe.UpdateModeEnum.Once,
+            Intensity = 1.0f,
+            Position = new Vector3(0.0f, seaY + 2.0f, 0.0f)
+        };
+        AddChild(_overworldOceanReflectionOrb);
+
+        _overworldOceanReflectionTimer = new global::Godot.Timer
+        {
+            Name = "OverworldOceanReflectionOrbTimer",
+            WaitTime = 0.5,
+            OneShot = false,
+            Autostart = true
+        };
+        _overworldOceanReflectionTimer.Timeout += UpdateOverworldOceanReflectionOrb;
+        _overworldOceanReflectionOrb.AddChild(_overworldOceanReflectionTimer);
+    }
+
+    private void UpdateOverworldOceanReflectionOrb()
+    {
+        if (_overworldOceanReflectionOrb == null || !IsInstanceValid(_overworldOceanReflectionOrb))
+        {
+            return;
+        }
+
+        if (IsRadialHollowEarthActive || _currentSurfaceSkyVisibility01 < 0.10f)
+        {
+            if (_overworldOceanReflectionOrb.Visible)
+            {
+                _overworldOceanReflectionOrb.Visible = false;
+            }
+            return;
+        }
+
+        if (!_overworldOceanReflectionOrb.Visible)
+        {
+            _overworldOceanReflectionOrb.Visible = true;
+        }
+
+        bool positionChanged = false;
+        if (_oceanAnchorOrigin.LengthSquared() > 1e-4f)
+        {
+            float seaY = _config.WaterSeaLevelY != 0 ? _config.WaterSeaLevelY : 56.0f;
+            Vector3 targetPos = new(_oceanAnchorOrigin.X, seaY + 2.0f, _oceanAnchorOrigin.Z);
+            if (!_overworldOceanOrbPositioned || _overworldOceanReflectionOrb.Position.DistanceSquaredTo(targetPos) > 16.0f * 16.0f)
+            {
+                _overworldOceanReflectionOrb.Position = targetPos;
+                _overworldOceanOrbPositioned = true;
+                positionChanged = true;
+            }
+        }
+
+        Vector3 sunDir = (_sunLight != null && IsInstanceValid(_sunLight) && DisplayServer.GetName() != "headless")
+            ? _sunLight.GlobalTransform.Basis.Z.Normalized()
+            : new Vector3(
+                MathF.Cos(_worldSunElevationRad) * MathF.Cos(_worldDayTimeRadians),
+                MathF.Sin(_worldSunElevationRad),
+                MathF.Cos(_worldSunElevationRad) * MathF.Sin(_worldDayTimeRadians)).Normalized();
+
+        bool sunShifted = float.IsNaN(_lastOceanOrbSunDir.X)
+            || _lastOceanOrbSunDir.Dot(sunDir) < OverworldOceanOrbSunCosThreshold
+            || MathF.Abs(_worldSunElevationRad - _lastOceanOrbSunElevRad) > OverworldOceanOrbSunShiftThresholdRad
+            || MathF.Abs(_worldDayTimeRadians - _lastOceanOrbDayTimeRad) > OverworldOceanOrbSunShiftThresholdRad;
+
+        float cloudDensity = _cloudRenderer != null ? _cloudRenderer.Coverage : 0.0f;
+        float precip01 = 0.0f;
+        if (_orographicWeatherEngine != null)
+        {
+            lock (_orographicWeatherLock)
+            {
+                ref readonly var cell = ref _orographicWeatherEngine.GetCell(8, 2, 8);
+                cloudDensity = MathF.Max(cloudDensity, cell.CloudDensity);
+                precip01 = Math.Clamp(cell.PrecipitationRateMmHr / 25.0f, 0.0f, 1.0f);
+            }
+        }
+
+        bool weatherShifted = float.IsNaN(_lastOceanOrbCloudDensity)
+            || MathF.Abs(cloudDensity - _lastOceanOrbCloudDensity) >= OverworldOceanOrbWeatherShiftThreshold
+            || MathF.Abs(precip01 - _lastOceanOrbPrecip01) >= OverworldOceanOrbWeatherShiftThreshold;
+
+        if (!positionChanged && !sunShifted && !weatherShifted)
+        {
+            return;
+        }
+
+        double nowSec = Time.GetTicksMsec() * 0.001;
+        if (!positionChanged && !float.IsNaN(_lastOceanOrbSunDir.X) && (nowSec - _lastOceanOrbBakeTimeSec) < OverworldOceanOrbMinBakeIntervalSec)
+        {
+            return;
+        }
+
+        _lastOceanOrbSunDir = sunDir;
+        _lastOceanOrbSunElevRad = _worldSunElevationRad;
+        _lastOceanOrbDayTimeRad = _worldDayTimeRadians;
+        _lastOceanOrbCloudDensity = cloudDensity;
+        _lastOceanOrbPrecip01 = precip01;
+        _lastOceanOrbBakeTimeSec = nowSec;
+
+        // Toggle Always -> Once so Godot's RenderingServer schedules exactly one fresh cubemap bake.
+        _overworldOceanReflectionOrb.UpdateMode = ReflectionProbe.UpdateModeEnum.Always;
+        _overworldOceanReflectionOrb.UpdateMode = ReflectionProbe.UpdateModeEnum.Once;
     }
 
     private void SetupCavernSporeParticles()

@@ -48,6 +48,7 @@ public partial class MainWorld
         public float Bioluminescence01;
         public float Integrity01;
         public float FallProgress01;
+        public float SnapHeightMeters;
         public int TrunkSlot;
         public Transform3D BaseTrunkTransform;
         public int CanopyStartSlot;
@@ -184,6 +185,7 @@ public partial class MainWorld
             Bioluminescence01 = t.Bioluminescence01,
             Integrity01 = 1.0f,
             FallProgress01 = 0.0f,
+            SnapHeightMeters = 0.0f,
             TrunkSlot = trunkSlot,
             BaseTrunkTransform = trunkXf,
             CanopyStartSlot = canopyStartSlot,
@@ -349,19 +351,53 @@ public partial class MainWorld
 
         if (isTree)
         {
-            RawMaterialProperties woodProps = MaterialRegistry.GetProperties(MaterialId.WoodOak);
+            MaterialId woodMat = target.Archetype switch
+            {
+                RadialFloraArchetype.AlpineConiferPine => MaterialId.WoodPine,
+                RadialFloraArchetype.GiantRedwoodSpire => MaterialId.WoodRedwood,
+                _ => MaterialId.WoodOak
+            };
+            RawMaterialProperties woodProps = MaterialRegistry.GetProperties(woodMat);
             float woodShearKpa = MathF.Max(2500.0f, woodProps.ShearFracture);
             float impactStressKpa = (striker.Momentum / (0.004f * MathF.Max(1e-6f, striker.ContactAreaM2))) * 0.001f;
             float chopPower = (impactStressKpa / woodShearKpa) * (0.45f + 0.55f * striker.SharpnessRatio) * (0.65f + (striker.KineticEnergyJoules / 180.0f));
             float trunkResistance = MathF.Max(0.65f, target.TrunkRadius * 1.65f);
             float damage01 = Math.Clamp(chopPower / trunkResistance, 0.28f, 1.0f);
 
+            SVector3 trunkUp = target.UpDir.LengthSquared() > 1e-6f
+                ? SVector3.Normalize(target.UpDir)
+                : SVector3.UnitY;
+            float hitHeightMeters = MathF.Max(0.0f, SVector3.Dot(bestHitPos - target.RootPos, trunkUp));
+            float heightNorm = target.TrunkHeight > 1e-4f
+                ? Math.Clamp(hitHeightMeters / target.TrunkHeight, 0.0f, 1.0f)
+                : 0.10f;
+
             float prevIntegrity = target.Integrity01;
-            target.Integrity01 = MathF.Max(0.0f, target.Integrity01 - damage01);
-            float integrityDrop = prevIntegrity - target.Integrity01;
+            bool snappedByEngine;
+            float snapHeightMeters;
+            if (CarveAndSnapRadialTreeOnWorker(
+                bestSlot,
+                heightNorm,
+                damage01,
+                woodMat,
+                rayDir,
+                out float remainingSegFrac01,
+                out snappedByEngine,
+                out snapHeightMeters))
+            {
+                target.Integrity01 = snappedByEngine ? 0.0f : remainingSegFrac01;
+            }
+            else
+            {
+                target.Integrity01 = MathF.Max(0.0f, target.Integrity01 - damage01);
+                snappedByEngine = target.Integrity01 <= 0.0f;
+                snapHeightMeters = hitHeightMeters;
+            }
+
+            float integrityDrop = MathF.Max(0.0f, prevIntegrity - target.Integrity01);
             if (integrityDrop > 0.0f)
             {
-                int brokenBranches = target.Integrity01 <= 0.0f
+                int brokenBranches = snappedByEngine
                     ? Math.Max(3, (int)MathF.Ceiling(integrityDrop * 8.0f))
                     : Math.Max(1, (int)MathF.Round(integrityDrop * 4.0f));
                 NotifyRadialTreeBranchStrikeOnWorker(bestSlot, brokenBranches);
@@ -369,7 +405,7 @@ public partial class MainWorld
             _causalFluxBus.Emit(CausalFluxQuantum.Create(
                 bestHitPos, 1.05f, 24.0f, microTick, CausalFluxKind.KineticShockwave, sourcePillarId: 2));
 
-            if (target.Integrity01 > 0.0f)
+            if (!snappedByEngine)
             {
                 _radialFloraFeedbackQueue.Enqueue(new RadialFloraFeedbackEvent(
                     IsTree: true,
@@ -388,6 +424,7 @@ public partial class MainWorld
 
             target.State = RadialFloraHarvestState.Felled;
             target.FallProgress01 = 0.0f;
+            target.SnapHeightMeters = MathF.Max(0.0f, snapHeightMeters);
             SVector3 horizStrike = rayDir - (target.UpDir * SVector3.Dot(rayDir, target.UpDir));
             if (horizStrike.LengthSquared() < 1e-5f) horizStrike = playerBody.Forward;
             SVector3 axis = SVector3.Cross(target.UpDir, horizStrike);
@@ -650,6 +687,7 @@ public partial class MainWorld
                 slot.Integrity01 = 0.0f;
                 slot.State = RadialFloraHarvestState.Felled;
                 slot.FallProgress01 = 0.0f;
+                slot.SnapHeightMeters = 0.0f;
                 SVector3 refAxis = MathF.Abs(slot.UpDir.Y) < 0.9f ? SVector3.UnitY : SVector3.UnitX;
                 SVector3 axis = SVector3.Cross(slot.UpDir, refAxis);
                 slot.FallAxis = axis.LengthSquared() > 1e-5f ? SVector3.Normalize(axis) : SVector3.UnitX;
@@ -663,6 +701,35 @@ public partial class MainWorld
 
             _radialFloraVisualUpdates.Enqueue(i);
         }
+    }
+
+    /// <summary>
+    /// Simulation worker (under <c>_radialHollowLock</c>): fells/collapses an intact radial tree slot
+    /// at the exact <paramref name="snapHeightMeters"/> drained from <see cref="TreeGrowthAndPhenologyEngine.DrainSnapEvents"/>.
+    /// Allocates 0 bytes.
+    /// </summary>
+    private void FellRadialTreeAtSnapHeightOnWorkerUnsafe(int slotIdx, float snapHeightMeters, SVector3 fallDirection)
+    {
+        if (!_radialFloraTrackingReady || (uint)slotIdx >= (uint)_radialActiveFloraCount) return;
+
+        ref RadialFloraHarvestSlot slot = ref _radialFloraSlots[slotIdx];
+        if (slot.State != RadialFloraHarvestState.Intact) return;
+
+        slot.Integrity01 = 0.0f;
+        slot.State = RadialFloraHarvestState.Felled;
+        slot.FallProgress01 = 0.0f;
+        slot.SnapHeightMeters = MathF.Max(0.0f, snapHeightMeters);
+
+        SVector3 upDir = slot.UpDir.LengthSquared() > 1e-6f ? SVector3.Normalize(slot.UpDir) : SVector3.UnitY;
+        SVector3 horizDir = fallDirection - (upDir * SVector3.Dot(fallDirection, upDir));
+        if (horizDir.LengthSquared() < 1e-5f)
+        {
+            horizDir = MathF.Abs(upDir.Y) < 0.9f ? SVector3.UnitY : SVector3.UnitX;
+        }
+        SVector3 axis = SVector3.Cross(upDir, horizDir);
+        slot.FallAxis = axis.LengthSquared() > 1e-5f ? SVector3.Normalize(axis) : SVector3.UnitX;
+
+        _radialFloraVisualUpdates.Enqueue(slotIdx);
     }
 
     /// <summary>
@@ -746,17 +813,25 @@ public partial class MainWorld
             if (axis.LengthSquared() < 1e-6f) axis = GVector3.Right;
             axis = axis.Normalized();
 
-            MultiMesh? trunkMm = GetRadialClusterMultiMesh(FloraLayerTreeTrunk, slot.ClusterIdx) ?? _radialTreeTrunkMultiMesh;
+            int trunkLayer = slot.Archetype == RadialFloraArchetype.SpiralJunglePalm
+                ? FloraLayerPalmTrunk
+                : FloraLayerTreeTrunk;
+            MultiMesh? trunkMm = GetRadialClusterMultiMesh(trunkLayer, slot.ClusterIdx)
+                ?? (trunkLayer == FloraLayerPalmTrunk ? _radialPalmTrunkMultiMesh : _radialTreeTrunkMultiMesh);
             if (slot.TrunkSlot >= 0 && trunkMm != null && (uint)slot.TrunkSlot < (uint)trunkMm.InstanceCount)
             {
+                float trunkH = MathF.Max(0.5f, slot.TrunkHeight);
+                float snapH = Math.Clamp(slot.SnapHeightMeters, 0.0f, trunkH * 0.92f);
+                float upperScaleY = MathF.Max(0.18f, 1.0f - (snapH / trunkH));
+
                 Basis rot = new(axis, angle);
-                Basis felledBasis = rot * slot.BaseTrunkTransform.Basis;
+                Basis felledBasis = rot * slot.BaseTrunkTransform.Basis.ScaledLocal(new GVector3(1.0f, upperScaleY, 1.0f));
                 GVector3 root = slot.BaseTrunkTransform.Origin;
                 GVector3 up = new(slot.UpDir.X, slot.UpDir.Y, slot.UpDir.Z);
-                GVector3 settledOrigin = root + up * (0.22f * ease);
+                GVector3 settledOrigin = root + (up * ((snapH * (1.0f - (0.85f * ease))) + (0.22f * ease)));
                 Transform3D felledXf = new(felledBasis, settledOrigin);
                 trunkMm.SetInstanceTransform(slot.TrunkSlot, felledXf);
-                SyncLiveClusterTransform(FloraLayerTreeTrunk, slot.ClusterIdx, slot.TrunkSlot, in felledXf);
+                SyncLiveClusterTransform(trunkLayer, slot.ClusterIdx, slot.TrunkSlot, in felledXf);
             }
 
             if (slot.FallProgress01 >= 1.0f)

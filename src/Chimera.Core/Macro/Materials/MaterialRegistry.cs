@@ -65,6 +65,48 @@ public static class MaterialRegistry
     /// <summary>Tree leaves: broad leaves or needle leaves (not vines and not cave fungus).</summary>
     public static bool IsLeaf(MaterialId id) => id is MaterialId.FloraLeaves or MaterialId.FloraNeedleLeaves;
 
+    /// <summary>
+    /// Returns true if <paramref name="id"/> is any botanical flora, foliage, vine, or fungal growth material. Zero allocations.
+    /// </summary>
+    public static bool IsFlora(MaterialId id) => id is
+        MaterialId.FloraLeaves or
+        MaterialId.FloraNeedleLeaves or
+        MaterialId.FloraVine or
+        MaterialId.FloraPlumpHelmet or
+        MaterialId.FloraSporeCap or
+        MaterialId.FloraBioluminescentFungus or
+        MaterialId.FloraCaveWheat;
+
+    /// <summary>
+    /// Returns true if <paramref name="id"/> is a registered solid structural material (wood, rock, metal, ore, gem, bone, ice, soil). Zero allocations.
+    /// </summary>
+    public static bool IsStructuralSolid(MaterialId id)
+    {
+        if (!TryGetProperties(id, out RawMaterialProperties props))
+        {
+            return false;
+        }
+
+        return props.Category is not (MaterialCategory.Unknown or MaterialCategory.Liquid or MaterialCategory.Gas);
+    }
+
+    /// <summary>
+    /// Verifies that <paramref name="id"/> is registered with strictly positive density and tensile/shear/compressive/impact yield tensors. Zero allocations.
+    /// </summary>
+    public static bool HasValidMechanicalTensors(MaterialId id)
+    {
+        if (!TryGetProperties(id, out RawMaterialProperties props))
+        {
+            return false;
+        }
+
+        return props.SolidDensity > 0.0f &&
+               props.TensileYield > 0.0f &&
+               props.ShearYield > 0.0f &&
+               props.CompressiveYield > 0.0f &&
+               props.ImpactYield > 0.0f;
+    }
+
     public static bool TryGetProperties(MaterialId id, out RawMaterialProperties properties)
     {
         ushort idx = (ushort)id;

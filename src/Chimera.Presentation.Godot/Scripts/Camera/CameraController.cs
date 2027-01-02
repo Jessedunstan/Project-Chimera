@@ -186,6 +186,31 @@ public partial class CameraController : Node3D
     public Vector3 RadialForward => _radialCamForward;
     public Vector3 RadialRight => _radialCamRight;
 
+    public static readonly float HeroMaxPitchRad = Mathf.DegToRad(88.0f);
+
+    /// <summary>Normalized camera pitch in <c>[-1, +1]</c> across <c>±88°</c>.</summary>
+    public float HeroPitchNormalized => Mathf.Clamp(_heroPitch / HeroMaxPitchRad, -1.0f, 1.0f);
+
+    /// <summary>Proportional mount pitch steering outside the <c>±30%</c> free-look deadzone.</summary>
+    public float MountPitchExcess => RadialFlyingMount.ComputeExcessPitchInput(HeroPitchNormalized);
+
+    /// <summary>
+    /// Optional explicit override indicating whether the hero is piloting a flying mount.
+    /// When null, inferred automatically from radial body kinematics and mount proximity.
+    /// </summary>
+    public bool? FlyingMountOverride { get; set; }
+
+    /// <summary>True when plane-style flying mount controls are active (free-look L/R, &gt;30% pitch, A/D bank+turn, W/S throttle).</summary>
+    public bool IsFlyingMountActive => FlyingMountOverride ?? _inferredFlyingMountActive;
+
+    private bool _inferredFlyingMountActive;
+    private ulong _prevMountInferTick;
+    private Vector3 _prevMountInferVel;
+    private int _mountNonGravityTicks;
+    private int _mountFreeFallTicks;
+    private int _mountNodeLookupCooldown;
+    private Node3D? _cachedFlyingMountNode;
+
     // Sub-Tick Render Interpolation State (eliminates 60Hz sim-to-monitor micro-stutter)
     private Vector3 _prevHeroPosition = new(8.0f, 70.0f, 8.0f);
     private Vector3 _targetHeroPosition = new(8.0f, 70.0f, 8.0f);
@@ -534,7 +559,7 @@ public partial class CameraController : Node3D
             // Ignore OS cursor-warp spikes (>160px jump in a single frame) on capture/focus transitions
             if (mm.Relative.LengthSquared() > 25600.0f) return;
             _heroYaw -= mm.Relative.X * MouseSensitivity;
-            _heroPitch = Mathf.Clamp(_heroPitch - (mm.Relative.Y * MouseSensitivity), Mathf.DegToRad(-88.0f), Mathf.DegToRad(88.0f));
+            _heroPitch = Mathf.Clamp(_heroPitch - (mm.Relative.Y * MouseSensitivity), -HeroMaxPitchRad, HeroMaxPitchRad);
             UpdateCameraTransform();
         }
         else if (FollowingAI && @event is InputEventMouseButton mb && mb.Pressed)
@@ -805,8 +830,82 @@ public partial class CameraController : Node3D
             _radialCamForward = Vector3.Forward;
             _radialCamRight = Vector3.Right;
             _radialCamUp = Vector3.Up;
+            _inferredFlyingMountActive = false;
+            _prevMountInferTick = 0;
+            _mountNonGravityTicks = 0;
+            _mountFreeFallTicks = 0;
         }
         UpdateCameraTransform();
+    }
+
+    private void UpdateRadialMountInference(in RadialBodyState body, Vector3 up, ulong microTickIndex)
+    {
+        if (body.IsGrounded || body.IsInWater || body.HitWall || body.HitCeiling || body.SteppedUp)
+        {
+            _inferredFlyingMountActive = false;
+            _mountNonGravityTicks = 0;
+            _mountFreeFallTicks = 0;
+            _prevMountInferTick = microTickIndex;
+            _prevMountInferVel = new Vector3(body.Velocity.X, body.Velocity.Y, body.Velocity.Z);
+            return;
+        }
+
+        // Fast-path proximity check against the summoned wyvern node when inside the scene tree.
+        if ((_cachedFlyingMountNode == null || !IsInstanceValid(_cachedFlyingMountNode)) && _mountNodeLookupCooldown <= 0)
+        {
+            _cachedFlyingMountNode = GetParent()?.FindChild("RadialFlyingMountWyvern", recursive: true, owned: false) as Node3D;
+            _mountNodeLookupCooldown = 30;
+        }
+        else if (_mountNodeLookupCooldown > 0)
+        {
+            _mountNodeLookupCooldown--;
+        }
+
+        bool nearMountNode = false;
+        if (_cachedFlyingMountNode != null && IsInstanceValid(_cachedFlyingMountNode) && _cachedFlyingMountNode.Visible)
+        {
+            Vector3 bodyPos = new(body.Position.X, body.Position.Y, body.Position.Z);
+            if (_cachedFlyingMountNode.GlobalPosition.DistanceSquaredTo(bodyPos) <= 1.25f * 1.25f)
+            {
+                nearMountNode = true;
+                _inferredFlyingMountActive = true;
+                _mountFreeFallTicks = 0;
+            }
+        }
+
+        Vector3 currVel = new(body.Velocity.X, body.Velocity.Y, body.Velocity.Z);
+        if (microTickIndex > _prevMountInferTick && _prevMountInferTick != 0)
+        {
+            float dtTicks = (microTickIndex - _prevMountInferTick) * SimTickDuration;
+            if (dtTicks > 0.001f && dtTicks < 0.25f)
+            {
+                float dvUp = currVel.Dot(up) - _prevMountInferVel.Dot(up);
+                float expectedFallDv = -RadialGravityCollider.DefaultGravityAccel * dtTicks;
+                float gravDiff = MathF.Abs(dvUp - expectedFallDv);
+
+                if (gravDiff > 0.14f || currVel.Length() > 7.5f)
+                {
+                    _mountFreeFallTicks = 0;
+                    _mountNonGravityTicks++;
+                    if (_mountNonGravityTicks >= 2)
+                    {
+                        _inferredFlyingMountActive = true;
+                    }
+                }
+                else if (gravDiff <= 0.08f && !nearMountNode)
+                {
+                    _mountNonGravityTicks = 0;
+                    _mountFreeFallTicks++;
+                    if (_mountFreeFallTicks >= 3)
+                    {
+                        _inferredFlyingMountActive = false;
+                    }
+                }
+            }
+        }
+
+        _prevMountInferTick = microTickIndex;
+        _prevMountInferVel = currVel;
     }
 
     /// <summary>
@@ -837,6 +936,7 @@ public partial class CameraController : Node3D
         _radialUp = up;
         _radialBaseForward = fwd;
         _radialBaseRight = right;
+        UpdateRadialMountInference(in body, up, microTickIndex);
 
         var flags = body.IsGrounded ? KinematicCollisionFlags.Grounded : KinematicCollisionFlags.None;
         var equiv = new KinematicBodyState(
@@ -869,13 +969,20 @@ public partial class CameraController : Node3D
         Vector3 lookFwdHoriz = (_radialBaseForward * Mathf.Cos(_heroYaw) - _radialBaseRight * Mathf.Sin(_heroYaw)).Normalized();
         Vector3 camRight = lookFwdHoriz.Cross(_radialUp).Normalized();
 
+        // While piloting the flying mount, mouse L/R free-looks around the mount without rotating W/S/A/D controls:
+        // W/S = forward throttle / decelerate, A/D = bank & coordinated turn relative to mount heading.
+        Vector3 moveFwd = IsFlyingMountActive ? _radialBaseForward : lookFwdHoriz;
+        Vector3 moveRight = IsFlyingMountActive ? _radialBaseRight : camRight;
+
         Vector3 inputDir = Vector3.Zero;
-        if (Input.IsKeyPressed(Key.W) || Input.IsPhysicalKeyPressed(Key.W) || Input.IsKeyPressed(Key.Up)) inputDir += lookFwdHoriz;
-        if (Input.IsKeyPressed(Key.S) || Input.IsPhysicalKeyPressed(Key.S) || Input.IsKeyPressed(Key.Down)) inputDir -= lookFwdHoriz;
-        if (Input.IsKeyPressed(Key.D) || Input.IsPhysicalKeyPressed(Key.D) || Input.IsKeyPressed(Key.Right)) inputDir += camRight;
-        if (Input.IsKeyPressed(Key.A) || Input.IsPhysicalKeyPressed(Key.A) || Input.IsKeyPressed(Key.Left)) inputDir -= camRight;
+        if (Input.IsKeyPressed(Key.W) || Input.IsPhysicalKeyPressed(Key.W) || Input.IsKeyPressed(Key.Up)) inputDir += moveFwd;
+        if (Input.IsKeyPressed(Key.S) || Input.IsPhysicalKeyPressed(Key.S) || Input.IsKeyPressed(Key.Down)) inputDir -= moveFwd;
+        if (Input.IsKeyPressed(Key.D) || Input.IsPhysicalKeyPressed(Key.D) || Input.IsKeyPressed(Key.Right)) inputDir += moveRight;
+        if (Input.IsKeyPressed(Key.A) || Input.IsPhysicalKeyPressed(Key.A) || Input.IsKeyPressed(Key.Left)) inputDir -= moveRight;
 
         bool jump = Input.IsKeyPressed(Key.Space) || Input.IsPhysicalKeyPressed(Key.Space);
+        bool crouch = Input.IsKeyPressed(Key.Ctrl) || Input.IsPhysicalKeyPressed(Key.Ctrl) || Input.IsKeyPressed(Key.C) || Input.IsPhysicalKeyPressed(Key.C);
+        IsCrouching = crouch;
         bool sprint = Input.IsKeyPressed(Key.Shift) || Input.IsPhysicalKeyPressed(Key.Shift);
         float speed = sprint ? HeroSprintSpeed : HeroMoveSpeed;
         if (GameManager.IsCreativeMode)

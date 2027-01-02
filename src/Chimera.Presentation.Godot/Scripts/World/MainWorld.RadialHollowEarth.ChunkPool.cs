@@ -21,8 +21,21 @@ namespace Chimera.Presentation.Godot.World;
 public partial class MainWorld
 {
     private const int RadialParallelRemeshBatchCap = 32;
+    private const float RadialChunkShadowMaxDistanceMeters = 36.0f;
+    private const float RadialChunkShadowMaxDistanceSq = RadialChunkShadowMaxDistanceMeters * RadialChunkShadowMaxDistanceMeters;
+    private const float RadialChunkShadowRefreshMoveDistSq = 4.0f * 4.0f;
+    private const float RadialOceanProbeSunCosThreshold = 0.999390827f; // cos(2 deg)
+    private const float RadialOceanProbeMoveThresholdSq = 256.0f * 256.0f;
+    private const uint RadialOceanProbeCullMask = 1u;
     private readonly ChunkNeighborhood[] _radialParallelNeighborhoods = CreateParallelRemeshNeighborhoods();
     private readonly ChunkMeshData?[] _radialParallelMeshes = new ChunkMeshData?[RadialParallelRemeshBatchCap];
+    private SVector3 _lastRadialChunkShadowPlayerPos = new(float.NaN, 0.0f, 0.0f);
+    private bool _radialChunkShadowTierDirty = true;
+    private SVector3 _radialRenderPlayerPos;
+    private ReflectionProbe? _radialOceanReflectionProbeNear;
+    private ReflectionProbe? _radialOceanReflectionProbeBasin;
+    private SVector3 _lastOceanProbePlayerPos = new(float.NaN, 0.0f, 0.0f);
+    private SVector3 _lastOceanProbeSunDir = SVector3.UnitY;
 
     private static ChunkNeighborhood[] CreateParallelRemeshNeighborhoods()
     {
@@ -318,6 +331,7 @@ public partial class MainWorld
         {
             if (entry.MeshRid.IsValid) RenderingServer.MeshClear(entry.MeshRid);
             RenderingServer.InstanceSetBase(entry.Instance.GetInstance(), default);
+            entry.Instance.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
             entry.Instance.Visible = false;
             if (_radialRecycledChunkNodes.Count < MaxRadialRecycledChunkNodes)
             {
@@ -372,8 +386,8 @@ public partial class MainWorld
                 Position = new GVector3(c.X, c.Y, c.Z),
                 LightColor = new GColor(1.0f, 0.90f, 0.72f),
                 LightEnergy = 0.14f,
-                ShadowEnabled = false,
-                DirectionalShadowMaxDistance = 40.0f,
+                ShadowEnabled = true,
+                DirectionalShadowMaxDistance = RadialChunkShadowMaxDistanceMeters,
                 ShadowBias = 0.06f,
                 ShadowNormalBias = 1.6f,
                 DirectionalShadowBlendSplits = false,
@@ -459,6 +473,7 @@ public partial class MainWorld
             }
         }
         SyncRadialWaterShellHoleUniforms(_radialWaterShellMaterial);
+        EnsureRadialOceanReflectionProbesInitialized();
 
         EnsureRadialFarLodInitializedUnsafe();
         EnsureRadialDragonSunNodes();
@@ -621,13 +636,14 @@ public partial class MainWorld
                 }
             }
 
+            GeometryInstance3D.ShadowCastingSetting shadowSetting = GetRadialChunkShadowSetting(coord, _radialRenderPlayerPos);
             if (pooledInst == null)
             {
                 pooledInst = new MeshInstance3D
                 {
                     Name = $"RadialHollowChunk_{coord.X}_{coord.Y}_{coord.Z}",
                     Position = chunkPos,
-                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+                    CastShadow = shadowSetting
                 };
                 _radialHollowRoot.AddChild(pooledInst);
                 pooledRid = RenderingServer.MeshCreate();
@@ -635,12 +651,20 @@ public partial class MainWorld
             else
             {
                 pooledInst.Position = chunkPos;
-                pooledInst.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+                pooledInst.CastShadow = shadowSetting;
                 pooledInst.Visible = true;
             }
 
             entry = (pooledInst, pooledRid);
             _radialChunkRids[coord] = entry;
+        }
+        else
+        {
+            GeometryInstance3D.ShadowCastingSetting shadowSetting = GetRadialChunkShadowSetting(coord, _radialRenderPlayerPos);
+            if (entry.Instance.CastShadow != shadowSetting)
+            {
+                entry.Instance.CastShadow = shadowSetting;
+            }
         }
 
         if (isEmpty)
@@ -786,5 +810,131 @@ public partial class MainWorld
 
         _radialMainUploadScratch.Clear();
         return uploadedCount;
+    }
+
+    private static GeometryInstance3D.ShadowCastingSetting GetRadialChunkShadowSetting(ChunkCoord coord, SVector3 playerPos)
+    {
+        float minX = coord.X * VoxelChunk.SizeX;
+        float minY = coord.Y * VoxelChunk.SizeY;
+        float minZ = coord.Z * VoxelChunk.SizeZ;
+        float cx = Math.Clamp(playerPos.X, minX, minX + VoxelChunk.SizeX);
+        float cy = Math.Clamp(playerPos.Y, minY, minY + VoxelChunk.SizeY);
+        float cz = Math.Clamp(playerPos.Z, minZ, minZ + VoxelChunk.SizeZ);
+        float dx = playerPos.X - cx;
+        float dy = playerPos.Y - cy;
+        float dz = playerPos.Z - cz;
+        return ((dx * dx) + (dy * dy) + (dz * dz)) <= RadialChunkShadowMaxDistanceSq
+            ? GeometryInstance3D.ShadowCastingSetting.On
+            : GeometryInstance3D.ShadowCastingSetting.Off;
+    }
+
+    private void UpdateRadialChunkShadowTiers(SVector3 playerPos)
+    {
+        if (!_radialChunkShadowTierDirty &&
+            float.IsFinite(_lastRadialChunkShadowPlayerPos.X) &&
+            SVector3.DistanceSquared(playerPos, _lastRadialChunkShadowPlayerPos) < RadialChunkShadowRefreshMoveDistSq)
+        {
+            return;
+        }
+
+        _lastRadialChunkShadowPlayerPos = playerPos;
+        _radialChunkShadowTierDirty = false;
+        foreach (KeyValuePair<ChunkCoord, (MeshInstance3D Instance, Rid MeshRid)> kvp in _radialChunkRids)
+        {
+            MeshInstance3D inst = kvp.Value.Instance;
+            if (!IsInstanceValid(inst)) continue;
+            GeometryInstance3D.ShadowCastingSetting desired = GetRadialChunkShadowSetting(kvp.Key, playerPos);
+            if (inst.CastShadow != desired)
+            {
+                inst.CastShadow = desired;
+            }
+        }
+    }
+
+    private void EnsureRadialOceanReflectionProbesInitialized()
+    {
+        if (_radialHollowRoot == null || !IsInstanceValid(_radialHollowRoot)) return;
+        if (_radialOceanReflectionProbeNear == null || !IsInstanceValid(_radialOceanReflectionProbeNear))
+        {
+            _radialOceanReflectionProbeNear = new ReflectionProbe
+            {
+                Name = "RadialOceanReflectionOrb_Near",
+                Size = new GVector3(640.0f, 260.0f, 640.0f),
+                BlendDistance = 48.0f,
+                BoxProjection = true,
+                AmbientMode = ReflectionProbe.AmbientModeEnum.Environment,
+                EnableShadows = false,
+                Intensity = 0.95f,
+                CullMask = RadialOceanProbeCullMask,
+                UpdateMode = ReflectionProbe.UpdateModeEnum.Once
+            };
+            _radialHollowRoot.AddChild(_radialOceanReflectionProbeNear);
+            _lastOceanProbePlayerPos = new SVector3(float.NaN, 0.0f, 0.0f);
+        }
+        if (_radialOceanReflectionProbeBasin == null || !IsInstanceValid(_radialOceanReflectionProbeBasin))
+        {
+            _radialOceanReflectionProbeBasin = new ReflectionProbe
+            {
+                Name = "RadialOceanReflectionOrb_Basin",
+                Size = new GVector3(2400.0f, 960.0f, 2400.0f),
+                BlendDistance = 160.0f,
+                BoxProjection = false,
+                AmbientMode = ReflectionProbe.AmbientModeEnum.Environment,
+                EnableShadows = false,
+                Intensity = 0.85f,
+                CullMask = RadialOceanProbeCullMask,
+                UpdateMode = ReflectionProbe.UpdateModeEnum.Once
+            };
+            _radialHollowRoot.AddChild(_radialOceanReflectionProbeBasin);
+            _lastOceanProbePlayerPos = new SVector3(float.NaN, 0.0f, 0.0f);
+        }
+    }
+
+    private void UpdateRadialOceanReflectionProbes(SVector3 playerPos, SVector3 directionToSun)
+    {
+        if (_radialOceanReflectionProbeNear == null || !IsInstanceValid(_radialOceanReflectionProbeNear) ||
+            _radialOceanReflectionProbeBasin == null || !IsInstanceValid(_radialOceanReflectionProbeBasin))
+        {
+            return;
+        }
+
+        SVector3 sunDir = directionToSun;
+        float sunLenSq = sunDir.LengthSquared();
+        if (sunLenSq < 1e-6f)
+        {
+            SVector3 toCenter = _radialHollowConfig.SphereCenter - playerPos;
+            float toCenterLenSq = toCenter.LengthSquared();
+            sunDir = toCenterLenSq > 1e-6f ? toCenter / MathF.Sqrt(toCenterLenSq) : SVector3.UnitY;
+        }
+        else if (MathF.Abs(sunLenSq - 1.0f) > 1e-4f)
+        {
+            sunDir /= MathF.Sqrt(sunLenSq);
+        }
+
+        bool needsBake = !float.IsFinite(_lastOceanProbePlayerPos.X) ||
+            SVector3.DistanceSquared(playerPos, _lastOceanProbePlayerPos) > RadialOceanProbeMoveThresholdSq ||
+            SVector3.Dot(sunDir, _lastOceanProbeSunDir) < RadialOceanProbeSunCosThreshold;
+        if (!needsBake) return;
+
+        _lastOceanProbePlayerPos = playerPos;
+        _lastOceanProbeSunDir = sunDir;
+
+        SVector3 outward = -sunDir;
+        GVector3 up = new(sunDir.X, sunDir.Y, sunDir.Z);
+        GVector3 refAx = MathF.Abs(up.Y) < 0.9f ? GVector3.Up : GVector3.Right;
+        GVector3 right = refAx.Cross(up).Normalized();
+        GVector3 fwd = right.Cross(up).Normalized();
+        Basis basis = new(right, up, fwd);
+
+        float seaR = _radialHollowConfig.InnerRadius;
+        SVector3 c = _radialHollowConfig.SphereCenter;
+        SVector3 nearPos = c + (outward * MathF.Max(4.0f, seaR - 8.0f));
+        SVector3 basinPos = c + (outward * MathF.Max(4.0f, seaR - 90.0f));
+
+        _radialOceanReflectionProbeNear.GlobalTransform = new Transform3D(basis, new GVector3(nearPos.X, nearPos.Y, nearPos.Z));
+        _radialOceanReflectionProbeNear.UpdateMode = ReflectionProbe.UpdateModeEnum.Once;
+
+        _radialOceanReflectionProbeBasin.GlobalTransform = new Transform3D(basis, new GVector3(basinPos.X, basinPos.Y, basinPos.Z));
+        _radialOceanReflectionProbeBasin.UpdateMode = ReflectionProbe.UpdateModeEnum.Once;
     }
 }

@@ -321,7 +321,16 @@ void fragment() {
 		far_base_col = mix(far_base_col, u_biome_tint, near_biome_w * u_biome_tint_strength * (1.0 - far_white_sand_w) * (1.0 - far_dirt_patch * 0.75));
 	}
 	float slope_dot = clamp(dot(n_world_pert, radial_up), 0.0, 1.0);
-	float sun_shade = clamp((0.62 + 0.34 * slope_dot + (fbm2 - 0.5) * 0.24 + (rock_f2 - 0.5) * 0.14) * cloud_shadow, 0.24, 0.98);
+	float macro_contour = mix(0.82, 1.08, smoothstep(0.18, 0.82, slope_dot * 0.52 + fbm2 * 0.34 + (1.0 - shore_slope) * 0.14));
+	float far_forest_density = clamp(far_jungle_w * (1.0 - far_white_sand_w) * (1.0 - is_water) * smoothstep(0.24, 0.72, far_grass_region + far_turf_w * 0.45) * smoothstep(0.30, 0.76, slope_dot), 0.0, 1.0);
+	float far_forest_shadow = 1.0;
+	if (far_forest_density > 0.01) {
+		float far_glyph = (view_dist < 900.0) ? eval_canopy_light_glyph(v_world_pos, radial_up, far_forest_density) : 1.0;
+		float macro_forest_baked = mix(0.66, 1.04, rock_f1 * 0.58 + fbm2 * 0.42);
+		float glyph_blend = 1.0 - smoothstep(280.0, 820.0, view_dist);
+		far_forest_shadow = mix(mix(1.0, macro_forest_baked, far_forest_density), far_glyph, glyph_blend);
+	}
+	float sun_shade = clamp((0.62 + 0.34 * slope_dot + (fbm2 - 0.5) * 0.24 + (rock_f2 - 0.5) * 0.14) * cloud_shadow * macro_contour * far_forest_shadow, 0.20, 1.02);
 	float cliff_strata = mix(1.0, 0.78 + 0.28 * strata_band, (1.0 - slope_dot) * (1.0 - is_water));
 	float water_ripple = clamp(0.90 + 0.10 * sin(v_world_pos.x * 0.03 + v_world_pos.z * 0.03 + m0 * 4.0), 0.76, 0.98);
 	vec3 lit_col = clamp(far_base_col * mix(rock_mod * cliff_strata * sun_shade, water_ripple * mix(0.82, 1.0, cloud_shadow), is_water), 0.0, 1.0);

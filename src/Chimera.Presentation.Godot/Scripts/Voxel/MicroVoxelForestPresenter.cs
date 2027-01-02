@@ -35,18 +35,18 @@ public partial class MicroVoxelForestPresenter : Node3D
     private const int MaxChunkPopulatesPerFrame = 2;
     private const float ShelterExclusionRadiusSq = 12.0f * 12.0f;
 
-    private const float NearMidCrossFadeStartMeters = 52.0f;
-    private const float NearMidMaxDistMeters = 66.0f;
-    private const float FarLodMaxDistMeters = 360.0f;
-    private const float FarLodFadeStartMeters = 300.0f;
+    private const float NearMidCrossFadeStartMeters = 76.0f;
+    private const float NearMidMaxDistMeters = 92.0f;
+    private const float FarLodMaxDistMeters = 420.0f;
+    private const float FarLodFadeStartMeters = 360.0f;
 
-    private const float GiantNearMidCrossFadeStartMeters = 120.0f;
-    private const float GiantNearMidMaxDistMeters = 150.0f;
-    private const float GiantFarLodMaxDistMeters = 680.0f;
-    private const float GiantFarLodFadeStartMeters = 580.0f;
+    private const float GiantNearMidCrossFadeStartMeters = 190.0f;
+    private const float GiantNearMidMaxDistMeters = 230.0f;
+    private const float GiantFarLodMaxDistMeters = 780.0f;
+    private const float GiantFarLodFadeStartMeters = 680.0f;
 
-    private const float LeafShadowMaxDistMeters = 34.0f;
-    private const float BarkShadowMaxDistMeters = 50.0f;
+    private const float LeafShadowMaxDistMeters = 48.0f;
+    private const float BarkShadowMaxDistMeters = 72.0f;
     private const float GiantLeafShadowMaxDistMeters = 52.0f;
     private const float GiantBarkShadowMaxDistMeters = 96.0f;
 

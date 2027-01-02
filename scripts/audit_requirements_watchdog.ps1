@@ -208,6 +208,53 @@ $checks = @{
             return @{ Pass = $ok; Note = if ($ok) { "MaterialRegistry xUnit tests present" } else { "No MaterialRegistry tests found" } }
         }
     }
+    "REQ-MAT-07" = @{
+        Watch = @(
+            "src\Chimera.Core\Macro\Materials\MaterialId.cs",
+            "src\Chimera.Core\Macro\Materials\MaterialRegistry.cs",
+            "src\Chimera.Core\Ecology\TreeGrowthAndPhenologyEngine.cs",
+            "src\Chimera.Tests\Ecology\TreeTensileAndSleepTests.cs"
+        )
+        Verify = {
+            $idTxt = Strip-CsCommentsAndStrings (Get-Content -Raw -Encoding UTF8 "src\Chimera.Core\Macro\Materials\MaterialId.cs")
+            $regTxt = Strip-CsCommentsAndStrings (Get-Content -Raw -Encoding UTF8 "src\Chimera.Core\Macro\Materials\MaterialRegistry.cs")
+            $ids = [regex]::Matches($idTxt, '^\s*([A-Z][A-Za-z0-9_]+)\s*(?:=\s*\d+)?\s*,?', [System.Text.RegularExpressions.RegexOptions]::Multiline)
+            $badMats = @()
+            foreach ($m in $ids) {
+                $name = $m.Groups[1].Value
+                if ($name -in @("Air", "None", "Count", "Max", "Unknown")) { continue }
+                $blkMatch = [regex]::Match($regTxt, "Register\s*\(\s*new\s+RawMaterialProperties\s*\(\s*MaterialId\.$name\b[\s\S]{0,650}?\)\s*,")
+                if (-not $blkMatch.Success) {
+                    $badMats += "${name}(unregistered)"
+                    continue
+                }
+                $blk = $blkMatch.Value
+                $dMatch = [regex]::Match($blk, 'solidDensity:\s*([0-9]+(?:\.[0-9]+)?)f')
+                $tMatch = [regex]::Match($blk, 'tensileYield:\s*([0-9]+(?:\.[0-9]+)?)f')
+                $sMatch = [regex]::Match($blk, 'shearYield:\s*([0-9]+(?:\.[0-9]+)?)f')
+                if (-not $dMatch.Success -or -not $tMatch.Success -or -not $sMatch.Success -or
+                    ([double]$dMatch.Groups[1].Value -le 0) -or
+                    ([double]$tMatch.Groups[1].Value -le 0) -or
+                    ([double]$sMatch.Groups[1].Value -le 0)) {
+                    $badMats += "${name}(zero/missing tensor)"
+                }
+            }
+            if ($badMats.Count -gt 0) {
+                return @{ Pass = $false; Note = "Invalid tensile/shear/density tensors: $($badMats -join ', ')" }
+            }
+
+            $treeTxt = Strip-CsCommentsAndStrings (Get-Content -Raw -Encoding UTF8 "src\Chimera.Core\Ecology\TreeGrowthAndPhenologyEngine.cs")
+            $hasSnap = ($treeTxt -match "CarveTreeVoxelsAtHeight") -and ($treeTxt -match "SegmentCount") -and ($treeTxt -match "MaterialRegistry\.(GetProperties|TryGetProperties)")
+            $hasSleep = ($treeTxt -match "IsPhysicsSleeping") -and ($treeTxt -match "IdleTicks")
+            $hasTests = (Test-Path "src\Chimera.Tests\Ecology\TreeTensileAndSleepTests.cs") -and (Test-PatternInFiles @("src\Chimera.Tests\Ecology\TreeTensileAndSleepTests.cs") "\[Fact\]")
+            $ok = $hasSnap -and $hasSleep -and $hasTests
+            return @{
+                Pass = $ok
+                Note = if ($ok) { "All $($ids.Count - 1) MaterialId tensors positive; TreeGrowthAndPhenologyEngine cross-section tensile snapping, idle sleep & xUnit tests verified" }
+                       else { "Tree tensile/sleep gate failed (Snap=$hasSnap, Sleep=$hasSleep, Tests=$hasTests)" }
+            }
+        }
+    }
 
     # 03_CHARACTERS
     "REQ-CHAR-01" = @{
