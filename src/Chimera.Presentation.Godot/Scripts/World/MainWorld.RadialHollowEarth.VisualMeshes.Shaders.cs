@@ -746,4 +746,342 @@ public partial class MainWorld
         mat.SetShaderParameter("u_sphere_center", new GVector3(sc.X, sc.Y, sc.Z));
         return mat;
     }
+
+    private static ShaderMaterial CreateRadialDragonSunPhotosphereShaderMaterial(float seedPhaseRad)
+    {
+        var mat = new ShaderMaterial
+        {
+            Shader = new Shader
+            {
+                Code = $$"""
+                    shader_type spatial;
+                    render_mode unshaded, depth_draw_opaque, cull_back, fog_disabled;
+                    uniform float u_sun_time_sec = 0.0;
+                    uniform float u_sun_pulse = 0.5;
+                    uniform float u_sun_seed_phase = 0.0;
+                    uniform float u_sunspot_drift = 0.0;
+                    uniform float u_player_proximity = 0.0;
+                    uniform float u_flare_activity = 0.5;
+                    varying vec3 v_local_dir;
+                    {{RadialGlslNoise}}
+                    void vertex() {
+                        v_local_dir = normalize(VERTEX);
+                    }
+                    vec3 rotate_solar_y(vec3 p, float ang) {
+                        float c = cos(ang);
+                        float s = sin(ang);
+                        return vec3(p.x * c - p.z * s, p.y, p.x * s + p.z * c);
+                    }
+                    float sun_swirl(vec3 p, float t) {
+                        vec3 q = p * 4.6 + vec3(sin(p.y * 3.1 + t * 0.24), cos(p.z * 3.1 - t * 0.19), sin(p.x * 3.1 + t * 0.21));
+                        float f1 = sin(q.x * 2.3 + cos(q.y * 2.7 + t * 0.34)) * cos(q.z * 2.5 - sin(q.x * 1.9 - t * 0.27));
+                        vec3 q2 = p * 9.8 + vec3(f1 * 1.35, -f1 * 1.05, f1 * 0.90);
+                        float f2 = sin(q2.y * 3.2 + cos(q2.z * 2.8 - t * 0.40)) * cos(q2.x * 3.4 + t * 0.29);
+                        return clamp(0.5 + 0.32 * f1 + 0.22 * f2, 0.0, 1.0);
+                    }
+                    float eval_sunspot_cluster(vec3 d_rot, float t, float seed_p, float gran_warp) {
+                        vec3 d_w = normalize(d_rot + vec3(gran_warp - 0.5, (gran_warp - 0.5) * 0.55, 0.5 - gran_warp) * 0.16);
+                        float belt_mask = smoothstep(0.84, 0.18, abs(d_w.y));
+                        float max_spot = 0.0;
+                        // 6 differentially drifting solar active sunspot centers
+                        for (int i = 0; i < 6; i++) {
+                            float fi = float(i);
+                            float lon = seed_p * (1.1 + 0.37 * fi) + fi * 1.0471975 + t * (0.045 + 0.022 * sin(fi * 2.13));
+                            float lat = 0.42 * sin(fi * 1.87 + seed_p * 0.7 + t * 0.018 * (1.0 + 0.25 * fi));
+                            float clat = sqrt(max(0.05, 1.0 - lat * lat));
+                            vec3 s_center = normalize(vec3(cos(lon) * clat, lat, sin(lon) * clat));
+                            float ang_dot = dot(d_w, s_center);
+                            float spot_thresh = mix(0.955, 0.978, fract(fi * 0.618034));
+                            float spot_s = smoothstep(spot_thresh, min(0.999, spot_thresh + 0.032), ang_dot);
+                            max_spot = max(max_spot, spot_s);
+                        }
+                        // Secondary migrating micro-pores driven by 3D convective noise
+                        float pore_noise = fbm3(d_w * 5.4 + vec3(t * 0.05, -t * 0.03, t * 0.04));
+                        float pores = smoothstep(0.68, 0.86, pore_noise) * belt_mask * 0.68;
+                        return clamp(max(max_spot, pores), 0.0, 1.0);
+                    }
+                    void fragment() {
+                        float ndv = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
+                        vec3 d = normalize(v_local_dir);
+                        // Differential solar rotation: equatorial belt spins faster than high latitudes
+                        float diff_rot = u_sunspot_drift * (0.95 + 0.36 * (1.0 - d.y * d.y)) + u_sun_seed_phase;
+                        vec3 d_rot = rotate_solar_y(d, diff_rot);
+                        float t = u_sun_time_sec;
+
+                        float filament = sun_swirl(d_rot, t);
+                        float detail = sun_swirl(d_rot * 1.95 + vec3(0.4, -0.7, 0.2), t * 1.25);
+                        float fine_gran = n3(d_rot * 14.0 + vec3(t * 0.16));
+                        float fire_field = clamp(filament * 0.56 + detail * 0.28 + fine_gran * 0.16, 0.0, 1.0);
+                        float ridge = pow(1.0 - abs(filament * 2.0 - 1.0), 2.1);
+
+                        float spot_val = eval_sunspot_cluster(d_rot, t, u_sun_seed_phase, fine_gran);
+                        float umbra = smoothstep(0.72, 0.90, spot_val);
+                        float penumbra_fibril = 0.72 + 0.28 * sin(fine_gran * 18.0 + detail * 9.0 + t * 0.8);
+                        float penumbra = smoothstep(0.44, 0.74, spot_val) * (1.0 - umbra) * penumbra_fibril;
+                        float facula = smoothstep(0.28, 0.46, spot_val) * (1.0 - smoothstep(0.46, 0.64, spot_val));
+
+                        vec3 base_col = mix(vec3(0.78, 0.28, 0.04), vec3(0.98, 0.60, 0.12), fire_field);
+                        base_col = mix(base_col, vec3(1.00, 0.84, 0.36), ridge * 0.68 + smoothstep(0.45, 0.95, ndv) * 0.24);
+                        // Facular flare roots brighten around spot rims, scaled by DragonSunLighting pulse & proximity
+                        float facula_boost = (0.45 + 0.40 * u_sun_pulse + 0.35 * u_player_proximity) * clamp(u_flare_activity, 0.3, 1.4);
+                        base_col += vec3(1.00, 0.93, 0.62) * (facula * 0.55 * facula_boost);
+                        // Warm burnt-amber penumbra & deep obsidian-ember umbra
+                        base_col = mix(base_col, vec3(0.56, 0.16, 0.03), penumbra * 0.82);
+                        base_col = mix(base_col, vec3(0.11, 0.025, 0.008), umbra * 0.94);
+
+                        float intensity = mix(0.86, 1.28 + 0.22 * u_player_proximity, clamp(fire_field * 0.55 + ridge * 0.45, 0.0, 1.0));
+                        intensity *= mix(1.0, 0.24, umbra * 0.90) * mix(1.0, 0.68, penumbra * 0.65);
+                        float limb = mix(0.82, 1.04, smoothstep(0.0, 0.52, ndv));
+                        ALBEDO = base_col * intensity * limb;
+                    }
+                    """
+            }
+        };
+        mat.SetShaderParameter("u_sun_seed_phase", seedPhaseRad);
+        return mat;
+    }
+
+    private static ShaderMaterial CreateRadialDragonSunSolarFlareShaderMaterial(float sunCoreRadius)
+    {
+        var mat = new ShaderMaterial
+        {
+            RenderPriority = 2,
+            Shader = new Shader
+            {
+                Code = $$"""
+                    shader_type spatial;
+                    render_mode blend_add, depth_draw_never, cull_disabled, unshaded, fog_disabled;
+                    uniform float u_sun_time_sec = 0.0;
+                    uniform float u_sun_pulse = 0.5;
+                    uniform float u_sun_seed_phase = 0.0;
+                    uniform float u_player_proximity = 0.0;
+                    uniform float u_flare_reach = 1.0;
+                    uniform float u_flare_activity = 0.5;
+                    uniform float u_sun_core_radius = 1000.0;
+                    varying vec4 v_flare_data;
+                    varying vec2 v_uv;
+                    varying float v_cycle;
+                    varying vec3 v_world_pos;
+                    {{RadialGlslNoise}}
+                    void vertex() {
+                        v_flare_data = COLOR;
+                        v_uv = UV;
+                        float loop_seed = COLOR.r;
+                        float speed_norm = COLOR.g;
+                        float elev_norm = COLOR.b;
+                        float is_detached = COLOR.a;
+                        float t = u_sun_time_sec;
+                        float cycle = fract(t * (0.09 + 0.13 * speed_norm) + loop_seed + u_sun_seed_phase * 0.1591549);
+                        v_cycle = cycle;
+
+                        vec3 radial_out = length(NORMAL) > 1e-4 ? normalize(NORMAL) : normalize(VERTEX);
+                        vec3 tangent_ref = abs(radial_out.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+                        vec3 tan_a = normalize(cross(tangent_ref, radial_out));
+                        vec3 tan_b = normalize(cross(radial_out, tan_a));
+
+                        float arc_sin = sin(UV.x * 3.14159265);
+                        float reach = max(0.35, u_flare_reach) * (0.85 + 0.35 * u_sun_pulse);
+                        float radius_unit = max(1.0, u_sun_core_radius) * 0.36;
+
+                        if (is_detached < 0.5) {
+                            // Looping prominence arc: surges outward, warps laterally, and pinches at peak eruption
+                            float surge = sin(cycle * 3.14159265);
+                            float pinch = smoothstep(0.58, 0.95, cycle);
+                            float outward_disp = arc_sin * (0.14 + 0.52 * surge + 0.28 * pinch) * (0.65 + 0.65 * elev_norm) * reach * radius_unit;
+                            float sway_a = sin(t * 1.45 + loop_seed * 25.13 + UV.x * 4.5) * arc_sin * (0.09 + 0.12 * u_player_proximity) * radius_unit;
+                            float sway_b = cos(t * 1.18 + loop_seed * 18.85 + UV.x * 3.8) * arc_sin * (0.08 + 0.10 * u_player_proximity) * radius_unit;
+                            VERTEX += radial_out * outward_disp + tan_a * sway_a + tan_b * sway_b;
+                        } else {
+                            // Detached luminous wisps: pinch off the prominence apex and drift outward across the hollow sky
+                            float drift_t = fract(cycle + 0.32);
+                            float radial_drift = (0.18 + drift_t * (0.95 + 0.85 * elev_norm)) * reach * radius_unit;
+                            float curl_ang = drift_t * 3.8 + loop_seed * 19.0 + UV.x * 3.2;
+                            float curl_amp = (0.08 + 0.24 * drift_t) * (1.0 + 0.6 * u_player_proximity) * radius_unit;
+                            VERTEX += radial_out * radial_drift + (tan_a * cos(curl_ang) + tan_b * sin(curl_ang)) * curl_amp;
+                        }
+                        v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+                    }
+                    void fragment() {
+                        float loop_seed = v_flare_data.r;
+                        float is_detached = v_flare_data.a;
+                        float ribbon_dist = abs(v_uv.y - 0.5) * 2.0;
+                        float cross_falloff = pow(clamp(1.0 - ribbon_dist, 0.0, 1.0), 1.85);
+                        if (cross_falloff <= 0.004) discard;
+
+                        float t = u_sun_time_sec;
+                        float flow_u = v_uv.x * 5.2 - t * (1.15 + 0.45 * v_flare_data.g) + loop_seed * 11.0;
+                        float f_a = n3(vec3(flow_u, v_uv.y * 3.4, t * 0.45 + loop_seed * 7.0));
+                        float f_b = n3(vec3(flow_u * 2.1 - t * 0.6, v_uv.y * 6.5, loop_seed * 13.0));
+                        float filament = clamp(f_a * 0.62 + f_b * 0.38, 0.0, 1.0);
+
+                        float cycle_env = is_detached < 0.5
+                            ? mix(0.32, 1.0, sin(v_cycle * 3.14159265))
+                            : smoothstep(0.02, 0.16, fract(v_cycle + 0.32)) * (1.0 - smoothstep(0.48, 0.98, fract(v_cycle + 0.32)));
+
+                        float end_fade = is_detached < 0.5
+                            ? smoothstep(0.0, 0.12, v_uv.x) * smoothstep(1.0, 0.88, v_uv.x)
+                            : smoothstep(0.0, 0.22, v_uv.x) * smoothstep(1.0, 0.64, v_uv.x);
+
+                        float wisp_breakup = is_detached < 0.5
+                            ? smoothstep(0.22, 0.78, filament)
+                            : smoothstep(0.36, 0.88, filament * 0.75 + cross_falloff * 0.25);
+
+                        float cam_dist = length(VERTEX);
+                        float near_fade = smoothstep(u_sun_core_radius * 0.06, u_sun_core_radius * 0.26, cam_dist);
+                        float proximity_glow = 1.0 + u_player_proximity * 0.95;
+                        float activity = clamp(u_flare_activity, 0.35, 1.5) * (0.85 + 0.30 * u_sun_pulse);
+
+                        vec3 gold_core = vec3(1.00, 0.92, 0.56);
+                        vec3 amber_fire = vec3(1.00, 0.42, 0.08);
+                        vec3 crimson_rim = vec3(0.86, 0.14, 0.04);
+                        vec3 aether_tip = vec3(0.26, 0.86, 0.98);
+
+                        vec3 col = mix(crimson_rim, amber_fire, clamp(filament * 1.1, 0.0, 1.0));
+                        col = mix(col, gold_core, pow(cross_falloff, 1.4) * (0.45 + 0.55 * filament));
+                        if (is_detached >= 0.5) {
+                            col = mix(col, aether_tip, smoothstep(0.35, 0.95, v_uv.x) * (0.28 + 0.36 * u_player_proximity));
+                        }
+
+                        float alpha = clamp(cross_falloff * end_fade * wisp_breakup * cycle_env * (0.58 + 0.34 * u_player_proximity) * near_fade, 0.0, 0.88);
+                        ALBEDO = col * (1.25 * activity * proximity_glow);
+                        ALPHA = alpha;
+                    }
+                    """
+            }
+        };
+        mat.SetShaderParameter("u_sun_core_radius", sunCoreRadius);
+        return mat;
+    }
+
+    private static ShaderMaterial CreateRadialLowlandMistBlanketShaderMaterial(in HollowSphereConfig config)
+    {
+        SVector3 sc = config.SphereCenter;
+        float waterRadius = config.InnerRadius + 0.35f;
+        bool isLargeScale = config.InnerRadius >= 1500.0f;
+        float farOccludeStart = isLargeScale ? 48.0f : 24.0f;
+        float farOccludeFull = isLargeScale ? 185.0f : 88.0f;
+        float clearInner = isLargeScale ? 16.0f : 10.0f;
+        float clearOuter = isLargeScale ? 58.0f : 34.0f;
+        var mat = new ShaderMaterial
+        {
+            RenderPriority = 2,
+            Shader = new Shader
+            {
+                Code = $$"""
+                    shader_type spatial;
+                    render_mode blend_mix, depth_draw_never, cull_disabled, unshaded;
+                    uniform vec3 u_sphere_center = vec3(0.0);
+                    uniform vec3 u_player_pos = vec3(0.0);
+                    uniform float u_water_radius = 5000.35;
+                    uniform float u_inner_radius = 5000.0;
+                    uniform float u_sun_pulse = 0.5;
+                    uniform float u_mist_time_sec = 0.0;
+                    uniform float u_approach_clear_inner = 16.0;
+                    uniform float u_approach_clear_outer = 58.0;
+                    uniform float u_far_occlude_start = 48.0;
+                    uniform float u_far_occlude_full = 185.0;
+                    uniform vec4 u_shockwave_ring0 = vec4(0.0, 0.0, 0.0, -1.0);
+                    uniform vec4 u_shockwave_ring1 = vec4(0.0, 0.0, 0.0, -1.0);
+                    uniform vec4 u_shockwave_ring2 = vec4(0.0, 0.0, 0.0, -1.0);
+                    uniform vec4 u_shockwave_ring3 = vec4(0.0, 0.0, 0.0, -1.0);
+                    uniform vec4 u_shockwave_meta0 = vec4(0.0);
+                    uniform vec4 u_shockwave_meta1 = vec4(0.0);
+                    uniform vec4 u_shockwave_meta2 = vec4(0.0);
+                    uniform vec4 u_shockwave_meta3 = vec4(0.0);
+                    varying vec3 v_world_pos;
+                    varying vec4 v_mist_color;
+                    varying vec2 v_uv;
+                    varying float v_shock_lift;
+                    {{RadialGlslNoise}}
+                    {{RadialWaterDepthAndAaGlsl}}
+                    vec2 eval_mist_shockwave_ring(vec3 wp, vec4 ring, vec4 meta) {
+                        if (ring.w <= 0.0 || meta.x <= 0.001) return vec2(0.0);
+                        float d = distance(wp, ring.xyz);
+                        float r_cur = ring.w;
+                        float band_w = max(2.8, meta.y);
+                        float strength = meta.x;
+                        float delta = (d - r_cur) / band_w;
+                        float wave_band = exp(-(delta * delta));
+                        float wake = (1.0 - smoothstep(max(0.0, r_cur - band_w * 0.45), r_cur + band_w * 0.35, d)) * smoothstep(0.0, 3.5, r_cur);
+                        float wake_decay = exp(-max(0.0, r_cur - d) * 0.028);
+                        float clear_w = clamp((wake * wake_decay * 0.88 + wave_band * 0.94) * strength, 0.0, 0.96);
+                        return vec2(clear_w, wave_band * strength);
+                    }
+                    void vertex() {
+                        vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+                        vec3 radial_up = normalize(u_sphere_center - wp);
+                        float t = u_mist_time_sec;
+                        float swell = sin(wp.x * 0.036 + t * 0.48) * cos(wp.z * 0.031 - t * 0.39) * 0.65
+                                    + sin((wp.y + wp.x) * 0.055 + t * 0.32) * 0.35;
+                        vec2 r0 = eval_mist_shockwave_ring(wp, u_shockwave_ring0, u_shockwave_meta0);
+                        vec2 r1 = eval_mist_shockwave_ring(wp, u_shockwave_ring1, u_shockwave_meta1);
+                        vec2 r2 = eval_mist_shockwave_ring(wp, u_shockwave_ring2, u_shockwave_meta2);
+                        vec2 r3 = eval_mist_shockwave_ring(wp, u_shockwave_ring3, u_shockwave_meta3);
+                        float crest_lift = clamp(r0.y + r1.y + r2.y + r3.y, 0.0, 1.25);
+                        VERTEX += radial_up * (swell + crest_lift * 1.85);
+                        v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+                        v_mist_color = COLOR;
+                        v_uv = UV;
+                        v_shock_lift = crest_lift;
+                    }
+                    void fragment() {
+                        float swamp_density = v_mist_color.a;
+                        if (swamp_density <= 0.01) discard;
+
+                        float t = u_mist_time_sec;
+                        vec3 wind = vec3(t * 0.032, t * 0.012, -t * 0.025);
+                        float f1 = fbm3(v_world_pos * 0.018 + wind);
+                        float f2 = fbm3(v_world_pos * 0.048 - wind * 1.45 + vec3(f1 * 1.45));
+                        float f3 = n3(v_world_pos * 0.125 + wind * 2.1 - vec3(f2 * 0.85));
+                        float f4 = n3(v_world_pos * 0.28 - wind * 2.7 + vec3(f3 * 0.6));
+                        float mist_fbm = clamp(f1 * 0.44 + f2 * 0.30 + f3 * 0.16 + f4 * 0.10, 0.0, 1.0);
+
+                        float view_dist = distance(v_world_pos, u_player_pos);
+                        float cam_dist = length(VERTEX);
+                        float distant_dense = smoothstep(u_far_occlude_start, u_far_occlude_full, view_dist);
+                        float approach_clear = smoothstep(
+                            u_approach_clear_inner,
+                            u_approach_clear_outer,
+                            view_dist + (mist_fbm - 0.5) * 16.0);
+
+                        vec2 s0 = eval_mist_shockwave_ring(v_world_pos, u_shockwave_ring0, u_shockwave_meta0);
+                        vec2 s1 = eval_mist_shockwave_ring(v_world_pos, u_shockwave_ring1, u_shockwave_meta1);
+                        vec2 s2 = eval_mist_shockwave_ring(v_world_pos, u_shockwave_ring2, u_shockwave_meta2);
+                        vec2 s3 = eval_mist_shockwave_ring(v_world_pos, u_shockwave_ring3, u_shockwave_meta3);
+                        float shock_clear = clamp(max(max(s0.x, s1.x), max(s2.x, s3.x)), 0.0, 0.96);
+                        float shock_crest = clamp(max(v_shock_lift, s0.y + s1.y + s2.y + s3.y), 0.0, 1.25);
+
+                        float depth_diff = cam_dist < 250.0
+                            ? eval_scene_depth_diff(SCREEN_UV, VERTEX, INV_PROJECTION_MATRIX, 48.0)
+                            : 48.0;
+                        float terrain_soft = smoothstep(0.0, 3.8, depth_diff);
+
+                        float layer_weight = mix(1.0, 0.64, v_uv.y);
+                        float billow = smoothstep(0.18, 0.78, mist_fbm + distant_dense * 0.24 - shock_clear * 0.48);
+                        float base_opacity = mix(0.42, 0.93, distant_dense) * swamp_density * layer_weight * billow;
+                        float final_alpha = clamp(base_opacity * approach_clear * (1.0 - shock_clear) * terrain_soft, 0.0, 0.94);
+                        if (final_alpha <= 0.004) discard;
+
+                        vec3 sun_scatter = vec3(0.94, 0.89, 0.74) * (0.76 + 0.24 * u_sun_pulse);
+                        vec3 mist_base = mix(v_mist_color.rgb, sun_scatter, clamp(0.28 + mist_fbm * 0.42 + v_uv.y * 0.24, 0.0, 0.86));
+                        // Distant terrain-obscuring mist picks up rich humid valley aerial depth
+                        mist_base = mix(mist_base, vec3(0.62, 0.78, 0.76), distant_dense * 0.34);
+                        // Outward shockwave ring wavefront adds bright parted-vapour highlights
+                        mist_base += vec3(0.84, 0.96, 1.00) * (shock_crest * 0.32 * (1.0 - shock_clear * 0.5));
+
+                        ALBEDO = clamp(mist_base, 0.0, 1.0);
+                        ALPHA = final_alpha;
+                    }
+                    """
+            }
+        };
+        mat.SetShaderParameter("u_sphere_center", new GVector3(sc.X, sc.Y, sc.Z));
+        mat.SetShaderParameter("u_water_radius", waterRadius);
+        mat.SetShaderParameter("u_inner_radius", config.InnerRadius);
+        mat.SetShaderParameter("u_approach_clear_inner", clearInner);
+        mat.SetShaderParameter("u_approach_clear_outer", clearOuter);
+        mat.SetShaderParameter("u_far_occlude_start", farOccludeStart);
+        mat.SetShaderParameter("u_far_occlude_full", farOccludeFull);
+        return mat;
+    }
 }

@@ -989,4 +989,318 @@ public partial class MainWorld
             outMeshes[q] = mesh;
         }
     }
+
+    private static ArrayMesh BuildProceduralRadialDragonSunFlareMesh(float sunCoreRadius, ulong seed)
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+
+        const int loopCount = 30;
+        const int arcSegs = 14;
+        const int wispSegs = 8;
+        ulong rng = HollowEarthSeedMirror.DeriveSubSeed(seed, "dragon_sun_flares"u8);
+
+        static float Next01(ref ulong state)
+        {
+            state = HollowEarthSeedMirror.SplitMix64(state);
+            return (state & 0xFFFFFFUL) / (float)0x1000000UL;
+        }
+
+        static void EmitDoubleSidedRibbonQuad(
+            SurfaceTool s,
+            GVector3 p00, GVector3 p01, GVector3 p10, GVector3 p11,
+            GVector3 n0, GVector3 n1,
+            GColor c,
+            float u0, float u1)
+        {
+            GVector2 uv00 = new(u0, 0.0f);
+            GVector2 uv01 = new(u0, 1.0f);
+            GVector2 uv10 = new(u1, 0.0f);
+            GVector2 uv11 = new(u1, 1.0f);
+
+            s.SetNormal(n0); s.SetColor(c); s.SetUV(uv00); s.AddVertex(p00);
+            s.SetNormal(n0); s.SetColor(c); s.SetUV(uv01); s.AddVertex(p01);
+            s.SetNormal(n1); s.SetColor(c); s.SetUV(uv11); s.AddVertex(p11);
+
+            s.SetNormal(n0); s.SetColor(c); s.SetUV(uv00); s.AddVertex(p00);
+            s.SetNormal(n1); s.SetColor(c); s.SetUV(uv11); s.AddVertex(p11);
+            s.SetNormal(n1); s.SetColor(c); s.SetUV(uv10); s.AddVertex(p10);
+        }
+
+        for (int i = 0; i < loopCount; i++)
+        {
+            float lon = Next01(ref rng) * MathF.Tau;
+            float lat = (Next01(ref rng) * 2.0f - 1.0f) * 0.78f;
+            float clat = MathF.Sqrt(MathF.Max(0.08f, 1.0f - lat * lat));
+            GVector3 dirA = new GVector3(MathF.Cos(lon) * clat, lat, MathF.Sin(lon) * clat).Normalized();
+
+            GVector3 upRef = MathF.Abs(dirA.Y) < 0.9f ? GVector3.Up : GVector3.Right;
+            GVector3 tA = upRef.Cross(dirA).Normalized();
+            GVector3 tB = dirA.Cross(tA).Normalized();
+            float az = Next01(ref rng) * MathF.Tau;
+            GVector3 spanTan = (tA * MathF.Cos(az) + tB * MathF.Sin(az)).Normalized();
+            GVector3 orthoTan = dirA.Cross(spanTan).Normalized();
+
+            float spanRad = 0.28f + Next01(ref rng) * 0.40f;
+            GVector3 dirB = (dirA * MathF.Cos(spanRad) + spanTan * MathF.Sin(spanRad)).Normalized();
+
+            float loopSeed01 = Next01(ref rng);
+            float speedNorm = Next01(ref rng);
+            float elevNorm = 0.28f + Next01(ref rng) * 0.72f;
+            GColor loopCol = new(loopSeed01, speedNorm, elevNorm, 0.0f);
+
+            // Crossed dual-ribbon prominence loop arc
+            for (int plane = 0; plane < 2; plane++)
+            {
+                GVector3 prev0 = default, prev1 = default, prevN = default;
+                float prevU = 0.0f;
+                for (int sIdx = 0; sIdx <= arcSegs; sIdx++)
+                {
+                    float u = sIdx / (float)arcSegs;
+                    float arcSin = MathF.Sin(u * MathF.PI);
+                    GVector3 slerpDir = dirA.Lerp(dirB, u).Normalized();
+                    float archLift = arcSin * sunCoreRadius * (0.20f + 0.34f * elevNorm);
+                    GVector3 centerPt = slerpDir * (sunCoreRadius * 0.96f + archLift);
+                    float halfW = sunCoreRadius * (0.042f + 0.048f * arcSin);
+
+                    GVector3 ribbonSide = plane == 0
+                        ? orthoTan
+                        : slerpDir.Cross(orthoTan).Normalized();
+                    if (ribbonSide.LengthSquared() < 1e-6f) ribbonSide = orthoTan;
+
+                    GVector3 p0 = centerPt - ribbonSide * halfW;
+                    GVector3 p1 = centerPt + ribbonSide * halfW;
+                    if (sIdx > 0)
+                    {
+                        EmitDoubleSidedRibbonQuad(st, prev0, prev1, p0, p1, prevN, slerpDir, loopCol, prevU, u);
+                    }
+                    prev0 = p0;
+                    prev1 = p1;
+                    prevN = slerpDir;
+                    prevU = u;
+                }
+            }
+
+            // Companion detaching luminous wisp drifting outward from the prominence apex
+            GVector3 apexDir = (dirA + dirB).Normalized();
+            GColor wispCol = new(loopSeed01, speedNorm, elevNorm, 1.0f);
+            for (int plane = 0; plane < 2; plane++)
+            {
+                GVector3 prev0 = default, prev1 = default, prevN = default;
+                float prevU = 0.0f;
+                for (int sIdx = 0; sIdx <= wispSegs; sIdx++)
+                {
+                    float u = sIdx / (float)wispSegs;
+                    GVector3 wDir = (apexDir + spanTan * (u * 0.28f) + orthoTan * (MathF.Sin(u * MathF.PI) * 0.14f)).Normalized();
+                    float baseR = sunCoreRadius * (1.22f + 0.22f * elevNorm + u * 0.52f);
+                    GVector3 centerPt = wDir * baseR;
+                    float halfW = sunCoreRadius * (0.035f + 0.055f * MathF.Sin(u * MathF.PI));
+                    GVector3 ribbonSide = plane == 0 ? orthoTan : wDir.Cross(orthoTan).Normalized();
+                    if (ribbonSide.LengthSquared() < 1e-6f) ribbonSide = orthoTan;
+
+                    GVector3 p0 = centerPt - ribbonSide * halfW;
+                    GVector3 p1 = centerPt + ribbonSide * halfW;
+                    if (sIdx > 0)
+                    {
+                        EmitDoubleSidedRibbonQuad(st, prev0, prev1, p0, p1, prevN, wDir, wispCol, prevU, u);
+                    }
+                    prev0 = p0;
+                    prev1 = p1;
+                    prevN = wDir;
+                    prevU = u;
+                }
+            }
+        }
+
+        return st.Commit();
+    }
+
+    private static void BuildProceduralRadialLowlandMistBlanketQuadrants(
+        in HollowSphereConfig config,
+        int faceSegs,
+        ArrayMesh?[] outMeshes,
+        GVector3[] outWorldCenters,
+        float[] outRadii)
+    {
+        float waterTableR = config.InnerRadius + 0.35f;
+        int quadSegs = Math.Max(14, faceSegs / 2);
+        int qStride = quadSegs + 1;
+        int vertPerLayer = qStride * qStride;
+        int vertPerQuad = vertPerLayer * 2;
+        int maxIdxPerQuad = quadSegs * quadSegs * 12;
+        GVector3 sphereCenter = new(config.SphereCenter.X, config.SphereCenter.Y, config.SphereCenter.Z);
+
+        var quadPts = new GVector3[RadialShellQuadrantCount][];
+        var quadNorms = new GVector3[RadialShellQuadrantCount][];
+        var quadCols = new GColor[RadialShellQuadrantCount][];
+        var quadUvs = new GVector2[RadialShellQuadrantCount][];
+        var quadIndices = new int[RadialShellQuadrantCount][];
+        var quadIndexCounts = new int[RadialShellQuadrantCount];
+        HollowSphereConfig cfg = config;
+
+        static float SmoothStepMist(float e0, float e1, float x)
+        {
+            if (e1 <= e0) return x >= e0 ? 1.0f : 0.0f;
+            float t = Math.Clamp((x - e0) / (e1 - e0), 0.0f, 1.0f);
+            return t * t * (3.0f - (2.0f * t));
+        }
+
+        Parallel.For(0, RadialShellQuadrantCount, q =>
+        {
+            int face = q >> 2;
+            int qy = (q >> 1) & 1;
+            int qx = q & 1;
+            float u0 = qx == 0 ? -1.0f : 0.0f;
+            float u1 = qx == 0 ? 0.0f : 1.0f;
+            float v0 = qy == 0 ? -1.0f : 0.0f;
+            float v1 = qy == 0 ? 0.0f : 1.0f;
+
+            var pts = new GVector3[vertPerQuad];
+            var norms = new GVector3[vertPerQuad];
+            var cols = new GColor[vertPerQuad];
+            var uvs = new GVector2[vertPerQuad];
+            var mistWeights = new float[vertPerLayer];
+
+            for (int iy = 0; iy <= quadSegs; iy++)
+            {
+                float v = v0 + ((v1 - v0) * iy / quadSegs);
+                for (int ix = 0; ix <= quadSegs; ix++)
+                {
+                    float u = u0 + ((u1 - u0) * ix / quadSegs);
+                    SVector3 cube = face switch
+                    {
+                        0 => new SVector3(1.0f, v, -u),
+                        1 => new SVector3(-1.0f, v, u),
+                        2 => new SVector3(u, 1.0f, -v),
+                        3 => new SVector3(u, -1.0f, v),
+                        4 => new SVector3(u, v, 1.0f),
+                        _ => new SVector3(-u, v, -1.0f)
+                    };
+                    SVector3 dir = SVector3.Normalize(cube);
+                    float localR = HollowSphereGenerator.EvaluateLocalInnerRadius(in cfg, dir);
+                    float heightAboveSea = waterTableR - localR;
+                    HollowBiomeKind biome = HollowSphereGenerator.EvaluateBiomeAt(in cfg, dir, out _, out float moist, out _);
+
+                    float lowEnter = SmoothStepMist(-6.5f, 0.5f, heightAboveSea);
+                    float lowExit = 1.0f - SmoothStepMist(11.0f + moist * 6.0f, 30.0f + moist * 10.0f, heightAboveSea);
+                    float biomeMult = biome switch
+                    {
+                        HollowBiomeKind.EmeraldJungle => 0.88f + 0.12f * moist,
+                        HollowBiomeKind.AmethystCrystalGrove => 0.84f + 0.16f * moist,
+                        HollowBiomeKind.RedwoodHighlands => 0.72f + 0.20f * moist,
+                        HollowBiomeKind.VolcanicBasalt => 0.56f,
+                        HollowBiomeKind.SunlitMesa => 0.34f + 0.26f * moist,
+                        _ => 0.62f + 0.18f * moist
+                    };
+                    float density = Math.Clamp(lowEnter * lowExit * biomeMult * (0.58f + 0.42f * moist), 0.0f, 1.0f);
+
+                    SVector3 mistTint = biome switch
+                    {
+                        HollowBiomeKind.EmeraldJungle => new SVector3(0.46f, 0.76f, 0.68f),
+                        HollowBiomeKind.AmethystCrystalGrove => new SVector3(0.56f, 0.44f, 0.84f),
+                        HollowBiomeKind.RedwoodHighlands => new SVector3(0.62f, 0.78f, 0.76f),
+                        HollowBiomeKind.VolcanicBasalt => new SVector3(0.42f, 0.44f, 0.48f),
+                        HollowBiomeKind.SunlitMesa => new SVector3(0.84f, 0.74f, 0.56f),
+                        _ => new SVector3(0.68f, 0.82f, 0.88f)
+                    };
+
+                    int idx0 = (iy * qStride) + ix;
+                    int idx1 = vertPerLayer + idx0;
+                    mistWeights[idx0] = density;
+
+                    // Lower mist blanket hugs swamp basins & coastal flats; upper layer crests softly above
+                    float baseSurfaceR = MathF.Min(localR, waterTableR + 0.4f);
+                    float rLower = baseSurfaceR - (1.6f + 1.4f * moist);
+                    float rUpper = rLower - (3.8f + 3.4f * moist);
+                    SVector3 p0 = dir * rLower;
+                    SVector3 p1 = dir * rUpper;
+                    GVector3 nIn = new(-dir.X, -dir.Y, -dir.Z);
+
+                    pts[idx0] = new GVector3(p0.X, p0.Y, p0.Z);
+                    norms[idx0] = nIn;
+                    cols[idx0] = new GColor(mistTint.X, mistTint.Y, mistTint.Z, density);
+                    uvs[idx0] = new GVector2(heightAboveSea, 0.0f);
+
+                    pts[idx1] = new GVector3(p1.X, p1.Y, p1.Z);
+                    norms[idx1] = nIn;
+                    cols[idx1] = new GColor(mistTint.X, mistTint.Y, mistTint.Z, density * 0.85f);
+                    uvs[idx1] = new GVector2(heightAboveSea, 1.0f);
+                }
+            }
+
+            var indices = new int[maxIdxPerQuad];
+            int idxWrite = 0;
+            GVector3 minB = new(float.MaxValue, float.MaxValue, float.MaxValue);
+            GVector3 maxB = new(float.MinValue, float.MinValue, float.MinValue);
+
+            for (int iy = 0; iy < quadSegs; iy++)
+            {
+                for (int ix = 0; ix < quadSegs; ix++)
+                {
+                    int i00 = (iy * qStride) + ix, i10 = i00 + 1, i01 = ((iy + 1) * qStride) + ix, i11 = i01 + 1;
+                    if (mistWeights[i00] <= 0.02f && mistWeights[i10] <= 0.02f && mistWeights[i01] <= 0.02f && mistWeights[i11] <= 0.02f)
+                    {
+                        continue;
+                    }
+
+                    EmitIndexedInwardCwTri(pts, i00, i01, i11, indices, ref idxWrite);
+                    EmitIndexedInwardCwTri(pts, i00, i11, i10, indices, ref idxWrite);
+
+                    int u00 = vertPerLayer + i00, u10 = vertPerLayer + i10, u01 = vertPerLayer + i01, u11 = vertPerLayer + i11;
+                    EmitIndexedInwardCwTri(pts, u00, u01, u11, indices, ref idxWrite);
+                    EmitIndexedInwardCwTri(pts, u00, u11, u10, indices, ref idxWrite);
+
+                    for (int k = 0; k < 4; k++)
+                    {
+                        GVector3 vp = pts[k == 0 ? u00 : (k == 1 ? u10 : (k == 2 ? u01 : u11))];
+                        if (vp.X < minB.X) minB.X = vp.X;
+                        if (vp.Y < minB.Y) minB.Y = vp.Y;
+                        if (vp.Z < minB.Z) minB.Z = vp.Z;
+                        if (vp.X > maxB.X) maxB.X = vp.X;
+                        if (vp.Y > maxB.Y) maxB.Y = vp.Y;
+                        if (vp.Z > maxB.Z) maxB.Z = vp.Z;
+                    }
+                }
+            }
+
+            quadPts[q] = pts;
+            quadNorms[q] = norms;
+            quadCols[q] = cols;
+            quadUvs[q] = uvs;
+            quadIndices[q] = indices;
+            quadIndexCounts[q] = idxWrite;
+            if (idxWrite > 0)
+            {
+                outWorldCenters[q] = sphereCenter + ((minB + maxB) * 0.5f);
+                outRadii[q] = ((maxB - minB) * 0.5f).Length() + 12.0f;
+            }
+            else
+            {
+                outWorldCenters[q] = sphereCenter;
+                outRadii[q] = 0.0f;
+            }
+        });
+
+        var arrays = new global::Godot.Collections.Array();
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        for (int q = 0; q < RadialShellQuadrantCount; q++)
+        {
+            int idxCount = quadIndexCounts[q];
+            if (idxCount <= 0)
+            {
+                outMeshes[q] = null;
+                continue;
+            }
+            var finalIdx = new int[idxCount];
+            Array.Copy(quadIndices[q], 0, finalIdx, 0, idxCount);
+            arrays[(int)Mesh.ArrayType.Vertex] = quadPts[q];
+            arrays[(int)Mesh.ArrayType.Normal] = quadNorms[q];
+            arrays[(int)Mesh.ArrayType.Color] = quadCols[q];
+            arrays[(int)Mesh.ArrayType.TexUV] = quadUvs[q];
+            arrays[(int)Mesh.ArrayType.Index] = finalIdx;
+            var mesh = new ArrayMesh();
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            outMeshes[q] = mesh;
+        }
+    }
 }

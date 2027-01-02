@@ -36,6 +36,73 @@ public partial class MainWorld
     private int _radialCarvedSinceGrassDirty;
     private bool _radialCarveGrassPending;
 
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
+    private struct RadialDragonSunVisualState
+    {
+        public float SunTimeSec;
+        public float SolarPulse01;
+        public float SeedPhaseRad;
+        public float SunspotDrift;
+        public float PlayerProximity01;
+        public float FlareReach;
+        public float FlareActivity01;
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
+    private struct RadialLowlandMistSnapshotState
+    {
+        public float MistTimeSec;
+        public float SunPulse01;
+        public SVector4 Ring0;
+        public SVector4 Ring1;
+        public SVector4 Ring2;
+        public SVector4 Ring3;
+        public SVector4 Meta0;
+        public SVector4 Meta1;
+        public SVector4 Meta2;
+        public SVector4 Meta3;
+    }
+
+    private static readonly StringName UniformSunTimeSec = new("u_sun_time_sec");
+    private static readonly StringName UniformSunPulse = new("u_sun_pulse");
+    private static readonly StringName UniformSunSeedPhase = new("u_sun_seed_phase");
+    private static readonly StringName UniformSunspotDrift = new("u_sunspot_drift");
+    private static readonly StringName UniformPlayerProximity = new("u_player_proximity");
+    private static readonly StringName UniformFlareReach = new("u_flare_reach");
+    private static readonly StringName UniformFlareActivity = new("u_flare_activity");
+    private static readonly StringName UniformSunCoreRadius = new("u_sun_core_radius");
+    private static readonly StringName UniformMistTimeSec = new("u_mist_time_sec");
+    private static readonly StringName UniformShockwaveRing0 = new("u_shockwave_ring0");
+    private static readonly StringName UniformShockwaveRing1 = new("u_shockwave_ring1");
+    private static readonly StringName UniformShockwaveRing2 = new("u_shockwave_ring2");
+    private static readonly StringName UniformShockwaveRing3 = new("u_shockwave_ring3");
+    private static readonly StringName UniformShockwaveMeta0 = new("u_shockwave_meta0");
+    private static readonly StringName UniformShockwaveMeta1 = new("u_shockwave_meta1");
+    private static readonly StringName UniformShockwaveMeta2 = new("u_shockwave_meta2");
+    private static readonly StringName UniformShockwaveMeta3 = new("u_shockwave_meta3");
+
+    private LowlandMistShockwaveEngine? _radialLowlandMistEngine;
+    private bool _mistPrevWasGrounded;
+    private RadialDragonSunVisualState _radialSunVisualWorker;
+    private RadialDragonSunVisualState _radialSunVisualSnapshot;
+    private RadialLowlandMistSnapshotState _radialMistShockwaveWorker;
+    private RadialLowlandMistSnapshotState _radialMistShockwaveSnapshot;
+
+    private ulong _radialDragonSunCoreUpgradedInstanceId;
+    private ShaderMaterial? _radialDragonSunPhotosphereMat;
+    private MeshInstance3D? _radialDragonSunFlaresMesh;
+    private ShaderMaterial? _radialDragonSunFlareMat;
+    private ulong _radialDragonSunFlareBuiltSeed;
+    private float _radialDragonSunFlareBuiltRadius;
+
+    private readonly MeshInstance3D?[] _radialLowlandMistQuadrants = new MeshInstance3D?[RadialShellQuadrantCount];
+    private readonly GVector3[] _radialLowlandMistQuadCenters = new GVector3[RadialShellQuadrantCount];
+    private readonly float[] _radialLowlandMistQuadRadii = new float[RadialShellQuadrantCount];
+    private ShaderMaterial? _radialLowlandMistMaterial;
+    private ulong _radialLowlandMistBuiltSeed;
+    private float _radialLowlandMistBuiltInnerR;
+    private ulong _radialLowlandMistBuiltRootId;
+
     private static void SeedRadialHollowEarthSprings(in HollowSphereConfig config, RadialFluidSimulator fluidSim)
     {
         ReadOnlySpan<SVector3> springDirs =
@@ -475,6 +542,7 @@ public partial class MainWorld
             }
 
             HollowEarthTickSummary summary = _radialHollowLoop.Tick(microTick, in loopInput);
+            PublishRadialHeroPoseSnapshotUnsafe(microTick);
             StepTreePhenologyOnWorker(microTick);
 
             _lastRadialErosionReceipt = HollowSphereErosion.StepHollowEarthErosion(
@@ -586,6 +654,7 @@ public partial class MainWorld
             {
                 _radialFluidUpdateDivider = 0;
             }
+            StepRadialSunAndLowlandMistOnWorkerUnsafe(microTick, teleportedThisTick, in summary);
             CopyRadialSnapshotUnsafe(microTick);
 
             if (_radialHollowMeshDirty)
@@ -636,6 +705,18 @@ public partial class MainWorld
         return receipt;
     }
 
+    private void PublishRadialHeroPoseSnapshotUnsafe(ulong microTick)
+    {
+        if (_radialHollowLoop == null) return;
+        RadialBodyState playerBody = _radialHollowLoop.PlayerBody;
+        lock (_radialSnapshotLock)
+        {
+            _radialFlyingMountSnapshot = _radialHollowLoop.FlyingMount;
+            _radialHollowSnapshot.LastTick = microTick;
+            _radialHollowSnapshot.PlayerBody = playerBody;
+        }
+    }
+
     private void CopyRadialSnapshotUnsafe(ulong microTick)
     {
         if (_radialHollowLoop == null) return;
@@ -654,6 +735,8 @@ public partial class MainWorld
         lock (_radialSnapshotLock)
         {
             _radialFlyingMountSnapshot = _radialHollowLoop.FlyingMount;
+            _radialSunVisualSnapshot = _radialSunVisualWorker;
+            _radialMistShockwaveSnapshot = _radialMistShockwaveWorker;
             for (int i = 0; i < count; i++)
             {
                 _radialEntitiesSnapshot[i] = entities[i];
@@ -728,9 +811,13 @@ public partial class MainWorld
         if (!IsRadialHollowEarthActive || _cameraController == null) return;
 
         RadialHollowSnapshotState snap;
+        RadialDragonSunVisualState sunSnap;
+        RadialLowlandMistSnapshotState mistSnap;
         lock (_radialSnapshotLock)
         {
             snap = _radialHollowSnapshot;
+            sunSnap = _radialSunVisualSnapshot;
+            mistSnap = _radialMistShockwaveSnapshot;
         }
 
         if (!_isPaused && (!_autoCaptureRadialHollowEarthProof || _autoCaptureRadialFlightDigProof))
@@ -780,5 +867,321 @@ public partial class MainWorld
             Flags = snap.PlayerBody.IsGrounded ? KinematicCollisionFlags.Grounded : KinematicCollisionFlags.None
         };
         SyncTreePhenologyPresentationUnsafe();
+        SyncRadialDragonSunAndLowlandMistPresentationUnsafe(in snap, in sunSnap, in mistSnap);
+    }
+
+    private float ComputeRadialDragonSunCoreRadius()
+    {
+        if (_radialHollowConfig.InnerRadius >= 1500.0f)
+        {
+            float refRadius = _radialHollowLoop?.DragonSun.Config.ReferenceRadius ?? 1000.0f;
+            return Math.Clamp(refRadius, 120.0f, _radialHollowConfig.InnerRadius * 0.35f);
+        }
+        float sunMeshScale = _radialHollowConfig.InnerRadius > 160.0f
+            ? Math.Clamp(_radialHollowConfig.InnerRadius / 56.0f, 1.0f, 48.0f)
+            : 1.0f;
+        return 1.65f * sunMeshScale;
+    }
+
+    private void StepRadialSunAndLowlandMistOnWorkerUnsafe(ulong microTick, bool resetRings, in HollowEarthTickSummary summary)
+    {
+        if (_radialHollowLoop == null) return;
+
+        DragonSunLighting sun = _radialHollowLoop.DragonSun;
+        float timeSec = microTick * Chimera.Core.Common.SimulationConstants.FixedMicroDeltaTime;
+        float solarPulse01 = sun.EvaluateSolarPulse01(microTick);
+
+        ulong seedHash = HollowEarthSeedMirror.SplitMix64(sun.Config.Seed ^ 0x51A9E7D3B4C2019FUL);
+        float seedPhaseRad = ((seedHash & 0xFFFFFFUL) / (float)0x1000000UL) * MathF.Tau;
+
+        RadialBodyState playerBody = _radialHollowLoop.PlayerBody;
+        SVector3 activePos = _radialHollowLoop.IsRidingFlyingMount
+            ? _radialHollowLoop.FlyingMount.Position
+            : playerBody.Position;
+        SVector3 activeVel = _radialHollowLoop.IsRidingFlyingMount
+            ? _radialHollowLoop.FlyingMount.Velocity
+            : playerBody.Velocity;
+
+        DragonSunSample sunSample = sun.EvaluateSurface(activePos, playerBody.Up, microTick);
+
+        // Delegate Dragon Sun sunspot, flare, and proximity boost state to Core DragonSunLighting (0-byte GC).
+        Span<SunspotSample> sunspots = stackalloc SunspotSample[DragonSunLighting.MaxSunspots];
+        Span<SolarFlareArc> flares = stackalloc SolarFlareArc[DragonSunLighting.MaxSolarFlares];
+        DragonSunPhenomenaSummary phenomena = sun.EvaluateSolarPhenomena(
+            microTick,
+            sunSample.DistanceToSun,
+            sunspots,
+            flares,
+            out _,
+            out _);
+
+        float proximityBoost = phenomena.ProximityBoostFactor; // 1.0 far -> 3.5 close
+        float proximity01 = Math.Clamp((proximityBoost - 1.0f) / 2.5f, 0.0f, 1.0f);
+        float flareReach = 0.80f + (0.40f * solarPulse01) + (0.62f * (proximityBoost - 1.0f));
+        float flareActivity01 = Math.Clamp(0.42f + (0.30f * solarPulse01) + (0.38f * phenomena.PeakFlareIntensity), 0.30f, 1.55f);
+
+        _radialSunVisualWorker = new RadialDragonSunVisualState
+        {
+            SunTimeSec = timeSec,
+            SolarPulse01 = solarPulse01,
+            SeedPhaseRad = seedPhaseRad,
+            SunspotDrift = timeSec * 0.24f,
+            PlayerProximity01 = proximity01,
+            FlareReach = flareReach,
+            FlareActivity01 = flareActivity01
+        };
+
+        // Delegate lowland/swamp mist shockwave rings to Core LowlandMistShockwaveEngine (0-byte steady-state GC).
+        if (resetRings ||
+            _radialLowlandMistEngine == null ||
+            _radialLowlandMistEngine.Config.Seed != _radialHollowConfig.Seed)
+        {
+            bool isLargeScale = _radialHollowConfig.InnerRadius >= 1500.0f;
+            var mistConfig = new LowlandMistConfig(
+                seed: _radialHollowConfig.Seed,
+                seaLevelElevation: 0.0f,
+                basinElevationCeiling: 28.0f,
+                mistCeilingHeightMeters: 22.0f,
+                baseMistDensity: 0.88f,
+                shockwaveTriggerSpeedMs: 2.0f,
+                dashImpulseThresholdMs: 2.4f,
+                shockwaveEmitCooldownTicks: 10u,
+                ringInitialRadiusMeters: 1.5f,
+                ringMaxRadiusMeters: isLargeScale ? 68.0f : 36.0f,
+                ringBaseExpansionSpeedMs: isLargeScale ? 18.0f : 12.0f,
+                ringBandHalfWidthMeters: 4.5f,
+                ringLifetimeSeconds: 3.2f);
+            _radialLowlandMistEngine = new LowlandMistShockwaveEngine(in mistConfig);
+            _mistPrevWasGrounded = playerBody.IsGrounded;
+        }
+
+        SVector3 center = _radialHollowConfig.SphereCenter;
+        SVector3 radialOffset = activePos - center;
+        float radialDist = radialOffset.Length();
+        SVector3 radialDir = radialDist > 1e-4f ? radialOffset / radialDist : -SVector3.UnitY;
+        SVector3 radialUp = -radialDir;
+        float waterTableR = _radialHollowConfig.InnerRadius + 0.35f;
+        float heightAboveSea = waterTableR - radialDist;
+
+        bool inOrAboveMistBand = heightAboveSea >= -10.0f && heightAboveSea <= 58.0f;
+        bool landedThisTick = playerBody.IsGrounded && !_mistPrevWasGrounded;
+        _mistPrevWasGrounded = playerBody.IsGrounded;
+        bool fluxImpulse = summary.CaveInTriggered != 0 || summary.StrikeSuccess != 0;
+
+        SVector3 mistSurfaceOrigin = center + (radialDir * (waterTableR - Math.Clamp(heightAboveSea, 0.0f, 12.0f)));
+        SVector3 mistStepVel = inOrAboveMistBand ? activeVel : SVector3.Zero;
+        bool burst = (inOrAboveMistBand && landedThisTick) || (fluxImpulse && heightAboveSea <= 90.0f);
+        _radialLowlandMistEngine.Step(microTick, mistSurfaceOrigin, mistStepVel, radialUp, forceShockwaveBurst: burst);
+
+        Span<MistShockwaveRing> activeRings = stackalloc MistShockwaveRing[LowlandMistShockwaveState.MaxShockwaveRings];
+        int ringCount = _radialLowlandMistEngine.CopyActiveRings(activeRings);
+
+        // Select up to the 4 freshest active shockwave rings (largest RingId) without allocating.
+        Span<int> topIndices = stackalloc int[4];
+        Span<int> topIds = stackalloc int[4];
+        for (int k = 0; k < 4; k++)
+        {
+            topIndices[k] = -1;
+            topIds[k] = int.MinValue;
+        }
+
+        for (int i = 0; i < ringCount; i++)
+        {
+            int id = activeRings[i].RingId;
+            for (int k = 0; k < 4; k++)
+            {
+                if (id > topIds[k])
+                {
+                    for (int s = 3; s > k; s--)
+                    {
+                        topIds[s] = topIds[s - 1];
+                        topIndices[s] = topIndices[s - 1];
+                    }
+                    topIds[k] = id;
+                    topIndices[k] = i;
+                    break;
+                }
+            }
+        }
+
+        _radialMistShockwaveWorker = new RadialLowlandMistSnapshotState
+        {
+            MistTimeSec = timeSec,
+            SunPulse01 = solarPulse01,
+            Ring0 = topIndices[0] >= 0 ? PackCoreMistRing(in activeRings[topIndices[0]]) : new SVector4(0.0f, 0.0f, 0.0f, -1.0f),
+            Ring1 = topIndices[1] >= 0 ? PackCoreMistRing(in activeRings[topIndices[1]]) : new SVector4(0.0f, 0.0f, 0.0f, -1.0f),
+            Ring2 = topIndices[2] >= 0 ? PackCoreMistRing(in activeRings[topIndices[2]]) : new SVector4(0.0f, 0.0f, 0.0f, -1.0f),
+            Ring3 = topIndices[3] >= 0 ? PackCoreMistRing(in activeRings[topIndices[3]]) : new SVector4(0.0f, 0.0f, 0.0f, -1.0f),
+            Meta0 = topIndices[0] >= 0 ? PackCoreMistMeta(in activeRings[topIndices[0]]) : SVector4.Zero,
+            Meta1 = topIndices[1] >= 0 ? PackCoreMistMeta(in activeRings[topIndices[1]]) : SVector4.Zero,
+            Meta2 = topIndices[2] >= 0 ? PackCoreMistMeta(in activeRings[topIndices[2]]) : SVector4.Zero,
+            Meta3 = topIndices[3] >= 0 ? PackCoreMistMeta(in activeRings[topIndices[3]]) : SVector4.Zero
+        };
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static float SmoothStepCoreMist(float e0, float e1, float x)
+    {
+        if (e1 <= e0) return x >= e0 ? 1.0f : 0.0f;
+        float t = Math.Clamp((x - e0) / (e1 - e0), 0.0f, 1.0f);
+        return t * t * (3.0f - (2.0f * t));
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static SVector4 PackCoreMistRing(in MistShockwaveRing r) =>
+        r.IsActive
+            ? new SVector4(r.Origin.X, r.Origin.Y, r.Origin.Z, r.CurrentRadiusMeters)
+            : new SVector4(0.0f, 0.0f, 0.0f, -1.0f);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static SVector4 PackCoreMistMeta(in MistShockwaveRing r)
+    {
+        if (!r.IsActive) return SVector4.Zero;
+        float ageFrac = Math.Clamp(r.AgeSeconds / MathF.Max(1e-4f, r.MaxAgeSeconds), 0.0f, 1.0f);
+        float radiusFrac = Math.Clamp(r.CurrentRadiusMeters / MathF.Max(1e-4f, r.MaxRadiusMeters), 0.0f, 1.0f);
+        float lifeFade = (1.0f - SmoothStepCoreMist(0.35f, 1.0f, ageFrac)) * (1.0f - SmoothStepCoreMist(0.70f, 1.0f, radiusFrac));
+        return new SVector4(r.Strength01 * lifeFade, r.BandHalfWidthMeters, r.MaxRadiusMeters, 1.0f);
+    }
+
+    private void SyncRadialDragonSunAndLowlandMistPresentationUnsafe(
+        in RadialHollowSnapshotState snap,
+        in RadialDragonSunVisualState sunSnap,
+        in RadialLowlandMistSnapshotState mistSnap)
+    {
+        if (_radialHollowRoot == null || !IsInstanceValid(_radialHollowRoot)) return;
+
+        float sunCoreRadius = ComputeRadialDragonSunCoreRadius();
+        SVector3 sc = _radialHollowConfig.SphereCenter;
+        GVector3 gCenter = new(sc.X, sc.Y, sc.Z);
+
+        // 1. Upgrade Dragon Sun Core photosphere shader once per mesh instance (moving sunspots + granulation)
+        if (_radialDragonSunCoreMesh != null && IsInstanceValid(_radialDragonSunCoreMesh))
+        {
+            ulong curId = _radialDragonSunCoreMesh.GetInstanceId();
+            if (curId != _radialDragonSunCoreUpgradedInstanceId || _radialDragonSunPhotosphereMat == null)
+            {
+                _radialDragonSunPhotosphereMat = CreateRadialDragonSunPhotosphereShaderMaterial(sunSnap.SeedPhaseRad);
+                _radialDragonSunCoreMesh.MaterialOverride = _radialDragonSunPhotosphereMat;
+                _radialDragonSunCoreUpgradedInstanceId = curId;
+            }
+            _radialDragonSunPhotosphereMat.SetShaderParameter(UniformSunTimeSec, sunSnap.SunTimeSec);
+            _radialDragonSunPhotosphereMat.SetShaderParameter(UniformSunPulse, sunSnap.SolarPulse01);
+            _radialDragonSunPhotosphereMat.SetShaderParameter(UniformSunSeedPhase, sunSnap.SeedPhaseRad);
+            _radialDragonSunPhotosphereMat.SetShaderParameter(UniformSunspotDrift, sunSnap.SunspotDrift);
+            _radialDragonSunPhotosphereMat.SetShaderParameter(UniformPlayerProximity, sunSnap.PlayerProximity01);
+            _radialDragonSunPhotosphereMat.SetShaderParameter(UniformFlareActivity, sunSnap.FlareActivity01);
+        }
+
+        // 2. Ensure & sync Dragon Sun Aetheric Solar Flares (warping loops + detaching drifting wisps)
+        bool needRebuildFlares = _radialDragonSunFlaresMesh == null ||
+            !IsInstanceValid(_radialDragonSunFlaresMesh) ||
+            _radialDragonSunFlareBuiltSeed != _radialHollowConfig.Seed ||
+            MathF.Abs(_radialDragonSunFlareBuiltRadius - sunCoreRadius) > 0.1f;
+        if (needRebuildFlares)
+        {
+            if (_radialDragonSunFlaresMesh != null && IsInstanceValid(_radialDragonSunFlaresMesh))
+            {
+                _radialDragonSunFlaresMesh.QueueFree();
+            }
+            _radialDragonSunFlareMat = CreateRadialDragonSunSolarFlareShaderMaterial(sunCoreRadius);
+            _radialDragonSunFlaresMesh = new MeshInstance3D
+            {
+                Name = "RadialDragonSunSolarFlares",
+                Position = gCenter,
+                Mesh = BuildProceduralRadialDragonSunFlareMesh(sunCoreRadius, _radialHollowConfig.Seed),
+                MaterialOverride = _radialDragonSunFlareMat,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+            };
+            _radialHollowRoot.AddChild(_radialDragonSunFlaresMesh);
+            _radialDragonSunFlareBuiltSeed = _radialHollowConfig.Seed;
+            _radialDragonSunFlareBuiltRadius = sunCoreRadius;
+        }
+        if (_radialDragonSunFlareMat != null)
+        {
+            _radialDragonSunFlareMat.SetShaderParameter(UniformSunTimeSec, sunSnap.SunTimeSec);
+            _radialDragonSunFlareMat.SetShaderParameter(UniformSunPulse, sunSnap.SolarPulse01);
+            _radialDragonSunFlareMat.SetShaderParameter(UniformSunSeedPhase, sunSnap.SeedPhaseRad);
+            _radialDragonSunFlareMat.SetShaderParameter(UniformPlayerProximity, sunSnap.PlayerProximity01);
+            _radialDragonSunFlareMat.SetShaderParameter(UniformFlareReach, sunSnap.FlareReach);
+            _radialDragonSunFlareMat.SetShaderParameter(UniformFlareActivity, sunSnap.FlareActivity01);
+            _radialDragonSunFlareMat.SetShaderParameter(UniformSunCoreRadius, sunCoreRadius);
+        }
+
+        // 3. Ensure & sync Rolling Low-Land / Swamp Mist Blanket quadrants + shockwave dispersion uniforms
+        ulong rootId = _radialHollowRoot.GetInstanceId();
+        bool needRebuildMist = _radialLowlandMistMaterial == null ||
+            _radialLowlandMistBuiltRootId != rootId ||
+            _radialLowlandMistBuiltSeed != _radialHollowConfig.Seed ||
+            MathF.Abs(_radialLowlandMistBuiltInnerR - _radialHollowConfig.InnerRadius) > 0.5f;
+        if (needRebuildMist)
+        {
+            for (int q = 0; q < RadialShellQuadrantCount; q++)
+            {
+                if (_radialLowlandMistQuadrants[q] != null && IsInstanceValid(_radialLowlandMistQuadrants[q]))
+                {
+                    _radialLowlandMistQuadrants[q]!.QueueFree();
+                }
+                _radialLowlandMistQuadrants[q] = null;
+            }
+            _radialLowlandMistMaterial = CreateRadialLowlandMistBlanketShaderMaterial(in _radialHollowConfig);
+            int mistFaceSegs = _radialHollowConfig.InnerRadius >= 1500.0f ? 72 : 48;
+            var mistQuadMeshes = new ArrayMesh?[RadialShellQuadrantCount];
+            BuildProceduralRadialLowlandMistBlanketQuadrants(
+                in _radialHollowConfig,
+                faceSegs: mistFaceSegs,
+                mistQuadMeshes,
+                _radialLowlandMistQuadCenters,
+                _radialLowlandMistQuadRadii);
+            for (int q = 0; q < RadialShellQuadrantCount; q++)
+            {
+                if (mistQuadMeshes[q] == null) continue;
+                var qInst = new MeshInstance3D
+                {
+                    Name = $"RadialHollowLowlandMist_Q{q}",
+                    Position = gCenter,
+                    Mesh = mistQuadMeshes[q],
+                    MaterialOverride = _radialLowlandMistMaterial,
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+                };
+                _radialHollowRoot.AddChild(qInst);
+                _radialLowlandMistQuadrants[q] = qInst;
+            }
+            _radialLowlandMistBuiltRootId = rootId;
+            _radialLowlandMistBuiltSeed = _radialHollowConfig.Seed;
+            _radialLowlandMistBuiltInnerR = _radialHollowConfig.InnerRadius;
+        }
+
+        if (_radialLowlandMistMaterial != null)
+        {
+            _radialLowlandMistMaterial.SetShaderParameter(
+                UniformPlayerPos,
+                new GVector3(snap.PlayerBody.Position.X, snap.PlayerBody.Position.Y, snap.PlayerBody.Position.Z));
+            _radialLowlandMistMaterial.SetShaderParameter(UniformSunPulse, mistSnap.SunPulse01);
+            _radialLowlandMistMaterial.SetShaderParameter(UniformMistTimeSec, mistSnap.MistTimeSec);
+            _radialLowlandMistMaterial.SetShaderParameter(UniformShockwaveRing0, new global::Godot.Vector4(mistSnap.Ring0.X, mistSnap.Ring0.Y, mistSnap.Ring0.Z, mistSnap.Ring0.W));
+            _radialLowlandMistMaterial.SetShaderParameter(UniformShockwaveRing1, new global::Godot.Vector4(mistSnap.Ring1.X, mistSnap.Ring1.Y, mistSnap.Ring1.Z, mistSnap.Ring1.W));
+            _radialLowlandMistMaterial.SetShaderParameter(UniformShockwaveRing2, new global::Godot.Vector4(mistSnap.Ring2.X, mistSnap.Ring2.Y, mistSnap.Ring2.Z, mistSnap.Ring2.W));
+            _radialLowlandMistMaterial.SetShaderParameter(UniformShockwaveRing3, new global::Godot.Vector4(mistSnap.Ring3.X, mistSnap.Ring3.Y, mistSnap.Ring3.Z, mistSnap.Ring3.W));
+            _radialLowlandMistMaterial.SetShaderParameter(UniformShockwaveMeta0, new global::Godot.Vector4(mistSnap.Meta0.X, mistSnap.Meta0.Y, mistSnap.Meta0.Z, mistSnap.Meta0.W));
+            _radialLowlandMistMaterial.SetShaderParameter(UniformShockwaveMeta1, new global::Godot.Vector4(mistSnap.Meta1.X, mistSnap.Meta1.Y, mistSnap.Meta1.Z, mistSnap.Meta1.W));
+            _radialLowlandMistMaterial.SetShaderParameter(UniformShockwaveMeta2, new global::Godot.Vector4(mistSnap.Meta2.X, mistSnap.Meta2.Y, mistSnap.Meta2.Z, mistSnap.Meta2.W));
+            _radialLowlandMistMaterial.SetShaderParameter(UniformShockwaveMeta3, new global::Godot.Vector4(mistSnap.Meta3.X, mistSnap.Meta3.Y, mistSnap.Meta3.Z, mistSnap.Meta3.W));
+        }
+
+        Camera3D? cam = _cameraController?.Camera ?? GetViewport()?.GetCamera3D();
+        if (cam != null)
+        {
+            Span<Plane> frustum = stackalloc Plane[5];
+            ExtractZeroAllocFrustumPlanes(cam, frustum);
+            GVector3 gCamPos = cam.GlobalPosition;
+            SVector3 camPos = new(gCamPos.X, gCamPos.Y, gCamPos.Z);
+            for (int q = 0; q < RadialShellQuadrantCount; q++)
+            {
+                MeshInstance3D? mistInst = _radialLowlandMistQuadrants[q];
+                if (mistInst == null || !IsInstanceValid(mistInst)) continue;
+                bool vis = IsShellQuadrantVisible(camPos, _radialLowlandMistQuadCenters[q], _radialLowlandMistQuadRadii[q], frustum);
+                if (mistInst.Visible != vis) mistInst.Visible = vis;
+            }
+        }
     }
 }
