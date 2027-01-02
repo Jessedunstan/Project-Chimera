@@ -1,4 +1,4 @@
-# Procedural Myths, Pantheon & Workshop Discovery — Requirements & Interaction Sheet
+﻿# Procedural Myths, Pantheon & Workshop Discovery — Requirements & Interaction Sheet
 
 > **Status:** Active Vertical Slice (`TEST SEED 3249654f4f44954`)
 > **Lattice Nodes:** `SYSTEM:ProceduralCreationMythEngine`, `SYSTEM:ProceduralWorkshopDiscoveryEngine`, `SYSTEM:DfArtifactWorkshopEngine`, `WORKSHOP:Runeforge`, `WORKSHOP:Alembic`, `WORKSHOP:ArtisanBench`, `WORKSHOP:RelicAltar`
@@ -35,3 +35,9 @@
   3. Physically interact (`[RMB]` / `TriggerWorkshopStationInteraction`) with the 3D `RelicAltar` / `ArtisanBench` / `Runeforge` stations,
   4. Capture `TESTS/proofs/myth_workshop/screenshot_myth_workshop.png` showing BOTH the 3D voxel workshop stations AND the forged artifact chat output,
   5. Pass the Hostile Anti-Cheat Monitor subagent (`SATISFIED`).
+
+## 5. Verification Checklist
+
+- [x] **[REQ-MYTH-01] Core Myth, Workshop Web & Strange Mood Engines:** `ProceduralCreationMythEngine`, `ProceduralWorkshopDiscoveryEngine` (`StepResearch`), and `DfArtifactWorkshopEngine` (`StepWithMyth`) are implemented in `Chimera.Core`.
+- [x] **[REQ-MYTH-02] 4 Physical Workshop Stations & Sphere Artifact Blueprints:** `MainWorld.Workshops.cs` wires all 4 stations (`Runeforge`, `Alembic`, `ArtisanBench`, `RelicAltar`) and `MicroVoxelItemCatalog.cs` provides `BuildSphereArtifactBlueprint`.
+- [x] **[REQ-MYTH-03] Myth & Workshop Behavioral Tests + Screenshot Proof:** `src/Chimera.Tests/Macro/ProceduralMythAndWorkshopTests.cs` contains active `[Fact]` tests and `TESTS/proofs/myth_workshop/screenshot_myth_workshop.png` exists with verified capture output.

@@ -127,3 +127,8 @@
 | $(System.Collections.Specialized.OrderedDictionary.id) | Workshop | $(System.Collections.Specialized.OrderedDictionary.sim_file) | MainWorld.Workshops.cs (VoxelStation) | COMPLETE |
 | $(System.Collections.Specialized.OrderedDictionary.id) | Workshop | $(System.Collections.Specialized.OrderedDictionary.sim_file) | MainWorld.Workshops.cs (VoxelStation) | COMPLETE |
 | $(System.Collections.Specialized.OrderedDictionary.id) | Workshop | $(System.Collections.Specialized.OrderedDictionary.sim_file) | MainWorld.Workshops.cs (VoxelStation) | COMPLETE |
+
+## Verification Checklist
+
+- [x] **[REQ-ITEM-01] Core Registry ↔ Micro-Voxel Catalog Parity:** Every `SimItemArchetypeId` entry (excluding `None`) is registered in `SimItemArchetypeRegistry` (`Chimera.Core`) and mapped in `MicroVoxelItemCatalog` (`Chimera.Presentation.Godot`).
+- [x] **[REQ-ITEM-02] Unified Lattice Completeness:** `docs/requirements/REQUIREMENTS_LATTICE.json` is present with `Gaps: 0` (`gapNodes == 0`) across all items, materials, structures, workshops, and creatures.

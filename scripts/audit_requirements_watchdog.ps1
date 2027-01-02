@@ -769,11 +769,11 @@ $checks = @{
         }
     }
     "REQ-VIS-02" = @{
-        Watch = @("src\Chimera.Presentation.Godot\Shaders", "src\Chimera.Presentation.Godot\Scripts\Voxel\VoxelWorldPresentation.cs", "src\Chimera.Presentation.Godot\Scripts\Voxel\TestSeedBotNeuroArenaSite.cs", "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.RadialHollowEarth.FloraFx.cs")
+        Watch = @("src\Chimera.Presentation.Godot\Shaders", "src\Chimera.Presentation.Godot\Scripts\Voxel\VoxelWorldPresentation.cs", "src\Chimera.Presentation.Godot\Scripts\Voxel\TestSeedBotNeuroArenaSite.cs", "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.RadialHollowEarth.FloraFx.ProbesAndShaders.cs")
         Verify = {
             $sh = Get-ChildItem "src\Chimera.Presentation.Godot\Shaders" -Recurse -File -Include *.gdshader,*.gdshaderinc -ErrorAction SilentlyContinue
             $hasTerrainRockBump = ($null -ne ($sh | Select-String -Pattern "rock_relief_height" | Select-Object -First 1))
-            $radialTxt = if (Test-Path "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.RadialHollowEarth.FloraFx.cs") { Get-Content -Raw -Encoding UTF8 "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.RadialHollowEarth.FloraFx.cs" } else { "" }
+            $radialTxt = if (Test-Path "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.RadialHollowEarth.FloraFx.ProbesAndShaders.cs") { Get-Content -Raw -Encoding UTF8 "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.RadialHollowEarth.FloraFx.ProbesAndShaders.cs" } else { "" }
             $siegeTxt = if (Test-Path "src\Chimera.Presentation.Godot\Scripts\Voxel\VoxelWorldPresentation.cs") { Get-Content -Raw -Encoding UTF8 "src\Chimera.Presentation.Godot\Scripts\Voxel\VoxelWorldPresentation.cs" } else { "" }
             $arenaTxt = if (Test-Path "src\Chimera.Presentation.Godot\Scripts\Voxel\TestSeedBotNeuroArenaSite.cs") { Get-Content -Raw -Encoding UTF8 "src\Chimera.Presentation.Godot\Scripts\Voxel\TestSeedBotNeuroArenaSite.cs" } else { "" }
             $hasRadialBoulderBump = $radialTxt -match "CreateRadialSurfaceBoulderShaderMaterial" -and $radialTxt -match "rock_noise"
@@ -818,6 +818,105 @@ $checks = @{
             $hasRealSelfLight = Test-PatternInFiles @("src\Chimera.Presentation.Godot\Scripts") "SelfLightEmitter|AttachGlowLight|GlowLightRegistry|ParitySelfLight_|_parityOmniLights"
             $ok = $hasHeatWave -and $hasRealSelfLight
             return @{ Pass = $ok; Note = if ($ok) { "Low-cost heat-wave air refraction on hot objects & universal real self-light emission on glowing/pulsating objects wired" } else { "Missing heat-wave air refraction on hot objects (magma vents, sun) or universal real self-light emitter on glowing/pulsating objects (HeatWave=$hasHeatWave, SelfLight=$hasRealSelfLight)" } }
+        }
+    }
+
+    # 15_CREATURES_INTERACTIONS
+    "REQ-CREA-01" = @{
+        Watch = @("src\Chimera.Presentation.Godot\assets\forge\creatures", "src\Chimera.Presentation.Godot\Scripts\Voxel\SegmentedCreatureVoxelRigNode.cs", "src\Chimera.Presentation.Godot\Scripts\Voxel\ForgeCreatureRigLoader.cs", "src\Chimera.Core\Macro\Anatomy\AnatomicalCombatResolver.cs", "src\Chimera.Core\Physics\ActiveRagdollLimbEngine.cs")
+        Verify = {
+            $glbCount = (Get-ChildItem "src\Chimera.Presentation.Godot\assets\forge\creatures" -File -Filter *.glb -ErrorAction SilentlyContinue | Measure-Object).Count
+            $hasRigs = (Test-Path "src\Chimera.Presentation.Godot\Scripts\Voxel\SegmentedCreatureVoxelRigNode.cs") -and (Test-Path "src\Chimera.Presentation.Godot\Scripts\Voxel\ForgeCreatureRigLoader.cs")
+            $hasAnatomy = (Test-Path "src\Chimera.Core\Macro\Anatomy\AnatomicalCombatResolver.cs") -and (Test-PatternInFiles @("src\Chimera.Core\Macro\Anatomy\AnatomicalCombatResolver.cs") "class\s+AnatomicalCombatResolver")
+            $hasRagdoll = (Test-Path "src\Chimera.Core\Physics\ActiveRagdollLimbEngine.cs") -and (Test-PatternInFiles @("src\Chimera.Core\Physics\ActiveRagdollLimbEngine.cs") "class\s+ActiveRagdollLimbEngine")
+            $ok = ($glbCount -gt 0) -and $hasRigs -and $hasAnatomy -and $hasRagdoll
+            return @{ Pass = $ok; Note = if ($ok) { "$glbCount creature .glb rigs + procedural SegmentedCreatureVoxelRigNode + AnatomicalCombatResolver + ActiveRagdollLimbEngine verified" } else { "Missing creature rigs/anatomy/ragdoll (GlbCount=$glbCount, Rigs=$hasRigs, Anatomy=$hasAnatomy, Ragdoll=$hasRagdoll)" } }
+        }
+    }
+    "REQ-CREA-02" = @{
+        Watch = @("src\Chimera.Core\Navigation\VoxelPathfinder.cs", "src\Chimera.Core\Simulation\UnifiedPotentialField.cs", "src\Chimera.Core\Simulation\UnifiedSomaticState.cs")
+        Verify = {
+            $hasPath = (Test-Path "src\Chimera.Core\Navigation\VoxelPathfinder.cs") -and (Test-PatternInFiles @("src\Chimera.Core\Navigation\VoxelPathfinder.cs") "class\s+VoxelPathfinder")
+            $hasField = (Test-Path "src\Chimera.Core\Simulation\UnifiedPotentialField.cs") -and (Test-PatternInFiles @("src\Chimera.Core\Simulation\UnifiedPotentialField.cs") "(struct|class)\s+UnifiedPotentialField")
+            $hasSomatic = (Test-Path "src\Chimera.Core\Simulation\UnifiedSomaticState.cs") -and (Test-PatternInFiles @("src\Chimera.Core\Simulation\UnifiedSomaticState.cs") "(struct|class)\s+UnifiedSomaticState")
+            $ok = $hasPath -and $hasField -and $hasSomatic
+            return @{ Pass = $ok; Note = if ($ok) { "VoxelPathfinder, UnifiedPotentialField, and UnifiedSomaticState present in Core" } else { "Missing creature traversal/sensing/somatic Core systems (Pathfinder=$hasPath, PotentialField=$hasField, SomaticState=$hasSomatic)" } }
+        }
+    }
+    "REQ-CREA-03" = @{
+        Watch = @("src\Chimera.Presentation.Godot\Scripts\Voxel\TestSeedCreatureBestiarySite.cs", "src\Chimera.Presentation.Godot\Scripts\Voxel\TestSeedBotNeuroArenaSite.cs", "src\Chimera.Presentation.Godot\Scripts\World")
+        Verify = {
+            $hasBestiary = (Test-Path "src\Chimera.Presentation.Godot\Scripts\Voxel\TestSeedCreatureBestiarySite.cs") -and (Test-PatternInFiles @("src\Chimera.Presentation.Godot\Scripts\World") "TestSeedCreatureBestiarySite")
+            $hasArena = (Test-Path "src\Chimera.Presentation.Godot\Scripts\Voxel\TestSeedBotNeuroArenaSite.cs") -and (Test-PatternInFiles @("src\Chimera.Presentation.Godot\Scripts\World") "TestSeedBotNeuroArenaSite")
+            $ok = $hasBestiary -and $hasArena
+            return @{ Pass = $ok; Note = if ($ok) { "TestSeedCreatureBestiarySite and TestSeedBotNeuroArenaSite present and wired in MainWorld" } else { "Missing creature bestiary or bot neuro arena site wiring (Bestiary=$hasBestiary, Arena=$hasArena)" } }
+        }
+    }
+
+    # 16_ITEMS_AND_MODELS
+    "REQ-ITEM-01" = @{
+        Watch = @("src\Chimera.Core\Macro\Items\SimItemArchetypeId.cs", "src\Chimera.Core\Macro\Items\SimItemArchetypeRegistry.cs", "src\Chimera.Presentation.Godot\Scripts\Voxel\MicroVoxelItemCatalog.cs")
+        Verify = {
+            $idTxt = if (Test-Path "src\Chimera.Core\Macro\Items\SimItemArchetypeId.cs") { Strip-CsCommentsAndStrings (Get-Content -Raw -Encoding UTF8 "src\Chimera.Core\Macro\Items\SimItemArchetypeId.cs") } else { "" }
+            $regTxt = if (Test-Path "src\Chimera.Core\Macro\Items\SimItemArchetypeRegistry.cs") { Strip-CsCommentsAndStrings (Get-Content -Raw -Encoding UTF8 "src\Chimera.Core\Macro\Items\SimItemArchetypeRegistry.cs") } else { "" }
+            $catTxt = if (Test-Path "src\Chimera.Presentation.Godot\Scripts\Voxel\MicroVoxelItemCatalog.cs") { Strip-CsCommentsAndStrings (Get-Content -Raw -Encoding UTF8 "src\Chimera.Presentation.Godot\Scripts\Voxel\MicroVoxelItemCatalog.cs") } else { "" }
+            $ids = [regex]::Matches($idTxt, '^\s*([A-Z][A-Za-z0-9_]+)\s*=\s*\d+', [System.Text.RegularExpressions.RegexOptions]::Multiline)
+            $missingReg = @(); $missingCat = @()
+            foreach ($m in $ids) {
+                $name = $m.Groups[1].Value
+                if ($name -eq "None") { continue }
+                if ($regTxt -notmatch "SimItemArchetypeId\.$name\b") { $missingReg += $name }
+                if ($catTxt -notmatch "SimItemArchetypeId\.$name\b") { $missingCat += $name }
+            }
+            $ok = ($ids.Count -gt 0) -and ($missingReg.Count -eq 0) -and ($missingCat.Count -eq 0)
+            return @{ Pass = $ok; Note = if ($ok) { "All $($ids.Count - 1) SimItemArchetypeId entries matched across SimItemArchetypeRegistry and MicroVoxelItemCatalog" } else { "Item parity gap (MissingRegistry=$($missingReg -join ','); MissingCatalog=$($missingCat -join ','))" } }
+        }
+    }
+    "REQ-ITEM-02" = @{
+        Watch = @("docs\requirements\REQUIREMENTS_LATTICE.json")
+        Verify = {
+            if (-not (Test-Path "docs\requirements\REQUIREMENTS_LATTICE.json")) {
+                return @{ Pass = $false; Note = "Missing docs/requirements/REQUIREMENTS_LATTICE.json" }
+            }
+            $lat = Get-Content -Raw -Encoding UTF8 "docs\requirements\REQUIREMENTS_LATTICE.json" | ConvertFrom-Json
+            $total = [int]$lat.summary.totalNodes
+            $summaryGaps = [int]$lat.summary.gapNodes
+            $nodeGaps = @($lat.nodes | Where-Object { $_.status -ne "COMPLETE" }).Count
+            $ok = ($total -gt 0) -and ($summaryGaps -eq 0) -and ($nodeGaps -eq 0)
+            return @{ Pass = $ok; Note = if ($ok) { "REQUIREMENTS_LATTICE.json verified: $total nodes, Gaps: 0" } else { "REQUIREMENTS_LATTICE.json invalid or has gaps (Total=$total, SummaryGaps=$summaryGaps, NodeGaps=$nodeGaps)" } }
+        }
+    }
+
+    # 17_WORKSHOPS_AND_MYTHS
+    "REQ-MYTH-01" = @{
+        Watch = @("src\Chimera.Core\Macro\History\ProceduralCreationMythEngine.cs", "src\Chimera.Core\Macro\Crafting\ProceduralWorkshopDiscoveryEngine.cs", "src\Chimera.Core\Macro\Crafting\DfArtifactWorkshopEngine.cs")
+        Verify = {
+            $hasMyth = (Test-Path "src\Chimera.Core\Macro\History\ProceduralCreationMythEngine.cs") -and (Test-PatternInFiles @("src\Chimera.Core\Macro\History\ProceduralCreationMythEngine.cs") "class\s+ProceduralCreationMythEngine")
+            $hasWeb = (Test-Path "src\Chimera.Core\Macro\Crafting\ProceduralWorkshopDiscoveryEngine.cs") -and (Test-PatternInFiles @("src\Chimera.Core\Macro\Crafting\ProceduralWorkshopDiscoveryEngine.cs") "StepResearch")
+            $hasArt = (Test-Path "src\Chimera.Core\Macro\Crafting\DfArtifactWorkshopEngine.cs") -and (Test-PatternInFiles @("src\Chimera.Core\Macro\Crafting\DfArtifactWorkshopEngine.cs") "StepWithMyth")
+            $ok = $hasMyth -and $hasWeb -and $hasArt
+            return @{ Pass = $ok; Note = if ($ok) { "ProceduralCreationMythEngine, ProceduralWorkshopDiscoveryEngine, and DfArtifactWorkshopEngine verified in Core" } else { "Missing Core myth/workshop engines (Myth=$hasMyth, Web=$hasWeb, Artifact=$hasArt)" } }
+        }
+    }
+    "REQ-MYTH-02" = @{
+        Watch = @("src\Chimera.Presentation.Godot\Scripts\World\MainWorld.Workshops.cs", "src\Chimera.Presentation.Godot\Scripts\Voxel\MicroVoxelItemCatalog.cs")
+        Verify = {
+            $wsTxt = if (Test-Path "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.Workshops.cs") { Get-Content -Raw -Encoding UTF8 "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.Workshops.cs" } else { "" }
+            $hasStations = ($wsTxt -match "Runeforge") -and ($wsTxt -match "Alembic") -and ($wsTxt -match "ArtisanBench") -and ($wsTxt -match "RelicAltar")
+            $catTxt = if (Test-Path "src\Chimera.Presentation.Godot\Scripts\Voxel\MicroVoxelItemCatalog.cs") { Strip-CsCommentsAndStrings (Get-Content -Raw -Encoding UTF8 "src\Chimera.Presentation.Godot\Scripts\Voxel\MicroVoxelItemCatalog.cs") } else { "" }
+            $hasSphereBlueprint = $catTxt -match "BuildSphereArtifactBlueprint"
+            $ok = $hasStations -and $hasSphereBlueprint
+            return @{ Pass = $ok; Note = if ($ok) { "4 workshop stations in MainWorld.Workshops.cs and BuildSphereArtifactBlueprint in MicroVoxelItemCatalog.cs verified" } else { "Missing workshop stations or sphere artifact blueprint (Stations4=$hasStations, BuildSphereArtifactBlueprint=$hasSphereBlueprint)" } }
+        }
+    }
+    "REQ-MYTH-03" = @{
+        Watch = @("src\Chimera.Tests\Macro\ProceduralMythAndWorkshopTests.cs", "TESTS\proofs\myth_workshop\screenshot_myth_workshop.png")
+        Verify = {
+            $hasTests = (Test-Path "src\Chimera.Tests\Macro\ProceduralMythAndWorkshopTests.cs") -and (Test-PatternInFiles @("src\Chimera.Tests\Macro\ProceduralMythAndWorkshopTests.cs") "\[Fact\]")
+            $pngPath = "TESTS\proofs\myth_workshop\screenshot_myth_workshop.png"
+            $hasPng = (Test-Path $pngPath) -and ((Get-Item $pngPath).Length -gt 1024)
+            $ok = $hasTests -and $hasPng
+            return @{ Pass = $ok; Note = if ($ok) { "ProceduralMythAndWorkshopTests.cs and TESTS/proofs/myth_workshop/screenshot_myth_workshop.png verified" } else { "Missing myth/workshop tests or screenshot proof (Tests=$hasTests, Screenshot=$hasPng)" } }
         }
     }
 }

@@ -1,12 +1,12 @@
 ﻿{
     "schemaVersion":  1,
-    "generatedUtc":  "2026-12-31T04:48:43Z",
+    "generatedUtc":  "2027-01-02T01:42:26Z",
     "coreLawViolations":  [
 
                           ],
     "summary":  {
-                    "passed":  80,
-                    "cachedSkipped":  42,
+                    "passed":  88,
+                    "cachedSkipped":  87,
                     "gaps":  0
                 },
     "items":  {
@@ -15,560 +15,616 @@
                                       "status":  "PASS",
                                       "hash":  "C13881287C66A198EEFFDE0CE71FAC327736271D9831336F73FB956A1CBE6363",
                                       "note":  "Multi-race and sex genetics present in Core",
-                                      "lastCheckedUtc":  "2026-12-31T04:47:37Z"
+                                      "lastCheckedUtc":  "2027-01-02T01:41:57Z"
                                   },
                   "REQ-CHAR-02":  {
                                       "file":  "REQ_CHARACTERS_AND_NPCS.md",
                                       "status":  "PASS",
                                       "hash":  "DE91C68D16AAAA76D5DF044781C8782752303752EAFEBE083B95E24DA722113C",
                                       "note":  "Humanizer / blend-shape morph pipeline detected",
-                                      "lastCheckedUtc":  "2026-12-31T04:47:38Z"
+                                      "lastCheckedUtc":  "2027-01-02T01:41:57Z"
                                   },
                   "REQ-CHAR-03":  {
                                       "file":  "REQ_CHARACTERS_AND_NPCS.md",
                                       "status":  "PASS",
                                       "hash":  "EAE9F7E9800692980879E01B63086CB39153680EC11008F61D985EB7CCF6D920",
                                       "note":  "Deterministic genome-to-blendshape bridge active",
-                                      "lastCheckedUtc":  "2026-12-31T04:47:38Z"
+                                      "lastCheckedUtc":  "2027-01-02T01:41:57Z"
                                   },
                   "REQ-CHAR-04":  {
                                       "file":  "REQ_CHARACTERS_AND_NPCS.md",
                                       "status":  "PASS",
                                       "hash":  "C11466EE2BFC72EC540BEB2A44DDBDC68C889DC4DA1883E10939CDC3DA42618E",
                                       "note":  "DfTissueLayer anatomy present",
-                                      "lastCheckedUtc":  "2026-12-31T04:47:38Z"
+                                      "lastCheckedUtc":  "2027-01-02T01:41:57Z"
                                   },
                   "REQ-CHAR-05":  {
                                       "file":  "REQ_CHARACTERS_AND_NPCS.md",
                                       "status":  "PASS",
                                       "hash":  "611E7848C943A6C5114C392259B6E6F58D8F6C9D5E7168E342B6D4FCD0F76988",
                                       "note":  "Emergent psychology \u0026 Inner Senate wired",
-                                      "lastCheckedUtc":  "2026-12-31T04:47:38Z"
+                                      "lastCheckedUtc":  "2027-01-02T01:41:57Z"
                                   },
                   "REQ-CHAR-06":  {
                                       "file":  "REQ_CHARACTERS_AND_NPCS.md",
                                       "status":  "PASS",
-                                      "hash":  "5F10A424BE0A6FA380645BA637F7D0F0064676CBB72C6AB1C124113AF5871E82",
+                                      "hash":  "C53EBED18EC2BC2E07F8E6636C315354B369B5DDB9E3D9C89B272744378A6939",
                                       "note":  "Character Creator / Timeline Possess UI wired",
-                                      "lastCheckedUtc":  "2026-12-31T04:47:38Z"
+                                      "lastCheckedUtc":  "2027-01-02T01:41:57Z"
                                   },
                   "REQ-CHAR-07":  {
                                       "file":  "REQ_CHARACTERS_AND_NPCS.md",
                                       "status":  "PASS",
-                                      "hash":  "CD14F44FF54FF708405BD92DF4CA49561472F11DDACB2C5CEB35AFA2860DC09B",
+                                      "hash":  "6C517E604D6F83D7850EBD7D723564DD0F5B6F602BAFE0102C4CC3FE8791E798",
                                       "note":  "Character/Anatomy xUnit tests present",
-                                      "lastCheckedUtc":  "2026-12-31T04:47:38Z"
+                                      "lastCheckedUtc":  "2027-01-02T01:41:57Z"
+                                  },
+                  "REQ-CREA-01":  {
+                                      "file":  "REQ_CREATURES_INTERACTIONS.md",
+                                      "status":  "PASS",
+                                      "hash":  "8FC5E0138506F4EE709B945E7550A533D89B5B06D90CFDA001138C4D143A1422",
+                                      "note":  "13 creature .glb rigs + procedural SegmentedCreatureVoxelRigNode + AnatomicalCombatResolver + ActiveRagdollLimbEngine verified",
+                                      "lastCheckedUtc":  "2027-01-02T01:41:57Z"
+                                  },
+                  "REQ-CREA-02":  {
+                                      "file":  "REQ_CREATURES_INTERACTIONS.md",
+                                      "status":  "PASS",
+                                      "hash":  "BFCA1E1B1C9C479896ED841DD47351B92DF64119F4AD65E12B3859D8FF13B161",
+                                      "note":  "VoxelPathfinder, UnifiedPotentialField, and UnifiedSomaticState present in Core",
+                                      "lastCheckedUtc":  "2027-01-02T01:41:57Z"
+                                  },
+                  "REQ-CREA-03":  {
+                                      "file":  "REQ_CREATURES_INTERACTIONS.md",
+                                      "status":  "PASS",
+                                      "hash":  "8644AB4F9A69EA85C32B3D0731BE762DC176F56784263D917EBA912024BE1C84",
+                                      "note":  "TestSeedCreatureBestiarySite and TestSeedBotNeuroArenaSite present and wired in MainWorld",
+                                      "lastCheckedUtc":  "2027-01-02T01:41:58Z"
                                   },
                   "REQ-ECO-01":  {
                                      "file":  "REQ_ECOLOGY.md",
                                      "status":  "PASS",
                                      "hash":  "7447FC7CC694AAAC41AF7BAFFAFE799A6D2D0064488C10924D5196F882334C4B",
                                      "note":  "EcosystemSimulation.cs present",
-                                     "lastCheckedUtc":  "2026-12-31T04:47:38Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:41:58Z"
                                  },
                   "REQ-ECO-02":  {
                                      "file":  "REQ_ECOLOGY.md",
                                      "status":  "PASS",
                                      "hash":  "9486C7DB2E9C24E04C5D8973834E3379F30D109D6831B98F8FE51A536BAAC489",
                                      "note":  "CreatureSpeciesCatalog \u0026 Procedural3DLocomotionEngine present",
-                                     "lastCheckedUtc":  "2026-12-31T04:47:38Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:41:58Z"
                                  },
                   "REQ-ECO-03":  {
                                      "file":  "REQ_ECOLOGY.md",
                                      "status":  "PASS",
                                      "hash":  "CB3913B2BEECCC8B617C37D568780767788473A734B22A7BC0E3F31CFF40D4B4",
                                      "note":  "Camouflage \u0026 DiluvianRainHazardEngine present",
-                                     "lastCheckedUtc":  "2026-12-31T04:47:38Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:41:58Z"
                                  },
                   "REQ-ECO-04":  {
                                      "file":  "REQ_ECOLOGY.md",
                                      "status":  "PASS",
-                                     "hash":  "CD14F44FF54FF708405BD92DF4CA49561472F11DDACB2C5CEB35AFA2860DC09B",
+                                     "hash":  "6C517E604D6F83D7850EBD7D723564DD0F5B6F602BAFE0102C4CC3FE8791E798",
                                      "note":  "Ecology xUnit tests present",
-                                     "lastCheckedUtc":  "2026-12-31T04:47:39Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:41:58Z"
                                  },
                   "REQ-TURN-01":  {
                                       "file":  "REQ_ISOMETRIC_TURN_AND_COOP_PAUSE.md",
                                       "status":  "PASS",
-                                      "hash":  "D5EC9BA59EC91382EF4C7B8C90E528EAAE5BE03BB2B19D63C8E45BE9AB43C0A5",
+                                      "hash":  "14DD2F92861AED92B12F02A77629ED1F18038C6D38F2F609FD14BC29FA240D5A",
                                       "note":  "Isometric turn-mode pause/unpause state machine in Core",
-                                      "lastCheckedUtc":  "2026-12-31T04:47:41Z"
+                                      "lastCheckedUtc":  "2027-01-02T01:41:59Z"
                                   },
                   "REQ-TURN-02":  {
                                       "file":  "REQ_ISOMETRIC_TURN_AND_COOP_PAUSE.md",
                                       "status":  "PASS",
-                                      "hash":  "D5EC9BA59EC91382EF4C7B8C90E528EAAE5BE03BB2B19D63C8E45BE9AB43C0A5",
+                                      "hash":  "14DD2F92861AED92B12F02A77629ED1F18038C6D38F2F609FD14BC29FA240D5A",
                                       "note":  "BG3 minimum-distance approach solver present in Core",
-                                      "lastCheckedUtc":  "2026-12-31T04:47:42Z"
+                                      "lastCheckedUtc":  "2027-01-02T01:41:59Z"
                                   },
                   "REQ-TURN-03":  {
                                       "file":  "REQ_ISOMETRIC_TURN_AND_COOP_PAUSE.md",
                                       "status":  "PASS",
-                                      "hash":  "FB7BC16D0163BD35E862D9CA21467CA5EE45C13FC63DDFBA3951BB2E789BAB77",
+                                      "hash":  "70CF1F567A0DCF4B17A3E42013EA96563A4B7F97395307D17D87C2C19BBBD0E8",
                                       "note":  "Co-op Host authority \u0026 failsafe unpause wired",
-                                      "lastCheckedUtc":  "2026-12-31T04:47:45Z"
+                                      "lastCheckedUtc":  "2027-01-02T01:42:00Z"
                                   },
                   "REQ-TURN-04":  {
                                       "file":  "REQ_ISOMETRIC_TURN_AND_COOP_PAUSE.md",
                                       "status":  "PASS",
-                                      "hash":  "D5EC9BA59EC91382EF4C7B8C90E528EAAE5BE03BB2B19D63C8E45BE9AB43C0A5",
+                                      "hash":  "14DD2F92861AED92B12F02A77629ED1F18038C6D38F2F609FD14BC29FA240D5A",
                                       "note":  "Proximity-gated Co-op pause bubble enforced in Core",
-                                      "lastCheckedUtc":  "2026-12-31T04:47:46Z"
+                                      "lastCheckedUtc":  "2027-01-02T01:42:01Z"
                                   },
                   "REQ-TURN-05":  {
                                       "file":  "REQ_ISOMETRIC_TURN_AND_COOP_PAUSE.md",
                                       "status":  "PASS",
-                                      "hash":  "5BD4D8F1EE35DCF84450799BADD26DE31FE593433EAB0521EDD0CDD630A2B477",
+                                      "hash":  "054FF5FD821BEDA2CF73AF038B956D5C20C751965012980B47831AA4C965180B",
                                       "note":  "Turn-mode xUnit tests \u0026 Godot isometric wiring present",
-                                      "lastCheckedUtc":  "2026-12-31T04:47:48Z"
+                                      "lastCheckedUtc":  "2027-01-02T01:42:02Z"
+                                  },
+                  "REQ-ITEM-01":  {
+                                      "file":  "REQ_ITEMS_AND_MODELS.md",
+                                      "status":  "PASS",
+                                      "hash":  "814B53EAACC3268847033FBFA8EA9907A3D70ACA9733E0001F8878702F2BA569",
+                                      "note":  "All 72 SimItemArchetypeId entries matched across SimItemArchetypeRegistry and MicroVoxelItemCatalog",
+                                      "lastCheckedUtc":  "2027-01-02T01:42:02Z"
+                                  },
+                  "REQ-ITEM-02":  {
+                                      "file":  "REQ_ITEMS_AND_MODELS.md",
+                                      "status":  "PASS",
+                                      "hash":  "5819F68A26B8FB4D52F9385FFEE786FA5BACF961434E1C6010CA4C212CDCAE09",
+                                      "note":  "REQUIREMENTS_LATTICE.json verified: 292 nodes, Gaps: 0",
+                                      "lastCheckedUtc":  "2027-01-02T01:42:02Z"
                                   },
                   "REQ-MAT-01":  {
                                      "file":  "REQ_MATERIALS.md",
                                      "status":  "PASS",
                                      "hash":  "DE81AD25AE4D49BEEE9FEB0AB98FABA60EA3B0E3F18C516226B07DD9793B3B4D",
                                      "note":  "All MaterialId entries registered via Register(...) in MaterialRegistry.cs",
-                                     "lastCheckedUtc":  "2026-12-31T04:47:48Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:02Z"
                                  },
                   "REQ-MAT-02":  {
                                      "file":  "REQ_MATERIALS.md",
                                      "status":  "PASS",
-                                     "hash":  "9971C5ED05BC245BB26EE1A50873E401CB5FB02019AA0C3444453F3A61DCEC52",
+                                     "hash":  "596393C7DA2C95A5D948CA7D08E86A77ACE614AEBAA894CFE34E48E7F4804081",
                                      "note":  "Core \u0026 Staging query MaterialRegistry without hardcoded ternaries",
-                                     "lastCheckedUtc":  "2026-12-31T04:47:52Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:04Z"
                                  },
                   "REQ-MAT-03":  {
                                      "file":  "REQ_MATERIALS.md",
                                      "status":  "PASS",
-                                     "hash":  "3BF73AE5C5485061CC50FEB7066E5F7E02621D514CE497169854D29517E433D8",
+                                     "hash":  "D74FA6FEEB82C8F6CADAD43F6EB55E640548105DE1080BE772A2C55FED913F30",
                                      "note":  "MicroVoxelItemCatalog present and zero stretched proxies",
-                                     "lastCheckedUtc":  "2026-12-31T04:47:52Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:04Z"
                                  },
                   "REQ-MAT-04":  {
                                      "file":  "REQ_MATERIALS.md",
                                      "status":  "PASS",
                                      "hash":  "CC95E479618FAAE30E04B1B1E6F6C1DB651F747F0B50F912733A4E96C2EE7DE3",
                                      "note":  "Density/mass tensors and item archetype registry wired",
-                                     "lastCheckedUtc":  "2026-12-31T04:47:52Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:04Z"
                                  },
                   "REQ-MAT-05":  {
                                      "file":  "REQ_MATERIALS.md",
                                      "status":  "PASS",
                                      "hash":  "0C3590861A0D2DA50037704FE060A267BBBAA64841239FAAFF286FDB5DF76244",
                                      "note":  "DfThermodynamicsEngine wired",
-                                     "lastCheckedUtc":  "2026-12-31T04:47:52Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:04Z"
                                  },
                   "REQ-MAT-06":  {
                                      "file":  "REQ_MATERIALS.md",
                                      "status":  "PASS",
-                                     "hash":  "CD14F44FF54FF708405BD92DF4CA49561472F11DDACB2C5CEB35AFA2860DC09B",
+                                     "hash":  "6C517E604D6F83D7850EBD7D723564DD0F5B6F602BAFE0102C4CC3FE8791E798",
                                      "note":  "MaterialRegistry xUnit tests present",
-                                     "lastCheckedUtc":  "2026-12-31T04:47:53Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:04Z"
                                  },
                   "REQ-ORB-01":  {
                                      "file":  "REQ_ORB_AND_POSSESSION.md",
                                      "status":  "PASS",
-                                     "hash":  "1EB5A05429395CE66551B274B4EB72584AD8FA84CD0925D5D3468D64B1D1E85E",
+                                     "hash":  "C143D15CD0C8581B5D2B6CD145A18F97A1CE0A5C5E8E10CCCA9363882A380AA9",
                                      "note":  "Mandatory fresh birth intro \u0026 AgeBond/AgeOpenWorld wired",
-                                     "lastCheckedUtc":  "2026-12-31T04:47:54Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:05Z"
                                  },
                   "REQ-ORB-02":  {
                                      "file":  "REQ_ORB_AND_POSSESSION.md",
                                      "status":  "PASS",
                                      "hash":  "68A3D225521260A4EB25853098B76413A0B43F7EE272B864A3D0000276F586A0",
                                      "note":  "Orb manifestation at birth \u0026 age-16 bonding wired",
-                                     "lastCheckedUtc":  "2026-12-31T04:47:54Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:05Z"
                                  },
                   "REQ-ORB-03":  {
                                      "file":  "REQ_ORB_AND_POSSESSION.md",
                                      "status":  "PASS",
                                      "hash":  "899EF603B898DBF82DEF57151DC1DCE5E04C6BE5E2EC04DA58AA0C8EDF5B6671",
                                      "note":  "Filtered cliff-dump portal \u0026 idle-tick ejection wired",
-                                     "lastCheckedUtc":  "2026-12-31T04:47:54Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:05Z"
                                  },
                   "REQ-ORB-04":  {
                                      "file":  "REQ_ORB_AND_POSSESSION.md",
                                      "status":  "PASS",
                                      "hash":  "19B0E61D227162347320ED8147FEB230EAD5569C4262644F62521A73E953EE5E",
                                      "note":  "Orb combinatorial spellcraft \u0026 NPC wizard efficiency disparity wired",
-                                     "lastCheckedUtc":  "2026-12-31T04:47:54Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:05Z"
                                  },
                   "REQ-ORB-05":  {
                                      "file":  "REQ_ORB_AND_POSSESSION.md",
                                      "status":  "PASS",
                                      "hash":  "EAB2B39666459B5BA462D05D4BF57834880FD10A877753BF94A862EA93743671",
                                      "note":  "Orb non-combat non-jumping regeneration \u0026 wound stabilization wired",
-                                     "lastCheckedUtc":  "2026-12-31T04:47:54Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:05Z"
                                  },
                   "REQ-ORB-06":  {
                                      "file":  "REQ_ORB_AND_POSSESSION.md",
                                      "status":  "PASS",
-                                     "hash":  "FB7BC16D0163BD35E862D9CA21467CA5EE45C13FC63DDFBA3951BB2E789BAB77",
+                                     "hash":  "70CF1F567A0DCF4B17A3E42013EA96563A4B7F97395307D17D87C2C19BBBD0E8",
                                      "note":  "Image-only AI orb communication pipeline wired",
-                                     "lastCheckedUtc":  "2026-12-31T04:47:56Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:06Z"
                                  },
                   "REQ-ORB-07":  {
                                      "file":  "REQ_ORB_AND_POSSESSION.md",
                                      "status":  "PASS",
                                      "hash":  "D3112CA43798033ED78E233D0E9A4F58AE4AFC5F5C28E843DFCE5D1E34B05ED6",
                                      "note":  "Orb death rescue (40m healer fetch \u0026 host possession) wired",
-                                     "lastCheckedUtc":  "2026-12-31T04:47:56Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:06Z"
                                  },
                   "REQ-ORB-08":  {
                                      "file":  "REQ_ORB_AND_POSSESSION.md",
                                      "status":  "PASS",
                                      "hash":  "9F930CFC31337748A32287DD7DA913FE967FF0A2E7AB61BA27BBBBBEED3AAC01",
                                      "note":  "40m leap, 60m hard leash \u0026 empty-radius 2.5D fast-forward wired",
-                                     "lastCheckedUtc":  "2026-12-31T04:47:56Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:06Z"
                                  },
                   "REQ-ORB-09":  {
                                      "file":  "REQ_ORB_AND_POSSESSION.md",
                                      "status":  "PASS",
                                      "hash":  "2787312922D6A0F351183DD6D5A71B3EEAC19690F8CC9C8C16114A2AE88B636A",
                                      "note":  "40-min host lock-in popup \u0026 resurrection rip wired",
-                                     "lastCheckedUtc":  "2026-12-31T04:47:56Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:06Z"
                                  },
                   "REQ-ORB-10":  {
                                      "file":  "REQ_ORB_AND_POSSESSION.md",
                                      "status":  "PASS",
-                                     "hash":  "FB7BC16D0163BD35E862D9CA21467CA5EE45C13FC63DDFBA3951BB2E789BAB77",
+                                     "hash":  "70CF1F567A0DCF4B17A3E42013EA96563A4B7F97395307D17D87C2C19BBBD0E8",
                                      "note":  "First-Soul per-entity orbs, Red-to-Blue trails \u0026 kill absorption wired",
-                                     "lastCheckedUtc":  "2026-12-31T04:48:00Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:07Z"
                                  },
                   "REQ-ORB-11":  {
                                      "file":  "REQ_ORB_AND_POSSESSION.md",
                                      "status":  "PASS",
-                                     "hash":  "FB7BC16D0163BD35E862D9CA21467CA5EE45C13FC63DDFBA3951BB2E789BAB77",
+                                     "hash":  "70CF1F567A0DCF4B17A3E42013EA96563A4B7F97395307D17D87C2C19BBBD0E8",
                                      "note":  "Timeline Respawn modes (Baby, Existing Character, Forget Everything) wired",
-                                     "lastCheckedUtc":  "2026-12-31T04:48:02Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:08Z"
                                  },
                   "REQ-ORB-12":  {
                                      "file":  "REQ_ORB_AND_POSSESSION.md",
                                      "status":  "PASS",
-                                     "hash":  "61908C98F5040981E9A3650D77E1C344F93722766EDCFB7EDBA09B4F33D42721",
+                                     "hash":  "9F42D96C4F606A81A08571E75401E9AACEF737554B4A40379C4B91A9DC5DA47E",
                                      "note":  "Numbered Creature Codex (absorbed vs became, Redeem=30) \u0026 catalog rules wired",
-                                     "lastCheckedUtc":  "2026-12-31T04:48:04Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:09Z"
                                  },
                   "REQ-ORB-13":  {
                                      "file":  "REQ_ORB_AND_POSSESSION.md",
                                      "status":  "PASS",
                                      "hash":  "87FF6E0637C21AEA225776F9293DEFF76DE02328A24193A159B8198C4755CD51",
                                      "note":  "Escalating Conspiracy Director wired with ConspiracyDelaySec",
-                                     "lastCheckedUtc":  "2026-12-31T04:48:04Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:09Z"
                                  },
                   "REQ-ORB-14":  {
                                      "file":  "REQ_ORB_AND_POSSESSION.md",
                                      "status":  "PASS",
                                      "hash":  "6D0E1C10E4344EB199B22C57AF4F92C2C020B69433EEC0BA39CF94FDD5679751",
                                      "note":  "Deterministic Goal-to-Justification boundary \u0026 post-hoc LLM explanation wired",
-                                     "lastCheckedUtc":  "2026-12-31T04:48:04Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:09Z"
                                  },
                   "REQ-PHYS-01":  {
                                       "file":  "REQ_PHYSICS_VOXELS.md",
                                       "status":  "PASS",
                                       "hash":  "828D4CB261689052DB7C16EF6B1C9EF33BF2F5304F4EF534086C284323E70EB8",
                                       "note":  "AabbVoxelCollider.cs present",
-                                      "lastCheckedUtc":  "2026-12-31T04:48:04Z"
+                                      "lastCheckedUtc":  "2027-01-02T01:42:09Z"
                                   },
                   "REQ-PHYS-02":  {
                                       "file":  "REQ_PHYSICS_VOXELS.md",
                                       "status":  "PASS",
                                       "hash":  "0BCEC94DCE8936F878766FD0305F0F295864794655EB519C797F68904EC64B92",
                                       "note":  "Structural collapse wired to MaterialRegistry",
-                                      "lastCheckedUtc":  "2026-12-31T04:48:04Z"
+                                      "lastCheckedUtc":  "2027-01-02T01:42:09Z"
                                   },
                   "REQ-PHYS-03":  {
                                       "file":  "REQ_PHYSICS_VOXELS.md",
                                       "status":  "PASS",
                                       "hash":  "3D5D3884B0E85F7095F934022B315DC7D5708A26B6D0620975004E512925A5C9",
                                       "note":  "FluvialHydrologyEngine present with zero fake air-pocket boxes",
-                                      "lastCheckedUtc":  "2026-12-31T04:48:04Z"
+                                      "lastCheckedUtc":  "2027-01-02T01:42:09Z"
                                   },
                   "REQ-PHYS-04":  {
                                       "file":  "REQ_PHYSICS_VOXELS.md",
                                       "status":  "PASS",
                                       "hash":  "98762FB2BB23C347D4EDE28A0802FA8E9AF0C1ACB41BCE2F52893D9667969EC5",
                                       "note":  "Kinetic striker wear \u0026 ballistics present",
-                                      "lastCheckedUtc":  "2026-12-31T04:48:05Z"
+                                      "lastCheckedUtc":  "2027-01-02T01:42:09Z"
                                   },
                   "REQ-PHYS-05":  {
                                       "file":  "REQ_PHYSICS_VOXELS.md",
                                       "status":  "PASS",
-                                      "hash":  "CD14F44FF54FF708405BD92DF4CA49561472F11DDACB2C5CEB35AFA2860DC09B",
+                                      "hash":  "6C517E604D6F83D7850EBD7D723564DD0F5B6F602BAFE0102C4CC3FE8791E798",
                                       "note":  "Physics/Chaos fuzz tests present",
-                                      "lastCheckedUtc":  "2026-12-31T04:48:05Z"
+                                      "lastCheckedUtc":  "2027-01-02T01:42:09Z"
                                   },
                   "REQ-PRT-01":  {
                                      "file":  "REQ_PORTALS_AND_ENDGAME.md",
                                      "status":  "PASS",
-                                     "hash":  "FB7BC16D0163BD35E862D9CA21467CA5EE45C13FC63DDFBA3951BB2E789BAB77",
+                                     "hash":  "70CF1F567A0DCF4B17A3E42013EA96563A4B7F97395307D17D87C2C19BBBD0E8",
                                      "note":  "Alien physics portals \u0026 Interstellar bookshelf hub wired",
-                                     "lastCheckedUtc":  "2026-12-31T04:48:08Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:10Z"
                                  },
                   "REQ-PRT-02":  {
                                      "file":  "REQ_PORTALS_AND_ENDGAME.md",
                                      "status":  "PASS",
-                                     "hash":  "FB7BC16D0163BD35E862D9CA21467CA5EE45C13FC63DDFBA3951BB2E789BAB77",
+                                     "hash":  "70CF1F567A0DCF4B17A3E42013EA96563A4B7F97395307D17D87C2C19BBBD0E8",
                                      "note":  "Birth origin portal \u0026 2km protected central portal column wired",
-                                     "lastCheckedUtc":  "2026-12-31T04:48:10Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:11Z"
                                  },
                   "REQ-PRT-03":  {
                                      "file":  "REQ_PORTALS_AND_ENDGAME.md",
                                      "status":  "PASS",
-                                     "hash":  "FB7BC16D0163BD35E862D9CA21467CA5EE45C13FC63DDFBA3951BB2E789BAB77",
+                                     "hash":  "70CF1F567A0DCF4B17A3E42013EA96563A4B7F97395307D17D87C2C19BBBD0E8",
                                      "note":  "Citizen Quest Guild wired to live settlement needs",
-                                     "lastCheckedUtc":  "2026-12-31T04:48:13Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:12Z"
                                  },
                   "REQ-PRT-04":  {
                                      "file":  "REQ_PORTALS_AND_ENDGAME.md",
                                      "status":  "PASS",
-                                     "hash":  "FB7BC16D0163BD35E862D9CA21467CA5EE45C13FC63DDFBA3951BB2E789BAB77",
+                                     "hash":  "70CF1F567A0DCF4B17A3E42013EA96563A4B7F97395307D17D87C2C19BBBD0E8",
                                      "note":  "WoW-style Campfires (heal, mana/stamina, nourish, sleep, stacked buffs) wired",
-                                     "lastCheckedUtc":  "2026-12-31T04:48:14Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:13Z"
                                  },
                   "REQ-PRT-05":  {
                                      "file":  "REQ_PORTALS_AND_ENDGAME.md",
                                      "status":  "PASS",
-                                     "hash":  "FB7BC16D0163BD35E862D9CA21467CA5EE45C13FC63DDFBA3951BB2E789BAB77",
+                                     "hash":  "70CF1F567A0DCF4B17A3E42013EA96563A4B7F97395307D17D87C2C19BBBD0E8",
                                      "note":  "Abyssal 2+ mile purple mana magma, pure mana lake \u0026 triple-barrier floor wired",
-                                     "lastCheckedUtc":  "2026-12-31T04:48:16Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:14Z"
                                  },
                   "REQ-PRT-06":  {
                                      "file":  "REQ_PORTALS_AND_ENDGAME.md",
                                      "status":  "PASS",
-                                     "hash":  "FB7BC16D0163BD35E862D9CA21467CA5EE45C13FC63DDFBA3951BB2E789BAB77",
+                                     "hash":  "70CF1F567A0DCF4B17A3E42013EA96563A4B7F97395307D17D87C2C19BBBD0E8",
                                      "note":  "Depth mana poisoning \u0026 spirit beast mana absorption rate wired",
-                                     "lastCheckedUtc":  "2026-12-31T04:48:17Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:15Z"
                                  },
                   "REQ-PRT-07":  {
                                      "file":  "REQ_PORTALS_AND_ENDGAME.md",
                                      "status":  "PASS",
                                      "hash":  "166337A70D2605DA52D8119A78D3C0887D4DEB9CBE9E62FFCCB35F02A8C91AB0",
                                      "note":  "Territorial adolescent bosses (metamorphosis emergence, 50% retreat, rival invasion) wired",
-                                     "lastCheckedUtc":  "2026-12-31T04:48:17Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:15Z"
                                  },
                   "REQ-PRT-08":  {
                                      "file":  "REQ_PORTALS_AND_ENDGAME.md",
                                      "status":  "PASS",
-                                     "hash":  "FB7BC16D0163BD35E862D9CA21467CA5EE45C13FC63DDFBA3951BB2E789BAB77",
+                                     "hash":  "70CF1F567A0DCF4B17A3E42013EA96563A4B7F97395307D17D87C2C19BBBD0E8",
                                      "note":  "Primordial Dragon False Sun \u0026 mana-grazer/predator Hollow Earth ecology wired",
-                                     "lastCheckedUtc":  "2026-12-31T04:48:18Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:16Z"
                                  },
                   "REQ-PRT-09":  {
                                      "file":  "REQ_PORTALS_AND_ENDGAME.md",
                                      "status":  "PASS",
-                                     "hash":  "D94F3E807758C87131FDF4203AFFC2C7F73B7D66FA52794F3C573A348196E203",
+                                     "hash":  "0537D84744071BF03C75C58CAEFDC5A991EC75A6D3D6F1CBE2FFD1D814B23C0A",
                                      "note":  "Hollow Earth Option A flat-grid dimension, antipodal sky \u0026 radial R\u0026D folder present",
-                                     "lastCheckedUtc":  "2026-12-31T04:48:20Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:18Z"
                                  },
                   "REQ-PRES-01":  {
                                       "file":  "REQ_PRESENTATION.md",
                                       "status":  "PASS",
-                                      "hash":  "FB7BC16D0163BD35E862D9CA21467CA5EE45C13FC63DDFBA3951BB2E789BAB77",
+                                      "hash":  "70CF1F567A0DCF4B17A3E42013EA96563A4B7F97395307D17D87C2C19BBBD0E8",
                                       "note":  "DoubleBufferedSnapshot boundary wired in Godot",
-                                      "lastCheckedUtc":  "2026-12-31T04:48:22Z"
+                                      "lastCheckedUtc":  "2027-01-02T01:42:19Z"
                                   },
                   "REQ-PRES-02":  {
                                       "file":  "REQ_PRESENTATION.md",
                                       "status":  "PASS",
-                                      "hash":  "0B4ACE53243969580DEA9B44C78ED85E6780103167761E06EED1B4FF9A61908C",
+                                      "hash":  "E4608915E747174269DE7AC449517509E3CD0783F67EB60E490D004B4E374351",
                                       "note":  "VoxelSliceCapRenderer \u0026 cull_back present",
-                                      "lastCheckedUtc":  "2026-12-31T04:48:22Z"
+                                      "lastCheckedUtc":  "2027-01-02T01:42:19Z"
                                   },
                   "REQ-PRES-03":  {
                                       "file":  "REQ_PRESENTATION.md",
                                       "status":  "PASS",
                                       "hash":  "F36086A7BE0A17814D3E9C782114FC3811478F1C61E9AE8729FE5E2AD417E3A9",
                                       "note":  "MainWorld.Input.Keyboard.cs present",
-                                      "lastCheckedUtc":  "2026-12-31T04:48:22Z"
+                                      "lastCheckedUtc":  "2027-01-02T01:42:19Z"
                                   },
                   "REQ-PRES-04":  {
                                       "file":  "REQ_PRESENTATION.md",
                                       "status":  "PASS",
-                                      "hash":  "0B4ACE53243969580DEA9B44C78ED85E6780103167761E06EED1B4FF9A61908C",
+                                      "hash":  "E4608915E747174269DE7AC449517509E3CD0783F67EB60E490D004B4E374351",
                                       "note":  "Godot audio playback wired in Presentation",
-                                      "lastCheckedUtc":  "2026-12-31T04:48:23Z"
+                                      "lastCheckedUtc":  "2027-01-02T01:42:19Z"
                                   },
                   "REQ-PRES-05":  {
                                       "file":  "REQ_PRESENTATION.md",
                                       "status":  "PASS",
                                       "hash":  "B07ECE176BFA709DB33AF1E423438CE9DDD2607D56149597A4819626D480BF7E",
                                       "note":  "Single Test Seed verification script present",
-                                      "lastCheckedUtc":  "2026-12-31T04:48:23Z"
+                                      "lastCheckedUtc":  "2027-01-02T01:42:19Z"
                                   },
                   "REQ-PRES-06":  {
                                       "file":  "REQ_PRESENTATION.md",
                                       "status":  "PASS",
-                                      "hash":  "0B4ACE53243969580DEA9B44C78ED85E6780103167761E06EED1B4FF9A61908C",
+                                      "hash":  "E4608915E747174269DE7AC449517509E3CD0783F67EB60E490D004B4E374351",
                                       "note":  "Non-interrupting Hero 3rd-person SimBot observer follow wired",
-                                      "lastCheckedUtc":  "2026-12-31T04:48:23Z"
+                                      "lastCheckedUtc":  "2027-01-02T01:42:20Z"
                                   },
                   "REQ-SET-01":  {
                                      "file":  "REQ_SETTLEMENTS.md",
                                      "status":  "PASS",
                                      "hash":  "BDC93FBD0AB1495635692235C29EE068BB64B56092E6ADB6527B51B54BF1DBEC",
                                      "note":  "Elven \u0026 Human Castle settlement engines present",
-                                     "lastCheckedUtc":  "2026-12-31T04:48:23Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:20Z"
                                  },
                   "REQ-SET-02":  {
                                      "file":  "REQ_SETTLEMENTS.md",
                                      "status":  "PASS",
                                      "hash":  "A48F88C4E575FC09EBB21615753A3B3A3A400AD754F52102FE256607AC6E1434",
                                      "note":  "ColonistLogisticsEngine \u0026 Blueprint mode wired",
-                                     "lastCheckedUtc":  "2026-12-31T04:48:23Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:20Z"
                                  },
                   "REQ-SET-03":  {
                                      "file":  "REQ_SETTLEMENTS.md",
                                      "status":  "PASS",
-                                     "hash":  "D5EC9BA59EC91382EF4C7B8C90E528EAAE5BE03BB2B19D63C8E45BE9AB43C0A5",
+                                     "hash":  "14DD2F92861AED92B12F02A77629ED1F18038C6D38F2F609FD14BC29FA240D5A",
                                      "note":  "FaithPowerReservoir \u0026 IdeoligionDogmaAndRituals present",
-                                     "lastCheckedUtc":  "2026-12-31T04:48:25Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:20Z"
                                  },
                   "REQ-SET-04":  {
                                      "file":  "REQ_SETTLEMENTS.md",
                                      "status":  "PASS",
-                                     "hash":  "CD14F44FF54FF708405BD92DF4CA49561472F11DDACB2C5CEB35AFA2860DC09B",
+                                     "hash":  "6C517E604D6F83D7850EBD7D723564DD0F5B6F602BAFE0102C4CC3FE8791E798",
                                      "note":  "Settlement \u0026 faith xUnit tests present",
-                                     "lastCheckedUtc":  "2026-12-31T04:48:26Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:21Z"
                                  },
                   "REQ-HIST-01":  {
                                       "file":  "REQ_TIMELINE_AND_HISTOMAP.md",
                                       "status":  "PASS",
                                       "hash":  "42ABC1C140AD5E7EF2ECB0D7A86946BBAD0D07242EB0422A9FE48D96F4DF3557",
                                       "note":  "Deterministic 2,000+ year chronicle generator present",
-                                      "lastCheckedUtc":  "2026-12-31T04:48:26Z"
+                                      "lastCheckedUtc":  "2027-01-02T01:42:21Z"
                                   },
                   "REQ-HIST-02":  {
                                       "file":  "REQ_TIMELINE_AND_HISTOMAP.md",
                                       "status":  "PASS",
                                       "hash":  "7769059C25FFD7D6F68305EFB7631275CE9472FA3AC99E2FE7253D69C4D12DBD",
                                       "note":  "SynopticStreamgraphSampler + SynopticStreamSample present",
-                                      "lastCheckedUtc":  "2026-12-31T04:48:26Z"
+                                      "lastCheckedUtc":  "2027-01-02T01:42:21Z"
                                   },
                   "REQ-HIST-03":  {
                                       "file":  "REQ_TIMELINE_AND_HISTOMAP.md",
                                       "status":  "PASS",
-                                      "hash":  "BEC5F3E0684C11847B67ACC7C0D5F5B76DD61E47F08E4BD95A54B07A7DB8FCE4",
+                                      "hash":  "457299DE02086E97CE415E7F23B2966B65D375CAE6F3A25EEE6D6B0447FFC5A6",
                                       "note":  "Predictive lookahead contract present",
-                                      "lastCheckedUtc":  "2026-12-31T04:48:26Z"
+                                      "lastCheckedUtc":  "2027-01-02T01:42:21Z"
                                   },
                   "REQ-HIST-04":  {
                                       "file":  "REQ_TIMELINE_AND_HISTOMAP.md",
                                       "status":  "PASS",
-                                      "hash":  "5F10A424BE0A6FA380645BA637F7D0F0064676CBB72C6AB1C124113AF5871E82",
+                                      "hash":  "C53EBED18EC2BC2E07F8E6636C315354B369B5DDB9E3D9C89B272744378A6939",
                                       "note":  "Interactive Synoptic Histomap UI wired",
-                                      "lastCheckedUtc":  "2026-12-31T04:48:26Z"
+                                      "lastCheckedUtc":  "2027-01-02T01:42:21Z"
                                   },
                   "REQ-HIST-05":  {
                                       "file":  "REQ_TIMELINE_AND_HISTOMAP.md",
                                       "status":  "PASS",
-                                      "hash":  "5F0BBF5C780C73C333926DF7E575A9FA4AD2D2552998FBF3D1F0BE77639ABAC1",
+                                      "hash":  "FB4BC6C878D93870D52D10FFA045E6A1A13F604C85ED838F4A625FF2DD4C13EE",
                                       "note":  "Timeline person selection / character entry wired",
-                                      "lastCheckedUtc":  "2026-12-31T04:48:26Z"
+                                      "lastCheckedUtc":  "2027-01-02T01:42:21Z"
                                   },
                   "REQ-HIST-06":  {
                                       "file":  "REQ_TIMELINE_AND_HISTOMAP.md",
                                       "status":  "PASS",
                                       "hash":  "4D9021DA51F96AF9EB7BF1B02D7661577231430161E2FF9F7458F7D3E93ADAF3",
                                       "note":  "Chronicle broadsheet \u0026 historical ruins wired",
-                                      "lastCheckedUtc":  "2026-12-31T04:48:26Z"
+                                      "lastCheckedUtc":  "2027-01-02T01:42:21Z"
                                   },
                   "REQ-HIST-07":  {
                                       "file":  "REQ_TIMELINE_AND_HISTOMAP.md",
                                       "status":  "PASS",
                                       "hash":  "51BA048160E23E2D1D45CE9AD8C8BACE188381F07A1084F4CD89B00FA4F7BD28",
                                       "note":  "SynopticHistomapTests.cs present",
-                                      "lastCheckedUtc":  "2026-12-31T04:48:26Z"
+                                      "lastCheckedUtc":  "2027-01-02T01:42:21Z"
                                   },
                   "REQ-VEC-01":  {
                                      "file":  "REQ_VECTOR_GRAPHICS_AND_SDF.md",
                                      "status":  "PASS",
-                                     "hash":  "FB7BC16D0163BD35E862D9CA21467CA5EE45C13FC63DDFBA3951BB2E789BAB77",
+                                     "hash":  "70CF1F567A0DCF4B17A3E42013EA96563A4B7F97395307D17D87C2C19BBBD0E8",
                                      "note":  "Hidden SDF primitive deformation wired",
-                                     "lastCheckedUtc":  "2026-12-31T04:48:28Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:22Z"
                                  },
                   "REQ-VEC-02":  {
                                      "file":  "REQ_VECTOR_GRAPHICS_AND_SDF.md",
                                      "status":  "PASS",
-                                     "hash":  "C3A6B5A5F65614F45D31638E9854565C24C268172194AAFBBC278A5FF9A1C301",
+                                     "hash":  "BD6EAB9E0582E94A226446ECDB4D955A00415BCD7085F3E088E7C99F188E6569",
                                      "note":  "SDF ground-contact blending/shadows present in shaders",
-                                     "lastCheckedUtc":  "2026-12-31T04:48:28Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:22Z"
                                  },
                   "REQ-VEC-03":  {
                                      "file":  "REQ_VECTOR_GRAPHICS_AND_SDF.md",
                                      "status":  "PASS",
-                                     "hash":  "A41A2E061692C6BA3705476BFD39A05B170069E86E868F179A3489B060BDAEF7",
+                                     "hash":  "7120EF3E0A3D878590E52810FA57CB39CB9FA11BD797D3402C984B9C951328D7",
                                      "note":  "MSDF diegetic text/UI pipeline wired",
-                                     "lastCheckedUtc":  "2026-12-31T04:48:29Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:23Z"
                                  },
                   "REQ-VEC-04":  {
                                      "file":  "REQ_VECTOR_GRAPHICS_AND_SDF.md",
                                      "status":  "PASS",
-                                     "hash":  "CD14F44FF54FF708405BD92DF4CA49561472F11DDACB2C5CEB35AFA2860DC09B",
+                                     "hash":  "6C517E604D6F83D7850EBD7D723564DD0F5B6F602BAFE0102C4CC3FE8791E798",
                                      "note":  "Vector/SDF anatomy \u0026 cuts xUnit tests present",
-                                     "lastCheckedUtc":  "2026-12-31T04:48:30Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:23Z"
                                  },
                   "REQ-VIS-01":  {
                                      "file":  "REQ_VISUAL_PHYSICS_PARITY.md",
                                      "status":  "PASS",
                                      "hash":  "9C03B53C60E5F14FE9465A1BC8C9FC7DF55563625172281D6A7A4E7DDD8DF174",
                                      "note":  "Dual-layer macro/medium/fine dirt vs grass bump \u0026 dirt-patch seam bump wired",
-                                     "lastCheckedUtc":  "2026-12-31T04:48:30Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:23Z"
                                  },
                   "REQ-VIS-02":  {
                                      "file":  "REQ_VISUAL_PHYSICS_PARITY.md",
                                      "status":  "PASS",
-                                     "hash":  "310873B3ADF86094523BC6F2022A5938D917C64686BB907909C910D3FEBAAD2E",
+                                     "hash":  "B40B9EFB7A693EFE3884FBE8202559CB2D084C4C81679D4E03EB0C387B474E98",
                                      "note":  "Universal procedural bump mapping present on terrain rock and all boulders",
-                                     "lastCheckedUtc":  "2026-12-31T04:48:30Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:23Z"
                                  },
                   "REQ-VIS-03":  {
                                      "file":  "REQ_VISUAL_PHYSICS_PARITY.md",
                                      "status":  "PASS",
-                                     "hash":  "A212359D2A975DD2EA29BDC226C710B8A1C2405BF4825936328A73ABE21D0A04",
+                                     "hash":  "78EABE60CDB65CC69B45F47F943B789767579AEB250CCCB7A4EB1509DD56DEAD",
                                      "note":  "Upward bark ribs/knotting/junction thickening \u0026 solid tree/mushroom collision wired (excluding leaves/bushes/crab legs)",
-                                     "lastCheckedUtc":  "2026-12-31T04:48:35Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:24Z"
                                  },
                   "REQ-VIS-04":  {
                                      "file":  "REQ_VISUAL_PHYSICS_PARITY.md",
                                      "status":  "PASS",
-                                     "hash":  "D94F3E807758C87131FDF4203AFFC2C7F73B7D66FA52794F3C573A348196E203",
+                                     "hash":  "0537D84744071BF03C75C58CAEFDC5A991EC75A6D3D6F1CBE2FFD1D814B23C0A",
                                      "note":  "GTA 6 style proximity ReflectionProbes, player amalgamating reflection orb, crystal glass+bump \u0026 amethyst geode veins wired",
-                                     "lastCheckedUtc":  "2026-12-31T04:48:40Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:25Z"
                                  },
                   "REQ-VIS-05":  {
                                      "file":  "REQ_VISUAL_PHYSICS_PARITY.md",
                                      "status":  "PASS",
-                                     "hash":  "9D0FBD16E04FAA7266368B2E5D2D8C2F5DE9F23D6157BCB39174814C13E263CA",
+                                     "hash":  "0E6D0175C57CD212AFB98F008557C9E843356CD7AEF21A55F6777ECEC0147EA1",
                                      "note":  "Low-cost heat-wave air refraction on hot objects \u0026 universal real self-light emission on glowing/pulsating objects wired",
-                                     "lastCheckedUtc":  "2026-12-31T04:48:41Z"
+                                     "lastCheckedUtc":  "2027-01-02T01:42:26Z"
                                  },
                   "REQ-VOICE-01":  {
                                        "file":  "REQ_VOICE_AI.md",
                                        "status":  "PASS",
                                        "hash":  "4489A9827CB9C3B6D8229CF24B4F70AB0ADABE8712F57F16282FCED9E7AD006F",
                                        "note":  "VoiceEntityIndex \u0026 VoiceSynonyms.txt present",
-                                       "lastCheckedUtc":  "2026-12-31T04:48:41Z"
+                                       "lastCheckedUtc":  "2027-01-02T01:42:26Z"
                                    },
                   "REQ-VOICE-02":  {
                                        "file":  "REQ_VOICE_AI.md",
                                        "status":  "PASS",
                                        "hash":  "BD13C90664A4AFACC4A95A8808E108A6683FD732587B9F501BCD90B5C7DAD46B",
                                        "note":  "VoiceIntentParser \u0026 NarratorDeduplicationAndSensoryGuard present",
-                                       "lastCheckedUtc":  "2026-12-31T04:48:41Z"
+                                       "lastCheckedUtc":  "2027-01-02T01:42:26Z"
                                    },
                   "REQ-VOICE-03":  {
                                        "file":  "REQ_VOICE_AI.md",
                                        "status":  "PASS",
-                                       "hash":  "0B4ACE53243969580DEA9B44C78ED85E6780103167761E06EED1B4FF9A61908C",
+                                       "hash":  "E4608915E747174269DE7AC449517509E3CD0783F67EB60E490D004B4E374351",
                                        "note":  "Ollama NPC dialogue humanizer wired",
-                                       "lastCheckedUtc":  "2026-12-31T04:48:42Z"
+                                       "lastCheckedUtc":  "2027-01-02T01:42:26Z"
                                    },
                   "REQ-VOICE-04":  {
                                        "file":  "REQ_VOICE_AI.md",
                                        "status":  "PASS",
-                                       "hash":  "CD14F44FF54FF708405BD92DF4CA49561472F11DDACB2C5CEB35AFA2860DC09B",
+                                       "hash":  "6C517E604D6F83D7850EBD7D723564DD0F5B6F602BAFE0102C4CC3FE8791E798",
                                        "note":  "Voice xUnit tests present",
-                                       "lastCheckedUtc":  "2026-12-31T04:48:43Z"
-                                   }
+                                       "lastCheckedUtc":  "2027-01-02T01:42:26Z"
+                                   },
+                  "REQ-MYTH-01":  {
+                                      "file":  "REQ_WORKSHOPS_AND_MYTHS.md",
+                                      "status":  "PASS",
+                                      "hash":  "F63AF0795F82D580995F55EF12A6DF1EF7DA92263B9A7F5BE04CC4D52295698F",
+                                      "note":  "ProceduralCreationMythEngine, ProceduralWorkshopDiscoveryEngine, and DfArtifactWorkshopEngine verified in Core",
+                                      "lastCheckedUtc":  "2027-01-02T01:42:26Z"
+                                  },
+                  "REQ-MYTH-02":  {
+                                      "file":  "REQ_WORKSHOPS_AND_MYTHS.md",
+                                      "status":  "PASS",
+                                      "hash":  "5EEB9A9C48A241F8200D88DD91D3F6FD332428C10777087AE7121C83B8865549",
+                                      "note":  "4 workshop stations in MainWorld.Workshops.cs and BuildSphereArtifactBlueprint in MicroVoxelItemCatalog.cs verified",
+                                      "lastCheckedUtc":  "2027-01-02T01:42:26Z"
+                                  },
+                  "REQ-MYTH-03":  {
+                                      "file":  "REQ_WORKSHOPS_AND_MYTHS.md",
+                                      "status":  "PASS",
+                                      "hash":  "307FFDDC23B5EA14EEF795AB76E3DD8F915BD8A0D1DA3B704BCEA06ACB83557E",
+                                      "note":  "ProceduralMythAndWorkshopTests.cs and TESTS/proofs/myth_workshop/screenshot_myth_workshop.png verified",
+                                      "lastCheckedUtc":  "2027-01-02T01:42:26Z"
+                                  }
               }
 }

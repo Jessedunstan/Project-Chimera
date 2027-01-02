@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Chimera.Core.Macro.History;
 using Chimera.Core.Macro.Items;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Presentation;
@@ -8,6 +9,23 @@ using Chimera.Core.Presentation.AssetStudio;
 using Vector3 = System.Numerics.Vector3;
 
 namespace Chimera.Presentation.Godot.Voxel;
+
+/// <summary>
+/// Authoritative 3D micro-voxel relic/weapon blueprint synthesized for procedural creation myth spheres.
+/// Carries discrete micro-voxel topology and Law X hue-shifted surface parameters.
+/// </summary>
+public readonly record struct MicroVoxelBlueprint(
+    MythSphereKind Sphere,
+    uint Seed,
+    string ArchetypeName,
+    ToolMicroVoxel[] Voxels,
+    MaterialId PrimaryMaterial,
+    uint PrimaryColorRgba,
+    uint AccentColorRgba,
+    float Metallic,
+    float Roughness,
+    float EmissionStrength
+);
 
 /// <summary>
 /// Master Micro-Voxel Item & Weapon Registry.
@@ -763,7 +781,7 @@ public static class MicroVoxelItemCatalog
         Register(new ItemDefinition("dwarven_wine", "Dwarven Wine", ItemCategory.Alchemy, MaterialId.FloraPlumpHelmet, 1.15f, 0.00f, 35.0f, 95f, "Fermented plump helmet wine.", BuildDwarvenAle, "DF", "Dwarven cellar vintage brewed from Plump Helmets."));
         Register(new ItemDefinition("dwarven_beer", "Dwarven Beer", ItemCategory.Alchemy, MaterialId.FloraCaveWheat, 1.15f, 0.00f, 35.0f, 80f, "Malted cave wheat beer.", BuildDwarvenAle, "DF", "Hearty subterranean beer brewed from Cave Wheat."));
         Register(new ItemDefinition("dwarven_rum", "Dwarven Rum", ItemCategory.Alchemy, MaterialId.FloraPlumpHelmet, 1.10f, 0.00f, 35.0f, 120f, "Distilled sweet pod rum.", BuildDwarvenAle, "DF", "High-proof cavern rum distilled from Sweet Pods."));
-        Register(new ItemDefinition("crafted_artifact", "Masterwork Artifact", ItemCategory.Weapons, MaterialId.MetalAdamantine, 3.20f, 0.90f, 450.0f, 12000f, "Legendary Strange Mood artifact.", BuildAdamantineBlade, "DF", "Priceless unique dwarven artifact forged during a Strange Mood."));
+        Register(new ItemDefinition("crafted_artifact", "Masterwork Artifact", ItemCategory.Weapons, MaterialId.MetalAdamantine, 3.20f, 0.90f, 450.0f, 12000f, "Legendary Strange Mood artifact.", () => BuildSphereArtifactBlueprint(MythSphereKind.Forge, 0x3249654Fu).Voxels, "DF", "Priceless unique dwarven artifact forged during a Strange Mood."));
         Register(new ItemDefinition("timber_wood_log", "Timber Wood Log", ItemCategory.Blocks, MaterialId.WoodOak, 18.0f, 0.05f, 220.0f, 650f, "Felled timber log.", () => BuildBlock(0xFF7D5333, 0xFF593822, 0xFF3E2616), "DF / MC", "Raw felled timber log for carpentry and Strange Mood demands."));
         Register(new ItemDefinition("rough_gemstone", "Rough Gemstone", ItemCategory.Blocks, MaterialId.GemSapphire, 0.80f, 0.25f, 120.0f, 3200f, "Uncut mineral gem crystal.", () => BuildBlock(0xFF2858B8, 0xFF1A3A82, 0xFF122658), "DF", "Uncut subterranean gemstone ready for cutting or artifact inlay."));
         Register(new ItemDefinition("cut_gemstone", "Cut Gemstone", ItemCategory.Blocks, MaterialId.GemSapphire, 0.45f, 0.65f, 120.0f, 6800f, "Faceted jewelcraft gem.", BuildDragonEyeJewel, "DF", "Precision-faceted gemstone for artifact encrusting."));
@@ -1577,5 +1595,368 @@ public static class MicroVoxelItemCatalog
         // Leather face seal
         voxels.Add(new ToolMicroVoxel(new Vector3(0, 0.03f, 0.01f), new Vector3(0.09f, 0.08f, 0.03f), 0xFF78350F, MaterialId.WoodOak));
         return voxels.ToArray();
+    }
+
+    // =========================================================================
+    // MYTHIC SPHERE ARTIFACT BLUEPRINTS (Law X Hue-Shifted Ramps & 3D Geometry)
+    // =========================================================================
+
+    /// <summary>
+    /// Sculpts a distinct, deterministic 3D micro-voxel mythic artifact blueprint tailored to
+    /// <paramref name="sphere"/> and <paramref name="seed"/> with Law X hue-shifted color ramps.
+    /// </summary>
+    public static MicroVoxelBlueprint BuildSphereArtifactBlueprint(MythSphereKind sphere, uint seed)
+    {
+        int variant = (int)(seed % 3u);
+        return sphere switch
+        {
+            MythSphereKind.Forge => BuildForgeSphereArtifact(seed, variant),
+            MythSphereKind.Stone => BuildStoneSphereArtifact(seed, variant),
+            MythSphereKind.Aether => BuildAetherSphereArtifact(seed, variant),
+            MythSphereKind.Ember => BuildEmberSphereArtifact(seed, variant),
+            MythSphereKind.Frost => BuildFrostSphereArtifact(seed, variant),
+            MythSphereKind.Shadow => BuildShadowSphereArtifact(seed, variant),
+            MythSphereKind.Verdant => BuildVerdantSphereArtifact(seed, variant),
+            MythSphereKind.Quicksilver => BuildQuicksilverSphereArtifact(seed, variant),
+            _ => BuildForgeSphereArtifact(seed, variant)
+        };
+    }
+
+    private static MicroVoxelBlueprint BuildForgeSphereArtifact(uint seed, int variant)
+    {
+        // Runic Anvil-Maul: Ash haft, bronze pommel, stepped high-carbon steel head, glowing hearth inlay
+        var v = new List<ToolMicroVoxel>(48);
+        const float u = 0.024f;
+
+        // Bronze pommel & collar
+        v.Add(new ToolMicroVoxel(new Vector3(0, 0.014f, 0), new Vector3(u * 1.35f, u * 0.9f, u * 1.35f), 0xFF8C5319, MaterialId.MetalBronze));
+        v.Add(new ToolMicroVoxel(new Vector3(0, 0.032f, 0), new Vector3(u * 1.15f, u * 0.6f, u * 1.15f), 0xFFD4AF37, MaterialId.MetalGold));
+
+        // Charred ash haft with hue-shifted wood ramp
+        for (int i = 0; i < 8; i++)
+        {
+            uint woodCol = (i % 2 == 0) ? 0xFF7A4820u : 0xFF522D12u;
+            if (i == 4) woodCol = 0xFFB87333u; // Cast bronze grip band
+            v.Add(new ToolMicroVoxel(
+                new Vector3(0, 0.052f + i * 0.024f, 0),
+                new Vector3(u * 0.92f, u, u * 0.92f),
+                woodCol,
+                i == 4 ? MaterialId.MetalBronze : MaterialId.WoodOak,
+                flags: 0x04));
+        }
+
+        // Stepped steel anvil-maul head (cool shadow -> slate body -> bright honed bevel)
+        v.Add(new ToolMicroVoxel(new Vector3(0, 0.256f, 0), new Vector3(0.110f, 0.056f, 0.068f), 0xFF3C4452, MaterialId.MetalSteel));
+        v.Add(new ToolMicroVoxel(new Vector3(0, 0.288f, 0), new Vector3(0.128f, 0.020f, 0.074f), 0xFF5C687E, MaterialId.MetalSteel));
+        // Striking horn (+X) and counterweight beak (-X)
+        v.Add(new ToolMicroVoxel(new Vector3(0.068f, 0.260f, 0), new Vector3(0.028f, 0.048f, 0.060f), 0xFF9DAFC7, MaterialId.MetalSteel, flags: 0x02));
+        v.Add(new ToolMicroVoxel(new Vector3(0.086f, 0.266f, 0), new Vector3(0.016f, 0.036f, 0.046f), 0xFFD8E6F5, MaterialId.MetalSteel, flags: 0x01));
+        v.Add(new ToolMicroVoxel(new Vector3(-0.066f, 0.262f, 0), new Vector3(0.026f, 0.034f, 0.044f), 0xFF22262E, MaterialId.MetalSteel));
+        v.Add(new ToolMicroVoxel(new Vector3(-0.088f, 0.268f, 0), new Vector3(0.020f, 0.018f, 0.024f), 0xFFD8E6F5, MaterialId.MetalSteel, flags: 0x01));
+
+        // Incandescent rune hearth inlaid on both +/-Z faces
+        v.Add(new ToolMicroVoxel(new Vector3(0, 0.258f, 0), new Vector3(0.042f, 0.032f, 0.078f), 0xFFE65100, MaterialId.MetalBronze));
+        v.Add(new ToolMicroVoxel(new Vector3(0, 0.260f, 0), new Vector3(0.022f, 0.018f, 0.084f), 0xFFFFB300, MaterialId.MetalGold));
+
+        // Seeded crest finial variant
+        if (variant >= 1)
+        {
+            v.Add(new ToolMicroVoxel(new Vector3(0, 0.308f, 0), new Vector3(0.046f, 0.022f, 0.036f), 0xFFD4AF37, MaterialId.MetalGold));
+        }
+        if (variant == 2)
+        {
+            v.Add(new ToolMicroVoxel(new Vector3(0, 0.326f, 0), new Vector3(0.020f, 0.022f, 0.020f), 0xFFFFE082, MaterialId.GemRuby));
+        }
+
+        return new MicroVoxelBlueprint(
+            MythSphereKind.Forge, seed, "Runic Anvil-Maul", v.ToArray(),
+            MaterialId.MetalSteel, 0xFF5C687E, 0xFFFF9800,
+            Metallic: 0.85f, Roughness: 0.24f, EmissionStrength: 0.45f);
+    }
+
+    private static MicroVoxelBlueprint BuildStoneSphereArtifact(uint seed, int variant)
+    {
+        // Deep-Delver Crown-Monolith: Tiered granite & basalt spire with sapphire rune arches
+        var v = new List<ToolMicroVoxel>(48);
+
+        // Stepped plinth
+        v.Add(new ToolMicroVoxel(new Vector3(0, 0.016f, 0), new Vector3(0.116f, 0.032f, 0.116f), 0xFF2B2F36, MaterialId.RockBasalt));
+        v.Add(new ToolMicroVoxel(new Vector3(0, 0.044f, 0), new Vector3(0.092f, 0.024f, 0.092f), 0xFF4F5661, MaterialId.RockGranite));
+
+        // Four corner basalt rune pillars
+        for (int sx = -1; sx <= 1; sx += 2)
+        {
+            for (int sz = -1; sz <= 1; sz += 2)
+            {
+                float px = sx * 0.034f;
+                float pz = sz * 0.034f;
+                v.Add(new ToolMicroVoxel(new Vector3(px, 0.096f, pz), new Vector3(0.022f, 0.080f, 0.022f), 0xFF3A404A, MaterialId.RockBasalt));
+                v.Add(new ToolMicroVoxel(new Vector3(px, 0.146f, pz), new Vector3(0.026f, 0.022f, 0.026f), 0xFF8A929E, MaterialId.RockGranite));
+                if (variant != 1)
+                {
+                    v.Add(new ToolMicroVoxel(new Vector3(px, 0.168f, pz), new Vector3(0.016f, 0.022f, 0.016f), 0xFF2962FF, MaterialId.GemSapphire));
+                }
+            }
+        }
+
+        // Central lapis & sapphire monolith core
+        v.Add(new ToolMicroVoxel(new Vector3(0, 0.105f, 0), new Vector3(0.044f, 0.098f, 0.044f), 0xFF1A3A82, MaterialId.GemLapisLazuli));
+        v.Add(new ToolMicroVoxel(new Vector3(0, 0.168f, 0), new Vector3(0.056f, 0.030f, 0.056f), 0xFF707885, MaterialId.RockGranite));
+        v.Add(new ToolMicroVoxel(new Vector3(0, 0.198f, 0), new Vector3(0.036f, 0.034f, 0.036f), 0xFF448AFF, MaterialId.GemSapphire));
+        v.Add(new ToolMicroVoxel(new Vector3(0, 0.228f, 0), new Vector3(0.018f, 0.026f, 0.018f), 0xFFB3E5FC, MaterialId.GemDiamond, flags: 0x01));
+
+        if (variant == 2)
+        {
+            v.Add(new ToolMicroVoxel(new Vector3(0, 0.115f, 0), new Vector3(0.096f, 0.016f, 0.024f), 0xFF9AA3B0, MaterialId.RockGranite));
+            v.Add(new ToolMicroVoxel(new Vector3(0, 0.115f, 0), new Vector3(0.024f, 0.016f, 0.096f), 0xFF9AA3B0, MaterialId.RockGranite));
+        }
+
+        return new MicroVoxelBlueprint(
+            MythSphereKind.Stone, seed, "Deep-Delver Crown", v.ToArray(),
+            MaterialId.RockGranite, 0xFF707885, 0xFF448AFF,
+            Metallic: 0.22f, Roughness: 0.42f, EmissionStrength: 0.35f);
+    }
+
+    private static MicroVoxelBlueprint BuildAetherSphereArtifact(uint seed, int variant)
+    {
+        // Star-Weaver Astrolabe: Electrum cradle + orthogonal gyroscopic rings + levitating adamantine star core
+        var v = new List<ToolMicroVoxel>(56);
+
+        // Electrum stand
+        v.Add(new ToolMicroVoxel(new Vector3(0, 0.014f, 0), new Vector3(0.096f, 0.024f, 0.096f), 0xFF8C6D1F, MaterialId.MetalElectrum));
+        v.Add(new ToolMicroVoxel(new Vector3(0, 0.044f, 0), new Vector3(0.032f, 0.040f, 0.032f), 0xFFD4AF37, MaterialId.MetalGold));
+        v.Add(new ToolMicroVoxel(new Vector3(0, 0.072f, 0), new Vector3(0.068f, 0.018f, 0.028f), 0xFFFFE57F, MaterialId.MetalElectrum));
+
+        // Outer vertical astrolabe ring (8 segments around Y = 0.17)
+        const float cy = 0.172f;
+        const float rOuter = 0.074f;
+        for (int i = 0; i < 8; i++)
+        {
+            float ang = i * (MathF.PI * 0.25f);
+            float rx = MathF.Cos(ang) * rOuter;
+            float ry = cy + MathF.Sin(ang) * rOuter;
+            uint ringCol = (i % 2 == 0) ? 0xFFFFE57Fu : 0xFFD4AF37u;
+            v.Add(new ToolMicroVoxel(new Vector3(rx, ry, 0), new Vector3(0.022f, 0.022f, 0.014f), ringCol, MaterialId.MetalElectrum));
+        }
+
+        // Inner orthogonal ring around Z/X
+        const float rInner = 0.052f;
+        for (int i = 0; i < 8; i++)
+        {
+            float ang = i * (MathF.PI * 0.25f) + (variant * 0.2f);
+            float rz = MathF.Cos(ang) * rInner;
+            float ry = cy + MathF.Sin(ang) * rInner;
+            uint ringCol = (i % 2 == 0) ? 0xFF80DEEAu : 0xFF00ACC1u;
+            v.Add(new ToolMicroVoxel(new Vector3(0, ry, rz), new Vector3(0.012f, 0.018f, 0.018f), ringCol, MaterialId.MetalAdamantine));
+        }
+
+        // Floating celestial star core
+        v.Add(new ToolMicroVoxel(new Vector3(0, cy, 0), new Vector3(0.036f, 0.036f, 0.036f), 0xFF00E5FF, MaterialId.GemSapphire));
+        v.Add(new ToolMicroVoxel(new Vector3(0, cy, 0), new Vector3(0.018f, 0.064f, 0.018f), 0xFFE0FFFF, MaterialId.MetalAdamantine, flags: 0x01));
+        v.Add(new ToolMicroVoxel(new Vector3(0, cy, 0), new Vector3(0.064f, 0.018f, 0.018f), 0xFFE0FFFF, MaterialId.MetalAdamantine));
+
+        return new MicroVoxelBlueprint(
+            MythSphereKind.Aether, seed, "Star-Weaver Astrolabe", v.ToArray(),
+            MaterialId.MetalElectrum, 0xFFD4AF37, 0xFF00E5FF,
+            Metallic: 0.88f, Roughness: 0.18f, EmissionStrength: 0.55f);
+    }
+
+    private static MicroVoxelBlueprint BuildEmberSphereArtifact(uint seed, int variant)
+    {
+        // Cinder-Heart Flamebrand: Obsidian-bronze brazier hilt + rising multi-tone fire tongues
+        var v = new List<ToolMicroVoxel>(48);
+
+        // Obsidian & bronze hilt
+        v.Add(new ToolMicroVoxel(new Vector3(0, 0.018f, 0), new Vector3(0.034f, 0.030f, 0.034f), 0xFF8C5319, MaterialId.MetalBronze));
+        for (int i = 0; i < 4; i++)
+        {
+            v.Add(new ToolMicroVoxel(
+                new Vector3(0, 0.044f + i * 0.024f, 0),
+                new Vector3(0.024f, 0.024f, 0.024f),
+                (i % 2 == 0) ? 0xFF1F1826u : 0xFF362A42u,
+                MaterialId.RockObsidian,
+                flags: 0x04));
+        }
+
+        // Flared dragonfire crucible guard
+        v.Add(new ToolMicroVoxel(new Vector3(0, 0.138f, 0), new Vector3(0.088f, 0.024f, 0.088f), 0xFFCD7F32, MaterialId.MetalBronze));
+        v.Add(new ToolMicroVoxel(new Vector3(0, 0.156f, 0), new Vector3(0.068f, 0.018f, 0.068f), 0xFF8B1A1A, MaterialId.RockObsidian));
+
+        // Layered rising flame tongues (hue-shifted deep crimson -> ember orange -> gold -> white-yellow tip)
+        v.Add(new ToolMicroVoxel(new Vector3(0, 0.186f, 0), new Vector3(0.052f, 0.042f, 0.052f), 0xFFC62828, MaterialId.GemRuby));
+        v.Add(new ToolMicroVoxel(new Vector3(0.012f, 0.222f, 0.008f), new Vector3(0.038f, 0.046f, 0.038f), 0xFFEF6C00, MaterialId.GemRuby));
+        v.Add(new ToolMicroVoxel(new Vector3(-0.014f, 0.214f, -0.006f), new Vector3(0.028f, 0.038f, 0.028f), 0xFFFF8F00, MaterialId.MetalGold));
+        v.Add(new ToolMicroVoxel(new Vector3(0, 0.262f, 0), new Vector3(0.026f, 0.048f, 0.026f), 0xFFFFCA28, MaterialId.MetalGold));
+        v.Add(new ToolMicroVoxel(new Vector3(0.006f * (variant - 1), 0.304f, 0), new Vector3(0.014f, 0.040f, 0.014f), 0xFFFFF59D, MaterialId.GemDiamond, flags: 0x01));
+
+        // Side cinder sparks
+        v.Add(new ToolMicroVoxel(new Vector3(0.036f, 0.184f, 0), new Vector3(0.016f, 0.028f, 0.016f), 0xFFFF7043, MaterialId.GemRuby));
+        v.Add(new ToolMicroVoxel(new Vector3(-0.036f, 0.178f, 0), new Vector3(0.016f, 0.024f, 0.016f), 0xFFFFA726, MaterialId.MetalGold));
+
+        return new MicroVoxelBlueprint(
+            MythSphereKind.Ember, seed, "Cinder-Heart Flamebrand", v.ToArray(),
+            MaterialId.MetalBronze, 0xFFCD7F32, 0xFFFF6D00,
+            Metallic: 0.62f, Roughness: 0.28f, EmissionStrength: 0.62f);
+    }
+
+    private static MicroVoxelBlueprint BuildFrostSphereArtifact(uint seed, int variant)
+    {
+        // Rime-Bound Glacial Spire: Silver-mithril shaft + crystalline diamond-ice lattice & wings
+        var v = new List<ToolMicroVoxel>(48);
+
+        // Silver shaft
+        for (int i = 0; i < 6; i++)
+        {
+            v.Add(new ToolMicroVoxel(
+                new Vector3(0, 0.018f + i * 0.024f, 0),
+                new Vector3(0.020f, 0.024f, 0.020f),
+                (i % 2 == 0) ? 0xFF78909Cu : 0xFFB0BEC5u,
+                MaterialId.MetalSilver,
+                flags: 0x04));
+        }
+
+        // Cross-collar & crystal cage
+        v.Add(new ToolMicroVoxel(new Vector3(0, 0.162f, 0), new Vector3(0.096f, 0.018f, 0.028f), 0xFFECEFF1, MaterialId.MetalSilver));
+        v.Add(new ToolMicroVoxel(new Vector3(0, 0.162f, 0), new Vector3(0.028f, 0.018f, 0.068f), 0xFFCFD8DC, MaterialId.MetalSilver));
+
+        // Central glacial crystal spire (hue-shifted deep sapphire -> sky cyan -> crisp frost white)
+        v.Add(new ToolMicroVoxel(new Vector3(0, 0.198f, 0), new Vector3(0.044f, 0.056f, 0.044f), 0xFF1565C0, MaterialId.SolidIce));
+        v.Add(new ToolMicroVoxel(new Vector3(0, 0.244f, 0), new Vector3(0.032f, 0.052f, 0.032f), 0xFF29B6F6, MaterialId.GemCrystal));
+        v.Add(new ToolMicroVoxel(new Vector3(0, 0.288f, 0), new Vector3(0.018f, 0.044f, 0.018f), 0xFFE1F5FE, MaterialId.GemDiamond, flags: 0x01));
+
+        // Crystalline lateral rime-wings
+        for (int s = -1; s <= 1; s += 2)
+        {
+            v.Add(new ToolMicroVoxel(new Vector3(s * 0.044f, 0.198f, 0), new Vector3(0.022f, 0.044f, 0.018f), 0xFF4FC3F7, MaterialId.SolidIce));
+            v.Add(new ToolMicroVoxel(new Vector3(s * 0.062f, 0.226f, 0), new Vector3(0.016f, 0.038f, 0.014f), 0xFFB3E5FC, MaterialId.GemDiamond, flags: 0x02));
+            if (variant != 0)
+            {
+                v.Add(new ToolMicroVoxel(new Vector3(0, 0.214f, s * 0.034f), new Vector3(0.014f, 0.034f, 0.014f), 0xFF81D4FA, MaterialId.SolidIce));
+            }
+        }
+
+        return new MicroVoxelBlueprint(
+            MythSphereKind.Frost, seed, "Rime-Bound Spire", v.ToArray(),
+            MaterialId.SolidIce, 0xFF4FC3F7, 0xFFE1F5FE,
+            Metallic: 0.45f, Roughness: 0.14f, EmissionStrength: 0.42f);
+    }
+
+    private static MicroVoxelBlueprint BuildShadowSphereArtifact(uint seed, int variant)
+    {
+        // Veil-Walker Eclipse Crescent: Sweeping obsidian crescent moon cradling an amethyst eclipse core
+        var v = new List<ToolMicroVoxel>(48);
+
+        // Dark silvered stem
+        v.Add(new ToolMicroVoxel(new Vector3(0, 0.016f, 0), new Vector3(0.056f, 0.026f, 0.056f), 0xFF1A1624, MaterialId.RockObsidian));
+        for (int i = 0; i < 4; i++)
+        {
+            v.Add(new ToolMicroVoxel(
+                new Vector3(0, 0.042f + i * 0.024f, 0),
+                new Vector3(0.022f, 0.024f, 0.022f),
+                (i % 2 == 0) ? 0xFF2E2740u : 0xFF4A3F6Bu,
+                MaterialId.MetalSilver));
+        }
+
+        // Sweeping crescent arc (curved in X-Y plane)
+        var crescentPts = new (float x, float y, uint col)[]
+        {
+            (-0.068f, 0.258f, 0xFF9F86C0u),
+            (-0.072f, 0.222f, 0xFF5E548Eu),
+            (-0.058f, 0.184f, 0xFF332A4Au),
+            (-0.030f, 0.156f, 0xFF1B1628u),
+            ( 0.000f, 0.146f, 0xFF1B1628u),
+            ( 0.030f, 0.156f, 0xFF1B1628u),
+            ( 0.058f, 0.184f, 0xFF332A4Au),
+            ( 0.072f, 0.222f, 0xFF5E548Eu),
+            ( 0.068f, 0.258f, 0xFF9F86C0u),
+        };
+        for (int i = 0; i < crescentPts.Length; i++)
+        {
+            var p = crescentPts[i];
+            v.Add(new ToolMicroVoxel(new Vector3(p.x, p.y, 0), new Vector3(0.026f, 0.028f, 0.020f), p.col, MaterialId.RockObsidian, flags: 0x02));
+        }
+
+        // Floating amethyst eclipse eye inside crescent
+        v.Add(new ToolMicroVoxel(new Vector3(0, 0.224f, 0), new Vector3(0.038f, 0.038f, 0.032f), 0xFF6A1B9A, MaterialId.GemAmethyst));
+        v.Add(new ToolMicroVoxel(new Vector3(0, 0.224f, 0), new Vector3(0.020f, 0.026f, 0.038f), 0xFFEA80FC, MaterialId.GemAmethyst));
+        if (variant >= 1)
+        {
+            v.Add(new ToolMicroVoxel(new Vector3(0, 0.292f, 0), new Vector3(0.016f, 0.022f, 0.016f), 0xFFCE93D8, MaterialId.GemAmethyst, flags: 0x01));
+        }
+
+        return new MicroVoxelBlueprint(
+            MythSphereKind.Shadow, seed, "Veil-Walker Crescent", v.ToArray(),
+            MaterialId.RockObsidian, 0xFF332A4A, 0xFFCE93D8,
+            Metallic: 0.42f, Roughness: 0.22f, EmissionStrength: 0.48f);
+    }
+
+    private static MicroVoxelBlueprint BuildVerdantSphereArtifact(uint seed, int variant)
+    {
+        // Root-Singer World-Bough: Gnarled spiral oakwood staff with emerald leaf canopy & golden sun-bud
+        var v = new List<ToolMicroVoxel>(48);
+
+        // Twisted living oak stem
+        for (int i = 0; i < 8; i++)
+        {
+            float spiralX = MathF.Sin(i * 0.75f + variant) * 0.012f;
+            float spiralZ = MathF.Cos(i * 0.75f + variant) * 0.012f;
+            uint barkCol = (i % 2 == 0) ? 0xFF6D4C2Fu : 0xFF4A301Au;
+            v.Add(new ToolMicroVoxel(new Vector3(spiralX, 0.018f + i * 0.024f, spiralZ), new Vector3(0.024f, 0.026f, 0.024f), barkCol, MaterialId.WoodOak, flags: 0x04));
+        }
+
+        // Root flare at base
+        v.Add(new ToolMicroVoxel(new Vector3(0.022f, 0.014f, 0), new Vector3(0.024f, 0.018f, 0.018f), 0xFF3E2616, MaterialId.WoodOak));
+        v.Add(new ToolMicroVoxel(new Vector3(-0.022f, 0.014f, 0), new Vector3(0.024f, 0.018f, 0.018f), 0xFF3E2616, MaterialId.WoodOak));
+
+        // Forked upper boughs & layered emerald canopy
+        v.Add(new ToolMicroVoxel(new Vector3(-0.026f, 0.214f, 0), new Vector3(0.032f, 0.030f, 0.032f), 0xFF1B5E20, MaterialId.FloraLeaves));
+        v.Add(new ToolMicroVoxel(new Vector3(0.028f, 0.222f, 0.012f), new Vector3(0.034f, 0.030f, 0.034f), 0xFF2E7D32, MaterialId.FloraLeaves));
+        v.Add(new ToolMicroVoxel(new Vector3(0, 0.242f, -0.014f), new Vector3(0.044f, 0.032f, 0.044f), 0xFF43A047, MaterialId.FloraLeaves));
+        v.Add(new ToolMicroVoxel(new Vector3(0, 0.268f, 0), new Vector3(0.032f, 0.024f, 0.032f), 0xFF81C784, MaterialId.FloraLeaves));
+
+        // Golden-emerald sun-blossom core
+        v.Add(new ToolMicroVoxel(new Vector3(0, 0.290f, 0), new Vector3(0.024f, 0.026f, 0.024f), 0xFFFFB300, MaterialId.GemEmerald));
+        v.Add(new ToolMicroVoxel(new Vector3(0, 0.310f, 0), new Vector3(0.014f, 0.018f, 0.014f), 0xFFFFEE58, MaterialId.MetalGold, flags: 0x01));
+
+        return new MicroVoxelBlueprint(
+            MythSphereKind.Verdant, seed, "Root-Singer World-Bough", v.ToArray(),
+            MaterialId.WoodOak, 0xFF43A047, 0xFFA5D6A7,
+            Metallic: 0.14f, Roughness: 0.48f, EmissionStrength: 0.32f);
+    }
+
+    private static MicroVoxelBlueprint BuildQuicksilverSphereArtifact(uint seed, int variant)
+    {
+        // Mercurial Twin-Helix Chalice: Platinum cup + swirling liquid silver tendrils + crystal pearl
+        var v = new List<ToolMicroVoxel>(48);
+
+        // Chalice foot & stem
+        v.Add(new ToolMicroVoxel(new Vector3(0, 0.014f, 0), new Vector3(0.074f, 0.020f, 0.074f), 0xFF546E7A, MaterialId.MetalPlatinum));
+        v.Add(new ToolMicroVoxel(new Vector3(0, 0.048f, 0), new Vector3(0.024f, 0.050f, 0.024f), 0xFF90A4AE, MaterialId.MetalSilver));
+        v.Add(new ToolMicroVoxel(new Vector3(0, 0.082f, 0), new Vector3(0.044f, 0.018f, 0.044f), 0xFFCFD8DC, MaterialId.MetalPlatinum));
+
+        // Chalice bowl
+        v.Add(new ToolMicroVoxel(new Vector3(0, 0.114f, 0), new Vector3(0.084f, 0.048f, 0.084f), 0xFFB0BEC5, MaterialId.MetalSilver));
+        v.Add(new ToolMicroVoxel(new Vector3(0, 0.138f, 0), new Vector3(0.094f, 0.016f, 0.094f), 0xFFECEFF1, MaterialId.MetalPlatinum));
+        // Shimmering liquid quicksilver surface
+        v.Add(new ToolMicroVoxel(new Vector3(0, 0.146f, 0), new Vector3(0.070f, 0.010f, 0.070f), 0xFFFFFFFF, MaterialId.MetalSilver));
+
+        // Twin helical quicksilver ribbons spiraling up around a suspended pearl
+        for (int i = 0; i < 6; i++)
+        {
+            float ang = i * 0.85f + (variant * 0.5f);
+            float r = 0.042f - i * 0.004f;
+            float y = 0.162f + i * 0.022f;
+            v.Add(new ToolMicroVoxel(new Vector3(MathF.Cos(ang) * r, y, MathF.Sin(ang) * r), new Vector3(0.016f, 0.020f, 0.016f), 0xFFE0F7FA, MaterialId.MetalSilver));
+            v.Add(new ToolMicroVoxel(new Vector3(-MathF.Cos(ang) * r, y, -MathF.Sin(ang) * r), new Vector3(0.016f, 0.020f, 0.016f), 0xFFB0BEC5, MaterialId.MetalPlatinum));
+        }
+
+        // Levitating mercurial pearl
+        v.Add(new ToolMicroVoxel(new Vector3(0, 0.228f, 0), new Vector3(0.032f, 0.032f, 0.032f), 0xFF80DEEA, MaterialId.GemCrystal));
+        v.Add(new ToolMicroVoxel(new Vector3(0, 0.228f, 0), new Vector3(0.018f, 0.042f, 0.018f), 0xFFFFFFFF, MaterialId.GemDiamond, flags: 0x01));
+
+        return new MicroVoxelBlueprint(
+            MythSphereKind.Quicksilver, seed, "Mercurial Helix Chalice", v.ToArray(),
+            MaterialId.MetalSilver, 0xFFCFD8DC, 0xFF80DEEA,
+            Metallic: 0.94f, Roughness: 0.10f, EmissionStrength: 0.38f);
     }
 }

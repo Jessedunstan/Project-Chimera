@@ -8,6 +8,7 @@ using Chimera.Core.Macro.Items;
 using Chimera.Core.Macro.Materials;
 using Chimera.Core.Micro.Mental;
 using Chimera.Core.Voxels;
+using Chimera.Presentation.Godot.Voxel;
 
 namespace Chimera.Presentation.Godot.World;
 
@@ -340,87 +341,53 @@ public partial class MainWorld
     private void SpawnForgedArtifact3DDisplay(in DfArtifactRecord art)
     {
         if (!_proceduralWorkshopsPlaced) return;
+        EnsureWorldMythAndWorkshopsInitialized();
         if (_forgedArtifactDisplayNode != null && IsInstanceValid(_forgedArtifactDisplayNode))
         {
             _forgedArtifactDisplayNode.QueueFree();
         }
 
         var root = new Node3D { Name = "ForgedMythicArtifact3D" };
-        root.Position = new Vector3(_relicAltarAnchor.X + 0.5f, _relicAltarAnchor.Y + 2.25f, _relicAltarAnchor.Z + 0.5f);
-
-        var st = new SurfaceTool();
-        st.Begin(Mesh.PrimitiveType.Triangles);
+        root.Position = new Vector3(_relicAltarAnchor.X + 0.5f, _relicAltarAnchor.Y + 2.08f, _relicAltarAnchor.Z + 0.5f);
 
         string artName = art.Name.ToString();
-        const float v = 0.065f; // 6.5cm micro-voxel cell
+        uint mix = (uint)(_worldCreationMyth.WorldSeed ^ (_worldCreationMyth.WorldSeed >> 32))
+            ^ (art.CreatorEntityId * 2654435761u)
+            ^ (art.ArtifactId * 747796405u);
+        MythSphereKind sphere = (mix & 1u) == 0 ? _worldCreationMyth.DominantSphere : _worldCreationMyth.SecondarySphere;
+        uint blueprintSeed = mix ^ art.PrimaryMaterialId ^ (uint)(art.CreationMicroTick & 0xFFFFFFFFUL);
 
-        // Sculpt distinct 3D micro-voxel silhouette from procedural artifact form
-        if (artName.Contains("Sunblade", StringComparison.OrdinalIgnoreCase) || artName.Contains("Cleaver", StringComparison.OrdinalIgnoreCase))
-        {
-            for (int y = -3; y <= -1; y++) AddMicroVoxelCell(st, 0, y, 0, v); // Hilt
-            for (int x = -2; x <= 2; x++) AddMicroVoxelCell(st, x, 0, 0, v);  // Crossguard
-            for (int y = 1; y <= 7; y++) AddMicroVoxelCell(st, 0, y, 0, v);   // Blade spine
-        }
-        else if (artName.Contains("Crown", StringComparison.OrdinalIgnoreCase))
-        {
-            for (int x = -2; x <= 2; x++)
-            {
-                AddMicroVoxelCell(st, x, 0, -2, v);
-                AddMicroVoxelCell(st, x, 0, 2, v);
-            }
-            for (int z = -1; z <= 1; z++)
-            {
-                AddMicroVoxelCell(st, -2, 0, z, v);
-                AddMicroVoxelCell(st, 2, 0, z, v);
-            }
-            AddMicroVoxelCell(st, -2, 1, -2, v); AddMicroVoxelCell(st, 2, 1, -2, v);
-            AddMicroVoxelCell(st, -2, 1, 2, v); AddMicroVoxelCell(st, 2, 1, 2, v);
-            AddMicroVoxelCell(st, 0, 2, -2, v); AddMicroVoxelCell(st, 0, 2, 2, v);
-        }
-        else if (artName.Contains("Aegis", StringComparison.OrdinalIgnoreCase))
-        {
-            for (int y = -2; y <= 2; y++)
-                for (int x = -2; x <= 2; x++)
-                    if (Math.Abs(x) + Math.Abs(y) <= 3) AddMicroVoxelCell(st, x, y, 0, v);
-            AddMicroVoxelCell(st, 0, 0, 1, v);
-        }
-        else
-        {
-            // Scepter / Reliquary / Chalice / Astrolabe
-            for (int y = -3; y <= 3; y++) AddMicroVoxelCell(st, 0, y, 0, v);
-            for (int x = -1; x <= 1; x++)
-                for (int z = -1; z <= 1; z++)
-                    AddMicroVoxelCell(st, x, 4, z, v);
-            AddMicroVoxelCell(st, 0, 5, 0, v);
-        }
+        MicroVoxelBlueprint blueprint = MicroVoxelItemCatalog.BuildSphereArtifactBlueprint(sphere, blueprintSeed);
+        ArrayMesh mesh = VoxelToolMeshBuilder.BuildMesh(blueprint.Voxels);
 
-        st.GenerateNormals();
-        var mesh = st.Commit();
-
-        Color matColor = (MaterialId)art.PrimaryMaterialId switch
-        {
-            MaterialId.MetalAdamantine => new Color(0.28f, 0.92f, 0.88f),
-            MaterialId.GemSapphire => new Color(0.22f, 0.48f, 0.98f),
-            MaterialId.RockObsidian => new Color(0.18f, 0.14f, 0.24f),
-            MaterialId.MetalElectrum => new Color(0.95f, 0.82f, 0.35f),
-            _ => new Color(0.82f, 0.85f, 0.90f)
-        };
+        uint accent = blueprint.AccentColorRgba;
+        Color accentColor = new(
+            ((accent >> 16) & 0xFF) / 255.0f,
+            ((accent >> 8) & 0xFF) / 255.0f,
+            (accent & 0xFF) / 255.0f);
 
         var mat = new StandardMaterial3D
         {
-            AlbedoColor = matColor,
-            Metallic = 0.72f,
-            Roughness = 0.24f,
-            EmissionEnabled = true,
-            Emission = matColor * 0.45f
+            VertexColorUseAsAlbedo = true,
+            Metallic = blueprint.Metallic,
+            Roughness = blueprint.Roughness,
+            CullMode = BaseMaterial3D.CullModeEnum.Back,
+            EmissionEnabled = blueprint.EmissionStrength > 0.01f,
+            Emission = accentColor,
+            EmissionEnergyMultiplier = blueprint.EmissionStrength * 0.35f
         };
 
-        var meshInst = new MeshInstance3D { Mesh = mesh, MaterialOverride = mat };
+        var meshInst = new MeshInstance3D
+        {
+            Mesh = mesh,
+            MaterialOverride = mat,
+            Scale = new Vector3(1.65f, 1.65f, 1.65f)
+        };
         root.AddChild(meshInst);
 
         var label = new Label3D
         {
-            Text = $"{artName}\n({art.TotalValue:F0}☼)",
+            Text = $"{artName}\n({sphere} • {art.TotalValue:F0}☼)",
             Position = new Vector3(0, 0.72f, 0),
             Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
             FontSize = 26,
@@ -430,31 +397,5 @@ public partial class MainWorld
 
         AddChild(root);
         _forgedArtifactDisplayNode = root;
-    }
-
-    private static void AddMicroVoxelCell(SurfaceTool st, int gx, int gy, int gz, float s)
-    {
-        float x0 = gx * s - s * 0.5f, x1 = x0 + s;
-        float y0 = gy * s - s * 0.5f, y1 = y0 + s;
-        float z0 = gz * s - s * 0.5f, z1 = z0 + s;
-
-        var p000 = new Vector3(x0, y0, z0); var p100 = new Vector3(x1, y0, z0);
-        var p110 = new Vector3(x1, y1, z0); var p010 = new Vector3(x0, y1, z0);
-        var p001 = new Vector3(x0, y0, z1); var p101 = new Vector3(x1, y0, z1);
-        var p111 = new Vector3(x1, y1, z1); var p011 = new Vector3(x0, y1, z1);
-
-        // Godot CW front-facing winding
-        AddQuadCw(st, p001, p011, p111, p101); // +Z
-        AddQuadCw(st, p100, p110, p010, p000); // -Z
-        AddQuadCw(st, p101, p111, p110, p100); // +X
-        AddQuadCw(st, p000, p010, p011, p001); // -X
-        AddQuadCw(st, p011, p010, p110, p111); // +Y
-        AddQuadCw(st, p000, p001, p101, p100); // -Y
-    }
-
-    private static void AddQuadCw(SurfaceTool st, Vector3 a, Vector3 b, Vector3 c, Vector3 d)
-    {
-        st.AddVertex(a); st.AddVertex(b); st.AddVertex(c);
-        st.AddVertex(a); st.AddVertex(c); st.AddVertex(d);
     }
 }
