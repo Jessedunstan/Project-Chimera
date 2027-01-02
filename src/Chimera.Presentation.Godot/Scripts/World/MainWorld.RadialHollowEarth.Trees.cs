@@ -122,6 +122,7 @@ public partial class MainWorld
         }
         UpdateRadialFloraClusterVisibility();
         UpdateRadialFloraFx(playerPos);
+        SyncTreePhenologyPresentationUnsafe();
     }
 
     private void EnsureRadialClusterLayersCreatedUnsafe(GVector3 sphereCenter)
@@ -138,6 +139,8 @@ public partial class MainWorld
         }
 
         Material barkMat = CreateRadialBarkShaderMaterial();
+        _radialBarkMaterial = barkMat as ShaderMaterial;
+        EnsureFallenPalmFrondsLayerInitialized();
         var vineMat = new ShaderMaterial
         {
             Shader = new Shader
@@ -424,6 +427,8 @@ public partial class MainWorld
         _radialHorizonSilhouetteMaterial?.SetShaderParameter("u_player_pos", proofPlayerPos);
         UpdateRadialFloraClusterVisibility();
         UpdateRadialFloraFx(_radialHollowLoop!.PlayerBody.Position);
+        SeedTreePhenologyFromSlots();
+        SyncTreePhenologyPresentationUnsafe();
     }
 
     private void EnsureUpgradedRadialLeafCardLayerUnsafe(GVector3 sphereCenter)

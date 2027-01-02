@@ -77,6 +77,7 @@ public partial class MicroVoxelForestPresenter : Node3D
     private static readonly StringName UniformSunDir = new("u_sun_dir");
     private static readonly StringName UniformLodFade = new("u_lod_fade");
     private static readonly StringName UniformSliceY = new("u_slice_y");
+    private static readonly StringName UniformSeasonShed = new("u_season_shed");
 
     private sealed class TreeInstanceState
     {
@@ -131,6 +132,7 @@ public partial class MicroVoxelForestPresenter : Node3D
         public float LastSentLodFade = float.NaN;
         public GVector2 LastSentWindVel = new(float.NaN, float.NaN);
         public GVector3 LastSentSunDir = new(float.NaN, float.NaN, float.NaN);
+        public float LastSentSeasonShed = float.NaN;
         public float NextSunUpdateTime;
         public bool LastRootVisible = true;
         public bool LastLeafCastShadow = true;
@@ -205,6 +207,8 @@ public partial class MicroVoxelForestPresenter : Node3D
     private GVector2 _lastFarLodWindVel = new(float.NaN, float.NaN);
     private float _lastFarLodSliceY = float.NaN;
     private GVector3 _lastFarLodSunDir = new(float.NaN, float.NaN, float.NaN);
+    private float _seasonShed01;
+    private float _lastFarLodSeasonShed = float.NaN;
     private bool _lastFarLodVisible;
     private bool _hasActiveSplinters;
     private bool _lastSplintersVisible;
@@ -263,6 +267,34 @@ public partial class MicroVoxelForestPresenter : Node3D
         {
             _lastFarLodSunDir = norm;
             _farLodImpostorMat.SetShaderParameter(UniformSunDir, norm);
+        }
+    }
+
+    public void SetSeasonShed(float seasonShed01)
+    {
+        float clamped = float.IsFinite(seasonShed01) ? Math.Clamp(seasonShed01, 0.0f, 1.0f) : 0.0f;
+        bool changed = float.IsNaN(_lastFarLodSeasonShed) || MathF.Abs(_seasonShed01 - clamped) >= 0.002f;
+        _seasonShed01 = clamped;
+        if (!changed)
+        {
+            return;
+        }
+
+        if (_farLodImpostorMat != null)
+        {
+            _lastFarLodSeasonShed = clamped;
+            _farLodImpostorMat.SetShaderParameter(UniformSeasonShed, clamped);
+        }
+
+        for (int i = 0; i < _activeTrees.Count; i++)
+        {
+            TreeInstanceState tree = _activeTrees[i];
+            if (float.IsNaN(tree.LastSentSeasonShed) || MathF.Abs(tree.LastSentSeasonShed - clamped) >= 0.002f)
+            {
+                tree.LastSentSeasonShed = clamped;
+                tree.BarkShaderMat.SetShaderParameter(UniformSeasonShed, clamped);
+                tree.LeafShaderMat.SetShaderParameter(UniformSeasonShed, clamped);
+            }
         }
     }
 
@@ -328,8 +360,10 @@ public partial class MicroVoxelForestPresenter : Node3D
             _farLodImpostorMat.SetShaderParameter(UniformRenderMode, 3);
             _farLodImpostorMat.SetShaderParameter(UniformWindVel, _windVel);
             _farLodImpostorMat.SetShaderParameter(UniformSunDir, _currentSunDir);
+            _farLodImpostorMat.SetShaderParameter(UniformSeasonShed, _seasonShed01);
             _lastFarLodWindVel = _windVel;
             _lastFarLodSunDir = _currentSunDir;
+            _lastFarLodSeasonShed = _seasonShed01;
 
             _farLodImpostorMultiMesh = new MultiMesh
             {
@@ -410,6 +444,7 @@ public partial class MicroVoxelForestPresenter : Node3D
             pooled.LastSentLodFade = float.NaN;
             pooled.LastSentWindVel = new(float.NaN, float.NaN);
             pooled.LastSentSunDir = new(float.NaN, float.NaN, float.NaN);
+            pooled.LastSentSeasonShed = float.NaN;
             pooled.NextSunUpdateTime = 0.0f;
             return pooled;
         }
@@ -720,6 +755,13 @@ public partial class MicroVoxelForestPresenter : Node3D
                         tree.BarkShaderMat.SetShaderParameter(UniformSunDir, _currentSunDir);
                         tree.LeafShaderMat.SetShaderParameter(UniformSunDir, _currentSunDir);
                     }
+
+                    if (float.IsNaN(tree.LastSentSeasonShed) || MathF.Abs(tree.LastSentSeasonShed - _seasonShed01) >= 0.002f)
+                    {
+                        tree.LastSentSeasonShed = _seasonShed01;
+                        tree.BarkShaderMat.SetShaderParameter(UniformSeasonShed, _seasonShed01);
+                        tree.LeafShaderMat.SetShaderParameter(UniformSeasonShed, _seasonShed01);
+                    }
                 }
 
                 if (tree.Felled && tree.FallAngleRad < 1.48f)
@@ -783,6 +825,11 @@ public partial class MicroVoxelForestPresenter : Node3D
                 {
                     _lastFarLodSunDir = _currentSunDir;
                     _farLodImpostorMat.SetShaderParameter(UniformSunDir, _currentSunDir);
+                }
+                if (float.IsNaN(_lastFarLodSeasonShed) || MathF.Abs(_lastFarLodSeasonShed - _seasonShed01) >= 0.002f)
+                {
+                    _lastFarLodSeasonShed = _seasonShed01;
+                    _farLodImpostorMat.SetShaderParameter(UniformSeasonShed, _seasonShed01);
                 }
             }
             else if (_farLodImpostorMultiMesh.VisibleInstanceCount != 0)
@@ -936,6 +983,7 @@ public partial class MicroVoxelForestPresenter : Node3D
         tree.LastSentWindVel = _windVel;
         tree.LastSentLodFade = 1.0f;
         tree.LastSentSunDir = _currentSunDir;
+        tree.LastSentSeasonShed = _seasonShed01;
     }
 
     private void ApplyCommonTreeShaderUniforms(
@@ -962,6 +1010,7 @@ public partial class MicroVoxelForestPresenter : Node3D
         mat.SetShaderParameter(UniformTreeRootWorld, tree.RootWorldPos);
         mat.SetShaderParameter(UniformSunDir, _currentSunDir);
         mat.SetShaderParameter(UniformLodFade, 1.0f);
+        mat.SetShaderParameter(UniformSeasonShed, _seasonShed01);
     }
 
     private static global::Godot.Collections.Array CreateScratchMeshArrayBuffer()

@@ -455,79 +455,128 @@ public partial class MainWorld
         return new GVector3(leanX, f, leanZ);
     }
 
-    private static void EvalPalmTrunkVertex(
-        float f, float angle, float baseRadius, float topRadius, float height,
-        out GVector3 pos, out GVector3 normal, out GColor aoCol, out GVector2 uv)
+    private static void EvalPalmTrunkVertex(float f, float angle, float baseRadius, float topRadius, float height, out GVector3 pos, out GVector3 normal, out GColor aoCol, out GVector2 uv, out GVector2 uv2)
     {
         float fClamped = MathF.Max(0.0f, f);
         float taperR = baseRadius + (topRadius - baseRadius) * MathF.Pow(fClamped, 0.65f);
         float rootBole = 0.34f * baseRadius * MathF.Exp(-fClamped * fClamped * 32.0f);
         float undergroundFlare = f < 0.0f ? (1.0f + (-f / 0.22f) * 0.24f) : 1.0f;
-
-        // Annular leaf-scar rings along the slender curved palm stem (no forked boughs)
-        float ringMod = 0.0f;
-        float ringShade = 1.0f;
+        float ringMod = 0.0f, ringShade = 1.0f, ringCrevice = 0.0f, normalTiltY = 0.10f;
         if (fClamped > 0.04f && fClamped < 0.92f)
         {
-            float ringT = (fClamped - 0.04f) * 11.5f;
-            float ringPhase = ringT - MathF.Floor(ringT);
-            float saw = ringPhase < 0.78f ? (ringPhase / 0.78f) : (1.0f - (ringPhase - 0.78f) / 0.22f);
-            ringMod = (saw * 0.13f - 0.03f) * taperR;
-            ringShade = 0.84f + 0.18f * saw;
+            float ringT = (fClamped - 0.04f) * 12.0f, ringPhase = ringT - MathF.Floor(ringT);
+            float sheathStep = ringPhase < 0.78f ? MathF.Pow(ringPhase / 0.78f, 0.72f) : (ringPhase < 0.86f ? 1.04f - (ringPhase - 0.78f) * 1.4f : MathF.Max(0.0f, 0.92f * (1.0f - (ringPhase - 0.86f) / 0.14f)));
+            ringCrevice = ringPhase >= 0.82f ? MathF.Sin(Math.Clamp((ringPhase - 0.82f) / 0.18f, 0.0f, 1.0f) * MathF.PI) : 0.0f;
+            ringMod = ((sheathStep * 0.17f - 0.045f) + 0.024f * MathF.Cos(angle * 10.0f + fClamped * 2.5f)) * taperR;
+            ringShade = 0.80f + 0.22f * sheathStep - 0.14f * ringCrevice;
+            normalTiltY = ringPhase < 0.78f ? -0.06f : 0.36f;
         }
         float crownShaft = fClamped > 0.90f ? MathF.Sin(((fClamped - 0.90f) / 0.10f) * MathF.PI) * 0.16f * topRadius : 0.0f;
-
         float r = (taperR + rootBole + ringMod + crownShaft) * undergroundFlare;
         GVector3 spine = EvalPalmTrunkSpine(fClamped);
-        float cosA = MathF.Cos(angle);
-        float sinA = MathF.Sin(angle);
-
+        float cosA = MathF.Cos(angle), sinA = MathF.Sin(angle);
         pos = new GVector3(spine.X + cosA * r, f * height, spine.Z + sinA * r);
-        normal = new GVector3(cosA, 0.10f, sinA).Normalized();
-        float ao = Math.Clamp((0.62f + 0.32f * MathF.Sin(fClamped * MathF.PI * 0.85f)) * ringShade, 0.48f, 0.98f);
+        normal = new GVector3(cosA, normalTiltY, sinA).Normalized();
+        float ao = Math.Clamp((0.62f + 0.32f * MathF.Sin(fClamped * MathF.PI * 0.85f)) * ringShade, 0.44f, 0.98f);
         aoCol = new GColor(ao, ao, ao, 1.0f);
         uv = new GVector2(angle / TwoPiTrees, f);
+        uv2 = new GVector2(0.25f, ringCrevice);
     }
 
     private static ArrayMesh BuildRingedPalmTrunkMesh(float baseRadius = 0.26f, float topRadius = 0.11f, float height = 1.0f, int radialSegs = 12)
     {
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
-
-        const int vSegs = 30;
-        const float minF = -0.22f;
-        const float fSpan = 1.22f;
+        const int vSegs = 56;
+        const float minF = -0.22f, fSpan = 1.22f;
         for (int v = 0; v < vSegs; v++)
         {
-            float f0 = minF + fSpan * ((float)v / vSegs);
-            float f1 = minF + fSpan * ((float)(v + 1) / vSegs);
+            float f0 = minF + fSpan * ((float)v / vSegs), f1 = minF + fSpan * ((float)(v + 1) / vSegs);
             for (int i = 0; i < radialSegs; i++)
             {
-                float a0 = TwoPiTrees * i / radialSegs;
-                float a1 = TwoPiTrees * (i + 1) / radialSegs;
-
-                EvalPalmTrunkVertex(f0, a0, baseRadius, topRadius, height, out GVector3 b0, out GVector3 nb0, out GColor cb0, out GVector2 uvb0);
-                EvalPalmTrunkVertex(f0, a1, baseRadius, topRadius, height, out GVector3 b1, out GVector3 nb1, out GColor cb1, out GVector2 uvb1);
-                EvalPalmTrunkVertex(f1, a1, baseRadius, topRadius, height, out GVector3 t1, out GVector3 nt1, out GColor ct1, out GVector2 uvt1);
-                EvalPalmTrunkVertex(f1, a0, baseRadius, topRadius, height, out GVector3 t0, out GVector3 nt0, out GColor ct0, out GVector2 uvt0);
-
-                EmitTriCwUv(st, b0, b1, t1, nb0, nb1, nt1, cb0, cb1, ct1, uvb0, uvb1, uvt1);
-                EmitTriCwUv(st, b0, t1, t0, nb0, nt1, nt0, cb0, ct1, ct0, uvb0, uvt1, uvt0);
+                float a0 = TwoPiTrees * i / radialSegs, a1 = TwoPiTrees * (i + 1) / radialSegs;
+                EvalPalmTrunkVertex(f0, a0, baseRadius, topRadius, height, out GVector3 b0, out GVector3 nb0, out GColor cb0, out GVector2 uvb0, out GVector2 uv2b0);
+                EvalPalmTrunkVertex(f0, a1, baseRadius, topRadius, height, out GVector3 b1, out GVector3 nb1, out GColor cb1, out GVector2 uvb1, out GVector2 uv2b1);
+                EvalPalmTrunkVertex(f1, a1, baseRadius, topRadius, height, out GVector3 t1, out GVector3 nt1, out GColor ct1, out GVector2 uvt1, out GVector2 uv2t1);
+                EvalPalmTrunkVertex(f1, a0, baseRadius, topRadius, height, out GVector3 t0, out GVector3 nt0, out GColor ct0, out GVector2 uvt0, out GVector2 uv2t0);
+                EmitTriCwUv(st, b0, b1, t1, nb0, nb1, nt1, cb0, cb1, ct1, uvb0, uvb1, uvt1, uv2b0, uv2b1, uv2t1);
+                EmitTriCwUv(st, b0, t1, t0, nb0, nt1, nt0, cb0, ct1, ct0, uvb0, uvt1, uvt0, uv2b0, uv2t1, uv2t0);
             }
         }
-
-        // Cap the top crownshaft socket cleanly
         GVector3 apexCenter = EvalPalmTrunkSpine(1.0f) * new GVector3(1f, height, 1f);
         GColor apexCol = new(0.84f, 0.84f, 0.84f, 1.0f);
+        GVector2 palmUv2 = new(0.25f, 0.0f);
         for (int i = 0; i < radialSegs; i++)
         {
-            float a0 = TwoPiTrees * i / radialSegs;
-            float a1 = TwoPiTrees * (i + 1) / radialSegs;
-            EvalPalmTrunkVertex(1.0f, a0, baseRadius, topRadius, height, out GVector3 p0, out _, out GColor c0, out GVector2 u0);
-            EvalPalmTrunkVertex(1.0f, a1, baseRadius, topRadius, height, out GVector3 p1, out _, out GColor c1, out GVector2 u1);
-            EmitTriCwUv(st, p0, p1, apexCenter, GVector3.Up, GVector3.Up, GVector3.Up, c0, c1, apexCol, u0, u1, new GVector2(0.5f, 1.0f));
+            EvalPalmTrunkVertex(1.0f, TwoPiTrees * i / radialSegs, baseRadius, topRadius, height, out GVector3 p0, out _, out GColor c0, out GVector2 u0, out _);
+            EvalPalmTrunkVertex(1.0f, TwoPiTrees * (i + 1) / radialSegs, baseRadius, topRadius, height, out GVector3 p1, out _, out GColor c1, out GVector2 u1, out _);
+            EmitTriCwUv(st, p0, p1, apexCenter, GVector3.Up, GVector3.Up, GVector3.Up, c0, c1, apexCol, u0, u1, new GVector2(0.5f, 1.0f), palmUv2, palmUv2, palmUv2);
+        }
+        return st.Commit();
+    }
+
+    private static ArrayMesh BuildFallenPalmFrondMesh()
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        GVector2 frondUv2 = new(0.25f, 0.0f);
+        static GVector3 EvalRachisPt(float t) => new(0.13f * MathF.Sin(t * MathF.PI * 1.15f) + 0.04f * t * t, 0.015f + 0.075f * MathF.Sin(t * MathF.PI * 0.92f) + (t < 0.18f ? (0.18f - t) * 0.08f : 0.0f), -0.32f + t * 1.62f);
+        void EmitQuadCw(GVector3 a, GVector3 b, GVector3 c, GVector3 d, GVector3 na, GVector3 nb, GColor ca, GColor cb, GVector2 ua, GVector2 ub, GVector2 uc, GVector2 ud)
+        {
+            EmitTriCwUv(st, a, b, c, na, nb, nb, ca, cb, cb, ua, ub, uc, frondUv2, frondUv2, frondUv2);
+            EmitTriCwUv(st, a, c, d, na, nb, na, ca, cb, ca, ua, uc, ud, frondUv2, frondUv2, frondUv2);
         }
 
+        const int spineSegs = 9, pairs = 13;
+        GColor stemBase = new(0.42f, 0.30f, 0.16f, 1.0f), stemMid = new(0.50f, 0.37f, 0.19f, 1.0f), stemTip = new(0.36f, 0.25f, 0.13f, 1.0f);
+        for (int s = 0; s < spineSegs; s++)
+        {
+            float t0 = (float)s / spineSegs, t1 = (float)(s + 1) / spineSegs;
+            GVector3 p0 = EvalRachisPt(t0), p1 = EvalRachisPt(t1), fwd = (p1 - p0).Normalized();
+            GVector3 side = fwd.Cross(GVector3.Up).Normalized(), up = side.Cross(fwd).Normalized();
+            float w0 = t0 < 0.16f ? 0.052f - t0 * 0.18f : 0.023f * (1.0f - (t0 - 0.16f) * 0.85f);
+            float w1 = t1 < 0.16f ? 0.052f - t1 * 0.18f : 0.023f * (1.0f - (t1 - 0.16f) * 0.85f);
+            GColor c0 = t0 < 0.5f ? stemBase.Lerp(stemMid, t0 * 2.0f) : stemMid.Lerp(stemTip, (t0 - 0.5f) * 2.0f);
+            GColor c1 = t1 < 0.5f ? stemBase.Lerp(stemMid, t1 * 2.0f) : stemMid.Lerp(stemTip, (t1 - 0.5f) * 2.0f);
+            GVector3 t0T = p0 + up * (w0 * 0.55f), t0L = p0 - side * w0, t0R = p0 + side * w0;
+            GVector3 t1T = p1 + up * (w1 * 0.55f), t1L = p1 - side * w1, t1R = p1 + side * w1;
+            EmitQuadCw(t0L, t1L, t1T, t0T, up - side, up - side, c0, c1, new(0f, t0), new(0f, t1), new(0.5f, t1), new(0.5f, t0));
+            EmitQuadCw(t0T, t1T, t1R, t0R, up + side, up + side, c0, c1, new(0.5f, t0), new(0.5f, t1), new(1f, t1), new(1f, t0));
+            EmitQuadCw(t0R, t1R, t1L, t0L, -up, -up, c0 * 0.72f, c1 * 0.72f, new(1f, t0), new(1f, t1), new(0f, t1), new(0f, t0));
+        }
+        for (int p = 0; p < pairs; p++)
+        {
+            float t = 0.22f + (p / (float)(pairs - 1)) * 0.74f;
+            GVector3 anchor = EvalRachisPt(t), fwd = (EvalRachisPt(MathF.Min(1f, t + 0.03f)) - anchor).Normalized();
+            GVector3 side = fwd.Cross(GVector3.Up).Normalized(), up = side.Cross(fwd).Normalized();
+            float env = MathF.Sin(Math.Clamp((t - 0.16f) / 0.84f, 0.0f, 1.0f) * MathF.PI);
+            for (int lr = -1; lr <= 1; lr += 2)
+            {
+                int h = ((p * 73856093) ^ ((lr + 2) * 19349663)) & 255;
+                if (h < 22) continue;
+                bool tattered = (h & 3) == 0;
+                float len = (0.28f + 0.22f * env) * (tattered ? 0.52f + (h % 29) * 0.01f : 0.86f + (h % 23) * 0.012f);
+                float maxW = (0.022f + 0.014f * env) * (tattered ? 0.82f : 1.0f);
+                GVector3 dir = (side * lr + fwd * (0.52f + (h % 17) * 0.02f) + up * (0.14f - 0.08f * t)).Normalized();
+                GVector3 bladeSide = dir.Cross(up).Normalized();
+                GColor cRoot = new(0.46f, 0.34f, 0.17f, 1f), cMid = new(0.58f - (h % 13) * 0.008f, 0.43f - (h % 11) * 0.007f, 0.21f, 1f), cTip = new(0.32f, 0.22f, 0.11f, 1f);
+                GVector3 prevM = anchor + side * (lr * 0.012f), prevL = prevM, prevR = prevM;
+                for (int seg = 1; seg <= 3; seg++)
+                {
+                    float u0 = (seg - 1) / 3.0f, u1 = seg / 3.0f;
+                    float droop = -u1 * u1 * (0.085f + (h % 9) * 0.006f) + MathF.Sin(u1 * MathF.PI) * 0.032f;
+                    float w = maxW * (seg == 3 ? (tattered ? 0.34f : 0.10f) : (seg == 1 ? 0.92f : 0.72f));
+                    GVector3 curM = anchor + side * (lr * 0.012f) + dir * (len * u1) + up * (droop + 0.005f * (1f - u1));
+                    GVector3 curL = curM - bladeSide * w - up * (w * 0.28f), curR = curM + bladeSide * w - up * (w * 0.28f);
+                    GColor ca = cRoot.Lerp(cMid, MathF.Min(1f, u0 * 1.4f)), cb = u1 < 0.7f ? cMid : cMid.Lerp(cTip, (u1 - 0.7f) / 0.3f);
+                    GVector3 thick = -up * 0.004f;
+                    EmitQuadCw(prevM, prevL, curL, curM, up, up, ca, cb, new(0.5f, u0), new(0f, u0), new(0f, u1), new(0.5f, u1));
+                    EmitQuadCw(prevM, curM, curR, prevR, up, up, ca, cb, new(0.5f, u0), new(0.5f, u1), new(1f, u1), new(1f, u0));
+                    EmitQuadCw(prevL + thick, prevR + thick, curR + thick, curL + thick, -up, -up, ca * 0.76f, cb * 0.76f, new(0f, u0), new(1f, u0), new(1f, u1), new(0f, u1));
+                    prevM = curM; prevL = curL; prevR = curR;
+                }
+            }
+        }
         return st.Commit();
     }
 

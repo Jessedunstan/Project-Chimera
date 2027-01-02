@@ -349,6 +349,7 @@ public partial class MainWorld
                 crouch: _cameraController?.IsCrouching ?? false);
 
             HollowEarthTickSummary summary = _radialHollowLoop.Tick(microTick, in loopInput);
+            StepTreePhenologyOnWorker(microTick);
 
             _lastRadialErosionReceipt = HollowSphereErosion.StepHollowEarthErosion(
                 _radialHollowLoop.World,
@@ -607,5 +608,6 @@ public partial class MainWorld
             Velocity = snap.PlayerBody.Velocity,
             Flags = snap.PlayerBody.IsGrounded ? KinematicCollisionFlags.Grounded : KinematicCollisionFlags.None
         };
+        SyncTreePhenologyPresentationUnsafe();
     }
 }

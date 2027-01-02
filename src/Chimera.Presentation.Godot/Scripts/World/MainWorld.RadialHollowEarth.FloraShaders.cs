@@ -15,6 +15,7 @@ public partial class MainWorld
     private static readonly StringName UniformSimTime = new("u_sim_time");
     private static readonly StringName UniformCyanEmeraldOnly = new("u_cyan_emerald_only");
     private static readonly StringName UniformEmissionEnergy = new("u_emission_energy");
+    private static readonly StringName UniformSeasonShed = new("u_season_shed");
 
     private static ShaderMaterial CreateRadialBarkShaderMaterial()
     {
@@ -25,6 +26,7 @@ public partial class MainWorld
                 Code = """
                     shader_type spatial;
                     render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley;
+                    uniform float u_season_shed : hint_range(0.0, 1.0) = 0.0;
                     varying vec2 v_uv;
                     varying vec2 v_uv2;
                     varying vec3 v_local_pos;
@@ -32,6 +34,7 @@ public partial class MainWorld
                     varying vec3 v_bitang_view;
                     varying float v_bark_style;
                     varying float v_bark_seed;
+                    varying float v_season_brown;
                     varying float v_is_bio_flag;
 
                     vec2 bark_hash2(vec2 p) {
@@ -54,11 +57,17 @@ public partial class MainWorld
                         return bark_vnoise(p) * 0.62 + bark_vnoise(p * 2.13 + vec2(4.7, 1.9)) * 0.38;
                     }
 
-                    float eval_bark_height(vec2 uv, vec2 uv2, vec3 local_pos, float style, float seed, out float lenticel_dark) {
+                    float eval_bark_height(vec2 uv, vec2 uv2, vec3 local_pos, float style, float seed, out float lenticel_dark, out float palm_crevice, out float palm_lip) {
                         float u = uv.x;
                         float v = uv.y;
                         float ph = seed * 6.28318;
                         float u_ang = u * 6.2831853;
+
+                        float w_fissure = 1.0 - smoothstep(0.0, 0.22, style);
+                        float w_birch = (1.0 - smoothstep(0.22, 0.45, abs(style - 0.33))) * (1.0 - w_fissure);
+                        float w_conifer = (1.0 - smoothstep(0.22, 0.45, abs(style - 0.67))) * (1.0 - w_birch);
+                        float w_palm = clamp(1.0 - w_fissure - w_birch - w_conifer, 0.0, 1.0);
+                        float dicot_mask = clamp(1.0 - w_palm, 0.0, 1.0);
 
                         // Branch junction thickening: bough bases/forks (uv2.x >= 0.5) + trunk bough whorl & buttress flare
                         float bough_collar = step(0.45, uv2.x) * max(1.0 - smoothstep(0.0, 0.34, uv2.y), smoothstep(0.76, 1.0, uv2.y) * 0.62);
@@ -66,15 +75,15 @@ public partial class MainWorld
                             smoothstep(0.54, 0.66, v) * (1.0 - smoothstep(0.74, 0.88, v)),
                             pow(max(0.0, sin(v * 14.0 + ph)), 6.0) * smoothstep(0.24, 0.72, v) * 0.76);
                         float root_flare = 1.0 - smoothstep(-0.08, 0.22, v);
-                        float junction = clamp(max(uv2.y * (1.0 - step(0.45, uv2.x)), max(bough_collar, max(trunk_whorl, root_flare * 0.82))), 0.0, 1.0);
+                        float junction = clamp(max(uv2.y * (1.0 - step(0.45, uv2.x)) * dicot_mask, max(bough_collar, max(trunk_whorl * dicot_mask, root_flare * 0.82))), 0.0, 1.0);
 
-                        // Smooth healed-cambium patches & swirling bark knots/burls
-                        float smooth_patch = smoothstep(0.56, 0.80, bark_fbm2(vec2(u_ang * 0.85 + 4.1, v * 3.4 + seed * 3.7)));
+                        // Smooth healed-cambium patches & swirling bark knots/burls (dicot trees only; never palm trunks)
+                        float smooth_patch = smoothstep(0.56, 0.80, bark_fbm2(vec2(u_ang * 0.85 + 4.1, v * 3.4 + seed * 3.7))) * dicot_mask;
                         vec2 knot_grid = vec2(u_ang * 1.15, v * 4.2 + seed * 5.3);
                         vec2 knot_cell = floor(knot_grid);
                         vec2 knot_rnd = bark_hash2(knot_cell + vec2(seed * 7.1, 3.7));
                         float knot_dist = length(fract(knot_grid) - (0.25 + 0.50 * knot_rnd));
-                        float knot_swirl = exp(-knot_dist * knot_dist * 16.0) * step(0.66, knot_rnd.x);
+                        float knot_swirl = exp(-knot_dist * knot_dist * 16.0) * step(0.66, knot_rnd.x) * dicot_mask;
                         float knot_rings = (0.5 + 0.5 * cos(knot_dist * 24.0)) * knot_swirl;
 
                         // Thick vertical upward-flowing bark ribs (shared across all trees & plants)
@@ -85,11 +94,12 @@ public partial class MainWorld
                         // 0.00: Deep upward-flowing vertical-ribbed Oak / Redwood / Giant Canopy bark
                         float h_fissure = clamp(0.18 + thick_rib * 0.68 + sub_rib + 0.08 * sin(v * 38.0 + u_ang), 0.0, 1.0);
 
-                        // 0.33: Horizontal lenticel-banded Birch / Silverwood bark with upward cambium seams & knots
+                        // 0.33: Horizontal lenticel-banded Birch / Silverwood bark with peeling paper-bark curls, fine fissures & upward cambium seams
                         float band_w = 0.5 + 0.5 * cos(v * 34.0 + sin(u_ang * 2.0 + ph) * 0.75);
                         float lent_wave = sin(v * 82.0 + cos(u_ang * 3.0 + ph * 1.7) * 1.45);
                         float lent_slit = pow(max(0.0, lent_wave), 5.0) * (0.45 + 0.55 * sin(u_ang * 4.0 + v * 14.0 + ph));
-                        float h_birch = clamp(0.52 + 0.16 * band_w + (thick_rib - 0.5) * 0.22 - 0.38 * lent_slit, 0.0, 1.0);
+                        float paper_curl = bark_fbm2(vec2(u_ang * 9.5 + ph, v * 46.0)) * 0.24 + bark_vnoise(vec2(u_ang * 26.0, v * 110.0)) * 0.14;
+                        float h_birch = clamp(0.42 + 0.18 * band_w + (thick_rib - 0.5) * 0.28 + paper_curl - 0.42 * lent_slit, 0.0, 1.0);
 
                         // 0.67: Plated Conifer / Pine bark overlaid with thick upward-flowing ribs
                         float su = u_ang * 5.0 + upward_flow * 0.45;
@@ -97,22 +107,28 @@ public partial class MainWorld
                         float plate = smoothstep(-0.32, 0.52, sin(su + sv) * sin(su - sv));
                         float h_conifer = clamp(0.16 + 0.48 * plate + 0.28 * thick_rib + 0.10 * sin(v * 64.0 + u_ang * 6.0), 0.0, 1.0);
 
-                        // 1.00: Fibrous ringed Palm & Bioluminescent Mushroom stalk with upward-flowing stipe ribs
-                        float ring_ridge = pow(0.5 + 0.5 * sin(v * 52.0 + u_ang * 2.0 + sin(v * 13.0 + ph) * 0.42), 2.2);
-                        float palm_rib = pow(0.5 + 0.5 * cos(u_ang * 9.0 + upward_flow * 0.85), 1.35);
-                        float h_palm = clamp(0.20 + 0.42 * ring_ridge + 0.32 * palm_rib, 0.0, 1.0);
-
-                        float w_fissure = 1.0 - smoothstep(0.0, 0.22, style);
-                        float w_birch = (1.0 - smoothstep(0.22, 0.45, abs(style - 0.33))) * (1.0 - w_fissure);
-                        float w_conifer = (1.0 - smoothstep(0.22, 0.45, abs(style - 0.67))) * (1.0 - w_birch);
-                        float w_palm = clamp(1.0 - w_fissure - w_birch - w_conifer, 0.0, 1.0);
+                        // 1.00: NZ Nikau Palm layered fibrous leaf-sheath collars (stepped ring-scar ledges, coarse vascular bundles, pithy collar crevices, micro-pitting)
+                        float ring_coord = (v - 0.04) * 12.0 + ph * 0.18 + 0.10 * sin(u_ang + ph) + 0.05 * bark_fbm2(vec2(u_ang * 2.0, v * 8.0));
+                        float r_frac = fract(ring_coord);
+                        float sheath_slope = pow(smoothstep(0.0, 0.76, r_frac), 0.72);
+                        float collar_lip = exp(-pow((r_frac - 0.79) / 0.055, 2.0));
+                        float pith_crevice = max(exp(-pow((r_frac - 0.89) / 0.050, 2.0)), uv2.y * (1.0 - step(0.45, uv2.x)) * w_palm * 0.85);
+                        float sub_scar = exp(-pow((r_frac - 0.40) / 0.042, 2.0)) * 0.34;
+                        float fiber_warp = bark_fbm2(vec2(u_ang * 2.6 + ph, v * 14.0)) * 0.95;
+                        float coarse_bundle = pow(0.5 + 0.5 * cos(u_ang * 22.0 + fiber_warp * 1.8), 1.40);
+                        float fine_bundle = pow(0.5 + 0.5 * cos(u_ang * 48.0 - fiber_warp * 2.4 + v * 6.0), 1.80);
+                        float micro_pit = bark_vnoise(vec2(u_ang * 38.0 + ph * 3.1, v * 165.0)) * 0.55 + bark_vnoise(vec2(u_ang * 76.0, v * 310.0)) * 0.45;
+                        float frayed_fiber = mix(0.65, 1.25, collar_lip + pith_crevice * 0.4) * (coarse_bundle * 0.24 + fine_bundle * 0.14);
+                        float h_palm = clamp(0.14 + 0.38 * sheath_slope + 0.34 * collar_lip - 0.32 * pith_crevice * (0.65 + 0.35 * micro_pit) + 0.16 * sub_scar + frayed_fiber - 0.11 * (1.0 - micro_pit), 0.0, 1.18);
 
                         lenticel_dark = clamp(lent_slit * w_birch, 0.0, 1.0);
+                        palm_crevice = clamp(pith_crevice * w_palm, 0.0, 1.0);
+                        palm_lip = clamp(collar_lip * w_palm, 0.0, 1.0);
                         float base_h = h_fissure * w_fissure + h_birch * w_birch + h_conifer * w_conifer + h_palm * w_palm;
 
-                        // Smooth healed cambium, swirl knots, and thicken ribs strongly near branch junctions
-                        float smoothed = mix(base_h, 0.50 + (base_h - 0.50) * 0.25, smooth_patch * (1.0 - junction * 0.78));
-                        float thickened = mix(smoothed, smoothstep(0.16, 0.86, smoothed) * 1.18 + 0.08 * thick_rib, junction * 0.82);
+                        // Smooth healed cambium, swirl knots, and thicken ribs strongly near branch junctions (palm keeps full crisp collar relief)
+                        float smoothed = mix(base_h, 0.50 + (base_h - 0.50) * 0.62, smooth_patch * (1.0 - junction * 0.78));
+                        float thickened = mix(smoothed, smoothstep(0.16, 0.86, smoothed) * 1.18 + 0.08 * thick_rib, junction * 0.82 * dicot_mask);
                         return clamp(mix(thickened, 0.60 + knot_rings * 0.40, knot_swirl * 0.76), 0.0, 1.25);
                     }
 
@@ -120,8 +136,10 @@ public partial class MainWorld
                         v_uv = UV;
                         v_uv2 = UV2;
                         v_local_pos = VERTEX;
-                        v_bark_style = INSTANCE_CUSTOM.r;
+                        float uv2_palm = step(0.18, UV2.x) * step(UV2.x, 0.35);
+                        v_bark_style = max(INSTANCE_CUSTOM.r, uv2_palm);
                         v_bark_seed = INSTANCE_CUSTOM.g;
+                        v_season_brown = clamp(max(u_season_shed, INSTANCE_CUSTOM.b), 0.0, 1.0);
                         v_is_bio_flag = INSTANCE_CUSTOM.a;
                         vec3 n = normalize(NORMAL);
                         vec3 up_ref = abs(n.y) < 0.92 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
@@ -133,28 +151,36 @@ public partial class MainWorld
 
                     void fragment() {
                         float is_bio_stalk = max(step(0.5, v_is_bio_flag), smoothstep(0.45, 0.70, COLOR.b) * step(0.85, v_bark_style));
-                        float eps = 0.004;
+                        float w_palm_trunk = step(0.80, v_bark_style) * (1.0 - is_bio_stalk);
+                        float eps = mix(0.004, 0.0022, w_palm_trunk);
                         float lenticel_dark = 0.0;
-                        float h0 = eval_bark_height(v_uv, v_uv2, v_local_pos, v_bark_style, v_bark_seed, lenticel_dark);
-                        float d1 = 0.0;
-                        float d2 = 0.0;
-                        float hu = eval_bark_height(v_uv + vec2(eps, 0.0), v_uv2, v_local_pos, v_bark_style, v_bark_seed, d1);
-                        float hv = eval_bark_height(v_uv + vec2(0.0, eps), v_uv2, v_local_pos, v_bark_style, v_bark_seed, d2);
+                        float palm_crevice = 0.0;
+                        float palm_lip = 0.0;
+                        float h0 = eval_bark_height(v_uv, v_uv2, v_local_pos, v_bark_style, v_bark_seed, lenticel_dark, palm_crevice, palm_lip);
+                        float d1 = 0.0, d2 = 0.0, pc1 = 0.0, pc2 = 0.0, pl1 = 0.0, pl2 = 0.0;
+                        float hu = eval_bark_height(v_uv + vec2(eps, 0.0), v_uv2, v_local_pos, v_bark_style, v_bark_seed, d1, pc1, pl1);
+                        float hv = eval_bark_height(v_uv + vec2(0.0, eps), v_uv2, v_local_pos, v_bark_style, v_bark_seed, d2, pc2, pl2);
 
                         float dh_du = (hu - h0) / eps;
                         float dh_dv = (hv - h0) / eps;
-                        float bump_amp = mix(0.018, 0.0055, is_bio_stalk);
+                        float bump_amp = mix(mix(0.018, 0.028, w_palm_trunk), 0.0055, is_bio_stalk);
                         vec3 t_v = normalize(v_tang_view);
                         vec3 b_v = normalize(v_bitang_view);
-                        NORMAL = normalize(NORMAL - t_v * (dh_du * bump_amp) - b_v * (dh_dv * bump_amp * 0.85));
+                        NORMAL = normalize(NORMAL - t_v * (dh_du * bump_amp) - b_v * (dh_dv * bump_amp * mix(0.85, 1.15, w_palm_trunk)));
 
                         float furrow01 = clamp(h0, 0.0, 1.0);
                         float cavity_shade = mix(mix(0.68, 1.22, furrow01), mix(0.84, 1.10, furrow01), is_bio_stalk);
                         vec3 bark_col = COLOR.rgb * cavity_shade;
                         bark_col = mix(bark_col, bark_col * vec3(0.28, 0.24, 0.22), lenticel_dark * 0.82);
+                        // NZ Nikau palm weathered fibrous collar highlights & pithy dark collar crevices + seasonal dry sheath tint
+                        bark_col = mix(bark_col, bark_col * vec3(1.18, 1.12, 1.02) + vec3(0.04, 0.03, 0.02), palm_lip * (1.0 - is_bio_stalk) * 0.52);
+                        bark_col = mix(bark_col, bark_col * vec3(0.42, 0.34, 0.25), palm_crevice * (1.0 - is_bio_stalk) * 0.78);
+                        float brown_w = v_season_brown * mix(0.45, 0.85, w_palm_trunk) * (1.0 - is_bio_stalk);
+                        bark_col = mix(bark_col, vec3(0.46, 0.33, 0.18) * cavity_shade, brown_w);
                         ALBEDO = bark_col;
                         EMISSION = COLOR.rgb * (0.14 * is_bio_stalk * (0.65 + 0.35 * furrow01));
                         ROUGHNESS = mix(mix(0.95, 0.78, furrow01), 0.48, is_bio_stalk);
+                        ROUGHNESS = mix(ROUGHNESS, 0.96, palm_crevice * (1.0 - is_bio_stalk));
                         SPECULAR = mix(0.12, 0.34, is_bio_stalk);
                     }
                     """
@@ -172,12 +198,14 @@ public partial class MainWorld
                     shader_type spatial;
                     render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley;
                     uniform vec3 u_sphere_center = vec3(0.0);
+                    uniform float u_season_shed : hint_range(0.0, 1.0) = 0.0;
                     varying vec3 v_local_pos;
                     varying vec3 v_world_n;
                     varying vec3 v_radial_up;
                     varying vec3 v_tang_view;
                     varying vec3 v_bitang_view;
                     varying float v_inst_phase;
+                    varying float v_inst_brown;
 
                     vec3 hash33_c(vec3 p) {
                         p = vec3(dot(p, vec3(127.1, 311.7, 74.7)), dot(p, vec3(269.5, 183.3, 246.1)), dot(p, vec3(113.5, 271.9, 124.6)));
@@ -204,6 +232,7 @@ public partial class MainWorld
                     void vertex() {
                         v_local_pos = VERTEX;
                         v_inst_phase = dot(MODEL_MATRIX[3].xyz, vec3(0.17, 0.23, 0.19));
+                        v_inst_brown = clamp(INSTANCE_CUSTOM.b, 0.0, 1.0);
                         vec3 wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
                         v_radial_up = normalize(u_sphere_center - wpos);
                         vec3 ref_ax = abs(v_radial_up.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
@@ -235,10 +264,16 @@ public partial class MainWorld
                         float pulse = 0.85 + 0.15 * sin(TIME * 1.8 + v_inst_phase + v_local_pos.x * 3.1 + v_local_pos.z * 2.7);
                         vec3 bio_glow_tint = mix(vec3(0.10, 0.82, 0.88), vec3(0.72, 0.24, 0.96), smoothstep(0.18, 0.46, COLOR.r));
 
-                        ALBEDO = COLOR.rgb * cavity_ao * 0.96;
-                        EMISSION = (COLOR.rgb * 0.05) + bio_glow_tint * (under_mask * (0.38 + 0.42 * (1.0 - f1)) * pulse);
-                        ROUGHNESS = mix(0.86, 0.68, 1.0 - f1);
-                        SPECULAR = 0.16;
+                        // Browning bottom palm fronds & seasonal leaf tinting
+                        float bottom_frond = smoothstep(0.18, -0.52, v_local_pos.y) * smoothstep(0.32, -0.42, dot(normalize(v_world_n), normalize(v_radial_up)));
+                        float brown_t = clamp(max(u_season_shed * (0.42 + 0.72 * bottom_frond), v_inst_brown * (0.45 + 0.65 * bottom_frond)), 0.0, 1.0);
+                        vec3 dry_frond_col = mix(vec3(0.56, 0.42, 0.20), vec3(0.38, 0.26, 0.13), 1.0 - f1 * 0.75);
+                        vec3 base_albedo = mix(COLOR.rgb * cavity_ao * 0.96, dry_frond_col * cavity_ao, brown_t);
+
+                        ALBEDO = base_albedo;
+                        EMISSION = ((COLOR.rgb * 0.05) + bio_glow_tint * (under_mask * (0.38 + 0.42 * (1.0 - f1)) * pulse)) * (1.0 - brown_t * 0.85);
+                        ROUGHNESS = mix(mix(0.86, 0.68, 1.0 - f1), 0.92, brown_t);
+                        SPECULAR = mix(0.16, 0.08, brown_t);
                     }
                     """
             }
@@ -490,6 +525,7 @@ public partial class MainWorld
                     void vertex() {
                         vec3 sphere_n = normalize(INSTANCE_CUSTOM.rgb * 2.0 - 1.0);
                         v_phase = INSTANCE_CUSTOM.a * 6.28318;
+                        v_inst_brown = clamp(max(u_season_shed, max(0.0, COLOR.r - max(COLOR.g, COLOR.b)) * 1.8), 0.0, 1.0);
                         vec3 wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
                         vec3 radial_up = normalize(u_sphere_center - wpos);
                         vec3 ref_ax = abs(radial_up.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
@@ -543,6 +579,7 @@ public partial class MainWorld
                     shader_type spatial;
                     render_mode blend_mix, depth_draw_opaque, cull_disabled, diffuse_burley;
                     uniform vec3 u_sphere_center = vec3(0.0);
+                    uniform float u_season_shed : hint_range(0.0, 1.0) = 0.0;
                     varying vec3 v_sphere_view_n;
                     varying vec3 v_sphere_world_n;
                     varying vec3 v_world_pos;
@@ -550,6 +587,7 @@ public partial class MainWorld
                     varying vec3 v_tang_view;
                     varying vec3 v_bitang_view;
                     varying float v_phase;
+                    varying float v_inst_brown;
                     float leaf_card_vein_h(vec2 lp, float phase) {
                         float lr = length(lp);
                         float la = atan(lp.y, lp.x);
@@ -562,6 +600,7 @@ public partial class MainWorld
                     void vertex() {
                         vec3 sphere_n = normalize(INSTANCE_CUSTOM.rgb * 2.0 - 1.0);
                         v_phase = INSTANCE_CUSTOM.a * 6.28318;
+                        v_inst_brown = clamp(max(u_season_shed, max(0.0, COLOR.r - max(COLOR.g, COLOR.b)) * 1.8), 0.0, 1.0);
                         vec3 wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
                         vec3 radial_up = normalize(u_sphere_center - wpos);
                         vec3 ref_ax = abs(radial_up.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
@@ -615,11 +654,14 @@ public partial class MainWorld
                         float rim = pow(1.0 - clamp(dot(n_pert, view_dir), 0.0, 1.0), 2.2);
                         float sss = pow(clamp(dot(-view_dir, sun_view), 0.0, 1.0), 2.5) * (0.45 + 0.55 * tip_t);
                         float rim_glow = (rim * (0.38 + 0.62 * up_sun) + sss * 0.85) * (0.40 + 0.60 * tip_t + 0.25 * vein);
-                        ALBEDO = mix(olive_shadow, leaf_col, 0.35 + 0.65 * up_sun);
-                        BACKLIGHT = leaf_col * vec3(1.06, 1.28, 0.56) * 0.68;
-                        EMISSION = mix(leaf_col * vec3(0.36, 0.58, 0.14) * (rim_glow * 0.45), COLOR.rgb * 0.18, is_cool_bio * 0.5);
-                        ROUGHNESS = mix(0.74, 0.50, clamp(tip_t * 0.8 + vein * 0.2, 0.0, 1.0));
-                        SPECULAR = 0.20;
+                        float brown_frond = clamp(v_inst_brown * mix(1.0, 0.38, up_sun) * (0.55 + 0.45 * tip_t), 0.0, 1.0);
+                        vec3 dry_frond_col = mix(vec3(0.42, 0.30, 0.15), vec3(0.62, 0.47, 0.22), tip_t + vein * 0.20);
+                        vec3 final_leaf_col = mix(mix(olive_shadow, leaf_col, 0.35 + 0.65 * up_sun), dry_frond_col, brown_frond);
+                        ALBEDO = final_leaf_col;
+                        BACKLIGHT = mix(leaf_col * vec3(1.06, 1.28, 0.56) * 0.68, dry_frond_col * 0.35, brown_frond);
+                        EMISSION = mix(leaf_col * vec3(0.36, 0.58, 0.14) * (rim_glow * 0.45), COLOR.rgb * 0.18, is_cool_bio * 0.5) * (1.0 - brown_frond * 0.85);
+                        ROUGHNESS = mix(mix(0.74, 0.50, clamp(tip_t * 0.8 + vein * 0.2, 0.0, 1.0)), 0.90, brown_frond);
+                        SPECULAR = mix(0.20, 0.08, brown_frond);
                     }
                     """
             }
