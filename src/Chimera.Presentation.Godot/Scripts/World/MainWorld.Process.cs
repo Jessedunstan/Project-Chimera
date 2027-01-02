@@ -80,6 +80,7 @@ public partial class MainWorld
             UpdateVisualParity(delta);
             t = MarkFrameSection(FrameSection.VisualParity, t);
         }
+        UpdateLightGlyphParallaxGrass((float)delta);
         UpdateCoastalBeachLife();
         RenderOverworldAndTwinHollowPortalBeacons();
         if (!IsRadialHollowEarthActive)

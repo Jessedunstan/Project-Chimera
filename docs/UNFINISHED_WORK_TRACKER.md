@@ -1,6 +1,6 @@
 ﻿# Project Chimera - Unfinished & Forgotten Work Tracker
 
-> **Generated:** 2027-01-03 07:02 | **Generator:** `scripts/audit_unfinished_work.ps1`
+> **Generated:** 2027-01-03 07:24 | **Generator:** `scripts/audit_unfinished_work.ps1`
 > **Method:** Parses `Chimera.Presentation.Godot.csproj` `<ProjectReference>` / `<Compile Include>` targets and computes a fixed-point transitive type-reference closure over comment/string-stripped C# sources into `src/Chimera.Core/` and `src/Staging/`.
 > **Honest Limit:** Static text-token type-reference closure (not a Roslyn semantic call-graph); dead-method references still count as reachable.
 
