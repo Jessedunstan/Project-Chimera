@@ -128,8 +128,16 @@
 | $(System.Collections.Specialized.OrderedDictionary.id) | Workshop | $(System.Collections.Specialized.OrderedDictionary.sim_file) | MainWorld.Workshops.cs (VoxelStation) | COMPLETE |
 | $(System.Collections.Specialized.OrderedDictionary.id) | Workshop | $(System.Collections.Specialized.OrderedDictionary.sim_file) | MainWorld.Workshops.cs (VoxelStation) | COMPLETE |
 
+## 4. Image-to-Gaussian-Splat / Light-Glyph Asset Pipeline & Chimera Forge Metadata (M4)
+- **Multi-View Image-to-Splat / Light-Glyph Pipeline (`tools/` + `Chimera.Core`):** Offline/local pipeline converting multi-view reference images or synthesized multi-view sheets (mushrooms, flora, Dwarven relics, and unique artifacts) into compact **Gaussian-Splat / Light-Glyph** assets (`GaussianSplatPoint`, `GaussianSplatAnchorTable`, `MasterCatalogSplatGenerator` in `src/Chimera.Core/Presentation/AssetStudio/`, rendered via `gaussian_splat.gdshader`) with `0` high-poly mesh triangles.
+- **Mandatory Chimera Forge Metadata & Physical Collision (`Law IX`):** Every converted splat/glyph asset MUST bind authoritative `Chimera.Core` metadata:
+  - `SimItemArchetypeId` / catalog key and `MaterialId` (linking to `MaterialRegistry` density, thermal, and yield tensors).
+  - Real `AabbVoxelCollider` bounds (`VoxelWorld` + Hero physical collision; zero hitscan-on-cast or ghost-mesh shortcuts).
+  - Interaction affordances (harvest, strike, pickup, equip, socket, inspect).
+- **Graduated Chimera Forge 3D Detail Fallback:** Near-field and inspected assets (`MainWorld.AssetStudioGraduated.cs` `GraduatedSplatViewMode`: `MicroVoxelMesh`, `GaussianSplatCloud`, `HybridSplatOnVoxel`, plus `HeroFirstPersonArmNode3D`) transition smoothly to full 3D micro-voxel / `.bbmodel` Chimera Forge geometry up close while using Light-Glyph / Gaussian-Splat overlays at medium/far range (cross-linked to `REQ_PRESENTATION.md` `REQ-PRES-11`).
+
 ## Verification Checklist
 
 - [x] **[REQ-ITEM-01] Core Registry ↔ Micro-Voxel Catalog Parity:** Every `SimItemArchetypeId` entry (excluding `None`) is registered in `SimItemArchetypeRegistry` (`Chimera.Core`) and mapped in `MicroVoxelItemCatalog` (`Chimera.Presentation.Godot`).
 - [x] **[REQ-ITEM-02] Unified Lattice Completeness:** `docs/requirements/REQUIREMENTS_LATTICE.json` is present with `Gaps: 0` (`gapNodes == 0`) across all items, materials, structures, workshops, and creatures.
-- [x] **[REQ-ITEM-03] Gaussian Splat Item & Catalog Glyphs:** `GaussianSplatAnchorTable` and `MasterCatalogSplatGenerator` (`Chimera.Core`) wire into `gaussian_splat.gdshader`, `MainWorld.AssetStudioGraduated.cs` (`GraduatedSplatViewMode`), and `HeroFirstPersonArmNode3D.cs` with `SplattingAvatarTests` coverage.
+- [x] **[REQ-ITEM-03] Gaussian Splat Item & Catalog Glyphs:** `GaussianSplatAnchorTable` and `MasterCatalogSplatGenerator` (`Chimera.Core`) wire into `gaussian_splat.gdshader`, `MainWorld.AssetStudioGraduated.cs` (`GraduatedSplatViewMode`), and `HeroFirstPersonArmNode3D.cs` with `SplattingAvatarTests` coverage; paired with §4 Image-to-Gaussian-Splat / Light-Glyph Asset Pipeline and Chimera Forge `AabbVoxelCollider` + `MaterialId` + interaction metadata (`Law IX`).

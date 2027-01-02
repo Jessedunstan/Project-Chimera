@@ -109,4 +109,63 @@ public partial class MainWorld
 
         return allReady;
     }
+
+    private CanvasLayer? _isometricCelInkLayer;
+    private ColorRect? _isometricCelInkRect;
+    private ShaderMaterial? _isometricCelInkMaterial;
+    private bool _isometricCelInkLastVisible;
+
+    /// <summary>
+    /// Lazily initializes and toggles the DuneCrawler-style ink-outline + 3-band cel shader overlay
+    /// exclusively during locked 2.5D Isometric Commander Mode (Layer 0 so HUD Layer &gt;= 1 stays crisp).
+    /// </summary>
+    public void UpdateIsometricCelInkOverlay()
+    {
+        bool active = _cameraController?.IsIsometricDioramaActive == true;
+
+        if (!active && _isometricCelInkLayer == null)
+        {
+            return;
+        }
+
+        if (_isometricCelInkLayer == null)
+        {
+            var shader = GD.Load<Shader>("res://Shaders/isometric_cel_ink.gdshader");
+            if (shader == null)
+            {
+                return;
+            }
+
+            _isometricCelInkMaterial = new ShaderMaterial { Shader = shader };
+            _isometricCelInkLayer = new CanvasLayer
+            {
+                Name = "IsometricCelInkLayer",
+                Layer = 0,
+                Visible = active
+            };
+            _isometricCelInkRect = new ColorRect
+            {
+                Name = "IsometricCelInkRect",
+                Color = new Color(1.0f, 1.0f, 1.0f, 1.0f),
+                Material = _isometricCelInkMaterial,
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+                Visible = active
+            };
+            _isometricCelInkRect.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+            _isometricCelInkLayer.AddChild(_isometricCelInkRect);
+            AddChild(_isometricCelInkLayer);
+            _isometricCelInkLastVisible = active;
+            return;
+        }
+
+        if (_isometricCelInkLastVisible != active)
+        {
+            _isometricCelInkLastVisible = active;
+            _isometricCelInkLayer.Visible = active;
+            if (_isometricCelInkRect != null)
+            {
+                _isometricCelInkRect.Visible = active;
+            }
+        }
+    }
 }

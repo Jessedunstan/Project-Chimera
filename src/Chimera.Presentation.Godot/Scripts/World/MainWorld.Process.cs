@@ -226,6 +226,7 @@ public partial class MainWorld
         UpdateMusicContext();
         UpdateRumbleAudio();
         t = MarkFrameSection(FrameSection.MusicAndRumble, t);
+        UpdateIsometricCelInkOverlay();
         UpdateCrosshairAndArchitectMenu();
         t = MarkFrameSection(FrameSection.CrosshairAndArchitectMenu, t);
 

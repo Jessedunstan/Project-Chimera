@@ -38,6 +38,12 @@ public partial class CameraController : Node3D
     [Export] public float OrbitSensitivity { get; set; } = 0.005f;
     [Export] public bool IsometricFocusLock { get; set; } = false; // Locks pitch to ~58° to prevent underground cave clipping!
 
+    // --- Locked 2.5D Isometric Diorama Constants ---
+    public static readonly float IsometricDioramaPitchDeg = -Mathf.RadToDeg(Mathf.Asin(Mathf.Tan(Mathf.DegToRad(30.0f)))); // -35.26439°
+    public const float IsometricDioramaYawDeg = 45.0f;
+    private static readonly float IsometricDioramaPitchRad = Mathf.DegToRad(IsometricDioramaPitchDeg);
+    private static readonly float IsometricDioramaYawRad = Mathf.DegToRad(IsometricDioramaYawDeg);
+
     // --- Minecraft Java / Better MC Grounded Kinematics Constants ---
     public const float PlayerWidth = 0.58f;
     public const float PlayerHeight = 1.55f;
@@ -123,9 +129,17 @@ public partial class CameraController : Node3D
     private Vector3 _commanderTarget = new(8.0f, 65.0f, 8.0f);
     private bool _commanderFollowActive;
     private Vector3 _commanderFollowGoal;
-    private float _orbitYaw = Mathf.DegToRad(45.0f);
-    private float _orbitPitch = Mathf.DegToRad(-50.0f);
+    private bool _isometricDioramaEnabled = true;
+    private float _orbitYaw = IsometricDioramaYawRad;
+    private float _orbitPitch = IsometricDioramaPitchRad;
     private float _orbitDistance = 45.0f;
+
+    /// <summary>
+    /// True while Locked 2.5D Isometric Diorama mode is active in Commander Mode
+    /// (Orthogonal projection, locked 45° yaw and -35.26439° true isometric pitch, zero swing).
+    /// Defaults to true when entering Commander Mode via [V]/[F5]; toggleable with [L].
+    /// </summary>
+    public bool IsIsometricDioramaActive => Mode == CameraMode.CommanderOrbit && _isometricDioramaEnabled;
 
     /// <summary>True while Commander Orbit is locked onto a clicked entity.</summary>
     public bool IsCommanderFollowActive => _commanderFollowActive && Mode == CameraMode.CommanderOrbit;
@@ -382,7 +396,13 @@ public partial class CameraController : Node3D
         _lastAppliedMicroTick = 0;
 
         Mode = GameManager.InitialCameraMode;
+        if (Mode == CameraMode.CommanderOrbit && _isometricDioramaEnabled)
+        {
+            _orbitYaw = IsometricDioramaYawRad;
+            _orbitPitch = IsometricDioramaPitchRad;
+        }
         ApplyModeCursorAndAvatarVisibility();
+        ApplyCommanderProjection();
         UpdateCameraTransform();
     }
 
@@ -420,12 +440,8 @@ public partial class CameraController : Node3D
             }
             if (keyEvent.Keycode == Key.L && Mode == CameraMode.CommanderOrbit)
             {
-                IsometricFocusLock = !IsometricFocusLock;
-                if (IsometricFocusLock)
-                {
-                    _orbitPitch = Mathf.DegToRad(-58.0f);
-                }
-                GD.Print($"Isometric Focus Lock: {IsometricFocusLock}");
+                SetIsometricDioramaMode(!_isometricDioramaEnabled);
+                GD.Print($"2.5D Isometric Diorama Mode: {IsIsometricDioramaActive}");
                 return;
             }
         }
@@ -470,14 +486,78 @@ public partial class CameraController : Node3D
         if (Mode == CameraMode.CommanderOrbit)
         {
             _commanderTarget = HeroAvatar.GlobalPosition;
+            _isometricDioramaEnabled = true;
+            _orbitYaw = IsometricDioramaYawRad;
+            _orbitPitch = IsometricDioramaPitchRad;
+            _isMiddleMouseDown = false;
+            _isRightMouseDown = false;
         }
 
         ApplyModeCursorAndAvatarVisibility();
+        ApplyCommanderProjection();
+        UpdateCameraTransform();
         if (wasObserver)
         {
             ThirdPersonSimBotFollowChanged?.Invoke(false);
         }
-        GD.Print($"Camera Mode switched to: {Mode}");
+        GD.Print($"Camera Mode switched to: {Mode} (2.5D Iso: {IsIsometricDioramaActive})");
+    }
+
+    /// <summary>
+    /// Enables or disables Locked 2.5D Isometric Diorama mode in Commander Mode.
+    /// When enabled in Commander Mode, locks yaw=45°, pitch=-35.26439°, zero swing, and switches to Orthogonal projection.
+    /// When disabled, restores Perspective projection for free 3D Commander orbit.
+    /// </summary>
+    public void SetIsometricDioramaMode(bool enabled)
+    {
+        _isometricDioramaEnabled = enabled;
+        if (enabled)
+        {
+            if (Mode == CameraMode.CommanderOrbit)
+            {
+                _orbitYaw = IsometricDioramaYawRad;
+                _orbitPitch = IsometricDioramaPitchRad;
+                _isMiddleMouseDown = false;
+                _isRightMouseDown = false;
+            }
+        }
+        else
+        {
+            IsometricFocusLock = false;
+        }
+
+        ApplyCommanderProjection();
+        UpdateCameraTransform();
+    }
+
+    private float ComputeIsometricOrthographicSize()
+    {
+        return Mathf.Clamp(_orbitDistance * 0.85f, 10.0f, 120.0f);
+    }
+
+    private void ApplyCommanderProjection()
+    {
+        if (Camera == null || !IsInstanceValid(Camera))
+        {
+            return;
+        }
+
+        if (IsIsometricDioramaActive)
+        {
+            if (Camera.Projection != Camera3D.ProjectionType.Orthogonal)
+            {
+                Camera.Projection = Camera3D.ProjectionType.Orthogonal;
+            }
+            float targetSize = ComputeIsometricOrthographicSize();
+            if (Mathf.Abs(Camera.Size - targetSize) > 0.0001f)
+            {
+                Camera.Size = targetSize;
+            }
+        }
+        else if (Camera.Projection != Camera3D.ProjectionType.Perspective)
+        {
+            Camera.Projection = Camera3D.ProjectionType.Perspective;
+        }
     }
 
     public void SetBotRideAlong(bool enabled)
@@ -522,22 +602,26 @@ public partial class CameraController : Node3D
         {
             if (mb.ButtonIndex == MouseButton.Middle)
             {
-                _isMiddleMouseDown = mb.Pressed;
+                _isMiddleMouseDown = !IsIsometricDioramaActive && mb.Pressed;
             }
-            else if (mb.ButtonIndex == MouseButton.Right && (Input.IsKeyPressed(Key.Alt) || Input.IsPhysicalKeyPressed(Key.Alt)))
+            else if (mb.ButtonIndex == MouseButton.Right && (!mb.Pressed || Input.IsKeyPressed(Key.Alt) || Input.IsPhysicalKeyPressed(Key.Alt)))
             {
-                _isRightMouseDown = mb.Pressed;
+                _isRightMouseDown = !IsIsometricDioramaActive && mb.Pressed;
             }
             else if (mb.ButtonIndex == MouseButton.WheelUp && !Input.IsKeyPressed(Key.Ctrl) && !Input.IsPhysicalKeyPressed(Key.Ctrl))
             {
                 _orbitDistance = Mathf.Clamp(_orbitDistance - ZoomSpeed, MinZoom, MaxZoom);
+                ApplyCommanderProjection();
+                UpdateCameraTransform();
             }
             else if (mb.ButtonIndex == MouseButton.WheelDown && !Input.IsKeyPressed(Key.Ctrl) && !Input.IsPhysicalKeyPressed(Key.Ctrl))
             {
                 _orbitDistance = Mathf.Clamp(_orbitDistance + ZoomSpeed, MinZoom, MaxZoom);
+                ApplyCommanderProjection();
+                UpdateCameraTransform();
             }
         }
-        else if (@event is InputEventMouseMotion mm && (_isMiddleMouseDown || _isRightMouseDown))
+        else if (@event is InputEventMouseMotion mm && !IsIsometricDioramaActive && (_isMiddleMouseDown || _isRightMouseDown))
         {
             _orbitYaw -= mm.Relative.X * OrbitSensitivity;
             if (IsometricFocusLock)
@@ -1088,7 +1172,13 @@ public partial class CameraController : Node3D
         Mode = CameraMode.CommanderOrbit;
         _commanderTarget = target;
         _orbitDistance = distance;
+        if (_isometricDioramaEnabled)
+        {
+            _orbitYaw = IsometricDioramaYawRad;
+            _orbitPitch = IsometricDioramaPitchRad;
+        }
         ApplyModeCursorAndAvatarVisibility();
+        ApplyCommanderProjection();
         UpdateCameraTransform();
         if (wasObserver)
         {
@@ -1101,6 +1191,10 @@ public partial class CameraController : Node3D
         IsCameraLocked = true;
         if (Camera != null)
         {
+            if (Camera.Projection != Camera3D.ProjectionType.Perspective)
+            {
+                Camera.Projection = Camera3D.ProjectionType.Perspective;
+            }
             Camera.GlobalPosition = eyePos;
             Camera.LookAt(lookTarget, Vector3.Up);
         }
@@ -1110,12 +1204,24 @@ public partial class CameraController : Node3D
     {
         if (IsCameraLocked) return;
 
+        ApplyCommanderProjection();
+
         if (Mode == CameraMode.CommanderOrbit)
         {
+            if (_isometricDioramaEnabled)
+            {
+                _orbitYaw = IsometricDioramaYawRad;
+                _orbitPitch = IsometricDioramaPitchRad;
+            }
+
+            float effectiveDistance = IsIsometricDioramaActive
+                ? Mathf.Max(_orbitDistance, 45.0f)
+                : _orbitDistance;
+
             if (_radialFrameActive)
             {
                 Vector3 fwd = (_radialBaseForward * Mathf.Cos(_orbitYaw) - _radialBaseRight * Mathf.Sin(_orbitYaw)).Normalized();
-                Vector3 flatOffset = fwd * (Mathf.Cos(_orbitPitch) * _orbitDistance) + (_radialUp * (-Mathf.Sin(_orbitPitch) * _orbitDistance));
+                Vector3 flatOffset = fwd * (Mathf.Cos(_orbitPitch) * effectiveDistance) + (_radialUp * (-Mathf.Sin(_orbitPitch) * effectiveDistance));
                 Camera.GlobalPosition = _commanderTarget + flatOffset;
                 Camera.LookAt(_commanderTarget, _radialUp);
             }
@@ -1127,9 +1233,9 @@ public partial class CameraController : Node3D
                 float sinYaw = Mathf.Sin(_orbitYaw);
 
                 Vector3 offset = new Vector3(
-                    _orbitDistance * cosPitch * sinYaw,
-                    -_orbitDistance * sinPitch,
-                    _orbitDistance * cosPitch * cosYaw
+                    effectiveDistance * cosPitch * sinYaw,
+                    -effectiveDistance * sinPitch,
+                    effectiveDistance * cosPitch * cosYaw
                 );
 
                 Camera.GlobalPosition = _commanderTarget + offset;

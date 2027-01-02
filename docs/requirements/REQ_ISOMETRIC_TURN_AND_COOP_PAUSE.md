@@ -29,6 +29,11 @@
   - Peers **outside** the bubble have `PauseEligible = false` and play in real time using hotkeys (preventing distant players from freezing the Host's simulation).
   - **Bubble-Exit Failsafe:** If a peer holding a turn-pause leaves the bubble (or disconnects), the Host immediately releases the pause.
 
+## 5. Stylized 2.5D Isometric Commander View (DuneCrawler Diorama Spec — M1)
+- **Locked Diorama Projection:** When `[V]` Commander Mode enters Isometric Diorama lock (`CameraController.IsometricFocusLock` + `MainWorld.IsometricTurnMode.cs`), lock camera orientation to true isometric **`35.264°` pitch** ($\arctan(1/\sqrt{2}) \approx 35.264^\circ$) and **`45°` yaw**, using orthographic or low-FOV projection with **zero camera swing**.
+- **Stylized Ink-Outline & 3-Band Cel Shading:** Render isometric terrain slabs, 1-quad foliage impostors, and diorama props with a quantized 3-band cel illumination ramp and crisp silhouette ink outlines (`DuneCrawler`-inspired aesthetic; prototype reference: `scratch/wave-compute/web/app.js` Mode 5).
+- **Lightweight 2.5D Rendering & Hero Mode Preservation:** Commander View prioritizes lightweight 2.5D Light-Glyph, 14-shell parallax grass, and billboard impostor rendering (`eval_canopy_light_glyph`), while `[V]` / `[F5]` preserves instant toggle back to full 3D Hero mode (`Law VIII`).
+
 ---
 
 ## Verification Checklist
@@ -37,4 +42,4 @@
 - [x] **[REQ-TURN-03]** Co-op Host-authoritative tick + Host failsafe force-unpause + public-server hotkey-only mode (`CanManualPause = false`).
 - [x] **[REQ-TURN-04]** Proximity-gated `CoopTurnBubbleRadius` disabling turn-pause for distant peers + auto-release on bubble exit/disconnect.
 - [x] **[REQ-TURN-05]** xUnit behavioral tests in `src/Chimera.Tests/` (with real `Assert.*` checks) + Godot 2D-sprite isometric Commander UI wiring.
-- [x] **[REQ-TURN-06]** **Locked 2.5D Isometric Commander View (DuneCrawler Style):** Fixed `35.26°` pitch / `45°` yaw (`CameraController.IsometricFocusLock` + `MainWorld.IsometricTurnMode.cs`, zero camera swing) with stylized ink-outline + 3-band cel shading and lightweight 2.5D Light-Glyph / impostor rendering in `[V]` Commander Mode, preserving `[V]`/`[F5]` swap to full 3D Hero mode.
+- [x] **[REQ-TURN-06]** **Locked 2.5D Isometric Commander View (DuneCrawler Style):** Fixed `35.264°` pitch / `45°` yaw, orthographic/low-FOV, zero camera swing (`CameraController.IsometricFocusLock` + `MainWorld.IsometricTurnMode.cs`) with stylized ink-outline + 3-band cel shading and lightweight 2.5D Light-Glyph / impostor rendering in `[V]` Commander Mode, preserving `[V]`/`[F5]` swap to full 3D Hero mode (see §5).
