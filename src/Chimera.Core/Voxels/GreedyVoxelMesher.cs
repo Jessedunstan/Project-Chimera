@@ -833,15 +833,15 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
         if (!TryComputeBaseFluidCornerElevation(
                 volume, cornerX, cellY, cornerZ,
                 out float baseElev, out float avg, out int openEdgeCount, out int solidCount,
-                out bool hasFloor, out bool hasDepthVariance))
+                out bool hasFloor, out bool hasDepthVariance, out bool hasDryBank))
         {
             return cellY + 1.0f;
         }
 
-        if (openEdgeCount > 0 && hasFloor)
+        if (openEdgeCount > 0 && (hasFloor || hasDryBank))
         {
             // Multi-neighbor smoothing along shoreline corners so curved and +X/+Z transitions feather coherently.
-            float sum = baseElev;
+            float sum = baseElev * 2.0f;
             int weight = 2;
             for (int dir = 0; dir < 4; dir++)
             {
@@ -849,16 +849,18 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                 int nz = cornerZ + (dir == 2 ? -1 : (dir == 3 ? 1 : 0));
                 if (TryComputeBaseFluidCornerElevation(
                         volume, nx, cellY, nz,
-                        out float nbElev, out _, out int nbOpen, out _, out bool nbFloor, out _) &&
-                    nbOpen > 0 && nbFloor)
+                        out float nbElev, out _, out int nbOpen, out _, out bool nbFloor, out _, out bool nbDryBank) &&
+                    nbOpen > 0 &&
+                    (hasDryBank ? nbDryBank : nbFloor))
                 {
                     sum += nbElev;
                     weight++;
                 }
             }
 
-            float minLip = MathF.Min(0.045f, avg);
-            return Math.Clamp(sum / weight, cellY + minLip, cellY + avg);
+            float minLip = MathF.Min(hasDryBank ? 0.042f : 0.045f, avg);
+            float maxCap = hasDryBank ? MathF.Min(0.06f, avg) : avg;
+            return Math.Clamp(sum / weight, cellY + minLip, cellY + maxCap);
         }
 
         if (hasDepthVariance && hasFloor && openEdgeCount == 0 && solidCount == 0)
@@ -872,7 +874,7 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                 int nz = cornerZ + (dir == 2 ? -1 : (dir == 3 ? 1 : 0));
                 if (TryComputeBaseFluidCornerElevation(
                         volume, nx, cellY, nz,
-                        out float nbElev, out _, out int nbOpen, out int nbSolid, out _, out _) &&
+                        out float nbElev, out _, out int nbOpen, out int nbSolid, out _, out _, out _) &&
                     nbOpen == 0 && nbSolid == 0)
                 {
                     sum += nbElev;
@@ -895,7 +897,8 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
         out int openEdgeCount,
         out int solidCount,
         out bool hasFloor,
-        out bool hasDepthVariance)
+        out bool hasDepthVariance,
+        out bool hasDryBank)
     {
         int fluidCount = 0;
         solidCount = 0;
@@ -984,20 +987,38 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
             avg = 1.0f;
             openEdgeCount = 0;
             hasDepthVariance = false;
+            hasDryBank = false;
             return false;
         }
 
         avg = depthSum / fluidCount;
         hasDepthVariance = (maxDepth - minDepth) > 0.01f;
         openEdgeCount = dryBankCount + waterfallDropCount;
+        hasDryBank = dryBankCount > 0;
 
-        if (openEdgeCount > 0 && hasFloor)
+        if (openEdgeCount > 0 && (hasFloor || hasDryBank))
         {
-            float minLip = MathF.Min(0.045f, avg);
+            if (hasDryBank)
+            {
+                // Corners touching dry solid terrain taper smoothly down to 0.03f..0.06f above ground contact
+                // without leaving a flat/stepped shelf, regardless of FluidVolume == 255.
+                float minLip = MathF.Min(0.042f, avg);
+                float shoreTarget = openEdgeCount switch
+                {
+                    1 => 0.058f,
+                    2 => 0.048f,
+                    _ => 0.042f
+                };
+                float contoured = Math.Clamp(MathF.Min(avg * 0.55f, shoreTarget), minLip, avg);
+                elevation = cellY + contoured;
+                return true;
+            }
+
+            float minDropLip = MathF.Min(0.045f, avg);
             float taperFactor;
             if (solidCount > 0)
             {
-                // Smoothly bridge solid terrain wall contacts to open beach lips without a vertical twist
+                // Smoothly bridge solid terrain wall contacts to open waterfall drop lips
                 taperFactor = openEdgeCount == 1 ? 0.72f : 0.42f;
             }
             else
@@ -1009,7 +1030,7 @@ public sealed class GreedyVoxelMesher : IVoxelMesher
                     _ => 0.06f
                 };
             }
-            float feathered = Math.Clamp(avg * taperFactor, minLip, avg);
+            float feathered = Math.Clamp(avg * taperFactor, minDropLip, avg);
             elevation = cellY + feathered;
             return true;
         }

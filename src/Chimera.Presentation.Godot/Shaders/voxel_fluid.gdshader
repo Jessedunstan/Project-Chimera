@@ -73,6 +73,7 @@ varying float v_jacobian_det;
 
 #include "res://Shaders/ocean_waves.gdshaderinc"
 #include "res://Shaders/cloud_field.gdshaderinc"
+#include "res://Shaders/bump_lod.gdshaderinc"
 
 // Multi-directional trochoidal Gerstner interference (with Q pinching & 2x2 analytical Jacobian determinant)
 vec3 eval_trochoidal_gerstner_interference(
@@ -297,6 +298,15 @@ void fragment() {
         }
     }
 
+    // Compute pixel footprint & bump LOD in uniform control flow before branching on magma/water
+    float px_footprint = length(fwidth(v_world_position.xz));
+    vec2 dPdx_xz = dFdx(v_world_position.xz);
+    vec2 dPdy_xz = dFdy(v_world_position.xz);
+    float fluid_nyquist = nyquist_bump_fade(v_world_position, 0.65);
+    vec3 fluid_base_n = normalize(mix(v_normal, v_wave_normal, clamp(v_normal.y, 0.0, 1.0)));
+    vec3 fluid_view_n = normalize((VIEW_MATRIX * vec4(fluid_base_n, 0.0)).xyz);
+    float fluid_bump_w = bump_lod_weight(v_world_position, CAMERA_POSITION_WORLD, fluid_view_n, VIEW, 18.0, 56.0) * fluid_nyquist;
+
     // Identify fluid type from vertex color (LiquidMagma vs LiquidWater)
     bool is_magma = (v_vertex_color.r > 0.75 && v_vertex_color.b < 0.35) || (v_vertex_color.a > 0.85 && v_vertex_color.r > v_vertex_color.b);
 
@@ -336,46 +346,56 @@ void fragment() {
         // AAA WATER SHADER (MaterialId.LiquidWater)
         // ==========================================
         float water_dist = length(v_world_position - CAMERA_POSITION_WORLD);
-        float px_footprint = length(fwidth(v_world_position.xz));
         float t = TIME * 0.38 * wave_speed;
         vec2 wp = v_world_position.xz;
         vec2 flow_dir = length(u_wind_dir) > 0.001 ? normalize(u_wind_dir) : vec2(0.8944, 0.4472);
         vec2 flow_perp = vec2(-flow_dir.y, flow_dir.x);
 
-        // 1. Flow-aligned wave trains + dual-octave fwidth-filtered capillary normal ripples (zero grid, zero speckle)
-        vec2 d0 = flow_dir;
-        vec2 d1 = normalize(flow_dir * 0.72 + flow_perp * 0.69);
-        vec2 d2 = normalize(flow_dir * -0.54 + flow_perp * 0.84);
-        vec2 d3 = normalize(flow_dir * 0.31 - flow_perp * 0.95);
-        float ph0 = dot(wp, d0) * 0.78 - t * 1.15;
-        float ph1 = dot(wp, d1) * 1.29 - t * 0.91;
-        float ph2 = dot(wp, d2) * 2.03 + t * 1.27;
-        float ph3 = dot(wp, d3) * 3.11 - t * 1.04;
-        vec2 wave_grad = d0 * cos(ph0) * 0.38
+        // 1. Flow-aligned wave trains + dual-octave fwidth-filtered capillary normal ripples (4-layer Bump LOD)
+        vec2 wave_grad = vec2(0.0);
+        if (fluid_bump_w > 0.01) {
+            vec2 d0 = flow_dir;
+            vec2 d1 = normalize(flow_dir * 0.72 + flow_perp * 0.69);
+            vec2 d2 = normalize(flow_dir * -0.54 + flow_perp * 0.84);
+            vec2 d3 = normalize(flow_dir * 0.31 - flow_perp * 0.95);
+            float ph0 = dot(wp, d0) * 0.78 - t * 1.15;
+            float ph1 = dot(wp, d1) * 1.29 - t * 0.91;
+            float ph2 = dot(wp, d2) * 2.03 + t * 1.27;
+            float ph3 = dot(wp, d3) * 3.11 - t * 1.04;
+            wave_grad = (d0 * cos(ph0) * 0.38
                        + d1 * cos(ph1) * 0.30
                        + d2 * cos(ph2) * 0.20
-                       + d3 * cos(ph3) * 0.12;
+                       + d3 * cos(ph3) * 0.12) * fluid_bump_w;
 
-        // Dual-octave flow-aligned organic capillary ripples, footprint-filtered against distant aliasing
-        float ripple_fade = (1.0 - smoothstep(0.12, 0.75, px_footprint)) * (1.0 - smoothstep(85.0, 220.0, water_dist));
-        if (ripple_fade > 0.005) {
-            vec2 rp1 = vec2(dot(wp, flow_dir), dot(wp, flow_perp)) * 1.35 - vec2(t * 1.15, t * 0.22);
-            vec2 rp2 = vec2(dot(wp, d1), dot(wp, vec2(-d1.y, d1.x))) * 2.83 - vec2(t * 0.78, -t * 0.61);
-            float eps = 0.06;
-            float r0 = fluid_noise2D(rp1) * 0.62 + fluid_noise2D(rp2 + vec2(4.7, 2.3)) * 0.38;
-            float rx = fluid_noise2D(rp1 + vec2(eps, 0.0)) * 0.62 + fluid_noise2D(rp2 + vec2(eps + 4.7, 2.3)) * 0.38;
-            float rz = fluid_noise2D(rp1 + vec2(0.0, eps)) * 0.62 + fluid_noise2D(rp2 + vec2(4.7, eps + 2.3)) * 0.38;
-            vec2 cap_local = vec2(rx - r0, rz - r0) / eps;
-            vec2 cap_world = flow_dir * cap_local.x + flow_perp * cap_local.y;
-            wave_grad += cap_world * 0.20 * ripple_fade;
+            // Dual-octave flow-aligned organic capillary ripples: 3-tap at 0..18m, 1-tap dFdx/dFdy at 18..56m, skip >56m/grazing
+            float ripple_fade = (1.0 - smoothstep(0.12, 0.75, px_footprint)) * (1.0 - smoothstep(85.0, 220.0, water_dist));
+            if (ripple_fade > 0.005) {
+                vec2 rp1 = vec2(dot(wp, flow_dir), dot(wp, flow_perp)) * 1.35 - vec2(t * 1.15, t * 0.22);
+                vec2 rp2 = vec2(dot(wp, d1), dot(wp, vec2(-d1.y, d1.x))) * 2.83 - vec2(t * 0.78, -t * 0.61);
+                float r0 = fluid_noise2D(rp1) * 0.62 + fluid_noise2D(rp2 + vec2(4.7, 2.3)) * 0.38;
+                vec2 cap_world;
+                if (water_dist < 18.0) {
+                    float eps = 0.06;
+                    float rx = fluid_noise2D(rp1 + vec2(eps, 0.0)) * 0.62 + fluid_noise2D(rp2 + vec2(eps + 4.7, 2.3)) * 0.38;
+                    float rz = fluid_noise2D(rp1 + vec2(0.0, eps)) * 0.62 + fluid_noise2D(rp2 + vec2(4.7, eps + 2.3)) * 0.38;
+                    vec2 cap_local = vec2(rx - r0, rz - r0) / eps;
+                    cap_world = flow_dir * cap_local.x + flow_perp * cap_local.y;
+                } else {
+                    cap_world = bump_screen_space_grad_2d(r0, dPdx_xz, dPdy_xz, 2.8) * 0.52;
+                }
+                wave_grad += cap_world * (0.20 * ripple_fade * fluid_bump_w);
+            }
         }
         vec2 flow_distortion = wave_grad;
 
         // Gentle normal tilt blended with spectral Gerstner crest normal (kept active across distant lakes/rivers)
-        float wave_tilt = mix(0.085, 0.032, smoothstep(24.0, 320.0, water_dist));
-        vec3 base_wave_n = normalize(mix(v_normal, v_wave_normal, clamp(v_normal.y, 0.0, 1.0)));
-        vec3 perturbed_normal = normalize(base_wave_n + vec3(flow_distortion.x, 0.0, flow_distortion.y) * wave_tilt);
-        vec3 water_n_world = normalize(mix(base_wave_n, perturbed_normal, clamp(v_normal.y, 0.0, 1.0)));
+        vec3 base_wave_n = fluid_base_n;
+        vec3 water_n_world = base_wave_n;
+        if (fluid_bump_w > 0.01) {
+            float wave_tilt = mix(0.085, 0.032, smoothstep(24.0, 320.0, water_dist));
+            vec3 perturbed_normal = normalize(base_wave_n + vec3(flow_distortion.x, 0.0, flow_distortion.y) * wave_tilt);
+            water_n_world = normalize(mix(base_wave_n, perturbed_normal, clamp(v_normal.y, 0.0, 1.0)));
+        }
         NORMAL = normalize((VIEW_MATRIX * vec4(water_n_world, 0.0)).xyz);
 
         // 2. Depth-Fade & Edge-Guarded Screen-Space Refraction

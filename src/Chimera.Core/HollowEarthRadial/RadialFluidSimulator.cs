@@ -269,8 +269,11 @@ public sealed class RadialFluidSimulator
     private readonly Vector3[] _gDirs;
     private readonly float[] _radii;
     private readonly int[] _activeIndices;
+    private readonly int[] _priorityIndices;
     private readonly int[] _stepBatch;
     private readonly byte[] _activeFlags;
+    private readonly byte[] _priorityFlags;
+    private readonly uint[] _batchStamp;
     private readonly DfHydrologyBreachEvent[] _breachBuffer = new DfHydrologyBreachEvent[64];
     private readonly RadialPlanetoidWaterfallEmitter[] _waterfallEmitters = new RadialPlanetoidWaterfallEmitter[MaxWaterfallEmitters];
     private readonly RadialCliffWaterfallEmitter[] _cliffWaterfallEmitters = new RadialCliffWaterfallEmitter[MaxCliffWaterfallEmitters];
@@ -280,6 +283,10 @@ public sealed class RadialFluidSimulator
 
     private int _activeCount;
     private int _activeRingCursor;
+    private int _priorityHead;
+    private int _priorityTail;
+    private int _priorityCount;
+    private uint _currentBatchStamp;
     private int _drainCursor;
     private int _breachCount;
     private int _waterfallEmitterCount;
@@ -388,8 +395,11 @@ public sealed class RadialFluidSimulator
         _gDirs = new Vector3[TotalCellCount];
         _radii = new float[TotalCellCount];
         _activeIndices = new int[TotalCellCount];
+        _priorityIndices = new int[TotalCellCount];
         _stepBatch = new int[Math.Min(TotalCellCount, 4096)];
         _activeFlags = new byte[TotalCellCount];
+        _priorityFlags = new byte[TotalCellCount];
+        _batchStamp = new uint[TotalCellCount];
 
         PrecomputeRadialGeometry();
     }
@@ -502,6 +512,7 @@ public sealed class RadialFluidSimulator
             }
         }
 
+        WakeExposedFluidCells();
         return true;
     }
 
@@ -773,8 +784,14 @@ public sealed class RadialFluidSimulator
         Array.Clear(_cells, 0, _cells.Length);
         Array.Clear(_scratch, 0, _scratch.Length);
         Array.Clear(_activeFlags, 0, _activeFlags.Length);
+        Array.Clear(_priorityFlags, 0, _priorityFlags.Length);
+        Array.Clear(_batchStamp, 0, _batchStamp.Length);
         _activeCount = 0;
         _activeRingCursor = 0;
+        _priorityHead = 0;
+        _priorityTail = 0;
+        _priorityCount = 0;
+        _currentBatchStamp = 0;
         _breachCount = 0;
         LastTickProcessedCells = 0;
         MaxPressureHeadObserved = 0.0f;
@@ -1335,6 +1352,8 @@ public sealed class RadialFluidSimulator
         cell.FlowVelocityX = 0.0f;
         cell.FlowVelocityY = 0.0f;
         cell.FlowVelocityZ = 0.0f;
+        DecodeLocalCoords(idx, out int lx, out int ly, out int lz);
+        WakeNeighborFluidCells(lx, ly, lz);
     }
 
     public void AddWater(int worldX, int worldY, int worldZ, byte depth)
@@ -1347,7 +1366,9 @@ public sealed class RadialFluidSimulator
             cell.WaterDepth = (byte)Math.Clamp(cell.WaterDepth + depth, 0, 7);
             if (cell.WaterDepth > 0)
             {
-                EnsureActive(idx);
+                EnsurePriority(idx);
+                DecodeLocalCoords(idx, out int lx, out int ly, out int lz);
+                WakeNeighborFluidCells(lx, ly, lz);
             }
         }
     }
@@ -1362,7 +1383,14 @@ public sealed class RadialFluidSimulator
             cell.WaterDepth = (byte)Math.Clamp((int)depth, 0, 7);
             if (cell.WaterDepth > 0)
             {
-                EnsureActive(idx);
+                EnsurePriority(idx);
+                DecodeLocalCoords(idx, out int lx, out int ly, out int lz);
+                WakeNeighborFluidCells(lx, ly, lz);
+            }
+            else
+            {
+                DecodeLocalCoords(idx, out int lx, out int ly, out int lz);
+                WakeNeighborFluidCells(lx, ly, lz);
             }
         }
     }
@@ -1413,6 +1441,138 @@ public sealed class RadialFluidSimulator
                 }
             }
         }
+
+        WakeExposedFluidCells();
+    }
+
+    /// <summary>
+    /// Synchronizes a single 16x16x16 chunk from <paramref name="world"/> into the bounded fluid grid
+    /// and wakes any fluid cells exposed across the chunk interior or chunk-boundary walls/canyons.
+    /// Allocates 0 bytes.
+    /// </summary>
+    public int SyncChunkFromVoxelWorld(IVoxelVolume world, int chunkX, int chunkY, int chunkZ)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+
+        int cMinX = chunkX * VoxelChunk.SizeX;
+        int cMinY = chunkY * VoxelChunk.SizeY;
+        int cMinZ = chunkZ * VoxelChunk.SizeZ;
+
+        int minLx = Math.Max(0, cMinX - OriginX);
+        int minLy = Math.Max(0, cMinY - OriginY);
+        int minLz = Math.Max(0, cMinZ - OriginZ);
+        int maxLx = Math.Min(SizeX - 1, (cMinX + VoxelChunk.SizeX - 1) - OriginX);
+        int maxLy = Math.Min(SizeY - 1, (cMinY + VoxelChunk.SizeY - 1) - OriginY);
+        int maxLz = Math.Min(SizeZ - 1, (cMinZ + VoxelChunk.SizeZ - 1) - OriginZ);
+
+        if (minLx > maxLx || minLy > maxLy || minLz > maxLz)
+        {
+            return 0;
+        }
+
+        int synced = 0;
+        for (int ly = minLy; ly <= maxLy; ly++)
+        {
+            int wy = OriginY + ly;
+            int yBase = ly * SizeZ;
+            for (int lz = minLz; lz <= maxLz; lz++)
+            {
+                int wz = OriginZ + lz;
+                int rowBase = (yBase + lz) * SizeX;
+                for (int lx = minLx; lx <= maxLx; lx++)
+                {
+                    int wx = OriginX + lx;
+                    int idx = rowBase + lx;
+                    Voxel v = world.GetVoxel(wx, wy, wz);
+                    ref var cell = ref _cells[idx];
+
+                    if (v.IsSolid)
+                    {
+                        cell.IsSolid = true;
+                        cell.IsBreached = false;
+                        cell.IsConfined = false;
+                        cell.VoxelMaterialId = (ushort)v.Material;
+                        cell.MaterialId = DfPressurizedHydrologyEngine.MapMaterialIdToDfCode(v.Material);
+                        cell.MudSilt = v.Sliders.MudSiltLevel;
+                        cell.WaterDepth = 0;
+                        cell.SuspendedSilt = 0;
+                        cell.PressureHeadKPa = 0.0f;
+                        cell.FlowVelocityX = 0.0f;
+                        cell.FlowVelocityY = 0.0f;
+                        cell.FlowVelocityZ = 0.0f;
+                    }
+                    else if (v.IsFluid && v.FluidVolume > 0)
+                    {
+                        cell.IsSolid = false;
+                        cell.VoxelMaterialId = 0;
+                        cell.MaterialId = DfMaterialManifest.MatNone;
+                        cell.WaterDepth = v.FluidDepth1To7;
+                        EnsureActive(idx);
+                    }
+                    else
+                    {
+                        cell.IsSolid = false;
+                        cell.IsBreached = false;
+                        cell.IsConfined = false;
+                        cell.VoxelMaterialId = 0;
+                        cell.MaterialId = DfMaterialManifest.MatNone;
+                        cell.WaterDepth = 0;
+                        cell.SuspendedSilt = 0;
+                        cell.PressureHeadKPa = 0.0f;
+                        cell.FlowVelocityX = 0.0f;
+                        cell.FlowVelocityY = 0.0f;
+                        cell.FlowVelocityZ = 0.0f;
+                    }
+                    synced++;
+                }
+            }
+        }
+
+        // Wake exposed fluid cells inside the chunk AND 1 voxel beyond its 6 boundary faces.
+        int wakeMinX = Math.Max(0, minLx - 1);
+        int wakeMinY = Math.Max(0, minLy - 1);
+        int wakeMinZ = Math.Max(0, minLz - 1);
+        int wakeMaxX = Math.Min(SizeX - 1, maxLx + 1);
+        int wakeMaxY = Math.Min(SizeY - 1, maxLy + 1);
+        int wakeMaxZ = Math.Min(SizeZ - 1, maxLz + 1);
+
+        for (int ly = wakeMinY; ly <= wakeMaxY; ly++)
+        {
+            int yBase = ly * SizeZ;
+            for (int lz = wakeMinZ; lz <= wakeMaxZ; lz++)
+            {
+                int rowBase = (yBase + lz) * SizeX;
+                for (int lx = wakeMinX; lx <= wakeMaxX; lx++)
+                {
+                    int idx = rowBase + lx;
+                    if (IsCliffOrGravityExposed(idx))
+                    {
+                        EnsurePriority(idx);
+                    }
+                }
+            }
+        }
+
+        return synced;
+    }
+
+    /// <summary>
+    /// Scans fluid cells in the simulator and wakes + prioritizes any cell bordering an open air/partial cell
+    /// radially below or bordering an open air cell tangentially beside a cliff edge. Allocates 0 bytes.
+    /// </summary>
+    public int WakeExposedFluidCells()
+    {
+        int woken = 0;
+        for (int i = 0; i < _activeCount; i++)
+        {
+            int idx = _activeIndices[i];
+            if (IsCliffOrGravityExposed(idx))
+            {
+                EnsurePriority(idx);
+                woken++;
+            }
+        }
+        return woken;
     }
 
     /// <summary>
@@ -1479,6 +1639,130 @@ public sealed class RadialFluidSimulator
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void EnsurePriority(int idx)
+    {
+        EnsureActive(idx);
+        if (_priorityFlags[idx] == 0 && _priorityCount < _priorityIndices.Length)
+        {
+            _priorityFlags[idx] = 1;
+            _priorityIndices[_priorityTail] = idx;
+            _priorityTail++;
+            if (_priorityTail == _priorityIndices.Length)
+            {
+                _priorityTail = 0;
+            }
+            _priorityCount++;
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void WakeNeighborFluidCells(int lx, int ly, int lz)
+    {
+        for (int dir = 0; dir < 6; dir++)
+        {
+            int nx = lx + DirX[dir];
+            int ny = ly + DirY[dir];
+            int nz = lz + DirZ[dir];
+            if ((uint)nx >= (uint)SizeX || (uint)ny >= (uint)SizeY || (uint)nz >= (uint)SizeZ)
+            {
+                continue;
+            }
+
+            int nIdx = GetLocalIndex(nx, ny, nz);
+            ref readonly var nb = ref _cells[nIdx];
+            if (!nb.IsSolid && nb.WaterDepth > 0)
+            {
+                EnsurePriority(nIdx);
+            }
+        }
+    }
+
+    private bool IsCliffOrGravityExposed(int idx)
+    {
+        ref readonly var cell = ref _cells[idx];
+        if (cell.IsSolid || cell.WaterDepth == 0)
+        {
+            return false;
+        }
+
+        DecodeLocalCoords(idx, out int lx, out int ly, out int lz);
+        Vector3 gDir = _gDirs[idx];
+        float rCurr = _radii[idx];
+
+        for (int dir = 0; dir < 6; dir++)
+        {
+            int nx = lx + DirX[dir];
+            int ny = ly + DirY[dir];
+            int nz = lz + DirZ[dir];
+            if ((uint)nx >= (uint)SizeX || (uint)ny >= (uint)SizeY || (uint)nz >= (uint)SizeZ)
+            {
+                continue;
+            }
+
+            int nIdx = GetLocalIndex(nx, ny, nz);
+            ref readonly var nb = ref _cells[nIdx];
+            if (nb.IsSolid)
+            {
+                continue;
+            }
+
+            float dot = (DirX[dir] * gDir.X) + (DirY[dir] * gDir.Y) + (DirZ[dir] * gDir.Z);
+            if (dot > OutwardFallDotMin && ((_radii[nIdx] - rCurr) * GravitySign) > 1e-3f && nb.WaterDepth < 7)
+            {
+                return true;
+            }
+
+            if (MathF.Abs(dot) <= TangentialDotMax && (nb.WaterDepth == 0 || nb.WaterDepth + 1 < cell.WaterDepth))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool HasOpenOutwardDrop(int lx, int ly, int lz)
+    {
+        int idx = GetLocalIndex(lx, ly, lz);
+        Vector3 gDir = _gDirs[idx];
+        float rCurr = _radii[idx];
+
+        int bestDir = -1;
+        float bestDot = OutwardFallDotMin;
+        for (int dir = 0; dir < 6; dir++)
+        {
+            float dot = (DirX[dir] * gDir.X) + (DirY[dir] * gDir.Y) + (DirZ[dir] * gDir.Z);
+            if (dot > bestDot)
+            {
+                bestDot = dot;
+                bestDir = dir;
+            }
+        }
+
+        if (bestDir < 0)
+        {
+            return false;
+        }
+
+        int ox = lx + DirX[bestDir];
+        int oy = ly + DirY[bestDir];
+        int oz = lz + DirZ[bestDir];
+        if ((uint)ox >= (uint)SizeX || (uint)oy >= (uint)SizeY || (uint)oz >= (uint)SizeZ)
+        {
+            return false;
+        }
+
+        int oIdx = GetLocalIndex(ox, oy, oz);
+        if (((_radii[oIdx] - rCurr) * GravitySign) <= 1e-3f)
+        {
+            return false;
+        }
+
+        ref readonly var below = ref _cells[oIdx];
+        return !below.IsSolid && below.WaterDepth < 7;
+    }
+
     private void CompactActiveList()
     {
         int write = 0;
@@ -1526,23 +1810,61 @@ public sealed class RadialFluidSimulator
             _activeRingCursor = 0;
         }
 
-        if (batchCount == _activeCount)
+        _currentBatchStamp++;
+        if (_currentBatchStamp == 0)
         {
-            _activeIndices.AsSpan(0, batchCount).CopyTo(_stepBatch);
-            _activeRingCursor = 0;
-        }
-        else
-        {
-            int firstPart = Math.Min(batchCount, _activeCount - _activeRingCursor);
-            _activeIndices.AsSpan(_activeRingCursor, firstPart).CopyTo(_stepBatch);
-            int remaining = batchCount - firstPart;
-            if (remaining > 0)
-            {
-                _activeIndices.AsSpan(0, remaining).CopyTo(_stepBatch.AsSpan(firstPart));
-            }
-            _activeRingCursor = (_activeRingCursor + batchCount) % _activeCount;
+            Array.Clear(_batchStamp, 0, _batchStamp.Length);
+            _currentBatchStamp = 1;
         }
 
+        int taken = 0;
+        while (_priorityCount > 0 && taken < batchCount)
+        {
+            int pIdx = _priorityIndices[_priorityHead];
+            _priorityHead++;
+            if (_priorityHead == _priorityIndices.Length)
+            {
+                _priorityHead = 0;
+            }
+            _priorityCount--;
+            _priorityFlags[pIdx] = 0;
+
+            ref readonly var pCell = ref _cells[pIdx];
+            if (pCell.IsSolid ||
+                (pCell.WaterDepth == 0 &&
+                 pCell.SuspendedSilt == 0 &&
+                 pCell.PressureHeadKPa <= 0.0f &&
+                 pCell.VelocityMagnitude <= 1e-4f))
+            {
+                continue;
+            }
+
+            if (_batchStamp[pIdx] != _currentBatchStamp)
+            {
+                _batchStamp[pIdx] = _currentBatchStamp;
+                _stepBatch[taken++] = pIdx;
+            }
+        }
+
+        int scanned = 0;
+        while (taken < batchCount && scanned < _activeCount)
+        {
+            int aIdx = _activeIndices[_activeRingCursor];
+            _activeRingCursor++;
+            if (_activeRingCursor == _activeCount)
+            {
+                _activeRingCursor = 0;
+            }
+            scanned++;
+
+            if (_batchStamp[aIdx] != _currentBatchStamp)
+            {
+                _batchStamp[aIdx] = _currentBatchStamp;
+                _stepBatch[taken++] = aIdx;
+            }
+        }
+
+        batchCount = taken;
         LastTickProcessedCells = batchCount;
         Span<int> batch = _stepBatch.AsSpan(0, batchCount);
 
@@ -1662,7 +1984,8 @@ public sealed class RadialFluidSimulator
                 below.FlowVelocityY = flowVel.Y;
                 below.FlowVelocityZ = flowVel.Z;
 
-                EnsureActive(nIdx);
+                EnsurePriority(nIdx);
+                WakeNeighborFluidCells(lx, ly, lz);
             }
         }
     }
@@ -2043,7 +2366,7 @@ public sealed class RadialFluidSimulator
             int idx = batch[i];
             ref var cell = ref _cells[idx];
             ref readonly var scratchCell = ref _scratch[idx];
-            if (cell.IsSolid || cell.WaterDepth <= 1)
+            if (cell.IsSolid || cell.WaterDepth == 0)
             {
                 continue;
             }
@@ -2056,7 +2379,7 @@ public sealed class RadialFluidSimulator
             int minDelta = scratchCell.PressureHeadKPa > pressurizedThreshold ? 1 : 2;
             bool movedCardinally = false;
 
-            for (int r = 0; r < 6 && cell.WaterDepth > 1; r++)
+            for (int r = 0; r < 6 && cell.WaterDepth > 0; r++)
             {
                 float dot = rankedDots[r];
                 if (dot > TangentialDotMax || dot < -TangentialDotMax)
@@ -2082,14 +2405,21 @@ public sealed class RadialFluidSimulator
                 }
 
                 int delta = scratchCell.WaterDepth - targetSnap.WaterDepth;
-                if (delta < minDelta)
+                bool cliffSpillUnit = cell.WaterDepth == 1 && targetSnap.WaterDepth == 0 && HasOpenOutwardDrop(nx, ny, nz);
+                if (cell.WaterDepth <= 1 && !cliffSpillUnit)
+                {
+                    continue;
+                }
+                if (!cliffSpillUnit && delta < minDelta)
                 {
                     continue;
                 }
 
-                byte transfer = delta >= 2
-                    ? (byte)Math.Clamp(delta / 2, 1, cell.WaterDepth - 1)
-                    : (byte)1;
+                byte transfer = cliffSpillUnit
+                    ? (byte)1
+                    : (delta >= 2
+                        ? (byte)Math.Clamp(delta / 2, 1, cell.WaterDepth - 1)
+                        : (byte)1);
 
                 if (target.WaterDepth + transfer > 7)
                 {
@@ -2110,7 +2440,8 @@ public sealed class RadialFluidSimulator
                 target.FlowVelocityY = tanVel.Y;
                 target.FlowVelocityZ = tanVel.Z;
 
-                EnsureActive(nIdx);
+                EnsurePriority(nIdx);
+                WakeNeighborFluidCells(lx, ly, lz);
             }
 
             // Diagonal tangential slope-seeking fallback (prevents water from stalling on curved-shell diagonal steps
@@ -2190,9 +2521,15 @@ public sealed class RadialFluidSimulator
                         diagTarget.FlowVelocityX = flowVel.X;
                         diagTarget.FlowVelocityY = flowVel.Y;
                         diagTarget.FlowVelocityZ = flowVel.Z;
-                        EnsureActive(bestDiagIdx);
+                        EnsurePriority(bestDiagIdx);
+                        WakeNeighborFluidCells(lx, ly, lz);
                     }
                 }
+            }
+
+            if (cell.WaterDepth > 0 && IsCliffOrGravityExposed(idx))
+            {
+                EnsurePriority(idx);
             }
         }
     }

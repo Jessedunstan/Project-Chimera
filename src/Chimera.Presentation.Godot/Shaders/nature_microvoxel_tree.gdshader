@@ -46,6 +46,8 @@ varying vec3 v_imp_up;
 varying vec3 v_imp_fwd;
 varying float v_brown_factor;
 
+#include "res://Shaders/bump_lod.gdshaderinc"
+
 float bayer4x4(vec2 screen_pos) {
 	int x = int(mod(screen_pos.x, 4.0));
 	int y = int(mod(screen_pos.y, 4.0));
@@ -460,23 +462,35 @@ void vertex() {
 void fragment() {
 	vec3 view_dir = normalize(CAMERA_POSITION_WORLD - v_world_pos);
 	vec3 sun_dir = normalize(u_sun_dir);
+	vec3 dPdx_world = dFdx(v_world_pos);
+	vec3 dPdy_world = dFdy(v_world_pos);
+	float tree_nyquist = nyquist_bump_fade(v_world_pos, 0.45);
+	float tree_dist = distance(v_world_pos, CAMERA_POSITION_WORLD);
+	vec3 base_view_n = normalize(mat3(VIEW_MATRIX) * normalize(v_world_normal));
+	float bump_w = bump_lod_weight(v_world_pos, CAMERA_POSITION_WORLD, base_view_n, VIEW, 18.0, 52.0) * tree_nyquist;
 
 	if (u_render_mode == 0) {
 		// Legacy Cube Mode (bark cubes receive the same upward flowing vertical bark ribs & knots)
 		vec3 base_col = COLOR.rgb;
-		if (v_is_foliage < 0.5) {
+		if (v_is_foliage < 0.5 && bump_w > 0.01) {
 			vec2 bark_uv = vec2(atan(v_world_pos.z, v_world_pos.x) * 0.1591549 + 0.5, v_height_norm);
 			float furrow0 = eval_bark_furrow(bark_uv, vec2(0.0), v_world_pos, v_species, u_trunk_height, u_tree_seed, 0.0);
-			float f_eps = 0.02;
-			float fu0 = eval_bark_furrow(bark_uv + vec2(f_eps, 0.0), vec2(0.0), v_world_pos, v_species, u_trunk_height, u_tree_seed, 0.0);
-			float fv0 = eval_bark_furrow(bark_uv, vec2(0.0), v_world_pos + vec3(0.0, f_eps * 3.0, 0.0), v_species, u_trunk_height, u_tree_seed, 0.0);
 			vec3 wn0 = normalize(v_world_normal);
-			vec3 up0 = abs(wn0.y) < 0.95 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
-			vec3 t0 = normalize(cross(up0, wn0));
-			vec3 b0 = normalize(cross(wn0, t0));
-			vec3 pn0 = normalize(wn0 + t0 * ((furrow0 - fu0) * 5.0) + b0 * ((furrow0 - fv0) * 3.6));
+			vec3 pn0;
+			if (tree_dist < 18.0) {
+				float f_eps = 0.02;
+				float fu0 = eval_bark_furrow(bark_uv + vec2(f_eps, 0.0), vec2(0.0), v_world_pos, v_species, u_trunk_height, u_tree_seed, 0.0);
+				float fv0 = eval_bark_furrow(bark_uv, vec2(0.0), v_world_pos + vec3(0.0, f_eps * 3.0, 0.0), v_species, u_trunk_height, u_tree_seed, 0.0);
+				vec3 up0 = abs(wn0.y) < 0.95 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+				vec3 t0 = normalize(cross(up0, wn0));
+				vec3 b0 = normalize(cross(wn0, t0));
+				pn0 = normalize(wn0 + (t0 * ((furrow0 - fu0) * 5.0) + b0 * ((furrow0 - fv0) * 3.6)) * bump_w);
+			} else {
+				vec3 g0 = bump_screen_space_grad(furrow0, wn0, dPdx_world, dPdy_world, 1.4);
+				pn0 = normalize(wn0 - g0 * (0.45 * bump_w));
+			}
 			NORMAL = normalize(mat3(VIEW_MATRIX) * pn0);
-			base_col *= mix(0.82, 1.16, clamp(furrow0, 0.0, 1.0));
+			base_col *= mix(1.0, mix(0.82, 1.16, clamp(furrow0, 0.0, 1.0)), bump_w);
 		}
 		float crown_sun = mix(0.86, 1.16, clamp(v_height_norm, 0.0, 1.0));
 		vec3 dry_col0 = mix(vec3(0.42, 0.30, 0.15), vec3(0.60, 0.44, 0.20), clamp(v_height_norm, 0.0, 1.0));
@@ -494,23 +508,32 @@ void fragment() {
 			discard;
 		}
 
-		float junction_hint = clamp(1.0 - v_color.a, 0.0, 1.0);
-		float furrow = eval_bark_furrow(v_uv, v_uv2, v_local_pos, v_species, u_trunk_height, u_tree_seed, junction_hint);
-
-		// Finite-difference normal perturbation in object/world tangent frame
 		float palm_weight = clamp(max(u_palm_bark_weight, max(step(13.5, v_species), step(0.18, v_uv2.x) * step(v_uv2.x, 0.35))), 0.0, 1.0);
-		float eps = mix(0.015, 0.004, palm_weight);
-		float fu = eval_bark_furrow(v_uv + vec2(eps, 0.0), v_uv2, v_local_pos, v_species, u_trunk_height, u_tree_seed, junction_hint);
-		float fv = eval_bark_furrow(v_uv + vec2(0.0, eps * palm_weight), v_uv2, v_local_pos + vec3(0.0, eps * 4.0, 0.0), v_species, u_trunk_height, u_tree_seed, junction_hint);
 		vec3 wn = normalize(v_world_normal);
-		vec3 up_ref = abs(wn.y) < 0.95 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
-		vec3 tang = normalize(cross(up_ref, wn));
-		vec3 bitang = normalize(cross(wn, tang));
-		float bump_strength = mix((v_species > 2.5) ? 0.46 : 0.38, 0.62, palm_weight) * (1.0 + junction_hint * 0.55);
-		vec3 perturbed_wn = normalize(wn + tang * ((furrow - fu) * bump_strength * 14.0) + bitang * ((furrow - fv) * bump_strength * mix(10.0, 15.0, palm_weight)));
-		NORMAL = normalize(mat3(VIEW_MATRIX) * perturbed_wn);
+		float furrow = 0.5;
+		float furrow_vis = 0.5;
+		if (bump_w > 0.01) {
+			float junction_hint = clamp(1.0 - v_color.a, 0.0, 1.0);
+			furrow = eval_bark_furrow(v_uv, v_uv2, v_local_pos, v_species, u_trunk_height, u_tree_seed, junction_hint);
+			furrow_vis = mix(0.5, furrow, bump_w);
+			float bump_strength = mix((v_species > 2.5) ? 0.46 : 0.38, 0.62, palm_weight) * (1.0 + junction_hint * 0.55) * bump_w;
+			vec3 perturbed_wn;
+			if (tree_dist < 18.0) {
+				float eps = mix(0.015, 0.004, palm_weight);
+				float fu = eval_bark_furrow(v_uv + vec2(eps, 0.0), v_uv2, v_local_pos, v_species, u_trunk_height, u_tree_seed, junction_hint);
+				float fv = eval_bark_furrow(v_uv + vec2(0.0, eps * palm_weight), v_uv2, v_local_pos + vec3(0.0, eps * 4.0, 0.0), v_species, u_trunk_height, u_tree_seed, junction_hint);
+				vec3 up_ref = abs(wn.y) < 0.95 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+				vec3 tang = normalize(cross(up_ref, wn));
+				vec3 bitang = normalize(cross(wn, tang));
+				perturbed_wn = normalize(wn + tang * ((furrow - fu) * bump_strength * 14.0) + bitang * ((furrow - fv) * bump_strength * mix(10.0, 15.0, palm_weight)));
+			} else {
+				vec3 bark_grad = bump_screen_space_grad(furrow, wn, dPdx_world, dPdy_world, 1.4);
+				perturbed_wn = normalize(wn - bark_grad * (bump_strength * 0.58));
+			}
+			NORMAL = normalize(mat3(VIEW_MATRIX) * perturbed_wn);
+		}
 
-		vec3 bark_col = mix(v_color.rgb * 0.84, u_bark_highlight, clamp(furrow, 0.0, 1.0) * 0.30) * mix(0.78, 1.18, clamp(furrow, 0.0, 1.0));
+		vec3 bark_col = mix(v_color.rgb * 0.84, u_bark_highlight, clamp(furrow_vis, 0.0, 1.0) * 0.30) * mix(0.78, 1.18, clamp(furrow_vis, 0.0, 1.0));
 		if (palm_weight > 0.5) {
 			float v_norm = v_uv.y;
 			float r_frac = fract((v_norm - 0.04) * 12.0 + u_tree_seed * 0.18 + 0.10 * sin(v_uv.x * 6.2831853 + u_tree_seed));
@@ -518,16 +541,16 @@ void fragment() {
 			float palm_crevice = exp(-pow((r_frac - 0.89) / 0.050, 2.0));
 			bark_col = mix(bark_col, bark_col * vec3(1.18, 1.12, 1.02) + vec3(0.04, 0.03, 0.02), palm_lip * 0.50);
 			bark_col = mix(bark_col, bark_col * vec3(0.42, 0.34, 0.25), palm_crevice * 0.78);
-			bark_col = mix(bark_col, vec3(0.46, 0.33, 0.18) * mix(0.78, 1.15, clamp(furrow, 0.0, 1.0)), v_brown_factor * 0.75);
+			bark_col = mix(bark_col, vec3(0.46, 0.33, 0.18) * mix(0.78, 1.15, clamp(furrow_vis, 0.0, 1.0)), v_brown_factor * 0.75);
 		}
 
 		// SilverBirch horizontal dark lenticels
 		if (abs(v_species - 7.0) < 0.5) {
-			float lenticel = smoothstep(0.74, 0.90, furrow) * step(0.32, value_noise(vec2(v_uv.x * 6.0, v_local_pos.y * 5.0)));
-			bark_col = mix(v_color.rgb * mix(0.90, 1.08, furrow), u_bark_highlight, lenticel * 0.85);
+			float lenticel = smoothstep(0.74, 0.90, furrow_vis) * step(0.32, value_noise(vec2(v_uv.x * 6.0, v_local_pos.y * 5.0)));
+			bark_col = mix(v_color.rgb * mix(0.90, 1.08, furrow_vis), u_bark_highlight, lenticel * 0.85);
 		} else if (abs(v_species - 8.0) < 0.5) {
 			// AlienCrystalSpire prismatic highlight facets
-			bark_col = mix(v_color.rgb, u_bark_highlight, smoothstep(0.45, 0.92, furrow) * 0.72);
+			bark_col = mix(v_color.rgb, u_bark_highlight, smoothstep(0.45, 0.92, furrow_vis) * 0.72);
 		}
 
 		// Moss & lichen height-blend near root flares, upper boughs & hanging vines (terrestrial & non-crystal trees)
@@ -548,8 +571,8 @@ void fragment() {
 		}
 
 		ALBEDO = clamp(bark_col, vec3(0.0), vec3(1.0));
-		ROUGHNESS = clamp(u_bark_roughness + (0.5 - furrow) * 0.16 + moss_mask * 0.06, 0.08, 0.98);
-		SPECULAR = (abs(v_species - 8.0) < 0.5) ? 0.78 : mix(0.10, 0.26, furrow);
+		ROUGHNESS = clamp(u_bark_roughness + (0.5 - furrow_vis) * 0.16 + moss_mask * 0.06, 0.08, 0.98);
+		SPECULAR = (abs(v_species - 8.0) < 0.5) ? 0.78 : mix(0.10, 0.26, furrow_vis);
 
 		// Twilight & canopy-shade mask for bioluminescent bark sap veins & hanging vine accents
 		float twilight_f = smoothstep(0.36, -0.06, sun_dir.y);
@@ -560,7 +583,7 @@ void fragment() {
 		if (v_biolum > 0.01) {
 			float bio_norm = clamp(v_biolum / 3.5, 0.0, 1.0);
 			float vein_noise = fbm2(v_local_pos.xz * 2.4 + vec2(v_local_pos.y * 1.5, u_tree_seed * 0.01));
-			float vein_mask = smoothstep(0.70, 0.95, 1.0 - furrow) * smoothstep(0.32, 0.82, vein_noise + 0.28);
+			float vein_mask = smoothstep(0.70, 0.95, 1.0 - furrow_vis) * smoothstep(0.32, 0.82, vein_noise + 0.28);
 			float pulse = 0.65 + 0.35 * sin(u_wind_time * 2.2 + v_local_pos.y * 1.8 + v_uv.x * 6.28318);
 			bark_emission += u_biolum_color * vein_mask * bio_norm * pulse * mix(0.45, 0.82, shade_twilight);
 		}

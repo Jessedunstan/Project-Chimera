@@ -603,15 +603,37 @@ public partial class MainWorld
                         v_radial_up = normalize(u_sphere_center - w);
                     }
                     void fragment() {
-                        vec3 p = v_world_pos * 1.85;
                         vec3 wn = normalize(v_world_n);
-                        vec3 t = normalize(cross(abs(wn.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), wn));
-                        vec3 b = normalize(cross(wn, t));
-                        float h0 = rock_fbm4(p);
-                        float hx = rock_fbm4(p + t * 0.08);
-                        float hz = rock_fbm4(p + b * 0.08);
-                        vec3 w_pert = normalize(wn + t * ((h0 - hx) * 2.15) + b * ((h0 - hz) * 2.15));
-                        NORMAL = normalize((VIEW_MATRIX * vec4(w_pert, 0.0)).xyz);
+                        vec3 w_pert = wn;
+                        float h0 = 0.5;
+                        float dist = length(v_world_pos - CAMERA_POSITION_WORLD);
+                        float ndotv = abs(dot(NORMAL, VIEW));
+                        if (dist < 56.0 && ndotv > 0.06) {
+                            vec3 p = v_world_pos * 1.85;
+                            h0 = rock_fbm4(p);
+                            float dHdx = dFdx(h0);
+                            float dHdy = dFdy(h0);
+                            vec3 dPdx = dFdx(v_world_pos);
+                            vec3 dPdy = dFdy(v_world_pos);
+                            if (dist < 18.0) {
+                                vec3 t = normalize(cross(abs(wn.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), wn));
+                                vec3 b = normalize(cross(wn, t));
+                                float hx = rock_fbm4(p + t * 0.08);
+                                float hz = rock_fbm4(p + b * 0.08);
+                                w_pert = normalize(wn + t * ((h0 - hx) * 2.15) + b * ((h0 - hz) * 2.15));
+                            } else {
+                                vec3 r1 = cross(dPdy, wn);
+                                vec3 r2 = cross(wn, dPdx);
+                                float det = dot(dPdx, r1);
+                                float det_abs = abs(det);
+                                float bump_fade = (1.0 - smoothstep(46.0, 56.0, dist)) * smoothstep(0.06, 0.12, ndotv);
+                                if (det_abs > 1e-8) {
+                                    vec3 surf_grad = sign(det) * (dHdx * r1 + dHdy * r2);
+                                    w_pert = normalize(det_abs * wn - surf_grad * (0.093 * bump_fade));
+                                }
+                            }
+                            NORMAL = normalize((VIEW_MATRIX * vec4(w_pert, 0.0)).xyz);
+                        }
                         float strata = 0.84 + 0.28 * rock_noise(v_world_pos * vec3(1.4, 5.2, 1.4));
                         float top_moss = smoothstep(0.52, 0.86, dot(w_pert, normalize(v_radial_up))) * smoothstep(0.42, 0.76, h0);
                         vec3 rock_col = COLOR.rgb * strata * (0.82 + 0.34 * h0);

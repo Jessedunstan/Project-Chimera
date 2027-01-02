@@ -46,6 +46,7 @@ uniform float u_sdf_ground_contact_blend : hint_range(0.0, 1.0) = 0.38;
 
 // Surface look (Core SurfaceLookSettings, sliders 680 - 691): bare rock, exposed ore and near-field grass.
 #include "res://Shaders/surface_look.gdshaderinc"
+#include "res://Shaders/bump_lod.gdshaderinc"
 uniform float u_rock_strata_contrast : hint_range(0.0, 1.0) = 0.10;
 uniform float u_rock_crevice_shade : hint_range(0.0, 1.0) = 0.15;
 uniform float u_rock_relief_strength : hint_range(0.0, 1.0) = 0.24;
@@ -413,6 +414,9 @@ void fragment() {
     vec3 look_an = abs(look_n);
     vec2 face_p = look_an.y > 0.5 ? v_look_position.xz : (look_an.x > 0.5 ? v_look_position.zy : v_look_position.xy);
     float face_px = length(fwidth(face_p));
+    vec3 dPdx_world = dFdx(v_world_position);
+    vec3 dPdy_world = dFdy(v_world_position);
+    float terrain_nyquist_fade = nyquist_bump_fade(v_world_position, 0.55);
 
     // Core-authoritative continuous material weights for Dual Contouring (100% sim-driven, zero RGB guessing!)
     float core_soil_w = is_dual_contour ? clamp(-v_uv.x - 2000.0, 0.0, 1.0) : 0.0;
@@ -1109,44 +1113,63 @@ void fragment() {
     if (block_look && look_kind == 9) {
         bump_strength = max(bump_strength, u_rock_relief_strength * 0.65);
     }
-    if (bump_strength > 0.001) {
-        vec3 tri_w_n = triplanar_weights(world_n);
-        float eps = 0.06;
-        float h0 = rock_multi_octave_height(v_world_position, tri_w_n, micro_detail_fade);
-        vec3 dh = vec3(
-            rock_multi_octave_height(v_world_position + vec3(eps, 0.0, 0.0), tri_w_n, micro_detail_fade) - h0,
-            rock_multi_octave_height(v_world_position + vec3(0.0, eps, 0.0), tri_w_n, micro_detail_fade) - h0,
-            rock_multi_octave_height(v_world_position + vec3(0.0, 0.0, eps), tri_w_n, micro_detail_fade) - h0
-        ) / eps;
-        vec3 tangent_grad = dh - world_n * dot(dh, world_n);
-        final_world_normal = normalize(world_n - tangent_grad * bump_strength);
-    }
-    if (ground_bump_strength > 0.001) {
-        vec3 tri_w_g = triplanar_weights(world_n);
-        float g_eps = mix(0.09, 0.28, smoothstep(24.0, 140.0, cam_dist));
-        float gh0 = ground_dual_layer_height(v_world_position, tri_w_g, ground_dirt_w, ground_edge_ring, micro_detail_fade);
-        vec3 gdh = vec3(
-            ground_dual_layer_height(v_world_position + vec3(g_eps, 0.0, 0.0), tri_w_g, ground_dirt_w, ground_edge_ring, micro_detail_fade) - gh0,
-            ground_dual_layer_height(v_world_position + vec3(0.0, g_eps, 0.0), tri_w_g, ground_dirt_w, ground_edge_ring, micro_detail_fade) - gh0,
-            ground_dual_layer_height(v_world_position + vec3(0.0, 0.0, g_eps), tri_w_g, ground_dirt_w, ground_edge_ring, micro_detail_fade) - gh0
-        ) / g_eps;
-        vec3 g_tang = gdh - final_world_normal * dot(gdh, final_world_normal);
-        float g_len = length(g_tang);
-        if (g_len > 1.15) g_tang *= (1.15 / g_len);
-        final_world_normal = normalize(final_world_normal - g_tang * ground_bump_strength);
-    }
-    if (white_sand_bump > 0.001) {
-        float s_eps = 0.035;
-        float sh0 = white_sand_ripple_height(v_world_position, u_wind_dir, micro_detail_fade);
-        vec3 sdh = vec3(
-            white_sand_ripple_height(v_world_position + vec3(s_eps, 0.0, 0.0), u_wind_dir, micro_detail_fade) - sh0,
-            white_sand_ripple_height(v_world_position + vec3(0.0, s_eps, 0.0), u_wind_dir, micro_detail_fade) - sh0,
-            white_sand_ripple_height(v_world_position + vec3(0.0, 0.0, s_eps), u_wind_dir, micro_detail_fade) - sh0
-        ) / s_eps;
-        vec3 s_tang = sdh - final_world_normal * dot(sdh, final_world_normal);
-        float s_len = length(s_tang);
-        if (s_len > 0.85) s_tang *= (0.85 / s_len);
-        final_world_normal = normalize(final_world_normal - s_tang * white_sand_bump);
+    vec3 base_view_n = normalize((VIEW_MATRIX * vec4(world_n, 0.0)).xyz);
+    float bump_w = bump_lod_weight(v_world_position, CAMERA_POSITION_WORLD, base_view_n, VIEW, 18.0, 56.0) * terrain_nyquist_fade;
+    if (bump_w > 0.01) {
+        if (bump_strength > 0.001) {
+            vec3 tri_w_n = triplanar_weights(world_n);
+            float h0 = rock_multi_octave_height(v_world_position, tri_w_n, micro_detail_fade);
+            vec3 tangent_grad;
+            if (cam_dist < 18.0) {
+                float eps = 0.06;
+                vec3 dh = vec3(
+                    rock_multi_octave_height(v_world_position + vec3(eps, 0.0, 0.0), tri_w_n, micro_detail_fade) - h0,
+                    rock_multi_octave_height(v_world_position + vec3(0.0, eps, 0.0), tri_w_n, micro_detail_fade) - h0,
+                    rock_multi_octave_height(v_world_position + vec3(0.0, 0.0, eps), tri_w_n, micro_detail_fade) - h0
+                ) / eps;
+                tangent_grad = dh - world_n * dot(dh, world_n);
+            } else {
+                tangent_grad = bump_screen_space_grad(h0, world_n, dPdx_world, dPdy_world, 1.35);
+            }
+            final_world_normal = normalize(world_n - tangent_grad * (bump_strength * bump_w));
+        }
+        if (ground_bump_strength > 0.001) {
+            vec3 tri_w_g = triplanar_weights(world_n);
+            float gh0 = ground_dual_layer_height(v_world_position, tri_w_g, ground_dirt_w, ground_edge_ring, micro_detail_fade);
+            vec3 g_tang;
+            if (cam_dist < 18.0) {
+                float g_eps = mix(0.09, 0.28, smoothstep(24.0, 140.0, cam_dist));
+                vec3 gdh = vec3(
+                    ground_dual_layer_height(v_world_position + vec3(g_eps, 0.0, 0.0), tri_w_g, ground_dirt_w, ground_edge_ring, micro_detail_fade) - gh0,
+                    ground_dual_layer_height(v_world_position + vec3(0.0, g_eps, 0.0), tri_w_g, ground_dirt_w, ground_edge_ring, micro_detail_fade) - gh0,
+                    ground_dual_layer_height(v_world_position + vec3(0.0, 0.0, g_eps), tri_w_g, ground_dirt_w, ground_edge_ring, micro_detail_fade) - gh0
+                ) / g_eps;
+                g_tang = gdh - final_world_normal * dot(gdh, final_world_normal);
+                float g_len = length(g_tang);
+                if (g_len > 1.15) g_tang *= (1.15 / g_len);
+            } else {
+                g_tang = bump_screen_space_grad(gh0, final_world_normal, dPdx_world, dPdy_world, 1.15);
+            }
+            final_world_normal = normalize(final_world_normal - g_tang * (ground_bump_strength * bump_w));
+        }
+        if (white_sand_bump > 0.001) {
+            float sh0 = white_sand_ripple_height(v_world_position, u_wind_dir, micro_detail_fade);
+            vec3 s_tang;
+            if (cam_dist < 18.0) {
+                float s_eps = 0.035;
+                vec3 sdh = vec3(
+                    white_sand_ripple_height(v_world_position + vec3(s_eps, 0.0, 0.0), u_wind_dir, micro_detail_fade) - sh0,
+                    white_sand_ripple_height(v_world_position + vec3(0.0, s_eps, 0.0), u_wind_dir, micro_detail_fade) - sh0,
+                    white_sand_ripple_height(v_world_position + vec3(0.0, 0.0, s_eps), u_wind_dir, micro_detail_fade) - sh0
+                ) / s_eps;
+                s_tang = sdh - final_world_normal * dot(sdh, final_world_normal);
+                float s_len = length(s_tang);
+                if (s_len > 0.85) s_tang *= (0.85 / s_len);
+            } else {
+                s_tang = bump_screen_space_grad(sh0, final_world_normal, dPdx_world, dPdy_world, 0.85);
+            }
+            final_world_normal = normalize(final_world_normal - s_tang * (white_sand_bump * bump_w));
+        }
     }
     vec3 view_normal = (VIEW_MATRIX * vec4(final_world_normal, 0.0)).xyz;
     NORMAL = view_normal;

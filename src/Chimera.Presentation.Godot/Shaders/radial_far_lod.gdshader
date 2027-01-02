@@ -20,6 +20,8 @@ varying vec2 v_uv;
 varying vec2 v_uv2;
 varying vec3 v_face_uv;
 
+#include "res://Shaders/bump_lod.gdshaderinc"
+
 vec3 far_face_dir(int f, float u, float v) {
 	if (f == 0) return normalize(vec3( 1.0, v,  u));
 	if (f == 1) return normalize(vec3(-1.0, v, -u));
@@ -170,38 +172,67 @@ void fragment() {
 	vec3 far_cross_dir = cross(radial_up, far_wind_dir);
 
 	float far_pixel_footprint = max(length(fwidth(v_world_pos)), 0.01);
+	float far_nyquist = nyquist_bump_fade(v_world_pos, 6.5);
+	vec3 far_view_n = normalize((VIEW_MATRIX * vec4(w_n, 0.0)).xyz);
+	float bump_w = bump_lod_weight(v_world_pos, u_player_pos, far_view_n, VIEW, 180.0, 450.0) * far_nyquist;
+
 	float far_aa_med = 1.0 - smoothstep(2.2, 6.5, far_pixel_footprint);
 	float far_aa_micro = 1.0 - smoothstep(0.95, 2.80, far_pixel_footprint);
 	float far_aa_fine = 1.0 - smoothstep(0.28, 0.85, far_pixel_footprint);
-	float med_lod = (1.0 - smoothstep(420.0, 1650.0, view_dist)) * far_aa_med;
-	float micro_lod = (1.0 - smoothstep(140.0, 950.0, view_dist)) * far_aa_micro;
-	float fine_lod = (1.0 - smoothstep(65.0, 340.0, view_dist)) * far_aa_fine;
+	float med_lod = (1.0 - smoothstep(180.0, 450.0, view_dist)) * far_aa_med;
+	float micro_lod = (1.0 - smoothstep(120.0, 360.0, view_dist)) * far_aa_micro;
+	float fine_lod = (1.0 - smoothstep(65.0, 240.0, view_dist)) * far_aa_fine;
 
 	float macro_scale = u_inner_radius >= 1500.0 ? 0.0024 : 0.0085;
 	float detail_scale = u_inner_radius >= 1500.0 ? 0.015 : 0.042;
-	vec3 p_macro = v_world_pos * macro_scale;
-	vec4 m_grad = fn3_grad(p_macro);
-	float m0 = m_grad.x;
-	vec3 grad_macro_w = m_grad.yzw * macro_scale;
+	vec4 m_grad = vec4(0.5, 0.0, 0.0, 0.0);
+	vec4 d_grad = vec4(0.5, 0.0, 0.0, 0.0);
+	vec4 r1 = vec4(0.5, 0.0, 0.0, 0.0);
+	vec4 r2 = vec4(0.5, 0.0, 0.0, 0.0);
+	vec4 r3 = vec4(0.5, 0.0, 0.0, 0.0);
+	vec4 r4 = vec4(0.5, 0.0, 0.0, 0.0);
+	float m0 = 0.5;
+	float d0 = 0.5;
+	vec3 grad_macro_w = vec3(0.0);
+	vec3 grad_detail_w = vec3(0.0);
+	float rock_f1 = 0.5;
+	float rock_f2 = 0.5;
+	float rock_f3 = 0.5;
+	float rock_f4 = 0.5;
+	vec3 grad_f1 = vec3(0.0);
+	vec3 grad_f2 = vec3(0.0);
+	vec3 grad_f3 = vec3(0.0);
+	vec3 grad_f4 = vec3(0.0);
 
-	vec3 p_detail = v_world_pos * detail_scale + radial_up * (m0 * 1.8);
-	vec4 d_grad = (is_water < 0.5 && view_dist < 2200.0) ? fn3_grad(p_detail) : vec4(0.5, 0.0, 0.0, 0.0);
-	float d0 = d_grad.x;
-	vec3 grad_detail_w = d_grad.yzw * detail_scale;
+	// Skip 100% of macro crag fn3_grad evaluations beyond 450m, at grazing angles (<0.06), or when Nyquist-filtered
+	if (bump_w > 0.01) {
+		vec3 p_macro = v_world_pos * macro_scale;
+		m_grad = fn3_grad(p_macro);
+		m0 = mix(0.5, m_grad.x, bump_w);
+		grad_macro_w = m_grad.yzw * (macro_scale * bump_w);
+
+		if (is_water < 0.5) {
+			vec3 p_detail = v_world_pos * detail_scale + radial_up * (m0 * 1.8);
+			d_grad = fn3_grad(p_detail);
+			d0 = mix(0.5, d_grad.x, bump_w);
+			grad_detail_w = d_grad.yzw * (detail_scale * bump_w);
+
+			r1 = fn3_grad(v_world_pos * 0.018);
+			r2 = med_lod > 0.005 ? fn3_grad(v_world_pos * 0.075) : vec4(0.5, 0.0, 0.0, 0.0);
+			r3 = micro_lod > 0.005 ? fn3_grad(v_world_pos * 0.32) : vec4(0.5, 0.0, 0.0, 0.0);
+			r4 = fine_lod > 0.005 ? fn3_grad(v_world_pos * 1.15) : vec4(0.5, 0.0, 0.0, 0.0);
+			rock_f1 = mix(0.5, r1.x, bump_w);
+			rock_f2 = mix(0.5, mix(0.5, r2.x, med_lod), bump_w);
+			rock_f3 = mix(0.5, r3.x, bump_w);
+			rock_f4 = mix(0.5, r4.x, bump_w);
+			grad_f1 = r1.yzw * (0.018 * bump_w);
+			grad_f2 = r2.yzw * (0.075 * med_lod * bump_w);
+			grad_f3 = r3.yzw * (0.32 * micro_lod * bump_w);
+			grad_f4 = r4.yzw * (1.15 * fine_lod * bump_w);
+		}
+	}
 
 	float fbm2 = m0 * 0.64 + d0 * 0.36;
-	vec4 r1 = is_water < 0.5 ? fn3_grad(v_world_pos * 0.018) : vec4(0.5, 0.0, 0.0, 0.0);
-	vec4 r2 = (is_water < 0.5 && med_lod > 0.005) ? fn3_grad(v_world_pos * 0.075) : vec4(0.5, 0.0, 0.0, 0.0);
-	vec4 r3 = (is_water < 0.5 && micro_lod > 0.005) ? fn3_grad(v_world_pos * 0.32) : vec4(0.5, 0.0, 0.0, 0.0);
-	vec4 r4 = (is_water < 0.5 && fine_lod > 0.005) ? fn3_grad(v_world_pos * 1.15) : vec4(0.5, 0.0, 0.0, 0.0);
-	float rock_f1 = r1.x;
-	float rock_f2 = mix(0.5, r2.x, med_lod);
-	float rock_f3 = r3.x;
-	float rock_f4 = r4.x;
-	vec3 grad_f1 = r1.yzw * 0.018;
-	vec3 grad_f2 = r2.yzw * (0.075 * med_lod);
-	vec3 grad_f3 = r3.yzw * (0.32 * micro_lod);
-	vec3 grad_f4 = r4.yzw * (1.15 * fine_lod);
 	float height_above_sea = v_uv.x;
 	float strata_phase = height_above_sea * 0.28 + rock_f1 * 4.2 + rock_f2 * 1.4 + rock_f3 * 0.45;
 	float strata_band = 0.5 + 0.5 * sin(strata_phase);
@@ -239,38 +270,41 @@ void fragment() {
 	vec3 grad_far_patch = grad_macro_w * 0.42 + grad_f1 * 0.38 + grad_f2 * 0.20;
 	vec3 far_patch_rim_grad = -far_patch_delta * 22.0 * far_patch_rim * grad_far_patch;
 
-	float frac_sign = (rock_f2 - 0.5) / sqrt((rock_f2 - 0.5) * (rock_f2 - 0.5) + 0.015);
-	vec3 rock_grad = grad_f1 * 12.0 + grad_f2 * 5.2 + grad_f3 * 1.65 + grad_f4 * 0.45 + grad_strata * 2.6 + (frac_sign * grad_f2 * 3.2);
-	float grass_swale = dot(v_world_pos, far_wind_dir) * 0.24 + rock_f1 * 2.8;
-	vec3 far_grass_macro_med = grad_macro_w * 28.0 + grad_f1 * 9.5 + (cos(grass_swale) * (0.24 * far_wind_dir + grad_f1 * 2.8)) * 0.26
-							 + grad_detail_w * 9.0 + grad_f2 * 3.8;
-	float far_clod_s = (rock_f2 - 0.5) / sqrt((rock_f2 - 0.5) * (rock_f2 - 0.5) + 0.018);
-	float far_rill_s = (rock_f1 - 0.5) / sqrt((rock_f1 - 0.5) * (rock_f1 - 0.5) + 0.025);
-	vec3 far_dirt_macro_med = grad_macro_w * 42.0 + far_rill_s * grad_f1 * 15.0 + grad_detail_w * 16.0 + far_clod_s * grad_f2 * 7.8;
-	vec3 far_soil_fine = grad_f3 * mix(1.35, 2.15, far_dirt_w) + grad_f4 * mix(0.40, 0.72, far_dirt_w);
-	vec3 far_soil_grad = (far_grass_macro_med * far_turf_w) + (far_dirt_macro_med * far_dirt_w) + far_soil_fine * (far_turf_w + far_dirt_w) + far_patch_rim_grad;
-	vec3 ground_grad = mix(rock_grad, far_soil_grad, clamp(far_turf_w + far_dirt_w, 0.0, 1.0));
-
-	vec3 rock_pert_world = (ground_grad - w_n * dot(w_n, ground_grad)) * (1.0 - is_water);
-	vec3 m_tang = m_grad.yzw - w_n * dot(w_n, m_grad.yzw);
-	vec3 d_tang = d_grad.yzw - w_n * dot(w_n, d_grad.yzw);
-	vec3 macro_pert_world = -(m_tang * 0.4375 + d_tang * 0.21) * (1.0 - is_water * 0.88);
-	vec3 pert_world = macro_pert_world - rock_pert_world;
-	float pert_len = length(pert_world);
-	if (pert_len > 0.92) pert_world *= (0.92 / pert_len);
-	vec3 n_world_pert = normalize(w_n + pert_world);
-
+	vec3 n_world_pert = w_n;
 	float far_rip_phase = dot(v_world_pos, far_wind_dir) * 1.45 + rock_f1 * 3.8 + rock_f2 * 1.2 + dot(v_world_pos, far_cross_dir) * 0.25;
 	float far_rip_wave = sin(far_rip_phase) + 0.30 * sin(2.0 * far_rip_phase - 0.55);
-	if (far_white_sand_w > 0.01) {
-		vec3 far_rip_grad = (cos(far_rip_phase) + 0.60 * cos(2.0 * far_rip_phase - 0.55))
-						  * (1.45 * far_wind_dir + 0.25 * far_cross_dir + grad_f1 * 3.8 + grad_f2 * 1.2)
-						  * (0.28 + 0.72 * micro_lod);
-		vec3 far_sand_micro = grad_f3 * 0.45 + grad_f4 * 0.35;
-		vec3 sand_pert_world = ((far_rip_grad - w_n * dot(w_n, far_rip_grad)) * 0.32)
-							 + ((far_sand_micro - w_n * dot(w_n, far_sand_micro)) * 0.35);
-		pert_world = mix(pert_world, sand_pert_world, far_white_sand_w);
+	if (bump_w > 0.01) {
+		float frac_sign = (rock_f2 - 0.5) / sqrt((rock_f2 - 0.5) * (rock_f2 - 0.5) + 0.015);
+		vec3 rock_grad = grad_f1 * 12.0 + grad_f2 * 5.2 + grad_f3 * 1.65 + grad_f4 * 0.45 + grad_strata * 2.6 + (frac_sign * grad_f2 * 3.2);
+		float grass_swale = dot(v_world_pos, far_wind_dir) * 0.24 + rock_f1 * 2.8;
+		vec3 far_grass_macro_med = grad_macro_w * 28.0 + grad_f1 * 9.5 + (cos(grass_swale) * (0.24 * far_wind_dir + grad_f1 * 2.8)) * 0.26
+								 + grad_detail_w * 9.0 + grad_f2 * 3.8;
+		float far_clod_s = (rock_f2 - 0.5) / sqrt((rock_f2 - 0.5) * (rock_f2 - 0.5) + 0.018);
+		float far_rill_s = (rock_f1 - 0.5) / sqrt((rock_f1 - 0.5) * (rock_f1 - 0.5) + 0.025);
+		vec3 far_dirt_macro_med = grad_macro_w * 42.0 + far_rill_s * grad_f1 * 15.0 + grad_detail_w * 16.0 + far_clod_s * grad_f2 * 7.8;
+		vec3 far_soil_fine = grad_f3 * mix(1.35, 2.15, far_dirt_w) + grad_f4 * mix(0.40, 0.72, far_dirt_w);
+		vec3 far_soil_grad = (far_grass_macro_med * far_turf_w) + (far_dirt_macro_med * far_dirt_w) + far_soil_fine * (far_turf_w + far_dirt_w) + far_patch_rim_grad;
+		vec3 ground_grad = mix(rock_grad, far_soil_grad, clamp(far_turf_w + far_dirt_w, 0.0, 1.0));
+
+		vec3 rock_pert_world = (ground_grad - w_n * dot(w_n, ground_grad)) * (1.0 - is_water);
+		vec3 m_tang = m_grad.yzw - w_n * dot(w_n, m_grad.yzw);
+		vec3 d_tang = d_grad.yzw - w_n * dot(w_n, d_grad.yzw);
+		vec3 macro_pert_world = -(m_tang * 0.4375 + d_tang * 0.21) * (1.0 - is_water * 0.88) * bump_w;
+		vec3 pert_world = macro_pert_world - rock_pert_world;
+		float pert_len = length(pert_world);
+		if (pert_len > 0.92) pert_world *= (0.92 / pert_len);
 		n_world_pert = normalize(w_n + pert_world);
+
+		if (far_white_sand_w > 0.01) {
+			vec3 far_rip_grad = (cos(far_rip_phase) + 0.60 * cos(2.0 * far_rip_phase - 0.55))
+							  * (1.45 * far_wind_dir + 0.25 * far_cross_dir + grad_f1 * 3.8 + grad_f2 * 1.2)
+							  * (0.28 + 0.72 * micro_lod) * bump_w;
+			vec3 far_sand_micro = grad_f3 * 0.45 + grad_f4 * 0.35;
+			vec3 sand_pert_world = ((far_rip_grad - w_n * dot(w_n, far_rip_grad)) * 0.32)
+								 + ((far_sand_micro - w_n * dot(w_n, far_sand_micro)) * 0.35);
+			pert_world = mix(pert_world, sand_pert_world, far_white_sand_w);
+			n_world_pert = normalize(w_n + pert_world);
+		}
 	}
 	NORMAL = normalize((VIEW_MATRIX * vec4(n_world_pert, 0.0)).xyz);
 

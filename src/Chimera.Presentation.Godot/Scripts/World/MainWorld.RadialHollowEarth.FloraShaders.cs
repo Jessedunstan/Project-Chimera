@@ -27,15 +27,12 @@ public partial class MainWorld
                     shader_type spatial;
                     render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley;
                     uniform float u_season_shed : hint_range(0.0, 1.0) = 0.0;
-                    varying vec2 v_uv;
-                    varying vec2 v_uv2;
+                    varying vec4 v_uv12;
                     varying vec3 v_local_pos;
+                    varying vec3 v_world_pos;
                     varying vec3 v_tang_view;
                     varying vec3 v_bitang_view;
-                    varying float v_bark_style;
-                    varying float v_bark_seed;
-                    varying float v_season_brown;
-                    varying float v_is_bio_flag;
+                    varying vec4 v_bark_params;
 
                     vec2 bark_hash2(vec2 p) {
                         vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
@@ -133,14 +130,15 @@ public partial class MainWorld
                     }
 
                     void vertex() {
-                        v_uv = UV;
-                        v_uv2 = UV2;
+                        v_uv12 = vec4(UV, UV2);
                         v_local_pos = VERTEX;
+                        v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
                         float uv2_palm = step(0.18, UV2.x) * step(UV2.x, 0.35);
-                        v_bark_style = max(INSTANCE_CUSTOM.r, uv2_palm);
-                        v_bark_seed = INSTANCE_CUSTOM.g;
-                        v_season_brown = clamp(max(u_season_shed, INSTANCE_CUSTOM.b), 0.0, 1.0);
-                        v_is_bio_flag = INSTANCE_CUSTOM.a;
+                        v_bark_params = vec4(
+                            max(INSTANCE_CUSTOM.r, uv2_palm),
+                            INSTANCE_CUSTOM.g,
+                            clamp(max(u_season_shed, INSTANCE_CUSTOM.b), 0.0, 1.0),
+                            INSTANCE_CUSTOM.a);
                         vec3 n = normalize(NORMAL);
                         vec3 up_ref = abs(n.y) < 0.92 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
                         vec3 tang = normalize(cross(up_ref, n));
@@ -150,23 +148,53 @@ public partial class MainWorld
                     }
 
                     void fragment() {
-                        float is_bio_stalk = max(step(0.5, v_is_bio_flag), smoothstep(0.45, 0.70, COLOR.b) * step(0.85, v_bark_style));
-                        float w_palm_trunk = step(0.80, v_bark_style) * (1.0 - is_bio_stalk);
-                        float eps = mix(0.004, 0.0022, w_palm_trunk);
+                        vec2 uv = v_uv12.xy;
+                        vec2 uv2 = v_uv12.zw;
+                        float bark_style = v_bark_params.x;
+                        float bark_seed = v_bark_params.y;
+                        float season_brown = v_bark_params.z;
+                        float is_bio_flag = v_bark_params.w;
+
+                        float is_bio_stalk = max(step(0.5, is_bio_flag), smoothstep(0.45, 0.70, COLOR.b) * step(0.85, bark_style));
+                        float w_palm_trunk = step(0.80, bark_style) * (1.0 - is_bio_stalk);
                         float lenticel_dark = 0.0;
                         float palm_crevice = 0.0;
                         float palm_lip = 0.0;
-                        float h0 = eval_bark_height(v_uv, v_uv2, v_local_pos, v_bark_style, v_bark_seed, lenticel_dark, palm_crevice, palm_lip);
-                        float d1 = 0.0, d2 = 0.0, pc1 = 0.0, pc2 = 0.0, pl1 = 0.0, pl2 = 0.0;
-                        float hu = eval_bark_height(v_uv + vec2(eps, 0.0), v_uv2, v_local_pos, v_bark_style, v_bark_seed, d1, pc1, pl1);
-                        float hv = eval_bark_height(v_uv + vec2(0.0, eps), v_uv2, v_local_pos, v_bark_style, v_bark_seed, d2, pc2, pl2);
+                        float h0 = 0.5;
+                        float dist = length(v_world_pos - CAMERA_POSITION_WORLD);
+                        float ndotv = abs(dot(NORMAL, VIEW));
+                        if (dist < 56.0 && ndotv > 0.06) {
+                            h0 = eval_bark_height(uv, uv2, v_local_pos, bark_style, bark_seed, lenticel_dark, palm_crevice, palm_lip);
+                            float dHdx = dFdx(h0);
+                            float dHdy = dFdy(h0);
+                            vec3 dPdx = dFdx(VERTEX);
+                            vec3 dPdy = dFdy(VERTEX);
+                            if (dist < 18.0) {
+                                float eps = mix(0.004, 0.0022, w_palm_trunk);
+                                float d1 = 0.0, d2 = 0.0, pc1 = 0.0, pc2 = 0.0, pl1 = 0.0, pl2 = 0.0;
+                                float hu = eval_bark_height(uv + vec2(eps, 0.0), uv2, v_local_pos, bark_style, bark_seed, d1, pc1, pl1);
+                                float hv = eval_bark_height(uv + vec2(0.0, eps), uv2, v_local_pos, bark_style, bark_seed, d2, pc2, pl2);
 
-                        float dh_du = (hu - h0) / eps;
-                        float dh_dv = (hv - h0) / eps;
-                        float bump_amp = mix(mix(0.018, 0.028, w_palm_trunk), 0.0055, is_bio_stalk);
-                        vec3 t_v = normalize(v_tang_view);
-                        vec3 b_v = normalize(v_bitang_view);
-                        NORMAL = normalize(NORMAL - t_v * (dh_du * bump_amp) - b_v * (dh_dv * bump_amp * mix(0.85, 1.15, w_palm_trunk)));
+                                float dh_du = (hu - h0) / eps;
+                                float dh_dv = (hv - h0) / eps;
+                                float bump_amp = mix(mix(0.018, 0.028, w_palm_trunk), 0.0055, is_bio_stalk);
+                                vec3 t_v = normalize(v_tang_view);
+                                vec3 b_v = normalize(v_bitang_view);
+                                NORMAL = normalize(NORMAL - t_v * (dh_du * bump_amp) - b_v * (dh_dv * bump_amp * mix(0.85, 1.15, w_palm_trunk)));
+                            } else {
+                                vec3 n_base = normalize(NORMAL);
+                                vec3 r1 = cross(dPdy, n_base);
+                                vec3 r2 = cross(n_base, dPdx);
+                                float det = dot(dPdx, r1);
+                                float det_abs = abs(det);
+                                float bump_fade = (1.0 - smoothstep(46.0, 56.0, dist)) * smoothstep(0.06, 0.12, ndotv);
+                                if (det_abs > 1e-8) {
+                                    vec3 surf_grad = sign(det) * (dHdx * r1 + dHdy * r2);
+                                    float ss_amp = mix(mix(0.042, 0.065, w_palm_trunk), 0.012, is_bio_stalk) * bump_fade;
+                                    NORMAL = normalize(det_abs * n_base - surf_grad * ss_amp);
+                                }
+                            }
+                        }
 
                         float furrow01 = clamp(h0, 0.0, 1.0);
                         float cavity_shade = mix(mix(0.68, 1.22, furrow01), mix(0.84, 1.10, furrow01), is_bio_stalk);
@@ -175,7 +203,7 @@ public partial class MainWorld
                         // NZ Nikau palm weathered fibrous collar highlights & pithy dark collar crevices + seasonal dry sheath tint
                         bark_col = mix(bark_col, bark_col * vec3(1.18, 1.12, 1.02) + vec3(0.04, 0.03, 0.02), palm_lip * (1.0 - is_bio_stalk) * 0.52);
                         bark_col = mix(bark_col, bark_col * vec3(0.42, 0.34, 0.25), palm_crevice * (1.0 - is_bio_stalk) * 0.78);
-                        float brown_w = v_season_brown * mix(0.45, 0.85, w_palm_trunk) * (1.0 - is_bio_stalk);
+                        float brown_w = season_brown * mix(0.45, 0.85, w_palm_trunk) * (1.0 - is_bio_stalk);
                         bark_col = mix(bark_col, vec3(0.46, 0.33, 0.18) * cavity_shade, brown_w);
                         ALBEDO = bark_col;
                         EMISSION = COLOR.rgb * (0.14 * is_bio_stalk * (0.65 + 0.35 * furrow01));
