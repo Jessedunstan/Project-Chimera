@@ -54,7 +54,8 @@
 - *(Global `goal-packs`: `THRIFT`, `RESEARCH`, `CONVERGE`, `WEB-CRAFT`, `FORENSICS`.)*
 
 ## 6. Token-Thrift (COMMANDER)
-- Follow [docs/COMMANDER_TOKEN_PROTOCOL.md](docs/COMMANDER_TOKEN_PROTOCOL.md): Commander dispatches (`flash` workers, retire at 60 steps/80k ctx); no whole-file `read_file` on `MainWorld*.cs` or Core files >300 lines (use `scripts/read_symbol.ps1` / `chimera_symbol_map.ps1`); run long commands via `scripts/run_capped.ps1`.
-- **Test Separation Law:** Whoever designs a test/canary never runs or is graded by it; workers never author their own acceptance checks (see global Invariant VI, tools/SpanIndex).
+- Follow [docs/COMMANDER_TOKEN_PROTOCOL.md](docs/COMMANDER_TOKEN_PROTOCOL.md): `flash` workers, retire at 60 steps/80k ctx; `scripts/read_symbol.ps1`/`chimera_symbol_map.ps1` for >300L files; `scripts/run_capped.ps1`.
+- **Test Separation Law:** Author never writes/grades own acceptance tests (Invariant VI, tools/SpanIndex).
 
-- **Law XV (Test-Before-Done):** Never report anything done until YOU personally run and exercise it end-to-end this turn (real entrypoint/UI/output). If untested, state 'UNTESTED'.
+- **Law XV (Test-Before-Done):** Never report done until exercised end-to-end this turn (else 'UNTESTED').
+- **R&D Breakthrough Logging Mandate:** Every R&D graphics, shader, performance, or simulation breakthrough MUST be logged as a `[REQ-*]` checklist item in `docs/requirements/REQ_*.md` + `scripts/audit_requirements_watchdog.ps1` (Tenet VII) before handoff.

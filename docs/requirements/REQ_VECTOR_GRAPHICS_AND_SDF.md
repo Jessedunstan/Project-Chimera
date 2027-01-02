@@ -35,5 +35,5 @@
 ## Verification Checklist
 - [x] **[REQ-VEC-01]** Analytical/low-res hidden SDF primitives (spheres/capsules/local SDFs) for cloth, hair, mud/snow deformation in Core/Presentation.
 - [x] **[REQ-VEC-02]** SDF proximity ground-contact blending and soft contact shadows in terrain/prop shaders.
-- [x] **[REQ-VEC-03]** MSDF pipeline (`heraldry.py` / MSDF shaders) wired for diegetic world text, signage, runes, and crisp UI icons.
-- [x] **[REQ-VEC-04]** Parametric vector/SDF living anatomy, muscle/tendon flex, and dynamic cuts with xUnit coverage.
+- [x] **[REQ-VEC-03]** MSDF pipeline (`heraldry.py` / `MsdfDiegeticRenderer.cs` / `msdf_diegetic.gdshader`) wired for diegetic world text, signage, runes, and crisp UI icons.
+- [x] **[REQ-VEC-04]** Parametric vector/SDF living anatomy (`VectorAnatomySdfEngine.cs` / `MainWorld.AnatomySdf.cs`), muscle/tendon flex, and dynamic cuts with xUnit coverage.

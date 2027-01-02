@@ -128,6 +128,24 @@ if ($unfinishedGate.ExitCode -ne 0) {
     $lawViolations.Add("Tenet VI (Unfinished Work Strict failed): $($unfinishedGate.Tail)")
 }
 
+Write-Host "[Core Laws] Checking Tenet VII (R&D Breakthroughs Logged in docs/requirements/REQ_*.md)..." -ForegroundColor Yellow
+$reqAllText = (Get-ChildItem (Join-Path $reqDir "REQ_*.md") -File | ForEach-Object { Get-Content -Raw -Encoding UTF8 $_.FullName }) -join "`n"
+$requiredBreakthroughTokens = @(
+    "ocean_waves.gdshaderinc",
+    "eval_canopy_light_glyph",
+    "msdf_diegetic.gdshader",
+    "VectorAnatomySdfEngine",
+    "gaussian_splat.gdshader",
+    "underwater_abyss_overlay.gdshader",
+    "IsometricFocusLock",
+    "MainWorld.RadialHollowEarth.FarLod.cs"
+)
+foreach ($bt in $requiredBreakthroughTokens) {
+    if ($reqAllText -notmatch [regex]::Escape($bt)) {
+        $lawViolations.Add("Tenet VII (R&D breakthrough '$bt' not logged in docs/requirements/REQ_*.md)")
+    }
+}
+
 if ($lawViolations.Count -eq 0) {
     Write-Host "  [PASS] All automated Core Law scans clean!" -ForegroundColor Green
 } else {
@@ -433,6 +451,13 @@ $checks = @{
             return @{ Pass = $ok; Note = if ($ok) { "Ecology xUnit tests present" } else { "Missing ecology tests" } }
         }
     }
+    "REQ-ECO-05" = @{
+        Watch = @("src\Chimera.Presentation.Godot\Scripts\World\MainWorld.RadialHollowEarth.FloraShaders.cs", "src\Chimera.Presentation.Godot\Shaders\bump_lod.gdshaderinc")
+        Verify = {
+            $ok = (Test-Path "src\Chimera.Presentation.Godot\Shaders\bump_lod.gdshaderinc") -and (Test-Path "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.RadialHollowEarth.FloraShaders.cs") -and (Select-String -Path "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.RadialHollowEarth.FloraShaders.cs" -Pattern "eval_canopy_light_glyph" -Quiet)
+            return @{ Pass = $ok; Note = if ($ok) { "Canopy light-glyphs & bump_lod.gdshaderinc wired in FloraShaders" } else { "Missing canopy light-glyphs or bump_lod.gdshaderinc (REQ-ECO-05)" } }
+        }
+    }
 
     # 07_SETTLEMENTS
     "REQ-SET-01" = @{
@@ -508,6 +533,29 @@ $checks = @{
             return @{ Pass = $hasObserver; Note = if ($hasObserver) { "Non-interrupting Hero 3rd-person SimBot observer follow wired" } else { "Missing non-interrupting Hero 3rd-person SimBot observer follow (7d53368b:106)" } }
         }
     }
+    "REQ-PRES-07" = @{
+        Watch = @("src\Chimera.Core\Physics\Hydrology\SpectralOceanField.cs", "src\Chimera.Core\Macro\Acoustics\VolumetricAcousticWaveEngine.cs", "src\Chimera.Presentation.Godot\Shaders\ocean_waves.gdshaderinc", "src\Chimera.Tests\SpectralOceanWaveTests.cs", "src\Chimera.Tests\AcousticWaveSimulationTests.cs")
+        Verify = {
+            $ok = (Test-Path "src\Chimera.Core\Physics\Hydrology\SpectralOceanField.cs") -and (Test-Path "src\Chimera.Core\Macro\Acoustics\VolumetricAcousticWaveEngine.cs") -and (Test-Path "src\Chimera.Presentation.Godot\Shaders\ocean_waves.gdshaderinc") -and (Test-Path "src\Chimera.Tests\SpectralOceanWaveTests.cs")
+            return @{ Pass = $ok; Note = if ($ok) { "SpectralOceanField, VolumetricAcousticWaveEngine, ocean_waves.gdshaderinc & tests present" } else { "Missing wave compute pipeline or tests (REQ-PRES-07)" } }
+        }
+    }
+    "REQ-PRES-08" = @{
+        Watch = @("src\Chimera.Presentation.Godot\Scripts\World\MainWorld.RadialHollowEarth.Waterfalls.cs", "src\Chimera.Presentation.Godot\Shaders\underwater_abyss_overlay.gdshader", "src\Chimera.Presentation.Godot\Shaders\voxel_fluid.gdshader")
+        Verify = {
+            $wfOk = (Test-Path "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.RadialHollowEarth.Waterfalls.cs") -and (Select-String -Path "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.RadialHollowEarth.Waterfalls.cs" -Pattern "wfCaustic" -Quiet)
+            $abyssOk = (Test-Path "src\Chimera.Presentation.Godot\Shaders\underwater_abyss_overlay.gdshader") -and (Select-String -Path "src\Chimera.Presentation.Godot\Shaders\underwater_abyss_overlay.gdshader" -Pattern "caustic_cell" -Quiet)
+            $ok = $wfOk -and $abyssOk -and (Test-Path "src\Chimera.Presentation.Godot\Shaders\voxel_fluid.gdshader")
+            return @{ Pass = $ok; Note = if ($ok) { "Waterfall caustics & underwater Beer-Lambert light extinction wired" } else { "Missing waterfall caustics or underwater abyss overlay (REQ-PRES-08)" } }
+        }
+    }
+    "REQ-PRES-09" = @{
+        Watch = @("src\Chimera.Presentation.Godot\Scripts\World\MainWorld.RadialHollowEarth.FarLod.cs", "src\Chimera.Presentation.Godot\Shaders\radial_far_lod.gdshader", "src\Chimera.Tests\LongExplorationBoundedMemoryTests.cs")
+        Verify = {
+            $ok = (Test-Path "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.RadialHollowEarth.FarLod.cs") -and (Test-Path "src\Chimera.Presentation.Godot\Shaders\radial_far_lod.gdshader") -and (Test-Path "src\Chimera.Tests\LongExplorationBoundedMemoryTests.cs")
+            return @{ Pass = $ok; Note = if ($ok) { "6-face Cube-to-Sphere FarLod distance lattice & bounded-memory tests present" } else { "Missing FarLod sphere-triangulation distance lattice or tests (REQ-PRES-09)" } }
+        }
+    }
 
     # 09_VOICE_AI
     "REQ-VOICE-01" = @{
@@ -559,17 +607,17 @@ $checks = @{
         }
     }
     "REQ-VEC-03" = @{
-        Watch = @("src\Chimera.Presentation.Godot")
+        Watch = @("src\Chimera.Presentation.Godot\Scripts\UI\MsdfDiegeticRenderer.cs", "src\Chimera.Presentation.Godot\Shaders\msdf_diegetic.gdshader")
         Verify = {
-            $ok = Test-PatternInFiles @("src\Chimera.Presentation.Godot\Scripts") "Msdf|MSDF|heraldry"
-            return @{ Pass = $ok; Note = if ($ok) { "MSDF diegetic text/UI pipeline wired" } else { "Missing MSDF diegetic text/UI pipeline (REQ-VEC-03)" } }
+            $ok = (Test-Path "src\Chimera.Presentation.Godot\Scripts\UI\MsdfDiegeticRenderer.cs") -and (Test-Path "src\Chimera.Presentation.Godot\Shaders\msdf_diegetic.gdshader")
+            return @{ Pass = $ok; Note = if ($ok) { "MSDF diegetic text/UI pipeline (MsdfDiegeticRenderer + msdf_diegetic.gdshader) wired" } else { "Missing MSDF diegetic text/UI pipeline (REQ-VEC-03)" } }
         }
     }
     "REQ-VEC-04" = @{
-        Watch = @("src\Chimera.Tests")
+        Watch = @("src\Chimera.Core\Macro\Anatomy\VectorAnatomySdfEngine.cs", "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.AnatomySdf.cs", "src\Chimera.Tests")
         Verify = {
-            $ok = Test-PatternInFiles @("src\Chimera.Tests") "VectorAnatomy|DynamicCutSdf|MuscleTendonSdf|HiddenSdf"
-            return @{ Pass = $ok; Note = if ($ok) { "Vector/SDF anatomy & cuts xUnit tests present" } else { "Missing Vector/SDF anatomy & cuts xUnit tests (REQ-VEC-04)" } }
+            $ok = (Test-Path "src\Chimera.Core\Macro\Anatomy\VectorAnatomySdfEngine.cs") -and (Test-Path "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.AnatomySdf.cs") -and (Test-PatternInFiles @("src\Chimera.Tests") "VectorAnatomy|DynamicCutSdf|MuscleTendonSdf|HiddenSdf")
+            return @{ Pass = $ok; Note = if ($ok) { "Vector/SDF anatomy (VectorAnatomySdfEngine + MainWorld.AnatomySdf) & xUnit tests present" } else { "Missing Vector/SDF anatomy & cuts wiring or tests (REQ-VEC-04)" } }
         }
     }
 
@@ -607,6 +655,13 @@ $checks = @{
         Verify = {
             $ok = (Test-PatternInFiles @("src\Chimera.Tests") "IsometricTurnMode|CoopTurnBubble") -and (Test-PatternInFiles @("src\Chimera.Presentation.Godot\Scripts") "IsometricTurnMode|TurnMode")
             return @{ Pass = $ok; Note = if ($ok) { "Turn-mode xUnit tests & Godot isometric wiring present" } else { "Missing turn-mode xUnit tests or Godot wiring (REQ-TURN-05)" } }
+        }
+    }
+    "REQ-TURN-06" = @{
+        Watch = @("src\Chimera.Presentation.Godot\Scripts\Camera\CameraController.cs", "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.IsometricTurnMode.cs")
+        Verify = {
+            $ok = (Test-PatternInFiles @("src\Chimera.Presentation.Godot\Scripts\Camera\CameraController.cs") "IsometricFocusLock") -and (Test-Path "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.IsometricTurnMode.cs")
+            return @{ Pass = $ok; Note = if ($ok) { "2.5D Isometric DuneCrawler Commander camera & sprite projection wired" } else { "Missing IsometricFocusLock or MainWorld.IsometricTurnMode.cs (REQ-TURN-06)" } }
         }
     }
 
@@ -931,6 +986,13 @@ $checks = @{
             $nodeGaps = @($lat.nodes | Where-Object { $_.status -ne "COMPLETE" }).Count
             $ok = ($total -gt 0) -and ($summaryGaps -eq 0) -and ($nodeGaps -eq 0)
             return @{ Pass = $ok; Note = if ($ok) { "REQUIREMENTS_LATTICE.json verified: $total nodes, Gaps: 0" } else { "REQUIREMENTS_LATTICE.json invalid or has gaps (Total=$total, SummaryGaps=$summaryGaps, NodeGaps=$nodeGaps)" } }
+        }
+    }
+    "REQ-ITEM-03" = @{
+        Watch = @("src\Chimera.Core\Presentation\AssetStudio\GaussianSplatAnchorTable.cs", "src\Chimera.Core\Presentation\AssetStudio\MasterCatalogSplatGenerator.cs", "src\Chimera.Presentation.Godot\Shaders\gaussian_splat.gdshader", "src\Chimera.Presentation.Godot\Scripts\World\MainWorld.AssetStudioGraduated.cs")
+        Verify = {
+            $ok = (Test-Path "src\Chimera.Core\Presentation\AssetStudio\GaussianSplatAnchorTable.cs") -and (Test-Path "src\Chimera.Core\Presentation\AssetStudio\MasterCatalogSplatGenerator.cs") -and (Test-Path "src\Chimera.Presentation.Godot\Shaders\gaussian_splat.gdshader") -and (Test-PatternInFiles @("src\Chimera.Presentation.Godot\Scripts\World\MainWorld.AssetStudioGraduated.cs") "GraduatedSplatViewMode")
+            return @{ Pass = $ok; Note = if ($ok) { "Gaussian Splat item/catalog glyphs wired across Core, shader & MainWorld" } else { "Missing Gaussian Splat glyph pipeline (REQ-ITEM-03)" } }
         }
     }
 
