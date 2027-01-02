@@ -113,6 +113,7 @@ public partial class MainWorld
                         !TryStepHeroInGraduatedProvingGrounds(in intent, ref _heroKinematicBody) &&
                         !TryStepHeroInManaBossArena(in intent, ref _heroKinematicBody))
                     {
+                        intent = FilterOverworldHeroSuperJumpStep(in intent, ref _heroKinematicBody, (float)delta);
                         AabbVoxelCollider.Step(_voxelWorld, ref _heroKinematicBody, in intent, _stratigraphy, carriedMalachorMassKg: carriedMalachorKg, liftMalachorMassKg: ComputeMalachorLiftKg());
                     }
                     ResolveHeroPlatformAndEntityCollisions(in fate);

@@ -38,10 +38,7 @@ public partial class MainWorld
         {
             ToggleEmbodiedHeroVisibility(false);
         }
-        if (!IsRadialHollowEarthActive)
-        {
-            UpdateElementalMagicPresentation(in _latestElementalMagicSnapshot);
-        }
+        UpdateElementalMagicPresentation(in _latestElementalMagicSnapshot);
         t = MarkFrameSection(FrameSection.SnapshotPresenters, t);
         if (!IsRadialHollowEarthActive)
         {
@@ -200,10 +197,21 @@ public partial class MainWorld
                 var hVel = new global::Godot.Vector3(_heroKinematicBody.Velocity.X, _heroKinematicBody.Velocity.Y, _heroKinematicBody.Velocity.Z);
                 _fluidVfxSite.UpdateFrame((float)delta, hPos, hVel, _heroKinematicBody.IsGrounded, 80.0f, _voxelWorld, _activeFluidVfxSiteId);
             }
-            UpdateGlobalSpellOrbs((float)delta);
             UpdateCollectorOrbPresentation();
             t = MarkFrameSection(FrameSection.HeroFluidAndCaveIn, t);
         }
+        else
+        {
+            if (_globalSpellOrbsInstance != null && IsInstanceValid(_globalSpellOrbsInstance))
+            {
+                _globalSpellOrbsInstance.Visible = true;
+            }
+            if (_arcaneParticleEmitter != null && IsInstanceValid(_arcaneParticleEmitter))
+            {
+                _arcaneParticleEmitter.Visible = true;
+            }
+        }
+        UpdateGlobalSpellOrbs((float)delta);
         UpdateCutawayAndSlice();
         t = MarkFrameSection(FrameSection.CutawayAndSlice, t);
         UpdateWeatherParticles();

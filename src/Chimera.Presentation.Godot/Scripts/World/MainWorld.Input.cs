@@ -1,5 +1,7 @@
+using System;
 using Godot;
 using Chimera.Core.Macro.Items;
+using Chimera.Core.Physics;
 using Chimera.Core.Voxels;
 using Chimera.Presentation.Godot.Camera;
 using Chimera.Presentation.Godot.Voxel;
@@ -22,6 +24,11 @@ public partial class MainWorld
         HandleSimBotObserverExitOnMovementInput(@event);
 
         if (TryHandleGlobalShortcutInput(@event))
+        {
+            return;
+        }
+
+        if (TryHandleHeroSuperJumpInput(@event))
         {
             return;
         }
@@ -75,7 +82,10 @@ public partial class MainWorld
                     return;
                 }
 
-                if (TryHandleRadialHollowEarthMouseInput(mb, cam))
+                bool hollowArcaneRightClick = IsRadialHollowEarthActive &&
+                    mb.ButtonIndex == MouseButton.Right &&
+                    (_arcaneHotbarController?.IsArcaneModeActive == true);
+                if (!hollowArcaneRightClick && TryHandleRadialHollowEarthMouseInput(mb, cam))
                 {
                     GetViewport().SetInputAsHandled();
                     return;
@@ -103,6 +113,11 @@ public partial class MainWorld
                     _heroArm?.TriggerSwing(0.18f);
 
                     if (TryHandleArcaneSpellCastInput(origin, dir))
+                    {
+                        return;
+                    }
+
+                    if (IsRadialHollowEarthActive)
                     {
                         return;
                     }
@@ -271,5 +286,170 @@ public partial class MainWorld
         _miningOverlay?.SetSliceY(_currentSliceY);
         _voxelPresentation?.UpdateSliceCap(_currentSliceY, _cameraController.CommanderTarget);
         GD.Print($"[Chimera.Slice] Active Z-Slice adjusted to Y = {(_currentSliceY >= VoxelSliceCapRenderer.SliceDisabledSentinel ? "Uncapped" : $"{_currentSliceY:F1}m")} (delta: {delta:F1}).");
+    }
+
+    // --- 1-Minute Charged Super-Jump Self-Spell (Aether-Vault) Input Hooks ---
+
+    private bool _overworldSuperJumpPolledInPhysics;
+    private bool _overworldSuperJumpFallbackCharging;
+    private ulong _overworldSuperJumpChargeStartMsec;
+
+    public bool IsHeroSuperJumpBuffActive => GetHeroSuperJumpState().IsActive;
+
+    public float HeroSuperJumpBuffRemainingSeconds => GetHeroSuperJumpState().RemainingSeconds;
+
+    public bool IsHeroSuperJumpCharging => GetHeroSuperJumpState().IsCharging || _overworldSuperJumpFallbackCharging;
+
+    public float HeroSuperJumpCharge01 => GetHeroSuperJumpState().ChargeRatio;
+
+    public bool IsHeroSuperJumpFallDampingActive => GetHeroSuperJumpState().IsLandingCushionActive;
+
+    /// <summary>
+    /// Activates or refreshes the 1-minute Charged Super-Jump self-spell buff (<c>Aether-Vault</c>).
+    /// </summary>
+    public void ActivateHeroSuperJumpBuff(float durationSeconds = SuperJumpBuffEngine.DefaultDurationSeconds)
+    {
+        ActivateHeroAetherVault(durationSeconds);
+    }
+
+    /// <summary>
+    /// Overworld 60Hz integration hook for <c>MainWorld.HeroPhysics.cs</c>:
+    /// delegates directly to <see cref="StepHeroSuperJump"/> (<c>MainWorld.Spells.cs</c>) to
+    /// suppress normal jump while charging, launch skyward along +Y on release, and damp falls.
+    /// </summary>
+    public KinematicInput FilterOverworldHeroSuperJumpStep(
+        in KinematicInput intent,
+        ref KinematicBodyState body,
+        float dtSeconds)
+    {
+        _overworldSuperJumpPolledInPhysics = true;
+        _overworldSuperJumpFallbackCharging = false;
+
+        SuperJumpStepResult res = StepHeroSuperJump(
+            dtSeconds,
+            intent.Jump && !_heroSubmersion.IsSubmerged,
+            body.IsGrounded,
+            body.Position,
+            ref body.Velocity,
+            intent.Gravity,
+            intent.JumpVelocity,
+            useRadialGravity: false);
+
+        if (res.ShouldLaunch)
+        {
+            body.Flags &= ~KinematicCollisionFlags.Grounded;
+        }
+
+        if (!res.SuppressNormalJump)
+        {
+            return intent;
+        }
+
+        return new KinematicInput(
+            moveDirection: intent.MoveDirection,
+            jump: false,
+            dive: intent.Dive,
+            moveSpeed: intent.MoveSpeed,
+            jumpVelocity: intent.JumpVelocity,
+            gravity: intent.Gravity,
+            terminalVelocity: intent.TerminalVelocity);
+    }
+
+    /// <summary>
+    /// Fallback Overworld _UnhandledInput Space press/release hook when <see cref="FilterOverworldHeroSuperJumpStep"/>
+    /// is not yet driven by _PhysicsProcess.
+    /// </summary>
+    private bool TryHandleHeroSuperJumpInput(InputEvent @event)
+    {
+        if (IsRadialHollowEarthActive || _overworldSuperJumpPolledInPhysics)
+        {
+            return false;
+        }
+
+        if (@event is not InputEventKey key || key.Keycode != Key.Space)
+        {
+            return false;
+        }
+
+        if (_cameraController == null ||
+            _cameraController.Mode != CameraMode.HeroFirstPerson ||
+            _cameraController.IsUiModalOpen ||
+            _isPaused)
+        {
+            return false;
+        }
+
+        float baseJumpSpeed = _cameraController.HeroJumpVelocity;
+
+        if (key.Pressed && !key.Echo)
+        {
+            var sj = GetHeroSuperJumpState();
+            if (sj.IsActive &&
+                !_overworldSuperJumpFallbackCharging &&
+                _heroKinematicBody.IsGrounded &&
+                !_heroSubmersion.IsSubmerged)
+            {
+                _overworldSuperJumpFallbackCharging = true;
+                _overworldSuperJumpChargeStartMsec = Time.GetTicksMsec();
+                lock (_heroInputLock)
+                {
+                    StepHeroSuperJump(
+                        1.0f / 60.0f,
+                        jumpHeld: true,
+                        isGrounded: true,
+                        _heroKinematicBody.Position,
+                        ref _heroKinematicBody.Velocity,
+                        CameraController.DefaultGravity,
+                        baseJumpSpeed,
+                        useRadialGravity: false);
+                }
+            }
+            return false;
+        }
+
+        if (!key.Pressed && _overworldSuperJumpFallbackCharging)
+        {
+            _overworldSuperJumpFallbackCharging = false;
+            float elapsedSec = Math.Clamp(
+                (Time.GetTicksMsec() - _overworldSuperJumpChargeStartMsec) / 1000.0f,
+                1.0f / 60.0f,
+                SuperJumpBuffEngine.DefaultChargeDurationSeconds);
+
+            lock (_heroInputLock)
+            {
+                float remaining = elapsedSec;
+                while (remaining > 1e-4f)
+                {
+                    float stepDt = MathF.Min(0.1f, remaining);
+                    StepHeroSuperJump(
+                        stepDt,
+                        jumpHeld: true,
+                        isGrounded: _heroKinematicBody.IsGrounded,
+                        _heroKinematicBody.Position,
+                        ref _heroKinematicBody.Velocity,
+                        CameraController.DefaultGravity,
+                        baseJumpSpeed,
+                        useRadialGravity: false);
+                    remaining -= stepDt;
+                }
+
+                SuperJumpStepResult releaseRes = StepHeroSuperJump(
+                    1.0f / 60.0f,
+                    jumpHeld: false,
+                    isGrounded: _heroKinematicBody.IsGrounded,
+                    _heroKinematicBody.Position,
+                    ref _heroKinematicBody.Velocity,
+                    CameraController.DefaultGravity,
+                    baseJumpSpeed,
+                    useRadialGravity: false);
+
+                if (releaseRes.ShouldLaunch)
+                {
+                    _heroKinematicBody.Flags &= ~KinematicCollisionFlags.Grounded;
+                }
+            }
+        }
+
+        return false;
     }
 }

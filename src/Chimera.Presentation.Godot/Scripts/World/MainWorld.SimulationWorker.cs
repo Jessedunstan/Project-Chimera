@@ -123,6 +123,7 @@ public partial class MainWorld
                     long radialTickStart = BeginWorkerTick();
                     ServiceHeroInventoryOnWorker();
                     StepRadialHollowEarth(microTick);
+                    StepPhysicalSpellsOnWorker();
                     EndWorkerTick(radialTickStart);
                     continue;
                 }

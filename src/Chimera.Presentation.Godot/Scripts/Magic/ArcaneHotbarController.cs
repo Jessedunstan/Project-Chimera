@@ -14,6 +14,7 @@ namespace Chimera.Presentation.Godot.Magic;
 public partial class ArcaneHotbarController : Control
 {
     public const int SpellSlotCount = 9;
+    public const int AetherVaultSlotIndex = 8;
 
     public record SpellSlotInfo(string Name, string Description, SpellTensorDescriptor Tensor);
 
@@ -23,6 +24,9 @@ public partial class ArcaneHotbarController : Control
 
     private bool _isArcaneModeActive = false;
     private int _activeSpellIndex = 0; // 0..8
+    private bool _aetherVaultActive;
+    private int _aetherVaultTenthsRemaining = -1;
+    private int _aetherVaultChargePct = -1;
 
     // UI Overlay elements
     private PanelContainer _arcanePanel = null!;
@@ -46,6 +50,44 @@ public partial class ArcaneHotbarController : Control
     public int ActiveSpellNumber => _activeSpellIndex + 1;
     public int ActiveSpellIndex => _activeSpellIndex;
     public ref readonly SpellTensorDescriptor ActiveSpellTensor => ref _spells[_activeSpellIndex];
+    public string ActiveSpellName => _spellNames[_activeSpellIndex];
+    public bool IsActiveSpellAetherVault => IsAetherVaultTensor(in _spells[_activeSpellIndex]);
+
+    public static SpellTensorDescriptor CreateAetherVaultTensor()
+    {
+        return new SpellTensorDescriptor
+        {
+            SubstanceCore = MagicSubstanceCore.Force,
+            SourceDiscipline = MagicSourceDiscipline.PlanarConjuration,
+            VectorShape = MagicVectorShape.CollimatedBeam,
+            CascadeCount = 1,
+            MassFlowRateKgPerSec = 10.0f,
+            MuzzleVelocityMps = 28.0f,
+            DispersionRatio = 0.05f,
+            AreaOfEffectRadiusM = 2.5f,
+            TemperatureKelvin = 298.0f,
+            FrictionModifier = 1.0f,
+            BrittlenessModifier = 1.0f,
+            GravityTensorFactor = -1.5f,
+            AcousticDampeningRatio = 0.2f,
+            DestructiveYieldOverpressureKpa = 0.0f,
+            BallisticDropRatio = 0.0f,
+            BaseManaCost = 18.0f,
+            BaseStaminaCost = 4.0f
+        };
+    }
+
+    public static bool IsAetherVaultTensor(in SpellTensorDescriptor tensor)
+    {
+        return tensor.SubstanceCore == MagicSubstanceCore.Force &&
+               tensor.GravityTensorFactor < 0.0f &&
+               tensor.DestructiveYieldOverpressureKpa < 100.0f;
+    }
+
+    public string GetSpellName(int slotIndex)
+    {
+        return slotIndex >= 0 && slotIndex < SpellSlotCount ? _spellNames[slotIndex] : string.Empty;
+    }
 
     public override void _Ready()
     {
@@ -97,28 +139,10 @@ public partial class ArcaneHotbarController : Control
         _spellNames[7] = "Void Singularity";
         _spellDescriptions[7] = "Gravitational black hole vortex; implodes and disintegrates matter into the vacuum void.";
 
-        // Slot 9: Terra Barrier Manifestation (Instant granite barrier)
-        _spells[8] = new SpellTensorDescriptor
-        {
-            SubstanceCore = MagicSubstanceCore.Granite,
-            SourceDiscipline = MagicSourceDiscipline.PlanarConjuration,
-            VectorShape = MagicVectorShape.CollimatedBeam,
-            CascadeCount = 1,
-            MassFlowRateKgPerSec = 20.0f,
-            MuzzleVelocityMps = 15.0f,
-            DispersionRatio = 0.1f,
-            AreaOfEffectRadiusM = 1.5f,
-            TemperatureKelvin = 295.0f,
-            FrictionModifier = 1.0f,
-            BrittlenessModifier = 1.0f,
-            GravityTensorFactor = 1.0f,
-            DestructiveYieldOverpressureKpa = 0.0f,
-            BallisticDropRatio = 0.0f,
-            BaseManaCost = 14.0f,
-            BaseStaminaCost = 5.0f
-        };
-        _spellNames[8] = "Terra Barrier";
-        _spellDescriptions[8] = "Manifests a solid granite megalith barrier directly in front of the caster.";
+        // Slot 9: Aether-Vault (1-Minute Charged Super-Jump Self-Spell)
+        _spells[8] = CreateAetherVaultTensor();
+        _spellNames[8] = "Aether-Vault";
+        _spellDescriptions[8] = "60s Skyward Leap enchantment: hold Jump to charge impulse, release to vault skyward with safe landing cushion.";
     }
 
     private void BuildArcaneHud()
@@ -128,7 +152,7 @@ public partial class ArcaneHotbarController : Control
         AnchorTop = 1.0f;
         AnchorBottom = 1.0f;
 
-        float totalW = SpellSlotCount * 56f + (SpellSlotCount - 1) * 4f;
+        float totalW = SpellSlotCount * 64f + (SpellSlotCount - 1) * 4f;
         OffsetLeft = -totalW / 2f;
         OffsetRight = totalW / 2f;
         OffsetTop = -96f;
@@ -191,7 +215,7 @@ public partial class ArcaneHotbarController : Control
         {
             var p = new PanelContainer
             {
-                CustomMinimumSize = new Vector2(52, 38),
+                CustomMinimumSize = new Vector2(60, 38),
                 MouseFilter = MouseFilterEnum.Ignore
             };
 
@@ -349,6 +373,26 @@ public partial class ArcaneHotbarController : Control
         }
     }
 
+    public void UpdateAetherVaultBuffStatus(bool isActive, float remainingSeconds, float chargeRatio)
+    {
+        int tenths = isActive ? Math.Max(0, (int)MathF.Ceiling(remainingSeconds * 10.0f)) : 0;
+        int pct = isActive ? Math.Clamp((int)MathF.Round(chargeRatio * 100.0f), 0, 100) : 0;
+        if (isActive == _aetherVaultActive &&
+            tenths == _aetherVaultTenthsRemaining &&
+            pct == _aetherVaultChargePct)
+        {
+            return;
+        }
+
+        _aetherVaultActive = isActive;
+        _aetherVaultTenthsRemaining = tenths;
+        _aetherVaultChargePct = pct;
+        if (_isArcaneModeActive && _telemetryLabel != null)
+        {
+            UpdateTelemetryText();
+        }
+    }
+
     private void UpdateHudVisuals()
     {
         for (int i = 0; i < SpellSlotCount; i++)
@@ -372,23 +416,43 @@ public partial class ArcaneHotbarController : Control
         }
 
         ref readonly var active = ref _spells[_activeSpellIndex];
-        var tel = ContinuousMagicSliderEngine.EvaluateTick(in active, 293.15f, 0.70f, 1f / 60f);
-        ContinuousMagicSliderEngine.CalculateResourceCosts(in active, out float mana, out float stam);
-
-        Color runeColor = active.SubstanceCore switch
-        {
-            MagicSubstanceCore.Water => new Color(0.2f, 0.7f, 1.0f),
-            MagicSubstanceCore.Magma => new Color(1.0f, 0.35f, 0.1f),
-            MagicSubstanceCore.Steam => new Color(0.9f, 0.9f, 1.0f),
-            MagicSubstanceCore.Granite => new Color(0.8f, 0.65f, 0.45f),
-            MagicSubstanceCore.Lightning => new Color(1.0f, 0.95f, 0.3f),
-            MagicSubstanceCore.Void => new Color(0.7f, 0.2f, 0.9f),
-            _ => new Color(0.7f, 0.4f, 1.0f)
-        };
+        Color runeColor = IsAetherVaultTensor(in active)
+            ? new Color(0.35f, 0.92f, 1.0f)
+            : active.SubstanceCore switch
+            {
+                MagicSubstanceCore.Water => new Color(0.2f, 0.7f, 1.0f),
+                MagicSubstanceCore.Magma => new Color(1.0f, 0.35f, 0.1f),
+                MagicSubstanceCore.Steam => new Color(0.9f, 0.9f, 1.0f),
+                MagicSubstanceCore.Granite => new Color(0.8f, 0.65f, 0.45f),
+                MagicSubstanceCore.Lightning => new Color(1.0f, 0.95f, 0.3f),
+                MagicSubstanceCore.Void => new Color(0.7f, 0.2f, 0.9f),
+                _ => new Color(0.7f, 0.4f, 1.0f)
+            };
 
         if (_runicMaterial != null) _runicMaterial.AlbedoColor = runeColor;
         if (_runicGlowLight != null) _runicGlowLight.LightColor = runeColor;
 
-        _telemetryLabel.Text = $"[{ActiveSpellNumber}: {_spellNames[_activeSpellIndex]}] {active.SubstanceCore} ({active.SourceDiscipline}) | Temp: {active.TemperatureKelvin:F0}K ({tel.PhaseState}) | Vel: {active.MuzzleVelocityMps:F0}m/s | Thrust: {tel.KineticThrustNewtons:F0}N | Mana: {mana:F1} | Stam: {stam:F1}";
+        UpdateTelemetryText();
+    }
+
+    private void UpdateTelemetryText()
+    {
+        ref readonly var active = ref _spells[_activeSpellIndex];
+        var tel = ContinuousMagicSliderEngine.EvaluateTick(in active, 293.15f, 0.70f, 1f / 60f);
+        ContinuousMagicSliderEngine.CalculateResourceCosts(in active, out float mana, out float stam);
+
+        if (IsAetherVaultTensor(in active))
+        {
+            string status = _aetherVaultActive
+                ? $"ACTIVE {_aetherVaultTenthsRemaining * 0.1f:F1}s | Charge: {_aetherVaultChargePct}%"
+                : "Self-Enchantment (60s) | Hold [Space] to Charge Leap, Release to Vault";
+            _telemetryLabel.Text = $"[{ActiveSpellNumber}: {_spellNames[_activeSpellIndex]}] {status} | Feather-Fall Cushion | Mana: {mana:F1} | Stam: {stam:F1}";
+            return;
+        }
+
+        string buffSuffix = _aetherVaultActive
+            ? $" | Aether-Vault: {_aetherVaultTenthsRemaining * 0.1f:F1}s ({_aetherVaultChargePct}%)"
+            : string.Empty;
+        _telemetryLabel.Text = $"[{ActiveSpellNumber}: {_spellNames[_activeSpellIndex]}] {active.SubstanceCore} ({active.SourceDiscipline}) | Temp: {active.TemperatureKelvin:F0}K ({tel.PhaseState}) | Vel: {active.MuzzleVelocityMps:F0}m/s | Thrust: {tel.KineticThrustNewtons:F0}N | Mana: {mana:F1} | Stam: {stam:F1}{buffSuffix}";
     }
 }

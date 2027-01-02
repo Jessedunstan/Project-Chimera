@@ -43,13 +43,83 @@ public partial class MainWorld
     private readonly ActiveSpellProjectile[] _publishedSpellProjectiles = new ActiveSpellProjectile[PhysicalSpellEngine.MaxActiveProjectiles];
     private readonly ActiveSpellProjectile[] _renderSpellProjectilesScratch = new ActiveSpellProjectile[PhysicalSpellEngine.MaxActiveProjectiles];
     private readonly object _spellSnapshotLock = new();
+    private readonly object _superJumpLock = new();
+    private SuperJumpBuffState _publishedSuperJumpState = new() { FallDamageMultiplier = 1.0f };
 
     private MultiMeshInstance3D? _globalSpellOrbsInstance;
     private MultiMesh? _globalSpellOrbsMultiMesh;
     private float _globalSpellOrbPulseTime;
 
+    public void ActivateHeroAetherVault(float durationSeconds = SuperJumpBuffEngine.DefaultDurationSeconds)
+    {
+        lock (_superJumpLock)
+        {
+            _physicalSpellEngine.ActivateHeroSuperJump(durationSeconds);
+            _publishedSuperJumpState = _physicalSpellEngine.HeroSuperJumpBuff;
+        }
+    }
+
+    public SuperJumpBuffState GetHeroSuperJumpState()
+    {
+        lock (_superJumpLock)
+        {
+            return _publishedSuperJumpState;
+        }
+    }
+
+    public float GetHeroFallDamageMultiplier()
+    {
+        lock (_superJumpLock)
+        {
+            return _publishedSuperJumpState.IsLandingCushionActive
+                ? _publishedSuperJumpState.FallDamageMultiplier
+                : 1.0f;
+        }
+    }
+
+    public SuperJumpStepResult StepHeroSuperJump(
+        float dt,
+        bool jumpHeld,
+        bool isGrounded,
+        SVector3 position,
+        ref SVector3 velocity,
+        float gravityAccelMps2,
+        float baseJumpSpeedMps,
+        bool useRadialGravity = false,
+        SVector3 radialCenter = default)
+    {
+        lock (_superJumpLock)
+        {
+            var res = _physicalSpellEngine.StepHeroSuperJump(
+                dt,
+                jumpHeld,
+                isGrounded,
+                position,
+                ref velocity,
+                gravityAccelMps2,
+                baseJumpSpeedMps,
+                useRadialGravity,
+                radialCenter);
+            _publishedSuperJumpState = _physicalSpellEngine.HeroSuperJumpBuff;
+            return res;
+        }
+    }
+
+    public string GetAetherVaultStatusText()
+    {
+        var sj = GetHeroSuperJumpState();
+        if (!sj.IsActive && !sj.IsBoostedAirborne) return string.Empty;
+        if (!sj.IsActive) return "⚡ Aether-Vault: Feather-Fall Cushion Active";
+        return $"⚡ Aether-Vault {sj.RemainingSeconds:F1}s | Charge: {sj.ChargeRatio * 100.0f:F0}% [Safe Landing]";
+    }
+
     private static SpellCastKind MapTensorToSpellCastKind(in SpellTensorDescriptor tensor)
     {
+        if (Chimera.Presentation.Godot.Magic.ArcaneHotbarController.IsAetherVaultTensor(in tensor))
+        {
+            return SpellCastKind.AetherVault;
+        }
+
         if (tensor.SubstanceCore == MagicSubstanceCore.Water)
         {
             return tensor.TemperatureKelvin < 273.15f
@@ -107,6 +177,14 @@ public partial class MainWorld
             kind = SpellCastKind.GaleSurge;
             feedback = "Cast [Gale Surge]: aerodynamic gust wave!";
         }
+        else if (cmd.Equals("/vfx_vault", StringComparison.OrdinalIgnoreCase) ||
+                 cmd.Equals("/cast aether_vault", StringComparison.OrdinalIgnoreCase) ||
+                 cmd.Equals("/cast aether-vault", StringComparison.OrdinalIgnoreCase) ||
+                 cmd.Equals("/cast skyward_leap", StringComparison.OrdinalIgnoreCase))
+        {
+            kind = SpellCastKind.AetherVault;
+            feedback = "Cast [Aether-Vault]: 60s Skyward Leap active! Hold [Space] to charge jump, release to vault skyward with safe landing cushion.";
+        }
         else
         {
             feedback = string.Empty;
@@ -121,11 +199,34 @@ public partial class MainWorld
         return true;
     }
 
-    /// <summary>Simulation worker (60Hz): steps PhysicalSpellEngine, evaluates ballistic spell voxel impacts, and publishes orb transforms.</summary>
-    private void StepPhysicalSpellsOnWorker()
+    /// <summary>Simulation worker (60Hz): steps PhysicalSpellEngine (Overworld or Radial Hollow Earth), evaluates ballistic spell voxel impacts, and publishes orb transforms.</summary>
+    internal void StepPhysicalSpellsOnWorker()
     {
+        bool useRadialGravity = IsRadialHollowEarthActive;
+        VoxelWorld? activeVoxelWorld = useRadialGravity ? _radialHollowVoxelWorld : _voxelWorld;
+        SVector3 radialCenter = _radialHollowConfig.SphereCenter;
+
         while (_pendingSpellCasts.TryDequeue(out var cast))
         {
+            if (cast.Kind == SpellCastKind.AetherVault)
+            {
+                ActivateHeroAetherVault(SuperJumpBuffEngine.DefaultDurationSeconds);
+                var vaultTensor = cast.HasTensor
+                    ? cast.Tensor
+                    : Chimera.Presentation.Godot.Magic.ArcaneHotbarController.CreateAetherVaultTensor();
+                SVector3 upDir = SuperJumpBuffEngine.ComputeUpDirection(cast.Origin, useRadialGravity, radialCenter, SVector3.UnitY);
+                _pendingSpellImpactFx.Enqueue(new PendingSpellImpactFx(
+                    new Vector3(cast.Origin.X, cast.Origin.Y, cast.Origin.Z),
+                    new Vector3(upDir.X, upDir.Y, upDir.Z),
+                    vaultTensor,
+                    DidMutateVoxel: false,
+                    DebrisMaterial: MaterialId.None,
+                    VoxelsMutatedCount: 0,
+                    AddCameraTrauma: false,
+                    NarrativeFeedback: "Aether-Vault invoked (60s)! Hold [Space] to charge leap, release to vault skyward with safe landing cushion."));
+                continue;
+            }
+
             var preCast = _physicalSpellEngine.Projectiles;
             int slotIdx = -1;
             for (int i = 0; i < PhysicalSpellEngine.MaxActiveProjectiles; i++)
@@ -155,7 +256,10 @@ public partial class MainWorld
 
         _physicalSpellEngine.Step(
             1.0f / 60.0f,
-            (vx, vy, vz) => _voxelWorld != null && _voxelWorld.GetVoxel(vx, vy, vz).IsSolid);
+            activeVoxelWorld,
+            cpuField: null,
+            useRadialGravity: useRadialGravity,
+            radialCenter: radialCenter);
 
         int impCount = _physicalSpellEngine.DrainImpulses(_workerSpellImpulseScratch);
         for (int i = 0; i < impCount; i++)
@@ -190,7 +294,10 @@ public partial class MainWorld
                 }
             }
 
-            _detonateEngine.WakeDebrisNear(impact.Position, MathF.Max(2.0f, impact.RadiusMeters));
+            if (!useRadialGravity)
+            {
+                _detonateEngine.WakeDebrisNear(impact.Position, MathF.Max(2.0f, impact.RadiusMeters));
+            }
 
             if (hasTensor)
             {
@@ -198,15 +305,18 @@ public partial class MainWorld
                     ? new Vector3(impact.VelocityMs.X, impact.VelocityMs.Y, impact.VelocityMs.Z).Normalized()
                     : new Vector3(0.0f, 0.0f, -1.0f);
 
-                if (impact.HitSolid && _voxelWorld != null)
+                if (impact.HitSolid && activeVoxelWorld != null)
                 {
                     int vx = (int)MathF.Floor(impact.Position.X);
                     int vy = (int)MathF.Floor(impact.Position.Y);
                     int vz = (int)MathF.Floor(impact.Position.Z);
 
+                    SVector3 fallbackUp = useRadialGravity
+                        ? SuperJumpBuffEngine.ComputeUpDirection(impact.Position, true, radialCenter, SVector3.UnitY)
+                        : SVector3.UnitY;
                     SVector3 backDir = impact.VelocityMs.LengthSquared() > 1e-6f
                         ? -SVector3.Normalize(impact.VelocityMs)
-                        : SVector3.UnitY;
+                        : fallbackUp;
                     SVector3 backPos = impact.Position + backDir;
                     int plX = (int)MathF.Floor(backPos.X);
                     int plY = (int)MathF.Floor(backPos.Y);
@@ -220,14 +330,21 @@ public partial class MainWorld
                     }
 
                     var arcaneImpact = DynamicArcaneVoxelImpactEngine.EvaluateAndApplyImpact(
-                        _voxelWorld,
+                        activeVoxelWorld,
                         vx, vy, vz,
                         plX, plY, plZ,
                         in tensor);
 
                     if (arcaneImpact.DidMutateVoxel)
                     {
-                        RequestRemesh(RemeshWriter.Spells);
+                        if (useRadialGravity)
+                        {
+                            _radialHollowMeshDirty = true;
+                        }
+                        else
+                        {
+                            RequestRemesh(RemeshWriter.Spells);
+                        }
                     }
 
                     bool addTrauma = arcaneImpact.DidMutateVoxel &&
@@ -260,7 +377,7 @@ public partial class MainWorld
             }
             else if (impact.Kind == SpellCastKind.CloudburstCall)
             {
-                InjectCloudburstWaterOnWorker(in impact);
+                InjectCloudburstWaterOnWorker(in impact, activeVoxelWorld, useRadialGravity, radialCenter);
             }
         }
 
@@ -274,20 +391,33 @@ public partial class MainWorld
         }
     }
 
-    private void InjectCloudburstWaterOnWorker(in SpellImpactEvent impact)
+    private void InjectCloudburstWaterOnWorker(
+        in SpellImpactEvent impact,
+        VoxelWorld? targetWorld,
+        bool useRadialGravity,
+        SVector3 radialCenter)
     {
-        if (_voxelWorld == null) return;
+        if (targetWorld == null) return;
 
         int cx = (int)MathF.Floor(impact.Position.X);
         int cy = (int)MathF.Floor(impact.Position.Y);
         int cz = (int)MathF.Floor(impact.Position.Z);
 
         // If the projectile penetrated into a solid cell on the impact tick, step back slightly to surface air.
-        if (_voxelWorld.GetVoxel(cx, cy, cz).IsSolid)
+        if (targetWorld.GetVoxel(cx, cy, cz).IsSolid)
         {
-            if (!_voxelWorld.GetVoxel(cx, cy + 1, cz).IsSolid)
+            SVector3 localUp = useRadialGravity
+                ? SuperJumpBuffEngine.ComputeUpDirection(impact.Position, true, radialCenter, SVector3.UnitY)
+                : SVector3.UnitY;
+            SVector3 stepUpPos = impact.Position + localUp;
+            int ux = (int)MathF.Floor(stepUpPos.X);
+            int uy = (int)MathF.Floor(stepUpPos.Y);
+            int uz = (int)MathF.Floor(stepUpPos.Z);
+            if (!targetWorld.GetVoxel(ux, uy, uz).IsSolid)
             {
-                cy += 1;
+                cx = ux;
+                cy = uy;
+                cz = uz;
             }
             else if (impact.VelocityMs.LengthSquared() > 1e-4f)
             {
@@ -295,7 +425,7 @@ public partial class MainWorld
                 int bx = (int)MathF.Floor(back.X);
                 int by = (int)MathF.Floor(back.Y);
                 int bz = (int)MathF.Floor(back.Z);
-                if (!_voxelWorld.GetVoxel(bx, by, bz).IsSolid)
+                if (!targetWorld.GetVoxel(bx, by, bz).IsSolid)
                 {
                     cx = bx;
                     cy = by;
@@ -319,7 +449,7 @@ public partial class MainWorld
                     if (dx * dx + dz * dz > rSq) continue;
                     int wx = cx + dx;
 
-                    var cur = _voxelWorld.GetVoxel(wx, wy, wz);
+                    var cur = targetWorld.GetVoxel(wx, wy, wz);
                     if (cur.IsSolid) continue;
                     if (cur.IsFluid && cur.Material == MaterialId.LiquidWater && cur.FluidDepth1To7 >= 7) continue;
 
@@ -329,12 +459,16 @@ public partial class MainWorld
                         0,
                         fluidDepth: 7);
 
-                    if (_voxelWorld.SetVoxel(wx, wy, wz, water))
+                    if (targetWorld.SetVoxel(wx, wy, wz, water))
                     {
                         injected++;
-                        _voxelWorld.MarkChunkDirty(VoxelWorld.WorldToChunk(wx, wy, wz, out _, out _, out _));
+                        targetWorld.MarkChunkDirty(VoxelWorld.WorldToChunk(wx, wy, wz, out _, out _, out _));
 
-                        if (_hydrologyEngine != null)
+                        if (useRadialGravity)
+                        {
+                            _radialHollowLoop?.FluidSimulator.AddWater(wx, wy, wz, depth: 7);
+                        }
+                        else if (_hydrologyEngine != null)
                         {
                             int hx = wx - _hydrologyOffsetX;
                             int hy = wy - _hydrologyOffsetY;
@@ -352,13 +486,23 @@ public partial class MainWorld
 
         if (injected > 0)
         {
-            RequestRemesh(RemeshWriter.Spells);
+            if (useRadialGravity)
+            {
+                _radialHollowMeshDirty = true;
+            }
+            else
+            {
+                RequestRemesh(RemeshWriter.Spells);
+            }
         }
     }
 
     /// <summary>Main thread: forwards worker spell impulses & impact VFX/audio/UI and updates global Hero spell-orb tracers.</summary>
     private void UpdateGlobalSpellOrbs(float delta)
     {
+        var sj = GetHeroSuperJumpState();
+        _arcaneHotbarController?.UpdateAetherVaultBuffStatus(sj.IsActive, sj.RemainingSeconds, sj.ChargeRatio);
+
         while (_pendingSpellImpactFx.TryDequeue(out var fx))
         {
             var fxTensor = fx.Tensor;
@@ -381,9 +525,16 @@ public partial class MainWorld
                 TriggerAlertBanner(fx.NarrativeFeedback, 3.5f, new Color(0.2f, 0.9f, 1.0f));
                 _commandChat?.AddLogMessage($"[color=#00e5ff]✨ Arcane Impact:[/color] {fx.NarrativeFeedback}");
             }
+            else if (!string.IsNullOrEmpty(fx.NarrativeFeedback))
+            {
+                _placementAudioPlayer?.Play();
+                _lastMiningFeedback = fx.NarrativeFeedback;
+                TriggerAlertBanner(fx.NarrativeFeedback, 3.5f, new Color(0.35f, 0.92f, 1.0f));
+                _commandChat?.AddLogMessage($"[color=#40e0ff]⚡ Aether-Vault:[/color] {fx.NarrativeFeedback}");
+            }
         }
 
-        if (_fluidVfxSite != null)
+        if (_fluidVfxSite != null && !IsRadialHollowEarthActive)
         {
             while (_pendingSpellVfxImpulses.TryDequeue(out var imp))
             {

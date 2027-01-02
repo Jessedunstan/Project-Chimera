@@ -286,6 +286,7 @@ public partial class MainWorld
         bool waterReq;
         bool summonMountReq;
         bool toggleMountReq;
+        bool jumpHeldReq;
         int pendingPlanetoid;
         SVector3 aimDir;
         SVector3? pendingSpawn;
@@ -299,6 +300,7 @@ public partial class MainWorld
             waterReq = _radialQueuedWater;
             summonMountReq = _radialQueuedSummonMount;
             toggleMountReq = _radialQueuedToggleMount;
+            jumpHeldReq = _radialPendingJumpHeld;
             pendingPlanetoid = _radialPendingPlanetoidIndex;
             aimDir = _radialQueuedAimDir;
             pendingSpawn = _radialPendingHemisphereSpawn;
@@ -422,6 +424,55 @@ public partial class MainWorld
                 moveSpeed: moveInput.MoveSpeed,
                 jumpSpeed: moveInput.JumpSpeed,
                 crouch: _cameraController?.IsCrouching ?? false);
+
+            if (!_radialHollowLoop.IsRidingFlyingMount && !_radialHollowLoop.IsRidingSkyManta)
+            {
+                ref RadialBodyState jumpBody = ref _radialHollowLoop.PlayerBody;
+                SVector3 localUp = jumpBody.Up.LengthSquared() > 1e-6f ? SVector3.Normalize(jumpBody.Up) : -SVector3.UnitY;
+                float gravityAccel = RadialGravityCollider.DefaultGravityAccel;
+                if (_radialHollowLoop.HasFloatingPlanetoids)
+                {
+                    _radialPlanetoidField.EvaluateGravity(jumpBody.Position, out _, out float pAccel, out _);
+                    if (float.IsFinite(pAccel) && pAccel > 0.1f)
+                    {
+                        gravityAccel = pAccel;
+                    }
+                }
+
+                SuperJumpStepResult sjRes = StepHeroSuperJump(
+                    1.0f / 60.0f,
+                    jumpHeldReq && !jumpBody.IsInWater,
+                    jumpBody.IsGrounded,
+                    jumpBody.Position,
+                    ref jumpBody.Velocity,
+                    gravityAccel,
+                    moveInput.JumpSpeed,
+                    useRadialGravity: true,
+                    radialCenter: jumpBody.Position + localUp);
+
+                if (sjRes.SuppressNormalJump)
+                {
+                    loopInput = new HollowEarthPlayerInput(
+                        moveDirection: loopInput.MoveDirection,
+                        jump: false,
+                        mineRequested: loopInput.MineRequested,
+                        placeRequested: loopInput.PlaceRequested,
+                        strikeRequested: loopInput.StrikeRequested,
+                        injectWaterRequested: loopInput.InjectWaterRequested,
+                        forceStructuralScan: loopInput.ForceStructuralScan,
+                        useExplicitTarget: loopInput.UseExplicitTarget,
+                        placeMaterial: loopInput.PlaceMaterial,
+                        aimDirection: loopInput.AimDirection,
+                        moveSpeed: loopInput.MoveSpeed,
+                        jumpSpeed: loopInput.JumpSpeed,
+                        crouch: loopInput.Crouch);
+                }
+
+                if (sjRes.ShouldLaunch)
+                {
+                    jumpBody.Flags &= ~RadialCollisionFlags.Grounded;
+                }
+            }
 
             HollowEarthTickSummary summary = _radialHollowLoop.Tick(microTick, in loopInput);
             StepTreePhenologyOnWorker(microTick);
@@ -685,11 +736,28 @@ public partial class MainWorld
         if (!_isPaused && (!_autoCaptureRadialHollowEarthProof || _autoCaptureRadialFlightDigProof))
         {
             RadialInput input = _cameraController.GetRadialInputIntent(in snap.PlayerBody);
+            bool rawJumpHeld = input.Jump;
+            var sj = GetHeroSuperJumpState();
+            if (sj.IsActive &&
+                !snap.PlayerBody.IsInWater &&
+                !_cameraController.IsFlyingMountActive &&
+                rawJumpHeld &&
+                (snap.PlayerBody.IsGrounded || sj.IsCharging))
+            {
+                input = new RadialInput(
+                    input.MoveDirection,
+                    jump: false,
+                    input.MoveSpeed,
+                    input.JumpSpeed,
+                    input.TerminalVelocity);
+            }
+
             GVector3 gFwd = _cameraController.RadialForward;
             SVector3 camFwd = new SVector3(gFwd.X, gFwd.Y, gFwd.Z);
             lock (_radialInputLock)
             {
                 _radialPendingMoveInput = input;
+                _radialPendingJumpHeld = rawJumpHeld;
                 if (camFwd.LengthSquared() > 1e-6f)
                     _radialQueuedAimDir = camFwd;
             }
@@ -699,6 +767,7 @@ public partial class MainWorld
             lock (_radialInputLock)
             {
                 _radialPendingMoveInput = RadialInput.Idle;
+                _radialPendingJumpHeld = false;
             }
         }
 

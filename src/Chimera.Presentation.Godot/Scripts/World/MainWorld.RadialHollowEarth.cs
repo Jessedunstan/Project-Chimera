@@ -104,6 +104,7 @@ public partial class MainWorld
     private bool _radialQueuedPlace;
     private bool _radialQueuedStrike;
     private bool _radialQueuedWater;
+    private bool _radialPendingJumpHeld;
     private SVector3 _radialQueuedAimDir = SVector3.UnitZ;
     private SVector3? _radialPendingHemisphereSpawn;
     private bool _radialHollowMeshDirty;
@@ -428,9 +429,11 @@ public partial class MainWorld
         HideOverworldNode(_originPortalRingMesh); HideOverworldNode(_originRelativeBeaconMesh); HideOverworldNode(_alienPortalsMultiMeshInstance);
         HideOverworldNode(_bookshelfHubMultiMeshInstance); HideOverworldNode(_farmPestsMultiMeshInstance); HideOverworldNode(_conspiracySigilMesh);
         HideOverworldNode(_fateGroundAmulet); HideOverworldNode(_fateSpiritGlow); HideOverworldNode(_fateCorpseRig);
-        HideOverworldNode(_globalSpellOrbsInstance); HideOverworldNode(_entitySoulOrbsInstance); HideOverworldNode(_soulTrailInstance);
+        HideOverworldNode(_entitySoulOrbsInstance); HideOverworldNode(_soulTrailInstance);
         HideOverworldNode(_clusterCollapseMultiMesh); HideOverworldNode(_debrisParticleMultiMesh); HideOverworldNode(_autoRigAnchorMultiMesh);
-        HideOverworldNode(_flightWingRoot); HideOverworldNode(_sporeBioluminescentLight); HideOverworldNode(_arcaneParticleEmitter);
+        HideOverworldNode(_flightWingRoot); HideOverworldNode(_sporeBioluminescentLight);
+        if (_globalSpellOrbsInstance != null && IsInstanceValid(_globalSpellOrbsInstance)) _globalSpellOrbsInstance.Visible = true;
+        if (_arcaneParticleEmitter != null && IsInstanceValid(_arcaneParticleEmitter)) _arcaneParticleEmitter.Visible = true;
         HideOverworldNode(_skyIslandPresenter); HideOverworldNode(_castlePresenter); HideOverworldNode(_elvenPresenter); HideOverworldNode(_crabPresenter);
         HideOverworldNode(_marineCreaturePresenter); HideOverworldNode(_oceanVesselPresenter); HideOverworldNode(_mechanicalPresenter);
         HideOverworldNode(_skyCreaturePresenter); HideOverworldNode(_colonistLogisticsPresenter); HideOverworldNode(_simBotRig);
@@ -514,6 +517,11 @@ public partial class MainWorld
 
         if (mb.ButtonIndex == MouseButton.Right)
         {
+            if (_arcaneHotbarController?.IsArcaneModeActive == true)
+            {
+                return false;
+            }
+
             _cameraController.TriggerHeroActionSwing();
             _heroArm?.TriggerSwing(0.16f);
             lock (_radialInputLock)

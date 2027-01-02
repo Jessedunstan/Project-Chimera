@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using Chimera.Core.Combat;
 using Chimera.Core.MathEngine.Thermodynamics;
+using Chimera.Core.Voxels;
 
 namespace Chimera.Core.Physics;
 
@@ -12,7 +13,292 @@ public enum SpellCastKind : byte
     RimeLance = 1,      // Cryogenic (-115K) frost lance + moisture condensation
     ConcussiveOrb = 2,  // High kinetic blast (+320K, 12 m/s shockwave, ground crater)
     CloudburstCall = 3, // Saturated water deluge bomb (+0.45m water depth)
-    GaleSurge = 4       // Aerodynamic wind wave (13 m/s horizontal gust, dust/ripple scours)
+    GaleSurge = 4,      // Aerodynamic wind wave (13 m/s horizontal gust, dust/ripple scours)
+    AetherVault = 5     // 1-Minute Charged Super-Jump self-buff (60s, charge-on-hold, skyward blast on release, landing cushion)
+}
+
+/// <summary>
+/// Unmanaged 1-minute Charged Super-Jump self-buff state (Aether-Vault).
+/// Fixed 60Hz deterministic tracking; 0-byte steady-state GC allocation.
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+public struct SuperJumpBuffState
+{
+    public const byte FlagActive = 1 << 0;
+    public const byte FlagCharging = 1 << 1;
+    public const byte FlagBoostedAirborne = 1 << 2;
+    public const byte FlagLandingCushion = 1 << 3;
+
+    public float RemainingSeconds;
+    public float ChargeSeconds;
+    public float ChargeRatio;
+    public float LastLaunchSpeedMps;
+    public float FallDamageMultiplier;
+    public int RemainingTicks;
+    public byte Flags;
+
+    public readonly bool IsActive => (Flags & FlagActive) != 0;
+    public readonly bool IsCharging => (Flags & FlagCharging) != 0;
+    public readonly bool IsBoostedAirborne => (Flags & FlagBoostedAirborne) != 0;
+    public readonly bool IsLandingCushionActive => (Flags & FlagLandingCushion) != 0;
+}
+
+/// <summary>
+/// Per-tick evaluation output from <see cref="SuperJumpBuffEngine.Step"/>.
+/// Tells locomotion controllers whether to suppress premature normal jump while charging,
+/// when a charged skyward impulse fired, and the active <see cref="FallDamageMultiplier"/>.
+/// </summary>
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+public struct SuperJumpStepResult
+{
+    public bool ShouldLaunch;
+    public bool SuppressNormalJump;
+    public bool DidLandFromBoost;
+    public float LaunchSpeedMps;
+    public float ChargeRatio;
+    public float FallDamageMultiplier;
+    public Vector3 LaunchImpulseVelocity;
+    public Vector3 UpDirection;
+}
+
+/// <summary>
+/// Pure C# 60Hz Charged Super-Jump Self-Spell ("Aether-Vault") engine.
+/// Supports both flat overworld (+Y up) and radial Hollow Earth (up = -Normalize(pos - radialCenter)).
+/// Zero heap allocations.
+/// </summary>
+public static class SuperJumpBuffEngine
+{
+    public const float DefaultDurationSeconds = 60.0f;
+    public const int DefaultDurationTicks = 3600;
+    public const float DefaultChargeDurationSeconds = 1.25f;
+    public const float DefaultMinJumpHeightMeters = 2.0f;
+    public const float DefaultMaxJumpHeightMeters = 16.0f;
+    public const float MaxSafeDescentSpeedMps = 11.5f;
+
+    public static void Activate(ref SuperJumpBuffState state, float durationSeconds = DefaultDurationSeconds)
+    {
+        float safeDuration = Math.Clamp(durationSeconds, 0.1f, 600.0f);
+        byte preservedAirborne = (byte)(state.Flags & SuperJumpBuffState.FlagBoostedAirborne);
+
+        state.RemainingSeconds = safeDuration;
+        state.RemainingTicks = Math.Max(1, (int)MathF.Round(safeDuration * 60.0f));
+        state.ChargeSeconds = 0.0f;
+        state.ChargeRatio = 0.0f;
+        state.FallDamageMultiplier = 0.0f;
+        state.Flags = (byte)(SuperJumpBuffState.FlagActive | SuperJumpBuffState.FlagLandingCushion | preservedAirborne);
+    }
+
+    public static void Clear(ref SuperJumpBuffState state)
+    {
+        state = new SuperJumpBuffState
+        {
+            FallDamageMultiplier = 1.0f
+        };
+    }
+
+    public static Vector3 ComputeUpDirection(
+        Vector3 position,
+        bool useRadialGravity,
+        Vector3 radialCenter,
+        Vector3 fallbackUp = default)
+    {
+        if (!useRadialGravity)
+        {
+            return Vector3.UnitY;
+        }
+
+        // Hollow Earth gravity pulls outward toward shell: gDir = Normalize(pos - radialCenter).
+        // Skyward up direction is -gDir = Normalize(radialCenter - pos).
+        Vector3 inward = radialCenter - position;
+        float lenSq = inward.LengthSquared();
+        if (float.IsFinite(lenSq) && lenSq > 1e-8f)
+        {
+            return inward / MathF.Sqrt(lenSq);
+        }
+
+        float fbSq = fallbackUp.LengthSquared();
+        return float.IsFinite(fbSq) && fbSq > 1e-8f
+            ? fallbackUp / MathF.Sqrt(fbSq)
+            : Vector3.UnitY;
+    }
+
+    public static float ComputeLaunchSpeed(float chargeRatio, float gravityAccelMps2, float baseJumpSpeedMps)
+    {
+        float safeGravity = Math.Clamp(float.IsFinite(gravityAccelMps2) ? gravityAccelMps2 : 9.81f, 1.0f, 80.0f);
+        float safeBase = Math.Clamp(float.IsFinite(baseJumpSpeedMps) ? baseJumpSpeedMps : 7.0f, 1.0f, 40.0f);
+        float c = Math.Clamp(float.IsFinite(chargeRatio) ? chargeRatio : 0.0f, 0.0f, 1.0f);
+
+        float targetHeightM = DefaultMinJumpHeightMeters +
+            (DefaultMaxJumpHeightMeters - DefaultMinJumpHeightMeters) * MathF.Pow(c, 1.25f);
+        float kinematicSpeed = MathF.Sqrt(2.0f * safeGravity * targetHeightM);
+        return MathF.Max(safeBase, kinematicSpeed);
+    }
+
+    public static SuperJumpStepResult Step(
+        ref SuperJumpBuffState state,
+        float dt,
+        bool jumpHeld,
+        bool isGrounded,
+        Vector3 position,
+        ref Vector3 velocity,
+        float gravityAccelMps2,
+        float baseJumpSpeedMps,
+        bool useRadialGravity = false,
+        Vector3 radialCenter = default)
+    {
+        float clampedDt = Math.Clamp(float.IsFinite(dt) ? dt : (1.0f / 60.0f), 0.0f, 0.1f);
+        Vector3 upDir = ComputeUpDirection(position, useRadialGravity, radialCenter, Vector3.UnitY);
+
+        bool wasActive = state.IsActive;
+        bool wasCharging = state.IsCharging;
+        bool wasBoostedAirborne = state.IsBoostedAirborne;
+
+        var result = new SuperJumpStepResult
+        {
+            UpDirection = upDir,
+            FallDamageMultiplier = 1.0f
+        };
+
+        if (wasActive)
+        {
+            if (isGrounded)
+            {
+                if (wasBoostedAirborne)
+                {
+                    state.Flags &= unchecked((byte)~SuperJumpBuffState.FlagBoostedAirborne);
+                    result.DidLandFromBoost = true;
+                }
+
+                if (jumpHeld)
+                {
+                    state.Flags |= SuperJumpBuffState.FlagCharging;
+                    state.ChargeSeconds = MathF.Min(DefaultChargeDurationSeconds, state.ChargeSeconds + clampedDt);
+                    state.ChargeRatio = Math.Clamp(state.ChargeSeconds / DefaultChargeDurationSeconds, 0.0f, 1.0f);
+                    result.SuppressNormalJump = true;
+                    result.ChargeRatio = state.ChargeRatio;
+                }
+                else if (wasCharging)
+                {
+                    LaunchAlongUp(ref state, ref result, ref velocity, upDir, gravityAccelMps2, baseJumpSpeedMps);
+                }
+            }
+            else
+            {
+                if (wasCharging && !jumpHeld)
+                {
+                    LaunchAlongUp(ref state, ref result, ref velocity, upDir, gravityAccelMps2, baseJumpSpeedMps);
+                }
+                else if (wasCharging && jumpHeld)
+                {
+                    result.SuppressNormalJump = true;
+                    result.ChargeRatio = state.ChargeRatio;
+                }
+            }
+
+            // Advance 60s (3600 fixed 60Hz ticks) duration
+            if (clampedDt > 0.0f)
+            {
+                if (MathF.Abs(clampedDt - (1.0f / 60.0f)) < 1e-4f)
+                {
+                    state.RemainingTicks = Math.Max(0, state.RemainingTicks - 1);
+                    state.RemainingSeconds = state.RemainingTicks * (1.0f / 60.0f);
+                }
+                else
+                {
+                    state.RemainingSeconds = MathF.Max(0.0f, state.RemainingSeconds - clampedDt);
+                    if (state.RemainingSeconds < 1e-4f)
+                    {
+                        state.RemainingSeconds = 0.0f;
+                    }
+                    state.RemainingTicks = (int)MathF.Ceiling(state.RemainingSeconds * 60.0f);
+                }
+
+                if (state.RemainingSeconds <= 0.0f || state.RemainingTicks <= 0)
+                {
+                    state.RemainingSeconds = 0.0f;
+                    state.RemainingTicks = 0;
+                    state.ChargeSeconds = 0.0f;
+                    state.ChargeRatio = 0.0f;
+                    state.Flags &= unchecked((byte)~(SuperJumpBuffState.FlagActive | SuperJumpBuffState.FlagCharging));
+                }
+            }
+        }
+        else
+        {
+            if (wasCharging)
+            {
+                state.Flags &= unchecked((byte)~SuperJumpBuffState.FlagCharging);
+                state.ChargeSeconds = 0.0f;
+                state.ChargeRatio = 0.0f;
+            }
+
+            if (isGrounded && wasBoostedAirborne)
+            {
+                state.Flags &= unchecked((byte)~SuperJumpBuffState.FlagBoostedAirborne);
+                result.DidLandFromBoost = true;
+            }
+        }
+
+        bool cushionActive = state.IsActive || state.IsBoostedAirborne || result.DidLandFromBoost;
+        if (cushionActive)
+        {
+            state.Flags |= SuperJumpBuffState.FlagLandingCushion;
+            state.FallDamageMultiplier = 0.0f;
+            result.FallDamageMultiplier = 0.0f;
+
+            if (!isGrounded && !result.ShouldLaunch)
+            {
+                float vUp = Vector3.Dot(velocity, upDir);
+                if (vUp < -MaxSafeDescentSpeedMps)
+                {
+                    float dampedUp = vUp + (-MaxSafeDescentSpeedMps - vUp) * MathF.Min(1.0f, clampedDt * 8.0f);
+                    velocity += upDir * (dampedUp - vUp);
+                }
+            }
+            else if (result.DidLandFromBoost)
+            {
+                float vUp = Vector3.Dot(velocity, upDir);
+                if (vUp < 0.0f)
+                {
+                    velocity -= upDir * vUp;
+                }
+            }
+        }
+        else
+        {
+            state.Flags &= unchecked((byte)~SuperJumpBuffState.FlagLandingCushion);
+            state.FallDamageMultiplier = 1.0f;
+            result.FallDamageMultiplier = 1.0f;
+        }
+
+        return result;
+    }
+
+    private static void LaunchAlongUp(
+        ref SuperJumpBuffState state,
+        ref SuperJumpStepResult result,
+        ref Vector3 velocity,
+        Vector3 upDir,
+        float gravityAccelMps2,
+        float baseJumpSpeedMps)
+    {
+        float chargeRatio = state.ChargeRatio;
+        float launchSpeed = ComputeLaunchSpeed(chargeRatio, gravityAccelMps2, baseJumpSpeedMps);
+        float currentUp = Vector3.Dot(velocity, upDir);
+        velocity += upDir * (launchSpeed - currentUp);
+
+        state.LastLaunchSpeedMps = launchSpeed;
+        state.ChargeSeconds = 0.0f;
+        state.ChargeRatio = 0.0f;
+        state.Flags &= unchecked((byte)~SuperJumpBuffState.FlagCharging);
+        state.Flags |= SuperJumpBuffState.FlagBoostedAirborne;
+
+        result.ShouldLaunch = true;
+        result.SuppressNormalJump = true;
+        result.LaunchSpeedMps = launchSpeed;
+        result.ChargeRatio = chargeRatio;
+        result.LaunchImpulseVelocity = upDir * launchSpeed;
+    }
 }
 
 /// <summary>
@@ -61,6 +347,7 @@ public sealed class PhysicalSpellEngine
     public const int MaxActiveProjectiles = 32;
     public const int MaxEmittedImpulsesPerTick = 32;
     public const int MaxSpellImpactEvents = 32;
+    public const float BallisticGravityAccelMps2 = 1.4f;
 
     private readonly ActiveSpellProjectile[] _projectiles = new ActiveSpellProjectile[MaxActiveProjectiles];
     private readonly FluidVfxImpulseGpu[] _pendingImpulses = new FluidVfxImpulseGpu[MaxEmittedImpulsesPerTick];
@@ -68,11 +355,53 @@ public sealed class PhysicalSpellEngine
     private int _pendingImpulseCount;
     private int _impactHead;
     private int _impactCount;
+    private SuperJumpBuffState _heroSuperJumpBuff = new() { FallDamageMultiplier = 1.0f };
 
     public ReadOnlySpan<ActiveSpellProjectile> Projectiles => _projectiles;
+    public ref readonly SuperJumpBuffState HeroSuperJumpBuff => ref _heroSuperJumpBuff;
+
+    public void ActivateHeroSuperJump(float durationSeconds = SuperJumpBuffEngine.DefaultDurationSeconds)
+    {
+        SuperJumpBuffEngine.Activate(ref _heroSuperJumpBuff, durationSeconds);
+    }
+
+    public void ClearHeroSuperJump()
+    {
+        SuperJumpBuffEngine.Clear(ref _heroSuperJumpBuff);
+    }
+
+    public SuperJumpStepResult StepHeroSuperJump(
+        float dt,
+        bool jumpHeld,
+        bool isGrounded,
+        Vector3 position,
+        ref Vector3 velocity,
+        float gravityAccelMps2,
+        float baseJumpSpeedMps,
+        bool useRadialGravity = false,
+        Vector3 radialCenter = default)
+    {
+        return SuperJumpBuffEngine.Step(
+            ref _heroSuperJumpBuff,
+            dt,
+            jumpHeld,
+            isGrounded,
+            position,
+            ref velocity,
+            gravityAccelMps2,
+            baseJumpSpeedMps,
+            useRadialGravity,
+            radialCenter);
+    }
 
     public bool CastSpell(SpellCastKind kind, Vector3 origin, Vector3 aimDirection)
     {
+        if (kind == SpellCastKind.AetherVault)
+        {
+            ActivateHeroSuperJump(SuperJumpBuffEngine.DefaultDurationSeconds);
+            return true;
+        }
+
         Vector3 dir = aimDirection.LengthSquared() > 1e-5f
             ? Vector3.Normalize(aimDirection)
             : new Vector3(0.0f, -0.15f, -1.0f);
@@ -209,34 +538,101 @@ public sealed class PhysicalSpellEngine
         return true;
     }
 
-    public int Step(float dt, Func<int, int, int, bool>? isSolidVoxel, UnifiedFluidVfxFieldEngine? cpuField = null)
+    public int Step(
+        float dt,
+        Func<int, int, int, bool>? isSolidVoxel,
+        UnifiedFluidVfxFieldEngine? cpuField = null,
+        bool useRadialGravity = false,
+        Vector3 radialCenter = default)
+    {
+        return StepCore(dt, voxelVolume: null, isSolidVoxel, cpuField, useRadialGravity, radialCenter);
+    }
+
+    public int Step(
+        float dt,
+        IVoxelVolume? voxelVolume,
+        UnifiedFluidVfxFieldEngine? cpuField = null,
+        bool useRadialGravity = false,
+        Vector3 radialCenter = default)
+    {
+        return StepCore(dt, voxelVolume, isSolidVoxel: null, cpuField, useRadialGravity, radialCenter);
+    }
+
+    private int StepCore(
+        float dt,
+        IVoxelVolume? voxelVolume,
+        Func<int, int, int, bool>? isSolidVoxel,
+        UnifiedFluidVfxFieldEngine? cpuField,
+        bool useRadialGravity,
+        Vector3 radialCenter)
     {
         float clampedDt = Math.Clamp(dt, 0.001f, 0.05f);
         int detonatedCount = 0;
+        bool hasCollision = voxelVolume != null || isSolidVoxel != null;
 
         for (int i = 0; i < MaxActiveProjectiles; i++)
         {
             ref var p = ref _projectiles[i];
             if (!p.IsActive) continue;
 
-            // Crisp ballistic arc gravity with 2x sub-stepping to prevent high-speed tunneling
+            // Crisp ballistic arc gravity with 2x sub-stepping + swept segment check to prevent tunneling
             float subDt = clampedDt * 0.5f;
             bool hitSolid = false;
             for (int sub = 0; sub < 2; sub++)
             {
-                p.VelocityMs.Y -= 1.4f * subDt;
-                p.Position += p.VelocityMs * subDt;
-                if (isSolidVoxel != null)
+                Vector3 gravAccel;
+                if (useRadialGravity)
                 {
-                    int vx = (int)MathF.Floor(p.Position.X);
-                    int vy = (int)MathF.Floor(p.Position.Y);
-                    int vz = (int)MathF.Floor(p.Position.Z);
-                    if (isSolidVoxel(vx, vy, vz))
+                    // Pull toward the outer Hollow Earth shell (away from radialCenter)
+                    Vector3 radialOffset = p.Position - radialCenter;
+                    float distSq = radialOffset.LengthSquared();
+                    Vector3 gravDir = float.IsFinite(distSq) && distSq > 1e-8f
+                        ? radialOffset / MathF.Sqrt(distSq)
+                        : new Vector3(0.0f, -1.0f, 0.0f);
+                    gravAccel = gravDir * BallisticGravityAccelMps2;
+                }
+                else
+                {
+                    gravAccel = new Vector3(0.0f, -BallisticGravityAccelMps2, 0.0f);
+                }
+
+                p.VelocityMs += gravAccel * subDt;
+                Vector3 prevPos = p.Position;
+                Vector3 nextPos = prevPos + p.VelocityMs * subDt;
+
+                if (hasCollision)
+                {
+                    Vector3 seg = nextPos - prevPos;
+                    float segLen = seg.Length();
+                    int sampleCount = Math.Clamp((int)MathF.Ceiling(segLen / 0.40f), 1, 16);
+                    for (int s = 1; s <= sampleCount; s++)
                     {
-                        hitSolid = true;
-                        break;
+                        float t = s / (float)sampleCount;
+                        Vector3 samplePos = prevPos + seg * t;
+                        int vx = (int)MathF.Floor(samplePos.X);
+                        int vy = (int)MathF.Floor(samplePos.Y);
+                        int vz = (int)MathF.Floor(samplePos.Z);
+                        bool solid = voxelVolume != null
+                            ? voxelVolume.GetVoxel(vx, vy, vz).IsSolid
+                            : isSolidVoxel!(vx, vy, vz);
+                        if (solid)
+                        {
+                            p.Position = samplePos;
+                            hitSolid = true;
+                            break;
+                        }
+                    }
+                    if (!hitSolid)
+                    {
+                        p.Position = nextPos;
                     }
                 }
+                else
+                {
+                    p.Position = nextPos;
+                }
+
+                if (hitSolid) break;
             }
             p.RemainingLifetimeS -= clampedDt;
 
