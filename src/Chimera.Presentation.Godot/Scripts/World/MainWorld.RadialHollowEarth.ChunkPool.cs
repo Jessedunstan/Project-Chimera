@@ -29,9 +29,13 @@ public partial class MainWorld
     private const uint RadialOceanProbeCullMask = 1u;
     private readonly ChunkNeighborhood[] _radialParallelNeighborhoods = CreateParallelRemeshNeighborhoods();
     private readonly ChunkMeshData?[] _radialParallelMeshes = new ChunkMeshData?[RadialParallelRemeshBatchCap];
+    private readonly List<(ChunkCoord Coord, VoxelChunk Chunk)> _radialDirtyPairScratch = new(1280);
     private readonly List<(ChunkCoord Coord, VoxelChunk Chunk, float DistSq)> _radialWorkerDirtyRemeshScratch = new(1280);
+    private readonly List<(ChunkCoord Coord, VoxelChunk Chunk)> _radialWorkerDirtyPairScratch = new(1280);
     private readonly ChunkNeighborhood[] _radialWorkerParallelNeighborhoods = CreateParallelRemeshNeighborhoods();
     private readonly ChunkMeshData?[] _radialWorkerParallelMeshes = new ChunkMeshData?[RadialParallelRemeshBatchCap];
+    private readonly HashSet<ChunkCoord> _activeRadialShadowChunks = new(128);
+    private readonly List<ChunkCoord> _radialShadowRemoveScratch = new(128);
     private SVector3 _lastRadialChunkShadowPlayerPos = new(float.NaN, 0.0f, 0.0f);
     private bool _radialChunkShadowTierDirty = true;
     private SVector3 _radialRenderPlayerPos;
@@ -228,30 +232,17 @@ public partial class MainWorld
 
         SVector3 playerPos = _radialHollowLoop.PlayerBody.Position;
         _radialDirtyRemeshScratch.Clear();
-        if (world.Chunks is Dictionary<ChunkCoord, VoxelChunk> concreteChunks)
+        world.CopyDirtyChunks(_radialDirtyPairScratch);
+        for (int i = 0; i < _radialDirtyPairScratch.Count; i++)
         {
-            foreach (KeyValuePair<ChunkCoord, VoxelChunk> pair in concreteChunks)
-            {
-                if (!pair.Value.IsDirty) continue;
-                ChunkCoord c = pair.Key;
-                float dx = (c.X * VoxelChunk.SizeX) + 8.0f - playerPos.X;
-                float dy = (c.Y * VoxelChunk.SizeY) + 8.0f - playerPos.Y;
-                float dz = (c.Z * VoxelChunk.SizeZ) + 8.0f - playerPos.Z;
-                _radialDirtyRemeshScratch.Add((c, pair.Value, (dx * dx) + (dy * dy) + (dz * dz)));
-            }
+            (ChunkCoord c, VoxelChunk chunk) = _radialDirtyPairScratch[i];
+            if (!chunk.IsDirty) continue;
+            float dx = (c.X * VoxelChunk.SizeX) + 8.0f - playerPos.X;
+            float dy = (c.Y * VoxelChunk.SizeY) + 8.0f - playerPos.Y;
+            float dz = (c.Z * VoxelChunk.SizeZ) + 8.0f - playerPos.Z;
+            _radialDirtyRemeshScratch.Add((c, chunk, (dx * dx) + (dy * dy) + (dz * dz)));
         }
-        else
-        {
-            foreach (KeyValuePair<ChunkCoord, VoxelChunk> pair in world.Chunks)
-            {
-                if (!pair.Value.IsDirty) continue;
-                ChunkCoord c = pair.Key;
-                float dx = (c.X * VoxelChunk.SizeX) + 8.0f - playerPos.X;
-                float dy = (c.Y * VoxelChunk.SizeY) + 8.0f - playerPos.Y;
-                float dz = (c.Z * VoxelChunk.SizeZ) + 8.0f - playerPos.Z;
-                _radialDirtyRemeshScratch.Add((c, pair.Value, (dx * dx) + (dy * dy) + (dz * dz)));
-            }
-        }
+        _radialDirtyPairScratch.Clear();
 
         int dirtyCount = _radialDirtyRemeshScratch.Count;
         if (dirtyCount == 0)
@@ -332,7 +323,9 @@ public partial class MainWorld
             for (int b = 0; b < batchCount; b++)
             {
                 _radialParallelNeighborhoods[b].Clear();
-                _radialDirtyRemeshScratch[start + b].Chunk.IsDirty = false;
+                VoxelChunk remeshedChunk = _radialDirtyRemeshScratch[start + b].Chunk;
+                remeshedChunk.IsDirty = false;
+                world.MarkChunkClean(remeshedChunk.Coord);
                 _radialPendingMeshesScratch.Add(_radialParallelMeshes[b]!);
                 _radialParallelMeshes[b] = null;
                 meshedCount++;
@@ -376,30 +369,17 @@ public partial class MainWorld
 
         SVector3 playerPos = _radialHollowLoop.PlayerBody.Position;
         _radialWorkerDirtyRemeshScratch.Clear();
-        if (world.Chunks is Dictionary<ChunkCoord, VoxelChunk> concreteChunks)
+        world.CopyDirtyChunks(_radialWorkerDirtyPairScratch);
+        for (int i = 0; i < _radialWorkerDirtyPairScratch.Count; i++)
         {
-            foreach (KeyValuePair<ChunkCoord, VoxelChunk> pair in concreteChunks)
-            {
-                if (!pair.Value.IsDirty) continue;
-                ChunkCoord c = pair.Key;
-                float dx = (c.X * VoxelChunk.SizeX) + 8.0f - playerPos.X;
-                float dy = (c.Y * VoxelChunk.SizeY) + 8.0f - playerPos.Y;
-                float dz = (c.Z * VoxelChunk.SizeZ) + 8.0f - playerPos.Z;
-                _radialWorkerDirtyRemeshScratch.Add((c, pair.Value, (dx * dx) + (dy * dy) + (dz * dz)));
-            }
+            (ChunkCoord c, VoxelChunk chunk) = _radialWorkerDirtyPairScratch[i];
+            if (!chunk.IsDirty) continue;
+            float dx = (c.X * VoxelChunk.SizeX) + 8.0f - playerPos.X;
+            float dy = (c.Y * VoxelChunk.SizeY) + 8.0f - playerPos.Y;
+            float dz = (c.Z * VoxelChunk.SizeZ) + 8.0f - playerPos.Z;
+            _radialWorkerDirtyRemeshScratch.Add((c, chunk, (dx * dx) + (dy * dy) + (dz * dz)));
         }
-        else
-        {
-            foreach (KeyValuePair<ChunkCoord, VoxelChunk> pair in world.Chunks)
-            {
-                if (!pair.Value.IsDirty) continue;
-                ChunkCoord c = pair.Key;
-                float dx = (c.X * VoxelChunk.SizeX) + 8.0f - playerPos.X;
-                float dy = (c.Y * VoxelChunk.SizeY) + 8.0f - playerPos.Y;
-                float dz = (c.Z * VoxelChunk.SizeZ) + 8.0f - playerPos.Z;
-                _radialWorkerDirtyRemeshScratch.Add((c, pair.Value, (dx * dx) + (dy * dy) + (dz * dz)));
-            }
-        }
+        _radialWorkerDirtyPairScratch.Clear();
 
         int dirtyCount = _radialWorkerDirtyRemeshScratch.Count;
         if (dirtyCount == 0)
@@ -451,6 +431,7 @@ public partial class MainWorld
             }
             _radialWorkerParallelMeshes[b] = meshPool != null ? meshPool.Rent(coord) : new ChunkMeshData();
             chunk.IsDirty = false;
+            world.MarkChunkClean(coord);
         }
 
         _radialHollowMeshDirty = dirtyCount > batchCount;
@@ -493,6 +474,7 @@ public partial class MainWorld
     private void RecycleOrFreeRadialChunkNode(ChunkCoord coord)
     {
         _radialChunkOcclusionCache.Remove(coord);
+        _activeRadialShadowChunks.Remove(coord);
         if (!_radialChunkRids.Remove(coord, out var entry)) return;
         if (IsInstanceValid(entry.Instance))
         {
@@ -506,14 +488,58 @@ public partial class MainWorld
             }
             else
             {
-                if (entry.MeshRid.IsValid) RenderingServer.FreeRid(entry.MeshRid);
+                if (entry.MeshRid.IsValid) SafeFreeRadialMeshRid(entry.MeshRid);
                 entry.Instance.QueueFree();
             }
         }
         else if (entry.MeshRid.IsValid)
         {
-            RenderingServer.FreeRid(entry.MeshRid);
+            SafeFreeRadialMeshRid(entry.MeshRid);
         }
+    }
+
+    private static void SafeFreeRadialMeshRid(Rid rid)
+    {
+        if (!rid.IsValid) return;
+        if (DisplayServer.GetName() == "headless" ||
+            RenderingServer.IsOnRenderThread() ||
+            OS.GetThreadCallerId() == OS.GetMainThreadId())
+        {
+            RenderingServer.FreeRid(rid);
+            return;
+        }
+        Callable.From(() => SafeFreeRadialMeshRid(rid)).CallDeferred();
+    }
+
+    private void DisposeRadialChunkNodesAndRids()
+    {
+        foreach (var kvp in _radialChunkRids)
+        {
+            var entry = kvp.Value;
+            if (IsInstanceValid(entry.Instance))
+            {
+                RenderingServer.InstanceSetBase(entry.Instance.GetInstance(), default);
+            }
+            if (entry.MeshRid.IsValid)
+            {
+                SafeFreeRadialMeshRid(entry.MeshRid);
+            }
+        }
+        _radialChunkRids.Clear();
+        while (_radialRecycledChunkNodes.Count > 0)
+        {
+            var entry = _radialRecycledChunkNodes.Dequeue();
+            if (IsInstanceValid(entry.Instance))
+            {
+                RenderingServer.InstanceSetBase(entry.Instance.GetInstance(), default);
+            }
+            if (entry.MeshRid.IsValid)
+            {
+                SafeFreeRadialMeshRid(entry.MeshRid);
+            }
+        }
+        _activeRadialShadowChunks.Clear();
+        _radialChunkOcclusionCache.Clear();
     }
 
     private bool _radialVisualNodesInitialized;
@@ -773,11 +799,12 @@ public partial class MainWorld
         {
             if (entry.MeshRid.IsValid && !IsInstanceValid(entry.Instance))
             {
-                RenderingServer.FreeRid(entry.MeshRid);
+                SafeFreeRadialMeshRid(entry.MeshRid);
             }
             if (isEmpty)
             {
                 _radialChunkRids.Remove(coord);
+                _activeRadialShadowChunks.Remove(coord);
                 return;
             }
 
@@ -799,7 +826,7 @@ public partial class MainWorld
                 }
                 if (candidate.MeshRid.IsValid)
                 {
-                    RenderingServer.FreeRid(candidate.MeshRid);
+                    SafeFreeRadialMeshRid(candidate.MeshRid);
                 }
             }
 
@@ -824,6 +851,14 @@ public partial class MainWorld
 
             entry = (pooledInst, pooledRid);
             _radialChunkRids[coord] = entry;
+            if (shadowSetting == GeometryInstance3D.ShadowCastingSetting.On)
+            {
+                _activeRadialShadowChunks.Add(coord);
+            }
+            else
+            {
+                _activeRadialShadowChunks.Remove(coord);
+            }
         }
         else
         {
@@ -832,10 +867,20 @@ public partial class MainWorld
             {
                 entry.Instance.CastShadow = shadowSetting;
             }
+            if (shadowSetting == GeometryInstance3D.ShadowCastingSetting.On)
+            {
+                _activeRadialShadowChunks.Add(coord);
+            }
+            else
+            {
+                _activeRadialShadowChunks.Remove(coord);
+            }
         }
 
         if (isEmpty)
         {
+            _activeRadialShadowChunks.Remove(coord);
+            entry.Instance.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
             if (entry.MeshRid.IsValid) RenderingServer.MeshClear(entry.MeshRid);
             RenderingServer.InstanceSetBase(entry.Instance.GetInstance(), default);
             entry.Instance.Visible = false;
@@ -988,14 +1033,53 @@ public partial class MainWorld
 
         _lastRadialChunkShadowPlayerPos = playerPos;
         _radialChunkShadowTierDirty = false;
-        foreach (KeyValuePair<ChunkCoord, (MeshInstance3D Instance, Rid MeshRid)> kvp in _radialChunkRids)
+
+        _radialShadowRemoveScratch.Clear();
+        foreach (ChunkCoord coord in _activeRadialShadowChunks)
         {
-            MeshInstance3D inst = kvp.Value.Instance;
-            if (!IsInstanceValid(inst)) continue;
-            GeometryInstance3D.ShadowCastingSetting desired = GetRadialChunkShadowSetting(kvp.Key, playerPos);
-            if (inst.CastShadow != desired)
+            if (!_radialChunkRids.TryGetValue(coord, out var entry) || !IsInstanceValid(entry.Instance))
             {
-                inst.CastShadow = desired;
+                _radialShadowRemoveScratch.Add(coord);
+                continue;
+            }
+            if (GetRadialChunkShadowSetting(coord, playerPos) == GeometryInstance3D.ShadowCastingSetting.Off)
+            {
+                if (entry.Instance.CastShadow != GeometryInstance3D.ShadowCastingSetting.Off)
+                {
+                    entry.Instance.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+                }
+                _radialShadowRemoveScratch.Add(coord);
+            }
+        }
+        for (int i = 0; i < _radialShadowRemoveScratch.Count; i++)
+        {
+            _activeRadialShadowChunks.Remove(_radialShadowRemoveScratch[i]);
+        }
+        _radialShadowRemoveScratch.Clear();
+
+        int minCx = (int)MathF.Floor((playerPos.X - RadialChunkShadowMaxDistanceMeters) / VoxelChunk.SizeX);
+        int maxCx = (int)MathF.Floor((playerPos.X + RadialChunkShadowMaxDistanceMeters) / VoxelChunk.SizeX);
+        int minCy = (int)MathF.Floor((playerPos.Y - RadialChunkShadowMaxDistanceMeters) / VoxelChunk.SizeY);
+        int maxCy = (int)MathF.Floor((playerPos.Y + RadialChunkShadowMaxDistanceMeters) / VoxelChunk.SizeY);
+        int minCz = (int)MathF.Floor((playerPos.Z - RadialChunkShadowMaxDistanceMeters) / VoxelChunk.SizeZ);
+        int maxCz = (int)MathF.Floor((playerPos.Z + RadialChunkShadowMaxDistanceMeters) / VoxelChunk.SizeZ);
+
+        for (int cz = minCz; cz <= maxCz; cz++)
+        {
+            for (int cy = minCy; cy <= maxCy; cy++)
+            {
+                for (int cx = minCx; cx <= maxCx; cx++)
+                {
+                    var coord = new ChunkCoord(cx, cy, cz);
+                    if (_activeRadialShadowChunks.Contains(coord)) continue;
+                    if (GetRadialChunkShadowSetting(coord, playerPos) != GeometryInstance3D.ShadowCastingSetting.On) continue;
+                    if (!_radialChunkRids.TryGetValue(coord, out var entry) || !IsInstanceValid(entry.Instance)) continue;
+                    if (entry.Instance.CastShadow != GeometryInstance3D.ShadowCastingSetting.On)
+                    {
+                        entry.Instance.CastShadow = GeometryInstance3D.ShadowCastingSetting.On;
+                    }
+                    _activeRadialShadowChunks.Add(coord);
+                }
             }
         }
     }
@@ -1039,10 +1123,23 @@ public partial class MainWorld
         }
     }
 
+    private double _lastOceanProbeBakeTimeSec = -10.0;
+    private bool _oceanProbeNextIsBasin;
+
     private void UpdateRadialOceanReflectionProbes(SVector3 playerPos, SVector3 directionToSun)
     {
         if (_radialOceanReflectionProbeNear == null || !IsInstanceValid(_radialOceanReflectionProbeNear) ||
             _radialOceanReflectionProbeBasin == null || !IsInstanceValid(_radialOceanReflectionProbeBasin))
+        {
+            return;
+        }
+
+        // Never bake 6-face cubemaps while flying/sprinting at high speed; enforce >= 4.0s cooldown and stagger Near vs Basin.
+        double nowSec = Time.GetTicksMsec() * 0.001;
+        if ((nowSec - _lastOceanProbeBakeTimeSec) < ReflectionProbeBakeCooldownSeconds) return;
+
+        float speedSq = _radialHollowSnapshot.PlayerBody.Velocity.LengthSquared();
+        if (_radialHollowSnapshot.PlayerBody.Position != default && speedSq > ReflectionProbeFastMoveSpeedSq)
         {
             return;
         }
@@ -1065,9 +1162,7 @@ public partial class MainWorld
             SVector3.Dot(sunDir, _lastOceanProbeSunDir) < RadialOceanProbeSunCosThreshold;
         if (!needsBake) return;
 
-        _lastOceanProbePlayerPos = playerPos;
-        _lastOceanProbeSunDir = sunDir;
-
+        _lastOceanProbeBakeTimeSec = nowSec;
         SVector3 outward = -sunDir;
         GVector3 up = new(sunDir.X, sunDir.Y, sunDir.Z);
         GVector3 refAx = MathF.Abs(up.Y) < 0.9f ? GVector3.Up : GVector3.Right;
@@ -1077,13 +1172,21 @@ public partial class MainWorld
 
         float seaR = _radialHollowConfig.InnerRadius;
         SVector3 c = _radialHollowConfig.SphereCenter;
-        SVector3 nearPos = c + (outward * MathF.Max(4.0f, seaR - 8.0f));
-        SVector3 basinPos = c + (outward * MathF.Max(4.0f, seaR - 90.0f));
-
-        _radialOceanReflectionProbeNear.GlobalTransform = new Transform3D(basis, new GVector3(nearPos.X, nearPos.Y, nearPos.Z));
-        _radialOceanReflectionProbeNear.UpdateMode = ReflectionProbe.UpdateModeEnum.Once;
-
-        _radialOceanReflectionProbeBasin.GlobalTransform = new Transform3D(basis, new GVector3(basinPos.X, basinPos.Y, basinPos.Z));
-        _radialOceanReflectionProbeBasin.UpdateMode = ReflectionProbe.UpdateModeEnum.Once;
+        if (!_oceanProbeNextIsBasin)
+        {
+            SVector3 nearPos = c + (outward * MathF.Max(4.0f, seaR - 8.0f));
+            _radialOceanReflectionProbeNear.GlobalTransform = new Transform3D(basis, new GVector3(nearPos.X, nearPos.Y, nearPos.Z));
+            _radialOceanReflectionProbeNear.UpdateMode = ReflectionProbe.UpdateModeEnum.Once;
+            _oceanProbeNextIsBasin = true;
+        }
+        else
+        {
+            SVector3 basinPos = c + (outward * MathF.Max(4.0f, seaR - 90.0f));
+            _radialOceanReflectionProbeBasin.GlobalTransform = new Transform3D(basis, new GVector3(basinPos.X, basinPos.Y, basinPos.Z));
+            _radialOceanReflectionProbeBasin.UpdateMode = ReflectionProbe.UpdateModeEnum.Once;
+            _oceanProbeNextIsBasin = false;
+            _lastOceanProbePlayerPos = playerPos;
+            _lastOceanProbeSunDir = sunDir;
+        }
     }
 }

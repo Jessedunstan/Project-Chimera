@@ -896,12 +896,35 @@ public static class HollowSphereErosion
                 continue;
             }
 
-            // Solid floor hit: evaluate deceleration on resistant bedrock vs brisk incision on soil/clay
+            // Solid floor hit: evaluate Schauberger boulder turbulence wake + meander vortex shear vs bedrock resistance
             float stepVel = curVel;
+            float vortexFactor = EvaluateSchaubergerVortexAndBoulderWake(
+                world,
+                worldSeed,
+                fx,
+                fy,
+                fz,
+                out int adjacentBoulderCount);
+            if (adjacentBoulderCount > 0)
+            {
+                // Boulder wake turbulence amplifies local vortex plunge-pool scouring velocity
+                stepVel *= 1.0f + MathF.Min(0.42f, adjacentBoulderCount * 0.14f);
+            }
+            if (vortexFactor > 0.15f)
+            {
+                // Outer meander bend helicoidal vortex increases thalweg shear
+                stepVel *= 1.0f + (vortexFactor * 0.22f);
+            }
+            else if (vortexFactor < -0.20f)
+            {
+                // Inner point-bar bend decelerates flow and encourages fine silt/clay bed sealing
+                stepVel *= 1.0f - (MathF.Abs(vortexFactor) * 0.16f);
+            }
+
             if (floorStratum == ErosionStratumKind.DenseBedrock || floorStratum == ErosionStratumKind.ImpermeableBedrock)
             {
                 // Bedrock shelves decelerate normal vertical incision and encourage alluvial fan settling if silt-laden
-                stepVel = curSilt > 1.5f ? MathF.Min(curVel, 0.42f) : MathF.Min(curVel, 1.35f);
+                stepVel = curSilt > 1.5f ? MathF.Min(stepVel, 0.42f) : MathF.Min(stepVel, 1.35f);
             }
 
             float elev = ComputeElevationMeters(gravityCenter, outerElevationRef, new Vector3(fx + 0.5f, fy + 0.5f, fz + 0.5f), mode);
@@ -1103,11 +1126,34 @@ public static class HollowSphereErosion
                     }
                 }
             }
-            else if (cellDepositedKg > 0.0f && (stratum == ErosionStratumKind.DenseBedrock || stratum == ErosionStratumKind.ImpermeableBedrock || stratum == ErosionStratumKind.SoftSedimentary))
+            else if (cellDepositedKg > 0.0f && (stratum == ErosionStratumKind.DenseBedrock || stratum == ErosionStratumKind.ImpermeableBedrock || stratum == ErosionStratumKind.SoftSedimentary || stratum == ErosionStratumKind.Topsoil))
             {
-                // Alluvial silt/clay precipitation onto deceleration basin bed
+                // Schauberger fine silt/clay bed sealing + alluvial deposition onto deceleration basin bed
                 workspace.SlotDepositionKg[slotIdx] += cellDepositedKg;
-                if (workspace.SlotDepositionKg[slotIdx] >= AlluvialDepositThresholdKg)
+                if (stratum == ErosionStratumKind.Topsoil &&
+                    floorVox.Material != MaterialId.SoilClay &&
+                    cell.SuspendedSiltMassKg > 0.35f &&
+                    workspace.SlotDepositionKg[slotIdx] >= AlluvialDepositThresholdKg * 0.5f)
+                {
+                    // Colloidal fine silt/clay seals porous sand/loam river beds against seepage
+                    workspace.SlotDepositionKg[slotIdx] = 0.0f;
+                    MaterialId sealMat = cell.FlowVelocityMps < 0.75f ? MaterialId.SoilSilt : MaterialId.SoilClay;
+                    var sealSliders = new VoxelSliderVector(moisture01: 0.96f, floraGrowth01: 0.18f, aggregateGravel01: 0.12f);
+                    Voxel sealVox = Voxel.CreateSolid(sealMat, floorVox.TemperatureK, 0, sealSliders);
+                    if (world.SetVoxel(fx, fy, fz, in sealVox))
+                    {
+                        alluvialDeposited++;
+                        if (sealMat == MaterialId.SoilClay)
+                        {
+                            clayExposed++;
+                        }
+                        if (fluidSim != null && fluidSim.InBounds(fx, fy, fz))
+                        {
+                            fluidSim.SetSolid(fx, fy, fz, sealMat);
+                        }
+                    }
+                }
+                else if (workspace.SlotDepositionKg[slotIdx] >= AlluvialDepositThresholdKg)
                 {
                     workspace.SlotDepositionKg[slotIdx] = 0.0f;
                     Vector3 gDir = ResolveGravityDirection(gravityCenter, floorCenter, mode, gravitySign);
@@ -1189,12 +1235,17 @@ public static class HollowSphereErosion
                 continue;
             }
 
-            // Deterministic 3D fractal meander perturbation so streams branch naturally through erodible strata
+            // Deterministic 3D Schauberger helicoidal meander perturbation so streams curve naturally around resistant boulders
             float fractalBias = DeterministicNoise3D.Noise3D(
                 worldSeed ^ 0x9E3779B97F4A7C15UL ^ (microTickIndex & 3UL),
                 nx * 0.23f,
                 ny * 0.23f,
                 nz * 0.23f);
+            float vortexCurl = DeterministicNoise3D.Noise3D(
+                worldSeed ^ 0x5CA8B316E4F20193UL,
+                nx * 0.11f,
+                ny * 0.11f,
+                nz * 0.11f);
 
             float softnessBonus = nStratum switch
             {
@@ -1204,7 +1255,7 @@ public static class HollowSphereErosion
                 _ => 0.05f
             };
 
-            float score = (dotDown * 1.40f) + softnessBonus + (fractalBias * 0.45f);
+            float score = (dotDown * 1.40f) + softnessBonus + (fractalBias * 0.38f) + (vortexCurl * 0.22f);
             if (score > bestScore)
             {
                 bestScore = score;
@@ -1224,6 +1275,297 @@ public static class HollowSphereErosion
         nextY = cy + CardinalDy[bestIdx];
         nextZ = cz + CardinalDz[bestIdx];
         return true;
+    }
+
+    /// <summary>
+    /// Evaluates deterministic Schauberger helicoidal meander vortex intensity (<c>[-1..1]</c>) and
+    /// counts adjacent resistant bedrock boulders that induce downstream wake turbulence plunge pools.
+    /// Allocates 0 bytes.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static float EvaluateSchaubergerVortexAndBoulderWake(
+        VoxelWorld world,
+        ulong worldSeed,
+        int wx,
+        int wy,
+        int wz,
+        out int adjacentBoulderCount)
+    {
+        adjacentBoulderCount = 0;
+        for (int i = 0; i < 6; i++)
+        {
+            int nx = wx + CardinalDx[i];
+            int ny = wy + CardinalDy[i];
+            int nz = wz + CardinalDz[i];
+            if (world.StreamsChunks && !IsChunkLoaded(world, nx, ny, nz))
+            {
+                continue;
+            }
+
+            ErosionStratumKind neighborStratum = ClassifyMaterial(world.GetVoxel(nx, ny, nz).Material);
+            if (neighborStratum == ErosionStratumKind.DenseBedrock || neighborStratum == ErosionStratumKind.ImpermeableBedrock)
+            {
+                adjacentBoulderCount++;
+            }
+        }
+
+        float meander = DeterministicNoise3D.Noise3D(
+            worldSeed ^ 0x5CA8B316E4F20193UL,
+            wx * 0.14f,
+            wy * 0.14f,
+            wz * 0.14f);
+        float harmonic = MathF.Sin((wx * 0.21f) + (wz * 0.19f) + (meander * 3.14159f));
+        return Math.Clamp((meander * 0.65f) + (harmonic * 0.35f), -1.0f, 1.0f);
+    }
+
+    /// <summary>
+    /// Executes a deterministic 2,000-year pre-play Schauberger fluvial geomorphology pass on a single chunk:
+    /// (1) meander vortex scouring &amp; boulder turbulence plunge-pool carving,
+    /// (2) colloidal fine silt/clay sealing of porous river beds,
+    /// (3) bedrock reinforcement beneath river beds and river banks to prevent bank collapse, and
+    /// (4) slumping steep loose dirt/sand near water toward the angle of repose.
+    /// Strictly 0-byte steady-state GC.
+    /// </summary>
+    public static HollowErosionStepReceipt ApplyPrePlaySchaubergerFluvialErosion(
+        VoxelWorld world,
+        in HollowSphereConfig config,
+        HollowSphereErosionWorkspace workspace,
+        ChunkCoord chunkCoord,
+        int simulatedCenturies = 20)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        ArgumentNullException.ThrowIfNull(workspace);
+
+        int baseX = chunkCoord.X * VoxelChunk.SizeX;
+        int baseY = chunkCoord.Y * VoxelChunk.SizeY;
+        int baseZ = chunkCoord.Z * VoxelChunk.SizeZ;
+        return ApplyPrePlaySchaubergerRegionErosion(
+            world,
+            workspace,
+            baseX,
+            baseY,
+            baseZ,
+            baseX + VoxelChunk.SizeX - 1,
+            baseY + VoxelChunk.SizeY - 1,
+            baseZ + VoxelChunk.SizeZ - 1,
+            config.Seed,
+            config.SphereCenter,
+            ErosionGravityMode.RadialHollowEarth,
+            simulatedCenturies);
+    }
+
+    /// <summary>
+    /// Executes a deterministic 2,000-year pre-play Schauberger fluvial geomorphology pass across an arbitrary
+    /// voxel bounding box in either radial Hollow Earth or planar Overworld (<c>-Y</c>) mode. Strictly 0-byte GC.
+    /// </summary>
+    public static HollowErosionStepReceipt ApplyPrePlaySchaubergerRegionErosion(
+        VoxelWorld world,
+        HollowSphereErosionWorkspace workspace,
+        int minX,
+        int minY,
+        int minZ,
+        int maxX,
+        int maxY,
+        int maxZ,
+        ulong worldSeed,
+        Vector3 gravityCenter,
+        ErosionGravityMode mode = ErosionGravityMode.RadialHollowEarth,
+        int simulatedCenturies = 20)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        ArgumentNullException.ThrowIfNull(workspace);
+
+        int centuries = Math.Clamp(simulatedCenturies, 1, 50);
+        int evaluated = 0;
+        int carved = 0;
+        int claySealed = 0;
+        int bedrockReinforced = 0;
+        int slumped = 0;
+
+        for (int wz = minZ; wz <= maxZ; wz++)
+        {
+            for (int wy = minY; wy <= maxY; wy++)
+            {
+                for (int wx = minX; wx <= maxX; wx++)
+                {
+                    if (world.StreamsChunks && !IsChunkLoaded(world, wx, wy, wz))
+                    {
+                        continue;
+                    }
+
+                    Voxel v = world.GetVoxel(wx, wy, wz);
+                    if (v.Material != MaterialId.LiquidWater)
+                    {
+                        continue;
+                    }
+
+                    evaluated++;
+                    Vector3 center = new(wx + 0.5f, wy + 0.5f, wz + 0.5f);
+                    Vector3 gDir = ResolveGravityDirection(gravityCenter, center, mode, 1.0f);
+                    SelectDominantAxisStep(gDir, out int gDx, out int gDy, out int gDz);
+
+                    int bedX = wx + gDx;
+                    int bedY = wy + gDy;
+                    int bedZ = wz + gDz;
+                    if (world.StreamsChunks && !IsChunkLoaded(world, bedX, bedY, bedZ))
+                    {
+                        continue;
+                    }
+
+                    Voxel bedVox = world.GetVoxel(bedX, bedY, bedZ);
+                    ErosionStratumKind bedStratum = ClassifyMaterial(bedVox.Material);
+                    if (bedStratum == ErosionStratumKind.Void || bedStratum == ErosionStratumKind.ImpermeableBedrock)
+                    {
+                        continue;
+                    }
+
+                    float vortex = EvaluateSchaubergerVortexAndBoulderWake(
+                        world,
+                        worldSeed,
+                        bedX,
+                        bedY,
+                        bedZ,
+                        out int boulderCount);
+
+                    // 1. Meander vortex outer-bend & boulder turbulence plunge-pool scouring
+                    float scourIntensity = (vortex * 0.65f) + (boulderCount * 0.25f) + (centuries * 0.02f);
+                    if (scourIntensity > 0.85f && (bedStratum == ErosionStratumKind.Topsoil || bedStratum == ErosionStratumKind.SoftSedimentary))
+                    {
+                        int subX = bedX + gDx;
+                        int subY = bedY + gDy;
+                        int subZ = bedZ + gDz;
+                        if (!world.StreamsChunks || IsChunkLoaded(world, subX, subY, subZ))
+                        {
+                            ErosionStratumKind subStratum = ClassifyMaterial(world.GetVoxel(subX, subY, subZ).Material);
+                            if (subStratum != ErosionStratumKind.Void)
+                            {
+                                Voxel waterFill = Voxel.CreateFluid(MaterialId.LiquidWater, 294, bioluminescence: 48, fluidVolume: 255);
+                                if (world.SetVoxel(bedX, bedY, bedZ, in waterFill))
+                                {
+                                    carved++;
+                                    bedX = subX;
+                                    bedY = subY;
+                                    bedZ = subZ;
+                                    bedVox = world.GetVoxel(bedX, bedY, bedZ);
+                                    bedStratum = ClassifyMaterial(bedVox.Material);
+                                }
+                            }
+                        }
+                    }
+
+                    // 2. Fine silt/clay colloidal bed sealing directly on river channel floor
+                    if (bedStratum == ErosionStratumKind.Topsoil && bedVox.Material != MaterialId.SoilClay)
+                    {
+                        MaterialId sealMat = vortex < -0.15f ? MaterialId.SoilSilt : MaterialId.SoilClay;
+                        var sealSliders = new VoxelSliderVector(moisture01: 0.96f, floraGrowth01: 0.14f, aggregateGravel01: 0.14f);
+                        Voxel sealVox = Voxel.CreateSolid(sealMat, bedVox.TemperatureK, 0, sealSliders);
+                        if (world.SetVoxel(bedX, bedY, bedZ, in sealVox))
+                        {
+                            claySealed++;
+                        }
+                    }
+
+                    // 3. Bedrock reinforcement directly beneath the sealed river bed & river banks
+                    int anchorX = bedX + gDx;
+                    int anchorY = bedY + gDy;
+                    int anchorZ = bedZ + gDz;
+                    if (!world.StreamsChunks || IsChunkLoaded(world, anchorX, anchorY, anchorZ))
+                    {
+                        Voxel anchorVox = world.GetVoxel(anchorX, anchorY, anchorZ);
+                        ErosionStratumKind anchorStratum = ClassifyMaterial(anchorVox.Material);
+                        if (anchorStratum == ErosionStratumKind.Topsoil || anchorStratum == ErosionStratumKind.Clay || anchorStratum == ErosionStratumKind.SoftSedimentary)
+                        {
+                            MaterialId reinforceMat = ((wx + wz) & 1) == 0 ? MaterialId.RockBasalt : MaterialId.RockGranite;
+                            var rockSliders = new VoxelSliderVector(moisture01: 0.40f, floraGrowth01: 0.0f, aggregateGravel01: 0.72f);
+                            Voxel rockVox = Voxel.CreateSolid(reinforceMat, anchorVox.TemperatureK, 0, rockSliders);
+                            if (world.SetVoxel(anchorX, anchorY, anchorZ, in rockVox))
+                            {
+                                bedrockReinforced++;
+                            }
+                        }
+                    }
+
+                    // 4. Lateral bank reinforcement & angle-of-repose slumping of loose dirt/sand near water
+                    for (int i = 0; i < 6; i++)
+                    {
+                        if (CardinalDx[i] == gDx && CardinalDy[i] == gDy && CardinalDz[i] == gDz)
+                        {
+                            continue;
+                        }
+                        if (CardinalDx[i] == -gDx && CardinalDy[i] == -gDy && CardinalDz[i] == -gDz)
+                        {
+                            continue;
+                        }
+
+                        int bx = wx + CardinalDx[i];
+                        int by = wy + CardinalDy[i];
+                        int bz = wz + CardinalDz[i];
+                        if (world.StreamsChunks && !IsChunkLoaded(world, bx, by, bz))
+                        {
+                            continue;
+                        }
+
+                        Voxel bankVox = world.GetVoxel(bx, by, bz);
+                        ErosionStratumKind bankStratum = ClassifyMaterial(bankVox.Material);
+                        if (bankStratum == ErosionStratumKind.Topsoil)
+                        {
+                            // Slump unsupported steep loose dirt/sand lip above water toward angle of repose
+                            int topX = bx - gDx;
+                            int topY = by - gDy;
+                            int topZ = bz - gDz;
+                            if (!world.StreamsChunks || IsChunkLoaded(world, topX, topY, topZ))
+                            {
+                                Voxel topVox = world.GetVoxel(topX, topY, topZ);
+                                if (ClassifyMaterial(topVox.Material) == ErosionStratumKind.Topsoil &&
+                                    (topVox.Material == MaterialId.SoilSand || topVox.Material == MaterialId.SoilWhiteSand || topVox.Material == MaterialId.SoilLoam))
+                                {
+                                    if (world.SetVoxel(topX, topY, topZ, Voxel.Air))
+                                    {
+                                        slumped++;
+                                    }
+                                }
+                            }
+
+                            // Reinforce bank toe sub-base with hardened bedrock stone so banks don't slide into river
+                            int toeX = bx + gDx;
+                            int toeY = by + gDy;
+                            int toeZ = bz + gDz;
+                            if (!world.StreamsChunks || IsChunkLoaded(world, toeX, toeY, toeZ))
+                            {
+                                Voxel toeVox = world.GetVoxel(toeX, toeY, toeZ);
+                                ErosionStratumKind toeStratum = ClassifyMaterial(toeVox.Material);
+                                if (toeStratum == ErosionStratumKind.Topsoil || toeStratum == ErosionStratumKind.SoftSedimentary)
+                                {
+                                    var toeSliders = new VoxelSliderVector(moisture01: 0.45f, floraGrowth01: 0.0f, aggregateGravel01: 0.72f);
+                                    Voxel toeRock = Voxel.CreateSolid(MaterialId.RockBasalt, toeVox.TemperatureK, 0, toeSliders);
+                                    if (world.SetVoxel(toeX, toeY, toeZ, in toeRock))
+                                    {
+                                        bedrockReinforced++;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        return FinalizeReceipt(
+            workspace,
+            evaluated,
+            reachesRouted: evaluated > 0 ? 1 : 0,
+            topsoilCarved: carved + slumped,
+            clayExposed: claySealed,
+            clayCarved: 0,
+            softRockCarved: 0,
+            bedrockContacts: bedrockReinforced,
+            caveBreakthroughs: 0,
+            alluvialDeposited: claySealed,
+            fansFormed: 0,
+            stepErodedKg: (carved + slumped) * 1.5f,
+            stepDepositedKg: claySealed * 1.2f,
+            viscositySum: evaluated * workspace.LastViscosityPaS,
+            peakSuspension: workspace.CumulativeTelemetry.PeakSuspensionRatio);
     }
 
     private static HollowErosionStepReceipt FinalizeReceipt(

@@ -352,7 +352,9 @@ public partial class MainWorld
 
     private void EnsureRadialTreesInitializedUnsafe(bool forceRebuild = false)
     {
+        if (OS.GetThreadCallerId() != OS.GetMainThreadId()) return;
         if (_radialHollowRoot == null || !IsInstanceValid(_radialHollowRoot) || _radialHollowLoop == null) return;
+        if (forceRebuild && _radialFloraAsyncInFlight) return;
 
         if (_radialFloraField == null)
         {
@@ -412,14 +414,24 @@ public partial class MainWorld
             useLiveTargets: true,
             world: _radialHollowVoxelWorld ?? _radialHollowLoop!.World);
 
-        for (int c = 0; c < RadialFloraClusterCount; c++)
+        if (forceRebuild && _radialInitialTreesBuilt && _radialHollowConfig.InnerRadius >= 1500.0f && !_autoCaptureRadialBiomeProof)
         {
-            for (int l = 0; l < RadialFloraClusterLayerCount; l++)
-            {
-                UploadFloraLayerCluster(l, c);
-            }
+            _radialClusterUploadPending = true;
+            _radialClusterUploadClusterCursor = 0;
+            _radialClusterUploadLayerCursor = 0;
+            StepRadialClusterUploadsWithBudget(1.5);
         }
-        _radialClusterUploadPending = false;
+        else
+        {
+            for (int c = 0; c < RadialFloraClusterCount; c++)
+            {
+                for (int l = 0; l < RadialFloraClusterLayerCount; l++)
+                {
+                    UploadFloraLayerCluster(l, c);
+                }
+            }
+            _radialClusterUploadPending = false;
+        }
         _radialInitialTreesBuilt = true;
         _radialFloraCullDirty = true;
         _grassAndDetailDirty = true;

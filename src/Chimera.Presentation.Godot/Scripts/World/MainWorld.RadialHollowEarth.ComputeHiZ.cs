@@ -822,6 +822,12 @@ public partial class MainWorld
 
     private void DisposeRadialComputeHiZAndChunkPool()
     {
+        if (OS.GetThreadCallerId() != OS.GetMainThreadId())
+        {
+            Callable.From(DisposeRadialComputeHiZAndChunkPool).CallDeferred();
+            return;
+        }
+        DisposeRadialChunkNodesAndRids();
         DisposeRadialComputeHiZResources();
         _radialChunkGenPool?.Dispose();
         _radialChunkGenPool = null;

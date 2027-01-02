@@ -291,7 +291,6 @@ public partial class MainWorld
         lock (_radialHollowLock)
         {
             if (_radialHollowLoop == null) return;
-            _radialPlanetoidField.CarvePlanetoidChunks(_radialHollowLoop.World, in _radialHollowConfig, clamped);
             _radialPlanetoidField.ComputePlanetoidSpawnPoint(_radialHollowLoop.World, clamped, SVector3.Zero, out _, out _, out RadialBodyState pBody);
             FinalizeRadialTeleportUnsafe(in pBody, out snap);
         }
@@ -316,29 +315,60 @@ public partial class MainWorld
     {
         _radialHollowLoop!.SetPlayerBody(in body);
         _radialStreamRingComplete = false;
+        _radialLastStreamRadius = -1;
         _radialLastFluidSamplePos = new SVector3(float.NaN, float.NaN, float.NaN);
-        PruneFarRadialChunksUnsafe(body.Position, maxPrune: int.MaxValue);
-        StreamRadialChunksAroundUnsafe(body.Position, RadialTeleportStreamChunkRadius, maxCarves: int.MaxValue);
+        FindNearestPlanetoidRetentionBounds(body.Position, out SVector3 pCenter, out float pKeepR);
+        PruneFarRadialChunksUnsafe(body.Position, pCenter, pKeepR, maxPrune: 128);
+        CarveImmediateTeleportBubbleUnsafe(body.Position, maxCarves: RadialTeleportImmediateCarves);
+        StreamRadialChunksAroundUnsafe(body.Position, RadialTeleportStreamChunkRadius, maxCarves: RadialMaxStreamCarvesPerTick);
         _radialHollowMeshDirty = true;
-        EnsureRadialInitialMeshesUnsafe();
+        EnsureRadialInitialMeshesUnsafe(maxChunks: RadialTeleportMaxRemeshChunks);
+        _grassAndDetailDirty = true;
+        _radialGrassDirty0 = true;
+        _radialGrassDirty1 = true;
+        _radialGrassDirty2 = true;
+        _radialUnderstoryDirty = true;
+        _radialCarveGrassPending = false;
+        _radialCarvedSinceGrassDirty = 0;
+        _lastRadialMutationPos = body.Position;
+        System.Threading.Interlocked.Increment(ref _radialVoxelMutationEpoch);
         CopyRadialSnapshotUnsafe(_radialHollowSnapshot.LastTick);
         snap = _radialHollowSnapshot;
     }
 
     private void SyncRadialPresentationAfterTeleport(in RadialHollowSnapshotState snap)
     {
-        if (_radialHollowLoop != null && _radialFloraField != null)
-        {
-            _radialFloraField.RecenterHollowTreesAround(
-                in _radialHollowConfig,
-                in _radialPlanetoidField,
-                _radialHollowLoop.DragonSun,
-                snap.PlayerBody.Position - _radialHollowConfig.SphereCenter,
-                minArcMoveMeters: 0.0f,
-                microTickIndex: snap.LastTick);
-        }
         EnsureRadialHollowVisualNodes();
-        EnsureRadialTreesInitializedUnsafe(forceRebuild: true);
+        if (_radialHollowConfig.InnerRadius >= 1500.0f && !_autoCaptureRadialBiomeProof && _radialInitialTreesBuilt)
+        {
+            // Trigger non-blocking ThreadPool flora recenter + budgeted cluster upload on next frame
+            // rather than stalling the main thread or racing with an in-flight background flora build.
+            SVector3 offset = snap.PlayerBody.Position - _radialHollowConfig.SphereCenter;
+            float lenSq = offset.LengthSquared();
+            SVector3 dir = lenSq > 1e-8f ? offset / MathF.Sqrt(lenSq) : -SVector3.UnitY;
+            _radialFloraActiveDir = -dir;
+            _radialFloraLastRecenterMs = 0UL;
+            _radialFloraCullDirty = true;
+            _grassAndDetailDirty = true;
+            _radialGrassDirty0 = true;
+            _radialGrassDirty1 = true;
+            _radialGrassDirty2 = true;
+            _radialUnderstoryDirty = true;
+        }
+        else if (!_radialFloraAsyncInFlight)
+        {
+            if (_radialHollowLoop != null && _radialFloraField != null)
+            {
+                _radialFloraField.RecenterHollowTreesAround(
+                    in _radialHollowConfig,
+                    in _radialPlanetoidField,
+                    _radialHollowLoop.DragonSun,
+                    snap.PlayerBody.Position - _radialHollowConfig.SphereCenter,
+                    minArcMoveMeters: 0.0f,
+                    microTickIndex: snap.LastTick);
+            }
+            EnsureRadialTreesInitializedUnsafe(forceRebuild: true);
+        }
         UpdateRadialFloraFx(snap.PlayerBody.Position);
         _cameraController?.SetRadialFrameActive(true);
         _cameraController?.ApplyAuthoritativeRadialBody(in snap.PlayerBody, snap.LastTick);

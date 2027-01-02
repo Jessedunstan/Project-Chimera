@@ -27,6 +27,10 @@ public partial class MainWorld
     private const int FarLodReclaimTargetActiveNodes = FarLodMaxNodes - 512;
     private const int FarLodMaxQuads = FarLodMaxNodes / 4;
     private const int FarLodMaxInstances = 768;
+    private const int FarLodFloatsPerInstance = 16;
+    private const byte MacroCellFrustumOutside = 0;
+    private const byte MacroCellFrustumInside = 1;
+    private const byte MacroCellFrustumIntersecting = 2;
 
     private static readonly StringName UniformFarLodSphereCenter = new("u_sphere_center");
     private static readonly StringName UniformFarLodInnerRadius = new("u_inner_radius");
@@ -73,6 +77,7 @@ public partial class MainWorld
     }
 
     private readonly Dictionary<ChunkCoord, RadialChunkOcclusionInfo> _radialChunkOcclusionCache = new(1280);
+    private readonly Dictionary<ChunkCoord, byte> _macroCellFrustumCache = new(256);
     private SVector3 _lastRadialCullCamPos = new(float.NaN, float.NaN, float.NaN);
     private SVector3 _lastRadialCullCamFwd = new(0.0f, 0.0f, -1.0f);
     private SVector3 _lastCullPlayerPos = new(float.NaN, float.NaN, float.NaN);
@@ -84,6 +89,9 @@ public partial class MainWorld
     private int _farLodNodeCount;
     private int _farLodFreeQuadCount;
     private SVector3 _lastFarLodCamPos;
+    private SVector3 _lastFarLodCullCamPos = new(float.NaN, float.NaN, float.NaN);
+    private SVector3 _lastFarLodCullFwd = new(0.0f, 0.0f, -1.0f);
+    private bool _farLodNodesDirty = true;
     private bool _farLodInitialized;
     private int _farLodFrameCounter;
     private int _farLodMaxLevel = 6;
@@ -93,6 +101,7 @@ public partial class MainWorld
     private ArrayMesh? _farLodSharedPatchMesh;
     private ShaderMaterial? _farLodMaterial;
     private readonly int[] _farLodPendingVisibleNodes = new int[FarLodMaxInstances];
+    private readonly float[] _farLodBuffer = new float[FarLodMaxInstances * FarLodFloatsPerInstance];
     private int _farLodPendingVisibleCount;
     private GVector3 _lastFarLodSyncedBiomeTint = new(0.14f, 0.38f, 0.16f);
     private float _lastFarLodSyncedBiomeTintStrength;
@@ -230,6 +239,7 @@ public partial class MainWorld
         }
         UploadFarLodMultiMeshInstances(_farLodPendingVisibleCount);
 
+        _farLodNodesDirty = true;
         _farLodInitialized = true;
         bool active = HasActiveFarLodCoverage();
         _farLodMultiMeshInst.Visible = active;
@@ -251,6 +261,7 @@ public partial class MainWorld
         var verts = new GVector3[FarLodTotalVertCount];
         var norms = new GVector3[FarLodTotalVertCount];
         var uvs = new GVector2[FarLodTotalVertCount];
+        var cols = new GColor[FarLodTotalVertCount];
         int[] indices = BuildFarLodPatchIndices();
 
         float invStep = 1.0f / (FarLodGridSize - 1);
@@ -264,6 +275,7 @@ public partial class MainWorld
                 verts[idx] = new GVector3(u, v, 0.0f);
                 norms[idx] = GVector3.Up;
                 uvs[idx] = new GVector2(u, v);
+                cols[idx] = new GColor(1.0f, 1.0f, 1.0f, 1.0f);
             }
         }
 
@@ -274,21 +286,26 @@ public partial class MainWorld
         for (int i = 0; i < FarLodGridSize; i++)
         {
             float t = i * invStep;
+            var skirtCol = new GColor(0.92f, 0.90f, 0.88f, 0.0f);
             verts[skBot + i] = new GVector3(t, 0.0f, 1.0f);
             norms[skBot + i] = GVector3.Up;
             uvs[skBot + i] = new GVector2(t, 0.0f);
+            cols[skBot + i] = skirtCol;
 
             verts[skTop + i] = new GVector3(t, 1.0f, 1.0f);
             norms[skTop + i] = GVector3.Up;
             uvs[skTop + i] = new GVector2(t, 1.0f);
+            cols[skTop + i] = skirtCol;
 
             verts[skLeft + i] = new GVector3(0.0f, t, 1.0f);
             norms[skLeft + i] = GVector3.Up;
             uvs[skLeft + i] = new GVector2(0.0f, t);
+            cols[skLeft + i] = skirtCol;
 
             verts[skRight + i] = new GVector3(1.0f, t, 1.0f);
             norms[skRight + i] = GVector3.Up;
             uvs[skRight + i] = new GVector2(1.0f, t);
+            cols[skRight + i] = skirtCol;
         }
 
         var arrays = new global::Godot.Collections.Array();
@@ -296,6 +313,7 @@ public partial class MainWorld
         arrays[(int)Mesh.ArrayType.Vertex] = verts;
         arrays[(int)Mesh.ArrayType.Normal] = norms;
         arrays[(int)Mesh.ArrayType.TexUV] = uvs;
+        arrays[(int)Mesh.ArrayType.Color] = cols;
         arrays[(int)Mesh.ArrayType.Index] = indices;
 
         var mesh = new ArrayMesh();
@@ -375,28 +393,26 @@ public partial class MainWorld
             }
         }
 
-        // Pass 2: If still above budget, repeatedly evict the farthest active Level >= 2 split parent.
-        while (ActiveFarLodNodeCount > targetActiveNodes || _farLodFreeQuadCount == 0)
+        // Pass 2: Single-pass age-bucket eviction if still above budget (O(N) instead of O(N^2)).
+        if (ActiveFarLodNodeCount > targetActiveNodes || _farLodFreeQuadCount == 0)
         {
-            int farthestIdx = -1;
-            float farthestDistSq = -1.0f;
-            for (int i = 0; i < _farLodNodeCount; i++)
+            for (int ageCutoff = 45; ageCutoff >= 0 && (ActiveFarLodNodeCount > targetActiveNodes || _farLodFreeQuadCount == 0); ageCutoff -= 15)
             {
-                ref readonly FarLodNode node = ref _farLodNodes[i];
-                if (node.Level < 2 || node.FirstChild < 0) continue;
-                if (skipCurrentFrame && node.LastUsedFrame == _farLodFrameCounter) continue;
-
-                float dSq = SVector3.DistanceSquared(camPos, node.Center);
-                if (dSq > farthestDistSq)
+                for (int i = 0; i < _farLodNodeCount && (ActiveFarLodNodeCount > targetActiveNodes || _farLodFreeQuadCount == 0); i++)
                 {
-                    farthestDistSq = dSq;
-                    farthestIdx = i;
+                    ref readonly FarLodNode node = ref _farLodNodes[i];
+                    if (node.Level < 2 || node.FirstChild < 0) continue;
+                    if (skipCurrentFrame && node.LastUsedFrame == _farLodFrameCounter) continue;
+                    int fc = node.FirstChild;
+                    int maxChildFrame = Math.Max(
+                        Math.Max(_farLodNodes[fc + 0].LastUsedFrame, _farLodNodes[fc + 1].LastUsedFrame),
+                        Math.Max(_farLodNodes[fc + 2].LastUsedFrame, _farLodNodes[fc + 3].LastUsedFrame));
+                    if ((_farLodFrameCounter - maxChildFrame) >= ageCutoff)
+                    {
+                        CollapseFarLodSubtree(i, skipCurrentFrame);
+                    }
                 }
             }
-
-            if (farthestIdx < 0) break;
-            int freed = CollapseFarLodSubtree(farthestIdx, skipCurrentFrame);
-            if (freed == 0) break;
         }
     }
 
@@ -512,15 +528,26 @@ public partial class MainWorld
             ReclaimDistantFarLodNodes(camPos, FarLodReclaimTargetActiveNodes);
         }
 
-        UpdateRadialConcaveHiZCulling(camPos, camFwd, _farLodNodeCount);
-
-        _farLodPendingVisibleCount = 0;
-        for (int f = 0; f < 6; f++)
+        bool farLodMoved = _farLodNodesDirty ||
+            !float.IsFinite(_lastFarLodCullCamPos.X) ||
+            SVector3.DistanceSquared(camPos, _lastFarLodCullCamPos) >= (2.0f * 2.0f) ||
+            SVector3.Dot(camFwd, _lastFarLodCullFwd) < 0.9995f;
+        if (farLodMoved)
         {
-            TraverseFarLodNode(f, camPos, playerPos, frustum);
-        }
+            _lastFarLodCullCamPos = camPos;
+            _lastFarLodCullFwd = camFwd;
+            _farLodNodesDirty = false;
 
-        UploadFarLodMultiMeshInstances(_farLodPendingVisibleCount);
+            UpdateRadialConcaveHiZCulling(camPos, camFwd, _farLodNodeCount);
+
+            _farLodPendingVisibleCount = 0;
+            for (int f = 0; f < 6; f++)
+            {
+                TraverseFarLodNode(f, camPos, playerPos, frustum);
+            }
+
+            UploadFarLodMultiMeshInstances(_farLodPendingVisibleCount);
+        }
         if (_farLodMultiMeshInst != null && IsInstanceValid(_farLodMultiMeshInst))
         {
             _farLodMultiMeshInst.Visible = HasActiveFarLodCoverage();
@@ -530,12 +557,21 @@ public partial class MainWorld
         UpdateRadialShellQuadrantCulling(camPos, frustum);
     }
 
+    private SVector3 _lastFarLodUniformPlayerPos = new(float.NaN, 0.0f, 0.0f);
+    private int _lastFarLodTintSyncFrame = -60;
+
     private void SyncFarLodMaterialUniforms(SVector3 playerPos)
     {
         if (_farLodMaterial == null || !IsInstanceValid(_farLodMaterial)) return;
-        _farLodMaterial.SetShaderParameter(UniformPlayerPos, new GVector3(playerPos.X, playerPos.Y, playerPos.Z));
-        if (_radialFarShellMaterial != null && IsInstanceValid(_radialFarShellMaterial))
+        if (!float.IsFinite(_lastFarLodUniformPlayerPos.X) || SVector3.DistanceSquared(playerPos, _lastFarLodUniformPlayerPos) > 1e-4f)
         {
+            _lastFarLodUniformPlayerPos = playerPos;
+            _farLodMaterial.SetShaderParameter(UniformPlayerPos, new GVector3(playerPos.X, playerPos.Y, playerPos.Z));
+        }
+        if ((_farLodFrameCounter - _lastFarLodTintSyncFrame) >= 30 &&
+            _radialFarShellMaterial != null && IsInstanceValid(_radialFarShellMaterial))
+        {
+            _lastFarLodTintSyncFrame = _farLodFrameCounter;
             Variant tintVar = _radialFarShellMaterial.GetShaderParameter(UniformFarLodBiomeTint);
             if (tintVar.VariantType == Variant.Type.Vector3)
             {
@@ -567,12 +603,27 @@ public partial class MainWorld
         {
             ref readonly FarLodNode node = ref _farLodNodes[_farLodPendingVisibleNodes[i]];
             float skirtDepth = Math.Clamp(node.BoundingRadius * 0.04f, 2.0f, 14.0f);
-            _farLodMultiMesh.SetInstanceTransform(
-                i,
-                new Transform3D(Basis.Identity, new GVector3(node.Face, skirtDepth, node.Level)));
-            _farLodMultiMesh.SetInstanceCustomData(
-                i,
-                new GColor(node.UMin, node.UMax, node.VMin, node.VMax));
+            int o = i * FarLodFloatsPerInstance;
+            _farLodBuffer[o + 0] = 1.0f;
+            _farLodBuffer[o + 1] = 0.0f;
+            _farLodBuffer[o + 2] = 0.0f;
+            _farLodBuffer[o + 3] = node.Face;
+            _farLodBuffer[o + 4] = 0.0f;
+            _farLodBuffer[o + 5] = 1.0f;
+            _farLodBuffer[o + 6] = 0.0f;
+            _farLodBuffer[o + 7] = skirtDepth;
+            _farLodBuffer[o + 8] = 0.0f;
+            _farLodBuffer[o + 9] = 0.0f;
+            _farLodBuffer[o + 10] = 1.0f;
+            _farLodBuffer[o + 11] = node.Level;
+            _farLodBuffer[o + 12] = node.UMin;
+            _farLodBuffer[o + 13] = node.UMax;
+            _farLodBuffer[o + 14] = node.VMin;
+            _farLodBuffer[o + 15] = node.VMax;
+        }
+        if (clampedCount > 0)
+        {
+            RenderingServer.MultimeshSetBuffer(_farLodMultiMesh.GetRid(), _farLodBuffer);
         }
         _farLodMultiMesh.VisibleInstanceCount = clampedCount;
     }
@@ -631,41 +682,87 @@ public partial class MainWorld
                 : SVector3.Lerp(new SVector3(0.10f, 0.44f, 0.52f), new SVector3(0.03f, 0.14f, 0.28f), Math.Clamp((subDepth - 0.85f) / 10f, 0f, 1f));
         }
 
+        float aboveWater = waterTableR - localR;
+        float elevT = Math.Clamp(inwardH / MathF.Max(1.0f, rockStartH), 0f, 1.5f);
+        float elevContour = 0.5f + 0.5f * MathF.Sin((inwardH * 0.42f) + (moist * 2.4f));
+        float cliffStrata = 0.5f + 0.5f * MathF.Sin((inwardH * 0.78f) + (slope * 1.8f));
+        float fineStrata = 0.5f + 0.5f * MathF.Sin(inwardH * 1.85f);
+        float azBand = (cliffStrata * 0.72f) + (fineStrata * 0.28f);
+
         SVector3 rgb = biome switch
         {
-            HollowBiomeKind.EmeraldJungle => SVector3.Lerp(new SVector3(0.11f, 0.34f, 0.14f), new SVector3(0.22f, 0.48f, 0.18f), moist),
-            HollowBiomeKind.RedwoodHighlands => SVector3.Lerp(new SVector3(0.16f, 0.28f, 0.13f), new SVector3(0.28f, 0.24f, 0.15f), slope),
-            HollowBiomeKind.SunlitMesa => SVector3.Lerp(new SVector3(0.84f, 0.42f, 0.18f), new SVector3(0.68f, 0.24f, 0.10f), slope),
-            HollowBiomeKind.VolcanicBasalt => SVector3.Lerp(new SVector3(0.06f, 0.06f, 0.08f), new SVector3(0.16f, 0.10f, 0.10f), Math.Clamp(inwardH / 90f, 0f, 1f)),
-            HollowBiomeKind.AmethystCrystalGrove => SVector3.Lerp(new SVector3(0.24f, 0.12f, 0.42f), new SVector3(0.48f, 0.20f, 0.68f), moist),
-            _ => new SVector3(0.28f, 0.30f, 0.34f)
+            HollowBiomeKind.EmeraldJungle => SVector3.Lerp(
+                SVector3.Lerp(new SVector3(0.08f, 0.27f, 0.12f), new SVector3(0.17f, 0.42f, 0.15f), moist),
+                new SVector3(0.30f, 0.52f, 0.19f),
+                Math.Clamp((elevT * 0.55f) + (elevContour * 0.22f) - (moist * 0.15f), 0f, 1f)),
+            HollowBiomeKind.RedwoodHighlands => SVector3.Lerp(
+                SVector3.Lerp(new SVector3(0.12f, 0.24f, 0.11f), new SVector3(0.20f, 0.34f, 0.14f), moist),
+                new SVector3(0.36f, 0.26f, 0.15f),
+                Math.Clamp((slope * 0.70f) + (elevT * 0.28f), 0f, 1f)),
+            HollowBiomeKind.SunlitMesa => SVector3.Lerp(
+                SVector3.Lerp(new SVector3(0.95f, 0.87f, 0.63f), new SVector3(0.87f, 0.72f, 0.45f), Math.Clamp(elevT * 0.45f + (1.0f - moist) * 0.35f, 0f, 1f)),
+                SVector3.Lerp(new SVector3(0.25f, 0.12f, 0.08f), new SVector3(0.66f, 0.32f, 0.15f), azBand),
+                Math.Clamp((slope - 0.18f) * 2.1f, 0f, 1f)),
+            HollowBiomeKind.VolcanicBasalt => SVector3.Lerp(
+                SVector3.Lerp(new SVector3(0.06f, 0.06f, 0.08f), new SVector3(0.17f, 0.13f, 0.12f), Math.Clamp(inwardH / 70f, 0f, 1f)),
+                new SVector3(0.29f, 0.19f, 0.12f),
+                Math.Clamp((cliffStrata * 0.45f) + (elevT * 0.35f), 0f, 0.75f)),
+            HollowBiomeKind.AmethystCrystalGrove => SVector3.Lerp(
+                SVector3.Lerp(new SVector3(0.17f, 0.10f, 0.35f), new SVector3(0.45f, 0.20f, 0.65f), moist),
+                new SVector3(0.66f, 0.44f, 0.80f),
+                Math.Clamp((elevT * 0.45f) + (slope * 0.35f), 0f, 1f)),
+            _ => SVector3.Lerp(
+                new SVector3(0.21f, 0.27f, 0.25f),
+                new SVector3(0.44f, 0.46f, 0.49f),
+                Math.Clamp((elevT * 0.65f) + (slope * 0.35f), 0f, 1f))
         };
 
-        float aboveWater = waterTableR - localR;
-        if (aboveWater < 1.85f && slope < 0.65f)
+        // Subtle topographic elevation contour shelf modulation
+        float contourShade = 0.93f + (0.14f * elevContour);
+        rgb *= contourShade;
+
+        // River-corridor & low fluvial valley shading (above water table [0..5.5m], high moisture)
+        if (aboveWater < 5.5f && slope < 0.48f && moist > 0.46f)
         {
-            float bankT = 1.0f - Math.Clamp(aboveWater / 1.85f, 0f, 1f);
+            float corridorT = (1.0f - Math.Clamp(aboveWater / 5.5f, 0f, 1f)) * Math.Clamp((moist - 0.46f) / 0.34f, 0f, 1f) * (1.0f - Math.Clamp((slope - 0.22f) / 0.26f, 0f, 1f));
+            SVector3 riparianCol = biome switch
+            {
+                HollowBiomeKind.SunlitMesa => new SVector3(0.32f, 0.48f, 0.24f),
+                HollowBiomeKind.VolcanicBasalt => new SVector3(0.10f, 0.11f, 0.13f),
+                HollowBiomeKind.AmethystCrystalGrove => new SVector3(0.22f, 0.30f, 0.48f),
+                _ => new SVector3(0.11f, 0.35f, 0.15f)
+            };
+            rgb = SVector3.Lerp(rgb, riparianCol, corridorT * 0.68f);
+        }
+
+        if (aboveWater < 1.95f && slope < 0.62f)
+        {
+            float bankT = 1.0f - Math.Clamp(aboveWater / 1.95f, 0f, 1f);
             SVector3 wetBank = biome == HollowBiomeKind.VolcanicBasalt
                 ? new SVector3(0.08f, 0.08f, 0.10f)
-                : (biome == HollowBiomeKind.SunlitMesa ? new SVector3(0.46f, 0.18f, 0.08f) : new SVector3(0.26f, 0.24f, 0.18f));
-            rgb = SVector3.Lerp(rgb, wetBank, bankT * 0.72f);
+                : (biome == HollowBiomeKind.SunlitMesa ? new SVector3(0.76f, 0.62f, 0.40f) : new SVector3(0.90f, 0.85f, 0.72f));
+            rgb = SVector3.Lerp(rgb, wetBank, bankT * 0.68f);
         }
         if (inwardH > rockStartH && biome != HollowBiomeKind.VolcanicBasalt)
         {
             float rockT = Math.Clamp((inwardH - rockStartH) / 24.0f, 0f, 1f);
-            SVector3 rockTarget = biome == HollowBiomeKind.SunlitMesa ? new SVector3(0.46f, 0.24f, 0.13f) : new SVector3(0.26f, 0.28f, 0.31f);
+            SVector3 rockTarget = biome == HollowBiomeKind.SunlitMesa
+                ? SVector3.Lerp(new SVector3(0.24f, 0.11f, 0.08f), new SVector3(0.62f, 0.29f, 0.14f), azBand)
+                : SVector3.Lerp(new SVector3(0.22f, 0.23f, 0.26f), new SVector3(0.42f, 0.41f, 0.39f), cliffStrata);
             rgb = SVector3.Lerp(rgb, rockTarget, rockT);
         }
         if (inwardH > snowStartH && biome == HollowBiomeKind.AlpinePeaks && slope < 0.55f)
         {
             rgb = SVector3.Lerp(rgb, new SVector3(0.84f, 0.89f, 0.95f), Math.Clamp((inwardH - snowStartH) / 24.0f, 0f, 1f));
         }
-        if (slope > 0.38f && (inwardH <= snowStartH || biome != HollowBiomeKind.AlpinePeaks))
+        if (slope > 0.34f && (inwardH <= snowStartH || biome != HollowBiomeKind.AlpinePeaks))
         {
-            SVector3 steepTarget = biome == HollowBiomeKind.SunlitMesa ? new SVector3(0.46f, 0.24f, 0.13f) : new SVector3(0.22f, 0.21f, 0.20f);
-            rgb = SVector3.Lerp(rgb, steepTarget, Math.Clamp((slope - 0.38f) * 1.6f, 0f, 0.85f));
+            SVector3 steepTarget = biome == HollowBiomeKind.SunlitMesa
+                ? SVector3.Lerp(new SVector3(0.22f, 0.10f, 0.07f), new SVector3(0.58f, 0.27f, 0.13f), azBand)
+                : SVector3.Lerp(new SVector3(0.18f, 0.18f, 0.19f), new SVector3(0.38f, 0.36f, 0.33f), cliffStrata);
+            rgb = SVector3.Lerp(rgb, steepTarget, Math.Clamp((slope - 0.34f) * 1.65f, 0f, 0.90f));
         }
-        return rgb;
+        return new SVector3(Math.Clamp(rgb.X, 0f, 1f), Math.Clamp(rgb.Y, 0f, 1f), Math.Clamp(rgb.Z, 0f, 1f));
     }
 
     private void ExtractZeroAllocFrustumPlanes(Camera3D cam, Span<Plane> planes)
@@ -752,16 +849,49 @@ public partial class MainWorld
         return info;
     }
 
-    private bool ShouldRadialChunkBeVisible(ChunkCoord coord, SVector3 playerPos, ReadOnlySpan<Plane> frustum, bool cameraAboveSurface, ref int newOcclusionComputesRemaining)
+    private static byte EvaluateMacroCellFrustumState(ChunkCoord macroCoord, ReadOnlySpan<Plane> frustum)
+    {
+        const float macroSize = 64.0f;
+        const float macroHalf = 32.0f;
+        const float chunkCenterOffsetSpan = 24.0f;
+        const float chunkRadius = 15.0f;
+        GVector3 macroCenter = new(
+            (macroCoord.X * macroSize) + macroHalf,
+            (macroCoord.Y * macroSize) + macroHalf,
+            (macroCoord.Z * macroSize) + macroHalf);
+
+        bool allInside = true;
+        for (int p = 0; p < 5; p++)
+        {
+            Plane plane = frustum[p];
+            GVector3 n = plane.Normal;
+            float rPush = (chunkCenterOffsetSpan * (MathF.Abs(n.X) + MathF.Abs(n.Y) + MathF.Abs(n.Z))) + chunkRadius;
+            float dist = plane.DistanceTo(macroCenter);
+            if (dist < -rPush)
+            {
+                return MacroCellFrustumOutside;
+            }
+            if (dist < rPush)
+            {
+                allInside = false;
+            }
+        }
+        return allInside ? MacroCellFrustumInside : MacroCellFrustumIntersecting;
+    }
+
+    private bool ShouldRadialChunkBeVisible(ChunkCoord coord, SVector3 playerPos, ReadOnlySpan<Plane> frustum, bool cameraAboveSurface, ref int newOcclusionComputesRemaining, bool skipFrustum = false)
     {
         float cx = (coord.X * VoxelChunk.SizeX) + 8.0f;
         float cy = (coord.Y * VoxelChunk.SizeY) + 8.0f;
         float cz = (coord.Z * VoxelChunk.SizeZ) + 8.0f;
-        GVector3 gChunkCenter = new(cx, cy, cz);
-        const float chunkRadius = 15.0f;
-        for (int p = 0; p < 5; p++)
+        if (!skipFrustum)
         {
-            if (frustum[p].DistanceTo(gChunkCenter) < -chunkRadius) return false;
+            GVector3 gChunkCenter = new(cx, cy, cz);
+            const float chunkRadius = 15.0f;
+            for (int p = 0; p < 5; p++)
+            {
+                if (frustum[p].DistanceTo(gChunkCenter) < -chunkRadius) return false;
+            }
         }
         if (cameraAboveSurface)
         {
@@ -793,7 +923,7 @@ public partial class MainWorld
         int chunkCount = _radialChunkRids.Count;
         bool camMoved = !float.IsFinite(_lastRadialCullCamPos.X) ||
             SVector3.DistanceSquared(camPos, _lastRadialCullCamPos) >= (6.0f * 6.0f) ||
-            SVector3.Dot(camFwd, _lastRadialCullCamFwd) < 0.9998f;
+            SVector3.Dot(camFwd, _lastRadialCullCamFwd) < 0.9985f;
         bool playerMoved = !float.IsFinite(_lastCullPlayerPos.X) ||
             SVector3.DistanceSquared(playerPos, _lastCullPlayerPos) >= (6.0f * 6.0f);
         bool countChanged = chunkCount != _lastCullChunkCount;
@@ -815,15 +945,28 @@ public partial class MainWorld
         bool camAboveSurface = camR > 1e-4f &&
             (HollowSphereGenerator.EvaluateLocalInnerRadius(in _radialHollowConfig, camOff / camR) - camR) > 2.0f;
         int uncachedBudget = 12;
+        _macroCellFrustumCache.Clear();
         foreach (var kvp in _radialChunkRids)
         {
-            if (IsInstanceValid(kvp.Value.Instance))
+            if (!IsInstanceValid(kvp.Value.Instance)) continue;
+            ChunkCoord coord = kvp.Key;
+            ChunkCoord macroCoord = new(coord.X >> 2, coord.Y >> 2, coord.Z >> 2);
+            if (!_macroCellFrustumCache.TryGetValue(macroCoord, out byte macroState))
             {
-                bool vis = ShouldRadialChunkBeVisible(kvp.Key, playerPos, frustum, camAboveSurface, ref uncachedBudget);
-                if (kvp.Value.Instance.Visible != vis)
-                {
-                    kvp.Value.Instance.Visible = vis;
-                }
+                macroState = EvaluateMacroCellFrustumState(macroCoord, frustum);
+                _macroCellFrustumCache[macroCoord] = macroState;
+            }
+
+            bool vis = macroState != MacroCellFrustumOutside && ShouldRadialChunkBeVisible(
+                coord,
+                playerPos,
+                frustum,
+                camAboveSurface,
+                ref uncachedBudget,
+                skipFrustum: macroState == MacroCellFrustumInside);
+            if (kvp.Value.Instance.Visible != vis)
+            {
+                kvp.Value.Instance.Visible = vis;
             }
         }
         _radialChunkOcclusionPending = uncachedBudget == 0;
@@ -959,6 +1102,7 @@ public partial class MainWorld
                 varying vec3 v_world_normal;
                 varying vec2 v_uv;
                 varying vec2 v_uv2;
+                varying vec4 v_terrain_meta;
                 float fh3(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
                 float fn3(vec3 p) {
                     vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -1006,6 +1150,10 @@ public partial class MainWorld
                     v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
                     v_uv = UV;
                     v_uv2 = UV2;
+                    float h_v = UV.x;
+                    float contour_v = 0.5 + 0.5 * sin(h_v * 0.42 + (v_world_pos.x + v_world_pos.z) * 0.008);
+                    float river_v = (1.0 - smoothstep(0.0, 6.8, max(0.0, h_v))) * (1.0 - smoothstep(0.18, 0.50, UV2.y)) * (1.0 - step(0.5, max(COLOR.a, UV2.x)));
+                    v_terrain_meta = vec4(h_v, contour_v, river_v, 0.0);
                 }
                 void fragment() {
                     float view_dist = distance(v_world_pos, u_player_pos);
@@ -1071,16 +1219,21 @@ public partial class MainWorld
 
                     vec3 c_raw = COLOR.rgb;
                     float shore_slope = v_uv2.y;
-                    float is_far_white_color = smoothstep(0.76, 0.88, c_raw.r) * smoothstep(0.73, 0.85, c_raw.g) * smoothstep(0.02, 0.055, c_raw.r - c_raw.b);
-                    float far_shore_band = (1.0 - is_water) * smoothstep(-0.15, 0.25, height_above_sea) * (1.0 - smoothstep(2.6, 4.2, height_above_sea)) * (1.0 - smoothstep(0.24, 0.42, shore_slope));
-                    float far_white_sand_w = clamp(max(is_far_white_color * (1.0 - is_water), far_shore_band), 0.0, 1.0);
-
+                    float is_far_white_color = smoothstep(0.76, 0.88, c_raw.r)
+                        * smoothstep(0.73, 0.85, c_raw.g)
+                        * smoothstep(0.68, 0.78, c_raw.b)
+                        * smoothstep(0.015, 0.055, c_raw.r - c_raw.b)
+                        * (1.0 - smoothstep(0.12, 0.22, c_raw.r - c_raw.b));
+                    float mesa_terracotta = smoothstep(0.30, 0.52, c_raw.r) * smoothstep(1.18, 1.60, c_raw.r / max(c_raw.g, 0.02)) * smoothstep(1.22, 1.85, c_raw.g / max(c_raw.b, 0.02));
+                    float desert_ochre = smoothstep(0.56, 0.78, c_raw.r) * smoothstep(0.44, 0.68, c_raw.g) * smoothstep(0.16, 0.28, c_raw.r - c_raw.b) * smoothstep(0.09, 0.18, c_raw.g - c_raw.b);
                     float c_max = max(c_raw.r, max(c_raw.g, c_raw.b));
                     float far_amethyst_w = (1.0 - is_water) * smoothstep(1.08, 1.35, c_raw.b / max(c_raw.r, 0.02)) * smoothstep(1.35, 1.95, c_raw.b / max(c_raw.g, 0.02));
-                    float far_mesa_w = (1.0 - is_water) * smoothstep(0.32, 0.54, c_raw.r) * smoothstep(1.20, 1.65, c_raw.r / max(c_raw.g, 0.02)) * smoothstep(1.30, 1.95, c_raw.g / max(c_raw.b, 0.02));
+                    float far_mesa_w = (1.0 - is_water) * max(mesa_terracotta, desert_ochre);
                     float is_mesa_tint = smoothstep(0.30, 0.50, u_biome_tint.r) * smoothstep(1.35, 2.10, u_biome_tint.r / max(u_biome_tint.g, 0.02));
                     float near_biome_w = (1.0 - is_water) * (1.0 - smoothstep(140.0, 520.0, view_dist));
                     far_mesa_w = clamp(max(far_mesa_w, is_mesa_tint * near_biome_w * clamp(u_biome_tint_strength * 2.5, 0.0, 1.0)), 0.0, 1.0);
+                    float far_shore_band = (1.0 - is_water) * (1.0 - far_mesa_w * 0.85) * smoothstep(-0.15, 0.25, height_above_sea) * (1.0 - smoothstep(2.4, 3.8, height_above_sea)) * (1.0 - smoothstep(0.24, 0.42, shore_slope));
+                    float far_white_sand_w = clamp(max(is_far_white_color * (1.0 - is_water), far_shore_band), 0.0, 1.0);
                     float far_volcanic_w = (1.0 - is_water) * (1.0 - smoothstep(0.18, 0.28, c_max)) * (1.0 - far_amethyst_w) * (1.0 - far_mesa_w);
                     float far_jungle_w = clamp(1.0 - far_mesa_w - far_volcanic_w - far_amethyst_w, 0.0, 1.0);
 
@@ -1162,8 +1315,21 @@ public partial class MainWorld
                     float cs2 = sin(c_dir.z * 19.0 - c_dir.y * 13.0 + TIME * 0.022) * cos(c_dir.x * 17.0 + c_dir.y * 11.0);
                     float cloud_shadow = mix(0.64, 1.0, smoothstep(-0.35, 0.45, cs1 * 0.65 + cs2 * 0.35));
 
-                    vec3 mesa_canyon_col = mix(vec3(0.44, 0.19, 0.08), vec3(0.72, 0.34, 0.14), strata_band);
-                    vec3 far_base_col = mix(c_raw, mesa_canyon_col, far_mesa_w * 0.72);
+                    float slope_dot = clamp(dot(n_world_pert, radial_up), 0.0, 1.0);
+                    float elev_contour_band = 0.5 + 0.5 * sin(height_above_sea * 0.42 + rock_f1 * 2.4 + (v_terrain_meta.y - 0.5) * 0.65);
+                    float elev_tier = smoothstep(4.0, 78.0, max(0.0, height_above_sea));
+                    float mesa_cliff_w = clamp(max(1.0 - smoothstep(0.42, 0.80, slope_dot), smoothstep(0.32, 0.60, shore_slope)) + smoothstep(24.0, 56.0, height_above_sea) * (1.0 - smoothstep(0.62, 0.92, slope_dot)) * 0.65, 0.0, 1.0);
+                    float az_strata_a = 0.5 + 0.5 * sin(height_above_sea * 0.64 + rock_f1 * 3.6 + rock_f2 * 1.1);
+                    float az_strata_b = 0.5 + 0.5 * sin(height_above_sea * 1.95 + rock_f2 * 2.2);
+                    float az_band = clamp(az_strata_a * 0.72 + az_strata_b * 0.28, 0.0, 1.0);
+                    vec3 desert_sand_pal = mix(vec3(0.84, 0.67, 0.40), vec3(0.95, 0.88, 0.64), clamp(fbm2 * 0.62 + (0.5 + 0.5 * far_rip_wave) * 0.26 + elev_contour_band * 0.12, 0.0, 1.0));
+                    desert_sand_pal = mix(desert_sand_pal, vec3(0.98, 0.93, 0.74), smoothstep(0.62, 0.92, fbm2) * 0.42);
+                    vec3 arizona_cliff_col = mix(vec3(0.22, 0.10, 0.07), vec3(0.44, 0.18, 0.10), smoothstep(0.18, 0.52, az_band));
+                    arizona_cliff_col = mix(arizona_cliff_col, vec3(0.68, 0.33, 0.15), smoothstep(0.50, 0.80, az_band));
+                    arizona_cliff_col = mix(arizona_cliff_col, vec3(0.82, 0.56, 0.34), smoothstep(0.82, 0.97, az_band) * 0.72);
+                    vec3 mesa_canyon_col = mix(desert_sand_pal, arizona_cliff_col, mesa_cliff_w);
+
+                    vec3 far_base_col = mix(c_raw, mesa_canyon_col, far_mesa_w);
                     if (u_has_baked_macro_arrays > 0.5 && view_dist > 320.0) {
                         vec3 c_bdir = normalize(v_world_pos - u_sphere_center);
                         vec3 cbad = abs(c_bdir);
@@ -1183,23 +1349,38 @@ public partial class MainWorld
                             cbv = c_bdir.y / cbad.z;
                         }
                         vec3 baked_albedo = texture(u_macro_albedo_array, vec3(cbu * 0.5 + 0.5, cbv * 0.5 + 0.5, float(cbface))).rgb;
-                        far_base_col = mix(far_base_col, baked_albedo, smoothstep(320.0, 1100.0, view_dist) * (1.0 - is_water) * 0.40);
+                        far_base_col = mix(far_base_col, baked_albedo, smoothstep(320.0, 1100.0, view_dist) * (1.0 - is_water) * (1.0 - far_mesa_w * 0.85) * 0.40);
                     }
                     vec3 far_dirt_col = mix(vec3(0.20, 0.13, 0.08), vec3(0.34, 0.22, 0.13), rock_f2 * 0.55 + rock_f3 * 0.45);
                     far_base_col = mix(far_base_col, far_dirt_col, far_dirt_patch * 0.86) * mix(1.0, 0.74, far_patch_rim * 0.85);
+                    // Multi-tone island biome modulation & river-corridor shading
+                    vec3 jungle_multi_tone = mix(vec3(0.84, 0.96, 0.96), vec3(1.18, 1.12, 0.84), clamp(rock_f1 * 0.55 + elev_tier * 0.45, 0.0, 1.0));
+                    far_base_col *= mix(vec3(1.0), jungle_multi_tone, far_jungle_w * (1.0 - far_white_sand_w) * (1.0 - is_water) * 0.65);
+                    float river_meander = smoothstep(0.30, 0.72, rock_f1 * 0.58 + m0 * 0.42);
+                    float river_corr_w = clamp(max(v_terrain_meta.z, (1.0 - smoothstep(0.0, 6.2, max(0.0, height_above_sea))) * (1.0 - smoothstep(0.20, 0.48, shore_slope)) * (1.0 - is_water)) * river_meander, 0.0, 1.0);
+                    vec3 river_corr_col = mix(vec3(0.10, 0.32, 0.15), vec3(0.30, 0.48, 0.22), far_mesa_w);
+                    river_corr_col = mix(river_corr_col, vec3(0.10, 0.11, 0.13), far_volcanic_w);
+                    far_base_col = mix(far_base_col, river_corr_col, river_corr_w * 0.55);
+                    // Strata-banded steep rock cliffs on non-mesa islands
+                    float non_mesa_cliff = (1.0 - smoothstep(0.36, 0.80, slope_dot)) * (1.0 - is_water) * (1.0 - far_mesa_w);
+                    vec3 generic_cliff_strata = mix(vec3(0.20, 0.21, 0.24), vec3(0.45, 0.43, 0.39), clamp(strata_band * 0.7 + (0.5 + 0.5 * sin(strata_phase * 2.6)) * 0.3, 0.0, 1.0));
+                    far_base_col = mix(far_base_col, generic_cliff_strata, non_mesa_cliff * 0.58);
                     if (is_water < 0.5 && u_biome_tint_strength > 0.01) {
-                        far_base_col = mix(far_base_col, u_biome_tint, near_biome_w * u_biome_tint_strength * (1.0 - far_white_sand_w) * (1.0 - far_dirt_patch * 0.75));
+                        far_base_col = mix(far_base_col, u_biome_tint, near_biome_w * u_biome_tint_strength * (1.0 - far_white_sand_w) * (1.0 - far_dirt_patch * 0.75) * (1.0 - far_mesa_w * 0.60));
                     }
-                    float slope_dot = clamp(dot(n_world_pert, radial_up), 0.0, 1.0);
-                    float sun_shade = clamp((0.62 + 0.34 * slope_dot + (fbm2 - 0.5) * 0.24 + (rock_f2 - 0.5) * 0.14) * cloud_shadow, 0.24, 0.98);
+                    float contour_shade = mix(0.92, 1.08, elev_contour_band) * mix(1.0, 1.12, elev_tier * smoothstep(0.45, 0.85, slope_dot));
+                    float sun_shade = clamp((0.62 + 0.34 * slope_dot + (fbm2 - 0.5) * 0.24 + (rock_f2 - 0.5) * 0.14) * cloud_shadow * contour_shade, 0.24, 1.02);
                     float cliff_strata = mix(1.0, 0.78 + 0.28 * strata_band, (1.0 - slope_dot) * (1.0 - is_water));
                     float water_ripple = clamp(0.90 + 0.10 * sin(v_world_pos.x * 0.03 + v_world_pos.z * 0.03 + m0 * 4.0), 0.76, 0.98);
-                    vec3 lit_col = clamp(far_base_col * mix(rock_mod * cliff_strata * sun_shade, water_ripple * mix(0.82, 1.0, cloud_shadow), is_water), 0.0, 1.0);
+                    float desert_flat_w = far_mesa_w * (1.0 - mesa_cliff_w) * (1.0 - is_water);
+                    float desert_sun_shade = clamp((0.84 + 0.18 * slope_dot) * mix(0.78, 1.0, cloud_shadow) * mix(0.94, 1.06, elev_contour_band), 0.56, 1.06);
+                    float land_shade = mix(rock_mod * cliff_strata * sun_shade, desert_sun_shade, desert_flat_w);
+                    vec3 lit_col = clamp(far_base_col * mix(land_shade, water_ripple * mix(0.82, 1.0, cloud_shadow), is_water), 0.0, 1.0);
                     float rock_strata_albedo = clamp(mix(0.78, 1.10, strata_band * 0.6 + rock_f2 * 0.4) * mix(0.88, 1.04, rock_f1), 0.72, 1.10);
-                    lit_col = clamp(lit_col * mix(rock_strata_albedo, 1.0, is_water), 0.0, 1.0);
+                    lit_col = clamp(lit_col * mix(rock_strata_albedo, 1.0, max(is_water, desert_flat_w)), 0.0, 1.0);
                     float far_sand_wet = 1.0 - smoothstep(0.0, 0.95, max(0.0, height_above_sea));
                     float far_shore_wet = (1.0 - is_water) * smoothstep(-1.1, 0.0, height_above_sea) * (1.0 - smoothstep(0.15, 1.85, height_above_sea)) * (1.0 - smoothstep(0.42, 0.78, shore_slope));
-                    lit_col *= mix(1.0, 0.56, far_shore_wet * (1.0 - far_white_sand_w));
+                    lit_col *= mix(1.0, 0.56, far_shore_wet * (1.0 - far_white_sand_w) * (1.0 - desert_flat_w * 0.65));
                     if (far_white_sand_w > 0.01) {
                         vec3 far_sand_col = vec3(0.95, 0.92, 0.86) * (0.91 + clamp(far_rip_wave * 0.06, -0.06, 0.07) + (rock_f4 - 0.5) * 0.05 * fine_lod);
                         far_sand_col *= mix(1.0, 0.66, far_sand_wet);
@@ -1220,7 +1401,7 @@ public partial class MainWorld
                     float mie = clamp(hg * 0.28, 0.0, 0.35);
 
                     vec3 jungle_haze = mix(vec3(0.06, 0.28, 0.28), vec3(0.14, 0.40, 0.36), mie * 0.65);
-                    vec3 mesa_haze = mix(vec3(0.54, 0.34, 0.19), vec3(0.76, 0.52, 0.28), mie * 0.75);
+                    vec3 mesa_haze = mix(vec3(0.76, 0.62, 0.40), vec3(0.90, 0.78, 0.54), mie * 0.75);
                     vec3 volcanic_haze = mix(vec3(0.07, 0.07, 0.09), vec3(0.16, 0.12, 0.13), mie * 0.50);
                     vec3 amethyst_haze = mix(vec3(0.12, 0.08, 0.24), vec3(0.24, 0.15, 0.42), mie * 0.60);
 

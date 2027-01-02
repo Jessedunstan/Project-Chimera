@@ -25,6 +25,7 @@
 2. **`2 - TEST SEED & R&D (Isolated Deep-Sim)`:** Owns `src/Staging/<Module>/` & `TESTS/` ONLY.
 3. **`3 - SKILL UP & WATCHDOG (Meta, Wiki & Audit)`:** Owns `AGENTS.md`, `.agents/skills/`, `docs/`, `wiki/`, `scripts/`.
 - **Lane Guard & Anti-Usurpation Invariant:** Non-Commander chats cannot edit `Chimera.Core` or `MainWorld*.cs` (unless explicitly authorized by user). **Anti-Identity-Amnesia:** Verify identity from `transcript.jsonl` step 0 after compaction.
+- **Temporary Commander Promotion:** When promoted (*"wait for the commander to finish"*), poll `HANDOFF_STATE.md`/`STUDIO_RADAR.json` (60–90s) until `COMMANDER_DONE`, then assume `1 - COMMANDER` authority, run `/goal /do-all /work-overnight`, and sync `HANDOFF_STATE.md` + `STUDIO_RADAR.json`.
 
 ## 2. Lazy Session Bootstrap & Toolchain (Token-Thrift)
 1. **Lazy Bootstrap:** Read **ONLY** `docs/handoffs/<your-chat>.md` + top unblocked task in `docs/PROJECT_GOALS_AND_TODO.md` (`StartLine: 1, EndLine: 80`). Read `CHAT_ROSTER.md`, `HANDOFF_PROTOCOL.md`, `PRD_MASTER.md`, or `wiki/README.md` **only** when needed.
@@ -56,4 +57,4 @@
 - Follow [docs/COMMANDER_TOKEN_PROTOCOL.md](docs/COMMANDER_TOKEN_PROTOCOL.md): Commander dispatches (`flash` workers, retire at 60 steps/80k ctx); no whole-file `read_file` on `MainWorld*.cs` or Core files >300 lines (use `scripts/read_symbol.ps1` / `chimera_symbol_map.ps1`); run long commands via `scripts/run_capped.ps1`.
 - **Test Separation Law:** Whoever designs a test/canary never runs or is graded by it; workers never author their own acceptance checks (see global Invariant VI, tools/SpanIndex).
 
-- **Law XV (Test-Before-Done — owner mandate 2026-12-31):** NEVER report anything as finished/working until YOU have personally run and exercised it end-to-end this turn (launch the real entrypoint, hit real endpoints/UI, read the output). Launchers/bats/servers must be started as the user would start them and verified. If you could not test it, say 'UNTESTED' explicitly.
+- **Law XV (Test-Before-Done):** Never report anything done until YOU personally run and exercise it end-to-end this turn (real entrypoint/UI/output). If untested, state 'UNTESTED'.

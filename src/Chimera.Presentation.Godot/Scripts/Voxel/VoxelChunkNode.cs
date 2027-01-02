@@ -86,13 +86,18 @@ public partial class VoxelChunkNode : StaticBody3D
 
     private void FreeMeshRids()
     {
+        if (OS.GetThreadCallerId() != OS.GetMainThreadId())
+        {
+            Callable.From(FreeMeshRids).CallDeferred();
+            return;
+        }
         if (_solidMeshRid.IsValid)
         {
             if (IsInstanceValid(MeshInstance))
             {
                 RenderingServer.InstanceSetBase(MeshInstance.GetInstance(), default);
             }
-            RenderingServer.FreeRid(_solidMeshRid);
+            SafeFreeRenderingServerRid(_solidMeshRid);
             _solidMeshRid = default;
         }
         if (_fluidMeshRid.IsValid)
@@ -101,9 +106,22 @@ public partial class VoxelChunkNode : StaticBody3D
             {
                 RenderingServer.InstanceSetBase(FluidMeshInstance.GetInstance(), default);
             }
-            RenderingServer.FreeRid(_fluidMeshRid);
+            SafeFreeRenderingServerRid(_fluidMeshRid);
             _fluidMeshRid = default;
         }
+    }
+
+    private static void SafeFreeRenderingServerRid(Rid rid)
+    {
+        if (!rid.IsValid) return;
+        if (DisplayServer.GetName() == "headless" ||
+            RenderingServer.IsOnRenderThread() ||
+            OS.GetThreadCallerId() == OS.GetMainThreadId())
+        {
+            RenderingServer.FreeRid(rid);
+            return;
+        }
+        Callable.From(() => SafeFreeRenderingServerRid(rid)).CallDeferred();
     }
 
     /// <summary>

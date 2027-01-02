@@ -474,6 +474,9 @@ public static class HollowSphereGenerator
         public float ForestStand01;
         public float BiomeMoisture01;
         public float Temperature01;
+        public float AridMesa01;
+        public float MeanderVortex01;
+        public float BoulderPool01;
         public HollowBiomeKind Biome;
         public HollowGeologicalProvince Province;
         public byte Valid;
@@ -873,7 +876,7 @@ public static class HollowSphereGenerator
         else if (config.InnerRadius >= 100.0f)
         {
             float maxInwardReach = MathF.Max(config.ReliefAmplitude * 1.15f, config.InnerRadius >= 1500.0f ? 360.0f : 155.0f);
-            float archMargin = config.CavernThreshold > 0.0f ? 12.0f : 0.0f;
+            float archMargin = config.CavernThreshold > 0.0f ? 30.0f : 28.0f;
             minPossibleInner = MathF.Max(4.0f, config.InnerRadius - maxInwardReach) - archMargin;
         }
         else
@@ -974,6 +977,26 @@ public static class HollowSphereGenerator
             if (archCrownSdf < shellSdf)
             {
                 shellSdf = archCrownSdf;
+            }
+        }
+
+        // Arizona desert eroded spires, mushroom-capped hoodoos, and carved natural sandstone arches
+        if (config.InnerRadius >= 100.0f && col.AridMesa01 > 0.14f)
+        {
+            float desertLandmarkSdf = EvaluateDesertLandmarkSdf(
+                in config,
+                seeds.ReliefSeed,
+                dir,
+                in col,
+                worldPos.X,
+                worldPos.Y,
+                worldPos.Z,
+                r,
+                out _,
+                out _);
+            if (desertLandmarkSdf < shellSdf)
+            {
+                shellSdf = desertLandmarkSdf;
             }
         }
 
@@ -1428,6 +1451,24 @@ public static class HollowSphereGenerator
                     out _,
                     out _);
                 if (archCrownSdf <= 0.0f)
+                {
+                    return true;
+                }
+            }
+            if (config.InnerRadius >= 100.0f && col.AridMesa01 > 0.14f)
+            {
+                float desertLandmarkSdf = EvaluateDesertLandmarkSdf(
+                    in config,
+                    seeds.ReliefSeed,
+                    dir,
+                    in col,
+                    px,
+                    py,
+                    pz,
+                    r,
+                    out _,
+                    out _);
+                if (desertLandmarkSdf <= 0.0f)
                 {
                     return true;
                 }
@@ -1926,6 +1967,9 @@ public static class HollowSphereGenerator
             ForestStand01 = (c00.ForestStand01 * w00) + (c10.ForestStand01 * w10) + (c01.ForestStand01 * w01) + (c11.ForestStand01 * w11),
             BiomeMoisture01 = (c00.BiomeMoisture01 * w00) + (c10.BiomeMoisture01 * w10) + (c01.BiomeMoisture01 * w01) + (c11.BiomeMoisture01 * w11),
             Temperature01 = (c00.Temperature01 * w00) + (c10.Temperature01 * w10) + (c01.Temperature01 * w01) + (c11.Temperature01 * w11),
+            AridMesa01 = (c00.AridMesa01 * w00) + (c10.AridMesa01 * w10) + (c01.AridMesa01 * w01) + (c11.AridMesa01 * w11),
+            MeanderVortex01 = (c00.MeanderVortex01 * w00) + (c10.MeanderVortex01 * w10) + (c01.MeanderVortex01 * w01) + (c11.MeanderVortex01 * w11),
+            BoulderPool01 = (c00.BoulderPool01 * w00) + (c10.BoulderPool01 * w10) + (c01.BoulderPool01 * w01) + (c11.BoulderPool01 * w11),
             Biome = nearest.Biome,
             Province = nearest.Province,
             Valid = 1
@@ -1999,7 +2043,29 @@ public static class HollowSphereGenerator
             out float spawnMask,
             out float rockHardness01,
             out float watershedFlow01,
-            out float coastalRock01);
+            out float coastalRock01,
+            out float meanderVortex01,
+            out float boulderPool01);
+
+        HollowBiomeKind biome = EvaluateBiomeFromRelief(
+            in config,
+            in seeds,
+            dir,
+            mountainUplift01,
+            canyonCarve01,
+            fluvialIncision01,
+            province,
+            out float biomeMoisture01,
+            out float temperature01);
+
+        float aridMesa01 = EvaluateAridMesaFactor01(
+            biome,
+            biomeMoisture01,
+            temperature01,
+            mountainUplift01,
+            oceanBasin01,
+            inlandLake01,
+            spawnMask);
 
         float localInnerR = EvaluateLocalInnerRadiusFromRelief(
             in config,
@@ -2016,18 +2082,11 @@ public static class HollowSphereGenerator
             inlandLake01,
             lakeDepth01,
             warpedDir,
-            spawnMask);
-
-        HollowBiomeKind biome = EvaluateBiomeFromRelief(
-            in config,
-            in seeds,
-            dir,
-            mountainUplift01,
-            canyonCarve01,
-            fluvialIncision01,
-            province,
-            out float biomeMoisture01,
-            out float temperature01);
+            spawnMask,
+            aridMesa01,
+            watershedFlow01,
+            meanderVortex01,
+            boulderPool01);
 
         Vector3 rAxis = MathF.Abs(dir.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX;
         Vector3 tA = Vector3.Normalize(Vector3.Cross(rAxis, dir));
@@ -2124,6 +2183,9 @@ public static class HollowSphereGenerator
             ForestStand01 = forestStand01,
             BiomeMoisture01 = biomeMoisture01,
             Temperature01 = temperature01,
+            AridMesa01 = aridMesa01,
+            MeanderVortex01 = meanderVortex01,
+            BoulderPool01 = boulderPool01,
             Biome = biome,
             Province = province,
             Valid = 1
@@ -2239,7 +2301,9 @@ public static class HollowSphereGenerator
         out float watershedFlow01,
         out float fluvialIncision01,
         out float talusApron01,
-        out float coastalRock01)
+        out float coastalRock01,
+        out float meanderVortex01,
+        out float boulderPool01)
     {
         // Build orthonormal tangent basis on the sphere around warpedDir (zero +Y bias).
         float ax = MathF.Abs(warpedDir.X);
@@ -2396,6 +2460,29 @@ public static class HollowSphereGenerator
             (MathF.Max(0.0f, rockHardness01 - 0.22f) * 0.68f) + (steepCoast * 0.44f) + (mountainUplift01 * 0.24f) - (watershedFlow01 * 0.35f),
             0.0f,
             1.0f);
+
+        // 2,000-Year Schauberger Fluvial Geomorphology:
+        // 1) Helicoidal meander vortex asymmetry (-1 = inner point-bar deposition, +1 = outer-bend vortex scour).
+        float vortexPhase = DeterministicNoise3D.Noise3D(
+            reliefSeed ^ 0x5CA8B316E4F20193UL,
+            flowDir.X * (6.20f * scaleFreq),
+            flowDir.Y * (6.20f * scaleFreq),
+            flowDir.Z * (6.20f * scaleFreq));
+        float signedBend = MathF.Sin((riverWarp * 9.5f) + (vortexPhase * 2.4f));
+        float channelBand = SmoothStep(0.28f, 0.85f, watershedFlow01) * (1.0f - oceanBasin01) * spawnMask;
+        meanderVortex01 = Math.Clamp(signedBend * channelBand, -1.0f, 1.0f);
+
+        // 2) Boulder turbulence plunge pools downstream of resistant rock ribs along active rivers.
+        float boulderRibNoise = DeterministicNoise3D.Noise3D(
+            reliefSeed ^ 0xB01D3470019E3779UL,
+            flowDir.X * (15.5f * scaleFreq),
+            flowDir.Y * (15.5f * scaleFreq),
+            flowDir.Z * (15.5f * scaleFreq));
+        float poolBand = Math.Clamp((boulderRibNoise - 0.12f) / 0.42f, 0.0f, 1.0f);
+        boulderPool01 = Math.Clamp(
+            poolBand * poolBand * SmoothStep(0.32f, 0.88f, watershedFlow01) * (0.45f + (0.55f * rockHardness01)) * (1.0f - oceanBasin01) * spawnMask,
+            0.0f,
+            1.0f);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -2416,7 +2503,9 @@ public static class HollowSphereGenerator
         out float spawnMask,
         out float rockHardness01,
         out float watershedFlow01,
-        out float coastalRock01)
+        out float coastalRock01,
+        out float meanderVortex01,
+        out float boulderPool01)
     {
         // Distance-based 28m flat spawn clearing around cardinal spawn axes (-Y/+Y/±X),
         // smoothly transitioning via C2 quintic smootherstep over 28m..208m so the clearing and 96m planner disc stay
@@ -2603,7 +2692,7 @@ public static class HollowSphereGenerator
             }
         }
 
-        // Weighted geology lattice (rock hardness, uplift, watershed flow, colluvium talus, coastal gradient).
+        // Weighted geology lattice (rock hardness, uplift, watershed flow, colluvium talus, coastal gradient, Schauberger vortex/pools).
         EvaluateWeightedGeologyLattice(
             reliefSeed,
             scaleFreq,
@@ -2620,7 +2709,9 @@ public static class HollowSphereGenerator
             out watershedFlow01,
             out fluvialIncision01,
             out talusApron01,
-            out coastalRock01);
+            out coastalRock01,
+            out meanderVortex01,
+            out boulderPool01);
 
         // Hard resistant lithology preserves taller mountain ranges while soft strata erode into winding valleys.
         mountainUplift01 = Math.Clamp(mountainUplift01 * (0.86f + (0.28f * rockHardness01)), 0.0f, 1.0f);
@@ -2630,8 +2721,27 @@ public static class HollowSphereGenerator
     private static float EvaluateMountainRange01(ulong reliefSeed, Vector3 radialDir, float freqScale = 1.0f)
     {
         float innerApprox = freqScale > 1.05f ? 420.0f * (freqScale * freqScale) : 420.0f;
-        EvaluateTectonicRelief(reliefSeed, innerApprox, radialDir, out _, out float mountainUplift01, out _, out _, out _, out _, out _, out _, out _, out _, out _, out _, out _, out _);
+        EvaluateTectonicRelief(reliefSeed, innerApprox, radialDir, out _, out float mountainUplift01, out _, out _, out _, out _, out _, out _, out _, out _, out _, out _, out _, out _, out _, out _);
         return mountainUplift01;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static float EvaluateAridMesaFactor01(
+        HollowBiomeKind biome,
+        float biomeMoisture01,
+        float temperature01,
+        float mountainUplift01,
+        float oceanBasin01,
+        float inlandLake01,
+        float spawnMask)
+    {
+        float baseArid = biome == HollowBiomeKind.SunlitMesa
+            ? SmoothStep(0.63f, 0.68f, temperature01) * SmoothStep(0.46f, 0.40f, biomeMoisture01)
+            : 0.0f;
+        float reliefAllow = Math.Clamp(1.0f - (mountainUplift01 * 2.2f), 0.0f, 1.0f) *
+                            Math.Clamp(1.0f - (oceanBasin01 * 4.5f), 0.0f, 1.0f) *
+                            Math.Clamp(1.0f - (inlandLake01 * 3.0f), 0.0f, 1.0f);
+        return Math.Clamp(baseArid * reliefAllow * spawnMask, 0.0f, 1.0f);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -2669,10 +2779,32 @@ public static class HollowSphereGenerator
                 out Vector3 warpedDir,
                 out float spawnMask,
                 out _,
+                out float watershedFlow01,
                 out _,
-                out _);
+                out float meanderVortex01,
+                out float boulderPool01);
 
+            GetDerivedSeeds(config.Seed, out HollowSphereDerivedSeeds seeds);
             HollowGeologicalProvince geoProvince = EvaluateGeologicalProvinceCore(reliefSeed, config.InnerRadius, radialDir);
+            HollowBiomeKind biome = EvaluateBiomeFromRelief(
+                in config,
+                in seeds,
+                radialDir,
+                mountainUplift01,
+                canyonCarve01,
+                fluvialIncision01,
+                geoProvince,
+                out float biomeMoisture01,
+                out float temperature01);
+            float aridMesa01 = EvaluateAridMesaFactor01(
+                biome,
+                biomeMoisture01,
+                temperature01,
+                mountainUplift01,
+                oceanBasin01,
+                inlandLake01,
+                spawnMask);
+
             return EvaluateLocalInnerRadiusFromRelief(
                 in config,
                 reliefSeed,
@@ -2688,7 +2820,11 @@ public static class HollowSphereGenerator
                 inlandLake01,
                 lakeDepth01,
                 warpedDir,
-                spawnMask);
+                spawnMask,
+                aridMesa01,
+                watershedFlow01,
+                meanderVortex01,
+                boulderPool01);
         }
 
         macroProvince01 = 0.5f;
@@ -2723,7 +2859,11 @@ public static class HollowSphereGenerator
         float inlandLake01,
         float lakeDepth01,
         Vector3 warpedDir,
-        float spawnMask)
+        float spawnMask,
+        float aridMesa01,
+        float watershedFlow01,
+        float meanderVortex01,
+        float boulderPool01)
     {
 
             float scaleFreq = config.InnerRadius >= 1500.0f ? MathF.Sqrt(config.InnerRadius / 420.0f) : 1.0f;
@@ -2822,9 +2962,53 @@ public static class HollowSphereGenerator
             float canyonDepth = (config.InnerRadius >= 1500.0f ? 105.0f : 42.0f) * provinceCanyonMult;
             float canyonOffset = canyonCarve01 * canyonDepth;
 
-            // Stream-power fluvial valley incision carving dendritic valleys into hillslopes
+            // Stream-power fluvial valley incision + 2,000-year Schauberger meander vortex scouring & boulder turbulence plunge pools
             float fluvialDepth = config.InnerRadius >= 1500.0f ? 26.0f : 11.0f;
-            float fluvialOffset = fluvialIncision01 * fluvialDepth;
+            float channelMask = SmoothStep(0.32f, 0.65f, fluvialIncision01);
+            float vortexDepth = (meanderVortex01 > 0.0f
+                ? meanderVortex01 * (config.InnerRadius >= 1500.0f ? 3.2f : 1.8f)
+                : meanderVortex01 * (config.InnerRadius >= 1500.0f ? 1.4f : 0.8f)) * channelMask;
+            float poolDepth = boulderPool01 > 0.35f
+                ? SmoothStep(0.35f, 0.92f, boulderPool01) * (config.InnerRadius >= 1500.0f ? 4.2f : 2.2f) * channelMask
+                : 0.0f;
+            float fluvialOffset = (fluvialIncision01 * fluvialDepth) + vortexDepth + poolDepth;
+
+            // Arizona stepped mesas & flat-topped buttes in desert/arid biomes (SunlitMesa)
+            float mesaPlateauLift = 0.0f;
+            if (aridMesa01 > 0.05f && canyonCarve01 < 0.28f && fluvialIncision01 < 0.48f)
+            {
+                float mesaFreq = 5.4f * scaleFreq;
+                float mesaNoise = DeterministicNoise3D.OctaveNoise3D(
+                    reliefSeed ^ 0xA81207A94E5A0001UL,
+                    warpedDir.X * mesaFreq,
+                    warpedDir.Y * mesaFreq,
+                    warpedDir.Z * mesaFreq,
+                    octaves: 2,
+                    persistence: 0.50f,
+                    lacunarity: 2.0f);
+                float butteNoise = DeterministicNoise3D.Noise3D(
+                    reliefSeed ^ 0xB77E009911AA2233UL,
+                    warpedDir.X * (13.5f * scaleFreq),
+                    warpedDir.Y * (13.5f * scaleFreq),
+                    warpedDir.Z * (13.5f * scaleFreq));
+
+                // Broad stepped mesa tablelands with steep stepped sandstone risers
+                float mesaPlateauT = SmoothStep(0.06f, 0.16f, mesaNoise);
+                float mesaMidStepT = SmoothStep(0.16f, 0.24f, mesaNoise);
+                float mesaTopStepT = SmoothStep(0.28f, 0.36f, mesaNoise);
+                float mesaScaleH = config.InnerRadius >= 1500.0f ? 42.0f : 22.0f;
+                float broadMesa = ((mesaPlateauT * 0.42f) + (mesaMidStepT * 0.34f) + (mesaTopStepT * 0.24f)) * mesaScaleH;
+
+                // Isolated steep-walled flat-topped desert buttes rising from the mesa pediment
+                float butteT = SmoothStep(0.32f, 0.42f, butteNoise);
+                float butteCap = SmoothStep(0.42f, 0.50f, butteNoise);
+                float butteScaleH = config.InnerRadius >= 1500.0f ? 32.0f : 16.0f;
+                float butteLift = ((butteT * 0.65f) + (butteCap * 0.35f)) * butteScaleH;
+
+                float riverClear = 1.0f - SmoothStep(0.18f, 0.52f, fluvialIncision01);
+                float canyonClear = 1.0f - SmoothStep(0.10f, 0.32f, canyonCarve01);
+                mesaPlateauLift = (broadMesa + (butteLift * (0.45f + (0.55f * mesaPlateauT)))) * aridMesa01 * riverClear * canyonClear;
+            }
 
             // Epic ridged multifractal mountain massifs soaring -140m to -280m+ inward toward the Dragon Sun:
             // multi-octave (1 - |noise|) knife-edge arêtes, cliff strata terracing, and talus slope scree accumulation.
@@ -2867,11 +3051,20 @@ public static class HollowSphereGenerator
 
             // Keep the 28m spawn clearing dry as a lush inland meadow (~14m above waterTableRadius) and smoothly transition outward
             float spawnDryLift = (1.0f - spawnMask) * -14.0f;
-            float offset = spawnDryLift - continentalLift + shapedHillOffset + oceanCarve + lakeCarve + basinCarve + canyonOffset + fluvialOffset - mountainHeight;
+            float offset = spawnDryLift - continentalLift + shapedHillOffset + oceanCarve + lakeCarve + basinCarve + canyonOffset + fluvialOffset - mountainHeight - mesaPlateauLift;
             float localR = config.InnerRadius + offset;
 
-            // Gentle wind-swept coastal sand dune ripples (~0.8m-2.2m peak-to-trough) across [-4m..+6m] beach shelves.
+            // Angle-of-repose slumping near water: smoothly relax steep unconsolidated shoreline/riverbank soil lips toward ~33 degrees
             float waterTableR = config.InnerRadius + 0.35f;
+            float nearWaterDelta = localR - waterTableR;
+            if (spawnMask > 0.01f && nearWaterDelta > -4.5f && nearWaterDelta < -0.5f && canyonCarve01 < 0.25f && mountainUplift01 < 0.28f && aridMesa01 < 0.30f)
+            {
+                float shoreWindow = SmoothStep(-4.5f, -2.5f, nearWaterDelta) * (1.0f - SmoothStep(-1.5f, -0.5f, nearWaterDelta));
+                float bankRelax = shoreWindow * 0.28f;
+                localR += bankRelax * (0.55f + (0.45f * (1.0f - MathF.Abs(meanderVortex01))));
+            }
+
+            // Gentle wind-swept coastal sand dune ripples (~0.8m-2.2m peak-to-trough) across [-4m..+6m] beach shelves.
             float beachDelta = localR - waterTableR;
             if (spawnMask > 0.001f && beachDelta > -4.0f && beachDelta < 6.0f)
             {
@@ -3036,6 +3229,168 @@ public static class HollowSphereGenerator
             float throatWallDist = (entranceOpen01 - 0.08f) * 18.0f;
             portalVoidSdf = MathF.Min(underVaultDist, MathF.Min(depthDist, throatWallDist));
         }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static float HashGridCell01(ulong seed, int cx, int cy, int cz, ulong salt)
+    {
+        unchecked
+        {
+            ulong h = seed ^ salt;
+            h ^= (ulong)(uint)cx * 0x9E3779B97F4A7C15UL;
+            h = (h ^ (h >> 30)) * 0xBF58476D1CE4E5B9UL;
+            h ^= (ulong)(uint)cy * 0x94D049BB133111EBUL;
+            h = (h ^ (h >> 27)) * 0xD6E8FEB86659FD93UL;
+            h ^= (ulong)(uint)cz * 0x517CC1B727220A95UL;
+            h ^= h >> 31;
+            return (h & 0xFFFFFFUL) / 16777215.0f;
+        }
+    }
+
+    /// <summary>
+    /// Evaluates continuous 3D SDF for Arizona desert eroded spires, mushroom-capped hoodoos,
+    /// and carved natural sandstone arches in <see cref="HollowBiomeKind.SunlitMesa"/> / arid domains.
+    /// Convention matches <see cref="EvaluateSdf"/>: &lt; 0 solid, &gt; 0 air. Allocates 0 bytes.
+    /// </summary>
+    private static float EvaluateDesertLandmarkSdf(
+        in HollowSphereConfig config,
+        ulong reliefSeed,
+        Vector3 dir,
+        in CubeSphereColumnField col,
+        float px,
+        float py,
+        float pz,
+        float r,
+        out bool isArchSpan,
+        out bool isCaprock)
+    {
+        isArchSpan = false;
+        isCaprock = false;
+
+        if (config.InnerRadius < 100.0f ||
+            col.AridMesa01 <= 0.14f ||
+            col.OceanBasin01 > 0.10f ||
+            col.InlandLake01 > 0.15f ||
+            col.FluvialIncision01 > 0.42f ||
+            col.Slope01 > 0.60f)
+        {
+            return 100.0f;
+        }
+
+        float cardinalClear = MathF.Max(MathF.Abs(dir.Y), MathF.Abs(dir.X));
+        float spawnArcMeters = config.InnerRadius * MathF.Sqrt(MathF.Max(0.0f, 1.0f - (cardinalClear * cardinalClear)));
+        if (spawnArcMeters < 48.0f)
+        {
+            return 100.0f;
+        }
+
+        float heightAbove = col.LocalInnerRadius - r;
+        if (heightAbove < -2.5f || heightAbove > 28.0f)
+        {
+            return 100.0f;
+        }
+
+        const float cellSize = 28.0f;
+        int cx = (int)MathF.Floor(px / cellSize);
+        int cy = (int)MathF.Floor(py / cellSize);
+        int cz = (int)MathF.Floor(pz / cellSize);
+
+        float kindRoll = HashGridCell01(reliefSeed, cx, cy, cz, 0xA51207A94E5A1111UL);
+        float spawnDensity = 0.34f * col.AridMesa01;
+        if (kindRoll >= spawnDensity)
+        {
+            return 100.0f;
+        }
+
+        float ox = 0.36f + (0.28f * HashGridCell01(reliefSeed, cx, cy, cz, 0x1111222233334444UL));
+        float oy = 0.36f + (0.28f * HashGridCell01(reliefSeed, cx, cy, cz, 0x5555666677778888UL));
+        float oz = 0.36f + (0.28f * HashGridCell01(reliefSeed, cx, cy, cz, 0x9999AAAABBBBCCCCUL));
+        Vector3 anchorWorld = new((cx + ox) * cellSize, (cy + oy) * cellSize, (cz + oz) * cellSize);
+        Vector3 rel = new Vector3(px, py, pz) - anchorWorld;
+
+        // Project onto tangent plane perpendicular to radial dir
+        float radialDelta = Vector3.Dot(rel, dir);
+        Vector3 tanOffset = rel - (dir * radialDelta);
+
+        float h1 = HashGridCell01(reliefSeed, cx, cy, cz, 0xD4E5F60718293A4BUL);
+        float h2 = HashGridCell01(reliefSeed, cx, cy, cz, 0xF0E1D2C3B4A59687UL);
+        float h3 = HashGridCell01(reliefSeed, cx, cy, cz, 0x71D34E89B5A2C103UL);
+
+        float fluteNoise = DeterministicNoise3D.Noise3D(reliefSeed ^ 0x4E5A517E00001234UL, px * 0.22f, py * 0.22f, pz * 0.22f);
+
+        // ~35% of desert landmarks are sculpted natural rock arches; ~65% are hoodoos & eroded spires
+        if (kindRoll >= spawnDensity * 0.65f)
+        {
+            isArchSpan = true;
+            Vector3 refAxis = MathF.Abs(dir.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitX;
+            Vector3 tanU = Vector3.Normalize(Vector3.Cross(refAxis, dir));
+            Vector3 tanV = Vector3.Cross(dir, tanU);
+            float theta = h1 * MathF.PI * 2.0f;
+            float cosT = MathF.Cos(theta);
+            float sinT = MathF.Sin(theta);
+            Vector3 archAlong = (tanU * cosT) + (tanV * sinT);
+            Vector3 archNormal = (tanU * -sinT) + (tanV * cosT);
+
+            float along = Vector3.Dot(tanOffset, archAlong);
+            float thick = Vector3.Dot(tanOffset, archNormal);
+
+            float spanHalf = 5.2f + (h2 * 2.6f); // <= 7.8m (strictly inside 10.08m cell margin)
+            float archHeight = 12.5f + (h3 * 9.5f);
+            float finHalfThick = 1.45f + (h1 * 0.85f) + (fluteNoise * 0.28f);
+
+            float spanRatio = along / (spanHalf * 1.08f);
+            float crownProfile = archHeight * MathF.Sqrt(MathF.Max(0.0f, 1.0f - (spanRatio * spanRatio)));
+            float endBound = MathF.Abs(along) - spanHalf;
+            float vertBound = MathF.Max(heightAbove - crownProfile, -heightAbove - 2.0f);
+            float finSdf = MathF.Max(MathF.Max(MathF.Abs(thick) - finHalfThick, endBound), vertBound);
+
+            // Carved elliptical air tunnel underneath the sandstone bridge
+            float openHalf = spanHalf * 0.58f;
+            float openHeight = archHeight * 0.62f;
+            float uOpen = along / openHalf;
+            float vOpen = MathF.Max(0.0f, heightAbove + 0.6f) / openHeight;
+            float ellipR = MathF.Sqrt((uOpen * uOpen) + (vOpen * vOpen));
+            float openingSdf = (ellipR - 1.0f) * MathF.Min(openHalf, openHeight);
+
+            float archSdf = MathF.Max(finSdf, -openingSdf);
+            isCaprock = heightAbove > archHeight * 0.72f;
+            return archSdf;
+        }
+
+        // Tall eroded spires & mushroom-capped hoodoos
+        float perpDist = tanOffset.Length();
+        float spireHeight = 10.0f + (h1 * 14.0f);
+        if (heightAbove > spireHeight + 1.5f)
+        {
+            return 100.0f;
+        }
+
+        float uH = Math.Clamp(heightAbove / spireHeight, 0.0f, 1.0f);
+        float baseRadius = 2.4f + (h2 * 1.4f);
+        float strataLedging = MathF.Sin((heightAbove * 1.65f) + (h3 * 6.28f)) * 0.22f;
+        bool isHoodoo = h3 > 0.38f;
+
+        float profileRadius;
+        if (isHoodoo)
+        {
+            // Wide talus plinth -> eroded narrow shale neck -> wider overhanging basalt/sandstone caprock
+            float plinth = uH < 0.24f ? (0.24f - uH) * 2.4f : 0.0f;
+            float neckPinch = MathF.Exp(-((uH - 0.62f) * (uH - 0.62f)) * 28.0f) * 0.52f;
+            float capBulge = uH > 0.76f ? MathF.Sin(Math.Clamp((uH - 0.76f) / 0.24f, 0.0f, 1.0f) * MathF.PI) * 0.42f : 0.0f;
+            isCaprock = uH >= 0.76f;
+            profileRadius = (baseRadius * (0.76f + plinth - neckPinch + capBulge)) + (strataLedging * (1.0f - uH * 0.5f)) + (fluteNoise * 0.24f);
+        }
+        else
+        {
+            // Tall jagged sandstone spire with stepped ledges tapering toward pinnacle
+            float taper = MathF.Pow(1.0f - (uH * 0.84f), 0.72f);
+            isCaprock = uH >= 0.82f;
+            profileRadius = (baseRadius * taper) + (strataLedging * 0.28f) + (fluteNoise * 0.22f);
+        }
+
+        profileRadius = Math.Clamp(profileRadius, 0.45f, 4.2f);
+        float spireSdf = MathF.Max(perpDist - profileRadius, MathF.Max(heightAbove - spireHeight, -heightAbove - 2.0f));
+        return spireSdf;
     }
 
     /// <summary>
@@ -3231,6 +3586,35 @@ public static class HollowSphereGenerator
                         return SelectCaveArchStoneVoxel(col.Biome, col.Province, archCrag, col.BiomeMoisture01, shoulderReinforce01);
                     }
                 }
+
+                // Arizona desert eroded spires, mushroom-capped hoodoos, and carved natural sandstone arches
+                if (col.AridMesa01 > 0.14f)
+                {
+                    float desertLandmarkSdf = EvaluateDesertLandmarkSdf(
+                        in config,
+                        reliefSeed,
+                        dir,
+                        in col,
+                        px,
+                        py,
+                        pz,
+                        r,
+                        out bool isArchSpan,
+                        out bool isCaprock);
+                    if (desertLandmarkSdf <= 0.0f)
+                    {
+                        isInnerCavity = false;
+                        return SelectArizonaMesaStratumVoxel(
+                            mineralSeed,
+                            px,
+                            py,
+                            pz,
+                            localInnerRadius - r,
+                            col.Moisture01,
+                            isArchSpan,
+                            isCaprock);
+                    }
+                }
             }
 
             return Voxel.Air;
@@ -3324,6 +3708,23 @@ public static class HollowSphereGenerator
             }
         }
 
+        float shellSpan = MathF.Max(1.0f, config.OuterRadius - localInnerRadius - config.BedrockLayerThickness);
+        float shellProgress = Math.Clamp(depthFromInner / shellSpan, 0.0f, 1.0f);
+        EvaluateTiltedWarpedStrataCoords(
+            mineralSeed,
+            px,
+            py,
+            pz,
+            r,
+            depthFromInner,
+            shellSpan,
+            col.Province,
+            out float warpedProgress,
+            out float strataNoise,
+            out float tiltedBedCoord,
+            out float bedNoise,
+            out float igneousDike01);
+
         if (depthFromInner < config.SoilLayerThickness * 1.25f)
         {
             var micro = new HollowTerrainMicroclimate(
@@ -3389,27 +3790,51 @@ public static class HollowSphereGenerator
                             return Voxel.CreateSolid(talusRock, Voxel.StandardRoomTemperatureK, 0, talusSliders);
                         }
 
-                        float alpineStrataNoise = DeterministicNoise3D.Noise3D(mineralSeed ^ 0xA5A5A5A55A5A5A5AUL, px * 0.035f, py * 0.035f, pz * 0.035f);
-                        float strataWave = MathF.Sin((inwardHeight * 0.34f) + (alpineStrataNoise * 2.8f));
-                        MaterialId alpineRock = strataWave > 0.48f
-                            ? MaterialId.RockQuartzite
-                            : (crag > 0.20f ? MaterialId.RockGneiss
-                                : (strataWave < -0.45f ? MaterialId.RockSlate
-                                    : (crag < -0.20f ? MaterialId.RockDiorite : MaterialId.RockGranite)));
+                        MaterialId alpineCliffMat = SelectTiltedStratifiedRock(
+                            Math.Clamp(warpedProgress + 0.18f, 0.0f, 1.0f),
+                            strataNoise,
+                            tiltedBedCoord,
+                            bedNoise,
+                            surfaceBiome,
+                            province,
+                            igneousDike01);
                         var cliffSliders = new VoxelSliderVector(moisture01 * 0.30f, floraGrowth01: 0.0f, aggregateGravel01: 0.68f);
-                        return Voxel.CreateSolid(alpineRock, Voxel.StandardRoomTemperatureK, 0, cliffSliders);
+                        return Voxel.CreateSolid(alpineCliffMat, Voxel.StandardRoomTemperatureK, 0, cliffSliders);
                     }
 
-                    MaterialId highRock = crag > 0.22f
-                        ? MaterialId.RockGneiss
-                        : (crag < -0.22f ? MaterialId.RockDiorite : MaterialId.RockGranite);
+                    MaterialId highRock = SelectTiltedStratifiedRock(warpedProgress, strataNoise, tiltedBedCoord, bedNoise, surfaceBiome, province, igneousDike01);
                     return Voxel.CreateSolid(highRock, Voxel.StandardRoomTemperatureK);
                 }
 
-                if (micro.Slope01 > 0.55f)
+                // Steep vertical cliffs (Slope01 > 0.46f, plus desert mesa/butte escarpments): expose underlying warped/tilted strata rock
+                bool isSteepCliff = micro.Slope01 > 0.46f ||
+                                    (col.AridMesa01 > 0.35f && micro.Slope01 > 0.34f);
+                if (isSteepCliff)
                 {
                     isSoilSurface = false;
-                    return Voxel.CreateSolid(SelectSurfaceCragRock(surfaceBiome, province, moisture01), Voxel.StandardRoomTemperatureK);
+                    if (surfaceBiome == HollowBiomeKind.SunlitMesa || col.AridMesa01 > 0.48f)
+                    {
+                        return SelectArizonaMesaStratumVoxel(
+                            mineralSeed,
+                            px,
+                            py,
+                            pz,
+                            inwardHeight - depthFromInner,
+                            moisture01,
+                            isArchSpan: false,
+                            isCaprock: depthFromInner < 1.4f && micro.Slope01 < 0.48f);
+                    }
+
+                    MaterialId exposedCliffRock = SelectTiltedStratifiedRock(
+                        warpedProgress,
+                        strataNoise,
+                        tiltedBedCoord,
+                        bedNoise,
+                        surfaceBiome,
+                        province,
+                        igneousDike01);
+                    var exposedCliffSliders = new VoxelSliderVector(moisture01 * 0.30f, floraGrowth01: 0.0f, aggregateGravel01: 0.66f);
+                    return Voxel.CreateSolid(exposedCliffRock, Voxel.StandardRoomTemperatureK, 0, exposedCliffSliders);
                 }
 
                 bool inGentleBeachBand =
@@ -3422,7 +3847,7 @@ public static class HollowSphereGenerator
                 {
                     isSoilSurface = crag <= 0.32f;
                     MaterialId screeMat = crag > 0.32f
-                        ? SelectSurfaceCragRock(surfaceBiome, province, moisture01)
+                        ? SelectTiltedStratifiedRock(warpedProgress, strataNoise, tiltedBedCoord, bedNoise, surfaceBiome, province, igneousDike01)
                         : (moisture01 > 0.50f ? MaterialId.SoilClay : MaterialId.SoilSand);
                     var screeSliders = new VoxelSliderVector(moisture01 * 0.55f, floraGrowth01: micro.Fertility01 * 0.4f, aggregateGravel01: 0.82f);
                     return Voxel.CreateSolid(screeMat, Voxel.StandardRoomTemperatureK, 0, screeSliders);
@@ -3445,7 +3870,7 @@ public static class HollowSphereGenerator
                     {
                         isSoilSurface = false;
                         var coastRockSliders = new VoxelSliderVector(moisture01: 0.38f, floraGrowth01: 0.0f, aggregateGravel01: 0.78f);
-                        MaterialId coastRock = SelectSurfaceCragRock(surfaceBiome, province, moisture01);
+                        MaterialId coastRock = SelectTiltedStratifiedRock(warpedProgress, strataNoise, tiltedBedCoord, bedNoise, surfaceBiome, province, igneousDike01);
                         return Voxel.CreateSolid(coastRock, Voxel.StandardRoomTemperatureK, 0, coastRockSliders);
                     }
 
@@ -3461,7 +3886,9 @@ public static class HollowSphereGenerator
                 }
             }
 
-            // Progressive fluvial incision: SoilLoam/SoilHumus -> mid-channel SoilClay banks -> RockBasalt/RockGranite bed & gorge walls
+            // 2,000-Year Schauberger Fluvial Geomorphology + Bedrock-Reinforced River Banks & Beds:
+            // Fine silt/clay colloidal bed seal on immediate channel floor -> bedrock-reinforced sub-bed & bank anchor ->
+            // boulder turbulence rock ribs around plunge pools -> point-bar silt/sand on inner bends.
             float fluvial01 = col.FluvialIncision01;
             float flow01 = col.WatershedFlow01;
             float gorge01 = col.CanyonCarve01;
@@ -3471,13 +3898,27 @@ public static class HollowSphereGenerator
 
             if (isFluvialBed || isSteepGorgeWall)
             {
-                if (!isSteepGorgeWall && depthFromInner < 1.05f && fluvial01 < 0.66f && micro.Slope01 < 0.34f && crag < 0.05f)
+                // Boulder turbulence ribs along river margins expose resistant granite/basalt boulders (below shallow rooting skin)
+                if (!isSteepGorgeWall && col.BoulderPool01 > 0.24f && col.BoulderPool01 < 0.50f && crag > 0.18f && depthFromInner >= 0.75f && depthFromInner < 1.85f)
                 {
-                    isSoilSurface = true;
-                    var claySliders = new VoxelSliderVector(Math.Clamp(moisture01 + 0.18f, 0.35f, 0.98f), floraGrowth01: 0.16f, aggregateGravel01: 0.36f);
-                    return Voxel.CreateSolid(MaterialId.SoilClay, Voxel.StandardRoomTemperatureK, 0, claySliders);
+                    isSoilSurface = false;
+                    MaterialId boulderMat = (province == HollowGeologicalProvince.VolcanicIgneousBelt || surfaceBiome == HollowBiomeKind.VolcanicBasalt)
+                        ? MaterialId.RockBasalt
+                        : MaterialId.RockGranite;
+                    var boulderSliders = new VoxelSliderVector(Math.Clamp(moisture01 + 0.15f, 0.30f, 0.96f), floraGrowth01: 0.0f, aggregateGravel01: 0.88f);
+                    return Voxel.CreateSolid(boulderMat, Voxel.StandardRoomTemperatureK, 0, boulderSliders);
                 }
 
+                // Schauberger fine silt/clay bed sealing on non-gorge river floors (preventing drainage into porous earth)
+                if (!isSteepGorgeWall && depthFromInner < 1.05f && col.BoulderPool01 < 0.75f && micro.Slope01 < 0.36f)
+                {
+                    isSoilSurface = true;
+                    MaterialId sealMat = (col.MeanderVortex01 < -0.15f || crag < -0.18f) ? MaterialId.SoilSilt : MaterialId.SoilClay;
+                    var sealSliders = new VoxelSliderVector(Math.Clamp(moisture01 + 0.22f, 0.45f, 0.98f), floraGrowth01: 0.14f, aggregateGravel01: 0.14f);
+                    return Voxel.CreateSolid(sealMat, Voxel.StandardRoomTemperatureK, 0, sealSliders);
+                }
+
+                // Bedrock-reinforced sub-bed and gorge walls prevent bank collapse and downcutting blowouts
                 isSoilSurface = false;
                 MaterialId bedRockMat = (province == HollowGeologicalProvince.VolcanicIgneousBelt ||
                                          surfaceBiome == HollowBiomeKind.VolcanicBasalt ||
@@ -3488,32 +3929,28 @@ public static class HollowSphereGenerator
                 return Voxel.CreateSolid(bedRockMat, Voxel.StandardRoomTemperatureK, 0, bedRockSliders);
             }
 
-            // Pre-weathered stability: steep slopes (>0.50) shed loose soil to expose solid bedrock/crag
+            // Pre-weathered stability: steep slopes (>0.50) shed loose soil to expose solid bedrock/strata
             float effectiveSoilThickness = micro.Slope01 > 0.50f ? 0.0f : EvaluateSurfaceSoilThickness(in config, in micro);
             if (isFluvialBank && effectiveSoilThickness > 0.0f)
             {
-                effectiveSoilThickness *= 1.0f - (SmoothStep(0.18f, 0.68f, fluvial01) * 0.72f);
+                // Keep thin sealed topsoil/clay skin (>= 0.75m for riparian rooting) anchored immediately on reinforced bedrock beneath
+                effectiveSoilThickness = Math.Clamp(effectiveSoilThickness * (1.0f - (SmoothStep(0.18f, 0.68f, fluvial01) * 0.72f)), 0.75f, 1.45f);
             }
 
             if (depthFromInner < effectiveSoilThickness)
             {
-                if (isFluvialBank && (fluvial01 >= 0.32f || depthFromInner >= effectiveSoilThickness * 0.38f))
+                if (isFluvialBank && (fluvial01 >= 0.28f || depthFromInner >= effectiveSoilThickness * 0.35f))
                 {
                     isSoilSurface = true;
+                    // Inner meander point bars accumulate fine silt/sand; outer banks pack cohesive clay over bedrock
+                    MaterialId bankSealMat = col.MeanderVortex01 < -0.25f && depthFromInner < 0.75f
+                        ? MaterialId.SoilSilt
+                        : MaterialId.SoilClay;
                     var bankClaySliders = new VoxelSliderVector(
                         Math.Clamp(moisture01 + 0.16f, 0.35f, 0.98f),
                         floraGrowth01: Math.Clamp(micro.Fertility01 * 0.55f, 0.05f, 0.55f),
-                        aggregateGravel01: Math.Clamp(0.24f + (crag * 0.18f), 0.08f, 0.48f));
-                    return Voxel.CreateSolid(MaterialId.SoilClay, Voxel.StandardRoomTemperatureK, 0, bankClaySliders);
-                }
-                if (isOverworld && micro.Slope01 > 0.68f)
-                {
-                    isSoilSurface = false;
-                    var cliffSliders = new VoxelSliderVector(moisture01 * 0.35f, 0.0f, 0.72f);
-                    MaterialId cliffMat = crag > 0.25f && province == HollowGeologicalProvince.PlutonicAlpineMassif
-                        ? MaterialId.RockGranite
-                        : SelectSurfaceCragRock(surfaceBiome, province, moisture01);
-                    return Voxel.CreateSolid(cliffMat, Voxel.StandardRoomTemperatureK, 0, cliffSliders);
+                        aggregateGravel01: Math.Clamp(0.20f + (crag * 0.18f), 0.06f, 0.44f));
+                    return Voxel.CreateSolid(bankSealMat, Voxel.StandardRoomTemperatureK, 0, bankClaySliders);
                 }
 
                 bool isShallowGrassTurf =
@@ -3568,11 +4005,22 @@ public static class HollowSphereGenerator
                 {
                     if (surfaceBiome == HollowBiomeKind.SunlitMesa)
                     {
-                        isSoilSurface = depthFromInner < 1.5f;
-                        MaterialId mesaMat = depthFromInner < 1.5f
-                            ? (crag < -0.18f ? MaterialId.SoilSilt : MaterialId.SoilSand)
-                            : (crag > 0.15f ? MaterialId.RockSandstone : MaterialId.RockMudstone);
-                        return Voxel.CreateSolid(mesaMat, Voxel.StandardRoomTemperatureK);
+                        isSoilSurface = depthFromInner < 1.1f && micro.Slope01 < 0.30f;
+                        if (isSoilSurface)
+                        {
+                            MaterialId desertFloorMat = crag < -0.18f ? MaterialId.SoilSilt : MaterialId.SoilSand;
+                            return Voxel.CreateSolid(desertFloorMat, Voxel.StandardRoomTemperatureK);
+                        }
+
+                        return SelectArizonaMesaStratumVoxel(
+                            mineralSeed,
+                            px,
+                            py,
+                            pz,
+                            (config.InnerRadius - localInnerRadius) - depthFromInner,
+                            moisture01,
+                            isArchSpan: false,
+                            isCaprock: depthFromInner < 1.5f);
                     }
 
                     if (surfaceBiome == HollowBiomeKind.VolcanicBasalt)
@@ -3599,7 +4047,8 @@ public static class HollowSphereGenerator
                 return Voxel.CreateSolid(soilMat, Voxel.StandardRoomTemperatureK, 0, soilSliders);
             }
 
-            if (isFluvialBank && fluvial01 > 0.26f)
+            // Bedrock-reinforced river banks: solid dense bedrock anchors directly beneath river banks so they never slump/collapse
+            if (isFluvialBank)
             {
                 isSoilSurface = false;
                 MaterialId bankRockMat = (province == HollowGeologicalProvince.VolcanicIgneousBelt ||
@@ -3612,22 +4061,22 @@ public static class HollowSphereGenerator
             }
         }
 
+        // Bedrock-reinforced river sub-bed & bank roots extending 8.5m deep beneath channels so banks remain structurally anchored
+        if (isOverworld && depthFromInner < 8.5f && (col.FluvialIncision01 > 0.34f || col.WatershedFlow01 > 0.56f) && col.OceanBasin01 < 0.25f)
+        {
+            isSoilSurface = false;
+            MaterialId bankAnchorMat = (province == HollowGeologicalProvince.VolcanicIgneousBelt || col.Biome == HollowBiomeKind.VolcanicBasalt)
+                ? MaterialId.RockBasalt
+                : (province == HollowGeologicalProvince.KarstEscarpment ? MaterialId.RockDolomite : MaterialId.RockGranite);
+            var anchorSliders = new VoxelSliderVector(Math.Clamp(col.Moisture01 + 0.10f, 0.20f, 0.92f), floraGrowth01: 0.0f, aggregateGravel01: 0.72f);
+            return Voxel.CreateSolid(bankAnchorMat, Voxel.StandardRoomTemperatureK, 0, anchorSliders);
+        }
+
         isSoilSurface = false;
         HollowBiomeKind biome = isOverworld ? col.Biome : HollowBiomeKind.EmeraldJungle;
 
         // Stratified shell rock + mineral/crystal veins toward outer crust:
-        // Province-weighted Upper Sedimentary -> Mid-Crust Metamorphic -> Deep Igneous Batholiths/Extrusives.
-        float shellSpan = MathF.Max(1.0f, config.OuterRadius - localInnerRadius - config.BedrockLayerThickness);
-        float shellProgress = Math.Clamp(depthFromInner / shellSpan, 0.0f, 1.0f);
-
-        float strataNoise = DeterministicNoise3D.Noise3D(mineralSeed ^ 0xA5A5A5A55A5A5A5AUL, px * 0.035f, py * 0.035f, pz * 0.035f);
-        float provinceDepthShift = province switch
-        {
-            HollowGeologicalProvince.SedimentaryEvaporiteBasin => -0.08f,
-            HollowGeologicalProvince.PlutonicAlpineMassif => 0.10f,
-            _ => 0.0f
-        };
-        float warpedProgress = Math.Clamp(shellProgress + (strataNoise * 0.06f) + provinceDepthShift, 0.0f, 1.0f);
+        // Warped, tilted multi-layer sedimentary/metamorphic/igneous strata + cross-cutting dikes.
         float veinNoise = DeterministicNoise3D.Noise3D(mineralSeed ^ 0x9E3779B97F4A7C15UL, px * 0.19f, py * 0.19f, pz * 0.19f);
         float veinTypeNoise = DeterministicNoise3D.Noise3D(moistureSeed ^ 0x9FB21C651E98DF25UL, px * 0.11f, py * 0.11f, pz * 0.11f);
         ushort rockTemp = (ushort)(Voxel.StandardRoomTemperatureK + (int)(shellProgress * 12.0f));
@@ -3642,9 +4091,6 @@ public static class HollowSphereGenerator
             MaterialId oreMat = SelectStratumOre(warpedProgress, province, veinTypeNoise);
             return Voxel.CreateSolid(oreMat, rockTemp);
         }
-
-        float bedNoise = DeterministicNoise3D.Noise3D(mineralSeed ^ 0x517CC1B727220A95UL, px * 0.08f, py * 0.08f, pz * 0.08f)
-            + (MathF.Sin((r * 0.42f) + (strataNoise * 3.1f)) * 0.22f);
 
         if (isOverworld && config.CavernThreshold > 0.0f && cavernSdf > -0.65f)
         {
@@ -3677,8 +4123,241 @@ public static class HollowSphereGenerator
                 rockTemp);
         }
 
-        MaterialId rockMat = SelectStratifiedRock(warpedProgress, strataNoise, bedNoise, biome, province);
+        MaterialId rockMat = SelectTiltedStratifiedRock(warpedProgress, strataNoise, tiltedBedCoord, bedNoise, biome, province, igneousDike01);
         return Voxel.CreateSolid(rockMat, rockTemp);
+    }
+
+    /// <summary>
+    /// Computes warped, regionally tilted geological strata coordinates (dip plane + anticline/syncline folds + igneous dikes).
+    /// Allocates 0 bytes.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void EvaluateTiltedWarpedStrataCoords(
+        ulong mineralSeed,
+        float px,
+        float py,
+        float pz,
+        float r,
+        float depthFromInner,
+        float shellSpan,
+        HollowGeologicalProvince province,
+        out float warpedProgress,
+        out float strataNoise,
+        out float tiltedBedCoord,
+        out float bedNoise,
+        out float igneousDike01)
+    {
+        float shellProgress = Math.Clamp(depthFromInner / MathF.Max(1.0f, shellSpan), 0.0f, 1.0f);
+
+        // Regional tectonic dip vector (tilts bedding planes naturally across 8-28 degrees)
+        float dipX = DeterministicNoise3D.Noise3D(mineralSeed ^ 0x1A2B3C4D5E6F0001UL, px * 0.0045f, py * 0.0045f, pz * 0.0045f);
+        float dipY = DeterministicNoise3D.Noise3D(mineralSeed ^ 0x1A2B3C4D5E6F0002UL, px * 0.0045f, py * 0.0045f, pz * 0.0045f);
+        float dipZ = DeterministicNoise3D.Noise3D(mineralSeed ^ 0x1A2B3C4D5E6F0003UL, px * 0.0045f, py * 0.0045f, pz * 0.0045f);
+        float tiltOffset = ((px * dipX) + (py * dipY) + (pz * dipZ)) * 0.24f;
+
+        // Multi-scale folding warp (anticlines, synclines, and undulating sedimentary lenses)
+        float macroFold = DeterministicNoise3D.OctaveNoise3D(
+            mineralSeed ^ 0xA5A5A5A55A5A5A5AUL,
+            px * 0.018f,
+            py * 0.018f,
+            pz * 0.018f,
+            octaves: 2,
+            persistence: 0.50f,
+            lacunarity: 2.0f);
+        float microRipple = DeterministicNoise3D.Noise3D(
+            mineralSeed ^ 0x517CC1B727220A95UL,
+            px * 0.065f,
+            py * 0.065f,
+            pz * 0.065f);
+
+        strataNoise = macroFold;
+        tiltedBedCoord = r + tiltOffset + (macroFold * 11.5f) + (microRipple * 2.4f);
+        bedNoise = (microRipple * 0.55f) + (MathF.Sin(tiltedBedCoord * 0.46f) * 0.45f);
+
+        float provinceDepthShift = province switch
+        {
+            HollowGeologicalProvince.SedimentaryEvaporiteBasin => -0.07f,
+            HollowGeologicalProvince.PlutonicAlpineMassif => 0.09f,
+            _ => 0.0f
+        };
+        float foldProgressShift = (macroFold * 0.065f) + (MathF.Sin(tiltOffset * 0.045f) * 0.025f);
+        warpedProgress = Math.Clamp(shellProgress + foldProgressShift + provinceDepthShift, 0.0f, 1.0f);
+
+        // Steeply angled igneous dikes/sills cutting across older strata
+        float dikeField = MathF.Abs(DeterministicNoise3D.Noise3D(
+            mineralSeed ^ 0xD16E50001234ABCDUL,
+            (px + (tiltOffset * 0.5f)) * 0.024f,
+            (py - (tiltOffset * 0.3f)) * 0.024f,
+            (pz + (tiltOffset * 0.4f)) * 0.024f));
+        igneousDike01 = dikeField < 0.038f ? Math.Clamp(1.0f - (dikeField / 0.038f), 0.0f, 1.0f) : 0.0f;
+    }
+
+    /// <summary>
+    /// Selects Arizona red-rock desert strata (dark red/ochre sandstone, terracotta mudstone, red shale,
+    /// dolomite bands, and resistant volcanic basalt caprock) for mesas, buttes, spires, hoodoos, and arches.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Voxel SelectArizonaMesaStratumVoxel(
+        ulong mineralSeed,
+        float px,
+        float py,
+        float pz,
+        float elevMeters,
+        float moisture01,
+        bool isArchSpan,
+        bool isCaprock)
+    {
+        float strataWarp = DeterministicNoise3D.Noise3D(mineralSeed ^ 0xA81207A94E5A7777UL, px * 0.055f, py * 0.055f, pz * 0.055f);
+        float fineBand = DeterministicNoise3D.Noise3D(mineralSeed ^ 0x9E3779B97F4A1234UL, px * 0.16f, py * 0.16f, pz * 0.16f);
+        float bandCoord = (elevMeters * 0.58f) + (strataWarp * 2.6f);
+        float bandPhase = bandCoord - MathF.Floor(bandCoord);
+
+        MaterialId mat;
+        if (isCaprock && fineBand > -0.15f)
+        {
+            mat = fineBand > 0.25f ? MaterialId.RockBasalt : MaterialId.RockSandstone;
+        }
+        else if (isArchSpan)
+        {
+            // Carved natural rock arches: Navajo/Wingate-style cross-bedded red sandstone & terracotta mudstone ribs
+            mat = bandPhase < 0.62f
+                ? MaterialId.RockSandstone
+                : (bandPhase < 0.84f ? MaterialId.RockMudstone : (fineBand > 0.22f ? MaterialId.RockDolomite : MaterialId.RockShale));
+        }
+        else if (bandPhase < 0.34f)
+        {
+            mat = MaterialId.RockSandstone; // Ochre / crimson Entrada & Navajo sandstone
+        }
+        else if (bandPhase < 0.58f)
+        {
+            mat = MaterialId.RockMudstone; // Terracotta Moenkopi / Chinle redbed mudstone
+        }
+        else if (bandPhase < 0.74f)
+        {
+            mat = MaterialId.RockShale; // Dark rust-red Chinle shale
+        }
+        else if (bandPhase < 0.88f)
+        {
+            mat = fineBand > 0.0f ? MaterialId.RockDolomite : MaterialId.RockLimestone; // Pale ochre/buff carbonate ledge
+        }
+        else if (fineBand > 0.28f)
+        {
+            mat = MaterialId.RockBasalt; // Dark volcanic basalt sill / caprock
+        }
+        else
+        {
+            mat = fineBand > 0.0f ? MaterialId.OreHematite : MaterialId.OreLimonite; // Iron-oxide crimson/ochre streak
+        }
+
+        var sliders = new VoxelSliderVector(
+            moisture01: Math.Clamp(moisture01 * 0.35f, 0.04f, 0.45f),
+            floraGrowth01: 0.0f,
+            aggregateGravel01: mat is MaterialId.RockBasalt or MaterialId.RockDolomite ? 0.72f : 0.48f);
+        return Voxel.CreateSolid(mat, (ushort)(Voxel.StandardRoomTemperatureK + 8), 0, sliders);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static MaterialId SelectTiltedStratifiedRock(
+        float warpedProgress,
+        float strataNoise,
+        float tiltedBedCoord,
+        float bedNoise,
+        HollowBiomeKind biome,
+        HollowGeologicalProvince province,
+        float igneousDike01)
+    {
+        // Cross-cutting igneous dikes intrude through overlying sedimentary/metamorphic beds
+        if (igneousDike01 > 0.48f)
+        {
+            if (province == HollowGeologicalProvince.VolcanicIgneousBelt || biome == HollowBiomeKind.VolcanicBasalt)
+            {
+                return bedNoise > 0.28f ? MaterialId.RockObsidian : MaterialId.RockBasalt;
+            }
+            return bedNoise > 0.05f ? MaterialId.RockBasalt : MaterialId.RockGranite;
+        }
+
+        // Cyclic thin & thick tilted bedding phase in [0..1)
+        float cycle = (tiltedBedCoord * 0.125f) - MathF.Floor(tiltedBedCoord * 0.125f);
+
+        if (warpedProgress < 0.34f)
+        {
+            // Upper Sedimentary Zone: distinct alternating tilted beds of sandstone, limestone, shale, mudstone, dolomite, chalk, chert, coal, rock salt
+            if (strataNoise > 0.18f && cycle > 0.88f)
+            {
+                return warpedProgress < 0.17f ? MaterialId.RockLignite : MaterialId.RockBituminousCoal;
+            }
+            if ((strataNoise < -0.18f || province == HollowGeologicalProvince.SedimentaryEvaporiteBasin) && cycle < 0.10f)
+            {
+                return MaterialId.RockRockSalt;
+            }
+
+            if (province == HollowGeologicalProvince.KarstEscarpment)
+            {
+                if (cycle < 0.34f) return MaterialId.RockLimestone;
+                if (cycle < 0.58f) return MaterialId.RockDolomite;
+                if (cycle < 0.72f) return MaterialId.RockChert;
+                if (cycle < 0.84f) return MaterialId.RockChalk;
+                return bedNoise > 0.0f ? MaterialId.RockSandstone : MaterialId.RockLimestone;
+            }
+
+            if (biome == HollowBiomeKind.SunlitMesa)
+            {
+                if (cycle < 0.36f) return MaterialId.RockSandstone;
+                if (cycle < 0.58f) return MaterialId.RockMudstone;
+                if (cycle < 0.74f) return MaterialId.RockShale;
+                if (cycle < 0.88f) return MaterialId.RockDolomite;
+                return MaterialId.RockBasalt;
+            }
+
+            if (cycle < 0.22f) return MaterialId.RockSandstone;
+            if (cycle < 0.40f) return MaterialId.RockLimestone;
+            if (cycle < 0.56f) return MaterialId.RockShale;
+            if (cycle < 0.69f) return MaterialId.RockDolomite;
+            if (cycle < 0.81f) return MaterialId.RockMudstone;
+            if (cycle < 0.91f) return MaterialId.RockChalk;
+            return MaterialId.RockChert;
+        }
+
+        if (warpedProgress < 0.66f)
+        {
+            // Mid-Crust Metamorphic Band: folded foliated beds of slate, phyllite, schist, marble, quartzite, gneiss
+            if (province == HollowGeologicalProvince.PlutonicAlpineMassif)
+            {
+                if (cycle < 0.30f) return MaterialId.RockGneiss;
+                if (cycle < 0.56f) return MaterialId.RockQuartzite;
+                if (cycle < 0.76f) return MaterialId.RockSchist;
+                if (cycle < 0.89f) return MaterialId.RockPhyllite;
+                return MaterialId.RockSlate;
+            }
+
+            if (province == HollowGeologicalProvince.KarstEscarpment && cycle < 0.38f)
+            {
+                return MaterialId.RockMarble;
+            }
+
+            if (cycle < 0.20f) return MaterialId.RockSlate;
+            if (cycle < 0.37f) return MaterialId.RockPhyllite;
+            if (cycle < 0.55f) return MaterialId.RockSchist;
+            if (cycle < 0.71f) return MaterialId.RockMarble;
+            if (cycle < 0.86f) return MaterialId.RockQuartzite;
+            return MaterialId.RockGneiss;
+        }
+
+        // Deep Igneous Crust: layered flood basalts & extrusives vs intrusive batholiths
+        bool isVolcanicDeep = province == HollowGeologicalProvince.VolcanicIgneousBelt ||
+            (province != HollowGeologicalProvince.PlutonicAlpineMassif && (strataNoise > 0.16f || biome == HollowBiomeKind.VolcanicBasalt));
+        if (isVolcanicDeep)
+        {
+            if (cycle < 0.34f) return MaterialId.RockBasalt;
+            if (cycle < 0.54f) return MaterialId.RockAndesite;
+            if (cycle < 0.72f) return MaterialId.RockDacite;
+            if (cycle < 0.88f) return MaterialId.RockRhyolite;
+            return MaterialId.RockObsidian;
+        }
+
+        if (cycle < 0.44f) return MaterialId.RockGranite;
+        if (cycle < 0.74f) return MaterialId.RockDiorite;
+        return MaterialId.RockGabbro;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

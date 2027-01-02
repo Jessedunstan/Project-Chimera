@@ -19,6 +19,7 @@ varying vec3 v_world_normal;
 varying vec2 v_uv;
 varying vec2 v_uv2;
 varying vec3 v_face_uv;
+varying vec4 v_terrain_meta;
 
 #include "res://Shaders/bump_lod.gdshaderinc"
 
@@ -125,28 +126,32 @@ void vertex() {
 
 	float r = local_r + (is_skirt * skirt_depth);
 	vec3 world_pos = u_sphere_center + (dir * r);
+	float v_dist = distance(world_pos, u_player_pos);
+	float hole_clip_lo = max(0.0, u_inner_hole_radius - 20.0);
+	if (v_dist < hole_clip_lo) {
+		world_pos += dir * 16.0;
+	}
 
 	// MODEL_MATRIX has Basis.Identity and Origin = vec3(face, skirt_depth, level).
 	VERTEX = world_pos - MODEL_MATRIX[3].xyz;
 	NORMAL = n_inward;
-	COLOR = baked_albedo;
+	vec3 vert_tint = COLOR.rgb;
+	COLOR = vec4(baked_albedo.rgb * mix(vec3(1.0), vert_tint, 0.5), baked_albedo.a);
+	float height_above_sea_v = (u_inner_radius + 0.35) - local_r;
+	float slope_v = max(slope, 1.0 - clamp(dot(n_inward, -dir), 0.0, 1.0));
+	float contour_v = 0.5 + 0.5 * sin(height_above_sea_v * 0.42 + (world_pos.x + world_pos.z) * 0.008);
+	float river_corr_v = (1.0 - smoothstep(0.0, 6.8, max(0.0, height_above_sea_v))) * (1.0 - smoothstep(0.18, 0.50, slope_v)) * (1.0 - step(0.5, baked_albedo.a));
 	v_world_pos = world_pos;
 	v_local_pos = world_pos - u_sphere_center;
 	v_world_normal = n_inward;
-	v_uv = vec2((u_inner_radius + 0.35) - local_r, 0.0);
-	v_uv2 = vec2(baked_albedo.a, slope);
+	v_uv = vec2(height_above_sea_v, 0.0);
+	v_uv2 = vec2(baked_albedo.a, slope_v);
 	v_face_uv = vec3(tu, tv, float(face));
+	v_terrain_meta = vec4(height_above_sea_v, contour_v, river_corr_v, is_skirt);
 }
 
 void fragment() {
 	float view_dist = distance(v_world_pos, u_player_pos);
-	float hole_fade_lo = max(0.0, u_inner_hole_radius - 4.0);
-	float hole_fade_hi = u_inner_hole_radius + 8.0;
-	if (view_dist < hole_fade_lo) discard;
-	if (view_dist < hole_fade_hi) {
-		float hole_fade_t = smoothstep(hole_fade_lo, hole_fade_hi, view_dist);
-		if (hole_fade_t <= far_bayer4x4(FRAGCOORD.xy)) discard;
-	}
 
 	vec3 radial_up = normalize(u_sphere_center - v_world_pos);
 	vec3 w_n = normalize(v_world_normal);
@@ -243,16 +248,22 @@ void fragment() {
 	float rock_mod = mix(0.72, 1.10, rock_f1 * 0.36 + rock_f2 * 0.28 + strata_band * 0.20 + ridge_crag * 0.16) * canopy_tuft;
 
 	vec3 c_raw = px_albedo.rgb;
-	float is_far_white_color = smoothstep(0.76, 0.88, c_raw.r) * smoothstep(0.73, 0.85, c_raw.g) * smoothstep(0.02, 0.055, c_raw.r - c_raw.b);
-	float far_shore_band = (1.0 - is_water) * smoothstep(-0.15, 0.25, height_above_sea) * (1.0 - smoothstep(2.6, 4.2, height_above_sea)) * (1.0 - smoothstep(0.24, 0.42, shore_slope));
-	float far_white_sand_w = clamp(max(is_far_white_color * (1.0 - is_water), far_shore_band), 0.0, 1.0);
+	float is_far_white_color = smoothstep(0.76, 0.88, c_raw.r)
+		* smoothstep(0.73, 0.85, c_raw.g)
+		* smoothstep(0.68, 0.78, c_raw.b)
+		* smoothstep(0.015, 0.055, c_raw.r - c_raw.b)
+		* (1.0 - smoothstep(0.12, 0.22, c_raw.r - c_raw.b));
+	float mesa_terracotta = smoothstep(0.30, 0.52, c_raw.r) * smoothstep(1.18, 1.60, c_raw.r / max(c_raw.g, 0.02)) * smoothstep(1.22, 1.85, c_raw.g / max(c_raw.b, 0.02));
+	float desert_ochre = smoothstep(0.56, 0.78, c_raw.r) * smoothstep(0.44, 0.68, c_raw.g) * smoothstep(0.16, 0.28, c_raw.r - c_raw.b) * smoothstep(0.09, 0.18, c_raw.g - c_raw.b);
 
 	float c_max = max(c_raw.r, max(c_raw.g, c_raw.b));
 	float far_amethyst_w = (1.0 - is_water) * smoothstep(1.08, 1.35, c_raw.b / max(c_raw.r, 0.02)) * smoothstep(1.35, 1.95, c_raw.b / max(c_raw.g, 0.02));
-	float far_mesa_w = (1.0 - is_water) * smoothstep(0.32, 0.54, c_raw.r) * smoothstep(1.20, 1.65, c_raw.r / max(c_raw.g, 0.02)) * smoothstep(1.30, 1.95, c_raw.g / max(c_raw.b, 0.02));
+	float far_mesa_w = (1.0 - is_water) * max(mesa_terracotta, desert_ochre);
 	float is_mesa_tint = smoothstep(0.30, 0.50, u_biome_tint.r) * smoothstep(1.35, 2.10, u_biome_tint.r / max(u_biome_tint.g, 0.02));
 	float near_biome_w = (1.0 - is_water) * (1.0 - smoothstep(140.0, 520.0, view_dist));
 	far_mesa_w = clamp(max(far_mesa_w, is_mesa_tint * near_biome_w * clamp(u_biome_tint_strength * 2.5, 0.0, 1.0)), 0.0, 1.0);
+	float far_shore_band = (1.0 - is_water) * (1.0 - far_mesa_w * 0.85) * smoothstep(-0.15, 0.25, height_above_sea) * (1.0 - smoothstep(2.4, 3.8, height_above_sea)) * (1.0 - smoothstep(0.24, 0.42, shore_slope));
+	float far_white_sand_w = clamp(max(is_far_white_color * (1.0 - is_water), far_shore_band), 0.0, 1.0);
 	float far_volcanic_w = (1.0 - is_water) * (1.0 - smoothstep(0.18, 0.28, c_max)) * (1.0 - far_amethyst_w) * (1.0 - far_mesa_w);
 	float far_jungle_w = clamp(1.0 - far_mesa_w - far_volcanic_w - far_amethyst_w, 0.0, 1.0);
 
@@ -313,15 +324,38 @@ void fragment() {
 	float cs2 = sin(c_dir.z * 19.0 - c_dir.y * 13.0 + TIME * 0.022) * cos(c_dir.x * 17.0 + c_dir.y * 11.0);
 	float cloud_shadow = mix(0.64, 1.0, smoothstep(-0.35, 0.45, cs1 * 0.65 + cs2 * 0.35));
 
-	vec3 mesa_canyon_col = mix(vec3(0.44, 0.19, 0.08), vec3(0.72, 0.34, 0.14), strata_band);
-	vec3 far_base_col = mix(c_raw, mesa_canyon_col, far_mesa_w * 0.72);
+	float slope_dot = clamp(dot(n_world_pert, radial_up), 0.0, 1.0);
+	float elev_contour_band = 0.5 + 0.5 * sin(height_above_sea * 0.42 + rock_f1 * 2.4 + (v_terrain_meta.y - 0.5) * 0.65);
+	float elev_tier = smoothstep(4.0, 78.0, max(0.0, height_above_sea));
+	float mesa_cliff_w = clamp(max(1.0 - smoothstep(0.42, 0.80, slope_dot), smoothstep(0.32, 0.60, shore_slope)) + smoothstep(24.0, 56.0, height_above_sea) * (1.0 - smoothstep(0.62, 0.92, slope_dot)) * 0.65, 0.0, 1.0);
+	float az_strata_a = 0.5 + 0.5 * sin(height_above_sea * 0.64 + rock_f1 * 3.6 + rock_f2 * 1.1);
+	float az_strata_b = 0.5 + 0.5 * sin(height_above_sea * 1.95 + rock_f2 * 2.2);
+	float az_band = clamp(az_strata_a * 0.72 + az_strata_b * 0.28, 0.0, 1.0);
+	vec3 desert_sand_pal = mix(vec3(0.84, 0.67, 0.40), vec3(0.95, 0.88, 0.64), clamp(fbm2 * 0.62 + (0.5 + 0.5 * far_rip_wave) * 0.26 + elev_contour_band * 0.12, 0.0, 1.0));
+	desert_sand_pal = mix(desert_sand_pal, vec3(0.98, 0.93, 0.74), smoothstep(0.62, 0.92, fbm2) * 0.42);
+	vec3 arizona_cliff_col = mix(vec3(0.22, 0.10, 0.07), vec3(0.44, 0.18, 0.10), smoothstep(0.18, 0.52, az_band));
+	arizona_cliff_col = mix(arizona_cliff_col, vec3(0.68, 0.33, 0.15), smoothstep(0.50, 0.80, az_band));
+	arizona_cliff_col = mix(arizona_cliff_col, vec3(0.82, 0.56, 0.34), smoothstep(0.82, 0.97, az_band) * 0.72);
+	vec3 mesa_canyon_col = mix(desert_sand_pal, arizona_cliff_col, mesa_cliff_w);
+
+	vec3 far_base_col = mix(c_raw, mesa_canyon_col, far_mesa_w);
 	vec3 far_dirt_col = mix(vec3(0.20, 0.13, 0.08), vec3(0.34, 0.22, 0.13), rock_f2 * 0.55 + rock_f3 * 0.45);
 	far_base_col = mix(far_base_col, far_dirt_col, far_dirt_patch * 0.86) * mix(1.0, 0.74, far_patch_rim * 0.85);
+	// Multi-tone island biome modulation, elevation contour contrast & river-corridor shading
+	vec3 jungle_multi_tone = mix(vec3(0.84, 0.96, 0.96), vec3(1.18, 1.12, 0.84), clamp(rock_f1 * 0.55 + elev_tier * 0.45, 0.0, 1.0));
+	far_base_col *= mix(vec3(1.0), jungle_multi_tone, far_jungle_w * (1.0 - far_white_sand_w) * (1.0 - is_water) * 0.65);
+	float river_meander = smoothstep(0.30, 0.72, rock_f1 * 0.58 + m0 * 0.42);
+	float river_corr_w = clamp(max(v_terrain_meta.z, (1.0 - smoothstep(0.0, 6.2, max(0.0, height_above_sea))) * (1.0 - smoothstep(0.20, 0.48, shore_slope)) * (1.0 - is_water)) * river_meander, 0.0, 1.0);
+	vec3 river_corr_col = mix(vec3(0.10, 0.32, 0.15), vec3(0.30, 0.48, 0.22), far_mesa_w);
+	river_corr_col = mix(river_corr_col, vec3(0.10, 0.11, 0.13), far_volcanic_w);
+	far_base_col = mix(far_base_col, river_corr_col, river_corr_w * 0.55);
+	float non_mesa_cliff = (1.0 - smoothstep(0.36, 0.80, slope_dot)) * (1.0 - is_water) * (1.0 - far_mesa_w);
+	vec3 generic_cliff_strata = mix(vec3(0.20, 0.21, 0.24), vec3(0.45, 0.43, 0.39), clamp(strata_band * 0.7 + (0.5 + 0.5 * sin(strata_phase * 2.6)) * 0.3, 0.0, 1.0));
+	far_base_col = mix(far_base_col, generic_cliff_strata, non_mesa_cliff * 0.58);
 	if (is_water < 0.5 && u_biome_tint_strength > 0.01) {
-		far_base_col = mix(far_base_col, u_biome_tint, near_biome_w * u_biome_tint_strength * (1.0 - far_white_sand_w) * (1.0 - far_dirt_patch * 0.75));
+		far_base_col = mix(far_base_col, u_biome_tint, near_biome_w * u_biome_tint_strength * (1.0 - far_white_sand_w) * (1.0 - far_dirt_patch * 0.75) * (1.0 - far_mesa_w * 0.60));
 	}
-	float slope_dot = clamp(dot(n_world_pert, radial_up), 0.0, 1.0);
-	float macro_contour = mix(0.82, 1.08, smoothstep(0.18, 0.82, slope_dot * 0.52 + fbm2 * 0.34 + (1.0 - shore_slope) * 0.14));
+	float macro_contour = mix(0.84, 1.08, smoothstep(0.18, 0.82, slope_dot * 0.48 + fbm2 * 0.32 + (1.0 - shore_slope) * 0.12 + elev_contour_band * 0.08));
 	float far_forest_density = clamp(far_jungle_w * (1.0 - far_white_sand_w) * (1.0 - is_water) * smoothstep(0.24, 0.72, far_grass_region + far_turf_w * 0.45) * smoothstep(0.30, 0.76, slope_dot), 0.0, 1.0);
 	float far_forest_shadow = 1.0;
 	if (far_forest_density > 0.01) {
@@ -330,15 +364,18 @@ void fragment() {
 		float glyph_blend = 1.0 - smoothstep(280.0, 820.0, view_dist);
 		far_forest_shadow = mix(mix(1.0, macro_forest_baked, far_forest_density), far_glyph, glyph_blend);
 	}
-	float sun_shade = clamp((0.62 + 0.34 * slope_dot + (fbm2 - 0.5) * 0.24 + (rock_f2 - 0.5) * 0.14) * cloud_shadow * macro_contour * far_forest_shadow, 0.20, 1.02);
+	float sun_shade = clamp((0.62 + 0.34 * slope_dot + (fbm2 - 0.5) * 0.24 + (rock_f2 - 0.5) * 0.14) * cloud_shadow * macro_contour * far_forest_shadow, 0.20, 1.04);
 	float cliff_strata = mix(1.0, 0.78 + 0.28 * strata_band, (1.0 - slope_dot) * (1.0 - is_water));
 	float water_ripple = clamp(0.90 + 0.10 * sin(v_world_pos.x * 0.03 + v_world_pos.z * 0.03 + m0 * 4.0), 0.76, 0.98);
-	vec3 lit_col = clamp(far_base_col * mix(rock_mod * cliff_strata * sun_shade, water_ripple * mix(0.82, 1.0, cloud_shadow), is_water), 0.0, 1.0);
+	float desert_flat_w = far_mesa_w * (1.0 - mesa_cliff_w) * (1.0 - is_water);
+	float desert_sun_shade = clamp((0.84 + 0.18 * slope_dot) * mix(0.78, 1.0, cloud_shadow) * mix(0.94, 1.06, elev_contour_band), 0.56, 1.06);
+	float land_shade = mix(rock_mod * cliff_strata * sun_shade, desert_sun_shade, desert_flat_w);
+	vec3 lit_col = clamp(far_base_col * mix(land_shade, water_ripple * mix(0.82, 1.0, cloud_shadow), is_water), 0.0, 1.0);
 	float rock_strata_albedo = clamp(mix(0.78, 1.10, strata_band * 0.6 + rock_f2 * 0.4) * mix(0.88, 1.04, rock_f1), 0.72, 1.10);
-	lit_col = clamp(lit_col * mix(rock_strata_albedo, 1.0, is_water), 0.0, 1.0);
+	lit_col = clamp(lit_col * mix(rock_strata_albedo, 1.0, max(is_water, desert_flat_w)), 0.0, 1.0);
 	float far_sand_wet = 1.0 - smoothstep(0.0, 0.95, max(0.0, height_above_sea));
 	float far_shore_wet = (1.0 - is_water) * smoothstep(-1.1, 0.0, height_above_sea) * (1.0 - smoothstep(0.15, 1.85, height_above_sea)) * (1.0 - smoothstep(0.42, 0.78, shore_slope));
-	lit_col *= mix(1.0, 0.56, far_shore_wet * (1.0 - far_white_sand_w));
+	lit_col *= mix(1.0, 0.56, far_shore_wet * (1.0 - far_white_sand_w) * (1.0 - desert_flat_w * 0.65));
 	if (far_white_sand_w > 0.01) {
 		vec3 far_sand_col = vec3(0.95, 0.92, 0.86) * (0.91 + clamp(far_rip_wave * 0.06, -0.06, 0.07) + (rock_f4 - 0.5) * 0.05 * fine_lod);
 		far_sand_col *= mix(1.0, 0.66, far_sand_wet);
@@ -359,7 +396,7 @@ void fragment() {
 	float mie = clamp(hg * 0.28, 0.0, 0.35);
 
 	vec3 jungle_haze = mix(vec3(0.06, 0.28, 0.28), vec3(0.14, 0.40, 0.36), mie * 0.65);
-	vec3 mesa_haze = mix(vec3(0.54, 0.34, 0.19), vec3(0.76, 0.52, 0.28), mie * 0.75);
+	vec3 mesa_haze = mix(vec3(0.76, 0.62, 0.40), vec3(0.90, 0.78, 0.54), mie * 0.75);
 	vec3 volcanic_haze = mix(vec3(0.07, 0.07, 0.09), vec3(0.16, 0.12, 0.13), mie * 0.50);
 	vec3 amethyst_haze = mix(vec3(0.12, 0.08, 0.24), vec3(0.24, 0.15, 0.42), mie * 0.60);
 
