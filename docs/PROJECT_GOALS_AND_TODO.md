@@ -34,6 +34,15 @@ When automating (`/do-all`, `/goal`, or autonomous sprints) without the owner pr
 13. **Giant/Alien Chlorophyll & SpeedTree Forest Overhaul + Branch Integrations:** **DONE 2026-12-28:**
     - Upgraded `ProceduralTreeGenomeEngine` (14 giant/alien chlorophyll & SpeedTree-grade species), `NaturalForestPlacementEngine`, `MicroVoxelForestPresenter`, and `nature_microvoxel_tree.gdshader` for organic multi-tier foliage crowns and micro-voxel canopy lighting (`MainWorld.TreeLeavesProof.cs`).
     - Integrated `branch_shaun_soot_ward_runes` (`SootWardRuneEngine`, `MainWorld.SootWardRunes.cs`) and `branch_shaun_stone_echo_horns` (`StoneEchoHornEngine`, `MainWorld.StoneEchoHorn.cs`).
+14. **Floating Planetoid #2 Teleport Freeze Remediation (Hollow Earth):** **DONE 2027-01-03 (`c8d3006`):**
+    - Replaced synchronous `CarvePlanetoidChunks` and `maxCarves: int.MaxValue` in `MainWorld.Commands.Teleport.cs` (`TeleportRadialHollowEarthToPlanetoid` / `FinalizeRadialTeleportUnsafe`) with non-blocking 24-chunk immediate footing bubble + asynchronous streaming, budgeted tree cluster uploads (`MainWorld.RadialHollowEarth.Trees.cs`), and main/render-thread-safe `FreeRid` guards (`VoxelChunkNode.cs`, `MainWorld.RadialHollowEarth.ChunkPool.cs`, `MainWorld.RadialHollowEarth.ComputeHiZ.cs`).
+15. **Light-Glyph & Wave Rendering Backlog (`LG-01`–`LG-06`, from `Wave Compute R&D Chat`, prototype in `scratch/wave-compute/web/` Tab 5):**
+    - **LG-01 — Multi-State Dwarven Rune & Lore Glyphs (`REQ-PRES-07`):** Pack Dormant, Mana-Active, and Corrupted states into orthogonal channels/harmonics of a single glyph texture; blend smoothly via shader uniforms without extra texture swaps or geometry.
+    - **LG-02 — Ground-Projected Parallax/Shell Grass & Moss Glyphs (`REQ-PRES-07`):** Project 3D grass blades, crystal shoots, and moss upward from flat `VoxelWorld` top faces via raymarched parallax/shell slicing in `.gdshader`.
+    - **LG-03 — Distant Tree & Bush Foliage Octahedral Impostors (`REQ-ECO-06`):** Upgrade distant turning billboards (`>64–128 m`) to multi-angle Light-Glyph impostors encoding view-dependent normal/depth + wind + pulsing sun/mushroom lighting channel in 1 quad.
+    - **LG-04 — Procedural Unique Item "Light-Glyph" Auras (`REQ-PRES-11`):** Keep physical items as exact `MicroVoxelItemCatalog` voxels (collision, mass, sharpening wear) and project unique procedural/LLM-seeded 3D holographic runes outward from a bounding shell.
+    - **LG-05 — Predictive Sun & Stationary Light Splat Lattice (`REQ-PRES-10`):** Cache deterministic sun + stationary bioluminescent mushroom/pod irradiance splats; re-bake dirty local cells on voxel edits/character motion with pulse-channel IDs.
+    - **LG-06 — Additional Zero-Polygon Light-Glyph Use Cases & Forward Cone Splatting (`REQ-PRES-08`, `REQ-PRES-09`, `REQ-PRES-12`, `REQ-PRES-13`, `REQ-PRES-14`):** Surface mining cracks/chisel depth, 2D FFT water caustics & ripples, volumetric spore/waterfall mist splats, footprints/scorch trails with rising 3D embers, and forward frustum-culled LOD splatting for ultra-distant Hollow-Earth vistas.
 
 ---
 
