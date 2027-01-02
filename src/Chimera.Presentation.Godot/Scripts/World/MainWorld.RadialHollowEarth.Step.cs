@@ -32,6 +32,9 @@ public partial class MainWorld
     private readonly HollowSphereErosionWorkspace _radialErosionWorkspace = new();
     private readonly HollowSphereErosionWorkspace _overworldErosionWorkspace = new();
     private HollowErosionStepReceipt _lastRadialErosionReceipt;
+    private ulong _radialLastCarveGrassDirtyTick;
+    private int _radialCarvedSinceGrassDirty;
+    private bool _radialCarveGrassPending;
 
     private static void SeedRadialHollowEarthSprings(in HollowSphereConfig config, RadialFluidSimulator fluidSim)
     {
@@ -147,7 +150,7 @@ public partial class MainWorld
             {
                 VoxelChunk carvedChunk = _radialBatchCarveChunksScratch[i];
                 world.InsertGeneratedChunkRaw(carvedChunk, markIsosurfaceFaceNeighborsDirty: true);
-                _radialLoadedChunks.Add(carvedChunk.Coord);
+                TrackRadialLoadedChunkUnsafe(carvedChunk.Coord);
             }
             _radialBatchCarveCoordsScratch.Clear();
             _radialBatchCarveChunksScratch.Clear();
@@ -180,7 +183,7 @@ public partial class MainWorld
         while (carved < maxCarves && _radialChunkGenPool!.TryTakeNext(out VoxelChunk finishedChunk))
         {
             world.InsertGeneratedChunkRaw(finishedChunk, markIsosurfaceFaceNeighborsDirty: true);
-            _radialLoadedChunks.Add(finishedChunk.Coord);
+            TrackRadialLoadedChunkUnsafe(finishedChunk.Coord);
             carved++;
             if (_radialStreamWatch.Elapsed.TotalMilliseconds >= RadialMaxStreamCarveBudgetMs)
             {
@@ -194,6 +197,63 @@ public partial class MainWorld
         }
 
         return carved;
+    }
+
+    private int CarveImmediateTeleportBubbleUnsafe(SVector3 centerPos, int maxCarves)
+    {
+        if (_radialHollowLoop == null || !_radialHollowLoop.World.StreamsChunks || maxCarves <= 0) return 0;
+
+        VoxelWorld world = _radialHollowLoop.World;
+        ChunkCoord centerChunk = VoxelWorld.WorldToChunk(
+            (int)MathF.Floor(centerPos.X),
+            (int)MathF.Floor(centerPos.Y),
+            (int)MathF.Floor(centerPos.Z),
+            out _, out _, out _);
+
+        _radialBatchCarveCoordsScratch.Clear();
+        _radialBatchCarveChunksScratch.Clear();
+
+        for (int dz = -1; dz <= 1 && _radialBatchCarveChunksScratch.Count < maxCarves; dz++)
+        {
+            for (int dy = -1; dy <= 1 && _radialBatchCarveChunksScratch.Count < maxCarves; dy++)
+            {
+                for (int dx = -1; dx <= 1 && _radialBatchCarveChunksScratch.Count < maxCarves; dx++)
+                {
+                    ChunkCoord target = centerChunk.Step(dx, dy, dz);
+                    if (!world.TryGetChunk(target, out _))
+                    {
+                        _radialBatchCarveCoordsScratch.Add(target);
+                        _radialBatchCarveChunksScratch.Add(world.RentDetachedChunk(target));
+                    }
+                }
+            }
+        }
+
+        int batchCount = _radialBatchCarveChunksScratch.Count;
+        if (batchCount > 1)
+        {
+            HollowSphereConfig cfgLocal = _radialHollowConfig;
+            FloatingPlanetoidField fieldLocal = _radialPlanetoidField;
+            Parallel.For(0, batchCount, i =>
+            {
+                fieldLocal.CarveDetachedChunkWithPlanetoids(_radialBatchCarveChunksScratch[i], in cfgLocal);
+            });
+        }
+        else if (batchCount == 1)
+        {
+            _radialPlanetoidField.CarveDetachedChunkWithPlanetoids(_radialBatchCarveChunksScratch[0], in _radialHollowConfig);
+        }
+
+        for (int i = 0; i < batchCount; i++)
+        {
+            VoxelChunk carvedChunk = _radialBatchCarveChunksScratch[i];
+            world.InsertGeneratedChunkRaw(carvedChunk, markIsosurfaceFaceNeighborsDirty: true);
+            TrackRadialLoadedChunkUnsafe(carvedChunk.Coord);
+        }
+
+        _radialBatchCarveCoordsScratch.Clear();
+        _radialBatchCarveChunksScratch.Clear();
+        return batchCount;
     }
 
     private void EnsureRadialChunkGenPool(VoxelWorld world)
@@ -253,13 +313,17 @@ public partial class MainWorld
             _radialPendingHemisphereSpawn = null;
         }
 
+        bool teleportedThisTick = false;
+        int workerRemeshBatchCount = 0;
+        IVoxelMesher? workerMesher = null;
+
         lock (_radialHollowLock)
         {
             if (_radialHollowLoop == null) return;
 
             if (pendingPlanetoid >= 0 && pendingPlanetoid < _radialPlanetoidField.Count)
             {
-                _radialPlanetoidField.CarvePlanetoidChunks(_radialHollowLoop.World, in _radialHollowConfig, pendingPlanetoid);
+                var pEntry = _radialPlanetoidField.GetEntry(pendingPlanetoid);
                 _radialPlanetoidField.ComputePlanetoidSpawnPoint(
                     _radialHollowLoop.World,
                     pendingPlanetoid,
@@ -269,16 +333,21 @@ public partial class MainWorld
                     out RadialBodyState pBody);
                 _radialHollowLoop.SetPlayerBody(in pBody);
                 _radialStreamRingComplete = false;
+                _radialLastStreamRadius = -1;
                 _radialLastFluidSamplePos = new SVector3(float.NaN, float.NaN, float.NaN);
-                var pEntry = _radialPlanetoidField.GetEntry(pendingPlanetoid);
                 PruneFarRadialChunksUnsafe(_radialHollowLoop.PlayerBody.Position, pEntry.Center, pEntry.EffectiveOuterRadius + 32.0f, maxPrune: int.MaxValue);
-                StreamRadialChunksAroundUnsafe(_radialHollowLoop.PlayerBody.Position, RadialTeleportStreamChunkRadius, maxCarves: int.MaxValue);
-                EnsureRadialInitialMeshesUnsafe(maxChunks: int.MaxValue);
+                CarveImmediateTeleportBubbleUnsafe(_radialHollowLoop.PlayerBody.Position, maxCarves: RadialTeleportImmediateCarves);
+                StreamRadialChunksAroundUnsafe(_radialHollowLoop.PlayerBody.Position, RadialTeleportStreamChunkRadius, maxCarves: RadialMaxStreamCarvesPerTick);
+                _radialHollowMeshDirty = true;
+                teleportedThisTick = true;
                 _grassAndDetailDirty = true;
                 _radialGrassDirty0 = true;
                 _radialGrassDirty1 = true;
                 _radialGrassDirty2 = true;
                 _radialUnderstoryDirty = true;
+                _radialCarveGrassPending = false;
+                _radialCarvedSinceGrassDirty = 0;
+                _radialLastCarveGrassDirtyTick = microTick;
                 _lastRadialMutationPos = _radialHollowLoop.PlayerBody.Position;
                 System.Threading.Interlocked.Increment(ref _radialVoxelMutationEpoch);
             }
@@ -292,15 +361,21 @@ public partial class MainWorld
                 hBody.Flags |= RadialCollisionFlags.Grounded;
                 _radialHollowLoop.SetPlayerBody(in hBody);
                 _radialStreamRingComplete = false;
+                _radialLastStreamRadius = -1;
                 _radialLastFluidSamplePos = new SVector3(float.NaN, float.NaN, float.NaN);
                 PruneFarRadialChunksUnsafe(spawnPos, maxPrune: int.MaxValue);
-                StreamRadialChunksAroundUnsafe(spawnPos, RadialTeleportStreamChunkRadius, maxCarves: int.MaxValue);
-                EnsureRadialInitialMeshesUnsafe(maxChunks: int.MaxValue);
+                CarveImmediateTeleportBubbleUnsafe(spawnPos, maxCarves: RadialTeleportImmediateCarves);
+                StreamRadialChunksAroundUnsafe(spawnPos, RadialTeleportStreamChunkRadius, maxCarves: RadialMaxStreamCarvesPerTick);
+                _radialHollowMeshDirty = true;
+                teleportedThisTick = true;
                 _grassAndDetailDirty = true;
                 _radialGrassDirty0 = true;
                 _radialGrassDirty1 = true;
                 _radialGrassDirty2 = true;
                 _radialUnderstoryDirty = true;
+                _radialCarveGrassPending = false;
+                _radialCarvedSinceGrassDirty = 0;
+                _radialLastCarveGrassDirtyTick = microTick;
                 _lastRadialMutationPos = spawnPos;
                 System.Threading.Interlocked.Increment(ref _radialVoxelMutationEpoch);
             }
@@ -421,6 +496,9 @@ public partial class MainWorld
                 _radialGrassDirty1 = true;
                 _radialGrassDirty2 = true;
                 _radialUnderstoryDirty = true;
+                _radialCarveGrassPending = false;
+                _radialCarvedSinceGrassDirty = 0;
+                _radialLastCarveGrassDirtyTick = microTick;
                 _lastRadialMutationPos = _radialHollowLoop.PlayerBody.Position;
                 System.Threading.Interlocked.Increment(ref _radialVoxelMutationEpoch);
                 RevalidateRadialFloraGroundOnWorkerUnsafe(_lastRadialMutationPos);
@@ -428,16 +506,29 @@ public partial class MainWorld
             else if (newlyCarved > 0)
             {
                 _radialHollowMeshDirty = true;
-                _grassAndDetailDirty = true;
-                _radialGrassDirty0 = true;
-                _radialGrassDirty1 = true;
-                _radialGrassDirty2 = true;
-                RevalidateRadialFloraGroundOnWorkerUnsafe(_radialHollowLoop.PlayerBody.Position);
+                _radialCarveGrassPending = true;
+                _radialCarvedSinceGrassDirty += newlyCarved;
             }
 
-            if (_radialHollowMeshDirty)
+            if (_radialCarveGrassPending)
             {
-                EnsureRadialInitialMeshesUnsafe(RadialMaxRemeshChunksPerTick);
+                ulong elapsedTicks = microTick >= _radialLastCarveGrassDirtyTick
+                    ? microTick - _radialLastCarveGrassDirtyTick
+                    : 30UL;
+                bool strideElapsed = elapsedTicks >= 30UL;
+                bool batchThresholdElapsed = _radialCarvedSinceGrassDirty >= 24 && elapsedTicks >= 10UL;
+                bool ringFinishedSettled = _radialStreamRingComplete && elapsedTicks >= 8UL;
+                if (_radialLastCarveGrassDirtyTick == 0UL || strideElapsed || batchThresholdElapsed || ringFinishedSettled)
+                {
+                    _grassAndDetailDirty = true;
+                    _radialGrassDirty0 = true;
+                    _radialGrassDirty1 = true;
+                    _radialGrassDirty2 = true;
+                    _radialCarveGrassPending = false;
+                    _radialCarvedSinceGrassDirty = 0;
+                    _radialLastCarveGrassDirtyTick = microTick;
+                    RevalidateRadialFloraGroundOnWorkerUnsafe(_radialHollowLoop.PlayerBody.Position);
+                }
             }
 
             if (waterReq || _lastRadialErosionReceipt.MutatedWorld)
@@ -445,6 +536,17 @@ public partial class MainWorld
                 _radialFluidUpdateDivider = 0;
             }
             CopyRadialSnapshotUnsafe(microTick);
+
+            if (_radialHollowMeshDirty)
+            {
+                int remeshBudget = teleportedThisTick ? RadialTeleportMaxRemeshChunks : RadialMaxRemeshChunksPerTick;
+                workerRemeshBatchCount = PrepareWorkerRadialRemeshBatchUnsafe(remeshBudget, out workerMesher);
+            }
+        }
+
+        if (workerRemeshBatchCount > 0 && workerMesher != null)
+        {
+            ExecuteWorkerRadialRemeshBatchOutsideLock(workerMesher, workerRemeshBatchCount);
         }
     }
 

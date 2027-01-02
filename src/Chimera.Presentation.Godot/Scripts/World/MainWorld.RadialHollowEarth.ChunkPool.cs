@@ -29,6 +29,9 @@ public partial class MainWorld
     private const uint RadialOceanProbeCullMask = 1u;
     private readonly ChunkNeighborhood[] _radialParallelNeighborhoods = CreateParallelRemeshNeighborhoods();
     private readonly ChunkMeshData?[] _radialParallelMeshes = new ChunkMeshData?[RadialParallelRemeshBatchCap];
+    private readonly List<(ChunkCoord Coord, VoxelChunk Chunk, float DistSq)> _radialWorkerDirtyRemeshScratch = new(1280);
+    private readonly ChunkNeighborhood[] _radialWorkerParallelNeighborhoods = CreateParallelRemeshNeighborhoods();
+    private readonly ChunkMeshData?[] _radialWorkerParallelMeshes = new ChunkMeshData?[RadialParallelRemeshBatchCap];
     private SVector3 _lastRadialChunkShadowPlayerPos = new(float.NaN, 0.0f, 0.0f);
     private bool _radialChunkShadowTierDirty = true;
     private SVector3 _radialRenderPlayerPos;
@@ -51,6 +54,34 @@ public partial class MainWorld
         return arr;
     }
 
+
+    private void TrackRadialLoadedChunkUnsafe(ChunkCoord coord)
+    {
+        if (_radialLoadedChunkSet.Add(coord))
+        {
+            _radialLoadedChunks.Add(coord);
+        }
+    }
+
+    private void UntrackRadialLoadedChunkAtUnsafe(int index)
+    {
+        int last = _radialLoadedChunks.Count - 1;
+        ChunkCoord removed = _radialLoadedChunks[index];
+        _radialLoadedChunkSet.Remove(removed);
+        _radialLoadedChunks[index] = _radialLoadedChunks[last];
+        _radialLoadedChunks.RemoveAt(last);
+    }
+
+    private void ClearRadialChunkTrackingUnsafe()
+    {
+        _radialLoadedChunks.Clear();
+        _radialLoadedChunkSet.Clear();
+        lock (_radialSnapshotLock)
+        {
+            _radialUnloadedForRender.Clear();
+            _radialUnloadedForRenderSet.Clear();
+        }
+    }
 
     private void PruneFarRadialChunksUnsafe(SVector3 centerPos, SVector3 planetoidCenter = default, float planetoidRetentionRadius = 0.0f, int maxPrune = 32)
     {
@@ -110,7 +141,10 @@ public partial class MainWorld
                             pending.ReturnToPool();
                             _radialPendingByCoord.Remove(coord);
                         }
-                        _radialUnloadedForRender.Add(coord);
+                        if (_radialUnloadedForRenderSet.Add(coord))
+                        {
+                            _radialUnloadedForRender.Add(coord);
+                        }
                     }
                 }
             }
@@ -120,9 +154,7 @@ public partial class MainWorld
             {
                 if (!ShouldKeepRadialChunk(in _radialHollowConfig, centerPos, centerChunk, allowLocalFlightBubble, hasActivePlanetoid, planetoidCenter, planetoidRetentionRadius, pRetSq, _radialLoadedChunks[i]))
                 {
-                    int last = _radialLoadedChunks.Count - 1;
-                    _radialLoadedChunks[i] = _radialLoadedChunks[last];
-                    _radialLoadedChunks.RemoveAt(last);
+                    UntrackRadialLoadedChunkAtUnsafe(i);
                 }
             }
             return;
@@ -141,12 +173,13 @@ public partial class MainWorld
                         pending.ReturnToPool();
                         _radialPendingByCoord.Remove(coord);
                     }
-                    _radialUnloadedForRender.Add(coord);
+                    if (_radialUnloadedForRenderSet.Add(coord))
+                    {
+                        _radialUnloadedForRender.Add(coord);
+                    }
                     pruned++;
                 }
-                int last = _radialLoadedChunks.Count - 1;
-                _radialLoadedChunks[i] = _radialLoadedChunks[last];
-                _radialLoadedChunks.RemoveAt(last);
+                UntrackRadialLoadedChunkAtUnsafe(i);
             }
         }
     }
@@ -321,6 +354,140 @@ public partial class MainWorld
         _radialPendingMeshesScratch.Clear();
         _radialDirtyRemeshScratch.Clear();
         _radialHollowMeshDirty = dirtyCount > meshedCount;
+    }
+
+    private int PrepareWorkerRadialRemeshBatchUnsafe(int maxChunks, out IVoxelMesher? mesher)
+    {
+        mesher = null;
+        if (_radialHollowLoop == null || maxChunks <= 0)
+        {
+            _radialHollowMeshDirty = false;
+            return 0;
+        }
+
+        VoxelWorld? world = _radialHollowLoop.HollowWorld?.World;
+        mesher = _radialHollowLoop.HollowWorld?.Mesher;
+        if (world == null || mesher == null)
+        {
+            _radialHollowMeshDirty = false;
+            return 0;
+        }
+        ChunkMeshDataPool? meshPool = _radialHollowLoop.HollowWorld!.MeshPool;
+
+        SVector3 playerPos = _radialHollowLoop.PlayerBody.Position;
+        _radialWorkerDirtyRemeshScratch.Clear();
+        if (world.Chunks is Dictionary<ChunkCoord, VoxelChunk> concreteChunks)
+        {
+            foreach (KeyValuePair<ChunkCoord, VoxelChunk> pair in concreteChunks)
+            {
+                if (!pair.Value.IsDirty) continue;
+                ChunkCoord c = pair.Key;
+                float dx = (c.X * VoxelChunk.SizeX) + 8.0f - playerPos.X;
+                float dy = (c.Y * VoxelChunk.SizeY) + 8.0f - playerPos.Y;
+                float dz = (c.Z * VoxelChunk.SizeZ) + 8.0f - playerPos.Z;
+                _radialWorkerDirtyRemeshScratch.Add((c, pair.Value, (dx * dx) + (dy * dy) + (dz * dz)));
+            }
+        }
+        else
+        {
+            foreach (KeyValuePair<ChunkCoord, VoxelChunk> pair in world.Chunks)
+            {
+                if (!pair.Value.IsDirty) continue;
+                ChunkCoord c = pair.Key;
+                float dx = (c.X * VoxelChunk.SizeX) + 8.0f - playerPos.X;
+                float dy = (c.Y * VoxelChunk.SizeY) + 8.0f - playerPos.Y;
+                float dz = (c.Z * VoxelChunk.SizeZ) + 8.0f - playerPos.Z;
+                _radialWorkerDirtyRemeshScratch.Add((c, pair.Value, (dx * dx) + (dy * dy) + (dz * dz)));
+            }
+        }
+
+        int dirtyCount = _radialWorkerDirtyRemeshScratch.Count;
+        if (dirtyCount == 0)
+        {
+            _radialHollowMeshDirty = false;
+            return 0;
+        }
+
+        int batchCount = Math.Min(Math.Min(maxChunks, RadialParallelRemeshBatchCap), dirtyCount);
+        if (batchCount < dirtyCount)
+        {
+            for (int i = 0; i < batchCount; i++)
+            {
+                int bestIdx = i;
+                float bestDistSq = _radialWorkerDirtyRemeshScratch[i].DistSq;
+                for (int j = i + 1; j < dirtyCount; j++)
+                {
+                    float dSq = _radialWorkerDirtyRemeshScratch[j].DistSq;
+                    if (dSq < bestDistSq)
+                    {
+                        bestDistSq = dSq;
+                        bestIdx = j;
+                    }
+                }
+                if (bestIdx != i)
+                {
+                    (_radialWorkerDirtyRemeshScratch[i], _radialWorkerDirtyRemeshScratch[bestIdx]) =
+                        (_radialWorkerDirtyRemeshScratch[bestIdx], _radialWorkerDirtyRemeshScratch[i]);
+                }
+            }
+        }
+
+        for (int b = 0; b < batchCount; b++)
+        {
+            (ChunkCoord coord, VoxelChunk chunk, _) = _radialWorkerDirtyRemeshScratch[b];
+            ChunkNeighborhood nb = _radialWorkerParallelNeighborhoods[b];
+            for (int nz = -1; nz <= 1; nz++)
+            {
+                for (int ny = -1; ny <= 1; ny++)
+                {
+                    for (int nx = -1; nx <= 1; nx++)
+                    {
+                        VoxelChunk? slotChunk = (nx == 0 && ny == 0 && nz == 0)
+                            ? chunk
+                            : (world.TryGetChunk(coord.Step(nx, ny, nz), out VoxelChunk? nChunk) ? nChunk : null);
+                        nb.SetNeighbor(nx, ny, nz, slotChunk);
+                    }
+                }
+            }
+            _radialWorkerParallelMeshes[b] = meshPool != null ? meshPool.Rent(coord) : new ChunkMeshData();
+            chunk.IsDirty = false;
+        }
+
+        _radialHollowMeshDirty = dirtyCount > batchCount;
+        return batchCount;
+    }
+
+    private void ExecuteWorkerRadialRemeshBatchOutsideLock(IVoxelMesher mesher, int batchCount)
+    {
+        if (batchCount <= 0) return;
+
+        if (batchCount == 1)
+        {
+            mesher.GenerateMesh(_radialWorkerDirtyRemeshScratch[0].Chunk, _radialWorkerParallelMeshes[0]!, _radialWorkerParallelNeighborhoods[0]);
+        }
+        else
+        {
+            Parallel.For(0, batchCount, b =>
+            {
+                mesher.GenerateMesh(_radialWorkerDirtyRemeshScratch[b].Chunk, _radialWorkerParallelMeshes[b]!, _radialWorkerParallelNeighborhoods[b]);
+            });
+        }
+
+        lock (_radialSnapshotLock)
+        {
+            for (int b = 0; b < batchCount; b++)
+            {
+                _radialWorkerParallelNeighborhoods[b].Clear();
+                ChunkMeshData mesh = _radialWorkerParallelMeshes[b]!;
+                _radialWorkerParallelMeshes[b] = null;
+                if (_radialPendingByCoord.TryGetValue(mesh.Coord, out ChunkMeshData? existing))
+                {
+                    existing.ReturnToPool();
+                }
+                _radialPendingByCoord[mesh.Coord] = mesh;
+            }
+        }
+        _radialWorkerDirtyRemeshScratch.Clear();
     }
 
     private void RecycleOrFreeRadialChunkNode(ChunkCoord coord)
@@ -724,38 +891,16 @@ public partial class MainWorld
         mat.SetShaderParameter(UniformFadeBandMeters, RadialShellWaterFadeBandMeters);
     }
 
-    private static bool ContainsChunkCoord(List<ChunkCoord> list, ChunkCoord coord)
-    {
-        for (int i = 0; i < list.Count; i++)
-        {
-            if (list[i].Equals(coord)) return true;
-        }
-        return false;
-    }
-
-    private static void RemoveChunkCoord(List<ChunkCoord> list, ChunkCoord coord)
-    {
-        for (int i = list.Count - 1; i >= 0; i--)
-        {
-            if (list[i].Equals(coord))
-            {
-                int last = list.Count - 1;
-                list[i] = list[last];
-                list.RemoveAt(last);
-            }
-        }
-    }
-
     private int ProcessRadialChunkEvictionsAndUploadsWithBudget(int uploadCount)
     {
         _radialGpuUploadWatch.Restart();
 
-        // Remove any coord about to be re-uploaded from deferred evictions before recycling.
-        if (_radialUnloadedRenderScratch.Count > 0 && uploadCount > 0)
+        // Remove any coord about to be re-uploaded from deferred evictions before recycling (O(1) HashSet removal).
+        if (_radialUnloadedRenderScratchSet.Count > 0 && uploadCount > 0)
         {
             for (int i = 0; i < uploadCount; i++)
             {
-                RemoveChunkCoord(_radialUnloadedRenderScratch, _radialMainUploadScratch[i].Coord);
+                _radialUnloadedRenderScratchSet.Remove(_radialMainUploadScratch[i].Coord);
             }
         }
 
@@ -771,6 +916,10 @@ public partial class MainWorld
             int last = _radialUnloadedRenderScratch.Count - 1;
             ChunkCoord unloadedCoord = _radialUnloadedRenderScratch[last];
             _radialUnloadedRenderScratch.RemoveAt(last);
+            if (!_radialUnloadedRenderScratchSet.Remove(unloadedCoord))
+            {
+                continue;
+            }
             RecycleOrFreeRadialChunkNode(unloadedCoord);
             evicted++;
         }
@@ -796,7 +945,7 @@ public partial class MainWorld
                 {
                     ChunkCoord deferredCoord = _radialMainUploadScratch[i].Coord;
                     ChunkMeshData deferredMesh = _radialMainUploadScratch[i].Mesh;
-                    if (_radialPendingByCoord.ContainsKey(deferredCoord) || ContainsChunkCoord(_radialUnloadedForRender, deferredCoord))
+                    if (_radialPendingByCoord.ContainsKey(deferredCoord) || _radialUnloadedForRenderSet.Contains(deferredCoord))
                     {
                         deferredMesh.ReturnToPool();
                     }

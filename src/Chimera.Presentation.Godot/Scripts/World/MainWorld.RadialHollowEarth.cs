@@ -48,8 +48,10 @@ public partial class MainWorld
     private const int RadialTeleportStreamChunkRadius = 7;
     private const int RadialActiveStreamChunkRadius = 7;
     private const int RadialMaxStreamCarvesPerTick = 12;
+    private const int RadialTeleportImmediateCarves = 24;
     private const double RadialMaxStreamCarveBudgetMs = 3.5;
     private const int RadialMaxRemeshChunksPerTick = 6;
+    private const int RadialTeleportMaxRemeshChunks = 16;
     private const double RadialMaxRemeshBudgetMs = 2.8;
     private const int MaxRadialGpuUploadsPerFrame = 8;
     private const double MaxRadialGpuUploadBudgetMs = 2.8;
@@ -120,9 +122,12 @@ public partial class MainWorld
     private readonly List<VoxelChunk> _radialBatchCarveChunksScratch = new(768);
     private readonly RadialActiveFluidCellSample[] _radialActiveFluidSampleScratch = new RadialActiveFluidCellSample[2048];
     private readonly List<ChunkCoord> _radialLoadedChunks = new(1280);
+    private readonly HashSet<ChunkCoord> _radialLoadedChunkSet = new(1280);
     private readonly List<ChunkCoord> _radialPruneAllScratch = new(1280);
     private readonly List<ChunkCoord> _radialUnloadedForRender = new(256);
+    private readonly HashSet<ChunkCoord> _radialUnloadedForRenderSet = new(256);
     private readonly List<ChunkCoord> _radialUnloadedRenderScratch = new(1280);
+    private readonly HashSet<ChunkCoord> _radialUnloadedRenderScratchSet = new(1280);
     private readonly RadialSurfaceChunkPlanner _radialSurfacePlanner = new(capacity: 2048);
     private readonly ChunkCoord[] _radialPlannedChunksScratch = new ChunkCoord[768];
     private int _radialPlannedChunkCount;
@@ -294,8 +299,21 @@ public partial class MainWorld
             System.Threading.Interlocked.Increment(ref _radialVoxelMutationEpoch);
             _radialHollowLoop.SpawnDefaultEcology(grazersPerHemisphere: 2, predatorsPerHemisphere: 1);
 
-            _radialLoadedChunks.Clear();
-            _radialUnloadedForRender.Clear();
+            ClearRadialChunkTrackingUnsafe();
+            if (_radialHollowLoop.World.Chunks is Dictionary<ChunkCoord, VoxelChunk> initChunks)
+            {
+                foreach (ChunkCoord coord in initChunks.Keys)
+                {
+                    TrackRadialLoadedChunkUnsafe(coord);
+                }
+            }
+            else
+            {
+                foreach (ChunkCoord coord in _radialHollowLoop.World.Chunks.Keys)
+                {
+                    TrackRadialLoadedChunkUnsafe(coord);
+                }
+            }
             _radialLastStreamCenterChunk = new ChunkCoord(int.MaxValue, int.MaxValue, int.MaxValue);
             _radialLastStreamVelocity = SVector3.Zero;
             _radialLastVelocityPlannerTicks = 0;
@@ -545,12 +563,13 @@ public partial class MainWorld
                 for (int i = 0; i < _radialUnloadedForRender.Count; i++)
                 {
                     ChunkCoord uc = _radialUnloadedForRender[i];
-                    if (!_radialPendingByCoord.ContainsKey(uc) && !ContainsChunkCoord(_radialUnloadedRenderScratch, uc))
+                    if (!_radialPendingByCoord.ContainsKey(uc) && _radialUnloadedRenderScratchSet.Add(uc))
                     {
                         _radialUnloadedRenderScratch.Add(uc);
                     }
                 }
                 _radialUnloadedForRender.Clear();
+                _radialUnloadedForRenderSet.Clear();
             }
 
             if (_radialPendingByCoord.Count > 0)

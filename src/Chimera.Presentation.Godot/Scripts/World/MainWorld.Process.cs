@@ -9,6 +9,7 @@ public partial class MainWorld
     {
         long t = BeginFrameSections();
         _voxelWorld?.AdvanceReaderEpoch(); // main thread holds no chunk reference here: removed chunks can be reused 2 frames later
+        _radialHollowVoxelWorld?.AdvanceReaderEpoch(); // reclaim retired radial hollow chunks on the same epoch cadence
         UpdateStreamingCenter();
         t = MarkFrameSection(FrameSection.StreamingCenter, t);
         UpdateWaypointBeacons(delta);
@@ -37,27 +38,36 @@ public partial class MainWorld
         {
             ToggleEmbodiedHeroVisibility(false);
         }
-        UpdateElementalMagicPresentation(in _latestElementalMagicSnapshot);
+        if (!IsRadialHollowEarthActive)
+        {
+            UpdateElementalMagicPresentation(in _latestElementalMagicSnapshot);
+        }
         t = MarkFrameSection(FrameSection.SnapshotPresenters, t);
-        UpdateSimBotRigs();
+        if (!IsRadialHollowEarthActive)
+        {
+            UpdateSimBotRigs();
+        }
         UpdateThirdPersonSimBotObserverFollow();
         t = MarkFrameSection(FrameSection.SimBotRigs, t);
-        UpdateSporeLight();
-        t = MarkFrameSection(FrameSection.SporeLight, t);
-        UpdateCrabPresentation();
-        UpdateSkyIslandPresentation();
-        UpdateTreeFallPresentation();
-        UpdateMicroVoxelForestPresentation((float)delta);
-        UpdateMarketBodies();
-        UpdatePhase4RefinedMarketsPresentation();
-        t = MarkFrameSection(FrameSection.ForestAndMounts, t);
-        RenderGraduatedEcology();
-        RenderGraduatedPsychology();
-        RenderGraduatedGenetics();
-        RenderGraduatedUnifiedPhysics();
-        RenderGraduatedAssetStudio();
-        RenderGraduatedThermalNecro();
-        t = MarkFrameSection(FrameSection.GraduatedPresenters, t);
+        if (!IsRadialHollowEarthActive)
+        {
+            UpdateSporeLight();
+            t = MarkFrameSection(FrameSection.SporeLight, t);
+            UpdateCrabPresentation();
+            UpdateSkyIslandPresentation();
+            UpdateTreeFallPresentation();
+            UpdateMicroVoxelForestPresentation((float)delta);
+            UpdateMarketBodies();
+            UpdatePhase4RefinedMarketsPresentation();
+            t = MarkFrameSection(FrameSection.ForestAndMounts, t);
+            RenderGraduatedEcology();
+            RenderGraduatedPsychology();
+            RenderGraduatedGenetics();
+            RenderGraduatedUnifiedPhysics();
+            RenderGraduatedAssetStudio();
+            RenderGraduatedThermalNecro();
+            t = MarkFrameSection(FrameSection.GraduatedPresenters, t);
+        }
         if (IsRadialHollowEarthActive)
         {
             RenderRadialHollowEarth();
@@ -75,23 +85,26 @@ public partial class MainWorld
         }
         UpdateCoastalBeachLife();
         RenderOverworldAndTwinHollowPortalBeacons();
-        RenderPhaseEHeroTraversalCombat();
-        RenderDirectionalMelee();
-        RenderPhaseEMobileMounts();
-        RenderPhaseEFoveatedLod();
-        RenderOrbProgression();
-        RenderOrbRescue();
-        RenderTimelineAndHostLock();
-        RenderCodexAndConspiracy();
-        RenderPortalsAndGuild();
-        RenderCampfireAndAbyss();
-        RenderManaBossArena();
-        RenderHollowEarthDimension();
-        RenderCd5To10AndOcean();
-        RenderClusterCollapseAndAutoConvert();
-        RenderPlanetaryCollision();
-        RenderEcologyBridgeHud();
-        t = MarkFrameSection(FrameSection.PhaseEAndWorldRenderers, t);
+        if (!IsRadialHollowEarthActive)
+        {
+            RenderPhaseEHeroTraversalCombat();
+            RenderDirectionalMelee();
+            RenderPhaseEMobileMounts();
+            RenderPhaseEFoveatedLod();
+            RenderOrbProgression();
+            RenderOrbRescue();
+            RenderTimelineAndHostLock();
+            RenderCodexAndConspiracy();
+            RenderPortalsAndGuild();
+            RenderCampfireAndAbyss();
+            RenderManaBossArena();
+            RenderHollowEarthDimension();
+            RenderCd5To10AndOcean();
+            RenderClusterCollapseAndAutoConvert();
+            RenderPlanetaryCollision();
+            RenderEcologyBridgeHud();
+            t = MarkFrameSection(FrameSection.PhaseEAndWorldRenderers, t);
+        }
         long handoffStart = System.Diagnostics.Stopwatch.GetTimestamp();
         ProcessChunkMeshHandoff();
         _lastMeshHandoffMs = (System.Diagnostics.Stopwatch.GetTimestamp() - handoffStart) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
@@ -100,82 +113,97 @@ public partial class MainWorld
         UpdateRemeshWriterLog();
         UpdateFoveaObserver();
         t = MarkFrameSection(FrameSection.StreamingDiagnostics, t);
-        UpdatePawnRendersAndSpeechBubbles();
-        t = MarkFrameSection(FrameSection.PawnRendersAndSpeech, t);
+        if (!IsRadialHollowEarthActive)
+        {
+            UpdatePawnRendersAndSpeechBubbles();
+            t = MarkFrameSection(FrameSection.PawnRendersAndSpeech, t);
+        }
         ProcessHeroInputIntent();
         t = MarkFrameSection(FrameSection.HeroInputIntent, t);
-        ProcessMinecartRiding(delta);
-        t = MarkFrameSection(FrameSection.MinecartRiding, t);
+        if (!IsRadialHollowEarthActive)
+        {
+            ProcessMinecartRiding(delta);
+            t = MarkFrameSection(FrameSection.MinecartRiding, t);
+        }
         FlushMultiplayerVoxelBroadcasts();
-        FlushPendingArtifactDisplaysOnMainThread();
+        if (!IsRadialHollowEarthActive)
+        {
+            FlushPendingArtifactDisplaysOnMainThread();
+        }
         ProcessMultiplayerPortal(delta);
-        RenderCoopAirshipAndGateSync();
-        RenderSkyMirrorBeacon();
-        RenderEarthPulseLoom();
-        RenderLodestoneMinecartRail();
-        RenderAbyssalSoundingHorn();
-        RenderMagmaVentPressureWheels();
-        RenderSporeWhisperVine();
-        RenderFrostLineBrineConduits();
-        RenderSingingQuartzResonators();
-        RenderSootWardRunes();
-        RenderStoneEchoHorn();
-        RenderFrostRuneChillers();
-        RenderBioluminescentSporeLanterns();
-        RenderLodestoneBrineSiphons();
-        t = MarkFrameSection(FrameSection.ApparatusBatch1, t);
-        RenderBarometricCavernWhistles();
-        RenderAetherLevitationAnchor();
-        RenderAlchemicalBrineCrystallizers();
-        RenderLodestoneChillWheels();
-        RenderFrictionRuneHarvesters();
-        RenderResonantFrostChimes();
-        RenderLodestonePillarWards();
-        RenderQuicksilverRuneGaskets();
-        RenderEmberBrineRuneCells();
-        RenderSingingLodestonePumps();
-        RenderGlacialAetherConduits();
-        RenderAetherStormSails();
-        RenderLodestoneHeatValves();
-        RenderRunicLeylineAccumulators();
-        RenderAstralTideChronometers();
-        t = MarkFrameSection(FrameSection.ApparatusBatch2, t);
-        UpdateWyrmfireBellowsForgesPresentation();
-        UpdateStarlightPrismaticBeaconsPresentation();
-        RenderMithrilAqueductSiphons();
-        RenderSylvanAmberResonators();
-        RenderObsidianPrismGates();
-        RenderGlacierBrineWaterwheels();
-        RenderBasaltBellowsOrgans();
-        RenderMoonstoneDewCondensers();
-        RenderCinderCrucibleKilns();
-        RenderStarIronAstrolabes();
-        RenderRunestoneTideWeirs();
-        RenderAmberFumeAlembics();
-        RenderQuicksilverPendulumClocks();
-        RenderBasaltSlagGranulators();
-        t = MarkFrameSection(FrameSection.ApparatusBatch3, t);
-        UpdateObsidianTuningMonolithsVisuals();
-        UpdateMithrilBellowsPumpsVisuals();
-        RenderRuneforgeSteamHammers();
-        RenderGlacialBrineSluices();
-        RenderAetherKilnRetorts();
-        RenderBasaltUpdraftVanes();
-        RenderMagmaSiphonWheels();
-        RenderRunestoneResonanceBells();
-        t = MarkFrameSection(FrameSection.ApparatusBatch4, t);
+        if (!IsRadialHollowEarthActive)
+        {
+            RenderCoopAirshipAndGateSync();
+            RenderSkyMirrorBeacon();
+            RenderEarthPulseLoom();
+            RenderLodestoneMinecartRail();
+            RenderAbyssalSoundingHorn();
+            RenderMagmaVentPressureWheels();
+            RenderSporeWhisperVine();
+            RenderFrostLineBrineConduits();
+            RenderSingingQuartzResonators();
+            RenderSootWardRunes();
+            RenderStoneEchoHorn();
+            RenderFrostRuneChillers();
+            RenderBioluminescentSporeLanterns();
+            RenderLodestoneBrineSiphons();
+            t = MarkFrameSection(FrameSection.ApparatusBatch1, t);
+            RenderBarometricCavernWhistles();
+            RenderAetherLevitationAnchor();
+            RenderAlchemicalBrineCrystallizers();
+            RenderLodestoneChillWheels();
+            RenderFrictionRuneHarvesters();
+            RenderResonantFrostChimes();
+            RenderLodestonePillarWards();
+            RenderQuicksilverRuneGaskets();
+            RenderEmberBrineRuneCells();
+            RenderSingingLodestonePumps();
+            RenderGlacialAetherConduits();
+            RenderAetherStormSails();
+            RenderLodestoneHeatValves();
+            RenderRunicLeylineAccumulators();
+            RenderAstralTideChronometers();
+            t = MarkFrameSection(FrameSection.ApparatusBatch2, t);
+            UpdateWyrmfireBellowsForgesPresentation();
+            UpdateStarlightPrismaticBeaconsPresentation();
+            RenderMithrilAqueductSiphons();
+            RenderSylvanAmberResonators();
+            RenderObsidianPrismGates();
+            RenderGlacierBrineWaterwheels();
+            RenderBasaltBellowsOrgans();
+            RenderMoonstoneDewCondensers();
+            RenderCinderCrucibleKilns();
+            RenderStarIronAstrolabes();
+            RenderRunestoneTideWeirs();
+            RenderAmberFumeAlembics();
+            RenderQuicksilverPendulumClocks();
+            RenderBasaltSlagGranulators();
+            t = MarkFrameSection(FrameSection.ApparatusBatch3, t);
+            UpdateObsidianTuningMonolithsVisuals();
+            UpdateMithrilBellowsPumpsVisuals();
+            RenderRuneforgeSteamHammers();
+            RenderGlacialBrineSluices();
+            RenderAetherKilnRetorts();
+            RenderBasaltUpdraftVanes();
+            RenderMagmaSiphonWheels();
+            RenderRunestoneResonanceBells();
+            t = MarkFrameSection(FrameSection.ApparatusBatch4, t);
+        }
         StepAndRenderGlitchPatrol(_simBotTick, delta);
         t = MarkFrameSection(FrameSection.GlitchPatrol, t);
-        ProcessHeroFluidAndCaveInEvents();
-        if (_fluidVfxSite != null)
+        if (!IsRadialHollowEarthActive)
         {
-            var hPos = _cameraController?.HeroPosition ?? new global::Godot.Vector3(_heroKinematicBody.Position.X, _heroKinematicBody.Position.Y, _heroKinematicBody.Position.Z);
-            var hVel = new global::Godot.Vector3(_heroKinematicBody.Velocity.X, _heroKinematicBody.Velocity.Y, _heroKinematicBody.Velocity.Z);
-            _fluidVfxSite.UpdateFrame((float)delta, hPos, hVel, _heroKinematicBody.IsGrounded, 80.0f, _voxelWorld, _activeFluidVfxSiteId);
+            ProcessHeroFluidAndCaveInEvents();
+            if (_fluidVfxSite != null)
+            {
+                var hPos = _cameraController?.HeroPosition ?? new global::Godot.Vector3(_heroKinematicBody.Position.X, _heroKinematicBody.Position.Y, _heroKinematicBody.Position.Z);
+                var hVel = new global::Godot.Vector3(_heroKinematicBody.Velocity.X, _heroKinematicBody.Velocity.Y, _heroKinematicBody.Velocity.Z);
+                _fluidVfxSite.UpdateFrame((float)delta, hPos, hVel, _heroKinematicBody.IsGrounded, 80.0f, _voxelWorld, _activeFluidVfxSiteId);
+            }
+            UpdateGlobalSpellOrbs((float)delta);
+            UpdateCollectorOrbPresentation();
+            t = MarkFrameSection(FrameSection.HeroFluidAndCaveIn, t);
         }
-        UpdateGlobalSpellOrbs((float)delta);
-        UpdateCollectorOrbPresentation();
-        t = MarkFrameSection(FrameSection.HeroFluidAndCaveIn, t);
         UpdateCutawayAndSlice();
         t = MarkFrameSection(FrameSection.CutawayAndSlice, t);
         UpdateWeatherParticles();

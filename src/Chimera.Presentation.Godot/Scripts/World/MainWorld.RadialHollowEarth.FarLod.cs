@@ -23,6 +23,9 @@ public partial class MainWorld
     private const int FarLodSkirtVertCount = FarLodGridSize * 4;
     private const int FarLodTotalVertCount = FarLodGridVertCount + FarLodSkirtVertCount;
     private const int FarLodMaxNodes = 2048;
+    private const int FarLodReclaimHighWaterNodes = FarLodMaxNodes - 128;
+    private const int FarLodReclaimTargetActiveNodes = FarLodMaxNodes - 512;
+    private const int FarLodMaxQuads = FarLodMaxNodes / 4;
     private const int FarLodMaxInstances = 768;
 
     private static readonly StringName UniformFarLodSphereCenter = new("u_sphere_center");
@@ -36,6 +39,7 @@ public partial class MainWorld
         public int Level;
         public float UMin, UMax, VMin, VMax;
         public int FirstChild;
+        public int LastUsedFrame;
         public SVector3 Center;
         public SVector3 CenterNormal;
         public float BoundingRadius;
@@ -76,7 +80,10 @@ public partial class MainWorld
     private int _lastCullRefreshFrame = -1;
 
     private readonly FarLodNode[] _farLodNodes = new FarLodNode[FarLodMaxNodes];
+    private readonly int[] _farLodFreeQuadStarts = new int[FarLodMaxQuads];
     private int _farLodNodeCount;
+    private int _farLodFreeQuadCount;
+    private SVector3 _lastFarLodCamPos;
     private bool _farLodInitialized;
     private int _farLodFrameCounter;
     private int _farLodMaxLevel = 6;
@@ -154,6 +161,7 @@ public partial class MainWorld
             ? 7
             : (_radialHollowConfig.InnerRadius >= 1500.0f ? 6 : 4);
         _farLodNodeCount = 0;
+        _farLodFreeQuadCount = 0;
         for (int f = 0; f < 6; f++)
         {
             InitFarLodNode(_farLodNodeCount++, f, 0, -1.0f, 1.0f, -1.0f, 1.0f);
@@ -312,11 +320,17 @@ public partial class MainWorld
 
     private void SplitFarLodNodeChildren(int nodeIdx)
     {
-        ref readonly FarLodNode node = ref _farLodNodes[nodeIdx];
-        if (node.FirstChild >= 0 || _farLodNodeCount + 4 > FarLodMaxNodes) return;
+        if (_farLodNodes[nodeIdx].FirstChild >= 0) return;
+        if (_farLodFreeQuadCount == 0 && _farLodNodeCount + 4 > FarLodMaxNodes)
+        {
+            ReclaimDistantFarLodNodes(_lastFarLodCamPos, FarLodReclaimTargetActiveNodes, skipCurrentFrame: true);
+            if (_farLodFreeQuadCount == 0 && _farLodNodeCount + 4 > FarLodMaxNodes) return;
+        }
 
-        int fc = _farLodNodeCount;
-        _farLodNodeCount += 4;
+        int fc = _farLodFreeQuadCount > 0
+            ? _farLodFreeQuadStarts[--_farLodFreeQuadCount]
+            : AllocateFarLodQuadTail();
+        ref readonly FarLodNode node = ref _farLodNodes[nodeIdx];
         float um = 0.5f * (node.UMin + node.UMax);
         float vm = 0.5f * (node.VMin + node.VMax);
         int f = node.Face, lvl = node.Level + 1;
@@ -325,6 +339,124 @@ public partial class MainWorld
         InitFarLodNode(fc + 2, f, lvl, node.UMin, um, vm, node.VMax);
         InitFarLodNode(fc + 3, f, lvl, um, node.UMax, vm, node.VMax);
         _farLodNodes[nodeIdx].FirstChild = fc;
+    }
+
+    private int AllocateFarLodQuadTail()
+    {
+        int fc = _farLodNodeCount;
+        _farLodNodeCount += 4;
+        return fc;
+    }
+
+    private int ActiveFarLodNodeCount => _farLodNodeCount - (_farLodFreeQuadCount * 4);
+
+    private void ReclaimDistantFarLodNodes(SVector3 camPos, int targetActiveNodes, bool skipCurrentFrame = false)
+    {
+        if (ActiveFarLodNodeCount <= targetActiveNodes && _farLodFreeQuadCount > 0) return;
+
+        // Pass 1: Collapse Level >= 2 split parents that are stale or well beyond the split-distance threshold.
+        for (int i = 0; i < _farLodNodeCount && (ActiveFarLodNodeCount > targetActiveNodes || _farLodFreeQuadCount < 16); i++)
+        {
+            ref readonly FarLodNode node = ref _farLodNodes[i];
+            if (node.Level < 2 || node.FirstChild < 0) continue;
+            if (skipCurrentFrame && node.LastUsedFrame == _farLodFrameCounter) continue;
+
+            float distToCam = SVector3.Distance(camPos, node.Center);
+            bool beyondSplitDist = distToCam > MathF.Max(20.0f, node.BoundingRadius) * 3.1f;
+            int childStart = node.FirstChild;
+            int maxChildFrame = Math.Max(
+                Math.Max(_farLodNodes[childStart + 0].LastUsedFrame, _farLodNodes[childStart + 1].LastUsedFrame),
+                Math.Max(_farLodNodes[childStart + 2].LastUsedFrame, _farLodNodes[childStart + 3].LastUsedFrame));
+            bool childrenStale = (_farLodFrameCounter - maxChildFrame) > 90;
+
+            if (beyondSplitDist || childrenStale)
+            {
+                CollapseFarLodSubtree(i, skipCurrentFrame);
+            }
+        }
+
+        // Pass 2: If still above budget, repeatedly evict the farthest active Level >= 2 split parent.
+        while (ActiveFarLodNodeCount > targetActiveNodes || _farLodFreeQuadCount == 0)
+        {
+            int farthestIdx = -1;
+            float farthestDistSq = -1.0f;
+            for (int i = 0; i < _farLodNodeCount; i++)
+            {
+                ref readonly FarLodNode node = ref _farLodNodes[i];
+                if (node.Level < 2 || node.FirstChild < 0) continue;
+                if (skipCurrentFrame && node.LastUsedFrame == _farLodFrameCounter) continue;
+
+                float dSq = SVector3.DistanceSquared(camPos, node.Center);
+                if (dSq > farthestDistSq)
+                {
+                    farthestDistSq = dSq;
+                    farthestIdx = i;
+                }
+            }
+
+            if (farthestIdx < 0) break;
+            int freed = CollapseFarLodSubtree(farthestIdx, skipCurrentFrame);
+            if (freed == 0) break;
+        }
+    }
+
+    private int CollapseFarLodSubtree(int parentIdx, bool skipCurrentFrame)
+    {
+        if (_farLodNodes[parentIdx].FirstChild < 0) return 0;
+        if (skipCurrentFrame && _farLodNodes[parentIdx].LastUsedFrame == _farLodFrameCounter) return 0;
+
+        Span<int> stack = stackalloc int[512];
+        int sp = 0;
+        stack[sp++] = parentIdx;
+        int freedQuads = 0;
+
+        while (sp > 0)
+        {
+            int idx = stack[--sp];
+            int fc = _farLodNodes[idx].FirstChild;
+            if (fc < 0) continue;
+
+            if (skipCurrentFrame &&
+                (_farLodNodes[fc + 0].LastUsedFrame == _farLodFrameCounter ||
+                 _farLodNodes[fc + 1].LastUsedFrame == _farLodFrameCounter ||
+                 _farLodNodes[fc + 2].LastUsedFrame == _farLodFrameCounter ||
+                 _farLodNodes[fc + 3].LastUsedFrame == _farLodFrameCounter))
+            {
+                continue;
+            }
+
+            // Push any split children first; if they have children, re-visit idx only isn't needed
+            // because freeing fc after checking its children never depends on parent order.
+            for (int c = 0; c < 4; c++)
+            {
+                int childIdx = fc + c;
+                if (_farLodNodes[childIdx].FirstChild >= 0 && sp < stack.Length)
+                {
+                    stack[sp++] = childIdx;
+                }
+            }
+
+            _farLodNodes[idx].FirstChild = -1;
+            for (int c = 0; c < 4; c++)
+            {
+                int childIdx = fc + c;
+                if (_farLodNodes[childIdx].FirstChild < 0)
+                {
+                    _farLodNodes[childIdx].Level = 0;
+                    _farLodNodes[childIdx].BoundingRadius = 0.0f;
+                    _farLodNodes[childIdx].Center = _radialHollowConfig.SphereCenter;
+                    _farLodNodes[childIdx].LastUsedFrame = 0;
+                }
+            }
+
+            if (_farLodFreeQuadCount < _farLodFreeQuadStarts.Length)
+            {
+                _farLodFreeQuadStarts[_farLodFreeQuadCount++] = fc;
+                freedQuads++;
+            }
+        }
+
+        return freedQuads;
     }
 
     private void InitFarLodNode(int idx, int face, int level, float u0, float u1, float v0, float v1)
@@ -348,6 +480,7 @@ public partial class MainWorld
             Level = level,
             UMin = u0, UMax = u1, VMin = v0, VMax = v1,
             FirstChild = -1,
+            LastUsedFrame = _farLodFrameCounter,
             Center = centerPos,
             CenterNormal = -dir,
             BoundingRadius = halfSpan + reliefPad
@@ -370,8 +503,14 @@ public partial class MainWorld
         ExtractZeroAllocFrustumPlanes(cam, frustum);
         GVector3 gCamPos = cam.GlobalPosition;
         SVector3 camPos = new(gCamPos.X, gCamPos.Y, gCamPos.Z);
+        _lastFarLodCamPos = camPos;
         GVector3 gCamFwd = -cam.GlobalTransform.Basis.Z.Normalized();
         SVector3 camFwd = new(gCamFwd.X, gCamFwd.Y, gCamFwd.Z);
+
+        if (ActiveFarLodNodeCount >= FarLodReclaimHighWaterNodes)
+        {
+            ReclaimDistantFarLodNodes(camPos, FarLodReclaimTargetActiveNodes);
+        }
 
         UpdateRadialConcaveHiZCulling(camPos, camFwd, _farLodNodeCount);
 
@@ -441,6 +580,7 @@ public partial class MainWorld
     private void TraverseFarLodNode(int nodeIdx, SVector3 camPos, SVector3 playerPos, ReadOnlySpan<Plane> frustum)
     {
         ref FarLodNode node = ref _farLodNodes[nodeIdx];
+        node.LastUsedFrame = _farLodFrameCounter;
         GVector3 gCenter = new(node.Center.X, node.Center.Y, node.Center.Z);
         for (int p = 0; p < 5; p++)
         {
@@ -458,7 +598,7 @@ public partial class MainWorld
 
         if (wantsSplit)
         {
-            if (node.FirstChild < 0 && _farLodNodeCount + 4 <= FarLodMaxNodes)
+            if (node.FirstChild < 0)
             {
                 SplitFarLodNodeChildren(nodeIdx);
             }

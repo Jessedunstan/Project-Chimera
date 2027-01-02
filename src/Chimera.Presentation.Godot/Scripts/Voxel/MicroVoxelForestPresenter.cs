@@ -82,6 +82,7 @@ public partial class MicroVoxelForestPresenter : Node3D
     private sealed class TreeInstanceState
     {
         public (int Cx, int Cz) ChunkKey;
+        public int ActiveTreeIndex = -1;
         public TreeGenomeParams Genome;
         public TreeSpeciesGenomeProfile SpeciesProfile;
         public TreeVisualGenome VisualGenome;
@@ -302,6 +303,7 @@ public partial class MicroVoxelForestPresenter : Node3D
     {
         for (int i = 0; i < _activeTrees.Count; i++)
         {
+            _activeTrees[i].ActiveTreeIndex = -1;
             _activeTrees[i].StumpMesh.ClearSurfaces();
             _activeTrees[i].StumpMesh.Dispose();
             _activeTrees[i].BarkMesh.ClearSurfaces();
@@ -309,6 +311,7 @@ public partial class MicroVoxelForestPresenter : Node3D
             _activeTrees[i].LeafMultiMesh.Dispose();
         }
         _activeTrees.Clear();
+        _queuedPopulateSet.Clear();
         while (_treePool.Count > 0)
         {
             var pooled = _treePool.Pop();
@@ -521,6 +524,7 @@ public partial class MicroVoxelForestPresenter : Node3D
 
     private void ReturnTreeInstance(TreeInstanceState tree)
     {
+        tree.ActiveTreeIndex = -1;
         tree.ColliderSegmentCount = 0;
         tree.LeafMultiMesh.VisibleInstanceCount = 0;
         tree.StumpMesh.ClearSurfaces();
@@ -535,6 +539,23 @@ public partial class MicroVoxelForestPresenter : Node3D
         _treePool.Push(tree);
     }
 
+    private void RemoveActiveTreeSwap(TreeInstanceState tree)
+    {
+        int idx = tree.ActiveTreeIndex;
+        int last = _activeTrees.Count - 1;
+        if ((uint)idx <= (uint)last && ReferenceEquals(_activeTrees[idx], tree))
+        {
+            if (idx != last)
+            {
+                TreeInstanceState swapped = _activeTrees[last];
+                _activeTrees[idx] = swapped;
+                swapped.ActiveTreeIndex = idx;
+            }
+            _activeTrees.RemoveAt(last);
+        }
+        tree.ActiveTreeIndex = -1;
+    }
+
     public void UpdateFrame(float dt, float sliceY)
     {
         if (_stratigraphy == null || _voxelWorld == null) return;
@@ -547,7 +568,7 @@ public partial class MicroVoxelForestPresenter : Node3D
             {
                 for (int i = 0; i < list.Count; i++)
                 {
-                    _activeTrees.Remove(list[i]);
+                    RemoveActiveTreeSwap(list[i]);
                     ReturnTreeInstance(list[i]);
                 }
                 list.Clear();
@@ -560,7 +581,12 @@ public partial class MicroVoxelForestPresenter : Node3D
         int populated = 0;
         while (populated < MaxChunkPopulatesPerFrame && _pendingPopulate.TryDequeue(out var loadCoord))
         {
-            if (_chunkTrees.ContainsKey(loadCoord) || !_queuedPopulateSet.Add(loadCoord))
+            if (_chunkTrees.ContainsKey(loadCoord))
+            {
+                _queuedPopulateSet.Remove(loadCoord);
+                continue;
+            }
+            if (!_queuedPopulateSet.Add(loadCoord))
                 continue;
             PopulateChunkTrees(loadCoord.Cx, loadCoord.Cz);
             populated++;
@@ -875,11 +901,19 @@ public partial class MicroVoxelForestPresenter : Node3D
 
     private void PopulateChunkTrees(int chunkX, int chunkZ)
     {
-        if (_stratigraphy == null || _voxelWorld == null) return;
+        if (_stratigraphy == null || _voxelWorld == null)
+        {
+            _queuedPopulateSet.Remove((chunkX, chunkZ));
+            return;
+        }
 
         Span<NaturalTreePlacement> placements = stackalloc NaturalTreePlacement[NaturalForestPlacementEngine.MaxTreesPerChunk];
         int count = NaturalForestPlacementEngine.GenerateChunkPlacements(_stratigraphy, chunkX, chunkZ, placements);
-        if (count == 0) return;
+        if (count == 0)
+        {
+            _queuedPopulateSet.Remove((chunkX, chunkZ));
+            return;
+        }
 
         List<TreeInstanceState>? list = null;
         for (int i = 0; i < count; i++)
@@ -929,6 +963,7 @@ public partial class MicroVoxelForestPresenter : Node3D
 
             list ??= _chunkListPool.Count > 0 ? _chunkListPool.Pop() : new List<TreeInstanceState>(count);
             list.Add(tree);
+            tree.ActiveTreeIndex = _activeTrees.Count;
             _activeTrees.Add(tree);
         }
 
@@ -936,6 +971,7 @@ public partial class MicroVoxelForestPresenter : Node3D
         {
             _chunkTrees[(chunkX, chunkZ)] = list;
         }
+        _queuedPopulateSet.Remove((chunkX, chunkZ));
     }
 
     private static void InitializeTreeVisualProfile(TreeInstanceState tree)

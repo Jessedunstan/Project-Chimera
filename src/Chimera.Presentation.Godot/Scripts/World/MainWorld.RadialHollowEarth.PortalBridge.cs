@@ -128,8 +128,7 @@ public partial class MainWorld
                 _radialHollowLoop.UseSmoothSdf = _initialMesherSmooth;
                 _radialHollowLoop.SpawnDefaultEcology(grazersPerHemisphere: 2, predatorsPerHemisphere: 1);
 
-                _radialLoadedChunks.Clear();
-                _radialUnloadedForRender.Clear();
+                ClearRadialChunkTrackingUnsafe();
                 _radialLastStreamCenterChunk = new ChunkCoord(int.MaxValue, int.MaxValue, int.MaxValue);
                 _radialStreamRingComplete = false;
 
