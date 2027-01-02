@@ -103,6 +103,9 @@ function Get-MimeType([string]$ext) {
         ".jpeg" { return "image/jpeg" }
         ".svg"  { return "image/svg+xml" }
         ".webp" { return "image/webp" }
+        ".md"   { return "text/plain; charset=utf-8" }
+        ".txt"  { return "text/plain; charset=utf-8" }
+        ".jsonl" { return "text/plain; charset=utf-8" }
         default { return "application/octet-stream" }
     }
 }
@@ -179,25 +182,38 @@ while ($listener.IsListening) {
             continue
         }
 
+        if ($req.HttpMethod -eq "GET" -and $path -eq "/favicon.ico") {
+            $resp.StatusCode = 204
+            $resp.Close()
+            continue
+        }
+
         if ($req.HttpMethod -eq "GET" -and -not $path.StartsWith("/api/")) {
             $rel = $path.TrimStart("/")
             if ([string]::IsNullOrWhiteSpace($rel)) { $rel = "vision_review.html" }
             $rel = [Uri]::UnescapeDataString($rel)
-            $candidate = [System.IO.Path]::GetFullPath((Join-Path $dashDir $rel))
             $rootFull = [System.IO.Path]::GetFullPath($rootDir)
-            if (-not $candidate.StartsWith($rootFull, [System.StringComparison]::OrdinalIgnoreCase) -or -not (Test-Path $candidate -PathType Leaf)) {
-                $altCandidate = [System.IO.Path]::GetFullPath((Join-Path $rootDir ($rel -replace '^\.\./\.\./', '')))
-                if ($altCandidate.StartsWith($rootFull, [System.StringComparison]::OrdinalIgnoreCase) -and (Test-Path $altCandidate -PathType Leaf)) {
-                    $candidate = $altCandidate
-                } else {
-                    $resp.StatusCode = 404
-                    $resp.Close()
-                    continue
+            $cleanRel = ($rel -replace '^(\.\./)+', '')
+            $resolved = $null
+            foreach ($tryPath in @(
+                (Join-Path $dashDir $rel),
+                (Join-Path (Join-Path $rootDir "docs") $cleanRel),
+                (Join-Path $rootDir $cleanRel)
+            )) {
+                $full = [System.IO.Path]::GetFullPath($tryPath)
+                if ($full.StartsWith($rootFull, [System.StringComparison]::OrdinalIgnoreCase) -and (Test-Path $full -PathType Leaf)) {
+                    $resolved = $full
+                    break
                 }
             }
-            $bytes = [System.IO.File]::ReadAllBytes($candidate)
+            if (-not $resolved) {
+                $resp.StatusCode = 404
+                $resp.Close()
+                continue
+            }
+            $bytes = [System.IO.File]::ReadAllBytes($resolved)
             $resp.StatusCode = 200
-            $resp.ContentType = Get-MimeType ([System.IO.Path]::GetExtension($candidate))
+            $resp.ContentType = Get-MimeType ([System.IO.Path]::GetExtension($resolved))
             $resp.OutputStream.Write($bytes, 0, $bytes.Length)
             $resp.Close()
             continue

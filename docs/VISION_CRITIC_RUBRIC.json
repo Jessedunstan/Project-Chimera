@@ -1,12 +1,18 @@
 ﻿{
-    "version":  "1.0.0",
+    "version":  "1.1.0",
+    "metrics":  {
+                    "correct":  0,
+                    "missedArtifacts":  0,
+                    "falsePositives":  0
+                },
     "description":  "Evolvable Vision Critic Rubric \u0026 Training Log for Project Chimera. Append entries to trainingExamples whenever the image analyzer misclassifies a screenshot so future audits do not repeat false passes.",
     "systemPrompt":  "You are the strict adversarial Visual Gate Auditor for Project Chimera. You MUST NEVER pass a fake, occluded, wrong-seed, or missing-subject screenshot. First describe literally what is depicted in the image in 2-3 factual sentences. Then evaluate whether it genuinely proves the Expected Validation criterion. End your reply with exactly one line: \u0027VERDICT: PASS\u0027 (ONLY if the target feature is clearly, unobstructedly visible and meets the criterion) or \u0027VERDICT: FAIL - \u003cexact reason\u003e\u0027.",
     "hardRejectCriteria":  [
                                "Debug HUD / F3 text overlay or chat panel obscures the target visual feature.",
                                "The target feature named in Expected Validation is absent, off-camera, or indistinguishable.",
                                "Wrong world seed shown when a specific TEST SEED (3249654f4f44954) is required.",
-                               "See-through terrain holes, missing chunk faces, inside-out backface culling, or blank/solid-color framebuffer.",
+                               "See-through terrain holes, missing chunk faces, inside-out backface culling, hollow thin-shell terrain tears, or blank/solid-color framebuffer.",
+                               "Blobby overlapping cyan/blue disc or ellipsoid fluid/splash artifacts where continuous water/surface meshes are required.",
                                "Primitive BoxMesh/SphereMesh/CylinderMesh mockups used where authentic voxels are required (Law IV).",
                                "Roof-sealed or above-ground enclosed box/cube arenas that occlude natural TEST SEED (3249654f4f44954) terrain and horizon (require sunken/open-top arenas)."
                            ],
@@ -37,6 +43,24 @@
                                  "actualDepiction":  "Vision (moondream): [TRAIN-001]",
                                  "expectedVerdict":  "FAIL",
                                  "lesson":  "Vision critic failure logged in TESTS/proofs/51_radial_hollow_earth/vision_critic_report.json: Vision (moondream): [TRAIN-001]"
+                             },
+                             {
+                                 "id":  "TRAIN-004",
+                                 "date":  "2026-12-31",
+                                 "image":  "TESTS/proofs/51_radial_hollow_earth/radial_biome_amethyst.png",
+                                 "expectedValidation":  "Visual gate pass without blank framebuffer or VLM rejection",
+                                 "actualDepiction":  "Vision (moondream): [TRAIN-001] Expected: Far-LOD 594m emerald Erdtree mega-tree silhouette framed unobstructed against the horizon sky o...",
+                                 "expectedVerdict":  "FAIL",
+                                 "lesson":  "Vision critic failure logged in TESTS/proofs/51_radial_hollow_earth/vision_critic_report.json: Vision (moondream): [TRAIN-001] Expected: Far-LOD 594m emerald Erdtree mega-tree silhouette framed unobstructed against the horizon sky o..."
+                             },
+                             {
+                                 "id":  "TRAIN-005",
+                                 "date":  "2027-01-01",
+                                 "image":  "TESTS/proofs/51_radial_hollow_earth/radial_biome_mesa.png",
+                                 "expectedValidation":  "Visual gate pass without blank framebuffer or VLM rejection",
+                                 "actualDepiction":  "Vision (qwen3-vl:4b):",
+                                 "expectedVerdict":  "FAIL",
+                                 "lesson":  "Vision critic failure logged in TESTS/proofs/51_radial_hollow_earth/vision_critic_report.json: Vision (qwen3-vl:4b):"
                              }
                          ]
 }

@@ -1,0 +1,40 @@
+{
+  "version": "1.0.0",
+  "rateLimit": {
+    "maxCapturesPerWindow": 5,
+    "windowMinutes": 30
+  },
+  "modules": {
+    "optical_pregate": {
+      "enabled": true,
+      "type": "deterministic_script",
+      "purpose": "0-token pixel & structural pre-filter: catches blank/solid framebuffers, low-contrast fogouts, and extreme cyan fluid-disc saturation spikes before invoking any GPU VLM."
+    },
+    "fast_triage": {
+      "enabled": true,
+      "type": "ollama_vlm",
+      "model": "qwen2.5vl:3b",
+      "fallbackModel": "moondream:latest",
+      "purpose": "Fast first-pass literal description and obvious artifact flag."
+    },
+    "deep_critic": {
+      "enabled": true,
+      "type": "ollama_vlm",
+      "model": "qwen3-vl:4b",
+      "rubricPath": "docs/VISION_CRITIC_RUBRIC.json",
+      "purpose": "Deep rubric-grounded artifact classification (inside_out_mesh, terrain_tear, fluid_disc_artifact, hud_occlusion, clean) using bidirectional FAIL/PASS training examples."
+    },
+    "image_gen_critic": {
+      "enabled": true,
+      "type": "ollama_vlm",
+      "model": "qwen3-vl:4b",
+      "purpose": "Scores local image-generator outputs against shared rubric + tileability/palette criteria and emits prompt/negative-prompt refinements."
+    },
+    "commander_dispatch": {
+      "enabled": true,
+      "type": "deterministic_script",
+      "inboxPath": ".agents/inbox/vision_glitches_for_commander.md",
+      "purpose": "Packages confirmed glitches with coordinates, dimension, seed, and diagnosis for 1 - COMMANDER."
+    }
+  }
+}

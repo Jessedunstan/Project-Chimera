@@ -2273,6 +2273,9 @@
           fetch(API_BASE + "/api/health"),
           fetch(API_BASE + "/api/patrol-captures")
         ]);
+        if (!hRes.ok || !pRes.ok) {
+          throw new Error(`HTTP error (health=${hRes.status}, captures=${pRes.status})`);
+        }
         const h = await hRes.json();
         const d = await pRes.json();
         hubDot.className = "pill-dot online";

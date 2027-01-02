@@ -85,7 +85,14 @@ $report = @"
 2. **Memory Consolidation:** Keep ``C:\Users\para-\.gemini\config\lessons.md`` <= $MaxLessonsLines lines by merging duplicates and archiving superseded notes.
 "@
 
+$ledgerEngine = "C:\Users\para-\.gemini\config\scripts\learning_ledger_engine.mjs"
+$ledgerIndexSummary = "NOT_RUN"
+if (Test-Path $ledgerEngine) {
+    $leOut = (& node $ledgerEngine --repo $repo 2>&1 | Out-String).Trim()
+    if ($leOut) { $ledgerIndexSummary = $leOut }
+}
+
 [IO.File]::WriteAllText($reportPath, $report, [System.Text.UTF8Encoding]::new($true))
-Write-Host "[LEARN] Consolidated: lessons=$lessonsLines/$MaxLessonsLines | ledger=$ledgerTotal (pending=$ledgerPending) | flagged_convos=$pendingCount | ollama_digest=$ollamaCount ($ollamaStatus, uncovered=$ollamaUncovered) | bot_distill=logs:$botLogs,findings:$botFindings,vision_fail:$botVisionFail"
+Write-Host "[LEARN] Consolidated: lessons=$lessonsLines/$MaxLessonsLines | ledger=$ledgerTotal (pending=$ledgerPending) | flagged_convos=$pendingCount | ollama_digest=$ollamaCount ($ollamaStatus, uncovered=$ollamaUncovered) | bot_distill=logs:$botLogs,findings:$botFindings,vision_fail:$botVisionFail | $ledgerIndexSummary"
 if ($Strict -and ($lessonsLines -gt $MaxLessonsLines -or $ollamaUncovered -gt 0)) { exit 1 }
 exit 0
