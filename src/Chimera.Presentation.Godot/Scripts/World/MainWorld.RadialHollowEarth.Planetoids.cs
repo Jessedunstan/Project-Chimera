@@ -70,6 +70,29 @@ public partial class MainWorld
     private MeshInstance3D? _radialBossCoreInst;
     private MeshInstance3D? _radialBossShockwaveInst;
 
+    // Planetoid Shadows, Rim Mist, Volumetric God Rays, Shade-Snow, Avalanches, Glacial Ice & Frozen Rivers
+    private MeshInstance3D? _radialPlanetoidShadowMeshInst;
+    private MeshInstance3D? _radialPlanetoidShadeSnowMeshInst;
+    private MeshInstance3D? _radialPlanetoidGlacialIceMeshInst;
+    private MeshInstance3D? _radialPlanetoidFrozenRiverMeshInst;
+    private ShaderMaterial? _radialPlanetoidShadowMat;
+    private ShaderMaterial? _radialPlanetoidShadeSnowMat;
+    private ShaderMaterial? _radialPlanetoidGlacialIceMat;
+    private ShaderMaterial? _radialPlanetoidFrozenRiverMat;
+    private MultiMesh? _radialPlanetoidRimMistMultiMesh;
+    private MultiMeshInstance3D? _radialPlanetoidRimMistInst;
+    private ShaderMaterial? _radialPlanetoidRimMistMat;
+    private MultiMesh? _radialPlanetoidGodRayMultiMesh;
+    private MultiMeshInstance3D? _radialPlanetoidGodRayInst;
+    private ShaderMaterial? _radialPlanetoidGodRayMat;
+    private MultiMesh? _radialAvalancheRibbonMultiMesh;
+    private MultiMeshInstance3D? _radialAvalancheRibbonInst;
+    private ShaderMaterial? _radialAvalancheRibbonMat;
+    private MultiMesh? _radialAvalanchePowderMultiMesh;
+    private MultiMeshInstance3D? _radialAvalanchePowderInst;
+    private ShaderMaterial? _radialAvalanchePowderMat;
+    private int _radialPlanetoidShadowCryoBuiltCount = -1;
+
     private void EnsureRadialPlanetoidsAndMountNodes()
     {
         if (_radialHollowRoot == null) return;
@@ -124,6 +147,7 @@ public partial class MainWorld
 
         EnsureRadialFloatingMonolithsAndSpores();
         EnsureRadialSprint4And5VisualNodes();
+        EnsureRadialPlanetoidShadowAndCryoNodes();
     }
 
     private const int RadialFloatingMonolithCount = 64;
@@ -867,8 +891,77 @@ public partial class MainWorld
         float sunSimTime = _radialHollowSnapshot.LastTick * Chimera.Core.Common.SimulationConstants.FixedMicroDeltaTime;
         _radialDragonSunHeatWaveMat?.SetShaderParameter(UniformSimTime, sunSimTime);
         _radialBossCrystalMat?.SetShaderParameter(UniformSimTime, sunSimTime);
+        UpdateRadialPlanetoidShadowAndCryoVisuals(sunSimTime);
         UpdateRadialSprint4And5Visuals();
     }
+
+    private void EnsureRadialPlanetoidShadowAndCryoNodes()
+    {
+        if (_radialHollowRoot == null || !IsInstanceValid(_radialHollowRoot)) return;
+        int pCount = _radialPlanetoidField.Count;
+        if (_radialPlanetoidShadowCryoBuiltCount == pCount &&
+            _radialPlanetoidRimMistInst != null && IsInstanceValid(_radialPlanetoidRimMistInst))
+        {
+            return;
+        }
+        _radialPlanetoidShadowCryoBuiltCount = pCount;
+        _radialSwampErdtreeDirty = true;
+
+        GVector3 sc = new(_radialHollowConfig.SphereCenter.X, _radialHollowConfig.SphereCenter.Y, _radialHollowConfig.SphereCenter.Z);
+        _radialPlanetoidShadowMat ??= CreatePlanetoidShadowVeilShaderMaterial();
+        _radialPlanetoidShadeSnowMat ??= CreatePlanetoidShadeSnowShaderMaterial(sc);
+        _radialPlanetoidGlacialIceMat ??= CreatePlanetoidGlacialIceShaderMaterial(sc);
+        _radialPlanetoidFrozenRiverMat ??= CreatePlanetoidFrozenRiverShaderMaterial(sc);
+        _radialPlanetoidRimMistMat ??= CreatePlanetoidRimMistShaderMaterial();
+        _radialPlanetoidGodRayMat ??= CreatePlanetoidGodRayShaderMaterial();
+        _radialAvalancheRibbonMat ??= CreateAvalancheRibbonShaderMaterial();
+        _radialAvalanchePowderMat ??= CreateAvalanchePowderShaderMaterial();
+
+        static (MultiMesh, MultiMeshInstance3D) EnsureMm(Node3D root, MultiMesh? mm, MultiMeshInstance3D? inst, string name, int cap, ArrayMesh mesh, ShaderMaterial mat)
+        {
+            if (mm != null && inst != null && IsInstanceValid(inst)) return (mm, inst);
+            mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = true, InstanceCount = cap, VisibleInstanceCount = 0, Mesh = mesh };
+            inst = new MultiMeshInstance3D { Name = name, Multimesh = mm, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            root.AddChild(inst);
+            return (mm, inst);
+        }
+
+        (_radialPlanetoidRimMistMultiMesh, _radialPlanetoidRimMistInst) = EnsureMm(_radialHollowRoot, _radialPlanetoidRimMistMultiMesh, _radialPlanetoidRimMistInst, "RadialPlanetoidRimMist", FloatingPlanetoidField.MaxPlanetoids * 12, BuildPlanetoidRimMistPlumeMesh(), _radialPlanetoidRimMistMat);
+        (_radialPlanetoidGodRayMultiMesh, _radialPlanetoidGodRayInst) = EnsureMm(_radialHollowRoot, _radialPlanetoidGodRayMultiMesh, _radialPlanetoidGodRayInst, "RadialPlanetoidGodRays", FloatingPlanetoidField.MaxPlanetoids * 10, BuildPlanetoidGodRayShaftMesh(), _radialPlanetoidGodRayMat);
+        (_radialAvalancheRibbonMultiMesh, _radialAvalancheRibbonInst) = EnsureMm(_radialHollowRoot, _radialAvalancheRibbonMultiMesh, _radialAvalancheRibbonInst, "RadialPlanetoidAvalancheRibbons", FloatingPlanetoidField.MaxPlanetoids * 24, BuildAvalancheSnowRibbonMesh(), _radialAvalancheRibbonMat);
+        (_radialAvalanchePowderMultiMesh, _radialAvalanchePowderInst) = EnsureMm(_radialHollowRoot, _radialAvalanchePowderMultiMesh, _radialAvalanchePowderInst, "RadialPlanetoidAvalanchePowder", FloatingPlanetoidField.MaxPlanetoids * 24, BuildAvalanchePowderPuffMesh(), _radialAvalanchePowderMat);
+
+        BuildPlanetoidShadowAndCryoConformalMeshes(
+            out ArrayMesh? shadowMesh,
+            out ArrayMesh? snowMesh,
+            out ArrayMesh? iceMesh,
+            out ArrayMesh? riverMesh,
+            _radialPlanetoidRimMistMultiMesh,
+            _radialPlanetoidGodRayMultiMesh,
+            _radialAvalancheRibbonMultiMesh,
+            _radialAvalanchePowderMultiMesh);
+
+        static MeshInstance3D EnsureConformalMesh(Node3D root, MeshInstance3D? inst, string name, ArrayMesh? mesh, ShaderMaterial mat)
+        {
+            if (inst == null || !IsInstanceValid(inst))
+            {
+                inst = new MeshInstance3D { Name = name, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+                root.AddChild(inst);
+            }
+            inst.Mesh = mesh;
+            inst.Visible = mesh != null;
+            return inst;
+        }
+
+        _radialPlanetoidShadowMeshInst = EnsureConformalMesh(_radialHollowRoot, _radialPlanetoidShadowMeshInst, "RadialPlanetoidSunShadows", shadowMesh, _radialPlanetoidShadowMat);
+        _radialPlanetoidShadeSnowMeshInst = EnsureConformalMesh(_radialHollowRoot, _radialPlanetoidShadeSnowMeshInst, "RadialPlanetoidShadeSnow", snowMesh, _radialPlanetoidShadeSnowMat);
+        _radialPlanetoidGlacialIceMeshInst = EnsureConformalMesh(_radialHollowRoot, _radialPlanetoidGlacialIceMeshInst, "RadialPlanetoidGlacialIce", iceMesh, _radialPlanetoidGlacialIceMat);
+        _radialPlanetoidFrozenRiverMeshInst = EnsureConformalMesh(_radialHollowRoot, _radialPlanetoidFrozenRiverMeshInst, "RadialPlanetoidFrozenRivers", riverMesh, _radialPlanetoidFrozenRiverMat);
+        _radialPlanetoidCryoStaticPowderCount = _radialAvalanchePowderMultiMesh?.VisibleInstanceCount ?? 0;
+    }
+
+    private void UpdateRadialPlanetoidShadowAndCryoVisuals(float sunSimTime)
+        => StepAndSyncRadialPlanetoidCryoVisuals(_radialHollowSnapshot.LastTick, sunSimTime);
 
     private void EnsureRadialSprint4And5VisualNodes()
     {

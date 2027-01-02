@@ -21,7 +21,12 @@ public enum RadialFloraArchetype : byte
     GiantRedwoodSpire = 5,
     MesaSaguaroCactus = 6,
     VolcanicBasaltVent = 7,
-    AmethystCrystalSpire = 8
+    AmethystCrystalSpire = 8,
+    SwampCypress = 9,
+    Mangrove = 10,
+    HangingVineTree = 11,
+    ErdtreeAvatar = 12,
+    WorldTreeMega = 13
 }
 
 /// <summary>
@@ -43,9 +48,14 @@ public readonly struct RadialTreeInstance : IEquatable<RadialTreeInstance>
     public readonly RadialFloraArchetype Archetype;
     public readonly float ColorHue01;
     public readonly float Bioluminescence01;
+    public readonly float VineDensity01;
+    public readonly float VineLengthMeters;
 
     public bool IsOnHollowEarth => PlanetoidIndex < 0;
     public bool IsOnPlanetoid => PlanetoidIndex >= 0;
+    public bool HasHangingVines => VineDensity01 > 0.01f && VineLengthMeters > 0.05f;
+    public bool IsSwampyTree => Archetype is RadialFloraArchetype.SwampCypress or RadialFloraArchetype.Mangrove or RadialFloraArchetype.HangingVineTree;
+    public bool IsMegaWorldTree => Archetype is RadialFloraArchetype.ErdtreeAvatar or RadialFloraArchetype.WorldTreeMega;
     public Vector3 CanopyCenter => RootPosition + (UpDirection * (HeightMeters * 0.72f));
     public Vector3 TopPosition => RootPosition + (UpDirection * HeightMeters);
 
@@ -62,6 +72,8 @@ public readonly struct RadialTreeInstance : IEquatable<RadialTreeInstance>
         Archetype = RadialFloraArchetype.SpiralJunglePalm;
         ColorHue01 = 0.35f;
         Bioluminescence01 = 0.25f;
+        VineDensity01 = 0.0f;
+        VineLengthMeters = 0.0f;
     }
 
     public RadialTreeInstance(
@@ -75,7 +87,9 @@ public readonly struct RadialTreeInstance : IEquatable<RadialTreeInstance>
         bool isSmoothOrganic = true,
         RadialFloraArchetype archetype = RadialFloraArchetype.SpiralJunglePalm,
         float colorHue01 = 0.35f,
-        float bioluminescence01 = 0.25f)
+        float bioluminescence01 = 0.25f,
+        float vineDensity01 = 0.0f,
+        float vineLengthMeters = 0.0f)
     {
         RootPosition = rootPosition;
         UpDirection = upDirection;
@@ -88,6 +102,8 @@ public readonly struct RadialTreeInstance : IEquatable<RadialTreeInstance>
         Archetype = archetype;
         ColorHue01 = colorHue01;
         Bioluminescence01 = bioluminescence01;
+        VineDensity01 = vineDensity01;
+        VineLengthMeters = vineLengthMeters;
     }
 
     public bool Equals(RadialTreeInstance other) =>
@@ -98,12 +114,18 @@ public readonly struct RadialTreeInstance : IEquatable<RadialTreeInstance>
         CanopyRadiusMeters.Equals(other.CanopyRadiusMeters) &&
         TrunkRadiusMeters.Equals(other.TrunkRadiusMeters) &&
         PlanetoidIndex == other.PlanetoidIndex &&
-        IsSmoothOrganic == other.IsSmoothOrganic;
+        IsSmoothOrganic == other.IsSmoothOrganic &&
+        Archetype == other.Archetype &&
+        ColorHue01.Equals(other.ColorHue01) &&
+        Bioluminescence01.Equals(other.Bioluminescence01) &&
+        VineDensity01.Equals(other.VineDensity01) &&
+        VineLengthMeters.Equals(other.VineLengthMeters);
 
     public override bool Equals(object? obj) => obj is RadialTreeInstance other && Equals(other);
 
-    public override int GetHashCode() =>
-        HashCode.Combine(
+    public override int GetHashCode()
+    {
+        int baseHash = HashCode.Combine(
             RootPosition,
             UpDirection,
             ForwardDirection,
@@ -112,6 +134,8 @@ public readonly struct RadialTreeInstance : IEquatable<RadialTreeInstance>
             TrunkRadiusMeters,
             PlanetoidIndex,
             IsSmoothOrganic);
+        return HashCode.Combine(baseHash, Archetype, ColorHue01, Bioluminescence01, VineDensity01, VineLengthMeters);
+    }
 }
 
 /// <summary>
@@ -600,6 +624,11 @@ public sealed class RadialFloraField
                 RadialFloraArchetype.MegafaunaHomeTree => 1.5f,
                 RadialFloraArchetype.GiantRedwoodSpire => 1.35f,
                 RadialFloraArchetype.VolcanicBasaltVent => 1.45f,
+                RadialFloraArchetype.SwampCypress => 1.20f,
+                RadialFloraArchetype.Mangrove => 1.15f,
+                RadialFloraArchetype.HangingVineTree => 1.25f,
+                RadialFloraArchetype.ErdtreeAvatar => 1.85f,
+                RadialFloraArchetype.WorldTreeMega => 1.85f,
                 _ => 1.0f
             };
             accumLift += falloff * (0.35f + 0.65f * tree.Bioluminescence01) * archWeight;
@@ -777,7 +806,7 @@ public sealed class RadialFloraField
                 ? Vector3.Normalize(focusDirection)
                 : -Vector3.UnitY;
 
-            int tier1Cap = Math.Min(localBudget, Math.Max(1, (localBudget * 12) / 16));
+            int tier1Cap = Math.Min(localBudget, Math.Max(1, (localBudget * 11) / 16));
 
             // Tier 1: Inner Lush Jungle & Undergrowth Ring (0..320m) sampled radially outward via Fibonacci spiral.
             writeIndex = PopulateLargeWorldRing(
@@ -833,6 +862,15 @@ public sealed class RadialFloraField
             }
 
             HollowTerrainMicroclimate micro = HollowSphereGenerator.EvaluateMicroclimateAt(in hollowConfig, dir);
+            bool isGlobalWorldTreeSlot =
+                isOverworld &&
+                (i % 17 == 0) &&
+                micro.Fertility01 >= 0.50f &&
+                micro.Slope01 <= 0.45f &&
+                (micro.Biome == HollowBiomeKind.EmeraldJungle ||
+                 micro.Biome == HollowBiomeKind.RedwoodHighlands ||
+                 micro.Biome == HollowBiomeKind.AmethystCrystalGrove);
+
             float density01 = EvaluateOrganicTendrilDensity01(
                 in micro,
                 in hollowConfig,
@@ -842,26 +880,56 @@ public sealed class RadialFloraField
                 out float growthScale,
                 out float canopyScale);
 
-            if (UnitFloat(h0) > density01)
+            if (!isGlobalWorldTreeSlot && UnitFloat(h0) > density01)
             {
                 continue;
             }
 
             ulong h2 = HollowEarthSeedMirror.SplitMix64(h1 ^ 0xA24BAED4963EE407UL);
-            SelectBiomeFloraProfile(
-                micro.Biome,
-                isOverworld,
-                heightScale * growthScale,
-                micro.Fertility01,
-                micro.Moisture01,
-                micro.Shelter01,
-                h1,
-                h2,
-                out RadialFloraArchetype archetype,
-                out float heightMeters,
-                out float canopyRadius,
-                out float trunkRadius,
-                out float bio01);
+            RadialFloraArchetype archetype;
+            float heightMeters;
+            float canopyRadius;
+            float trunkRadius;
+            float bio01;
+            float vineDensity01;
+            float vineLengthMeters;
+
+            if (isGlobalWorldTreeSlot)
+            {
+                SelectMegaWorldTreeProfile(
+                    micro.Biome,
+                    heightScale,
+                    micro.Moisture01,
+                    h1,
+                    h2,
+                    out archetype,
+                    out heightMeters,
+                    out canopyRadius,
+                    out trunkRadius,
+                    out bio01,
+                    out vineDensity01,
+                    out vineLengthMeters);
+            }
+            else
+            {
+                SelectBiomeFloraProfile(
+                    micro.Biome,
+                    isOverworld,
+                    heightScale * growthScale,
+                    micro.Fertility01,
+                    micro.Moisture01,
+                    micro.Shelter01,
+                    micro.Slope01,
+                    h1,
+                    h2,
+                    out archetype,
+                    out heightMeters,
+                    out canopyRadius,
+                    out trunkRadius,
+                    out bio01,
+                    out vineDensity01,
+                    out vineLengthMeters);
+            }
             canopyRadius *= canopyScale;
 
             if (TryBuildHollowTreeInstance(
@@ -876,6 +944,8 @@ public sealed class RadialFloraField
                 canopyRadius,
                 trunkRadius,
                 bio01,
+                vineDensity01,
+                vineLengthMeters,
                 allowGrazingCliff: false,
                 skipCardinalClearance: false,
                 microTickIndex,
@@ -981,13 +1051,16 @@ public sealed class RadialFloraField
                 micro.Fertility01,
                 micro.Moisture01,
                 micro.Shelter01,
+                micro.Slope01,
                 h1,
                 h2,
                 out RadialFloraArchetype archetype,
                 out float heightMeters,
                 out float canopyRadius,
                 out float trunkRadius,
-                out float bio01);
+                out float bio01,
+                out float vineDensity01,
+                out float vineLengthMeters);
             canopyRadius *= canopyScale;
 
             if (skipGroundFlora &&
@@ -1014,6 +1087,8 @@ public sealed class RadialFloraField
                 canopyRadius,
                 trunkRadius,
                 bio01,
+                vineDensity01,
+                vineLengthMeters,
                 allowGrazingCliff,
                 skipCardinalClearance: true,
                 microTickIndex,
@@ -1066,6 +1141,8 @@ public sealed class RadialFloraField
                             fernCanopy,
                             fernTrunk,
                             fernBio,
+                            vineDensity01: 0.0f,
+                            vineLengthMeters: 0.0f,
                             allowGrazingCliff: subMicro.Shelter01 > 0.40f,
                             skipCardinalClearance: true,
                             microTickIndex,
@@ -1095,6 +1172,8 @@ public sealed class RadialFloraField
         float canopyRadius,
         float trunkRadius,
         float bio01,
+        float vineDensity01,
+        float vineLengthMeters,
         bool allowGrazingCliff,
         bool skipCardinalClearance,
         ulong microTickIndex,
@@ -1195,6 +1274,17 @@ public sealed class RadialFloraField
             return false;
         }
 
+        if (heightMeters >= 40.0f)
+        {
+            float midProbe = heightMeters * 0.48f;
+            float crownProbe = heightMeters * 0.88f;
+            if (HollowSphereGenerator.EvaluateSdf(rootPos + (upDir * midProbe), in hollowConfig) <= 1.5f ||
+                HollowSphereGenerator.EvaluateSdf(rootPos + (upDir * crownProbe), in hollowConfig) <= 1.5f)
+            {
+                return false;
+            }
+        }
+
         Vector3 aboveProbe = rootPos + (upDir * 0.5f);
         Voxel aboveVoxel = HollowSphereGenerator.SampleHollowSphereVoxel(
             in hollowConfig,
@@ -1213,24 +1303,39 @@ public sealed class RadialFloraField
             float arcToCardinal = MathF.Min(
                 MathF.Min(Vector3.Distance(dir, -Vector3.UnitY), Vector3.Distance(dir, Vector3.UnitY)),
                 Vector3.Distance(dir, Vector3.UnitX)) * hollowConfig.InnerRadius;
-            if (arcToCardinal < 16.0f)
+            float minClearance = heightMeters >= 40.0f ? 24.0f : 16.0f;
+            if (arcToCardinal < minClearance)
             {
                 return false;
             }
         }
 
         float hueRand = UnitFloat(h2 >> 32);
-        float colorHue = treeBiome switch
+        float colorHue = archetype switch
         {
-            HollowBiomeKind.EmeraldJungle => 0.15f + (hueRand * 0.18f),
-            HollowBiomeKind.RedwoodHighlands => 0.25f + (hueRand * 0.15f),
-            HollowBiomeKind.AlpinePeaks => 0.35f + (hueRand * 0.12f),
-            HollowBiomeKind.SunlitMesa => 0.08f + (hueRand * 0.10f),
-            HollowBiomeKind.VolcanicBasalt => 0.02f + (hueRand * 0.06f),
-            HollowBiomeKind.AmethystCrystalGrove => 0.78f + (hueRand * 0.16f),
-            _ => 0.20f + (hueRand * 0.20f)
+            RadialFloraArchetype.ErdtreeAvatar => 0.10f + (hueRand * 0.06f), // luminous golden-amber
+            RadialFloraArchetype.WorldTreeMega => 0.46f + (hueRand * 0.08f), // bioluminescent-teal
+            RadialFloraArchetype.SwampCypress or
+            RadialFloraArchetype.Mangrove or
+            RadialFloraArchetype.HangingVineTree => treeBiome == HollowBiomeKind.AmethystCrystalGrove
+                ? 0.52f + (hueRand * 0.16f)
+                : 0.24f + (hueRand * 0.15f),
+            _ => treeBiome switch
+            {
+                HollowBiomeKind.EmeraldJungle => 0.15f + (hueRand * 0.18f),
+                HollowBiomeKind.RedwoodHighlands => 0.25f + (hueRand * 0.15f),
+                HollowBiomeKind.AlpinePeaks => 0.35f + (hueRand * 0.12f),
+                HollowBiomeKind.SunlitMesa => 0.08f + (hueRand * 0.10f),
+                HollowBiomeKind.VolcanicBasalt => 0.02f + (hueRand * 0.06f),
+                HollowBiomeKind.AmethystCrystalGrove => 0.78f + (hueRand * 0.16f),
+                _ => 0.20f + (hueRand * 0.20f)
+            }
         };
-        float clampedBio = Math.Clamp(bio01 * 0.75f, 0.15f, 0.85f);
+        float clampedBio = archetype is RadialFloraArchetype.ErdtreeAvatar or RadialFloraArchetype.WorldTreeMega
+            ? Math.Clamp(bio01, 0.78f, 0.98f)
+            : (archetype is RadialFloraArchetype.SwampCypress or RadialFloraArchetype.Mangrove or RadialFloraArchetype.HangingVineTree
+                ? Math.Clamp(bio01 * 0.80f, 0.20f, 0.88f)
+                : Math.Clamp(bio01 * 0.75f, 0.15f, 0.85f));
         Vector3 forwardDir = ComputeOrthogonalForward(upDir, UnitFloat(h0 >> 32) * TwoPi);
 
         tree = new RadialTreeInstance(
@@ -1244,7 +1349,9 @@ public sealed class RadialFloraField
             isSmoothOrganic: true,
             archetype: archetype,
             colorHue01: colorHue,
-            bioluminescence01: clampedBio);
+            bioluminescence01: clampedBio,
+            vineDensity01: Math.Clamp(vineDensity01, 0.0f, 1.0f),
+            vineLengthMeters: MathF.Max(0.0f, vineLengthMeters));
         return true;
     }
 
@@ -1579,7 +1686,8 @@ public sealed class RadialFloraField
                 (int)MathF.Floor(soilProbeQuery.Z),
                 out _,
                 out _);
-            HollowBiomeKind treeBiome = HollowSphereGenerator.EvaluateBiomeAt(in hollowConfig, dir, out _, out _, out _);
+            HollowTerrainMicroclimate micro = HollowSphereGenerator.EvaluateMicroclimateAt(in hollowConfig, dir);
+            HollowBiomeKind treeBiome = micro.Biome;
             if (!IsPlantableForBiome(soilVoxel.Material, treeBiome))
             {
                 continue;
@@ -1592,7 +1700,69 @@ public sealed class RadialFloraField
                 continue;
             }
 
-            float heightMeters = (4.4f + (UnitFloat(h1) * 4.6f)) * heightScale;
+            ulong h2 = HollowEarthSeedMirror.SplitMix64(h1 ^ 0xA24BAED4963EE407UL);
+            float planetMoisture = Math.Clamp(0.56f + (micro.Moisture01 * 0.40f), 0.52f, 0.96f);
+            float archRoll = UnitFloat(h2);
+            RadialFloraArchetype archetype;
+            float heightMeters;
+            float canopyRadius;
+            float trunkRadius;
+            float bio01;
+            float vineDensity01;
+            float vineLengthMeters;
+
+            if (archRoll < 0.64f)
+            {
+                SelectSwampyLushTreeProfile(
+                    heightScale,
+                    planetMoisture,
+                    shelter01: Math.Clamp(0.45f + (micro.Shelter01 * 0.45f), 0.45f, 0.92f),
+                    h1,
+                    h2,
+                    out archetype,
+                    out heightMeters,
+                    out canopyRadius,
+                    out trunkRadius,
+                    out bio01,
+                    out vineDensity01,
+                    out vineLengthMeters);
+                // Keep planetoid trees proportionally scaled to floating islands (while retaining lush hanging vines).
+                heightMeters *= 0.68f;
+                canopyRadius *= 0.72f;
+                trunkRadius *= 0.72f;
+                vineLengthMeters = Math.Clamp(vineLengthMeters * 0.85f, 2.2f, 8.8f);
+            }
+            else if (archRoll < 0.82f)
+            {
+                archetype = RadialFloraArchetype.SpiralJunglePalm;
+                heightMeters = (4.6f + (UnitFloat(h1) * 4.8f)) * heightScale;
+                canopyRadius = heightMeters * (0.42f + (UnitFloat(h1 >> 16) * 0.14f));
+                trunkRadius = heightMeters * (0.044f + (UnitFloat(h1 >> 32) * 0.016f));
+                bio01 = 0.28f + (UnitFloat(h2 >> 16) * 0.32f);
+                vineDensity01 = Math.Clamp(0.30f + (planetMoisture * 0.36f), 0.28f, 0.72f);
+                vineLengthMeters = heightMeters * (0.36f + (UnitFloat(h2 >> 24) * 0.20f));
+            }
+            else if (archRoll < 0.90f)
+            {
+                archetype = RadialFloraArchetype.MegafaunaHomeTree;
+                heightMeters = (8.8f + (UnitFloat(h1) * 6.4f)) * heightScale;
+                canopyRadius = heightMeters * (0.46f + (UnitFloat(h1 >> 16) * 0.14f));
+                trunkRadius = heightMeters * (0.058f + (UnitFloat(h1 >> 32) * 0.020f));
+                bio01 = 0.55f + (UnitFloat(h2 >> 16) * 0.32f);
+                vineDensity01 = Math.Clamp(0.46f + (planetMoisture * 0.38f), 0.45f, 0.86f);
+                vineLengthMeters = heightMeters * (0.38f + (UnitFloat(h2 >> 24) * 0.18f));
+            }
+            else
+            {
+                archetype = RadialFloraArchetype.BioluminescentMushroom;
+                heightMeters = (2.6f + (UnitFloat(h1) * 2.8f)) * heightScale;
+                canopyRadius = heightMeters * (0.46f + (UnitFloat(h1 >> 16) * 0.14f));
+                trunkRadius = heightMeters * (0.054f + (UnitFloat(h1 >> 32) * 0.018f));
+                bio01 = 0.68f + (UnitFloat(h2 >> 16) * 0.26f);
+                vineDensity01 = 0.0f;
+                vineLengthMeters = 0.0f;
+            }
+
             float headProbeDist = MathF.Min(heightMeters, 4.0f);
             Vector3 headQuery = ResolvePlanetoidQueryPos(rootPos + (upDir * headProbeDist), in planet);
             if (PlanetoidGenerator.EvaluateSdf(headQuery, in planet.Config) <= 0.15f)
@@ -1600,8 +1770,17 @@ public sealed class RadialFloraField
                 continue;
             }
 
-            float canopyRadius = heightMeters * (0.40f + (UnitFloat(h1 >> 16) * 0.14f));
-            float trunkRadius = heightMeters * (0.048f + (UnitFloat(h1 >> 32) * 0.020f));
+            float hueRand = UnitFloat(h2 >> 32);
+            float colorHue = archetype switch
+            {
+                RadialFloraArchetype.SwampCypress or
+                RadialFloraArchetype.Mangrove or
+                RadialFloraArchetype.HangingVineTree => treeBiome == HollowBiomeKind.AmethystCrystalGrove
+                    ? 0.52f + (hueRand * 0.16f)
+                    : 0.24f + (hueRand * 0.15f),
+                RadialFloraArchetype.BioluminescentMushroom => 0.72f + (hueRand * 0.18f),
+                _ => 0.22f + (hueRand * 0.18f)
+            };
             Vector3 forwardDir = ComputeOrthogonalForward(upDir, UnitFloat(h0 >> 32) * TwoPi);
 
             destination[writeIndex++] = new RadialTreeInstance(
@@ -1612,7 +1791,12 @@ public sealed class RadialFloraField
                 canopyRadiusMeters: canopyRadius,
                 trunkRadiusMeters: trunkRadius,
                 planetoidIndex: planetoidIndex,
-                isSmoothOrganic: true);
+                isSmoothOrganic: true,
+                archetype: archetype,
+                colorHue01: colorHue,
+                bioluminescence01: Math.Clamp(bio01, 0.20f, 0.90f),
+                vineDensity01: Math.Clamp(vineDensity01, 0.0f, 1.0f),
+                vineLengthMeters: MathF.Max(0.0f, vineLengthMeters));
         }
 
         return writeIndex;
@@ -1742,11 +1926,45 @@ public sealed class RadialFloraField
         bio01 = 0.28f + (UnitFloat(h2 >> 16) * 0.42f);
     }
 
-    private static void SelectBiomeFloraProfile(
+    private static void SelectMegaWorldTreeProfile(
         HollowBiomeKind treeBiome,
-        bool isOverworld,
         float heightScale,
-        float fertility01,
+        float moisture01,
+        ulong h1,
+        ulong h2,
+        out RadialFloraArchetype archetype,
+        out float heightMeters,
+        out float canopyRadius,
+        out float trunkRadius,
+        out float bio01,
+        out float vineDensity01,
+        out float vineLengthMeters)
+    {
+        float variantRoll = UnitFloat(h2 >> 40);
+        archetype = treeBiome switch
+        {
+            HollowBiomeKind.AmethystCrystalGrove => variantRoll < 0.75f
+                ? RadialFloraArchetype.WorldTreeMega
+                : RadialFloraArchetype.ErdtreeAvatar,
+            HollowBiomeKind.RedwoodHighlands => variantRoll < 0.75f
+                ? RadialFloraArchetype.ErdtreeAvatar
+                : RadialFloraArchetype.WorldTreeMega,
+            _ => variantRoll < 0.50f
+                ? RadialFloraArchetype.ErdtreeAvatar
+                : RadialFloraArchetype.WorldTreeMega
+        };
+
+        // Towering 45m-90m+ trunks with sweeping luminous canopies and broad buttress roots.
+        heightMeters = (48.0f + (UnitFloat(h1) * 44.0f)) * Math.Clamp(heightScale, 0.94f, 1.12f);
+        canopyRadius = heightMeters * (0.48f + (UnitFloat(h1 >> 16) * 0.16f));
+        trunkRadius = heightMeters * (0.064f + (UnitFloat(h1 >> 32) * 0.022f));
+        bio01 = 0.80f + (UnitFloat(h2 >> 16) * 0.18f);
+        vineDensity01 = Math.Clamp(0.46f + (moisture01 * 0.34f) + (UnitFloat(h1 >> 40) * 0.14f), 0.45f, 0.92f);
+        vineLengthMeters = Math.Clamp(heightMeters * (0.16f + (UnitFloat(h2 >> 24) * 0.10f)), 8.0f, 24.0f);
+    }
+
+    private static void SelectSwampyLushTreeProfile(
+        float heightScale,
         float moisture01,
         float shelter01,
         ulong h1,
@@ -1755,24 +1973,128 @@ public sealed class RadialFloraField
         out float heightMeters,
         out float canopyRadius,
         out float trunkRadius,
-        out float bio01)
+        out float bio01,
+        out float vineDensity01,
+        out float vineLengthMeters)
     {
+        float speciesRoll = UnitFloat(h2 >> 24);
+        float humidBoost = Math.Clamp((moisture01 * 0.25f) + (shelter01 * 0.15f), 0.0f, 0.38f);
+        if (speciesRoll < 0.36f)
+        {
+            archetype = RadialFloraArchetype.HangingVineTree;
+            heightMeters = (9.5f + (UnitFloat(h1) * 8.5f)) * heightScale;
+            canopyRadius = heightMeters * (0.48f + (UnitFloat(h1 >> 16) * 0.14f));
+            trunkRadius = heightMeters * (0.048f + (UnitFloat(h1 >> 32) * 0.020f));
+            bio01 = 0.42f + (UnitFloat(h2 >> 16) * 0.32f);
+            vineDensity01 = Math.Clamp(0.66f + humidBoost * 0.82f, 0.62f, 0.98f);
+            vineLengthMeters = Math.Clamp(heightMeters * (0.40f + (UnitFloat(h2 >> 32) * 0.22f)), 3.6f, 11.0f);
+        }
+        else if (speciesRoll < 0.69f)
+        {
+            archetype = RadialFloraArchetype.SwampCypress;
+            heightMeters = (11.0f + (UnitFloat(h1) * 11.0f)) * heightScale;
+            canopyRadius = heightMeters * (0.46f + (UnitFloat(h1 >> 16) * 0.12f));
+            trunkRadius = heightMeters * (0.062f + (UnitFloat(h1 >> 32) * 0.024f));
+            bio01 = 0.34f + (UnitFloat(h2 >> 16) * 0.30f);
+            vineDensity01 = Math.Clamp(0.56f + humidBoost * 0.85f, 0.54f, 0.94f);
+            vineLengthMeters = Math.Clamp(heightMeters * (0.36f + (UnitFloat(h2 >> 32) * 0.20f)), 3.4f, 10.5f);
+        }
+        else
+        {
+            archetype = RadialFloraArchetype.Mangrove;
+            heightMeters = (7.2f + (UnitFloat(h1) * 7.4f)) * heightScale;
+            canopyRadius = heightMeters * (0.52f + (UnitFloat(h1 >> 16) * 0.16f));
+            trunkRadius = heightMeters * (0.068f + (UnitFloat(h1 >> 32) * 0.026f));
+            bio01 = 0.32f + (UnitFloat(h2 >> 16) * 0.28f);
+            vineDensity01 = Math.Clamp(0.52f + humidBoost * 0.88f, 0.50f, 0.92f);
+            vineLengthMeters = Math.Clamp(heightMeters * (0.38f + (UnitFloat(h2 >> 32) * 0.20f)), 2.8f, 8.2f);
+        }
+    }
+
+    private static void SelectBiomeFloraProfile(
+        HollowBiomeKind treeBiome,
+        bool isOverworld,
+        float heightScale,
+        float fertility01,
+        float moisture01,
+        float shelter01,
+        float slope01,
+        ulong h1,
+        ulong h2,
+        out RadialFloraArchetype archetype,
+        out float heightMeters,
+        out float canopyRadius,
+        out float trunkRadius,
+        out float bio01,
+        out float vineDensity01,
+        out float vineLengthMeters)
+    {
+        vineDensity01 = 0.0f;
+        vineLengthMeters = 0.0f;
+
+        if (isOverworld &&
+            fertility01 >= 0.55f &&
+            slope01 <= 0.44f &&
+            (treeBiome == HollowBiomeKind.EmeraldJungle ||
+             treeBiome == HollowBiomeKind.RedwoodHighlands ||
+             treeBiome == HollowBiomeKind.AmethystCrystalGrove) &&
+            UnitFloat(h2 >> 48) < 0.018f)
+        {
+            SelectMegaWorldTreeProfile(
+                treeBiome,
+                heightScale,
+                moisture01,
+                h1,
+                h2,
+                out archetype,
+                out heightMeters,
+                out canopyRadius,
+                out trunkRadius,
+                out bio01,
+                out vineDensity01,
+                out vineLengthMeters);
+            return;
+        }
+
         float archRoll = UnitFloat(h2);
-        // High fertility increases the likelihood of towering hero canopy trees; humid/sheltered zones boost ferns.
+        // High fertility increases the likelihood of towering hero canopy trees; humid/sheltered zones boost ferns & swampy vines.
         float giantBonus = Math.Clamp((fertility01 - 0.50f) * 0.20f, -0.05f, 0.12f);
         float fernBoost = Math.Clamp(((shelter01 - 0.35f) * 0.22f) + ((moisture01 - 0.42f) * 0.16f), 0.0f, 0.24f);
+        float humidFactor = Math.Clamp(((moisture01 - 0.40f) * 0.50f) + ((shelter01 - 0.35f) * 0.30f), 0.0f, 0.30f);
+
         switch (treeBiome)
         {
             case HollowBiomeKind.RedwoodHighlands:
-                if (isOverworld && archRoll < 0.32f + giantBonus)
+                if (isOverworld && archRoll < 0.28f + giantBonus)
                 {
                     archetype = RadialFloraArchetype.GiantRedwoodSpire;
                     heightMeters = (26.0f + (UnitFloat(h1) * 18.0f)) * Math.Clamp(heightScale, 0.72f, 1.38f);
                     canopyRadius = heightMeters * (0.28f + (UnitFloat(h1 >> 16) * 0.08f));
                     trunkRadius = heightMeters * (0.068f + (UnitFloat(h1 >> 32) * 0.024f));
                     bio01 = 0.22f + (UnitFloat(h2 >> 16) * 0.24f);
+                    if (moisture01 >= 0.44f || shelter01 >= 0.48f)
+                    {
+                        vineDensity01 = Math.Clamp(0.24f + (moisture01 * 0.42f), 0.22f, 0.65f);
+                        vineLengthMeters = Math.Clamp(heightMeters * 0.22f, 3.2f, 9.5f);
+                    }
                 }
-                else if (archRoll < 0.49f)
+                else if ((moisture01 >= 0.42f || shelter01 >= 0.42f) && archRoll < 0.42f + (humidFactor * 0.20f))
+                {
+                    SelectSwampyLushTreeProfile(
+                        heightScale,
+                        moisture01,
+                        shelter01,
+                        h1,
+                        h2,
+                        out archetype,
+                        out heightMeters,
+                        out canopyRadius,
+                        out trunkRadius,
+                        out bio01,
+                        out vineDensity01,
+                        out vineLengthMeters);
+                }
+                else if (archRoll < 0.57f)
                 {
                     archetype = RadialFloraArchetype.AlpineConiferPine;
                     heightMeters = (9.0f + (UnitFloat(h1) * 8.0f)) * heightScale;
@@ -1780,7 +2102,7 @@ public sealed class RadialFloraField
                     trunkRadius = heightMeters * (0.042f + (UnitFloat(h1 >> 32) * 0.014f));
                     bio01 = 0.18f + (UnitFloat(h2 >> 16) * 0.20f);
                 }
-                else if (archRoll < 0.63f - (fernBoost * 0.4f))
+                else if (archRoll < 0.69f - (fernBoost * 0.4f))
                 {
                     archetype = RadialFloraArchetype.BioluminescentMushroom;
                     heightMeters = (3.0f + (UnitFloat(h1) * 4.5f)) * heightScale;
@@ -1796,7 +2118,7 @@ public sealed class RadialFloraField
                 break;
 
             case HollowBiomeKind.AlpinePeaks:
-                if (archRoll < 0.56f)
+                if (archRoll < 0.52f)
                 {
                     archetype = RadialFloraArchetype.AlpineConiferPine;
                     heightMeters = (8.0f + (UnitFloat(h1) * 10.0f)) * heightScale;
@@ -1804,7 +2126,17 @@ public sealed class RadialFloraField
                     trunkRadius = heightMeters * (0.040f + (UnitFloat(h1 >> 32) * 0.014f));
                     bio01 = 0.15f + (UnitFloat(h2 >> 16) * 0.20f);
                 }
-                else if (archRoll < 0.70f - (fernBoost * 0.35f))
+                else if (moisture01 >= 0.50f && shelter01 >= 0.46f && archRoll < 0.61f)
+                {
+                    archetype = RadialFloraArchetype.HangingVineTree;
+                    heightMeters = (7.2f + (UnitFloat(h1) * 5.8f)) * heightScale;
+                    canopyRadius = heightMeters * (0.44f + (UnitFloat(h1 >> 16) * 0.12f));
+                    trunkRadius = heightMeters * (0.046f + (UnitFloat(h1 >> 32) * 0.016f));
+                    bio01 = 0.35f + (UnitFloat(h2 >> 16) * 0.28f);
+                    vineDensity01 = Math.Clamp(0.42f + (moisture01 * 0.38f), 0.40f, 0.84f);
+                    vineLengthMeters = Math.Clamp(heightMeters * 0.36f, 2.5f, 6.5f);
+                }
+                else if (archRoll < 0.72f - (fernBoost * 0.35f))
                 {
                     archetype = RadialFloraArchetype.BioluminescentMushroom;
                     heightMeters = (2.6f + (UnitFloat(h1) * 3.8f)) * heightScale;
@@ -1820,13 +2152,25 @@ public sealed class RadialFloraField
                 break;
 
             case HollowBiomeKind.SunlitMesa:
-                if (archRoll < 0.54f - (fernBoost * 0.3f))
+                if (archRoll < 0.50f - (fernBoost * 0.3f))
                 {
                     archetype = RadialFloraArchetype.MesaSaguaroCactus;
                     heightMeters = (4.2f + (UnitFloat(h1) * 5.8f)) * heightScale;
                     canopyRadius = heightMeters * (0.34f + (UnitFloat(h1 >> 16) * 0.10f));
                     trunkRadius = heightMeters * (0.075f + (UnitFloat(h1 >> 32) * 0.020f));
                     bio01 = 0.15f + (UnitFloat(h2 >> 16) * 0.15f);
+                }
+                else if (moisture01 >= 0.48f && shelter01 >= 0.45f && archRoll < 0.62f)
+                {
+                    archetype = UnitFloat(h2 >> 24) < 0.5f
+                        ? RadialFloraArchetype.Mangrove
+                        : RadialFloraArchetype.HangingVineTree;
+                    heightMeters = (6.4f + (UnitFloat(h1) * 5.4f)) * heightScale;
+                    canopyRadius = heightMeters * (0.48f + (UnitFloat(h1 >> 16) * 0.12f));
+                    trunkRadius = heightMeters * (0.054f + (UnitFloat(h1 >> 32) * 0.018f));
+                    bio01 = 0.30f + (UnitFloat(h2 >> 16) * 0.25f);
+                    vineDensity01 = Math.Clamp(0.40f + (moisture01 * 0.38f), 0.38f, 0.80f);
+                    vineLengthMeters = Math.Clamp(heightMeters * 0.34f, 2.2f, 5.5f);
                 }
                 else
                 {
@@ -1836,13 +2180,23 @@ public sealed class RadialFloraField
                 break;
 
             case HollowBiomeKind.VolcanicBasalt:
-                if (archRoll < 0.50f)
+                if (archRoll < 0.46f)
                 {
                     archetype = RadialFloraArchetype.VolcanicBasaltVent;
                     heightMeters = (5.0f + (UnitFloat(h1) * 9.0f)) * heightScale;
                     canopyRadius = heightMeters * (0.36f + (UnitFloat(h1 >> 16) * 0.12f));
                     trunkRadius = heightMeters * (0.14f + (UnitFloat(h1 >> 32) * 0.05f));
                     bio01 = 0.65f + (UnitFloat(h2 >> 16) * 0.35f);
+                }
+                else if (moisture01 >= 0.52f && shelter01 >= 0.46f && archRoll < 0.56f)
+                {
+                    archetype = RadialFloraArchetype.HangingVineTree;
+                    heightMeters = (7.4f + (UnitFloat(h1) * 5.6f)) * heightScale;
+                    canopyRadius = heightMeters * (0.45f + (UnitFloat(h1 >> 16) * 0.12f));
+                    trunkRadius = heightMeters * (0.050f + (UnitFloat(h1 >> 32) * 0.018f));
+                    bio01 = 0.55f + (UnitFloat(h2 >> 16) * 0.30f);
+                    vineDensity01 = Math.Clamp(0.45f + (moisture01 * 0.38f), 0.42f, 0.84f);
+                    vineLengthMeters = Math.Clamp(heightMeters * 0.36f, 2.6f, 6.2f);
                 }
                 else if (archRoll < 0.72f - (fernBoost * 0.35f))
                 {
@@ -1860,7 +2214,7 @@ public sealed class RadialFloraField
                 break;
 
             case HollowBiomeKind.AmethystCrystalGrove:
-                if (archRoll < 0.46f)
+                if (archRoll < 0.38f)
                 {
                     archetype = RadialFloraArchetype.AmethystCrystalSpire;
                     heightMeters = (6.0f + (UnitFloat(h1) * 10.0f)) * heightScale;
@@ -1868,15 +2222,34 @@ public sealed class RadialFloraField
                     trunkRadius = heightMeters * (0.12f + (UnitFloat(h1 >> 32) * 0.04f));
                     bio01 = 0.78f + (UnitFloat(h2 >> 16) * 0.22f);
                 }
-                else if (isOverworld && archRoll < 0.56f + giantBonus)
+                else if (isOverworld && archRoll < 0.47f + giantBonus)
                 {
                     archetype = RadialFloraArchetype.MegafaunaHomeTree;
                     heightMeters = (18.0f + (UnitFloat(h1) * 14.0f)) * Math.Clamp(heightScale, 0.72f, 1.35f);
                     canopyRadius = heightMeters * (0.42f + (UnitFloat(h1 >> 16) * 0.12f));
                     trunkRadius = heightMeters * (0.056f + (UnitFloat(h1 >> 32) * 0.020f));
                     bio01 = 0.65f + (UnitFloat(h2 >> 16) * 0.30f);
+                    vineDensity01 = Math.Clamp(0.42f + (moisture01 * 0.38f), 0.40f, 0.84f);
+                    vineLengthMeters = Math.Clamp(heightMeters * 0.28f, 3.8f, 9.2f);
                 }
-                else if (archRoll < 0.72f - (fernBoost * 0.4f))
+                else if (archRoll < 0.63f)
+                {
+                    SelectSwampyLushTreeProfile(
+                        heightScale,
+                        MathF.Max(moisture01, 0.62f),
+                        shelter01,
+                        h1,
+                        h2,
+                        out archetype,
+                        out heightMeters,
+                        out canopyRadius,
+                        out trunkRadius,
+                        out bio01,
+                        out vineDensity01,
+                        out vineLengthMeters);
+                    bio01 = Math.Clamp(bio01 + 0.18f, 0.45f, 0.94f);
+                }
+                else if (archRoll < 0.77f - (fernBoost * 0.4f))
                 {
                     archetype = RadialFloraArchetype.BioluminescentMushroom;
                     heightMeters = (3.4f + (UnitFloat(h1) * 5.6f)) * heightScale;
@@ -1892,23 +2265,49 @@ public sealed class RadialFloraField
                 break;
 
             default: // EmeraldJungle
-                if (isOverworld && archRoll < 0.11f + giantBonus)
+                if (isOverworld && archRoll < 0.09f + giantBonus)
                 {
                     archetype = RadialFloraArchetype.MegafaunaHomeTree;
                     heightMeters = (18.0f + (UnitFloat(h1) * 18.0f)) * Math.Clamp(heightScale, 0.72f, 1.38f);
                     canopyRadius = heightMeters * (0.44f + (UnitFloat(h1 >> 16) * 0.14f));
                     trunkRadius = heightMeters * (0.058f + (UnitFloat(h1 >> 32) * 0.022f));
                     bio01 = 0.55f + (UnitFloat(h2 >> 16) * 0.35f);
+                    if (moisture01 >= 0.44f || shelter01 >= 0.44f)
+                    {
+                        vineDensity01 = Math.Clamp(0.38f + (moisture01 * 0.44f), 0.35f, 0.85f);
+                        vineLengthMeters = Math.Clamp(heightMeters * 0.26f, 3.8f, 9.8f);
+                    }
                 }
-                else if (archRoll < 0.40f)
+                else if (archRoll < 0.38f + (humidFactor * 0.45f))
+                {
+                    SelectSwampyLushTreeProfile(
+                        heightScale,
+                        MathF.Max(moisture01, 0.48f),
+                        shelter01,
+                        h1,
+                        h2,
+                        out archetype,
+                        out heightMeters,
+                        out canopyRadius,
+                        out trunkRadius,
+                        out bio01,
+                        out vineDensity01,
+                        out vineLengthMeters);
+                }
+                else if (archRoll < 0.62f)
                 {
                     archetype = RadialFloraArchetype.SpiralJunglePalm;
                     heightMeters = (5.8f + (UnitFloat(h1) * 7.2f)) * heightScale;
                     canopyRadius = heightMeters * (0.42f + (UnitFloat(h1 >> 16) * 0.14f));
                     trunkRadius = heightMeters * (0.040f + (UnitFloat(h1 >> 32) * 0.015f));
                     bio01 = 0.25f + (UnitFloat(h2 >> 16) * 0.35f);
+                    if (moisture01 >= 0.46f || shelter01 >= 0.46f)
+                    {
+                        vineDensity01 = Math.Clamp(0.24f + (moisture01 * 0.36f), 0.22f, 0.64f);
+                        vineLengthMeters = Math.Clamp(heightMeters * 0.34f, 1.8f, 5.2f);
+                    }
                 }
-                else if (archRoll < 0.58f - (fernBoost * 0.45f))
+                else if (archRoll < 0.77f - (fernBoost * 0.40f))
                 {
                     archetype = RadialFloraArchetype.BioluminescentMushroom;
                     heightMeters = (3.4f + (UnitFloat(h1) * 5.8f)) * heightScale;

@@ -1476,4 +1476,13 @@ public partial class MainWorld
         return st.Commit();
     }
 
+    private static ArrayMesh BuildSwampWillowTrunkMesh() => BuildSwampWillowTrunkMeshCore();
+    private static ArrayMesh BuildSwampLushCanopyMesh() => BuildSwampLushCanopyMeshCore();
+    private static ArrayMesh BuildCascadingVineCurtainMesh() => BuildCascadingVineCurtainMeshCore();
+    private static ArrayMesh BuildErdtreeMegaTrunkMesh() => BuildErdtreeMegaTrunkMeshCore();
+    private static ArrayMesh BuildErdtreeLuminousCanopyMesh() => BuildErdtreeLuminousCanopyMeshCore();
+
+    private static void EmitMicroVoxelBarkPlateCw(SurfaceTool st, GVector3 center, GVector3 halfExtents, float yaw, float pitch, GColor botCol, GColor topCol, float topTaper = 0.88f)
+        => EmitFacetedBoxCw(st, center, halfExtents, yaw, pitch, botCol, topCol, topTaper);
+
 }

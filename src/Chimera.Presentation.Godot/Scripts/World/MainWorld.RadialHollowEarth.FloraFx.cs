@@ -169,6 +169,99 @@ public partial class MainWorld
     private readonly int[] _localOrbAssignedSlot = new int[MaxRadialLocalReflectionOrbs];
     private uint _radialShadowShaderSyncedMask;
     private bool _radialAllShadowsShadersSynced;
+    private PlanetoidShadowAndCryoEngine _radialPlanetoidCryoEngine;
+    private ulong _radialPlanetoidCryoSyncedTick = ulong.MaxValue;
+    private int _radialPlanetoidCryoStaticPowderCount;
+    private readonly CryoColumnSample[] _radialCryoEvalScratch = new CryoColumnSample[4];
+    private readonly System.Numerics.Vector3[] _radialCryoProbeScratch = new System.Numerics.Vector3[4];
+
+    private void EnsureRadialPlanetoidCryoInitialized(int prewarmTicks = 0)
+    {
+        if (_radialPlanetoidCryoEngine.Initialized == 0)
+        {
+            _radialPlanetoidCryoEngine = PlanetoidShadowAndCryoEngine.CreateForHollowEarth(in _radialHollowConfig);
+            _radialPlanetoidCryoEngine.SeedPlanetoidShadowColumns(
+                in _radialHollowConfig,
+                in _radialPlanetoidField,
+                _radialHollowSnapshot.PlayerBody.Position,
+                _radialHollowVoxelWorld ?? _radialHollowLoop?.World);
+        }
+        if (prewarmTicks > 0 && _radialPlanetoidCryoEngine.LastSteppedTick == 0UL)
+        {
+            var world = _radialHollowVoxelWorld ?? _radialHollowLoop?.World;
+            var focus = _radialHollowSnapshot.PlayerBody.Position;
+            for (int t = 1; t <= prewarmTicks; t++)
+            {
+                _radialPlanetoidCryoEngine.Step((ulong)t, in _radialHollowConfig, in _radialPlanetoidField, world, focus);
+            }
+        }
+    }
+
+    private void StepAndSyncRadialPlanetoidCryoVisuals(ulong currentTick, float sunSimTime)
+    {
+        _radialPlanetoidShadowMat?.SetShaderParameter(UniformSimTime, sunSimTime);
+        _radialPlanetoidShadeSnowMat?.SetShaderParameter(UniformSimTime, sunSimTime);
+        _radialPlanetoidFrozenRiverMat?.SetShaderParameter(UniformSimTime, sunSimTime);
+        _radialPlanetoidRimMistMat?.SetShaderParameter(UniformSimTime, sunSimTime);
+        _radialPlanetoidGodRayMat?.SetShaderParameter(UniformSimTime, sunSimTime);
+        _radialAvalancheRibbonMat?.SetShaderParameter(UniformSimTime, sunSimTime);
+        _radialAvalanchePowderMat?.SetShaderParameter(UniformSimTime, sunSimTime);
+
+        if (_radialPlanetoidField.Count <= 0) return;
+        EnsureRadialPlanetoidCryoInitialized();
+        if (currentTick == _radialPlanetoidCryoSyncedTick) return;
+        _radialPlanetoidCryoSyncedTick = currentTick;
+
+        System.Numerics.Vector3 playerPos = _radialHollowSnapshot.PlayerBody.Position;
+        var world = _radialHollowVoxelWorld ?? _radialHollowLoop?.World;
+        _radialPlanetoidCryoEngine.Step(currentTick, in _radialHollowConfig, in _radialPlanetoidField, world, playerPos);
+
+        // Zero-GC regional cryo telemetry probe around player & nearest planetoid umbra
+        _radialCryoProbeScratch[0] = playerPos;
+        for (int p = 0; p < 3; p++)
+        {
+            if (p < _radialPlanetoidField.Count)
+            {
+                var entry = _radialPlanetoidField.GetEntry(p);
+                System.Numerics.Vector3 dir = System.Numerics.Vector3.Normalize(entry.Center - _radialHollowConfig.SphereCenter);
+                float shellR = HollowSphereGenerator.EvaluateLocalInnerRadius(in _radialHollowConfig, dir);
+                _radialCryoProbeScratch[p + 1] = _radialHollowConfig.SphereCenter + dir * shellR;
+            }
+            else
+            {
+                _radialCryoProbeScratch[p + 1] = playerPos;
+            }
+        }
+        CryoRegionSummary summary = _radialPlanetoidCryoEngine.EvaluateRegion(
+            in _radialHollowConfig,
+            in _radialPlanetoidField,
+            _radialCryoProbeScratch,
+            _radialCryoEvalScratch,
+            world);
+        _ = summary;
+
+        if (_radialAvalanchePowderMultiMesh != null)
+        {
+            int idx = _radialPlanetoidCryoStaticPowderCount;
+            int maxPow = _radialAvalanchePowderMultiMesh.InstanceCount;
+            GVector3 sphereCenter = new(_radialHollowConfig.SphereCenter.X, _radialHollowConfig.SphereCenter.Y, _radialHollowConfig.SphereCenter.Z);
+            for (int a = 0; a < PlanetoidShadowAndCryoEngine.MaxAvalanchePackets && idx < maxPow; a++)
+            {
+                CryoAvalanchePacket pkt = _radialPlanetoidCryoEngine.Avalanches[a];
+                if (pkt.Active == 0) continue;
+                GVector3 pos = new(pkt.CurrentPosition.X, pkt.CurrentPosition.Y, pkt.CurrentPosition.Z);
+                GVector3 up = (sphereCenter - pos);
+                up = up.LengthSquared() > 1e-4f ? up.Normalized() : GVector3.Up;
+                GVector3 fwd = new(pkt.SlideDirection.X, pkt.SlideDirection.Y, pkt.SlideDirection.Z);
+                float w = Math.Clamp(pkt.WidthMeters, 2.0f, 12.0f);
+                Basis b = BuildRightHandedBasis(up, fwd, new GVector3(w, w * 0.85f, w * 1.25f));
+                _radialAvalanchePowderMultiMesh.SetInstanceTransform(idx, new Transform3D(b, pos + up * (w * 0.35f)));
+                _radialAvalanchePowderMultiMesh.SetInstanceColor(idx, new GColor(0.95f, 0.99f, 1.0f, Math.Clamp(pkt.RemainingMassMeters + 0.35f, 0.25f, 0.90f)));
+                _radialAvalanchePowderMultiMesh.SetInstanceCustomData(idx++, new GColor((a * 0.23f) % 1.0f, pkt.SpeedMs * 0.25f, 1.0f, 1.0f));
+            }
+            _radialAvalanchePowderMultiMesh.VisibleInstanceCount = idx;
+        }
+    }
 
     private void ResetRadialFloraFxSlots(int maxTrees)
     {
@@ -209,6 +302,7 @@ public partial class MainWorld
         Array.Fill(_localOrbAssignedSlot, -1);
         _radialShadowShaderSyncedMask = 0;
         _radialAllShadowsShadersSynced = false;
+        _radialSwampErdtreeDirty = true;
     }
 
     private static void RegisterRadialBasaltVentAnchorInto(
@@ -317,6 +411,7 @@ public partial class MainWorld
         Array.Fill(_mushroomLightAssignedSlot, -1);
         Array.Clear(_selfLightSlotValid, 0, _selfLightSlotValid.Length);
         Array.Fill(_localOrbAssignedSlot, -1);
+        _radialSwampErdtreeDirty = true;
     }
 
     private void UpdateRadialFloraFx(System.Numerics.Vector3 playerPos)
@@ -359,6 +454,13 @@ public partial class MainWorld
             _radialCrystalSpireMaterial?.SetShaderParameter(UniformSimTime, simTime);
             _radialAmethystGeodeMaterial?.SetShaderParameter(UniformSimTime, simTime);
             _radialVentHeatWaveMaterial?.SetShaderParameter(UniformSimTime, simTime);
+            _radialSwampCanopyMat?.SetShaderParameter(UniformSimTime, simTime);
+            _radialErdtreeCanopyMat?.SetShaderParameter(UniformSimTime, simTime);
+            _radialVineCurtainMat?.SetShaderParameter(UniformSimTime, simTime);
+        }
+        if (_radialSwampErdtreeDirty && _radialInitialTreesBuilt)
+        {
+            RebuildSwampErdtreeAndVineLayersUnsafe();
         }
 
         bool startupUnfilled = !_grassAndDetailNodesInitialized ||
@@ -597,25 +699,27 @@ public partial class MainWorld
                 if (_mushroomLightAssignedSlot[k] != -1 || light.Visible)
                 {
                     _mushroomLightAssignedSlot[k] = -1;
-                    if (light.ShadowEnabled) light.ShadowEnabled = false;
+                    light.ShadowOpacity = 0.0f;
                     light.LightEnergy = 0.0f;
                     light.Visible = false;
                 }
                 continue;
             }
 
-            bool wantShadow = k < MaxShadowedMushroomLights && dist < MushroomLightShadowMaxDistMeters && fade > 0.04f;
-            if (wantShadow)
+            if (k < MaxShadowedMushroomLights)
             {
-                float shT = Math.Clamp(
-                    (dist - MushroomLightShadowFadeStartMeters) / (MushroomLightShadowMaxDistMeters - MushroomLightShadowFadeStartMeters),
-                    0.0f, 1.0f);
-                light.ShadowOpacity = 0.88f * (1.0f - (shT * shT * (3.0f - 2.0f * shT)));
                 if (!light.ShadowEnabled) light.ShadowEnabled = true;
-            }
-            else if (light.ShadowEnabled)
-            {
-                light.ShadowEnabled = false;
+                if (dist < MushroomLightShadowMaxDistMeters && fade > 0.04f)
+                {
+                    float shT = Math.Clamp(
+                        (dist - MushroomLightShadowFadeStartMeters) / (MushroomLightShadowMaxDistMeters - MushroomLightShadowFadeStartMeters),
+                        0.0f, 1.0f);
+                    light.ShadowOpacity = 0.88f * (1.0f - (shT * shT * (3.0f - 2.0f * shT)));
+                }
+                else
+                {
+                    light.ShadowOpacity = 0.0f;
+                }
             }
 
             bool slotChanged = _mushroomLightAssignedSlot[k] != slotIdx;

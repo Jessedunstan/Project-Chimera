@@ -321,6 +321,35 @@ public static class RadialGravityCollider
         float gravitySign = 1.0f) =>
         StepCore(world, sphereCenter, ref body, in input, floraField, gravityAccel, gravitySign);
 
+    private readonly struct RawSphereFallback : IRadialSdfEvaluator
+    {
+        private readonly Vector3 _sphereCenter;
+        private readonly float _gravitySign;
+
+        public RawSphereFallback(Vector3 sphereCenter, float gravitySign)
+        {
+            _sphereCenter = sphereCenter;
+            _gravitySign = gravitySign;
+        }
+
+        public float EvaluateSdf(Vector3 worldPos) => 1.0f;
+        public Vector3 EvaluateSdfNormal(Vector3 worldPos) => Vector3.UnitY;
+        public bool EvaluateVoxelIsSolid(int wx, int wy, int wz) => false;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void EvaluateGravityAndUp(
+            Vector3 worldPos,
+            Vector3 fallbackUp,
+            float baseGravityAccel,
+            out Vector3 gDir,
+            out Vector3 up,
+            out float localGravityAccel)
+        {
+            ComputeGravityAndUp(worldPos, _sphereCenter, fallbackUp, out gDir, out up, _gravitySign);
+            localGravityAccel = baseGravityAccel;
+        }
+    }
+
     private static void StepCore(
         IVoxelVolume world,
         Vector3 sphereCenter,
@@ -330,9 +359,22 @@ public static class RadialGravityCollider
         float gravityAccel,
         float gravitySign)
     {
+        var fallback = new RawSphereFallback(sphereCenter, gravitySign);
+        StepDiscreteCore(world, in fallback, useAnalyticalFallback: false, floraField, ref body, in input, gravityAccel);
+    }
+
+    private static void StepDiscreteCore<TSdf>(
+        IVoxelVolume world,
+        in TSdf fallbackEvaluator,
+        bool useAnalyticalFallback,
+        RadialFloraField? floraField,
+        ref RadialBodyState body,
+        in RadialInput input,
+        float gravityAccel)
+        where TSdf : struct, IRadialSdfEvaluator
+    {
         ArgumentNullException.ThrowIfNull(world);
 
-        float sign = (float.IsFinite(gravitySign) && gravitySign < 0.0f) ? -1.0f : 1.0f;
         float radius = body.Radius > 0.05f ? body.Radius : DefaultRadius;
         float height = body.Height >= (radius * 2.0f) + 0.05f ? body.Height : DefaultHeight;
         float stepHeight = body.StepHeight >= 0.0f ? body.StepHeight : StepHeight;
@@ -341,7 +383,7 @@ public static class RadialGravityCollider
         body.StepHeight = stepHeight;
 
         Vector3 pos = body.Position;
-        ComputeGravityAndUp(pos, sphereCenter, body.Up, out Vector3 gDir, out Vector3 up, sign);
+        fallbackEvaluator.EvaluateGravityAndUp(pos, body.Up, gravityAccel, out Vector3 gDir, out Vector3 up, out float localGravityAccel);
         UpdateTangentFrame(up, body.Up, body.Forward, out Vector3 forward, out Vector3 right);
 
         bool wasGrounded = body.IsGrounded;
@@ -387,7 +429,7 @@ public static class RadialGravityCollider
             {
                 vUp = MathF.Max(vUp, 4.2f);
             }
-            vUp = (vUp * 0.90f) - (gravityAccel * 0.15f * Dt);
+            vUp = (vUp * 0.90f) - (localGravityAccel * 0.15f * Dt);
             tangentVel *= 0.72f;
         }
         else
@@ -398,7 +440,7 @@ public static class RadialGravityCollider
             }
 
             // Radial gravity accelerates along +gDir (which is -up).
-            vUp -= gravityAccel * Dt;
+            vUp -= localGravityAccel * Dt;
         }
 
         float term = MathF.Abs(input.TerminalVelocity);
@@ -430,6 +472,8 @@ public static class RadialGravityCollider
             pos += up * subUp;
             ResolveCapsuleOverlaps(
                 world,
+                in fallbackEvaluator,
+                useAnalyticalFallback,
                 floraTrees,
                 nearbyFlora,
                 ref pos,
@@ -467,6 +511,8 @@ public static class RadialGravityCollider
             Vector3 resolvedProbe = probePos;
             ResolveCapsuleOverlaps(
                 world,
+                in fallbackEvaluator,
+                useAnalyticalFallback,
                 floraTrees,
                 nearbyFlora,
                 ref resolvedProbe,
@@ -504,6 +550,8 @@ public static class RadialGravityCollider
                 Vector3 directPos = pos + subDelta;
                 ResolveCapsuleOverlaps(
                     world,
+                    in fallbackEvaluator,
+                    useAnalyticalFallback,
                     floraTrees,
                     nearbyFlora,
                     ref directPos,
@@ -530,6 +578,8 @@ public static class RadialGravityCollider
                 {
                     if (TryRadialStepUp(
                         world,
+                        in fallbackEvaluator,
+                        useAnalyticalFallback,
                         floraTrees,
                         nearbyFlora,
                         pos,
@@ -577,7 +627,7 @@ public static class RadialGravityCollider
         }
 
         // Recompute frame at updated position so body.Up/Forward/Right match final radial position.
-        ComputeGravityAndUp(pos, sphereCenter, up, out Vector3 finalGDir, out Vector3 finalUp, sign);
+        fallbackEvaluator.EvaluateGravityAndUp(pos, up, gravityAccel, out Vector3 finalGDir, out Vector3 finalUp, out _);
         UpdateTangentFrame(finalUp, up, forward, out Vector3 finalForward, out Vector3 finalRight);
 
         // Keep tangential velocity tangent to curved surface when grounded; preserve world-space momentum when airborne
@@ -616,7 +666,7 @@ public static class RadialGravityCollider
     /// <summary>
     /// Advances <paramref name="body"/> by one fixed 60Hz tick (<see cref="Dt"/>) using either continuous
     /// smooth SDF + local voxel occupancy collision (<see cref="StepSmooth"/>) when <paramref name="useSmoothSdf"/> is true,
-    /// or discrete 1x1x1 voxel AABB collision when false. Allocates 0 bytes.
+    /// or discrete 1x1x1 voxel AABB collision (with analytical fallback for unloaded chunks) when false. Allocates 0 bytes.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void Step(
@@ -633,14 +683,15 @@ public static class RadialGravityCollider
         }
         else
         {
-            Step(world, config.SphereCenter, ref body, in input, gravityAccel, gravitySign: 1.0f);
+            var eval = new HollowSphereSdfEvaluator(in config);
+            StepDiscreteCore(world, in eval, useAnalyticalFallback: true, floraField: null, ref body, in input, gravityAccel);
         }
     }
 
     /// <summary>
     /// Advances <paramref name="body"/> by one fixed 60Hz tick (<see cref="Dt"/>) on a spherical portal planetoid
-    /// (<see cref="PlanetoidConfig"/>, inward <c>GravitySign = -1.0f</c>) using either smooth SDF or discrete voxel collision.
-    /// Allocates 0 bytes.
+    /// (<see cref="PlanetoidConfig"/>, inward <c>GravitySign = -1.0f</c>) using either smooth SDF or discrete voxel
+    /// collision (with analytical fallback for unloaded chunks). Allocates 0 bytes.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void Step(
@@ -657,7 +708,205 @@ public static class RadialGravityCollider
         }
         else
         {
-            Step(world, config.SphereCenter, ref body, in input, gravityAccel, config.GravitySign);
+            var eval = new PlanetoidSdfEvaluator(in config);
+            StepDiscreteCore(world, in eval, useAnalyticalFallback: true, floraField: null, ref body, in input, gravityAccel);
+        }
+    }
+
+    /// <summary>
+    /// Advances <paramref name="body"/> by one fixed 60Hz tick (<see cref="Dt"/>) inside a composite Hollow Earth
+    /// + floating planetoids world, checking BOTH loaded <see cref="VoxelWorld"/> voxels AND <see cref="FloatingPlanetoidField"/>
+    /// analytical/voxel fallback when chunks are not yet loaded. Allocates 0 bytes.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void Step(
+        IVoxelVolume world,
+        in HollowSphereConfig hollowConfig,
+        in FloatingPlanetoidField planetoids,
+        ref RadialBodyState body,
+        in RadialInput input,
+        float gravityAccel = DefaultGravityAccel,
+        bool useSmoothSdf = true) =>
+        Step(world, in hollowConfig, in planetoids, floraField: null, ref body, in input, gravityAccel, useSmoothSdf);
+
+    /// <summary>
+    /// Advances <paramref name="body"/> by one fixed 60Hz tick (<see cref="Dt"/>) inside a composite Hollow Earth
+    /// + floating planetoids world with optional <see cref="RadialFloraField"/> colliders, checking BOTH loaded
+    /// <see cref="VoxelWorld"/> voxels AND <see cref="FloatingPlanetoidField"/> analytical/voxel fallback when chunks
+    /// are not yet loaded. Allocates 0 bytes.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void Step(
+        IVoxelVolume world,
+        in HollowSphereConfig hollowConfig,
+        in FloatingPlanetoidField planetoids,
+        RadialFloraField? floraField,
+        ref RadialBodyState body,
+        in RadialInput input,
+        float gravityAccel = DefaultGravityAccel,
+        bool useSmoothSdf = true)
+    {
+        if (useSmoothSdf)
+        {
+            StepSmooth(world, in hollowConfig, in planetoids, floraField, ref body, in input, gravityAccel);
+        }
+        else
+        {
+            var eval = new CompositeHollowEarthSdfEvaluator(in hollowConfig, in planetoids);
+            StepDiscreteCore(world, in eval, useAnalyticalFallback: true, floraField, ref body, in input, gravityAccel);
+        }
+    }
+
+    /// <summary>
+    /// Advances <paramref name="body"/> by one fixed 60Hz tick (<see cref="Dt"/>) against a pure
+    /// <see cref="FloatingPlanetoidField"/>, checking BOTH loaded <see cref="VoxelWorld"/> voxels AND
+    /// analytical/voxel fallback when chunks are not yet loaded. Allocates 0 bytes.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void Step(
+        IVoxelVolume world,
+        in FloatingPlanetoidField planetoids,
+        ref RadialBodyState body,
+        in RadialInput input,
+        float gravityAccel = DefaultGravityAccel,
+        bool useSmoothSdf = true)
+    {
+        var eval = new PlanetoidFieldSdfEvaluator(in planetoids);
+        if (useSmoothSdf)
+        {
+            StepSmoothCore(world, in eval, floraField: null, ref body, in input, gravityAccel);
+        }
+        else
+        {
+            StepDiscreteCore(world, in eval, useAnalyticalFallback: true, floraField: null, ref body, in input, gravityAccel);
+        }
+    }
+
+    /// <summary>
+    /// Resolves immediate physical capsule collision for <paramref name="body"/> against BOTH loaded
+    /// <see cref="VoxelWorld"/> voxels AND <see cref="FloatingPlanetoidField"/> analytical/voxel fallback
+    /// when chunks are not yet loaded (zero heap allocations).
+    /// </summary>
+    public static void ResolvePlanetoidCollision(
+        IVoxelVolume world,
+        in FloatingPlanetoidField planetoids,
+        ref RadialBodyState body,
+        bool useSmoothSdf = true)
+    {
+        var eval = new PlanetoidFieldSdfEvaluator(in planetoids);
+        ResolvePlanetoidCollisionCore(world, in eval, ref body, useSmoothSdf);
+    }
+
+    /// <summary>
+    /// Resolves immediate physical capsule collision for <paramref name="body"/> against BOTH loaded
+    /// <see cref="VoxelWorld"/> voxels AND composite Hollow Earth + <see cref="FloatingPlanetoidField"/>
+    /// analytical/voxel fallback when chunks are not yet loaded (zero heap allocations).
+    /// </summary>
+    public static void ResolvePlanetoidCollision(
+        IVoxelVolume world,
+        in HollowSphereConfig hollowConfig,
+        in FloatingPlanetoidField planetoids,
+        ref RadialBodyState body,
+        bool useSmoothSdf = true)
+    {
+        var eval = new CompositeHollowEarthSdfEvaluator(in hollowConfig, in planetoids);
+        ResolvePlanetoidCollisionCore(world, in eval, ref body, useSmoothSdf);
+    }
+
+    private static void ResolvePlanetoidCollisionCore<TSdf>(
+        IVoxelVolume world,
+        in TSdf sdfEvaluator,
+        ref RadialBodyState body,
+        bool useSmoothSdf)
+        where TSdf : struct, IRadialSdfEvaluator
+    {
+        ArgumentNullException.ThrowIfNull(world);
+
+        float radius = body.Radius > 0.05f ? body.Radius : DefaultRadius;
+        float height = body.Height >= (radius * 2.0f) + 0.05f ? body.Height : DefaultHeight;
+        body.Radius = radius;
+        body.Height = height;
+
+        Vector3 pos = body.Position;
+        sdfEvaluator.EvaluateGravityAndUp(pos, body.Up, DefaultGravityAccel, out _, out Vector3 up, out _);
+        UpdateTangentFrame(up, body.Up, body.Forward, out Vector3 forward, out Vector3 right);
+
+        bool hitGround;
+        bool hitCeiling;
+        Vector3 wallPush;
+        Vector3 groundNormal = up;
+
+        if (useSmoothSdf)
+        {
+            ResolveSmoothCapsuleOverlaps(
+                world,
+                in sdfEvaluator,
+                ReadOnlySpan<RadialTreeInstance>.Empty,
+                ReadOnlySpan<int>.Empty,
+                ref pos,
+                up,
+                radius,
+                height,
+                out hitGround,
+                out hitCeiling,
+                out wallPush,
+                out groundNormal);
+        }
+        else
+        {
+            ResolveCapsuleOverlaps(
+                world,
+                in sdfEvaluator,
+                useAnalyticalFallback: true,
+                ReadOnlySpan<RadialTreeInstance>.Empty,
+                ReadOnlySpan<int>.Empty,
+                ref pos,
+                up,
+                radius,
+                height,
+                out hitGround,
+                out hitCeiling,
+                out wallPush);
+        }
+
+        body.Position = pos;
+        body.Up = up;
+        body.Forward = forward;
+        body.Right = right;
+        body.SurfaceNormal = hitGround ? groundNormal : up;
+
+        if (hitGround)
+        {
+            body.Flags |= RadialCollisionFlags.Grounded;
+            float vn = Vector3.Dot(body.Velocity, body.SurfaceNormal);
+            if (vn < 0.0f)
+            {
+                body.Velocity -= body.SurfaceNormal * vn;
+            }
+        }
+        if (hitCeiling)
+        {
+            body.Flags |= RadialCollisionFlags.Ceiling;
+            float vUp = Vector3.Dot(body.Velocity, up);
+            if (vUp > 0.0f)
+            {
+                body.Velocity -= up * vUp;
+            }
+        }
+        if (wallPush.LengthSquared() > 1e-8f)
+        {
+            body.Flags |= RadialCollisionFlags.Wall;
+            Vector3 pushHoriz = wallPush - (up * Vector3.Dot(wallPush, up));
+            float pushSq = pushHoriz.LengthSquared();
+            if (pushSq > 1e-8f)
+            {
+                Vector3 pushUnit = pushHoriz / MathF.Sqrt(pushSq);
+                float intoWall = Vector3.Dot(body.Velocity, pushUnit);
+                if (intoWall < 0.0f)
+                {
+                    body.Velocity -= pushUnit * intoWall;
+                }
+            }
         }
     }
 
@@ -730,6 +979,47 @@ public static class RadialGravityCollider
         {
             ComputeGravityAndUp(worldPos, _config.SphereCenter, fallbackUp, out gDir, out up, _config.GravitySign);
             localGravityAccel = baseGravityAccel;
+        }
+    }
+
+    /// <summary>
+    /// Value-type pure <see cref="FloatingPlanetoidField"/> SDF &amp; proximity multi-well gravity evaluator
+    /// (independent of <see cref="HollowSphereConfig"/>). Zero heap allocations.
+    /// </summary>
+    public readonly struct PlanetoidFieldSdfEvaluator : IRadialSdfEvaluator
+    {
+        private readonly FloatingPlanetoidField _planetoids;
+
+        public PlanetoidFieldSdfEvaluator(in FloatingPlanetoidField planetoids) => _planetoids = planetoids;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public float EvaluateSdf(Vector3 worldPos) =>
+            _planetoids.EvaluatePlanetoidSdf(worldPos, out _);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public Vector3 EvaluateSdfNormal(Vector3 worldPos) =>
+            _planetoids.EvaluatePlanetoidNormal(worldPos);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public bool EvaluateVoxelIsSolid(int wx, int wy, int wz) =>
+            _planetoids.IsSolidPlanetoidVoxel(wx, wy, wz);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void EvaluateGravityAndUp(
+            Vector3 worldPos,
+            Vector3 fallbackUp,
+            float baseGravityAccel,
+            out Vector3 gDir,
+            out Vector3 up,
+            out float localGravityAccel)
+        {
+            _planetoids.EvaluateGravity(worldPos, out gDir, out localGravityAccel, out _, baseGravityAccel);
+            if (!IsFinite(gDir) || gDir.LengthSquared() < 1e-8f)
+            {
+                ComputeGravityAndUp(worldPos, _planetoids.HollowCenter, fallbackUp, out gDir, out up, 1.0f);
+                return;
+            }
+            up = -gDir;
         }
     }
 
@@ -1234,8 +1524,52 @@ public static class RadialGravityCollider
         EvaluateHybridSdfAndNormal(world, in evaluator, worldPos, out sdf, out normal);
     }
 
-    private static bool TryRadialStepUp(
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsDiscreteVoxelSolid<TSdf>(
         IVoxelVolume world,
+        in TSdf fallbackEvaluator,
+        bool useAnalyticalFallback,
+        int vx,
+        int vy,
+        int vz)
+        where TSdf : struct, IRadialSdfEvaluator
+    {
+        if (!useAnalyticalFallback)
+        {
+            return world.GetVoxel(vx, vy, vz).IsSolid;
+        }
+
+        if (world is VoxelWorld vw)
+        {
+            ChunkCoord cc = VoxelWorld.WorldToChunk(vx, vy, vz, out int lx, out int ly, out int lz);
+            if (vw.TryGetChunk(cc, out VoxelChunk? chunk))
+            {
+                Voxel v = chunk.GetVoxel(lx, ly, lz);
+                if (v.IsSolid)
+                {
+                    return true;
+                }
+                if (!chunk.IsAwaitingTerrain)
+                {
+                    return false;
+                }
+            }
+
+            return fallbackEvaluator.EvaluateVoxelIsSolid(vx, vy, vz);
+        }
+
+        if (world.GetVoxel(vx, vy, vz).IsSolid)
+        {
+            return true;
+        }
+
+        return fallbackEvaluator.EvaluateVoxelIsSolid(vx, vy, vz);
+    }
+
+    private static bool TryRadialStepUp<TSdf>(
+        IVoxelVolume world,
+        in TSdf fallbackEvaluator,
+        bool useAnalyticalFallback,
         ReadOnlySpan<RadialTreeInstance> floraTrees,
         ReadOnlySpan<int> nearbyFlora,
         Vector3 startPos,
@@ -1251,6 +1585,7 @@ public static class RadialGravityCollider
         float directProgress,
         out Vector3 outPos,
         out bool outGrounded)
+        where TSdf : struct, IRadialSdfEvaluator
     {
         outPos = startPos;
         outGrounded = false;
@@ -1263,7 +1598,7 @@ public static class RadialGravityCollider
         for (int i = 0; i < liftSteps; i++)
         {
             lifted += up * liftInc;
-            ResolveCapsuleOverlaps(world, floraTrees, nearbyFlora, ref lifted, up, radius, height, out _, out bool liftCeiling, out _);
+            ResolveCapsuleOverlaps(world, in fallbackEvaluator, useAnalyticalFallback, floraTrees, nearbyFlora, ref lifted, up, radius, height, out _, out bool liftCeiling, out _);
             if (liftCeiling)
             {
                 break;
@@ -1281,7 +1616,7 @@ public static class RadialGravityCollider
         for (int p = 1; p <= 3; p++)
         {
             Vector3 probePos = lifted + (subDeltaDir * (probeDist * (p / 3.0f)));
-            if (OverlapsSolidVoxel(world, floraTrees, nearbyFlora, probePos, up, radius, height))
+            if (OverlapsSolidVoxel(world, in fallbackEvaluator, useAnalyticalFallback, floraTrees, nearbyFlora, probePos, up, radius, height))
             {
                 return false;
             }
@@ -1289,7 +1624,7 @@ public static class RadialGravityCollider
 
         // 2. Advance tangentially at the lifted elevation.
         lifted += subDelta;
-        ResolveCapsuleOverlaps(world, floraTrees, nearbyFlora, ref lifted, up, radius, height, out bool advGrounded, out _, out _);
+        ResolveCapsuleOverlaps(world, in fallbackEvaluator, useAnalyticalFallback, floraTrees, nearbyFlora, ref lifted, up, radius, height, out bool advGrounded, out _, out _);
 
         float liftedProgress = Vector3.Dot(lifted - startPos, subDeltaDir);
         if (liftedProgress <= directProgress + 1e-4f || liftedProgress < subDeltaLen * 0.35f)
@@ -1306,7 +1641,7 @@ public static class RadialGravityCollider
         for (int i = 0; i < dropSteps; i++)
         {
             Vector3 next = lifted + (gDir * dropInc);
-            if (!OverlapsSolidVoxel(world, floraTrees, nearbyFlora, next, up, radius, height))
+            if (!OverlapsSolidVoxel(world, in fallbackEvaluator, useAnalyticalFallback, floraTrees, nearbyFlora, next, up, radius, height))
             {
                 lifted = next;
                 continue;
@@ -1317,7 +1652,7 @@ public static class RadialGravityCollider
             for (int b = 0; b < 5; b++)
             {
                 float mid = 0.5f * (lo + hi);
-                if (OverlapsSolidVoxel(world, floraTrees, nearbyFlora, lifted + (gDir * mid), up, radius, height))
+                if (OverlapsSolidVoxel(world, in fallbackEvaluator, useAnalyticalFallback, floraTrees, nearbyFlora, lifted + (gDir * mid), up, radius, height))
                 {
                     hi = mid;
                 }
@@ -1349,14 +1684,17 @@ public static class RadialGravityCollider
         return true;
     }
 
-    private static bool OverlapsSolidVoxel(
+    private static bool OverlapsSolidVoxel<TSdf>(
         IVoxelVolume world,
+        in TSdf fallbackEvaluator,
+        bool useAnalyticalFallback,
         ReadOnlySpan<RadialTreeInstance> floraTrees,
         ReadOnlySpan<int> nearbyFlora,
         Vector3 pos,
         Vector3 up,
         float radius,
         float height)
+        where TSdf : struct, IRadialSdfEvaluator
     {
         float segLen = MathF.Max(0.0f, height - (2.0f * radius));
         Vector3 segA = pos + (up * radius);
@@ -1387,7 +1725,7 @@ public static class RadialGravityCollider
             {
                 for (int vx = vxMin; vx <= vxMax; vx++)
                 {
-                    if (!world.GetVoxel(vx, vy, vz).IsSolid)
+                    if (!IsDiscreteVoxelSolid(world, in fallbackEvaluator, useAnalyticalFallback, vx, vy, vz))
                     {
                         continue;
                     }
@@ -1405,8 +1743,10 @@ public static class RadialGravityCollider
         return false;
     }
 
-    private static void ResolveCapsuleOverlaps(
+    private static void ResolveCapsuleOverlaps<TSdf>(
         IVoxelVolume world,
+        in TSdf fallbackEvaluator,
+        bool useAnalyticalFallback,
         ReadOnlySpan<RadialTreeInstance> floraTrees,
         ReadOnlySpan<int> nearbyFlora,
         ref Vector3 pos,
@@ -1416,6 +1756,7 @@ public static class RadialGravityCollider
         out bool hitGround,
         out bool hitCeiling,
         out Vector3 accumulatedWallPush)
+        where TSdf : struct, IRadialSdfEvaluator
     {
         hitGround = false;
         hitCeiling = false;
@@ -1450,8 +1791,7 @@ public static class RadialGravityCollider
                 {
                     for (int vx = vxMin; vx <= vxMax; vx++)
                     {
-                        Voxel voxel = world.GetVoxel(vx, vy, vz);
-                        if (!voxel.IsSolid)
+                        if (!IsDiscreteVoxelSolid(world, in fallbackEvaluator, useAnalyticalFallback, vx, vy, vz))
                         {
                             continue;
                         }
@@ -1944,7 +2284,6 @@ public static class RadialGravityCollider
         bool anyEdited = false;
 
         VoxelWorld? vw = world as VoxelWorld;
-        bool isStreaming = vw != null && vw.StreamsChunks;
 
         for (int dz = 0; dz < 2; dz++)
         {
@@ -1960,16 +2299,20 @@ public static class RadialGravityCollider
                     bool hasVoxel = true;
                     Voxel actual = default;
 
-                    if (isStreaming)
+                    if (vw != null)
                     {
                         ChunkCoord cc = VoxelWorld.WorldToChunk(vx, vy, vz, out int lx, out int ly, out int lz);
-                        if (!vw!.TryGetChunk(cc, out VoxelChunk? chunk))
+                        if (!vw.TryGetChunk(cc, out VoxelChunk? chunk))
                         {
                             hasVoxel = false;
                         }
                         else
                         {
                             actual = chunk.GetVoxel(lx, ly, lz);
+                            if (chunk.IsAwaitingTerrain && !actual.IsSolid)
+                            {
+                                hasVoxel = false;
+                            }
                         }
                     }
                     else

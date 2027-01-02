@@ -28,6 +28,13 @@
 - **Phase 4 (Seeded Fruit/Berry/Flower Effect Sliders) Landed & Verified (`SeededBotanicalGenomeTableTests` + `ContractsAndArchitectureTests` 90/90 passed):**
   - `src/Chimera.Core/Micro/Fantasy/SeededBotanicalGenomeTable.cs` + `MainWorld.RadialHollowEarth.cs` + `src/Chimera.Tests/Micro/SeededBotanicalGenomeTableTests.cs`.
 
+- **All 5 Overnight Milestones Complete & Pushed (`1 - COMMANDER`):**
+  1. **M1 (`8003412`):** 4 exploration leaks + top movement lag spikes + `LongExplorationBoundedMemoryTests` (6/6).
+  2. **M2 (`1072092`):** Hollow Earth <-> Overworld magic sync + 1-min Charged Super-Jump (`Aether-Vault`, `HollowEarthMagicAndSuperJumpTests` 9/9).
+  3. **M3 (`c8d3006`):** Sand micro-detail, light distant deserts, Arizona mesas/buttes/spires/arches, geological strata, bedrock river banks, 2000-yr Schauberger erosion (`DesertStrataAndSchaubergerErosionTests` 8/8) + Planetoid #2 non-blocking teleport fix.
+  4. **M4 (`2857cf3`):** Rolling low-land mist blanket (occlusion + outward shockwaves) + Dragon-Sun sunspots & detaching aetheric solar flares (`MistShockwaveAndDragonSunTests` 8/8).
+  5. **M5 (this commit):** Planetoid `VoxelWorld` + analytical collision, swampy trees & hanging vines (incl. planetoids), giant Erdtree/Avatar mega-trees, deterministic planetoid sun-shadows, rim mist, god rays, shade-snow, avalanches, ice compression, and frozen shaded rivers (`PlanetoidsErdtreeAndCryoTests` 4/4).
+
 ---
 
 ## 2. Optional Future Deepening (In Reference Blueprint)

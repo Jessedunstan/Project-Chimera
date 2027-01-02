@@ -2,6 +2,7 @@ using System;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Chimera.Core.Macro.Geology;
 using Chimera.Core.Voxels;
 
 namespace Chimera.Core.HollowEarthRadial;
@@ -565,14 +566,23 @@ public struct FloatingPlanetoidField
     }
 
     /// <summary>
-    /// Fast procedural solidity check at integer voxel coordinates across the Hollow Earth shell and all floating planetoids.
-    /// Allocates 0 bytes.
+    /// Fast deterministic voxel solidity check at integer world coordinates across all floating planetoids
+    /// in this field (independent of whether <see cref="VoxelWorld"/> chunks are loaded). Allocates 0 bytes.
     /// </summary>
-    public readonly bool EvaluateCompositeVoxelIsSolid(in HollowSphereConfig hollowConfig, int wx, int wy, int wz)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly bool IsSolidPlanetoidVoxel(int wx, int wy, int wz) =>
+        IsSolidPlanetoidVoxel(wx, wy, wz, out _);
+
+    /// <summary>
+    /// Fast deterministic voxel solidity check at integer world coordinates across all floating planetoids,
+    /// returning the hit planetoid index (<c>-1</c> if air). Allocates 0 bytes.
+    /// </summary>
+    public readonly bool IsSolidPlanetoidVoxel(int wx, int wy, int wz, out int hitPlanetoidIndex)
     {
-        if (HollowSphereGenerator.EvaluateVoxelIsSolid(in hollowConfig, wx, wy, wz))
+        if (_count <= 0)
         {
-            return true;
+            hitPlanetoidIndex = -1;
+            return false;
         }
 
         float px = wx + 0.5f;
@@ -597,11 +607,287 @@ public struct FloatingPlanetoidField
             int qz = wz + (int)MathF.Round(corr.Z);
             if (PlanetoidGenerator.EvaluateVoxelIsSolid(in planet.Config, qx, qy, qz))
             {
+                hitPlanetoidIndex = i;
                 return true;
             }
         }
 
+        hitPlanetoidIndex = -1;
         return false;
+    }
+
+    /// <summary>
+    /// Alias for <see cref="IsSolidPlanetoidVoxel(int, int, int)"/>. Allocates 0 bytes.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly bool EvaluatePlanetoidSolid(int wx, int wy, int wz) =>
+        IsSolidPlanetoidVoxel(wx, wy, wz, out _);
+
+    /// <summary>
+    /// Evaluates the pure floating-planetoid SDF (<c>&lt; 0</c> solid, <c>&gt; 0</c> air) across all planetoids
+    /// without requiring a <see cref="HollowSphereConfig"/>. Allocates 0 bytes.
+    /// </summary>
+    public readonly float EvaluatePlanetoidSdf(Vector3 pos, out int nearestPlanetoidIndex)
+    {
+        if (_count <= 0)
+        {
+            nearestPlanetoidIndex = -1;
+            return float.MaxValue;
+        }
+
+        float minSdf = float.MaxValue;
+        int bestIdx = -1;
+
+        for (int i = 0; i < _count; i++)
+        {
+            FloatingPlanetoidEntry planet = GetEntry(i);
+            float distToCenter = Vector3.Distance(pos, planet.Center);
+            float boundLower = distToCenter - planet.EffectiveOuterRadius;
+            if (bestIdx >= 0 && boundLower > minSdf)
+            {
+                continue;
+            }
+
+            Vector3 queryPos = ResolvePlanetoidQueryPos(pos, in planet);
+            float planetSdf = PlanetoidGenerator.EvaluateSdf(queryPos, in planet.Config);
+            if (planetSdf < minSdf)
+            {
+                minSdf = planetSdf;
+                bestIdx = i;
+            }
+        }
+
+        nearestPlanetoidIndex = bestIdx;
+        return minSdf;
+    }
+
+    /// <summary>
+    /// Computes the unit outward normal (<c>normalize(grad(EvaluatePlanetoidSdf))</c>) across all floating
+    /// planetoids. Allocates 0 bytes.
+    /// </summary>
+    public readonly Vector3 EvaluatePlanetoidNormal(Vector3 pos, float eps = 0.05f)
+    {
+        float step = MathF.Max(1e-3f, eps);
+        float gx = EvaluatePlanetoidSdf(pos + new Vector3(step, 0.0f, 0.0f), out _) -
+                   EvaluatePlanetoidSdf(pos - new Vector3(step, 0.0f, 0.0f), out _);
+        float gy = EvaluatePlanetoidSdf(pos + new Vector3(0.0f, step, 0.0f), out _) -
+                   EvaluatePlanetoidSdf(pos - new Vector3(0.0f, step, 0.0f), out _);
+        float gz = EvaluatePlanetoidSdf(pos + new Vector3(0.0f, 0.0f, step), out _) -
+                   EvaluatePlanetoidSdf(pos - new Vector3(0.0f, 0.0f, step), out _);
+
+        Vector3 grad = new(gx, gy, gz);
+        float lenSq = grad.LengthSquared();
+        if (float.IsFinite(lenSq) && lenSq > 1e-12f)
+        {
+            return grad / MathF.Sqrt(lenSq);
+        }
+
+        EvaluateGravity(pos, out Vector3 gDir, out _, out _);
+        return -gDir;
+    }
+
+    /// <summary>
+    /// Evaluates continuous SDF solidity, normal, and hit planetoid index at <paramref name="worldPos"/>.
+    /// Returns <see langword="true"/> when <paramref name="sdf"/> &lt;= 0 (inside solid planetoid terrain).
+    /// Allocates 0 bytes.
+    /// </summary>
+    public readonly bool EvaluatePlanetoidSolid(
+        Vector3 worldPos,
+        out float sdf,
+        out Vector3 normal,
+        out int hitPlanetoidIndex)
+    {
+        sdf = EvaluatePlanetoidSdf(worldPos, out hitPlanetoidIndex);
+        if (hitPlanetoidIndex < 0)
+        {
+            normal = Vector3.UnitY;
+            return false;
+        }
+
+        normal = EvaluatePlanetoidNormal(worldPos);
+        return sdf <= 0.0f;
+    }
+
+    /// <summary>
+    /// Casts a deterministic solar cone/ray from <paramref name="sunCenter"/> through all suspended planetoids
+    /// onto <paramref name="worldPos"/>, returning combined umbra/penumbra shadow <c>[0..1]</c>,
+    /// shadow-edge thermal rim-mist intensity (<paramref name="rimMistFactor01"/>), and crepuscular god-ray
+    /// shaft intensity (<paramref name="godRayFactor01"/>). Allocates 0 bytes.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly float EvaluatePlanetoidSunShadow01(
+        Vector3 worldPos,
+        Vector3 sunCenter,
+        out float rimMistFactor01,
+        out float godRayFactor01) =>
+        EvaluatePlanetoidSunShadow01(worldPos, sunCenter, sunRadius: 0.0f, out rimMistFactor01, out godRayFactor01);
+
+    /// <summary>
+    /// Casts a deterministic solar cone/ray from a Dragon Sun centered at <paramref name="sunCenter"/> with radius
+    /// <paramref name="sunRadius"/> through all suspended planetoids onto <paramref name="worldPos"/>, returning
+    /// combined umbra/penumbra shadow <c>[0..1]</c>, rim-mist intensity, and god-ray shaft intensity.
+    /// Allocates 0 bytes.
+    /// </summary>
+    public readonly float EvaluatePlanetoidSunShadow01(
+        Vector3 worldPos,
+        Vector3 sunCenter,
+        float sunRadius,
+        out float rimMistFactor01,
+        out float godRayFactor01)
+    {
+        rimMistFactor01 = 0.0f;
+        godRayFactor01 = 0.0f;
+
+        if (_count <= 0 ||
+            !float.IsFinite(worldPos.X) || !float.IsFinite(worldPos.Y) || !float.IsFinite(worldPos.Z) ||
+            !float.IsFinite(sunCenter.X) || !float.IsFinite(sunCenter.Y) || !float.IsFinite(sunCenter.Z))
+        {
+            return 0.0f;
+        }
+
+        Vector3 ray = worldPos - sunCenter;
+        float distSq = ray.LengthSquared();
+        if (!float.IsFinite(distSq) || distSq <= 1e-6f)
+        {
+            return 0.0f;
+        }
+
+        float distToPoint = MathF.Sqrt(distSq);
+        Vector3 rayDir = ray / distToPoint;
+
+        float sunlitTransmission = 1.0f;
+        float maxRimMist = 0.0f;
+        float maxGodRay = 0.0f;
+
+        for (int i = 0; i < _count; i++)
+        {
+            FloatingPlanetoidEntry planet = GetEntry(i);
+            Vector3 toPlanet = planet.Center - sunCenter;
+            float tAlong = Vector3.Dot(toPlanet, rayDir);
+
+            // Planetoid must lie strictly forward along the sun->worldPos ray.
+            if (tAlong <= 1e-3f || tAlong >= distToPoint)
+            {
+                continue;
+            }
+
+            // Avoid self-shadowing the sunward hemisphere of the planetoid itself.
+            Vector3 fromPlanet = worldPos - planet.Center;
+            float distFromPlanetSq = fromPlanet.LengthSquared();
+            float effR = MathF.Max(1.0f, planet.EffectiveOuterRadius);
+            if (distFromPlanetSq <= (effR + 0.5f) * (effR + 0.5f) &&
+                Vector3.Dot(fromPlanet, rayDir) < 0.15f * effR)
+            {
+                continue;
+            }
+
+            Vector3 closestOnRay = sunCenter + (rayDir * tAlong);
+            Vector3 perpVec = closestOnRay - planet.Center;
+            float perpDist = perpVec.Length();
+
+            float shadowRadius = MathF.Max(1.0f, planet.Radius);
+            float u = perpDist / shadowRadius;
+            if (u > 1.65f)
+            {
+                continue;
+            }
+
+            float effectiveSunR = (float.IsFinite(sunRadius) && sunRadius > 0.0f)
+                ? sunRadius
+                : Math.Clamp(tAlong * 0.085f, 12.0f, 1000.0f);
+
+            float distBehindRatio = (distToPoint - tAlong) / MathF.Max(1.0f, tAlong);
+            float solarAngularFactor = Math.Clamp(effectiveSunR / MathF.Max(shadowRadius, tAlong), 0.03f, 0.22f);
+            float penumbraHalf = Math.Clamp(
+                0.14f + (0.20f * MathF.Min(1.5f, distBehindRatio)) + (solarAngularFactor * 0.55f),
+                0.14f,
+                0.38f);
+
+            float uUmbra = MathF.Max(0.55f, 0.96f - penumbraHalf);
+            float uPenumbra = 1.04f + penumbraHalf;
+
+            float shadowI;
+            if (u <= uUmbra)
+            {
+                shadowI = 1.0f;
+            }
+            else if (u < uPenumbra)
+            {
+                float t = (u - uUmbra) / (uPenumbra - uUmbra);
+                float smooth = t * t * (3.0f - (2.0f * t));
+                shadowI = 1.0f - smooth;
+            }
+            else
+            {
+                shadowI = 0.0f;
+            }
+
+            sunlitTransmission *= 1.0f - shadowI;
+
+            float rimCenter = 0.5f * (uUmbra + uPenumbra);
+            float rimHalfW = MathF.Max(0.20f, (0.58f * (uPenumbra - uUmbra)) + 0.14f);
+            float rimNorm = MathF.Abs(u - rimCenter) / rimHalfW;
+            if (rimNorm < 1.0f)
+            {
+                float rimBell = 1.0f - (rimNorm * rimNorm);
+                rimBell *= rimBell;
+                float rimMistI = rimBell * Math.Clamp(0.25f + (distBehindRatio * 1.5f), 0.25f, 1.0f);
+                if (rimMistI > maxRimMist)
+                {
+                    maxRimMist = rimMistI;
+                }
+            }
+
+            float rayOuter = uPenumbra + 0.28f;
+            if (u > uUmbra + 0.02f && u < rayOuter)
+            {
+                float rayCenter = 0.98f + (0.28f * (uPenumbra - 1.0f));
+                float rayHalfW = MathF.Max(0.18f, (rayOuter - uUmbra) * 0.5f);
+                float rayDist = MathF.Abs(u - rayCenter) / rayHalfW;
+                if (rayDist < 1.0f)
+                {
+                    float rayEnv = 1.0f - (rayDist * rayDist);
+                    rayEnv *= rayEnv;
+
+                    Vector3 perpDir = perpDist > 1e-5f ? (perpVec / perpDist) : Vector3.UnitX;
+                    float nA = DeterministicNoise3D.Noise3D(
+                        planet.Config.Seed ^ 0x517CC1B727220A95UL,
+                        perpDir.X * 5.5f,
+                        perpDir.Y * 5.5f,
+                        perpDir.Z * 5.5f);
+                    float nB = DeterministicNoise3D.Noise3D(
+                        planet.Config.Seed ^ 0x9E3779B97F4A7C15UL,
+                        perpDir.X * 11.0f,
+                        perpDir.Y * 11.0f,
+                        perpDir.Z * 11.0f);
+                    float shaftPattern = Math.Clamp(0.55f + (0.35f * nA) + (0.20f * nB), 0.15f, 1.0f);
+                    float godRayI = rayEnv * shaftPattern;
+                    if (godRayI > maxGodRay)
+                    {
+                        maxGodRay = godRayI;
+                    }
+                }
+            }
+        }
+
+        float combinedShadow01 = Math.Clamp(1.0f - sunlitTransmission, 0.0f, 1.0f);
+        rimMistFactor01 = Math.Clamp(maxRimMist * (1.0f - (combinedShadow01 * 0.35f)), 0.0f, 1.0f);
+        godRayFactor01 = Math.Clamp(maxGodRay * (1.0f - (combinedShadow01 * 0.65f)), 0.0f, 1.0f);
+        return combinedShadow01;
+    }
+
+    /// <summary>
+    /// Fast procedural solidity check at integer voxel coordinates across the Hollow Earth shell and all floating planetoids.
+    /// Allocates 0 bytes.
+    /// </summary>
+    public readonly bool EvaluateCompositeVoxelIsSolid(in HollowSphereConfig hollowConfig, int wx, int wy, int wz)
+    {
+        if (HollowSphereGenerator.EvaluateVoxelIsSolid(in hollowConfig, wx, wy, wz))
+        {
+            return true;
+        }
+
+        return IsSolidPlanetoidVoxel(wx, wy, wz, out _);
     }
 
     /// <summary>
@@ -946,12 +1232,20 @@ public struct FloatingPlanetoidField
         int vy = (int)MathF.Floor(worldPos.Y);
         int vz = (int)MathF.Floor(worldPos.Z);
 
-        if (world is VoxelWorld vw && vw.StreamsChunks)
+        if (world is VoxelWorld vw)
         {
             ChunkCoord cc = VoxelWorld.WorldToChunk(vx, vy, vz, out int lx, out int ly, out int lz);
             if (vw.TryGetChunk(cc, out VoxelChunk? chunk))
             {
-                return chunk.GetVoxel(lx, ly, lz).IsSolid;
+                Voxel v = chunk.GetVoxel(lx, ly, lz);
+                if (v.IsSolid)
+                {
+                    return true;
+                }
+                if (!chunk.IsAwaitingTerrain)
+                {
+                    return false;
+                }
             }
 
             Vector3 corr = planet.Config.SphereCenter - planet.Center;

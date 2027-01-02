@@ -704,6 +704,35 @@ public static class PlanetoidGenerator
     }
 
     /// <summary>
+    /// Fast deterministic voxel solidity check at integer world coordinates matching <see cref="SamplePlanetoidVoxel"/>.
+    /// Allocates 0 bytes.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool IsSolidPlanetoidVoxel(in PlanetoidConfig config, int wx, int wy, int wz) =>
+        EvaluateVoxelIsSolid(in config, wx, wy, wz);
+
+    /// <summary>
+    /// Fast bounding-sphere-culled analytical SDF solidity check at continuous <paramref name="worldPos"/>.
+    /// Returns <see langword="true"/> when <paramref name="sdf"/> &lt;= 0 (inside solid planetoid terrain).
+    /// Allocates 0 bytes.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool EvaluatePlanetoidSolid(Vector3 worldPos, in PlanetoidConfig config, out float sdf)
+    {
+        Vector3 offset = worldPos - config.SphereCenter;
+        float distSq = offset.LengthSquared();
+        float maxR = config.EffectiveOuterRadius;
+        if (!float.IsFinite(distSq) || distSq > maxR * maxR)
+        {
+            sdf = float.IsFinite(distSq) ? MathF.Sqrt(distSq) - maxR : maxR;
+            return false;
+        }
+
+        sdf = EvaluateSdf(worldPos, in config);
+        return sdf <= 0.0f;
+    }
+
+    /// <summary>
     /// Evaluates the local outer surface radius along <paramref name="radialDirection"/>.
     /// Allocates 0 bytes.
     /// </summary>
